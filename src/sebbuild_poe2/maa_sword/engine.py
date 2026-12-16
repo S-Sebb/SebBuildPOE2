@@ -1143,8 +1143,14 @@ def score_maa_notable_utility(
     eff_nodes: dict[str, dict] | None = None,
     *,
     has_blood_magic: bool = True,
+    has_active_herald: bool = True,
+    has_herald_of_blood: bool = True,
 ) -> float:
-    """Single-source-of-truth MAA notable utility score (shared by honest Megalomaniac pricing & optimizer)."""
+    """Single-source-of-truth MAA notable utility score (shared by honest Megalomaniac pricing & optimizer).
+
+    Defaults `has_active_herald=True` and `has_herald_of_blood=True` (matching MAA's default Herald of Blood
+    loadout) so callers without explicit Herald context never prune or under-price Herald-conditional nodes.
+    """
     nodes_src = eff_nodes if eff_nodes is not None else RAW_NODES
     if str(nid) not in nodes_src:
         return -1e9
@@ -1154,6 +1160,7 @@ def score_maa_notable_utility(
         + st["flat_crit_dmg"] * 0.90
         + st["inc_crit"] * 0.25
         + (st["inc_as"] + st["inc_skill_speed"] + st["frenzy_speed_8s"] * 0.85) * 2.5
+        + st["inc_channel_skill_speed"] * 2.0
         + st["boss_only_as"] * 2.2
         + (
             st["inc_attack"]
@@ -1161,12 +1168,15 @@ def score_maa_notable_utility(
             + st["inc_sword"]
             + st["inc_2h"]
             + st["inc_phys"]
+            + (st["inc_phys_while_herald_of_blood"] if has_herald_of_blood else 0.0)
             + st["inc_generic_dmg"]
+            + (st["inc_dmg_while_herald"] if has_active_herald else 0.0)
             + st["inc_area_dmg"]
             + st["frenzy_dmg_8s"] * 0.70
             + st["dmg_per_recent_warcry"] * 0.90
         )
         * 0.36
+        + st["inc_channel_dmg"] * 0.28
         + st["inc_empowered"] * 0.32
         + st["boss_only_dmg"] * 0.36
         + st["boss_only_crit_dmg"] * 0.48
@@ -1298,6 +1308,8 @@ _JEWEL_ALIAS_MAP: dict[str, str] = {
     "evasion_body_armour": "body_evasion_pct",
     "es_body_armour": "body_es_pct",
     "skill_speed": "inc_skill_speed",
+    "channelling_skill_speed": "inc_channel_skill_speed",
+    "inc_dmg_channelling": "inc_channel_dmg",
     "attack_speed": "inc_as",
     "movement_speed": "inc_ms",
     "crit_chance": "inc_crit",
@@ -1356,7 +1368,7 @@ def _apply_jewel_stat_delta(st: dict[str, float], extra: dict[str, float], stat_
         st["inc_evasion"] += v
         st["inc_es"] += v
         return
-    if stat_key == "attack_speed_presence":
+    if stat_key in ("attack_speed_presence", "attack_speed_rare_unique_presence"):
         extra["boss_only_as"] = extra.get("boss_only_as", 0.0) + v
     elif stat_key in ("flat_spirit", "spirit"):
         extra["flat_spirit"] = extra.get("flat_spirit", 0.0) + v
@@ -1490,10 +1502,13 @@ def compute_jewel_attr_contributions(
             teval = je.evaluate_time_lost_effects(jw, alloc_all_set, g, _base_node_stats)
             for k, v in teval.total_stat_deltas.items():
                 _apply_jewel_stat_delta(tst, extra_dummy, k, v)
+            # Selectable Attribute travel passives (`isGenericAttribute`) are excluded from
+            # `teval.small_nodes` per PoE2 1.0 `Keywords.txt:2708-2711` & `CalcSetup.lua:394`;
+            # guard explicitly so `travel_scale_ratio` never scales selectable attribute nodes.
             s_ratio = jw.net_small_effect_pct / 100.0
             if abs(s_ratio) > 1e-12:
                 for tnid in travel_nodes:
-                    if tnid in teval.small_nodes:
+                    if tnid in teval.small_nodes and not g.is_attribute_passive(tnid):
                         travel_scale_ratio[tnid] = travel_scale_ratio.get(tnid, 0.0) + s_ratio
 
     return tst, travel_nodes, travel_scale_ratio
@@ -1802,12 +1817,16 @@ def simulate_v3_build_tier(
             p_rem_est = (1.0 - f_shift) * mlife * 1.6
             ar_dr_est = min(0.90, ar_tot / (ar_tot + 10.0 * p_rem_est)) if (ar_tot > 0.0 and p_rem_est > 0.0) else 0.0
             pmh = mlife / max(0.05, f_shift * (1.0 - fr_est) + (1.0 - f_shift) * (1.0 - ar_dr_est))
+        fast_has_herald = any(h.startswith("Herald of ") for h in bp.heralds)
+        fast_has_hob = "Herald of Blood" in bp.heralds
         inc_com = (
             st.get("inc_attack", 0.0)
             + st.get("inc_melee", 0.0)
             + st.get("inc_sword", 0.0)
             + (0.0 if is_dw else st.get("inc_2h", 0.0))
             + st.get("inc_generic_dmg", 0.0)
+            + (st.get("inc_dmg_while_herald", 0.0) if fast_has_herald else 0.0)
+            + st.get("inc_channel_dmg", 0.0) * 0.78
             + st.get("inc_area_dmg", 0.0)
             + st.get("boss_only_dmg", 0.0)
             + gg.get("inc_melee_dmg", 0.0)
@@ -1816,7 +1835,15 @@ def simulate_v3_build_tier(
             + st.get("frenzy_dmg_8s", 0.0) * 0.7
             + (st.get("inc_empowered", 0.0) + gg.get("inc_empowered_dmg", 0.0) if bp.use_icry else 0.0)
         )
-        inc_p = 1.0 + (inc_com + st.get("inc_phys", 0.0)) / 100.0
+        inc_p = (
+            1.0
+            + (
+                inc_com
+                + st.get("inc_phys", 0.0)
+                + (st.get("inc_phys_while_herald_of_blood", 0.0) if fast_has_hob else 0.0)
+            )
+            / 100.0
+        )
         spd_m = max(
             0.5,
             1.0
@@ -1824,6 +1851,7 @@ def simulate_v3_build_tier(
                 st.get("inc_as", 0.0)
                 + st.get("boss_only_as", 0.0)
                 + st.get("inc_skill_speed", 0.0)
+                + st.get("inc_channel_skill_speed", 0.0) * 0.80
                 + gg.get("inc_as", 0.0)
                 + gg.get("inc_skill_speed", 0.0)
                 + asc_small["inc_skill_speed"]
@@ -2187,7 +2215,7 @@ def simulate_v3_build_tier(
                 s_ratio = jw.net_small_effect_pct / 100.0
                 if abs(s_ratio) > 1e-12:
                     for tnid in travel_nodes:
-                        if tnid in teval2.small_nodes:
+                        if tnid in teval2.small_nodes and not geom.is_attribute_passive(tnid):
                             tl_travel_ratio_ws2[tnid] = tl_travel_ratio_ws2.get(tnid, 0.0) + s_ratio
 
     if "Blood Magic" in active_keystones:
@@ -2236,17 +2264,12 @@ def simulate_v3_build_tier(
     if jewels_seq:
         alloc_all_ws2_set = set(alloc_all_ws2)
 
-        def _node_stats_with_travel(nid: str) -> dict[str, float]:
-            s1, tr1 = parse_v3_passive_stats([nid], eff_nodes, anoint_node=None, hulking_form=False, is_dw=is_dw)
-            nz_d = {k: v for k, v in s1.items() if abs(v) > 1e-9}
-            if tr1 and nid in travel_allocs and travel_allocs[nid] in ("str", "dex", "int"):
-                ak = travel_allocs[nid]
-                nz_d[ak] = nz_d.get(ak, 0.0) + 5.0
-            return nz_d
-
         for jw in jewels_seq:
             if isinstance(jw, je.TimeLostJewel):
-                teval_full = je.evaluate_time_lost_effects(jw, alloc_all_ws2_set, geom, _node_stats_with_travel)
+                # Selectable Attribute travel passives (`isGenericAttribute`) are NOT Small Passive
+                # Skills (`Keywords.txt:2708-2711`, `CalcSetup.lua:225-231, 394`), so `evaluate_time_lost_effects`
+                # excludes them from `small_nodes` and never scales their selected +5 attribute.
+                teval_full = je.evaluate_time_lost_effects(jw, alloc_all_ws2_set, geom, _node_stats_no_travel)
                 time_lost_evals.append(
                     {
                         "socket_nid": jw.socket_nid,
@@ -2715,6 +2738,10 @@ def simulate_v3_build_tier(
     )
 
     # Increased Damage buckets (NO Herald of Blood +20% alt-quality Phys!; Frenzy 8s & Deafening Cries timed!)
+    # Nodes 28835 / 56847 (`inc_dmg_while_herald`): generic Damage for ALL hits ONLY when any Herald is active!
+    # Node 43088 (`inc_phys_while_herald_of_blood`): +40% Physical Damage ONLY when Herald of Blood is active!
+    hob_active = "Herald of Blood" in active_spirit_gems
+    has_active_herald = any(g_sp.startswith("Herald of ") for g_sp in active_spirit_gems)
     use_ws1_clear = bool(ws1_nodes) and (bp.clear_cyclone_ws1 or use_ws1_ruin)
     two_h = 0.0 if is_dw else tst["inc_2h"]
     inc_common = (
@@ -2723,6 +2750,7 @@ def simulate_v3_build_tier(
         + tst["inc_sword"]
         + two_h
         + tst["inc_generic_dmg"]
+        + (tst["inc_dmg_while_herald"] if has_active_herald else 0.0)
         + tst["inc_area_dmg"]
         + tst["boss_only_dmg"]
         + gg.get("inc_melee_dmg", 0.0)
@@ -2736,6 +2764,7 @@ def simulate_v3_build_tier(
         + tst_ws1["inc_sword"]
         + two_h_ws1
         + tst_ws1["inc_generic_dmg"]
+        + (tst_ws1["inc_dmg_while_herald"] if has_active_herald else 0.0)
         + tst_ws1["inc_area_dmg"]
         + tst_ws1["boss_only_dmg"]
         + gg.get("inc_melee_dmg", 0.0)
@@ -2781,6 +2810,7 @@ def simulate_v3_build_tier(
         hit_chance_override: float | None = None,
         return_pre_mit_phys: bool = False,
         defer_armour: bool = False,
+        is_channelling: bool = False,
     ):
         use_ws1_eff = use_ws1 and bool(ws1_nodes) and (use_ws1_ruin or (not is_boss and use_ws1_clear))
         st_ref = tst_ws1 if use_ws1_eff else tst
@@ -2834,12 +2864,16 @@ def simulate_v3_build_tier(
         )
         base_inc_src = (
             ((inc_common_ws1 if use_ws1_eff else inc_common) if is_boss else inc_clear_common)
+            + (st_ref["inc_channel_dmg"] if is_channelling else 0.0)
             + emp_add
             + cond_add
             + extra_inc_dmg
         )
         inc_by_type = {
-            "physical": (base_inc_src + st_ref["inc_phys"]) / 100.0,
+            "physical": (
+                base_inc_src + st_ref["inc_phys"] + (st_ref["inc_phys_while_herald_of_blood"] if hob_active else 0.0)
+            )
+            / 100.0,
             "cold": (
                 base_inc_src
                 + st_ref["inc_cold"]
@@ -3023,6 +3057,9 @@ def simulate_v3_build_tier(
     is_maa_late_real = is_maa_dual and tier_norm == "late"
     is_maa_nonchase = is_maa_early_real or is_maa_mid_real or is_maa_late_real
     cyc_as_src = tot_inc_as_ws1 if use_ws1_ruin else tot_inc_as
+    # Priority 1 gem tags (`act_str.lua`): ONLY Worldcutter & Cyclone have `SkillType.Channel`!
+    wc_chan_spd = tst["inc_channel_skill_speed"]
+    cyc_chan_spd = tst_ws1["inc_channel_skill_speed"] if use_ws1_ruin else tst["inc_channel_skill_speed"]
 
     # Resolve Support Gems (either explicit searched tuples on `V3Blueprint` or backwards-compatible defaults)
     cc2_more = 1.0 + 0.30 * max(0.0, min(1.0, (3.5 - bp.cc2_dist_m) / 2.5))
@@ -3610,9 +3647,11 @@ def simulate_v3_build_tier(
                 else:
                     fr_spd_ws2 = 0.0
                     fr_spd_ws1 = 0.0
-                as_wc = (1.0 + (tot_inc_as + wb_as_n + fr_spd_ws2 + rigwald_wc_pen) * 0.01) * heavy_swing_as_m
+                as_wc = (
+                    1.0 + (tot_inc_as + wc_chan_spd + wb_as_n + fr_spd_ws2 + rigwald_wc_pen) * 0.01
+                ) * heavy_swing_as_m
                 as_wc = max(as_wc, 0.5)
-                as_cyc = 1.0 + (cyc_as_src + wb_as_n + fr_spd_ws1 + r3_as_n) * 0.01
+                as_cyc = 1.0 + (cyc_as_src + cyc_chan_spd + wb_as_n + fr_spd_ws1 + r3_as_n) * 0.01
                 as_cyc = max(as_cyc, 0.5)
                 as_bb = max(0.5, 1.0 + (tot_inc_as + wb_as_n + fr_spd_ws2 + bb_as_add) * 0.01)
                 as_ss = max(0.5, 1.0 + (tot_inc_as + wb_as_n + fr_spd_ws2 + ss_as_add) * 0.01)
@@ -4320,6 +4359,7 @@ def simulate_v3_build_tier(
                     return_pre_mit_phys=True,
                     enemy_low_life=enemy_low_life,
                     enemy_bleeding_frac=enemy_bleed_frac,
+                    is_channelling=True,
                 )
                 sn_tot, sn_p, sn_pre = _eh(
                     WC_FULL[wc_lv]["sand_pct"] * wc_stage_mult,
@@ -4337,6 +4377,7 @@ def simulate_v3_build_tier(
                     return_pre_mit_phys=True,
                     enemy_low_life=enemy_low_life,
                     enemy_bleeding_frac=enemy_bleed_frac,
+                    is_channelling=True,
                 )
                 return (st_tot, st_p, st_pre), (sn_tot, sn_p, sn_pre)
 
@@ -4476,6 +4517,7 @@ def simulate_v3_build_tier(
                 return_pre_mit_phys=True,
                 enemy_low_life=enemy_low_life,
                 enemy_bleeding_frac=enemy_bleed_frac,
+                is_channelling=True,
             )
             cyc_e = _eh(
                 CYC_FULL[cyc_lv]["cyc_pct"],
@@ -4491,6 +4533,7 @@ def simulate_v3_build_tier(
                 return_pre_mit_phys=True,
                 enemy_low_life=enemy_low_life,
                 enemy_bleeding_frac=enemy_bleed_frac,
+                is_channelling=True,
             )
             bw_u = (
                 _eh(
@@ -4507,6 +4550,7 @@ def simulate_v3_build_tier(
                     return_pre_mit_phys=True,
                     enemy_low_life=enemy_low_life,
                     enemy_bleeding_frac=enemy_bleed_frac,
+                    is_channelling=True,
                 )
                 if bp.stance_mode == "sand_wc_blood_cyc"
                 else (0.0, 0.0, 0.0)
@@ -4526,6 +4570,7 @@ def simulate_v3_build_tier(
                     return_pre_mit_phys=True,
                     enemy_low_life=enemy_low_life,
                     enemy_bleeding_frac=enemy_bleed_frac,
+                    is_channelling=True,
                 )
                 if bp.stance_mode == "sand_wc_blood_cyc"
                 else (0.0, 0.0, 0.0)
@@ -5767,7 +5812,10 @@ def simulate_v3_build_tier(
     clr_avg_rage = float(max_rage) * 0.85 if (has_rage3 or rage_on_hit_ws1 > 0.0) else 0.0
     clr_rage_more = 1.0 + M.effective_rage(clr_avg_rage, rage_eff) / 100.0
     clr_cyc_as_src = tot_inc_as_ws1_clear if use_ws1_clear else tot_inc_as_clear
-    clr_eff_as_cyc = max(0.5, 1.0 + (clr_cyc_as_src + clr_killed_as_add + (1.5 if has_rage3 else 0.0)) / 100.0)
+    clr_cyc_chan_spd = tst_ws1["inc_channel_skill_speed"] if use_ws1_clear else tst["inc_channel_skill_speed"]
+    clr_eff_as_cyc = max(
+        0.5, 1.0 + (clr_cyc_as_src + clr_cyc_chan_spd + clr_killed_as_add + (1.5 if has_rage3 else 0.0)) / 100.0
+    )
     clr_hits_s = agg["weapon_aps"] * 3.30 * clr_eff_as_cyc
     clr_cyc_has_heft = has_blood_magic and (not bp.use_seething_metal)
     clr_cyc_sup_cost_m = (
@@ -5822,6 +5870,7 @@ def simulate_v3_build_tier(
             use_ws1=use_ws1_clear,
             heft_max_phys=clr_cyc_has_heft,
             clear_killed_dmg_add=clr_killed_dmg_add,
+            is_channelling=True,
         )
     )
     clr_waves = (
@@ -5839,11 +5888,11 @@ def simulate_v3_build_tier(
             use_ws1=use_ws1_clear,
             heft_max_phys=clr_cyc_has_heft,
             clear_killed_dmg_add=clr_killed_dmg_add,
+            is_channelling=True,
         )
     )
     clear_dps = clr_spin + clr_waves
     # Honest 1-pop Herald of Blood clear bonus: 19% of killed monster's Blood Loss as unscalable Phys (NO self-chaining!)
-    hob_active = "Herald of Blood" in active_spirit_gems
     pack_clear_mult = (1.0 + (hob_blood_loss_pct / 100.0) * 0.65) if hob_active else 1.0
     pack_clear_dps = clear_dps * pack_clear_mult
 

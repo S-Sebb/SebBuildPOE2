@@ -216,6 +216,10 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             continue
         if k == "herald_dmg_inc":
             d["herald_inc_dmg"] += float(v)
+        elif k == "attack_speed_rare_unique_presence":
+            d["attack_speed_boss"] += float(v)
+        elif k == "inc_cold_while_herald_of_ice":
+            d["hoi_inc_cold"] += float(v)
         elif k == "inc_dmg_recent_crit_8s":
             d["inc_dmg_crit_8s"] += float(v)
         elif k == "chaos_inoculation_life_1":
@@ -234,11 +238,15 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             d["ev_while_sprinting"] += float(v)
         elif k == "move_speed_while_has_es":
             d["move_speed"] += float(v)
+        elif k == "move_speed_in_stealth":
+            d["move_speed_stealth"] += float(v)
         elif k == "shade_life_inc":
             d["shade_life_inc"] += float(v)
             d["shade_life_pct"] += float(v)
         elif k == "downside_reduced_critical_hit_chance":
             d["crit_chance_inc"] -= float(v)
+        elif k == "downside_reduced_damage":
+            d["inc_generic_dmg"] -= float(v)
         elif k == "downside_mana_cost_inc":
             d["mana_cost_inc"] += float(v)
         elif k == "downside_reduced_maximum_mana":
@@ -267,13 +275,6 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
     # Fine-grained combat-conditional & slot-local refinements so the dynamic time-stepped combat sim
     # never conflates conditional/slot-local modifiers with unconditional global pools.
     for raw in node.get("stats", ()):
-        low_raw = tp.clean_stat_text(str(raw)).lower()
-        if (
-            "arrows gain" in low_raw
-            and "critical damage bonus" in low_raw
-            and (m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low_raw))
-        ):
-            d["crit_multi"] -= float(m.group(1))
         for clause in tp.split_stat_clauses(str(raw)):
             low = clause.lower()
             if "buried blade" in low or "totem" in low:
@@ -340,11 +341,6 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                     val = float(m.group(1))
                     d["inc_dmg_with_ailment_cond"] = max(0.0, d["inc_dmg_with_ailment_cond"] - val)
                     d["inc_hit_vs_ailment"] += val
-            elif "while affected by herald of ice" in low:
-                if m := re.search(r"(\d+(?:\.\d+)?)% increased cold damage", low):
-                    val = float(m.group(1))
-                    d["inc_cold"] = max(0.0, d["inc_cold"] - val)
-                    d["hoi_inc_cold"] += val
             elif "reduced freeze duration" in low and "on you" not in low:
                 if "downside_reduced_freeze_duration" not in pn.flat_stats and (
                     m := re.search(r"(\d+(?:\.\d+)?)% reduced freeze duration", low)
@@ -393,10 +389,6 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 val = float(m.group(1))
                 d["crit_multi"] -= val
                 d["opening_blow_crit_multi"] += val
-            if re.search(r"with (?:lightning|cold|fire|chaos) skills", low) and (
-                m := re.search(r"(\d+(?:\.\d+)?)% increased attack(?: and cast)? speed", low)
-            ):
-                d["attack_speed"] -= float(m.group(1))
             if "if you've been hit recently" in low or "if you have been hit recently" in low:
                 if m := re.search(r"(\d+(?:\.\d+)?)% increased attack speed", low):
                     val = float(m.group(1))
@@ -465,12 +457,6 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 m := re.search(r"(\d+(?:\.\d+)?)% reduced skill effect duration", low)
             ):
                 d["shade_dur_inc"] -= float(m.group(1))
-            if "while in stealth" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased movement speed", low)):
-                val = float(m.group(1))
-                d["move_speed"] = max(0.0, d["move_speed"] - val)
-                d["move_speed_stealth"] += val
-            if "maximum resistances" in low and "elemental damage type" in low:
-                d["inc_ele"] = max(0.0, d["inc_ele"] - 1.0)
             if "while you have defiler" in low and (
                 m := re.search(r"take -(\d+(?:\.\d+)?) physical damage from hits", low)
             ):
@@ -494,10 +480,6 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                     d["acc_while_moving"] -= float(m.group(1))
                 else:
                     d["acc_pct"] -= float(m.group(1))
-            if "critical hit chance of herald skills" in low and (
-                m := re.search(r"\+?(\d+(?:\.\d+)?)% to critical hit chance of herald skills", low)
-            ):
-                d["crit_chance_inc"] -= float(m.group(1))
             if "if you haven't dealt a critical hit recently" in low and (
                 m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low)
             ):
@@ -517,37 +499,16 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                     m := re.search(r"(\d+(?:\.\d+)?)% increased evasion rating", low)
                 ):
                     d["evasion_pct"] = max(0.0, d["evasion_pct"] - float(m.group(1)))
-            if "while affected by herald of ash" in low and (
-                m := re.search(r"(\d+(?:\.\d+)?)% increased fire damage", low)
-            ):
-                d["inc_fire"] -= float(m.group(1))
-            if "while affected by herald of thunder" in low and (
-                m := re.search(r"(\d+(?:\.\d+)?)% increased lightning damage", low)
-            ):
-                d["inc_light"] = max(0.0, d["inc_light"] - float(m.group(1)))
-            if "while affected by herald of plague" in low and (
-                m := re.search(r"(\d+(?:\.\d+)?)% increased chaos damage", low)
-            ):
-                d["inc_chaos"] = max(0.0, d["inc_chaos"] - float(m.group(1)))
-            if "while affected by herald of blood" in low and (
-                m := re.search(r"(\d+(?:\.\d+)?)% increased physical damage", low)
-            ):
-                d["inc_phys"] = max(0.0, d["inc_phys"] - float(m.group(1)))
             if (("consume" in low and "maximum mana" in low) or ("per 100 maximum mana" in low)) and (
                 m := re.search(r"(\d+(?:\.\d+)?)%", low)
             ):
                 d["mana_pct"] = max(0.0, d["mana_pct"] - float(m.group(1)))
-            if "while shocked" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased mana regeneration", low)):
-                d["mana_regen_pct"] = max(0.0, d["mana_regen_pct"] - float(m.group(1)))
-            if "while ignited" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased life regeneration", low)):
-                d["inc_life_regen_rate"] = max(0.0, d["inc_life_regen_rate"] - float(m.group(1)))
-            if "if you have at least" in low and "support gems socketed" in low:
-                if m := re.search(r"(\d+(?:\.\d+)?)% increased maximum mana", low):
-                    d["mana_pct"] = max(0.0, d["mana_pct"] - float(m.group(1)))
-                if m := re.search(r"(\d+(?:\.\d+)?)% increased movement speed", low):
-                    d["move_speed"] = max(0.0, d["move_speed"] - float(m.group(1)))
-            if "while surrounded" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased movement speed", low)):
-                d["move_speed"] = max(0.0, d["move_speed"] - float(m.group(1)))
+            if (
+                "if you have at least" in low
+                and "support gems socketed" in low
+                and (m := re.search(r"(\d+(?:\.\d+)?)% increased maximum mana", low))
+            ):
+                d["mana_pct"] = max(0.0, d["mana_pct"] - float(m.group(1)))
             if "of damage taken bypasses energy shield" in low and (
                 m := re.search(r"(\d+(?:\.\d+)?)% of damage taken bypasses energy shield", low)
             ):
@@ -563,11 +524,6 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 and (m := re.search(r"defend with (\d+(?:\.\d+)?)% of armour", low))
             ):
                 d["es_pct"] = max(0.0, d["es_pct"] - float(m.group(1)))
-            if "mana cost efficiency of marks" in low or "if you've used a mark recently" in low:
-                if m := re.search(r"(\d+(?:\.\d+)?)% increased mana cost efficiency", low):
-                    d["mana_cost_eff"] -= float(m.group(1))
-                if m := re.search(r"(\d+(?:\.\d+)?)% increased movement speed", low):
-                    d["move_speed"] -= float(m.group(1))
             if "against stunned enemies" in low or "against heavy stunned enemies" in low:
                 if m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low):
                     d["crit_multi"] -= float(m.group(1))

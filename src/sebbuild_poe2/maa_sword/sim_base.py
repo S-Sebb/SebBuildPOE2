@@ -146,6 +146,10 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "inc_ele",
     "inc_chaos",
     "inc_generic_dmg",
+    "inc_dmg_while_herald",
+    "inc_phys_while_herald_of_blood",
+    "inc_channel_dmg",
+    "inc_channel_skill_speed",
     "inc_area_dmg",
     "inc_empowered",
     "boss_only_dmg",
@@ -233,6 +237,8 @@ _CORE_OFFENCE_MAP: dict[str, str] = {
     "inc_chaos": "inc_chaos",
     "inc_area": "inc_area_dmg",
     "inc_empowered": "inc_empowered",
+    "inc_dmg_channelling": "inc_channel_dmg",
+    "channelling_skill_speed": "inc_channel_skill_speed",
     "attack_speed": "inc_as",
     "skill_speed": "inc_skill_speed",
     "warcry_speed": "warcry_speed",
@@ -270,6 +276,11 @@ _CORE_CLEAR_MAP: dict[str, str] = {
     "killed_recently_ms": "killed_recently_ms",
     "killed_recently_dmg": "killed_recently_dmg",
     "killed_recently_aoe": "killed_recently_aoe",
+}
+
+_CORE_CONDITIONAL_MAP: dict[str, str] = {
+    "inc_dmg_while_herald": "inc_dmg_while_herald",
+    "inc_phys_while_herald_of_blood": "inc_phys_while_herald_of_blood",
 }
 
 _CORE_DEFENCE_MAP: dict[str, str] = {
@@ -404,7 +415,10 @@ _UNMODELED_CONDITIONAL_SUBSTRS: tuple[str, ...] = (
     "while shapeshifted",
     "while in stealth",
     "while you have a totem",
-    "while affected by herald of",
+    "while affected by herald of ice",
+    "while affected by herald of ash",
+    "while affected by herald of thunder",
+    "while affected by herald of plague",
     "defend with ",
     "against demons",
     "against beasts",
@@ -509,6 +523,7 @@ def _parse_maa_node_deltas_cached(
         (pn.offence, _CORE_OFFENCE_MAP),
         (pn.boss, _CORE_BOSS_MAP),
         (pn.clear, _CORE_CLEAR_MAP),
+        (pn.conditionals, _CORE_CONDITIONAL_MAP),
         (pn.defence, _CORE_DEFENCE_MAP),
         (pn.sustain, _CORE_SUSTAIN_MAP),
         (pn.utility, _CORE_UTILITY_MAP),

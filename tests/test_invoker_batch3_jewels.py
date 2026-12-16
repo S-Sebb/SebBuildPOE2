@@ -297,8 +297,9 @@ def test_time_lost_greater_potency_supremacy_and_grand_minus25_small_penalty(cha
     assert exp_sm_25809 >= 4 and exp_nt_25809 >= 1
     assert tl_rep["net_small_effect_pct"] == 24.0 and tl_rep["net_notable_effect_pct"] == 24.0
 
-    # Grand (Large radius, -25% small passive effect penalty, 0% of Potency, 0 grants) in socket 53779 (7 smalls in Large radius)
-    # MUST measurably reduce stats vs empty jewel loadout!
+    # Grand (Large radius, -25% small passive effect penalty, 0% of Potency, 0 grants) in socket 53779
+    # (5 genuine Small Passives in Large radius; selectable Attribute travel nodes 14262/14267 are excluded
+    # per Keywords.txt:2708-2711 & CalcSetup.lua:394) MUST measurably reduce stats vs empty jewel loadout!
     tl_grand_pen = je.TimeLostJewel(
         base_type="Sapphire",
         socket_nid="53779",
@@ -316,7 +317,7 @@ def test_time_lost_greater_potency_supremacy_and_grand_minus25_small_penalty(cha
     )
     assert res_grand is not None
     assert res_grand["jewel_eval"]["time_lost"][0]["net_small_effect_pct"] == -25.0
-    assert res_grand["jewel_eval"]["time_lost"][0]["small_count"] == 7
+    assert res_grand["jewel_eval"]["time_lost"][0]["small_count"] == 5
     assert (
         res_grand["offense"]["clear_uncond_dps"] < res_empty["offense"]["clear_uncond_dps"]
         or res_grand["offense"]["sustained_boss_dps"] < res_empty["offense"]["sustained_boss_dps"]
@@ -1192,9 +1193,18 @@ def test_time_lost_travel_scaling_cast_speed_and_emerald_bounds():
         jewel_loadout=[tl_grand],
     )
     assert res_tl_empty is not None and res_tl_pot is not None and res_tl_grand is not None
-    # +24% on 1x +5 Int travel node -> +1 Int; Grand -25% on 2x +5 Int travel nodes -> -3 Int!
-    assert res_tl_pot["attrs"]["int"] > res_tl_empty["attrs"]["int"]
-    assert res_tl_grand["attrs"]["int"] < res_tl_empty["attrs"]["int"]
+    # Per PoE2 1.0 Keywords.txt:2708-2711 & PoB2 CalcSetup.lua:225-231, 394:
+    # selectable Attribute travel nodes (14262, 14267) are NOT Small Passive Skills, so neither
+    # +24% Potency nor Grand -25% may alter their selected +5 Int, while genuine Small Passives
+    # in Large radius (5 nodes) ARE scaled!
+    assert res_tl_pot["attrs"]["int"] == res_tl_empty["attrs"]["int"]
+    assert res_tl_grand["attrs"]["int"] == res_tl_empty["attrs"]["int"]
+    assert res_tl_grand["jewel_eval"]["time_lost"][0]["small_count"] == 5
+    assert (
+        res_tl_grand["offense"]["clear_uncond_dps"] < res_tl_empty["offense"]["clear_uncond_dps"]
+        or res_tl_grand["offense"]["sustained_boss_dps"] < res_tl_empty["offense"]["sustained_boss_dps"]
+        or res_tl_grand["defenses"]["es"] < res_tl_empty["defenses"]["es"]
+    )
     # Shared compute_build_stage_attrs MUST match eval_v7_build 1-to-1 for both +24% and Grand -25%!
     g_chase = v7sim.V7_GEAR_CACHE_NO_JEWELS[("chase", "v8_ele_honed")]
     for tl_jw, r_tl in ((tl_pot, res_tl_pot), (tl_grand, res_tl_grand)):

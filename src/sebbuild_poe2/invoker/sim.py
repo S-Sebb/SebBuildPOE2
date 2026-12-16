@@ -1984,7 +1984,12 @@ def compute_time_lost_travel_attr_deltas(
     tl_small_sets: Sequence[tuple[frozenset[str], float]],
     travel_map: Mapping[str, str],
 ) -> tuple[int, int, int]:
-    """Compute exact (delta_str, delta_dex, delta_int) from Time-Lost small-node effect scaling on travel nodes."""
+    """Compute ``(delta_str, delta_dex, delta_int)`` from Time-Lost small-node effect scaling on travel nodes.
+
+    Per PoE2 1.0 `Keywords.txt:2708-2711` and PoB2 `CalcSetup.lua:225-231, 394`, selectable Attribute
+    travel passives (`v10.ATTR_NODES` / `isGenericAttribute`) are NOT Small Passive Skills and are
+    excluded from Time-Lost Small Passive effect scaling.
+    """
     if not tl_small_sets:
         return 0, 0, 0
     ds = dd = di = 0.0
@@ -1993,6 +1998,8 @@ def compute_time_lost_travel_attr_deltas(
             continue
         delta = 5.0 * max(-1.0, float(net_pct) / 100.0)
         for nid in small_set:
+            if nid in v10.ATTR_NODES:
+                continue
             ch = travel_map.get(nid)
             if ch == "str":
                 ds += delta
@@ -2106,6 +2113,10 @@ _JEWEL_STAT_TO_AGG: dict[str, str | tuple[str, ...]] = {
     "inc_dex_pct": "dex_pct",
     "inc_int_pct": "int_pct",
     "attack_speed_presence": "attack_speed_boss",
+    "attack_speed_rare_unique_presence": "attack_speed_boss",
+    "inc_dmg_while_herald": "inc_dmg_while_herald",
+    "inc_generic_dmg": "inc_generic_dmg",
+    "herald_crit_chance": "herald_crit_chance",
     "es_body_armour": "body_es_inc",
     "evasion_body_armour": "body_ev_inc",
     "mana_cost_efficiency": "mana_cost_eff",
@@ -2525,6 +2536,7 @@ def eval_v7_build(
     use_solar_amulet: bool | None = None,
     weapon_base: str | None = None,
     extra_spirit_buff: Literal["none", "attrition", "elemental_conflux"] = "none",
+    use_herald_of_ice: bool = True,
     gear_suffix_profile: str = "balanced",
     _ttk_22m_only: bool = False,
     _skip_uptimes: bool = False,
@@ -2763,15 +2775,20 @@ def eval_v7_build(
     def _eval_spirit_ledger(cloak_on: bool, her_decl_on: bool, clarity2_on: bool) -> sc.SpiritLedgerResult:
         skills_sp: list[sc.PersistentSpiritSkill] = [
             sc.PersistentSpiritSkill("Grim Bargain", 60.0, res_mult=0.90 if has_dialla_grim else 1.0),
-            sc.PersistentSpiritSkill("Herald of Ice", 30.0),
-            sc.PersistentSpiritSkill(
-                "Ghost Dance",
-                30.0,
-                extra_spirit=20.0 if clarity2_on else 0.0,
-                inc_eff=20.0,
-            ),
-            sc.PersistentSpiritSkill("Wind Dancer", 30.0, extra_spirit=30.0 if her_decl_on else 0.0),
         ]
+        if use_herald_of_ice:
+            skills_sp.append(sc.PersistentSpiritSkill("Herald of Ice", 30.0))
+        skills_sp.extend(
+            [
+                sc.PersistentSpiritSkill(
+                    "Ghost Dance",
+                    30.0,
+                    extra_spirit=20.0 if clarity2_on else 0.0,
+                    inc_eff=20.0,
+                ),
+                sc.PersistentSpiritSkill("Wind Dancer", 30.0, extra_spirit=30.0 if her_decl_on else 0.0),
+            ]
+        )
         if cloak_on:
             skills_sp.append(sc.PersistentSpiritSkill("Cloak of Darkness", 60.0))
         if use_attrition:
@@ -3332,8 +3349,22 @@ def eval_v7_build(
     # FIX #1: _agg_asc(asc_nodes) ALREADY parses Blizzard (+15% extra_cold) & Thunder (+15% extra_light)! Do NOT double-count!
     # FIX #6: Keep Shadow Assault's skill-local Cold Attunement (+25%) strictly local to SA — NEVER leak into EE!
     # Dynamism (`3688`): 40% increased Damage if you've Triggered a Skill Recently -> active whenever EE is triggering!
+    # Nodes 28835 / 56847 (`inc_dmg_while_herald`): generic Damage for ALL hits ONLY when any Herald is active!
+    # Global generic Damage (`inc_generic_dmg`, e.g. Apocalypse `38398` -30% reduced Damage): additive on ALL pools!
+    hoi_active = bool(use_herald_of_ice)
+    has_active_herald = hoi_active
     inc_triggered_rec = agg.get("inc_dmg_triggered_rec", 0.0) if use_ee else 0.0
-    inc_atk_base = agg["inc_attack"] + agg["inc_melee"] + agg["inc_dagger"] + agg["inc_area"] + inc_triggered_rec
+    inc_while_herald = agg.get("inc_dmg_while_herald", 0.0) if has_active_herald else 0.0
+    inc_generic_all = agg.get("inc_generic_dmg", 0.0)
+    inc_atk_base = (
+        agg["inc_attack"]
+        + agg["inc_melee"]
+        + agg["inc_dagger"]
+        + agg["inc_area"]
+        + inc_generic_all
+        + inc_triggered_rec
+        + inc_while_herald
+    )
     sa_strike_ad = float(v10.SA_STRIKE_AD.get(sa_lv, v10.SA_STRIKE_AD[max(v10.SA_STRIKE_AD)]))
     sa_dash_ad = float(v10.SA_DASH_AD.get(sa_lv, v10.SA_DASH_AD[max(v10.SA_DASH_AD)]))
     # FIX #4: Whispers of the Damned (`Whispers_of_the_Damned.txt:22-33`) grants Extra Chaos from ALL damage
@@ -3432,7 +3463,7 @@ def eval_v7_build(
     _agg_inc_ambush = agg["inc_ambush"]
     _agg_shade_dmg_inc = agg.get("shade_dmg_inc", 0.0)
     _agg_inc_phys = agg["inc_phys"]
-    _agg_inc_cold_all = agg["inc_ele"] + agg["inc_cold"] + agg["hoi_inc_cold"]
+    _agg_inc_cold_all = agg["inc_ele"] + agg["inc_cold"] + (agg["hoi_inc_cold"] if hoi_active else 0.0)
     _agg_inc_fire_all = agg["inc_ele"] + agg["inc_fire"]
     _agg_inc_light_all = agg["inc_ele"] + agg["inc_light"]
     _agg_inc_chaos = agg["inc_chaos"]
@@ -3783,7 +3814,12 @@ def eval_v7_build(
                 (
                     weight,
                     ad_mult * branch_more,
-                    agg["inc_attack"] + agg["inc_dagger"] + inc_triggered_rec + tag_inc,
+                    agg["inc_attack"]
+                    + agg["inc_dagger"]
+                    + inc_generic_all
+                    + inc_triggered_rec
+                    + inc_while_herald
+                    + tag_inc,
                     ranges,
                 )
             )
@@ -4550,13 +4586,27 @@ def eval_v7_build(
         },
         round_endpoints=False,
     )
-    # `attack is not melee override [1]`: excludes `inc_melee`! Includes attack, dagger, area, herald, triggered.
-    hoi_inc_base = agg["inc_attack"] + agg["inc_dagger"] + agg["inc_area"] + agg["herald_inc_dmg"] + inc_triggered_rec
+    # `attack is not melee override [1]`: excludes `inc_melee`! Includes attack, dagger, area, herald, generic, triggered, while-herald.
+    hoi_inc_base = (
+        agg["inc_attack"]
+        + agg["inc_dagger"]
+        + agg["inc_area"]
+        + agg["herald_inc_dmg"]
+        + inc_generic_all
+        + inc_triggered_rec
+        + inc_while_herald
+    )
+    # Apocalypse `38398`: `+8% to Critical Hit Chance of Herald Skills` (`CritChance BASE` with `SkillType.Herald`,
+    # `ModParser.lua:1114`) adds flat BASE crit exclusively to Herald of Ice (NEVER to Shadow Assault or EE!).
+    hoi_crit_0 = min(
+        1.0,
+        ((base_crit_pct + agg.get("herald_crit_chance", 0.0)) / 100.0) * max(0.0, 1.0 + inc_crit_uncond / 100.0),
+    )
     hoi_ce = (
         mech.CritExpectation(0.0, 1.0, 1.0, 0)
         if has_rt_ks
         else mech.effective_crit_expectation(
-            crit_0, 1.0, cdb_clear_uncond / 100.0, inevitable=inev, accuracy_check=False
+            hoi_crit_0, 1.0, cdb_clear_uncond / 100.0, inevitable=inev, accuracy_check=False
         )
     )
     hoi_p_crit = hoi_ce.effective_crit_chance
@@ -4595,7 +4645,7 @@ def eval_v7_build(
             cr_sh = max(0.0, hoi_cm - nc_sh)
             rm = (nc_sh * rm_nc + cr_sh * rm_cr) / max(1e-9, hoi_cm) if hoi_p_crit > 0.0 else rm_nc
         hoi_dmg_tot += avg_d * hoi_cm * rm  # Can't be Evaded -> hit_chance = 1.0
-    herald_ice_hit = round(hoi_dmg_tot, 1)
+    herald_ice_hit = round(hoi_dmg_tot, 1) if hoi_active else 0.0
     herald_thunder_hit = 0.0
 
     # Movement speed & AoE — exact PoB2 multiplicative BASE MovementPenalty (`Item.lua:2783-2784`, `CalcDefence.lua:1893`):

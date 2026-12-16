@@ -139,6 +139,13 @@ DEFAULT_SCORE_WEIGHTS: ScoreWeights = ScoreWeights()
 _OFFENCE_KEY_WEIGHT: dict[str, float] = {
     "attack_speed": 2.2,
     "skill_speed": 2.4,
+    "lightning_skill_speed": 1.1,
+    "cold_skill_speed": 1.1,
+    "fire_skill_speed": 1.1,
+    "chaos_skill_speed": 1.1,
+    "ele_skill_speed": 1.4,
+    "channelling_skill_speed": 1.2,
+    "herald_crit_chance": 0.60,
     "warcry_speed": 0.9,
     "crit_chance_inc": 0.9,
     "crit_multi": 1.1,
@@ -296,6 +303,7 @@ _OFFENCE_KEY_WEIGHT: dict[str, float] = {
 _BOSS_KEY_WEIGHT: dict[str, float] = {
     "cm_boss": 1.2,
     "inc_hit_boss": 1.0,
+    "attack_speed_rare_unique_presence": 2.2,
     "ailment_chance_vs_rare_unique": 0.8,
     "glory_per_s_rare_unique": 24.0,
     "culling_vs_marked": 14.0,
@@ -425,6 +433,7 @@ _SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "zealots_oath_es_regen": 14.0,
     "vaal_pact_overleech": 20.0,
     "mana_cost_eff": 1.3,
+    "mark_mana_cost_eff": 0.25,
     "cost_efficiency": 1.4,
     "attack_cost_efficiency": 1.4,
     "mana_cost_converted_to_life": 0.65,
@@ -474,13 +483,18 @@ _UTILITY_KEY_WEIGHT: dict[str, float] = {
     "inc_aoe_per_ignited": 1.2,
     "hinder_dur_inc": 0.40,
     "warcry_cdr": 0.95,
+    "warcry_aoe_inc": 0.35,
     "warcry_duration_inc": 0.55,
+    "herald_aoe_inc": 0.45,
+    "surrounded_aoe_inc": 0.30,
+    "boosted_aoe_inc": 0.40,
     "banner_aoe_inc": 0.65,
     "banner_duration_inc": 0.60,
     "banner_glory_gen_inc": 0.80,
     "banner_glory_refund_pct": 0.65,
     "banner_linger_s": 5.0,
     "mark_use_speed_inc": 0.65,
+    "mark_duration_inc": 0.35,
     "combo_slower_loss_pct": 0.50,
     "travel_node_alt_damage_pct": 2.5,
     "travel_node_alt_defences_pct": 2.5,
@@ -533,6 +547,27 @@ _CONDITIONAL_KEY_WEIGHT: dict[str, float] = {
     "evasion_while_moving": 0.30,
     "evasion_if_hit_enemy_recently": 0.35,
     "evasion_if_flask_recent": 0.25,
+    "armour_while_stationary": 0.25,
+    "armour_while_surrounded": 0.25,
+    "ar_ev_while_surrounded": 0.25,
+    "ar_ev_while_leeching": 0.30,
+    "armour_while_leeching": 0.30,
+    "evasion_while_leeching": 0.30,
+    "armour_while_ignited": 0.15,
+    "armour_while_bleeding": 0.15,
+    "armour_while_shocked": 0.15,
+    "armour_while_chilled": 0.15,
+    "armour_while_frozen": 0.15,
+    "armour_while_poisoned": 0.15,
+    "armour_flat_while_frozen": 0.02,
+    "max_fire_res_while_ignited": 2.5,
+    "max_cold_res_while_chilled": 2.5,
+    "max_light_res_while_shocked": 2.5,
+    "max_ele_res_if_hit_recently": 4.0,
+    "max_fire_res_if_supports": 6.0,
+    "max_cold_res_if_supports": 6.0,
+    "max_light_res_if_supports": 6.0,
+    "max_chaos_res_if_supports": 6.0,
     "ar_ev_low_life_pct": 0.20,
     "evasion_low_life_pct": 0.20,
     "armour_low_life_pct": 0.20,
@@ -547,6 +582,39 @@ _CONDITIONAL_KEY_WEIGHT: dict[str, float] = {
     "es_recharge_delay_red_per_combo": 6.0,
     "helmet_armour_bleed_immune": 6.0,
     "helmet_ev_poison_immune": 6.0,
+}
+
+_CONDITIONAL_OFFENCE_KEY_WEIGHT: dict[str, float] = {
+    "inc_cold_while_herald_of_ice": 0.25,
+    "inc_fire_while_herald_of_ash": 0.25,
+    "inc_light_while_herald_of_thunder": 0.25,
+    "inc_chaos_while_herald_of_plague": 0.25,
+    "inc_phys_while_herald_of_blood": 0.25,
+    "inc_dmg_while_herald": 0.35,
+    "inc_fire_dmg_while_ignited": 0.15,
+    "inc_cold_dmg_while_chilled": 0.15,
+    "inc_light_dmg_while_shocked": 0.15,
+    "inc_phys_dmg_while_bleeding": 0.15,
+    "inc_chaos_dmg_while_poisoned": 0.15,
+    "inc_generic_dmg_while_ignited": 0.15,
+    "attack_speed_while_leeching": 0.80,
+    "inc_dmg_while_leeching": 0.35,
+}
+
+_CONDITIONAL_SUSTAIN_KEY_WEIGHT: dict[str, float] = {
+    "mana_regen_while_shocked": 0.15,
+    "life_regen_while_ignited": 0.15,
+}
+
+_CONDITIONAL_UTILITY_KEY_WEIGHT: dict[str, float] = {
+    "move_speed_while_sprinting": 0.45,
+    "move_speed_if_mark_recent": 1.0,
+    "move_speed_while_surrounded": 0.65,
+    "move_speed_in_stealth": 0.65,
+    "move_speed_active_charm": 0.80,
+    "move_speed_if_green_supports": 1.2,
+    "aoe_while_readied": 0.35,
+    "aoe_if_stunned_recently": 0.35,
 }
 
 _DOWNSIDE_KEY_WEIGHT: dict[str, float] = {
@@ -571,6 +639,7 @@ _DOWNSIDE_KEY_WEIGHT: dict[str, float] = {
     "no_damage_over_time": 16.0,
     "self_ignite_reflect": 14.0,
     "sprint_ms_halved": 8.0,
+    "ms_penalty_inc": 1.2,
     "less_spirit": 0.85,
     "mana_cost_inc": 0.65,
     "life_cost_inc": 0.65,
@@ -625,6 +694,7 @@ def score_node_boss_clear(
         return NodeScoreBreakdown(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
     shared_off = _sum_weighted(parsed_node.offence, _OFFENCE_KEY_WEIGHT)
+    shared_off += _sum_weighted(parsed_node.conditionals, _CONDITIONAL_OFFENCE_KEY_WEIGHT, default_w=0.0)
     boss_only = _sum_weighted(parsed_node.boss, _BOSS_KEY_WEIGHT)
     clear_only = _sum_weighted(parsed_node.clear, _CLEAR_KEY_WEIGHT)
     # Derive clear-speed valuation from AoE without storing inc_aoe in two buckets
@@ -639,7 +709,9 @@ def score_node_boss_clear(
         defence_score += chance_frac * extra_mult_pct * _DEFENCE_KEY_WEIGHT["defend_with_armour_pct"]
     defence_score += _sum_weighted(parsed_node.conditionals, _CONDITIONAL_KEY_WEIGHT, default_w=0.0)
     sustain_score = _sum_weighted(parsed_node.sustain, _SUSTAIN_KEY_WEIGHT)
+    sustain_score += _sum_weighted(parsed_node.conditionals, _CONDITIONAL_SUSTAIN_KEY_WEIGHT, default_w=0.0)
     utility_score = _sum_weighted(parsed_node.utility, _UTILITY_KEY_WEIGHT)
+    utility_score += _sum_weighted(parsed_node.conditionals, _CONDITIONAL_UTILITY_KEY_WEIGHT, default_w=0.0)
     attr_score = _sum_weighted(parsed_node.attributes, _ATTR_KEY_WEIGHT)
     utility_score += attr_score * w.attribute_weight
 

@@ -1418,6 +1418,13 @@ class TimeLostGrant:
     mod_family: str = ""
     description_match: str = ""
 
+    def __post_init__(self) -> None:
+        if self.target not in ("small", "notable"):
+            raise ValueError(
+                f"Unsupported TimeLostGrant target {self.target!r}; "
+                "PoE2 1.0 Time-Lost jewels only support 'small' or 'notable' grant targets"
+            )
+
 
 @dataclass(frozen=True)
 class AgainstTheDarknessModRoll:
@@ -1966,6 +1973,17 @@ def _is_radius_globally_excluded(node: Mapping[str, object]) -> bool:
     )
 
 
+def _is_selectable_attribute_passive(node: Mapping[str, object]) -> bool:
+    """Return True iff `node` is a selectable Attribute travel passive (`isGenericAttribute`).
+
+    Per PoE2 1.0 `Keywords.txt:2708-2711` and PoB2 `CalcSetup.lua:225-231, 394` / `ModParser.lua:7209`,
+    selectable Attribute passives are NOT Small Passive Skills and are distinct from both Small and
+    Notable passives while remaining geographically reachable for non-type-scoped radius mechanics
+    (`From Nothing`, `Controlled Metamorphosis`) and explicit Attribute-passive-targeted mods.
+    """
+    return node.get("isGenericAttribute") is True
+
+
 def _satisfies_unlock_constraint(
     node: Mapping[str, object],
     *,
@@ -2056,9 +2074,15 @@ class PassiveTreeGeometry:
         # Pre-classified non-excluded candidate pools for fast Euclidean radius queries.
         # Constrained nodes are segregated so they are excluded by default and only included
         # when the caller satisfies their `unlockConstraint` or explicitly passes `eligible_nodes`.
+        # Selectable Attribute travel passives (`isGenericAttribute`) are segregated out of
+        # `smalls` per PoE2 1.0 `Keywords.txt:2708-2711` & PoB2 `CalcSetup.lua:225-231, 394`
+        # so Small Passive Skill effects/grants never touch them, while geographic radius mechanics
+        # (`From Nothing`, `Controlled Metamorphosis`, explicit Attribute-target mods) still reach them.
         smalls: list[str] = []
+        attributes: list[str] = []
         notables: list[str] = []
         constrained_smalls: list[str] = []
+        constrained_attributes: list[str] = []
         constrained_notables: list[str] = []
         ks_candidates: list[str] = []
         socket_candidates: list[str] = []
@@ -2076,6 +2100,11 @@ class PassiveTreeGeometry:
                     constrained_notables.append(nid)
                 else:
                     notables.append(nid)
+            elif _is_selectable_attribute_passive(n):
+                if is_constrained:
+                    constrained_attributes.append(nid)
+                else:
+                    attributes.append(nid)
             else:
                 if is_constrained:
                     constrained_smalls.append(nid)
@@ -2083,19 +2112,27 @@ class PassiveTreeGeometry:
                     smalls.append(nid)
 
         self.small_passives: frozenset[str] = frozenset(smalls)
+        self.attribute_passives: frozenset[str] = frozenset(attributes)
         self.notable_passives: frozenset[str] = frozenset(notables)
         self.all_small_passives: frozenset[str] = frozenset(smalls + constrained_smalls)
+        self.all_attribute_passives: frozenset[str] = frozenset(attributes + constrained_attributes)
         self.all_notable_passives: frozenset[str] = frozenset(notables + constrained_notables)
 
         # Compact coordinate tuples for tight inner-loop scans
         self._small_xy: tuple[tuple[str, float, float], ...] = tuple(
             (nid, self.coords[nid][0], self.coords[nid][1]) for nid in sorted(smalls, key=int)
         )
+        self._attribute_xy: tuple[tuple[str, float, float], ...] = tuple(
+            (nid, self.coords[nid][0], self.coords[nid][1]) for nid in sorted(attributes, key=int)
+        )
         self._notable_xy: tuple[tuple[str, float, float], ...] = tuple(
             (nid, self.coords[nid][0], self.coords[nid][1]) for nid in sorted(notables, key=int)
         )
         self._constrained_small_xy: tuple[tuple[str, float, float], ...] = tuple(
             (nid, self.coords[nid][0], self.coords[nid][1]) for nid in sorted(constrained_smalls, key=int)
+        )
+        self._constrained_attribute_xy: tuple[tuple[str, float, float], ...] = tuple(
+            (nid, self.coords[nid][0], self.coords[nid][1]) for nid in sorted(constrained_attributes, key=int)
         )
         self._constrained_notable_xy: tuple[tuple[str, float, float], ...] = tuple(
             (nid, self.coords[nid][0], self.coords[nid][1]) for nid in sorted(constrained_notables, key=int)
@@ -2108,7 +2145,7 @@ class PassiveTreeGeometry:
         )
 
         # Per-instance query caches (for default unconstrained queries)
-        self._annulus_cache: dict[tuple[str, float, float, bool, bool, bool, bool], frozenset[str]] = {}
+        self._annulus_cache: dict[tuple[str, float, float, bool, bool, bool, bool, bool], frozenset[str]] = {}
 
     # -- Lookup helpers --
 
@@ -2158,6 +2195,9 @@ class PassiveTreeGeometry:
     def is_small_passive(self, nid: str | int) -> bool:
         return str(nid) in self.all_small_passives
 
+    def is_attribute_passive(self, nid: str | int) -> bool:
+        return str(nid) in self.all_attribute_passives
+
     def is_notable_passive(self, nid: str | int) -> bool:
         return str(nid) in self.all_notable_passives
 
@@ -2180,6 +2220,7 @@ class PassiveTreeGeometry:
         base_outer: float,
         *,
         include_small: bool = True,
+        include_attribute: bool | None = None,
         include_notable: bool = True,
         include_keystone: bool = False,
         include_jewel_socket: bool = False,
@@ -2195,6 +2236,11 @@ class PassiveTreeGeometry:
         classStartIndex. Nodes with `unlockConstraint` are excluded by default unless their
         constraint is satisfied by `(ascendancy_id, unlocked_nodes)` or explicitly present in
         `eligible_nodes` (e.g., `TreeGraph.eff_nodes`).
+
+        `include_attribute`: controls selectable Attribute travel passives (`isGenericAttribute`).
+        When omitted (`None`), defaults to `True` for full geographic passive queries
+        (`include_small=True` and `include_notable=True`) and `False` for type-scoped queries
+        (such as `include_small=True, include_notable=False` querying genuine Small Passive Skills).
         """
         cid = str(center_nid)
         if cid not in self.coords:
@@ -2203,12 +2249,16 @@ class PassiveTreeGeometry:
         unlocked_set = frozenset(str(n) for n in unlocked_nodes)
         eligible_set = frozenset(str(n) for n in eligible_nodes) if eligible_nodes is not None else None
         use_default_cache = not ascendancy_id and not unlocked_set and eligible_set is None
+        inc_attr = (
+            (bool(include_small) and bool(include_notable)) if include_attribute is None else bool(include_attribute)
+        )
 
         cache_key = (
             cid,
             float(base_inner),
             float(base_outer),
             bool(include_small),
+            inc_attr,
             bool(include_notable),
             bool(include_keystone),
             bool(include_jewel_socket),
@@ -2230,6 +2280,10 @@ class PassiveTreeGeometry:
             base_pools.append(self._small_xy)
             if not use_default_cache:
                 constrained_pools.append(self._constrained_small_xy)
+        if inc_attr:
+            base_pools.append(self._attribute_xy)
+            if not use_default_cache:
+                constrained_pools.append(self._constrained_attribute_xy)
         if include_notable:
             base_pools.append(self._notable_xy)
             if not use_default_cache:
@@ -2280,6 +2334,7 @@ class PassiveTreeGeometry:
         radius_name: str,
         *,
         include_small: bool = True,
+        include_attribute: bool | None = None,
         include_notable: bool = True,
         include_keystone: bool = False,
         include_jewel_socket: bool = False,
@@ -2296,6 +2351,7 @@ class PassiveTreeGeometry:
             base_inner,
             base_outer,
             include_small=include_small,
+            include_attribute=include_attribute,
             include_notable=include_notable,
             include_keystone=include_keystone,
             include_jewel_socket=include_jewel_socket,
@@ -2310,6 +2366,7 @@ class PassiveTreeGeometry:
         ring_name: str,
         *,
         include_small: bool = True,
+        include_attribute: bool | None = None,
         include_notable: bool = True,
         include_keystone: bool = False,
         include_jewel_socket: bool = False,
@@ -2329,6 +2386,7 @@ class PassiveTreeGeometry:
             base_inner,
             base_outer,
             include_small=include_small,
+            include_attribute=include_attribute,
             include_notable=include_notable,
             include_keystone=include_keystone,
             include_jewel_socket=include_jewel_socket,
@@ -2343,6 +2401,7 @@ class PassiveTreeGeometry:
             center_nid,
             radius_name,
             include_small=False,
+            include_attribute=False,
             include_notable=False,
             include_keystone=True,
             include_jewel_socket=False,
@@ -2357,15 +2416,16 @@ class PassiveTreeGeometry:
         eligible_nodes: Iterable[str | int] | None = None,
     ) -> frozenset[str]:
         """
-        Return all passives (smalls & notables) allocatable via `From Nothing` around a Keystone.
-        Uses Small (840.0) radius and strictly excludes keystones, jewel sockets, blighted,
-        ascendancy, and locked `unlockConstraint` nodes.
+        Return all passives (smalls, selectable attributes & notables) allocatable via `From Nothing`
+        around a Keystone. Uses Small (840.0) radius and strictly excludes keystones, jewel sockets,
+        blighted, ascendancy, and locked `unlockConstraint` nodes.
         """
         ks_nid = self.resolve_keystone_nid(keystone_name_or_nid)
         return self.nodes_in_circle(
             ks_nid,
             "small",
             include_small=True,
+            include_attribute=True,
             include_notable=True,
             include_keystone=False,
             include_jewel_socket=False,
@@ -2384,8 +2444,8 @@ class PassiveTreeGeometry:
         eligible_nodes: Iterable[str | int] | None = None,
     ) -> frozenset[str]:
         """
-        Return all passives (smalls & notables) allocatable via `Controlled Metamorphosis`
-        in `ring_name` around regular jewel socket `socket_nid`.
+        Return all passives (smalls, selectable attributes & notables) allocatable via
+        `Controlled Metamorphosis` in `ring_name` around regular jewel socket `socket_nid`.
         Strictly excludes keystones, jewel sockets, blighted, ascendancy, and locked `unlockConstraint` nodes.
         """
         sid = str(socket_nid)
@@ -2395,6 +2455,7 @@ class PassiveTreeGeometry:
             sid,
             ring_name,
             include_small=True,
+            include_attribute=True,
             include_notable=True,
             include_keystone=False,
             include_jewel_socket=False,
@@ -2537,6 +2598,90 @@ def get_default_geometry(tree_path: Path = _P.TREE_JSON) -> PassiveTreeGeometry:
 # Jewel Family Effect Evaluators
 # ---------------------------------------------------------------------------
 
+# High-precision BASE modifier families matching PoB2 `src/Modules/Data.lua:491-614`
+# (`data.highPrecisionMods`): ONLY true BASE fractional/rate stats receive decimal precision
+# (2 decimals for `% of max Life/Mana/ES regen/degen`, `BASE CritChance`, and `BASE *Leech`;
+# 1 decimal for flat per-second `*Regen`/`*Degen`/`RageRegen`). Increased rates such as
+# `mana_regen_pct` (`% increased Mana Regeneration Rate`, e.g. node 4970 in socket 344) and
+# `es_regen_pct` (`% increased ES Regeneration/Recharge Rate`) are `INC` integer stats and
+# MUST NOT appear here.
+_TIME_LOST_HIGH_PRECISION_2_STATS: frozenset[str] = frozenset(
+    {
+        "life_regen_pct",
+        "mana_regen_pct_max",
+        "es_regen_pct_max",
+        "life_degen_pct",
+        "es_degen_pct",
+        "mana_degen_pct",
+        "base_crit",
+        "base_crit_chance",
+        "crit_flat",
+        "life_leech_pct",
+        "mana_leech_pct",
+        "es_leech_pct",
+        "phys_life_leech",
+        "phys_mana_leech",
+        "ele_life_leech",
+        "ele_mana_leech",
+    }
+)
+_TIME_LOST_HIGH_PRECISION_1_STATS: frozenset[str] = frozenset(
+    {
+        "life_regen",
+        "flat_life_regen",
+        "life_regen_flat",
+        "mana_regen",
+        "flat_mana_regen",
+        "es_regen",
+        "flat_es_regen",
+        "rage_regen",
+        "rage_regen_s",
+        "life_degen",
+        "mana_degen",
+        "es_degen",
+    }
+)
+
+
+def scale_time_lost_stat_value(value: float, scale: float, *, stat_key: str = "") -> float:
+    """Scale a single passive/grant modifier value by `scale` using PoB2 `ModStore.lua:106-116` rules.
+
+    * `scale == 1.0` or `value == 0.0` returns `float(value)` unchanged.
+    * `scale <= 0.0` clamps to `0.0` (never inverts sign).
+    * High-precision BASE stats (`Data.lua:491-614`) preserve their table precision (`2` for BASE
+      `% max regen/degen`, `BASE CritChance`, `BASE Leech`; `1` for BASE flat regen/degen), and any
+      other non-integer fractional modifier NOT listed in `data.highPrecisionMods` (such as
+      `LifeFlaskChargesGenerated` from `ModParser.lua:5622`, e.g. notable `26363 Weary Traveller`
+      `0.25` charges/s) uses `data.defaultHighPrecision = 1` (`Data.lua:491`, `ModStore.lua:107`).
+      All high-precision values **floor** at that precision via
+      `math.floor(round(v * eff_scale * 10**p, 4)) / 10**p`, matching `ModStore.lua:110`
+      (`m_floor(subMod.value * scale * power) / power`, e.g. `0.25 * 1.18 -> 0.2`, `-0.5 * 0.75 -> -0.38`)
+      while preventing IEEE-754 boundary underflow (e.g. `1.0 * 1.15 -> 1.15`).
+    * Integer stats (including `INC` rate stats like `mana_regen_pct` and `es_regen_pct`) truncate
+      toward zero via `math.trunc(round(value * eff_scale, 2))`, matching `ModStore.lua:114`
+      (`m_modf(round(subMod.value * scale, 2))`) for both positive and negative values.
+    """
+    v = float(value)
+    eff_scale = max(0.0, float(scale))
+    if v == 0.0 or eff_scale == 1.0:
+        return v
+    if eff_scale == 0.0:
+        return 0.0
+
+    if stat_key in _TIME_LOST_HIGH_PRECISION_2_STATS:
+        precision = 2
+    elif stat_key in _TIME_LOST_HIGH_PRECISION_1_STATS:
+        precision = 1
+    elif not v.is_integer():
+        precision = 1  # PoB2 `Data.lua:491` (`data.defaultHighPrecision = 1`) & `ModStore.lua:107`
+    else:
+        precision = 0
+
+    if precision > 0:
+        power = 10**precision
+        return float(math.floor(round(v * eff_scale * power, 4))) / power
+    return float(math.trunc(round(v * eff_scale, 2)))
+
 
 def evaluate_time_lost_effects(
     jewel: TimeLostJewel,
@@ -2549,17 +2694,25 @@ def evaluate_time_lost_effects(
     eligible_nodes: Iterable[str | int] | None = None,
 ) -> TimeLostEvaluation:
     """
-    Compute exact PoE2 1.0 radius-scaled stat deltas on allocated Small & Notable passives
-    inside `jewel`'s socket radius PLUS per-allocated-node grants (including optional desecrated mod).
+    Compute per-node radius-scaled stat deltas on allocated Small & Notable passives inside `jewel`'s
+    socket radius PLUS per-node effect-scaled `"also grant"` bonuses (including optional desecrated mod),
+    matching PoB2 `CalcSetup.lua:225-231, 394-406` (for positive net effect) & `ModStore.lua:106-116`.
 
-    `Grand` (Large radius) enforces its `-25%` (`reduced Effect of Small Passive Skills in Radius`)
-    penalty additively with `of Potency` (`+16..24%`).
+    * `Grand` (Large radius) enforces its Priority 1 `-25%` (`reduced Effect of Small Passive Skills
+      in Radius`, `Data/ModJewel.lua:194`) additively with `of Potency` (`+16..24%`); note that
+      upstream PoB2 `CalcSetup.lua:393-394` currently skips net negative scaling (`> 0` guard).
+    * Selectable Attribute passives (`isGenericAttribute`) are strictly excluded per PoE2 1.0
+      `Keywords.txt:2708-2711` and `CalcSetup.lua:225-231, 394`.
+    * Note on aggregate rounding: because `node_stat_fn(nid)` returns one aggregated `stat_key -> value`
+      dict per passive, if a single passive merges two distinct raw stat lines into the same `stat_key`,
+      scaling applies to their per-node sum rather than each raw line independently.
     """
     alloc_set = {str(n) for n in allocated_nodes}
     in_radius = geom.nodes_in_circle(
         jewel.socket_nid,
         jewel.radius_tier,
         include_small=True,
+        include_attribute=False,
         include_notable=True,
         include_keystone=False,
         include_jewel_socket=False,
@@ -2572,39 +2725,64 @@ def evaluate_time_lost_effects(
 
     net_small_pct = jewel.net_small_effect_pct
     net_notable_pct = jewel.net_notable_effect_pct
-    small_ratio = net_small_pct / 100.0
-    notable_ratio = net_notable_pct / 100.0
+    small_scale = max(0.0, 1.0 + net_small_pct / 100.0)
+    notable_scale = max(0.0, 1.0 + net_notable_pct / 100.0)
 
     scaled_deltas: dict[str, float] = {}
-    if small_ratio != 0.0:
+    if small_scale != 1.0:
         for nid in sorted(small_nodes, key=int):
             for stat_key, val in node_stat_fn(nid).items():
-                scaled_deltas[stat_key] = scaled_deltas.get(stat_key, 0.0) + float(val) * small_ratio
+                v = float(val)
+                delta = scale_time_lost_stat_value(v, small_scale, stat_key=stat_key) - v
+                if delta != 0.0:
+                    scaled_deltas[stat_key] = scaled_deltas.get(stat_key, 0.0) + delta
 
-    if notable_ratio != 0.0:
+    if notable_scale != 1.0:
         for nid in sorted(notable_nodes, key=int):
             for stat_key, val in node_stat_fn(nid).items():
-                scaled_deltas[stat_key] = scaled_deltas.get(stat_key, 0.0) + float(val) * notable_ratio
+                v = float(val)
+                delta = scale_time_lost_stat_value(v, notable_scale, stat_key=stat_key) - v
+                if delta != 0.0:
+                    scaled_deltas[stat_key] = scaled_deltas.get(stat_key, 0.0) + delta
 
     small_count = len(small_nodes)
     notable_count = len(notable_nodes)
 
     grant_deltas: dict[str, float] = {}
-    if small_count > 0:
-        for g in jewel.small_grants:
-            grant_deltas[g.stat_key] = grant_deltas.get(g.stat_key, 0.0) + float(g.value) * small_count
-    if notable_count > 0:
-        for g in jewel.notable_grants:
-            grant_deltas[g.stat_key] = grant_deltas.get(g.stat_key, 0.0) + float(g.value) * notable_count
+    for g in jewel.small_grants:
+        if g.target != "small":
+            raise ValueError(f"TimeLostJewel.small_grants entry {g.stat_key!r} has unsupported target={g.target!r}")
+        if small_count > 0:
+            per_node = scale_time_lost_stat_value(float(g.value), small_scale, stat_key=g.stat_key)
+            if per_node != 0.0:
+                grant_deltas[g.stat_key] = grant_deltas.get(g.stat_key, 0.0) + per_node * small_count
+    for g in jewel.notable_grants:
+        if g.target != "notable":
+            raise ValueError(f"TimeLostJewel.notable_grants entry {g.stat_key!r} has unsupported target={g.target!r}")
+        if notable_count > 0:
+            per_node = scale_time_lost_stat_value(float(g.value), notable_scale, stat_key=g.stat_key)
+            if per_node != 0.0:
+                grant_deltas[g.stat_key] = grant_deltas.get(g.stat_key, 0.0) + per_node * notable_count
     if jewel.desecrated_mod is not None:
         dm = jewel.desecrated_mod
-        mult = small_count if dm.target == "small" else notable_count
+        if dm.target == "small":
+            mult, dm_scale = small_count, small_scale
+        elif dm.target == "notable":
+            mult, dm_scale = notable_count, notable_scale
+        else:
+            raise ValueError(f"TimeLostJewel.desecrated_mod {dm.stat_key!r} has unsupported target={dm.target!r}")
         if mult > 0:
-            grant_deltas[dm.stat_key] = grant_deltas.get(dm.stat_key, 0.0) + float(dm.value) * mult
+            per_node = scale_time_lost_stat_value(float(dm.value), dm_scale, stat_key=dm.stat_key)
+            if per_node != 0.0:
+                grant_deltas[dm.stat_key] = grant_deltas.get(dm.stat_key, 0.0) + per_node * mult
+
+    scaled_deltas = {k: round(v, 6) for k, v in scaled_deltas.items() if abs(v) > 1e-12}
+    grant_deltas = {k: round(v, 6) for k, v in grant_deltas.items() if abs(v) > 1e-12}
 
     total_deltas: dict[str, float] = dict(scaled_deltas)
     for k, v in grant_deltas.items():
-        total_deltas[k] = total_deltas.get(k, 0.0) + v
+        total_deltas[k] = round(total_deltas.get(k, 0.0) + v, 6)
+    total_deltas = {k: v for k, v in total_deltas.items() if abs(v) > 1e-12}
 
     return TimeLostEvaluation(
         small_count=small_count,
@@ -2637,6 +2815,7 @@ def evaluate_against_the_darkness(
         jewel.socket_nid,
         "small",
         include_small=True,
+        include_attribute=False,
         include_notable=True,
         include_keystone=False,
         include_jewel_socket=False,

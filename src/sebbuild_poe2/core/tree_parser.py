@@ -304,6 +304,10 @@ _BRACKET_PIPE_RE = re.compile(r"\[[^|\]]+\|([^\]]+)\]")
 _BRACKET_PLAIN_RE = re.compile(r"\[([^\]]+)\]")
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _WRAPPED_CONT_RE = re.compile(r"\n+(?=[a-z])")
+_TRAILING_CONT_RE = re.compile(
+    r"(?:\b(?:up to|more|less|increased|reduced|by|of|to|for|with|per|than|as|at|in|on|from|into|and|or)|,)\s*$",
+    re.IGNORECASE,
+)
 _NUM_RE = re.compile(r"[+-]?\d+(?:\.\d+)?")
 
 
@@ -316,7 +320,7 @@ def clean_stat_text(raw: str) -> str:
 
 
 def split_stat_clauses(raw: str) -> list[str]:
-    """Normalize one `stats[]` entry: rejoin wrapped lowercase continuations, preserve header-scoped bullets, and split."""
+    """Normalize one `stats[]` entry: rejoin wrapped continuations (lowercase or trailing grammatical connectors), preserve header-scoped bullets, and split."""
     rejoined = _WRAPPED_CONT_RE.sub(" ", str(raw))
     clauses: list[str] = []
     active_header: str | None = None
@@ -334,6 +338,8 @@ def split_stat_clauses(raw: str) -> list[str]:
             continue
         if is_bullet and active_header:
             clauses.append(f"{active_header} {c}")
+        elif not is_bullet and clauses and _TRAILING_CONT_RE.search(clauses[-1]):
+            clauses[-1] = f"{clauses[-1]} {c}"
         else:
             active_header = None
             clauses.append(c)
@@ -1123,6 +1129,9 @@ def _parse_single_clause(
         if "valour" in sl:
             _add(buckets, "boss", "valour_vs_rare_unique", v)
             return ParsedStatLine(s, "boss", "valour_vs_rare_unique", v)
+        if "attack speed" in sl or "skill speed" in sl:
+            _add(buckets, "boss", "attack_speed_rare_unique_presence", v)
+            return ParsedStatLine(s, "boss", "attack_speed_rare_unique_presence", v)
         if (
             "evasion" in sl
             or "deflect" in sl
@@ -1364,6 +1373,9 @@ def _parse_single_clause(
         return ParsedStatLine(s, "downsides", "increased_damage_taken", v)
 
     # 7. Explicit Player Downsides (Mana/Life Costs, Speed/Crit/Pool/Res/Duration Reductions)
+    if "increased movement speed penalty" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "downsides", "ms_penalty_inc", v)
+        return ParsedStatLine(s, "downsides", "ms_penalty_inc", v)
     if "sand disk" in sl and "reduced area of effect" in sl and (v := _extract_num(sl)) is not None:
         _add(buckets, "downsides", "reduced_sand_disk_aoe", v)
         return ParsedStatLine(s, "downsides", "reduced_sand_disk_aoe", v)
@@ -1530,8 +1542,55 @@ def _parse_single_clause(
         _add(buckets, "utility", "attr_req_red_pct", v)
         return ParsedStatLine(s, "utility", "attr_req_red_pct", v)
 
-    # 10. Resistances & Max Resistances
+    # 10. Resistances & Max Resistances (check self-ailment & conditional max res BEFORE unconditional max res!)
+    if m_self_ail := re.search(r"\bwhile (ignited|bleeding|shocked|chilled|frozen|poisoned)\b", sl):
+        ail = m_self_ail.group(1)
+        if (v := _extract_num(sl)) is not None:
+            if "maximum" in sl and "resistance" in sl:
+                for el, ek in (("fire", "fire"), ("cold", "cold"), ("lightning", "light"), ("chaos", "chaos")):
+                    if el in sl:
+                        k = f"max_{ek}_res_while_{ail}"
+                        _add(buckets, "conditionals", k, v)
+                        return ParsedStatLine(s, "conditionals", k, v)
+            if "armour" in sl:
+                k = f"armour_flat_while_{ail}" if (sl.startswith("+") and "%" not in sl) else f"armour_while_{ail}"
+                _add(buckets, "conditionals", k, v)
+                return ParsedStatLine(s, "conditionals", k, v)
+            if "damage" in sl:
+                dmg_el = (
+                    "fire"
+                    if "fire" in sl
+                    else (
+                        "cold"
+                        if "cold" in sl
+                        else (
+                            "light"
+                            if "lightning" in sl
+                            else ("chaos" if "chaos" in sl else ("phys" if "physical" in sl else "generic"))
+                        )
+                    )
+                )
+                k = f"inc_{dmg_el}_dmg_while_{ail}"
+                _add(buckets, "conditionals", k, v)
+                return ParsedStatLine(s, "conditionals", k, v)
+            if "mana regeneration" in sl:
+                k = f"mana_regen_while_{ail}"
+                _add(buckets, "conditionals", k, v)
+                return ParsedStatLine(s, "conditionals", k, v)
+            if "life regeneration" in sl:
+                k = f"life_regen_while_{ail}"
+                _add(buckets, "conditionals", k, v)
+                return ParsedStatLine(s, "conditionals", k, v)
+    if "maximum resistances" in sl and "elemental damage type" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "conditionals", "max_ele_res_if_hit_recently", v)
+        return ParsedStatLine(s, "conditionals", "max_ele_res_if_hit_recently", v)
     if "maximum" in sl and "resistance" in sl and (v := _extract_num(sl)) is not None:
+        if "if you have at least" in sl and "support gems socketed" in sl:
+            for el, ek in (("fire", "fire"), ("cold", "cold"), ("lightning", "light"), ("chaos", "chaos")):
+                if el in sl:
+                    k = f"max_{ek}_res_if_supports"
+                    _add(buckets, "conditionals", k, v)
+                    return ParsedStatLine(s, "conditionals", k, v)
         if "all" in sl and "elemental" in sl:
             _add(buckets, "defence", "max_fire_res", v)
             _add(buckets, "defence", "max_cold_res", v)
@@ -1611,7 +1670,9 @@ def _parse_single_clause(
         or "reduced skill cost" in sl
         or "cost of skills" in sl
     ) and (v := _extract_num(sl)) is not None:
-        if "of attacks" in sl or "attack" in sl:
+        if "of marks" in sl or "mark skills" in sl:
+            k = "mark_mana_cost_eff"
+        elif "of attacks" in sl or "attack" in sl:
             k = "attack_cost_efficiency"
         elif "mana" in sl:
             k = "mana_cost_eff"
@@ -1688,6 +1749,19 @@ def _parse_single_clause(
             k = "es_recharge_rate"
         _add(buckets, "sustain", k, v)
         return ParsedStatLine(s, "sustain", k, v)
+    if "while leeching" in sl and (v := _extract_num(sl)) is not None:
+        if "attack speed" in sl:
+            k = "attack_speed_while_leeching"
+        elif "armour" in sl and "evasion" in sl:
+            k = "ar_ev_while_leeching"
+        elif "armour" in sl:
+            k = "armour_while_leeching"
+        elif "evasion" in sl:
+            k = "evasion_while_leeching"
+        else:
+            k = "inc_dmg_while_leeching"
+        _add(buckets, "conditionals", k, v)
+        return ParsedStatLine(s, "conditionals", k, v)
     if "leech" in sl and (v := _extract_num(sl)) is not None:
         if "instant" in sl:
             k = "instant_leech_pct"
@@ -1986,6 +2060,13 @@ def _parse_single_clause(
     if "evasion" in sl and "in the past" in sl and "flask" in sl and (v := _extract_num(sl)) is not None:
         _add(buckets, "conditionals", "evasion_if_flask_recent", v)
         return ParsedStatLine(s, "conditionals", "evasion_if_flask_recent", v)
+    if "armour" in sl and "while stationary" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "conditionals", "armour_while_stationary", v)
+        return ParsedStatLine(s, "conditionals", "armour_while_stationary", v)
+    if "armour" in sl and "while surrounded" in sl and (v := _extract_num(sl)) is not None:
+        k = "ar_ev_while_surrounded" if "evasion" in sl else "armour_while_surrounded"
+        _add(buckets, "conditionals", k, v)
+        return ParsedStatLine(s, "conditionals", k, v)
     if ("evasion" in sl or "energy shield" in sl or ("armour" in sl and "break" not in sl and "broken" not in sl)) and (
         v := _extract_num(sl)
     ) is not None:
@@ -2041,6 +2122,9 @@ def _parse_single_clause(
     if ("critical damage bonus" in sl or "critical strike multiplier" in sl) and (v := _extract_num(sl)) is not None:
         _add(buckets, "offence", "crit_multi", v)
         return ParsedStatLine(s, "offence", "crit_multi", v)
+    if "critical hit chance of herald skills" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "offence", "herald_crit_chance", v)
+        return ParsedStatLine(s, "offence", "herald_crit_chance", v)
     if (
         "critical hit chance" in sl
         or "critical strike chance" in sl
@@ -2049,9 +2133,17 @@ def _parse_single_clause(
         _add(buckets, "offence", "crit_chance_inc", v)
         return ParsedStatLine(s, "offence", "crit_chance_inc", v)
     if ("attack speed" in sl or "attack and cast speed" in sl) and (v := _extract_num(sl)) is not None:
+        if m_sk := re.search(r"with (lightning|cold|fire|chaos|elemental) skills", sl):
+            el_tag = "ele" if m_sk.group(1) == "elemental" else m_sk.group(1)
+            k = f"{el_tag}_skill_speed"
+            _add(buckets, "offence", k, v)
+            return ParsedStatLine(s, "offence", k, v)
         _add(buckets, "offence", "attack_speed", v)
         return ParsedStatLine(s, "offence", "attack_speed", v)
     if "skill speed" in sl and (v := _extract_num(sl)) is not None:
+        if "with channelling skills" in sl:
+            _add(buckets, "offence", "channelling_skill_speed", v)
+            return ParsedStatLine(s, "offence", "channelling_skill_speed", v)
         k = "frenzy_speed_8s" if "frenzy charge" in sl else "skill_speed"
         _add(buckets, "offence", k, v)
         return ParsedStatLine(s, "offence", k, v)
@@ -2267,8 +2359,8 @@ def _parse_single_clause(
         _add(buckets, "offence", "onslaught_at_max_satiated", 1.0)
         return ParsedStatLine(s, "offence", "onslaught_at_max_satiated", 1.0)
     if "herald skills have" in sl and "area of effect" in sl and (v := _extract_num(sl)) is not None:
-        _add(buckets, "utility", "inc_aoe", v)
-        return ParsedStatLine(s, "utility", "inc_aoe", v)
+        _add(buckets, "utility", "herald_aoe_inc", v)
+        return ParsedStatLine(s, "utility", "herald_aoe_inc", v)
 
     # Split Warcry mechanics by exact unit/mechanic
     if ("warcry" in sl or "warcries" in sl or "warcried" in sl) and (v := _extract_num(sl)) is not None:
@@ -2276,8 +2368,8 @@ def _parse_single_clause(
             _add(buckets, "utility", "warcry_cdr", v)
             return ParsedStatLine(s, "utility", "warcry_cdr", v)
         if "area of effect" in sl:
-            _add(buckets, "utility", "inc_aoe", v)
-            return ParsedStatLine(s, "utility", "inc_aoe", v)
+            _add(buckets, "utility", "warcry_aoe_inc", v)
+            return ParsedStatLine(s, "utility", "warcry_aoe_inc", v)
         if "duration" in sl:
             _add(buckets, "utility", "warcry_duration_inc", v)
             return ParsedStatLine(s, "utility", "warcry_duration_inc", v)
@@ -2318,11 +2410,11 @@ def _parse_single_clause(
     # Split Mark mechanics by exact unit/mechanic
     if "mark" in sl and (v := _extract_num(sl)) is not None:
         if "movement speed" in sl:
-            _add(buckets, "utility", "move_speed", v)
-            return ParsedStatLine(s, "utility", "move_speed", v)
+            _add(buckets, "conditionals", "move_speed_if_mark_recent", v)
+            return ParsedStatLine(s, "conditionals", "move_speed_if_mark_recent", v)
         if "duration" in sl:
-            _add(buckets, "utility", "skill_dur_inc", v)
-            return ParsedStatLine(s, "utility", "skill_dur_inc", v)
+            _add(buckets, "utility", "mark_duration_inc", v)
+            return ParsedStatLine(s, "utility", "mark_duration_inc", v)
         if "use speed" in sl:
             _add(buckets, "utility", "mark_use_speed_inc", v)
             return ParsedStatLine(s, "utility", "mark_use_speed_inc", v)
@@ -2385,6 +2477,20 @@ def _parse_single_clause(
         return ParsedStatLine(s, "offence", k, v)
 
     # 13e. Explicit Increased Damage Scaling (ONLY additive increased damage; `inc_attack` strictly true attack/weapon/unconditional!)
+    if m_hd := re.search(
+        r"(\d+(?:\.\d+)?)% increased (cold|fire|lightning|chaos|physical) damage while affected by herald of (ice|ash|thunder|plague|blood)",
+        sl,
+    ):
+        v = float(m_hd.group(1))
+        dmg_short = {"cold": "cold", "fire": "fire", "lightning": "light", "chaos": "chaos", "physical": "phys"}[
+            m_hd.group(2)
+        ]
+        k = f"inc_{dmg_short}_while_herald_of_{m_hd.group(3)}"
+        _add(buckets, "conditionals", k, v)
+        return ParsedStatLine(s, "conditionals", k, v)
+    if "while affected by a herald" in sl and "damage" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "conditionals", "inc_dmg_while_herald", v)
+        return ParsedStatLine(s, "conditionals", "inc_dmg_while_herald", v)
     if (
         "damage" in sl
         and "damage taken" not in sl
@@ -2486,9 +2592,26 @@ def _parse_single_clause(
 
     # 14. Utility (Movement Speed, AoE — stored ONCE in `utility`!, CDR, Duration, Presence, Charms, Glory, Shades, Darkness, Aura Magnitude, Weapon Swap, Strike Range, Knockback, Rarity, Skill Slots)
     if ("movement speed" in sl or "sprint" in sl) and (v := _extract_num(sl)) is not None:
-        k = "ms_penalty_red" if "penalty" in sl else "move_speed"
-        _add(buckets, "utility", k, v)
-        return ParsedStatLine(s, "utility", k, v)
+        if "penalty" in sl:
+            _add(buckets, "utility", "ms_penalty_red", v)
+            return ParsedStatLine(s, "utility", "ms_penalty_red", v)
+        if "while sprinting" in sl:
+            _add(buckets, "conditionals", "move_speed_while_sprinting", v)
+            return ParsedStatLine(s, "conditionals", "move_speed_while_sprinting", v)
+        if "while surrounded" in sl:
+            _add(buckets, "conditionals", "move_speed_while_surrounded", v)
+            return ParsedStatLine(s, "conditionals", "move_speed_while_surrounded", v)
+        if "while in stealth" in sl:
+            _add(buckets, "conditionals", "move_speed_in_stealth", v)
+            return ParsedStatLine(s, "conditionals", "move_speed_in_stealth", v)
+        if "active charm" in sl:
+            _add(buckets, "conditionals", "move_speed_active_charm", v)
+            return ParsedStatLine(s, "conditionals", "move_speed_active_charm", v)
+        if "support gems socketed" in sl:
+            _add(buckets, "conditionals", "move_speed_if_green_supports", v)
+            return ParsedStatLine(s, "conditionals", "move_speed_if_green_supports", v)
+        _add(buckets, "utility", "move_speed", v)
+        return ParsedStatLine(s, "utility", "move_speed", v)
     if "sand disk" in sl and (v := _extract_num(sl)) is not None:
         if "wind blade" in sl:
             _add(buckets, "offence", "sand_disk_wind_blade", v)
@@ -2499,7 +2622,22 @@ def _parse_single_clause(
         _add(buckets, "utility", "sand_disk_aoe_inc", v)
         return ParsedStatLine(s, "utility", "sand_disk_aoe_inc", v)
     if ("area of effect" in sl or "strike range" in sl or "melee range" in sl) and (v := _extract_num(sl)) is not None:
-        k = "presence_aoe_inc" if "presence" in sl else ("melee_range_inc" if "range" in sl else "inc_aoe")
+        if "presence" in sl:
+            k = "presence_aoe_inc"
+        elif "range" in sl:
+            k = "melee_range_inc"
+        elif "surrounded area of effect" in sl:
+            k = "surrounded_aoe_inc"
+        elif "boosted skills" in sl:
+            k = "boosted_aoe_inc"
+        elif "while readied" in sl:
+            _add(buckets, "conditionals", "aoe_while_readied", v)
+            return ParsedStatLine(s, "conditionals", "aoe_while_readied", v)
+        elif "stunned an enemy" in sl:
+            _add(buckets, "conditionals", "aoe_if_stunned_recently", v)
+            return ParsedStatLine(s, "conditionals", "aoe_if_stunned_recently", v)
+        else:
+            k = "inc_aoe"
         _add(buckets, "utility", k, v)
         return ParsedStatLine(s, "utility", k, v)
     if "cooldown" in sl and (v := _extract_num(sl)) is not None:

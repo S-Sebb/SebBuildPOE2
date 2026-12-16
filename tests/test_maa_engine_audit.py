@@ -1854,3 +1854,115 @@ def test_all_10_stages_zero_non_travel_attribute_nodes_and_gear_attributes():
     # Verify `57388 Overwhelming Strike` does NOT leak `30% more Stun Buildup with Critical Hits` into inc_crit!
     os_st, _ = sb.parse_passive_stats(["57388"], raw_nodes)
     assert os_st["inc_crit"] == 0.0 and os_st["inc_crit_dmg"] == 25.0
+
+
+def test_maa_consumer_presence_as_while_herald_channelling_and_ele_tag_gating(maa_saved, maa_blueprints):
+    """End-to-end MAA consumer ON/OFF verification:
+    - 41171 / 37767 / 6596 (`boss_only_as`): +4% boss-only AS each (no double count), 0% on clear.
+    - 28835 / 56847 (`inc_dmg_while_herald`): generic boss+clear Damage when Herald of Blood active,
+      strictly 0% when `bp.heralds=[]`.
+    - Channelling (`30896` speed, `1502` / `2653` dmg): scales ONLY Worldcutter & Cyclone (`SkillType.Channel`),
+      leaving non-Channelling Sandblast per-hit damage strictly unchanged.
+    - Elemental/Lightning skill speed (`5088`, `16596`, `49537`, `13576`): 0% on MAA skills
+      (Worldcutter/Cyclone/Sandblast/BB/SS lack Elemental tags; Infernal Cry is a Warcry using WarcrySpeed).
+    """
+    raw_nodes = E.RAW_NODES
+    for nid in ("41171", "37767", "6596"):
+        st, _ = SB.parse_passive_stats([nid], raw_nodes)
+        assert st["boss_only_as"] == 4.0 and st["inc_as"] == 0.0
+    for nid in ("28835", "56847"):
+        st, _ = SB.parse_passive_stats([nid], raw_nodes)
+        assert st["inc_dmg_while_herald"] == 12.0 and st["inc_generic_dmg"] == 0.0
+    st_ch, _ = SB.parse_passive_stats(["2653", "30896"], raw_nodes)
+    assert st_ch["inc_channel_dmg"] == 8.0 and st_ch["inc_channel_skill_speed"] == 5.0
+    assert st_ch["inc_as"] == 0.0 and st_ch["inc_skill_speed"] == 0.0
+
+    d_early = maa_saved["early"]
+    bp_early = maa_blueprints[0]
+    items_early = I4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False)
+
+    def _run(extra_nodes: list[str], *, heralds: list[str] | None = None) -> dict:
+        bp_use = dataclasses.replace(bp_early, heralds=heralds) if heralds is not None else bp_early
+        return E.simulate_v3_build_tier(
+            bp_use,
+            "early",
+            fixed_alloc_nodes=list(d_early["alloc_nodes"]) + extra_nodes,
+            ws2_nodes_override=list(d_early["weapon_set_2_nodes"]),
+            ws1_nodes_override=list(d_early["weapon_set_1_nodes"]),
+            items_override=items_early,
+            _allow_disconnected_probe=True,
+        )
+
+    r_base = _run([])
+
+    # 1. Presence AS (41171): boss DPS increases strictly, clear DPS stays identical
+    r_pres = _run(["41171"])
+    assert r_pres["offense"]["exp"]["steady_state_dps"] > r_base["offense"]["exp"]["steady_state_dps"]
+    assert r_pres["offense"]["clear_dps"] == r_base["offense"]["clear_dps"]
+
+    # 2. `inc_dmg_while_herald` (28835, 56847): boosts boss + clear with Herald of Blood ON, 0% with heralds=[]
+    r_her_on = _run(["28835", "56847"])
+    assert r_her_on["offense"]["exp"]["steady_state_dps"] > r_base["offense"]["exp"]["steady_state_dps"]
+    assert r_her_on["offense"]["clear_dps"] > r_base["offense"]["clear_dps"]
+    r_base_no_her = _run([], heralds=[])
+    r_her_off = _run(["28835", "56847"], heralds=[])
+    assert r_her_off["offense"]["exp"]["steady_state_dps"] == r_base_no_her["offense"]["exp"]["steady_state_dps"]
+    assert r_her_off["offense"]["clear_dps"] == r_base_no_her["offense"]["clear_dps"]
+
+    # 3. Channelling speed (30896) & damage (1502): boost Worldcutter & Cyclone, leave non-Channelling Sandblast hit identical!
+    r_ch_spd = _run(["30896", "49172"])
+    assert r_ch_spd["offense"]["exp"]["wc_dps"] > r_base["offense"]["exp"]["wc_dps"]
+    assert r_ch_spd["offense"]["clear_dps"] > r_base["offense"]["clear_dps"]
+    r_ch_dmg = _run(["1502"])
+    assert r_ch_dmg["offense"]["exp"]["wc_dps"] > r_base["offense"]["exp"]["wc_dps"]
+    assert r_ch_dmg["offense"]["clear_dps"] > r_base["offense"]["clear_dps"]
+    assert (
+        r_ch_dmg["offense"]["exp"]["emp_diag"]["sb_one_emp_tot"]
+        == r_base["offense"]["exp"]["emp_diag"]["sb_one_emp_tot"]
+    )
+    assert (
+        r_ch_dmg["offense"]["exp"]["emp_diag"]["sb_one_unemp_tot"]
+        == r_base["offense"]["exp"]["emp_diag"]["sb_one_unemp_tot"]
+    )
+
+    # 4. Elemental / Lightning skill speed (5088, 16596, 49537, 13576): 0% on MAA skills!
+    r_ele_spd = _run(["5088", "16596", "49537", "13576"])
+    assert r_ele_spd["offense"]["exp"]["steady_state_dps"] == r_base["offense"]["exp"]["steady_state_dps"]
+    assert r_ele_spd["offense"]["clear_dps"] == r_base["offense"]["clear_dps"]
+
+    # 5. 43088 Agonising Calamity (`inc_phys_while_herald_of_blood`): +40% Physical Damage ONLY when Herald of Blood
+    #    is active — 0% when heralds=[] AND 0% when only a different Herald (Herald of Ash) is active!
+    st_ac, _ = SB.parse_passive_stats(["43088"], raw_nodes)
+    assert st_ac["inc_phys_while_herald_of_blood"] == 40.0
+    assert st_ac["inc_phys"] == 0.0 and st_ac["inc_chaos"] == 0.0
+
+    r_ac_hob = _run(["43088"])
+    assert r_ac_hob["offense"]["exp"]["steady_state_dps"] > r_base["offense"]["exp"]["steady_state_dps"]
+    assert r_ac_hob["offense"]["clear_dps"] > r_base["offense"]["clear_dps"]
+    assert (
+        r_ac_hob["offense"]["exp"]["emp_diag"]["sb_one_unemp_phys"]
+        > r_base["offense"]["exp"]["emp_diag"]["sb_one_unemp_phys"]
+    )
+
+    r_ac_none = _run(["43088"], heralds=[])
+    assert r_ac_none["offense"]["exp"]["steady_state_dps"] == r_base_no_her["offense"]["exp"]["steady_state_dps"]
+    assert r_ac_none["offense"]["clear_dps"] == r_base_no_her["offense"]["clear_dps"]
+
+    r_base_hoa = _run([], heralds=["Herald of Ash"])
+    r_ac_hoa = _run(["43088"], heralds=["Herald of Ash"])
+    assert r_ac_hoa["offense"]["exp"]["steady_state_dps"] == r_base_hoa["offense"]["exp"]["steady_state_dps"]
+    assert r_ac_hoa["offense"]["clear_dps"] == r_base_hoa["offense"]["clear_dps"]
+
+    # 6. `score_maa_notable_utility` (jewel/notable ranking & pricing): values channelling (2653/30896/49172/1502)
+    #    and Herald-conditional (28835/56847, 43088) nodes > 0 by default (no pruning without context), and gates
+    #    Herald-conditional scores to 0.0 when the relevant Herald flag is explicitly False.
+    for ch_nid in ("2653", "30896", "49172", "1502"):
+        assert E.score_maa_notable_utility(ch_nid) > 0.0
+    for wh_nid in ("28835", "56847"):
+        assert E.score_maa_notable_utility(wh_nid) > 0.0
+        assert E.score_maa_notable_utility(wh_nid, has_active_herald=True) > 0.0
+        assert E.score_maa_notable_utility(wh_nid, has_active_herald=False) == 0.0
+    assert E.score_maa_notable_utility("43088") > 0.0
+    assert E.score_maa_notable_utility("43088", has_herald_of_blood=True) > 0.0
+    assert E.score_maa_notable_utility("43088", has_active_herald=True, has_herald_of_blood=False) == 0.0
+    assert "43088" in E.MAA_GOOD_NOTABLES

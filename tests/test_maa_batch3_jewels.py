@@ -380,19 +380,25 @@ def test_time_lost_small_medium_grand_travel_attributes_and_impale_magnitude(maa
     assert ev_sm["net_small_effect_pct"] == pytest.approx(20.0)
     assert ev_sm["total_stat_deltas"]["impale_magnitude_pct"] > 0.0
 
-    # Travel attribute nodes 17468 & 53405 inside socket 15484's Medium (1200.0) radius scale by +20% (+1.0 Str/Dex/Int)!
+    # Selectable Attribute travel nodes 17468 & 53405 inside socket 15484's Medium (1200.0) & Large (1500.0)
+    # radii are NOT Small Passive Skills (Keywords.txt:2708-2711, CalcSetup.lua:225-231, 394):
+    # they must NOT be counted in small_count or receive Str/Dex/Int scaling deltas, while the 6 genuine
+    # small passives in radius DO scale positively at +20% and negatively at Grand -9%!
     ev_med = res_med["jewel_summary"]["time_lost_evals"][0]
     assert ev_med["net_small_effect_pct"] == pytest.approx(20.0)
-    assert any(k in ev_med["total_stat_deltas"] and ev_med["total_stat_deltas"][k] > 0.0 for k in ("str", "dex", "int"))
+    assert ev_med["small_count"] == 6
+    assert all(k not in ev_med["total_stat_deltas"] for k in ("str", "dex", "int"))
+    assert ev_med["total_stat_deltas"]["inc_crit_dmg"] > 0.0
+    assert ev_med["total_stat_deltas"]["impale_magnitude_pct"] > ev_sm["total_stat_deltas"]["impale_magnitude_pct"]
+    assert res_med["attributes"] == res_base["attributes"]
 
     ev_gr = res_gr["jewel_summary"]["time_lost_evals"][0]
     assert ev_gr["net_small_effect_pct"] == pytest.approx(-9.0)
     assert ev_gr["net_notable_effect_pct"] == pytest.approx(0.0)
-    assert any(k in ev_gr["total_stat_deltas"] and ev_gr["total_stat_deltas"][k] < 0.0 for k in ("str", "dex", "int"))
-    assert (
-        res_med["attributes"]["str"] != res_gr["attributes"]["str"]
-        or res_gr["attributes"]["str"] < res_base["attributes"]["str"]
-    )
+    assert ev_gr["small_count"] == 6
+    assert all(k not in ev_gr["total_stat_deltas"] for k in ("str", "dex", "int"))
+    assert ev_gr["total_stat_deltas"]["inc_life_regen_rate"] < 0.0
+    assert res_gr["attributes"] == res_base["attributes"]
 
 
 def test_prism_of_belief_tier_gating_and_unsupported_skill_rejection(maa_ctx):
@@ -700,7 +706,7 @@ def test_optimize_maa_jewels_tier_monotonicity_and_gates(maa_ctx, tier: str, pre
         ws1_nodes=d["weapon_set_1_nodes"],
         prior_stage_nodes=prior,
         allow_disconnected=True,
-        max_evals=5,
+        max_evals=10 if tier == "mid" else 5,
     )
     budget = je.TIER_JEWEL_BUDGETS[tier]
     assert res.total_price_div <= budget.max_total_div + 1e-9

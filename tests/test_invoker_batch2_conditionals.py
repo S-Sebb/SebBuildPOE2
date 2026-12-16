@@ -704,3 +704,127 @@ def test_assumptions_registry_conditional_uptimes_and_pr3_followups(tmp_path: Pa
     assert not opt.passes_hard_acceptance(
         {"defenses": {"pool": 6999}, "sustain": {"sustain_ok": True, "oom_events": 0}}, "chase"
     )
+
+
+def test_invoker_consumer_presence_as_while_herald_and_tag_gated_speed():
+    """End-to-end Invoker consumer ON/OFF verification:
+    - 41171 / 37767 / 6596 (`attack_speed_rare_unique_presence`): +4% boss-only AS each, 0% on clear.
+    - 28835 / 56847 (`inc_dmg_while_herald`): generic Damage on ALL hits (Shadow Assault + EE + HoI)
+      when Herald of Ice is active, strictly 0% when no Herald is active.
+    - Elemental/Lightning/Channelling speed & channelling damage (5088, 16596, 49537, 13576, 2653, 30896):
+      0% on Invoker Dagger (`Shadow Assault` lacks Elemental/Lightning/Channel gem tags).
+    """
+    # 1. Adapter checks
+    for nid in ("41171", "37767", "6596"):
+        st = v10.parse_node_stats(v10.RAW_NODES[nid], nid)
+        assert st.get("attack_speed_boss", 0.0) == 4.0
+        assert st.get("attack_speed", 0.0) == 0.0
+    for nid in ("28835", "56847"):
+        st = v10.parse_node_stats(v10.RAW_NODES[nid], nid)
+        assert st.get("inc_dmg_while_herald", 0.0) == 12.0
+        assert st.get("herald_inc_dmg", 0.0) == 0.0
+
+    v8 = _v8_nested()
+    base_nodes = [
+        n
+        for n in v8["early"]["nodes"]
+        if n not in {"41171", "37767", "6596", "28835", "56847", "5088", "16596", "49537", "13576", "2653", "30896"}
+    ]
+    sup = v8["early"].get("supports", "v8_eff2_cc2_ea2_rapid2_ib2")
+
+    def _ev(nodes: list[str], *, use_hoi: bool = True) -> dict:
+        r = v7sim.eval_v7_build(
+            nodes,
+            "v8_ele_early",
+            "early",
+            sup,
+            detailed=True,
+            use_herald_of_ice=use_hoi,
+        )
+        assert r is not None
+        return r
+
+    r_base = _ev(base_nodes, use_hoi=True)
+    # 2. Presence AS (41171 / 37767 / 6596): boss DPS increases strictly per node (+4% each),
+    #    while clear APS (`offense["aps"]`) and clear DPS stay strictly identical!
+    r_pres_1 = _ev(base_nodes + ["41171"], use_hoi=True)
+    r_pres_3 = _ev(base_nodes + ["41171", "37767", "6596"], use_hoi=True)
+    assert r_pres_1["offense"]["aps"] == r_base["offense"]["aps"]
+    assert r_pres_3["offense"]["aps"] == r_base["offense"]["aps"]
+    assert (
+        r_pres_3["offense"]["sustained_boss_dps"]
+        > r_pres_1["offense"]["sustained_boss_dps"]
+        > r_base["offense"]["sustained_boss_dps"]
+    )
+    assert r_pres_1["offense"]["clear_uncond_dps"] == r_base["offense"]["clear_uncond_dps"]
+    assert r_pres_3["offense"]["clear_uncond_dps"] == r_base["offense"]["clear_uncond_dps"]
+
+    # 3. `inc_dmg_while_herald` (28835 / 56847): grants generic boss+clear Damage with HoI ON, 0% with HoI OFF!
+    r_her_on = _ev(base_nodes + ["28835", "56847"], use_hoi=True)
+    assert r_her_on["offense"]["sustained_boss_dps"] > r_base["offense"]["sustained_boss_dps"]
+    assert r_her_on["offense"]["clear_uncond_dps"] > r_base["offense"]["clear_uncond_dps"]
+    r_base_no_hoi = _ev(base_nodes, use_hoi=False)
+    r_her_off = _ev(base_nodes + ["28835", "56847"], use_hoi=False)
+    assert r_her_off["offense"]["sustained_boss_dps"] == r_base_no_hoi["offense"]["sustained_boss_dps"]
+    assert r_her_off["offense"]["clear_uncond_dps"] == r_base_no_hoi["offense"]["clear_uncond_dps"]
+
+    # 4. Elemental / Lightning / Channelling skill-tag-gated nodes have 0% effect on Invoker Dagger!
+    r_tag_gated = _ev(base_nodes + ["5088", "16596", "49537", "13576", "2653", "30896"], use_hoi=True)
+    assert r_tag_gated["offense"]["aps"] == r_base["offense"]["aps"]
+    assert r_tag_gated["offense"]["sustained_boss_dps"] == r_base["offense"]["sustained_boss_dps"]
+    assert r_tag_gated["offense"]["clear_uncond_dps"] == r_base["offense"]["clear_uncond_dps"]
+
+
+def test_invoker_apocalypse_38398_reduced_damage_and_herald_base_crit():
+    """Verify 38398 Apocalypse (`tree-1.0.0.json:161935`: '30% reduced Damage',
+    '+8% to Critical Hit Chance of Herald Skills') in Invoker sim ON/OFF:
+    - Adapter produces `inc_generic_dmg == -30.0` & `herald_crit_chance == 8.0` with zero double-counting.
+    - 30% reduced Damage lowers Shadow Assault / EE boss DPS AND reduces damage even when HoI is off.
+    - +8% base crit applies ONLY to Herald of Ice (`herald_ice_hit`), NEVER to Shadow Assault (`crit_base_pct`).
+    """
+    st_apoc = v10.parse_node_stats(v10.RAW_NODES["38398"], "38398")
+    assert st_apoc.get("inc_generic_dmg", 0.0) == -30.0
+    assert st_apoc.get("herald_crit_chance", 0.0) == 8.0
+    assert st_apoc.get("crit_chance_inc", 0.0) == 0.0
+    assert st_apoc.get("inc_attack", 0.0) == 0.0
+
+    # Pure reduced-damage reference nodes (63243 & 48160: 10% reduced Damage each, 0% Herald crit)
+    assert v10.parse_node_stats(v10.RAW_NODES["63243"], "63243").get("inc_generic_dmg", 0.0) == -10.0
+    assert v10.parse_node_stats(v10.RAW_NODES["48160"], "48160").get("inc_generic_dmg", 0.0) == -10.0
+
+    v8 = _v8_nested()
+    base_nodes = [n for n in v8["early"]["nodes"] if n not in {"38398", "63243", "48160"}]
+    sup = v8["early"].get("supports", "v8_eff2_cc2_ea2_rapid2_ib2")
+
+    def _ev(nodes: list[str], *, use_hoi: bool = True) -> dict:
+        r = v7sim.eval_v7_build(
+            nodes,
+            "v8_ele_early",
+            "early",
+            sup,
+            detailed=True,
+            use_herald_of_ice=use_hoi,
+        )
+        assert r is not None
+        return r
+
+    r_base = _ev(base_nodes, use_hoi=True)
+    r_red20 = _ev(base_nodes + ["63243", "48160"], use_hoi=True)
+    r_apoc = _ev(base_nodes + ["38398"], use_hoi=True)
+
+    # 30% reduced Damage strictly reduces boss DPS MORE than 20% reduced Damage, and does NOT boost SA base crit!
+    assert r_apoc["offense"]["crit_base_pct"] == r_base["offense"]["crit_base_pct"]
+    assert (
+        r_apoc["offense"]["sustained_boss_dps"]
+        < r_red20["offense"]["sustained_boss_dps"]
+        < r_base["offense"]["sustained_boss_dps"]
+    )
+    # +8% flat Herald BASE crit boosts Herald of Ice hit damage despite -30% reduced Damage (beating -20% alone!)
+    assert r_base["offense"]["crit_base_pct"] < 100.0
+    assert r_apoc["clearing"]["herald_ice_hit"] > r_red20["clearing"]["herald_ice_hit"]
+
+    # With Herald of Ice OFF: herald_ice_hit is 0.0 while 30% reduced Damage still reduces boss DPS!
+    r_base_off = _ev(base_nodes, use_hoi=False)
+    r_apoc_off = _ev(base_nodes + ["38398"], use_hoi=False)
+    assert r_apoc_off["clearing"]["herald_ice_hit"] == 0.0
+    assert r_apoc_off["offense"]["sustained_boss_dps"] < r_base_off["offense"]["sustained_boss_dps"]

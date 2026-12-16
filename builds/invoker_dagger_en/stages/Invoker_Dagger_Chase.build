@@ -1283,7 +1283,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Belt:} Mageblood (Utility Belt, Req Lv55): 20% of Flask Recovery applied Instantly | Has 2 Charm Slots | 20% of Flask Recovery applied Instantly | All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have | Mageblood Legacy (Diamond): 105% increased Critical Hit Chance | Mageblood Legacy (Quicksilver): 42% increased Movement Speed | Mageblood Legacy (Bismuth): +63% to all Elemental Resistances",
+      "additional_text": "<rgb(110, 195, 255)>{Belt:} Mageblood (Utility Belt, Req Lv55): 20% of Flask Recovery applied Instantly | Has 2 Charm Slots | All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have | Mageblood Legacy (Diamond): 105% increased Critical Hit Chance | Mageblood Legacy (Quicksilver): 42% increased Movement Speed | Mageblood Legacy (Bismuth): +63% to all Elemental Resistances",
       "unique_name": "Mageblood"
     },
     {

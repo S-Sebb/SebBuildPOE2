@@ -374,7 +374,11 @@ BASES: dict[str, BaseItemDef] = {
     ),
     "Ornate Belt": BaseItemDef("Ornate Belt", "Belts", 31, implicit_lines=("12% reduced Charm Charges used",)),
     "Utility Belt": BaseItemDef(
-        "Utility Belt", "Belts", 55, implicit_lines=("20% of Flask Recovery applied Instantly",)
+        "Utility Belt",
+        "Belts",
+        55,
+        implicit_lines=("20% of Flask Recovery applied Instantly",),
+        implicit_effects={"instant_flask_recovery_pct": 20.0},
     ),
     "Long Belt": BaseItemDef("Long Belt", "Belts", 20),
     # --- Flasks & Jewels ---
@@ -1759,7 +1763,6 @@ def make_mageblood(
         req_lv=55,
         unique_lines=[
             f"Has {charm_slots} Charm Slots",
-            "20% of Flask Recovery applied Instantly",
             f"All Mage's Legacies have {duplicate_effect}% increased effect per duplicate Mage's Legacy you have",
             *leg_lines,
         ],
