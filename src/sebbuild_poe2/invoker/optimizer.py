@@ -2828,7 +2828,7 @@ def _worker_opt_tree_pack(task: dict) -> dict | None:
     if force_max_sockets == 0:
         pool_use = [n for n in pool_use if n not in v10.JEWEL_NODES]
 
-    # Guard against Anoint + Tree notable duplication (strictly forbidden by `core.validators.validate_jewel_publication`!)
+    # Guard against Anoint + Tree notable duplication (strictly forbidden by `core.validators.validate_jewel_loadout_publication`!)
     an_nid_guard = v7sim._resolve_anoint_nid(cfg.get("anoint"))
     if an_nid_guard is not None and an_nid_guard in set(seed):
         seed_jws = _dynamic_baseline_jewels(tier, seed)
@@ -2986,7 +2986,7 @@ def _worker_jewels_pack(task: dict) -> dict | None:
         cfg["anoint"] = best_an_fin
         r_after_u = r_after_an
 
-    pub_errs = val.validate_jewel_publication(
+    pub_errs = val.validate_jewel_loadout_publication(
         out["winning_loadout"],
         tier,
         out["base_nodes"],
@@ -5362,7 +5362,7 @@ def optimize_full_v10_pack(
         if r_final is None or not passes_hard_acceptance(r_final, tk):
             raise RuntimeError(f"Final progression failed hard acceptance for {tk} after fallback selection")
         jws_pub_chk = [v7sim.deserialize_jewel(j) for j in rec["jewel_loadout"]]
-        pub_errs_fin = val.validate_jewel_publication(
+        pub_errs_fin = val.validate_jewel_loadout_publication(
             jws_pub_chk,
             tk,
             rec["jewel_base_nodes"],

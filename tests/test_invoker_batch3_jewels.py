@@ -1477,6 +1477,8 @@ def test_invoker_results_json_matches_fresh_post_jewel_eval():
         jws = [v7sim.deserialize_jewel(d) for d in saved["jewel_loadout"]]
         base = saved.get("jewel_base_nodes", saved["nodes"])
         disc = saved.get("disconnected_nodes", [])
+        vcfg = v7sim.V7_VARIANTS.get(saved["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
+        kw = inv_builder._extract_endgame_stage_kwargs(saved, tier_k, vcfg)
         fresh = v7sim.eval_v7_build(
             base,
             saved["variant"],
@@ -1491,12 +1493,27 @@ def test_invoker_results_json_matches_fresh_post_jewel_eval():
             amulet_anoint=saved.get("amulet_anoint", "Celestial Concoction"),
             karui_lesson=saved.get("karui_lesson", "rakiata"),
             asc_overrides=saved.get("asc_overrides"),
-            use_solar_amulet=saved.get("use_solar_amulet"),
+            use_solar_amulet=kw["use_solar_amulet"],
             ee_support_profile=saved.get("ee_support_profile"),
             ee_quality=int(saved.get("ee_quality", 20)),
-            weapon_base=saved.get("weapon_base"),
-            extra_spirit_buff=saved.get("extra_spirit_buff", "none"),
-            gear_suffix_profile=saved.get("gear_suffix_profile", "balanced"),
+            weapon_base=kw["weapon_base"],
+            extra_spirit_buff=kw["extra_spirit_buff"],
+            gear_suffix_profile=kw["gear_suffix_profile"],
+            sa_supports_override=kw["sa_supports_override"],
+            utility_supports=kw["utility_supports"],
+            herald_mode=kw["herald_mode"],
+            use_wind_dancer=kw["use_wind_dancer"],
+            use_ghost_dance=kw["use_ghost_dance"],
+            clarity_tier=kw["clarity_tier"],
+            precision_tier=kw["precision_tier"],
+            use_her_decl=kw["use_her_decl"],
+            use_cloak=kw["use_cloak"],
+            weapon_style=kw["weapon_style"],
+            amulet_mode=kw["amulet_mode"],
+            rune_profile=kw["rune_profile"],
+            mageblood_preset=kw["mageblood_preset"],
+            special_variant=kw["special_variant"],
+            special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
         )
         assert fresh is not None, f"{tier_k} fresh eval failed hard acceptance!"
         assert saved["score"] == pytest.approx(fresh["score"], abs=1e-6)

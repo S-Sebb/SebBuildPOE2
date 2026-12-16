@@ -87,15 +87,24 @@ def test_early_kamasan_tiara_and_all_10_stages_zero_self_equip_gaps():
     endgame_items = {}
     for st_i, tk in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
         cfg = v8[tk]
-        use_sol = bool(cfg.get("use_solar_amulet", False))
+        vcfg = v7sim.V7_VARIANTS.get(cfg.get("variant", "v8_ele_honed"), v7sim.V7_VARIANTS["v8_ele_honed"])
+        kw = bld._extract_endgame_stage_kwargs(cfg, tk, vcfg)
         endgame_items[st_i] = v7it.build_v7_dagger_loadout(
             tk,
-            use_hinekora=(tk != "early" and not use_sol),
-            use_solar_amulet=use_sol,
+            body_mode="rare_garb" if tk == "early" else vcfg["body_mode"],
+            helm_mode="rare_tiara" if tk == "early" else vcfg["helm_mode"],
+            use_hinekora=(kw["amulet_mode"] == "hinekora"),
+            use_solar_amulet=kw["use_solar_amulet"],
+            amulet_mode=kw["amulet_mode"],
             anoint_name=cfg.get("amulet_anoint", "Celestial Concoction"),
-            weapon_style="triple_ele",
-            weapon_base=cfg.get("weapon_base"),
-            gear_suffix_profile=cfg.get("gear_suffix_profile", "balanced"),
+            weapon_style=kw["weapon_style"],
+            weapon_base=kw["weapon_base"],
+            gear_suffix_profile=kw["gear_suffix_profile"],
+            rune_profile=kw["rune_profile"],
+            mageblood_preset=kw["mageblood_preset"],
+            use_weapon_set_2=kw["use_weapon_set_2"],
+            special_variant=kw["special_variant"],
+            special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
         )
 
     for stage in range(1, 11):
@@ -301,20 +310,39 @@ def test_campaign_xml_daggers_ilvl_legality_and_engraved_knife_implicit():
             matches = [m for m in d_mods if int(m["Level"]) <= d_ilvl and _mod_matches_line(m["str"], ln)]
             assert matches, f"Act {stage} {d_base} (ilvl {d_ilvl}) has illegal mod line: {ln}"
 
-    # Verify exported invoker.xml actually contains the legal campaign daggers & Engraved Knife implicit
+    # Verify exported invoker.xml actually contains each stage's winning legal campaign dagger
     root = _load_invoker_xml()
     items_by_id = {el.attrib["id"]: el.text for el in root.find("Items").findall("Item")}
     itemsets = root.find("Items").findall("ItemSet")
+    cmeta_all = _v8_nested().get("campaign_stage_meta") or {}
     for stage in range(1, 7):
         iset = itemsets[stage - 1]
         w1_id = next(sl.attrib["itemId"] for sl in iset.findall("Slot") if sl.attrib["name"] == "Weapon 1")
         w_txt = items_by_id[w1_id]
-        _, d_base, d_ilvl, d_imps, d_lines = bld.CAMPAIGN_XML_DAGGERS[stage]
-        assert d_base in w_txt and f"Item Level: {d_ilvl}" in w_txt
-        for imp in d_imps:
-            assert imp in w_txt
-        for ln in d_lines:
-            assert ln in w_txt
+        cmeta_s = cmeta_all.get(str(stage)) or cmeta_all.get(stage)
+        if cmeta_s and cmeta_s.get("dagger_base"):
+            exp_items, _ = dit.build_campaign_dagger_loadout(
+                stage,
+                dagger_base=cmeta_s["dagger_base"],
+                weapon_style=str(cmeta_s.get("weapon_style") or "ele"),
+                amulet_base=cmeta_s.get("amulet_base"),
+                accessory_profile=str(cmeta_s.get("accessory_profile") or "attr_life"),
+            )
+            w_exp = next(it for it in exp_items if it.slot == "Weapon1")
+            assert w_exp.base_name in w_txt and f"Item Level: {w_exp.ilvl}" in w_txt
+            for imp in w_exp.implicits:
+                assert imp in w_txt
+            for mod in w_exp.mods:
+                assert mod.line in w_txt
+                matches = [m for m in d_mods if int(m["Level"]) <= w_exp.ilvl and _mod_matches_line(m["str"], mod.line)]
+                assert matches, f"Act {stage} {w_exp.base_name} (ilvl {w_exp.ilvl}) has illegal mod line: {mod.line}"
+        else:
+            _, d_base, d_ilvl, d_imps, d_lines = bld.CAMPAIGN_XML_DAGGERS[stage]
+            assert d_base in w_txt and f"Item Level: {d_ilvl}" in w_txt
+            for imp in d_imps:
+                assert imp in w_txt
+            for ln in d_lines:
+                assert ln in w_txt
 
 
 # ---------------------------------------------------------------------------
