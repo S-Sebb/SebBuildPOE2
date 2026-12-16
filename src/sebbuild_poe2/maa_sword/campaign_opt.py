@@ -4076,6 +4076,7 @@ def optimize_campaign_acts_1_to_6(
     *,
     prior_campaign_acts: dict | None = None,
     all_endgame_results: dict | None = None,
+    only_path_trees: tuple[str, dict[int, list[str]]] | None = None,
 ) -> dict:
     """Individually optimize Acts 1–6 forward under real gear, gem reqs, datamined skills, and finite flasks.
 
@@ -4410,6 +4411,13 @@ def optimize_campaign_acts_1_to_6(
                 prior_trees_c[act_i] = sorted({str(n) for n in pa["alloc_nodes"]}, key=int)
         if len(prior_trees_c) == 6:
             candidate_tree_paths.append(("prior_d29df5a", prior_trees_c))
+    if only_path_trees is not None:
+        candidate_tree_paths = [
+            (
+                str(only_path_trees[0]),
+                {int(k): sorted({str(n) for n in v}, key=int) for k, v in only_path_trees[1].items()},
+            )
+        ]
 
     # Pre-compute endgame XML travel-planning inputs (Stage 7 Early, plus Stages 8-10 Mid/Late/Chase when provided)
     # so every candidate campaign path is ranked on the EXACT 10-stage joint settled travel map used by builder.py!
@@ -4798,65 +4806,72 @@ def optimize_campaign_acts_1_to_6(
     for n_et, v_et in (early_result.get("travel_allocs") or {}).items():
         tr_pol.setdefault(n_et, v_et)
     any_pol_swap = False
-    for act_i in range(6, 0, -1):
-        base_set = set(nodes_pol[act_i])
-        base_ev = evaluate_campaign_act(
-            act_i,
-            sorted(base_set, key=int),
-            win_path["weapons"][act_i],
-            win_path["profiles"][act_i],
-            win_path["skills"][act_i],
-            win_path["asc"][act_i],
-            travel_map_override={n: tr_pol[n] for n in base_set if n in tr_pol},
-            jewel_loadout=B.build_campaign_jewels(act_i, sorted(base_set, key=int)),
-            karui_lesson=eff_karui,
-        )
-        if not base_ev["legal"]:
-            continue
-        best_ev_p = base_ev
-        best_swap: tuple[str, str] | None = None
-        for drop in sorted(base_set - nodes_pol[act_i - 1], key=int):
-            if drop in tr_pol:
+    for _pol_pass in range(4):
+        pass_improved = False
+        for act_i in range(6, 0, -1):
+            base_set = set(nodes_pol[act_i])
+            base_ev = evaluate_campaign_act(
+                act_i,
+                sorted(base_set, key=int),
+                win_path["weapons"][act_i],
+                win_path["profiles"][act_i],
+                win_path["skills"][act_i],
+                win_path["asc"][act_i],
+                travel_map_override={n: tr_pol[n] for n in base_set if n in tr_pol},
+                jewel_loadout=B.build_campaign_jewels(act_i, sorted(base_set, key=int)),
+                karui_lesson=eff_karui,
+            )
+            if not base_ev["legal"]:
                 continue
-            rem_s = base_set - {drop}
-            if not opt.verify_connected(rem_s, DUELIST_ROOT, tg.adj):
-                continue
-            for add in sorted(nodes_pol[act_i + 1] - base_set, key=int):
-                if add in tr_pol or not (set(tg.adj.get(add, ())) & (rem_s | {DUELIST_ROOT})):
+            best_ev_p = base_ev
+            best_swap: tuple[str, str] | None = None
+            for drop in sorted(base_set - nodes_pol[act_i - 1], key=int):
+                if drop in tr_pol:
                     continue
-                if act_i == 1 and tg.eff_nodes.get(add, {}).get("isJewelSocket"):
+                rem_s = base_set - {drop}
+                if not opt.verify_connected(rem_s, DUELIST_ROOT, tg.adj):
                     continue
-                cand_s = rem_s | {add}
-                if (
-                    act_i == 6
-                    and not opt.audit_attribute_node_hygiene(cand_s, tg.adj, tg.eff_nodes, root=DUELIST_ROOT).is_clean
-                ):
-                    continue
-                cand_l = sorted(cand_s, key=int)
-                ev_p = evaluate_campaign_act(
-                    act_i,
-                    cand_l,
-                    win_path["weapons"][act_i],
-                    win_path["profiles"][act_i],
-                    win_path["skills"][act_i],
-                    win_path["asc"][act_i],
-                    travel_map_override={n: tr_pol[n] for n in cand_l if n in tr_pol},
-                    jewel_loadout=B.build_campaign_jewels(act_i, cand_l),
-                    karui_lesson=eff_karui,
-                )
-                if (
-                    ev_p["legal"]
-                    and float(ev_p["objective"]) > float(best_ev_p["objective"]) + 1e-6
-                    and float(ev_p["phys_mh"]) >= float(base_ev["phys_mh"])
-                    and float(ev_p["ele_mh"]) >= float(base_ev["ele_mh"])
-                ):
-                    best_ev_p = ev_p
-                    best_swap = (drop, add)
-        if best_swap is not None:
-            drop_n, add_n = best_swap
-            nodes_pol[act_i] = base_set - {drop_n} | {add_n}
-            pol_trees[act_i] = sorted(nodes_pol[act_i], key=int)
-            any_pol_swap = True
+                for add in sorted(nodes_pol[act_i + 1] - base_set, key=int):
+                    if add in tr_pol or not (set(tg.adj.get(add, ())) & (rem_s | {DUELIST_ROOT})):
+                        continue
+                    if act_i == 1 and tg.eff_nodes.get(add, {}).get("isJewelSocket"):
+                        continue
+                    cand_s = rem_s | {add}
+                    if (
+                        act_i == 6
+                        and not opt.audit_attribute_node_hygiene(
+                            cand_s, tg.adj, tg.eff_nodes, root=DUELIST_ROOT
+                        ).is_clean
+                    ):
+                        continue
+                    cand_l = sorted(cand_s, key=int)
+                    ev_p = evaluate_campaign_act(
+                        act_i,
+                        cand_l,
+                        win_path["weapons"][act_i],
+                        win_path["profiles"][act_i],
+                        win_path["skills"][act_i],
+                        win_path["asc"][act_i],
+                        travel_map_override={n: tr_pol[n] for n in cand_l if n in tr_pol},
+                        jewel_loadout=B.build_campaign_jewels(act_i, cand_l),
+                        karui_lesson=eff_karui,
+                    )
+                    if (
+                        ev_p["legal"]
+                        and float(ev_p["objective"]) > float(best_ev_p["objective"]) + 1e-6
+                        and float(ev_p["phys_mh"]) >= float(base_ev["phys_mh"])
+                        and float(ev_p["ele_mh"]) >= float(base_ev["ele_mh"])
+                    ):
+                        best_ev_p = ev_p
+                        best_swap = (drop, add)
+            if best_swap is not None:
+                drop_n, add_n = best_swap
+                nodes_pol[act_i] = base_set - {drop_n} | {add_n}
+                pol_trees[act_i] = sorted(nodes_pol[act_i], key=int)
+                any_pol_swap = True
+                pass_improved = True
+        if not pass_improved:
+            break
     if any_pol_swap:
         pol_eval = _evaluate_full_6act_path(win_path["path_id"], pol_trees)
         if pol_eval["legal"] and float(pol_eval["mean_objective"]) >= float(win_path["mean_objective"]):

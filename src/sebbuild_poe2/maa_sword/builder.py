@@ -3561,20 +3561,21 @@ def _build_stage_guide_zh(
         )
         press_tag = f"（每 10 秒約 {presses_10s:.2f} 次主動操作，含風切突刺／印記／姿態）" if presses_10s > 0.0 else ""
         lines.append(
-            f"<green>{{清怪（一般／姿態強化）：}}一般雜兵可直接 {ws_tag}按住旋風斬＋風切突刺（單鍵預設清圖，移動速度略快但傷害與覆蓋較低）；"
-            f"透過{cr_zh}後，每 6 秒按住{st_skill_zh}再轉旋風斬即可常駐{st_eff_zh}{press_tag}{ele_extra_zh}"
+            f"<green>{{清怪（純單鍵／可選位移／多鍵姿態強化）：}}純單鍵清圖可直接 {ws_tag}按住旋風斬（零額外按鍵、移動速度略快但傷害與覆蓋較低）；"
+            f"趕路換群可另按可選位移技能風切突刺；"
+            f"多鍵進階姿態強化則透過{cr_zh}後，每 6 秒按住{st_skill_zh}再轉旋風斬常駐{st_eff_zh}{press_tag}{ele_extra_zh}"
         )
     elif has_bereks:
         lines.append(
-            f"<green>{{清怪：}}{ws_tag}按住旋風斬＋風切突刺（單鍵清圖；貝雷克的冰與雷之曲常駐提供感電地面強化，零額外按鍵）。"
+            f"<green>{{清怪：}}純單鍵清圖直接 {ws_tag}按住旋風斬（貝雷克的冰與雷之曲常駐提供感電地面強化，零額外按鍵）；趕路換群可另按可選位移技能風切突刺。"
         )
     elif "Blade Conduit" in exported:
         lines.append(
-            f"<green>{{清怪：}}{ws_tag}按住旋風斬，趕路用風切突刺。移動清圖時不必停下施放雷刃聚導。"
+            f"<green>{{清怪：}}純單鍵清圖直接 {ws_tag}按住旋風斬，趕路換群可另按風切突刺。移動清圖時不必停下施放雷刃聚導。"
             "遇到耐打、能原地纏鬥的怪群，再多按一次 9 等雷刃聚導，留在 3 公尺感電地面上強化旋風斬。"
         )
     else:
-        lines.append(f"<green>{{清怪：}}{ws_tag}按住旋風斬＋風切突刺（單鍵清圖）。")
+        lines.append(f"<green>{{清怪：}}純單鍵清圖直接 {ws_tag}按住旋風斬，趕路換群可另按可選位移技能風切突刺。")
 
     # Causal boss rotation matching engine.py (0 starting Frenzy Charges -> Sniper's Mark BEFORE Cyclone BEFORE Stance!)
     boss_steps: list[str] = []

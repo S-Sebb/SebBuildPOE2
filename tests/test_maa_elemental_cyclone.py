@@ -1004,3 +1004,16 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
     assert len(wep1_mods) == 3 and any("Adds " in m and "Physical Damage" in m for m in wep1_mods)
     a2_gear = {it.slot: it for it in CO.build_campaign_gear_set(2, act2["weapon_base"], act2["gear_profile"])}
     assert any("Physical Attack Damage as Mana" in m for m in a2_gear["Ring2"].all_explicit_lines())
+
+    # 7. Search-judgment 80/10/10 clear scenario blend (multi/sparse/tough): Chase drops Eternal Mark cleanly,
+    #    and .build guides cleanly distinguish pure 1-button Cyclone vs optional Dash vs multi-press stance!
+    for t_nm in ("early", "mid", "late", "chase"):
+        assert "Eternal Mark" not in (saved[t_nm].get("smark_supports") or ())
+    c_erc = saved["chase"]["search_evidence"]["enhancement_route_comparison"]
+    assert c_erc["chosen_without_eternal_mark"]["obj"] > c_erc["chosen_with_eternal_mark"]["obj"]
+    chase_build = (_P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Chase.build").read_text(encoding="utf-8")
+    assert (
+        "純單鍵清圖可直接" in chase_build
+        and "可選位移技能風切突刺" in chase_build
+        and "多鍵進階姿態強化" in chase_build
+    )

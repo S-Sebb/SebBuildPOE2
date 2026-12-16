@@ -666,6 +666,11 @@ MAA_OBJECTIVE_WEIGHTS: dict[str, float] = {
     # Opening Worldcutter fully charged one-shot burst (gentle tie/comfort bonus; 50% Std + 50% Exp)
     "wc_opening_strike_log": 0.06,
     "pack_clear_dps": 0.16,
+    # Search-judgment clear scenario weights (80% multi-pack + 10% sparse + 10% tough rare; sum = 1.0,
+    # preserving overall `pack_clear_dps` = 0.16 clear weight with pack bonus applied ONCE; raw DPS labels stay separate!)
+    "clear_scenario_multi_w": 0.80,
+    "clear_scenario_sparse_w": 0.10,
+    "clear_scenario_tough_w": 0.10,
     # Primary Cyclone sustained effective reach proxy (evaluated ONCE on Cyclone clear; strictly excludes temporary on-kill AoE!)
     "clear_cyc_reach_log": 0.70,
     # Worldcutter moving-boss AoE coverage proxy (evaluated ONCE; 0.0 for normal/Magnified/Vorana, penalizes Concentrated Area 50% less AoE!)
@@ -710,6 +715,11 @@ def _maa_loadout_objective(res: dict) -> float:
     chaos_mh = max(1.0, float(d["static_chaos_mh"]))
     est_ehp = max(1.0, float(d.get("pob_total_ehp_est", d.get("ehp_norm", 1.0))))
     pack_clr = max(1.0, float(c.get("pack_clear_dps", o["clear_dps"])))
+    sc_map = c.get("map_scenarios") or {}
+    multi_clr = max(1.0, float((sc_map.get("multi_pack_chain") or {}).get("effective_dps", o["clear_dps"])))
+    sparse_clr = max(1.0, float((sc_map.get("sparse_packs") or {}).get("effective_dps", multi_clr)))
+    tough_clr = max(1.0, float((sc_map.get("tough_rare") or {}).get("effective_dps", multi_clr)))
+    pack_mult = max(1.0, float(c.get("pack_clear_mult", pack_clr / max(1.0, float(o["clear_dps"])))))
     clear_cyc_ms = float(c.get("clear_cyc_ms_pct", m.get("cyclone_ms_pct", m["walk_ms_pct"])))
     # Sustained Cyclone relative radius multiplier (strictly excludes temporary on-kill AoE; evaluated ONCE!)
     sust_cyc_reach = max(0.5, float(c.get("clear_cyc_reach_proxy", c.get("sustained_cyc_radius_mult", 1.0))))
@@ -745,13 +755,20 @@ def _maa_loadout_objective(res: dict) -> float:
         + (_capped_surplus(est_ehp, f_ehp, w["near_tie_ehp_cap"]) if f_ehp > 0.0 else 0.0)
     )
     neg_ms_pen = w.get("clear_cyc_ms_neg_penalty", 0.0) * max(0.0, -clear_cyc_ms)
+    # Search-judgment log-clear blend (80% multi-pack + 10% sparse + 10% tough rare, pack bonus applied once!)
+    blended_clear_log = (
+        w.get("clear_scenario_multi_w", 0.80) * math.log(multi_clr)
+        + w.get("clear_scenario_sparse_w", 0.10) * math.log(sparse_clr)
+        + w.get("clear_scenario_tough_w", 0.10) * math.log(tough_clr)
+        + math.log(pack_mult)
+    )
     return (
         w["std_ttk_dps"] * math.log(std_ttk)
         + w["exp_ttk_dps"] * math.log(exp_ttk)
         + w["std_steady_dps"] * math.log(std_st)
         + w["exp_steady_dps"] * math.log(exp_st)
         + w.get("wc_opening_strike_log", 0.0) * (0.5 * math.log(std_wc1) + 0.5 * math.log(exp_wc1))
-        + w["pack_clear_dps"] * math.log(pack_clr)
+        + w["pack_clear_dps"] * blended_clear_log
         + w["clear_cyc_reach_log"] * math.log(sust_cyc_reach)
         + w["wc_moving_boss_coverage_log"] * math.log(wc_cov_proxy)
         + w["clear_cyc_ms_pct_linear"] * clear_cyc_ms
@@ -8404,6 +8421,9 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
             "compared explicitly against removing Eternal Mark for simpler 1-crit charge acquisition), "
             "Rending Dash fresh-pack kills (1/2/3 on packs when Dash kills full-HP targets at current Rage, 0 on lone tough rare), "
             "or Combat Frenzy + Pin (30 Spirit + 1 Cyclone link, 6.1-6.4s ICD). "
+            "Search-judgment clear objective blend: `_maa_loadout_objective` applies overall `pack_clear_dps=0.16` weight to "
+            "`0.80*log(multi_pack_dps) + 0.10*log(sparse_packs_dps) + 0.10*log(tough_rare_dps) + log(pack_clear_mult)` "
+            "(explicit search preference rather than a game fact; raw scenario DPS fields remain separate). "
             "Dec 16 leader scope limits: The Taming (3.20d, 1.0 gives 25-50% chance per element), Yoke of Suffering (7.00d, "
             "actual-ailment dependent, trades Hinekora Cannot be Evaded), Constricting Command (0.54d, reduces Surrounded threshold by 2-4 "
             "per Keywords.txt:2608-9), Greentusk (0.19d, 1H off-hand swap tech incompatible with weapon-locked 2H), Gladiator's Prowess "

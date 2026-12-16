@@ -1,8 +1,8 @@
 <PathOfBuilding2>
   <Build level="98" targetVersion="0_1" className="Duelist" ascendClassName="Master at Arms" mainSocketGroup="1" viewMode="TREE">
-    <PlayerStat stat="TotalDPS" value="3193173" />
-    <PlayerStat stat="CombinedDPS" value="3193173" />
-    <PlayerStat stat="FullDPS" value="3193173" />
+    <PlayerStat stat="TotalDPS" value="3190191" />
+    <PlayerStat stat="CombinedDPS" value="3190191" />
+    <PlayerStat stat="FullDPS" value="3190191" />
     <PlayerStat stat="Life" value="3119" />
     <PlayerStat stat="EnergyShield" value="172" />
     <PlayerStat stat="Evasion" value="6741" />
@@ -180,10 +180,10 @@
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="14" quality="0" enabled="true" />
+        <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="14" quality="0" enabled="true" />
@@ -192,17 +192,6 @@
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="14" quality="0" enabled="true" />
-        <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true">
-        <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="14" quality="0" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Perpetual Charge" gemId="Metadata/Items/Gems/SupportGemPerpetualCharge" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="true" set2="true">
-        <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="9" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
@@ -467,7 +456,6 @@
       <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="true" set2="true">
         <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="12" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Eternal Mark" gemId="Metadata/Items/Gems/SupportGemEternalMark" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
         <Gem nameSpec="Herald of Blood" gemId="Metadata/Items/Gem/SkillGemHeraldOfBlood" level="20" quality="20" enabled="true" />
@@ -2069,7 +2057,7 @@ Corrupted
         <AttributeOverride strNodes="6772,12253,13411,14262,14658,15671,16387,17088,21280,24647,26598,26786,27705,28050,28370,30047,32701,41017,48773,50469,56045,58109,59881" dexNodes="5702,14340,16460,18882,24825,28556,29479,34136,49657,63526" intNodes="2582,11604,60505" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 第 4 章 (Lv54, 70 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,2455,2582,5702,6772,8478,9164,9941,10382,11604,12253,13081,13411,14262,14340,14446,14658,14997,15671,16387,16460,17088,17686,18882,21280,24647,24825,25513,26598,26786,27144,27705,28050,28370,28556,28835,29479,30047,30726,31765,32561,32701,34136,34463,34566,41017,41210,41512,41645,43088,43575,43578,44605,45012,45394,47856,47976,48588,48736,48773,49122,49657,49874,50042,50469,51741,51825,52695,53996,56045,56847,57230,57821,58109,59538,59881,59915,60138,60505,61403,62386,63526" masteryEffects="{2582,57022},{5702,14927},{6772,26297},{10382,26297},{11604,57022},{12253,26297},{13411,26297},{14262,26297},{14340,14927},{14446,26297},{14658,26297},{15671,26297},{16387,26297},{16460,14927},{17088,26297},{18882,14927},{21280,26297},{24647,26297},{24825,14927},{26598,26297},{26786,26297},{27705,26297},{28050,26297},{28370,26297},{28556,14927},{29479,14927},{30047,26297},{31765,26297},{32701,26297},{34136,14927},{41017,26297},{47976,26297},{48736,26297},{48773,26297},{49657,14927},{50469,26297},{51741,26297},{56045,26297},{57821,26297},{58109,26297},{59538,26297},{59881,26297},{60505,57022},{61403,26297},{63526,14927},{30726,49529}">
+    <Spec title="萬兵之主雙手劍 第 4 章 (Lv54, 70 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,2455,2582,5702,6772,8478,9164,9941,10382,11604,12253,13081,13411,14262,14340,14446,14658,14997,15671,16387,16460,17088,17686,18882,21280,24647,24825,25513,26598,26786,27144,27705,28050,28370,28556,28835,29479,30047,30726,31765,32561,32701,34136,34463,34566,41017,41210,41512,43088,43575,43578,44605,45012,45394,47856,47976,48588,48736,48773,49122,49657,49874,50042,50469,51741,51825,52695,53996,56045,56847,57230,57821,58109,59538,59881,59915,60138,60505,61403,62386,63526,64462" masteryEffects="{2582,57022},{5702,14927},{6772,26297},{10382,26297},{11604,57022},{12253,26297},{13411,26297},{14262,26297},{14340,14927},{14446,26297},{14658,26297},{15671,26297},{16387,26297},{16460,14927},{17088,26297},{18882,14927},{21280,26297},{24647,26297},{24825,14927},{26598,26297},{26786,26297},{27705,26297},{28050,26297},{28370,26297},{28556,14927},{29479,14927},{30047,26297},{31765,26297},{32701,26297},{34136,14927},{41017,26297},{47976,26297},{48736,26297},{48773,26297},{49657,14927},{50469,26297},{51741,26297},{56045,26297},{57821,26297},{58109,26297},{59538,26297},{59881,26297},{60505,57022},{61403,26297},{63526,14927},{30726,49529}">
       <Sockets />
       <WeaponSet1 nodes="41210,43578,49122" />
       <WeaponSet2 nodes="8478,52695,60138" />
@@ -2078,7 +2066,7 @@ Corrupted
         <AttributeOverride strNodes="6772,10382,12253,13411,14262,14446,14658,15671,16387,17088,21280,24647,26598,26786,27705,28050,28370,30047,31765,32701,41017,47976,48736,48773,50469,51741,56045,57821,58109,59538,59881,61403" dexNodes="5702,14340,16460,18882,24825,28556,29479,34136,49657,63526" intNodes="2582,11604,60505" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 第 5 章 (Lv60, 80 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,2455,2582,3458,5702,6490,6772,8478,8831,9164,9941,10382,11604,12253,13081,13411,14082,14262,14340,14446,14658,14997,15671,15975,16387,16460,17088,17686,18882,21280,21336,24647,24825,25513,26598,26786,27144,27705,28050,28370,28556,28835,29479,30047,30726,31765,32561,32701,34136,34463,34566,39569,41017,41210,41512,41645,43088,43575,43578,44605,45012,45394,47856,47976,48198,48588,48736,48773,49122,49220,49657,49874,50042,50469,51741,51825,52695,53996,56045,56847,57230,57821,58109,59538,59881,59915,60138,60505,61403,62386,62984,63526" masteryEffects="{2582,57022},{5702,14927},{6772,26297},{10382,26297},{11604,57022},{12253,26297},{13411,26297},{14262,26297},{14340,14927},{14446,26297},{14658,26297},{15671,26297},{16387,26297},{16460,14927},{17088,26297},{18882,14927},{21280,26297},{24647,26297},{24825,14927},{26598,26297},{26786,26297},{27705,26297},{28050,26297},{28370,26297},{28556,14927},{29479,14927},{30047,26297},{31765,26297},{32701,26297},{34136,14927},{41017,26297},{47976,26297},{48736,26297},{48773,26297},{49657,14927},{50469,26297},{51741,26297},{56045,26297},{57821,26297},{58109,26297},{59538,26297},{59881,26297},{60505,57022},{61403,26297},{63526,14927},{30726,49529}">
+    <Spec title="萬兵之主雙手劍 第 5 章 (Lv60, 80 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,2455,2582,5702,6490,6772,8478,8831,9164,9941,10382,11604,12253,13081,13411,14082,14262,14340,14446,14658,14997,15671,15975,16387,16460,17088,17686,18882,21280,21336,24647,24825,25513,26598,26786,27144,27705,28050,28370,28556,28835,28992,29479,30047,30726,31765,32561,32701,34136,34463,34566,41017,41210,41512,41645,43088,43575,43578,44605,45012,45394,47856,47976,48198,48588,48736,48773,49122,49220,49657,49874,50042,50469,51741,51825,52695,53996,56045,56847,57230,57821,58109,59538,59881,59915,60138,60505,61403,62386,62984,63526,64462" masteryEffects="{2582,57022},{5702,14927},{6772,26297},{10382,26297},{11604,57022},{12253,26297},{13411,26297},{14262,26297},{14340,14927},{14446,26297},{14658,26297},{15671,26297},{16387,26297},{16460,14927},{17088,26297},{18882,14927},{21280,26297},{24647,26297},{24825,14927},{26598,26297},{26786,26297},{27705,26297},{28050,26297},{28370,26297},{28556,14927},{29479,14927},{30047,26297},{31765,26297},{32701,26297},{34136,14927},{41017,26297},{47976,26297},{48736,26297},{48773,26297},{49657,14927},{50469,26297},{51741,26297},{56045,26297},{57821,26297},{58109,26297},{59538,26297},{59881,26297},{60505,57022},{61403,26297},{63526,14927},{30726,49529}">
       <Sockets />
       <WeaponSet1 nodes="41210,43578,49122" />
       <WeaponSet2 nodes="8478,52695,60138" />
