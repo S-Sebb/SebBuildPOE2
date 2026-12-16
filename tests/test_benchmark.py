@@ -47,17 +47,41 @@ def test_local_comparisons_resolve_equipped_stage_weapons():
     for skill, stage, expected_set in [
         ("Shadow Assault", 9, 1),
         ("Shadow Assault", 10, 2),
+        ("Blade of Night", 9, 1),
+        ("Blade of Night", 10, 2),
         ("Worldcutter", 9, 2),
         ("Cyclone", 9, 1),
     ]:
         path = (
             paths.INVOKER_POB_DIR / "invoker.xml"
-            if skill == "Shadow Assault"
+            if skill in ("Shadow Assault", "Blade of Night")
             else paths.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"
         )
         root = _read(path)
         _, _, weapon = _prepare(root, skill, root.find("Config"), stage)
         assert weapon == expected_set
+
+
+def test_public_dagger_export_opens_on_disabled_utility_set():
+    import xml.etree.ElementTree as ET
+
+    import pytest
+
+    from sebbuild_poe2.pob_compare import _prepare, _read
+
+    root = _read(paths.INVOKER_POB_DIR / "invoker.xml")
+    xml, index, _ = _prepare(root, "Blade of Night", root.find("Config"), 9)
+    public = ET.fromstring(xml)
+    items = public.find("Items/ItemSet")
+    items.set("weaponSet", "2")
+    group = public.findall("Skills/SkillSet/Skill")[index - 1]
+    group.attrib.update(set1="true", set2="false", set3="true")
+    assert _prepare(public, "Blade of Night", public.find("Config"), None)[2] == 1
+    items.set("weaponSet", "2")
+    main = items.find("Slot[@name='Weapon 1']")
+    ET.SubElement(items, "Slot", name="Weapon 1 Set 3", itemId=main.get("itemId"))
+    with pytest.raises(ValueError, match="unambiguous"):
+        _prepare(public, "Blade of Night", public.find("Config"), None)
 
 
 def test_affordable_early_fifth_link_is_eligible_when_mid_keeps_it():
