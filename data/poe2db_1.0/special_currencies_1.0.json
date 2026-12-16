@@ -1567,383 +1567,456 @@
     ],
     "BodyArmours_DEX_INT": [
       {
-        "ilvl": 1,
+        "text": "(15—25)% increased Evasion and Energy Shield",
         "weight": 1,
-        "text": "(15—25)% increased Evasion and Energy Shield"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(10—20)% reduced Attribute Requirements",
         "weight": 1,
-        "text": "(10—20)% reduced Attribute Requirements"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(3—5)% additional Physical Damage Reduction",
         "weight": 1,
-        "text": "(3—5)% additional Physical Damage Reduction"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(10—20)% of Damage taken Recouped as Life",
         "weight": 1,
-        "text": "(10—20)% of Damage taken Recouped as Life"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(10—20)% of Damage taken Recouped as Mana",
         "weight": 1,
-        "text": "(10—20)% of Damage taken Recouped as Mana"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+1% to all Maximum Elemental Resistances",
         "weight": 1,
-        "text": "+1% to all Maximum Elemental Resistances"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(30—40) to maximum Life",
         "weight": 1,
-        "text": "+(30—40) to maximum Life"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(40—50)% increased Thorns damage",
         "weight": 1,
-        "text": "(40—50)% increased Thorns damage"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(13—19)% to Chaos Resistance",
         "weight": 1,
-        "text": "+(13—19)% to Chaos Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       }
     ],
     "BodyArmours_STR_DEX_INT": [
       {
-        "ilvl": 1,
+        "text": "(10—20)% reduced Attribute Requirements",
         "weight": 1,
-        "text": "(10—20)% reduced Attribute Requirements"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(3—5)% additional Physical Damage Reduction",
         "weight": 1,
-        "text": "(3—5)% additional Physical Damage Reduction"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(10—20)% of Damage taken Recouped as Life",
         "weight": 1,
-        "text": "(10—20)% of Damage taken Recouped as Life"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(10—20)% of Damage taken Recouped as Mana",
         "weight": 1,
-        "text": "(10—20)% of Damage taken Recouped as Mana"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+1% to all Maximum Elemental Resistances",
         "weight": 1,
-        "text": "+1% to all Maximum Elemental Resistances"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(30—40) to maximum Life",
         "weight": 1,
-        "text": "+(30—40) to maximum Life"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(40—50)% increased Thorns damage",
         "weight": 1,
-        "text": "(40—50)% increased Thorns damage"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(13—19)% to Chaos Resistance",
         "weight": 1,
-        "text": "+(13—19)% to Chaos Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       }
     ],
     "Helmets_DEX_INT": [
       {
-        "ilvl": 1,
+        "text": "(15—25)% increased Evasion and Energy Shield",
         "weight": 1,
-        "text": "(15—25)% increased Evasion and Energy Shield"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(10—20)% reduced Attribute Requirements",
         "weight": 1,
-        "text": "(10—20)% reduced Attribute Requirements"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(1—3)% to Maximum Cold Resistance",
         "weight": 1,
-        "text": "+(1—3)% to Maximum Cold Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(20—30) to Spirit",
         "weight": 1,
-        "text": "+(20—30) to Spirit"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+1 to Maximum Power Charges",
         "weight": 1,
-        "text": "+1 to Maximum Power Charges"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(50—100) to Accuracy Rating",
         "weight": 1,
-        "text": "+(50—100) to Accuracy Rating"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(15—25)% increased Life Regeneration rate",
         "weight": 1,
-        "text": "(15—25)% increased Life Regeneration rate"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(20—30)% increased Mana Regeneration Rate",
         "weight": 1,
-        "text": "(20—30)% increased Mana Regeneration Rate"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+1 to Level of all Minion Skills",
         "weight": 1,
-        "text": "+1 to Level of all Minion Skills"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       }
     ],
     "Helmets_STR": [
       {
-        "ilvl": 1,
+        "text": "(15—25)% increased Armour",
         "weight": 1,
-        "text": "(15—25)% increased Armour"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(10—20)% reduced Attribute Requirements",
         "weight": 1,
-        "text": "(10—20)% reduced Attribute Requirements"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(1—3)% to Maximum Cold Resistance",
         "weight": 1,
-        "text": "+(1—3)% to Maximum Cold Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(20—30) to Spirit",
         "weight": 1,
-        "text": "+(20—30) to Spirit"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+1 to Maximum Power Charges",
         "weight": 1,
-        "text": "+1 to Maximum Power Charges"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(50—100) to Accuracy Rating",
         "weight": 1,
-        "text": "+(50—100) to Accuracy Rating"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(15—25)% increased Life Regeneration rate",
         "weight": 1,
-        "text": "(15—25)% increased Life Regeneration rate"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(20—30)% increased Mana Regeneration Rate",
         "weight": 1,
-        "text": "(20—30)% increased Mana Regeneration Rate"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+1 to Level of all Minion Skills",
         "weight": 1,
-        "text": "+1 to Level of all Minion Skills"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       }
     ],
     "Gloves_STR": [
       {
-        "ilvl": 1,
+        "text": "(15—25)% increased Armour",
         "weight": 1,
-        "text": "(15—25)% increased Armour"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(10—20)% reduced Attribute Requirements",
         "weight": 1,
-        "text": "(10—20)% reduced Attribute Requirements"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "Damage Penetrates (10—15)% Fire Resistance",
         "weight": 1,
-        "text": "Damage Penetrates (10—15)% Fire Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "Damage Penetrates (10—15)% Cold Resistance",
         "weight": 1,
-        "text": "Damage Penetrates (10—15)% Cold Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "Damage Penetrates (10—15)% Lightning Resistance",
         "weight": 1,
-        "text": "Damage Penetrates (10—15)% Lightning Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "Break (10—15)% increased Armour",
         "weight": 1,
-        "text": "Break (10—15)% increased Armour"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(5—10)% increased Quantity of Gold Dropped by Slain Enemies",
         "weight": 1,
-        "text": "(5—10)% increased Quantity of Gold Dropped by Slain Enemies"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+1 to Maximum Frenzy Charges",
         "weight": 1,
-        "text": "+1 to Maximum Frenzy Charges"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+1 to Level of all Melee Skills",
         "weight": 1,
-        "text": "+1 to Level of all Melee Skills"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       }
     ],
     "Gloves_DEX_INT": [
       {
-        "ilvl": 1,
+        "text": "(15—25)% increased Evasion and Energy Shield",
         "weight": 1,
-        "text": "(15—25)% increased Evasion Rating"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(10—20)% reduced Attribute Requirements",
         "weight": 1,
-        "text": "(10—20)% reduced Attribute Requirements"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "Damage Penetrates (10—15)% Fire Resistance",
         "weight": 1,
-        "text": "Damage Penetrates (10—15)% Fire Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "Damage Penetrates (10—15)% Cold Resistance",
         "weight": 1,
-        "text": "Damage Penetrates (10—15)% Cold Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "Damage Penetrates (10—15)% Lightning Resistance",
         "weight": 1,
-        "text": "Damage Penetrates (10—15)% Lightning Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "Break (10—15)% increased Armour",
         "weight": 1,
-        "text": "Break (10—15)% increased Armour"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(5—10)% increased Quantity of Gold Dropped by Slain Enemies",
         "weight": 1,
-        "text": "(5—10)% increased Quantity of Gold Dropped by Slain Enemies"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+1 to Maximum Frenzy Charges",
         "weight": 1,
-        "text": "+1 to Maximum Frenzy Charges"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+1 to Level of all Melee Skills",
         "weight": 1,
-        "text": "+1 to Level of all Melee Skills"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       }
     ],
     "Boots_DEX": [
       {
-        "ilvl": 1,
+        "text": "(15—25)% increased Evasion Rating",
         "weight": 1,
-        "text": "(15—25)% increased Evasion Rating"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(10—20)% reduced Attribute Requirements",
         "weight": 1,
-        "text": "(10—20)% reduced Attribute Requirements"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(20—25)% to Fire Resistance",
         "weight": 1,
-        "text": "+(20—25)% to Fire Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(20—25)% to Cold Resistance",
         "weight": 1,
-        "text": "+(20—25)% to Cold Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(20—25)% to Lightning Resistance",
         "weight": 1,
-        "text": "+(20—25)% to Lightning Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(1—3)% to Maximum Lightning Resistance",
         "weight": 1,
-        "text": "+(1—3)% to Maximum Lightning Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(3—5)% increased Movement Speed",
         "weight": 1,
-        "text": "(3—5)% increased Movement Speed"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(20—30)% increased Stun Threshold",
         "weight": 1,
-        "text": "(20—30)% increased Stun Threshold"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(20—30)% increased Freeze Threshold",
         "weight": 1,
-        "text": "(20—30)% increased Freeze Threshold"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(20—30)% reduced Slowing Potency of Debuffs on You",
         "weight": 1,
-        "text": "(20—30)% reduced Slowing Potency of Debuffs on You"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       }
     ],
     "Boots_DEX_INT": [
       {
-        "ilvl": 1,
+        "text": "(15—25)% increased Evasion and Energy Shield",
         "weight": 1,
-        "text": "(15—25)% increased Evasion and Energy Shield"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(10—20)% reduced Attribute Requirements",
         "weight": 1,
-        "text": "(10—20)% reduced Attribute Requirements"
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(20—25)% to Fire Resistance",
         "weight": 1,
-        "text": "+(20—25)% to Fire Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(20—25)% to Cold Resistance",
         "weight": 1,
-        "text": "+(20—25)% to Cold Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(20—25)% to Lightning Resistance",
         "weight": 1,
-        "text": "+(20—25)% to Lightning Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "+(1—3)% to Maximum Lightning Resistance",
         "weight": 1,
-        "text": "+(1—3)% to Maximum Lightning Resistance"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(3—5)% increased Movement Speed",
         "weight": 1,
-        "text": "(3—5)% increased Movement Speed"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(20—30)% increased Stun Threshold",
         "weight": 1,
-        "text": "(20—30)% increased Stun Threshold"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(20—30)% increased Freeze Threshold",
         "weight": 1,
-        "text": "(20—30)% increased Freeze Threshold"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       },
       {
-        "ilvl": 1,
+        "text": "(20—30)% reduced Slowing Potency of Debuffs on You",
         "weight": 1,
-        "text": "(20—30)% reduced Slowing Potency of Debuffs on You"
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       }
     ],
     "Shields": [
@@ -2224,6 +2297,1138 @@
         "ilvl": 1,
         "weight": 1,
         "text": "Cannot be Blinded"
+      }
+    ],
+    "BodyArmours_STR": [
+      {
+        "text": "(15—25)% increased Armour",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(3—5)% additional Physical Damage Reduction",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% of Damage taken Recouped as Life",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% of Damage taken Recouped as Mana",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1% to all Maximum Elemental Resistances",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(30—40) to maximum Life",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(40—50)% increased Thorns damage",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(13—19)% to Chaos Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "BodyArmours_DEX": [
+      {
+        "text": "(15—25)% increased Evasion Rating",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(3—5)% additional Physical Damage Reduction",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% of Damage taken Recouped as Life",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% of Damage taken Recouped as Mana",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1% to all Maximum Elemental Resistances",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(30—40) to maximum Life",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(40—50)% increased Thorns damage",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(13—19)% to Chaos Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "BodyArmours_INT": [
+      {
+        "text": "(15—25)% increased Energy Shield",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(3—5)% additional Physical Damage Reduction",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% of Damage taken Recouped as Life",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% of Damage taken Recouped as Mana",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1% to all Maximum Elemental Resistances",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(30—40) to maximum Life",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(40—50)% increased Thorns damage",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(13—19)% to Chaos Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "BodyArmours_STR_DEX": [
+      {
+        "text": "(15—25)% increased Armour and Evasion",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(3—5)% additional Physical Damage Reduction",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% of Damage taken Recouped as Life",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% of Damage taken Recouped as Mana",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1% to all Maximum Elemental Resistances",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(30—40) to maximum Life",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(40—50)% increased Thorns damage",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(13—19)% to Chaos Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "BodyArmours_STR_INT": [
+      {
+        "text": "(15—25)% increased Armour and Energy Shield",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(3—5)% additional Physical Damage Reduction",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% of Damage taken Recouped as Life",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% of Damage taken Recouped as Mana",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1% to all Maximum Elemental Resistances",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(30—40) to maximum Life",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(40—50)% increased Thorns damage",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(13—19)% to Chaos Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Helmets_DEX": [
+      {
+        "text": "(15—25)% increased Evasion Rating",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(1—3)% to Maximum Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—30) to Spirit",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Maximum Power Charges",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(50—100) to Accuracy Rating",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(15—25)% increased Life Regeneration rate",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Mana Regeneration Rate",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Level of all Minion Skills",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Helmets_INT": [
+      {
+        "text": "(15—25)% increased Energy Shield",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(1—3)% to Maximum Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—30) to Spirit",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Maximum Power Charges",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(50—100) to Accuracy Rating",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(15—25)% increased Life Regeneration rate",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Mana Regeneration Rate",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Level of all Minion Skills",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Helmets_STR_DEX": [
+      {
+        "text": "(15—25)% increased Armour and Evasion",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(1—3)% to Maximum Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—30) to Spirit",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Maximum Power Charges",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(50—100) to Accuracy Rating",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(15—25)% increased Life Regeneration rate",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Mana Regeneration Rate",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Level of all Minion Skills",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Helmets_STR_INT": [
+      {
+        "text": "(15—25)% increased Armour and Energy Shield",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(1—3)% to Maximum Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—30) to Spirit",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Maximum Power Charges",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(50—100) to Accuracy Rating",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(15—25)% increased Life Regeneration rate",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Mana Regeneration Rate",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Level of all Minion Skills",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Helmets_STR_DEX_INT": [
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(1—3)% to Maximum Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—30) to Spirit",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Maximum Power Charges",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(50—100) to Accuracy Rating",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(15—25)% increased Life Regeneration rate",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Mana Regeneration Rate",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Level of all Minion Skills",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Gloves_DEX": [
+      {
+        "text": "(15—25)% increased Evasion Rating",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Fire Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Break (10—15)% increased Armour",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(5—10)% increased Quantity of Gold Dropped by Slain Enemies",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Maximum Frenzy Charges",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Level of all Melee Skills",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Gloves_INT": [
+      {
+        "text": "(15—25)% increased Energy Shield",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Fire Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Break (10—15)% increased Armour",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(5—10)% increased Quantity of Gold Dropped by Slain Enemies",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Maximum Frenzy Charges",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Level of all Melee Skills",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Gloves_STR_DEX": [
+      {
+        "text": "(15—25)% increased Armour and Evasion",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Fire Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Break (10—15)% increased Armour",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(5—10)% increased Quantity of Gold Dropped by Slain Enemies",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Maximum Frenzy Charges",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Level of all Melee Skills",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Gloves_STR_INT": [
+      {
+        "text": "(15—25)% increased Armour and Energy Shield",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Fire Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Break (10—15)% increased Armour",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(5—10)% increased Quantity of Gold Dropped by Slain Enemies",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Maximum Frenzy Charges",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Level of all Melee Skills",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Gloves_STR_DEX_INT": [
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Fire Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Damage Penetrates (10—15)% Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "Break (10—15)% increased Armour",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(5—10)% increased Quantity of Gold Dropped by Slain Enemies",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Maximum Frenzy Charges",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+1 to Level of all Melee Skills",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Boots_STR": [
+      {
+        "text": "(15—25)% increased Armour",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Fire Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(1—3)% to Maximum Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(3—5)% increased Movement Speed",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Stun Threshold",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Freeze Threshold",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% reduced Slowing Potency of Debuffs on You",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Boots_INT": [
+      {
+        "text": "(15—25)% increased Energy Shield",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Fire Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(1—3)% to Maximum Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(3—5)% increased Movement Speed",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Stun Threshold",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Freeze Threshold",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% reduced Slowing Potency of Debuffs on You",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Boots_STR_DEX": [
+      {
+        "text": "(15—25)% increased Armour and Evasion",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Fire Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(1—3)% to Maximum Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(3—5)% increased Movement Speed",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Stun Threshold",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Freeze Threshold",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% reduced Slowing Potency of Debuffs on You",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Boots_STR_INT": [
+      {
+        "text": "(15—25)% increased Armour and Energy Shield",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Fire Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(1—3)% to Maximum Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(3—5)% increased Movement Speed",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Stun Threshold",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Freeze Threshold",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% reduced Slowing Potency of Debuffs on You",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      }
+    ],
+    "Boots_STR_DEX_INT": [
+      {
+        "text": "(10—20)% reduced Attribute Requirements",
+        "weight": 1,
+        "scope": "Local",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Fire Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Cold Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(20—25)% to Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "+(1—3)% to Maximum Lightning Resistance",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(3—5)% increased Movement Speed",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Stun Threshold",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% increased Freeze Threshold",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
+      },
+      {
+        "text": "(20—30)% reduced Slowing Potency of Debuffs on You",
+        "weight": 1,
+        "scope": "Global",
+        "source": "PoB2 dev Data/ModCorrupted.lua (GGPK)"
       }
     ]
   },

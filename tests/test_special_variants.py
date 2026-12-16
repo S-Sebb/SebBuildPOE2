@@ -299,21 +299,50 @@ def test_sanctification_and_infuser_state_incompatibilities() -> None:
     catalog = sv.get_all_special_variants()
     dagger = _sample_chase_rare_dagger()
 
-    # Infuser scales 20Q -> 26Q (+5% MORE local phys DPS) and corrupts the item
+    # Infuser scales 20Q -> 26Q (+5% MORE local phys DPS) and supports BOTH corrupted and uncorrupted outcomes!
     base_pdps = dagger.computed_local["pdps"]
-    infused = sv.apply_special_variant(dagger, catalog["rare_dagger_infuser_26q"], tier="chase")
+    infused_uncorr = sv.apply_special_variant(
+        dagger, catalog["rare_dagger_infuser_26q"], tier="chase", corrupt_outcome=False
+    )
+    assert infused_uncorr.quality == 26
+    assert "Corrupted" not in infused_uncorr.unique_lines
+    assert sv.inspect_item_special_state(infused_uncorr).is_corrupted is False
+    assert infused_uncorr.computed_local["pdps"] == pytest.approx(base_pdps * (1.26 / 1.20), rel=0.01)
+    # An uncorrupted infused item can still legally receive a Vaal Orb corruption afterward!
+    infused_then_sock = sv.apply_special_variant(
+        infused_uncorr,
+        catalog["rare_dagger_vaal_extra_socket"],
+        tier="chase",
+        extra_augment="Perfect Iron Rune (Weapon)",
+    )
+    assert sv.inspect_item_special_state(infused_then_sock).is_corrupted is True
+    assert len(infused_then_sock.augments) == 1
+
+    # Corrupted Infuser outcome blocks subsequent Sanctify or re-Infuse
+    infused = sv.apply_special_variant(dagger, catalog["rare_dagger_infuser_26q"], tier="chase", corrupt_outcome=True)
     assert infused.quality == 26
-    assert infused.computed_local["pdps"] == pytest.approx(base_pdps * (1.26 / 1.20), rel=0.01)
-    # Already-corrupted infused item cannot be Sanctified or re-Infused
+    assert "Corrupted" in infused.unique_lines
+    assert sv.inspect_item_special_state(infused).is_corrupted is True
     with pytest.raises(ValueError, match="already-Corrupted"):
         sv.apply_special_variant(infused, catalog["rare_dagger_sanctified_108"], tier="chase")
     with pytest.raises(ValueError, match="already-Corrupted"):
         sv.apply_special_variant(infused, catalog["rare_dagger_infuser_26q"], tier="chase")
 
-    # Sanctified item marks 'Sanctified' and blocks ALL subsequent Vaal / Infuser / Sanctification calls
+    # Sanctified item marks 'Sanctified', keeps aff.values == displayed text == finalized numeric stats, and blocks re-modding
     sanct = sv.apply_special_variant(dagger, catalog["rare_dagger_sanctified_108"], tier="chase")
     assert "Sanctified" in sanct.unique_lines
     assert sv.inspect_item_special_state(sanct).is_sanctified is True
+    for aff in sanct.affixes:
+        for val_num in aff.values:
+            tok = str(int(val_num)) if float(val_num).is_integer() else f"{val_num:.1f}"
+            assert tok in aff.text, f"Sanctified aff.values {aff.values} disagrees with displayed text {aff.text!r}"
+    # Verify finalized local stats match exact parsed Sanctified affix rolls (175*1.08=189, 30*1.08=32, 51*1.08=55)
+    merc = next(a for a in sanct.affixes if a.mod_name == "Merciless")
+    temp = next(a for a in sanct.affixes if a.mod_name == "Tempered")
+    assert merc.values == (189.0,)
+    assert merc.text == "189% increased Physical Damage"
+    assert temp.values == (32.0, 55.0)
+    assert temp.text == "Adds 32 to 55 Physical Damage"
     with pytest.raises(ValueError, match="already Sanctified"):
         sv.apply_special_variant(sanct, catalog["rare_dagger_vaal_extra_socket"], tier="chase")
     with pytest.raises(ValueError, match="already Sanctified"):
@@ -384,11 +413,11 @@ def test_anonymized_market_evidence_quartiles_n_lt_3_indicative_and_no_secrets()
     snap = json.loads(sv.MARKET_SNAPSHOT_JSON.read_text(encoding="utf-8"))
     catalog = sv.get_all_special_variants()
     counts = sv.summarize_catalog_pricing()
-    assert counts["priced_verified"] == 6
-    assert counts["indicative_low_sample"] == 3
+    assert counts["priced_verified"] == 10
+    assert counts["indicative_low_sample"] == 5
     assert counts["unpriced_what_if"] >= 20
 
-    # Audit every verified snapshot record: exact median, clear quartiles vs min, n>=3, zero PII/secrets
+    # Audit every verified snapshot record with FULL retained/lost/added template multiset validation
     for vid, v in catalog.items():
         if v.pricing.status == "priced_verified":
             assert v.pricing.is_verified_priced is True
@@ -406,11 +435,35 @@ def test_anonymized_market_evidence_quartiles_n_lt_3_indicative_and_no_secrets()
             )  # type: ignore[operator]
             assert v.pricing.outcome_probability is None
             assert v.pricing.expected_craft_cost_floor_div is None
+            assert v.pricing.roll_matching_scope == "pooled_legal_roll_range_vs_exact_sim_roll"
+            assert (
+                "pooled" in v.pricing.break_even_note.lower()
+                or "pools qualifying listings" in v.pricing.break_even_note.lower()
+            )
             rec = snap["variants"][vid]
-            assert sv.validate_market_evidence_record(rec) == []
+            assert (
+                sv.validate_market_evidence_record(
+                    rec,
+                    mechanism=v.mechanism,
+                    item_name=v.item_name,
+                    item_class=v.item_class,
+                    base_name=v.base_name,
+                    added_lines=v.added_lines,
+                    kept_lines=v.kept_lines,
+                    lost_lines=v.lost_lines,
+                    min_sample_size=3,
+                )
+                == []
+            )
 
-    # n < 3 outcomes (hinekora_max_ele_res_1pct n=2, powertread n=2, acuity n=1) are INDICATIVE ONLY, never verified wins
-    for ind_id in ("hinekora_max_ele_res_1pct", "powertread_cult_crit_dmg_pc", "atziris_acuity_cult_pct_life"):
+    # n < 3 outcomes are INDICATIVE ONLY, never verified wins
+    for ind_id in (
+        "hinekora_max_ele_res_1pct",
+        "hinekora_all_ele_res_8pct",
+        "soul_tether_cult_regen_to_es_no_degen",
+        "fidelio_vaal_spirit_26",
+        "sorrowshroud_vaal_max_ele_res_1pct",
+    ):
         v = catalog[ind_id]
         assert v.pricing.status == "indicative_low_sample"
         assert v.pricing.is_verified_priced is False
@@ -424,24 +477,35 @@ def test_anonymized_market_evidence_quartiles_n_lt_3_indicative_and_no_secrets()
         assert rep.is_verified_affordable_win is False
         assert rep.verdict.startswith("indicative_low_sample_")
 
+    # Mismatched / zero-qualifying outcomes are strictly downgraded to unpriced_what_if
+    for unp_id in (
+        "hateforge_cult_25as_no_rage_loss",
+        "atziris_acuity_cult_pct_life",
+        "powertread_cult_crit_dmg_pc",
+    ):
+        assert catalog[unp_id].pricing.status == "unpriced_what_if"
+        assert catalog[unp_id].pricing.price_div is None
+
     # Stage budget filtering strictly separates verified affordable vs over-budget / indicative / unpriced
     late_aff, late_what_if = sv.get_candidates_for_build(
         "invoker_dagger", "late", max_price_div=15.0, include_unpriced=True
     )
     late_aff_ids = {v.variant_id for v in late_aff}
     late_what_if_ids = {v.variant_id for v in late_what_if}
-    assert {"hinekora_mana_leech_2pct", "hinekora_life_leech_3pct"}.issubset(late_aff_ids)
+    assert {"fidelio_vaal_power_charge", "hinekora_mana_leech_2pct", "hinekora_life_leech_3pct"}.issubset(late_aff_ids)
     assert "hinekora_max_ele_res_1pct" not in late_aff_ids  # n=2 indicative -> excluded!
     assert "hinekora_max_ele_res_1pct" in late_what_if_ids
     assert "soul_tether_cult_es_recovery_no_degen" not in late_aff_ids  # 18.0 Div > 15.0 Div Late budget!
     assert "soul_tether_cult_es_recovery_no_degen" in late_what_if_ids
-    assert "atziris_step_cult_defl_moving_no_pen" not in late_aff_ids  # 42.0 Div > 15.0 Div Late budget!
+    assert "atziris_step_cult_defl_moving_no_pen" not in late_aff_ids  # 45.0 Div > 15.0 Div Late budget!
 
     chase_aff, _ = sv.get_candidates_for_build("invoker_dagger", "chase", max_price_div=150.0, include_unpriced=True)
     chase_aff_ids = {v.variant_id for v in chase_aff}
     assert "soul_tether_cult_es_recovery_no_degen" in chase_aff_ids
     assert "atziris_step_cult_defl_moving_no_pen" in chase_aff_ids
-    assert "powertread_cult_crit_dmg_pc" not in chase_aff_ids  # n=2 indicative -> excluded even at Chase!
+    assert "atziris_step_cult_flat_ev_no_pen" in chase_aff_ids
+    assert "the_adorned_cult_rare_jewels" in chase_aff_ids
+    assert "powertread_cult_crit_dmg_pc" not in chase_aff_ids  # unpriced -> excluded even at Chase!
 
     # Evidence validator rejects missing overleech, seller PII keys, or fabricated median
     bad_rec = {
@@ -468,8 +532,265 @@ def test_anonymized_market_evidence_quartiles_n_lt_3_indicative_and_no_secrets()
     assert any("missing required present mod" in e for e in bad_errs)
 
 
-def test_simulator_support_audit_prevents_partial_scoring() -> None:
+def test_full_multiset_rejects_mismatched_hateforge_step_powertread_acuity() -> None:
     catalog = sv.get_all_special_variants()
+
+    # 1. Hateforge: 699 Div 2-mod cultivation losing random-charge for +8 Glory Rage MUST be rejected!
+    hf = catalog["hateforge_cult_25as_no_rage_loss"]
+    hf_2mod_listing = {
+        "price_div": 699.0,
+        "corrupted": True,
+        "enchant_mods": [],
+        "mutated_mods": [
+            "25% increased Attack Speed",
+            "+8 maximum Rage if you've used a Skill that Requires Glory in the past 20 seconds",
+        ],
+        "explicit_mods": [
+            "350% increased Armour",
+            "Gain 5 Rage on Hit",
+            "+4 to Maximum Rage",
+        ],
+    }
+    assert (
+        sv.verify_listing_template_multiset(
+            hf_2mod_listing,
+            mechanism=hf.mechanism,
+            item_name=hf.item_name,
+            item_class=hf.item_class,
+            base_name=hf.base_name,
+            added_lines=hf.added_lines,
+            kept_lines=hf.kept_lines,
+            lost_lines=hf.lost_lines,
+        )
+        != []
+    )
+    # Hateforge: Vaal-divined Gain 7 Rage on Hit (outside legal 3-6 range) MUST also be rejected!
+    hf_7rage_listing = {
+        "price_div": 90.0,
+        "corrupted": True,
+        "enchant_mods": [],
+        "mutated_mods": ["25% increased Attack Speed"],
+        "explicit_mods": [
+            "350% increased Armour",
+            "Gain 7 Rage on Hit",
+            "Gain a random Charge on reaching Maximum Rage, no more than once every 4 seconds",
+            "+4 to Maximum Rage",
+        ],
+    }
+    assert (
+        sv.verify_listing_template_multiset(
+            hf_7rage_listing,
+            mechanism=hf.mechanism,
+            item_name=hf.item_name,
+            item_class=hf.item_class,
+            base_name=hf.base_name,
+            added_lines=hf.added_lines,
+            kept_lines=hf.kept_lines,
+            lost_lines=hf.lost_lines,
+        )
+        != []
+    )
+
+    # 2. Atziri's Step: 2-mod cultivation also replacing (80-120)% EV with +(50-150) EV MUST be rejected!
+    step = catalog["atziris_step_cult_defl_moving_no_pen"]
+    step_2mod_listing = {
+        "price_div": 28.0,
+        "corrupted": True,
+        "enchant_mods": [],
+        "mutated_mods": [
+            "20% increased Deflection Rating while moving",
+            "+110 to Evasion Rating",
+        ],
+        "explicit_mods": [
+            "30% increased Movement Speed",
+            "Gain Deflection Rating equal to 50% of Evasion Rating",
+            "+85 to maximum Life",
+            "Cannot be Light Stunned by Deflected Hits",
+        ],
+    }
+    assert (
+        sv.verify_listing_template_multiset(
+            step_2mod_listing,
+            mechanism=step.mechanism,
+            item_name=step.item_name,
+            item_class=step.item_class,
+            base_name=step.base_name,
+            added_lines=step.added_lines,
+            kept_lines=step.kept_lines,
+            lost_lines=step.lost_lines,
+        )
+        != []
+    )
+
+    # 3. Powertread: listing retaining +(10-20) Intelligence (lost EV/ES instead) MUST be rejected!
+    pt = catalog["powertread_cult_crit_dmg_pc"]
+    pt_kept_int = {
+        "price_div": 50.0,
+        "corrupted": True,
+        "enchant_mods": [],
+        "mutated_mods": ["24% increased Critical Damage Bonus if you've consumed a Power Charge Recently"],
+        "explicit_mods": [
+            "18% increased Movement Speed",
+            "+15 to Intelligence",
+            "+1 to Maximum Power Charges",
+            "20% chance when you spawn a Remnant for it to be a Power Charge Remnant instead",
+        ],
+    }
+    assert (
+        sv.verify_listing_template_multiset(
+            pt_kept_int,
+            mechanism=pt.mechanism,
+            item_name=pt.item_name,
+            item_class=pt.item_class,
+            base_name=pt.base_name,
+            added_lines=pt.added_lines,
+            kept_lines=pt.kept_lines,
+            lost_lines=pt.lost_lines,
+        )
+        != []
+    )
+
+    # 4. Atziri's Acuity: 2-mod cultivation also replacing +(100-150) Life with Bleed Magnitude MUST be rejected!
+    aa = catalog["atziris_acuity_cult_pct_life"]
+    aa_2mod = {
+        "price_div": 0.222,
+        "corrupted": True,
+        "enchant_mods": [],
+        "mutated_mods": [
+            "8% increased maximum Life",
+            "36% increased Magnitude of Bleeding you inflict",
+        ],
+        "explicit_mods": [
+            "180% increased Armour",
+            "Leech 10% of Physical Attack Damage as Life",
+            "Vaal Pact",
+        ],
+    }
+    assert (
+        sv.verify_listing_template_multiset(
+            aa_2mod,
+            mechanism=aa.mechanism,
+            item_name=aa.item_name,
+            item_class=aa.item_class,
+            base_name=aa.base_name,
+            added_lines=aa.added_lines,
+            kept_lines=aa.kept_lines,
+            lost_lines=aa.lost_lines,
+        )
+        != []
+    )
+
+
+def test_reconciled_socket_caps_and_augment_slot_type_enforcement() -> None:
+    from sebbuild_poe2.core import validators as val
+
+    # Conflicting BASE_MAX_SOCKETS_BY_CLASS must be removed
+    assert not hasattr(sv, "BASE_MAX_SOCKETS_BY_CLASS")
+
+    # Priority-1 reconciled socket caps: never double-add +1 past GGPK socketLimit!
+    assert val.get_augment_socket_caps("Body Armours") == (2, 3, 4)
+    assert val.get_augment_socket_caps("Two Hand Swords") == (2, 3, 4)
+    assert val.get_augment_socket_caps("Daggers") == (1, 2, 3)
+    assert val.get_augment_socket_caps("One Hand Swords") == (1, 2, 3)
+    assert val.get_augment_socket_caps("Amulets") == (0, 0, 0)
+    assert val.get_augment_socket_caps("Body Armours", explicit_socket_override=6) == (6, 6, 6)
+
+    # Weapon-only Jiquani's Soul Core of Severing MUST be rejected on Helmet-bonus Atziri's Splendour!
+    with pytest.raises(ValueError, match="slot_type='weapon'"):
+        sv.build_cultivated_unique_item(
+            "atziris_splendour_cult_cost_eff",
+            tier="late",
+            augments=["Jiquani's Soul Core of Severing"],
+        )
+
+    # Armour-only Soul Core of Tacati MUST be rejected on a Dagger (both finalize_item & Vaal +1 extra_augment)!
+    dagger = _sample_chase_rare_dagger()
+    with pytest.raises(ValueError, match="slot_type='armour'"):
+        im.build_rare(
+            "Weapon1",
+            "Bad Dagger",
+            "Honed Dagger",
+            "Daggers",
+            [("Merciless", (175.0,))],
+            augments=["Soul Core of Tacati"],
+        )
+    with pytest.raises(ValueError, match="slot_type='armour'"):
+        sv.apply_special_variant(
+            dagger,
+            sv.get_all_special_variants()["rare_dagger_vaal_extra_socket"],
+            tier="chase",
+            extra_augment="Soul Core of Tacati",
+        )
+    # And never double-add +1 past hard socketLimit=3 on a 3-socket Exceptional Dagger!
+    dagger_3sock = im.build_rare(
+        "Weapon1",
+        "Max Socket Dagger",
+        "Honed Dagger",
+        "Daggers",
+        [("Merciless", (175.0,))],
+        augments=["Perfect Iron Rune (Weapon)", "Greater Iron Rune (Weapon)", "Iron Rune (Weapon)"],
+    )
+    with pytest.raises(ValueError, match="hard socket cap"):
+        sv.apply_special_variant(
+            dagger_3sock,
+            sv.get_all_special_variants()["rare_dagger_vaal_extra_socket"],
+            tier="chase",
+            extra_augment="Greater Glacial Rune (Weapon)",
+        )
+
+
+def test_attribute_typed_armour_enchant_pools_and_fail_closed_ambiguity() -> None:
+    # Ambiguous armour class without base_name/attr_tag MUST fail closed
+    assert sv.get_ordinary_enchant_templates_for_class("Helmets") == []
+    assert sv.get_ordinary_enchant_templates_for_class("Body Armours") == []
+    assert sv.validate_ordinary_corruption("Helmets", "20% increased Armour") != []
+
+    # STR-only '20% increased Armour' MUST be REJECTED on DEX/INT Fidelio (Shaded Mask)!
+    assert sv.validate_ordinary_corruption("Helmets", "20% increased Armour", base_name="Shaded Mask") != []
+    assert (
+        sv.validate_ordinary_corruption("Helmets", "20% increased Evasion and Energy Shield", base_name="Shaded Mask")
+        == []
+    )
+    # Meanwhile STR-only '20% increased Armour' IS legal on STR Blood Price (Fierce Greathelm)
+    assert sv.validate_ordinary_corruption("Helmets", "20% increased Armour", base_name="Fierce Greathelm") == []
+
+    # Tri-attribute Sacrificial Regalia (STR_DEX_INT) has 8 shared enchants and rejects single/dual local defence mods
+    regalia_pool = sv.get_ordinary_enchant_templates_for_class("Body Armours", base_name="Sacrificial Regalia")
+    assert len(regalia_pool) == 8
+    assert (
+        sv.validate_ordinary_corruption("Body Armours", "20% increased Armour", base_name="Sacrificial Regalia") != []
+    )
+    assert (
+        sv.validate_ordinary_corruption(
+            "Body Armours", "+1% to all Maximum Elemental Resistances", base_name="Sacrificial Regalia"
+        )
+        == []
+    )
+
+
+def test_simulator_support_audit_finalized_item_and_no_pseudo_key_false_positives() -> None:
+    catalog = sv.get_all_special_variants()
+
+    # 1. Atziri's Splendour MUST audit retained 50% mana-to-life conversion + Helmet Soul Core line from finalized item!
+    spl_var = catalog["atziris_splendour_cult_cost_eff"]
+    stat_deltas_only_support = {"cost_efficiency", "fire_res", "cold_res", "light_res", "corrupted_gem_lv"}
+    aud_spl = sv.audit_variant_sim_support(spl_var, stat_deltas_only_support)
+    assert aud_spl.audited_from_finalized_item is True
+    assert aud_spl.is_fully_supported is False
+    assert "corrupted_gem_mana_to_life_pct" in aud_spl.retained_effects
+    assert "soul_core_also_helmet" in aud_spl.retained_effects
+    assert "corrupted_gem_mana_to_life_pct" in aud_spl.unsupported_effects
+    assert "soul_core_also_helmet" in aud_spl.unsupported_effects
+
+    # 2. Pseudo-keys (like 'es_degen_removed') MUST NOT produce a false-positive audit!
+    st_var = catalog["soul_tether_cult_es_recovery_no_degen"]
+    aud_st_pseudo = sv.audit_variant_sim_support(st_var, {"inc_es_recovery_rate", "soul_tether", "es_degen_removed"})
+    assert aud_st_pseudo.is_fully_supported is False
+    assert "es_degen_pct_per_sec" in aud_st_pseudo.removed_effects
+    assert "es_degen_pct_per_sec" in aud_st_pseudo.unsupported_effects
+    assert "es_degen_removed" not in aud_st_pseudo.supported_effects
+
+    # 3. Full Invoker sim support passes Hinekora's Sight while keeping unmodeled Zerphi/Hateforge/Splendour out of ranking
     invoker_supported = {
         "phys_mana_leech",
         "phys_life_leech",
@@ -477,12 +798,20 @@ def test_simulator_support_audit_prevents_partial_scoring() -> None:
         "max_fire_res",
         "max_cold_res",
         "max_light_res",
+        "flat_acc",
+        "global_flat_ev",
+        "str",
+        "dex",
+        "int",
+        "cannot_be_blinded",
+        "inevitable_attack_crits",
     }
     supported, unsupported = sv.filter_supported_candidates(
         [
             catalog["hinekora_mana_leech_2pct"],
             catalog["zerphis_serape_cult_boss_soul_eater"],
             catalog["hateforge_cult_glory_rage_no_rage_loss"],
+            catalog["atziris_splendour_cult_cost_eff"],
         ],
         invoker_supported,
     )
@@ -490,3 +819,71 @@ def test_simulator_support_audit_prevents_partial_scoring() -> None:
     unsup_map = {a.variant_id: a.unsupported_effects for a in unsupported}
     assert "boss_soul_eater" in unsup_map["zerphis_serape_cult_boss_soul_eater"]
     assert "glory_max_rage" in unsup_map["hateforge_cult_glory_rage_no_rage_loss"]
+    assert "corrupted_gem_mana_to_life_pct" in unsup_map["atziris_splendour_cult_cost_eff"]
+
+
+def test_break_even_separates_absolute_cap_from_marginal_credit_and_sacrifice_template_vs_applied() -> None:
+    catalog = sv.get_all_special_variants()
+    h_mana = catalog["hinekora_mana_leech_2pct"]  # verified median = 3.0 Div
+
+    # 1. Not already owning same unique: zero credit! Passing baseline_credit_div > 0 raises ValueError.
+    with pytest.raises(ValueError, match="already_owns_same_unique=False"):
+        sv.compute_break_even_threshold(
+            h_mana,
+            delta_dps_pct=2.0,
+            delta_ehp_pct=0.0,
+            baseline_div_per_1pct_upgrade=1.0,
+            stage_budget_div=5.0,
+            already_owns_same_unique=False,
+            baseline_credit_div=1.5,
+        )
+    # Without credit: 3.0 Div > 2.0 Div marginal break-even -> overpriced (even though 3.0 <= 5.0 absolute cap)
+    rep_no_credit = sv.compute_break_even_threshold(
+        h_mana,
+        delta_dps_pct=2.0,
+        delta_ehp_pct=0.0,
+        baseline_div_per_1pct_upgrade=1.0,
+        stage_budget_div=5.0,
+        already_owns_same_unique=False,
+    )
+    assert rep_no_credit.baseline_credit_div == 0.0
+    assert rep_no_credit.effective_net_cost_div == 3.0
+    assert rep_no_credit.passes_absolute_cap is True
+    assert rep_no_credit.passes_marginal_break_even is False
+    assert rep_no_credit.is_verified_affordable_win is False
+
+    # 2. Already owning same unique with explicit 1.5 Div resale credit: net cost 1.5 <= 2.0 marginal AND 3.0 <= 5.0 cap -> WIN!
+    rep_with_credit = sv.compute_break_even_threshold(
+        h_mana,
+        delta_dps_pct=2.0,
+        delta_ehp_pct=0.0,
+        baseline_div_per_1pct_upgrade=1.0,
+        stage_budget_div=5.0,
+        already_owns_same_unique=True,
+        baseline_credit_div=1.5,
+    )
+    assert rep_with_credit.baseline_credit_div == 1.5
+    assert rep_with_credit.effective_net_cost_div == 1.5
+    assert rep_with_credit.passes_absolute_cap is True
+    assert rep_with_credit.passes_marginal_break_even is True
+    assert rep_with_credit.is_verified_affordable_win is True
+
+    # 3. Absolute purchase cap STILL enforced independently even when credit covers marginal break-even!
+    rep_over_cap = sv.compute_break_even_threshold(
+        h_mana,
+        delta_dps_pct=2.0,
+        delta_ehp_pct=0.0,
+        baseline_div_per_1pct_upgrade=1.0,
+        stage_budget_div=2.5,  # sticker price 3.0 > 2.5 absolute cap!
+        already_owns_same_unique=True,
+        baseline_credit_div=1.5,
+    )
+    assert rep_over_cap.passes_marginal_break_even is True
+    assert rep_over_cap.passes_absolute_cap is False
+    assert rep_over_cap.is_verified_affordable_win is False
+
+    # 4. Distinguish Sacrifice template validity from applied actual loss
+    sac_var = catalog["rare_gloves_kopec_plus2_melee"]
+    assert sv.validate_special_variant(sac_var, require_applied_loss=False) == []
+    applied_errs = sv.validate_special_variant(sac_var, require_applied_loss=True)
+    assert any("concrete lost_lines explicit" in e for e in applied_errs)

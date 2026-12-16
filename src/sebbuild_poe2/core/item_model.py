@@ -520,6 +520,81 @@ MOD_TABLE_COMPATIBILITY: dict[str, tuple[str, str | None]] = {
 }
 
 
+_ADDITIONAL_AUGMENT_SLOT_RE = re.compile(
+    r"This item gains bonuses from Socketed (?:Soul Cores|Items) as though it was(?: also)? (?:a |an )?"
+    r"(Helmet|Gloves|Boots|Shield|Body Armour|Focus|Weapon)",
+    re.IGNORECASE,
+)
+
+_SLOT_NAME_NORMALIZATION: dict[str, str] = {
+    "helmet": "helmet",
+    "gloves": "gloves",
+    "boots": "boots",
+    "shield": "shield",
+    "body armour": "body",
+    "focus": "focus",
+    "weapon": "weapon",
+}
+
+_ARMOUR_SUBSLOT_TYPES: frozenset[str] = frozenset({"armour", "body", "helmet", "gloves", "boots", "shield", "focus"})
+
+
+def parse_additional_augment_slot_types(lines: Sequence[str]) -> frozenset[str]:
+    """Extract additional sourced equipment slot types granted by unique/base lines (e.g. Atziri's Splendour Helmet)."""
+    extra: set[str] = set()
+    for ln in lines:
+        m = _ADDITIONAL_AUGMENT_SLOT_RE.search(ln)
+        if m:
+            norm = _SLOT_NAME_NORMALIZATION.get(m.group(1).strip().lower())
+            if norm:
+                extra.add(norm)
+    return frozenset(extra)
+
+
+def validate_augment_slot_compatibility(
+    aug_key: str,
+    item_class: str,
+    *,
+    additional_slot_types: frozenset[str] = frozenset(),
+    item_name: str = "Item",
+) -> None:
+    """Enforce `AugmentDef.slot_type` against actual equipment class plus sourced additional slot types.
+
+    Rejects e.g. weapon-only `Jiquani's Soul Core of Severing` on Body Armour / Helmet-bonus `Atziri's Splendour`,
+    and armour-only `Soul Core of Tacati` on a Dagger, BEFORE any augment stat gains are applied.
+    """
+    if aug_key not in AUGMENTS:
+        raise KeyError(f"{item_name}: unknown augment {aug_key!r}")
+    aug = AUGMENTS[aug_key]
+    req = aug.slot_type.strip().lower()
+    allowed_slots: set[str] = set(additional_slot_types)
+    if item_class in WEAPON_CLASSES:
+        allowed_slots.add("weapon")
+    if item_class in ARMOUR_CLASSES:
+        allowed_slots.add("armour")
+    class_to_subslot = {
+        "Body Armours": "body",
+        "Helmets": "helmet",
+        "Gloves": "gloves",
+        "Boots": "boots",
+        "Shields": "shield",
+        "Foci": "focus",
+    }
+    sub = class_to_subslot.get(item_class)
+    if sub is not None:
+        allowed_slots.add(sub)
+    if allowed_slots & _ARMOUR_SUBSLOT_TYPES:
+        allowed_slots.add("armour")
+
+    if req not in ("weapon", "armour", "body", "helmet", "gloves", "boots", "shield", "focus"):
+        raise ValueError(f"{item_name}: unsupported augment slot_type {aug.slot_type!r} on {aug_key!r}")
+    if req not in allowed_slots:
+        raise ValueError(
+            f"{item_name} ({item_class}, additional_slots={sorted(additional_slot_types)}): "
+            f"augment {aug_key!r} requires slot_type={req!r}, which is incompatible with allowed slots {sorted(allowed_slots)}"
+        )
+
+
 def _armour_defence_tag(base: BaseItemDef) -> str:
     """Derive a PoE2 armour base's defence tag (`str`, `dex`, `int`, `str_dex`, `str_int`, `dex_int`)."""
     tags: list[str] = []
@@ -1105,6 +1180,51 @@ def parse_mod_line(
     if m := re.fullmatch(r"Has (\d+) Augment Sockets(?: \(Hidden\))?", s, re.IGNORECASE):
         glob["augment_socket_override"] = float(m.group(1))
         return
+    if m := re.fullmatch(
+        r"Skills from Corrupted Gems have (\d+(?:\.\d+)?)% of Mana Costs Converted to Life Costs", s, re.IGNORECASE
+    ):
+        glob["corrupted_gem_mana_to_life_pct"] = glob.get("corrupted_gem_mana_to_life_pct", 0.0) + float(m.group(1))
+        return
+    if m := _ADDITIONAL_AUGMENT_SLOT_RE.fullmatch(s):
+        norm_slot = _SLOT_NAME_NORMALIZATION.get(m.group(1).strip().lower(), m.group(1).strip().lower())
+        key_prefix = "soul_core_also_" if "soul core" in s.lower() else "augment_also_"
+        glob[f"{key_prefix}{norm_slot}"] = 1.0
+        return
+    if m := re.fullmatch(r"You lose (\d+(?:\.\d+)?)% of maximum Energy Shield per second", s, re.IGNORECASE):
+        glob["es_degen_pct_per_sec"] = glob.get("es_degen_pct_per_sec", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Lose (\d+(?:\.\d+)?)% of maximum Life per second while you have a Soul", s, re.IGNORECASE):
+        glob["life_degen_per_sec_with_soul"] = glob.get("life_degen_per_sec_with_soul", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% less Life Regeneration Rate", s, re.IGNORECASE):
+        glob["less_life_regen_rate_pct"] = glob.get("less_life_regen_rate_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Life Regeneration rate per Soul", s, re.IGNORECASE):
+        glob["inc_life_regen_per_soul"] = glob.get("inc_life_regen_per_soul", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(
+        r"Gain a random Charge on reaching Maximum Rage, no more than once every (\d+(?:\.\d+)?) seconds",
+        s,
+        re.IGNORECASE,
+    ):
+        glob["random_charge_on_max_rage_cd"] = float(m.group(1))
+        return
+    if m := re.fullmatch(r"Grants Skill: Level (\d+) (.+)", s, re.IGNORECASE):
+        slug = re.sub(r"[^a-z0-9]+", "_", m.group(2).strip().lower()).strip("_")
+        glob[f"granted_skill_{slug}"] = float(m.group(1))
+        return
+    if m := re.fullmatch(
+        r"You count as on Full Mana while at (\d+(?:\.\d+)?)% of maximum Mana or above", s, re.IGNORECASE
+    ):
+        glob["full_mana_threshold_pct"] = float(m.group(1))
+        return
+    if m := re.fullmatch(
+        r"(\d+(?:\.\d+)?)% chance when you spawn a Remnant for it to be a Power Charge Remnant instead",
+        s,
+        re.IGNORECASE,
+    ):
+        glob["power_charge_remnant_chance_pct"] = glob.get("power_charge_remnant_chance_pct", 0.0) + float(m.group(1))
+        return
     if s == "Has no Attribute Requirements":
         glob["no_attr_requirements"] = 1.0
         return
@@ -1179,6 +1299,7 @@ def parse_mod_line(
             "Break ",
             "charges per Second",
             "Stun Buildup",
+            "Extra blood",
         )
     ):
         return
@@ -1234,11 +1355,27 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
 
     only_soul_cores = glob.get("only_soul_cores", 0.0) > 0.0
     max_sock_override = int(glob.get("augment_socket_override", 0.0))
-    if max_sock_override > 0 and len(item.augments) > max_sock_override:
-        raise ValueError(f"{item.name}: has {len(item.augments)} augments, exceeding socket cap {max_sock_override}")
+    sock_caps = val.get_augment_socket_caps(
+        base.item_class,
+        item.slot,
+        explicit_socket_override=max_sock_override if max_sock_override > 0 else None,
+    )
+    if sock_caps is not None:
+        _, _, hard_sock_cap = sock_caps
+        if len(item.augments) > hard_sock_cap:
+            raise ValueError(
+                f"{item.name} ({base.item_class}): has {len(item.augments)} augments, exceeding socket cap {hard_sock_cap}"
+            )
+    additional_slot_types = parse_additional_augment_slot_types(item.all_explicit_lines())
     sc_mult = 1.0 + glob.get("soul_core_effect_pct", 0.0) / 100.0
 
     for aug_key in item.augments:
+        validate_augment_slot_compatibility(
+            aug_key,
+            base.item_class,
+            additional_slot_types=additional_slot_types,
+            item_name=item.name,
+        )
         aug = AUGMENTS[aug_key]
         is_soul_core = ("soul core" in aug.name.lower()) or ("soul core" in aug_key.lower())
         if only_soul_cores and not is_soul_core:
@@ -1845,6 +1982,25 @@ def aggregate_loadout(
             else:
                 wsets = frozenset({1, 2})
             sock_ov = int(it.computed_global.get("augment_socket_override", 0.0))
+            if base is not None:
+                add_slots = parse_additional_augment_slot_types(it.all_explicit_lines())
+                only_sc = it.computed_global.get("only_soul_cores", 0.0) > 0.0
+                for aug_key in it.augments:
+                    if aug_key in AUGMENTS:
+                        validate_augment_slot_compatibility(
+                            aug_key,
+                            base.item_class,
+                            additional_slot_types=add_slots,
+                            item_name=it.name,
+                        )
+                        if (
+                            only_sc
+                            and "soul core" not in AUGMENTS[aug_key].name.lower()
+                            and "soul core" not in aug_key.lower()
+                        ):
+                            raise ValueError(
+                                f"{it.name}: Only Soul Cores can be Socketed in this item (got {aug_key!r})"
+                            )
             aug_inputs.append(
                 val.ItemAugmentSpec(
                     slot=it.slot,

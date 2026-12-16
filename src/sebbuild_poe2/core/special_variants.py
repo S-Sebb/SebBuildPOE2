@@ -56,6 +56,7 @@ import json
 import math
 import re
 import statistics
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -64,6 +65,7 @@ from typing import Literal
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import roll_policy as rp
+from sebbuild_poe2.core import validators as val
 
 # ===========================================================================
 # 1. Public Types, Constants & Datamine Paths
@@ -126,31 +128,80 @@ SOCKETABLE_ITEM_CLASSES: frozenset[str] = frozenset(
     }
 )
 
-#: Standard uncorrupted maximum Augment socket count per PoE2 1.0 item class.
-BASE_MAX_SOCKETS_BY_CLASS: dict[str, int] = {
-    "Body Armours": 2,
-    "Two Hand Swords": 2,
-    "Two Hand Axes": 2,
-    "Two Hand Maces": 2,
-    "Quarterstaves": 2,
-    "Bows": 2,
-    "Crossbows": 2,
-    "Staves": 2,
-    "One Hand Swords": 2,  # PoE2 1.0 supports 1-2 sockets on high-tier 1H martial weapons
-    "Daggers": 1,
-    "Claws": 1,
-    "One Hand Axes": 1,
-    "One Hand Maces": 1,
-    "Spears": 1,
-    "Flails": 1,
-    "Wands": 1,
-    "Sceptres": 1,
-    "Helmets": 1,
-    "Gloves": 1,
-    "Boots": 1,
-    "Shields": 1,
-    "Foci": 1,
+#: Priority-1 PoE2 1.0 base explicit template lists for non-Vaal uniques used in strict full-multiset
+#: market evidence verification (live `poe2db.tw/us/*` + GGPK `Data/StatDescriptions/stat_descriptions.lua`).
+NON_VAAL_UNIQUE_BASE_EXPLICITS: dict[str, tuple[str, ...]] = {
+    "Hinekora's Sight": (
+        "+(500—1000) to Accuracy Rating",
+        "+(500—1000) to Evasion Rating",
+        "Cannot be Blinded",
+        "Inevitable Attack Critical Hits",
+    ),
+    # Live `https://poe2db.tw/us/Blood_Price` + PoB2 dev `src/Data/StatDescriptions/stat_descriptions.lua:248028-248033`
+    # (`blood_price_extra_blood` -> `Extra blood`)
+    "Blood Price": (
+        "(80—100)% increased Armour",
+        "+(180—220) to maximum Life",
+        "Attacks gain added Physical damage equal to (15—20)% of their Life Cost",
+        "Enemies in your Presence have at least 10% of Life Reserved",
+        "Blood Magic",
+        "Extra blood",
+    ),
+    "Cloak of Flame": (
+        "+(30—50) to maximum Energy Shield",
+        "+(30—50)% to Fire Resistance",
+        "(30—50)% reduced Ignite Duration on you",
+        "50% of Physical Damage taken as Fire Damage",
+        "25 to 35 Fire Thorns damage",
+    ),
+    # Live `https://poe2db.tw/us/Fidelio` (`data/poe2db_1.0/Fidelio.txt`, 1.0.0)
+    "Fidelio": (
+        "(100—120)% increased Evasion and Energy Shield",
+        "+(10—20) to Dexterity and Intelligence",
+        "Chance to Deflect Hits is Lucky if Stealth has broken Recently",
+        "Surprise enemies in your Presence when you break Stealth",
+        "Trigger Curtain Call when your Marks Activate",
+    ),
+    "Sorrowshroud": (
+        "(180—240)% increased Evasion and Energy Shield",
+        "+(20—30) to Dexterity",
+        "(30—50)% increased Critical Hit chance with Ambushing Skills",
+        "Shades cannot be damaged by enemies while you have no Equipped Helmet",
+        "Shade duration is infinite",
+    ),
+    "Mageblood": ("All Mage's Legacies have (25—50)% increased effect per duplicate Mage's Legacy you have",),
+    # Live `https://poe2db.tw/us/Agnar` (`data/poe2db_1.0/Agnar.txt`, 1.0.0: `+(5—8)% to Critical Hit Chance`)
+    "Agnar": (
+        "Hits with this Weapon have (2—4) to (5—7) Added Cold Damage per Player Level",
+        "+(5—8)% to Critical Hit Chance",
+        "+(10—20)% to Critical Damage Bonus",
+        "Hits with this Weapon Penetrate 50% Cold Resistance against Frozen Enemies",
+        "(50—100)% increased Immobilisation Buildup",
+        "Life Leech recovers based on your Cold damage as well as Physical damage",
+    ),
 }
+
+#: Descriptive / metadata keys that must NEVER count as real simulator support or cause false-positive audits.
+_PSEUDO_SIM_EFFECT_KEYS: frozenset[str] = frozenset(
+    {
+        "es_degen_removed",
+        "rage_loss_removed",
+        "deflection_penalty_removed",
+        "rare_explicit_slots_delta",
+        "quality_delta",
+        "extra_sockets",
+        "sanctify_multiplier",
+    }
+)
+
+#: Item-construction invariants enforced by `item_model`/`validators` (not combat-simulator formulas).
+_ITEM_INVARIANT_GLOBAL_KEYS: frozenset[str] = frozenset(
+    {
+        "augment_socket_override",
+        "only_soul_cores",
+        "no_attr_requirements",
+    }
+)
 
 #: Maps Item Class -> Orb of Sacrifice name (`data/poe2db_1.0/*_Orb_of_Sacrifice.txt`).
 SACRIFICE_ORB_BY_ITEM_CLASS: dict[str, str] = {
@@ -422,6 +473,7 @@ class MarketPriceEvidence:
     full_prices_div: tuple[float, ...] = ()
     verified_sample_size: int = 0
     query_filters: Mapping[str, object] = field(default_factory=dict)
+    roll_matching_scope: str = ""
 
     @property
     def is_verified_priced(self) -> bool:
@@ -444,13 +496,17 @@ class MarketPriceEvidence:
 
 @dataclass(frozen=True)
 class VariantSupportAudit:
-    """Reports whether a combat simulator supports every stat/mechanic key required to score a variant faithfully."""
+    """Reports whether a combat simulator supports every retained, removed, and gained effect of a variant."""
 
     variant_id: str
     is_fully_supported: bool
     required_effects: tuple[str, ...]
     supported_effects: tuple[str, ...]
     unsupported_effects: tuple[str, ...]
+    retained_effects: tuple[str, ...] = ()
+    removed_effects: tuple[str, ...] = ()
+    gained_effects: tuple[str, ...] = ()
+    audited_from_finalized_item: bool = False
 
 
 @dataclass(frozen=True)
@@ -517,6 +573,12 @@ class BreakEvenReport:
     ]
     explanation: str
     indicative_price_div: float | None = None
+    absolute_purchase_cap_div: float = 0.0
+    marginal_break_even_div: float = 0.0
+    baseline_credit_div: float = 0.0
+    effective_net_cost_div: float | None = None
+    passes_absolute_cap: bool = False
+    passes_marginal_break_even: bool = False
 
 
 # ===========================================================================
@@ -694,7 +756,7 @@ SPECIAL_CURRENCY_RULES: dict[str, SpecialCurrencyRule] = {
         mechanism="vaal_quality_infuser",
         allowed_rarities=("Unique", "Rare", "Magic", "Normal"),
         requires_corrupted=False,
-        marks_corrupted=True,
+        marks_corrupted=False,
         marks_sanctified=False,
         allowed_item_classes=tuple(sorted(k for k, v in QUALITY_INFUSER_BY_ITEM_CLASS.items() if "Blacksmith" in v)),
         requires_vaal_unique=False,
@@ -711,7 +773,7 @@ SPECIAL_CURRENCY_RULES: dict[str, SpecialCurrencyRule] = {
         mechanism="vaal_quality_infuser",
         allowed_rarities=("Unique", "Rare", "Magic", "Normal"),
         requires_corrupted=False,
-        marks_corrupted=True,
+        marks_corrupted=False,
         marks_sanctified=False,
         allowed_item_classes=tuple(sorted(im.ARMOUR_CLASSES)),
         requires_vaal_unique=False,
@@ -728,7 +790,7 @@ SPECIAL_CURRENCY_RULES: dict[str, SpecialCurrencyRule] = {
         mechanism="vaal_quality_infuser",
         allowed_rarities=("Unique", "Rare", "Magic", "Normal"),
         requires_corrupted=False,
-        marks_corrupted=True,
+        marks_corrupted=False,
         marks_sanctified=False,
         allowed_item_classes=("Amulets", "Rings"),
         requires_vaal_unique=False,
@@ -872,17 +934,53 @@ def match_mod_line_to_templates(
     return None, [f"{item_name}: line {line!r} is not in the legal PoE2 1.0 mod pool"]
 
 
-def get_ordinary_enchant_templates_for_class(item_class: str) -> list[str]:
-    """Return all PoE2 1.0 ordinary Vaal Orb Corrupted Enchantment templates legal for `item_class`."""
+_ATTR_TYPED_ARMOUR_PREFIX: dict[str, str] = {
+    "Body Armours": "BodyArmours",
+    "Helmets": "Helmets",
+    "Gloves": "Gloves",
+    "Boots": "Boots",
+}
+
+
+def get_ordinary_enchant_templates_for_class(
+    item_class: str,
+    *,
+    base_name: str | None = None,
+    attr_tag: str | None = None,
+) -> list[str]:
+    """Return all PoE2 1.0 ordinary Vaal Orb Corrupted Enchantment templates legal for `(item_class, base_name/attr_tag)`.
+
+    For attribute-typed armour classes (`Body Armours`, `Helmets`, `Gloves`, `Boots`), strictly follows the actual
+    base's GGPK attribute defence tag (`STR`, `DEX`, `INT`, `STR_DEX`, `STR_INT`, `DEX_INT`, `STR_DEX_INT`) from
+    `PathOfBuilding-PoE2` `Data/ModCorrupted.lua` and `data/poe2db_1.0/special_currencies_1.0.json`.
+    Fails closed (returns `[]`) when the armour base/attribute type is missing, unknown, or ambiguous.
+    """
     raw = load_special_currencies_datamine().get("ordinary_vaal_corrupted_enchants", {})
+    if item_class in _ATTR_TYPED_ARMOUR_PREFIX:
+        tag: str | None = None
+        if attr_tag is not None:
+            tag = attr_tag.strip().upper().replace("-", "_")
+        elif base_name is not None:
+            base = im.BASES.get(base_name)
+            if base is None or base.item_class != item_class:
+                return []
+            derived = im._armour_defence_tag(base)
+            if not derived:
+                return []
+            tag = derived.upper()
+        if not tag:
+            # Fail closed on attribute-type ambiguity for armour slots
+            return []
+        pool_key = f"{_ATTR_TYPED_ARMOUR_PREFIX[item_class]}_{tag}"
+        entries = raw.get(pool_key)
+        if not entries:
+            return []
+        return [str(entry["text"]) for entry in entries]
+
     key_map: dict[str, tuple[str, ...]] = {
         "Amulets": ("Amulets",),
         "Rings": ("Rings",),
         "Belts": ("Belts",),
-        "Body Armours": ("BodyArmours_DEX_INT", "BodyArmours_STR_DEX_INT"),
-        "Helmets": ("Helmets_DEX_INT", "Helmets_STR"),
-        "Gloves": ("Gloves_STR", "Gloves_DEX_INT"),
-        "Boots": ("Boots_DEX", "Boots_DEX_INT"),
         "Shields": ("Shields",),
         "Daggers": ("Daggers",),
         "One Hand Swords": ("OneHandSwords",),
@@ -895,16 +993,6 @@ def get_ordinary_enchant_templates_for_class(item_class: str) -> list[str]:
             t = str(entry["text"])
             if t not in seen:
                 seen.append(t)
-    if item_class == "Body Armours":
-        for extra in (
-            "(15—25)% increased Armour",
-            "(15—25)% increased Evasion Rating",
-            "(15—25)% increased Energy Shield",
-            "(15—25)% increased Armour and Evasion",
-            "(15—25)% increased Armour and Energy Shield",
-        ):
-            if extra not in seen:
-                seen.append(extra)
     return seen
 
 
@@ -923,6 +1011,8 @@ def inspect_item_special_state(item: im.LiteralItem) -> ItemSpecialState:
     has_extra_socket = bool(re.search(r"\[SpecialVariant:[^]]*\|ordinary_vaal_socket\]", notes)) or bool(
         re.search(r"\[SpecialVariant:[^]]*\|architect_double_corrupt\|extra_socket\]", notes)
     )
+    # Note: Vaal Quality Infusers have a *chance* of corrupting, so uncorrupted outcomes carry `|vaal_quality_infuser|uncorrupted`
+    # and do NOT set `"Corrupted"` in `unique_lines`.
     is_corrupted = (
         ("corrupted" in low_lines)
         or is_cultivated
@@ -930,14 +1020,15 @@ def inspect_item_special_state(item: im.LiteralItem) -> ItemSpecialState:
         or has_extra_socket
         or bool(
             re.search(
-                r"\[SpecialVariant:[^]]*\|(?:ordinary_vaal_enchant|vaal_quality_infuser|architect_double_corrupt)\]",
+                r"\[SpecialVariant:[^]]*\|(?:ordinary_vaal_enchant|architect_double_corrupt)(?:\|[^]]*)?\]",
                 notes,
             )
         )
+        or bool(re.search(r"\[SpecialVariant:[^]]*\|vaal_quality_infuser\|corrupted\]", notes))
     )
 
     # Identify corrupted enchant lines present in `unique_lines` (excluding native unique explicits)
-    ord_pool = get_ordinary_enchant_templates_for_class(base.item_class)
+    ord_pool = get_ordinary_enchant_templates_for_class(base.item_class, base_name=item.base_name)
     up_pool = list(SACRIFICE_UPGRADE_PAIRS.get(base.item_class, {}).values())
     all_enchant_pool = list(dict.fromkeys([*ord_pool, *up_pool]))
 
@@ -1077,6 +1168,8 @@ def validate_ordinary_corruption(
     item_class: str,
     enchant_line: str | None = None,
     *,
+    base_name: str | None = None,
+    attr_tag: str | None = None,
     extra_socket: bool = False,
     already_corrupted: bool = False,
     already_sanctified: bool = False,
@@ -1084,7 +1177,7 @@ def validate_ordinary_corruption(
     tier: str = "late",
     item_name: str = "Item",
 ) -> list[str]:
-    """Validate an ordinary `Vaal Orb` (or `Architect's Orb` double-corrupt) outcome; fails closed on unknown classes."""
+    """Validate an ordinary `Vaal Orb` (or `Architect's Orb` double-corrupt) outcome; fails closed on unknown/ambiguous bases."""
     errors: list[str] = []
     if already_sanctified:
         errors.append(f"{item_name}: Sanctified items cannot be modified by Vaal Orb or Architect's Orb.")
@@ -1102,14 +1195,67 @@ def validate_ordinary_corruption(
     if extra_socket and item_class not in SOCKETABLE_ITEM_CLASSES:
         errors.append(f"{item_name}: item class {item_class!r} cannot receive +1 Augment Socket.")
     if enchant_line is not None:
-        pool = get_ordinary_enchant_templates_for_class(item_class)
+        pool = get_ordinary_enchant_templates_for_class(item_class, base_name=base_name, attr_tag=attr_tag)
         if not pool:
             errors.append(
-                f"{item_name}: no PoE2 1.0 Vaal Orb Corrupted Enchantment pool registered for {item_class!r}; failing closed."
+                f"{item_name}: no unambiguous PoE2 1.0 Vaal Orb Corrupted Enchantment pool registered for "
+                f"(item_class={item_class!r}, base_name={base_name!r}, attr_tag={attr_tag!r}); failing closed."
             )
         else:
             _, match_errs = match_mod_line_to_templates(enchant_line, pool, tier=tier, item_name=item_name)
             errors.extend(match_errs)
+    return errors
+
+
+def validate_orb_of_sacrifice_template(
+    rarity: str,
+    item_class: str,
+    predecessor_enchant: str,
+    upgraded_enchant: str,
+    *,
+    is_corrupted: bool = True,
+    tier: str = "late",
+    item_name: str = "Rare Item",
+) -> list[str]:
+    """Validate an unapplied `Orb of Sacrifice` catalog template (predecessor -> upgraded pair & roll legality).
+
+    Distinct from `validate_orb_of_sacrifice`, which additionally requires a concrete non-fabricated removed
+    explicit modifier from an actual applied rare item outcome.
+    """
+    errors: list[str] = []
+    if rarity != "Rare":
+        errors.append(f"{item_name}: Orbs of Sacrifice apply ONLY to Corrupted Rare items (got rarity={rarity!r}).")
+    if not is_corrupted:
+        errors.append(
+            f"{item_name}: Orbs of Sacrifice require the Rare item to already be Corrupted with a Corruption Enchantment."
+        )
+    if item_class not in SACRIFICE_ORB_BY_ITEM_CLASS:
+        errors.append(f"{item_name}: no Orb of Sacrifice applies to item class {item_class!r}; failing closed.")
+    pairs = SACRIFICE_UPGRADE_PAIRS.get(item_class)
+    if not pairs:
+        errors.append(
+            f"{item_name}: no datamined Sacrifice upgrade pair table registered for {item_class!r}; failing closed."
+        )
+        return errors
+    norm_pred = _norm_ws(predecessor_enchant)
+    base_tmpl: str | None = next((k for k in pairs if _norm_ws(k) == norm_pred), None)
+    base_errs: list[str] = []
+    if base_tmpl is None:
+        base_tmpl, base_errs = match_mod_line_to_templates(predecessor_enchant, list(pairs.keys()), item_name=item_name)
+    if base_tmpl is None:
+        errors.append(
+            f"{item_name}: base enchant {predecessor_enchant!r} has no registered Sacrifice upgrade for {item_class!r}."
+        )
+    else:
+        errors.extend(base_errs)
+        expected_up_tmpl = pairs[base_tmpl]
+        _, up_errs = match_mod_line_to_templates(
+            upgraded_enchant,
+            [expected_up_tmpl],
+            tier=tier,
+            item_name=f"Sacrificed {item_name}",
+        )
+        errors.extend(up_errs)
     return errors
 
 
@@ -1124,55 +1270,27 @@ def validate_orb_of_sacrifice(
     remaining_explicit_count: int = 5,
     tier: str = "late",
     item_name: str = "Rare Item",
-    allow_template_loss: bool = False,
 ) -> list[str]:
-    """Validate an `Orb of Sacrifice` (`Yaomac's`/`Kopec's`/`Kamasa's`/`Yugul's`) outcome; fails closed."""
-    errors: list[str] = []
-    if rarity != "Rare":
-        errors.append(f"{item_name}: Orbs of Sacrifice apply ONLY to Corrupted Rare items (got rarity={rarity!r}).")
-    if not is_corrupted:
+    """Validate an APPLIED `Orb of Sacrifice` outcome with a concrete removed explicit modifier; fails closed."""
+    errors = validate_orb_of_sacrifice_template(
+        rarity,
+        item_class,
+        base_enchant,
+        upgraded_enchant,
+        is_corrupted=is_corrupted,
+        tier=tier,
+        item_name=item_name,
+    )
+    low_rm = _norm_ws(removed_explicit).lower()
+    if not low_rm or any(mk in low_rm for mk in _FABRICATED_LOSS_MARKERS):
         errors.append(
-            f"{item_name}: Orbs of Sacrifice require the Rare item to already be Corrupted with a Corruption Enchantment."
+            f"{item_name}: Orb of Sacrifice requires a concrete removed explicit modifier name/text (got {removed_explicit!r})."
         )
-    if item_class not in SACRIFICE_ORB_BY_ITEM_CLASS:
-        errors.append(f"{item_name}: no Orb of Sacrifice applies to item class {item_class!r}; failing closed.")
-    if not allow_template_loss:
-        low_rm = _norm_ws(removed_explicit).lower()
-        if not low_rm or any(mk in low_rm for mk in _FABRICATED_LOSS_MARKERS):
-            errors.append(
-                f"{item_name}: Orb of Sacrifice requires a concrete removed explicit modifier name/text (got {removed_explicit!r})."
-            )
     max_rem = 2 if item_class == "Jewels" else 5
     if remaining_explicit_count > max_rem:
         errors.append(
             f"{item_name}: after Orb of Sacrifice removes 1 explicit modifier, remaining explicit count must be <= {max_rem} (got {remaining_explicit_count})."
         )
-    pairs = SACRIFICE_UPGRADE_PAIRS.get(item_class)
-    if not pairs:
-        errors.append(
-            f"{item_name}: no datamined Sacrifice upgrade pair table registered for {item_class!r}; failing closed."
-        )
-        return errors
-    base_tmpl: str | None = None
-    base_errs: list[str] = []
-    if allow_template_loss and _norm_ws(base_enchant) in {_norm_ws(k) for k in pairs}:
-        base_tmpl = next(k for k in pairs if _norm_ws(k) == _norm_ws(base_enchant))
-    else:
-        base_tmpl, base_errs = match_mod_line_to_templates(base_enchant, list(pairs.keys()), item_name=item_name)
-    if base_tmpl is None:
-        errors.append(
-            f"{item_name}: base enchant {base_enchant!r} has no registered Sacrifice upgrade for {item_class!r}."
-        )
-    else:
-        errors.extend(base_errs)
-        expected_up_tmpl = pairs[base_tmpl]
-        _, up_errs = match_mod_line_to_templates(
-            upgraded_enchant,
-            [expected_up_tmpl],
-            tier=tier,
-            item_name=f"Sacrificed {item_name}",
-        )
-        errors.extend(up_errs)
     return errors
 
 
@@ -1241,8 +1359,18 @@ def validate_quality_infuser(
     return errors
 
 
-def validate_special_variant(variant: SpecialVariantCandidate, tier: str | None = None) -> list[str]:
-    """Run complete PoE2 1.0 legality, roll_policy, and anonymized pricing-evidence checks on a candidate."""
+def validate_special_variant(
+    variant: SpecialVariantCandidate,
+    tier: str | None = None,
+    *,
+    require_applied_loss: bool = False,
+) -> list[str]:
+    """Run complete PoE2 1.0 legality, roll_policy, and anonymized pricing-evidence checks on a candidate.
+
+    For `orb_of_sacrifice`, distinguishes template-level validity (`lost_lines=()` with `require_applied_loss=False`,
+    validated via `validate_orb_of_sacrifice_template`) from concrete applied-loss validity (`require_applied_loss=True`
+    or non-empty `lost_lines`, validated via strict `validate_orb_of_sacrifice`).
+    """
     t = variant.min_tier if tier is None else tier.strip().lower()
     if t not in rp.TIERS:
         return [f"{variant.variant_id}: unknown tier {t!r}"]
@@ -1275,6 +1403,7 @@ def validate_special_variant(variant: SpecialVariantCandidate, tier: str | None 
                 validate_ordinary_corruption(
                     variant.item_class,
                     variant.added_lines[0],
+                    base_name=variant.base_name,
                     extra_socket=variant.extra_sockets > 0,
                     already_sanctified=variant.is_sanctified,
                     use_architect_orb=False,
@@ -1287,6 +1416,7 @@ def validate_special_variant(variant: SpecialVariantCandidate, tier: str | None 
             validate_ordinary_corruption(
                 variant.item_class,
                 None,
+                base_name=variant.base_name,
                 extra_socket=variant.extra_sockets == 1,
                 already_sanctified=variant.is_sanctified,
                 use_architect_orb=False,
@@ -1306,20 +1436,37 @@ def validate_special_variant(variant: SpecialVariantCandidate, tier: str | None 
                 if any(mk in lf.lower() for mk in _FABRICATED_LOSS_MARKERS):
                     errors.append(f"{variant.variant_id}: fabricated lost_lines placeholder {lf!r} is forbidden.")
         if variant.added_lines and variant.predecessor_enchant:
-            errors.extend(
-                validate_orb_of_sacrifice(
-                    variant.rarity,
-                    variant.item_class,
-                    variant.predecessor_enchant,
-                    variant.added_lines[0],
-                    removed_explicit="",
-                    is_corrupted=variant.is_corrupted,
-                    remaining_explicit_count=2 if variant.item_class == "Jewels" else 5,
-                    tier=t,
-                    item_name=variant.display_name,
-                    allow_template_loss=True,
+            if require_applied_loss or variant.lost_lines:
+                if len(variant.lost_lines) != 1:
+                    errors.append(
+                        f"{variant.variant_id}: applied orb_of_sacrifice outcome must specify exactly 1 concrete lost_lines explicit (got {len(variant.lost_lines)})."
+                    )
+                else:
+                    errors.extend(
+                        validate_orb_of_sacrifice(
+                            variant.rarity,
+                            variant.item_class,
+                            variant.predecessor_enchant,
+                            variant.added_lines[0],
+                            variant.lost_lines[0],
+                            is_corrupted=variant.is_corrupted,
+                            remaining_explicit_count=2 if variant.item_class == "Jewels" else 5,
+                            tier=t,
+                            item_name=variant.display_name,
+                        )
+                    )
+            else:
+                errors.extend(
+                    validate_orb_of_sacrifice_template(
+                        variant.rarity,
+                        variant.item_class,
+                        variant.predecessor_enchant,
+                        variant.added_lines[0],
+                        is_corrupted=variant.is_corrupted,
+                        tier=t,
+                        item_name=variant.display_name,
+                    )
                 )
-            )
     elif variant.mechanism == "vaal_quality_infuser":
         if variant.quality_override is None:
             errors.append(f"{variant.variant_id}: vaal_quality_infuser requires quality_override in [21, 30].")
@@ -1352,6 +1499,7 @@ def validate_special_variant(variant: SpecialVariantCandidate, tier: str | None 
                 validate_ordinary_corruption(
                     variant.item_class,
                     variant.added_lines[0],
+                    base_name=variant.base_name,
                     extra_socket=variant.extra_sockets > 0,
                     already_corrupted=True,
                     use_architect_orb=True,
@@ -1415,15 +1563,171 @@ def _linear_percentile(sorted_vals: Sequence[float], q: float) -> float:
     return round(float(sorted_vals[lo]) * (1.0 - frac) + float(sorted_vals[hi]) * frac, 4)
 
 
+_SPLENDOUR_EXTRA_TEMPLATES: tuple[str, ...] = (
+    "This item gains bonuses from Socketed Soul Cores as though it was also a Helmet",
+    "This item gains bonuses from Socketed Soul Cores as though it was also Gloves",
+    "This item gains bonuses from Socketed Soul Cores as though it was also Boots",
+    "This item gains bonuses from Socketed Soul Cores as though it was also a Shield",
+    "(200—300)% increased Armour",
+    "(200—300)% increased Evasion Rating",
+    "(200—300)% increased Energy Shield",
+    "(120—180)% increased Armour and Evasion",
+    "(120—180)% increased Armour and Energy Shield",
+    "(120—180)% increased Evasion and Energy Shield",
+)
+
+_NON_EXPLICIT_DISPLAY_PREFIXES: tuple[str, ...] = (
+    "Grants Skill:",
+    "Has ",
+)
+
+
+def canonical_template_multiset(
+    lines: Sequence[str],
+    template_universe: Sequence[str],
+) -> tuple[Counter[str], list[str]]:
+    """Map rendered mod lines onto canonical PoE2DB templates with strict Priority-1 numeric range checks.
+
+    Returns `(template_counts, unmatched_or_out_of_range_lines)`. Never ignores unexpected enchants/anoints
+    or out-of-range Vaal/Catalyst rolls.
+    """
+    counts: Counter[str] = Counter()
+    unmatched: list[str] = []
+    for raw_ln in lines:
+        ln = _norm_ws(str(raw_ln).replace("\n", " "))
+        if not ln or ln.lower() in ("corrupted", "sanctified"):
+            continue
+        tmpl, errs = match_mod_line_to_templates(ln, template_universe, tier=None, item_name="MarketListing")
+        if tmpl is not None and not errs:
+            counts[_norm_ws(tmpl)] += 1
+        else:
+            unmatched.append(ln)
+    return counts, unmatched
+
+
+def verify_listing_template_multiset(
+    item_rec: Mapping[str, object],
+    *,
+    mechanism: MechanismKind,
+    item_name: str,
+    item_class: str,
+    base_name: str,
+    added_lines: Sequence[str] = (),
+    kept_lines: Sequence[str] = (),
+    lost_lines: Sequence[str] = (),
+    require_corrupted: bool = True,
+) -> list[str]:
+    """Verify exact FULL retained/lost/added modifier template multiset equality on one anonymized Trade2 listing.
+
+    Rejects:
+      * Uncorrupted items when `require_corrupted=True`.
+      * Extra Vaal outcomes (e.g. second cultivated substitution, bonus corrupted enchant on a cultivated item,
+        Architect double-corrupt adding a second enchant, or unwanted foreign amulet anoint).
+      * Missing retained modifiers or unexpectedly retained lost modifiers (e.g. Powertread retaining Intelligence).
+      * Out-of-range numeric rolls (e.g. Vaal-divined `Gain 7 Rage on Hit` outside `3—6`, `+1096 EV` >1000).
+      * Any unknown item missing a Priority-1 base explicit template table (fails closed).
+    """
+    errors: list[str] = []
+    if require_corrupted and not bool(item_rec.get("corrupted", False)):
+        return ["listing is not corrupted"]
+
+    ench = [str(x) for x in (item_rec.get("enchant_mods") or ())]  # type: ignore[union-attr]
+    mut = [str(x) for x in (item_rec.get("mutated_mods") or ())]  # type: ignore[union-attr]
+    exp = [str(x) for x in (item_rec.get("explicit_mods") or ())]  # type: ignore[union-attr]
+
+    if mechanism == "ordinary_vaal_enchant":
+        if mut:
+            errors.append(f"unexpected mutated_mods on ordinary Vaal enchant listing: {mut}")
+        ench_pool = get_ordinary_enchant_templates_for_class(item_class, base_name=base_name)
+        if not ench_pool:
+            return [f"no unambiguous ordinary enchant pool for ({item_class!r}, {base_name!r}); failing closed"]
+        exp_ench_cnt, unm_ce = canonical_template_multiset(added_lines, ench_pool)
+        if unm_ce or not exp_ench_cnt:
+            return [f"candidate added_lines {list(added_lines)} failed enchant pool match: {unm_ce}"]
+        obs_ench, unm_e = canonical_template_multiset(ench, ench_pool)
+        if unm_e or obs_ench != exp_ench_cnt:
+            errors.append(
+                f"enchant multiset mismatch: expected={dict(exp_ench_cnt)}, observed={dict(obs_ench)}, unmatched={unm_e}"
+            )
+        base_tmpls = NON_VAAL_UNIQUE_BASE_EXPLICITS.get(item_name)
+        if not base_tmpls:
+            return [f"no Priority-1 base explicit template list for non-Vaal unique {item_name!r}; failing closed"]
+        if item_name == "Mageblood":
+            non_leg = [ln for ln in exp if not ln.startswith("Legacy of ")]
+            leg = [ln for ln in exp if ln.startswith("Legacy of ")]
+            obs_exp, unm_x = canonical_template_multiset(non_leg, base_tmpls)
+            if unm_x or obs_exp != Counter(base_tmpls) or len(leg) != 4:
+                errors.append(
+                    f"Mageblood explicit mismatch: observed={dict(obs_exp)}, legacy_count={len(leg)}, unmatched={unm_x}"
+                )
+        else:
+            tmpl_uni = list(base_tmpls)
+            if item_name == "Cloak of Flame":
+                tmpl_uni.append("(25—35) Fire Thorns damage")
+            obs_exp, unm_x = canonical_template_multiset(exp, tmpl_uni)
+            if item_name == "Cloak of Flame" and "(25—35) Fire Thorns damage" in obs_exp:
+                obs_exp["25 to 35 Fire Thorns damage"] += obs_exp.pop("(25—35) Fire Thorns damage")
+            expected_exp = Counter(base_tmpls)
+            if unm_x or obs_exp != expected_exp:
+                errors.append(
+                    f"explicit multiset mismatch: expected={dict(expected_exp)}, observed={dict(obs_exp)}, unmatched={unm_x}"
+                )
+        return errors
+
+    if mechanism == "vaal_cultivation":
+        if ench:
+            errors.append(f"unexpected bonus enchant_mods on cultivated listing (extra outcome): {ench}")
+        spec = get_vaal_cultivation_specs().get(item_name)
+        if spec is None or not spec.base_explicits or not spec.cultivated_mod_pool:
+            return [f"incomplete Priority-1 cultivation spec for {item_name!r}; failing closed"]
+        extra = _SPLENDOUR_EXTRA_TEMPLATES if item_name == "Atziri's Splendour" else ()
+        universe = list(dict.fromkeys([*spec.base_explicits, *spec.cultivated_mod_pool, *extra]))
+        # Exclude implicit/granted-skill/charm-implicit display lines from explicit+mutated comparison
+        expected_lines = [
+            ln
+            for ln in (*kept_lines, *added_lines)
+            if not ln.startswith(_NON_EXPLICIT_DISPLAY_PREFIXES) and "Charm Effect Duration" not in ln
+        ]
+        exp_cnt, exp_unm = canonical_template_multiset(expected_lines, universe)
+        if exp_unm or not exp_cnt:
+            return [f"candidate expected cultivated lines unmatched: {exp_unm}"]
+        if lost_lines:
+            lost_cnt, _ = canonical_template_multiset(lost_lines, universe)
+            overlap = set(lost_cnt) & set(exp_cnt)
+            if overlap:
+                return [f"candidate kept/added overlaps lost templates: {sorted(overlap)}"]
+        combined = [*exp, *mut]
+        obs_cnt, obs_unm = canonical_template_multiset(combined, universe)
+        if obs_unm or obs_cnt != exp_cnt:
+            errors.append(
+                f"cultivated multiset mismatch: extra={dict(obs_cnt - exp_cnt)}, "
+                f"missing={dict(exp_cnt - obs_cnt)}, unmatched={obs_unm}"
+            )
+        return errors
+
+    return [f"unsupported market multiset verification mechanism={mechanism!r}; failing closed"]
+
+
 def validate_market_evidence_record(
     rec: Mapping[str, object],
     *,
     required_present_substrings: Sequence[str] = (),
     required_absent_substrings: Sequence[str] = (),
+    mechanism: MechanismKind | None = None,
+    item_name: str | None = None,
+    item_class: str | None = None,
+    base_name: str | None = None,
+    added_lines: Sequence[str] = (),
+    kept_lines: Sequence[str] = (),
+    lost_lines: Sequence[str] = (),
     require_corrupted: bool = True,
     min_sample_size: int = MIN_VERIFIED_SAMPLE_SIZE,
 ) -> list[str]:
-    """Validate that a market snapshot variant record preserves complete, secret-free anonymized proof."""
+    """Validate that a market snapshot variant record preserves complete, secret-free anonymized proof.
+
+    When full outcome template metadata (`mechanism`, `item_name`, `item_class`, `base_name`) is supplied,
+    enforces exact FULL retained/lost/added template multiset equality on EVERY listing in `anonymized_listings`.
+    """
     errors: list[str] = []
     # Check top-level keys (excluding Trade2's `query_filters` which legitimately uses `"id": "enchant.stat_..."`)
     rec_no_query = {k: v for k, v in rec.items() if k != "query_filters"}
@@ -1437,7 +1741,7 @@ def validate_market_evidence_record(
         errors.append(f"Missing full_prices_div with >= {min_sample_size} verified prices supporting median.")
     else:
         try:
-            fvals = [float(x) for x in full_prices]
+            fvals = sorted(float(x) for x in full_prices)
         except (TypeError, ValueError):
             errors.append("Non-numeric entry in full_prices_div.")
             fvals = []
@@ -1452,23 +1756,41 @@ def validate_market_evidence_record(
     else:
         if isinstance(full_prices, list) and len(anon) != len(full_prices):
             errors.append(f"anonymized_listings count ({len(anon)}) != full_prices_div count ({len(full_prices)}).")
+        use_full_multiset = (
+            mechanism is not None and item_name is not None and item_class is not None and base_name is not None
+        )
         for idx, item_rec in enumerate(anon):
             if not isinstance(item_rec, Mapping):
                 errors.append(f"anonymized_listings[{idx}] is not a mapping.")
                 continue
             if require_corrupted and not bool(item_rec.get("corrupted", False)):
                 errors.append(f"anonymized_listings[{idx}] is not corrupted.")
-            mods_blob = "\n".join(
-                str(m)
-                for field_name in ("implicit_mods", "enchant_mods", "mutated_mods", "explicit_mods")
-                for m in (item_rec.get(field_name) or ())  # type: ignore[union-attr]
-            ).lower()
-            for req_p in required_present_substrings:
-                if req_p.lower() not in mods_blob:
-                    errors.append(f"anonymized_listings[{idx}] missing required present mod {req_p!r}.")
-            for req_a in required_absent_substrings:
-                if req_a.lower() in mods_blob:
-                    errors.append(f"anonymized_listings[{idx}] still contains supposedly replaced mod {req_a!r}.")
+            if use_full_multiset:
+                ms_errs = verify_listing_template_multiset(
+                    item_rec,
+                    mechanism=mechanism,  # type: ignore[arg-type]
+                    item_name=item_name,  # type: ignore[arg-type]
+                    item_class=item_class,  # type: ignore[arg-type]
+                    base_name=base_name,  # type: ignore[arg-type]
+                    added_lines=added_lines,
+                    kept_lines=kept_lines,
+                    lost_lines=lost_lines,
+                    require_corrupted=require_corrupted,
+                )
+                for me in ms_errs:
+                    errors.append(f"anonymized_listings[{idx}]: {me}")
+            if required_present_substrings or required_absent_substrings:
+                mods_blob = "\n".join(
+                    str(m)
+                    for field_name in ("implicit_mods", "enchant_mods", "mutated_mods", "explicit_mods")
+                    for m in (item_rec.get(field_name) or ())  # type: ignore[union-attr]
+                ).lower()
+                for req_p in required_present_substrings:
+                    if req_p.lower() not in mods_blob:
+                        errors.append(f"anonymized_listings[{idx}] missing required present mod {req_p!r}.")
+                for req_a in required_absent_substrings:
+                    if req_a.lower() in mods_blob:
+                        errors.append(f"anonymized_listings[{idx}] still contains supposedly replaced mod {req_a!r}.")
     return errors
 
 
@@ -1476,16 +1798,26 @@ def _price_from_snapshot(
     key: str,
     *,
     base_unique_key: str | None = None,
+    mechanism: MechanismKind | None = None,
+    item_name: str | None = None,
+    item_class: str | None = None,
+    base_name: str | None = None,
+    added_lines: Sequence[str] = (),
+    kept_lines: Sequence[str] = (),
+    lost_lines: Sequence[str] = (),
     required_present_substrings: Sequence[str] = (),
     required_absent_substrings: Sequence[str] = (),
     require_corrupted: bool = True,
     break_even_note: str = "",
 ) -> MarketPriceEvidence:
-    """Resolve dated market pricing from `special_variant_market_2026-12-16.json`.
+    """Resolve dated market pricing from `special_variant_market_2026-12-16.json` via strict full-multiset verification.
 
-    * `n >= 3` fully anonymized, verified matching listings -> `status="priced_verified"` (median + exact linear p25/p75 + min/max).
-    * `1 <= n < 3` fully anonymized matching listings -> `status="indicative_low_sample"` (kept strictly separate from verified wins!).
-    * Otherwise (or if anonymized proof fails validation) -> fails closed to `status="unpriced_what_if"`, `price_div=None`.
+    * Re-verifies EVERY row in `anonymized_listings` against exact retained/lost/added template multisets &
+      legal PoE2 1.0 roll ranges, dropping any non-qualifying row and recomputing min/p25/median/p75/max & status
+      from strictly qualifying rows ONLY.
+    * `n >= 3` strictly qualifying anonymized rows -> `status="priced_verified"` (disclosing pooled roll-range scope).
+    * `1 <= n < 3` strictly qualifying rows -> `status="indicative_low_sample"` (excluded from verified wins).
+    * `0` qualifying rows, PII leak, or missing `query_filters` -> fails closed to `status="unpriced_what_if"`.
     """
     snap = load_market_snapshot()
     league = str(snap.get("league", CURRENCY_MARKET_LEAGUE))
@@ -1500,33 +1832,111 @@ def _price_from_snapshot(
             base_div = round(float(bv), 4)
 
     rec = variants.get(key)
-    if (
-        isinstance(rec, Mapping)
-        and rec.get("status") in ("priced_verified", "indicative_low_sample")
-        and rec.get("price_div") is not None
-        and int(rec.get("listing_count", 0)) > 0
-    ):
-        ev_errs_1 = validate_market_evidence_record(
-            rec,
-            required_present_substrings=required_present_substrings,
-            required_absent_substrings=required_absent_substrings,
-            require_corrupted=require_corrupted,
-            min_sample_size=1,
-        )
-        if not ev_errs_1:
-            full_p = tuple(sorted(round(float(x), 4) for x in rec["full_prices_div"]))  # type: ignore[index]
-            n = len(full_p)
-            tot = int(rec["listing_count"])
-            p_min = full_p[0]
-            p_p25 = _linear_percentile(full_p, 0.25)
-            p_med = round(statistics.median(full_p), 4)
-            p_p75 = _linear_percentile(full_p, 0.75)
-            p_max = full_p[-1]
-            inc_div = round(max(0.0, p_med - base_div), 4) if base_div is not None else None
-            if n >= MIN_VERIFIED_SAMPLE_SIZE and tot >= MIN_VERIFIED_SAMPLE_SIZE:
-                conf: PriceConfidence = "high" if (tot >= 15 and n >= 6) else "medium"
+    if isinstance(rec, Mapping):
+        rec_no_query = {k: v for k, v in rec.items() if k != "query_filters"}
+        q_filters = rec.get("query_filters")
+        anon = rec.get("anonymized_listings")
+        if _has_forbidden_pii_keys(rec_no_query) or not isinstance(q_filters, Mapping) or not q_filters:
+            return MarketPriceEvidence(
+                status="unpriced_what_if",
+                price_div=None,
+                price_low_div=None,
+                price_high_div=None,
+                base_item_price_div=base_div,
+                incremental_price_div=None,
+                listing_count=int(rec.get("listing_count", 0)),
+                source=f"{rec.get('source', 'unavailable')} (downgraded: missing query_filters or PII detected)",
+                league=league,
+                snapshot_date=sdate,
+                confidence="none",
+                outcome_probability=None,
+                expected_craft_cost_floor_div=None,
+                break_even_note=f"Downgraded to unpriced_what_if (invalid metadata/PII). {break_even_note}".strip(),
+            )
+        if isinstance(anon, list) and anon:
+            use_full_multiset = (
+                mechanism is not None and item_name is not None and item_class is not None and base_name is not None
+            )
+            qualifying_prices: list[float] = []
+            rejected_cnt = 0
+            for item_rec in anon:
+                if not isinstance(item_rec, Mapping) or item_rec.get("price_div") is None:
+                    rejected_cnt += 1
+                    continue
+                row_errs: list[str] = []
+                if require_corrupted and not bool(item_rec.get("corrupted", False)):
+                    row_errs.append("not_corrupted")
+                if not row_errs and use_full_multiset:
+                    row_errs.extend(
+                        verify_listing_template_multiset(
+                            item_rec,
+                            mechanism=mechanism,  # type: ignore[arg-type]
+                            item_name=item_name,  # type: ignore[arg-type]
+                            item_class=item_class,  # type: ignore[arg-type]
+                            base_name=base_name,  # type: ignore[arg-type]
+                            added_lines=added_lines,
+                            kept_lines=kept_lines,
+                            lost_lines=lost_lines,
+                            require_corrupted=require_corrupted,
+                        )
+                    )
+                if not row_errs and (required_present_substrings or required_absent_substrings):
+                    mods_blob = "\n".join(
+                        str(m)
+                        for fn in ("implicit_mods", "enchant_mods", "mutated_mods", "explicit_mods")
+                        for m in (item_rec.get(fn) or ())  # type: ignore[union-attr]
+                    ).lower()
+                    if any(rp_s.lower() not in mods_blob for rp_s in required_present_substrings) or any(
+                        ra_s.lower() in mods_blob for ra_s in required_absent_substrings
+                    ):
+                        row_errs.append("substring_mismatch")
+                if row_errs:
+                    rejected_cnt += 1
+                else:
+                    qualifying_prices.append(round(float(item_rec["price_div"]), 4))  # type: ignore[arg-type]
+
+            if qualifying_prices:
+                full_p = tuple(sorted(qualifying_prices))
+                n = len(full_p)
+                tot = max(n, int(rec.get("listing_count", n)))
+                p_min = full_p[0]
+                p_p25 = _linear_percentile(full_p, 0.25)
+                p_med = round(statistics.median(full_p), 4)
+                p_p75 = _linear_percentile(full_p, 0.75)
+                p_max = full_p[-1]
+                inc_div = round(max(0.0, p_med - base_div), 4) if base_div is not None else None
+                scope_disclosure = (
+                    "Pricing pools qualifying listings across legal PoE2 1.0 roll ranges for this exact template "
+                    "multiset (not exact roll-for-roll equality with the single modeled sim roll)."
+                )
+                if n >= MIN_VERIFIED_SAMPLE_SIZE and tot >= MIN_VERIFIED_SAMPLE_SIZE:
+                    conf: PriceConfidence = "high" if (tot >= 15 and n >= 6) else "medium"
+                    return MarketPriceEvidence(
+                        status="priced_verified",
+                        price_div=p_med,
+                        price_low_div=p_p25,
+                        price_high_div=p_p75,
+                        price_min_div=p_min,
+                        price_p25_div=p_p25,
+                        price_p75_div=p_p75,
+                        price_max_div=p_max,
+                        base_item_price_div=base_div,
+                        incremental_price_div=inc_div,
+                        listing_count=tot,
+                        source=str(rec.get("source", "pathofexile.com/api/trade2 (securable; full multiset verified)")),
+                        league=league,
+                        snapshot_date=sdate,
+                        confidence=conf,
+                        outcome_probability=None,
+                        expected_craft_cost_floor_div=None,
+                        break_even_note=f"{break_even_note or str(rec.get('note', ''))} {scope_disclosure}".strip(),
+                        full_prices_div=full_p,
+                        verified_sample_size=n,
+                        query_filters=dict(q_filters),
+                        roll_matching_scope="pooled_legal_roll_range_vs_exact_sim_roll",
+                    )
                 return MarketPriceEvidence(
-                    status="priced_verified",
+                    status="indicative_low_sample",
                     price_div=p_med,
                     price_low_div=p_p25,
                     price_high_div=p_p75,
@@ -1537,61 +1947,38 @@ def _price_from_snapshot(
                     base_item_price_div=base_div,
                     incremental_price_div=inc_div,
                     listing_count=tot,
-                    source=str(rec.get("source", "pathofexile.com/api/trade2 (securable)")),
+                    source=str(rec.get("source", "pathofexile.com/api/trade2 (securable; indicative n<3)")),
                     league=league,
                     snapshot_date=sdate,
-                    confidence=conf,
+                    confidence="low",
                     outcome_probability=None,
                     expected_craft_cost_floor_div=None,
-                    break_even_note=break_even_note or str(rec.get("note", "")),
+                    break_even_note=(
+                        f"Indicative low-sample only (qualifying n={n} < {MIN_VERIFIED_SAMPLE_SIZE}, "
+                        f"rejected={rejected_cnt}; excluded from verified wins). {scope_disclosure} {break_even_note}"
+                    ).strip(),
                     full_prices_div=full_p,
                     verified_sample_size=n,
-                    query_filters=dict(rec["query_filters"]),  # type: ignore[arg-type]
+                    query_filters=dict(q_filters),
+                    roll_matching_scope="pooled_legal_roll_range_vs_exact_sim_roll",
                 )
-            # 1 <= n < 3 -> indicative low-sample ONLY (never a verified win!)
+
             return MarketPriceEvidence(
-                status="indicative_low_sample",
-                price_div=p_med,
-                price_low_div=p_p25,
-                price_high_div=p_p75,
-                price_min_div=p_min,
-                price_p25_div=p_p25,
-                price_p75_div=p_p75,
-                price_max_div=p_max,
+                status="unpriced_what_if",
+                price_div=None,
+                price_low_div=None,
+                price_high_div=None,
                 base_item_price_div=base_div,
-                incremental_price_div=inc_div,
-                listing_count=tot,
-                source=str(rec.get("source", "pathofexile.com/api/trade2 (securable; indicative n<3)")),
+                incremental_price_div=None,
+                listing_count=int(rec.get("listing_count", 0)),
+                source=f"{rec.get('source', 'unavailable')} (downgraded: 0/{len(anon)} listings passed full template-multiset check)",
                 league=league,
                 snapshot_date=sdate,
-                confidence="low",
+                confidence="none",
                 outcome_probability=None,
                 expected_craft_cost_floor_div=None,
-                break_even_note=(
-                    f"Indicative low-sample only (n={n} < {MIN_VERIFIED_SAMPLE_SIZE}; excluded from verified wins). "
-                    f"{break_even_note}"
-                ).strip(),
-                full_prices_div=full_p,
-                verified_sample_size=n,
-                query_filters=dict(rec["query_filters"]),  # type: ignore[arg-type]
+                break_even_note=f"Downgraded to unpriced_what_if (0/{len(anon)} strict multiset matches). {break_even_note}".strip(),
             )
-        downgrade_reason = "; ".join(ev_errs_1)
-        return MarketPriceEvidence(
-            status="unpriced_what_if",
-            price_div=None,
-            price_low_div=None,
-            price_high_div=None,
-            base_item_price_div=base_div,
-            incremental_price_div=None,
-            listing_count=int(rec.get("listing_count", 0)),
-            source=f"{rec.get('source', 'unavailable')} (downgraded: incomplete anonymized evidence)",
-            league=league,
-            snapshot_date=sdate,
-            confidence="none",
-            outcome_probability=None,
-            expected_craft_cost_floor_div=None,
-            break_even_note=f"Downgraded to unpriced_what_if ({downgrade_reason}). {break_even_note}".strip(),
-        )
 
     return MarketPriceEvidence(
         status="unpriced_what_if",
@@ -1621,20 +2008,43 @@ def compute_break_even_threshold(
     baseline_div_per_1pct_upgrade: float,
     stage_budget_div: float,
     ehp_weight: float = 0.65,
+    already_owns_same_unique: bool = False,
+    baseline_credit_div: float = 0.0,
 ) -> BreakEvenReport:
-    """Compute realistic break-even price threshold and affordability verdict for a special variant.
+    """Compute separated absolute purchase cap vs marginal break-even threshold for a special variant.
 
     * Unpriced AND `indicative_low_sample` (`n < 3`) variants NEVER return `is_verified_affordable_win=True`.
-    * `composite_gain_pct = delta_dps_pct + ehp_weight * delta_ehp_pct`.
-    * `max_justified_price_div = min(stage_budget_div, max(0.0, composite_gain_pct * baseline_div_per_1pct_upgrade))`.
+    * `absolute_purchase_cap_div = stage_budget_div`: sticker price MUST satisfy `verified_price_div <= stage_budget_div`.
+    * `marginal_break_even_div = max(0.0, composite_gain_pct * baseline_div_per_1pct_upgrade)`: marginal upgrade value.
+    * `baseline_credit_div`: explicit resale/trade-in credit ONLY when `already_owns_same_unique=True` (strictly `0.0`
+      otherwise; passing `baseline_credit_div > 0` with `already_owns_same_unique=False` raises `ValueError`).
+    * `effective_net_cost_div = max(0.0, verified_price_div - baseline_credit_div)` must satisfy
+      `effective_net_cost_div <= marginal_break_even_div` AND `verified_price_div <= absolute_purchase_cap_div`.
     """
+    if baseline_credit_div < 0.0:
+        raise ValueError(f"baseline_credit_div cannot be negative (got {baseline_credit_div})")
+    if not already_owns_same_unique and baseline_credit_div > 0.0:
+        raise ValueError(
+            f"baseline_credit_div={baseline_credit_div} is forbidden when already_owns_same_unique=False "
+            "(zero baseline credit applies unless the build already owns the same unique)."
+        )
+    if already_owns_same_unique and variant.rarity != "Unique":
+        raise ValueError(
+            f"already_owns_same_unique=True applies only to Unique variants (got rarity={variant.rarity!r})."
+        )
+
     comp_gain = round(float(delta_dps_pct) + float(ehp_weight) * float(delta_ehp_pct), 3)
-    raw_val = max(0.0, comp_gain * max(0.0, float(baseline_div_per_1pct_upgrade)))
-    max_justified = round(min(float(stage_budget_div), raw_val), 3)
+    abs_cap = round(float(stage_budget_div), 4)
+    marg_be = round(max(0.0, comp_gain * max(0.0, float(baseline_div_per_1pct_upgrade))), 4)
+    eff_credit = round(float(baseline_credit_div), 4) if already_owns_same_unique else 0.0
+    max_justified = round(min(abs_cap, marg_be + eff_credit), 3)
 
     if variant.pricing.is_verified_priced:
         p = float(variant.pricing.price_div)  # type: ignore[arg-type]
-        affordable_win = comp_gain > 0.0 and p <= max_justified + 1e-9 and p <= stage_budget_div + 1e-9
+        net_cost = round(max(0.0, p - eff_credit), 4)
+        passes_abs = p <= abs_cap + 1e-9
+        passes_marg = comp_gain > 0.0 and net_cost <= marg_be + 1e-9
+        affordable_win = passes_abs and passes_marg
         verdict: Literal[
             "verified_affordable_win",
             "verified_overpriced",
@@ -1647,56 +2057,78 @@ def compute_break_even_threshold(
             f"Verified {variant.pricing.league} ({variant.pricing.snapshot_date}) median {p:.2f} Div "
             f"[min={variant.pricing.price_min_div}, p25={variant.pricing.price_p25_div}, p75={variant.pricing.price_p75_div}, "
             f"max={variant.pricing.price_max_div}] (n={variant.pricing.verified_sample_size}/{variant.pricing.listing_count}, "
-            f"{variant.pricing.confidence} conf) vs break-even {max_justified:.2f} Div "
-            f"(stage cap {stage_budget_div:.2f} Div, +{comp_gain:.2f}% composite gain)."
+            f"{variant.pricing.confidence} conf) | absolute cap {abs_cap:.2f} Div ({'PASS' if passes_abs else 'FAIL'}) | "
+            f"net cost {net_cost:.2f} Div (credit {eff_credit:.2f} Div) vs marginal break-even {marg_be:.2f} Div "
+            f"({'PASS' if passes_marg else 'FAIL'}, +{comp_gain:.2f}% composite gain)."
         )
         return BreakEvenReport(
             variant_id=variant.variant_id,
             composite_gain_pct=comp_gain,
             max_justified_price_div=max_justified,
-            stage_budget_div=float(stage_budget_div),
+            stage_budget_div=abs_cap,
             verified_price_div=p,
             is_verified_affordable_win=affordable_win,
             verdict=verdict,
             explanation=expl,
+            absolute_purchase_cap_div=abs_cap,
+            marginal_break_even_div=marg_be,
+            baseline_credit_div=eff_credit,
+            effective_net_cost_div=net_cost,
+            passes_absolute_cap=passes_abs,
+            passes_marginal_break_even=passes_marg,
         )
 
     if variant.pricing.is_indicative_low_sample:
         ind_p = float(variant.pricing.price_div)  # type: ignore[arg-type]
-        promising = comp_gain > 0.0 and ind_p <= max_justified + 1e-9 and ind_p <= stage_budget_div + 1e-9
+        ind_net = round(max(0.0, ind_p - eff_credit), 4)
+        passes_abs = ind_p <= abs_cap + 1e-9
+        passes_marg = comp_gain > 0.0 and ind_net <= marg_be + 1e-9
+        promising = passes_abs and passes_marg
         verdict = "indicative_low_sample_promising" if promising else "indicative_low_sample_weak"
         expl = (
             f"INDICATIVE LOW-SAMPLE ONLY (n={variant.pricing.verified_sample_size} < {MIN_VERIFIED_SAMPLE_SIZE}, "
-            f"excluded from verified affordable wins): indicative median {ind_p:.2f} Div "
-            f"vs break-even {max_justified:.2f} Div (stage cap {stage_budget_div:.2f} Div, +{comp_gain:.2f}% composite gain)."
+            f"excluded from verified affordable wins): indicative median {ind_p:.2f} Div vs "
+            f"absolute cap {abs_cap:.2f} Div & marginal break-even {marg_be:.2f} Div (credit {eff_credit:.2f} Div, +{comp_gain:.2f}% gain)."
         )
         return BreakEvenReport(
             variant_id=variant.variant_id,
             composite_gain_pct=comp_gain,
             max_justified_price_div=max_justified,
-            stage_budget_div=float(stage_budget_div),
+            stage_budget_div=abs_cap,
             verified_price_div=None,
             indicative_price_div=ind_p,
             is_verified_affordable_win=False,
             verdict=verdict,
             explanation=expl,
+            absolute_purchase_cap_div=abs_cap,
+            marginal_break_even_div=marg_be,
+            baseline_credit_div=eff_credit,
+            effective_net_cost_div=None,
+            passes_absolute_cap=passes_abs,
+            passes_marginal_break_even=passes_marg,
         )
 
     promising = comp_gain > 0.0 and max_justified > 0.0
     verdict = "unpriced_what_if_promising" if promising else "unpriced_what_if_weak"
     expl = (
-        f"UNPRICED WHAT-IF (excluded from verified affordable wins): +{comp_gain:.2f}% composite gain justifies up to "
-        f"{max_justified:.2f} Div (stage cap {stage_budget_div:.2f} Div)."
+        f"UNPRICED WHAT-IF (excluded from verified affordable wins): +{comp_gain:.2f}% composite gain justifies "
+        f"marginal net cost <= {marg_be:.2f} Div (credit {eff_credit:.2f} Div, absolute cap {abs_cap:.2f} Div)."
     )
     return BreakEvenReport(
         variant_id=variant.variant_id,
         composite_gain_pct=comp_gain,
         max_justified_price_div=max_justified,
-        stage_budget_div=float(stage_budget_div),
+        stage_budget_div=abs_cap,
         verified_price_div=None,
         is_verified_affordable_win=False,
         verdict=verdict,
         explanation=expl,
+        absolute_purchase_cap_div=abs_cap,
+        marginal_break_even_div=marg_be,
+        baseline_credit_div=eff_credit,
+        effective_net_cost_div=None,
+        passes_absolute_cap=False,
+        passes_marginal_break_even=False,
     )
 
 
@@ -2903,34 +3335,53 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
     ]
     out: dict[str, SpecialVariantCandidate] = {}
     for v in variants:
-        if not v.required_sim_effects:
-            req_effs = tuple(sorted(v.stat_deltas.keys()))
-            v = SpecialVariantCandidate(
-                variant_id=v.variant_id,
-                display_name=v.display_name,
-                archetypes=v.archetypes,
-                slot=v.slot,
-                item_name=v.item_name,
-                base_name=v.base_name,
-                item_class=v.item_class,
-                rarity=v.rarity,
-                mechanism=v.mechanism,
-                currency_used=v.currency_used,
-                min_tier=v.min_tier,
-                added_lines=v.added_lines,
-                lost_lines=v.lost_lines,
-                kept_lines=v.kept_lines,
-                predecessor_enchant=v.predecessor_enchant,
-                stat_deltas=v.stat_deltas,
-                required_sim_effects=req_effs,
-                quality_override=v.quality_override,
-                extra_sockets=v.extra_sockets,
-                is_corrupted=v.is_corrupted,
-                is_sanctified=v.is_sanctified,
-                pricing=v.pricing,
-                source_evidence=v.source_evidence,
-                notes=v.notes,
-            )
+        base_ukey = v.item_name if v.rarity == "Unique" else None
+        raw_note = v.pricing.break_even_note
+        # Always evaluate snapshot pricing via strict FULL retained/lost/added template multiset verification
+        strict_pricing = _price_from_snapshot(
+            v.variant_id,
+            base_unique_key=base_ukey,
+            mechanism=v.mechanism,
+            item_name=v.item_name,
+            item_class=v.item_class,
+            base_name=v.base_name,
+            added_lines=v.added_lines,
+            kept_lines=v.kept_lines,
+            lost_lines=v.lost_lines,
+            require_corrupted=(v.mechanism != "sanctification"),
+            break_even_note=raw_note,
+        )
+        req_effs = tuple(
+            k
+            for k in (v.required_sim_effects if v.required_sim_effects else sorted(v.stat_deltas.keys()))
+            if k not in _PSEUDO_SIM_EFFECT_KEYS
+        )
+        v = SpecialVariantCandidate(
+            variant_id=v.variant_id,
+            display_name=v.display_name,
+            archetypes=v.archetypes,
+            slot=v.slot,
+            item_name=v.item_name,
+            base_name=v.base_name,
+            item_class=v.item_class,
+            rarity=v.rarity,
+            mechanism=v.mechanism,
+            currency_used=v.currency_used,
+            min_tier=v.min_tier,
+            added_lines=v.added_lines,
+            lost_lines=v.lost_lines,
+            kept_lines=v.kept_lines,
+            predecessor_enchant=v.predecessor_enchant,
+            stat_deltas=v.stat_deltas,
+            required_sim_effects=req_effs,
+            quality_override=v.quality_override,
+            extra_sockets=v.extra_sockets,
+            is_corrupted=v.is_corrupted,
+            is_sanctified=v.is_sanctified,
+            pricing=strict_pricing,
+            source_evidence=v.source_evidence,
+            notes=v.notes,
+        )
         out[v.variant_id] = v
     return out
 
@@ -2939,38 +3390,251 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
 # 8. Optimizer Query & Item Construction / Application Helpers
 # ===========================================================================
 
+_GLOBAL_ALIAS_SKIP: frozenset[str] = frozenset(
+    {
+        "global_flat_acc",
+        "flat_phys_min",
+        "flat_phys_max",
+        "flat_cold_min",
+        "flat_cold_max",
+        "flat_fire_min",
+        "flat_fire_max",
+        "flat_light_min",
+        "flat_light_max",
+        "flat_chaos_min",
+        "flat_chaos_max",
+    }
+)
+
+
+def _extract_item_effect_keys(item: im.LiteralItem) -> dict[str, float]:
+    """Extract canonical mechanical effect keys from a finalized `LiteralItem` (no pseudo-keys or duplicate aliases)."""
+    out: dict[str, float] = {}
+    for k, v in item.computed_global.items():
+        if k in _GLOBAL_ALIAS_SKIP or k in _ITEM_INVARIANT_GLOBAL_KEYS or k in _PSEUDO_SIM_EFFECT_KEYS:
+            continue
+        if abs(float(v)) > 1e-12:
+            out[k] = float(v)
+    return out
+
+
+def _build_unmodified_unique_baseline(variant: SpecialVariantCandidate, tier: str) -> im.LiteralItem | None:
+    """Build an unmodified baseline `LiteralItem` for a curated unique variant when deterministically supported."""
+    if variant.rarity != "Unique":
+        return None
+    if variant.item_name == "Hinekora's Sight":
+        return im.make_hinekoras_sight(tier=tier, slot=variant.slot)
+    if variant.item_name == "Cloak of Flame":
+        return im.make_cloak_of_flame(tier=tier, slot=variant.slot, augments=())
+    if variant.item_name == "Soul Tether":
+        return im.make_soul_tether(tier=tier, slot=variant.slot)
+    if variant.item_name == "Mageblood":
+        return im.make_mageblood(tier="chase", slot=variant.slot)
+    if variant.mechanism == "vaal_cultivation":
+        # Reconstruct pre-cultivation base unique using kept_lines + lost_lines (exact same rolls!)
+        lines = [*variant.kept_lines, *variant.lost_lines]
+        qual = 0 if variant.item_class in ("Belts", "Amulets", "Rings", "Jewels") else 20
+        return im.build_unique(
+            slot=variant.slot,
+            name=variant.item_name,
+            base_name=variant.base_name,
+            ilvl=75,
+            unique_lines=lines,
+            augments=(),
+            quality=qual,
+        )
+    return None
+
 
 def audit_variant_sim_support(
     variant: SpecialVariantCandidate,
     supported_effect_keys: Sequence[str] | set[str] | frozenset[str],
+    *,
+    finalized_item: im.LiteralItem | None = None,
+    baseline_item: im.LiteralItem | None = None,
+    tier: str | None = None,
 ) -> VariantSupportAudit:
-    """Audit whether a combat simulator supports EVERY required effect key of `variant` (prevents partial scoring)."""
-    sup_set = set(supported_effect_keys)
-    req = (
-        tuple(variant.required_sim_effects)
-        if variant.required_sim_effects
-        else tuple(sorted(variant.stat_deltas.keys()))
-    )
+    """Audit whether a combat simulator supports EVERY retained, removed, and gained effect of `variant`.
+
+    Audits directly from the actual finalized `LiteralItem` and baseline `LiteralItem` (never merely `stat_deltas`),
+    auto-building curated unique baseline/finalized items when not supplied. Strips pseudo-keys so they never
+    produce false-positive support verdicts (e.g. `Atziri's Splendour` requires `corrupted_gem_mana_to_life_pct`
+    and `soul_core_also_helmet` to be explicitly supported).
+    """
+    sup_set = {k for k in supported_effect_keys if k not in _PSEUDO_SIM_EFFECT_KEYS}
+    t = variant.min_tier if tier is None else tier.strip().lower()
+
+    fin = finalized_item
+    base = baseline_item
+    if fin is None:
+        if variant.mechanism == "vaal_cultivation":
+            fin = build_cultivated_unique_item(variant.variant_id, tier=t, augments=())
+        elif variant.item_name == "Hinekora's Sight" and variant.mechanism == "ordinary_vaal_enchant":
+            base_auto = base or im.make_hinekoras_sight(tier=t, slot=variant.slot)
+            base = base_auto
+            fin = apply_special_variant(base_auto, variant, tier=t)
+        elif variant.item_name == "Cloak of Flame" and variant.mechanism == "ordinary_vaal_enchant":
+            base_auto = base or im.make_cloak_of_flame(tier=t, slot=variant.slot, augments=())
+            base = base_auto
+            fin = apply_special_variant(base_auto, variant, tier=t)
+        elif variant.item_name == "Mageblood" and variant.mechanism == "ordinary_vaal_enchant":
+            base_auto = base or im.make_mageblood(tier="chase", slot=variant.slot)
+            base = base_auto
+            fin = apply_special_variant(base_auto, variant, tier=t)
+    if base is None and fin is not None:
+        base = _build_unmodified_unique_baseline(variant, t)
+
+    if fin is not None:
+        fin_effs = _extract_item_effect_keys(fin)
+        base_effs = _extract_item_effect_keys(base) if base is not None else {}
+
+        retained: set[str] = set()
+        gained: set[str] = set()
+        removed: set[str] = set()
+
+        for k, fv in fin_effs.items():
+            if k not in base_effs:
+                gained.add(k)
+            elif abs(fv - base_effs[k]) > 1e-9:
+                gained.add(k)
+                retained.add(k)
+            else:
+                retained.add(k)
+        for k in base_effs:
+            if k not in fin_effs:
+                removed.add(k)
+
+        # Detect local weapon/armour stat changes (e.g. local_aps_pct, local_phys_pct, quality/sanctify local scaling)
+        if base is not None:
+            for lk in ("pdps", "edps", "cdps", "aps", "crit_chance", "armour", "evasion", "es"):
+                fv = float(fin.computed_local.get(lk, 0.0))
+                bv = float(base.computed_local.get(lk, 0.0))
+                if abs(fv - bv) > 1e-6:
+                    gained.add(f"local_{lk}")
+
+        # Include any non-pseudo added explicit keys from variant.added_lines not already captured
+        if variant.added_lines:
+            base_def = im.BASES.get(variant.base_name)
+            is_w = base_def is not None and base_def.item_class in im.WEAPON_CLASSES
+            is_a = base_def is not None and base_def.item_class in im.ARMOUR_CLASSES
+            tmp_loc: dict[str, float] = {}
+            tmp_glob: dict[str, float] = {}
+            for ln in variant.added_lines:
+                try:
+                    im.parse_mod_line(ln, is_w, is_a, tmp_loc, tmp_glob)
+                except ValueError:
+                    pass
+            for k in tmp_glob:
+                if (
+                    k not in _GLOBAL_ALIAS_SKIP
+                    and k not in _ITEM_INVARIANT_GLOBAL_KEYS
+                    and k not in _PSEUDO_SIM_EFFECT_KEYS
+                ):
+                    gained.add(k)
+            for k in tmp_loc:
+                gained.add(f"local_{k}")
+
+        # If baseline is the SAME unique (e.g. uncorrupted -> corrupted Hinekora's Sight), retained baseline effects
+        # are still audited so a simulator cannot score an item whose core mechanics it doesn't model.
+        req_set = retained | removed | gained
+        req = tuple(sorted(req_set))
+        supported = tuple(k for k in req if k in sup_set)
+        unsupported = tuple(k for k in req if k not in sup_set)
+        return VariantSupportAudit(
+            variant_id=variant.variant_id,
+            is_fully_supported=len(unsupported) == 0 and len(req) > 0,
+            required_effects=req,
+            supported_effects=supported,
+            unsupported_effects=unsupported,
+            retained_effects=tuple(sorted(retained)),
+            removed_effects=tuple(sorted(removed)),
+            gained_effects=tuple(sorted(gained)),
+            audited_from_finalized_item=True,
+        )
+
+    # Fallback for generic unapplied Rare templates: parse added_lines/lost_lines directly + strip pseudo-keys
+    base_def = im.BASES.get(variant.base_name)
+    is_w = base_def is not None and base_def.item_class in im.WEAPON_CLASSES
+    is_a = base_def is not None and base_def.item_class in im.ARMOUR_CLASSES
+    gained_fb: set[str] = set()
+    removed_fb: set[str] = set()
+    for ln in variant.added_lines:
+        tmp_loc: dict[str, float] = {}
+        tmp_glob: dict[str, float] = {}
+        try:
+            im.parse_mod_line(ln, is_w, is_a, tmp_loc, tmp_glob)
+        except ValueError:
+            pass
+        for k in tmp_glob:
+            if (
+                k not in _GLOBAL_ALIAS_SKIP
+                and k not in _ITEM_INVARIANT_GLOBAL_KEYS
+                and k not in _PSEUDO_SIM_EFFECT_KEYS
+            ):
+                gained_fb.add(k)
+        for k in tmp_loc:
+            gained_fb.add(f"local_{k}")
+    for ln in variant.lost_lines:
+        tmp_loc2: dict[str, float] = {}
+        tmp_glob2: dict[str, float] = {}
+        try:
+            im.parse_mod_line(ln, is_w, is_a, tmp_loc2, tmp_glob2)
+        except ValueError:
+            pass
+        for k in tmp_glob2:
+            if (
+                k not in _GLOBAL_ALIAS_SKIP
+                and k not in _ITEM_INVARIANT_GLOBAL_KEYS
+                and k not in _PSEUDO_SIM_EFFECT_KEYS
+            ):
+                removed_fb.add(k)
+    for k in variant.required_sim_effects or variant.stat_deltas.keys():
+        if k not in _PSEUDO_SIM_EFFECT_KEYS and k not in _ITEM_INVARIANT_GLOBAL_KEYS:
+            gained_fb.add(k)
+    if variant.mechanism == "vaal_quality_infuser":
+        gained_fb.add("local_pdps" if is_w else "local_armour_defences")
+    elif variant.mechanism == "ordinary_vaal_socket":
+        gained_fb.add("augment_socket_effect")
+    elif variant.mechanism == "sanctification":
+        gained_fb.add("sanctified_scaled_affixes")
+    if variant.mechanism == "orb_of_sacrifice":
+        removed_fb.add("sacrificed_explicit_affix")
+
+    req = tuple(sorted(gained_fb | removed_fb))
     supported = tuple(k for k in req if k in sup_set)
     unsupported = tuple(k for k in req if k not in sup_set)
     return VariantSupportAudit(
         variant_id=variant.variant_id,
-        is_fully_supported=len(unsupported) == 0,
+        is_fully_supported=len(unsupported) == 0 and len(req) > 0,
         required_effects=req,
         supported_effects=supported,
         unsupported_effects=unsupported,
+        retained_effects=(),
+        removed_effects=tuple(sorted(removed_fb)),
+        gained_effects=tuple(sorted(gained_fb)),
+        audited_from_finalized_item=False,
     )
 
 
 def filter_supported_candidates(
     candidates: Sequence[SpecialVariantCandidate],
     supported_effect_keys: Sequence[str] | set[str] | frozenset[str],
+    *,
+    finalized_items: Mapping[str, im.LiteralItem] | None = None,
+    baseline_items: Mapping[str, im.LiteralItem] | None = None,
+    tier: str | None = None,
 ) -> tuple[list[SpecialVariantCandidate], list[VariantSupportAudit]]:
-    """Split `candidates` into `(fully_supported_candidates, unsupported_audits)` so partially modeled variants are skipped."""
+    """Split `candidates` into `(fully_supported_candidates, unsupported_audits)` so partially modeled variants stay out of ranking."""
     sup_list: list[SpecialVariantCandidate] = []
     unsup_audits: list[VariantSupportAudit] = []
     for c in candidates:
-        aud = audit_variant_sim_support(c, supported_effect_keys)
+        aud = audit_variant_sim_support(
+            c,
+            supported_effect_keys,
+            finalized_item=(finalized_items or {}).get(c.variant_id),
+            baseline_item=(baseline_items or {}).get(c.variant_id),
+            tier=tier,
+        )
         if aud.is_fully_supported:
             sup_list.append(c)
         else:
@@ -3121,16 +3785,19 @@ def build_cultivated_unique_item(
     }
     eff_slot = slot or v.slot
     eff_augs = list(augments) if augments is not None else list(default_augs.get(eff_slot, ()))
+    sock_override = 6 if v.item_name == "Atziri's Splendour" else None
     if v.item_name == "Atziri's Splendour":
         if augments is None:
             eff_augs = ["Soul Core of Tacati"] * 6
-        max_socks = 6
         for ak in eff_augs:
             aug_def = im.AUGMENTS.get(ak)
             if aug_def is None or ("soul core" not in aug_def.name.lower() and "soul core" not in ak.lower()):
                 raise ValueError(f"Atziri's Splendour: Only Soul Cores can be Socketed in this item (got {ak!r})")
-    else:
-        max_socks = BASE_MAX_SOCKETS_BY_CLASS.get(v.item_class, 0)
+    sock_caps = val.get_augment_socket_caps(v.item_class, eff_slot, explicit_socket_override=sock_override)
+    if sock_caps is None:
+        raise ValueError(f"{v.item_name} ({v.item_class}): unknown PoE2 1.0 socket limit; failing closed.")
+    _, corrupted_cap, hard_cap = sock_caps
+    max_socks = hard_cap if sock_override is not None else corrupted_cap
     if len(eff_augs) > max_socks:
         raise ValueError(
             f"{v.item_name} ({v.item_class}): has {len(eff_augs)} augments, exceeding socket cap {max_socks}"
@@ -3164,18 +3831,22 @@ def apply_special_variant(
     removed_affix_index: int | None = None,
     removed_affix_name: str | None = None,
     extra_augment: str | None = None,
+    corrupt_outcome: bool | None = None,
 ) -> im.LiteralItem:
     """Non-destructively apply a validated `SpecialVariantCandidate` onto a `LiteralItem` with strict state guards.
 
     Enforces:
-      * Exact rarity, exact item class, and (for Uniques) exact unique name & base name.
+      * Exact rarity, exact item class, exact base attribute enchant pool, and (for Uniques) exact unique & base name.
       * Real input state (`inspect_item_special_state`): rejects modifying Sanctified items, rejects re-corrupting
         or stacking enchants on already-Corrupted/Enchanted items, requires already-Corrupted input for
         `vaal_cultivation`, `orb_of_sacrifice`, and `architect_double_corrupt`.
       * For `orb_of_sacrifice`: verifies the exact matching predecessor Corrupted Enchantment is present, REMOVES
         the predecessor enchant and REPLACES it with the upgraded enchant (never stacking), and removes 1 explicit
         affix (enforcing `<= 5` remaining explicits on equipment / `<= 2` on Rare Jewels).
-      * Socket count and `Only Soul Cores can be Socketed` restrictions.
+      * Reconciled Priority-1 `socketLimit` caps (never double-adding +1), `AugmentDef.slot_type` compatibility
+        (including additional sourced slot types like Atziri's Splendour's Helmet bonus), and `Only Soul Cores`.
+      * Uncorrupted OR Corrupted `vaal_quality_infuser` outcomes (`corrupt_outcome` defaults to `variant.is_corrupted`).
+      * Exact numeric/text roll parity on `sanctification`.
     """
     base = im.BASES[item.base_name]
     if item.rarity != variant.rarity:
@@ -3201,6 +3872,7 @@ def apply_special_variant(
         raise ValueError(f"Cannot apply {variant.variant_id!r} to {item.name!r}: item is already Sanctified.")
 
     cloned = copy.deepcopy(item)
+    extra_tag = ""
 
     if variant.mechanism == "ordinary_vaal_enchant":
         if state.is_corrupted:
@@ -3217,6 +3889,16 @@ def apply_special_variant(
                 f"Cannot apply ordinary Vaal enchant {variant.variant_id!r} to {item.name!r}: "
                 "mutually exclusive with +1 Augment Socket without Architect's Orb."
             )
+        # Re-validate enchant against ACTUAL target item base attribute type (rejects e.g. STR enchant on DEX/INT base!)
+        actual_errs = validate_ordinary_corruption(
+            base.item_class,
+            variant.added_lines[0],
+            base_name=item.base_name,
+            tier=tier,
+            item_name=item.name,
+        )
+        if actual_errs:
+            raise ValueError("; ".join(actual_errs))
         cloned.unique_lines.extend(variant.added_lines)
         cloned.unique_lines.append("Corrupted")
 
@@ -3232,14 +3914,33 @@ def apply_special_variant(
             )
         if base.item_class not in SOCKETABLE_ITEM_CLASSES:
             raise ValueError(f"{item.name!r} ({base.item_class!r}) cannot receive +1 Augment Socket.")
-        base_cap = int(
-            item.computed_global.get("augment_socket_override", BASE_MAX_SOCKETS_BY_CLASS.get(base.item_class, 1))
+        sock_ov = int(item.computed_global.get("augment_socket_override", 0.0))
+        sock_caps = val.get_augment_socket_caps(
+            base.item_class,
+            item.slot,
+            explicit_socket_override=sock_ov if sock_ov > 0 else None,
         )
+        if sock_caps is None:
+            raise ValueError(f"{item.name!r} ({base.item_class!r}): unknown socket limit; failing closed.")
+        _, corrupted_cap, hard_cap = sock_caps
+        # Never double-add +1 past Priority-1 GGPK socketLimit (or physical grid cap for explicit unique overrides)
+        allowed_after_corrupt = min(hard_cap, max(corrupted_cap, len(cloned.augments) + 1))
+        if len(cloned.augments) >= hard_cap:
+            raise ValueError(
+                f"{item.name!r} ({base.item_class!r}): already at hard socket cap ({hard_cap}); cannot add +1 Augment Socket."
+            )
         if extra_augment is not None:
-            if len(cloned.augments) + 1 > base_cap + 1:
+            if len(cloned.augments) + 1 > allowed_after_corrupt:
                 raise ValueError(
-                    f"{item.name!r}: adding {extra_augment!r} exceeds corrupted socket cap ({base_cap + 1})."
+                    f"{item.name!r}: adding {extra_augment!r} exceeds corrupted socket cap ({allowed_after_corrupt})."
                 )
+            add_slots = im.parse_additional_augment_slot_types(cloned.all_explicit_lines())
+            im.validate_augment_slot_compatibility(
+                extra_augment,
+                base.item_class,
+                additional_slot_types=add_slots,
+                item_name=item.name,
+            )
             if item.computed_global.get("only_soul_cores", 0.0) > 0.0 and "soul core" not in extra_augment.lower():
                 raise ValueError(
                     f"{item.name!r}: Only Soul Cores can be Socketed in this item (got {extra_augment!r})."
@@ -3366,20 +4067,52 @@ def apply_special_variant(
                 f"{variant.variant_id}: target quality {variant.quality_override}% must exceed current {item.quality}%."
             )
         cloned.quality = int(variant.quality_override)
-        cloned.unique_lines.append("Corrupted")
+        eff_corrupted = variant.is_corrupted if corrupt_outcome is None else bool(corrupt_outcome)
+        if eff_corrupted:
+            cloned.unique_lines.append("Corrupted")
+            extra_tag = "|corrupted"
+        else:
+            extra_tag = "|uncorrupted"
 
     elif variant.mechanism == "sanctification":
         if state.is_corrupted:
             raise ValueError(f"Cannot Sanctify already-Corrupted {item.name!r}.")
         mult = float(variant.stat_deltas.get("sanctify_multiplier", 1.0))
         scaled_affixes: list[im.ValidatedAffix] = []
+        num_pat = re.compile(r"(?<![A-Za-z0-9.])\d+(?:\.\d+)?(?![A-Za-z0-9.])")
         for aff in cloned.affixes:
-            new_vals = tuple(round(v * mult, 1) for v in aff.values)
-            new_txt = aff.text
-            for old_v, new_v in zip(aff.values, new_vals):
-                old_s = str(int(old_v)) if float(old_v).is_integer() else f"{old_v:.1f}"
-                new_s = str(round(new_v)) if float(old_v).is_integer() else f"{new_v:.1f}"
-                new_txt = new_txt.replace(old_s, new_s, 1)
+            if not aff.values:
+                scaled_affixes.append(aff)
+                continue
+            final_vals: list[float] = []
+            rendered_tokens: list[str] = []
+            for old_v in aff.values:
+                if float(old_v).is_integer():
+                    fv = float(round(old_v * mult))
+                    final_vals.append(fv)
+                    rendered_tokens.append(str(int(fv)))
+                else:
+                    fv = round(old_v * mult, 1)
+                    final_vals.append(fv)
+                    rendered_tokens.append(f"{fv:.1f}")
+            # Positional replacement matching each rolled value in sequence so displayed text == aff.values == parsed stats
+            val_idx = 0
+            out_parts: list[str] = []
+            last_end = 0
+            for nm in num_pat.finditer(aff.text):
+                if val_idx >= len(aff.values):
+                    break
+                if abs(float(nm.group(0)) - float(aff.values[val_idx])) <= 1e-6:
+                    out_parts.append(aff.text[last_end : nm.start()])
+                    out_parts.append(rendered_tokens[val_idx])
+                    last_end = nm.end()
+                    val_idx += 1
+            out_parts.append(aff.text[last_end:])
+            new_txt = "".join(out_parts)
+            if val_idx != len(aff.values):
+                raise ValueError(
+                    f"{variant.variant_id}: Sanctification positional roll sync failed on {aff.mod_name!r} ({aff.text!r})"
+                )
             scaled_affixes.append(
                 im.ValidatedAffix(
                     table=aff.table,
@@ -3387,7 +4120,7 @@ def apply_special_variant(
                     gen=aff.gen,
                     level=aff.level,
                     families=aff.families,
-                    values=new_vals,
+                    values=tuple(final_vals),
                     text=new_txt,
                     affix_tier=aff.affix_tier,
                 )
@@ -3403,16 +4136,49 @@ def apply_special_variant(
                 raise ValueError(
                     f"{item.name!r}: already has Corrupted Enchantment(s) {list(state.corrupted_enchants)}."
                 )
+            actual_errs = validate_ordinary_corruption(
+                base.item_class,
+                variant.added_lines[0],
+                base_name=item.base_name,
+                already_corrupted=True,
+                use_architect_orb=True,
+                tier=tier,
+                item_name=item.name,
+            )
+            if actual_errs:
+                raise ValueError("; ".join(actual_errs))
             cloned.unique_lines.extend(variant.added_lines)
         if variant.extra_sockets > 0:
             if state.has_extra_vaal_socket:
                 raise ValueError(f"{item.name!r}: already has an extra Vaal socket.")
+            sock_ov = int(item.computed_global.get("augment_socket_override", 0.0))
+            sock_caps = val.get_augment_socket_caps(
+                base.item_class,
+                item.slot,
+                explicit_socket_override=sock_ov if sock_ov > 0 else None,
+            )
+            if sock_caps is None:
+                raise ValueError(f"{item.name!r} ({base.item_class!r}): unknown socket limit; failing closed.")
+            _, _, hard_cap = sock_caps
+            if len(cloned.augments) >= hard_cap:
+                raise ValueError(
+                    f"{item.name!r} ({base.item_class!r}): already at hard socket cap ({hard_cap}); cannot add +1 Augment Socket."
+                )
             if extra_augment is not None:
+                add_slots = im.parse_additional_augment_slot_types(cloned.all_explicit_lines())
+                im.validate_augment_slot_compatibility(
+                    extra_augment,
+                    base.item_class,
+                    additional_slot_types=add_slots,
+                    item_name=item.name,
+                )
+                if item.computed_global.get("only_soul_cores", 0.0) > 0.0 and "soul core" not in extra_augment.lower():
+                    raise ValueError(
+                        f"{item.name!r}: Only Soul Cores can be Socketed in this item (got {extra_augment!r})."
+                    )
                 cloned.augments.append(extra_augment)
+            extra_tag = "|extra_socket"
 
-    extra_tag = (
-        "|extra_socket" if (variant.mechanism == "architect_double_corrupt" and variant.extra_sockets > 0) else ""
-    )
     tag = f"[SpecialVariant:{variant.variant_id}|{variant.mechanism}{extra_tag}]"
     cloned.notes = f"{cloned.notes} {tag}".strip() if cloned.notes else tag
     return im.finalize_item(cloned, req_lv_override=item.req_lv if item.rarity == "Unique" else None)
@@ -3457,7 +4223,6 @@ def format_special_variant_pob_lines(variant: SpecialVariantCandidate) -> list[s
 
 
 __all__ = [
-    "BASE_MAX_SOCKETS_BY_CLASS",
     "CULTIVATED_ALL_MODS_216",
     "CULTIVATION_ELIGIBLE_UNIQUES",
     "CURRENCY_MARKET_LEAGUE",
@@ -3465,6 +4230,7 @@ __all__ = [
     "DEFAULT_STAGE_MAX_ITEM_PRICE_DIV",
     "MARKET_SNAPSHOT_JSON",
     "MIN_VERIFIED_SAMPLE_SIZE",
+    "NON_VAAL_UNIQUE_BASE_EXPLICITS",
     "QUALITY_INFUSER_BY_ITEM_CLASS",
     "SACRIFICE_ORB_BY_ITEM_CLASS",
     "SACRIFICE_UPGRADE_PAIRS",
@@ -3486,6 +4252,7 @@ __all__ = [
     "audit_variant_sim_support",
     "build_corrupted_hinekoras_sight",
     "build_cultivated_unique_item",
+    "canonical_template_multiset",
     "compute_break_even_threshold",
     "enumerate_orb_of_sacrifice_outcomes",
     "filter_supported_candidates",
@@ -3503,9 +4270,11 @@ __all__ = [
     "summarize_catalog_pricing",
     "validate_market_evidence_record",
     "validate_orb_of_sacrifice",
+    "validate_orb_of_sacrifice_template",
     "validate_ordinary_corruption",
     "validate_quality_infuser",
     "validate_sanctification",
     "validate_special_variant",
     "validate_vaal_cultivation",
+    "verify_listing_template_multiset",
 ]
