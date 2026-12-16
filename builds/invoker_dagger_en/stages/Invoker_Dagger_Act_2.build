@@ -1,17 +1,10 @@
 {
   "name": "Invoker Dagger Act 2",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e4dd",
+  "link": "https://poe.ninja/poe2/pob/2e585",
   "description": "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n<green>{Clear:} Shroud (Travel dash + Stealth + kill-reset!) -> Shadow Assault + Herald of Ice (flat Cold on Daggers lets Shades freeze packs).\n<orange>{Boss:} Shroud -> Whispers of the Damned (in Stealth) -> Shadow Assault Ambush -> 3-strike combos.",
   "ascendancy": "Monk2",
   "passives": [
-    {
-      "id": "criticals42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
     {
       "id": "area_attacks58",
       "level_interval": [
@@ -50,13 +43,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "criticals43_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed46",
       "level_interval": [
         1,
@@ -69,7 +55,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence4",
@@ -77,14 +63,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "criticals38_",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "evasion_and_energy_shield26",
@@ -123,15 +102,14 @@
       ]
     },
     {
-      "id": "jewel_slot2003",
+      "id": "cold39__",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed"
+      ]
     },
     {
-      "id": "cold39__",
+      "id": "criticals3",
       "level_interval": [
         1,
         100
@@ -146,6 +124,20 @@
     },
     {
       "id": "mana_regeneration17",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning41",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning42",
       "level_interval": [
         1,
         100
@@ -223,6 +215,13 @@
       "additional_text": "Select Strength (+5 Str)"
     },
     {
+      "id": "criticals12",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence3",
       "level_interval": [
         1,
@@ -236,7 +235,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack27",

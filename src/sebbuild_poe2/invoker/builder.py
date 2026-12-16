@@ -201,7 +201,13 @@ def skill_level_cap(
     if for_attr_req and sk_name in ("Herald of Thunder", "Herald of Ash"):
         # Pure-Dex / pure-Str Heralds scale dynamically to max legal attr level; minimum legal requirement is Lv4 (21 attr).
         return 4
-    if stage == 10 and sk_name in ("Shadow Assault", "Grim Bargain", "Eclipse", "Whispers of the Damned"):
+    if stage == 10 and sk_name in (
+        "Shadow Assault",
+        "Blade of Night",
+        "Grim Bargain",
+        "Eclipse",
+        "Whispers of the Damned",
+    ):
         # Lv21 corrupted gem keeps Lv20 attribute requirements (`GEM_DUAL_ATTR[21] == 86`)
         return 20 if for_attr_req else 21
     base_cap = 20

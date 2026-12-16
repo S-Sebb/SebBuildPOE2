@@ -1321,7 +1321,8 @@ def test_v10_diff_audit_priority1_fixes():
     assert r_kaom["defenses"]["es"] > r_rak["defenses"]["es"]
     assert r_kaom["defenses"]["ev_static"] > r_rak["defenses"]["ev_static"]
 
-    # 2. Rakiata's Flow does NOT invert enemy res on unempowered Clearing hits (Clear DPS unaffected by inversion)
+    # 2. Rakiata's Flow does NOT invert enemy res on unempowered Clearing hits (raw uncapped & Ambush hit strictly lower;
+    #    capped Pack-TTK throughput is <= no-Rakiata because Chase 1-shots packs at the same physical TTK floor!)
     r_no_rak = v7sim.eval_v7_build(
         cn, ch["variant"], "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, jewel_loadout=[]
     )
@@ -1329,7 +1330,9 @@ def test_v10_diff_audit_priority1_fixes():
         cn, ch["variant"], "chase", "chase_rakiata_eff2_cc2_vorana_rigwald2", detailed=True, jewel_loadout=[]
     )
     assert r_no_rak is not None and r_with_rak is not None
-    assert r_with_rak["clearing"]["clear_dps"] < r_no_rak["clearing"]["clear_dps"]
+    assert r_with_rak["clearing"]["clear_dps"] <= r_no_rak["clearing"]["clear_dps"]
+    assert r_with_rak["clearing"]["raw_uncapped_clear_dps"] < r_no_rak["clearing"]["raw_uncapped_clear_dps"]
+    assert r_with_rak["clearing"]["clear_ambush_dmg"] < r_no_rak["clearing"]["clear_ambush_dmg"]
 
     # 3. Embrace the Night (14793) zeroes Spirit -> rejected on Spirit-using builds
     assert v7sim.eval_v7_build(cn + ["14793"], ch["variant"], "chase", ch["supports"], detailed=True) is None

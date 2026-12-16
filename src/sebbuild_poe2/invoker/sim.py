@@ -1460,6 +1460,18 @@ BON_SUPPORT_CATALOG: dict[str, dict] = {
         "flag": "ice_bite2",
         "tiers": ("early", "mid", "late", "chase"),
     },
+    "Cold Attunement": {
+        "cost_mult": 1.00,
+        "more_cost": 1.00,
+        "flag": "cold_att",
+        "tiers": ("early", "mid", "late", "chase"),
+    },
+    "Execute II": {
+        "cost_mult": 1.10,
+        "more_cost": 1.00,
+        "flag": "execute2",
+        "tiers": ("early", "mid", "late", "chase"),
+    },
     "Vorana's Siege": {
         "cost_mult": 1.00,
         "more_cost": 1.00,
@@ -1510,6 +1522,8 @@ def build_bon_support_profile(
         "chaos_att": False,
         "ele_focus": False,
         "ice_bite2": False,
+        "cold_att": False,
+        "execute2": False,
         "vorana": False,
     }
     allowed_tiers = {"early", "mid", "late", "chase"}
@@ -4272,7 +4286,7 @@ def eval_v7_build(
         + g["sa_extra_lv"]
         + prism_skill_bonuses.get("Shadow Assault", 0),
     )
-    bon_base_lv = 20 if is_chase else util_base_lv
+    bon_base_lv = 21 if (is_chase and eff_clear_mode == "blade_of_night") else (20 if is_chase else util_base_lv)
     bon_lv = min(
         40,
         bon_base_lv + melee_lv + all_gem_lv + strike_lv + prism_skill_bonuses.get("Blade of Night", 0),
@@ -6355,21 +6369,8 @@ def eval_v7_build(
     bon_aoe_mult = max(0.25, 1.0 + inc_aoe_bon_pct / 100.0)
     active_clear_aoe_mult = bon_aoe_mult if eff_clear_mode == "blade_of_night" else sa_aoe_mult
     inc_aoe_pct = round((active_clear_aoe_mult - 1.0) * 100.0, 1)
-    # Single-counted, skill-scoped Clear AoE coverage (never applied a second time in clear_score!):
-    # - Vorana's Siege (+35% inc AoE) & Concentrated Area (50% less Area) affect Shadow Assault & its Shades ONLY.
-    # - Magnified Area II (+45% inc AoE) on Blade of Night affects Blade of Night & Grasp of Darkness ONLY.
-    # - Generic AoE (`global_aoe_mult`) scales Elemental Expression & AoE Heralds independently without SA/BoN leakage.
-    clear_sa_aoe_cov = (
-        math.sqrt(sa_aoe_mult) if sa_aoe_mult < 1.0 else (1.0 + 0.0025 * max(0.0, (sa_aoe_mult - 1.0) * 100.0))
-    )
-    clear_bon_aoe_cov = (
-        math.sqrt(bon_aoe_mult) if bon_aoe_mult < 1.0 else (1.0 + 0.0025 * max(0.0, (bon_aoe_mult - 1.0) * 100.0))
-    )
-    clear_global_aoe_cov = (
-        math.sqrt(global_aoe_mult)
-        if global_aoe_mult < 1.0
-        else (1.0 + 0.0025 * max(0.0, (global_aoe_mult - 1.0) * 100.0))
-    )
+    # Skill-scoped Clear AoE radii are modeled explicitly inside `_run_pack_ttk_clear_sim` (`r_sa_m`, `r_bon_amb_m`,
+    # `r_bon_norm_m`, `r_grasp_m`, `r_ee_m`, `r_hoi_m`, `r_hoa_m`) without any blanket AoE multipliers.
 
     # Explicit timed pack-to-pack clear simulation sharing `sa_combo_step` & `sc.LeechSustainLedger` Mana handling
     # (6 consecutive packs: Travel -> Shroud 80% own AS -> Ambush -> Combo [Strike 1 -> Strike 2 -> Final!])
@@ -6451,45 +6452,82 @@ def eval_v7_build(
             return False
         return cl_mana.spend(t_s, c)
 
-    cl_t = 0.0
-    cl_dark = float(max_dark)
-    cl_shades: list[list[float]] = []  # [rem_dur_s, ready_at_t]
-    cl_ee_events: list[tuple[float, float]] = []
-    cl_recent_no_crit: list[tuple[float, float]] = [(0.0, 0.0)]
-    cl_dmg_tot = 0.0
-    cl_primary_dmg_tot = 0.0
-    cl_shade_dmg_tot = 0.0
-    cl_grasp_dmg_tot = 0.0
-    cl_herald_dmg_tot = 0.0
-    cl_ee_dmg_tot = 0.0
-    cl_t_measure_start = 0.0
-    cl_mana_spend_measure = 0.0
-    cl_hot_bolts_rem = 0
     cl_ail_th = float(mech.MONSTER_AILMENT_THRESHOLD_TABLE[81])
     cl_mon_life = float(mech.MONSTER_LIFE_TABLE[81])
-    cl_ambush_dmg_sample = 0.0
+    clear_magic_hp_ref = 2.5 * cl_mon_life
+    clear_rare_hp_ref = 12.0 * cl_mon_life
+    _PACK_TEMPLATE: tuple[tuple[str, float, float, float, float], ...] = (
+        # (rarity, hp_mult, ail_mult, x_m, y_m) — 10-enemy Lv82 map pack = 24.0 * cl_mon_life total HP
+        ("rare", 12.0, 4.0, 0.00, 0.00),
+        ("magic", 2.5, 2.0, -0.95, 0.55),
+        ("magic", 2.5, 2.0, 0.95, 0.55),
+        ("white", 1.0, 1.0, 0.00, -1.05),
+        ("white", 1.0, 1.0, -1.15, -0.35),
+        ("white", 1.0, 1.0, 1.15, -0.35),
+        ("white", 1.0, 1.0, -1.80, 0.90),
+        ("white", 1.0, 1.0, 1.80, 0.90),
+        ("white", 1.0, 1.0, -1.55, -1.50),
+        ("white", 1.0, 1.0, 1.55, -1.50),
+    )
+    _PACK_TOTAL_HP = sum(r_hp for _, r_hp, _, _, _ in _PACK_TEMPLATE) * cl_mon_life
+    _SHADE_ECHO_DELAY_S = 0.06
+    _REMNANT_CONSERVATIVE_PICKUP_RATE = 0.50
+    _REMNANT_MAX_COLLECT_PER_PACK = 2.0
+    _MAX_PACK_SWINGS = 12
+    _PLAYER_BASE_MOVE_MPS = 4.0 * max(0.5, 1.0 + eff_ms_pct / 100.0)
+    _MELEE_REACH_M = 1.25
+
+    def _discrete_2dw_exceed_prob(hit_p: float, crit_p: float, hit_nc: float, hit_cr: float, hp_thresh: float) -> float:
+        """Exact discrete probability that 2 independent DW hits deal >= ``hp_thresh``."""
+        if hp_thresh <= 0.0:
+            return 1.0
+        hp = max(0.0, min(1.0, hit_p))
+        cp = max(0.0, min(1.0, crit_p))
+        p_miss = 1.0 - hp
+        p_nc = hp * (1.0 - cp)
+        p_cr = hp * cp
+        outcomes = ((p_miss, 0.0), (p_nc, hit_nc), (p_cr, hit_cr))
+        prob = 0.0
+        for p1, d1 in outcomes:
+            for p2, d2 in outcomes:
+                if d1 + d2 >= hp_thresh:
+                    prob += p1 * p2
+        return max(0.0, min(1.0, prob))
+
+    # Precompute hit profiles once for the active clear skill (no blanket multipliers!)
+    bon_can_ail = True
+    bon_dt_amb = clear_sa_dt_final
+    bon_dt_norm = clear_sa_dt_nonfinal
+    bon_amb_1w_base = 0.0
+    bon_amb_l_base = 0.0
+    bon_amb_p_base = 0.0
+    bon_amb_c_base = 0.0
+    bon_pc_amb = clear_pc_amb
+    bon_amb_1w_nc_base = 0.0
+    bon_amb_1w_cr_base = 0.0
+    bon_norm_1 = 0.0
+    bon_norm_l = 0.0
+    bon_norm_p = 0.0
+    bon_norm_c = 0.0
+    bon_pc_norm = clear_pc_norm
+    bon_amb_1w_ib_base = 0.0
+    bon_amb_c_ib_base = 0.0
+    bon_norm_1_ib = 0.0
+    bon_norm_c_ib = 0.0
     cl_grasp_hit_val = 0.0
-    cl_swings_per_pack = 0
-    cl_darkness_remnants_per_pack = 0.0
-
-    def _cl_p_recent_crit(now_t: float) -> float:
-        cutoff = now_t - 4.0 - 1e-9
-        while cl_recent_no_crit and cl_recent_no_crit[0][0] < cutoff:
-            cl_recent_no_crit.pop(0)
-        p_none = 1.0
-        for _, p_nc in cl_recent_no_crit:
-            p_none *= p_nc
-            if p_none <= 1e-12:
-                return 1.0
-        return max(0.0, min(1.0, 1.0 - p_none))
-
+    cl_grasp_cold_val = 0.0
+    cl_grasp_hit_ib_val = 0.0
+    bon_has_ice_bite2 = False
+    bon_has_execute2 = False
     if eff_clear_mode == "blade_of_night" and bon_sp is not None:
-        # Priority-1 PoE2DB & PoB2 v0.26.0 verified Blade of Night + Grasp of Darkness clear simulation:
+        # Priority-1 PoE2DB & PoB2 v0.26.0 verified Blade of Night + Grasp of Darkness:
         # - `Blade_of_Night.txt` / `act_int.lua:24723-24903`: 80% base AS; Normal Strikes +30% more AS while DW (1.04x, 1 hit);
         #   Ambushing +40% more AS (1.12x), both weapons Hit separately with 35% less damage (2 * 0.65 = 1.30x) in a wide swathe;
-        #   ordinary 20Q grants +20% of damage as Chaos; Momentum (+40% more) applies ONLY on Ambush dash (>=2.0m).
-        # - `Grasp of Darkness` (`act_int.lua:24905-25013`): triggered on hit, explodes on kill/Freeze for `GRASP_AD[bon_lv]`
-        #   non-melee Attack Area damage (1.8m base radius * sqrt(bon_aoe_mult)), leaving a +3 Darkness Remnant.
+        #   ordinary Q grants +Q% of damage as Chaos; Momentum (+40% more) applies ONLY on Ambush dash (>=2.0m);
+        #   Cold Attunement (+25% Gain as Extra Cold, 50% less Fire & Lightning); Execute II (+50% more vs Low Life <=35% HP);
+        #   Ice Bite II (+30% Gain as Extra Cold for 4s ONLY after Freezing a target); Elemental Focus (+25% more Ele, cannot inflict Ele Ailments).
+        # - `Grasp of Darkness` (`Blade_of_Night.txt:150-184`, `act_int.lua:24905-25013`): triggered per hit enemy (Engulfed in Darkness),
+        #   explodes ONLY on death, Immobilisation (Freeze), or Debuff consumption in 1.8m * sqrt(bon_aoe_mult) radius, leaving +3 Darkness Remnant.
         bon_ad = float(v10.BON_AD.get(bon_lv, v10.BON_AD[max(v10.BON_AD)]))
         grasp_ad = float(v10.GRASP_AD.get(bon_lv, v10.GRASP_AD[max(v10.GRASP_AD)]))
         bon_as_sup_inc = 20.0 if bon_sp["rapid2"] else 0.0
@@ -6503,6 +6541,10 @@ def eval_v7_build(
         bon_mom_amb_m = 1.40 if bon_sp["momentum"] else 1.0
         bon_embitter = bool(bon_sp["embitter"])
         bon_chaos_att = 0.20 if bon_sp["chaos_att"] else 0.0
+        bon_cold_att = 0.25 if bon_sp["cold_att"] else 0.0
+        bon_cold_att_less_fl = 0.50 if bon_sp["cold_att"] else 1.0
+        bon_has_ice_bite2 = bool(bon_sp["ice_bite2"])
+        bon_has_execute2 = bool(bon_sp["execute2"])
         bon_q_chaos = float(bon_q_eff) / 100.0
         bon_ce_norm = (
             mech.CritExpectation(0.0, 1.0, 1.0, 0)
@@ -6525,11 +6567,13 @@ def eval_v7_build(
             is_ambush: bool,
             is_grasp: bool,
             extra_more: float = 1.0,
-        ) -> tuple[float, float, float, float]:
-            """Return ``(total_hit, light_hit, phys_hit, p_crit)`` for Lv82 clear pack."""
+            ice_bite_active: bool = False,
+        ) -> tuple[float, float, float, float, float, float, float]:
+            """Return ``(total_hit, light_hit, phys_hit, cold_hit, p_crit, nc_land, cr_land)`` for Lv82 clear pack."""
             lun_conv = is_ambush and _sa_has_lunaris and (not is_grasp)
+            ib_extra_cold = 0.30 if (ice_bite_active and bon_has_ice_bite2) else 0.0
             gfa_b = {
-                "cold": extra_cold_global,
+                "cold": extra_cold_global + bon_cold_att + ib_extra_cold,
                 "lightning": extra_light_global,
                 "fire": extra_fire_base,
                 "chaos": extra_chaos_base + bon_chaos_att + (0.0 if is_grasp else bon_q_chaos),
@@ -6554,11 +6598,11 @@ def eval_v7_build(
                 round_endpoints=False,
             )
             ce_b = bon_ce_amb if (is_ambush and not is_grasp) else bon_ce_norm
+            cdm_b = (cdb_clear_amb if (is_ambush and not is_grasp) else cdb_clear_uncond) / 100.0
             pc_b = ce_b.effective_crit_chance
             cm_b = ce_b.damage_multiplier
             nc_sh = max(0.0, 1.0 - pc_b)
             cr_sh = max(0.0, cm_b - nc_sh)
-            # Grasp of Darkness (`act_int.lua:24909`) is Attack+Area+Hit+Triggered (NO Melee/Strike/Ambush!)
             inc_b = (
                 (
                     agg["inc_attack"]
@@ -6574,7 +6618,10 @@ def eval_v7_build(
             g_m = ad_mult * bon_cc2_m * extra_more * flesh_less_mults["less_damage"]
             is_lucky_b = bool(is_ambush and (not is_grasp) and _sa_has_lucky_ambush)
             tot_h = 0.0
+            tot_nc = 0.0
+            tot_cr = 0.0
             light_h = 0.0
+            cold_h = 0.0
             phys_h = 0.0
             for dt_k in mech.DAMAGE_TYPES:
                 d_lo = (
@@ -6600,10 +6647,10 @@ def eval_v7_build(
                     m_t = g_m * bon_ele_more
                 elif dt_k == "fire":
                     inc_t = 1.0 + (inc_b + _agg_inc_fire_all) / 100.0
-                    m_t = g_m * bon_ele_more
+                    m_t = g_m * bon_ele_more * bon_cold_att_less_fl
                 elif dt_k == "lightning":
                     inc_t = 1.0 + (inc_b + _agg_inc_light_all) / 100.0
-                    m_t = g_m * bon_ele_more
+                    m_t = g_m * bon_ele_more * bon_cold_att_less_fl
                 else:
                     inc_t = 1.0 + (inc_b + _agg_inc_chaos) / 100.0
                     m_t = g_m
@@ -6613,337 +6660,812 @@ def eval_v7_build(
                 raw_d = base_avg * inc_t * m_t
                 if dt_k == "physical":
                     rm = 1.0 - mech.enemy_armour_reduction(clear_mon_armour, max(1.0, raw_d))
+                    d_nc_land = raw_d * rm
+                    d_cr_land = raw_d * (1.0 + cdm_b) * rm
                     d_out = raw_d * cm_b * clear_hit_chance * rm
                     phys_h += d_out
                 else:
                     rm_nc = _res_mult(dt_k, is_crit=False, rakiata_on=False, boss_ele_res=0.25)
                     rm_cr = _res_mult(dt_k, is_crit=True, rakiata_on=False, boss_ele_res=0.25)
+                    d_nc_land = raw_d * rm_nc
+                    d_cr_land = raw_d * (1.0 + cdm_b) * rm_cr
                     eff_rm = (nc_sh * rm_nc + cr_sh * rm_cr) / max(1e-9, cm_b) if pc_b > 0.0 else rm_nc
                     d_out = raw_d * cm_b * clear_hit_chance * eff_rm
                     if dt_k == "lightning":
                         light_h += d_out
+                    elif dt_k == "cold":
+                        cold_h += d_out
+                tot_nc += d_nc_land
+                tot_cr += d_cr_land
                 tot_h += d_out
-            return tot_h, light_h, phys_h, pc_b
+            return tot_h, light_h, phys_h, cold_h, pc_b, tot_nc, tot_cr
 
-        bon_amb_1w_base, bon_amb_l_base, bon_amb_p_base, bon_pc_amb = _compute_bon_or_grasp_hit(
-            bon_ad * 0.65, is_ambush=True, is_grasp=False, extra_more=bon_mom_amb_m
+        (
+            bon_amb_1w_base,
+            bon_amb_l_base,
+            bon_amb_p_base,
+            bon_amb_c_base,
+            bon_pc_amb,
+            bon_amb_1w_nc_base,
+            bon_amb_1w_cr_base,
+        ) = _compute_bon_or_grasp_hit(bon_ad * 0.65, is_ambush=True, is_grasp=False, extra_more=bon_mom_amb_m)
+        (
+            bon_norm_1,
+            bon_norm_l,
+            bon_norm_p,
+            bon_norm_c,
+            bon_pc_norm,
+            _,
+            _,
+        ) = _compute_bon_or_grasp_hit(bon_ad, is_ambush=False, is_grasp=False, extra_more=1.0)
+        cl_grasp_hit_val, _, _, cl_grasp_cold_val, _, _, _ = _compute_bon_or_grasp_hit(
+            grasp_ad, is_ambush=False, is_grasp=True, extra_more=1.0
         )
-        bon_norm_1, bon_norm_l, bon_norm_p, bon_pc_norm = _compute_bon_or_grasp_hit(
-            bon_ad, is_ambush=False, is_grasp=False, extra_more=1.0
-        )
-        cl_grasp_hit_val, _, _, _ = _compute_bon_or_grasp_hit(grasp_ad, is_ambush=False, is_grasp=True, extra_more=1.0)
+        if bon_has_ice_bite2:
+            bon_amb_1w_ib_base, _, _, bon_amb_c_ib_base, _, _, _ = _compute_bon_or_grasp_hit(
+                bon_ad * 0.65, is_ambush=True, is_grasp=False, extra_more=bon_mom_amb_m, ice_bite_active=True
+            )
+            bon_norm_1_ib, _, _, bon_norm_c_ib, _, _, _ = _compute_bon_or_grasp_hit(
+                bon_ad, is_ambush=False, is_grasp=False, extra_more=1.0, ice_bite_active=True
+            )
+            cl_grasp_hit_ib_val, _, _, _, _, _, _ = _compute_bon_or_grasp_hit(
+                grasp_ad, is_ambush=False, is_grasp=True, extra_more=1.0, ice_bite_active=True
+            )
+        else:
+            bon_amb_1w_ib_base, bon_amb_c_ib_base = bon_amb_1w_base, bon_amb_c_base
+            bon_norm_1_ib, bon_norm_c_ib = bon_norm_1, bon_norm_c
+            cl_grasp_hit_ib_val = cl_grasp_hit_val
         if eff_herald_mode == "ash":
             hoa_overkill_frac = min(0.54, (29.0 + float(hoa_lv) + 5.0) / 100.0)
             herald_ash_hit = round(0.45 * (2.0 * bon_amb_1w_base * dark_more) * hoa_overkill_frac * 0.80 * 0.75, 1)
-        cl_swings_per_pack = 3
-        cl_darkness_remnants_per_pack = 1.0
-        for pack_i in range(6):
-            if pack_i == 2:
-                cl_t_measure_start = cl_t
-                cl_dmg_tot = 0.0
-                cl_primary_dmg_tot = 0.0
-                cl_shade_dmg_tot = 0.0
-                cl_grasp_dmg_tot = 0.0
-                cl_herald_dmg_tot = 0.0
-                cl_ee_dmg_tot = 0.0
-                cl_mana_spend_measure = 0.0
-            # 1. Travel to next pack (Grim Bargain Darkness regen + 1 Darkness Remnant (+3) from prior Grasp kill)
-            remnant_dark = 3.0 if pack_i > 0 else 0.0
-            cl_dark = min(float(max_dark), cl_dark + remnant_dark + 3.0 * _cl_p_recent_crit(cl_t) * clear_travel_dt)
-            cl_t += clear_travel_dt
-            _cl_advance(cl_t)
-            # 2. Shroud dash into pack (Conceal +10 Darkness, enters Stealth for Blade of Night Ambush wide swathe)
-            cl_amb_pending = False
-            if _cl_spend(cl_t, shroud_cost):
-                paid_casts["shroud_clear"] += 1
-                mana_spend_by_skill["shroud_clear"] += shroud_cost
-                if pack_i >= 2:
-                    cl_mana_spend_measure += shroud_cost
-                cl_dark = min(float(max_dark), cl_dark + 10.0 + 3.0 * _cl_p_recent_crit(cl_t) * clear_shroud_dt)
-                cl_t += clear_shroud_dt
-                _cl_advance(cl_t)
-                cl_amb_pending = True
-            else:
-                failed_casts["shroud_clear"] += 1
-            # 3. Blade of Night Ambush (wide swathe, 2 DW hits * 0.65) + 2 Normal Strikes (1 hit each)
-            pack_dealt_dmg = False
-            pack_shock_prob = 0.0
-            for _sw_i in range(cl_swings_per_pack):
-                is_cl_amb = cl_amb_pending
-                strike_cl_dt = bon_dt_amb if is_cl_amb else bon_dt_norm
-                if not _cl_spend(cl_t, bon_cost):
-                    failed_casts["blade_of_night_clear"] += 1
-                    cl_t += strike_cl_dt
-                    cl_dark = min(float(max_dark), cl_dark + 3.0 * _cl_p_recent_crit(cl_t) * strike_cl_dt)
-                    continue
-                paid_casts["blade_of_night_clear"] += 1
-                mana_spend_by_skill["blade_of_night_clear"] += bon_cost
-                if pack_i >= 2:
-                    cl_mana_spend_measure += bon_cost
-                cl_amb_pending = False
-                pack_dealt_dmg = True
-                if is_cl_amb:
-                    amb_dark_m = 1.0 + 0.02 * (cl_dark * dark_eff_factor)
-                    cl_dark = 0.0
-                    n_cl_hits = 2
-                    cl_hit_1 = bon_amb_1w_base * amb_dark_m
-                    cl_phys_1 = bon_amb_p_base * amb_dark_m
-                    cl_light_1 = bon_amb_l_base * amb_dark_m
-                    p_sw_dmg = n_cl_hits * cl_hit_1
-                    p_sw_pc = bon_pc_amb
-                    if pack_i == 2:
-                        cl_ambush_dmg_sample = p_sw_dmg
+
+    # Also precompute cold component for Shadow Assault clear hits (used for honest Herald of Ice chill/freeze checks)
+    _, clear_c_amb, _, _, _, _, _, _ = _compute_sa_hit_pos(
+        True, False, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, has_anc_crescendo
+    )
+    _, clear_c_norm, _, _, _, _, _, _ = _compute_sa_hit_pos(
+        False, False, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, False
+    )
+    hoa_overkill_frac_cl = min(0.54, (29.0 + float(hoa_lv) + 5.0) / 100.0) if eff_herald_mode == "ash" else 0.0
+
+    # Explicit skill-scoped radii (metres) — SA supports NEVER affect EE/Heralds; BoN supports ONLY affect BoN & Grasp!
+    r_sa_m = 1.55 * math.sqrt(sa_aoe_mult)
+    r_bon_amb_m = 2.15 * math.sqrt(bon_aoe_mult)
+    r_bon_norm_m = 1.55 * math.sqrt(bon_aoe_mult)
+    r_grasp_m = 1.80 * math.sqrt(bon_aoe_mult)
+    r_ee_m = 2.10 * math.sqrt(global_aoe_mult)
+    r_hoi_m = 1.80 * math.sqrt(global_aoe_mult)
+    r_hoa_m = 1.60 * math.sqrt(global_aoe_mult)
+
+    def _run_pack_ttk_clear_sim(
+        coord_scale: float,
+        *,
+        record_shared_ledgers: bool,
+    ) -> dict:
+        """Honest discrete 10-enemy Pack-TTK simulator shared identically by Shadow Assault AND Blade of Night.
+
+        - Every hit is CAPPED to each living enemy's remaining HP (ZERO overkill credited).
+        - Stops immediately when all 10 enemies are dead (ZERO post-kill swings, mana spend, leech, echoes, or procs).
+        - Delayed Shade Dash echoes fire strictly AFTER player Final Strike resolves and ONLY if living enemies remain.
+        - Per-target Grasp of Darkness explodes ONLY on engulfed enemies that die or Freeze, overlapping ONLY other
+          currently-living enemies within ``1.8m * sqrt(bon_aoe_mult)``; Remnants collected conservatively.
+        - Surviving packs (not cleared within ``_MAX_PACK_SWINGS``) get ZERO free kills and pay honest
+          ``eff_pack_t = actual_pack_t / max(0.05, cleared_hp_frac)`` penalty.
+        """
+        m_ledger = (
+            cl_mana
+            if record_shared_ledgers
+            else sc.LeechSustainLedger(
+                pool_max=float(mana),
+                pct_regen_per_s=mech.BASE_MANA_REGEN_PCT_PER_S,
+                regen_rate_mult=_regen_mult_high,
+                recovery_rate_mult=keystone_mana_rec_mult,
+                leech_pct=leech_frac,
+                leech_amount_mult=leech_amount_mult,
+                instant_leech_frac=instant_leech_frac,
+                monster_level=82,
+                laviangas_base_mps=lav_base_mps,
+                flask_recovery_inc_pct=flask_rec_inc_tot,
+                mana_regen_inc_pct=tot_mreg_pct,
+                has_celestial_concoction=has_celestial,
+            )
+        )
+
+        def _adv_m(t_s: float) -> None:
+            if _mreg_not_low_extra != 0.0:
+                if m_ledger.cur > _mana_low_thresh_init:
+                    m_ledger.regen_rate_mult = _regen_mult_high
+                    m_ledger.flask_rate_s = _flask_rate_high
                 else:
-                    n_cl_hits = 1
-                    cl_hit_1 = bon_norm_1
-                    cl_phys_1 = bon_norm_p
-                    cl_light_1 = bon_norm_l
-                    p_sw_dmg = cl_hit_1
-                    p_sw_pc = bon_pc_norm
-                if _has_mana_leech and cl_phys_1 > 0.0 and clear_hit_chance > 1e-9:
-                    cl_landed_tot = cl_hit_1 / clear_hit_chance
-                    cl_landed_phys = cl_phys_1 / clear_hit_chance
-                    cl_eff_lp = leech_frac * clear_hit_chance
-                    for _ in range(n_cl_hits):
-                        cl_mana.on_hit(
-                            cl_t,
-                            total_hit=cl_landed_tot,
-                            eligible_hit=cl_landed_phys,
-                            leech_pct_override=cl_eff_lp,
-                        )
-                if bon_can_ail and cl_light_1 > 0.0:
-                    p_sh_cl = mech.shock_chance(cl_light_1, cl_ail_th, max(0.1, 1.0 + agg["shock_chance_inc"] / 100.0))
-                    pack_shock_prob = 1.0 - (1.0 - pack_shock_prob) * ((1.0 - p_sh_cl) ** n_cl_hits)
-                hot_sw_dmg = 0.0
-                if eff_herald_mode == "thunder" and cl_hot_bolts_rem > 0 and herald_thunder_hit > 0.0:
-                    bolts_fired = min(cl_hot_bolts_rem, n_cl_hits)
-                    cl_hot_bolts_rem -= bolts_fired
-                    hot_sw_dmg = bolts_fired * herald_thunder_hit
-                cl_recent_no_crit.append((cl_t, (1.0 - clear_hit_chance * p_sw_pc) ** n_cl_hits))
-                ee_sw_dmg = 0.0
-                if use_ee:
-                    p_cl_any_crit = 1.0 - (1.0 - clear_hit_chance * p_sw_pc) ** n_cl_hits
-                    _cl_advance(cl_t)
-                    if ee_cost <= 0.0 or cl_mana.cur >= ee_cost - 1e-9:
-                        p_cl_ee = step_ee_cooldown_prob(cl_ee_events, cl_t, ee_cd_s, p_cl_any_crit)
-                        if p_cl_ee > 0.0:
-                            ee_cl_paid = True
-                            if ee_cost > 0.0:
-                                ee_cl_paid = _cl_spend(cl_t, p_cl_ee * ee_cost)
-                                if ee_cl_paid:
-                                    mana_spend_by_skill["elemental_expression_clear"] += p_cl_ee * ee_cost
-                                    if pack_i >= 2:
-                                        cl_mana_spend_measure += p_cl_ee * ee_cost
-                            if ee_cl_paid:
-                                paid_casts["elemental_expression_clear"] += 1
-                                ee_sw_dmg = p_cl_ee * ee_clear_hit
-                            else:
-                                failed_casts["elemental_expression_clear"] += 1
-                    else:
-                        failed_casts["elemental_expression_clear"] += 1
-                        cl_mana.oom_events += 1
-                        cl_mana.min_pool = min(cl_mana.min_pool, cl_mana.cur)
-                p_cov_dmg = p_sw_dmg * clear_bon_aoe_cov
-                ee_cov_dmg = ee_sw_dmg * clear_global_aoe_cov
-                cl_primary_dmg_tot += p_cov_dmg
-                cl_herald_dmg_tot += hot_sw_dmg
-                cl_ee_dmg_tot += ee_cov_dmg
-                cl_dmg_tot += p_cov_dmg + ee_cov_dmg + hot_sw_dmg
-                cl_t += strike_cl_dt
-                cl_dark = min(float(max_dark), cl_dark + 3.0 * _cl_p_recent_crit(cl_t) * strike_cl_dt)
-            # 4. Pack-kill Grasp of Darkness explosion (1.8m * sqrt(bon_aoe_mult), never self-chains) + Herald payoff
-            if pack_dealt_dmg:
-                grasp_cov_dmg = cl_grasp_hit_val * clear_bon_aoe_cov
-                cl_grasp_dmg_tot += grasp_cov_dmg
-                cl_dmg_tot += grasp_cov_dmg
-                if eff_herald_mode == "ice":
-                    h_cov_dmg = herald_ice_hit * clear_global_aoe_cov
-                    cl_herald_dmg_tot += h_cov_dmg
-                    cl_dmg_tot += h_cov_dmg
-                elif eff_herald_mode == "thunder":
-                    cl_hot_bolts_rem = round(5.0 * pack_shock_prob)
-                elif eff_herald_mode == "ash":
-                    h_cov_dmg = herald_ash_hit * clear_global_aoe_cov
-                    cl_herald_dmg_tot += h_cov_dmg
-                    cl_dmg_tot += h_cov_dmg
-    else:
-        cl_swings_per_pack = 4 if has_crescendo2 else 3
+                    m_ledger.regen_rate_mult = _regen_mult_low
+                    m_ledger.flask_rate_s = _flask_rate_low
+            m_ledger.advance_to(t_s)
+
+        def _spend_m(t_s: float, cost: float) -> bool:
+            _adv_m(t_s)
+            c = max(0.0, float(cost))
+            if m_ledger.cur < c - 1e-9:
+                m_ledger.oom_events += 1
+                m_ledger.total_drain_deficit += max(0.0, c - m_ledger.cur)
+                m_ledger.min_pool = min(m_ledger.min_pool, m_ledger.cur)
+                return False
+            return m_ledger.spend(t_s, c)
+
+        t_cur = 0.0
+        dark_cur = float(max_dark)
+        shades_cur: list[list[float]] = []  # [rem_dur_s, ready_at_t]
+        ee_ev_cur: list[tuple[float, float]] = []
+        rec_nc: list[tuple[float, float]] = [(0.0, 0.0)]
+        hot_bolts_rem = 0
+        ib_until_t = -1.0
+        prev_remnants_dropped = 0
+
+        def _p_rc(now_t: float) -> float:
+            cutoff = now_t - 4.0 - 1e-9
+            while rec_nc and rec_nc[0][0] < cutoff:
+                rec_nc.pop(0)
+            p_none = 1.0
+            for _, p_n in rec_nc:
+                p_none *= p_n
+                if p_none <= 1e-12:
+                    return 1.0
+            return max(0.0, min(1.0, 1.0 - p_none))
+
+        # Measured counters (packs 2..5 = 4 steady-state packs after 2 warm-up packs)
+        m_cap_primary = 0.0
+        m_cap_shade = 0.0
+        m_cap_grasp = 0.0
+        m_cap_herald = 0.0
+        m_cap_ee = 0.0
+        m_raw_primary = 0.0
+        m_raw_shade = 0.0
+        m_raw_grasp = 0.0
+        m_raw_herald = 0.0
+        m_raw_ee = 0.0
+        m_eff_time = 0.0
+        m_actual_time = 0.0
+        m_mana_spend = 0.0
+        m_packs_cleared = 0
+        m_surviving_hp_frac_sum = 0.0
+        m_swings_sum = 0
+        m_earned_grasp_sum = 0
+        m_grasp_overlap_hits_sum = 0
+        m_remnants_collected_sum = 0.0
+        m_shade_echoes_fired = 0
+        m_shade_echoes_skipped_dead = 0
+        ambush_dmg_sample = 0.0
+        ambush_dark_sample = dark_more
+
         for pack_i in range(6):
-            if pack_i == 2:
-                cl_t_measure_start = cl_t
-                cl_dmg_tot = 0.0
-                cl_primary_dmg_tot = 0.0
-                cl_shade_dmg_tot = 0.0
-                cl_grasp_dmg_tot = 0.0
-                cl_herald_dmg_tot = 0.0
-                cl_ee_dmg_tot = 0.0
-                cl_mana_spend_measure = 0.0
-            # 1. Travel to next pack (Darkness regens by actual recent crit prob; Shades tick down; Mana recovers)
-            cl_dark = min(float(max_dark), cl_dark + 3.0 * _cl_p_recent_crit(cl_t) * clear_travel_dt)
-            cl_t += clear_travel_dt
-            _cl_advance(cl_t)
-            cl_shades = [[s_r - clear_travel_dt, s_rd] for s_r, s_rd in cl_shades if s_r - clear_travel_dt > 1e-9]
-            # 2. Shroud dash into pack (pays `shroud_cost` from shared LeechSustainLedger; 80% own AS, Conceal +10 Darkness)
-            cl_amb_pending = False
-            if _cl_spend(cl_t, shroud_cost):
-                paid_casts["shroud_clear"] += 1
-                mana_spend_by_skill["shroud_clear"] += shroud_cost
-                if pack_i >= 2:
-                    cl_mana_spend_measure += shroud_cost
-                cl_dark = min(float(max_dark), cl_dark + 10.0 + 3.0 * _cl_p_recent_crit(cl_t) * clear_shroud_dt)
-                cl_t += clear_shroud_dt
-                _cl_advance(cl_t)
-                cl_shades = [[s_r - clear_shroud_dt, s_rd] for s_r, s_rd in cl_shades if s_r - clear_shroud_dt > 1e-9]
-                if shades_total > 0:
-                    if len(cl_shades) >= shades_total:
-                        cl_shades.pop(0)
-                    cl_shades.append([shroud_shade_dur, cl_t])
-                cl_amb_pending = True
+            meas = pack_i >= 2
+            pack_start_t = t_cur
+
+            # 1. Travel to next pack (Darkness Remnants collected CONSERVATIVELY ONLY from earned prior-pack drops!)
+            rem_collected = (
+                min(_REMNANT_MAX_COLLECT_PER_PACK, _REMNANT_CONSERVATIVE_PICKUP_RATE * float(prev_remnants_dropped))
+                if (eff_clear_mode == "blade_of_night" and prev_remnants_dropped > 0)
+                else 0.0
+            )
+            if meas:
+                m_remnants_collected_sum += rem_collected
+            dark_cur = min(float(max_dark), dark_cur + 3.0 * rem_collected + 3.0 * _p_rc(t_cur) * clear_travel_dt)
+            t_cur += clear_travel_dt
+            _adv_m(t_cur)
+            if shades_cur:
+                shades_cur = [[s_r - clear_travel_dt, s_rd] for s_r, s_rd in shades_cur if s_r - clear_travel_dt > 1e-9]
+
+            # Build fresh 10-enemy pack for this encounter
+            enemies: list[dict] = [
+                {
+                    "rarity": rar,
+                    "max_hp": hp_m * cl_mon_life,
+                    "hp": hp_m * cl_mon_life,
+                    "ail_th": ail_m * cl_ail_th,
+                    "x": px * coord_scale,
+                    "y": py * coord_scale,
+                    "engulfed": False,
+                    "grasp_exploded": False,
+                    "cum_cold": 0.0,
+                    "shock_prob": 0.0,
+                    "herald_processed": False,
+                    "overkill": 0.0,
+                }
+                for rar, hp_m, ail_m, px, py in _PACK_TEMPLATE
+            ]
+
+            # 2. Shroud dash into pack center (Conceal +10 Darkness, Stealth Ambush, +Shade for SA)
+            amb_pending = False
+            px_cur, py_cur = 0.0, 0.0
+            if _spend_m(t_cur, shroud_cost):
+                if record_shared_ledgers:
+                    paid_casts["shroud_clear"] += 1
+                    mana_spend_by_skill["shroud_clear"] += shroud_cost
+                if meas:
+                    m_mana_spend += shroud_cost
+                dark_cur = min(float(max_dark), dark_cur + 10.0 + 3.0 * _p_rc(t_cur) * clear_shroud_dt)
+                t_cur += clear_shroud_dt
+                _adv_m(t_cur)
+                if shades_cur:
+                    shades_cur = [
+                        [s_r - clear_shroud_dt, s_rd] for s_r, s_rd in shades_cur if s_r - clear_shroud_dt > 1e-9
+                    ]
+                if eff_clear_mode != "blade_of_night" and shades_total > 0:
+                    if len(shades_cur) >= shades_total:
+                        shades_cur.pop(0)
+                    shades_cur.append([shroud_shade_dur, t_cur])
+                amb_pending = True
             else:
-                failed_casts["shroud_clear"] += 1
-            # 3. Pack attacks using shared `sa_combo_step`: Ambush Final (restarts combo at 0) + Strike 1 + Strike 2 (+ Final if 4th swing)
-            cl_combo_step = 0
-            n_pack_swings = cl_swings_per_pack
-            pack_dealt_dmg = False
-            pack_shock_prob = 0.0
-            for _sw_i in range(n_pack_swings):
-                is_cl_amb = cl_amb_pending
-                is_cl_final, n_cl_hits, next_cl_step = sa_combo_step(
-                    cl_combo_step, is_ambush=is_cl_amb, has_crescendo2=has_crescendo2
-                )
-                strike_cl_dt = clear_sa_dt_nonfinal if (has_crescendo2 and not is_cl_final) else clear_sa_dt_final
-                if not _cl_spend(cl_t, sa_cost):
-                    failed_casts["shadow_assault_clear"] += 1
-                    cl_combo_step = 0
-                    cl_t += strike_cl_dt
-                    cl_dark = min(float(max_dark), cl_dark + 3.0 * _cl_p_recent_crit(cl_t) * strike_cl_dt)
-                    cl_shades = [[s_r - strike_cl_dt, s_rd] for s_r, s_rd in cl_shades if s_r - strike_cl_dt > 1e-9]
-                    continue
-                paid_casts["shadow_assault_clear"] += 1
-                mana_spend_by_skill["shadow_assault_clear"] += sa_cost
-                if pack_i >= 2:
-                    cl_mana_spend_measure += sa_cost
-                cl_amb_pending = False
-                cl_combo_step = next_cl_step
-                pack_dealt_dmg = True
-                if is_cl_amb:
-                    cl_amb_ratio = (1.0 + 0.02 * (cl_dark * dark_eff_factor) * dark_tort_dmg_scale) / max(
-                        1e-9, dark_more
+                if record_shared_ledgers:
+                    failed_casts["shroud_clear"] += 1
+
+            pack_remnants_dropped = 0
+            pack_swings = 0
+            combo_step = 0
+
+            def _apply_dmg(
+                e: dict,
+                dmg: float,
+                src: str,
+                cold_part: float = 0.0,
+                *,
+                _meas: bool = meas,
+            ) -> bool:
+                """Apply capped damage to a living enemy; returns True if enemy died on this hit."""
+                nonlocal m_cap_primary, m_cap_shade, m_cap_grasp, m_cap_herald, m_cap_ee
+                nonlocal m_raw_primary, m_raw_shade, m_raw_grasp, m_raw_herald, m_raw_ee
+                if dmg <= 0.0 or e["hp"] <= 1e-9:
+                    return False
+                applied = min(e["hp"], dmg)
+                e["hp"] -= applied
+                if cold_part > 0.0:
+                    e["cum_cold"] += cold_part
+                if _meas:
+                    if src == "primary":
+                        m_cap_primary += applied
+                        m_raw_primary += dmg
+                    elif src == "shade":
+                        m_cap_shade += applied
+                        m_raw_shade += dmg
+                    elif src == "grasp":
+                        m_cap_grasp += applied
+                        m_raw_grasp += dmg
+                    elif src == "herald":
+                        m_cap_herald += applied
+                        m_raw_herald += dmg
+                    elif src == "ee":
+                        m_cap_ee += applied
+                        m_raw_ee += dmg
+                if e["hp"] <= 1e-9:
+                    e["hp"] = 0.0
+                    e["overkill"] = max(e["overkill"], dmg - applied)
+                    return True
+                return False
+
+            def _resolve_earned_grasps_and_heralds(
+                now_t: float,
+                *,
+                _enemies: list[dict] = enemies,
+                _meas: bool = meas,
+            ) -> None:
+                """Resolve earned per-target Grasp of Darkness chains & non-self-chaining Herald death payoffs."""
+                nonlocal pack_remnants_dropped, m_earned_grasp_sum, m_grasp_overlap_hits_sum
+                nonlocal ib_until_t, hot_bolts_rem
+                # A. Earned per-target Grasp of Darkness explosions (BFS queue; each engulfed enemy explodes <= once)
+                if eff_clear_mode == "blade_of_night":
+                    grasp_q: list[dict] = []
+                    for e in _enemies:
+                        if e["engulfed"] and not e["grasp_exploded"]:
+                            is_dead = e["hp"] <= 1e-9
+                            is_frozen = bon_can_ail and e["cum_cold"] >= e["ail_th"]
+                            if is_frozen and bon_has_ice_bite2:
+                                ib_until_t = max(ib_until_t, now_t + 4.0)
+                            if is_dead or is_frozen:
+                                e["grasp_exploded"] = True
+                                grasp_q.append(e)
+                    while grasp_q:
+                        src_e = grasp_q.pop(0)
+                        pack_remnants_dropped += 1
+                        if _meas:
+                            m_earned_grasp_sum += 1
+                        g_hit = cl_grasp_hit_ib_val if (bon_has_ice_bite2 and now_t <= ib_until_t) else cl_grasp_hit_val
+                        for o in _enemies:
+                            if o is src_e or o["hp"] <= 1e-9:
+                                continue
+                            if math.hypot(o["x"] - src_e["x"], o["y"] - src_e["y"]) <= r_grasp_m + 1e-9:
+                                eff_g_hit = (
+                                    g_hit * 1.50
+                                    if (bon_has_execute2 and o["hp"] <= 0.35 * o["max_hp"] + 1e-9)
+                                    else g_hit
+                                )
+                                if _meas:
+                                    m_grasp_overlap_hits_sum += 1
+                                _apply_dmg(o, eff_g_hit, "grasp", cold_part=cl_grasp_cold_val if bon_can_ail else 0.0)
+                                if o["engulfed"] and not o["grasp_exploded"]:
+                                    o_dead = o["hp"] <= 1e-9
+                                    o_frozen = bon_can_ail and o["cum_cold"] >= o["ail_th"]
+                                    if o_frozen and bon_has_ice_bite2:
+                                        ib_until_t = max(ib_until_t, now_t + 4.0)
+                                    if o_dead or o_frozen:
+                                        o["grasp_exploded"] = True
+                                        grasp_q.append(o)
+
+                # B. Non-self-chaining Herald death payoffs on enemies newly killed (strictly capped to living neighbors!)
+                if eff_herald_mode != "none":
+                    newly_dead = [e for e in _enemies if e["hp"] <= 1e-9 and not e["herald_processed"]]
+                    for dead_e in newly_dead:
+                        dead_e["herald_processed"] = True
+                        if eff_herald_mode == "ice" and herald_ice_hit > 0.0:
+                            # Herald of Ice shatters Chilled/Frozen enemies (requires cold damage dealt to this enemy)
+                            if dead_e["cum_cold"] >= 0.05 * dead_e["ail_th"]:
+                                for o in _enemies:
+                                    if o["hp"] <= 1e-9:
+                                        continue
+                                    if math.hypot(o["x"] - dead_e["x"], o["y"] - dead_e["y"]) <= r_hoi_m + 1e-9:
+                                        _apply_dmg(o, herald_ice_hit, "herald")
+                        elif eff_herald_mode == "ash" and hoa_overkill_frac_cl > 0.0 and dead_e["overkill"] > 0.0:
+                            hoa_ignite_dmg = dead_e["overkill"] * hoa_overkill_frac_cl * 0.80 * 0.75
+                            for o in _enemies:
+                                if o["hp"] <= 1e-9:
+                                    continue
+                                if math.hypot(o["x"] - dead_e["x"], o["y"] - dead_e["y"]) <= r_hoa_m + 1e-9:
+                                    _apply_dmg(o, hoa_ignite_dmg, "herald")
+                        elif eff_herald_mode == "thunder" and dead_e["shock_prob"] > 0.0:
+                            hot_bolts_rem = max(hot_bolts_rem, round(5.0 * dead_e["shock_prob"]))
+
+            # 3. Swing until ALL 10 enemies are dead OR `_MAX_PACK_SWINGS` reached (ZERO post-kill swings/sustain!)
+            for _sw_i in range(_MAX_PACK_SWINGS):
+                living = [e for e in enemies if e["hp"] > 1e-9]
+                if not living:
+                    break
+                # Target highest-HP living enemy (Pack Rare first on Ambush, then Magic/remaining stragglers)
+                tgt = max(living, key=lambda e: (e["hp"], -math.hypot(e["x"] - px_cur, e["y"] - py_cur)))
+                dist_to_tgt = math.hypot(tgt["x"] - px_cur, tgt["y"] - py_cur)
+                if not amb_pending and dist_to_tgt > _MELEE_REACH_M:
+                    step_dt = max(0.02, (dist_to_tgt - 0.90) / _PLAYER_BASE_MOVE_MPS)
+                    t_cur += step_dt
+                    _adv_m(t_cur)
+                    dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * step_dt)
+                    if shades_cur:
+                        shades_cur = [[s_r - step_dt, s_rd] for s_r, s_rd in shades_cur if s_r - step_dt > 1e-9]
+                px_cur, py_cur = tgt["x"], tgt["y"]
+
+                if eff_clear_mode == "blade_of_night" and bon_sp is not None:
+                    is_amb = amb_pending
+                    strike_dt = bon_dt_amb if is_amb else bon_dt_norm
+                    if not _spend_m(t_cur, bon_cost):
+                        if record_shared_ledgers:
+                            failed_casts["blade_of_night_clear"] += 1
+                        t_cur += strike_dt
+                        dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
+                        continue
+                    pack_swings += 1
+                    if record_shared_ledgers:
+                        paid_casts["blade_of_night_clear"] += 1
+                        mana_spend_by_skill["blade_of_night_clear"] += bon_cost
+                    if meas:
+                        m_mana_spend += bon_cost
+                    amb_pending = False
+                    ib_on = bon_has_ice_bite2 and (t_cur <= ib_until_t)
+                    if is_amb:
+                        amb_dm = 1.0 + 0.02 * (dark_cur * dark_eff_factor)
+                        dark_cur = 0.0
+                        n_hits = 2
+                        h_base = (bon_amb_1w_ib_base if ib_on else bon_amb_1w_base) * amb_dm
+                        c_base = (bon_amb_c_ib_base if ib_on else bon_amb_c_base) * amb_dm
+                        p_base = bon_amb_p_base * amb_dm
+                        l_base = bon_amb_l_base * amb_dm
+                        p_sw_pc = bon_pc_amb
+                        hit_rad = r_bon_amb_m
+                        if pack_i == 2:
+                            ambush_dmg_sample = 2.0 * h_base
+                            ambush_dark_sample = amb_dm
+                    else:
+                        n_hits = 1
+                        h_base = bon_norm_1_ib if ib_on else bon_norm_1
+                        c_base = bon_norm_c_ib if ib_on else bon_norm_c
+                        p_base = bon_norm_p
+                        l_base = bon_norm_l
+                        p_sw_pc = bon_pc_norm
+                        hit_rad = r_bon_norm_m
+
+                    in_range = [e for e in living if math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= hit_rad + 1e-9]
+                    if not in_range:
+                        in_range = [tgt]
+                    # Mana leech from actual landed physical hit (never post-kill!)
+                    if _has_mana_leech and p_base > 0.0 and clear_hit_chance > 1e-9:
+                        cl_landed_tot = h_base / clear_hit_chance
+                        cl_landed_phys = p_base / clear_hit_chance
+                        cl_eff_lp = leech_frac * clear_hit_chance
+                        for _ in range(n_hits):
+                            m_ledger.on_hit(
+                                t_cur,
+                                total_hit=cl_landed_tot,
+                                eligible_hit=cl_landed_phys,
+                                leech_pct_override=cl_eff_lp,
+                            )
+                    # Apply player swing to every living enemy within hit radius
+                    for e in in_range:
+                        e["engulfed"] = True
+                        for _ in range(n_hits):
+                            if e["hp"] <= 1e-9:
+                                break
+                            h_eff = (
+                                h_base * 1.50 if (bon_has_execute2 and e["hp"] <= 0.35 * e["max_hp"] + 1e-9) else h_base
+                            )
+                            _apply_dmg(e, h_eff, "primary", cold_part=c_base if bon_can_ail else 0.0)
+                            if bon_can_ail and l_base > 0.0:
+                                p_sh = mech.shock_chance(
+                                    l_base, e["ail_th"], max(0.1, 1.0 + agg["shock_chance_inc"] / 100.0)
+                                )
+                                e["shock_prob"] = 1.0 - (1.0 - e["shock_prob"]) * (1.0 - p_sh)
+                            if bon_can_ail and bon_has_ice_bite2 and e["cum_cold"] >= e["ail_th"]:
+                                ib_until_t = max(ib_until_t, t_cur + 4.0)
+                    # Herald of Thunder bolts hit currently-living target ONLY
+                    if eff_herald_mode == "thunder" and hot_bolts_rem > 0 and herald_thunder_hit > 0.0:
+                        alive_hot = [e for e in enemies if e["hp"] > 1e-9]
+                        if alive_hot:
+                            bolts_f = min(hot_bolts_rem, n_hits)
+                            hot_bolts_rem -= bolts_f
+                            for _ in range(bolts_f):
+                                alive_hot = [e for e in enemies if e["hp"] > 1e-9]
+                                if not alive_hot:
+                                    break
+                                _apply_dmg(max(alive_hot, key=lambda x: x["hp"]), herald_thunder_hit, "herald")
+                    rec_nc.append((t_cur, (1.0 - clear_hit_chance * p_sw_pc) ** n_hits))
+                    # Elemental Expression triggers on Melee Crit onto living enemies in `r_ee_m` (global AoE ONLY!)
+                    if use_ee:
+                        p_any_c = 1.0 - (1.0 - clear_hit_chance * p_sw_pc) ** n_hits
+                        _adv_m(t_cur)
+                        if ee_cost <= 0.0 or m_ledger.cur >= ee_cost - 1e-9:
+                            p_ee = step_ee_cooldown_prob(ee_ev_cur, t_cur, ee_cd_s, p_any_c)
+                            if p_ee > 0.0:
+                                ee_paid = True
+                                if ee_cost > 0.0:
+                                    ee_paid = _spend_m(t_cur, p_ee * ee_cost)
+                                    if ee_paid:
+                                        if record_shared_ledgers:
+                                            mana_spend_by_skill["elemental_expression_clear"] += p_ee * ee_cost
+                                        if meas:
+                                            m_mana_spend += p_ee * ee_cost
+                                if ee_paid:
+                                    if record_shared_ledgers:
+                                        paid_casts["elemental_expression_clear"] += 1
+                                    ee_dmg_e = p_ee * ee_clear_hit
+                                    for e in enemies:
+                                        if (
+                                            e["hp"] > 1e-9
+                                            and math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= r_ee_m + 1e-9
+                                        ):
+                                            _apply_dmg(e, ee_dmg_e, "ee")
+                                elif record_shared_ledgers:
+                                    failed_casts["elemental_expression_clear"] += 1
+                        else:
+                            if record_shared_ledgers:
+                                failed_casts["elemental_expression_clear"] += 1
+                            m_ledger.oom_events += 1
+                            m_ledger.min_pool = min(m_ledger.min_pool, m_ledger.cur)
+
+                    _resolve_earned_grasps_and_heralds(t_cur)
+                    t_cur += strike_dt
+                    dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
+                    if not any(e["hp"] > 1e-9 for e in enemies):
+                        break
+                else:
+                    is_amb = amb_pending
+                    is_final, n_hits, next_step = sa_combo_step(
+                        combo_step, is_ambush=is_amb, has_crescendo2=has_crescendo2
                     )
-                    cl_dark = 0.0
-                    cl_hit_1 = clear_hit_amb * cl_amb_ratio * anc_clear_mult
-                    cl_phys_1 = clear_phys_amb * cl_amb_ratio * anc_clear_mult
-                    cl_light_1 = clear_l_amb * cl_amb_ratio * anc_clear_mult
-                    p_sw_dmg = n_cl_hits * cl_hit_1
-                    p_sw_pc = clear_pc_amb
-                    if pack_i == 2:
-                        cl_ambush_dmg_sample = p_sw_dmg
-                else:
-                    cl_f_m = anc_clear_mult if is_cl_final else 1.0
-                    cl_hit_1 = clear_hit_norm * cl_f_m
-                    cl_phys_1 = clear_phys_norm * cl_f_m
-                    cl_light_1 = clear_l_norm * cl_f_m
-                    p_sw_dmg = n_cl_hits * cl_hit_1
-                    p_sw_pc = clear_pc_norm
-                # Credit physical Mana Leech per individual player hit in Clear too!
-                if _has_mana_leech and cl_phys_1 > 0.0 and clear_hit_chance > 1e-9:
-                    cl_landed_tot = cl_hit_1 / clear_hit_chance
-                    cl_landed_phys = cl_phys_1 / clear_hit_chance
-                    cl_eff_lp = leech_frac * clear_hit_chance
-                    for _ in range(n_cl_hits):
-                        cl_mana.on_hit(
-                            cl_t,
-                            total_hit=cl_landed_tot,
-                            eligible_hit=cl_landed_phys,
-                            leech_pct_override=cl_eff_lp,
+                    strike_dt = clear_sa_dt_nonfinal if (has_crescendo2 and not is_final) else clear_sa_dt_final
+                    if not _spend_m(t_cur, sa_cost):
+                        if record_shared_ledgers:
+                            failed_casts["shadow_assault_clear"] += 1
+                        combo_step = 0
+                        t_cur += strike_dt
+                        dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
+                        if shades_cur:
+                            shades_cur = [[s_r - strike_dt, s_rd] for s_r, s_rd in shades_cur if s_r - strike_dt > 1e-9]
+                        continue
+                    pack_swings += 1
+                    if record_shared_ledgers:
+                        paid_casts["shadow_assault_clear"] += 1
+                        mana_spend_by_skill["shadow_assault_clear"] += sa_cost
+                    if meas:
+                        m_mana_spend += sa_cost
+                    amb_pending = False
+                    combo_step = next_step
+                    if is_amb:
+                        amb_ratio = (1.0 + 0.02 * (dark_cur * dark_eff_factor) * dark_tort_dmg_scale) / max(
+                            1e-9, dark_more
                         )
-                if _sa_can_ailment and cl_light_1 > 0.0:
-                    p_sh_cl = mech.shock_chance(cl_light_1, cl_ail_th, max(0.1, 1.0 + agg["shock_chance_inc"] / 100.0))
-                    pack_shock_prob = 1.0 - (1.0 - pack_shock_prob) * ((1.0 - p_sh_cl) ** n_cl_hits)
-                # Herald of Thunder bolts trigger on subsequent Attack Hits after killing a Shocked enemy!
-                hot_sw_dmg = 0.0
-                if eff_herald_mode == "thunder" and cl_hot_bolts_rem > 0 and herald_thunder_hit > 0.0:
-                    bolts_fired = min(cl_hot_bolts_rem, n_cl_hits)
-                    cl_hot_bolts_rem -= bolts_fired
-                    hot_sw_dmg = bolts_fired * herald_thunder_hit
-                cl_recent_no_crit.append((cl_t, (1.0 - clear_hit_chance * p_sw_pc) ** n_cl_hits))
-                sh_sw_dmg = 0.0
-                if is_cl_final and shades_total > 0:
-                    if len(cl_shades) >= shades_total:
-                        cl_shades.pop(0)
-                    cl_shades.append([shade_dur, cl_t])
-                    n_cl_sh = 0
-                    for sh_e in cl_shades:
-                        if sh_e[1] <= cl_t + 1e-9:
-                            n_cl_sh += 1
-                            sh_e[1] = cl_t + clear_shade_dt
-                    sh_sw_dmg = 2.0 * n_cl_sh * clear_shade_hit
-                ee_sw_dmg = 0.0
-                if use_ee:
-                    p_cl_any_crit = 1.0 - (1.0 - clear_hit_chance * p_sw_pc) ** n_cl_hits
-                    _cl_advance(cl_t)
-                    if ee_cost <= 0.0 or cl_mana.cur >= ee_cost - 1e-9:
-                        p_cl_ee = step_ee_cooldown_prob(cl_ee_events, cl_t, ee_cd_s, p_cl_any_crit)
-                        if p_cl_ee > 0.0:
-                            ee_cl_paid = True
-                            if ee_cost > 0.0:
-                                ee_cl_paid = _cl_spend(cl_t, p_cl_ee * ee_cost)
-                                if ee_cl_paid:
-                                    mana_spend_by_skill["elemental_expression_clear"] += p_cl_ee * ee_cost
-                                    if pack_i >= 2:
-                                        cl_mana_spend_measure += p_cl_ee * ee_cost
-                            if ee_cl_paid:
-                                paid_casts["elemental_expression_clear"] += 1
-                                ee_sw_dmg = p_cl_ee * ee_clear_hit
-                            else:
-                                failed_casts["elemental_expression_clear"] += 1
+                        dark_cur = 0.0
+                        h_base = clear_hit_amb * amb_ratio * anc_clear_mult
+                        p_base = clear_phys_amb * amb_ratio * anc_clear_mult
+                        l_base = clear_l_amb * amb_ratio * anc_clear_mult
+                        c_base = clear_c_amb * amb_ratio * anc_clear_mult
+                        p_sw_pc = clear_pc_amb
+                        if pack_i == 2:
+                            ambush_dmg_sample = n_hits * h_base
                     else:
-                        failed_casts["elemental_expression_clear"] += 1
-                        cl_mana.oom_events += 1
-                        cl_mana.min_pool = min(cl_mana.min_pool, cl_mana.cur)
-                p_cov_dmg = p_sw_dmg * clear_sa_aoe_cov
-                sh_cov_dmg = sh_sw_dmg * clear_sa_aoe_cov
-                ee_cov_dmg = ee_sw_dmg * clear_global_aoe_cov
-                cl_primary_dmg_tot += p_cov_dmg
-                cl_shade_dmg_tot += sh_cov_dmg
-                cl_herald_dmg_tot += hot_sw_dmg
-                cl_ee_dmg_tot += ee_cov_dmg
-                cl_dmg_tot += p_cov_dmg + sh_cov_dmg + ee_cov_dmg + hot_sw_dmg
-                cl_t += strike_cl_dt
-                cl_dark = min(float(max_dark), cl_dark + 3.0 * _cl_p_recent_crit(cl_t) * strike_cl_dt)
-                cl_shades = [[s_r - strike_cl_dt, s_rd] for s_r, s_rd in cl_shades if s_r - strike_cl_dt > 1e-9]
-            # 4. Pack-kill Herald payoff (never self-chains; requires pack damage; scoped to global AoE, not SA supports!)
-            if pack_dealt_dmg:
-                if eff_herald_mode == "ice":
-                    h_cov_dmg = herald_ice_hit * clear_global_aoe_cov
-                    cl_herald_dmg_tot += h_cov_dmg
-                    cl_dmg_tot += h_cov_dmg
-                elif eff_herald_mode == "thunder":
-                    # 20Q Herald of Thunder: 3 base + 2 quality = 5 bolts loaded if enemy was Shocked (expected)
-                    cl_hot_bolts_rem = round(5.0 * pack_shock_prob)
-                elif eff_herald_mode == "ash":
-                    h_cov_dmg = herald_ash_hit * clear_global_aoe_cov
-                    cl_herald_dmg_tot += h_cov_dmg
-                    cl_dmg_tot += h_cov_dmg
-    _cl_advance(cl_t)
+                        f_m = anc_clear_mult if is_final else 1.0
+                        h_base = clear_hit_norm * f_m
+                        p_base = clear_phys_norm * f_m
+                        l_base = clear_l_norm * f_m
+                        c_base = clear_c_norm * f_m
+                        p_sw_pc = clear_pc_norm
+
+                    in_range = [e for e in living if math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= r_sa_m + 1e-9]
+                    if not in_range:
+                        in_range = [tgt]
+                    if _has_mana_leech and p_base > 0.0 and clear_hit_chance > 1e-9:
+                        cl_landed_tot = h_base / clear_hit_chance
+                        cl_landed_phys = p_base / clear_hit_chance
+                        cl_eff_lp = leech_frac * clear_hit_chance
+                        for _ in range(n_hits):
+                            m_ledger.on_hit(
+                                t_cur,
+                                total_hit=cl_landed_tot,
+                                eligible_hit=cl_landed_phys,
+                                leech_pct_override=cl_eff_lp,
+                            )
+                    for e in in_range:
+                        for _ in range(n_hits):
+                            if e["hp"] <= 1e-9:
+                                break
+                            _apply_dmg(e, h_base, "primary", cold_part=c_base if _sa_can_ailment else 0.0)
+                            if _sa_can_ailment and l_base > 0.0:
+                                p_sh = mech.shock_chance(
+                                    l_base, e["ail_th"], max(0.1, 1.0 + agg["shock_chance_inc"] / 100.0)
+                                )
+                                e["shock_prob"] = 1.0 - (1.0 - e["shock_prob"]) * (1.0 - p_sh)
+                    if eff_herald_mode == "thunder" and hot_bolts_rem > 0 and herald_thunder_hit > 0.0:
+                        alive_hot = [e for e in enemies if e["hp"] > 1e-9]
+                        if alive_hot:
+                            bolts_f = min(hot_bolts_rem, n_hits)
+                            hot_bolts_rem -= bolts_f
+                            for _ in range(bolts_f):
+                                alive_hot = [e for e in enemies if e["hp"] > 1e-9]
+                                if not alive_hot:
+                                    break
+                                _apply_dmg(max(alive_hot, key=lambda x: x["hp"]), herald_thunder_hit, "herald")
+                    rec_nc.append((t_cur, (1.0 - clear_hit_chance * p_sw_pc) ** n_hits))
+                    # Elemental Expression on Melee Crit onto currently-living enemies in `r_ee_m` (global AoE ONLY!)
+                    if use_ee:
+                        p_any_c = 1.0 - (1.0 - clear_hit_chance * p_sw_pc) ** n_hits
+                        _adv_m(t_cur)
+                        if ee_cost <= 0.0 or m_ledger.cur >= ee_cost - 1e-9:
+                            p_ee = step_ee_cooldown_prob(ee_ev_cur, t_cur, ee_cd_s, p_any_c)
+                            if p_ee > 0.0:
+                                ee_paid = True
+                                if ee_cost > 0.0:
+                                    ee_paid = _spend_m(t_cur, p_ee * ee_cost)
+                                    if ee_paid:
+                                        if record_shared_ledgers:
+                                            mana_spend_by_skill["elemental_expression_clear"] += p_ee * ee_cost
+                                        if meas:
+                                            m_mana_spend += p_ee * ee_cost
+                                if ee_paid:
+                                    if record_shared_ledgers:
+                                        paid_casts["elemental_expression_clear"] += 1
+                                    ee_dmg_e = p_ee * ee_clear_hit
+                                    for e in enemies:
+                                        if (
+                                            e["hp"] > 1e-9
+                                            and math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= r_ee_m + 1e-9
+                                        ):
+                                            _apply_dmg(e, ee_dmg_e, "ee")
+                                elif record_shared_ledgers:
+                                    failed_casts["elemental_expression_clear"] += 1
+                        else:
+                            if record_shared_ledgers:
+                                failed_casts["elemental_expression_clear"] += 1
+                            m_ledger.oom_events += 1
+                            m_ledger.min_pool = min(m_ledger.min_pool, m_ledger.cur)
+
+                    _resolve_earned_grasps_and_heralds(t_cur)
+
+                    # Spawn Shade on Final Strike; delayed Shade Dash echo fires ONLY if living enemies remain after player hit!
+                    echo_delay = min(_SHADE_ECHO_DELAY_S, 0.5 * strike_dt)
+                    if is_final and shades_total > 0:
+                        if len(shades_cur) >= shades_total:
+                            shades_cur.pop(0)
+                        shades_cur.append([shade_dur, t_cur])
+                        living_after_player = [e for e in enemies if e["hp"] > 1e-9]
+                        if not living_after_player:
+                            # Pack is already dead — ZERO Shade Dash echo damage/hits credited!
+                            if meas:
+                                m_shade_echoes_skipped_dead += 1
+                            t_cur += strike_dt
+                            dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
+                            shades_cur = [[s_r - strike_dt, s_rd] for s_r, s_rd in shades_cur if s_r - strike_dt > 1e-9]
+                            break
+                        # Advance to delayed echo timestamp (`t_cur + echo_delay`) and fire ready Shades on living targets
+                        t_echo = t_cur + echo_delay
+                        ready_shades = [sh_e for sh_e in shades_cur if sh_e[1] <= t_cur + 1e-9]
+                        for sh_e in ready_shades:
+                            living_sh = [e for e in enemies if e["hp"] > 1e-9]
+                            if not living_sh:
+                                break
+                            sh_e[1] = t_echo + clear_shade_dt
+                            if meas:
+                                m_shade_echoes_fired += 1
+                            sh_tgt = max(living_sh, key=lambda e: e["hp"])
+                            sh_in_r = [
+                                e
+                                for e in living_sh
+                                if math.hypot(e["x"] - sh_tgt["x"], e["y"] - sh_tgt["y"]) <= r_sa_m + 1e-9
+                            ]
+                            if not sh_in_r:
+                                sh_in_r = [sh_tgt]
+                            for e in sh_in_r:
+                                for _ in range(2):
+                                    if e["hp"] <= 1e-9:
+                                        break
+                                    _apply_dmg(e, clear_shade_hit, "shade")
+                        _resolve_earned_grasps_and_heralds(t_echo)
+                        if not any(e["hp"] > 1e-9 for e in enemies):
+                            # Echo finished the last enemy; player's own swing animation (`strike_dt`) still completes!
+                            finish_dt = max(strike_dt, echo_delay)
+                            t_cur += finish_dt
+                            dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * finish_dt)
+                            shades_cur = [[s_r - finish_dt, s_rd] for s_r, s_rd in shades_cur if s_r - finish_dt > 1e-9]
+                            break
+
+                    t_cur += strike_dt
+                    dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
+                    if shades_cur:
+                        shades_cur = [[s_r - strike_dt, s_rd] for s_r, s_rd in shades_cur if s_r - strike_dt > 1e-9]
+                    if not any(e["hp"] > 1e-9 for e in enemies):
+                        break
+
+            prev_remnants_dropped = pack_remnants_dropped
+            rem_hp = sum(e["hp"] for e in enemies)
+            cleared_hp_frac = max(0.0, min(1.0, 1.0 - rem_hp / max(1.0, _PACK_TOTAL_HP)))
+            pack_cleared = rem_hp <= 1e-6
+            pack_actual_t = max(1e-6, t_cur - pack_start_t)
+            pack_eff_t = pack_actual_t if pack_cleared else (pack_actual_t / max(0.05, cleared_hp_frac))
+            if meas:
+                m_actual_time += pack_actual_t
+                m_eff_time += pack_eff_t
+                m_swings_sum += pack_swings
+                if pack_cleared:
+                    m_packs_cleared += 1
+                m_surviving_hp_frac_sum += 1.0 - cleared_hp_frac
+
+        _adv_m(t_cur)
+        cap_tot = m_cap_primary + m_cap_shade + m_cap_grasp + m_cap_herald + m_cap_ee
+        raw_tot = m_raw_primary + m_raw_shade + m_raw_grasp + m_raw_herald + m_raw_ee
+        eff_dur = max(1e-6, m_eff_time)
+        act_dur = max(1e-6, m_actual_time)
+        return {
+            "t_end": t_cur,
+            "eff_dur": eff_dur,
+            "act_dur": act_dur,
+            "clear_dps": cap_tot / eff_dur,
+            "clear_primary_dps": m_cap_primary / eff_dur,
+            "clear_shade_dps": m_cap_shade / eff_dur,
+            "clear_grasp_dps": m_cap_grasp / eff_dur,
+            "clear_herald_dps": m_cap_herald / eff_dur,
+            "ee_clear_dps": m_cap_ee / eff_dur,
+            "raw_uncapped_clear_dps": raw_tot / act_dur,
+            "raw_uncapped_clear_primary_dps": m_raw_primary / act_dur,
+            "raw_uncapped_clear_shade_dps": m_raw_shade / act_dur,
+            "raw_uncapped_clear_grasp_dps": m_raw_grasp / act_dur,
+            "raw_uncapped_ee_clear_dps": m_raw_ee / act_dur,
+            "pack_ttk_s": round(eff_dur / 4.0, 3),
+            "pack_actual_time_s": round(act_dur / 4.0, 3),
+            "packs_cleared_frac": round(m_packs_cleared / 4.0, 3),
+            "surviving_hp_frac": round(m_surviving_hp_frac_sum / 4.0, 4),
+            "avg_swings_per_pack": round(m_swings_sum / 4.0, 2),
+            "mana_spend_s": round(m_mana_spend / act_dur, 1),
+            "earned_grasp_explosions_per_pack": round(m_earned_grasp_sum / 4.0, 2),
+            "grasp_overlap_hits_per_pack": round(m_grasp_overlap_hits_sum / 4.0, 2),
+            "remnants_collected_per_pack": round(m_remnants_collected_sum / 4.0, 2),
+            "shade_echoes_fired": m_shade_echoes_fired,
+            "shade_echoes_skipped_dead": m_shade_echoes_skipped_dead,
+            "ambush_dmg_sample": ambush_dmg_sample,
+            "ambush_dark_sample": ambush_dark_sample,
+        }
+
+    cl_std = _run_pack_ttk_clear_sim(1.00, record_shared_ledgers=True)
     clear_sustain_rep = cl_mana.report(min_pool_pct_gate=5.0)
     clear_sustain_ok = bool(clear_sustain_rep.is_sustainable and cl_mana.oom_events == 0)
-    clear_leech_mps = cl_mana.total_leech_effective / max(1e-6, cl_t)
-    cl_measure_dur = max(1e-6, cl_t - cl_t_measure_start)
-    ee_clear_dps = cl_ee_dmg_tot / cl_measure_dur
-    clear_primary_dps = cl_primary_dmg_tot / cl_measure_dur
-    clear_shade_dps = cl_shade_dmg_tot / cl_measure_dur
-    clear_grasp_dps = cl_grasp_dmg_tot / cl_measure_dur
-    clear_herald_dps = cl_herald_dmg_tot / cl_measure_dur
-    # `eff_ms_mult` ALREADY applies `flesh_less_mults["less_ms"]` to `clear_travel_dt` and `eff_ms_pct` — never multiply twice!
-    clear_dps = cl_dmg_tot / cl_measure_dur
-    clear_pack_time_s = round(cl_measure_dur / 4.0, 3)
-    clear_mana_spend_s = round(cl_mana_spend_measure / cl_measure_dur, 1)
-    clear_magic_hp_ref = 2.5 * cl_mon_life
-    clear_ambush_plus_grasp = cl_ambush_dmg_sample + cl_grasp_hit_val
-    clear_pack_oneshot_magic = bool(cl_ambush_dmg_sample >= clear_magic_hp_ref)
-    clear_pack_kill_ratio_magic = round(clear_ambush_plus_grasp / max(1.0, clear_magic_hp_ref), 2)
-    clear_grasp_radius_m = round(1.8 * math.sqrt(bon_aoe_mult), 2) if eff_clear_mode == "blade_of_night" else 0.0
+    clear_leech_mps = cl_mana.total_leech_effective / max(1e-6, float(cl_std["t_end"]))
+    clear_dps = float(cl_std["clear_dps"])
+    clear_primary_dps = float(cl_std["clear_primary_dps"])
+    clear_shade_dps = float(cl_std["clear_shade_dps"])
+    clear_grasp_dps = float(cl_std["clear_grasp_dps"])
+    clear_herald_dps = float(cl_std["clear_herald_dps"])
+    ee_clear_dps = float(cl_std["ee_clear_dps"])
+    clear_pack_time_s = float(cl_std["pack_ttk_s"])
+    clear_mana_spend_s = float(cl_std["mana_spend_s"])
+    cl_ambush_dmg_sample = float(cl_std["ambush_dmg_sample"])
+    cl_swings_per_pack = float(cl_std["avg_swings_per_pack"])
+    cl_darkness_remnants_per_pack = float(cl_std["remnants_collected_per_pack"])
+
+    # Geometry sensitivity (dense vs spread pack TTK) computed on detailed evaluations only (zero hot-loop overhead!)
+    pack_geometry_sensitivity: dict = {}
+    if detailed:
+        cl_dense = _run_pack_ttk_clear_sim(0.75, record_shared_ledgers=False)
+        cl_spread = _run_pack_ttk_clear_sim(1.45, record_shared_ledgers=False)
+        pack_geometry_sensitivity = {
+            "dense": {
+                "coord_scale": 0.75,
+                "pack_ttk_s": cl_dense["pack_ttk_s"],
+                "clear_dps": int(mech.lua_round(cl_dense["clear_dps"])),
+                "packs_cleared_frac": cl_dense["packs_cleared_frac"],
+                "avg_swings_per_pack": cl_dense["avg_swings_per_pack"],
+                "earned_grasp_explosions_per_pack": cl_dense["earned_grasp_explosions_per_pack"],
+                "grasp_overlap_hits_per_pack": cl_dense["grasp_overlap_hits_per_pack"],
+            },
+            "standard": {
+                "coord_scale": 1.00,
+                "pack_ttk_s": cl_std["pack_ttk_s"],
+                "clear_dps": int(mech.lua_round(cl_std["clear_dps"])),
+                "packs_cleared_frac": cl_std["packs_cleared_frac"],
+                "avg_swings_per_pack": cl_std["avg_swings_per_pack"],
+                "earned_grasp_explosions_per_pack": cl_std["earned_grasp_explosions_per_pack"],
+                "grasp_overlap_hits_per_pack": cl_std["grasp_overlap_hits_per_pack"],
+            },
+            "spread": {
+                "coord_scale": 1.45,
+                "pack_ttk_s": cl_spread["pack_ttk_s"],
+                "clear_dps": int(mech.lua_round(cl_spread["clear_dps"])),
+                "packs_cleared_frac": cl_spread["packs_cleared_frac"],
+                "avg_swings_per_pack": cl_spread["avg_swings_per_pack"],
+                "earned_grasp_explosions_per_pack": cl_spread["earned_grasp_explosions_per_pack"],
+                "grasp_overlap_hits_per_pack": cl_spread["grasp_overlap_hits_per_pack"],
+            },
+        }
+
+    # Separate discrete Ambush 1-shot probabilities from expected Ambush damage!
+    if eff_clear_mode == "blade_of_night" and bon_sp is not None:
+        amb_dm_s = float(cl_std["ambush_dark_sample"])
+        cl_oneshot_white_prob = _discrete_2dw_exceed_prob(
+            clear_hit_chance, bon_pc_amb, bon_amb_1w_nc_base * amb_dm_s, bon_amb_1w_cr_base * amb_dm_s, cl_mon_life
+        )
+        cl_oneshot_magic_prob = _discrete_2dw_exceed_prob(
+            clear_hit_chance,
+            bon_pc_amb,
+            bon_amb_1w_nc_base * amb_dm_s,
+            bon_amb_1w_cr_base * amb_dm_s,
+            clear_magic_hp_ref,
+        )
+    else:
+        sa_amb_1w_exp = cl_ambush_dmg_sample / 2.0
+        sa_cdm_amb = (cdb_clear_amb + sa_cdb_bonus) / 100.0
+        sa_amb_cm = 1.0 + clear_pc_amb * sa_cdm_amb
+        sa_amb_1w_nc = (sa_amb_1w_exp / max(1e-9, clear_hit_chance)) / max(1e-9, sa_amb_cm)
+        sa_amb_1w_cr = sa_amb_1w_nc * (1.0 + sa_cdm_amb)
+        cl_oneshot_white_prob = _discrete_2dw_exceed_prob(
+            clear_hit_chance, clear_pc_amb, sa_amb_1w_nc, sa_amb_1w_cr, cl_mon_life
+        )
+        cl_oneshot_magic_prob = _discrete_2dw_exceed_prob(
+            clear_hit_chance, clear_pc_amb, sa_amb_1w_nc, sa_amb_1w_cr, clear_magic_hp_ref
+        )
+    clear_grasp_trigger_prob = (
+        round(min(1.0, float(cl_std["earned_grasp_explosions_per_pack"]) / 10.0), 3)
+        if eff_clear_mode == "blade_of_night"
+        else 0.0
+    )
+    clear_remnant_collection_prob = (
+        round(min(1.0, cl_darkness_remnants_per_pack / _REMNANT_MAX_COLLECT_PER_PACK), 3)
+        if eff_clear_mode == "blade_of_night"
+        else 0.0
+    )
+    cl_pack_kill_white_prob = float(cl_std["packs_cleared_frac"])
+    cl_pack_kill_magic_prob = float(cl_std["packs_cleared_frac"])
+    clear_pack_oneshot_magic = bool(cl_oneshot_magic_prob >= 0.50)
+    clear_pack_kill_ratio_magic = round(cl_ambush_dmg_sample / max(1.0, clear_magic_hp_ref), 2)
+    clear_grasp_radius_m = round(r_grasp_m, 2) if eff_clear_mode == "blade_of_night" else 0.0
+    # Transparent Pack-TTK mapping score: combines pack clear speed (`_PACK_TOTAL_HP / pack_ttk_s`),
+    # clear completion reliability, and spread-pack coverage stability (no uncapped overkill credit!).
+    _spread_ttk = (
+        float(pack_geometry_sensitivity["spread"]["pack_ttk_s"]) if pack_geometry_sensitivity else clear_pack_time_s
+    )
+    clear_mapping_pack_score = round(
+        100.0 * float(cl_std["packs_cleared_frac"]) * (2.0 / max(0.25, 0.70 * clear_pack_time_s + 0.30 * _spread_ttk)),
+        2,
+    )
 
     # Combat Evasion & EHP (incorporating Agile Succession, Escape Strategy / Careful Consideration, + Blind; additive slot EV!)
     agile_rec_u = up_acc["agile_rec"] / ss_dur if not _skip_uptimes else 1.0
@@ -7399,14 +7921,54 @@ def eval_v7_build(
             "clear_grasp_dps": int(mech.lua_round(clear_grasp_dps)),
             "clear_herald_dps": int(mech.lua_round(clear_herald_dps)),
             "ee_clear_dps": int(mech.lua_round(ee_clear_dps)),
+            "ee_clear_hit": int(mech.lua_round(ee_clear_hit)),
+            "ee_clear_radius_m": round(r_ee_m, 2),
+            "raw_uncapped_clear_dps": int(mech.lua_round(cl_std["raw_uncapped_clear_dps"])),
+            "raw_uncapped_clear_primary_dps": int(mech.lua_round(cl_std["raw_uncapped_clear_primary_dps"])),
+            "raw_uncapped_clear_shade_dps": int(mech.lua_round(cl_std["raw_uncapped_clear_shade_dps"])),
+            "raw_uncapped_clear_grasp_dps": int(mech.lua_round(cl_std["raw_uncapped_clear_grasp_dps"])),
+            "raw_uncapped_ee_clear_dps": int(mech.lua_round(cl_std["raw_uncapped_ee_clear_dps"])),
             "clear_ambush_dmg": int(mech.lua_round(cl_ambush_dmg_sample)),
+            "clear_expected_ambush_dmg": int(mech.lua_round(cl_ambush_dmg_sample)),
             "clear_grasp_hit": int(mech.lua_round(cl_grasp_hit_val)),
+            "clear_grasp_trigger_prob": clear_grasp_trigger_prob,
+            "clear_earned_grasp_explosions_per_pack": cl_std["earned_grasp_explosions_per_pack"],
+            "clear_grasp_overlap_hits_per_pack": cl_std["grasp_overlap_hits_per_pack"],
+            "clear_remnant_collection_prob": clear_remnant_collection_prob,
+            "clear_shade_echoes_fired": cl_std["shade_echoes_fired"],
+            "clear_shade_echoes_skipped_dead": cl_std["shade_echoes_skipped_dead"],
             "clear_swings_per_pack": cl_swings_per_pack,
             "clear_pack_time_s": clear_pack_time_s,
+            "clear_pack_ttk_s": clear_pack_time_s,
+            "clear_pack_actual_time_s": cl_std["pack_actual_time_s"],
+            "clear_packs_cleared_frac": cl_std["packs_cleared_frac"],
+            "clear_surviving_hp_frac": cl_std["surviving_hp_frac"],
             "clear_mana_spend_s": clear_mana_spend_s,
             "clear_darkness_remnants_per_pack": cl_darkness_remnants_per_pack,
+            "clear_oneshot_white_prob": round(cl_oneshot_white_prob, 3),
+            "clear_oneshot_magic_prob": round(cl_oneshot_magic_prob, 3),
+            "clear_pack_kill_white_prob": round(cl_pack_kill_white_prob, 3),
+            "clear_pack_kill_magic_prob": round(cl_pack_kill_magic_prob, 3),
             "clear_oneshot_lv82_magic": clear_pack_oneshot_magic,
             "clear_lv82_magic_kill_ratio": clear_pack_kill_ratio_magic,
+            "clear_rare_pack_dps": int(mech.lua_round(clear_dps)),
+            "clear_mapping_pack_score": clear_mapping_pack_score,
+            "pack_geometry_sensitivity": pack_geometry_sensitivity,
+            "mapping_score_assumptions": {
+                "pack_composition": "1 Rare (12x) + 2 Magic (2.5x) + 7 White (1x) = 24.0x Lv82 monster life",
+                "pack_total_hp_ref": int(mech.lua_round(_PACK_TOTAL_HP)),
+                "white_hp_ref": int(mech.lua_round(cl_mon_life)),
+                "magic_hp_ref": int(mech.lua_round(clear_magic_hp_ref)),
+                "rare_hp_ref": int(mech.lua_round(clear_rare_hp_ref)),
+                "damage_capped_to_remaining_hp": True,
+                "post_kill_procs_or_sustain_credited": False,
+                "shade_echo_delay_s": _SHADE_ECHO_DELAY_S,
+                "remnant_conservative_pickup_rate": _REMNANT_CONSERVATIVE_PICKUP_RATE,
+                "remnant_max_collect_per_pack": _REMNANT_MAX_COLLECT_PER_PACK,
+                "grasp_trigger_rule": "per_engulfed_enemy_on_death_or_freeze_explicit_1.8m_overlap",
+                "oneshot_gate": "discrete_2dw_prob >= 0.50",
+                "score_formula": "100 * packs_cleared_frac * (2.0 / (0.70 * standard_ttk_s + 0.30 * spread_ttk_s))",
+            },
             "herald_mode": eff_herald_mode,
             "herald_ice_hit": herald_ice_hit,
             "herald_thunder_hit": herald_thunder_hit,
@@ -7433,7 +7995,11 @@ def eval_v7_build(
             "boss_opener": "Whispers of the Damned -> Eclipse"
             + (" + Unbound Avatar" if use_unbound else "")
             + " -> Shadow Assault spam",
-            "boss_recurring": "Shadow Assault 3-step combo + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory",
+            "boss_recurring": (
+                "Shadow Assault 4-strike combo (Crescendo II: 2 normal + 2 Final Strikes) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory"
+                if has_crescendo2
+                else "Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD during Recharge -> Whispers + Eclipse at 100 Glory"
+            ),
             "automatic_triggers": [
                 *(
                     ("Grasp of Darkness (on Blade of Night hit/kill/Freeze)",)

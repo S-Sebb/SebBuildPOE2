@@ -72,3 +72,30 @@ def test_affordable_early_fifth_link_is_eligible_when_mid_keeps_it():
     assert candidate["within_budget_gate"]
     assert candidate["eligible_for_selection"]
     assert candidate["progression_exclusion"] is None
+
+
+def test_invoker_benchmark_enforces_clear_architecture_dominance(monkeypatch):
+    import pytest
+
+    from sebbuild_poe2 import benchmark
+    from sebbuild_poe2.invoker import optimizer as inv
+
+    pack = json.loads(paths.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    late = dict(pack["late"])
+    orig_fn = inv.evaluate_stage_clear_architecture_comparison
+
+    def _fake_beaten_clear_comp(tier, rec, *, travel_map=None):
+        res = orig_fn(tier, rec, travel_map=travel_map)
+        res["best_eligible_overall"] = {
+            "architecture": "blade_of_night_clear_plus_sa_concentrated_area",
+            "eligible_for_selection": True,
+            "score_delta": 2.5,
+            "bon_supports": ["Magnified Area II", "Close Combat II"],
+            "bon_quality": 0,
+            "sa_supports": list(rec.get("supports_list") or ()),
+        }
+        return res
+
+    monkeypatch.setattr(inv, "evaluate_stage_clear_architecture_comparison", _fake_beaten_clear_comp)
+    with pytest.raises(ValueError, match="eligible clear architecture"):
+        benchmark._refresh(("invoker", "late", late, len(pack["mid"]["supports_list"])))

@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger Early Endgame",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e4dd",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice + Elemental Conflux.\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault. Weave Shroud while recharging.\n\n<rgb(110, 195, 255)>{Note:} Lv75 Early Endgame (Act 6 -> Early: 10 travel flips). Ascendancy: I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies + Lead me through Grace. Anoint: Ancient Aegis.",
+  "link": "https://poe.ninja/poe2/pob/2e585",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Herald of Ice + Elemental Conflux.\n<orange>{Boss:} Whispers of the Damned -> Unbound Avatar -> Eclipse -> hold Shadow Assault. Weave Shroud while recharging.\n\n<rgb(110, 195, 255)>{Note:} Lv75 Early Endgame (Act 6 -> Early: 10 travel flips). Ascendancy: I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies + Lead me through Grace. Anoint: Stormkeeper.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -47,7 +47,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence64",
@@ -171,7 +171,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed46",
@@ -201,7 +201,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -209,7 +209,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "monkchakra2_",
@@ -227,14 +227,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "melee38",
+      "id": "evasion_and_energy_shield16",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals38_",
+      "id": "melee38",
       "level_interval": [
         1,
         100
@@ -303,7 +303,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity5",
@@ -319,7 +319,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity40",
@@ -1054,7 +1054,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Starter Tiara (Kamasan Tiara, Req Lv75): Augments: Greater Iron Rune (EV/ES) | +46 to maximum Energy Shield | 76% increased Energy Shield | +132 to maximum Life | 28% increased Critical Hit Chance | +35% to Lightning Resistance | +19% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Starter Tiara (Kamasan Tiara, Req Lv75): Augments: Greater Iron Rune (EV/ES) | +46 to maximum Energy Shield | 88% increased Energy Shield | +132 to maximum Life | 22% increased Critical Hit Chance | +35% to Lightning Resistance | +19% to Chaos Resistance"
     },
     {
       "inventory_id": "Gloves1",
@@ -1084,7 +1084,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Starter Amber Pendant (Amber Amulet, Req Lv8): +14 to Strength | Anoint: Ancient Aegis | +92 to maximum Life | +66 to maximum Energy Shield | 36% increased maximum Energy Shield | +2 to Level of all Melee Skills | +13% to all Elemental Resistances | 49% increased Mana Regeneration Rate"
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Starter Amber Pendant (Amber Amulet, Req Lv8): +14 to Strength | Anoint: Stormkeeper | +92 to maximum Life | +66 to maximum Energy Shield | 36% increased maximum Energy Shield | +2 to Level of all Melee Skills | +13% to all Elemental Resistances | 49% increased Mana Regeneration Rate"
     },
     {
       "inventory_id": "Ring1",

@@ -1194,16 +1194,12 @@ def test_r1_crescendo2_per_strike_as_and_mana_timing() -> None:
         ],
     )
     assert r_cresc is not None and r_ctrl is not None
-    # Crescendo II adds 4th pack swing AND +25% inc AS on non-Final Strikes -> strictly more Clear paid casts & Clear mana spend!
-    assert (
-        r_cresc["sustain"]["paid_casts"]["shadow_assault_clear"]
-        > r_ctrl["sustain"]["paid_casts"]["shadow_assault_clear"]
-    )
-    assert (
-        r_cresc["sustain"]["mana_spend_by_skill"]["shadow_assault_clear"]
-        > r_ctrl["sustain"]["mana_spend_by_skill"]["shadow_assault_clear"]
-    )
+    # Under honest Pack-TTK, Crescendo II accelerates non-Final strikes (+25% inc AS) & 4-strike combo ->
+    # faster pack clear / stops swinging once pack dies (no forced post-kill swings!), and reports 4-strike rotation prose!
+    assert r_cresc["clearing"]["clear_pack_ttk_s"] <= r_ctrl["clearing"]["clear_pack_ttk_s"]
     assert r_cresc["clearing"]["clear_dps"] != r_ctrl["clearing"]["clear_dps"]
+    assert "4-strike combo" in r_cresc["rotation_summary"]["boss_recurring"]
+    assert "3-strike combo" in r_ctrl["rotation_summary"]["boss_recurring"]
 
     # Campaign Act 6 Boss & Clear: Crescendo II accelerates non-Final strikes (higher paid_casts in 25s boss window!)
     act6_nodes = baseline["campaign_nodes"]["6"]
@@ -1407,8 +1403,9 @@ def test_r1_single_count_skill_scoped_aoe_in_clear() -> None:
     cl_dps = float(r_conc["clearing"]["clear_dps"])
     expected_clear_score = math.log1p(max(0.0, cl_dps * (1.0 + 0.004 * max(0.0, eff_ms))) / 100_000.0) * 65.0
     assert abs(float(r_conc["clearing"]["clear_score"]) - expected_clear_score) < 0.05
-    # 2. SA-only Concentrated Area must NOT reduce Elemental Expression Clear DPS!
-    assert abs(float(r_conc["clearing"]["ee_clear_dps"]) - float(r_exec["clearing"]["ee_clear_dps"])) < 1.0
+    # 2. SA-only Concentrated Area must NOT reduce Elemental Expression per-hit damage or global AoE radius!
+    assert abs(float(r_conc["clearing"]["ee_clear_hit"]) - float(r_exec["clearing"]["ee_clear_hit"])) < 1.0
+    assert abs(float(r_conc["clearing"]["ee_clear_radius_m"]) - float(r_exec["clearing"]["ee_clear_radius_m"])) < 1e-6
 
 
 def test_r1_early_to_mid_asc_respec_accounting_and_tag_reconciliation() -> None:
@@ -1626,8 +1623,9 @@ def test_r2_vorana_aoe_strictly_scoped_to_shadow_assault_not_ee_or_heralds() -> 
     assert r_vor is not None and r_ctrl is not None
     # Vorana's Siege adds exact +35% inc AoE to Shadow Assault
     assert abs((float(r_vor["clearing"]["aoe_inc_pct"]) - float(r_ctrl["clearing"]["aoe_inc_pct"])) - 35.0) < 0.2
-    # Vorana's Siege MUST NOT inflate unrelated Elemental Expression Clear DPS or Herald of Ice hit!
-    assert abs(float(r_vor["clearing"]["ee_clear_dps"]) - float(r_ctrl["clearing"]["ee_clear_dps"])) < 1.0
+    # Vorana's Siege MUST NOT inflate unrelated Elemental Expression per-hit damage/radius or Herald of Ice hit!
+    assert abs(float(r_vor["clearing"]["ee_clear_hit"]) - float(r_ctrl["clearing"]["ee_clear_hit"])) < 1.0
+    assert abs(float(r_vor["clearing"]["ee_clear_radius_m"]) - float(r_ctrl["clearing"]["ee_clear_radius_m"])) < 1e-6
     assert abs(float(r_vor["clearing"]["herald_ice_hit"]) - float(r_ctrl["clearing"]["herald_ice_hit"])) < 1.0
 
 
@@ -1845,15 +1843,28 @@ def test_blade_of_night_clear_mechanics_conc_area_gate_and_export_parity():
 
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
     chase = dict(doc["chase"])
+    sa_wide_sups = [
+        "Vorana's Siege" if s == "Concentrated Area" else s
+        for s in (chase.get("supports_list") or chase.get("sa_supports_override") or ())
+    ]
+    chase_sa = dict(
+        chase,
+        clear_skill_mode="shadow_assault",
+        bon_supports_override=None,
+        bon_supports=[],
+        bon_quality=0,
+        sa_supports_override=sa_wide_sups,
+        supports_list=sa_wide_sups,
+    )
 
     # Under default Shadow Assault clear, Concentrated Area MUST remain ineligible for selection
-    bench_sa = opt.evaluate_stage_ladder_support_benchmark("chase", chase, travel_map=chase.get("travel_map"))
+    bench_sa = opt.evaluate_stage_ladder_support_benchmark("chase", chase_sa, travel_map=None)
     conc_rows_sa = [row for row in bench_sa["candidates"] if row.get("uses_concentrated_area")]
     assert conc_rows_sa and all(not row["eligible_for_selection"] for row in conc_rows_sa)
     assert all(row["coverage_policy"] == "optional_stationary_boss_swap_only" for row in conc_rows_sa)
 
     # Under Blade of Night clear + Concentrated Area on Shadow Assault:
-    conc_sups = ["Concentrated Area" if s == "Vorana's Siege" else s for s in chase["supports_list"]]
+    conc_sups = ["Concentrated Area" if s == "Vorana's Siege" else s for s in sa_wide_sups]
     if "Concentrated Area" not in conc_sups:
         conc_sups[-1] = "Concentrated Area"
     chase_bon = dict(
@@ -1895,14 +1906,15 @@ def test_blade_of_night_clear_mechanics_conc_area_gate_and_export_parity():
     bon_entries = [e for e in sbar_bon if e[0] == "Blade of Night"]
     assert len(bon_entries) == 1 and "Magnified Area II" in bon_entries[0][1]
     chase_bon_same_sa = dict(
-        chase,
+        chase_sa,
         clear_skill_mode="blade_of_night",
         bon_supports_override=["Magnified Area II"],
         bon_quality=20,
     )
+    r_sa_only = opt._eval_endgame_record_on_tmap(chase_sa, "chase", travel_map=None)
     r_bon_same = opt._eval_endgame_record_on_tmap(chase_bon_same_sa, "chase", travel_map=None)
-    assert r_bon_same is not None
-    aud_sa = inv_b.audit_stage_budget_from_record("chase", chase, travel_map=chase.get("travel_map"))
+    assert r_sa_only is not None and r_bon_same is not None
+    aud_sa = inv_b.audit_stage_budget_from_record("chase", chase_sa, res_stage=r_sa_only)
     aud_bon_same = inv_b.audit_stage_budget_from_record("chase", chase_bon_same_sa, res_stage=r_bon_same)
     # Exporting Blade of Night on identical SA supports MUST price the extra Lv20 skill gem + supports + GCPs (> 2.0 Div)
     assert aud_bon_same["verified_total_div"] > aud_sa["verified_total_div"] + 2.0
@@ -1974,3 +1986,182 @@ def test_sa_level_scales_above_35_with_prism_of_belief_and_5socket_jewel_diversi
     assert r_base_s is not None and r_prism_s is not None
     assert r_prism_s["sustain"]["oom_events"] == 0
     assert r_prism_s["offense"]["sustained_boss_dps"] > r_base_s["offense"]["sustained_boss_dps"]
+
+
+def test_r1_pack_ttk_overkill_cap_delayed_shade_echo_and_surviving_pack_honesty(monkeypatch):
+    """R1 Pack-TTK invariants: zero overkill inflation, zero Shade echo on dead packs, honest surviving pack penalty."""
+    import copy
+    import json
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    chase = dict(doc["chase"])
+    sa_wide_sups = [
+        "Vorana's Siege" if s == "Concentrated Area" else s
+        for s in (chase.get("supports_list") or chase.get("sa_supports_override") or ())
+    ]
+    chase_sa = dict(
+        chase,
+        clear_skill_mode="shadow_assault",
+        bon_supports_override=None,
+        bon_supports=[],
+        bon_quality=0,
+        sa_supports_override=sa_wide_sups,
+        supports_list=sa_wide_sups,
+    )
+    r_base = opt._eval_endgame_record_on_tmap(chase_sa, "chase", travel_map=None, detailed=True)
+    assert r_base is not None
+    cl_base = r_base["clearing"]
+    # 1. When Chase SA 1-shots the entire pack on Swing 1, delayed Shade Dash echoes MUST NOT fire on dead targets!
+    assert cl_base["clear_packs_cleared_frac"] == 1.0
+    assert cl_base["clear_shade_echoes_skipped_dead"] > 0
+    assert cl_base["clear_shade_echoes_fired"] == 0
+    assert cl_base["clear_shade_dps"] == 0
+
+    # 2. Overkill cap: inflating weapon flat damage 10x after already 1-shotting the pack MUST NOT increase clear_dps,
+    #    while diagnostic raw_uncapped_clear_dps grows cleanly!
+    orig_get_gear = v7sim._get_v7_gear
+
+    def _scaled_gear(scale: float):
+        def _fn(*args, **kwargs):
+            g_mod = copy.deepcopy(orig_get_gear(*args, **kwargs))
+            for slot in ("mh", "oh"):
+                if slot in g_mod and isinstance(g_mod[slot], dict):
+                    for dt in ("phys", "cold", "fire", "light"):
+                        if dt in g_mod[slot]:
+                            lo, hi = g_mod[slot][dt]
+                            g_mod[slot][dt] = (lo * scale, hi * scale)
+            if "g" in g_mod and isinstance(g_mod["g"], dict):
+                for gk in ("glob_phys", "glob_cold", "glob_fire", "glob_light", "glob_chaos"):
+                    if gk in g_mod["g"]:
+                        lo, hi = g_mod["g"][gk]
+                        g_mod["g"][gk] = (lo * scale, hi * scale)
+            return g_mod
+
+        return _fn
+
+    monkeypatch.setattr(v7sim, "_get_v7_gear", _scaled_gear(10.0))
+    r_10x = opt._eval_endgame_record_on_tmap(chase_sa, "chase", travel_map=None, detailed=True)
+    assert r_10x is not None
+    assert r_10x["clearing"]["clear_dps"] == cl_base["clear_dps"]
+    assert r_10x["clearing"]["clear_pack_ttk_s"] == cl_base["clear_pack_ttk_s"]
+    assert r_10x["clearing"]["raw_uncapped_clear_dps"] > cl_base["raw_uncapped_clear_dps"] * 5.0
+    assert r_10x["clearing"]["clear_shade_dps"] == 0
+
+    # 3. Surviving pack honesty + delayed Shade echoes on living Rare: nerfing damage to 0.2% causes surviving packs
+    #    (NO free kills: packs_cleared_frac < 1.0, surviving_hp_frac > 0.0) AND Shade echoes fire ONLY on living mobs!
+    monkeypatch.setattr(v7sim, "_get_v7_gear", _scaled_gear(0.002))
+    r_weak = opt._eval_endgame_record_on_tmap(chase_sa, "chase", travel_map=None, detailed=True)
+    assert r_weak is not None
+    cl_w = r_weak["clearing"]
+    assert cl_w["clear_packs_cleared_frac"] < 1.0
+    assert cl_w["clear_surviving_hp_frac"] > 0.0
+    assert cl_w["clear_shade_echoes_fired"] > 0
+    assert cl_w["clear_shade_dps"] > 0
+    assert cl_w["clear_dps"] < cl_base["clear_dps"] * 0.1
+
+
+def test_r1_bon_earned_per_target_grasp_overlap_and_conservative_remnants(monkeypatch):
+    """R1 Blade of Night: Grasp explodes ONLY on death/Freeze with explicit 1.8m overlap & conservative Remnant cap."""
+    import copy
+    import json
+
+    # Legal expanded BoN supports validate cleanly against Blade_of_Night.txt P1 table
+    for bon_sups in (
+        ["Magnified Area II", "Close Combat II", "Rapid Attacks II"],
+        ["Magnified Area II", "Elemental Armament II", "Elemental Focus", "Efficiency II"],
+        ["Magnified Area II", "Cold Attunement", "Execute II", "Momentum"],
+        ["Magnified Area II", "Embitter", "Ice Bite II", "Efficiency II"],
+    ):
+        prof = v7sim.build_bon_support_profile(bon_sups, tier="chase")
+        assert prof["supports"] == bon_sups
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    late = dict(doc["late"])
+    sa_sups = list(late.get("supports_list") or late.get("sa_supports_override") or ())
+    late_bon = dict(
+        late,
+        clear_skill_mode="blade_of_night",
+        bon_supports_override=["Magnified Area II", "Elemental Focus", "Efficiency II"],
+        bon_quality=0,
+        sa_supports_override=sa_sups,
+        supports_list=sa_sups,
+    )
+    r_ok = opt._eval_endgame_record_on_tmap(late_bon, "late", travel_map=None, detailed=True)
+    assert r_ok is not None
+    cl_ok = r_ok["clearing"]
+    # Earned Grasp explosions happen on killed mobs; conservative Remnants capped at <= 2.0/pack; dense TTK <= spread TTK
+    assert cl_ok["clear_earned_grasp_explosions_per_pack"] > 0.0
+    assert cl_ok["clear_darkness_remnants_per_pack"] <= 2.0
+    pg = cl_ok["pack_geometry_sensitivity"]
+    assert pg["dense"]["pack_ttk_s"] <= pg["spread"]["pack_ttk_s"]
+    assert pg["dense"]["clear_dps"] >= pg["spread"]["clear_dps"]
+
+    # Nerf weapon damage so NO enemy dies and Elemental Focus prevents Freeze -> ZERO Grasp explosions & ZERO Remnants!
+    orig_get_gear = v7sim._get_v7_gear
+
+    def _tiny_gear(*args, **kwargs):
+        g_mod = copy.deepcopy(orig_get_gear(*args, **kwargs))
+        for slot in ("mh", "oh"):
+            if slot in g_mod and isinstance(g_mod[slot], dict):
+                for dt in ("phys", "cold", "fire", "light"):
+                    if dt in g_mod[slot]:
+                        lo, hi = g_mod[slot][dt]
+                        g_mod[slot][dt] = (lo * 0.002, hi * 0.002)
+        if "g" in g_mod and isinstance(g_mod["g"], dict):
+            for gk in ("glob_phys", "glob_cold", "glob_fire", "glob_light", "glob_chaos"):
+                if gk in g_mod["g"]:
+                    lo, hi = g_mod["g"][gk]
+                    g_mod["g"][gk] = (lo * 0.002, hi * 0.002)
+        return g_mod
+
+    monkeypatch.setattr(v7sim, "_get_v7_gear", _tiny_gear)
+    r_zero = opt._eval_endgame_record_on_tmap(late_bon, "late", travel_map=None, detailed=True)
+    assert r_zero is not None
+    cl_z = r_zero["clearing"]
+    assert cl_z["clear_earned_grasp_explosions_per_pack"] == 0.0
+    assert cl_z["clear_grasp_dps"] == 0
+    assert cl_z["clear_darkness_remnants_per_pack"] == 0.0
+
+
+def test_r1_complete_gameplay_dedup_phase_c_diversity_and_default_incumbent_retention():
+    """R1 dedup/retention: full gameplay-input dedup keeps distinct loadouts on same tree; main defaults retain=True."""
+    import inspect
+    import json
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    late = dict(doc["late"])
+    late_diff_rune = dict(late, rune_profile="budget_ele" if late.get("rune_profile") != "budget_ele" else "default")
+    late_diff_mode = dict(late, clear_skill_mode="blade_of_night", bon_supports=["Magnified Area II"], bon_quality=0)
+    k0 = opt._endgame_loadout_dedup_key(late, "late")
+    k1 = opt._endgame_loadout_dedup_key(late_diff_rune, "late")
+    k2 = opt._endgame_loadout_dedup_key(late_diff_mode, "late")
+    assert len({k0, k1, k2}) == 3, "Distinct gameplay loadouts on the same tree MUST NOT collide in dedup!"
+
+    # Production default for optimizer.main() must retain eligible incumbents by default
+    sig = inspect.signature(opt.main)
+    assert sig.parameters["retain_incumbent"].default is True
+
+    # _derive_canonical_winner_tag must NEVER leave 'best_nograce' on a Grace build
+    early_grace = dict(doc["early"])
+    if early_grace.get("asc_overrides", {}).get("use_grace"):
+        tag = opt._derive_canonical_winner_tag(early_grace, fallback_tag="best_nograce")
+        assert "nograce" not in tag
+
+    # _select_diverse_phase_c_candidates preserves affordable and distinct-architecture rows before truncation
+    synth_rows = [
+        {
+            "score": 500.0 - i,
+            "n_sockets": 4 if i < 15 else 2,
+            "total_price_div": 30.0 if i < 15 else 2.5,
+            "cfg": {
+                "asc_key": "asc_a" if i < 15 else "asc_b",
+                "amulet_mode": "hinekora" if i < 15 else "amber",
+            },
+        }
+        for i in range(20)
+    ]
+    picked = opt._select_diverse_phase_c_candidates("late", synth_rows, limit=12)
+    assert len(picked) == 12
+    assert any(r["cfg"]["asc_key"] == "asc_b" for r in picked)
+    assert any(r["n_sockets"] == 2 for r in picked)
+    assert any(r["total_price_div"] == 2.5 for r in picked)
