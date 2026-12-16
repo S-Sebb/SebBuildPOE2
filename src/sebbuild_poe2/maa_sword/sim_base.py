@@ -147,6 +147,7 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "inc_chaos",
     "inc_generic_dmg",
     "inc_dmg_while_herald",
+    "inc_phys_while_herald_of_blood",
     "inc_channel_dmg",
     "inc_channel_skill_speed",
     "inc_area_dmg",
@@ -279,6 +280,7 @@ _CORE_CLEAR_MAP: dict[str, str] = {
 
 _CORE_CONDITIONAL_MAP: dict[str, str] = {
     "inc_dmg_while_herald": "inc_dmg_while_herald",
+    "inc_phys_while_herald_of_blood": "inc_phys_while_herald_of_blood",
 }
 
 _CORE_DEFENCE_MAP: dict[str, str] = {
@@ -413,7 +415,10 @@ _UNMODELED_CONDITIONAL_SUBSTRS: tuple[str, ...] = (
     "while shapeshifted",
     "while in stealth",
     "while you have a totem",
-    "while affected by herald of",
+    "while affected by herald of ice",
+    "while affected by herald of ash",
+    "while affected by herald of thunder",
+    "while affected by herald of plague",
     "defend with ",
     "against demons",
     "against beasts",

@@ -2643,25 +2643,19 @@ _TIME_LOST_HIGH_PRECISION_1_STATS: frozenset[str] = frozenset(
 )
 
 
-def _value_decimal_places(val: float) -> int:
-    """Return significant decimal places (0 for integer values, capped at 3)."""
-    fv = float(val)
-    if fv.is_integer():
-        return 0
-    s = f"{abs(fv):.6f}".rstrip("0").rstrip(".")
-    return min(3, len(s.split(".")[1])) if "." in s else 0
-
-
 def scale_time_lost_stat_value(value: float, scale: float, *, stat_key: str = "") -> float:
     """Scale a single passive/grant modifier value by `scale` using PoB2 `ModStore.lua:106-116` rules.
 
     * `scale == 1.0` or `value == 0.0` returns `float(value)` unchanged.
     * `scale <= 0.0` clamps to `0.0` (never inverts sign).
-    * High-precision BASE stats (`Data.lua:491-614`) and non-integer fractional values preserve
-      decimal precision (`2` for BASE `% max regen/degen`, `BASE CritChance`, `BASE Leech`;
-      `1` for BASE flat regen/degen or `defaultHighPrecision=1`, or native fractional precision
-      up to 3 decimals) and **floor** at that precision via `math.floor(round(v * eff_scale * 10**p, 4)) / 10**p`,
-      matching `ModStore.lua:110` (`m_floor(subMod.value * scale * power) / power`, e.g. `-0.5 * 0.75 -> -0.38`)
+    * High-precision BASE stats (`Data.lua:491-614`) preserve their table precision (`2` for BASE
+      `% max regen/degen`, `BASE CritChance`, `BASE Leech`; `1` for BASE flat regen/degen), and any
+      other non-integer fractional modifier NOT listed in `data.highPrecisionMods` (such as
+      `LifeFlaskChargesGenerated` from `ModParser.lua:5622`, e.g. notable `26363 Weary Traveller`
+      `0.25` charges/s) uses `data.defaultHighPrecision = 1` (`Data.lua:491`, `ModStore.lua:107`).
+      All high-precision values **floor** at that precision via
+      `math.floor(round(v * eff_scale * 10**p, 4)) / 10**p`, matching `ModStore.lua:110`
+      (`m_floor(subMod.value * scale * power) / power`, e.g. `0.25 * 1.18 -> 0.2`, `-0.5 * 0.75 -> -0.38`)
       while preventing IEEE-754 boundary underflow (e.g. `1.0 * 1.15 -> 1.15`).
     * Integer stats (including `INC` rate stats like `mana_regen_pct` and `es_regen_pct`) truncate
       toward zero via `math.trunc(round(value * eff_scale, 2))`, matching `ModStore.lua:114`
@@ -2679,7 +2673,7 @@ def scale_time_lost_stat_value(value: float, scale: float, *, stat_key: str = ""
     elif stat_key in _TIME_LOST_HIGH_PRECISION_1_STATS:
         precision = 1
     elif not v.is_integer():
-        precision = max(1, _value_decimal_places(v))
+        precision = 1  # PoB2 `Data.lua:491` (`data.defaultHighPrecision = 1`) & `ModStore.lua:107`
     else:
         precision = 0
 

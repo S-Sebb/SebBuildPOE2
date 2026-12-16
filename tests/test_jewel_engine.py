@@ -495,7 +495,8 @@ def test_time_lost_per_node_scaling_grants_rounding_negative_fractional_and_chas
     assert scale_time_lost_stat_value(0.5, 1.22, stat_key="glory_per_s_rare_unique") == pytest.approx(0.6)
     # High-precision negative values floor (`ModStore.lua:110`: floor(-0.5 * 1.22 * 10) / 10 = -0.7)
     assert scale_time_lost_stat_value(-0.5, 1.22, stat_key="some_frac") == pytest.approx(-0.7)
-    assert scale_time_lost_stat_value(0.125, 1.20, stat_key="es_per_helm_armour") == pytest.approx(0.15)
+    # Unlisted fractional modifiers use `data.defaultHighPrecision = 1` (`Data.lua:491`, `ModStore.lua:107`)
+    assert scale_time_lost_stat_value(0.125, 1.20, stat_key="es_per_helm_armour") == pytest.approx(0.1)
     assert scale_time_lost_stat_value(10.0, -0.5, stat_key="inc_damage") == pytest.approx(0.0)
 
     # 2. Exact MAA Chase Grand Time-Lost Ruby @ socket 58953 (4 notables, 3 smalls, +22% notable effect, -25% small effect)
@@ -1297,16 +1298,28 @@ def test_time_lost_rounding_fractional_and_negative_effects_match_pob2(geom: Pas
     assert scale_time_lost_stat_value(0.15, 1.22, stat_key="life_regen_pct") == pytest.approx(0.18)
     assert scale_time_lost_stat_value(-0.5, 1.22, stat_key="life_degen_pct") == pytest.approx(-0.61)
     assert scale_time_lost_stat_value(0.1, 1.22, stat_key="flask_charges_gained") == pytest.approx(0.1)
-    assert scale_time_lost_stat_value(0.25, 1.22, stat_key="flask_charges_gained") == pytest.approx(0.30)
+    # Unlisted fractional modifiers use `data.defaultHighPrecision = 1` (`Data.lua:491`, `ModStore.lua:107`,
+    # `ModParser.lua:5622` `LifeFlaskChargesGenerated`): 0.25 * 1.18 = 0.295 -> floor(2.95)/10 = 0.2 (NOT 0.29)!
+    assert scale_time_lost_stat_value(0.25, 1.18, stat_key="flask_charges_gained") == pytest.approx(0.2)
+    assert scale_time_lost_stat_value(0.25, 1.22, stat_key="flask_charges_gained") == pytest.approx(0.3)
     assert scale_time_lost_stat_value(1.0, 1.15, stat_key="life_regen_pct") == pytest.approx(1.15)  # no IEEE drift
+
+    # Real tree check: socket 38296 + notable 26363 Weary Traveller ("Life Flasks gain 0.25 charges per Second")
+    # at +18% notable effect -> effective 0.2 charges/s (delta = -0.05, NOT +0.04 / 0.29)!
+    assert "26363" in geom.nodes_in_circle("38296", "small")
+    tl_38296 = TimeLostJewel(base_type="Emerald", socket_nid="38296", radius_tier="small", notable_effect_pct=18.0)
+
+    def _inv_stats(nid: str) -> dict[str, float]:
+        return dict(tp.parse_single_node(nid, geom.nodes[nid], tp.INVOKER_DAGGER_PROFILE).flat_stats)
+
+    ev_38296 = evaluate_time_lost_effects(tl_38296, {"38296", "26363"}, geom, _inv_stats)
+    assert 0.25 + ev_38296.scaled_stat_deltas["flask_charges_gained"] == pytest.approx(0.2)
+    assert ev_38296.scaled_stat_deltas["flask_life_rec_inc"] == 4.0  # trunc(25 * 1.18) - 25 = 29 - 25 = +4.0
 
     # Real tree check: socket 344 + node 4970 ("10% increased Life Regeneration rate", "10% increased Mana Regeneration Rate")
     assert "4970" in geom.nodes_in_circle("344", "small")
     tl_344_pos = TimeLostJewel(base_type="Sapphire", socket_nid="344", radius_tier="small", small_effect_pct=22.0)
     tl_344_grand = TimeLostJewel(base_type="Sapphire", socket_nid="344", radius_tier="large", small_effect_pct=0.0)
-
-    def _inv_stats(nid: str) -> dict[str, float]:
-        return dict(tp.parse_single_node(nid, geom.nodes[nid], tp.INVOKER_DAGGER_PROFILE).flat_stats)
 
     ev_344_pos = evaluate_time_lost_effects(tl_344_pos, {"344", "4970"}, geom, _inv_stats)
     assert ev_344_pos.scaled_stat_deltas["mana_regen_pct"] == 2.0  # trunc(10*1.22)-10 = 12-10 = +2.0 (NOT +2.2!)

@@ -1929,3 +1929,40 @@ def test_maa_consumer_presence_as_while_herald_channelling_and_ele_tag_gating(ma
     r_ele_spd = _run(["5088", "16596", "49537", "13576"])
     assert r_ele_spd["offense"]["exp"]["steady_state_dps"] == r_base["offense"]["exp"]["steady_state_dps"]
     assert r_ele_spd["offense"]["clear_dps"] == r_base["offense"]["clear_dps"]
+
+    # 5. 43088 Agonising Calamity (`inc_phys_while_herald_of_blood`): +40% Physical Damage ONLY when Herald of Blood
+    #    is active — 0% when heralds=[] AND 0% when only a different Herald (Herald of Ash) is active!
+    st_ac, _ = SB.parse_passive_stats(["43088"], raw_nodes)
+    assert st_ac["inc_phys_while_herald_of_blood"] == 40.0
+    assert st_ac["inc_phys"] == 0.0 and st_ac["inc_chaos"] == 0.0
+
+    r_ac_hob = _run(["43088"])
+    assert r_ac_hob["offense"]["exp"]["steady_state_dps"] > r_base["offense"]["exp"]["steady_state_dps"]
+    assert r_ac_hob["offense"]["clear_dps"] > r_base["offense"]["clear_dps"]
+    assert (
+        r_ac_hob["offense"]["exp"]["emp_diag"]["sb_one_unemp_phys"]
+        > r_base["offense"]["exp"]["emp_diag"]["sb_one_unemp_phys"]
+    )
+
+    r_ac_none = _run(["43088"], heralds=[])
+    assert r_ac_none["offense"]["exp"]["steady_state_dps"] == r_base_no_her["offense"]["exp"]["steady_state_dps"]
+    assert r_ac_none["offense"]["clear_dps"] == r_base_no_her["offense"]["clear_dps"]
+
+    r_base_hoa = _run([], heralds=["Herald of Ash"])
+    r_ac_hoa = _run(["43088"], heralds=["Herald of Ash"])
+    assert r_ac_hoa["offense"]["exp"]["steady_state_dps"] == r_base_hoa["offense"]["exp"]["steady_state_dps"]
+    assert r_ac_hoa["offense"]["clear_dps"] == r_base_hoa["offense"]["clear_dps"]
+
+    # 6. `score_maa_notable_utility` (jewel/notable ranking & pricing): values channelling (2653/30896/49172/1502)
+    #    and Herald-conditional (28835/56847, 43088) nodes > 0 by default (no pruning without context), and gates
+    #    Herald-conditional scores to 0.0 when the relevant Herald flag is explicitly False.
+    for ch_nid in ("2653", "30896", "49172", "1502"):
+        assert E.score_maa_notable_utility(ch_nid) > 0.0
+    for wh_nid in ("28835", "56847"):
+        assert E.score_maa_notable_utility(wh_nid) > 0.0
+        assert E.score_maa_notable_utility(wh_nid, has_active_herald=True) > 0.0
+        assert E.score_maa_notable_utility(wh_nid, has_active_herald=False) == 0.0
+    assert E.score_maa_notable_utility("43088") > 0.0
+    assert E.score_maa_notable_utility("43088", has_herald_of_blood=True) > 0.0
+    assert E.score_maa_notable_utility("43088", has_active_herald=True, has_herald_of_blood=False) == 0.0
+    assert "43088" in E.MAA_GOOD_NOTABLES

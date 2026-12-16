@@ -245,6 +245,8 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             d["shade_life_pct"] += float(v)
         elif k == "downside_reduced_critical_hit_chance":
             d["crit_chance_inc"] -= float(v)
+        elif k == "downside_reduced_damage":
+            d["inc_generic_dmg"] -= float(v)
         elif k == "downside_mana_cost_inc":
             d["mana_cost_inc"] += float(v)
         elif k == "downside_reduced_maximum_mana":
@@ -501,9 +503,12 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 m := re.search(r"(\d+(?:\.\d+)?)%", low)
             ):
                 d["mana_pct"] = max(0.0, d["mana_pct"] - float(m.group(1)))
-            if "if you have at least" in low and "support gems socketed" in low:
-                if m := re.search(r"(\d+(?:\.\d+)?)% increased maximum mana", low):
-                    d["mana_pct"] = max(0.0, d["mana_pct"] - float(m.group(1)))
+            if (
+                "if you have at least" in low
+                and "support gems socketed" in low
+                and (m := re.search(r"(\d+(?:\.\d+)?)% increased maximum mana", low))
+            ):
+                d["mana_pct"] = max(0.0, d["mana_pct"] - float(m.group(1)))
             if "of damage taken bypasses energy shield" in low and (
                 m := re.search(r"(\d+(?:\.\d+)?)% of damage taken bypasses energy shield", low)
             ):

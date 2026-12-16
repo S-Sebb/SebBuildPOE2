@@ -2115,6 +2115,8 @@ _JEWEL_STAT_TO_AGG: dict[str, str | tuple[str, ...]] = {
     "attack_speed_presence": "attack_speed_boss",
     "attack_speed_rare_unique_presence": "attack_speed_boss",
     "inc_dmg_while_herald": "inc_dmg_while_herald",
+    "inc_generic_dmg": "inc_generic_dmg",
+    "herald_crit_chance": "herald_crit_chance",
     "es_body_armour": "body_es_inc",
     "evasion_body_armour": "body_ev_inc",
     "mana_cost_efficiency": "mana_cost_eff",
@@ -3348,15 +3350,18 @@ def eval_v7_build(
     # FIX #6: Keep Shadow Assault's skill-local Cold Attunement (+25%) strictly local to SA — NEVER leak into EE!
     # Dynamism (`3688`): 40% increased Damage if you've Triggered a Skill Recently -> active whenever EE is triggering!
     # Nodes 28835 / 56847 (`inc_dmg_while_herald`): generic Damage for ALL hits ONLY when any Herald is active!
+    # Global generic Damage (`inc_generic_dmg`, e.g. Apocalypse `38398` -30% reduced Damage): additive on ALL pools!
     hoi_active = bool(use_herald_of_ice)
     has_active_herald = hoi_active
     inc_triggered_rec = agg.get("inc_dmg_triggered_rec", 0.0) if use_ee else 0.0
     inc_while_herald = agg.get("inc_dmg_while_herald", 0.0) if has_active_herald else 0.0
+    inc_generic_all = agg.get("inc_generic_dmg", 0.0)
     inc_atk_base = (
         agg["inc_attack"]
         + agg["inc_melee"]
         + agg["inc_dagger"]
         + agg["inc_area"]
+        + inc_generic_all
         + inc_triggered_rec
         + inc_while_herald
     )
@@ -3809,7 +3814,12 @@ def eval_v7_build(
                 (
                     weight,
                     ad_mult * branch_more,
-                    agg["inc_attack"] + agg["inc_dagger"] + inc_triggered_rec + inc_while_herald + tag_inc,
+                    agg["inc_attack"]
+                    + agg["inc_dagger"]
+                    + inc_generic_all
+                    + inc_triggered_rec
+                    + inc_while_herald
+                    + tag_inc,
                     ranges,
                 )
             )
@@ -4576,20 +4586,27 @@ def eval_v7_build(
         },
         round_endpoints=False,
     )
-    # `attack is not melee override [1]`: excludes `inc_melee`! Includes attack, dagger, area, herald, triggered, while-herald.
+    # `attack is not melee override [1]`: excludes `inc_melee`! Includes attack, dagger, area, herald, generic, triggered, while-herald.
     hoi_inc_base = (
         agg["inc_attack"]
         + agg["inc_dagger"]
         + agg["inc_area"]
         + agg["herald_inc_dmg"]
+        + inc_generic_all
         + inc_triggered_rec
         + inc_while_herald
+    )
+    # Apocalypse `38398`: `+8% to Critical Hit Chance of Herald Skills` (`CritChance BASE` with `SkillType.Herald`,
+    # `ModParser.lua:1114`) adds flat BASE crit exclusively to Herald of Ice (NEVER to Shadow Assault or EE!).
+    hoi_crit_0 = min(
+        1.0,
+        ((base_crit_pct + agg.get("herald_crit_chance", 0.0)) / 100.0) * max(0.0, 1.0 + inc_crit_uncond / 100.0),
     )
     hoi_ce = (
         mech.CritExpectation(0.0, 1.0, 1.0, 0)
         if has_rt_ks
         else mech.effective_crit_expectation(
-            crit_0, 1.0, cdb_clear_uncond / 100.0, inevitable=inev, accuracy_check=False
+            hoi_crit_0, 1.0, cdb_clear_uncond / 100.0, inevitable=inev, accuracy_check=False
         )
     )
     hoi_p_crit = hoi_ce.effective_crit_chance

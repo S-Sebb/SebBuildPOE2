@@ -1143,8 +1143,14 @@ def score_maa_notable_utility(
     eff_nodes: dict[str, dict] | None = None,
     *,
     has_blood_magic: bool = True,
+    has_active_herald: bool = True,
+    has_herald_of_blood: bool = True,
 ) -> float:
-    """Single-source-of-truth MAA notable utility score (shared by honest Megalomaniac pricing & optimizer)."""
+    """Single-source-of-truth MAA notable utility score (shared by honest Megalomaniac pricing & optimizer).
+
+    Defaults `has_active_herald=True` and `has_herald_of_blood=True` (matching MAA's default Herald of Blood
+    loadout) so callers without explicit Herald context never prune or under-price Herald-conditional nodes.
+    """
     nodes_src = eff_nodes if eff_nodes is not None else RAW_NODES
     if str(nid) not in nodes_src:
         return -1e9
@@ -1154,6 +1160,7 @@ def score_maa_notable_utility(
         + st["flat_crit_dmg"] * 0.90
         + st["inc_crit"] * 0.25
         + (st["inc_as"] + st["inc_skill_speed"] + st["frenzy_speed_8s"] * 0.85) * 2.5
+        + st["inc_channel_skill_speed"] * 2.0
         + st["boss_only_as"] * 2.2
         + (
             st["inc_attack"]
@@ -1161,12 +1168,15 @@ def score_maa_notable_utility(
             + st["inc_sword"]
             + st["inc_2h"]
             + st["inc_phys"]
+            + (st["inc_phys_while_herald_of_blood"] if has_herald_of_blood else 0.0)
             + st["inc_generic_dmg"]
+            + (st["inc_dmg_while_herald"] if has_active_herald else 0.0)
             + st["inc_area_dmg"]
             + st["frenzy_dmg_8s"] * 0.70
             + st["dmg_per_recent_warcry"] * 0.90
         )
         * 0.36
+        + st["inc_channel_dmg"] * 0.28
         + st["inc_empowered"] * 0.32
         + st["boss_only_dmg"] * 0.36
         + st["boss_only_crit_dmg"] * 0.48
@@ -1807,12 +1817,16 @@ def simulate_v3_build_tier(
             p_rem_est = (1.0 - f_shift) * mlife * 1.6
             ar_dr_est = min(0.90, ar_tot / (ar_tot + 10.0 * p_rem_est)) if (ar_tot > 0.0 and p_rem_est > 0.0) else 0.0
             pmh = mlife / max(0.05, f_shift * (1.0 - fr_est) + (1.0 - f_shift) * (1.0 - ar_dr_est))
+        fast_has_herald = any(h.startswith("Herald of ") for h in bp.heralds)
+        fast_has_hob = "Herald of Blood" in bp.heralds
         inc_com = (
             st.get("inc_attack", 0.0)
             + st.get("inc_melee", 0.0)
             + st.get("inc_sword", 0.0)
             + (0.0 if is_dw else st.get("inc_2h", 0.0))
             + st.get("inc_generic_dmg", 0.0)
+            + (st.get("inc_dmg_while_herald", 0.0) if fast_has_herald else 0.0)
+            + st.get("inc_channel_dmg", 0.0) * 0.78
             + st.get("inc_area_dmg", 0.0)
             + st.get("boss_only_dmg", 0.0)
             + gg.get("inc_melee_dmg", 0.0)
@@ -1821,7 +1835,15 @@ def simulate_v3_build_tier(
             + st.get("frenzy_dmg_8s", 0.0) * 0.7
             + (st.get("inc_empowered", 0.0) + gg.get("inc_empowered_dmg", 0.0) if bp.use_icry else 0.0)
         )
-        inc_p = 1.0 + (inc_com + st.get("inc_phys", 0.0)) / 100.0
+        inc_p = (
+            1.0
+            + (
+                inc_com
+                + st.get("inc_phys", 0.0)
+                + (st.get("inc_phys_while_herald_of_blood", 0.0) if fast_has_hob else 0.0)
+            )
+            / 100.0
+        )
         spd_m = max(
             0.5,
             1.0
@@ -1829,6 +1851,7 @@ def simulate_v3_build_tier(
                 st.get("inc_as", 0.0)
                 + st.get("boss_only_as", 0.0)
                 + st.get("inc_skill_speed", 0.0)
+                + st.get("inc_channel_skill_speed", 0.0) * 0.80
                 + gg.get("inc_as", 0.0)
                 + gg.get("inc_skill_speed", 0.0)
                 + asc_small["inc_skill_speed"]
@@ -2716,6 +2739,8 @@ def simulate_v3_build_tier(
 
     # Increased Damage buckets (NO Herald of Blood +20% alt-quality Phys!; Frenzy 8s & Deafening Cries timed!)
     # Nodes 28835 / 56847 (`inc_dmg_while_herald`): generic Damage for ALL hits ONLY when any Herald is active!
+    # Node 43088 (`inc_phys_while_herald_of_blood`): +40% Physical Damage ONLY when Herald of Blood is active!
+    hob_active = "Herald of Blood" in active_spirit_gems
     has_active_herald = any(g_sp.startswith("Herald of ") for g_sp in active_spirit_gems)
     use_ws1_clear = bool(ws1_nodes) and (bp.clear_cyclone_ws1 or use_ws1_ruin)
     two_h = 0.0 if is_dw else tst["inc_2h"]
@@ -2845,7 +2870,10 @@ def simulate_v3_build_tier(
             + extra_inc_dmg
         )
         inc_by_type = {
-            "physical": (base_inc_src + st_ref["inc_phys"]) / 100.0,
+            "physical": (
+                base_inc_src + st_ref["inc_phys"] + (st_ref["inc_phys_while_herald_of_blood"] if hob_active else 0.0)
+            )
+            / 100.0,
             "cold": (
                 base_inc_src
                 + st_ref["inc_cold"]
@@ -5865,7 +5893,6 @@ def simulate_v3_build_tier(
     )
     clear_dps = clr_spin + clr_waves
     # Honest 1-pop Herald of Blood clear bonus: 19% of killed monster's Blood Loss as unscalable Phys (NO self-chaining!)
-    hob_active = "Herald of Blood" in active_spirit_gems
     pack_clear_mult = (1.0 + (hob_blood_loss_pct / 100.0) * 0.65) if hob_active else 1.0
     pack_clear_dps = clear_dps * pack_clear_mult
 
