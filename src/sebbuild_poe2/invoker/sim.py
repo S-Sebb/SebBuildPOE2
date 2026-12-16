@@ -5715,6 +5715,7 @@ def eval_v7_build(
     hoi_p_crit = hoi_ce.effective_crit_chance
     hoi_cm = hoi_ce.damage_multiplier
     hoi_ele_more = 1.25 * _conflux_ele_more  # Linked Elemental Armament II (25% more Ele) + Conflux
+
     def _compute_herald_attack_hit(ad_mult: float, target_el: str) -> float:
         att_extra = {"cold": 0.25} if target_el == "cold" else {"lightning": 0.25}
         h_pipe = mech.resolve_damage_pipeline(
@@ -6214,6 +6215,7 @@ def eval_v7_build(
             use_solar_amulet=use_solar_amulet,
             weapon_base=weapon_base,
             extra_spirit_buff=extra_spirit_buff,
+            use_herald_of_ice=use_herald_of_ice,
             gear_suffix_profile=gear_suffix_profile,
             sa_supports_override=sa_supports_override,
             utility_supports=utility_supports,
@@ -7225,7 +7227,22 @@ def eval_campaign_stage_build(
     ele_more_base = 1.25 if has_ea2 else (1.18 if has_ea1 else 1.0)
     cc_more = 1.25 if has_cc2 else (1.18 if has_cc1 else 1.0)
     phys_more = 1.35 if has_heavy else 1.0
-    inc_atk = agg["inc_attack"] + agg["inc_melee"] + agg["inc_dagger"] + agg["inc_area"]
+    # #28 parity: generic damage (incl. Apocalypse -30% reduced Damage), while-any-Herald damage,
+    # and specific Herald bonuses gated strictly to the actual active Herald on the campaign skill bar!
+    camp_has_herald = eff_herald != "none"
+    camp_inc_generic = agg.get("inc_generic_dmg", 0.0)
+    camp_inc_while_herald = agg.get("inc_dmg_while_herald", 0.0) if camp_has_herald else 0.0
+    camp_hoi_cold = agg.get("hoi_inc_cold", 0.0) if eff_herald == "ice" else 0.0
+    camp_hoa_fire = agg.get("hoa_inc_fire", 0.0) if eff_herald == "ash" else 0.0
+    camp_hot_light = agg.get("hot_inc_light", 0.0) if eff_herald == "thunder" else 0.0
+    inc_atk = (
+        agg["inc_attack"]
+        + agg["inc_melee"]
+        + agg["inc_dagger"]
+        + agg["inc_area"]
+        + camp_inc_generic
+        + camp_inc_while_herald
+    )
     mon_res_boss = float(cfg["mon_ele_res"])
     mon_res_clear = max(0.0, mon_res_boss - 0.10)  # Normal monsters have lower Ele Res than Act bosses
     base_crit = float(g_raw["weapon_crit"]) / 100.0
@@ -7292,7 +7309,7 @@ def eval_campaign_stage_build(
             # Lucky Ambush (`Engraved Knife`): E[max(U1, U2)] = lo + 2/3 * (hi - lo) on Ambush hits!
             avg_v = (lo + (2.0 / 3.0) * (hi - lo)) if (is_ambush and has_lucky_amb) else (0.5 * (lo + hi))
             if dt_k == "physical":
-                inc_t = 1.0 + (inc_atk + agg["inc_phys"]) / 100.0
+                inc_t = max(0.0, 1.0 + (inc_atk + agg["inc_phys"]) / 100.0)
                 d_nc = avg_v * inc_t * ad_mult * cc_m * phys_more * dark_m * shade_m
                 d_cr = d_nc * cr_m
                 rm_nc = 1.0 - mech.enemy_armour_reduction(target_ar, max(1.0, d_nc))
@@ -7300,12 +7317,13 @@ def eval_campaign_stage_build(
                 dmg = hit_ch * (nc_w * d_nc * rm_nc + cr_w * d_cr * rm_cr)
                 p_land += dmg
             elif dt_k == "chaos":
-                inc_t = 1.0 + (inc_atk + agg["inc_chaos"]) / 100.0
+                inc_t = max(0.0, 1.0 + (inc_atk + agg["inc_chaos"]) / 100.0)
                 d_nc = avg_v * inc_t * ad_mult * cc_m * dark_m * shade_m
                 dmg = hit_ch * d_nc * ce.damage_multiplier
             else:
                 el_key = {"cold": "inc_cold", "fire": "inc_fire", "lightning": "inc_light"}[dt_k]
-                inc_t = 1.0 + (inc_atk + agg["inc_ele"] + agg[el_key]) / 100.0
+                her_el_bonus = {"cold": camp_hoi_cold, "fire": camp_hoa_fire, "lightning": camp_hot_light}[dt_k]
+                inc_t = max(0.0, 1.0 + (inc_atk + agg["inc_ele"] + agg[el_key] + her_el_bonus) / 100.0)
                 ca_pen = 0.50 if (has_cold_att and dt_k in ("fire", "lightning")) else 1.0
                 d_nc = avg_v * inc_t * ad_mult * cc_m * ele_more_base * unb_m * ca_pen * dark_m * shade_m
                 d_cr = d_nc * cr_m
@@ -7336,7 +7354,18 @@ def eval_campaign_stage_build(
             + base_min["lightning"]
             + base_max["lightning"]
         )
-        inc_e = 1.0 + (agg["inc_attack"] + agg["inc_ele"]) / 100.0
+        inc_e = max(
+            0.0,
+            1.0
+            + (
+                agg["inc_attack"]
+                + agg["inc_ele"]
+                + camp_inc_generic
+                + camp_inc_while_herald
+                + (camp_hoi_cold + camp_hoa_fire + camp_hot_light) / 3.0
+            )
+            / 100.0,
+        )
         ee_m = (1.25 if stage_num >= 2 else 1.0) * (1.40 if unb_on else 1.0)
         d_nc = (avg_p + avg_e) * inc_e * ee_ad * ee_m
         rm_nc = 1.0 - mech.effective_penetration_res(mon_res, agg.get("pen_ele", 0.0) / 100.0)
@@ -7616,8 +7645,24 @@ def eval_campaign_stage_build(
         target_ar=mon_ar * 0.75,
         apply_cc=False,
     )
-    # Herald clear contribution (ONLY if Spirit-paid AND trigger condition met!)
+    # Herald clear contribution (ONLY if Spirit-paid AND trigger condition met; includes Apocalypse +8% Herald base crit & -30% generic!)
     herald_pack_bonus = 0.0
+    camp_herald_crit_0 = min(
+        1.0,
+        ((float(g_raw["weapon_crit"]) + agg.get("herald_crit_chance", 0.0)) / 100.0)
+        * max(0.0, 1.0 + agg["crit_chance_inc"] / 100.0),
+    )
+    camp_herald_ce = mech.effective_crit_expectation(
+        camp_herald_crit_0, 1.0, cdb, inevitable=False, accuracy_check=False
+    )
+    camp_herald_inc_base = (
+        agg["inc_attack"]
+        + agg["inc_dagger"]
+        + agg["inc_area"]
+        + agg.get("herald_inc_dmg", 0.0)
+        + camp_inc_generic
+        + camp_inc_while_herald
+    )
     if eff_herald == "ice":
         # Cold freeze chance on normal pack monster vs MONSTER_AILMENT_THRESHOLD_TABLE
         freeze_buildup = (cl_p_cold + cl_pn_cold) * (1.0 + agg.get("freeze_buildup", 0.0) / 100.0)
@@ -7627,8 +7672,9 @@ def eval_campaign_stage_build(
             0.5
             * (base_min["physical"] + base_max["physical"] + base_min["cold"] + base_max["cold"])
             * hoi_ad
-            * (1.0 + (agg["inc_attack"] + agg["inc_ele"] + agg["inc_cold"] + agg["inc_area"]) / 100.0)
+            * max(0.0, 1.0 + (camp_herald_inc_base + agg["inc_ele"] + agg["inc_cold"] + camp_hoi_cold) / 100.0)
             * (1.25 if stage_num >= 2 else 1.0)
+            * camp_herald_ce.damage_multiplier
             * (1.0 - mon_res_clear)
         )
         # Shatter hits neighboring pack monsters when a frozen enemy dies (never self-chains!)
@@ -7640,8 +7686,9 @@ def eval_campaign_stage_build(
             0.5
             * (base_min["physical"] + base_max["physical"] + base_min["lightning"] + base_max["lightning"])
             * hot_ad
-            * (1.0 + (agg["inc_attack"] + agg["inc_ele"] + agg["inc_light"]) / 100.0)
+            * max(0.0, 1.0 + (camp_herald_inc_base + agg["inc_ele"] + agg["inc_light"] + camp_hot_light) / 100.0)
             * (1.25 if stage_num >= 2 else 1.0)
+            * camp_herald_ce.damage_multiplier
             * (1.0 - mon_res_clear)
         )
         herald_pack_bonus = p_shock * 3.0 * hot_hit

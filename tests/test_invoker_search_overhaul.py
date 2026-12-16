@@ -25,6 +25,7 @@ import pytest
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.invoker import builder as inv_b
+from sebbuild_poe2.invoker import items as v7it
 from sebbuild_poe2.invoker import items_base as dit
 from sebbuild_poe2.invoker import optimizer as opt
 from sebbuild_poe2.invoker import sim as v7sim
@@ -516,3 +517,220 @@ def test_campaign_real_gear_export_parity_skill_guards_and_separate_boss_clear()
             enforce_sustain=True,
         )
         assert rep is not None and rep["sustain_ok"] is True
+
+
+def test_special_variants_integration_measured_deltas_legality_and_export():
+    """Verify real measured stat changes, legality rejection, Orb of Sacrifice affix loss, Fidelio/Agnar bases, and PoB2 export."""
+    # 1. Priority-1 Fidelio base & verbatim Level 13 Curtain Call (`data/poe2db_1.0/Fidelio.txt`)
+    fid = v7it.make_fidelio()
+    assert fid.base_name == "Shaded Mask"
+    assert "Grants Skill: Level 13 Curtain Call" in fid.unique_lines
+    assert "Surprise enemies in your Presence when you break Stealth" in fid.unique_lines
+
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    late_rec = baseline["late"]
+    nodes = late_rec.get("jewel_base_nodes", late_rec["nodes"])
+    jws = [v7sim.deserialize_jewel(j) for j in late_rec["jewel_loadout"]]
+    disc = late_rec.get("disconnected_nodes", ())
+    base_kw = {
+        "variant_key": "v8_ele_honed",
+        "tier": "late",
+        "sup_key": late_rec["supports"],
+        "detailed": True,
+        "enforce_pool_floor": False,
+        "jewel_loadout": jws,
+        "disconnected_nodes": disc,
+        "amulet_anoint": late_rec.get("amulet_anoint", "Celestial Concoction"),
+        "karui_lesson": late_rec.get("karui_lesson", "kaom"),
+        "asc_overrides": late_rec.get("asc_overrides"),
+        "amulet_mode": "hinekora",
+        "weapon_style": "phys",
+        "gear_suffix_profile": "balanced",
+    }
+    r_base = v7sim.eval_v7_build(nodes, **base_kw)
+    r_ml = v7sim.eval_v7_build(nodes, **base_kw, special_variant="hinekora_mana_leech_2pct")
+    r_mres = v7sim.eval_v7_build(nodes, **base_kw, special_variant="hinekora_max_ele_res_1pct")
+    r_all1 = v7sim.eval_v7_build(nodes, **base_kw, special_variant="hinekora_plus1_all_skills")
+    assert r_base is not None and r_ml is not None and r_mres is not None and r_all1 is not None
+
+    # hinekora_mana_leech_2pct measurably adds physical mana leech in both Boss & Clear
+    assert r_ml["sustain"]["boss_leech_mps"] > r_base["sustain"]["boss_leech_mps"]
+    assert r_ml["sustain"]["clear_leech_mps"] > r_base["sustain"]["clear_leech_mps"]
+
+    # hinekora_max_ele_res_1pct measurably increases elemental max hit & Pinnacle penetrated max hit
+    assert r_mres["defenses"]["ele_mh"] > r_base["defenses"]["ele_mh"]
+    assert r_mres["defenses"]["ele_mh_pinnacle_pen"] > r_base["defenses"]["ele_mh_pinnacle_pen"]
+
+    # hinekora_plus1_all_skills measurably raises SA & utility gem levels AND increases staged SA mana cost
+    assert r_all1["offense"]["sa_lv"] == r_base["offense"]["sa_lv"] + 1
+    assert r_all1["sustain"]["sa_cost"] > r_base["sustain"]["sa_cost"]
+
+    # Legality guard: applying a Hinekora's Sight enchant onto a Rare Solar Amulet MUST be rejected cleanly!
+    r_illegal = v7sim.eval_v7_build(
+        nodes,
+        **{**base_kw, "amulet_mode": "solar", "use_solar_amulet": True},
+        special_variant="hinekora_mana_leech_2pct",
+    )
+    assert r_illegal is None
+
+    # Orb of Sacrifice (Chase `rare_gloves_kopec_plus2_melee`): removes 1 explicit affix & raises SA level + cost
+    tmaps_b = inv_b.plan_10stage_travel_maps_for_results(baseline)
+    chase_rec = baseline["chase"]
+    c_nodes = chase_rec.get("jewel_base_nodes", chase_rec["nodes"])
+    c_jws = [v7sim.deserialize_jewel(j) for j in chase_rec["jewel_loadout"]]
+    c_disc = chase_rec.get("disconnected_nodes", ())
+    c_vcfg = v7sim.V7_VARIANTS.get(chase_rec["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
+    c_ext = inv_b._extract_endgame_stage_kwargs(chase_rec, "chase", c_vcfg)
+    c_kw = {
+        "variant_key": chase_rec["variant"],
+        "tier": "chase",
+        "sup_key": chase_rec["supports"],
+        "detailed": True,
+        "enforce_pool_floor": False,
+        "travel_map": tmaps_b[10],
+        "jewel_loadout": c_jws,
+        "disconnected_nodes": c_disc,
+        "amulet_anoint": chase_rec.get("amulet_anoint", "Celestial Concoction"),
+        "karui_lesson": chase_rec.get("karui_lesson", "kaom"),
+        "asc_overrides": chase_rec.get("asc_overrides"),
+        "weapon_base": c_ext["weapon_base"],
+        "extra_spirit_buff": c_ext["extra_spirit_buff"],
+        "gear_suffix_profile": c_ext["gear_suffix_profile"],
+        "use_solar_amulet": c_ext["use_solar_amulet"],
+        "amulet_mode": c_ext["amulet_mode"],
+    }
+    # Orb of Sacrifice on Chase (`rare_helm_kopec_spirit_46` & `rare_gloves_kopec_plus2_melee`):
+    # removes 1 explicit affix (measurable loss depending on index!) and applies the upgraded enchant
+    r_c_base = v7sim.eval_v7_build(c_nodes, **c_kw)
+    r_c_helm_sac = v7sim.eval_v7_build(
+        c_nodes, **c_kw, special_variant="rare_helm_kopec_spirit_46", special_variant_removed_affix_index=0
+    )
+    r_c_glv_as = v7sim.eval_v7_build(
+        c_nodes, **c_kw, special_variant="rare_gloves_kopec_plus2_melee", special_variant_removed_affix_index=4
+    )
+    assert r_c_base is not None and r_c_helm_sac is not None and r_c_glv_as is not None
+    assert r_c_helm_sac["spirit"]["avail"] == r_c_base["spirit"]["avail"] + 46
+    assert r_c_glv_as["offense"]["aps"] < r_c_base["offense"]["aps"]  # Sacrificing `of Renown` (16% AS) lowers APS!
+
+    # PoB2 export includes corrupted enchant text AND trailing `Corrupted` line after runes
+    its_cor = v7it.build_v7_dagger_loadout("late", amulet_mode="hinekora", special_variant="hinekora_mana_leech_2pct")
+    am_cor = next(it for it in its_cor if it.slot == "Amulet1")
+    pob_txt = inv_b.format_pob_item(am_cor)
+    assert "Leech 2% of Physical Attack Damage as Mana" in pob_txt
+    assert pob_txt.splitlines()[-1] == "Corrupted"
+
+
+def test_special_variants_evidence_strictly_separates_verified_whatif_and_unsupported():
+    """Audit must use committed snapshot only (0 live calls) and never rank unsupported mechanics or conflate with pricing."""
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    for tier in ("late", "chase"):
+        ev = opt.evaluate_stage_special_variants_evidence(tier, baseline[tier])
+        meta = ev["market_snapshot_metadata"]
+        assert meta["live_price_queries"] == 0
+        assert meta["snapshot_file"] == "data/poe2db_1.0/special_variant_market_2026-12-16.json"
+
+        ver_ids = {r["variant_id"] for r in ev["verified_affordable_supported"]}
+        wif_ids = {r["variant_id"] for r in ev["supported_what_if_unpriced_or_overbudget"]}
+        uns_ids = {r["variant_id"] for r in ev["unsupported_mechanics_not_ranked"]}
+
+        # Strictly disjoint buckets
+        assert ver_ids.isdisjoint(wif_ids)
+        assert ver_ids.isdisjoint(uns_ids)
+        assert wif_ids.isdisjoint(uns_ids)
+
+        # hinekora_mana_leech_2pct is verified affordable & fully supported
+        assert "hinekora_mana_leech_2pct" in ver_ids
+        ml_row = next(r for r in ev["verified_affordable_supported"] if r["variant_id"] == "hinekora_mana_leech_2pct")
+        assert ml_row["audit"]["audited_from_finalized_item"] is True
+        assert ml_row["audit"]["is_fully_supported"] is True
+
+        # Indicative/unpriced supported variants stay in what-if and NEVER promoted as verified wins
+        assert "hinekora_max_ele_res_1pct" in wif_ids
+        assert "hinekora_plus1_all_skills" in wif_ids
+        for wr in ev["supported_what_if_unpriced_or_overbudget"]:
+            assert wr["audit"]["is_fully_supported"] is True
+            be = wr.get("break_even") or wr.get("break_even_median")
+            if be is not None:
+                assert be["is_verified_affordable_win"] is False
+
+        # Unmodeled mechanics (Soul Tether, Atziri's Step, Fidelio, Hinekora Life Leech, Chase The Adorned) NEVER ranked!
+        for must_uns in (
+            "soul_tether_cult_es_recovery_no_degen",
+            "atziris_step_cult_defl_moving_no_pen",
+            "fidelio_vaal_power_charge",
+            "fidelio_vaal_spirit_26",
+            "hinekora_life_leech_3pct",
+        ):
+            assert must_uns in uns_ids, f"{must_uns} must be isolated in unsupported_mechanics_not_ranked for {tier}"
+        if tier == "chase":
+            assert "the_adorned_cult_rare_jewels" in uns_ids
+            # Orb of Sacrifice in Chase must enumerate all explicit affix losses (best/median/worst)
+            sac_row = next(
+                r
+                for r in ev["supported_what_if_unpriced_or_overbudget"]
+                if r["variant_id"] == "rare_gloves_kopec_plus2_melee"
+            )
+            assert sac_row["sacrifice_outcomes_total"] >= 5
+            assert sac_row["best_outcome"] is not None and sac_row["worst_outcome"] is not None
+
+        for ur in ev["unsupported_mechanics_not_ranked"]:
+            assert ur["ranked"] is False
+            assert ur["exclusion_category"] == "unsupported_simulator_mechanics"
+            assert ur["audit"]["audited_from_finalized_item"] is True
+            assert len(ur["audit"]["unsupported_effects"]) >= 1
+
+        # Agnar Two-Hand Sword audited as class-inapplicable
+        assert any(
+            x["item_name"] == "Agnar" and x["item_class"] == "Two Hand Swords"
+            for x in ev["class_inapplicable_items_audited"]
+        )
+
+
+def test_campaign_and_endgame_herald_and_apocalypse_gating():
+    """Verify #28 Apocalypse downside/Herald base crit and generic/specific Herald gating across BOTH Campaign and Endgame."""
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    # 1. Campaign gating (Act 3): 28835 (`inc_dmg_while_herald`) boosts Boss+Clear ONLY when a Herald is active (0% on `none`),
+    #    and Apocalypse `38398` reduces Boss DPS (-30% reduced Damage) while adding +8% Herald base crit ONLY to Heralds!
+    # Trim 2 non-attribute nodes so adding 1-2 test nodes stays strictly within Act 3's 55-pt budget.
+    ns3_raw = [n for n in baseline["campaign_nodes"]["3"] if n not in {"28835", "56847", "38398"}]
+    non_attr = [n for n in ns3_raw if n not in v7sim.v10.ATTR_NODES]
+    drop_2 = set(non_attr[-2:])
+    ns3 = [n for n in ns3_raw if n not in drop_2]
+    r_ice_base = v7sim.eval_campaign_stage_build(3, ns3, herald_mode="ice", use_wind_dancer=False)
+    r_ice_her = v7sim.eval_campaign_stage_build(3, ns3 + ["28835", "56847"], herald_mode="ice", use_wind_dancer=False)
+    r_none_base = v7sim.eval_campaign_stage_build(3, ns3, herald_mode="none", use_wind_dancer=False)
+    r_none_her = v7sim.eval_campaign_stage_build(3, ns3 + ["28835", "56847"], herald_mode="none", use_wind_dancer=False)
+    r_ice_apoc = v7sim.eval_campaign_stage_build(3, ns3 + ["38398"], herald_mode="ice", use_wind_dancer=False)
+    assert r_ice_base and r_ice_her and r_none_base and r_none_her and r_ice_apoc
+    assert r_ice_her["boss_dps"] > r_ice_base["boss_dps"]
+    assert r_none_her["boss_dps"] == r_none_base["boss_dps"]
+    assert r_none_her["clear_dps"] == r_none_base["clear_dps"]
+    assert r_ice_apoc["boss_dps"] < r_ice_base["boss_dps"]
+
+    # 2. Endgame specific Herald gating: `hoi_inc_cold` node `47027` (if Cold while HoI) or `28835` with thunder/ash/none
+    early_nodes = [n for n in baseline["early"]["nodes"] if n not in {"28835", "56847"}]
+    r_e_none = v7sim.eval_v7_build(
+        early_nodes, "v8_ele_early", "early", baseline["early"]["supports"], herald_mode="none", detailed=True
+    )
+    r_e_none_h = v7sim.eval_v7_build(
+        early_nodes + ["28835", "56847"],
+        "v8_ele_early",
+        "early",
+        baseline["early"]["supports"],
+        herald_mode="none",
+        detailed=True,
+    )
+    r_e_ash = v7sim.eval_v7_build(
+        early_nodes, "v8_ele_early", "early", baseline["early"]["supports"], herald_mode="ash", detailed=True
+    )
+    r_e_ash_h = v7sim.eval_v7_build(
+        early_nodes + ["28835", "56847"],
+        "v8_ele_early",
+        "early",
+        baseline["early"]["supports"],
+        herald_mode="ash",
+        detailed=True,
+    )
+    assert r_e_none and r_e_none_h and r_e_ash and r_e_ash_h
+    assert r_e_none_h["offense"]["sustained_boss_dps"] == r_e_none["offense"]["sustained_boss_dps"]
+    assert r_e_ash_h["offense"]["sustained_boss_dps"] > r_e_ash["offense"]["sustained_boss_dps"]
