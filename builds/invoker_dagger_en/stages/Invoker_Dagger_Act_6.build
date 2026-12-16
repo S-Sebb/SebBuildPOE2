@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Act 6",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e38a",
+  "link": "https://poe.ninja/poe2/pob/2e3c1",
   "description": "<green>{Clear:} Shroud (dash + Stealth + kill-reset) -> Shadow Assault + Herald of Ice.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault. Grim Bargain refills Eclipse Glory on Crit.\n\n<rgb(110, 195, 255)>{Note:} Act 6 Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Sunder my Enemies.",
   "ascendancy": "Monk2",
   "passives": [

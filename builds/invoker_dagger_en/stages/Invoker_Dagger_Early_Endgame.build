@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger Early Endgame",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e38a",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Elemental Conflux.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault. Weave Shroud while recharging.\n\n<rgb(110, 195, 255)>{Note:} Lv75 Early Endgame (Act 6 -> Early: 10 travel flips). Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + Lead me through Grace. Anoint: Enhanced Barrier.",
+  "link": "https://poe.ninja/poe2/pob/2e3c1",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n<green>{Clear:} Shroud (kill-reset Travel dash) -> Shadow Assault + Elemental Conflux.\n<orange>{Boss:} Whispers of the Damned -> Eclipse -> hold Shadow Assault. Weave Shroud while recharging.\n\n<rgb(110, 195, 255)>{Note:} Lv75 Early Endgame (Act 6 -> Early: 10 travel flips). Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + Lead me through Grace. Anoint: Ancient Aegis.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -122,6 +122,13 @@
       ]
     },
     {
+      "id": "evasion_and_energy_shield23",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes28",
       "level_interval": [
         1,
@@ -168,6 +175,13 @@
     },
     {
       "id": "attack_speed46",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield27",
       "level_interval": [
         1,
         100
@@ -396,6 +410,13 @@
       ]
     },
     {
+      "id": "evasion_and_energy_shield24",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes75",
       "level_interval": [
         1,
@@ -462,13 +483,6 @@
     },
     {
       "id": "area_attacks48",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "elemental20",
       "level_interval": [
         1,
         100
@@ -686,13 +700,6 @@
       ]
     },
     {
-      "id": "lightning_penetration24",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield35_",
       "level_interval": [
         1,
@@ -708,13 +715,6 @@
     },
     {
       "id": "mana_leech2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "elemental30",
       "level_interval": [
         1,
         100
@@ -791,17 +791,10 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (5 Supports):} Triple-Ele Hexed Blades (17.5% base crit) + Efficiency II, Close Combat II, Elemental Armament II, Overabundance II, Crescendo II. Optional clear swap: Magnified Area II.",
+      "additional_text": "<orange>{MAIN SKILL (4 Supports):} Triple-Ele Hexed Blades (17.5% base crit) + Efficiency II, Elemental Armament II, Crescendo II, Overabundance II. Optional clear swap: Magnified Area II.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
@@ -815,14 +808,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
+          "id": "Metadata/Items/Gems/SupportGemCrescendoTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemCrescendoTwo",
+          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
           "level_interval": [
             1,
             100
@@ -1036,7 +1029,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Starter Amber Pendant (Amber Amulet, Req Lv8): +14 to Strength | Anoint: Enhanced Barrier | +92 to maximum Life | +66 to maximum Energy Shield | 36% increased maximum Energy Shield | +2 to Level of all Melee Skills | +13% to all Elemental Resistances | 49% increased Mana Regeneration Rate"
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Starter Amber Pendant (Amber Amulet, Req Lv8): +14 to Strength | Anoint: Ancient Aegis | +92 to maximum Life | +66 to maximum Energy Shield | 36% increased maximum Energy Shield | +2 to Level of all Melee Skills | +13% to all Elemental Resistances | 49% increased Mana Regeneration Rate"
     },
     {
       "inventory_id": "Ring1",

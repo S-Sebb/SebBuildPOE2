@@ -19,7 +19,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import item_model as im
@@ -906,8 +906,9 @@ def stage_skill_bar(
         "Storm Dagger": "Storm Daggers",
     }.get(wb_raw, f"{wb_raw}s")
     clarity_lbl = "Clarity II" if clarity_tier_v == 2 else ("Clarity I" if clarity_tier_v == 1 else "")
+    n_sa_sups = len(sa_sups)
     if stage == 7:
-        sa_note = f"<orange>{{MAIN SKILL (5 Supports):}} {style_lbl} {wb_plural} + {', '.join(sa_sups)}. Optional clear swap: Magnified Area II."
+        sa_note = f"<orange>{{MAIN SKILL ({n_sa_sups} Supports):}} {style_lbl} {wb_plural} + {', '.join(sa_sups)}. Optional clear swap: Magnified Area II."
     elif stage == 8:
         mid_tags = [f"{style_lbl} {wb_plural}"]
         if inev_on:
@@ -918,9 +919,7 @@ def stage_skill_bar(
             mid_tags.append("Unbound Avatar")
         if "52448" in res_asc:
             mid_tags.append("Elemental Expression")
-        sa_note = (
-            f"<orange>{{MAIN SKILL (5 Supports):}} {' + '.join(mid_tags)}. Optional clear swap: Magnified Area II."
-        )
+        sa_note = f"<orange>{{MAIN SKILL ({n_sa_sups} Supports):}} {' + '.join(mid_tags)}. Optional clear swap: Magnified Area II."
     elif stage == 9:
         if "Efficiency II" in sa_sups or "Efficiency I" in sa_sups:
             sustain_pair = (
@@ -928,10 +927,10 @@ def stage_skill_bar(
                 if has_chakra
                 else f"alongside {anoint_stage_lbl} and Lavianga's Spirits"
             )
-            sa_note = f"<orange>{{MAIN SKILL (5 Supports):}} {style_lbl} {wb_plural}; Efficiency maintains 0-OOM sustain on median 75% Lavianga {sustain_pair}."
+            sa_note = f"<orange>{{MAIN SKILL ({n_sa_sups} Supports):}} {style_lbl} {wb_plural}; Efficiency maintains 0-OOM sustain on median 75% Lavianga {sustain_pair}."
         else:
             cl_str = f" + {clarity_lbl}" if clarity_lbl else ""
-            sa_note = f"<orange>{{MAIN SKILL (5 Damage Supports):}} {style_lbl} {wb_plural}; Lavianga's Spirits + {anoint_stage_lbl}{cl_str} + Act 3/4 Mana bonuses sustain full 5-damage Shadow Assault."
+            sa_note = f"<orange>{{MAIN SKILL ({n_sa_sups} Damage Supports):}} {style_lbl} {wb_plural}; Lavianga's Spirits + {anoint_stage_lbl}{cl_str} + Act 3/4 Mana bonuses sustain full {n_sa_sups}-damage Shadow Assault."
     else:
         chase_tags = [f"{style_lbl} {wb_plural}"]
         if "63713" in res_asc:
@@ -2054,8 +2053,8 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "use_ghost_dance": bool(r_opt.get("use_ghost_dance", sp_dict.get("use_ghost_dance", True))),
         "clarity_tier": int(cl_tier) if cl_tier is not None else None,
         "precision_tier": int(r_opt.get("precision_tier", sp_dict.get("precision_tier", 0))),
-        "use_her_decl": sp_dict["her_decl"] if "her_decl" in sp_dict else r_opt.get("use_her_decl"),
-        "use_cloak": sp_dict["cloak"] if "cloak" in sp_dict else r_opt.get("use_cloak"),
+        "use_her_decl": r_opt["use_her_decl"] if r_opt.get("use_her_decl") is not None else sp_dict.get("her_decl"),
+        "use_cloak": r_opt["use_cloak"] if r_opt.get("use_cloak") is not None else sp_dict.get("cloak"),
         "utility_supports": r_opt.get("utility_supports"),
         "sa_supports_override": sa_override,
         "use_weapon_set_2": (tier_name == "chase" and has_rigwald),
@@ -2136,6 +2135,112 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
         )
     )
     return travel_maps
+
+
+def audit_stage_budget_from_record(
+    tier: str,
+    rec: dict,
+    *,
+    travel_map: dict[str, str] | None = None,
+    res_stage: dict | None = None,
+    shopping_ceilings_override: Mapping[str, float] | None = None,
+) -> dict:
+    """Run ``inv_budget.audit_stage_whole_build_budget`` on an endgame stage record with exact exported items/gems/levels."""
+    t = tier.strip().lower()
+    st_i = {"early": 7, "mid": 8, "late": 9, "chase": 10}[t]
+    char_lv = {"early": 75, "mid": 85, "late": 92, "chase": 97}[t]
+    vk = str(rec.get("variant") or ("v8_ele_early" if t == "early" else "v8_ele_honed"))
+    vcfg = v7sim.V7_VARIANTS.get(vk, v7sim.V7_VARIANTS["v8_ele_honed"])
+    kw = _extract_endgame_stage_kwargs(rec, t, vcfg)
+    jws = [v7sim.deserialize_jewel(j) for j in (rec.get("jewel_loadout") or ())]
+    anoint = rec.get("amulet_anoint")
+    items = v7it.build_v7_dagger_loadout(
+        t,
+        use_solar_amulet=kw["use_solar_amulet"],
+        amulet_mode=kw["amulet_mode"],
+        weapon_base=kw["weapon_base"],
+        weapon_style=kw["weapon_style"],
+        gear_suffix_profile=kw["gear_suffix_profile"],
+        rune_profile=kw["rune_profile"],
+        mageblood_preset=kw["mageblood_preset"],
+        special_variant=kw["special_variant"],
+        special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
+    )
+    r_ev = res_stage
+    if r_ev is None or "supports_list" not in r_ev or "spirit" not in r_ev:
+        nodes = sorted(rec.get("jewel_base_nodes", rec["nodes"]), key=int)
+        disc = sorted(rec.get("disconnected_nodes", ()), key=int)
+        sup_k = str(rec.get("supports") or ("v7_early_eff2" if t == "early" else "v7_mid_eff2"))
+        r_ev = v7sim.eval_v7_build(
+            nodes,
+            variant_key=vk,
+            tier=t,
+            sup_key=sup_k
+            if sup_k in v7sim.V7_SUPPORT_PROFILES
+            else ("v7_early_eff2" if t == "early" else "v7_mid_eff2"),
+            detailed=True,
+            lavianga_roll_pct=75.0,
+            enforce_pool_floor=False,
+            travel_map=travel_map,
+            jewel_loadout=jws,
+            disconnected_nodes=disc,
+            amulet_anoint=anoint,
+            karui_lesson=str(rec.get("karui_lesson", "kaom")),
+            asc_overrides=rec.get("asc_overrides"),
+            use_solar_amulet=kw["use_solar_amulet"],
+            amulet_mode=kw["amulet_mode"],
+            ee_support_profile=rec.get("ee_support_profile"),
+            ee_quality=int(rec.get("ee_quality", 0)),
+            weapon_base=kw["weapon_base"],
+            weapon_style=kw["weapon_style"],
+            extra_spirit_buff=kw["extra_spirit_buff"],
+            gear_suffix_profile=kw["gear_suffix_profile"],
+            rune_profile=kw["rune_profile"],
+            mageblood_preset=kw["mageblood_preset"],
+            special_variant=kw["special_variant"],
+            special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
+            herald_mode=kw["herald_mode"],
+            use_wind_dancer=kw["use_wind_dancer"],
+            use_ghost_dance=kw["use_ghost_dance"],
+            clarity_tier=kw["clarity_tier"],
+            precision_tier=kw["precision_tier"],
+            use_her_decl=kw["use_her_decl"],
+            use_cloak=kw["use_cloak"],
+            utility_supports=kw["utility_supports"],
+            sa_supports_override=kw["sa_supports_override"],
+            use_lavianga=kw["use_lavianga"],
+            utility_gem_lv_cap=kw["utility_gem_lv_cap"],
+        )
+    sbar = stage_skill_bar(st_i, res_stage=r_ev)
+    attrs_d = (r_ev or {}).get("attrs") or {}
+    attrs = (
+        int(attrs_d.get("str", 120)),
+        int(attrs_d.get("dex", 260)),
+        int(attrs_d.get("int", 260)),
+    )
+    sk_lvs: dict[str, int] = {}
+    sk_qs: dict[str, int] = {}
+    for sk_name, _sups, _ in sbar:
+        cap_i = skill_level_cap(st_i, sk_name, utility_gem_lv_cap=kw["utility_gem_lv_cap"])
+        sk_lvs[sk_name] = max_legal_gem_lv(sk_name, char_lv, *attrs, cap_override=cap_i)
+        if sk_name == "Elemental Expression":
+            sk_qs[sk_name] = int(rec.get("ee_quality", 20))
+        elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
+            sk_qs[sk_name] = 0
+        else:
+            sk_qs[sk_name] = 20
+    return inv_budget.audit_stage_whole_build_budget(
+        t,
+        items=items,
+        jewels=jws,
+        sbar=sbar,
+        skill_levels=sk_lvs,
+        skill_qualities=sk_qs,
+        amulet_anoint=anoint,
+        use_lavianga=bool(kw["use_lavianga"]),
+        special_variant_id=kw["special_variant"],
+        shopping_ceilings_override=shopping_ceilings_override,
+    )
 
 
 def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
@@ -2577,7 +2682,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             f"(reg={tr_d.get('reg_removed', 0)}, flips={tr_d.get('travel_flips', 0)}, asc={tr_d.get('asc_removed', 0)})"
         )
 
-    # Hard whole-build budget gate (Mid <= 6 Div, Late <= 25 Div with explicit headroom reserved for unknown rare/flask/charm slots)
+    # Hard whole-build budget gate (Early <= 5 Div, Mid <= 6 Div, Late <= 25 Div with explicit per-slot ceilings for unpriced slots)
     whole_build_budget_audits: dict[str, dict] = {}
     items_for_audit = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}
     for st_i, tier_k in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):

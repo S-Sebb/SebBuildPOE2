@@ -1545,7 +1545,11 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
     assert bench_after["winner_effective_area_mult"] >= 1.0
     assert any(b.get("uses_concentrated_area") for b in bench_after["candidates"])
     for brow in bench_after["candidates"]:
-        if brow.get("valid") and (not brow.get("uses_concentrated_area")) and brow.get("passes_hard_acceptance"):
+        if (
+            brow.get("valid")
+            and brow.get("coverage_policy") == "coverage_preserving_mapping_default"
+            and brow.get("passes_hard_acceptance")
+        ):
             assert float(brow["score_delta"]) <= 1e-3, (
                 f"Coverage-preserving benchmark {brow['name']} beat co-optimized winner by {brow['score_delta']}"
             )
@@ -1735,7 +1739,9 @@ def test_r2_canonical_support_key_and_notes_derive_from_supports_list_not_stale_
     )
     assert "Efficiency maintains" in desc_with_eff
 
-    # 4. Committed invoker_results.json canonical keys match supports_list & whole-build budget gates pass (Mid 6D, Late 25D)
+    # 4. Committed invoker_results.json canonical keys match supports_list & whole-build budget gates pass (Early 5D, Mid 6D, Late 25D)
+    import inspect
+
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
     for tk in ("early", "mid", "late", "chase"):
         rec = doc[tk]
@@ -1743,11 +1749,53 @@ def test_r2_canonical_support_key_and_notes_derive_from_supports_list_not_stale_
         if "Efficiency II" not in rec["supports_list"] and "Efficiency I" not in rec["supports_list"]:
             assert "eff" not in rec["supports"].lower()
     pack = inv_b.assemble_invoker_pack()
-    for tk, target_div in (("mid", 6.0), ("late", 25.0)):
+    prov_by_tier: dict[str, float] = {}
+    for tk, target_div in (("early", 5.0), ("mid", 6.0), ("late", 25.0)):
         aud = pack["whole_build_budget_audits"][tk]
+        ev_aud = doc["search_evidence"][tk]["whole_build_budget_audit"]
         assert aud["target_whole_build_div"] == target_div
         assert aud["passes_whole_build_budget_gate"], aud["budget_gate_reason"]
         assert aud["unknown_slot_count"] >= 10  # Never treats rare gear/flasks/charms as 0 Div
-        assert aud["remaining_headroom_for_unknown_div"] >= inv_budget.WHOLE_BUILD_MIN_UNKNOWN_HEADROOM_DIV[tk]
+        # Must explicitly distinguish provisional per-slot shopping ceilings from verified 0-unknown passes!
+        assert aud["whole_build_verification_status"] == "provisional_subtotal_with_unpriced_shopping_ceilings"
+        assert aud["is_verified_whole_build_pass"] is False
+        assert all(
+            u["price_status"] == "unverified_shopping_ceiling" and u["shopping_ceiling_div"] > 0.0
+            for u in aud["unknown_items"]
+        )
+        assert (
+            abs(
+                aud["known_total_div"]
+                + aud["unpriced_shopping_ceiling_total_div"]
+                - aud["provisional_whole_build_ceiling_div"]
+            )
+            < 1e-3
+        )
+        assert aud["provisional_whole_build_ceiling_div"] <= target_div + 1e-6
+        # Optimizer-persisted evidence matches fresh builder audit identically
+        assert abs(ev_aud["known_total_div"] - aud["known_total_div"]) < 1e-3
+        assert ev_aud["provisional_whole_build_ceiling_div"] == aud["provisional_whole_build_ceiling_div"]
+        assert len(doc["search_evidence"][tk]["premium_alternatives"]) >= 1
         # Verify verified + modeled == known without double counting
         assert abs((aud["verified_total_div"] + aud["modeled_total_div"]) - aud["known_total_div"]) < 1e-3
+        prov_by_tier[tk] = float(aud["provisional_whole_build_ceiling_div"])
+    assert prov_by_tier["early"] < prov_by_tier["mid"] < prov_by_tier["late"], (
+        f"Non-monotonic provisional whole-build ceilings: {prov_by_tier}"
+    )
+
+    # 5. Verify checked-in optimizer wires whole-build budget refinement directly inside optimize_full_v10_pack
+    opt_src = inspect.getsource(opt.optimize_full_v10_pack)
+    assert "refine_pack_for_whole_build_budgets(" in opt_src
+    # And verified_whole_build_pass ONLY triggers when unknown_slot_count == 0
+    zero_unk_aud = inv_budget.audit_stage_whole_build_budget(
+        "mid",
+        items=[],
+        jewels=[],
+        sbar=[],
+        skill_levels={},
+        skill_qualities={},
+        amulet_anoint=None,
+        use_lavianga=True,
+    )
+    assert zero_unk_aud["unknown_slot_count"] >= 2  # LifeFlask + Charms are always accounted for
+    assert zero_unk_aud["is_verified_whole_build_pass"] is False
