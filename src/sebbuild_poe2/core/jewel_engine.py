@@ -126,7 +126,7 @@ class TimeLostModSpec:
     name: str
     affix_type: Literal["prefix", "suffix"]
     mod_family: str
-    target: Literal["small", "notable", "attribute"]
+    target: Literal["small", "notable"]
     min_val: float
     max_val: float
     description: str
@@ -1327,18 +1327,10 @@ def _parse_time_lost_grant_spec(entry: Mapping[str, object], *, is_desecrated: b
     raw_str = str(entry.get("str", "")).replace("<br>", " | ")
     plain = _HTML_TAG_RE.sub("", raw_str).strip()
     if plain.startswith("Small Passive Skills in Radius also grant "):
-        target: Literal["small", "notable", "attribute"] = "small"
+        target: Literal["small", "notable"] = "small"
         body = plain.split("also grant ", 1)[1].strip()
     elif plain.startswith("Notable Passive Skills in Radius also grant "):
         target = "notable"
-        body = plain.split("also grant ", 1)[1].strip()
-    elif plain.startswith(
-        (
-            "Attribute Passive Skills in Radius also grant ",
-            "Conquered Attribute Passive Skills also grant ",
-        )
-    ):
-        target = "attribute"
         body = plain.split("also grant ", 1)[1].strip()
     else:
         # Radius upgrades (Greater/Grand) and effect scalers (of Potency/of Supremacy) are modeled explicitly
@@ -1421,10 +1413,17 @@ class TimeLostGrant:
     stat_key: str
     value: float
     affix_type: Literal["prefix", "suffix"] = "prefix"
-    target: Literal["small", "notable", "attribute"] = "notable"
+    target: Literal["small", "notable"] = "notable"
     name: str = ""
     mod_family: str = ""
     description_match: str = ""
+
+    def __post_init__(self) -> None:
+        if self.target not in ("small", "notable"):
+            raise ValueError(
+                f"Unsupported TimeLostGrant target {self.target!r}; "
+                "PoE2 1.0 Time-Lost jewels only support 'small' or 'notable' grant targets"
+            )
 
 
 @dataclass(frozen=True)
@@ -1511,7 +1510,7 @@ def _validate_time_lost_grant(
     grant: TimeLostGrant,
     *,
     base_type: str,
-    expected_target: Literal["small", "notable", "attribute"] | None,
+    expected_target: Literal["small", "notable"] | None,
     is_desecrated: bool,
     mods_dir: Path = _P.MODS_DIR,
 ) -> tuple[TimeLostModSpec | None, list[str]]:
@@ -1608,7 +1607,6 @@ class TimeLostJewel:
     desecrated_mod: TimeLostGrant | None = None
     has_liquid_contempt_fracture: bool = False
     corrupt_implicit: CorruptImplicit | None = None
-    attribute_grants: tuple[TimeLostGrant, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
@@ -1616,7 +1614,6 @@ class TimeLostJewel:
         object.__setattr__(self, "notable_effect_pct", float(self.notable_effect_pct))
         object.__setattr__(self, "small_grants", tuple(self.small_grants))
         object.__setattr__(self, "notable_grants", tuple(self.notable_grants))
-        object.__setattr__(self, "attribute_grants", tuple(self.attribute_grants))
 
     @property
     def net_small_effect_pct(self) -> float:
@@ -1634,7 +1631,6 @@ class TimeLostJewel:
         count = 1 if self.radius_tier in ("medium", "large") else 0
         count += sum(1 for g in self.small_grants if g.affix_type == "prefix")
         count += sum(1 for g in self.notable_grants if g.affix_type == "prefix")
-        count += sum(1 for g in self.attribute_grants if g.affix_type == "prefix")
         if self.desecrated_mod is not None and self.desecrated_mod.affix_type == "prefix":
             count += 1
         return count
@@ -1648,7 +1644,6 @@ class TimeLostJewel:
             count += 1
         count += sum(1 for g in self.small_grants if g.affix_type == "suffix")
         count += sum(1 for g in self.notable_grants if g.affix_type == "suffix")
-        count += sum(1 for g in self.attribute_grants if g.affix_type == "suffix")
         if self.desecrated_mod is not None and self.desecrated_mod.affix_type == "suffix":
             count += 1
         return count
@@ -1712,20 +1707,6 @@ class TimeLostJewel:
                     grant,
                     base_type=self.base_type,
                     expected_target="notable",
-                    is_desecrated=False,
-                    mods_dir=mods_dir,
-                )
-                errors.extend(g_errs)
-                if spec is not None:
-                    if spec.mod_family in used_families:
-                        errors.append(f"Duplicate Time-Lost mod family {spec.mod_family!r}")
-                    used_families.add(spec.mod_family)
-
-            for grant in self.attribute_grants:
-                spec, g_errs = _validate_time_lost_grant(
-                    grant,
-                    base_type=self.base_type,
-                    expected_target="attribute",
                     is_desecrated=False,
                     mods_dir=mods_dir,
                 )
@@ -1940,8 +1921,6 @@ class TimeLostEvaluation:
     scaled_stat_deltas: dict[str, float]
     grant_stat_deltas: dict[str, float]
     total_stat_deltas: dict[str, float]
-    attribute_count: int = 0
-    attribute_nodes: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -2619,16 +2598,18 @@ def get_default_geometry(tree_path: Path = _P.TREE_JSON) -> PassiveTreeGeometry:
 # Jewel Family Effect Evaluators
 # ---------------------------------------------------------------------------
 
-# High-precision modifier families matching PoB2 `src/Modules/Data.lua:491-535`
-# (`data.highPrecisionMods`) so Time-Lost scaling preserves decimal precision on
-# regen/degen % (2 decimals) and flat per-second regen (1 decimal) instead of
-# truncating small fractional rates to integer 0.
+# High-precision BASE modifier families matching PoB2 `src/Modules/Data.lua:491-614`
+# (`data.highPrecisionMods`): ONLY true BASE fractional/rate stats receive decimal precision
+# (2 decimals for `% of max Life/Mana/ES regen/degen`, `BASE CritChance`, and `BASE *Leech`;
+# 1 decimal for flat per-second `*Regen`/`*Degen`/`RageRegen`). Increased rates such as
+# `mana_regen_pct` (`% increased Mana Regeneration Rate`, e.g. node 4970 in socket 344) and
+# `es_regen_pct` (`% increased ES Regeneration/Recharge Rate`) are `INC` integer stats and
+# MUST NOT appear here.
 _TIME_LOST_HIGH_PRECISION_2_STATS: frozenset[str] = frozenset(
     {
         "life_regen_pct",
-        "es_regen_pct",
-        "mana_regen_pct",
         "mana_regen_pct_max",
+        "es_regen_pct_max",
         "life_degen_pct",
         "es_degen_pct",
         "mana_degen_pct",
@@ -2655,6 +2636,9 @@ _TIME_LOST_HIGH_PRECISION_1_STATS: frozenset[str] = frozenset(
         "flat_es_regen",
         "rage_regen",
         "rage_regen_s",
+        "life_degen",
+        "mana_degen",
+        "es_degen",
     }
 )
 
@@ -2673,12 +2657,15 @@ def scale_time_lost_stat_value(value: float, scale: float, *, stat_key: str = ""
 
     * `scale == 1.0` or `value == 0.0` returns `float(value)` unchanged.
     * `scale <= 0.0` clamps to `0.0` (never inverts sign).
-    * High-precision stats (`Data.lua:491-535`) and non-integer fractional values preserve
-      decimal precision (`2` for `% regen/base crit`, `1` for flat regen or `defaultHighPrecision=1`,
-      or native fractional precision up to 3 decimals) and truncate toward zero at that precision.
-    * Integer stats truncate toward zero via `math.trunc(round(value * eff_scale, 2))`, matching
-      PoB2 `m_modf(round(subMod.value * scale, 2))` for both positive and negative values while
-      preventing IEEE-754 boundary drift (e.g. `10 * 1.2 = 11.999999999999998 -> 12.0`).
+    * High-precision BASE stats (`Data.lua:491-614`) and non-integer fractional values preserve
+      decimal precision (`2` for BASE `% max regen/degen`, `BASE CritChance`, `BASE Leech`;
+      `1` for BASE flat regen/degen or `defaultHighPrecision=1`, or native fractional precision
+      up to 3 decimals) and **floor** at that precision via `math.floor(round(v * eff_scale * 10**p, 4)) / 10**p`,
+      matching `ModStore.lua:110` (`m_floor(subMod.value * scale * power) / power`, e.g. `-0.5 * 0.75 -> -0.38`)
+      while preventing IEEE-754 boundary underflow (e.g. `1.0 * 1.15 -> 1.15`).
+    * Integer stats (including `INC` rate stats like `mana_regen_pct` and `es_regen_pct`) truncate
+      toward zero via `math.trunc(round(value * eff_scale, 2))`, matching `ModStore.lua:114`
+      (`m_modf(round(subMod.value * scale, 2))`) for both positive and negative values.
     """
     v = float(value)
     eff_scale = max(0.0, float(scale))
@@ -2698,7 +2685,7 @@ def scale_time_lost_stat_value(value: float, scale: float, *, stat_key: str = ""
 
     if precision > 0:
         power = 10**precision
-        return float(math.trunc(round(v * eff_scale * power, 4))) / power
+        return float(math.floor(round(v * eff_scale * power, 4))) / power
     return float(math.trunc(round(v * eff_scale, 2)))
 
 
@@ -2713,19 +2700,25 @@ def evaluate_time_lost_effects(
     eligible_nodes: Iterable[str | int] | None = None,
 ) -> TimeLostEvaluation:
     """
-    Compute exact PoE2 1.0 per-node radius-scaled stat deltas on allocated Small & Notable passives
-    inside `jewel`'s socket radius PLUS per-node effect-scaled `"also grant"` bonuses (including
-    optional desecrated mod), matching PoB2 `CalcSetup.lua:225-231, 394-406` & `ModStore.lua:106-116`.
+    Compute per-node radius-scaled stat deltas on allocated Small & Notable passives inside `jewel`'s
+    socket radius PLUS per-node effect-scaled `"also grant"` bonuses (including optional desecrated mod),
+    matching PoB2 `CalcSetup.lua:225-231, 394-406` (for positive net effect) & `ModStore.lua:106-116`.
 
-    `Grand` (Large radius) enforces its `-25%` (`reduced Effect of Small Passive Skills in Radius`)
-    penalty additively with `of Potency` (`+16..24%`).
+    * `Grand` (Large radius) enforces its Priority 1 `-25%` (`reduced Effect of Small Passive Skills
+      in Radius`, `Data/ModJewel.lua:194`) additively with `of Potency` (`+16..24%`); note that
+      upstream PoB2 `CalcSetup.lua:393-394` currently skips net negative scaling (`> 0` guard).
+    * Selectable Attribute passives (`isGenericAttribute`) are strictly excluded per PoE2 1.0
+      `Keywords.txt:2708-2711` and `CalcSetup.lua:225-231, 394`.
+    * Note on aggregate rounding: because `node_stat_fn(nid)` returns one aggregated `stat_key -> value`
+      dict per passive, if a single passive merges two distinct raw stat lines into the same `stat_key`,
+      scaling applies to their per-node sum rather than each raw line independently.
     """
     alloc_set = {str(n) for n in allocated_nodes}
     in_radius = geom.nodes_in_circle(
         jewel.socket_nid,
         jewel.radius_tier,
         include_small=True,
-        include_attribute=True,
+        include_attribute=False,
         include_notable=True,
         include_keystone=False,
         include_jewel_socket=False,
@@ -2733,13 +2726,8 @@ def evaluate_time_lost_effects(
         unlocked_nodes=unlocked_nodes,
         eligible_nodes=eligible_nodes,
     )
-    # Per PoE2 1.0 `Keywords.txt:2708-2711` and PoB2 `CalcSetup.lua:225-231, 394` / `ModParser.lua:7209`:
-    # selectable Attribute passives (`isGenericAttribute`) are NOT Small Passive Skills; keep them in a
-    # distinct pool so small/notable scaling and grants never touch them while explicit attribute-target
-    # grants still apply exclusively to `attribute_nodes`.
     small_nodes = frozenset(nid for nid in in_radius if nid in alloc_set and geom.is_small_passive(nid))
     notable_nodes = frozenset(nid for nid in in_radius if nid in alloc_set and geom.is_notable_passive(nid))
-    attribute_nodes = frozenset(nid for nid in in_radius if nid in alloc_set and geom.is_attribute_passive(nid))
 
     net_small_pct = jewel.net_small_effect_pct
     net_notable_pct = jewel.net_notable_effect_pct
@@ -2765,32 +2753,30 @@ def evaluate_time_lost_effects(
 
     small_count = len(small_nodes)
     notable_count = len(notable_nodes)
-    attribute_count = len(attribute_nodes)
 
     grant_deltas: dict[str, float] = {}
-    if small_count > 0:
-        for g in jewel.small_grants:
+    for g in jewel.small_grants:
+        if g.target != "small":
+            raise ValueError(f"TimeLostJewel.small_grants entry {g.stat_key!r} has unsupported target={g.target!r}")
+        if small_count > 0:
             per_node = scale_time_lost_stat_value(float(g.value), small_scale, stat_key=g.stat_key)
             if per_node != 0.0:
                 grant_deltas[g.stat_key] = grant_deltas.get(g.stat_key, 0.0) + per_node * small_count
-    if notable_count > 0:
-        for g in jewel.notable_grants:
+    for g in jewel.notable_grants:
+        if g.target != "notable":
+            raise ValueError(f"TimeLostJewel.notable_grants entry {g.stat_key!r} has unsupported target={g.target!r}")
+        if notable_count > 0:
             per_node = scale_time_lost_stat_value(float(g.value), notable_scale, stat_key=g.stat_key)
             if per_node != 0.0:
                 grant_deltas[g.stat_key] = grant_deltas.get(g.stat_key, 0.0) + per_node * notable_count
-    if attribute_count > 0:
-        for g in jewel.attribute_grants:
-            per_node = float(g.value)
-            if per_node != 0.0:
-                grant_deltas[g.stat_key] = grant_deltas.get(g.stat_key, 0.0) + per_node * attribute_count
     if jewel.desecrated_mod is not None:
         dm = jewel.desecrated_mod
         if dm.target == "small":
             mult, dm_scale = small_count, small_scale
-        elif dm.target == "attribute":
-            mult, dm_scale = attribute_count, 1.0
-        else:
+        elif dm.target == "notable":
             mult, dm_scale = notable_count, notable_scale
+        else:
+            raise ValueError(f"TimeLostJewel.desecrated_mod {dm.stat_key!r} has unsupported target={dm.target!r}")
         if mult > 0:
             per_node = scale_time_lost_stat_value(float(dm.value), dm_scale, stat_key=dm.stat_key)
             if per_node != 0.0:
@@ -2814,8 +2800,6 @@ def evaluate_time_lost_effects(
         scaled_stat_deltas=scaled_deltas,
         grant_stat_deltas=grant_deltas,
         total_stat_deltas=total_deltas,
-        attribute_count=attribute_count,
-        attribute_nodes=attribute_nodes,
     )
 
 
