@@ -859,7 +859,30 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
             continue
         equipped = {sk[0].get("nameSpec") for sk in sks_xml}
         assert equipped & {"Bloodied Blade", "Sand Scour"}, f"Act {act_i} has no stance skill"
-        assert equipped & {"Rending Dash", "Sniper's Mark"}, f"Act {act_i} has no Frenzy source"
+        assert "Sniper's Mark" in equipped, f"Act {act_i} requires Dash kills"
+        act = saved["campaign_stages"]["acts"][f"act_{act_i}"]
+        detail = act["metrics"]["stance_charge_detail"]
+        assert detail["rd_charges_6s"] == detail["exp_rd_kills_per_cast"] == 0.0
+        assert 0 < detail["smark_charges_6s"] <= detail["p_charge_ready"] <= 1
+        assert 0 < detail["up_stance"] < detail["p_charge_ready"]
+        if act["skill_setup"].get("mark_mapping_only"):
+            # Removing a mapping-only Mark must not change any boss cast or damage.
+            skill = act["skill_setup"]
+            no_mark = dict(skill, buffs=[pair for pair in skill["buffs"] if pair[0] != "Sniper's Mark"])
+            replay = CO.evaluate_campaign_act(
+                act_i,
+                act["alloc_nodes"],
+                act["weapon_base"],
+                act["gear_profile"],
+                no_mark,
+                act["asc_nodes"],
+                travel_map_override=act["travel_allocs"],
+                jewel_loadout=B.build_campaign_jewels(act_i, act["alloc_nodes"]),
+                karui_lesson=saved["late"]["karui_lesson"],
+            )
+            assert replay["stance_charge_detail"]["up_stance"] == 0
+            assert replay["boss_dps"] == act["metrics"]["boss_dps"]
+            assert replay["boss_timeline_120s_stress"] == act["metrics"]["boss_timeline_120s_stress"]
         for sk in sks_xml:
             names = {g.attrib.get("nameSpec") for g in sk.findall("Gem")}
             if names & {"Bloodied Blade", "Sand Scour", "Sniper's Mark"}:

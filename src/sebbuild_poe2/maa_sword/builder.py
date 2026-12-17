@@ -94,7 +94,7 @@ GEM_INFO: dict[str, dict] = {
 
 def _stage_level_caps(snum: int) -> dict[str, int]:
     caps: dict[str, int] = {
-        "Sniper's Mark": {4: 8, 5: 9, 6: 10}.get(snum, 12),
+        "Sniper's Mark": {2: 7, 3: 7, 4: 8, 5: 8, 6: 8}.get(snum, 12),
         "Blade Conduit": 9,
     }
     if snum == 2:
@@ -1319,7 +1319,7 @@ def stage_skill_bar(
         _c_wc_parts: list[str] = []
         if _c_wc_cf2 and "Cyclone" in _c_by_sk:
             _c_wc_parts.append("旋風斬疊滿 8 連擊")
-        if "Sand Scour" in _c_by_sk:
+        if "Sand Scour" in _c_by_sk and not ss.get("mark_mapping_only"):
             _c_wc_parts.append("沙塵斬")
         if "Infernal Cry" in _c_by_sk:
             _c_wc_parts.append("煉獄戰吼")
@@ -1340,7 +1340,7 @@ def stage_skill_bar(
             "Cyclone": _c_cyc_note,
             "Charged Slash": "<green>{清怪技能：}直接向前揮砍清怪，不用先進入準備姿態。",
             "Sword Slash": "<orange>{0 魔力普攻：}空檔或低魔時穩定補刀。",
-            "Rending Dash": "<green>{位移清怪：}快速突進斬殺低血量怪群獲取狂怒球。",
+            "Rending Dash": "<green>{位移：}用來趕路，擊殺才有狂怒球，不必刻意補刀。",
             "Bloodied Blade": (
                 "<orange>{血腥姿態：}消耗狂怒球按住進入血腥姿態強化流血與旋風斬。"
                 if "Cyclone" in _c_by_sk
@@ -1349,7 +1349,7 @@ def stage_skill_bar(
             "Sand Scour": "<rgb(110, 195, 255)>{沙戮姿態：}消耗狂怒球施放召喚沙盤。",
             "Infernal Cry": "<orange>{打王賦能：}強化滅世天切或裂地刺穿並提供額外火焰傷害。",
             "Sandblast": "<orange>{100 榮耀技能：}滿榮耀召喚環繞沙盤持續輸出。",
-            "Sniper's Mark": "<rgb(110, 195, 255)>{打王印記：}暴擊獲高額暴傷並回狂怒球。",
+            "Sniper's Mark": "<rgb(110, 195, 255)>{回球印記：}標記耐打的敵人，旋風斬暴擊消耗印記即可獲得狂怒球。",
             "Herald of Blood": "<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
             "Herald of Ash": "<orange>{30 精魂：}擊殺溢傷引爆點燃周圍怪群加速清圖。",
             "War Banner": "<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
@@ -3125,7 +3125,7 @@ _MAA_ALL_MASTERY_NIDS: frozenset[str] = (
 def _resolve_export_weapon_masteries(asc_nodes: Sequence[str]) -> tuple[str | None, str | None, list[str]]:
     """Resolve active Weapon Set I & Set II masteries and strip any un-setted 3rd mastery from shared PoB2 export.
 
-    PoB2 XML supports two active Weapon Sets (`1` and `2`). Exporting an un-setted 3rd mastery (such as Set III
+    This loadout uses Weapon Sets I and II. Exporting an un-setted 3rd mastery (such as Set III
     `Ruin 32805`) into shared `nodes` would illegally grant its stats to both Set I and Set II simultaneously.
     """
     asc_list = [str(n) for n in asc_nodes]
@@ -3413,6 +3413,7 @@ def _build_stage_guide_zh(
     end_r: dict | None,
     *,
     karui_act4_zh: str = "",
+    mark_mapping_only: bool = False,
 ) -> str:
     """Generate stage `.build` guide text strictly from actual exported skills, spirit reservations, gear, and causal action order."""
     exported = {sk for sk, _sups, _note in sbar}
@@ -3451,14 +3452,13 @@ def _build_stage_guide_zh(
             if "Herald of Ash" in exported:
                 clr_core.append("灰燼之捷")
             stance_note = ""
-            if "Bloodied Blade" in exported and "Cyclone" in exported:
-                cr_src = "狙擊者印記暴擊或風切突刺擊殺" if "Sniper's Mark" in exported else "風切突刺擊殺"
-                stance_note = f"；{cr_src}獲得狂怒球後按住浴血之刃進血腥姿態強化旋風斬 6 秒"
-            elif "Sand Scour" in exported and "Cyclone" in exported:
-                cr_src = "狙擊者印記暴擊或風切突刺擊殺" if "Sniper's Mark" in exported else "風切突刺擊殺"
-                stance_note = f"；{cr_src}獲得狂怒球後按住沙塵斬進沙戮姿態強化旋風斬 6 秒"
-            if stance_note:
-                stance_note += "。沒有狂怒球就先用普通旋風斬削血，再用風切突刺收尾；看到狂怒球再進姿態並重新按住旋風斬"
+            if "Cyclone" in exported and {"Bloodied Blade", "Sand Scour"} & exported:
+                stance = "浴血之刃進血腥姿態" if "Bloodied Blade" in exported else "沙塵斬進沙戮姿態"
+                if "Sniper's Mark" in exported:
+                    stance_note = "。沒球時先對耐打的敵人施放狙擊者印記，再按住旋風斬，暴擊消耗印記即可回球，無須擊殺"
+                else:
+                    stance_note = "。風切突刺擊殺敵人可獲得狂怒球"
+                stance_note += f"。看到狂怒球再按住{stance}，接著重新按住旋風斬強化 6 秒。沒回球就繼續普通旋風斬"
             if clr_core:
                 lines.append(f"<green>{{清怪：}}{'＋'.join(clr_core)}{stance_note}。")
 
@@ -3473,14 +3473,19 @@ def _build_stage_guide_zh(
             elif "Charged Slash" in exported:
                 boss_steps.append("充能斬")
         else:
-            if "Sniper's Mark" in exported:
+            if "Sniper's Mark" in exported and not mark_mapping_only:
                 boss_steps.append("狙擊者印記（冷開局暴擊回球）")
             wc_has_cf2 = "Combo Finisher II" in sup_by_sk.get("Worldcutter", ())
             if "Worldcutter" in exported and "Cyclone" in exported and wc_has_cf2:
                 boss_steps.append("旋風斬疊 8 連擊")
-            elif "Bloodied Blade" in exported and "Perforate" in exported and "Sniper's Mark" in exported:
+            elif (
+                "Bloodied Blade" in exported
+                and "Perforate" in exported
+                and "Sniper's Mark" in exported
+                and not mark_mapping_only
+            ):
                 boss_steps.append("浴血之刃")
-            if "Worldcutter" in exported and "Sand Scour" in exported:
+            if "Worldcutter" in exported and "Sand Scour" in exported and not mark_mapping_only:
                 boss_steps.append("沙塵斬")
             if "Infernal Cry" in exported:
                 boss_steps.append("煉獄戰吼")
@@ -3556,8 +3561,8 @@ def _build_stage_guide_zh(
         )
         if map_cr == "smark_rd":
             cr_zh = (
-                "用風切突刺擊殺小怪或處決殘血目標來取得狂怒球。"
-                f"沒拿到球或遇到單隻稀有怪，就施放{sm_cad_zh}，用旋風斬打出暴擊"
+                f"沒球時先對耐打的敵人施放{sm_cad_zh}，再按住旋風斬打出暴擊，無須擊殺。"
+                "若趕路時風切突刺已擊殺回球，可省略印記"
             )
         elif map_cr == "smark":
             cr_zh = f"冷開局 0 球、接群與單隻耐打稀有怪皆由{sm_cad_zh}實得狂怒球（不依賴擊殺）"
@@ -4240,6 +4245,7 @@ def sync_endgame_with_monotonic_travel(
             sk_s = act_d["skill_setup"]
             sk_cand = {
                 "id": sk_s["id"],
+                "mark_mapping_only": sk_s.get("mark_mapping_only", False),
                 "main_boss": (sk_s["main_boss"][0], tuple(sk_s["main_boss"][1])),
                 "main_clear": (sk_s["main_clear"][0], tuple(sk_s["main_clear"][1])),
                 "dash": (sk_s["dash"][0], tuple(sk_s["dash"][1])),
@@ -5162,7 +5168,13 @@ def main() -> None:
                 "travel_allocs": ws1_tmap,
                 "sbar": sbar,
                 "gear_list": gear_list,
-                "guide_txt": _build_stage_guide_zh(snum, sbar, end_r, karui_act4_zh=karui_act4_zh),
+                "guide_txt": _build_stage_guide_zh(
+                    snum,
+                    sbar,
+                    end_r,
+                    karui_act4_zh=karui_act4_zh,
+                    mark_mapping_only=bool((camp_stage_d or {}).get("skill_setup", {}).get("mark_mapping_only")),
+                ),
                 "attrs": (ts, td, ti),
                 "sp_used": sp_used,
                 "sp_cap": eff_sp_cap,
@@ -5339,6 +5351,7 @@ def main() -> None:
                     continue
                 for key, row in path["per_act"].items():
                     metrics = campaign["acts"][key]["metrics"]
+                    row["skill_id"] = metrics["skill_id"]
                     for field in ("boss_dps", "clear_dps", "life", "eff_ms_pct", "objective"):
                         row[field] = metrics[field]
                 path["mean_objective"] = round(sum(r["objective"] for r in path["per_act"].values()) / 6, 5)

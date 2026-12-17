@@ -8187,8 +8187,8 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
         "dec16_leader_source_note": (
             "Fresh Dec 16 Conquerors of Wraeclast primary XML evidence (1.xml ANALOG, 2.xml _Orthrus_, 3.xml SpinSpinBzzBzzz, "
             "6.xml Thefat WC+Cyc): evaluated strictly for transferable 2H Cyclone links on our matched MAA kit with all gates. "
-            "All 6 top XMLs swap to off-hand 1H Greentusk + Engage + Charge Profusion I/II (separate swap architecture; "
-            "Charge Profusion absent from core.gem_meta); 6.xml additionally uses Giant's Blood dual-2H + Blood Price + both stances."
+            "The five Cyclone references use Greentusk + Engage + Charge Profusion I/II on a secondary set. "
+            "6.xml additionally uses Giant's Blood dual-2H + Blood Price + both stances."
         ),
         "helmet_bear_idol_note": (
             "GGPK ModRunes.lua:10213-10228: Bear Idol in Helmet grants +10% global AoE (trades +75/+90 Life Body Rune or +13% Chaos Tacati); "
@@ -8532,7 +8532,7 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
             "(explicit search preference rather than a game fact; raw scenario DPS fields remain separate). "
             "Dec 16 leader scope limits: The Taming (3.20d, 1.0 gives 25-50% chance per element), Yoke of Suffering (7.00d, "
             "actual-ailment dependent, trades Hinekora Cannot be Evaded), Constricting Command (0.54d, reduces Surrounded threshold by 2-4 "
-            "per Keywords.txt:2608-9), Greentusk (0.19d, 1H off-hand swap tech incompatible with weapon-locked 2H), Gladiator's Prowess "
+            "per Keywords.txt:2608-9), Greentusk (0.19d, Manifold Master allows a third set, but the swap is not part of this two-set loadout), Gladiator's Prowess "
             "(DualWieldOnly), and Blood Pool (item-triggered) are NEVER credited unconditionally."
         ),
     }
