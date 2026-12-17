@@ -3335,6 +3335,14 @@ def _build_stage_build_doc(
                 f"<green>{{珠寶：}}{_jewel_display_name_zh(jw)}（{ZH_BASE_MAP[jw['base']]}）\n"
                 + "\n".join(translate_mod_zh(x) for x in jw["lines"])
             )
+            if jw["name"] == "Megalomaniac" and set(jw["lines"]) == {
+                "Allocates Pure Chaos",
+                "Allocates Grace of the Ancestors",
+                "Allocates Sand in the Eyes",
+            }:
+                entry["additional_text"] += (
+                    "\n找不到三詞綴組合時，優先保留純粹混沌與先祖恩澤。若想降低技能消耗，第三條可改選深度恍惚。"
+                )
         elif nid in disc_set:
             entry["additional_text"] = (
                 "<rgb(110, 195, 255)>{珠寶跨距配置：}透過虛空之中或受控蛻變珠寶半徑直接配置，無需與天賦樹相連。"

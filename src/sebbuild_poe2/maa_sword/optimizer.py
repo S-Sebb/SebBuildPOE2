@@ -2598,6 +2598,7 @@ def _generate_maa_socket_candidates(
         )
 
     # 6. Megalomaniac (honestly priced + tier-scarcity gated: Early <= 1 useful, Mid <= 2, Late/Chase <= 3)
+    speed_rolls: set[tuple[str, ...]] = set()
     max_useful_mega = v4.MAA_MEGALOMANIAC_MAX_USEFUL_BY_TIER.get(tier, 3)
     if max_useful_mega >= 2:
         anoint_pool: list[tuple[float, str, str]] = []
@@ -2627,6 +2628,19 @@ def _generate_maa_socket_candidates(
         if max_useful_mega >= 3:
             for tri in itertools.combinations(mega_pool[:8], 3):
                 _add_if_legal(je.MegalomaniacJewel(tri, socket_nid))
+        if tier == "chase":
+            # Pure Chaos + Grace of the Ancestors. Keep the pair as a
+            # fallback and replay either third notable on the actual rotation.
+            # Independent notable scores miss faster Combo breakpoints.
+            available = {nid for _, nid, _ in anoint_pool}
+            generated = {tuple(sorted(j.notables)) for j, _ in raw_cands if isinstance(j, je.MegalomaniacJewel)}
+            for extra in ((), ("40166",), ("25619",)):  # Deep Trance or Sand in the Eyes
+                roll = ("55149", "27704", *extra)
+                if len(roll) <= max_useful_mega and available.issuperset(roll):
+                    key = tuple(sorted(roll))
+                    speed_rolls.add(key)
+                    if key not in generated:
+                        _add_if_legal(je.MegalomaniacJewel(roll, socket_nid))
 
     # 7. Flesh Crucible (penalty roll capped via `TOH.realistic_roll_value(..., higher_is_better=False)`)
     # Skip `Iron Reflexes` when the build relies on Evasion/Deflection (`ev_to_deflect > 0` or high gear Evasion)
@@ -2766,6 +2780,10 @@ def _generate_maa_socket_candidates(
     for fam in sorted(scored_by_fam):
         scored_by_fam[fam].sort(key=lambda c: (-c.proxy_score, c.price_div))
         _keep(scored_by_fam[fam][0])
+        if fam == "megalomaniac" and speed_rolls:
+            for candidate in scored_by_fam[fam]:
+                if tuple(sorted(candidate.jewel.notables)) in speed_rolls:
+                    _keep(candidate)
         if len(scored_by_fam[fam]) > 1 and fam in (
             "heart_of_the_well",
             "time_lost",

@@ -1,8 +1,8 @@
 <PathOfBuilding2>
   <Build level="98" targetVersion="0_1" className="Duelist" ascendClassName="Master at Arms" mainSocketGroup="1" viewMode="TREE">
-    <PlayerStat stat="TotalDPS" value="3038778" />
-    <PlayerStat stat="CombinedDPS" value="3038778" />
-    <PlayerStat stat="FullDPS" value="3038778" />
+    <PlayerStat stat="TotalDPS" value="3278129" />
+    <PlayerStat stat="CombinedDPS" value="3278129" />
+    <PlayerStat stat="FullDPS" value="3278129" />
     <PlayerStat stat="Life" value="3119" />
     <PlayerStat stat="EnergyShield" value="172" />
     <PlayerStat stat="Evasion" value="6741" />
@@ -2091,16 +2091,16 @@ Item Level: 75
 Implicits: 0
 </Item>
     <Item id="126">
-Rarity: RARE
-Time-Lost Emerald
-Time-Lost Emerald
+Rarity: UNIQUE
+Megalomaniac
+Diamond
 Item Level: 80
-Radius: Small
 Implicits: 0
-22% increased Effect of Small Passive Skills in Radius
-Small Passive Skills in Radius also grant 2% increased Impale Magnitude
-Small Passive Skills in Radius also grant 2% increased Attack Damage
-Notable Passive Skills in Radius also grant 8% increased Critical Damage Bonus
+Allocates Pure Chaos
+Allocates Grace of the Ancestors
+Allocates Sand in the Eyes
+Limited to: 1
+Corrupted
 </Item>
     <Item id="127">
 Rarity: UNIQUE
