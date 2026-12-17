@@ -1062,12 +1062,19 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
     a2_gear = {it.slot: it for it in CO.build_campaign_gear_set(2, act2["weapon_base"], act2["gear_profile"])}
     assert any("Physical Attack Damage as Mana" in m for m in a2_gear["Ring2"].all_explicit_lines())
 
-    # 7. Search-judgment 80/10/10 clear scenario blend (multi/sparse/tough): Chase drops Eternal Mark cleanly,
-    #    and .build guides cleanly distinguish pure 1-button Cyclone vs optional Dash vs multi-press stance!
+    # 7. Isolate Mark consumption from Dash kills. A successful Dash can skip
+    #    the Mark cast entirely, masking the second-crit requirement.
     for t_nm in ("early", "mid", "late", "chase"):
         assert "Eternal Mark" not in (saved[t_nm].get("smark_supports") or ())
     c_erc = saved["chase"]["search_evidence"]["enhancement_route_comparison"]
-    assert c_erc["chosen_without_eternal_mark"]["obj"] > c_erc["chosen_with_eternal_mark"]["obj"]
+    plain = c_erc["chosen_without_eternal_mark"]["mark_only_pack"]
+    eternal = c_erc["chosen_with_eternal_mark"]["mark_only_pack"]
+    assert plain == c_erc["chosen_mark_only_sensitivity"]["map_scenarios"]["multi_pack_chain"]
+    assert plain["rd_casts"] == eternal["rd_casts"] == 0
+    assert plain["smark_casts"] > 0 and eternal["smark_casts"] > 0
+    assert plain["enhanced_spin_uptime_frac"] > eternal["enhanced_spin_uptime_frac"]
+    assert plain["effective_dps"] > eternal["effective_dps"]
+    assert not c_erc["chosen_with_eternal_mark"]["enhancement_eligible"]
     chase_build = (_P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Chase.build").read_text(encoding="utf-8")
     assert (
         "純單鍵清圖可直接" in chase_build

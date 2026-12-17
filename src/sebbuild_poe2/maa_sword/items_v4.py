@@ -764,9 +764,13 @@ def make_2h_sword_for_spec(tier: str, base_name: str, suffix_preset: str, rune_p
         }
         s_pair = s_map.get(suffix_preset, s_map["berserk_ruin"])
     else:
-        # Chase: <=2 T1 -> Merciless (T1) + of War (+5, T1) OR Tyrannical (T2) + of War (T1) + of Berserking (T1)!
+        # Of War uses one of the two T1 rolls. With speed + crit the other
+        # buys more local physical damage as Flaring than as Merciless.
         if suffix_preset.startswith("berserk"):
             prefixes = [("Tyrannical", (166.0,)), ("Tempered", (39.0, 65.0)), ("Emperor's", (73.0, 170.0))]
+        elif suffix_preset == "infamy_ruin":
+            # Two_Hand_Swords.json: Flaring ilvl 75 adds (34–51) to (58–86).
+            prefixes = [("Tyrannical", (166.0,)), ("Flaring", (47.0, 79.0)), ("Emperor's", (73.0, 170.0))]
         else:
             prefixes = [("Merciless", (175.0,)), ("Tempered", (39.0, 65.0)), ("Emperor's", (73.0, 170.0))]
         s_melee = ("of War", ())  # T1 (+5)

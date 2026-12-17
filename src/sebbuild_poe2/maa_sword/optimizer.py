@@ -5726,19 +5726,35 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                 "hob_berserk_vit2",
             ),
         ]
-    if t == "chase":
-        # The Lightning suffix keeps the glove Life rune on the faster Berek's Grip kit.
+    if t == "late":
         specs.extend(
             (
                 arch_id + "_fast",
                 fam + "_fast",
+                dataclasses.replace(gs, belt_mode="rare_heavy_armour_str", sword_suffixes="infamy_ruin"),
+                preset,
+            )
+            for arch_id, fam, gs, preset in tuple(specs)
+            if arch_id == "late_cloak_rarehelm_hinekora_pbm_heavy_bereks_ev"
+        )
+    elif t == "chase":
+        # The Lightning suffix keeps the glove Life rune on the faster Berek's Grip kit.
+        specs.extend(
+            (
+                arch_id + "_fast" + suffix,
+                fam + "_fast" + suffix,
                 dataclasses.replace(
-                    gs, helm_mode="rare_crit_lightning", sword_suffixes="infamy_ruin", weapon_runes="fenumus_iron"
+                    gs,
+                    helm_mode="rare_crit_lightning",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="fenumus_iron",
+                    boots_rune=rune,
                 ),
                 preset,
             )
             for arch_id, fam, gs, preset in tuple(specs)
             if arch_id == "chase_cloak_rarehelm_hinekora_mb_cj_evdefl_body_bereks_pbm"
+            for suffix, rune in (("", gs.boots_rune), ("_speed", "Farrul's Rune of the Chase"))
         )
     for arch_id, fam, gspec, sp_pre in specs:
         if (
@@ -8565,13 +8581,43 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
         ),
     }
 
+    # Dash kills can bypass the Mark entirely. Compare both Mark links again
+    # without Dash so the optional shortcut cannot mask a worse charge source.
+    if win_bp.map_charge_route == "smark_rd":
+        mark_rows = []
+        for name, links in (("without_eternal_mark", sm_no_em_sups), ("with_eternal_mark", sm_with_em_sups)):
+            row = enh_cmp["chosen_" + name]
+            if not row.get("legal"):
+                continue
+            if links == sm_def_sups:
+                comparison = enh_cmp["chosen_mark_only_sensitivity"]
+            else:
+                comparison = _eval_diag(
+                    dataclasses.replace(win_bp, use_smark=True, smark_supports=links, map_charge_route="smark"),
+                    "enhance_mark_only_" + name,
+                )
+            if not comparison.get("legal"):
+                row["rejected_reason"] = comparison.get("rejected_reason") or "mark_only_failed"
+                continue
+            row["mark_only_pack"] = comparison["map_scenarios"]["multi_pack_chain"]
+            mark_rows.append(row)
+
+        for row in mark_rows:
+            pack = row["mark_only_pack"]
+            if any(
+                other["mark_only_pack"]["effective_dps"] > pack["effective_dps"]
+                and other["mark_only_pack"]["enhanced_spin_uptime_frac"] > pack["enhanced_spin_uptime_frac"]
+                for other in mark_rows
+            ):
+                row["rejected_reason"] = "lower_dps_and_stance_uptime_without_dash_kills"
+
     winner_qualifies_enh = bool(winner.get("clearing", {}).get("qualifies_map_and_boss_enhancement", False))
     for k_enh, row_enh in enh_cmp.items():
         if k_enh == "chosen_summary" or not isinstance(row_enh, dict):
             continue
         enh_ok = bool(row_enh.get("qualifies_map_and_boss_enhancement", False))
-        row_enh["enhancement_eligible"] = enh_ok
-        if winner_qualifies_enh and not enh_ok:
+        row_enh["enhancement_eligible"] = enh_ok and not row_enh.get("rejected_reason")
+        if winner_qualifies_enh and not row_enh["enhancement_eligible"]:
             row_enh["legal"] = False
             row_enh["rejected_reason"] = (
                 row_enh.get("rejected_reason") or "no_reliable_map_and_boss_cyclone_enhancement"
