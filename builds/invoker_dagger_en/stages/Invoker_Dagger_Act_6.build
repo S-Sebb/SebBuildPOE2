@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger Act 6",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e993",
-  "description": "<green>{Clear:} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth (finish Shroud >=2m of Blade of Night dash travel away for Momentum)) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown).\n<orange>{Boss:} Campaign boss (empty-start / recharge): Shroud on CD (2 uses w/ Second Wind II; CD pauses in Stealth) -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike). Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). Glorious Carnage + Shroud refill Eclipse Glory between packs (Grim Bargain joins in Early Endgame).\n\n<rgb(110, 195, 255)>{Note:} Act 6 Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Faith is a Choice (Meditate).",
+  "link": "https://poe.ninja/poe2/pob/2e9a3",
+  "description": "<green>{Clear:} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown).\n<orange>{Boss:} Campaign boss (empty-start / recharge): Shroud on CD (2 uses w/ Second Wind II; CD pauses in Stealth) -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike). Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). Glorious Carnage + Shroud refill Eclipse Glory between packs (Grim Bargain joins in Early Endgame).\n\n<rgb(110, 195, 255)>{Note:} Act 6 Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Faith is a Choice (Meditate).",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -712,17 +712,10 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (Act 6):} Chaos Attunement + Momentum + Close Combat II + Rapid Attacks II \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants). Finish Shroud >=2m of Blade of Night dash travel away so Momentum (+40% more) activates (Shroud travel does not count).",
+      "additional_text": "<green>{AREA CLEAR (Act 6):} Elemental Armament II + Close Combat II + Elemental Focus + Chaos Attunement \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMomentum",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
           "level_interval": [
             1,
             100
@@ -736,7 +729,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
           "level_interval": [
             1,
             100

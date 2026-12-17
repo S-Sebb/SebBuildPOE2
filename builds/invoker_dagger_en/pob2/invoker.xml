@@ -50,8 +50,8 @@
     <SkillSet id="2" title="Invoker Dagger Act 2 (Lv28, 35 pts)">
       <Skill enabled="true" mainActiveSkill="1" label="Blade of Night" set1="true" set2="true">
         <Gem nameSpec="Blade of Night" gemId="Metadata/Items/Gems/SkillGemBladeOfNight" level="8" quality="0" enabled="true" />
-        <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
@@ -75,9 +75,9 @@
     <SkillSet id="3" title="Invoker Dagger Act 3 (Lv44, 55 pts)">
       <Skill enabled="true" mainActiveSkill="1" label="Blade of Night" set1="true" set2="true">
         <Gem nameSpec="Blade of Night" gemId="Metadata/Items/Gems/SkillGemBladeOfNight" level="11" quality="0" enabled="true" />
-        <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Close Combat I" gemId="Metadata/Items/Gems/SupportGemCloseCombat" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Elemental Focus" gemId="Metadata/Items/Gems/SupportGemElementalFocus" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="11" quality="0" enabled="true" />
@@ -105,9 +105,9 @@
       <Skill enabled="true" mainActiveSkill="1" label="Blade of Night" set1="true" set2="true">
         <Gem nameSpec="Blade of Night" gemId="Metadata/Items/Gems/SkillGemBladeOfNight" level="13" quality="0" enabled="true" />
         <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Close Combat I" gemId="Metadata/Items/Gems/SupportGemCloseCombat" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Execute II" gemId="Metadata/Items/Gems/SupportGemExecuteTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Chaos Attunement" gemId="Metadata/Items/Gems/SupportGemChaosInfusion" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="13" quality="0" enabled="true" />
@@ -144,9 +144,9 @@
       <Skill enabled="true" mainActiveSkill="1" label="Blade of Night" set1="true" set2="true">
         <Gem nameSpec="Blade of Night" gemId="Metadata/Items/Gems/SkillGemBladeOfNight" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Chaos Attunement" gemId="Metadata/Items/Gems/SupportGemChaosInfusion" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="14" quality="0" enabled="true" />
@@ -184,10 +184,10 @@
     <SkillSet id="6" title="Invoker Dagger Act 6 (Lv65, 88 pts)">
       <Skill enabled="true" mainActiveSkill="1" label="Blade of Night" set1="true" set2="true">
         <Gem nameSpec="Blade of Night" gemId="Metadata/Items/Gems/SkillGemBladeOfNight" level="15" quality="0" enabled="true" />
-        <Gem nameSpec="Chaos Attunement" gemId="Metadata/Items/Gems/SupportGemChaosInfusion" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Elemental Focus" gemId="Metadata/Items/Gems/SupportGemElementalFocus" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Chaos Attunement" gemId="Metadata/Items/Gems/SupportGemChaosInfusion" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="15" quality="0" enabled="true" />
@@ -413,7 +413,7 @@
         <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Elemental Focus" gemId="Metadata/Items/Gems/SupportGemElementalFocus" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Elemental Expression" set1="true" set2="true">
         <Gem nameSpec="Elemental Expression" gemId="Metadata/Items/Gem/SkillGemAscendancyElementalExpression" level="20" quality="0" enabled="true" />

@@ -3804,6 +3804,7 @@ def eval_v7_build(
     bon_quality: int = 20,
     herald_supports_override: Sequence[str] | None = None,
     shroud_reset_mode: Literal["break_on_use", "non_ambush_only", "never"] = "break_on_use",
+    bon_entry_dist_m: float = 0.0,
     _ttk_22m_only: bool = False,
     _skip_uptimes: bool = False,
 ) -> dict | None:
@@ -6711,6 +6712,7 @@ def eval_v7_build(
     cl_grasp_hit_ib_val = 0.0
     bon_has_ice_bite2 = False
     bon_has_execute2 = False
+    bon_has_momentum = False
     if eff_clear_mode == "blade_of_night" and bon_sp is not None:
         # Priority-1 PoE2DB & PoB2 v0.26.0 verified Blade of Night + Grasp of Darkness:
         # - `Blade_of_Night.txt` / `act_int.lua:24723-24903`: 80% base AS; Normal Strikes +30% more AS while DW (1.04x, 1 hit);
@@ -6730,7 +6732,7 @@ def eval_v7_build(
         bon_can_ail = not bool(bon_sp["ele_focus"])
         bon_ele_more = (1.25 if bon_sp["ea2"] else 1.0) * (1.25 if bon_sp["ele_focus"] else 1.0) * _conflux_ele_more
         bon_cc2_m = 1.15 if bon_sp["cc2"] else 1.0
-        bon_mom_amb_m = 1.40 if bon_sp["momentum"] else 1.0
+        bon_has_momentum = bool(bon_sp["momentum"])
         bon_embitter = bool(bon_sp["embitter"])
         bon_chaos_att = 0.20 if bon_sp["chaos_att"] else 0.0
         bon_cold_att = 0.25 if bon_sp["cold_att"] else 0.0
@@ -6880,7 +6882,7 @@ def eval_v7_build(
             bon_pc_amb,
             bon_amb_1w_nc_base,
             bon_amb_1w_cr_base,
-        ) = _compute_bon_or_grasp_hit(bon_ad * 0.65, is_ambush=True, is_grasp=False, extra_more=bon_mom_amb_m)
+        ) = _compute_bon_or_grasp_hit(bon_ad * 0.65, is_ambush=True, is_grasp=False, extra_more=1.0)
         (
             bon_norm_1,
             bon_norm_l,
@@ -6895,7 +6897,7 @@ def eval_v7_build(
         )
         if bon_has_ice_bite2:
             bon_amb_1w_ib_base, _, _, bon_amb_c_ib_base, _, _, _ = _compute_bon_or_grasp_hit(
-                bon_ad * 0.65, is_ambush=True, is_grasp=False, extra_more=bon_mom_amb_m, ice_bite_active=True
+                bon_ad * 0.65, is_ambush=True, is_grasp=False, extra_more=1.0, ice_bite_active=True
             )
             bon_norm_1_ib, _, _, bon_norm_c_ib, _, _, _ = _compute_bon_or_grasp_hit(
                 bon_ad, is_ambush=False, is_grasp=False, extra_more=1.0, ice_bite_active=True
@@ -6949,6 +6951,7 @@ def eval_v7_build(
         *,
         record_shared_ledgers: bool,
         reset_mode: Literal["break_on_use", "non_ambush_only", "never"] = shroud_reset_mode,
+        entry_dist_m: float = bon_entry_dist_m,
     ) -> dict:
         """Honest discrete 10-enemy Pack-TTK simulator shared identically by Shadow Assault AND Blade of Night.
 
@@ -7013,6 +7016,7 @@ def eval_v7_build(
         in_stealth_cl = False
         m_shroud_casts = 0
         m_shroud_resets = 0
+        m_momentum_procs = 0
 
         def _adv_shroud_cd(dt_s: float) -> None:
             nonlocal shroud_uses_cl, shroud_rech_cl
@@ -7119,8 +7123,8 @@ def eval_v7_build(
                 for rar, hp_m, ail_m, px, py in _PACK_TEMPLATE
             ]
 
-            # 2. Shroud dash into pack center (ONLY when a cooldown use is ready and not already in Stealth!)
-            px_cur, py_cur = 0.0, 0.0
+            # 2. Shroud dash into pack entry point `(0, -entry_dist_m)` (ONLY when ready & not in Stealth!)
+            px_cur, py_cur = 0.0, -max(0.0, float(entry_dist_m))
             if not in_stealth_cl and shroud_uses_cl >= 1:
                 if _spend_m(t_cur, shroud_cost):
                     if record_shared_ledgers:
@@ -7296,11 +7300,14 @@ def eval_v7_build(
                     dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * step_dt)
                     if shades_cur:
                         shades_cur = [[s_r - step_dt, s_rd] for s_r, s_rd in shades_cur if s_r - step_dt > 1e-9]
-                px_cur, py_cur = tgt["x"], tgt["y"]
                 alive_before_sw = len(living)
 
                 if eff_clear_mode == "blade_of_night" and bon_sp is not None:
                     is_amb = in_stealth_cl
+                    # Priority-1 `act_int.lua:24789,24791`: Ambush dashes up to 7.8m with -0.4m placement offset;
+                    # `Momentum.txt:57-60`: +40% more ONLY if BoN itself moves >=2.0m during this use (not Shroud!).
+                    bon_dash_dist = min(7.8, max(0.0, dist_to_tgt - 0.4)) if is_amb else 0.0
+                    px_cur, py_cur = tgt["x"], tgt["y"]
                     strike_dt = bon_dt_amb if is_amb else bon_dt_norm
                     if not _spend_m(t_cur, bon_cost):
                         if record_shared_ledgers:
@@ -7319,7 +7326,11 @@ def eval_v7_build(
                     in_stealth_cl = False
                     ib_on = bon_has_ice_bite2 and (t_cur <= ib_until_t)
                     if is_amb:
-                        amb_dm = 1.0 + 0.02 * (dark_cur * dark_eff_factor)
+                        mom_m = 1.40 if (bon_has_momentum and bon_dash_dist >= 2.0 - 1e-9) else 1.0
+                        if mom_m > 1.0 and meas:
+                            m_momentum_procs += 1
+                        amb_dm_base = 1.0 + 0.02 * (dark_cur * dark_eff_factor)
+                        amb_dm = amb_dm_base * mom_m
                         dark_cur = 0.0
                         n_hits = 2
                         h_base = (bon_amb_1w_ib_base if ib_on else bon_amb_1w_base) * amb_dm
@@ -7330,7 +7341,7 @@ def eval_v7_build(
                         hit_rad = r_bon_amb_m
                         if pack_i == 2:
                             ambush_dmg_sample = 2.0 * h_base
-                            ambush_dark_sample = amb_dm
+                            ambush_dark_sample = amb_dm_base
                     else:
                         n_hits = 1
                         h_base = bon_norm_1_ib if ib_on else bon_norm_1
@@ -7434,6 +7445,7 @@ def eval_v7_build(
                     if alive_after_sw == 0:
                         break
                 else:
+                    px_cur, py_cur = tgt["x"], tgt["y"]
                     is_amb = in_stealth_cl
                     is_final, n_hits, next_step = sa_combo_step(
                         combo_step, is_ambush=is_amb, has_crescendo2=has_crescendo2
@@ -7694,6 +7706,7 @@ def eval_v7_build(
             "shade_echoes_skipped_dead": m_shade_echoes_skipped_dead,
             "shroud_casts_4packs": m_shroud_casts,
             "shroud_resets_4packs": m_shroud_resets,
+            "momentum_procs_4packs": m_momentum_procs,
             "ambush_dmg_sample": ambush_dmg_sample,
             "ambush_dark_sample": ambush_dark_sample,
         }
@@ -7753,7 +7766,37 @@ def eval_v7_build(
     # Dense pack geometry (0.75x) & Shroud kill-reset sensitivity remain diagnostic only inside detailed evaluations!
     pack_geometry_sensitivity: dict = {}
     shroud_reset_sensitivity: dict = {}
+    momentum_entry_sensitivity: dict = {}
     if detailed:
+        for _elbl, _edist in (("close_0m", 0.0), ("spaced_2_6m", 2.6)):
+            _me_std = (
+                cl_std
+                if abs(_edist - bon_entry_dist_m) < 1e-6
+                else _run_pack_ttk_clear_sim(1.00, record_shared_ledgers=False, entry_dist_m=_edist)
+            )
+            _me_spr = (
+                cl_spread
+                if abs(_edist - bon_entry_dist_m) < 1e-6
+                else _run_pack_ttk_clear_sim(1.45, record_shared_ledgers=False, entry_dist_m=_edist)
+            )
+            _me_t = _W_STD * (float(_me_std["eff_dur"]) / 4.0) + _W_SPR * (float(_me_spr["eff_dur"]) / 4.0)
+            _me_clr = _W_STD * (1.0 - float(_me_std["surviving_hp_frac"])) + _W_SPR * (
+                1.0 - float(_me_spr["surviving_hp_frac"])
+            )
+            _me_dps = (
+                ((_PACK_TOTAL_HP / max(1e-6, _me_t)) * min(1.0, _me_clr / 0.05))
+                if (float(_me_std["cap_tot"]) + float(_me_spr["cap_tot"])) > 1e-6
+                else 0.0
+            )
+            momentum_entry_sensitivity[_elbl] = {
+                "entry_dist_m": _edist,
+                "measured_dash_m": round(min(7.8, max(0.0, _edist - 0.4)), 2),
+                "mixed_clear_dps": int(mech.lua_round(_me_dps)),
+                "mixed_pack_ttk_s": round(_me_t, 3),
+                "ambush_dmg_sample": int(mech.lua_round(_me_std["ambush_dmg_sample"])),
+                "momentum_procs_4packs_std": int(_me_std["momentum_procs_4packs"]),
+                "sustain_ok": bool(_me_std["sustain_ok"] and _me_spr["sustain_ok"]),
+            }
         for _rm in ("break_on_use", "non_ambush_only", "never"):
             if _rm == shroud_reset_mode:
                 _rs_std, _rs_spr = cl_std, cl_spread
@@ -8375,6 +8418,8 @@ def eval_v7_build(
             "pack_geometry_sensitivity": pack_geometry_sensitivity,
             "shroud_reset_sensitivity": shroud_reset_sensitivity,
             "shroud_reset_mode": shroud_reset_mode,
+            "momentum_entry_sensitivity": momentum_entry_sensitivity,
+            "bon_entry_dist_m": float(bon_entry_dist_m),
             "mapping_score_assumptions": {
                 "clear_dps_layout_weights": "0.70 * standard (1.00x) + 0.30 * spread (1.45x); dense (0.75x) diagnostic only",
                 "pack_composition": "1 Rare (12x) + 2 Magic (2.5x) + 7 White (1x) = 24.0x Lv82 monster life",
@@ -9386,6 +9431,7 @@ def eval_campaign_stage_build(
     use_eclipse: bool | None = None,
     use_shroud_second_wind2: bool | None = None,
     shroud_reset_mode: Literal["break_on_use", "non_ambush_only", "never"] = "break_on_use",
+    bon_entry_dist_m: float = 0.0,
     enforce_sustain: bool = False,
     _allow_over_budget_preview: bool = False,
 ) -> dict | None:
@@ -9604,7 +9650,7 @@ def eval_campaign_stage_build(
         (1.20 if (has_cc2 or has_cc1) else 1.0)
         * (1.20 if (has_ea2 or has_ea1) else 1.0)
         * (1.20 if has_cresc_any else 1.0)
-        * (1.20 if has_heavy else 1.0)
+        # `Heavy_Swing.txt` / GGPK `sup_str.lua:4498-4528`: no manaMultiplier (100%)
         * (1.20 if has_chaos_att else 1.0)
         * (1.30 if (has_mag1 or has_mag2) else 1.0)  # `Magnified_Area_I/II.txt:70-71`: 130% Cost Multiplier
         * (1.10 if has_exec2 else 1.0)
@@ -10431,7 +10477,7 @@ def eval_campaign_stage_build(
         bon_sup_cost_m = (
             (1.20 if (bon_has_cc2 or bon_has_cc1) else 1.0)
             * (1.20 if (bon_has_ea2 or bon_has_ea1) else 1.0)
-            * (1.20 if bon_has_heavy else 1.0)
+            # `Heavy_Swing.txt` / GGPK `sup_str.lua:4498-4528`: no manaMultiplier (100%)
             * (1.20 if bon_has_chaos_att else 1.0)
             * (1.20 if bon_has_momentum else 1.0)
             * (1.30 if (bon_has_mag1 or bon_has_mag2) else 1.0)
@@ -10470,9 +10516,9 @@ def eval_campaign_stage_build(
         bon_ad_c = float(v10.BON_AD.get(bon_lv, v10.BON_AD[max(v10.BON_AD)]))
         grasp_ad_c = float(v10.GRASP_AD.get(bon_lv, v10.GRASP_AD[max(v10.GRASP_AD)]))
         bon_ele_more = (1.25 if bon_has_ea2 else (1.20 if bon_has_ea1 else 1.0)) * (1.25 if bon_has_ele_focus else 1.0)
-        bon_cc_more = 1.25 if bon_has_cc2 else (1.20 if bon_has_cc1 else 1.0)
+        # Conservative area average matching endgame `sim.py:6732` (`Close_Combat_I/II.txt`: 20%/30% <=1m, 0% >=3.5m)
+        bon_cc_more = 1.15 if bon_has_cc2 else (1.10 if bon_has_cc1 else 1.0)
         bon_phys_more = 1.35 if bon_has_heavy else 1.0
-        bon_mom_more = 1.40 if bon_has_momentum else 1.0
         inc_grasp_base = (
             agg["inc_attack"] + agg["inc_dagger"] + agg["inc_area"] + camp_inc_generic + camp_inc_while_herald
         )
@@ -10556,7 +10602,7 @@ def eval_campaign_stage_build(
             return tot, p_land, c_land, l_land
 
         bon_amb_1w, bon_amb_phys, bon_amb_cold, bon_amb_light = _compute_camp_bon_hit(
-            bon_ad_c * 0.65, is_ambush=True, is_grasp=False, extra_more=bon_mom_more, ice_bite_on=False
+            bon_ad_c * 0.65, is_ambush=True, is_grasp=False, extra_more=1.0, ice_bite_on=False
         )
         bon_norm_1w, bon_norm_phys, bon_norm_cold, bon_norm_light = _compute_camp_bon_hit(
             bon_ad_c, is_ambush=False, is_grasp=False, extra_more=1.0, ice_bite_on=False
@@ -10566,7 +10612,7 @@ def eval_campaign_stage_build(
         )
         if bon_has_ib2:
             bon_amb_1w_ib, bon_amb_phys_ib, bon_amb_cold_ib, _ = _compute_camp_bon_hit(
-                bon_ad_c * 0.65, is_ambush=True, is_grasp=False, extra_more=bon_mom_more, ice_bite_on=True
+                bon_ad_c * 0.65, is_ambush=True, is_grasp=False, extra_more=1.0, ice_bite_on=True
             )
             bon_norm_1w_ib, bon_norm_phys_ib, bon_norm_cold_ib, _ = _compute_camp_bon_hit(
                 bon_ad_c, is_ambush=False, is_grasp=False, extra_more=1.0, ice_bite_on=True
@@ -10820,6 +10866,7 @@ def eval_campaign_stage_build(
         max_swings: int,
         *,
         reset_mode: Literal["break_on_use", "non_ambush_only", "never"] = shroud_reset_mode,
+        entry_dist_m: float = bon_entry_dist_m,
     ) -> dict:
         t_p = 0.0
         m_p = float(mana)
@@ -10846,6 +10893,7 @@ def eval_campaign_stage_build(
         shroud_uses_p = shroud_max_uses
         shroud_rech_p = 0.0
         shroud_resets_p = 0
+        mom_procs_p = 0
         tot_hp_all = float(n_pk) * sum(hm for _, hm, _, _, _ in pack_template) * mon_life
 
         def _spawn_sh_p(now_t: float, *, from_sa: bool) -> None:
@@ -11048,13 +11096,13 @@ def eval_campaign_stage_build(
                             hot_bolts_p = max(hot_bolts_p, round(3.0 * dead_e["shock_prob"]))
 
             c_idx_p = 0
-            px_p, py_p = 0.0, 0.0
+            px_p, py_p = 0.0, -max(0.0, float(entry_dist_m))
             for _sw in range(max_swings):
                 living = [e for e in enemies if e["hp"] > 1e-9]
                 if not living:
                     break
                 tgt = max(living, key=lambda e: (e["hp"], -math.hypot(e["x"] - px_p, e["y"] - py_p)))
-                px_p, py_p = tgt["x"], tgt["y"]
+                dist_to_tgt_p = math.hypot(tgt["x"] - px_p, tgt["y"] - py_p)
 
                 # Re-cast Shroud mid-pack when off cooldown (or reset by non-Stealth kill) against surviving tough Rare/Magic
                 if (
@@ -11077,6 +11125,9 @@ def eval_campaign_stage_build(
 
                 if eff_clear_mode == "blade_of_night":
                     is_amb_p = in_stealth_p
+                    # Measure BoN dash length BEFORE moving (`act_int.lua:24789,24791`; `Momentum.txt:57-60`)
+                    bon_dash_dist_p = min(7.8, max(0.0, dist_to_tgt_p - 0.4)) if is_amb_p else 0.0
+                    px_p, py_p = tgt["x"], tgt["y"]
                     dt_sw = bon_dt_amb_c if is_amb_p else bon_dt_norm_c
                     if m_p >= bon_cost:
                         m_p -= bon_cost
@@ -11087,7 +11138,10 @@ def eval_campaign_stage_build(
                         in_stealth_p = False
                         ib_on_p = bool(bon_has_ib2 and bon_can_ail and t_p < ib_until_p - 1e-9)
                         if is_amb_p:
-                            dm_p = 1.0 + 0.02 * dark_p
+                            mom_m_p = 1.40 if (bon_has_momentum and bon_dash_dist_p >= 2.0 - 1e-9) else 1.0
+                            if mom_m_p > 1.0:
+                                mom_procs_p += 1
+                            dm_p = (1.0 + 0.02 * dark_p) * mom_m_p
                             dark_p = 0.0
                             n_h_p = 2
                             h_b = (bon_amb_1w_ib if ib_on_p else bon_amb_1w) * dm_p
@@ -11179,6 +11233,7 @@ def eval_campaign_stage_build(
                     if alive_after_sw == 0:
                         break
                 else:
+                    px_p, py_p = tgt["x"], tgt["y"]
                     is_amb_p = in_stealth_p
                     is_f_p, n_h_p, next_c_p = sa_combo_step(c_idx_p, is_ambush=is_amb_p, has_crescendo2=has_cresc_any)
                     dt_sw = dt_clear_nonfinal if (has_cresc2 and not is_f_p) else dt_clear_final
@@ -11322,6 +11377,7 @@ def eval_campaign_stage_build(
             "packs_failed": packs_failed_p,
             "shroud_casts": int(paid_p.get("shroud_clear", 0)),
             "shroud_resets": shroud_resets_p,
+            "momentum_procs": mom_procs_p,
         }
 
     cl_res = _run_camp_pack_sim(_CAMP_STD_PACK_TEMPLATE, n_packs, 25)
@@ -11399,6 +11455,23 @@ def eval_campaign_stage_build(
         "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
         "clear_flask_finite_uses": flask_max_uses,
         "shroud_reset_mode": shroud_reset_mode,
+        "bon_entry_dist_m": float(bon_entry_dist_m),
+        "momentum_entry_sensitivity": {
+            _elbl: {
+                "entry_dist_m": _edist,
+                "measured_dash_m": round(min(7.8, max(0.0, _edist - 0.4)), 2),
+                "clear_dps": int(mech.lua_round(_rr["dps"])),
+                "clear_time_6packs_s": round(float(_rr["time_s"]), 2),
+                "momentum_procs": int(_rr["momentum_procs"]),
+                "packs_failed": int(_rr["packs_failed"]),
+            }
+            for _elbl, _edist in (("close_0m", 0.0), ("spaced_3_2m", 3.2))
+            for _rr in (
+                cl_res
+                if abs(_edist - bon_entry_dist_m) < 1e-6
+                else _run_camp_pack_sim(_CAMP_STD_PACK_TEMPLATE, n_packs, 25, entry_dist_m=_edist),
+            )
+        },
         "shroud_reset_sensitivity": {
             _rm: {
                 "clear_dps": int(mech.lua_round(_rr["dps"])),

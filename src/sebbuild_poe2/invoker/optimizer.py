@@ -7528,6 +7528,7 @@ def evaluate_stage_clear_architecture_comparison(
             "clear_grasp_radius_m": float(cl.get("clear_grasp_radius_m", 0.0)),
             "clear_oneshot_lv82_magic": bool(cl.get("clear_oneshot_lv82_magic", False)),
             "clear_lv82_magic_kill_ratio": float(cl.get("clear_lv82_magic_kill_ratio", 0.0)),
+            "clear_ambush_dmg": int(cl.get("clear_ambush_dmg") or 0),
             "clear_mana_spend_s": float(cl.get("clear_mana_spend_s", 0.0)),
             "sa_cost": float(sust["sa_cost"]),
             "bon_cost": float(sust.get("bon_cost", 0.0)),
@@ -7605,12 +7606,16 @@ def evaluate_stage_clear_architecture_comparison(
         return _build_row(label, mode, sa_sups, bon_sups, bon_q, gp, rd, aud)
 
     def _rank_key(entry: dict) -> tuple:
+        b_list = entry.get("bon_sups") if "bon_sups" in entry else entry.get("bon_supports")
         return (
             1 if entry["eligible_for_selection"] else 0,
             1 if entry["passes_hard_acceptance"] else 0,
             1 if entry["passes_whole_build_budget_gate"] else 0,
             float(entry["score"]),
             -float(entry["provisional_whole_build_ceiling_div"] or 0.0),
+            # Prefer real close-range damage (0m entry, no unprocced Momentum) over Momentum on exact ties
+            float(entry.get("clear_ambush_dmg") or 0.0),
+            0 if "Momentum" in (b_list or ()) else 1,
         )
 
     def _sweep_family(label: str, mode: str, sa_list: list[list[str]]) -> dict:

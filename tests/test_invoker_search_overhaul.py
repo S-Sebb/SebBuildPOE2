@@ -3306,3 +3306,103 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
     assert {f["support"] for f in late_fillers} == {"Warm Blooded", "Vitality I"}
     late_txt = (P.INVOKER_STAGES_DIR / "Invoker_Dagger_Late_Endgame.build").read_text(encoding="utf-8")
     assert "unmodeled" in late_txt.lower() and "Warm Blooded" in late_txt and "Vitality I" in late_txt
+
+
+def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
+    """Behavioral guard: Momentum requires >=2m BoN dash (0 at close_0m), CC area avg 1.10/1.15, Heavy Swing 100% cost."""
+    import json
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))
+    v8 = doc["v8_2_nested"]
+
+    # 1. Endgame Chase: Momentum gets 0 procs & 0 damage gain at close_0m, 4/4 procs & 1.40x at spaced_2_6m
+    ch = v8["chase"]
+    base_4 = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Rapid Attacks II"]
+    r_mom_0 = opt._eval_endgame_record_on_tmap(
+        {
+            **ch,
+            "bon_supports_override": [*base_4, "Momentum"],
+            "bon_supports": [*base_4, "Momentum"],
+            "bon_quality": 20,
+        },
+        "chase",
+        travel_map=ch.get("travel_map"),
+        detailed=True,
+    )
+    r_ib_0 = opt._eval_endgame_record_on_tmap(
+        {
+            **ch,
+            "bon_supports_override": [*base_4, "Ice Bite II"],
+            "bon_supports": [*base_4, "Ice Bite II"],
+            "bon_quality": 20,
+        },
+        "chase",
+        travel_map=ch.get("travel_map"),
+        detailed=True,
+    )
+    assert r_mom_0 is not None and r_ib_0 is not None
+    ms_mom = r_mom_0["clearing"]["momentum_entry_sensitivity"]
+    assert ms_mom["close_0m"]["momentum_procs_4packs_std"] == 0
+    assert ms_mom["spaced_2_6m"]["momentum_procs_4packs_std"] == 4
+    assert ms_mom["spaced_2_6m"]["ambush_dmg_sample"] == pytest.approx(
+        ms_mom["close_0m"]["ambush_dmg_sample"] * 1.40, rel=0.005
+    )
+    assert (
+        ms_mom["close_0m"]["ambush_dmg_sample"]
+        == r_ib_0["clearing"]["momentum_entry_sensitivity"]["close_0m"]["ambush_dmg_sample"]
+    )
+    # Chase winner picks Elemental Focus over Momentum (higher close-range ambush dmg & lower mana cost)
+    assert "Elemental Focus" in ch["bon_supports"] and "Momentum" not in ch["bon_supports"]
+    assert (
+        ch["clearing"]["momentum_entry_sensitivity"]["close_0m"]["ambush_dmg_sample"]
+        > ms_mom["close_0m"]["ambush_dmg_sample"]
+    )
+
+    # 2. Campaign Acts 1-6: Heavy Swing has 100% cost multiplier (matches Rapid Attacks II 100%, not 120%)
+    sm4 = v8["campaign_stage_meta"]["4"]
+    r_hs = v7sim.eval_campaign_stage_build(
+        4,
+        v8["campaign_nodes"]["4"],
+        sa_supports=["Cold Attunement", "Heavy Swing", "Rapid Attacks II", "Overabundance II"],
+        bon_supports=["Cold Attunement", "Heavy Swing", "Rapid Attacks II", "Ice Bite II"],
+        travel_map=sm4["travel_map"],
+    )
+    r_ef = v7sim.eval_campaign_stage_build(
+        4,
+        v8["campaign_nodes"]["4"],
+        sa_supports=["Cold Attunement", "Elemental Focus", "Rapid Attacks II", "Overabundance II"],
+        bon_supports=["Cold Attunement", "Elemental Focus", "Rapid Attacks II", "Ice Bite II"],
+        travel_map=sm4["travel_map"],
+    )
+    assert (
+        r_hs is not None
+        and r_ef is not None
+        and r_hs["bon_cost"] == r_ef["bon_cost"]
+        and r_hs["sa_cost"] == r_ef["sa_cost"]
+    )
+
+    # 3. Campaign Momentum gets 0 procs at close_0m and >0 procs at spaced_3_2m (real >=2.0m BoN dash)
+    sm2 = v8["campaign_stage_meta"]["2"]
+    r_c2_mom = v7sim.eval_campaign_stage_build(
+        2,
+        v8["campaign_nodes"]["2"],
+        sa_supports=sm2["sa_supports"],
+        bon_supports=["Cold Attunement", "Rapid Attacks I", "Momentum"],
+        asc_nodes=sm2.get("asc_nodes"),
+        travel_map=sm2["travel_map"],
+        dagger_base=sm2["dagger_base"],
+        weapon_style=sm2["weapon_style"],
+        amulet_base=sm2["amulet_base"],
+        accessory_profile=sm2["accessory_profile"],
+        herald_mode=sm2["herald_mode"],
+        use_wind_dancer=sm2["use_wind_dancer"],
+        use_whispers=sm2["has_whispers"],
+        use_eclipse=sm2["has_eclipse"],
+    )
+    assert r_c2_mom is not None
+    cms = r_c2_mom["assumptions_and_proxies"]["momentum_entry_sensitivity"]
+    assert cms["close_0m"]["momentum_procs"] == 0 and cms["spaced_3_2m"]["momentum_procs"] > 0
+
+    # 4. No Act 1-6 winner keeps dead Momentum at close_0m
+    for act in range(1, 7):
+        assert "Momentum" not in v8["campaign_stage_meta"][str(act)]["bon_supports"]
