@@ -510,7 +510,7 @@ class MaaGearSpec:
     `core.special_variants` integration (`special_variants` tuple).
     """
 
-    helm_mode: str = "blood_price"  # "blood_price" | "rare_crit"
+    helm_mode: str = "blood_price"  # "blood_price" | "rare_crit" | "rare_crit_lightning"
     body_mode: str = "cloak_of_flame"  # "cloak_of_flame" | "rare_armour"
     amulet_mode: str = "hinekora"  # "hinekora" | "rare_melee_spirit" | "rare_melee_crit" | "beacon_of_azis"
     belt_mode: str = "rare_heavy"  # "rare_heavy" | "rare_heavy_armour_str" | "ryslatha" | "soul_tether" | "mageblood_speed_res" | "mageblood_crit_res" | "mageblood_crit_speed" | "mageblood_maxres_speed"
@@ -764,9 +764,13 @@ def make_2h_sword_for_spec(tier: str, base_name: str, suffix_preset: str, rune_p
         }
         s_pair = s_map.get(suffix_preset, s_map["berserk_ruin"])
     else:
-        # Chase: <=2 T1 -> Merciless (T1) + of War (+5, T1) OR Tyrannical (T2) + of War (T1) + of Berserking (T1)!
+        # Of War uses one of the two T1 rolls. With speed + crit the other
+        # buys more local physical damage as Flaring than as Merciless.
         if suffix_preset.startswith("berserk"):
             prefixes = [("Tyrannical", (166.0,)), ("Tempered", (39.0, 65.0)), ("Emperor's", (73.0, 170.0))]
+        elif suffix_preset == "infamy_ruin":
+            # Two_Hand_Swords.json: Flaring ilvl 75 adds (34–51) to (58–86).
+            prefixes = [("Tyrannical", (166.0,)), ("Flaring", (47.0, 79.0)), ("Emperor's", (73.0, 170.0))]
         else:
             prefixes = [("Merciless", (175.0,)), ("Tempered", (39.0, 65.0)), ("Emperor's", (73.0, 170.0))]
         s_melee = ("of War", ())  # T1 (+5)
@@ -851,7 +855,8 @@ def build_maa_architecture_items(
                 ("Fecund", (172.0,)),
                 ("Girded", (90.0,)),
                 ("of Ruin", (34.0,)),
-                ("of the Ice", (40.0,)),
+                # Helmets_str.json, ilvl 71, +36–40%. This frees the glove socket on cold-heavy kits.
+                ("of the Lightning", (39.0,)) if spec.helm_mode == "rare_crit_lightning" else ("of the Ice", (40.0,)),
                 ("of Exile", (23.0,)),
             ]
         by_slot["Helm1"] = v2.build_rare(

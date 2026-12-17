@@ -992,7 +992,7 @@ def test_concentrated_area_embitter_and_ladder_support_benchmarks():
     assert v7sim._resolve_anoint_nid(picked_an) not in (set(nodes_with_dt) | set(disc))
 
 
-def test_pob_ehp_threshold_boundaries_and_export_gate() -> None:
+def test_pob_ehp_threshold_boundaries_and_export_gate(monkeypatch) -> None:
     """Boundary tests for hard unrounded raw PoB2 TotalEHP floors (Late >= 12000, Chase > 15000)
     and gameplay-hash-bound export verification gate."""
     # 1. Exact unrounded boundary semantics
@@ -1035,16 +1035,20 @@ def test_pob_ehp_threshold_boundaries_and_export_gate() -> None:
         base_xml, {"early": 13000.5, "mid": 14500.25, "late": 12000.0, "chase": 15000.01}
     )
     doc = {"pob_ehp_verification": rec}
-    # Offline CI verification succeeds on gameplay-identical XML and rejects any gameplay drift
-    verified = ehp_gate.verify_export_pob_ehp_gate(notes_only_xml, results_doc=doc, upload=False)
-    assert verified["late"] == 12000.0 and verified["chase"] == 15000.01
-    with pytest.raises(ValueError, match="hash"):
-        ehp_gate.verify_export_pob_ehp_gate(changed_tree_xml, results_doc=doc, upload=False)
+    # A cached proof cannot bypass live validation of the ten-stage format.
+    if ehp_gate.has_live_pob_ehp_env():
+        with pytest.raises(ValueError, match="Expected 10 <Spec> stages, found 1"):
+            ehp_gate.verify_export_pob_ehp_gate(notes_only_xml, results_doc=doc, upload=False)
+    with monkeypatch.context() as offline:
+        offline.delenv("SEBBUILD_POB2_SRC", raising=False)
+        verified = ehp_gate.verify_export_pob_ehp_gate(notes_only_xml, results_doc=doc, upload=False)
+        assert verified["late"] == 12000.0 and verified["chase"] == 15000.01
+        with pytest.raises(ValueError, match="hash"):
+            ehp_gate.verify_export_pob_ehp_gate(changed_tree_xml, results_doc=doc, upload=False)
 
-    # Wrong EHPUnluckyWorstOf != 1 must be rejected
-    bad_unlucky = {"pob_ehp_verification": {**rec, "ehp_unlucky_worst_of": 2}}
-    with pytest.raises(ValueError, match="EHPUnluckyWorstOf"):
-        ehp_gate.verify_export_pob_ehp_gate(base_xml, results_doc=bad_unlucky, upload=False)
+        bad_unlucky = {"pob_ehp_verification": {**rec, "ehp_unlucky_worst_of": 2}}
+        with pytest.raises(ValueError, match="EHPUnluckyWorstOf"):
+            ehp_gate.verify_export_pob_ehp_gate(base_xml, results_doc=bad_unlucky, upload=False)
 
     # Live publish gate rejects failing assert_fn BEFORE upload
     with pytest.raises(ValueError, match="chase"):
@@ -2943,7 +2947,7 @@ def test_r2_campaign_lunaris_overabundance_and_all_fail_guard(monkeypatch) -> No
         )
 
 
-def test_invoker_ee_q0_no_unbound_campaign_bon_and_utility_links() -> None:
+def test_invoker_ee_q0_no_unbound_campaign_bon_and_utility_links(monkeypatch) -> None:
     """Regression guard: EE-mandatory Q0 (no Unbound), Campaign BoN Acts 1-6, full utility/Herald audit, XML byte preservation."""
     import json
     import xml.etree.ElementTree as ET
@@ -3006,8 +3010,14 @@ def test_invoker_ee_q0_no_unbound_campaign_bon_and_utility_links() -> None:
             minimal_xml, {"late": 20000.0, "chase": 25000.0}
         )
     }
-    with pytest.raises(ValueError, match="Chase"):
-        inv_b.verified_share_xml(minimal_xml, minimal_doc, upload=False)
+    # Live PoB validates the tree before the share builder checks the active skill set.
+    if ehp_gate.has_live_pob_ehp_env():
+        with pytest.raises(ValueError, match="missing <Tree>"):
+            inv_b.verified_share_xml(minimal_xml, minimal_doc, upload=False)
+    with monkeypatch.context() as offline:
+        offline.delenv("SEBBUILD_POB2_SRC", raising=False)
+        with pytest.raises(ValueError, match="Expected the Invoker export to open on Chase"):
+            inv_b.verified_share_xml(minimal_xml, minimal_doc, upload=False)
 
     # 4. Phys-iron Vaal extra dagger socket uses valid 'Perfect Iron Rune (Weapon)' augment key
     bl = v7it.build_v7_dagger_loadout("late", weapon_style="phys", rune_profile="phys_iron")

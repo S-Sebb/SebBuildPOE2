@@ -1020,6 +1020,7 @@ def search_maa_supports(
                 ("Magnified Area II", "Momentum", "Burgeon II", "Efficiency II", "Rage III"),
                 ("Magnified Area II", "Momentum", "Burgeon II", "Rapid Attacks II", "Rage III"),
                 ("Magnified Area II", "Momentum", "Rapid Attacks II", "Mobility", "Rage III"),
+                ("Mobility", "Burgeon II", "Rage III", "Momentum", "Rapid Attacks II"),
                 ("Magnified Area II", "Momentum", "Close Combat II", "Mobility", "Rage III"),
                 ("Magnified Area II", "Momentum", "Pure Brutality", "Mobility", "Rage III"),
                 ("Magnified Area II", "Momentum", "Heft", "Mobility", "Rage III"),
@@ -2598,6 +2599,7 @@ def _generate_maa_socket_candidates(
         )
 
     # 6. Megalomaniac (honestly priced + tier-scarcity gated: Early <= 1 useful, Mid <= 2, Late/Chase <= 3)
+    speed_rolls: set[tuple[str, ...]] = set()
     max_useful_mega = v4.MAA_MEGALOMANIAC_MAX_USEFUL_BY_TIER.get(tier, 3)
     if max_useful_mega >= 2:
         anoint_pool: list[tuple[float, str, str]] = []
@@ -2627,6 +2629,19 @@ def _generate_maa_socket_candidates(
         if max_useful_mega >= 3:
             for tri in itertools.combinations(mega_pool[:8], 3):
                 _add_if_legal(je.MegalomaniacJewel(tri, socket_nid))
+        if tier == "chase":
+            # Pure Chaos + Grace of the Ancestors. Keep the pair as a
+            # fallback and replay either third notable on the actual rotation.
+            # Independent notable scores miss faster Combo breakpoints.
+            available = {nid for _, nid, _ in anoint_pool}
+            generated = {tuple(sorted(j.notables)) for j, _ in raw_cands if isinstance(j, je.MegalomaniacJewel)}
+            for extra in ((), ("40166",), ("25619",)):  # Deep Trance or Sand in the Eyes
+                roll = ("55149", "27704", *extra)
+                if len(roll) <= max_useful_mega and available.issuperset(roll):
+                    key = tuple(sorted(roll))
+                    speed_rolls.add(key)
+                    if key not in generated:
+                        _add_if_legal(je.MegalomaniacJewel(roll, socket_nid))
 
     # 7. Flesh Crucible (penalty roll capped via `TOH.realistic_roll_value(..., higher_is_better=False)`)
     # Skip `Iron Reflexes` when the build relies on Evasion/Deflection (`ev_to_deflect > 0` or high gear Evasion)
@@ -2766,6 +2781,10 @@ def _generate_maa_socket_candidates(
     for fam in sorted(scored_by_fam):
         scored_by_fam[fam].sort(key=lambda c: (-c.proxy_score, c.price_div))
         _keep(scored_by_fam[fam][0])
+        if fam == "megalomaniac" and speed_rolls:
+            for candidate in scored_by_fam[fam]:
+                if tuple(sorted(candidate.jewel.notables)) in speed_rolls:
+                    _keep(candidate)
         if len(scored_by_fam[fam]) > 1 and fam in (
             "heart_of_the_well",
             "time_lost",
@@ -5726,6 +5745,36 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                 "hob_berserk_vit2",
             ),
         ]
+    if t == "late":
+        specs.extend(
+            (
+                arch_id + "_fast",
+                fam + "_fast",
+                dataclasses.replace(gs, belt_mode="rare_heavy_armour_str", sword_suffixes="infamy_ruin"),
+                preset,
+            )
+            for arch_id, fam, gs, preset in tuple(specs)
+            if arch_id == "late_cloak_rarehelm_hinekora_pbm_heavy_bereks_ev"
+        )
+    elif t == "chase":
+        # The Lightning suffix keeps the glove Life rune on the faster Berek's Grip kit.
+        specs.extend(
+            (
+                arch_id + "_fast" + suffix,
+                fam + "_fast" + suffix,
+                dataclasses.replace(
+                    gs,
+                    helm_mode="rare_crit_lightning",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="fenumus_iron",
+                    boots_rune=rune,
+                ),
+                preset,
+            )
+            for arch_id, fam, gs, preset in tuple(specs)
+            if arch_id == "chase_cloak_rarehelm_hinekora_mb_cj_evdefl_body_bereks_pbm"
+            for suffix, rune in (("", gs.boots_rune), ("_speed", "Farrul's Rune of the Chase"))
+        )
     for arch_id, fam, gspec, sp_pre in specs:
         if (
             t in ("late", "chase")
@@ -7983,6 +8032,25 @@ def refine_utility_links(tier: str, winner: dict) -> None:
     }
 
 
+def _final_playstyle_comparison(winner: dict, tier: str) -> dict:
+    """Separate historical search scores from the actions and benchmarks on the exported kit."""
+    comparison = dict(winner["search_evidence"]["low_button_playstyle_comparison"])
+    if "legacy_8btn_reference" in comparison:
+        comparison["phase3_seed"] = dict(comparison.pop("legacy_8btn_reference"), id="phase3_seed")
+    if "evaluated_simple_profiles" in comparison:
+        comparison["historical_seed_profile"] = comparison["chosen_compliant_profile"]
+        comparison = {
+            ("historical_" + key if key in ("evaluated_simple_profiles", "phase3_seed") else key): value
+            for key, value in comparison.items()
+        }
+    mapping = winner["manual_actions"]["mapping"]
+    profile = f"{mapping['map_stance_mode']}_{mapping['map_charge_route']}"
+    comparison["chosen_compliant_profile"] = profile
+    comparison["chosen_manual_actions"] = winner["manual_actions"]
+    comparison["chosen_summary"] = _compact_eval_summary(winner, tier, label=f"chosen:{profile}")
+    return comparison
+
+
 def refresh_final_benchmarks(t: str, winner: dict) -> None:
     """Regenerate comparisons on the frozen export without running the search."""
     replay, win_bp, win_items, win_jwls, win_disc = _replay_tier(t, winner, stress=True)
@@ -8060,12 +8128,7 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
         except (ValueError, AssertionError) as exc:
             return {"id": lbl, "legal": False, "rejected_reason": str(exc)}
 
-    playstyle_cmp = dict(evidence["low_button_playstyle_comparison"])
-    playstyle_cmp["chosen_summary"] = _compact_eval_summary(
-        winner, t, label=f"chosen:{playstyle_cmp['chosen_compliant_profile']}"
-    )
-    if "legacy_8btn_reference" in playstyle_cmp:
-        playstyle_cmp["phase3_seed"] = dict(playstyle_cmp.pop("legacy_8btn_reference"), id="phase3_seed")
+    playstyle_cmp = _final_playstyle_comparison(winner, t)
     playstyle_cmp.update(
         {
             "pure_2btn_baseline": _eval_diag(
@@ -8187,8 +8250,8 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
         "dec16_leader_source_note": (
             "Fresh Dec 16 Conquerors of Wraeclast primary XML evidence (1.xml ANALOG, 2.xml _Orthrus_, 3.xml SpinSpinBzzBzzz, "
             "6.xml Thefat WC+Cyc): evaluated strictly for transferable 2H Cyclone links on our matched MAA kit with all gates. "
-            "All 6 top XMLs swap to off-hand 1H Greentusk + Engage + Charge Profusion I/II (separate swap architecture; "
-            "Charge Profusion absent from core.gem_meta); 6.xml additionally uses Giant's Blood dual-2H + Blood Price + both stances."
+            "The five Cyclone references use Greentusk + Engage + Charge Profusion I/II on a secondary set. "
+            "6.xml additionally uses Giant's Blood dual-2H + Blood Price + both stances."
         ),
         "helmet_bear_idol_note": (
             "GGPK ModRunes.lua:10213-10228: Bear Idol in Helmet grants +10% global AoE (trades +75/+90 Life Body Rune or +13% Chaos Tacati); "
@@ -8532,18 +8595,48 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
             "(explicit search preference rather than a game fact; raw scenario DPS fields remain separate). "
             "Dec 16 leader scope limits: The Taming (3.20d, 1.0 gives 25-50% chance per element), Yoke of Suffering (7.00d, "
             "actual-ailment dependent, trades Hinekora Cannot be Evaded), Constricting Command (0.54d, reduces Surrounded threshold by 2-4 "
-            "per Keywords.txt:2608-9), Greentusk (0.19d, 1H off-hand swap tech incompatible with weapon-locked 2H), Gladiator's Prowess "
+            "per Keywords.txt:2608-9), Greentusk (0.19d, Manifold Master allows a third set, but the swap is not part of this two-set loadout), Gladiator's Prowess "
             "(DualWieldOnly), and Blood Pool (item-triggered) are NEVER credited unconditionally."
         ),
     }
+
+    # Dash kills can bypass the Mark entirely. Compare both Mark links again
+    # without Dash so the optional shortcut cannot mask a worse charge source.
+    if win_bp.map_charge_route == "smark_rd":
+        mark_rows = []
+        for name, links in (("without_eternal_mark", sm_no_em_sups), ("with_eternal_mark", sm_with_em_sups)):
+            row = enh_cmp["chosen_" + name]
+            if not row.get("legal"):
+                continue
+            if links == sm_def_sups:
+                comparison = enh_cmp["chosen_mark_only_sensitivity"]
+            else:
+                comparison = _eval_diag(
+                    dataclasses.replace(win_bp, use_smark=True, smark_supports=links, map_charge_route="smark"),
+                    "enhance_mark_only_" + name,
+                )
+            if not comparison.get("legal"):
+                row["rejected_reason"] = comparison.get("rejected_reason") or "mark_only_failed"
+                continue
+            row["mark_only_pack"] = comparison["map_scenarios"]["multi_pack_chain"]
+            mark_rows.append(row)
+
+        for row in mark_rows:
+            pack = row["mark_only_pack"]
+            if any(
+                other["mark_only_pack"]["effective_dps"] > pack["effective_dps"]
+                and other["mark_only_pack"]["enhanced_spin_uptime_frac"] > pack["enhanced_spin_uptime_frac"]
+                for other in mark_rows
+            ):
+                row["rejected_reason"] = "lower_dps_and_stance_uptime_without_dash_kills"
 
     winner_qualifies_enh = bool(winner.get("clearing", {}).get("qualifies_map_and_boss_enhancement", False))
     for k_enh, row_enh in enh_cmp.items():
         if k_enh == "chosen_summary" or not isinstance(row_enh, dict):
             continue
         enh_ok = bool(row_enh.get("qualifies_map_and_boss_enhancement", False))
-        row_enh["enhancement_eligible"] = enh_ok
-        if winner_qualifies_enh and not enh_ok:
+        row_enh["enhancement_eligible"] = enh_ok and not row_enh.get("rejected_reason")
+        if winner_qualifies_enh and not row_enh["enhancement_eligible"]:
             row_enh["legal"] = False
             row_enh["rejected_reason"] = (
                 row_enh.get("rejected_reason") or "no_reliable_map_and_boss_cyclone_enhancement"

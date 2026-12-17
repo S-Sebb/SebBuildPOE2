@@ -859,7 +859,30 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
             continue
         equipped = {sk[0].get("nameSpec") for sk in sks_xml}
         assert equipped & {"Bloodied Blade", "Sand Scour"}, f"Act {act_i} has no stance skill"
-        assert equipped & {"Rending Dash", "Sniper's Mark"}, f"Act {act_i} has no Frenzy source"
+        assert "Sniper's Mark" in equipped, f"Act {act_i} requires Dash kills"
+        act = saved["campaign_stages"]["acts"][f"act_{act_i}"]
+        detail = act["metrics"]["stance_charge_detail"]
+        assert detail["rd_charges_6s"] == detail["exp_rd_kills_per_cast"] == 0.0
+        assert 0 < detail["smark_charges_6s"] <= detail["p_charge_ready"] <= 1
+        assert 0 < detail["up_stance"] < detail["p_charge_ready"]
+        if act["skill_setup"].get("mark_mapping_only"):
+            # Removing a mapping-only Mark must not change any boss cast or damage.
+            skill = act["skill_setup"]
+            no_mark = dict(skill, buffs=[pair for pair in skill["buffs"] if pair[0] != "Sniper's Mark"])
+            replay = CO.evaluate_campaign_act(
+                act_i,
+                act["alloc_nodes"],
+                act["weapon_base"],
+                act["gear_profile"],
+                no_mark,
+                act["asc_nodes"],
+                travel_map_override=act["travel_allocs"],
+                jewel_loadout=B.build_campaign_jewels(act_i, act["alloc_nodes"]),
+                karui_lesson=saved["late"]["karui_lesson"],
+            )
+            assert replay["stance_charge_detail"]["up_stance"] == 0
+            assert replay["boss_dps"] == act["metrics"]["boss_dps"]
+            assert replay["boss_timeline_120s_stress"] == act["metrics"]["boss_timeline_120s_stress"]
         for sk in sks_xml:
             names = {g.attrib.get("nameSpec") for g in sk.findall("Gem")}
             if names & {"Bloodied Blade", "Sand Scour", "Sniper's Mark"}:
@@ -1039,15 +1062,48 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
     a2_gear = {it.slot: it for it in CO.build_campaign_gear_set(2, act2["weapon_base"], act2["gear_profile"])}
     assert any("Physical Attack Damage as Mana" in m for m in a2_gear["Ring2"].all_explicit_lines())
 
-    # 7. Search-judgment 80/10/10 clear scenario blend (multi/sparse/tough): Chase drops Eternal Mark cleanly,
-    #    and .build guides cleanly distinguish pure 1-button Cyclone vs optional Dash vs multi-press stance!
+    # 7. Isolate Mark consumption from Dash kills. A successful Dash can skip
+    #    the Mark cast entirely, masking the second-crit requirement.
     for t_nm in ("early", "mid", "late", "chase"):
         assert "Eternal Mark" not in (saved[t_nm].get("smark_supports") or ())
     c_erc = saved["chase"]["search_evidence"]["enhancement_route_comparison"]
-    assert c_erc["chosen_without_eternal_mark"]["obj"] > c_erc["chosen_with_eternal_mark"]["obj"]
+    plain = c_erc["chosen_without_eternal_mark"]["mark_only_pack"]
+    eternal = c_erc["chosen_with_eternal_mark"]["mark_only_pack"]
+    assert plain == c_erc["chosen_mark_only_sensitivity"]["map_scenarios"]["multi_pack_chain"]
+    assert plain["rd_casts"] == eternal["rd_casts"] == 0
+    assert plain["smark_casts"] > 0 and eternal["smark_casts"] > 0
+    assert plain["enhanced_spin_uptime_frac"] > eternal["enhanced_spin_uptime_frac"]
+    assert plain["effective_dps"] > eternal["effective_dps"]
+    assert not c_erc["chosen_with_eternal_mark"]["enhancement_eligible"]
     chase_build = (_P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Chase.build").read_text(encoding="utf-8")
     assert (
         "純單鍵清圖可直接" in chase_build
         and "可選位移技能風切突刺" in chase_build
         and "多鍵進階姿態強化" in chase_build
     )
+
+
+def test_mapping_rage_waits_for_hits_and_stops_accelerating_at_cap():
+    from sebbuild_poe2.core.mechanics import melee_rage_window
+
+    # Four hits per second before the cap. One quarter second is too short to gain Rage twice.
+    first = melee_rage_window(0.125, 0, 0, 0, 10, 5, 4, 0.9, True)
+    assert first == pytest.approx((0, 0, 0, 1, 0.5, 0))
+    second = melee_rage_window(0.375, 0.125, first[0], first[1], 10, 5, 4, 0.9, True, first[4])
+    assert second == pytest.approx((5, 0.75, 10 / 3, 1, 0, 2))
+    # A fresh channel restarts the swing, but the cooldown persists through a setup cast.
+    short = melee_rage_window(0.1, 0.6, 5, second[1], 10, 5, 10, 0.9, True)
+    assert short[0] == 5
+    capped = melee_rage_window(0.5, 0.5, 5, second[1], 10, 5, 4, 0.9, True)
+    assert capped == pytest.approx((10, 1.25, 7.5, 0.95, 0.9, 1))
+
+
+def test_mapping_recovery_ignores_boss_set_life():
+    late, replay, *_ = _load_late_fixture()
+    # Unbending is allocated on set II only. Removing it lowers boss life, never mapping recovery.
+    assert "1352" in late["weapon_set_2_nodes"]
+    trimmed = {key: [v for v in late[key] if v != "1352"] for key in ("alloc_nodes", "weapon_set_2_nodes")}
+    other, *_ = O._replay_tier("late", dict(late, **trimmed))
+    assert other["defenses"]["life"] < replay["defenses"]["life"]
+    for key in ("clear_life", "clear_rec_s", "clear_cost_s"):
+        assert other["clearing"][key] == replay["clearing"][key]

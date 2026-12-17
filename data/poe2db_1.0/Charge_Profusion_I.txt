@@ -1,0 +1,393 @@
+Charge_Profusion_I - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Charge Profusion I SupportGemProfusion
+Supported Gem /20
+Charge Profusion I
+Support
+Tier:
+1
+Category
+:
+Charge Profusion
+Cost Multiplier:
+120%
+Support Requirements
+:
++5 Dex
+Supports Skills that can generate
+Charges
+, giving them a chance to generate an additional
+Charge
+when they do so.
+Supported Skills have
+30
+% chance to
+grant an additional
+Charge
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /6
+Tier
+Gems
+1
+Killing Palm
+,
+Engage
+3
+Cull The Weak
+,
+Wing Blast
+4
+Magma Barrier
+5
+Devour
+7
+Sniper's Mark
+,
+Siphoning Strike
+,
+Profane Ritual
+,
+Blood Rage
+8
+Combat Frenzy
+,
+Lingering Illusion
+Family
+Charge Profusion II
+From /1
+Uncut Support Gem (Level 1)
+Level Effect /1
+Id
+ChargeProfusionSupport
+BaseType
+Charge Profusion I
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemProfusion
+Supported Gem /20
+Boneshatter
+Attack enemies with a melee
+Strike
+. The
+Strike
+will cause a
+Heavy Stun
+on enemies that are
+Primed for Stun
+.
+Heavy Stunning
+enemies creates a Shockwave, dealing a large amount of damage in an area and granting an
+Endurance Charge
+, with higher
+Rarity
+monsters granting additional
+Charges
+.
+Magma Barrier
+While active, increases your
+Block Chance
+passively and imbues your
+Shield
+with lava over time. When fully imbued, your next
+Block
+with your
+Shield
+raised will expend the lava to
+Trigger
+the Magma Spray skill and grant you an
+Endurance Charge
+.
+Magma Barrier
+Magma Spray
+Sniper's Mark
+Mark
+a target. The next
+Critical Hit
+the target receives
+Activates
+the
+Mark
+,
+Consuming
+it to deal extra damage and grant you a
+Frenzy Charge
+, with higher
+Rarity
+monsters granting additional
+Charges
+.
+Disengage
+Jump back as you rupture the earth in front of you with spearpoints, damaging enemies.
+Consumes
+the
+Parried Debuff
+on
+Hitting
+enemies to release a shockwave and grant you a
+Frenzy Charge
+. This skill can be used while using other skills, and causes
+Strikes
+and
+Projectiles
+to miss you while jumping. This skill cannot be
+Ancestrally Boosted
+.
+Combat Frenzy
+While active, grants you a
+Frenzy Charge
+when you
+Freeze
+,
+Electrocute
+or
+Pin
+an enemy. This can only occur once every few seconds.
+Cull The Weak
+Dash to an enemy and run them through,
+Culling
+enemies if their life is low enough and performing additional dashing
+Strikes
+to other
+Cullable
+targets in range if your target was
+Culled
+. Each enemy killed by this strike grants a
+Frenzy Charge
+, with higher
+Rarity
+monsters granting additional
+Charges
+. Enemies around you that can be
+Culled
+will be highlighted.
+Power Siphon
+Attempt to rip the lifeforce from an enemy. Enemies within
+Culling
+range will be highlighted and instantly killed on
+Hit
+, granting a
+Power Charge
+. Can only target Enemies in
+Culling
+range.
+Profane Ritual
+Mark a
+Corpse
+with a profane rune, dealing
+Chaos
+damage over time to nearby enemies. When the ritual is complete the
+Corpse
+is consumed and you gain a
+Power Charge
+.
+Mist Raven
+Summons a mysterious undamageable Mist Raven that can be
+Commanded
+to dive at target location, crashing through an otherworldly mirror and damaging enemies in an area. The raven grants you a
+Frenzy Charge
+for each enemy it
+Culls
+.
+Mist Raven
+Command: {0}
+Killing Palm
+Dash to an enemy and
+Strike
+them,
+Culling
+enemies if their life is low enough and performing additional dashing
+Strikes
+to other
+Cullable
+targets in range if your target was
+Culled
+. Each enemy killed by this strike grants a
+Power Charge
+, with higher
+Rarity
+monsters granting additional
+Charges
+. Enemies around you that can be
+Culled
+will be highlighted.
+Crushing Fear
+Dash to an enemy and
+Strike
+them,
+Culling
+enemies if their life is low enough. When this skill kills an enemy you draw out their final fears, crushing them to create a shockwave. Enemies around you that can be
+Culled
+will be highlighted.
+Lingering Illusion
+While active, creates a short-lived illusory copy of yourself whenever you dodge roll. The copy can be damaged by enemies, and copies that are destroyed by an enemy will drop a
+Remnant
+that grants you a
+Power Charge
+on pickup.
+Siphoning Strike
+Dash to a target and
+Strike
+them with your
+Quarterstaff
+. If the target is
+Shocked
+,
+Consume
+their
+Shock
+to release a
+Lightning
+shockwave around the target and grant you a
+Power Charge
+. This skill cannot be
+Ancestrally Boosted
+.
+Wing Blast
+Shapeshift
+into a
+Wyvern
+and launch yourself backwards with a powerful wingbeat that
+Knocks Back
+enemies. Enemies
+Primed
+for
+Heavy Stun
+will be stunned, release a shockwave, and have a chance to grant you a
+Power Charge
+. This skill can be used while using other skills to interrupt them.
+Devour
+Shapeshift
+into a
+Wyvern
+and devour a
+Corpse
+or
+Cullable
+enemy, and additional nearby
+Corpses
+. For each enemy or corpse devoured, you regenerate life and gain a
+Power Charge
+. If the target is far enough away, you will leap to them and damage nearby enemies where you land. Targeting nearby enemies or corpses will not perform a leap or a
+Slam
+.
+Engage
+Stab forward with your weapon, causing
+Knockback
+and
+Stun
+buildup.
+Hitting
+an enemy that has been
+Parried
+Consumes
+the
+Debuff
+to cause an explosion around them and grant you a
+Frenzy Charge
+. This Skill can be used while using other Skills to interrupt them.
+Rending Dash
+Dash through an enemy or target location, dealing damage as you travel and
+Culling
+enemies with low enough Life.
+Wind Blades
+on enemies you
+Hit
+are activated immediately and deal extra damage, and enemies suffering from
+Blood Loss
+lose extra life. Can be used in
+Ready Stance
+without breaking the stance. Each enemy killed by this dash grants a
+Frenzy Charge
+, with higher
+Rarity
+monsters granting additional
+Charges
+. Enemies around you that can be
+Culled
+will be highlighted.
+Power Leylines
+While active, the earth offers its lifeforce to you, revealing areas of latent Power. Standing over the area for the full duration causes the energy to dissipate and grants you a Power
+Charge
+.
+Blood Rage
+Overcome the fury of battle to consume all your current
+Rage
+to gain
+Frenzy Charges
+.
+Rending Dash
+Dash through an enemy or target location, dealing damage as you travel and
+Culling
+enemies with low enough Life.
+Wind Blades
+on enemies you
+Hit
+are activated immediately and deal extra damage, and enemies suffering from
+Blood Loss
+lose extra life. Can be used in
+Ready Stance
+without breaking the stance. Each enemy killed by this dash grants a
+Frenzy Charge
+, with higher
+Rarity
+monsters granting additional
+Charges
+. Enemies around you that can be
+Culled
+will be highlighted.
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

@@ -2617,15 +2617,25 @@ def simulate_v3_build_tier(
     #    (Handles Cloak of Flame pre-Armour Phys->Fire shift, pre-res Armour->Ele, full 3-part Rakiata's Lesson,
     #     zero Expedition Boons -45% Ele Res, and Sand in the Eyes self-Blind!)
     base_stats = M.base_stats(char_lv, tot_str, tot_dex, tot_int)
-    max_life = (
-        (base_stats.life + tst["flat_life"] + gg.get("flat_life", 0.0) + eff_asc_flat_life + camp_flat_life)
-        * max(0.1, 1.0 + (tst["pct_life"] + gg.get("pct_life", 0.0) + camp_pct_life) / 100.0)
-        * (1.0 + bp.asc_more_life)
-        * math.exp(tst.get("less_life_log", 0.0))
-        * fc_life_m
-    )
-    if "Chaos Inoculation" in active_keystones:
-        max_life = 1.0
+
+    def _life_for_set(stats, strength):
+        if "Chaos Inoculation" in active_keystones:
+            return 1.0
+        return (
+            (
+                M.base_stats(char_lv, strength).life
+                + stats["flat_life"]
+                + gg.get("flat_life", 0.0)
+                + eff_asc_flat_life
+                + camp_flat_life
+            )
+            * max(0.1, 1.0 + (stats["pct_life"] + gg.get("pct_life", 0.0) + camp_pct_life) / 100.0)
+            * (1.0 + bp.asc_more_life)
+            * math.exp(stats.get("less_life_log", 0.0))
+            * fc_life_m
+        )
+
+    max_life = _life_for_set(tst, tot_str)
 
     tot_inc_es = tst["inc_es"] + gg.get("inc_es", 0.0) + asc_small["inc_es"] + camp_kaom_def
     spec_es = (agg["body_local_evasion"] / 12.0) if tst["spectral_ward"] > 0 else 0.0
@@ -3180,8 +3190,21 @@ def simulate_v3_build_tier(
     # Rage & Berserk (NO +5 max Rage from ordinary 20Q Berserk!; floor(R * M) via `core.mechanics.effective_rage`)
     # Craving Slaughter (9323): +15 maximum Rage if you've used a Glory skill (War Banner) in the past 20s (Boss only!)
     glory_rage_bonus = int(tst.get("glory_recent_max_rage", 0.0)) if use_war_banner else 0
-    max_rage_clear = int(M.RAGE_BASE_MAX + tst["max_rage"] + gg.get("max_rage", 0.0))
-    max_rage = max_rage_clear + glory_rage_bonus
+    use_ws1_clear = bool(ws1_nodes) and (bp.clear_cyclone_ws1 or use_ws1_ruin)
+    clear_stats = tst_ws1 if use_ws1_clear else tst
+    # Set II may own Unbending and Strength travel. Only count the active set for drain, regen and leech.
+    clear_life = max_life
+    if use_ws1_clear:
+        travel_str = 5 * sum(travel_allocs.get(n, ws1_travel_allocs.get(n)) == "str" for n in ws1_travel_nodes)
+        strength_mult = max(
+            0.1,
+            (1 + (tst_ws1["pct_attr"] + tst_ws1.get("pct_str", 0.0) + maraketh_pct_str) / 100)
+            * math.exp(tst_ws1.get("less_attr_log", 0.0)),
+        )
+        clear_strength = math.floor((cb_s + tst_ws1["str"] + gg.get("str", 0.0) + travel_str) * strength_mult)
+        clear_life = _life_for_set(tst_ws1, clear_strength)
+    max_rage_clear = int(M.RAGE_BASE_MAX + clear_stats["max_rage"] + gg.get("max_rage", 0.0))
+    max_rage = int(M.RAGE_BASE_MAX + tst["max_rage"] + gg.get("max_rage", 0.0)) + glory_rage_bonus
     if "Primal Hunger" in active_keystones:
         max_rage *= 2
         max_rage_clear *= 2
@@ -3253,7 +3276,6 @@ def simulate_v3_build_tier(
     # Node 43088 (`inc_phys_while_herald_of_blood`): +40% Physical Damage ONLY when Herald of Blood is active!
     hob_active = "Herald of Blood" in active_spirit_gems
     has_active_herald = any(g_sp.startswith("Herald of ") for g_sp in active_spirit_gems)
-    use_ws1_clear = bool(ws1_nodes) and (bp.clear_cyclone_ws1 or use_ws1_ruin)
     two_h = 0.0 if is_dw else tst["inc_2h"]
     inc_common = (
         tst["inc_attack"]
@@ -4577,7 +4599,8 @@ def simulate_v3_build_tier(
                     1.0 + (tot_inc_as + wc_chan_spd + wb_as_n + fr_spd_ws2 + rigwald_wc_pen) * 0.01
                 ) * heavy_swing_as_m
                 as_wc = max(as_wc, 0.5)
-                as_cyc = 1.0 + (cyc_as_src + cyc_chan_spd + wb_as_n + fr_spd_ws1 + r3_as_n) * 0.01
+                # Rapid_Attacks_II.txt:12–13,53–54 applies to the Combo builder too.
+                as_cyc = 1.0 + (cyc_as_src + cyc_chan_spd + cyc_as_sup_add + wb_as_n + fr_spd_ws1 + r3_as_n) * 0.01
                 as_cyc = max(as_cyc, 0.5)
                 as_bb = max(0.5, 1.0 + (tot_inc_as + wb_as_n + fr_spd_ws2 + bb_as_add) * 0.01)
                 as_ss = max(0.5, 1.0 + (tot_inc_as + wb_as_n + fr_spd_ws2 + ss_as_add) * 0.01)
@@ -7480,9 +7503,7 @@ def simulate_v3_build_tier(
     clr_eff_as_rd = max(0.5, 1.0 + (clr_cyc_as_src + clr_killed_as_add + (20.0 if rd_has_rapid else 0.0)) / 100.0)
     clr_eff_as_cyc = max(
         0.5,
-        1.0
-        + (clr_cyc_as_src + clr_cyc_chan_spd + clr_killed_as_add + cyc_as_sup_add + (1.5 if has_rage3 else 0.0))
-        / 100.0,
+        1.0 + (clr_cyc_as_src + clr_cyc_chan_spd + clr_killed_as_add + cyc_as_sup_add) / 100.0,
     )
     clr_hits_s = agg["weapon_aps"] * 3.30 * clr_eff_as_cyc
 
@@ -7613,7 +7634,9 @@ def simulate_v3_build_tier(
     clr_bc_cost = _bc_l_c if has_blood_magic else _bc_m_c
 
     # Rage, Momentum, Burgeon II ramp helpers
-    clr_rage_gain_per_icd = (5.0 if has_rage3 else 0.0) + rage_on_hit_ws1
+    clr_rage_gain_per_icd = (
+        (5.0 if has_rage3 else 0.0) + clear_stats["rage_on_melee_hit"] + gg.get("rage_on_melee_hit", 0.0)
+    )
     clr_avg_rage = float(max_rage_clear) * 0.85 if clr_rage_gain_per_icd > 0.0 else 0.0
     clr_rage_more = 1.0 + M.effective_rage(clr_avg_rage, rage_eff) / 100.0
     t_2m_clr = min(6.0, 2.0 / clear_cyc_spin_mps)
@@ -7697,7 +7720,6 @@ def simulate_v3_build_tier(
         if (eff_map_stance == "blood" and clr_use_bc)
         else (u_bw_el_tot, u_bw_el_phys)
     )
-    clr_bw_rate_s = clr_eff_as_cyc / 0.62
 
     # Sand-Enhanced Cyclone Disks (`Cyclone.txt:72-91`: 1 disk per 0.333s FIXED, 1.2s dur, 0.15s hit -> 24.024 emitted ticks/s, +50% ele if Elemental!)
     u_sd_el_tot, u_sd_el_phys = (
@@ -7876,6 +7898,25 @@ def simulate_v3_build_tier(
         t_s = 0.0
         frenzy = 0.0  # STRICTLY ZERO FREE CHARGES!
         rage_m = 0.0  # STRICTLY ZERO FREE RAGE!
+        next_rage_t = swing_progress = 0.0
+        spin_base_hits = agg["weapon_aps"] * 3.30
+
+        def spin_contact(duration: float, initial: float, progress: float):
+            nonlocal next_rage_t, swing_progress
+            end, next_rage_t, avg, speed, swing_progress, hits = M.melee_rage_window(
+                duration,
+                t_s,
+                initial,
+                next_rage_t,
+                max_rage_clear,
+                clr_rage_gain_per_icd,
+                spin_base_hits,
+                clr_eff_as_cyc,
+                has_rage3,
+                progress,
+            )
+            return end, avg, speed, hits
+
         enh_until_t = -1.0
         bc_gnd_until_t = -1.0
         next_smark_t = 0.0
@@ -8029,9 +8070,12 @@ def simulate_v3_build_tier(
                     smark_presses += 1
                     cyc_chan_t = 0.0
                     crits_needed = 2.0 if smark_has_eternal else 1.0
+                    mark_rate = spin_base_hits * (
+                        clr_eff_as_cyc + (0.10 if has_rage3 and rage_m < max_rage_clear else 0.0)
+                    )
                     dt_crit = min(
                         total_dur_s - t_s,
-                        crits_needed / max(0.4, clr_hits_s * max(0.05, clr_crit_per_hit)),
+                        crits_needed / max(0.4, mark_rate * max(0.05, clr_crit_per_hit)),
                     )
                     rg_pre = 1.0 + M.effective_rage(rage_m, rage_eff) / 100.0
                     mb_pre = _avg_mom_burg_window(dt_crit, start_chan_t=0.0)
@@ -8041,16 +8085,15 @@ def simulate_v3_build_tier(
                     sp_p_pre = (u_spin_el_phys if ele_pre else u_spin_noel_phys) * rg_pre * mb_pre
                     mob_hits_to_kill = max(1.0, (_MOB_LIFE * (18.0 if rarity == "rare" else 1.5)) / max(1.0, sp_h_pre))
                     # Bound spin time on the marked target by actual target survival (cannot keep hitting a dead mob!)
-                    dt_crit = min(dt_crit, max(1.0 / max(0.5, clr_hits_s), mob_hits_to_kill / max(0.5, clr_hits_s)))
-                    tot_dmg += clr_hits_s * sp_h_pre * shk_pre * dt_crit
-                    tot_phys_dmg += clr_hits_s * sp_p_pre * dt_crit
+                    dt_crit = min(dt_crit, max(1.0 / max(0.5, mark_rate), mob_hits_to_kill / max(0.5, mark_rate)))
+                    rage_m, _, mark_speed, hits_crit_win = spin_contact(dt_crit, rage_m, 0.0)
+                    mark_rate = spin_base_hits * mark_speed
+                    tot_dmg += mark_rate * sp_h_pre * shk_pre * dt_crit
+                    tot_phys_dmg += mark_rate * sp_p_pre * dt_crit
                     tot_spin_t += dt_crit
-                    tot_cost += (clr_cyc_life_s if has_blood_magic else clr_cyc_mana_s) * clr_eff_as_cyc * dt_crit
+                    tot_cost += (clr_cyc_life_s if has_blood_magic else clr_cyc_mana_s) * mark_speed * dt_crit
                     t_s += dt_crit
                     cyc_chan_t += dt_crit
-                    if clr_rage_gain_per_icd > 0.0:
-                        rage_m = min(float(max_rage_clear), rage_m + clr_rage_gain_per_icd * (dt_crit / 0.50))
-                    hits_crit_win = max(1.0, clr_hits_s * dt_crit)
                     # `clr_crit_per_hit` already includes accuracy (`Hinekoras_Sight.txt:52-55` + `Keywords.txt:5660-73`:
                     # Inevitable Critical Hits + Cannot be Evaded -> exact 1.0, NEVER clamp to 0.99!)
                     p_c_sm = min(1.0, max(0.0, clr_crit_per_hit))
@@ -8089,7 +8132,7 @@ def simulate_v3_build_tier(
                         eternal_mark_rem_hits = 0.0
                         eternal_mark_p0 = 0.0
                         eternal_mark_p1 = 0.0
-                    earned_sm = min(_MAX_FRENZY_CLR - frenzy, y_sm)
+                    earned_sm = min(_MAX_FRENZY_CLR - frenzy, y_sm) if hits_crit_win else 0.0
                     frenzy = min(_MAX_FRENZY_CLR, frenzy + earned_sm)
                     tot_charges_earned += earned_sm
                     continue
@@ -8132,21 +8175,15 @@ def simulate_v3_build_tier(
                 ac_boosted_now = True
                 next_ac_t = t_s + cyc_ac_interval_s
 
-            # Exact piecewise average Rage over this spin slice (accounting for 0-start cold ramp & RF2 rebuild!)
-            if clr_rage_gain_per_icd > 0.0:
-                rate_r = clr_rage_gain_per_icd / 0.50
-                t_to_cap = max(0.0, (float(max_rage_clear) - rage_m) / max(0.01, rate_r))
-                if t_to_cap >= dt_sl:
-                    rage_end = rage_m + rate_r * dt_sl
-                    rage_avg_sl = 0.5 * (rage_m + rage_end)
-                else:
-                    rage_end = float(max_rage_clear)
-                    rage_avg_sl = (0.5 * (rage_m + rage_end) * t_to_cap + rage_end * (dt_sl - t_to_cap)) / max(
-                        1e-6, dt_sl
-                    )
-            else:
-                rage_end = rage_m
-                rage_avg_sl = rage_m
+            # Sparse travel consumes channel time but cannot grant Rage or consume a Mark.
+            eff_contact_sl = contact_frac if overlap_mode == "sparse" else 1.0
+            rage_end, rage_avg_sl, spin_speed, contact_hits = spin_contact(
+                dt_sl * eff_contact_sl, rage_m, 0.0 if is_fresh else swing_progress
+            )
+            spin_rate = spin_base_hits * spin_speed
+            clr_bw_rate_s = spin_speed / 0.62
+            travel_speed = clr_eff_as_cyc + (0.10 if has_rage3 and rage_end < max_rage_clear else 0.0)
+            cost_speed = spin_speed * eff_contact_sl + travel_speed * (1 - eff_contact_sl)
             rg_m_sl = 1.0 + M.effective_rage(rage_avg_sl, rage_eff) / 100.0
             mb_sl = _avg_mom_burg_window(dt_sl, start_chan_t=cyc_chan_t)
             ac_sl = _ac2_mult_for_weave(dt_sl, ov_ac, ac_boosted_now)
@@ -8168,12 +8205,12 @@ def simulate_v3_build_tier(
             shk_el = clr_shock_mult if ele_frac_sl > 0.0 else 1.0
 
             spin_dps_sl = (
-                clr_hits_s
+                spin_rate
                 * base_scale_spin
                 * (ele_frac_sl * u_spin_el_tot * shk_el + (1.0 - ele_frac_sl) * u_spin_noel_tot)
             )
             spin_phys_sl = (
-                clr_hits_s * base_scale_spin * (ele_frac_sl * u_spin_el_phys + (1.0 - ele_frac_sl) * u_spin_noel_phys)
+                spin_rate * base_scale_spin * (ele_frac_sl * u_spin_el_phys + (1.0 - ele_frac_sl) * u_spin_noel_phys)
             )
             sec_dps_sl = 0.0
             sec_phys_sl = 0.0
@@ -8211,7 +8248,6 @@ def simulate_v3_build_tier(
 
             # On sparse packs, empty travel between packs reduces active enemy contact fraction (`contact_frac`)
             # while enhancement timer still ticks down honestly!
-            eff_contact_sl = 1.0 if (overlap_mode != "sparse") else contact_frac
             tot_dmg += (spin_dps_sl + sec_dps_sl) * dt_sl * eff_contact_sl
             tot_phys_dmg += (spin_phys_sl + sec_phys_sl) * dt_sl * eff_contact_sl
             tot_spin_t += dt_sl
@@ -8221,14 +8257,14 @@ def simulate_v3_build_tier(
                 tot_enh_spin_t += dt_sl
                 if eff_map_stance == "blood":
                     bleed_from_bw_t += dt_sl
-            tot_cost += (clr_cyc_life_s if has_blood_magic else clr_cyc_mana_s) * clr_eff_as_cyc * dt_sl
+            tot_cost += (clr_cyc_life_s if has_blood_magic else clr_cyc_mana_s) * cost_speed * dt_sl
             t_s += dt_sl
             cyc_chan_t += dt_sl
             rage_m = rage_end
 
             # Causal Eternal Mark 2nd-crit Consumption ONLY after subsequent spin hits actually elapse on a surviving target!
-            if eternal_mark_rem_hits > 0.5 and dt_sl > 0.0:
-                slice_hits_em = min(eternal_mark_rem_hits, clr_hits_s * dt_sl)
+            if eternal_mark_rem_hits > 0.5 and contact_hits:
+                slice_hits_em = min(eternal_mark_rem_hits, contact_hits)
                 p_c_em = min(1.0, max(0.0, clr_crit_per_hit))
                 if p_c_em >= 1.0 - 1e-12:
                     p_0_sl = 0.0
@@ -9160,14 +9196,36 @@ def simulate_v3_build_tier(
             - ((clr_cyc_life_s if has_blood_magic else clr_cyc_mana_s) * clr_eff_as_cyc),
         )
     if has_blood_magic:
-        clr_berserk_drain_s = (0.001 * max_life * clr_avg_rage) if use_berserk else 0.0
+        clear_recovery_rate = (
+            1.0 + (clear_stats["inc_life_recovery_rate"] + gg.get("inc_life_recovery_rate", 0.0)) / 100.0
+        )
+        clear_regen = (
+            0.0
+            if life_regen_to_es
+            else (
+                (
+                    gg.get("life_regen_flat", 0.0)
+                    + clear_stats.get("life_regen_flat", 0.0)
+                    + clear_life * (vit_regen_pct + clear_stats["life_regen_pct"]) / 100.0
+                )
+                * (1.0 + clear_stats["inc_life_regen_rate"] / 100.0)
+                * clear_recovery_rate
+            )
+        )
+        clear_leech_mult = (
+            1.0
+            + (clear_stats["inc_life_leeched"] + asc_small["inc_life_leeched"] + gg.get("inc_life_leeched", 0.0))
+            / 100.0
+        )
+        clear_on_hit = gg.get("life_on_hit", 0.0) + clear_stats.get("life_on_hit", 0.0)
+        clr_berserk_drain_s = (0.001 * clear_life * clr_avg_rage) if use_berserk else 0.0
         clr_cost_s = clr_cyc_life_s * clr_eff_as_cyc + clr_bc_cost_s + clr_stance_extra_cost_s + clr_berserk_drain_s
         clr_leech_phys_dps = max(clr_spin_phys_hit * clr_hits_s, float(sc_tough["effective_phys_dps"]))
         clr_leech_s = min(
-            0.10 * max_life * life_rec_rate_m_ws1,
-            clr_leech_phys_dps * (leech_pct / 100.0) * clr_leech_res_m * leech_amount_mult * life_rec_rate_m_ws1,
+            0.10 * clear_life * clear_recovery_rate,
+            clr_leech_phys_dps * (leech_pct / 100.0) * clr_leech_res_m * clear_leech_mult * clear_recovery_rate,
         )
-        clr_rec_s = reg_s_ws1 + clr_leech_s + life_on_hit_flat * clr_hits_s
+        clr_rec_s = clear_regen + clr_leech_s + clear_on_hit * clr_hits_s
         clear_sustain_ok = bool(clr_rec_s >= clr_cost_s - 1e-6)
     else:
         clr_cost_s = clr_cyc_mana_s * clr_eff_as_cyc + clr_bc_cost_s + clr_stance_extra_cost_s
@@ -9556,6 +9614,7 @@ def simulate_v3_build_tier(
             "clear_sustain_ok": clear_sustain_ok,
             "clear_cost_s": round(clr_cost_s, 1),
             "clear_rec_s": round(clr_rec_s, 1),
+            "clear_life": round(clear_life),
             "pack_clear_dps": round(pack_clear_dps),
             "pack_clear_mult": round(pack_clear_mult, 4),
             "herald_of_blood_pop_pct": hob_blood_loss_pct if hob_active else 0.0,

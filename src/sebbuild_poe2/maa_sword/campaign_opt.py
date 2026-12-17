@@ -1454,8 +1454,7 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
             },
         ]
 
-    # Dash kills can fund the mapping stance without changing the boss loop.
-    # Previously Acts 5-6 bundled every stance with a mandatory Mark cast.
+    # Also compare mapping stances on the simpler boss rotations.
     if act_num in (5, 6):
         for seed in list(raw_cands):
             if any(name in ("Bloodied Blade", "Sand Scour", "Sniper's Mark") for name, _ in seed["buffs"]):
@@ -1469,6 +1468,15 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                         buffs=[*seed["buffs"], (stance, links)],
                     )
                 )
+
+    # A Mark used to set up Cyclone while clearing need not delay the boss opener.
+    for seed in list(raw_cands):
+        if seed["main_clear"][0] != "Cyclone" or not {"Bloodied Blade", "Sand Scour"}.intersection(dict(seed["buffs"])):
+            continue
+        mapped = mapping_mark_candidate(act_num, seed)
+        raw_cands.append(mapped)
+        if "Sniper's Mark" in dict(seed["buffs"]):
+            raw_cands.append(dict(mapped, id=seed["id"] + "_profusion", mark_mapping_only=False))
 
     legal: list[dict] = []
     for c in raw_cands:
@@ -1488,6 +1496,19 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
             legal.append(c)
     assert legal, f"No legal campaign skill candidate for Act {act_num}"
     return legal
+
+
+def mapping_mark_candidate(act_num: int, seed: dict) -> dict:
+    """Use Mark for packs only. Charge generation works from gem level 7."""
+    links = ("Efficiency I" if act_num < 4 else "Efficiency II", "Charge Profusion I")
+    if act_num >= 3:
+        links += ("Mobility",)
+    return dict(
+        seed,
+        id=f"{seed['id']}_map_mark",
+        mark_mapping_only=True,
+        buffs=[(sk, sl) for sk, sl in seed["buffs"] if sk != "Sniper's Mark"] + [("Sniper's Mark", links)],
+    )
 
 
 def _skill_cand_to_bar(skill_cand: dict) -> list[tuple[str, list[str]]]:
@@ -1630,7 +1651,7 @@ def _support_multipliers(
         elif sn == "Tireless":
             # Priority-1 `Tireless.txt:70-71,121-127`: 120% Cost Multiplier
             cost_m *= 1.20
-        elif sn == "Open Wound":
+        elif sn in ("Open Wound", "Charge Profusion I"):
             cost_m *= 1.20
         elif sn == "Perpetual Charge":
             cost_m *= 1.30
@@ -1686,6 +1707,9 @@ def _compute_campaign_stance_clear_model(
     eff_as_c: float,
     cyc_blood_pct: float,
     cyc_sand_pct: float,
+    has_charge_profusion: bool = False,
+    mark_mobility: bool = False,
+    stance_speed: float = 1.0,
     rd_hit_post: float = 0.0,
     rd_cd_s: float = 4.5,
     rd_atk_t: float | None = None,
@@ -1771,8 +1795,21 @@ def _compute_campaign_stance_clear_model(
     else:
         smark_charges_6s = 0.0
 
-    charge_demand_6s = 0.75 if has_perp_charge else 1.0
-    p_charge_ready = min(1.0, (rd_charges_6s + smark_charges_6s) / charge_demand_6s)
+    # Three setup opportunities in the 20s pack test, starting empty. Only
+    # cast Mark when empty. A spare can fund the NEXT spin, never this one.
+    # Charge_Profusion_I.txt:47-61, Perpetual_Charge.txt:43-46, Keywords.txt:1714.
+    # Conservatively carry at most one spare and use normal-monster yield.
+    chance = 1.0 - (1.0 - rd_charges_6s) * (1.0 - smark_charges_6s)
+    retain = 0.25 if has_perp_charge else 0.0
+    bonus = smark_charges_6s * 0.30 if has_charge_profusion else 0.0
+    spare = ready_sum = empty_sum = 0.0
+    for _ in range(3):
+        empty = 1.0 - spare
+        ready = spare + empty * chance
+        ready_sum += ready
+        empty_sum += empty
+        spare = retain * ready + (1.0 - retain) * empty * bonus
+    p_charge_ready = ready_sum / 3.0
     if p_charge_ready <= 1e-9:
         return {
             "rd_charges_6s": round(rd_charges_6s, 4),
@@ -1788,15 +1825,21 @@ def _compute_campaign_stance_clear_model(
         }
 
     # 3. Actual setup / hold / cast time deduction per 6.0s stance cycle
-    atk_t_90 = 1.0 / max(0.5, w_aps * 0.90 * eff_as_c)
-    t_stance_hold = (0.40 if active_stance == "blood" else 0.35) + atk_t_90
+    # Bloodied_Blade.txt:46 and Sand_Scour.txt:64-85. Cyclone supports
+    # affect the spin only. Apply Rapid Attacks from the actual stance.
+    stance_aps = w_aps * stance_speed * (0.90 if active_stance == "blood" else 1.0)
+    t_stance_hold = (0.40 if active_stance == "blood" else 0.35) + 1.0 / max(0.5, stance_aps)
     t_smark_cast = 0.50 if (has_smark and smark_charges_6s > 0.0) else 0.0
     t_rd_cast = eff_rd_atk_t if (has_rd_dash and rd_charges_6s > 0.0) else 0.0
-    t_setup_cycle = (t_stance_hold + t_smark_cast + t_rd_cast) * p_charge_ready
+    # Failed attempts take time too, even when no stance can be started.
+    t_setup_cycle = t_stance_hold * p_charge_ready + (t_smark_cast + t_rd_cast) * empty_sum / 3.0
     active_spin_frac = 6.0 / (6.0 + t_setup_cycle)
     cold_ramp_frac = 0.85 if smark_charges_6s > 0.0 else 0.72
     up_stance = p_charge_ready * active_spin_frac * cold_ramp_frac
-    stance_ms_extra = ((50.0 * t_stance_hold + 70.0 * t_smark_cast) * p_charge_ready) / (6.0 + t_setup_cycle)
+    mark_slow = 70.0 * (0.75 if mark_mobility else 1.0)  # Mobility.txt:44-46
+    stance_ms_extra = (50.0 * t_stance_hold * p_charge_ready + mark_slow * t_smark_cast * empty_sum / 3.0) / (
+        6.0 + t_setup_cycle
+    )
 
     if active_stance == "blood":
         # Blood-Enhanced Cyclone (6.0s): 2.5m Blood Waves every 0.62s AS-scaled, 0.70 pack overlap
@@ -2105,7 +2148,7 @@ def evaluate_campaign_act(
     asc_consideration = "18262" in asc_set
 
     # 3. Exact staged gem attribute requirements (`core.gem_meta`) + real gear reqs
-    level_caps = {"Sniper's Mark": {4: 8, 5: 9, 6: 10}.get(act_num, 12)}
+    level_caps = {"Sniper's Mark": {2: 7, 3: 7, 4: 8, 5: 8, 6: 8}.get(act_num, 12)}
     if act_num == 2:
         level_caps["Infernal Cry"] = 7
     gs, gd, gi = GM.calc_global_support_reqs(sbar)
@@ -2254,6 +2297,7 @@ def evaluate_campaign_act(
     has_hob = "Herald of Blood" in buff_map
     has_bsk = "Berserk" in buff_map
     has_smark = "Sniper's Mark" in buff_map
+    boss_mark = has_smark and not skill_cand.get("mark_mapping_only", False)
     has_icry = "Infernal Cry" in buff_map
     has_ow = any("Open Wound" in sl for _, sl in skill_cand["buffs"])
     has_prec1 = any("Precision I" in sl for _, sl in skill_cand["buffs"])
@@ -2325,10 +2369,10 @@ def evaluate_campaign_act(
     hc_boss_wb = M.player_hit_chance(acc_base * 1.50, float(mon_boss.evasion))
     base_hit_b = _heft_base_hit(bm["heft_max_phys"])
     p_crit_b = min(1.0, (w_crit / 100.0) * (1.0 + st["inc_crit"] / 100.0) * bm["crit_ch_m"])
-    sm_crit_b = (
-        _lookup_level(sk_tbls["Sniper's Mark"], gem_lvs["Sniper's Mark"])["crit_bonus_pct"] * 0.40 if has_smark else 0.0
-    )
-    cdb_b = (100.0 + st["flat_crit_dmg"] + bm["flat_cdb"]) * (1.0 + (st["inc_crit_dmg"] + sm_crit_b) / 100.0) / 100.0
+    # Snipers_Mark.txt:87-106 applies only to the activating crit. Do
+    # not spread that bonus over the entire fight or the mapping-only bar.
+    cdb_b = (100.0 + st["flat_crit_dmg"] + bm["flat_cdb"]) * (1.0 + st["inc_crit_dmg"] / 100.0) / 100.0
+    p_crit_c = min(1.0, (w_crit / 100.0) * (1.0 + st["inc_crit"] / 100.0) * cm["crit_ch_m"])
     crit_m_b = 1.0 + p_crit_b * cdb_b
 
     # Skill-scoped increased damage multipliers (Physical vs Elemental strictly separated!)
@@ -2588,7 +2632,7 @@ def evaluate_campaign_act(
     sm_cost_b = (
         _lookup_level(sk_tbls["Sniper's Mark"], gem_lvs["Sniper's Mark"])["mana"]
         * _support_multipliers(buff_map["Sniper's Mark"], is_boss=True)["cost_m"]
-        if has_smark
+        if boss_mark
         else 0.0
     )
 
@@ -2759,7 +2803,7 @@ def evaluate_campaign_act(
                 state = "wb_cast"
                 state_rem = wb_cast_s
             elif (
-                has_smark
+                boss_mark
                 and (not mark_active_b)
                 and sm_cd_rem <= 1e-9
                 and (has_bb_boss or has_ss_boss)
@@ -2881,8 +2925,8 @@ def evaluate_campaign_act(
                     rage_b = min(float(rage_max), rage_b + cyc_rage_hit * landed_p)
                     rage_hit_icd = 0.50
                     rage_pause_rem = 4.0
-                if mark_active_b and p_crit_b > 0.0:
-                    mark_crit_acc_b += landed_p * p_crit_b
+                if mark_active_b and p_crit_c > 0.0:
+                    mark_crit_acc_b += landed_p * p_crit_c
                     if mark_crit_acc_b >= 1.0:
                         mark_crit_acc_b -= 1.0
                         mark_rem_acts_b -= 1
@@ -3020,7 +3064,6 @@ def evaluate_campaign_act(
 
     # Pack Clear Skill — 100% Priority-1 datamined AD%, APS, Exact Herald/Channel Scopes & Conservative Triggered Heralds!
     base_hit_c = _heft_base_hit(cm["heft_max_phys"])
-    p_crit_c = min(1.0, (w_crit / 100.0) * (1.0 + st["inc_crit"] / 100.0) * cm["crit_ch_m"])
     cdb_c = (100.0 + st["flat_crit_dmg"] + cm["flat_cdb"]) * (1.0 + st["inc_crit_dmg"] / 100.0) / 100.0
     crit_m_c = 1.0 + p_crit_c * cdb_c
     # Causal clear Rage over a 6.0s pack clear window starting at 0.0 Rage (`Keywords.txt:555-561`, `Rage_III.txt:45-47,82`):
@@ -3129,35 +3172,19 @@ def evaluate_campaign_act(
         )
         unenh_pack_dps = unenh_hit_post * hc_clr * rate_c
 
-        has_rd_dash = skill_cand["dash"][0] == "Rending Dash"
-        rd_hit_post_c = 0.0
-        rd_cd_s_c = 4.5
-        rd_atk_t_c = 1.0 / max(0.5, w_aps * 0.90 * eff_as_c)
-        if has_rd_dash:
-            rd_row_c = _lookup_level(sk_tbls["Rending Dash"], gem_lvs["Rending Dash"])
-            rd_m_c = _support_multipliers(skill_cand["dash"][1], is_boss=False)
-            rd_cd_s_c = float(rd_row_c["cooldown_s"])
-            rd_eff_as = max(0.45, (1.0 + (inc_as_base + rd_m_c["inc_as"]) / 100.0) * rd_m_c["as_more_m"])
-            rd_atk_t_c = 1.0 / max(0.5, w_aps * 0.90 * rd_eff_as)
-            rd_base = _heft_base_hit(rd_m_c["heft_max_phys"])
-            rd_phys_raw = (
-                rd_base
-                * (float(rd_row_c["ad_pct"]) / 100.0)
-                * rd_m_c["more_dmg"]
-                * rd_m_c["more_phys_dmg"]
-                * (1.0 + rd_m_c["extra_phys"] / 100.0)
-                * rage_clr_m
-                * crit_m_c
-                * (1.0 + (inc_non_phys_base + inc_phys_only_base) / 100.0)
-            )
-            rd_hit_post_c = rd_phys_raw * (1.0 - M.enemy_armour_reduction(float(mon_clr.armour), rd_phys_raw))
+        # Dash is optional travel. Budget its mana below, but require zero
+        # kills or culls for the published rotation (Rending_Dash.txt:95-137).
         has_bb_buf = "Bloodied Blade" in buff_map
         has_ss_buf = "Sand Scour" in buff_map
         active_stance = "blood" if has_bb_buf else ("sand" if has_ss_buf else "none")
         stance_sups = buff_map.get("Bloodied Blade" if active_stance == "blood" else "Sand Scour", ())
+        stance_mods = _support_multipliers(stance_sups, is_boss=False)
         st_m = _compute_campaign_stance_clear_model(
+            stance_speed=(1.0 + (inc_as_base + stance_mods["inc_as"]) / 100.0) * stance_mods["as_more_m"],
+            mark_mobility="Mobility" in buff_map.get("Sniper's Mark", ()),
             active_stance=active_stance,
-            has_rd_dash=has_rd_dash,
+            has_rd_dash=False,
+            has_charge_profusion="Charge Profusion I" in buff_map.get("Sniper's Mark", ()),
             has_smark=has_smark,
             has_eternal_mark=("Eternal Mark" in buff_map.get("Sniper's Mark", ())),
             has_perp_charge=("Perpetual Charge" in stance_sups),
@@ -3171,9 +3198,6 @@ def evaluate_campaign_act(
             eff_as_c=eff_as_c,
             cyc_blood_pct=float(cyc_row["blood_pct"]),
             cyc_sand_pct=float(cyc_row["sand_pct"]),
-            rd_hit_post=rd_hit_post_c,
-            rd_cd_s=rd_cd_s_c,
-            rd_atk_t=rd_atk_t_c,
         )
         stance_charge_detail = {
             k: st_m[k]
@@ -3501,7 +3525,7 @@ def _plan_monotonic_campaign_travel(
                 for jm in jw.mods:
                     st[jm.stat_key] = st.get(jm.stat_key, 0.0) + float(jm.value)
 
-        level_caps = {"Sniper's Mark": {4: 8, 5: 9, 6: 10}.get(act_i, 12)}
+        level_caps = {"Sniper's Mark": {2: 7, 3: 7, 4: 8, 5: 8, 6: 8}.get(act_i, 12)}
         if act_i == 2:
             level_caps["Infernal Cry"] = 7
         gs, gd, gi = GM.calc_global_support_reqs(sbar)
@@ -3678,6 +3702,7 @@ def _optimize_act_skill_links(
 
     best_cand = {
         "id": str(base_cand["id"]),
+        "mark_mapping_only": base_cand.get("mark_mapping_only", False),
         "main_boss": (base_cand["main_boss"][0], tuple(base_cand["main_boss"][1])),
         "main_clear": (base_cand["main_clear"][0], tuple(base_cand["main_clear"][1])),
         "dash": (base_cand["dash"][0], tuple(base_cand["dash"][1])),
@@ -3842,7 +3867,7 @@ def _optimize_act_skill_links(
     cap = 2 if act_num == 1 else (3 if act_num <= 3 else 4)
     utility = {
         "Infernal Cry": ("Raging Cry", "Tireless", "Efficiency II", "Efficiency I", "Mobility"),
-        "Sniper's Mark": ("Mobility",),
+        "Sniper's Mark": ("Charge Profusion I", "Mobility"),
         "Bloodied Blade": ("Perpetual Charge",),
         "Sand Scour": ("Perpetual Charge",),
         "Herald of Blood": ("Heft", "Maim"),
@@ -4718,6 +4743,7 @@ def optimize_campaign_acts_1_to_6(
                 bsig = (
                     skc_b["main_boss"][0],
                     skc_b["main_clear"][0],
+                    skc_b.get("mark_mapping_only", False),
                     tuple((b[0], tuple(b[1])) for b in skc_b["buffs"]),
                 )
                 if bsig not in seen_buff_sigs:
@@ -5171,6 +5197,7 @@ def optimize_campaign_acts_1_to_6(
             "gear_summary": campaign_items_to_summary(final_items[act_i]),
             "skill_setup": {
                 "id": best_sk["id"],
+                "mark_mapping_only": best_sk.get("mark_mapping_only", False),
                 "main_boss": [best_sk["main_boss"][0], list(best_sk["main_boss"][1])],
                 "main_clear": [best_sk["main_clear"][0], list(best_sk["main_clear"][1])],
                 "dash": [best_sk["dash"][0], list(best_sk["dash"][1])],

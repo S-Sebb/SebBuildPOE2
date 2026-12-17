@@ -1319,6 +1319,49 @@ RAGE_DECAY_DELAY_S: float = 4.0  # Rage loss paused for 4s upon gaining Rage or 
 RAGE_DECAY_PER_S: float = 5.0  # 1 Rage lost every 0.2s
 
 
+def melee_rage_window(
+    duration: float,
+    start: float,
+    rage: float,
+    next_gain: float,
+    cap: float,
+    gain: float,
+    base_hits: float,
+    speed: float,
+    rage_iii: bool,
+    progress: float = 0.0,
+) -> tuple[float, float, float, float, float, int]:
+    """Return final Rage, next eligible time, mean Rage/speed, swing progress and hits during contact.
+
+    Keywords.txt:555–561 and Rage_III.txt:45–47,82–86. A partial swing cannot grant
+    Rage. The 0.5s cooldown carries across casts, while a new channel restarts the swing.
+    The caller supplies the contact window and handles any out-of-combat decay.
+    """
+    if duration < 0 or speed <= 0 or base_hits <= 0 or not 0 <= progress < 1:
+        raise ValueError("Expected positive hit rate, nonnegative duration and fractional progress")
+    if duration == 0:
+        return rage, next_gain, rage, speed + (0.10 if rage_iii and rage < cap else 0.0), progress, 0
+    elapsed = rage_area = speed_area = 0.0
+    hits = 0
+    while elapsed < duration:
+        current = speed + (0.10 if rage_iii and rage < cap else 0.0)
+        rate = base_hits * current
+        interval = (1.0 - progress) / rate
+        dt = min(interval, duration - elapsed)
+        rage_area += rage * dt
+        speed_area += current * dt
+        elapsed += dt
+        if dt + 1e-10 < interval:
+            progress += dt * rate
+            break
+        progress = 0.0
+        hits += 1
+        if gain > 0 and start + elapsed >= next_gain - 1e-9:
+            rage = min(cap, rage + gain)
+            next_gain = start + elapsed + RAGE_GAIN_ICD_S
+    return rage, next_gain, rage_area / duration, speed_area / duration, progress, hits
+
+
 def effective_rage(rage: float, rage_effect_mult: float = 1.0) -> int:
     """Effective Rage bonus stacks (`CalcPerform.lua:1004`: `math.floor(stacks * rageEffect)`)."""
     return math.floor(max(0.0, rage) * max(0.0, rage_effect_mult))
