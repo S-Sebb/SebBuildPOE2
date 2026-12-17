@@ -971,7 +971,7 @@ def stage_skill_bar(
     elif stage == 9:
         if "Efficiency II" in sa_sups or "Efficiency I" in sa_sups:
             sustain_pair = (
-                "alongside Chakra of Thought (+15% AS & 8% MoM)"
+                "alongside Chakra of Thought (+15% Attack Speed while not on Low Mana, 8% of damage taken from Mana before Life)"
                 if has_chakra
                 else f"alongside {anoint_stage_lbl} and Lavianga's Spirits"
             )
@@ -1539,11 +1539,19 @@ def stage_gear_slots(
         else bool(res_stage.get("use_lavianga"))
     )
     if not stage_uses_lavianga:
-        cl_g7 = f" + {cl_lbl_g}" if cl_lbl_g else ""
+        regen_sources = [
+            slot_display[it.slot]
+            for it in items_src
+            if it.slot in slot_display and it.computed_global.get("mana_regen_pct", 0) > 0
+        ]
+        if cl_lbl_g:
+            regen_sources.append(cl_lbl_g)
+        regen_sources.append("Act 3 Clarity")
+        regen_note = " + ".join(regen_sources)
         out.append(
             se.make_inventory_slot(
                 "Flask1",
-                f"<rgb(110, 195, 255)>{{BACKUP MANA FLASK:}} Gargantuan Mana Flask (emergency backup; Amulet + double Ring Mana Regen{cl_g7} + Act 3 Clarity sustain automatically).",
+                f"<rgb(110, 195, 255)>{{BACKUP MANA FLASK:}} Gargantuan Mana Flask for emergencies. Mana regeneration comes from {regen_note}.",
                 slot_x=1,
             )
         )

@@ -1225,7 +1225,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{BACKUP MANA FLASK:} Gargantuan Mana Flask (emergency backup; Amulet + double Ring Mana Regen + Act 3 Clarity sustain automatically)."
+      "additional_text": "<rgb(110, 195, 255)>{BACKUP MANA FLASK:} Gargantuan Mana Flask for emergencies. Mana regeneration comes from Amulet + Ring 1 + Ring 2 + Act 3 Clarity."
     },
     {
       "inventory_id": "Charm1",

@@ -1305,6 +1305,7 @@ def stage_skill_bar(
             (str(ss["dash"][0]), list(ss["dash"][1])),
         ] + [(str(sk), list(sl)) for sk, sl in ss.get("buffs", ())]
         _c_by_sk = {sk_nm: sup_l for sk_nm, sup_l in entries}
+        mark_cap = _stage_level_caps(stage_num)["Sniper's Mark"]
         _c_wc_cf2 = "Combo Finisher II" in _c_by_sk.get("Worldcutter", ())
         _c_wc_parts: list[str] = []
         if _c_wc_cf2 and "Cyclone" in _c_by_sk:
@@ -1339,7 +1340,10 @@ def stage_skill_bar(
             "Sand Scour": "<rgb(110, 195, 255)>{沙戮姿態：}消耗狂怒球施放召喚沙盤。",
             "Infernal Cry": "<orange>{打王賦能：}強化滅世天切或裂地刺穿並提供額外火焰傷害。",
             "Sandblast": "<orange>{100 榮耀技能：}滿榮耀召喚環繞沙盤持續輸出。",
-            "Sniper's Mark": "<rgb(110, 195, 255)>{回球印記：}標記耐打的敵人，旋風斬暴擊消耗印記即可獲得狂怒球。",
+            "Sniper's Mark": (
+                f"<rgb(110, 195, 255)>{{回球印記（上限 {mark_cap} 級）：}}"
+                "標記耐打的敵人，旋風斬暴擊消耗印記即可獲得狂怒球。"
+            ),
             "Herald of Blood": "<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
             "Herald of Ash": "<orange>{30 精魂：}擊殺溢傷引爆點燃周圍怪群加速清圖。",
             "War Banner": "<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
@@ -2746,6 +2750,18 @@ def stage_gear_notes(stage_num: int, gear_list: list[dict] | None = None) -> lis
         )
         impl_prefix = ("基底詞綴：" + "；".join(impl_zh) + "\n") if impl_zh else ""
         mods_zh = "；".join(translate_mod_zh(x) for x in it["lines"])
+        # Effective modifier lines collapse duplicate legacies. Restore the
+        # purchase quantities from make_mageblood's uncollapsed selection.
+        if it.get("name") == "Mageblood" and (match := re.search(r"Mageblood \(([^;]+);", it.get("notes") or "")):
+            picks = match[1].split(", ")
+            for line in it["lines"]:
+                if legacy := re.match(r"Mageblood Legacy \(([^)]+)\)", line):
+                    count = picks.count(legacy[1])
+                    if count > 1:
+                        translated = translate_mod_zh(line)
+                        label = "雙" if count == 2 else f"{count} 顆"
+                        mods_zh = mods_zh.replace(translated, translated.replace("魔遺（", f"魔遺（{label}", 1))
+
         txt = f"<orange>{{{tier_tag}：}}{name_zh}（{base_zh}）｜符文：{augs}\n{impl_prefix}{mods_zh}{anoint}"
         export_slot = "Weapon1" if (skey == "Weapon2" and stage_num == 1) else skey
         slots.append(
@@ -4875,6 +4891,7 @@ def main() -> None:
         _d = _t_res["defenses"]
         _s = _t_res["offense"]["sustain_detail"]
         assert _s.get("sustain_ok", False), f"Export blocked: {_t_name} failed sustain gate: {_s}"
+        assert _t_res["clearing"]["clear_sustain_ok"], f"{_t_name} failed clear sustain"
         assert _d["life"] >= _fl[0], f"Export blocked: {_t_name} Life {_d['life']} < floor {_fl[0]}"
         assert _d["static_phys_mh"] >= _fl[1], (
             f"Export blocked: {_t_name} Phys MH {_d['static_phys_mh']} < floor {_fl[1]}"
@@ -5360,10 +5377,21 @@ def main() -> None:
             # Socket requirements can move attributes in the joint travel plan.
             # Keep the selected route's displayed results on the exported map.
             campaign = _disk_d["campaign_stages"]
+            early_full = set(E["alloc_nodes"]) | set(E["weapon_set_1_nodes"])
+            for act, nodes in camp_trees.items():
+                campaign["acts"][f"act_{act}"]["outside_early_count"] = len(set(nodes) - early_full)
+            campaign["act6_to_early_node_removals"] = campaign["acts"]["act_6"]["outside_early_count"]
             for path in campaign.get("path_comparison", ()):
                 if not path.get("selected"):
                     continue
                 for key, row in path["per_act"].items():
+                    act = int(key.split("_")[1])
+                    gained = set(camp_trees[act]) - set(camp_trees.get(act - 1, ()))
+                    row["added_notables"] = [
+                        synced["tg"].eff_nodes[n]["name"]
+                        for n in sorted(gained, key=int)
+                        if synced["tg"].eff_nodes[n].get("isNotable")
+                    ]
                     metrics = campaign["acts"][key]["metrics"]
                     row["skill_id"] = metrics["skill_id"]
                     for field in ("boss_dps", "clear_dps", "life", "eff_ms_pct", "objective"):
@@ -5409,11 +5437,24 @@ def main() -> None:
                 if _bk_a[n_x] != _bk_b[n_x]
             ]
             _asc_rem_l = sorted(set(_sa["asc_nodes"]) - set(_sb["asc_nodes"]), key=int)
+            _changed = (
+                set(_rep_au.removed_nodes) | set(_rep_au.travel_flips) | set(_asc_rem_l) | {n for n, _, _ in _ws_mv}
+            )
+            if len(_changed) > M.STAGE_RESPEC_LIMITS[_trans_k]:
+                raise ValueError(f"{_trans_k} exceeds transition limit including weapon transfers")
+            if _sa["snum"] == 6:
+                for path in (_disk_d.get("campaign_stages") or {}).get("path_comparison", ()):
+                    if path.get("selected"):
+                        path.update(
+                            act6_to_early_respec_actual=_rep_au.respec_points,
+                            act6_to_early_combined=len(_changed),
+                            act6_to_early_ws_moves=len(_ws_mv),
+                        )
             _synced_audit[_trans_k] = {
                 "respec_points": int(_rep_au.respec_points),
                 "removed": int(_rep_au.removed_count),
                 "travel_flips": int(_rep_au.travel_flip_count),
-                "combined_changed_nodes_count": int(_rep_au.respec_points + len(_ws_mv)),
+                "combined_changed_nodes_count": len(_changed),
                 "asc_removed": _asc_rem_l,
                 "asc_added": sorted(set(_sb["asc_nodes"]) - set(_sa["asc_nodes"]), key=int),
                 "asc_respec_points": len(_asc_rem_l),

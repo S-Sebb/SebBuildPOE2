@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主雙手劍 第 6 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2eb12",
+  "link": "https://poe.ninja/poe2/pob/2eb3f",
   "description": "<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷。沒球時先對耐打的敵人施放狙擊者印記，再按住旋風斬，暴擊消耗印記即可回球，無須擊殺。看到狂怒球再按住浴血之刃進血腥姿態，接著重新按住旋風斬強化 6 秒。沒回球就繼續普通旋風斬。\n<orange>{打王：}旋風斬疊 8 連擊 → 煉獄戰吼 → 滅世天切。\n<rgb(110, 195, 255)>{榮耀技能：}戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）。\n<rgb(150, 210, 255)>{續航壓測說明：}本階段已通過 25 秒標準王戰、以及同組有限藥水次數的 60 秒／120 秒延長王戰續航壓力假設（屬於保守壓力測試，非遊戲硬性時限）。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、浴血之刃、鮮血之捷、戰爭之旗、狂戰、狙擊者印記",
   "ascendancy": "Duelist1",
   "passives": [
@@ -317,7 +317,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "bleed36",
@@ -339,7 +339,14 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "duelist74",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "criticals82",
@@ -378,7 +385,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "armour_and_evasion3",
@@ -410,7 +417,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "duelist76",
@@ -425,7 +432,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "attack_speed29",
@@ -437,19 +444,12 @@
       "additional_text": "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
     },
     {
-      "id": "criticals46",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes26",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "melee37_",
@@ -496,13 +496,6 @@
     },
     {
       "id": "attack18",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "two_handed14",
       "level_interval": [
         1,
         100
@@ -628,6 +621,13 @@
       ]
     },
     {
+      "id": "duelist77",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity69",
       "level_interval": [
         1,
@@ -662,7 +662,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "jewel_slot1960",
@@ -1048,7 +1048,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{回球印記：}標記耐打的敵人，旋風斬暴擊消耗印記即可獲得狂怒球。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{回球印記（上限 8 級）：}標記耐打的敵人，旋風斬暴擊消耗印記即可獲得狂怒球。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",

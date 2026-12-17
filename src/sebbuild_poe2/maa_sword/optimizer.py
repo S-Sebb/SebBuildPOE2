@@ -10400,9 +10400,6 @@ def refine_tier_simple_playstyle_and_aoe(
     return out
 
 
-_REC_WORKER_CTX: dict[str, object] = {}
-
-
 def _tier_gate_deficit(res: dict, tier: str) -> float:
     """Return 0.0 when `res` passes all hard survivability/EHP/sustain/Spirit gates, else positive violation."""
     f_life, f_pmh, f_emh, f_cmh = MAA_SURVIVABILITY_FLOORS[tier]
@@ -10417,7 +10414,7 @@ def _tier_gate_deficit(res: dict, tier: str) -> float:
     if ehp_fl > 0.0:
         ehp = float(d.get("pob_total_ehp_est", 0.0))
         deficit += max(0.0, ehp_fl - ehp + (1.0 if tier == "chase" else 0.0))
-    if not res.get("bossing", {}).get("sustain_ok", False):
+    if not res["bossing"]["sustain_ok"] or not res["clearing"]["clear_sustain_ok"]:
         deficit += 1e6
     sp = res.get("spirit") or {}
     if float(sp.get("used", 0.0)) > float(sp.get("total", 0.0)):
@@ -10425,10 +10422,8 @@ def _tier_gate_deficit(res: dict, tier: str) -> float:
     return deficit
 
 
-def _eval_endgame_passive_candidate(payload: dict) -> dict | None:
+def _eval_endgame_passive_candidate(payload: dict, *, tier: str, ehp_tie_weight: float = 0.35) -> dict | None:
     """Module-level simulator worker for `optimize_endgame_passive_tree_recursive`."""
-    tier = str(_REC_WORKER_CTX["tier"])
-    ehp_tie_weight = float(_REC_WORKER_CTX["ehp_tie_weight"])
     try:
         e = _replay_tier(tier, payload)[0]
     except (AssertionError, ValueError, KeyError, RuntimeError):
@@ -10436,7 +10431,9 @@ def _eval_endgame_passive_candidate(payload: dict) -> dict | None:
     sp = e.get("spirit") or {}
     legal = (
         meets_all_tier_gates(e, tier, use_search_margin=False)
-        and bool(e.get("bossing", {}).get("sustain_ok", False))
+        and e["bossing"]["sustain_ok"]
+        and e["clearing"]["clear_sustain_ok"]
+        and all(e["attributes"][k] >= e["attributes"]["req_" + k] for k in ("str", "dex", "int"))
         and float(sp.get("used", 0.0)) <= float(sp.get("total", 0.0))
     )
     ehp = float(e["defenses"].get("pob_total_ehp_est", 0.0))
@@ -10539,8 +10536,9 @@ def optimize_endgame_passive_tree_recursive(
     cur_rec["search_evidence"] = {}
     raw_nodes = B.RAW_NODES
 
-    _REC_WORKER_CTX["tier"] = tier
-    _REC_WORKER_CTX["ehp_tie_weight"] = float(ehp_tie_weight)
+    from functools import partial
+
+    evaluate = partial(_eval_endgame_passive_candidate, tier=tier, ehp_tie_weight=ehp_tie_weight)
 
     dp_combinations_counted = 0
     dp_candidates_retained = 0
@@ -10554,9 +10552,6 @@ def optimize_endgame_passive_tree_recursive(
         alloc = sh | s2
         tmap = dict(cur_rec.get("travel_allocs") or {})
         tmap = {k: v for k, v in tmap.items() if k in alloc}
-        for nid in alloc:
-            if _is_attr_node(nid, tg.eff_nodes) and nid not in tmap:
-                tmap[nid] = "str"
         return dict(
             cur_rec,
             alloc_nodes=sorted(alloc, key=int),
@@ -10579,18 +10574,18 @@ def optimize_endgame_passive_tree_recursive(
             return []
         payloads = [j[4] for j in jobs]
         if pool is None or len(payloads) == 1:
-            results = [_eval_endgame_passive_candidate(p) for p in payloads]
+            results = [evaluate(p) for p in payloads]
         else:
             results = list(
                 pool.map(
-                    _eval_endgame_passive_candidate,
+                    evaluate,
                     payloads,
                     chunksize=max(1, min(4, len(payloads) // (workers * 2) or 1)),
                 )
             )
         return list(zip(jobs, results, strict=True))
 
-    cur_eval = _eval_endgame_passive_candidate(cur_rec)
+    cur_eval = evaluate(cur_rec)
     simulated_count += 1
     if cur_eval and cur_eval["legal"]:
         legal_simulated_count += 1
@@ -10858,6 +10853,11 @@ def apply_recursive_passive_search(
     if "low_button_playstyle_comparison" in saved_se:
         saved_se["low_button_playstyle_comparison"] = _final_playstyle_comparison(merged, tier)
     return merged, stats
+
+
+def _refresh_after_passive_search(tier: str, row: dict) -> dict:
+    refresh_final_benchmarks(tier, row)
+    return row
 
 
 def main() -> None:
@@ -11228,12 +11228,19 @@ def main() -> None:
         chase_use_atalui=bool(res_chase.get("chase_use_atalui", False)),
         campaign_result=camp_res,
     )
+    from sebbuild_poe2.maa_sword import passive_search
+
+    pack = {tier: synced[key] for tier, key in zip(passive_search.TIERS, "EMLC")}
+    pack["campaign_stages"] = camp_res
+    joint = passive_search.polish_progression(pack, workers=max_workers)
+    synced = passive_search.replay_progression(pack)
     res_early, res_mid, res_late, res_chase = synced["E"], synced["M"], synced["L"], synced["C"]
 
     # 4. Hard final acceptance gates across ALL 4 endgame tiers (floors, sustain, Spirit, Attribute hygiene!)
     for t_lbl, r_fin in (("early", res_early), ("mid", res_mid), ("late", res_late), ("chase", res_chase)):
         assert_survivability_floors_met(r_fin, t_lbl)
         assert r_fin["offense"]["sustain_detail"].get("sustain_ok", False), f"{t_lbl} failed sustain gate!"
+        assert r_fin["clearing"]["clear_sustain_ok"], f"{t_lbl} failed clear sustain gate!"
         assert r_fin["spirit"]["used"] <= r_fin["spirit"]["total"], f"{t_lbl} exceeded Spirit cap!"
         s2_rep = audit_attribute_node_hygiene(r_fin["alloc_nodes"], tg.adj, tg.eff_nodes, root="50986")
         assert s2_rep.is_clean, f"{t_lbl} Set II failed attribute hygiene: {s2_rep}"
@@ -11380,15 +11387,22 @@ def main() -> None:
         **ws_e_m,
     }
 
+    if max(len(comb_a6_e), len(comb_e_m)) > 10:
+        raise ValueError("Sword progression exceeded the refund cap including weapon transfers")
+
+    # Reprice support alternatives and replay Mark-only mapping on the final trees.
+    finalists = (res_early, res_mid, res_late, res_chase)
+    with concurrent.futures.ProcessPoolExecutor(max_workers=min(4, max_workers)) as pool:
+        winners = pool.map(_refresh_after_passive_search, passive_search.TIERS, finalists)
+        refreshed = dict(zip(passive_search.TIERS, winners, strict=True))
+
     out = {
-        "early": res_early,
-        "mid": res_mid,
-        "late": res_late,
-        "chase": res_chase,
+        **refreshed,
         "campaign_stages": camp_res,
         "progression_audit": prog_audit,
         "search_meta": {
             "version": build_ver,
+            "joint_progression": joint,
             "objective_weights": dict(MAA_OBJECTIVE_WEIGHTS),
             "max_workers": max_workers,
             "elapsed_seconds": round(time.time() - t0, 1),

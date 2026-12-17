@@ -1065,7 +1065,14 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
     # 7. Isolate Mark consumption from Dash kills. A successful Dash can skip
     #    the Mark cast entirely, masking the second-crit requirement.
     for t_nm in ("early", "mid", "late", "chase"):
-        assert "Eternal Mark" not in (saved[t_nm].get("smark_supports") or ())
+        stage = saved[t_nm]
+        routes = stage["search_evidence"]["enhancement_route_comparison"]
+        linked = "Eternal Mark" in stage["searched_supports"]["Sniper's Mark"]
+        assert not linked
+        selected = routes["chosen_without_eternal_mark"]
+        assert selected["mark_only_pack"] == routes["chosen_mark_only_sensitivity"]["map_scenarios"]["multi_pack_chain"]
+        assert selected["mark_only_pack"]["rd_casts"] == 0
+        assert selected["enhancement_eligible"]
     c_erc = saved["chase"]["search_evidence"]["enhancement_route_comparison"]
     plain = c_erc["chosen_without_eternal_mark"]["mark_only_pack"]
     eternal = c_erc["chosen_with_eternal_mark"]["mark_only_pack"]

@@ -91,7 +91,15 @@ def test_gemcutting_recommendations_match_enabled_pob_links(stem: str, guides: P
                 assert "Metadata/Items/Gem/SupportGemTireless" in whispers
         elif suffix != "Act_1":
             assert actual["Metadata/Items/Gem/SkillGemCyclone"], path
-            assert actual["Metadata/Items/Gems/SkillGemSnipersMark"], path
+            mark_id = "Metadata/Items/Gems/SkillGemSnipersMark"
+            assert actual[mark_id], path
+            if suffix.startswith("Act_"):
+                level = next(g[0].attrib["level"] for g in groups if g[0].get("gemId") == mark_id)
+                mark = next(g for g in guide["skills"] if g["id"] == mark_id)
+                assert f"上限 {level} 級" in mark["additional_text"], path
+            if suffix == "Chase":
+                belt = next(g for g in guide["inventory_slots"] if g["inventory_id"] == "Belt1")
+                assert "雙鑽石" in belt["additional_text"], path
 
 
 def test_invoker_pack_schema_topology_and_legality():

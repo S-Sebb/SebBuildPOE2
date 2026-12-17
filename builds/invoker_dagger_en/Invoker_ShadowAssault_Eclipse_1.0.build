@@ -935,7 +935,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL (5 Supports):} Triple-Ele Hexed Blades (17.5% base crit); Efficiency maintains 0-OOM sustain on median 75% Lavianga alongside Chakra of Thought (+15% AS & 8% MoM).",
+      "additional_text": "<orange>{BOSS SKILL (5 Supports):} Triple-Ele Hexed Blades (17.5% base crit); Efficiency maintains 0-OOM sustain on median 75% Lavianga alongside Chakra of Thought (+15% Attack Speed while not on Low Mana, 8% of damage taken from Mana before Life).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",

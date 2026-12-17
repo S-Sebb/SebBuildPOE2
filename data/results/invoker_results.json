@@ -34294,6 +34294,77 @@
             }
           ],
           "changes": []
+        },
+        {
+          "max_replacements": 1,
+          "new_simulations": 9541,
+          "endgame_objective": "score + 45 ln(combat EHP / 10000) + 15 ln(estimated PoB EHP / 15000)",
+          "fixed": "gear, gems, sockets, keystones, attribute passives, ascendancy",
+          "feasible_paths": 17171890000848408,
+          "score": 2629.56431,
+          "stages": [
+            {
+              "structural": 23,
+              "replayed": 22,
+              "passed": 22,
+              "score": 147.1483
+            },
+            {
+              "structural": 179,
+              "replayed": 172,
+              "passed": 151,
+              "score": 141.8129
+            },
+            {
+              "structural": 403,
+              "replayed": 403,
+              "passed": 403,
+              "score": 100.6995
+            },
+            {
+              "structural": 721,
+              "replayed": 721,
+              "passed": 721,
+              "score": 99.9614
+            },
+            {
+              "structural": 919,
+              "replayed": 919,
+              "passed": 919,
+              "score": 94.0732
+            },
+            {
+              "structural": 1169,
+              "replayed": 1169,
+              "passed": 1169,
+              "score": 93.4355
+            },
+            {
+              "structural": 1369,
+              "replayed": 1369,
+              "passed": 1369,
+              "score": 273.21187
+            },
+            {
+              "structural": 1756,
+              "replayed": 1756,
+              "passed": 1433,
+              "score": 403.69956
+            },
+            {
+              "structural": 1342,
+              "replayed": 1342,
+              "passed": 1154,
+              "score": 557.88118
+            },
+            {
+              "structural": 1668,
+              "replayed": 1668,
+              "passed": 1372,
+              "score": 717.6409
+            }
+          ],
+          "changes": []
         }
       ]
     },

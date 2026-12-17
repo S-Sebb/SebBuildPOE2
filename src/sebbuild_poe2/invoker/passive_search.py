@@ -41,9 +41,6 @@ def _proposals(current, required, pool, *, limit):
                 seen.add(frozenset(route))
     valid = []
     for route in seen:
-        full = route | {root}
-        if sum(len(full.intersection(graph.ADJ[i])) for i in full) != 2 * len(route):
-            continue
         if not any(optimizer.audit_attribute_node_bloat(route)):
             valid.append(sorted(route, key=int))
     return result.count, sorted(valid)
@@ -124,6 +121,9 @@ def search_stage(
         current = set(rec["jewel_base_nodes"])
         required = set()
         pool = set(current)
+        granted = {rec["amulet_anoint"]}
+        for jewel in rec.get("jewel_loadout", ()):
+            granted.update(jewel.get("notables", ()))
         for _ in range(4):
             for u in list(pool | {graph.START_ID}):
                 for i in graph.ADJ[u]:
@@ -134,7 +134,7 @@ def search_stage(
                         and not node.get("isKeystone")
                         and not node.get("isMastery")
                         and not node.get("ascendancyName")
-                        and node.get("name") != rec["amulet_anoint"]
+                        and node.get("name") not in granted
                         and "Projectile" not in node.get("name", "")
                         and (
                             i in graph.ATTR_NODES
@@ -362,9 +362,6 @@ def search_progression(
         for nodes in trees.connected_allocations(
             root, graph.ADJ, base, domain, required=fixed, max_changes=max_changes
         ):
-            full = nodes | {root}
-            if sum(len(full.intersection(graph.ADJ[i])) for i in full) != 2 * len(nodes):
-                continue
             if not any(optimizer.audit_attribute_node_bloat(nodes)):
                 layer.append(nodes)
         layers.append(layer)
@@ -430,6 +427,7 @@ def search_progression(
     return chosen, {
         "max_replacements": max_changes,
         "new_simulations": len(pending),
+        "endgame_objective": "score + 45 ln(combat EHP / 10000) + 15 ln(estimated PoB EHP / 15000)",
         "fixed": "gear, gems, sockets, keystones, attribute passives, ascendancy",
         "feasible_paths": path.feasible_paths,
         "score": round(path.score, 5),
