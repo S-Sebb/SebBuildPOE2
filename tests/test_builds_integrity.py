@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import shutil
+import xml.etree.ElementTree as ET
 from collections import defaultdict, deque
 from pathlib import Path
 
@@ -56,6 +57,41 @@ def _load_poe2db_maps() -> tuple[dict[str, str], dict[str, Path]]:
             else:
                 id_to_skill_file[mid] = fp
     return id_to_sup_name, id_to_skill_file
+
+
+@pytest.mark.parametrize(
+    ("stem", "guides", "xml"),
+    [
+        ("Invoker_Dagger", P.INVOKER_STAGES_DIR, P.INVOKER_POB_DIR / "invoker.xml"),
+        ("Master_at_Arms_Sword", P.MAA_STAGES_DIR, P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"),
+    ],
+)
+def test_gemcutting_recommendations_match_enabled_pob_links(stem: str, guides: Path, xml: Path):
+    """Check the actual game IDs and the host of every link, including tier transitions."""
+    stages = [*(f"Act_{i}" for i in range(1, 7)), "Early_Endgame", "Mid_Endgame", "Late_Endgame", "Chase"]
+    for suffix, skills in zip(stages, ET.parse(xml).findall("Skills/SkillSet"), strict=True):
+        path = guides / f"{stem}_{suffix}.build"
+        guide = json.loads(path.read_text())
+        groups = [g for g in skills if len(g) and g.get("enabled") != "false"]
+        expected = {
+            g[0].attrib["gemId"]: [s.attrib["gemId"] for s in g[1:] if s.get("enabled") != "false"] for g in groups
+        }
+        actual = {g["id"]: [s["id"] for s in g["support_skills"]] for g in guide["skills"]}
+        assert len(actual) == len(guide["skills"]) == len(groups), path
+        assert actual == expected, path
+        for group in guide["skills"]:
+            for gem in [group, *group["support_skills"]]:
+                assert gem["level_interval"] == [1, 100], (path, gem["id"])
+        if stem == "Invoker_Dagger":
+            assert actual["Metadata/Items/Gems/SkillGemBladeOfNight"], path
+            assert actual["Metadata/Items/Gem/SkillGemShadowAssault"], path
+            assert "Blade of Night" in guide["description"], path
+            if suffix == "Chase":
+                whispers = actual["Metadata/Items/Gems/SkillGemWhispersOfTheDamned"]
+                assert "Metadata/Items/Gem/SupportGemTireless" in whispers
+        elif suffix != "Act_1":
+            assert actual["Metadata/Items/Gem/SkillGemCyclone"], path
+            assert actual["Metadata/Items/Gems/SkillGemSnipersMark"], path
 
 
 def test_invoker_pack_schema_topology_and_legality():

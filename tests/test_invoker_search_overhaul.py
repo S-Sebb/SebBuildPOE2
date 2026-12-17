@@ -2970,6 +2970,16 @@ def test_invoker_ee_q0_no_unbound_campaign_bon_and_utility_links(monkeypatch) ->
         assert isinstance(ua, dict) and ua.get("final_skill_links"), f"{tk} missing utility_link_audit"
         sbar = inv_b.stage_skill_bar(st_num, rec)
         bar_map = {sk: sups for sk, sups, _ in sbar}
+        assert rec["clear_skill_mode"] == "blade_of_night"
+        assert bar_map["Blade of Night"] == rec["clearing"]["clear_supports"] == rec["bon_supports"]
+        assert "Magnified Area II" in bar_map["Blade of Night"]
+        comparison = se[tk]["clear_architecture_comparison"]
+        assert comparison["best_eligible_overall"]["clear_skill_mode"] == "blade_of_night"
+        assert all(
+            not row["eligible_for_selection"]
+            for row in comparison["architectures"]
+            if row["clear_skill_mode"] == "shadow_assault"
+        )
         if "Ghost Dance" in bar_map:
             assert "Cooldown Recovery II" in bar_map["Ghost Dance"], (
                 f"{tk} Ghost Dance dropped Cooldown Recovery II: {bar_map['Ghost Dance']}"

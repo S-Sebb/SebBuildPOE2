@@ -653,6 +653,7 @@ def stage_skill_bar(
         )
         if cb is not None:
             return [(sk_name, list(sk_sups), note) for sk_name, sk_sups, _lv, note in cb["skill_entries"]]
+        raise ValueError(f"Invalid campaign skill bar for Act {stage}")
     cm_sa_sups = list(campaign_meta["sa_supports"]) if (campaign_meta and campaign_meta.get("sa_supports")) else None
     if stage == 1:
         sa1 = cm_sa_sups or ["Cold Attunement", "Efficiency I"]
@@ -675,12 +676,12 @@ def stage_skill_bar(
             (
                 "Blade of Night",
                 ["Cold Attunement", "Efficiency I"],
-                "<green>{PACK DETONATOR (Lv6-13):} Efficiency I (-30% Cost) + Flow Like Water makes clearing smooth; freeze packs to trigger Herald of Ice shatters. Replace with Shadow Assault at Lv14.",
+                "<green>{AREA CLEAR (Lv6+):} Efficiency I (-30% Cost) + Flow Like Water makes clearing smooth; freeze packs to trigger Herald of Ice shatters.",
             ),
             (
                 "Shadow Assault",
                 sa1,
-                f"<orange>{{MAIN SKILL (Lv14+):}} Replaces Blade of Night ({' + '.join(sa1)}; use Phys+Cold Daggers in Act 1).",
+                f"<orange>{{BOSS SKILL (Lv14+):}} Use Shadow Assault for single targets ({' + '.join(sa1)}; use Phys+Cold Daggers in Act 1).",
             ),
             (
                 "Herald of Ice",
@@ -718,7 +719,7 @@ def stage_skill_bar(
             (
                 "Shadow Assault",
                 sa3,
-                f"<orange>{{MAIN SKILL (3 Supports):}} {' + '.join(sa3)} — pairs with multi-element Act 3 Daggers. Optional clear swap: Magnified Area II.",
+                f"<orange>{{MAIN SKILL (3 Supports):}} {' + '.join(sa3)} — pairs with multi-element Act 3 Daggers. Use Blade of Night for packs.",
             ),
             (
                 "Shroud",
@@ -953,7 +954,7 @@ def stage_skill_bar(
     clarity_lbl = "Clarity II" if clarity_tier_v == 2 else ("Clarity I" if clarity_tier_v == 1 else "")
     n_sa_sups = len(sa_sups)
     if stage == 7:
-        sa_note = f"<orange>{{MAIN SKILL ({n_sa_sups} Supports):}} {style_lbl} {wb_plural} + {', '.join(sa_sups)}. Optional clear swap: Magnified Area II."
+        sa_note = f"<orange>{{BOSS SKILL ({n_sa_sups} Supports):}} {style_lbl} {wb_plural} + {', '.join(sa_sups)}. Use Blade of Night for packs."
     elif stage == 8:
         mid_tags = [f"{style_lbl} {wb_plural}"]
         if inev_on:
@@ -964,7 +965,9 @@ def stage_skill_bar(
             mid_tags.append("Unbound Avatar")
         if "52448" in res_asc:
             mid_tags.append("Elemental Expression")
-        sa_note = f"<orange>{{MAIN SKILL ({n_sa_sups} Supports):}} {' + '.join(mid_tags)}. Optional clear swap: Magnified Area II."
+        sa_note = (
+            f"<orange>{{BOSS SKILL ({n_sa_sups} Supports):}} {' + '.join(mid_tags)}. Use Blade of Night for packs."
+        )
     elif stage == 9:
         if "Efficiency II" in sa_sups or "Efficiency I" in sa_sups:
             sustain_pair = (
@@ -972,10 +975,10 @@ def stage_skill_bar(
                 if has_chakra
                 else f"alongside {anoint_stage_lbl} and Lavianga's Spirits"
             )
-            sa_note = f"<orange>{{MAIN SKILL ({n_sa_sups} Supports):}} {style_lbl} {wb_plural}; Efficiency maintains 0-OOM sustain on median 75% Lavianga {sustain_pair}."
+            sa_note = f"<orange>{{BOSS SKILL ({n_sa_sups} Supports):}} {style_lbl} {wb_plural}; Efficiency maintains 0-OOM sustain on median 75% Lavianga {sustain_pair}."
         else:
             cl_str = f" + {clarity_lbl}" if clarity_lbl else ""
-            sa_note = f"<orange>{{MAIN SKILL ({n_sa_sups} Damage Supports):}} {style_lbl} {wb_plural}; Lavianga's Spirits + {anoint_stage_lbl}{cl_str} + Act 3/4 Mana bonuses sustain full {n_sa_sups}-damage Shadow Assault."
+            sa_note = f"<orange>{{BOSS SKILL ({n_sa_sups} Damage Supports):}} {style_lbl} {wb_plural}; Lavianga's Spirits + {anoint_stage_lbl}{cl_str} + Act 3/4 Mana bonuses sustain full {n_sa_sups}-damage Shadow Assault."
     else:
         chase_tags = [f"{style_lbl} {wb_plural}"]
         if "63713" in res_asc:
@@ -983,7 +986,7 @@ def stage_skill_bar(
         if "52448" in res_asc:
             chase_tags.append("Elemental Expression")
         rig_txt = " Weapon-Lock Daggers onto Set II for Rigwald's Ferocity." if "Rigwald's Ferocity" in sa_sups else ""
-        sa_note = f"<orange>{{MAIN SKILL (Lv21 / 20% Quality):}} {' + '.join(chase_tags)}.{rig_txt}"
+        sa_note = f"<orange>{{BOSS SKILL (Lv21 / 20% Quality):}} {' + '.join(chase_tags)}.{rig_txt}"
 
     def _sp_cost(base_r: int, sups_l: Sequence[str], *, inc_eff_add: float = 0.0) -> int:
         extra_r = sum(_ALL_GEM_META[sn].additional_reservation_spirit for sn in sups_l if sn in _ALL_GEM_META)
@@ -1280,6 +1283,9 @@ def stage_description(
         clear_line = f"<green>{{Clear:}} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth{bon_mom_desc}) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown){clear_extra_str}{her_decl_suffix}.\n"
     else:
         clear_line = f"<green>{{Clear:}} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Shadow Assault (Ambush from Stealth; normal combo when Shroud is on cooldown){clear_extra_str}{her_decl_suffix}.\n"
+
+    if stage in (7, 8) and "Blade of Night" in sbar_names:
+        clear_line = clear_line.rstrip() + " Finish surviving rares with Shadow Assault.\n"
 
     if stage == 7:
         tr7 = (stage_transitions or {}).get(7)
@@ -2933,6 +2939,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             ee_q_stage = 0
         tmap = travel_maps[s]
         sbar = stage_skill_bar(s, res_stage=res_by_stage.get(s), campaign_meta=s_cmeta)
+        if not any(skill == "Blade of Night" and supports for skill, supports, _ in sbar):
+            raise ValueError(f"{name}: missing supported Blade of Night clear skill")
         tot_s, tot_d, tot_i = calc_stage_attrs(
             reg_nodes,
             tmap,
@@ -3156,7 +3164,7 @@ def main() -> None:
             campaign_items=sd.get("campaign_items"),
         )
         doc = se.assemble_build_stage_doc(
-            name=sd["name"],
+            name=f"{sd['name'].removeprefix('Invoker Dagger ').removesuffix(' Endgame')} - Invoker Dagger",
             author=f"PoE2 1.0 Invoker Dagger v{build_ver} 10-Stage Pack",
             link=url,
             description=desc,

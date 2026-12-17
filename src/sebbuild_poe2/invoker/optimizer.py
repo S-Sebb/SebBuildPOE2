@@ -7269,6 +7269,39 @@ def polish_stage_utility_and_herald_links(
     return cur_rec, cur_res, cur_aud, util_audit
 
 
+def _apply_blade_clear_candidate(rec: dict, tier: str, row: dict) -> dict:
+    if row["clear_skill_mode"] != "blade_of_night" or not row["bon_supports"]:
+        raise ValueError(f"{tier}: expected supported Blade of Night for clear")
+    trial = copy.deepcopy(rec)
+    sa = list(row["sa_supports"])
+    trial.update(
+        clear_skill_mode="blade_of_night",
+        bon_supports_override=list(row["bon_supports"]),
+        bon_supports=list(row["bon_supports"]),
+        bon_quality=int(row["bon_quality"]),
+        supports_list=sa,
+        sa_supports_override=list(sa),
+        supports=v7sim.canonical_sa_support_key(sa, tier=tier),
+        gear_suffix_profile=row["adapted_suffix"],
+    )
+    return trial
+
+
+def _require_blade_clear(rec: dict, tier: str, travel_map: dict[str, str]) -> dict:
+    """Fund the dedicated clear attack before spending the remaining budget on utility links."""
+    if rec.get("clear_skill_mode") == "blade_of_night" and rec.get("bon_supports"):
+        return rec
+    trial = copy.deepcopy(rec)
+    # As in Late, spend the fifth Shroud socket budget on the clearing skill first.
+    if tier in ("early", "mid"):
+        trial.setdefault("utility_supports", {})["shroud_resilient"] = False
+    comparison = evaluate_stage_clear_architecture_comparison(tier, trial, travel_map=travel_map)
+    row = comparison["best_eligible_overall"]
+    if row is None:
+        raise ValueError(f"{tier}: no legal, sustainable Blade of Night setup within budget")
+    return _apply_blade_clear_candidate(trial, tier, row)
+
+
 def evaluate_stage_clear_architecture_comparison(
     tier: str,
     winner_rec: dict,
@@ -7457,7 +7490,7 @@ def evaluate_stage_clear_architecture_comparison(
             if mode == "shadow_assault"
             else any(s in ("Magnified Area II", "Vorana's Siege") for s in eff_bon)
         )
-        elig = bool(ok_hard and ok_bud and cov_ok)
+        elig = bool(ok_hard and ok_bud and cov_ok and mode == "blade_of_night")
         rej_r: str | None = None
         if not ok_hard:
             rej_r = _classify_endgame_rejection(r_ev, t)
@@ -7465,6 +7498,8 @@ def evaluate_stage_clear_architecture_comparison(
             rej_r = str(aud.get("budget_gate_reason") or "exceeds_whole_build_budget")
         elif not cov_ok:
             rej_r = "violates_clear_coverage_policy"
+        elif mode != "blade_of_night":
+            rej_r = "diagnostic_only_requires_blade_of_night_clear"
         sc_val = round(float(r_ev["score"]), 4)
         return {
             "architecture": label,
@@ -7687,7 +7722,7 @@ def evaluate_stage_clear_architecture_comparison(
                         if mode == "shadow_assault"
                         else any(s in ("Magnified Area II", "Vorana's Siege") for s in (b_sups or ()))
                     )
-                    elig = bool(ok_hard and ok_bud and cov_ok)
+                    elig = bool(ok_hard and ok_bud and cov_ok and mode == "blade_of_night")
                     if not ok_hard:
                         rejected_counts["hard_acceptance_failed"] += 1
                     elif not ok_bud:
@@ -8109,6 +8144,7 @@ def evaluate_stage_clear_architecture_comparison(
             "samples": rejected_samples,
         },
         "methodology_note": (
+            "Blade of Night is required for clearing. Shadow Assault alone is a diagnostic comparison. "
             "Evaluated strictly on frozen travel_map under the unified 10-enemy Pack-TTK capped-HP clear simulator "
             "using 70% standard (1.00x) + 30% spread (1.45x) effective pack time consistently in fast and detailed "
             "scoring (dense 0.75x diagnostic only; earned per-target Grasp overlap; delayed living-target Shade echoes; "
@@ -10046,27 +10082,6 @@ def _polish_chase_winner(
                     cur_bon_rk = bon_rk
                     cur_rk = (bon_rk[0], float(rt["score"]))
                     cur = trial
-        # Also compete SA-only clear fairly during Chase polish if cur is in blade_of_night mode
-        if cur.get("clear_skill_mode") == "blade_of_night":
-            for sups in chase_sup_sets:
-                if not sups or "Concentrated Area" in sups:
-                    continue
-                trial = copy.deepcopy(cur)
-                trial["clear_skill_mode"] = "shadow_assault"
-                trial["bon_supports_override"] = None
-                trial["bon_supports"] = []
-                trial["bon_quality"] = 0
-                trial["sa_supports_override"] = list(sups)
-                trial["supports_list"] = list(sups)
-                trial["supports"] = v7sim.canonical_sa_support_key(sups, tier="chase")
-                rt = _eval_endgame_record_on_tmap(trial, "chase", detailed=False)
-                if rt is None:
-                    continue
-                rk = (1 if passes_hard_acceptance(rt, "chase") else 0, float(rt["score"]))
-                if rk > cur_rk:
-                    cur_rk = rk
-                    cur = trial
-
         r_fin = _eval_endgame_record_on_tmap(cur, "chase", detailed=True)
         if r_fin is not None:
             jws_chk = [v7sim.deserialize_jewel(j) for j in (cur.get("jewel_loadout") or ())]
@@ -10551,6 +10566,7 @@ def refine_pack_for_whole_build_budgets(
     for st_i, tk in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
         rec = out[tk]
         tmap = final_tmaps[st_i]
+        rec.update(_require_blade_clear(rec, tk, tmap))
         r_final = _eval_endgame_record_on_tmap(rec, tk, travel_map=tmap)
         assert r_final is not None and passes_hard_acceptance(r_final, tk), (
             f"Final budget-refined {tk} failed hard acceptance on final travel_map!"
@@ -10632,20 +10648,7 @@ def refine_pack_for_whole_build_budgets(
         clear_arch_comp = evaluate_stage_clear_architecture_comparison(tk, rec, travel_map=tmap)
         best_cl_elig = clear_arch_comp.get("best_eligible_overall")
         if best_cl_elig is not None and float(best_cl_elig.get("score_delta", 0.0)) > 1e-3:
-            rec_try_cl = copy.deepcopy(rec)
-            cl_mode_new = str(best_cl_elig["clear_skill_mode"])
-            cl_sa_sups = list(best_cl_elig["sa_supports"])
-            cl_bon_sups = list(best_cl_elig.get("bon_supports") or ())
-            cl_bon_q = int(best_cl_elig.get("bon_quality", 0))
-            cl_gp = str(best_cl_elig.get("adapted_suffix") or rec.get("gear_suffix_profile", "balanced"))
-            rec_try_cl["clear_skill_mode"] = cl_mode_new
-            rec_try_cl["bon_supports_override"] = cl_bon_sups if cl_mode_new == "blade_of_night" else None
-            rec_try_cl["bon_supports"] = cl_bon_sups if cl_mode_new == "blade_of_night" else []
-            rec_try_cl["bon_quality"] = cl_bon_q if cl_mode_new == "blade_of_night" else 0
-            rec_try_cl["sa_supports_override"] = cl_sa_sups
-            rec_try_cl["supports_list"] = cl_sa_sups
-            rec_try_cl["supports"] = v7sim.canonical_sa_support_key(cl_sa_sups, tier=tk)
-            rec_try_cl["gear_suffix_profile"] = cl_gp
+            rec_try_cl = _apply_blade_clear_candidate(rec, tk, best_cl_elig)
             r_try_cl = _eval_endgame_record_on_tmap(rec_try_cl, tk, travel_map=tmap)
             if r_try_cl is not None and passes_hard_acceptance(r_try_cl, tk):
                 aud_try_cl = _inv_b.audit_stage_budget_from_record(tk, rec_try_cl, travel_map=tmap, res_stage=r_try_cl)
