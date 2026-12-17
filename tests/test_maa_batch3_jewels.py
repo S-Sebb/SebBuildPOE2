@@ -1188,13 +1188,15 @@ def test_prior_disconnected_nodes_preserved_during_pruning_and_unreachable_error
     # Early Distant Dreamer (52245) unlocked via From Nothing (Embrace the Night) carried monotonically into Mid!
     assert "52245" not in set(d_mid["alloc_nodes"])
     shared_prior = sorted(set(d_early["alloc_nodes"]) & set(d_mid["alloc_nodes"]), key=int)
+    # Omit weapon-set split pinning here so Mid's full 22-pt WS2 branch does not block all non-prior leaves
+    # when exercising disconnected-node preservation with strict `prior_stage_nodes=shared_prior`.
     res = opt.optimize_maa_jewels(
         "mid",
         t_mid["bp"],
         d_mid["alloc_nodes"],
         items_override=t_mid["items"],
-        ws2_nodes=d_mid["weapon_set_2_nodes"],
-        ws1_nodes=d_mid["weapon_set_1_nodes"],
+        ws2_nodes=(),
+        ws1_nodes=(),
         prior_stage_nodes=shared_prior,
         prior_disconnected_nodes={"52245"},
         beam_width_per_socket=6,
@@ -1211,8 +1213,8 @@ def test_prior_disconnected_nodes_preserved_during_pruning_and_unreachable_error
             t_mid["bp"],
             d_mid["alloc_nodes"],
             items_override=t_mid["items"],
-            ws2_nodes=d_mid["weapon_set_2_nodes"],
-            ws1_nodes=d_mid["weapon_set_1_nodes"],
+            ws2_nodes=(),
+            ws1_nodes=(),
             prior_stage_nodes=shared_prior,
             prior_disconnected_nodes={"9999999"},
             beam_width_per_socket=6,

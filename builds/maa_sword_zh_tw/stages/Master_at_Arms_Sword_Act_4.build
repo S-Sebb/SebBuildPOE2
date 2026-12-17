@@ -91,6 +91,15 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
+      "id": "attack_speed46",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+    },
+    {
       "id": "life_regeneration24",
       "level_interval": [
         1,
@@ -276,7 +285,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "duelist74",
@@ -326,6 +335,13 @@
       "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
     },
     {
+      "id": "attack_damage3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "armour_and_evasion3",
       "level_interval": [
         1,
@@ -346,7 +362,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "duelist76",
@@ -403,13 +419,6 @@
     },
     {
       "id": "melee24_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "two_handed14",
       "level_interval": [
         1,
         100
@@ -489,15 +498,6 @@
       ]
     },
     {
-      "id": "duelist106_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
-    },
-    {
       "id": "duelist_mercenary_notable1",
       "level_interval": [
         1,
@@ -527,7 +527,7 @@
       ]
     },
     {
-      "id": "armour_and_evasion2",
+      "id": "projectiles18",
       "level_interval": [
         1,
         100

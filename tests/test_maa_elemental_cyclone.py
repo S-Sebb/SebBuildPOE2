@@ -1106,10 +1106,22 @@ def test_mapping_rage_waits_for_hits_and_stops_accelerating_at_cap():
 
 
 def test_mapping_recovery_ignores_boss_set_life():
+    from sebbuild_poe2.maa_sword import builder as B
+
     late, replay, *_ = _load_late_fixture()
-    # Unbending is allocated on set II only. Removing it lowers boss life, never mapping recovery.
-    assert "1352" in late["weapon_set_2_nodes"]
-    trimmed = {key: [v for v in late[key] if v != "1352"] for key in ("alloc_nodes", "weapon_set_2_nodes")}
+    tg = B.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=B.ASC_STAGES[8], roots=[B.DUELIST_ROOT])
+    alloc = set(late["alloc_nodes"])
+    # Pick any removable set-II-only life/Strength leaf (do not pin a specific hardcoded node ID).
+    boss_life_node = next(
+        (
+            n
+            for n in late["weapon_set_2_nodes"]
+            if O.verify_connected(alloc - {n}, B.DUELIST_ROOT, tg.adj) and O._is_life_or_defense_node(n, tg.eff_nodes)
+        ),
+        None,
+    )
+    assert boss_life_node is not None, "Expected a removable life/Strength leaf in late weapon_set_2_nodes"
+    trimmed = {key: [v for v in late[key] if v != boss_life_node] for key in ("alloc_nodes", "weapon_set_2_nodes")}
     other, *_ = O._replay_tier("late", dict(late, **trimmed))
     assert other["defenses"]["life"] < replay["defenses"]["life"]
     for key in ("clear_life", "clear_rec_s", "clear_cost_s"):

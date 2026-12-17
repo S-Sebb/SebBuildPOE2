@@ -2345,8 +2345,6 @@ def simulate_v3_build_tier(
     if bp.asc_id == "Duelist1" and "50042" in bp.asc_nodes:
         if ws2_nodes_override is not None:
             ws2_nodes = sorted(ws2_nodes_override, key=int)
-        elif bp.boss_all_ws2 and set(MAA_WS2_DEAFENING_6).issubset(set(alloc_nodes)):
-            ws2_nodes = sorted(MAA_WS2_DEAFENING_6, key=int)
         else:
             js_cur = set(alloc_js)
             sh_set = set(alloc_nodes) | {root_node}

@@ -211,7 +211,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "duelist74",
@@ -264,7 +264,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "duelist76",
@@ -406,7 +406,7 @@
       ]
     },
     {
-      "id": "armour_and_evasion2",
+      "id": "projectiles18",
       "level_interval": [
         1,
         100

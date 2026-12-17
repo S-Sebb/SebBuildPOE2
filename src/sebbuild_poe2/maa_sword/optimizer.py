@@ -3802,7 +3802,7 @@ def _optimize_ws_split(
     *,
     root: str = "50986",
     amulet_anoint: str | None = None,
-    candidate_sizes: Sequence[int] = (6, 8, 10, 12),
+    candidate_sizes: Sequence[int] = (6, 8, 10, 12, 16, 20, 24),
     must_include_ws1: Iterable[str] = (),
     must_include_ws2: Iterable[str] = (),
     prior_complete: set[str] | None = None,
@@ -3813,7 +3813,7 @@ def _optimize_ws_split(
     js_set = {n for n in alloc_nodes if tg.eff_nodes.get(n, {}).get("isJewelSocket")}
     seed_ws1 = {str(n) for n in must_include_ws1}
     seed_ws2 = {str(n) for n in must_include_ws2} & {str(n) for n in alloc_nodes}
-    prefer_ws2 = seed_ws2 | set(v4.MAA_WS2_DEAFENING_6)
+    prefer_ws2 = set(seed_ws2)
     splits: list[tuple[list[str], list[str]]] = []
     # Preserve exact prior (ws1, ws2) split when legal & Attribute-clean so Early->Mid incurs 0 WS reassignments!
     if seed_ws1 and seed_ws2 and len(seed_ws1) == len(seed_ws2):
@@ -10529,7 +10529,7 @@ def optimize_endgame_passive_tree_recursive(
     from sebbuild_poe2.maa_sword import builder as B
 
     has_bm = tier in ("late", "chase")
-    active_modes = modes if modes is not None else (("shared", "ws1", "ws2") if has_bm else ("shared",))
+    active_modes = modes if modes is not None else ("shared", "ws1", "ws2")
     prot_extra = {str(n) for n in protected_shared}
     cur_rec = dict(seed_record)
     cur_rec.pop("search_evidence", None)
@@ -10604,12 +10604,14 @@ def optimize_endgame_passive_tree_recursive(
             ws2 = {str(n) for n in cur_rec["weapon_set_2_nodes"]}
             shared = alloc - ws2
             recovering = not (cur_eval and cur_eval["legal"])
-            hard_prot = (
-                {str(n) for n in (cur_rec.get("alloc_jewel_sockets") or ())}
-                | {str(n) for n in (cur_rec.get("travel_allocs") or ())}
-                | {"51749"}
-                | prot_extra
-            )
+            jewel_summary = cur_rec.get("jewel_summary")
+            if isinstance(jewel_summary, dict):
+                filled_sockets = {
+                    str(j["socket_nid"]) for j in (jewel_summary.get("jewels") or ()) if j.get("socket_nid")
+                }
+            else:
+                filled_sockets = {str(n) for n in (cur_rec.get("alloc_jewel_sockets") or ())}
+            hard_prot = filled_sockets | {str(n) for n in (cur_rec.get("travel_allocs") or ())} | prot_extra
             vals = {
                 i: float(_score_maa_passive_node(i, tg.eff_nodes, has_blood_magic=has_bm)) for i in shared | ws1 | ws2
             }
