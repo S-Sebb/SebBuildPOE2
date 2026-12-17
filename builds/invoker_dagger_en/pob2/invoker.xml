@@ -1,8 +1,8 @@
 <PathOfBuilding2>
   <Build level="98" targetVersion="0_1" className="Monk" ascendClassName="Invoker" mainSocketGroup="1" viewMode="TREE">
-    <PlayerStat stat="TotalDPS" value="9178539" />
-    <PlayerStat stat="CombinedDPS" value="13441871" />
-    <PlayerStat stat="FullDPS" value="9178539" />
+    <PlayerStat stat="TotalDPS" value="9450772" />
+    <PlayerStat stat="CombinedDPS" value="13969323" />
+    <PlayerStat stat="FullDPS" value="9450772" />
     <PlayerStat stat="Life" value="2125" />
     <PlayerStat stat="EnergyShield" value="4974" />
     <PlayerStat stat="Mana" value="1121" />
@@ -56,8 +56,8 @@
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="8" quality="0" enabled="true" />
-        <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shroud" set1="true" set2="true">
@@ -77,13 +77,13 @@
         <Gem nameSpec="Blade of Night" gemId="Metadata/Items/Gems/SkillGemBladeOfNight" level="11" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat I" gemId="Metadata/Items/Gems/SupportGemCloseCombat" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="11" quality="0" enabled="true" />
-        <Gem nameSpec="Elemental Focus" gemId="Metadata/Items/Gems/SupportGemElementalFocus" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Chaos Attunement" gemId="Metadata/Items/Gems/SupportGemChaosInfusion" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shroud" set1="true" set2="true">
         <Gem nameSpec="Shroud" gemId="Metadata/Items/Gems/SkillGemShroud" level="1" quality="0" enabled="true" />
@@ -91,11 +91,11 @@
         <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Resilient Shades I" gemId="Metadata/Items/Gems/SupportGemResilientShades" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Herald of Ash" set1="true" set2="true">
-        <Gem nameSpec="Herald of Ash" gemId="Metadata/Items/Gems/SkillGemHeraldOfAsh" level="5" quality="0" enabled="true" />
+      <Skill enabled="true" mainActiveSkill="1" label="Herald of Ice" set1="true" set2="true">
+        <Gem nameSpec="Herald of Ice" gemId="Metadata/Items/Gems/SkillGemHeraldOfIce" level="11" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Elemental Focus" gemId="Metadata/Items/Gems/SupportGemElementalFocus" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Wind Dancer" set1="true" set2="true">
         <Gem nameSpec="Wind Dancer" gemId="Metadata/Items/Gem/SkillGemWindDancer" level="11" quality="0" enabled="true" />
@@ -148,17 +148,17 @@
     <SkillSet id="5" title="Invoker Dagger Act 5 (Lv60, 79 pts)">
       <Skill enabled="true" mainActiveSkill="1" label="Blade of Night" set1="true" set2="true">
         <Gem nameSpec="Blade of Night" gemId="Metadata/Items/Gems/SkillGemBladeOfNight" level="14" quality="0" enabled="true" />
-        <Gem nameSpec="Elemental Focus" gemId="Metadata/Items/Gems/SupportGemElementalFocus" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="14" quality="0" enabled="true" />
-        <Gem nameSpec="Overabundance II" gemId="Metadata/Items/Gems/SupportGemOverabundanceTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Elemental Focus" gemId="Metadata/Items/Gems/SupportGemElementalFocus" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Chaos Attunement" gemId="Metadata/Items/Gems/SupportGemChaosInfusion" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Overabundance II" gemId="Metadata/Items/Gems/SupportGemOverabundanceTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shroud" set1="true" set2="true">
         <Gem nameSpec="Shroud" gemId="Metadata/Items/Gems/SkillGemShroud" level="1" quality="0" enabled="true" />
@@ -174,12 +174,12 @@
         <Gem nameSpec="Rapid Casting II" gemId="Metadata/Items/Gems/SupportGemArcaneTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Herald of Ash" set1="true" set2="true">
-        <Gem nameSpec="Herald of Ash" gemId="Metadata/Items/Gems/SkillGemHeraldOfAsh" level="5" quality="0" enabled="true" />
+      <Skill enabled="true" mainActiveSkill="1" label="Herald of Ice" set1="true" set2="true">
+        <Gem nameSpec="Herald of Ice" gemId="Metadata/Items/Gems/SkillGemHeraldOfIce" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Elemental Focus" gemId="Metadata/Items/Gems/SupportGemElementalFocus" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Chaos Attunement" gemId="Metadata/Items/Gems/SupportGemChaosInfusion" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Wind Dancer" set1="true" set2="true">
         <Gem nameSpec="Wind Dancer" gemId="Metadata/Items/Gem/SkillGemWindDancer" level="12" quality="0" enabled="true" />
@@ -283,6 +283,7 @@
       <Skill enabled="true" mainActiveSkill="1" label="Ghost Dance" set1="true" set2="true">
         <Gem nameSpec="Ghost Dance" gemId="Metadata/Items/Gems/SkillGemGhostDance" level="17" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Wind Dancer" set1="true" set2="true">
         <Gem nameSpec="Wind Dancer" gemId="Metadata/Items/Gem/SkillGemWindDancer" level="12" quality="20" enabled="true" />
@@ -299,9 +300,9 @@
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Overabundance II" gemId="Metadata/Items/Gems/SupportGemOverabundanceTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Embitter" gemId="Metadata/Items/Gem/SupportGemEmbitter" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Elemental Expression" set1="true" set2="true">
         <Gem nameSpec="Elemental Expression" gemId="Metadata/Items/Gem/SkillGemAscendancyElementalExpression" level="19" quality="0" enabled="true" />
@@ -335,7 +336,8 @@
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Grim Bargain" set1="true" set2="true">
         <Gem nameSpec="Grim Bargain" gemId="Metadata/Items/Gems/SkillGemGrimBargain" level="18" quality="20" enabled="true" />
-        <Gem nameSpec="Clarity I" gemId="Metadata/Items/Gems/SupportGemClarity" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Clarity II" gemId="Metadata/Items/Gems/SupportGemClarityTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Elemental Conflux" set1="true" set2="true">
         <Gem nameSpec="Elemental Conflux" gemId="Metadata/Items/Gem/SkillGemElementalConflux" level="18" quality="20" enabled="true" />
@@ -391,12 +393,14 @@
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Grim Bargain" set1="true" set2="true">
         <Gem nameSpec="Grim Bargain" gemId="Metadata/Items/Gems/SkillGemGrimBargain" level="19" quality="20" enabled="true" />
+        <Gem nameSpec="Vitality I" gemId="Metadata/Items/Gems/SupportGemVitality" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Ghost Dance" set1="true" set2="true">
         <Gem nameSpec="Ghost Dance" gemId="Metadata/Items/Gems/SkillGemGhostDance" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Clarity II" gemId="Metadata/Items/Gems/SupportGemClarityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Warm Blooded" gemId="Metadata/Items/Gem/SupportGemWarmBlooded" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Wind Dancer" set1="true" set2="true">
         <Gem nameSpec="Wind Dancer" gemId="Metadata/Items/Gem/SkillGemWindDancer" level="12" quality="20" enabled="true" />
@@ -476,6 +480,7 @@
         <Gem nameSpec="Ghost Dance" gemId="Metadata/Items/Gems/SkillGemGhostDance" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Clarity II" gemId="Metadata/Items/Gems/SupportGemClarityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Wind Dancer" set1="true" set2="true">
         <Gem nameSpec="Wind Dancer" gemId="Metadata/Items/Gem/SkillGemWindDancer" level="12" quality="20" enabled="true" />
@@ -720,10 +725,10 @@ Implicits: 0
     <Item id="19">
 Rarity: RARE
 Act 2 Leveling Amulet
-Amber Amulet
+Lunar Amulet
 Item Level: 28
 Implicits: 1
-+14 to Strength
++25 to maximum Energy Shield
 +34 to maximum Life
 +7 to Dexterity
 15% increased Mana Regeneration Rate
@@ -801,8 +806,8 @@ Bloodletting Dagger
 Item Level: 44
 Implicits: 1
 Ambushing Hits with this Weapon inflict Corrupted Blood on Hit equal to 29% of Damage dealt
-Adds 13 to 21 Cold Damage
-Adds 2 to 44 Lightning Damage
+95% increased Physical Damage
+Adds 10 to 18 Physical Damage
 14% increased Attack Speed
 </Item>
     <Item id="26">
@@ -812,8 +817,8 @@ Bloodletting Dagger
 Item Level: 44
 Implicits: 1
 Ambushing Hits with this Weapon inflict Corrupted Blood on Hit equal to 29% of Damage dealt
-Adds 13 to 21 Cold Damage
-Adds 2 to 44 Lightning Damage
+95% increased Physical Damage
+Adds 10 to 18 Physical Damage
 14% increased Attack Speed
 </Item>
     <Item id="27">
@@ -1102,24 +1107,24 @@ Implicits: 0
     </ItemSet>
     <Item id="51">
 Rarity: RARE
-Act 5 Charged Dirk
-Charged Dirk
+Act 5 Parrying Dagger
+Parrying Dagger
 Item Level: 60
 Implicits: 1
-Impales inflicted with this Weapon are Electrified
-Adds 33 to 52 Cold Damage
-Adds 3 to 72 Lightning Damage
+Grants Skill: Parry
+125% increased Physical Damage
+Adds 16 to 29 Physical Damage
 20% increased Attack Speed
 </Item>
     <Item id="52">
 Rarity: RARE
-Act 5 Charged Dirk
-Charged Dirk
+Act 5 Parrying Dagger
+Parrying Dagger
 Item Level: 60
 Implicits: 1
-Impales inflicted with this Weapon are Electrified
-Adds 33 to 52 Cold Damage
-Adds 3 to 72 Lightning Damage
+Grants Skill: Parry
+125% increased Physical Damage
+Adds 16 to 29 Physical Damage
 20% increased Attack Speed
 </Item>
     <Item id="53">
@@ -1231,19 +1236,19 @@ Implicits: 0
 </Item>
     <Item id="63">
 Rarity: RARE
-Rare Sapphire
-Sapphire
+Rare Emerald
+Emerald
 Item Level: 60
 Implicits: 0
-10% increased Elemental Damage
+3% increased Attack Speed
 </Item>
     <Item id="64">
 Rarity: RARE
-Rare Sapphire
-Sapphire
+Rare Emerald
+Emerald
 Item Level: 60
 Implicits: 0
-10% increased Elemental Damage
+3% increased Attack Speed
 </Item>
     <ItemSet id="6" title="Invoker Dagger Act 6 (Lv65, 88 pts)" useSecondWeaponSet="false">
       <Slot name="Weapon 1" itemId="65" />
@@ -1485,9 +1490,9 @@ Sockets: S
 Item Level: 75
 Implicits: 0
 +46 to maximum Energy Shield
-76% increased Energy Shield
+88% increased Energy Shield
 +132 to maximum Life
-28% increased Critical Hit Chance
+22% increased Critical Hit Chance
 +35% to Lightning Resistance
 +19% to Chaos Resistance
 {crafted}18% increased Armour, Evasion and Energy Shield
@@ -2328,7 +2333,7 @@ Implicits: 0
         <AttributeOverride strNodes="8975" dexNodes="17088,17248,24958,33463,41877,53960,55342,56045" intNodes="11604,16387,61196" />
       </Overrides>
     </Spec>
-    <Spec title="Invoker Dagger Act 3 (Lv44, 55 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="1420,3215,4157,5702,7054,7207,8569,8975,9994,10364,11604,11672,12925,13411,13419,14725,15975,16387,17088,17248,19206,21142,23587,24647,24958,25434,25971,27910,29408,31888,31950,32671,33463,34233,34300,36479,36931,37691,38676,41877,42750,46442,47177,48030,48198,49220,50635,52533,53938,53960,55342,55507,55829,56045,58329,61196,62436,62984" masteryEffects="{5702,57022},{8569,14927},{8975,26297},{11604,57022},{11672,26297},{13411,26297},{16387,57022},{17088,14927},{17248,14927},{24647,14927},{24958,14927},{31950,57022},{33463,14927},{41877,14927},{47177,57022},{53960,14927},{55342,14927},{56045,14927},{58329,57022},{61196,57022}">
+    <Spec title="Invoker Dagger Act 3 (Lv44, 55 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="1420,3215,4157,5702,7054,7207,8569,8975,9994,10364,11604,11672,12925,13411,13419,14725,15975,16387,17088,17248,19206,21142,22359,23587,24647,24958,25434,25971,27910,29408,31888,31950,32671,33463,34233,34300,36931,37691,38676,41877,42750,46442,47177,48030,48198,49220,50635,52533,53938,53960,55342,55507,55829,56045,58329,61196,62436,62984" masteryEffects="{5702,57022},{8569,14927},{8975,26297},{11604,57022},{11672,26297},{13411,26297},{16387,57022},{17088,14927},{17248,14927},{24647,14927},{24958,14927},{31950,57022},{33463,14927},{41877,14927},{47177,57022},{53960,14927},{55342,14927},{56045,14927},{58329,57022},{61196,57022}">
       <Sockets>
         <Socket nodeId="32671" itemId="37" />
       </Sockets>
@@ -2405,7 +2410,7 @@ Implicits: 0
       </Overrides>
     </Spec>
   </Tree>
-  <Notes>PoE2 1.0 Invoker Dagger v10.0.0 (Zero Expedition Boons, -45% net Ele Res, Early Lv75 / Mid Lv85 / Late Lv95 / Chase Lv98; Pool 5867-&gt;7099, median 75% Lavianga roll OOM=0; Triple-Ele Hexed Blades + Solar Amulet; Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace). All 10 Specs, SkillSets &amp; ItemSets match Invoker_Dagger_*.build 1-to-1.</Notes>
+  <Notes>PoE2 1.0 Invoker Dagger v10.0.0 (Zero Expedition Boons, -45% net Ele Res, Early Lv75 / Mid Lv85 / Late Lv95 / Chase Lv98; Pool 5949-&gt;7099, median 75% Lavianga roll OOM=0; Triple-Ele Hexed Blades + Solar Amulet; Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace). All 10 Specs, SkillSets &amp; ItemSets match Invoker_Dagger_*.build 1-to-1.</Notes>
   <Config activeConfigSet="1">
     <ConfigSet id="1" title="Default">
       <Input name="resistancePenalty" number="-60" />

@@ -6854,18 +6854,23 @@ def polish_stage_utility_and_herald_links(
     def _try_upgrade(
         label: str,
         skill_name: str,
-        u_patch: dict[str, object],
+        u_patch: dict[str, object] | None = None,
         *,
+        rec_patch: dict[str, object] | None = None,
         prefer_on_tie: bool = True,
         compare_herald_hit: bool = False,
+        compare_ecl_buffer: bool = False,
     ) -> bool:
         nonlocal cur_rec, cur_res, cur_aud
         st_num_chk = {"early": 7, "mid": 8, "late": 9, "chase": 10}[t]
         cur_links_chk = {sk: list(sups) for sk, sups, _ in _inv_b.stage_skill_bar(st_num_chk, cur_res)}
         trial = copy.deepcopy(cur_rec)
-        trial_u = dict(trial.get("utility_supports") or {})
-        trial_u.update(u_patch)
-        trial["utility_supports"] = trial_u
+        if rec_patch:
+            trial.update(rec_patch)
+        if u_patch:
+            trial_u = dict(trial.get("utility_supports") or {})
+            trial_u.update(u_patch)
+            trial["utility_supports"] = trial_u
         r_try = _eval_endgame_record_on_tmap(trial, t, travel_map=travel_map, detailed=True)
         if r_try is None:
             checked.append(
@@ -6879,7 +6884,10 @@ def polish_stage_utility_and_herald_links(
             )
             return False
         new_links_chk = {sk: list(sups) for sk, sups, _ in _inv_b.stage_skill_bar(st_num_chk, r_try)}
-        if new_links_chk.get(skill_name) == cur_links_chk.get(skill_name):
+        if rec_patch:
+            if new_links_chk == cur_links_chk:
+                return False
+        elif new_links_chk.get(skill_name) == cur_links_chk.get(skill_name):
             return False
         if not passes_hard_acceptance(r_try, t):
             checked.append(
@@ -6916,46 +6924,79 @@ def polish_stage_utility_and_herald_links(
             float(r_try["clearing"].get("herald_ice_hit", 0.0)),
             float(r_try["clearing"].get("herald_thunder_hit", 0.0)),
         )
+        cur_ecl_buf = float(cur_res["sustain"].get("rec_ecl", 0.0)) - float(
+            cur_res["sustain"].get("mana_cost_ecl", 0.0)
+        )
+        new_ecl_buf = float(r_try["sustain"].get("rec_ecl", 0.0)) - float(r_try["sustain"].get("mana_cost_ecl", 0.0))
         adopt = False
         if delta > 0.0005:
             adopt = True
         elif delta >= -0.0005 and prefer_on_tie:
             if compare_herald_hit:
                 adopt = new_her_hit > cur_her_hit + 1.0
+            elif compare_ecl_buffer:
+                adopt = new_ecl_buf > cur_ecl_buf + 0.05
             else:
                 # Adopt real utility link on exact score tie only if sustain stays healthy (no meaningful mana drop)
                 adopt = float(r_try["sustain"]["min_mana_pct"]) >= float(cur_res["sustain"]["min_mana_pct"]) - 0.5
         if adopt:
             cur_rec = trial
             cur_rec["utility_supports"] = dict(r_try.get("utility_supports") or {})
+            cur_rec["precision_tier"] = int(r_try.get("precision_tier", cur_rec.get("precision_tier", 0)))
+            cur_rec["clarity_tier"] = int(r_try.get("clarity_tier", cur_rec.get("clarity_tier", 0)))
             cur_res = r_try
             cur_aud = aud_try
-            checked.append(
-                {
-                    "candidate": label,
-                    "skill": skill_name,
-                    "status": "adopted",
-                    "score_delta": round(delta, 4),
-                    "herald_hit_after": round(new_her_hit, 1) if compare_herald_hit else None,
-                    "budget_div": aud_try.get("provisional_whole_build_ceiling_div"),
-                }
-            )
-            return True
-        checked.append(
-            {
+            entry: dict[str, object] = {
                 "candidate": label,
                 "skill": skill_name,
-                "status": "rejected_no_gain",
+                "status": "adopted",
                 "score_delta": round(delta, 4),
-                "herald_hit_delta": round(new_her_hit - cur_her_hit, 1) if compare_herald_hit else None,
+                "herald_hit_after": round(new_her_hit, 1) if compare_herald_hit else None,
                 "budget_div": aud_try.get("provisional_whole_build_ceiling_div"),
             }
-        )
+            if compare_ecl_buffer:
+                entry["ecl_buffer_delta"] = round(new_ecl_buf - cur_ecl_buf, 2)
+            checked.append(entry)
+            return True
+        rej: dict[str, object] = {
+            "candidate": label,
+            "skill": skill_name,
+            "status": "rejected_no_gain",
+            "score_delta": round(delta, 4),
+            "herald_hit_delta": round(new_her_hit - cur_her_hit, 1) if compare_herald_hit else None,
+            "budget_div": aud_try.get("provisional_whole_build_ceiling_div"),
+        }
+        if compare_ecl_buffer:
+            rej["ecl_buffer_delta"] = round(new_ecl_buf - cur_ecl_buf, 2)
+        checked.append(rej)
         return False
 
     # 1. Ghost Dance: ensure Cooldown Recovery II (+40% CDR, 0 Spirit) is always active alongside Clarity/Precision
     if cur_res.get("use_ghost_dance"):
         _try_upgrade("ghost_dance_cdr2", "Ghost Dance", {"gd_cdr": True}, prefer_on_tie=True)
+
+    # 1b. Hosted Precision I/II (+10/+20 base Spirit) before optional tie-breakers (strict score gain only!)
+    for pt_cand in (1, 2):
+        cur_pt = int(cur_res.get("precision_tier", 0))
+        if pt_cand > cur_pt:
+            _try_upgrade(
+                f"precision_tier_{pt_cand}",
+                "Ghost Dance" if cur_res.get("use_ghost_dance") else "Grim Bargain",
+                rec_patch={"precision_tier": pt_cand},
+                prefer_on_tie=False,
+            )
+
+    # 1c. Hosted Clarity I/II (+10/+20 base Spirit) for score gain or healthier Eclipse mana buffer on exact ties
+    for ct_cand in (1, 2):
+        cur_ct = int(cur_res.get("clarity_tier", 0))
+        if ct_cand > cur_ct:
+            _try_upgrade(
+                f"clarity_tier_{ct_cand}",
+                "Ghost Dance" if cur_res.get("use_ghost_dance") else "Grim Bargain",
+                rec_patch={"clarity_tier": ct_cand},
+                prefer_on_tie=True,
+                compare_ecl_buffer=True,
+            )
 
     # 2. Eclipse: Rapid Casting II (+20% cast speed), Mobility, and 5th-link Reprieve (when budget allows)
     _try_upgrade("eclipse_rapid_cast2", "Eclipse", {"eclipse_rapid_cast": True}, prefer_on_tie=True)
@@ -7075,10 +7116,49 @@ def polish_stage_utility_and_herald_links(
                 compare_herald_hit=True,
             )
 
+    # 9. Leftover Spirit: test real defensive persistent buff supports on Ghost Dance (first) and Grim Bargain
+    _def_buff_cands = ("warm_blooded", "vitality1", "cool_headed", "herbalism1", "cannibalism1")
+    if (
+        cur_res.get("use_ghost_dance")
+        and str((cur_rec.get("utility_supports") or {}).get("gd_defensive_buff", "none")) == "none"
+    ):
+        for db_key in _def_buff_cands:
+            if _try_upgrade(f"gd_def_{db_key}", "Ghost Dance", {"gd_defensive_buff": db_key}, prefer_on_tie=True):
+                break
+    cur_gd_def = str((cur_rec.get("utility_supports") or {}).get("gd_defensive_buff", "none"))
+    if str((cur_rec.get("utility_supports") or {}).get("grim_defensive_buff", "none")) == "none" and not bool(
+        (cur_rec.get("utility_supports") or {}).get("grim_uhtred_exodus")
+    ):
+        for db_key in _def_buff_cands:
+            if db_key == cur_gd_def:
+                continue
+            if _try_upgrade(f"grim_def_{db_key}", "Grim Bargain", {"grim_defensive_buff": db_key}, prefer_on_tie=True):
+                break
+
     # Build final exported skill bar & record concrete Priority-1 reasons for every skill with < 5 links
     st_num = {"early": 7, "mid": 8, "late": 9, "chase": 10}[t]
     sbar_fin = _inv_b.stage_skill_bar(st_num, cur_res)
     final_links = {sk: list(sups) for sk, sups, _ in sbar_fin}
+    used_sp = int(cur_res["spirit"]["used"])
+    avail_sp = int(cur_res["spirit"]["avail"])
+    free_sp = avail_sp - used_sp
+    sp_state_txt = (
+        f"Spirit is fully allocated ({used_sp}/{avail_sp}, 0 free)"
+        if free_sp <= 0
+        else f"{used_sp}/{avail_sp} Spirit reserved ({free_sp} free)"
+    )
+    sp_cost_ref = (
+        "non-Lineage persistent buff supports reserve +10 base Spirit (Precision I, Clarity I; ~8 on 20Q Ghost Dance), "
+        "+15 (Warm Blooded, Cool Headed, Herbalism I, Cannibalism I; ~12-13 on 20Q Ghost Dance), "
+        "+20 (Precision II, Clarity II, Vitality I), or +40 (Vitality II)"
+    )
+    target_div = inv_budget.WHOLE_BUILD_BUDGET_TARGETS_DIV.get(t)
+    prov_div = cur_aud.get("provisional_whole_build_ceiling_div")
+    headroom_txt = (
+        f" (budget headroom {max(0.0, float(target_div) - float(prov_div)):.4f} Div)"
+        if (target_div is not None and prov_div is not None)
+        else ""
+    )
     unfilled_reasons: dict[str, str] = {}
     for sk, sups in final_links.items():
         if len(sups) >= 5:
@@ -7091,20 +7171,21 @@ def polish_stage_utility_and_herald_links(
                 )
             elif "Dialla's Desire" in sups:
                 unfilled_reasons[sk] = (
-                    "All other Grim Bargain supports (`Grim_Bargain.txt:166-220`) reserve +15 to +40 Spirit; "
-                    "Spirit is fully allocated to active persistent buffs."
+                    f"Priority-1 `Grim_Bargain.txt:166-220`: {sp_cost_ref}. "
+                    f"Currently {sp_state_txt}; no remaining unlinked persistent buff fits or improves this setup."
                 )
             else:
                 unfilled_reasons[sk] = (
-                    "Priority-1 `Grim_Bargain.txt:166-220`: every non-Lineage persistent buff support reserves "
-                    "+15 to +40 Spirit (Clarity II is hosted on 20Q Ghost Dance for +20% Reservation Efficiency), "
-                    "and Lineage Uhtred's Exodus (17.07 Div) / Dialla's Desire (40.89 Div) exceed gated stage budgets."
+                    f"Priority-1 `Grim_Bargain.txt:166-220`: {sp_cost_ref} "
+                    f"(hosted supports prefer 20Q Ghost Dance first for +20% Reservation Efficiency). "
+                    f"Currently {sp_state_txt}{headroom_txt}; Lineage Uhtred's Exodus (17.07 Div) / "
+                    "Dialla's Desire (40.89 Div) exceed gated stage budgets."
                 )
         elif sk == "Ghost Dance":
             unfilled_reasons[sk] = (
                 "Priority-1 `Ghost_Dance.txt:201-266`: retains Cooldown Recovery II (+40% CDR, 0 Spirit) alongside "
-                "hosted Spirit supports; all remaining persistent buff supports reserve +15 to +40 Spirit (and Second Wind "
-                "imposes 40-50% less CDR, slowing Ghost Shroud gain)."
+                f"hosted Spirit supports; {sp_cost_ref} (Second Wind imposes 40-50% less CDR, slowing Ghost Shroud gain). "
+                f"Currently {sp_state_txt}{headroom_txt}."
             )
         elif sk == "Elemental Conflux":
             if "Uhtred's Omen" in sups:
@@ -7118,8 +7199,8 @@ def polish_stage_utility_and_herald_links(
             else:
                 unfilled_reasons[sk] = (
                     "Priority-1 `Elemental_Conflux.txt:143-211`: Cold Mastery (+1 Lv, 0 Spirit; only 1 Mastery per skill) "
-                    "and Prolonged Duration II are the only 0-Spirit non-Lineage supports; all other persistent supports "
-                    "reserve +15 to +40 Spirit, and Lineage Uhtred's Omen/Augury (6.11-7.17 Div) are Chase-tier."
+                    f"and Prolonged Duration II are the only 0-Spirit non-Lineage supports; {sp_cost_ref}. "
+                    f"Currently {sp_state_txt}{headroom_txt}; Lineage Uhtred's Omen/Augury (6.11-7.17 Div) are Chase-tier."
                 )
         elif sk == "Eclipse":
             unfilled_reasons[sk] = (
@@ -7147,7 +7228,7 @@ def polish_stage_utility_and_herald_links(
         elif sk == "Wind Dancer":
             unfilled_reasons[sk] = (
                 "Wind Dancer links all 0-Spirit utility supports (Pin, Maim, Culling Strike II) within stage socket budget; "
-                "remaining persistent buff supports reserve +15 to +40 Spirit."
+                f"{sp_cost_ref}. Currently {sp_state_txt}{headroom_txt}."
             )
         else:
             unfilled_reasons[sk] = (

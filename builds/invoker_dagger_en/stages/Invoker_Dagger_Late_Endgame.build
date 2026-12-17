@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Late Endgame",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e942",
+  "link": "https://poe.ninja/poe2/pob/2e978",
   "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (Travel dash, resets on kill when out of uses outside Stealth) -> Blade of Night (wide Ambush swathe + Grasp of Darkness explosions) + Elemental Expression + Elemental Conflux.\n<orange>{Boss:} Charged Eclipse burst (100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos + Shroud on CD.\n\n<rgb(110, 195, 255)>{Note:} Lv95 Late Endgame. Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace. Efficiency maintains 0-OOM sustain on median 75% Lavianga roll alongside Chakra of Thought. Cap Wind Dancer Lv12 (82 Dex).",
   "ascendancy": "Monk2",
   "passives": [
@@ -1187,8 +1187,16 @@
         1,
         100
       ],
-      "additional_text": "<orange>{60 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q).",
-      "support_skills": []
+      "additional_text": "<orange>{80 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q; Vitality I).",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemVitality",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
     },
     {
       "id": "Metadata/Items/Gems/SkillGemGhostDance",
@@ -1196,7 +1204,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{50 SPIRIT (20% Quality):} Restores Energy Shield when hit (Clarity II, Cooldown Recovery II, Precision I).",
+      "additional_text": "<rgb(110, 195, 255)>{63 SPIRIT (20% Quality):} Restores Energy Shield when hit (Clarity II, Cooldown Recovery II, Precision I, Warm Blooded).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemClarityTwo",
@@ -1214,6 +1222,13 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemPrecision",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemWarmBlooded",
           "level_interval": [
             1,
             100

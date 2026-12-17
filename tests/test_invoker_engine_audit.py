@@ -1898,6 +1898,12 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
         "use_cloak": mid_ext["use_cloak"],
         "utility_supports": mid_ext["utility_supports"],
         "sa_supports_override": mid_ext["sa_supports_override"],
+        "rune_profile": mid_ext["rune_profile"],
+        "utility_gem_lv_cap": mid_ext["utility_gem_lv_cap"],
+        "ee_support_profile": mid.get("ee_support_profile"),
+        "ee_quality": mid.get("ee_quality"),
+        "use_lavianga": mid_ext["use_lavianga"],
+        "travel_map_override": mid.get("travel_map"),
         "jewel_loadout": mid_jws,
         "enforce_pool_floor": False,
     }

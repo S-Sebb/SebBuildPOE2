@@ -1957,6 +1957,19 @@ def resolve_endgame_skill_bar_config(
     wd_maim = bool(us.get("wd_maim", True))
     wd_culling = bool(us.get("wd_culling", t_low in ("late", "chase")))
     wd_mag_area = bool(us.get("wd_mag_area", False))
+    _def_buff_map = {
+        "warm_blooded": "Warm Blooded",
+        "cool_headed": "Cool Headed",
+        "herbalism1": "Herbalism I",
+        "cannibalism1": "Cannibalism I",
+        "vitality1": "Vitality I",
+    }
+    gd_defensive_buff = str(us.get("gd_defensive_buff", "none")).lower()
+    if gd_defensive_buff not in _def_buff_map:
+        gd_defensive_buff = "none"
+    grim_defensive_buff = str(us.get("grim_defensive_buff", "none")).lower()
+    if grim_defensive_buff not in _def_buff_map:
+        grim_defensive_buff = "none"
 
     def _eff_gem(mode: str) -> str | None:
         if mode == "eff2":
@@ -2068,11 +2081,7 @@ def resolve_endgame_skill_bar_config(
             herald_sups = ["Magnified Area II", "Elemental Armament II", "Lightning Attunement", "Elemental Focus"]
     elif h_mode == "ash":
         herald_skill_name = "Herald of Ash"
-        herald_sups = (
-            list(eff_herald_override)
-            if eff_herald_override is not None
-            else ["Magnified Area II", "Elemental Armament II", "Elemental Focus"]
-        )
+        herald_sups = list(eff_herald_override) if eff_herald_override is not None else ["Magnified Area II"]
 
     # Attach Clarity I/II to Ghost Dance if active (20Q +20% Res Eff saves Spirit!), else Grim Bargain
     clarity_gem = "Clarity II" if clarity_tier == 2 else ("Clarity I" if clarity_tier == 1 else None)
@@ -2103,6 +2112,21 @@ def resolve_endgame_skill_bar_config(
             gd_sups.append("Her Declaration")
         else:
             grim_sups.append("Her Declaration")
+
+    # Optional defensive persistent buff supports on Ghost Dance / Grim Bargain (using leftover Spirit; never duplicate)
+    gd_def_active = "none"
+    if use_ghost_dance and gd_defensive_buff != "none":
+        _g_nm = _def_buff_map[gd_defensive_buff]
+        if _g_nm not in gd_sups and len(gd_sups) < 5:
+            gd_sups.append(_g_nm)
+            gd_def_active = gd_defensive_buff
+
+    grim_def_active = "none"
+    if grim_defensive_buff != "none" and not grim_uhtred_exodus:
+        _gb_nm = _def_buff_map[grim_defensive_buff]
+        if _gb_nm not in grim_sups and _gb_nm not in gd_sups and len(grim_sups) < 5:
+            grim_sups.append(_gb_nm)
+            grim_def_active = grim_defensive_buff
 
     # Uhtred's Exodus (+3 Lv when 0 other supports, 0 Spirit) on Grim Bargain when eligible
     grim_uhtred_active = bool(grim_uhtred_exodus and not grim_sups and not has_dialla_grim)
@@ -2224,6 +2248,8 @@ def resolve_endgame_skill_bar_config(
         "wd_maim": wd_maim,
         "wd_culling": wd_culling,
         "wd_mag_area": wd_mag_area,
+        "gd_defensive_buff": gd_def_active,
+        "grim_defensive_buff": grim_def_active,
         "herald_mode": h_mode,
         "herald_skill_name": herald_skill_name,
         "use_wind_dancer": use_wind_dancer,
@@ -7053,6 +7079,8 @@ def eval_v7_build(
                     "shock_prob": 0.0,
                     "herald_processed": False,
                     "overkill": 0.0,
+                    "ignite_dps": 0.0,
+                    "ignite_rem_s": 0.0,
                 }
                 for rar, hp_m, ail_m, px, py in _PACK_TEMPLATE
             ]
@@ -8050,6 +8078,8 @@ def eval_v7_build(
             "wd_maim": skill_bar_cfg["wd_maim"],
             "wd_culling": skill_bar_cfg["wd_culling"],
             "wd_mag_area": skill_bar_cfg["wd_mag_area"],
+            "gd_defensive_buff": skill_bar_cfg["gd_defensive_buff"],
+            "grim_defensive_buff": skill_bar_cfg["grim_defensive_buff"],
             "herald_supports": list(skill_bar_cfg.get("herald_sups") or ()),
         },
         "points": len(all_nodes),
@@ -9117,16 +9147,19 @@ def resolve_campaign_skill_bar_config(
         h_sups: list[str] = [mag_sup]
         reserve_for_cl = 1 if (cl_name and not clarity_attached) else 0
         h_cap = max(1, max_act_sups - reserve_for_cl)
-        if stage_num >= 2 and len(h_sups) < h_cap:
-            h_sups.append("Elemental Armament II")
-        if eff_herald == "ice" and len(h_sups) < h_cap:
-            h_sups.append("Cold Attunement")
-        elif eff_herald == "thunder" and len(h_sups) < h_cap:
-            h_sups.append("Lightning Attunement")
-        if stage_num >= 3 and len(h_sups) < h_cap:
-            h_sups.append("Elemental Focus")
-        if stage_num >= 5 and len(h_sups) < h_cap:
-            h_sups.append("Chaos Attunement")
+        # Priority-1 `Herald_of_Ash.txt:54,58-59`: base deal no damage [1], unscalable Fire damage ignite only;
+        # do NOT link Elemental Focus (blocks Ignite!), Elemental Armament II, or Chaos Attunement on Ash.
+        if eff_herald != "ash":
+            if stage_num >= 2 and len(h_sups) < h_cap:
+                h_sups.append("Elemental Armament II")
+            if eff_herald == "ice" and len(h_sups) < h_cap:
+                h_sups.append("Cold Attunement")
+            elif eff_herald == "thunder" and len(h_sups) < h_cap:
+                h_sups.append("Lightning Attunement")
+            if stage_num >= 3 and len(h_sups) < h_cap:
+                h_sups.append("Elemental Focus")
+            if stage_num >= 5 and len(h_sups) < h_cap:
+                h_sups.append("Chaos Attunement")
         if cl_name and not clarity_attached and len(h_sups) < max_act_sups:
             h_sups.append(cl_name)
             clarity_attached = True
@@ -9587,9 +9620,10 @@ def eval_campaign_stage_build(
     falcon_as = compute_falcon_as_pct(tot_dex, agg)
     rapid_as_inc = 20.0 if has_rapid2 else (15.0 if has_rapid1 else 0.0)
     shroud_rapid_inc = 20.0 if "Rapid Attacks II" in shroud_sups_c else 0.0
-    as_inc_shroud_clear = agg["attack_speed"] + agg["skill_speed"] + falcon_as + shroud_rapid_inc
+    as_inc_base_clear = agg["attack_speed"] + agg["skill_speed"] + falcon_as
+    as_inc_shroud_clear = as_inc_base_clear + shroud_rapid_inc
     as_inc_shroud_boss = as_inc_shroud_clear + agg["attack_speed_boss"]
-    as_inc_clear = agg["attack_speed"] + agg["skill_speed"] + falcon_as + rapid_as_inc
+    as_inc_clear = as_inc_base_clear + rapid_as_inc
     as_inc_boss = as_inc_clear + agg["attack_speed_boss"]
     as_more = (0.90 if has_heavy else 1.0) * 1.10
     aps_boss = max(0.5, float(g_raw["weapon_aps"]) * max(0.2, 1.0 + as_inc_boss / 100.0) * as_more)
@@ -10320,7 +10354,7 @@ def eval_campaign_stage_build(
         # Priority-1 `Blade_of_Night.txt:66-135`: 80% base AS; Ambush +40% more AS (2 DW hits @ 0.65x);
         # Normal Strike while DW +30% more AS (1 hit @ 1.00x).
         bon_rapid_inc = 20.0 if bon_has_rapid2 else (15.0 if bon_has_rapid1 else 0.0)
-        bon_as_inc = as_inc_shroud_clear + bon_rapid_inc
+        bon_as_inc = as_inc_base_clear + bon_rapid_inc
         bon_as_more_sup = 0.90 if bon_has_heavy else 1.0
         bon_aps_amb_c = max(
             0.5, float(g_raw["weapon_aps"]) * max(0.2, 1.0 + bon_as_inc / 100.0) * bon_as_more_sup * 0.80 * 1.40
@@ -10555,34 +10589,113 @@ def eval_campaign_stage_build(
     camp_hoi_hit = 0.0
     camp_hot_hit = 0.0
     camp_hoa_overkill_frac = 0.0
+    _camp_her_sups = set(camp_herald_sups)
+    _camp_hoi_ad_table = {
+        4: 0.93,
+        5: 1.02,
+        6: 1.10,
+        7: 1.19,
+        8: 1.27,
+        9: 1.35,
+        10: 1.44,
+        11: 1.53,
+        12: 1.63,
+        13: 1.74,
+        14: 1.86,
+        15: 1.99,
+        16: 2.14,
+        17: 2.29,
+        18: 2.47,
+        19: 2.65,
+        20: 2.86,
+    }
+    _camp_hot_ad_table = {
+        4: 0.40,
+        5: 0.44,
+        6: 0.47,
+        7: 0.51,
+        8: 0.55,
+        9: 0.58,
+        10: 0.62,
+        11: 0.66,
+        12: 0.70,
+        13: 0.75,
+        14: 0.80,
+        15: 0.85,
+        16: 0.92,
+        17: 0.98,
+        18: 1.06,
+        19: 1.14,
+        20: 1.22,
+    }
+
+    def _compute_camp_herald_hit(ad_mult: float, target_el: str) -> float:
+        her_ea_m = (
+            1.25
+            if "Elemental Armament II" in _camp_her_sups
+            else (1.20 if "Elemental Armament I" in _camp_her_sups else 1.0)
+        )
+        her_ef_m = 1.25 if "Elemental Focus" in _camp_her_sups else 1.0
+        her_ca = 0.25 if "Cold Attunement" in _camp_her_sups else 0.0
+        her_la = 0.25 if "Lightning Attunement" in _camp_her_sups else 0.0
+        her_cha = 0.20 if "Chaos Attunement" in _camp_her_sups else 0.0
+        less_nc = 0.50 if "Cold Attunement" in _camp_her_sups else 1.0
+        less_nl = 0.50 if "Lightning Attunement" in _camp_her_sups else 1.0
+        ele_more_h = her_ea_m * her_ef_m
+        h_pipe = mech.resolve_damage_pipeline(
+            dict(base_min),
+            dict(base_max),
+            skill_conv={"physical": {target_el: 1.0}},
+            gain_from_all={
+                "cold": agg["extra_cold"] / 100.0 + her_ca,
+                "lightning": agg["extra_light"] / 100.0 + her_la,
+                "fire": agg["extra_fire"] / 100.0,
+                "chaos": agg["extra_chaos"] / 100.0 + her_cha,
+            },
+            round_endpoints=False,
+        )
+        tot_h = 0.0
+        p_c = camp_herald_ce.effective_crit_chance
+        nc_w = max(0.0, 1.0 - p_c)
+        cr_w = max(0.0, p_c)
+        cr_m = 1.0 + cdb
+        for dt_k in mech.DAMAGE_TYPES:
+            lo = h_pipe.post_conversion_min[dt_k] + h_pipe.gained_min[dt_k]
+            hi = h_pipe.post_conversion_max[dt_k] + h_pipe.gained_max[dt_k]
+            if lo <= 0.0 and hi <= 0.0:
+                continue
+            avg_v = 0.5 * (lo + hi)
+            if dt_k == "physical":
+                continue  # 100% converted to target_el
+            if dt_k == "chaos":
+                inc_t = max(0.0, 1.0 + (camp_herald_inc_base + agg["inc_chaos"]) / 100.0)
+                tot_h += avg_v * inc_t * ad_mult * camp_herald_ce.damage_multiplier
+            else:
+                el_key = {"cold": "inc_cold", "fire": "inc_fire", "lightning": "inc_light"}[dt_k]
+                her_el_bonus = {"cold": camp_hoi_cold, "fire": camp_hoa_fire, "lightning": camp_hot_light}[dt_k]
+                inc_t = max(0.0, 1.0 + (camp_herald_inc_base + agg["inc_ele"] + agg[el_key] + her_el_bonus) / 100.0)
+                att_pen = less_nl if dt_k == "cold" else (less_nc if dt_k == "lightning" else less_nc * less_nl)
+                d_nc = avg_v * inc_t * ad_mult * ele_more_h * att_pen
+                rm_nc = 1.0 - mech.effective_penetration_res(mon_res_clear, agg.get("pen_ele", 0.0) / 100.0)
+                res_cr = 0.0 if use_sunder else mon_res_clear
+                rm_cr = 1.0 - mech.effective_penetration_res(res_cr, agg.get("pen_ele", 0.0) / 100.0)
+                tot_h += nc_w * d_nc * rm_nc + cr_w * d_nc * cr_m * rm_cr  # Can't be Evaded
+        return tot_h
+
+    # Match builder.py:1985 XML export: real max legal gem level at (lv, tot_str, tot_dex, tot_int, cap_override=20)
     if eff_herald == "ice":
-        hoi_ad_c = 0.93 + max(0, min(15, sa_lv) - 4) * ((1.99 - 0.93) / 11.0)
-        hoi_cold_att_add = 0.25 if "Cold Attunement" in camp_herald_sups else 0.0
-        hoi_ea_m = 1.25 if "Elemental Armament II" in camp_herald_sups else 1.0
-        camp_hoi_hit = (
-            0.5
-            * (base_min["physical"] + base_max["physical"] + base_min["cold"] + base_max["cold"])
-            * (1.0 + hoi_cold_att_add)
-            * hoi_ad_c
-            * max(0.0, 1.0 + (camp_herald_inc_base + agg["inc_ele"] + agg["inc_cold"] + camp_hoi_cold) / 100.0)
-            * hoi_ea_m
-            * camp_herald_ce.damage_multiplier
-            * (1.0 - mon_res_clear)
-        )
+        hoi_lv_real = gm.max_legal_gem_lv("Herald of Ice", lv, tot_str, tot_dex, tot_int, cap_override=20)
+        if hoi_lv_real >= 4:
+            camp_hoi_hit = _compute_camp_herald_hit(_camp_hoi_ad_table[min(20, hoi_lv_real)], "cold")
     elif eff_herald == "thunder":
-        hot_ad_c = 0.40  # Kept Lv4 during campaign (`builder.skill_level_cap`)
-        hot_ea_m = 1.25 if "Elemental Armament II" in camp_herald_sups else 1.0
-        camp_hot_hit = (
-            0.5
-            * (base_min["physical"] + base_max["physical"] + base_min["lightning"] + base_max["lightning"])
-            * hot_ad_c
-            * max(0.0, 1.0 + (camp_herald_inc_base + agg["inc_ele"] + agg["inc_light"] + camp_hot_light) / 100.0)
-            * hot_ea_m
-            * camp_herald_ce.damage_multiplier
-            * (1.0 - mon_res_clear)
-        )
-    elif eff_herald == "ash":
-        camp_hoa_overkill_frac = min(0.54, (29.0 + 4.0) / 100.0)  # Lv4 in campaign -> 33% overkill as ignite
+        hot_lv_real = gm.max_legal_gem_lv("Herald of Thunder", lv, tot_str, tot_dex, tot_int, cap_override=20)
+        if hot_lv_real >= 4:
+            camp_hot_hit = _compute_camp_herald_hit(_camp_hot_ad_table[min(20, hot_lv_real)], "lightning")
+    elif eff_herald == "ash" and "Elemental Focus" not in _camp_her_sups:
+        hoa_lv_real = gm.max_legal_gem_lv("Herald of Ash", lv, tot_str, tot_dex, tot_int, cap_override=20)
+        if hoa_lv_real >= 4:
+            # Priority-1 `Herald_of_Ash.txt:58` Level Effect: Lv4=33%, Lv5=34%, ..., Lv20=49% -> (29 + lv)%
+            camp_hoa_overkill_frac = (29.0 + float(min(20, hoa_lv_real))) / 100.0
 
     cl_ee_hit = _compute_ee_hit(unb_on=False, hit_ch=hit_ch_clear, ce=ce_ee_clear, mon_res=mon_res_clear)
 
@@ -10637,7 +10750,7 @@ def eval_campaign_stage_build(
                 shades_p.sort(key=lambda x: x[0])
                 del shades_p[: len(shades_p) - shades_lim]
 
-        def _adv_p(dt_s: float) -> None:
+        def _adv_p(dt_s: float, enemies_ref: list[dict] | None = None) -> None:
             nonlocal t_p, m_p, min_m_p, fl_end_p, fl_uses_p, rec_tot_p, leech_tot_p
             if dt_s <= 0.0:
                 return
@@ -10647,6 +10760,17 @@ def eval_campaign_stage_build(
             min_m_p = min(min_m_p, m_p)
             rec_tot_p += rg
             leech_tot_p += lg
+            if enemies_ref is not None:
+                for _e in enemies_ref:
+                    if _e["hp"] > 1e-9 and _e["ignite_rem_s"] > 1e-9 and _e["ignite_dps"] > 0.0:
+                        _tick_dt = min(dt_s, _e["ignite_rem_s"])
+                        _e["ignite_rem_s"] = max(0.0, _e["ignite_rem_s"] - _tick_dt)
+                        _e["hp"] -= _e["ignite_dps"] * _tick_dt
+                        if _e["hp"] <= 1e-9:
+                            _e["hp"] = 0.0
+                            _e["overkill"] = 0.0
+                            _e["killed_by"] = "ignite"
+                            _e["herald_processed"] = True
             if shades_p:
                 keep_s: list[list[float]] = []
                 for se_p in shades_p:
@@ -10679,6 +10803,8 @@ def eval_campaign_stage_build(
                     "shock_prob": 0.0,
                     "herald_processed": False,
                     "overkill": 0.0,
+                    "ignite_dps": 0.0,
+                    "ignite_rem_s": 0.0,
                 }
                 for rar, hp_m, ail_m, px, py in pack_template
             ]
@@ -10693,7 +10819,7 @@ def eval_campaign_stage_build(
                 spend_p += shroud_cost
                 paid_p["shroud_clear"] += 1
                 shroud_uses_p = max(0, shroud_uses_p - 1)
-                _adv_p(shroud_dt_clear)
+                _adv_p(shroud_dt_clear, enemies)
                 if eff_clear_mode != "blade_of_night":
                     _spawn_sh_p(t_p, from_sa=False)
                 dark_p = min(float(max_dark), dark_p + 10.0)
@@ -10770,12 +10896,15 @@ def eval_campaign_stage_build(
                                         o["grasp_exploded"] = True
                                         gq.append(o)
 
-                # B. Priority-1 Non-Herald Herald death payoffs (Frozen enemies Shatter on non-Herald kill!)
+                # B. Priority-1 Non-Herald Attack Herald death payoffs (Frozen enemies Shatter on non-Herald Attack kill;
+                # Ash requires non-Herald Attack overkill >= 20% max life & ignites over elapsed combat time only!)
                 if eff_herald != "none":
                     newly_dead = [
                         e
                         for e in _enemies
-                        if e["hp"] <= 1e-9 and not e["herald_processed"] and e["killed_by"] != "herald"
+                        if e["hp"] <= 1e-9
+                        and not e["herald_processed"]
+                        and e["killed_by"] in ("primary", "shade", "grasp")
                     ]
                     for dead_e in newly_dead:
                         dead_e["herald_processed"] = True
@@ -10786,13 +10915,24 @@ def eval_campaign_stage_build(
                                         continue
                                     if math.hypot(o["x"] - dead_e["x"], o["y"] - dead_e["y"]) <= r_hoi_c_m + 1e-9:
                                         _apply_camp_dmg(o, camp_hoi_hit, "herald")
-                        elif eff_herald == "ash" and camp_hoa_overkill_frac > 0.0 and dead_e["overkill"] > 0.0:
-                            hoa_d = dead_e["overkill"] * camp_hoa_overkill_frac * 0.80 * (1.0 - mon_res_clear)
+                        elif (
+                            eff_herald == "ash"
+                            and camp_hoa_overkill_frac > 0.0
+                            and dead_e["overkill"] >= 0.20 * dead_e["max_hp"] - 1e-9
+                        ):
+                            # `Herald_of_Ash.txt:51-59` + `Keywords.txt:292,313-325`:
+                            # ignites as though dealing (29+lv)% of overkill as unscalable Fire damage
+                            # -> 20% of that Fire damage per second for 5.0s default duration (NO instant damage!).
+                            hoa_ignite_dps = 0.20 * dead_e["overkill"] * camp_hoa_overkill_frac * (1.0 - mon_res_clear)
                             for o in _enemies:
                                 if o["hp"] <= 1e-9:
                                     continue
-                                if math.hypot(o["x"] - dead_e["x"], o["y"] - dead_e["y"]) <= r_hoa_c_m + 1e-9:
-                                    _apply_camp_dmg(o, hoa_d, "herald")
+                                if (
+                                    math.hypot(o["x"] - dead_e["x"], o["y"] - dead_e["y"]) <= r_hoa_c_m + 1e-9
+                                    and hoa_ignite_dps > o["ignite_dps"]
+                                ):
+                                    o["ignite_dps"] = hoa_ignite_dps
+                                    o["ignite_rem_s"] = 5.0
                         elif eff_herald == "thunder" and dead_e["shock_prob"] > 0.0:
                             hot_bolts_p = max(hot_bolts_p, round(3.0 * dead_e["shock_prob"]))
 
@@ -10817,7 +10957,7 @@ def eval_campaign_stage_build(
                     spend_p += shroud_cost
                     paid_p["shroud_clear"] += 1
                     shroud_uses_p -= 1
-                    _adv_p(shroud_dt_clear)
+                    _adv_p(shroud_dt_clear, enemies)
                     if eff_clear_mode != "blade_of_night":
                         _spawn_sh_p(t_p, from_sa=False)
                     dark_p = min(float(max_dark), dark_p + 10.0)
@@ -10911,7 +11051,7 @@ def eval_campaign_stage_build(
                     else:
                         oom_p += 1
                         failed_p["blade_of_night_clear"] += 1
-                    _adv_p(dt_sw)
+                    _adv_p(dt_sw, enemies)
                     # Advance Shroud cooldown & reset on kill when out of uses outside Stealth (`Shroud.txt`)
                     alive_after_sw = sum(1 for e in enemies if e["hp"] > 1e-9)
                     if shroud_uses_p == 0 and alive_after_sw < alive_before_sw and not is_amb_p:
@@ -11037,7 +11177,7 @@ def eval_campaign_stage_build(
                         oom_p += 1
                         failed_p["shadow_assault_clear"] += 1
                         c_idx_p = 0
-                    _adv_p(dt_sw)
+                    _adv_p(dt_sw, enemies)
                     alive_after_sw = sum(1 for e in enemies if e["hp"] > 1e-9)
                     if shroud_uses_p == 0 and alive_after_sw < alive_before_sw and not is_amb_p:
                         shroud_uses_p = 1

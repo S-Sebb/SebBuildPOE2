@@ -1,7 +1,7 @@
 {
   "name": "Invoker Dagger Mid Endgame",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e942",
+  "link": "https://poe.ninja/poe2/pob/2e978",
   "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (Travel dash, resets on kill when out of uses outside Stealth) -> Shadow Assault + Elemental Expression + Elemental Conflux.\n<orange>{Boss:} Charged Eclipse burst (100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos + Shroud on CD.\n\n<rgb(110, 195, 255)>{Note:} Lv85 Mid Endgame (Early -> Mid: 7 passive removals + 3 travel flips). Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression); equip Magic Gargantuan Mana Flask (0-OOM budget sustain) + Stormkeeper + Solar Amulet + Rune of Renown.",
   "ascendancy": "Monk2",
   "passives": [
@@ -877,7 +877,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
@@ -891,7 +891,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemEmbitter",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
             1,
             100
@@ -1071,10 +1071,17 @@
         1,
         100
       ],
-      "additional_text": "<orange>{70 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q).",
+      "additional_text": "<orange>{90 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q; Clarity II, Precision I).",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemClarity",
+          "id": "Metadata/Items/Gems/SupportGemClarityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrecision",
           "level_interval": [
             1,
             100
@@ -1226,7 +1233,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{BACKUP MANA FLASK:} Gargantuan Mana Flask (emergency backup; Amulet + double Ring Mana Regen + Clarity I + Act 3 Clarity sustain automatically)."
+      "additional_text": "<rgb(110, 195, 255)>{BACKUP MANA FLASK:} Gargantuan Mana Flask (emergency backup; Amulet + double Ring Mana Regen + Clarity II + Act 3 Clarity sustain automatically)."
     },
     {
       "inventory_id": "Charm1",

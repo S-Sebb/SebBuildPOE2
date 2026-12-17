@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger Act 3",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e942",
-  "description": "<rgb(255, 220, 110)>{Quest:} Servi's Venom Draught -> Draught of Clarity (+25% Mana Regeneration Rate).\n\n<green>{Clear:} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth (finish Shroud >=2m of Blade of Night dash travel away for Momentum)) -> Blade of Night (wide Ambush swathe + Grasp of Darkness explosions) + Herald of Ash.\n<orange>{Boss:} Shroud -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike) while Shroud recharges.",
+  "link": "https://poe.ninja/poe2/pob/2e978",
+  "description": "<rgb(255, 220, 110)>{Quest:} Servi's Venom Draught -> Draught of Clarity (+25% Mana Regeneration Rate).\n\n<green>{Clear:} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth (finish Shroud >=2m of Blade of Night dash travel away for Momentum)) -> Blade of Night (wide Ambush swathe + Grasp of Darkness explosions) + Herald of Ice.\n<orange>{Boss:} Shroud -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike) while Shroud recharges.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -162,6 +162,13 @@
       ]
     },
     {
+      "id": "elemental41_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity5",
       "level_interval": [
         1,
@@ -238,13 +245,6 @@
     },
     {
       "id": "mana_regeneration17",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning41",
       "level_interval": [
         1,
         100
@@ -440,7 +440,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (Act 3):} Momentum + Close Combat I + Elemental Armament II \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants). Finish Shroud >=2m of Blade of Night dash travel away so Momentum (+40% more) activates (Shroud travel does not count).",
+      "additional_text": "<green>{AREA CLEAR (Act 3):} Momentum + Close Combat I + Cold Attunement \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants). Finish Shroud >=2m of Blade of Night dash travel away so Momentum (+40% more) activates (Shroud travel does not count).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMomentum",
@@ -457,7 +457,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100
@@ -471,10 +471,10 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL (Act 3):} Elemental Focus + Rapid Attacks I + Elemental Armament II \u2014 dedicated single-target boss & Shade Dash skill.",
+      "additional_text": "<orange>{BOSS SKILL (Act 3):} Cold Attunement + Rapid Attacks I + Chaos Attunement \u2014 dedicated single-target boss & Shade Dash skill.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100
@@ -488,7 +488,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
           "level_interval": [
             1,
             100
@@ -528,12 +528,12 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfIce",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{30 SPIRIT:} Pack clear detonation (Herald of Ash).",
+      "additional_text": "<green>{30 SPIRIT:} Pack clear detonation (Herald of Ice).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -550,7 +550,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100
@@ -592,7 +592,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN HAND (Elemental) (Act 3 \u2014 Bloodletting Dagger, ilvl 44):} Adds 13 to 21 Cold Damage; Adds 2 to 44 Lightning Damage; 14% increased Attack Speed | Implicit: Ambushing Hits with this Weapon inflict Corrupted Blood on Hit equal to 29% of Damage dealt."
+      "additional_text": "<orange>{MAIN HAND (Physical) (Act 3 \u2014 Bloodletting Dagger, ilvl 44):} 95% increased Physical Damage; Adds 10 to 18 Physical Damage; 14% increased Attack Speed | Implicit: Ambushing Hits with this Weapon inflict Corrupted Blood on Hit equal to 29% of Damage dealt."
     },
     {
       "inventory_id": "Weapon1",
@@ -602,7 +602,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{OFF HAND (Elemental) (Act 3 \u2014 Bloodletting Dagger, ilvl 44):} Adds 13 to 21 Cold Damage; Adds 2 to 44 Lightning Damage; 14% increased Attack Speed | Implicit: Ambushing Hits with this Weapon inflict Corrupted Blood on Hit equal to 29% of Damage dealt."
+      "additional_text": "<orange>{OFF HAND (Physical) (Act 3 \u2014 Bloodletting Dagger, ilvl 44):} 95% increased Physical Damage; Adds 10 to 18 Physical Damage; 14% increased Attack Speed | Implicit: Ambushing Hits with this Weapon inflict Corrupted Blood on Hit equal to 29% of Damage dealt."
     },
     {
       "inventory_id": "BodyArmour1",

@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger Act 5",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e942",
-  "description": "<rgb(255, 220, 110)>{Quest:} Cisterns Mysterious Vial (+5% Max Life) | Blighted Crypt Gemcrust Skull (+40 Spirit).\n\n<green>{Clear:} Shroud (finish Shroud >=2m of Blade of Night dash travel away for Momentum) -> Blade of Night (wide Ambush swathe + Grasp of Darkness explosions) + Herald of Ash. Glorious Carnage + Shroud refill Eclipse between packs.\n<orange>{Boss:} Empty-start / recharge: Shroud -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike). Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike so Shades echo on every Final Strike).",
+  "link": "https://poe.ninja/poe2/pob/2e978",
+  "description": "<rgb(255, 220, 110)>{Quest:} Cisterns Mysterious Vial (+5% Max Life) | Blighted Crypt Gemcrust Skull (+40 Spirit).\n\n<green>{Clear:} Shroud (finish Shroud >=2m of Blade of Night dash travel away for Momentum) -> Blade of Night (wide Ambush swathe + Grasp of Darkness explosions) + Herald of Ice. Glorious Carnage + Shroud refill Eclipse between packs.\n<orange>{Boss:} Empty-start / recharge: Shroud -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike). Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike so Shades echo on every Final Strike).",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -203,7 +203,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n10% increased Elemental Damage"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed"
     },
     {
       "id": "attributes56",
@@ -293,7 +293,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n10% increased Elemental Damage"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed"
     },
     {
       "id": "attributes75",
@@ -632,10 +632,10 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (Act 5):} Elemental Focus + Momentum + Elemental Armament II + Close Combat II \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants). Finish Shroud >=2m of Blade of Night dash travel away so Momentum (+40% more) activates (Shroud travel does not count).",
+      "additional_text": "<green>{AREA CLEAR (Act 5):} Cold Attunement + Momentum + Elemental Armament II + Close Combat II \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants). Finish Shroud >=2m of Blade of Night dash travel away so Momentum (+40% more) activates (Shroud travel does not count).",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100
@@ -670,10 +670,10 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL (Act 5):} Overabundance II + Rapid Attacks II + Elemental Focus + Elemental Armament II \u2014 dedicated single-target boss & Shade Dash skill.",
+      "additional_text": "<orange>{BOSS SKILL (Act 5):} Cold Attunement + Rapid Attacks II + Chaos Attunement + Overabundance II \u2014 dedicated single-target boss & Shade Dash skill.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100
@@ -687,14 +687,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
           "level_interval": [
             1,
             100
@@ -779,12 +779,12 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfIce",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{30 SPIRIT:} Pack clear detonation (Herald of Ash).",
+      "additional_text": "<green>{30 SPIRIT:} Pack clear detonation (Herald of Ice).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -801,14 +801,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
+          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
           "level_interval": [
             1,
             100
@@ -874,7 +874,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN HAND (Elemental) (Act 5 \u2014 Charged Dirk, ilvl 60):} Adds 33 to 52 Cold Damage; Adds 3 to 72 Lightning Damage; 20% increased Attack Speed | Implicit: Impales inflicted with this Weapon are Electrified."
+      "additional_text": "<orange>{MAIN HAND (Physical) (Act 5 \u2014 Parrying Dagger, ilvl 60):} 125% increased Physical Damage; Adds 16 to 29 Physical Damage; 20% increased Attack Speed | Implicit: Grants Skill: Parry."
     },
     {
       "inventory_id": "Weapon1",
@@ -884,7 +884,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{OFF HAND (Elemental) (Act 5 \u2014 Charged Dirk, ilvl 60):} Adds 33 to 52 Cold Damage; Adds 3 to 72 Lightning Damage; 20% increased Attack Speed | Implicit: Impales inflicted with this Weapon are Electrified."
+      "additional_text": "<orange>{OFF HAND (Physical) (Act 5 \u2014 Parrying Dagger, ilvl 60):} 125% increased Physical Damage; Adds 16 to 29 Physical Damage; 20% increased Attack Speed | Implicit: Grants Skill: Parry."
     },
     {
       "inventory_id": "BodyArmour1",

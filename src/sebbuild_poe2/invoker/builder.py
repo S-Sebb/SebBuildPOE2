@@ -1023,12 +1023,14 @@ def stage_skill_bar(
         + (" (+1 Lv from Chaos Mastery)" if bar_cfg.get("whispers_chaos_mastery") else "")
         + (" (Tireless: 25% chance not to consume empowerment)." if bar_cfg["whispers_tireless"] else "."),
         "Grim Bargain": (
-            f"<orange>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 25Q):}} 3 Darkness/s on Crit and extra counted Darkness."
+            f"<orange>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 25Q):}} 3 Darkness/s on Crit and extra counted Darkness"
+            + (f" ({', '.join(grim_sups_bar)})." if len(grim_sups_bar) > 1 else ".")
             if has_dialla_grim
             else (
                 f"<orange>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (20% Quality + Uhtred's Exodus -> +3 Lv):}} 3 Darkness/s on Crit to recharge Eclipse Glory with +3 Gem Levels (+3% counted Darkness)."
                 if "Uhtred's Exodus" in grim_sups_bar
-                else f"<orange>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (20% Quality):}} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q)."
+                else f"<orange>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (20% Quality):}} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q"
+                + (f"; {', '.join(grim_sups_bar)})." if grim_sups_bar else ").")
             )
         ),
         "Herald of Ice": (

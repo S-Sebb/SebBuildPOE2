@@ -2268,6 +2268,8 @@ def test_r1_public_leader_sa_bon_hybrids_and_execute_honesty():
     late = dict(doc["late"])
     late["utility_gem_lv_cap"] = 18
     late["amulet_anoint"] = "Celestial Concoction"
+    # Free optional Vitality I (+5 Str) so adding Execute II (+5 Str) stays legal on Late's settled 64-Str travel map
+    late["utility_supports"] = {**dict(late.get("utility_supports") or {}), "grim_defensive_buff": "none"}
     base_sups = ["Efficiency II", "Close Combat II", "Concentrated Area", "Elemental Armament II"]
     r_4 = opt._eval_endgame_record_on_tmap(
         dict(late, sa_supports_override=base_sups, supports_list=base_sups),
@@ -3018,3 +3020,82 @@ def test_invoker_ee_q0_no_unbound_campaign_bon_and_utility_links() -> None:
         "late", v_obj, baseline_items=bl, weapon_style="phys", rune_profile="phys_iron"
     )
     assert bi is not None and fi is not None and "Perfect Iron Rune (Weapon)" in fi.augments
+
+
+def test_invoker_campaign_herald_bon_as_and_spirit_polish_regressions() -> None:
+    """Regression guards for PR #39 review #1 (Ash/Ice/Thunder/BoN AS) and endgame Spirit polish & audit text."""
+    import json
+
+    from sebbuild_poe2.core import gem_meta as gm
+
+    # 1. Herald of Ash must NOT receive Elemental Focus (blocks Ignite), Elemental Armament II, or Chaos Attunement
+    for st in range(1, 7):
+        bar = v7sim.resolve_campaign_skill_bar_config(st, herald_mode="ash", spirit_avail=60)
+        assert bar is not None
+        h_sups = set(bar["herald_supports"])
+        assert "Elemental Focus" not in h_sups, f"Act {st} Herald of Ash linked Elemental Focus!"
+        assert "Elemental Armament II" not in h_sups, f"Act {st} Herald of Ash linked Elemental Armament II!"
+        assert "Chaos Attunement" not in h_sups, f"Act {st} Herald of Ash linked Chaos Attunement!"
+    eg_ash = v7sim.resolve_endgame_skill_bar_config(
+        "late",
+        sa_supports=("Efficiency II",),
+        herald_mode="ash",
+        use_unbound=False,
+        use_ee=True,
+        ee_supports=(),
+    )
+    assert "Elemental Focus" not in set(eg_ash["herald_sups"])
+
+    # 2. Shroud Rapid Attacks II must NOT leak +20% AS into campaign Blade of Night (Acts 4-6)
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))
+    v8 = doc["v8_2_nested"]
+    se = v8["search_evidence"]
+    a4_nodes = v8["campaign_nodes"]["4"]
+    a4_meta = v8["campaign_stage_meta"]["4"]
+    r_a4 = v7sim.eval_campaign_stage_build(
+        4,
+        a4_nodes,
+        asc_nodes=a4_meta.get("asc_nodes"),
+        sa_supports=a4_meta.get("sa_supports"),
+        bon_supports=a4_meta.get("bon_supports"),
+        clear_skill_mode="blade_of_night",
+        travel_map=a4_meta.get("travel_map"),
+        herald_mode="ice",
+    )
+    assert r_a4 is not None and r_a4["clear_packs_failed"] == 0
+    # Verify Shroud AS is derived from unsupported base in source (no as_inc_shroud_clear in bon_as_inc)
+    sim_src = (P.REPO_ROOT / "src" / "sebbuild_poe2" / "invoker" / "sim.py").read_text(encoding="utf-8")
+    assert "bon_as_inc = as_inc_base_clear + bon_rapid_inc" in sim_src
+    assert "bon_as_inc = as_inc_shroud_clear" not in sim_src
+
+    # 3. Herald of Ash 20% overkill gate + elapsed ignite ticks (no instant 0.80x burst in campaign sim)
+    assert 'dead_e["overkill"] >= 0.20 * dead_e["max_hp"]' in sim_src
+    assert 'hoa_ignite_dps = 0.20 * dead_e["overkill"] * camp_hoa_overkill_frac' in sim_src
+    assert '_e["killed_by"] = "ignite"' in sim_src
+
+    # 4. Campaign Herald of Ice / Thunder use exact Lv4-20 tables at real exported gem level
+    assert gm.max_legal_gem_lv("Herald of Ice", 44, 50, 80, 80, cap_override=20) == 11
+    assert (
+        'hoi_lv_real = gm.max_legal_gem_lv("Herald of Ice", lv, tot_str, tot_dex, tot_int, cap_override=20)' in sim_src
+    )
+    assert (
+        'hot_lv_real = gm.max_legal_gem_lv("Herald of Thunder", lv, tot_str, tot_dex, tot_int, cap_override=20)'
+        in sim_src
+    )
+
+    # 5. Endgame Spirit polish: Precision I on all 4 stages (100% hit), Clarity II on Mid, accurate audit text
+    for tk in ("early", "mid", "late", "chase"):
+        rec = v8[tk]
+        assert int(rec.get("precision_tier", 0)) == 1, f"{tk} expected precision_tier=1"
+        assert float(rec["offense"]["hit_pct"]) == 100.0, f"{tk} expected 100.0% boss hit chance"
+        sp = rec["spirit"]
+        free_sp = int(sp["avail"]) - int(sp["used"])
+        assert free_sp >= 0
+        ua = se[tk]["utility_link_audit"]
+        for sk, reason in ua["unfilled_slot_reasons"].items():
+            assert "+15 to +40" not in reason, f"{tk} {sk} stale '+15 to +40' claim: {reason}"
+            if free_sp > 0:
+                assert "fully allocated" not in reason.lower(), (
+                    f"{tk} {sk} falsely claimed 'fully allocated' with {free_sp} free Spirit: {reason}"
+                )
+    assert int(v8["mid"].get("clarity_tier", 0)) == 2
