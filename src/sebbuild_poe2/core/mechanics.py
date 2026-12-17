@@ -30,6 +30,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Literal
 
 # ===========================================================================
@@ -1285,6 +1286,25 @@ def ignite_chance_from_flammability(
     return (
         max(0.0, min(1.0, hit_flammability + other)),
         max(0.0, min(1.0, crit_flammability + other)),
+    )
+
+
+def ignite_damage_over_interval(ignites: Iterable[tuple[float, float]], start: float, end: float) -> float:
+    """Integrate the strongest active Ignite over [start, end].
+
+    Each pair is (application time, effective fire damage used as the Ignite base).
+    Keywords.txt:287-336,1839-1840 gives 20%/s for five seconds, strongest Debuff only.
+    Herald_of_Ash.txt:51-63,216-217 supplies an unscalable overkill-based fire amount.
+    """
+    if end <= start:
+        return 0.0
+    spans = [(max(start, t), min(end, t + 5.0), base) for t, base in ignites if t < end and t + 5.0 > start]
+    if not spans:
+        return 0.0
+    times = sorted({t for a, b, _ in spans for t in (a, b)})
+    return 0.20 * sum(
+        (right - left) * max((base for a, b, base in spans if a <= left < b), default=0.0)
+        for left, right in pairwise(times)
     )
 
 

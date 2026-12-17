@@ -21,6 +21,7 @@ import functools
 import json
 import math
 import os
+import random
 import tempfile
 from collections import defaultdict, deque
 from collections.abc import Iterable, Mapping, Sequence
@@ -3764,6 +3765,42 @@ def _pob2_staged_mana_cost(
     return c
 
 
+def _freeze_profile(
+    life: float,
+    poise: float,
+    buildup: float,
+    total: float,
+    cold: float,
+    rolls: dict[str, float],
+    can_freeze: bool,
+) -> dict:
+    """Unbuffed per-hand strike against a normal monster, before Darkness or Ice Bite.
+
+    The ratio compares buildup to damage as a fraction of full life. At 1.0
+    it freezes by lethal damage even without any overkill, provided that the
+    same damage mix is maintained. Actual pack results count other hits too.
+    """
+    if total <= 0 or not can_freeze:
+        return {}
+    share = cold / total
+    per_cold = mech.freeze_buildup_fraction(1.0, poise, buildup)
+    if per_cold <= 0:
+        return {}
+    return {
+        "normal_hp": life,
+        "normal_poise": poise,
+        "cold_share": round(share, 6),
+        "buildup_multiplier": round(buildup, 5),
+        "cold_required": round(1.0 / per_cold, 2),
+        "required_cold_share_without_overkill": round(1.0 / (life * per_cold), 6),
+        "buildup_at_lethal_damage": share * life * per_cold,
+        "cold_per_hand": {k: round(v, 2) for k, v in rolls.items()},
+        "buildup_per_hand_at_double_threshold": {
+            k: round(mech.freeze_buildup_fraction(v, 2 * poise, buildup), 6) for k, v in rolls.items()
+        },
+    }
+
+
 def eval_v7_build(
     node_ids: Sequence[str],
     variant_key: str,
@@ -3819,6 +3856,7 @@ def eval_v7_build(
     herald_supports_override: Sequence[str] | None = None,
     shroud_reset_mode: Literal["break_on_use", "non_ambush_only", "never"] = "break_on_use",
     bon_entry_dist_m: float = 0.0,
+    ambush_trials: int = 0,
     _ttk_22m_only: bool = False,
     _skip_uptimes: bool = False,
 ) -> dict | None:
@@ -6409,7 +6447,6 @@ def eval_v7_build(
     #   `act_dex.lua` 20Q = +2 bolts -> 5 bolts), Herald of Ash (`Herald_of_Ash.txt:53-63, 216-217`), or None.
     herald_ice_hit = 0.0
     herald_thunder_hit = 0.0
-    herald_ash_hit = 0.0
     hot_lv = 0
     hoa_lv = 0
     # `attack is not melee override [1]`: excludes `inc_melee`! Includes attack, dagger, area, herald, generic, triggered, while-herald.
@@ -6614,10 +6651,6 @@ def eval_v7_build(
     clear_shade_hit, clear_shade_c, _, _, _, _, _, _ = _compute_sa_hit_pos(
         False, True, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, False
     )
-    if eff_herald_mode == "ash":
-        # Herald of Ash (`Herald_of_Ash.txt:53-63, 216-217`): (29+lv+5)% of Overkill as unscalable Fire Ignite (20%/s x 4s = 0.80x)
-        hoa_overkill_frac = min(0.54, (29.0 + float(hoa_lv) + 5.0) / 100.0)
-        herald_ash_hit = round(0.45 * clear_hit_amb * hoa_overkill_frac * 0.80 * (1.0 - 0.25), 1)
     ee_clear_hit, _, _, _, _, _ = _compute_ee_trigger_hit(
         unb_on=False,
         cond_inc_add=0.0,
@@ -6734,13 +6767,15 @@ def eval_v7_build(
     bon_has_execute2 = False
     bon_has_momentum = False
     bon_frz_more = 1.0
+    cold_rolls = {}
+    freeze_profile = {}
     if eff_clear_mode == "blade_of_night" and bon_sp is not None:
         # Priority-1 PoE2DB & PoB2 v0.26.0 verified Blade of Night + Grasp of Darkness:
         # - `Blade_of_Night.txt` / `act_int.lua:24723-24903`: 80% base AS; Normal Strikes +30% more AS while DW (1.04x, 1 hit);
         #   Ambushing +40% more AS (1.12x), both weapons Hit separately with 35% less damage (2 * 0.65 = 1.30x) in a wide swathe;
         #   ordinary Q grants +Q% of damage as Chaos; Momentum (+40% more) applies ONLY on Ambush dash (>=2.0m);
         #   Cold Attunement (+25% Gain as Extra Cold, 50% less Fire & Lightning); Execute II (+50% more vs Low Life <=35% HP);
-        #   Ice Bite II (+30% Gain as Extra Cold for 4s ONLY after Freezing a target); Elemental Focus (+25% more Ele, cannot inflict Ele Ailments).
+        #   Ice Bite II (+30% Gain as Extra Cold for 6s ONLY after Freezing a target); Elemental Focus (+25% more Ele, cannot inflict Ele Ailments).
         # - `Grasp of Darkness` (`Blade_of_Night.txt:150-184`, `act_int.lua:24905-25013`): triggered per hit enemy (Engulfed in Darkness),
         #   explodes ONLY on death, Immobilisation (Freeze), or Debuff consumption in 1.8m * sqrt(bon_aoe_mult) radius, leaving +3 Darkness Remnant.
         bon_ad = float(v10.BON_AD.get(bon_lv, v10.BON_AD[max(v10.BON_AD)]))
@@ -6893,6 +6928,12 @@ def eval_v7_build(
                         light_h += d_out
                     elif dt_k == "cold":
                         cold_h += d_out
+                        if not is_grasp and not ice_bite_active and base_avg > 0:
+                            cold_rolls[is_ambush] = {
+                                f"{kind}_{roll}": value * endpoint / base_avg
+                                for kind, value in (("noncrit", d_nc_land), ("crit", d_cr_land))
+                                for roll, endpoint in (("min", d_lo), ("mean", base_avg), ("max", d_hi))
+                            }
                 tot_nc += d_nc_land
                 tot_cr += d_cr_land
                 tot_h += d_out
@@ -6926,17 +6967,28 @@ def eval_v7_build(
             bon_norm_1_ib, _, _, bon_norm_c_ib, _, _, _ = _compute_bon_or_grasp_hit(
                 bon_ad, is_ambush=False, is_grasp=False, extra_more=1.0, ice_bite_active=True
             )
-            cl_grasp_hit_ib_val, _, _, _, _, _, _ = _compute_bon_or_grasp_hit(
+            cl_grasp_hit_ib_val, _, _, cl_grasp_cold_ib_val, _, _, _ = _compute_bon_or_grasp_hit(
                 grasp_ad, is_ambush=False, is_grasp=True, extra_more=1.0, ice_bite_active=True
             )
         else:
             bon_amb_1w_ib_base, bon_amb_c_ib_base = bon_amb_1w_base, bon_amb_c_base
             bon_norm_1_ib, bon_norm_c_ib = bon_norm_1, bon_norm_c
             cl_grasp_hit_ib_val = cl_grasp_hit_val
-        if eff_herald_mode == "ash":
-            hoa_overkill_frac = min(0.54, (29.0 + float(hoa_lv) + 5.0) / 100.0)
-            herald_ash_hit = round(0.45 * (2.0 * bon_amb_1w_base * dark_more) * hoa_overkill_frac * 0.80 * 0.75, 1)
-
+            cl_grasp_cold_ib_val = cl_grasp_cold_val
+        if eff_herald_mode == "ice":
+            # Elemental_Conflux.txt:16-22,135-142. Cold is only one of three
+            # possible rolls. Do not count the average buff toward a minimum.
+            for amb, hit, cold in ((True, bon_amb_1w_base, bon_amb_c_base), (False, bon_norm_1, bon_norm_c)):
+                mult = (cl_frz_mult_base + float(amb and _sa_has_lunaris)) * bon_frz_more
+                freeze_profile["ambush" if amb else "normal"] = _freeze_profile(
+                    cl_mon_life,
+                    cl_poise_th,
+                    mult,
+                    hit - cold + cold / _conflux_ele_more,
+                    cold / _conflux_ele_more,
+                    {k: v / _conflux_ele_more for k, v in cold_rolls.get(amb, {}).items()},
+                    bon_can_ail,
+                )
     # Also precompute cold component for Shadow Assault clear hits (used for honest Herald of Ice chill/freeze checks)
     _, clear_c_amb, _, _, _, _, _, _ = _compute_sa_hit_pos(
         True, False, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, has_anc_crescendo
@@ -6977,7 +7029,10 @@ def eval_v7_build(
         reset_mode: Literal["break_on_use", "non_ambush_only", "never"] = shroud_reset_mode,
         entry_dist_m: float = bon_entry_dist_m,
         hp_scale: float = 1.0,
-        ail_scale: float = 1.0,
+        freeze_threshold_scale: float = 1.0,
+        roll_rng: random.Random | None = None,
+        shared_crit: bool = False,
+        minimum_roll: bool = False,
     ) -> dict:
         """Honest discrete 10-enemy Pack-TTK simulator shared identically by Shadow Assault AND Blade of Night.
 
@@ -7101,6 +7156,7 @@ def eval_v7_build(
             "freezes_before_kill": 0,
             "freezes_on_kill": 0,
             "non_herald_shatters": 0,
+            "packs_with_non_rare_shatter": 0,
             "white_shatters": 0,
             "magic_shatters": 0,
             "rare_shatters": 0,
@@ -7110,6 +7166,7 @@ def eval_v7_build(
             "damaging_ash_explosions": 0,
             "ash_explosions": 0,
             "ash_hits": 0,
+            "packs_with_herald_damage": 0,
             "thunder_bolts": 0,
         }
         m_earned_grasp_sum = 0
@@ -7119,9 +7176,16 @@ def eval_v7_build(
         m_shade_echoes_skipped_dead = 0
         ambush_dmg_sample = 0.0
         ambush_dark_sample = dark_more
+        least_ambush_mult = math.inf
+        packs_with_secondary_damage = 0
 
         for pack_i in range(6):
+            # At doubled threshold alone, test isolated packs with no Ice Bite carried in.
+            if freeze_threshold_scale > hp_scale:
+                ib_until_t = -1.0
             meas = pack_i >= 2
+            herald_before = m_cap_herald
+            grasp_before = m_cap_grasp
             pack_start_t = t_cur
 
             # 1. Travel to next pack (Darkness Remnants collected CONSERVATIVELY ONLY from earned prior-pack drops!)
@@ -7145,8 +7209,8 @@ def eval_v7_build(
                     "rarity": rar,
                     "max_hp": hp_m * cl_mon_life * hp_scale,
                     "hp": hp_m * cl_mon_life * hp_scale,
-                    "ail_th": ail_m * cl_ail_th * ail_scale,
-                    "poise_th": ail_m * cl_poise_th * ail_scale,
+                    "ail_th": ail_m * cl_ail_th,
+                    "poise_th": ail_m * cl_poise_th * freeze_threshold_scale,
                     "x": px * coord_scale,
                     "y": py * coord_scale,
                     "engulfed": False,
@@ -7158,8 +7222,7 @@ def eval_v7_build(
                     "shock_prob": 0.0,
                     "herald_processed": False,
                     "overkill": 0.0,
-                    "ignite_dps": 0.0,
-                    "ignite_rem_s": 0.0,
+                    "ignites": [],
                 }
                 for rar, hp_m, ail_m, px, py in _PACK_TEMPLATE
             ]
@@ -7245,6 +7308,12 @@ def eval_v7_build(
                     return True
                 return False
 
+            def _tick_ash(start: float, end: float, _enemies=enemies) -> None:
+                if eff_herald_mode == "ash":
+                    for e in _enemies:
+                        if e["hp"] > 1e-9 and e["ignites"]:
+                            _apply_dmg(e, mech.ignite_damage_over_interval(e["ignites"], start, end), "herald")
+
             def _resolve_earned_grasps_and_heralds(
                 now_t: float,
                 *,
@@ -7271,7 +7340,13 @@ def eval_v7_build(
                         pack_remnants_dropped += 1
                         if _meas:
                             m_earned_grasp_sum += 1
-                        g_hit = cl_grasp_hit_ib_val if (bon_has_ice_bite2 and now_t <= ib_until_t) else cl_grasp_hit_val
+                        # Ice_Bite_II.txt:61-82,127-135. Use the same buff state for the hit and its cold portion.
+                        buffed = bon_has_ice_bite2 and now_t <= ib_until_t
+                        g_hit = cl_grasp_hit_ib_val if buffed else cl_grasp_hit_val
+                        g_cold = cl_grasp_cold_ib_val if buffed else cl_grasp_cold_val
+                        if freeze_threshold_scale > 1 and eff_herald_mode == "ice":
+                            g_hit -= g_cold - g_cold / _conflux_ele_more
+                            g_cold /= _conflux_ele_more
                         for o in _enemies:
                             if o is src_e or o["hp"] <= 1e-9:
                                 continue
@@ -7287,7 +7362,7 @@ def eval_v7_build(
                                     o,
                                     eff_g_hit,
                                     "grasp",
-                                    cold_part=cl_grasp_cold_val if bon_can_ail else 0.0,
+                                    cold_part=g_cold * eff_g_hit / max(1e-9, g_hit) if bon_can_ail else 0.0,
                                     frz_mult=cl_frz_mult_base * bon_frz_more,
                                 )
                                 if o["engulfed"] and not o["grasp_exploded"]:
@@ -7330,7 +7405,7 @@ def eval_v7_build(
                         ):
                             if _meas:
                                 ice_events["ash_overkills"] += 1
-                            hoa_ignite_dmg = dead_e["overkill"] * hoa_overkill_frac_cl * 0.80 * 0.75
+                            fire_base = dead_e["overkill"] * hoa_overkill_frac_cl * 0.75
                             hit_any_ash = False
                             for o in _enemies:
                                 if o["hp"] <= 1e-9:
@@ -7342,12 +7417,13 @@ def eval_v7_build(
                                             ice_events["damaging_ash_explosions"] += 1
                                             ice_events["ash_explosions"] += 1
                                             hit_any_ash = True
-                                    _apply_dmg(o, hoa_ignite_dmg, "herald")
+                                    o["ignites"].append((now_t, fire_base))
                         elif eff_herald_mode == "thunder" and dead_e["shock_prob"] > 0.0:
                             hot_bolts_rem = max(hot_bolts_rem, round(5.0 * dead_e["shock_prob"]))
 
             # 3. Swing until ALL 10 enemies are dead OR `_MAX_PACK_SWINGS` reached (ZERO post-kill swings/sustain!)
-            for _sw_i in range(_MAX_PACK_SWINGS):
+            attempts = 0
+            while attempts < _MAX_PACK_SWINGS:
                 living = [e for e in enemies if e["hp"] > 1e-9]
                 if not living:
                     break
@@ -7356,12 +7432,19 @@ def eval_v7_build(
                 dist_to_tgt = math.hypot(tgt["x"] - px_cur, tgt["y"] - py_cur)
                 if not in_stealth_cl and dist_to_tgt > _MELEE_REACH_M:
                     step_dt = max(0.02, (dist_to_tgt - 0.90) / _PLAYER_BASE_MOVE_MPS)
+                    _tick_ash(t_cur, t_cur + step_dt)
                     t_cur += step_dt
                     _adv_m(t_cur)
                     _adv_shroud_cd(step_dt)
                     dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * step_dt)
                     if shades_cur:
                         shades_cur = [[s_r - step_dt, s_rd] for s_r, s_rd in shades_cur if s_r - step_dt > 1e-9]
+                    living = [e for e in living if e["hp"] > 1e-9]
+                    if not living:
+                        break
+                    if not tgt["hp"]:
+                        continue
+                attempts += 1
                 alive_before_sw = len(living)
 
                 if eff_clear_mode == "blade_of_night" and bon_sp is not None:
@@ -7374,6 +7457,7 @@ def eval_v7_build(
                     if not _spend_m(t_cur, bon_cost):
                         if record_shared_ledgers:
                             failed_casts["blade_of_night_clear"] += 1
+                        _tick_ash(t_cur, t_cur + strike_dt)
                         t_cur += strike_dt
                         _adv_shroud_cd(strike_dt)
                         dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
@@ -7393,6 +7477,8 @@ def eval_v7_build(
                             m_momentum_procs += 1
                         amb_dm_base = 1.0 + 0.02 * (dark_cur * dark_eff_factor)
                         amb_dm = amb_dm_base * mom_m
+                        if meas:
+                            least_ambush_mult = min(least_ambush_mult, amb_dm)
                         dark_cur = 0.0
                         n_hits = 2
                         h_base = (bon_amb_1w_ib_base if ib_on else bon_amb_1w_base) * amb_dm
@@ -7412,6 +7498,9 @@ def eval_v7_build(
                         l_base = bon_norm_l
                         p_sw_pc = bon_pc_norm
                         hit_rad = r_bon_norm_m
+                    if freeze_threshold_scale > 1 and eff_herald_mode == "ice":
+                        h_base -= c_base - c_base / _conflux_ele_more
+                        c_base /= _conflux_ele_more
 
                     in_range = [e for e in living if math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= hit_rad + 1e-9]
                     if not in_range:
@@ -7430,19 +7519,34 @@ def eval_v7_build(
                             )
                     # Apply player swing to every living enemy within hit radius
                     sw_frz_mult = (cl_frz_mult_base + (1.0 if (is_amb and _sa_has_lunaris) else 0.0)) * bon_frz_more
+                    # Optional release diagnostic for fully cold Ambush. Vary just
+                    # the opener, sharing each hand's roll across its swathe.
+                    # Neither across-hand correlation is assumed to be game fact.
+                    hands = [(h_base, c_base)] * n_hits
+                    if is_amb and roll_rng is not None:
+                        crits = [roll_rng.random() < p_sw_pc for _ in range(n_hits)]
+                        if shared_crit:
+                            crits[1] = crits[0]
+                        p_sw_pc = float(any(crits))  # EE and recent-crit checks use this actual swing
+                        rolls = freeze_profile["ambush"]["cold_per_hand"]
+                        hands = []
+                        for crit in crits:
+                            prefix = "crit_" if crit else "noncrit_"
+                            damage = rolls[prefix + "min"]
+                            if not minimum_roll:
+                                damage = roll_rng.uniform(damage, rolls[prefix + "max"])
+                            hands.append((damage * amb_dm, damage * amb_dm))
                     for e in in_range:
                         e["engulfed"] = True
-                        for _ in range(n_hits):
+                        for hit, cold in hands:
                             if e["hp"] <= 1e-9:
                                 break
-                            h_eff = (
-                                h_base * 1.50 if (bon_has_execute2 and e["hp"] <= 0.35 * e["max_hp"] + 1e-9) else h_base
-                            )
+                            execute = 1.50 if bon_has_execute2 and e["hp"] <= 0.35 * e["max_hp"] + 1e-9 else 1.0
                             _apply_dmg(
                                 e,
-                                h_eff,
+                                hit * execute,
                                 "primary",
-                                cold_part=c_base if bon_can_ail else 0.0,
+                                cold_part=cold * execute if bon_can_ail else 0.0,
                                 frz_mult=sw_frz_mult,
                             )
                             if bon_can_ail and l_base > 0.0:
@@ -7500,6 +7604,7 @@ def eval_v7_build(
                             m_ledger.min_pool = min(m_ledger.min_pool, m_ledger.cur)
 
                     _resolve_earned_grasps_and_heralds(t_cur)
+                    _tick_ash(t_cur, t_cur + strike_dt)
                     alive_after_sw = sum(1 for e in enemies if e["hp"] > 1e-9)
                     if alive_after_sw < alive_before_sw:
                         _maybe_reset_shroud_on_kill(is_ambush_swing=is_amb, is_meas=meas)
@@ -7519,6 +7624,7 @@ def eval_v7_build(
                         if record_shared_ledgers:
                             failed_casts["shadow_assault_clear"] += 1
                         combo_step = 0
+                        _tick_ash(t_cur, t_cur + strike_dt)
                         t_cur += strike_dt
                         _adv_shroud_cd(strike_dt)
                         dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
@@ -7635,6 +7741,7 @@ def eval_v7_build(
 
                     # Spawn Shade on Final Strike; delayed Shade Dash echo fires ONLY if living enemies remain after player hit!
                     echo_delay = min(_SHADE_ECHO_DELAY_S, 0.5 * strike_dt)
+                    tick_from = t_cur
                     if is_final and shades_total > 0:
                         if len(shades_cur) >= shades_total:
                             shades_cur.pop(0)
@@ -7653,6 +7760,8 @@ def eval_v7_build(
                             break
                         # Advance to delayed echo timestamp (`t_cur + echo_delay`) and fire ready Shades on living targets
                         t_echo = t_cur + echo_delay
+                        _tick_ash(t_cur, t_echo)
+                        tick_from = t_echo
                         ready_shades = [sh_e for sh_e in shades_cur if sh_e[1] <= t_cur + 1e-9]
                         for sh_e in ready_shades:
                             living_sh = [e for e in enemies if e["hp"] > 1e-9]
@@ -7692,6 +7801,7 @@ def eval_v7_build(
                             shades_cur = [[s_r - finish_dt, s_rd] for s_r, s_rd in shades_cur if s_r - finish_dt > 1e-9]
                             break
 
+                    _tick_ash(tick_from, t_cur + strike_dt)
                     alive_after_sw = sum(1 for e in enemies if e["hp"] > 1e-9)
                     if alive_after_sw < alive_before_sw:
                         _maybe_reset_shroud_on_kill(is_ambush_swing=is_amb, is_meas=meas)
@@ -7705,11 +7815,19 @@ def eval_v7_build(
 
             prev_remnants_dropped = pack_remnants_dropped
             rem_hp = sum(e["hp"] for e in enemies)
-            cleared_hp_frac = max(0.0, min(1.0, 1.0 - rem_hp / max(1.0, _PACK_TOTAL_HP)))
+            cleared_hp_frac = max(0.0, min(1.0, 1.0 - rem_hp / max(1.0, _PACK_TOTAL_HP * hp_scale)))
             pack_cleared = rem_hp <= 1e-6
             pack_actual_t = max(1e-6, t_cur - pack_start_t)
             pack_eff_t = pack_actual_t if pack_cleared else (pack_actual_t / max(0.05, cleared_hp_frac))
             if meas:
+                ice_events["packs_with_herald_damage"] += int(m_cap_herald > herald_before)
+                packs_with_secondary_damage += int(m_cap_herald > herald_before or m_cap_grasp > grasp_before)
+                ice_events["packs_with_non_rare_shatter"] += int(
+                    any(
+                        e["rarity"] != "rare" and e["frozen"] and e["killed_by"] in ("primary", "shade", "grasp", "ee")
+                        for e in enemies
+                    )
+                )
                 for e in enemies:
                     if e["frozen"] and e["killed_by"] in ("primary", "shade", "grasp", "ee"):
                         ice_events["non_herald_shatters"] += 1
@@ -7737,7 +7855,9 @@ def eval_v7_build(
         # `pack_eff_t = pack_actual_t / max(0.05, cleared_hp_frac)` already projects 100% pack clear time, so
         # dividing `4 * _PACK_TOTAL_HP` by `eff_dur` yields exact capped HP/s dealt (scaled to 0 below 5% cleared).
         cleared_avg = max(0.0, min(1.0, 1.0 - m_surviving_hp_frac_sum / 4.0))
-        layout_clear_dps = ((4.0 * _PACK_TOTAL_HP) / eff_dur) * min(1.0, cleared_avg / 0.05) if cap_tot > 1e-6 else 0.0
+        layout_clear_dps = (
+            ((4.0 * _PACK_TOTAL_HP * hp_scale) / eff_dur) * min(1.0, cleared_avg / 0.05) if cap_tot > 1e-6 else 0.0
+        )
         cap_denom = max(1e-9, cap_tot)
         return {
             "ice_events": ice_events,
@@ -7748,6 +7868,7 @@ def eval_v7_build(
             "cap_primary": m_cap_primary,
             "cap_shade": m_cap_shade,
             "cap_grasp": m_cap_grasp,
+            "packs_with_secondary_damage": packs_with_secondary_damage,
             "cap_herald": m_cap_herald,
             "cap_ee": m_cap_ee,
             "sustain_ok": m_sustain_ok,
@@ -7782,6 +7903,7 @@ def eval_v7_build(
             "momentum_procs_4packs": m_momentum_procs,
             "ambush_dmg_sample": ambush_dmg_sample,
             "ambush_dark_sample": ambush_dark_sample,
+            "least_ambush_mult": least_ambush_mult if math.isfinite(least_ambush_mult) else 0.0,
         }
 
     # Evaluate BOTH standard (1.00x, 70% weight) AND spread (1.45x, 30% weight) consistently in fast & detailed paths!
@@ -8122,6 +8244,7 @@ def eval_v7_build(
     sust_pen = 0.0 if sustain_ok_exact else (-50.0 - 5.0 * oom_events)
     score = boss_score + clear_score + def_score + sust_pen + ehp_gate_pen
 
+    herald_packs = sum(pk["ice_events"]["packs_with_herald_damage"] for pk in (cl_std, cl_spread))
     ice_shatters = sum(pack["ice_events"]["non_herald_shatters"] for pack in (cl_std, cl_spread))
     damaging_ice_explosions = sum(pack["ice_events"]["damaging_ice_explosions"] for pack in (cl_std, cl_spread))
     non_rare_shatters = sum(
@@ -8133,27 +8256,121 @@ def eval_v7_build(
     avg_swings_per_pack = round(
         _W_STD * float(cl_std["avg_swings_per_pack"]) + _W_SPR * float(cl_spread["avg_swings_per_pack"]), 2
     )
-    # Conservative 2x HP / 2x ailment-threshold verification ONLY when a 1-shot pack wipe
-    # (avg_swings <= 1.05) triggers >=16 raw shatters/overkills but leaves <16 surviving neighbors on 1x HP.
+    # Stress the freeze threshold independently. Increasing HP can mask a
+    # failure by allowing another hit. Keep shock and boss stats unchanged.
+    freeze_stress = {}
+    freeze_margin_packs = 0
+    herald_2x_sustained = False
+    herald_packs_2x = 0
     damaging_ice_2x = 0
     damaging_ash_2x = 0
-    if (
-        eff_herald_mode in ("ice", "ash")
-        and avg_swings_per_pack <= 1.05
-        and (
-            (eff_herald_mode == "ice" and damaging_ice_explosions < 16 and ice_shatters >= 16)
-            or (eff_herald_mode == "ash" and ash_explosions < 16 and ash_overkills >= 16)
+    if freeze_profile.get("ambush"):
+        amb = freeze_profile["ambush"]
+        # Use the weakest observed Ambush on either layout. No Ice Bite credit.
+        amb["critical_hit_chance_per_hand"] = clear_hit_chance * bon_pc_amb
+        amb["no_cold_conflux"] = True
+        amb["min_measured_multiplier"] = min(cl_std["least_ambush_mult"], cl_spread["least_ambush_mult"])
+        amb["weak_crit_buildup_at_double_threshold"] = mech.freeze_buildup_fraction(
+            amb["cold_per_hand"].get("crit_min", 0) * amb["min_measured_multiplier"],
+            2 * cl_poise_th,
+            amb["buildup_multiplier"],
         )
+    if eff_herald_mode == "ice" and non_rare_shatters >= 8:
+        for hp, threshold in ((1, 1), (1, 2), (2, 2), (3, 3), (4, 4)):
+            if hp == 4 and not detailed:
+                break
+            probes = (
+                (cl_std, cl_spread)
+                if threshold == 1
+                else tuple(
+                    _run_pack_ttk_clear_sim(
+                        layout, record_shared_ledgers=False, hp_scale=hp, freeze_threshold_scale=threshold
+                    )
+                    for layout in (1.0, 1.45)
+                )
+            )
+            stats = {
+                k: sum(pk["ice_events"][k] for pk in probes)
+                for k in (
+                    "white_shatters",
+                    "magic_shatters",
+                    "packs_with_non_rare_shatter",
+                    "packs_with_herald_damage",
+                    "damaging_ice_explosions",
+                )
+            }
+            stats["sustained"] = all(pk["sustain_ok"] and pk["packs_cleared_frac"] == 1.0 for pk in probes)
+            freeze_stress[f"hp{hp}_threshold{threshold}"] = stats
+            if hp == 1 and threshold == 2:
+                freeze_margin_packs = stats["packs_with_non_rare_shatter"]
+            if hp == 2:
+                herald_2x_sustained = stats["sustained"]
+                herald_packs_2x = stats["packs_with_herald_damage"]
+                damaging_ice_2x = stats["damaging_ice_explosions"]
+            if not detailed and (not stats["sustained"] or stats["packs_with_non_rare_shatter"] < 8):
+                break
+    elif (
+        eff_herald_mode == "ash"
+        and avg_swings_per_pack <= 1.05
+        and (ash_explosions < 16 or herald_packs < 8)
+        and ash_overkills >= 16
     ):
-        _s2 = _run_pack_ttk_clear_sim(1.00, record_shared_ledgers=False, hp_scale=2.0, ail_scale=2.0)
-        _p2 = _run_pack_ttk_clear_sim(1.45, record_shared_ledgers=False, hp_scale=2.0, ail_scale=2.0)
-        damaging_ice_2x = sum(pk["ice_events"]["damaging_ice_explosions"] for pk in (_s2, _p2))
-        damaging_ash_2x = sum(pk["ice_events"]["damaging_ash_explosions"] for pk in (_s2, _p2))
+        probes = tuple(
+            _run_pack_ttk_clear_sim(layout, record_shared_ledgers=False, hp_scale=2.0, freeze_threshold_scale=2.0)
+            for layout in (1.0, 1.45)
+        )
+        herald_2x_sustained = all(pk["sustain_ok"] and pk["packs_cleared_frac"] == 1.0 for pk in probes)
+        herald_packs_2x = sum(pk["ice_events"]["packs_with_herald_damage"] for pk in probes)
+        damaging_ash_2x = sum(pk["ice_events"]["damaging_ash_explosions"] for pk in probes)
+    if ambush_trials:
+        if (
+            ambush_trials < 2
+            or ambush_trials % 2
+            or eff_herald_mode != "ice"
+            or not math.isclose(bon_amb_c_base, bon_amb_1w_base)
+            or clear_hit_chance != 1.0
+            or bon_has_ice_bite2
+            or inev
+            or _sa_has_lucky_ambush
+        ):
+            raise ValueError("Ambush sensitivity needs paired layouts and ordinary fully cold, accurate, unbuffed hits")
+        # Separate from the ranking score. Other attacks still use expected
+        # damage. Count actual neighbor hits, never post-kill blast animations.
+        probes_by_mode = {}
+        for hp, threshold in ((1, 2), (2, 2), (3, 3), (4, 4)):
+            for shared in (False, True):
+                for low in (False, True):
+                    label = f"hp{hp}_threshold{threshold}_{'shared' if shared else 'independent'}_{'min' if low else 'uniform'}"
+                    counts = defaultdict(int)
+                    for trial in range(ambush_trials):
+                        pk = _run_pack_ttk_clear_sim(
+                            (1.0, 1.45)[trial % 2],
+                            record_shared_ledgers=False,
+                            hp_scale=hp,
+                            freeze_threshold_scale=threshold,
+                            roll_rng=random.Random(173117 + trial),
+                            shared_crit=shared,
+                            minimum_roll=low,
+                        )
+                        counts["packs"] += 4
+                        counts["cleared"] += round(4 * pk["packs_cleared_frac"])
+                        counts["shatter"] += pk["ice_events"]["packs_with_non_rare_shatter"]
+                        counts["ice_damage"] += pk["ice_events"]["packs_with_herald_damage"]
+                        counts["grasp_or_ice_damage"] += pk["packs_with_secondary_damage"]
+                        counts["oom_events"] += pk["oom_events"]
+                    probes_by_mode[label] = dict(counts)
+        freeze_profile["ambush_roll_sensitivity"] = probes_by_mode
     if not detailed:
         return {
             "herald_mode": eff_herald_mode,
             "clear_skill_mode": eff_clear_mode,
             "clear_avg_swings_per_pack": avg_swings_per_pack,
+            "freeze_profile": freeze_profile,
+            "freeze_stress": freeze_stress,
+            "clear_freeze_margin_packs": freeze_margin_packs,
+            "clear_2x_sustained": herald_2x_sustained,
+            "clear_packs_with_herald_damage": herald_packs,
+            "clear_2x_packs_with_herald_damage": herald_packs_2x,
             "clear_shatters": ice_shatters,
             "clear_damaging_ice_explosions": damaging_ice_explosions,
             "clear_2x_damaging_ice_explosions": damaging_ice_2x,
@@ -8290,6 +8507,12 @@ def eval_v7_build(
         "extra_spirit_buff": extra_spirit_buff,
         "herald_mode": eff_herald_mode,
         "clear_avg_swings_per_pack": avg_swings_per_pack,
+        "freeze_profile": freeze_profile,
+        "freeze_stress": freeze_stress,
+        "clear_freeze_margin_packs": freeze_margin_packs,
+        "clear_2x_sustained": herald_2x_sustained,
+        "clear_packs_with_herald_damage": herald_packs,
+        "clear_2x_packs_with_herald_damage": herald_packs_2x,
         "clear_shatters": ice_shatters,
         "clear_damaging_ice_explosions": damaging_ice_explosions,
         "clear_2x_damaging_ice_explosions": damaging_ice_2x,
@@ -8584,7 +8807,7 @@ def eval_v7_build(
             ),
             "herald_ice_hit": herald_ice_hit,
             "herald_thunder_hit": herald_thunder_hit,
-            "herald_ash_hit": herald_ash_hit,
+            "herald_ash_ignite_base_fraction": hoa_overkill_frac_cl,
             "herald_self_chain_credited": False,
             "aoe_inc_pct": inc_aoe_pct,
             "sa_aoe_inc_pct": sa_aoe_inc_pct,
@@ -9044,6 +9267,7 @@ CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Cold Attunement",
         "Elemental Armament II",
         "Momentum",
+        "Freeze",
         "Embitter",
     ),
     3: (
@@ -9053,6 +9277,7 @@ CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Cold Attunement",
         "Elemental Armament II",
         "Momentum",
+        "Freeze",
         "Embitter",
         "Close Combat I",
         "Ice Bite II",
@@ -9066,6 +9291,7 @@ CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Cold Attunement",
         "Elemental Armament II",
         "Momentum",
+        "Freeze",
         "Embitter",
         "Close Combat I",
         "Ice Bite II",
@@ -9081,6 +9307,7 @@ CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Cold Attunement",
         "Elemental Armament II",
         "Momentum",
+        "Freeze",
         "Embitter",
         "Close Combat II",
         "Ice Bite II",
@@ -9096,6 +9323,7 @@ CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Cold Attunement",
         "Elemental Armament II",
         "Momentum",
+        "Freeze",
         "Embitter",
         "Close Combat II",
         "Ice Bite II",
@@ -10614,6 +10842,7 @@ def eval_campaign_stage_build(
     bon_has_cold_att = "Cold Attunement" in bon_sup_set
     bon_has_light_att = "Lightning Attunement" in bon_sup_set
     bon_has_freeze = "Freeze" in bon_sup_set
+    cold_rolls = {}
     bon_frz_more_c = 1.50 if bon_has_freeze else 1.0
     bon_has_ib2 = "Ice Bite II" in bon_sup_set
     bon_has_rapid2 = "Rapid Attacks II" in bon_sup_set
@@ -10768,6 +10997,12 @@ def eval_campaign_stage_build(
                     dmg = hit_ch_clear * (nc_w * d_nc * rm_nc + cr_w * d_cr * rm_cr)
                     if dt_k == "cold":
                         c_land += dmg
+                        if not is_grasp and not ice_bite_on and avg_v > 0:
+                            cold_rolls[is_ambush] = {
+                                f"{kind}_{roll}": value * endpoint / avg_v
+                                for kind, value in (("noncrit", d_nc * rm_nc), ("crit", d_cr * rm_cr))
+                                for roll, endpoint in (("min", lo), ("mean", avg_v), ("max", hi))
+                            }
                     elif dt_k == "lightning":
                         l_land += dmg
                 tot += dmg
@@ -11039,6 +11274,8 @@ def eval_campaign_stage_build(
         *,
         reset_mode: Literal["break_on_use", "non_ambush_only", "never"] = shroud_reset_mode,
         entry_dist_m: float = bon_entry_dist_m,
+        freeze_threshold_scale: float = 1.0,
+        hp_scale: float = 1.0,
     ) -> dict:
         t_p = 0.0
         m_p = float(mana)
@@ -11058,6 +11295,7 @@ def eval_campaign_stage_build(
         dark_p = 0.0
         prev_rem_p = 0
         earned_grasps_p = 0
+        grasp_packs = 0
         packs_failed_p = 0
         hot_bolts_p = 0
         # Persist Shroud uses, cooldown, and Stealth state across packs & travel (`Shroud.txt:13,24-25`, `Keywords.txt:7317-7329`)
@@ -11068,14 +11306,18 @@ def eval_campaign_stage_build(
         mom_procs_p = 0
         herald_ev_p = {
             "shatters": 0,
+            "white_shatters": 0,
+            "magic_shatters": 0,
+            "packs_with_non_rare_shatter": 0,
             "damaging_ice_explosions": 0,
             "ice_hits": 0,
             "ash_overkills": 0,
             "damaging_ash_explosions": 0,
             "ash_hits": 0,
+            "packs_with_herald_damage": 0,
             "thunder_bolts": 0,
         }
-        tot_hp_all = float(n_pk) * sum(hm for _, hm, _, _, _ in pack_template) * mon_life
+        tot_hp_all = float(n_pk) * sum(hm for _, hm, _, _, _ in pack_template) * mon_life * hp_scale
 
         def _spawn_sh_p(now_t: float, *, from_sa: bool) -> None:
             shades_p.append([shade_dur_sa_s if from_sa else shade_dur_shroud_s, now_t])
@@ -11104,10 +11346,11 @@ def eval_campaign_stage_build(
                     shroud_rech_p = 0.0
             if enemies_ref is not None:
                 for _e in enemies_ref:
-                    if _e["hp"] > 1e-9 and _e["ignite_rem_s"] > 1e-9 and _e["ignite_dps"] > 0.0:
-                        _tick_dt = min(dt_s, _e["ignite_rem_s"])
-                        _e["ignite_rem_s"] = max(0.0, _e["ignite_rem_s"] - _tick_dt)
-                        _e["hp"] -= _e["ignite_dps"] * _tick_dt
+                    if _e["hp"] > 1e-9 and _e["ignites"]:
+                        _tick = mech.ignite_damage_over_interval(_e["ignites"], t_p, t_p + dt_s)
+                        if _tick > 0:
+                            _e["herald_damaged"] = True
+                        _e["hp"] -= _tick
                         if _e["hp"] <= 1e-9:
                             _e["hp"] = 0.0
                             _e["overkill"] = 0.0
@@ -11123,6 +11366,8 @@ def eval_campaign_stage_build(
             t_p += dt_s
 
         for _ in range(n_pk):
+            if freeze_threshold_scale > hp_scale:
+                ib_until_p = -1.0
             # Conservative Darkness Remnant pickup between packs (50% pickup, capped at 2 remnants/pack)
             if eff_clear_mode == "blade_of_night" and prev_rem_p > 0:
                 rem_c = min(2.0, 0.50 * float(prev_rem_p))
@@ -11131,10 +11376,10 @@ def eval_campaign_stage_build(
             enemies: list[dict] = [
                 {
                     "rarity": rar,
-                    "max_hp": hp_m * mon_life,
-                    "hp": hp_m * mon_life,
+                    "max_hp": hp_m * mon_life * hp_scale,
+                    "hp": hp_m * mon_life * hp_scale,
                     "ail_th": ail_m * mon_ail_thr,
-                    "poise_th": ail_m * mon_poise_thr,
+                    "poise_th": ail_m * mon_poise_thr * freeze_threshold_scale,
                     "x": px,
                     "y": py,
                     "engulfed": False,
@@ -11145,8 +11390,7 @@ def eval_campaign_stage_build(
                     "shock_prob": 0.0,
                     "herald_processed": False,
                     "overkill": 0.0,
-                    "ignite_dps": 0.0,
-                    "ignite_rem_s": 0.0,
+                    "ignites": [],
                 }
                 for rar, hp_m, ail_m, px, py in pack_template
             ]
@@ -11178,6 +11422,10 @@ def eval_campaign_stage_build(
             ) -> bool:
                 if dmg <= 0.0 or e["hp"] <= 1e-9:
                     return False
+                if src == "herald":
+                    e["herald_damaged"] = True
+                elif src == "grasp":
+                    e["grasp_damaged"] = True
                 applied = min(e["hp"], dmg)
                 e["hp"] -= applied
                 if cold_part > 0.0 and src != "herald":
@@ -11224,7 +11472,7 @@ def eval_campaign_stage_build(
                                     o,
                                     eff_gh,
                                     "grasp",
-                                    cold_part=g_c if bon_can_ail else 0.0,
+                                    cold_part=g_c * eff_gh / max(1e-9, g_h) if bon_can_ail else 0.0,
                                     frz_mult=camp_frz_mult * bon_frz_more_c,
                                 )
                                 if o["engulfed"] and not o["grasp_exploded"]:
@@ -11251,6 +11499,8 @@ def eval_campaign_stage_build(
                         if eff_herald == "ice" and camp_hoi_hit > 0.0:
                             if dead_e["frozen"]:
                                 herald_ev_p["shatters"] += 1
+                                if dead_e["rarity"] in ("white", "magic"):
+                                    herald_ev_p[f"{dead_e['rarity']}_shatters"] += 1
                                 hit_any_ice_c = False
                                 for o in _enemies:
                                     if o["hp"] <= 1e-9:
@@ -11270,7 +11520,7 @@ def eval_campaign_stage_build(
                             # `Herald_of_Ash.txt:51-59` + `Keywords.txt:292,313-325`:
                             # ignites as though dealing (29+lv)% of overkill as unscalable Fire damage
                             # -> 20% of that Fire damage per second for 5.0s default duration (NO instant damage!).
-                            hoa_ignite_dps = 0.20 * dead_e["overkill"] * camp_hoa_overkill_frac * (1.0 - mon_res_clear)
+                            fire_base = dead_e["overkill"] * camp_hoa_overkill_frac * (1.0 - mon_res_clear)
                             hit_any_ash_c = False
                             for o in _enemies:
                                 if o["hp"] <= 1e-9:
@@ -11280,9 +11530,7 @@ def eval_campaign_stage_build(
                                     if not hit_any_ash_c:
                                         herald_ev_p["damaging_ash_explosions"] += 1
                                         hit_any_ash_c = True
-                                    if hoa_ignite_dps > o["ignite_dps"]:
-                                        o["ignite_dps"] = hoa_ignite_dps
-                                        o["ignite_rem_s"] = 5.0
+                                    o["ignites"].append((now_t, fire_base))
                         elif eff_herald == "thunder" and dead_e["shock_prob"] > 0.0:
                             hot_bolts_p = max(hot_bolts_p, round(3.0 * dead_e["shock_prob"]))
 
@@ -11361,7 +11609,7 @@ def eval_campaign_stage_build(
                                     e,
                                     h_eff,
                                     "primary",
-                                    cold_part=c_b if bon_can_ail else 0.0,
+                                    cold_part=c_b * h_eff / max(1e-9, h_b) if bon_can_ail else 0.0,
                                     frz_mult=sw_frz_m,
                                 )
                                 if bon_can_ail and l_b > 0.0:
@@ -11553,6 +11801,16 @@ def eval_campaign_stage_build(
                     if alive_after_sw == 0:
                         break
 
+            herald_ev_p["packs_with_herald_damage"] += int(any(e.get("herald_damaged") for e in enemies))
+            herald_ev_p["packs_with_non_rare_shatter"] += int(
+                any(
+                    e["rarity"] in ("white", "magic")
+                    and e["frozen"]
+                    and e["killed_by"] in ("primary", "shade", "grasp")
+                    for e in enemies
+                )
+            )
+            grasp_packs += int(any(e.get("grasp_damaged") for e in enemies))
             prev_rem_p = pack_remnants
             if any(e["hp"] > 1e-6 for e in enemies):
                 packs_failed_p += 1
@@ -11567,6 +11825,7 @@ def eval_campaign_stage_build(
             "paid": dict(paid_p),
             "failed": dict(failed_p),
             "earned_grasps": earned_grasps_p,
+            "grasp_packs": grasp_packs,
             "packs_failed": packs_failed_p,
             "shroud_casts": int(paid_p.get("shroud_clear", 0)),
             "shroud_resets": shroud_resets_p,
@@ -11587,6 +11846,25 @@ def eval_campaign_stage_build(
 
     # Tougher campaign pack diagnostic (4 packs of 1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life, finite flasks!)
     tp_res = _run_camp_pack_sim(_CAMP_TOUGH_PACK_TEMPLATE, 4, 60)
+    margin_packs = 0
+    freeze_stress = {}
+    freeze_profile = {}
+    if eff_herald == "ice" and tp_res["herald_events"]["damaging_ice_explosions"] >= 8:
+        for amb, hit, cold in ((True, bon_amb_1w, bon_amb_cold), (False, bon_norm_1w, bon_norm_cold)):
+            mult = (camp_frz_mult + float(amb and has_lunaris)) * bon_frz_more_c
+            freeze_profile["ambush" if amb else "normal"] = _freeze_profile(
+                mon_life, mon_poise_thr, mult, hit, cold, cold_rolls.get(amb, {}), bon_can_ail
+            )
+        for hp, threshold in ((1, 1), (1, 2), (2, 2), (3, 3), (4, 4)):
+            probe = (
+                tp_res
+                if threshold == 1
+                else _run_camp_pack_sim(_CAMP_TOUGH_PACK_TEMPLATE, 4, 60, hp_scale=hp, freeze_threshold_scale=threshold)
+            )
+            stats = dict(probe["herald_events"], sustained=not probe["packs_failed"] and not probe["oom"])
+            freeze_stress[f"hp{hp}_threshold{threshold}"] = stats
+            if hp == 1 and threshold == 2:
+                margin_packs = stats["packs_with_non_rare_shatter"]
     tp_t = float(tp_res["time_s"])
     clear_tough_pack_dps = float(tp_res["dps"])
     tp_oom = int(tp_res["oom"])
@@ -11701,6 +11979,7 @@ def eval_campaign_stage_build(
         "clear_dps": int(mech.lua_round(clear_dps)),
         "clear_time_6packs_s": round(cl_t, 2),
         "clear_earned_grasps": cl_earned_grasps,
+        "tough_packs_with_grasp_damage": tp_res["grasp_packs"],
         "clear_packs_failed": cl_packs_failed,
         "clear_tough_pack_dps": int(mech.lua_round(clear_tough_pack_dps)),
         "clear_tough_pack_time_s": round(tp_t, 2),
@@ -11750,6 +12029,9 @@ def eval_campaign_stage_build(
         "clear_thunder_bolts": int(cl_res["herald_events"]["thunder_bolts"]),
         "clear_herald_events": dict(cl_res["herald_events"]),
         "tough_pack_herald_events": dict(tp_res["herald_events"]),
+        "freeze_profile": freeze_profile,
+        "freeze_stress": freeze_stress,
+        "tough_freeze_margin_packs": margin_packs,
         "use_wind_dancer": has_wd,
         "use_ghost_dance": has_gd,
         "clarity_tier": eff_cl,

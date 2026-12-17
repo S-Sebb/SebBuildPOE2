@@ -39,6 +39,17 @@ def maa_bp_late() -> E.V3Blueprint:
     )
 
 
+def test_passive_blood_magic_requires_an_actual_source(maa_saved):
+    """Changing a preset name cannot pay the mana bill on an unchanged tree."""
+    chase = maa_saved["chase"]
+    no_keystone = [n for n in chase["alloc_nodes"] if n != "51749"]
+    trial = dict(chase, alloc_nodes=no_keystone, gear_spec=dict(chase["gear_spec"], sustain_mode="passive_bm"))
+    result = OPT._replay_tier("chase", trial)[0]
+    assert "Blood Magic" not in result["jewel_summary"]["active_keystones"]
+    assert not result["bossing"]["sustain_ok"]
+    assert not result["clearing"]["clear_sustain_ok"]
+
+
 def test_rakiatas_flow_never_inverts_unempowered_sandblast(maa_saved, maa_bp_late):
     """Bug #1: Rakiata's Flow (`Rakiatas_Flow.txt` 1.0.0) only inverts Ele Res on EMPOWERED hits, never unempowered Sandblast."""
     d_late = maa_saved["late"]

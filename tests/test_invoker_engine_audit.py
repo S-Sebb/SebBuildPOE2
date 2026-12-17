@@ -671,7 +671,19 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     ch_opt["supports"] = v7sim.canonical_sa_support_key(ch_opt["sa_supports_override"], tier="chase")
     # Use realistic PoE2DB-legal Megalomaniac + Heart of the Well + Sapphires on Chase's allocated sockets!
     ch_socks = sorted([n for n in ch_opt["nodes"] if n in v10.JEWEL_NODES], key=int)
-    ch_opt["herald_mode"] = "ice"
+    # Keep this jewel fixture independent of the production Ice shatter breakpoint.
+    ch_opt["weapon_base"] = "Hexed Blade"
+    ch_opt["weapon_style"] = "triple_ele"
+    ch_opt["herald_mode"] = "ash"
+    ch_opt["utility_supports"]["herald_supports"] = ["Magnified Area II"]
+    ch_opt["bon_supports_override"] = [
+        "Magnified Area II",
+        "Close Combat II",
+        "Cold Attunement",
+        "Lightning Attunement",
+        "Execute II",
+    ]
+    ch_opt["bon_supports"] = list(ch_opt["bon_supports_override"])
     ch_opt["extra_spirit_buff"] = "none"
     ch_opt["use_wind_dancer"] = False
     ch_opt["use_ghost_dance"] = True
@@ -1253,7 +1265,7 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
 ):
     """R3 Fix (Claude R3): builder.main forwards r_opt['asc_nodes'] and r_opt['use_solar_amulet'] to eval and items."""
     raw = json.loads(inv_builder.RES_JSON.read_text())
-    tsgp = next(a for a in v7sim.enumerate_invoker_ascendancies() if a["key"] == "asc_blizzard_grace_protect_thunder")
+    tsgp = next(a for a in v7sim.enumerate_invoker_ascendancies() if a["key"] == "asc_blizzard_ee_grace_sunder")
 
     # Mutate Mid stage in tmp RES_JSON to an enumerated winner under base variant v8_ele_honed + Solar Amulet
     mid_opt = raw["v8_2_nested"]["mid"]
@@ -1262,8 +1274,7 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     mid_opt["asc_nodes"] = list(tsgp["asc_nodes"])
     mid_opt["use_solar_amulet"] = True
     mid_opt["amulet_mode"] = "solar"
-    raw["v8_2_nested"]["early"]["asc_nodes"] = list(tsgp["asc_nodes"])
-    raw["v8_2_nested"]["early"]["ascendancy_key"] = tsgp["key"]
+    mid_opt["asc_overrides"] = tsgp["asc_overrides"]
 
     tmp_res = tmp_path / "res.json"
     tmp_res.write_text(json.dumps(raw))
@@ -1288,12 +1299,12 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
 
     mid_doc = json.loads((tmp_stages / "Invoker_Dagger_Mid_Endgame.build").read_text())
     mid_passive_ids = {p["id"] for p in mid_doc["passives"]}
-    # Selected ascendancy Thunder + Blizzard + Grace + Protect (all nodes in tsgp["asc_nodes"]), NO Unbound Avatar (64031)
+    # Selected ascendancy EE + Sunder + Grace + Blizzard (all nodes in tsgp["asc_nodes"]), NO Unbound Avatar (64031)
     for nid in tsgp["asc_nodes"]:
         assert v10.RAW_NODES[nid]["id"] in mid_passive_ids
     assert v10.RAW_NODES["64031"]["id"] not in mid_passive_ids
     assert "Unbound Avatar" not in mid_doc["description"]
-    assert "Protect me from Harm" in mid_doc["description"]
+    assert "I am the Blizzard" in mid_doc["description"]
     assert "Solar Amulet" in mid_doc["description"]
     # Skill bar has no Unbound Avatar
     skill_ids = {s["id"] for s in mid_doc["skills"]}
@@ -1951,7 +1962,8 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
     assert tk_s == "early"
     assert len(nodes_s) == v7sim.STAGE_BUDGETS["early"]
     assert opt.audit_attribute_node_bloat(nodes_s) == ([], [], [])
-    assert len(jws_s) == len(opt.SEED_CORE_SOCKETS) == 3
+    assert len(jws_s) == 3
+    assert {j["socket_nid"] for j in jws_s} <= set(nodes_s)
 
     # 2. Unrelated sections in invoker_results.json preserved + FULL final travel-map replay parity (incl. bossing!)
     raw_all = json.loads(P.INVOKER_RESULTS_JSON.read_text())

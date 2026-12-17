@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
+import math
 import multiprocessing as mp
 import time
 from collections import deque
 from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import tree_opt_helpers as trees
 from sebbuild_poe2.maa_sword import builder, campaign_opt, optimizer
 
 TIERS = ("early", "mid", "late", "chase")
-MAX_WS_POINTS = int(M.CAMPAIGN_QUEST_PASSIVES)
-DEFAULT_WS_SIZES = (6, 8, 10, 12, 14, 16, 18, 20, 22, 24)
+MAX_WS_POINTS = M.CAMPAIGN_QUEST_PASSIVES + int(builder.RAW_NODES["50042"]["weaponPassivePointsGranted"])
+DEFAULT_WS_SIZES = (6, 8, 10, 12, 14, 15, 16, 18, 20, 22, 23, 24, 26, 28, 30)
 
 
 def _filled_sockets(row: dict) -> set[str]:
@@ -464,7 +466,25 @@ def _generate_ws_resize_candidates(
 
     valid_sizes = sorted({k for k in sizes if 1 <= k <= max_ws})
     ws2_prot_all = set(filled_sockets) | {str(n) for n in ws2_protected}
+    # A boss-only Dexterity/Intelligence passive can force extra travel
+    # changes and drop life below the floor after replanning. Compete a
+    # split keeping those and defensive stats shared alongside free splits.
+    shared_stats = filled_sockets | {
+        n
+        for n in alloc
+        if optimizer._is_life_or_defense_node(n, tg.eff_nodes)
+        or any("Dexterity" in st or "Intelligence" in st for st in tg.eff_nodes[n].get("stats", ()))
+    }
     for k in valid_sizes:
+        if shared_stats != filled_sockets:
+            try:
+                _push(
+                    *optimizer.find_connected_ws1_clear_split(
+                        alloc_list, k, root, tg, shared_stats, set(), has_blood_magic=has_bm
+                    )
+                )
+            except (AssertionError, ValueError):
+                pass
         # 1. Fresh unbiased heuristic split (zero hardcoded Deafening Cries bias).
         try:
             w1, w2 = optimizer.find_connected_ws1_clear_split(
@@ -625,7 +645,7 @@ def search_endgame_stage_broad(
     root = builder.DUELIST_ROOT
     raw_nodes = builder.RAW_NODES
     eff = tg.eff_nodes
-    has_bm = tier in ("late", "chase")
+    has_bm = "Blood Magic" in (row.get("jewel_summary") or {}).get("active_keystones", ())
     filled_js = _filled_sockets(row)
     excluded_names = _excluded_notable_names(row)
     base_clean = dict(row, search_evidence={})
@@ -685,8 +705,54 @@ def search_endgame_stage_broad(
     slow_tier = eval_dt >= 0.5
     eff_batch = max(96, min(max_batch, round(round_budget_s * max(1, workers) / max(0.08, eval_dt))))
     best_score = sim_cache[init_key]
+    # Older records can fail even the first replay (for example, assuming a
+    # life-cost conversion absent from the tree). Compete adjacent modeled
+    # keystones and re-split both sets. No keystone is a mandatory target.
+    if best_score is None and allow_ws_resize:
+        frontier = set().union(*(tg.adj.get(n, ()) for n in cur_alloc)) - cur_alloc
+        repairs = {}
+        for add in sorted(frontier, key=int):
+            node = eff[add]
+            if not node.get("isKeystone") or node["name"] not in optimizer.v4.MAA_SUPPORTED_FLESH_CRUCIBLE_KEYSTONES:
+                continue
+            for drop in sorted(cur_alloc - filled_js - prot_extra, key=int):
+                alloc = (cur_alloc - {drop}) | {add}
+                if not optimizer.verify_connected(alloc, root, tg.adj):
+                    continue
+                if not optimizer.audit_attribute_node_hygiene(alloc, tg.adj, raw_nodes, root=root).is_clean:
+                    continue
+                tm = _complete_travel_map(alloc, base_tmap, eff)
+                # Probe the ordinary shared tree as well as specialized branches.
+                splits = _generate_ws_resize_candidates(
+                    alloc,
+                    set(),
+                    set(),
+                    root,
+                    tg,
+                    raw_nodes,
+                    filled_sockets=filled_js,
+                    has_bm=has_bm or node["name"] == "Blood Magic",
+                    max_ws=max_ws,
+                    sizes=ws_sizes,
+                    excluded_names=excluded_names,
+                )
+                for sh, w1, w2 in splits:
+                    repairs[_sig_key(sh, w1, w2, tm)] = (sh, w1, w2, tm)
+        if repairs:
+            jobs = [(key, (tier, _payload(*sig))) for key, sig in repairs.items()]
+            with _make_executor(workers) if workers > 1 else nullcontext() as executor:
+                values, count = _eval_batch(_score_endgame_job, jobs, sim_cache, executor, slow_hint=True)
+            new_sims += count
+            gen_counts["keystone_recovery"] = len(jobs)
+            for (sh, w1, w2, tm), score in zip(repairs.values(), values, strict=True):
+                if score is None:
+                    continue
+                top_legal[sh, w1, w2] = (score, tm)
+                if best_score is None or score > best_score:
+                    cur_sh, cur_ws1, cur_ws2, cur_tmap = set(sh), set(w1), set(w2), tm
+                    best_score = score
     if best_score is None:
-        raise ValueError(f"{tier}: seed tree is not legal in canonical simulator")
+        raise ValueError(f"{tier}: no legal seed tree found in canonical simulator")
     start_score = best_score
     top_legal[(frozenset(cur_sh), frozenset(cur_ws1), frozenset(cur_ws2))] = (best_score, cur_tmap)
 
@@ -1089,7 +1155,7 @@ def search_campaign_stage_broad(
 
 
 def search_progression(
-    pack: dict, *, workers: int = 4, max_changes: int = 1, _cache: dict | None = None
+    pack: dict, *, workers: int = 4, max_changes: int = 1, recombinations: int = 0, _cache: dict | None = None
 ) -> tuple[list[list[str]], dict]:
     """Exhaust shared passive exchanges inside the stated radius, with fixed WS assignments."""
     root = builder.DUELIST_ROOT
@@ -1143,7 +1209,9 @@ def search_progression(
         n_before = len(jobs)
         for nodes in trees.connected_allocations(root, tg.adj, base, domain, required=fixed, max_changes=max_changes):
             shared = nodes - s2
-            if not optimizer.verify_connected(shared | s1, root, tg.adj):
+            if not optimizer.verify_connected(shared, root, tg.adj) or not optimizer.verify_connected(
+                shared | s1, root, tg.adj
+            ):
                 continue
             if any(
                 not optimizer.audit_attribute_node_hygiene(shared | w, tg.adj, builder.RAW_NODES, root=root).is_clean
@@ -1179,6 +1247,29 @@ def search_progression(
             layers[stage - 1].append(frozenset(nodes))
             scores[stage - 1].append(score)
 
+    extras = []
+    rows = {stage: row for stage, row, _, _ in jobs}
+    if (
+        recombinations
+        and max_changes == 1
+        and all(layer and layer[0] == set(rows[i]["alloc_nodes"]) for i, layer in enumerate(layers, 1))
+    ):
+
+        def valid(stage, nodes):
+            row = rows[stage]
+            s1 = set(w1.get(stage, ())) if stage <= 6 else set(row["weapon_set_1_nodes"])
+            s2 = set(w2.get(stage, ())) if stage <= 6 else set(row["weapon_set_2_nodes"])
+            return _is_valid_endgame_split(set(nodes) - s2, s1, s2, root, tg.adj, builder.RAW_NODES)
+
+        for stage, nodes in trees.recombine_exchanges(layers, scores, masks, valid, per_stage=recombinations):
+            extras.append((stage, rows[stage], sorted(nodes, key=int), lesson))
+        with _make_executor(workers) if workers > 1 else nullcontext() as executor:
+            results = list(executor.map(_score, extras, chunksize=1)) if executor else list(map(_score, extras))
+        for (stage, _, nodes, _), score in zip(extras, results, strict=True):
+            if score is not None:
+                layers[stage - 1].append(frozenset(nodes))
+                scores[stage - 1].append(score)
+
     def fits(stage, i, j):
         if stage >= 8:
             return True
@@ -1188,11 +1279,20 @@ def search_progression(
 
     path = trees.best_progression(scores, fits)
     chosen = [sorted(layer[i], key=int) for layer, i in zip(layers, path.indices)]
+    selected = [layer[i] for layer, i in zip(scores, path.indices, strict=True)]
+    best_sampled = [max(layer) for layer in scores]
     return chosen, {
         "max_shared_replacements": max_changes,
         "fixed": "equipment, skills, ascendancy, weapon branches, travel, anoint and filled jewel sockets",
-        "replayed": sizes,
-        "new_simulations": len(pending),
+        "single_exchange_replayed": sizes,
+        "new_simulations": len(pending) + len(extras),
+        "sampled_recombinations": len(extras),
+        "recombination_limit_per_stage": recombinations,
+        "best_sampled": best_sampled,
+        "selected_by_stage": selected,
+        # Compare the composite on its original scale. A log-score ratio
+        # would disguise losses. Sample maxima give no global upper bound.
+        "fraction_of_best_sampled": [math.exp(a - b) for a, b in zip(selected, best_sampled, strict=True)],
         "endgame_objective": "canonical _maa_loadout_objective (hard life, max-hit, EHP and sustain gates)",
         "passed": list(map(len, layers)),
         "feasible_paths": path.feasible_paths,
@@ -1651,7 +1751,9 @@ def polish_progression(
     polish_pass = 0
     while max_polish_passes is None or polish_pass < max_polish_passes:
         polish_pass += 1
-        chosen, evidence = search_progression(pack, workers=workers, _cache=cache)
+        chosen, evidence = search_progression(
+            pack, workers=workers, _cache=cache, recombinations=450 if broad and polish_pass == 1 else 0
+        )
         changes = []
         for key, nodes in zip(labels, chosen, strict=True):
             row = pack[key] if key in TIERS else acts[key]

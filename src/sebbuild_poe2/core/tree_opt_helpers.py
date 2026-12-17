@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import random
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -1246,6 +1247,67 @@ def connected_allocations(
             stack.append((taken, new_front, rest, added, removed + int(i in base)))
         if i in base or added < limit:
             stack.append((taken | {i}, new_front | (neighbors[i] & rest), rest, added + int(i not in base), removed))
+
+
+def recombine_exchanges(
+    layers: Sequence[Sequence[frozenset[str]]],
+    scores: Sequence[Sequence[float]],
+    masks: dict[tuple[int, frozenset[str]], int],
+    valid: Callable[[int, frozenset[str]], bool],
+    *,
+    per_stage: int,
+    seed: int = 415630,
+) -> list[tuple[int, frozenset[str]]]:
+    """Sample 2–7 disjoint one-point exchanges. Always re-simulate the result.
+
+    Each layer must start with its incumbent. Masks encode a passive together
+    with its attribute and weapon set. Disjoint swaps on a fixed loadout can
+    therefore be composed by XOR, but combat scores cannot be added.
+    """
+    rng = random.Random(seed)
+    proposals = []
+    for stage, (layer, values) in enumerate(zip(layers, scores, strict=True), 1):
+        base = layer[0]
+        prev = layers[stage - 2][0] if stage > 1 else frozenset()
+        following = layers[stage][0] if stage < len(layers) else frozenset()
+        ranked = sorted(zip(values, layer, strict=True), key=lambda pair: -pair[0])
+        swaps = [
+            (nodes - base, base - nodes, masks[stage, nodes] ^ masks[stage, base])
+            for _, nodes in ranked
+            if len(nodes - base) == len(base - nodes) == 1
+        ]
+        # Mix proposals compatible with adjacent campaign incumbents with
+        # ones that only work if several stages change simultaneously.
+        nested = [x for x in swaps if (stage > 6 or x[1].isdisjoint(prev)) and (stage >= 6 or x[0] <= following)]
+        seen = set(layer)
+        start = len(proposals)
+        for attempt in range(9000):
+            if len(proposals) - start >= per_stage:
+                break
+            pool = nested if attempt % 3 == 1 else swaps
+            if len(pool) < 2:
+                continue
+            width = min(len(pool), (30, 60, 120, 5000)[attempt % 4])
+            count = 2 + attempt % 6
+            removed, added = set(), set()
+            mask = masks[stage, base]
+            for add, drop, delta in rng.sample(pool[:width], min(width, 20)):
+                if drop.isdisjoint(removed) and add.isdisjoint(added):
+                    removed.update(drop)
+                    added.update(add)
+                    mask ^= delta
+                    if len(removed) == count:
+                        break
+            if len(removed) != count:
+                continue
+            nodes = (base - removed) | added
+            if nodes in seen:
+                continue
+            seen.add(nodes)
+            if valid(stage, nodes):
+                masks[stage, nodes] = mask
+                proposals.append((stage, nodes))
+    return proposals
 
 
 @dataclass(frozen=True)

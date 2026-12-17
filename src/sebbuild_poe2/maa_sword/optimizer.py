@@ -414,9 +414,6 @@ def find_connected_ws1_clear_split(
 
 def find_connected_ws1_clear_6(shared_nodes: set[str], alloc_nodes: set[str], root: str, tg: v4.TreeGraph) -> list[str]:
     """Find a 100% connected 6-node Set I Clear branch disjoint from `alloc_nodes` using `core.tree_audit` clear scores."""
-    cand = set(v4.MAA_WS1_RUIN_6)
-    if not (cand & alloc_nodes) and verify_connected(shared_nodes | cand, root, tg.adj):
-        return sorted(cand, key=int)
     dist_sh: dict[str, int] = {root: 0}
     dq = [root]
     while dq:
@@ -808,10 +805,8 @@ def search_maa_supports(
     lin_budget_cap = None if eff_allow_exp_lin else MAA_LINEAGE_SUPPORT_BUDGET_DIV.get(t)
     lin_prices = (_load_maa_economy_snapshot().get("categories") or {}).get("LineageSupportGems") or {}
     # Detect real Blood Magic and Elemental Cyclone status from items / passive tree / blueprint
-    has_bm = (
-        any(it.computed_global.get("blood_magic", 0.0) > 0.0 for it in (items_override or ()))
-        or ("51749" in set(alloc_nodes))
-        or (bp.armor_mode == "armour_bp_passive")
+    has_bm = any(it.computed_global.get("blood_magic", 0.0) > 0.0 for it in (items_override or ())) or (
+        "51749" in set(alloc_nodes)
     )
     has_ele_cyc = bool(bp.use_blade_conduit) or any(
         it.computed_global.get("wind_shocked_ground", 0.0) > 0.0 for it in (items_override or ())
@@ -2890,9 +2885,7 @@ def optimize_maa_jewels(
         base_st["cold_res"] + gg.get("cold_res", 0.0) - ele_res_pen - 75.0,
         base_st["light_res"] + gg.get("light_res", 0.0) - ele_res_pen - 75.0,
     )
-    has_blood_magic = (
-        (gg.get("blood_magic", 0.0) > 0.0) or ("51749" in alloc_set) or (bp.armor_mode == "armour_bp_passive")
-    )
+    has_blood_magic = (gg.get("blood_magic", 0.0) > 0.0) or ("51749" in alloc_set)
     raw_chaos_margin = (
         base_st["chaos_res"] + gg.get("chaos_res", 0.0) - (86.0 if gg.get("blood_price_pct", 0.0) > 0.0 else 75.0)
         if tier != "early"
@@ -2915,13 +2908,7 @@ def optimize_maa_jewels(
         if ws1_list
         else set()
     )
-    protected = (
-        set(sockets)
-        | set(ws2_list or ())
-        | ws1_attach
-        | ({"51749"} if (bp.armor_mode == "armour_bp_passive" and "51749" in alloc_set) else set())
-        | {str(n) for n in (prior_stage_nodes or ())}
-    )
+    protected = set(sockets) | set(ws2_list or ()) | ws1_attach | {str(n) for n in (prior_stage_nodes or ())}
     max_droppable = 0
     for k_try in range(1, max_disconnected_picks + 1):
         if _trim_leaves_for_disconnected(alloc_base, k_try, root_node, tg, protected) is not None:
@@ -3475,9 +3462,9 @@ def _grow_mid_from_early(
     *,
     mandatory_nodes: set[str],
 ) -> list[str]:
-    """Deterministically grow Mid (`mid_budget` pts) from Early (`early_alloc`) adding `39085 Blood Magic` + top branches."""
+    """Grow Mid from Early, connecting the current weapon branches and planned sockets."""
     cur = {str(n) for n in early_alloc}
-    # Shortest paths to any mandatory node not yet allocated (e.g. 39085 Blood Magic)
+    # Connect any required attachment or socket missing from the previous stage.
     for target in sorted(mandatory_nodes - cur, key=int):
         dist: dict[str, int] = {u: 0 for u in cur}
         parent: dict[str, str | None] = {u: None for u in cur}
@@ -3686,22 +3673,12 @@ def _optimize_maa_tier_tree(
     max_passes: int = 4,
 ) -> tuple[list[str], dict]:
     """Parallel Attribute-hygiene-clean multi-pass branch/leaf swap optimizer under `_maa_loadout_objective`."""
-    has_bm = (
-        any(it.computed_global.get("blood_magic", 0.0) > 0.0 for it in items)
-        or ("51749" in set(seed_alloc))
-        or (bp.armor_mode == "armour_bp_passive")
-    )
+    has_bm = any(it.computed_global.get("blood_magic", 0.0) > 0.0 for it in items) or ("51749" in set(seed_alloc))
     cur_alloc = sorted({str(n) for n in seed_alloc}, key=int)
     budget = len(cur_alloc)
     sockets = {n for n in cur_alloc if tg.eff_nodes.get(n, {}).get("isJewelSocket")}
     extra_prot_set = {str(n) for n in extra_protected}
-    # Do NOT lock Deafening Cries (`MAA_WS2_DEAFENING_6`) or nonexistent "39085" — let tree polish freely!
-    protected = (
-        sockets
-        | {n for n in cur_alloc if tg.eff_nodes.get(n, {}).get("isKeystone")}
-        | ({"51749"} if (bp.armor_mode == "armour_bp_passive" and "51749" in cur_alloc) else set())
-        | extra_prot_set
-    )
+    protected = sockets | {n for n in cur_alloc if tg.eff_nodes.get(n, {}).get("isKeystone")} | extra_prot_set
     cur_alloc = _cleanup_non_travel_attrs(
         cur_alloc,
         budget,
@@ -3728,7 +3705,6 @@ def _optimize_maa_tier_tree(
         prot_now = (
             {n for n in cur_set if tg.eff_nodes.get(n, {}).get("isJewelSocket")}
             | {n for n in cur_set if tg.eff_nodes.get(n, {}).get("isKeystone")}
-            | ({"51749"} if (bp.armor_mode == "armour_bp_passive" and "51749" in cur_set) else set())
             | extra_prot_set
         )
         twigs = _collect_removable_twigs(cur_set, root, tg, prot_now, has_blood_magic=has_bm, max_size=4, limit=16)
@@ -3785,11 +3761,7 @@ def _has_blood_magic_for(
     bp: v4.V3Blueprint, items: Sequence[v4.v2_mod.LiteralItem], alloc_nodes: Sequence[str] = ()
 ) -> bool:
     """True iff the loadout actually uses Blood Magic via gear (`Blood Price`) or passive keystone (`51749`)."""
-    return (
-        any(it.computed_global.get("blood_magic", 0.0) > 0.0 for it in items)
-        or ("51749" in set(alloc_nodes))
-        or (bp.armor_mode == "armour_bp_passive")
-    )
+    return any(it.computed_global.get("blood_magic", 0.0) > 0.0 for it in items) or ("51749" in set(alloc_nodes))
 
 
 def _optimize_ws_split(
@@ -3802,7 +3774,7 @@ def _optimize_ws_split(
     *,
     root: str = "50986",
     amulet_anoint: str | None = None,
-    candidate_sizes: Sequence[int] = (6, 8, 10, 12, 16, 20, 24),
+    candidate_sizes: Sequence[int] = (6, 8, 10, 12, 16, 20, 24, 26, 28, 30),
     must_include_ws1: Iterable[str] = (),
     must_include_ws2: Iterable[str] = (),
     prior_complete: set[str] | None = None,
@@ -3981,10 +3953,6 @@ def _optimize_single_tier(
         }
         mid_budget = M.stage_passive_budget("mid", bp.extra_passive_pts)
         mid_mand = set(early_ws1_attach)
-        if bp.armor_mode == "armour_bp_passive" and not any(
-            it.computed_global.get("blood_magic", 0.0) > 0.0 for it in items
-        ):
-            mid_mand.add("51749")
         seed_alloc = _grow_mid_from_early(
             early_anchor["alloc_nodes"],
             mid_budget,
@@ -5819,8 +5787,6 @@ def _screen_arch_worker(args: tuple) -> tuple[int, tuple[int, int, float], dict 
             tg_loc = v4.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(bp.asc_nodes), roots=["50986"])
             mid_budget = M.stage_passive_budget("mid", bp.extra_passive_pts)
             mand = set(early_ws1_attach or ()) | set(cand.socket_plan)
-            if cand.gear_spec.sustain_mode == "passive_bm":
-                mand.add("51749")
             seed_alloc = _grow_mid_from_early(early_alloc, mid_budget, "50986", tg_loc, mandatory_nodes=mand)
             r = v4.simulate_v3_build_tier(
                 bp,

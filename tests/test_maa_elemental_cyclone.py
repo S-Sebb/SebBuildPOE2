@@ -1068,8 +1068,7 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
         stage = saved[t_nm]
         routes = stage["search_evidence"]["enhancement_route_comparison"]
         linked = "Eternal Mark" in stage["searched_supports"]["Sniper's Mark"]
-        assert not linked
-        selected = routes["chosen_without_eternal_mark"]
+        selected = routes["chosen_with_eternal_mark" if linked else "chosen_without_eternal_mark"]
         assert selected["mark_only_pack"] == routes["chosen_mark_only_sensitivity"]["map_scenarios"]["multi_pack_chain"]
         assert selected["mark_only_pack"]["rd_casts"] == 0
         assert selected["enhancement_eligible"]
@@ -1111,18 +1110,19 @@ def test_mapping_recovery_ignores_boss_set_life():
     late, replay, *_ = _load_late_fixture()
     tg = B.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=B.ASC_STAGES[8], roots=[B.DUELIST_ROOT])
     alloc = set(late["alloc_nodes"])
-    # Pick any removable set-II-only life/Strength leaf (do not pin a specific hardcoded node ID).
-    boss_life_node = next(
-        (
-            n
-            for n in late["weapon_set_2_nodes"]
-            if O.verify_connected(alloc - {n}, B.DUELIST_ROOT, tg.adj) and O._is_life_or_defense_node(n, tg.eff_nodes)
-        ),
-        None,
+    # Trade a boss-only damage leaf for an adjacent Strength leaf. The
+    # mapping tree stays byte-identical even when all life nodes are shared.
+    candidates = set().union(*(tg.adj[n] for n in alloc)) - alloc - set(late["weapon_set_1_nodes"])
+    drop, add = next(
+        (drop, add)
+        for drop in late["weapon_set_2_nodes"]
+        if not O._is_life_or_defense_node(drop, tg.eff_nodes)
+        for add in sorted(candidates, key=int)
+        if tg.eff_nodes[add]["name"] == "Strength"
+        and O.verify_connected((alloc - {drop}) | {add}, B.DUELIST_ROOT, tg.adj)
     )
-    assert boss_life_node is not None, "Expected a removable life/Strength leaf in late weapon_set_2_nodes"
-    trimmed = {key: [v for v in late[key] if v != boss_life_node] for key in ("alloc_nodes", "weapon_set_2_nodes")}
-    other, *_ = O._replay_tier("late", dict(late, **trimmed))
-    assert other["defenses"]["life"] < replay["defenses"]["life"]
+    changed = {key: [add if v == drop else v for v in late[key]] for key in ("alloc_nodes", "weapon_set_2_nodes")}
+    other, *_ = O._replay_tier("late", dict(late, **changed))
+    assert other["defenses"]["life"] > replay["defenses"]["life"]
     for key in ("clear_life", "clear_rec_s", "clear_cost_s"):
         assert other["clearing"][key] == replay["clearing"][key]

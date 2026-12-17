@@ -41,8 +41,18 @@ def chase_empty_eval() -> dict:
 @functools.lru_cache(maxsize=1)
 def _chase_3sock_seed_nodes() -> tuple[str, ...]:
     """Deterministic 3-socket Chase tree containing sockets ['25809', '31683', '53779'] for jewel-family unit tests."""
-    _, nodes, _ = opt._grow_sim_guided_seed_tree("chase")
-    return tuple(sorted(nodes, key=int))
+    # Fixed geometry for radius and overlap tests, independent of the optimizer's current socket choices.
+    ids = (
+        "144 336 517 535 722 2254 3215 3463 3640 4157 4328 4346 4519 4552 4806 4850 5988 6891 7405 8569 "
+        "8975 9642 10364 11604 11672 11836 11871 12253 12611 13724 13783 14262 14267 14658 14666 14725 "
+        "15343 15671 15775 16387 16705 17088 17101 17215 17248 17668 17724 19808 20677 20820 21336 21746 "
+        "23764 24647 25362 25809 26034 26598 27910 28963 28992 29306 29517 29959 30695 30808 31683 31950 "
+        "32183 32701 32721 34168 34233 34324 34621 35503 36479 36778 36931 37304 38459 38676 39037 40166 "
+        "41017 42379 42805 43691 43877 44628 45012 47177 47895 48030 49220 49356 51741 53150 53471 53779 "
+        "53938 53960 55342 56045 56265 56493 56838 57821 58329 60239 60505 61196 61246 61373 61921 62436 "
+        "62984 64213 64462 64543 65009"
+    )
+    return tuple(ids.split())
 
 
 @pytest.fixture(scope="module")
@@ -1552,26 +1562,15 @@ def test_builder_main_end_to_end_with_disconnected_from_nothing_node(tmp_path, m
     chase_base_trimmed = opt._trim_base_leaves_for_disconnected(chase_nodes, 1, protected)
     assert chase_base_trimmed is not None and len(chase_base_trimmed) == len(chase_nodes) - 1
 
-    # Equip From Nothing (Withering Disintegration, 1 Div) unlocking Patient Barrier (62230, +60% ES) + realistic Rare Sapphires
-    fn_sock = actual_chase_socks[-1]
-    chase_jewels: list[je.Jewel] = [
-        je.recompute_standard_rare_jewel(
-            je.StandardRareJewel(
-                "Sapphire",
-                sid,
-                mods=(
-                    je.RareJewelMod("es_pct", 16.0, "prefix", 0.67),
-                    je.RareJewelMod("crit_multi", 14.0, "suffix", 0.50),
-                    je.RareJewelMod("mana_regen_pct", 10.0, "suffix", 0.50),
-                ),
-            )
-        )
-        for sid in actual_chase_socks[:-1]
+    # Keep the remaining jewel slots unchanged.
+    fn_sock = actual_chase_socks[0]
+    chase = nested["chase"]
+    fn = je.FromNothingJewel(keystone_name="Withering Disintegration", socket_nid=fn_sock)
+    chase["jewel_loadout"] = [
+        v7sim.serialize_jewel(fn) if j["socket_nid"] == fn_sock else j for j in chase["jewel_loadout"]
     ]
-    chase_jewels.append(je.FromNothingJewel(keystone_name="Withering Disintegration", socket_nid=fn_sock))
-    nested["chase"]["jewel_loadout"] = [v7sim.serialize_jewel(j) for j in chase_jewels]
-    nested["chase"]["jewel_base_nodes"] = chase_base_trimmed
-    nested["chase"]["disconnected_nodes"] = ["62230"]
+    chase["jewel_base_nodes"] = chase_base_trimmed
+    chase["disconnected_nodes"] = ["62230"]
 
     custom_res_json = tmp_path / "invoker_v7_results.json"
     custom_res_json.write_text(json.dumps(v8_copy, indent=2) + "\n")

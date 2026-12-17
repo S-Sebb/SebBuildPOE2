@@ -45,9 +45,6 @@ __all__ = [
     "MAA_META_SKILLS",
     "MAA_SUPPORTED_FLESH_CRUCIBLE_KEYSTONES",
     "MAA_SUPPORTED_PRISM_SKILLS",
-    "MAA_WS1_DEAFENING_6",
-    "MAA_WS1_RUIN_6",
-    "MAA_WS2_DEAFENING_6",
     "RAW_NODES",
     "JointTirelessImpaleTracker",
     "TreeGraph",
@@ -82,9 +79,6 @@ RAW_NODES = RAW_TREE["nodes"]
 
 v2_mod = v3items.v2
 
-MAA_WS2_DEAFENING_6 = ["9528", "28564", "38053", "38707", "47263", "58295"]
-MAA_WS1_DEAFENING_6 = MAA_WS2_DEAFENING_6
-MAA_WS1_RUIN_6 = ["11916", "14926", "38779", "44836", "47150", "50609"]
 
 # Precomputed 64-state Markov transition index tables for Sniper's Mark / Frenzy tracking
 _MARK_ALL_32: tuple[int, ...] = tuple(i for i in range(64) if i & 8)
@@ -1787,13 +1781,15 @@ def _compute_stage_attr_requirements(
     bp: V3Blueprint,
     tier_norm: str,
     agg: dict,
+    *,
+    passive_blood_magic: bool = False,
 ) -> tuple[int, int, int]:
     """Compute exact PoE2 1.0 `(req_str, req_dex, req_int)` from actual stage gear, active gems & supports."""
     base_gem_lv = {"early": 17, "mid": 19, "late": 20, "chase": 21}[tier_norm]
     cyclone_gem_lv = 19 if tier_norm == "late" else base_gem_lv
     std_gem_lv = min(20, cyclone_gem_lv)
     gg_req = agg.get("global", {}) if isinstance(agg, dict) else {}
-    has_bm = (gg_req.get("blood_magic", 0.0) > 0.0) or (bp.armor_mode == "armour_bp_passive")
+    has_bm = (gg_req.get("blood_magic", 0.0) > 0.0) or passive_blood_magic
 
     wc_sups = tuple(
         bp.wc_supports
@@ -2053,18 +2049,15 @@ def simulate_v3_build_tier(
     ANOINT_ST, _ = parse_v3_passive_stats([], eff_nodes, anoint_node=eff_anoint_nid, hulking_form=False, is_dw=is_dw)
 
     cb_s, cb_d, cb_i = v2sim.CLASS_BASE_ATTRS[bp.class_name]
-    req_str, req_dex, req_int = _compute_stage_attr_requirements(bp, tier_norm, agg)
+    req_str, req_dex, req_int = _compute_stage_attr_requirements(
+        bp, tier_norm, agg, passive_blood_magic="51749" in (fixed_alloc_nodes or ())
+    )
     if fixed_jewel_sockets is not None:
         mandatory_t = [str(s) for s in fixed_jewel_sockets]
         need_js = len(mandatory_t)
     else:
         need_js = 3 if tier_norm == "chase" else 2
         mandatory_t = []
-    # Real PoE2 1.0 Blood Magic keystone is "51749" (old "39085" does not exist in tree-1.0.0.json!).
-    # Only require passive Blood Magic keystone when explicitly requested and NOT already granted by Blood Price!
-    if bp.armor_mode == "armour_bp_passive" and gg.get("blood_magic", 0.0) <= 0.0 and "51749" not in mandatory_t:
-        mandatory_t.append("51749")
-
     # Weapon + gear flat damage ranges (kept exact as [min, max] for `core.mechanics.resolve_damage_pipeline`!)
     no_phys = gg.get("no_phys_dmg", 0.0) > 0
     comb_p_min = 0.0 if no_phys else (agg["weapon_phys_min"] + gg.get("flat_phys_min", 0.0))
@@ -2084,7 +2077,9 @@ def simulate_v3_build_tier(
     base_p_hit = M.lucky_range_expected(comb_p_min, comb_p_max) if eff_lucky_phys else 0.5 * (comb_p_min + comb_p_max)
 
     is_inev = gg.get("inevitable_attack_crits", 0.0) > 0
-    has_blood_magic = (gg.get("blood_magic", 0.0) > 0.0) or (bp.armor_mode == "armour_bp_passive")
+    # Only actual gear and allocated keystones can convert mana costs.
+    # Blood_Price.txt:77 and 1.0 history, tree-1.0.0.json:36087-36095.
+    gear_blood_magic = gg.get("blood_magic", 0.0) > 0.0
     mon_lv82 = M.monster_stats(82)
 
     def fast_eval(allocated: set[str]) -> float:
@@ -2235,6 +2230,9 @@ def simulate_v3_build_tier(
         f"{bp.key} ({tier_norm}): allocated forbidden Spell-only notable(s): {set(alloc_nodes) & SPELL_ONLY_NOTABLES}"
     )
 
+    has_blood_magic = gear_blood_magic or "51749" in alloc_nodes
+    if fixed_alloc_nodes is None and has_blood_magic:
+        req_str, req_dex, req_int = _compute_stage_attr_requirements(bp, tier_norm, agg, passive_blood_magic=True)
     disc_list: list[str] = sorted({str(n) for n in (disconnected_nodes or ())}, key=int)
     jewels_seq: tuple[je.Jewel, ...] = tuple(jewel_loadout) if jewel_loadout is not None else ()
     has_jewel_engine_inputs = (jewel_loadout is not None) or bool(disc_list)
@@ -2339,33 +2337,12 @@ def simulate_v3_build_tier(
 
     alloc_js = [n for n in alloc_nodes if eff_nodes[n].get("isJewelSocket")]
 
-    # Weapon Set II (6 boss passives) & Set I (6 Ruin clear passives)
-    ws2_nodes: list[str] = []
-    ws1_nodes: list[str] = []
-    if bp.asc_id == "Duelist1" and "50042" in bp.asc_nodes:
-        if ws2_nodes_override is not None:
-            ws2_nodes = sorted(ws2_nodes_override, key=int)
-        else:
-            js_cur = set(alloc_js)
-            sh_set = set(alloc_nodes) | {root_node}
-            for _ in range(6):
-                leaves = [
-                    u
-                    for u in sorted(sh_set - {root_node}, key=int, reverse=True)
-                    if u not in js_cur and sum(1 for nb in tg.adj.get(u, ()) if nb in sh_set) == 1
-                ]
-                pick = leaves[0]
-                sh_set.remove(pick)
-                ws2_nodes.append(pick)
-            ws2_nodes.sort(key=int)
-        if ws1_nodes_override is not None:
-            ws1_nodes = sorted(ws1_nodes_override, key=int)
-        elif bp.key == "master_at_arms_blood_sand_sword":
-            cand_ws1 = sorted(MAA_WS1_RUIN_6, key=int)
-            if not (set(cand_ws1) & set(alloc_nodes)):
-                ws1_nodes = cand_ws1
+    # An unsplit candidate uses the same tree on both weapons. The search
+    # supplies explicit branches when comparing specialized weapon sets.
+    ws2_nodes = sorted(ws2_nodes_override or (), key=int)
+    ws1_nodes = sorted(ws1_nodes_override or (), key=int)
     use_ws1_ruin = bool(ws1_nodes) and (not bp.boss_all_ws2)
-    ws1_full_nodes = sorted((set(alloc_nodes) - set(ws2_nodes)) | set(ws1_nodes), key=int) if ws1_nodes else alloc_nodes
+    ws1_full_nodes = sorted((set(alloc_nodes) - set(ws2_nodes)) | set(ws1_nodes), key=int)
     alloc_all_ws2 = sorted(set(alloc_nodes) | set(disc_list), key=int)
     alloc_all_ws1 = sorted(set(ws1_full_nodes) | set(disc_list), key=int)
 
@@ -2392,7 +2369,11 @@ def simulate_v3_build_tier(
             raise ValueError(
                 f"{bp.key} ({tier_norm}): Set I exclusive node(s) already present in shared tree: {ws1_in_shared}"
             )
-        max_ws_pts = M.CAMPAIGN_QUEST_PASSIVES
+        # Manifold Master converts six regular points to weapon points.
+        # tree-1.0.0.json:116262-116274. The overall per-set budget stays unchanged.
+        max_ws_pts = M.CAMPAIGN_QUEST_PASSIVES + sum(
+            int(RAW_NODES[n].get("weaponPassivePointsGranted", 0)) for n in asc_set_init
+        )
         if len(ws2_nodes) > max_ws_pts:
             raise ValueError(
                 f"{bp.key} ({tier_norm}): Set II weapon-set point cap exceeded ({len(ws2_nodes)} > {max_ws_pts})"
@@ -2445,7 +2426,9 @@ def simulate_v3_build_tier(
     jwl_extra_ws1: dict[str, float] = {}
     prism_bonuses: dict[str, int] = {}
     active_keystones: set[str] = {geom.keystone_nid_to_name[n] for n in alloc_all_ws2 if n in geom.keystones}
-    if has_blood_magic:
+    if not gear_blood_magic and ("51749" in alloc_all_ws2) != ("51749" in alloc_all_ws1):
+        raise ValueError("Blood Magic differs between weapon sets; cannot replay a single sustain model")
+    if gear_blood_magic:
         active_keystones.add("Blood Magic")
 
     fc_dmg_m = fc_def_m = fc_life_m = fc_mana_m = fc_ms_m = fc_spirit_m = 1.0
@@ -2545,8 +2528,7 @@ def simulate_v3_build_tier(
                         if tnid in teval2.small_nodes and not geom.is_attribute_passive(tnid):
                             tl_travel_ratio_ws2[tnid] = tl_travel_ratio_ws2.get(tnid, 0.0) + s_ratio
 
-    if ("Blood Magic" in active_keystones) or ("51749" in alloc_all_ws2):
-        has_blood_magic = True
+    has_blood_magic = "Blood Magic" in active_keystones or "51749" in alloc_all_ws2
 
     # 3. Deterministic travel attribute allocation (incl. Maraketh Artefacts +15% Strength!)
     maraketh_pct_str = 15.0 if eff_maraketh_artefacts else 0.0

@@ -1593,3 +1593,21 @@ def test_complete_passive_search_includes_alternate_parents_and_weak_early_choic
     assert actual.feasible_paths == len(paths)
     assert actual.indices == (1, 1, 1)
     assert actual.score == max(sum(scores[i][j] for i, j in enumerate(p)) for p in paths)
+
+
+def test_recombined_swaps_preserve_size_and_respec_identity():
+    # 4 and 5 both replace 1. Combining those two would overspend a
+    # passive. Only the exchange of 2 for 6 can accompany either one.
+    layer = [frozenset(x) for x in ("123", "423", "523", "163")]
+    tokens = {v: 1 << i for i, v in enumerate("123456")}
+
+    def encode(nodes):
+        return sum(tokens[n] for n in nodes)
+
+    masks = {(1, row): encode(row) for row in layer}
+    candidates = topt.recombine_exchanges(
+        [layer], [[1.0, 3.0, 2.0, 4.0]], masks, lambda stage, nodes: "3" in nodes, per_stage=2
+    )
+    assert set(candidates) == {(1, frozenset("463")), (1, frozenset("563"))}
+    for stage, row in candidates:
+        assert masks[stage, row] == encode(row)

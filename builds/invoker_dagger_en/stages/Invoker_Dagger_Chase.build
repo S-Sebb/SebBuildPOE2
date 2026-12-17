@@ -1,8 +1,8 @@
 {
   "name": "Chase - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2ebf9",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ice + Elemental Expression + Elemental Conflux.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv98 Chase Endgame (Late -> Chase: 44 passive removals). Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace. Bind Shadow Assault to Weapon Set II with locked Dual Hexed Blades for Rigwald's Ferocity. Cap Wind Dancer Lv12 (82 Dex). Prioritize defense jewels before pure DPS jewels.",
+  "link": "https://poe.ninja/poe2/pob/2ec9e",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ice + Elemental Expression + Elemental Conflux.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv98 Chase Endgame (Late -> Chase: 43 passive removals + 2 ascendancy swaps). Ascendancy: I am the Blizzard (+15% Extra Cold) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace. Bind Shadow Assault to Weapon Set II with locked Dual Crescent Daggers for Rigwald's Ferocity. Cap Wind Dancer Lv12 (82 Dex). Prioritize defense jewels before pure DPS jewels.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -28,7 +28,7 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "shock19",
+      "id": "chill_and_freeze2",
       "level_interval": [
         1,
         100
@@ -76,7 +76,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "monkchakra1",
@@ -87,13 +87,6 @@
     },
     {
       "id": "shadow_stealth4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals89",
       "level_interval": [
         1,
         100
@@ -177,7 +170,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity48",
@@ -185,7 +178,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity42",
@@ -215,7 +208,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity47",
@@ -320,6 +313,13 @@
       ]
     },
     {
+      "id": "chill_and_freeze1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "evasion_and_energy_shield26",
       "level_interval": [
         1,
@@ -334,13 +334,6 @@
       ],
       "unique_name": "Prism of Belief",
       "additional_text": "<orange>{UNIQUE JEWEL:} Prism of Belief (Diamond)\n+3 to Level of all Shadow Assault Skills\nCorrupted"
-    },
-    {
-      "id": "shock20",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "criticals23",
@@ -387,7 +380,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "shock12",
+      "id": "chill_and_freeze3",
       "level_interval": [
         1,
         100
@@ -482,6 +475,14 @@
       ]
     },
     {
+      "id": "intelligence78",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "attack_speed11",
       "level_interval": [
         1,
@@ -541,6 +542,13 @@
       ]
     },
     {
+      "id": "criticals10",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack45",
       "level_interval": [
         1,
@@ -561,6 +569,13 @@
         100
       ],
       "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased maximum Energy Shield\n11% increased Elemental Damage\n16% increased Critical Damage Bonus"
+    },
+    {
+      "id": "criticals17",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack41__",
@@ -585,13 +600,6 @@
     },
     {
       "id": "attack_speed36",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shock21",
       "level_interval": [
         1,
         100
@@ -678,6 +686,13 @@
       ]
     },
     {
+      "id": "chill_and_freeze8",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity50",
       "level_interval": [
         1,
@@ -728,13 +743,6 @@
       ]
     },
     {
-      "id": "cold29",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "accuracy30",
       "level_interval": [
         1,
@@ -764,21 +772,7 @@
       ]
     },
     {
-      "id": "shock8",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals12",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shock7",
       "level_interval": [
         1,
         100
@@ -815,6 +809,14 @@
     },
     {
       "id": "dexterity9",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "intelligence77",
       "level_interval": [
         1,
         100
@@ -893,14 +895,14 @@
       ]
     },
     {
-      "id": "AscendancyMonk2Small3",
+      "id": "AscendancyMonk2Small4",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Notable3",
+      "id": "AscendancyMonk2Notable4",
       "level_interval": [
         1,
         100
@@ -956,7 +958,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL (Lv21 / 20% Quality):} Triple-Ele Hexed Blades (17.5% base crit) + Sunder my Enemies + Elemental Expression. Weapon-Lock Daggers onto Set II for Rigwald's Ferocity.",
+      "additional_text": "<orange>{BOSS SKILL (Lv21 / 20% Quality):} Physical + Cold Crescent Daggers + Sunder my Enemies + Elemental Expression. Weapon-Lock Daggers onto Set II for Rigwald's Ferocity.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -980,7 +982,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemIceBiteTwo",
           "level_interval": [
             1,
             100
@@ -1001,10 +1003,17 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (5 Supports, 20% Quality):} Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); zero weapon or gem swaps.",
+      "additional_text": "<green>{AREA CLEAR (5 Supports, 20% Quality):} Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); zero weapon or gem swaps. Ambush converts physical damage to cold and adds 100% increased freeze buildup. Embitter turns extra damage into cold. Freeze adds 50% more buildup. Non-crits may miss the freeze. Keep striking with Blade while Shroud recharges. Grasp of Darkness also explodes on death without a freeze.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
           "level_interval": [
             1,
             100
@@ -1019,13 +1028,6 @@
         },
         {
           "id": "Metadata/Items/Gem/SupportGemEmbitter",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100
@@ -1392,7 +1394,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Main Hand (Set II):} Tempest Fang (Hexed Blade, Req Lv67): Augments: Saqawal's Rune of the Sky | Adds 84 to 128 Fire Damage | Adds 10 to 224 Lightning Damage | Adds 68 to 104 Cold Damage | +4 to Level of all Melee Skills | 25% increased Attack Speed | 55% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Main Hand (Set II):} Lunar Fang (Crescent Dagger, Req Lv79): Ambushing Strikes are Lunaris Boosted | Augments: Saqawal's Rune of the Sky | 175% increased Physical Damage | Adds 30 to 51 Physical Damage | Adds 68 to 104 Cold Damage | +4 to Level of all Melee Skills | 25% increased Attack Speed | 55% increased Critical Hit Chance"
     },
     {
       "inventory_id": "Weapon2",
@@ -1402,7 +1404,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Off-Hand (Set II):} Glacier Edge (Hexed Blade, Req Lv67): Augments: Jiquani's Soul Core of Severing | Adds 84 to 128 Fire Damage | Adds 10 to 224 Lightning Damage | Adds 68 to 104 Cold Damage | +4 to Level of all Melee Skills | 25% increased Attack Speed | 55% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Off-Hand (Set II):} Shadow Edge (Crescent Dagger, Req Lv79): Ambushing Strikes are Lunaris Boosted | Augments: Jiquani's Soul Core of Severing | 175% increased Physical Damage | Adds 30 to 51 Physical Damage | Adds 68 to 104 Cold Damage | +4 to Level of all Melee Skills | 25% increased Attack Speed | 55% increased Critical Hit Chance"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1482,7 +1484,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Belt:} Mageblood (Utility Belt, Req Lv55): 20% of Flask Recovery applied Instantly | Has 2 Charm Slots | All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have | Mageblood Legacy (Diamond): 105% increased Critical Hit Chance | Mageblood Legacy (Quicksilver): 42% increased Movement Speed | Mageblood Legacy (Bismuth): +63% to all Elemental Resistances",
+      "additional_text": "<rgb(110, 195, 255)>{Belt:} Mageblood (Utility Belt, Req Lv55): 20% of Flask Recovery applied Instantly | Four Legacies to buy: Diamond, Diamond, Quicksilver, Bismuth | Has 2 Charm Slots | All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have | Mageblood Legacy (Diamond): 105% increased Critical Hit Chance | Mageblood Legacy (Quicksilver): 42% increased Movement Speed | Mageblood Legacy (Bismuth): +63% to all Elemental Resistances",
       "unique_name": "Mageblood"
     },
     {

@@ -966,7 +966,7 @@ def stage_skill_bar(
     global_res_eff = float(res_spirit.get("global_inc_res_eff_pct", 0.0))
     wb_raw = str((res_stage or {}).get("weapon_base") or "Honed Dagger")
     w_style_raw = str((res_stage or {}).get("weapon_style") or res_vcfg.get("weapon_style") or "triple_ele")
-    style_lbl = "Phys-Leech" if w_style_raw == "phys" else "Triple-Ele"
+    style_lbl = "Physical + Cold" if w_style_raw == "phys" else "Triple-Ele"
     wb_plural = {
         "Hexed Blade": "Hexed Blades (17.5% base crit)",
         "Honed Dagger": "Honed Daggers (1.90 APS)",
@@ -1042,6 +1042,14 @@ def stage_skill_bar(
         if bon_has_mom
         else ""
     )
+    freeze_note = ""
+    if wb_raw == "Crescent Dagger" and "Embitter" in bon_sups_v and "Freeze" in bon_sups_v:
+        freeze_note = (
+            " Ambush converts physical damage to cold and adds 100% increased freeze buildup."
+            " Embitter turns extra damage into cold. Freeze adds 50% more buildup."
+            " Non-crits may miss the freeze. Keep striking with Blade while Shroud recharges."
+            " Grasp of Darkness also explodes on death without a freeze."
+        )
     grim_sups_bar = bar_cfg["grim_sups"]
     conflux_sups_bar = bar_cfg.get("conflux_sups") or []
     note_by_skill: dict[str, str] = {
@@ -1049,7 +1057,7 @@ def stage_skill_bar(
         "Blade of Night": (
             f"<green>{{AREA CLEAR ({len(bar_cfg['bon_sups'])} Supports, {bon_q_show}% Quality):}} "
             f"Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); "
-            f"zero weapon or gem swaps.{bon_mom_note}"
+            f"zero weapon or gem swaps.{bon_mom_note}{freeze_note}"
         ),
         "Unbound Avatar": f"<orange>{{ASCENDANCY BURST (0% Quality, {unb_dur_stage:.2f}s dur):}} Pop once Unbound Fury is charged (ideally into Eclipse) for +50% more Ele Damage on ALL Shade Dashes!",
         "Elemental Expression": f"<orange>{{TRIGGERED ATTACK (Ascendancy Tree Grant — {ee_q_show}% Quality, 0.25s base CD):}} Triggers Fiery Explosion / Arcing Bolt / Icy Wave on Melee Critical Hits using full 5-type weapon + global flat damage.",
@@ -1161,6 +1169,8 @@ def stage_description(
             if has_bon_camp
             else "Shadow Assault (Ambush from Stealth; normal combo when Shroud is on cooldown)"
         )
+        if camp_herald == "Herald of Ice" and (campaign_meta or {}).get("dagger_base") == "Moon Dagger":
+            clear_skill_camp += " (Moon Dagger converts physical damage to cold on Ambush only)"
         whisp_step = " -> Whispers of the Damned" if has_whisp_camp else ""
         asc_camp_set = {str(n) for n in (asc_nodes or ())}
         asc_camp_str = " + ".join(_describe_selected_ascendancy(asc_camp_set)) if asc_camp_set else ""
@@ -1367,7 +1377,7 @@ def stage_description(
     chase_rig_note = (
         f"Bind Shadow Assault to Weapon Set II with locked Dual {chase_wb}s for Rigwald's Ferocity."
         if "Rigwald's Ferocity" in chase_sups_list
-        else f"Dual Triple-Ele {chase_wb}s ({chase_shades} max Shades)."
+        else f"Dual {chase_wb}s ({chase_shades} max Shades)."
     )
     return (
         f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
@@ -1532,6 +1542,8 @@ def stage_gear_slots(
             lines.append(f"Anoint: {it.anoint_name}")
         if it.augments:
             lines.append(f"Augments: {', '.join(it.augments)}")
+        if it.name == "Mageblood" and (match := re.search(r"Mageblood \(([^;]+);", it.notes or "")):
+            lines.append(f"Four Legacies to buy: {match[1]}")
         lines.extend(it.all_explicit_lines())
         if it.slot == "Offhand1":
             inv_id, sx = "Weapon1", 1
@@ -2212,9 +2224,10 @@ def generate_pob2_xml(
     chase_asc_str = " + ".join(_describe_selected_ascendancy(chase_asc_set))
     amulet_note = "Hinekora's Sight Inevitable Crits" if co.get("inev_crit", True) else "Solar Amulet"
     chase_wb_xml = str(res_chase.get("weapon_base") or "Honed Dagger")
+    chase_style_xml = "Physical + Cold" if res_chase.get("weapon_style") == "phys" else "Triple-Ele"
     notes = (
         f"PoE2 1.0 Invoker Dagger v{ver} (Zero Expedition Boons, -45% net Ele Res, Early Lv75 / Mid Lv85 / "
-        f"Late Lv95 / Chase Lv98; {pool_summary}, median 75% Lavianga roll OOM=0; Triple-Ele {chase_wb_xml}s "
+        f"Late Lv95 / Chase Lv98; {pool_summary}, median 75% Lavianga roll OOM=0; {chase_style_xml} {chase_wb_xml}s "
         f"+ {amulet_note}; Ascendancy: {chase_asc_str}). "
         "All 10 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1."
     )
@@ -2722,9 +2735,6 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
 
     for s in range(1, 11):
         verify_connected(stages_nodes[s])
-        nset = set(stages_nodes[s]) | {v10.START_ID}
-        edges = sum(1 for u in nset for v in v10.ADJ.get(u, ()) if v in nset and int(u) < int(v))
-        assert edges - len(nset) + 1 == 0, f"Stage {s} tree has cycle(s)!"
         dead, cycles, empty = opt.audit_attribute_node_bloat(stages_nodes[s])
         if dead or cycles or empty:
             raise ValueError(f"Stage {s} has unfinished or redundant travel: {dead=}, {cycles=}, {empty=}")
@@ -2757,6 +2767,12 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             camp6_asc_nodes=camp6_asc_for_plan,
         )
     )
+
+    for stage in range(1, 7):
+        if not opt.replay_campaign_clear(
+            stage, camp_stage_meta[str(stage)], stages_nodes[stage], travel_maps[stage], karui_by_stage[7]
+        ):
+            raise ValueError(f"Act {stage} failed sustain or pack clear on its exported travel map")
 
     # Validate global PoE2 1.0 stage progression & respec policy via core.validators
     stage_canon = {
@@ -2865,6 +2881,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             bon_quality=kw["bon_quality"],
         )
         assert_endgame_defense_floor(tier_k, rr)
+        if not opt.passes_endgame_ascendancy_policy(rr) or not opt.passes_flashy_herald_gate(rr):
+            raise ValueError(f"{tier_k} failed the Invoker ascendancy or Herald check on the exported travel map")
         assert (
             rr is not None
             and rr["sustain"]["sustain_ok"]

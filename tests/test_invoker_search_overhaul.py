@@ -247,9 +247,22 @@ def test_sa_elemental_confluence_does_not_leak_to_ee():
     assert ee_dps_yes < ee_dps_no * 1.05
 
 
+def _early_combat_fixture() -> list[str]:
+    """Hold mana and damage breakpoints fixed as the automatic seed search evolves."""
+    ids = (
+        "144 535 2254 3640 4157 4203 4346 4519 4552 5207 8975 9642 10364 11604 12253 12611 13724 14262 14267 "
+        "14658 14666 14715 14725 15343 15671 15775 16387 16705 17088 17101 17215 17248 17668 17724 20677 "
+        "20916 21336 21380 21746 23915 24647 25362 25809 25971 26034 26598 27910 28963 29306 30555 30808 "
+        "31683 31765 31840 32701 34168 34233 34324 34621 36479 36778 36931 37691 38676 41017 41529 42379 "
+        "42736 42750 42805 43691 43877 45012 46782 47895 49220 49356 50635 51741 53150 53698 53779 53938 "
+        "53960 55342 56045 56453 56493 56838 57821 60239 60685 61196 61246 62984 63084 64213 64462 "
+    )
+    return ids.split()
+
+
 def test_ancestral_crescendo_unlocks_rakiata_flow_on_empowered_boss_strikes():
     """Ancestral Crescendo empowers player Final Strikes so Rakiata's Flow inverts boss Ele Res."""
-    nodes = list(_sample_early_tree())
+    nodes = _early_combat_fixture()
     late_sup = opt.DEFAULT_SUP_BY_TIER["late"]
     no_sunder_asc = {
         "use_blizzard": True,
@@ -368,7 +381,7 @@ def test_base_accuracy_and_priority1_item_support_rules():
 
 def test_zero_socket_jewel_opt_and_individual_campaign_stages():
     """0-socket trees must optimize cleanly, and Acts 1-6 must optimize individually with 0 respec and 0 bloat."""
-    nodes = list(_sample_early_tree())
+    nodes = _early_combat_fixture()
     # Build a true 0-socket Early node set via the optimizer's own 0-socket seed builder (independent of results JSON!)
     early_cfg_0 = {
         "tier": "early",
@@ -3100,10 +3113,13 @@ def test_invoker_campaign_herald_bon_as_and_spirit_polish_regressions() -> None:
     assert "bon_as_inc = as_inc_base_clear + bon_rapid_inc" in sim_src
     assert "bon_as_inc = as_inc_shroud_clear" not in sim_src
 
-    # 3. Herald of Ash 20% overkill gate + elapsed ignite ticks (no instant 0.80x burst in campaign sim)
-    assert 'dead_e["overkill"] >= 0.20 * dead_e["max_hp"]' in sim_src
-    assert 'hoa_ignite_dps = 0.20 * dead_e["overkill"] * camp_hoa_overkill_frac' in sim_src
-    assert '_e["killed_by"] = "ignite"' in sim_src
+    # 3. Ignite only damages during elapsed time. Simultaneous overkills do not stack.
+    from sebbuild_poe2.core.mechanics import ignite_damage_over_interval
+
+    burns = [(0.0, 1000.0), (0.0, 800.0), (2.0, 500.0)]
+    assert ignite_damage_over_interval(burns, 0, 0) == 0
+    assert ignite_damage_over_interval(burns, 0, 0.25) == pytest.approx(50)
+    assert ignite_damage_over_interval(burns, 0, 8) == pytest.approx(1200)
 
     # 4. Campaign Herald of Ice / Thunder use exact Lv4-20 tables at real exported gem level
     assert gm.max_legal_gem_lv("Herald of Ice", 44, 50, 80, 80, cap_override=20) == 11
@@ -3232,6 +3248,8 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
             "use_shroud_second_wind2": sm.get("use_shroud_second_wind2"),
             "enforce_sustain": True,
         }
+        # Isolate the dead-Herald case even when the shipped dagger can freeze.
+        kw["bon_supports"] = [*sm["bon_supports"][:-1], "Elemental Focus"]
         r_wd_gd = v7sim.eval_campaign_stage_build(
             act,
             v8["campaign_nodes"][str(act)],
@@ -3368,18 +3386,18 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
         travel_map=ch.get("travel_map"),
         detailed=True,
     )
-    r_ib_0 = opt._eval_endgame_record_on_tmap(
+    r_control = opt._eval_endgame_record_on_tmap(
         {
             **ch,
-            "bon_supports_override": [*base_4, "Ice Bite II"],
-            "bon_supports": [*base_4, "Ice Bite II"],
+            "bon_supports_override": base_4,
+            "bon_supports": base_4,
             "bon_quality": 20,
         },
         "chase",
         travel_map=ch.get("travel_map"),
         detailed=True,
     )
-    assert r_mom_0 is not None and r_ib_0 is not None
+    assert r_mom_0 is not None and r_control is not None
     ms_mom = r_mom_0["clearing"]["momentum_entry_sensitivity"]
     assert ms_mom["close_0m"]["momentum_procs_4packs_std"] == 0
     assert ms_mom["spaced_2_6m"]["momentum_procs_4packs_std"] == 4
@@ -3388,7 +3406,7 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
     )
     assert (
         ms_mom["close_0m"]["ambush_dmg_sample"]
-        == r_ib_0["clearing"]["momentum_entry_sensitivity"]["close_0m"]["ambush_dmg_sample"]
+        == r_control["clearing"]["momentum_entry_sensitivity"]["close_0m"]["ambush_dmg_sample"]
     )
     # Chase winner picks Embitter over Elemental Focus & Momentum (no dead Herald of Ice, real shatters on 3x HP stress)
     assert "Embitter" in ch["bon_supports"]
@@ -3415,8 +3433,10 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
     from sebbuild_poe2.core import mechanics as _mech
 
     orig_life = _mech.MONSTER_LIFE_TABLE
+    orig_poise = _mech.MONSTER_POISE_THRESHOLD_TABLE
     try:
         _mech.MONSTER_LIFE_TABLE = tuple(x * 3 for x in orig_life)
+        _mech.MONSTER_POISE_THRESHOLD_TABLE = tuple(x * 3 for x in orig_poise)
         r_ch_3x = opt._eval_endgame_record_on_tmap(ch, "chase", travel_map=ch.get("travel_map"), detailed=True)
         r_ef_3x = opt._eval_endgame_record_on_tmap(
             {**ch, "bon_supports": [*base_4, "Elemental Focus"], "bon_supports_override": [*base_4, "Elemental Focus"]},
@@ -3426,6 +3446,7 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
         )
     finally:
         _mech.MONSTER_LIFE_TABLE = orig_life
+        _mech.MONSTER_POISE_THRESHOLD_TABLE = orig_poise
     assert r_ch_3x is not None and r_ef_3x is not None
     assert r_ch_3x["sustain"]["oom_events"] == 0
     assert r_ch_3x["clearing"]["clear_herald_dps"] > 0 and r_ch_3x["clearing"]["clear_packs_cleared_frac"] == 1.0
@@ -3479,3 +3500,53 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
     # 4. No Act 1-6 winner keeps dead Momentum at close_0m
     for act in range(1, 7):
         assert "Momentum" not in v8["campaign_stage_meta"][str(act)]["bon_supports"]
+
+
+def test_exported_invoker_clear_survives_freeze_threshold_stress():
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    maps = inv_b.plan_10stage_travel_maps_for_results(pack)
+    for i in range(1, 7):
+        rec = pack["campaign_stage_meta"][str(i)]
+        result = opt.replay_campaign_clear(
+            i, rec, pack["campaign_nodes"][str(i)], maps[i], pack["early"]["karui_lesson"]
+        )
+        assert result is not None
+        if rec["herald_mode"] == "ice":
+            assert result["tough_freeze_margin_packs"] == 4
+            for key in ("hp1_threshold2", "hp2_threshold2", "hp3_threshold3"):
+                assert result["freeze_stress"][key]["packs_with_non_rare_shatter"] == 4
+                assert result["freeze_stress"][key]["sustained"]
+            assert not opt.passes_campaign_flashy_herald_gate(dict(result, tough_freeze_margin_packs=3))
+    for i, tier in enumerate(("early", "mid", "late", "chase"), 7):
+        result = opt._eval_endgame_record_on_tmap(pack[tier], tier, maps[i])
+        assert opt.passes_endgame_ascendancy_policy(result) and opt.passes_endgame_acceptance(result, tier)
+        if result["herald_mode"] == "ice":
+            assert result["clear_freeze_margin_packs"] == 8
+            ambush = result["freeze_profile"]["ambush"]
+            assert ambush["cold_share"] >= ambush["required_cold_share_without_overkill"]
+            assert ambush["weak_crit_buildup_at_double_threshold"] >= 1.0
+            assert ambush["cold_per_hand"]["noncrit_min"] < ambush["cold_per_hand"]["crit_min"]
+            if ambush["cold_share"] == 1 and not result["offense"]["inev_crit"]:
+                probe = opt._eval_endgame_record_on_tmap(pack[tier], tier, maps[i], ambush_trials=8)
+                assert probe["score"] == result["score"]
+                cases = probe["freeze_profile"]["ambush_roll_sensitivity"]
+                for mode in ("independent", "shared"):
+                    for hp in (2, 3):
+                        worst = cases[f"hp{hp}_threshold{hp}_{mode}_min"]
+                        assert worst["grasp_or_ice_damage"] == worst["packs"] == 32
+                        assert worst["oom_events"] == 0
+                        assert 0 < worst["ice_damage"] <= worst["shatter"] <= worst["packs"]
+            stress = result["freeze_stress"]
+            for key in ("hp1_threshold2", "hp2_threshold2", "hp3_threshold3"):
+                assert stress[key]["packs_with_non_rare_shatter"] == 8
+                assert stress[key]["sustained"]
+                missing = {**stress, key: dict(stress[key], packs_with_non_rare_shatter=7)}
+                assert not opt.passes_flashy_herald_gate(dict(result, freeze_stress=missing))
+            for key in ("hp2_threshold2", "hp3_threshold3"):
+                assert stress[key]["packs_with_herald_damage"] == 8
+                assert stress[key]["damaging_ice_explosions"] >= 16
+            assert not opt.passes_flashy_herald_gate(dict(result, clear_freeze_margin_packs=7))
+        # A large aggregate count from just one layout cannot qualify either difficulty.
+        assert not opt.passes_flashy_herald_gate(
+            dict(result, clear_packs_with_herald_damage=4, clear_2x_packs_with_herald_damage=4)
+        )

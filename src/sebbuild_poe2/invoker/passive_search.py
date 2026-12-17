@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
+from itertools import combinations
 
+from sebbuild_poe2.core import progression
 from sebbuild_poe2.core import tree_opt_helpers as trees
-from sebbuild_poe2.invoker import builder, optimizer, sim
+from sebbuild_poe2.invoker import builder, items_base, optimizer, sim
 from sebbuild_poe2.invoker import sim_base as graph
 
 TIERS = ("early", "mid", "late", "chase")
@@ -48,48 +50,77 @@ def _proposals(current, required, pool, *, limit):
 def _replay(job):
     stage, rec, nodes, tmap, lesson = job
     if stage < 7:
-        kw = {
-            k: rec[k]
-            for k in (
-                "asc_nodes",
-                "sa_supports",
-                "bon_supports",
-                "dagger_base",
-                "weapon_style",
-                "amulet_base",
-                "accessory_profile",
-                "herald_mode",
-                "use_wind_dancer",
-                "use_ghost_dance",
-                "clarity_tier",
-                "use_shroud_second_wind2",
-            )
-        }
-        result = sim.eval_campaign_stage_build(
-            stage,
-            nodes,
-            travel_map=tmap,
-            karui_lesson=lesson,
-            use_whispers=rec["has_whispers"],
-            use_eclipse=rec["has_eclipse"],
-            clear_skill_mode="blade_of_night",
-            campaign_jewel_mod=tuple(rec["jewel_mod_stat"] or ("es_pct", 15.0)),
-            enforce_sustain=True,
-            **kw,
-        )
-        if (
-            result
-            and result["steady_no_flask_sustain_ok"]
-            and not (result["clear_packs_failed"] or result["clear_tough_pack_failed"])
-            and optimizer.passes_campaign_flashy_herald_gate(result)
-        ):
-            return result["score"]
-        return None
+        result = optimizer.replay_campaign_clear(stage, rec, nodes, tmap, lesson)
+        return result["score"] if result else None
     tier = TIERS[stage - 7]
-    result = optimizer._eval_endgame_record_on_tmap(rec, tier, tmap, detailed=False)
+    result = optimizer._eval_endgame_record_on_tmap(rec, tier, tmap, detailed=True)
     if not optimizer.passes_endgame_acceptance(result, tier):
         return None
     return float(result["score"])
+
+
+def search_campaign_links(pack: dict, *, workers: int = 4) -> None:
+    """Compete full Blade link sets and Heralds on the actual campaign route.
+
+    The sweep preserves the other skills, defenses, and travel attributes.
+    A winner must also preserve the actual planner's ten-stage attribute plan.
+    """
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    meta = pack["campaign_stage_meta"]
+    lesson = pack["early"]["karui_lesson"]
+    jobs = []
+    for n in range(1, 7):
+        row = meta[str(n)]
+        modes = ("none", "ice", "ash", "thunder") if n <= 2 else ("ice", "ash", "thunder")
+        options = sim.CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT[n]
+        candidates = [(row["herald_mode"], tuple(row["bon_supports"]))]
+        for links in combinations(options, len(row["bon_supports"])):
+            for mode in modes:
+                if mode in ("ice", "thunder") and "Elemental Focus" in links:
+                    continue
+                if mode == row["herald_mode"] and set(links) == set(row["bon_supports"]):
+                    continue
+                candidates.append((mode, links))
+        for mode, links in candidates:
+            weapons = [(row["dagger_base"], row["weapon_style"])]
+            if mode == "ice":
+                weapons.extend(
+                    (base, style)
+                    for base in items_base.CAMPAIGN_DAGGER_OPTIONS_BY_ACT[n]
+                    for style in ("phys", "ele")
+                    if (base, style) != weapons[0]
+                )
+            for base, style in weapons:
+                rec = dict(row, herald_mode=mode, bon_supports=list(links), dagger_base=base, weapon_style=style)
+                jobs.append((n, rec, pack["campaign_nodes"][str(n)], maps[n], lesson))
+    if workers > 1:
+        with ProcessPoolExecutor(max_workers=workers) as executor:
+            results = list(executor.map(_replay, jobs, chunksize=8))
+    else:
+        results = list(map(_replay, jobs))
+    for stage in range(1, 7):
+        candidates = [(sc, job[1]) for sc, job in zip(results, jobs) if job[0] == stage and sc is not None]
+        for score, row in sorted(candidates, key=lambda pair: (pair[1]["herald_mode"] == "ice", pair[0]), reverse=True):
+            trial = dict(pack, campaign_stage_meta={**meta, str(stage): row})
+            try:
+                if builder.plan_10stage_travel_maps_for_results(trial) != maps:
+                    continue
+            except (AssertionError, ValueError, RuntimeError):
+                continue
+            meta[str(stage)] = row
+            pack["search_evidence"].setdefault(f"act_{stage}", {})["clear_link_search"] = {
+                "replayed": sum(job[0] == stage for job in jobs),
+                "passed_on_input_map": len(candidates),
+                "qualified_ice": sum(r["herald_mode"] == "ice" for _, r in candidates),
+                "weapon": row["dagger_base"],
+                "style": row["weapon_style"],
+                "score": score,
+                "herald": row["herald_mode"],
+                "supports": row["bon_supports"],
+            }
+            break
+        else:
+            raise ValueError(f"No reliable clear configuration for Act {stage} on the settled route")
 
 
 def search_stage(
@@ -204,8 +235,368 @@ def search_stage(
     }
 
 
+def _screen_links(job):
+    tier, rec, tmap = job
+    result = optimizer._eval_endgame_record_on_tmap(rec, tier, tmap, detailed=False)
+    if optimizer.passes_endgame_acceptance(result, tier):
+        return result["score"]
+    return None
+
+
+def search_freeze_loadouts(pack: dict, tier: str, *, workers: int = 4) -> dict:
+    """Compete cold conversion, extra cold and buildup together on the settled tree.
+
+    The preliminary attribute plan is per weapon and style. Re-plan each
+    finalist including its actual links before the full simulation and budget
+    check. Earlier stages must remain valid on their original maps.
+    """
+    stage = 7 + TIERS.index(tier)
+    row = pack[tier]
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    utility = dict(row.get("utility_supports") or {})
+    if row.get("herald_mode") != "ice":
+        utility["herald_supports"] = ["Magnified Area II"]
+    slots = len(row["bon_supports"])
+    catalog = [
+        name
+        for name, spec in sim.BON_SUPPORT_CATALOG.items()
+        if tier in spec["tiers"] and name not in ("Magnified Area II", "Momentum", "Elemental Focus")
+    ]
+    options = [
+        ["Magnified Area II", *combo]
+        for combo in combinations(catalog, slots - 1)
+        if not {"Efficiency I", "Efficiency II"} <= set(combo) and ("Freeze" in combo or "Embitter" in combo)
+    ]
+    # Daggers.txt:109-114, Lunaris_Boosted.txt:39-56. Compare the existing
+    # base to the conversion base when available (requires character Lv79).
+    bases = [row["weapon_base"]]
+    if tier != "early" and "Crescent Dagger" not in bases:
+        bases.append("Crescent Dagger")
+    jobs = []
+    for base in bases:
+        for style in ("phys", "triple_ele"):
+            seed = dict(row, weapon_base=base, weapon_style=style, herald_mode="ice", utility_supports=utility)
+            try:
+                travel = builder.plan_10stage_travel_maps_for_results({**pack, tier: seed})[stage]
+            except (AssertionError, ValueError, RuntimeError):
+                continue
+            for links in options:
+                trial = dict(seed, bon_supports=links, bon_supports_override=links)
+                jobs.append((tier, trial, travel))
+            # A Strength support moved to Blade can be paid for by switching
+            # a damage link on Shadow Assault. Recheck the actual rune and
+            # ascendancy with that new split even when the old seed fails.
+            if stage >= 9:
+                for links in options:
+                    if not {"Freeze", "Embitter"} <= set(links):
+                        continue
+                    for support in links:
+                        if support not in row["supports_list"] or "Ice Bite II" in row["supports_list"]:
+                            continue
+                        sa = ["Ice Bite II" if x == support else x for x in row["supports_list"]]
+                        for asc in optimizer.EE_NO_UNBOUND_ASCENDANCIES:
+                            trial = dict(
+                                seed,
+                                bon_supports=links,
+                                bon_supports_override=links,
+                                supports_list=sa,
+                                sa_supports_override=sa,
+                                asc_nodes=asc["asc_nodes"],
+                                asc_overrides=asc["asc_overrides"],
+                                ascendancy_key=asc["key"],
+                            )
+                            jobs.append((tier, trial, travel))
+    if row.get("herald_mode") == "ice":
+        jobs.append((tier, dict(row), maps[stage]))
+    if workers > 1:
+        with ProcessPoolExecutor(max_workers=workers) as executor:
+            scores = list(executor.map(_screen_links, jobs, chunksize=6))
+    else:
+        scores = list(map(_screen_links, jobs))
+    passing = [(score, job[1]) for job, score in zip(jobs, scores) if score is not None]
+    finalists = 0
+    best = None
+    if row.get("herald_mode") == "ice":
+        current = optimizer._eval_endgame_record_on_tmap(row, tier, maps[stage])
+        if optimizer.passes_endgame_acceptance(current, tier):
+            best = dict(row)
+            optimizer._sync_endgame_record_metrics(best, current, tier, travel_map=maps[stage])
+    # Recheck the best links for each base/style against rune and ascendancy options.
+    seen = set()
+    expanded = []
+    for _, seed in sorted(passing, key=lambda item: -item[0]):
+        key = seed["weapon_base"], seed["weapon_style"]
+        if key in seen:
+            continue
+        seen.add(key)
+        for rune in dict.fromkeys((row["rune_profile"], *optimizer.CANDIDATE_RUNE_PROFILES)):
+            for asc in optimizer.EE_NO_UNBOUND_ASCENDANCIES:
+                if stage <= 8 and set(asc["asc_nodes"]) != set(row["asc_nodes"]):
+                    continue
+                trial = dict(
+                    seed,
+                    rune_profile=rune,
+                    ascendancy_key=asc["key"],
+                    asc_nodes=asc["asc_nodes"],
+                    asc_overrides=asc["asc_overrides"],
+                )
+                expanded.append(trial)
+
+    def replay(trial):
+        nonlocal best, finalists
+        try:
+            planned = builder.plan_10stage_travel_maps_for_results({**pack, tier: trial})
+        except (AssertionError, ValueError, RuntimeError):
+            return
+        if any(planned[i] != maps[i] for i in maps if i != stage):
+            return
+        finalists += 1
+        result = optimizer._eval_endgame_record_on_tmap(trial, tier, planned[stage])
+        if not optimizer.passes_endgame_acceptance(result, tier):
+            return
+        if best is not None and result["score"] <= best["score"]:
+            return
+        optimizer._sync_endgame_record_metrics(trial, result, tier, travel_map=planned[stage])
+        audit = builder.audit_stage_budget_from_record(tier, trial, travel_map=planned[stage], res_stage=result)
+        if audit["passes_whole_build_budget_gate"]:
+            best = trial
+
+    for trial in expanded:
+        replay(trial)
+    for _, trial in sorted(passing, key=lambda item: -item[0])[:12]:
+        replay(trial)
+    if best is not None:
+        pack[tier] = best
+    return {
+        "screened": len(jobs),
+        "screen_passed": len(passing),
+        "detailed_replays": finalists,
+        "adopted": best is not None,
+        "score": best["score"] if best else None,
+        "weapon": best["weapon_base"] if best else None,
+        "style": best["weapon_style"] if best else None,
+    }
+
+
+def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
+    """Find qualifying Blade/Herald links when a seed fails on its actual map."""
+    stage = TIERS.index(tier) + 7
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    row = pack[tier]
+    incumbent = optimizer._eval_endgame_record_on_tmap(row, tier, maps[stage])
+    if (
+        incumbent
+        and incumbent["clear_skill_mode"] == "blade_of_night"
+        and optimizer.passes_endgame_acceptance(incumbent, tier)
+    ):
+        return {"screened": 0, "retained": True}
+    catalog = [
+        name
+        for name, spec in sim.BON_SUPPORT_CATALOG.items()
+        if tier in spec["tiers"] and name not in ("Magnified Area II", "Momentum")
+    ]
+    slots = len(row.get("bon_supports") or ()) or (4 if stage <= 8 else 5)
+    jobs = []
+    for mode in ("ice", "ash", "thunder"):
+        utility = dict(row.get("utility_supports") or {})
+        if mode != row.get("herald_mode") or mode == "ash":
+            utility["herald_supports"] = ["Magnified Area II"]
+        for combo in combinations(catalog, slots - 1):
+            if {"Efficiency I", "Efficiency II"} <= set(combo):
+                continue
+            if mode != "ash" and "Elemental Focus" in combo:
+                continue
+            links = ["Magnified Area II", *combo]
+            trial = dict(
+                row,
+                herald_mode=mode,
+                utility_supports=utility,
+                clear_skill_mode="blade_of_night",
+                bon_supports=links,
+                bon_supports_override=links,
+            )
+            jobs.append((tier, trial, maps[stage]))
+    if workers > 1:
+        with ProcessPoolExecutor(max_workers=workers) as executor:
+            scores = list(executor.map(_screen_links, jobs, chunksize=8))
+    else:
+        scores = list(map(_screen_links, jobs))
+    passing = [(score, job[1]) for job, score in zip(jobs, scores) if score is not None]
+    for _, trial in sorted(passing, key=lambda pair: pair[0], reverse=True):
+        result = optimizer._eval_endgame_record_on_tmap(trial, tier, maps[stage])
+        if not optimizer.passes_endgame_acceptance(result, tier):
+            continue
+        optimizer._sync_endgame_record_metrics(trial, result, tier, travel_map=maps[stage])
+        audit = builder.audit_stage_budget_from_record(tier, trial, travel_map=maps[stage], res_stage=result)
+        if not audit["passes_whole_build_budget_gate"]:
+            continue
+        try:
+            if builder.plan_10stage_travel_maps_for_results({**pack, tier: trial}) != maps:
+                continue
+        except (AssertionError, ValueError, RuntimeError):
+            continue
+        pack[tier] = trial
+        return {"screened": len(jobs), "passed": len(passing), "retained": False, "score": result["score"]}
+    raise ValueError(f"No affordable, reliable Blade and Herald setup on the {tier} travel map")
+
+
+def _eval_branch(job):
+    tier, rec, ids, tmap = job
+    trial = dict(rec, jewel_base_nodes=ids, nodes=sorted(set(ids) | set(rec["disconnected_nodes"]), key=int))
+    result = optimizer._eval_endgame_record_on_tmap(trial, tier, tmap, detailed=False)
+    return optimizer._endgame_rank_key(result, tier)
+
+
+def search_branches(pack: dict, tier: str, *, workers: int = 4, width: int = 16, max_hops: int = 8) -> dict:
+    """Measure leaf losses, then exchange whole paths and replan the finalists.
+
+    Shortest routes and a beam of cuts generate proposals only. A replacement
+    must beat the incumbent in a detailed replay on the actual ten-stage plan.
+    No named notable is required. Equipped jewels keep their sockets here.
+    """
+    stage = 7 + TIERS.index(tier)
+    rec = pack[tier]
+    base = set(rec["jewel_base_nodes"])
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    root = graph.START_ID
+    granted = {rec.get("amulet_anoint")}
+    for jewel in rec.get("jewel_loadout", ()):
+        granted.update(jewel.get("notables", ()))
+    avoid = set(rec["disconnected_nodes"]) | (graph.JEWEL_NODES - base)
+    targets = set()
+    freeze = set()
+    for i, node in graph.EFF_NODES.items():
+        if i in base or i == root:
+            continue
+        if (
+            i not in graph.VALID
+            or node.get("isMastery")
+            or node.get("isKeystone")
+            or node.get("ascendancyName")
+            or node.get("name") in granted
+        ):
+            avoid.add(i)
+        elif node.get("isNotable"):
+            targets.add(i)
+        if rec.get("herald_mode") == "ice" and sim.V7_NODE_STATS.get(i, {}).get("freeze_buildup_inc", 0) > 0:
+            freeze.add(i)
+    targets -= avoid
+    freeze -= avoid
+    # Keep blocked nodes out of BFS so a valid alternative route can still be found.
+    adj = {i: set(nbs) - avoid for i, nbs in graph.ADJ.items() if i not in avoid}
+    protected = base & graph.JEWEL_NODES
+    leaves = sorted((i for i in base - protected if len(adj[i] & (base | {root})) == 1), key=int)
+
+    def screen(options):
+        jobs = [
+            (tier, rec, sorted(ids, key=int), {i: maps[stage].get(i, "int") for i in ids & graph.ATTR_NODES})
+            for ids in options
+        ]
+        if workers > 1 and len(jobs) > 8:
+            with ProcessPoolExecutor(max_workers=workers) as executor:
+                return list(executor.map(_eval_branch, jobs, chunksize=4))
+        return list(map(_eval_branch, jobs))
+
+    first, *trimmed = screen([base, *(base - {i} for i in leaves)])
+    weights = {i: optimizer._invoker_node_heuristic(i) for i in base}
+    for i, rank in zip(leaves, trimmed):
+        # Losing feasibility on a lone cut is expensive but not forbidden.
+        weights[i] = min(1e3, first[2] - rank[2]) + (100 if rank[:2] < first[:2] else 0)
+    options = {}
+    for ends, breadth in ((targets, width), (freeze, 8 * width)):
+        if not ends:
+            continue
+        for _, candidate in trees.branch_exchange_candidates(
+            base, root, adj, ends, weights, protected=protected, max_hops=max_hops, width=breadth
+        ):
+            key = frozenset(candidate)
+            if key not in options and not any(optimizer.audit_attribute_node_bloat(candidate)):
+                options[key] = None
+    ranks = screen(options)
+    initial = optimizer._eval_endgame_record_on_tmap(rec, tier, maps[stage], detailed=True)
+    best = optimizer._endgame_rank_key(initial, tier)
+    winner = rec
+    finalists = 0
+    replans = 0
+    passing = sum(rank[:2] == (1, 1) for rank in ranks)
+    for rank, nodes in sorted(zip(ranks, options), key=lambda pair: pair[0], reverse=True):
+        if finalists >= width or (best[:2] == (1, 1) and rank[:2] < (1, 1)):
+            break
+        ids = sorted(nodes, key=int)
+        trial = dict(rec, jewel_base_nodes=ids, nodes=sorted(nodes | set(rec["disconnected_nodes"]), key=int))
+        if stage == 7 and (
+            len(set(pack["campaign_nodes"]["6"]) - set(trial["nodes"])) > 10
+            or len(set(trial["nodes"]) - set(pack["mid"]["nodes"])) > 10
+        ):
+            continue
+        if stage == 8 and len(set(pack["early"]["nodes"]) - set(trial["nodes"])) > 10:
+            continue
+        changed = nodes ^ base
+        planned = maps
+        if changed & graph.ATTR_NODES or any(
+            graph.NODE_STATS[i].get(k) for i in changed for k in ("str", "dex", "int")
+        ):
+            try:
+                if replans >= width:
+                    continue
+                replans += 1
+                planned = builder.plan_10stage_travel_maps_for_results({**pack, tier: trial})
+            except (AssertionError, ValueError, RuntimeError):
+                continue
+            if any(planned[i] != maps[i] for i in maps if i != stage):
+                continue
+        if stage <= 8:
+            early, mid = (trial, pack["mid"]) if stage == 7 else (pack["early"], trial)
+            a6 = set(pack["campaign_nodes"]["6"])
+            flips = sum(planned[6][i] != planned[7][i] for i in a6 & set(early["nodes"]) & graph.ATTR_NODES)
+            asc = set(pack["campaign_stage_meta"]["6"]["asc_nodes"]) - set(early["asc_nodes"])
+            if len(a6 - set(early["nodes"])) + flips + len(asc) > 10:
+                continue
+            if (
+                optimizer._calc_early_to_mid_respec(
+                    early["jewel_base_nodes"],
+                    early["disconnected_nodes"],
+                    early["asc_nodes"],
+                    mid["jewel_base_nodes"],
+                    mid["disconnected_nodes"],
+                    mid["asc_nodes"],
+                    planned[7],
+                    planned[8],
+                )["total"]
+                > 10
+            ):
+                continue
+        finalists += 1
+        ev = optimizer._eval_endgame_record_on_tmap(trial, tier, planned[stage], detailed=True)
+        candidate_rank = optimizer._endgame_rank_key(ev, tier)
+        if candidate_rank > best and optimizer.passes_endgame_acceptance(ev, tier):
+            best = candidate_rank
+            trial["travel_map"] = planned[stage]
+            winner = trial
+    pack[tier] = winner
+    chosen = set(winner["jewel_base_nodes"])
+    return {
+        "width": width,
+        "max_hops": max_hops,
+        "leaf_probes": len(leaves),
+        "screened": len(options),
+        "screen_passed": passing,
+        "detailed_finalists": finalists,
+        "travel_replans": replans,
+        "score": best[2],
+        "added": sorted(chosen - base, key=int),
+        "removed": sorted(base - chosen, key=int),
+    }
+
+
 def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
     """Work backwards from Act 6, then forwards from Early. Replay winners in budget finalization."""
+    search_campaign_links(pack, workers=workers)
+    for tier in TIERS:
+        evidence = pack["search_evidence"].setdefault(tier, {})
+        evidence["freeze_loadouts"] = search_freeze_loadouts(pack, tier, workers=workers)
+        evidence["branch_search"] = search_branches(pack, tier, workers=workers, width=limit)
+        evidence["clear_recovery"] = recover_clear(pack, tier, workers=workers)
     for stage in (*range(6, 0, -1), 7, 8, 9, 10):
         nodes, evidence = search_stage(pack, stage, workers=workers, limit=limit, reroute=False)
         if stage <= 6:
@@ -295,12 +686,13 @@ def search_progression(
     *,
     workers: int = 4,
     max_changes: int | None = 1,
+    recombinations: int = 0,
     _cache: dict | None = None,
     travel_maps: dict[int, dict[str, str]] | None = None,
 ) -> tuple[list[list[str]], dict]:
     """Solve across all ten layers with gear, attribute choices and sockets fixed.
 
-    Unlike the routed screen this has no heuristic cutoff or parent selection.
+    Exact within the stated exchange radius. Optional additional multi-point combinations are sampled.
     The default searches all simultaneous single replacements. Increasing the
     radius expands the domain exponentially. None removes the distance bound.
     """
@@ -358,9 +750,7 @@ def search_progression(
         for nodes in trees.connected_allocations(
             root, graph.ADJ, base, domain, required=fixed, max_changes=max_changes
         ):
-            nset = set(nodes) | {root}
-            n_edges = sum(1 for u in nset for v in graph.ADJ.get(u, ()) if v in nset and int(u) < int(v))
-            if n_edges == len(nset) - 1 and not any(optimizer.audit_attribute_node_bloat(nodes)):
+            if not any(optimizer.audit_attribute_node_bloat(nodes)):
                 layer.append(nodes)
         layers.append(layer)
         evidence.append({"structural": len(layer)})
@@ -416,16 +806,55 @@ def search_progression(
         if score is not None:
             scores[job[0] - 1].append(score)
             passed[job[0] - 1].append(frozenset(job[2]))
+    extras = []
+    if (
+        recombinations
+        and max_changes == 1
+        and all(
+            layer and layer[0] == set(pack["campaign_nodes"][str(i)] if i <= 6 else rows[i - 1]["jewel_base_nodes"])
+            for i, layer in enumerate(passed, 1)
+        )
+    ):
+
+        def valid(stage, nodes):
+            return progression.verify_connected(nodes, root, graph.ADJ) and not any(
+                optimizer.audit_attribute_node_bloat(nodes)
+            )
+
+        for stage, nodes in trees.recombine_exchanges(passed, scores, masks, valid, per_stage=recombinations):
+            row = rows[stage - 1]
+            ids = sorted(nodes, key=int)
+            if stage >= 7:
+                row = dict(row, jewel_base_nodes=ids, nodes=sorted(nodes | set(row["disconnected_nodes"]), key=int))
+            extras.append((stage, row, ids, maps[stage], pack["early"]["karui_lesson"]))
+        if workers > 1:
+            with ProcessPoolExecutor(max_workers=workers) as executor:
+                results = list(executor.map(_replay, extras, chunksize=5))
+        else:
+            results = list(map(_replay, extras))
+        for job, score in zip(extras, results, strict=True):
+            if score is not None:
+                scores[job[0] - 1].append(score)
+                passed[job[0] - 1].append(frozenset(job[2]))
     path = trees.best_progression(scores, lambda stage, i, j: fits(stage, passed[stage - 1][i], passed[stage][j]))
     chosen = []
     for i, idx in enumerate(path.indices):
         nodes = passed[i][idx]
         chosen.append(sorted(nodes, key=int))
-        evidence[i].update(replayed=len(layers[i]), passed=len(passed[i]), score=round(scores[i][idx], 5))
+        best_sampled = max(scores[i])
+        evidence[i].update(
+            replayed=len(layers[i]) + sum(job[0] == i + 1 for job in extras),
+            passed=len(passed[i]),
+            score=round(scores[i][idx], 5),
+            best_sampled=best_sampled,
+            fraction_of_best_sampled_score=scores[i][idx] / best_sampled if best_sampled > 0 else None,
+        )
     return chosen, {
         "max_replacements": max_changes,
-        "new_simulations": len(pending),
-        "endgame_objective": "canonical simulator score (hard pool, EHP, sustain and flashy-clear gates)",
+        "new_simulations": len(pending) + len(extras),
+        "sampled_recombinations": len(extras),
+        "recombination_limit_per_stage": recombinations,
+        "endgame_objective": "detailed simulator score with pool, EHP, sustain and Herald checks",
         "fixed": "gear, gems, sockets, keystones, attribute passives, ascendancy",
         "feasible_paths": path.feasible_paths,
         "score": round(path.score, 5),
@@ -438,7 +867,9 @@ def polish_progression(pack: dict, *, workers: int = 4, travel_maps: dict[int, d
     history = []
     cache = {}
     while True:
-        chosen, evidence = search_progression(pack, workers=workers, _cache=cache, travel_maps=travel_maps)
+        chosen, evidence = search_progression(
+            pack, workers=workers, _cache=cache, travel_maps=travel_maps, recombinations=1400 if not history else 0
+        )
         changes = []
         for i, nodes in enumerate(chosen, 1):
             if i <= 6:
