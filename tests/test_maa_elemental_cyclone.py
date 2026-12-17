@@ -1074,3 +1074,29 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
         and "可選位移技能風切突刺" in chase_build
         and "多鍵進階姿態強化" in chase_build
     )
+
+
+def test_mapping_rage_waits_for_hits_and_stops_accelerating_at_cap():
+    from sebbuild_poe2.core.mechanics import melee_rage_window
+
+    # Four hits per second before the cap. One quarter second is too short to gain Rage twice.
+    first = melee_rage_window(0.125, 0, 0, 0, 10, 5, 4, 0.9, True)
+    assert first == pytest.approx((0, 0, 0, 1, 0.5, 0))
+    second = melee_rage_window(0.375, 0.125, first[0], first[1], 10, 5, 4, 0.9, True, first[4])
+    assert second == pytest.approx((5, 0.75, 10 / 3, 1, 0, 2))
+    # A fresh channel restarts the swing, but the cooldown persists through a setup cast.
+    short = melee_rage_window(0.1, 0.6, 5, second[1], 10, 5, 10, 0.9, True)
+    assert short[0] == 5
+    capped = melee_rage_window(0.5, 0.5, 5, second[1], 10, 5, 4, 0.9, True)
+    assert capped == pytest.approx((10, 1.25, 7.5, 0.95, 0.9, 1))
+
+
+def test_mapping_recovery_ignores_boss_set_life():
+    late, replay, *_ = _load_late_fixture()
+    # Unbending is allocated on set II only. Removing it lowers boss life, never mapping recovery.
+    assert "1352" in late["weapon_set_2_nodes"]
+    trimmed = {key: [v for v in late[key] if v != "1352"] for key in ("alloc_nodes", "weapon_set_2_nodes")}
+    other, *_ = O._replay_tier("late", dict(late, **trimmed))
+    assert other["defenses"]["life"] < replay["defenses"]["life"]
+    for key in ("clear_life", "clear_rec_s", "clear_cost_s"):
+        assert other["clearing"][key] == replay["clearing"][key]

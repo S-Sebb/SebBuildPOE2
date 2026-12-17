@@ -510,7 +510,7 @@ class MaaGearSpec:
     `core.special_variants` integration (`special_variants` tuple).
     """
 
-    helm_mode: str = "blood_price"  # "blood_price" | "rare_crit"
+    helm_mode: str = "blood_price"  # "blood_price" | "rare_crit" | "rare_crit_lightning"
     body_mode: str = "cloak_of_flame"  # "cloak_of_flame" | "rare_armour"
     amulet_mode: str = "hinekora"  # "hinekora" | "rare_melee_spirit" | "rare_melee_crit" | "beacon_of_azis"
     belt_mode: str = "rare_heavy"  # "rare_heavy" | "rare_heavy_armour_str" | "ryslatha" | "soul_tether" | "mageblood_speed_res" | "mageblood_crit_res" | "mageblood_crit_speed" | "mageblood_maxres_speed"
@@ -851,7 +851,8 @@ def build_maa_architecture_items(
                 ("Fecund", (172.0,)),
                 ("Girded", (90.0,)),
                 ("of Ruin", (34.0,)),
-                ("of the Ice", (40.0,)),
+                # Helmets_str.json, ilvl 71, +36–40%. This frees the glove socket on cold-heavy kits.
+                ("of the Lightning", (39.0,)) if spec.helm_mode == "rare_crit_lightning" else ("of the Ice", (40.0,)),
                 ("of Exile", (23.0,)),
             ]
         by_slot["Helm1"] = v2.build_rare(
