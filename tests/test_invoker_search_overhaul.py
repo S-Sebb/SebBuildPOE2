@@ -3099,3 +3099,196 @@ def test_invoker_campaign_herald_bon_as_and_spirit_polish_regressions() -> None:
                     f"{tk} {sk} falsely claimed 'fully allocated' with {free_sp} free Spirit: {reason}"
                 )
     assert int(v8["mid"].get("clarity_tier", 0)) == 2
+
+
+def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
+    """Regression guard: Shroud uses/CD persist across packs (paused in Stealth), Ambush-break reset & rotation parity."""
+    import json
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))
+    v8 = doc["v8_2_nested"]
+
+    # 1. Campaign Acts 1-6: Shroud uses/CD persist across packs; never-reset casts < 6 with 0 resets and 0 failed casts
+    for act in range(1, 7):
+        sm = v8["campaign_stage_meta"][str(act)]
+        sens = sm.get("shroud_reset_sensitivity") or {}
+        assert set(sens.keys()) == {"break_on_use", "non_ambush_only", "never"}
+        assert sens["never"]["shroud_resets"] == 0
+        assert sens["never"]["shroud_casts"] < 6, f"Act {act} never-reset still got 6 Shroud casts!"
+        assert sens["never"]["packs_failed"] == 0
+        assert sens["non_ambush_only"]["packs_failed"] == 0
+        assert (
+            sens["break_on_use"]["shroud_casts"]
+            >= sens["non_ambush_only"]["shroud_casts"]
+            >= sens["never"]["shroud_casts"]
+        )
+    # Direct live sim check on Act 1 (never vs break_on_use)
+    sm1 = v8["campaign_stage_meta"]["1"]
+    r_a1_never = v7sim.eval_campaign_stage_build(
+        1,
+        v8["campaign_nodes"]["1"],
+        sa_supports=sm1["sa_supports"],
+        bon_supports=sm1["bon_supports"],
+        travel_map=sm1["travel_map"],
+        herald_mode=sm1["herald_mode"],
+        shroud_reset_mode="never",
+        enforce_sustain=True,
+    )
+    assert r_a1_never is not None
+    assert r_a1_never["paid_casts"].get("shroud_clear", 0) < 6
+    assert r_a1_never["failed_casts"].get("shroud_clear", 0) == 0
+
+    # 2. Endgame Stages 7-10: Shroud uses/CD persist across packs; Chase 1-shot distinguishes break_on_use/non_ambush/never
+    for tk in ("early", "mid", "late", "chase"):
+        sens = v8[tk]["clearing"]["shroud_reset_sensitivity"]
+        assert set(sens.keys()) == {"break_on_use", "non_ambush_only", "never"}
+        assert sens["never"]["shroud_resets_4packs_std"] == 0
+        assert sens["never"]["shroud_casts_4packs_std"] < 4, f"{tk} never-reset still got 4 Shroud casts!"
+        assert all(sens[m]["sustain_ok"] for m in sens)
+    cs = v8["chase"]["clearing"]["shroud_reset_sensitivity"]
+    assert (
+        cs["break_on_use"]["shroud_casts_4packs_std"]
+        > cs["non_ambush_only"]["shroud_casts_4packs_std"]
+        > cs["never"]["shroud_casts_4packs_std"]
+    )
+
+    # 3. Rotation summary & guide parity with sim.py:5782,5887 (100 Glory, >=15 Darkness, hold Shroud at 75+ Glory)
+    for tk, fname in (
+        ("early", "Invoker_Dagger_Early_Endgame.build"),
+        ("mid", "Invoker_Dagger_Mid_Endgame.build"),
+        ("late", "Invoker_Dagger_Late_Endgame.build"),
+        ("chase", "Invoker_Dagger_Chase.build"),
+    ):
+        rs = v8[tk]["rotation_summary"]
+        assert "100 Glory" in rs["boss_opener"] and ">=15 Darkness" in rs["boss_opener"]
+        assert "Glory < 75" in rs["boss_recurring"] and "75+ Glory" in rs["boss_recurring"]
+        txt = (P.INVOKER_STAGES_DIR / fname).read_text(encoding="utf-8")
+        assert ">=15 Darkness" in txt and "Glory < 75" in txt and "75+ Glory" in txt
+    act5_txt = (P.INVOKER_STAGES_DIR / "Invoker_Dagger_Act_5.build").read_text(encoding="utf-8")
+    assert ">0 Darkness" in act5_txt and "CD pauses in Stealth" in act5_txt
+
+    # 4. Behavioral checks: campaign Spirit winners, Ash no-instant-burst, & unmodeled defensive tie-filler disclosure
+    for act in (3, 4):
+        sm = v8["campaign_stage_meta"][str(act)]
+        jm = sm.get("jewel_mod_stat")
+        kw = {
+            "asc_nodes": sm.get("asc_nodes"),
+            "sa_supports": sm["sa_supports"],
+            "bon_supports": sm["bon_supports"],
+            "travel_map": sm["travel_map"],
+            "campaign_jewel_mod": tuple(jm) if jm else ("es_pct", 15.0),
+            "dagger_base": sm["dagger_base"],
+            "weapon_style": sm["weapon_style"],
+            "amulet_base": sm["amulet_base"],
+            "accessory_profile": sm["accessory_profile"],
+            "use_whispers": sm["has_whispers"],
+            "use_eclipse": sm["has_eclipse"],
+            "use_shroud_second_wind2": sm.get("use_shroud_second_wind2"),
+            "enforce_sustain": True,
+        }
+        r_wd_gd = v7sim.eval_campaign_stage_build(
+            act,
+            v8["campaign_nodes"][str(act)],
+            herald_mode="none",
+            use_wind_dancer=True,
+            use_ghost_dance=True,
+            clarity_tier=0,
+            **kw,
+        )
+        r_wd_ice = v7sim.eval_campaign_stage_build(
+            act,
+            v8["campaign_nodes"][str(act)],
+            herald_mode="ice",
+            use_wind_dancer=True,
+            use_ghost_dance=False,
+            clarity_tier=0,
+            **kw,
+        )
+        assert r_wd_gd is not None and (r_wd_ice is None or r_wd_gd["score"] > r_wd_ice["score"])
+        # Also verify on an identical Str-sufficient travel map that WD+GD strictly beats WD+Ice
+        tmap_str = dict(sm["travel_map"])
+        if r_wd_ice is None:
+            for nid in sorted(v8["campaign_nodes"][str(act)], key=int):
+                if tmap_str.get(nid) == "int":
+                    tmap_str[nid] = "str"
+                    break
+        kw_same = {**kw, "travel_map": tmap_str}
+        r_gd_s = v7sim.eval_campaign_stage_build(
+            act,
+            v8["campaign_nodes"][str(act)],
+            herald_mode="none",
+            use_wind_dancer=True,
+            use_ghost_dance=True,
+            clarity_tier=0,
+            **kw_same,
+        )
+        r_ice_s = v7sim.eval_campaign_stage_build(
+            act,
+            v8["campaign_nodes"][str(act)],
+            herald_mode="ice",
+            use_wind_dancer=True,
+            use_ghost_dance=False,
+            clarity_tier=0,
+            **kw_same,
+        )
+        assert r_gd_s is not None and r_ice_s is not None and r_gd_s["score"] > r_ice_s["score"]
+    # Act 1 Wind Dancer > Ash on identical Str-sufficient travel map, and Ash gives no unearned instant burst over none
+    tmap_str1 = dict(sm1["travel_map"])
+    for nid in sorted(v8["campaign_nodes"]["1"], key=int):
+        if tmap_str1.get(nid) == "int":
+            tmap_str1[nid] = "str"
+            break
+    sm1_kw = {
+        "asc_nodes": sm1.get("asc_nodes"),
+        "sa_supports": sm1["sa_supports"],
+        "bon_supports": sm1["bon_supports"],
+        "travel_map": tmap_str1,
+        "dagger_base": sm1["dagger_base"],
+        "weapon_style": sm1["weapon_style"],
+        "amulet_base": sm1["amulet_base"],
+        "accessory_profile": sm1["accessory_profile"],
+        "use_whispers": sm1["has_whispers"],
+        "use_eclipse": sm1["has_eclipse"],
+    }
+    r_a1_wd = v7sim.eval_campaign_stage_build(
+        1,
+        v8["campaign_nodes"]["1"],
+        herald_mode="none",
+        use_wind_dancer=True,
+        use_ghost_dance=False,
+        clarity_tier=0,
+        **sm1_kw,
+    )
+    r_a1_ash = v7sim.eval_campaign_stage_build(
+        1,
+        v8["campaign_nodes"]["1"],
+        herald_mode="ash",
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+        clarity_tier=0,
+        **sm1_kw,
+    )
+    r_a1_none = v7sim.eval_campaign_stage_build(
+        1,
+        v8["campaign_nodes"]["1"],
+        herald_mode="none",
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+        clarity_tier=0,
+        **sm1_kw,
+    )
+    assert r_a1_wd is not None and r_a1_ash is not None and r_a1_none is not None
+    assert r_a1_wd["score"] > r_a1_ash["score"] and r_a1_ash["clear_dps"] == r_a1_none["clear_dps"]
+    # Act 5 & 6: Clarity II strictly beats 0-gain Herald of Ice on mana recovery at identical clear DPS
+    for act in (5, 6):
+        sm = v8["campaign_stage_meta"][str(act)]
+        assert (
+            sm["herald_mode"] == "none" and sm["use_wind_dancer"] and sm["use_ghost_dance"] and sm["clarity_tier"] == 2
+        )
+    # No unearned "Pack clear detonation" wording; Late discloses unmodeled defensive tie-fillers
+    for bp in P.INVOKER_STAGES_DIR.glob("*.build"):
+        assert "Pack clear detonation" not in bp.read_text(encoding="utf-8"), f"Stale detonation text in {bp}"
+    late_fillers = v8["search_evidence"]["late"]["utility_link_audit"].get("unmodeled_defensive_tie_fillers") or []
+    assert {f["support"] for f in late_fillers} == {"Warm Blooded", "Vitality I"}
+    late_txt = (P.INVOKER_STAGES_DIR / "Invoker_Dagger_Late_Endgame.build").read_text(encoding="utf-8")
+    assert "unmodeled" in late_txt.lower() and "Warm Blooded" in late_txt and "Vitality I" in late_txt

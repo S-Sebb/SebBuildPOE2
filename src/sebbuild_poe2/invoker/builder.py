@@ -601,16 +601,27 @@ def _describe_selected_ascendancy(asc_set: set[str]) -> list[str]:
     return [lbl for nid, lbl in _ASC_DISPLAY_LABELS if nid in asc_set]
 
 
-def _boss_rotation_for_asc(asc_set: set[str], *, sa_supports: Sequence[str] = ()) -> str:
-    """Derive endgame boss rotation string strictly from allocated ascendancy notables and SA supports."""
+def _boss_rotation_for_asc(
+    asc_set: set[str],
+    *,
+    sa_supports: Sequence[str] = (),
+    whispers_cast_mode: str = "eclipse_only",
+) -> str:
+    """Derive endgame boss rotation string strictly matching ``sim.py:5782,5887`` thresholds and SA supports."""
     has_cresc = any(s in ("Crescendo I", "Crescendo II") for s in sa_supports)
     combo_lbl = "4-strike combos (Crescendo)" if has_cresc else "3-strike combos"
     ee_part = "; Melee Crits trigger Elemental Expression on CD" if "52448" in asc_set else ""
     unb_part = " (pop Unbound Avatar once Fury is charged)" if "64031" in asc_set else ""
+    whisp_rec = (
+        " (plus Whispers on CD)" if whispers_cast_mode == "on_cooldown" else " (save Whispers for the Eclipse window)"
+    )
     return (
-        f"Charged Eclipse burst (100 Glory): Whispers of the Damned -> Eclipse{unb_part} -> hold Shadow Assault "
+        f"Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): "
+        f"Whispers of the Damned -> Eclipse{unb_part} -> hold Shadow Assault "
         f"(Ambush skips straight to Final Strike during Eclipse{ee_part}). "
-        f"Normal / Eclipse recharge: {combo_lbl} + Shroud on CD."
+        f"Normal / Eclipse recharge: {combo_lbl}{whisp_rec}; cast Shroud on CD while Glory < 75 "
+        f"(or when Darkness is within 2 of cap) — hold Shroud at 75+ Glory so you do not spend Darkness "
+        f"right before reaching 100 Glory (preserving >=15 Darkness for Eclipse)."
     )
 
 
@@ -1030,16 +1041,40 @@ def stage_skill_bar(
                 f"<orange>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (20% Quality + Uhtred's Exodus -> +3 Lv):}} 3 Darkness/s on Crit to recharge Eclipse Glory with +3 Gem Levels (+3% counted Darkness)."
                 if "Uhtred's Exodus" in grim_sups_bar
                 else f"<orange>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (20% Quality):}} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q"
-                + (f"; {', '.join(grim_sups_bar)})." if grim_sups_bar else ").")
+                + (
+                    f"; {', '.join(grim_sups_bar)}"
+                    + (
+                        " — unmodeled leftover-Spirit defensive tie-filler, not credited in sim EHP/score"
+                        if any(
+                            s in ("Warm Blooded", "Vitality I", "Cool Headed", "Herbalism I", "Cannibalism I")
+                            for s in grim_sups_bar
+                        )
+                        else ""
+                    )
+                    + ")."
+                    if grim_sups_bar
+                    else ")."
+                )
             )
         ),
         "Herald of Ice": (
             f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT ({len(bar_cfg['herald_sups'])} Supports):}} "
-            f"+45% Area Cold shatter bursts on Frozen enemy kills ({', '.join(bar_cfg['herald_sups'])}; Herald hits cannot self-freeze)."
+            f"+45% Area Cold shatter bursts on Frozen-enemy non-Herald Attack kills ({', '.join(bar_cfg['herald_sups'])}; conditional — no gain if enemies die unfrozen, Herald hits cannot self-freeze)."
         ),
-        "Herald of Thunder": f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT ({len(bar_cfg['herald_sups'])} Supports, 20% Quality = 5 bolts):}} Lightning bolts strike subsequent Attack targets after killing a Shocked enemy ({', '.join(bar_cfg['herald_sups'])}).",
-        "Herald of Ash": f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT (20% Quality):}} Overkill fire ignite bursts on pack kills.",
-        "Ghost Dance": f"<rgb(110, 195, 255)>{{{_sp_cost(30, bar_cfg['gd_sups'], inc_eff_add=20.0)} SPIRIT (20% Quality):}} Restores Energy Shield when hit ({', '.join(bar_cfg['gd_sups'])}).",
+        "Herald of Thunder": f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT ({len(bar_cfg['herald_sups'])} Supports, 20% Quality = 5 bolts):}} Conditional Lightning bolts strike subsequent Attack targets after killing a Shocked enemy ({', '.join(bar_cfg['herald_sups'])}; no gain if enemies die unshocked).",
+        "Herald of Ash": f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT (20% Quality):}} Conditional Fire Ignite on >=20% max-life Overkill by non-Herald Attack (no instant hit damage).",
+        "Ghost Dance": (
+            f"<rgb(110, 195, 255)>{{{_sp_cost(30, bar_cfg['gd_sups'], inc_eff_add=20.0)} SPIRIT (20% Quality):}} Restores Energy Shield when hit ({', '.join(bar_cfg['gd_sups'])}"
+            + (
+                "; defensive tie-filler unmodeled in sim EHP/score"
+                if any(
+                    s in ("Warm Blooded", "Vitality I", "Cool Headed", "Herbalism I", "Cannibalism I")
+                    for s in bar_cfg["gd_sups"]
+                )
+                else ""
+            )
+            + ")."
+        ),
         "Wind Dancer": f"<green>{{{_sp_cost(30, bar_cfg['wd_sups'])} SPIRIT — {wd_cap_txt}:}} Full 30% more Evasion at 3 stages at all gem levels ({', '.join(bar_cfg['wd_sups'])}).",
         "Cloak of Darkness": f"<rgb(110, 195, 255)>{{{_sp_cost(60, ['Prolonged Duration II'])} SPIRIT:}} Darkness Guard mitigation shield.",
         "Elemental Conflux": f"<orange>{{{_sp_cost(60, conflux_sups_bar)} SPIRIT (20% Quality, {', '.join(conflux_sups_bar) or 'no supports'}):}} +63-72% more damage with a randomly cycling Element (+21-24% expected Ele multiplier).",
@@ -1122,11 +1157,10 @@ def stage_description(
             )
         if stage == 4:
             ecl4_clear = " Glorious Carnage + Shroud refill Eclipse between packs." if has_ecl_camp else ""
-            w4_pre = "Whispers of the Damned -> " if has_whisp_camp else ""
             ecl4_boss = (
-                f"Empty-start / recharge: Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}. Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): {w4_pre}Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)."
+                f"Campaign boss (empty-start / recharge): {'cast Whispers off CD (if ready; does not break Stealth), ' if has_whisp_camp else ''}Shroud on CD (2 charges w/ Second Wind II; CD pauses in Stealth) -> Shadow Assault Ambush -> {combo_camp}. Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)."
                 if has_ecl_camp
-                else f"Shroud{whisp_step} -> Shadow Assault Ambush bursts ({combo_camp})."
+                else f"Shroud on CD (CD pauses in Stealth){whisp_step} -> Shadow Assault Ambush bursts ({combo_camp})."
             )
             asc4_note = f"\n\n<rgb(110, 195, 255)>{{Note:}} Act 4 Ascendancy: {asc_camp_str}." if asc_camp_str else ""
             return (
@@ -1136,11 +1170,10 @@ def stage_description(
             )
         if stage == 5:
             ecl5_clear = " Glorious Carnage + Shroud refill Eclipse between packs." if has_ecl_camp else ""
-            w5_pre = "Whispers of the Damned -> " if has_whisp_camp else ""
             ecl5_boss = (
-                f"Empty-start / recharge: Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}. Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): {w5_pre}Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike so Shades echo on every Final Strike)."
+                f"Campaign boss (empty-start / recharge): {'cast Whispers off CD (if ready; does not break Stealth), ' if has_whisp_camp else ''}Shroud on CD (2 charges w/ Second Wind II; CD pauses in Stealth) -> Shadow Assault Ambush -> {combo_camp}. Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)."
                 if has_ecl_camp
-                else f"Shroud{whisp_step} -> Shadow Assault Ambush ({combo_camp})."
+                else f"Shroud on CD (CD pauses in Stealth){whisp_step} -> Shadow Assault Ambush ({combo_camp})."
             )
             return (
                 "<rgb(255, 220, 110)>{Quest:} Cisterns Mysterious Vial (+5% Max Life) | Blighted Crypt Gemcrust Skull (+40 Spirit).\n\n"
@@ -1153,11 +1186,10 @@ def stage_description(
             if has_grim_camp
             else "Glorious Carnage + Shroud refill Eclipse Glory between packs (Grim Bargain joins in Early Endgame)."
         )
-        w6_pre = "Whispers of the Damned -> " if has_whisp_camp else ""
         ecl6_boss = (
-            f"Empty-start / recharge: Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}. Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): {w6_pre}Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). {glory6_note}"
+            f"Campaign boss (empty-start / recharge): {'cast Whispers off CD (if ready; does not break Stealth), ' if has_whisp_camp else ''}Shroud on CD (2 charges w/ Second Wind II; CD pauses in Stealth) -> Shadow Assault Ambush -> {combo_camp}. Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). {glory6_note}"
             if has_ecl_camp
-            else f"Shroud{whisp_step} -> Shadow Assault ({combo_camp})."
+            else f"Shroud on CD (CD pauses in Stealth){whisp_step} -> Shadow Assault ({combo_camp})."
         )
         return (
             f"<green>{{Clear:}} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
@@ -1216,7 +1248,8 @@ def stage_description(
             if _sk_fb in v7sim.V7_SUPPORT_PROFILES:
                 sa_sups_desc = list(v7sim.V7_SUPPORT_PROFILES[_sk_fb]["supports"])
 
-    boss_rot = _boss_rotation_for_asc(asc_set, sa_supports=sa_sups_desc)
+    whisp_mode_desc = str(((res_stage or {}).get("utility_supports") or {}).get("whispers_cast_mode") or "eclipse_only")
+    boss_rot = _boss_rotation_for_asc(asc_set, sa_supports=sa_sups_desc, whispers_cast_mode=whisp_mode_desc)
     wd_cap_note = f" Cap Wind Dancer Lv{WIND_DANCER_LEVEL_CAP} ({WIND_DANCER_REQ_DEX} Dex)." if use_wd_desc else ""
     clear_extras: list[str] = []
     if herald_name_desc:

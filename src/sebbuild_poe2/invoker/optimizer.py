@@ -6860,6 +6860,7 @@ def polish_stage_utility_and_herald_links(
         prefer_on_tie: bool = True,
         compare_herald_hit: bool = False,
         compare_ecl_buffer: bool = False,
+        unmodeled_tie_filler: bool = False,
     ) -> bool:
         nonlocal cur_rec, cur_res, cur_aud
         st_num_chk = {"early": 7, "mid": 8, "late": 9, "chase": 10}[t]
@@ -6956,6 +6957,9 @@ def polish_stage_utility_and_herald_links(
             }
             if compare_ecl_buffer:
                 entry["ecl_buffer_delta"] = round(new_ecl_buf - cur_ecl_buf, 2)
+            if unmodeled_tie_filler:
+                entry["unmodeled_defensive_tie_filler"] = True
+                entry["note"] = "Leftover-Spirit defensive tie-filler; effect is NOT modeled in simulator EHP/score."
             checked.append(entry)
             return True
         rej: dict[str, object] = {
@@ -7116,14 +7120,20 @@ def polish_stage_utility_and_herald_links(
                 compare_herald_hit=True,
             )
 
-    # 9. Leftover Spirit: test real defensive persistent buff supports on Ghost Dance (first) and Grim Bargain
+    # 9. Leftover Spirit: test defensive persistent buff supports (unmodeled in sim EHP/score; disclosed tie-fillers only)
     _def_buff_cands = ("warm_blooded", "vitality1", "cool_headed", "herbalism1", "cannibalism1")
     if (
         cur_res.get("use_ghost_dance")
         and str((cur_rec.get("utility_supports") or {}).get("gd_defensive_buff", "none")) == "none"
     ):
         for db_key in _def_buff_cands:
-            if _try_upgrade(f"gd_def_{db_key}", "Ghost Dance", {"gd_defensive_buff": db_key}, prefer_on_tie=True):
+            if _try_upgrade(
+                f"gd_def_{db_key}",
+                "Ghost Dance",
+                {"gd_defensive_buff": db_key},
+                prefer_on_tie=True,
+                unmodeled_tie_filler=True,
+            ):
                 break
     cur_gd_def = str((cur_rec.get("utility_supports") or {}).get("gd_defensive_buff", "none"))
     if str((cur_rec.get("utility_supports") or {}).get("grim_defensive_buff", "none")) == "none" and not bool(
@@ -7132,7 +7142,13 @@ def polish_stage_utility_and_herald_links(
         for db_key in _def_buff_cands:
             if db_key == cur_gd_def:
                 continue
-            if _try_upgrade(f"grim_def_{db_key}", "Grim Bargain", {"grim_defensive_buff": db_key}, prefer_on_tie=True):
+            if _try_upgrade(
+                f"grim_def_{db_key}",
+                "Grim Bargain",
+                {"grim_defensive_buff": db_key},
+                prefer_on_tie=True,
+                unmodeled_tie_filler=True,
+            ):
                 break
 
     # Build final exported skill bar & record concrete Priority-1 reasons for every skill with < 5 links
@@ -7235,12 +7251,20 @@ def polish_stage_utility_and_herald_links(
                 f"Checked against stage budget, Spirit, sustain, and attribute gates ({len(sups)}/5 links)."
             )
 
+    _def_filler_names = ("Warm Blooded", "Vitality I", "Cool Headed", "Herbalism I", "Cannibalism I")
+    unmodeled_fillers = [
+        {"skill": sk, "support": s, "note": "Leftover-Spirit defensive tie-filler; NOT modeled in simulator EHP/score."}
+        for sk, sups in final_links.items()
+        for s in sups
+        if s in _def_filler_names
+    ]
     _sync_endgame_record_metrics(cur_rec, cur_res, t, travel_map=travel_map)
     util_audit = {
         "tier": t,
         "final_skill_links": final_links,
         "upgrades_checked": checked,
         "unfilled_slot_reasons": unfilled_reasons,
+        "unmodeled_defensive_tie_fillers": unmodeled_fillers,
     }
     return cur_rec, cur_res, cur_aud, util_audit
 

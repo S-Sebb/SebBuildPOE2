@@ -8680,25 +8680,25 @@
       "1": {
         "stage": 1,
         "level": 16,
-        "score": 142.3534,
+        "score": 142.5647,
         "boss_dps": 1107,
         "clear_skill_mode": "blade_of_night",
         "clear_dps": 193,
         "clear_time_6packs_s": 24.54,
         "clear_earned_grasps": 30,
         "clear_packs_failed": 0,
-        "clear_tough_pack_dps": 361,
-        "clear_tough_pack_time_s": 29.77,
+        "clear_tough_pack_dps": 356,
+        "clear_tough_pack_time_s": 30.14,
         "clear_tough_pack_oom": 0,
         "clear_tough_pack_failed": 0,
-        "pool": 540,
-        "life": 446,
+        "pool": 530,
+        "life": 436,
         "es": 94,
-        "evasion": 138,
-        "mana": 232,
+        "evasion": 179,
+        "mana": 242,
         "sa_cost": 5.0,
         "bon_cost": 12.0,
-        "mana_rec_s": 13.2,
+        "mana_rec_s": 13.7,
         "mana_spend_s": 13.4,
         "boss_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
@@ -8706,7 +8706,7 @@
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "sustain_ratio": 0.985,
+        "sustain_ratio": 1.028,
         "sustain_ok": true,
         "paid_casts": {
           "shroud": 14,
@@ -8733,8 +8733,8 @@
         "weapon_style": "phys",
         "amulet_base": "Lunar Amulet",
         "accessory_profile": "flat_ele_dmg",
-        "herald_mode": "ash",
-        "use_wind_dancer": false,
+        "herald_mode": "none",
+        "use_wind_dancer": true,
         "use_ghost_dance": false,
         "clarity_tier": 0,
         "has_whispers": false,
@@ -8763,6 +8763,30 @@
           "clear_skill_mode": "blade_of_night",
           "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
           "clear_flask_finite_uses": 7,
+          "shroud_reset_mode": "break_on_use",
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 193,
+              "clear_time_6packs_s": 24.54,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 195,
+              "clear_time_6packs_s": 24.26,
+              "shroud_casts": 3,
+              "shroud_resets": 3,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 196,
+              "clear_time_6packs_s": 24.17,
+              "shroud_casts": 2,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
+          },
           "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
           "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -8776,17 +8800,17 @@
         "travel_map": {
           "4328": "int",
           "5702": "int",
-          "8569": "dex",
-          "8975": "str",
-          "11604": "int",
+          "8569": "str",
+          "8975": "dex",
+          "11604": "dex",
           "11672": "str",
           "12253": "int",
-          "13411": "str",
-          "16387": "int",
-          "17088": "dex",
+          "13411": "dex",
+          "16387": "dex",
+          "17088": "int",
           "17248": "dex",
           "24165": "int",
-          "24647": "dex",
+          "24647": "int",
           "24958": "dex",
           "25557": "int",
           "31950": "int",
@@ -8802,28 +8826,51 @@
           "51741": "int",
           "53960": "dex",
           "55342": "dex",
-          "56045": "dex",
+          "56045": "int",
           "57821": "int",
           "58329": "int",
           "61196": "int"
+        },
+        "shroud_reset_sensitivity": {
+          "break_on_use": {
+            "clear_dps": 193,
+            "clear_time_6packs_s": 24.54,
+            "shroud_casts": 6,
+            "shroud_resets": 6,
+            "packs_failed": 0
+          },
+          "non_ambush_only": {
+            "clear_dps": 195,
+            "clear_time_6packs_s": 24.26,
+            "shroud_casts": 3,
+            "shroud_resets": 3,
+            "packs_failed": 0
+          },
+          "never": {
+            "clear_dps": 196,
+            "clear_time_6packs_s": 24.17,
+            "shroud_casts": 2,
+            "shroud_resets": 0,
+            "packs_failed": 0
+          }
         }
       },
       "2": {
         "stage": 2,
         "level": 28,
-        "score": 132.0251,
+        "score": 131.7691,
         "boss_dps": 3248,
         "clear_skill_mode": "blade_of_night",
         "clear_dps": 641,
         "clear_time_6packs_s": 23.88,
         "clear_earned_grasps": 30,
         "clear_packs_failed": 0,
-        "clear_tough_pack_dps": 981,
-        "clear_tough_pack_time_s": 35.36,
+        "clear_tough_pack_dps": 1008,
+        "clear_tough_pack_time_s": 34.4,
         "clear_tough_pack_oom": 0,
         "clear_tough_pack_failed": 0,
-        "pool": 787,
-        "life": 666,
+        "pool": 777,
+        "life": 656,
         "es": 121,
         "evasion": 307,
         "mana": 328,
@@ -8900,6 +8947,30 @@
           "clear_skill_mode": "blade_of_night",
           "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
           "clear_flask_finite_uses": 7,
+          "shroud_reset_mode": "break_on_use",
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 641,
+              "clear_time_6packs_s": 23.88,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 622,
+              "clear_time_6packs_s": 24.6,
+              "shroud_casts": 3,
+              "shroud_resets": 3,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 616,
+              "clear_time_6packs_s": 24.84,
+              "shroud_casts": 2,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
+          },
           "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
           "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -8913,17 +8984,17 @@
         "travel_map": {
           "4328": "int",
           "5702": "int",
-          "8569": "dex",
-          "8975": "str",
-          "11604": "int",
+          "8569": "str",
+          "8975": "dex",
+          "11604": "dex",
           "11672": "str",
           "12253": "int",
-          "13411": "str",
-          "16387": "int",
-          "17088": "dex",
+          "13411": "dex",
+          "16387": "dex",
+          "17088": "int",
           "17248": "dex",
           "24165": "int",
-          "24647": "dex",
+          "24647": "int",
           "24958": "dex",
           "25557": "int",
           "31950": "int",
@@ -8939,16 +9010,39 @@
           "51741": "int",
           "53960": "dex",
           "55342": "dex",
-          "56045": "dex",
+          "56045": "int",
           "57821": "int",
           "58329": "int",
           "61196": "int"
+        },
+        "shroud_reset_sensitivity": {
+          "break_on_use": {
+            "clear_dps": 641,
+            "clear_time_6packs_s": 23.88,
+            "shroud_casts": 6,
+            "shroud_resets": 6,
+            "packs_failed": 0
+          },
+          "non_ambush_only": {
+            "clear_dps": 622,
+            "clear_time_6packs_s": 24.6,
+            "shroud_casts": 3,
+            "shroud_resets": 3,
+            "packs_failed": 0
+          },
+          "never": {
+            "clear_dps": 616,
+            "clear_time_6packs_s": 24.84,
+            "shroud_casts": 2,
+            "shroud_resets": 0,
+            "packs_failed": 0
+          }
         }
       },
       "3": {
         "stage": 3,
         "level": 44,
-        "score": 92.8759,
+        "score": 92.7672,
         "boss_dps": 6674,
         "clear_skill_mode": "blade_of_night",
         "clear_dps": 1883,
@@ -8959,14 +9053,14 @@
         "clear_tough_pack_time_s": 55.96,
         "clear_tough_pack_oom": 0,
         "clear_tough_pack_failed": 0,
-        "pool": 1341,
-        "life": 962,
+        "pool": 1331,
+        "life": 952,
         "es": 379,
         "evasion": 824,
-        "mana": 463,
+        "mana": 472,
         "sa_cost": 12.0,
         "bon_cost": 21.0,
-        "mana_rec_s": 53.0,
+        "mana_rec_s": 54.0,
         "mana_spend_s": 34.1,
         "boss_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
@@ -8974,7 +9068,7 @@
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "sustain_ratio": 1.552,
+        "sustain_ratio": 1.582,
         "sustain_ok": true,
         "paid_casts": {
           "shroud": 14,
@@ -9007,9 +9101,9 @@
         "weapon_style": "phys",
         "amulet_base": "Lunar Amulet",
         "accessory_profile": "flat_ele_dmg",
-        "herald_mode": "ice",
+        "herald_mode": "none",
         "use_wind_dancer": true,
-        "use_ghost_dance": false,
+        "use_ghost_dance": true,
         "clarity_tier": 0,
         "has_whispers": false,
         "has_eclipse": false,
@@ -9040,6 +9134,30 @@
           "clear_skill_mode": "blade_of_night",
           "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
           "clear_flask_finite_uses": 7,
+          "shroud_reset_mode": "break_on_use",
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 1883,
+              "clear_time_6packs_s": 27.17,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 1883,
+              "clear_time_6packs_s": 27.17,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 1938,
+              "clear_time_6packs_s": 26.4,
+              "shroud_casts": 2,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
+          },
           "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
           "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -9053,17 +9171,17 @@
         "travel_map": {
           "4328": "int",
           "5702": "int",
-          "8569": "dex",
-          "8975": "str",
-          "11604": "int",
+          "8569": "str",
+          "8975": "dex",
+          "11604": "dex",
           "11672": "str",
           "12253": "int",
-          "13411": "str",
-          "16387": "int",
-          "17088": "dex",
+          "13411": "dex",
+          "16387": "dex",
+          "17088": "int",
           "17248": "dex",
           "24165": "int",
-          "24647": "dex",
+          "24647": "int",
           "24958": "dex",
           "25557": "int",
           "31950": "int",
@@ -9079,16 +9197,39 @@
           "51741": "int",
           "53960": "dex",
           "55342": "dex",
-          "56045": "dex",
+          "56045": "int",
           "57821": "int",
           "58329": "int",
           "61196": "int"
+        },
+        "shroud_reset_sensitivity": {
+          "break_on_use": {
+            "clear_dps": 1883,
+            "clear_time_6packs_s": 27.17,
+            "shroud_casts": 6,
+            "shroud_resets": 6,
+            "packs_failed": 0
+          },
+          "non_ambush_only": {
+            "clear_dps": 1883,
+            "clear_time_6packs_s": 27.17,
+            "shroud_casts": 6,
+            "shroud_resets": 6,
+            "packs_failed": 0
+          },
+          "never": {
+            "clear_dps": 1938,
+            "clear_time_6packs_s": 26.4,
+            "shroud_casts": 2,
+            "shroud_resets": 0,
+            "packs_failed": 0
+          }
         }
       },
       "4": {
         "stage": 4,
         "level": 54,
-        "score": 90.1184,
+        "score": 90.0826,
         "boss_dps": 13348,
         "clear_skill_mode": "blade_of_night",
         "clear_dps": 3923,
@@ -9099,14 +9240,14 @@
         "clear_tough_pack_time_s": 55.6,
         "clear_tough_pack_oom": 0,
         "clear_tough_pack_failed": 0,
-        "pool": 1897,
-        "life": 1163,
+        "pool": 1887,
+        "life": 1153,
         "es": 734,
         "evasion": 1702,
-        "mana": 527,
+        "mana": 536,
         "sa_cost": 17.0,
         "bon_cost": 30.0,
-        "mana_rec_s": 62.2,
+        "mana_rec_s": 63.2,
         "mana_spend_s": 47.0,
         "boss_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
@@ -9114,11 +9255,11 @@
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "sustain_ratio": 1.324,
+        "sustain_ratio": 1.344,
         "sustain_ok": true,
         "paid_casts": {
-          "shroud": 14,
-          "shadow_assault": 324,
+          "shroud": 13,
+          "shadow_assault": 325,
           "eclipse": 1,
           "shroud_clear": 6,
           "blade_of_night_clear": 18
@@ -9152,9 +9293,9 @@
         "weapon_style": "phys",
         "amulet_base": "Lunar Amulet",
         "accessory_profile": "flat_ele_dmg",
-        "herald_mode": "ice",
+        "herald_mode": "none",
         "use_wind_dancer": true,
-        "use_ghost_dance": false,
+        "use_ghost_dance": true,
         "clarity_tier": 0,
         "has_whispers": false,
         "has_eclipse": true,
@@ -9185,6 +9326,30 @@
           "clear_skill_mode": "blade_of_night",
           "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
           "clear_flask_finite_uses": 7,
+          "shroud_reset_mode": "break_on_use",
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 3923,
+              "clear_time_6packs_s": 25.29,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 3923,
+              "clear_time_6packs_s": 25.29,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 3715,
+              "clear_time_6packs_s": 26.71,
+              "shroud_casts": 2,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
+          },
           "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
           "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -9198,17 +9363,17 @@
         "travel_map": {
           "4328": "int",
           "5702": "int",
-          "8569": "dex",
-          "8975": "str",
-          "11604": "int",
+          "8569": "str",
+          "8975": "dex",
+          "11604": "dex",
           "11672": "str",
           "12253": "int",
-          "13411": "str",
-          "16387": "int",
-          "17088": "dex",
+          "13411": "dex",
+          "16387": "dex",
+          "17088": "int",
           "17248": "dex",
           "24165": "int",
-          "24647": "dex",
+          "24647": "int",
           "24958": "dex",
           "25557": "int",
           "31950": "int",
@@ -9224,34 +9389,57 @@
           "51741": "int",
           "53960": "dex",
           "55342": "dex",
-          "56045": "dex",
+          "56045": "int",
           "57821": "int",
           "58329": "int",
           "61196": "int"
+        },
+        "shroud_reset_sensitivity": {
+          "break_on_use": {
+            "clear_dps": 3923,
+            "clear_time_6packs_s": 25.29,
+            "shroud_casts": 6,
+            "shroud_resets": 6,
+            "packs_failed": 0
+          },
+          "non_ambush_only": {
+            "clear_dps": 3923,
+            "clear_time_6packs_s": 25.29,
+            "shroud_casts": 6,
+            "shroud_resets": 6,
+            "packs_failed": 0
+          },
+          "never": {
+            "clear_dps": 3715,
+            "clear_time_6packs_s": 26.71,
+            "shroud_casts": 2,
+            "shroud_resets": 0,
+            "packs_failed": 0
+          }
         }
       },
       "5": {
         "stage": 5,
         "level": 60,
-        "score": 84.9308,
+        "score": 84.8318,
         "boss_dps": 19671,
         "clear_skill_mode": "blade_of_night",
         "clear_dps": 5688,
         "clear_time_6packs_s": 25.5,
         "clear_earned_grasps": 30,
         "clear_packs_failed": 0,
-        "clear_tough_pack_dps": 5997,
-        "clear_tough_pack_time_s": 54.81,
+        "clear_tough_pack_dps": 6004,
+        "clear_tough_pack_time_s": 54.75,
         "clear_tough_pack_oom": 0,
         "clear_tough_pack_failed": 0,
-        "pool": 2196,
-        "life": 1371,
+        "pool": 2186,
+        "life": 1361,
         "es": 825,
         "evasion": 2124,
-        "mana": 626,
+        "mana": 635,
         "sa_cost": 15.0,
         "bon_cost": 29.0,
-        "mana_rec_s": 79.1,
+        "mana_rec_s": 90.4,
         "mana_spend_s": 58.7,
         "boss_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
@@ -9259,7 +9447,7 @@
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "sustain_ratio": 1.349,
+        "sustain_ratio": 1.541,
         "sustain_ok": true,
         "paid_casts": {
           "shroud": 9,
@@ -9269,7 +9457,7 @@
         },
         "failed_casts": {},
         "spirit": {
-          "used": 90,
+          "used": 80,
           "avail": 100
         },
         "asc_nodes": [
@@ -9296,10 +9484,10 @@
         "weapon_style": "phys",
         "amulet_base": "Lunar Amulet",
         "accessory_profile": "flat_ele_dmg",
-        "herald_mode": "ice",
+        "herald_mode": "none",
         "use_wind_dancer": true,
         "use_ghost_dance": true,
-        "clarity_tier": 0,
+        "clarity_tier": 2,
         "has_whispers": false,
         "has_eclipse": true,
         "use_shroud_second_wind2": true,
@@ -9329,6 +9517,30 @@
           "clear_skill_mode": "blade_of_night",
           "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
           "clear_flask_finite_uses": 7,
+          "shroud_reset_mode": "break_on_use",
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 5688,
+              "clear_time_6packs_s": 25.5,
+              "shroud_casts": 6,
+              "shroud_resets": 5,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 5688,
+              "clear_time_6packs_s": 25.5,
+              "shroud_casts": 6,
+              "shroud_resets": 5,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 5703,
+              "clear_time_6packs_s": 25.43,
+              "shroud_casts": 3,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
+          },
           "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
           "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -9342,17 +9554,17 @@
         "travel_map": {
           "4328": "int",
           "5702": "int",
-          "8569": "dex",
-          "8975": "str",
-          "11604": "int",
+          "8569": "str",
+          "8975": "dex",
+          "11604": "dex",
           "11672": "str",
           "12253": "int",
-          "13411": "str",
-          "16387": "int",
-          "17088": "dex",
+          "13411": "dex",
+          "16387": "dex",
+          "17088": "int",
           "17248": "dex",
           "24165": "int",
-          "24647": "dex",
+          "24647": "int",
           "24958": "dex",
           "25557": "int",
           "31950": "int",
@@ -9368,34 +9580,57 @@
           "51741": "int",
           "53960": "dex",
           "55342": "dex",
-          "56045": "dex",
+          "56045": "int",
           "57821": "int",
           "58329": "int",
           "61196": "int"
+        },
+        "shroud_reset_sensitivity": {
+          "break_on_use": {
+            "clear_dps": 5688,
+            "clear_time_6packs_s": 25.5,
+            "shroud_casts": 6,
+            "shroud_resets": 5,
+            "packs_failed": 0
+          },
+          "non_ambush_only": {
+            "clear_dps": 5688,
+            "clear_time_6packs_s": 25.5,
+            "shroud_casts": 6,
+            "shroud_resets": 5,
+            "packs_failed": 0
+          },
+          "never": {
+            "clear_dps": 5703,
+            "clear_time_6packs_s": 25.43,
+            "shroud_casts": 3,
+            "shroud_resets": 0,
+            "packs_failed": 0
+          }
         }
       },
       "6": {
         "stage": 6,
         "level": 65,
-        "score": 82.4814,
+        "score": 82.3853,
         "boss_dps": 26772,
         "clear_skill_mode": "blade_of_night",
         "clear_dps": 7950,
         "clear_time_6packs_s": 24.73,
         "clear_earned_grasps": 30,
         "clear_packs_failed": 0,
-        "clear_tough_pack_dps": 8208,
-        "clear_tough_pack_time_s": 54.31,
+        "clear_tough_pack_dps": 8111,
+        "clear_tough_pack_time_s": 54.96,
         "clear_tough_pack_oom": 0,
         "clear_tough_pack_failed": 0,
-        "pool": 2527,
-        "life": 1504,
+        "pool": 2516,
+        "life": 1493,
         "es": 1023,
         "evasion": 2463,
-        "mana": 707,
+        "mana": 716,
         "sa_cost": 17.0,
         "bon_cost": 32.0,
-        "mana_rec_s": 91.3,
+        "mana_rec_s": 104.0,
         "mana_spend_s": 63.1,
         "boss_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
@@ -9403,7 +9638,7 @@
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "sustain_ratio": 1.446,
+        "sustain_ratio": 1.646,
         "sustain_ok": true,
         "paid_casts": {
           "shroud": 9,
@@ -9413,7 +9648,7 @@
         },
         "failed_casts": {},
         "spirit": {
-          "used": 90,
+          "used": 80,
           "avail": 100
         },
         "asc_nodes": [
@@ -9442,10 +9677,10 @@
         "weapon_style": "phys",
         "amulet_base": "Lunar Amulet",
         "accessory_profile": "flat_ele_dmg",
-        "herald_mode": "ice",
+        "herald_mode": "none",
         "use_wind_dancer": true,
         "use_ghost_dance": true,
-        "clarity_tier": 0,
+        "clarity_tier": 2,
         "has_whispers": false,
         "has_eclipse": true,
         "use_shroud_second_wind2": true,
@@ -9475,6 +9710,30 @@
           "clear_skill_mode": "blade_of_night",
           "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
           "clear_flask_finite_uses": 7,
+          "shroud_reset_mode": "break_on_use",
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 7950,
+              "clear_time_6packs_s": 24.73,
+              "shroud_casts": 6,
+              "shroud_resets": 5,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 7950,
+              "clear_time_6packs_s": 24.73,
+              "shroud_casts": 6,
+              "shroud_resets": 5,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 7747,
+              "clear_time_6packs_s": 25.38,
+              "shroud_casts": 3,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
+          },
           "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
           "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -9488,17 +9747,17 @@
         "travel_map": {
           "4328": "int",
           "5702": "int",
-          "8569": "dex",
-          "8975": "str",
-          "11604": "int",
+          "8569": "str",
+          "8975": "dex",
+          "11604": "dex",
           "11672": "str",
           "12253": "int",
-          "13411": "str",
-          "16387": "int",
-          "17088": "dex",
+          "13411": "dex",
+          "16387": "dex",
+          "17088": "int",
           "17248": "dex",
           "24165": "int",
-          "24647": "dex",
+          "24647": "int",
           "24958": "dex",
           "25557": "int",
           "31950": "int",
@@ -9514,10 +9773,33 @@
           "51741": "int",
           "53960": "dex",
           "55342": "dex",
-          "56045": "dex",
+          "56045": "int",
           "57821": "int",
           "58329": "int",
           "61196": "int"
+        },
+        "shroud_reset_sensitivity": {
+          "break_on_use": {
+            "clear_dps": 7950,
+            "clear_time_6packs_s": 24.73,
+            "shroud_casts": 6,
+            "shroud_resets": 5,
+            "packs_failed": 0
+          },
+          "non_ambush_only": {
+            "clear_dps": 7950,
+            "clear_time_6packs_s": 24.73,
+            "shroud_casts": 6,
+            "shroud_resets": 5,
+            "packs_failed": 0
+          },
+          "never": {
+            "clear_dps": 7747,
+            "clear_time_6packs_s": 25.38,
+            "shroud_casts": 3,
+            "shroud_resets": 0,
+            "packs_failed": 0
+          }
         }
       }
     },
@@ -9851,6 +10133,33 @@
             "grasp_overlap_hits_per_pack": 0.0
           }
         },
+        "shroud_reset_sensitivity": {
+          "break_on_use": {
+            "mixed_clear_dps": 185306,
+            "mixed_pack_ttk_s": 4.268,
+            "shroud_casts_4packs_std": 4,
+            "shroud_resets_4packs_std": 4,
+            "packs_cleared_frac": 0.7,
+            "sustain_ok": true
+          },
+          "non_ambush_only": {
+            "mixed_clear_dps": 185306,
+            "mixed_pack_ttk_s": 4.268,
+            "shroud_casts_4packs_std": 4,
+            "shroud_resets_4packs_std": 4,
+            "packs_cleared_frac": 0.7,
+            "sustain_ok": true
+          },
+          "never": {
+            "mixed_clear_dps": 188785,
+            "mixed_pack_ttk_s": 4.19,
+            "shroud_casts_4packs_std": 2,
+            "shroud_resets_4packs_std": 0,
+            "packs_cleared_frac": 0.7,
+            "sustain_ok": true
+          }
+        },
+        "shroud_reset_mode": "break_on_use",
         "mapping_score_assumptions": {
           "clear_dps_layout_weights": "0.70 * standard (1.00x) + 0.30 * spread (1.45x); dense (0.75x) diagnostic only",
           "pack_composition": "1 Rare (12x) + 2 Magic (2.5x) + 7 White (1x) = 24.0x Lv82 monster life",
@@ -9899,8 +10208,8 @@
         "weapon_swaps": 0,
         "gem_swaps": 0,
         "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-        "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-        "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+        "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+        "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
         "automatic_triggers": [
           "Elemental Expression (on Melee Crit)"
         ],
@@ -10372,17 +10681,17 @@
       "travel_map": {
         "4328": "int",
         "5702": "int",
-        "8569": "dex",
-        "8975": "str",
-        "11604": "int",
+        "8569": "str",
+        "8975": "dex",
+        "11604": "dex",
         "11672": "str",
         "12253": "int",
-        "13411": "str",
-        "16387": "int",
-        "17088": "dex",
+        "13411": "dex",
+        "16387": "dex",
+        "17088": "int",
         "17248": "dex",
         "24165": "int",
-        "24647": "dex",
+        "24647": "int",
         "24958": "dex",
         "25557": "int",
         "31950": "int",
@@ -10391,17 +10700,17 @@
         "39037": "int",
         "41017": "int",
         "41029": "int",
-        "41877": "dex",
+        "41877": "str",
         "46034": "int",
         "47177": "int",
         "49996": "int",
         "51741": "int",
         "53960": "str",
         "55342": "str",
-        "56045": "str",
+        "56045": "int",
         "57821": "int",
         "58329": "int",
-        "61196": "int"
+        "61196": "str"
       },
       "sa_supports_override": [
         "Efficiency II",
@@ -10741,6 +11050,33 @@
             "grasp_overlap_hits_per_pack": 0.0
           }
         },
+        "shroud_reset_sensitivity": {
+          "break_on_use": {
+            "mixed_clear_dps": 486690,
+            "mixed_pack_ttk_s": 1.625,
+            "shroud_casts_4packs_std": 4,
+            "shroud_resets_4packs_std": 4,
+            "packs_cleared_frac": 1.0,
+            "sustain_ok": true
+          },
+          "non_ambush_only": {
+            "mixed_clear_dps": 486690,
+            "mixed_pack_ttk_s": 1.625,
+            "shroud_casts_4packs_std": 4,
+            "shroud_resets_4packs_std": 4,
+            "packs_cleared_frac": 1.0,
+            "sustain_ok": true
+          },
+          "never": {
+            "mixed_clear_dps": 434113,
+            "mixed_pack_ttk_s": 1.822,
+            "shroud_casts_4packs_std": 1,
+            "shroud_resets_4packs_std": 0,
+            "packs_cleared_frac": 1.0,
+            "sustain_ok": true
+          }
+        },
+        "shroud_reset_mode": "break_on_use",
         "mapping_score_assumptions": {
           "clear_dps_layout_weights": "0.70 * standard (1.00x) + 0.30 * spread (1.45x); dense (0.75x) diagnostic only",
           "pack_composition": "1 Rare (12x) + 2 Magic (2.5x) + 7 White (1x) = 24.0x Lv82 monster life",
@@ -10789,8 +11125,8 @@
         "weapon_swaps": 0,
         "gem_swaps": 0,
         "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-        "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-        "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+        "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+        "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
         "automatic_triggers": [
           "Elemental Expression (on Melee Crit)"
         ],
@@ -11240,17 +11576,17 @@
       "travel_map": {
         "4328": "int",
         "5702": "int",
-        "8569": "dex",
-        "8975": "str",
-        "11604": "int",
+        "8569": "str",
+        "8975": "dex",
+        "11604": "dex",
         "11672": "str",
         "12253": "int",
-        "13411": "str",
-        "16387": "int",
-        "17088": "dex",
+        "13411": "dex",
+        "16387": "dex",
+        "17088": "int",
         "17248": "dex",
         "24165": "int",
-        "24647": "dex",
+        "24647": "int",
         "24958": "dex",
         "25557": "int",
         "31950": "int",
@@ -11259,7 +11595,7 @@
         "39037": "int",
         "41017": "int",
         "41029": "int",
-        "41877": "dex",
+        "41877": "str",
         "46034": "int",
         "47177": "int",
         "49996": "int",
@@ -11612,6 +11948,33 @@
             "grasp_overlap_hits_per_pack": 13.0
           }
         },
+        "shroud_reset_sensitivity": {
+          "break_on_use": {
+            "mixed_clear_dps": 499577,
+            "mixed_pack_ttk_s": 1.583,
+            "shroud_casts_4packs_std": 4,
+            "shroud_resets_4packs_std": 4,
+            "packs_cleared_frac": 1.0,
+            "sustain_ok": true
+          },
+          "non_ambush_only": {
+            "mixed_clear_dps": 499577,
+            "mixed_pack_ttk_s": 1.583,
+            "shroud_casts_4packs_std": 4,
+            "shroud_resets_4packs_std": 4,
+            "packs_cleared_frac": 1.0,
+            "sustain_ok": true
+          },
+          "never": {
+            "mixed_clear_dps": 463912,
+            "mixed_pack_ttk_s": 1.705,
+            "shroud_casts_4packs_std": 1,
+            "shroud_resets_4packs_std": 0,
+            "packs_cleared_frac": 1.0,
+            "sustain_ok": true
+          }
+        },
+        "shroud_reset_mode": "break_on_use",
         "mapping_score_assumptions": {
           "clear_dps_layout_weights": "0.70 * standard (1.00x) + 0.30 * spread (1.45x); dense (0.75x) diagnostic only",
           "pack_composition": "1 Rare (12x) + 2 Magic (2.5x) + 7 White (1x) = 24.0x Lv82 monster life",
@@ -11665,8 +12028,8 @@
         "weapon_swaps": 0,
         "gem_swaps": 0,
         "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-        "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-        "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+        "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+        "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
         "automatic_triggers": [
           "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
           "Elemental Expression (on Melee Crit)"
@@ -12247,18 +12610,18 @@
       ],
       "jewel_eval_score": 497.5816,
       "travel_map": {
-        "8975": "int",
-        "11604": "int",
+        "8975": "dex",
+        "11604": "dex",
         "12253": "int",
-        "16387": "int",
-        "17088": "dex",
+        "16387": "dex",
+        "17088": "int",
         "17248": "dex",
         "24958": "dex",
         "31765": "int",
         "32183": "int",
         "33463": "dex",
         "41017": "int",
-        "41877": "dex",
+        "41877": "int",
         "49996": "int",
         "51741": "int",
         "53960": "int",
@@ -12268,7 +12631,7 @@
         "61196": "int",
         "2408": "dex",
         "4203": "dex",
-        "14658": "dex",
+        "14658": "int",
         "16705": "int",
         "21746": "int",
         "26598": "int",
@@ -12624,6 +12987,33 @@
             "grasp_overlap_hits_per_pack": 6.0
           }
         },
+        "shroud_reset_sensitivity": {
+          "break_on_use": {
+            "mixed_clear_dps": 1109578,
+            "mixed_pack_ttk_s": 0.713,
+            "shroud_casts_4packs_std": 4,
+            "shroud_resets_4packs_std": 4,
+            "packs_cleared_frac": 1.0,
+            "sustain_ok": true
+          },
+          "non_ambush_only": {
+            "mixed_clear_dps": 1348299,
+            "mixed_pack_ttk_s": 0.587,
+            "shroud_casts_4packs_std": 2,
+            "shroud_resets_4packs_std": 2,
+            "packs_cleared_frac": 1.0,
+            "sustain_ok": true
+          },
+          "never": {
+            "mixed_clear_dps": 1717896,
+            "mixed_pack_ttk_s": 0.46,
+            "shroud_casts_4packs_std": 0,
+            "shroud_resets_4packs_std": 0,
+            "packs_cleared_frac": 1.0,
+            "sustain_ok": true
+          }
+        },
+        "shroud_reset_mode": "break_on_use",
         "mapping_score_assumptions": {
           "clear_dps_layout_weights": "0.70 * standard (1.00x) + 0.30 * spread (1.45x); dense (0.75x) diagnostic only",
           "pack_composition": "1 Rare (12x) + 2 Magic (2.5x) + 7 White (1x) = 24.0x Lv82 monster life",
@@ -12684,8 +13074,8 @@
         "weapon_swaps": 0,
         "gem_swaps": 0,
         "mapping_loop": "Shroud (Stealth + Conceal Darkness; finish >=2m of BoN dash travel from pack for Momentum) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-        "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-        "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+        "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+        "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
         "automatic_triggers": [
           "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
           "Elemental Expression (on Melee Crit)",
@@ -13300,20 +13690,20 @@
       "ee_support_profile": "ee_focus_cc2_eff_5link",
       "ee_quality": 0,
       "travel_map": {
-        "8975": "int",
-        "11604": "int",
+        "8975": "dex",
+        "11604": "dex",
         "12253": "int",
-        "14658": "dex",
-        "16387": "int",
+        "14658": "int",
+        "16387": "dex",
         "16705": "int",
-        "17088": "dex",
+        "17088": "int",
         "17248": "dex",
         "24958": "dex",
         "26598": "int",
         "31765": "int",
         "33463": "dex",
         "41017": "int",
-        "41877": "dex",
+        "41877": "int",
         "42379": "int",
         "53960": "int",
         "55342": "int",
@@ -13351,25 +13741,25 @@
         "winner": {
           "stage": 1,
           "level": 16,
-          "score": 142.3534,
+          "score": 142.5647,
           "boss_dps": 1107,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 193,
           "clear_time_6packs_s": 24.54,
           "clear_earned_grasps": 30,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 361,
-          "clear_tough_pack_time_s": 29.77,
+          "clear_tough_pack_dps": 356,
+          "clear_tough_pack_time_s": 30.14,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
-          "pool": 540,
-          "life": 446,
+          "pool": 530,
+          "life": 436,
           "es": 94,
-          "evasion": 138,
-          "mana": 232,
+          "evasion": 179,
+          "mana": 242,
           "sa_cost": 5.0,
           "bon_cost": 12.0,
-          "mana_rec_s": 13.2,
+          "mana_rec_s": 13.7,
           "mana_spend_s": 13.4,
           "boss_leech_mps": 0.0,
           "clear_leech_mps": 0.0,
@@ -13377,7 +13767,7 @@
           "oom_events": 0,
           "boss_oom_events": 0,
           "clear_oom_events": 0,
-          "sustain_ratio": 0.985,
+          "sustain_ratio": 1.028,
           "sustain_ok": true,
           "paid_casts": {
             "shroud": 14,
@@ -13404,8 +13794,8 @@
           "weapon_style": "phys",
           "amulet_base": "Lunar Amulet",
           "accessory_profile": "flat_ele_dmg",
-          "herald_mode": "ash",
-          "use_wind_dancer": false,
+          "herald_mode": "none",
+          "use_wind_dancer": true,
           "use_ghost_dance": false,
           "clarity_tier": 0,
           "has_whispers": false,
@@ -13434,6 +13824,30 @@
             "clear_skill_mode": "blade_of_night",
             "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
             "clear_flask_finite_uses": 7,
+            "shroud_reset_mode": "break_on_use",
+            "shroud_reset_sensitivity": {
+              "break_on_use": {
+                "clear_dps": 193,
+                "clear_time_6packs_s": 24.54,
+                "shroud_casts": 6,
+                "shroud_resets": 6,
+                "packs_failed": 0
+              },
+              "non_ambush_only": {
+                "clear_dps": 195,
+                "clear_time_6packs_s": 24.26,
+                "shroud_casts": 3,
+                "shroud_resets": 3,
+                "packs_failed": 0
+              },
+              "never": {
+                "clear_dps": 196,
+                "clear_time_6packs_s": 24.17,
+                "shroud_casts": 2,
+                "shroud_resets": 0,
+                "packs_failed": 0
+              }
+            },
             "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -13447,17 +13861,17 @@
           "travel_map": {
             "4328": "int",
             "5702": "int",
-            "8569": "dex",
-            "8975": "str",
-            "11604": "int",
+            "8569": "str",
+            "8975": "dex",
+            "11604": "dex",
             "11672": "str",
             "12253": "int",
-            "13411": "str",
-            "16387": "int",
-            "17088": "dex",
+            "13411": "dex",
+            "16387": "dex",
+            "17088": "int",
             "17248": "dex",
             "24165": "int",
-            "24647": "dex",
+            "24647": "int",
             "24958": "dex",
             "25557": "int",
             "31950": "int",
@@ -13473,10 +13887,33 @@
             "51741": "int",
             "53960": "dex",
             "55342": "dex",
-            "56045": "dex",
+            "56045": "int",
             "57821": "int",
             "58329": "int",
             "61196": "int"
+          },
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 193,
+              "clear_time_6packs_s": 24.54,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 195,
+              "clear_time_6packs_s": 24.26,
+              "shroud_casts": 3,
+              "shroud_resets": 3,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 196,
+              "clear_time_6packs_s": 24.17,
+              "shroud_casts": 2,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
           }
         },
         "counts": {
@@ -13782,19 +14219,19 @@
         "winner": {
           "stage": 2,
           "level": 28,
-          "score": 132.0251,
+          "score": 131.7691,
           "boss_dps": 3248,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 641,
           "clear_time_6packs_s": 23.88,
           "clear_earned_grasps": 30,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 981,
-          "clear_tough_pack_time_s": 35.36,
+          "clear_tough_pack_dps": 1008,
+          "clear_tough_pack_time_s": 34.4,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
-          "pool": 787,
-          "life": 666,
+          "pool": 777,
+          "life": 656,
           "es": 121,
           "evasion": 307,
           "mana": 328,
@@ -13871,6 +14308,30 @@
             "clear_skill_mode": "blade_of_night",
             "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
             "clear_flask_finite_uses": 7,
+            "shroud_reset_mode": "break_on_use",
+            "shroud_reset_sensitivity": {
+              "break_on_use": {
+                "clear_dps": 641,
+                "clear_time_6packs_s": 23.88,
+                "shroud_casts": 6,
+                "shroud_resets": 6,
+                "packs_failed": 0
+              },
+              "non_ambush_only": {
+                "clear_dps": 622,
+                "clear_time_6packs_s": 24.6,
+                "shroud_casts": 3,
+                "shroud_resets": 3,
+                "packs_failed": 0
+              },
+              "never": {
+                "clear_dps": 616,
+                "clear_time_6packs_s": 24.84,
+                "shroud_casts": 2,
+                "shroud_resets": 0,
+                "packs_failed": 0
+              }
+            },
             "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -13884,17 +14345,17 @@
           "travel_map": {
             "4328": "int",
             "5702": "int",
-            "8569": "dex",
-            "8975": "str",
-            "11604": "int",
+            "8569": "str",
+            "8975": "dex",
+            "11604": "dex",
             "11672": "str",
             "12253": "int",
-            "13411": "str",
-            "16387": "int",
-            "17088": "dex",
+            "13411": "dex",
+            "16387": "dex",
+            "17088": "int",
             "17248": "dex",
             "24165": "int",
-            "24647": "dex",
+            "24647": "int",
             "24958": "dex",
             "25557": "int",
             "31950": "int",
@@ -13910,10 +14371,33 @@
             "51741": "int",
             "53960": "dex",
             "55342": "dex",
-            "56045": "dex",
+            "56045": "int",
             "57821": "int",
             "58329": "int",
             "61196": "int"
+          },
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 641,
+              "clear_time_6packs_s": 23.88,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 622,
+              "clear_time_6packs_s": 24.6,
+              "shroud_casts": 3,
+              "shroud_resets": 3,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 616,
+              "clear_time_6packs_s": 24.84,
+              "shroud_casts": 2,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
           }
         },
         "counts": {
@@ -14319,7 +14803,7 @@
         "winner": {
           "stage": 3,
           "level": 44,
-          "score": 92.8759,
+          "score": 92.7672,
           "boss_dps": 6674,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 1883,
@@ -14330,14 +14814,14 @@
           "clear_tough_pack_time_s": 55.96,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
-          "pool": 1341,
-          "life": 962,
+          "pool": 1331,
+          "life": 952,
           "es": 379,
           "evasion": 824,
-          "mana": 463,
+          "mana": 472,
           "sa_cost": 12.0,
           "bon_cost": 21.0,
-          "mana_rec_s": 53.0,
+          "mana_rec_s": 54.0,
           "mana_spend_s": 34.1,
           "boss_leech_mps": 0.0,
           "clear_leech_mps": 0.0,
@@ -14345,7 +14829,7 @@
           "oom_events": 0,
           "boss_oom_events": 0,
           "clear_oom_events": 0,
-          "sustain_ratio": 1.552,
+          "sustain_ratio": 1.582,
           "sustain_ok": true,
           "paid_casts": {
             "shroud": 14,
@@ -14378,9 +14862,9 @@
           "weapon_style": "phys",
           "amulet_base": "Lunar Amulet",
           "accessory_profile": "flat_ele_dmg",
-          "herald_mode": "ice",
+          "herald_mode": "none",
           "use_wind_dancer": true,
-          "use_ghost_dance": false,
+          "use_ghost_dance": true,
           "clarity_tier": 0,
           "has_whispers": false,
           "has_eclipse": false,
@@ -14411,6 +14895,30 @@
             "clear_skill_mode": "blade_of_night",
             "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
             "clear_flask_finite_uses": 7,
+            "shroud_reset_mode": "break_on_use",
+            "shroud_reset_sensitivity": {
+              "break_on_use": {
+                "clear_dps": 1883,
+                "clear_time_6packs_s": 27.17,
+                "shroud_casts": 6,
+                "shroud_resets": 6,
+                "packs_failed": 0
+              },
+              "non_ambush_only": {
+                "clear_dps": 1883,
+                "clear_time_6packs_s": 27.17,
+                "shroud_casts": 6,
+                "shroud_resets": 6,
+                "packs_failed": 0
+              },
+              "never": {
+                "clear_dps": 1938,
+                "clear_time_6packs_s": 26.4,
+                "shroud_casts": 2,
+                "shroud_resets": 0,
+                "packs_failed": 0
+              }
+            },
             "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -14424,17 +14932,17 @@
           "travel_map": {
             "4328": "int",
             "5702": "int",
-            "8569": "dex",
-            "8975": "str",
-            "11604": "int",
+            "8569": "str",
+            "8975": "dex",
+            "11604": "dex",
             "11672": "str",
             "12253": "int",
-            "13411": "str",
-            "16387": "int",
-            "17088": "dex",
+            "13411": "dex",
+            "16387": "dex",
+            "17088": "int",
             "17248": "dex",
             "24165": "int",
-            "24647": "dex",
+            "24647": "int",
             "24958": "dex",
             "25557": "int",
             "31950": "int",
@@ -14450,10 +14958,33 @@
             "51741": "int",
             "53960": "dex",
             "55342": "dex",
-            "56045": "dex",
+            "56045": "int",
             "57821": "int",
             "58329": "int",
             "61196": "int"
+          },
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 1883,
+              "clear_time_6packs_s": 27.17,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 1883,
+              "clear_time_6packs_s": 27.17,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 1938,
+              "clear_time_6packs_s": 26.4,
+              "shroud_casts": 2,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
           }
         },
         "counts": {
@@ -14775,7 +15306,7 @@
         "winner": {
           "stage": 4,
           "level": 54,
-          "score": 90.1184,
+          "score": 90.0826,
           "boss_dps": 13348,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 3923,
@@ -14786,14 +15317,14 @@
           "clear_tough_pack_time_s": 55.6,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
-          "pool": 1897,
-          "life": 1163,
+          "pool": 1887,
+          "life": 1153,
           "es": 734,
           "evasion": 1702,
-          "mana": 527,
+          "mana": 536,
           "sa_cost": 17.0,
           "bon_cost": 30.0,
-          "mana_rec_s": 62.2,
+          "mana_rec_s": 63.2,
           "mana_spend_s": 47.0,
           "boss_leech_mps": 0.0,
           "clear_leech_mps": 0.0,
@@ -14801,11 +15332,11 @@
           "oom_events": 0,
           "boss_oom_events": 0,
           "clear_oom_events": 0,
-          "sustain_ratio": 1.324,
+          "sustain_ratio": 1.344,
           "sustain_ok": true,
           "paid_casts": {
-            "shroud": 14,
-            "shadow_assault": 324,
+            "shroud": 13,
+            "shadow_assault": 325,
             "eclipse": 1,
             "shroud_clear": 6,
             "blade_of_night_clear": 18
@@ -14839,9 +15370,9 @@
           "weapon_style": "phys",
           "amulet_base": "Lunar Amulet",
           "accessory_profile": "flat_ele_dmg",
-          "herald_mode": "ice",
+          "herald_mode": "none",
           "use_wind_dancer": true,
-          "use_ghost_dance": false,
+          "use_ghost_dance": true,
           "clarity_tier": 0,
           "has_whispers": false,
           "has_eclipse": true,
@@ -14872,6 +15403,30 @@
             "clear_skill_mode": "blade_of_night",
             "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
             "clear_flask_finite_uses": 7,
+            "shroud_reset_mode": "break_on_use",
+            "shroud_reset_sensitivity": {
+              "break_on_use": {
+                "clear_dps": 3923,
+                "clear_time_6packs_s": 25.29,
+                "shroud_casts": 6,
+                "shroud_resets": 6,
+                "packs_failed": 0
+              },
+              "non_ambush_only": {
+                "clear_dps": 3923,
+                "clear_time_6packs_s": 25.29,
+                "shroud_casts": 6,
+                "shroud_resets": 6,
+                "packs_failed": 0
+              },
+              "never": {
+                "clear_dps": 3715,
+                "clear_time_6packs_s": 26.71,
+                "shroud_casts": 2,
+                "shroud_resets": 0,
+                "packs_failed": 0
+              }
+            },
             "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -14885,17 +15440,17 @@
           "travel_map": {
             "4328": "int",
             "5702": "int",
-            "8569": "dex",
-            "8975": "str",
-            "11604": "int",
+            "8569": "str",
+            "8975": "dex",
+            "11604": "dex",
             "11672": "str",
             "12253": "int",
-            "13411": "str",
-            "16387": "int",
-            "17088": "dex",
+            "13411": "dex",
+            "16387": "dex",
+            "17088": "int",
             "17248": "dex",
             "24165": "int",
-            "24647": "dex",
+            "24647": "int",
             "24958": "dex",
             "25557": "int",
             "31950": "int",
@@ -14911,10 +15466,33 @@
             "51741": "int",
             "53960": "dex",
             "55342": "dex",
-            "56045": "dex",
+            "56045": "int",
             "57821": "int",
             "58329": "int",
             "61196": "int"
+          },
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 3923,
+              "clear_time_6packs_s": 25.29,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 3923,
+              "clear_time_6packs_s": 25.29,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 3715,
+              "clear_time_6packs_s": 26.71,
+              "shroud_casts": 2,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
           }
         },
         "counts": {
@@ -15351,25 +15929,25 @@
         "winner": {
           "stage": 5,
           "level": 60,
-          "score": 84.9308,
+          "score": 84.8318,
           "boss_dps": 19671,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 5688,
           "clear_time_6packs_s": 25.5,
           "clear_earned_grasps": 30,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 5997,
-          "clear_tough_pack_time_s": 54.81,
+          "clear_tough_pack_dps": 6004,
+          "clear_tough_pack_time_s": 54.75,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
-          "pool": 2196,
-          "life": 1371,
+          "pool": 2186,
+          "life": 1361,
           "es": 825,
           "evasion": 2124,
-          "mana": 626,
+          "mana": 635,
           "sa_cost": 15.0,
           "bon_cost": 29.0,
-          "mana_rec_s": 79.1,
+          "mana_rec_s": 90.4,
           "mana_spend_s": 58.7,
           "boss_leech_mps": 0.0,
           "clear_leech_mps": 0.0,
@@ -15377,7 +15955,7 @@
           "oom_events": 0,
           "boss_oom_events": 0,
           "clear_oom_events": 0,
-          "sustain_ratio": 1.349,
+          "sustain_ratio": 1.541,
           "sustain_ok": true,
           "paid_casts": {
             "shroud": 9,
@@ -15387,7 +15965,7 @@
           },
           "failed_casts": {},
           "spirit": {
-            "used": 90,
+            "used": 80,
             "avail": 100
           },
           "asc_nodes": [
@@ -15414,10 +15992,10 @@
           "weapon_style": "phys",
           "amulet_base": "Lunar Amulet",
           "accessory_profile": "flat_ele_dmg",
-          "herald_mode": "ice",
+          "herald_mode": "none",
           "use_wind_dancer": true,
           "use_ghost_dance": true,
-          "clarity_tier": 0,
+          "clarity_tier": 2,
           "has_whispers": false,
           "has_eclipse": true,
           "use_shroud_second_wind2": true,
@@ -15447,6 +16025,30 @@
             "clear_skill_mode": "blade_of_night",
             "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
             "clear_flask_finite_uses": 7,
+            "shroud_reset_mode": "break_on_use",
+            "shroud_reset_sensitivity": {
+              "break_on_use": {
+                "clear_dps": 5688,
+                "clear_time_6packs_s": 25.5,
+                "shroud_casts": 6,
+                "shroud_resets": 5,
+                "packs_failed": 0
+              },
+              "non_ambush_only": {
+                "clear_dps": 5688,
+                "clear_time_6packs_s": 25.5,
+                "shroud_casts": 6,
+                "shroud_resets": 5,
+                "packs_failed": 0
+              },
+              "never": {
+                "clear_dps": 5703,
+                "clear_time_6packs_s": 25.43,
+                "shroud_casts": 3,
+                "shroud_resets": 0,
+                "packs_failed": 0
+              }
+            },
             "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -15460,17 +16062,17 @@
           "travel_map": {
             "4328": "int",
             "5702": "int",
-            "8569": "dex",
-            "8975": "str",
-            "11604": "int",
+            "8569": "str",
+            "8975": "dex",
+            "11604": "dex",
             "11672": "str",
             "12253": "int",
-            "13411": "str",
-            "16387": "int",
-            "17088": "dex",
+            "13411": "dex",
+            "16387": "dex",
+            "17088": "int",
             "17248": "dex",
             "24165": "int",
-            "24647": "dex",
+            "24647": "int",
             "24958": "dex",
             "25557": "int",
             "31950": "int",
@@ -15486,10 +16088,33 @@
             "51741": "int",
             "53960": "dex",
             "55342": "dex",
-            "56045": "dex",
+            "56045": "int",
             "57821": "int",
             "58329": "int",
             "61196": "int"
+          },
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 5688,
+              "clear_time_6packs_s": 25.5,
+              "shroud_casts": 6,
+              "shroud_resets": 5,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 5688,
+              "clear_time_6packs_s": 25.5,
+              "shroud_casts": 6,
+              "shroud_resets": 5,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 5703,
+              "clear_time_6packs_s": 25.43,
+              "shroud_casts": 3,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
           }
         },
         "counts": {
@@ -15821,25 +16446,25 @@
         "winner": {
           "stage": 6,
           "level": 65,
-          "score": 82.4814,
+          "score": 82.3853,
           "boss_dps": 26772,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 7950,
           "clear_time_6packs_s": 24.73,
           "clear_earned_grasps": 30,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 8208,
-          "clear_tough_pack_time_s": 54.31,
+          "clear_tough_pack_dps": 8111,
+          "clear_tough_pack_time_s": 54.96,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
-          "pool": 2527,
-          "life": 1504,
+          "pool": 2516,
+          "life": 1493,
           "es": 1023,
           "evasion": 2463,
-          "mana": 707,
+          "mana": 716,
           "sa_cost": 17.0,
           "bon_cost": 32.0,
-          "mana_rec_s": 91.3,
+          "mana_rec_s": 104.0,
           "mana_spend_s": 63.1,
           "boss_leech_mps": 0.0,
           "clear_leech_mps": 0.0,
@@ -15847,7 +16472,7 @@
           "oom_events": 0,
           "boss_oom_events": 0,
           "clear_oom_events": 0,
-          "sustain_ratio": 1.446,
+          "sustain_ratio": 1.646,
           "sustain_ok": true,
           "paid_casts": {
             "shroud": 9,
@@ -15857,7 +16482,7 @@
           },
           "failed_casts": {},
           "spirit": {
-            "used": 90,
+            "used": 80,
             "avail": 100
           },
           "asc_nodes": [
@@ -15886,10 +16511,10 @@
           "weapon_style": "phys",
           "amulet_base": "Lunar Amulet",
           "accessory_profile": "flat_ele_dmg",
-          "herald_mode": "ice",
+          "herald_mode": "none",
           "use_wind_dancer": true,
           "use_ghost_dance": true,
-          "clarity_tier": 0,
+          "clarity_tier": 2,
           "has_whispers": false,
           "has_eclipse": true,
           "use_shroud_second_wind2": true,
@@ -15919,6 +16544,30 @@
             "clear_skill_mode": "blade_of_night",
             "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
             "clear_flask_finite_uses": 7,
+            "shroud_reset_mode": "break_on_use",
+            "shroud_reset_sensitivity": {
+              "break_on_use": {
+                "clear_dps": 7950,
+                "clear_time_6packs_s": 24.73,
+                "shroud_casts": 6,
+                "shroud_resets": 5,
+                "packs_failed": 0
+              },
+              "non_ambush_only": {
+                "clear_dps": 7950,
+                "clear_time_6packs_s": 24.73,
+                "shroud_casts": 6,
+                "shroud_resets": 5,
+                "packs_failed": 0
+              },
+              "never": {
+                "clear_dps": 7747,
+                "clear_time_6packs_s": 25.38,
+                "shroud_casts": 3,
+                "shroud_resets": 0,
+                "packs_failed": 0
+              }
+            },
             "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -15932,17 +16581,17 @@
           "travel_map": {
             "4328": "int",
             "5702": "int",
-            "8569": "dex",
-            "8975": "str",
-            "11604": "int",
+            "8569": "str",
+            "8975": "dex",
+            "11604": "dex",
             "11672": "str",
             "12253": "int",
-            "13411": "str",
-            "16387": "int",
-            "17088": "dex",
+            "13411": "dex",
+            "16387": "dex",
+            "17088": "int",
             "17248": "dex",
             "24165": "int",
-            "24647": "dex",
+            "24647": "int",
             "24958": "dex",
             "25557": "int",
             "31950": "int",
@@ -15958,10 +16607,33 @@
             "51741": "int",
             "53960": "dex",
             "55342": "dex",
-            "56045": "dex",
+            "56045": "int",
             "57821": "int",
             "58329": "int",
             "61196": "int"
+          },
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 7950,
+              "clear_time_6packs_s": 24.73,
+              "shroud_casts": 6,
+              "shroud_resets": 5,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 7950,
+              "clear_time_6packs_s": 24.73,
+              "shroud_casts": 6,
+              "shroud_resets": 5,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 7747,
+              "clear_time_6packs_s": 25.38,
+              "shroud_casts": 3,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
           }
         },
         "counts": {
@@ -16324,12 +16996,12 @@
             "failure_reason": null,
             "total_act1_to_act6_score": 628.9828,
             "per_act_scores": {
-              "act_1": 142.3534,
-              "act_2": 132.0251,
-              "act_3": 92.8759,
-              "act_4": 90.1184,
-              "act_5": 84.9308,
-              "act_6": 82.4814
+              "act_1": 142.5647,
+              "act_2": 131.7691,
+              "act_3": 92.7672,
+              "act_4": 90.0826,
+              "act_5": 84.8318,
+              "act_6": 82.3853
             },
             "single_support_swap_upgrades": [
               {
@@ -16586,9 +17258,9 @@
             ],
             "act6_to_early_transition": {
               "reg_removed": 0,
-              "travel_flips": 3,
+              "travel_flips": 4,
               "asc_removed": 2,
-              "total": 5
+              "total": 6
             },
             "distinct_nodes_vs_forward": {
               "act_1": 0,
@@ -16599,7 +17271,7 @@
               "act_6": 0
             },
             "legal_within_respec_budget": true,
-            "total_score": 624.785
+            "total_score": 624.4007
           },
           {
             "strategy": "backward_peel_from_early",
@@ -17293,13 +17965,13 @@
       "_transition_respec_audit": {
         "act6_to_early": {
           "reg_removed": 0,
-          "travel_flips": 3,
+          "travel_flips": 4,
           "asc_removed": 2,
           "asc_removed_ids": [
             "12876",
             "27686"
           ],
-          "total": 5
+          "total": 6
         },
         "early_to_mid": {
           "reg_removed": 7,
@@ -18606,8 +19278,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
                 "automatic_triggers": [
                   "Elemental Expression (on Melee Crit)"
                 ],
@@ -18688,8 +19360,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                   "Elemental Expression (on Melee Crit)"
@@ -18771,8 +19443,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                   "Elemental Expression (on Melee Crit)"
@@ -18851,8 +19523,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
               "automatic_triggers": [
                 "Elemental Expression (on Melee Crit)"
               ],
@@ -18933,8 +19605,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
               "automatic_triggers": [
                 "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                 "Elemental Expression (on Melee Crit)"
@@ -19017,8 +19689,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
               "automatic_triggers": [
                 "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                 "Elemental Expression (on Melee Crit)"
@@ -19570,7 +20242,8 @@
             "Ghost Dance": "Priority-1 `Ghost_Dance.txt:201-266`: retains Cooldown Recovery II (+40% CDR, 0 Spirit) alongside hosted Spirit supports; non-Lineage persistent buff supports reserve +10 base Spirit (Precision I, Clarity I; ~8 on 20Q Ghost Dance), +15 (Warm Blooded, Cool Headed, Herbalism I, Cannibalism I; ~12-13 on 20Q Ghost Dance), +20 (Precision II, Clarity II, Vitality I), or +40 (Vitality II) (Second Wind imposes 40-50% less CDR, slowing Ghost Shroud gain). Currently Spirit is fully allocated (153/153, 0 free) (budget headroom 0.1411 Div).",
             "Wind Dancer": "Wind Dancer links all 0-Spirit utility supports (Pin, Maim, Culling Strike II) within stage socket budget; non-Lineage persistent buff supports reserve +10 base Spirit (Precision I, Clarity I; ~8 on 20Q Ghost Dance), +15 (Warm Blooded, Cool Headed, Herbalism I, Cannibalism I; ~12-13 on 20Q Ghost Dance), +20 (Precision II, Clarity II, Vitality I), or +40 (Vitality II). Currently Spirit is fully allocated (153/153, 0 free) (budget headroom 0.1411 Div).",
             "Attrition": "Checked against stage budget, Spirit, sustain, and attribute gates (0/5 links)."
-          }
+          },
+          "unmodeled_defensive_tie_fillers": []
         },
         "premium_alternatives": [
           {
@@ -21483,8 +22156,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
                 "automatic_triggers": [
                   "Elemental Expression (on Melee Crit)"
                 ],
@@ -21565,8 +22238,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                   "Elemental Expression (on Melee Crit)"
@@ -21648,8 +22321,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                   "Elemental Expression (on Melee Crit)"
@@ -21726,8 +22399,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
               "automatic_triggers": [
                 "Elemental Expression (on Melee Crit)"
               ],
@@ -21809,8 +22482,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
               "automatic_triggers": [
                 "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                 "Elemental Expression (on Melee Crit)"
@@ -22279,7 +22952,8 @@
             "Whispers of the Damned": "Priority-1 `Whispers_of_the_Damned.txt`: Cooldown Recovery II + Efficiency II + Chaos Mastery (+1 Lv) + Mobility (and Tireless when sustainable); additional 120%-cost supports or Perfect Jeweller's Orb (+0.816 Div) were tested against stage sustain and budget gates.",
             "Grim Bargain": "Priority-1 `Grim_Bargain.txt:166-220`: non-Lineage persistent buff supports reserve +10 base Spirit (Precision I, Clarity I; ~8 on 20Q Ghost Dance), +15 (Warm Blooded, Cool Headed, Herbalism I, Cannibalism I; ~12-13 on 20Q Ghost Dance), +20 (Precision II, Clarity II, Vitality I), or +40 (Vitality II) (hosted supports prefer 20Q Ghost Dance first for +20% Reservation Efficiency). Currently 150/161 Spirit reserved (11 free) (budget headroom 0.0124 Div); Lineage Uhtred's Exodus (17.07 Div) / Dialla's Desire (40.89 Div) exceed gated stage budgets.",
             "Elemental Conflux": "Priority-1 `Elemental_Conflux.txt:143-211`: Cold Mastery (+1 Lv, 0 Spirit; only 1 Mastery per skill) and Prolonged Duration II are the only 0-Spirit non-Lineage supports; non-Lineage persistent buff supports reserve +10 base Spirit (Precision I, Clarity I; ~8 on 20Q Ghost Dance), +15 (Warm Blooded, Cool Headed, Herbalism I, Cannibalism I; ~12-13 on 20Q Ghost Dance), +20 (Precision II, Clarity II, Vitality I), or +40 (Vitality II). Currently 150/161 Spirit reserved (11 free) (budget headroom 0.0124 Div); Lineage Uhtred's Omen/Augury (6.11-7.17 Div) are Chase-tier."
-          }
+          },
+          "unmodeled_defensive_tie_fillers": []
         },
         "premium_alternatives": [
           {
@@ -25140,8 +25814,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 4-strike combo (Crescendo II: 2 normal + 2 Final Strikes) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 4-strike combo (Crescendo II: 2 normal + 2 Final Strikes) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
                 "automatic_triggers": [
                   "Elemental Expression (on Melee Crit)"
                 ],
@@ -25224,8 +25898,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                   "Elemental Expression (on Melee Crit)"
@@ -25309,8 +25983,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 4-strike combo (Crescendo II: 2 normal + 2 Final Strikes) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 4-strike combo (Crescendo II: 2 normal + 2 Final Strikes) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                   "Elemental Expression (on Melee Crit)"
@@ -25395,8 +26069,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
               "automatic_triggers": [
                 "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                 "Elemental Expression (on Melee Crit)"
@@ -26531,7 +27205,19 @@
             "Ghost Dance": "Priority-1 `Ghost_Dance.txt:201-266`: retains Cooldown Recovery II (+40% CDR, 0 Spirit) alongside hosted Spirit supports; non-Lineage persistent buff supports reserve +10 base Spirit (Precision I, Clarity I; ~8 on 20Q Ghost Dance), +15 (Warm Blooded, Cool Headed, Herbalism I, Cannibalism I; ~12-13 on 20Q Ghost Dance), +20 (Precision II, Clarity II, Vitality I), or +40 (Vitality II) (Second Wind imposes 40-50% less CDR, slowing Ghost Shroud gain). Currently 233/234 Spirit reserved (1 free) (budget headroom 0.3927 Div).",
             "Wind Dancer": "Wind Dancer links all 0-Spirit utility supports (Pin, Maim, Culling Strike II) within stage socket budget; non-Lineage persistent buff supports reserve +10 base Spirit (Precision I, Clarity I; ~8 on 20Q Ghost Dance), +15 (Warm Blooded, Cool Headed, Herbalism I, Cannibalism I; ~12-13 on 20Q Ghost Dance), +20 (Precision II, Clarity II, Vitality I), or +40 (Vitality II). Currently 233/234 Spirit reserved (1 free) (budget headroom 0.3927 Div).",
             "Elemental Conflux": "Priority-1 `Elemental_Conflux.txt:143-211`: Cold Mastery (+1 Lv, 0 Spirit; only 1 Mastery per skill) and Prolonged Duration II are the only 0-Spirit non-Lineage supports; non-Lineage persistent buff supports reserve +10 base Spirit (Precision I, Clarity I; ~8 on 20Q Ghost Dance), +15 (Warm Blooded, Cool Headed, Herbalism I, Cannibalism I; ~12-13 on 20Q Ghost Dance), +20 (Precision II, Clarity II, Vitality I), or +40 (Vitality II). Currently 233/234 Spirit reserved (1 free) (budget headroom 0.3927 Div); Lineage Uhtred's Omen/Augury (6.11-7.17 Div) are Chase-tier."
-          }
+          },
+          "unmodeled_defensive_tie_fillers": [
+            {
+              "skill": "Grim Bargain",
+              "support": "Vitality I",
+              "note": "Leftover-Spirit defensive tie-filler; NOT modeled in simulator EHP/score."
+            },
+            {
+              "skill": "Ghost Dance",
+              "support": "Warm Blooded",
+              "note": "Leftover-Spirit defensive tie-filler; NOT modeled in simulator EHP/score."
+            }
+          ]
         },
         "premium_alternatives": [
           {
@@ -29700,8 +30386,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
                 "automatic_triggers": [
                   "Elemental Expression (on Melee Crit)",
                   "Herald of Ice (on pack kill)"
@@ -29787,8 +30473,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness; finish >=2m of BoN dash travel from pack for Momentum) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                   "Elemental Expression (on Melee Crit)",
@@ -29875,8 +30561,8 @@
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
                 "mapping_loop": "Shroud (Stealth + Conceal Darkness; finish >=2m of BoN dash travel from pack for Momentum) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-                "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+                "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+                "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
                 "automatic_triggers": [
                   "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                   "Elemental Expression (on Melee Crit)",
@@ -29964,8 +30650,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness; finish >=2m of BoN dash travel from pack for Momentum) -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)",
-              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
               "automatic_triggers": [
                 "Grasp of Darkness (on Blade of Night hit/kill/Freeze)",
                 "Elemental Expression (on Melee Crit)",
@@ -30046,8 +30732,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
               "automatic_triggers": [
                 "Elemental Expression (on Melee Crit)",
                 "Herald of Ice (on pack kill)"
@@ -30127,8 +30813,8 @@
               "weapon_swaps": 0,
               "gem_swaps": 0,
               "mapping_loop": "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)",
-              "boss_opener": "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
-              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory",
+              "boss_opener": "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)",
+              "boss_recurring": "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) -> Whispers + Eclipse at 100 Glory and >=15 Darkness",
               "automatic_triggers": [
                 "Elemental Expression (on Melee Crit)",
                 "Herald of Ice (on pack kill)"
@@ -31256,7 +31942,8 @@
             "Grim Bargain": "Priority-1 `Grim_Bargain.txt:166-220`: non-Lineage persistent buff supports reserve +10 base Spirit (Precision I, Clarity I; ~8 on 20Q Ghost Dance), +15 (Warm Blooded, Cool Headed, Herbalism I, Cannibalism I; ~12-13 on 20Q Ghost Dance), +20 (Precision II, Clarity II, Vitality I), or +40 (Vitality II). Currently 232/243 Spirit reserved (11 free); no remaining unlinked persistent buff fits or improves this setup.",
             "Ghost Dance": "Priority-1 `Ghost_Dance.txt:201-266`: retains Cooldown Recovery II (+40% CDR, 0 Spirit) alongside hosted Spirit supports; non-Lineage persistent buff supports reserve +10 base Spirit (Precision I, Clarity I; ~8 on 20Q Ghost Dance), +15 (Warm Blooded, Cool Headed, Herbalism I, Cannibalism I; ~12-13 on 20Q Ghost Dance), +20 (Precision II, Clarity II, Vitality I), or +40 (Vitality II) (Second Wind imposes 40-50% less CDR, slowing Ghost Shroud gain). Currently 232/243 Spirit reserved (11 free).",
             "Elemental Conflux": "Uhtred's Omen (+2 Lv) strictly requires exactly 1 other support (Cold Mastery +1 Lv -> +3 Lv total)."
-          }
+          },
+          "unmodeled_defensive_tie_fillers": []
         },
         "premium_alternatives": []
       },
@@ -31404,25 +32091,25 @@
         "winner": {
           "stage": 1,
           "level": 16,
-          "score": 142.3534,
+          "score": 142.5647,
           "boss_dps": 1107,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 193,
           "clear_time_6packs_s": 24.54,
           "clear_earned_grasps": 30,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 361,
-          "clear_tough_pack_time_s": 29.77,
+          "clear_tough_pack_dps": 356,
+          "clear_tough_pack_time_s": 30.14,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
-          "pool": 540,
-          "life": 446,
+          "pool": 530,
+          "life": 436,
           "es": 94,
-          "evasion": 138,
-          "mana": 232,
+          "evasion": 179,
+          "mana": 242,
           "sa_cost": 5.0,
           "bon_cost": 12.0,
-          "mana_rec_s": 13.2,
+          "mana_rec_s": 13.7,
           "mana_spend_s": 13.4,
           "boss_leech_mps": 0.0,
           "clear_leech_mps": 0.0,
@@ -31430,7 +32117,7 @@
           "oom_events": 0,
           "boss_oom_events": 0,
           "clear_oom_events": 0,
-          "sustain_ratio": 0.985,
+          "sustain_ratio": 1.028,
           "sustain_ok": true,
           "paid_casts": {
             "shroud": 14,
@@ -31457,8 +32144,8 @@
           "weapon_style": "phys",
           "amulet_base": "Lunar Amulet",
           "accessory_profile": "flat_ele_dmg",
-          "herald_mode": "ash",
-          "use_wind_dancer": false,
+          "herald_mode": "none",
+          "use_wind_dancer": true,
           "use_ghost_dance": false,
           "clarity_tier": 0,
           "has_whispers": false,
@@ -31487,6 +32174,30 @@
             "clear_skill_mode": "blade_of_night",
             "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
             "clear_flask_finite_uses": 7,
+            "shroud_reset_mode": "break_on_use",
+            "shroud_reset_sensitivity": {
+              "break_on_use": {
+                "clear_dps": 193,
+                "clear_time_6packs_s": 24.54,
+                "shroud_casts": 6,
+                "shroud_resets": 6,
+                "packs_failed": 0
+              },
+              "non_ambush_only": {
+                "clear_dps": 195,
+                "clear_time_6packs_s": 24.26,
+                "shroud_casts": 3,
+                "shroud_resets": 3,
+                "packs_failed": 0
+              },
+              "never": {
+                "clear_dps": 196,
+                "clear_time_6packs_s": 24.17,
+                "shroud_casts": 2,
+                "shroud_resets": 0,
+                "packs_failed": 0
+              }
+            },
             "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -31500,17 +32211,17 @@
           "travel_map": {
             "4328": "int",
             "5702": "int",
-            "8569": "dex",
-            "8975": "str",
-            "11604": "int",
+            "8569": "str",
+            "8975": "dex",
+            "11604": "dex",
             "11672": "str",
             "12253": "int",
-            "13411": "str",
-            "16387": "int",
-            "17088": "dex",
+            "13411": "dex",
+            "16387": "dex",
+            "17088": "int",
             "17248": "dex",
             "24165": "int",
-            "24647": "dex",
+            "24647": "int",
             "24958": "dex",
             "25557": "int",
             "31950": "int",
@@ -31526,10 +32237,33 @@
             "51741": "int",
             "53960": "dex",
             "55342": "dex",
-            "56045": "dex",
+            "56045": "int",
             "57821": "int",
             "58329": "int",
             "61196": "int"
+          },
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 193,
+              "clear_time_6packs_s": 24.54,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 195,
+              "clear_time_6packs_s": 24.26,
+              "shroud_casts": 3,
+              "shroud_resets": 3,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 196,
+              "clear_time_6packs_s": 24.17,
+              "shroud_casts": 2,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
           }
         },
         "counts": {
@@ -31835,19 +32569,19 @@
         "winner": {
           "stage": 2,
           "level": 28,
-          "score": 132.0251,
+          "score": 131.7691,
           "boss_dps": 3248,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 641,
           "clear_time_6packs_s": 23.88,
           "clear_earned_grasps": 30,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 981,
-          "clear_tough_pack_time_s": 35.36,
+          "clear_tough_pack_dps": 1008,
+          "clear_tough_pack_time_s": 34.4,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
-          "pool": 787,
-          "life": 666,
+          "pool": 777,
+          "life": 656,
           "es": 121,
           "evasion": 307,
           "mana": 328,
@@ -31924,6 +32658,30 @@
             "clear_skill_mode": "blade_of_night",
             "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
             "clear_flask_finite_uses": 7,
+            "shroud_reset_mode": "break_on_use",
+            "shroud_reset_sensitivity": {
+              "break_on_use": {
+                "clear_dps": 641,
+                "clear_time_6packs_s": 23.88,
+                "shroud_casts": 6,
+                "shroud_resets": 6,
+                "packs_failed": 0
+              },
+              "non_ambush_only": {
+                "clear_dps": 622,
+                "clear_time_6packs_s": 24.6,
+                "shroud_casts": 3,
+                "shroud_resets": 3,
+                "packs_failed": 0
+              },
+              "never": {
+                "clear_dps": 616,
+                "clear_time_6packs_s": 24.84,
+                "shroud_casts": 2,
+                "shroud_resets": 0,
+                "packs_failed": 0
+              }
+            },
             "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -31937,17 +32695,17 @@
           "travel_map": {
             "4328": "int",
             "5702": "int",
-            "8569": "dex",
-            "8975": "str",
-            "11604": "int",
+            "8569": "str",
+            "8975": "dex",
+            "11604": "dex",
             "11672": "str",
             "12253": "int",
-            "13411": "str",
-            "16387": "int",
-            "17088": "dex",
+            "13411": "dex",
+            "16387": "dex",
+            "17088": "int",
             "17248": "dex",
             "24165": "int",
-            "24647": "dex",
+            "24647": "int",
             "24958": "dex",
             "25557": "int",
             "31950": "int",
@@ -31963,10 +32721,33 @@
             "51741": "int",
             "53960": "dex",
             "55342": "dex",
-            "56045": "dex",
+            "56045": "int",
             "57821": "int",
             "58329": "int",
             "61196": "int"
+          },
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 641,
+              "clear_time_6packs_s": 23.88,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 622,
+              "clear_time_6packs_s": 24.6,
+              "shroud_casts": 3,
+              "shroud_resets": 3,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 616,
+              "clear_time_6packs_s": 24.84,
+              "shroud_casts": 2,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
           }
         },
         "counts": {
@@ -32372,7 +33153,7 @@
         "winner": {
           "stage": 3,
           "level": 44,
-          "score": 92.8759,
+          "score": 92.7672,
           "boss_dps": 6674,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 1883,
@@ -32383,14 +33164,14 @@
           "clear_tough_pack_time_s": 55.96,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
-          "pool": 1341,
-          "life": 962,
+          "pool": 1331,
+          "life": 952,
           "es": 379,
           "evasion": 824,
-          "mana": 463,
+          "mana": 472,
           "sa_cost": 12.0,
           "bon_cost": 21.0,
-          "mana_rec_s": 53.0,
+          "mana_rec_s": 54.0,
           "mana_spend_s": 34.1,
           "boss_leech_mps": 0.0,
           "clear_leech_mps": 0.0,
@@ -32398,7 +33179,7 @@
           "oom_events": 0,
           "boss_oom_events": 0,
           "clear_oom_events": 0,
-          "sustain_ratio": 1.552,
+          "sustain_ratio": 1.582,
           "sustain_ok": true,
           "paid_casts": {
             "shroud": 14,
@@ -32431,9 +33212,9 @@
           "weapon_style": "phys",
           "amulet_base": "Lunar Amulet",
           "accessory_profile": "flat_ele_dmg",
-          "herald_mode": "ice",
+          "herald_mode": "none",
           "use_wind_dancer": true,
-          "use_ghost_dance": false,
+          "use_ghost_dance": true,
           "clarity_tier": 0,
           "has_whispers": false,
           "has_eclipse": false,
@@ -32464,6 +33245,30 @@
             "clear_skill_mode": "blade_of_night",
             "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
             "clear_flask_finite_uses": 7,
+            "shroud_reset_mode": "break_on_use",
+            "shroud_reset_sensitivity": {
+              "break_on_use": {
+                "clear_dps": 1883,
+                "clear_time_6packs_s": 27.17,
+                "shroud_casts": 6,
+                "shroud_resets": 6,
+                "packs_failed": 0
+              },
+              "non_ambush_only": {
+                "clear_dps": 1883,
+                "clear_time_6packs_s": 27.17,
+                "shroud_casts": 6,
+                "shroud_resets": 6,
+                "packs_failed": 0
+              },
+              "never": {
+                "clear_dps": 1938,
+                "clear_time_6packs_s": 26.4,
+                "shroud_casts": 2,
+                "shroud_resets": 0,
+                "packs_failed": 0
+              }
+            },
             "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -32477,17 +33282,17 @@
           "travel_map": {
             "4328": "int",
             "5702": "int",
-            "8569": "dex",
-            "8975": "str",
-            "11604": "int",
+            "8569": "str",
+            "8975": "dex",
+            "11604": "dex",
             "11672": "str",
             "12253": "int",
-            "13411": "str",
-            "16387": "int",
-            "17088": "dex",
+            "13411": "dex",
+            "16387": "dex",
+            "17088": "int",
             "17248": "dex",
             "24165": "int",
-            "24647": "dex",
+            "24647": "int",
             "24958": "dex",
             "25557": "int",
             "31950": "int",
@@ -32503,10 +33308,33 @@
             "51741": "int",
             "53960": "dex",
             "55342": "dex",
-            "56045": "dex",
+            "56045": "int",
             "57821": "int",
             "58329": "int",
             "61196": "int"
+          },
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 1883,
+              "clear_time_6packs_s": 27.17,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 1883,
+              "clear_time_6packs_s": 27.17,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 1938,
+              "clear_time_6packs_s": 26.4,
+              "shroud_casts": 2,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
           }
         },
         "counts": {
@@ -32828,7 +33656,7 @@
         "winner": {
           "stage": 4,
           "level": 54,
-          "score": 90.1184,
+          "score": 90.0826,
           "boss_dps": 13348,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 3923,
@@ -32839,14 +33667,14 @@
           "clear_tough_pack_time_s": 55.6,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
-          "pool": 1897,
-          "life": 1163,
+          "pool": 1887,
+          "life": 1153,
           "es": 734,
           "evasion": 1702,
-          "mana": 527,
+          "mana": 536,
           "sa_cost": 17.0,
           "bon_cost": 30.0,
-          "mana_rec_s": 62.2,
+          "mana_rec_s": 63.2,
           "mana_spend_s": 47.0,
           "boss_leech_mps": 0.0,
           "clear_leech_mps": 0.0,
@@ -32854,11 +33682,11 @@
           "oom_events": 0,
           "boss_oom_events": 0,
           "clear_oom_events": 0,
-          "sustain_ratio": 1.324,
+          "sustain_ratio": 1.344,
           "sustain_ok": true,
           "paid_casts": {
-            "shroud": 14,
-            "shadow_assault": 324,
+            "shroud": 13,
+            "shadow_assault": 325,
             "eclipse": 1,
             "shroud_clear": 6,
             "blade_of_night_clear": 18
@@ -32892,9 +33720,9 @@
           "weapon_style": "phys",
           "amulet_base": "Lunar Amulet",
           "accessory_profile": "flat_ele_dmg",
-          "herald_mode": "ice",
+          "herald_mode": "none",
           "use_wind_dancer": true,
-          "use_ghost_dance": false,
+          "use_ghost_dance": true,
           "clarity_tier": 0,
           "has_whispers": false,
           "has_eclipse": true,
@@ -32925,6 +33753,30 @@
             "clear_skill_mode": "blade_of_night",
             "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
             "clear_flask_finite_uses": 7,
+            "shroud_reset_mode": "break_on_use",
+            "shroud_reset_sensitivity": {
+              "break_on_use": {
+                "clear_dps": 3923,
+                "clear_time_6packs_s": 25.29,
+                "shroud_casts": 6,
+                "shroud_resets": 6,
+                "packs_failed": 0
+              },
+              "non_ambush_only": {
+                "clear_dps": 3923,
+                "clear_time_6packs_s": 25.29,
+                "shroud_casts": 6,
+                "shroud_resets": 6,
+                "packs_failed": 0
+              },
+              "never": {
+                "clear_dps": 3715,
+                "clear_time_6packs_s": 26.71,
+                "shroud_casts": 2,
+                "shroud_resets": 0,
+                "packs_failed": 0
+              }
+            },
             "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -32938,17 +33790,17 @@
           "travel_map": {
             "4328": "int",
             "5702": "int",
-            "8569": "dex",
-            "8975": "str",
-            "11604": "int",
+            "8569": "str",
+            "8975": "dex",
+            "11604": "dex",
             "11672": "str",
             "12253": "int",
-            "13411": "str",
-            "16387": "int",
-            "17088": "dex",
+            "13411": "dex",
+            "16387": "dex",
+            "17088": "int",
             "17248": "dex",
             "24165": "int",
-            "24647": "dex",
+            "24647": "int",
             "24958": "dex",
             "25557": "int",
             "31950": "int",
@@ -32964,10 +33816,33 @@
             "51741": "int",
             "53960": "dex",
             "55342": "dex",
-            "56045": "dex",
+            "56045": "int",
             "57821": "int",
             "58329": "int",
             "61196": "int"
+          },
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 3923,
+              "clear_time_6packs_s": 25.29,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 3923,
+              "clear_time_6packs_s": 25.29,
+              "shroud_casts": 6,
+              "shroud_resets": 6,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 3715,
+              "clear_time_6packs_s": 26.71,
+              "shroud_casts": 2,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
           }
         },
         "counts": {
@@ -33404,25 +34279,25 @@
         "winner": {
           "stage": 5,
           "level": 60,
-          "score": 84.9308,
+          "score": 84.8318,
           "boss_dps": 19671,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 5688,
           "clear_time_6packs_s": 25.5,
           "clear_earned_grasps": 30,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 5997,
-          "clear_tough_pack_time_s": 54.81,
+          "clear_tough_pack_dps": 6004,
+          "clear_tough_pack_time_s": 54.75,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
-          "pool": 2196,
-          "life": 1371,
+          "pool": 2186,
+          "life": 1361,
           "es": 825,
           "evasion": 2124,
-          "mana": 626,
+          "mana": 635,
           "sa_cost": 15.0,
           "bon_cost": 29.0,
-          "mana_rec_s": 79.1,
+          "mana_rec_s": 90.4,
           "mana_spend_s": 58.7,
           "boss_leech_mps": 0.0,
           "clear_leech_mps": 0.0,
@@ -33430,7 +34305,7 @@
           "oom_events": 0,
           "boss_oom_events": 0,
           "clear_oom_events": 0,
-          "sustain_ratio": 1.349,
+          "sustain_ratio": 1.541,
           "sustain_ok": true,
           "paid_casts": {
             "shroud": 9,
@@ -33440,7 +34315,7 @@
           },
           "failed_casts": {},
           "spirit": {
-            "used": 90,
+            "used": 80,
             "avail": 100
           },
           "asc_nodes": [
@@ -33467,10 +34342,10 @@
           "weapon_style": "phys",
           "amulet_base": "Lunar Amulet",
           "accessory_profile": "flat_ele_dmg",
-          "herald_mode": "ice",
+          "herald_mode": "none",
           "use_wind_dancer": true,
           "use_ghost_dance": true,
-          "clarity_tier": 0,
+          "clarity_tier": 2,
           "has_whispers": false,
           "has_eclipse": true,
           "use_shroud_second_wind2": true,
@@ -33500,6 +34375,30 @@
             "clear_skill_mode": "blade_of_night",
             "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
             "clear_flask_finite_uses": 7,
+            "shroud_reset_mode": "break_on_use",
+            "shroud_reset_sensitivity": {
+              "break_on_use": {
+                "clear_dps": 5688,
+                "clear_time_6packs_s": 25.5,
+                "shroud_casts": 6,
+                "shroud_resets": 5,
+                "packs_failed": 0
+              },
+              "non_ambush_only": {
+                "clear_dps": 5688,
+                "clear_time_6packs_s": 25.5,
+                "shroud_casts": 6,
+                "shroud_resets": 5,
+                "packs_failed": 0
+              },
+              "never": {
+                "clear_dps": 5703,
+                "clear_time_6packs_s": 25.43,
+                "shroud_casts": 3,
+                "shroud_resets": 0,
+                "packs_failed": 0
+              }
+            },
             "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -33513,17 +34412,17 @@
           "travel_map": {
             "4328": "int",
             "5702": "int",
-            "8569": "dex",
-            "8975": "str",
-            "11604": "int",
+            "8569": "str",
+            "8975": "dex",
+            "11604": "dex",
             "11672": "str",
             "12253": "int",
-            "13411": "str",
-            "16387": "int",
-            "17088": "dex",
+            "13411": "dex",
+            "16387": "dex",
+            "17088": "int",
             "17248": "dex",
             "24165": "int",
-            "24647": "dex",
+            "24647": "int",
             "24958": "dex",
             "25557": "int",
             "31950": "int",
@@ -33539,10 +34438,33 @@
             "51741": "int",
             "53960": "dex",
             "55342": "dex",
-            "56045": "dex",
+            "56045": "int",
             "57821": "int",
             "58329": "int",
             "61196": "int"
+          },
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 5688,
+              "clear_time_6packs_s": 25.5,
+              "shroud_casts": 6,
+              "shroud_resets": 5,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 5688,
+              "clear_time_6packs_s": 25.5,
+              "shroud_casts": 6,
+              "shroud_resets": 5,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 5703,
+              "clear_time_6packs_s": 25.43,
+              "shroud_casts": 3,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
           }
         },
         "counts": {
@@ -33874,25 +34796,25 @@
         "winner": {
           "stage": 6,
           "level": 65,
-          "score": 82.4814,
+          "score": 82.3853,
           "boss_dps": 26772,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 7950,
           "clear_time_6packs_s": 24.73,
           "clear_earned_grasps": 30,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 8208,
-          "clear_tough_pack_time_s": 54.31,
+          "clear_tough_pack_dps": 8111,
+          "clear_tough_pack_time_s": 54.96,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
-          "pool": 2527,
-          "life": 1504,
+          "pool": 2516,
+          "life": 1493,
           "es": 1023,
           "evasion": 2463,
-          "mana": 707,
+          "mana": 716,
           "sa_cost": 17.0,
           "bon_cost": 32.0,
-          "mana_rec_s": 91.3,
+          "mana_rec_s": 104.0,
           "mana_spend_s": 63.1,
           "boss_leech_mps": 0.0,
           "clear_leech_mps": 0.0,
@@ -33900,7 +34822,7 @@
           "oom_events": 0,
           "boss_oom_events": 0,
           "clear_oom_events": 0,
-          "sustain_ratio": 1.446,
+          "sustain_ratio": 1.646,
           "sustain_ok": true,
           "paid_casts": {
             "shroud": 9,
@@ -33910,7 +34832,7 @@
           },
           "failed_casts": {},
           "spirit": {
-            "used": 90,
+            "used": 80,
             "avail": 100
           },
           "asc_nodes": [
@@ -33939,10 +34861,10 @@
           "weapon_style": "phys",
           "amulet_base": "Lunar Amulet",
           "accessory_profile": "flat_ele_dmg",
-          "herald_mode": "ice",
+          "herald_mode": "none",
           "use_wind_dancer": true,
           "use_ghost_dance": true,
-          "clarity_tier": 0,
+          "clarity_tier": 2,
           "has_whispers": false,
           "has_eclipse": true,
           "use_shroud_second_wind2": true,
@@ -33972,6 +34894,30 @@
             "clear_skill_mode": "blade_of_night",
             "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
             "clear_flask_finite_uses": 7,
+            "shroud_reset_mode": "break_on_use",
+            "shroud_reset_sensitivity": {
+              "break_on_use": {
+                "clear_dps": 7950,
+                "clear_time_6packs_s": 24.73,
+                "shroud_casts": 6,
+                "shroud_resets": 5,
+                "packs_failed": 0
+              },
+              "non_ambush_only": {
+                "clear_dps": 7950,
+                "clear_time_6packs_s": 24.73,
+                "shroud_casts": 6,
+                "shroud_resets": 5,
+                "packs_failed": 0
+              },
+              "never": {
+                "clear_dps": 7747,
+                "clear_time_6packs_s": 25.38,
+                "shroud_casts": 3,
+                "shroud_resets": 0,
+                "packs_failed": 0
+              }
+            },
             "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
@@ -33985,17 +34931,17 @@
           "travel_map": {
             "4328": "int",
             "5702": "int",
-            "8569": "dex",
-            "8975": "str",
-            "11604": "int",
+            "8569": "str",
+            "8975": "dex",
+            "11604": "dex",
             "11672": "str",
             "12253": "int",
-            "13411": "str",
-            "16387": "int",
-            "17088": "dex",
+            "13411": "dex",
+            "16387": "dex",
+            "17088": "int",
             "17248": "dex",
             "24165": "int",
-            "24647": "dex",
+            "24647": "int",
             "24958": "dex",
             "25557": "int",
             "31950": "int",
@@ -34011,10 +34957,33 @@
             "51741": "int",
             "53960": "dex",
             "55342": "dex",
-            "56045": "dex",
+            "56045": "int",
             "57821": "int",
             "58329": "int",
             "61196": "int"
+          },
+          "shroud_reset_sensitivity": {
+            "break_on_use": {
+              "clear_dps": 7950,
+              "clear_time_6packs_s": 24.73,
+              "shroud_casts": 6,
+              "shroud_resets": 5,
+              "packs_failed": 0
+            },
+            "non_ambush_only": {
+              "clear_dps": 7950,
+              "clear_time_6packs_s": 24.73,
+              "shroud_casts": 6,
+              "shroud_resets": 5,
+              "packs_failed": 0
+            },
+            "never": {
+              "clear_dps": 7747,
+              "clear_time_6packs_s": 25.38,
+              "shroud_casts": 3,
+              "shroud_resets": 0,
+              "packs_failed": 0
+            }
           }
         },
         "counts": {
@@ -34377,12 +35346,12 @@
             "failure_reason": null,
             "total_act1_to_act6_score": 628.9828,
             "per_act_scores": {
-              "act_1": 142.3534,
-              "act_2": 132.0251,
-              "act_3": 92.8759,
-              "act_4": 90.1184,
-              "act_5": 84.9308,
-              "act_6": 82.4814
+              "act_1": 142.5647,
+              "act_2": 131.7691,
+              "act_3": 92.7672,
+              "act_4": 90.0826,
+              "act_5": 84.8318,
+              "act_6": 82.3853
             },
             "single_support_swap_upgrades": [
               {
@@ -34639,9 +35608,9 @@
             ],
             "act6_to_early_transition": {
               "reg_removed": 0,
-              "travel_flips": 3,
+              "travel_flips": 4,
               "asc_removed": 2,
-              "total": 5
+              "total": 6
             },
             "distinct_nodes_vs_forward": {
               "act_1": 0,
@@ -34652,7 +35621,7 @@
               "act_6": 0
             },
             "legal_within_respec_budget": true,
-            "total_score": 624.785
+            "total_score": 624.4007
           },
           {
             "strategy": "backward_peel_from_early",
@@ -35485,13 +36454,13 @@
     "_transition_respec_audit": {
       "act6_to_early": {
         "reg_removed": 0,
-        "travel_flips": 3,
+        "travel_flips": 4,
         "asc_removed": 2,
         "asc_removed_ids": [
           "12876",
           "27686"
         ],
-        "total": 5
+        "total": 6
       },
       "early_to_mid": {
         "reg_removed": 7,
@@ -35503,7 +36472,7 @@
     }
   },
   "pob_ehp_verification": {
-    "gameplay_sha256": "9eb97ecdc5494a0c32f9b43b76654bcbee8df37e8d53b056b8ed16b2459b51fe",
+    "gameplay_sha256": "205d2bad3cb79af6ffb932fce035173ec623f017646ff394efba36e39008b4ce",
     "pob2_version": "0.26.0",
     "ehp_unlucky_worst_of": 1,
     "enemy_profile": "Pinnacle",

@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger Chase",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e978",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (Travel dash, resets on kill when out of uses outside Stealth \u2014 finish Shroud >=2m of Blade of Night dash travel away (Shroud travel does not trigger Momentum)) -> Blade of Night (wide Ambush swathe + Grasp of Darkness explosions) + Herald of Ice + Elemental Expression + Elemental Conflux.\n<orange>{Boss:} Charged Eclipse burst (100 Glory): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos + Shroud on CD.\n\n<rgb(110, 195, 255)>{Note:} Lv98 Chase Endgame. Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace. Bind Shadow Assault to Weapon Set II with locked Dual Hexed Blades for Rigwald's Ferocity. Cap Wind Dancer Lv12 (82 Dex). Prioritize defense jewels before pure DPS jewels.",
+  "link": "https://poe.ninja/poe2/pob/2e993",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud (Travel dash, resets on kill when out of uses outside Stealth \u2014 finish Shroud >=2m of Blade of Night dash travel away (Shroud travel does not trigger Momentum)) -> Blade of Night (wide Ambush swathe + Grasp of Darkness explosions) + Herald of Ice + Elemental Expression + Elemental Conflux.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv98 Chase Endgame. Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace. Bind Shadow Assault to Weapon Set II with locked Dual Hexed Blades for Rigwald's Ferocity. Cap Wind Dancer Lv12 (82 Dex). Prioritize defense jewels before pure DPS jewels.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -112,7 +112,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed25",
@@ -127,7 +127,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity41",
@@ -173,7 +173,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "shadow_stealth12",
@@ -218,7 +218,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence66",
@@ -234,7 +234,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "unarmed4_",
@@ -621,7 +621,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attributes25",
@@ -1247,7 +1247,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{27 SPIRIT (5 Supports):} +45% Area Cold shatter bursts on Frozen enemy kills (Magnified Area II, Elemental Armament II, Cold Attunement, Elemental Focus, Cold Mastery; Herald hits cannot self-freeze).",
+      "additional_text": "<green>{27 SPIRIT (5 Supports):} +45% Area Cold shatter bursts on Frozen-enemy non-Herald Attack kills (Magnified Area II, Elemental Armament II, Cold Attunement, Elemental Focus, Cold Mastery; conditional \u2014 no gain if enemies die unfrozen, Herald hits cannot self-freeze).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",

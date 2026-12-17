@@ -3803,6 +3803,7 @@ def eval_v7_build(
     bon_supports_override: Sequence[str] | None = None,
     bon_quality: int = 20,
     herald_supports_override: Sequence[str] | None = None,
+    shroud_reset_mode: Literal["break_on_use", "non_ambush_only", "never"] = "break_on_use",
     _ttk_22m_only: bool = False,
     _skip_uptimes: bool = False,
 ) -> dict | None:
@@ -6940,10 +6941,14 @@ def eval_v7_build(
     r_hoi_m = 2.00 * math.sqrt(herald_aoe_mult)
     r_hoa_m = 1.20 * math.sqrt(herald_aoe_mult)
 
+    _shroud_sups_set = set(skill_bar_cfg.get("shroud_sups") or ())
+    shroud_max_uses_cl = 2 if ("Second Wind I" in _shroud_sups_set or "Second Wind II" in _shroud_sups_set) else 1
+
     def _run_pack_ttk_clear_sim(
         coord_scale: float,
         *,
         record_shared_ledgers: bool,
+        reset_mode: Literal["break_on_use", "non_ambush_only", "never"] = shroud_reset_mode,
     ) -> dict:
         """Honest discrete 10-enemy Pack-TTK simulator shared identically by Shadow Assault AND Blade of Night.
 
@@ -7002,6 +7007,34 @@ def eval_v7_build(
         hot_bolts_rem = 0
         ib_until_t = -1.0
         prev_remnants_dropped = 0
+        # Persist Shroud uses, cooldown, and Stealth state across packs & travel (`Shroud.txt:13,24-25`, `Keywords.txt:7317-7329`)
+        shroud_uses_cl = shroud_max_uses_cl
+        shroud_rech_cl = 0.0
+        in_stealth_cl = False
+        m_shroud_casts = 0
+        m_shroud_resets = 0
+
+        def _adv_shroud_cd(dt_s: float) -> None:
+            nonlocal shroud_uses_cl, shroud_rech_cl
+            if dt_s <= 0.0 or in_stealth_cl or shroud_uses_cl >= shroud_max_uses_cl:
+                return
+            shroud_rech_cl += dt_s
+            while shroud_uses_cl < shroud_max_uses_cl and shroud_rech_cl >= shroud_cd - 1e-9:
+                shroud_rech_cl -= shroud_cd
+                shroud_uses_cl += 1
+            if shroud_uses_cl >= shroud_max_uses_cl:
+                shroud_rech_cl = 0.0
+
+        def _maybe_reset_shroud_on_kill(*, is_ambush_swing: bool, is_meas: bool) -> None:
+            nonlocal shroud_uses_cl, shroud_rech_cl, m_shroud_resets
+            if shroud_uses_cl != 0 or in_stealth_cl or reset_mode == "never":
+                return
+            if reset_mode == "non_ambush_only" and is_ambush_swing:
+                return
+            shroud_uses_cl = 1
+            shroud_rech_cl = 0.0
+            if is_meas:
+                m_shroud_resets += 1
 
         def _p_rc(now_t: float) -> float:
             cutoff = now_t - 4.0 - 1e-9
@@ -7057,6 +7090,7 @@ def eval_v7_build(
             dark_cur = min(float(max_dark), dark_cur + 3.0 * rem_collected + 3.0 * _p_rc(t_cur) * clear_travel_dt)
             t_cur += clear_travel_dt
             _adv_m(t_cur)
+            _adv_shroud_cd(clear_travel_dt)
             if shades_cur:
                 shades_cur = [[s_r - clear_travel_dt, s_rd] for s_r, s_rd in shades_cur if s_r - clear_travel_dt > 1e-9]
 
@@ -7085,29 +7119,31 @@ def eval_v7_build(
                 for rar, hp_m, ail_m, px, py in _PACK_TEMPLATE
             ]
 
-            # 2. Shroud dash into pack center (Conceal +10 Darkness, Stealth Ambush, +Shade for SA)
-            amb_pending = False
+            # 2. Shroud dash into pack center (ONLY when a cooldown use is ready and not already in Stealth!)
             px_cur, py_cur = 0.0, 0.0
-            if _spend_m(t_cur, shroud_cost):
-                if record_shared_ledgers:
-                    paid_casts["shroud_clear"] += 1
-                    mana_spend_by_skill["shroud_clear"] += shroud_cost
-                if meas:
-                    m_mana_spend += shroud_cost
-                dark_cur = min(float(max_dark), dark_cur + 10.0 + 3.0 * _p_rc(t_cur) * clear_shroud_dt)
-                t_cur += clear_shroud_dt
-                _adv_m(t_cur)
-                if shades_cur:
-                    shades_cur = [
-                        [s_r - clear_shroud_dt, s_rd] for s_r, s_rd in shades_cur if s_r - clear_shroud_dt > 1e-9
-                    ]
-                if eff_clear_mode != "blade_of_night" and shades_total > 0:
-                    if len(shades_cur) >= shades_total:
-                        shades_cur.pop(0)
-                    shades_cur.append([shroud_shade_dur, t_cur])
-                amb_pending = True
-            else:
-                if record_shared_ledgers:
+            if not in_stealth_cl and shroud_uses_cl >= 1:
+                if _spend_m(t_cur, shroud_cost):
+                    if record_shared_ledgers:
+                        paid_casts["shroud_clear"] += 1
+                        mana_spend_by_skill["shroud_clear"] += shroud_cost
+                    if meas:
+                        m_mana_spend += shroud_cost
+                        m_shroud_casts += 1
+                    shroud_uses_cl -= 1
+                    dark_cur = min(float(max_dark), dark_cur + 10.0 + 3.0 * _p_rc(t_cur) * clear_shroud_dt)
+                    t_cur += clear_shroud_dt
+                    _adv_m(t_cur)
+                    _adv_shroud_cd(clear_shroud_dt)
+                    if shades_cur:
+                        shades_cur = [
+                            [s_r - clear_shroud_dt, s_rd] for s_r, s_rd in shades_cur if s_r - clear_shroud_dt > 1e-9
+                        ]
+                    if eff_clear_mode != "blade_of_night" and shades_total > 0:
+                        if len(shades_cur) >= shades_total:
+                            shades_cur.pop(0)
+                        shades_cur.append([shroud_shade_dur, t_cur])
+                    in_stealth_cl = True
+                elif record_shared_ledgers:
                     failed_casts["shroud_clear"] += 1
 
             pack_remnants_dropped = 0
@@ -7252,22 +7288,25 @@ def eval_v7_build(
                 # Target highest-HP living enemy (Pack Rare first on Ambush, then Magic/remaining stragglers)
                 tgt = max(living, key=lambda e: (e["hp"], -math.hypot(e["x"] - px_cur, e["y"] - py_cur)))
                 dist_to_tgt = math.hypot(tgt["x"] - px_cur, tgt["y"] - py_cur)
-                if not amb_pending and dist_to_tgt > _MELEE_REACH_M:
+                if not in_stealth_cl and dist_to_tgt > _MELEE_REACH_M:
                     step_dt = max(0.02, (dist_to_tgt - 0.90) / _PLAYER_BASE_MOVE_MPS)
                     t_cur += step_dt
                     _adv_m(t_cur)
+                    _adv_shroud_cd(step_dt)
                     dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * step_dt)
                     if shades_cur:
                         shades_cur = [[s_r - step_dt, s_rd] for s_r, s_rd in shades_cur if s_r - step_dt > 1e-9]
                 px_cur, py_cur = tgt["x"], tgt["y"]
+                alive_before_sw = len(living)
 
                 if eff_clear_mode == "blade_of_night" and bon_sp is not None:
-                    is_amb = amb_pending
+                    is_amb = in_stealth_cl
                     strike_dt = bon_dt_amb if is_amb else bon_dt_norm
                     if not _spend_m(t_cur, bon_cost):
                         if record_shared_ledgers:
                             failed_casts["blade_of_night_clear"] += 1
                         t_cur += strike_dt
+                        _adv_shroud_cd(strike_dt)
                         dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
                         continue
                     pack_swings += 1
@@ -7276,7 +7315,8 @@ def eval_v7_build(
                         mana_spend_by_skill["blade_of_night_clear"] += bon_cost
                     if meas:
                         m_mana_spend += bon_cost
-                    amb_pending = False
+                    # Ambushing attack breaks Stealth on use (`Keywords.txt:7322-7329`), keeping `is_amb` distinct!
+                    in_stealth_cl = False
                     ib_on = bon_has_ice_bite2 and (t_cur <= ib_until_t)
                     if is_amb:
                         amb_dm = 1.0 + 0.02 * (dark_cur * dark_eff_factor)
@@ -7385,12 +7425,16 @@ def eval_v7_build(
                             m_ledger.min_pool = min(m_ledger.min_pool, m_ledger.cur)
 
                     _resolve_earned_grasps_and_heralds(t_cur)
+                    alive_after_sw = sum(1 for e in enemies if e["hp"] > 1e-9)
+                    if alive_after_sw < alive_before_sw:
+                        _maybe_reset_shroud_on_kill(is_ambush_swing=is_amb, is_meas=meas)
                     t_cur += strike_dt
+                    _adv_shroud_cd(strike_dt)
                     dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
-                    if not any(e["hp"] > 1e-9 for e in enemies):
+                    if alive_after_sw == 0:
                         break
                 else:
-                    is_amb = amb_pending
+                    is_amb = in_stealth_cl
                     is_final, n_hits, next_step = sa_combo_step(
                         combo_step, is_ambush=is_amb, has_crescendo2=has_crescendo2
                     )
@@ -7400,6 +7444,7 @@ def eval_v7_build(
                             failed_casts["shadow_assault_clear"] += 1
                         combo_step = 0
                         t_cur += strike_dt
+                        _adv_shroud_cd(strike_dt)
                         dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
                         if shades_cur:
                             shades_cur = [[s_r - strike_dt, s_rd] for s_r, s_rd in shades_cur if s_r - strike_dt > 1e-9]
@@ -7410,7 +7455,8 @@ def eval_v7_build(
                         mana_spend_by_skill["shadow_assault_clear"] += sa_cost
                     if meas:
                         m_mana_spend += sa_cost
-                    amb_pending = False
+                    # Ambushing attack breaks Stealth on use (`Keywords.txt:7322-7329`), keeping `is_amb` distinct!
+                    in_stealth_cl = False
                     combo_step = next_step
                     if is_amb:
                         amb_ratio = (1.0 + 0.02 * (dark_cur * dark_eff_factor) * dark_tort_dmg_scale) / max(
@@ -7520,7 +7566,10 @@ def eval_v7_build(
                             # Pack is already dead — ZERO Shade Dash echo damage/hits credited!
                             if meas:
                                 m_shade_echoes_skipped_dead += 1
+                            if alive_before_sw > 0:
+                                _maybe_reset_shroud_on_kill(is_ambush_swing=is_amb, is_meas=meas)
                             t_cur += strike_dt
+                            _adv_shroud_cd(strike_dt)
                             dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
                             shades_cur = [[s_r - strike_dt, s_rd] for s_r, s_rd in shades_cur if s_r - strike_dt > 1e-9]
                             break
@@ -7557,16 +7606,23 @@ def eval_v7_build(
                         if not any(e["hp"] > 1e-9 for e in enemies):
                             # Echo finished the last enemy; player's own swing animation (`strike_dt`) still completes!
                             finish_dt = max(strike_dt, echo_delay)
+                            if alive_before_sw > 0:
+                                _maybe_reset_shroud_on_kill(is_ambush_swing=is_amb, is_meas=meas)
                             t_cur += finish_dt
+                            _adv_shroud_cd(finish_dt)
                             dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * finish_dt)
                             shades_cur = [[s_r - finish_dt, s_rd] for s_r, s_rd in shades_cur if s_r - finish_dt > 1e-9]
                             break
 
+                    alive_after_sw = sum(1 for e in enemies if e["hp"] > 1e-9)
+                    if alive_after_sw < alive_before_sw:
+                        _maybe_reset_shroud_on_kill(is_ambush_swing=is_amb, is_meas=meas)
                     t_cur += strike_dt
+                    _adv_shroud_cd(strike_dt)
                     dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
                     if shades_cur:
                         shades_cur = [[s_r - strike_dt, s_rd] for s_r, s_rd in shades_cur if s_r - strike_dt > 1e-9]
-                    if not any(e["hp"] > 1e-9 for e in enemies):
+                    if alive_after_sw == 0:
                         break
 
             prev_remnants_dropped = pack_remnants_dropped
@@ -7636,6 +7692,8 @@ def eval_v7_build(
             "remnants_collected_per_pack": round(m_remnants_collected_sum / 4.0, 2),
             "shade_echoes_fired": m_shade_echoes_fired,
             "shade_echoes_skipped_dead": m_shade_echoes_skipped_dead,
+            "shroud_casts_4packs": m_shroud_casts,
+            "shroud_resets_4packs": m_shroud_resets,
             "ambush_dmg_sample": ambush_dmg_sample,
             "ambush_dark_sample": ambush_dark_sample,
         }
@@ -7692,9 +7750,35 @@ def eval_v7_build(
         _W_STD * float(cl_std["surviving_hp_frac"]) + _W_SPR * float(cl_spread["surviving_hp_frac"]), 4
     )
 
-    # Dense pack geometry (0.75x) remains diagnostic only inside detailed evaluations!
+    # Dense pack geometry (0.75x) & Shroud kill-reset sensitivity remain diagnostic only inside detailed evaluations!
     pack_geometry_sensitivity: dict = {}
+    shroud_reset_sensitivity: dict = {}
     if detailed:
+        for _rm in ("break_on_use", "non_ambush_only", "never"):
+            if _rm == shroud_reset_mode:
+                _rs_std, _rs_spr = cl_std, cl_spread
+            else:
+                _rs_std = _run_pack_ttk_clear_sim(1.00, record_shared_ledgers=False, reset_mode=_rm)
+                _rs_spr = _run_pack_ttk_clear_sim(1.45, record_shared_ledgers=False, reset_mode=_rm)
+            _rs_t = _W_STD * (float(_rs_std["eff_dur"]) / 4.0) + _W_SPR * (float(_rs_spr["eff_dur"]) / 4.0)
+            _rs_clr = _W_STD * (1.0 - float(_rs_std["surviving_hp_frac"])) + _W_SPR * (
+                1.0 - float(_rs_spr["surviving_hp_frac"])
+            )
+            _rs_dps = (
+                ((_PACK_TOTAL_HP / max(1e-6, _rs_t)) * min(1.0, _rs_clr / 0.05))
+                if (float(_rs_std["cap_tot"]) + float(_rs_spr["cap_tot"])) > 1e-6
+                else 0.0
+            )
+            shroud_reset_sensitivity[_rm] = {
+                "mixed_clear_dps": int(mech.lua_round(_rs_dps)),
+                "mixed_pack_ttk_s": round(_rs_t, 3),
+                "shroud_casts_4packs_std": int(_rs_std["shroud_casts_4packs"]),
+                "shroud_resets_4packs_std": int(_rs_std["shroud_resets_4packs"]),
+                "packs_cleared_frac": round(
+                    _W_STD * float(_rs_std["packs_cleared_frac"]) + _W_SPR * float(_rs_spr["packs_cleared_frac"]), 3
+                ),
+                "sustain_ok": bool(_rs_std["sustain_ok"] and _rs_spr["sustain_ok"]),
+            }
         cl_dense = _run_pack_ttk_clear_sim(0.75, record_shared_ledgers=False)
         pack_geometry_sensitivity = {
             "dense": {
@@ -8289,6 +8373,8 @@ def eval_v7_build(
             "clear_rare_pack_dps": int(mech.lua_round(clear_dps)),
             "clear_mapping_pack_score": clear_mapping_pack_score,
             "pack_geometry_sensitivity": pack_geometry_sensitivity,
+            "shroud_reset_sensitivity": shroud_reset_sensitivity,
+            "shroud_reset_mode": shroud_reset_mode,
             "mapping_score_assumptions": {
                 "clear_dps_layout_weights": "0.70 * standard (1.00x) + 0.30 * spread (1.45x); dense (0.75x) diagnostic only",
                 "pack_composition": "1 Rare (12x) + 2 Magic (2.5x) + 7 White (1x) = 24.0x Lv82 monster life",
@@ -8354,14 +8440,19 @@ def eval_v7_build(
                 else "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)"
             ),
             "boss_opener": (
-                "Charged Eclipse burst (at 100 Glory): Whispers of the Damned -> Eclipse"
+                "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): "
+                "Whispers of the Damned -> Eclipse"
                 + (" (pop Unbound Avatar once Fury is charged)" if use_unbound else "")
                 + " -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)"
             ),
             "boss_recurring": (
-                "Normal / Eclipse recharge: Shadow Assault 4-strike combo (Crescendo II: 2 normal + 2 Final Strikes) + Shroud on CD -> Whispers + Eclipse at 100 Glory"
+                "Normal / Eclipse recharge: Shadow Assault 4-strike combo (Crescendo II: 2 normal + 2 Final Strikes) + "
+                "Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) "
+                "-> Whispers + Eclipse at 100 Glory and >=15 Darkness"
                 if has_crescendo2
-                else "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + Shroud on CD -> Whispers + Eclipse at 100 Glory"
+                else "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + "
+                "Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) "
+                "-> Whispers + Eclipse at 100 Glory and >=15 Darkness"
             ),
             "automatic_triggers": [
                 *(
@@ -9166,7 +9257,12 @@ def resolve_campaign_skill_bar_config(
         herald_sups_out = list(h_sups)
         # Match builder.skill_level_cap: pure-Str/Dex Heralds kept at Lv4 (min level, 21 Str/Dex) during campaign
         h_lv = 4 if eff_herald in ("ash", "thunder") else min(sa_lv, 15)
-        entries.append((h_name, h_sups, h_lv, f"<green>{{30 SPIRIT:}} Pack clear detonation ({h_name})."))
+        _h_cond = {
+            "ice": "Conditional Cold AoE on Frozen-enemy non-Herald Attack shatter (no gain if enemies die unfrozen)",
+            "thunder": "Conditional Lightning bolts after Shocked-enemy Attack kill (no gain if enemies die unshocked)",
+            "ash": "Conditional Fire Ignite on >=20% max-life Overkill by non-Herald Attack (no instant hit damage)",
+        }[eff_herald]
+        entries.append((h_name, h_sups, h_lv, f"<green>{{30 SPIRIT:}} {_h_cond}."))
     if eff_wd:
         wd_sups = ["Pin"]
         reserve_for_cl_w = 1 if (cl_name and not clarity_attached) else 0
@@ -9289,6 +9385,7 @@ def eval_campaign_stage_build(
     use_whispers: bool | None = None,
     use_eclipse: bool | None = None,
     use_shroud_second_wind2: bool | None = None,
+    shroud_reset_mode: Literal["break_on_use", "non_ambush_only", "never"] = "break_on_use",
     enforce_sustain: bool = False,
     _allow_over_budget_preview: bool = False,
 ) -> dict | None:
@@ -10003,8 +10100,8 @@ def eval_campaign_stage_build(
             min_m = min(min_m, m_cur)
             b_rec += r_g
             b_leech += l_g
-            # Advance Shroud cooldown charges (multi-use Second Wind II in Act 4+)
-            if shroud_uses < shroud_max_uses:
+            # Advance Shroud cooldown charges (multi-use Second Wind II in Act 4+); PAUSED during Stealth (`Keywords.txt:7317`)
+            if shroud_uses < shroud_max_uses and not shroud_amb_pending:
                 shroud_rech_t += dt_s
                 while shroud_uses < shroud_max_uses and shroud_rech_t >= shroud_cd_s - 1e-9:
                     shroud_rech_t -= shroud_cd_s
@@ -10721,6 +10818,8 @@ def eval_campaign_stage_build(
         pack_template: tuple[tuple[str, float, float, float, float], ...],
         n_pk: int,
         max_swings: int,
+        *,
+        reset_mode: Literal["break_on_use", "non_ambush_only", "never"] = shroud_reset_mode,
     ) -> dict:
         t_p = 0.0
         m_p = float(mana)
@@ -10742,6 +10841,11 @@ def eval_campaign_stage_build(
         earned_grasps_p = 0
         packs_failed_p = 0
         hot_bolts_p = 0
+        # Persist Shroud uses, cooldown, and Stealth state across packs & travel (`Shroud.txt:13,24-25`, `Keywords.txt:7317-7329`)
+        in_stealth_p = False
+        shroud_uses_p = shroud_max_uses
+        shroud_rech_p = 0.0
+        shroud_resets_p = 0
         tot_hp_all = float(n_pk) * sum(hm for _, hm, _, _, _ in pack_template) * mon_life
 
         def _spawn_sh_p(now_t: float, *, from_sa: bool) -> None:
@@ -10752,6 +10856,7 @@ def eval_campaign_stage_build(
 
         def _adv_p(dt_s: float, enemies_ref: list[dict] | None = None) -> None:
             nonlocal t_p, m_p, min_m_p, fl_end_p, fl_uses_p, rec_tot_p, leech_tot_p
+            nonlocal shroud_uses_p, shroud_rech_p
             if dt_s <= 0.0:
                 return
             m_p, fl_end_p, fl_uses_p, rg, lg = _adv_mana(
@@ -10760,6 +10865,14 @@ def eval_campaign_stage_build(
             min_m_p = min(min_m_p, m_p)
             rec_tot_p += rg
             leech_tot_p += lg
+            # Advance Shroud cooldown across travel & combat ONLY when not in Stealth (`Keywords.txt:7317`)
+            if not in_stealth_p and shroud_uses_p < shroud_max_uses:
+                shroud_rech_p += dt_s
+                while shroud_uses_p < shroud_max_uses and shroud_rech_p >= shroud_cd_s - 1e-9:
+                    shroud_rech_p -= shroud_cd_s
+                    shroud_uses_p += 1
+                if shroud_uses_p >= shroud_max_uses:
+                    shroud_rech_p = 0.0
             if enemies_ref is not None:
                 for _e in enemies_ref:
                     if _e["hp"] > 1e-9 and _e["ignite_rem_s"] > 1e-9 and _e["ignite_dps"] > 0.0:
@@ -10809,24 +10922,22 @@ def eval_campaign_stage_build(
                 for rar, hp_m, ail_m, px, py in pack_template
             ]
             pack_remnants = 0
-            # Opener Shroud (resets on kill outside Stealth, charges actual 80% AS Shroud cast time)
-            shroud_amb_p = False
-            shroud_uses_p = shroud_max_uses
-            shroud_rech_p = 0.0
-            if m_p >= shroud_cost:
-                m_p -= shroud_cost
-                min_m_p = min(min_m_p, m_p)
-                spend_p += shroud_cost
-                paid_p["shroud_clear"] += 1
-                shroud_uses_p = max(0, shroud_uses_p - 1)
-                _adv_p(shroud_dt_clear, enemies)
-                if eff_clear_mode != "blade_of_night":
-                    _spawn_sh_p(t_p, from_sa=False)
-                dark_p = min(float(max_dark), dark_p + 10.0)
-                shroud_amb_p = True
-            else:
-                oom_p += 1
-                failed_p["shroud_clear"] += 1
+            # Opener Shroud (ONLY when a cooldown use is ready and not already in Stealth; persists across packs!)
+            if not in_stealth_p and shroud_uses_p >= 1:
+                if m_p >= shroud_cost:
+                    m_p -= shroud_cost
+                    min_m_p = min(min_m_p, m_p)
+                    spend_p += shroud_cost
+                    paid_p["shroud_clear"] += 1
+                    shroud_uses_p -= 1
+                    _adv_p(shroud_dt_clear, enemies)
+                    if eff_clear_mode != "blade_of_night":
+                        _spawn_sh_p(t_p, from_sa=False)
+                    dark_p = min(float(max_dark), dark_p + 10.0)
+                    in_stealth_p = True
+                else:
+                    oom_p += 1
+                    failed_p["shroud_clear"] += 1
 
             def _apply_camp_dmg(
                 e: dict,
@@ -10947,7 +11058,7 @@ def eval_campaign_stage_build(
 
                 # Re-cast Shroud mid-pack when off cooldown (or reset by non-Stealth kill) against surviving tough Rare/Magic
                 if (
-                    not shroud_amb_p
+                    not in_stealth_p
                     and shroud_uses_p >= 1
                     and tgt["hp"] > 2.0 * mon_life
                     and m_p >= shroud_cost + (bon_cost if eff_clear_mode == "blade_of_night" else sa_cost)
@@ -10961,18 +11072,19 @@ def eval_campaign_stage_build(
                     if eff_clear_mode != "blade_of_night":
                         _spawn_sh_p(t_p, from_sa=False)
                     dark_p = min(float(max_dark), dark_p + 10.0)
-                    shroud_amb_p = True
-                alive_before_sw = len(living)
+                    in_stealth_p = True
+                alive_before_sw = sum(1 for e in enemies if e["hp"] > 1e-9)
 
                 if eff_clear_mode == "blade_of_night":
-                    is_amb_p = shroud_amb_p
+                    is_amb_p = in_stealth_p
                     dt_sw = bon_dt_amb_c if is_amb_p else bon_dt_norm_c
                     if m_p >= bon_cost:
                         m_p -= bon_cost
                         min_m_p = min(min_m_p, m_p)
                         spend_p += bon_cost
                         paid_p["blade_of_night_clear"] += 1
-                        shroud_amb_p = False
+                        # Ambushing attack breaks Stealth on use (`Keywords.txt:7322-7329`), keeping `is_amb_p` distinct!
+                        in_stealth_p = False
                         ib_on_p = bool(bon_has_ib2 and bon_can_ail and t_p < ib_until_p - 1e-9)
                         if is_amb_p:
                             dm_p = 1.0 + 0.02 * dark_p
@@ -11052,22 +11164,22 @@ def eval_campaign_stage_build(
                         oom_p += 1
                         failed_p["blade_of_night_clear"] += 1
                     _adv_p(dt_sw, enemies)
-                    # Advance Shroud cooldown & reset on kill when out of uses outside Stealth (`Shroud.txt`)
+                    # Reset Shroud on kill when out of uses outside Stealth (`Shroud.txt:24-25`, `Keywords.txt:7322-7329`)
                     alive_after_sw = sum(1 for e in enemies if e["hp"] > 1e-9)
-                    if shroud_uses_p == 0 and alive_after_sw < alive_before_sw and not is_amb_p:
+                    if (
+                        shroud_uses_p == 0
+                        and not in_stealth_p
+                        and alive_after_sw < alive_before_sw
+                        and reset_mode != "never"
+                        and (reset_mode == "break_on_use" or not is_amb_p)
+                    ):
                         shroud_uses_p = 1
                         shroud_rech_p = 0.0
-                    elif shroud_uses_p < shroud_max_uses:
-                        shroud_rech_p += dt_sw
-                        while shroud_uses_p < shroud_max_uses and shroud_rech_p >= shroud_cd_s - 1e-9:
-                            shroud_rech_p -= shroud_cd_s
-                            shroud_uses_p += 1
-                        if shroud_uses_p >= shroud_max_uses:
-                            shroud_rech_p = 0.0
+                        shroud_resets_p += 1
                     if alive_after_sw == 0:
                         break
                 else:
-                    is_amb_p = shroud_amb_p
+                    is_amb_p = in_stealth_p
                     is_f_p, n_h_p, next_c_p = sa_combo_step(c_idx_p, is_ambush=is_amb_p, has_crescendo2=has_cresc_any)
                     dt_sw = dt_clear_nonfinal if (has_cresc2 and not is_f_p) else dt_clear_final
                     if m_p >= sa_cost:
@@ -11080,7 +11192,8 @@ def eval_campaign_stage_build(
                         if is_amb_p:
                             ds_p = (1.0 + 0.02 * dark_p) / 1.20
                             dark_p = 0.0
-                            shroud_amb_p = False
+                            # Ambushing attack breaks Stealth on use (`Keywords.txt:7322-7329`), keeping `is_amb_p` distinct!
+                            in_stealth_p = False
                             h_b = (cl_p_amb_ib if ib_on_p else cl_p_amb) * ds_p
                             p_b = (cl_p_phys_ib if ib_on_p else cl_p_phys) * ds_p
                             c_b = (cl_p_cold_ib if ib_on_p else cl_p_cold) * ds_p
@@ -11179,16 +11292,16 @@ def eval_campaign_stage_build(
                         c_idx_p = 0
                     _adv_p(dt_sw, enemies)
                     alive_after_sw = sum(1 for e in enemies if e["hp"] > 1e-9)
-                    if shroud_uses_p == 0 and alive_after_sw < alive_before_sw and not is_amb_p:
+                    if (
+                        shroud_uses_p == 0
+                        and not in_stealth_p
+                        and alive_after_sw < alive_before_sw
+                        and reset_mode != "never"
+                        and (reset_mode == "break_on_use" or not is_amb_p)
+                    ):
                         shroud_uses_p = 1
                         shroud_rech_p = 0.0
-                    elif shroud_uses_p < shroud_max_uses:
-                        shroud_rech_p += dt_sw
-                        while shroud_uses_p < shroud_max_uses and shroud_rech_p >= shroud_cd_s - 1e-9:
-                            shroud_rech_p -= shroud_cd_s
-                            shroud_uses_p += 1
-                        if shroud_uses_p >= shroud_max_uses:
-                            shroud_rech_p = 0.0
+                        shroud_resets_p += 1
                     if alive_after_sw == 0:
                         break
 
@@ -11207,6 +11320,8 @@ def eval_campaign_stage_build(
             "failed": dict(failed_p),
             "earned_grasps": earned_grasps_p,
             "packs_failed": packs_failed_p,
+            "shroud_casts": int(paid_p.get("shroud_clear", 0)),
+            "shroud_resets": shroud_resets_p,
         }
 
     cl_res = _run_camp_pack_sim(_CAMP_STD_PACK_TEMPLATE, n_packs, 25)
@@ -11283,6 +11398,22 @@ def eval_campaign_stage_build(
         "clear_skill_mode": eff_clear_mode,
         "clear_bon_unlock_rule": "Blade of Night unlocks at Lv6 (Tier 3 Uncut Skill Gem, Blade_of_Night.txt:57-83,224-242); Lv1-5 Act 1 fallback is Dagger Stab",
         "clear_flask_finite_uses": flask_max_uses,
+        "shroud_reset_mode": shroud_reset_mode,
+        "shroud_reset_sensitivity": {
+            _rm: {
+                "clear_dps": int(mech.lua_round(_rr["dps"])),
+                "clear_time_6packs_s": round(float(_rr["time_s"]), 2),
+                "shroud_casts": int(_rr["shroud_casts"]),
+                "shroud_resets": int(_rr["shroud_resets"]),
+                "packs_failed": int(_rr["packs_failed"]),
+            }
+            for _rm in ("break_on_use", "non_ambush_only", "never")
+            for _rr in (
+                cl_res
+                if _rm == shroud_reset_mode
+                else _run_camp_pack_sim(_CAMP_STD_PACK_TEMPLATE, n_packs, 25, reset_mode=_rm),
+            )
+        },
         "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
         "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
         "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)",
