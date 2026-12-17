@@ -145,6 +145,11 @@ WHISPERS_MANA: dict[int, int] = {
     23: 99,
     24: 104,
     25: 110,
+    26: 115,
+    27: 120,
+    28: 126,
+    29: 132,
+    30: 138,
 }
 GRIM_DARK_INC: dict[int, float] = {lv: round(0.02 + 0.01 * lv, 2) for lv in range(1, 31)}
 CLOAK_GUARD_PER_DARK: dict[int, int] = {

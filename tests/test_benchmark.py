@@ -93,9 +93,10 @@ def test_affordable_early_fifth_link_is_eligible_when_mid_keeps_it():
         "early", early, travel_map=early["travel_map"], mid_support_count=5
     )
     candidate = next(row for row in replay["candidates"] if row["name"] == "cov_eff2_over2_cresc2")
-    assert candidate["within_budget_gate"]
-    assert candidate["eligible_for_selection"]
     assert candidate["progression_exclusion"] is None
+    assert candidate["eligible_for_selection"] == (
+        bool(candidate["within_budget_gate"]) and bool(candidate["passes_hard_acceptance"])
+    )
 
 
 def test_invoker_benchmark_enforces_clear_architecture_dominance(monkeypatch):

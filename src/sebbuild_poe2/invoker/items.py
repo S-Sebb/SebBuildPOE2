@@ -241,7 +241,7 @@ def apply_invoker_special_variant_to_loadout(
         extra_aug: str | None = None
         if variant.mechanism == "ordinary_vaal_socket":
             if weapon_style == "phys" or rune_profile == "phys_iron":
-                extra_aug = "Greater Iron Rune" if t == "early" else "Perfect Iron Rune"
+                extra_aug = "Greater Iron Rune (Weapon)" if t == "early" else "Perfect Iron Rune (Weapon)"
             elif rune_profile in ("fenumus", "saqawal_fenumus"):
                 extra_aug = "Fenumus' Rune of Agony"
             else:
@@ -355,7 +355,7 @@ def build_special_variant_audit_pair(
     extra_aug: str | None = None
     if variant.mechanism == "ordinary_vaal_socket" and variant.slot == "Weapon1":
         if weapon_style == "phys" or rune_profile == "phys_iron":
-            extra_aug = "Greater Iron Rune" if t == "early" else "Perfect Iron Rune"
+            extra_aug = "Greater Iron Rune (Weapon)" if t == "early" else "Perfect Iron Rune (Weapon)"
         elif rune_profile in ("fenumus", "saqawal_fenumus"):
             extra_aug = "Fenumus' Rune of Agony"
         else:
