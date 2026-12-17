@@ -2943,7 +2943,7 @@ def test_r2_campaign_lunaris_overabundance_and_all_fail_guard(monkeypatch) -> No
         )
 
 
-def test_invoker_ee_q0_no_unbound_campaign_bon_and_utility_links() -> None:
+def test_invoker_ee_q0_no_unbound_campaign_bon_and_utility_links(monkeypatch) -> None:
     """Regression guard: EE-mandatory Q0 (no Unbound), Campaign BoN Acts 1-6, full utility/Herald audit, XML byte preservation."""
     import json
     import xml.etree.ElementTree as ET
@@ -3006,8 +3006,14 @@ def test_invoker_ee_q0_no_unbound_campaign_bon_and_utility_links() -> None:
             minimal_xml, {"late": 20000.0, "chase": 25000.0}
         )
     }
-    with pytest.raises(ValueError, match="Chase"):
-        inv_b.verified_share_xml(minimal_xml, minimal_doc, upload=False)
+    # Live PoB validates the tree before the share builder checks the active skill set.
+    if ehp_gate.has_live_pob_ehp_env():
+        with pytest.raises(ValueError, match="missing <Tree>"):
+            inv_b.verified_share_xml(minimal_xml, minimal_doc, upload=False)
+    with monkeypatch.context() as offline:
+        offline.delenv("SEBBUILD_POB2_SRC", raising=False)
+        with pytest.raises(ValueError, match="Expected the Invoker export to open on Chase"):
+            inv_b.verified_share_xml(minimal_xml, minimal_doc, upload=False)
 
     # 4. Phys-iron Vaal extra dagger socket uses valid 'Perfect Iron Rune (Weapon)' augment key
     bl = v7it.build_v7_dagger_loadout("late", weapon_style="phys", rune_profile="phys_iron")
