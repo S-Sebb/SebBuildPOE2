@@ -1333,11 +1333,12 @@ def stage_skill_bar(
             if _c_wc_cf2
             else "<green>{主要清怪技能：}刷圖按住旋轉清怪。"
         )
+        berserk_res = 30 + sum(GEM_INFO[sn]["add_res"] for sn in _c_by_sk.get("Berserk", ()))
         note_map = {
             "Worldcutter": _c_wc_note,
             "Perforate": "<orange>{打王主要技能：}搭配煉獄戰吼打出流血鑽擊爆發。",
             "Cyclone": _c_cyc_note,
-            "Charged Slash": "<green>{清怪技能：}蓄力旋轉清怪（未假設王戰免費感電）。",
+            "Charged Slash": "<green>{清怪技能：}直接向前揮砍清怪，不用先進入準備姿態。",
             "Sword Slash": "<orange>{0 魔力普攻：}空檔或低魔時穩定補刀。",
             "Rending Dash": "<green>{位移清怪：}快速突進斬殺低血量怪群獲取狂怒球。",
             "Bloodied Blade": (
@@ -1352,7 +1353,7 @@ def stage_skill_bar(
             "Herald of Blood": "<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
             "Herald of Ash": "<orange>{30 精魂：}擊殺溢傷引爆點燃周圍怪群加速清圖。",
             "War Banner": "<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
-            "Berserk": "<orange>{30 精魂：}強化盛怒效果（需注意每秒 0.1%/盛怒生命流失）。",
+            "Berserk": f"<orange>{{{berserk_res} 精魂：}}強化盛怒效果（需注意每秒 0.1%/盛怒生命流失）。",
         }
         for sk_nm, sup_l in entries:
             if sk_nm in seen_sk:

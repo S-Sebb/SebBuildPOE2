@@ -988,7 +988,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂：}強化盛怒效果（需注意每秒 0.1%/盛怒生命流失）。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{40 精魂：}強化盛怒效果（需注意每秒 0.1%/盛怒生命流失）。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPrecision",

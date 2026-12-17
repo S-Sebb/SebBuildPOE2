@@ -178,7 +178,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{清怪技能：}蓄力旋轉清怪（未假設王戰免費感電）。",
+      "additional_text": "<green>{清怪技能：}直接向前揮砍清怪，不用先進入準備姿態。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
