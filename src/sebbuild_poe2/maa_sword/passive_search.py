@@ -2083,6 +2083,79 @@ def _weapon_swaps(row, tg):
                 )
 
 
+def _weapon_branch_swaps(row, tg, *, width=32, depth=6):
+    """Exchange several weapon branches at once, preserving the shared tree and travel map."""
+    root = builder.DUELIST_ROOT
+    w1, w2 = (set(row[f"weapon_set_{k}_nodes"]) for k in (1, 2))
+    shared = set(row["alloc_nodes"]) - w2
+    occupied = shared | w1 | w2 | set(row.get("disconnected_nodes", ()))
+    blocked = _excluded_notable_names(row)
+    has_bm = (row.get("gear_spec") or {}).get("sustain_mode") != "mana"
+    adj = tg.adj
+    for group, current in enumerate((w1, w2), 1):
+        source = shared | current | {root}
+        movable = current - _filled_sockets(row)
+        movable = {i for i in movable if not optimizer._is_attr_node(i, tg.eff_nodes)}
+        pool = set()
+        for _ in range(2):
+            layer = set().union(*(adj[i] for i in source | pool)) - occupied - pool
+            pool.update(
+                i
+                for i in layer
+                if not optimizer._is_attr_node(i, tg.eff_nodes)
+                and _allowed_target_node(
+                    i,
+                    root,
+                    tg.eff_nodes,
+                    builder.RAW_NODES,
+                    forbidden=occupied,
+                    allow_keystones=True,
+                    allow_empty_sockets=False,
+                    excluded_names=blocked,
+                )
+            )
+        weights = _node_weights_for_mode(pool | movable, tg.eff_nodes, mode=f"ws{group}", has_bm=has_bm)
+
+        def rank(ids, weights=weights):
+            order = sorted(ids, key=int)
+            return sum(weights[i] for i in order), order
+
+        cuts = adds = [frozenset()]
+        for size in range(1, min(depth, len(movable)) + 1):
+            # Allow several separate cuts and additions. The best individual
+            # exchange can lose damage when speed changes the rotation timing.
+            cuts = heapq.nsmallest(
+                width,
+                {cut | {i} for cut in cuts for i in movable - cut if len(set(adj[i]) & (source - cut)) == 1},
+                key=rank,
+            )
+            adds = heapq.nlargest(
+                width * 2, {add | {i} for add in adds for i in pool - add if set(adj[i]) & (source | add)}, key=rank
+            )
+            if not cuts or not adds:
+                break
+            if size == 1:
+                continue
+            # Cross the cheapest cut and the strongest addition with the
+            # opposite shortlist so neither side crowds out the other.
+            for cut, add in chain(product(cuts[:1], adds), product(cuts[1:], adds[:1])):
+                swap = current - cut | add
+                x, y = (swap, w2) if group == 1 else (w1, swap)
+                if not _is_valid_endgame_split(shared, x, y, root, adj, builder.RAW_NODES):
+                    continue
+                yield (
+                    group,
+                    sorted(cut, key=int),
+                    sorted(add, key=int),
+                    dict(
+                        row,
+                        alloc_nodes=sorted(shared | y, key=int),
+                        weapon_set_1_nodes=sorted(x, key=int),
+                        weapon_set_2_nodes=sorted(y, key=int),
+                    ),
+                )
+
+
 def _weapon_metrics(job):
     tier, row = job
     return optimizer._eval_endgame_passive_candidate(row, tier=tier)
@@ -2178,46 +2251,53 @@ def refine_weapon_sets(pack: dict, *, workers: int = 4) -> list[dict]:
     evidence = []
     with _make_executor(workers) if workers > 1 else nullcontext() as executor:
         for tier in TIERS:
-            row = pack[tier]
-            trials = [(0, None, None, row)]
-            for option in _weapon_swaps(row, tg):
-                nodes = state(option[-1])
-                if tier in ("early", "mid") and _combined_transition_cost(*prev, *nodes) > 10:
-                    continue
-                if tier == "early" and _combined_transition_cost(*nodes, *state(pack["mid"])) > 10:
-                    continue
-                trials.append(option)
-            jobs = [(tier, dict(candidate, search_evidence={})) for *_, candidate in trials]
-            results = list(executor.map(_weapon_metrics, jobs, chunksize=1) if executor else map(_weapon_metrics, jobs))
-            ref = results[0]
-            if not ref or not ref["legal"]:
-                raise ValueError(f"{tier} failed weapon-set baseline replay")
-            # Avoid trading away attack damage for a small increase in the movement proxy.
-            valid = [
-                i
-                for i, ev in enumerate(results)
-                if ev
-                and ev["legal"]
-                and _mapping_ehp_qualified(tier, ev["mapping_ehp_est"])
-                and ev["boss_dps"] >= ref["boss_dps"]
-                and ev["clear_dps"] >= ref["clear_dps"]
-            ]
-            best = max(valid, key=lambda i: results[i]["objective"], default=0)
-            group, drop, add, winner = trials[best]
-            pack[tier] = winner
-            prev = state(winner)
-            evidence.append(
-                {
-                    "tier": tier,
-                    "checked": len(jobs),
-                    "eligible": len(valid),
-                    "weapon_set": group,
-                    "removed": drop,
-                    "added": add,
-                    "before": ref,
-                    "after": results[best],
-                }
-            )
+            # Every pass compares transition costs to the actual preceding
+            # tier. A swap can unlock a different profitable exchange.
+            for _ in range(6):
+                row = pack[tier]
+                trials = [(0, None, None, row)]
+                for option in chain(_weapon_swaps(row, tg), _weapon_branch_swaps(row, tg)):
+                    nodes = state(option[-1])
+                    if tier in ("early", "mid") and _combined_transition_cost(*prev, *nodes) > 10:
+                        continue
+                    if tier == "early" and _combined_transition_cost(*nodes, *state(pack["mid"])) > 10:
+                        continue
+                    trials.append(option)
+                jobs = [(tier, dict(candidate, search_evidence={})) for *_, candidate in trials]
+                results = list(
+                    executor.map(_weapon_metrics, jobs, chunksize=1) if executor else map(_weapon_metrics, jobs)
+                )
+                ref = results[0]
+                if not ref or not ref["legal"]:
+                    raise ValueError(f"{tier} failed weapon-set baseline replay")
+                # Avoid trading away attack damage for a small increase in the movement proxy.
+                valid = [
+                    i
+                    for i, ev in enumerate(results)
+                    if ev
+                    and ev["legal"]
+                    and _mapping_ehp_qualified(tier, ev["mapping_ehp_est"])
+                    and ev["boss_dps"] >= ref["boss_dps"]
+                    and ev["clear_dps"] >= ref["clear_dps"]
+                ]
+                best = max([0, *valid], key=lambda i: results[i]["objective"])
+                group, drop, add, winner = trials[best]
+                pack[tier] = winner
+                evidence.append(
+                    {
+                        "tier": tier,
+                        "checked": len(jobs),
+                        "eligible": len(valid),
+                        "weapon_set": group,
+                        "removed": drop,
+                        "added": add,
+                        "before": ref,
+                        "after": results[best],
+                    }
+                )
+                if not best:
+                    break
+            prev = state(pack[tier])
     return evidence
 
 
