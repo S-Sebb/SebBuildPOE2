@@ -674,12 +674,11 @@ def test_bleed_magnitude_scales_bleed_dps_and_staggering_wounds_zero_bleed_chanc
         assert st["bleed_mag_inc"] == exp_mag
 
     # Anointing Staggering Wounds (+15% Magnitude of Bleeding, 0 hit dmg/crit) stacks additively with
-    # Herald of Blood Lv20's permanent +26% Bleed Magnitude buff (`Herald_of_Blood.txt:93-103`, P1-4):
-    # (1 + 0.26 + 0.15) / (1 + 0.26) = 1.41 / 1.26 = 1.1190!
+    # Late's level 19 Herald of Blood (+25% Bleed Magnitude, Herald_of_Blood.txt:302-307).
     res_none = _sim("late", maa_saved, maa_blueprints, amulet_anoint="")
     res_stag = _sim("late", maa_saved, maa_blueprints, amulet_anoint="Staggering Wounds")
     hob_inc = float(res_none["conditional_uptimes"]["hob_bleed_mag_inc_pct"])
-    assert math.isclose(hob_inc, 26.0, abs_tol=1e-6)
+    assert math.isclose(hob_inc, 25.0, abs_tol=1e-6)
     expected_ratio = (100.0 + hob_inc + 15.0) / (100.0 + hob_inc)
     ratio = res_stag["bossing"]["bleed_dps_exp"] / max(1.0, res_none["bossing"]["bleed_dps_exp"])
     assert math.isclose(ratio, expected_ratio, rel_tol=0.02), (

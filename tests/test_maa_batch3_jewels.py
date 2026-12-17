@@ -85,6 +85,8 @@ def maa_ctx() -> dict:
             formative_years=str(d.get("formative_years") or bp_base.formative_years),
             wc_supports=tuple(ss_saved["Worldcutter"]) if ss_saved.get("Worldcutter") else None,
             sb_supports=tuple(ss_saved["Sandblast"]) if ss_saved.get("Sandblast") else None,
+            berserk_supports=tuple(ss_saved.get("Berserk") or ()),
+            maim_on_herald="Maim" in (ss_saved.get("Herald of Blood") or ()),
             bb_supports=tuple(ss_saved["Bloodied Blade"]) if ss_saved.get("Bloodied Blade") else None,
             ss_supports=tuple(ss_saved["Sand Scour"]) if ss_saved.get("Sand Scour") else None,
             wb_supports=tuple(ss_saved["War Banner"]) if ss_saved.get("War Banner") else None,

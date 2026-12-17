@@ -1333,11 +1333,12 @@ def stage_skill_bar(
             if _c_wc_cf2
             else "<green>{主要清怪技能：}刷圖按住旋轉清怪。"
         )
+        berserk_res = 30 + sum(GEM_INFO[sn]["add_res"] for sn in _c_by_sk.get("Berserk", ()))
         note_map = {
             "Worldcutter": _c_wc_note,
             "Perforate": "<orange>{打王主要技能：}搭配煉獄戰吼打出流血鑽擊爆發。",
             "Cyclone": _c_cyc_note,
-            "Charged Slash": "<green>{清怪技能：}蓄力旋轉清怪（未假設王戰免費感電）。",
+            "Charged Slash": "<green>{清怪技能：}直接向前揮砍清怪，不用先進入準備姿態。",
             "Sword Slash": "<orange>{0 魔力普攻：}空檔或低魔時穩定補刀。",
             "Rending Dash": "<green>{位移清怪：}快速突進斬殺低血量怪群獲取狂怒球。",
             "Bloodied Blade": (
@@ -1352,7 +1353,7 @@ def stage_skill_bar(
             "Herald of Blood": "<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
             "Herald of Ash": "<orange>{30 精魂：}擊殺溢傷引爆點燃周圍怪群加速清圖。",
             "War Banner": "<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
-            "Berserk": "<orange>{30 精魂：}強化盛怒效果（需注意每秒 0.1%/盛怒生命流失）。",
+            "Berserk": f"<orange>{{{berserk_res} 精魂：}}強化盛怒效果（需注意每秒 0.1%/盛怒生命流失）。",
         }
         for sk_nm, sup_l in entries:
             if sk_nm in seen_sk:
@@ -1820,7 +1821,13 @@ def stage_skill_bar(
     use_vit1 = bool(sp_info.get("use_vitality1", False))
     use_vit = bool(sp_info.get("use_vitality", False))
     hob_sups = ["Magnified Area II", "Brutality II", "Heft"]
-    if use_vit:
+    # On the capped tiers, put Vitality on Berserk to save a Perfect
+    # Jeweller's Orb. Exodus must be the only support on its host.
+    maim = "Maim" in (ss_map.get("Herald of Blood") or ())
+    move_vitality = maim and use_vit and include_berserk and not use_prec1 and not ss_map.get("Berserk")
+    if maim:
+        hob_sups.append("Maim")
+    if use_vit and not move_vitality:
         hob_sups.append("Vitality II")
     elif use_vit1:
         hob_sups.append("Vitality I")
@@ -1924,7 +1931,9 @@ def stage_skill_bar(
         (
             "Herald of Blood",
             hob_sups,
-            "<orange>{70 精魂（本體 30＋活力 II 40）：}19% 失血爆炸清怪、常駐提升流血幅度並附帶每秒 2% 最大生命回復。"
+            "<orange>{30 精魂：}引爆失血敵人，爆炸命中使周圍敵人癱瘓，降低移動速度與閃避值。"
+            if move_vitality
+            else "<orange>{70 精魂（本體 30＋活力 II 40）：}19% 失血爆炸清怪、常駐提升流血幅度並附帶每秒 2% 最大生命回復。"
             if use_vit
             else (
                 "<orange>{50 精魂（本體 30＋活力 I 20）：}19% 失血爆炸清怪並附帶每秒 1% 最大生命回復。"
@@ -1955,11 +1964,18 @@ def stage_skill_bar(
             )
         )
     if include_berserk:
+        extra = list(ss_map.get("Berserk") or ())
+        berserk_links = ["Vitality II"] if move_vitality else (["Precision I"] if use_prec1 else extra)
+        berserk_res = 30 + sum(GEM_INFO[sn]["add_res"] for sn in berserk_links)
+        rage_bonus = 68 if stage_num in (8, 9) else 69
+        if berserk_links == ["Uhtred's Exodus"]:
+            rage_bonus += 3
         bar_out.append(
             (
                 "Berserk",
-                ["Precision I"] if use_prec1 else [],
-                f"<orange>{{{40 if use_prec1 else 30} 精魂（20% 品質 +10% 盛怒效果）：}}{berserk_max_rage} 層盛怒提供 +{68 if stage_num == 8 else 69}% 盛怒效果。",
+                berserk_links,
+                f"<orange>{{{berserk_res} 精魂（20% 品質 +10% 盛怒效果）：}}{berserk_max_rage} 層盛怒提供 +{rage_bonus}% 盛怒效果。"
+                + ("只串這一顆輔助，加入其他輔助會失去技能等級 +3。" if berserk_links == ["Uhtred's Exodus"] else ""),
             )
         )
     return bar_out
@@ -3441,6 +3457,8 @@ def _build_stage_guide_zh(
             elif "Sand Scour" in exported and "Cyclone" in exported:
                 cr_src = "狙擊者印記暴擊或風切突刺擊殺" if "Sniper's Mark" in exported else "風切突刺擊殺"
                 stance_note = f"；{cr_src}獲得狂怒球後按住沙塵斬進沙戮姿態強化旋風斬 6 秒"
+            if stance_note:
+                stance_note += "。沒有狂怒球就先用普通旋風斬削血，再用風切突刺收尾；看到狂怒球再進姿態並重新按住旋風斬"
             if clr_core:
                 lines.append(f"<green>{{清怪：}}{'＋'.join(clr_core)}{stance_note}。")
 
@@ -3538,8 +3556,8 @@ def _build_stage_guide_zh(
         )
         if map_cr == "smark_rd":
             cr_zh = (
-                f"冷開局 0 球（風切突刺未達單擊斬殺時）、稀疏怪群或單隻耐打稀有怪須先施放{sm_cad_zh}；"
-                "後續接群可用風切突刺斬殺／處決滿血目標銜接回球"
+                "用風切突刺擊殺小怪或處決殘血目標來取得狂怒球。"
+                f"沒拿到球或遇到單隻稀有怪，就施放{sm_cad_zh}，用旋風斬打出暴擊"
             )
         elif map_cr == "smark":
             cr_zh = f"冷開局 0 球、接群與單隻耐打稀有怪皆由{sm_cad_zh}實得狂怒球（不依賴擊殺）"
@@ -3559,11 +3577,14 @@ def _build_stage_guide_zh(
             or ((end_r or {}).get("manual_actions") or {}).get("mapping", {}).get("setup_presses_per_10s")
             or 0.0
         )
-        press_tag = f"（每 10 秒約 {presses_10s:.2f} 次主動操作，含風切突刺／印記／姿態）" if presses_10s > 0.0 else ""
+        press_tag = (
+            f"（連續怪群每 10 秒約 {presses_10s:.2f} 次額外操作，含風切突刺／印記／姿態）" if presses_10s > 0.0 else ""
+        )
         lines.append(
             f"<green>{{清怪（純單鍵／可選位移／多鍵姿態強化）：}}純單鍵清圖可直接 {ws_tag}按住旋風斬（零額外按鍵、移動速度略快但傷害與覆蓋較低）；"
             f"趕路換群可另按可選位移技能風切突刺；"
-            f"多鍵進階姿態強化則透過{cr_zh}後，每 6 秒按住{st_skill_zh}再轉旋風斬常駐{st_eff_zh}{press_tag}{ele_extra_zh}"
+            f"多鍵進階姿態強化：{cr_zh}。有狂怒球時按住{st_skill_zh}進姿態，再按住旋風斬觸發{st_eff_zh}。"
+            f"強化結束後，有球再重複，沒球就繼續普通旋風斬{press_tag}{ele_extra_zh}"
         )
     elif has_bereks:
         lines.append(
@@ -4452,6 +4473,8 @@ def sync_endgame_with_monotonic_travel(
             icry_supports=tuple(ss.get("Infernal Cry") or raw_t.get("icry_supports") or ()) or None,
             bc_supports=tuple(ss.get("Blade Conduit") or raw_t.get("bc_supports") or ()) or None,
             smark_supports=tuple(ss.get("Sniper's Mark") or raw_t.get("smark_supports") or ()) or None,
+            berserk_supports=tuple(ss.get("Berserk") or ()),
+            maim_on_herald="Maim" in (ss.get("Herald of Blood") or ()),
             rd_supports=tuple(ss.get("Rending Dash") or raw_t.get("rd_supports") or ()) or None,
             map_stance_mode=str(rot_f.get("map_stance_mode") or raw_t.get("map_stance_mode") or "none"),
             map_charge_route=str(rot_f.get("map_charge_route") or raw_t.get("map_charge_route") or "none"),
@@ -5277,6 +5300,15 @@ def main() -> None:
         f"  [POB2-EHP-GATE] PASS | Late WS2={verified_ehp['late']:.3f} WS1={verified_ehp.get('late_ws1_cyclone', 0.0):.3f} (>=12000) | Chase WS2={verified_ehp['chase']:.3f} WS1={verified_ehp.get('chase_ws1_cyclone', 0.0):.3f} (>15000)",
         flush=True,
     )
+    # The share reads the active Chase set's cached stat. Never reserialize the
+    # gameplay sections (in particular the whitespace inside quest inputs).
+    header, rest = pob_xml.split("</Build>", 1)
+    header, count = re.subn(
+        r'(<PlayerStat stat="TotalEHP" value=")[^"]+', lambda m: m[1] + str(round(verified_ehp["chase"])), header
+    )
+    if count != 1:
+        raise ValueError("Missing or duplicate Chase TotalEHP in PoB2 share")
+    pob_xml = header + "</Build>" + rest
     # Persist exact synced campaign travel/metrics/evaluated_* tables, synced endgame travel maps,
     # and authoritative 10-stage progression_audit back into maa_sword_results.json so saved JSON == saved XML!
     if is_prod_res and pathlib.Path(V4_RES_PATH).exists():
@@ -5299,6 +5331,17 @@ def main() -> None:
                     ):
                         if _fk in _src_a:
                             _dst_a[_fk] = _src_a[_fk]
+            # Socket requirements can move attributes in the joint travel plan.
+            # Keep the selected route's displayed results on the exported map.
+            campaign = _disk_d["campaign_stages"]
+            for path in campaign.get("path_comparison", ()):
+                if not path.get("selected"):
+                    continue
+                for key, row in path["per_act"].items():
+                    metrics = campaign["acts"][key]["metrics"]
+                    for field in ("boss_dps", "clear_dps", "life", "eff_ms_pct", "objective"):
+                        row[field] = metrics[field]
+                path["mean_objective"] = round(sum(r["objective"] for r in path["per_act"].values()) / 6, 5)
         for _tk, _end_s in (("early", E), ("mid", M_res), ("late", L), ("chase", C)):
             if isinstance(_disk_d.get(_tk), dict):
                 _disk_d[_tk]["travel_allocs"] = dict(_end_s.get("travel_allocs") or {})

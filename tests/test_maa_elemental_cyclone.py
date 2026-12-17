@@ -857,6 +857,9 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
         has_cyc_xml = any(g.attrib.get("nameSpec") == "Cyclone" for sk in sks_xml for g in sk.findall("Gem"))
         if not has_cyc_xml:
             continue
+        equipped = {sk[0].get("nameSpec") for sk in sks_xml}
+        assert equipped & {"Bloodied Blade", "Sand Scour"}, f"Act {act_i} has no stance skill"
+        assert equipped & {"Rending Dash", "Sniper's Mark"}, f"Act {act_i} has no Frenzy source"
         for sk in sks_xml:
             names = {g.attrib.get("nameSpec") for g in sk.findall("Gem")}
             if names & {"Bloodied Blade", "Sand Scour", "Sniper's Mark"}:
@@ -896,6 +899,33 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
     assert l_se["low_button_playstyle_comparison"]["chosen_summary"]["life"] == saved["late"]["defenses"]["life"]
     assert l_se["cyclone_aoe_dps_frontier"]["chosen_widest_high_dmg"]["life"] == saved["late"]["defenses"]["life"]
     pob_v = saved["pob2_verified_ehp"]
+    cached = root.find('./Build/PlayerStat[@stat="TotalEHP"]')
+    assert cached is not None and float(cached.attrib["value"]) == round(pob_v["chase"])
+    for tier, skills in zip(("early", "mid", "late", "chase"), skill_sets[6:], strict=True):
+        groups = {sk[0].get("nameSpec"): [gem.get("nameSpec") for gem in sk[1:]] for sk in skills}
+        levels = {sk[0].get("nameSpec"): int(sk[0].get("level")) for sk in skills}
+        offense = saved[tier]["offense"]
+        # These equipped skills share the same melee bonuses. Chase Cyclone
+        # has a higher base level than Dash, while Late Herald stays at 19.
+        melee_bonus = offense["cyc_lv"] - levels["Cyclone"]
+        for name, key in (
+            ("Rending Dash", "rd_lv"),
+            ("Bloodied Blade", "bloodied_blade_lv"),
+            ("Sand Scour", "sand_scour_lv"),
+        ):
+            if name in levels:
+                assert offense[key] == levels[name] + melee_bonus
+        assert offense["herald_of_blood_lv"] == levels["Herald of Blood"]
+        ledger = saved[tier]["search_evidence"]["whole_build_cost_ledger"]
+        priced = {
+            sk["skill"]: sk["supports_count"]
+            for row in ledger["verified_snapshot_items"]
+            for sk in row.get("skills", ())
+        }
+        assert priced == {name: len(links) for name, links in groups.items()}
+        for links in groups.values():
+            if "Uhtred's Exodus" in links:
+                assert len(links) == 1
     assert pob_v["late"] >= 12000.0 and pob_v["late_ws1_cyclone"] >= 12000.0
     assert pob_v["chase"] > 15000.0 and pob_v["chase_ws1_cyclone"] > 15000.0
     assert pob_v["gameplay_sha256"] == B.canonical_pob_gameplay_sha256(xml_path.read_text(encoding="utf-8"))
@@ -984,10 +1014,14 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
     )
     assert e_no_em["offense"]["std"]["eff_dps_32m"] > e_with_em["offense"]["std"]["eff_dps_32m"]
 
-    # 5. Mid Hinekora's Sight (100% crit, NO 0.99 fake miss!) earns >= 1.0 charge on 1 Mark cast on cold_start_pack1,
-    #    and setup_presses_per_10s includes rd_casts!
+    # Isolate the guaranteed crit on the Mark-only route. The stronger hybrid
+    # now earns its first charge from Dash and skips the redundant Mark.
+    routes = saved["mid"]["search_evidence"]["enhancement_route_comparison"]
+    mark = routes["chosen_mark_only_sensitivity"]["map_scenarios"]["cold_start_pack1"]
+    assert mark["smark_casts"] == 1 and mark["rd_casts"] == 0 and mark["charges_earned"] >= 1.0
     m_cold = saved["mid"]["clearing"]["map_scenarios"]["cold_start_pack1"]
-    assert m_cold["smark_casts"] == 1 and m_cold["charges_earned"] >= 1.0
+    assert m_cold["smark_casts"] == 0 and m_cold["rd_casts"] == 1
+    assert m_cold["charges_earned"] >= 1.0 and m_cold["stance_entries"] == 1
     m_multi = saved["mid"]["clearing"]["map_scenarios"]["multi_pack_chain"]
     expected_p10 = round(
         (m_multi["stance_entries"] + m_multi["smark_casts"] + m_multi["bc_casts"] + m_multi["rd_casts"])
