@@ -3544,6 +3544,17 @@ def test_exported_invoker_clear_survives_freeze_threshold_stress():
             i, rec, pack["campaign_nodes"][str(i)], maps[i], pack["early"]["karui_lesson"]
         )
         assert result is not None
+        assert result["score"] == rec["score"]
+        if rec.get("jewel_mod") == "Emerald:inc_dmg_vs_rare_unique":
+            control = opt.replay_campaign_clear(
+                i,
+                dict(rec, jewel_mod="none", jewel_mod_stat=["inc_hit_boss", 0.0]),
+                pack["campaign_nodes"][str(i)],
+                maps[i],
+                pack["early"]["karui_lesson"],
+            )
+            assert result["boss_dps"] > control["boss_dps"]
+            assert result["clear_dps"] == control["clear_dps"]
         if rec["herald_mode"] == "ice":
             assert result["tough_freeze_margin_packs"] == 4
             for key in ("hp1_threshold2", "hp2_threshold2", "hp3_threshold3"):
@@ -3553,6 +3564,9 @@ def test_exported_invoker_clear_survives_freeze_threshold_stress():
     for i, tier in enumerate(("early", "mid", "late", "chase"), 7):
         result = opt._eval_endgame_record_on_tmap(pack[tier], tier, maps[i])
         assert opt.passes_endgame_ascendancy_policy(result) and opt.passes_endgame_acceptance(result, tier)
+        audit = inv_b.audit_stage_budget_from_record(tier, pack[tier], travel_map=maps[i], res_stage=result)
+        assert audit["passes_whole_build_budget_gate"]
+        assert audit["modeled_total_div"] == pytest.approx(result["jewel_eval"]["total_price_div"])
         if result["herald_mode"] == "ice":
             assert result["clear_freeze_margin_packs"] == 8
             ambush = result["freeze_profile"]["ambush"]
@@ -3583,3 +3597,20 @@ def test_exported_invoker_clear_survives_freeze_threshold_stress():
         assert not opt.passes_flashy_herald_gate(
             dict(result, clear_packs_with_herald_damage=4, clear_2x_packs_with_herald_damage=4)
         )
+
+
+def test_invoker_jewel_pricing_rolls_and_conditional_stats():
+    from sebbuild_poe2.core import jewel_engine as je
+    from sebbuild_poe2.invoker import budget
+
+    jewel = je.MegalomaniacJewel(("Rapier", "Volcanic Skin"), "25809")
+    assert budget.jewel_cost(jewel) == je.estimate_jewel_price_div(jewel, good_notables=v7sim.INVOKER_GOOD_NOTABLES)
+    assert budget.jewel_cost(jewel) > je.estimate_jewel_price_div(jewel)
+    stale = {"jewel_mod": "Emerald:inc_as", "jewel_mod_stat": ["attack_speed", 4.0]}
+    actual = opt.campaign_1mod_jewel_for_socket("32671", base_type="Emerald", stat_key="inc_as", affix_type="suffix")
+    assert opt.campaign_jewel_stat(stale) == ("attack_speed", actual.mods[0].value) == ("attack_speed", 3.0)
+    finesse = v7sim.get_invoker_node_stats("31189")
+    assert not finesse.get("acc_pct") and finesse["acc_while_moving"] == 30
+    amp = v7sim.get_invoker_node_stats("55708")
+    assert not amp.get("extra_light")
+    assert all(amp[f"gain_{element}_as_lightning"] == 6 for element in ("fire", "lightning", "cold"))

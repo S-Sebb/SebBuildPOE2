@@ -2088,6 +2088,13 @@ def _weapon_metrics(job):
     return optimizer._eval_endgame_passive_candidate(row, tier=tier)
 
 
+def _mapping_ehp_qualified(tier: str, estimate: float) -> bool:
+    # WS1 is inferred by a life ratio from WS2. On the Late finalists it
+    # overestimated live PoB by 165–168 EHP. Keep a 200 EHP search margin.
+    floor = optimizer.MAA_POB_EHP_FLOORS.get(tier)
+    return floor is None or estimate >= floor + 200.0
+
+
 def refine_weapon_sets(pack: dict, *, workers: int = 4) -> list[dict]:
     """Reopen both weapon branches after campaign, anointment and link changes."""
     root = builder.DUELIST_ROOT
@@ -2127,7 +2134,7 @@ def refine_weapon_sets(pack: dict, *, workers: int = 4) -> list[dict]:
                 for i, ev in enumerate(results)
                 if ev
                 and ev["legal"]
-                and optimizer.meets_pob_ehp_threshold(tier, ev["mapping_ehp_est"])
+                and _mapping_ehp_qualified(tier, ev["mapping_ehp_est"])
                 and ev["boss_dps"] >= ref["boss_dps"]
                 and ev["clear_dps"] >= ref["clear_dps"]
             ]
@@ -2311,3 +2318,88 @@ def retime_campaign(pack: dict, *, workers: int = 4) -> list[dict]:
             acts[f"act_{i}"]["alloc_nodes"] = ids
             acts[f"act_{i}"]["travel_allocs"] = {n: travel[n] for n in ids if n in travel}
     return history
+
+
+def refine_jewels(pack: dict, *, workers: int = 4) -> None:
+    """Reopen rare affix combinations and notable sets on the final weapon branches."""
+    from sebbuild_poe2.core import stage_export
+
+    je = optimizer.je
+    geom = je.get_default_geometry()
+    with _make_executor(workers) if workers > 1 else nullcontext() as executor:
+        for tier in TIERS:
+            row = pack[tier]
+            evidence = row["search_evidence"]
+            history = []
+            for index, raw in enumerate(row["jewel_summary"]["jewels"]):
+                old = stage_export.deserialize_jewel(raw)
+                if not isinstance(old, (je.StandardRareJewel, je.MegalomaniacJewel)):
+                    continue
+                ledger = evidence["whole_build_cost_ledger"]
+                cap = ledger["known_subtotal_cap_div"]
+                room = math.inf if cap is None else cap - ledger["combined_known_subtotal_div"]
+                ceiling = room + row["jewel_summary"]["per_jewel_prices"][index]
+
+                def replace_jewel(jewel, row=row, index=index):
+                    summary = row["jewel_summary"]
+                    jewels = list(summary["jewels"])
+                    jewels[index] = stage_export.serialize_jewel(jewel)
+                    return dict(row, jewel_summary=dict(summary, jewels=jewels), search_evidence={})
+
+                def evaluate(options, tier=tier, replace_jewel=replace_jewel):
+                    jobs = [(tier, replace_jewel(jewel)) for jewel in options]
+                    scores = (
+                        executor.map(_weapon_metrics, jobs, chunksize=1) if executor else map(_weapon_metrics, jobs)
+                    )
+                    return [
+                        m["objective"]
+                        if m and m["legal"] and _mapping_ehp_qualified(tier, m["mapping_ehp_est"])
+                        else None
+                        for m in scores
+                    ]
+
+                before = evaluate([old])[0]
+                if isinstance(old, je.MegalomaniacJewel):
+                    blocked = (
+                        set(row["alloc_nodes"])
+                        | set(row["weapon_set_1_nodes"])
+                        | set(row.get("disconnected_nodes", ()))
+                    )
+                    if row.get("anoint_name"):
+                        blocked.add(geom.resolve_anointable_notable_nid(row["anoint_name"]))
+
+                    def price(j):
+                        return je.estimate_jewel_price_div(
+                            j,
+                            meta_notables=optimizer.v4.MAA_META_NOTABLES,
+                            good_notables=optimizer.v4.MAA_GOOD_NOTABLES,
+                        )
+
+                    ranked, count = trees.compete_megalomaniac(old, blocked, evaluate, price, ceiling)
+                else:
+                    options = list(trees.rare_jewel_options(tier, old.socket_nid, max_price=ceiling))
+                    count = len(options)
+                    pairs = [(s, j) for s, j in zip(evaluate(options), options, strict=True) if s is not None]
+                    ranked = [j for _, j in sorted(pairs, key=lambda pair: -pair[0])]
+                after = before
+                for jewel in ranked:
+                    trial = replace_jewel(jewel)
+                    result, _, items, *_ = optimizer._replay_tier(tier, trial)
+                    score = optimizer._maa_loadout_objective(result)
+                    if before is not None and score <= before + 1e-9:
+                        break
+                    summary = result["jewel_summary"]
+                    audit = optimizer.build_maa_whole_build_cost_ledger(
+                        tier,
+                        dict(trial, jewel_summary=summary, attributes=result["attributes"]),
+                        items,
+                        row["gear_spec"].get("special_variants", ()),
+                        anoint_name=row["anoint_name"],
+                    )
+                    if audit["within_known_budget_gate"]:
+                        row.update(jewel_summary=summary, jewel_price_div=summary["total_price_div"])
+                        evidence["whole_build_cost_ledger"] = audit
+                        after = score
+                        break
+                history.append({"socket": old.socket_nid, "checked": count, "before": before, "after": after})
+            evidence["settled_jewel_search"] = history

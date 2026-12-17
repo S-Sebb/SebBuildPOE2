@@ -450,6 +450,18 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 and (m := re.search(r"(\d+(?:\.\d+)?)% increased evasion rating", low))
             ):
                 d["evasion_pct"] = max(0.0, d["evasion_pct"] - float(m.group(1)))
+            # Tree 1.0.0, Unexpected Finesse (31189) and the elemental
+            # Amplification notables (e.g. 55708). Never apply these globally.
+            if m := re.fullmatch(r"(\d+)% increased accuracy rating while moving", low):
+                val = float(m.group(1))
+                d["acc_pct"] -= val
+                d["acc_while_moving"] += val
+            if m := re.fullmatch(r"gain (\d+)% of elemental damage as extra (cold|lightning|fire) damage", low):
+                val = float(m.group(1))
+                dst = m.group(2)
+                d["extra_" + ("light" if dst == "lightning" else dst)] -= val
+                for src in ("cold", "lightning", "fire"):
+                    d[f"gain_{src}_as_{dst}"] += val
             if "while on shocked ground" in low and (
                 m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra lightning", low)
             ):

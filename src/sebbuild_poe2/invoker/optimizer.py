@@ -439,6 +439,14 @@ def passes_campaign_flashy_herald_gate(res: dict | None, *, require_herald: bool
     return bool(event and tough_ev.get(event, 0) >= 8 and tough_ev.get("packs_with_herald_damage", 0) >= 3)
 
 
+def campaign_jewel_stat(rec: dict) -> tuple[str, float]:
+    """Use the exported roll policy even for older cached campaign candidates."""
+    label = rec.get("jewel_mod")
+    if label and label != "none":
+        return campaign_jewel_option(*label.split(":"))[3:]
+    return tuple(rec.get("jewel_mod_stat") or ("es_pct", 15.0))
+
+
 def replay_campaign_clear(stage, rec, nodes, tmap, lesson):
     """Replay the exact linked campaign build for search and export."""
     kw = {
@@ -466,7 +474,7 @@ def replay_campaign_clear(stage, rec, nodes, tmap, lesson):
         use_whispers=rec["has_whispers"],
         use_eclipse=rec["has_eclipse"],
         clear_skill_mode="blade_of_night",
-        campaign_jewel_mod=tuple(rec["jewel_mod_stat"] or ("es_pct", 15.0)),
+        campaign_jewel_mod=campaign_jewel_stat(rec),
         enforce_sustain=True,
         **kw,
     )
@@ -563,6 +571,12 @@ def campaign_1mod_jewel_for_socket(
     if errs:
         raise ValueError(f"Campaign 1-mod jewel failed roll policy: {errs}")
     return jw
+
+
+def campaign_jewel_option(base: str, key: str) -> tuple[str, str, str, str, float]:
+    spec = je.load_standard_rare_jewel_pool()[base][key]
+    value = toh.realistic_roll_value(spec.min_val, spec.max_val, "early")
+    return base, key, spec.affix_type, v7sim._JEWEL_STAT_TO_AGG[key], value
 
 
 def build_nested_campaign(early_nodes: Sequence[str]) -> dict[str, list[str]]:
@@ -3917,13 +3931,17 @@ def optimize_campaign_stages(
             out_a.extend(asc_branch_pairs[k])
         return sorted(set(out_a), key=int)
 
-    # Candidate 1-mod Act 2-6 campaign jewels (validated by `campaign_1mod_jewel_for_socket`)
-    camp_jewel_opts: tuple[tuple[str, str, str, str, float], ...] = (
-        ("Sapphire", "inc_es", "prefix", "es_pct", 15.0),
-        ("Sapphire", "inc_ele", "prefix", "inc_ele", 10.0),
-        ("Sapphire", "inc_crit_dmg", "suffix", "crit_multi", 14.0),
-        ("Emerald", "inc_evasion", "prefix", "evasion_pct", 15.0),
-        ("Emerald", "inc_as", "suffix", "attack_speed", 4.0),
+    camp_jewel_opts = tuple(
+        campaign_jewel_option(base, key)
+        for base, key in (
+            ("Sapphire", "inc_es"),
+            ("Sapphire", "inc_ele"),
+            ("Sapphire", "inc_crit_dmg"),
+            ("Emerald", "inc_evasion"),
+            ("Emerald", "inc_as"),
+            ("Emerald", "inc_attack"),
+            ("Emerald", "inc_dmg_vs_rare_unique"),
+        )
     )
 
     from sebbuild_poe2.invoker import items_base as _dit
@@ -5023,7 +5041,7 @@ def optimize_campaign_stages(
         for st_s, bgt in reversed(CAMPAIGN_BUDGETS):
             st_i = int(st_s)
             rm = ref_meta[st_s]
-            jm_st = rm.get("jewel_mod_stat")
+            jm_st = campaign_jewel_stat(rm)
             # Act 1 forbids jewel sockets
             if st_i == 1:
                 for jn in list(cur_p & v10.JEWEL_NODES):
@@ -5250,7 +5268,7 @@ def optimize_campaign_stages(
         sups_override: Sequence[str] | None = None,
         bon_sups_override: Sequence[str] | None = None,
     ) -> dict | None:
-        jm_stat = sm.get("jewel_mod_stat")
+        jm_stat = campaign_jewel_stat(sm)
         return v7sim.eval_campaign_stage_build(
             st_i,
             nodes_i,
@@ -6079,7 +6097,7 @@ def evaluate_incumbent_snapshot(
         reconstructed = bool(sm.get("reconstructed_from_legacy_xml", False))
         if not c_meta and not legacy_xml_meta:
             proxies = ["campaign_stage_meta and legacy_xml_path absent -> evaluated with stage default gear/bar proxy"]
-        jm_stat = sm.get("jewel_mod_stat")
+        jm_stat = campaign_jewel_stat(sm)
         rc = v7sim.eval_campaign_stage_build(
             s_i,
             ns,
@@ -8866,7 +8884,7 @@ def _refine_mid_for_whole_build_budget(
         cand_base["jewel_base_nodes"] = list(base_nodes)
         cand_base["disconnected_nodes"] = []
         cand_base["jewel_loadout"] = [v7sim.serialize_jewel(j) for j in base_jws]
-        cand_base["jewel_cost_div"] = round(sum(float(je.estimate_jewel_price_div(j, geom=geom)) for j in base_jws), 4)
+        cand_base["jewel_cost_div"] = round(sum(inv_budget.jewel_cost(j) for j in base_jws), 4)
         cand_base["jewel_budget_tier"] = "mid"
         cand_base["jewels"] = len(base_jws)
 
@@ -9681,9 +9699,7 @@ def _refine_late_for_whole_build_budget(
         cand_base["jewel_base_nodes"] = list(base_nodes)
         cand_base["disconnected_nodes"] = []
         cand_base["jewel_loadout"] = [v7sim.serialize_jewel(j) for j in base_jws_l]
-        cand_base["jewel_cost_div"] = round(
-            sum(float(je.estimate_jewel_price_div(j, geom=geom)) for j in base_jws_l), 4
-        )
+        cand_base["jewel_cost_div"] = round(sum(inv_budget.jewel_cost(j) for j in base_jws_l), 4)
         cand_base["jewel_budget_tier"] = "late"
         cand_base["jewels"] = len(base_jws_l)
 
@@ -10601,7 +10617,7 @@ def refine_pack_for_whole_build_budgets(
         inc_nodes_i = inc_cn.get(sk) or []
         inc_rep = None
         if inc_nodes_i and inc_m:
-            jm_st = inc_m.get("jewel_mod_stat")
+            jm_st = campaign_jewel_stat(inc_m)
             inc_rep = v7sim.eval_campaign_stage_build(
                 act_i,
                 inc_nodes_i,

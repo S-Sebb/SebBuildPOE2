@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from itertools import combinations
 
 from sebbuild_poe2.core import progression
@@ -1006,8 +1007,10 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
     search_mana_links(pack, workers=workers)
     refine_anoints(pack, workers=workers)
     polish_progression(pack, workers=workers)
+    refine_jewels(pack, workers=workers)
     refine_ice_reliability(pack, workers=workers)
     pack["search_evidence"]["campaign_timing"] = retime_campaign(pack, workers=workers)
+    refine_campaign_jewels(pack)
 
 
 def search_campaign_paths(pack: dict, *, workers: int = 4, limit: int = 64) -> tuple[dict, dict]:
@@ -1363,3 +1366,112 @@ def retime_campaign(pack: dict, *, workers: int = 4) -> list[dict]:
             raise ValueError(f"Act {key} failed travel replay after retiming")
         rows[key].update(result, travel_map=maps[int(key)], nodes=ids)
     return history
+
+
+def refine_campaign_jewels(pack: dict) -> None:
+    """Reprice the actual sockets after progression and clear stale removed-socket metadata."""
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    allowed = {k for k, v in sim._JEWEL_STAT_TO_AGG.items() if isinstance(v, str)}
+    for stage in range(1, 7):
+        key = str(stage)
+        row = pack["campaign_stage_meta"][key]
+        ids = pack["campaign_nodes"][key]
+        sockets = sorted(set(ids) & graph.JEWEL_NODES, key=int)
+        options = (
+            list(trees.rare_jewel_options(f"act{stage}", sockets[0], max_price=float("inf"), allowed=allowed))
+            if sockets
+            else [None]
+        )
+        best = None
+        for jewel in options:
+            label, stat = "none", None
+            if jewel:
+                mod = jewel.mods[0]
+                label = f"{jewel.base_type}:{mod.stat_key}"
+                stat = [sim._JEWEL_STAT_TO_AGG[mod.stat_key], mod.value]
+            trial = dict(row, jewel_mod=label, jewel_mod_stat=stat)
+            result = optimizer.replay_campaign_clear(stage, trial, ids, maps[stage], pack["early"]["karui_lesson"])
+            if result and (best is None or result["score"] > best[0]["score"]):
+                best = result, label, stat, jewel
+        if best is None:
+            raise ValueError(f"No feasible Act {stage} jewel loadout")
+        result, label, stat, jewel = best
+        row.update(result, jewel_mod=label, jewel_mod_stat=stat, nodes=ids, travel_map=maps[stage])
+        pack["campaign_jewels"][key] = [sim.serialize_jewel(replace(jewel, socket_nid=n)) for n in sockets]
+        evidence = pack["search_evidence"][f"act_{stage}"]
+        evidence["settled_jewel_search"] = {"checked": len(options), "selected": label, "score": result["score"]}
+        evidence["winner"] = dict(row)
+
+
+def refine_jewels(pack: dict, *, workers: int = 4) -> None:
+    """Replay rare and Megalomaniac substitutions and reprice each winner on the full export."""
+    from contextlib import nullcontext
+
+    je = optimizer.je
+    geom = je.get_default_geometry()
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    allowed = {k for k, v in sim._JEWEL_STAT_TO_AGG.items() if isinstance(v, str)}
+    with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as executor:
+        for stage, tier in enumerate(TIERS, 7):
+            row = pack[tier]
+            history = []
+            for index, raw in enumerate(row["jewel_loadout"]):
+                old = sim.deserialize_jewel(raw)
+                if not isinstance(old, (je.StandardRareJewel, je.MegalomaniacJewel)):
+                    continue
+                current = optimizer._eval_endgame_record_on_tmap(row, tier, maps[stage])
+                audit = builder.audit_stage_budget_from_record(tier, row, travel_map=maps[stage], res_stage=current)
+                cap = audit["target_whole_build_div"]
+                room = float("inf") if cap is None else cap - audit["provisional_whole_build_ceiling_div"]
+                ceiling = room + optimizer.inv_budget.jewel_cost(old)
+                before = (
+                    current["score"]
+                    if audit["passes_whole_build_budget_gate"] and optimizer.passes_endgame_acceptance(current, tier)
+                    else None
+                )
+
+                def replace_jewel(jewel, row=row, index=index):
+                    jewels = list(row["jewel_loadout"])
+                    jewels[index] = sim.serialize_jewel(jewel)
+                    return dict(row, jewel_loadout=jewels)
+
+                def evaluate(options, stage=stage, row=row, replace_jewel=replace_jewel):
+                    jobs = [
+                        (stage, replace_jewel(j), row["jewel_base_nodes"], maps[stage], row["karui_lesson"])
+                        for j in options
+                    ]
+                    return executor.map(_replay, jobs, chunksize=4) if executor else map(_replay, jobs)
+
+                if isinstance(old, je.MegalomaniacJewel):
+                    blocked = set(row["nodes"])
+                    if row.get("amulet_anoint"):
+                        blocked.add(geom.resolve_anointable_notable_nid(row["amulet_anoint"]))
+                    ranked, count = trees.compete_megalomaniac(
+                        old, blocked, evaluate, optimizer.inv_budget.jewel_cost, ceiling
+                    )
+                else:
+                    options = list(trees.rare_jewel_options(tier, old.socket_nid, max_price=ceiling, allowed=allowed))
+                    count = len(options)
+                    pairs = [(s, j) for s, j in zip(evaluate(options), options, strict=True) if s is not None]
+                    ranked = [j for _, j in sorted(pairs, key=lambda pair: -pair[0])]
+                after = before
+                for jewel in ranked:
+                    trial = replace_jewel(jewel)
+                    result = optimizer._eval_endgame_record_on_tmap(trial, tier, maps[stage])
+                    if before is not None and result["score"] <= before:
+                        break
+                    optimizer._sync_endgame_record_metrics(trial, result, tier, travel_map=maps[stage])
+                    try:
+                        if builder.plan_10stage_travel_maps_for_results({**pack, tier: trial}) != maps:
+                            continue
+                        updated = builder.audit_stage_budget_from_record(
+                            tier, trial, travel_map=maps[stage], res_stage=result
+                        )
+                    except (ValueError, RuntimeError, AssertionError):
+                        continue
+                    if updated["passes_whole_build_budget_gate"]:
+                        row = pack[tier] = trial
+                        after = result["score"]
+                        break
+                history.append({"socket": old.socket_nid, "checked": count, "before": before, "after": after})
+            pack["search_evidence"][tier]["settled_jewel_search"] = history

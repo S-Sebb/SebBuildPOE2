@@ -26,6 +26,7 @@ from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.core import special_variants as sv
 from sebbuild_poe2.core.item_model import LiteralItem
+from sebbuild_poe2.invoker import sim
 from sebbuild_poe2.invoker import sim_base as v10
 
 __all__ = [
@@ -199,6 +200,16 @@ def _ceiling_slot_key(slot: str) -> str:
     return slot
 
 
+def jewel_cost(jewel: je.Jewel) -> float:
+    """Use the same market assumptions as the combat simulator's loadout validation."""
+    return je.estimate_jewel_price_div(
+        jewel,
+        meta_skills=sim.INVOKER_META_SKILLS,
+        good_notables=sim.INVOKER_GOOD_NOTABLES,
+        build_dump_stats=sim.INVOKER_BUILD_DUMP_STATS,
+    )
+
+
 def audit_stage_whole_build_budget(
     tier: str,
     *,
@@ -349,7 +360,7 @@ def audit_stage_whole_build_budget(
 
     # 4. Jewels (modeled via core.jewel_engine — clearly separated from verified market totals)
     for jw in jewels:
-        c = float(je.estimate_jewel_price_div(jw))
+        c = jewel_cost(jw)
         modeled_items.append(
             {
                 "category": "jewel_modeled",

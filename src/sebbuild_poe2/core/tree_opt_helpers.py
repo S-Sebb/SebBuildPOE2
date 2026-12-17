@@ -1443,3 +1443,81 @@ def retime_campaign(
         if chosen == current:
             return [sorted(n, key=int) for n in current], history
         current = chosen
+
+
+def rare_jewel_options(
+    tier: str, socket: str, *, max_price: float, allowed: Iterable[str] | None = None
+) -> Iterable[je.StandardRareJewel]:
+    """Enumerate distinct publishable stat combinations at the stage's normal rolls."""
+    seen = set()
+    for base, pool in je.load_standard_rare_jewel_pool().items():
+        mods = []
+        for key, spec in pool.items():
+            if allowed is not None and key not in allowed:
+                continue
+            value = realistic_roll_value(spec.min_val, spec.max_val, "early" if tier.startswith("act") else tier)
+            quality = je.compute_rare_mod_roll_quality(base, key, value)
+            mods.append(je.RareJewelMod(key, value, spec.affix_type, quality))
+        limit = 1 if tier.startswith("act") else 2 if tier == "early" else 3
+        for count in range(1, limit + 1):
+            for choice in itertools.combinations(mods, count):
+                signature = tuple(sorted((mod.stat_key, mod.value) for mod in choice))
+                if signature in seen:
+                    continue
+                jewel = je.StandardRareJewel(base, socket, choice)
+                if rp.validate_jewel_roll_realism(jewel, tier) or je.estimate_jewel_price_div(jewel) > max_price + 1e-8:
+                    continue
+                seen.add(signature)
+                yield jewel
+
+
+def compete_megalomaniac(
+    current: je.MegalomaniacJewel,
+    blocked: Iterable[str],
+    evaluate: Callable[[list[je.MegalomaniacJewel]], Iterable[float | None]],
+    price: Callable[[je.MegalomaniacJewel], float],
+    max_price: float,
+) -> tuple[list[je.MegalomaniacJewel], int]:
+    """Rank individual substitutions, then compete affordable combinations from that shortlist.
+
+    The initial probes may exceed the budget when the retained notables are
+    expensive. Only combinations that actually fit the budget can be returned.
+    """
+    geom = je.get_default_geometry()
+    base = tuple(geom.resolve_anointable_notable_nid(n) for n in current.notables)
+    names = {n: node["name"] for n, node in geom.anointable_notables.items()}
+    excluded = {names[n] for n in blocked if n in names}
+    allowed = []
+    for nid in sorted(names, key=int):
+        if names[nid] in excluded:
+            continue
+        try:
+            if geom.resolve_anointable_notable_nid(names[nid]) == nid:
+                allowed.append(nid)
+        except ValueError:
+            continue
+
+    seen = set()
+    ranked = []
+
+    def probe(groups, *, screen):
+        candidates = []
+        for group in groups:
+            ids = tuple(sorted(group, key=int))
+            if len(ids) != len(base) or ids in seen:
+                continue
+            seen.add(ids)
+            jewel = je.MegalomaniacJewel(tuple(names[n] for n in ids), current.socket_nid, current.corrupt_implicit)
+            if screen or price(jewel) <= max_price + 1e-8:
+                candidates.append(jewel)
+        for jewel, score in zip(candidates, evaluate(candidates), strict=True):
+            if score is not None:
+                ranked.append((score, jewel))
+        ranked.sort(key=lambda pair: -pair[0])
+        return len(candidates)
+
+    checked = probe(((set(base) - {old}) | {n} for n in allowed for old in base), screen=True)
+    shortlist = list(dict.fromkeys(geom.resolve_anointable_notable_nid(name) for _, j in ranked for name in j.notables))
+    width = 80 if len(base) == 2 else 24
+    checked += probe(itertools.combinations(shortlist[:width], len(base)), screen=False)
+    return [j for _, j in ranked if price(j) <= max_price + 1e-8], checked

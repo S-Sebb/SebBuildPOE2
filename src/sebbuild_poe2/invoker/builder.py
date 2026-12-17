@@ -2686,8 +2686,22 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
     raw_camp_jewels = v8_all.get("campaign_jewels") or {}
     for camp_s in range(1, 7):
         j_list = raw_camp_jewels.get(str(camp_s)) or []
-        if j_list:
-            custom_jewels_by_stage[camp_s] = [v7sim.deserialize_jewel(d) for d in j_list]
+        jewels = [v7sim.deserialize_jewel(d) for d in j_list]
+        meta = camp_stage_meta.get(str(camp_s), {})
+        if sorted(j.socket_nid for j in jewels) != sorted(set(camp_nodes[camp_s]) & v10.JEWEL_NODES):
+            raise ValueError(f"Act {camp_s} campaign sockets do not match the jewel loadout")
+        for jewel in jewels:
+            if not isinstance(jewel, je.StandardRareJewel) or len(jewel.mods) != 1:
+                raise ValueError(f"Act {camp_s} needs a single-mod campaign jewel")
+            mod = jewel.mods[0]
+            actual = (v7sim._JEWEL_STAT_TO_AGG[mod.stat_key], mod.value)
+            if (
+                actual != tuple(meta.get("jewel_mod_stat") or ())
+                or meta.get("jewel_mod") != f"{jewel.base_type}:{mod.stat_key}"
+            ):
+                raise ValueError(f"Act {camp_s} simulated and exported jewel rolls differ")
+        if jewels:
+            custom_jewels_by_stage[camp_s] = jewels
     for st_i, r_opt in [(7, res_early_opt), (8, res_mid_opt), (9, res_late_opt), (10, res_chase_opt)]:
         if r_opt.get("jewel_loadout"):
             custom_jewels_by_stage[st_i] = [v7sim.deserialize_jewel(d) for d in r_opt["jewel_loadout"]]

@@ -11214,8 +11214,13 @@ def main() -> None:
     joint.extend(loadout_history)
     for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
         pack[tier] = synced[key]
+    passive_search.refine_jewels(pack, workers=max_workers)
     settled_swaps = passive_search.refine_weapon_sets(pack, workers=max_workers)
-    if any(trial["added"] for trial in settled_swaps):
+    if any(trial["added"] for trial in settled_swaps) or any(
+        step["before"] != step["after"]
+        for tier in passive_search.TIERS
+        for step in pack[tier]["search_evidence"]["settled_jewel_search"]
+    ):
         synced = passive_search.replay_progression(pack)
         for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
             pack[tier] = synced[key]

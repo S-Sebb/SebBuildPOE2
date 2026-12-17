@@ -579,7 +579,7 @@ def test_review2_ascendancy_connectivity_and_budget_enforced():
 def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """Fix #3: builder.py propagates winning EE variant, supports, 20Q quality, matching asc_nodes, and Hinekora req_lv."""
+    """Fix #3: builder.py propagates winning EE variant, supports, forced 0Q, matching asc_nodes, and Hinekora req_lv."""
     cn = list(_v8_nested()["chase"]["nodes"])
     r_ee = v7sim.eval_v7_build(
         cn,
@@ -603,7 +603,7 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     assert bar_map["Elemental Expression"] == list(r_ee["offense"]["ee_supports"])
     assert "Unbound Avatar" not in bar_map
 
-    # 3b. assert_stage_legal & generate_pob2_xml export EE at 20Q matching sim!
+    # 3b. assert_stage_legal & generate_pob2_xml export EE at 0Q even for stale 20Q inputs.
     chase_items = v7it.build_v7_dagger_loadout("chase", weapon_style="triple_ele")
     tmap = v7sim.default_travel_map(cn, r_ee["attrs"]["split"])
     stage_meta = dict(inv_builder.STAGE_META)
@@ -641,7 +641,7 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     assert ee_gems[0].attrib.get("quality") == "0"
     assert ee_gems[0].attrib.get("level") == "20"
 
-    # 3c. End-to-end builder.main() honors v10_ee_sunder from invoker_results.json (variant, asc_nodes, EE + 20Q!)
+    # 3c. End-to-end builder.main() honors v10_ee_sunder from invoker_results.json (variant, asc_nodes, EE at 0Q)
     hin = next(it for it in chase_items if it.name == "Hinekora's Sight")
     assert hin.req_lv == 24
     gslots = inv_builder.stage_gear_slots(10, chase_items, chase_items, chase_items, chase_items)
@@ -652,73 +652,13 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     patched = json.loads(json.dumps(raw_res))
     ch_opt = patched["v8_2_nested"]["chase"]
     ch_opt["variant"] = "v10_ee_sunder"
-    ch_opt["ee_support_profile"] = "ee_default_5link"
     ch_opt["ee_quality"] = 20
     ch_opt.pop("asc_overrides", None)
     ch_opt.pop("ascendancy_key", None)
     ch_opt.pop("asc_nodes", None)
-    ch_opt["amulet_mode"] = "hinekora"
-    ch_opt["use_solar_amulet"] = False
-    ch_opt["amulet_anoint"] = "Celestial Concoction"
-    ch_opt["sa_supports_override"] = [
-        "Efficiency II",
-        "Close Combat II",
-        "Elemental Armament II",
-        "Crescendo II",
-        "Overabundance II",
-    ]
-    ch_opt["supports_list"] = list(ch_opt["sa_supports_override"])
-    ch_opt["supports"] = v7sim.canonical_sa_support_key(ch_opt["sa_supports_override"], tier="chase")
-    # Use realistic PoE2DB-legal Megalomaniac + Heart of the Well + Sapphires on Chase's allocated sockets!
-    ch_socks = sorted([n for n in ch_opt["nodes"] if n in v10.JEWEL_NODES], key=int)
-    # Keep this jewel fixture independent of the production Ice shatter breakpoint.
-    ch_opt["weapon_base"] = "Hexed Blade"
-    ch_opt["weapon_style"] = "triple_ele"
-    ch_opt["herald_mode"] = "ash"
-    ch_opt["utility_supports"]["herald_supports"] = ["Magnified Area II"]
-    ch_opt["bon_supports_override"] = [
-        "Magnified Area II",
-        "Close Combat II",
-        "Cold Attunement",
-        "Lightning Attunement",
-        "Execute II",
-    ]
-    ch_opt["bon_supports"] = list(ch_opt["bon_supports_override"])
-    ch_opt["extra_spirit_buff"] = "none"
-    ch_opt["use_wind_dancer"] = False
-    ch_opt["use_ghost_dance"] = True
-    ch_opt["clarity_tier"] = 2
-    ee_sustain_jewels: list[je.Jewel] = [
-        je.MegalomaniacJewel(notables=("Efficient Casting", "Mind Eraser", "Patient Barrier"), socket_nid=ch_socks[0]),
-        je.HeartOfTheWellJewel(
-            socket_nid=ch_socks[1],
-            prefixes=(
-                je.HeartOfTheWellModRoll("es_body_armour", 56.0),
-                je.HeartOfTheWellModRoll("mana_cost_efficiency", 10.0),
-            ),
-            suffixes=(
-                je.HeartOfTheWellModRoll("mana_regen_rate", 7.0),
-                je.HeartOfTheWellModRoll("crit_damage_bonus", 10.0),
-            ),
-        ),
-        *(
-            je.recompute_standard_rare_jewel(
-                je.StandardRareJewel(
-                    base_type="Sapphire",
-                    socket_nid=sid,
-                    mods=(
-                        je.RareJewelMod("es_pct", 16.0, "prefix", 0.67),
-                        je.RareJewelMod("mana_regen_pct", 11.0, "suffix", 0.75),
-                        je.RareJewelMod("crit_multi", 14.0, "suffix", 0.50),
-                    ),
-                )
-            )
-            for sid in ch_socks[2:]
-        ),
-    ]
-    ch_opt["jewel_base_nodes"] = list(ch_opt["nodes"])
-    ch_opt["disconnected_nodes"] = []
-    ch_opt["jewel_loadout"] = [v7sim.serialize_jewel(j) for j in ee_sustain_jewels]
+    # Keep the validated clear gear and change the EE profile independently.
+    # The old synthetic Ash loadout no longer damages all eight mixed packs.
+    ch_opt["ee_support_profile"] = "ee_ultra_lowcost_5link"
 
     res_json_tmp = tmp_path / "invoker_results.json"
     res_json_tmp.write_text(json.dumps(patched))
@@ -748,6 +688,7 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     assert not any("UnboundAvatar" in sid for sid in skill_ids)
     ee_entry = next(s for s in chase_doc["skills"] if "ElementalExpression" in s["id"])
     assert len(ee_entry["support_skills"]) == 5
+    assert any("Execute" in support["id"] for support in ee_entry["support_skills"])
     # Verify Chase passives include EE (52448) & Sunder (63713) and NOT Unbound (64031)
     passive_id_set = {p["id"] for p in chase_doc["passives"]}
     assert v10.RAW_NODES["52448"]["id"] in passive_id_set

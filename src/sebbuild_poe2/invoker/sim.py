@@ -10352,6 +10352,8 @@ def eval_campaign_stage_build(
         cr_w = max(0.0, p_c)
         cr_m = 1.0 + cdb_sa
 
+        # mods_json/Emerald.json, Slaying: increased hit damage against rare/unique enemies.
+        hit_inc = inc_atk + (agg["inc_hit_boss"] if apply_exec_boss else 0.0)
         tot = p_land = c_land = l_land = 0.0
         for dt_k in mech.DAMAGE_TYPES:
             lo = pipe.post_conversion_min[dt_k] + pipe.gained_min[dt_k]
@@ -10361,7 +10363,7 @@ def eval_campaign_stage_build(
             # Lucky Ambush (`Engraved Knife`): E[max(U1, U2)] = lo + 2/3 * (hi - lo) on Ambush hits!
             avg_v = (lo + (2.0 / 3.0) * (hi - lo)) if (is_ambush and has_lucky_amb) else (0.5 * (lo + hi))
             if dt_k == "physical":
-                inc_t = max(0.0, 1.0 + (inc_atk + agg["inc_phys"]) / 100.0)
+                inc_t = max(0.0, 1.0 + (hit_inc + agg["inc_phys"]) / 100.0)
                 d_nc = avg_v * inc_t * ad_mult * cc_m * phys_more * dark_m * shade_m
                 d_cr = d_nc * cr_m
                 rm_nc = 1.0 - mech.enemy_armour_reduction(target_ar, max(1.0, d_nc))
@@ -10369,13 +10371,13 @@ def eval_campaign_stage_build(
                 dmg = hit_ch * (nc_w * d_nc * rm_nc + cr_w * d_cr * rm_cr)
                 p_land += dmg
             elif dt_k == "chaos":
-                inc_t = max(0.0, 1.0 + (inc_atk + agg["inc_chaos"]) / 100.0)
+                inc_t = max(0.0, 1.0 + (hit_inc + agg["inc_chaos"]) / 100.0)
                 d_nc = avg_v * inc_t * ad_mult * cc_m * dark_m * shade_m
                 dmg = hit_ch * d_nc * ce.damage_multiplier
             else:
                 el_key = {"cold": "inc_cold", "fire": "inc_fire", "lightning": "inc_light"}[dt_k]
                 her_el_bonus = {"cold": camp_hoi_cold, "fire": camp_hoa_fire, "lightning": camp_hot_light}[dt_k]
-                inc_t = max(0.0, 1.0 + (inc_atk + agg["inc_ele"] + agg[el_key] + her_el_bonus) / 100.0)
+                inc_t = max(0.0, 1.0 + (hit_inc + agg["inc_ele"] + agg[el_key] + her_el_bonus) / 100.0)
                 ca_pen = 0.50 if (has_cold_att and dt_k in ("fire", "lightning")) else 1.0
                 d_nc = avg_v * inc_t * ad_mult * cc_m * ele_more_base * unb_m * ca_pen * dark_m * shade_m
                 d_cr = d_nc * cr_m
@@ -10395,7 +10397,9 @@ def eval_campaign_stage_build(
     # Elemental Expression campaign trigger hit (1.0 attack: 100% phys->ele, avg 85-265% base at Lv1-20)
     ee_ad = 0.85 + (sa_lv - 1) * (1.80 / 19.0)
 
-    def _compute_ee_hit(*, unb_on: bool, hit_ch: float, ce: mech.CritExpectation, mon_res: float) -> float:
+    def _compute_ee_hit(
+        *, boss: bool = False, unb_on: bool, hit_ch: float, ce: mech.CritExpectation, mon_res: float
+    ) -> float:
         if not use_ee:
             return 0.0
         # Average of Fiery/Icy/Arcing (100% Phys -> Ele + flat added ele, scaled by EleArm2 when stage >= 2)
@@ -10416,6 +10420,7 @@ def eval_campaign_stage_build(
                 + agg["inc_ele"]
                 + camp_inc_generic
                 + camp_inc_while_herald
+                + (agg["inc_hit_boss"] if boss else 0.0)
                 + (camp_hoi_cold + camp_hoa_fire + camp_hot_light) / 3.0
             )
             / 100.0,
@@ -10767,7 +10772,7 @@ def eval_campaign_stage_build(
                             b_spend += exp_ee_cost
                             b_paid["elemental_expression"] += 1
                             b_dmg += p_any_crit * _compute_ee_hit(
-                                unb_on=unb_on, hit_ch=hit_ch_boss, ce=ce_ee_boss, mon_res=mon_res_boss
+                                boss=True, unb_on=unb_on, hit_ch=hit_ch_boss, ce=ce_ee_boss, mon_res=mon_res_boss
                             )
                             ee_ready = t_b + 0.25
                         else:
