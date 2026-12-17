@@ -1113,6 +1113,12 @@ def stage_description(
         has_grim_camp = "Grim Bargain" in sbar_names
         has_bon_camp = "Blade of Night" in sbar_names
         has_ee_camp = "Elemental Expression" in sbar_names
+        shroud_sups_camp = next((sups for sk, sups, _ in (sbar or ()) if sk == "Shroud"), [])
+        shroud_charges_camp = (
+            "2 uses w/ Second Wind II"
+            if "Second Wind II" in shroud_sups_camp
+            else ("2 uses w/ Second Wind I" if "Second Wind I" in shroud_sups_camp else "1 use")
+        )
         bon_sups_camp = next((sups for sk, sups, _ in (sbar or ()) if sk == "Blade of Night"), [])
         bon_mom_camp = (
             " (finish Shroud >=2m of Blade of Night dash travel away for Momentum)"
@@ -1121,14 +1127,16 @@ def stage_description(
         )
         ee_camp_suf = " + Elemental Expression" if has_ee_camp else ""
         clear_skill_camp = (
-            "Blade of Night (wide Ambush swathe + Grasp of Darkness explosions)" if has_bon_camp else "Shadow Assault"
+            "Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown)"
+            if has_bon_camp
+            else "Shadow Assault (Ambush from Stealth; normal combo when Shroud is on cooldown)"
         )
         whisp_step = " -> Whispers of the Damned" if has_whisp_camp else ""
         asc_camp_set = {str(n) for n in (asc_nodes or ())}
         asc_camp_str = " + ".join(_describe_selected_ascendancy(asc_camp_set)) if asc_camp_set else ""
         if stage == 1:
             return (
-                f"<green>{{Clear (Lv6+ Blade of Night):}} Shroud (Lv1, Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
+                f"<green>{{Clear (Lv6+ Blade of Night):}} Shroud when ready (Lv1, Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
                 f"<orange>{{Boss (Lv14+ Shadow Assault):}} Shroud (Lv1){whisp_step} -> Shadow Assault Ambush ({combo_camp}); use 0-Mana Dagger Stab if low on Mana.\n\n"
                 "<rgb(110, 195, 255)>{Early Act 1 Unlock Progression:} Level with Dagger Stab (Lv1-5 fallback) -> switch to Blade of Night for clearing at Lv6 (Tier 3 Uncut Skill Gem) -> add Shadow Assault at Lv14 for bosses. Rush Flow Like Water / Flow State & check vendors for Mana on Kill."
             )
@@ -1146,38 +1154,38 @@ def stage_description(
             asc2_note = f"\n\n<rgb(110, 195, 255)>{{Note:}} Act 2 Ascendancy: {asc_camp_str}." if asc_camp_str else ""
             return (
                 "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n"
-                f"<green>{{Clear:}} Shroud (Travel dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}{frz_hint}.\n"
+                f"<green>{{Clear:}} Shroud when ready (Travel dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}{frz_hint}.\n"
                 f"<orange>{{Boss:}} Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}.{asc2_note}"
             )
         if stage == 3:
             return (
                 "<rgb(255, 220, 110)>{Quest:} Servi's Venom Draught -> Draught of Clarity (+25% Mana Regeneration Rate).\n\n"
-                f"<green>{{Clear:}} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
+                f"<green>{{Clear:}} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
                 f"<orange>{{Boss:}} Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp} while Shroud recharges."
             )
         if stage == 4:
             ecl4_clear = " Glorious Carnage + Shroud refill Eclipse between packs." if has_ecl_camp else ""
             ecl4_boss = (
-                f"Campaign boss (empty-start / recharge): {'cast Whispers off CD (if ready; does not break Stealth), ' if has_whisp_camp else ''}Shroud on CD (2 charges w/ Second Wind II; CD pauses in Stealth) -> Shadow Assault Ambush -> {combo_camp}. Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)."
+                f"Campaign boss (empty-start / recharge): {'cast Whispers off CD (if ready; does not break Stealth), ' if has_whisp_camp else ''}Shroud on CD ({shroud_charges_camp}; CD pauses in Stealth) -> Shadow Assault Ambush -> {combo_camp}. Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)."
                 if has_ecl_camp
-                else f"Shroud on CD (CD pauses in Stealth){whisp_step} -> Shadow Assault Ambush bursts ({combo_camp})."
+                else f"Shroud on CD ({shroud_charges_camp}; CD pauses in Stealth){whisp_step} -> Shadow Assault Ambush bursts ({combo_camp})."
             )
             asc4_note = f"\n\n<rgb(110, 195, 255)>{{Note:}} Act 4 Ascendancy: {asc_camp_str}." if asc_camp_str else ""
             return (
                 "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) or Rakiata's Lesson | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n"
-                f"<green>{{Clear:}} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.{ecl4_clear}\n"
+                f"<green>{{Clear:}} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.{ecl4_clear}\n"
                 f"<orange>{{Boss:}} {ecl4_boss}{asc4_note}"
             )
         if stage == 5:
             ecl5_clear = " Glorious Carnage + Shroud refill Eclipse between packs." if has_ecl_camp else ""
             ecl5_boss = (
-                f"Campaign boss (empty-start / recharge): {'cast Whispers off CD (if ready; does not break Stealth), ' if has_whisp_camp else ''}Shroud on CD (2 charges w/ Second Wind II; CD pauses in Stealth) -> Shadow Assault Ambush -> {combo_camp}. Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)."
+                f"Campaign boss (empty-start / recharge): {'cast Whispers off CD (if ready; does not break Stealth), ' if has_whisp_camp else ''}Shroud on CD ({shroud_charges_camp}; CD pauses in Stealth) -> Shadow Assault Ambush -> {combo_camp}. Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)."
                 if has_ecl_camp
-                else f"Shroud on CD (CD pauses in Stealth){whisp_step} -> Shadow Assault Ambush ({combo_camp})."
+                else f"Shroud on CD ({shroud_charges_camp}; CD pauses in Stealth){whisp_step} -> Shadow Assault Ambush ({combo_camp})."
             )
             return (
                 "<rgb(255, 220, 110)>{Quest:} Cisterns Mysterious Vial (+5% Max Life) | Blighted Crypt Gemcrust Skull (+40 Spirit).\n\n"
-                f"<green>{{Clear:}} Shroud{bon_mom_camp} -> {clear_skill_camp}{her_suf}{ee_camp_suf}.{ecl5_clear}\n"
+                f"<green>{{Clear:}} Shroud when ready{bon_mom_camp} -> {clear_skill_camp}{her_suf}{ee_camp_suf}.{ecl5_clear}\n"
                 f"<orange>{{Boss:}} {ecl5_boss}"
             )
         asc6_str = asc_camp_str or "Invoker 6-pt Ascendancy"
@@ -1187,12 +1195,12 @@ def stage_description(
             else "Glorious Carnage + Shroud refill Eclipse Glory between packs (Grim Bargain joins in Early Endgame)."
         )
         ecl6_boss = (
-            f"Campaign boss (empty-start / recharge): {'cast Whispers off CD (if ready; does not break Stealth), ' if has_whisp_camp else ''}Shroud on CD (2 charges w/ Second Wind II; CD pauses in Stealth) -> Shadow Assault Ambush -> {combo_camp}. Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). {glory6_note}"
+            f"Campaign boss (empty-start / recharge): {'cast Whispers off CD (if ready; does not break Stealth), ' if has_whisp_camp else ''}Shroud on CD ({shroud_charges_camp}; CD pauses in Stealth) -> Shadow Assault Ambush -> {combo_camp}. Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). {glory6_note}"
             if has_ecl_camp
-            else f"Shroud on CD (CD pauses in Stealth){whisp_step} -> Shadow Assault ({combo_camp})."
+            else f"Shroud on CD ({shroud_charges_camp}; CD pauses in Stealth){whisp_step} -> Shadow Assault ({combo_camp})."
         )
         return (
-            f"<green>{{Clear:}} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
+            f"<green>{{Clear:}} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
             f"<orange>{{Boss:}} {ecl6_boss}\n\n"
             f"<rgb(110, 195, 255)>{{Note:}} Act 6 Ascendancy: {asc6_str}."
         )
@@ -1269,9 +1277,9 @@ def stage_description(
             if "Momentum" in bon_sups_desc
             else ""
         )
-        clear_line = f"<green>{{Clear:}} Shroud (Travel dash, resets on kill when out of uses outside Stealth{bon_mom_desc}) -> Blade of Night (wide Ambush swathe + Grasp of Darkness explosions){clear_extra_str}{her_decl_suffix}.\n"
+        clear_line = f"<green>{{Clear:}} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth{bon_mom_desc}) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown){clear_extra_str}{her_decl_suffix}.\n"
     else:
-        clear_line = f"<green>{{Clear:}} Shroud (Travel dash, resets on kill when out of uses outside Stealth) -> Shadow Assault{clear_extra_str}{her_decl_suffix}.\n"
+        clear_line = f"<green>{{Clear:}} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Shadow Assault (Ambush from Stealth; normal combo when Shroud is on cooldown){clear_extra_str}{her_decl_suffix}.\n"
 
     if stage == 7:
         tr7 = (stage_transitions or {}).get(7)

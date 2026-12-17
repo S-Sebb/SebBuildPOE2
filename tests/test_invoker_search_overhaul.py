@@ -3164,8 +3164,22 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
         assert "Glory < 75" in rs["boss_recurring"] and "75+ Glory" in rs["boss_recurring"]
         txt = (P.INVOKER_STAGES_DIR / fname).read_text(encoding="utf-8")
         assert ">=15 Darkness" in txt and "Glory < 75" in txt and "75+ Glory" in txt
-    act5_txt = (P.INVOKER_STAGES_DIR / "Invoker_Dagger_Act_5.build").read_text(encoding="utf-8")
-    assert ">0 Darkness" in act5_txt and "CD pauses in Stealth" in act5_txt
+    act4_txt = (P.INVOKER_STAGES_DIR / "Invoker_Dagger_Act_4.build").read_text(encoding="utf-8")
+    assert (
+        "1 use; CD pauses in Stealth" in act4_txt
+        and "Second Wind II" not in act4_txt
+        and "when Shroud is on cooldown" in act4_txt
+    )
+    for act_f in ("Invoker_Dagger_Act_5.build", "Invoker_Dagger_Act_6.build"):
+        act_t = (P.INVOKER_STAGES_DIR / act_f).read_text(encoding="utf-8")
+        assert (
+            ">0 Darkness" in act_t
+            and "2 uses w/ Second Wind II; CD pauses in Stealth" in act_t
+            and "when Shroud is on cooldown" in act_t
+        )
+    assert "when Shroud is on cooldown" in (P.INVOKER_STAGES_DIR / "Invoker_Dagger_Chase.build").read_text(
+        encoding="utf-8"
+    )
 
     # 4. Behavioral checks: campaign Spirit winners, Ash no-instant-burst, & unmodeled defensive tie-filler disclosure
     for act in (3, 4):
