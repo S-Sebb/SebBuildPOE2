@@ -1651,6 +1651,21 @@ def test_r2_vorana_aoe_strictly_scoped_to_shadow_assault_not_ee_or_heralds() -> 
     assert abs(float(r_vor["clearing"]["herald_ice_hit"]) - float(r_ctrl["clearing"]["herald_ice_hit"])) < 1.0
 
 
+def test_invoker_share_caches_verified_chase_ehp() -> None:
+    import json
+    import xml.etree.ElementTree as ET
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())
+    proof = doc["pob_ehp_verification"]
+    saved = (P.INVOKER_POB_DIR / "invoker.xml").read_text()
+    assert ehp_gate.compute_xml_gameplay_hash(saved) == proof["gameplay_sha256"]
+    published = inv_b.verified_share_xml(saved, doc, upload=False)
+    for xml in (saved, published):
+        stats = ET.fromstring(xml).findall("./Build/PlayerStat[@stat='TotalEHP']")
+        assert len(stats) == 1
+        assert float(stats[0].attrib["value"]) == pytest.approx(proof["unrounded_total_ehp"]["chase"], abs=1e-6)
+
+
 def test_r2_stage_descriptions_derive_strictly_from_exported_reservations() -> None:
     """R2 regression: builder stage descriptions & flask notes must derive from actual exported
     reservations/skills — never emitting Herald of Ice or Wind Dancer notes when unreserved."""

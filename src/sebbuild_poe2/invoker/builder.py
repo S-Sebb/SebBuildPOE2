@@ -1923,7 +1923,6 @@ def generate_pob2_xml(
         "EnergyShield": cd["es"],
         "Evasion": cd["ev_wd3"],
         "Armour": cd.get("armour", 0),
-        "TotalEHP": cd["ehp_static"],
         "PhysicalMaximumHitTaken": cd["phys_mh_static"],
         "FireMaximumHitTaken": cd["ele_mh"],
         "ColdMaximumHitTaken": cd["ele_mh"],
@@ -3018,6 +3017,23 @@ def compute_stage_transitions(stages_data: list[dict]) -> dict[int, dict[str, in
     return stage_transitions
 
 
+def verified_share_xml(xml_text: str, results_doc: dict, *, upload: bool) -> str:
+    """Populate the active Chase display cache from the same PoB measurement used for release."""
+    measured = ehp_gate.verify_export_pob_ehp_gate(xml_text, results_doc=results_doc, upload=upload)
+    root = ET.fromstring(xml_text)
+    build = root.find("Build")
+    if build is None or root.find("Skills").get("activeSkillSet") != "10":
+        raise ValueError("Expected the Invoker export to open on Chase")
+    for old in build.findall("PlayerStat[@stat='TotalEHP']"):
+        build.remove(old)
+    ET.SubElement(build, "PlayerStat", stat="TotalEHP", value=str(measured["chase"]))
+    ET.indent(root, space="  ")
+    published = _restore_pob2_quest_multiline_entities(ET.tostring(root, encoding="unicode"))
+    if ehp_gate.compute_xml_gameplay_hash(published) != ehp_gate.compute_xml_gameplay_hash(xml_text):
+        raise ValueError("Updating the EHP display changed verified gameplay data")
+    return published
+
+
 def main() -> None:
     pack = assemble_invoker_pack()
     build_ver = pack["build_ver"]
@@ -3035,7 +3051,7 @@ def main() -> None:
     upload = "--no-upload" not in sys.argv
     # Hard raw headless PoB2 TotalEHP gate BEFORE live publish (Late >= 12000, Chase > 15000 unrounded;
     # offline CI without PoB validates exact gameplay-content-bound raw PoB2 verification record).
-    ehp_gate.verify_export_pob_ehp_gate(xml_text, results_doc=res_all, upload=upload)
+    xml_text = verified_share_xml(xml_text, res_all, upload=upload)
 
     sync_res = se.sync_pob_links_and_manifest(
         xml_text,
