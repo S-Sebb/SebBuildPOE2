@@ -1568,3 +1568,28 @@ def test_recursive_passive_budget_matches_brute_force():
             assert [sum(weights[i] for i in s) for s in out.candidates] == sorted(
                 (sum(weights[i] for i in s) for s in expected), reverse=True
             )[:cap]
+
+
+def test_complete_passive_search_includes_alternate_parents_and_weak_early_choices():
+    from itertools import combinations, product
+
+    adj = {"0": "12", "1": "034", "2": "03", "3": "125", "4": "1", "5": "3"}
+    base = {"1", "3", "4"}
+    for radius in (0, 1, 2, None):
+        expected = {
+            frozenset(s)
+            for s in combinations("12345", 3)
+            if "3" in s and (radius is None or len(base.difference(s)) <= radius) and prog.verify_connected(s, "0", adj)
+        }
+        found = list(topt.connected_allocations("0", adj, base, adj, required={"3"}, max_changes=radius))
+        assert len(found) == len(expected) and set(found) == expected
+    scores = [[10, 9], [4, 6], [5, 25]]
+
+    def legal(stage, a, b):
+        return a == b or (stage == 2 and a == 1)
+
+    actual = topt.best_progression(scores, legal)
+    paths = [p for p in product(range(2), repeat=3) if all(legal(i, p[i - 1], p[i]) for i in (1, 2))]
+    assert actual.feasible_paths == len(paths)
+    assert actual.indices == (1, 1, 1)
+    assert actual.score == max(sum(scores[i][j] for i, j in enumerate(p)) for p in paths)

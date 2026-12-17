@@ -1,7 +1,7 @@
 {
   "name": "Act 3 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2eb01",
+  "link": "https://poe.ninja/poe2/pob/2eb15",
   "description": "<rgb(255, 220, 110)>{Quest:} Servi's Venom Draught -> Draught of Clarity (+25% Mana Regeneration Rate).\n\n<green>{Clear:} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown).\n<orange>{Boss:} Shroud -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike) while Shroud recharges.",
   "ascendancy": "Monk2",
   "passives": [
@@ -86,13 +86,6 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "lightning43",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals43_",
       "level_interval": [
         1,
@@ -130,14 +123,14 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "shadow_stealth5",
+      "id": "evasion_and_energy_shield16",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "area_attacks51",
+      "id": "shadow_stealth5",
       "level_interval": [
         1,
         100
@@ -239,14 +232,14 @@
       ]
     },
     {
-      "id": "lightning41",
+      "id": "attack45",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack45",
+      "id": "area_attacks48",
       "level_interval": [
         1,
         100
@@ -289,7 +282,21 @@
       ]
     },
     {
+      "id": "criticals15",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "shadow_impale18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks47",
       "level_interval": [
         1,
         100
@@ -353,20 +360,6 @@
       ]
     },
     {
-      "id": "elemental22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks52",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity6",
       "level_interval": [
         1,
@@ -381,6 +374,13 @@
         100
       ],
       "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "evasion_and_energy_shield30",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence10",

@@ -1,7 +1,7 @@
 {
   "name": "Act 6 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2eb01",
+  "link": "https://poe.ninja/poe2/pob/2eb15",
   "description": "<green>{Clear:} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown).\n<orange>{Boss:} Campaign boss (empty-start / recharge): Shroud on CD (2 uses w/ Second Wind II; CD pauses in Stealth) -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike). Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). Glorious Carnage + Shroud refill Eclipse Glory between packs (Grim Bargain joins in Early Endgame).\n\n<rgb(110, 195, 255)>{Note:} Act 6 Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Faith is a Choice (Meditate).",
   "ascendancy": "Monk2",
   "passives": [
@@ -116,7 +116,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "lightning43",
+      "id": "evasion_and_energy_shield10",
       "level_interval": [
         1,
         100
@@ -160,6 +160,20 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
+      "id": "evasion_and_energy_shield16",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield36",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "shadow_stealth5",
       "level_interval": [
         1,
@@ -174,21 +188,7 @@
       ]
     },
     {
-      "id": "area_attacks51",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "elemental41_",
       "level_interval": [
         1,
         100
@@ -293,13 +293,6 @@
       "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield"
     },
     {
-      "id": "cold39__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes75",
       "level_interval": [
         1,
@@ -343,14 +336,14 @@
       ]
     },
     {
-      "id": "lightning41",
+      "id": "attack45",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack45",
+      "id": "area_attacks48",
       "level_interval": [
         1,
         100
@@ -377,13 +370,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "cold28",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "attack_speed36",
@@ -474,6 +460,13 @@
       ]
     },
     {
+      "id": "area_attacks47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence85",
       "level_interval": [
         1,
@@ -497,6 +490,13 @@
     },
     {
       "id": "shadow_monk_notable1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield31",
       "level_interval": [
         1,
         100
@@ -554,14 +554,7 @@
       ]
     },
     {
-      "id": "elemental22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks52",
+      "id": "shadow_stealth39",
       "level_interval": [
         1,
         100
@@ -574,13 +567,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack27",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "evasion_and_energy_shield22",
@@ -613,7 +599,7 @@
       ]
     },
     {
-      "id": "fire34",
+      "id": "evasion_and_energy_shield32",
       "level_interval": [
         1,
         100
@@ -635,7 +621,21 @@
       ]
     },
     {
+      "id": "evasion_and_energy_shield7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "evasion_and_energy_shield35_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_impale23_",
       "level_interval": [
         1,
         100

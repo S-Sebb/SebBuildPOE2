@@ -1,8 +1,8 @@
 {
   "name": "Chase - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2eb01",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ice + Elemental Expression + Elemental Conflux.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv98 Chase Endgame. Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace. Bind Shadow Assault to Weapon Set II with locked Dual Hexed Blades for Rigwald's Ferocity. Cap Wind Dancer Lv12 (82 Dex). Prioritize defense jewels before pure DPS jewels.",
+  "link": "https://poe.ninja/poe2/pob/2eb15",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ice + Elemental Expression + Elemental Conflux.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv98 Chase Endgame (Late -> Chase: 41 passive removals + 1 travel flips). Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace. Bind Shadow Assault to Weapon Set II with locked Dual Hexed Blades for Rigwald's Ferocity. Cap Wind Dancer Lv12 (82 Dex). Prioritize defense jewels before pure DPS jewels.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -101,6 +101,13 @@
     },
     {
       "id": "lightning33",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack25",
       "level_interval": [
         1,
         100
@@ -627,13 +634,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack22",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "evasion_and_energy_shield8",
@@ -1242,7 +1242,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{27 SPIRIT (5 Supports):} +45% Area Cold shatter bursts on Frozen-enemy non-Herald Attack kills (Magnified Area II, Elemental Armament II, Cold Attunement, Elemental Focus, Cold Mastery; conditional \u2014 no gain if enemies die unfrozen, Herald hits cannot self-freeze).",
+      "additional_text": "<green>{27 SPIRIT (5 Supports):} +45% Area Cold shatter bursts on Frozen-enemy non-Herald Attack kills (Magnified Area II, Elemental Armament II, Cold Attunement, Elemental Focus, Cold Mastery; only helps if nearby enemies survive the shatter, Herald hits cannot self-freeze).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",

@@ -1786,6 +1786,9 @@ def _parse_single_clause(
                 k = "mreg_on_full_life"
             elif "not on low mana" in sl:
                 k = "mreg_not_low_mana"
+            elif "shocked an enemy recently" in sl:
+                # tree-1.0.0.json 23764. Never fund unconditional sustain with a recent Shock.
+                k = "mreg_shocked_recently"
             else:
                 k = "mana_regen_pct"
         elif "energy shield" in sl:

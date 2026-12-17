@@ -1171,7 +1171,8 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
         weapon_base=v8["early"].get("weapon_base"),
     )
     r_mid = v7sim.eval_v7_build(
-        list(v8["mid"]["nodes"]),
+        # Isolate the zero-reservation-efficiency boundary from The Soul Meridian.
+        [n for n in v8["mid"]["nodes"] if n != "52971"],
         "v8_ele_honed",
         "mid",
         "v8_eff2_cc2_ea2_rapid2_ib2",
@@ -1252,7 +1253,7 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
 ):
     """R3 Fix (Claude R3): builder.main forwards r_opt['asc_nodes'] and r_opt['use_solar_amulet'] to eval and items."""
     raw = json.loads(inv_builder.RES_JSON.read_text())
-    tsgp = next(a for a in v7sim.enumerate_invoker_ascendancies() if a["key"] == "asc_grace_protect_sunder_thunder")
+    tsgp = next(a for a in v7sim.enumerate_invoker_ascendancies() if a["key"] == "asc_blizzard_grace_protect_thunder")
 
     # Mutate Mid stage in tmp RES_JSON to an enumerated winner under base variant v8_ele_honed + Solar Amulet
     mid_opt = raw["v8_2_nested"]["mid"]
@@ -1287,7 +1288,7 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
 
     mid_doc = json.loads((tmp_stages / "Invoker_Dagger_Mid_Endgame.build").read_text())
     mid_passive_ids = {p["id"] for p in mid_doc["passives"]}
-    # Selected ascendancy Thunder + Sunder + Grace + Protect (all nodes in tsgp["asc_nodes"]), NO Unbound Avatar (64031)
+    # Selected ascendancy Thunder + Blizzard + Grace + Protect (all nodes in tsgp["asc_nodes"]), NO Unbound Avatar (64031)
     for nid in tsgp["asc_nodes"]:
         assert v10.RAW_NODES[nid]["id"] in mid_passive_ids
     assert v10.RAW_NODES["64031"]["id"] not in mid_passive_ids

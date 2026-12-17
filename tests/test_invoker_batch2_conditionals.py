@@ -25,6 +25,11 @@ def _v8_nested() -> dict:
 
 
 def test_all_batch2b_notables_parse_verbatim_without_unconditional_leaks():
+    # Alternating Current (23764) requires an actual recent Shock to grant regeneration.
+    ac = v7sim.V7_NODE_STATS["23764"]
+    assert ac["mreg_shocked_recently"] == 25.0 and ac.get("mana_regen_pct", 0) == 0
+    assert ac["shock_mag"] == 20.0
+
     # Biting Frost (38329): NEVER unconditional inc_cold!
     bf = v7sim.V7_NODE_STATS["38329"]
     assert "inc_cold" not in bf

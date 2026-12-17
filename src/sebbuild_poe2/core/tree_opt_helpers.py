@@ -1197,3 +1197,87 @@ def ranked_subtrees(
         sum(cnt for cnt, _ in matches),
         tuple(frozenset(i for i, bit in bits.items() if mask & bit) for _, mask in top),
     )
+
+
+def connected_allocations(
+    root: str,
+    adj: Mapping[str, Iterable[str]],
+    current: Iterable[str],
+    domain: Iterable[str],
+    *,
+    required: Iterable[str] = (),
+    max_changes: int | None = None,
+) -> Iterable[frozenset[str]]:
+    """Enumerate connected allocations without picking a preferred parent.
+
+    Include/exclude each frontier vertex once. Exclusions persist even if
+    another edge reaches the vertex. The optional radius counts replacements,
+    not edges. Without it, every connected allocation in the domain is visited.
+    """
+    base = frozenset(current) - {root}
+    allowed = frozenset(domain) - {root}
+    locked = frozenset(required) - {root}
+    budget = len(base)
+    limit = budget if max_changes is None else max_changes
+    if limit < 0:
+        raise ValueError("Negative exchange radius")
+    if not locked <= allowed or budget > len(allowed):
+        return
+    neighbors = {i: allowed.intersection(adj.get(i, ())) for i in allowed | {root}}
+    # Prioritize incumbent points. Once the maximum number of exclusions
+    # has been reached, every remaining incumbent point becomes compulsory.
+    stack = [(frozenset(), neighbors[root], allowed, 0, len(base - allowed))]
+    while stack:
+        taken, frontier, remaining, added, removed = stack.pop()
+        if removed > limit or added > limit or len(taken) + len(remaining) < budget:
+            continue
+        if len(taken) == budget:
+            if locked <= taken:
+                yield taken
+            continue
+        if added == limit:
+            frontier &= base
+        if not frontier:
+            continue
+        i = min(frontier & base or frontier)
+        rest = remaining - {i}
+        new_front = frontier - {i}
+        if i not in locked and (i not in base or removed < limit):
+            stack.append((taken, new_front, rest, added, removed + int(i in base)))
+        if i in base or added < limit:
+            stack.append((taken | {i}, new_front | (neighbors[i] & rest), rest, added + int(i not in base), removed))
+
+
+@dataclass(frozen=True)
+class RankedPath:
+    indices: tuple[int, ...]
+    score: float
+    feasible_paths: int
+
+
+def best_progression(
+    scores: Sequence[Sequence[float]],
+    compatible: Callable[[int, int, int], bool],
+) -> RankedPath:
+    """Maximize total score over all feasible stage combinations.
+
+    Input layers contain only qualified candidates. Compatibility receives
+    the destination layer (zero based) and the two adjacent candidate indices.
+    This is exact when transition rules depend only on those two candidates.
+    Ties prefer the earliest candidates, allowing callers to prefer incumbents.
+    """
+    if not scores or any(not layer for layer in scores):
+        raise ValueError("Each stage needs a qualified candidate")
+    paths = {i: RankedPath((i,), score, 1) for i, score in enumerate(scores[0])}
+    for layer, values in enumerate(scores[1:], 1):
+        nxt = {}
+        for j, value in enumerate(values):
+            prev = [path for i, path in paths.items() if compatible(layer, i, j)]
+            if prev:
+                best = min(prev, key=lambda path: (-path.score, path.indices))
+                nxt[j] = RankedPath(best.indices + (j,), best.score + value, sum(path.feasible_paths for path in prev))
+        if not nxt:
+            raise ValueError(f"No feasible progression through stage {layer + 1}")
+        paths = nxt
+    best = min(paths.values(), key=lambda path: (-path.score, path.indices))
+    return RankedPath(best.indices, best.score, sum(path.feasible_paths for path in paths.values()))

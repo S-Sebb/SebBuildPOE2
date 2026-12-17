@@ -1062,7 +1062,7 @@ def stage_skill_bar(
         ),
         "Herald of Ice": (
             f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT ({len(bar_cfg['herald_sups'])} Supports):}} "
-            f"+45% Area Cold shatter bursts on Frozen-enemy non-Herald Attack kills ({', '.join(bar_cfg['herald_sups'])}; conditional — no gain if enemies die unfrozen, Herald hits cannot self-freeze)."
+            f"+45% Area Cold shatter bursts on Frozen-enemy non-Herald Attack kills ({', '.join(bar_cfg['herald_sups'])}; only helps if nearby enemies survive the shatter, Herald hits cannot self-freeze)."
         ),
         "Herald of Thunder": f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT ({len(bar_cfg['herald_sups'])} Supports, 20% Quality = 5 bolts):}} Conditional Lightning bolts strike subsequent Attack targets after killing a Shocked enemy ({', '.join(bar_cfg['herald_sups'])}; no gain if enemies die unshocked).",
         "Herald of Ash": f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT (20% Quality):}} Conditional Fire Ignite on >=20% max-life Overkill by non-Herald Attack (no instant hit damage).",
@@ -1141,7 +1141,7 @@ def stage_description(
             return (
                 f"<green>{{Clear (Lv6+ Blade of Night):}} Shroud when ready (Lv1, Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
                 f"<orange>{{Boss (Lv14+ Shadow Assault):}} Shroud (Lv1){whisp_step} -> Shadow Assault Ambush ({combo_camp}); use 0-Mana Dagger Stab if low on Mana.\n\n"
-                "<rgb(110, 195, 255)>{Early Act 1 Unlock Progression:} Level with Dagger Stab (Lv1-5 fallback) -> switch to Blade of Night for clearing at Lv6 (Tier 3 Uncut Skill Gem) -> add Shadow Assault at Lv14 for bosses. Rush Flow Like Water / Flow State & check vendors for Mana on Kill."
+                "<rgb(110, 195, 255)>{Early Act 1 Unlock Progression:} Level with Dagger Stab (Lv1-5 fallback) -> switch to Blade of Night for clearing at Lv6 (Tier 3 Uncut Skill Gem) -> add Shadow Assault at Lv14 for bosses. Check vendors for Mana on Kill."
             )
         if stage == 2:
             cm_ws2 = str((campaign_meta or {}).get("weapon_style") or "")
@@ -1287,38 +1287,27 @@ def stage_description(
     if stage in (7, 8) and "Blade of Night" in sbar_names:
         clear_line = clear_line.rstrip() + " Finish surviving rares with Shadow Assault.\n"
 
+    transition = (stage_transitions or {}).get(stage, {"reg_removed": respec_counts.get(stage, 0)})
+    changes = (
+        " + ".join(
+            f"{transition[key]} {label}"
+            for key, label in (
+                ("reg_removed", "passive removals"),
+                ("travel_flips", "travel flips"),
+                ("asc_removed", "ascendancy swaps"),
+            )
+            if transition.get(key)
+        )
+        or "0 respecs"
+    )
     if stage == 7:
-        tr7 = (stage_transitions or {}).get(7)
-        if tr7 is not None:
-            tr_parts: list[str] = []
-            if tr7.get("reg_removed", 0):
-                tr_parts.append(f"{tr7['reg_removed']} passive removals")
-            if tr7.get("travel_flips", 0):
-                tr_parts.append(f"{tr7['travel_flips']} travel flips")
-            if tr7.get("asc_removed", 0):
-                tr_parts.append(f"{tr7['asc_removed']} ascendancy swaps")
-            tr_str = " + ".join(tr_parts) if tr_parts else "0 respecs"
-        else:
-            tr_str = f"{respec_counts.get(7, 0)} passive removals"
         return (
             f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala Relic | Act 3 Clarity | Act 4 {karui_lbl} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n"
             f"{clear_line}"
             f"<orange>{{Boss:}} {boss_rot}\n\n"
-            f"<rgb(110, 195, 255)>{{Note:}} Lv75 Early Endgame (Act 6 -> Early: {tr_str}). Ascendancy: {asc_list_str}. Anoint: {anoint_lbl}.{wd_cap_note}"
+            f"<rgb(110, 195, 255)>{{Note:}} Lv75 Early Endgame (Act 6 -> Early: {changes}). Ascendancy: {asc_list_str}. Anoint: {anoint_lbl}.{wd_cap_note}"
         )
     if stage == 8:
-        tr8 = (stage_transitions or {}).get(8)
-        if tr8 is not None:
-            tr8_parts: list[str] = []
-            if tr8.get("reg_removed", 0):
-                tr8_parts.append(f"{tr8['reg_removed']} passive removals")
-            if tr8.get("travel_flips", 0):
-                tr8_parts.append(f"{tr8['travel_flips']} travel flips")
-            if tr8.get("asc_removed", 0):
-                tr8_parts.append(f"{tr8['asc_removed']} ascendancy swaps")
-            tr8_str = " + ".join(tr8_parts) if tr8_parts else "0 respecs"
-        else:
-            tr8_str = f"{respec_counts.get(8, 0)} passive removals"
         mid_uses_lav = (
             True if (res_stage is None or res_stage.get("use_lavianga") is None) else bool(res_stage["use_lavianga"])
         )
@@ -1327,7 +1316,7 @@ def stage_description(
             f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
             f"{clear_line}"
             f"<orange>{{Boss:}} {boss_rot}\n\n"
-            f"<rgb(110, 195, 255)>{{Note:}} Lv85 Mid Endgame (Early -> Mid: {tr8_str}). Ascendancy: {asc_list_str}; equip {mid_flask_str} + {anoint_lbl} + {amulet_lbl} + Rune of Renown.{wd_cap_note}"
+            f"<rgb(110, 195, 255)>{{Note:}} Lv85 Mid Endgame (Early -> Mid: {changes}). Ascendancy: {asc_list_str}; equip {mid_flask_str} + {anoint_lbl} + {amulet_lbl} + Rune of Renown.{wd_cap_note}"
         )
     if stage == 9:
         late_uses_eff = any(s in ("Efficiency II", "Efficiency I") for s in sa_sups_desc)
@@ -1335,9 +1324,9 @@ def stage_description(
             " alongside Chakra of Thought" if "Chakra of Thought" in alloc_nots_desc else f" alongside {anoint_lbl}"
         )
         late_note = (
-            f"Lv95 Late Endgame. Ascendancy: {asc_list_str}. Efficiency maintains 0-OOM sustain on median 75% Lavianga roll{late_chakra_part}.{wd_cap_note}"
+            f"Lv95 Late Endgame (Mid -> Late: {changes}). Ascendancy: {asc_list_str}. Efficiency maintains 0-OOM sustain on median 75% Lavianga roll{late_chakra_part}.{wd_cap_note}"
             if late_uses_eff
-            else f"Lv95 Late Endgame. Ascendancy: {asc_list_str}. Full 5-damage Shadow Assault sustains on median 75% Lavianga roll with {anoint_lbl}.{wd_cap_note}"
+            else f"Lv95 Late Endgame (Mid -> Late: {changes}). Ascendancy: {asc_list_str}. Full 5-damage Shadow Assault sustains on median 75% Lavianga roll with {anoint_lbl}.{wd_cap_note}"
         )
         return (
             f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
@@ -1357,7 +1346,7 @@ def stage_description(
         f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
         f"{clear_line}"
         f"<orange>{{Boss:}} {boss_rot}\n\n"
-        f"<rgb(110, 195, 255)>{{Note:}} Lv98 Chase Endgame. Ascendancy: {asc_list_str}. {chase_rig_note}{wd_cap_note} Prioritize defense jewels before pure DPS jewels."
+        f"<rgb(110, 195, 255)>{{Note:}} Lv98 Chase Endgame (Late -> Chase: {changes}). Ascendancy: {asc_list_str}. {chase_rig_note}{wd_cap_note} Prioritize defense jewels before pure DPS jewels."
     )
 
 

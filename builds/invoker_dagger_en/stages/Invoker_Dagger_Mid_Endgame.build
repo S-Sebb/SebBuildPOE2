@@ -1,7 +1,7 @@
 {
   "name": "Mid - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2eb01",
+  "link": "https://poe.ninja/poe2/pob/2eb15",
   "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Elemental Expression + Elemental Conflux. Finish surviving rares with Shadow Assault.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv85 Mid Endgame (Early -> Mid: 4 passive removals + 6 travel flips). Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression); equip Magic Gargantuan Mana Flask (0-OOM budget sustain) + Stormkeeper + Solar Amulet + Rune of Renown.",
   "ascendancy": "Monk2",
   "passives": [
@@ -84,13 +84,6 @@
       ]
     },
     {
-      "id": "cold37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "lightning40",
       "level_interval": [
         1,
@@ -127,13 +120,6 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "elemental42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "energy_shield37",
       "level_interval": [
         1,
@@ -164,12 +150,26 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
+      "id": "evasion_and_energy_shield9_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity41",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "evasion_and_energy_shield10",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "lightning43",
@@ -223,6 +223,13 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
+      "id": "evasion_and_energy_shield16",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "shadow_stealth5",
       "level_interval": [
         1,
@@ -238,13 +245,6 @@
     },
     {
       "id": "attack_speed10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks51",
       "level_interval": [
         1,
         100
@@ -278,13 +278,6 @@
         100
       ],
       "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n15% increased Critical Damage Bonus"
-    },
-    {
-      "id": "mana20",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "attributes56",
@@ -429,13 +422,6 @@
     },
     {
       "id": "evasion_and_energy_shield11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana36",
       "level_interval": [
         1,
         100
@@ -601,6 +587,13 @@
       ]
     },
     {
+      "id": "area_attacks47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence85",
       "level_interval": [
         1,
@@ -667,6 +660,13 @@
       ]
     },
     {
+      "id": "energy_shield_recovery13",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "accuracy30",
       "level_interval": [
         1,
@@ -689,13 +689,6 @@
     },
     {
       "id": "elemental22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks52",
       "level_interval": [
         1,
         100
@@ -738,6 +731,13 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "evasion_and_energy_shield30",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "fire34",
@@ -1095,7 +1095,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{90 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q; Clarity II, Precision I).",
+      "additional_text": "<orange>{95 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q; Clarity II, Precision I, Warm Blooded \u2014 unmodeled leftover-Spirit defensive tie-filler, not credited in sim EHP/score).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemClarityTwo",
@@ -1110,6 +1110,13 @@
             1,
             100
           ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemWarmBlooded",
+          "level_interval": [
+            1,
+            100
+          ]
         }
       ]
     },
@@ -1119,7 +1126,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{60 SPIRIT (20% Quality, Cold Mastery, Prolonged Duration II):} +63-72% more damage with a randomly cycling Element (+21-24% expected Ele multiplier).",
+      "additional_text": "<orange>{55 SPIRIT (20% Quality, Cold Mastery, Prolonged Duration II):} +63-72% more damage with a randomly cycling Element (+21-24% expected Ele multiplier).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdMastery",
