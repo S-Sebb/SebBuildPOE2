@@ -3328,40 +3328,14 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
             clarity_tier=0,
             **kw,
         )
-        assert r_wd_gd is not None and (r_wd_ice is None or r_wd_gd["score"] > r_wd_ice["score"])
-        # Use the same gear for both probes. Act 4 needs the Amber
-        # amulet's Strength to fit the alternate Herald bar.
-        kw_same = {**kw, "amulet_base": "Amber Amulet"} if act == 4 else kw
-        r_gd_s = v7sim.eval_campaign_stage_build(
-            act,
-            v8["campaign_nodes"][str(act)],
-            herald_mode="none",
-            use_wind_dancer=True,
-            use_ghost_dance=True,
-            clarity_tier=0,
-            **kw_same,
-        )
-        r_ice_s = v7sim.eval_campaign_stage_build(
-            act,
-            v8["campaign_nodes"][str(act)],
-            herald_mode="ice",
-            use_wind_dancer=True,
-            use_ghost_dance=False,
-            clarity_tier=0,
-            **kw_same,
-        )
-        assert r_gd_s is not None and r_ice_s is not None and r_gd_s["score"] > r_ice_s["score"]
+        # Keep the same attribute-legal gear on both sides of the comparison.
+        assert r_wd_gd is not None and r_wd_ice is not None and r_wd_gd["score"] > r_wd_ice["score"]
     # Act 1 Wind Dancer > Ash on identical Str-sufficient travel map, and Ash gives no unearned instant burst over none
-    tmap_str1 = dict(sm1["travel_map"])
-    for nid in sorted(v8["campaign_nodes"]["1"], key=int):
-        if tmap_str1.get(nid) == "int":
-            tmap_str1[nid] = "str"
-            break
     sm1_kw = {
         "asc_nodes": sm1.get("asc_nodes"),
         "sa_supports": sm1["sa_supports"],
         "bon_supports": sm1["bon_supports"],
-        "travel_map": tmap_str1,
+        "travel_map": sm1["travel_map"],
         "dagger_base": sm1["dagger_base"],
         "weapon_style": sm1["weapon_style"],
         "amulet_base": sm1["amulet_base"],
@@ -3692,5 +3666,30 @@ def test_campaign_ring_search_recovers_sustain_and_improves_mana_floor():
     assert after and after["steady_no_flask_oom"] == 0
     assert after["score"] >= before["score"]
     assert after["boss_leech_mps"] > 0
-    assert after["boss_min_mana_pct"] > before["boss_min_mana_pct"]
-    assert after["clear_min_mana_pct"] >= before["clear_min_mana_pct"]
+    assert before["steady_no_flask_oom"] > 0
+    assert after["clear_oom_events"] == after["clear_tough_pack_oom"] == 0
+    # The optimizer compares the limiting mana floor across both timelines.
+    assert min(after["boss_min_mana_pct"], after["clear_min_mana_pct"]) > min(
+        before["boss_min_mana_pct"], before["clear_min_mana_pct"]
+    )
+
+
+def test_early_travel_uses_fresh_points_before_campaign_refunds():
+    """A Mid lookahead must not turn a free Strength allocation into a paid flip."""
+    from collections import Counter
+
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    maps = inv_b.plan_10stage_travel_maps_for_results(pack)
+    for stage in (7, 8):
+        old, new = maps[stage - 1], maps[stage]
+        shared = old.keys() & new.keys()
+        inherited = Counter(old[n] for n in shared)
+        unavoidable = sum((inherited - Counter(new.values())).values())
+        flips = sum(old[n] != new[n] for n in shared)
+        assert flips == unavoidable
+        previous = pack["campaign_stage_meta"]["6"] if stage == 7 else pack["early"]
+        current = pack["early" if stage == 7 else "mid"]
+        removed = set(previous["nodes"]) - set(current["nodes"])
+        ascendancy = set(previous["asc_nodes"]) - set(current["asc_nodes"])
+        assert len(removed) + len(ascendancy) + flips <= 10
+        assert new == current["travel_map"]

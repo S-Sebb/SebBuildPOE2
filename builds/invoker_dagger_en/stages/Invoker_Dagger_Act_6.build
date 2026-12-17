@@ -1,7 +1,7 @@
 {
   "name": "Act 6 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2ee95",
+  "link": "https://poe.ninja/poe2/pob/2eebe",
   "description": "<green>{Clear:} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ash.\n<orange>{Boss:} Campaign boss (empty-start / recharge): Shroud on CD (2 uses w/ Second Wind II; CD pauses in Stealth) -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike). Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). Glorious Carnage + Shroud refill Eclipse Glory between packs (Grim Bargain joins in Early Endgame).\n\n<rgb(110, 195, 255)>{Note:} Act 6 Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Faith is a Choice (Meditate).",
   "ascendancy": "Monk2",
   "passives": [
@@ -27,11 +27,12 @@
       ]
     },
     {
-      "id": "physical1",
+      "id": "dexterity58",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "criticals11",
@@ -69,12 +70,19 @@
       ]
     },
     {
+      "id": "melee13",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence79",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed25",
@@ -97,17 +105,10 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "elemental32",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield10",
       "level_interval": [
         1,
         100
@@ -160,6 +161,13 @@
     },
     {
       "id": "evasion_and_energy_shield16",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee38",
       "level_interval": [
         1,
         100
@@ -252,7 +260,7 @@
       ]
     },
     {
-      "id": "physical5",
+      "id": "melee14_",
       "level_interval": [
         1,
         100
@@ -264,7 +272,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "shadow_stealth21",
@@ -294,7 +302,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "jewel_slot2003",
@@ -355,11 +363,12 @@
       ]
     },
     {
-      "id": "physical2",
+      "id": "dexterity59",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack45",
@@ -402,14 +411,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "physical30",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity43",
@@ -417,17 +419,10 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield8",
       "level_interval": [
         1,
         100
@@ -495,7 +490,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed5",
@@ -510,7 +505,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "shadow_impale19",
@@ -563,6 +558,13 @@
       ]
     },
     {
+      "id": "melee27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity9",
       "level_interval": [
         1,
@@ -576,7 +578,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "evasion_and_energy_shield30",
@@ -605,7 +607,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental26",
@@ -699,10 +701,17 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (Act 6):} Rapid Attacks II + Close Combat II + Chaos Attunement + Heavy Swing \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
+      "additional_text": "<green>{AREA CLEAR (Act 6):} Rapid Attacks II + Cold Attunement + Close Combat II + Chaos Attunement \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100
@@ -717,13 +726,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemHeavySwing",
           "level_interval": [
             1,
             100

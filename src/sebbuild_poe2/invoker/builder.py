@@ -440,8 +440,11 @@ def _plan_endgame_travel_maps(
         tm = {n: prev_map[n] for n in s_attr if n in prev_map}
         new_nodes = [n for n in s_attr if n not in prev_map]
         cnt = {k: sum(1 for v in tm.values() if v == k) for k in ("str", "dex", "int")}
+        # Spending new points on Mid's Int target before meeting Early's
+        # Strength floor can waste refunds on already correct Act 6 points.
+        floors = (("dex", h_d), ("int", h_i), ("str", h_s), ("dex", t_d), ("int", t_i), ("str", t_s))
         for n in new_nodes:
-            ch = "dex" if cnt["dex"] < t_d else ("int" if cnt["int"] < t_i else ("str" if cnt["str"] < t_s else "int"))
+            ch = next((k for k, floor in floors if cnt[k] < floor), "int")
             tm[n] = ch
             cnt[ch] += 1
 
@@ -554,7 +557,10 @@ def _plan_endgame_travel_maps(
             shared_78 = (set(stages_nodes[7]) & set(stages_nodes[8])) & v10.ATTR_NODES
             max_f67 = max(0, 10 - rem_6_7 - asc_rem_6_7)
             max_f78 = max(0, 10 - rem_7_8 - asc_rem_7_8)
-            for cand_n in sorted(s7_attr, key=lambda n: (n in shared_67, tm8.get(n) != "dex", int(n))):
+            # Undo a provisional Dex refund before consuming a fresh point.
+            for cand_n in sorted(
+                s7_attr, key=lambda n: (camp6_map.get(n) != "dex", n in shared_67, tm8.get(n) != "dex", int(n))
+            ):
                 if tm7.get(cand_n) != "int":
                     continue
                 tm7_try = dict(tm7)

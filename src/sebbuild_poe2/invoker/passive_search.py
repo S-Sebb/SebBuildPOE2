@@ -642,7 +642,7 @@ def _campaign_link_probe(job):
                 or r["clear_packs_failed"]
                 or r["clear_tough_pack_failed"]
             ) and optimizer.passes_campaign_flashy_herald_gate(r, require_herald=stage >= 3)
-        return r["score"] if ok else None
+        return (r["score"], 0 if boss else r["clear_tough_pack_dps"]) if ok else None
     return None
 
 
@@ -711,11 +711,21 @@ def search_joint_campaign_links(pack: dict, *, workers: int = 4, stages: tuple[i
                 break
             try:
                 proposed = dict(pack, campaign_stage_meta={**meta, str(stage): trial})
-                if builder.plan_10stage_travel_maps_for_results(proposed) != maps:
-                    continue
+                replanned = builder.plan_10stage_travel_maps_for_results(proposed)
+                if replanned != maps:
+                    # A support colour can move an attribute between two nodes
+                    # without changing any totals. Replay the exact assignments
+                    # and refund caps before discarding a higher-scoring pair.
+                    _, before = search_progression(pack, active_stages=(), workers=1, travel_maps=maps)
+                    _, after = search_progression(proposed, active_stages=(), workers=1, travel_maps=replanned)
+                    if any(
+                        a["score"] != (score if i == stage else b["score"])
+                        for i, (a, b) in enumerate(zip(after["stages"], before["stages"], strict=True), 1)
+                    ):
+                        continue
             except (AssertionError, RuntimeError, ValueError):
                 continue
-            winner = optimizer.replay_campaign_clear(stage, trial, nodes, maps[stage], lesson)
+            winner = optimizer.replay_campaign_clear(stage, trial, nodes, replanned[stage], lesson)
             if not winner or winner["score"] != score:
                 raise ValueError(f"Joint campaign link replay mismatch in Act {stage}")
             # A sub-DPS rounding difference at 60s can reverse at 120s.
@@ -728,10 +738,35 @@ def search_joint_campaign_links(pack: dict, *, workers: int = 4, stages: tuple[i
             ):
                 winner = initial
                 continue
+            maps = replanned
             meta[str(stage)] = {**trial, **winner}
             break
         if not winner:
             raise ValueError(f"No viable campaign links in Act {stage}")
+
+        # One-shot pack clears can tie on the main score while leaving a
+        # large difference against a rare. Keep the boss links, sustain and
+        # travel fixed and compare tied Blade groups on the tougher packs.
+        for score, trial in candidates:
+            if (
+                score != winner["score"]
+                or trial["sa_supports"] != winner["sa_supports"]
+                or trial["accessory_profile"] != winner["accessory_profile"]
+                or trial["bon_supports"] == winner["bon_supports"]
+            ):
+                continue
+            result = optimizer.replay_campaign_clear(stage, trial, nodes, maps[stage], lesson)
+            if (
+                result
+                and result["score"] == score
+                and result["clear_tough_pack_dps"] > winner["clear_tough_pack_dps"]
+                and result["clear_min_mana_pct"] >= winner["clear_min_mana_pct"]
+                and result["clear_dps"] >= winner["clear_dps"]
+            ):
+                proposed = dict(pack, campaign_stage_meta={**meta, str(stage): trial})
+                if builder.plan_10stage_travel_maps_for_results(proposed) == maps:
+                    winner = result
+                    meta[str(stage)] = {**trial, **winner}
 
         # A capped sustain score can hide a large difference in mana left.
         # Compare identical links so a tie never trades away pack coverage.
@@ -1301,7 +1336,225 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
     refine_campaign_progression(pack, workers=workers)
 
 
+def _campaign_exit_routes(current, retiring, prior, row):
+    """Replace a branch refunded at Early, optionally paying with two more leaves."""
+    root = graph.START_ID
+    base = current - retiring
+    if not progression.verify_connected(base, root, graph.ADJ):
+        return
+    names = {row.get("amulet_anoint")}
+    for jewel in row.get("jewel_loadout", ()):
+        names.update(jewel.get("notables", ()))
+    allowed = {
+        i
+        for i, node in graph.EFF_NODES.items()
+        if i in graph.VALID
+        and (node.get("stats") or i in graph.ATTR_NODES)
+        and node.get("name") not in names
+        and not node.get("isMastery")
+        and not node.get("ascendancyName")
+        and i not in graph.JEWEL_NODES
+    }
+    allowed.update(base | {root})
+    allowed.difference_update(retiring)
+    adj = {i: allowed.intersection(graph.ADJ.get(i, ())) for i in allowed}
+    targets = {i for i in allowed if graph.EFF_NODES[i].get("isNotable")}
+    budget = len(current) - len(base)
+    routes = trees.branch_paths(base | {root}, adj, targets, max_hops=budget + 2)
+    removable = base - prior - graph.ATTR_NODES - graph.JEWEL_NODES
+    for route in routes.values():
+        if len(route) < budget:
+            continue
+        joined = base | route
+        cuts = {frozenset()}
+        for _ in range(len(route) - budget):
+            cuts = {cut | {i} for cut in cuts for i in removable - cut if len(adj[i] & (joined - cut | {root})) == 1}
+        for cut in sorted(cuts, key=sorted):
+            yield frozenset(joined - cut)
+
+
+def refine_exit_branches(pack: dict, *, workers: int = 4) -> dict:
+    """Compete temporary campaign branches, including partial Act 3 paths into Act 4."""
+    base = {int(k): frozenset(v) for k, v in pack["campaign_nodes"].items()}
+    early = pack["early"]
+    retiring = base[6] - set(early["nodes"]) - base[2] - graph.JEWEL_NODES
+    if not retiring:
+        return {"retiring": []}
+    rows = pack["campaign_stage_meta"]
+    lesson = early["karui_lesson"]
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    layers, scores = {}, {}
+    evidence = {"retiring": sorted(retiring, key=int), "stages": {}}
+    max_removals = 10 - len(set(rows["6"]["asc_nodes"]) - set(early["asc_nodes"]))
+
+    def proposals(stage):
+        yield base[stage]
+        if stage == 3:
+            required = base[2] | (base[3] & graph.JEWEL_NODES)
+            for parent in layers[4]:
+                yield from trees.connected_allocations(graph.START_ID, graph.ADJ, base[3], parent, required=required)
+        else:
+            yield from _campaign_exit_routes(base[stage], retiring, base[2], rows[str(stage)])
+
+    with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as executor:
+        for stage in (6, 5, 4, 3):
+            candidates = []
+            for nodes in dict.fromkeys(proposals(stage)):
+                if nodes & graph.JEWEL_NODES != base[stage] & graph.JEWEL_NODES:
+                    continue
+                if stage == 6:
+                    if len(nodes - set(early["nodes"])) > max_removals:
+                        continue
+                elif not any(nodes <= parent for parent in layers[stage + 1]):
+                    continue
+                if not any(optimizer.audit_attribute_node_bloat(nodes)):
+                    candidates.append(nodes)
+            # Attribute choices on new connectors are provisional. The finalist
+            # must survive the full travel planner and ten-stage replay below.
+            jobs = [
+                (
+                    stage,
+                    rows[str(stage)],
+                    sorted(nodes, key=int),
+                    {i: maps[6].get(i, "int") for i in nodes & graph.ATTR_NODES},
+                    lesson,
+                )
+                for nodes in candidates
+            ]
+            values = executor.map(_replay, jobs, chunksize=5) if executor else map(_replay, jobs)
+            passed = {nodes: sc for nodes, sc in zip(candidates, values, strict=True) if sc is not None}
+            if base[stage] not in passed:
+                raise ValueError(f"Act {stage} failed campaign branch baseline replay")
+            layers[stage], scores[stage] = list(passed), list(passed.values())
+            evidence["stages"][str(stage)] = {"tested": len(jobs), "qualified": len(passed)}
+    path = trees.best_progression(
+        [scores[i] for i in range(3, 7)],
+        lambda layer, a, b: layers[layer + 2][a] <= layers[layer + 3][b],
+    )
+    evidence.update(feasible_paths=path.feasible_paths, accepted=False)
+    if not any(path.indices):
+        return evidence
+    campaign = dict(pack["campaign_nodes"])
+    for stage, index in enumerate(path.indices, 3):
+        campaign[str(stage)] = sorted(layers[stage][index], key=int)
+    trial = dict(pack, campaign_nodes=campaign)
+    _, before = search_progression(pack, workers=workers, active_stages=(), travel_maps=maps)
+    try:
+        _, after = search_progression(trial, workers=workers, active_stages=())
+    except (AssertionError, ValueError) as exc:
+        evidence["rejected"] = str(exc)
+        return evidence
+    evidence.update(before=before["score"], after=after["score"])
+    if after["score"] > before["score"]:
+        pack["campaign_nodes"] = campaign
+        evidence["accepted"] = True
+    return evidence
+
+
+def _retimed_accessory_score(job):
+    stage, row, campaign, requirements, gear, lesson = job
+    try:
+        travel = builder._plan_campaign_travel(campaign, requirements, gear)
+    except AssertionError:
+        return None
+    return _replay((stage, row, campaign[stage], travel, lesson))
+
+
+def refine_campaign_accessories(pack: dict, *, workers: int = 4, finalists: int = 8) -> list[dict]:
+    """Replan travel for alternate branch timings, amulets and physical leech rings.
+
+    A connector can arrive several Acts earlier if an amulet or ring covers
+    the missing attribute or mana. Screen by the affected Act, then replay
+    the shortlisted progressions including both capped endgame transitions.
+    """
+    history = []
+    lesson = pack["early"]["karui_lesson"]
+    rows = pack["campaign_stage_meta"]
+    _, baseline = search_progression(pack, workers=workers, active_stages=())
+    with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as executor:
+        for stage in range(5, 0, -1):
+            campaign = {int(k): v for k, v in pack["campaign_nodes"].items()}
+            key = str(stage)
+            row = rows[key]
+            nodes = campaign[stage]
+            sockets = set(nodes) & graph.JEWEL_NODES
+            required = set(campaign.get(stage - 1, ())) | sockets
+            options = [
+                sorted(route, key=int)
+                for route in trees.connected_allocations(
+                    graph.START_ID, graph.ADJ, nodes, campaign[stage + 1], required=required
+                )
+                if route & graph.JEWEL_NODES == sockets and not any(optimizer.audit_attribute_node_bloat(route))
+            ]
+            jobs = []
+            for amulet, profile in product(
+                items_base.CAMPAIGN_AMULET_OPTIONS_BY_ACT[stage], _campaign_ring_profiles(stage, row)
+            ):
+                trial = dict(row, amulet_base=amulet, accessory_profile=profile)
+                reqs, gear = builder.compute_campaign_stage_reqs_and_gear({**rows, key: trial})
+                for route in options:
+                    jobs.append((stage, trial, {**campaign, stage: route}, reqs, gear, lesson))
+            values = (
+                executor.map(_retimed_accessory_score, jobs, chunksize=12)
+                if executor
+                else map(_retimed_accessory_score, jobs)
+            )
+            passed = [(score, job) for score, job in zip(values, jobs, strict=True) if score is not None]
+            previous = baseline["score"]
+            best = None
+            tested = 0
+            for score, (_, trial, route, *_) in sorted(passed, key=lambda x: -x[0])[:finalists]:
+                if score <= baseline["stages"][stage - 1]["score"]:
+                    break
+                tested += 1
+                candidate = dict(
+                    pack,
+                    campaign_nodes={**pack["campaign_nodes"], key: route[stage]},
+                    campaign_stage_meta={**rows, key: trial},
+                )
+                try:
+                    _, result = search_progression(candidate, active_stages=(), workers=1)
+                except (AssertionError, ValueError):
+                    continue
+                if result["score"] > (best[0]["score"] if best else previous):
+                    best = result, trial, route[stage]
+            if best:
+                baseline, rows[key], pack["campaign_nodes"][key] = best
+            history.append(
+                {
+                    "stage": stage,
+                    "routes": len(options),
+                    "tested": len(jobs),
+                    "qualified": len(passed),
+                    "progressions_replayed": tested,
+                    "before": previous,
+                    "after": baseline["score"],
+                }
+            )
+    return history
+
+
 def refine_campaign_progression(pack: dict, *, workers: int = 4) -> None:
+    """Recenter the search when a link or gear change unlocks an earlier branch."""
+    evidence = pack["search_evidence"]
+    rounds = []
+    for _ in range(7):
+        branches = refine_exit_branches(pack, workers=workers)
+        accessories = refine_campaign_accessories(pack, workers=workers)
+        links = _retune_campaign_links(pack, workers=workers)
+        before = accessories[0]["before"]
+        after = links[-1]["score"]
+        if links[-1]["changed_acts"]:
+            _, replay = search_progression(pack, workers=workers, active_stages=())
+            after = replay["score"]
+        rounds.append({"exit_branches": branches, "accessories": accessories, "settled_score": after})
+        if after <= before and not branches.get("accepted"):
+            break
+    evidence["campaign_route_rounds"] = rounds
+    evidence["campaign_after_links"] = links
+
+
+def _retune_campaign_links(pack: dict, *, workers: int) -> list[dict]:
     """A leech suffix can release passive points spent on mana efficiency."""
     history = []
     stages = tuple(range(1, 7))
@@ -1332,7 +1585,7 @@ def refine_campaign_progression(pack: dict, *, workers: int = 4) -> None:
     else:
         # The final route change still needs its own links and mana replay.
         search_joint_campaign_links(pack, workers=workers, stages=stages)
-    pack["search_evidence"]["campaign_after_links"] = history
+    return history
 
 
 def search_campaign_paths(pack: dict, *, workers: int = 4, limit: int = 64) -> tuple[dict, dict]:

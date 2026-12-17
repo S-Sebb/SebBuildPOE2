@@ -1,17 +1,10 @@
 {
   "name": "Act 2 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2ee95",
+  "link": "https://poe.ninja/poe2/pob/2eebe",
   "description": "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n<green>{Clear:} Shroud when ready (Travel dash + Stealth; resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown).\n<orange>{Boss:} Shroud -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike).\n\n<rgb(110, 195, 255)>{Note:} Act 2 Ascendancy: I am the Blizzard (+15% Extra Cold).",
   "ascendancy": "Monk2",
   "passives": [
-    {
-      "id": "area_attacks58",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
     {
       "id": "criticals11",
       "level_interval": [
@@ -20,7 +13,7 @@
       ]
     },
     {
-      "id": "area_attacks44",
+      "id": "shadow_stealth20",
       "level_interval": [
         1,
         100
@@ -49,25 +42,20 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "criticals43_",
+      "id": "dexterity41",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "attack_speed46",
+      "id": "attributes41",
       "level_interval": [
         1,
         100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield27",
-      "level_interval": [
-        1,
-        100
-      ]
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -78,18 +66,19 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "criticals14",
+      "id": "shadow_stealth5",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "evasion_and_energy_shield26",
+      "id": "dexterity44",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed30",
@@ -106,11 +95,20 @@
       ]
     },
     {
-      "id": "cold39__",
+      "id": "attributes22_",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "attributes75",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_damage3",
@@ -134,13 +132,6 @@
       ]
     },
     {
-      "id": "area_attacks48",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack24",
       "level_interval": [
         1,
@@ -155,11 +146,20 @@
       ]
     },
     {
-      "id": "cold28",
+      "id": "attributes26",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "dexterity43",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack22",
@@ -176,21 +176,14 @@
       ]
     },
     {
-      "id": "criticals15",
+      "id": "attack18",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "area_attacks47",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_monk_notable2",
+      "id": "shadow_impale18",
       "level_interval": [
         1,
         100
@@ -204,7 +197,29 @@
       ]
     },
     {
+      "id": "attributes35",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "attack_speed5",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_impale19",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "accuracy30",
       "level_interval": [
         1,
         100
@@ -233,22 +248,15 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "attack27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "intelligence10",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "evasion_and_energy_shield35_",
+      "id": "mana_leech2",
       "level_interval": [
         1,
         100
@@ -464,7 +472,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AMULET (Act 2 \u2014 Lunar Amulet, ilvl 28):} +34 to maximum Life; +7 to Dexterity; 15% increased Mana Regeneration Rate; +40 to maximum Mana | Implicit: +25 to maximum Energy Shield."
+      "additional_text": "<rgb(110, 195, 255)>{AMULET (Act 2 \u2014 Amber Amulet, ilvl 28):} +34 to maximum Life; +7 to Dexterity; 15% increased Mana Regeneration Rate; +40 to maximum Mana | Implicit: +14 to Strength."
     },
     {
       "inventory_id": "Ring1",

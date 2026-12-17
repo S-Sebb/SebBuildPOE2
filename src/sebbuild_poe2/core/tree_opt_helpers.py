@@ -1073,6 +1073,27 @@ def optimize_jewel_loadout(
     )
 
 
+def branch_paths(
+    sources: set[str],
+    adj: Mapping[str, Iterable[str]],
+    targets: Iterable[str],
+    *,
+    avoid: Iterable[str] = (),
+    max_hops: int = 6,
+) -> dict[str, set[str]]:
+    """Return deterministic shortest extensions before choosing how to pay for them."""
+    blocked = set(avoid)
+    _, parent = _multi_source_shortest_paths(sources, adj, max_hops=max_hops)
+    paths = {}
+    for target in _sort_nids(set(targets) - sources):
+        if target not in parent:
+            continue
+        path = _extract_new_nodes(parent, sources, target)
+        if path and blocked.isdisjoint(path):
+            paths[target] = set(path)
+    return paths
+
+
 def branch_exchange_candidates(
     nodes: Iterable[str],
     root: str,
@@ -1094,16 +1115,8 @@ def branch_exchange_candidates(
     current = set(nodes)
     sources = current | {root}
     locked = set(protected) | {root}
-    blocked = set(avoid)
-    _, parent = _multi_source_shortest_paths(sources, adj, max_hops=max_hops)
     occupied = {i: set(adj.get(i, ())) & sources for i in sources}
-    paths = {}
-    for target in _sort_nids(set(targets) - sources):
-        if target not in parent:
-            continue
-        path = _extract_new_nodes(parent, sources, target)
-        if path and blocked.isdisjoint(path):
-            paths[target] = set(path)
+    paths = branch_paths(sources, adj, targets, avoid=avoid, max_hops=max_hops)
     # Temporary stubs are allowed only within the search, never in a published stage.
     cuts = [frozenset()]
     for size in range(1, max(map(len, paths.values()), default=0) + 1):
