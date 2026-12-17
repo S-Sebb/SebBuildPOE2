@@ -3663,9 +3663,9 @@
         "Mobility Support (`sup_dex.lua:3108-3137`) is verified in GGPK as having 0% cost multiplier (1.0x) and -25% final movement speed penalty while performing action."
       ],
       "low_button_playstyle_comparison": {
-        "chosen_compliant_profile": "stance_bb_ss_smark_rd_icry",
+        "chosen_compliant_profile": "blood_smark_rd",
         "chosen_summary": {
-          "id": "chosen:stance_bb_ss_smark_rd_icry",
+          "id": "chosen:blood_smark_rd",
           "legal": true,
           "obj": 15.23836,
           "std_ttk": 269258,
@@ -3725,7 +3725,7 @@
             ],
             "combat_button_count": 3,
             "ordinary_clear_button_count": 2,
-            "setup_presses_per_10s": 1.67,
+            "setup_presses_per_10s": 2.5,
             "map_stance_mode": "blood",
             "map_charge_route": "smark_rd"
           },
@@ -3780,7 +3780,7 @@
             "map_charge_route": "smark_rd"
           }
         },
-        "evaluated_simple_profiles": {
+        "historical_evaluated_simple_profiles": {
           "simple_icry_sb": {
             "id": "simple_icry_sb:hob_vit2",
             "legal": true,
@@ -4831,7 +4831,7 @@
             "within_known_budget_gate": true
           }
         },
-        "phase3_seed": {
+        "historical_phase3_seed": {
           "id": "phase3_seed",
           "legal": true,
           "obj": 14.4128,
@@ -5420,7 +5420,8 @@
               "Efficiency II"
             ]
           }
-        }
+        },
+        "historical_seed_profile": "stance_bb_ss_smark_rd_icry"
       },
       "whole_build_cost_ledger": {
         "tier": "early",
@@ -18499,9 +18500,9 @@
         "Mobility Support (`sup_dex.lua:3108-3137`) is verified in GGPK as having 0% cost multiplier (1.0x) and -25% final movement speed penalty while performing action."
       ],
       "low_button_playstyle_comparison": {
-        "chosen_compliant_profile": "stance_bb_ss_smark_rd_icry_rare",
+        "chosen_compliant_profile": "blood_smark_rd",
         "chosen_summary": {
-          "id": "chosen:stance_bb_ss_smark_rd_icry_rare",
+          "id": "chosen:blood_smark_rd",
           "legal": true,
           "obj": 16.41939,
           "std_ttk": 690731,
@@ -18562,7 +18563,7 @@
             ],
             "combat_button_count": 3,
             "ordinary_clear_button_count": 2,
-            "setup_presses_per_10s": 1.25,
+            "setup_presses_per_10s": 2.5,
             "map_stance_mode": "blood",
             "map_charge_route": "smark_rd"
           },
@@ -18617,7 +18618,7 @@
             "map_charge_route": "smark_rd"
           }
         },
-        "evaluated_simple_profiles": {
+        "historical_evaluated_simple_profiles": {
           "simple_icry_wb_rare": {
             "id": "simple_icry_wb_rare:hob_wb_vit1",
             "legal": true,
@@ -20799,7 +20800,7 @@
             "within_known_budget_gate": true
           }
         },
-        "phase3_seed": {
+        "historical_phase3_seed": {
           "id": "phase3_seed",
           "legal": true,
           "obj": 15.72379,
@@ -21390,7 +21391,8 @@
               "Mobility"
             ]
           }
-        }
+        },
+        "historical_seed_profile": "stance_bb_ss_smark_rd_icry_rare"
       },
       "whole_build_cost_ledger": {
         "tier": "mid",
@@ -36552,9 +36554,9 @@
         "Mobility Support (`sup_dex.lua:3108-3137`) is verified in GGPK as having 0% cost multiplier (1.0x) and -25% final movement speed penalty while performing action."
       ],
       "low_button_playstyle_comparison": {
-        "chosen_compliant_profile": "stance_ss_smark_rd_icry_sb_bereks_grip",
+        "chosen_compliant_profile": "blood_smark_rd",
         "chosen_summary": {
-          "id": "chosen:stance_ss_smark_rd_icry_sb_bereks_grip",
+          "id": "chosen:blood_smark_rd",
           "legal": true,
           "obj": 17.10725,
           "std_ttk": 1061755,
@@ -36617,7 +36619,7 @@
             ],
             "combat_button_count": 3,
             "ordinary_clear_button_count": 2,
-            "setup_presses_per_10s": 1.25,
+            "setup_presses_per_10s": 2.5,
             "map_stance_mode": "blood",
             "map_charge_route": "smark_rd"
           },
@@ -36678,7 +36680,7 @@
             "map_charge_route": "smark_rd"
           }
         },
-        "evaluated_simple_profiles": {
+        "historical_evaluated_simple_profiles": {
           "simple_icry_wb_bereks_grip": {
             "id": "simple_icry_wb_bereks_grip:hob_wb_vit1",
             "legal": true,
@@ -39375,7 +39377,7 @@
             "within_known_budget_gate": true
           }
         },
-        "phase3_seed": {
+        "historical_phase3_seed": {
           "id": "phase3_seed",
           "legal": true,
           "obj": 16.75192,
@@ -39976,7 +39978,8 @@
               "Mobility"
             ]
           }
-        }
+        },
+        "historical_seed_profile": "stance_ss_smark_rd_icry_sb_bereks_grip"
       },
       "whole_build_cost_ledger": {
         "tier": "late",
@@ -47815,7 +47818,7 @@
     },
     "defensive_style": "bait_and_switch",
     "formative_years": "pit_fighter",
-    "gear_profile": "chase_cloak_rarehelm_hinekora_mb_cj_evdefl_body_bereks_pbm",
+    "gear_profile": "chase_cloak_rarehelm_hinekora_mb_cj_evdefl_body_bereks_pbm_fast",
     "spirit_preset": "hob_berserk_vit2",
     "heralds": [
       "Herald of Blood"
@@ -48827,7 +48830,7 @@
         "spirit": 1.0
       }
     },
-    "arch_id": "chase_cloak_rarehelm_hinekora_mb_cj_evdefl_body_bereks_pbm",
+    "arch_id": "chase_cloak_rarehelm_hinekora_mb_cj_evdefl_body_bereks_pbm_fast",
     "asc_preset": "malice_pinpoint_karui_bs",
     "cyc_supports": [
       "Mobility",
@@ -53601,9 +53604,9 @@
         "Mobility Support (`sup_dex.lua:3108-3137`) is verified in GGPK as having 0% cost multiplier (1.0x) and -25% final movement speed penalty while performing action."
       ],
       "low_button_playstyle_comparison": {
-        "chosen_compliant_profile": "stance_ss_smark_rd_icry_bereks_grip",
+        "chosen_compliant_profile": "blood_smark_rd",
         "chosen_summary": {
-          "id": "chosen:stance_ss_smark_rd_icry_bereks_grip",
+          "id": "chosen:blood_smark_rd",
           "legal": true,
           "obj": 18.03259,
           "std_ttk": 2338168,
@@ -53655,7 +53658,7 @@
               "Rending Dash"
             ],
             "recurring_setup_inputs": [
-              "Sand Scour (hold -> Sand Stance, 6s Sand Disks)"
+              "Bloodied Blade (hold -> Blood Stance, 6s Blood Waves)"
             ],
             "optional_setup_inputs": [
               "Sniper's Mark (cold-start / sparse / tough-rare Frenzy Charges)"
@@ -53666,8 +53669,8 @@
             ],
             "combat_button_count": 3,
             "ordinary_clear_button_count": 2,
-            "setup_presses_per_10s": 1.25,
-            "map_stance_mode": "sand",
+            "setup_presses_per_10s": 2.92,
+            "map_stance_mode": "blood",
             "map_charge_route": "smark_rd"
           },
           "bossing": {
@@ -53680,25 +53683,31 @@
                 "skill": "Infernal Cry",
                 "role": "warcry_empower",
                 "casts_48cyc": 48,
-                "avg_cadence_s": 5.95
+                "avg_cadence_s": 6.8
+              },
+              {
+                "skill": "Bloodied Blade",
+                "role": "blood_stance_toggle",
+                "casts_48cyc": 47,
+                "avg_cadence_s": 6.95
               },
               {
                 "skill": "Sand Scour",
                 "role": "sand_stance_toggle",
                 "casts_48cyc": 48,
-                "avg_cadence_s": 5.95
+                "avg_cadence_s": 6.8
               },
               {
                 "skill": "Sniper's Mark",
                 "role": "manual_mark",
                 "casts_48cyc": 48,
-                "avg_cadence_s": 5.95
+                "avg_cadence_s": 6.8
               }
             ],
-            "setup_button_count": 3,
-            "total_combat_buttons": 5,
+            "setup_button_count": 4,
+            "total_combat_buttons": 6,
             "weapon_swaps_per_boss_fight": 0,
-            "timeline_s_48cyc": 285.36,
+            "timeline_s_48cyc": 326.45,
             "wc_casts_48cyc": 48,
             "cyc_weaves_48cyc": 48,
             "flask_burden": "Mageblood auto-utility (0 utility presses; emergency Life Flask only)"
@@ -53707,15 +53716,15 @@
             "use_icry": true,
             "use_blade_conduit": false,
             "use_war_banner": false,
-            "use_bloodied_blade": false,
+            "use_bloodied_blade": true,
             "use_sand_scour": true,
             "use_smark": true,
             "use_sandblast": false,
-            "map_stance_mode": "sand",
+            "map_stance_mode": "blood",
             "map_charge_route": "smark_rd"
           }
         },
-        "evaluated_simple_profiles": {
+        "historical_evaluated_simple_profiles": {
           "simple_icry_wb_bereks_grip": {
             "id": "simple_icry_wb_bereks_grip:hob_wb_vit1",
             "legal": true,
@@ -56409,7 +56418,7 @@
             "within_known_budget_gate": true
           }
         },
-        "phase3_seed": {
+        "historical_phase3_seed": {
           "id": "phase3_seed",
           "legal": true,
           "obj": 17.64757,
@@ -57010,7 +57019,8 @@
               "Mobility"
             ]
           }
-        }
+        },
+        "historical_seed_profile": "stance_ss_smark_rd_icry_bereks_grip"
       },
       "whole_build_cost_ledger": {
         "tier": "chase",

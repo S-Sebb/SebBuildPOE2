@@ -5726,6 +5726,20 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                 "hob_berserk_vit2",
             ),
         ]
+    if t == "chase":
+        # The Lightning suffix keeps the glove Life rune on the faster Berek's Grip kit.
+        specs.extend(
+            (
+                arch_id + "_fast",
+                fam + "_fast",
+                dataclasses.replace(
+                    gs, helm_mode="rare_crit_lightning", sword_suffixes="infamy_ruin", weapon_runes="fenumus_iron"
+                ),
+                preset,
+            )
+            for arch_id, fam, gs, preset in tuple(specs)
+            if arch_id == "chase_cloak_rarehelm_hinekora_mb_cj_evdefl_body_bereks_pbm"
+        )
     for arch_id, fam, gspec, sp_pre in specs:
         if (
             t in ("late", "chase")
@@ -7983,6 +7997,25 @@ def refine_utility_links(tier: str, winner: dict) -> None:
     }
 
 
+def _final_playstyle_comparison(winner: dict, tier: str) -> dict:
+    """Separate historical search scores from the actions and benchmarks on the exported kit."""
+    comparison = dict(winner["search_evidence"]["low_button_playstyle_comparison"])
+    if "legacy_8btn_reference" in comparison:
+        comparison["phase3_seed"] = dict(comparison.pop("legacy_8btn_reference"), id="phase3_seed")
+    if "evaluated_simple_profiles" in comparison:
+        comparison["historical_seed_profile"] = comparison["chosen_compliant_profile"]
+        comparison = {
+            ("historical_" + key if key in ("evaluated_simple_profiles", "phase3_seed") else key): value
+            for key, value in comparison.items()
+        }
+    mapping = winner["manual_actions"]["mapping"]
+    profile = f"{mapping['map_stance_mode']}_{mapping['map_charge_route']}"
+    comparison["chosen_compliant_profile"] = profile
+    comparison["chosen_manual_actions"] = winner["manual_actions"]
+    comparison["chosen_summary"] = _compact_eval_summary(winner, tier, label=f"chosen:{profile}")
+    return comparison
+
+
 def refresh_final_benchmarks(t: str, winner: dict) -> None:
     """Regenerate comparisons on the frozen export without running the search."""
     replay, win_bp, win_items, win_jwls, win_disc = _replay_tier(t, winner, stress=True)
@@ -8060,12 +8093,7 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
         except (ValueError, AssertionError) as exc:
             return {"id": lbl, "legal": False, "rejected_reason": str(exc)}
 
-    playstyle_cmp = dict(evidence["low_button_playstyle_comparison"])
-    playstyle_cmp["chosen_summary"] = _compact_eval_summary(
-        winner, t, label=f"chosen:{playstyle_cmp['chosen_compliant_profile']}"
-    )
-    if "legacy_8btn_reference" in playstyle_cmp:
-        playstyle_cmp["phase3_seed"] = dict(playstyle_cmp.pop("legacy_8btn_reference"), id="phase3_seed")
+    playstyle_cmp = _final_playstyle_comparison(winner, t)
     playstyle_cmp.update(
         {
             "pure_2btn_baseline": _eval_diag(
