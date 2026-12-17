@@ -230,7 +230,9 @@ def test_invoker_pack_schema_topology_and_legality():
     chase = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Chase.build").read_text())
     body = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "BodyArmour1")
     helm = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Helm1")
-    assert "Fire Resistance" in body and "Cold Resistance" in body and "Chaos Resistance" in body
+    boots = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Boots1")
+    assert "Fire Resistance" in body and "+30 to Intelligence" in body and "Chaos Resistance" in body
+    assert "+45% to Cold Resistance" in boots
     assert "Chaos Resistance" in helm
 
 
@@ -406,3 +408,44 @@ def test_maa_offline_rebuild_is_deterministic(tmp_path: Path, monkeypatch: pytes
         h0 = hashlib.sha256(committed.read_bytes()).hexdigest()
         h1 = hashlib.sha256(rebuilt.read_bytes()).hexdigest()
         assert h1 == h0, f"Offline rebuild changed {committed.relative_to(P.REPO_ROOT)}"
+
+
+def test_every_exported_attribute_connects_a_target_on_each_active_weapon_set():
+    """Removing any travel point must disconnect a notable, keystone or socket in this stage."""
+    nodes = NODES
+    labels = [*(f"Act_{i}" for i in range(1, 7)), "Early_Endgame", "Mid_Endgame", "Late_Endgame", "Chase"]
+    for folder, prefix, root in (
+        (P.INVOKER_STAGES_DIR, "Invoker_Dagger", "44683"),
+        (P.MAA_STAGES_DIR, "Master_at_Arms_Sword", "50986"),
+    ):
+        specs = ET.parse(next((folder.parent / "pob2").glob("*.xml"))).findall("Tree/Spec")
+        for label, spec in zip(labels, specs, strict=True):
+            guide = json.loads((folder / f"{prefix}_{label}.build").read_text())
+            allocated = set(spec.get("nodes").split(","))
+            assert {p["id"] for p in guide["passives"]} == {nodes[i]["id"] for i in allocated}
+            for weapon in (1, 2):
+                other = spec.find(f"WeaponSet{3 - weapon}")
+                inactive = set(other.get("nodes").split(",")) if other is not None else set()
+                assert {p["id"] for p in guide["passives"] if p.get("weapon_set") == 3 - weapon} == {
+                    nodes[i]["id"] for i in inactive if i
+                }
+                active = (allocated - inactive) | {root}
+                adj = {i: active & ADJ[i] for i in active}
+
+                def reachable(excluded=None, adj=adj, root=root):
+                    seen = {root}
+                    queue = [root]
+                    for u in queue:
+                        for v in adj[u]:
+                            if v != excluded and v not in seen:
+                                seen.add(v)
+                                queue.append(v)
+                    return seen
+
+                connected = reachable()
+                targets = {
+                    i for i in connected if any(nodes[i].get(k) for k in ("isNotable", "isKeystone", "isJewelSocket"))
+                }
+                for i in active:
+                    if nodes[i].get("isGenericAttribute") or nodes[i].get("name") == "Attribute":
+                        assert i in connected and targets - reachable(i), (prefix, label, weapon, i)

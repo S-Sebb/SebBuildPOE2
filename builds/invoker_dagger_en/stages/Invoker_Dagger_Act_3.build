@@ -1,10 +1,17 @@
 {
   "name": "Act 3 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2eaad",
+  "link": "https://poe.ninja/poe2/pob/2eb01",
   "description": "<rgb(255, 220, 110)>{Quest:} Servi's Venom Draught -> Draught of Clarity (+25% Mana Regeneration Rate).\n\n<green>{Clear:} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown).\n<orange>{Boss:} Shroud -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike) while Shroud recharges.",
   "ascendancy": "Monk2",
   "passives": [
+    {
+      "id": "criticals42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
     {
       "id": "area_attacks58",
       "level_interval": [
@@ -27,14 +34,6 @@
       ]
     },
     {
-      "id": "dexterity4_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
       "id": "area_attacks44",
       "level_interval": [
         1,
@@ -49,15 +48,14 @@
       ]
     },
     {
-      "id": "intelligence79",
+      "id": "attack_damage1",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
+      ]
     },
     {
-      "id": "intelligence9",
+      "id": "intelligence79",
       "level_interval": [
         1,
         100
@@ -85,7 +83,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "lightning43",
@@ -93,14 +91,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "dexterity3",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals43_",
@@ -129,18 +119,10 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "intelligence7",
-      "level_interval": [
-        1,
-        100
-      ],
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "intelligence4",
+      "id": "intelligence7",
       "level_interval": [
         1,
         100
@@ -162,19 +144,11 @@
       ]
     },
     {
-      "id": "elemental41_",
+      "id": "evasion_and_energy_shield26",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "dexterity5",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity44",
@@ -237,6 +211,20 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
+      "id": "attack_damage3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed37",
       "level_interval": [
         1,
@@ -245,6 +233,13 @@
     },
     {
       "id": "mana_regeneration17",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning41",
       "level_interval": [
         1,
         100
@@ -277,10 +272,17 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed27",
       "level_interval": [
         1,
         100
@@ -299,7 +301,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "energy_shield12",
@@ -344,20 +346,11 @@
       ]
     },
     {
-      "id": "intelligence5",
+      "id": "criticals12",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "intelligence3",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      ]
     },
     {
       "id": "elemental22",
@@ -387,7 +380,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence10",
@@ -440,7 +433,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (Act 3):} Cold Attunement + Elemental Armament II + Elemental Focus \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
+      "additional_text": "<green>{AREA CLEAR (Act 3):} Cold Attunement + Rapid Attacks I + Elemental Focus \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
@@ -450,7 +443,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
           "level_interval": [
             1,
             100
@@ -648,7 +641,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 1 (Act 3 \u2014 Sapphire Ring, ilvl 44):} +42 to maximum Life; Adds 7 to 13 Cold damage to Attacks; +70 to maximum Mana; 44% increased Mana Regeneration Rate | Implicit: +24% to Cold Resistance."
+      "additional_text": "<rgb(110, 195, 255)>{RING 1 (Act 3 \u2014 Sapphire Ring, ilvl 44):} +42 to maximum Life; Adds 7 to 13 Cold damage to Attacks; +70 to maximum Mana; 44% increased Mana Regeneration Rate; +15 to Dexterity | Implicit: +24% to Cold Resistance."
     },
     {
       "inventory_id": "Ring2",

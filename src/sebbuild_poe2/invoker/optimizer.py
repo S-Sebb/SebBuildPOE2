@@ -326,6 +326,12 @@ def passes_hard_acceptance(res: dict | None, tier: str) -> bool:
     sust = res.get("sustain", {})
     if not sust.get("sustain_ok", False) or int(sust.get("oom_events", 1)) != 0:
         return False
+    if (
+        res.get("herald_mode") == "ice"
+        and res.get("clear_skill_mode") == "blade_of_night"
+        and res.get("clear_shatters") == 0
+    ):
+        return False
     return v7sim.meets_defense_pool_floor(res, tier) and v7sim.meets_sim_ehp_floor(res, tier)
 
 
@@ -2317,6 +2323,8 @@ def _classify_endgame_rejection(r: dict | None, tier: str) -> str:
         return "below_pool_floor"
     if not sust_ok:
         return "oom"
+    if r.get("herald_mode") == "ice" and r.get("clear_shatters") == 0:
+        return "no_herald_shatters"
     return "other_gate"
 
 
@@ -3394,7 +3402,8 @@ def _pick_best_non_overlapping_anoint(
     for jw in jewel_loadout or ():
         if isinstance(jw, je.MegalomaniacJewel):
             mega_names.update(str(nm).strip().lower() for nm in jw.notables)
-    best_an = str(cfg.get("anoint") or ("Ancient Aegis" if tier == "early" else "Celestial Concoction"))
+    # Leave the anoint empty if no non-overlapping trial is legal.
+    best_an = ""
     best_r: dict | None = None
     best_rk: tuple[int, float] = (-1, -1e9)
     for an in _anoint_candidates_for_tier(tier, used_nids):
@@ -3761,8 +3770,7 @@ def optimize_campaign_stages(
       * Stage-legal Shadow Assault support candidates (`CAMPAIGN_SA_SUPPORT_OPTIONS[s]`)
       * Stage-legal Invoker Ascendancy progression (`Act 2` 2pt -> `Act 4` 4pt -> `Act 6` 6pt; 0 asc respec Acts 2-6)
       * Stage-legal Act 2–6 1-mod campaign jewel mods (Act 1 strictly 0 sockets / 0 jewels)
-      * Tree paths guided directly by `eval_campaign_stage_build`, allowing meaningful unfinished travel toward
-        subsequent acts/Early AND bounded campaign-only nodes within `Act 6 -> Early <= 10` total respec
+      * Tree paths guided directly by `eval_campaign_stage_build`, requiring useful travel in every act AND bounded campaign-only nodes within `Act 6 -> Early <= 10` total respec
         (regular removals + ascendancy removals + travel flips <= 10!).
     """
     anchor_base = sorted([str(n) for n in early_nodes if str(n) != v10.START_ID], key=int)
@@ -4204,6 +4212,45 @@ def optimize_campaign_stages(
                 else:
                     cur.update(best_prefix)
 
+        prev_act_locked: set[str] = set(camp_nodes[str(s_i - 1)]) if s_i > 1 else set()
+        # A greedy path can end midway through a travel chain. Reconstruct
+        # complete branches at this exact budget before optimizing gear.
+        if any(audit_attribute_node_bloat(cur)):
+            domain = allowed
+            if pre_built_trees and str(s_i + 1) in pre_built_trees:
+                domain = domain & pre_built_trees[str(s_i + 1)]
+            parent = {v10.START_ID: None}
+            queue = deque([v10.START_ID])
+            while queue:
+                u = queue.popleft()
+                for child in sorted(v10.ADJ[u], key=int):
+                    if child in domain and child not in parent:
+                        parent[child] = u
+                        queue.append(child)
+            del parent[v10.START_ID]
+            goals = {
+                n for n in parent if any(v10.RAW_NODES[n].get(k) for k in ("isNotable", "isJewelSocket", "isKeystone"))
+            }
+            # Preserve the useful part of the current route but compete several
+            # complete alternatives, including the best additive subtree.
+            options = set()
+            for retain in (0.0, 100.0):
+                values = {n: _invoker_node_heuristic(n) + retain * (n in cur) for n in parent}
+                candidates = toh.ranked_subtrees(
+                    v10.START_ID,
+                    parent,
+                    budget,
+                    values,
+                    attributes=v10.ATTR_NODES,
+                    targets=goals,
+                    required=prev_act_locked,
+                    limit=32,
+                )
+                options.update(candidates.candidates)
+            eligible = [set(nodes) for nodes in options if not any(audit_attribute_node_bloat(nodes))]
+            if eligible:
+                cur = max(eligible, key=lambda ns: (_stage_obj(ns, cur_sups, best_jmod, gcfg), sorted(ns)))
+
         # Step 4b: Re-compete legal Ascendancy branches on actual grown Act tree (Acts 2/4/6) without stale preview bias
         if s_i in (2, 4, 6) and chosen_asc_keys:
             base_prev_keys = list(chosen_asc_keys[:-1])
@@ -4268,7 +4315,6 @@ def optimize_campaign_stages(
         #           (c) Stage-legal SA supports & Act 2-6 1-mod campaign jewels,
         #           (d) Act-local 1-node leaf swap tree refinement on winning gear/supports (0-respec Act 1->6!).
         # STRICTLY rejects non-sustaining (OOM) winners!
-        prev_act_locked: set[str] = set(camp_nodes[str(s_i - 1)]) if s_i > 1 else set()
         settled_nodes = sorted(cur, key=int)
         tree_swap_ev: list[dict] = []
         has_socks = s_i >= 2 and any(x in v10.JEWEL_NODES for x in cur)
@@ -4561,7 +4607,7 @@ def optimize_campaign_stages(
                             if not any(nb in (base_sub | {v10.START_ID}) for nb in v10.ADJ.get(add_n, ())):
                                 continue
                             trial_set = base_sub | {add_n}
-                            p_dead, cyc_t, p_zero = audit_campaign_attribute_bloat(trial_set, anchor)
+                            p_dead, cyc_t, p_zero = audit_attribute_node_bloat(trial_set)
                             if p_dead or cyc_t or p_zero:
                                 continue
                             trial_sorted = sorted(trial_set, key=int)
@@ -4788,7 +4834,7 @@ def optimize_campaign_stages(
             "tree_refinement_swaps": tree_swap_ev,
             "assumptions_and_proxies": best_eval["assumptions_and_proxies"],
             "limitations": (
-                "Strictly 0-respec Acts 1->6 anchored inside Early pathing + meaningful unfinished travel toward Early; "
+                "Strictly 0-respec Acts 1->6 anchored inside Early pathing + completed travel in every Act; "
                 "self-found EV/ES armour bases fixed per Act while weapon base/style, amulet base, accessory profile, "
                 "Spirit bar, ascendancy, SA supports, and Act 2-6 1-mod jewels are co-optimized and strictly sustain-gated."
             ),
@@ -5550,6 +5596,10 @@ def optimize_campaign_stages(
             for st_i in range(1, 7):
                 sk = str(st_i)
                 sm = c_meta_p[sk]
+                if any(audit_attribute_node_bloat(c_nodes_int[st_i])):
+                    finalized_ok = False
+                    fail_reason = f"act_{st_i}_unfinished_travel"
+                    break
                 rc = _eval_final_act(st_i, c_nodes_int[st_i], sm, tmap_camp)
                 if rc is None:
                     finalized_ok = False
@@ -10467,6 +10517,10 @@ def refine_pack_for_whole_build_budgets(
         if not any("Pre-budget" in str(x.get("label", "")) for x in prem_by_tier[tk]) and prev_pre_alts[tk]:
             prem_by_tier[tk].extend(prev_pre_alts[tk])
 
+    from sebbuild_poe2.invoker.passive_search import refine_trees
+
+    refine_trees(out, workers=max_workers)
+
     # 5. Re-plan exact 10-stage travel maps so attribute flips are synchronized across Act 1..Chase
     final_tmaps = _inv_b.plan_10stage_travel_maps_for_results(out)
     camp_meta = out.get("campaign_stage_meta") or {}
@@ -10503,33 +10557,10 @@ def refine_pack_for_whole_build_budgets(
                 )
                 if rc_rep is None:
                     raise RuntimeError(f"Rebuilt Campaign Act {st_i} failed settled travel-map replay!")
-                sm.update(
-                    {
-                        "score": rc_rep["score"],
-                        "boss_dps": rc_rep["boss_dps"],
-                        "clear_dps": rc_rep["clear_dps"],
-                        "clear_time_6packs_s": rc_rep["clear_time_6packs_s"],
-                        "pool": rc_rep["pool"],
-                        "life": rc_rep["life"],
-                        "es": rc_rep["es"],
-                        "evasion": rc_rep["evasion"],
-                        "mana": rc_rep["mana"],
-                        "sa_cost": rc_rep["sa_cost"],
-                        "mana_rec_s": rc_rep["mana_rec_s"],
-                        "mana_spend_s": rc_rep["mana_spend_s"],
-                        "boss_leech_mps": rc_rep["boss_leech_mps"],
-                        "clear_leech_mps": rc_rep["clear_leech_mps"],
-                        "boss_flask_uses": rc_rep["boss_flask_uses"],
-                        "oom_events": rc_rep["oom_events"],
-                        "boss_oom_events": rc_rep["boss_oom_events"],
-                        "clear_oom_events": rc_rep["clear_oom_events"],
-                        "sustain_ratio": rc_rep["sustain_ratio"],
-                        "sustain_ok": rc_rep["sustain_ok"],
-                        "paid_casts": rc_rep["paid_casts"],
-                        "failed_casts": rc_rep["failed_casts"],
-                        "travel_map": dict(final_tmaps[st_i]),
-                    }
-                )
+                for field in sm.keys() & rc_rep.keys():
+                    if field not in {"travel_map", "jewel_mod", "jewel_mod_stat"}:
+                        sm[field] = rc_rep[field]
+                out.setdefault("campaign_evidence", {}).setdefault(f"act_{st_i}", {})["winner"] = dict(sm)
                 if f"act_{st_i}" in se and isinstance(se[f"act_{st_i}"], dict):
                     se[f"act_{st_i}"]["winner"] = dict(sm)
 
@@ -10566,6 +10597,17 @@ def refine_pack_for_whole_build_budgets(
         },
         "early_to_mid": dict(em_fin),
     }
+
+    out["_transition_respec_audit"] = se["_transition_respec_audit"]
+    competition = out.get("campaign_evidence", {}).get("_campaign_path_competition")
+    if competition:
+        for candidate in competition["candidates"]:
+            if candidate["strategy"] == competition["winner_strategy"]:
+                scores = {f"act_{i}": meta["score"] for i, meta in camp_meta.items()}
+                candidate["per_act_scores"] = scores
+                candidate["total_act1_to_act6_score"] = round(sum(scores.values()), 4)
+                candidate["act6_to_early_transition"] = se["_transition_respec_audit"]["act6_to_early"]
+        se["_campaign_path_competition"] = competition
 
     # 6. Final exact replay, budget gate verification, benchmark verification & evidence refresh for all 4 endgame tiers
     prov_totals: dict[str, float] = {}

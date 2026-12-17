@@ -394,7 +394,7 @@ def test_mom_never_bypasses_static_life_plus_es_defense_pool_floor():
     }
     early_stripped = [n for n in e["nodes"]] + (["29306"] if "29306" not in e["nodes"] else [])
     r_unfiltered = None
-    for k_drop in range(1, min(len(es_cands), 5) + 1):
+    for k_drop in range(1, len(es_cands) + 1):
         drop_set = set(es_cands[:k_drop])
         cand_nodes = [n for n in e["nodes"] if n not in drop_set] + (["29306"] if "29306" not in e["nodes"] else [])
         r_try = v7sim.eval_v7_build(
@@ -580,11 +580,11 @@ def test_shattering_increases_freeze_buildup_chill_duration_and_boss_freezes():
     assert tr.chill_until_t == pytest.approx(10.6)  # 1.0 + 8.0 * 1.20
 
     v8 = _v8_nested()
-    # Evaluate on Mid (not already freeze-saturated like Chase!) so +30% freeze buildup visibly adds boss freezes
-    mid_nodes = [n for n in v8["mid"]["nodes"] if n != "48658"]
-    r_base = v7sim.eval_v7_build(mid_nodes, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
+    # Use the lower-damage Early setup so the boss is not already freeze-saturated.
+    early_nodes = [n for n in v8["early"]["nodes"] if n != "48658"]
+    r_base = v7sim.eval_v7_build(early_nodes, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     r_shat = v7sim.eval_v7_build(
-        mid_nodes + ["48658"], "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
+        early_nodes + ["48658"], "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
     )
     assert r_base and r_shat
     assert r_shat["offense"]["freeze_buildup_inc"] == r_base["offense"]["freeze_buildup_inc"] + 30.0
@@ -642,12 +642,10 @@ def test_killer_instinct_agile_succession_and_dizzying_sweep():
     assert not tr.hit_recently(6.1)
 
     # Dizzying Sweep: applies Attack Area Damage + Attack AoE to Shadow Assault
-    chase_no_dz = [n for n in chase_nodes if n != "1420"]
-    r_no_dz = v7sim.eval_v7_build(
-        chase_no_dz, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
-    )
+    early_no_dz = [n for n in v8["early"]["nodes"] if n != "1420"]
+    r_no_dz = v7sim.eval_v7_build(early_no_dz, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     r_dz = v7sim.eval_v7_build(
-        chase_no_dz + ["1420"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+        early_no_dz + ["1420"], "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
     )
     assert r_no_dz is not None and r_dz is not None
     assert r_dz["offense"]["inc_aoe_pct"] == r_no_dz["offense"]["inc_aoe_pct"] + 10.0
@@ -869,3 +867,28 @@ def test_invoker_apocalypse_38398_reduced_damage_and_herald_base_crit():
     r_apoc_off = _ev(base_nodes + ["38398"], use_hoi=False)
     assert r_apoc_off["clearing"]["herald_ice_hit"] == 0.0
     assert r_apoc_off["offense"]["sustained_boss_dps"] < r_base_off["offense"]["sustained_boss_dps"]
+
+
+def test_distilled_power_continuous_flask_use_only_discounts_attacks():
+    from sebbuild_poe2.invoker import optimizer
+
+    chase = _v8_nested()["chase"]
+
+    def replay(active, allocated):
+        nodes = (set(chase["jewel_base_nodes"]) - {"4544"}) | ({"4544"} if allocated else set())
+        result = optimizer._eval_endgame_record_on_tmap(
+            dict(chase, jewel_base_nodes=sorted(nodes, key=int), use_lavianga=active), "chase", chase["travel_map"]
+        )
+        assert result is not None
+        assert result["conditional_uptimes"]["distilled_power_uptime"] == float(active and allocated)
+        return result["sustain"]
+
+    for active in (False, True):
+        base, node = replay(active, False), replay(active, True)
+        for key in ("sa_cost", "bon_cost", "shroud_cost", "ee_cost"):
+            if active and base[key]:
+                assert node[key] < base[key]
+            else:
+                assert node[key] == base[key]
+        for key in ("ecl_cost", "whisp_cost"):
+            assert node[key] == base[key]

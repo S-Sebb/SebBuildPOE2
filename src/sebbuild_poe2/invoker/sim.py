@@ -7077,9 +7077,13 @@ def eval_v7_build(
         m_rares_killed = 0
         m_surviving_hp_frac_sum = 0.0
         m_swings_sum = 0
-        ice_events = dict(
-            freezes_before_kill=0, freezes_on_kill=0, non_herald_shatters=0, damaging_ice_explosions=0, ice_hits=0
-        )
+        ice_events = {
+            "freezes_before_kill": 0,
+            "freezes_on_kill": 0,
+            "non_herald_shatters": 0,
+            "damaging_ice_explosions": 0,
+            "ice_hits": 0,
+        }
         m_earned_grasp_sum = 0
         m_grasp_overlap_hits_sum = 0
         m_remnants_collected_sum = 0.0
@@ -8070,8 +8074,12 @@ def eval_v7_build(
     sust_pen = 0.0 if sustain_ok_exact else (-50.0 - 5.0 * oom_events)
     score = boss_score + clear_score + def_score + sust_pen + ehp_gate_pen
 
+    ice_shatters = sum(pack["ice_events"]["non_herald_shatters"] for pack in (cl_std, cl_spread))
     if not detailed:
         return {
+            "herald_mode": eff_herald_mode,
+            "clear_skill_mode": eff_clear_mode,
+            "clear_shatters": ice_shatters,
             "score": round(score, 4),
             "boss_score": round(boss_score, 4),
             "clear_score": round(clear_score, 4),
@@ -8199,6 +8207,7 @@ def eval_v7_build(
         "utility_gem_lv_cap": utility_gem_lv_cap,
         "extra_spirit_buff": extra_spirit_buff,
         "herald_mode": eff_herald_mode,
+        "clear_shatters": ice_shatters,
         "use_wind_dancer": use_wind_dancer,
         "use_ghost_dance": use_ghost_dance,
         "clarity_tier": eff_clarity_tier,

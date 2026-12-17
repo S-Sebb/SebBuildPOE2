@@ -881,6 +881,7 @@ def test_concentrated_area_embitter_and_ladder_support_benchmarks():
     late_vcfg = v7sim.V7_VARIANTS.get(late_rec["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
     late_ext = inv_b._extract_endgame_stage_kwargs(late_rec, "late", late_vcfg)
     kw = {
+        "utility_gem_lv_cap": late_ext["utility_gem_lv_cap"],
         "variant_key": late_rec["variant"],
         "tier": "late",
         "sup_key": opt.DEFAULT_SUP_BY_TIER["late"],
@@ -963,6 +964,7 @@ def test_concentrated_area_embitter_and_ladder_support_benchmarks():
     assert deep_trance_nid is not None
     nodes_with_dt = sorted(set(nodes) | {deep_trance_nid}, key=int)
     cfg_dt = {
+        "utility_gem_lv_cap": late_ext["utility_gem_lv_cap"],
         "tier": "late",
         "sup": opt.DEFAULT_SUP_BY_TIER["late"],
         "anoint": "Deep Trance",
@@ -985,10 +987,10 @@ def test_concentrated_area_embitter_and_ladder_support_benchmarks():
         "utility_supports": late_ext["utility_supports"],
         "sa_supports_override": late_ext["sa_supports_override"],
     }
-    picked_an, _ = opt._pick_best_non_overlapping_anoint(
+    picked_an, anoint_eval = opt._pick_best_non_overlapping_anoint(
         "late", nodes_with_dt, cfg_dt, jewel_loadout=jws, disconnected_nodes=disc
     )
-    assert picked_an != "Deep Trance"
+    assert anoint_eval is not None and picked_an and picked_an != "Deep Trance"
     assert v7sim._resolve_anoint_nid(picked_an) not in (set(nodes_with_dt) | set(disc))
 
 
@@ -1398,6 +1400,7 @@ def test_r1_single_count_skill_scoped_aoe_in_clear() -> None:
         "use_meditate": False,
     }
     common_kw = {
+        "utility_gem_lv_cap": ext["utility_gem_lv_cap"],
         "variant_key": late_rec["variant"],
         "tier": "late",
         "sup_key": opt.DEFAULT_SUP_BY_TIER["late"],
@@ -1613,6 +1616,7 @@ def test_r2_vorana_aoe_strictly_scoped_to_shadow_assault_not_ee_or_heralds() -> 
     vcfg = v7sim.V7_VARIANTS.get(late_rec["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
     ext = inv_b._extract_endgame_stage_kwargs(late_rec, "late", vcfg)
     common_kw = {
+        "utility_gem_lv_cap": ext["utility_gem_lv_cap"],
         "variant_key": late_rec["variant"],
         "tier": "late",
         "sup_key": opt.DEFAULT_SUP_BY_TIER["late"],
@@ -3239,14 +3243,9 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
             **kw,
         )
         assert r_wd_gd is not None and (r_wd_ice is None or r_wd_gd["score"] > r_wd_ice["score"])
-        # Also verify on an identical Str-sufficient travel map that WD+GD strictly beats WD+Ice
-        tmap_str = dict(sm["travel_map"])
-        if r_wd_ice is None:
-            for nid in sorted(v8["campaign_nodes"][str(act)], key=int):
-                if tmap_str.get(nid) == "int":
-                    tmap_str[nid] = "str"
-                    break
-        kw_same = {**kw, "travel_map": tmap_str}
+        # Use the same gear for both probes. Act 4 needs the Amber
+        # amulet's Strength to fit the alternate Herald bar.
+        kw_same = {**kw, "amulet_base": "Amber Amulet"} if act == 4 else kw
         r_gd_s = v7sim.eval_campaign_stage_build(
             act,
             v8["campaign_nodes"][str(act)],
@@ -3374,10 +3373,10 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
     # Chase winner picks Embitter over Elemental Focus & Momentum (no dead Herald of Ice, real shatters on 3x HP stress)
     assert "Embitter" in ch["bon_supports"]
     assert "Momentum" not in ch["bon_supports"] and "Elemental Focus" not in ch["bon_supports"]
-    assert (
-        ch["clearing"]["momentum_entry_sensitivity"]["close_0m"]["ambush_dmg_sample"]
-        >= ms_mom["close_0m"]["ambush_dmg_sample"]
-    )
+    # Efficiency trades opener damage for sustainable repeated attacks. Require
+    # real shatters under normal conditions and no mana failures on tough packs.
+    assert all(row["non_herald_shatters"] > 0 for row in ch["clearing"]["ice_events_4packs"].values())
+    assert ch["sustain"]["bon_cost"] < r_mom_0["sustain"]["bon_cost"]
     # No stage reserving Herald of Ice may leave its active clear attack blocked by Elemental Focus (Herald_of_Ice.txt:103-111)
     for tk in ("early", "mid", "late", "chase"):
         st_rec = v8[tk]
@@ -3408,6 +3407,7 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
     finally:
         _mech.MONSTER_LIFE_TABLE = orig_life
     assert r_ch_3x is not None and r_ef_3x is not None
+    assert r_ch_3x["sustain"]["oom_events"] == 0
     assert r_ch_3x["clearing"]["clear_herald_dps"] > 0 and r_ch_3x["clearing"]["clear_packs_cleared_frac"] == 1.0
     assert r_ef_3x["clearing"]["clear_herald_dps"] == 0
 

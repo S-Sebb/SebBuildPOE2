@@ -1540,3 +1540,31 @@ def test_time_lost_jewel_pob2_wording_matches_datamine_and_parser():
     assert "25% reduced Effect of Small Passive Skills in Radius" in item_lines
     assert "20% increased Effect of Notable Passive Skills in Radius" in item_lines
     assert "Notable Passive Skills in Radius have" not in item_texts[0]
+
+
+def test_recursive_passive_budget_matches_brute_force():
+    """A travel leaf must not crowd out a complete lower-ranked route."""
+    from itertools import combinations
+
+    parent = {"1": "0", "2": "1", "3": "1", "4": "0", "5": "4", "6": "5", "7": "4", "8": "0"}
+    weights = {i: float(int(i) ** 2) for i in parent}
+    attrs, goals = {"1", "5", "8"}, {"2", "6", "7"}
+    for budget in range(9):
+        expected = {
+            frozenset(s)
+            for s in combinations(parent, budget)
+            if "4" in s
+            and all(parent[i] == "0" or parent[i] in s for i in s)
+            and "8" not in s
+            and ("1" not in s or "2" in s)
+            and ("5" not in s or "6" in s)
+        }
+        for cap in (None, 2):
+            out = topt.ranked_subtrees(
+                "0", parent, budget, weights, attributes=attrs, targets=goals, required={"4"}, limit=cap
+            )
+            assert out.count == len(expected)
+            assert set(out.candidates) <= expected
+            assert [sum(weights[i] for i in s) for s in out.candidates] == sorted(
+                (sum(weights[i] for i in s) for s in expected), reverse=True
+            )[:cap]

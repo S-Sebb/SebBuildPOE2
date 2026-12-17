@@ -480,7 +480,8 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
 
     # less_defences (20%) strictly slashes ES & EV and fails hard POOL_FLOORS when pool drops below 7000!
     ch = _v8_nested()["chase"]
-    ch_real_nodes = list(ch.get("jewel_base_nodes", ch["nodes"]))
+    # Remove a small ES passive to put this fixture on the threshold boundary.
+    ch_real_nodes = [n for n in ch["jewel_base_nodes"] if n != "21336"]
     # Compare Flesh Crucible (20% less Defences) against the SAME remaining jewels (isolating the 0.80x multiplier
     # cleanly without conflating it with removing a defensive Megalomaniac like Enhanced Barrier + Patient Barrier!)
     fc_sock = next(
@@ -538,7 +539,7 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
     # With enforce_pool_floor=True it MUST be hard-rejected!
     assert (
         v7sim.eval_v7_build(
-            chase_nodes,
+            ch_real_nodes,
             ch["variant"],
             "chase",
             ch["supports"],
@@ -865,6 +866,7 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
         utility_supports=kw["utility_supports"],
         ee_support_profile=r_obj.get("ee_support_profile"),
         ee_quality=int(r_obj.get("ee_quality", 20)),
+        utility_gem_lv_cap=kw["utility_gem_lv_cap"],
         top_per_socket=5,
         top_joint_full_verify=4,
     )
@@ -1061,6 +1063,7 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
     late_vcfg = v7sim.V7_VARIANTS.get(late_cfg["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
     late_ext = inv_builder._extract_endgame_stage_kwargs(late_cfg, "late", late_vcfg)
     late_kw_common = {
+        "utility_gem_lv_cap": late_ext["utility_gem_lv_cap"],
         "amulet_anoint": late_cfg.get("amulet_anoint", "Celestial Concoction"),
         "karui_lesson": late_cfg.get("karui_lesson", "kaom"),
         "asc_overrides": late_cfg.get("asc_overrides"),
