@@ -1,0 +1,1778 @@
+Rapid_Casting_II - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Rapid Casting II SupportGemArcaneTempoTwo
+Supported Gem /161
+Rapid Casting II
+Support
+Spell
+Tier:
+4 (Item Level 45)
+Category
+:
+Rapid Casting
+Support Requirements
+:
++5 Int
+Supports
+Spells
+, causing them to cast faster.
+Supported Skills have
+20
+% increased Cast Speed
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /8
+Tier
+Gems
+1
+Spark
+,
+Ice Nova
+,
+Flame Wall
+,
+Contagion
+,
+Entangle
+3
+Fireball
+,
+Frost Darts
+,
+Snap
+,
+Bone Cage
+,
+Essence Drain
+4
+Spirits of Solerai
+5
+Ember Fusillade
+,
+Frostbolt
+,
+Arc
+,
+Bonestorm
+,
+Skeletal Frost Mage
+7
+Profane Ritual
+9
+Frost Wall
+,
+Dark Effigy
+,
+Echoing Strikes
+11
+Ball Lightning
+,
+Hexblast
+,
+Tornado
+13
+Flameblast
+,
+Eye of Winter
+,
+Lightning Conduit
+,
+Skeletal Cleric
+,
+Eclipse
+Family
+Rapid Casting I
+·
+Shifting Rapid Casting
+From /1
+Uncut Support Gem (Level 4)
+Level Effect /1
+Id
+RapidCastingSupportTwo
+BaseType
+Rapid Casting II
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemArcaneTempoTwo
+Version history /1
+Version
+Changes
+0.3.0c
+* Fixed a bug where Rapid Casting III was not providing increased Cast Speed for each different Spell you had Cast in the last eight seconds.
+Supported Gem /161
+Barrage
+Ready a volley of arrows or spears,
+Empowering
+your next
+Repeatable
+Bow
+or
+Projectile
+Spear
+Attack
+to
+Repeat
+multiple times. Consumes your
+Frenzy Charges
+on use to add additional repeats.
+Ice-Tipped Arrows
+Ready your active
+Bow
+or
+Spear
+,
+Empowering
+your next
+Repeatable
+Bow
+or
+Projectile
+Spear
+Attacks
+to
+Convert
+Physical
+Damage to
+Cold
+Damage and
+Trigger
+Ice Fragments
+on
+Hit
+at most once per enemy per Skill use. This Skill's cooldown can be bypassed by expending a
+Frenzy Charge
+. Cannot
+Empower
+Sustained
+Skills.
+Ice-Tipped Arrows
+Ice Fragments
+Firebolt
+Launch a fiery
+Projectile
+towards a target. The
+Projectile
+explodes on impact, damaging foes in a small area.
+Ice Nova
+Conjure a wave of ice in all directions,
+Knocking Back
+enemies based on how close they are to you. Casting Ice Nova targeting near a Frostbolt
+Projectile
+will cause it to originate from the Frostbolt instead of you.
+Consumes
+a
+Cold
+Infusion
+if possible to leave a patch of
+Chilled Ground
+.
+Detonate Dead
+Cause a
+Corpse
+to violently explode, damaging surrounding enemies.
+Volatile Dead
+Consume a
+Corpse
+to create a volatile core that seeks out enemies and
+Ignites
+enemies near it. The core explodes at the end of its duration.
+Spark
+Launch a spray of sparking
+Projectiles
+that travel erratically along the ground until they hit an enemy or expire.
+Consumes
+a
+Cold
+Infusion
+if possible to fire many sparks in a circle.
+Spark
+Launch a spray of sparking
+Projectiles
+that travel erratically along the ground until they hit an enemy or expire.
+Consumes
+a
+Cold
+Infusion
+if possible to fire many sparks in a circle.
+Frost Wall
+Create a wall of
+Ice Crystals
+which holds back enemies. The
+Crystals
+explode if sufficiently damaged, or if pushed hard enough, damaging nearby enemies. Consumes a
+Lightning
+Infusion
+if possible to add another
+Lightning
+explosion if destroyed.
+Enervating Nova
+Unleash a
+Nova
+of
+Lightning
+damage to
+Electrocute
+enemies. Enemies close to you take no damage while enemies at the edge of the ring take significantly more damage. Enemies
+Hit
+can be
+Electrocuted
+by all
+Lightning
+damage for a short duration.
+Temporal Chains
+Curse
+all enemies in an area,
+Slowing
+them and making other effects on them expire more slowly.
+Enfeeble
+Curse
+all targets in an area after a short delay, making them deal less damage.
+Despair
+Curse
+all targets in an area after a short delay, lowering their
+Chaos
+Resistance
+.
+Lightning Warp
+Target an enemy to either teleport inside the target's body if they are under the
+Cull
+threshold, causing it to violently explode, or to apply a
+Debuff
+to them, which will cause the same effect if that enemy falls under the
+Cull
+threshold during its duration. Can also be used on Ball Lightning
+Projectiles
+. On teleport, the target is destroyed, and the explosion deals
+Lightning
+damage to surrounding enemies. If targeting an enemy, the explosion also creates
+Shocked Ground
+. Creates a
+Lightning
+Infusion
+on successful use. Highlights enemies that can be
+Culled
+.
+Firestorm
+Rain a storm of flaming bolts over the targeted area. Can
+Consume
+all three types of
+Elemental Infusion
+, creating a much larger storm when
+Fire-Infused
+, causing lightning bolts when
+Lightning-Infused
+, and raining ice bolts when
+Cold-Infused
+.
+Power Siphon
+Attempt to rip the lifeforce from an enemy. Enemies within
+Culling
+range will be highlighted and instantly killed on
+Hit
+, granting a
+Power Charge
+. Can only target Enemies in
+Culling
+range.
+Arc
+An arc of
+Lightning
+stretches from the caster to a targeted enemy and
+Chains
+on to other nearby enemies.
+Consumes
+a
+Lightning
+Infusion
+if possible to deal more damage and
+Chain
+further.
+Arctic Armour
+While active, conjures an icy barrier that gains stages over time. While the barrier has stages,
+Melee
+Attacks
+that hit you will remove a stage to cause a burst of ice that deals
+Cold
+Spell
+damage to the attacker.
+Elemental Weakness
+Curse
+all targets in an area after a short delay, lowering their
+Elemental
+Resistances
+.
+Incinerate
+Gain fuel by spending Mana on any Skill, then use the accumulated fuel to conjure a torrent of
+Fire
+from your hand,
+Igniting
+enemies in front of you. The flames grow stronger the longer you
+Channel
+.
+Consumes
+a
+Fire
+Infusion
+if possible to also create
+Ignited Ground
+. Cannot gain fuel while using this skill.
+Candlemaker's Incinerate
+Conjure a torrent of
+Fire
+from your hand,
+Igniting
+enemies in front of you. The flames grow stronger the longer you
+Channel
+.
+Consumes
+a
+Fire
+Infusion
+if possible to gain massively increased Range and apply
+Exposure
+.
+Soul Extraction
+Reach forward and
+Channel
+to tear the souls of enemies in front of you, dealing
+Chaos
+Damage. Removes
+Decay
+on the enemy to do massively increased Damage.
+Flameblast
+Channel
+to build destructive energy around you. Releasing the energy causes a devastating explosion that is larger and more intense the longer you
+Channel
+for.
+Ball Lightning
+Fire a slow-moving
+Projectile
+that moves through enemies. The
+Projectile
+itself does not
+Hit
+enemies, but repeatedly discharges bolts of
+Lightning
+at nearby enemies. Consumes a
+Fire
+Infusion
+if possible to slow down over time, create
+Ignited Ground
+as it travels, and explode dealing
+Fire
+damage in an Area after it dissipates.
+Bone Offering
+Impale a Skeleton on a bone spike to shield your
+Minions
+while the spike remains, reducing the amount of damage taken from
+Hits
+. Taking a
+Hit
+that deals damage above a certain threshold will cause that
+Minion's
+shield to absorb all damage from that
+Hit
+, then explode. The bone spike is itself a
+Minion
+, and shields itself. If it dies, shields on your other
+Minions
+disappear.
+Frost Bomb
+Create a pulsing
+Orb
+of frost. Each pulse inflicts
+Elemental
+Exposure
+on nearby enemies. When the
+Orb
+'s duration ends, it
+Detonates
+, dealing
+Cold
+damage to surrounding enemies and leaving behind a
+Cold
+Infusion
+.
+Orb of Storms
+Create an
+Orb
+of electricity that fires
+Chaining
+Lightning
+bolts at nearby enemies. The
+Orb
+leaves behind a
+Lightning Infusion
+Remnant
+when it expires.
+Contagion
+Afflict a single enemy with a
+Debuff
+that deals
+Chaos
+damage over time. If the enemy dies while affected by Contagion, it spreads itself,
+Curses
+, and other
+Chaos
+damage over time
+Debuffs
+on the target to nearby enemies. Each
+Poison
+Spread
+this way is spread to one target in range, other spread
+Debuffs
+are spread to all targets. Reanimating or detonating a corpse affected by Contagion will cause the
+Minion
+or explosion to spread Contagion on hit.
+Wither
+Channel a debilitating hex that
+Withers
+enemies in the area.
+Essence Drain
+Fire a
+Projectile
+that applies a powerful
+Chaos
+damage over time debuff to enemies it hits.
+Frostbolt
+Fire a slow-moving
+Piercing
+Projectile
+that is effective at
+Chilling
+enemies and explodes on colliding with terrain.
+Dark Pact
+Sacrifice the life of a
+Minion
+to deal
+Chaos
+damage in an area around it. If you have no
+Minions
+, your own life is sacrificed instead.
+Abyssal Pact
+Sacrifice some of a damageable
+Minion's
+life to deal
+Physical
+damage in an area around it.
+Skeletal Frost Mage
+Activate to summon
+Reviving
+Skeletal Frost Mages that can envelop your
+Minions
+in an icy shield on
+Command
+.
+Skeletal Frost Mage Minion
+Command: {0}
+Ice Bomb
+Skeletal Storm Mage
+Activate to summon
+Reviving
+Skeletal Storm Mages that can call down a lightning strike on dead Skeletons on
+Command
+.
+Skeletal Storm Mage Minion
+Command: {0}
+Death Storm
+Skeletal Cleric
+Activate to summon
+Reviving
+Skeletal Clerics that heal other minions and revive fallen Skeletons.
+Vulnerability
+Curse
+all targets in an area after a short delay, making
+Hits
+against them ignore a portion of their
+Armour
+.
+Soulrend
+Fire a
+Piercing
+Projectile
+that seeks out enemies. Enemies hit are inflicted with a
+Debuff
+that deals
+Chaos
+damage over time for a short duration. Removes
+Decay
+on the enemy to do massively increased Damage
+Sigil of Power
+Place a Sigil on the ground, providing a powerful
+Spell
+Damage
+Buff
+to you and
+Allies
+while standing in it. The
+Buff
+becomes more powerful the more mana you spend while standing in the Sigil.
+Flame Wall
+Create a wall of
+Fire
+in front of you, which
+Ignites
+everything within its area. Any
+Projectiles
+fired through the wall by you and
+Allies
+deal added
+Fire
+damage.
+Consumes
+a
+Lightning
+Infusion
+if possible to also add
+Lightning
+damage to the
+Projectiles
+.
+Hexblast
+Detonate a
+Curse
+on every enemy in an area, causing explosions of
+Chaos
+damage but removing the
+Curse
+. The explosions are larger and more damaging from
+Curses
+for which at least half of the duration has expired.
+Reap
+Conjure a bloody scythe that sweeps across the targeted area, dealing
+Physical
+damage to enemies and applying
+Critical Weakness
+. Cannot be
+Triggered
+.
+Eye of Winter
+Fire a single Eye
+Projectile
+which does not
+Hit
+enemies. The Eye constantly releases damaging shard
+Projectiles
+in a spiral as it flies. If the Eye passes over an
+Elemental Ground Surface
+or
+Orb
+, it will take on that surface's effect causing shards to deal more damage of the corresponding
+Type
+.
+Lightning Conduit
+Call down
+Lightning
+to hit all enemies in a cone in front of you, dealing significantly more damage to
+Shocked
+enemies. If there is a
+Shocked
+enemy in the target area, additional lightning bolts are distributed among the targets hit. Targeting close to you will cause you to jump back as you cast.
+Galvanic Field
+Gain a
+Buff
+that boosts your
+Shock
+chance.
+Shocking
+an enemy consumes the
+Buff
+to attach an
+Orb
+of electricity to that enemy. The
+Orb
+fires bolts of electricity at nearby enemies until it expires.
+Comet
+Call down a mass of ice from the sky, dealing high damage at the targeted location. Targeting close to you will cause you to jump back as you cast.
+Consumes
+a
+Fire
+Infusion
+if possible to cause a devastating blast of ice and fire.
+Crushing Earth
+Channel
+to convene the earth around you into an immense boulder
+Projectile
+. Loosing the boulder causes a devastating impact at target location that is larger and more intense based on the length of time you spent
+Channelling
+.
+Fungal Terrain
+Rapidly cultivate a field of
+Hazardous
+mushrooms around target location. The mushrooms remain for a duration, or explode when enemies touch them. The explosion deals
+Physical
+damage and leaves a spore cloud that deals
+Physical
+damage over time to enemies that enter the space.
+Mana Tempest
+Create a storm of arcane energies that
+Empowers
+your Mana-costing
+Spells
+while you remain inside it. Maintaining the storm constantly drains your Mana, and spending more causes it to drain faster. The storm will dissipate when you exit it or run out of Mana.
+Lightning Bolt
+Call down a
+Shocking
+bolt of
+Lightning
+to strike enemies in a small area.
+Unleash
+Augment yourself with temporal magic for a short duration,
+Empowering
+the next
+Repeatable
+Spell
+you cast to
+Repeat
+multiple times. Cannot
+Empower
+Skills with a Cooldown.
+Chaos Bolt
+Fire a burst of
+Chaos
+energy at the target.
+Coiling Bolts
+Simultaneously fires a
+Physical
+Projectile
+and a
+Chaos
+Projectile
+at the target. These projectiles
+Chain
+through any number of
+Cursed
+targets.
+Bonestorm
+Channel
+to conjure a swarm of bone spikes in the air, then release to fire them at enemies and explode. Shrapnel
+Impales
+enemies
+Hit
+, causing subsequent
+Attack
+Hits
+against those targets to deal extra damage. Consumes your
+Power Charges
+to cause much larger explosions.
+Bone Cage
+Raise a ring of bone spikes around you. The spikes are destroyed when enemies touch them, damaging and
+Pinning
+those enemies. Raising a new ring of spikes destroys the previous one.
+Unearth
+Raise spikes of bone from the earth in front of you, damaging enemies. The bones of
+Corpses
+and dead
+Reviving
+Minions
+in the area are ripped out and reassembled into short-lived Bone Construct
+Undead
+Minions
+that fight for you. Larger
+Corpses
+create more than one Bone Construct.
+Solar Orb
+Create a fiery
+Orb
+that periodically releases fiery pulses. Enemies that are very close to the
+Orb
+are
+Ignited
+. Flameblast can target a Solar Orb to be centred on the Orb instead of your location.
+Geyser
+Create a geyser of water out of the ground that rapidly hits enemies with freezing
+Cold
+damage.
+Fireball
+Launch a large ball of
+Fire
+which explodes on impact. The explosion
+Consumes
+a
+Fire
+Infusion
+if possible to launch a ring of smaller firebolts.
+Snap
+Consume
+the elemental energy from a
+Frozen
+,
+Shocked
+or
+Ignited
+enemy, creating an elemental blast that leaves behind an
+Infusion
+Remnant
+. The blast will spread to other enemies affected by the same
+Ailment
+, but those blasts cannot spread further. Can also be cast on a Frostbolt to create a larger cold blast.
+Freezing Shards
+Launch icy
+Projectiles
+in a sweeping arc. Multiple
+Projectiles
+can hit the same enemy.
+Shard of Winter
+Conjure a Frozen Shard that hovers above you and grows each time you recast this spell. After a short duration, the Shard launches at an enemy, dealing
+Cold
+damage in an area on impact and prioritising the last enemy targeted. The area of the impact grows the larger the Shard becomes.
+Consumes
+a
+Cold
+Infusion
+if possible to create
+Chilled Ground
+and
+Trigger
+Ice Fragments
+. The Frozen Shard does not collide with enemies.
+Decompose
+Consume a
+Corpse
+to create a cloud of flammable gas that inflicts
+Necrotic Poison
+on enemies within it.
+Detonator
+Skills will explode the gas cloud, creating a fiery blast.
+Profane Ritual
+Mark a
+Corpse
+with a profane rune, dealing
+Chaos
+damage over time to nearby enemies. When the ritual is complete the
+Corpse
+is consumed and you gain a
+Power Charge
+.
+Dark Effigy
+Raise a
+Totem
+that bombards enemies afflicted by
+Chaos
+damage over time
+Debuffs
+.
+Dark Effigy
+Vile Effusion
+Burning Effigy
+Raise a
+Totem
+that bombards
+Ignited
+enemies with Molten Effusion.
+Burning Effigy
+Molten Effusion
+Grim Feast
+While active, your
+Reviving
+Minions
+store a percentage of their maximum Life in a collectible Grim
+Remnant
+on death. Using Grim Resurrection Consumes the Life you've collected to
+Revive
+up to that much total Life of dead
+Minions
+.
+Grim Feast
+Grim Resurrection
+Mana Drain
+Leech
+Mana from an enemy over a prolonged period, as well as briefly
+Hindering
+them.
+Bone Blast
+Conjure a circle of ritual inscriptions that last for a short duration. When the duration ends, spikes of bone erupt from enemies in the area, damaging them and potentially causing
+Bleeding
+.
+Blink
+While active, replaces your dodge roll with a short-cooldown
+Spell
+that allows you to tunnel through space, instantly reappearing a medium distance away.
+Blink
+Blink
+Living Bomb
+Plant a seed of
+Fire
+inside an enemy. Dealing enough damage to the enemy, or killing it outright, causes the seed to explode, dealing damage in an area and leaving behind a
+Fire Infusion
+Remnant
+.
+Untether
+Plant a seed of Abyssal Energy on the enemy's heart. Dealing enough damage to the enemy, or killing it outright, causes their heart to explode, dealing
+Physical
+damage in an area.
+Ember Fusillade
+Conjure a blazing Ember that hovers above you. After a short duration, the Ember launches at an enemy, dealing
+Fire
+damage in an area on impact and prioritising the last enemy targeted. Recasting this spell resets the duration for all active Embers. Multiple Embers fired in the same Fusillade will attempt to target different enemies.
+Consumes
+a
+Lightning
+Infusion
+if possible to cause the entire Fusillade to create beams that
+Chain
+to enemies.
+Ember Fusillade
+Conjure a blazing Ember that hovers above you. After a short duration, the Ember launches at an enemy, dealing
+Fire
+damage in an area on impact and prioritising the last enemy targeted. Recasting this spell resets the duration for all active Embers. Multiple Embers fired in the same Fusillade will attempt to target different enemies.
+Consumes
+a
+Lightning
+Infusion
+if possible to cause the entire Fusillade to create beams that
+Chain
+to enemies.
+Lightning Bolt
+Call down a
+Shocking
+bolt of
+Lightning
+to strike enemies in a small area.
+Convalescence
+While active, grants a skill that you can use to instantly begin
+Recharging
+Energy Shield
+and gain a
+Buff
+for a duration that prevents that
+Recharge
+being interrupted. The
+Buff
+is removed at maximum
+Energy Shield
+and the skill cannot be used while
+Energy Shield
+is full.
+Convalescence
+Convalescence
+Icestorm
+Conjure a hail of icy bolts over the targeted area.
+Chill
+and
+Freeze
+on enemies in front of you are
+Consumed
+to fuel the Icestorm by creating improved bolts.
+Heart of Ice
+Chills
+all enemies in your
+Presence
+.
+Feast of Flesh
+Consume
+Corpses
+near you to recover Life and Mana over a short time per
+Corpse
+Consumed
+.
+Frost Darts
+Conjures a number of icy
+Projectiles
+that launch towards the target.
+Projectiles
+that
+Hit
+a
+Chilled
+or
+Frozen
+target create chunks of ice that deal additional damage on impacting the ground.
+Consumes
+a
+Cold
+Infusion
+if possible to cause each
+Projectile
+to lodge into the enemy then explode.
+Spirits of Solerai
+While active,
+Fire
+Spells
+you or your
+Meta
+Minions
+use will also manifest a Spirit of Solerai for a short time. These invulnerable Spirits seek out enemies and cast your Spiritfire Spell.
+Rite of Restoration
+Place a Sigil on the ground, providing a powerful
+Buff
+to you and
+Allies
+standing in it which grants Life Regeneration and amplifies
+Armour
+,
+Evasion
+and
+Energy Shield
+. The
+Buff
+becomes more powerful the more mana you spend while standing in the Sigil.
+Exsanguinate
+Expel your own blood as
+Chaining
+blood tendrils in a cone in front of you. Enemies
+Hit
+by the tendrils take
+Physical
+damage and are inflicted with
+Corrupted Blood
+.
+Tornado
+Create a storm that sucks in enemies and deals
+Physical
+damage over time. A Tornado that overlaps an
+Elemental Ground Surface
+absorbs that surface's
+Debuff
+, applying it to enemies inside the Tornado and causing the Tornado to deal extra damage of that element.
+Consecrate
+Create an area of
+Consecrated Ground
+around you.
+Volcano
+Uplift a volcano from the earth, damaging enemies standing on it and releasing a spray of molten
+Projectiles
+. While the volcano persists,
+Slamming
+it will cause another
+Projectile
+spray.
+Channelling
+this Skill for longer makes the initial eruption more violent, but does not affect subsequent
+Projectile
+sprays.
+Thunderstorm
+Conjure a thunderstorm which causes lightning strikes and torrential rain in an area. Enemies in the area are Drenched, causing them to become
+Shocked
+or
+Frozen
+more easily.
+Plants
+in the area become
+Overgrown
+.
+Charged Staff
+Consume all
+Power Charges
+to charge your
+Quarterstaff
+with electricity, adding
+Lightning
+damage and a
+Lightning
+shockwave to your
+Quarterstaff
+Attacks
+. Reusing this skill while the
+Buff
+is active adds to the
+Buff
+'s duration and damage.
+Charged Staff
+Charged Shockwave
+Meditate
+Channel
+to
+Recharge Energy Shield
+and allow that
+Recharge
+to
+Overflow
+.
+Channelling
+ends when you take damage or your
+Energy Shield
+is fully
+Overflowed
+.
+Elemental Storm
+Create a stationary
+Fire
+,
+Cold
+or
+Lightning
+storm at a target location for a duration, based on the highest
+Elemental Damage
+type for the
+Hit
+that
+Triggered
+the storm.
+Hits
+which do not deal
+Elemental Damage
+will not
+Trigger
+the storm.
+Mantra of Destruction
+Build
+Combo
+by successfully
+Striking
+Enemies with other skills. After reaching maximum
+Combo
+, use this skill to
+Empower
+your next
+Quarterstaff
+Attack
+, causing it to deal additional
+Chaos
+damage. Each kill with the
+Empowered
+Attack
+grants
+Purple Flames of Chayula
+for a duration.
+Decompose
+Consume a
+Corpse
+to create a cloud of flammable gas that inflicts
+Necrotic Poison
+on enemies within it.
+Detonator
+Skills will explode the gas cloud, creating a fiery blast.
+Navira, the Last Mirage
+Summon Navira, an invulnerable Water Djinn
+Minion
+to do your bidding. Navira will only act when you
+Command
+her to do so, bestowing restorative blessings upon you and your
+Allies
+with her
+Spells
+.
+Navira, the Last Mirage
+Command: {0}
+Navira's Fracturing
+Command: {0}
+Navira's Fracturing
+Navira's Well
+Command: {0}
+Navira's Well
+Ruzhan, the Blazing Sword
+Summon Ruzhan, an invulnerable Flame Djinn
+Minion
+, to do your bidding. Ruzhan emerges to
+Strike
+enemies with his greatsword whenever you use a damaging Skill, and casts devastating
+Fire
+Spells
+when
+Commanded
+to do so.
+Ruzhan, the Blazing Sword
+Command: {0}
+Ruzhan's Gambit
+Command: {0}
+Ruzhan's Gambit
+Ruzhan's Reckoning
+Command: {0}
+Ruzhan's Reckoning
+Ruzhan's Fury
+Command: {0}
+Ruzhan's Fury
+Kelari, the Tainted Sands
+Summon Kelari, an invulnerable Sand Djinn
+Minion
+, to do your bidding. Kelari will only act when you
+Command
+him to do so. Kelari delivers swift
+Hits
+with massive
+Critical Hit
+potential.
+Kelari, the Tainted Sands
+Command: {0}
+Kelari's Deception
+Command: {0}
+Kelari's Deception
+Kelari's Judgement
+Command: {0}
+Kelari's Judgement
+Kelari's Malediction
+Harness Kelari's power to passively
+Consume
+Corpses
+in your
+Presence
+, causing Corpse Beetle
+Minions
+to burst forth. The Beetles passively follow you until
+Commanded
+. On your
+Command
+, they rush the target and explode.
+Kelari's Malediction
+Command: {0}
+Beetle Swarm
+Harness Kelari's power to passively summon Beetle
+Minions
+to your aid and
+Consume
+Corpses
+in your
+Presence
+to cause even more to burst forth. The Beetles rush towards enemies and explode,
+Breaking
+their
+Armour
+.
+Encase in Jade
+Consume all stacks of
+Jade
+to grant
+Guard
+based off your maximum Life for each
+Jade
+consumed. You cannot gain
+Jade
+stacks while you have
+Guard
+.
+Moment of Vulnerability
+Send out a temporal
+Nova
+to take advantage of enemies' moment of vulnerability.
+Hitting
+enemies that are
+Primed for Stun
+,
+Electrocution
+, or
+Freeze
+causes a visage of them to appear, lasting as long as the original target would have been affected by the form of
+Immobilisation
+used to create the visage. A portion of the damage dealt to visages is also dealt to the original.
+Time Freeze
+Release a large wave that stops time for all affected enemies for a duration. Duration is lower the more times the enemy has had time stopped for them.
+Time Snap
+Manipulate time, resetting the cooldowns of your other Skills.
+Sorcery Ward
+Passively manifests a protective barrier which takes
+Elemental Damage
+from
+Hits
+for you until depleted. The barrier instantly recharges to its full value a short time after it stops taking damage or is fully depleted.
+Ancestral Spirits
+This skill is
+Triggered
+each time you summon a
+Totem
+, summoning an Ancestral Spirit
+Minion
+to fight for you. If the Totem dies then the Ancestral Spirit triggered by it's summoning will die too.
+Sand Blink
+While active, replaces your dodge roll with a short-cooldown
+Spell
+that lets you harness the sands of time, tunneling through space and instantly reappearing a medium distance away. Has multiple cooldown uses.
+Inevitable Agony
+Debuff
+all targets in an area, causing a portion of Damage they take from
+Hits
+to be tracked by the
+Debuff
+. When the
+debuff's
+duration expires or can kill the target, the target
+loses life
+equal to that tracked damage all at once.
+Unleash
+Augment yourself with temporal magic for a short duration,
+Empowering
+the next
+Repeatable
+Spell
+you cast to
+Repeat
+multiple times. Cannot
+Empower
+Skills with a Cooldown.
+Entangle
+Conjures a rootbound fissure that crawls forward, damaging enemies in its path. While the fissure persists, vines lash out from it and attach to nearby enemies, damaging and
+Slowing
+them.
+Thrashing Vines
+Spur the growth of huge vines, which emerge randomly within the target area. The vines crash to the ground then retreat, targeting nearby enemies if possible.
+Blessing of Lunaris
+Offer your
+Energy Shield
+to Lunaris to receive a blessing, gaining bonus
+Cold
+damage for yourself. While the
+Buff
+is active, your
+Cold
+Spells
+call down Moonbeams on
+Hit
+.
+Blessing of Lunaris
+Moonbeam
+Holyflame Link
+Targets an
+Ally
+to apply a buff which
+Links
+you to them. While linked, they deal additional
+Fire
+damage based on your maximum Life.
+Linked
+Minions
+take significantly less damage.
+Lightless Stalker
+Summons an immortal Lightless Stalker
+Minion
+which puts enemies it
+Hits
+under the Watcher's Gaze. Killing those enemies, or
+Hitting
+them if
+Rare
+or
+Unique
+, [Triggers] Foul Eye to summon a temporary
+Minions
+.
+Navira's Oasis
+Command: {0}
+Navira's Oasis
+Briarpatch
+While active, a portion of the
+Physical
+Attack
+damage you deal is stored. Casting a
+Spell
+uses the stored damage to create a patch of
+Thorny Ground
+that deals
+Spell
+damage to moving enemies.
+The Stars Answer
+Leash the stars themselves by leveraging your vast magical power, repeatedly
+Triggering
+Starfall targeting an enemy in an area around you, or a random location in that area if no enemies can be targeted.
+Apocalypse
+Build
+Glory
+by
+Hitting
+enemies with
+Elemental
+damage. When you have maximum
+Glory
+, you may become the walking Apocalypse for a duration,
+Triggering
+one of multiple powerful
+Elemental
+Skills at an interval while this
+Buff
+lasts.
+Storm Caster
+Harness the power of the
+storms
+, regularly conjuring a
+Cold
+tornado that chases down and
+Slows
+enemies.
+Storm Caster
+Storm Caster
+Storm Caster
+Harness the power of the
+storms
+, regularly conjuring a
+Lightning
+tornado that chases down and
+Slows
+enemies.
+Storm Caster
+Storm Caster
+Echoing Strikes
+Consume all
+Frenzy Charges
+to
+Empower
+your next
+Strike
+with unnatural swiftness. The
+Empowered
+Strike
+creates fleeting afterimages of yourself that
+Echo
+the
+Strike
+in additional locations. Requires at least one
+Frenzy Charge
+to use.
+Slicing Winds
+Consume all
+Frenzy Charges
+to envelop your
+Sword
+with wind, adding
+Physical
+damage, causing your
+Sword
+Attacks
+to apply
+Wind Blades
+, and adding a
+Physical
+wind wave to your
+Sword
+Attacks
+. Reusing this Skill while the
+Buff
+is active adds to the
+Buff
+'s duration and damage.
+Slicing Winds
+Wind Wave
+Frostflame Nova
+Spend
+Runic Ward
+to unleash a wave of volatile ice that feeds on flames. While the wave doesn't deal damage, the ice latches onto
+Ignited
+enemies, refreshing the duration of their active
+Ignite
+and rapidly
+Freezing
+them but preventing them from being
+Ignited
+further until the
+Ignite
+expires.
+Frostflame
+While active, ice latches onto enemies you
+Ignite
+, rapidly
+Freezing
+them but preventing them from being
+Ignited
+further until the
+Ignite
+expires.
+Frostflame
+Volatile Ice
+Hollow Shell
+Sacrifice your
+Runic Ward
+to send out an energy pulse that grants nearby
+Allies
+Guard
+.
+Powered by Verisium
+Spends
+Ward
+to generate
+Verisium Infusions
+, which can be used in place of any
+Elemental Infusions
+.
+Refutation
+Spends all your
+Runic Ward
+to gain a short-duration
+Buff
+that causes you to
+Block
+all
+Blockable
+Hits
+and apply
+Parried
+to enemies from which you've
+Blocked
+a
+Hit
+. This
+Buff
+is removed if you are
+Heavy Stunned
+. While this
+Buff
+is active, you cannot be
+Light Stunned
+, but
+Blocking
+too much damage may
+Heavy Stun
+you.
+Repulsion
+Spend
+Runic Ward
+to
+Curse
+enemies with a Verisium Rune, inflicting them with Fragility.
+Hitting
+these enemies removes the
+Curse
+to
+Trigger
+an explosion,
+Knocking Back
+nearby enemies and causing more
+Stun
+buildup based on the Fragility on the target
+Hit
+.
+Repulsion
+Repulsion Wave
+Triskelion Cascade
+Tap into the power of the Triskelion Flame to
+Empower
+the next
+Cascadable
+Spell
+you cast at the cost of
+Runic Ward
+. The
+Empowered
+Spell
+becomes centred on your location, and
+Cascades
+to six areas around you in a Triskelion pattern.
+Skyfall
+Build
+Glory
+by spending
+Runic Ward
+. When you have maximum
+Glory
+, you may call down a mass of Verisium from the sky, dealing high damage at the targeted location and summoning a
+Temporary Minion
+. Targeting close to you will cause you to jump back as you cast.
+Consumes
+a
+Verisium Infusion
+, if possible, to increase the number of
+Minions
+summoned.
+Detonate Living
+Spend
+Runic Ward
+to cause a destabilising
+Hit
+against an enemy under the
+Culling Strike Threshold
+, making them violently explode. Highlights enemies under the
+Culling Strike Threshold
+.
+Animus Exchange
+Sacrifice
+a portion of your Life to recover
+Runic Ward
+.
+Runic Ward
+recovered by this Skill can
+Overflow
+.
+Bitter Dead
+Spend
+Runic Ward
+and target an area, transforming
+Corpses
+into bitter cores that seek out enemies and
+Chill
+enemies near them. The cores explode at the end of their duration, creating runes which deal additional
+Cold
+damage over time.
+Grim Pillars
+Spend
+Runic Ward
+to cause damaging
+Ice-Crystal
+spears to erupt from the ground around you. These spears can be destroyed for an explosion of
+Cold
+damage.
+Wardbound Minions
+Spend all your
+Runic Ward
+to summon
+Temporary
+Wardbound Casters. These
+Minions
+target nearby enemies with damaging
+Cold
+Spells
+.
+Runic Reprieve
+Channel
+to create a protective bubble all around you,
+Blocking
+Hits
+against you. While
+Channelling
+this Skill, you cannot be
+Light Stunned
+by
+Hits
+you
+Block
+, and damage you take from
+Hits
+is also removed from
+Runic Ward
+.
+Blocking
+Hits
+this way causes you to accumulate
+Heavy Stun
+buildup. You cannot recover
+Runic Ward
+while this Skill is active.
+Explosive Transmutation
+While active, picking up
+Remnants
+Triggers
+a deadly explosion, dealing damage at the location of the
+Remnant
+based on the type of
+Remnant
+picked up.
+Explosive Transmutation
+Transmutation Explosion
+[DNT] Imbued Attacks
+[DNT] Empower a number of attacks, improved by consuming infusions.
+Arctic Tomb
+While active, periodically grants stages of an icy barrier that gives you more
+Armour
+per stage. Being
+Hit
+by an Enemy while you have this buff consumes all stages to
+Trigger
+Arctic Force, releasing a burst of
+Cold
+Spell
+damage around you.
+Arctic Tomb
+Arctic Force
+Bloodmoon Crystals
+Fires explosive blood-filled
+Fragments
+which deal
+Physical
+Damage in an Area based on a percentage of the expected Damage of the
+Bleeding
+on the target. Cannot inflict
+Bleeding
+.
+Bloodstalker
+Single out your prey and close in for the kill, entering
+Stealth
+and creating a
+Shade
+. A random nearby enemy is chosen as your Prey, and all other nearby enemies are Deathtouched, reducing their detection range. Killing your Prey heals you and
+Triggers
+a bloodsoaked dagger that
+Chains
+between Deathtouched enemies. This Skill can be used while using other Skills to interrupt them.
+Bloodstalker
+Death's Dagger
+Chayula's Grasp
+Call forth
+Hazardous
+Breach hands which create crushing vacuums when enemies stray too close. Crushing vacuums deal extra
+Chaos
+damage for every
+Curse
+inflicted on targets.
+Eternal Screams
+Targets you
+Pin
+become assailed by horrific screams taking
+Physical
+Hit
+damage on an interval until they are no longer
+Pinned
+.
+Blazing Glare
+When
+Hit
+, release a
+Nova
+of fiery vengeance, dealing
+Spell
+Fire
+Damage and
+Blinding
+enemies
+Hit
+.
+Spirit of Ngamahu
+While active, manifest a Spirit of Ngamahu when you or your
+Meta
+Minions
+Hit
+enemies with
+Ancestrally Boosted
+Fire
+Spells
+. Spirits of Ngamahu seek out enemies and cast your Ancestral Flame spell.
+Dominate
+Curse
+all targets in an area after a short delay, summoning any slain monsters under your control for a short duration.
+Empower Medallion
+Draw out latent power from your amulet for a short time, granting you a
+Buff
+that increases the bonuses gained from your equipped Amulet. Channelling gains stages, making the
+Buff
+more powerful and refreshing it's duration.
+Shadowstep
+While active, replaces your dodge roll with a short-cooldown
+Spell
+that allows you to warp through the shadows, instantly reappearing a medium distance away, and leaving a
+Shade
+in the space you left.
+Bunkerbuster
+Target a location to send the closest reviving
+Minion
+moving towards it, removing
+Freeze
+and
+Pin
+from that
+Minion
+if affected, then consume that minion to create a powerful explosion dealing spell damage.
+Eclipse
+Build
+Glory
+by gaining
+Darkness
+. When you have maximum
+Glory
+, you may entreat Prospero for aid, binding your
+Shades
+to your will. While the Skill lasts, every
+Attack
+you make counts as being used from
+Stealth
+and your
+Shades
+cannot expire. However, your
+Darkness
+drains at an accelerating rate, and the Skill ends when you run out.
+Curtain Call
+Triggers
+when your
+Marks
+activate to create a burst of smoke which
+Blinds
+nearby audience members, grants you
+Stealth
+, and leaves a
+Shade
+where you stood.
+Shock and Awe
+Build
+Glory
+by applying
+Shock
+. When at maximum
+Glory
+,
+Buff
+your weapons with
+Lightning
+for a duration,
+Triggering
+Charged Bolts on
+Melee
+Hit
+and gaining added
+Lightning
+damage with
+Attacks
+.
+Shock and Awe
+Charged Bolts
+Into The Shadows
+Your supernaturally enhanced reflexes allow you to turn the tables on enemies. This Skill is automatically
+Triggered
+when you are
+Hit
+, causing you to enter
+Stealth
+, create a
+Shade
+, and dull the senses of enemies around you, reducing their ability to detect you as if they were
+Blinded
+.
+Elemental Discharge
+Triggered
+when supported skill
+Consumes
+Ignite
+, to deal
+Fire
+Damage.
+Bone Shrapnel
+Deal
+Physical
+Spell
+Area Damage when you
+Pin
+an enemy.
+Accelerated Growth
+Spawn a verdant flower that grows and explodes.
+Reflection
+Slice through the fabric of reality itself. The fractured shards of existence reform into an invulnerable Reflection of you from a different reality. The Reflection acts on its own, using your Socketed
+Sword
+Skills and paying their costs with your resources.
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

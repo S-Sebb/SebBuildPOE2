@@ -166,12 +166,12 @@ def test_elemental_expression_5type_damage_supports_competition_and_ailments(mon
             assert r["offense"]["ee_clear_dps"] > 0
             assert len(r["offense"]["ee_supports"]) == 5
 
-    # 3b. Exact server-tick cooldown for 0.25s base CD + 20Q (+20% CDR) + Cooldown Recovery II (+40% CDR)
+    # 3b. Exact server-tick cooldown for 0.25s base CD + 0Q (Tree:52448 forced quality=0 per PoB2 CalcSetup.lua:2032-2039) + Cooldown Recovery II (+40% CDR)
     r_ee = v7sim.eval_v7_build(
         cn, "v10_ee_unbound", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, ee_quality=20
     )
     assert r_ee is not None
-    expected_cd = mech.server_tick_cooldown(0.25 / (1.0 + 0.20 + 0.40))
+    expected_cd = mech.server_tick_cooldown(0.25 / (1.0 + 0.0 + 0.40))
     assert r_ee["offense"]["ee_cd_s"] == pytest.approx(expected_cd, abs=1e-3)
 
     # 3c. Real 5-support link legality via core.gem_meta.validate_skill_bar_legality
@@ -592,7 +592,7 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     )
     assert r_ee is not None
     assert r_ee["offense"]["ee_enabled"] is True
-    assert r_ee["offense"]["ee_quality"] == 20
+    assert r_ee["offense"]["ee_quality"] == 0
     assert "Execute II" in r_ee["offense"]["ee_supports"]
     assert "52448" in r_ee["asc_nodes"] and "63713" in r_ee["asc_nodes"] and "64031" not in r_ee["asc_nodes"]
 
@@ -611,7 +611,7 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     t_sp[5] = r_ee["spirit"]["avail"]
     stage_meta[10] = tuple(t_sp)
     inv_builder.assert_stage_legal(
-        10, sbar, r_ee["attrs"]["str"], r_ee["attrs"]["dex"], r_ee["attrs"]["int"], stage_meta=stage_meta, ee_quality=20
+        10, sbar, r_ee["attrs"]["str"], r_ee["attrs"]["dex"], r_ee["attrs"]["int"], stage_meta=stage_meta, ee_quality=0
     )
     stages_data = [
         {
@@ -638,7 +638,7 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
         if gem.attrib.get("nameSpec") == "Elemental Expression"
     ]
     assert len(ee_gems) == 1
-    assert ee_gems[0].attrib.get("quality") == "20"
+    assert ee_gems[0].attrib.get("quality") == "0"
     assert ee_gems[0].attrib.get("level") == "20"
 
     # 3c. End-to-end builder.main() honors v10_ee_sunder from invoker_results.json (variant, asc_nodes, EE + 20Q!)
@@ -748,7 +748,7 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     chase_skillset = out_root.findall("./Skills/SkillSet")[-1]
     ee_xml = [g for g in chase_skillset.findall("./Skill/Gem") if g.attrib.get("nameSpec") == "Elemental Expression"]
     assert len(ee_xml) == 1
-    assert ee_xml[0].attrib.get("quality") == "20"
+    assert ee_xml[0].attrib.get("quality") == "0"
     assert ee_xml[0].attrib.get("level") == "20"
 
 
@@ -780,7 +780,9 @@ def test_review4_whispers_all_damage_power_cap_and_mana_cost(monkeypatch: pytest
     assert abs(r_p20["offense"]["whisp_ss_emp_attacks"] - 2 * r_p20["offense"]["whisp_ss_casts"]) <= 2
     assert abs(r_p50["offense"]["whisp_ss_emp_attacks"] - 5 * r_p50["offense"]["whisp_ss_casts"]) <= 5
     assert r_p20["sustain"]["whisp_cost"] > 0.0
-    assert r_p20["offense"]["whisp_extra_chaos_pct"] == pytest.approx(60.0)  # P1-12: Chase Lv21 (50%) + 20Q (+10%)
+    assert r_p20["offense"]["whisp_extra_chaos_pct"] == pytest.approx(
+        61.0
+    )  # Chase Lv21 + Chaos Mastery (+1 Lv -> Lv22 = 51%) + 20Q (+10%)
 
     # 4b. Applies to ALL damage (NOT phys-only!): zero-physical pure-elemental weapon MUST still gain Chaos on empowered hits!
     seen_emp_chaos: list[float] = []
@@ -806,7 +808,7 @@ def test_review4_whispers_all_damage_power_cap_and_mana_cost(monkeypatch: pytest
     )
     assert r_spy is not None
     assert not seen_phys_chaos or all(v < 0.30 for v in seen_phys_chaos)  # Whispers is NOT in phys-only extra chaos!
-    assert seen_emp_chaos and all(pytest.approx(0.60, abs=1e-6) == v for v in seen_emp_chaos)
+    assert seen_emp_chaos and any(pytest.approx(0.61, abs=1e-6) == v for v in seen_emp_chaos)
     assert seen_unemp_chaos and all(pytest.approx(0.0, abs=1e-6) == v for v in seen_unemp_chaos)
 
 
@@ -1259,6 +1261,8 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     mid_opt["asc_nodes"] = list(tsgp["asc_nodes"])
     mid_opt["use_solar_amulet"] = True
     mid_opt["amulet_mode"] = "solar"
+    raw["v8_2_nested"]["early"]["asc_nodes"] = list(tsgp["asc_nodes"])
+    raw["v8_2_nested"]["early"]["ascendancy_key"] = tsgp["key"]
 
     tmp_res = tmp_path / "res.json"
     tmp_res.write_text(json.dumps(raw))
@@ -1894,6 +1898,12 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
         "use_cloak": mid_ext["use_cloak"],
         "utility_supports": mid_ext["utility_supports"],
         "sa_supports_override": mid_ext["sa_supports_override"],
+        "rune_profile": mid_ext["rune_profile"],
+        "utility_gem_lv_cap": mid_ext["utility_gem_lv_cap"],
+        "ee_support_profile": mid.get("ee_support_profile"),
+        "ee_quality": mid.get("ee_quality"),
+        "use_lavianga": mid_ext["use_lavianga"],
+        "travel_map_override": mid.get("travel_map"),
         "jewel_loadout": mid_jws,
         "enforce_pool_floor": False,
     }

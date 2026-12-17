@@ -1,0 +1,659 @@
+Chaos_Mastery - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Chaos Mastery SupportGemChaosMastery
+Supported Gem /51
+Chaos Mastery
+Support
+Chaos
+Tier:
+5 (Item Level 55)
+Category
+:
+Mastery
+Support Requirements
+:
++5 Int
+Supports
+Chaos
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
++1
+to Level of Supported
+Chaos
+Skills
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /9
+Tier
+Gems
+1
+Poisonburst Arrow
+,
+Contagion
+3
+Vine Arrow
+,
+Essence Drain
+,
+Pestilent Volley
+4
+Plague Bearer
+,
+Withering Presence
+,
+Ravenous Swarm
+5
+Toxic Growth
+,
+Whispers of the Damned
+7
+Gas Arrow
+,
+Profane Ritual
+,
+Poison Trap
+8
+Herald of Plague
+9
+Mantra of Destruction
+,
+Dark Effigy
+,
+Despair
+11
+Soul Extraction
+,
+Hexblast
+13
+Toxic Domain
+Family
+Fire Mastery
+·
+Cold Mastery
+·
+Lightning Mastery
+·
+Physical Mastery
+·
+Minion Mastery
+·
+Esh's Prowess
+From /1
+Uncut Support Gem (Level 5)
+Level Effect /1
+Id
+ChaosMasterySupport
+BaseType
+Chaos Mastery
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemChaosMastery
+Supported Gem /51
+Plague Bearer
+While active, stores a portion of the Damage your
+Poisons
+are applying to targets. Using this Skill unleashes the stored
+Poison
+to damage and apply
+Necrotic Poison
+to enemies around you.
+Plague Bearer
+Plague Bearer
+Serpent Bearer
+While active, store Venom while you Sprint. When your sprint ends, this skill is
+Triggered
+to unleash the stored Venom to damage and apply
+Necrotic Poison
+to enemies around you.
+Serpent Bearer
+Serpent Bearer
+Poisonburst Arrow
+Fire a virulent arrow that creates a burst of
+Poison
+on hit, affecting all enemies in an area.
+Toxic Growth
+Fire a rain of Toxic Pustules into the air. The Pustules deal damage on impact, then
+Detonate
+after a delay. They can also be
+Poisoned
+, causing them to
+Detonate
+faster and more violently.
+Gas Arrow
+Fire a noxious arrow at the ground, creating a cloud of flammable gas that inflicts
+Necrotic Poison
+on enemies within it. The cloud will detonate if hit by a
+Detonator
+Skill, creating a fiery blast.
+Vine Arrow
+Fire an arrow into the air that lands after a short delay, damaging enemies and causing a plant to spring up at the impact location. The plant sprouts vines that latch onto nearby enemies,
+Slowing
+their movement speed and dealing
+Chaos
+damage over time. The plant can be
+Poisoned
+, causing it to deal more damage.
+Herald of Plague
+While active, killing a
+Poisoned
+enemy spreads its
+Poison
+to other nearby enemies, and has a chance to also
+Hinder
+them.
+Toxic Domain
+Create an area of Toxic Bloom on the ground around you. While in the Bloom, you have increased Skill costs, Regenerate Life, and your
+Projectile
+Attacks
+Trigger
+Toxic Pustule on
+Hit
+.
+Despair
+Curse
+all targets in an area after a short delay, lowering their
+Chaos
+Resistance
+.
+Soul Extraction
+Reach forward and
+Channel
+to tear the souls of enemies in front of you, dealing
+Chaos
+Damage. Removes
+Decay
+on the enemy to do massively increased Damage.
+Impurity
+Emit an
+Aura
+that boosts the
+Chaos Resistance
+of you and
+Allies
+in your
+Presence
+.
+Contagion
+Afflict a single enemy with a
+Debuff
+that deals
+Chaos
+damage over time. If the enemy dies while affected by Contagion, it spreads itself,
+Curses
+, and other
+Chaos
+damage over time
+Debuffs
+on the target to nearby enemies. Each
+Poison
+Spread
+this way is spread to one target in range, other spread
+Debuffs
+are spread to all targets. Reanimating or detonating a corpse affected by Contagion will cause the
+Minion
+or explosion to spread Contagion on hit.
+Wither
+Channel a debilitating hex that
+Withers
+enemies in the area.
+Essence Drain
+Fire a
+Projectile
+that applies a powerful
+Chaos
+damage over time debuff to enemies it hits.
+Dark Pact
+Sacrifice the life of a
+Minion
+to deal
+Chaos
+damage in an area around it. If you have no
+Minions
+, your own life is sacrificed instead.
+Skeletal Sniper
+Activate to summon long-ranged,
+Reviving
+Skeletal Snipers that can fire a gas arrow on
+Command
+.
+Skeletal Sniper Minion
+Command: {0}
+Gas Arrow
+Spiralling Conspiracy
+A flock of mist ravens circle you, dealing damage over time in an area. Their numbers are bolstered by slain foes, or in the
+Presence
+of dangerous enemies, but the flock as a whole is considered a single minion. You can
+Command
+some of them to take flight, leaving the flock to assail your enemies.
+Spiralling Conspiracy
+Command: {0}
+Mad Flight
+Soulrend
+Fire a
+Piercing
+Projectile
+that seeks out enemies. Enemies hit are inflicted with a
+Debuff
+that deals
+Chaos
+damage over time for a short duration. Removes
+Decay
+on the enemy to do massively increased Damage
+Hexblast
+Detonate a
+Curse
+on every enemy in an area, causing explosions of
+Chaos
+damage but removing the
+Curse
+. The explosions are larger and more damaging from
+Curses
+for which at least half of the duration has expired.
+Chaos Bolt
+Fire a burst of
+Chaos
+energy at the target.
+Coiling Bolts
+Simultaneously fires a
+Physical
+Projectile
+and a
+Chaos
+Projectile
+at the target. These projectiles
+Chain
+through any number of
+Cursed
+targets.
+Decompose
+Consume a
+Corpse
+to create a cloud of flammable gas that inflicts
+Necrotic Poison
+on enemies within it.
+Detonator
+Skills will explode the gas cloud, creating a fiery blast.
+Profane Ritual
+Mark a
+Corpse
+with a profane rune, dealing
+Chaos
+damage over time to nearby enemies. When the ritual is complete the
+Corpse
+is consumed and you gain a
+Power Charge
+.
+Dark Effigy
+Raise a
+Totem
+that bombards enemies afflicted by
+Chaos
+damage over time
+Debuffs
+.
+Withering Presence
+While active, emits an
+Aura
+that periodically
+Withers
+enemies in your
+Presence
+.
+Ravenous Swarm
+While active and enemies are present, swarms of insects emerge from your body to pursue nearby enemies. The swarms are untargetable
+Minions
+that
+Attack
+enemies
+poisoning
+them and
+Breaking
+their
+Armour
+.
+Mist Raven
+Summons a mysterious undamageable Mist Raven that can be
+Commanded
+to dive at target location, crashing through an otherworldly mirror and damaging enemies in an area. The raven grants you a
+Frenzy Charge
+for each enemy it
+Culls
+.
+Mist Raven
+Command: {0}
+Viper Strike
+Perform a noxious stab that
+Poisons
+enemies. If the target is further away, dash to them and
+Trigger
+Virulent Burst in addition to the stab.
+Ambushing
+a target
+Empowers
+your next few
+Melee
+Attacks
+to also
+Trigger
+Virulent Burst the first time they
+Hit
+a target.
+Crushing Fear
+Dash to an enemy and
+Strike
+them,
+Culling
+enemies if their life is low enough. When this skill kills an enemy you draw out their final fears, crushing them to create a shockwave. Enemies around you that can be
+Culled
+will be highlighted.
+Gas Grenade
+Fire a bouncing
+Grenade
+that causes a burst of
+Poison
+gas when its fuse expires, damaging enemies and leaving behind a growing gas cloud that inflicts
+Necrotic Poison
+on enemies within it.
+Detonator
+skills will cause the cloud to explode in a fiery blast.
+Mantra of Destruction
+Build
+Combo
+by successfully
+Striking
+Enemies with other skills. After reaching maximum
+Combo
+, use this skill to
+Empower
+your next
+Quarterstaff
+Attack
+, causing it to deal additional
+Chaos
+damage. Each kill with the
+Empowered
+Attack
+grants
+Purple Flames of Chayula
+for a duration.
+Decompose
+Consume a
+Corpse
+to create a cloud of flammable gas that inflicts
+Necrotic Poison
+on enemies within it.
+Detonator
+Skills will explode the gas cloud, creating a fiery blast.
+Hand of Chayula
+Dash to an enemy and
+Strike
+them, triggering socketed
+Marks
+with increased effect and applying socketed
+Curses
+with increased duration.
+Herald of Chayula
+Makes your non-
+Herald
+Attack
+Hits
+inflict
+Decay
+, and when your
+Attacks
+land
+Killing Blows
+on targets, will
+Consume
+Decay
+on those targets to cause explosions of
+Chaos
+damage which are not based on your weapon. These explosions can also be caused before a target is killed by using Dreamer's Wrath.
+Withering Presence
+While active, emits an
+Aura
+that periodically
+Withers
+enemies in your
+Presence
+.
+Chaotic Surge
+Grants your weapon
+Surges
+. Non-
+Melee
+Projectile
+Attacks
+with that weapon Consume
+Surges
+to cause the
+Projectiles
+fired to explode at the end of their flight.
+Bursting Fen Toad
+This skill creates a toad that jumps around briefly, the toad then explodes, dealing
+Attack
+damage in an area and inflicting
+Poison
+. Damage you deal with this skill is not based on your
+Weapon
+.
+Archon of Chayula
+Build
+Glory
+by dealing
+Chaos
+damage to enemies. When you have maximum
+Glory
+, you can entreat the Dreamer to inhabit you, briefly becoming his
+Archon
+.
+Archon of Chayula
+Chayula's Will
+Explosive Transmutation
+While active, picking up
+Remnants
+Triggers
+a deadly explosion, dealing damage at the location of the
+Remnant
+based on the type of
+Remnant
+picked up.
+Explosive Transmutation
+Transmutation Explosion
+Perfect Draw
+Channel
+to sheath your
+Sword
+before releasing to dash forward through enemies. Releasing with
+Perfect Timing
+causes you to draw and slash at a target enemy at the end of your dash.
+Hits
+against you while
+Channelling
+are
+Blocked
+and inflict enemies with the
+Parried Debuff
+. Failing to
+Perfectly Time
+this skill causes it to go on cooldown.
+Tear Through Reality
+Dash through an enemy or target location, dealing damage as you travel. Can be used in
+Ready Stance
+to slash a tear in reality, causing chaotic flames to wash out over nearby enemies until the tear closes.
+Dreamer's Path
+Take on the position of your Keeper of the Flame, exploding your old body to deal
+Chaos
+damage around you. Your Keeper of the Flame is sacrificed in the process and will
+Revive
+after a short delay.
+Chayula's Grasp
+Call forth
+Hazardous
+Breach hands which create crushing vacuums when enemies stray too close. Crushing vacuums deal extra
+Chaos
+damage for every
+Curse
+inflicted on targets.
+Poison Trap
+Throw a
+Trap
+that spews
+Poisonous
+gas when
+Triggered
+. The cloud will explode if hit by a
+Detonator
+Skill, creating a fiery blast.
+Release Toxins
+Releases a cloud of
+Poisonous
+gas when a
+Trap
+is
+Triggered
+. The cloud will explode if hit by a
+Detonator
+Skill, creating a fiery blast.
+Ethereal Knives
+Flip backwards and throw a fan of daggers, multiple of which can
+Hit
+the same target, damaging and
+Impaling
+them. Using this Skill from
+Stealth
+does not break
+Stealth
+or backflip, and throws spectral knives in a tighter spread. The spectral knives do not
+Hit
+targets or deal damage, but inflict powerful
+Spectral Impales
+.
+Pestilent Volley
+Jump back and throw multiple knives, which stick into their target or terrain and explode after a short delay. Knives lodged in a
+Poisoned
+enemy create a Gas Cloud in the same area,
+Spreading
+the strongest
+Poison
+affecting the enemy the knife lodged in as
+Necrotic Poison
+. The cloud will explode if hit by a
+Detonator
+Skill, creating a fiery blast.
+Null Trap
+Throws a
+Trap
+that rips a hole in space when
+Triggered
+, dealing chaos damage and
+Triggering
+Grasp of Darkness on each target
+Hit
+.
+Null Trap
+Null Trap
+Grasp of Darkness
+Whispers of the Damned
+Whisper a malediction that condemns all who hear it to a shared fate.
+Chaos
+damage dealt to one linked target causes every other linked targets to
+Lose Life
+equal to a portion the
+Chaos
+damage dealt. Also
+Empowers
+subsequent
+Attacks
+you use or
+Trigger
+to deal extra
+Chaos
+damage. Does not break
+Stealth
+.
+Viper's Bite
+Lunge forward and stab a target with a venom-coated blade. If the target is
+Poisoned
+, all regular
+Poison
+on the target is transformed into
+Necrotic Poison
+and its duration is refreshed. Targets that are heavily
+Poisoned
+are highlighted, and stabbing one of these targets will lure a massive serpent to attack them, inflicting even more
+Necrotic Poison
+. The serpent deals damage when it emerges and again when its jaws slam shut.
+Cobra Lash
+Throw a serpentine
+Projectile
+that
+Chains
+when used from
+Stealth
+and feeds on
+Poison
+. If the
+Projectile
+Hits
+a
+Poisoned
+target, it replaces their regular
+Poison
+with
+Necrotic Poison
+based off Cobra Lash's damage.
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

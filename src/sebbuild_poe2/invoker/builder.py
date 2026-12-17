@@ -85,8 +85,8 @@ GEM_ATTR_PROFILE: dict[str, tuple[int, str, str, str]] = {
     name: gm.get_gem_meta(name, meta=_ALL_GEM_META).attr_profile for name in _INVOKER_ACTIVE_SKILLS
 }
 _ASC_GRANTED_SKILLS: frozenset[str] = frozenset({"Unbound Avatar", "Meditate", "Elemental Expression"})
-# Ascendancy-granted skills with NO quality stat in PoE2 1.0 (Elemental Expression has 0-20% CDR quality!)
-_ASC_ZERO_Q_SKILLS: frozenset[str] = frozenset({"Unbound Avatar", "Meditate"})
+# Ascendancy-granted tree skills (`Tree:*`) are forced to quality=0 in PoE2 1.0 (`Keywords.txt:1921`, PoB2 `CalcSetup.lua:2032-2039`)
+_ASC_ZERO_Q_SKILLS: frozenset[str] = frozenset({"Unbound Avatar", "Meditate", "Elemental Expression"})
 
 
 def max_legal_gem_lv(
@@ -174,11 +174,8 @@ def calc_stage_attrs(
 
 
 def calc_global_support_reqs(sbar: list[tuple[str, list[str], str]], stage: int) -> tuple[int, int, int]:
-    """PoE2 +5/support global capacity pool (Act 1 takes max of Lv1-13 Blade of Night vs Lv14+ Shadow Assault)."""
-    if stage == 1:
-        a = gm.calc_global_support_reqs(sbar, meta=_ALL_GEM_META, exclude_skills=("Shadow Assault",))
-        b = gm.calc_global_support_reqs(sbar, meta=_ALL_GEM_META, exclude_skills=("Blade of Night",))
-        return (max(a[0], b[0]), max(a[1], b[1]), max(a[2], b[2]))
+    """PoE2 +5/support global capacity pool across all simultaneously equipped active skills."""
+    _ = stage
     return gm.calc_global_support_reqs(sbar, meta=_ALL_GEM_META)
 
 
@@ -227,8 +224,6 @@ def compute_stage_gem_attr_reqs(
     sup_s, sup_d, sup_i = calc_global_support_reqs(sbar, stage)
     req_s, req_d, req_i = sup_s, sup_d, sup_i
     for sk_name, _sups, _ in sbar:
-        if stage == 1 and sk_name == "Blade of Night":
-            continue
         if sk_name in _ASC_GRANTED_SKILLS or sk_name == "Dagger Stab":
             continue
         prof = GEM_ATTR_PROFILE.get(sk_name)
@@ -285,6 +280,8 @@ def compute_campaign_stage_reqs_and_gear(
             cb = v7sim.resolve_campaign_skill_bar_config(
                 s,
                 sa_supports=s_meta.get("sa_supports"),
+                bon_supports=s_meta.get("bon_supports"),
+                clear_skill_mode=str(s_meta.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
                 herald_mode=str(s_meta.get("herald_mode") or "ice"),  # type: ignore[arg-type]
                 use_wind_dancer=s_meta.get("use_wind_dancer"),
                 use_ghost_dance=bool(s_meta.get("use_ghost_dance", False)),
@@ -604,16 +601,27 @@ def _describe_selected_ascendancy(asc_set: set[str]) -> list[str]:
     return [lbl for nid, lbl in _ASC_DISPLAY_LABELS if nid in asc_set]
 
 
-def _boss_rotation_for_asc(asc_set: set[str], *, sa_supports: Sequence[str] = ()) -> str:
-    """Derive endgame boss rotation string strictly from allocated ascendancy notables and SA supports."""
+def _boss_rotation_for_asc(
+    asc_set: set[str],
+    *,
+    sa_supports: Sequence[str] = (),
+    whispers_cast_mode: str = "eclipse_only",
+) -> str:
+    """Derive endgame boss rotation string strictly matching ``sim.py:5782,5887`` thresholds and SA supports."""
     has_cresc = any(s in ("Crescendo I", "Crescendo II") for s in sa_supports)
     combo_lbl = "4-strike combos (Crescendo)" if has_cresc else "3-strike combos"
     ee_part = "; Melee Crits trigger Elemental Expression on CD" if "52448" in asc_set else ""
     unb_part = " (pop Unbound Avatar once Fury is charged)" if "64031" in asc_set else ""
+    whisp_rec = (
+        " (plus Whispers on CD)" if whispers_cast_mode == "on_cooldown" else " (save Whispers for the Eclipse window)"
+    )
     return (
-        f"Charged Eclipse burst (100 Glory): Whispers of the Damned -> Eclipse{unb_part} -> hold Shadow Assault "
+        f"Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): "
+        f"Whispers of the Damned -> Eclipse{unb_part} -> hold Shadow Assault "
         f"(Ambush skips straight to Final Strike during Eclipse{ee_part}). "
-        f"Normal / Eclipse recharge: {combo_lbl} + Shroud on CD."
+        f"Normal / Eclipse recharge: {combo_lbl}{whisp_rec}; cast Shroud on CD while Glory < 75 "
+        f"(or when Darkness is within 2 of cap) — hold Shroud at 75+ Glory so you do not spend Darkness "
+        f"right before reaching 100 Glory (preserving >=15 Darkness for Eclipse)."
     )
 
 
@@ -631,6 +639,8 @@ def stage_skill_bar(
         cb = v7sim.resolve_campaign_skill_bar_config(
             stage,
             sa_supports=campaign_meta.get("sa_supports"),
+            bon_supports=campaign_meta.get("bon_supports"),
+            clear_skill_mode=str(campaign_meta.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
             herald_mode=str(campaign_meta.get("herald_mode") or "ice"),  # type: ignore[arg-type]
             use_wind_dancer=campaign_meta.get("use_wind_dancer"),
             use_ghost_dance=bool(campaign_meta.get("use_ghost_dance", False)),
@@ -991,7 +1001,7 @@ def stage_skill_bar(
     )
     renown_txt = " (+15 Glory w/ Rune of Renown)" if stage >= 8 else ""
     wd_cap_txt = f"CAP AT LV{WIND_DANCER_LEVEL_CAP} ({WIND_DANCER_REQ_DEX} Dex)"
-    ee_q_show = int(res_off.get("ee_quality", 20))
+    ee_q_show = 0
     whisp_mode = bar_cfg["whispers_cast_mode"]
     whisp_prefix = "ACTIVE EMPOWERMENT" if whisp_mode == "on_cooldown" else "ECLIPSE OPENER"
 
@@ -1002,6 +1012,8 @@ def stage_skill_bar(
         if bon_has_mom
         else ""
     )
+    grim_sups_bar = bar_cfg["grim_sups"]
+    conflux_sups_bar = bar_cfg.get("conflux_sups") or []
     note_by_skill: dict[str, str] = {
         "Shadow Assault": sa_note,
         "Blade of Night": (
@@ -1010,27 +1022,62 @@ def stage_skill_bar(
             f"zero weapon or gem swaps.{bon_mom_note}"
         ),
         "Unbound Avatar": f"<orange>{{ASCENDANCY BURST (0% Quality, {unb_dur_stage:.2f}s dur):}} Pop once Unbound Fury is charged (ideally into Eclipse) for +50% more Ele Damage on ALL Shade Dashes!",
-        "Elemental Expression": f"<orange>{{TRIGGERED ATTACK ({ee_q_show}% Quality = +{ee_q_show}% CDR, 0.25s base CD):}} Triggers Fiery Explosion / Arcing Bolt / Icy Wave on Melee Critical Hits using full 5-type weapon + global flat damage.",
-        "Eclipse": f"<orange>{{BOSS BURST (100 Glory to cast, {ecl_dur_v:.1f}s window, ~{rech_v:.0f}s recharge{vaaled_tag}):}} 3.0s grace + stepped 1s Darkness drain; ordinary 20Q grants 25% chance to retain 40% Glory.",
+        "Elemental Expression": f"<orange>{{TRIGGERED ATTACK (Ascendancy Tree Grant — {ee_q_show}% Quality, 0.25s base CD):}} Triggers Fiery Explosion / Arcing Bolt / Icy Wave on Melee Critical Hits using full 5-type weapon + global flat damage.",
+        "Eclipse": f"<orange>{{BOSS BURST (100 Glory to cast, {ecl_dur_v:.1f}s window, ~{rech_v:.0f}s recharge{vaaled_tag}):}} 3.0s grace + stepped 1s Darkness drain; ordinary 20Q grants 25% chance to retain 40% Glory"
+        + (" (Rapid Casting II cuts cast time +20%)." if bar_cfg.get("eclipse_rapid_cast") else "."),
         "Shroud": (
             f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q = +20% Shade Life, 9s base CD):}} +10 Darkness{renown_txt}; exiting Stealth refreshes Her Declaration."
             if her_decl_on
             else f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q = +20% Shade Life, 9s base CD):}} +10 Darkness per Stealth{renown_txt}."
         ),
-        "Whispers of the Damned": f"<orange>{{{whisp_prefix}{vaaled_tag}:}} Cast for +56-60% Extra Chaos from all damage on empowered strikes"
+        "Whispers of the Damned": f"<orange>{{{whisp_prefix}{vaaled_tag}:}} Cast for Extra Chaos from all damage on empowered strikes"
+        + (" (+1 Lv from Chaos Mastery)" if bar_cfg.get("whispers_chaos_mastery") else "")
         + (" (Tireless: 25% chance not to consume empowerment)." if bar_cfg["whispers_tireless"] else "."),
         "Grim Bargain": (
-            f"<orange>{{{_sp_cost(60, bar_cfg['grim_sups'])} SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 25Q):}} 3 Darkness/s on Crit and extra counted Darkness."
+            f"<orange>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 25Q):}} 3 Darkness/s on Crit and extra counted Darkness"
+            + (f" ({', '.join(grim_sups_bar)})." if len(grim_sups_bar) > 1 else ".")
             if has_dialla_grim
-            else f"<orange>{{{_sp_cost(60, bar_cfg['grim_sups'])} SPIRIT (20% Quality):}} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q)."
+            else (
+                f"<orange>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (20% Quality + Uhtred's Exodus -> +3 Lv):}} 3 Darkness/s on Crit to recharge Eclipse Glory with +3 Gem Levels (+3% counted Darkness)."
+                if "Uhtred's Exodus" in grim_sups_bar
+                else f"<orange>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (20% Quality):}} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q"
+                + (
+                    f"; {', '.join(grim_sups_bar)}"
+                    + (
+                        " — unmodeled leftover-Spirit defensive tie-filler, not credited in sim EHP/score"
+                        if any(
+                            s in ("Warm Blooded", "Vitality I", "Cool Headed", "Herbalism I", "Cannibalism I")
+                            for s in grim_sups_bar
+                        )
+                        else ""
+                    )
+                    + ")."
+                    if grim_sups_bar
+                    else ")."
+                )
+            )
         ),
-        "Herald of Ice": f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT:}} +45% Area Cold shatter bursts triggered by Shade freezes (Herald hits cannot self-freeze).",
-        "Herald of Thunder": f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT (20% Quality = 5 bolts):}} Lightning bolts strike subsequent Attack targets after killing a Shocked enemy.",
-        "Herald of Ash": f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT (20% Quality):}} Overkill fire ignite bursts on pack kills.",
-        "Ghost Dance": f"<rgb(110, 195, 255)>{{{_sp_cost(30, bar_cfg['gd_sups'], inc_eff_add=20.0)} SPIRIT (20% Quality):}} Restores Energy Shield when hit ({', '.join(bar_cfg['gd_sups'])}).",
+        "Herald of Ice": (
+            f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT ({len(bar_cfg['herald_sups'])} Supports):}} "
+            f"+45% Area Cold shatter bursts on Frozen-enemy non-Herald Attack kills ({', '.join(bar_cfg['herald_sups'])}; conditional — no gain if enemies die unfrozen, Herald hits cannot self-freeze)."
+        ),
+        "Herald of Thunder": f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT ({len(bar_cfg['herald_sups'])} Supports, 20% Quality = 5 bolts):}} Conditional Lightning bolts strike subsequent Attack targets after killing a Shocked enemy ({', '.join(bar_cfg['herald_sups'])}; no gain if enemies die unshocked).",
+        "Herald of Ash": f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT (20% Quality):}} Conditional Fire Ignite on >=20% max-life Overkill by non-Herald Attack (no instant hit damage).",
+        "Ghost Dance": (
+            f"<rgb(110, 195, 255)>{{{_sp_cost(30, bar_cfg['gd_sups'], inc_eff_add=20.0)} SPIRIT (20% Quality):}} Restores Energy Shield when hit ({', '.join(bar_cfg['gd_sups'])}"
+            + (
+                "; defensive tie-filler unmodeled in sim EHP/score"
+                if any(
+                    s in ("Warm Blooded", "Vitality I", "Cool Headed", "Herbalism I", "Cannibalism I")
+                    for s in bar_cfg["gd_sups"]
+                )
+                else ""
+            )
+            + ")."
+        ),
         "Wind Dancer": f"<green>{{{_sp_cost(30, bar_cfg['wd_sups'])} SPIRIT — {wd_cap_txt}:}} Full 30% more Evasion at 3 stages at all gem levels ({', '.join(bar_cfg['wd_sups'])}).",
         "Cloak of Darkness": f"<rgb(110, 195, 255)>{{{_sp_cost(60, ['Prolonged Duration II'])} SPIRIT:}} Darkness Guard mitigation shield.",
-        "Elemental Conflux": f"<orange>{{{_sp_cost(60, ['Prolonged Duration II'])} SPIRIT (20% Quality):}} +63-69% more damage with a randomly cycling Element (+21-23% expected Ele multiplier).",
+        "Elemental Conflux": f"<orange>{{{_sp_cost(60, conflux_sups_bar)} SPIRIT (20% Quality, {', '.join(conflux_sups_bar) or 'no supports'}):}} +63-72% more damage with a randomly cycling Element (+21-24% expected Ele multiplier).",
         "Attrition": f"<orange>{{{_sp_cost(30, [])} SPIRIT (20% Quality):}} Ramping more Hit Damage against Rare/Unique bosses plus 5% Unique Culling Strike.",
     }
     return [(sk_name, list(sk_sups), note_by_skill[sk_name]) for sk_name, sk_sups in bar_cfg["skill_entries"]]
@@ -1064,14 +1111,34 @@ def stage_description(
         has_whisp_camp = "Whispers of the Damned" in sbar_names
         has_ecl_camp = "Eclipse" in sbar_names
         has_grim_camp = "Grim Bargain" in sbar_names
+        has_bon_camp = "Blade of Night" in sbar_names
+        has_ee_camp = "Elemental Expression" in sbar_names
+        shroud_sups_camp = next((sups for sk, sups, _ in (sbar or ()) if sk == "Shroud"), [])
+        shroud_charges_camp = (
+            "2 uses w/ Second Wind II"
+            if "Second Wind II" in shroud_sups_camp
+            else ("2 uses w/ Second Wind I" if "Second Wind I" in shroud_sups_camp else "1 use")
+        )
+        bon_sups_camp = next((sups for sk, sups, _ in (sbar or ()) if sk == "Blade of Night"), [])
+        bon_mom_camp = (
+            " (finish Shroud >=2m of Blade of Night dash travel away for Momentum)"
+            if "Momentum" in bon_sups_camp
+            else ""
+        )
+        ee_camp_suf = " + Elemental Expression" if has_ee_camp else ""
+        clear_skill_camp = (
+            "Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown)"
+            if has_bon_camp
+            else "Shadow Assault (Ambush from Stealth; normal combo when Shroud is on cooldown)"
+        )
         whisp_step = " -> Whispers of the Damned" if has_whisp_camp else ""
         asc_camp_set = {str(n) for n in (asc_nodes or ())}
         asc_camp_str = " + ".join(_describe_selected_ascendancy(asc_camp_set)) if asc_camp_set else ""
         if stage == 1:
             return (
-                f"<green>{{Clear (Lv14+ equipped):}} Shroud (Lv1, Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault ({combo_camp}){her_suf}.\n"
-                f"<orange>{{Boss (Lv14+ equipped):}} Shroud (Lv1){whisp_step} -> Shadow Assault Ambush ({combo_camp}); use 0-Mana Dagger Stab if low on Mana.\n\n"
-                "<rgb(110, 195, 255)>{Pre-Lv14 Optional Substitutes:} Before Shadow Assault unlocks at Lv14, level with Dagger Stab (Lv1+) and optionally Blade of Night (Lv6-13) or Ethereal Knives (not equipped in this Lv16 snapshot). Rush Flow Like Water / Flow State & check vendors for Mana on Kill."
+                f"<green>{{Clear (Lv6+ Blade of Night):}} Shroud when ready (Lv1, Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
+                f"<orange>{{Boss (Lv14+ Shadow Assault):}} Shroud (Lv1){whisp_step} -> Shadow Assault Ambush ({combo_camp}); use 0-Mana Dagger Stab if low on Mana.\n\n"
+                "<rgb(110, 195, 255)>{Early Act 1 Unlock Progression:} Level with Dagger Stab (Lv1-5 fallback) -> switch to Blade of Night for clearing at Lv6 (Tier 3 Uncut Skill Gem) -> add Shadow Assault at Lv14 for bosses. Rush Flow Like Water / Flow State & check vendors for Mana on Kill."
             )
         if stage == 2:
             cm_ws2 = str((campaign_meta or {}).get("weapon_style") or "")
@@ -1087,40 +1154,38 @@ def stage_description(
             asc2_note = f"\n\n<rgb(110, 195, 255)>{{Note:}} Act 2 Ascendancy: {asc_camp_str}." if asc_camp_str else ""
             return (
                 "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n"
-                f"<green>{{Clear:}} Shroud (Travel dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault{her_suf}{frz_hint}.\n"
+                f"<green>{{Clear:}} Shroud when ready (Travel dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}{frz_hint}.\n"
                 f"<orange>{{Boss:}} Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}.{asc2_note}"
             )
         if stage == 3:
             return (
                 "<rgb(255, 220, 110)>{Quest:} Servi's Venom Draught -> Draught of Clarity (+25% Mana Regeneration Rate).\n\n"
-                f"<green>{{Clear:}} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault{her_suf}.\n"
+                f"<green>{{Clear:}} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
                 f"<orange>{{Boss:}} Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp} while Shroud recharges."
             )
         if stage == 4:
             ecl4_clear = " Glorious Carnage + Shroud refill Eclipse between packs." if has_ecl_camp else ""
-            w4_pre = "Whispers of the Damned -> " if has_whisp_camp else ""
             ecl4_boss = (
-                f"Empty-start / recharge: Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}. Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): {w4_pre}Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)."
+                f"Campaign boss (empty-start / recharge): {'cast Whispers off CD (if ready; does not break Stealth), ' if has_whisp_camp else ''}Shroud on CD ({shroud_charges_camp}; CD pauses in Stealth) -> Shadow Assault Ambush -> {combo_camp}. Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)."
                 if has_ecl_camp
-                else f"Shroud{whisp_step} -> Shadow Assault Ambush bursts ({combo_camp})."
+                else f"Shroud on CD ({shroud_charges_camp}; CD pauses in Stealth){whisp_step} -> Shadow Assault Ambush bursts ({combo_camp})."
             )
             asc4_note = f"\n\n<rgb(110, 195, 255)>{{Note:}} Act 4 Ascendancy: {asc_camp_str}." if asc_camp_str else ""
             return (
                 "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) or Rakiata's Lesson | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n"
-                f"<green>{{Clear:}} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault{her_suf}.{ecl4_clear}\n"
+                f"<green>{{Clear:}} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.{ecl4_clear}\n"
                 f"<orange>{{Boss:}} {ecl4_boss}{asc4_note}"
             )
         if stage == 5:
             ecl5_clear = " Glorious Carnage + Shroud refill Eclipse between packs." if has_ecl_camp else ""
-            w5_pre = "Whispers of the Damned -> " if has_whisp_camp else ""
             ecl5_boss = (
-                f"Empty-start / recharge: Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}. Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): {w5_pre}Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike so Shades echo on every Final Strike)."
+                f"Campaign boss (empty-start / recharge): {'cast Whispers off CD (if ready; does not break Stealth), ' if has_whisp_camp else ''}Shroud on CD ({shroud_charges_camp}; CD pauses in Stealth) -> Shadow Assault Ambush -> {combo_camp}. Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)."
                 if has_ecl_camp
-                else f"Shroud{whisp_step} -> Shadow Assault Ambush ({combo_camp})."
+                else f"Shroud on CD ({shroud_charges_camp}; CD pauses in Stealth){whisp_step} -> Shadow Assault Ambush ({combo_camp})."
             )
             return (
                 "<rgb(255, 220, 110)>{Quest:} Cisterns Mysterious Vial (+5% Max Life) | Blighted Crypt Gemcrust Skull (+40 Spirit).\n\n"
-                f"<green>{{Clear:}} Shroud -> Shadow Assault{her_suf}.{ecl5_clear}\n"
+                f"<green>{{Clear:}} Shroud when ready{bon_mom_camp} -> {clear_skill_camp}{her_suf}{ee_camp_suf}.{ecl5_clear}\n"
                 f"<orange>{{Boss:}} {ecl5_boss}"
             )
         asc6_str = asc_camp_str or "Invoker 6-pt Ascendancy"
@@ -1129,14 +1194,13 @@ def stage_description(
             if has_grim_camp
             else "Glorious Carnage + Shroud refill Eclipse Glory between packs (Grim Bargain joins in Early Endgame)."
         )
-        w6_pre = "Whispers of the Damned -> " if has_whisp_camp else ""
         ecl6_boss = (
-            f"Empty-start / recharge: Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}. Charged Eclipse burst (full Darkness + 100 Glory; cast Shroud first if entering with empty Darkness): {w6_pre}Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). {glory6_note}"
+            f"Campaign boss (empty-start / recharge): {'cast Whispers off CD (if ready; does not break Stealth), ' if has_whisp_camp else ''}Shroud on CD ({shroud_charges_camp}; CD pauses in Stealth) -> Shadow Assault Ambush -> {combo_camp}. Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). {glory6_note}"
             if has_ecl_camp
-            else f"Shroud{whisp_step} -> Shadow Assault ({combo_camp})."
+            else f"Shroud on CD ({shroud_charges_camp}; CD pauses in Stealth){whisp_step} -> Shadow Assault ({combo_camp})."
         )
         return (
-            f"<green>{{Clear:}} Shroud (dash + Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault{her_suf}.\n"
+            f"<green>{{Clear:}} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
             f"<orange>{{Boss:}} {ecl6_boss}\n\n"
             f"<rgb(110, 195, 255)>{{Note:}} Act 6 Ascendancy: {asc6_str}."
         )
@@ -1192,7 +1256,8 @@ def stage_description(
             if _sk_fb in v7sim.V7_SUPPORT_PROFILES:
                 sa_sups_desc = list(v7sim.V7_SUPPORT_PROFILES[_sk_fb]["supports"])
 
-    boss_rot = _boss_rotation_for_asc(asc_set, sa_supports=sa_sups_desc)
+    whisp_mode_desc = str(((res_stage or {}).get("utility_supports") or {}).get("whispers_cast_mode") or "eclipse_only")
+    boss_rot = _boss_rotation_for_asc(asc_set, sa_supports=sa_sups_desc, whispers_cast_mode=whisp_mode_desc)
     wd_cap_note = f" Cap Wind Dancer Lv{WIND_DANCER_LEVEL_CAP} ({WIND_DANCER_REQ_DEX} Dex)." if use_wd_desc else ""
     clear_extras: list[str] = []
     if herald_name_desc:
@@ -1212,9 +1277,9 @@ def stage_description(
             if "Momentum" in bon_sups_desc
             else ""
         )
-        clear_line = f"<green>{{Clear:}} Shroud (Travel dash, resets on kill when out of uses outside Stealth{bon_mom_desc}) -> Blade of Night (wide Ambush swathe + Grasp of Darkness explosions){clear_extra_str}{her_decl_suffix}.\n"
+        clear_line = f"<green>{{Clear:}} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth{bon_mom_desc}) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown){clear_extra_str}{her_decl_suffix}.\n"
     else:
-        clear_line = f"<green>{{Clear:}} Shroud (Travel dash, resets on kill when out of uses outside Stealth) -> Shadow Assault{clear_extra_str}{her_decl_suffix}.\n"
+        clear_line = f"<green>{{Clear:}} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Shadow Assault (Ambush from Stealth; normal combo when Shroud is on cooldown){clear_extra_str}{her_decl_suffix}.\n"
 
     if stage == 7:
         tr7 = (stage_transitions or {}).get(7)
@@ -1727,7 +1792,7 @@ def assert_stage_legal(
     tot_i: int,
     *,
     stage_meta: dict[int, tuple] | None = None,
-    ee_quality: int = 20,
+    ee_quality: int = 0,
     bon_quality: int = 20,
     global_inc_res_eff_pct: float = 0.0,
     utility_gem_lv_cap: int | None = None,
@@ -1763,9 +1828,11 @@ def assert_stage_legal(
         glv = max_legal_gem_lv(sk_name, char_lv, tot_s, tot_d, tot_i, cap_override=cap)
         if sk_name == "Elemental Expression":
             assert glv <= 20, f"{name}: Elemental Expression Lv{glv} > 20!"
-            q = int(ee_quality)
-            assert 0 <= q <= 20, f"{name}: Elemental Expression quality {q} outside [0, 20]!"
-            is_asc_zero_q = False
+            q = 0
+            assert int(ee_quality) == 0, (
+                f"{name}: Elemental Expression tree grant must have quality=0, got {ee_quality}!"
+            )
+            is_asc_zero_q = True
         elif sk_name == "Blade of Night" and stage >= 7:
             q = int(bon_quality)
             assert 0 <= q <= 20, f"{name}: Blade of Night quality {q} outside [0, 20]!"
@@ -1779,7 +1846,7 @@ def assert_stage_legal(
                 supports=tuple(sups),
                 level=glv,
                 quality=q,
-                enabled=not (stage == 1 and sk_name == "Blade of Night"),
+                enabled=True,
                 is_ascendancy_granted=is_asc_zero_q,
                 spirit_res_mult=res_mult,
                 spirit_inc_eff=tot_res_eff_pct,
@@ -1914,16 +1981,17 @@ def generate_pob2_xml(
     build_version: str | None = None,
 ) -> str:
     """Emit self-validated multi-stage PoB2 XML via ``core.stage_export.build_pob2_xml_with_weapon_sets``."""
-    co, cd, cr = res_chase["offense"], res_chase["defenses"], res_chase["res"]
+    co, cd, cr, cs = res_chase["offense"], res_chase["defenses"], res_chase["res"], res_chase["sustain"]
     player_stats = {
         "TotalDPS": co["sustained_boss_dps"],
         "CombinedDPS": co["ecl_burst_dps"],
         "FullDPS": co["sustained_boss_dps"],
         "Life": cd["life"],
         "EnergyShield": cd["es"],
+        "Mana": cs["mana"],
+        "ManaUnreserved": cs["mana"],
         "Evasion": cd["ev_wd3"],
         "Armour": cd.get("armour", 0),
-        "TotalEHP": cd["ehp_static"],
         "PhysicalMaximumHitTaken": cd["phys_mh_static"],
         "FireMaximumHitTaken": cd["ele_mh"],
         "ColdMaximumHitTaken": cd["ele_mh"],
@@ -1954,16 +2022,12 @@ def generate_pob2_xml(
         s = sd["stage"]
         skills_specs: list[se.PobSkillSpec] = []
         for sk_name, sups, _ in sd["sbar"]:
-            is_enabled = not (s == 1 and sk_name == "Blade of Night")
-            sk_lbl = (
-                f"{sk_name} (Lv6-13; move supports to Shadow Assault at Lv14)"
-                if (s == 1 and sk_name == "Blade of Night")
-                else sk_name
-            )
+            is_enabled = True
+            sk_lbl = sk_name
             cap = skill_level_cap(s, sk_name, utility_gem_lv_cap=sd.get("utility_gem_lv_cap"))
             glv = max_legal_gem_lv(sk_name, sd["char_lv"], *sd["attrs"], cap_override=cap)
             if sk_name == "Elemental Expression":
-                q = int(sd.get("ee_quality", 20))
+                q = 0
             elif sk_name == "Blade of Night" and s >= 7:
                 q = int(sd.get("bon_quality", 20))
             elif s < 7 or sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
@@ -2464,7 +2528,7 @@ def audit_stage_budget_from_record(
         cap_i = skill_level_cap(st_i, sk_name, utility_gem_lv_cap=kw["utility_gem_lv_cap"])
         sk_lvs[sk_name] = max_legal_gem_lv(sk_name, char_lv, *attrs, cap_override=cap_i)
         if sk_name == "Elemental Expression":
-            sk_qs[sk_name] = int(rec.get("ee_quality", 20))
+            sk_qs[sk_name] = 0
         elif sk_name == "Blade of Night":
             sk_qs[sk_name] = int(kw["bon_quality"])
         elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
@@ -2732,10 +2796,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
     res_by_stage: dict[int, dict] = {}
     for st_i, tier_k, preset_k, sup_k, r_opt in tier_cfg:
         ee_prof_k = _resolve_ee_profile(r_opt)
-        ee_q_raw = r_opt.get("ee_quality")
-        if ee_q_raw is None:
-            ee_q_raw = (r_opt.get("offense") or {}).get("ee_quality", 20)
-        ee_q_val = int(ee_q_raw)
+        ee_q_val = 0
         asc_ovr_k = _resolve_asc_overrides(r_opt, preset_k)
         kw = stage_kwargs[st_i]
         rr = v7sim.eval_v7_build(
@@ -2827,7 +2888,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             asc_nodes = list(res_by_stage[s]["asc_nodes"])
             asc_ok, asc_err = v7sim.validate_ascendancy_tree(asc_nodes, max_points=8)
             assert asc_ok, f"Stage {s} illegal ascendancy: {asc_err}"
-            ee_q_stage = int(res_by_stage[s]["offense"].get("ee_quality", 20))
+            ee_q_stage = 0
             s_cmeta = None
             s_citems = None
             s_cflask = None
@@ -2943,7 +3004,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             cap_i = skill_level_cap(st_i, sk_name, utility_gem_lv_cap=sd_i.get("utility_gem_lv_cap"))
             sk_levels[sk_name] = max_legal_gem_lv(sk_name, sd_i["char_lv"], *sd_i["attrs"], cap_override=cap_i)
             if sk_name == "Elemental Expression":
-                sk_quals[sk_name] = int(sd_i.get("ee_quality", 20))
+                sk_quals[sk_name] = 0
             elif sk_name == "Blade of Night":
                 sk_quals[sk_name] = int(sd_i.get("bon_quality", 20))
             elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
@@ -3018,6 +3079,27 @@ def compute_stage_transitions(stages_data: list[dict]) -> dict[int, dict[str, in
     return stage_transitions
 
 
+def verified_share_xml(xml_text: str, results_doc: dict, *, upload: bool) -> str:
+    """Populate the active Chase display cache from the same PoB measurement used for release."""
+    measured = ehp_gate.verify_export_pob_ehp_gate(xml_text, results_doc=results_doc, upload=upload)
+    root = ET.fromstring(xml_text)
+    build = root.find("Build")
+    skills = root.find("Skills")
+    if build is None or skills is None or skills.get("activeSkillSet") != "10":
+        raise ValueError("Expected the Invoker export to open on Chase")
+    head, sep, tail = xml_text.partition("</Build>")
+    if not sep:
+        raise ValueError("Missing </Build> closing tag in Invoker PoB2 XML")
+    head = re.sub(r'[ \t]*<PlayerStat\s+stat="TotalEHP"\s+value="[^"]*"\s*/>\r?\n?', "", head)
+    head = head.removesuffix("  ")
+    if head and not head.endswith("\n"):
+        head += "\n"
+    published = f'{head}    <PlayerStat stat="TotalEHP" value="{measured["chase"]}" />\n  </Build>{tail}'
+    if ehp_gate.compute_xml_gameplay_hash(published) != ehp_gate.compute_xml_gameplay_hash(xml_text):
+        raise ValueError("Updating the EHP display changed verified gameplay data")
+    return published
+
+
 def main() -> None:
     pack = assemble_invoker_pack()
     build_ver = pack["build_ver"]
@@ -3035,7 +3117,7 @@ def main() -> None:
     upload = "--no-upload" not in sys.argv
     # Hard raw headless PoB2 TotalEHP gate BEFORE live publish (Late >= 12000, Chase > 15000 unrounded;
     # offline CI without PoB validates exact gameplay-content-bound raw PoB2 verification record).
-    ehp_gate.verify_export_pob_ehp_gate(xml_text, results_doc=res_all, upload=upload)
+    xml_text = verified_share_xml(xml_text, res_all, upload=upload)
 
     sync_res = se.sync_pob_links_and_manifest(
         xml_text,

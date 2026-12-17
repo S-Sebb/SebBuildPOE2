@@ -173,7 +173,9 @@ def test_invoker_pack_schema_topology_and_legality():
                 uid = sup["id"]
                 if "Dialla" in uid:
                     continue
-                assert id_to_sup_name[uid] in stxt, f"Illegal support {uid} on {sid} in {fn}"
+                assert id_to_sup_name[uid].replace("'", "") in stxt.replace("'", ""), (
+                    f"Illegal support {uid} on {sid} in {fn}"
+                )
 
     from sebbuild_poe2.invoker import sim_base as v10
 

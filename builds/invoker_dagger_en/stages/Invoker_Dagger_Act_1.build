@@ -1,17 +1,10 @@
 {
   "name": "Invoker Dagger Act 1",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2e6e6",
-  "description": "<green>{Clear (Lv14+ equipped):} Shroud (Lv1, Stealth; resets on kill when out of uses outside Stealth) -> Shadow Assault (3-strike combos (2 normal + 1 Final Strike)) + Herald of Ash.\n<orange>{Boss (Lv14+ equipped):} Shroud (Lv1) -> Shadow Assault Ambush (3-strike combos (2 normal + 1 Final Strike)); use 0-Mana Dagger Stab if low on Mana.\n\n<rgb(110, 195, 255)>{Pre-Lv14 Optional Substitutes:} Before Shadow Assault unlocks at Lv14, level with Dagger Stab (Lv1+) and optionally Blade of Night (Lv6-13) or Ethereal Knives (not equipped in this Lv16 snapshot). Rush Flow Like Water / Flow State & check vendors for Mana on Kill.",
+  "link": "https://poe.ninja/poe2/pob/2e9b9",
+  "description": "<green>{Clear (Lv6+ Blade of Night):} Shroud when ready (Lv1, Stealth; resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown).\n<orange>{Boss (Lv14+ Shadow Assault):} Shroud (Lv1) -> Shadow Assault Ambush (3-strike combos (2 normal + 1 Final Strike)); use 0-Mana Dagger Stab if low on Mana.\n\n<rgb(110, 195, 255)>{Early Act 1 Unlock Progression:} Level with Dagger Stab (Lv1-5 fallback) -> switch to Blade of Night for clearing at Lv6 (Tier 3 Uncut Skill Gem) -> add Shadow Assault at Lv14 for bosses. Rush Flow Like Water / Flow State & check vendors for Mana on Kill.",
   "ascendancy": "Monk2",
   "passives": [
-    {
-      "id": "area_attacks58",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
     {
       "id": "area_attacks44",
       "level_interval": [
@@ -25,7 +18,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed25",
@@ -40,7 +33,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -48,7 +41,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence4",
@@ -56,7 +49,14 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "attack_speed30",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack42",
@@ -73,7 +73,7 @@
       ]
     },
     {
-      "id": "area_attacks48",
+      "id": "attack24",
       "level_interval": [
         1,
         100
@@ -94,14 +94,14 @@
       ]
     },
     {
-      "id": "area_attacks47",
+      "id": "shadow_monk_notable1",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "shadow_monk_notable1",
+      "id": "attack_speed5",
       "level_interval": [
         1,
         100
@@ -120,7 +120,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence3",
@@ -136,7 +136,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence10",
@@ -144,7 +144,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     }
   ],
   "skills": [
@@ -154,7 +154,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{0-MANA FILLER (Lv1+):} Dual-wield basic attack \u2014 hold on stragglers and bosses if saving Mana.",
+      "additional_text": "<orange>{LV1-5 FALLBACK & 0-MANA FILLER (Lv1+):} Use before Blade of Night unlocks at Lv6 (Tier 3 Uncut Gem), and hold on stragglers/bosses if saving Mana.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempo",
@@ -173,12 +173,36 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gems/SkillGemBladeOfNight",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{AREA CLEAR (Lv6+ unlock; Lv1-5 fallback: Dagger Stab):} Cold Attunement + Elemental Armament I \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
       "id": "Metadata/Items/Gem/SkillGemShadowAssault",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Act 1):} Cold Attunement + Efficiency I.",
+      "additional_text": "<orange>{BOSS SKILL (Lv14+):} Cold Attunement + Efficiency I \u2014 dedicated single-target boss & Shade Dash skill.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
@@ -221,15 +245,15 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
+      "id": "Metadata/Items/Gem/SkillGemWindDancer",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{30 SPIRIT:} Pack clear detonation (Herald of Ash).",
+      "additional_text": "<green>{30 SPIRIT:} Up to 30% more Evasion at 3 stages.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "id": "Metadata/Items/Gems/SupportGemPin",
           "level_interval": [
             1,
             100
@@ -247,7 +271,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN HAND (Physical) (Act 1 \u2014 Skinning Knife, ilvl 16):} 55% increased Physical Damage; Adds 5 to 9 Physical Damage; 8% increased Attack Speed | Implicit: Gain 10 Life per enemy killed. Optional pre-Lv14 progression: Glass Shanks (Lv1) -> Crone Knife (Lv5) -> Simple Dagger (Lv10)."
+      "additional_text": "<orange>{MAIN HAND (Physical) (Act 1 \u2014 Simple Dagger, ilvl 16):} 55% increased Physical Damage; Adds 5 to 9 Physical Damage; 8% increased Attack Speed. Optional pre-Lv14 progression: Glass Shanks (Lv1) -> Crone Knife (Lv5) -> Simple Dagger (Lv10)."
     },
     {
       "inventory_id": "Weapon1",
@@ -257,7 +281,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{OFF HAND (Physical) (Act 1 \u2014 Skinning Knife, ilvl 16):} 55% increased Physical Damage; Adds 5 to 9 Physical Damage; 8% increased Attack Speed | Implicit: Gain 10 Life per enemy killed."
+      "additional_text": "<orange>{OFF HAND (Physical) (Act 1 \u2014 Simple Dagger, ilvl 16):} 55% increased Physical Damage; Adds 5 to 9 Physical Damage; 8% increased Attack Speed."
     },
     {
       "inventory_id": "BodyArmour1",

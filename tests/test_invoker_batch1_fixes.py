@@ -510,16 +510,23 @@ def test_chase_unbound_avatar_xml_sim_and_tooltip_aligned():
 
     root = _load_invoker_xml()
     chase_ss = root.find("Skills").findall("SkillSet")[9]
-    unb_gem = next(
-        g for sk in chase_ss.findall("Skill") for g in sk.findall("Gem") if g.attrib["nameSpec"] == "Unbound Avatar"
+    # Published Chase uses Elemental Expression (Tree:52448, 0Q) and excludes Unbound Avatar per user policy.
+    assert not any(
+        g.attrib.get("nameSpec") == "Unbound Avatar" for sk in chase_ss.findall("Skill") for g in sk.findall("Gem")
     )
-    assert unb_gem.attrib["level"] == "20"
-    assert unb_gem.attrib["quality"] == "0"
+    ee_gem = next(
+        g
+        for sk in chase_ss.findall("Skill")
+        for g in sk.findall("Gem")
+        if g.attrib["nameSpec"] == "Elemental Expression"
+    )
+    assert ee_gem.attrib["level"] == "20"
+    assert ee_gem.attrib["quality"] == "0"
 
     chase_build = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Chase.build").read_text())
-    unb_skill = next(s for s in chase_build["skills"] if "UnboundAvatar" in s["id"])
-    assert "13.37s" in unb_skill["additional_text"]
-    assert "13.50s" not in unb_skill["additional_text"]
+    assert not any("UnboundAvatar" in s["id"] for s in chase_build["skills"])
+    ee_skill = next(s for s in chase_build["skills"] if "ElementalExpression" in s["id"])
+    assert "0% Quality" in ee_skill["additional_text"]
 
 
 # ---------------------------------------------------------------------------
