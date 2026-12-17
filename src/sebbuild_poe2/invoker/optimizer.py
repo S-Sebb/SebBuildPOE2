@@ -377,6 +377,12 @@ def passes_flashy_herald_gate(res: dict | None) -> bool:
     # Multiple blasts hitting the same pack cannot substitute for a reliable trigger.
     covered = int(res.get("clear_packs_with_herald_damage", 0)) == 8
     covered_2x = res.get("clear_2x_sustained", False) and int(res.get("clear_2x_packs_with_herald_damage", 0)) == 8
+    if hm in ("ash", "thunder"):
+        # Doubled life can prevent overkill. Require real secondary damage
+        # in both layouts, even if isolated rares need Shadow Assault.
+        fallback = res.get("alternate_clear_2x") or {}
+        if not fallback.get("mana_sustained") or fallback.get("packs_with_grasp_or_herald") != 8:
+            return False
     if hm == "ice":
         if int(res.get("clear_freeze_margin_packs", 0)) < 8 or not _passes_ice_stress(res, 8):
             return False
@@ -434,6 +440,10 @@ def passes_campaign_flashy_herald_gate(res: dict | None, *, require_herald: bool
         return not require_herald and res.get("tough_packs_with_grasp_damage", 0) == 4
     if hm == "ice" and (res.get("tough_freeze_margin_packs", 0) < 4 or not _passes_ice_stress(res, 4)):
         return False
+    if hm in ("ash", "thunder"):
+        doubled = res.get("tough_pack_2x_herald_events") or {}
+        if not doubled.get("sustained") or doubled.get("packs_with_grasp_or_herald") != 4:
+            return False
     tough_ev = res.get("tough_pack_herald_events") or {}
     event = {"ice": "damaging_ice_explosions", "ash": "damaging_ash_explosions", "thunder": "thunder_bolts"}.get(hm)
     return bool(event and tough_ev.get(event, 0) >= 8 and tough_ev.get("packs_with_herald_damage", 0) >= 3)

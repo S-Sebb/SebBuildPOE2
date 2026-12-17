@@ -3556,6 +3556,11 @@ def test_exported_invoker_clear_survives_freeze_threshold_stress():
             )
             assert result["boss_dps"] > control["boss_dps"]
             assert result["clear_dps"] == control["clear_dps"]
+        if rec["herald_mode"] in ("ash", "thunder"):
+            alternate = result["tough_pack_2x_herald_events"]
+            assert alternate["sustained"] and alternate["packs_with_grasp_or_herald"] == 4
+            missing = dict(alternate, packs_with_grasp_or_herald=3)
+            assert not opt.passes_campaign_flashy_herald_gate(dict(result, tough_pack_2x_herald_events=missing))
         if rec["herald_mode"] == "ice":
             assert result["tough_freeze_margin_packs"] == 4
             for key in ("hp1_threshold2", "hp2_threshold2", "hp3_threshold3"):
@@ -3568,6 +3573,11 @@ def test_exported_invoker_clear_survives_freeze_threshold_stress():
         audit = inv_b.audit_stage_budget_from_record(tier, pack[tier], travel_map=maps[i], res_stage=result)
         assert audit["passes_whole_build_budget_gate"]
         assert audit["modeled_total_div"] == pytest.approx(result["jewel_eval"]["total_price_div"])
+        if result["herald_mode"] in ("ash", "thunder"):
+            alternate = result["alternate_clear_2x"]
+            assert alternate["mana_sustained"] and alternate["packs_with_grasp_or_herald"] == 8
+            missing = dict(alternate, packs_with_grasp_or_herald=7)
+            assert not opt.passes_flashy_herald_gate(dict(result, alternate_clear_2x=missing))
         if result["herald_mode"] == "ice":
             assert result["clear_freeze_margin_packs"] == 8
             ambush = result["freeze_profile"]["ambush"]
@@ -3668,10 +3678,17 @@ def test_campaign_ring_search_recovers_sustain_and_improves_mana_floor():
     assert after["boss_leech_mps"] > 0
     assert before["steady_no_flask_oom"] > 0
     assert after["clear_oom_events"] == after["clear_tough_pack_oom"] == 0
-    # The optimizer compares the limiting mana floor across both timelines.
-    assert min(after["boss_min_mana_pct"], after["clear_min_mana_pct"]) > min(
-        before["boss_min_mana_pct"], before["clear_min_mana_pct"]
-    )
+    # A larger flask-assisted minimum cannot compensate for missed casts
+    # without flasks. Compare mana floors only among qualifying ties.
+    selected = pack["campaign_stage_meta"]["2"]
+    tied = {}
+    for profile in passive_search._campaign_ring_profiles(2, selected):
+        trial = opt.replay_campaign_clear(2, dict(selected, accessory_profile=profile), nodes, travel, lesson)
+        if trial and trial["score"] == after["score"]:
+            tied[profile] = min(trial["boss_min_mana_pct"], trial["clear_min_mana_pct"])
+    assert "flat_ele_dmg" not in tied
+    assert tied[selected["accessory_profile"]] == max(tied.values())
+    assert min(after["boss_min_mana_pct"], after["clear_min_mana_pct"]) == max(tied.values())
 
 
 def test_early_travel_uses_fresh_points_before_campaign_refunds():
@@ -3693,3 +3710,17 @@ def test_early_travel_uses_fresh_points_before_campaign_refunds():
         ascendancy = set(previous["asc_nodes"]) - set(current["asc_nodes"])
         assert len(removed) + len(ascendancy) + flips <= 10
         assert new == current["travel_map"]
+
+
+def test_campaign_ascendancies_are_rechecked_on_exported_links():
+    """A branch that beat Sunder before settling gear can lose on the final links."""
+    from sebbuild_poe2.invoker import passive_search
+
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    result = passive_search.refine_campaign_ascendancies(pack, workers=1)
+    assert result["feasible_paths"] > 1
+    assert not result["accepted"], result
+    assert not result.get("rejected"), result
+    for stage in range(2, 7):
+        prior = pack["campaign_stage_meta"][str(stage - 1)]["asc_nodes"]
+        assert set(prior) <= set(pack["campaign_stage_meta"][str(stage)]["asc_nodes"])

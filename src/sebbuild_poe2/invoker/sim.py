@@ -8294,6 +8294,7 @@ def eval_v7_build(
     herald_packs_2x = 0
     damaging_ice_2x = 0
     damaging_ash_2x = 0
+    alternate_clear_2x = {}
     if freeze_profile.get("ambush"):
         amb = freeze_profile["ambush"]
         # Use the weakest observed Ambush on either layout. No Ice Bite credit.
@@ -8339,12 +8340,7 @@ def eval_v7_build(
                 damaging_ice_2x = stats["damaging_ice_explosions"]
             if not detailed and (not stats["sustained"] or stats["packs_with_non_rare_shatter"] < 8):
                 break
-    elif (
-        eff_herald_mode == "ash"
-        and avg_swings_per_pack <= 1.05
-        and (ash_explosions < 16 or herald_packs < 8)
-        and ash_overkills >= 16
-    ):
+    elif eff_herald_mode in ("ash", "thunder"):
         probes = tuple(
             _run_pack_ttk_clear_sim(layout, record_shared_ledgers=False, hp_scale=2.0, freeze_threshold_scale=2.0)
             for layout in (1.0, 1.45)
@@ -8352,6 +8348,15 @@ def eval_v7_build(
         herald_2x_sustained = all(pk["sustain_ok"] and pk["packs_cleared_frac"] == 1.0 for pk in probes)
         herald_packs_2x = sum(pk["ice_events"]["packs_with_herald_damage"] for pk in probes)
         damaging_ash_2x = sum(pk["ice_events"]["damaging_ash_explosions"] for pk in probes)
+        # Ash needs overkill. Count Grasp separately when doubled health
+        # removes it. A pack can take secondary damage and still have a rare left.
+        alternate_clear_2x = {
+            "packs_with_grasp_or_herald": sum(pk["packs_with_secondary_damage"] for pk in probes),
+            "packs_cleared": sum(round(4 * pk["packs_cleared_frac"]) for pk in probes),
+            "mana_sustained": all(pk["sustain_ok"] for pk in probes),
+            "white_killed_frac": sum(pk["white_killed_frac"] for pk in probes) / 2,
+            "magic_killed_frac": sum(pk["magic_killed_frac"] for pk in probes) / 2,
+        }
     if ambush_trials:
         if (
             ambush_trials < 2
@@ -8399,6 +8404,7 @@ def eval_v7_build(
             "freeze_stress": freeze_stress,
             "clear_freeze_margin_packs": freeze_margin_packs,
             "clear_2x_sustained": herald_2x_sustained,
+            "alternate_clear_2x": alternate_clear_2x,
             "clear_packs_with_herald_damage": herald_packs,
             "clear_2x_packs_with_herald_damage": herald_packs_2x,
             "clear_shatters": ice_shatters,
@@ -8541,6 +8547,7 @@ def eval_v7_build(
         "freeze_stress": freeze_stress,
         "clear_freeze_margin_packs": freeze_margin_packs,
         "clear_2x_sustained": herald_2x_sustained,
+        "alternate_clear_2x": alternate_clear_2x,
         "clear_packs_with_herald_damage": herald_packs,
         "clear_2x_packs_with_herald_damage": herald_packs_2x,
         "clear_shatters": ice_shatters,
@@ -9087,7 +9094,6 @@ _CAMP_WHISPERS_EXTRA_CHAOS_PCT: dict[int, float] = {
 }  # `Whispers_of_the_Damned.txt:59-135`
 _CAMP_ECLIPSE_MANA: dict[int, float] = {13: 65.0, 14: 71.0, 15: 77.0}
 _CAMP_ECLIPSE_DRAIN_BASE: dict[int, float] = {13: 8.0, 14: 7.9, 15: 7.8}  # `Eclipse.txt:65,71,77`
-_CAMP_EE_MANA: dict[int, float] = {5: 7.0, 8: 11.0, 11: 15.0, 12: 17.0, 13: 19.0, 14: 21.0, 15: 23.0}
 
 # Full Tier-legal Shadow Assault support pool per Act for independent single-support swap probing
 CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
@@ -10139,15 +10145,16 @@ def eval_campaign_stage_build(
         if has_eclipse
         else 0.0
     )
-    ee_base_cost = _CAMP_EE_MANA.get(sa_lv, 17.0)
+    ee_links = next((links for name, links, *_ in bar_cfg["skill_entries"] if name == "Elemental Expression"), ())
+    ee_cd_s = mech.server_tick_cooldown(0.25 / max(0.2, 1.0 + agg["cdr"] / 100.0))
     ee_cost = (
         max(
             1.0,
             _pob2_staged_mana_cost(
-                ee_base_cost,
-                1.20 if stage_num >= 2 else 1.0,
+                v10.EE_MANA[sa_lv],
+                1.20 if "Elemental Armament II" in ee_links else 1.0,
                 inc_pct=agg["mana_cost_inc"],
-                more_cost_mult=(0.60 if stage_num >= 4 else 0.70),
+                more_cost_mult=(0.60 if "Efficiency II" in ee_links else 0.70 if "Efficiency I" in ee_links else 1.0),
                 cost_eff_pct=cost_eff_tot,
             ),
         )
@@ -10405,8 +10412,16 @@ def eval_campaign_stage_build(
         _single_hit_cache[ck] = res_h
         return res_h
 
-    # Elemental Expression campaign trigger hit (1.0 attack: 100% phys->ele, avg 85-265% base at Lv1-20)
-    ee_ad = 0.85 + (sa_lv - 1) * (1.80 / 19.0)
+    # Elemental_Expression.txt:70-81, 172-270. All three attacks convert
+    # physical damage to elemental, so both linked multipliers apply to it.
+    ee_ad = 0.0
+    if use_ee:
+        fire, cold, lightning = v10.EE_AD[sa_lv]
+        ee_ad = (fire * tot_str + cold * tot_int + lightning * tot_dex) / max(1, tot_str + tot_int + tot_dex)
+        if "Elemental Armament II" in ee_links:  # Elemental_Armament_II.txt:14
+            ee_ad *= 1.25
+        if "Elemental Focus" in ee_links:  # Elemental_Focus.txt:55-60
+            ee_ad *= 1.25
 
     def _compute_ee_hit(
         *, boss: bool = False, unb_on: bool, hit_ch: float, ce: mech.CritExpectation, mon_res: float
@@ -10436,8 +10451,7 @@ def eval_campaign_stage_build(
             )
             / 100.0,
         )
-        ee_m = (1.25 if stage_num >= 2 else 1.0) * (1.50 if unb_on else 1.0)
-        d_nc = (avg_p + avg_e) * inc_e * ee_ad * ee_m
+        d_nc = (avg_p + avg_e) * inc_e * ee_ad * (1.50 if unb_on else 1.0)
         rm_nc = 1.0 - mech.effective_penetration_res(mon_res, agg.get("pen_ele", 0.0) / 100.0)
         rm_cr = 1.0 - mech.effective_penetration_res(0.0 if use_sunder else mon_res, agg.get("pen_ele", 0.0) / 100.0)
         p_c = ce.effective_crit_chance
@@ -10785,7 +10799,7 @@ def eval_campaign_stage_build(
                             b_dmg += p_any_crit * _compute_ee_hit(
                                 boss=True, unb_on=unb_on, hit_ch=hit_ch_boss, ce=ce_ee_boss, mon_res=mon_res_boss
                             )
-                            ee_ready = t_b + 0.25
+                            ee_ready = t_b + ee_cd_s
                         else:
                             b_oom += 1
                             b_failed["elemental_expression"] += 1
@@ -11334,6 +11348,7 @@ def eval_campaign_stage_build(
         prev_rem_p = 0
         earned_grasps_p = 0
         grasp_packs = 0
+        secondary_packs = 0
         packs_failed_p = 0
         hot_bolts_p = 0
         # Persist Shroud uses, cooldown, and Stealth state across packs & travel (`Shroud.txt:13,24-25`, `Keywords.txt:7317-7329`)
@@ -11676,7 +11691,7 @@ def eval_campaign_stage_build(
                                     min_m_p = min(min_m_p, m_p)
                                     spend_p += ee_cost * p_cr_p
                                     paid_p["ee_clear"] += 1
-                                    ee_ready_p = t_p + 0.25
+                                    ee_ready_p = t_p + ee_cd_s
                                     for e in enemies:
                                         if (
                                             e["hp"] > 1e-9
@@ -11800,7 +11815,7 @@ def eval_campaign_stage_build(
                                     min_m_p = min(min_m_p, m_p)
                                     spend_p += ee_cost * p_cr_p
                                     paid_p["ee_clear"] += 1
-                                    ee_ready_p = t_p + 0.25
+                                    ee_ready_p = t_p + ee_cd_s
                                     for e in enemies:
                                         if (
                                             e["hp"] > 1e-9
@@ -11841,6 +11856,7 @@ def eval_campaign_stage_build(
                 )
             )
             grasp_packs += int(any(e.get("grasp_damaged") for e in enemies))
+            secondary_packs += int(any(e.get("grasp_damaged") or e.get("herald_damaged") for e in enemies))
             prev_rem_p = pack_remnants
             if any(e["hp"] > 1e-6 for e in enemies):
                 packs_failed_p += 1
@@ -11856,6 +11872,7 @@ def eval_campaign_stage_build(
             "failed": dict(failed_p),
             "earned_grasps": earned_grasps_p,
             "grasp_packs": grasp_packs,
+            "secondary_packs": secondary_packs,
             "packs_failed": packs_failed_p,
             "shroud_casts": int(paid_p.get("shroud_clear", 0)),
             "shroud_resets": shroud_resets_p,
@@ -11895,6 +11912,15 @@ def eval_campaign_stage_build(
             freeze_stress[f"hp{hp}_threshold{threshold}"] = stats
             if hp == 1 and threshold == 2:
                 margin_packs = stats["packs_with_non_rare_shatter"]
+    double_pack = {}
+    if eff_herald in ("ash", "thunder"):
+        probe = _run_camp_pack_sim(_CAMP_TOUGH_PACK_TEMPLATE, 4, 60, hp_scale=2, freeze_threshold_scale=2)
+        double_pack = dict(
+            probe["herald_events"],
+            sustained=not probe["packs_failed"] and not probe["oom"],
+            packs_with_grasp_damage=probe["grasp_packs"],
+            packs_with_grasp_or_herald=probe["secondary_packs"],
+        )
     tp_t = float(tp_res["time_s"])
     clear_tough_pack_dps = float(tp_res["dps"])
     tp_oom = int(tp_res["oom"])
@@ -12059,6 +12085,7 @@ def eval_campaign_stage_build(
         "clear_thunder_bolts": int(cl_res["herald_events"]["thunder_bolts"]),
         "clear_herald_events": dict(cl_res["herald_events"]),
         "tough_pack_herald_events": dict(tp_res["herald_events"]),
+        "tough_pack_2x_herald_events": double_pack,
         "freeze_profile": freeze_profile,
         "freeze_stress": freeze_stress,
         "tough_freeze_margin_packs": margin_packs,

@@ -1182,6 +1182,8 @@ def stage_description(
         whisp_step = " -> Whispers of the Damned" if has_whisp_camp else ""
         asc_camp_set = {str(n) for n in (asc_nodes or ())}
         asc_camp_str = " + ".join(_describe_selected_ascendancy(asc_camp_set)) if asc_camp_set else ""
+        if "12876" in asc_camp_set:  # Meditate.txt:60-73
+            ee_camp_suf += ". Channel Meditate before combat or between packs for Energy Shield overflow. Taking damage interrupts it"
         if stage == 1:
             return (
                 f"<green>{{Clear (Lv6+ Blade of Night):}} Shroud when ready (Lv1, Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"

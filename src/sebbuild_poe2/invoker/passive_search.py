@@ -621,6 +621,13 @@ def _campaign_groups(stage, row, key):
     return groups
 
 
+def _pack_tiebreak(result):
+    """Compare equally fast clears against mixed packs and increased monster life."""
+    probe = result.get("tough_pack_2x_herald_events") or result.get("freeze_stress", {}).get("hp2_threshold2", {})
+    coverage = probe.get("packs_with_herald_damage", 0) if probe.get("sustained") else 0
+    return result["clear_tough_pack_dps"], coverage, result["clear_min_mana_pct"]
+
+
 def _campaign_link_probe(job):
     stage, row, nodes, tmap, lesson, key, links, partners, _ = job
     boss = key == "sa_supports"
@@ -642,7 +649,7 @@ def _campaign_link_probe(job):
                 or r["clear_packs_failed"]
                 or r["clear_tough_pack_failed"]
             ) and optimizer.passes_campaign_flashy_herald_gate(r, require_herald=stage >= 3)
-        return (r["score"], 0 if boss else r["clear_tough_pack_dps"]) if ok else None
+        return (r["score"], () if boss else _pack_tiebreak(r)) if ok else None
     return None
 
 
@@ -747,6 +754,9 @@ def search_joint_campaign_links(pack: dict, *, workers: int = 4, stages: tuple[i
         # One-shot pack clears can tie on the main score while leaving a
         # large difference against a rare. Keep the boss links, sustain and
         # travel fixed and compare tied Blade groups on the tougher packs.
+        # Hold the original mana floor fixed. Updating the floor after
+        # each tie makes the winner depend on the order of the candidates.
+        mana_floor = min(winner["boss_min_mana_pct"], winner["clear_min_mana_pct"])
         for score, trial in candidates:
             if (
                 score != winner["score"]
@@ -759,8 +769,8 @@ def search_joint_campaign_links(pack: dict, *, workers: int = 4, stages: tuple[i
             if (
                 result
                 and result["score"] == score
-                and result["clear_tough_pack_dps"] > winner["clear_tough_pack_dps"]
-                and result["clear_min_mana_pct"] >= winner["clear_min_mana_pct"]
+                and _pack_tiebreak(result) > _pack_tiebreak(winner)
+                and min(result["boss_min_mana_pct"], result["clear_min_mana_pct"]) >= mana_floor
                 and result["clear_dps"] >= winner["clear_dps"]
             ):
                 proposed = dict(pack, campaign_stage_meta={**meta, str(stage): trial})
@@ -1336,6 +1346,75 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
     refine_campaign_progression(pack, workers=workers)
 
 
+def _campaign_ascendancies(points: int):
+    """Keep distinct connector choices since they can have different refund costs."""
+    if not points:
+        yield frozenset()
+        return
+    root = "9994"
+    asc_id = graph.RAW_NODES[root]["ascendancyId"]
+    domain = {i for i, node in graph.RAW_NODES.items() if node.get("ascendancyId") == asc_id}
+    domain.discard("64031")  # Same no-Unbound policy as the initial campaign search.
+    adj = {i: set(graph.RAW_NODES[i].get("in", ())) | set(graph.RAW_NODES[i].get("out", ())) for i in domain}
+    # Only the size of the seed is relevant for unbounded connected enumeration.
+    seed = sorted(domain - {root}, key=int)[:points]
+    for nodes in trees.connected_allocations(root, adj, seed, domain):
+        yield nodes | {root}
+
+
+def refine_campaign_ascendancies(pack: dict, *, workers: int = 4) -> dict:
+    """Revisit the entire ascendancy chain on settled gear, links and normal passives."""
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    rows = pack["campaign_stage_meta"]
+    early = pack["early"]
+    campaign = pack["campaign_nodes"]
+    refunds = len(set(campaign["6"]) - set(early["nodes"]))
+    refunds += sum(maps[6][i] != maps[7][i] for i in maps[6].keys() & maps[7].keys())
+    layers, scores, stats = [], [], []
+    with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as executor:
+        for stage in range(1, 7):
+            key = str(stage)
+            row = rows[key]
+            current = frozenset(row["asc_nodes"])
+            points = sim.CAMPAIGN_STAGE_CONFIG[stage]["asc_points"]
+            options = [
+                nodes
+                for nodes in dict.fromkeys(chain((current,), _campaign_ascendancies(points)))
+                if (not layers or any(prev <= nodes for prev in layers[-1]))
+                and (stage != 6 or refunds + len(nodes - set(early["asc_nodes"])) <= 10)
+            ]
+            jobs = [
+                (stage, dict(row, asc_nodes=sorted(asc, key=int)), campaign[key], maps[stage], early["karui_lesson"])
+                for asc in options
+            ]
+            values = executor.map(_replay, jobs, chunksize=2) if executor else map(_replay, jobs)
+            passed = {a: s for a, s in zip(options, values, strict=True) if s is not None}
+            if current not in passed:
+                raise ValueError(f"Act {stage} failed ascendancy baseline replay")
+            layers.append(list(passed))
+            scores.append(list(passed.values()))
+            stats.append({"tested": len(options), "qualified": len(passed)})
+    path = trees.best_progression(scores, lambda k, a, b: layers[k - 1][a] <= layers[k][b])
+    evidence = {"stages": stats, "feasible_paths": path.feasible_paths, "accepted": False}
+    if not any(path.indices):
+        return evidence
+    trial = {
+        str(i): dict(rows[str(i)], asc_nodes=sorted(layers[i - 1][idx], key=int))
+        for i, idx in enumerate(path.indices, 1)
+    }
+    _, before = search_progression(pack, workers=workers, active_stages=(), travel_maps=maps)
+    try:
+        _, after = search_progression(dict(pack, campaign_stage_meta=trial), workers=workers, active_stages=())
+    except (AssertionError, ValueError) as exc:
+        evidence["rejected"] = str(exc)
+        return evidence
+    evidence.update(before=before["score"], after=after["score"])
+    if after["score"] > before["score"]:
+        rows.update(trial)
+        evidence["accepted"] = True
+    return evidence
+
+
 def _campaign_exit_routes(current, retiring, prior, row):
     """Replace a branch refunded at Early, optionally paying with two more leaves."""
     root = graph.START_ID
@@ -1373,12 +1452,16 @@ def _campaign_exit_routes(current, retiring, prior, row):
             yield frozenset(joined - cut)
 
 
-def refine_exit_branches(pack: dict, *, workers: int = 4) -> dict:
+def refine_exit_branches(pack: dict, *, workers: int = 4, extend: bool = False) -> dict:
     """Compete temporary campaign branches, including partial Act 3 paths into Act 4."""
     base = {int(k): frozenset(v) for k, v in pack["campaign_nodes"].items()}
     early = pack["early"]
     retiring = base[6] - set(early["nodes"]) - base[2] - graph.JEWEL_NODES
-    if not retiring:
+    if extend:
+        # Attach one- and two-point routes paid for by leaf cuts, without
+        # first stripping the temporary branch that earned its place.
+        retiring = frozenset()
+    elif not retiring:
         return {"retiring": []}
     rows = pack["campaign_stage_meta"]
     lesson = early["karui_lesson"]
@@ -1389,7 +1472,7 @@ def refine_exit_branches(pack: dict, *, workers: int = 4) -> dict:
 
     def proposals(stage):
         yield base[stage]
-        if stage == 3:
+        if stage == 3 and not extend:
             required = base[2] | (base[3] & graph.JEWEL_NODES)
             for parent in layers[4]:
                 yield from trees.connected_allocations(graph.START_ID, graph.ADJ, base[3], parent, required=required)
@@ -1472,18 +1555,24 @@ def refine_campaign_accessories(pack: dict, *, workers: int = 4, finalists: int 
     rows = pack["campaign_stage_meta"]
     _, baseline = search_progression(pack, workers=workers, active_stages=())
     with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as executor:
-        for stage in range(5, 0, -1):
+        for stage in range(6, 0, -1):
             campaign = {int(k): v for k, v in pack["campaign_nodes"].items()}
             key = str(stage)
             row = rows[key]
             nodes = campaign[stage]
             sockets = set(nodes) & graph.JEWEL_NODES
             required = set(campaign.get(stage - 1, ())) | sockets
+            if stage == 6:
+                # The next tree can refund campaign branches. Keep those
+                # branches for this pass and retime everything carried into Early.
+                early = set(pack["early"]["jewel_base_nodes"])
+                required.update(set(nodes) - early)
+                domain = required | early
+            else:
+                domain = campaign[stage + 1]
             options = [
                 sorted(route, key=int)
-                for route in trees.connected_allocations(
-                    graph.START_ID, graph.ADJ, nodes, campaign[stage + 1], required=required
-                )
+                for route in trees.connected_allocations(graph.START_ID, graph.ADJ, nodes, domain, required=required)
                 if route & graph.JEWEL_NODES == sockets and not any(optimizer.audit_attribute_node_bloat(route))
             ]
             jobs = []
@@ -1539,6 +1628,8 @@ def refine_campaign_progression(pack: dict, *, workers: int = 4) -> None:
     evidence = pack["search_evidence"]
     rounds = []
     for _ in range(7):
+        ascendancies = refine_campaign_ascendancies(pack, workers=workers)
+        extensions = refine_exit_branches(pack, workers=workers, extend=True)
         branches = refine_exit_branches(pack, workers=workers)
         accessories = refine_campaign_accessories(pack, workers=workers)
         links = _retune_campaign_links(pack, workers=workers)
@@ -1547,8 +1638,16 @@ def refine_campaign_progression(pack: dict, *, workers: int = 4) -> None:
         if links[-1]["changed_acts"]:
             _, replay = search_progression(pack, workers=workers, active_stages=())
             after = replay["score"]
-        rounds.append({"exit_branches": branches, "accessories": accessories, "settled_score": after})
-        if after <= before and not branches.get("accepted"):
+        rounds.append(
+            {
+                "ascendancies": ascendancies,
+                "extensions": extensions,
+                "exit_branches": branches,
+                "accessories": accessories,
+                "settled_score": after,
+            }
+        )
+        if after <= before and not any(step.get("accepted") for step in (ascendancies, extensions, branches)):
             break
     evidence["campaign_route_rounds"] = rounds
     evidence["campaign_after_links"] = links
