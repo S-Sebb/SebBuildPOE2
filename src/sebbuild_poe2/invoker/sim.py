@@ -6976,6 +6976,8 @@ def eval_v7_build(
         record_shared_ledgers: bool,
         reset_mode: Literal["break_on_use", "non_ambush_only", "never"] = shroud_reset_mode,
         entry_dist_m: float = bon_entry_dist_m,
+        hp_scale: float = 1.0,
+        ail_scale: float = 1.0,
     ) -> dict:
         """Honest discrete 10-enemy Pack-TTK simulator shared identically by Shadow Assault AND Blade of Night.
 
@@ -7104,7 +7106,10 @@ def eval_v7_build(
             "rare_shatters": 0,
             "damaging_ice_explosions": 0,
             "ice_hits": 0,
+            "ash_overkills": 0,
+            "damaging_ash_explosions": 0,
             "ash_explosions": 0,
+            "ash_hits": 0,
             "thunder_bolts": 0,
         }
         m_earned_grasp_sum = 0
@@ -7138,10 +7143,10 @@ def eval_v7_build(
             enemies: list[dict] = [
                 {
                     "rarity": rar,
-                    "max_hp": hp_m * cl_mon_life,
-                    "hp": hp_m * cl_mon_life,
-                    "ail_th": ail_m * cl_ail_th,
-                    "poise_th": ail_m * cl_poise_th,
+                    "max_hp": hp_m * cl_mon_life * hp_scale,
+                    "hp": hp_m * cl_mon_life * hp_scale,
+                    "ail_th": ail_m * cl_ail_th * ail_scale,
+                    "poise_th": ail_m * cl_poise_th * ail_scale,
                     "x": px * coord_scale,
                     "y": py * coord_scale,
                     "engulfed": False,
@@ -7324,12 +7329,19 @@ def eval_v7_build(
                             and dead_e["overkill"] >= 0.20 * dead_e["max_hp"] - 1e-9
                         ):
                             if _meas:
-                                ice_events["ash_explosions"] += 1
+                                ice_events["ash_overkills"] += 1
                             hoa_ignite_dmg = dead_e["overkill"] * hoa_overkill_frac_cl * 0.80 * 0.75
+                            hit_any_ash = False
                             for o in _enemies:
                                 if o["hp"] <= 1e-9:
                                     continue
                                 if math.hypot(o["x"] - dead_e["x"], o["y"] - dead_e["y"]) <= r_hoa_m + 1e-9:
+                                    if _meas:
+                                        ice_events["ash_hits"] += 1
+                                        if not hit_any_ash:
+                                            ice_events["damaging_ash_explosions"] += 1
+                                            ice_events["ash_explosions"] += 1
+                                            hit_any_ash = True
                                     _apply_dmg(o, hoa_ignite_dmg, "herald")
                         elif eff_herald_mode == "thunder" and dead_e["shock_prob"] > 0.0:
                             hot_bolts_rem = max(hot_bolts_rem, round(5.0 * dead_e["shock_prob"]))
@@ -8111,18 +8123,44 @@ def eval_v7_build(
     score = boss_score + clear_score + def_score + sust_pen + ehp_gate_pen
 
     ice_shatters = sum(pack["ice_events"]["non_herald_shatters"] for pack in (cl_std, cl_spread))
+    damaging_ice_explosions = sum(pack["ice_events"]["damaging_ice_explosions"] for pack in (cl_std, cl_spread))
     non_rare_shatters = sum(
         pack["ice_events"]["white_shatters"] + pack["ice_events"]["magic_shatters"] for pack in (cl_std, cl_spread)
     )
-    ash_explosions = sum(pack["ice_events"]["ash_explosions"] for pack in (cl_std, cl_spread))
+    ash_overkills = sum(pack["ice_events"]["ash_overkills"] for pack in (cl_std, cl_spread))
+    ash_explosions = sum(pack["ice_events"]["damaging_ash_explosions"] for pack in (cl_std, cl_spread))
     thunder_bolts = sum(pack["ice_events"]["thunder_bolts"] for pack in (cl_std, cl_spread))
+    avg_swings_per_pack = round(
+        _W_STD * float(cl_std["avg_swings_per_pack"]) + _W_SPR * float(cl_spread["avg_swings_per_pack"]), 2
+    )
+    # Conservative 2x HP / 2x ailment-threshold verification ONLY when a 1-shot pack wipe
+    # (avg_swings <= 1.05) triggers >=16 raw shatters/overkills but leaves <16 surviving neighbors on 1x HP.
+    damaging_ice_2x = 0
+    damaging_ash_2x = 0
+    if (
+        eff_herald_mode in ("ice", "ash")
+        and avg_swings_per_pack <= 1.05
+        and (
+            (eff_herald_mode == "ice" and damaging_ice_explosions < 16 and ice_shatters >= 16)
+            or (eff_herald_mode == "ash" and ash_explosions < 16 and ash_overkills >= 16)
+        )
+    ):
+        _s2 = _run_pack_ttk_clear_sim(1.00, record_shared_ledgers=False, hp_scale=2.0, ail_scale=2.0)
+        _p2 = _run_pack_ttk_clear_sim(1.45, record_shared_ledgers=False, hp_scale=2.0, ail_scale=2.0)
+        damaging_ice_2x = sum(pk["ice_events"]["damaging_ice_explosions"] for pk in (_s2, _p2))
+        damaging_ash_2x = sum(pk["ice_events"]["damaging_ash_explosions"] for pk in (_s2, _p2))
     if not detailed:
         return {
             "herald_mode": eff_herald_mode,
             "clear_skill_mode": eff_clear_mode,
+            "clear_avg_swings_per_pack": avg_swings_per_pack,
             "clear_shatters": ice_shatters,
+            "clear_damaging_ice_explosions": damaging_ice_explosions,
+            "clear_2x_damaging_ice_explosions": damaging_ice_2x,
             "clear_non_rare_shatters": non_rare_shatters,
+            "clear_ash_overkills": ash_overkills,
             "clear_ash_explosions": ash_explosions,
+            "clear_2x_damaging_ash_explosions": damaging_ash_2x,
             "clear_thunder_bolts": thunder_bolts,
             "score": round(score, 4),
             "boss_score": round(boss_score, 4),
@@ -8251,9 +8289,14 @@ def eval_v7_build(
         "utility_gem_lv_cap": utility_gem_lv_cap,
         "extra_spirit_buff": extra_spirit_buff,
         "herald_mode": eff_herald_mode,
+        "clear_avg_swings_per_pack": avg_swings_per_pack,
         "clear_shatters": ice_shatters,
+        "clear_damaging_ice_explosions": damaging_ice_explosions,
+        "clear_2x_damaging_ice_explosions": damaging_ice_2x,
         "clear_non_rare_shatters": non_rare_shatters,
+        "clear_ash_overkills": ash_overkills,
         "clear_ash_explosions": ash_explosions,
+        "clear_2x_damaging_ash_explosions": damaging_ash_2x,
         "clear_thunder_bolts": thunder_bolts,
         "use_wind_dancer": use_wind_dancer,
         "use_ghost_dance": use_ghost_dance,
@@ -9074,6 +9117,8 @@ CAMPAIGN_BON_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Cold Attunement", "Efficiency I"),
         ("Cold Attunement", "Rapid Attacks I"),
         ("Elemental Armament I", "Rapid Attacks I"),
+        ("Lightning Attunement", "Rapid Attacks I"),
+        ("Magnified Area I", "Lightning Attunement"),
     ),
     2: (
         ("Magnified Area I", "Momentum", "Efficiency I"),
@@ -9088,6 +9133,10 @@ CAMPAIGN_BON_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Momentum", "Cold Attunement", "Rapid Attacks I"),
         ("Magnified Area I", "Rapid Attacks I"),
         ("Magnified Area I", "Efficiency I"),
+        ("Cold Attunement", "Freeze", "Rapid Attacks I"),
+        ("Cold Attunement", "Freeze", "Efficiency I"),
+        ("Magnified Area I", "Cold Attunement", "Freeze"),
+        ("Lightning Attunement", "Rapid Attacks I", "Efficiency I"),
     ),
     3: (
         ("Magnified Area II", "Momentum", "Efficiency I"),
@@ -9103,6 +9152,10 @@ CAMPAIGN_BON_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Magnified Area II", "Rapid Attacks I", "Efficiency I"),
         ("Momentum", "Close Combat I", "Rapid Attacks I"),
         ("Magnified Area II", "Rapid Attacks I"),
+        ("Cold Attunement", "Freeze", "Rapid Attacks I"),
+        ("Cold Attunement", "Freeze", "Elemental Armament II"),
+        ("Magnified Area II", "Cold Attunement", "Freeze"),
+        ("Lightning Attunement", "Rapid Attacks I", "Elemental Armament II"),
     ),
     4: (
         ("Magnified Area II", "Momentum", "Rapid Attacks II", "Efficiency II"),
@@ -9118,6 +9171,13 @@ CAMPAIGN_BON_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Magnified Area II", "Close Combat I", "Rapid Attacks II", "Efficiency II"),
         ("Magnified Area II", "Elemental Armament II", "Close Combat I", "Efficiency II"),
         ("Magnified Area II", "Momentum", "Rapid Attacks II"),
+        ("Cold Attunement", "Freeze", "Rapid Attacks II", "Efficiency II"),
+        ("Cold Attunement", "Freeze", "Embitter", "Rapid Attacks II"),
+        ("Magnified Area II", "Cold Attunement", "Freeze", "Efficiency II"),
+        ("Cold Attunement", "Execute II", "Rapid Attacks II", "Elemental Armament II"),
+        ("Execute II", "Close Combat I", "Rapid Attacks II", "Efficiency II"),
+        ("Execute II", "Close Combat I", "Rapid Attacks II", "Elemental Armament II"),
+        ("Lightning Attunement", "Rapid Attacks II", "Elemental Armament II", "Efficiency II"),
     ),
     5: (
         ("Magnified Area II", "Momentum", "Close Combat II", "Rapid Attacks II"),
@@ -9133,6 +9193,13 @@ CAMPAIGN_BON_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Magnified Area II", "Close Combat II", "Rapid Attacks II", "Efficiency II"),
         ("Magnified Area II", "Elemental Armament II", "Close Combat II", "Efficiency II"),
         ("Magnified Area II", "Momentum", "Rapid Attacks II"),
+        ("Cold Attunement", "Freeze", "Rapid Attacks II", "Efficiency II"),
+        ("Cold Attunement", "Freeze", "Embitter", "Rapid Attacks II"),
+        ("Magnified Area II", "Cold Attunement", "Freeze", "Efficiency II"),
+        ("Cold Attunement", "Execute II", "Rapid Attacks II", "Elemental Armament II"),
+        ("Execute II", "Close Combat II", "Rapid Attacks II", "Efficiency II"),
+        ("Execute II", "Close Combat II", "Rapid Attacks II", "Elemental Armament II"),
+        ("Lightning Attunement", "Rapid Attacks II", "Elemental Armament II", "Efficiency II"),
     ),
     6: (
         ("Magnified Area II", "Momentum", "Close Combat II", "Rapid Attacks II"),
@@ -9148,6 +9215,13 @@ CAMPAIGN_BON_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Magnified Area II", "Close Combat II", "Rapid Attacks II", "Efficiency II"),
         ("Magnified Area II", "Elemental Armament II", "Close Combat II", "Efficiency II"),
         ("Magnified Area II", "Momentum", "Rapid Attacks II"),
+        ("Cold Attunement", "Freeze", "Rapid Attacks II", "Efficiency II"),
+        ("Cold Attunement", "Freeze", "Embitter", "Rapid Attacks II"),
+        ("Magnified Area II", "Cold Attunement", "Freeze", "Efficiency II"),
+        ("Cold Attunement", "Execute II", "Rapid Attacks II", "Elemental Armament II"),
+        ("Execute II", "Close Combat II", "Rapid Attacks II", "Efficiency II"),
+        ("Execute II", "Close Combat II", "Rapid Attacks II", "Elemental Armament II"),
+        ("Lightning Attunement", "Rapid Attacks II", "Elemental Armament II", "Efficiency II"),
     ),
 }
 
@@ -9413,9 +9487,11 @@ def resolve_campaign_skill_bar_config(
             gd_sups.append(cl_name)
             clarity_attached = True
         gd_cdr_sup = (
-            "Cooldown Recovery II" if stage_num >= 4 else ("Cooldown Recovery I" if stage_num == 3 else "Second Wind I")
+            "Cooldown Recovery II"
+            if stage_num >= 4
+            else ("Cooldown Recovery I" if stage_num == 3 else ("Second Wind I" if stage_num >= 2 else None))
         )
-        if gd_cdr_sup not in gd_sups and len(gd_sups) < max_act_sups:
+        if gd_cdr_sup is not None and gd_cdr_sup not in gd_sups and len(gd_sups) < max_act_sups:
             gd_sups.append(gd_cdr_sup)
         entries.append(
             ("Ghost Dance", gd_sups, min(12, sa_lv), "<green>{30 SPIRIT:} Recovers ES based on Evasion when Hit.")
@@ -10536,6 +10612,9 @@ def eval_campaign_stage_build(
     bon_has_ea1 = "Elemental Armament I" in bon_sup_set
     bon_has_ele_focus = "Elemental Focus" in bon_sup_set
     bon_has_cold_att = "Cold Attunement" in bon_sup_set
+    bon_has_light_att = "Lightning Attunement" in bon_sup_set
+    bon_has_freeze = "Freeze" in bon_sup_set
+    bon_frz_more_c = 1.50 if bon_has_freeze else 1.0
     bon_has_ib2 = "Ice Bite II" in bon_sup_set
     bon_has_rapid2 = "Rapid Attacks II" in bon_sup_set
     bon_has_rapid1 = "Rapid Attacks I" in bon_sup_set
@@ -10571,6 +10650,7 @@ def eval_campaign_stage_build(
             * (1.20 if bon_has_chaos_att else 1.0)
             * (1.20 if bon_has_momentum else 1.0)
             * (1.30 if (bon_has_mag1 or bon_has_mag2) else 1.0)
+            * (1.20 if bon_has_freeze else 1.0)
             * (1.10 if bon_has_exec2 else 1.0)
         )
         bon_more_cost = 0.60 if bon_has_eff2 else (0.70 if bon_has_eff1 else 1.0)
@@ -10626,7 +10706,7 @@ def eval_campaign_stage_build(
             lun_conv = bool(is_ambush and (not is_grasp) and has_lunaris)
             gfa_b = {
                 "cold": (agg["extra_cold"] / 100.0 + (0.25 if bon_has_cold_att else 0.0) + (0.30 if eff_ib else 0.0)),
-                "lightning": agg["extra_light"] / 100.0,
+                "lightning": agg["extra_light"] / 100.0 + (0.25 if bon_has_light_att else 0.0),
                 "fire": agg["extra_fire"] / 100.0,
                 "chaos": agg["extra_chaos"] / 100.0 + (0.20 if bon_has_chaos_att else 0.0),
             }
@@ -10677,7 +10757,9 @@ def eval_campaign_stage_build(
                     el_key = {"cold": "inc_cold", "fire": "inc_fire", "lightning": "inc_light"}[dt_k]
                     her_el_bonus = {"cold": camp_hoi_cold, "fire": camp_hoa_fire, "lightning": camp_hot_light}[dt_k]
                     inc_t = max(0.0, 1.0 + (inc_b + agg["inc_ele"] + agg[el_key] + her_el_bonus) / 100.0)
-                    ca_pen = 0.50 if (bon_has_cold_att and dt_k in ("fire", "lightning")) else 1.0
+                    ca_pen = (0.50 if (bon_has_cold_att and dt_k in ("fire", "lightning")) else 1.0) * (
+                        0.50 if (bon_has_light_att and dt_k in ("cold", "fire")) else 1.0
+                    )
                     d_nc = avg_v * inc_t * ad_mult * bon_cc_more * extra_more * bon_ele_more * ca_pen
                     d_cr = d_nc * cr_m
                     rm_nc = 1.0 - mech.effective_penetration_res(mon_res_clear, agg.get("pen_ele", 0.0) / 100.0)
@@ -10984,6 +11066,15 @@ def eval_campaign_stage_build(
         shroud_rech_p = 0.0
         shroud_resets_p = 0
         mom_procs_p = 0
+        herald_ev_p = {
+            "shatters": 0,
+            "damaging_ice_explosions": 0,
+            "ice_hits": 0,
+            "ash_overkills": 0,
+            "damaging_ash_explosions": 0,
+            "ash_hits": 0,
+            "thunder_bolts": 0,
+        }
         tot_hp_all = float(n_pk) * sum(hm for _, hm, _, _, _ in pack_template) * mon_life
 
         def _spawn_sh_p(now_t: float, *, from_sa: bool) -> None:
@@ -11134,7 +11225,7 @@ def eval_campaign_stage_build(
                                     eff_gh,
                                     "grasp",
                                     cold_part=g_c if bon_can_ail else 0.0,
-                                    frz_mult=camp_frz_mult,
+                                    frz_mult=camp_frz_mult * bon_frz_more_c,
                                 )
                                 if o["engulfed"] and not o["grasp_exploded"]:
                                     od = o["hp"] <= 1e-9
@@ -11159,29 +11250,39 @@ def eval_campaign_stage_build(
                         dead_e["herald_processed"] = True
                         if eff_herald == "ice" and camp_hoi_hit > 0.0:
                             if dead_e["frozen"]:
+                                herald_ev_p["shatters"] += 1
+                                hit_any_ice_c = False
                                 for o in _enemies:
                                     if o["hp"] <= 1e-9:
                                         continue
                                     if math.hypot(o["x"] - dead_e["x"], o["y"] - dead_e["y"]) <= r_hoi_c_m + 1e-9:
+                                        herald_ev_p["ice_hits"] += 1
+                                        if not hit_any_ice_c:
+                                            herald_ev_p["damaging_ice_explosions"] += 1
+                                            hit_any_ice_c = True
                                         _apply_camp_dmg(o, camp_hoi_hit, "herald")
                         elif (
                             eff_herald == "ash"
                             and camp_hoa_overkill_frac > 0.0
                             and dead_e["overkill"] >= 0.20 * dead_e["max_hp"] - 1e-9
                         ):
+                            herald_ev_p["ash_overkills"] += 1
                             # `Herald_of_Ash.txt:51-59` + `Keywords.txt:292,313-325`:
                             # ignites as though dealing (29+lv)% of overkill as unscalable Fire damage
                             # -> 20% of that Fire damage per second for 5.0s default duration (NO instant damage!).
                             hoa_ignite_dps = 0.20 * dead_e["overkill"] * camp_hoa_overkill_frac * (1.0 - mon_res_clear)
+                            hit_any_ash_c = False
                             for o in _enemies:
                                 if o["hp"] <= 1e-9:
                                     continue
-                                if (
-                                    math.hypot(o["x"] - dead_e["x"], o["y"] - dead_e["y"]) <= r_hoa_c_m + 1e-9
-                                    and hoa_ignite_dps > o["ignite_dps"]
-                                ):
-                                    o["ignite_dps"] = hoa_ignite_dps
-                                    o["ignite_rem_s"] = 5.0
+                                if math.hypot(o["x"] - dead_e["x"], o["y"] - dead_e["y"]) <= r_hoa_c_m + 1e-9:
+                                    herald_ev_p["ash_hits"] += 1
+                                    if not hit_any_ash_c:
+                                        herald_ev_p["damaging_ash_explosions"] += 1
+                                        hit_any_ash_c = True
+                                    if hoa_ignite_dps > o["ignite_dps"]:
+                                        o["ignite_dps"] = hoa_ignite_dps
+                                        o["ignite_rem_s"] = 5.0
                         elif eff_herald == "thunder" and dead_e["shock_prob"] > 0.0:
                             hot_bolts_p = max(hot_bolts_p, round(3.0 * dead_e["shock_prob"]))
 
@@ -11249,7 +11350,7 @@ def eval_campaign_stage_build(
                         in_r = [e for e in living if math.hypot(e["x"] - px_p, e["y"] - py_p) <= rad_p + 1e-9]
                         if not in_r:
                             in_r = [tgt]
-                        sw_frz_m = camp_frz_mult + (1.0 if (is_amb_p and has_lunaris) else 0.0)
+                        sw_frz_m = (camp_frz_mult + (1.0 if (is_amb_p and has_lunaris) else 0.0)) * bon_frz_more_c
                         for e in in_r:
                             e["engulfed"] = True
                             for _ in range(n_h_p):
@@ -11277,6 +11378,7 @@ def eval_campaign_stage_build(
                                 alive_h = [e for e in enemies if e["hp"] > 1e-9]
                                 if not alive_h:
                                     break
+                                herald_ev_p["thunder_bolts"] += 1
                                 _apply_camp_dmg(max(alive_h, key=lambda x: x["hp"]), camp_hot_hit, "herald")
                         if use_ee and cl_ee_hit > 0.0 and t_p >= ee_ready_p - 1e-9:
                             p_cr_p = 1.0 - (1.0 - ce_bon_clear.effective_crit_chance) ** n_h_p
@@ -11404,6 +11506,7 @@ def eval_campaign_stage_build(
                                 alive_h = [e for e in enemies if e["hp"] > 1e-9]
                                 if not alive_h:
                                     break
+                                herald_ev_p["thunder_bolts"] += 1
                                 _apply_camp_dmg(max(alive_h, key=lambda x: x["hp"]), camp_hot_hit, "herald")
                         if use_ee and cl_ee_hit > 0.0 and t_p >= ee_ready_p - 1e-9:
                             p_cr_p = 1.0 - (1.0 - ce_clear.effective_crit_chance) ** n_h_p
@@ -11468,6 +11571,7 @@ def eval_campaign_stage_build(
             "shroud_casts": int(paid_p.get("shroud_clear", 0)),
             "shroud_resets": shroud_resets_p,
             "momentum_procs": mom_procs_p,
+            "herald_events": dict(herald_ev_p),
         }
 
     cl_res = _run_camp_pack_sim(_CAMP_STD_PACK_TEMPLATE, n_packs, 25)
@@ -11638,6 +11742,14 @@ def eval_campaign_stage_build(
         "amulet_base": gear_meta["amulet_base"],
         "accessory_profile": gear_meta["accessory_profile"],
         "herald_mode": eff_herald,
+        "clear_herald_packs": int(n_packs),
+        "clear_shatters": int(cl_res["herald_events"]["shatters"]),
+        "clear_damaging_ice_explosions": int(cl_res["herald_events"]["damaging_ice_explosions"]),
+        "clear_ash_overkills": int(cl_res["herald_events"]["ash_overkills"]),
+        "clear_ash_explosions": int(cl_res["herald_events"]["damaging_ash_explosions"]),
+        "clear_thunder_bolts": int(cl_res["herald_events"]["thunder_bolts"]),
+        "clear_herald_events": dict(cl_res["herald_events"]),
+        "tough_pack_herald_events": dict(tp_res["herald_events"]),
         "use_wind_dancer": has_wd,
         "use_ghost_dance": has_gd,
         "clarity_tier": eff_cl,

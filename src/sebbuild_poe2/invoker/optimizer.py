@@ -336,16 +336,79 @@ def passes_hard_acceptance(res: dict | None, tier: str) -> bool:
 
 
 def passes_flashy_herald_gate(res: dict | None) -> bool:
-    """Require an active Herald that reliably triggers across the 8 measured endgame map packs."""
+    """Require an active Herald with >=2 damaging/striking events per pack across the 8 measured endgame map packs.
+
+    Consistent threshold (>=16 over 8 packs: 4 standard + 4 spread) for Herald of Ice, Ash, and Thunder.
+    Only explosions that hit at least one other living enemy are counted for Ice and Ash, and only bolts
+    that strike a living enemy are counted for Thunder. For 1-shot pack wipes (``avg_swings <= 1.05``) that
+    trigger >=16 raw shatters/overkills but leave <16 surviving neighbors on 1x HP, accepts >=16 damaging
+    explosions on the conservative 2x HP / 2x ailment-threshold pack check.
+    """
     if res is None:
         return False
     hm = str(res.get("herald_mode") or "none").strip().lower()
+    sw = float(
+        res["clear_avg_swings_per_pack"]
+        if res.get("clear_avg_swings_per_pack") is not None
+        else (res.get("clearing") or {}).get("clear_swings_per_pack", 99.0)
+    )
     if hm == "ice":
-        return int(res.get("clear_shatters", 0)) >= 16 and int(res.get("clear_non_rare_shatters", 0)) >= 8
+        if int(res.get("clear_damaging_ice_explosions", 0)) >= 16:
+            return True
+        return (
+            sw <= 1.05
+            and int(res.get("clear_shatters", 0)) >= 16
+            and int(res.get("clear_2x_damaging_ice_explosions", 0)) >= 16
+        )
     if hm == "ash":
-        return int(res.get("clear_ash_explosions", 0)) >= 16
+        if int(res.get("clear_ash_explosions", 0)) >= 16:
+            return True
+        return (
+            sw <= 1.05
+            and int(res.get("clear_ash_overkills", 0)) >= 16
+            and int(res.get("clear_2x_damaging_ash_explosions", 0)) >= 16
+        )
     if hm == "thunder":
-        return int(res.get("clear_thunder_bolts", 0)) >= 8
+        return int(res.get("clear_thunder_bolts", 0)) >= 16
+    return False
+
+
+def passes_endgame_acceptance(res: dict | None, tier: str) -> bool:
+    """Hard endgame acceptance: pool/EHP/sustain floors PLUS the flashy Herald trigger gate."""
+    return passes_hard_acceptance(res, tier) and passes_flashy_herald_gate(res)
+
+
+def _endgame_rank_key(res: dict | None, tier: str) -> tuple[int, int, float]:
+    """Lexicographic rank: hard defense/sustain acceptance > flashy Herald gate > canonical score."""
+    if res is None:
+        return (0, 0, -1e18)
+    return (
+        1 if passes_hard_acceptance(res, tier) else 0,
+        1 if passes_flashy_herald_gate(res) else 0,
+        float(res["score"]),
+    )
+
+
+def passes_campaign_flashy_herald_gate(res: dict | None, *, require_herald: bool = False) -> bool:
+    """Require a reserved campaign Herald to fire reliably (>=2 damaging/striking events per mixed tough pack).
+
+    Standard campaign packs (6x5 identical white mobs) die on the same tick when AoE hits all 5, leaving 0
+    surviving neighbors; the 4 mixed tough packs (1 Rare + 2 Magic + 4 White) measure damaging explosions or
+    bolts hitting surviving neighbors (>=8 over 4 packs = >=2.0/pack).
+    """
+    if res is None:
+        return False
+    hm = str(res.get("herald_mode") or "none").strip().lower()
+    if hm == "none":
+        return not require_herald
+    std_ev = res.get("clear_herald_events") or {}
+    tough_ev = res.get("tough_pack_herald_events") or {}
+    if hm == "ice":
+        return (int(std_ev.get("damaging_ice_explosions", 0)) + int(tough_ev.get("damaging_ice_explosions", 0))) >= 8
+    if hm == "ash":
+        return (int(std_ev.get("damaging_ash_explosions", 0)) + int(tough_ev.get("damaging_ash_explosions", 0))) >= 8
+    if hm == "thunder":
+        return (int(std_ev.get("thunder_bolts", 0)) + int(tough_ev.get("thunder_bolts", 0))) >= 8
     return False
 
 
@@ -387,11 +450,6 @@ def connected_from_start(nodes_set: Iterable[str]) -> set[str]:
 def exclusive_branch(alloc_with_start: Iterable[str], target: str, protected: Iterable[str] = ()) -> set[str]:
     """Thin wrapper over ``core.progression.exclusive_branch``."""
     return prog.exclusive_branch(alloc_with_start, target, v10.START_ID, v10.ADJ, protected=protected)
-
-
-# No manually forced or boosted passive nodes — all reachable nodes compete purely on score
-# (only Elemental Expression `52448` and its prerequisite Sunder `63713` remain user-required ascendancy nodes).
-GUARANTEED_CANDIDATE_NODES: tuple[str, ...] = ()
 
 
 def build_candidate_pool(*, max_hops: int = 24, top_n: int | None = None) -> list[str]:
@@ -1268,7 +1326,11 @@ def optimize_invoker_jewels(
                 continue
             raw_sc = float(r["score"])
             pool_val = int(r["defenses"]["pool"])
-            sc_val = raw_sc + (0.0 if passes_hard_acceptance(r, t) else -5000.0)
+            sc_val = (
+                raw_sc
+                + (0.0 if passes_hard_acceptance(r, t) else -5000.0)
+                + (0.0 if passes_flashy_herald_gate(r) else -1000.0)
+            )
             scored_cands.append((sc_val, raw_sc, pool_val, jw, disc))
             price_d = je.estimate_jewel_price_div(
                 jw,
@@ -1428,7 +1490,11 @@ def optimize_invoker_jewels(
         if r_fast is None:
             eval_combo_cache[combo] = None
             return None
-        sc_f = float(r_fast["score"]) + (0.0 if passes_hard_acceptance(r_fast, t) else -5000.0)
+        sc_f = (
+            float(r_fast["score"])
+            + (0.0 if passes_hard_acceptance(r_fast, t) else -5000.0)
+            + (0.0 if passes_flashy_herald_gate(r_fast) else -1000.0)
+        )
         res_entry = (sc_f, jws, trial_base, disc_all)
         eval_combo_cache[combo] = res_entry
         joint_cands.append(res_entry)
@@ -1533,8 +1599,7 @@ def optimize_invoker_jewels(
         )
         if r_full is None:
             continue
-        ok = passes_hard_acceptance(r_full, t)
-        cand_rank = (1 if ok else 0, float(r_full["score"]))
+        cand_rank = _endgame_rank_key(r_full, t)
         if best_out is None or cand_rank > best_out["_rank"]:
             je_info = r_full["jewel_eval"]
             best_out = {
@@ -1547,13 +1612,14 @@ def optimize_invoker_jewels(
                 "eval_result": r_full,
                 "winning_score": float(r_full["score"]),
                 "baseline_rare_score": baseline_score,
+                "baseline_passes_herald": passes_flashy_herald_gate(base_res),
                 "total_price_div": float(je_info["total_price_div"]),
                 "per_jewel_prices": list(je_info["per_jewel_prices"]),
                 "family_best_preview": family_best_preview,
             }
 
     if passes_hard_acceptance(base_res, t) and not req_disc:
-        base_rank = (1, float(baseline_score))
+        base_rank = (1, 1 if passes_flashy_herald_gate(base_res) else 0, float(baseline_score))
         if best_out is None or base_rank > best_out["_rank"]:
             je_b = base_res["jewel_eval"]
             best_out = {
@@ -1566,6 +1632,7 @@ def optimize_invoker_jewels(
                 "eval_result": base_res,
                 "winning_score": baseline_score,
                 "baseline_rare_score": baseline_score,
+                "baseline_passes_herald": passes_flashy_herald_gate(base_res),
                 "total_price_div": float(je_b["total_price_div"]),
                 "per_jewel_prices": list(je_b["per_jewel_prices"]),
                 "family_best_preview": family_best_preview,
@@ -3271,7 +3338,7 @@ def _reoptimize_finalist_sa_supports_and_suffixes(
             )
             if r_f is None:
                 continue
-            rk = (1 if passes_hard_acceptance(r_f, t) else 0, float(r_f["score"]))
+            rk = _endgame_rank_key(r_f, t)
             if best_for_sup is None or rk > best_for_sup[0]:
                 best_for_sup = (rk, gp)
         if best_for_sup is not None:
@@ -3311,11 +3378,7 @@ def _reoptimize_finalist_sa_supports_and_suffixes(
         if cur_allowed
         else None
     )
-    best_rk = (
-        (1 if passes_hard_acceptance(best_res, t) else 0, float(best_res["score"]))
-        if best_res is not None
-        else (-1, -1e9)
-    )
+    best_rk = _endgame_rank_key(best_res, t) if best_res is not None else (-1, -1, -1e9)
     winner_lbl = "current" if cur_allowed else "none"
     for lbl, sups, gp in verify_pairs:
         c_try = _with_sup_gp(sups, gp)
@@ -3329,7 +3392,7 @@ def _reoptimize_finalist_sa_supports_and_suffixes(
         )
         if r_d is None:
             continue
-        rk_d = (1 if passes_hard_acceptance(r_d, t) else 0, float(r_d["score"]))
+        rk_d = _endgame_rank_key(r_d, t)
         if rk_d > best_rk:
             best_rk = rk_d
             best_cfg = c_try
@@ -3634,7 +3697,7 @@ def _worker_jewels_pack(task: dict) -> dict | None:
         jewel_loadout=out["winning_loadout"],
         disconnected_nodes=out["disconnected_nodes"],
     )
-    if r_after_u is None or not passes_hard_acceptance(r_after_u, tier):
+    if r_after_u is None or _endgame_rank_key(r_after_u, tier)[:2] < _endgame_rank_key(out["eval_result"], tier)[:2]:
         r_after_u = out["eval_result"]
         cfg["utility_supports"] = dict(r_after_u.get("utility_supports") or {})
 
@@ -3647,8 +3710,7 @@ def _worker_jewels_pack(task: dict) -> dict | None:
         disconnected_nodes=out["disconnected_nodes"],
     )
     if r_after_an is not None and (
-        (1 if passes_hard_acceptance(r_after_an, tier) else 0, float(r_after_an["score"]))
-        >= (1 if passes_hard_acceptance(r_after_u, tier) else 0, float(r_after_u["score"]))
+        _endgame_rank_key(r_after_an, tier) >= _endgame_rank_key(r_after_u, tier)
         or v7sim._resolve_anoint_nid(cfg.get("anoint")) in (set(out["base_nodes"]) | set(out["disconnected_nodes"]))
     ):
         cfg["anoint"] = best_an_fin
@@ -3662,10 +3724,7 @@ def _worker_jewels_pack(task: dict) -> dict | None:
         jewel_loadout=out["winning_loadout"],
         disconnected_nodes=out["disconnected_nodes"],
     )
-    if r_after_sup is not None and (
-        (1 if passes_hard_acceptance(r_after_sup, tier) else 0, float(r_after_sup["score"]))
-        > (1 if passes_hard_acceptance(r_after_u, tier) else 0, float(r_after_u["score"]))
-    ):
+    if r_after_sup is not None and _endgame_rank_key(r_after_sup, tier) > _endgame_rank_key(r_after_u, tier):
         cfg = cfg_sup
         r_after_u = r_after_sup
         # Re-check utility supports & anoint once on the updated SA support + suffix combination!
@@ -3682,10 +3741,7 @@ def _worker_jewels_pack(task: dict) -> dict | None:
             jewel_loadout=out["winning_loadout"],
             disconnected_nodes=out["disconnected_nodes"],
         )
-        if r_u2 is not None and (
-            (1 if passes_hard_acceptance(r_u2, tier) else 0, float(r_u2["score"]))
-            >= (1 if passes_hard_acceptance(r_after_u, tier) else 0, float(r_after_u["score"]))
-        ):
+        if r_u2 is not None and _endgame_rank_key(r_u2, tier) >= _endgame_rank_key(r_after_u, tier):
             cfg["utility_supports"] = best_u2
             r_after_u = r_u2
             util_ev = util_ev2
@@ -3696,10 +3752,7 @@ def _worker_jewels_pack(task: dict) -> dict | None:
             jewel_loadout=out["winning_loadout"],
             disconnected_nodes=out["disconnected_nodes"],
         )
-        if r_an2 is not None and (
-            (1 if passes_hard_acceptance(r_an2, tier) else 0, float(r_an2["score"]))
-            > (1 if passes_hard_acceptance(r_after_u, tier) else 0, float(r_after_u["score"]))
-        ):
+        if r_an2 is not None and _endgame_rank_key(r_an2, tier) > _endgame_rank_key(r_after_u, tier):
             cfg["anoint"] = best_an2
             r_after_u = r_an2
 
@@ -4478,17 +4531,19 @@ def optimize_campaign_stages(
                 )
                 rk_new = (
                     1 if r_c.get("steady_no_flask_sustain_ok") else 0,
+                    1 if passes_campaign_flashy_herald_gate(r_c, require_herald=(s_i >= 3)) else 0,
                     round(float(r_c["score"]), 6),
                     cur_her_pref,
                 )
                 rk_old = (
                     (
                         1 if best_eval.get("steady_no_flask_sustain_ok") else 0,
+                        1 if passes_campaign_flashy_herald_gate(best_eval, require_herald=(s_i >= 3)) else 0,
                         round(float(best_eval["score"]), 6),
                         best_her_pref,
                     )
                     if best_eval is not None
-                    else (-1, -1e18, -1)
+                    else (-1, -1, -1e18, -1)
                 )
                 if best_eval is None or rk_new > rk_old:
                     best_eval = r_c
@@ -4562,8 +4617,16 @@ def optimize_campaign_stages(
                 if c_pass == 1:
                     pass_cnt += 1
                 if best_eval is None or (
-                    (1 if r_b.get("steady_no_flask_sustain_ok") else 0, float(r_b["score"]))
-                    > (1 if best_eval.get("steady_no_flask_sustain_ok") else 0, float(best_eval["score"]))
+                    (
+                        1 if r_b.get("steady_no_flask_sustain_ok") else 0,
+                        1 if passes_campaign_flashy_herald_gate(r_b, require_herald=(s_i >= 3)) else 0,
+                        float(r_b["score"]),
+                    )
+                    > (
+                        1 if best_eval.get("steady_no_flask_sustain_ok") else 0,
+                        1 if passes_campaign_flashy_herald_gate(best_eval, require_herald=(s_i >= 3)) else 0,
+                        float(best_eval["score"]),
+                    )
                 ):
                     best_eval = r_b
                     cur_bon_sups = cand_bon
@@ -4797,6 +4860,14 @@ def optimize_campaign_stages(
             "amulet_base": best_eval["amulet_base"],
             "accessory_profile": best_eval["accessory_profile"],
             "herald_mode": best_eval["herald_mode"],
+            "clear_herald_packs": int(best_eval.get("clear_herald_packs", 6)),
+            "clear_shatters": int(best_eval.get("clear_shatters", 0)),
+            "clear_damaging_ice_explosions": int(best_eval.get("clear_damaging_ice_explosions", 0)),
+            "clear_ash_overkills": int(best_eval.get("clear_ash_overkills", 0)),
+            "clear_ash_explosions": int(best_eval.get("clear_ash_explosions", 0)),
+            "clear_thunder_bolts": int(best_eval.get("clear_thunder_bolts", 0)),
+            "clear_herald_events": dict(best_eval.get("clear_herald_events") or {}),
+            "tough_pack_herald_events": dict(best_eval.get("tough_pack_herald_events") or {}),
             "use_wind_dancer": best_eval["use_wind_dancer"],
             "use_ghost_dance": best_eval["use_ghost_dance"],
             "clarity_tier": best_eval["clarity_tier"],
@@ -5959,8 +6030,8 @@ def evaluate_incumbent_snapshot(
     return out
 
 
-# Fixed deterministic Monk/Shadow jewel sockets kept ONLY for legacy `_grow_sim_guided_seed_tree` backward compat
-# (actual optimization competes all reachable socket locations freely with zero pinned nodes!).
+# Legacy `_grow_sim_guided_seed_tree` pins these three deterministic Monk/Shadow sockets for backward-compat
+# seeding (actual optimization competes all reachable socket locations freely without pinning `SEED_CORE_SOCKETS`).
 SEED_CORE_SOCKETS: tuple[str, ...] = ("25809", "31683", "53779")
 
 
@@ -6950,7 +7021,9 @@ def polish_stage_utility_and_herald_links(
                 return False
         elif new_links_chk.get(skill_name) == cur_links_chk.get(skill_name):
             return False
-        if not passes_hard_acceptance(r_try, t):
+        if not passes_hard_acceptance(r_try, t) or (
+            passes_flashy_herald_gate(cur_res) and not passes_flashy_herald_gate(r_try)
+        ):
             checked.append(
                 {
                     "candidate": label,
@@ -10620,8 +10693,8 @@ def refine_pack_for_whole_build_budgets(
         tmap = final_tmaps[st_i]
         rec.update(_require_blade_clear(rec, tk, tmap))
         r_final = _eval_endgame_record_on_tmap(rec, tk, travel_map=tmap)
-        assert r_final is not None and passes_hard_acceptance(r_final, tk), (
-            f"Final budget-refined {tk} failed hard acceptance on final travel_map!"
+        assert r_final is not None and passes_endgame_acceptance(r_final, tk), (
+            f"Final budget-refined {tk} failed hard/herald acceptance on final travel_map!"
         )
         _sync_endgame_record_metrics(rec, r_final, tk, travel_map=tmap)
 
@@ -10673,7 +10746,7 @@ def refine_pack_for_whole_build_budgets(
             rec_try["supports"] = v7sim.canonical_sa_support_key(b_sups, tier=tk)
             rec_try["gear_suffix_profile"] = b_gp
             r_try_b = _eval_endgame_record_on_tmap(rec_try, tk, travel_map=tmap)
-            if r_try_b is not None and passes_hard_acceptance(r_try_b, tk):
+            if r_try_b is not None and passes_endgame_acceptance(r_try_b, tk):
                 aud_try_b = _inv_b.audit_stage_budget_from_record(tk, rec_try, travel_map=tmap, res_stage=r_try_b)
                 mono_ok = True
                 if tk == "early" and aud_try_b["provisional_whole_build_ceiling_div"] is not None:
@@ -10702,7 +10775,7 @@ def refine_pack_for_whole_build_budgets(
         if best_cl_elig is not None and float(best_cl_elig.get("score_delta", 0.0)) > 1e-3:
             rec_try_cl = _apply_blade_clear_candidate(rec, tk, best_cl_elig)
             r_try_cl = _eval_endgame_record_on_tmap(rec_try_cl, tk, travel_map=tmap)
-            if r_try_cl is not None and passes_hard_acceptance(r_try_cl, tk):
+            if r_try_cl is not None and passes_endgame_acceptance(r_try_cl, tk):
                 aud_try_cl = _inv_b.audit_stage_budget_from_record(tk, rec_try_cl, travel_map=tmap, res_stage=r_try_cl)
                 mono_ok_cl = True
                 if tk == "early" and aud_try_cl["provisional_whole_build_ceiling_div"] is not None:
@@ -10755,7 +10828,7 @@ def refine_pack_for_whole_build_budgets(
                         rec_b2["supports"] = v7sim.canonical_sa_support_key(b2_sups, tier=tk)
                         rec_b2["gear_suffix_profile"] = b2_gp
                         r_b2 = _eval_endgame_record_on_tmap(rec_b2, tk, travel_map=tmap)
-                        if r_b2 is not None and passes_hard_acceptance(r_b2, tk):
+                        if r_b2 is not None and passes_endgame_acceptance(r_b2, tk):
                             aud_b2 = _inv_b.audit_stage_budget_from_record(tk, rec_b2, travel_map=tmap, res_stage=r_b2)
                             if (
                                 inv_budget.WHOLE_BUILD_BUDGET_TARGETS_DIV.get(tk) is None
@@ -11449,7 +11522,7 @@ def optimize_full_v10_pack(
     endgame = ((7, "early"), (8, "mid"), (9, "late"), (10, "chase"))
     for st_i, tk in endgame:
         r_final = _eval_on_final_tmap(new_nested[tk], tk, final_tmaps[st_i])
-        if r_final is None or not passes_hard_acceptance(r_final, tk):
+        if r_final is None or not passes_endgame_acceptance(r_final, tk):
             alt_rows = sorted(
                 (row for row in leaderboard[tk] if "error" not in row and row is not winners[tk]),
                 key=lambda x: x["score"],
@@ -11695,8 +11768,8 @@ def optimize_full_v10_pack(
             travel_map=final_tmaps[st_i],
         )
         if r_opt is not None and (
-            (1 if passes_hard_acceptance(r_opt, tk) else 0, float(r_opt["score"]))
-            > (1 if passes_hard_acceptance(r_before, tk) else 0, float(r_before["score"]) + 1e-6)
+            (_endgame_rank_key(r_opt, tk)[:2], float(r_opt["score"]))
+            > (_endgame_rank_key(r_before, tk)[:2], float(r_before["score"]) + 1e-6)
         ):
             # Verify re-planning 10-stage travel maps preserves all hard gates AND respec budgets!
             rec_trial = dict(rec)
@@ -11731,7 +11804,8 @@ def optimize_full_v10_pack(
             if (
                 r_chk is not None
                 and passes_hard_acceptance(r_chk, tk)
-                and float(r_chk["score"]) > float(r_before["score"]) + 1e-6
+                and (_endgame_rank_key(r_chk, tk)[:2], float(r_chk["score"]))
+                > (_endgame_rank_key(r_before, tk)[:2], float(r_before["score"]) + 1e-6)
                 and tot_67_chk <= 10
                 and int(em_chk["total"]) <= 10
             ):
@@ -11853,8 +11927,8 @@ def optimize_full_v10_pack(
     for st_i, tk in endgame:
         rec = new_nested[tk]
         r_final = _eval_on_final_tmap(rec, tk, final_tmaps[st_i])
-        if r_final is None or not passes_hard_acceptance(r_final, tk):
-            raise RuntimeError(f"Final progression failed hard acceptance for {tk} after fallback selection")
+        if r_final is None or not passes_endgame_acceptance(r_final, tk):
+            raise RuntimeError(f"Final progression failed hard/herald acceptance for {tk} after fallback selection")
         jws_pub_chk = [v7sim.deserialize_jewel(j) for j in rec["jewel_loadout"]]
         pub_errs_fin = val.validate_jewel_loadout_publication(
             jws_pub_chk,

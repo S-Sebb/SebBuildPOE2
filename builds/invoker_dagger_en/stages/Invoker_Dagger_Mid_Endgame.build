@@ -1,8 +1,8 @@
 {
   "name": "Mid - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2ebb5",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Thunder + Elemental Expression + Elemental Conflux. Finish surviving rares with Shadow Assault.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv85 Mid Endgame (Early -> Mid: 3 passive removals + 5 travel flips + 2 ascendancy swaps). Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace; equip Magic Gargantuan Mana Flask (0-OOM budget sustain) + Resolution + Solar Amulet + Rune of Renown.",
+  "link": "https://poe.ninja/poe2/pob/2ebf9",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ash + Elemental Expression + Elemental Conflux. Finish surviving rares with Shadow Assault.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv85 Mid Endgame (Early -> Mid: 2 passive removals + 6 travel flips + 2 ascendancy swaps). Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace; equip Magic Gargantuan Mana Flask (0-OOM budget sustain) + Resolution + Solar Amulet + Rune of Renown.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -71,13 +71,6 @@
     },
     {
       "id": "shadow_stealth4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "cold37",
       "level_interval": [
         1,
         100
@@ -273,6 +266,13 @@
       "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n15% increased Critical Damage Bonus"
     },
     {
+      "id": "lightning45",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "criticals23",
       "level_interval": [
         1,
@@ -375,7 +375,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack_speed11",
@@ -405,7 +405,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals3",
@@ -615,6 +615,13 @@
       ]
     },
     {
+      "id": "evasion_and_energy_shield31",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes35",
       "level_interval": [
         1,
@@ -741,13 +748,6 @@
     },
     {
       "id": "elemental26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning_penetration24",
       "level_interval": [
         1,
         100
@@ -907,13 +907,6 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
           "level_interval": [
             1,
@@ -921,7 +914,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
@@ -1106,13 +1106,20 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfThunder",
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{30 SPIRIT (1 Supports, 20% Quality = 5 bolts):} Conditional Lightning bolts strike subsequent Attack targets after killing a Shocked enemy (Lightning Attunement; no gain if enemies die unshocked).",
+      "additional_text": "<green>{30 SPIRIT (20% Quality):} Conditional Fire Ignite on >=20% max-life Overkill by non-Herald Attack (no instant hit damage).",
       "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
         {
           "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
           "level_interval": [

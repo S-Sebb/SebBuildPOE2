@@ -480,12 +480,12 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
 
     # less_defences (20%) strictly slashes ES & EV and fails hard POOL_FLOORS when pool drops below 7000!
     ch = _v8_nested()["chase"]
-    # Remove a small ES passive only when well above the threshold boundary.
-    ch_real_nodes = (
-        list(ch["jewel_base_nodes"])
-        if ch.get("defenses", {}).get("pool", 0) < 7400
-        else [n for n in ch["jewel_base_nodes"] if n != "21336"]
-    )
+    # Keep the baseline strictly on the threshold boundary [POOL_FLOORS["chase"], POOL_FLOORS["chase"] / 0.80)
+    # so the 20% less Defences penalty ALWAYS crosses POOL_FLOORS["chase"] without failing the baseline check.
+    chase_floor = float(v7sim.POOL_FLOORS["chase"])
+    ch_real_nodes = list(ch["jewel_base_nodes"])
+    if float(ch.get("defenses", {}).get("pool", 0.0)) >= chase_floor / 0.80:
+        ch_real_nodes = [n for n in ch_real_nodes if n != "21336"]
     # Compare Flesh Crucible (20% less Defences) against the SAME remaining jewels (isolating the 0.80x multiplier
     # cleanly without conflating it with removing a defensive Megalomaniac like Enhanced Barrier + Patient Barrier!)
     fc_sock = next(
@@ -525,7 +525,7 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
     res_base_def = v7sim.eval_v7_build(
         ch_real_nodes, ch["variant"], "chase", ch["supports"], detailed=True, jewel_loadout=ch_es_jws, **ch_kw
     )
-    assert res_base_def is not None and res_base_def["defenses"]["pool"] >= v7sim.POOL_FLOORS["chase"]
+    assert res_base_def is not None and chase_floor <= res_base_def["defenses"]["pool"] < chase_floor / 0.80
     fc_def = je.FleshCrucibleJewel("Resolute Technique", "less_defences", 20.0, fc_sock)
     res_def = v7sim.eval_v7_build(
         ch_real_nodes,
@@ -903,7 +903,11 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
     assert len(base) + len(disc) == len(v8[tier]["nodes"])
     assert len(base) + len(disc) <= v7sim.STAGE_BUDGETS[tier]
     assert opt.passes_hard_acceptance(res, tier)
-    assert out["winning_score"] >= out["baseline_rare_score"]
+    assert opt._endgame_rank_key(res, tier) >= (
+        1,
+        1 if out.get("baseline_passes_herald") else 0,
+        out["baseline_rare_score"],
+    )
 
     # Early/Mid allow cheap off-meta uniques (From Nothing 1D, budget Megalomaniac/Time-Lost/Whispers Prism) and block Chase rolls!
     if tier == "early":
@@ -1112,12 +1116,12 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         **late_kw_common,
     )
     assert res_base is not None and res_barb is not None
-    # +10% increased Mana Cost raises Shadow Assault mana cost & normal/eclipse mana/sec!
+    # +10% increased Mana Cost raises Shadow Assault mana cost AND peak steady-state mana/sec
+    # (normal-phase spend/s can stay flat when Eclipse absorbs the extra spend rate, so check max across phases).
     assert res_barb["sustain"]["sa_cost"] > res_base["sustain"]["sa_cost"]
     assert (
-        res_barb["sustain"]["mana_cost_norm"] > res_base["sustain"]["mana_cost_norm"] * 1.01
-        or res_barb["sustain"]["mana_cost_ecl"] > res_base["sustain"]["mana_cost_ecl"] * 1.01
-        or res_barb["sustain"]["min_mana_pct"] < res_base["sustain"]["min_mana_pct"] - 10.0
+        max(res_barb["sustain"]["mana_cost_norm"], res_barb["sustain"]["mana_cost_ecl"])
+        > max(res_base["sustain"]["mana_cost_norm"], res_base["sustain"]["mana_cost_ecl"]) * 1.01
     )
     # Verify Barbaric Strength's +10% mana cost is enforced under tight Lavianga sustain (causes higher spend / OOM cliff)
     alloc_dup_notable = next(
@@ -1160,10 +1164,8 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
     )
     assert res_marg_barb is not None and res_marg_base is not None
     assert res_marg_barb["sustain"]["sa_cost"] > res_marg_base["sustain"]["sa_cost"]
-    assert (
-        res_marg_barb["sustain"]["mana_cost_norm"] > res_marg_base["sustain"]["mana_cost_norm"]
-        or res_marg_barb["sustain"]["mana_cost_ecl"] > res_marg_base["sustain"]["mana_cost_ecl"]
-        or res_marg_barb["sustain"]["min_mana_pct"] < res_marg_base["sustain"]["min_mana_pct"]
+    assert max(res_marg_barb["sustain"]["mana_cost_norm"], res_marg_barb["sustain"]["mana_cost_ecl"]) > max(
+        res_marg_base["sustain"]["mana_cost_norm"], res_marg_base["sustain"]["mana_cost_ecl"]
     )
     assert res_marg_base["sustain"]["oom_events"] == 0
     assert opt.passes_hard_acceptance(res_marg_base, "late")
@@ -1457,12 +1459,15 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
             required_disconnected_nodes=req_disc,
             max_jewel_total_div=_max_jw_div,
         )
-        if _max_jw_div is None or float(jopt.get("total_price_div", 0.0)) <= _max_jw_div + 1e-6:
-            r_obj["jewel_loadout"] = jopt["serialized_loadout"]
-            r_obj["jewel_base_nodes"] = jopt["base_nodes"]
-            r_obj["disconnected_nodes"] = jopt["disconnected_nodes"]
-        prev_base = set(jopt["base_nodes"])
-        prev_disc = set(jopt["disconnected_nodes"])
+        if _max_jw_div is not None and float(jopt.get("total_price_div", 0.0)) > _max_jw_div + 1e-6:
+            raise AssertionError(
+                f"{tier_k} jewel optimizer exceeded budget {_max_jw_div:.4f} Div: {jopt.get('total_price_div')}"
+            )
+        r_obj["jewel_loadout"] = jopt["serialized_loadout"]
+        r_obj["jewel_base_nodes"] = jopt["base_nodes"]
+        r_obj["disconnected_nodes"] = jopt["disconnected_nodes"]
+        prev_base = set(r_obj["jewel_base_nodes"])
+        prev_disc = set(r_obj["disconnected_nodes"])
 
     # Also ensure Chase exercises a jewel with flat/pct attrs + Time-Lost + disconnected notable if optimizer picked none:
     # (The sequential run already puts real optimized jewels in Early/Mid/Late/Chase; verify builder.main() runs cleanly!)

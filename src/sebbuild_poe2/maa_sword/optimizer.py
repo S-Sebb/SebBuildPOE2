@@ -1877,7 +1877,7 @@ def _proxy_score_jewel(
 # quality prisms, Jeweller's orbs, Lineage supports, and modeled jewels — leaving honest headroom strictly for the
 # unpriced rare gear slots + non-unique flasks/charms.
 MAA_WHOLE_BUILD_TARGETS_DIV: dict[str, float | None] = {
-    "early": None,
+    "early": 5.0,
     "mid": 6.0,
     "late": 25.0,
     "chase": None,
@@ -1889,7 +1889,7 @@ MAA_WHOLE_BUILD_JEWEL_SUBCAPS_DIV: dict[str, float | None] = {
     "chase": None,
 }
 MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV: dict[str, float | None] = {
-    "early": None,
+    "early": 4.0,
     "mid": 4.5,
     "late": 15.0,
     "chase": None,

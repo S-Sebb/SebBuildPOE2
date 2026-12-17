@@ -539,6 +539,33 @@ def _plan_endgame_travel_maps(
     tm9 = _fill_and_balance(9, tm8, endgame_needs[9], hard_floors=endgame_needs[9], max_flips=None)
     tm10 = _fill_and_balance(10, tm9, endgame_needs[10], hard_floors=endgame_needs[10], max_flips=None)
 
+    # If Early (stage 7) has <100% boss hit chance, flip 1 surplus int->dex travel node when it stays within
+    # both 6->Early and Early->Mid 10-point respec caps and preserves Early's Int requirement.
+    r7_chk = opt_by_stage[7]
+    if float(r7_chk.get("precision_tier", 0)) >= 1:
+        from sebbuild_poe2.invoker import optimizer as _iopt_tm
+
+        ev7_pre = _iopt_tm._eval_endgame_record_on_tmap(r7_chk, "early", tm7, detailed=True)
+        if ev7_pre is not None and float(ev7_pre["offense"]["hit_pct"]) < 100.0:
+            s7_attr = sorted(set(stages_nodes[7]) & v10.ATTR_NODES, key=int)
+            shared_67 = (set(stages_nodes[6]) & set(stages_nodes[7])) & v10.ATTR_NODES
+            shared_78 = (set(stages_nodes[7]) & set(stages_nodes[8])) & v10.ATTR_NODES
+            max_f67 = max(0, 10 - rem_6_7 - asc_rem_6_7)
+            max_f78 = max(0, 10 - rem_7_8 - asc_rem_7_8)
+            for cand_n in sorted(s7_attr, key=lambda n: (n in shared_67, tm8.get(n) != "dex", int(n))):
+                if tm7.get(cand_n) != "int":
+                    continue
+                tm7_try = dict(tm7)
+                tm7_try[cand_n] = "dex"
+                if sum(1 for n in shared_67 if camp6_map.get(n) != tm7_try.get(n)) > max_f67:
+                    continue
+                if sum(1 for n in shared_78 if tm7_try.get(n) != tm8.get(n)) > max_f78:
+                    continue
+                ev7_try = _iopt_tm._eval_endgame_record_on_tmap(r7_chk, "early", tm7_try, detailed=True)
+                if ev7_try is not None and float(ev7_try["offense"]["hit_pct"]) == 100.0:
+                    tm7 = tm7_try
+                    break
+
     out_maps: dict[int, dict[str, str]] = {7: tm7, 8: tm8, 9: tm9, 10: tm10}
     for s_idx in (7, 8, 9, 10):
         ts, td, ti = calc_stage_attrs(

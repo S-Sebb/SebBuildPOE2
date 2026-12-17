@@ -1952,9 +1952,14 @@ def test_blade_of_night_clear_mechanics_conc_area_gate_and_export_parity():
     assert r_bon["clear_skill_mode"] == "blade_of_night"
     assert r_bon["sustain"]["oom_events"] == 0 and r_bon["sustain"]["sustain_ok"] is True
     assert r_bon["sustain"]["bon_cost"] > 0.0
-    # Magnified Area II widens Blade of Night & Grasp of Darkness explosion radius (> 2.15m)
-    assert r_bon["clearing"]["clear_grasp_radius_m"] >= 2.15
-    assert r_bon["clearing"]["clear_aoe_mult"] >= 1.4
+    # Magnified Area II (+45% inc AoE) is mandatory on dedicated Blade of Night clear and widens Grasp radius
+    # (exact 1.80m * sqrt(clear_aoe_mult) >= 2.1675m even with 0% tree AoE).
+    with pytest.raises(ValueError, match="Magnified Area II"):
+        v7sim.build_bon_support_profile(["Efficiency II"], tier="chase")
+    aoe_m = r_bon["clearing"]["clear_aoe_mult"]
+    assert aoe_m >= 1.45 - 1e-6
+    assert r_bon["clearing"]["clear_grasp_radius_m"] == pytest.approx(1.80 * (aoe_m**0.5), abs=0.01)
+    assert r_bon["clearing"]["clear_grasp_radius_m"] > 1.80
     assert r_bon["clearing"]["clear_oneshot_lv82_magic"] is True
     # Concentrated Area becomes eligible ONLY when Blade of Night is active as the separate real clear skill
     bench_bon = opt.evaluate_stage_ladder_support_benchmark("chase", chase_bon, travel_map=None)
@@ -3315,10 +3320,24 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
     )
     assert r_a1_wd is not None and r_a1_ash is not None and r_a1_none is not None
     assert r_a1_wd["score"] > r_a1_ash["score"] and r_a1_ash["clear_dps"] == r_a1_none["clear_dps"]
-    # Act 5 & 6: user-requested flashy Herald clear active (Herald of Ice/Ash/Thunder)
-    for act in (5, 6):
+    # Campaign Acts 1-6: every reserved Herald MUST pass the measured flashy trigger gate (no dead Heralds),
+    # and Acts 3-6 (60+ Spirit) must reserve a firing Herald.
+    for act in range(1, 7):
         sm = v8["campaign_stage_meta"][str(act)]
-        assert sm["herald_mode"] in ("ice", "ash", "thunder") and sm["steady_no_flask_sustain_ok"]
+        assert opt.passes_campaign_flashy_herald_gate(sm, require_herald=(act >= 3)), (
+            f"Act {act} failed campaign flashy Herald gate: mode={sm.get('herald_mode')} "
+            f"tough={sm.get('tough_pack_herald_events')} std={sm.get('clear_herald_events')}"
+        )
+        if act in (5, 6):
+            assert sm["steady_no_flask_sustain_ok"]
+    for tk in ("early", "mid", "late", "chase"):
+        assert opt.passes_flashy_herald_gate(v8[tk]), (
+            f"Endgame {tk} failed flashy Herald gate: mode={v8[tk].get('herald_mode')} "
+            f"dmg_ice={v8[tk].get('clear_damaging_ice_explosions')} "
+            f"dmg_ice_2x={v8[tk].get('clear_2x_damaging_ice_explosions')} "
+            f"dmg_ash={v8[tk].get('clear_ash_explosions')} "
+            f"hot={v8[tk].get('clear_thunder_bolts')}"
+        )
     # No unearned "Pack clear detonation" wording; Late discloses unmodeled defensive tie-fillers
     for bp in P.INVOKER_STAGES_DIR.glob("*.build"):
         assert "Pack clear detonation" not in bp.read_text(encoding="utf-8"), f"Stale detonation text in {bp}"

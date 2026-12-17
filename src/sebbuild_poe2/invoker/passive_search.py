@@ -81,14 +81,13 @@ def _replay(job):
             result
             and result["steady_no_flask_sustain_ok"]
             and not (result["clear_packs_failed"] or result["clear_tough_pack_failed"])
+            and optimizer.passes_campaign_flashy_herald_gate(result)
         ):
             return result["score"]
         return None
     tier = TIERS[stage - 7]
     result = optimizer._eval_endgame_record_on_tmap(rec, tier, tmap, detailed=False)
-    if not optimizer.passes_hard_acceptance(result, tier):
-        return None
-    if str(rec.get("herald_mode") or "none").lower() != "none" and not optimizer.passes_flashy_herald_gate(result):
+    if not optimizer.passes_endgame_acceptance(result, tier):
         return None
     return float(result["score"])
 
@@ -292,7 +291,12 @@ def search_campaign_paths(pack: dict, *, workers: int = 4, limit: int = 64) -> t
 
 
 def search_progression(
-    pack: dict, *, workers: int = 4, max_changes: int | None = 1, _cache: dict | None = None
+    pack: dict,
+    *,
+    workers: int = 4,
+    max_changes: int | None = 1,
+    _cache: dict | None = None,
+    travel_maps: dict[int, dict[str, str]] | None = None,
 ) -> tuple[list[list[str]], dict]:
     """Solve across all ten layers with gear, attribute choices and sockets fixed.
 
@@ -301,7 +305,7 @@ def search_progression(
     radius expands the domain exponentially. None removes the distance bound.
     """
     root = graph.START_ID
-    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    maps = builder.plan_10stage_travel_maps_for_results(pack) if travel_maps is None else travel_maps
     rows = []
     layers = []
     evidence = []
@@ -354,7 +358,9 @@ def search_progression(
         for nodes in trees.connected_allocations(
             root, graph.ADJ, base, domain, required=fixed, max_changes=max_changes
         ):
-            if not any(optimizer.audit_attribute_node_bloat(nodes)):
+            nset = set(nodes) | {root}
+            n_edges = sum(1 for u in nset for v in graph.ADJ.get(u, ()) if v in nset and int(u) < int(v))
+            if n_edges == len(nset) - 1 and not any(optimizer.audit_attribute_node_bloat(nodes)):
                 layer.append(nodes)
         layers.append(layer)
         evidence.append({"structural": len(layer)})
@@ -427,12 +433,12 @@ def search_progression(
     }
 
 
-def polish_progression(pack: dict, *, workers: int = 4) -> None:
+def polish_progression(pack: dict, *, workers: int = 4, travel_maps: dict[int, dict[str, str]] | None = None) -> None:
     """Re-center the joint exchange search on accepted winners, recording its exact scope."""
     history = []
     cache = {}
     while True:
-        chosen, evidence = search_progression(pack, workers=workers, _cache=cache)
+        chosen, evidence = search_progression(pack, workers=workers, _cache=cache, travel_maps=travel_maps)
         changes = []
         for i, nodes in enumerate(chosen, 1):
             if i <= 6:
