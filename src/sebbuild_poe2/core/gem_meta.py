@@ -1047,7 +1047,16 @@ def validate_skill_bar_legality(
                     f"Skill {gm.name!r}: support {sm.name!r} requires Lv{sm.req_level} > character Lv{char_lv}"
                 )
 
-            if check_poe2db_compatibility and gm.supported_by and _norm_key(sm.name) not in gm.supported_by:
+            # Grim_Bargain.txt:166 omits Dialla's Desire from its reverse list.
+            # Diallas_Desire.txt:12 and GGPK sup_int.lua:3014-3020 allow any
+            # skill with levels. Require evidence of scaling on the host.
+            supports_leveled_skill = sm.name == "Dialla's Desire" and len(gm.level_table) > 1
+            if (
+                check_poe2db_compatibility
+                and gm.supported_by
+                and not supports_leveled_skill
+                and _norm_key(sm.name) not in gm.supported_by
+            ):
                 errors.append(f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table")
 
             sup_specs.append(_V.SupportGemSpec(sm.name, is_lineage=sm.is_lineage))

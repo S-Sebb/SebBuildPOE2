@@ -104,6 +104,9 @@ def test_validate_skill_bar_legality_catches_all_violations():
     ]
     assert gm.validate_skill_bar_legality(legal_bar, char_lv=98, attrs=(180, 140, 80), total_spirit=100) == []
 
+    grim = gm.SkillBarEntry("Grim Bargain", ("Dialla's Desire",), level=21, spirit_res_mult=0.90)
+    assert gm.validate_skill_bar_legality([grim], char_lv=98, attrs=(61, 86, 161), total_spirit=54) == []
+
     # 1. Duplicate Lineage support across two skills
     dup_lineage = [
         gm.SkillBarEntry("Worldcutter", ("Rakiata's Flow",), level=20),
