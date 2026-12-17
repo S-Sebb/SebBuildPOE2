@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 from dataclasses import replace
-from itertools import combinations
+from itertools import chain, combinations, product
 
-from sebbuild_poe2.core import progression
+from sebbuild_poe2.core import gem_meta, progression
 from sebbuild_poe2.core import tree_opt_helpers as trees
 from sebbuild_poe2.invoker import builder, items_base, optimizer, sim
 from sebbuild_poe2.invoker import sim_base as graph
@@ -595,6 +596,182 @@ def search_branches(pack: dict, tier: str, *, workers: int = 4, width: int = 16,
     }
 
 
+def _campaign_groups(stage, row, key):
+    """Group full links by the only constraint shared by the two combat timelines."""
+    boss = key == "sa_supports"
+    catalog = sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT if boss else sim.CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT
+    host = "Shadow Assault" if boss else "Blade of Night"
+    current = tuple(row[key])
+    groups = {}
+    alternatives = (x for x in combinations(catalog[stage], len(current)) if set(x) != set(current))
+    for links in chain((current,), alternatives):
+        # Discard illegal categories and tiers before choosing representatives.
+        # Attribute checks are deferred to the full equipped bar.
+        if not sim.resolve_campaign_skill_bar_config(
+            stage,
+            sa_supports=links if boss else row["sa_supports"],
+            bon_supports=row["bon_supports"] if boss else links,
+            clear_skill_mode="blade_of_night",
+            herald_mode="none",
+            use_wind_dancer=False,
+        ):
+            continue
+        req = gem_meta.calc_global_support_reqs([(host, links)])
+        groups.setdefault(req, []).append(links)
+    return groups
+
+
+def _campaign_link_probe(job):
+    stage, row, nodes, tmap, lesson, key, links, partners, _ = job
+    boss = key == "sa_supports"
+    other = "bon_supports" if boss else "sa_supports"
+    for partner in partners:
+        trial = dict(row, **{key: links, other: partner})
+        r = optimizer.evaluate_campaign_links(stage, trial, nodes, tmap, lesson)
+        if not r:
+            continue
+        # Within a requirement group the same first compatible partner is used
+        # throughout. Its score and any failure penalty are constant. Only the
+        # timeline under test needs to pass here. Final pairs must pass both.
+        if boss:
+            ok = r["steady_no_flask_sustain_ok"] and not (r["boss_oom_events"] or r["prebuilt_100_glory_120s_oom"])
+        else:
+            ok = not (
+                r["clear_oom_events"]
+                or r["clear_tough_pack_oom"]
+                or r["clear_packs_failed"]
+                or r["clear_tough_pack_failed"]
+            ) and optimizer.passes_campaign_flashy_herald_gate(r, require_herald=stage >= 3)
+        return r["score"] if ok else None
+    return None
+
+
+def _campaign_ring_profiles(stage, row):
+    profile = row["accessory_profile"]
+    base, _ = items_base.split_ring_profile(profile)
+    options = [profile]
+    if stage > 1 and base in ("flat_ele_dmg", "mana_sustain", "spirit_amulet"):
+        options.extend((base, base + "+leech", base + "+double_leech"))
+    return tuple(dict.fromkeys(options))
+
+
+def search_joint_campaign_links(pack: dict, *, workers: int = 4, stages: tuple[int, ...] = tuple(range(1, 7))) -> None:
+    """Cross independent boss and pack timelines under shared attribute and ring constraints.
+
+    For a fixed Act, ring profile and skill bar, only support colours couple
+    the two groups. Rank each colour combination separately, then replay all
+    pairs of winners with the production sustain, herald and travel checks.
+    """
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    meta = pack["campaign_stage_meta"]
+    lesson = pack["early"]["karui_lesson"]
+    jobs = []
+    counts = {}
+    for stage in stages:
+        row = meta[str(stage)]
+        nodes = pack["campaign_nodes"][str(stage)]
+        groups = {key: _campaign_groups(stage, row, key) for key in ("sa_supports", "bon_supports")}
+        for profile in _campaign_ring_profiles(stage, row):
+            rec = dict(row, accessory_profile=profile)
+            counts[stage, profile] = {key: sum(map(len, buckets.values())) for key, buckets in groups.items()}
+            for key, other in (("sa_supports", "bon_supports"), ("bon_supports", "sa_supports")):
+                partners = tuple(group[0] for group in groups[other].values())
+                for req, group in groups[key].items():
+                    for links in group:
+                        jobs.append((stage, rec, nodes, maps[stage], lesson, key, links, partners, req))
+
+    with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as executor:
+        scores = executor.map(_campaign_link_probe, jobs, chunksize=12) if executor else map(_campaign_link_probe, jobs)
+        best = {}
+        for job, score in zip(jobs, scores, strict=True):
+            stage, rec, _, _, _, key, links, _, req = job
+            by_req = best.setdefault((stage, rec["accessory_profile"], key), {})
+            if score is not None and (req not in by_req or score > by_req[req][0]):
+                by_req[req] = score, links
+        pairs = []
+        for stage, profile in counts:
+            bosses = best[stage, profile, "sa_supports"].values()
+            blades = best[stage, profile, "bon_supports"].values()
+            for (_, boss), (_, blade) in product(bosses, blades):
+                trial = dict(
+                    meta[str(stage)], accessory_profile=profile, sa_supports=list(boss), bon_supports=list(blade)
+                )
+                pairs.append((stage, trial, pack["campaign_nodes"][str(stage)], maps[stage], lesson))
+        results = list(executor.map(_replay, pairs, chunksize=4) if executor else map(_replay, pairs))
+    for stage in stages:
+        old = meta[str(stage)]
+        nodes = pack["campaign_nodes"][str(stage)]
+        initial = optimizer.replay_campaign_clear(stage, old, nodes, maps[stage], lesson)
+        candidates = [
+            (sc, job[1]) for sc, job in zip(results, pairs, strict=True) if job[0] == stage and sc is not None
+        ]
+        winner = initial
+        for score, trial in sorted(candidates, key=lambda pair: -pair[0]):
+            if initial and score <= initial["score"]:
+                break
+            try:
+                proposed = dict(pack, campaign_stage_meta={**meta, str(stage): trial})
+                if builder.plan_10stage_travel_maps_for_results(proposed) != maps:
+                    continue
+            except (AssertionError, RuntimeError, ValueError):
+                continue
+            winner = optimizer.replay_campaign_clear(stage, trial, nodes, maps[stage], lesson)
+            if not winner or winner["score"] != score:
+                raise ValueError(f"Joint campaign link replay mismatch in Act {stage}")
+            # A sub-DPS rounding difference at 60s can reverse at 120s.
+            if (
+                initial
+                and winner["boss_dps"] == initial["boss_dps"]
+                and winner["clear_dps"] == initial["clear_dps"]
+                and winner["boss_dps_120s"] < initial["boss_dps_120s"]
+                and winner["boss_min_mana_pct"] < initial["boss_min_mana_pct"]
+            ):
+                winner = initial
+                continue
+            meta[str(stage)] = {**trial, **winner}
+            break
+        if not winner:
+            raise ValueError(f"No viable campaign links in Act {stage}")
+
+        # A capped sustain score can hide a large difference in mana left.
+        # Compare identical links so a tie never trades away pack coverage.
+        def headroom(result):
+            return min(result["boss_min_mana_pct"], result["clear_min_mana_pct"])
+
+        margins = {}
+        for profile in _campaign_ring_profiles(stage, meta[str(stage)]):
+            trial = dict(meta[str(stage)], accessory_profile=profile)
+            result = optimizer.replay_campaign_clear(stage, trial, nodes, maps[stage], lesson)
+            if not result or result["score"] != winner["score"]:
+                continue
+            margins[profile] = headroom(result)
+            if headroom(result) <= headroom(winner):
+                continue
+            proposed = dict(pack, campaign_stage_meta={**meta, str(stage): trial})
+            if builder.plan_10stage_travel_maps_for_results(proposed) == maps:
+                winner = result
+                meta[str(stage)] = {**trial, **winner}
+        pack["search_evidence"].setdefault(f"act_{stage}", {})["joint_link_search"] = {
+            "tied_min_mana_pct": margins,
+            "groups_by_profile": {p: ns for (n, p), ns in counts.items() if n == stage},
+            "best_score_on_input_map": {
+                p: max((score for score, r in candidates if r["accessory_profile"] == p), default=None)
+                for n, p in counts
+                if n == stage
+            },
+            "pairs_before_attribute_and_combat_checks": sum(
+                ns["sa_supports"] * ns["bon_supports"] for (n, _), ns in counts.items() if n == stage
+            ),
+            "finalist_pairs_replayed": sum(job[0] == stage for job in pairs),
+            "qualified_on_input_map": len(candidates),
+            "before": initial["score"] if initial else None,
+            "after": winner["score"],
+            "profile": winner["accessory_profile"],
+            "shadow_assault": winner["sa_supports"],
+            "blade_of_night": winner["bon_supports"],
+        }
+
+
 def _mana_pairs(stage, row):
     """Cross ring suffixes with legal skill replacements, keeping unrelated affixes unchanged."""
     blade = tuple(row["bon_supports"])
@@ -660,8 +837,7 @@ def search_mana_links(pack: dict, *, workers: int = 4, stages: tuple[int, ...] =
         base, _ = items_base.split_ring_profile(profile)
         profiles = [profile]
         if camp:
-            if stage > 1 and base in ("flat_ele_dmg", "mana_sustain", "spirit_amulet"):
-                profiles.extend((base, base + "+leech", base + "+double_leech"))
+            profiles = list(_campaign_ring_profiles(stage, row))
         else:
             profiles.extend((base + "+leech", base + "+glove_leech"))
             if base in ("mana_leech_ring", "helm_crit_leech") or profile != base or stage == 7:
@@ -789,6 +965,60 @@ def search_mana_links(pack: dict, *, workers: int = 4, stages: tuple[int, ...] =
             break
         else:
             raise ValueError(f"No qualified mana and support combination for {label}")
+
+
+def refine_boss_links(pack: dict, *, workers: int = 4) -> None:
+    """Recheck every modeled Shadow Assault group after settling the gear and Blade links."""
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as executor:
+        for stage, tier in enumerate(TIERS, 7):
+            row = pack[tier]
+            current = row["supports_list"]
+            pool = [name for name, spec in sim.SA_SUPPORT_CATALOG.items() if tier in spec["tiers"]]
+            jobs = [(stage, row, row["jewel_base_nodes"], maps[stage], None)]
+            for links in combinations(pool, len(current)):
+                if set(links) == set(current):
+                    continue
+                try:
+                    sim.build_sa_support_profile(links, tier=tier)
+                except ValueError:
+                    continue
+                trial = dict(
+                    row,
+                    supports_list=list(links),
+                    sa_supports_override=list(links),
+                    supports=sim.canonical_sa_support_key(links, tier=tier),
+                )
+                jobs.append((stage, trial, row["jewel_base_nodes"], maps[stage], None))
+            scores = list(executor.map(_replay, jobs, chunksize=8) if executor else map(_replay, jobs))
+            if scores[0] is None:
+                raise ValueError(f"Invalid starting Shadow Assault configuration for {tier}")
+            passing = [(score, job[1]) for score, job in zip(scores, jobs, strict=True) if score is not None]
+            selected = scores[0]
+            for score, trial in sorted(passing, key=lambda x: -x[0]):
+                if score <= scores[0]:
+                    break
+                try:
+                    if builder.plan_10stage_travel_maps_for_results({**pack, tier: trial}) != maps:
+                        continue
+                    result = optimizer._eval_endgame_record_on_tmap(trial, tier, maps[stage])
+                    optimizer._sync_endgame_record_metrics(trial, result, tier, travel_map=maps[stage])
+                    audit = builder.audit_stage_budget_from_record(
+                        tier, trial, travel_map=maps[stage], res_stage=result
+                    )
+                except (AssertionError, ValueError, RuntimeError):
+                    continue
+                if audit["passes_whole_build_budget_gate"]:
+                    pack[tier] = trial
+                    selected = score
+                    break
+            pack["search_evidence"].setdefault(tier, {})["settled_boss_links"] = {
+                "replayed": len(scores),
+                "passed_on_input_map": len(passing),
+                "before": scores[0],
+                "after": selected,
+                "supports": pack[tier]["supports_list"],
+            }
 
 
 def refine_anoints(pack: dict, *, workers: int = 4) -> None:
@@ -1062,9 +1292,37 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
     polish_progression(pack, workers=workers)
     refine_jewels(pack, workers=workers)
     refine_ascendancies(pack)
+    refine_boss_links(pack, workers=workers)
     refine_ice_reliability(pack, workers=workers)
     pack["search_evidence"]["campaign_timing"] = retime_campaign(pack, workers=workers)
     refine_campaign_jewels(pack)
+    refine_campaign_progression(pack, workers=workers)
+
+
+def refine_campaign_progression(pack: dict, *, workers: int = 4) -> None:
+    """A leech suffix can release passive points spent on mana efficiency."""
+    history = []
+    stages = tuple(range(1, 7))
+    for _ in range(5):
+        search_joint_campaign_links(pack, workers=workers, stages=stages)
+        routes, evidence = search_progression(
+            pack,
+            workers=workers,
+            active_stages=tuple(range(1, 7)),
+            recombinations=600 if not history else 0,
+            start_limit=30 if not history else 0,
+        )
+        changed = []
+        for stage in range(1, 7):
+            key = str(stage)
+            if set(pack["campaign_nodes"][key]) != set(routes[stage - 1]):
+                pack["campaign_nodes"][key] = routes[stage - 1]
+                changed.append(stage)
+        history.append(dict(evidence, changed_acts=changed))
+        if not changed:
+            break
+        stages = tuple(changed)
+    pack["search_evidence"]["campaign_after_links"] = history
 
 
 def search_campaign_paths(pack: dict, *, workers: int = 4, limit: int = 64) -> tuple[dict, dict]:
@@ -1173,6 +1431,7 @@ def search_progression(
     recombinations: int = 0,
     recombination_seed: int = 415630,
     start_limit: int = 0,
+    active_stages: tuple[int, ...] = tuple(range(1, 11)),
     _cache: dict | None = None,
     travel_maps: dict[int, dict[str, str]] | None = None,
 ) -> tuple[list[list[str]], dict]:
@@ -1195,6 +1454,10 @@ def search_progression(
             row = pack[TIERS[stage - 7]]
             base = set(row["jewel_base_nodes"])
         rows.append(row)
+        if stage not in active_stages:
+            layers.append([frozenset(base)])
+            evidence.append({"structural": 1, "extra_starting_routes": 0})
+            continue
         fixed = base & (graph.ATTR_NODES | graph.JEWEL_NODES)
         fixed.update(i for i in base if graph.RAW_NODES[i].get("isKeystone"))
 
@@ -1345,6 +1608,7 @@ def search_progression(
         )
     return chosen, {
         "max_replacements": max_changes,
+        "active_stages": list(active_stages),
         "class_start_limit_per_ranking": start_limit,
         "new_simulations": len(pending) + len(extras),
         "sampled_recombinations": len(extras),

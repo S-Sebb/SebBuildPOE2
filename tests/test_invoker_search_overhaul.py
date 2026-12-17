@@ -3193,6 +3193,11 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
     for act in range(1, 7):
         sm = v8["campaign_stage_meta"][str(act)]
         sens = sm.get("shroud_reset_sensitivity") or {}
+        assert sens == sm["assumptions_and_proxies"]["shroud_reset_sensitivity"]
+        assert sens["break_on_use"]["clear_dps"] == sm["clear_dps"]
+        entry = sm["momentum_entry_sensitivity"]
+        assert entry == sm["assumptions_and_proxies"]["momentum_entry_sensitivity"]
+        assert entry["close_0m"]["clear_dps"] == sm["clear_dps"]
         assert set(sens.keys()) == {"break_on_use", "non_ambush_only", "never"}
         assert sens["never"]["shroud_resets"] == 0
         assert sens["never"]["shroud_casts"] < 6, f"Act {act} never-reset still got 6 Shroud casts!"
@@ -3623,3 +3628,47 @@ def test_campaign_dagger_builder_keeps_eligible_earlier_bases():
         bases = {item.slot: item.base_name for item in items}
         assert bases["Amulet1"] == "Stellar Amulet"
         assert bases["Weapon1"] == bases["Offhand1"] == "Moon Dagger"
+
+
+def test_campaign_joint_support_search_matches_exhaustive_pairs():
+    """A failing partner must not eliminate a link that can pass with another colour split."""
+    from itertools import combinations, product
+
+    from sebbuild_poe2.invoker import passive_search
+
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    row = pack["campaign_stage_meta"]["1"]
+    nodes = pack["campaign_nodes"]["1"]
+    lesson = pack["early"]["karui_lesson"]
+    travel = inv_b.plan_10stage_travel_maps_for_results(pack)[1]
+    bosses = combinations(v7sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[1], len(row["sa_supports"]))
+    blades = combinations(v7sim.CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT[1], len(row["bon_supports"]))
+    scores = []
+    for boss, blade in product(bosses, blades):
+        trial = dict(row, sa_supports=list(boss), bon_supports=list(blade))
+        result = opt.replay_campaign_clear(1, trial, nodes, travel, lesson)
+        if result:
+            scores.append(result["score"])
+    passive_search.search_joint_campaign_links(pack, stages=(1,), workers=1)
+    evidence = pack["search_evidence"]["act_1"]["joint_link_search"]
+    assert evidence["best_score_on_input_map"][row["accessory_profile"]] == pytest.approx(max(scores), abs=1e-4)
+    assert evidence["finalist_pairs_replayed"] < evidence["pairs_before_attribute_and_combat_checks"]
+
+
+def test_campaign_ring_search_recovers_sustain_and_improves_mana_floor():
+    from sebbuild_poe2.invoker import passive_search
+
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    row = pack["campaign_stage_meta"]["2"]
+    row["accessory_profile"] = "flat_ele_dmg"
+    travel = inv_b.plan_10stage_travel_maps_for_results(pack)[2]
+    nodes = pack["campaign_nodes"]["2"]
+    lesson = pack["early"]["karui_lesson"]
+    before = opt.evaluate_campaign_links(2, row, nodes, travel, lesson)
+    passive_search.search_joint_campaign_links(pack, workers=1, stages=(2,))
+    after = opt.replay_campaign_clear(2, pack["campaign_stage_meta"]["2"], nodes, travel, lesson)
+    assert after and after["steady_no_flask_oom"] == 0
+    assert after["score"] >= before["score"]
+    assert after["boss_leech_mps"] > 0
+    assert after["boss_min_mana_pct"] > before["boss_min_mana_pct"]
+    assert after["clear_min_mana_pct"] >= before["clear_min_mana_pct"]

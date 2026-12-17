@@ -11229,22 +11229,33 @@ def main() -> None:
         synced = passive_search.replay_progression(pack)
         for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
             pack[tier] = synced[key]
-        if sword_changed:
-            # New attack speeds, gem levels and Rage caps can change the value
-            # of shared nodes even after both weapon branches were rechecked.
+        # New equipment or weapon branches can change which shared nodes are
+        # valuable. A winning exchange can itself open another useful path.
+        # Only Early and Mid have a capped transition between endgame tiers.
+        active = (7, 8, 9, 10)
+        for attempt in range(5):
             routes, evidence = passive_search.search_progression(
                 pack,
                 workers=max_workers,
-                active_stages=(7, 8, 9, 10),
+                active_stages=active,
                 reroute_start=True,
                 recombinations=420,
-                recombination_seed=20261217,
+                recombination_seed=20261217 + attempt,
             )
-            if passive_search.apply_shared_upgrade(pack, routes):
-                synced = passive_search.replay_progression(pack)
-                for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
-                    pack[tier] = synced[key]
-                joint.append(evidence)
+            changed = {
+                i
+                for i, tier in enumerate(passive_search.TIERS, 7)
+                if set(routes[i - 1]) != set(pack[tier]["alloc_nodes"])
+            }
+            if not changed or not passive_search.apply_shared_upgrade(pack, routes):
+                break
+            synced = passive_search.replay_progression(pack)
+            for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
+                pack[tier] = synced[key]
+            joint.append(evidence)
+            if changed & {7, 8}:
+                changed.update((7, 8))
+            active = tuple(sorted(changed))
         joint.append(passive_search.search_progression(pack, workers=max_workers, max_changes=0)[1])
     res_early, res_mid, res_late, res_chase = synced["E"], synced["M"], synced["L"], synced["C"]
 

@@ -447,8 +447,8 @@ def campaign_jewel_stat(rec: dict) -> tuple[str, float]:
     return tuple(rec.get("jewel_mod_stat") or ("es_pct", 15.0))
 
 
-def replay_campaign_clear(stage, rec, nodes, tmap, lesson):
-    """Replay the exact linked campaign build for search and export."""
+def evaluate_campaign_links(stage, rec, nodes, tmap, lesson):
+    """Keep the two timelines available for independent sustain checks during link search."""
     kw = {
         k: rec[k]
         for k in (
@@ -466,7 +466,7 @@ def replay_campaign_clear(stage, rec, nodes, tmap, lesson):
             "use_shroud_second_wind2",
         )
     }
-    result = v7sim.eval_campaign_stage_build(
+    return v7sim.eval_campaign_stage_build(
         stage,
         nodes,
         travel_map=tmap,
@@ -475,15 +475,25 @@ def replay_campaign_clear(stage, rec, nodes, tmap, lesson):
         use_eclipse=rec["has_eclipse"],
         clear_skill_mode="blade_of_night",
         campaign_jewel_mod=campaign_jewel_stat(rec),
-        enforce_sustain=True,
+        enforce_sustain=False,
         **kw,
     )
+
+
+def replay_campaign_clear(stage, rec, nodes, tmap, lesson):
+    """Replay the exact linked campaign build for search and export."""
+    result = evaluate_campaign_links(stage, rec, nodes, tmap, lesson)
     if (
         result
+        and result["sustain_ok"]
         and result["steady_no_flask_sustain_ok"]
         and not (result["clear_packs_failed"] or result["clear_tough_pack_failed"])
         and passes_campaign_flashy_herald_gate(result, require_herald=stage >= 3)
     ):
+        # Campaign records also expose these diagnostics at the top level.
+        # Replace both copies when the final links or travel map change.
+        for key in ("shroud_reset_sensitivity", "momentum_entry_sensitivity"):
+            result[key] = result["assumptions_and_proxies"][key]
         return result
     return None
 

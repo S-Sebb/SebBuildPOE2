@@ -148,7 +148,12 @@ def test_finality_and_dispatch_foes_use_exact_harmonic_mean_and_zero_clear():
     assert abs(exp_ll["steady_state_dps"] - expected_harmonic) <= 2.0
     assert exp_ll["steady_state_dps"] < naive_linear
     assert exp_ll["steady_state_dps"] < l_dps
-    assert exp_ll["ttk_s"] < exp_base["ttk_s"]
+    # Hits kill at the release timestamp. Higher low-life damage can leave
+    # the lethal release unchanged in one encounter (engine._run_event_pass).
+    assert exp_ll["raw_trace_dps"] > exp_base["raw_trace_dps"]
+    times = [(ll_late["offense"][case]["ttk_s"], base_late["offense"][case]["ttk_s"]) for case in ("std", "exp")]
+    assert all(after <= before for after, before in times)
+    assert any(after < before for after, before in times)
 
     # Clear DPS (1-shot trash at 90-100% HP) must get strictly 0% from Finality & Dispatch Foes!
     assert ll_late["offense"]["clear_dps"] == base_late["offense"]["clear_dps"]
