@@ -7605,6 +7605,22 @@ def evaluate_stage_clear_architecture_comparison(
         aud = _inv_b.audit_stage_budget_from_record(t, trial_rec, travel_map=eff_tmap, res_stage=rd)
         return _build_row(label, mode, sa_sups, bon_sups, bon_q, gp, rd, aud)
 
+    ee_prof_key = str(winner_rec.get("ee_support_profile") or "")
+    ee_sups_cfg = v7sim.EE_SUPPORT_PROFILES.get(ee_prof_key, ())
+    ee_cannot_freeze = "Elemental Focus" in ee_sups_cfg
+    her_is_ice = str(kw.get("herald_mode") or "none").lower() == "ice"
+
+    def _is_dead_herald_ice(entry: dict) -> bool:
+        """True when Herald of Ice is reserved but the active clear attack cannot freeze/shatter (Herald_of_Ice.txt:103-111)."""
+        if not (her_is_ice and ee_cannot_freeze):
+            return False
+        mode = str(entry.get("clear_skill_mode") or entry.get("mode") or "")
+        if mode == "blade_of_night":
+            c_list = entry.get("bon_sups") if "bon_sups" in entry else entry.get("bon_supports")
+        else:
+            c_list = entry.get("sa_sups") if "sa_sups" in entry else entry.get("sa_supports")
+        return "Elemental Focus" in (c_list or ())
+
     def _rank_key(entry: dict) -> tuple:
         b_list = entry.get("bon_sups") if "bon_sups" in entry else entry.get("bon_supports")
         return (
@@ -7612,6 +7628,8 @@ def evaluate_stage_clear_architecture_comparison(
             1 if entry["passes_hard_acceptance"] else 0,
             1 if entry["passes_whole_build_budget_gate"] else 0,
             float(entry["score"]),
+            # Never leave a reserved Herald of Ice dead (no freeze-capable clear attack) when a freeze-capable link ties
+            0 if _is_dead_herald_ice(entry) else 1,
             -float(entry["provisional_whole_build_ceiling_div"] or 0.0),
             # Prefer real close-range damage (0m entry, no unprocced Momentum) over Momentum on exact ties
             float(entry.get("clear_ambush_dmg") or 0.0),

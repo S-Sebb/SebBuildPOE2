@@ -2843,7 +2843,7 @@ def test_r1_campaign_and_endgame_export_prose_and_literal_gear_parity() -> None:
     act6_doc = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Act_6.build").read_text(encoding="utf-8"))
     if baseline["campaign_stage_meta"]["6"].get("has_eclipse"):
         assert "Eclipse" in act6_doc["description"]
-        assert "empty Darkness" in act6_doc["description"]
+        assert "empty-start" in act6_doc["description"] and "entering empty" in act6_doc["description"]
     import xml.etree.ElementTree as ET
 
     root_x = ET.fromstring((P.INVOKER_POB_DIR / "invoker.xml").read_text(encoding="utf-8"))
@@ -3351,12 +3351,45 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
         ms_mom["close_0m"]["ambush_dmg_sample"]
         == r_ib_0["clearing"]["momentum_entry_sensitivity"]["close_0m"]["ambush_dmg_sample"]
     )
-    # Chase winner picks Elemental Focus over Momentum (higher close-range ambush dmg & lower mana cost)
-    assert "Elemental Focus" in ch["bon_supports"] and "Momentum" not in ch["bon_supports"]
+    # Chase winner picks Embitter over Elemental Focus & Momentum (no dead Herald of Ice, real shatters on 3x HP stress)
+    assert "Embitter" in ch["bon_supports"]
+    assert "Momentum" not in ch["bon_supports"] and "Elemental Focus" not in ch["bon_supports"]
     assert (
         ch["clearing"]["momentum_entry_sensitivity"]["close_0m"]["ambush_dmg_sample"]
-        > ms_mom["close_0m"]["ambush_dmg_sample"]
+        >= ms_mom["close_0m"]["ambush_dmg_sample"]
     )
+    # No stage reserving Herald of Ice may leave its active clear attack blocked by Elemental Focus (Herald_of_Ice.txt:103-111)
+    for tk in ("early", "mid", "late", "chase"):
+        st_rec = v8[tk]
+        if str(st_rec.get("herald_mode") or "none").lower() == "ice":
+            clr_sups = (
+                st_rec["bon_supports"]
+                if st_rec.get("clear_skill_mode") == "blade_of_night"
+                else st_rec["supports_list"]
+            )
+            assert "Elemental Focus" not in clr_sups, f"{tk} Herald of Ice blocked by Elemental Focus"
+    for act in range(1, 7):
+        sm = v8["campaign_stage_meta"][str(act)]
+        if str(sm.get("herald_mode") or "none").lower() == "ice":
+            assert "Elemental Focus" not in sm["bon_supports"], f"Act {act} Herald of Ice blocked by Elemental Focus"
+    # Behavioral proof: Chase Embitter triggers real Herald of Ice shatter DPS on 3x HP stress (Elemental Focus = 0)
+    from sebbuild_poe2.core import mechanics as _mech
+
+    orig_life = _mech.MONSTER_LIFE_TABLE
+    try:
+        _mech.MONSTER_LIFE_TABLE = tuple(x * 3 for x in orig_life)
+        r_ch_3x = opt._eval_endgame_record_on_tmap(ch, "chase", travel_map=ch.get("travel_map"), detailed=True)
+        r_ef_3x = opt._eval_endgame_record_on_tmap(
+            {**ch, "bon_supports": [*base_4, "Elemental Focus"], "bon_supports_override": [*base_4, "Elemental Focus"]},
+            "chase",
+            travel_map=ch.get("travel_map"),
+            detailed=True,
+        )
+    finally:
+        _mech.MONSTER_LIFE_TABLE = orig_life
+    assert r_ch_3x is not None and r_ef_3x is not None
+    assert r_ch_3x["clearing"]["clear_herald_dps"] > 0 and r_ch_3x["clearing"]["clear_packs_cleared_frac"] == 1.0
+    assert r_ef_3x["clearing"]["clear_herald_dps"] == 0
 
     # 2. Campaign Acts 1-6: Heavy Swing has 100% cost multiplier (matches Rapid Attacks II 100%, not 120%)
     sm4 = v8["campaign_stage_meta"]["4"]
