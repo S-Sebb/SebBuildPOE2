@@ -1,8 +1,8 @@
 {
   "name": "Chase - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2eb15",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ice + Elemental Expression + Elemental Conflux.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv98 Chase Endgame (Late -> Chase: 41 passive removals + 1 travel flips). Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace. Bind Shadow Assault to Weapon Set II with locked Dual Hexed Blades for Rigwald's Ferocity. Cap Wind Dancer Lv12 (82 Dex). Prioritize defense jewels before pure DPS jewels.",
+  "link": "https://poe.ninja/poe2/pob/2ebb5",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ice + Elemental Expression + Elemental Conflux.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv98 Chase Endgame (Late -> Chase: 42 passive removals). Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace. Bind Shadow Assault to Weapon Set II with locked Dual Hexed Blades for Rigwald's Ferocity. Cap Wind Dancer Lv12 (82 Dex). Prioritize defense jewels before pure DPS jewels.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -25,10 +25,17 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "area_attacks58",
+      "id": "shock19",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dagger4",
       "level_interval": [
         1,
         100
@@ -40,7 +47,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "unarmed1",
@@ -62,7 +69,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "monkchakra1",
@@ -86,13 +93,6 @@
       ]
     },
     {
-      "id": "area_attacks44",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "shadow_stealth20",
       "level_interval": [
         1,
@@ -100,7 +100,14 @@
       ]
     },
     {
-      "id": "lightning33",
+      "id": "criticals92",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals47",
       "level_interval": [
         1,
         100
@@ -136,29 +143,15 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "evasion_and_energy_shield9_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity41",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental32",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield10",
       "level_interval": [
         1,
         100
@@ -193,7 +186,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "shadow_stealth12",
@@ -223,7 +216,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "evasion_and_energy_shield27",
@@ -246,7 +239,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -265,27 +258,6 @@
     },
     {
       "id": "monkchakra2_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield16",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals38_",
       "level_interval": [
         1,
         100
@@ -313,20 +285,6 @@
       ]
     },
     {
-      "id": "lightning8",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "shadow_stealth5",
       "level_interval": [
         1,
@@ -342,13 +300,6 @@
     },
     {
       "id": "attack_speed10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks51",
       "level_interval": [
         1,
         100
@@ -371,6 +322,13 @@
       "additional_text": "<orange>{UNIQUE JEWEL:} Prism of Belief (Diamond)\n+3 to Level of all Shadow Assault Skills\nCorrupted"
     },
     {
+      "id": "shock20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "criticals23",
       "level_interval": [
         1,
@@ -387,13 +345,6 @@
     },
     {
       "id": "unarmed5",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning2",
       "level_interval": [
         1,
         100
@@ -420,6 +371,13 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "shock12",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack42",
@@ -470,6 +428,13 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "dagger11",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "jewel_slot1963",
@@ -591,6 +556,13 @@
       ]
     },
     {
+      "id": "criticals46",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "cold28",
       "level_interval": [
         1,
@@ -599,6 +571,13 @@
     },
     {
       "id": "attack_speed36",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shock21",
       "level_interval": [
         1,
         100
@@ -685,6 +664,14 @@
       ]
     },
     {
+      "id": "dexterity50",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "mana_flasks10",
       "level_interval": [
         1,
@@ -693,6 +680,13 @@
     },
     {
       "id": "shadow_monk_notable1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dagger10_",
       "level_interval": [
         1,
         100
@@ -713,6 +707,13 @@
       ]
     },
     {
+      "id": "dagger9",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "shadow_impale19",
       "level_interval": [
         1,
@@ -721,6 +722,13 @@
     },
     {
       "id": "energy_shield_recovery13",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "cold29",
       "level_interval": [
         1,
         100
@@ -756,6 +764,13 @@
       ]
     },
     {
+      "id": "shock8",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "criticals12",
       "level_interval": [
         1,
@@ -763,14 +778,7 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield25",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks52",
+      "id": "shock7",
       "level_interval": [
         1,
         100
@@ -785,14 +793,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "criticals90",
+      "id": "attack27",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack27",
+      "id": "criticals49",
       "level_interval": [
         1,
         100
@@ -822,13 +830,6 @@
     },
     {
       "id": "evasion_and_energy_shield32",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning5",
       "level_interval": [
         1,
         100
@@ -1010,13 +1011,6 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
           "level_interval": [
             1,
@@ -1032,6 +1026,13 @@
         },
         {
           "id": "Metadata/Items/Gem/SupportGemEmbitter",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemGlaciation",
           "level_interval": [
             1,
             100

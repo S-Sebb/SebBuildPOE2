@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 
@@ -89,12 +88,9 @@ def _replay(job):
     result = optimizer._eval_endgame_record_on_tmap(rec, tier, tmap, detailed=False)
     if not optimizer.passes_hard_acceptance(result, tier):
         return None
-    defense = result["defenses"]
-    return (
-        result["score"]
-        + 45 * math.log(defense["ehp_combat"] / 10000)
-        + 15 * math.log(defense["pob_default_total_ehp_est"] / 15000)
-    )
+    if str(rec.get("herald_mode") or "none").lower() != "none" and not optimizer.passes_flashy_herald_gate(result):
+        return None
+    return float(result["score"])
 
 
 def search_stage(
@@ -136,11 +132,7 @@ def search_stage(
                         and not node.get("ascendancyName")
                         and node.get("name") not in granted
                         and "Projectile" not in node.get("name", "")
-                        and (
-                            i in graph.ATTR_NODES
-                            or i in optimizer.GUARANTEED_CANDIDATE_NODES
-                            or optimizer._invoker_node_heuristic(i) > 0
-                        )
+                        and (i in graph.ATTR_NODES or optimizer._invoker_node_heuristic(i) > 0)
                     ):
                         pool.add(i)
         pool.difference_update(rec["disconnected_nodes"])
@@ -427,7 +419,7 @@ def search_progression(
     return chosen, {
         "max_replacements": max_changes,
         "new_simulations": len(pending),
-        "endgame_objective": "score + 45 ln(combat EHP / 10000) + 15 ln(estimated PoB EHP / 15000)",
+        "endgame_objective": "canonical simulator score (hard pool, EHP, sustain and flashy-clear gates)",
         "fixed": "gear, gems, sockets, keystones, attribute passives, ascendancy",
         "feasible_paths": path.feasible_paths,
         "score": round(path.score, 5),

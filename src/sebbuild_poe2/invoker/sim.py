@@ -1466,6 +1466,18 @@ BON_SUPPORT_CATALOG: dict[str, dict] = {
         "flag": "cold_att",
         "tiers": ("early", "mid", "late", "chase"),
     },
+    "Lightning Attunement": {
+        "cost_mult": 1.00,
+        "more_cost": 1.00,
+        "flag": "light_att",
+        "tiers": ("early", "mid", "late", "chase"),
+    },
+    "Freeze": {
+        "cost_mult": 1.20,
+        "more_cost": 1.00,
+        "flag": "freeze",
+        "tiers": ("early", "mid", "late", "chase"),
+    },
     "Execute II": {
         "cost_mult": 1.10,
         "more_cost": 1.00,
@@ -1523,6 +1535,8 @@ def build_bon_support_profile(
         "ele_focus": False,
         "ice_bite2": False,
         "cold_att": False,
+        "light_att": False,
+        "freeze": False,
         "execute2": False,
         "vorana": False,
     }
@@ -6719,6 +6733,7 @@ def eval_v7_build(
     bon_has_ice_bite2 = False
     bon_has_execute2 = False
     bon_has_momentum = False
+    bon_frz_more = 1.0
     if eff_clear_mode == "blade_of_night" and bon_sp is not None:
         # Priority-1 PoE2DB & PoB2 v0.26.0 verified Blade of Night + Grasp of Darkness:
         # - `Blade_of_Night.txt` / `act_int.lua:24723-24903`: 80% base AS; Normal Strikes +30% more AS while DW (1.04x, 1 hit);
@@ -6743,6 +6758,9 @@ def eval_v7_build(
         bon_chaos_att = 0.20 if bon_sp["chaos_att"] else 0.0
         bon_cold_att = 0.25 if bon_sp["cold_att"] else 0.0
         bon_cold_att_less_fl = 0.50 if bon_sp["cold_att"] else 1.0
+        bon_light_att = 0.25 if bon_sp["light_att"] else 0.0
+        bon_light_att_less_cf = 0.50 if bon_sp["light_att"] else 1.0
+        bon_frz_more = 1.50 if bon_sp["freeze"] else 1.0
         bon_has_ice_bite2 = bool(bon_sp["ice_bite2"])
         bon_has_execute2 = bool(bon_sp["execute2"])
         bon_q_chaos = float(bon_q_eff) / 100.0
@@ -6774,7 +6792,7 @@ def eval_v7_build(
             ib_extra_cold = 0.30 if (ice_bite_active and bon_has_ice_bite2) else 0.0
             gfa_b = {
                 "cold": extra_cold_global + bon_cold_att + ib_extra_cold,
-                "lightning": extra_light_global,
+                "lightning": extra_light_global + bon_light_att,
                 "fire": extra_fire_base,
                 "chaos": extra_chaos_base + bon_chaos_att + (0.0 if is_grasp else bon_q_chaos),
             }
@@ -6844,10 +6862,10 @@ def eval_v7_build(
                     m_t = g_m
                 elif dt_k == "cold":
                     inc_t = 1.0 + (inc_b + _agg_inc_cold_all) / 100.0
-                    m_t = g_m * bon_ele_more
+                    m_t = g_m * bon_ele_more * bon_light_att_less_cf
                 elif dt_k == "fire":
                     inc_t = 1.0 + (inc_b + _agg_inc_fire_all) / 100.0
-                    m_t = g_m * bon_ele_more * bon_cold_att_less_fl
+                    m_t = g_m * bon_ele_more * bon_cold_att_less_fl * bon_light_att_less_cf
                 elif dt_k == "lightning":
                     inc_t = 1.0 + (inc_b + _agg_inc_light_all) / 100.0
                     m_t = g_m * bon_ele_more * bon_cold_att_less_fl
@@ -7081,8 +7099,13 @@ def eval_v7_build(
             "freezes_before_kill": 0,
             "freezes_on_kill": 0,
             "non_herald_shatters": 0,
+            "white_shatters": 0,
+            "magic_shatters": 0,
+            "rare_shatters": 0,
             "damaging_ice_explosions": 0,
             "ice_hits": 0,
+            "ash_explosions": 0,
+            "thunder_bolts": 0,
         }
         m_earned_grasp_sum = 0
         m_grasp_overlap_hits_sum = 0
@@ -7260,7 +7283,7 @@ def eval_v7_build(
                                     eff_g_hit,
                                     "grasp",
                                     cold_part=cl_grasp_cold_val if bon_can_ail else 0.0,
-                                    frz_mult=cl_frz_mult_base,
+                                    frz_mult=cl_frz_mult_base * bon_frz_more,
                                 )
                                 if o["engulfed"] and not o["grasp_exploded"]:
                                     o_dead = o["hp"] <= 1e-9
@@ -7295,7 +7318,13 @@ def eval_v7_build(
                                                 ice_events["damaging_ice_explosions"] += 1
                                                 hit_any = True
                                         _apply_dmg(o, herald_ice_hit, "herald")
-                        elif eff_herald_mode == "ash" and hoa_overkill_frac_cl > 0.0 and dead_e["overkill"] > 0.0:
+                        elif (
+                            eff_herald_mode == "ash"
+                            and hoa_overkill_frac_cl > 0.0
+                            and dead_e["overkill"] >= 0.20 * dead_e["max_hp"] - 1e-9
+                        ):
+                            if _meas:
+                                ice_events["ash_explosions"] += 1
                             hoa_ignite_dmg = dead_e["overkill"] * hoa_overkill_frac_cl * 0.80 * 0.75
                             for o in _enemies:
                                 if o["hp"] <= 1e-9:
@@ -7388,7 +7417,7 @@ def eval_v7_build(
                                 leech_pct_override=cl_eff_lp,
                             )
                     # Apply player swing to every living enemy within hit radius
-                    sw_frz_mult = cl_frz_mult_base + (1.0 if (is_amb and _sa_has_lunaris) else 0.0)
+                    sw_frz_mult = (cl_frz_mult_base + (1.0 if (is_amb and _sa_has_lunaris) else 0.0)) * bon_frz_more
                     for e in in_range:
                         e["engulfed"] = True
                         for _ in range(n_hits):
@@ -7421,6 +7450,8 @@ def eval_v7_build(
                                 alive_hot = [e for e in enemies if e["hp"] > 1e-9]
                                 if not alive_hot:
                                     break
+                                if meas:
+                                    ice_events["thunder_bolts"] += 1
                                 _apply_dmg(max(alive_hot, key=lambda x: x["hp"]), herald_thunder_hit, "herald")
                     rec_nc.append((t_cur, (1.0 - clear_hit_chance * p_sw_pc) ** n_hits))
                     # Elemental Expression triggers on Melee Crit onto living enemies in `r_ee_m` (global AoE ONLY!)
@@ -7551,6 +7582,8 @@ def eval_v7_build(
                                 alive_hot = [e for e in enemies if e["hp"] > 1e-9]
                                 if not alive_hot:
                                     break
+                                if meas:
+                                    ice_events["thunder_bolts"] += 1
                                 _apply_dmg(max(alive_hot, key=lambda x: x["hp"]), herald_thunder_hit, "herald")
                     rec_nc.append((t_cur, (1.0 - clear_hit_chance * p_sw_pc) ** n_hits))
                     # Elemental Expression on Melee Crit onto currently-living enemies in `r_ee_m` (global AoE ONLY!)
@@ -7665,9 +7698,12 @@ def eval_v7_build(
             pack_actual_t = max(1e-6, t_cur - pack_start_t)
             pack_eff_t = pack_actual_t if pack_cleared else (pack_actual_t / max(0.05, cleared_hp_frac))
             if meas:
-                ice_events["non_herald_shatters"] += sum(
-                    1 for e in enemies if e["frozen"] and e["killed_by"] in ("primary", "shade", "grasp", "ee")
-                )
+                for e in enemies:
+                    if e["frozen"] and e["killed_by"] in ("primary", "shade", "grasp", "ee"):
+                        ice_events["non_herald_shatters"] += 1
+                        rk = f"{e['rarity']}_shatters"
+                        if rk in ice_events:
+                            ice_events[rk] += 1
                 m_actual_time += pack_actual_t
                 m_eff_time += pack_eff_t
                 m_swings_sum += pack_swings
@@ -8075,11 +8111,19 @@ def eval_v7_build(
     score = boss_score + clear_score + def_score + sust_pen + ehp_gate_pen
 
     ice_shatters = sum(pack["ice_events"]["non_herald_shatters"] for pack in (cl_std, cl_spread))
+    non_rare_shatters = sum(
+        pack["ice_events"]["white_shatters"] + pack["ice_events"]["magic_shatters"] for pack in (cl_std, cl_spread)
+    )
+    ash_explosions = sum(pack["ice_events"]["ash_explosions"] for pack in (cl_std, cl_spread))
+    thunder_bolts = sum(pack["ice_events"]["thunder_bolts"] for pack in (cl_std, cl_spread))
     if not detailed:
         return {
             "herald_mode": eff_herald_mode,
             "clear_skill_mode": eff_clear_mode,
             "clear_shatters": ice_shatters,
+            "clear_non_rare_shatters": non_rare_shatters,
+            "clear_ash_explosions": ash_explosions,
+            "clear_thunder_bolts": thunder_bolts,
             "score": round(score, 4),
             "boss_score": round(boss_score, 4),
             "clear_score": round(clear_score, 4),
@@ -8208,6 +8252,9 @@ def eval_v7_build(
         "extra_spirit_buff": extra_spirit_buff,
         "herald_mode": eff_herald_mode,
         "clear_shatters": ice_shatters,
+        "clear_non_rare_shatters": non_rare_shatters,
+        "clear_ash_explosions": ash_explosions,
+        "clear_thunder_bolts": thunder_bolts,
         "use_wind_dancer": use_wind_dancer,
         "use_ghost_dance": use_ghost_dance,
         "clarity_tier": eff_clarity_tier,
@@ -9859,6 +9906,10 @@ def eval_campaign_stage_build(
     camp_hoi_cold = agg.get("hoi_inc_cold", 0.0) if eff_herald == "ice" else 0.0
     camp_hoa_fire = agg.get("hoa_inc_fire", 0.0) if eff_herald == "ash" else 0.0
     camp_hot_light = agg.get("hot_inc_light", 0.0) if eff_herald == "thunder" else 0.0
+    camp_ki_fl, camp_ki_ll = compute_killer_instinct_uptimes(
+        es, overflow_es, ev_chance, int(g.get("chaos_res", 0) + agg.get("chaos_res", 0)), use_meditate
+    )
+    camp_ki_inc = camp_ki_fl * agg.get("inc_atk_full_life", 0.0) + camp_ki_ll * agg.get("inc_atk_low_life", 0.0)
     inc_atk = (
         agg["inc_attack"]
         + agg["inc_melee"]
@@ -9866,6 +9917,7 @@ def eval_campaign_stage_build(
         + agg["inc_area"]
         + camp_inc_generic
         + camp_inc_while_herald
+        + camp_ki_inc
     )
     mon_res_boss = float(cfg["mon_ele_res"])
     mon_res_clear = max(0.0, mon_res_boss - 0.10)  # Normal monsters have lower Ele Res than Act bosses
@@ -11459,9 +11511,9 @@ def eval_campaign_stage_build(
     clear_ref = max(60.0, 0.35 * dps_ref)
     pool_ref = max(200.0, 150.0 + 28.0 * lv)
     score = (
-        math.log1p(boss_dps / dps_ref) * 95.0
-        + math.log1p(clear_dps / clear_ref) * 65.0
-        + math.log1p(eff_pool / pool_ref) * 42.0
+        math.log1p(boss_dps / dps_ref) * 145.0
+        + math.log1p(clear_dps / clear_ref) * 115.0
+        + math.log1p(eff_pool / pool_ref) * 10.0
         + min(1.0, sustain_ratio) * 18.0
         + (1.0 if steady_no_flask_sustain_ok else 0.0)
         - (0.0 if sustain_ok else (40.0 + 4.0 * total_oom))

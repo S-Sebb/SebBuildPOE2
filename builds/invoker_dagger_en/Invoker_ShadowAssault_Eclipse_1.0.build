@@ -1,8 +1,8 @@
 {
   "name": "Invoker Dagger (Late Summary)",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2eb15",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Elemental Expression + Elemental Conflux.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv95 Late Endgame (Mid -> Late: 48 passive removals + 1 travel flips + 2 ascendancy swaps). Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace. Efficiency maintains 0-OOM sustain on median 75% Lavianga roll alongside Chakra of Thought. Cap Wind Dancer Lv12 (82 Dex).",
+  "link": "https://poe.ninja/poe2/pob/2ebb5",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ash + Elemental Expression + Elemental Conflux.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv95 Late Endgame (Mid -> Late: 43 passive removals + 1 travel flips). Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace. Efficiency maintains 0-OOM sustain on median 75% Lavianga roll alongside Chakra of Thought. Cap Wind Dancer Lv12 (82 Dex).",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -27,14 +27,15 @@
       ]
     },
     {
-      "id": "area_attacks58",
+      "id": "dexterity46",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "physical1",
+      "id": "area_attacks58",
       "level_interval": [
         1,
         100
@@ -54,6 +55,13 @@
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "dagger4",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "criticals11",
@@ -134,13 +142,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield23",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes28",
       "level_interval": [
         1,
@@ -154,7 +155,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental32",
@@ -183,7 +184,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "shadow_stealth12",
@@ -213,7 +214,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -266,13 +267,6 @@
       ]
     },
     {
-      "id": "attack16",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "area_attacks51",
       "level_interval": [
         1,
@@ -285,21 +279,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "criticals39",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dexterity11",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals23",
@@ -369,6 +348,13 @@
       ]
     },
     {
+      "id": "criticals87",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes40",
       "level_interval": [
         1,
@@ -377,14 +363,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "melee14_",
+      "id": "dagger11",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "physical5",
+      "id": "melee14_",
       "level_interval": [
         1,
         100
@@ -426,7 +412,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "jewel_slot2003",
@@ -445,19 +431,12 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "evasion_and_energy_shield24",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes75",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals3",
@@ -495,19 +474,19 @@
       ]
     },
     {
-      "id": "physical2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity59",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "dagger15",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "melee15",
@@ -532,13 +511,6 @@
     },
     {
       "id": "attack45",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks48",
       "level_interval": [
         1,
         100
@@ -583,13 +555,6 @@
     },
     {
       "id": "criticals37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "physical30",
       "level_interval": [
         1,
         100
@@ -641,6 +606,13 @@
       ]
     },
     {
+      "id": "attack_speed57",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "criticals15",
       "level_interval": [
         1,
@@ -662,13 +634,6 @@
       ]
     },
     {
-      "id": "attack13_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "mana_flasks10",
       "level_interval": [
         1,
@@ -677,6 +642,13 @@
     },
     {
       "id": "shadow_monk_notable1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dagger10_",
       "level_interval": [
         1,
         100
@@ -698,12 +670,26 @@
       ]
     },
     {
+      "id": "attack_speed58",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence25",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "dagger9",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "shadow_impale19",
@@ -714,13 +700,6 @@
     },
     {
       "id": "accuracy30",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack14",
       "level_interval": [
         1,
         100
@@ -749,14 +728,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "criticals12",
+      "id": "dagger14",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "evasion_and_energy_shield25",
+      "id": "criticals12",
       "level_interval": [
         1,
         100
@@ -778,7 +757,21 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "dagger13",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed60_",
       "level_interval": [
         1,
         100
@@ -805,6 +798,13 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "criticals88_",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence19",
@@ -1184,34 +1184,10 @@
         1,
         100
       ],
-      "additional_text": "<orange>{80 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q; Vitality I \u2014 unmodeled leftover-Spirit defensive tie-filler, not credited in sim EHP/score).",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemVitality",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemGhostDance",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(110, 195, 255)>{63 SPIRIT (20% Quality):} Restores Energy Shield when hit (Clarity II, Cooldown Recovery II, Precision I, Warm Blooded; defensive tie-filler unmodeled in sim EHP/score).",
+      "additional_text": "<orange>{110 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q; Clarity II, Precision I, Vitality I \u2014 unmodeled leftover-Spirit defensive tie-filler, not credited in sim EHP/score).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemClarityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
           "level_interval": [
             1,
             100
@@ -1225,7 +1201,24 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemWarmBlooded",
+          "id": "Metadata/Items/Gems/SupportGemVitality",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{30 SPIRIT (20% Quality):} Conditional Fire Ignite on >=20% max-life Overkill by non-Herald Attack (no instant hit damage).",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
           "level_interval": [
             1,
             100
@@ -1365,7 +1358,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Vesper Pendant (Amber Amulet, Req Lv8): +14 to Strength | Anoint: Direct Approach | +138 to maximum Life | +76 to maximum Energy Shield | 42% increased maximum Energy Shield | +3 to Level of all Melee Skills | 34% increased Critical Hit Chance | 34% increased Critical Damage Bonus"
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Vesper Pendant (Amber Amulet, Req Lv8): +14 to Strength | Anoint: First Principle of the Hollow | +138 to maximum Life | +76 to maximum Energy Shield | 42% increased maximum Energy Shield | +3 to Level of all Melee Skills | 34% increased Critical Hit Chance | 34% increased Critical Damage Bonus"
     },
     {
       "inventory_id": "Ring1",

@@ -10422,7 +10422,7 @@ def _tier_gate_deficit(res: dict, tier: str) -> float:
     return deficit
 
 
-def _eval_endgame_passive_candidate(payload: dict, *, tier: str, ehp_tie_weight: float = 0.35) -> dict | None:
+def _eval_endgame_passive_candidate(payload: dict, *, tier: str, ehp_tie_weight: float = 0.0) -> dict | None:
     """Module-level simulator worker for `optimize_endgame_passive_tree_recursive`."""
     try:
         e = _replay_tier(tier, payload)[0]
@@ -10510,7 +10510,7 @@ def optimize_endgame_passive_tree_recursive(
     dp_limit: int = 24,
     dp_frontier_cap: int = 18,
     workers: int = 4,
-    ehp_tie_weight: float = 0.35,
+    ehp_tie_weight: float = 0.0,
     root: str = "50986",
 ) -> tuple[dict, dict]:
     """Refine an endgame passive tree using `TOH.ranked_subtrees` DP and `TOH.branch_exchange_candidates`.

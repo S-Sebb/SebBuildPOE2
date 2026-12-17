@@ -25,8 +25,10 @@ def _score(job):
             karui_lesson=lesson,
         )
         return result["objective"] if result["legal"] else None
-    result = optimizer._eval_endgame_passive_candidate(dict(rec, alloc_nodes=ids), tier=TIERS[stage - 7])
-    return result["rank_score"] if result and result["legal"] else None
+    result = optimizer._eval_endgame_passive_candidate(
+        dict(rec, alloc_nodes=ids), tier=TIERS[stage - 7], ehp_tie_weight=0.0
+    )
+    return result["objective"] if result and result["legal"] else None
 
 
 def search_progression(
@@ -133,7 +135,7 @@ def search_progression(
         "fixed": "equipment, skills, ascendancy, weapon branches, travel, keystones and sockets",
         "replayed": sizes,
         "new_simulations": len(pending),
-        "endgame_objective": "loadout objective + 0.35 ln(estimated PoB EHP / 15000)",
+        "endgame_objective": "canonical _maa_loadout_objective (hard life, max-hit, EHP and sustain gates)",
         "passed": list(map(len, layers)),
         "feasible_paths": path.feasible_paths,
         "score": path.score,

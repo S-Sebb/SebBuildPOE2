@@ -335,6 +335,20 @@ def passes_hard_acceptance(res: dict | None, tier: str) -> bool:
     return v7sim.meets_defense_pool_floor(res, tier) and v7sim.meets_sim_ehp_floor(res, tier)
 
 
+def passes_flashy_herald_gate(res: dict | None) -> bool:
+    """Require an active Herald that reliably triggers across the 8 measured endgame map packs."""
+    if res is None:
+        return False
+    hm = str(res.get("herald_mode") or "none").strip().lower()
+    if hm == "ice":
+        return int(res.get("clear_shatters", 0)) >= 16 and int(res.get("clear_non_rare_shatters", 0)) >= 8
+    if hm == "ash":
+        return int(res.get("clear_ash_explosions", 0)) >= 16
+    if hm == "thunder":
+        return int(res.get("clear_thunder_bolts", 0)) >= 8
+    return False
+
+
 def _invoker_node_heuristic(nid: str) -> float:
     """Deterministic Bossing + Clearing + Defence/Sustain node valuation via ``core.tree_audit.score_node_boss_clear``."""
     sid = str(nid)
@@ -375,32 +389,13 @@ def exclusive_branch(alloc_with_start: Iterable[str], target: str, protected: It
     return prog.exclusive_branch(alloc_with_start, target, v10.START_ID, v10.ADJ, protected=protected)
 
 
-# Strategic keystones & high-synergy notables guaranteed inclusion in `build_candidate_pool()`
-# (never locked out by linear heuristic top-N truncation!)
-GUARANTEED_CANDIDATE_NODES: tuple[str, ...] = (
-    "56349",  # Chaos Inoculation (100% Chaos & Bleed immunity; pure ES pool)
-    "52971",  # The Soul Meridian (+10% Spirit Res Eff, +10% Mana Cost Eff, 8% EV->Deflect, 8% ES Recharge)
-    "30456",  # High Alert
-    "56493",  # Agile Succession
-    "4544",  # Distilled Power
-    "55193",  # Subterfuge Mask (+1 EV per 1 Helm ES)
-    "40166",  # Deep Trance (+15% Cost Efficiency, +10% Skill Speed)
-    "3688",  # Dynamism (+40% Damage if Triggered Recently -> EE synergy)
-    "5207",  # Dissimulation (+1 Shade Limit!)
-    "19206",  # Deceptive Coin (+1 Shade Limit + 25% Unlucky enemy hit damage!)
-    "47569",  # A Debt to Darkness (+5 Max Darkness, +20% Shade duration)
-    "36479",  # Essence of the Storm (+5% Extra Lightning, 30% Shock Chance)
-    "40480",  # Harmonic Generator (+40% Shock Mag)
-    "17372",  # Reaching Strike (+25% Melee Damage, +0.2m Range)
-    "62230",  # Patient Barrier (+60% ES)
-    "34324",  # Spectral Ward (+1 ES per 12 Body EV)
-    "19156",  # Immaterial (+30% EV while has ES)
-    "44299",  # Enhanced Barrier (+25% ES, 5% Life->ES)
-)
+# No manually forced or boosted passive nodes — all reachable nodes compete purely on score
+# (only Elemental Expression `52448` and its prerequisite Sunder `63713` remain user-required ascendancy nodes).
+GUARANTEED_CANDIDATE_NODES: tuple[str, ...] = ()
 
 
-def build_candidate_pool(*, max_hops: int = 24, top_n: int = 180) -> list[str]:
-    """Rank reachable Invoker passive notables/keystones/sockets using ``core.tree_audit.score_node_boss_clear``."""
+def build_candidate_pool(*, max_hops: int = 24, top_n: int | None = None) -> list[str]:
+    """Rank all reachable Invoker passive notables/keystones/sockets using ``core.tree_audit.score_node_boss_clear``."""
     cands: list[tuple[float, int, str]] = []
     for nid, dist in v10.MONK_GRAPH.root_dist.items():
         if nid == v10.START_ID or dist > max_hops:
@@ -411,15 +406,10 @@ def build_candidate_pool(*, max_hops: int = 24, top_n: int = 180) -> list[str]:
             continue
         if node.get("isNotable") or node.get("isKeystone"):
             sc = _invoker_node_heuristic(nid)
-            if sc > 0.0 or nid in GUARANTEED_CANDIDATE_NODES:
-                cands.append((max(sc, 15.0) / (1.0 + 0.12 * dist), int(nid), nid))
+            if sc > 0.0:
+                cands.append((sc / (1.0 + 0.12 * dist), int(nid), nid))
     cands.sort(key=lambda x: (-round(x[0], 9), x[1]))
-    pool = [nid for _, _, nid in cands[:top_n]]
-    pool_set = set(pool)
-    for gn in GUARANTEED_CANDIDATE_NODES:
-        if gn in v10.MONK_GRAPH.root_dist and gn not in pool_set:
-            pool.insert(0, gn)
-            pool_set.add(gn)
+    pool = [nid for _, _, nid in (cands if top_n is None else cands[:top_n])]
     return pool
 
 
@@ -2169,14 +2159,18 @@ def _grow_arch_seed_tree(
         )
         and v10.MONK_GRAPH.root_dist.get(n, 999) <= 24
     ]
-    es_nots.sort(key=lambda n: (-_NODE_TOTAL_WEIGHTS.get(n, 0.0), int(n)))
-    arch_priority: list[str] = []
-    if is_ci:
-        arch_priority.append("56349")
-    if (arch_cfg.get("asc_overrides") or {}).get("use_ee"):
-        arch_priority.extend(["3688", "40166", "52971"])  # Dynamism, Deep Trance, The Soul Meridian
-    if arch_cfg.get("weapon_style") == "phys":
-        arch_priority.extend(["5207", "19206", "47569"])
+    es_nots.sort(
+        key=lambda n: (
+            -(
+                v7sim.V7_NODE_STATS[n].get("es_pct", 0) * 4.0
+                + v7sim.V7_NODE_STATS[n].get("body_es_inc", 0) * 1.5
+                + v7sim.V7_NODE_STATS[n].get("helm_es_inc", 0) * 1.5
+                + _NODE_TOTAL_WEIGHTS.get(n, 0.0)
+            ),
+            int(n),
+        )
+    )
+    arch_priority: list[str] = ["56349"] if is_ci else []
     cands = list(dict.fromkeys([*arch_priority, *es_nots, *pool]))
     if target_sockets == 0:
         cands = [n for n in cands if n not in v10.JEWEL_NODES]
@@ -5966,7 +5960,7 @@ def evaluate_incumbent_snapshot(
 
 
 # Fixed deterministic Monk/Shadow jewel sockets kept ONLY for legacy `_grow_sim_guided_seed_tree` backward compat
-# (actual optimization in `optimize_full_v10_pack` competes 0/1/2/3/4 sockets and all reachable locations freely!).
+# (actual optimization competes all reachable socket locations freely with zero pinned nodes!).
 SEED_CORE_SOCKETS: tuple[str, ...] = ("25809", "31683", "53779")
 
 
@@ -5991,7 +5985,17 @@ def _grow_sim_guided_seed_tree(tier: str) -> tuple[str, list[str], list[dict]]:
         )
         and v10.MONK_GRAPH.root_dist.get(n, 999) <= 22
     ]
-    es_nots.sort(key=lambda n: (-_NODE_TOTAL_WEIGHTS.get(n, 0.0), int(n)))
+    es_nots.sort(
+        key=lambda n: (
+            -(
+                v7sim.V7_NODE_STATS[n].get("es_pct", 0) * 4.0
+                + v7sim.V7_NODE_STATS[n].get("body_es_inc", 0) * 1.5
+                + v7sim.V7_NODE_STATS[n].get("helm_es_inc", 0) * 1.5
+                + _NODE_TOTAL_WEIGHTS.get(n, 0.0)
+            ),
+            int(n),
+        )
+    )
     cands = list(dict.fromkeys([*es_nots, *pool]))
 
     alloc: set[str] = set()

@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主雙手劍 終局前期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2eb3f",
+  "link": "https://poe.ninja/poe2/pob/2ebb7",
   "description": "<rgb(255, 220, 110)>{任務選擇：}岡姆的教誨（+30% 全域防禦）（終局基礎全元素抗性懲罰 -60%，計入主線任務與三抗刺青 +15% 後淨值 -45%）。\n<rgb(110, 195, 255)>{精魂配置（70/100 精魂）：}鮮血之捷（活力 II）。\n<green>{清怪（純單鍵／可選位移／多鍵姿態強化）：}純單鍵清圖可直接 武器組 I 按住旋風斬（零額外按鍵、移動速度略快但傷害與覆蓋較低）；趕路換群可另按可選位移技能風切突刺；多鍵進階姿態強化：沒球時先對耐打的敵人施放狙擊者印記（不綁永恆印記，1 次暴擊即消耗印記立即回球），再按住旋風斬打出暴擊，無須擊殺。若趕路時風切突刺已擊殺回球，可省略印記。有狂怒球時按住浴血之刃進姿態，再按住旋風斬觸發血腥姿態血波浪（6 秒）。強化結束後，有球再重複，沒球就繼續普通旋風斬（連續怪群每 10 秒約 2.50 次額外操作，含風切突刺／印記／姿態）。\n<orange>{打王：}狙擊者印記（冷開局先掛印記，旋風斬暴擊回滿 3 顆狂怒球） → 旋風斬疊 8 連擊（武器組 II 鎖定） → 沙塵斬（消耗狂怒球進沙戮姿態） → 煉獄戰吼（賦能滅世天切） → 每輪出刀前，若印記已消耗且冷卻完畢，補上狙擊者印記 → 滅世天切蓄滿釋放。\n<rgb(150, 210, 255)>{取捨與預算說明：}王戰增益採冷開局先回球再開姿態與戰吼，雖較單純按住旋風斬多 3–4 個主動操作且首發滅世天切須先完成前置節奏，但單體實戰爆發與續航均明顯更高。\n後續循環有狂怒球時，先用浴血之刃進入血腥姿態，再用旋風斬。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、浴血之刃、狙擊者印記、鮮血之捷",
   "ascendancy": "Duelist1",
   "passives": [
@@ -84,14 +84,14 @@
       ]
     },
     {
-      "id": "melee22",
+      "id": "duelist52",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "duelist52",
+      "id": "frenzy_charges1",
       "level_interval": [
         1,
         100
@@ -106,6 +106,14 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
+      "id": "jewel_slot1986",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{珠寶插槽：}插紅寶石或傳奇珠寶。"
+    },
+    {
       "id": "life_regeneration25",
       "level_interval": [
         1,
@@ -118,7 +126,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "dexterity3",
@@ -126,7 +134,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "armour_break28",
@@ -157,7 +165,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "life_regeneration24",
@@ -238,6 +246,13 @@
       "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
     },
     {
+      "id": "frenzy_charges2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity21",
       "level_interval": [
         1,
@@ -273,7 +288,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed18",
@@ -309,7 +324,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "dexterity66",
@@ -380,26 +395,12 @@
       ]
     },
     {
-      "id": "duelist93",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity67_",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "duelist74",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "criticals82",
@@ -515,15 +516,22 @@
       "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
     },
     {
+      "id": "frenzy_charges7_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes26",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
-      "id": "melee37_",
+      "id": "projectiles28_",
       "level_interval": [
         1,
         100
@@ -559,7 +567,7 @@
       ]
     },
     {
-      "id": "melee24_",
+      "id": "projectiles4__",
       "level_interval": [
         1,
         100
@@ -670,13 +678,6 @@
     },
     {
       "id": "accuracy30",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "melee21",
       "level_interval": [
         1,
         100
