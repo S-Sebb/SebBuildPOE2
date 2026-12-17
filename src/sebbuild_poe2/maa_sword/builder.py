@@ -3457,6 +3457,8 @@ def _build_stage_guide_zh(
             elif "Sand Scour" in exported and "Cyclone" in exported:
                 cr_src = "狙擊者印記暴擊或風切突刺擊殺" if "Sniper's Mark" in exported else "風切突刺擊殺"
                 stance_note = f"；{cr_src}獲得狂怒球後按住沙塵斬進沙戮姿態強化旋風斬 6 秒"
+            if stance_note:
+                stance_note += "。沒有狂怒球就先用普通旋風斬削血，再用風切突刺收尾；看到狂怒球再進姿態並重新按住旋風斬"
             if clr_core:
                 lines.append(f"<green>{{清怪：}}{'＋'.join(clr_core)}{stance_note}。")
 
@@ -3554,8 +3556,8 @@ def _build_stage_guide_zh(
         )
         if map_cr == "smark_rd":
             cr_zh = (
-                f"冷開局 0 球（風切突刺未達單擊斬殺時）、稀疏怪群或單隻耐打稀有怪須先施放{sm_cad_zh}；"
-                "後續接群可用風切突刺斬殺／處決滿血目標銜接回球"
+                "用風切突刺擊殺小怪或處決殘血目標來取得狂怒球。"
+                f"沒拿到球或遇到單隻稀有怪，就施放{sm_cad_zh}，用旋風斬打出暴擊"
             )
         elif map_cr == "smark":
             cr_zh = f"冷開局 0 球、接群與單隻耐打稀有怪皆由{sm_cad_zh}實得狂怒球（不依賴擊殺）"
@@ -3575,11 +3577,14 @@ def _build_stage_guide_zh(
             or ((end_r or {}).get("manual_actions") or {}).get("mapping", {}).get("setup_presses_per_10s")
             or 0.0
         )
-        press_tag = f"（每 10 秒約 {presses_10s:.2f} 次主動操作，含風切突刺／印記／姿態）" if presses_10s > 0.0 else ""
+        press_tag = (
+            f"（連續怪群每 10 秒約 {presses_10s:.2f} 次額外操作，含風切突刺／印記／姿態）" if presses_10s > 0.0 else ""
+        )
         lines.append(
             f"<green>{{清怪（純單鍵／可選位移／多鍵姿態強化）：}}純單鍵清圖可直接 {ws_tag}按住旋風斬（零額外按鍵、移動速度略快但傷害與覆蓋較低）；"
             f"趕路換群可另按可選位移技能風切突刺；"
-            f"多鍵進階姿態強化則透過{cr_zh}後，每 6 秒按住{st_skill_zh}再轉旋風斬常駐{st_eff_zh}{press_tag}{ele_extra_zh}"
+            f"多鍵進階姿態強化：{cr_zh}。有狂怒球時按住{st_skill_zh}進姿態，再按住旋風斬觸發{st_eff_zh}。"
+            f"強化結束後，有球再重複，沒球就繼續普通旋風斬{press_tag}{ele_extra_zh}"
         )
     elif has_bereks:
         lines.append(

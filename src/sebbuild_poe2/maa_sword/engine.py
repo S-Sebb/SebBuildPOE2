@@ -479,7 +479,7 @@ BLADE_CONDUIT_FULL: dict[int, dict[str, float]] = {
     20: {"mana": 124.0, "ad_pct": 374.0},
 }
 
-# Priority-1 GGPK / PoE2DB 1.0 Rending Dash table (`data/poe2db_1.0/Rending_Dash.txt:236-405`, `act_str.lua`):
+# Priority-1 GGPK / PoE2DB 1.0 Rending Dash table (`data/poe2db_1.0/Rending_Dash.txt:236-535`, `act_str.lua`):
 # 90% base AS, 9.0m dash range, 1.2m width (+0.4m at normal 20Q; +30% CDR is Gemling alt-quality ONLY!),
 # Culling Strike, maintains Ready Stance, grants 1/2/3 Frenzy Charges per Normal&Magic / Rare / Unique enemy killed.
 RENDING_DASH_FULL: dict[int, dict[str, float]] = {
@@ -492,6 +492,23 @@ RENDING_DASH_FULL: dict[int, dict[str, float]] = {
     21: {"mana": 99.0, "ad_pct": 232.0, "cd_s": 4.1},
     22: {"mana": 107.0, "ad_pct": 247.0, "cd_s": 4.0},
     23: {"mana": 115.0, "ad_pct": 264.0, "cd_s": 4.0},
+    24: {"mana": 124.0, "ad_pct": 281.0, "cd_s": 3.9},
+    25: {"mana": 133.0, "ad_pct": 300.0, "cd_s": 3.9},
+    26: {"mana": 143.0, "ad_pct": 320.0, "cd_s": 3.8},
+    27: {"mana": 153.0, "ad_pct": 341.0, "cd_s": 3.8},
+    28: {"mana": 164.0, "ad_pct": 364.0, "cd_s": 3.7},
+    29: {"mana": 176.0, "ad_pct": 388.0, "cd_s": 3.7},
+    30: {"mana": 189.0, "ad_pct": 414.0, "cd_s": 3.6},
+    31: {"mana": 202.0, "ad_pct": 442.0, "cd_s": 3.6},
+    32: {"mana": 215.0, "ad_pct": 471.0, "cd_s": 3.6},
+    33: {"mana": 230.0, "ad_pct": 503.0, "cd_s": 3.6},
+    34: {"mana": 246.0, "ad_pct": 536.0, "cd_s": 3.5},
+    35: {"mana": 262.0, "ad_pct": 572.0, "cd_s": 3.5},
+    36: {"mana": 280.0, "ad_pct": 610.0, "cd_s": 3.5},
+    37: {"mana": 298.0, "ad_pct": 651.0, "cd_s": 3.5},
+    38: {"mana": 317.0, "ad_pct": 694.0, "cd_s": 3.4},
+    39: {"mana": 338.0, "ad_pct": 740.0, "cd_s": 3.4},
+    40: {"mana": 360.0, "ad_pct": 789.0, "cd_s": 3.4},
 }
 
 
@@ -1773,7 +1790,8 @@ def _compute_stage_attr_requirements(
 ) -> tuple[int, int, int]:
     """Compute exact PoE2 1.0 `(req_str, req_dex, req_int)` from actual stage gear, active gems & supports."""
     base_gem_lv = {"early": 17, "mid": 19, "late": 20, "chase": 21}[tier_norm]
-    std_gem_lv = min(20, base_gem_lv)
+    cyclone_gem_lv = 19 if tier_norm == "late" else base_gem_lv
+    std_gem_lv = min(20, cyclone_gem_lv)
     gg_req = agg.get("global", {}) if isinstance(agg, dict) else {}
     has_bm = (gg_req.get("blood_magic", 0.0) > 0.0) or (bp.armor_mode == "armour_bp_passive")
 
@@ -1845,7 +1863,7 @@ def _compute_stage_attr_requirements(
     sp_p = (bp.spirit_preset or "").lower()
     want_wb_req = ("wb" in sp_p) if sp_p else True
     entries: list[tuple[str, int, tuple[str, ...]]] = [
-        ("Cyclone", base_gem_lv, cyc_sups),
+        ("Cyclone", cyclone_gem_lv, cyc_sups),
     ]
     if bp.use_smark:
         entries.append(("Sniper's Mark", 12, sm_sups))
@@ -2970,7 +2988,7 @@ def simulate_v3_build_tier(
     sb_lv = min(20, other_base_lv) + melee_plus + all_plus + prism_bonuses.get("sandblast_gem_lv", 0)
     sm_lv = min(20, other_base_lv) + all_plus + prism_bonuses.get("seething_metal_gem_lv", 0)
     icry_lv = min(20, other_base_lv) + all_plus + prism_bonuses.get("infernal_cry_gem_lv", 0)
-    ss_base_lv = 17 if (not has_blood_magic) else (19 if tier_norm in ("mid", "late") else 20)
+    ss_base_lv = min(20, other_base_lv)
     ss_eff_lv = ss_base_lv + melee_plus + all_plus + prism_bonuses.get("sand_scour_gem_lv", 0)
     bb_eff_lv = ss_base_lv + melee_plus + all_plus + prism_bonuses.get("bloodied_blade_gem_lv", 0)
 
@@ -3561,9 +3579,9 @@ def simulate_v3_build_tier(
     bleed_dur_s = (
         base_bleed_dur * (1.0 + tst["inc_bleed_dur"] / 100.0) / max(0.1, 1.0 + tst["bleed_faster_pct"] / 100.0)
     )
-    # P1-4: Herald of Blood permanent Bleed Magnitude buff (`Herald_of_Blood.txt:93-103`, `act_str.lua:7579`: lv + 6%!)
+    # P1-4: Herald of Blood permanent Bleed Magnitude buff (`Herald_of_Blood.txt:302-313`, `act_str.lua:7603-7604`: lv + 6%!)
     hob_active_buff = "Herald of Blood" in active_spirit_gems
-    hob_gem_lv = min(20, base_gem_lv) + prism_bonuses.get("herald_of_blood_gem_lv", 0)
+    hob_gem_lv = min(20, other_base_lv) + prism_bonuses.get("herald_of_blood_gem_lv", 0)
     hob_bleed_mag_inc = float(min(36, hob_gem_lv + 6)) if hob_active_buff else 0.0
     # P2-10: Per-active-Bleed causal Aggravation (incl. Vaal Artefacts +10% Aggravate!)
     bleed_crimson_assault = "Crimson Assault" in active_keystones
@@ -7490,7 +7508,8 @@ def simulate_v3_build_tier(
     clr_smark_cd = SMARK_CD_BASE / max(
         0.5, 1.0 + ((40.0 if smark_has_cdr2 else 0.0) + clr_pinpoint_cdr + clr_inc_cdr) / 100.0
     )
-    rd_lv_clr = max(15, min(23, int(cyc_lv)))
+    # Dash has its own base level and does not inherit Cyclone-specific bonuses.
+    rd_lv_clr = min(20, other_base_lv) + melee_plus + all_plus + prism_bonuses.get("rending_dash_gem_lv", 0)
     rd_tbl_clr = RENDING_DASH_FULL[rd_lv_clr]
     clr_rd_cd = rd_tbl_clr["cd_s"] / max(
         0.5, 1.0 + ((40.0 if rd_has_cdr2 else 0.0) + clr_pinpoint_cdr + clr_inc_cdr) / 100.0
@@ -9466,6 +9485,10 @@ def simulate_v3_build_tier(
             "ss_disks_per_cast": int(ss_disks_per_cast),
             "ss_stun_mult_q": ss_stun_mult_q,
             "cyc_lv": cyc_lv,
+            "rd_lv": rd_lv_clr,
+            "bloodied_blade_lv": bb_eff_lv if bp.use_bloodied_blade else None,
+            "sand_scour_lv": ss_eff_lv if bp.use_sand_scour else None,
+            "herald_of_blood_lv": hob_gem_lv if hob_active_buff else None,
             "sb_lv": sb_lv,
             "seething_lv": sm_lv,
             "smark_lv": 12,

@@ -857,6 +857,9 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
         has_cyc_xml = any(g.attrib.get("nameSpec") == "Cyclone" for sk in sks_xml for g in sk.findall("Gem"))
         if not has_cyc_xml:
             continue
+        equipped = {sk[0].get("nameSpec") for sk in sks_xml}
+        assert equipped & {"Bloodied Blade", "Sand Scour"}, f"Act {act_i} has no stance skill"
+        assert equipped & {"Rending Dash", "Sniper's Mark"}, f"Act {act_i} has no Frenzy source"
         for sk in sks_xml:
             names = {g.attrib.get("nameSpec") for g in sk.findall("Gem")}
             if names & {"Bloodied Blade", "Sand Scour", "Sniper's Mark"}:
@@ -900,6 +903,19 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
     assert cached is not None and float(cached.attrib["value"]) == round(pob_v["chase"])
     for tier, skills in zip(("early", "mid", "late", "chase"), skill_sets[6:], strict=True):
         groups = {sk[0].get("nameSpec"): [gem.get("nameSpec") for gem in sk[1:]] for sk in skills}
+        levels = {sk[0].get("nameSpec"): int(sk[0].get("level")) for sk in skills}
+        offense = saved[tier]["offense"]
+        # These equipped skills share the same melee bonuses. Chase Cyclone
+        # has a higher base level than Dash, while Late Herald stays at 19.
+        melee_bonus = offense["cyc_lv"] - levels["Cyclone"]
+        for name, key in (
+            ("Rending Dash", "rd_lv"),
+            ("Bloodied Blade", "bloodied_blade_lv"),
+            ("Sand Scour", "sand_scour_lv"),
+        ):
+            if name in levels:
+                assert offense[key] == levels[name] + melee_bonus
+        assert offense["herald_of_blood_lv"] == levels["Herald of Blood"]
         ledger = saved[tier]["search_evidence"]["whole_build_cost_ledger"]
         priced = {
             sk["skill"]: sk["supports_count"]

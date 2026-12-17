@@ -7906,6 +7906,7 @@ def refine_utility_links(tier: str, winner: dict) -> None:
         ("Rending Dash", "Brutality II"),
         ("Rending Dash", "Heft"),
         ("Rending Dash", "Close Combat II"),
+        ("Rending Dash", "Cooldown Recovery II"),
         ("Sand Scour", "Perpetual Charge"),
         ("Infernal Cry", "Tireless"),
         ("Sniper's Mark", "Efficiency II"),
@@ -7957,7 +7958,20 @@ def refine_utility_links(tier: str, winner: dict) -> None:
             row["accepted"] = True
         else:
             row["reason"] = "no improvement"
+    # Dash damage changes charge availability. Recheck the other stance when
+    # both are already on the bar, with the same items, links and boss loop.
+    winner["search_evidence"]["utility_link_trials_stance"] = bp.map_stance_mode
+    if bp.use_bloodied_blade and bp.use_sand_scour and bp.map_stance_mode in ("blood", "sand"):
+        other = "blood" if bp.map_stance_mode == "sand" else "sand"
+        actions = current["manual_actions"]
+        flags = dict(actions["rotation_flags"], map_stance_mode=other)
+        rec = dict(winner, searched_supports=_support_map(bp), manual_actions=dict(actions, rotation_flags=flags))
+        result, trial_bp, *_ = _replay_tier(tier, rec)
+        summary = _compact_eval_summary(result, tier, label=other)
+        if summary["legal"] and rank(result) > rank(current):
+            current, bp = result, trial_bp
     winner.update(current)
+    winner["map_stance_mode"] = bp.map_stance_mode
     winner["searched_supports"] = _support_map(bp)
     for key in ("icry_supports", "smark_supports", "rd_supports"):
         winner[key] = list(getattr(bp, key) or ())
@@ -10280,6 +10294,7 @@ def refine_tier_simple_playstyle_and_aoe(
     refine_utility_links(t, out)
     refresh_final_benchmarks(t, out)
 
+    win_res = out
     print(
         f"  [{t.upper():5s}] REFINED ({best_simple['prof_id']}/{win_bp.spirit_preset}) in {time.time() - t0:.1f}s | "
         f"btns={win_res['manual_actions']['mapping']['combat_button_count']}/{win_res['manual_actions']['bossing']['total_combat_buttons']} "

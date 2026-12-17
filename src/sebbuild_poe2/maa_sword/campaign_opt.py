@@ -1454,6 +1454,22 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
             },
         ]
 
+    # Dash kills can fund the mapping stance without changing the boss loop.
+    # Previously Acts 5-6 bundled every stance with a mandatory Mark cast.
+    if act_num in (5, 6):
+        for seed in list(raw_cands):
+            if any(name in ("Bloodied Blade", "Sand Scour", "Sniper's Mark") for name, _ in seed["buffs"]):
+                continue
+            for stance in ("Bloodied Blade", "Sand Scour"):
+                links = ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")
+                raw_cands.append(
+                    dict(
+                        seed,
+                        id=f"{seed['id']}_dash_{stance.split()[0].lower()}",
+                        buffs=[*seed["buffs"], (stance, links)],
+                    )
+                )
+
     legal: list[dict] = []
     for c in raw_cands:
         bar = _skill_cand_to_bar(c)
