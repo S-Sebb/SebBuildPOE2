@@ -72817,7 +72817,8 @@
           }
         ],
         "endgame_objective": "loadout objective + 0.35 ln(estimated PoB EHP / 15000)",
-        "excluded": "nodes named Projectile"
+        "excluded": "nodes named Projectile",
+        "provenance": "Earlier exploratory run, before removal of the Projectile name filter. Used only as the starting allocation."
       },
       {
         "max_shared_replacements": 1,
@@ -72896,7 +72897,8 @@
               "59779"
             ]
           }
-        ]
+        ],
+        "provenance": "Resumed from the earlier allocation with a fresh simulation cache. This and subsequent passes include Projectile nodes."
       },
       {
         "max_shared_replacements": 1,
@@ -73026,7 +73028,8 @@
         "score": 110.46371581051793,
         "changes": []
       }
-    ]
+    ],
+    "mapping_estimate": "Mark-only charge acquisition and Perpetual Charge consumption use expected values. Uptime and damage are estimates, especially in Early with fractional charges."
   },
   "pob2_verified_ehp": {
     "late": 12493.184118964838,

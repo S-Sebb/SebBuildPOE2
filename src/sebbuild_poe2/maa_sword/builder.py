@@ -3635,6 +3635,8 @@ def _build_stage_guide_zh(
     if "Infernal Cry" in exported:
         boss_steps.append("煉獄戰吼（賦能滅世天切）")
     if "Worldcutter" in exported:
+        if "Sniper's Mark" in exported:
+            boss_steps.append("每輪出刀前，若印記已消耗且冷卻完畢，補上狙擊者印記")
         boss_steps.append("滅世天切蓄滿釋放")
     lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}。")
     # Explicit tradeoff disclosures: boss button cadence, first Worldcutter opener vs spin speed, and provisional budget caps
