@@ -477,16 +477,64 @@ def test_campaign_acts_1_to_6_individual_optimizer_invariants(maa_saved):
     assert len(camp["asc_order_evidence"]) >= 4
 
 
+def test_campaign_leech_expires_and_only_the_strongest_hit_recovers():
+    from sebbuild_poe2.core.sustain_combat import FixedStepLeech
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+
+    ledger = FixedStepLeech(20)
+    ledger.hit(0, 90)
+    ledger.hit(10, 50)
+    assert ledger.rate(19) == 90
+    assert ledger.rate(20) == 50
+    assert ledger.rate(30) == 0
+    ledger.hit(32, 40)
+    ledger.clear()
+    assert ledger.rate(33) == 0
+
+    empty = {"duration": 1, "uses": 0, "amount": 0}
+    timeline = {
+        "duration_s": 2.0,
+        "max_mana": 100,
+        "mana_regen_s": 0,
+        "mana_leech_per_s": 20,
+        "mana_flask": empty,
+        "mana_flask_rec_mult": 1,
+        "max_life": 100,
+        "life_regen_s": 0,
+        "life_leech_per_s": 20,
+        "life_flask": empty,
+        "life_flask_rec_mult": 1,
+        "incoming_dps": 40,
+        "events": [],
+        "channel_mana_per_s": 40,
+    }
+    # No recovery until the first 0.5s hit. The three remaining intervals
+    # recover 30 each for life and mana despite repeated overlapping hits.
+    result = CO._simulate_usage_timeline(**timeline, hit_rate=2)
+    assert result["min_mana"] == result["min_life"] == 50
+    dry = CO._simulate_usage_timeline(**timeline, hit_rate=0)
+    assert dry["min_mana"] == dry["min_life"] == 20
+
+    # 100 mana + a single 20-mana flask cannot pay 60 + 45 + 20.
+    emergency = dict(
+        timeline,
+        mana_flask={"duration": 1, "amount": 20, "uses": 1},
+        events=[(1.25, 20), (10, 40), (10, 45)],
+        channel_mana_per_s=0,
+    )
+    assert CO._simulate_usage_timeline(**emergency)["failed_casts"] == 1
+
+
 def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_saved):
     """Verify hard rejection (no soft penalties) on Spirit overcap, failed Mana timeline, attr gaps, and cyclic self-equip."""
     from sebbuild_poe2.maa_sword import campaign_opt as CO
     from sebbuild_poe2.maa_sword import optimizer as opt
 
-    # 1. Every campaign gear set across all 6 acts x all weapons x all 4 gear profiles is level-legal (`req_lv <= char_lv`).
+    # 1. Every campaign gear set across all 6 acts x all weapons x all gear variants is level-legal (`req_lv <= char_lv`).
     for act_i in range(1, 7):
         clv = CO.CAMPAIGN_STAGE_SPECS[act_i]["char_lv"]
         for wb in CO.CAMPAIGN_STAGE_SPECS[act_i]["weapon_candidates"]:
-            for gp in CO.CAMPAIGN_STAGE_SPECS[act_i]["gear_profiles"]:
+            for gp in CO.campaign_gear_variants(act_i):
                 items = CO.build_campaign_gear_set(act_i, wb, gp)
                 assert len(items) == 9
                 for it in items:
@@ -1591,6 +1639,10 @@ def test_whole_build_cost_ledger_zero_double_count_and_honest_unpriced_separatio
             "effective_purchase_price_div": 1.0,
         }
     ]
+    # Candidate pricing must override a previous Quick Sand anointment.
+    d_m = dict(d_m, anoint_name="Quick Sand", anoint_node="42354")
+    led_unknown = opt.build_maa_whole_build_cost_ledger("mid", d_m, its_m, (), anoint_name="Unknown notable")
+    assert any(entry["category"] == "anoint" for entry in led_unknown["unknown_unpriced_components"])
     led_base = opt.build_maa_whole_build_cost_ledger("mid", d_m, its_m, (), anoint_name="Greatsword")
     led_sv = opt.build_maa_whole_build_cost_ledger("mid", d_m, its_m, sv_hin, anoint_name="Greatsword")
     # Adopting 1.0 Div corrupted Hinekora replaces 0.1132 Div base Hinekora (net +0.89 Div, NOT +1.0 Div double-count!)

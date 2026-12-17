@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主雙手劍 第 5 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2ed75",
+  "link": "https://poe.ninja/poe2/pob/2eda7",
   "description": "<rgb(255, 220, 110)>{任務選擇：}神秘藥罈（+5% 生命）｜寶石殼顱骨（+40 精魂）。\n<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷。沒球時先對耐打的敵人施放狙擊者印記，再按住旋風斬，暴擊消耗印記即可回球，無須擊殺。看到狂怒球再按住浴血之刃進血腥姿態，接著重新按住旋風斬強化 6 秒。沒回球就繼續普通旋風斬。\n<orange>{打王：}旋風斬疊 8 連擊 → 煉獄戰吼 → 滅世天切。\n<rgb(110, 195, 255)>{榮耀技能：}戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）。\n<rgb(150, 210, 255)>{續航壓測說明：}本階段已通過 25 秒標準王戰、以及同組有限藥水次數的 60 秒／120 秒延長王戰續航壓力假設（屬於保守壓力測試，非遊戲硬性時限）。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、浴血之刃、鮮血之捷、戰爭之旗、狂戰、狙擊者印記",
   "ascendancy": "Duelist1",
   "passives": [
@@ -66,13 +66,6 @@
       ]
     },
     {
-      "id": "life_regeneration25",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity41",
       "level_interval": [
         1,
@@ -97,6 +90,13 @@
     },
     {
       "id": "armour_break28",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed14",
       "level_interval": [
         1,
         100
@@ -317,6 +317,13 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
+      "id": "duelist74",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack7",
       "level_interval": [
         1,
@@ -500,13 +507,6 @@
       ]
     },
     {
-      "id": "projectiles20",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength40_",
       "level_interval": [
         1,
@@ -553,13 +553,6 @@
       ]
     },
     {
-      "id": "attack_speed1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "accuracy30",
       "level_interval": [
         1,
@@ -568,6 +561,13 @@
     },
     {
       "id": "melee21",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "duelist77",
       "level_interval": [
         1,
         100
@@ -815,6 +815,13 @@
             1,
             100
           ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMaim",
+          "level_interval": [
+            1,
+            100
+          ]
         }
       ]
     },
@@ -1027,7 +1034,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 5 章：}稀有護甲頭盔（華飾頭盔）｜符文：無\n+150 最大生命；+33% 閃電抗性；+33% 火焰抗性"
+      "additional_text": "<orange>{第 5 章：}稀有護甲頭盔（華飾頭盔）｜符文：無\n+150 最大生命；+33% 閃電抗性；+33% 火焰抗性；+115 最大魔力"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1087,7 +1094,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 5 章：}稀有戒指 2（黃玉戒指）｜符文：無\n基底詞綴：+25% 閃電抗性\n+130 最大生命；+115 最大魔力；+33% 冰冷抗性；偷取 6.5% 物理攻擊傷害作為魔力"
+      "additional_text": "<orange>{第 5 章：}稀有戒指 2（黃玉戒指）｜符文：無\n基底詞綴：+25% 閃電抗性\n+130 最大生命；攻擊附加 9 至 17 點物理傷害；+33% 冰冷抗性；偷取 6.5% 物理攻擊傷害作為魔力"
     },
     {
       "inventory_id": "Belt1",

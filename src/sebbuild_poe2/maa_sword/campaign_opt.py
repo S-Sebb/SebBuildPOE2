@@ -35,6 +35,7 @@ from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import tree_opt_helpers as TOH
+from sebbuild_poe2.core.sustain_combat import FixedStepLeech
 from sebbuild_poe2.maa_sword import engine as E
 from sebbuild_poe2.maa_sword import items_base as IB
 from sebbuild_poe2.maa_sword import sim_base as SB
@@ -485,6 +486,16 @@ def _pick_legal_campaign_affix(
     return (mname, tuple(vals))
 
 
+def campaign_gear_variants(act_num: int) -> tuple[str, ...]:
+    """Cross the initial gear profiles with independent ring and early sustain choices."""
+    return tuple(
+        base + ring + helm
+        for base in CAMPAIGN_STAGE_SPECS[act_num]["gear_profiles"]
+        for ring in ("", "+phys")
+        for helm in (("", "+regen") if act_num == 1 else ("", "+mana"))
+    )
+
+
 @functools.lru_cache(maxsize=256)
 def build_campaign_gear_set(
     act_num: int,
@@ -499,6 +510,7 @@ def build_campaign_gear_set(
     """
     spec = CAMPAIGN_STAGE_SPECS[act_num]
     clv = int(spec["char_lv"])
+    gear_profile, *variants = gear_profile.split("+")
     is_hybrid = gear_profile.startswith("hybrid_ev")
     arm_key = "hybrid" if is_hybrid else "str"
     arm_bases = _ACT_ARMOUR_BASES[act_num][arm_key]
@@ -635,6 +647,13 @@ def build_campaign_gear_set(
             },
         ],
     )
+    if "regen" in variants:
+        # Helmets_str[_dex].json, of the Lizard at ilvl 5, third suffix.
+        h_specs.extend(
+            _safe_specs(h_tbl, [{"gen": "S", "families": ("LifeRegeneration",), "tier_step_down": arm_step}])
+        )
+    if "mana" in variants:
+        h_specs.extend(_safe_specs(h_tbl, [{"gen": "P", "families": ("IncreasedMana",), "tier_step_down": arm_step}]))
     helm = IB.build_rare("Helm1", f"Act {act_num} {arm_bases['Helm']}", arm_bases["Helm"], h_tbl, h_specs, quality=0)
 
     # 4. Gloves1
@@ -895,6 +914,9 @@ def build_campaign_gear_set(
                 "tier_step_down": arm_step,
             }
         )
+    if "phys" in variants:
+        # Exchange the mana prefix for the same tier of flat attack damage as Ring1.
+        r2_queries[1] = r1_queries[0]
     ring2 = IB.build_rare(
         "Ring2", f"Act {act_num} {r2_base}", r2_base, "Rings", _safe_specs("Rings", r2_queries), quality=0
     )
@@ -1949,6 +1971,7 @@ def _simulate_usage_timeline(
     life_flask_rec_mult: float,
     incoming_dps: float,
     events: list[tuple[float, float]],  # (period_s, mana_cost_per_cast)
+    hit_rate: float = 0.0,
     channel_mana_per_s: float = 0.0,
     allow_pack_flask_refill: bool = False,
 ) -> dict:
@@ -1978,6 +2001,10 @@ def _simulate_usage_timeline(
     failed_casts = 0
     total_casts = 0
 
+    # Pack hits are evenly spaced at the expected active attack rate. Never
+    # recover before the first attack or carry an instance past a full pool.
+    m_leech = FixedStepLeech(round(1 / dt))
+    l_leech = FixedStepLeech(round(1 / dt))
     for st_i in range(steps):
         t_now = st_i * dt
         # Activate Mana Flask proactively if Mana below 65% and no active flask tick
@@ -1992,10 +2019,16 @@ def _simulate_usage_timeline(
             l_flask_rem_s = float(life_flask["duration"])
 
         # Recovery tick
-        m_gain = (mana_regen_s + mana_leech_per_s + (m_flask_rate if m_flask_rem_s > 1e-9 else 0.0)) * dt
-        l_gain = (life_regen_s + life_leech_per_s + (l_flask_rate if l_flask_rem_s > 1e-9 else 0.0) - incoming_dps) * dt
+        m_gain = (mana_regen_s + m_leech.rate(st_i)) * dt + m_flask_rate * min(dt, m_flask_rem_s)
+        l_gain = (
+            life_regen_s + l_leech.rate(st_i) + (l_flask_rate if l_flask_rem_s > 1e-9 else 0.0) - incoming_dps
+        ) * dt
         mana = min(max_mana, mana + m_gain)
         life = min(max_life, life + l_gain)
+        if mana >= max_mana:
+            m_leech.clear()
+        if life >= max_life:
+            l_leech.clear()
         if m_flask_rem_s > 0.0:
             m_flask_rem_s = max(0.0, m_flask_rem_s - dt)
         if l_flask_rem_s > 0.0:
@@ -2010,7 +2043,8 @@ def _simulate_usage_timeline(
                     m_uses_left -= 1
                     m_uses_spent += 1
                     m_flask_rem_s = float(mana_flask["duration"])
-                    mana = min(max_mana, mana + m_flask_rate * dt)
+                    mana = min(max_mana, mana + m_flask_rate * min(dt, m_flask_rem_s))
+                    m_flask_rem_s = max(0.0, m_flask_rem_s - dt)
                 if mana < ch_cost:
                     failed_casts += 1
                     mana = 0.0
@@ -2033,7 +2067,8 @@ def _simulate_usage_timeline(
                         m_uses_left -= 1
                         m_uses_spent += 1
                         m_flask_rem_s = float(mana_flask["duration"])
-                        mana = min(max_mana, mana + m_flask_rate * dt)
+                        mana = min(max_mana, mana + m_flask_rate * min(dt, m_flask_rem_s))
+                        m_flask_rem_s = max(0.0, m_flask_rem_s - dt)
                     if mana < cost:
                         failed_casts += 1
                     else:
@@ -2041,6 +2076,11 @@ def _simulate_usage_timeline(
                 else:
                     mana -= cost
 
+        if int((st_i + 1) * dt * hit_rate) > int(t_now * hit_rate):
+            if mana < max_mana:
+                m_leech.hit(st_i + 1, mana_leech_per_s)
+            if life < max_life:
+                l_leech.hit(st_i + 1, life_leech_per_s)
         min_mana = min(min_mana, mana)
         min_life = min(min_life, life)
 
@@ -2606,8 +2646,8 @@ def evaluate_campaign_act(
     ) * (1.0 + st["inc_life_regen_rate"] / 100.0)
     ml_pct = gg.get("phys_mana_leech", 0.0)
     ll_pct = gg.get("phys_life_leech", 0.0)
-    ml_mult = (ml_pct / 100.0) * 0.35 * (1.0 + st.get("inc_mana_leeched", 0.0) / 100.0)
-    ll_mult = (ll_pct / 100.0) * 0.35 * (1.0 + st["inc_life_leeched"] / 100.0)
+    ml_mult = (ml_pct / 100.0) * (1.0 + st.get("inc_mana_leeched", 0.0) / 100.0)
+    ll_mult = (ll_pct / 100.0) * (1.0 + st["inc_life_leeched"] / 100.0)
     flasks = CAMPAIGN_FLASKS_BY_ACT[act_num]
     l_flask_mult = 1.0 + (gg.get("inc_flask_life_recovery_rate", 0.0) + (30.0 if act_num >= 4 else 0.0)) / 100.0
     m_flask_mult = 1.0 + gg.get("inc_flask_mana_recovery_rate", 0.0) / 100.0
@@ -2717,8 +2757,27 @@ def evaluate_campaign_act(
     tot_boss_phys_dmg = 0.0
     failed_casts_b = 0
     total_casts_b = 0
-    # Rolling 1.0s physical leech reservoir (capped at 20% max Mana/Life per s)
-    recent_phys_rate_s = 0.0
+    # Keywords.txt:412–422,456–466 and Data/Misc.lua:15,153. Keep life and
+    # mana expiries separate. Capping precedes the expected hit probability.
+    mana_leech = FixedStepLeech(round(1 / dt_b))
+    life_leech = FixedStepLeech(round(1 / dt_b))
+
+    def _leech_hit(tick, hit, rage_mult, share=1.0):
+        if not (ml_mult or ll_mult):
+            return
+        scale = rage_mult * share
+        amount = M.leech_hit_amount(hit[1] * scale, hit[2] * scale, 1.0, monster_level=char_lv) * hit[4]
+        if mana_b < max_mana:
+            mana_leech.hit(tick, amount * ml_mult)
+        if life_b < max_life:
+            life_leech.hit(tick, amount * ll_mult)
+
+    # Perforate.txt:50,89–96. Use one drill hit for leech, excluding the
+    # two fractional strikes and optional wave in the damage approximation.
+    boss_leech_share = 1.0
+    if boss_sk == "Perforate":
+        pf = _lookup_level(sk_tbls["Perforate"], boss_lv)
+        boss_leech_share = pf["drill_pct"] / (pf["drill_pct"] + 0.70 * pf["strike_pct"])
 
     def _pay_mana_upfront(cost_m: float) -> bool:
         nonlocal mana_b, m_uses_left_b, m_uses_spent_b, m_flask_rem_b, failed_casts_b, total_casts_b
@@ -2730,6 +2789,9 @@ def evaluate_campaign_act(
             m_uses_spent_b += 1
             m_flask_rem_b = float(flasks["mana"]["duration"])
             mana_b = min(max_mana, mana_b + m_flask_rate_b * dt_b)
+            m_flask_rem_b -= dt_b
+            if mana_b >= max_mana:
+                mana_leech.clear()
         if mana_b < cost_m:
             failed_casts_b += 1
             return False
@@ -2778,9 +2840,8 @@ def evaluate_campaign_act(
             l_uses_spent_b += 1
             l_flask_rem_b = float(flasks["life"]["duration"])
 
-        # Recovery tick using actual recent physical damage leech rate
-        boss_ml_cur = min(max_mana * 0.20, recent_phys_rate_s * ml_mult)
-        boss_ll_cur = min(max_life * 0.20, recent_phys_rate_s * ll_mult)
+        boss_ml_cur = mana_leech.rate(step_i)
+        boss_ll_cur = life_leech.rate(step_i)
         mana_b = min(
             max_mana,
             mana_b + (mana_regen_s + boss_ml_cur + (m_flask_rate_b if m_flask_rem_b > 1e-9 else 0.0)) * dt_b,
@@ -2801,7 +2862,10 @@ def evaluate_campaign_act(
             m_flask_rem_b = max(0.0, m_flask_rem_b - dt_b)
         if l_flask_rem_b > 0.0:
             l_flask_rem_b = max(0.0, l_flask_rem_b - dt_b)
-        recent_phys_rate_s *= math.exp(-dt_b / 1.0)
+        if mana_b >= max_mana:
+            mana_leech.clear()
+        if life_b >= max_life:
+            life_leech.clear()
 
         # State transitions when idle (Sniper's Mark & Bloodied Blade / Sand Scour take REAL cast/hold time + mana!)
         if state == "idle":
@@ -2912,6 +2976,9 @@ def evaluate_campaign_act(
                     m_uses_spent_b += 1
                     m_flask_rem_b = float(flasks["mana"]["duration"])
                     mana_b = min(max_mana, mana_b + m_flask_rate_b * dt_b)
+                    m_flask_rem_b -= dt_b
+                    if mana_b >= max_mana:
+                        mana_leech.clear()
                 if mana_b < ch_cost:
                     failed_casts_b += 1
                     mana_b = 0.0
@@ -2927,7 +2994,8 @@ def evaluate_campaign_act(
                 combo_hits_landed += landed_p
                 tot_boss_dmg += c_cur[1] * rage_dmg_m * landed_p
                 tot_boss_phys_dmg += c_cur[2] * rage_dmg_m * landed_p
-                recent_phys_rate_s += c_cur[2] * rage_dmg_m * landed_p
+                # Separate Blood Waves cannot be combined into the spinning hit.
+                _leech_hit(step_i + 1, c_m_tbl[(wb_on, False, cur_cyc_icry_emp > 0, bmr_c_now)], rage_dmg_m)
                 if cyc_rage_hit > 0.0 and rage_hit_icd <= 1e-9:
                     rage_b = min(float(rage_max), rage_b + cyc_rage_hit * landed_p)
                     rage_hit_icd = 0.50
@@ -2962,7 +3030,9 @@ def evaluate_campaign_act(
                 rage_dmg_m = 1.0 + (rage_b * rage_eff_mult) / 100.0
                 tot_boss_dmg += b_cur[1] * rage_dmg_m * landed_p
                 tot_boss_phys_dmg += b_cur[2] * rage_dmg_m * landed_p
-                recent_phys_rate_s += b_cur[2] * rage_dmg_m * landed_p
+                _leech_hit(
+                    step_i + 1, b_m_tbl[(wb_on, False, cur_atk_icry_emp > 0, bmr_b_now)], rage_dmg_m, boss_leech_share
+                )
                 if boss_rage_hit > 0.0 and rage_hit_icd <= 1e-9:
                     rage_b = min(float(rage_max), rage_b + boss_rage_hit * landed_p)
                     rage_hit_icd = 0.50
@@ -3344,10 +3414,15 @@ def evaluate_campaign_act(
     clear_dps = (clr_single_dps + hob_bonus_dps + hoa_bonus_dps) * aoe_bonus
 
     # 9. Pack (20s) Mana/Life Timeline with Finite GGPK Flasks (Boss 25s timeline already solved above!)
-    clr_ml_s = min(
-        max_mana * 0.20, clr_phys_dps * (ml_pct / 100.0) * 0.65 * (1.0 + st.get("inc_mana_leeched", 0.0) / 100.0)
-    )
-    clr_ll_s = min(max_life * 0.20, clr_phys_dps * (ll_pct / 100.0) * 0.65 * (1.0 + st["inc_life_leeched"] / 100.0))
+    if clr_sk == "Cyclone":
+        # Exclude secondary waves, the setup time belongs in the hit rate.
+        leech_total = unenh_hit_post * mom_c_mult
+        leech_phys = unenh_phys * (1 - M.enemy_armour_reduction(float(mon_clr.armour), unenh_phys)) * mom_c_mult
+    else:
+        leech_total, leech_phys = clr_hit_post, clr_phys_hit_post
+    leech_base = M.leech_hit_amount(leech_total, leech_phys, 1.0, monster_level=char_lv) * hc_clr
+    clr_ml_s = leech_base * ml_mult
+    clr_ll_s = leech_base * ll_mult
 
     # Pack clear events: main clear skill + Rending Dash + active mapping stance/mark ONLY when Cyclone uses them!
     # (Standalone Charged Slash in Act 1 does NOT enter Bloodied Blade Ready Stance -> zero unused BB mana charge!)
@@ -3382,6 +3457,7 @@ def evaluate_campaign_act(
         life_flask_rec_mult=l_flask_mult,
         incoming_dps=float(spec["pack_incoming_dps"]) * (1.0 - avg_mit) + bsk_clr_drain_s,
         events=pack_events,
+        hit_rate=rate_c * stance_charge_detail["active_spin_frac"],
         channel_mana_per_s=clr_channel_mana_s,
         allow_pack_flask_refill=True,
     )
@@ -3710,6 +3786,7 @@ def _optimize_act_skill_links(
     jewel_loadout: Sequence[je.Jewel] = (),
     travel_map_override: dict[str, str] | None = None,
     karui_lesson: str = "kaom",
+    clear_nodes: Sequence[str] | None = None,
 ) -> tuple[dict, dict, list[dict]]:
     """Independently optimize `main_clear` & `main_boss` support links per Act within stage Tier/Level/Mana/Spirit legality.
 
@@ -3749,6 +3826,7 @@ def _optimize_act_skill_links(
         best_cand,
         asc_nodes,
         travel_map_override=travel_map_override,
+        clear_nodes=clear_nodes,
         jewel_loadout=jewel_loadout,
         karui_lesson=karui_lesson,
     )
@@ -3831,6 +3909,7 @@ def _optimize_act_skill_links(
                     cand_try,
                     asc_nodes,
                     travel_map_override=travel_map_override,
+                    clear_nodes=clear_nodes,
                     jewel_loadout=jewel_loadout,
                     karui_lesson=karui_lesson,
                 )
@@ -3873,6 +3952,7 @@ def _optimize_act_skill_links(
                     cand_try,
                     asc_nodes,
                     travel_map_override=travel_map_override,
+                    clear_nodes=clear_nodes,
                     jewel_loadout=jewel_loadout,
                     karui_lesson=karui_lesson,
                 )
@@ -3930,6 +4010,7 @@ def _optimize_act_skill_links(
                     trial,
                     asc_nodes,
                     travel_map_override=travel_map_override,
+                    clear_nodes=clear_nodes,
                     jewel_loadout=jewel_loadout,
                     karui_lesson=karui_lesson,
                 )

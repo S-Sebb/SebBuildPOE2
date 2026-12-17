@@ -81,15 +81,14 @@ def search_campaign_links(pack: dict, *, workers: int = 4) -> None:
                 if mode == row["herald_mode"] and set(links) == set(row["bon_supports"]):
                     continue
                 candidates.append((mode, links))
+        weapons = [(row["dagger_base"], row["weapon_style"])]
+        weapons.extend(
+            (base, style)
+            for base in items_base.CAMPAIGN_DAGGER_OPTIONS_BY_ACT[n]
+            for style in ("phys", "ele")
+            if (base, style) != weapons[0]
+        )
         for mode, links in candidates:
-            weapons = [(row["dagger_base"], row["weapon_style"])]
-            if mode == "ice":
-                weapons.extend(
-                    (base, style)
-                    for base in items_base.CAMPAIGN_DAGGER_OPTIONS_BY_ACT[n]
-                    for style in ("phys", "ele")
-                    if (base, style) != weapons[0]
-                )
             for base, style in weapons:
                 rec = dict(row, herald_mode=mode, bon_supports=list(links), dagger_base=base, weapon_style=style)
                 jobs.append((n, rec, pack["campaign_nodes"][str(n)], maps[n], lesson))
@@ -107,7 +106,12 @@ def search_campaign_links(pack: dict, *, workers: int = 4) -> None:
                     continue
             except (AssertionError, ValueError, RuntimeError):
                 continue
-            meta[str(stage)] = row
+            selected = optimizer.replay_campaign_clear(
+                stage, row, pack["campaign_nodes"][str(stage)], maps[stage], lesson
+            )
+            if not selected or selected["score"] != score:
+                raise ValueError(f"Campaign link winner failed replay in Act {stage}")
+            meta[str(stage)] = {**row, **selected}
             pack["search_evidence"].setdefault(f"act_{stage}", {})["clear_link_search"] = {
                 "replayed": sum(job[0] == stage for job in jobs),
                 "passed_on_input_map": len(candidates),
@@ -785,6 +789,65 @@ def search_mana_links(pack: dict, *, workers: int = 4, stages: tuple[int, ...] =
             raise ValueError(f"No qualified mana and support combination for {label}")
 
 
+def refine_anoints(pack: dict, *, workers: int = 4) -> None:
+    """Reconsider all affordable anointments on the settled tree and travel map."""
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    geom = optimizer.je.get_default_geometry()
+    jobs = []
+    for stage, tier in enumerate(TIERS, 7):
+        row = pack[tier]
+        taken = set(row["nodes"]) | set(row.get("disconnected_nodes", ()))
+        excluded = {n for j in row["jewel_loadout"] for n in j.get("notables", ())}
+        cap = optimizer.ANOINT_SEARCH_BUDGET_CAP_DIV[tier]
+        names = [row["amulet_anoint"]]
+        for nid, node in geom.anointable_notables.items():
+            # The exported amulet identifies the notable by name.
+            try:
+                geom.resolve_anointable_notable_nid(node["name"])
+            except ValueError:
+                continue
+            name = node["name"]
+            if nid in taken or name in excluded or name == names[0]:
+                continue
+            price = optimizer.inv_budget.verified_anoint_cost_div(name)[0]
+            if cap is None or (price is not None and price <= cap + 1e-9):
+                names.append(name)
+        jobs.extend(
+            (stage, dict(row, amulet_anoint=name), row["jewel_base_nodes"], maps[stage], pack["early"]["karui_lesson"])
+            for name in names
+        )
+    if workers > 1:
+        with ProcessPoolExecutor(max_workers=workers) as executor:
+            scores = list(executor.map(_replay, jobs, chunksize=4))
+    else:
+        scores = list(map(_replay, jobs))
+    for stage, tier in enumerate(TIERS, 7):
+        qualified = [
+            (score, job[1]) for score, job in zip(scores, jobs, strict=True) if job[0] == stage and score is not None
+        ]
+        for score, trial in sorted(qualified, key=lambda pair: -pair[0]):
+            try:
+                if builder.plan_10stage_travel_maps_for_results({**pack, tier: trial}) != maps:
+                    continue
+                result = optimizer._eval_endgame_record_on_tmap(trial, tier, maps[stage])
+                optimizer._sync_endgame_record_metrics(trial, result, tier, travel_map=maps[stage])
+                audit = builder.audit_stage_budget_from_record(tier, trial, travel_map=maps[stage], res_stage=result)
+            except (ValueError, RuntimeError, AssertionError):
+                continue
+            if not audit["passes_whole_build_budget_gate"]:
+                continue
+            pack[tier] = trial
+            pack["search_evidence"][tier]["final_anoints"] = {
+                "checked": sum(j[0] == stage for j in jobs),
+                "passed_simulation": len(qualified),
+                "selected": trial["amulet_anoint"],
+                "score": score,
+            }
+            break
+        else:
+            raise ValueError(f"No eligible anoint for {tier}")
+
+
 def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
     """Work backwards from Act 6, then forwards from Early. Replay winners in budget finalization."""
     search_campaign_links(pack, workers=workers)
@@ -818,6 +881,7 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
     for number, stats in joint.items():
         pack["search_evidence"][f"act_{number}"]["joint_routes"] = stats
     search_mana_links(pack, workers=workers)
+    refine_anoints(pack, workers=workers)
     polish_progression(pack, workers=workers)
     pack["search_evidence"]["campaign_timing"] = retime_campaign(pack, workers=workers)
 

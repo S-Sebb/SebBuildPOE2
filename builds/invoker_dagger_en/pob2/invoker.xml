@@ -1518,7 +1518,7 @@ Solar Amulet
 Item Level: 65
 Implicits: 2
 +13 to Spirit
-Allocates Resolution
+Allocates Ancient Aegis
 +40 to Spirit
 +66 to maximum Energy Shield
 36% increased maximum Energy Shield
@@ -1726,7 +1726,7 @@ Solar Amulet
 Item Level: 70
 Implicits: 2
 +13 to Spirit
-Allocates Resolution
+Allocates Direct Approach
 +48 to Spirit
 +76 to maximum Energy Shield
 42% increased maximum Energy Shield
@@ -2378,7 +2378,7 @@ Implicits: 0
       </Overrides>
     </Spec>
   </Tree>
-  <Notes>PoE2 1.0 Invoker Dagger v10.0.0 (Zero Expedition Boons, -45% net Ele Res, Early Lv75 / Mid Lv85 / Late Lv95 / Chase Lv98; Pool 5835-&gt;7141, median 75% Lavianga roll OOM=0; Physical + Cold Crescent Daggers + Solar Amulet; Ascendancy: I am the Blizzard (+15% Extra Cold) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace). All 10 Specs, SkillSets &amp; ItemSets match Invoker_Dagger_*.build 1-to-1.</Notes>
+  <Notes>PoE2 1.0 Invoker Dagger v10.0.0 (Zero Expedition Boons, -45% net Ele Res, Early Lv75 / Mid Lv85 / Late Lv95 / Chase Lv98; Pool 5963-&gt;7141, median 75% Lavianga roll OOM=0; Physical + Cold Crescent Daggers + Solar Amulet; Ascendancy: I am the Blizzard (+15% Extra Cold) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace). All 10 Specs, SkillSets &amp; ItemSets match Invoker_Dagger_*.build 1-to-1.</Notes>
   <Config activeConfigSet="1">
     <ConfigSet id="1" title="Default">
       <Input name="resistancePenalty" number="-60" />

@@ -2106,13 +2106,15 @@ def build_maa_whole_build_cost_ledger(
     # 4. Amulet Anoint (exact 3-emotion recipe from tree-1.0.0.json x Delirium snapshot prices)
     an_eff = str(anoint_name or res.get("anoint_name") or "").strip()
     an_nid = res.get("anoint_node")
-    if an_eff and not an_nid:
+    # A trial can override the anointment while carrying the incumbent ID.
+    # Keep that ID only if it names the requested notable (including homonyms).
+    if an_eff and v4.RAW_NODES.get(str(an_nid), {}).get("name") != an_eff:
         try:
             an_nid = je.get_default_geometry().resolve_anointable_notable_nid(an_eff)
         except (ValueError, KeyError):
             an_nid = None
     if an_eff:
-        an_price, an_parts = _verified_anoint_price_div(str(an_nid) if an_nid else None)
+        an_price, an_parts = _verified_anoint_price_div(str(an_nid)) if an_nid else (None, [])
         if an_price is not None:
             verified_breakdown["anoint_div"] += an_price
             verified_entries.append(
@@ -11206,8 +11208,10 @@ def main() -> None:
     pack = {tier: synced[key] for tier, key in zip(passive_search.TIERS, "EMLC")}
     pack["campaign_stages"] = camp_res
     joint = passive_search.polish_progression(pack, workers=max_workers)
+    passive_search.refine_anoints(pack, workers=max_workers)
     timing = passive_search.retime_campaign(pack, workers=max_workers)
-    synced = passive_search.replay_progression(pack)
+    synced, loadout_history = passive_search.retune_campaign_progression(pack, workers=max_workers)
+    joint.extend(loadout_history)
     res_early, res_mid, res_late, res_chase = synced["E"], synced["M"], synced["L"], synced["C"]
 
     # 4. Hard final acceptance gates across ALL 4 endgame tiers (floors, sustain, Spirit, Attribute hygiene!)

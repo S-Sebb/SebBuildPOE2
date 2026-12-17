@@ -1265,6 +1265,33 @@ class SustainLedgerReport:
     is_sustainable: bool
 
 
+class FixedStepLeech:
+    """Strongest one-second instance on an integer tick clock (Keywords.txt:412–422,456–466).
+
+    Hits land at tick boundaries. A newer, stronger hit outlasts every weaker
+    active hit, so only decreasing rates with increasing expiries need storage.
+    """
+
+    def __init__(self, ticks_per_second: int):
+        self.duration = ticks_per_second
+        self.active: list[tuple[int, float]] = []
+
+    def hit(self, tick: int, amount: float) -> None:
+        if amount <= 0:
+            return
+        while self.active and self.active[-1][1] <= amount:
+            self.active.pop()
+        self.active.append((tick + self.duration, amount))
+
+    def rate(self, tick: int) -> float:
+        while self.active and self.active[0][0] <= tick:
+            self.active.pop(0)
+        return self.active[0][1] if self.active else 0.0
+
+    def clear(self) -> None:
+        self.active.clear()
+
+
 def advance_mana_leech(
     active: list[tuple[float, float]],
     start: float,

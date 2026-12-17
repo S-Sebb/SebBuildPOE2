@@ -1923,6 +1923,158 @@ def polish_progression(
     return history
 
 
+def _campaign_loadout_job(job):
+    stage, row, weapon, profile, lesson = job
+    ids = row["alloc_nodes"]
+    mapping = row.get("mapping_search", {})
+    clear = sorted((set(ids) - set(mapping.get("ws2", ()))) | set(mapping.get("ws1", ())), key=int)
+    skill, ev, links = campaign_opt._optimize_act_skill_links(
+        stage,
+        row["skill_setup"],
+        ids,
+        weapon,
+        profile,
+        row["asc_nodes"],
+        travel_map_override=row["travel_allocs"],
+        clear_nodes=clear,
+        jewel_loadout=builder.build_campaign_jewels(stage, ids),
+        karui_lesson=lesson,
+    )
+    if not ev["legal"]:
+        return None
+    return weapon, profile, skill, ev, links
+
+
+def refine_campaign_loadouts(pack: dict, *, workers: int = 4) -> None:
+    """Retune links for every weapon and jewellery pair on both settled weapon sets."""
+    acts = pack["campaign_stages"]["acts"]
+    jobs = [
+        (i, acts[f"act_{i}"], weapon, profile, pack["chase"]["karui_lesson"])
+        for i, spec in campaign_opt.CAMPAIGN_STAGE_SPECS.items()
+        for weapon in spec["weapon_candidates"]
+        for profile in campaign_opt.campaign_gear_variants(i)
+    ]
+    with _make_executor(workers) if workers > 1 else nullcontext() as executor:
+        results = list(executor.map(_campaign_loadout_job, jobs) if executor else map(_campaign_loadout_job, jobs))
+
+    def rank(candidate):
+        ev = candidate[3]
+        stress = ev["boss_timeline_120s_stress"]
+        return ev["objective"], stress["min_life"], -stress["life_flask_uses_spent"], stress["min_mana"]
+
+    for stage in range(1, 7):
+        row = acts[f"act_{stage}"]
+        trials = [res for job, res in zip(jobs, results) if job[0] == stage]
+        passed = [res for res in trials if res]
+        weapon, profile, skill, ev, links = max(passed, key=rank)
+        if ev["objective"] + 1e-8 < row["metrics"]["objective"]:
+            raise ValueError(f"Act {stage} failed to reproduce the incumbent loadout")
+        items = campaign_opt.build_campaign_gear_set(stage, weapon, profile)
+        row.update(
+            weapon_base=weapon,
+            gear_profile=profile,
+            skill_setup=skill,
+            gear_summary=campaign_opt.campaign_items_to_summary(items),
+            metrics={k: v for k, v in ev.items() if k != "travel_map"},
+            evaluated_independent_link_upgrades=links,
+            loadout_search={
+                "pairs": len(trials),
+                "qualified": len(passed),
+                "link_search": "single-slot substitutions and free sockets on both weapon sets",
+                "objective": ev["objective"],
+                "weapon": weapon,
+                "gear": profile,
+            },
+        )
+
+
+def refine_anoints(pack: dict, *, workers: int = 4) -> None:
+    """Compete affordable anoints on the final gear, including both weapon branches."""
+    geom = optimizer.je.get_default_geometry()
+    with _make_executor(workers) if workers > 1 else nullcontext() as executor:
+        for tier in TIERS:
+            row = pack[tier]
+            cap = optimizer.MAA_ANOINT_BUDGET_DIV[tier]
+            if cap == 0:
+                continue
+            taken = set(row["alloc_nodes"]) | set(row["weapon_set_1_nodes"]) | set(row.get("disconnected_nodes", ()))
+            excluded = _excluded_notable_names(row)
+            ledger = row["search_evidence"]["whole_build_cost_ledger"]
+            if ledger["known_subtotal_cap_div"] is not None:
+                headroom = ledger["known_subtotal_cap_div"] - ledger["combined_known_subtotal_div"]
+                cap = min(
+                    cap if cap is not None else math.inf, headroom + ledger["verified_snapshot_breakdown"]["anoint_div"]
+                )
+            names = [row["anoint_name"]]
+            for nid, node in geom.anointable_notables.items():
+                # The exported amulet identifies the notable by name.
+                try:
+                    geom.resolve_anointable_notable_nid(node["name"])
+                except ValueError:
+                    continue
+                if nid in taken or node["name"] in excluded:
+                    continue
+                price = optimizer._verified_anoint_price_div(nid)[0]
+                if cap is None or (price is not None and price <= cap + 1e-9):
+                    names.append(node["name"])
+            jobs = [(tier, dict(row, anoint_name=name, search_evidence={})) for name in names]
+            scores = executor.map(_score_endgame_job, jobs) if executor else map(_score_endgame_job, jobs)
+            valid = [(score, name) for score, name in zip(scores, names, strict=True) if score is not None]
+            for score, name in sorted(valid, key=lambda pair: -pair[0]):
+                if name == names[0]:
+                    break
+                trial = dict(row, anoint_name=name)
+                result, _, items, *_ = optimizer._replay_tier(tier, trial)
+                audit = optimizer.build_maa_whole_build_cost_ledger(
+                    tier,
+                    dict(trial, jewel_summary=result["jewel_summary"], attributes=result["attributes"]),
+                    items,
+                    row["gear_spec"].get("special_variants", ()),
+                    anoint_name=name,
+                )
+                if audit["within_known_budget_gate"]:
+                    row["anoint_name"] = name
+                    break
+            row["search_evidence"]["final_anoints"] = {
+                "checked": len(names),
+                "passed_simulation": len(valid),
+                "selected": row["anoint_name"],
+            }
+
+
+def retune_campaign_progression(pack: dict, *, workers: int = 4) -> tuple[dict, list[dict]]:
+    """Alternate equipment and route searches, preserving the endgame and transition limits."""
+    acts = pack["campaign_stages"]["acts"]
+    history = []
+    synced = replay_progression(pack)
+    for _ in range(5):
+        refine_campaign_loadouts(pack, workers=workers)
+        cache = {}
+        for _ in range(5):
+            chosen, ev = search_progression(
+                pack,
+                workers=workers,
+                active_stages=tuple(range(1, 7)),
+                reroute_start=not history,
+                recombinations=950 if not history else 0,
+                _cache=cache,
+            )
+            changes = []
+            for stage, ids in enumerate(chosen[:6], 1):
+                row = acts[f"act_{stage}"]
+                before, after = set(row["alloc_nodes"]), set(ids)
+                if before != after:
+                    changes.append({"stage": stage, "removed": sorted(before - after), "added": sorted(after - before)})
+                    row["alloc_nodes"] = ids
+            history.append(dict(ev, changes=changes))
+            if not changes:
+                break
+        synced = replay_progression(pack)
+        if all(row["metrics"]["objective"] == row["loadout_search"]["objective"] for row in acts.values()):
+            break
+    return synced, history
+
+
 def replay_progression(pack: dict) -> dict:
     """Replan travel after exchanges and record the actual exported winners."""
     synced = builder.sync_endgame_with_monotonic_travel(

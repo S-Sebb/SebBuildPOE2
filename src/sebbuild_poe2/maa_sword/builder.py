@@ -2315,6 +2315,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Giantslayer": "泰坦殺手",
     "Goring": "刺穿",
     "Grace of the Ancestors": "先祖恩澤",
+    "Quick Sand": "流沙",
     "Greatsword": "宏偉巨劍",
     "Hale Heart": "強健之心",
     "Heavy Frost": "重霜",
@@ -3735,7 +3736,13 @@ def _build_stage_guide_zh(
     if "Blade Conduit" in exported:
         boss_steps.append("9 等雷刃聚導（製造 3 公尺感電地面）")
     if "Sniper's Mark" in exported:
-        boss_steps.append("狙擊者印記（冷開局先掛印記，旋風斬暴擊回滿 3 顆狂怒球）")
+        # Eternal_Mark.txt:55-66, Snipers_Mark.txt:321-327. Charges are
+        # granted upon consumption, one activation later with Eternal Mark.
+        boss_steps.append(
+            "狙擊者印記（冷開局先掛印記，旋風斬第 2 次暴擊消耗印記，獲得 3 顆狂怒球）"
+            if "Eternal Mark" in sup_by_sk.get("Sniper's Mark", ())
+            else "狙擊者印記（冷開局先掛印記，旋風斬暴擊回滿 3 顆狂怒球）"
+        )
     boss_steps.append("旋風斬疊 8 連擊（武器組 II 鎖定）" if clr_ws1 else "旋風斬疊 8 連擊")
     if "Sand Scour" in exported:
         boss_steps.append("沙塵斬（消耗狂怒球進沙戮姿態）")
@@ -4460,7 +4467,7 @@ def sync_endgame_with_monotonic_travel(
             act_d["evaluated_weapons"] = w_rows_s
 
             gp_rows_s: list[dict] = []
-            for gp_s in spec_c["gear_profiles"]:
+            for gp_s in CO.campaign_gear_variants(act_i):
                 ev_gs = CO.evaluate_campaign_act(
                     act_i,
                     camp_trees[act_i],
