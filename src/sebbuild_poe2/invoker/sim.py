@@ -4941,6 +4941,12 @@ def eval_v7_build(
     _sa_global_conv = (
         {"physical": {"fire": 0.75}, "cold": {"fire": 0.75}, "lightning": {"fire": 0.75}} if has_aof_ks else None
     )
+    # Keywords.txt:2621-2636,7848-7853. Spectral Shades convert all physical
+    # damage to chaos. Other global conversion competes for the same damage.
+    _spectral_shades = bool(agg.get("spectral_shades"))
+    _shade_conv = dict(_sa_global_conv or {})
+    if _spectral_shades:
+        _shade_conv["physical"] = {**_shade_conv.get("physical", {}), "chaos": 1.0}
     _sa_has_lunaris = bool(gear["has_lunaris"])
     _sa_has_lucky_ambush = bool(gear.get("has_lucky_ambush", False))
     _sa_has_ib2 = bool(sp.get("ice_bite2", False))
@@ -4974,17 +4980,17 @@ def eval_v7_build(
     _more_max_light_mult = 1.0 + agg.get("more_max_light_dmg", 0.0) / 100.0
     _floor = math.floor
 
-    _sa_base_pipe_cache: dict[tuple[bool, bool, bool, bool, bool], tuple[tuple[float, float], ...]] = {}
+    _sa_base_pipe_cache: dict[tuple[bool, bool, bool, bool, bool, bool], tuple[tuple[float, float], ...]] = {}
     _sa_mit_cache: dict[
         tuple[bool, bool, float, bool], tuple[float, float, float, float, float, float, float, float, float]
     ] = {}
     _sa_state_cache: dict[tuple[bool, bool, bool, bool, bool, bool, float, bool, bool], list] = {}
 
     def _get_sa_base_ranges(
-        lunaris_conv: bool, ib_eff: bool, whisp_eff: bool, emp_eff: bool, is_frozen: bool = False
+        lunaris_conv: bool, ib_eff: bool, whisp_eff: bool, emp_eff: bool, is_frozen: bool, spectral: bool
     ) -> tuple[tuple[float, float], ...]:
         frz_k = is_frozen and _has_frozen_gft
-        bk = (lunaris_conv, ib_eff, whisp_eff, emp_eff, frz_k)
+        bk = (lunaris_conv, ib_eff, whisp_eff, emp_eff, frz_k, spectral)
         cached = _sa_base_pipe_cache.get(bk)
         if cached is not None:
             return cached
@@ -5012,7 +5018,7 @@ def eval_v7_build(
             base_min_map,
             base_max_map,
             skill_conv={"physical": {"cold": 1.0}} if lunaris_conv else None,
-            global_conv=_sa_global_conv,
+            global_conv=_shade_conv if spectral else _sa_global_conv,
             gain_from_type=gft_use,
             gain_from_all=gfa_use,
             round_endpoints=False,
@@ -5103,7 +5109,7 @@ def eval_v7_build(
         if slot is None:
             lunaris_conv = is_ambush and _sa_has_lunaris and (not is_shade)
             (p_min, p_max), (f_min, f_max), (c_min, c_max), (l_min, l_max), (ch_min, ch_max) = _get_sa_base_ranges(
-                lunaris_conv, ib_eff, whisp_eff, emp_eff, frz_eff
+                lunaris_conv, ib_eff, whisp_eff, emp_eff, frz_eff, is_shade and _spectral_shades
             )
             p_crit, mf_p, mf_f, mf_c, mf_l, mf_ch, unmit_f, cr_hm, cr_sf = _get_sa_mit(
                 is_ambush, is_clear, boss_ele_res, is_empowered=emp_eff
@@ -10264,7 +10270,7 @@ def eval_campaign_stage_build(
     shades_lim = 3 + int(agg["shade_limit"]) + (1 if has_over2 else 0)
 
     _single_hit_cache: dict[tuple[object, ...], tuple[float, float, float, float]] = {}
-    _pipe_cache: dict[tuple[bool, bool, bool], mech.DamagePipelineResult] = {}
+    _pipe_cache: dict[tuple[bool, bool, bool, bool], mech.DamagePipelineResult] = {}
 
     def _compute_single_hit(
         *,
@@ -10305,7 +10311,8 @@ def eval_campaign_stage_build(
         cached = _single_hit_cache.get(ck)
         if cached is not None:
             return cached
-        pk = (bool(is_player and is_ambush and has_lunaris), eff_whisp, eff_ib)
+        spectral = not is_player and bool(agg.get("spectral_shades"))
+        pk = (bool(is_player and is_ambush and has_lunaris), eff_whisp, eff_ib, spectral)
         pipe = _pipe_cache.get(pk)
         if pipe is None:
             b_min = dict(base_min)
@@ -10336,6 +10343,7 @@ def eval_campaign_stage_build(
                 b_min,
                 b_max,
                 skill_conv=conv_map,
+                global_conv={"physical": {"chaos": 1.0}} if spectral else None,
                 gain_from_all=gfa_c,
                 round_endpoints=False,
             )
@@ -10346,7 +10354,6 @@ def eval_campaign_stage_build(
         conc_m = 1.30 if has_conc_area else 1.0
         exec_m = exec2_boss_ttk_mult if apply_exec_boss else 1.0
         cc_m = (cc_more if apply_cc else 1.0) * conc_m * exec_m
-        shade_m = 1.0 if is_player else (1.0 + agg.get("shade_dmg_inc", 0.0) / 100.0)
         p_c = ce.effective_crit_chance
         nc_w = max(0.0, 1.0 - p_c)
         cr_w = max(0.0, p_c)
@@ -10354,6 +10361,10 @@ def eval_campaign_stage_build(
 
         # mods_json/Emerald.json, Slaying: increased hit damage against rare/unique enemies.
         hit_inc = inc_atk + (agg["inc_hit_boss"] if apply_exec_boss else 0.0)
+        # Shade Damage (tree-1.0.0.json:145027-145081) is increased,
+        # additive with other applicable increases (CalcOffence.lua:206-209).
+        if not is_player:
+            hit_inc += agg.get("shade_dmg_inc", 0.0)
         tot = p_land = c_land = l_land = 0.0
         for dt_k in mech.DAMAGE_TYPES:
             lo = pipe.post_conversion_min[dt_k] + pipe.gained_min[dt_k]
@@ -10364,7 +10375,7 @@ def eval_campaign_stage_build(
             avg_v = (lo + (2.0 / 3.0) * (hi - lo)) if (is_ambush and has_lucky_amb) else (0.5 * (lo + hi))
             if dt_k == "physical":
                 inc_t = max(0.0, 1.0 + (hit_inc + agg["inc_phys"]) / 100.0)
-                d_nc = avg_v * inc_t * ad_mult * cc_m * phys_more * dark_m * shade_m
+                d_nc = avg_v * inc_t * ad_mult * cc_m * phys_more * dark_m
                 d_cr = d_nc * cr_m
                 rm_nc = 1.0 - mech.enemy_armour_reduction(target_ar, max(1.0, d_nc))
                 rm_cr = 1.0 - mech.enemy_armour_reduction(target_ar, max(1.0, d_cr))
@@ -10372,14 +10383,14 @@ def eval_campaign_stage_build(
                 p_land += dmg
             elif dt_k == "chaos":
                 inc_t = max(0.0, 1.0 + (hit_inc + agg["inc_chaos"]) / 100.0)
-                d_nc = avg_v * inc_t * ad_mult * cc_m * dark_m * shade_m
+                d_nc = avg_v * inc_t * ad_mult * cc_m * dark_m
                 dmg = hit_ch * d_nc * ce.damage_multiplier
             else:
                 el_key = {"cold": "inc_cold", "fire": "inc_fire", "lightning": "inc_light"}[dt_k]
                 her_el_bonus = {"cold": camp_hoi_cold, "fire": camp_hoa_fire, "lightning": camp_hot_light}[dt_k]
                 inc_t = max(0.0, 1.0 + (hit_inc + agg["inc_ele"] + agg[el_key] + her_el_bonus) / 100.0)
                 ca_pen = 0.50 if (has_cold_att and dt_k in ("fire", "lightning")) else 1.0
-                d_nc = avg_v * inc_t * ad_mult * cc_m * ele_more_base * unb_m * ca_pen * dark_m * shade_m
+                d_nc = avg_v * inc_t * ad_mult * cc_m * ele_more_base * unb_m * ca_pen * dark_m
                 d_cr = d_nc * cr_m
                 rm_nc = 1.0 - mech.effective_penetration_res(mon_res, agg.get("pen_ele", 0.0) / 100.0)
                 res_cr = 0.0 if use_sunder else mon_res

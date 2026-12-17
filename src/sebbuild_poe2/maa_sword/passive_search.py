@@ -2345,34 +2345,17 @@ def refine_mark(tier: str, row: dict) -> None:
     row["search_evidence"]["exported_utility_links"][skill] = alternate
 
 
-def retime_campaign(pack: dict, *, workers: int = 4) -> list[dict]:
+def retime_campaign(pack: dict, *, workers: int = 4, both_sets: bool = False) -> list[dict]:
     """Reorder entire branches before the final weapon and travel replanning pass."""
     acts = pack["campaign_stages"]["acts"]
     root = builder.DUELIST_ROOT
     tg = builder.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=builder.ASC_STAGES[8], roots=[root])
     travel = acts["act_6"]["travel_allocs"]
     lesson = pack["chase"]["karui_lesson"]
-    with _make_executor(workers) if workers > 1 else nullcontext() as executor:
 
-        def evaluate(stage, choices):
-            jobs = [
-                (stage, acts[f"act_{stage}"], ids, {n: travel[n] for n in ids if n in travel}, lesson)
-                for ids in choices
-            ]
-            return executor.map(_score_campaign_job, jobs, chunksize=4) if executor else map(_score_campaign_job, jobs)
+    original = [acts[f"act_{i}"]["alloc_nodes"] for i in range(1, 7)]
 
-        chosen, history = trees.retime_campaign(
-            root,
-            tg.adj,
-            [acts[f"act_{i}"]["alloc_nodes"] for i in range(1, 7)],
-            {n for n in acts["act_6"]["alloc_nodes"] if tg.eff_nodes[n].get("isJewelSocket")},
-            lambda nodes: optimizer.audit_attribute_node_hygiene(nodes, tg.adj, builder.RAW_NODES, root=root).is_clean,
-            evaluate,
-        )
-
-    # The inexpensive first pass evaluates the set II tree. Replan set I
-    # for both paths, then re-rank with separate mapping and boss trees.
-    def replay(route):
+    def plan(route):
         rows = {i: dict(acts[f"act_{i}"], alloc_nodes=ids) for i, ids in enumerate(route, 1)}
         early = pack["early"]
         by_act = dict(enumerate(route, 1))
@@ -2381,6 +2364,52 @@ def retime_campaign(pack: dict, *, workers: int = 4) -> list[dict]:
         )
         maps = {i: {n: travel[n] for n in ids if n in travel} for i, ids in by_act.items()}
         builder.optimize_campaign_mapping(by_act, rows, early, tg, w1, w2, maps, lesson)
+        return rows, by_act, w1, w2, maps
+
+    fixed = {n for n in original[-1] if tg.eff_nodes[n].get("isJewelSocket")}
+    if both_sets:
+        # Lock only the timing of the existing weapon branches during this
+        # pass. Rank shared allocations with the actual mapping tree as well
+        # as the boss tree. Replan both branches before accepting a change.
+        _, _, mapping, boss, _ = plan(original)
+        fixed.update(n for ids in boss.values() for n in ids)
+
+    with _make_executor(workers) if workers > 1 else nullcontext() as executor:
+
+        def evaluate(stage, choices):
+            row = acts[f"act_{stage}"]
+            if both_sets:
+                ws1, ws2 = set(mapping.get(stage, ())), set(boss.get(stage, ()))
+                eligible = [
+                    _is_valid_endgame_split(set(ids) - ws2, ws1, ws2, root, tg.adj, builder.RAW_NODES)
+                    for ids in choices
+                ]
+                jobs = [
+                    (
+                        stage,
+                        dict(row, _ws1=ws1, _ws2=ws2, travel_allocs={n: travel[n] for n in ids if n in travel}),
+                        ids,
+                        lesson,
+                    )
+                    for ids, valid in zip(choices, eligible, strict=True)
+                    if valid
+                ]
+                values = executor.map(_score, jobs, chunksize=4) if executor else map(_score, jobs)
+                return [next(values) if valid else None for valid in eligible]
+            jobs = [(stage, row, ids, {n: travel[n] for n in ids if n in travel}, lesson) for ids in choices]
+            return executor.map(_score_campaign_job, jobs, chunksize=4) if executor else map(_score_campaign_job, jobs)
+
+        chosen, history = trees.retime_campaign(
+            root,
+            tg.adj,
+            original,
+            fixed,
+            lambda nodes: optimizer.audit_attribute_node_hygiene(nodes, tg.adj, builder.RAW_NODES, root=root).is_clean,
+            evaluate,
+        )
+
+    def replay(route):
+        rows, by_act, w1, w2, maps = plan(route)
         scores = []
         for i, row in rows.items():
             row.update(_ws1=w1.get(i, []), _ws2=w2.get(i, []), travel_allocs=maps[i])
@@ -2390,7 +2419,6 @@ def retime_campaign(pack: dict, *, workers: int = 4) -> list[dict]:
             scores.append(result)
         return scores
 
-    original = [acts[f"act_{i}"]["alloc_nodes"] for i in range(1, 7)]
     before = replay(original)
     trial = replay(chosen)
     use_trial = trial is not None and (before is None or sum(trial) > sum(before))

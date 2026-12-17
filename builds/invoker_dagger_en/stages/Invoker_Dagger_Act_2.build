@@ -1,17 +1,10 @@
 {
   "name": "Act 2 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2ee6f",
+  "link": "https://poe.ninja/poe2/pob/2ee95",
   "description": "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n<green>{Clear:} Shroud when ready (Travel dash + Stealth; resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown).\n<orange>{Boss:} Shroud -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike).\n\n<rgb(110, 195, 255)>{Note:} Act 2 Ascendancy: I am the Blizzard (+15% Extra Cold).",
   "ascendancy": "Monk2",
   "passives": [
-    {
-      "id": "criticals42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
     {
       "id": "area_attacks58",
       "level_interval": [
@@ -113,6 +106,13 @@
       ]
     },
     {
+      "id": "cold39__",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_damage3",
       "level_interval": [
         1,
@@ -121,13 +121,6 @@
     },
     {
       "id": "criticals3",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed37",
       "level_interval": [
         1,
         100
@@ -156,6 +149,13 @@
     },
     {
       "id": "attack41__",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "cold28",
       "level_interval": [
         1,
         100

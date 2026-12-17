@@ -2530,6 +2530,28 @@ def test_r2_campaign_slot_parity_resists_grace_implicits_and_jewel_ilvl():
                         assert "Item Level: 80" not in jtxt
 
 
+def test_campaign_shade_increases_and_spectral_conversion_are_scoped_to_echoes():
+    # Isolate the two effects on an identical Act 6 bar. No player hit or
+    # Blade of Night pack hit should inherit the Shade-only modifiers.
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    row = pack["campaign_stage_meta"]["6"]
+    base = [n for n in pack["campaign_nodes"]["6"] if n not in {"630", "13419", "1022", "36776"}]
+    assert v7sim.get_invoker_node_stats("1022")["shade_dmg_inc"] == 12
+    assert v7sim.get_invoker_node_stats("36776")["spectral_shades"] == 1
+
+    def replay(*extra):
+        return opt.evaluate_campaign_links(6, row, [*base, *extra], row["travel_map"], pack["early"]["karui_lesson"])
+
+    normal, increased, spectral, both = replay(), replay("1022"), replay("36776"), replay("36776", "1022")
+    assert all(x["paid_casts"] == normal["paid_casts"] for x in (increased, spectral, both))
+    assert all(x["clear_dps"] == normal["clear_dps"] for x in (increased, spectral, both))
+    # A separate 12% multiplier on the echoes would more than double the
+    # observed gain with this bar. Conversion changes mitigation and scaling.
+    assert 1 < increased["boss_dps"] / normal["boss_dps"] < 1.05
+    assert spectral["boss_dps"] != normal["boss_dps"]
+    assert 1 < both["boss_dps"] / spectral["boss_dps"] < 1.05
+
+
 def test_r1_campaign_physics_shades_darkness_eclipse_and_support_costs() -> None:
     """R1 campaign physics invariants:
     - Empty-start Darkness/Glory/Fury (no free Eclipse at t=0; prebuilt 100-Glory retained separately).

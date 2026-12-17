@@ -11212,6 +11212,10 @@ def main() -> None:
     timing = passive_search.retime_campaign(pack, workers=max_workers)
     synced, loadout_history = passive_search.retune_campaign_progression(pack, workers=max_workers)
     joint.extend(loadout_history)
+    settled_timing = passive_search.retime_campaign(pack, workers=max_workers, both_sets=True)
+    if settled_timing[-1]["weapon_set_replay"]["accepted"]:
+        synced, loadout_history = passive_search.retune_campaign_progression(pack, workers=max_workers)
+        joint.extend(loadout_history)
     for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
         pack[tier] = synced[key]
     passive_search.refine_jewels(pack, workers=max_workers)
@@ -11428,6 +11432,7 @@ def main() -> None:
             "joint_progression": joint,
             "settled_weapon_swaps": settled_swaps,
             "campaign_timing": timing,
+            "settled_branch_timing": settled_timing,
             "objective_weights": dict(MAA_OBJECTIVE_WEIGHTS),
             "max_workers": max_workers,
             "elapsed_seconds": round(time.time() - t0, 1),

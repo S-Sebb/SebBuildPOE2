@@ -2661,6 +2661,10 @@ def _parse_single_clause(
     if "glory" in sl and (v := _extract_num(sl)) is not None:
         _add(buckets, "utility", "glory_gen_inc", v)
         return ParsedStatLine(s, "utility", "glory_gen_inc", v)
+    # Veil Beyond Death (tree-1.0.0.json:144948-144964), Keywords.txt:7848-7853.
+    if "shades are spectral" in sl:
+        _add(buckets, "utility", "spectral_shades", 1.0)
+        return ParsedStatLine(s, "utility", "spectral_shades", 1.0)
     if "shade" in sl:
         v = nv if (nv := _extract_num(sl)) is not None else 1.0
         k = "shade_limit" if "limit" in sl else "shade_utility"

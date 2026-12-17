@@ -751,6 +751,8 @@ def search_joint_campaign_links(pack: dict, *, workers: int = 4, stages: tuple[i
             if builder.plan_10stage_travel_maps_for_results(proposed) == maps:
                 winner = result
                 meta[str(stage)] = {**trial, **winner}
+        # The route can change while the links stay optimal.
+        meta[str(stage)].update(winner, nodes=nodes, travel_map=maps[stage])
         pack["search_evidence"].setdefault(f"act_{stage}", {})["joint_link_search"] = {
             "tied_min_mana_pct": margins,
             "groups_by_profile": {p: ns for (n, p), ns in counts.items() if n == stage},
@@ -1305,23 +1307,31 @@ def refine_campaign_progression(pack: dict, *, workers: int = 4) -> None:
     stages = tuple(range(1, 7))
     for _ in range(5):
         search_joint_campaign_links(pack, workers=workers, stages=stages)
-        routes, evidence = search_progression(
-            pack,
-            workers=workers,
-            active_stages=tuple(range(1, 7)),
-            recombinations=600 if not history else 0,
-            start_limit=30 if not history else 0,
-        )
-        changed = []
-        for stage in range(1, 7):
-            key = str(stage)
-            if set(pack["campaign_nodes"][key]) != set(routes[stage - 1]):
-                pack["campaign_nodes"][key] = routes[stage - 1]
-                changed.append(stage)
-        history.append(dict(evidence, changed_acts=changed))
-        if not changed:
+        for timing_only in (False, True):
+            routes, evidence = search_progression(
+                pack,
+                workers=workers,
+                active_stages=tuple(range(1, 6 if timing_only else 7)),
+                max_changes=2 if timing_only else 1,
+                campaign_timing_only=timing_only,
+                recombinations=600 if not history else 0,
+                start_limit=30 if not history else 0,
+            )
+            changed = []
+            for stage in range(1, 7):
+                key = str(stage)
+                if set(pack["campaign_nodes"][key]) != set(routes[stage - 1]):
+                    pack["campaign_nodes"][key] = routes[stage - 1]
+                    changed.append(stage)
+            history.append(dict(evidence, changed_acts=changed))
+            if changed:
+                stages = tuple(changed)
+                break
+        else:
             break
-        stages = tuple(changed)
+    else:
+        # The final route change still needs its own links and mana replay.
+        search_joint_campaign_links(pack, workers=workers, stages=stages)
     pack["search_evidence"]["campaign_after_links"] = history
 
 
@@ -1431,6 +1441,7 @@ def search_progression(
     recombinations: int = 0,
     recombination_seed: int = 415630,
     start_limit: int = 0,
+    campaign_timing_only: bool = False,
     active_stages: tuple[int, ...] = tuple(range(1, 11)),
     _cache: dict | None = None,
     travel_maps: dict[int, dict[str, str]] | None = None,
@@ -1495,6 +1506,10 @@ def search_progression(
             frontier = new
             if not new:
                 break
+        if campaign_timing_only and stage <= 6:
+            # Permit a later branch to arrive several Acts early. Adjacent
+            # interval searches miss gains that require moving two Acts at once.
+            domain.intersection_update(pack["campaign_nodes"]["6"])
         layer = []
         for nodes in trees.connected_allocations(
             root, graph.ADJ, base, domain, required=fixed, max_changes=max_changes
@@ -1608,6 +1623,7 @@ def search_progression(
         )
     return chosen, {
         "max_replacements": max_changes,
+        "campaign_timing_only": campaign_timing_only,
         "active_stages": list(active_stages),
         "class_start_limit_per_ranking": start_limit,
         "new_simulations": len(pending) + len(extras),
