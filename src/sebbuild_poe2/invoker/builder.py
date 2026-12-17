@@ -1322,6 +1322,10 @@ def stage_description(
             else ""
         )
         clear_line = f"<green>{{Clear:}} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth{bon_mom_desc}) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown){clear_extra_str}{her_decl_suffix}.\n"
+        if "7621" in asc_set and "Embitter" in bon_sups_desc and herald_name_desc == "Herald of Ice":
+            clear_line = (
+                clear_line.rstrip() + " Embitter turns Thunder's extra lightning into cold on Blade of Night.\n"
+            )
     else:
         clear_line = f"<green>{{Clear:}} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Shadow Assault (Ambush from Stealth; normal combo when Shroud is on cooldown){clear_extra_str}{her_decl_suffix}.\n"
 

@@ -3614,3 +3614,12 @@ def test_invoker_jewel_pricing_rolls_and_conditional_stats():
     amp = v7sim.get_invoker_node_stats("55708")
     assert not amp.get("extra_light")
     assert all(amp[f"gain_{element}_as_lightning"] == 6 for element in ("fire", "lightning", "cold"))
+
+
+def test_campaign_dagger_builder_keeps_eligible_earlier_bases():
+    assert "Stellar Amulet" not in dit.CAMPAIGN_AMULET_OPTIONS_BY_ACT[1]
+    for stage in range(2, 7):
+        items, _ = dit.build_campaign_dagger_loadout(stage, dagger_base="Moon Dagger", amulet_base="Stellar Amulet")
+        bases = {item.slot: item.base_name for item in items}
+        assert bases["Amulet1"] == "Stellar Amulet"
+        assert bases["Weapon1"] == bases["Offhand1"] == "Moon Dagger"

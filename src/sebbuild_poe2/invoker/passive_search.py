@@ -850,6 +850,59 @@ def refine_anoints(pack: dict, *, workers: int = 4) -> None:
             raise ValueError(f"No eligible anoint for {tier}")
 
 
+def refine_ascendancies(pack: dict) -> None:
+    """Recheck ascendancies after jewels, supports and conversion have settled."""
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    for stage, tier in enumerate(TIERS, 7):
+        row = pack[tier]
+        options = [row]
+        for asc in optimizer.EE_NO_UNBOUND_ASCENDANCIES:
+            if len(asc["asc_nodes"]) != len(row["asc_nodes"]) or set(asc["asc_nodes"]) == set(row["asc_nodes"]):
+                continue
+            options.append(
+                dict(row, asc_nodes=asc["asc_nodes"], ascendancy_key=asc["key"], asc_overrides=asc["asc_overrides"])
+            )
+        passed = []
+        for trial in options:
+            try:
+                planned = builder.plan_10stage_travel_maps_for_results({**pack, tier: trial})
+            except ValueError:
+                continue
+            if planned != maps:
+                continue
+            if stage <= 8:
+                transitions = [
+                    dict(
+                        pack["campaign_stage_meta"]["6"],
+                        stage=6,
+                        reg_nodes=pack["campaign_nodes"]["6"],
+                        travel_map=maps[6],
+                    )
+                ]
+                for st in (7, 8):
+                    rec = trial if stage == st else pack[TIERS[st - 7]]
+                    transitions.append(dict(rec, stage=st, reg_nodes=rec["jewel_base_nodes"], travel_map=maps[st]))
+                if any(change["total"] > 10 for change in builder.compute_stage_transitions(transitions).values()):
+                    continue
+            result = optimizer._eval_endgame_record_on_tmap(trial, tier, maps[stage])
+            if not optimizer.passes_endgame_acceptance(result, tier):
+                continue
+            audit = builder.audit_stage_budget_from_record(tier, trial, travel_map=maps[stage], res_stage=result)
+            if audit["passes_whole_build_budget_gate"]:
+                passed.append((result["score"], trial, result))
+        if not passed:
+            raise ValueError(f"{tier} has no qualified ascendancy on the final travel plan")
+        score, winner, metrics = max(passed, key=lambda entry: entry[0])
+        optimizer._sync_endgame_record_metrics(winner, metrics, tier, travel_map=maps[stage])
+        pack[tier] = winner
+        pack["search_evidence"][tier]["settled_ascendancies"] = {
+            "checked": len(options),
+            "qualified": len(passed),
+            "score": score,
+            "selected": winner["ascendancy_key"],
+        }
+
+
 def _ice_probe(job):
     record, tm, trials = job
     result = optimizer._eval_endgame_record_on_tmap(record, "chase", tm, ambush_trials=trials)
@@ -1008,6 +1061,7 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
     refine_anoints(pack, workers=workers)
     polish_progression(pack, workers=workers)
     refine_jewels(pack, workers=workers)
+    refine_ascendancies(pack)
     refine_ice_reliability(pack, workers=workers)
     pack["search_evidence"]["campaign_timing"] = retime_campaign(pack, workers=workers)
     refine_campaign_jewels(pack)

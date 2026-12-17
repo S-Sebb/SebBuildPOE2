@@ -6912,7 +6912,7 @@ def _optimize_tier_diverse_joint(
             )
         )
     suf_pool = (
-        ("infamy_ruin", "disaster_mastery")
+        ("infamy_ruin", "disaster_mastery", "fame_calamity", "fame_fury", "calamity_fury")
         if t == "early"
         else ("berserk_ruin", "berserk_infamy", "berserk_ferocity", "infamy_ruin", "infamy_ferocity", "ruin_ferocity")
     )
@@ -11215,15 +11215,36 @@ def main() -> None:
     for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
         pack[tier] = synced[key]
     passive_search.refine_jewels(pack, workers=max_workers)
+    sword_changed = passive_search.refine_physical_swords(pack, workers=max_workers)
     settled_swaps = passive_search.refine_weapon_sets(pack, workers=max_workers)
-    if any(trial["added"] for trial in settled_swaps) or any(
-        step["before"] != step["after"]
-        for tier in passive_search.TIERS
-        for step in pack[tier]["search_evidence"]["settled_jewel_search"]
+    if (
+        sword_changed
+        or any(trial["added"] for trial in settled_swaps)
+        or any(
+            step["before"] != step["after"]
+            for tier in passive_search.TIERS
+            for step in pack[tier]["search_evidence"]["settled_jewel_search"]
+        )
     ):
         synced = passive_search.replay_progression(pack)
         for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
             pack[tier] = synced[key]
+        if sword_changed:
+            # New attack speeds, gem levels and Rage caps can change the value
+            # of shared nodes even after both weapon branches were rechecked.
+            routes, evidence = passive_search.search_progression(
+                pack,
+                workers=max_workers,
+                active_stages=(7, 8, 9, 10),
+                reroute_start=True,
+                recombinations=420,
+                recombination_seed=20261217,
+            )
+            if passive_search.apply_shared_upgrade(pack, routes):
+                synced = passive_search.replay_progression(pack)
+                for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
+                    pack[tier] = synced[key]
+                joint.append(evidence)
         joint.append(passive_search.search_progression(pack, workers=max_workers, max_changes=0)[1])
     res_early, res_mid, res_late, res_chase = synced["E"], synced["M"], synced["L"], synced["C"]
 

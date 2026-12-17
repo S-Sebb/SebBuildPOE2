@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
+from functools import lru_cache
+from itertools import combinations
 
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import mechanics as mech
@@ -722,15 +724,76 @@ def make_mageblood_variant(preset: str) -> v2.LiteralItem:
     return _im.make_mageblood("chase", preset="speed_res")
 
 
+@lru_cache(maxsize=4)
+def physical_sword_crafts(tier: str) -> dict[str, tuple]:
+    """Allocate the scarce high-tier affixes across all six slots on a physical sword.
+
+    Names and roll ranges come from mods_json/Two_Hand_Swords.json. Each
+    entry uses the same representative roll across all bases and rune pairs.
+    """
+    i = ("early", "mid", "late", "chase").index(tier)
+    # The prefix families are local physical, added physical and hybrid accuracy.
+    ordinary = (
+        (("Cruel", (142,)), ("Razor-sharp", (24, 40)), ("Conqueror's", (58, 132))),
+        (("Tyrannical", (160,)), ("Tempered", (33, 56)), ("Emperor's", (68, 158))),
+        (("Tyrannical", (164,)), ("Tempered", (36, 60)), ("Emperor's", (71, 166))),
+        (("Tyrannical", (166,)), ("Tempered", (39, 65)), ("Emperor's", (73, 170))),
+    )[i]
+    premium = (
+        (("Tyrannical", (161,)), ("Tempered", (33, 56)), ("Emperor's", (69, 161))),
+        (("Merciless", (174,)), ("Flaring", (41, 70)), ("Dictator's", (77, 185))),
+        (("Merciless", (175,)), ("Flaring", (42, 72)), ("Dictator's", (77, 188))),
+        (("Merciless", (175,)), ("Flaring", (47, 79)), ("Dictator's", (78, 192))),
+    )[i]
+    suffixes = (
+        (
+            (("of Conflict", ()), ("of Battle", ())),
+            (("of Fame", (21,)), ("of Infamy", (24,))),
+            (("of Calamity", (42,)), ("of Ruin", (51,))),
+            (("of Fury", (18,)), ("of Ferocity", (21,))),
+            (None, ("of Raging", (10,))),
+        )
+        if not i
+        else (
+            (("of Battle", ()), ("of War", ())),
+            (("of Infamy", (24 if i < 3 else 25,)), ("of Celebration", (27,))),
+            (("of Ruin", ((51, 53, 54)[i - 1],)), ("of Unmaking", (61 + i,))),
+            (("of Ferocity", (21 if i == 1 else 22,)), ("of Destruction", (24,))),
+            (("of Raging", (10 if i == 1 else 11,)), ("of Berserking", (15 if i < 3 else 16,))),
+        )
+    )
+    quota = rp.RARE_MAX_T1[tier] if i else rp.RARE_MAX_T2[tier]
+    crafts = {}
+    for suffix_group in combinations(suffixes, 3):
+        for promoted in combinations(range(6), quota):
+            pairs = (*zip(ordinary, premium, strict=True), *suffix_group)
+            mods = tuple(pair[index in promoted] for index, pair in enumerate(pairs))
+            if None not in mods:
+                key = "craft_" + "_".join(mod[0].removeprefix("of ").lower() for mod in mods)
+                crafts[key] = mods
+    return crafts
+
+
 def make_2h_sword_for_spec(tier: str, base_name: str, suffix_preset: str, rune_preset: str) -> v2.LiteralItem:
     """Build a PoE2DB-validated, `core.roll_policy`-compliant 2H Sword for any verified base, suffix pair & rune pair."""
     t = tier.strip().lower()
-    if t == "early":
+    if suffix_preset.startswith("craft_"):
+        craft = physical_sword_crafts(t)[suffix_preset]
+        prefixes, s_melee, s_pair = craft[:3], craft[3], craft[4:]
+    elif t == "early":
         # Early: 0 T1, <=1 T2 (Tyrannical T2 or Tempered T2 -> use Cruel T3 + Razor-sharp T3 + Conqueror's T3 + of Battle T2!)
         prefixes = [("Cruel", (142.0,)), ("Razor-sharp", (24.0, 40.0)), ("Conqueror's", (58.0, 132.0))]
         s_melee = ("of Battle", ())  # T2 (+4 Melee Skills) -> consumes the 1 allowed T2!
         # Remaining suffixes MUST be T3+ in Early!
-        if "infamy" in suffix_preset or "as" in suffix_preset:
+        # Two_Hand_Swords.json: Fame, Calamity and Fury are distinct T3
+        # families. Match whole presets ("as" also occurs in "disaster").
+        if suffix_preset == "fame_calamity":
+            s_pair = [("of Fame", (21.0,)), ("of Calamity", (42.0,))]
+        elif suffix_preset == "fame_fury":
+            s_pair = [("of Fame", (21.0,)), ("of Fury", (18.0,))]
+        elif suffix_preset == "calamity_fury":
+            s_pair = [("of Calamity", (42.0,)), ("of Fury", (18.0,))]
+        elif "infamy" in suffix_preset.split("_") or "as" in suffix_preset.split("_"):
             s_pair = [("of Mastery", (13.0,)), ("of Fury", (18.0,))]  # T6 AS + T3 CDB
         else:
             s_pair = [("of Disaster", (34.0,)), ("of Mastery", (13.0,))]  # T4 Crit + T6 AS

@@ -10,7 +10,7 @@ from collections import deque
 from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import nullcontext
-from itertools import chain, combinations, islice
+from itertools import chain, combinations, islice, product
 
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import tree_opt_helpers as trees
@@ -2095,6 +2095,70 @@ def _mapping_ehp_qualified(tier: str, estimate: float) -> bool:
     return floor is None or estimate >= floor + 200.0
 
 
+def _physical_swords(tier: str, spec: dict):
+    """Cross all modeled physical crafts with bases and allowed rune pairs."""
+    yield spec
+    runes = ["iron_iron"]
+    if tier != "early":
+        runes.extend(("fenumus_iron", "saqawal_iron"))
+    if tier in ("late", "chase"):
+        runes.append("jiquani_iron")
+    crafts = optimizer.v4s.physical_sword_crafts(tier)
+    for base, craft, pair in product(optimizer._MAA_SWORD_BASE_POOL, crafts, runes):
+        trial = dict(spec, sword_base=base, sword_suffixes=craft, weapon_runes=pair)
+        if trial != spec:
+            yield trial
+
+
+def _choose_sword(row: dict, tier: str, options: list[dict], scores: list) -> bool:
+    ref = scores[0]
+    if not ref or not ref["legal"]:
+        raise ValueError(f"{tier} failed physical sword baseline replay")
+    eligible = [
+        i for i, m in enumerate(scores) if m and m["legal"] and _mapping_ehp_qualified(tier, m["mapping_ehp_est"])
+    ]
+    selected = 0
+    for i in sorted(eligible, key=lambda i: -scores[i]["objective"]):
+        if scores[i]["objective"] <= ref["objective"] + 1e-9:
+            break
+        trial = dict(row, gear_spec=options[i])
+        result, _, items, *_ = optimizer._replay_tier(tier, trial)
+        ledger = optimizer.build_maa_whole_build_cost_ledger(
+            tier,
+            dict(trial, jewel_summary=result["jewel_summary"], attributes=result["attributes"]),
+            items,
+            options[i].get("special_variants", ()),
+            anoint_name=row["anoint_name"],
+        )
+        if ledger["within_known_budget_gate"]:
+            row["gear_spec"] = options[i]
+            row["search_evidence"]["whole_build_cost_ledger"] = ledger
+            selected = i
+            break
+    row["search_evidence"]["physical_sword_search"] = {
+        "checked": len(options),
+        "passed_simulation": len(eligible),
+        "before": ref,
+        "after": scores[selected],
+        "selected": {key: options[selected][key] for key in ("sword_base", "sword_suffixes", "weapon_runes")},
+        "fixed": "Tree, weapon sets, other equipment, skills, ascendancy and travel attributes.",
+    }
+    return bool(selected)
+
+
+def refine_physical_swords(pack: dict, *, workers: int = 4) -> bool:
+    """Use the final links, sustain model and weapon sets to choose the weapon."""
+    changed = False
+    with _make_executor(workers) if workers > 1 else nullcontext() as executor:
+        for tier in TIERS:
+            row = pack[tier]
+            options = list(_physical_swords(tier, row["gear_spec"]))
+            jobs = [(tier, dict(row, gear_spec=spec, search_evidence={})) for spec in options]
+            scores = list(executor.map(_weapon_metrics, jobs) if executor else map(_weapon_metrics, jobs))
+            changed |= _choose_sword(row, tier, options, scores)
+    return changed
+
+
 def refine_weapon_sets(pack: dict, *, workers: int = 4) -> list[dict]:
     """Reopen both weapon branches after campaign, anointment and link changes."""
     root = builder.DUELIST_ROOT
@@ -2155,6 +2219,24 @@ def refine_weapon_sets(pack: dict, *, workers: int = 4) -> list[dict]:
                 }
             )
     return evidence
+
+
+def apply_shared_upgrade(pack: dict, routes: list[list[str]]) -> bool:
+    """Only accept the complete endgame path if the mapping safety margin survives."""
+    if any(set(routes[i - 1]) != set(pack["campaign_stages"]["acts"][f"act_{i}"]["alloc_nodes"]) for i in range(1, 7)):
+        raise ValueError("Expected a fixed campaign for the endgame weapon check")
+    changes = {}
+    for tier, nodes in zip(TIERS, routes[6:], strict=True):
+        row = pack[tier]
+        if set(nodes) == set(row["alloc_nodes"]):
+            continue
+        result = _weapon_metrics((tier, dict(row, alloc_nodes=nodes)))
+        if not result or not result["legal"] or not _mapping_ehp_qualified(tier, result["mapping_ehp_est"]):
+            return False
+        changes[tier] = nodes
+    for tier, nodes in changes.items():
+        pack[tier]["alloc_nodes"] = nodes
+    return bool(changes)
 
 
 def retune_campaign_progression(pack: dict, *, workers: int = 4) -> tuple[dict, list[dict]]:

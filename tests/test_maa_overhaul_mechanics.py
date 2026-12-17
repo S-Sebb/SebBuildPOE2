@@ -1810,3 +1810,19 @@ def test_phase3_preserves_actual_eligible_p2_incumbent_when_jewel_search_throws(
     assert "list(opt_j.winning_jewels)" not in src
     # Verify Mid/Late whole-build budget gate is active inside Phase 3 BEFORE picking winner
     assert "within_known_budget_gate" in src
+
+
+def test_physical_sword_search_keeps_distinct_suffixes_and_legal_tier_allocations():
+    early = I4.make_2h_sword_for_spec("early", "Greatsword", "disaster_mastery", "iron_iron")
+    assert {mod.mod_name for mod in early.affixes if mod.gen == "S"} == {"of Battle", "of Disaster", "of Mastery"}
+    for tier in ("early", "mid", "late", "chase"):
+        promoted = set()
+        for key in I4.physical_sword_crafts(tier):
+            sword = I4.make_2h_sword_for_spec(tier, "Greatsword", key, "iron_iron")
+            assert len({mod.families for mod in sword.affixes}) == 6
+            assert sum(mod.gen == "S" for mod in sword.affixes) == 3
+            high = [mod for mod in sword.affixes if mod.affix_tier == (2 if tier == "early" else 1)]
+            assert len(high) == (2 if tier == "chase" else 1)
+            promoted.update(mod.mod_name for mod in high)
+        expected = {"of Battle", "of Infamy", "of Ruin"} if tier == "early" else {"of War", "Flaring"}
+        assert expected <= promoted

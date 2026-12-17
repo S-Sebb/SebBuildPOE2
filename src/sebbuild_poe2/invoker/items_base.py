@@ -1388,7 +1388,7 @@ CAMPAIGN_DAGGER_BASES: dict[str, dict] = {
     },
 }
 
-CAMPAIGN_DAGGER_OPTIONS_BY_ACT: dict[int, tuple[str, ...]] = {
+_PREFERRED_CAMPAIGN_DAGGERS: dict[int, tuple[str, ...]] = {
     1: ("Simple Dagger", "Crone Knife", "Skinning Knife"),
     2: ("Engraved Knife", "Moon Dagger", "Skinning Knife"),
     3: ("Obsidian Dagger", "Bloodletting Dagger", "Moon Dagger", "Engraved Knife"),
@@ -1410,15 +1410,6 @@ CAMPAIGN_AMULET_BASES: dict[str, dict] = {
     "Lunar Amulet": {"req_lv": 14, "imp_line": "+25 to maximum Energy Shield", "stats": {"flat_es": 25.0}},
     "Stellar Amulet": {"req_lv": 24, "imp_line": "+6 to all Attributes", "stats": {"str": 6.0, "dex": 6.0, "int": 6.0}},
     "Solar Amulet": {"req_lv": 30, "imp_line": "+13 to Spirit", "stats": {"spirit": 13.0}},
-}
-
-CAMPAIGN_AMULET_OPTIONS_BY_ACT: dict[int, tuple[str, ...]] = {
-    1: ("Azure Amulet", "Amber Amulet", "Jade Amulet", "Lapis Amulet", "Lunar Amulet"),
-    2: ("Azure Amulet", "Amber Amulet", "Jade Amulet", "Lapis Amulet", "Lunar Amulet", "Stellar Amulet"),
-    3: ("Azure Amulet", "Amber Amulet", "Jade Amulet", "Lapis Amulet", "Lunar Amulet", "Solar Amulet"),
-    4: ("Azure Amulet", "Amber Amulet", "Jade Amulet", "Lapis Amulet", "Lunar Amulet", "Solar Amulet"),
-    5: ("Azure Amulet", "Amber Amulet", "Jade Amulet", "Lapis Amulet", "Lunar Amulet", "Solar Amulet"),
-    6: ("Azure Amulet", "Amber Amulet", "Jade Amulet", "Lapis Amulet", "Lunar Amulet", "Solar Amulet"),
 }
 
 CAMPAIGN_ACCESSORY_PROFILES: tuple[str, ...] = (
@@ -1897,6 +1888,20 @@ _CAMPAIGN_DAGGER_AFFIXES: dict[tuple[int, str], dict] = {
         "local_as_pct": 20.0,
     },
 }
+
+
+# Keep the default dagger first for callers without an explicit base. Earlier
+# bases and attribute amulets remain craftable at later campaign item levels.
+CAMPAIGN_DAGGER_OPTIONS_BY_ACT: dict[int, tuple[str, ...]] = {}
+CAMPAIGN_AMULET_OPTIONS_BY_ACT: dict[int, tuple[str, ...]] = {}
+for _act, _preferred in _PREFERRED_CAMPAIGN_DAGGERS.items():
+    _level = _CAMPAIGN_DAGGER_AFFIXES[_act, "phys"]["ilvl"]
+    CAMPAIGN_DAGGER_OPTIONS_BY_ACT[_act] = _preferred + tuple(
+        name for name, base in CAMPAIGN_DAGGER_BASES.items() if name not in _preferred and base["req_lv"] <= _level
+    )
+    CAMPAIGN_AMULET_OPTIONS_BY_ACT[_act] = tuple(
+        name for name, base in CAMPAIGN_AMULET_BASES.items() if base["req_lv"] <= _level
+    )
 
 
 def build_campaign_dagger_loadout(
