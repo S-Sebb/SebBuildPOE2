@@ -8375,7 +8375,13 @@ def evaluate_stage_clear_architecture_comparison(
 
 
 def _eval_endgame_record_on_tmap(
-    rec: dict, tier: str, travel_map: dict[str, str] | None = None, *, detailed: bool = True, ambush_trials: int = 0
+    rec: dict,
+    tier: str,
+    travel_map: dict[str, str] | None = None,
+    *,
+    detailed: bool = True,
+    ambush_trials: int = 0,
+    ambush_trial_offset: int = 0,
 ) -> dict | None:
     """Evaluate an endgame stage record with exact kwargs on ``travel_map``."""
     from sebbuild_poe2.invoker import builder as _inv_b
@@ -8396,6 +8402,7 @@ def _eval_endgame_record_on_tmap(
         sup_key=eff_sup_k,
         detailed=detailed,
         ambush_trials=ambush_trials,
+        ambush_trial_offset=ambush_trial_offset,
         lavianga_roll_pct=75.0,
         enforce_pool_floor=False,
         travel_map=travel_map,

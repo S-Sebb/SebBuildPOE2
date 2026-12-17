@@ -3857,6 +3857,7 @@ def eval_v7_build(
     shroud_reset_mode: Literal["break_on_use", "non_ambush_only", "never"] = "break_on_use",
     bon_entry_dist_m: float = 0.0,
     ambush_trials: int = 0,
+    ambush_trial_offset: int = 0,
     _ttk_22m_only: bool = False,
     _skip_uptimes: bool = False,
 ) -> dict | None:
@@ -8371,7 +8372,7 @@ def eval_v7_build(
                             record_shared_ledgers=False,
                             hp_scale=hp,
                             freeze_threshold_scale=threshold,
-                            roll_rng=random.Random(173117 + trial),
+                            roll_rng=random.Random(173117 + ambush_trial_offset + trial),
                             shared_crit=shared,
                             minimum_roll=low,
                         )

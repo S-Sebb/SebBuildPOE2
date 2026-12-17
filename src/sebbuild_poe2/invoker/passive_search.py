@@ -12,6 +12,7 @@ from sebbuild_poe2.invoker import builder, items_base, optimizer, sim
 from sebbuild_poe2.invoker import sim_base as graph
 
 TIERS = ("early", "mid", "late", "chase")
+ICE_SELECTION_TRIALS = 300
 
 
 def _proposals(current, required, pool, *, limit):
@@ -848,6 +849,128 @@ def refine_anoints(pack: dict, *, workers: int = 4) -> None:
             raise ValueError(f"No eligible anoint for {tier}")
 
 
+def _ice_probe(job):
+    record, tm, trials = job
+    result = optimizer._eval_endgame_record_on_tmap(record, "chase", tm, ambush_trials=trials)
+    if not optimizer.passes_endgame_acceptance(result, "chase"):
+        return None
+    profile = result["freeze_profile"]
+    if not profile.get("ambush"):
+        return None
+    if profile["ambush"]["cold_share"] != 1 or result["offense"]["hit_pct"] != 100 or result["offense"]["inev_crit"]:
+        return None
+    metrics = {
+        "score": result["score"],
+        "boss": result["offense"]["sustained_boss_dps"],
+        "clear": result["clearing"]["clear_dps"],
+        "margin": profile["ambush"]["weak_crit_buildup_at_double_threshold"],
+    }
+    if trials:
+        counts = profile["ambush_roll_sensitivity"]
+        probes = [r for k, r in counts.items() if k.startswith(("hp2_", "hp3_"))]
+        if any(r["oom_events"] or r["grasp_or_ice_damage"] < r["packs"] for r in probes):
+            return None
+        metrics["packs_per_case"] = 4 * trials
+        metrics["ice_hits"] = [
+            r["ice_damage"] for k, r in counts.items() if k.startswith(("hp2_", "hp3_")) and k.endswith("_uniform")
+        ]
+        metrics["cleared"] = [
+            r["cleared"] for k, r in counts.items() if k.startswith(("hp2_", "hp3_")) and k.endswith("_uniform")
+        ]
+    return metrics
+
+
+def refine_ice_reliability(pack: dict, *, workers: int = 4) -> None:
+    """Break near ties using actual Ice coverage under both critical-roll models."""
+    row = pack["chase"]
+    if (
+        row.get("herald_mode") != "ice"
+        or "Ice Bite II" in (row.get("bon_supports_override") or row.get("bon_supports") or ())
+        or items_base.EXTRA_DAGGER_BASES.get(row.get("weapon_base"), {}).get("lucky_ambush")
+    ):
+        return
+    tm = builder.plan_10stage_travel_maps_for_results(pack)[10]
+    ref = _ice_probe((row, tm, 0))
+    if not ref:
+        return
+    base = set(row["jewel_base_nodes"])
+    root = graph.START_ID
+    avoid = set(row["disconnected_nodes"])
+    names = {row.get("amulet_anoint")}
+    for j in row.get("jewel_loadout", ()):
+        names.update(j.get("notables", ()))
+    movable = {
+        n
+        for n, d in graph.EFF_NODES.items()
+        if n in graph.VALID
+        and n not in avoid
+        and n not in graph.ATTR_NODES
+        and n != root
+        and d.get("stats")
+        and d.get("name") not in names
+        and not any(d.get(k) for k in ("isKeystone", "isJewelSocket", "isMastery", "ascendancyName"))
+        and not any(graph.NODE_STATS[n].get(k) for k in ("str", "dex", "int"))
+    }
+    # Exchange a whole one- or two-point branch, including its connector.
+    options = [row]
+    seen = {frozenset(base)}
+    for drop in sorted(movable & base, key=int):
+        keep = (base - {drop}) & optimizer.connected_from_start(base - {drop})
+        if len(base - keep) > 2 or not (base - keep) <= movable:
+            continue
+        frontier = set().union(*(graph.ADJ[i] for i in keep | {root})) & movable - base
+        for first in sorted(frontier, key=int):
+            ends = {first} if len(base - keep) == 1 else (set(graph.ADJ[first]) & movable) - base
+            for last in sorted(ends, key=int):
+                ns = frozenset(keep | {first, last})
+                if len(ns) != len(base) or ns in seen or any(optimizer.audit_attribute_node_bloat(ns)):
+                    continue
+                seen.add(ns)
+                options.append(dict(row, jewel_base_nodes=sorted(ns, key=int), nodes=sorted(ns | avoid, key=int)))
+
+    def evaluate(rows, trials):
+        jobs = [(r, tm, trials) for r in rows]
+        if workers <= 1:
+            return list(map(_ice_probe, jobs))
+        with ProcessPoolExecutor(max_workers=workers) as ex:
+            return list(ex.map(_ice_probe, jobs, chunksize=1 if trials else 6))
+
+    scores = evaluate(options, 0)
+    # Preserve the weaker-hand threshold, both DPS figures within 1%, and
+    # the ten-stage score within one point before comparing roll sensitivity.
+    close = [
+        r
+        for r, m in zip(options, scores, strict=True)
+        if m
+        and m["score"] >= ref["score"] - 1
+        and m["margin"] >= ref["margin"]
+        and m["boss"] >= ref["boss"] * 0.99
+        and m["clear"] >= ref["clear"] * 0.99
+    ]
+    probes = evaluate(close, ICE_SELECTION_TRIALS)
+    if not probes or not probes[0]:
+        return
+    incumbent = probes[0]
+    eligible = [
+        i
+        for i, x in enumerate(probes)
+        if x and all(a >= b for key in ("cleared", "ice_hits") for a, b in zip(x[key], incumbent[key], strict=True))
+    ]
+    best = max(eligible, key=lambda i: (min(probes[i]["ice_hits"]), sum(probes[i]["ice_hits"]), probes[i]["score"]))
+    pack["chase"] = close[best]
+    chosen = set(close[best]["jewel_base_nodes"])
+    pack["search_evidence"]["chase"]["freeze_route_trials"] = {
+        "checked": len(options),
+        "eligible": len(eligible),
+        "randomized": len(close),
+        "before": incumbent,
+        "after": probes[best],
+        "order": "2x independent, 2x shared, 3x independent, 3x shared. Random opener, expected later hits.",
+        "added": sorted(chosen - base),
+        "removed": sorted(base - chosen),
+    }
+
+
 def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
     """Work backwards from Act 6, then forwards from Early. Replay winners in budget finalization."""
     search_campaign_links(pack, workers=workers)
@@ -883,6 +1006,7 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
     search_mana_links(pack, workers=workers)
     refine_anoints(pack, workers=workers)
     polish_progression(pack, workers=workers)
+    refine_ice_reliability(pack, workers=workers)
     pack["search_evidence"]["campaign_timing"] = retime_campaign(pack, workers=workers)
 
 

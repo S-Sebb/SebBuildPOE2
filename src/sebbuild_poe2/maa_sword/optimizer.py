@@ -11212,6 +11212,14 @@ def main() -> None:
     timing = passive_search.retime_campaign(pack, workers=max_workers)
     synced, loadout_history = passive_search.retune_campaign_progression(pack, workers=max_workers)
     joint.extend(loadout_history)
+    for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
+        pack[tier] = synced[key]
+    settled_swaps = passive_search.refine_weapon_sets(pack, workers=max_workers)
+    if any(trial["added"] for trial in settled_swaps):
+        synced = passive_search.replay_progression(pack)
+        for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
+            pack[tier] = synced[key]
+        joint.append(passive_search.search_progression(pack, workers=max_workers, max_changes=0)[1])
     res_early, res_mid, res_late, res_chase = synced["E"], synced["M"], synced["L"], synced["C"]
 
     # 4. Hard final acceptance gates across ALL 4 endgame tiers (floors, sustain, Spirit, Attribute hygiene!)
@@ -11381,6 +11389,7 @@ def main() -> None:
         "search_meta": {
             "version": build_ver,
             "joint_progression": joint,
+            "settled_weapon_swaps": settled_swaps,
             "campaign_timing": timing,
             "objective_weights": dict(MAA_OBJECTIVE_WEIGHTS),
             "max_workers": max_workers,

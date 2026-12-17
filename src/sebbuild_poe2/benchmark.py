@@ -66,7 +66,12 @@ def _refresh(job: tuple[str, str, dict, int | None]) -> tuple[dict, str]:
             and not record["offense"]["inev_crit"]
             and "Ice Bite II" not in record["bon_supports"]
         ):
-            rerun = inv._eval_endgame_record_on_tmap(record, tier, record["travel_map"], ambush_trials=200)
+            # Reserve independent rolls for validation after ranking Ice routes.
+            from sebbuild_poe2.invoker.passive_search import ICE_SELECTION_TRIALS
+
+            rerun = inv._eval_endgame_record_on_tmap(
+                record, tier, record["travel_map"], ambush_trials=1000, ambush_trial_offset=ICE_SELECTION_TRIALS
+            )
             if not rerun or abs(rerun["score"] - record["score"]) > 0.001:
                 raise ValueError(f"{tier} changed during the Ambush sensitivity replay")
             sensitivity = rerun["freeze_profile"]["ambush_roll_sensitivity"]

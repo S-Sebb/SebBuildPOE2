@@ -2042,6 +2042,114 @@ def refine_anoints(pack: dict, *, workers: int = 4) -> None:
             }
 
 
+def _weapon_swaps(row, tg):
+    """Check each single weapon-specific replacement with shared nodes and travel fixed."""
+    root = builder.DUELIST_ROOT
+    w1, w2 = (set(row[f"weapon_set_{k}_nodes"]) for k in (1, 2))
+    shared = set(row["alloc_nodes"]) - w2
+    locked = shared | w1 | w2 | set(row.get("disconnected_nodes", ()))
+    excluded = _excluded_notable_names(row)
+    for group, current in enumerate((w1, w2), 1):
+        frontier = set().union(*(tg.adj[i] for i in shared | current | {root})) - locked
+        for add in sorted(frontier, key=int):
+            if optimizer._is_attr_node(add, tg.eff_nodes) or not _allowed_target_node(
+                add,
+                root,
+                tg.eff_nodes,
+                builder.RAW_NODES,
+                forbidden=locked,
+                allow_keystones=True,
+                allow_empty_sockets=False,
+                excluded_names=excluded,
+            ):
+                continue
+            for drop in sorted(current - _filled_sockets(row), key=int):
+                if optimizer._is_attr_node(drop, tg.eff_nodes):
+                    continue
+                replacement = current - {drop} | {add}
+                x, y = (replacement, w2) if group == 1 else (w1, replacement)
+                if not _is_valid_endgame_split(shared, x, y, root, tg.adj, builder.RAW_NODES):
+                    continue
+                yield (
+                    group,
+                    drop,
+                    add,
+                    dict(
+                        row,
+                        alloc_nodes=sorted(shared | y, key=int),
+                        weapon_set_1_nodes=sorted(x, key=int),
+                        weapon_set_2_nodes=sorted(y, key=int),
+                    ),
+                )
+
+
+def _weapon_metrics(job):
+    tier, row = job
+    return optimizer._eval_endgame_passive_candidate(row, tier=tier)
+
+
+def refine_weapon_sets(pack: dict, *, workers: int = 4) -> list[dict]:
+    """Reopen both weapon branches after campaign, anointment and link changes."""
+    root = builder.DUELIST_ROOT
+    tg = builder.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=builder.ASC_STAGES[8], roots=[root])
+
+    def state(row):
+        mapping = row.get("mapping_search", {})
+        return (
+            set(row["alloc_nodes"]),
+            set(row.get("weapon_set_1_nodes", mapping.get("ws1", ()))),
+            set(row.get("weapon_set_2_nodes", mapping.get("ws2", ()))),
+            row["travel_allocs"],
+            set(row["asc_nodes"]),
+        )
+
+    prev = state(pack["campaign_stages"]["acts"]["act_6"])
+    evidence = []
+    with _make_executor(workers) if workers > 1 else nullcontext() as executor:
+        for tier in TIERS:
+            row = pack[tier]
+            trials = [(0, None, None, row)]
+            for option in _weapon_swaps(row, tg):
+                nodes = state(option[-1])
+                if tier in ("early", "mid") and _combined_transition_cost(*prev, *nodes) > 10:
+                    continue
+                if tier == "early" and _combined_transition_cost(*nodes, *state(pack["mid"])) > 10:
+                    continue
+                trials.append(option)
+            jobs = [(tier, dict(candidate, search_evidence={})) for *_, candidate in trials]
+            results = list(executor.map(_weapon_metrics, jobs, chunksize=1) if executor else map(_weapon_metrics, jobs))
+            ref = results[0]
+            if not ref or not ref["legal"]:
+                raise ValueError(f"{tier} failed weapon-set baseline replay")
+            # Avoid trading away attack damage for a small increase in the movement proxy.
+            valid = [
+                i
+                for i, ev in enumerate(results)
+                if ev
+                and ev["legal"]
+                and optimizer.meets_pob_ehp_threshold(tier, ev["mapping_ehp_est"])
+                and ev["boss_dps"] >= ref["boss_dps"]
+                and ev["clear_dps"] >= ref["clear_dps"]
+            ]
+            best = max(valid, key=lambda i: results[i]["objective"], default=0)
+            group, drop, add, winner = trials[best]
+            pack[tier] = winner
+            prev = state(winner)
+            evidence.append(
+                {
+                    "tier": tier,
+                    "checked": len(jobs),
+                    "eligible": len(valid),
+                    "weapon_set": group,
+                    "removed": drop,
+                    "added": add,
+                    "before": ref,
+                    "after": results[best],
+                }
+            )
+    return evidence
+
+
 def retune_campaign_progression(pack: dict, *, workers: int = 4) -> tuple[dict, list[dict]]:
     """Alternate equipment and route searches, preserving the endgame and transition limits."""
     acts = pack["campaign_stages"]["acts"]
