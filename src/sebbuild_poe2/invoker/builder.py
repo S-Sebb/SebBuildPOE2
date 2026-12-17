@@ -15,11 +15,13 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import sys
 import xml.etree.ElementTree as ET
 from collections import deque
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import item_model as im
@@ -1185,7 +1187,9 @@ def stage_description(
             cm_ap2 = str((campaign_meta or {}).get("accessory_profile") or "")
             if camp_herald == "Herald of Ice":
                 if cm_ws2 == "phys":
-                    cold_src = "Cold Attunement" + (" + flat Cold on Gloves/Rings" if cm_ap2 == "flat_ele_dmg" else "")
+                    cold_src = "Cold Attunement" + (
+                        " + flat Cold on Gloves/Rings" if cm_ap2.partition("+")[0] == "flat_ele_dmg" else ""
+                    )
                     frz_hint = f" ({cold_src} lets hits freeze packs)"
                 else:
                     frz_hint = " (Cold damage lets hits freeze packs)"
@@ -3138,6 +3142,12 @@ def verified_share_xml(xml_text: str, results_doc: dict, *, upload: bool) -> str
     published = f'{head}    <PlayerStat stat="TotalEHP" value="{measured["chase"]}" />\n  </Build>{tail}'
     if ehp_gate.compute_xml_gameplay_hash(published) != ehp_gate.compute_xml_gameplay_hash(xml_text):
         raise ValueError("Updating the EHP display changed verified gameplay data")
+    if ehp_gate.has_live_pob_ehp_env():
+        manifest = Path(os.environ["SEBBUILD_POB2_SRC"]).parent / "manifest.xml"
+        version = ET.parse(manifest).find("Version") if manifest.is_file() else None
+        results_doc["pob_ehp_verification"] = ehp_gate.make_pob_ehp_verification_record(
+            published, measured, pob2_version=version.get("number", "unknown") if version is not None else "unknown"
+        )
     return published
 
 
@@ -3170,6 +3180,14 @@ def main() -> None:
         fallback_keys=("invoker_dagger_v10_10stage",),
     )
     url = sync_res.pob_url
+    # Persist only the live measurement. Assembly may have added transient
+    # fields to res_all, and an offline build must never mint its own proof.
+    if ehp_gate.has_live_pob_ehp_env():
+        disk = json.loads(RES_JSON.read_text())
+        proof = res_all["pob_ehp_verification"]
+        if disk.get("pob_ehp_verification") != proof:
+            disk["pob_ehp_verification"] = proof
+            RES_JSON.write_text(json.dumps(disk, indent=2) + "\n")
 
     STAGES_DIR.mkdir(parents=True, exist_ok=True)
     for old in STAGES_DIR.glob("*.build"):

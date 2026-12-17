@@ -1343,3 +1343,67 @@ def best_progression(
         paths = nxt
     best = min(paths.values(), key=lambda path: (-path.score, path.indices))
     return RankedPath(best.indices, best.score, sum(path.feasible_paths for path in paths.values()))
+
+
+def retime_campaign(
+    root: str,
+    adj: Mapping[str, Iterable[str]],
+    stages: Sequence[Iterable[str]],
+    sockets: Iterable[str],
+    clean: Callable[[frozenset[str]], bool],
+    evaluate: Callable[[int, list[list[str]]], Iterable[float | None]],
+    *,
+    structural_limit: int = 60000,
+    simulation_limit: int = 9000,
+) -> tuple[list[list[str]], list[dict]]:
+    """Retake whole branches earlier or later without changing the final tree.
+
+    Enumerate each act between the adjacent incumbent allocations, preserving
+    socket timing. Solve compatible subsets jointly, then recenter on strict
+    improvements. Callers must replay the resulting travel and weapon plans.
+    """
+    current = list(map(frozenset, stages))
+    if len(current) < 2 or any(not a <= b for a, b in itertools.pairwise(current)):
+        raise ValueError("Expected a nested campaign")
+    fixed = set(sockets)
+    history = []
+    cache = {}
+    while True:
+        layers, scores, stats = [], [], []
+        for i, base in enumerate(current[:-1]):
+            prev = current[i - 1] if i else frozenset()
+            domain = current[i + 1] - (fixed - base)
+            options = []
+            count = 0
+            complete = True
+            for nodes in connected_allocations(root, adj, base, domain, required=prev | (fixed & base)):
+                if count >= structural_limit or len(options) >= simulation_limit:
+                    complete = False
+                    break
+                count += 1
+                if clean(nodes):
+                    options.append(nodes)
+            pending = [n for n in options if (i, n) not in cache]
+            if pending:
+                results = evaluate(i + 1, [sorted(n, key=int) for n in pending])
+                cache.update(((i, n), score) for n, score in zip(pending, results, strict=True))
+            passed = [n for n in options if cache[i, n] is not None]
+            if not passed or passed[0] != base:
+                raise ValueError(f"Incumbent Act {i + 1} failed campaign replay")
+            layers.append(passed)
+            scores.append([cache[i, n] for n in passed])
+            stats.append({"structural": count, "complete": complete, "simulated": len(pending), "passed": len(passed)})
+        path = best_progression(scores, lambda k, a, b, layers=layers: layers[k - 1][a] <= layers[k][b])
+        chosen = [layer[j] for layer, j in zip(layers, path.indices, strict=True)] + [current[-1]]
+        for i, j in enumerate(path.indices):
+            stats[i].update(
+                selected=scores[i][j],
+                best=max(scores[i]),
+                before=scores[i][0],
+                removed=sorted(current[i] - chosen[i]),
+                added=sorted(chosen[i] - current[i]),
+            )
+        history.append({"stages": stats, "feasible_paths": path.feasible_paths, "score": path.score})
+        if chosen == current:
+            return [sorted(n, key=int) for n in current], history
+        current = chosen

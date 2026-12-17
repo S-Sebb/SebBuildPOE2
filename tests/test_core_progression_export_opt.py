@@ -1611,3 +1611,16 @@ def test_recombined_swaps_preserve_size_and_respec_identity():
     assert set(candidates) == {(1, frozenset("463")), (1, frozenset("563"))}
     for stage, row in candidates:
         assert masks[stage, row] == encode(row)
+
+
+def test_campaign_timing_resolves_incompatible_gains_and_preserves_sockets():
+    adj = {"0": "1234", **{n: "0" for n in "1234"}}
+
+    def scores(stage, choices):
+        # Act 1 wants 2 early. Taking 3 instead of 2 in Act 2 wins more.
+        for ids in choices:
+            yield float("2" in ids) if stage == 1 else 5.0 * ("3" in ids)
+
+    chosen, history = topt.retime_campaign("0", adj, ["1", "12", "1234"], "4", lambda _: True, scores)
+    assert chosen == [["1"], ["1", "3"], ["1", "2", "3", "4"]]
+    assert history[0]["score"] == 5 and history[-1]["stages"][0]["complete"]

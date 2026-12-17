@@ -4455,11 +4455,10 @@ def optimize_campaign_stages(
             jm_c: tuple[str, str, str, str, float],
             nodes_c: list[str],
             asc_c: list[str],
-            bon_sups_c: Sequence[str] | None = None,
+            bon_sups_c: Sequence[str],
             _s_i: int = s_i,
-            _cur_bon_sups: Sequence[str] = cur_bon_sups,
         ) -> dict | None:
-            eff_bon = bon_sups_c if bon_sups_c is not None else _cur_bon_sups
+            eff_bon = bon_sups_c
             if not _zero_flip_camp_travel_ok(_s_i, nodes_c, gc, sups_c, asc_c, bon_sups=eff_bon):
                 return {"_zero_flip_fail": True}
             return v7sim.eval_campaign_stage_build(
@@ -4501,7 +4500,7 @@ def optimize_campaign_stages(
                                 "amulet_base": am_b,
                                 "accessory_profile": ap,
                             }
-                            r_c = _eval_camp(gc_try, cur_sups, best_jmod, settled_nodes, cur_asc)
+                            r_c = _eval_camp(gc_try, cur_sups, best_jmod, settled_nodes, cur_asc, cur_bon_sups)
                             if c_pass == 1:
                                 total_eval += 1
                             if r_c is None:
@@ -4552,7 +4551,7 @@ def optimize_campaign_stages(
             # 5b. Spirit / Herald / Wind Dancer / Ghost Dance / Clarity / Whispers / Eclipse
             for sp_opt in sp_cands:
                 gc_try = {**best_gcfg, **sp_opt}
-                r_c = _eval_camp(gc_try, cur_sups, best_jmod, settled_nodes, cur_asc)
+                r_c = _eval_camp(gc_try, cur_sups, best_jmod, settled_nodes, cur_asc, cur_bon_sups)
                 if c_pass == 1:
                     total_eval += 1
                 if r_c is None:
@@ -4623,7 +4622,7 @@ def optimize_campaign_stages(
             # 5c. Stage-legal SA supports x 1-mod campaign jewels
             for cand_sups in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i]:
                 for jmod in jmod_cands:
-                    r_c = _eval_camp(best_gcfg, cand_sups, jmod, settled_nodes, cur_asc)
+                    r_c = _eval_camp(best_gcfg, cand_sups, jmod, settled_nodes, cur_asc, cur_bon_sups)
                     if c_pass == 1:
                         total_eval += 1
                     if r_c is None:
@@ -4701,6 +4700,30 @@ def optimize_campaign_stages(
                 ):
                     best_eval = r_b
                     cur_bon_sups = cand_bon
+
+            # A starting setup can fail both boss and clear. Changing one slot
+            # at a time cannot then reach a feasible seed for the second pass.
+            if c_pass == 0 and best_eval is None:
+                recovery_profiles = list(aprofiles)
+                if s_i >= 2:
+                    recovery_profiles.extend(("flat_ele_dmg+leech", "flat_ele_dmg+double_leech"))
+                for profile in recovery_profiles:
+                    for style in ("phys", "ele"):
+                        gc = dict(best_gcfg, accessory_profile=profile, weapon_style=style)
+                        for boss in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i]:
+                            if not any(x.startswith("Efficiency ") for x in boss):
+                                continue
+                            for blade in v7sim.CAMPAIGN_BON_SUPPORT_OPTIONS[s_i]:
+                                if not any(x.startswith("Efficiency ") for x in blade):
+                                    continue
+                                trial = _eval_camp(gc, boss, best_jmod, settled_nodes, cur_asc, blade)
+                                if not trial or not trial.get("sustain_ok"):
+                                    continue
+                                if best_eval is None or (trial["steady_no_flask_sustain_ok"], trial["score"]) > (
+                                    best_eval["steady_no_flask_sustain_ok"],
+                                    best_eval["score"],
+                                ):
+                                    best_eval, best_gcfg, cur_sups, cur_bon_sups = trial, gc, boss, blade
 
             # 5d. After pass 0 finds the best Act gear/spirit/supports, refine Act-local tree leaves (1-swap)
             # strictly preserving Act k-1 subset (0 respec), connectivity, 0-flip travel, and 0 attribute bloat!

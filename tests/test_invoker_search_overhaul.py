@@ -74,6 +74,31 @@ def test_passive_parser_audit_nodes_unbanned_and_scoped():
         assert st.get("attack_speed_boss", 0.0) > 0.0, f"Node {nid} missing attack_speed_boss"
 
 
+def test_mana_suffix_swap_preserves_cold_damage_attributes_and_resistances():
+    with pytest.raises(ValueError, match="ilvl 21"):
+        dit.build_campaign_dagger_loadout(1, accessory_profile="flat_ele_dmg+leech")
+    for stage, profile, leech_key, pct in (
+        (2, "flat_ele_dmg", "mana_leech_phys_pct", 5.4),
+        ("mid", "helm_ruin", "phys_mana_leech", 6.5),
+        ("chase", "int_body", "phys_mana_leech", 6.7),
+    ):
+
+        def gear(suffix, stage=stage, profile=profile):
+            if stage == 2:
+                items, _ = dit.build_campaign_dagger_loadout(stage, accessory_profile=profile + suffix)
+            else:
+                items = v7it.build_v7_dagger_loadout(stage, gear_suffix_profile=profile + suffix)
+            return {item.slot: item for item in items}
+
+        original, swapped = gear(""), gear("+leech")
+        ring = swapped.pop("Ring2")
+        expected = dict(original.pop("Ring2").computed_global)
+        assert original == swapped
+        assert expected.pop("mana_regen_pct") > 0
+        assert ring.computed_global == {**expected, leech_key: pct}
+        assert f"Leech {pct}% of Physical Attack Damage as Mana" in ring.all_explicit_lines()
+
+
 def test_phys_mana_leech_units_per_hit_cap_and_clear_credit():
     """Physical mana leech must convert percent->fraction (8.5% -> 0.085), apply per-hit cap, and credit Clear."""
     nodes = list(_sample_early_tree())
@@ -107,6 +132,10 @@ def test_phys_mana_leech_units_per_hit_cap_and_clear_credit():
     # Leech rate must be positive in BOTH Boss and Clear, and bounded cleanly (NOT 100x inflated!)
     boss_l = r_phys_leech["sustain"]["boss_leech_mps"]
     clear_l = r_phys_leech["sustain"]["clear_leech_mps"]
+    assert r_phys_leech["sustain"]["normal_leech_mps"] > 0
+    # Crescent Dagger converts physical hits on Ambush. Eclipse can
+    # finish a previous leech but cannot replenish it from those hits.
+    assert r_phys_leech["sustain"]["eclipse_leech_mps"] < r_phys_leech["sustain"]["normal_leech_mps"]
     assert boss_l > 0.0
     assert clear_l > 0.0
     # Sanity bound against the old 100x unit bug (8.5 instead of 0.085 produced >10,000 mps)
@@ -2749,6 +2778,8 @@ def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -
                     baseline["campaign_nodes"][sk],
                     asc_nodes=sm.get("asc_nodes"),
                     sa_supports=trial_sups,
+                    bon_supports=sm["bon_supports"],
+                    clear_skill_mode=sm["clear_skill_mode"],
                     travel_map=tmap_s,
                     karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
                     campaign_jewel_mod=tuple(sm["jewel_mod_stat"]) if sm.get("jewel_mod_stat") else ("es_pct", 15.0),
@@ -2794,6 +2825,8 @@ def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -
                             c_nodes_int_all[oi],
                             asc_nodes=smo.get("asc_nodes"),
                             sa_supports=smo.get("sa_supports"),
+                            bon_supports=smo["bon_supports"],
+                            clear_skill_mode=smo["clear_skill_mode"],
                             travel_map=tmap_try,
                             karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
                             campaign_jewel_mod=tuple(smo["jewel_mod_stat"])

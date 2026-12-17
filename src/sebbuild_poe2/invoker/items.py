@@ -454,6 +454,7 @@ def build_v7_dagger_loadout(
             )
         return items
 
+    _, rings = dit.split_ring_profile(gear_suffix_profile)
     by_slot = {it.slot: it for it in items}
     if body_mode == "sorrowshroud":
         by_slot["BodyArmour1"] = make_sorrowshroud(t)
@@ -466,7 +467,7 @@ def build_v7_dagger_loadout(
         r_phys = ("Tempered", (13.0, 22.0)) if t == "mid" else ("Tempered", (14.0, 25.0))
         r_life = ("Rotund", (114.0,)) if t == "mid" else ("Rotund", (116.0,))
         r_mana = ("Mazarine", (138.0,)) if t == "mid" else ("Blue", (158.0,))
-        r_mreg = ("of Nirvana", (62.0,)) if t == "mid" else ("of Nirvana", (64.0,))
+        r_mreg = dit.ring_mana_suffix(t, rings == "double_leech")
         ch_val = 22.0 if t == "mid" else 23.0
         es_pct = 94.0 if t == "mid" else 96.0
         ev_es = 88.0 if t == "mid" else 90.0
@@ -539,12 +540,21 @@ def build_v7_dagger_loadout(
                 "Void Band",
                 "Amethyst Ring",
                 "Rings",
-                [r_phys, r_life, r_mana, r_mreg, ("of the Ice", (40.0,)), ("of Exile", (ch_val,))],
+                [
+                    r_phys,
+                    r_life,
+                    r_mana,
+                    dit.ring_mana_suffix(t, rings in ("leech", "double_leech")),
+                    ("of the Ice", (40.0,)),
+                    ("of Exile", (ch_val,)),
+                ],
                 [],
                 quality=0,
                 tier=t,
             )
         else:
+            if rings in ("leech", "double_leech"):
+                raise ValueError("Fidelio Ring 2 has no free mana suffix")
             # Sorrowshroud/RareGarb + Fidelio (0 res on helm) + Hinekora (0 res on amulet):
             # Belt (F+C+L), Boots (C+L+Ch), Gloves (+2 Melee + AS + Ch), Ring1 Prismatic (F+L+Nirvana), Ring2 Amethyst (F+C+Ch)
             # -> F=130, C=130, L=130, Ch=79+!
@@ -659,7 +669,7 @@ def build_v7_dagger_loadout(
                     ("Flaring", (17.0, 29.0)),  # T1 (#1)
                     ("Rotund", (118.0,)),
                     ("Blue", (162.0,)),
-                    ("of Nirvana", (67.0,)),  # T1 (#2)
+                    dit.ring_mana_suffix(t, rings == "double_leech"),
                     ("of Magma", (40.0,)),
                     ("of the Ice", (40.0,)),
                 ],
@@ -676,7 +686,7 @@ def build_v7_dagger_loadout(
                     ("Flaring", (17.0, 29.0)),  # T1 (#1)
                     ("Rotund", (118.0,)),
                     ("Blue", (162.0,)),
-                    ("of Nirvana", (67.0,)),  # T1 (#2)
+                    dit.ring_mana_suffix(t, rings in ("leech", "double_leech")),
                     ("of the Lightning", (40.0,)),
                     ("of Exile", (23.0,)),
                 ],
@@ -728,7 +738,7 @@ def build_v7_dagger_loadout(
                     ("Flaring", (17.0, 29.0)),  # T1 (#1)
                     ("Rotund", (118.0,)),
                     ("Blue", (162.0,)),
-                    ("of Nirvana", (67.0,)),  # T1 (#2)
+                    dit.ring_mana_suffix(t, rings == "double_leech"),
                     ("of Magma", (40.0,)),
                     ("of the Ice", (40.0,)),
                 ],
@@ -745,7 +755,7 @@ def build_v7_dagger_loadout(
                     ("Flaring", (17.0, 29.0)),  # T1 (#1)
                     ("Rotund", (118.0,)),
                     ("Blue", (162.0,)),
-                    ("of Nirvana", (67.0,)),  # T1 (#2)
+                    dit.ring_mana_suffix(t, rings in ("leech", "double_leech")),
                     ("of Magma", (40.0,)),
                     ("of the Lightning", (40.0,)),
                 ],

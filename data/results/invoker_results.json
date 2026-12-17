@@ -8248,6 +8248,7 @@
         "14725",
         "15975",
         "17088",
+        "20024",
         "21336",
         "25971",
         "27910",
@@ -8255,7 +8256,6 @@
         "31888",
         "33866",
         "34168",
-        "34233",
         "36931",
         "37250",
         "37691",
@@ -8289,6 +8289,7 @@
         "15975",
         "16387",
         "17088",
+        "20024",
         "21336",
         "22359",
         "24958",
@@ -8303,7 +8304,6 @@
         "33866",
         "34168",
         "34233",
-        "35173",
         "36931",
         "37250",
         "37691",
@@ -8332,7 +8332,7 @@
         "64462"
       ],
       "4": [
-        "144",
+        "630",
         "1420",
         "1599",
         "4157",
@@ -8343,18 +8343,18 @@
         "10364",
         "11604",
         "12253",
-        "12611",
+        "12761",
         "13419",
-        "14658",
         "14725",
         "15975",
         "16387",
         "17088",
+        "17367",
+        "20024",
         "21336",
         "22359",
         "24958",
         "25971",
-        "26598",
         "27910",
         "29408",
         "31286",
@@ -8363,6 +8363,7 @@
         "31888",
         "31950",
         "32183",
+        "32683",
         "33463",
         "33866",
         "34168",
@@ -8374,6 +8375,7 @@
         "37691",
         "38676",
         "39881",
+        "40068",
         "41017",
         "41877",
         "42750",
@@ -8396,10 +8398,8 @@
         "58329",
         "60692",
         "61196",
-        "61246",
         "62984",
         "63084",
-        "64213",
         "64462"
       ],
       "5": [
@@ -8894,15 +8894,15 @@
       "2": {
         "stage": 2,
         "level": 28,
-        "score": 177.1384,
-        "boss_dps": 3906,
+        "score": 177.4036,
+        "boss_dps": 3939,
         "clear_skill_mode": "blade_of_night",
-        "clear_dps": 658,
-        "clear_time_6packs_s": 23.27,
+        "clear_dps": 651,
+        "clear_time_6packs_s": 23.49,
         "clear_earned_grasps": 30,
         "clear_packs_failed": 0,
-        "clear_tough_pack_dps": 1184,
-        "clear_tough_pack_time_s": 29.28,
+        "clear_tough_pack_dps": 1157,
+        "clear_tough_pack_time_s": 29.97,
         "clear_tough_pack_oom": 0,
         "clear_tough_pack_failed": 0,
         "pool": 835,
@@ -8912,19 +8912,19 @@
         "mana": 328,
         "sa_cost": 10.0,
         "bon_cost": 14.0,
-        "mana_rec_s": 26.7,
-        "mana_spend_s": 26.2,
+        "mana_rec_s": 26.1,
+        "mana_spend_s": 25.3,
         "boss_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
-        "boss_flask_uses": 1,
+        "boss_flask_uses": 2,
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "sustain_ratio": 1.018,
+        "sustain_ratio": 1.032,
         "sustain_ok": true,
         "paid_casts": {
           "shroud": 14,
-          "shadow_assault": 302,
+          "shadow_assault": 291,
           "shroud_clear": 6,
           "blade_of_night_clear": 6
         },
@@ -8972,9 +8972,9 @@
           "boss_flask_finite_uses": 7,
           "boss_flask_base": "Giant Mana Flask",
           "boss_mon_ele_res": 0.15,
-          "whispers_use_time_s": 0.69,
-          "eclipse_cast_time_s": 0.551,
-          "shroud_cast_time_boss_s": 0.572,
+          "whispers_use_time_s": 0.721,
+          "eclipse_cast_time_s": 0.573,
+          "shroud_cast_time_boss_s": 0.596,
           "shroud_second_wind2": false,
           "clear_packs": 6,
           "clear_pack_size": 5,
@@ -8989,38 +8989,38 @@
             "close_0m": {
               "entry_dist_m": 0.0,
               "measured_dash_m": 0.0,
-              "clear_dps": 658,
-              "clear_time_6packs_s": 23.27,
+              "clear_dps": 651,
+              "clear_time_6packs_s": 23.49,
               "momentum_procs": 0,
               "packs_failed": 0
             },
             "spaced_3_2m": {
               "entry_dist_m": 3.2,
               "measured_dash_m": 2.8,
-              "clear_dps": 658,
-              "clear_time_6packs_s": 23.27,
+              "clear_dps": 651,
+              "clear_time_6packs_s": 23.49,
               "momentum_procs": 0,
               "packs_failed": 0
             }
           },
           "shroud_reset_sensitivity": {
             "break_on_use": {
-              "clear_dps": 658,
-              "clear_time_6packs_s": 23.27,
+              "clear_dps": 651,
+              "clear_time_6packs_s": 23.49,
               "shroud_casts": 6,
               "shroud_resets": 6,
               "packs_failed": 0
             },
             "non_ambush_only": {
-              "clear_dps": 671,
-              "clear_time_6packs_s": 22.81,
+              "clear_dps": 665,
+              "clear_time_6packs_s": 23.01,
               "shroud_casts": 3,
               "shroud_resets": 3,
               "packs_failed": 0
             },
             "never": {
-              "clear_dps": 675,
-              "clear_time_6packs_s": 22.66,
+              "clear_dps": 670,
+              "clear_time_6packs_s": 22.85,
               "shroud_casts": 2,
               "shroud_resets": 0,
               "packs_failed": 0
@@ -9030,8 +9030,8 @@
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
           "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
         },
-        "boss_dps_25s": 3873,
-        "boss_dps_120s": 3887,
+        "boss_dps_25s": 3908,
+        "boss_dps_120s": 3945,
         "prebuilt_100_glory_boss_dps": null,
         "prebuilt_100_glory_120s_oom": 0,
         "steady_no_flask_sustain_ok": true,
@@ -9104,7 +9104,7 @@
         "whispers_cost": 0.0,
         "eclipse_cost": 0.0,
         "boss_oom_60s": 0,
-        "boss_min_mana_pct": 70.0,
+        "boss_min_mana_pct": 69.9,
         "clear_min_mana_pct": 95.7,
         "jewels": 0,
         "attrs": {
@@ -9126,6 +9126,7 @@
           "14725",
           "15975",
           "17088",
+          "20024",
           "21336",
           "25971",
           "27910",
@@ -9133,7 +9134,6 @@
           "31888",
           "33866",
           "34168",
-          "34233",
           "36931",
           "37250",
           "37691",
@@ -9192,8 +9192,8 @@
       "3": {
         "stage": 3,
         "level": 44,
-        "score": 103.6763,
-        "boss_dps": 7996,
+        "score": 103.6526,
+        "boss_dps": 7991,
         "clear_skill_mode": "blade_of_night",
         "clear_dps": 1938,
         "clear_time_6packs_s": 26.4,
@@ -9331,8 +9331,8 @@
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
           "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
         },
-        "boss_dps_25s": 7945,
-        "boss_dps_120s": 8013,
+        "boss_dps_25s": 7941,
+        "boss_dps_120s": 8008,
         "prebuilt_100_glory_boss_dps": null,
         "prebuilt_100_glory_120s_oom": 0,
         "steady_no_flask_sustain_ok": true,
@@ -9431,6 +9431,7 @@
           "15975",
           "16387",
           "17088",
+          "20024",
           "21336",
           "22359",
           "24958",
@@ -9445,7 +9446,6 @@
           "33866",
           "34168",
           "34233",
-          "35173",
           "36931",
           "37250",
           "37691",
@@ -9513,25 +9513,25 @@
       "4": {
         "stage": 4,
         "level": 54,
-        "score": 87.7999,
-        "boss_dps": 15741,
+        "score": 89.166,
+        "boss_dps": 16277,
         "clear_skill_mode": "blade_of_night",
         "clear_dps": 4761,
         "clear_time_6packs_s": 20.84,
         "clear_earned_grasps": 30,
         "clear_packs_failed": 0,
-        "clear_tough_pack_dps": 7317,
-        "clear_tough_pack_time_s": 30.73,
+        "clear_tough_pack_dps": 7148,
+        "clear_tough_pack_time_s": 31.46,
         "clear_tough_pack_oom": 0,
         "clear_tough_pack_failed": 0,
-        "pool": 1588,
+        "pool": 1644,
         "life": 1173,
-        "es": 415,
-        "evasion": 1499,
-        "mana": 566,
+        "es": 471,
+        "evasion": 1702,
+        "mana": 546,
         "sa_cost": 19.0,
         "bon_cost": 26.0,
-        "mana_rec_s": 62.3,
+        "mana_rec_s": 60.1,
         "mana_spend_s": 52.6,
         "boss_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
@@ -9539,7 +9539,7 @@
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "sustain_ratio": 1.183,
+        "sustain_ratio": 1.142,
         "sustain_ok": true,
         "paid_casts": {
           "shroud": 13,
@@ -9639,15 +9639,15 @@
               "packs_failed": 0
             },
             "non_ambush_only": {
-              "clear_dps": 4311,
-              "clear_time_6packs_s": 23.01,
+              "clear_dps": 4530,
+              "clear_time_6packs_s": 21.9,
               "shroud_casts": 3,
               "shroud_resets": 3,
               "packs_failed": 0
             },
             "never": {
-              "clear_dps": 4179,
-              "clear_time_6packs_s": 23.74,
+              "clear_dps": 4458,
+              "clear_time_6packs_s": 22.25,
               "shroud_casts": 2,
               "shroud_resets": 0,
               "packs_failed": 0
@@ -9657,9 +9657,9 @@
           "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
           "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
         },
-        "boss_dps_25s": 15174,
-        "boss_dps_120s": 16007,
-        "prebuilt_100_glory_boss_dps": 16724,
+        "boss_dps_25s": 15690,
+        "boss_dps_120s": 16547,
+        "prebuilt_100_glory_boss_dps": 17279,
         "prebuilt_100_glory_120s_oom": 0,
         "steady_no_flask_sustain_ok": true,
         "steady_no_flask_oom": 0,
@@ -9726,24 +9726,24 @@
             "packs_failed": 0
           }
         },
-        "ev_chance_pct": 33.0,
+        "ev_chance_pct": 35.0,
         "shroud_cost": 8.0,
         "whispers_cost": 0.0,
         "eclipse_cost": 34.0,
         "boss_oom_60s": 0,
-        "boss_min_mana_pct": 94.0,
-        "clear_min_mana_pct": 95.4,
+        "boss_min_mana_pct": 93.8,
+        "clear_min_mana_pct": 95.2,
         "jewels": 0,
         "attrs": {
           "str": 37,
           "dex": 82,
-          "int": 66,
+          "int": 56,
           "req_s": 35,
           "req_d": 82,
           "req_i": 51
         },
         "nodes": [
-          "144",
+          "630",
           "1420",
           "1599",
           "4157",
@@ -9754,18 +9754,18 @@
           "10364",
           "11604",
           "12253",
-          "12611",
+          "12761",
           "13419",
-          "14658",
           "14725",
           "15975",
           "16387",
           "17088",
+          "17367",
+          "20024",
           "21336",
           "22359",
           "24958",
           "25971",
-          "26598",
           "27910",
           "29408",
           "31286",
@@ -9774,6 +9774,7 @@
           "31888",
           "31950",
           "32183",
+          "32683",
           "33463",
           "33866",
           "34168",
@@ -9785,6 +9786,7 @@
           "37691",
           "38676",
           "39881",
+          "40068",
           "41017",
           "41877",
           "42750",
@@ -9807,10 +9809,8 @@
           "58329",
           "60692",
           "61196",
-          "61246",
           "62984",
           "63084",
-          "64213",
           "64462"
         ],
         "clear_herald_packs": 6,
@@ -9833,12 +9833,12 @@
           "thunder_bolts": 0
         },
         "tough_pack_herald_events": {
-          "shatters": 28,
+          "shatters": 26,
           "white_shatters": 16,
-          "magic_shatters": 8,
+          "magic_shatters": 6,
           "packs_with_non_rare_shatter": 4,
-          "damaging_ice_explosions": 24,
-          "ice_hits": 48,
+          "damaging_ice_explosions": 22,
+          "ice_hits": 46,
           "ash_overkills": 0,
           "damaging_ash_explosions": 0,
           "ash_hits": 0,
@@ -9852,61 +9852,61 @@
             "normal_hp": 3307.0,
             "normal_poise": 5697.0,
             "cold_share": 1.0,
-            "buildup_multiplier": 2.3,
-            "cold_required": 1179.5,
-            "required_cold_share_without_overkill": 0.356669,
-            "buildup_at_lethal_damage": 2.8037230121116377,
+            "buildup_multiplier": 2.35,
+            "cold_required": 1154.41,
+            "required_cold_share_without_overkill": 0.34908,
+            "buildup_at_lethal_damage": 2.8646735123749343,
             "cold_per_hand": {
-              "noncrit_min": 317.49,
-              "noncrit_mean": 456.64,
-              "noncrit_max": 595.78,
-              "crit_min": 825.47,
-              "crit_mean": 1187.26,
-              "crit_max": 1549.04
+              "noncrit_min": 305.58,
+              "noncrit_mean": 439.51,
+              "noncrit_max": 573.43,
+              "crit_min": 886.18,
+              "crit_mean": 1274.57,
+              "crit_max": 1662.96
             },
             "buildup_per_hand_at_double_threshold": {
-              "noncrit_min": 0.134586,
-              "noncrit_mean": 0.193572,
-              "noncrit_max": 0.252557,
-              "crit_min": 0.349924,
-              "crit_mean": 0.503286,
-              "crit_max": 0.656648
+              "noncrit_min": 0.132353,
+              "noncrit_mean": 0.19036,
+              "noncrit_max": 0.248367,
+              "crit_min": 0.383825,
+              "crit_mean": 0.552044,
+              "crit_max": 0.720264
             }
           },
           "normal": {
             "normal_hp": 3307.0,
             "normal_poise": 5697.0,
-            "cold_share": 0.608764,
-            "buildup_multiplier": 1.3,
-            "cold_required": 2086.81,
-            "required_cold_share_without_overkill": 0.631029,
-            "buildup_at_lethal_damage": 0.9647163923185992,
+            "cold_share": 0.60397,
+            "buildup_multiplier": 1.35,
+            "cold_required": 2009.52,
+            "required_cold_share_without_overkill": 0.607658,
+            "buildup_at_lethal_damage": 0.9939318579128139,
             "cold_per_hand": {
-              "noncrit_min": 281.7,
-              "noncrit_mean": 394.55,
-              "noncrit_max": 507.4,
-              "crit_min": 732.41,
-              "crit_mean": 1025.82,
-              "crit_max": 1319.23
+              "noncrit_min": 277.99,
+              "noncrit_mean": 389.97,
+              "noncrit_max": 501.94,
+              "crit_min": 806.17,
+              "crit_mean": 1130.9,
+              "crit_max": 1455.64
             },
             "buildup_per_hand_at_double_threshold": {
-              "noncrit_min": 0.067494,
-              "noncrit_mean": 0.094533,
-              "noncrit_max": 0.121572,
-              "crit_min": 0.175485,
-              "crit_mean": 0.245787,
-              "crit_max": 0.316088
+              "noncrit_min": 0.069168,
+              "noncrit_mean": 0.09703,
+              "noncrit_max": 0.124891,
+              "crit_min": 0.200588,
+              "crit_mean": 0.281386,
+              "crit_max": 0.362185
             }
           }
         },
         "freeze_stress": {
           "hp1_threshold1": {
-            "shatters": 28,
+            "shatters": 26,
             "white_shatters": 16,
-            "magic_shatters": 8,
+            "magic_shatters": 6,
             "packs_with_non_rare_shatter": 4,
-            "damaging_ice_explosions": 24,
-            "ice_hits": 48,
+            "damaging_ice_explosions": 22,
+            "ice_hits": 46,
             "ash_overkills": 0,
             "damaging_ash_explosions": 0,
             "ash_hits": 0,
@@ -11305,6 +11305,8 @@
         "ee_cost": 17.0,
         "leech_pct_frac": 0.0,
         "boss_leech_mps": 0.0,
+        "normal_leech_mps": 0.0,
+        "eclipse_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
         "oom_events": 0,
         "boss_oom_events": 0,
@@ -12264,6 +12266,8 @@
         "ee_cost": 21.0,
         "leech_pct_frac": 0.0,
         "boss_leech_mps": 0.0,
+        "normal_leech_mps": 0.0,
+        "eclipse_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
         "oom_events": 0,
         "boss_oom_events": 0,
@@ -13249,6 +13253,8 @@
         "ee_cost": 26.0,
         "leech_pct_frac": 0.0,
         "boss_leech_mps": 0.0,
+        "normal_leech_mps": 0.0,
+        "eclipse_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
         "oom_events": 0,
         "boss_oom_events": 0,
@@ -13857,7 +13863,7 @@
     "chase": {
       "score": 645.6353,
       "variant": "v8_ele_honed",
-      "label": "Invoker 1.0 Phys-Leech (Blizzard + Sunder + EE + Grace | Amber Amulet)",
+      "label": "Invoker 1.0 Physical (Blizzard + Sunder + EE + Grace | Amber Amulet)",
       "tier": "chase",
       "level": 98,
       "supports": "v10_chase_eff2_cc2_conc_ib2_rig2",
@@ -14367,6 +14373,8 @@
         "ee_cost": 21.0,
         "leech_pct_frac": 0.0,
         "boss_leech_mps": 0.0,
+        "normal_leech_mps": 0.0,
+        "eclipse_leech_mps": 0.0,
         "clear_leech_mps": 0.0,
         "oom_events": 0,
         "boss_oom_events": 0,
@@ -15709,21 +15717,47 @@
             "Cold Attunement",
             "Rapid Attacks I"
           ]
+        },
+        "mana_link_search": {
+          "profiles": {
+            "flat_ele_dmg": {
+              "tried": 15,
+              "passed_on_input_map": 2,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 0,
+              "without_clear_efficiency": 2,
+              "best_score_on_input_map": 184.628
+            }
+          },
+          "selected": "flat_ele_dmg",
+          "score": 184.628,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "shadow_assault": [
+            "Cold Attunement",
+            "Efficiency I"
+          ],
+          "blade_of_night": [
+            "Cold Attunement",
+            "Rapid Attacks I"
+          ],
+          "weapon_style": "phys",
+          "ee_profile": null
         }
       },
       "act_2": {
         "winner": {
           "stage": 2,
           "level": 28,
-          "score": 177.1384,
-          "boss_dps": 3906,
+          "score": 177.4036,
+          "boss_dps": 3939,
           "clear_skill_mode": "blade_of_night",
-          "clear_dps": 658,
-          "clear_time_6packs_s": 23.27,
+          "clear_dps": 651,
+          "clear_time_6packs_s": 23.49,
           "clear_earned_grasps": 30,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 1184,
-          "clear_tough_pack_time_s": 29.28,
+          "clear_tough_pack_dps": 1157,
+          "clear_tough_pack_time_s": 29.97,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
           "pool": 835,
@@ -15733,19 +15767,19 @@
           "mana": 328,
           "sa_cost": 10.0,
           "bon_cost": 14.0,
-          "mana_rec_s": 26.7,
-          "mana_spend_s": 26.2,
+          "mana_rec_s": 26.1,
+          "mana_spend_s": 25.3,
           "boss_leech_mps": 0.0,
           "clear_leech_mps": 0.0,
-          "boss_flask_uses": 1,
+          "boss_flask_uses": 2,
           "oom_events": 0,
           "boss_oom_events": 0,
           "clear_oom_events": 0,
-          "sustain_ratio": 1.018,
+          "sustain_ratio": 1.032,
           "sustain_ok": true,
           "paid_casts": {
             "shroud": 14,
-            "shadow_assault": 302,
+            "shadow_assault": 291,
             "shroud_clear": 6,
             "blade_of_night_clear": 6
           },
@@ -15793,9 +15827,9 @@
             "boss_flask_finite_uses": 7,
             "boss_flask_base": "Giant Mana Flask",
             "boss_mon_ele_res": 0.15,
-            "whispers_use_time_s": 0.69,
-            "eclipse_cast_time_s": 0.551,
-            "shroud_cast_time_boss_s": 0.572,
+            "whispers_use_time_s": 0.721,
+            "eclipse_cast_time_s": 0.573,
+            "shroud_cast_time_boss_s": 0.596,
             "shroud_second_wind2": false,
             "clear_packs": 6,
             "clear_pack_size": 5,
@@ -15810,38 +15844,38 @@
               "close_0m": {
                 "entry_dist_m": 0.0,
                 "measured_dash_m": 0.0,
-                "clear_dps": 658,
-                "clear_time_6packs_s": 23.27,
+                "clear_dps": 651,
+                "clear_time_6packs_s": 23.49,
                 "momentum_procs": 0,
                 "packs_failed": 0
               },
               "spaced_3_2m": {
                 "entry_dist_m": 3.2,
                 "measured_dash_m": 2.8,
-                "clear_dps": 658,
-                "clear_time_6packs_s": 23.27,
+                "clear_dps": 651,
+                "clear_time_6packs_s": 23.49,
                 "momentum_procs": 0,
                 "packs_failed": 0
               }
             },
             "shroud_reset_sensitivity": {
               "break_on_use": {
-                "clear_dps": 658,
-                "clear_time_6packs_s": 23.27,
+                "clear_dps": 651,
+                "clear_time_6packs_s": 23.49,
                 "shroud_casts": 6,
                 "shroud_resets": 6,
                 "packs_failed": 0
               },
               "non_ambush_only": {
-                "clear_dps": 671,
-                "clear_time_6packs_s": 22.81,
+                "clear_dps": 665,
+                "clear_time_6packs_s": 23.01,
                 "shroud_casts": 3,
                 "shroud_resets": 3,
                 "packs_failed": 0
               },
               "never": {
-                "clear_dps": 675,
-                "clear_time_6packs_s": 22.66,
+                "clear_dps": 670,
+                "clear_time_6packs_s": 22.85,
                 "shroud_casts": 2,
                 "shroud_resets": 0,
                 "packs_failed": 0
@@ -15851,8 +15885,8 @@
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
           },
-          "boss_dps_25s": 3873,
-          "boss_dps_120s": 3887,
+          "boss_dps_25s": 3908,
+          "boss_dps_120s": 3945,
           "prebuilt_100_glory_boss_dps": null,
           "prebuilt_100_glory_120s_oom": 0,
           "steady_no_flask_sustain_ok": true,
@@ -15925,7 +15959,7 @@
           "whispers_cost": 0.0,
           "eclipse_cost": 0.0,
           "boss_oom_60s": 0,
-          "boss_min_mana_pct": 70.0,
+          "boss_min_mana_pct": 69.9,
           "clear_min_mana_pct": 95.7,
           "jewels": 0,
           "attrs": {
@@ -15947,6 +15981,7 @@
             "14725",
             "15975",
             "17088",
+            "20024",
             "21336",
             "25971",
             "27910",
@@ -15954,7 +15989,6 @@
             "31888",
             "33866",
             "34168",
-            "34233",
             "36931",
             "37250",
             "37691",
@@ -16430,21 +16464,65 @@
           "qualified_ice": 0,
           "weapon": "Engraved Knife",
           "style": "phys",
-          "score": 177.1384,
+          "score": 177.4036,
           "herald": "none",
           "supports": [
             "Cold Attunement",
             "Elemental Armament II",
             "Rapid Attacks I"
           ]
+        },
+        "mana_link_search": {
+          "profiles": {
+            "flat_ele_dmg": {
+              "tried": 35,
+              "passed_on_input_map": 18,
+              "without_efficiency": 8,
+              "without_boss_efficiency": 8,
+              "without_clear_efficiency": 18,
+              "best_score_on_input_map": 177.4036
+            },
+            "flat_ele_dmg+leech": {
+              "tried": 35,
+              "passed_on_input_map": 22,
+              "without_efficiency": 12,
+              "without_boss_efficiency": 12,
+              "without_clear_efficiency": 22,
+              "best_score_on_input_map": 177.4036
+            },
+            "flat_ele_dmg+double_leech": {
+              "tried": 35,
+              "passed_on_input_map": 27,
+              "without_efficiency": 17,
+              "without_boss_efficiency": 17,
+              "without_clear_efficiency": 27,
+              "best_score_on_input_map": 177.4036
+            }
+          },
+          "selected": "flat_ele_dmg",
+          "score": 177.4036,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "shadow_assault": [
+            "Cold Attunement",
+            "Elemental Armament II",
+            "Rapid Attacks I"
+          ],
+          "blade_of_night": [
+            "Cold Attunement",
+            "Elemental Armament II",
+            "Rapid Attacks I"
+          ],
+          "weapon_style": "phys",
+          "ee_profile": null
         }
       },
       "act_3": {
         "winner": {
           "stage": 3,
           "level": 44,
-          "score": 103.6763,
-          "boss_dps": 7996,
+          "score": 103.6526,
+          "boss_dps": 7991,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 1938,
           "clear_time_6packs_s": 26.4,
@@ -16582,8 +16660,8 @@
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
           },
-          "boss_dps_25s": 7945,
-          "boss_dps_120s": 8013,
+          "boss_dps_25s": 7941,
+          "boss_dps_120s": 8008,
           "prebuilt_100_glory_boss_dps": null,
           "prebuilt_100_glory_120s_oom": 0,
           "steady_no_flask_sustain_ok": true,
@@ -16682,6 +16760,7 @@
             "15975",
             "16387",
             "17088",
+            "20024",
             "21336",
             "22359",
             "24958",
@@ -16696,7 +16775,6 @@
             "33866",
             "34168",
             "34233",
-            "35173",
             "36931",
             "37250",
             "37691",
@@ -17093,42 +17171,86 @@
         },
         "clear_link_search": {
           "replayed": 1705,
-          "passed_on_input_map": 112,
+          "passed_on_input_map": 99,
           "qualified_ice": 0,
           "weapon": "Bloodletting Dagger",
           "style": "phys",
-          "score": 103.6763,
+          "score": 103.6526,
           "herald": "ash",
           "supports": [
             "Cold Attunement",
             "Rapid Attacks I",
             "Elemental Armament II"
           ]
+        },
+        "mana_link_search": {
+          "profiles": {
+            "flat_ele_dmg": {
+              "tried": 220,
+              "passed_on_input_map": 214,
+              "without_efficiency": 159,
+              "without_boss_efficiency": 159,
+              "without_clear_efficiency": 214,
+              "best_score_on_input_map": 103.6526
+            },
+            "flat_ele_dmg+leech": {
+              "tried": 220,
+              "passed_on_input_map": 213,
+              "without_efficiency": 158,
+              "without_boss_efficiency": 158,
+              "without_clear_efficiency": 213,
+              "best_score_on_input_map": 103.6526
+            },
+            "flat_ele_dmg+double_leech": {
+              "tried": 220,
+              "passed_on_input_map": 210,
+              "without_efficiency": 155,
+              "without_boss_efficiency": 155,
+              "without_clear_efficiency": 210,
+              "best_score_on_input_map": 103.6526
+            }
+          },
+          "selected": "flat_ele_dmg",
+          "score": 103.6526,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "shadow_assault": [
+            "Cold Attunement",
+            "Rapid Attacks I",
+            "Chaos Attunement"
+          ],
+          "blade_of_night": [
+            "Cold Attunement",
+            "Rapid Attacks I",
+            "Elemental Armament II"
+          ],
+          "weapon_style": "phys",
+          "ee_profile": null
         }
       },
       "act_4": {
         "winner": {
           "stage": 4,
           "level": 54,
-          "score": 87.7999,
-          "boss_dps": 15741,
+          "score": 89.166,
+          "boss_dps": 16277,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 4761,
           "clear_time_6packs_s": 20.84,
           "clear_earned_grasps": 30,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 7317,
-          "clear_tough_pack_time_s": 30.73,
+          "clear_tough_pack_dps": 7148,
+          "clear_tough_pack_time_s": 31.46,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
-          "pool": 1588,
+          "pool": 1644,
           "life": 1173,
-          "es": 415,
-          "evasion": 1499,
-          "mana": 566,
+          "es": 471,
+          "evasion": 1702,
+          "mana": 546,
           "sa_cost": 19.0,
           "bon_cost": 26.0,
-          "mana_rec_s": 62.3,
+          "mana_rec_s": 60.1,
           "mana_spend_s": 52.6,
           "boss_leech_mps": 0.0,
           "clear_leech_mps": 0.0,
@@ -17136,7 +17258,7 @@
           "oom_events": 0,
           "boss_oom_events": 0,
           "clear_oom_events": 0,
-          "sustain_ratio": 1.183,
+          "sustain_ratio": 1.142,
           "sustain_ok": true,
           "paid_casts": {
             "shroud": 13,
@@ -17236,15 +17358,15 @@
                 "packs_failed": 0
               },
               "non_ambush_only": {
-                "clear_dps": 4311,
-                "clear_time_6packs_s": 23.01,
+                "clear_dps": 4530,
+                "clear_time_6packs_s": 21.9,
                 "shroud_casts": 3,
                 "shroud_resets": 3,
                 "packs_failed": 0
               },
               "never": {
-                "clear_dps": 4179,
-                "clear_time_6packs_s": 23.74,
+                "clear_dps": 4458,
+                "clear_time_6packs_s": 22.25,
                 "shroud_casts": 2,
                 "shroud_resets": 0,
                 "packs_failed": 0
@@ -17254,9 +17376,9 @@
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
           },
-          "boss_dps_25s": 15174,
-          "boss_dps_120s": 16007,
-          "prebuilt_100_glory_boss_dps": 16724,
+          "boss_dps_25s": 15690,
+          "boss_dps_120s": 16547,
+          "prebuilt_100_glory_boss_dps": 17279,
           "prebuilt_100_glory_120s_oom": 0,
           "steady_no_flask_sustain_ok": true,
           "steady_no_flask_oom": 0,
@@ -17323,24 +17445,24 @@
               "packs_failed": 0
             }
           },
-          "ev_chance_pct": 33.0,
+          "ev_chance_pct": 35.0,
           "shroud_cost": 8.0,
           "whispers_cost": 0.0,
           "eclipse_cost": 34.0,
           "boss_oom_60s": 0,
-          "boss_min_mana_pct": 94.0,
-          "clear_min_mana_pct": 95.4,
+          "boss_min_mana_pct": 93.8,
+          "clear_min_mana_pct": 95.2,
           "jewels": 0,
           "attrs": {
             "str": 37,
             "dex": 82,
-            "int": 66,
+            "int": 56,
             "req_s": 35,
             "req_d": 82,
             "req_i": 51
           },
           "nodes": [
-            "144",
+            "630",
             "1420",
             "1599",
             "4157",
@@ -17351,18 +17473,18 @@
             "10364",
             "11604",
             "12253",
-            "12611",
+            "12761",
             "13419",
-            "14658",
             "14725",
             "15975",
             "16387",
             "17088",
+            "17367",
+            "20024",
             "21336",
             "22359",
             "24958",
             "25971",
-            "26598",
             "27910",
             "29408",
             "31286",
@@ -17371,6 +17493,7 @@
             "31888",
             "31950",
             "32183",
+            "32683",
             "33463",
             "33866",
             "34168",
@@ -17382,6 +17505,7 @@
             "37691",
             "38676",
             "39881",
+            "40068",
             "41017",
             "41877",
             "42750",
@@ -17404,10 +17528,8 @@
             "58329",
             "60692",
             "61196",
-            "61246",
             "62984",
             "63084",
-            "64213",
             "64462"
           ],
           "clear_herald_packs": 6,
@@ -17430,12 +17552,12 @@
             "thunder_bolts": 0
           },
           "tough_pack_herald_events": {
-            "shatters": 28,
+            "shatters": 26,
             "white_shatters": 16,
-            "magic_shatters": 8,
+            "magic_shatters": 6,
             "packs_with_non_rare_shatter": 4,
-            "damaging_ice_explosions": 24,
-            "ice_hits": 48,
+            "damaging_ice_explosions": 22,
+            "ice_hits": 46,
             "ash_overkills": 0,
             "damaging_ash_explosions": 0,
             "ash_hits": 0,
@@ -17449,61 +17571,61 @@
               "normal_hp": 3307.0,
               "normal_poise": 5697.0,
               "cold_share": 1.0,
-              "buildup_multiplier": 2.3,
-              "cold_required": 1179.5,
-              "required_cold_share_without_overkill": 0.356669,
-              "buildup_at_lethal_damage": 2.8037230121116377,
+              "buildup_multiplier": 2.35,
+              "cold_required": 1154.41,
+              "required_cold_share_without_overkill": 0.34908,
+              "buildup_at_lethal_damage": 2.8646735123749343,
               "cold_per_hand": {
-                "noncrit_min": 317.49,
-                "noncrit_mean": 456.64,
-                "noncrit_max": 595.78,
-                "crit_min": 825.47,
-                "crit_mean": 1187.26,
-                "crit_max": 1549.04
+                "noncrit_min": 305.58,
+                "noncrit_mean": 439.51,
+                "noncrit_max": 573.43,
+                "crit_min": 886.18,
+                "crit_mean": 1274.57,
+                "crit_max": 1662.96
               },
               "buildup_per_hand_at_double_threshold": {
-                "noncrit_min": 0.134586,
-                "noncrit_mean": 0.193572,
-                "noncrit_max": 0.252557,
-                "crit_min": 0.349924,
-                "crit_mean": 0.503286,
-                "crit_max": 0.656648
+                "noncrit_min": 0.132353,
+                "noncrit_mean": 0.19036,
+                "noncrit_max": 0.248367,
+                "crit_min": 0.383825,
+                "crit_mean": 0.552044,
+                "crit_max": 0.720264
               }
             },
             "normal": {
               "normal_hp": 3307.0,
               "normal_poise": 5697.0,
-              "cold_share": 0.608764,
-              "buildup_multiplier": 1.3,
-              "cold_required": 2086.81,
-              "required_cold_share_without_overkill": 0.631029,
-              "buildup_at_lethal_damage": 0.9647163923185992,
+              "cold_share": 0.60397,
+              "buildup_multiplier": 1.35,
+              "cold_required": 2009.52,
+              "required_cold_share_without_overkill": 0.607658,
+              "buildup_at_lethal_damage": 0.9939318579128139,
               "cold_per_hand": {
-                "noncrit_min": 281.7,
-                "noncrit_mean": 394.55,
-                "noncrit_max": 507.4,
-                "crit_min": 732.41,
-                "crit_mean": 1025.82,
-                "crit_max": 1319.23
+                "noncrit_min": 277.99,
+                "noncrit_mean": 389.97,
+                "noncrit_max": 501.94,
+                "crit_min": 806.17,
+                "crit_mean": 1130.9,
+                "crit_max": 1455.64
               },
               "buildup_per_hand_at_double_threshold": {
-                "noncrit_min": 0.067494,
-                "noncrit_mean": 0.094533,
-                "noncrit_max": 0.121572,
-                "crit_min": 0.175485,
-                "crit_mean": 0.245787,
-                "crit_max": 0.316088
+                "noncrit_min": 0.069168,
+                "noncrit_mean": 0.09703,
+                "noncrit_max": 0.124891,
+                "crit_min": 0.200588,
+                "crit_mean": 0.281386,
+                "crit_max": 0.362185
               }
             }
           },
           "freeze_stress": {
             "hp1_threshold1": {
-              "shatters": 28,
+              "shatters": 26,
               "white_shatters": 16,
-              "magic_shatters": 8,
+              "magic_shatters": 6,
               "packs_with_non_rare_shatter": 4,
-              "damaging_ice_explosions": 24,
-              "ice_hits": 48,
+              "damaging_ice_explosions": 22,
+              "ice_hits": 46,
               "ash_overkills": 0,
               "damaging_ash_explosions": 0,
               "ash_hits": 0,
@@ -18016,11 +18138,11 @@
         },
         "clear_link_search": {
           "replayed": 7436,
-          "passed_on_input_map": 504,
-          "qualified_ice": 6,
+          "passed_on_input_map": 167,
+          "qualified_ice": 7,
           "weapon": "Moon Dagger",
           "style": "phys",
-          "score": 87.7999,
+          "score": 89.166,
           "herald": "ice",
           "supports": [
             "Cold Attunement",
@@ -18028,6 +18150,52 @@
             "Ice Bite II",
             "Execute II"
           ]
+        },
+        "mana_link_search": {
+          "profiles": {
+            "flat_ele_dmg": {
+              "tried": 1365,
+              "passed_on_input_map": 781,
+              "without_efficiency": 616,
+              "without_boss_efficiency": 616,
+              "without_clear_efficiency": 781,
+              "best_score_on_input_map": 89.166
+            },
+            "flat_ele_dmg+leech": {
+              "tried": 1365,
+              "passed_on_input_map": 648,
+              "without_efficiency": 483,
+              "without_boss_efficiency": 483,
+              "without_clear_efficiency": 648,
+              "best_score_on_input_map": 89.166
+            },
+            "flat_ele_dmg+double_leech": {
+              "tried": 1365,
+              "passed_on_input_map": 529,
+              "without_efficiency": 364,
+              "without_boss_efficiency": 364,
+              "without_clear_efficiency": 529,
+              "best_score_on_input_map": 89.166
+            }
+          },
+          "selected": "flat_ele_dmg",
+          "score": 89.166,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "shadow_assault": [
+            "Chaos Attunement",
+            "Cold Attunement",
+            "Execute II",
+            "Overabundance II"
+          ],
+          "blade_of_night": [
+            "Cold Attunement",
+            "Elemental Armament II",
+            "Ice Bite II",
+            "Execute II"
+          ],
+          "weapon_style": "phys",
+          "ee_profile": null
         }
       },
       "act_5": {
@@ -18856,6 +19024,52 @@
             "Freeze",
             "Ice Bite II"
           ]
+        },
+        "mana_link_search": {
+          "profiles": {
+            "flat_ele_dmg": {
+              "tried": 1365,
+              "passed_on_input_map": 1275,
+              "without_efficiency": 945,
+              "without_boss_efficiency": 945,
+              "without_clear_efficiency": 1275,
+              "best_score_on_input_map": 84.1497
+            },
+            "flat_ele_dmg+leech": {
+              "tried": 1365,
+              "passed_on_input_map": 1236,
+              "without_efficiency": 906,
+              "without_boss_efficiency": 906,
+              "without_clear_efficiency": 1236,
+              "best_score_on_input_map": 84.1497
+            },
+            "flat_ele_dmg+double_leech": {
+              "tried": 1365,
+              "passed_on_input_map": 1164,
+              "without_efficiency": 834,
+              "without_boss_efficiency": 834,
+              "without_clear_efficiency": 1164,
+              "best_score_on_input_map": 84.1497
+            }
+          },
+          "selected": "flat_ele_dmg",
+          "score": 84.1497,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "shadow_assault": [
+            "Cold Attunement",
+            "Rapid Attacks II",
+            "Chaos Attunement",
+            "Overabundance II"
+          ],
+          "blade_of_night": [
+            "Cold Attunement",
+            "Elemental Armament II",
+            "Freeze",
+            "Ice Bite II"
+          ],
+          "weapon_style": "phys",
+          "ee_profile": null
         }
       },
       "act_6": {
@@ -19605,6 +19819,52 @@
             "Chaos Attunement",
             "Heavy Swing"
           ]
+        },
+        "mana_link_search": {
+          "profiles": {
+            "flat_ele_dmg": {
+              "tried": 1365,
+              "passed_on_input_map": 1353,
+              "without_efficiency": 990,
+              "without_boss_efficiency": 990,
+              "without_clear_efficiency": 1353,
+              "best_score_on_input_map": 74.0243
+            },
+            "flat_ele_dmg+leech": {
+              "tried": 1365,
+              "passed_on_input_map": 1317,
+              "without_efficiency": 954,
+              "without_boss_efficiency": 954,
+              "without_clear_efficiency": 1317,
+              "best_score_on_input_map": 74.0243
+            },
+            "flat_ele_dmg+double_leech": {
+              "tried": 1365,
+              "passed_on_input_map": 1268,
+              "without_efficiency": 905,
+              "without_boss_efficiency": 905,
+              "without_clear_efficiency": 1268,
+              "best_score_on_input_map": 74.0243
+            }
+          },
+          "selected": "flat_ele_dmg",
+          "score": 74.0243,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "shadow_assault": [
+            "Rapid Attacks II",
+            "Chaos Attunement",
+            "Execute II",
+            "Cold Attunement"
+          ],
+          "blade_of_night": [
+            "Rapid Attacks II",
+            "Close Combat II",
+            "Chaos Attunement",
+            "Heavy Swing"
+          ],
+          "weapon_style": "phys",
+          "ee_profile": null
         }
       },
       "_campaign_path_competition": {
@@ -20584,12 +20844,12 @@
             "strategy": "compact_connected",
             "finalized_ok": true,
             "failure_reason": null,
-            "total_act1_to_act6_score": 711.4166,
+            "total_act1_to_act6_score": 713.0242,
             "per_act_scores": {
               "act_1": 184.628,
-              "act_2": 177.1384,
-              "act_3": 103.6763,
-              "act_4": 87.7999,
+              "act_2": 177.4036,
+              "act_3": 103.6526,
+              "act_4": 89.166,
               "act_5": 84.1497,
               "act_6": 74.0243
             },
@@ -23093,7 +23353,104 @@
           "weapon": null,
           "style": null
         },
-        "ambush_roll_sensitivity": {}
+        "ambush_roll_sensitivity": {},
+        "mana_link_search": {
+          "profiles": {
+            "balanced": {
+              "tried": 2160,
+              "passed_on_input_map": 18,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 6,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": true,
+                "leech_pct_frac": 0.0,
+                "normal_leech_mps": 0.0,
+                "eclipse_leech_mps": 0.0,
+                "clear_leech_mps": 0.0,
+                "boss_oom_events": 0,
+                "clear_oom_events": 0,
+                "min_mana_pct": 93.1,
+                "clear_min_mana_pct": 93.1
+              },
+              "best_score_on_input_map": 268.5519
+            },
+            "balanced+leech": {
+              "tried": 2160,
+              "passed_on_input_map": 16,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 4,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": true,
+                "leech_pct_frac": 0.055,
+                "normal_leech_mps": 4.75,
+                "eclipse_leech_mps": 7.83,
+                "clear_leech_mps": 1.77,
+                "boss_oom_events": 0,
+                "clear_oom_events": 0,
+                "min_mana_pct": 93.1,
+                "clear_min_mana_pct": 70.1
+              },
+              "best_score_on_input_map": 268.5519
+            },
+            "balanced+glove_leech": {
+              "tried": 2160,
+              "passed_on_input_map": 0,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 0,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": false,
+                "leech_pct_frac": 0.064,
+                "normal_leech_mps": 3.85,
+                "eclipse_leech_mps": 6.75,
+                "clear_leech_mps": 1.44,
+                "boss_oom_events": 0,
+                "clear_oom_events": 0,
+                "min_mana_pct": 93.1,
+                "clear_min_mana_pct": 93.1
+              }
+            },
+            "balanced+regen": {
+              "tried": 2160,
+              "passed_on_input_map": 18,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 6,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": true,
+                "leech_pct_frac": 0.0,
+                "normal_leech_mps": 0.0,
+                "eclipse_leech_mps": 0.0,
+                "clear_leech_mps": 0.0,
+                "boss_oom_events": 0,
+                "clear_oom_events": 0,
+                "min_mana_pct": 93.1,
+                "clear_min_mana_pct": 93.1
+              },
+              "best_score_on_input_map": 268.5519
+            }
+          },
+          "selected": "balanced",
+          "score": 268.5519,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "shadow_assault": [
+            "Efficiency II",
+            "Concentrated Area",
+            "Elemental Armament II",
+            "Overabundance II"
+          ],
+          "blade_of_night": [
+            "Magnified Area II",
+            "Efficiency II",
+            "Cold Attunement",
+            "Execute II"
+          ],
+          "weapon_style": "triple_ele",
+          "ee_profile": "ee_focus_cc2_eff_5link"
+        }
       },
       "mid": {
         "phase_a_stats": {
@@ -25959,7 +26316,104 @@
           "weapon": null,
           "style": null
         },
-        "ambush_roll_sensitivity": {}
+        "ambush_roll_sensitivity": {},
+        "mana_link_search": {
+          "profiles": {
+            "helm_ruin": {
+              "tried": 2160,
+              "passed_on_input_map": 4,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 0,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": true,
+                "leech_pct_frac": 0.0,
+                "normal_leech_mps": 0.0,
+                "eclipse_leech_mps": 0.0,
+                "clear_leech_mps": 0.0,
+                "boss_oom_events": 0,
+                "clear_oom_events": 0,
+                "min_mana_pct": 91.3,
+                "clear_min_mana_pct": 47.7
+              },
+              "best_score_on_input_map": 400.7772
+            },
+            "helm_ruin+leech": {
+              "tried": 2160,
+              "passed_on_input_map": 1,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 0,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": false,
+                "leech_pct_frac": 0.065,
+                "normal_leech_mps": 12.51,
+                "eclipse_leech_mps": 14.71,
+                "clear_leech_mps": 4.05,
+                "boss_oom_events": 3834,
+                "clear_oom_events": 0,
+                "min_mana_pct": 0.5,
+                "clear_min_mana_pct": 14.4
+              },
+              "best_score_on_input_map": 396.7602
+            },
+            "helm_ruin+glove_leech": {
+              "tried": 2160,
+              "passed_on_input_map": 8,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 0,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": true,
+                "leech_pct_frac": 0.074,
+                "normal_leech_mps": 11.25,
+                "eclipse_leech_mps": 14.32,
+                "clear_leech_mps": 4.21,
+                "boss_oom_events": 0,
+                "clear_oom_events": 0,
+                "min_mana_pct": 92.1,
+                "clear_min_mana_pct": 54.7
+              },
+              "best_score_on_input_map": 385.7484
+            },
+            "helm_ruin+double_leech": {
+              "tried": 2160,
+              "passed_on_input_map": 0,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 0,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": false,
+                "leech_pct_frac": 0.13,
+                "normal_leech_mps": 24.94,
+                "eclipse_leech_mps": 0.0,
+                "clear_leech_mps": 8.14,
+                "boss_oom_events": 4656,
+                "clear_oom_events": 12,
+                "min_mana_pct": 0.2,
+                "clear_min_mana_pct": 0.2
+              }
+            }
+          },
+          "selected": "helm_ruin",
+          "score": 400.7772,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "shadow_assault": [
+            "Efficiency II",
+            "Concentrated Area",
+            "Elemental Armament II",
+            "Rapid Attacks II"
+          ],
+          "blade_of_night": [
+            "Magnified Area II",
+            "Elemental Armament II",
+            "Elemental Focus",
+            "Efficiency II"
+          ],
+          "weapon_style": "triple_ele",
+          "ee_profile": "ee_focus_cc2_eff_5link"
+        }
       },
       "late": {
         "phase_a_stats": {
@@ -30235,7 +30689,107 @@
           "weapon": null,
           "style": null
         },
-        "ambush_roll_sensitivity": {}
+        "ambush_roll_sensitivity": {},
+        "mana_link_search": {
+          "profiles": {
+            "helm_ruin": {
+              "tried": 2112,
+              "passed_on_input_map": 13,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 0,
+              "without_clear_efficiency": 5,
+              "same_links": {
+                "accepted": true,
+                "leech_pct_frac": 0.0,
+                "normal_leech_mps": 0.0,
+                "eclipse_leech_mps": 0.0,
+                "clear_leech_mps": 0.0,
+                "boss_oom_events": 0,
+                "clear_oom_events": 0,
+                "min_mana_pct": 86.0,
+                "clear_min_mana_pct": 87.9
+              },
+              "best_score_on_input_map": 541.3021
+            },
+            "helm_ruin+leech": {
+              "tried": 2112,
+              "passed_on_input_map": 12,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 0,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": false,
+                "leech_pct_frac": 0.066,
+                "normal_leech_mps": 19.59,
+                "eclipse_leech_mps": 18.7,
+                "clear_leech_mps": 7.23,
+                "boss_oom_events": 0,
+                "clear_oom_events": 0,
+                "min_mana_pct": 23.8,
+                "clear_min_mana_pct": 81.7
+              },
+              "best_score_on_input_map": 531.3666
+            },
+            "helm_ruin+glove_leech": {
+              "tried": 2112,
+              "passed_on_input_map": 18,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 4,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": true,
+                "leech_pct_frac": 0.076,
+                "normal_leech_mps": 19.36,
+                "eclipse_leech_mps": 19.06,
+                "clear_leech_mps": 6.83,
+                "boss_oom_events": 0,
+                "clear_oom_events": 0,
+                "min_mana_pct": 89.2,
+                "clear_min_mana_pct": 87.3
+              },
+              "best_score_on_input_map": 515.7165
+            },
+            "helm_ruin+double_leech": {
+              "tried": 2112,
+              "passed_on_input_map": 18,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 4,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": false,
+                "leech_pct_frac": 0.132,
+                "normal_leech_mps": 39.2,
+                "eclipse_leech_mps": 37.29,
+                "clear_leech_mps": 14.48,
+                "boss_oom_events": 0,
+                "clear_oom_events": 0,
+                "min_mana_pct": 19.8,
+                "clear_min_mana_pct": 74.7
+              },
+              "best_score_on_input_map": 500.9144
+            }
+          },
+          "selected": "helm_ruin",
+          "score": 541.3021,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "shadow_assault": [
+            "Efficiency II",
+            "Close Combat II",
+            "Concentrated Area",
+            "Elemental Armament II",
+            "Overabundance II"
+          ],
+          "blade_of_night": [
+            "Magnified Area II",
+            "Elemental Armament II",
+            "Efficiency II",
+            "Embitter",
+            "Elemental Focus"
+          ],
+          "weapon_style": "triple_ele",
+          "ee_profile": "ee_focus_cc2_eff_5link"
+        }
       },
       "chase": {
         "phase_a_stats": {
@@ -34840,6 +35394,105 @@
             "grasp_or_ice_damage": 800,
             "oom_events": 0
           }
+        },
+        "mana_link_search": {
+          "profiles": {
+            "int_body": {
+              "tried": 2244,
+              "passed_on_input_map": 2,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 0,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": true,
+                "leech_pct_frac": 0.0,
+                "normal_leech_mps": 0.0,
+                "eclipse_leech_mps": 0.0,
+                "clear_leech_mps": 0.0,
+                "boss_oom_events": 0,
+                "clear_oom_events": 0,
+                "min_mana_pct": 89.6,
+                "clear_min_mana_pct": 88.3
+              },
+              "best_score_on_input_map": 645.6353
+            },
+            "int_body+leech": {
+              "tried": 2244,
+              "passed_on_input_map": 2,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 0,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": true,
+                "leech_pct_frac": 0.067,
+                "normal_leech_mps": 42.22,
+                "eclipse_leech_mps": 0.0,
+                "clear_leech_mps": 0.0,
+                "boss_oom_events": 0,
+                "clear_oom_events": 0,
+                "min_mana_pct": 89.6,
+                "clear_min_mana_pct": 79.1
+              },
+              "best_score_on_input_map": 645.6353
+            },
+            "int_body+glove_leech": {
+              "tried": 2244,
+              "passed_on_input_map": 16,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 2,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": true,
+                "leech_pct_frac": 0.078,
+                "normal_leech_mps": 40.62,
+                "eclipse_leech_mps": 0.0,
+                "clear_leech_mps": 0.0,
+                "boss_oom_events": 0,
+                "clear_oom_events": 0,
+                "min_mana_pct": 89.6,
+                "clear_min_mana_pct": 88.4
+              },
+              "best_score_on_input_map": 638.4832
+            },
+            "int_body+double_leech": {
+              "tried": 2244,
+              "passed_on_input_map": 0,
+              "without_efficiency": 0,
+              "without_boss_efficiency": 0,
+              "without_clear_efficiency": 0,
+              "same_links": {
+                "accepted": false,
+                "leech_pct_frac": 0.134,
+                "normal_leech_mps": 85.71,
+                "eclipse_leech_mps": 0.0,
+                "clear_leech_mps": 0.0,
+                "boss_oom_events": 0,
+                "clear_oom_events": 0,
+                "min_mana_pct": 74.4,
+                "clear_min_mana_pct": 60.2
+              }
+            }
+          },
+          "selected": "int_body",
+          "score": 645.6353,
+          "boss_leech_mps": 0.0,
+          "clear_leech_mps": 0.0,
+          "shadow_assault": [
+            "Efficiency II",
+            "Close Combat II",
+            "Concentrated Area",
+            "Ice Bite II",
+            "Rigwald's Ferocity"
+          ],
+          "blade_of_night": [
+            "Magnified Area II",
+            "Elemental Armament II",
+            "Efficiency II",
+            "Embitter",
+            "Freeze"
+          ],
+          "weapon_style": "phys",
+          "ee_profile": "ee_focus_cc2_eff_5link"
         }
       },
       "_campaign_incumbent_comparison": {
@@ -34874,16 +35527,16 @@
             "Rapid Attacks I",
             "Elemental Armament II"
           ],
-          "optimized_score": 177.1384,
-          "optimized_boss_dps": 3906,
-          "optimized_clear_dps": 658,
+          "optimized_score": 177.4036,
+          "optimized_boss_dps": 3939,
+          "optimized_clear_dps": 651,
           "optimized_pool": 835,
           "optimized_sa_supports": [
             "Cold Attunement",
             "Elemental Armament II",
             "Rapid Attacks I"
           ],
-          "score_delta": 41.4586
+          "score_delta": 41.7238
         },
         "act_3": {
           "incumbent_replayed_score": 89.0193,
@@ -34896,8 +35549,8 @@
             "Rapid Attacks I",
             "Elemental Armament II"
           ],
-          "optimized_score": 103.6763,
-          "optimized_boss_dps": 7996,
+          "optimized_score": 103.6526,
+          "optimized_boss_dps": 7991,
           "optimized_clear_dps": 1938,
           "optimized_pool": 1244,
           "optimized_sa_supports": [
@@ -34905,7 +35558,7 @@
             "Rapid Attacks I",
             "Chaos Attunement"
           ],
-          "score_delta": 14.657
+          "score_delta": 14.6333
         },
         "act_4": {
           "incumbent_replayed_score": 87.6146,
@@ -34919,17 +35572,17 @@
             "Execute II",
             "Overabundance II"
           ],
-          "optimized_score": 87.7999,
-          "optimized_boss_dps": 15741,
+          "optimized_score": 89.166,
+          "optimized_boss_dps": 16277,
           "optimized_clear_dps": 4761,
-          "optimized_pool": 1588,
+          "optimized_pool": 1644,
           "optimized_sa_supports": [
             "Chaos Attunement",
             "Cold Attunement",
             "Execute II",
             "Overabundance II"
           ],
-          "score_delta": 0.1853
+          "score_delta": 1.5514
         },
         "act_5": {
           "incumbent_replayed_score": 84.2006,
@@ -35055,11 +35708,333 @@
       ],
       "final_candidate_challenge": {
         "max_replacements": 1,
-        "new_simulations": 23164,
-        "sampled_recombinations": 12619,
+        "new_simulations": 38538,
+        "sampled_recombinations": 27735,
+        "recombination_limit_per_stage": 4000,
+        "recombination_seed": 71509,
         "endgame_objective": "detailed simulator score with pool, EHP, sustain and Herald checks",
         "fixed": "gear, gems, sockets, keystones, attribute passives, ascendancy",
-        "feasible_paths": 2419604548564224,
+        "feasible_paths": 41149926460219392,
+        "score": 2569.2907,
+        "stages": [
+          {
+            "structural": 23,
+            "replayed": 41,
+            "passed": 41,
+            "score": 184.628,
+            "best_sampled": 184.628,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 172,
+            "replayed": 2086,
+            "passed": 1745,
+            "score": 177.4036,
+            "best_sampled": 177.4036,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 475,
+            "replayed": 2698,
+            "passed": 1795,
+            "score": 103.6526,
+            "best_sampled": 104.3105,
+            "fraction_of_best_sampled_score": 0.9936928688866413
+          },
+          {
+            "structural": 951,
+            "replayed": 2825,
+            "passed": 2304,
+            "score": 89.166,
+            "best_sampled": 90.6968,
+            "fraction_of_best_sampled_score": 0.9831217859946547
+          },
+          {
+            "structural": 1218,
+            "replayed": 3409,
+            "passed": 2734,
+            "score": 84.1497,
+            "best_sampled": 86.816,
+            "fraction_of_best_sampled_score": 0.9692879192775524
+          },
+          {
+            "structural": 1410,
+            "replayed": 5410,
+            "passed": 4201,
+            "score": 74.0243,
+            "best_sampled": 76.4015,
+            "fraction_of_best_sampled_score": 0.9688854276421274
+          },
+          {
+            "structural": 1395,
+            "replayed": 5395,
+            "passed": 4006,
+            "score": 268.5519,
+            "best_sampled": 268.5519,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1702,
+            "replayed": 5209,
+            "passed": 3884,
+            "score": 400.7772,
+            "best_sampled": 403.5013,
+            "fraction_of_best_sampled_score": 0.9932488445514301
+          },
+          {
+            "structural": 1539,
+            "replayed": 5539,
+            "passed": 4608,
+            "score": 541.3021,
+            "best_sampled": 541.3021,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1926,
+            "replayed": 5926,
+            "passed": 4272,
+            "score": 645.6353,
+            "best_sampled": 645.6353,
+            "fraction_of_best_sampled_score": 1.0
+          }
+        ],
+        "settings": {
+          "workers": 24,
+          "recombination_seed": 71509,
+          "recombinations": 4000
+        },
+        "changes": [
+          {
+            "stage": 2,
+            "removed": [
+              "34233"
+            ],
+            "added": [
+              "20024"
+            ]
+          },
+          {
+            "stage": 3,
+            "removed": [
+              "35173"
+            ],
+            "added": [
+              "20024"
+            ]
+          }
+        ]
+      },
+      "campaign_timing": {
+        "before_challenge": [
+          {
+            "stages": [
+              {
+                "structural": 2100,
+                "complete": true,
+                "simulated": 529,
+                "passed": 235,
+                "selected": 184.628,
+                "best": 184.628,
+                "before": 184.628,
+                "removed": [],
+                "added": []
+              },
+              {
+                "structural": 42582,
+                "complete": true,
+                "simulated": 760,
+                "passed": 43,
+                "selected": 177.1384,
+                "best": 177.1384,
+                "before": 177.1384,
+                "removed": [],
+                "added": []
+              },
+              {
+                "structural": 920,
+                "complete": true,
+                "simulated": 5,
+                "passed": 2,
+                "selected": 103.6763,
+                "best": 103.6763,
+                "before": 103.6763,
+                "removed": [],
+                "added": []
+              },
+              {
+                "structural": 2599,
+                "complete": true,
+                "simulated": 61,
+                "passed": 54,
+                "selected": 89.166,
+                "best": 89.166,
+                "before": 87.7999,
+                "removed": [
+                  "12611",
+                  "144",
+                  "14658",
+                  "26598",
+                  "61246",
+                  "64213"
+                ],
+                "added": [
+                  "12761",
+                  "17367",
+                  "20024",
+                  "32683",
+                  "40068",
+                  "630"
+                ]
+              },
+              {
+                "structural": 786,
+                "complete": true,
+                "simulated": 786,
+                "passed": 201,
+                "selected": 84.1497,
+                "best": 84.3811,
+                "before": 84.1497,
+                "removed": [],
+                "added": []
+              }
+            ],
+            "feasible_paths": 10008632,
+            "score": 638.7583999999999
+          },
+          {
+            "stages": [
+              {
+                "structural": 2100,
+                "complete": true,
+                "simulated": 0,
+                "passed": 235,
+                "selected": 184.628,
+                "best": 184.628,
+                "before": 184.628,
+                "removed": [],
+                "added": []
+              },
+              {
+                "structural": 42582,
+                "complete": true,
+                "simulated": 0,
+                "passed": 43,
+                "selected": 177.1384,
+                "best": 177.1384,
+                "before": 177.1384,
+                "removed": [],
+                "added": []
+              },
+              {
+                "structural": 7093,
+                "complete": true,
+                "simulated": 45,
+                "passed": 23,
+                "selected": 103.6763,
+                "best": 103.6763,
+                "before": 103.6763,
+                "removed": [],
+                "added": []
+              },
+              {
+                "structural": 2599,
+                "complete": true,
+                "simulated": 0,
+                "passed": 54,
+                "selected": 89.166,
+                "best": 89.166,
+                "before": 89.166,
+                "removed": [],
+                "added": []
+              },
+              {
+                "structural": 110,
+                "complete": true,
+                "simulated": 6,
+                "passed": 9,
+                "selected": 84.1497,
+                "best": 84.1497,
+                "before": 84.1497,
+                "removed": [],
+                "added": []
+              }
+            ],
+            "feasible_paths": 9246101,
+            "score": 638.7583999999999
+          }
+        ],
+        "after_challenge": [
+          {
+            "stages": [
+              {
+                "structural": 5135,
+                "complete": true,
+                "simulated": 1305,
+                "passed": 580,
+                "selected": 184.628,
+                "best": 184.628,
+                "before": 184.628,
+                "removed": [],
+                "added": []
+              },
+              {
+                "structural": 60000,
+                "complete": false,
+                "simulated": 1155,
+                "passed": 76,
+                "selected": 177.4036,
+                "best": 177.4036,
+                "before": 177.4036,
+                "removed": [],
+                "added": []
+              },
+              {
+                "structural": 7093,
+                "complete": true,
+                "simulated": 47,
+                "passed": 19,
+                "selected": 103.6526,
+                "best": 103.6526,
+                "before": 103.6526,
+                "removed": [],
+                "added": []
+              },
+              {
+                "structural": 1942,
+                "complete": true,
+                "simulated": 49,
+                "passed": 43,
+                "selected": 89.166,
+                "best": 89.166,
+                "before": 89.166,
+                "removed": [],
+                "added": []
+              },
+              {
+                "structural": 110,
+                "complete": true,
+                "simulated": 15,
+                "passed": 9,
+                "selected": 84.1497,
+                "best": 84.1497,
+                "before": 84.1497,
+                "removed": [],
+                "added": []
+              }
+            ],
+            "feasible_paths": 13131809,
+            "score": 638.9999
+          }
+        ]
+      },
+      "prior_candidate_challenge": {
+        "max_replacements": 1,
+        "new_simulations": 37245,
+        "sampled_recombinations": 26700,
+        "recombination_limit_per_stage": 3800,
+        "endgame_objective": "detailed simulator score with pool, EHP, sustain and Herald checks",
+        "fixed": "gear, gems, sockets, keystones, attribute passives, ascendancy",
+        "feasible_paths": 10845854792827470,
         "score": 2567.6831,
         "stages": [
           {
@@ -35072,85 +36047,176 @@
           },
           {
             "structural": 172,
-            "replayed": 1565,
-            "passed": 1335,
+            "replayed": 2134,
+            "passed": 1816,
             "score": 177.1384,
             "best_sampled": 177.4036,
             "fraction_of_best_sampled_score": 0.9985051036168374
           },
           {
             "structural": 475,
-            "replayed": 1875,
-            "passed": 1330,
+            "replayed": 2681,
+            "passed": 1806,
             "score": 103.6763,
             "best_sampled": 104.3105,
             "fraction_of_best_sampled_score": 0.9939200751602187
           },
           {
             "structural": 693,
-            "replayed": 2093,
-            "passed": 1388,
+            "replayed": 2345,
+            "passed": 1554,
             "score": 87.7999,
             "best_sampled": 89.0283,
             "fraction_of_best_sampled_score": 0.986202140218335
           },
           {
             "structural": 1218,
-            "replayed": 2618,
-            "passed": 2105,
+            "replayed": 3395,
+            "passed": 2713,
             "score": 84.1497,
             "best_sampled": 86.6259,
             "fraction_of_best_sampled_score": 0.9714150156015694
           },
           {
             "structural": 1410,
-            "replayed": 2810,
-            "passed": 1833,
+            "replayed": 5210,
+            "passed": 4002,
             "score": 74.0243,
             "best_sampled": 76.4015,
             "fraction_of_best_sampled_score": 0.9688854276421274
           },
           {
             "structural": 1395,
-            "replayed": 2795,
-            "passed": 1640,
+            "replayed": 5195,
+            "passed": 3806,
             "score": 268.5519,
             "best_sampled": 268.5519,
             "fraction_of_best_sampled_score": 1.0
           },
           {
             "structural": 1702,
-            "replayed": 3102,
-            "passed": 2409,
+            "replayed": 5179,
+            "passed": 3855,
             "score": 400.7772,
             "best_sampled": 403.5013,
             "fraction_of_best_sampled_score": 0.9932488445514301
           },
           {
             "structural": 1539,
-            "replayed": 2939,
-            "passed": 2303,
+            "replayed": 5339,
+            "passed": 4381,
             "score": 541.3021,
             "best_sampled": 541.3021,
             "fraction_of_best_sampled_score": 1.0
           },
           {
             "structural": 1926,
-            "replayed": 3326,
-            "passed": 1984,
+            "replayed": 5726,
+            "passed": 4110,
             "score": 645.6353,
             "best_sampled": 645.6353,
             "fraction_of_best_sampled_score": 1.0
           }
         ],
         "settings": {
-          "workers": 20,
-          "recombinations": 1400,
-          "seed": 415630
+          "workers": 32,
+          "recombinations": 3800
         },
         "changes": [],
-        "method": "Single-node replacements plus sampled recombinations of two to seven feasible exchanges. Dynamic programming over compatible paths. Score ratios refer to the sampled composite score only. No global upper bound.",
-        "recombination_limit_per_stage": 1400
+        "method": "Single-node replacements plus sampled recombinations of two to seven feasible exchanges. Dynamic programming over compatible paths. Score ratios refer to the sampled composite score only. No global upper bound."
+      },
+      "exported_replay": {
+        "max_replacements": 0,
+        "new_simulations": 10,
+        "sampled_recombinations": 0,
+        "recombination_limit_per_stage": 0,
+        "recombination_seed": 415630,
+        "endgame_objective": "detailed simulator score with pool, EHP, sustain and Herald checks",
+        "fixed": "gear, gems, sockets, keystones, attribute passives, ascendancy",
+        "feasible_paths": 1,
+        "score": 2569.2907,
+        "stages": [
+          {
+            "structural": 1,
+            "replayed": 1,
+            "passed": 1,
+            "score": 184.628,
+            "best_sampled": 184.628,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1,
+            "replayed": 1,
+            "passed": 1,
+            "score": 177.4036,
+            "best_sampled": 177.4036,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1,
+            "replayed": 1,
+            "passed": 1,
+            "score": 103.6526,
+            "best_sampled": 103.6526,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1,
+            "replayed": 1,
+            "passed": 1,
+            "score": 89.166,
+            "best_sampled": 89.166,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1,
+            "replayed": 1,
+            "passed": 1,
+            "score": 84.1497,
+            "best_sampled": 84.1497,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1,
+            "replayed": 1,
+            "passed": 1,
+            "score": 74.0243,
+            "best_sampled": 74.0243,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1,
+            "replayed": 1,
+            "passed": 1,
+            "score": 268.5519,
+            "best_sampled": 268.5519,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1,
+            "replayed": 1,
+            "passed": 1,
+            "score": 400.7772,
+            "best_sampled": 400.7772,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1,
+            "replayed": 1,
+            "passed": 1,
+            "score": 541.3021,
+            "best_sampled": 541.3021,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1,
+            "replayed": 1,
+            "passed": 1,
+            "score": 645.6353,
+            "best_sampled": 645.6353,
+            "fraction_of_best_sampled_score": 1.0
+          }
+        ]
       }
     },
     "campaign_evidence": {
@@ -35747,15 +36813,15 @@
         "winner": {
           "stage": 2,
           "level": 28,
-          "score": 177.1384,
-          "boss_dps": 3906,
+          "score": 177.4036,
+          "boss_dps": 3939,
           "clear_skill_mode": "blade_of_night",
-          "clear_dps": 658,
-          "clear_time_6packs_s": 23.27,
+          "clear_dps": 651,
+          "clear_time_6packs_s": 23.49,
           "clear_earned_grasps": 30,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 1184,
-          "clear_tough_pack_time_s": 29.28,
+          "clear_tough_pack_dps": 1157,
+          "clear_tough_pack_time_s": 29.97,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
           "pool": 835,
@@ -35765,19 +36831,19 @@
           "mana": 328,
           "sa_cost": 10.0,
           "bon_cost": 14.0,
-          "mana_rec_s": 26.7,
-          "mana_spend_s": 26.2,
+          "mana_rec_s": 26.1,
+          "mana_spend_s": 25.3,
           "boss_leech_mps": 0.0,
           "clear_leech_mps": 0.0,
-          "boss_flask_uses": 1,
+          "boss_flask_uses": 2,
           "oom_events": 0,
           "boss_oom_events": 0,
           "clear_oom_events": 0,
-          "sustain_ratio": 1.018,
+          "sustain_ratio": 1.032,
           "sustain_ok": true,
           "paid_casts": {
             "shroud": 14,
-            "shadow_assault": 302,
+            "shadow_assault": 291,
             "shroud_clear": 6,
             "blade_of_night_clear": 6
           },
@@ -35825,9 +36891,9 @@
             "boss_flask_finite_uses": 7,
             "boss_flask_base": "Giant Mana Flask",
             "boss_mon_ele_res": 0.15,
-            "whispers_use_time_s": 0.69,
-            "eclipse_cast_time_s": 0.551,
-            "shroud_cast_time_boss_s": 0.572,
+            "whispers_use_time_s": 0.721,
+            "eclipse_cast_time_s": 0.573,
+            "shroud_cast_time_boss_s": 0.596,
             "shroud_second_wind2": false,
             "clear_packs": 6,
             "clear_pack_size": 5,
@@ -35842,38 +36908,38 @@
               "close_0m": {
                 "entry_dist_m": 0.0,
                 "measured_dash_m": 0.0,
-                "clear_dps": 658,
-                "clear_time_6packs_s": 23.27,
+                "clear_dps": 651,
+                "clear_time_6packs_s": 23.49,
                 "momentum_procs": 0,
                 "packs_failed": 0
               },
               "spaced_3_2m": {
                 "entry_dist_m": 3.2,
                 "measured_dash_m": 2.8,
-                "clear_dps": 658,
-                "clear_time_6packs_s": 23.27,
+                "clear_dps": 651,
+                "clear_time_6packs_s": 23.49,
                 "momentum_procs": 0,
                 "packs_failed": 0
               }
             },
             "shroud_reset_sensitivity": {
               "break_on_use": {
-                "clear_dps": 658,
-                "clear_time_6packs_s": 23.27,
+                "clear_dps": 651,
+                "clear_time_6packs_s": 23.49,
                 "shroud_casts": 6,
                 "shroud_resets": 6,
                 "packs_failed": 0
               },
               "non_ambush_only": {
-                "clear_dps": 671,
-                "clear_time_6packs_s": 22.81,
+                "clear_dps": 665,
+                "clear_time_6packs_s": 23.01,
                 "shroud_casts": 3,
                 "shroud_resets": 3,
                 "packs_failed": 0
               },
               "never": {
-                "clear_dps": 675,
-                "clear_time_6packs_s": 22.66,
+                "clear_dps": 670,
+                "clear_time_6packs_s": 22.85,
                 "shroud_casts": 2,
                 "shroud_resets": 0,
                 "packs_failed": 0
@@ -35883,8 +36949,8 @@
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
           },
-          "boss_dps_25s": 3873,
-          "boss_dps_120s": 3887,
+          "boss_dps_25s": 3908,
+          "boss_dps_120s": 3945,
           "prebuilt_100_glory_boss_dps": null,
           "prebuilt_100_glory_120s_oom": 0,
           "steady_no_flask_sustain_ok": true,
@@ -35957,7 +37023,7 @@
           "whispers_cost": 0.0,
           "eclipse_cost": 0.0,
           "boss_oom_60s": 0,
-          "boss_min_mana_pct": 70.0,
+          "boss_min_mana_pct": 69.9,
           "clear_min_mana_pct": 95.7,
           "jewels": 0,
           "attrs": {
@@ -35979,6 +37045,7 @@
             "14725",
             "15975",
             "17088",
+            "20024",
             "21336",
             "25971",
             "27910",
@@ -35986,7 +37053,6 @@
             "31888",
             "33866",
             "34168",
-            "34233",
             "36931",
             "37250",
             "37691",
@@ -36446,7 +37512,7 @@
           "qualified_ice": 0,
           "weapon": "Engraved Knife",
           "style": "phys",
-          "score": 177.1384,
+          "score": 177.4036,
           "herald": "none",
           "supports": [
             "Cold Attunement",
@@ -36459,8 +37525,8 @@
         "winner": {
           "stage": 3,
           "level": 44,
-          "score": 103.6763,
-          "boss_dps": 7996,
+          "score": 103.6526,
+          "boss_dps": 7991,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 1938,
           "clear_time_6packs_s": 26.4,
@@ -36598,8 +37664,8 @@
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
           },
-          "boss_dps_25s": 7945,
-          "boss_dps_120s": 8013,
+          "boss_dps_25s": 7941,
+          "boss_dps_120s": 8008,
           "prebuilt_100_glory_boss_dps": null,
           "prebuilt_100_glory_120s_oom": 0,
           "steady_no_flask_sustain_ok": true,
@@ -36698,6 +37764,7 @@
             "15975",
             "16387",
             "17088",
+            "20024",
             "21336",
             "22359",
             "24958",
@@ -36712,7 +37779,6 @@
             "33866",
             "34168",
             "34233",
-            "35173",
             "36931",
             "37250",
             "37691",
@@ -37093,11 +38159,11 @@
         "limitations": "Strictly 0-respec Acts 1->6 anchored inside Early pathing + completed travel in every Act; self-found EV/ES armour bases fixed per Act while weapon base/style, amulet base, accessory profile, Spirit bar, ascendancy, SA supports, and Act 2-6 1-mod jewels are co-optimized and strictly sustain-gated.",
         "clear_link_search": {
           "replayed": 1705,
-          "passed_on_input_map": 112,
+          "passed_on_input_map": 99,
           "qualified_ice": 0,
           "weapon": "Bloodletting Dagger",
           "style": "phys",
-          "score": 103.6763,
+          "score": 103.6526,
           "herald": "ash",
           "supports": [
             "Cold Attunement",
@@ -37110,25 +38176,25 @@
         "winner": {
           "stage": 4,
           "level": 54,
-          "score": 87.7999,
-          "boss_dps": 15741,
+          "score": 89.166,
+          "boss_dps": 16277,
           "clear_skill_mode": "blade_of_night",
           "clear_dps": 4761,
           "clear_time_6packs_s": 20.84,
           "clear_earned_grasps": 30,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 7317,
-          "clear_tough_pack_time_s": 30.73,
+          "clear_tough_pack_dps": 7148,
+          "clear_tough_pack_time_s": 31.46,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
-          "pool": 1588,
+          "pool": 1644,
           "life": 1173,
-          "es": 415,
-          "evasion": 1499,
-          "mana": 566,
+          "es": 471,
+          "evasion": 1702,
+          "mana": 546,
           "sa_cost": 19.0,
           "bon_cost": 26.0,
-          "mana_rec_s": 62.3,
+          "mana_rec_s": 60.1,
           "mana_spend_s": 52.6,
           "boss_leech_mps": 0.0,
           "clear_leech_mps": 0.0,
@@ -37136,7 +38202,7 @@
           "oom_events": 0,
           "boss_oom_events": 0,
           "clear_oom_events": 0,
-          "sustain_ratio": 1.183,
+          "sustain_ratio": 1.142,
           "sustain_ok": true,
           "paid_casts": {
             "shroud": 13,
@@ -37236,15 +38302,15 @@
                 "packs_failed": 0
               },
               "non_ambush_only": {
-                "clear_dps": 4311,
-                "clear_time_6packs_s": 23.01,
+                "clear_dps": 4530,
+                "clear_time_6packs_s": 21.9,
                 "shroud_casts": 3,
                 "shroud_resets": 3,
                 "packs_failed": 0
               },
               "never": {
-                "clear_dps": 4179,
-                "clear_time_6packs_s": 23.74,
+                "clear_dps": 4458,
+                "clear_time_6packs_s": 22.25,
                 "shroud_casts": 2,
                 "shroud_resets": 0,
                 "packs_failed": 0
@@ -37254,9 +38320,9 @@
             "armour_tier_assumption": "act_appropriate_self_found_ev_es_rare",
             "shade_dash_rule": "Priority-1 exact: every Final Strike spawns an SA-sourced Shade (6.0s dur, 40% less w/ Overabundance II; Shroud-sourced Shades stay full 6.0s; paused during Eclipse, capped at shades_lim) and repeats ready Shades hitting separately with BOTH weapons (2 hits per Shade Dash)"
           },
-          "boss_dps_25s": 15174,
-          "boss_dps_120s": 16007,
-          "prebuilt_100_glory_boss_dps": 16724,
+          "boss_dps_25s": 15690,
+          "boss_dps_120s": 16547,
+          "prebuilt_100_glory_boss_dps": 17279,
           "prebuilt_100_glory_120s_oom": 0,
           "steady_no_flask_sustain_ok": true,
           "steady_no_flask_oom": 0,
@@ -37323,24 +38389,24 @@
               "packs_failed": 0
             }
           },
-          "ev_chance_pct": 33.0,
+          "ev_chance_pct": 35.0,
           "shroud_cost": 8.0,
           "whispers_cost": 0.0,
           "eclipse_cost": 34.0,
           "boss_oom_60s": 0,
-          "boss_min_mana_pct": 94.0,
-          "clear_min_mana_pct": 95.4,
+          "boss_min_mana_pct": 93.8,
+          "clear_min_mana_pct": 95.2,
           "jewels": 0,
           "attrs": {
             "str": 37,
             "dex": 82,
-            "int": 66,
+            "int": 56,
             "req_s": 35,
             "req_d": 82,
             "req_i": 51
           },
           "nodes": [
-            "144",
+            "630",
             "1420",
             "1599",
             "4157",
@@ -37351,18 +38417,18 @@
             "10364",
             "11604",
             "12253",
-            "12611",
+            "12761",
             "13419",
-            "14658",
             "14725",
             "15975",
             "16387",
             "17088",
+            "17367",
+            "20024",
             "21336",
             "22359",
             "24958",
             "25971",
-            "26598",
             "27910",
             "29408",
             "31286",
@@ -37371,6 +38437,7 @@
             "31888",
             "31950",
             "32183",
+            "32683",
             "33463",
             "33866",
             "34168",
@@ -37382,6 +38449,7 @@
             "37691",
             "38676",
             "39881",
+            "40068",
             "41017",
             "41877",
             "42750",
@@ -37404,10 +38472,8 @@
             "58329",
             "60692",
             "61196",
-            "61246",
             "62984",
             "63084",
-            "64213",
             "64462"
           ],
           "clear_herald_packs": 6,
@@ -37430,12 +38496,12 @@
             "thunder_bolts": 0
           },
           "tough_pack_herald_events": {
-            "shatters": 28,
+            "shatters": 26,
             "white_shatters": 16,
-            "magic_shatters": 8,
+            "magic_shatters": 6,
             "packs_with_non_rare_shatter": 4,
-            "damaging_ice_explosions": 24,
-            "ice_hits": 48,
+            "damaging_ice_explosions": 22,
+            "ice_hits": 46,
             "ash_overkills": 0,
             "damaging_ash_explosions": 0,
             "ash_hits": 0,
@@ -37449,61 +38515,61 @@
               "normal_hp": 3307.0,
               "normal_poise": 5697.0,
               "cold_share": 1.0,
-              "buildup_multiplier": 2.3,
-              "cold_required": 1179.5,
-              "required_cold_share_without_overkill": 0.356669,
-              "buildup_at_lethal_damage": 2.8037230121116377,
+              "buildup_multiplier": 2.35,
+              "cold_required": 1154.41,
+              "required_cold_share_without_overkill": 0.34908,
+              "buildup_at_lethal_damage": 2.8646735123749343,
               "cold_per_hand": {
-                "noncrit_min": 317.49,
-                "noncrit_mean": 456.64,
-                "noncrit_max": 595.78,
-                "crit_min": 825.47,
-                "crit_mean": 1187.26,
-                "crit_max": 1549.04
+                "noncrit_min": 305.58,
+                "noncrit_mean": 439.51,
+                "noncrit_max": 573.43,
+                "crit_min": 886.18,
+                "crit_mean": 1274.57,
+                "crit_max": 1662.96
               },
               "buildup_per_hand_at_double_threshold": {
-                "noncrit_min": 0.134586,
-                "noncrit_mean": 0.193572,
-                "noncrit_max": 0.252557,
-                "crit_min": 0.349924,
-                "crit_mean": 0.503286,
-                "crit_max": 0.656648
+                "noncrit_min": 0.132353,
+                "noncrit_mean": 0.19036,
+                "noncrit_max": 0.248367,
+                "crit_min": 0.383825,
+                "crit_mean": 0.552044,
+                "crit_max": 0.720264
               }
             },
             "normal": {
               "normal_hp": 3307.0,
               "normal_poise": 5697.0,
-              "cold_share": 0.608764,
-              "buildup_multiplier": 1.3,
-              "cold_required": 2086.81,
-              "required_cold_share_without_overkill": 0.631029,
-              "buildup_at_lethal_damage": 0.9647163923185992,
+              "cold_share": 0.60397,
+              "buildup_multiplier": 1.35,
+              "cold_required": 2009.52,
+              "required_cold_share_without_overkill": 0.607658,
+              "buildup_at_lethal_damage": 0.9939318579128139,
               "cold_per_hand": {
-                "noncrit_min": 281.7,
-                "noncrit_mean": 394.55,
-                "noncrit_max": 507.4,
-                "crit_min": 732.41,
-                "crit_mean": 1025.82,
-                "crit_max": 1319.23
+                "noncrit_min": 277.99,
+                "noncrit_mean": 389.97,
+                "noncrit_max": 501.94,
+                "crit_min": 806.17,
+                "crit_mean": 1130.9,
+                "crit_max": 1455.64
               },
               "buildup_per_hand_at_double_threshold": {
-                "noncrit_min": 0.067494,
-                "noncrit_mean": 0.094533,
-                "noncrit_max": 0.121572,
-                "crit_min": 0.175485,
-                "crit_mean": 0.245787,
-                "crit_max": 0.316088
+                "noncrit_min": 0.069168,
+                "noncrit_mean": 0.09703,
+                "noncrit_max": 0.124891,
+                "crit_min": 0.200588,
+                "crit_mean": 0.281386,
+                "crit_max": 0.362185
               }
             }
           },
           "freeze_stress": {
             "hp1_threshold1": {
-              "shatters": 28,
+              "shatters": 26,
               "white_shatters": 16,
-              "magic_shatters": 8,
+              "magic_shatters": 6,
               "packs_with_non_rare_shatter": 4,
-              "damaging_ice_explosions": 24,
-              "ice_hits": 48,
+              "damaging_ice_explosions": 22,
+              "ice_hits": 46,
               "ash_overkills": 0,
               "damaging_ash_explosions": 0,
               "ash_hits": 0,
@@ -38000,11 +39066,11 @@
         "limitations": "Strictly 0-respec Acts 1->6 anchored inside Early pathing + completed travel in every Act; self-found EV/ES armour bases fixed per Act while weapon base/style, amulet base, accessory profile, Spirit bar, ascendancy, SA supports, and Act 2-6 1-mod jewels are co-optimized and strictly sustain-gated.",
         "clear_link_search": {
           "replayed": 7436,
-          "passed_on_input_map": 504,
-          "qualified_ice": 6,
+          "passed_on_input_map": 167,
+          "qualified_ice": 7,
           "weapon": "Moon Dagger",
           "style": "phys",
-          "score": 87.7999,
+          "score": 89.166,
           "herald": "ice",
           "supports": [
             "Cold Attunement",
@@ -40530,12 +41596,12 @@
             "strategy": "compact_connected",
             "finalized_ok": true,
             "failure_reason": null,
-            "total_act1_to_act6_score": 711.4166,
+            "total_act1_to_act6_score": 713.0242,
             "per_act_scores": {
               "act_1": 184.628,
-              "act_2": 177.1384,
-              "act_3": 103.6763,
-              "act_4": 87.7999,
+              "act_2": 177.4036,
+              "act_3": 103.6526,
+              "act_4": 89.166,
               "act_5": 84.1497,
               "act_6": 74.0243
             },
@@ -40693,16 +41759,16 @@
             "Rapid Attacks I",
             "Elemental Armament II"
           ],
-          "optimized_score": 177.1384,
-          "optimized_boss_dps": 3906,
-          "optimized_clear_dps": 658,
+          "optimized_score": 177.4036,
+          "optimized_boss_dps": 3939,
+          "optimized_clear_dps": 651,
           "optimized_pool": 835,
           "optimized_sa_supports": [
             "Cold Attunement",
             "Elemental Armament II",
             "Rapid Attacks I"
           ],
-          "score_delta": 41.4586
+          "score_delta": 41.7238
         },
         "act_3": {
           "incumbent_replayed_score": 89.0193,
@@ -40715,8 +41781,8 @@
             "Rapid Attacks I",
             "Elemental Armament II"
           ],
-          "optimized_score": 103.6763,
-          "optimized_boss_dps": 7996,
+          "optimized_score": 103.6526,
+          "optimized_boss_dps": 7991,
           "optimized_clear_dps": 1938,
           "optimized_pool": 1244,
           "optimized_sa_supports": [
@@ -40724,7 +41790,7 @@
             "Rapid Attacks I",
             "Chaos Attunement"
           ],
-          "score_delta": 14.657
+          "score_delta": 14.6333
         },
         "act_4": {
           "incumbent_replayed_score": 87.6146,
@@ -40738,17 +41804,17 @@
             "Execute II",
             "Overabundance II"
           ],
-          "optimized_score": 87.7999,
-          "optimized_boss_dps": 15741,
+          "optimized_score": 89.166,
+          "optimized_boss_dps": 16277,
           "optimized_clear_dps": 4761,
-          "optimized_pool": 1588,
+          "optimized_pool": 1644,
           "optimized_sa_supports": [
             "Chaos Attunement",
             "Cold Attunement",
             "Execute II",
             "Overabundance II"
           ],
-          "score_delta": 0.1853
+          "score_delta": 1.5514
         },
         "act_5": {
           "incumbent_replayed_score": 84.2006,
@@ -40947,7 +42013,7 @@
     }
   },
   "pob_ehp_verification": {
-    "gameplay_sha256": "452360832f46003d7ca73fbebbf2b541cb0a6d3613e2236dd144976788dbd791",
+    "gameplay_sha256": "81af089a47e09914b3d3689849298437919eea2e28756dd057b3ab2ea4447ee1",
     "pob2_version": "0.26.0",
     "ehp_unlucky_worst_of": 1,
     "enemy_profile": "Pinnacle",

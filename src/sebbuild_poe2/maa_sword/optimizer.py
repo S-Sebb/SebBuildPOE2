@@ -10415,6 +10415,10 @@ def _eval_endgame_passive_candidate(payload: dict, *, tier: str, ehp_tie_weight:
         "clear_dps": int(cl["clear_dps"]),
         "life": float(e["defenses"]["life"]),
         "ehp": round(ehp, 2),
+        # Search estimate only. Preserve the modeled mitigation while accounting
+        # for Strength and life that can disappear on the mapping weapon set.
+        # Both sets still require independent live measurements on export.
+        "mapping_ehp_est": ehp * cl["clear_life"] / max(1.0, e["defenses"]["life"]),
         "spin_ms": round(float(cl.get("clear_cyc_ms_pct", 0.0)), 2),
         "clear_margin": round(float(cl.get("clear_rec_s", 0.0)) - float(cl.get("clear_cost_s", 0.0)), 2),
     }
@@ -11201,6 +11205,7 @@ def main() -> None:
     pack = {tier: synced[key] for tier, key in zip(passive_search.TIERS, "EMLC")}
     pack["campaign_stages"] = camp_res
     joint = passive_search.polish_progression(pack, workers=max_workers)
+    timing = passive_search.retime_campaign(pack, workers=max_workers)
     synced = passive_search.replay_progression(pack)
     res_early, res_mid, res_late, res_chase = synced["E"], synced["M"], synced["L"], synced["C"]
 
@@ -11371,6 +11376,7 @@ def main() -> None:
         "search_meta": {
             "version": build_ver,
             "joint_progression": joint,
+            "campaign_timing": timing,
             "objective_weights": dict(MAA_OBJECTIVE_WEIGHTS),
             "max_workers": max_workers,
             "elapsed_seconds": round(time.time() - t0, 1),

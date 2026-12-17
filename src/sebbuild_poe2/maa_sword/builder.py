@@ -809,6 +809,64 @@ def _plan_campaign_weapon_sets(
     return ws1_by_stage, ws2_by_stage
 
 
+def optimize_campaign_mapping(trees, acts, early, tg, ws1, ws2, maps, lesson):
+    """Maximize mapping damage and speed over nested, legal set I branches.
+
+    Keep the set II route, point count, socket plan and travel attributes
+    fixed. Bound the search on unusually large branches and report truncation.
+    """
+    from sebbuild_poe2.maa_sword import campaign_opt as co
+
+    pool = set(early["weapon_set_1_nodes"])
+    if not pool or any(v4r._is_attr_node(n, tg.eff_nodes) or tg.eff_nodes[n].get("isJewelSocket") for n in pool):
+        return
+    layers, scores, evidence = [], [], []
+    for stage in range(2, 7):
+        row = acts[stage]
+        shared = set(trees[stage]) - set(ws2[stage])
+        spec = co.CAMPAIGN_STAGE_SPECS[stage]
+        choices, values = [], []
+        checked = 0
+        complete = True
+        for nodes in TOH.connected_allocations(
+            DUELIST_ROOT, tg.adj, shared | set(ws1[stage]), shared | pool, required=shared
+        ):
+            if checked >= 1500:
+                complete = False
+                break
+            checked += 1
+            branch = nodes - shared
+            if (
+                branch & set(trees[stage])
+                or not v4r.audit_attribute_node_hygiene(nodes, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean
+            ):
+                continue
+            trial = co.evaluate_campaign_act(
+                stage,
+                sorted(nodes, key=int),
+                row["weapon_base"],
+                row["gear_profile"],
+                row["skill_setup"],
+                row["asc_nodes"],
+                travel_map_override={n: maps[stage][n] for n in nodes if n in maps[stage]},
+                jewel_loadout=build_campaign_jewels(stage, trees[stage]),
+                karui_lesson=lesson,
+                _mapping_only=True,
+            )
+            if trial["legal"]:
+                choices.append(branch)
+                values.append(spec["w_clear"] * math.log(max(1, trial["clear"])) + spec["w_ms"] * 0.015 * trial["spin"])
+        layers.append(choices)
+        scores.append(values)
+        evidence.append({"checked": checked, "complete": complete, "passed": len(values)})
+    path = TOH.best_progression(scores, lambda k, a, b: layers[k - 1][a] <= layers[k][b])
+    for stage, idx in enumerate(path.indices, 2):
+        ws1[stage] = sorted(layers[stage - 2][idx], key=int)
+        acts[stage]["mapping_search"] = dict(
+            evidence[stage - 2], ws1=ws1[stage], ws2=ws2[stage], feasible_paths=path.feasible_paths
+        )
+
+
 def plan_per_stage_travel_maps(
     stage_inputs: list[tuple[int, list[str], int, int, int, float, float, float]],
     *,
@@ -4255,6 +4313,10 @@ def sync_endgame_with_monotonic_travel(
     if camp_acts_meta and camp_items_map:
         from sebbuild_poe2.maa_sword import campaign_opt as CO
 
+        if all(camp_acts_meta.get(i, {}).get("skill_setup") for i in range(1, 7)):
+            optimize_campaign_mapping(
+                camp_trees, camp_acts_meta, E_raw, tg, ws1_by_stage, ws2_by_stage, travel_maps_by_stage, eff_karui
+            )
         for act_i in range(1, 7):
             act_d = camp_acts_meta.get(act_i)
             if not (
@@ -4287,6 +4349,9 @@ def sync_endgame_with_monotonic_travel(
             tmap_act = {
                 n: travel_maps_by_stage[act_i][n] for n in travel_maps_by_stage[act_i] if n in set(camp_trees[act_i])
             }
+            clear_nodes = sorted(
+                (set(camp_trees[act_i]) - set(ws2_by_stage.get(act_i, ()))) | set(ws1_by_stage.get(act_i, ())), key=int
+            )
             re_ev = CO.evaluate_campaign_act(
                 act_i,
                 camp_trees[act_i],
@@ -4295,6 +4360,7 @@ def sync_endgame_with_monotonic_travel(
                 sk_cand,
                 list(act_d.get("asc_nodes") or ()),
                 travel_map_override=tmap_act,
+                clear_nodes=clear_nodes,
                 jewel_loadout=c_jwls,
                 karui_lesson=eff_karui,
             )
@@ -4315,6 +4381,7 @@ def sync_endgame_with_monotonic_travel(
                     sk_cand,
                     list(act_d.get("asc_nodes") or ()),
                     travel_map_override=tmap_act,
+                    clear_nodes=clear_nodes,
                     jewel_loadout=c_jwls,
                     karui_lesson=eff_karui,
                 )
@@ -4350,6 +4417,7 @@ def sync_endgame_with_monotonic_travel(
                     sk_cand,
                     list(act_d.get("asc_nodes") or ()),
                     travel_map_override=tmap_act,
+                    clear_nodes=clear_nodes,
                     jewel_loadout=c_jwls,
                     karui_lesson=eff_karui,
                 )
@@ -4392,6 +4460,7 @@ def sync_endgame_with_monotonic_travel(
                     skc_s,
                     list(act_d.get("asc_nodes") or ()),
                     travel_map_override=tmap_act,
+                    clear_nodes=clear_nodes,
                     jewel_loadout=c_jwls,
                     karui_lesson=eff_karui,
                 )
@@ -5370,6 +5439,7 @@ def main() -> None:
                     for _fk in (
                         "travel_allocs",
                         "metrics",
+                        "mapping_search",
                         "evaluated_weapons",
                         "evaluated_gear_profiles",
                         "evaluated_skills",

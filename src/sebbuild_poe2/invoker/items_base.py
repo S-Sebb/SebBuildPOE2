@@ -414,6 +414,23 @@ def _dagger_specs(
     return w_base, pairs, specs
 
 
+def split_ring_profile(profile: str) -> tuple[str, str]:
+    """Separate the ring mana suffix from the rest of the equipment preset."""
+    base, _, rings = profile.partition("+")
+    if rings not in ("", "regen", "leech", "double_leech", "glove_leech"):
+        raise ValueError(f"Unknown ring suffix choice {rings!r}")
+    return base, rings
+
+
+def ring_mana_suffix(tier: str, leech: bool) -> tuple[str, tuple[float]]:
+    # mods_json/Rings.json: ManaLeech ilvl 21 (5–5.9%) or 38 (6–6.9%).
+    if tier == "early":
+        return ("of the Parched", (5.5,)) if leech else ("of Euphoria", (58.0,))
+    if leech:
+        return "of the Arid", ({"mid": 6.5, "late": 6.6, "chase": 6.7}[tier],)
+    return "of Nirvana", ({"mid": 62.0, "late": 64.0, "chase": 67.0}[tier],)
+
+
 VALID_GEAR_SUFFIX_PROFILES: tuple[str, ...] = (
     "int_body",
     "balanced",
@@ -460,7 +477,7 @@ def build_dagger_loadout(
     norm_tier = "early" if (early_lv75 or tier == "early") else tier.strip().lower()
     if norm_tier not in rp.TIERS:
         raise ValueError(f"Unknown Invoker tier {tier!r}; expected one of {rp.TIERS}")
-    gprof = (gear_suffix_profile or "balanced").strip().lower()
+    gprof, rings = split_ring_profile((gear_suffix_profile or "balanced").strip().lower())
     if gprof not in VALID_GEAR_SUFFIX_PROFILES:
         raise ValueError(f"Unknown gear_suffix_profile {gear_suffix_profile!r}")
     rprof = (rune_profile or "default").strip().lower()
@@ -695,7 +712,7 @@ def build_dagger_loadout(
 
     # 4. Gloves: Furtive Wraps (Early) or Secured Wraps (Mid/Late/Chase)
     g_base = "Furtive Wraps" if is_early else "Secured Wraps"
-    _gloves_mana_leech = gprof in ("mana_leech_gloves", "dual_leech_regen")
+    _gloves_mana_leech = rings == "glove_leech" or gprof in ("mana_leech_gloves", "dual_leech_regen")
     if is_early:
         gl_s3 = ("of the Arid", (6.4,)) if _gloves_mana_leech else ("of Disaster", (22.0,))
         glove_specs = [
@@ -936,11 +953,11 @@ def build_dagger_loadout(
             ("Tempered", (13.0, 22.0)),  # T2 Phys
             ("Rotund", (114.0,)),  # T2 Life
             ("Mazarine", (138.0,)),  # T3 Mana
-            ("of Nirvana", (62.0,)),  # T1 ManaRegen (1 T1)
+            ring_mana_suffix(norm_tier, False),  # T1 ManaRegen (1 T1)
             ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
             ("of the Jaguar", (30.0,)),  # T2 Dex (0-req Ring!)
         ]
-        r2_mana_mid = ("of the Arid", (6.5,)) if _ring2_leech else ("of Nirvana", (62.0,))
+        r2_mana_mid = ring_mana_suffix(norm_tier, _ring2_leech)
         r2_s2 = ("of the Ice", (40.0,)) if _ring_needs_res else ("of the Savant", (30.0,))
         r2_specs = [
             ("Tempered", (13.0, 22.0)),  # T2 Phys
@@ -955,11 +972,11 @@ def build_dagger_loadout(
             ("Tempered", (14.0, 25.0)),  # T2 Phys
             ("Rotund", (116.0,)),  # T2 Life
             ("Blue", (158.0,)),  # T2 Mana
-            ("of Nirvana", (64.0,)),  # T1 ManaRegen (1 T1)
+            ring_mana_suffix(norm_tier, False),  # T1 ManaRegen (1 T1)
             ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
             ("of the Jaguar", (30.0,)),  # T2 Dex (0-req Ring!)
         ]
-        r2_mana_suf = ("of the Arid", (6.6,)) if _ring2_leech else ("of Nirvana", (64.0,))
+        r2_mana_suf = ring_mana_suffix(norm_tier, _ring2_leech)
         r2_s2 = ("of the Ice", (40.0,)) if _ring_needs_res else ("of the Savant", (30.0,))
         r2_specs = [
             ("Tempered", (14.0, 25.0)),  # T2 Phys
@@ -975,11 +992,11 @@ def build_dagger_loadout(
             ("Flaring", (17.0, 29.0)),  # T1 Phys (#1)
             ("Rotund", (118.0,)),  # T2-high Life
             ("Blue", (162.0,)),  # T2-high Mana
-            ("of Nirvana", (67.0,)),  # T1 ManaRegen (#2)
+            ring_mana_suffix(norm_tier, False),  # T1 ManaRegen (#2)
             ("of the Leviathan", (30.0,)),  # T2-high Str (0-req Ring!)
             r1_s3,  # T2-high Light Res (when Helm runs Accuracy) or T2-high Int
         ]
-        r2_mana_suf = ("of the Arid", (6.7,)) if _ring2_leech else ("of Nirvana", (67.0,))
+        r2_mana_suf = ring_mana_suffix(norm_tier, _ring2_leech)
         r2_specs = [
             ("Flaring", (17.0, 29.0)),  # T1 Phys (#1)
             ("Rotund", (118.0,)),  # T2-high Life
@@ -988,6 +1005,13 @@ def build_dagger_loadout(
             ("of the Jaguar", (30.0,)),  # T2-high Dex (0-req Ring!)
             ("of Exile", (23.0,)),  # T2-high Chaos
         ]
+    if rings:
+        # Ring 1 already spends Early's sole T2 roll on Dexterity.
+        if rings == "double_leech" and is_early:
+            raise ValueError("Early Ring 1 cannot take another T2 suffix")
+        if rings == "double_leech":
+            r1_specs[3] = ring_mana_suffix(norm_tier, True)
+        r2_specs[3] = ring_mana_suffix(norm_tier, rings in ("leech", "double_leech"))
     items.append(
         build_rare_dagger_item("Ring1", "Gale Loop", "Prismatic Ring", "Rings", r1_specs, [], quality=0, tier=norm_tier)
     )
@@ -1891,7 +1915,12 @@ def build_campaign_dagger_loadout(
     if stage_num not in (1, 2, 3, 4, 5, 6):
         raise ValueError(f"stage_num must be 1..6, got {stage_num!r}")
     wstyle = weapon_style if weapon_style in ("ele", "phys") else "ele"
-    aprofile = accessory_profile if accessory_profile in CAMPAIGN_ACCESSORY_PROFILES else "attr_life"
+    base_profile, rings = split_ring_profile(accessory_profile)
+    aprofile = base_profile if base_profile in CAMPAIGN_ACCESSORY_PROFILES else "attr_life"
+    if rings and (
+        stage_num == 1 or rings == "glove_leech" or aprofile not in ("flat_ele_dmg", "mana_sustain", "spirit_amulet")
+    ):
+        raise ValueError("Campaign ring mana swap needs ilvl 21 and an existing regeneration suffix")
     if stage_num == 1 and aprofile == "phys_leech":
         # Ring/Gloves physical mana leech requires ilvl 21 (`Rings.json: of the Parched`) -> illegal in Act 1 (ilvl 16)!
         aprofile = "attr_life"
@@ -2173,7 +2202,7 @@ def build_campaign_dagger_loadout(
             r_g["flat_mana"] = float(mn)
             if r_idx == 0:
                 # Rings.json: ilvl 21 `of the Parched` (5.0-5.9%), ilvl 38 `of the Arid` (6.0-6.9%)
-                r_leech = 5.4 if stage_num == 2 else 6.4
+                r_leech = 5.4 if ilvl < 38 else 6.4
                 r_lines.append(f"Leech {r_leech:.1f}% of Physical Attack Damage as Mana")
                 r_g["mana_leech_phys_pct"] = r_leech
             else:
@@ -2189,6 +2218,17 @@ def build_campaign_dagger_loadout(
             r_lines.extend([f"+{av} to Dexterity", f"{mr}% increased Mana Regeneration Rate"])
             r_g["dex"] = float(av)
             r_g["mana_regen_pct"] = float(mr)
+        if rings == "double_leech" or (rings == "leech" and r_idx == 1):
+            # Keep flat damage, attributes, mana and every other slot intact.
+            amount = 5.4 if ilvl < 38 else 6.4
+            del r_g["mana_regen_pct"]
+            r_g["mana_leech_phys_pct"] = amount
+            r_lines = [
+                f"Leech {amount:.1f}% of Physical Attack Damage as Mana"
+                if line.endswith("increased Mana Regeneration Rate")
+                else line
+                for line in r_lines
+            ]
         items.append(
             LiteralItem(
                 slot=r_slot,
@@ -2253,7 +2293,7 @@ def build_campaign_dagger_loadout(
         "dagger_base": eff_dag,
         "weapon_style": wstyle,
         "amulet_base": eff_am,
-        "accessory_profile": aprofile,
+        "accessory_profile": accessory_profile if rings else aprofile,
         "flask": flask_meta,
     }
 

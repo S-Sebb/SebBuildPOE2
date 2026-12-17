@@ -1265,6 +1265,40 @@ class SustainLedgerReport:
     is_sustainable: bool
 
 
+def advance_mana_leech(
+    active: list[tuple[float, float]],
+    start: float,
+    end: float,
+    missing: float,
+    regen: float,
+    flask_end: float,
+    flask_rate: float,
+) -> float:
+    """Return effective leech and expire instances on a campaign mana step.
+
+    Keywords.txt:456–466. Only the strongest instance applies. Split at its
+    expiry and at flask expiry, and discard every instance on filling mana.
+    """
+    gain = 0.0
+    now = start
+    while active and now < end:
+        if missing <= 1e-9:
+            active.clear()
+            break
+        active[:] = [(t, value) for t, value in active if t > now]
+        if not active:
+            break
+        expiry, rate = max(active, key=lambda x: x[1])
+        until = min(expiry, end, flask_end if flask_end > now else end)
+        total = rate + regen + (flask_rate if flask_end > now else 0.0)
+        duration = min(until - now, missing / total)
+        gain += duration * rate
+        missing -= duration * total
+        now = until
+    active[:] = [(t, value) for t, value in active if t > end and missing > 1e-9]
+    return gain
+
+
 class LeechSustainLedger:
     """Chronological PoE2 1.0 Life / Mana / Blood-Magic sustain simulator wired 100% to `core.mechanics.leech_hit_amount`.
 

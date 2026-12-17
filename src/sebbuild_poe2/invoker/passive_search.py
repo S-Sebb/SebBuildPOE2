@@ -589,6 +589,202 @@ def search_branches(pack: dict, tier: str, *, workers: int = 4, width: int = 16,
     }
 
 
+def _mana_pairs(stage, row):
+    """Cross ring suffixes with legal skill replacements, keeping unrelated affixes unchanged."""
+    blade = tuple(row["bon_supports"])
+    if stage <= 6:
+        sa = tuple(row["sa_supports"])
+        # Include every boss link combination, even when Efficiency is absent.
+        # The campaign replay validates support categories, gem levels and attributes.
+        yield sa, blade
+        for links in combinations(sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[stage], len(sa)):
+            if set(links) != set(sa):
+                yield links, blade
+        return
+
+    tier = TIERS[stage - 7]
+
+    def options(current, catalog, validate):
+        yield current
+        for index, socket in enumerate(current):
+            if not socket.startswith("Efficiency "):
+                continue
+            for name in catalog:
+                if name in current:
+                    continue
+                links = (*current[:index], name, *current[index + 1 :])
+                try:
+                    validate(links, tier=tier)
+                except ValueError:
+                    continue
+                yield links
+
+    boss_options = options(tuple(row["supports_list"]), sim.SA_SUPPORT_CATALOG, sim.build_sa_support_profile)
+    clear_options = list(options(blade, sim.BON_SUPPORT_CATALOG, sim.build_bon_support_profile))
+    for sa in boss_options:
+        for links in clear_options:
+            yield sa, links
+
+
+def _mana_score(job):
+    stage, row, nodes, tmap, lesson = job
+    if stage <= 6:
+        r = optimizer.replay_campaign_clear(stage, row, nodes, tmap, lesson)
+        if not r:
+            return None
+        return r["score"], r["boss_leech_mps"], r["clear_leech_mps"]
+    tier = TIERS[stage - 7]
+    r = optimizer._eval_endgame_record_on_tmap(row, tier, tmap)
+    if not optimizer.passes_endgame_acceptance(r, tier):
+        return None
+    return r["score"], r["sustain"]["boss_leech_mps"], r["sustain"]["clear_leech_mps"]
+
+
+def search_mana_links(pack: dict, *, workers: int = 4, stages: tuple[int, ...] = tuple(range(1, 11))) -> None:
+    """Compete regeneration and physical leech with links on the actual ten-stage gear."""
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    meta = pack["campaign_stage_meta"]
+    lesson = pack["early"]["karui_lesson"]
+    jobs = []
+    for stage in stages:
+        camp = stage <= 6
+        row = meta[str(stage)] if camp else pack[TIERS[stage - 7]]
+        key = "accessory_profile" if camp else "gear_suffix_profile"
+        profile = row[key]
+        base, _ = items_base.split_ring_profile(profile)
+        profiles = [profile]
+        if camp:
+            if stage > 1 and base in ("flat_ele_dmg", "mana_sustain", "spirit_amulet"):
+                profiles.extend((base, base + "+leech", base + "+double_leech"))
+        else:
+            profiles.extend((base + "+leech", base + "+glove_leech"))
+            if base in ("mana_leech_ring", "helm_crit_leech") or profile != base or stage == 7:
+                profiles.append(base + "+regen")
+            if stage > 7:
+                profiles.append(base + "+double_leech")
+        nodes = pack["campaign_nodes"][str(stage)] if camp else row["jewel_base_nodes"]
+        pairs = list(_mana_pairs(stage, row))
+        for choice in dict.fromkeys(profiles):
+            for sa, blade in pairs:
+                trial = dict(row, **{key: choice}, bon_supports=list(blade))
+                if camp:
+                    trial["sa_supports"] = list(sa)
+                    jobs.append((stage, trial, nodes, maps[stage], lesson))
+                    continue
+                trial.update(supports_list=list(sa), sa_supports_override=list(sa), bon_supports_override=list(blade))
+                # Keep generated profiles separate from the simulator's support lookup.
+                # A cheaper trigger can free a damage socket on either attack.
+                ee_options = [row.get("ee_support_profile")]
+                ee_options.extend(
+                    k
+                    for k, cfg in sim.EE_SUPPORT_PROFILES.items()
+                    if not cfg.get("mana_to_life") and not cfg.get("rakiata")
+                )
+                for style in dict.fromkeys((row["weapon_style"], "phys", "triple_ele")):
+                    for ee in dict.fromkeys(ee_options):
+                        candidate = dict(trial, weapon_style=style, ee_support_profile=ee)
+                        jobs.append((stage, candidate, nodes, maps[stage], lesson))
+    if workers > 1:
+        with ProcessPoolExecutor(max_workers=workers) as executor:
+            scores = list(executor.map(_mana_score, jobs, chunksize=8))
+    else:
+        scores = list(map(_mana_score, jobs))
+    for stage in stages:
+        camp = stage <= 6
+        label = f"act_{stage}" if camp else TIERS[stage - 7]
+        key = "accessory_profile" if camp else "gear_suffix_profile"
+        candidates = []
+        stats = {}
+        for job, result in zip(jobs, scores, strict=True):
+            if job[0] != stage:
+                continue
+            trial = job[1]
+            counts = stats.setdefault(
+                trial[key],
+                {
+                    "tried": 0,
+                    "passed_on_input_map": 0,
+                    "without_efficiency": 0,
+                    "without_boss_efficiency": 0,
+                    "without_clear_efficiency": 0,
+                },
+            )
+            counts["tried"] += 1
+            # Hold all other inputs constant to measure the real suffix trade.
+            if not camp and "same_links" not in counts:
+                ev = optimizer._eval_endgame_record_on_tmap(trial, label, maps[stage])
+                counts["same_links"] = (
+                    None
+                    if not ev
+                    else {
+                        "accepted": optimizer.passes_endgame_acceptance(ev, label),
+                        **{
+                            k: ev["sustain"][k]
+                            for k in (
+                                "leech_pct_frac",
+                                "normal_leech_mps",
+                                "eclipse_leech_mps",
+                                "clear_leech_mps",
+                                "boss_oom_events",
+                                "clear_oom_events",
+                                "min_mana_pct",
+                                "clear_min_mana_pct",
+                            )
+                        },
+                    }
+                )
+            if result is None:
+                continue
+            counts["passed_on_input_map"] += 1
+            counts["best_score_on_input_map"] = max(counts.get("best_score_on_input_map", -float("inf")), result[0])
+            sa = trial["sa_supports" if camp else "supports_list"]
+            counts["without_boss_efficiency"] += int(not any(x.startswith("Efficiency ") for x in sa))
+            counts["without_clear_efficiency"] += int(
+                not any(x.startswith("Efficiency ") for x in trial["bon_supports"])
+            )
+            if not any(x.startswith("Efficiency ") for x in (*sa, *trial["bon_supports"])):
+                counts["without_efficiency"] += 1
+            candidates.append((result, trial))
+        # Stable ties retain the incumbent. A better simulated score still needs
+        # a legal planner bar, the same travel choices and a whole-build budget.
+        for (score, boss_leech, clear_leech), trial in sorted(candidates, key=lambda x: -x[0][0]):
+            proposal = {**pack, "campaign_stage_meta": {**meta, str(stage): trial}} if camp else {**pack, label: trial}
+            try:
+                if not camp:
+                    ev = optimizer._eval_endgame_record_on_tmap(trial, label, maps[stage])
+                    optimizer._sync_endgame_record_metrics(trial, ev, label, travel_map=maps[stage])
+                    audit = builder.audit_stage_budget_from_record(label, trial, travel_map=maps[stage], res_stage=ev)
+                    if not audit["passes_whole_build_budget_gate"]:
+                        continue
+                if builder.plan_10stage_travel_maps_for_results(proposal) != maps:
+                    continue
+            except (AssertionError, ValueError, RuntimeError):
+                continue
+            if camp:
+                trial.update(
+                    optimizer.replay_campaign_clear(
+                        stage, trial, pack["campaign_nodes"][str(stage)], maps[stage], lesson
+                    )
+                )
+                meta[str(stage)] = trial
+            else:
+                pack[label] = trial
+            pack["search_evidence"].setdefault(label, {})["mana_link_search"] = {
+                "profiles": stats,
+                "selected": trial[key],
+                "score": score,
+                "boss_leech_mps": boss_leech,
+                "clear_leech_mps": clear_leech,
+                "shadow_assault": trial["sa_supports" if camp else "supports_list"],
+                "blade_of_night": trial["bon_supports"],
+                "weapon_style": trial["weapon_style"],
+                "ee_profile": trial.get("ee_support_profile"),
+            }
+            break
+        else:
+            raise ValueError(f"No qualified mana and support combination for {label}")
+
+
 def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
     """Work backwards from Act 6, then forwards from Early. Replay winners in budget finalization."""
     search_campaign_links(pack, workers=workers)
@@ -621,7 +817,9 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
     pack["campaign_nodes"] = campaign
     for number, stats in joint.items():
         pack["search_evidence"][f"act_{number}"]["joint_routes"] = stats
+    search_mana_links(pack, workers=workers)
     polish_progression(pack, workers=workers)
+    pack["search_evidence"]["campaign_timing"] = retime_campaign(pack, workers=workers)
 
 
 def search_campaign_paths(pack: dict, *, workers: int = 4, limit: int = 64) -> tuple[dict, dict]:
@@ -687,6 +885,7 @@ def search_progression(
     workers: int = 4,
     max_changes: int | None = 1,
     recombinations: int = 0,
+    recombination_seed: int = 415630,
     _cache: dict | None = None,
     travel_maps: dict[int, dict[str, str]] | None = None,
 ) -> tuple[list[list[str]], dict]:
@@ -821,7 +1020,9 @@ def search_progression(
                 optimizer.audit_attribute_node_bloat(nodes)
             )
 
-        for stage, nodes in trees.recombine_exchanges(passed, scores, masks, valid, per_stage=recombinations):
+        for stage, nodes in trees.recombine_exchanges(
+            passed, scores, masks, valid, per_stage=recombinations, seed=recombination_seed
+        ):
             row = rows[stage - 1]
             ids = sorted(nodes, key=int)
             if stage >= 7:
@@ -854,6 +1055,7 @@ def search_progression(
         "new_simulations": len(pending) + len(extras),
         "sampled_recombinations": len(extras),
         "recombination_limit_per_stage": recombinations,
+        "recombination_seed": recombination_seed,
         "endgame_objective": "detailed simulator score with pool, EHP, sustain and Herald checks",
         "fixed": "gear, gems, sockets, keystones, attribute passives, ascendancy",
         "feasible_paths": path.feasible_paths,
@@ -888,3 +1090,34 @@ def polish_progression(pack: dict, *, workers: int = 4, travel_maps: dict[int, d
         if not changes:
             break
     pack["search_evidence"]["joint_progression"] = history
+
+
+def retime_campaign(pack: dict, *, workers: int = 4) -> list[dict]:
+    """Compete branch timing with fixed Act 6, gear, links and attribute choices."""
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    rows = pack["campaign_stage_meta"]
+    lesson = pack["early"]["karui_lesson"]
+    with ProcessPoolExecutor(max_workers=workers) as executor:
+
+        def evaluate(stage, choices):
+            jobs = [(stage, rows[str(stage)], ids, maps[6], lesson) for ids in choices]
+            return executor.map(_replay, jobs, chunksize=6)
+
+        chosen, history = trees.retime_campaign(
+            graph.START_ID,
+            graph.ADJ,
+            [pack["campaign_nodes"][str(i)] for i in range(1, 7)],
+            graph.JEWEL_NODES,
+            lambda nodes: not any(optimizer.audit_attribute_node_bloat(nodes)),
+            evaluate,
+        )
+    campaign = {str(i): ids for i, ids in enumerate(chosen, 1)}
+    if builder.plan_10stage_travel_maps_for_results(dict(pack, campaign_nodes=campaign)) != maps:
+        raise ValueError("Campaign timing changed the evaluated travel plan")
+    pack["campaign_nodes"] = campaign
+    for key, ids in campaign.items():
+        result = optimizer.replay_campaign_clear(int(key), rows[key], ids, maps[int(key)], lesson)
+        if result is None:
+            raise ValueError(f"Act {key} failed travel replay after retiming")
+        rows[key].update(result, travel_map=maps[int(key)], nodes=ids)
+    return history

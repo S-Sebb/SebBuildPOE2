@@ -5835,6 +5835,16 @@ def eval_v7_build(
             next_whisp_ready += dt_s
             unb_cd_ready_t += dt_s
 
+    # Eclipse Ambushes can convert all physical damage to cold. Attribute
+    # recovery to the phase that actually received it, including the tail
+    # of a normal hit during activation (Keywords.txt:456-466).
+    ss_leech = [0.0, 0.0]
+
+    def _finish_leech_step(end_time: float, eclipse: bool) -> None:
+        before = mana_ledger.total_leech_effective
+        _ledger_advance(end_time)
+        ss_leech[int(eclipse)] += mana_ledger.total_leech_effective - before
+
     strike_idx = 0
     while t_now < sim_dur - 1e-9:
         in_ss = t_now >= steady_start - 1e-9
@@ -5863,6 +5873,8 @@ def eval_v7_build(
                         if not _skip_uptimes:
                             for uk, uv in ail.integrate_uptimes(t_now, t_after_w).items():
                                 up_acc[uk] += uv
+                    if _has_mana_leech and in_ss:
+                        _finish_leech_step(t_after_w, in_ecl)
                     t_now = t_after_w
                     if t_now >= sim_dur - 1e-9:
                         break
@@ -5888,6 +5900,8 @@ def eval_v7_build(
                     if not _skip_uptimes:
                         for uk, uv in ail.integrate_uptimes(t_now, t_after_e).items():
                             up_acc[uk] += uv
+                if _has_mana_leech and in_ss:
+                    _finish_leech_step(t_after_e, True)
                 t_now = t_after_e
                 if t_now >= sim_dur - 1e-9:
                     break
@@ -5935,6 +5949,8 @@ def eval_v7_build(
                     if not _skip_uptimes:
                         for uk, uv in ail.integrate_uptimes(t_now, t_after_w).items():
                             up_acc[uk] += uv
+                if _has_mana_leech and in_ss:
+                    _finish_leech_step(t_after_w, in_ecl)
                 t_now = t_after_w
                 if t_now >= sim_dur - 1e-9:
                     break
@@ -5979,6 +5995,8 @@ def eval_v7_build(
                 ail.on_shroud_cast(t_now, applies_blind=shroud_blinds, hits_target=shroud_in_hit_range)
                 shroud_ambush_pending = True
                 next_shroud_t = t_after_sh + shroud_cd
+                if _has_mana_leech and in_ss:
+                    _finish_leech_step(t_after_sh, False)
                 t_now = t_after_sh
                 if t_now >= sim_dur - 1e-9:
                     break
@@ -6046,6 +6064,8 @@ def eval_v7_build(
                 if not _skip_uptimes:
                     for uk, uv in ail.integrate_uptimes(t_now, t_next).items():
                         up_acc[uk] += uv
+            if _has_mana_leech and in_ss:
+                _finish_leech_step(t_next, in_ecl)
             t_now = t_next
             continue
 
@@ -6303,12 +6323,14 @@ def eval_v7_build(
             landed_phys_1 = p1_phys / eff_hit_now
             eff_lp = leech_frac * eff_hit_now
             for _ in range(n_player_hits):
-                mana_ledger.on_hit(
+                instant_gain, _ = mana_ledger.on_hit(
                     t_now,
                     total_hit=landed_tot_1,
                     eligible_hit=landed_phys_1,
                     leech_pct_override=eff_lp,
                 )
+                if in_ss:
+                    ss_leech[int(in_ecl)] += instant_gain
 
         # Elemental Expression trigger on player Melee Crit off cooldown (`CalcOffence.lua:4059-4061`):
         # P2 #9a: Verify full `ee_cost` affordability BEFORE firing or consuming EE cooldown (no fractional spend when OOM!)
@@ -6408,6 +6430,8 @@ def eval_v7_build(
                 u_step = ail.integrate_uptimes(t_now, t_next)
                 for uk, uv in u_step.items():
                     up_acc[uk] += uv
+        if _has_mana_leech and in_ss:
+            _finish_leech_step(t_next, in_ecl)
         t_now = t_next
 
     _ledger_advance(sim_dur)
@@ -7505,18 +7529,6 @@ def eval_v7_build(
                     in_range = [e for e in living if math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= hit_rad + 1e-9]
                     if not in_range:
                         in_range = [tgt]
-                    # Mana leech from actual landed physical hit (never post-kill!)
-                    if _has_mana_leech and p_base > 0.0 and clear_hit_chance > 1e-9:
-                        cl_landed_tot = h_base / clear_hit_chance
-                        cl_landed_phys = p_base / clear_hit_chance
-                        cl_eff_lp = leech_frac * clear_hit_chance
-                        for _ in range(n_hits):
-                            m_ledger.on_hit(
-                                t_cur,
-                                total_hit=cl_landed_tot,
-                                eligible_hit=cl_landed_phys,
-                                leech_pct_override=cl_eff_lp,
-                            )
                     # Apply player swing to every living enemy within hit radius
                     sw_frz_mult = (cl_frz_mult_base + (1.0 if (is_amb and _sa_has_lunaris) else 0.0)) * bon_frz_more
                     # Optional release diagnostic for fully cold Ambush. Vary just
@@ -7542,6 +7554,15 @@ def eval_v7_build(
                             if e["hp"] <= 1e-9:
                                 break
                             execute = 1.50 if bon_has_execute2 and e["hp"] <= 0.35 * e["max_hp"] + 1e-9 else 1.0
+                            # Execute II.txt:45-46 applies before the leech cap. The second
+                            # hand only generates a hit if its target survived the first.
+                            if _has_mana_leech and p_base > 0.0 and clear_hit_chance > 1e-9:
+                                m_ledger.on_hit(
+                                    t_cur,
+                                    total_hit=hit * execute / clear_hit_chance,
+                                    eligible_hit=p_base * execute / clear_hit_chance,
+                                    leech_pct_override=leech_frac * clear_hit_chance,
+                                )
                             _apply_dmg(
                                 e,
                                 hit * execute,
@@ -8167,15 +8188,17 @@ def eval_v7_build(
     mana_cost_ecl = ss_mana_spend_ecl / max(1e-6, ss_time_ecl) if ss_time_ecl > 0.0 else sa_cost * avg_aps
     mana_cost_norm = ss_mana_spend_norm / max(1e-6, ss_time_norm) if ss_time_norm > 0.0 else sa_cost * avg_aps
     leech_mps = mana_ledger.total_leech_effective / max(1e-6, sim_dur)
+    norm_leech_mps = ss_leech[0] / max(1e-6, ss_time_norm)
+    eclipse_leech_mps = ss_leech[1] / max(1e-6, ss_time_ecl)
     mana_rec_norm = (
         base_mana_reg * max(0.1, 1.0 + (tot_mreg_pct_base + chakra_norm_u * mreg_extra) / 100.0)
         + lav_norm_eff
-        + leech_mps
+        + norm_leech_mps
     )
     mana_rec_ecl = (
         base_mana_reg * max(0.1, 1.0 + (tot_mreg_pct_base + chakra_ecl_u * mreg_extra) / 100.0)
         + lav_ecl_eff
-        + leech_mps
+        + eclipse_leech_mps
     )
     lav_norm = lav_norm_eff
     lav_ecl = lav_ecl_eff
@@ -8469,7 +8492,7 @@ def eval_v7_build(
     amulet_lbl = (
         "Solar Amulet" if eff_amulet == "solar" else ("Amber Amulet" if eff_amulet == "amber" else "Hinekora's Sight")
     )
-    style_lbl = "Phys-Leech" if w_style == "phys" else "Triple-Ele"
+    style_lbl = "Physical" if w_style == "phys" else "Triple-Ele"
     dynamic_label = (
         f"Invoker 1.0 {style_lbl} ({' + '.join(asc_short_names)} | {amulet_lbl})"
         if (
@@ -8875,6 +8898,8 @@ def eval_v7_build(
             "ee_cost": round(ee_cost, 1),
             "leech_pct_frac": round(leech_frac, 4),
             "boss_leech_mps": round(leech_mps, 2),
+            "normal_leech_mps": round(norm_leech_mps, 2),
+            "eclipse_leech_mps": round(eclipse_leech_mps, 2),
             "clear_leech_mps": round(clear_leech_mps, 2),
             "oom_events": oom_events,
             "boss_oom_events": boss_oom_events,
@@ -9997,7 +10022,6 @@ def eval_campaign_stage_build(
     mon_life = float(mech.MONSTER_LIFE_TABLE[mon_idx])
     mon_ail_thr = float(mech.MONSTER_AILMENT_THRESHOLD_TABLE[mon_idx])
     mon_poise_thr = float(mech.MONSTER_POISE_THRESHOLD_TABLE[mon_idx])
-    leech_res = mech.monster_leech_resistance(lv)
     ev_chance = mech.player_evade_chance(evasion, mon_acc)
     # Ghost Dance: recovers 5% of Evasion as ES on hit (modeled as modest effective survivability bonus)
     gd_bonus = (0.08 * min(float(es), 0.05 * evasion)) if (has_gd and es > 0) else 0.0
@@ -10412,8 +10436,8 @@ def eval_campaign_stage_build(
         * max(0.1, 1.0 + (mreg_base_pct + mreg_not_low_pct) / 100.0)
     )
     mreg_low_s = float(mana) * (mech.BASE_MANA_REGEN_PCT_PER_S / 100.0) * max(0.1, 1.0 + mreg_base_pct / 100.0)
-    leech_frac = (g.get("mana_leech_phys_pct", 0.0) + agg.get("mana_leech_phys_pct", 0.0)) / 100.0
-    leech_amt_m = 1.0 + agg.get("leech_amount_pct", 0.0) / 100.0
+    leech_frac = (g.get("mana_leech_phys_pct", 0.0) + agg.get("mana_leech_pct", 0.0)) / 100.0
+    leech_amt_m = 1.0 + agg.get("inc_mana_leeched", 0.0) / 100.0
     flask_rec_m = 1.0 + (g.get("flask_mana_rec_inc", 0.0) + agg.get("flask_mana_rec_inc", 0.0)) / 100.0
     flask_dur_s = float(flask_meta["duration_s"])
     flask_mps = (float(flask_meta["mana_amount"]) * flask_rec_m) / max(0.5, flask_dur_s)
@@ -10444,6 +10468,14 @@ def eval_campaign_stage_build(
         source_skill="shadow_assault",
     )
 
+    def _camp_leech(instances, now, total, physical, chance):
+        # Equal simultaneous hits produce one effective instance. Apply the
+        # 40k cap to the landed hit before taking its physical share.
+        if leech_frac > 0 and physical > 0 and chance > 0:
+            amount = mech.leech_hit_amount(total / chance, physical / chance, leech_frac, leech_amt_m, lv)
+            if amount > 0:
+                instances.append((now + 1.0, amount * chance))
+
     def _adv_mana(
         cur_t: float,
         dt: float,
@@ -10461,15 +10493,9 @@ def eval_campaign_stage_build(
             f_uses += 1
         fl_dt = max(0.0, min(cur_t + dt, f_end) - cur_t)
         reg_r = mreg_full_s if m_c > 0.35 * mana else mreg_low_s
-        l_gain = 0.0
-        keep: list[tuple[float, float]] = []
-        for exp_t, l_r in l_insts:
-            if exp_t > cur_t:
-                ov = min(cur_t + dt, exp_t) - cur_t
-                l_gain += l_r * max(0.0, ov)
-                if exp_t > cur_t + dt:
-                    keep.append((exp_t, l_r))
-        l_insts[:] = keep
+        l_gain = (
+            sc.advance_mana_leech(l_insts, cur_t, cur_t + dt, mana - m_c, reg_r, f_end, flask_mps) if l_insts else 0.0
+        )
         rec_gain = reg_r * dt + flask_mps * fl_dt + l_gain
         m_new = min(float(mana), m_c + rec_gain)
         return m_new, f_end, f_uses, rec_gain, l_gain
@@ -10703,12 +10729,7 @@ def eval_campaign_stage_build(
                         "shadow_assault",
                     )
                     ail_b.freeze_buildup_mult = camp_frz_mult
-                if leech_frac > 0.0 and p1_phys > 0.0:
-                    landed_p = p1_phys / max(1e-9, hit_ch_boss)
-                    per_hit_l = min(40000.0, landed_p * leech_frac * (1.0 - leech_res) * leech_amt_m)
-                    for _ in range(n_hits):
-                        if per_hit_l > 0.0:
-                            l_insts.append((t_b + 1.0, per_hit_l * hit_ch_boss))
+                _camp_leech(l_insts, t_b, p1_dmg, p1_phys, hit_ch_boss)
                 # Final Strike creates a new SA-sourced Shade (40% less dur w/ Overabundance II) & repeats ready Shades (`Shadow_Assault.txt:16,40-43`)!
                 if is_final_b:
                     _spawn_sh(t_b, from_sa=True)
@@ -11599,12 +11620,14 @@ def eval_campaign_stage_build(
                         if not in_r:
                             in_r = [tgt]
                         sw_frz_m = (camp_frz_mult + (1.0 if (is_amb_p and has_lunaris) else 0.0)) * bon_frz_more_c
+                        strongest_hit = 0.0
                         for e in in_r:
                             e["engulfed"] = True
                             for _ in range(n_h_p):
                                 if e["hp"] <= 1e-9:
                                     break
                                 h_eff = h_b * 1.50 if (bon_has_exec2 and e["hp"] <= 0.35 * e["max_hp"] + 1e-9) else h_b
+                                strongest_hit = max(strongest_hit, h_eff)
                                 _apply_camp_dmg(
                                     e,
                                     h_eff,
@@ -11646,13 +11669,9 @@ def eval_campaign_stage_build(
                                 else:
                                     oom_p += 1
                                     failed_p["ee_clear"] += 1
-                        if leech_frac > 0.0 and p_b > 0.0:
-                            lp = min(
-                                40000.0, (p_b / max(1e-9, hit_ch_clear)) * leech_frac * (1.0 - leech_res) * leech_amt_m
-                            )
-                            for _ in range(max(1, n_h_p * len(in_r))):
-                                if lp > 0.0:
-                                    leech_p.append((t_p + 1.0, lp * hit_ch_clear))
+                        if leech_frac > 0:
+                            phys = p_b * strongest_hit / max(1e-9, h_b)
+                            _camp_leech(leech_p, t_p, strongest_hit, phys, hit_ch_clear)
                         _resolve_camp_grasps_and_heralds(t_p)
                     else:
                         oom_p += 1
@@ -11774,13 +11793,7 @@ def eval_campaign_stage_build(
                                 else:
                                     oom_p += 1
                                     failed_p["ee_clear"] += 1
-                        if leech_frac > 0.0 and p_b > 0.0:
-                            lp = min(
-                                40000.0, (p_b / max(1e-9, hit_ch_clear)) * leech_frac * (1.0 - leech_res) * leech_amt_m
-                            )
-                            for _ in range(max(1, n_h_p * len(in_r))):
-                                if lp > 0.0:
-                                    leech_p.append((t_p + 1.0, lp * hit_ch_clear))
+                        _camp_leech(leech_p, t_p, h_b, p_b, hit_ch_clear)
                         _resolve_camp_grasps_and_heralds(t_p)
                     else:
                         oom_p += 1

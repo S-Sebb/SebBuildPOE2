@@ -2098,6 +2098,8 @@ def evaluate_campaign_act(
     fixed_travel_prefix: dict[str, str] | None = None,
     jewel_loadout: Sequence[je.Jewel] = (),
     karui_lesson: str = "kaom",
+    clear_nodes: Sequence[str] | None = None,
+    _mapping_only: bool = False,
 ) -> dict:
     """Evaluate one Campaign Act with REAL exported gear, staged gem reqs, datamined skills, & timelines.
 
@@ -3380,6 +3382,41 @@ def evaluate_campaign_act(
         allow_pack_flask_refill=True,
     )
 
+    # A mapping branch needs to pass pack sustain on its own. Boss combo
+    # Cyclone uses set II and retains its separate hit, cost and Rage timeline.
+    if _mapping_only:
+        return {
+            "legal": pack_tl["mana_ok"] and pack_tl["life_ok"],
+            "pack": pack_tl,
+            "clear": clear_dps,
+            "hob": hob_bonus_dps,
+            "hoa": hoa_bonus_dps,
+            "rage": avg_rage_clr,
+            "stance": stance_charge_detail,
+            "walk": walk_ms_pre,
+            "spin": eff_ms_pre,
+        }
+    walk_ms, eff_ms = walk_ms_pre, eff_ms_pre
+    if clear_nodes is not None and set(clear_nodes) != set(alloc_nodes):
+        mapping = evaluate_campaign_act(
+            act_num,
+            clear_nodes,
+            weapon_base,
+            gear_profile,
+            skill_cand,
+            asc_nodes,
+            travel_map_override={n: tmap[n] for n in clear_nodes if n in tmap},
+            jewel_loadout=jewel_loadout,
+            karui_lesson=karui_lesson,
+            _mapping_only=True,
+        )
+        if "pack" not in mapping:
+            return mapping
+        pack_tl, clear_dps = mapping["pack"], mapping["clear"]
+        hob_bonus_dps, hoa_bonus_dps = mapping["hob"], mapping["hoa"]
+        avg_rage_clr, stance_charge_detail = mapping["rage"], mapping["stance"]
+        walk_ms, eff_ms = mapping["walk"], mapping["spin"]
+
     if not boss_tl["mana_ok"]:
         return {
             "legal": False,
@@ -3427,15 +3464,6 @@ def evaluate_campaign_act(
             "boss_timeline_120s_stress": boss_tl_120s,
             "travel_map": tmap,
         }
-
-    # 10. Mobility (exact PoE2 multiplicative body MS penalty!)
-    body_ms_pen = agg["gear_ms_pen"]  # e.g. -5.0 pure Armour or -4.0 hybrid Armour/EV!
-    walk_ms = (
-        (1.0 + body_ms_pen / 100.0)
-        * (1.0 + (gg.get("inc_ms", 0.0) + st["inc_ms"] + st["killed_recently_ms"] * 0.7) / 100.0)
-        - 1.0
-    ) * 100.0
-    eff_ms = ((1.0 + walk_ms / 100.0) * (1.0 - spin_pen / 100.0) - 1.0) * 100.0
 
     # Composite Act objective (ZERO soft penalties — all legality & sustain constraints are HARD gates above!)
     def_score = (

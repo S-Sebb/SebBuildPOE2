@@ -9,6 +9,7 @@ from collections import deque
 from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import nullcontext
+from itertools import combinations
 
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import tree_opt_helpers as trees
@@ -422,6 +423,54 @@ def _multi_node_proposals(
     return proposals, counts
 
 
+def _share_defensive_paths(shared, ws1, ws2, tg, root, *, has_bm, width=15):
+    """Move defensive branches to both sets and trim an equal number of mapping points.
+
+    A defensive notable can be behind several weapon-specific travel points.
+    Compete the whole connecting path and pairs of paths. Keep the highest
+    scoring connected prunings at each depth for full combat replay.
+    """
+    paths = {}
+    queue = deque((node, frozenset()) for node in sorted(shared | {root}, key=int))
+    while queue:
+        node, path = queue.popleft()
+        for nxt in sorted(tg.adj[node], key=int):
+            if nxt in ws2 and nxt not in paths:
+                paths[nxt] = path | {nxt}
+                queue.append((nxt, paths[nxt]))
+    targets = {path for n, path in paths.items() if optimizer._is_life_or_defense_node(n, tg.eff_nodes)}
+    if not targets:
+        return
+    candidates = targets | {x | y for x, y in combinations(targets, 2)}
+    weights = _node_weights_for_mode(ws1, tg.eff_nodes, mode="ws1", has_bm=has_bm)
+    # The shared component is connected. Collapse it to the set of mapping
+    # nodes touching it, so pruning never traverses the full passive tree.
+    neighbors = {n: set(tg.adj[n]) & ws1 for n in ws1}
+
+    def connected(branch, anchors):
+        seen = set(branch & anchors)
+        queue = list(seen)
+        for node in queue:
+            for nxt in (neighbors[node] & branch) - seen:
+                queue.append(nxt)
+                seen.add(nxt)
+        return len(seen) == len(branch)
+
+    by_anchors = {}
+    for path in sorted(candidates, key=lambda p: (len(p), sorted(p))):
+        both = shared | path
+        if not optimizer.audit_attribute_node_hygiene(both, tg.adj, builder.RAW_NODES, root=root).is_clean:
+            continue
+        anchors = frozenset(n for n in ws1 if (both | {root}).intersection(tg.adj[n]))
+        levels = by_anchors.setdefault(anchors, [[frozenset(ws1)]])
+        while len(levels) <= len(path):
+            pruned = {branch - {n} for branch in levels[-1] for n in branch}
+            valid = [branch for branch in pruned if connected(branch, anchors)]
+            levels.append(sorted(valid, key=lambda b: (-math.fsum(weights[n] for n in b), sorted(b)))[:width])
+        for branch in levels[len(path)]:
+            yield branch, ws2 - path
+
+
 def _generate_ws_resize_candidates(
     alloc: set[str],
     cur_ws1: set[str],
@@ -556,6 +605,7 @@ def _score(job):
             rec["skill_setup"],
             rec["asc_nodes"],
             travel_map_override=rec["travel_allocs"],
+            clear_nodes=sorted((set(ids) - set(rec["_ws2"])) | set(rec["_ws1"]), key=int),
             jewel_loadout=builder.build_campaign_jewels(stage, ids),
             karui_lesson=lesson,
         )
@@ -569,7 +619,7 @@ def _score(job):
 def _score_endgame_job(job):
     tier, payload = job
     result = optimizer._eval_endgame_passive_candidate(payload, tier=tier, ehp_tie_weight=0.0)
-    if result and result["legal"]:
+    if result and result["legal"] and optimizer.meets_pob_ehp_threshold(tier, result["mapping_ehp_est"]):
         return float(result["objective"])
     return None
 
@@ -777,6 +827,18 @@ def search_endgame_stage_broad(
                 seed_ws_pairs=seed_ws_pairs,
                 excluded_names=excluded_names,
             )
+            # Include intermediate allocations between a fully protected split
+            # and a damage-oriented split with its defences only on set II.
+            if tier in optimizer.MAA_POB_EHP_FLOORS:
+                seen = set(splits)
+                for sh, w1, w2 in tuple(splits):
+                    if not any(optimizer._is_life_or_defense_node(n, eff) for n in w2):
+                        continue
+                    for a, b in _share_defensive_paths(sh, w1, w2, tg, root, has_bm=has_bm, width=4):
+                        alt = (sh | (w2 - b), a, b)
+                        if alt not in seen and _is_valid_endgame_split(*alt, root, tg.adj, raw_nodes, max_ws=max_ws):
+                            seen.add(alt)
+                            splits.append(alt)
             gen_counts["ws_resize"] += len(splits)
             kjobs = []
             for sh, w1, w2 in splits:
@@ -1155,7 +1217,14 @@ def search_campaign_stage_broad(
 
 
 def search_progression(
-    pack: dict, *, workers: int = 4, max_changes: int = 1, recombinations: int = 0, _cache: dict | None = None
+    pack: dict,
+    *,
+    workers: int = 4,
+    max_changes: int = 1,
+    recombinations: int = 0,
+    recombination_seed: int = 415630,
+    active_stages: tuple[int, ...] = tuple(range(1, 11)),
+    _cache: dict | None = None,
 ) -> tuple[list[list[str]], dict]:
     """Exhaust shared passive exchanges inside the stated radius, with fixed WS assignments."""
     root = builder.DUELIST_ROOT
@@ -1169,14 +1238,25 @@ def search_progression(
         early["weapon_set_2_nodes"],
         tg,
     )
-    lesson = pack["chase"].get("karui_lesson", "kaom")
+    lesson = pack["chase"]["karui_lesson"]
+    campaign = {i: dict(acts[f"act_{i}"]) for i in range(1, 7)}
+    builder.optimize_campaign_mapping(
+        {i: r["alloc_nodes"] for i, r in campaign.items()},
+        campaign,
+        early,
+        tg,
+        w1,
+        w2,
+        {i: r["travel_allocs"] for i, r in campaign.items()},
+        lesson,
+    )
     jobs = []
     masks = {}
     tokens = {}
     sizes = []
     for stage in range(1, 11):
         if stage <= 6:
-            row = acts[f"act_{stage}"]
+            row = dict(campaign[stage], _ws1=w1.get(stage, ()), _ws2=w2.get(stage, ()))
             s1, s2 = set(w1.get(stage, ())), set(w2.get(stage, ()))
             filled_js: set[str] = set()
         else:
@@ -1189,7 +1269,7 @@ def search_progression(
         excluded_names = _excluded_notable_names(row)
         domain = set(base)
         frontier = base | {root}
-        for _ in range(max_changes):
+        for _ in range(max_changes if stage in active_stages else 0):
             extra = set()
             for u in frontier:
                 for i in tg.adj[u]:
@@ -1230,7 +1310,16 @@ def search_progression(
         sizes.append(len(jobs) - n_before)
     # Reuse combat results only for the same loadout during this optimization.
     cache = {} if _cache is None else _cache
-    keys = [(stage, tuple(nodes), tuple(sorted(row["travel_allocs"].items()))) for stage, row, nodes, _ in jobs]
+    keys = [
+        (
+            stage,
+            tuple(nodes),
+            tuple(sorted(row["travel_allocs"].items())),
+            tuple(row.get("_ws1", ())),
+            tuple(row.get("_ws2", ())),
+        )
+        for stage, row, nodes, _ in jobs
+    ]
     pending = {key: job for key, job in zip(keys, jobs) if key not in cache}
     if workers > 1 and pending:
         exec_ctx = _make_executor(workers)
@@ -1261,7 +1350,9 @@ def search_progression(
             s2 = set(w2.get(stage, ())) if stage <= 6 else set(row["weapon_set_2_nodes"])
             return _is_valid_endgame_split(set(nodes) - s2, s1, s2, root, tg.adj, builder.RAW_NODES)
 
-        for stage, nodes in trees.recombine_exchanges(layers, scores, masks, valid, per_stage=recombinations):
+        for stage, nodes in trees.recombine_exchanges(
+            layers, scores, masks, valid, per_stage=recombinations, seed=recombination_seed
+        ):
             extras.append((stage, rows[stage], sorted(nodes, key=int), lesson))
         with _make_executor(workers) if workers > 1 else nullcontext() as executor:
             results = list(executor.map(_score, extras, chunksize=1)) if executor else list(map(_score, extras))
@@ -1283,11 +1374,13 @@ def search_progression(
     best_sampled = [max(layer) for layer in scores]
     return chosen, {
         "max_shared_replacements": max_changes,
+        "active_stages": list(active_stages),
         "fixed": "equipment, skills, ascendancy, weapon branches, travel, anoint and filled jewel sockets",
         "single_exchange_replayed": sizes,
         "new_simulations": len(pending) + len(extras),
         "sampled_recombinations": len(extras),
         "recombination_limit_per_stage": recombinations,
+        "recombination_seed": recombination_seed,
         "best_sampled": best_sampled,
         "selected_by_stage": selected,
         # Compare the composite on its original scale. A log-score ratio
@@ -1769,7 +1862,8 @@ def polish_progression(
                 flush=True,
             )
         if not changes:
-            return history
+            break
+    return history
 
 
 def replay_progression(pack: dict) -> dict:
@@ -1843,3 +1937,60 @@ def refine_mark(tier: str, row: dict) -> None:
     row.update(candidate)
     row["smark_supports"] = alternate
     row["search_evidence"]["exported_utility_links"][skill] = alternate
+
+
+def retime_campaign(pack: dict, *, workers: int = 4) -> list[dict]:
+    """Reorder entire branches before the final weapon and travel replanning pass."""
+    acts = pack["campaign_stages"]["acts"]
+    root = builder.DUELIST_ROOT
+    tg = builder.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=builder.ASC_STAGES[8], roots=[root])
+    travel = acts["act_6"]["travel_allocs"]
+    lesson = pack["chase"]["karui_lesson"]
+    with _make_executor(workers) if workers > 1 else nullcontext() as executor:
+
+        def evaluate(stage, choices):
+            jobs = [
+                (stage, acts[f"act_{stage}"], ids, {n: travel[n] for n in ids if n in travel}, lesson)
+                for ids in choices
+            ]
+            return executor.map(_score_campaign_job, jobs, chunksize=4) if executor else map(_score_campaign_job, jobs)
+
+        chosen, history = trees.retime_campaign(
+            root,
+            tg.adj,
+            [acts[f"act_{i}"]["alloc_nodes"] for i in range(1, 7)],
+            {n for n in acts["act_6"]["alloc_nodes"] if tg.eff_nodes[n].get("isJewelSocket")},
+            lambda nodes: optimizer.audit_attribute_node_hygiene(nodes, tg.adj, builder.RAW_NODES, root=root).is_clean,
+            evaluate,
+        )
+
+    # The inexpensive first pass evaluates the set II tree. Replan set I
+    # for both paths, then re-rank with separate mapping and boss trees.
+    def replay(route):
+        rows = {i: dict(acts[f"act_{i}"], alloc_nodes=ids) for i, ids in enumerate(route, 1)}
+        early = pack["early"]
+        by_act = dict(enumerate(route, 1))
+        w1, w2 = builder._plan_campaign_weapon_sets(
+            by_act, early["alloc_nodes"], early["weapon_set_1_nodes"], early["weapon_set_2_nodes"], tg
+        )
+        maps = {i: {n: travel[n] for n in ids if n in travel} for i, ids in by_act.items()}
+        builder.optimize_campaign_mapping(by_act, rows, early, tg, w1, w2, maps, lesson)
+        scores = []
+        for i, row in rows.items():
+            row.update(_ws1=w1.get(i, []), _ws2=w2.get(i, []), travel_allocs=maps[i])
+            result = _score((i, row, by_act[i], lesson))
+            if result is None:
+                return None
+            scores.append(result)
+        return scores
+
+    original = [acts[f"act_{i}"]["alloc_nodes"] for i in range(1, 7)]
+    before = replay(original)
+    trial = replay(chosen)
+    use_trial = trial is not None and (before is None or sum(trial) > sum(before))
+    history[-1]["weapon_set_replay"] = {"before": before, "trial": trial, "accepted": use_trial}
+    if use_trial:
+        for i, ids in enumerate(chosen, 1):
+            acts[f"act_{i}"]["alloc_nodes"] = ids
+            acts[f"act_{i}"]["travel_allocs"] = {n: travel[n] for n in ids if n in travel}
+    return history

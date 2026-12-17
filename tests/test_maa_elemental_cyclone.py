@@ -1037,14 +1037,17 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
     )
     assert e_no_em["offense"]["std"]["eff_dps_32m"] > e_with_em["offense"]["std"]["eff_dps_32m"]
 
-    # Isolate the guaranteed crit on the Mark-only route. The stronger hybrid
-    # now earns its first charge from Dash and skips the redundant Mark.
+    # Isolate the guaranteed crit on the Mark-only route. Mid needs a Mark
+    # after a partial Dash charge. Chase earns a full charge from Dash alone.
     routes = saved["mid"]["search_evidence"]["enhancement_route_comparison"]
     mark = routes["chosen_mark_only_sensitivity"]["map_scenarios"]["cold_start_pack1"]
     assert mark["smark_casts"] == 1 and mark["rd_casts"] == 0 and mark["charges_earned"] >= 1.0
     m_cold = saved["mid"]["clearing"]["map_scenarios"]["cold_start_pack1"]
-    assert m_cold["smark_casts"] == 0 and m_cold["rd_casts"] == 1
-    assert m_cold["charges_earned"] >= 1.0 and m_cold["stance_entries"] == 1
+    assert m_cold["smark_casts"] == 1 and m_cold["rd_casts"] == 1
+    assert 1.0 < m_cold["charges_earned"] < 2.0 and m_cold["stance_entries"] == 1
+    chase_cold = saved["chase"]["clearing"]["map_scenarios"]["cold_start_pack1"]
+    assert chase_cold["smark_casts"] == 0 and chase_cold["rd_casts"] == 1
+    assert chase_cold["charges_earned"] >= 1.0 and chase_cold["stance_entries"] == 1
     m_multi = saved["mid"]["clearing"]["map_scenarios"]["multi_pack_chain"]
     expected_p10 = round(
         (m_multi["stance_entries"] + m_multi["smark_casts"] + m_multi["bc_casts"] + m_multi["rd_casts"])
@@ -1126,3 +1129,40 @@ def test_mapping_recovery_ignores_boss_set_life():
     assert other["defenses"]["life"] > replay["defenses"]["life"]
     for key in ("clear_life", "clear_rec_s", "clear_cost_s"):
         assert other["clearing"][key] == replay["clearing"][key]
+
+
+def test_campaign_clear_and_boss_use_their_own_exported_passives():
+    from sebbuild_poe2.maa_sword import campaign_opt as co
+
+    saved = json.loads(_P.MAA_RESULTS_JSON.read_text())
+    distinct = False
+    for stage in range(2, 7):
+        row = saved["campaign_stages"]["acts"][f"act_{stage}"]
+        split = row.get("mapping_search")
+        if not split or not split["ws1"]:
+            continue
+        boss = row["alloc_nodes"]
+        clear = sorted((set(boss) - set(split["ws2"])) | set(split["ws1"]), key=int)
+        results = []
+        for ids in (boss, clear):
+            results.append(
+                co.evaluate_campaign_act(
+                    stage,
+                    ids,
+                    row["weapon_base"],
+                    row["gear_profile"],
+                    row["skill_setup"],
+                    row["asc_nodes"],
+                    travel_map_override=row["travel_allocs"],
+                    jewel_loadout=B.build_campaign_jewels(stage, ids),
+                    karui_lesson=saved["chase"]["karui_lesson"],
+                )
+            )
+        boss_only, clear_only = results
+        metrics = row["metrics"]
+        assert metrics["boss_dps"] == boss_only["boss_dps"]
+        assert metrics["clear_dps"] == clear_only["clear_dps"]
+        assert metrics["pack_timeline"] == clear_only["pack_timeline"]
+        assert metrics["stance_charge_detail"] == clear_only["stance_charge_detail"]
+        distinct |= boss_only["clear_dps"] != clear_only["clear_dps"]
+    assert distinct
