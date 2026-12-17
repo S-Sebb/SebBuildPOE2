@@ -10624,7 +10624,19 @@ def optimize_endgame_passive_tree_recursive(
             jobs: list[tuple[str, str, list[str], list[str], dict]] = []
             anoint_name = str(cur_rec.get("anoint_name") or "")
 
-            def _try_add_job(src: str, mode: str, sh: set[str], s1: set[str], s2: set[str]) -> bool:
+            def _try_add_job(
+                src: str,
+                mode: str,
+                sh: set[str],
+                s1: set[str],
+                s2: set[str],
+                *,
+                seen_sigs=seen_sigs,
+                jobs=jobs,
+                shared=shared,
+                ws1=ws1,
+                ws2=ws2,
+            ) -> bool:
                 sig = (tuple(sorted(sh, key=int)), tuple(sorted(s1, key=int)), tuple(sorted(s2, key=int)))
                 if sig in seen_sigs:
                     return False
@@ -10785,10 +10797,11 @@ def optimize_endgame_passive_tree_recursive(
                     if not (best_eval and best_eval["legal"]) or ev["rank_score"] > best_eval["rank_score"] + 1e-6:
                         best_job = job
                         best_eval = ev
-                elif recovering and not (best_eval and best_eval["legal"]):
-                    if best_eval is None or ev["deficit"] < best_eval["deficit"] - 1e-6:
-                        best_job = job
-                        best_eval = ev
+                elif recovering and (
+                    best_eval is None or (not best_eval["legal"] and ev["deficit"] < best_eval["deficit"] - 1e-6)
+                ):
+                    best_job = job
+                    best_eval = ev
             if best_job is None or best_eval is cur_eval:
                 break
             src, mode, rem, add, new_payload = best_job

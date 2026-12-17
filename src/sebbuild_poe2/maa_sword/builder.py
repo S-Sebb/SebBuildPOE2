@@ -685,8 +685,6 @@ def _plan_campaign_weapon_sets(
     ws1_end = sorted({str(n) for n in early_ws1}, key=int)
     ws2_end = sorted({str(n) for n in early_ws2}, key=int)
     ws2_end_set = set(ws2_end)
-    early_s1_set = (set(early_alloc) - ws2_end_set) | set(ws1_end)
-    early_s2_set = set(early_alloc)
 
     def _camp_s1_ok(node_set: set[str]) -> bool:
         return v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean
