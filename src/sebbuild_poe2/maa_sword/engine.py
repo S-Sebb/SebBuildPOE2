@@ -506,6 +506,13 @@ RENDING_DASH_FULL: dict[int, dict[str, float]] = {
 }
 
 
+@functools.lru_cache(maxsize=12)
+def duelist_passive_nodes(asc_nodes: tuple[str, ...]) -> dict[str, dict]:
+    # Keep the allocation IDs, but apply Duelist overridePairs before scoring
+    # (tree-1.0.0.json:194-217,176239-176301). E.g. 59915 grants attack damage.
+    return TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=asc_nodes, roots=["50986"]).eff_nodes
+
+
 def parse_v3_passive_stats(
     node_ids: Sequence[str],
     eff_nodes: dict[str, dict],

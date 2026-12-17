@@ -1,12 +1,19 @@
 {
   "name": "萬兵之主雙手劍 第 2 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2ed22",
+  "link": "https://poe.ninja/poe2/pob/2ed75",
   "description": "<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。\n<green>{清怪：}風切突刺移動＋按住旋風斬。沒球時先對耐打的敵人施放狙擊者印記，再按住旋風斬，暴擊消耗印記即可回球，無須擊殺。看到狂怒球再按住浴血之刃進血腥姿態，接著重新按住旋風斬強化 6 秒。沒回球就繼續普通旋風斬。\n<orange>{打王：}煉獄戰吼 → 裂地刺穿。\n<rgb(110, 195, 255)>{榮耀技能：}戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）。\n<rgb(150, 210, 255)>{續航壓測說明：}本階段已通過 25 秒標準王戰、以及同組有限藥水次數的 60 秒／120 秒延長王戰續航壓力假設（屬於保守壓力測試，非遊戲硬性時限）。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}裂地刺穿、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、浴血之刃、戰爭之旗、狙擊者印記",
   "ascendancy": "Duelist1",
   "passives": [
     {
       "id": "attack_speed2_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles19",
       "level_interval": [
         1,
         100
@@ -21,6 +28,13 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
+      "id": "projectiles7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "two_handed17",
       "level_interval": [
         1,
@@ -29,6 +43,13 @@
     },
     {
       "id": "life_regeneration25",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles21_",
       "level_interval": [
         1,
         100
@@ -50,21 +71,7 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "life_regeneration24",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "two_handed7",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "melee23_",
       "level_interval": [
         1,
         100
@@ -143,14 +150,7 @@
       ]
     },
     {
-      "id": "armour_and_evasion3",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "melee37_",
+      "id": "projectiles28_",
       "level_interval": [
         1,
         100
@@ -179,7 +179,14 @@
       ]
     },
     {
-      "id": "melee24_",
+      "id": "projectiles4__",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "duelist_mercenary_notable2",
       "level_interval": [
         1,
         100
@@ -187,6 +194,13 @@
     },
     {
       "id": "two_handed5_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles20",
       "level_interval": [
         1,
         100
@@ -209,13 +223,6 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "life_regeneration17_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength50",
       "level_interval": [
         1,
@@ -231,26 +238,19 @@
       ]
     },
     {
-      "id": "attack_speed1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "duelist_mercenary_notable1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity69",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "projectiles6__",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "projectiles18",

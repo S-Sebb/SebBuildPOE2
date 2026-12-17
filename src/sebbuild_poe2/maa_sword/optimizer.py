@@ -40,7 +40,11 @@ def verify_connected(nodes: set[str], root: str, adj: dict[str, set[str]]) -> bo
 @functools.lru_cache(maxsize=4)
 def _maa_tree_parsed(has_blood_magic: bool) -> tuple[TP.BuildArchetypeProfile, dict[str, TP.ParsedNodeStats]]:
     prof = dataclasses.replace(TP.MAA_2H_SWORD_PROFILE, uses_blood_magic=has_blood_magic)
-    return prof, TP.parse_tree_nodes(prof)
+    parsed = TP.parse_tree_nodes(prof).copy()
+    for nid, node in v4.duelist_passive_nodes(()).items():
+        if node != v4.RAW_NODES[nid]:
+            parsed[nid] = TP.parse_single_node(nid, node, prof)
+    return prof, parsed
 
 
 def _score_maa_passive_node_breakdown(nid: str, *, has_blood_magic: bool = True) -> TA.NodeScoreBreakdown:
@@ -10496,15 +10500,13 @@ def optimize_endgame_passive_tree_recursive(
     import concurrent.futures
     import multiprocessing as mp
 
-    from sebbuild_poe2.maa_sword import builder as B
-
     has_bm = tier in ("late", "chase")
     active_modes = modes if modes is not None else ("shared", "ws1", "ws2")
     prot_extra = {str(n) for n in protected_shared}
     cur_rec = dict(seed_record)
     cur_rec.pop("search_evidence", None)
     cur_rec["search_evidence"] = {}
-    raw_nodes = B.RAW_NODES
+    effective_nodes = tg.eff_nodes
 
     from functools import partial
 
@@ -10535,7 +10537,7 @@ def optimize_endgame_passive_tree_recursive(
             active = sh | w
             if not verify_connected(active, root, tg.adj):
                 return False
-            if not audit_attribute_node_hygiene(active, tg.adj, raw_nodes, root=root).is_clean:
+            if not audit_attribute_node_hygiene(active, tg.adj, effective_nodes, root=root).is_clean:
                 return False
         return True
 
@@ -10639,13 +10641,12 @@ def optimize_endgame_passive_tree_recursive(
                     for i in frontier - forbid
                     if i in tg.eff_nodes
                     and not _is_attr_node(i, tg.eff_nodes)
-                    and raw_nodes.get(i, {}).get("stats")
-                    and not raw_nodes.get(i, {}).get("ascendancyName")
-                    and not raw_nodes.get(i, {}).get("isKeystone")
-                    and not raw_nodes.get(i, {}).get("isJewelSocket")
-                    and not raw_nodes.get(i, {}).get("isMastery")
-                    and raw_nodes.get(i, {}).get("name") != anoint_name
-                    and "Projectile" not in str(raw_nodes.get(i, {}).get("name", ""))
+                    and effective_nodes.get(i, {}).get("stats")
+                    and not effective_nodes.get(i, {}).get("ascendancyName")
+                    and not effective_nodes.get(i, {}).get("isKeystone")
+                    and not effective_nodes.get(i, {}).get("isJewelSocket")
+                    and not effective_nodes.get(i, {}).get("isMastery")
+                    and effective_nodes.get(i, {}).get("name") != anoint_name
                 }
                 if recovering:
                     extra = {i for i in extra if _is_life_or_defense_node(i, tg.eff_nodes)}
@@ -10692,9 +10693,9 @@ def optimize_endgame_passive_tree_recursive(
                                 n
                                 for n in dom_keys
                                 if (
-                                    raw_nodes.get(n, {}).get("isNotable")
-                                    or raw_nodes.get(n, {}).get("isKeystone")
-                                    or raw_nodes.get(n, {}).get("isJewelSocket")
+                                    effective_nodes.get(n, {}).get("isNotable")
+                                    or effective_nodes.get(n, {}).get("isKeystone")
+                                    or effective_nodes.get(n, {}).get("isJewelSocket")
                                 )
                             }
                             dp_weights = {

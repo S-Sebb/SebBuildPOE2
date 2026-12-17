@@ -1249,6 +1249,42 @@ def connected_allocations(
             stack.append((taken | {i}, new_front | (neighbors[i] & rest), rest, added + int(i not in base), removed))
 
 
+def region_exchanges(
+    root: str,
+    adj: Mapping[str, Iterable[str]],
+    current: Iterable[str],
+    region: Iterable[str],
+) -> Iterable[frozenset[str]]:
+    """Rebuild a whole region while keeping its point count and the rest of the tree.
+
+    Collapse each connected piece outside the region to its boundary vertices.
+    Paths can enter the region more than once, including via a different exit
+    from the one used in the incumbent. The caller checks travel and weapon sets.
+    """
+    base = frozenset(current) - {root}
+    pool = frozenset(region) - {root}
+    fixed = base - pool
+    boundary = {root}
+    for node in pool:
+        boundary.update(fixed.intersection(adj[node]))
+    small = {n: set(adj[n]).intersection(pool | boundary) for n in pool | boundary}
+    unseen = set(fixed) | {root}
+    while unseen:
+        queue = [unseen.pop()]
+        for n in queue:
+            for nb in adj[n]:
+                if nb in unseen:
+                    unseen.remove(nb)
+                    queue.append(nb)
+        ends = boundary.intersection(queue)
+        if not ends:
+            return
+        for n in ends:
+            small[n].update(ends - {n})
+    for nodes in connected_allocations(root, small, (base & pool) | boundary, pool | boundary, required=boundary):
+        yield nodes | fixed
+
+
 def recombine_exchanges(
     layers: Sequence[Sequence[frozenset[str]]],
     scores: Sequence[Sequence[float]],

@@ -1,12 +1,26 @@
 {
   "name": "萬兵之主雙手劍 第 1 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2ed22",
+  "link": "https://poe.ninja/poe2/pob/2ed75",
   "description": "<green>{清怪：}充能斬。\n<orange>{打王：}煉獄戰吼 → 裂地刺穿。\n<rgb(110, 195, 255)>{榮耀技能：}戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）。\n<rgb(150, 210, 255)>{續航壓測說明：}本階段已通過 25 秒標準王戰、以及同組有限藥水次數的 60 秒／120 秒延長王戰續航壓力假設（屬於保守壓力測試，非遊戲硬性時限）。",
   "ascendancy": "Duelist1",
   "passives": [
     {
-      "id": "attack_speed2_",
+      "id": "projectiles19",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "two_handed17",
       "level_interval": [
         1,
         100
@@ -20,7 +34,7 @@
       ]
     },
     {
-      "id": "life_regeneration24",
+      "id": "projectiles21_",
       "level_interval": [
         1,
         100
@@ -34,7 +48,7 @@
       ]
     },
     {
-      "id": "melee23_",
+      "id": "two_handed18",
       "level_interval": [
         1,
         100
@@ -56,21 +70,21 @@
       ]
     },
     {
-      "id": "armour_and_evasion3",
+      "id": "projectiles28_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "melee37_",
+      "id": "projectiles4__",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "melee24_",
+      "id": "duelist_mercenary_notable2",
       "level_interval": [
         1,
         100
@@ -78,6 +92,13 @@
     },
     {
       "id": "two_handed5_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles20",
       "level_interval": [
         1,
         100
@@ -92,13 +113,6 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "life_regeneration17_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "two_handed20",
       "level_interval": [
         1,
@@ -106,26 +120,11 @@
       ]
     },
     {
-      "id": "attack_speed1",
+      "id": "projectiles6__",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "duelist_mercenary_notable1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dexterity69",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "projectiles18",

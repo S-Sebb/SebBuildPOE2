@@ -2086,6 +2086,10 @@ def _solve_single_act_travel(
     return tmap
 
 
+def _campaign_passive_stats(alloc: Sequence[str], asc_nodes: Sequence[str]) -> tuple[dict[str, float], list[str]]:
+    return E.parse_v3_passive_stats(alloc, E.duelist_passive_nodes(tuple(sorted(asc_nodes))))
+
+
 def evaluate_campaign_act(
     act_num: int,
     alloc_nodes: Sequence[str],
@@ -2131,7 +2135,7 @@ def evaluate_campaign_act(
     gg = agg["global"]
 
     # 2. Passive tree + Ascendancy + exact 1-mod campaign jewels
-    st, tr_nodes = E.parse_v3_passive_stats(list(alloc_nodes), E.RAW_NODES)
+    st, tr_nodes = _campaign_passive_stats(alloc_nodes, asc_nodes)
     # Add 1-mod campaign jewels (if any; Act 1 is strictly empty!)
     if jewel_loadout:
         for jw in jewel_loadout:
@@ -3548,7 +3552,7 @@ def _plan_monotonic_campaign_travel(
         w_red = 20.0 if "50042" in asc_set else 0.0
         agg = IB.aggregate_gear(list(items), giants_blood=False, weapon_attr_red_pct=w_red)
         gg = agg["global"]
-        st, tr_nodes = E.parse_v3_passive_stats(alloc, E.RAW_NODES)
+        st, tr_nodes = _campaign_passive_stats(alloc, act_asc[act_i])
         for jw in act_jewels.get(act_i, ()):
             if isinstance(jw, je.StandardRareJewel):
                 for jm in jw.mods:

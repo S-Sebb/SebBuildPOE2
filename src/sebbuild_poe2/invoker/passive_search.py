@@ -879,6 +879,47 @@ def search_campaign_paths(pack: dict, *, workers: int = 4, limit: int = 64) -> t
     return {str(i): ids for i, ids in enumerate(max(paths.values())[2], 1)}, evidence
 
 
+def _starting_routes(base, fixed, forbidden, names, limit):
+    """Shortlist independent replacements across the Monk class overrides."""
+    import heapq
+
+    pool = {
+        n
+        for n, node in graph.EFF_NODES.items()
+        if node != graph.RAW_NODES[n]
+        and n not in fixed
+        and n not in forbidden
+        and node.get("name") not in names
+        and not any(graph.NODE_STATS[n].get(k) for k in ("str", "dex", "int"))
+    }
+    # Rank proposals from several directions. Only simulator scores are used
+    # by the progression solver. Include the current route in the main layer.
+    weights = {}
+    for n in pool:
+        st = graph.NODE_STATS[n]
+        offense = st.get("inc_attack", 0) + st.get("inc_dmg_crit_8s", 0) + st.get("crit_multi", 0)
+        offense += 3 * sum(st.get(k, 0) for k in ("skill_speed", "extra_light", "extra_cold"))
+        defense = st.get("es_pct", 0) + st.get("es_flat", 0) + st.get("evasion_pct", 0)
+        weights[n] = (
+            optimizer._invoker_node_heuristic(n),
+            offense,
+            offense + defense / 2,
+            offense + st.get("freeze_buildup_inc", 0) + st.get("mana_regen_pct", 0),
+        )
+    heaps = [[] for _ in range(4)]
+    for i, nodes in enumerate(trees.region_exchanges(graph.START_ID, graph.ADJ, base, pool)):
+        scores = [0.0] * 4
+        for n in sorted(nodes & pool):
+            for j, weight in enumerate(weights[n]):
+                scores[j] += weight
+        for heap, value in zip(heaps, scores, strict=True):
+            if len(heap) < limit:
+                heapq.heappush(heap, (value, -i, nodes))
+            elif value > heap[0][0]:
+                heapq.heapreplace(heap, (value, -i, nodes))
+    return list(dict.fromkeys(nodes for heap in heaps for _, _, nodes in sorted(heap, reverse=True)))
+
+
 def search_progression(
     pack: dict,
     *,
@@ -886,6 +927,7 @@ def search_progression(
     max_changes: int | None = 1,
     recombinations: int = 0,
     recombination_seed: int = 415630,
+    start_limit: int = 0,
     _cache: dict | None = None,
     travel_maps: dict[int, dict[str, str]] | None = None,
 ) -> tuple[list[list[str]], dict]:
@@ -951,8 +993,14 @@ def search_progression(
         ):
             if not any(optimizer.audit_attribute_node_bloat(nodes)):
                 layer.append(nodes)
+        local = len(layer)
+        if start_limit:
+            seen = set(layer)
+            for nodes in _starting_routes(base, fixed, forbidden, names, start_limit):
+                if nodes not in seen and not any(optimizer.audit_attribute_node_bloat(nodes)):
+                    layer.append(nodes)
         layers.append(layer)
-        evidence.append({"structural": len(layer)})
+        evidence.append({"structural": len(layer), "extra_starting_routes": len(layer) - local})
 
     # Encode regular nodes, attribute variants and ascendancy choices as
     # distinct bits. Every removed bit costs one, including a changed +5.
@@ -1052,6 +1100,7 @@ def search_progression(
         )
     return chosen, {
         "max_replacements": max_changes,
+        "class_start_limit_per_ranking": start_limit,
         "new_simulations": len(pending) + len(extras),
         "sampled_recombinations": len(extras),
         "recombination_limit_per_stage": recombinations,
@@ -1070,7 +1119,12 @@ def polish_progression(pack: dict, *, workers: int = 4, travel_maps: dict[int, d
     cache = {}
     while True:
         chosen, evidence = search_progression(
-            pack, workers=workers, _cache=cache, travel_maps=travel_maps, recombinations=1400 if not history else 0
+            pack,
+            workers=workers,
+            _cache=cache,
+            travel_maps=travel_maps,
+            recombinations=1400 if not history else 0,
+            start_limit=160 if not history else 0,
         )
         changes = []
         for i, nodes in enumerate(chosen, 1):

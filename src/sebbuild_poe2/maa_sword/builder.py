@@ -6,6 +6,7 @@ PoB2 XML Exporter & Hard Legality Gate wired to `sebbuild_poe2.core`.
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import json
 import math
 import os
@@ -567,7 +568,7 @@ def eval_stage_attrs(
 ) -> tuple[dict[str, str], int, int, int]:
     tst, tr_nodes, tl_travel_ratio = v4.compute_jewel_attr_contributions(
         alloc_nodes,
-        RAW_NODES,
+        v4.duelist_passive_nodes(tuple(ASC_STAGES[8])),
         jewel_loadout=jewel_loadout,
         disconnected_nodes=disconnected_nodes,
         amulet_anoint=amulet_anoint,
@@ -870,6 +871,7 @@ def optimize_campaign_mapping(trees, acts, early, tg, ws1, ws2, maps, lesson):
 def plan_per_stage_travel_maps(
     stage_inputs: list[tuple[int, list[str], int, int, int, float, float, float]],
     *,
+    preferred_travel: dict[int, dict[str, str]] | None = None,
     stage_ws_splits: dict[int, tuple[Sequence[str], Sequence[str]]] | None = None,
     stage_jewel_extras: dict[int, tuple[Sequence[je.Jewel] | None, Iterable[str] | None, str | None]] | None = None,
 ) -> dict[int, dict[str, str]]:
@@ -908,7 +910,11 @@ def plan_per_stage_travel_maps(
             alloc_nodes, ws1_nodes=ws1_by_snum[snum], disconnected_nodes=j_disc or ()
         )
         tst, tr_nodes, _ = v4.compute_jewel_attr_contributions(
-            alloc_nodes, RAW_NODES, jewel_loadout=j_load, disconnected_nodes=j_disc, amulet_anoint=j_anoint
+            alloc_nodes,
+            v4.duelist_passive_nodes(tuple(ASC_STAGES[8])),
+            jewel_loadout=j_load,
+            disconnected_nodes=j_disc,
+            amulet_anoint=j_anoint,
         )
         all_tr_nids.update(tr_nodes)
         for wn in ws1_by_snum[snum]:
@@ -1143,6 +1149,41 @@ def plan_per_stage_travel_maps(
             if _stage_sets_legal(snum, trial[snum]) and _transitions_legal(trial):
                 maps_by_snum = trial
 
+    # The optimizer tested these exact choices for sustain. Swapping two
+    # attributes can change earlier acts even if final attributes match.
+    if preferred_travel:
+        for stages in (snums, camp_snums):
+            if not stages or not all(
+                set(input_by_snum[i][1]).intersection(maps_by_snum[i]) <= preferred_travel.get(i, {}).keys()
+                for i in stages
+            ):
+                continue
+            trial = {i: dict(m) for i, m in maps_by_snum.items()}
+            for i in stages:
+                trial[i].update({n: stat for n, stat in preferred_travel.get(i, {}).items() if n in trial[i]})
+            if stages != snums:
+                # Different endgame gear can require a fresh plan. Preserve its
+                # totals while aligning shared nodes to the campaign choices.
+                for i, j in itertools.pairwise(snums):
+                    if j in stages:
+                        continue
+                    shared = trial[j].keys() - ws1_by_snum[j] - ws2_by_snum[j]
+                    for n in sorted(shared & trial[i].keys(), key=int):
+                        want = trial[i][n]
+                        if trial[j][n] == want:
+                            continue
+                        donors = [x for x in shared if trial[j][x] == want and trial[i].get(x) != want]
+                        if donors:
+                            donor = min(donors, key=lambda x: (trial[i].get(x) != trial[j][n], x in trial[i], int(x)))
+                            trial[j][donor], trial[j][n] = trial[j][n], want
+            if (
+                all(set(m.values()) <= {"str", "dex", "int"} for m in trial.values())
+                and _transitions_legal(trial)
+                and all(_stage_sets_legal(i, trial[i]) for i in snums)
+            ):
+                maps_by_snum = trial
+                break
+
     # Hard verification: EVERY stage satisfies Set I & Set II reqs AND EVERY transition obeys STAGE_RESPEC_LIMITS!
     for snum in snums:
         _, alloc_nodes, req_s, req_d, req_i, gs, gd, gi = input_by_snum[snum]
@@ -1221,7 +1262,11 @@ def build_monotonic_travel_plan(
         lbl = stage_labels.get(snum, f"Stage {snum}")
         j_load, j_disc, j_anoint = extras.get(snum, (None, None, None))
         tst, tr_nodes, _ = v4.compute_jewel_attr_contributions(
-            alloc_nodes, RAW_NODES, jewel_loadout=j_load, disconnected_nodes=j_disc, amulet_anoint=j_anoint
+            alloc_nodes,
+            v4.duelist_passive_nodes(tuple(ASC_STAGES[8])),
+            jewel_loadout=j_load,
+            disconnected_nodes=j_disc,
+            amulet_anoint=j_anoint,
         )
         all_tr_nids.update(tr_nodes)
         less_attr_m = math.exp(tst.get("less_attr_log", 0.0))
@@ -1260,7 +1305,11 @@ def build_monotonic_travel_plan(
             plan.setdefault(tnid, ch)
     late_j = extras.get(9, (None, None, None))
     _, late_tr, _ = v4.compute_jewel_attr_contributions(
-        late_nodes, RAW_NODES, jewel_loadout=late_j[0], disconnected_nodes=late_j[1], amulet_anoint=late_j[2]
+        late_nodes,
+        v4.duelist_passive_nodes(tuple(ASC_STAGES[8])),
+        jewel_loadout=late_j[0],
+        disconnected_nodes=late_j[1],
+        amulet_anoint=late_j[2],
     )
     for tnid in sorted(late_tr, key=int):
         plan.setdefault(tnid, "str")
@@ -2961,7 +3010,7 @@ def assert_gear_attrs_legal(
     """Verify every equipped item meets Str/Dex/Int reqs with ZERO circular self-equipping gaps."""
     tst, _, tl_ratio = v4.compute_jewel_attr_contributions(
         alloc_nodes,
-        RAW_NODES,
+        v4.duelist_passive_nodes(tuple(ASC_STAGES[8])),
         jewel_loadout=jewel_loadout,
         disconnected_nodes=disconnected_nodes,
         amulet_anoint=amulet_anoint,
@@ -4302,6 +4351,9 @@ def sync_endgame_with_monotonic_travel(
 
     travel_maps_by_stage = plan_per_stage_travel_maps(
         plan_inputs,
+        preferred_travel={i: row.get("travel_allocs") or {} for i, row in (camp_acts_meta | raw_end_by_snum).items()}
+        if len(camp_acts_meta) == 6
+        else None,
         stage_ws_splits=stage_ws_splits,
         stage_jewel_extras=stage_jewel_extras,
     )
@@ -4464,6 +4516,9 @@ def sync_endgame_with_monotonic_travel(
                     jewel_loadout=c_jwls,
                     karui_lesson=eff_karui,
                 )
+                reason = ev_ss.get("rejected_reason", "")
+                if not reason and act_i >= 2 and not any(name == "Sniper's Mark" for name, _ in skc_s["buffs"]):
+                    reason = "missing_mapping_mark"
                 s_rows_s.append(
                     {
                         "skill_id": skc_s["id"],
@@ -4477,12 +4532,8 @@ def sync_endgame_with_monotonic_travel(
                         "eff_ms_pct": ev_ss.get("eff_ms_pct"),
                         "spirit": ev_ss.get("spirit"),
                         "objective": ev_ss["objective"] if ev_ss["legal"] else None,
-                        "rejected_reason": ev_ss.get("rejected_reason", ""),
-                        "status": (
-                            "selected"
-                            if skc_s["id"] == sk_cand["id"]
-                            else (ev_ss.get("rejected_reason") or "rejected_dominated")
-                        ),
+                        "rejected_reason": reason,
+                        "status": ("selected" if skc_s["id"] == sk_cand["id"] else (reason or "rejected_dominated")),
                     }
                 )
             s_rows_s.sort(

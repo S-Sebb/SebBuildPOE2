@@ -36217,6 +36217,118 @@
             "fraction_of_best_sampled_score": 1.0
           }
         ]
+      },
+      "class_start_challenge": {
+        "max_replacements": 0,
+        "class_start_limit_per_ranking": 620,
+        "new_simulations": 14988,
+        "sampled_recombinations": 0,
+        "recombination_limit_per_stage": 0,
+        "recombination_seed": 415630,
+        "endgame_objective": "detailed simulator score with pool, EHP, sustain and Herald checks",
+        "fixed": "gear, gems, sockets, keystones, attribute passives, ascendancy",
+        "feasible_paths": 44314152,
+        "score": 2569.2907,
+        "stages": [
+          {
+            "structural": 6,
+            "extra_starting_routes": 5,
+            "replayed": 6,
+            "passed": 6,
+            "score": 184.628,
+            "best_sampled": 189.6605,
+            "fraction_of_best_sampled_score": 0.9734657453713345
+          },
+          {
+            "structural": 1436,
+            "extra_starting_routes": 1435,
+            "replayed": 1156,
+            "passed": 1156,
+            "score": 177.4036,
+            "best_sampled": 177.4036,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1674,
+            "extra_starting_routes": 1673,
+            "replayed": 1600,
+            "passed": 1483,
+            "score": 103.6526,
+            "best_sampled": 103.6526,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1963,
+            "extra_starting_routes": 1962,
+            "replayed": 1957,
+            "passed": 550,
+            "score": 89.166,
+            "best_sampled": 89.166,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1963,
+            "extra_starting_routes": 1962,
+            "replayed": 1957,
+            "passed": 666,
+            "score": 84.1497,
+            "best_sampled": 84.9237,
+            "fraction_of_best_sampled_score": 0.9908859364347055
+          },
+          {
+            "structural": 1963,
+            "extra_starting_routes": 1962,
+            "replayed": 1957,
+            "passed": 168,
+            "score": 74.0243,
+            "best_sampled": 74.0243,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1675,
+            "extra_starting_routes": 1674,
+            "replayed": 1602,
+            "passed": 150,
+            "score": 268.5519,
+            "best_sampled": 268.5519,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1966,
+            "extra_starting_routes": 1965,
+            "replayed": 1966,
+            "passed": 781,
+            "score": 400.7772,
+            "best_sampled": 401.1222,
+            "fraction_of_best_sampled_score": 0.999139912974151
+          },
+          {
+            "structural": 1351,
+            "extra_starting_routes": 1350,
+            "replayed": 1351,
+            "passed": 337,
+            "score": 541.3021,
+            "best_sampled": 541.3021,
+            "fraction_of_best_sampled_score": 1.0
+          },
+          {
+            "structural": 1436,
+            "extra_starting_routes": 1435,
+            "replayed": 1436,
+            "passed": 6,
+            "score": 645.6353,
+            "best_sampled": 645.6353,
+            "fraction_of_best_sampled_score": 1.0
+          }
+        ],
+        "independent_act1": {
+          "structural_filtered": 113339044,
+          "stat_hash_groups": 4400407,
+          "shortlist": 2299,
+          "travel_replays": 52815,
+          "best_fixed_loadout": 190.6891,
+          "scope": "19-point connected enumeration with structural screening, projected shortlist and simulator replays of travel distributions. Standalone without progression compatibility."
+        }
       }
     },
     "campaign_evidence": {

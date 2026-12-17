@@ -15,6 +15,37 @@ from sebbuild_poe2.maa_sword import items_v4 as I4
 from sebbuild_poe2.maa_sword import optimizer as OPT
 
 
+def test_sword_travel_preserves_replayed_strength_and_rejects_an_illegal_flip():
+    # Reassigning 63526 from Str to Dex loses the Act 1 life margin even
+    # when the plan has identical final stats and satisfies gem requirements.
+    rows = [
+        (1, ["28370", "49657", "63526"], 11, 21, 7, 0, 0, 0),
+        (2, ["28370", "49657", "63526", "58109"], 11, 26, 7, 0, 0, 0),
+    ]
+    first = {"28370": "dex", "49657": "dex", "63526": "str"}
+    valid = {1: first, 2: {**first, "58109": "dex"}}
+    assert B.plan_per_stage_travel_maps(rows, preferred_travel=valid) == valid
+    invalid = {1: first, 2: {**first, "63526": "dex", "58109": "str"}}
+    repaired = B.plan_per_stage_travel_maps(rows, preferred_travel=invalid)
+    assert all(repaired[2][n] == value for n, value in repaired[1].items())
+
+
+def test_duelist_start_overrides_apply_to_combat_and_exported_attributes():
+    from sebbuild_poe2.maa_sword import campaign_opt
+
+    # tree-1.0.0.json:194-217,176239-176301. Generic projectile nodes
+    # become attack damage and Guts and Glory for Duelist.
+    path = ["59915", "2455", "48588", "13081", "44605"]
+    stats, travel = campaign_opt._campaign_passive_stats(path, [])
+    assert not travel
+    assert stats["inc_attack"] == 51 and stats["killed_recently_dmg"] == 10
+    assert stats["str"] == stats["dex"] == 5
+    assert OPT._maa_tree_parsed(False)[1]["59915"].flat_stats["inc_attack"] == 10
+    assert B.eval_stage_attrs(path, {}, 0, 0, 0)[1:] == (16, 16, 7)
+    melee, _ = campaign_opt._campaign_passive_stats(["43578", "41210"], B.ASC_STAGES[2])
+    assert melee["inc_melee"] == 25 and melee["inc_aoe"] == 15
+
+
 @pytest.fixture(scope="module")
 def maa_saved() -> dict:
     return json.loads(P.MAA_RESULTS_JSON.read_text())

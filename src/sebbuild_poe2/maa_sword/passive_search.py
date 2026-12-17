@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import heapq
 import math
 import multiprocessing as mp
 import time
@@ -9,7 +10,7 @@ from collections import deque
 from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import nullcontext
-from itertools import combinations
+from itertools import chain, combinations, islice
 
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import tree_opt_helpers as trees
@@ -613,7 +614,9 @@ def _score(job):
     result = optimizer._eval_endgame_passive_candidate(
         dict(rec, alloc_nodes=ids), tier=TIERS[stage - 7], ehp_tie_weight=0.0
     )
-    return result["objective"] if result and result["legal"] else None
+    if result and result["legal"] and optimizer.meets_pob_ehp_threshold(TIERS[stage - 7], result["mapping_ehp_est"]):
+        return result["objective"]
+    return None
 
 
 def _score_endgame_job(job):
@@ -1216,6 +1219,42 @@ def search_campaign_stage_broad(
     }
 
 
+def _starting_routes(stage, base, tg, protected, forbidden, excluded):
+    """Reroute from the class start, including through another exit.
+
+    Campaign proposals can also fund a longer route by deferring one leaf
+    or a two-point branch. Weapon sets and progression are checked below.
+    """
+    root = builder.DUELIST_ROOT
+    pool = {
+        n
+        for n, data in tg.eff_nodes.items()
+        if data != tg.raw_nodes[n]
+        and n not in protected
+        and n not in forbidden
+        and data.get("name") not in excluded
+        and not optimizer._is_attr_node(n, tg.eff_nodes)
+    }
+    weights = {n: optimizer._score_maa_passive_node(n, tg.eff_nodes, has_blood_magic=stage >= 9) for n in pool}
+
+    def shortlist(region, drop, limit):
+        candidates = trees.region_exchanges(root, tg.adj, base, region)
+        eligible = (nodes for nodes in islice(candidates, 12000) if not nodes & drop)
+        # Ranking is only for proposal generation. Each route must still
+        # pass exact combat and respec checks on both weapon sets.
+        return heapq.nlargest(limit, eligible, key=lambda ns: sum(weights[n] for n in sorted(ns & pool)))
+
+    yield from shortlist(pool, set(), 512)
+    if stage <= 6:
+        fixed = protected | pool | {n for n in base if tg.eff_nodes[n].get("isJewelSocket")}
+        branches = _removable_subtrees(base, root, tg.adj, fixed, max_size=2)
+        branches.extend(
+            frozenset([n]) for n in sorted(base - fixed, key=int) if len(set(tg.adj[n]) & (base | {root})) == 1
+        )
+        for branch in branches:
+            yield from shortlist(pool | branch, branch, 48)
+
+
 def search_progression(
     pack: dict,
     *,
@@ -1223,6 +1262,7 @@ def search_progression(
     max_changes: int = 1,
     recombinations: int = 0,
     recombination_seed: int = 415630,
+    reroute_start: bool = False,
     active_stages: tuple[int, ...] = tuple(range(1, 11)),
     _cache: dict | None = None,
 ) -> tuple[list[list[str]], dict]:
@@ -1254,6 +1294,7 @@ def search_progression(
     masks = {}
     tokens = {}
     sizes = []
+    start_counts = []
     for stage in range(1, 11):
         if stage <= 6:
             row = dict(campaign[stage], _ws1=w1.get(stage, ()), _ws2=w2.get(stage, ()))
@@ -1287,7 +1328,16 @@ def search_progression(
             frontier = extra
             domain.update(extra)
         n_before = len(jobs)
-        for nodes in trees.connected_allocations(root, tg.adj, base, domain, required=fixed, max_changes=max_changes):
+        local = trees.connected_allocations(root, tg.adj, base, domain, required=fixed, max_changes=max_changes)
+        routes = (
+            _starting_routes(stage, base, tg, fixed, locked, excluded_names)
+            if reroute_start and stage in active_stages
+            else ()
+        )
+        start_counts.append(0)
+        for nodes in chain(local, routes):
+            if (stage, nodes) in masks:
+                continue
             shared = nodes - s2
             if not optimizer.verify_connected(shared, root, tg.adj) or not optimizer.verify_connected(
                 shared | s1, root, tg.adj
@@ -1306,8 +1356,10 @@ def search_progression(
                     key = (nid, group, row["travel_allocs"].get(nid))
                     mask |= 1 << tokens.setdefault(key, len(tokens))
             masks[stage, nodes] = mask
+            if len(nodes - base) > max_changes:
+                start_counts[-1] += 1
             jobs.append((stage, row, sorted(nodes, key=int), lesson))
-        sizes.append(len(jobs) - n_before)
+        sizes.append(len(jobs) - n_before - start_counts[-1])
     # Reuse combat results only for the same loadout during this optimization.
     cache = {} if _cache is None else _cache
     keys = [
@@ -1377,6 +1429,7 @@ def search_progression(
         "active_stages": list(active_stages),
         "fixed": "equipment, skills, ascendancy, weapon branches, travel, anoint and filled jewel sockets",
         "single_exchange_replayed": sizes,
+        "extra_starting_routes": start_counts,
         "new_simulations": len(pending) + len(extras),
         "sampled_recombinations": len(extras),
         "recombination_limit_per_stage": recombinations,
@@ -1845,7 +1898,11 @@ def polish_progression(
     while max_polish_passes is None or polish_pass < max_polish_passes:
         polish_pass += 1
         chosen, evidence = search_progression(
-            pack, workers=workers, _cache=cache, recombinations=450 if broad and polish_pass == 1 else 0
+            pack,
+            workers=workers,
+            _cache=cache,
+            recombinations=450 if broad and polish_pass == 1 else 0,
+            reroute_start=broad and polish_pass == 1,
         )
         changes = []
         for key, nodes in zip(labels, chosen, strict=True):

@@ -374,6 +374,7 @@ def test_causal_map_stance_blood_and_sand_earned_charges_zero_free_and_4_scenari
         use_bloodied_blade=True,
         use_smark=True,
         smark_supports=("Cooldown Recovery II",),
+        bb_supports=("Rapid Attacks II", "Open Wound", "Heft"),
         map_stance_mode="blood",
         map_charge_route="smark_rd",
     )
@@ -398,8 +399,15 @@ def test_causal_map_stance_blood_and_sand_earned_charges_zero_free_and_4_scenari
     assert r_bb_sm["clearing"]["clear_dps"] > r_1btn["clearing"]["clear_dps"] * 1.4
     assert r_bb_sm["clearing"]["map_scenarios"]["tough_rare"]["enhanced_spin_uptime_frac"] > 0.5
     assert r_bb_sm["clearing"]["clear_cyc_ms_pct"] <= r_bb_sm["clearing"]["pure_spin_cyc_ms_pct"]
-    # Eternal Mark + Perpetual Charge strictly improves boss Blood/Mark efficiency on lone boss!
-    assert r_bb_et["bossing"]["std_eff_dps_32m"] >= r_bb_sm["bossing"]["std_eff_dps_32m"]
+    # Perpetual_Charge.txt:45-46 saves 25% in expectation. Eternal_Mark.txt:54-66
+    # delays consumption, so total boss DPS need not rise on a faster tree.
+    for result, cost in ((r_bb_sm, 1.0), (r_bb_et, 0.75)):
+        scenarios = result["clearing"]["map_scenarios"]
+        rare = scenarios["tough_rare"]
+        assert scenarios["eternal_mark_active"] == (result is r_bb_et)
+        assert rare["stance_entries"] > 0
+        assert rare["charges_spent"] == cost * rare["stance_entries"]
+        assert rare["charges_earned"] >= rare["charges_spent"]
     assert (
         r_bb_et["clearing"]["map_scenarios"]["tough_rare"]["smark_casts"]
         <= r_bb_sm["clearing"]["map_scenarios"]["tough_rare"]["smark_casts"]
@@ -1037,14 +1045,17 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
     )
     assert e_no_em["offense"]["std"]["eff_dps_32m"] > e_with_em["offense"]["std"]["eff_dps_32m"]
 
-    # Isolate the guaranteed crit on the Mark-only route. Mid needs a Mark
-    # after a partial Dash charge. Chase earns a full charge from Dash alone.
+    # Isolate the guaranteed crit on the Mark-only route. Early still needs
+    # a Mark after a partial Dash charge. Mid and Chase earn a full charge.
     routes = saved["mid"]["search_evidence"]["enhancement_route_comparison"]
     mark = routes["chosen_mark_only_sensitivity"]["map_scenarios"]["cold_start_pack1"]
     assert mark["smark_casts"] == 1 and mark["rd_casts"] == 0 and mark["charges_earned"] >= 1.0
     m_cold = saved["mid"]["clearing"]["map_scenarios"]["cold_start_pack1"]
-    assert m_cold["smark_casts"] == 1 and m_cold["rd_casts"] == 1
-    assert 1.0 < m_cold["charges_earned"] < 2.0 and m_cold["stance_entries"] == 1
+    e_cold = saved["early"]["clearing"]["map_scenarios"]["cold_start_pack1"]
+    assert e_cold["smark_casts"] == 1 and e_cold["rd_casts"] == 1
+    assert 1.0 < e_cold["charges_earned"] < 2.0 and e_cold["stance_entries"] == 1
+    assert m_cold["smark_casts"] == 0 and m_cold["rd_casts"] == 1
+    assert m_cold["charges_earned"] >= 1.0 and m_cold["stance_entries"] == 1
     chase_cold = saved["chase"]["clearing"]["map_scenarios"]["cold_start_pack1"]
     assert chase_cold["smark_casts"] == 0 and chase_cold["rd_casts"] == 1
     assert chase_cold["charges_earned"] >= 1.0 and chase_cold["stance_entries"] == 1

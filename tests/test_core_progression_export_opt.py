@@ -1595,6 +1595,19 @@ def test_complete_passive_search_includes_alternate_parents_and_weak_early_choic
     assert actual.score == max(sum(scores[i][j] for i, j in enumerate(p)) for p in paths)
 
 
+def test_region_exchanges_reconnect_through_fixed_exterior():
+    # A new class start may connect to a different end of the same outer branch.
+    # Node 4 is reached through the fixed 5-6 link even when node 3 is absent.
+    adj = {"0": "12", "1": "05", "2": "06", "3": "45", "4": "36", "5": "136", "6": "245"}
+    base = set("1356")
+    region = set("1234")
+    routes = list(topt.region_exchanges("0", adj, base, region))
+    brute = set(topt.connected_allocations("0", adj, base, base | region, required=base - region))
+    assert routes[0] == base
+    assert frozenset("2456") in brute
+    assert len(routes) == len(brute) and set(routes) == brute
+
+
 def test_recombined_swaps_preserve_size_and_respec_identity():
     # 4 and 5 both replace 1. Combining those two would overspend a
     # passive. Only the exchange of 2 for 6 can accompany either one.
