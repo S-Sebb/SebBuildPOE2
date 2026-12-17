@@ -1673,7 +1673,11 @@ def _parse_single_clause(
         if "of marks" in sl or "mark skills" in sl:
             k = "mark_mana_cost_eff"
         elif "of attacks" in sl or "attack" in sl:
-            k = "attack_cost_efficiency"
+            k = (
+                "attack_cost_eff_used_mflask_8s"
+                if "used a mana flask in the past 8 seconds" in sl
+                else "attack_cost_efficiency"
+            )
         elif "mana" in sl:
             k = "mana_cost_eff"
         else:

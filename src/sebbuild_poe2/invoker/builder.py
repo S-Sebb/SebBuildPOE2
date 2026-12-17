@@ -2701,18 +2701,9 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
         nset = set(stages_nodes[s]) | {v10.START_ID}
         edges = sum(1 for u in nset for v in v10.ADJ.get(u, ()) if v in nset and int(u) < int(v))
         assert edges - len(nset) + 1 == 0, f"Stage {s} tree has cycle(s)!"
-        if s <= 6:
-            perm_dead, cycle_attr, perm_zero = opt.audit_campaign_attribute_bloat(stages_nodes[s], stages_nodes[7])
-            assert not perm_dead, (
-                f"Stage {s} tree has permanent dead-end attr leaves not completed by Early: {perm_dead}"
-            )
-            assert not cycle_attr, f"Stage {s} tree has redundant cycle attr nodes: {cycle_attr}"
-            assert not perm_zero, f"Stage {s} tree has permanent 0-notable-subtree attr nodes: {perm_zero}"
-        else:
-            dead_attr, cycle_attr, zero_target_attr = opt.audit_attribute_node_bloat(stages_nodes[s])
-            assert not dead_attr, f"Stage {s} tree has dead-end attr leaves: {dead_attr}"
-            assert not cycle_attr, f"Stage {s} tree has redundant cycle attr nodes: {cycle_attr}"
-            assert not zero_target_attr, f"Stage {s} tree has 0-notable-subtree attr nodes: {zero_target_attr}"
+        dead, cycles, empty = opt.audit_attribute_node_bloat(stages_nodes[s])
+        if dead or cycles or empty:
+            raise ValueError(f"Stage {s} has unfinished or redundant travel: {dead=}, {cycles=}, {empty=}")
         disc_s = disc_nodes_by_stage.get(s, [])
         if disc_s:
             assert geom_builder is not None

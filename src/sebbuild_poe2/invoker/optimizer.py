@@ -128,6 +128,7 @@ CANDIDATE_WEAPON_BASES: tuple[str, ...] = (
 CANDIDATE_SPIRIT_BUFFS: tuple[str, ...] = ("none", "attrition", "elemental_conflux")
 CANDIDATE_KARUI_LESSONS: tuple[str, ...] = ("kaom", "rakiata")
 CANDIDATE_GEAR_SUFFIX_PROFILES: tuple[str, ...] = (
+    "int_body",
     "balanced",
     "helm_crit",
     "helm_ruin",
@@ -373,6 +374,9 @@ def exclusive_branch(alloc_with_start: Iterable[str], target: str, protected: It
 GUARANTEED_CANDIDATE_NODES: tuple[str, ...] = (
     "56349",  # Chaos Inoculation (100% Chaos & Bleed immunity; pure ES pool)
     "52971",  # The Soul Meridian (+10% Spirit Res Eff, +10% Mana Cost Eff, 8% EV->Deflect, 8% ES Recharge)
+    "30456",  # High Alert
+    "56493",  # Agile Succession
+    "4544",  # Distilled Power
     "55193",  # Subterfuge Mask (+1 EV per 1 Helm ES)
     "40166",  # Deep Trance (+15% Cost Efficiency, +10% Skill Speed)
     "3688",  # Dynamism (+40% Damage if Triggered Recently -> EE synergy)
@@ -2715,6 +2719,8 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
         if w_style == "phys"
         else ("balanced", "helm_crit", "helm_ruin", "mana_leech_ring", "mana_leech_gloves", "dual_leech_regen")
     )
+    if tier == "chase":
+        suffix_opts = (*suffix_opts, "int_body")
     rune_opts = (
         ("phys_iron", "default", "budget_ele", "fenumus", "sirrius", "life_runes")
         if w_style == "phys"
@@ -5268,7 +5274,7 @@ def optimize_campaign_stages(
                             if not any(nb in (sub_s | {v10.START_ID}) for nb in v10.ADJ.get(an, ())):
                                 continue
                             tr_set = sub_s | {an}
-                            p_d, cy_t, p_z = audit_campaign_attribute_bloat(tr_set, anchor_base)
+                            p_d, cy_t, p_z = audit_attribute_node_bloat(tr_set)
                             if p_d or cy_t or p_z:
                                 continue
                             tr_list = sorted(tr_set, key=int)

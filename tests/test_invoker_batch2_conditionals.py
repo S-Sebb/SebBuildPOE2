@@ -530,10 +530,11 @@ def test_combat_alchemy_and_altered_brain_chemistry_boost_lavianga_recovery():
     # At 75% Lavianga roll: lav_base = 185 * 0.25 * 1.20 / 2.0 = 27.75 Mana/s
     # Combat Alchemy (+30%): +8.325 Mana/s; Altered Brain Chemistry (+40%): +11.10 Mana/s
     assert r_ca["sustain"]["lav_norm"] - r_base["sustain"]["lav_norm"] == pytest.approx(27.75 * 0.30, abs=0.05)
-    assert r_abc["sustain"]["lav_norm"] - r_base["sustain"]["lav_norm"] == pytest.approx(27.75 * 0.40, abs=0.05)
+    assert r_abc["sustain"]["lav_norm"] == pytest.approx(
+        (r_base["sustain"]["lav_norm"] + 27.75 * 0.40) * 1.10, abs=0.05
+    )
     assert r_abc["sustain"]["rec_norm"] > r_ca["sustain"]["rec_norm"] > r_base["sustain"]["rec_norm"]
-    # Altered Brain Chemistry's "used a Mana Flask in past 8s" stays strictly 0.0 with Lavianga's Spirits!
-    assert r_abc["conditional_uptimes"]["altered_brain_used_flask_uptime"] == 0.0
+    assert r_abc["conditional_uptimes"]["altered_brain_used_flask_uptime"] == 1.0
 
     # Early tier (zero-flask sustain): flask mana recovery adds 0.0 Mana/s
     early_nodes = list(v8["early"]["nodes"])
@@ -542,6 +543,7 @@ def test_combat_alchemy_and_altered_brain_chemistry_boost_lavianga_recovery():
         early_nodes + ["48974"], "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
     )
     assert r_e0 and r_e_abc
+    assert r_e_abc["conditional_uptimes"]["altered_brain_used_flask_uptime"] == 0.0
     assert r_e_abc["sustain"]["lav_norm"] == 0.0
     assert r_e_abc["sustain"]["rec_norm"] == r_e0["sustain"]["rec_norm"]
 
@@ -799,10 +801,12 @@ def test_invoker_consumer_presence_as_while_herald_and_tag_gated_speed():
     # 3. `inc_dmg_while_herald` (28835 / 56847): grants generic boss+clear Damage with HoI ON, 0% with HoI OFF!
     r_her_on = _ev(base_nodes + ["28835", "56847"], use_hoi=True)
     assert r_her_on["offense"]["sustained_boss_dps"] > r_base["offense"]["sustained_boss_dps"]
-    assert r_her_on["offense"]["clear_uncond_dps"] > r_base["offense"]["clear_uncond_dps"]
+    # A harder opening hit can change kill order and Herald chains in a finite pack.
+    assert r_her_on["clearing"]["clear_ambush_dmg"] > r_base["clearing"]["clear_ambush_dmg"]
     r_base_no_hoi = _ev(base_nodes, use_hoi=False)
     r_her_off = _ev(base_nodes + ["28835", "56847"], use_hoi=False)
     assert r_her_off["offense"]["sustained_boss_dps"] == r_base_no_hoi["offense"]["sustained_boss_dps"]
+    assert r_her_off["clearing"]["clear_ambush_dmg"] == r_base_no_hoi["clearing"]["clear_ambush_dmg"]
     assert r_her_off["offense"]["clear_uncond_dps"] == r_base_no_hoi["offense"]["clear_uncond_dps"]
 
     # 4. Elemental / Lightning / Channelling skill-tag-gated nodes have 0% effect on Invoker Dagger!

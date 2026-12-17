@@ -1070,3 +1070,130 @@ def optimize_jewel_loadout(
         total_price_div=best_price,
         evaluated_count=evaluated,
     )
+
+
+def branch_exchange_candidates(
+    nodes: Iterable[str],
+    root: str,
+    adj: Mapping[str, Iterable[str]],
+    targets: Iterable[str],
+    marginal_value: Mapping[str, float],
+    *,
+    protected: Iterable[str] = (),
+    avoid: Iterable[str] = (),
+    max_hops: int = 6,
+    width: int = 12,
+) -> Iterable[tuple[str, set[str]]]:
+    """Pay for a whole new route with several independent leaf cuts.
+
+    A single twig of the required size need not exist. Rank the cuts by
+    measured loss on the current loadout, then let the caller simulate each
+    budget-neutral exchange with its own gear, sockets and weapon sets.
+    """
+    current = set(nodes)
+    sources = current | {root}
+    locked = set(protected) | {root}
+    blocked = set(avoid)
+    _, parent = _multi_source_shortest_paths(sources, adj, max_hops=max_hops)
+    occupied = {i: set(adj.get(i, ())) & sources for i in sources}
+    paths = {}
+    for target in _sort_nids(set(targets) - sources):
+        if target not in parent:
+            continue
+        path = _extract_new_nodes(parent, sources, target)
+        if path and blocked.isdisjoint(path):
+            paths[target] = set(path)
+    # Temporary stubs are allowed only within the search, never in a published stage.
+    cuts = [frozenset()]
+    for size in range(1, max(map(len, paths.values()), default=0) + 1):
+        options = {cut | {i} for cut in cuts for i in current - locked - cut if len(occupied[i] - cut) == 1}
+        if not options:
+            break
+        cuts = sorted(options, key=lambda c: (sum(marginal_value[i] for i in sorted(c)), sorted(c)))[:width]
+        for target, path in paths.items():
+            if len(path) != size:
+                continue
+            for cut in cuts:
+                candidate = (current - cut) | path
+                if prog.verify_connected(candidate, root, adj):
+                    yield target, candidate
+
+
+@dataclass(frozen=True)
+class SubtreeSearch:
+    """Count all admissible subtrees and retain the best additive proposals."""
+
+    count: int
+    candidates: tuple[frozenset[str], ...]
+
+
+def ranked_subtrees(
+    root: str,
+    parent: Mapping[str, str],
+    budget: int,
+    weights: Mapping[str, float],
+    *,
+    attributes: Iterable[str],
+    targets: Iterable[str],
+    required: Iterable[str] = (),
+    limit: int | None = 32,
+) -> SubtreeSearch:
+    """Solve a rooted tree knapsack, excluding the free start from the budget.
+
+    Every chosen node needs its parent. Each attribute needs a target below
+    it. Keep separate states for subtrees with and without targets, since a
+    cheaper unfinished branch cannot replace a finished one. Counts cover
+    every valid combination in this routing, including discarded low scores.
+    With limit=None enumerate all combinations for full simulation.
+    """
+    import heapq
+
+    if budget < 0 or (limit is not None and limit < 1):
+        raise ValueError("Invalid point budget or result limit")
+    if root in parent or set(parent.values()) - set(parent) - {root}:
+        raise ValueError("Expected one rooted tree")
+    required = set(required) - {root}
+    if required - set(parent):
+        return SubtreeSearch(0, ())
+    attrs, goals = set(attributes), set(targets)
+    children = {i: [] for i in [root, *parent]}
+    order = [root]
+    for i in sorted(parent):
+        children[parent[i]].append(i)
+    for i in order:
+        order.extend(children[i])
+    if len(order) != len(parent) + 1:
+        raise ValueError("Cycle in parent map")
+    bits = {i: 1 << j for j, i in enumerate(order[1:])}
+    # Integer masks avoid copying large node sets during convolutions.
+    tables = {}
+    compulsory = set(required)
+    for i in reversed(order):
+        rows = {(int(i != root), i in goals): (1, [(weights.get(i, 0.0), bits.get(i, 0))])}
+        for child in children[i]:
+            if child in compulsory:
+                compulsory.add(i)
+            merged = {}
+            child_rows = tables.pop(child)
+            for (a, left_goal), (n, left) in rows.items():
+                for (b, right_goal), (m, right) in child_rows.items():
+                    if a + b > budget:
+                        continue
+                    key = (a + b, left_goal or right_goal)
+                    cnt, best = merged.get(key, (0, []))
+                    pairs = ((x + y, u | v) for x, u in left for y, v in right)
+                    ranked = itertools.chain(best, pairs)
+                    best = sorted(ranked, reverse=True) if limit is None else heapq.nlargest(limit, ranked)
+                    merged[key] = (cnt + n * m, best)
+            rows = merged
+        if i in attrs:
+            rows = {k: v for k, v in rows.items() if k[1]}
+        if i != root and i not in compulsory:
+            rows[0, False] = (1, [(0.0, 0)])
+        tables[i] = rows
+    matches = [row for (size, _), row in tables[root].items() if size == budget]
+    top = sorted((item for _, entries in matches for item in entries), reverse=True)[:limit]
+    return SubtreeSearch(
+        sum(cnt for cnt, _ in matches),
+        tuple(frozenset(i for i, bit in bits.items() if mask & bit) for _, mask in top),
+    )

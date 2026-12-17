@@ -3060,9 +3060,9 @@ INVOKER_CONDITIONAL_ASSUMPTIONS: dict[str, dict[str, object]] = {
             "40% increased Mana Recovery from Flasks",
             "10% increased Mana Recovery Rate if you've used a Mana Flask in the past 8 seconds",
         ],
-        "model": "Adds +40% to flask_mana_rec_inc on Lavianga's Spirits; the conditional '+10% if you've used a Mana Flask in the past 8s' is strictly 0% uptime.",
-        "parameter_or_rule": "Lavianga's Spirits cannot be Used -> used_mana_flask_8s_uptime = 0.0.",
-        "rationale": "Honors the exact distinction between passive Flask Recovery (+40%) and 'used a Mana Flask' triggers (+10%).",
+        "model": "Always adds +40% Mana Recovery from Flasks. The +10% recovery rate requires recent use.",
+        "parameter_or_rule": "Lavianga's Spirits keeps the shared eight-second condition with Distilled Power active.",
+        "rationale": "The always-drinking flask counts as continuous use while equipped.",
     },
     "shattering": {
         "notables": ["Shattering (48658)"],
@@ -4610,6 +4610,11 @@ def eval_v7_build(
     # Eldritch Battery `Mana Costs are Doubled` (2.0x moreType), and Conceal 1.20x cost multiplier on Shroud!
     has_celestial = bool(agg.get("celestial_concoction", 0.0) > 0.0 or amulet_anoint == "Celestial Concoction")
     cost_eff_pct = agg["mana_cost_eff"] + agg.get("cost_efficiency", 0.0) + g.get("cost_efficiency", 0.0)
+    eff_use_lavianga = (not is_early) if use_lavianga is None else bool(use_lavianga)
+    # Laviangas_Spirits.txt:59,80-94 specifies "local flask always drinking".
+    # Player-confirmed continuous use satisfies both eight-second conditions (4544, 48974).
+    recent_mana_flask = eff_use_lavianga
+    attack_eff_pct = cost_eff_pct + (agg["attack_cost_eff_used_mflask_8s"] if recent_mana_flask else 0.0)
     cost_inc_pct = agg["mana_cost_inc"]
     eb_mana_more = 2.0 if has_eb_ks else 1.0
     life_conv_frac = min(1.0, max(0.0, agg.get("mana_cost_to_life_pct", 0.0) / 100.0))
@@ -4637,7 +4642,7 @@ def eval_v7_build(
             inc_pct=cost_inc_pct,
             more_type_mult=eb_mana_more,
             more_cost_mult=sa_more_cost,
-            cost_eff_pct=cost_eff_pct,
+            cost_eff_pct=attack_eff_pct,
             life_conv_frac=life_conv_frac,
         ),
     )
@@ -4652,7 +4657,7 @@ def eval_v7_build(
                 inc_pct=cost_inc_pct,
                 more_type_mult=eb_mana_more,
                 more_cost_mult=float(bon_sp["more_cost_mult"]),
-                cost_eff_pct=cost_eff_pct,
+                cost_eff_pct=attack_eff_pct,
                 life_conv_frac=life_conv_frac,
             ),
         )
@@ -4668,7 +4673,7 @@ def eval_v7_build(
             inc_pct=cost_inc_pct,
             more_type_mult=eb_mana_more,
             more_cost_mult=_eff_more_cost(skill_bar_cfg["shroud_eff"]),
-            cost_eff_pct=cost_eff_pct,
+            cost_eff_pct=attack_eff_pct,
             life_conv_frac=life_conv_frac,
         ),
     )
@@ -4721,7 +4726,7 @@ def eval_v7_build(
                 inc_pct=cost_inc_pct,
                 more_type_mult=1.0 if ee_mana_to_life else eb_mana_more,
                 more_cost_mult=0.60 if ee_has_eff2 else 1.0,
-                cost_eff_pct=cost_eff_pct,
+                cost_eff_pct=cost_eff_pct if ee_mana_to_life else attack_eff_pct,
                 life_conv_frac=0.0 if ee_mana_to_life else life_conv_frac,
             ),
         )
@@ -4734,11 +4739,12 @@ def eval_v7_build(
 
     # Mana regeneration & Lavianga's Spirits rate (includes Act 3 Clarity +25% Mana Regen & Act 4 Goddess +30% Mana Flask!)
     keystone_mana_rec_mult = 0.50 if has_mom_ks else 1.0
+    if recent_mana_flask:
+        keystone_mana_rec_mult *= 1.0 + agg["mreg_used_mflask_8s"] / 100.0
     clarity_mreg_bonus = 50.0 if eff_clarity_tier == 2 else (30.0 if eff_clarity_tier == 1 else 0.0)
     tot_mreg_pct_base = g["mreg"] + agg["mana_regen_pct"] + float(camp_rew.inc_mana_regen_pct) + clarity_mreg_bonus
     tot_mreg_pct = tot_mreg_pct_base + agg["mreg_not_low_mana"]
     flask_rec_inc_tot = float(camp_rew.inc_mana_flask_recovery_pct) + agg["flask_mana_rec_inc"]
-    eff_use_lavianga = (not is_early) if use_lavianga is None else bool(use_lavianga)
     lav_base_mps = 0.0 if (not eff_use_lavianga) else (185.0 * (1.0 - lavianga_roll_pct / 100.0) * 1.20 / 2.0)
     lav_norm = sc.compute_laviangas_spirits_rate(
         lav_base_mps,
@@ -7071,6 +7077,9 @@ def eval_v7_build(
         m_rares_killed = 0
         m_surviving_hp_frac_sum = 0.0
         m_swings_sum = 0
+        ice_events = dict(
+            freezes_before_kill=0, freezes_on_kill=0, non_herald_shatters=0, damaging_ice_explosions=0, ice_hits=0
+        )
         m_earned_grasp_sum = 0
         m_grasp_overlap_hits_sum = 0
         m_remnants_collected_sum = 0.0
@@ -7175,7 +7184,9 @@ def eval_v7_build(
                     e["freeze_buildup"] += mech.freeze_buildup_fraction(
                         cold_part, e["poise_th"], frz_mult, boss_threshold_mult=1.0
                     )
-                    if e["freeze_buildup"] >= 1.0 - 1e-9:
+                    if not e["frozen"] and e["freeze_buildup"] >= 1.0 - 1e-9:
+                        if _meas:
+                            ice_events["freezes_before_kill" if e["hp"] > 1e-9 else "freezes_on_kill"] += 1
                         e["frozen"] = True
                 if _meas:
                     if src == "primary":
@@ -7269,10 +7280,16 @@ def eval_v7_build(
                         dead_e["herald_processed"] = True
                         if eff_herald_mode == "ice" and herald_ice_hit > 0.0:
                             if dead_e["frozen"]:
+                                hit_any = False
                                 for o in _enemies:
                                     if o["hp"] <= 1e-9:
                                         continue
                                     if math.hypot(o["x"] - dead_e["x"], o["y"] - dead_e["y"]) <= r_hoi_m + 1e-9:
+                                        if _meas:
+                                            ice_events["ice_hits"] += 1
+                                            if not hit_any:
+                                                ice_events["damaging_ice_explosions"] += 1
+                                                hit_any = True
                                         _apply_dmg(o, herald_ice_hit, "herald")
                         elif eff_herald_mode == "ash" and hoa_overkill_frac_cl > 0.0 and dead_e["overkill"] > 0.0:
                             hoa_ignite_dmg = dead_e["overkill"] * hoa_overkill_frac_cl * 0.80 * 0.75
@@ -7644,6 +7661,9 @@ def eval_v7_build(
             pack_actual_t = max(1e-6, t_cur - pack_start_t)
             pack_eff_t = pack_actual_t if pack_cleared else (pack_actual_t / max(0.05, cleared_hp_frac))
             if meas:
+                ice_events["non_herald_shatters"] += sum(
+                    1 for e in enemies if e["frozen"] and e["killed_by"] in ("primary", "shade", "grasp", "ee")
+                )
                 m_actual_time += pack_actual_t
                 m_eff_time += pack_eff_t
                 m_swings_sum += pack_swings
@@ -7668,6 +7688,7 @@ def eval_v7_build(
         layout_clear_dps = ((4.0 * _PACK_TOTAL_HP) / eff_dur) * min(1.0, cleared_avg / 0.05) if cap_tot > 1e-6 else 0.0
         cap_denom = max(1e-9, cap_tot)
         return {
+            "ice_events": ice_events,
             "t_end": t_cur,
             "eff_dur": eff_dur,
             "act_dur": act_dur,
@@ -7908,7 +7929,11 @@ def eval_v7_build(
     blind_u = up_acc["blind"] / ss_dur if not _skip_uptimes else 0.0
     p_hit_rec_est = max(0.05, min(0.95, 1.0 - ev_c_static))
     cond_ev_rec = p_hit_rec_est * agg["ev_been_hit_rec"] + (1.0 - p_hit_rec_est) * agg["ev_not_been_hit_rec"]
-    ev_inc_combat = ev_inc_static + agile_rec_u * agg["ev_hit_recently"] + cond_ev_rec
+    # tree-1.0.0.json 30456 (High Alert) shares Killer Instinct's Full Life condition.
+    # Neither this bonus nor Agile Succession belongs in unconditional Evasion.
+    ev_inc_combat = (
+        ev_inc_static + agile_rec_u * agg["ev_hit_recently"] + cond_ev_rec + full_life_uptime * agg["evasion_full_life"]
+    )
     ev_raw_combat = (
         (
             gear["body_ev"] * max(0.0, 1.0 + (ev_inc_combat + agg["body_ev_inc"]) / 100.0)
@@ -8055,6 +8080,7 @@ def eval_v7_build(
             "clear_uncond_dps": int(mech.lua_round(clear_dps)),
             "defenses": {
                 "pool": pool,
+                "ehp_combat": int(mech.lua_round(def_combat.phys_ehp)),
                 "pob_default_total_ehp_est": round(pob_default_total_ehp_est, 2),
             },
             "sustain": {"sustain_ok": sustain_ok_exact, "oom_events": oom_events},
@@ -8402,6 +8428,7 @@ def eval_v7_build(
             "clear_mixed_pack_ttk_s": clear_pack_time_s,
             "clear_standard_pack_ttk_s": clear_standard_pack_ttk_s,
             "clear_spread_pack_ttk_s": clear_spread_pack_ttk_s,
+            "ice_events_4packs": {"standard": cl_std["ice_events"], "spread": cl_spread["ice_events"]},
             "clear_pack_actual_time_s": cl_std["pack_actual_time_s"],
             "clear_packs_cleared_frac": mixed_packs_cleared_frac,
             "clear_surviving_hp_frac": mixed_surviving_hp_frac,
@@ -8558,13 +8585,15 @@ def eval_v7_build(
             "killer_instinct_uptime": round(full_life_uptime, 4),
             "killer_instinct_low_life_uptime": round(low_life_uptime, 4),
             "agile_succession_uptime": round(agile_rec_u, 4),
+            "high_alert_uptime": round(full_life_uptime, 4) if agg["high_alert"] else 0.0,
             "blind_uptime": round(blind_u, 4),
             "blind_uptime_on_hit": round(up_acc["blind_on_hit"] / ss_dur, 4),
             "blind_uptime_shroud": round(up_acc["blind_shroud"] / ss_dur, 4),
             "falcon_as_pct": round(falcon_as_pct, 2),
             "mom_pct": round(mom_pct_eff, 1),
             "flask_mana_rec_inc": round(agg["flask_mana_rec_inc"], 1),
-            "altered_brain_used_flask_uptime": 0.0,
+            "altered_brain_used_flask_uptime": float(recent_mana_flask and agg["mreg_used_mflask_8s"] > 0),
+            "distilled_power_uptime": float(attack_eff_pct > cost_eff_pct),
         },
         "notables": sorted(
             [v10.RAW_NODES[n].get("name", "") for n in all_nodes if v10.RAW_NODES.get(n, {}).get("isNotable")]

@@ -415,6 +415,7 @@ def _dagger_specs(
 
 
 VALID_GEAR_SUFFIX_PROFILES: tuple[str, ...] = (
+    "int_body",
     "balanced",
     "helm_crit",
     "helm_ruin",
@@ -554,7 +555,7 @@ def build_dagger_loadout(
             ("Incorporeal", (107.0,)),  # T1 (#2)
             ("Rogue's", (38.0, 12.0, 38.0)),  # T2-high
             ("of Magma", (40.0,)),  # T2 Fire
-            ("of the Ice", (40.0,)),  # T2 Cold
+            ("of the Savant", (30.0,)) if gprof == "int_body" else ("of the Ice", (40.0,)),
             ("of Exile", (23.0,)),  # T2 Chaos
         ]
         body_augs = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
@@ -801,7 +802,7 @@ def build_dagger_loadout(
             ("Unreal", (90.0,)),  # T2-high %EV/ES
             ("Virile", (138.0,)),  # T2-high Life
             ("of Magma", (40.0,)),  # T2 Fire (Dex moved to 0-req Ring2 -> 0 self-equip Dex spike!)
-            ("of the Ice", (40.0,)),  # T2 Cold
+            ("of Haast", (45.0,)) if gprof == "int_body" else ("of the Ice", (40.0,)),
             ("of the Lightning", (40.0,)),  # T2 Light
         ]
         boot_augs = ["Perfect Body Rune"] if rprof == "life_runes" else ["Farrul's Rune of the Chase"]
@@ -2151,6 +2152,11 @@ def build_campaign_dagger_loadout(
             )
             r_g["flat_cold_min"] = fc_lo
             r_g["flat_cold_max"] = fc_hi
+            # Rings.json, of the Lynx (9-12 Dex, ilvl 11) and of the Fox (13-16, ilvl 22).
+            if r_idx == 0 and stage_num >= 2:
+                dexterity = 10 if stage_num == 2 else 15
+                r_lines.append(f"+{dexterity} to Dexterity")
+                r_g["dex"] = float(dexterity)
             r_g["flat_mana"] = float(mn)
             r_g["mana_regen_pct"] = float(mr)
         elif aprofile == "phys_leech":

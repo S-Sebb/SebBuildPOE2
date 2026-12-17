@@ -4224,6 +4224,16 @@ def sync_endgame_with_monotonic_travel(
     for s_e, raw_e in ((7, E_raw), (8, M_raw), (9, L_raw), (10, C_raw)):
         stage_ws_splits[s_e] = (raw_e["weapon_set_1_nodes"], raw_e["weapon_set_2_nodes"])
 
+    # A future notable cannot justify spending points in the current act.
+    # Test both active trees separately. The union can conceal a dangling path.
+    for stage, alloc in stage_node_seq:
+        ws1, ws2 = stage_ws_splits[stage]
+        shared = set(alloc) - set(ws2) - set(stage_jewel_extras.get(stage, (None, [], None))[1])
+        for weapon, extra in enumerate((ws1, ws2), 1):
+            report = v4r.audit_attribute_node_hygiene(shared | set(extra), tg.adj, RAW_NODES, root=DUELIST_ROOT)
+            if not report.is_clean:
+                raise ValueError(f"Stage {stage} weapon set {weapon} has unfinished or redundant travel: {report}")
+
     travel_maps_by_stage = plan_per_stage_travel_maps(
         plan_inputs,
         stage_ws_splits=stage_ws_splits,
