@@ -34,6 +34,7 @@ from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as _P
+from sebbuild_poe2.core import tree_opt_helpers as TOH
 from sebbuild_poe2.maa_sword import engine as E
 from sebbuild_poe2.maa_sword import items_base as IB
 from sebbuild_poe2.maa_sword import sim_base as SB
@@ -4180,6 +4181,190 @@ def _build_reverse_traced_campaign_trees(
     return trees
 
 
+def _build_rooted_parent_map(
+    root: str,
+    domain: Iterable[str],
+    adj: dict[str, set[str]] | dict[str, list[str]],
+    *,
+    prefix: Iterable[str] = (),
+) -> dict[str, str]:
+    """Build a deterministic rooted BFS spanning tree over `domain` containing `prefix` as a rooted subtree."""
+    dom = {str(n) for n in domain} - {root}
+    pref = ({str(n) for n in prefix} - {root}) & dom
+    parent: dict[str, str] = {}
+    seen = {root}
+    # Span `prefix` first so required nodes never depend on an optional node outside `prefix`.
+    for allowed in (pref, dom):
+        q = sorted(seen, key=int)
+        for u in q:
+            for nb in sorted(adj.get(u, ()), key=int):
+                if nb in allowed and nb not in seen:
+                    seen.add(nb)
+                    parent[nb] = u
+                    q.append(nb)
+    return parent
+
+
+def _both_ws_hygiene_clean(
+    alloc_nodes: Iterable[str],
+    ws1_nodes: Iterable[str],
+    ws2_nodes: Iterable[str],
+    tg: E.TreeGraph,
+    opt_mod,
+    *,
+    root: str = DUELIST_ROOT,
+) -> tuple[bool, str]:
+    """Verify connectivity and stage-local attribute hygiene on Set I and Set II separately."""
+    alloc = {str(n) for n in alloc_nodes} - {root}
+    ws1 = {str(n) for n in ws1_nodes} - {root}
+    ws2 = {str(n) for n in ws2_nodes} - {root}
+    shared = alloc - ws2
+    for weapon, extra in ((2, ws2), (1, ws1)):
+        active = shared | extra
+        if not opt_mod.verify_connected(active, root, tg.adj):
+            return False, f"ws{weapon}_disconnected"
+        rep = opt_mod.audit_attribute_node_hygiene(active, tg.adj, tg.eff_nodes, root=root)
+        if not rep.is_clean:
+            return False, f"ws{weapon}_dirty_travel"
+    return True, ""
+
+
+def _build_ranked_subtree_campaign_trees(
+    early_result: dict,
+    tg: E.TreeGraph,
+    prelim_weapons: dict[int, str],
+    prelim_profiles: dict[int, str],
+    prelim_skills: dict[int, dict],
+    init_asc: dict[int, list[str]],
+    eff_karui: str,
+    *,
+    allow_ws2_in_campaign: bool = True,
+    dp_limit: int = 24,
+) -> tuple[dict[int, list[str]], dict]:
+    """Use exact rooted tree DP (`TOH.ranked_subtrees`) for Acts 1-6, then simulate retained finalists.
+
+    Records truthful `dp_combinations_counted` (all admissible subtrees in the spanning-tree routing)
+    separately from `simulated_count` (exact calls to `evaluate_campaign_act`).
+    """
+    from sebbuild_poe2.maa_sword import builder as B
+    from sebbuild_poe2.maa_sword import optimizer as opt
+
+    early_alloc = {str(n) for n in early_result["alloc_nodes"]} - {DUELIST_ROOT}
+    early_ws2 = {str(n) for n in (early_result.get("weapon_set_2_nodes") or ())} - {DUELIST_ROOT}
+    early_shared = early_alloc - early_ws2
+    all_attrs = {n for n in early_alloc if opt._is_attr_node(n, tg.eff_nodes)}
+    all_targets = {
+        n
+        for n in early_alloc
+        if (
+            tg.eff_nodes.get(n, {}).get("isNotable")
+            or tg.eff_nodes.get(n, {}).get("isKeystone")
+            or tg.eff_nodes.get(n, {}).get("isJewelSocket")
+        )
+    }
+    weights: dict[str, float] = {}
+    for n in early_alloc:
+        nd = tg.eff_nodes.get(n, {})
+        if n in all_attrs:
+            weights[n] = -0.25
+        elif nd.get("isJewelSocket"):
+            weights[n] = 28.0
+        else:
+            weights[n] = float(opt._score_maa_passive_node(n, tg.eff_nodes, has_blood_magic=False))
+
+    trees: dict[int, list[str]] = {}
+    per_act_stats: dict[str, dict] = {}
+    prev: set[str] = set()
+    total_counted = 0
+    total_simulated = 0
+    total_legal = 0
+
+    for act_i in range(1, 7):
+        spec = CAMPAIGN_STAGE_SPECS[act_i]
+        budget = int(spec["passive_budget"])
+        asc_now = init_asc[int(spec["asc_pts"])]
+        if act_i == 1:
+            domain = {n for n in early_shared if not tg.eff_nodes.get(n, {}).get("isJewelSocket")}
+        elif allow_ws2_in_campaign or len(early_shared) < budget:
+            domain = set(early_alloc)
+        else:
+            domain = set(early_shared)
+        domain |= prev
+        parent = _build_rooted_parent_map(DUELIST_ROOT, domain, tg.adj, prefix=prev)
+        dom_keys = set(parent)
+        search = TOH.ranked_subtrees(
+            DUELIST_ROOT,
+            parent,
+            budget,
+            weights,
+            attributes=all_attrs & dom_keys,
+            targets=all_targets & dom_keys,
+            required=prev,
+            limit=dp_limit,
+        )
+        counted = int(search.count)
+        simulated = 0
+        legal = 0
+        best_cand: list[str] | None = None
+        best_obj = -1e18
+        for cand_fs in search.candidates:
+            cand = set(cand_fs)
+            if len(cand) != budget:
+                continue
+            if act_i == 1 and any(tg.eff_nodes.get(n, {}).get("isJewelSocket") for n in cand):
+                continue
+            if not opt.verify_connected(cand, DUELIST_ROOT, tg.adj):
+                continue
+            if not opt.audit_attribute_node_hygiene(cand, tg.adj, tg.eff_nodes, root=DUELIST_ROOT).is_clean:
+                continue
+            cand_l = sorted(cand, key=int)
+            simulated += 1
+            ev = evaluate_campaign_act(
+                act_i,
+                cand_l,
+                prelim_weapons[act_i],
+                prelim_profiles[act_i],
+                prelim_skills[act_i],
+                asc_now,
+                jewel_loadout=B.build_campaign_jewels(act_i, cand_l),
+                karui_lesson=eff_karui,
+            )
+            if not ev["legal"]:
+                continue
+            legal += 1
+            obj = float(ev["objective"])
+            if obj > best_obj:
+                best_obj = obj
+                best_cand = cand_l
+        total_counted += counted
+        total_simulated += simulated
+        total_legal += legal
+        per_act_stats[f"act_{act_i}"] = {
+            "budget": budget,
+            "domain_size": len(dom_keys),
+            "dp_combinations_counted": counted,
+            "candidates_retained": len(search.candidates),
+            "simulated_count": simulated,
+            "legal_simulated_count": legal,
+            "best_prelim_objective": round(best_obj, 5) if best_cand is not None else None,
+        }
+        if best_cand is None:
+            # Return empty for this act so caller rejects the route cleanly rather than picking an illegal tree.
+            trees[act_i] = []
+            break
+        trees[act_i] = best_cand
+        prev = set(best_cand)
+
+    return trees, {
+        "allow_ws2_in_campaign": allow_ws2_in_campaign,
+        "dp_limit": dp_limit,
+        "total_dp_combinations_counted": total_counted,
+        "total_simulated_count": total_simulated,
+        "total_legal_simulated_count": total_legal,
+        "per_act": per_act_stats,
+    }
+
+
 def optimize_campaign_acts_1_to_6(
     early_result: dict,
     tg: E.TreeGraph,
@@ -4187,6 +4372,7 @@ def optimize_campaign_acts_1_to_6(
     prior_campaign_acts: dict | None = None,
     all_endgame_results: dict | None = None,
     only_path_trees: tuple[str, dict[int, list[str]]] | None = None,
+    extra_candidate_paths: Sequence[tuple[str, dict[int, list[str]]]] = (),
 ) -> dict:
     """Individually optimize Acts 1–6 forward under real gear, gem reqs, datamined skills, and finite flasks.
 
@@ -4513,6 +4699,39 @@ def optimize_campaign_acts_1_to_6(
             ),
         ),
     ]
+    dp_trees_ws, dp_stats_ws = _build_ranked_subtree_campaign_trees(
+        early_result,
+        tg,
+        prelim_weapons,
+        prelim_profiles,
+        prelim_skills,
+        init_asc,
+        eff_karui,
+        allow_ws2_in_campaign=True,
+        dp_limit=24,
+    )
+    if all(len(dp_trees_ws.get(a, ())) == int(CAMPAIGN_STAGE_SPECS[a]["passive_budget"]) for a in range(1, 7)):
+        candidate_tree_paths.append(("ranked_subtrees_dp", dp_trees_ws))
+    dp_trees_sh, dp_stats_sh = _build_ranked_subtree_campaign_trees(
+        early_result,
+        tg,
+        prelim_weapons,
+        prelim_profiles,
+        prelim_skills,
+        init_asc,
+        eff_karui,
+        allow_ws2_in_campaign=False,
+        dp_limit=24,
+    )
+    if (
+        all(len(dp_trees_sh.get(a, ())) == int(CAMPAIGN_STAGE_SPECS[a]["passive_budget"]) for a in range(1, 7))
+        and dp_trees_sh != dp_trees_ws
+    ):
+        candidate_tree_paths.append(("ranked_subtrees_dp_shared", dp_trees_sh))
+    for ep_id, ep_trees in extra_candidate_paths:
+        candidate_tree_paths.append(
+            (str(ep_id), {int(k): sorted({str(n) for n in v}, key=int) for k, v in ep_trees.items()})
+        )
     if isinstance(prior_campaign_acts, dict):
         prior_trees_c: dict[int, list[str]] = {}
         for act_i in range(1, 7):
@@ -4520,7 +4739,7 @@ def optimize_campaign_acts_1_to_6(
             if isinstance(pa, dict) and pa.get("alloc_nodes"):
                 prior_trees_c[act_i] = sorted({str(n) for n in pa["alloc_nodes"]}, key=int)
         if len(prior_trees_c) == 6:
-            candidate_tree_paths.append(("prior_d29df5a", prior_trees_c))
+            candidate_tree_paths.append(("prior_campaign", prior_trees_c))
     if only_path_trees is not None:
         candidate_tree_paths = [
             (
@@ -4629,12 +4848,14 @@ def optimize_campaign_acts_1_to_6(
         return tmaps_c, ws1_s, ws2_s, dict(t_by_s[7])
 
     def _evaluate_full_6act_path(path_id: str, trees_cand: dict[int, list[str]]) -> dict:
-        # Verify strict nested 0-respec, Act 1 = 0 sockets, connectivity, and Act 6 -> Early node removals <= 8
+        # Verify strict nested 0-respec, Act 1 = 0 sockets, connectivity, stage-local hygiene, and Act 6 -> Early removals <= 8
         for a_i in range(1, 7):
             if len(trees_cand[a_i]) != int(CAMPAIGN_STAGE_SPECS[a_i]["passive_budget"]):
                 return {"path_id": path_id, "legal": False, "rejected_reason": f"act{a_i}_budget_mismatch"}
             if not opt.verify_connected(trees_cand[a_i], DUELIST_ROOT, tg.adj):
                 return {"path_id": path_id, "legal": False, "rejected_reason": f"act{a_i}_disconnected"}
+            if not opt.audit_attribute_node_hygiene(trees_cand[a_i], tg.adj, tg.eff_nodes, root=DUELIST_ROOT).is_clean:
+                return {"path_id": path_id, "legal": False, "rejected_reason": f"act{a_i}_ws2_dirty_travel"}
             if a_i == 1 and any(tg.eff_nodes.get(n, {}).get("isJewelSocket") for n in trees_cand[1]):
                 return {"path_id": path_id, "legal": False, "rejected_reason": "act1_has_socket"}
             if a_i > 1 and not (set(trees_cand[a_i - 1]) <= set(trees_cand[a_i])):
@@ -4675,6 +4896,8 @@ def optimize_campaign_acts_1_to_6(
             for wb in spec["weapon_candidates"]:
                 for gp in spec["gear_profiles"]:
                     for skc in _campaign_skill_candidates(act_i):
+                        if act_i >= 2 and not any(b[0] == "Sniper's Mark" for b in skc["buffs"]):
+                            continue
                         ev = evaluate_campaign_act(
                             act_i,
                             trees_cand[act_i],
@@ -4719,6 +4942,12 @@ def optimize_campaign_acts_1_to_6(
             )
         except (AssertionError, ValueError) as exc_tr:
             return {"path_id": path_id, "legal": False, "rejected_reason": f"joint_travel_fail:{exc_tr}"}
+        for a_i in range(1, 7):
+            w1_a = p_ws1[a_i] if a_i >= 2 else ()
+            w2_a = p_ws2[a_i] if a_i >= 2 else ()
+            ok_ws, why_ws = _both_ws_hygiene_clean(trees_cand[a_i], w1_a, w2_a, tg, opt)
+            if not ok_ws:
+                return {"path_id": path_id, "legal": False, "rejected_reason": f"act{a_i}_{why_ws}"}
 
         # Re-check independent support link upgrades AND compete ALL distinct buff/stance seeds
         # AFTER link optimization on the EXACT settled 10-stage XML travel maps!
@@ -4740,6 +4969,8 @@ def optimize_campaign_acts_1_to_6(
             seen_buff_sigs: set[tuple] = set()
             seed_pool = [p_skills[act_i]]
             for skc_b in _campaign_skill_candidates(act_i):
+                if act_i >= 2 and not any(b[0] == "Sniper's Mark" for b in skc_b["buffs"]):
+                    continue
                 bsig = (
                     skc_b["main_boss"][0],
                     skc_b["main_clear"][0],
@@ -4778,6 +5009,12 @@ def optimize_campaign_acts_1_to_6(
                 )
             except (AssertionError, ValueError) as exc_tr2:
                 return {"path_id": path_id, "legal": False, "rejected_reason": f"joint_travel_resettled_fail:{exc_tr2}"}
+            for a_i in range(1, 7):
+                w1_a = p_ws1[a_i] if a_i >= 2 else ()
+                w2_a = p_ws2[a_i] if a_i >= 2 else ()
+                ok_ws, why_ws = _both_ws_hygiene_clean(trees_cand[a_i], w1_a, w2_a, tg, opt)
+                if not ok_ws:
+                    return {"path_id": path_id, "legal": False, "rejected_reason": f"act{a_i}_resettled_{why_ws}"}
 
         per_act_summary: dict[str, dict] = {}
         tot_obj = 0.0
@@ -4894,6 +5131,8 @@ def optimize_campaign_acts_1_to_6(
             "jewels": p_jewels,
             "asc": p_asc,
             "tmaps": p_tmaps,
+            "ws1": p_ws1,
+            "ws2": p_ws2,
             "link_notes": p_link_notes,
         }
 
@@ -4948,14 +5187,21 @@ def optimize_campaign_acts_1_to_6(
                     if act_i == 1 and tg.eff_nodes.get(add, {}).get("isJewelSocket"):
                         continue
                     cand_s = rem_s | {add}
-                    if (
-                        act_i == 6
-                        and not opt.audit_attribute_node_hygiene(
-                            cand_s, tg.adj, tg.eff_nodes, root=DUELIST_ROOT
-                        ).is_clean
-                    ):
+                    if not opt.audit_attribute_node_hygiene(cand_s, tg.adj, tg.eff_nodes, root=DUELIST_ROOT).is_clean:
                         continue
                     cand_l = sorted(cand_s, key=int)
+                    if act_i >= 2:
+                        trial_trees = dict(pol_trees)
+                        trial_trees[act_i] = cand_l
+                        tw1, tw2 = B._plan_campaign_weapon_sets(
+                            trial_trees,
+                            list(early_result["alloc_nodes"]),
+                            list(early_result.get("weapon_set_1_nodes") or ()),
+                            list(early_result.get("weapon_set_2_nodes") or ()),
+                            tg,
+                        )
+                        if not _both_ws_hygiene_clean(cand_s, tw1[act_i], tw2[act_i], tg, opt)[0]:
+                            continue
                     ev_p = evaluate_campaign_act(
                         act_i,
                         cand_l,
@@ -5237,4 +5483,8 @@ def optimize_campaign_acts_1_to_6(
         "asc_stages": {str(k): v for k, v in asc_stages_by_pts.items()},
         "asc_order_evidence": asc_order_evidence,
         "act6_to_early_node_removals": rep_a6_e_nodes.removed_count,
+        "recursive_tree_search": {
+            "ranked_subtrees_dp": dp_stats_ws,
+            "ranked_subtrees_dp_shared": dp_stats_sh,
+        },
     }

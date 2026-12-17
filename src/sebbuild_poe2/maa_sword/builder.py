@@ -689,18 +689,10 @@ def _plan_campaign_weapon_sets(
     early_s2_set = set(early_alloc)
 
     def _camp_s1_ok(node_set: set[str]) -> bool:
-        rep = v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
-        if rep.redundant_attrs:
-            return False
-        bad = set(rep.dead_end_attrs) | set(rep.zero_notable_sub_attrs)
-        return bad.issubset(early_s1_set)
+        return v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean
 
     def _camp_s2_ok(node_set: set[str]) -> bool:
-        rep = v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT)
-        if rep.redundant_attrs:
-            return False
-        bad = set(rep.dead_end_attrs) | set(rep.zero_notable_sub_attrs)
-        return bad.issubset(early_s2_set)
+        return v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean
 
     def _is_connected(node_set: set[str]) -> bool:
         vis = {DUELIST_ROOT}
@@ -3327,9 +3319,9 @@ def _build_stage_build_doc(
             continue
         seen_ids.add(pid)
         entry: dict = {"id": pid, "level_interval": [1, 100]}
-        if ws1_set and ((nid in ws1_set) or (ws1_m_nid is not None and nid == ws1_m_nid)):
+        if nid in ws1_set or (snum >= 2 and ws1_m_nid is not None and nid == ws1_m_nid):
             entry["weapon_set"] = 1
-        elif ws2_set and ((nid in ws2_set) or (ws2_m_nid is not None and nid == ws2_m_nid)):
+        elif nid in ws2_set or (snum >= 2 and ws2_m_nid is not None and nid == ws2_m_nid):
             entry["weapon_set"] = 2
         if nid in tmap and nid in (set(alloc_nodes) | disc_set | ws1_set):
             entry["additional_text"] = _MAA_TRAVEL_LABEL_ZH[tmap[nid]]
