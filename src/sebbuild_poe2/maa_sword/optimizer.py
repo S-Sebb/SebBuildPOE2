@@ -10400,6 +10400,453 @@ def refine_tier_simple_playstyle_and_aoe(
     return out
 
 
+_REC_WORKER_CTX: dict[str, object] = {}
+
+
+def _tier_gate_deficit(res: dict, tier: str) -> float:
+    """Return 0.0 when `res` passes all hard survivability/EHP/sustain/Spirit gates, else positive violation."""
+    f_life, f_pmh, f_emh, f_cmh = MAA_SURVIVABILITY_FLOORS[tier]
+    d = res["defenses"]
+    deficit = (
+        max(0.0, f_life - float(d["life"])) * 10.0
+        + max(0.0, f_pmh - float(d["static_phys_mh"]))
+        + max(0.0, f_emh - float(d["static_ele_mh"]))
+        + max(0.0, f_cmh - float(d["static_chaos_mh"]))
+    )
+    ehp_fl = MAA_POB_EHP_FLOORS.get(tier, 0.0)
+    if ehp_fl > 0.0:
+        ehp = float(d.get("pob_total_ehp_est", 0.0))
+        deficit += max(0.0, ehp_fl - ehp + (1.0 if tier == "chase" else 0.0))
+    if not res.get("bossing", {}).get("sustain_ok", False):
+        deficit += 1e6
+    sp = res.get("spirit") or {}
+    if float(sp.get("used", 0.0)) > float(sp.get("total", 0.0)):
+        deficit += 1e6 + (float(sp.get("used", 0.0)) - float(sp.get("total", 0.0)))
+    return deficit
+
+
+def _eval_endgame_passive_candidate(payload: dict) -> dict | None:
+    """Module-level simulator worker for `optimize_endgame_passive_tree_recursive`."""
+    tier = str(_REC_WORKER_CTX["tier"])
+    ehp_tie_weight = float(_REC_WORKER_CTX["ehp_tie_weight"])
+    try:
+        e = _replay_tier(tier, payload)[0]
+    except (AssertionError, ValueError, KeyError, RuntimeError):
+        return None
+    sp = e.get("spirit") or {}
+    legal = (
+        meets_all_tier_gates(e, tier, use_search_margin=False)
+        and bool(e.get("bossing", {}).get("sustain_ok", False))
+        and float(sp.get("used", 0.0)) <= float(sp.get("total", 0.0))
+    )
+    ehp = float(e["defenses"].get("pob_total_ehp_est", 0.0))
+    obj = float(_maa_loadout_objective(e))
+    rank_score = obj + (ehp_tie_weight * math.log(max(ehp, 1.0) / 15000.0) if ehp_tie_weight else 0.0)
+    cl = e["clearing"]
+    return {
+        "legal": legal,
+        "deficit": 0.0 if legal else _tier_gate_deficit(e, tier),
+        "rank_score": rank_score,
+        "objective": obj,
+        "boss_dps": int(e["bossing"]["std_eff_dps_32m"]),
+        "clear_dps": int(cl["clear_dps"]),
+        "life": float(e["defenses"]["life"]),
+        "ehp": round(ehp, 2),
+        "spin_ms": round(float(cl.get("clear_cyc_ms_pct", 0.0)), 2),
+        "clear_margin": round(float(cl.get("clear_rec_s", 0.0)) - float(cl.get("clear_cost_s", 0.0)), 2),
+    }
+
+
+def _is_life_or_defense_node(nid: str, eff_nodes: dict[str, dict]) -> bool:
+    """True when `nid` contributes flat/percent Life, Strength/All Attributes, max res, or core mitigation."""
+    nd = eff_nodes.get(nid, {})
+    for st in nd.get("stats") or ():
+        s = str(st).replace("[", "").replace("]", "").lower()
+        if any(bad in s for bad in ("minion", "companion", "totem")):
+            continue
+        if "strength" in s or "all attributes" in s or "maximum elemental" in s or "maximum fire" in s:
+            return True
+        if "maximum cold" in s or "maximum lightning" in s or "maximum chaos" in s:
+            return True
+        if "maximum life" in s and not any(
+            skip in s for skip in ("regenerate", "leech", "recoup", "cost", "flask", "gain", "low life", "full life")
+        ):
+            return True
+    return False
+
+
+def _rooted_parent_map_for_dp(
+    root: str,
+    domain: Iterable[str],
+    adj: dict[str, set[str]] | dict[str, list[str]],
+    *,
+    prefix: Iterable[str] = (),
+) -> dict[str, str]:
+    """Deterministic BFS spanning tree over `domain`, spanning `prefix` first so it stays a valid rooted subtree."""
+    dom = {str(n) for n in domain} - {root}
+    pref = ({str(n) for n in prefix} - {root}) & dom
+    parent: dict[str, str] = {}
+    seen = {root}
+    for allowed in (pref, dom):
+        q = sorted(seen, key=int)
+        for u in q:
+            for nb in sorted(adj.get(u, ()), key=int):
+                if nb in allowed and nb not in seen:
+                    seen.add(nb)
+                    parent[nb] = u
+                    q.append(nb)
+    return parent
+
+
+def optimize_endgame_passive_tree_recursive(
+    tier: str,
+    seed_record: dict,
+    tg: v4.TreeGraph,
+    *,
+    protected_shared: Iterable[str] = (),
+    modes: tuple[str, ...] | None = None,
+    max_iters: int = 8,
+    max_hops: int = 3,
+    width: int = 10,
+    max_cuts_per_target: int = 2,
+    dp_slack: int = 4,
+    dp_limit: int = 24,
+    dp_frontier_cap: int = 18,
+    workers: int = 4,
+    ehp_tie_weight: float = 0.35,
+    root: str = "50986",
+) -> tuple[dict, dict]:
+    """Refine an endgame passive tree using `TOH.ranked_subtrees` DP and `TOH.branch_exchange_candidates`.
+
+    Rejects every candidate failing connectivity, stage-local attribute hygiene on BOTH weapon sets,
+    attribute/Spirit legality, sustain, or tier survivability/EHP gates before ranking. If the seed
+    starts illegal (e.g. slightly short of a Life floor), searches defensive/life branches first to
+    restore feasibility before switching to strict legal-only ranking.
+
+    Returns `(updated_record, stats)` with truthful separate counts for DP combinations counted vs
+    actual `_replay_tier` simulations executed.
+    """
+    import concurrent.futures
+    import multiprocessing as mp
+
+    from sebbuild_poe2.maa_sword import builder as B
+
+    has_bm = tier in ("late", "chase")
+    active_modes = modes if modes is not None else (("shared", "ws1", "ws2") if has_bm else ("shared",))
+    prot_extra = {str(n) for n in protected_shared}
+    cur_rec = dict(seed_record)
+    cur_rec.pop("search_evidence", None)
+    cur_rec["search_evidence"] = {}
+    raw_nodes = B.RAW_NODES
+
+    _REC_WORKER_CTX["tier"] = tier
+    _REC_WORKER_CTX["ehp_tie_weight"] = float(ehp_tie_weight)
+
+    dp_combinations_counted = 0
+    dp_candidates_retained = 0
+    exchange_candidates_generated = 0
+    simulated_count = 0
+    legal_simulated_count = 0
+    swaps: list[dict] = []
+    recovery_steps: list[dict] = []
+
+    def _make_payload(sh: set[str], s1: set[str], s2: set[str]) -> dict:
+        alloc = sh | s2
+        tmap = dict(cur_rec.get("travel_allocs") or {})
+        tmap = {k: v for k, v in tmap.items() if k in alloc}
+        for nid in alloc:
+            if _is_attr_node(nid, tg.eff_nodes) and nid not in tmap:
+                tmap[nid] = "str"
+        return dict(
+            cur_rec,
+            alloc_nodes=sorted(alloc, key=int),
+            weapon_set_1_nodes=sorted(s1, key=int),
+            weapon_set_2_nodes=sorted(s2, key=int),
+            travel_allocs=tmap,
+        )
+
+    def _ws_clean(sh: set[str], s1: set[str], s2: set[str]) -> bool:
+        for w in (s1, s2):
+            active = sh | w
+            if not verify_connected(active, root, tg.adj):
+                return False
+            if not audit_attribute_node_hygiene(active, tg.adj, raw_nodes, root=root).is_clean:
+                return False
+        return True
+
+    def _run_batch(pool, jobs: list[tuple[str, str, list[str], list[str], dict]]) -> list[tuple[tuple, dict | None]]:
+        if not jobs:
+            return []
+        payloads = [j[4] for j in jobs]
+        if pool is None or len(payloads) == 1:
+            results = [_eval_endgame_passive_candidate(p) for p in payloads]
+        else:
+            results = list(
+                pool.map(
+                    _eval_endgame_passive_candidate,
+                    payloads,
+                    chunksize=max(1, min(4, len(payloads) // (workers * 2) or 1)),
+                )
+            )
+        return list(zip(jobs, results, strict=True))
+
+    cur_eval = _eval_endgame_passive_candidate(cur_rec)
+    simulated_count += 1
+    if cur_eval and cur_eval["legal"]:
+        legal_simulated_count += 1
+
+    use_pool = workers > 1 and "fork" in mp.get_all_start_methods()
+    pool_ctx = (
+        concurrent.futures.ProcessPoolExecutor(max_workers=workers, mp_context=mp.get_context("fork"))
+        if use_pool
+        else None
+    )
+    try:
+        pool = pool_ctx.__enter__() if pool_ctx is not None else None
+        for _it in range(max_iters):
+            alloc = {str(n) for n in cur_rec["alloc_nodes"]}
+            ws1 = {str(n) for n in cur_rec["weapon_set_1_nodes"]}
+            ws2 = {str(n) for n in cur_rec["weapon_set_2_nodes"]}
+            shared = alloc - ws2
+            recovering = not (cur_eval and cur_eval["legal"])
+            hard_prot = (
+                {str(n) for n in (cur_rec.get("alloc_jewel_sockets") or ())}
+                | {str(n) for n in (cur_rec.get("travel_allocs") or ())}
+                | {"51749"}
+                | prot_extra
+            )
+            vals = {
+                i: float(_score_maa_passive_node(i, tg.eff_nodes, has_blood_magic=has_bm)) for i in shared | ws1 | ws2
+            }
+            seen_sigs: set[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
+                (tuple(sorted(shared, key=int)), tuple(sorted(ws1, key=int)), tuple(sorted(ws2, key=int)))
+            }
+            jobs: list[tuple[str, str, list[str], list[str], dict]] = []
+            anoint_name = str(cur_rec.get("anoint_name") or "")
+
+            def _try_add_job(src: str, mode: str, sh: set[str], s1: set[str], s2: set[str]) -> bool:
+                sig = (tuple(sorted(sh, key=int)), tuple(sorted(s1, key=int)), tuple(sorted(s2, key=int)))
+                if sig in seen_sigs:
+                    return False
+                if not _ws_clean(sh, s1, s2):
+                    return False
+                seen_sigs.add(sig)
+                rem = sorted(
+                    (shared if mode == "shared" else (ws1 if mode == "ws1" else ws2))
+                    - (sh if mode == "shared" else (s1 if mode == "ws1" else s2)),
+                    key=int,
+                )
+                add = sorted(
+                    (sh if mode == "shared" else (s1 if mode == "ws1" else s2))
+                    - (shared if mode == "shared" else (ws1 if mode == "ws1" else ws2)),
+                    key=int,
+                )
+                jobs.append((src, mode, rem, add, _make_payload(sh, s1, s2)))
+                return True
+
+            iter_modes = ("shared",) if recovering else active_modes
+            for mode in iter_modes:
+                cur = shared | (ws1 if mode == "ws1" else ws2)
+                prot = hard_prot | (ws2 if mode == "shared" else shared)
+                forbid = alloc | ws1
+                frontier = set(cur)
+                for _ in range(max_hops):
+                    nxt_f = set(frontier)
+                    for u in frontier:
+                        nxt_f.update(tg.adj.get(u, ()))
+                    frontier = nxt_f
+                extra = {
+                    i
+                    for i in frontier - forbid
+                    if i in tg.eff_nodes
+                    and not _is_attr_node(i, tg.eff_nodes)
+                    and raw_nodes.get(i, {}).get("stats")
+                    and not raw_nodes.get(i, {}).get("ascendancyName")
+                    and not raw_nodes.get(i, {}).get("isKeystone")
+                    and not raw_nodes.get(i, {}).get("isJewelSocket")
+                    and not raw_nodes.get(i, {}).get("isMastery")
+                    and raw_nodes.get(i, {}).get("name") != anoint_name
+                    and "Projectile" not in str(raw_nodes.get(i, {}).get("name", ""))
+                }
+                if recovering:
+                    extra = {i for i in extra if _is_life_or_defense_node(i, tg.eff_nodes)}
+                else:
+                    extra = {
+                        i
+                        for i in extra
+                        if float(_score_maa_passive_node(i, tg.eff_nodes, has_blood_magic=has_bm)) > 0.0
+                    }
+                if not extra:
+                    continue
+
+                # 1. Exact rooted tree DP (`TOH.ranked_subtrees`) over local pruned-leaf slack + top frontier
+                if dp_slack > 0 and dp_limit > 0 and not recovering:
+                    occ = {u: (set(tg.adj.get(u, ())) & (cur | {root})) for u in cur | {root}}
+                    peeled: set[str] = set()
+                    for _ in range(dp_slack):
+                        leaves = [u for u in sorted(cur - prot - peeled, key=int) if len(occ[u] - peeled) == 1]
+                        if not leaves:
+                            break
+                        weakest = min(leaves, key=lambda u: (vals.get(u, 0.0), int(u)))
+                        peeled.add(weakest)
+                    if peeled:
+                        core_req = cur - peeled
+                        near_extra = sorted(
+                            (i for i in extra if set(tg.adj.get(i, ())) & (core_req | {root})),
+                            key=lambda i: (
+                                -float(_score_maa_passive_node(i, tg.eff_nodes, has_blood_magic=has_bm)),
+                                int(i),
+                            ),
+                        )[:dp_frontier_cap]
+                        # Also pull 1-hop extensions of those near_extra nodes that are in `extra`
+                        ext_pool = set(near_extra)
+                        for u in list(near_extra):
+                            for nb in tg.adj.get(u, ()):
+                                if nb in extra and len(ext_pool) < dp_frontier_cap:
+                                    ext_pool.add(nb)
+                        dp_domain = cur | ext_pool
+                        parent = _rooted_parent_map_for_dp(root, dp_domain, tg.adj, prefix=core_req)
+                        dom_keys = set(parent)
+                        if core_req <= dom_keys and len(dom_keys) > len(cur):
+                            dp_attrs = {n for n in dom_keys if _is_attr_node(n, tg.eff_nodes)}
+                            dp_targets = {
+                                n
+                                for n in dom_keys
+                                if (
+                                    raw_nodes.get(n, {}).get("isNotable")
+                                    or raw_nodes.get(n, {}).get("isKeystone")
+                                    or raw_nodes.get(n, {}).get("isJewelSocket")
+                                )
+                            }
+                            dp_weights = {
+                                n: float(_score_maa_passive_node(n, tg.eff_nodes, has_blood_magic=has_bm))
+                                for n in dom_keys
+                            }
+                            search = TOH.ranked_subtrees(
+                                root,
+                                parent,
+                                len(cur),
+                                dp_weights,
+                                attributes=dp_attrs,
+                                targets=dp_targets,
+                                required=core_req,
+                                limit=dp_limit,
+                            )
+                            dp_combinations_counted += int(search.count)
+                            dp_candidates_retained += len(search.candidates)
+                            for cand_fs in search.candidates:
+                                cand = set(cand_fs)
+                                rem = cur - cand
+                                add = cand - cur
+                                if not rem or not add:
+                                    continue
+                                s1 = ((ws1 - rem) | add) if mode == "ws1" else ws1
+                                s2 = ((ws2 - rem) | add) if mode == "ws2" else ws2
+                                sh = ((shared - rem) | add) if mode == "shared" else shared
+                                _try_add_job("dp", mode, sh, s1, s2)
+
+                # 2. Multi-leaf-cut branch exchange (`TOH.branch_exchange_candidates`)
+                counts: dict[str, int] = {}
+                eff_width = min(width, 6) if recovering else width
+                eff_cuts = max_cuts_per_target if not recovering else max(max_cuts_per_target, 3)
+                for target, cand in TOH.branch_exchange_candidates(
+                    cur,
+                    root,
+                    tg.adj,
+                    extra,
+                    vals,
+                    protected=prot,
+                    avoid=frontier - extra,
+                    max_hops=max_hops,
+                    width=eff_width,
+                ):
+                    if counts.get(target, 0) >= eff_cuts:
+                        continue
+                    rem = cur - cand
+                    add = cand - cur
+                    s1 = ((ws1 - rem) | add) if mode == "ws1" else ws1
+                    s2 = ((ws2 - rem) | add) if mode == "ws2" else ws2
+                    sh = ((shared - rem) | add) if mode == "shared" else shared
+                    if _try_add_job("exchange", mode, sh, s1, s2):
+                        counts[target] = counts.get(target, 0) + 1
+                        exchange_candidates_generated += 1
+
+            # In recovery mode, run in small chunks sorted by shortest swap size so we exit immediately on first legal fix!
+            if recovering:
+                jobs.sort(key=lambda j: (len(j[3]), j[3]))
+            best_job = None
+            best_eval = cur_eval
+            for job, ev in _run_batch(pool, jobs):
+                simulated_count += 1
+                if ev is None:
+                    continue
+                if ev["legal"]:
+                    legal_simulated_count += 1
+                    if not (best_eval and best_eval["legal"]) or ev["rank_score"] > best_eval["rank_score"] + 1e-6:
+                        best_job = job
+                        best_eval = ev
+                elif recovering and not (best_eval and best_eval["legal"]):
+                    if best_eval is None or ev["deficit"] < best_eval["deficit"] - 1e-6:
+                        best_job = job
+                        best_eval = ev
+            if best_job is None or best_eval is cur_eval:
+                break
+            src, mode, rem, add, new_payload = best_job
+            cur_rec = new_payload
+            cur_eval = best_eval
+            entry = {"source": src, "mode": mode, "removed": rem, "added": add, "metrics": best_eval}
+            if recovering and not best_eval["legal"]:
+                recovery_steps.append(entry)
+            else:
+                swaps.append(entry)
+    finally:
+        if pool_ctx is not None:
+            pool_ctx.__exit__(None, None, None)
+
+    stats = {
+        "tier": tier,
+        "modes": list(active_modes),
+        "max_hops": max_hops,
+        "dp_slack": dp_slack,
+        "dp_limit": dp_limit,
+        "dp_combinations_counted": dp_combinations_counted,
+        "dp_candidates_retained": dp_candidates_retained,
+        "exchange_candidates_generated": exchange_candidates_generated,
+        "simulated_count": simulated_count,
+        "legal_simulated_count": legal_simulated_count,
+        "rejected_simulated_count": simulated_count - legal_simulated_count,
+        "recovery_steps": recovery_steps,
+        "swaps": swaps,
+        "final_legal": bool(cur_eval and cur_eval["legal"]),
+        "final_metrics": cur_eval,
+    }
+    return cur_rec, stats
+
+
+def apply_recursive_passive_search(
+    tier: str,
+    record: dict,
+    tg: v4.TreeGraph,
+    **kwargs,
+) -> tuple[dict, dict]:
+    """Run `optimize_endgame_passive_tree_recursive`, replay the winning tree, and attach truthful evidence."""
+    saved_se = dict(record.get("search_evidence") or {})
+    updated_payload, stats = optimize_endgame_passive_tree_recursive(tier, record, tg, **kwargs)
+    if not stats["final_legal"]:
+        raise ValueError(f"{tier} recursive passive search did not reach a legal tree: {stats}")
+    replayed, *_ = _replay_tier(tier, updated_payload)
+    merged = dict(record)
+    merged.update(replayed)
+    for key in ("alloc_nodes", "weapon_set_1_nodes", "weapon_set_2_nodes", "travel_allocs"):
+        if key in updated_payload and key not in replayed:
+            merged[key] = updated_payload[key]
+    saved_se["recursive_tree_search"] = stats
+    merged["search_evidence"] = saved_se
+    if "low_button_playstyle_comparison" in saved_se:
+        saved_se["low_button_playstyle_comparison"] = _final_playstyle_comparison(merged, tier)
+    return merged, stats
+
+
 def main() -> None:
     """Full from-scratch production optimizer for ALL 10 MAA 2H Sword stages (`sebbuild optimize maa`).
 
@@ -10730,6 +11177,21 @@ def main() -> None:
                     save_verified_tier_cache(
                         lane_cache, "chase", res_chase, incumbent_baseline=incumbent_bench.get("chase")
                     )
+
+    # 1b. Reproducible exact tree DP (`ranked_subtrees`) + branch-exchange polish across Early/Mid/Late/Chase
+    res_early, _ = apply_recursive_passive_search(
+        "early", res_early, tg, modes=("shared",), workers=min(4, max_workers)
+    )
+    res_mid, _ = apply_recursive_passive_search(
+        "mid",
+        res_mid,
+        tg,
+        protected_shared=set(res_early["alloc_nodes"]),
+        modes=("shared",),
+        workers=min(4, max_workers),
+    )
+    res_late, _ = apply_recursive_passive_search("late", res_late, tg, workers=min(4, max_workers))
+    res_chase, _ = apply_recursive_passive_search("chase", res_chase, tg, workers=min(4, max_workers))
 
     # 2. Individual Acts 1-6 Optimization (Reverse-traced Early->Act 6->Act 1 competing vs Forward & Prior!)
     prior_camp_acts = None
