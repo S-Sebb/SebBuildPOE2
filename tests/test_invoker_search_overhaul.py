@@ -992,7 +992,7 @@ def test_concentrated_area_embitter_and_ladder_support_benchmarks():
     assert v7sim._resolve_anoint_nid(picked_an) not in (set(nodes_with_dt) | set(disc))
 
 
-def test_pob_ehp_threshold_boundaries_and_export_gate() -> None:
+def test_pob_ehp_threshold_boundaries_and_export_gate(monkeypatch) -> None:
     """Boundary tests for hard unrounded raw PoB2 TotalEHP floors (Late >= 12000, Chase > 15000)
     and gameplay-hash-bound export verification gate."""
     # 1. Exact unrounded boundary semantics
@@ -1035,16 +1035,20 @@ def test_pob_ehp_threshold_boundaries_and_export_gate() -> None:
         base_xml, {"early": 13000.5, "mid": 14500.25, "late": 12000.0, "chase": 15000.01}
     )
     doc = {"pob_ehp_verification": rec}
-    # Offline CI verification succeeds on gameplay-identical XML and rejects any gameplay drift
-    verified = ehp_gate.verify_export_pob_ehp_gate(notes_only_xml, results_doc=doc, upload=False)
-    assert verified["late"] == 12000.0 and verified["chase"] == 15000.01
-    with pytest.raises(ValueError, match="hash"):
-        ehp_gate.verify_export_pob_ehp_gate(changed_tree_xml, results_doc=doc, upload=False)
+    # A cached proof cannot bypass live validation of the ten-stage format.
+    if ehp_gate.has_live_pob_ehp_env():
+        with pytest.raises(ValueError, match="Expected 10 <Spec> stages, found 1"):
+            ehp_gate.verify_export_pob_ehp_gate(notes_only_xml, results_doc=doc, upload=False)
+    with monkeypatch.context() as offline:
+        offline.delenv("SEBBUILD_POB2_SRC", raising=False)
+        verified = ehp_gate.verify_export_pob_ehp_gate(notes_only_xml, results_doc=doc, upload=False)
+        assert verified["late"] == 12000.0 and verified["chase"] == 15000.01
+        with pytest.raises(ValueError, match="hash"):
+            ehp_gate.verify_export_pob_ehp_gate(changed_tree_xml, results_doc=doc, upload=False)
 
-    # Wrong EHPUnluckyWorstOf != 1 must be rejected
-    bad_unlucky = {"pob_ehp_verification": {**rec, "ehp_unlucky_worst_of": 2}}
-    with pytest.raises(ValueError, match="EHPUnluckyWorstOf"):
-        ehp_gate.verify_export_pob_ehp_gate(base_xml, results_doc=bad_unlucky, upload=False)
+        bad_unlucky = {"pob_ehp_verification": {**rec, "ehp_unlucky_worst_of": 2}}
+        with pytest.raises(ValueError, match="EHPUnluckyWorstOf"):
+            ehp_gate.verify_export_pob_ehp_gate(base_xml, results_doc=bad_unlucky, upload=False)
 
     # Live publish gate rejects failing assert_fn BEFORE upload
     with pytest.raises(ValueError, match="chase"):
