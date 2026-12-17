@@ -1020,6 +1020,7 @@ def search_maa_supports(
                 ("Magnified Area II", "Momentum", "Burgeon II", "Efficiency II", "Rage III"),
                 ("Magnified Area II", "Momentum", "Burgeon II", "Rapid Attacks II", "Rage III"),
                 ("Magnified Area II", "Momentum", "Rapid Attacks II", "Mobility", "Rage III"),
+                ("Mobility", "Burgeon II", "Rage III", "Momentum", "Rapid Attacks II"),
                 ("Magnified Area II", "Momentum", "Close Combat II", "Mobility", "Rage III"),
                 ("Magnified Area II", "Momentum", "Pure Brutality", "Mobility", "Rage III"),
                 ("Magnified Area II", "Momentum", "Heft", "Mobility", "Rage III"),

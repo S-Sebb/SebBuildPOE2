@@ -1852,6 +1852,12 @@ def stage_skill_bar(
             "Cyclone",
             cyc_sups,
             "<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。"
+            + (
+                "進入姿態後持續移動並引導，萌發 II 在 2 秒後達到最高加成。怪群分散時可將萌發 II 換成增幅光環 II，擴大範圍但降低持續傷害。"
+                if {"Burgeon II", "Rapid Attacks II", "Momentum"} <= set(cyc_sups)
+                and "Magnified Area II" not in cyc_sups
+                else ""
+            )
             if clr_ws1_end
             else "<green>{兩套皆開（清怪與王戰拔穿刺）：}王戰鎖套裝 II 零切武，疊滿 8 連擊並抽出所有穿刺。",
         ),
