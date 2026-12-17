@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主雙手劍 終局前期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e6e7",
+  "link": "https://poe.ninja/poe2/pob/2e91b",
   "description": "<rgb(255, 220, 110)>{任務選擇：}岡姆的教誨（+30% 全域防禦）（終局基礎全元素抗性懲罰 -60%，計入主線任務與三抗刺青 +15% 後淨值 -45%）。\n<rgb(110, 195, 255)>{精魂配置（70/100 精魂）：}鮮血之捷（活力 II）。\n<green>{清怪（純單鍵／可選位移／多鍵姿態強化）：}純單鍵清圖可直接 武器組 I 按住旋風斬（零額外按鍵、移動速度略快但傷害與覆蓋較低）；趕路換群可另按可選位移技能風切突刺；多鍵進階姿態強化則透過冷開局 0 球（風切突刺未達單擊斬殺時）、稀疏怪群或單隻耐打稀有怪須先施放狙擊者印記（不綁永恆印記，1 次暴擊即消耗印記立即回球）；後續接群可用風切突刺斬殺／處決滿血目標銜接回球後，每 6 秒按住浴血之刃再轉旋風斬常駐血腥姿態血波浪（6 秒）（每 10 秒約 2.50 次主動操作，含風切突刺／印記／姿態）。\n<orange>{打王：}狙擊者印記（冷開局先掛印記，旋風斬暴擊回滿 3 顆狂怒球） → 旋風斬疊 8 連擊（武器組 II 鎖定） → 沙塵斬（消耗狂怒球進沙戮姿態） → 煉獄戰吼（賦能滅世天切） → 滅世天切蓄滿釋放。\n<rgb(150, 210, 255)>{取捨與預算說明：}王戰增益採冷開局先回球再開姿態與戰吼，雖較單純按住旋風斬多 3–4 個主動操作且首發滅世天切須先完成前置節奏，但單體實戰爆發與續航均明顯更高。\n後續循環有狂怒球時，先用浴血之刃進入血腥姿態，再用旋風斬。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、浴血之刃、狙擊者印記、鮮血之捷",
   "ascendancy": "Duelist1",
   "passives": [
@@ -283,7 +283,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "area_attacks53",
@@ -338,7 +338,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "bleed38",
@@ -353,7 +353,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "strength43",
@@ -383,7 +383,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "bleed36",
@@ -398,7 +398,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "dexterity7",
@@ -438,7 +438,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "criticals3",
@@ -617,7 +617,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "attributes66",
@@ -761,7 +761,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "jewel_slot1960",
@@ -1084,6 +1084,13 @@
             1,
             100
           ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
         }
       ]
     },
@@ -1108,6 +1115,20 @@
             1,
             100
           ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMobility",
+          "level_interval": [
+            1,
+            100
+          ]
         }
       ]
     },
@@ -1121,6 +1142,13 @@
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
           "level_interval": [
             1,
             100

@@ -570,6 +570,8 @@ class V3Blueprint:
     cyc_supports: tuple[str, ...] | None = None
     icry_supports: tuple[str, ...] | None = None
     rd_supports: tuple[str, ...] | None = None
+    berserk_supports: tuple[str, ...] = ()
+    maim_on_herald: bool = False
     clear_cyclone_ws1: bool = False
     spirit_preset: str | None = None
     defensive_style: str = "bait_and_switch"  # "bait_and_switch" | "restraint" | "abundance"
@@ -1837,7 +1839,7 @@ def _compute_stage_attr_requirements(
         if bp.smark_supports is not None
         else (("Cooldown Recovery II", "Efficiency II") if not has_bm else ("Cooldown Recovery II",))
     )
-    hob_sups = ("Magnified Area II", "Brutality II", "Heft")
+    hob_sups = ("Magnified Area II", "Brutality II", "Heft") + (("Maim",) if bp.maim_on_herald else ())
     hoa_sups = ("Magnified Area II",)
 
     sp_p = (bp.spirit_preset or "").lower()
@@ -1884,7 +1886,7 @@ def _compute_stage_attr_requirements(
         else (has_bm or (gg_req.get("phys_life_leech", 0.0) >= 5.0 and tier_norm != "early"))
     )
     if want_berserk_req:
-        b_sups: tuple[str, ...] = ()
+        b_sups = bp.berserk_supports
         if (not sp_p) or ("prec1" in sp_p):
             b_sups = b_sups + ("Precision I",)
         if "vit1" in sp_p:
@@ -3167,7 +3169,11 @@ def simulate_v3_build_tier(
         max_rage_clear *= 2
         rage_eff = 0.0
     else:
-        berserk_base_eff = 58.0 if tier_norm == "mid" else 59.0
+        # Berserk.txt:69-106, Uhtreds_Exodus.txt:73-76. Late exports Lv19.
+        berserk_lv = min(20, other_base_lv)
+        if bp.berserk_supports == ("Uhtred's Exodus",) and not use_precision1_on_berserk:
+            berserk_lv += 3
+        berserk_base_eff = 39.0 + berserk_lv
         rage_eff = (1.0 + (berserk_base_eff + berserk_q_rage_eff) / 100.0) if use_berserk else 1.0
         # Defensive Styles -> Restraint (60964): 30% less effects of Rage (`TreeData/1_0/tree.lua`)
         if bp.defensive_style == "restraint":
@@ -3876,6 +3882,15 @@ def simulate_v3_build_tier(
         sb_sup_more = cc2_more
         sb_cost_m = 1.30 * 1.20 * 1.20
 
+    # Brutality_II.txt:11-15 and 1.0.0 history. Apply the gain before mitigation,
+    # including on secondary hits, never to the Cyclone enhanced by the stance.
+    def setup_hit_mods(links):
+        if "Brutality II" in links:
+            return {"extra_phys_bonus": 30.0, "ele_more_mult": 0.50}
+        return {}
+
+    bb_hit_mods = setup_hit_mods(bp.bb_supports or ())
+    ss_hit_mods = setup_hit_mods(bp.ss_supports or ())
     if bp.bb_supports is not None:
         bb_s = set(bp.bb_supports)
         bb_has_heft = "Heft" in bb_s
@@ -3941,6 +3956,8 @@ def simulate_v3_build_tier(
     rd_has_mom = "Momentum" in rd_s
     rd_has_eff2 = "Efficiency II" in rd_s
     rd_cost_m = (1.30 if rd_has_cdr2 else 1.0) * (1.20 if rd_has_mom else 1.0)
+    # Heft.txt:49-63, Close_Combat_II.txt:9-16. Use the same 2m pack distance as Cyclone.
+    rd_cost_m *= 1.20 ** len(rd_s & {"Heft", "Brutality II", "Close Combat II"})
     rd_eff2_more = 0.60 if rd_has_eff2 else 1.0
 
     # Cyclone & Infernal Cry supports (honor explicit bp.cyc_supports / bp.icry_supports!)
@@ -5621,6 +5638,7 @@ def simulate_v3_build_tier(
                 False,
                 added_bp_phys=ss_added_bp,
                 is_boss=True,
+                **ss_hit_mods,
                 heft_max_phys=ss_has_heft,
                 return_pre_mit_phys=True,
                 enemy_low_life=enemy_low_life,
@@ -5635,6 +5653,7 @@ def simulate_v3_build_tier(
                 True,
                 added_bp_phys=ss_added_bp,
                 is_boss=True,
+                **ss_hit_mods,
                 heft_max_phys=ss_has_heft,
                 return_pre_mit_phys=True,
                 enemy_low_life=enemy_low_life,
@@ -5649,6 +5668,7 @@ def simulate_v3_build_tier(
                 False,
                 added_bp_phys=ss_added_bp,
                 is_boss=True,
+                **ss_hit_mods,
                 heft_max_phys=ss_has_heft,
                 return_pre_mit_phys=True,
                 enemy_low_life=enemy_low_life,
@@ -5663,6 +5683,7 @@ def simulate_v3_build_tier(
                 True,
                 added_bp_phys=ss_added_bp,
                 is_boss=True,
+                **ss_hit_mods,
                 heft_max_phys=ss_has_heft,
                 return_pre_mit_phys=True,
                 enemy_low_life=enemy_low_life,
@@ -5678,6 +5699,7 @@ def simulate_v3_build_tier(
                     False,
                     added_bp_phys=bb_added_bp,
                     is_boss=True,
+                    **bb_hit_mods,
                     heft_max_phys=bb_has_heft,
                     return_pre_mit_phys=True,
                     enemy_low_life=enemy_low_life,
@@ -5692,6 +5714,7 @@ def simulate_v3_build_tier(
                     True,
                     added_bp_phys=bb_added_bp,
                     is_boss=True,
+                    **bb_hit_mods,
                     heft_max_phys=bb_has_heft,
                     return_pre_mit_phys=True,
                     enemy_low_life=enemy_low_life,
@@ -5706,6 +5729,7 @@ def simulate_v3_build_tier(
                     False,
                     added_bp_phys=bb_added_bp,
                     is_boss=True,
+                    **bb_hit_mods,
                     heft_max_phys=bb_has_heft,
                     return_pre_mit_phys=True,
                     enemy_low_life=enemy_low_life,
@@ -5720,6 +5744,7 @@ def simulate_v3_build_tier(
                     True,
                     added_bp_phys=bb_added_bp,
                     is_boss=True,
+                    **bb_hit_mods,
                     heft_max_phys=bb_has_heft,
                     return_pre_mit_phys=True,
                     enemy_low_life=enemy_low_life,
@@ -7676,12 +7701,14 @@ def simulate_v3_build_tier(
     # Setup skill hit damages (Rending Dash, Bloodied Blade, Sand Scour) on clear Lv82 mob
     u_rd_tot, _ = eval_damage_hit(
         rd_tbl_clr["ad_pct"],
-        1.40 if rd_has_mom else 1.0,
+        (1.40 if rd_has_mom else 1.0) * (1.18 if "Close Combat II" in rd_s else 1.0),
         float(mon_clear_lv82.armour),
         0.0,
         False,
         False,
         added_bp_phys=clr_rd_added_bp,
+        **setup_hit_mods(rd_s),
+        heft_max_phys="Heft" in rd_s,
         is_boss=False,
         use_ws1=use_ws1_clear,
         return_split=True,
@@ -7699,6 +7726,7 @@ def simulate_v3_build_tier(
             added_bp_phys=clr_bb_added_bp,
             is_boss=False,
             use_ws1=use_ws1_clear,
+            **bb_hit_mods,
             heft_max_phys=bb_has_heft,
             return_split=True,
             clear_killed_dmg_add=clr_killed_dmg_add,
@@ -7718,6 +7746,7 @@ def simulate_v3_build_tier(
             added_bp_phys=clr_bb_added_bp,
             is_boss=False,
             use_ws1=use_ws1_clear,
+            **bb_hit_mods,
             heft_max_phys=bb_has_heft,
             return_split=True,
             clear_killed_dmg_add=clr_killed_dmg_add,
@@ -7737,6 +7766,7 @@ def simulate_v3_build_tier(
             added_bp_phys=clr_ss_added_bp,
             is_boss=False,
             use_ws1=use_ws1_clear,
+            **ss_hit_mods,
             heft_max_phys=ss_has_heft,
             return_split=True,
             clear_killed_dmg_add=clr_killed_dmg_add,
@@ -7756,6 +7786,7 @@ def simulate_v3_build_tier(
             added_bp_phys=clr_ss_added_bp,
             is_boss=False,
             use_ws1=use_ws1_clear,
+            **ss_hit_mods,
             heft_max_phys=ss_has_heft,
             return_split=True,
             clear_killed_dmg_add=clr_killed_dmg_add,
@@ -9386,6 +9417,9 @@ def simulate_v3_build_tier(
             "Cyclone": list(bp.cyc_supports) if bp.cyc_supports is not None else None,
             "Infernal Cry": list(bp.icry_supports) if bp.icry_supports is not None else None,
             "Rending Dash": list(bp.rd_supports) if bp.rd_supports is not None else None,
+            "Sniper's Mark": list(bp.smark_supports or ()),
+            "Berserk": list(bp.berserk_supports),
+            "Herald of Blood": ["Maim"] if bp.maim_on_herald else [],
         },
         "defensive_style": bp.defensive_style,
         "formative_years": bp.formative_years,

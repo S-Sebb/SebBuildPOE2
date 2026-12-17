@@ -7828,6 +7828,10 @@ def _support_map(win_bp: v4.V3Blueprint) -> dict:
         "Bloodied Blade": list(win_bp.bb_supports or ()),
         "Sand Scour": list(win_bp.ss_supports or ()),
     }
+    if win_bp.maim_on_herald:
+        out["Herald of Blood"] = ["Maim"]
+    if win_bp.berserk_supports:
+        out["Berserk"] = list(win_bp.berserk_supports)
     if win_bp.use_blade_conduit:
         out["Blade Conduit"] = list(win_bp.bc_supports or ())
     if win_bp.use_smark and win_bp.smark_supports:
@@ -7875,6 +7879,94 @@ def _price_probe(row, result, bp, tier, items, winner, *, special_variants=None)
     if bp.use_smark and bp.smark_supports:
         sups_out["Sniper's Mark"] = list(bp.smark_supports)
     row["supports"] = sups_out
+
+
+def refine_utility_links(tier: str, winner: dict) -> None:
+    """Recheck unused sockets on the exact equipped kit, with actual unlock costs."""
+    from sebbuild_poe2.maa_sword import builder as B
+
+    stage = {"early": 7, "mid": 8, "late": 9, "chase": 10}[tier]
+    current, bp, items, _, _ = _replay_tier(tier, winner)
+    trials = []
+
+    def rank(result):
+        sustain = result["offense"]["sustain_detail"]
+        return (
+            _maa_loadout_objective(result),
+            sustain.get("min_life_pct_exact", 0),
+            -sustain["realized_cost_s"],
+            -sustain["clear_cost_s"],
+        )
+
+    # Prioritize damage links ahead of utility on capped budgets. Only credit
+    # Mobility and Maim as tie-breaks, without assigning bonus DPS.
+    candidates = [
+        ("Sand Scour", "Brutality II"),
+        ("Bloodied Blade", "Brutality II"),
+        ("Rending Dash", "Brutality II"),
+        ("Rending Dash", "Heft"),
+        ("Rending Dash", "Close Combat II"),
+        ("Sand Scour", "Perpetual Charge"),
+        ("Infernal Cry", "Tireless"),
+        ("Sniper's Mark", "Efficiency II"),
+        ("Infernal Cry", "Efficiency II"),
+        ("Rending Dash", "Efficiency II"),
+        ("Sand Scour", "Efficiency II"),
+        ("Bloodied Blade", "Efficiency II"),
+        ("Sandblast", "Efficiency II"),
+        ("Sniper's Mark", "Mobility"),
+        ("Infernal Cry", "Mobility"),
+        ("Herald of Blood", "Maim"),
+    ]
+    if tier == "chase" and not current["spirit"]["use_precision1_on_berserk"]:
+        candidates.insert(0, ("Berserk", "Uhtred's Exodus"))
+    for host, support in candidates:
+        bar = {name: links for name, links, _ in B.stage_skill_bar(stage, current)}
+        if host not in bar or support in bar[host] or len(bar[host]) >= (4 if stage == 7 else 5):
+            continue
+        if host == "Berserk" and bar[host]:
+            continue
+        links = [*bar[host], support] if host != "Herald of Blood" else [support]
+        rec = dict(winner, searched_supports={**_support_map(bp), host: links})
+        row = {"skill": host, "links": links, "accepted": False}
+        trials.append(row)
+        try:
+            result, trial_bp, *_ = _replay_tier(tier, rec)
+            summary = _compact_eval_summary(result, tier, label=host)
+            _price_probe(summary, result, trial_bp, tier, items, winner)
+            attrs = result["attributes"]
+            B.assert_stage_legal(
+                stage,
+                B.stage_skill_bar(stage, result),
+                result["char_lv"],
+                attrs["str"],
+                attrs["dex"],
+                attrs["int"],
+                5,
+                result["spirit"]["total"],
+            )
+        except (ValueError, AssertionError) as exc:
+            row["reason"] = str(exc)
+            continue
+        row.update({k: summary[k] for k in ("obj", "std_ttk", "clear_dps", "known_subtotal_div")})
+        row["min_life_pct"] = result["offense"]["sustain_detail"].get("min_life_pct")
+        if not summary["legal"]:
+            row["reason"] = summary["rejected_reason"]
+        elif rank(result) > rank(current) or (support in ("Mobility", "Maim") and rank(result) == rank(current)):
+            current, bp = result, trial_bp
+            row["accepted"] = True
+        else:
+            row["reason"] = "no improvement"
+    winner.update(current)
+    winner["searched_supports"] = _support_map(bp)
+    for key in ("icry_supports", "smark_supports", "rd_supports"):
+        winner[key] = list(getattr(bp, key) or ())
+    winner["search_evidence"]["utility_link_trials"] = trials
+    # Include the preset Spirit links, which are applied separately from the
+    # variable supports used to replay the search.
+    winner["search_evidence"]["exported_utility_links"] = {
+        name: links for name, links, _ in B.stage_skill_bar(stage, current) if name not in ("Cyclone", "Worldcutter")
+    }
 
 
 def refresh_final_benchmarks(t: str, winner: dict) -> None:
@@ -8946,6 +9038,8 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False):
         icry_supports=tuple(ss.get("Infernal Cry") or payload.get("icry_supports") or ()) or None,
         bc_supports=tuple(ss.get("Blade Conduit") or payload.get("bc_supports") or ()) or None,
         smark_supports=tuple(ss.get("Sniper's Mark") or payload.get("smark_supports") or ()) or None,
+        berserk_supports=tuple(ss.get("Berserk") or ()),
+        maim_on_herald="Maim" in (ss.get("Herald of Blood") or ()),
         rd_supports=tuple(ss.get("Rending Dash") or payload.get("rd_supports") or ()) or None,
         map_stance_mode=str(rot_f.get("map_stance_mode") or payload.get("map_stance_mode") or "none"),
         map_charge_route=str(rot_f.get("map_charge_route") or payload.get("map_charge_route") or "none"),
@@ -10183,6 +10277,7 @@ def refine_tier_simple_playstyle_and_aoe(
     se_new["whole_build_cost_ledger"] = whole_build_ledger
     se_new["focused_refinement_elapsed_s"] = round(time.time() - t0, 2)
     out["search_evidence"] = se_new
+    refine_utility_links(t, out)
     refresh_final_benchmarks(t, out)
 
     print(

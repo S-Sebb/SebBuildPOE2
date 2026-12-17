@@ -383,6 +383,7 @@ def load_campaign_skill_tables() -> dict[str, dict[int, dict[str, float]]]:
                 lo_s, hi_s = [x.strip() for x in ls[j + 5].split(",", 1)]
                 hob_tbl[lv] = {
                     "bleed_mag_pct": float(ls[j + 4]),
+                    "flat_phys_max": float(hi_s),
                     "flat_phys_avg": 0.5 * (float(lo_s) + float(hi_s)),
                     "blood_loss_pct": 15.0,  # Priority-1 `Herald_of_Blood.txt` Lv1..20 (0Q campaign)
                 }
@@ -3128,6 +3129,7 @@ def evaluate_campaign_act(
                 * (float(rd_row_c["ad_pct"]) / 100.0)
                 * rd_m_c["more_dmg"]
                 * rd_m_c["more_phys_dmg"]
+                * (1.0 + rd_m_c["extra_phys"] / 100.0)
                 * rage_clr_m
                 * crit_m_c
                 * (1.0 + (inc_non_phys_base + inc_phys_only_base) / 100.0)
@@ -3280,7 +3282,11 @@ def evaluate_campaign_act(
                 (bleed_dps_c / max(1e-6, clr_single_dps + bleed_dps_c))
                 + (0.20 * c_phys_share if has_bota_camp else 0.0),
             )
-            hob_raw = hob_row["flat_phys_avg"] + 0.15 * blood_loss_frac_c * mob_hp
+            # Herald_of_Blood.txt:108-131. Scale the rolled hit only. The
+            # additional Blood Loss component is explicitly unscalable.
+            mods = _support_multipliers(buff_map["Herald of Blood"], is_boss=False)
+            flat = hob_row["flat_phys_avg"] + 0.15 * hob_row["flat_phys_max"] * mods["heft_max_phys"]
+            hob_raw = flat * (1.0 + mods["extra_phys"] / 100.0) + 0.15 * blood_loss_frac_c * mob_hp
             hob_pop = hob_raw * (1.0 - M.enemy_armour_reduction(float(mon_clr.armour), hob_raw))
             hob_bonus_dps = hob_pop * kills_per_s * p_blood_loss_kill * min(2.0, mobs_in_rad * 0.45)
 
@@ -3815,6 +3821,69 @@ def _optimize_act_skill_links(
                         improved = True
         if not improved:
             break
+    # Substitutions alone can never fill a free socket. Price the actual cast
+    # and replay the finite-flask windows before accepting each extension.
+    cap = 2 if act_num == 1 else (3 if act_num <= 3 else 4)
+    utility = {
+        "Infernal Cry": ("Raging Cry", "Tireless", "Efficiency II", "Efficiency I", "Mobility"),
+        "Sniper's Mark": ("Mobility",),
+        "Bloodied Blade": ("Perpetual Charge",),
+        "Sand Scour": ("Perpetual Charge",),
+        "Herald of Blood": ("Heft", "Maim"),
+        "Rending Dash": ("Brutality II", "Heft", "Maim"),
+    }
+    for slot in ("main_clear", "dash", *range(len(best_cand["buffs"]))):
+        host, links = best_cand["buffs"][slot] if isinstance(slot, int) else best_cand[slot]
+        options = clr_pool if slot == "main_clear" else utility.get(host, ())
+        while len(links) < cap:
+            chosen = None
+            for gem in options:
+                if gem in links:
+                    continue
+                trial = dict(best_cand, buffs=list(best_cand["buffs"]))
+                group = (host, (*links, gem))
+                if isinstance(slot, int):
+                    trial["buffs"][slot] = group
+                else:
+                    trial[slot] = group
+                if not _is_legal_cand(trial):
+                    continue
+                ev = evaluate_campaign_act(
+                    act_num,
+                    alloc_nodes,
+                    weapon_base,
+                    gear_profile,
+                    trial,
+                    asc_nodes,
+                    travel_map_override=travel_map_override,
+                    jewel_loadout=jewel_loadout,
+                    karui_lesson=karui_lesson,
+                )
+                if not ev["legal"]:
+                    continue
+                # No synthetic DPS for movement or on-hit crowd control.
+                utility_tie = gem in ("Mobility", "Maim") and ev["objective"] == best_ev["objective"]
+                if host == "Herald of Blood" and not ev["hob_bonus_dps"]:
+                    continue
+                if (ev["objective"] > best_ev["objective"] or utility_tie) and (
+                    chosen is None or ev["objective"] > chosen[1]["objective"]
+                ):
+                    chosen = trial, ev, gem
+            if chosen is None:
+                break
+            best_cand, best_ev, gem = chosen
+            links = (*links, gem)
+            tested_rows.append(
+                {
+                    "slot": f"{host} + {gem}",
+                    "main_clear": list(best_cand["main_clear"][1]),
+                    "main_boss": list(best_cand["main_boss"][1]),
+                    "boss_dps": best_ev["boss_dps"],
+                    "clear_dps": best_ev["clear_dps"],
+                    "eff_ms_pct": best_ev["eff_ms_pct"],
+                    "objective": best_ev["objective"],
+                }
+            )
     if best_cand["main_boss"][1] == tuple(base_cand["main_boss"][1]) and best_cand["main_clear"][1] == tuple(
         base_cand["main_clear"][1]
     ):
