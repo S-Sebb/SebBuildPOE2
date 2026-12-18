@@ -12993,18 +12993,30 @@ def optimize_full_v10_pack(
 
         geom = je.get_default_geometry()
 
+        _camp_res_cache: dict[tuple, dict] = {}
+
         def _build_nested_for_winners(
             cur_winners: dict[str, dict], *, max_asc_respec: int = 2
         ) -> tuple[dict, dict, dict, dict]:
             early_w = cur_winners["early"]
-            camp_res = optimize_campaign_stages(
-                early_w["nodes"],
-                early_asc_nodes=early_w["res"].get("asc_nodes"),
-                karui_lesson=str(early_w["cfg"].get("karui", "kaom")),
-                max_act6_to_early_respec=10,
-                max_asc_respec=max_asc_respec,
-                max_workers=workers,
+            early_asc = early_w["res"].get("asc_nodes")
+            early_karui = str(early_w["cfg"].get("karui", "kaom"))
+            ck = (
+                tuple(str(n) for n in early_w["nodes"]),
+                tuple(str(n) for n in early_asc) if early_asc else (),
+                early_karui,
+                int(max_asc_respec),
             )
+            if ck not in _camp_res_cache:
+                _camp_res_cache[ck] = optimize_campaign_stages(
+                    early_w["nodes"],
+                    early_asc_nodes=early_asc,
+                    karui_lesson=early_karui,
+                    max_act6_to_early_respec=10,
+                    max_asc_respec=max_asc_respec,
+                    max_workers=workers,
+                )
+            camp_res = copy.deepcopy(_camp_res_cache[ck])
             cn = camp_res["campaign_nodes"]
             cj = camp_res["campaign_jewels"]
             for s in ("1", "2", "3", "4", "5", "6"):
@@ -13924,6 +13936,8 @@ def optimize_full_v10_pack(
         incumbent_nested=inc_nested,
         max_workers=workers,
     )
+    camp_nodes = new_nested.get("campaign_nodes", camp_nodes)
+    camp_jewels = new_nested.get("campaign_jewels", camp_jewels)
     # `Quest_us.txt:720-736, 1064-1068`: Kaom's vs Rakiata's Lesson is a one-time Act 4 quest choice.
     _early_lesson_before = str(new_nested["early"].get("karui_lesson") or "kaom")
     _tier_lessons = {str(new_nested[tk].get("karui_lesson") or "kaom") for tk in ("early", "mid", "late", "chase")}
@@ -13978,8 +13992,8 @@ def optimize_full_v10_pack(
     return {
         "winners": winners,
         "leaderboard": leaderboard,
-        "campaign_nodes": camp_nodes,
-        "campaign_jewels": camp_jewels,
+        "campaign_nodes": new_nested.get("campaign_nodes", camp_nodes),
+        "campaign_jewels": new_nested.get("campaign_jewels", camp_jewels),
         "nested": new_nested,
         "search_stats": _search_stats,
     }

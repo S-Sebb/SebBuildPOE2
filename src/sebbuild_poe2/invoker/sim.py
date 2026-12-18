@@ -17,6 +17,7 @@ jewel serialization, and tier budgets delegate to ``sebbuild_poe2.core.*``:
 from __future__ import annotations
 
 import copy
+import ctypes
 import functools
 import json
 import math
@@ -36,10 +37,16 @@ from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import progression as prog
 from sebbuild_poe2.core import sustain_combat as sc
 from sebbuild_poe2.core.stage_export import deserialize_jewel, serialize_jewel
+from sebbuild_poe2.invoker import _combat_accel as _inv_accel
 from sebbuild_poe2.invoker import ehp_gate as _ehp_gate
 from sebbuild_poe2.invoker import items as v7it
 from sebbuild_poe2.invoker import items_base as dit
 from sebbuild_poe2.invoker import sim_base as v10
+
+_USE_CPP_BOSS_LOOP = True
+_USE_CPP_PACK_CLEAR = True
+_USE_CPP_CAMP_BOSS = True
+_USE_CPP_CAMP_PACK = True
 
 __all__ = [
     "ASC_STATS_BY_SET",
@@ -4174,6 +4181,9 @@ def step_ee_cooldown_prob(
     return p_trig
 
 
+_ORIG_STEP_EE_COOLDOWN_PROB = step_ee_cooldown_prob
+
+
 def _select_ee_profile(
     sa_supports: Sequence[str],
     ee_profile_key: str | None = None,
@@ -6603,7 +6613,12 @@ def eval_v7_build(
             glory_gain = actual_dark_gain * glory_gen_mult + (0.5 * glory_gen_mult * dt_s if has_glorious_ant else 0.0)
             glory_cur = min(100.0, glory_cur + glory_gain)
 
-    if not empty_start:
+    _use_cpp_boss = bool(
+        _USE_CPP_BOSS_LOOP
+        and step_ee_cooldown_prob is _ORIG_STEP_EE_COOLDOWN_PROB
+        and (_inv_accel._load_combat_accel() is not None)
+    )
+    if not empty_start and not _use_cpp_boss:
         if whisp_emp_per_cast > 0:
             if _ledger_spend(t_now, whisp_cost):
                 whisp_emp_charges = float(whisp_emp_per_cast) / whisp_charge_step
@@ -6780,6 +6795,272 @@ def eval_v7_build(
     _toc_c = 1.0 if _toc == "freeze" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
     _toc_f = 1.0 if _toc == "ignite" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
     _toc_l = 1.0 if _toc == "shock" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
+
+    _cpp_sustain_rep: sc.SustainLedgerReport | None = None
+    if _use_cpp_boss:
+        _slot_rows: list[tuple[int, list]] = []
+        _unb_vals = (False, True) if use_unbound else (False,)
+        _ib_vals = (False, True) if _sa_has_ib2 else (False,)
+        _frz_vals = (False, True) if _has_frozen_gft else (False,)
+        _has_wh = whisp_emp_per_cast > 0
+        for _is_sh in (False, True):
+            _amb_vals = (False,) if _is_sh else (False, True)
+            if _is_sh:
+                _we_pairs = ((False, False),)
+            elif _has_wh and has_anc_crescendo:
+                _we_pairs = ((False, False), (False, True), (True, False))
+            elif _has_wh:
+                _we_pairs = ((False, False), (True, False))
+            elif has_anc_crescendo:
+                _we_pairs = ((False, False), (False, True))
+            else:
+                _we_pairs = ((False, False),)
+            for _is_amb in _amb_vals:
+                for _u in _unb_vals:
+                    for _ib in _ib_vals:
+                        for _wh, _anc in _we_pairs:
+                            _emp = _wh or _anc
+                            for _frz in _frz_vals:
+                                _sk = (_is_amb, _is_sh, _u, _ib, _wh, _emp, 0.50, False, _frz)
+                                _sl = _sa_state_cache.get(_sk)
+                                if _sl is None:
+                                    _compute_sa_hit_pos(
+                                        _is_amb, _is_sh, _u, _ib, 0.0, 0.0, 1.0, 0.0, 0.50, _wh, False, _frz, 1.0, _anc
+                                    )
+                                    _sl = _sa_state_cache[_sk]
+                                _mask = (
+                                    (1 if _is_amb else 0)
+                                    | (2 if _is_sh else 0)
+                                    | (4 if _u else 0)
+                                    | (8 if _ib else 0)
+                                    | (16 if _wh else 0)
+                                    | (32 if _emp else 0)
+                                    | (64 if _frz else 0)
+                                )
+                                _slot_rows.append((_mask, _sl))
+        _sa_arr = _inv_accel.pack_sa_slots(_slot_rows)
+        _ee_arr, _n_ee_b = _inv_accel.pack_ee_branches(_ee_base_branches)
+        _ee_emp_arr, _n_ee_be = _inv_accel.pack_ee_branches(_ee_base_branches_emp)
+        if use_ee:
+            _ee_pc, _ee_mfp, _ee_mff, _ee_mfc, _ee_mfl, _ee_mfch, _ee_uf, _ee_chm, _ee_csf = _get_ee_mit(False, 0.50)
+        else:
+            _ee_pc = _ee_mfp = _ee_mff = _ee_mfc = _ee_mfl = _ee_mfch = _ee_uf = _ee_chm = _ee_csf = 0.0
+        _binp = _inv_accel.BossLoopInput(
+            freeze_dmg_scale=sc._FREEZE_DMG_SCALE,
+            chill_eff_frac=sc._CHILL_EFF_FRAC,
+            chill_min_mag=sc._CHILL_MIN_MAG,
+            shock_chance_mult_c=sc._SHOCK_CHANCE_MULT,
+            ignite_chance_mult_c=sc._IGNITE_CHANCE_MULT,
+            flam_dur_s=sc._FLAM_DUR_S,
+            bleed_base_dps_frac=mech.BLEED_BASE_DPS_FRAC,
+            bleed_dur_monster_s=mech.BLEED_DURATION_MONSTER_S,
+            bleed_aggravated_mult=mech.BLEED_AGGRAVATED_MULT,
+            blind_less_ev_acc_frac=sc.BLIND_LESS_EV_ACC_FRAC,
+            leech_hit_cap=float(mech.LEECH_HIT_DAMAGE_CAP),
+            leech_res_mod=_inv_accel._LEECH_RES_MOD_82,
+            scenario_hp_arbiter=float(mech.SCENARIO_HP_ARBITER_T3),
+            scenario_hp_uber=float(mech.SCENARIO_HP_UBER),
+            despair_apply_delay_s=float(DESPAIR_APPLY_DELAY_S),
+            unbound_more_ele=float(sc.UNBOUND_AVATAR_MORE_ELE),
+            base_mana_regen_pct_per_s=float(mech.BASE_MANA_REGEN_PCT_PER_S),
+            ailment_threshold=ail.ailment_threshold,
+            poise_threshold=ail.poise_threshold,
+            boss_poise_mult=ail.boss_poise_mult,
+            freeze_buildup_mult=ail.freeze_buildup_mult,
+            freeze_dur_mult=ail.freeze_dur_mult,
+            chill_dur_mult=ail.chill_dur_mult,
+            chill_mag_mult=ail.chill_mag_mult,
+            shock_chance_mult=ail.shock_chance_mult,
+            shock_val=ail.shock_val,
+            frozen_cold_taken_add=ail.frozen_cold_taken_add,
+            blind_chance_on_hit=ail.blind_chance_on_hit,
+            blind_effect_mult=ail.blind_effect_mult,
+            harness_inc_per_ailment=ail.harness_inc_per_ailment,
+            use_unbound=1 if use_unbound else 0,
+            has_ice_bite2=1 if ail.has_ice_bite2 else 0,
+            has_harness=1 if ail.has_harness else 0,
+            track_echoing=1 if ail.track_echoing else 0,
+            track_crit_8s=1 if ail.track_crit_8s else 0,
+            sa_can_ailment=1 if _sa_can_ailment else 0,
+            mana_max=float(mana),
+            tot_mreg_pct=float(tot_mreg_pct),
+            tot_mreg_pct_base=float(tot_mreg_pct_base),
+            mreg_not_low_extra=float(_mreg_not_low_extra),
+            mreg_shock_extra=float(_mreg_shock_extra),
+            regen_mult_high=float(_regen_mult_high),
+            regen_mult_low=float(_regen_mult_low),
+            flask_rate_high=float(_flask_rate_high),
+            flask_rate_low=float(_flask_rate_low),
+            lav_base_mps=float(lav_base_mps),
+            flask_rec_inc_tot=float(flask_rec_inc_tot),
+            keystone_mana_rec_mult=float(keystone_mana_rec_mult),
+            leech_frac=float(leech_frac),
+            leech_amount_mult=float(leech_amount_mult),
+            instant_leech_frac=float(instant_leech_frac),
+            has_celestial=1 if has_celestial else 0,
+            sim_dur=float(sim_dur),
+            steady_start=float(steady_start),
+            empty_start=1 if empty_start else 0,
+            skip_uptimes=1 if _skip_uptimes else 0,
+            skip_diagnostics=1 if skip_diagnostics else 0,
+            ttk_22m_only=1 if _ttk_22m_only else 0,
+            compensated_sum=1 if _inv_accel._USE_COMPENSATED_SUM else 0,
+            max_dark=float(max_dark),
+            eff_dark=float(eff_dark),
+            dark_more=float(dark_more),
+            glory_gen_mult=float(glory_gen_mult),
+            ecl_grace_s=float(ecl_grace_s),
+            ecl_drain_base_s=float(ecl_drain_base_s),
+            ecl_cost=float(ecl_cost),
+            t_ecl_cast=float(t_ecl_cast),
+            ecl_retain_pct_int=int(ecl_retain_pct_int),
+            has_glorious_ant=1 if has_glorious_ant else 0,
+            has_dark_torture=1 if has_dark_torture else 0,
+            whisp_emp_per_cast=int(whisp_emp_per_cast),
+            whisp_charge_step=float(whisp_charge_step),
+            whisp_cost=float(whisp_cost),
+            t_whisp_cast=float(t_whisp_cast),
+            whisp_cd_s=float(whisp_cd_s),
+            whisp_on_cooldown=1 if whisp_cast_mode == "on_cooldown" else 0,
+            shroud_cost=float(shroud_cost),
+            shroud_cd=float(shroud_cd),
+            shroud_shade_dur=float(shroud_shade_dur),
+            shroud_rapid_attacks=1 if skill_bar_cfg["shroud_rapid_attacks"] else 0,
+            shroud_blinds=1 if shroud_blinds else 0,
+            shroud_in_hit_range=1 if shroud_in_hit_range else 0,
+            use_despair=1 if use_despair else 0,
+            despair_active_lv=int(despair_active_lv),
+            despair_cost=float(despair_cost),
+            despair_cast_dt=float(despair_cast_dt),
+            despair_dur_s=float(despair_dur_s),
+            chayula_grasp_of_void=1 if chayula_grasp_of_void else 0,
+            void_ill_cd=float(_void_ill_cd),
+            her_decl_active=1 if her_decl_active else 0,
+            inf_shades=1 if _inf_shades else 0,
+            shades_total=int(shades_total),
+            shade_dur=float(shade_dur),
+            unb_dur=float(unb_dur),
+            unb_cd_s=float(unb_cd_s),
+            has_crescendo2=1 if has_crescendo2 else 0,
+            has_anc_crescendo=1 if has_anc_crescendo else 0,
+            sa_heavy_swing=1 if _sa_heavy_swing else 0,
+            sa_ele_confl=1 if _sa_ele_confl else 0,
+            sa_execute2=1 if _sa_execute2 else 0,
+            sa_execute3=1 if _sa_execute3 else 0,
+            sa_tul_stillness=1 if _sa_tul_stillness else 0,
+            has_aof_ks=1 if has_aof_ks else 0,
+            has_frozen_gft=1 if _has_frozen_gft else 0,
+            sa_has_ib2=1 if _sa_has_ib2 else 0,
+            chayula_sap_of_nightmares=1 if chayula_sap_of_nightmares else 0,
+            sa_cost=float(sa_cost),
+            base_sa_aps=float(base_sa_aps),
+            inc_as_base=float(inc_as_base),
+            inc_as_base_sup=float(_inc_as_base_sup),
+            as_not_low_mana=float(_as_not_low_mana),
+            attack_speed_boss=float(agg.get("attack_speed_boss", 0.0)),
+            sa_as_more_mult=float(sa_as_more_mult),
+            archon_avg_more_pc=float(archon_avg_more_pc),
+            sa_execute2_ss_mult=float(_sa_execute2_ss_mult),
+            sa_execute3_ss_mult=float(_sa_execute3_ss_mult),
+            sa_execute3_player_mult=float(_sa_execute3_player_mult),
+            ll_hit_m=float(_ll_hit_m),
+            ll_crit_m=float(_ll_crit_m),
+            ll_hit_ss_mult=float(_ll_hit_ss_mult),
+            ll_crit_ss_mult=float(_ll_crit_ss_mult),
+            cond_inc_static=float(_cond_inc_static),
+            w_crit8=float(_w_crit8),
+            w_ail=float(_w_ail),
+            w_blind=float(_w_blind),
+            need_echoing=1 if _need_echoing else 0,
+            w_ech_ch=float(_w_ech_ch),
+            w_ech_sh=float(_w_ech_sh),
+            w_ech_ig=float(_w_ech_ig),
+            hit_chance=float(hit_chance),
+            blind_hit_ratio=float(_blind_hit_ratio),
+            use_attrition=1 if use_attrition else 0,
+            attrition_max_pct=float(attrition_max_pct),
+            attrition_cull_s=float(attrition_cull_s),
+            hr_active=1 if _hr_active else 0,
+            hr_cd_s=float(_hr_cd_s),
+            toc_c=float(_toc_c),
+            toc_f=float(_toc_f),
+            toc_l=float(_toc_l),
+            use_ee=1 if use_ee else 0,
+            ee_no_ailments=1 if _ee_no_ailments else 0,
+            ee_cd_s=float(ee_cd_s),
+            ee_cost=float(ee_cost),
+            ee_life_cost=float(ee_life_cost),
+            ee_more_ele_base=float(ee_prof["more_ele"] * _conflux_ele_more),
+            ee_g_more_boss=float(
+                ee_prof["more_atk_melee"] * ee_prof["low_life_more"] * flesh_less_mults["less_damage"]
+            ),
+            ee_enemy_ar=float(mon82.armour),
+            ee_p_c=float(_ee_pc),
+            ee_mf_p=float(_ee_mfp),
+            ee_mf_f=float(_ee_mff),
+            ee_mf_c=float(_ee_mfc),
+            ee_mf_l=float(_ee_mfl),
+            ee_mf_ch=float(_ee_mfch),
+            ee_unmit_f=float(_ee_uf),
+            ee_cr_hm=float(_ee_chm),
+            ee_cr_sf=float(_ee_csf),
+            agg_inc_phys=float(_agg_inc_phys),
+            agg_inc_fire_all=float(_agg_inc_fire_all),
+            agg_inc_cold_all=float(_agg_inc_cold_all),
+            agg_inc_light_all=float(_agg_inc_light_all),
+            agg_inc_chaos=float(_agg_inc_chaos),
+            n_ee_branches=_n_ee_b,
+            n_ee_branches_emp=_n_ee_be,
+            sa_slots=_sa_arr,
+            ee_branches=_ee_arr,
+            ee_branches_emp=_ee_emp_arr,
+        )
+        _cpp_ret = _inv_accel.run_boss_loop_cpp(_binp)
+        if _cpp_ret is not None:
+            _bo, paid_casts, failed_casts, mana_spend_by_skill, up_acc = _cpp_ret
+            ss_dmg_tot = _bo.ss_dmg_tot
+            ss_dmg_player = _bo.ss_dmg_player
+            ss_dmg_shades = _bo.ss_dmg_shades
+            ss_dmg_player_ecl = _bo.ss_dmg_player_ecl
+            ss_dmg_shades_ecl = _bo.ss_dmg_shades_ecl
+            ss_dmg_player_norm = _bo.ss_dmg_player_norm
+            ss_dmg_shades_norm = _bo.ss_dmg_shades_norm
+            ss_dmg_ecl = _bo.ss_dmg_ecl
+            ss_dmg_norm = _bo.ss_dmg_norm
+            ss_dmg_ee = _bo.ss_dmg_ee
+            ss_player_swings = int(_bo.ss_player_swings)
+            ss_final_strikes = int(_bo.ss_final_strikes)
+            ss_shade_dash_echoes = int(_bo.ss_shade_dash_echoes)
+            ss_shade_hits = int(_bo.ss_shade_hits)
+            ss_active_shades_w = _bo.ss_active_shades_w
+            ss_time_ecl = _bo.ss_time_ecl
+            ss_time_norm = _bo.ss_time_norm
+            ss_time_unb = _bo.ss_time_unb
+            ss_chakra_time = _bo.ss_chakra_time
+            ss_chakra_ecl_time = _bo.ss_chakra_ecl_time
+            ss_chakra_norm_time = _bo.ss_chakra_norm_time
+            ss_shock_rec_time = _bo.ss_shock_rec_time
+            ss_mana_spend_ecl = _bo.ss_mana_spend_ecl
+            ss_mana_spend_norm = _bo.ss_mana_spend_norm
+            ss_ee_life_spend = _bo.ss_ee_life_spend
+            ss_aps_sum = _bo.ss_aps_sum
+            ss_aps_w = _bo.ss_aps_w
+            ss_whisp_casts = int(_bo.ss_whisp_casts)
+            ss_whisp_emp_attacks = _bo.ss_whisp_emp_attacks
+            ss_whisp_emp_ee_triggers = _bo.ss_whisp_emp_ee_triggers
+            ss_hr_triggers = _bo.ss_hr_triggers
+            ss_leech[0] = _bo.ss_leech_0
+            ss_leech[1] = _bo.ss_leech_1
+            cum_dmg_from_0 = _bo.cum_dmg_from_0
+            ttk_5m = None if _bo.ttk_5m < 0.0 else float(_bo.ttk_5m)
+            ttk_22m = None if _bo.ttk_22m < 0.0 else float(_bo.ttk_22m)
+            opener_ecl_dmg = _bo.opener_ecl_dmg
+            opener_ecl_t = _bo.opener_ecl_t
+            ecl_cycle_count = int(_bo.ecl_cycle_count)
+            ail.ss_freezes = int(_bo.ail_ss_freezes)
+            mana_ledger.total_leech_effective = _bo.ml_total_leech_effective
+            _cpp_sustain_rep = _inv_accel.build_sustain_report(_bo, min_pool_pct_gate=5.0)
+            t_now = sim_dur
 
     strike_idx = 0
     while t_now < sim_dur - 1e-9:
@@ -7543,8 +7824,11 @@ def eval_v7_build(
             _finish_leech_step(t_next, in_ecl)
         t_now = t_next
 
-    _ledger_advance(sim_dur)
-    sustain_rep = mana_ledger.report(min_pool_pct_gate=5.0)
+    if _cpp_sustain_rep is not None:
+        sustain_rep = _cpp_sustain_rep
+    else:
+        _ledger_advance(sim_dur)
+        sustain_rep = mana_ledger.report(min_pool_pct_gate=5.0)
     ss_dur = max(1e-6, ss_time_ecl + ss_time_norm)
     sustained_boss_dps = ss_dmg_tot / ss_dur
     player_boss_dps = ss_dmg_player / ss_dur
@@ -8089,6 +8373,7 @@ def eval_v7_build(
     cl_grasp_hit_val = 0.0
     cl_grasp_cold_val = 0.0
     cl_grasp_hit_ib_val = 0.0
+    cl_grasp_cold_ib_val = 0.0
     bon_has_ice_bite2 = False
     bon_has_execute2 = False
     bon_has_execute3 = False
@@ -8422,6 +8707,166 @@ def eval_v7_build(
         - Surviving packs (not cleared within ``_MAX_PACK_SWINGS``) get ZERO free kills and pay honest
           ``eff_pack_t = actual_pack_t / max(0.05, cleared_hp_frac)`` penalty.
         """
+        if (
+            _USE_CPP_PACK_CLEAR
+            and step_ee_cooldown_prob is _ORIG_STEP_EE_COOLDOWN_PROB
+            and roll_rng is None
+            and (not record_shared_ledgers or (cl_mana.now_t == 0.0 and cl_mana.total_spent == 0.0))
+            and (_inv_accel._load_combat_accel() is not None)
+        ):
+            _pt_arr, _pt_n = _inv_accel.pack_enemy_template(_PACK_TEMPLATE)
+            _pinp = _inv_accel.PackClearInput(
+                n_tmpl=_pt_n,
+                max_pack_swings=_MAX_PACK_SWINGS,
+                clear_mode=1 if eff_clear_mode == "blade_of_night" else 0,
+                herald_mode=_inv_accel._HERALD_MAP.get(eff_herald_mode, 0),
+                reset_mode=_inv_accel._RESET_MAP.get(reset_mode, 0),
+                record_shared_ledgers=1 if record_shared_ledgers else 0,
+                ho_chayula_active=1 if ho_chayula_active else 0,
+                ring_polcirkeln=1 if ring_polcirkeln else 0,
+                has_wither_disint=1 if has_wither_disint else 0,
+                compensated_sum=1 if _inv_accel._USE_COMPENSATED_SUM else 0,
+                coord_scale=float(coord_scale),
+                entry_dist_m=float(entry_dist_m),
+                hp_scale=float(hp_scale),
+                freeze_threshold_scale=float(freeze_threshold_scale),
+                pack_total_hp=float(_PACK_TOTAL_HP),
+                cl_mon_life=float(cl_mon_life),
+                cl_ail_th=float(cl_ail_th),
+                cl_poise_th=float(cl_poise_th),
+                melee_reach_m=float(_MELEE_REACH_M),
+                player_base_move_mps=float(_PLAYER_BASE_MOVE_MPS),
+                shade_echo_delay_s=float(_SHADE_ECHO_DELAY_S),
+                remnant_max_collect=float(_REMNANT_MAX_COLLECT_PER_PACK),
+                remnant_pickup_rate=float(_REMNANT_CONSERVATIVE_PICKUP_RATE),
+                clear_travel_dt=float(clear_travel_dt),
+                clear_shroud_dt=float(clear_shroud_dt),
+                freeze_dmg_scale=sc._FREEZE_DMG_SCALE,
+                chill_eff_frac=sc._CHILL_EFF_FRAC,
+                chill_min_mag=sc._CHILL_MIN_MAG,
+                shock_chance_mult_c=sc._SHOCK_CHANCE_MULT,
+                leech_hit_cap=float(mech.LEECH_HIT_DAMAGE_CAP),
+                leech_res_mod=_inv_accel._LEECH_RES_MOD_82,
+                base_mana_regen_pct_per_s=float(mech.BASE_MANA_REGEN_PCT_PER_S),
+                chill_mag_mult=max(0.1, 1.0 + agg["chill_mag"] / 100.0),
+                shock_chance_mult=max(0.1, 1.0 + agg["shock_chance_inc"] / 100.0),
+                cl_frz_mult_base=float(cl_frz_mult_base),
+                conflux_ele_more=float(_conflux_ele_more),
+                fire_res_mult_clear=float(_res_mult("fire", is_crit=False, rakiata_on=False, boss_ele_res=0.25))
+                if eff_herald_mode == "ash"
+                else 0.0,
+                clear_hit_chance=float(clear_hit_chance),
+                mana_max=float(mana),
+                mreg_not_low_extra=float(_mreg_not_low_extra),
+                regen_mult_high=float(_regen_mult_high),
+                regen_mult_low=float(_regen_mult_low),
+                flask_rate_high=float(_flask_rate_high),
+                flask_rate_low=float(_flask_rate_low),
+                lav_base_mps=float(lav_base_mps),
+                flask_rec_inc_tot=float(flask_rec_inc_tot),
+                tot_mreg_pct=float(tot_mreg_pct),
+                keystone_mana_rec_mult=float(keystone_mana_rec_mult),
+                leech_frac=float(leech_frac),
+                leech_amount_mult=float(leech_amount_mult),
+                instant_leech_frac=float(instant_leech_frac),
+                has_celestial=1 if has_celestial else 0,
+                max_dark=float(max_dark),
+                dark_eff_factor=float(dark_eff_factor),
+                dark_more=float(dark_more),
+                dark_tort_dmg_scale=float(dark_tort_dmg_scale),
+                shades_total=int(shades_total),
+                shade_dur=float(shade_dur),
+                shroud_shade_dur=float(shroud_shade_dur),
+                shroud_max_uses_cl=int(shroud_max_uses_cl),
+                shroud_cd=float(shroud_cd),
+                shroud_cost=float(shroud_cost),
+                sa_has_lunaris=1 if _sa_has_lunaris else 0,
+                sa_can_ailment=1 if _sa_can_ailment else 0,
+                has_crescendo2=1 if has_crescendo2 else 0,
+                player_low_life=1 if player_low_life else 0,
+                bon_present=1 if bon_sp is not None else 0,
+                bon_can_ail=1 if bon_can_ail else 0,
+                bon_has_ice_bite2=1 if bon_has_ice_bite2 else 0,
+                bon_has_execute2=1 if bon_has_execute2 else 0,
+                bon_has_execute3=1 if bon_has_execute3 else 0,
+                bon_has_momentum=1 if bon_has_momentum else 0,
+                bon_frz_more=float(bon_frz_more),
+                bon_cost=float(bon_cost),
+                bon_dt_amb=float(bon_dt_amb),
+                bon_dt_norm=float(bon_dt_norm),
+                r_bon_amb_m=float(r_bon_amb_m),
+                r_bon_norm_m=float(r_bon_norm_m),
+                r_grasp_m=float(r_grasp_m),
+                bon_amb_1w_base=float(bon_amb_1w_base),
+                bon_amb_1w_ib_base=float(bon_amb_1w_ib_base),
+                bon_amb_c_base=float(bon_amb_c_base),
+                bon_amb_c_ib_base=float(bon_amb_c_ib_base),
+                bon_amb_p_base=float(bon_amb_p_base),
+                bon_amb_l_base=float(bon_amb_l_base),
+                bon_norm_1=float(bon_norm_1),
+                bon_norm_1_ib=float(bon_norm_1_ib),
+                bon_norm_c=float(bon_norm_c),
+                bon_norm_c_ib=float(bon_norm_c_ib),
+                bon_norm_p=float(bon_norm_p),
+                bon_norm_l=float(bon_norm_l),
+                bon_pc_amb=float(bon_pc_amb),
+                bon_pc_norm=float(bon_pc_norm),
+                cl_grasp_hit_val=float(cl_grasp_hit_val),
+                cl_grasp_hit_ib_val=float(cl_grasp_hit_ib_val),
+                cl_grasp_cold_val=float(cl_grasp_cold_val),
+                cl_grasp_cold_ib_val=float(cl_grasp_cold_ib_val),
+                sa_cost=float(sa_cost),
+                clear_sa_dt_nonfinal=float(clear_sa_dt_nonfinal),
+                clear_sa_dt_final=float(clear_sa_dt_final),
+                clear_shade_dt=float(clear_shade_dt),
+                r_sa_m=float(r_sa_m),
+                anc_clear_mult=float(anc_clear_mult),
+                clear_hit_amb=float(clear_hit_amb),
+                clear_phys_amb=float(clear_phys_amb),
+                clear_l_amb=float(clear_l_amb),
+                clear_c_amb=float(clear_c_amb),
+                clear_pc_amb=float(clear_pc_amb),
+                clear_hit_norm=float(clear_hit_norm),
+                clear_phys_norm=float(clear_phys_norm),
+                clear_l_norm=float(clear_l_norm),
+                clear_c_norm=float(clear_c_norm),
+                clear_pc_norm=float(clear_pc_norm),
+                clear_shade_hit=float(clear_shade_hit),
+                clear_shade_c=float(clear_shade_c),
+                base_bleed_chance=float(_base_bleed_chance),
+                ambush_bleed_hands=int(_ambush_bleed_hands),
+                use_ee=1 if use_ee else 0,
+                ee_cost=float(ee_cost),
+                ee_cd_s=float(ee_cd_s),
+                ee_clear_hit=float(ee_clear_hit),
+                r_ee_m=float(r_ee_m),
+                herald_ice_hit=float(herald_ice_hit),
+                r_hoi_m=float(r_hoi_m),
+                hoa_overkill_frac_cl=float(hoa_overkill_frac_cl),
+                r_hoa_m=float(r_hoa_m),
+                herald_thunder_hit=float(herald_thunder_hit),
+                hot_bolts_per_kill=float(hot_bolts_per_kill),
+                herald_blood_base_hit=float(herald_blood_base_hit),
+                hob_blood_loss_frac=float(hob_blood_loss_frac),
+                r_hob_m=float(r_hob_m),
+                hoc_decay_per_hit=float(hoc_decay_per_hit),
+                hoc_dmg_per_decay=float(hoc_dmg_per_decay),
+                r_hoc_m=float(r_hoc_m),
+                tmpl=_pt_arr,
+            )
+            _pres = _inv_accel.run_pack_clear_cpp(
+                _pinp,
+                ho_chayula_active=bool(ho_chayula_active),
+                pack_total_hp=float(_PACK_TOTAL_HP),
+                hp_scale=float(hp_scale),
+                cl_mana=cl_mana if record_shared_ledgers else None,
+                paid_casts=paid_casts if record_shared_ledgers else None,
+                failed_casts=failed_casts if record_shared_ledgers else None,
+                mana_spend_by_skill=mana_spend_by_skill if record_shared_ledgers else None,
+            )
+            if _pres is not None:
+                return _pres
+
         m_ledger = (
             cl_mana
             if record_shared_ledgers
@@ -12276,12 +12721,181 @@ def eval_campaign_stage_build(
         m_new = min(float(mana), m_c + rec_gain)
         return m_new, f_end, f_uses, rec_gain, l_gain
 
+    _camp_boss_cpp_prep: tuple | None = None
+
     def _run_camp_boss_timeline(
         *,
         prebuilt_opener: bool = False,
         window_s: float = boss_T_durable,
         flask_cap: int = flask_max_uses,
     ) -> dict:
+        nonlocal _camp_boss_cpp_prep
+        if _USE_CPP_CAMP_BOSS and (_inv_accel._load_combat_accel() is not None):
+            if _camp_boss_cpp_prep is None:
+                _ps = _inv_accel.CAMP_HIT_SLOT_ARRAY()
+                _conc_m = 1.30 if has_conc_area else 1.0
+                _cc_m_p = cc_more * _conc_m * exec2_boss_ttk_mult
+                _p_c = ce_boss.effective_crit_chance
+                _nc_w = max(0.0, 1.0 - _p_c)
+                _cr_w = max(0.0, _p_c)
+                _cr_m = 1.0 + cdb_sa
+                _hit_inc = inc_atk + agg["inc_hit_boss"]
+                _rm_nc_e = 1.0 - mech.effective_penetration_res(mon_res_boss, agg.get("pen_ele", 0.0) / 100.0)
+                _rm_cr_e = 1.0 - mech.effective_penetration_res(
+                    0.0 if use_sunder else mon_res_boss, agg.get("pen_ele", 0.0) / 100.0
+                )
+                for _amb in (False, True):
+                    for _unb in (False, True) if use_unbound else (False,):
+                        for _wh in (False, True) if has_whispers else (False,):
+                            for _ib in (False, True) if (has_ib2 and not has_ele_focus) else (False,):
+                                _pk = (bool(_amb and has_lunaris), _wh, _ib, False)
+                                _pipe = _pipe_cache.get(_pk)
+                                if _pipe is None:
+                                    _compute_single_hit(
+                                        ad_mult=sa_ad,
+                                        is_ambush=_amb,
+                                        is_player=True,
+                                        unb_on=_unb,
+                                        whisp_on=_wh,
+                                        dark_stacks=0,
+                                        hit_ch=hit_ch_boss,
+                                        ce=ce_boss,
+                                        mon_res=mon_res_boss,
+                                        target_ar=mon_ar,
+                                        ice_bite_on=_ib,
+                                        apply_exec_boss=True,
+                                    )
+                                    _pipe = _pipe_cache[_pk]
+                                _unb_m = 1.50 if _unb else 1.0
+                                _m = (8 if _amb else 0) | (4 if _unb else 0) | (2 if _wh else 0) | (1 if _ib else 0)
+                                _sl = _ps[_m]
+                                _sl.valid = 1
+                                _sl.hit_ch = hit_ch_boss
+                                _sl.nc_w = _nc_w
+                                _sl.cr_w = _cr_w
+                                _sl.cr_m = _cr_m
+                                _sl.ce_dmg_mult = ce_boss.damage_multiplier
+                                _sl.target_ar = mon_ar
+                                for _di, _dt_k in enumerate(mech.DAMAGE_TYPES):
+                                    _lo = _pipe.post_conversion_min[_dt_k] + _pipe.gained_min[_dt_k]
+                                    _hi = _pipe.post_conversion_max[_dt_k] + _pipe.gained_max[_dt_k]
+                                    if _lo <= 0.0 and _hi <= 0.0:
+                                        continue
+                                    _sl.has_dt[_di] = 1
+                                    _avg_v = (
+                                        (_lo + (2.0 / 3.0) * (_hi - _lo))
+                                        if (_amb and has_lucky_amb)
+                                        else (0.5 * (_lo + _hi))
+                                    )
+                                    if _dt_k == "physical":
+                                        _inc_t = max(0.0, 1.0 + (_hit_inc + agg["inc_phys"]) / 100.0)
+                                        _sl.d_nc_pre_dark[0] = _avg_v * _inc_t * sa_ad * _cc_m_p * phys_more
+                                    elif _dt_k == "chaos":
+                                        _inc_t = max(0.0, 1.0 + (_hit_inc + agg["inc_chaos"]) / 100.0)
+                                        _sl.d_nc_pre_dark[4] = _avg_v * _inc_t * sa_ad * _cc_m_p
+                                    else:
+                                        _ek = {"cold": "inc_cold", "fire": "inc_fire", "lightning": "inc_light"}[_dt_k]
+                                        _hb = {
+                                            "cold": camp_hoi_cold,
+                                            "fire": camp_hoa_fire,
+                                            "lightning": camp_hot_light,
+                                        }[_dt_k]
+                                        _inc_t = max(0.0, 1.0 + (_hit_inc + agg["inc_ele"] + agg[_ek] + _hb) / 100.0)
+                                        _cp = 0.50 if (has_cold_att and _dt_k in ("fire", "lightning")) else 1.0
+                                        _sl.d_nc_pre_dark[_di] = (
+                                            _avg_v * _inc_t * sa_ad * _cc_m_p * ele_more_base * _unb_m * _cp
+                                        )
+                                        _sl.rm_nc[_di] = _rm_nc_e
+                                        _sl.rm_cr[_di] = _rm_cr_e
+                _sd = [0.0, 0.0, 0.0, 0.0]
+                for _unb in (False, True) if use_unbound else (False,):
+                    for _ib in (False, True) if (has_ib2 and not has_ele_focus) else (False,):
+                        _sd[(2 if _unb else 0) | (1 if _ib else 0)] = _compute_single_hit(
+                            ad_mult=sh_ad,
+                            is_ambush=False,
+                            is_player=False,
+                            unb_on=_unb,
+                            whisp_on=False,
+                            dark_stacks=0,
+                            hit_ch=hit_ch_boss,
+                            ce=ce_boss,
+                            mon_res=mon_res_boss,
+                            target_ar=mon_ar,
+                            apply_cc=False,
+                            ice_bite_on=_ib,
+                            apply_exec_boss=True,
+                        )[0]
+                _ed = [0.0, 0.0]
+                if use_ee:
+                    for _unb in (False, True) if use_unbound else (False,):
+                        _ed[1 if _unb else 0] = _compute_ee_hit(
+                            boss=True, unb_on=_unb, hit_ch=hit_ch_boss, ce=ce_ee_boss, mon_res=mon_res_boss
+                        )
+                _lrm = max(1.0 - mech.monster_leech_resistance(lv), 0.0)
+                _camp_boss_cpp_prep = (_ps, _sd, _ed, _lrm)
+            _ps, _sd, _ed, _lrm = _camp_boss_cpp_prep
+            _cbinp = _inv_accel.CampBossInput(
+                ac=_inv_accel._DEFAULT_AIL_CONSTS,
+                leech_hit_cap=float(mech.LEECH_HIT_DAMAGE_CAP),
+                leech_res_mod=_lrm,
+                ail_thresh=float(mon_unique_lv.ailment_threshold),
+                poise_thresh=float(mon_unique_lv.poise_threshold),
+                boss_poise_mult=float(mon_unique_lv.poise_threshold_mult),
+                camp_frz_mult=float(camp_frz_mult),
+                use_unbound=1 if use_unbound else 0,
+                has_ib2=1 if has_ib2 else 0,
+                has_ele_focus=1 if has_ele_focus else 0,
+                mana=float(mana),
+                mreg_full_s=float(mreg_full_s),
+                mreg_low_s=float(mreg_low_s),
+                flask_dur_s=float(flask_dur_s),
+                flask_mps=float(flask_mps),
+                flask_cap=-1 if flask_cap is None else int(flask_cap),
+                leech_frac=float(leech_frac),
+                leech_amt_m=float(leech_amt_m),
+                window_s=float(window_s),
+                burst_T=float(burst_T),
+                boss_T_bench=float(boss_T_bench),
+                prebuilt_opener=1 if prebuilt_opener else 0,
+                max_dark=int(max_dark),
+                shades_lim=int(shades_lim),
+                shade_dur_sa_s=float(shade_dur_sa_s),
+                shade_dur_shroud_s=float(shade_dur_shroud_s),
+                shroud_max_uses=int(shroud_max_uses),
+                shroud_cd_s=float(shroud_cd_s),
+                shroud_cost=float(shroud_cost),
+                shroud_dt_boss=float(shroud_dt_boss),
+                has_eclipse=1 if has_eclipse else 0,
+                ecl_cost=float(ecl_cost),
+                t_ecl_cast_s=float(t_ecl_cast_s),
+                ecl_drain_base_s=float(ecl_drain_base_s),
+                has_whispers=1 if has_whispers else 0,
+                whisp_cost=float(whisp_cost),
+                whisp_emp_per_cast=float(whisp_emp_per_cast),
+                t_whisp_cast_s=float(t_whisp_cast_s),
+                whisp_cd_s=float(whisp_cd_s),
+                unb_dur_s=float(unb_dur_s),
+                unb_cd_s=float(unb_cd_s),
+                has_cresc_any=1 if has_cresc_any else 0,
+                has_cresc2=1 if has_cresc2 else 0,
+                has_lunaris=1 if has_lunaris else 0,
+                sa_cost=float(sa_cost),
+                dt_boss_final=float(dt_boss_final),
+                dt_boss_nonfinal=float(dt_boss_nonfinal),
+                shade_dash_dt_boss=float(shade_dash_dt_boss),
+                hit_ch_boss=float(hit_ch_boss),
+                ce_boss_eff_crit=float(ce_boss.effective_crit_chance),
+                use_ee=1 if use_ee else 0,
+                ee_cost=float(ee_cost),
+                ee_cd_s=float(ee_cd_s),
+                ee_dmg=(ctypes.c_double * 2)(_ed[0], _ed[1]),
+                shade_dmg=(ctypes.c_double * 4)(_sd[0], _sd[1], _sd[2], _sd[3]),
+                p_slots=_ps,
+            )
+            _cbres = _inv_accel.run_camp_boss_cpp(_cbinp)
+            if _cbres is not None:
+                return _cbres
+
         boss_T = window_s
         ail_b = AilmentTracker(
             ailment_threshold=float(mon_unique_lv.ailment_threshold),
@@ -13105,6 +13719,128 @@ def eval_campaign_stage_build(
         freeze_threshold_scale: float = 1.0,
         hp_scale: float = 1.0,
     ) -> dict:
+        if _USE_CPP_CAMP_PACK and (_inv_accel._load_combat_accel() is not None):
+            _ct_arr, _ct_n = _inv_accel.pack_enemy_template(pack_template)
+            _cpinp = _inv_accel.CampPackInput(
+                n_tmpl=_ct_n,
+                n_pk=int(n_pk),
+                max_swings=int(max_swings),
+                clear_mode=1 if eff_clear_mode == "blade_of_night" else 0,
+                herald_mode=_inv_accel._HERALD_MAP.get(eff_herald, 0),
+                reset_mode=_inv_accel._RESET_MAP.get(reset_mode, 0),
+                ho_chayula_active=1 if ho_chayula_active else 0,
+                compensated_sum=1 if _inv_accel._USE_COMPENSATED_SUM else 0,
+                entry_dist_m=float(entry_dist_m),
+                freeze_threshold_scale=float(freeze_threshold_scale),
+                hp_scale=float(hp_scale),
+                t_travel=float(t_travel),
+                mon_life=float(mon_life),
+                mon_ail_thr=float(mon_ail_thr),
+                mon_poise_thr=float(mon_poise_thr),
+                mon_res_clear=float(mon_res_clear),
+                camp_frz_mult=float(camp_frz_mult),
+                shock_chance_mult=max(0.1, 1.0 + agg["shock_chance_inc"] / 100.0),
+                freeze_dmg_scale=sc._FREEZE_DMG_SCALE,
+                shock_chance_mult_c=sc._SHOCK_CHANCE_MULT,
+                leech_hit_cap=float(mech.LEECH_HIT_DAMAGE_CAP),
+                leech_res_mod=max(1.0 - mech.monster_leech_resistance(lv), 0.0),
+                mana=float(mana),
+                mreg_full_s=float(mreg_full_s),
+                mreg_low_s=float(mreg_low_s),
+                flask_dur_s=float(flask_dur_s),
+                flask_mps=float(flask_mps),
+                flask_max_uses=-1 if flask_max_uses is None else int(flask_max_uses),
+                leech_frac=float(leech_frac),
+                leech_amt_m=float(leech_amt_m),
+                hit_ch_clear=float(hit_ch_clear),
+                max_dark=int(max_dark),
+                shades_lim=int(shades_lim),
+                shade_dur_sa_s=float(shade_dur_sa_s),
+                shade_dur_shroud_s=float(shade_dur_shroud_s),
+                shroud_max_uses=int(shroud_max_uses),
+                shroud_cd_s=float(shroud_cd_s),
+                shroud_cost=float(shroud_cost),
+                shroud_dt_clear=float(shroud_dt_clear),
+                has_lunaris=1 if has_lunaris else 0,
+                has_ib2=1 if has_ib2 else 0,
+                has_ele_focus=1 if has_ele_focus else 0,
+                has_cresc_any=1 if has_cresc_any else 0,
+                has_cresc2=1 if has_cresc2 else 0,
+                bon_can_ail=1 if bon_can_ail else 0,
+                bon_has_ib2=1 if bon_has_ib2 else 0,
+                bon_has_exec2=1 if bon_has_exec2 else 0,
+                bon_has_momentum=1 if bon_has_momentum else 0,
+                bon_frz_more_c=float(bon_frz_more_c),
+                bon_cost=float(bon_cost),
+                bon_dt_amb_c=float(bon_dt_amb_c),
+                bon_dt_norm_c=float(bon_dt_norm_c),
+                r_bon_amb_c_m=float(r_bon_amb_c_m),
+                r_bon_norm_c_m=float(r_bon_norm_c_m),
+                r_grasp_c_m=float(r_grasp_c_m),
+                bon_amb_1w=float(bon_amb_1w),
+                bon_amb_1w_ib=float(bon_amb_1w_ib),
+                bon_amb_phys=float(bon_amb_phys),
+                bon_amb_phys_ib=float(bon_amb_phys_ib),
+                bon_amb_cold=float(bon_amb_cold),
+                bon_amb_cold_ib=float(bon_amb_cold_ib),
+                bon_amb_light=float(bon_amb_light),
+                bon_norm_1w=float(bon_norm_1w),
+                bon_norm_1w_ib=float(bon_norm_1w_ib),
+                bon_norm_phys=float(bon_norm_phys),
+                bon_norm_phys_ib=float(bon_norm_phys_ib),
+                bon_norm_cold=float(bon_norm_cold),
+                bon_norm_cold_ib=float(bon_norm_cold_ib),
+                bon_norm_light=float(bon_norm_light),
+                grasp_hit_c=float(grasp_hit_c),
+                grasp_hit_c_ib=float(grasp_hit_c_ib),
+                grasp_cold_c=float(grasp_cold_c),
+                grasp_cold_c_ib=float(grasp_cold_c_ib),
+                sa_cost=float(sa_cost),
+                dt_clear_final=float(dt_clear_final),
+                dt_clear_nonfinal=float(dt_clear_nonfinal),
+                shade_dash_dt_clear=float(shade_dash_dt_clear),
+                r_sa_c_m=float(r_sa_c_m),
+                cl_p_amb=float(cl_p_amb),
+                cl_p_amb_ib=float(cl_p_amb_ib),
+                cl_p_phys=float(cl_p_phys),
+                cl_p_phys_ib=float(cl_p_phys_ib),
+                cl_p_cold=float(cl_p_cold),
+                cl_p_cold_ib=float(cl_p_cold_ib),
+                cl_p_light=float(cl_p_light),
+                cl_p_norm=float(cl_p_norm),
+                cl_p_norm_ib=float(cl_p_norm_ib),
+                cl_pn_phys=float(cl_pn_phys),
+                cl_pn_phys_ib=float(cl_pn_phys_ib),
+                cl_pn_cold=float(cl_pn_cold),
+                cl_pn_cold_ib=float(cl_pn_cold_ib),
+                cl_pn_light=float(cl_pn_light),
+                cl_sh_dmg=float(cl_sh_dmg),
+                cl_sh_dmg_ib=float(cl_sh_dmg_ib),
+                cl_sh_cold=float(cl_sh_cold),
+                cl_sh_cold_ib=float(cl_sh_cold_ib),
+                use_ee=1 if use_ee else 0,
+                ee_cost=float(ee_cost),
+                ee_cd_s=float(ee_cd_s),
+                cl_ee_hit=float(cl_ee_hit),
+                r_ee_c_m=float(r_ee_c_m),
+                ce_bon_clear_crit=float(ce_bon_clear.effective_crit_chance)
+                if eff_clear_mode == "blade_of_night"
+                else 0.0,
+                ce_clear_crit=float(ce_clear.effective_crit_chance),
+                camp_hoi_hit=float(camp_hoi_hit),
+                r_hoi_c_m=float(r_hoi_c_m),
+                camp_hoa_overkill_frac=float(camp_hoa_overkill_frac),
+                r_hoa_c_m=float(r_hoa_c_m),
+                camp_hot_hit=float(camp_hot_hit),
+                hoc_decay_per_hit=float(hoc_decay_per_hit),
+                camp_hoc_dmg_per_decay=float(camp_hoc_dmg_per_decay),
+                r_hoc_c_m=float(r_hoc_c_m),
+                tmpl=_ct_arr,
+            )
+            _cpres = _inv_accel.run_camp_pack_cpp(_cpinp, bool(ho_chayula_active))
+            if _cpres is not None:
+                return _cpres
+
         t_p = 0.0
         m_p = float(mana)
         min_m_p = m_p

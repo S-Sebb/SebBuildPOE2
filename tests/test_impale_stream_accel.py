@@ -306,3 +306,245 @@ def test_impale_shared_pool_prewarmed_hit_damage_invariance() -> None:
             assert fresh.charge_dist() == shared.charge_dist(), f"s={seed} charge_dist"
             assert fresh.total_weight() == pytest.approx(shared.total_weight(), rel=1e-13, abs=1e-14)
             assert fresh.peak_stacks == pytest.approx(shared.peak_stacks, rel=1e-13, abs=1e-14)
+
+
+def _assert_bit_exact_nested(a: object, b: object, path: str = "") -> None:
+    if isinstance(a, float) and isinstance(b, float):
+        _assert_same_float(a, b, path)
+    elif isinstance(a, dict) and isinstance(b, dict):
+        assert set(a.keys()) == set(b.keys()), f"{path}: key diff {set(a.keys()) ^ set(b.keys())}"
+        for k in a:
+            _assert_bit_exact_nested(a[k], b[k], f"{path}.{k}")
+    elif isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        assert len(a) == len(b), f"{path}: len {len(a)} vs {len(b)}"
+        for i, (xa, xb) in enumerate(zip(a, b, strict=True)):
+            _assert_bit_exact_nested(xa, xb, f"{path}[{i}]")
+    else:
+        assert a == b, f"{path}: {a!r} vs {b!r}"
+
+
+def test_event_pass_cpp_bit_exact_across_tiers_and_empty_stream(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whole-pass C++ `impale_run_event_pass` matches Python `_run_event_pass` bit-for-bit on all MAA tiers."""
+    import json
+
+    from sebbuild_poe2.core import paths as P
+    from sebbuild_poe2.maa_sword import engine as E
+    from sebbuild_poe2.maa_sword import optimizer as mo
+
+    if imp._load_impale_accel() is None:
+        pytest.skip("g++ / C++ accelerator unavailable")
+
+    base = json.loads(P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+    for tk in ("early", "mid", "late", "chase"):
+        monkeypatch.setattr(E, "_USE_CPP_EVENT_PASS", False)
+        py_ev = mo._eval_endgame_passive_candidate(dict(base[tk], search_evidence={}), tier=tk, ehp_tie_weight=0.0)
+        monkeypatch.setattr(E, "_USE_CPP_EVENT_PASS", True)
+        cpp_ev = mo._eval_endgame_passive_candidate(dict(base[tk], search_evidence={}), tier=tk, ehp_tie_weight=0.0)
+        _assert_bit_exact_nested(py_ev, cpp_ev, f"maa.{tk}")
+
+    # Empty stream edge case (n_ev=0, n_cyc=0, n_bc_wins=0)
+    empty_stream = imp.PackedEventStream([], [], [], [], [], [], [], {}, [], [], [], ())
+    empty_hits = imp._pack_hit_quad({}, {}, {}, {})
+    res = imp.run_event_pass_cpp(
+        empty_stream,
+        phase_mode="high",
+        track_leech_pass=True,
+        disable_ele_shock=False,
+        any_impale_active=False,
+        eff_malice_impale=False,
+        wc_has_impale=False,
+        sb_has_impale=False,
+        use_imp_cache=False,
+        rec_imp_cache=False,
+        use_imp_s_cache=False,
+        rec_imp_s_cache=False,
+        cached_phys_f=None,
+        cached_leech_f=None,
+        cached_phys_s=None,
+        imp_f=None,
+        imp_s=None,
+        init_imp_dmg_f=0.0,
+        init_imp_dmg_s=0.0,
+        hits_hi_packed=empty_hits,
+        hits_lo_packed=empty_hits,
+        hi_hb_diff=False,
+        hi_h0s_diff=False,
+        hi_hbs_diff=False,
+        lo_hb_diff=False,
+        lo_h0s_diff=False,
+        lo_hbs_diff=False,
+        cold_leech_enabled=False,
+        has_mixed_dw_ll=False,
+        has_mixed_dw_ml=False,
+        is_dw=False,
+        has_bereks_grip=False,
+        is_sand_wc_blood_cyc=False,
+        enemy_fully_broken_armour=False,
+        use_ws1_ruin=False,
+        has_timed_inc=False,
+        wc_has_combo_finisher=False,
+        wc_has_culmination=False,
+        cyc_has_mom=False,
+        cyc_has_burg=False,
+        can_bleed_phys=False,
+        bleed_crimson_assault=False,
+        max_emp_charges=2,
+        tot_sched_t=10.0,
+        boss_eff_hp=1000.0,
+        low_life_dmg_threshold=650.0,
+        eff_boss_armour=0.0,
+        broken_phys_m=1.0,
+        leech_cap_v=40000.0,
+        alt_ll_ratio_life=1.0,
+        alt_ll_ratio_mana=1.0,
+        mh_ll_ratio=1.0,
+        mh_ml_ratio=1.0,
+        oh_ll_ratio=1.0,
+        oh_ml_ratio=1.0,
+        mark_cond_inc_frac=0.0,
+        mark_cond_inc_frac_ll=0.0,
+        mark_cond_inc_frac_ws1=0.0,
+        mark_cond_inc_frac_ws1_ll=0.0,
+        hit_chance=1.0,
+        hit_chance_ws1=1.0,
+        t_2m=0.5,
+        bleed_dur_s=5.0,
+        bleed_base_mag_mult=0.15,
+        bleed_aggravate_chance=0.0,
+        bleed_chance_frac_ws1=0.0,
+        bleed_chance_frac_ws2=0.0,
+        bb_20q_bleed_more=1.0,
+    )
+    assert res is not None
+    assert res["cum_d"] == 0.0 and res["ttk_v"] == -1.0 and res["releases"] == []
+
+
+def test_event_pass_cpp_seeded_random_and_clamping(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seeded-random MAA tier variants match Python bit-for-bit, and out-of-range cycle indices clamp safely."""
+    import copy
+    import json
+    import random
+
+    from sebbuild_poe2.core import paths as P
+    from sebbuild_poe2.maa_sword import engine as maa_eng
+    from sebbuild_poe2.maa_sword import optimizer as maa_opt
+
+    if imp._load_impale_accel() is None:
+        pytest.skip("g++ / C++ impale accelerator unavailable")
+
+    rng = random.Random(20261219)
+    base = json.loads(P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+    for i, tk in enumerate(("early", "mid", "late", "chase")):
+        rec = copy.deepcopy(base[tk])
+        rec["search_evidence"] = {}
+        rec["use_icry"] = rng.choice((False, True))
+        rec["use_blade_conduit"] = rng.choice((False, True))
+        rec["use_sandblast"] = rng.choice((False, True)) if tk in ("late", "chase") else False
+        monkeypatch.setattr(maa_eng, "_USE_CPP_EVENT_PASS", False)
+        r_py = maa_opt._eval_endgame_passive_candidate(copy.deepcopy(rec), tier=tk, ehp_tie_weight=0.0)
+        monkeypatch.setattr(maa_eng, "_USE_CPP_EVENT_PASS", True)
+        r_cpp = maa_opt._eval_endgame_passive_candidate(copy.deepcopy(rec), tier=tk, ehp_tie_weight=0.0)
+        _assert_bit_exact_nested(r_py, r_cpp, f"rand_maa[{i}]({tk})")
+
+    # Out-of-range cycle index & bc_ground_windows edge case
+    empty_hits = imp._pack_hit_quad({}, {}, {}, {})
+    bad_stream = imp.PackedEventStream(
+        all_events=[
+            (0.0, "cyc", 1.0, False, -5),
+            (0.5, "wc_imp", 1.0, False, 999),
+            (1.0, "unknown_kind", 0.0, True, 0),
+        ],
+        cycle_records=[
+            {
+                "p_blood": 0.5,
+                "p_sand": 0.5,
+                "combo_ready": True,
+                "combo_stacks": 3,
+                "wc_burgeon_m": 1.1,
+                "wc_rf2_m": 1.0,
+                "cyc_mom_m": 1.0,
+                "cyc_cyc_rf2_m": 1.0,
+            }
+        ],
+        ev_buff_mults=[1.0, 1.0, 1.0],
+        ev_hc_mults=[1.0, 1.0, 1.0],
+        ev_mark_cons=[0.0, 0.0, 0.0],
+        ev_emp_probs=[0.0, 1.0, 0.0],
+        ev_cast_ids=[-1, 0, -1],
+        last_idx_for_cid={0: 1},
+        ev_bleed_probs=[0.0, 0.5, 0.0],
+        ev_ow_probs=[0.0, 0.0, 0.0],
+        ev_timed_inc=[0.0, 0.0, 0.0],
+        bc_ground_windows=[(0.1, 0.9)],
+    )
+    out = imp.run_event_pass_cpp(
+        bad_stream,
+        phase_mode="high",
+        track_leech_pass=True,
+        disable_ele_shock=False,
+        any_impale_active=False,
+        eff_malice_impale=False,
+        wc_has_impale=False,
+        sb_has_impale=False,
+        use_imp_cache=False,
+        rec_imp_cache=False,
+        use_imp_s_cache=False,
+        rec_imp_s_cache=False,
+        cached_phys_f=None,
+        cached_leech_f=None,
+        cached_phys_s=None,
+        imp_f=None,
+        imp_s=None,
+        init_imp_dmg_f=0.0,
+        init_imp_dmg_s=0.0,
+        hits_hi_packed=empty_hits,
+        hits_lo_packed=empty_hits,
+        hi_hb_diff=False,
+        hi_h0s_diff=False,
+        hi_hbs_diff=False,
+        lo_hb_diff=False,
+        lo_h0s_diff=False,
+        lo_hbs_diff=False,
+        cold_leech_enabled=True,
+        has_mixed_dw_ll=False,
+        has_mixed_dw_ml=False,
+        is_dw=False,
+        has_bereks_grip=False,
+        is_sand_wc_blood_cyc=False,
+        enemy_fully_broken_armour=False,
+        use_ws1_ruin=False,
+        has_timed_inc=False,
+        wc_has_combo_finisher=False,
+        wc_has_culmination=False,
+        cyc_has_mom=False,
+        cyc_has_burg=False,
+        can_bleed_phys=True,
+        bleed_crimson_assault=False,
+        max_emp_charges=2,
+        tot_sched_t=2.0,
+        boss_eff_hp=100.0,
+        low_life_dmg_threshold=65.0,
+        eff_boss_armour=500.0,
+        broken_phys_m=1.2,
+        leech_cap_v=1000.0,
+        alt_ll_ratio_life=1.0,
+        alt_ll_ratio_mana=1.0,
+        mh_ll_ratio=1.0,
+        mh_ml_ratio=1.0,
+        oh_ll_ratio=1.0,
+        oh_ml_ratio=1.0,
+        mark_cond_inc_frac=0.0,
+        mark_cond_inc_frac_ll=0.0,
+        mark_cond_inc_frac_ws1=0.0,
+        mark_cond_inc_frac_ws1_ll=0.0,
+        hit_chance=1.0,
+        hit_chance_ws1=1.0,
+        t_2m=0.5,
+        bleed_dur_s=5.0,
+        bleed_base_mag_mult=0.15,
+        bleed_aggravate_chance=0.25,
+        bleed_chance_frac_ws1=0.0,
+        bleed_chance_frac_ws2=0.5,
+        bb_20q_bleed_more=1.0,
+    )
+    assert out is not None

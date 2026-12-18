@@ -1306,4 +1306,1061 @@ void impale_tracker_get_states(void* ptr, uint64_t* out_keys, double* out_probs,
     }
 }
 
+// ---------------------------------------------------------------------------
+// Whole-pass MAA event loop accelerator (`maa_sword/engine.py::_run_event_pass`).
+// Eliminates per-hit ctypes calls while reusing the exact same Tracker state.
+// ---------------------------------------------------------------------------
+
+enum EventKind : int32_t {
+    EK_OTHER = 0,
+    EK_COST_ICRY = 1,
+    EK_COST_WC = 2,
+    EK_COST_SB = 3,
+    EK_COST_BB = 4,
+    EK_WC_STRIKE = 5,
+    EK_WC_SAND_EMP = 6,
+    EK_WC_SAND_UN = 7,
+    EK_CYC_HIT = 8,
+    EK_CYC_WAVE = 9,
+    EK_BC_HIT = 10,
+    EK_SS_HIT = 11,
+    EK_SS_DISK = 12,
+    EK_BB_HIT = 13,
+    EK_BB_EXPL = 14,
+    EK_SB_HIT = 15,
+};
+
+enum HitKey : int {
+    HK_WC_ST_E = 0,
+    HK_WC_ST_U = 1,
+    HK_WC_SN_E = 2,
+    HK_WC_SN_U = 3,
+    HK_CYC_E = 4,
+    HK_CYC_U = 5,
+    HK_CYC_E_EL = 6,
+    HK_CYC_U_EL = 7,
+    HK_CYC_E_OH = 8,
+    HK_CYC_U_OH = 9,
+    HK_CYC_E_EL_OH = 10,
+    HK_CYC_U_EL_OH = 11,
+    HK_BC_U = 12,
+    HK_BW_E = 13,
+    HK_BW_U = 14,
+    HK_BW_E_EL = 15,
+    HK_BW_U_EL = 16,
+    HK_SS_E = 17,
+    HK_SS_U = 18,
+    HK_SSD_E = 19,
+    HK_SSD_U = 20,
+    HK_BBS_E = 21,
+    HK_BBS_U = 22,
+    HK_BBE_E = 23,
+    HK_BBE_U = 24,
+    HK_SB_E = 25,
+    HK_SB_U = 26,
+    HK_COUNT = 27,
+};
+
+struct EventPassInput {
+    int32_t n_ev;
+    int32_t n_cyc;
+    int32_t n_bc_wins;
+    int32_t phase_mode;  // 0=high, 1=low, 2=causal_ttk
+
+    int32_t track_leech_pass;
+    int32_t disable_ele_shock;
+    int32_t any_impale_active;
+    int32_t eff_malice_impale;
+    int32_t wc_has_impale;
+    int32_t sb_has_impale;
+    int32_t use_imp_cache;
+    int32_t rec_imp_cache;
+    int32_t has_cached_leech_f;
+    int32_t use_imp_s_cache;
+    int32_t rec_imp_s_cache;
+    int32_t cold_leech_enabled;
+    int32_t has_mixed_dw_ll;
+    int32_t has_mixed_dw_ml;
+    int32_t is_dw;
+    int32_t has_bereks_grip;
+    int32_t is_sand_wc_blood_cyc;
+    int32_t enemy_fully_broken_armour;
+    int32_t use_ws1_ruin;
+    int32_t has_timed_inc;
+    int32_t wc_has_combo_finisher;
+    int32_t wc_has_culmination;
+    int32_t cyc_has_mom;
+    int32_t cyc_has_burg;
+    int32_t can_bleed_phys;
+    int32_t bleed_crimson_assault;
+    int32_t max_emp_charges;
+    int32_t hi_hb_diff;
+    int32_t hi_h0s_diff;
+    int32_t hi_hbs_diff;
+    int32_t lo_hb_diff;
+    int32_t lo_h0s_diff;
+    int32_t lo_hbs_diff;
+    int32_t releases_cap;
+
+    double tot_sched_t;
+    double boss_eff_hp;
+    double low_life_dmg_threshold;
+    double eff_boss_armour;
+    double broken_phys_m;
+    double leech_cap_v;
+    double alt_ll_ratio_life;
+    double alt_ll_ratio_mana;
+    double mh_ll_ratio;
+    double mh_ml_ratio;
+    double oh_ll_ratio;
+    double oh_ml_ratio;
+    double mark_cond_inc_frac;
+    double mark_cond_inc_frac_ll;
+    double mark_cond_inc_frac_ws1;
+    double mark_cond_inc_frac_ws1_ll;
+    double hit_chance;
+    double hit_chance_ws1;
+    double t_2m;
+    double bleed_dur_s;
+    double bleed_base_mag_mult;
+    double bleed_aggravate_chance;
+    double bleed_chance_frac_ws1;
+    double bleed_chance_frac_ws2;
+    double bb_20q_bleed_more;
+    double init_imp_dmg_f;
+    double init_imp_dmg_s;
+
+    void* imp_f;
+    void* imp_s;
+
+    // Event arrays (length n_ev)
+    const double* ev_t;
+    const int32_t* ev_k;
+    const double* ev_v;
+    const uint8_t* ev_ws1;
+    const int32_t* ev_ci;
+    const double* ev_buff_mults;
+    const double* ev_hc_mults;
+    const double* ev_mark_cons;
+    const double* ev_emp_probs;
+    const double* ev_bleed_probs;
+    const double* ev_ow_probs;
+    const double* ev_timed_inc;
+    const uint8_t* ev_is_last_cid;
+
+    // Cycle arrays (length n_cyc)
+    const double* cyc_p_blood;
+    const double* cyc_p_sand;
+    const uint8_t* cyc_combo_ready;
+    const int32_t* cyc_combo_stacks;
+    const double* cyc_wc_burgeon_m;
+    const double* cyc_wc_rf2_m;
+    const double* cyc_wc_swing_t;
+    const double* cyc_t_cyc_start;
+    const uint8_t* cyc_cyc_ac_boosted;
+    const double* cyc_cyc_rf2_m;
+
+    // BC ground windows (length n_bc_wins)
+    const double* bc_ws;
+    const double* bc_we;
+
+    // Hit tables: [4 * HK_COUNT * 3] each (0=h0, 1=hb, 2=h0_s, 3=hb_s)
+    const double* hits_hi;
+    const double* hits_lo;
+    // Cold fractions: [HK_COUNT] each; < 0 means None/absent
+    const double* cf_hi;
+    const double* cf_lo;
+
+    // Optional cache / output arrays (length n_ev, nullable when unused)
+    double* cached_phys_f;
+    double* cached_leech_f;
+    double* cached_phys_s;
+    double* ev_leech_phys;
+    double* ev_leech_life;
+    double* ev_leech_mana;
+
+    // Optional releases output (length releases_cap)
+    double* rel_t;
+    double* rel_swing;
+    double* rel_dmg;
+};
+
+struct EventPassOutput {
+    double imp_dmg_f;
+    double imp_dmg_s;
+    double cum_d;
+    double cum_ds;
+    double tail_d;
+    double tail_ds;
+    double ttk_v;
+    double wc_tot;
+    double sec_tot;
+    double sb_tot;
+    double bleed_dps;
+    double imp_f_prob_sum;
+    int32_t shock_ev_hit_cnt;
+    int32_t shock_ev_tot_cnt;
+    int32_t cyc_el_hits_pass;
+    int32_t cyc_tot_hits_pass;
+    int32_t n_releases;
+};
+
+static inline void interp_triple_cpp(
+    const double* tbl,
+    int32_t hb_diff,
+    int32_t h0s_diff,
+    int32_t hbs_diff,
+    int key,
+    double p_bl,
+    double ti_frac,
+    double& a0,
+    double& b0,
+    double& c0
+) noexcept {
+    constexpr int STRIDE = HK_COUNT * 3;
+    const double* p0 = tbl + key * 3;
+    a0 = p0[0];
+    b0 = p0[1];
+    c0 = p0[2];
+    if (p_bl > 1e-12 && hb_diff) {
+        const double* p1 = tbl + STRIDE + key * 3;
+        a0 += p_bl * (p1[0] - a0);
+        b0 += p_bl * (p1[1] - b0);
+        c0 += p_bl * (p1[2] - c0);
+    }
+    if (ti_frac > 1e-12 && h0s_diff) {
+        const double* ps0 = tbl + 2 * STRIDE + key * 3;
+        double as0 = ps0[0];
+        double bs0 = ps0[1];
+        double cs0 = ps0[2];
+        if (p_bl > 1e-12 && hbs_diff) {
+            const double* ps1 = tbl + 3 * STRIDE + key * 3;
+            as0 += p_bl * (ps1[0] - as0);
+            bs0 += p_bl * (ps1[1] - bs0);
+            cs0 += p_bl * (ps1[2] - cs0);
+        }
+        a0 += ti_frac * (as0 - a0);
+        b0 += ti_frac * (bs0 - b0);
+        c0 += ti_frac * (cs0 - c0);
+    }
+}
+
+static inline double enemy_armour_red_cpp(double eff_ar, double scaled_hit, int32_t fully_broken) noexcept {
+    if (eff_ar <= 0.0 || scaled_hit <= 0.0) return 0.0;
+    if (fully_broken && eff_ar >= 0.0) return 0.0;
+    double pct = eff_ar / (eff_ar + scaled_hit * 10.0) * 100.0;
+    double dr = pct / 100.0;
+    return dr < 0.75 ? dr : 0.75;
+}
+
+struct BleedInst {
+    double expiry;
+    double p_inf;
+    double base_dps;
+    double p_agg;
+};
+
+struct BleedSurvEv {
+    double r;
+    double f_new;
+    double f_old;
+};
+
+static double expected_max_bleed_dps_cpp(
+    const std::vector<BleedInst>& bl,
+    std::vector<std::pair<double, double>>& pairs_buf,
+    std::vector<BleedSurvEv>& ev_buf
+) {
+    size_t n_b = bl.size();
+    if (n_b == 0) return 0.0;
+    if (n_b == 1) {
+        return bl[0].p_inf * bl[0].base_dps * (1.0 + bl[0].p_agg);
+    }
+    bool all_binary_agg = true;
+    for (size_t i = 0; i < n_b; ++i) {
+        double pa = bl[i].p_agg;
+        if (pa > 1e-9 && pa < 1.0 - 1e-9) {
+            all_binary_agg = false;
+            break;
+        }
+    }
+    if (all_binary_agg) {
+        pairs_buf.resize(n_b);
+        for (size_t i = 0; i < n_b; ++i) {
+            pairs_buf[i] = {(bl[i].p_agg >= 0.5) ? (2.0 * bl[i].base_dps) : bl[i].base_dps, bl[i].p_inf};
+        }
+        std::stable_sort(pairs_buf.begin(), pairs_buf.end(), [](const auto& a, const auto& b) {
+            return (-a.first) < (-b.first);
+        });
+        double exp_d = 0.0;
+        double q_higher = 1.0;
+        for (size_t i = 0; i < n_b; ++i) {
+            exp_d += q_higher * pairs_buf[i].second * pairs_buf[i].first;
+            q_higher *= 1.0 - pairs_buf[i].second;
+            if (q_higher <= 1e-9) break;
+        }
+        return exp_d;
+    }
+    ev_buf.clear();
+    ev_buf.reserve(n_b * 2);
+    for (size_t i = 0; i < n_b; ++i) {
+        double p_i = bl[i].p_inf;
+        double d_i = bl[i].base_dps;
+        double pa_i = bl[i].p_agg;
+        double q_agg = 1.0 - p_i * pa_i;
+        double q_base = 1.0 - p_i;
+        if (pa_i > 1e-9) {
+            ev_buf.push_back({2.0 * d_i, q_agg, 1.0});
+            ev_buf.push_back({d_i, q_base, q_agg});
+        } else {
+            ev_buf.push_back({d_i, q_base, 1.0});
+        }
+    }
+    std::stable_sort(ev_buf.begin(), ev_buf.end(), [](const auto& a, const auto& b) {
+        return (-a.r) < (-b.r);
+    });
+    double exp_d = 0.0;
+    double p_all_below = 1.0;
+    int zero_cnt = 0;
+    double prev_r = ev_buf[0].r;
+    for (const auto& ev : ev_buf) {
+        if (ev.r < prev_r) {
+            double surv = (zero_cnt > 0) ? 1.0 : (1.0 - p_all_below);
+            exp_d += (prev_r - ev.r) * surv;
+            prev_r = ev.r;
+            if (zero_cnt > 0 || p_all_below <= 1e-9) {
+                exp_d += prev_r;
+                return exp_d;
+            }
+        }
+        if (ev.f_old <= 1e-12) {
+            --zero_cnt;
+        } else {
+            p_all_below /= ev.f_old;
+        }
+        if (ev.f_new <= 1e-12) {
+            ++zero_cnt;
+        } else {
+            p_all_below *= ev.f_new;
+        }
+    }
+    if (prev_r > 0.0) {
+        double surv = (zero_cnt > 0) ? 1.0 : (1.0 - p_all_below);
+        exp_d += prev_r * surv;
+    }
+    return exp_d;
+}
+
+void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
+    if (!in || !out) return;
+    const int32_t n_ev = in->n_ev > 0 ? in->n_ev : 0;
+    const int32_t n_cyc = in->n_cyc > 0 ? in->n_cyc : 0;
+    const int32_t n_bc_wins = in->n_bc_wins > 0 ? in->n_bc_wins : 0;
+    const bool track_leech_pass = in->track_leech_pass != 0;
+    const bool track_life_leech = track_leech_pass && (in->cold_leech_enabled || in->has_mixed_dw_ll);
+    const bool track_mana_leech = track_leech_pass && in->has_mixed_dw_ml;
+    const bool any_impale = in->any_impale_active != 0;
+    const bool use_imp_cache = in->use_imp_cache != 0;
+    const bool rec_imp_cache = in->rec_imp_cache != 0;
+    const bool use_imp_s_cache = in->use_imp_s_cache != 0;
+    const bool rec_imp_s_cache = in->rec_imp_s_cache != 0;
+    const bool cold_leech = in->cold_leech_enabled != 0;
+    const bool disable_shock = in->disable_ele_shock != 0;
+
+    if (track_leech_pass && in->ev_leech_phys && n_ev > 0) {
+        std::memset(in->ev_leech_phys, 0, sizeof(double) * static_cast<size_t>(n_ev));
+    }
+    if (track_life_leech && in->ev_leech_life && n_ev > 0) {
+        std::memset(in->ev_leech_life, 0, sizeof(double) * static_cast<size_t>(n_ev));
+    }
+    if (track_mana_leech && in->ev_leech_mana && n_ev > 0) {
+        std::memset(in->ev_leech_mana, 0, sizeof(double) * static_cast<size_t>(n_ev));
+    }
+    if (any_impale && rec_imp_cache && !use_imp_cache && in->cached_phys_f && n_ev > 0) {
+        std::memset(in->cached_phys_f, 0, sizeof(double) * static_cast<size_t>(n_ev));
+    }
+    if (any_impale && rec_imp_cache && !use_imp_cache && track_leech_pass && in->cached_leech_f && n_ev > 0) {
+        std::memset(in->cached_leech_f, 0, sizeof(double) * static_cast<size_t>(n_ev));
+    }
+    if (any_impale && rec_imp_s_cache && !use_imp_s_cache && in->cached_phys_s && n_ev > 0) {
+        std::memset(in->cached_phys_s, 0, sizeof(double) * static_cast<size_t>(n_ev));
+    }
+
+    double imp_dmg_f = in->init_imp_dmg_f;
+    double imp_dmg_s = in->init_imp_dmg_s;
+    double cum_d = 0.0;
+    double cum_ds = 0.0;
+    double cum_d_mid = 0.0;
+    double cum_ds_mid = 0.0;
+    double bleed_dmg_tot = 0.0;
+    double cached_bdps = 0.0;
+    bool bdps_dirty = false;
+    const double t_mid_s = 0.5 * in->tot_sched_t;
+    bool mid_rec = false;
+    double ttk_v = -1.0;
+    double t_prev = 0.0;
+    double wc_tot = 0.0;
+    double sec_tot = 0.0;
+    double sb_tot = 0.0;
+    int32_t cyc_started_ci = -1;
+    double shock_until_t = -1.0;
+    int32_t shock_ev_hit_cnt = 0;
+    int32_t shock_ev_tot_cnt = 0;
+    int32_t cyc_el_hits_pass = 0;
+    int32_t cyc_tot_hits_pass = 0;
+    int32_t n_releases = 0;
+
+    std::vector<BleedInst> active_bleeds;
+    active_bleeds.reserve(32);
+    std::vector<std::pair<double, double>> pairs_buf;
+    std::vector<BleedSurvEv> surv_buf;
+
+    auto advance_bleed_to = [&](double t_to) {
+        if (t_to <= t_prev + 1e-12) {
+            t_prev = t_to;
+            return;
+        }
+        if (active_bleeds.empty()) {
+            if (!mid_rec && t_to >= t_mid_s - 1e-12) {
+                cum_d_mid = cum_d;
+                cum_ds_mid = cum_ds;
+                mid_rec = true;
+            }
+            t_prev = t_to;
+            return;
+        }
+        double tp = t_prev;
+        double t_to_m = t_to - 1e-12;
+        while (tp < t_to_m) {
+            double tp_eps = tp + 1e-9;
+            if (!active_bleeds.empty() && active_bleeds[0].expiry <= tp_eps) {
+                size_t w = 0;
+                for (size_t r = 0; r < active_bleeds.size(); ++r) {
+                    if (active_bleeds[r].expiry > tp_eps) {
+                        if (w != r) active_bleeds[w] = active_bleeds[r];
+                        ++w;
+                    }
+                }
+                active_bleeds.resize(w);
+                bdps_dirty = true;
+            }
+            double tn = t_to;
+            if (!mid_rec && tp < t_mid_s && t_mid_s < tn) {
+                tn = t_mid_s;
+            }
+            if (!active_bleeds.empty()) {
+                double ex0 = active_bleeds[0].expiry;
+                if (ex0 > tp_eps && ex0 < t_to_m && ex0 < tn) {
+                    tn = ex0;
+                }
+            }
+            if (bdps_dirty) {
+                cached_bdps = expected_max_bleed_dps_cpp(active_bleeds, pairs_buf, surv_buf);
+                bdps_dirty = false;
+            }
+            if (cached_bdps > 0.0) {
+                double seg_b = cached_bdps * (tn - tp);
+                if (ttk_v < 0.0 && cum_d + seg_b >= in->boss_eff_hp) {
+                    ttk_v = tp + (in->boss_eff_hp - cum_d) / cached_bdps;
+                }
+                bleed_dmg_tot += seg_b;
+                cum_d += seg_b;
+                cum_ds += seg_b;
+            }
+            if (!mid_rec && tn >= t_mid_s - 1e-12) {
+                cum_d_mid = cum_d;
+                cum_ds_mid = cum_ds;
+                mid_rec = true;
+            }
+            tp = tn;
+        }
+        t_prev = t_to;
+    };
+
+    auto aggravate_active_bleeds = [&](double hit_prob_ev) {
+        if (in->bleed_crimson_assault || in->bleed_aggravate_chance <= 1e-9 || active_bleeds.empty()) return;
+        double hp_c = std::clamp(hit_prob_ev, 0.0, 1.0);
+        double p_agg_h = std::min(1.0, in->bleed_aggravate_chance * hp_c);
+        if (p_agg_h <= 1e-9) return;
+        double keep_u = 1.0 - p_agg_h;
+        bool changed = false;
+        for (auto& item : active_bleeds) {
+            if (item.p_agg < 1.0 - 1e-9) {
+                item.p_agg = 1.0 - (1.0 - item.p_agg) * keep_u;
+                changed = true;
+            }
+        }
+        if (changed) bdps_dirty = true;
+    };
+
+    auto maybe_inflict_bleed = [&](double ev_t, double pre_mit_phys, double chance, double extra_bleed_more) {
+        if (in->can_bleed_phys && pre_mit_phys > 1e-6 && chance > 1e-9) {
+            double p_inf = std::clamp(chance, 0.0, 1.0);
+            double base_rate = pre_mit_phys * in->bleed_base_mag_mult * extra_bleed_more;
+            if (base_rate > 1e-6) {
+                double ex_new = ev_t + in->bleed_dur_s;
+                double p_agg_init = in->bleed_crimson_assault ? 1.0 : 0.0;
+                if (p_inf >= 1.0 - 1e-9 && !active_bleeds.empty()) {
+                    size_t w = 0;
+                    for (size_t r = 0; r < active_bleeds.size(); ++r) {
+                        const auto& x = active_bleeds[r];
+                        if (!(x.expiry <= ex_new && x.base_dps <= base_rate && x.p_agg <= p_agg_init + 1e-9)) {
+                            if (w != r) active_bleeds[w] = x;
+                            ++w;
+                        }
+                    }
+                    active_bleeds.resize(w);
+                }
+                for (const auto& x : active_bleeds) {
+                    if (x.p_inf >= 1.0 - 1e-9 && x.expiry >= ex_new && x.base_dps >= base_rate && x.p_agg >= p_agg_init) {
+                        return;
+                    }
+                }
+                active_bleeds.push_back({ex_new, p_inf, base_rate, p_agg_init});
+                bdps_dirty = true;
+            }
+        }
+    };
+
+    auto resolve_hit_with_armour = [&](
+        double e_np, double pre_hc, double pre_hit, double mult,
+        double hc_mult, double phys_taken_m, double nonphys_taken_m,
+        double& out_tot, double& out_phys
+    ) {
+        if (mult <= 1e-12 || hc_mult <= 1e-12) {
+            out_tot = 0.0;
+            out_phys = 0.0;
+            return;
+        }
+        double scaled_hit = pre_hit * mult;
+        double ar_dr = enemy_armour_red_cpp(in->eff_boss_armour, scaled_hit, in->enemy_fully_broken_armour);
+        double phys_post = pre_hc * mult * (1.0 - ar_dr) * in->broken_phys_m * phys_taken_m * hc_mult;
+        out_tot = e_np * mult * nonphys_taken_m * hc_mult + phys_post;
+        out_phys = phys_post;
+    };
+
+    auto is_boss_shocked = [&](double t_q) -> bool {
+        if (disable_shock) return false;
+        if (t_q <= shock_until_t + 1e-9) return true;
+        for (int32_t i = 0; i < n_bc_wins; ++i) {
+            if (in->bc_ws[i] <= t_q && t_q <= in->bc_we[i] + 1e-9) return true;
+        }
+        return false;
+    };
+
+    auto in_bc_ground = [&](double t_q) -> bool {
+        for (int32_t i = 0; i < n_bc_wins; ++i) {
+            if (in->bc_ws[i] - 1e-9 <= t_q && t_q <= in->bc_we[i] + 1e-9) return true;
+        }
+        return false;
+    };
+
+    const double def_llm = in->has_mixed_dw_ll ? in->alt_ll_ratio_life : 1.0;
+    const double def_mlm = in->has_mixed_dw_ml ? in->alt_ll_ratio_mana : 1.0;
+
+    auto resolve_ev = [&](
+        int32_t idx_e,
+        const double* cf_tbl,
+        int slot_id,
+        double en_e_, double ph_e_, double hit_e_,
+        double en_u_, double ph_u_, double hit_u_,
+        double sc_m, double p_e_, double hc_ev_, double hc_eff_, double hc_base_v,
+        double phys_taken_m, double nonphys_taken_m,
+        double ev_mult_v, double imp_hit_prob,
+        int can_push_f, int can_push_s, int use_skip, int req_sec,
+        int cf_key_e, int cf_key_u,  // < 0 means None (use default cyc_e/cyc_u)
+        double llm, double mlm,
+        double& out_f, double& out_s
+    ) {
+        if (ev_mult_v <= 1e-9 || sc_m <= 1e-12 || hc_eff_ <= 1e-12) {
+            out_f = 0.0;
+            out_s = 0.0;
+            return;
+        }
+        double cf_e = 0.0;
+        double cf_u = 0.0;
+        if (cold_leech && track_leech_pass && cf_tbl) {
+            double ve = (cf_key_e >= 0) ? cf_tbl[cf_key_e] : -1.0;
+            double vu = (cf_key_u >= 0) ? cf_tbl[cf_key_u] : -1.0;
+            if (ve < 0.0) {
+                double de = cf_tbl[HK_CYC_E];
+                cf_e = (de >= 0.0) ? de : 0.0;
+            } else {
+                cf_e = ve;
+            }
+            if (vu < 0.0) {
+                double du = cf_tbl[HK_CYC_U];
+                cf_u = (du >= 0.0) ? du : 0.0;
+            } else {
+                cf_u = vu;
+            }
+        }
+        if (any_impale) {
+            int eff_cpf = in->eff_malice_impale ? can_push_f : ((in->wc_has_impale && slot_id == 0) || (in->sb_has_impale && slot_id == 4));
+            int eff_cps = in->eff_malice_impale ? can_push_s : ((in->wc_has_impale && slot_id == 0) || (in->sb_has_impale && slot_id == 4));
+            double nonphys_ev = ev_mult_v * (p_e_ * en_e_ + (1.0 - p_e_) * en_u_) * sc_m * nonphys_taken_m * hc_ev_;
+            double phys_f = 0.0;
+            double last_cap_f = 0.0;
+            if (use_imp_cache) {
+                phys_f = in->cached_phys_f[idx_e];
+                if (track_leech_pass && in->has_cached_leech_f) {
+                    last_cap_f = in->cached_leech_f[idx_e];
+                    in->ev_leech_phys[idx_e] = last_cap_f;
+                    if (cold_leech) {
+                        double inv_hce_i = 1.0 / std::max(1e-6, ev_mult_v * hc_eff_);
+                        double cold_ev_i = nonphys_ev * (p_e_ * cf_e + (1.0 - p_e_) * cf_u);
+                        double t_1_i = (phys_f + nonphys_ev) * inv_hce_i;
+                        double elig_1_i = (phys_f + cold_ev_i) * inv_hce_i;
+                        double c_life_i = (t_1_i <= in->leech_cap_v) ? elig_1_i : ((t_1_i > 1e-9) ? (in->leech_cap_v * elig_1_i / t_1_i) : 0.0);
+                        in->ev_leech_life[idx_e] = ev_mult_v * hc_eff_ * c_life_i * llm;
+                    } else if (in->has_mixed_dw_ll) {
+                        in->ev_leech_life[idx_e] = last_cap_f * llm;
+                    }
+                    if (track_mana_leech) {
+                        in->ev_leech_mana[idx_e] = last_cap_f * mlm;
+                    }
+                }
+            } else {
+                double inv_hcb = 1.0 / std::max(1e-6, hc_base_v);
+                double np_e_single = en_e_ * inv_hcb * sc_m * nonphys_taken_m;
+                double np_u_single = en_u_ * inv_hcb * sc_m * nonphys_taken_m;
+                double hp_c = std::clamp(imp_hit_prob, 0.0, 1.0);
+                double ex_f = 0.0;
+                impale_tracker_process_hit(
+                    in->imp_f, slot_id, hp_c, hit_e_ * sc_m,
+                    eff_cpf, use_skip, req_sec,
+                    1, hit_u_ * sc_m, 1, hit_e_ * sc_m,
+                    in->eff_boss_armour, in->enemy_fully_broken_armour, 1,
+                    phys_taken_m, in->leech_cap_v, np_e_single, np_u_single,
+                    &phys_f, &ex_f, &last_cap_f
+                );
+                imp_dmg_f += ex_f;
+                if (track_leech_pass) {
+                    in->ev_leech_phys[idx_e] = last_cap_f;
+                    if (cold_leech) {
+                        double inv_hce_i = 1.0 / std::max(1e-6, ev_mult_v * hc_eff_);
+                        double cold_ev_i = nonphys_ev * (p_e_ * cf_e + (1.0 - p_e_) * cf_u);
+                        double t_1_i = (phys_f + nonphys_ev) * inv_hce_i;
+                        double elig_1_i = (phys_f + cold_ev_i) * inv_hce_i;
+                        double c_life_i = (t_1_i <= in->leech_cap_v) ? elig_1_i : ((t_1_i > 1e-9) ? (in->leech_cap_v * elig_1_i / t_1_i) : 0.0);
+                        in->ev_leech_life[idx_e] = ev_mult_v * hc_eff_ * c_life_i * llm;
+                    } else if (in->has_mixed_dw_ll) {
+                        in->ev_leech_life[idx_e] = last_cap_f * llm;
+                    }
+                    if (track_mana_leech) {
+                        in->ev_leech_mana[idx_e] = last_cap_f * mlm;
+                    }
+                }
+                if (rec_imp_cache) {
+                    in->cached_phys_f[idx_e] = phys_f;
+                    if (track_leech_pass && in->cached_leech_f) {
+                        in->cached_leech_f[idx_e] = last_cap_f;
+                    }
+                }
+            }
+            double phys_s = 0.0;
+            if (use_imp_s_cache) {
+                phys_s = in->cached_phys_s[idx_e];
+            } else {
+                double hp_c = std::clamp(imp_hit_prob, 0.0, 1.0);
+                double ex_s = 0.0;
+                double dummy_cap = 0.0;
+                impale_tracker_process_hit(
+                    in->imp_s, slot_id, hp_c, hit_e_ * sc_m,
+                    eff_cps, use_skip, req_sec,
+                    1, hit_u_ * sc_m, 1, hit_e_ * sc_m,
+                    in->eff_boss_armour, in->enemy_fully_broken_armour, 1,
+                    phys_taken_m, 0.0, 0.0, 0.0,
+                    &phys_s, &ex_s, &dummy_cap
+                );
+                imp_dmg_s += ex_s;
+                if (rec_imp_s_cache) {
+                    in->cached_phys_s[idx_e] = phys_s;
+                }
+            }
+            out_f = nonphys_ev + phys_f;
+            out_s = nonphys_ev + phys_s;
+            return;
+        }
+        double tot_e_, p_e_out, tot_u_, p_u_out;
+        resolve_hit_with_armour(en_e_, ph_e_, hit_e_, sc_m, hc_ev_, phys_taken_m, nonphys_taken_m, tot_e_, p_e_out);
+        resolve_hit_with_armour(en_u_, ph_u_, hit_u_, sc_m, hc_ev_, phys_taken_m, nonphys_taken_m, tot_u_, p_u_out);
+        if (track_leech_pass) {
+            double inv_hce = 1.0 / std::max(1e-6, hc_eff_);
+            double t_e_1 = tot_e_ * inv_hce;
+            double p_e_1 = p_e_out * inv_hce;
+            double c_e_1 = (t_e_1 <= in->leech_cap_v) ? p_e_1 : ((t_e_1 > 1e-9) ? (in->leech_cap_v * (p_e_1 / t_e_1)) : 0.0);
+            double t_u_1 = tot_u_ * inv_hce;
+            double p_u_1 = p_u_out * inv_hce;
+            double c_u_1 = (t_u_1 <= in->leech_cap_v) ? p_u_1 : ((t_u_1 > 1e-9) ? (in->leech_cap_v * (p_u_1 / t_u_1)) : 0.0);
+            double lp = ev_mult_v * hc_eff_ * (p_e_ * c_e_1 + (1.0 - p_e_) * c_u_1);
+            in->ev_leech_phys[idx_e] = lp;
+            if (cold_leech) {
+                double np_e_1 = en_e_ * sc_m * nonphys_taken_m * hc_ev_ * inv_hce;
+                double np_u_1 = en_u_ * sc_m * nonphys_taken_m * hc_ev_ * inv_hce;
+                double el_e_1 = p_e_1 + np_e_1 * cf_e;
+                double el_u_1 = p_u_1 + np_u_1 * cf_u;
+                double cl_e_1 = (t_e_1 <= in->leech_cap_v) ? el_e_1 : ((t_e_1 > 1e-9) ? (in->leech_cap_v * el_e_1 / t_e_1) : 0.0);
+                double cl_u_1 = (t_u_1 <= in->leech_cap_v) ? el_u_1 : ((t_u_1 > 1e-9) ? (in->leech_cap_v * el_u_1 / t_u_1) : 0.0);
+                in->ev_leech_life[idx_e] = ev_mult_v * hc_eff_ * (p_e_ * cl_e_1 + (1.0 - p_e_) * cl_u_1) * llm;
+            } else if (in->has_mixed_dw_ll) {
+                in->ev_leech_life[idx_e] = lp * llm;
+            }
+            if (track_mana_leech) {
+                in->ev_leech_mana[idx_e] = lp * mlm;
+            }
+        }
+        double d_no_imp = ev_mult_v * (p_e_ * tot_e_ + (1.0 - p_e_) * tot_u_);
+        out_f = d_no_imp;
+        out_s = d_no_imp;
+    };
+
+    for (int32_t idx_e = 0; idx_e < n_ev; ++idx_e) {
+        const double ev_t = in->ev_t[idx_e];
+        const int32_t ev_k = in->ev_k[idx_e];
+        const double ev_v = in->ev_v[idx_e];
+        const bool ev_ws1 = in->ev_ws1[idx_e] != 0;
+        const int32_t raw_ci = in->ev_ci[idx_e];
+        const int32_t ev_ci = (n_cyc > 0) ? std::clamp(raw_ci, 0, n_cyc - 1) : 0;
+
+        advance_bleed_to(ev_t);
+
+        if (any_impale && (!use_imp_cache || !use_imp_s_cache)) {
+            if (ev_k == EK_COST_ICRY) {
+                if (!use_imp_cache) impale_tracker_reset_charges(in->imp_f, in->max_emp_charges);
+                if (!use_imp_s_cache) impale_tracker_reset_charges(in->imp_s, in->max_emp_charges);
+            } else if (ev_k == EK_COST_WC) {
+                int s_ch = (ev_ci & 1) ? 2 : 1;
+                if (!use_imp_cache) impale_tracker_start_cast(in->imp_f, 0, 1.0, 1.0, -1, -1, s_ch);
+                if (!use_imp_s_cache) impale_tracker_start_cast(in->imp_s, 0, 1.0, 1.0, -1, -1, s_ch);
+            } else if (ev_k == EK_COST_SB) {
+                if (!use_imp_cache) impale_tracker_start_cast(in->imp_f, 4, 1.0, 1.0, -1, -1, -1);
+                if (!use_imp_s_cache) impale_tracker_start_cast(in->imp_s, 4, 1.0, 1.0, -1, -1, -1);
+            } else if (ev_k == EK_COST_BB) {
+                double pb_c = (n_cyc > 0) ? std::clamp(in->cyc_p_blood[ev_ci], 0.0, 1.0) : 0.0;
+                if (!use_imp_cache) impale_tracker_start_cast(in->imp_f, 1, pb_c, 1.0, 0, -1, -1);
+                if (!use_imp_s_cache) impale_tracker_start_cast(in->imp_s, 1, pb_c, 1.0, 0, -1, -1);
+            } else if ((ev_k == EK_CYC_HIT || ev_k == EK_CYC_WAVE) && raw_ci != cyc_started_ci) {
+                cyc_started_ci = raw_ci;
+                if (in->is_sand_wc_blood_cyc) {
+                    if (!use_imp_cache) impale_tracker_start_cast(in->imp_f, 2, 1.0, 1.0, -1, -1, 0);
+                    if (!use_imp_s_cache) impale_tracker_start_cast(in->imp_s, 2, 1.0, 1.0, -1, -1, 0);
+                } else {
+                    if (!use_imp_cache) impale_tracker_start_cast(in->imp_f, 2, 1.0, 0.0, -1, -1, -1);
+                    if (!use_imp_s_cache) impale_tracker_start_cast(in->imp_s, 2, 1.0, 0.0, -1, -1, -1);
+                }
+            } else if (ev_k == EK_SS_HIT) {
+                double ps_c = (n_cyc > 0) ? std::clamp(in->cyc_p_sand[ev_ci], 0.0, 1.0) : 0.0;
+                int s_ch = (ev_ci & 1) ? 2 : 1;
+                if (!use_imp_cache) impale_tracker_start_cast(in->imp_f, 3, 1.0, ps_c, -1, s_ch, -1);
+                if (!use_imp_s_cache) impale_tracker_start_cast(in->imp_s, 3, 1.0, ps_c, -1, s_ch, -1);
+            }
+        }
+
+        const bool in_ll = (in->phase_mode == 1) || (in->phase_mode == 2 && cum_d >= in->low_life_dmg_threshold);
+        const double* htbl = in_ll ? in->hits_lo : in->hits_hi;
+        const int32_t hb_diff = in_ll ? in->lo_hb_diff : in->hi_hb_diff;
+        const int32_t h0s_diff = in_ll ? in->lo_h0s_diff : in->hi_h0s_diff;
+        const int32_t hbs_diff = in_ll ? in->lo_hbs_diff : in->hi_hbs_diff;
+        const double* cf_tbl = in_ll ? in->cf_lo : in->cf_hi;
+        const double m_cf = in_ll ? in->mark_cond_inc_frac_ll : in->mark_cond_inc_frac;
+        const double m_cf_w1 = in_ll ? in->mark_cond_inc_frac_ws1_ll : in->mark_cond_inc_frac_ws1;
+
+        const double bm_ev = in->ev_buff_mults[idx_e];
+        const double hc_ev = in->ev_hc_mults[idx_e];
+        const double hc_base_ev = (ev_ws1 && in->use_ws1_ruin) ? in->hit_chance_ws1 : in->hit_chance;
+        const double hc_eff = std::min(1.0, hc_base_ev * hc_ev);
+        const double mc_ev = in->ev_mark_cons[idx_e];
+        const double p_e = in->ev_emp_probs[idx_e];
+        const double p_bl = in->ev_bleed_probs[idx_e];
+        const bool shock_on_ev = is_boss_shocked(ev_t);
+        const double shock_inc_ev = shock_on_ev ? 0.20 : 0.0;
+        const double shock_m_ev = 1.0 + shock_inc_ev;
+        const double ow_phys_m = 1.0 + 0.15 * in->ev_ow_probs[idx_e] + shock_inc_ev;
+        if (ev_k >= EK_WC_STRIKE && ev_k <= EK_SB_HIT) {
+            ++shock_ev_tot_cnt;
+            if (shock_on_ev) ++shock_ev_hit_cnt;
+        }
+        const double ti_frac = in->has_timed_inc ? (in->ev_timed_inc[idx_e] * 0.01) : 0.0;
+        double wc_combo_m = 1.0;
+        if (n_cyc > 0) {
+            if (in->wc_has_combo_finisher) {
+                wc_combo_m = in->cyc_combo_ready[ev_ci] ? 1.50 : 1.0;
+            } else if (in->wc_has_culmination) {
+                wc_combo_m = 1.0 + 0.04 * std::min(10, static_cast<int>(in->cyc_combo_stacks[ev_ci]));
+            }
+        }
+        const double cr_wc_burg = (n_cyc > 0) ? in->cyc_wc_burgeon_m[ev_ci] : 1.0;
+        const double cr_wc_rf2 = (n_cyc > 0) ? in->cyc_wc_rf2_m[ev_ci] : 1.0;
+        const double cr_wc_swing = (n_cyc > 0) ? in->cyc_wc_swing_t[ev_ci] : 0.0;
+        const double cr_t_cyc_start = (n_cyc > 0) ? in->cyc_t_cyc_start[ev_ci] : 0.0;
+        const bool cr_cyc_ac = (n_cyc > 0) && (in->cyc_cyc_ac_boosted[ev_ci] != 0);
+        const double cr_cyc_rf2 = (n_cyc > 0) ? in->cyc_cyc_rf2_m[ev_ci] : 1.0;
+
+        double ev_dmg = 0.0;
+        double ev_dmg_st = 0.0;
+        int done_slot = -1;
+
+        if (ev_k == EK_WC_STRIKE) {
+            done_slot = 0;
+            double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_WC_ST_E, p_bl, ti_frac, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_WC_ST_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            double m_mark = 1.0 + mc_ev * m_cf;
+            double sc_wc = wc_combo_m * cr_wc_burg * cr_wc_rf2 * 1.0 * bm_ev * m_mark;
+            resolve_ev(
+                idx_e, cf_tbl, 0, en_e, ph_e, hit_e, en_u, ph_u, hit_u,
+                sc_wc, p_e, hc_ev, hc_eff, hc_base_ev, ow_phys_m, shock_m_ev,
+                1.0, hc_eff, 1, 1, 0, 0,
+                cold_leech ? HK_WC_ST_E : -1, cold_leech ? HK_WC_ST_U : -1,
+                def_llm, def_mlm, ev_dmg, ev_dmg_st
+            );
+            aggravate_active_bleeds(hc_eff);
+            maybe_inflict_bleed(ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * sc_wc, in->bleed_chance_frac_ws2 * hc_eff, 1.0);
+            if (in->phase_mode == 0 && n_releases < in->releases_cap && in->rel_t && in->rel_swing && in->rel_dmg) {
+                in->rel_t[n_releases] = ev_t;
+                in->rel_swing[n_releases] = cr_wc_swing;
+                in->rel_dmg[n_releases] = ev_dmg;
+                ++n_releases;
+            }
+            wc_tot += ev_dmg;
+        } else if (ev_k == EK_WC_SAND_EMP || ev_k == EK_WC_SAND_UN) {
+            done_slot = 0;
+            double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_WC_SN_E, p_bl, ti_frac, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_WC_SN_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            double m_mark = ev_v + mc_ev * m_cf;
+            double per_hit_m = wc_combo_m * cr_wc_burg * cr_wc_rf2 * bm_ev * (m_mark / std::max(1e-9, ev_v));
+            resolve_ev(
+                idx_e, cf_tbl, 0, en_e, ph_e, hit_e, en_u, ph_u, hit_u,
+                per_hit_m, p_e, hc_ev, hc_eff, hc_base_ev, ow_phys_m, shock_m_ev,
+                ev_v, hc_eff, 1, 0, 0, 1,
+                -1, -1, def_llm, def_mlm, ev_dmg, ev_dmg_st
+            );
+            aggravate_active_bleeds(ev_v * hc_eff);
+            maybe_inflict_bleed(ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * wc_combo_m * cr_wc_burg * bm_ev, in->bleed_chance_frac_ws2 * ev_v * hc_eff, 1.0);
+            wc_tot += ev_dmg;
+        } else if (ev_k == EK_CYC_HIT) {
+            done_slot = 2;
+            bool is_cyc_el = (in->has_bereks_grip != 0) || in_bc_ground(ev_t);
+            if (is_cyc_el) ++cyc_el_hits_pass;
+            ++cyc_tot_hits_pass;
+            int ke = is_cyc_el ? HK_CYC_E_EL : HK_CYC_E;
+            int ku = is_cyc_el ? HK_CYC_U_EL : HK_CYC_U;
+            double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, ke, p_bl, ti_frac, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, ku, p_bl, ti_frac, en_u, ph_u, hit_u);
+            double el_c = std::max(0.0, ev_t - cr_t_cyc_start);
+            double c_ac_m = (cr_cyc_ac && el_c <= 1.0 + 1e-9) ? 1.50 : 1.0;
+            double c_mb = ((in->cyc_has_mom && el_c >= in->t_2m) ? 1.40 : 1.0)
+                        * (in->cyc_has_burg ? (1.0 + std::min(0.40, 0.20 * el_c)) : 1.0)
+                        * cr_cyc_rf2
+                        * c_ac_m;
+            double m_mark = 1.0 + mc_ev * m_cf_w1;
+            double sc_cyc = c_mb * bm_ev * m_mark;
+            resolve_ev(
+                idx_e, cf_tbl, 2, en_e, ph_e, hit_e, en_u, ph_u, hit_u,
+                sc_cyc, p_e, hc_ev, hc_eff, hc_base_ev, ow_phys_m, shock_m_ev,
+                1.0, hc_eff, 1, 0, 0, 0,
+                cold_leech ? ke : -1, cold_leech ? ku : -1,
+                in->mh_ll_ratio, in->mh_ml_ratio, ev_dmg, ev_dmg_st
+            );
+            if (in->is_dw) {
+                double lp_mh = track_leech_pass ? in->ev_leech_phys[idx_e] : 0.0;
+                double ll_mh = track_life_leech ? in->ev_leech_life[idx_e] : 0.0;
+                double lm_mh = track_mana_leech ? in->ev_leech_mana[idx_e] : 0.0;
+                int keo = is_cyc_el ? HK_CYC_E_EL_OH : HK_CYC_E_OH;
+                int kuo = is_cyc_el ? HK_CYC_U_EL_OH : HK_CYC_U_OH;
+                double en_eo, ph_eo, hit_eo, en_uo, ph_uo, hit_uo;
+                interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, keo, p_bl, ti_frac, en_eo, ph_eo, hit_eo);
+                interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, kuo, p_bl, ti_frac, en_uo, ph_uo, hit_uo);
+                double ev_dmg_oh = 0.0, ev_dmg_st_oh = 0.0;
+                resolve_ev(
+                    idx_e, cf_tbl, 2, en_eo, ph_eo, hit_eo, en_uo, ph_uo, hit_uo,
+                    sc_cyc, p_e, hc_ev, hc_eff, hc_base_ev, ow_phys_m, shock_m_ev,
+                    1.0, hc_eff, 1, 0, 0, 0,
+                    cold_leech ? keo : -1, cold_leech ? kuo : -1,
+                    in->oh_ll_ratio, in->oh_ml_ratio, ev_dmg_oh, ev_dmg_st_oh
+                );
+                ev_dmg += ev_dmg_oh;
+                ev_dmg_st += ev_dmg_st_oh;
+                if (track_leech_pass) {
+                    in->ev_leech_phys[idx_e] += lp_mh;
+                    if (track_life_leech) in->ev_leech_life[idx_e] += ll_mh;
+                    if (track_mana_leech) in->ev_leech_mana[idx_e] += lm_mh;
+                }
+            }
+            if (is_cyc_el && !disable_shock) {
+                shock_until_t = std::max(shock_until_t, ev_t + 8.0);
+            }
+            aggravate_active_bleeds(hc_eff);
+            maybe_inflict_bleed(ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * c_mb * bm_ev, in->bleed_chance_frac_ws1 * hc_eff, 1.0);
+        } else if (ev_k == EK_BC_HIT) {
+            double en_b, ph_b, hit_b;
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_BC_U, p_bl, ti_frac, en_b, ph_b, hit_b);
+            double tot_bc_, dummy_p;
+            resolve_hit_with_armour(en_b, ph_b, hit_b, bm_ev, hc_ev, ow_phys_m, shock_m_ev, tot_bc_, dummy_p);
+            ev_dmg = tot_bc_;
+            ev_dmg_st = tot_bc_;
+            sec_tot += ev_dmg;
+        } else if (ev_k == EK_CYC_WAVE) {
+            done_slot = 2;
+            bool is_bw_el = (in->has_bereks_grip != 0) || in_bc_ground(ev_t);
+            double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, is_bw_el ? HK_BW_E_EL : HK_BW_E, p_bl, ti_frac, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, is_bw_el ? HK_BW_U_EL : HK_BW_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            double el_c = std::max(0.0, ev_t - cr_t_cyc_start);
+            double c_mb = ((in->cyc_has_mom && el_c >= in->t_2m) ? 1.40 : 1.0)
+                        * (in->cyc_has_burg ? (1.0 + std::min(0.40, 0.20 * el_c)) : 1.0)
+                        * cr_cyc_rf2;
+            double m_mark = ev_v + mc_ev * m_cf_w1;
+            double per_hit_m = c_mb * bm_ev * (m_mark / std::max(1e-9, ev_v));
+            resolve_ev(
+                idx_e, cf_tbl, 2, en_e, ph_e, hit_e, en_u, ph_u, hit_u,
+                per_hit_m, p_e, hc_ev, hc_eff, hc_base_ev, ow_phys_m, shock_m_ev,
+                ev_v, 0.65 * hc_eff, 1, 0, 0, 1,
+                -1, -1, def_llm, def_mlm, ev_dmg, ev_dmg_st
+            );
+            aggravate_active_bleeds(ev_v * hc_eff);
+            maybe_inflict_bleed(ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * c_mb * bm_ev, ev_v * hc_eff, 1.0);
+            sec_tot += ev_dmg;
+        } else if (ev_k == EK_SS_HIT) {
+            done_slot = 3;
+            double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_SS_E, p_bl, ti_frac, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_SS_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            double m_mark = 1.0 + mc_ev * m_cf;
+            double sc_ss = bm_ev * m_mark;
+            resolve_ev(
+                idx_e, cf_tbl, 3, en_e, ph_e, hit_e, en_u, ph_u, hit_u,
+                sc_ss, p_e, hc_ev, hc_eff, hc_base_ev, ow_phys_m, shock_m_ev,
+                1.0, hc_eff, 1, 1, 0, 0,
+                cold_leech ? HK_WC_ST_E : -1, cold_leech ? HK_WC_ST_U : -1,
+                def_llm, def_mlm, ev_dmg, ev_dmg_st
+            );
+            aggravate_active_bleeds(hc_eff);
+            maybe_inflict_bleed(ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * bm_ev, in->bleed_chance_frac_ws2 * hc_eff, 1.0);
+            sec_tot += ev_dmg;
+        } else if (ev_k == EK_SS_DISK) {
+            done_slot = 3;
+            double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_SSD_E, p_bl, ti_frac, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_SSD_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            double m_mark = ev_v + mc_ev * m_cf;
+            double per_hit_m = bm_ev * (m_mark / std::max(1e-9, ev_v));
+            resolve_ev(
+                idx_e, cf_tbl, 3, en_e, ph_e, hit_e, en_u, ph_u, hit_u,
+                per_hit_m, p_e, hc_ev, hc_eff, hc_base_ev, ow_phys_m, shock_m_ev,
+                ev_v, hc_eff, 1, 0, 0, 1,
+                -1, -1, def_llm, def_mlm, ev_dmg, ev_dmg_st
+            );
+            aggravate_active_bleeds(ev_v * hc_eff);
+            maybe_inflict_bleed(ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * bm_ev, in->bleed_chance_frac_ws2 * ev_v * hc_eff, 1.0);
+            sec_tot += ev_dmg;
+        } else if (ev_k == EK_BB_HIT) {
+            done_slot = 1;
+            double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_BBS_E, p_bl, ti_frac, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_BBS_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            double m_mark = ev_v + mc_ev * m_cf;
+            double per_hit_m = bm_ev * (m_mark / std::max(1e-9, ev_v));
+            resolve_ev(
+                idx_e, cf_tbl, 1, en_e, ph_e, hit_e, en_u, ph_u, hit_u,
+                per_hit_m, p_e, hc_ev, hc_eff, hc_base_ev, ow_phys_m, shock_m_ev,
+                ev_v, hc_eff, 1, 1, 1, 0,
+                -1, -1, def_llm, def_mlm, ev_dmg, ev_dmg_st
+            );
+            aggravate_active_bleeds(ev_v * hc_eff);
+            maybe_inflict_bleed(ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * bm_ev, in->bleed_chance_frac_ws2 * ev_v * hc_eff, in->bb_20q_bleed_more);
+            sec_tot += ev_dmg;
+        } else if (ev_k == EK_BB_EXPL) {
+            done_slot = 1;
+            double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_BBE_E, p_bl, ti_frac, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_BBE_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            double m_mark = ev_v + mc_ev * m_cf;
+            double per_hit_m = bm_ev * (m_mark / std::max(1e-9, ev_v));
+            resolve_ev(
+                idx_e, cf_tbl, 1, en_e, ph_e, hit_e, en_u, ph_u, hit_u,
+                per_hit_m, p_e, hc_ev, hc_eff, hc_base_ev, ow_phys_m, shock_m_ev,
+                ev_v, hc_eff, 1, 1, 1, 0,
+                -1, -1, def_llm, def_mlm, ev_dmg, ev_dmg_st
+            );
+            aggravate_active_bleeds(ev_v * hc_eff);
+            maybe_inflict_bleed(ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * bm_ev, ev_v * hc_eff, in->bb_20q_bleed_more);
+            sec_tot += ev_dmg;
+        } else if (ev_k == EK_SB_HIT) {
+            done_slot = 4;
+            double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_SB_E, p_bl, ti_frac, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_SB_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            double m_mark = 1.0 + mc_ev * m_cf;
+            double sb_rf2_m = (ev_v > 0.5) ? ev_v : 1.0;
+            double sc_sb = bm_ev * m_mark * sb_rf2_m;
+            resolve_ev(
+                idx_e, cf_tbl, 4, en_e, ph_e, hit_e, en_u, ph_u, hit_u,
+                sc_sb, p_e, hc_ev, hc_eff, hc_base_ev, ow_phys_m, shock_m_ev,
+                1.0, hc_eff, 1, 1, 0, 0,
+                cold_leech ? HK_WC_ST_E : -1, cold_leech ? HK_WC_ST_U : -1,
+                def_llm, def_mlm, ev_dmg, ev_dmg_st
+            );
+            aggravate_active_bleeds(hc_eff);
+            maybe_inflict_bleed(ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * sc_sb, in->bleed_chance_frac_ws2 * hc_eff, 1.0);
+            sb_tot += ev_dmg;
+            sec_tot += ev_dmg;
+        }
+
+        if (any_impale && (!use_imp_cache || !use_imp_s_cache) && done_slot >= 0 && in->ev_is_last_cid[idx_e]) {
+            int clr_st = -1;
+            if (done_slot == 2) {
+                clr_st = 0;
+            } else if (done_slot == 0) {
+                clr_st = (ev_ci & 1) ? 2 : 1;
+            }
+            if (!use_imp_cache) impale_tracker_finish_cast(in->imp_f, done_slot, clr_st);
+            if (!use_imp_s_cache) impale_tracker_finish_cast(in->imp_s, done_slot, clr_st);
+        }
+
+        cum_d += ev_dmg;
+        cum_ds += ev_dmg_st;
+        if (ttk_v < 0.0 && cum_d >= in->boss_eff_hp) {
+            ttk_v = ev_t;
+        }
+    }
+
+    advance_bleed_to(in->tot_sched_t);
+    if (!mid_rec) {
+        cum_d_mid = 0.5 * cum_d;
+        cum_ds_mid = 0.5 * cum_ds;
+    }
+
+    double imp_f_prob_sum = 1.0;
+    if (any_impale && !use_imp_cache && in->imp_f) {
+        auto* tf = static_cast<Tracker*>(in->imp_f);
+        imp_f_prob_sum = float_sum(
+            tf->states.entries.begin(), tf->states.entries.end(),
+            [](const auto& kv) { return kv.second; },
+            tf->pool->compensated_sum
+        );
+    }
+
+    out->imp_dmg_f = imp_dmg_f;
+    out->imp_dmg_s = imp_dmg_s;
+    out->cum_d = cum_d;
+    out->cum_ds = cum_ds;
+    out->tail_d = std::max(1.0, (cum_d - cum_d_mid) / std::max(0.01, in->tot_sched_t - t_mid_s));
+    out->tail_ds = std::max(1.0, (cum_ds - cum_ds_mid) / std::max(0.01, in->tot_sched_t - t_mid_s));
+    out->ttk_v = ttk_v;
+    out->wc_tot = wc_tot;
+    out->sec_tot = sec_tot;
+    out->sb_tot = sb_tot;
+    out->bleed_dps = bleed_dmg_tot / std::max(0.01, in->tot_sched_t);
+    out->imp_f_prob_sum = imp_f_prob_sum;
+    out->shock_ev_hit_cnt = shock_ev_hit_cnt;
+    out->shock_ev_tot_cnt = shock_ev_tot_cnt;
+    out->cyc_el_hits_pass = cyc_el_hits_pass;
+    out->cyc_tot_hits_pass = cyc_tot_hits_pass;
+    out->n_releases = n_releases;
+}
+
 }  // extern "C"
