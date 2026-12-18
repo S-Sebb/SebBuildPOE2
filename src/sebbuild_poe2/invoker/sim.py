@@ -10181,13 +10181,18 @@ def resolve_campaign_skill_bar_config(
     cl_name = "Clarity I" if eff_cl == 1 else ("Clarity II" if eff_cl == 2 else None)
     herald_sups_out: list[str] = []
     if eff_herald != "none":
-        h_name = {"ice": "Herald of Ice", "thunder": "Herald of Thunder", "ash": "Herald of Ash"}[eff_herald]
+        h_name = {
+            "ice": "Herald of Ice",
+            "thunder": "Herald of Thunder",
+            "ash": "Herald of Ash",
+            "blood": "Herald of Blood",
+        }[eff_herald]
         h_sups: list[str] = [mag_sup]
         reserve_for_cl = 1 if (cl_name and not clarity_attached) else 0
         h_cap = max(1, max_act_sups - reserve_for_cl)
         # Priority-1 `Herald_of_Ash.txt:54,58-59`: base deal no damage [1], unscalable Fire damage ignite only;
-        # do NOT link Elemental Focus (blocks Ignite!), Elemental Armament II, or Chaos Attunement on Ash.
-        if eff_herald != "ash":
+        # `Herald_of_Blood.txt`: Physical/Bleed explosion (not Elemental). Do NOT link Elemental supports on Ash or Blood.
+        if eff_herald not in ("ash", "blood"):
             if stage_num >= 2 and len(h_sups) < h_cap:
                 h_sups.append("Elemental Armament II")
             if eff_herald == "ice" and len(h_sups) < h_cap:
@@ -10203,11 +10208,12 @@ def resolve_campaign_skill_bar_config(
             clarity_attached = True
         herald_sups_out = list(h_sups)
         # Match builder.skill_level_cap: pure-Str/Dex Heralds kept at Lv4 (min level, 21 Str/Dex) during campaign
-        h_lv = 4 if eff_herald in ("ash", "thunder") else min(sa_lv, 15)
+        h_lv = 4 if eff_herald in ("ash", "thunder", "blood") else min(sa_lv, 15)
         _h_cond = {
             "ice": "Conditional Cold AoE on Frozen-enemy non-Herald Attack shatter (no gain if enemies die unfrozen)",
             "thunder": "Conditional Lightning bolts after Shocked-enemy Attack kill (no gain if enemies die unshocked)",
             "ash": "Conditional Fire Ignite on >=20% max-life Overkill by non-Herald Attack (no instant hit damage)",
+            "blood": "Conditional Physical AoE explosion on Bleeding-enemy kill (no gain if enemies die without Bleeding)",
         }[eff_herald]
         entries.append((h_name, h_sups, h_lv, f"<green>{{30 SPIRIT:}} {_h_cond}."))
     if eff_wd:

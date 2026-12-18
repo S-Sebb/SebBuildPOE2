@@ -231,19 +231,7 @@ def _maa_sig(tier: str, row: Mapping[str, Any], impale_states: int) -> str:
         "d": sorted(row.get("disconnected_nodes") or (), key=int),
         "tm": sorted((str(k), str(v)) for k, v in (row.get("travel_allocs") or {}).items()),
         "a": sorted(row.get("asc_nodes") or (), key=int),
-        "aid": str(
-            row.get("asc_id")
-            or (
-                "Duelist2"
-                if "39383" in (row.get("asc_nodes") or ())
-                or "36189" in (row.get("asc_nodes") or ())
-                or "7040" in (row.get("asc_nodes") or ())
-                or "52006" in (row.get("asc_nodes") or ())
-                or "60095" in (row.get("asc_nodes") or ())
-                or "39210" in (row.get("asc_nodes") or ())
-                else "Duelist1"
-            )
-        ),
+        "aid": maa_opt.v4.resolve_duelist_asc_meta(row.get("asc_nodes"), row)[0],
         "ap": str(row.get("asc_preset") or ""),
         "arch": str(row.get("arch_id") or ""),
         "gb": bool(row.get("giants_blood", (row.get("gear_spec") or {}).get("giants_blood", False))),
@@ -264,7 +252,7 @@ def _maa_sig(tier: str, row: Mapping[str, Any], impale_states: int) -> str:
         "gs": row.get("gear_spec") or {},
         "ss": row.get("searched_supports") or {},
         "es": extra_sups,
-        "hr": list(row.get("heralds") or ()),
+        "hr": list(maa_opt.resolve_replay_heralds(row)),
         "jw": (row.get("jewel_summary") or {}).get("jewels") or [],
         "ma": row.get("manual_actions") or {},
     }

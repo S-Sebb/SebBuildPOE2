@@ -2114,6 +2114,7 @@ def build_maa_whole_build_cost_ledger(
 
     verified_entries: list[dict] = []
     unknown_entries: list[dict] = []
+    unobtainable_uniques: list[str] = []
     verified_breakdown: dict[str, float] = {
         "uniques_and_variants_div": 0.0,
         "augments_div": 0.0,
@@ -2167,6 +2168,26 @@ def build_maa_whole_build_cost_ledger(
                 )
                 exact_roll_caveats.append(entry["roll_note"])
             verified_entries.append(entry)
+        elif it.rarity.upper() == "UNIQUE" and not v4.v2_mod.is_unique_obtainable(
+            it.name,
+            market_uniques={
+                k
+                for k, v in base_uniques.items()
+                if isinstance(v, dict) and v.get("price_div") is not None and int(v.get("listing_count", 0)) > 0
+            },
+        ):
+            unobtainable_uniques.append(it.name)
+            unknown_entries.append(
+                {
+                    "category": "unobtainable_unique",
+                    "slot": it.slot,
+                    "name": f"{it.name} ({it.base_name}, Unique)",
+                    "price_div": None,
+                    "price_source": "unobtainable_default",
+                    "unobtainable": True,
+                    "reason": "no market price in committed snapshot and no verified drop source",
+                }
+            )
         else:
             unknown_entries.append(
                 {
@@ -2399,8 +2420,10 @@ def build_maa_whole_build_cost_ledger(
     known_cap_div = MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t)
     headroom_div = round(target_div - combined_known_div, 2) if target_div is not None else None
     lineage_forbidden_in_tier = (t in ("early", "mid")) and bool(lineage_supports_used)
-    within_known_gate = (not lineage_forbidden_in_tier) and (
-        True if known_cap_div is None else (combined_known_div <= known_cap_div + 1e-9)
+    within_known_gate = (
+        (not lineage_forbidden_in_tier)
+        and (not unobtainable_uniques)
+        and (True if known_cap_div is None else (combined_known_div <= known_cap_div + 1e-9))
     )
 
     # Explicit PROVISIONAL per-slot buyer shopping ceilings strictly for remaining unpriced slots (rare gear + flasks/charms + unpriced augments).
@@ -2463,6 +2486,7 @@ def build_maa_whole_build_cost_ledger(
         "provisional_per_slot_shopping_ceilings_div": provisional_ceilings,
         "provisional_shopping_ceilings_total_div": provisional_ceilings_sum_div,
         "within_known_budget_gate": within_known_gate,
+        "unobtainable_uniques": unobtainable_uniques,
         "unpriced_component_count": len(unknown_entries),
         "verified_snapshot_items": verified_entries,
         "modeled_jewels": jewel_entries,
@@ -4417,6 +4441,7 @@ _MAA_ASC_PRESETS: dict[str, dict] = {
         "asc_name": "Knight",
         "asc_start": "39383",
         "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Infernal Cry", "Sniper's Mark"),
         "knight_standard": "kalguuran",
         "knight_crusade_mode": "boss_dmg",
         "lucky_phys": False,
@@ -4433,6 +4458,7 @@ _MAA_ASC_PRESETS: dict[str, dict] = {
         "asc_name": "Knight",
         "asc_start": "39383",
         "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Infernal Cry", "Sniper's Mark"),
         "knight_standard": "ezomyte",
         "knight_crusade_mode": "boss_dmg",
         "lucky_phys": False,
@@ -4449,6 +4475,7 @@ _MAA_ASC_PRESETS: dict[str, dict] = {
         "asc_name": "Knight",
         "asc_start": "39383",
         "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Infernal Cry", "Sniper's Mark"),
         "knight_standard": "karui",
         "knight_crusade_mode": "boss_dmg",
         "lucky_phys": False,
@@ -4465,6 +4492,7 @@ _MAA_ASC_PRESETS: dict[str, dict] = {
         "asc_name": "Knight",
         "asc_start": "39383",
         "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Infernal Cry", "Sniper's Mark"),
         "knight_standard": "vaal",
         "knight_crusade_mode": "boss_dmg",
         "lucky_phys": False,
@@ -4481,6 +4509,7 @@ _MAA_ASC_PRESETS: dict[str, dict] = {
         "asc_name": "Knight",
         "asc_start": "39383",
         "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "19198", "60095"),
+        "squire_skills": (),
         "knight_standard": "kalguuran",
         "knight_crusade_mode": "boss_dmg",
         "lucky_phys": False,
@@ -4762,15 +4791,18 @@ def _build_blueprint_for_arch(tier: str, cand: MaaArchCandidate) -> v4.V3Bluepri
         if cand.use_sandblast is not None
         else (cand.spirit_preset in ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2"))
     )
+    _arch_asc_nodes = list(ap["nodes"])
+    _arch_asc_id, _arch_asc_name, _, _arch_asc_start = v4.resolve_duelist_asc_meta(_arch_asc_nodes, ap)
     return dataclasses.replace(
         base_bp,
-        asc_id=str(ap.get("asc_id", "Duelist1")),
-        asc_name=str(ap.get("asc_name", "Master at Arms")),
-        asc_start=str(ap.get("asc_start", "62386")),
+        asc_id=_arch_asc_id,
+        asc_name=_arch_asc_name,
+        asc_start=_arch_asc_start,
+        extra_passive_pts=v4.compute_asc_extra_passive_pts(_arch_asc_nodes, _arch_asc_id),
         weapon_mode=eff_wmode,
         giants_blood=eff_gb,
         armor_mode=armor_mode,
-        asc_nodes=list(ap["nodes"]),
+        asc_nodes=_arch_asc_nodes,
         use_bloodied_blade=bool(cand.use_bloodied_blade),
         use_sand_scour=bool(cand.use_sand_scour),
         use_smark=bool(cand.use_smark),
@@ -4787,6 +4819,7 @@ def _build_blueprint_for_arch(tier: str, cand: MaaArchCandidate) -> v4.V3Bluepri
         formative_years=str(ap["formative_years"]),
         knight_standard=str(ap.get("knight_standard", "none")),
         knight_crusade_mode=str(ap.get("knight_crusade_mode", "boss_dmg")),
+        squire_skills=tuple(ap.get("squire_skills") or ()),
         spirit_preset=cand.spirit_preset,
         heralds=eff_heralds,
         wc_supports=wc_init,
@@ -6255,27 +6288,6 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                 _gb_sp,
             ),
         ]
-        if t == "chase":
-            _gb_entries.append(
-                (
-                    "chase_gb_dw2h_echo_of_kalandra",
-                    "gb_dw2h_echo",
-                    GS(
-                        helm_mode="rare_crit",
-                        body_mode="cloak_of_flame",
-                        amulet_mode="hinekora",
-                        belt_mode="mageblood_crit_res",
-                        sword_base="Echo of Kalandra",
-                        sword_suffixes="infamy_ruin",
-                        weapon_runes="iron_iron",
-                        sustain_mode=_gb_sustain,
-                        giants_blood=True,
-                        offhand_mode="rare_2h",
-                    ),
-                    "malice_pinpoint_karui_bs",
-                    _gb_sp,
-                )
-            )
         for _aid, _fam, _gs, _ap, _sp in _gb_entries:
             cands.append(
                 MaaArchCandidate(
@@ -9614,6 +9626,13 @@ def _tier_cache_path(cache_dir: Path, tier: str, fingerprint: str) -> Path:
 _TIER_ITEMS_CACHE: dict[tuple, tuple] = {}
 
 
+def resolve_replay_heralds(payload: Mapping[str, object]) -> tuple[str, ...]:
+    """Normalize `heralds` using the exact replay default (`('Herald of Blood',)` when absent/`None`; preserves `[]`)."""
+    if "heralds" in payload and payload["heralds"] is not None:
+        return tuple(str(h) for h in payload["heralds"])
+    return ("Herald of Blood",)
+
+
 def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_states: int = 160):
     from sebbuild_poe2.maa_sword import builder as B
 
@@ -9646,12 +9665,8 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_s
         "armour_bp_passive" if sustain_m == "passive_bm" else ("armour_mana" if sustain_m == "mana" else "armour_bp")
     )
     asc_n = list(payload.get("asc_nodes") or _MAA_ASC_FULL_12)
-    _is_knight_rep = str(payload.get("asc_id") or "") == "Duelist2" or any(
-        nid in ("39383", "36189", "7040", "52006", "60095", "39210", "52121") for nid in asc_n
-    )
-    _rep_asc_id = "Duelist2" if _is_knight_rep else "Duelist1"
-    _rep_asc_name = "Knight" if _is_knight_rep else "Master at Arms"
-    _rep_asc_start = "39383" if _is_knight_rep else "62386"
+    _rep_asc_id, _rep_asc_name, _, _rep_asc_start = v4.resolve_duelist_asc_meta(asc_n, payload)
+    _is_knight_rep = _rep_asc_id == "Duelist2"
     _rep_gb = bool(payload.get("giants_blood", gs_d.get("giants_blood", False)))
     _rep_om = str(gs_d.get("offhand_mode") or "none").strip().lower()
     _rep_wmode = str(
@@ -9661,15 +9676,21 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_s
         )
     )
     _rep_lav = bool(payload.get("use_laviangas", gs_d.get("use_laviangas", False)))
-    _rep_heralds = (
-        tuple(payload["heralds"]) if ("heralds" in payload and payload["heralds"] is not None) else ("Herald of Blood",)
-    )
+    _rep_heralds = resolve_replay_heralds(payload)
+    _rep_ap_key = str(payload.get("asc_preset") or "")
+    if "squire_skills" in payload and payload["squire_skills"] is not None:
+        _rep_squire_skills = tuple(str(s) for s in payload["squire_skills"])
+    elif _rep_ap_key in _MAA_ASC_PRESETS:
+        _rep_squire_skills = tuple(_MAA_ASC_PRESETS[_rep_ap_key].get("squire_skills") or ())
+    else:
+        _rep_squire_skills = ()
     sp_pre = str(payload.get("spirit_preset") or "")
     bp_rep = dataclasses.replace(
         bp0,
         asc_id=_rep_asc_id,
         asc_name=_rep_asc_name,
         asc_start=_rep_asc_start,
+        extra_passive_pts=v4.compute_asc_extra_passive_pts(asc_n, _rep_asc_id),
         weapon_mode=_rep_wmode,
         giants_blood=_rep_gb,
         armor_mode=amode,
@@ -9684,6 +9705,7 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_s
         formative_years=str(payload.get("formative_years") or ("none" if _is_knight_rep else "pit_fighter")),
         knight_standard=str(payload.get("knight_standard") or "none"),
         knight_crusade_mode=str(payload.get("knight_crusade_mode") or "boss_dmg"),
+        squire_skills=_rep_squire_skills,
         spirit_preset=sp_pre or None,
         heralds=_rep_heralds,
         use_laviangas=_rep_lav,

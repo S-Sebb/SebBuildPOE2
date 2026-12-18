@@ -801,54 +801,6 @@ def _dedupe_weapon_augments(
     return out
 
 
-def make_echo_of_kalandra(tier: str = "chase", *, slot: str = "Weapon2") -> v2.LiteralItem:
-    """PoE2 1.0.0c `Echo of Kalandra` (`Primordial Blade`, Lv90, Main Hand only, Chase; `Two_Hand_Swords.txt`)."""
-    t = tier.strip().lower()
-    if slot not in ("Weapon1", "Weapon2"):
-        raise ValueError(f"Echo of Kalandra can only be wielded in the Main Hand (got slot={slot!r})")
-    if t != "chase":
-        raise ValueError(f"Echo of Kalandra requires Lv90 and is Chase-only (got tier={tier!r})")
-    phys_pct, sword_lv, all_attr = 180, 8, 12
-    errs = rp.validate_unique_rolls(
-        "Echo of Kalandra",
-        (
-            rp.UniqueRoll("inc_phys", float(phys_pct), 150.0, 200.0),
-            rp.UniqueRoll("sword_gem_lv", float(sword_lv), 5.0, 10.0),
-            rp.UniqueRoll("all_attr", float(all_attr), 10.0, 15.0),
-        ),
-        t,
-    )
-    if errs:
-        raise ValueError("; ".join(errs))
-    it = v2.build_unique(
-        slot,
-        "Echo of Kalandra",
-        "Primordial Blade",
-        90,
-        [
-            "Grants Skill: Level 20 Reflection",
-            "Bejewelled",
-            f"{phys_pct}% increased Physical Damage",
-            "Gain 10% of Physical Damage as Extra Fire Damage per Ruby Socketed",
-            "Gain 10% of Physical Damage as Extra Lightning Damage per Emerald Socketed",
-            "Gain 10% of Physical Damage as Extra Cold Damage per Sapphire Socketed",
-            "Gain 10% of Physical Damage as each Damage Types per Diamond Socketed",
-            "12% increased Rarity of Items found",
-            "15% increased Attack Speed",
-            f"+{sword_lv} to Level of all Sword Skill Gems",
-            f"+{all_attr} to all Attributes",
-            "Can only be wielded in the Main Hand",
-        ],
-        augments=["Perfect Iron Rune (Weapon)", "Perfect Iron Rune (Weapon)"],
-        quality=20,
-        req_lv_override=90,
-    )
-    it.computed_global["sword_gem_lv"] = float(sword_lv)
-    it.computed_global["echo_of_kalandra"] = 1.0
-    it.computed_global["main_hand_only"] = 1.0
-    return it
-
-
 def make_sable_edge(
     tier: str,
     *,
@@ -900,16 +852,16 @@ def make_sable_edge(
 
 
 def make_redblade_banner(tier: str, *, slot: str = "Offhand2") -> v2.LiteralItem:
-    """PoE2 1.0.0c `Redblade Banner` (`Heraldric Tower Shield`; `Redblade_Banner.txt`)."""
+    """PoE2 1.0.0c `Redblade Banner` (`Heraldric Tower Shield`; live `poe2db.tw/us/Redblade_Banner`: 20-30% block, 80-120% AR)."""
     t = tier.strip().lower()
-    blk_pct = {"early": 12, "mid": 12, "late": 13, "chase": 14}[t]
+    blk_pct = {"early": 23, "mid": 24, "late": 25, "chase": 27}[t]
     ar_pct = {"early": 95, "mid": 100, "late": 105, "chase": 110}[t]
     str_val = {"early": 23, "mid": 24, "late": 25, "chase": 27}[t]
     stun_val = {"early": 120, "mid": 125, "late": 130, "chase": 135}[t]
     errs = rp.validate_unique_rolls(
         "Redblade Banner",
         (
-            rp.UniqueRoll("inc_block", float(blk_pct), 10.0, 15.0),
+            rp.UniqueRoll("inc_block", float(blk_pct), 20.0, 30.0),
             rp.UniqueRoll("inc_armour", float(ar_pct), 80.0, 120.0),
             rp.UniqueRoll("str", float(str_val), 20.0, 30.0),
             rp.UniqueRoll("stun_threshold", float(stun_val), 100.0, 150.0),
@@ -980,8 +932,8 @@ def make_2h_sword_for_spec(
     """Build a PoE2DB-validated, `core.roll_policy`-compliant 2H Sword (rare or unique) for any verified base."""
     t = tier.strip().lower()
     char_lv = mech.TIER_LEVELS[t.capitalize()]
-    if base_name == "Echo of Kalandra":
-        return make_echo_of_kalandra(t, slot=slot)
+    if base_name in v2.UNOBTAINABLE_UNIQUES:
+        raise ValueError(f"{base_name!r} is unobtainable (no market price and no verified drop source).")
     if base_name == "Agnar":
         it = v3it.make_agnar(t, char_lv, slot=slot)
         deduped = _dedupe_weapon_augments(list(it.augments or ()), t, used_limited_augments)
@@ -991,11 +943,7 @@ def make_2h_sword_for_spec(
     if base_name == "Sable Edge":
         return make_sable_edge(t, slot=slot, used_limited=used_limited_augments)
     if base_name == "Oro's Sacrifice":
-        it = v3it.make_oros_sacrifice(t, slot=slot)
-        deduped = _dedupe_weapon_augments(list(it.augments or ()), t, used_limited_augments)
-        if deduped != list(it.augments or ()):
-            it = v3it.make_oros_sacrifice(t, slot=slot, augments=deduped)
-        return it
+        return v3it.make_oros_sacrifice(t, slot=slot, augments=[])
     if suffix_preset.startswith("craft_"):
         craft = physical_sword_crafts(t)[suffix_preset]
         prefixes, s_melee, s_pair = craft[:3], craft[3], craft[4:]
@@ -1131,12 +1079,12 @@ def build_maa_architecture_items(
                     oh_base = "Sable Edge"
                 elif om == "oro":
                     oh_base = "Oro's Sacrifice"
-                elif om == "rare_2h" or spec.sword_base == "Echo of Kalandra":
+                elif om == "rare_2h":
                     oh_base = "Greatsword"
                 else:
                     oh_base = spec.sword_base
-            if oh_base == "Echo of Kalandra":
-                raise ValueError("Echo of Kalandra can only be wielded in the Main Hand (illegal in Offhand2)")
+            if oh_base in v2.UNOBTAINABLE_UNIQUES:
+                raise ValueError(f"{oh_base!r} is unobtainable (no market price and no verified drop source).")
             by_slot["Offhand2"] = make_2h_sword_for_spec(
                 t,
                 oh_base,
@@ -1705,4 +1653,7 @@ def build_maa_architecture_items(
         "Ring2",
         "Belt1",
     ]
+    for it in by_slot.values():
+        if it.rarity.upper() == "UNIQUE":
+            v2.assert_unique_obtainable(it.name)
     return [by_slot[sl] for sl in ordered_slots if sl in by_slot]

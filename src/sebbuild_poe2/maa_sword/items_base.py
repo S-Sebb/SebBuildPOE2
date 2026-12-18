@@ -6,9 +6,12 @@ eliminating duplicated mod-table loaders, line parsers, local/global finalizers,
 
 from __future__ import annotations
 
+import functools
+import json
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
+from pathlib import Path
 
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import paths as _P
@@ -134,6 +137,7 @@ BASES: dict[str, BaseItemDef] = {
         phys_max=101.0,
         base_crit=5.0,
         base_aps=1.25,
+        implicit_lines=("Bejewelled",),
     ),
     "Montante": BaseItemDef(
         "Montante",
@@ -259,19 +263,6 @@ BASES: dict[str, BaseItemDef] = {
         implicit_lines=("Leeches 17% of Physical Damage as Life",),
         implicit_effects={"phys_life_leech": 17.0},
     ),
-    "Primordial Blade": BaseItemDef(
-        "Primordial Blade",
-        "Two Hand Swords",
-        90,
-        84,
-        84,
-        0,
-        phys_min=64.0,
-        phys_max=119.0,
-        base_crit=7.0,
-        base_aps=1.25,
-        implicit_lines=("Bejewelled",),
-    ),
     "Runemastered Vampiric Longsword": BaseItemDef(
         "Runemastered Vampiric Longsword",
         "Two Hand Swords",
@@ -286,7 +277,8 @@ BASES: dict[str, BaseItemDef] = {
         implicit_lines=("Leeches 10% of Physical Damage as Life",),
         implicit_effects={"phys_life_leech": 10.0, "base_cold_min": 91.0, "base_cold_max": 152.0},
     ),
-    # Verified Priority-1 PoE2 1.0.0c Tower Shield base (`Redblade_Banner.txt`: 239-293 AR at 80-120% inc AR & 20Q -> 111 base AR)
+    # Verified Priority-1 live poe2db.tw PoE2 1.0.0c Tower Shield base (`Heraldric_Tower_Shield` & `Redblade_Banner`:
+    # 111 base AR, 26% base block; 80-120% inc AR at 20Q -> 239-293 AR, 20-30% inc block)
     "Heraldric Tower Shield": BaseItemDef(
         "Heraldric Tower Shield",
         "Shields",
@@ -628,8 +620,8 @@ def _parse_single_line_into_effects(
     if s.startswith("Hits with this Weapon Penetrate 50% Cold Resistance against Frozen"):
         glob["cold_pen_frozen"] = 50.0
         return
-    if s.startswith("Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame"):
-        glob["sacrificial_flame_extra_fire"] = 36.0
+    if m := re.fullmatch(r"Gain (\d+(?:\.\d+)?)% of Damage as Extra Fire Damage per Sacrificial Flame", s):
+        glob["oro_extra_fire_per_flame"] = float(m.group(1))
         return
     if s.startswith("Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame"):
         glob["oro_frenzy_per_s"] = 1.0
@@ -678,15 +670,6 @@ def _parse_single_line_into_effects(
         return
     if s == "Can only be wielded in the Main Hand":
         glob["main_hand_only"] = 1.0
-        return
-    if s == "Gain 10% of Physical Damage as Extra Fire Damage per Ruby Socketed":
-        glob["echo_of_kalandra"] = 1.0
-        return
-    if s in (
-        "Gain 10% of Physical Damage as Extra Lightning Damage per Emerald Socketed",
-        "Gain 10% of Physical Damage as Extra Cold Damage per Sapphire Socketed",
-        "Gain 10% of Physical Damage as each Damage Types per Diamond Socketed",
-    ):
         return
     if re.fullmatch(r"\d+% increased Rarity of Items found", s):
         return
@@ -750,6 +733,12 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
         _parse_single_line_into_effects(ln, is_weapon, is_armour, loc, glob)
     from sebbuild_poe2.core import validators as _val
 
+    is_bejewelled = any("bejewelled" in ln.strip().lower() for ln in (*base.implicit_lines, *item.all_explicit_lines()))
+    if is_bejewelled and item.augments:
+        raise ValueError(
+            f"{item.name} ({base.item_class}): Bejewelled items cannot gain Augment Sockets "
+            f"(`Bejewelled.txt:38`, `Keywords.txt:7156-7161`; got augments={item.augments!r})"
+        )
     max_sock_override = int(glob.get("augment_socket_override", 0.0))
     sock_caps = _val.get_augment_socket_caps(
         base.item_class,
@@ -1431,10 +1420,10 @@ def _augment_global_from_special_lines(active_items: Sequence[LiteralItem], glob
             ):
                 glob["overleech"] = 1.0
             if (
-                "cold_life_leech" not in it.computed_global
+                "cold_leech_enabled" not in it.computed_global
                 and ln_s == "Life Leech recovers based on your Cold damage as well as Physical damage"
             ):
-                glob["cold_life_leech"] = 1.0
+                glob["cold_leech_enabled"] = 1.0
             if "oro_extra_fire_per_flame" not in it.computed_global and (
                 m_oro := re.fullmatch(
                     r"Gain (\d+(?:\.\d+)?)% of Damage as Extra Fire Damage per Sacrificial Flame", ln_s
@@ -1443,16 +1432,101 @@ def _augment_global_from_special_lines(active_items: Sequence[LiteralItem], glob
                 glob["oro_extra_fire_per_flame"] = max(glob.get("oro_extra_fire_per_flame", 0.0), float(m_oro.group(1)))
             if "main_hand_only" not in it.computed_global and ln_s == "Can only be wielded in the Main Hand":
                 glob["main_hand_only"] = 1.0
-            if "echo_of_kalandra" not in it.computed_global and (
-                ln_s == "Gain 10% of Physical Damage as Extra Fire Damage per Ruby Socketed"
-            ):
-                glob["echo_of_kalandra"] = 1.0
             if "double_enemy_power" not in it.computed_global and ln_s == "Enemies in your Presence have double Power":
                 glob["double_enemy_power"] = 1.0
             if "max_block_pct" not in it.computed_global and (
                 m_mb := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to maximum Block chance", ln_s)
             ):
                 glob["max_block_pct"] = glob.get("max_block_pct", 0.0) + float(m_mb.group(1))
+
+
+# Obtainability rule: a unique with no market price and no verified drop source is unobtainable by default.
+UNOBTAINABLE_UNIQUES: frozenset[str] = frozenset({"Echo of Kalandra"})
+VERIFIED_DROP_SOURCE_UNIQUES: frozenset[str] = frozenset()
+
+_NON_STACKING_UNIQUE_GLOBAL_KEYS: frozenset[str] = frozenset(
+    {
+        "cannot_be_blinded",
+        "inevitable_attack_crits",
+        "blood_magic",
+        "soul_tether",
+        "life_regen_to_es",
+        "crit_ignores_ele_res",
+        "boss_life_reserved_pct",
+        "cold_leech_enabled",
+        "cold_pen_frozen",
+        "oro_extra_fire_per_flame",
+        "oro_frenzy_per_s",
+        "overleech",
+        "main_hand_only",
+        "double_enemy_power",
+    }
+)
+
+
+@functools.lru_cache(maxsize=1)
+def load_market_priced_uniques() -> frozenset[str]:
+    """Return unique item names with a positive market price and listing count in the committed snapshot."""
+    p = Path(_P.REPO_ROOT) / "data" / "poe2db_1.0" / "special_variant_market_2026-12-16.json"
+    if not p.exists():
+        p = Path(__file__).resolve().parents[3] / "data" / "poe2db_1.0" / "special_variant_market_2026-12-16.json"
+    if not p.exists():
+        return frozenset()
+    data = json.loads(p.read_text(encoding="utf-8"))
+    bu = data.get("base_uniques") or {}
+    return frozenset(
+        str(nm)
+        for nm, row in bu.items()
+        if isinstance(row, dict) and row.get("price_div") is not None and int(row.get("listing_count", 0)) > 0
+    )
+
+
+def is_unique_obtainable(
+    name: str,
+    *,
+    market_uniques: Collection[str] | None = None,
+    verified_drop_sources: Collection[str] = VERIFIED_DROP_SOURCE_UNIQUES,
+) -> bool:
+    """True iff `name` is not explicitly unobtainable and has a market price or a verified drop source."""
+    if name in UNOBTAINABLE_UNIQUES:
+        return False
+    if name in verified_drop_sources:
+        return True
+    eff_market = load_market_priced_uniques() if market_uniques is None else market_uniques
+    return name in eff_market
+
+
+def assert_unique_obtainable(
+    name: str,
+    *,
+    market_uniques: Collection[str] | None = None,
+    verified_drop_sources: Collection[str] = VERIFIED_DROP_SOURCE_UNIQUES,
+) -> None:
+    """Raise ValueError if `name` is unobtainable (no market price and no verified drop source)."""
+    if not is_unique_obtainable(name, market_uniques=market_uniques, verified_drop_sources=verified_drop_sources):
+        raise ValueError(
+            f"Unique item {name!r} is unobtainable by default (no market price in committed snapshot and no verified drop source)."
+        )
+
+
+def _normalize_dw_globals(
+    active_items: Sequence[LiteralItem],
+    active_weapons: Sequence[LiteralItem],
+    g_out: dict[str, float],
+) -> None:
+    """Prevent dual-wielding from double-counting boolean unique flags or weapon-local leech."""
+    for k in _NON_STACKING_UNIQUE_GLOBAL_KEYS:
+        if k in g_out:
+            max_v = max((float(it.computed_global.get(k, 0.0)) for it in active_items), default=0.0)
+            if max_v > 0.0:
+                g_out[k] = max_v
+    if len(active_weapons) > 1:
+        wep_slots = {w.slot for w in active_weapons}
+        n_w = float(len(active_weapons))
+        for lk in ("phys_life_leech", "phys_mana_leech"):
+            non_wep = sum(float(it.computed_global.get(lk, 0.0)) for it in active_items if it.slot not in wep_slots)
+            avg_wep = sum(float(w.computed_global.get(lk, 0.0)) for w in active_weapons) / n_w
+            g_out[lk] = round(non_wep + avg_wep, 4)
 
 
 def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_attr_red_pct: float = 0.0) -> dict:
@@ -1487,10 +1561,25 @@ def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_a
                     req_dex = max(req_dex, math.floor(it.req_dex * mult))
                     req_int = max(req_int, math.floor(it.req_int * mult))
         g_out = dict(agg.global_stats)
-        _augment_global_from_special_lines(items, g_out)
+        by_slot_m = {it.slot: it for it in items}
+        mh_m = by_slot_m.get("Weapon2") or by_slot_m.get("Weapon1")
+        oh_m = by_slot_m.get("Offhand2") if "Weapon2" in by_slot_m else by_slot_m.get("Offhand1")
+        inactive_m = {"Weapon1", "Offhand1"} if "Weapon2" in by_slot_m else set()
+        active_items_m = [it for it in items if it.slot not in inactive_m]
+        active_weps_m = [
+            w for w in (mh_m, oh_m) if w is not None and BASES[w.base_name].item_class in im.WEAPON_CLASSES
+        ]
+        _augment_global_from_special_lines(active_items_m, g_out)
+        _normalize_dw_globals(active_items_m, active_weps_m, g_out)
         return {
             "weapon_base": weapon.base_name,
             "is_dw": agg.is_dual_wield,
+            "mh_local": dict(mh_m.computed_local)
+            if (mh_m is not None and BASES[mh_m.base_name].item_class in im.WEAPON_CLASSES)
+            else {},
+            "oh_local": dict(oh_m.computed_local)
+            if (oh_m is not None and BASES[oh_m.base_name].item_class in im.WEAPON_CLASSES)
+            else {},
             "weapon_phys_min": agg.weapon_phys_min,
             "weapon_phys_max": agg.weapon_phys_max,
             "weapon_cold_min": agg.weapon_cold_min,
@@ -1583,10 +1672,17 @@ def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_a
             else:
                 glob[k] = glob.get(k, 0.0) + float(v)
     _augment_global_from_special_lines(active_items, glob)
+    _normalize_dw_globals(active_items, active_weapons, glob)
     weapon = active_weapons[0]
     return {
         "weapon_base": weapon.base_name,
         "is_dw": is_dw,
+        "mh_local": dict(mh.computed_local)
+        if (mh is not None and BASES[mh.base_name].item_class in im.WEAPON_CLASSES)
+        else {},
+        "oh_local": dict(oh.computed_local)
+        if (oh is not None and BASES[oh.base_name].item_class in im.WEAPON_CLASSES)
+        else {},
         "weapon_phys_min": round(_wavg("phys_min"), 1),
         "weapon_phys_max": round(_wavg("phys_max"), 1),
         "weapon_cold_min": round(_wavg("cold_min"), 1),
