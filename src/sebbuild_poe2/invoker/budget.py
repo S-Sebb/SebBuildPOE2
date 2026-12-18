@@ -125,6 +125,8 @@ _SPIRIT_RESERVATION_SKILLS = frozenset(
         "Attrition",
         "Cloak of Darkness",
         "Jagged Edge",
+        "Blink",
+        "Blasphemy",
     }
 )
 

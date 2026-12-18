@@ -2233,6 +2233,10 @@ def resolve_endgame_skill_bar_config(
     herald_supports: Sequence[str] | None = None,
     use_jagged_edge: bool = False,
     use_despair: bool = False,
+    use_blink: bool = False,
+    use_blasphemy_curse: bool = False,
+    blasphemy_curse: str | None = None,
+    blasphemy_quality: int = 20,
     chayula_skills: Sequence[str] = (),
     martial_skills: Sequence[str] = (),
     all_skill_quality_bonus: int = 0,
@@ -2503,6 +2507,19 @@ def resolve_endgame_skill_bar_config(
     if use_jagged_edge:
         # Jagged_Edge.txt: 30 Spirit, Persistent, Buff, Duration
         spirit_skills.append(sc.PersistentSpiritSkill("Jagged Edge", 30.0))
+    if use_blink:
+        # Blink.txt:12,16,157: 60 Spirit, 0 Mana, Must be active in both Weapon Sets.
+        spirit_skills.append(sc.PersistentSpiritSkill("Blink", 60.0))
+    eff_blasphemy_curse_skill: str | None = None
+    if use_blasphemy_curse:
+        _bc_norm = (blasphemy_curse or "").strip().lower()
+        eff_blasphemy_curse_skill = (
+            "Despair" if (_bc_norm in ("despair", "d") or (not _bc_norm and use_despair)) else "Elemental Weakness"
+        )
+        # Blasphemy.txt:73-78,85-91: 60 Spirit per socketed Curse; quality grants (0-10)% inc Reservation Efficiency at 20Q.
+        _blas_q_tot = max(0, min(30, int(blasphemy_quality))) + int(all_skill_quality_bonus)
+        _blas_res_eff = float(int(_blas_q_tot * 0.5))
+        spirit_skills.append(sc.PersistentSpiritSkill("Blasphemy", 60.0, inc_eff=_blas_res_eff))
 
     eff_clear_mode = (clear_skill_mode or "shadow_assault").strip().lower()
     if eff_clear_mode not in ("shadow_assault", "blade_of_night"):
@@ -2550,7 +2567,13 @@ def resolve_endgame_skill_bar_config(
         skill_entries.append(("Attrition", []))
     if use_jagged_edge:
         skill_entries.append(("Jagged Edge", []))
-    if use_despair:
+    if use_blink:
+        skill_entries.append(("Blink", []))
+    if use_blasphemy_curse and eff_blasphemy_curse_skill is not None:
+        # Emit Blasphemy and its socketed curse as separate entries (core.gem_meta validates entry.supports as Support Gems only).
+        skill_entries.append(("Blasphemy", []))
+        skill_entries.append((eff_blasphemy_curse_skill, []))
+    if use_despair and eff_blasphemy_curse_skill != "Despair":
         skill_entries.append(("Despair", []))
 
     return {
@@ -3907,6 +3930,74 @@ DESPAIR_LEVEL_TABLE: dict[int, tuple[float, float, float, int]] = {
     25: (230.0, 9.4, 0.53, 0),
 }
 
+# Priority-1 `Blink.txt:12-13,16,20,23,29-31,50-107`: 60 Spirit, 0 Mana, Must be active in both Weapon Sets.
+# Per-level `(req_level, req_int, base_cd_s, base_dist_m)`; Lv21 keeps Lv20 attr req (157 Int).
+# Quality (0-20Q): (0-10)% increased Cooldown Recovery Rate (+0.5%/Q), Teleports +(0-2.5) metres (+0.125m/Q).
+BLINK_LEVEL_TABLE: dict[int, tuple[int, int, float, float]] = {
+    8: (26, 48, 4.10, 4.3),
+    9: (31, 57, 4.05, 4.4),
+    10: (36, 65, 4.00, 4.4),
+    11: (41, 74, 3.95, 4.5),
+    12: (46, 82, 3.90, 4.5),
+    13: (52, 92, 3.85, 4.6),
+    14: (58, 103, 3.80, 4.6),
+    15: (64, 113, 3.75, 4.7),
+    16: (66, 116, 3.70, 4.7),
+    17: (72, 126, 3.65, 4.8),
+    18: (78, 137, 3.60, 4.8),
+    19: (84, 147, 3.55, 4.9),
+    20: (90, 157, 3.50, 4.9),
+    21: (90, 157, 3.45, 5.0),
+}
+
+# Priority-1 `Blasphemy.txt:73-78,85-114,134-206`: Reserves 60 Spirit per socketed Curse.
+# Supported Curses have `(41-47)% less Magnitudes` at Lv8-20 (40% at Lv21).
+# Quality (0-20Q): Buff `(0-10)% inc Reservation Efficiency` (+0.5%/Q); Curses `(0-20)% inc Magnitudes` (+1%/Q).
+BLASPHEMY_LESS_MAG_PCT: dict[int, int] = {
+    8: 47,
+    9: 46,
+    10: 46,
+    11: 45,
+    12: 45,
+    13: 44,
+    14: 44,
+    15: 43,
+    16: 43,
+    17: 42,
+    18: 42,
+    19: 41,
+    20: 41,
+    21: 40,
+    22: 40,
+    23: 39,
+    24: 39,
+    25: 38,
+}
+
+# Priority-1 `Elemental_Weakness.txt:169-310`: per-level
+# `(mana_cost, duration_s, ele_res_pen_frac, max_enemy_level)` where `max_enemy_level == 0` means uncapped.
+ELEMENTAL_WEAKNESS_LEVEL_TABLE: dict[int, tuple[float, float, float, int]] = {
+    7: (76.0, 8.2, 0.46, 39),
+    8: (82.0, 8.2, 0.47, 43),
+    9: (89.0, 8.4, 0.48, 47),
+    10: (96.0, 8.4, 0.49, 52),
+    11: (103.0, 8.4, 0.50, 56),
+    12: (110.0, 8.6, 0.51, 61),
+    13: (118.0, 8.6, 0.52, 66),
+    14: (126.0, 8.6, 0.53, 72),
+    15: (134.0, 8.8, 0.54, 74),
+    16: (142.0, 8.8, 0.55, 76),
+    17: (151.0, 8.8, 0.56, 78),
+    18: (160.0, 9.0, 0.57, 0),
+    19: (169.0, 9.0, 0.58, 0),
+    20: (178.0, 9.0, 0.59, 0),
+    21: (188.0, 9.2, 0.60, 0),
+    22: (198.0, 9.2, 0.61, 0),
+    23: (208.0, 9.2, 0.62, 0),
+    24: (219.0, 9.4, 0.63, 0),
+    25: (230.0, 9.4, 0.64, 0),
+}
+
 # Priority-1 `Herald_of_Chayula.txt:176-245`: per-level Decay inflicted by non-Herald Attack Hits.
 HERALD_OF_CHAYULA_DECAY_TABLE: dict[int, float] = {
     1: 4.0,
@@ -4340,6 +4431,12 @@ def eval_v7_build(
     use_jagged_edge: bool = False,
     use_rune_of_renown: bool | None = None,
     use_despair: bool = False,
+    use_blink: bool = False,
+    blink_level: int | None = None,
+    blink_quality: int = 20,
+    use_blasphemy_curse: bool = False,
+    blasphemy_curse: str | None = None,
+    blasphemy_quality: int = 20,
     lucid_flame: Literal["purple", "blue", "red"] = "purple",
     threads_of_chaos: Literal["none", "ignite", "freeze", "shock", "unravelling"] = "none",
     archon_quality: int = 20,
@@ -4786,6 +4883,18 @@ def eval_v7_build(
     if martial_hollow_resonance:
         martial_granted_skills.append("Hollow Resonance")
 
+    eff_blink_q_in = max(0, min(30, int(blink_quality)))
+    eff_blas_q_in = max(0, min(30, int(blasphemy_quality)))
+    eff_blas_curse: str | None = None
+    if use_blasphemy_curse:
+        _bc_raw = (blasphemy_curse or "").strip().lower()
+        if _bc_raw in ("despair", "elemental_weakness"):
+            eff_blas_curse = _bc_raw
+        elif not _bc_raw or _bc_raw == "auto":
+            eff_blas_curse = "despair" if (use_despair or eff_asc == "acolyte_of_chayula") else "elemental_weakness"
+        else:
+            return None
+
     def _eval_spirit_and_bar(cloak_on: bool, her_decl_on: bool, cl_tier: int) -> tuple[dict, sc.SpiritLedgerResult]:
         bar_cfg = resolve_endgame_skill_bar_config(
             tier,
@@ -4808,6 +4917,10 @@ def eval_v7_build(
             herald_supports=herald_supports_override,
             use_jagged_edge=use_jagged_edge,
             use_despair=use_despair,
+            use_blink=use_blink,
+            use_blasphemy_curse=use_blasphemy_curse,
+            blasphemy_curse=eff_blas_curse,
+            blasphemy_quality=eff_blas_q_in,
             chayula_skills=chayula_granted_skills,
             martial_skills=martial_granted_skills,
             all_skill_quality_bonus=int(g.get("fists_all_skill_qual", 0.0)),
@@ -4840,7 +4953,7 @@ def eval_v7_build(
     if (
         not sp_ledger.is_legal
         and (not explicit_spirit_cfg)
-        and (not use_grace or use_attrition or use_ele_conflux_buff)
+        and (not use_grace or use_attrition or use_ele_conflux_buff or use_blink or use_blasphemy_curse)
     ):
         for c_on, hd_on, cl_t in (
             (False, her_decl_active, eff_clarity_tier),
@@ -4874,6 +4987,23 @@ def eval_v7_build(
     hob_min_str = gm.GEM_DUAL_ATTR[4] if eff_herald_mode == "blood" else 0
     hob_min_dex = gm.GEM_DUAL_ATTR[4] if eff_herald_mode == "blood" else 0
     util_base_lv = min(gem_base_lv, int(utility_gem_lv_cap)) if utility_gem_lv_cap is not None else gem_base_lv
+    blink_req_int = 0
+    if use_blink:
+        if blink_level is not None:
+            _blv_req = max(8, min(21, int(blink_level)))
+            _b_req_lv, blink_req_int, _, _ = BLINK_LEVEL_TABLE[_blv_req]
+            if lv < _b_req_lv:
+                return None
+        else:
+            if lv < 26:
+                return None
+            blink_req_int = 48  # Blink Lv8 minimum requirement (`Blink.txt:54-56`)
+    blas_req_int = 0
+    if use_blasphemy_curse:
+        _min_c_lv = 31 if eff_blas_curse == "despair" else 26
+        if lv < _min_c_lv:
+            return None
+        blas_req_int = max(48, 57 if eff_blas_curse == "despair" else 41)
     req_s = max(
         gear["req_str"], sup_req_s, hoa_min_str, hob_min_str, gm.GEM_DUAL_ATTR[util_base_lv] if use_attrition else 0
     )
@@ -4883,6 +5013,8 @@ def eval_v7_build(
         gm.GEM_DUAL_ATTR[gem_base_lv],
         sup_req_i,
         gm.GEM_SINGLE_ATTR[util_base_lv] if use_ele_conflux_buff else 0,
+        blink_req_int,
+        blas_req_int,
     )
 
     base_s = v10.BASE_STR + int(agg["str"]) + int(g["str"])
@@ -5703,28 +5835,81 @@ def eval_v7_build(
     wither_stacks = min(10.0, _wither_rate_s * 4.0)
     wither_chaos_taken_mult = (1.0 + 0.05 * wither_stacks) if has_wither_disint else 1.0
 
+    # Blink travel skill (`Blink.txt:12-31,50-107`): 60 Spirit, 0 Mana, Must be active in both Weapon Sets.
+    blink_active_lv = 0
+    blink_cd_s: float | None = None
+    blink_dist_m: float | None = None
+    if use_blink:
+        if blink_level is not None:
+            blink_active_lv = max(8, min(21, int(blink_level)))
+            _b_rlv, _b_rint, _b_cd, _b_dist = BLINK_LEVEL_TABLE[blink_active_lv]
+            if lv < _b_rlv or tot_int < _b_rint:
+                return None
+        else:
+            blink_active_lv = gm.max_legal_gem_lv("Blink", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
+            if blink_active_lv <= 0:
+                return None
+            _, _, _b_cd, _b_dist = BLINK_LEVEL_TABLE[max(8, min(21, blink_active_lv))]
+        _b_q_tot = eff_blink_q_in + fists_qual_bonus
+        blink_cd_s = round(
+            mech.server_tick_cooldown(_b_cd / max(0.1, 1.0 + (agg["cdr_inc"] + _b_q_tot * 0.5) / 100.0)), 3
+        )
+        blink_dist_m = round(_b_dist + _b_q_tot * 0.125, 2)
+
+    # Blasphemy auto-curse aura (`Blasphemy.txt:73-114,134-206`): 60 Spirit per socketed Curse,
+    # 0 cast time / 0 mana cost, (41-47)% less Curse Magnitudes at Lv8-20, +(0-20)% inc Curse Magnitudes at 0-20Q.
+    blas_active_lv = 0
+    blas_less_mag_pct = 0
+    blas_mag_mult = 1.0
+    blas_inc_mag_pct = 0.0
+    if use_blasphemy_curse:
+        blas_active_lv = gm.max_legal_gem_lv("Blasphemy", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
+        if blas_active_lv <= 0:
+            return None
+        blas_less_mag_pct = BLASPHEMY_LESS_MAG_PCT[max(8, min(25, blas_active_lv))]
+        blas_mag_mult = 1.0 - blas_less_mag_pct / 100.0
+        blas_inc_mag_pct = float(eff_blas_q_in + fists_qual_bonus)
+
     # Despair curse (`Despair.txt:18,21-22,23,31-32,60-204`): 0.70s cast time, 1.5s application delay,
     # enemy-level cap (0 = uncapped), per-level mana/duration/Chaos res, (0-10)% inc Curse Magnitude at 0-20Q
     # (+0.5%/Q), and 50% less curse effect vs Lv82 Pinnacle bosses.
+    despair_via_blasphemy = bool(use_blasphemy_curse and eff_blas_curse == "despair")
+    use_despair_manual = bool(use_despair and not despair_via_blasphemy)
     despair_cost = 0.0
     despair_dur_s = 9.0
-    despair_cast_dt = 0.70 / max(0.2, 1.0 + (agg["skill_speed"] + agg["cast_speed"]) / 100.0)
+    despair_cast_dt = (
+        0.0 if despair_via_blasphemy else 0.70 / max(0.2, 1.0 + (agg["skill_speed"] + agg["cast_speed"]) / 100.0)
+    )
     despair_active_lv = 0
     despair_max_enemy_lv = 0
     despair_blocked_by_cap = False
     despair_uptime = 0.0
-    if use_despair:
+    despair_enemy_res_pen = 0.0
+    despair_enemy_res_pen_clear = 0.0
+    if use_despair or despair_via_blasphemy:
         _desp_lv_raw = gm.max_legal_gem_lv("Despair", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
         if _desp_lv_raw > 0:
             _desp_lv_clamped = max(9, min(25, _desp_lv_raw))
             _desp_base_mana, despair_dur_s, _desp_raw, despair_max_enemy_lv = DESPAIR_LEVEL_TABLE[_desp_lv_clamped]
-            if despair_max_enemy_lv > 0 and 82 > despair_max_enemy_lv:
+            _desp_q_mag_pct = float(int((20 + fists_qual_bonus) * 0.5)) + (
+                blas_inc_mag_pct if despair_via_blasphemy else 0.0
+            )
+            if despair_via_blasphemy:
+                despair_active_lv = _desp_lv_clamped
+                despair_uptime = 1.0
+                despair_enemy_res_pen_clear = _desp_raw * (1.0 + _desp_q_mag_pct / 100.0) * blas_mag_mult
+                if despair_max_enemy_lv > 0 and 82 > despair_max_enemy_lv:
+                    despair_blocked_by_cap = True
+                    despair_enemy_res_pen = 0.0
+                else:
+                    despair_enemy_res_pen = despair_enemy_res_pen_clear * 0.50
+                despair_cost = 0.0
+            elif despair_max_enemy_lv > 0 and 82 > despair_max_enemy_lv:
                 despair_blocked_by_cap = True
                 despair_enemy_res_pen = 0.0
             else:
                 despair_active_lv = _desp_lv_clamped
                 despair_uptime = despair_dur_s / (despair_dur_s + DESPAIR_APPLY_DELAY_S + despair_cast_dt)
-                _desp_q_mag_pct = float(int((20 + fists_qual_bonus) * 0.5))
                 despair_enemy_res_pen = _desp_raw * (1.0 + _desp_q_mag_pct / 100.0) * 0.50 * despair_uptime
                 despair_cost = max(
                     1.0,
@@ -5738,13 +5923,28 @@ def eval_v7_build(
                         life_conv_frac=life_conv_frac,
                     ),
                 )
-        else:
-            despair_enemy_res_pen = 0.0
-    else:
-        despair_enemy_res_pen = 0.0
+
+    # Elemental Weakness via Blasphemy (`Elemental_Weakness.txt:169-310`, `Blasphemy.txt:73-114`).
+    ew_active_lv = 0
+    ew_blocked_by_cap = False
+    ew_enemy_res_pen = 0.0
+    ew_enemy_res_pen_clear = 0.0
+    if use_blasphemy_curse and eff_blas_curse == "elemental_weakness":
+        _ew_lv_raw = gm.max_legal_gem_lv("Elemental Weakness", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
+        if _ew_lv_raw > 0:
+            _ew_lv_clamped = max(7, min(25, _ew_lv_raw))
+            _, _, _ew_raw, _ew_max_lv = ELEMENTAL_WEAKNESS_LEVEL_TABLE[_ew_lv_clamped]
+            ew_active_lv = _ew_lv_clamped
+            _ew_q_mag_pct = float(int((20 + fists_qual_bonus) * 0.5)) + blas_inc_mag_pct
+            ew_enemy_res_pen_clear = _ew_raw * (1.0 + _ew_q_mag_pct / 100.0) * blas_mag_mult
+            if _ew_max_lv > 0 and 82 > _ew_max_lv:
+                ew_blocked_by_cap = True
+                ew_enemy_res_pen = 0.0
+            else:
+                ew_enemy_res_pen = ew_enemy_res_pen_clear * 0.50
 
     _chaos_res_mult = (1.0 - (float(mon82.chaos_res) - despair_enemy_res_pen)) * wither_chaos_taken_mult
-    _chaos_res_mult_clear = 1.0 - float(mon82.chaos_res)
+    _chaos_res_mult_clear = 1.0 - (float(mon82.chaos_res) - despair_enemy_res_pen_clear)
     _res_mult_cache: dict[tuple[str, bool, bool, float], float] = {}
 
     def _res_mult(dtype: str, *, is_crit: bool, rakiata_on: bool, boss_ele_res: float = 0.50) -> float:
@@ -5756,7 +5956,9 @@ def eval_v7_build(
         val = _res_mult_cache.get(ck)
         if val is not None:
             return val
-        res = -boss_ele_res if rakiata_on else boss_ele_res
+        _ew_pen = ew_enemy_res_pen_clear if boss_ele_res == 0.0 else ew_enemy_res_pen
+        _base_r = boss_ele_res - _ew_pen
+        res = -_base_r if rakiata_on else _base_r
         if is_crit and use_sunder and res > 0.0:
             res = 0.0
         eff_res = mech.effective_penetration_res(res, pen_by_dtype.get(dtype, pen_ele_frac))
@@ -6932,7 +7134,7 @@ def eval_v7_build(
             shroud_rapid_attacks=1 if skill_bar_cfg["shroud_rapid_attacks"] else 0,
             shroud_blinds=1 if shroud_blinds else 0,
             shroud_in_hit_range=1 if shroud_in_hit_range else 0,
-            use_despair=1 if use_despair else 0,
+            use_despair=1 if use_despair_manual else 0,
             despair_active_lv=int(despair_active_lv),
             despair_cost=float(despair_cost),
             despair_cast_dt=float(despair_cast_dt),
@@ -7249,7 +7451,7 @@ def eval_v7_build(
                 failed_casts["shroud"] += 1
 
         # Despair curse refresh inside the real mana ledger & timeline (`Despair.txt:18,60-204`: 0.70s cast time).
-        if use_despair and despair_active_lv > 0 and t_now >= despair_expires_t - 1e-9:
+        if use_despair_manual and despair_active_lv > 0 and t_now >= despair_expires_t - 1e-9:
             _ledger_advance(t_now)
             d_not_low = mana_ledger.cur > _mana_low_thresh
             if _ledger_spend(t_now, despair_cost):
@@ -10416,25 +10618,45 @@ def eval_v7_build(
                         counts["oom_events"] += pk["oom_events"]
                     probes_by_mode[label] = dict(counts)
         freeze_profile["ambush_roll_sensitivity"] = probes_by_mode
+    # Verified flashiness sources: only include sources with measured/active effect (never 0%-uptime skills).
     flashiness_sources: list[str] = []
-    if eff_herald_mode != "none":
+    if eff_herald_mode != "none" and (
+        herald_packs > 0
+        or herald_packs_2x > 0
+        or (eff_herald_mode == "ice" and (ice_shatters > 0 or damaging_ice_2x > 0))
+        or (eff_herald_mode == "ash" and (ash_explosions > 0 or damaging_ash_2x > 0))
+        or (eff_herald_mode == "thunder" and (thunder_bolts > 0 or thunder_bolts_2x > 0))
+        or (eff_herald_mode == "blood" and (blood_explosions > 0 or damaging_blood_2x > 0))
+    ):
         flashiness_sources.append(f"herald_{eff_herald_mode}")
-    if use_ee:
+    if use_ee and (ee_boss_dps > 0.0 or paid_casts.get("elemental_expression_clear", 0) > 0):
         flashiness_sources.append("elemental_expression")
-    if use_unbound:
+    if use_unbound and unb_uptime_pct > 0.0:
         flashiness_sources.append("unbound_avatar")
-    if ho_chayula_active:
+    if ho_chayula_active and (chayula_explosions > 0 or damaging_chayula_2x > 0 or chayula_packs > 0):
         flashiness_sources.append("herald_of_chayula")
-    if chayula_waking_dream:
+    if chayula_waking_dream and (purple_flame_stacks > 0.0 or _itb_pickup_frac > 0.0):
         flashiness_sources.append("into_the_breach")
-    if chayula_archon:
+    if chayula_archon and archon_uptime > 0.0:
         flashiness_sources.append("archon_of_chayula")
-    if chayula_grasp_of_void:
+    if chayula_grasp_of_void and void_illusion_dps > 0.0:
         flashiness_sources.append("void_illusion")
-    if martial_hollow_focus:
+    if martial_hollow_focus and hollow_focus_dps > 0.0:
         flashiness_sources.append("hollow_focus")
-    if martial_hollow_resonance:
+    if martial_hollow_resonance and hollow_resonance_dps > 0.0:
         flashiness_sources.append("hollow_resonance")
+
+    # Distinct active buttons pressed during clear & bossing (Blink replaces dodge roll; Blasphemy is passive aura).
+    clear_active_buttons = 1 + (1 if paid_casts.get("shroud_clear", 0) > 0 else 0)
+    boss_active_buttons = (
+        1
+        + (1 if paid_casts.get("eclipse", 0) > 0 else 0)
+        + (1 if paid_casts.get("shroud", 0) > 0 else 0)
+        + (1 if paid_casts.get("whispers", 0) > 0 else 0)
+        + (1 if paid_casts.get("unbound_avatar", 0) > 0 else 0)
+        + (1 if (use_despair_manual and despair_active_lv > 0) else 0)
+        + (1 if (chayula_archon and archon_uptime > 0.0) else 0)
+    )
 
     monk_open_diag: dict[str, object] = {
         "ascendancy": eff_asc,
@@ -10486,6 +10708,15 @@ def eval_v7_build(
         "extra_asc_boss_dps": round(extra_asc_boss_dps, 1),
         "martial_adept": bool(martial_adept),
         "martial_master": bool(martial_master),
+        "blink_active_lv": int(blink_active_lv),
+        "blink_cd_s": blink_cd_s,
+        "blink_dist_m": blink_dist_m,
+        "blasphemy_active_lv": int(blas_active_lv),
+        "blasphemy_curse": eff_blas_curse if use_blasphemy_curse else None,
+        "blasphemy_less_mag_pct": int(blas_less_mag_pct),
+        "ew_active_lv": int(ew_active_lv),
+        "ew_enemy_res_pen_pct": round(ew_enemy_res_pen * 100.0, 1),
+        "ew_blocked_by_level_cap": bool(ew_blocked_by_cap),
     }
 
     if not detailed:
@@ -10497,6 +10728,16 @@ def eval_v7_build(
             "herald_of_chayula_active": bool(ho_chayula_active),
             "clear_skill_mode": eff_clear_mode,
             "flashiness_sources": flashiness_sources,
+            "use_blink": bool(use_blink),
+            "blink_level": int(blink_active_lv),
+            "blink_quality": int(eff_blink_q_in),
+            "blink_cd_s": blink_cd_s,
+            "blink_dist_m": blink_dist_m,
+            "use_blasphemy_curse": bool(use_blasphemy_curse),
+            "blasphemy_curse": eff_blas_curse if use_blasphemy_curse else None,
+            "blasphemy_quality": int(eff_blas_q_in),
+            "clear_active_buttons": int(clear_active_buttons),
+            "boss_active_buttons": int(boss_active_buttons),
             "clear_avg_swings_per_pack": avg_swings_per_pack,
             "freeze_profile": freeze_profile,
             "freeze_stress": freeze_stress,
@@ -10601,6 +10842,12 @@ def eval_v7_build(
             use_jagged_edge=use_jagged_edge,
             use_rune_of_renown=use_rune_of_renown,
             use_despair=use_despair,
+            use_blink=use_blink,
+            blink_level=blink_level,
+            blink_quality=eff_blink_q_in,
+            use_blasphemy_curse=use_blasphemy_curse,
+            blasphemy_curse=eff_blas_curse,
+            blasphemy_quality=eff_blas_q_in,
             lucid_flame=lucid_flame,
             threads_of_chaos=threads_of_chaos,
             archon_quality=eff_archon_q,
@@ -10674,6 +10921,16 @@ def eval_v7_build(
         "use_jagged_edge": bool(use_jagged_edge),
         "use_rune_of_renown": use_rune_of_renown,
         "use_despair": bool(use_despair),
+        "use_blink": bool(use_blink),
+        "blink_level": int(blink_active_lv),
+        "blink_quality": int(eff_blink_q_in),
+        "blink_cd_s": blink_cd_s,
+        "blink_dist_m": blink_dist_m,
+        "use_blasphemy_curse": bool(use_blasphemy_curse),
+        "blasphemy_curse": eff_blas_curse if use_blasphemy_curse else None,
+        "blasphemy_quality": int(eff_blas_q_in),
+        "clear_active_buttons": int(clear_active_buttons),
+        "boss_active_buttons": int(boss_active_buttons),
         "lucid_flame": lucid_flame,
         "threads_of_chaos": threads_of_chaos,
         "archon_quality": eff_archon_q,

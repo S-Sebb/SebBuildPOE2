@@ -978,7 +978,7 @@ def test_r2_dynamic_enumeration_of_all_31_invoker_ascendancies():
         )
         assert r is not None, f"Thunder+Sunder+Grace+Protect returned None on {tier}"
 
-    # Default compete_ascendancy_and_ee_profiles (variants=None) exhaustively competes ALL 31 connected allocations!
+    # Default compete_ascendancy_and_ee_profiles (variants=None) now competes ALL connected Monk allocations (83 total, incl. 31 Invoker)!
     ranked = opt.compete_ascendancy_and_ee_profiles(
         list(v8["chase"]["nodes"]),
         "chase",
@@ -986,7 +986,8 @@ def test_r2_dynamic_enumeration_of_all_31_invoker_ascendancies():
         detailed=False,
     )
     ranked_keys = {row["ascendancy_key"] for row in ranked}
-    assert len(ranked_keys) == 31
+    assert len(ranked_keys) == len(opt.get_monk_ascendancies(include_all_monk=True))
+    assert len({k for k in ranked_keys if k.startswith("asc_")}) == 31
     assert tsgp["key"] in ranked_keys
     # EE allocations compete across all 3 EE_SUPPORT_PROFILES
     ee_profs = {row["ee_support_profile"] for row in ranked if row["ascendancy_key"] == "asc_blizzard_ee_grace_sunder"}
@@ -1108,7 +1109,9 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
         detailed=False,
         weapon_base=v8["mid"].get("weapon_base"),
     )
-    assert len({row["ascendancy_key"] for row in ranked_mid_full}) == 31
+    mid_keys = {row["ascendancy_key"] for row in ranked_mid_full}
+    assert len(mid_keys) == len(opt.get_monk_ascendancies(include_all_monk=True))
+    assert len({k for k in mid_keys if k.startswith("asc_")}) == 31
 
     # Verify non-Grace Solar Amulet keeps Clarity II when affordable (Chase 156 <= 162) and steps down cleanly
     # when equipment+campaign Spirit cannot fund Clarity II (Early 145 <= 153, Mid 145 <= 161 < 162)

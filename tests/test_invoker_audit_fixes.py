@@ -244,7 +244,7 @@ def test_critical2_herald_gate_harmonized_and_ice_preferred():
     # Herald of Blood is in CANDIDATE_HERALD_MODES
     assert "blood" in opt.CANDIDATE_HERALD_MODES
 
-    # Herald of Ice wins ties over Ash in _endgame_rank_key (3-tuple preserved)
+    # Heralds rank symmetrically in _endgame_rank_key (3-tuple preserved; no Ice preference bias)
     ash_ok = _base_herald_res("ash", score=100.0)
     # Give both identical hard-acceptance fields so passes_hard_acceptance matches
     for r in (ice_res, ash_ok):
@@ -253,10 +253,14 @@ def test_critical2_herald_gate_harmonized_and_ice_preferred():
     rk_ice = opt._endgame_rank_key(ice_res, "chase")
     rk_ash = opt._endgame_rank_key(ash_ok, "chase")
     assert len(rk_ice) == 3
-    assert rk_ice > rk_ash
-    # Strictly better Ash (by > HERALD_ICE_PREFERENCE_BONUS) still wins
-    ash_much_better = dict(ash_ok, score=100.0 + opt.HERALD_ICE_PREFERENCE_BONUS + 1.0)
-    assert opt._endgame_rank_key(ash_much_better, "chase") > rk_ice
+    assert rk_ice == rk_ash
+    # Even with include_flash_bonus=True, verified Heralds receive identical bonuses
+    assert opt._endgame_rank_key(ice_res, "chase", include_flash_bonus=True) == opt._endgame_rank_key(
+        ash_ok, "chase", include_flash_bonus=True
+    )
+    # Any strictly better Ash outranks Ice
+    ash_better = dict(ash_ok, score=100.1)
+    assert opt._endgame_rank_key(ash_better, "chase") > rk_ice
 
 
 def test_critical2_polcirkeln_and_herald_of_blood_eval():

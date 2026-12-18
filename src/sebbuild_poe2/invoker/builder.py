@@ -127,6 +127,9 @@ _ALLOW_EMPTY_SUPPORT_SKILLS: frozenset[str] = frozenset(
         "Hollow Resonance",
         "Jagged Edge",
         "Despair",
+        "Elemental Weakness",
+        "Blink",
+        "Blasphemy",
     }
 )
 
@@ -271,15 +274,25 @@ def skill_level_cap(
     *,
     for_attr_req: bool = False,
     utility_gem_lv_cap: int | None = None,
+    blink_level: int | None = None,
 ) -> int:
     """Single canonical skill level cap shared by attr-req calculation, legality validation, XML export, and stage prose."""
     if stage <= 6 and sk_name == "Shroud":
         return 1
     if sk_name == "Wind Dancer":
         return WIND_DANCER_LEVEL_CAP
+    if sk_name == "Blink" and blink_level is not None and int(blink_level) >= 8:
+        blv = max(8, min(21, int(blink_level)))
+        return min(20, blv) if for_attr_req else blv
     if for_attr_req and sk_name in ("Herald of Thunder", "Herald of Ash", "Herald of Blood"):
         # Pure-Dex / pure-Str / dual Str-Dex Heralds scale dynamically to max legal attr level; min legal is Lv4.
         return 4
+    if for_attr_req and sk_name in ("Blink", "Blasphemy"):
+        return 8
+    if for_attr_req and sk_name == "Despair":
+        return 9
+    if for_attr_req and sk_name == "Elemental Weakness":
+        return 7
     if stage == 10 and sk_name in (
         "Shadow Assault",
         "Blade of Night",
@@ -1085,6 +1098,10 @@ def stage_skill_bar(
         bon_supports=bon_sups_v if bon_mode_v == "blade_of_night" else None,
         use_jagged_edge=bool((res_stage or {}).get("use_jagged_edge", False)),
         use_despair=bool((res_stage or {}).get("use_despair", False)),
+        use_blink=bool((res_stage or {}).get("use_blink", False)),
+        use_blasphemy_curse=bool((res_stage or {}).get("use_blasphemy_curse", False)),
+        blasphemy_curse=(res_stage or {}).get("blasphemy_curse"),
+        blasphemy_quality=int((res_stage or {}).get("blasphemy_quality", 20)),
         chayula_skills=_chayula_skills_bar,
         martial_skills=_martial_skills_bar,
     )
@@ -1241,7 +1258,15 @@ def stage_skill_bar(
         "Elemental Conflux": f"<orange>{{{_sp_cost(60, conflux_sups_bar)} SPIRIT (20% Quality, {', '.join(conflux_sups_bar) or 'no supports'}):}} +63-72% more damage with a randomly cycling Element (+21-24% expected Ele multiplier).",
         "Attrition": f"<orange>{{{_sp_cost(30, [])} SPIRIT (20% Quality):}} Ramping more Hit Damage against Rare/Unique bosses plus 5% Unique Culling Strike.",
         "Jagged Edge": f"<orange>{{{_sp_cost(30, [])} SPIRIT:}} Grants flat Physical damage to Melee Attacks per Impale shard extracted (requires Impale source).",
-        "Despair": "<rgb(180, 120, 255)>{CHAOS CURSE:}</rgb> Lowers enemy Chaos Resistance for Chaos-heavy setups.",
+        "Blink": f"<rgb(110, 195, 255)>{{{_sp_cost(60, [])} SPIRIT (0 Mana, BOTH Weapon Sets):}}</rgb> Replaces dodge roll with a short-cooldown teleport.",
+        "Blasphemy": f"<rgb(180, 120, 255)>{{{_sp_cost(60, [], inc_eff_add=float(int((max(0, min(30, int((res_stage or {}).get('blasphemy_quality', 20))))) * 0.5)))} SPIRIT (META AURA):}}</rgb> Auto-applies socketed Curse as an aura (0 cast time, 0 Mana, reduced Curse magnitude).",
+        "Despair": (
+            "<rgb(180, 120, 255)>{BLASPHEMY CURSE:}</rgb> Socketed inside Blasphemy; auto-applies -Chaos Resistance aura with 0 cast time."
+            if bool((res_stage or {}).get("use_blasphemy_curse", False))
+            and str((res_stage or {}).get("blasphemy_curse") or "despair").lower() == "despair"
+            else "<rgb(180, 120, 255)>{CHAOS CURSE:}</rgb> Lowers enemy Chaos Resistance for Chaos-heavy setups."
+        ),
+        "Elemental Weakness": "<rgb(110, 195, 255)>{BLASPHEMY CURSE:}</rgb> Socketed inside Blasphemy; auto-applies -Elemental Resistance aura with 0 cast time.",
         "Into the Breach": "<rgb(180, 120, 255)>{ASCENDANCY (0 SPIRIT):}</rgb> Spawns Flames of Chayula (Purple = Extra Chaos, stacks up to 10; Blue/Red leech).",
         "Herald of Chayula": "<rgb(180, 120, 255)>{ASCENDANCY HERALD (0 SPIRIT):}</rgb> Non-Herald Attack Hits inflict Decay; killing blows / Dreamer's Wrath chain Chaos explosions.",
         "Archon of Chayula": "<rgb(180, 120, 255)>{ASCENDANCY BURST (100 Glory):}</rgb> More Physical & Chaos damage, Wither on Hit, and triggers Chayula's Will tornadoes every 3s.",
@@ -1986,6 +2011,9 @@ def assert_stage_legal(
     ee_quality: int = 0,
     bon_quality: int = 20,
     archon_quality: int = 20,
+    blink_level: int | None = None,
+    blink_quality: int = 20,
+    blasphemy_quality: int = 20,
     all_skill_quality_bonus: int = 0,
     global_inc_res_eff_pct: float = 0.0,
     utility_gem_lv_cap: int | None = None,
@@ -2001,11 +2029,14 @@ def assert_stage_legal(
             assert len(sups) >= 1, f"{name}: {sk_name} has EMPTY support list!"
         assert len(sups) <= max_sups_allowed, f"{name}: {sk_name} has {len(sups)} supports > cap {max_sups_allowed}!"
         sm = gm.get_gem_meta(sk_name, meta=_ALL_GEM_META)
-        base_res = sm.reservation_spirit
+        base_res = 60 if sk_name == "Blasphemy" else sm.reservation_spirit
         host_add = sum(gm.get_gem_meta(sn, meta=_ALL_GEM_META).additional_reservation_spirit for sn in sups)
-        skill_res_eff_pct = (
-            (20.0 + float(all_skill_quality_bonus)) if (sk_name == "Ghost Dance" and stage >= 7) else 0.0
-        )
+        if sk_name == "Ghost Dance" and stage >= 7:
+            skill_res_eff_pct = 20.0 + float(all_skill_quality_bonus)
+        elif sk_name == "Blasphemy" and stage >= 7:
+            skill_res_eff_pct = float(int((max(0, min(30, int(blasphemy_quality))) + all_skill_quality_bonus) * 0.5))
+        else:
+            skill_res_eff_pct = 0.0
         tot_res_eff_pct = skill_res_eff_pct + float(global_inc_res_eff_pct)
         res_mult = 0.90 if "Dialla's Desire" in sups else 1.0
         if base_res > 0:
@@ -2019,7 +2050,9 @@ def assert_stage_legal(
             if um.req_level is not None:
                 assert um.req_level <= char_lv, f"{name}: {sn} on {sk_name} requires Lv{um.req_level} > {char_lv}!"
 
-        cap = skill_level_cap(stage, sk_name, for_attr_req=True, utility_gem_lv_cap=utility_gem_lv_cap)
+        cap = skill_level_cap(
+            stage, sk_name, for_attr_req=True, utility_gem_lv_cap=utility_gem_lv_cap, blink_level=blink_level
+        )
         glv = max_legal_gem_lv(sk_name, char_lv, tot_s, tot_d, tot_i, cap_override=cap)
         if sk_name == "Elemental Expression":
             assert glv <= 20, f"{name}: Elemental Expression Lv{glv} > 20!"
@@ -2035,6 +2068,12 @@ def assert_stage_legal(
         elif sk_name == "Archon of Chayula" and stage >= 7:
             q = max(0, min(30, int(archon_quality)))
             is_asc_zero_q = False
+        elif sk_name == "Blink" and stage >= 7:
+            q = max(0, min(30, int(blink_quality)))
+            is_asc_zero_q = False
+        elif sk_name == "Blasphemy" and stage >= 7:
+            q = max(0, min(30, int(blasphemy_quality)))
+            is_asc_zero_q = False
         else:
             is_asc_zero_q = sk_name in _ASC_ZERO_Q_SKILLS
             q = 0 if (is_asc_zero_q or sk_name == "Dagger Stab" or stage < 7) else 20
@@ -2046,6 +2085,7 @@ def assert_stage_legal(
                 quality=q,
                 enabled=True,
                 is_ascendancy_granted=is_asc_zero_q,
+                spirit_reservation_override=60 if sk_name == "Blasphemy" else None,
                 spirit_res_mult=res_mult,
                 spirit_inc_eff=tot_res_eff_pct,
             )
@@ -2221,6 +2261,14 @@ def generate_pob2_xml(
         if res_chase.get("ascendancy")
         else v7sim.infer_ascendancy_from_nodes(_ch_raw_pre, res_chase.get("asc_overrides"))
     )
+    _act2_asc_nodes = next((x["asc_nodes"] for x in stages_data if int(x["stage"]) >= 2 and x.get("asc_nodes")), ())
+    _empty_stage_asc_fallback = (
+        v7sim.infer_ascendancy_from_nodes(_act2_asc_nodes) if _act2_asc_nodes else chase_asc_key_pre
+    )
+
+    def _stage_asc_brand(asc_key: str) -> str:
+        return "Invoker Dagger" if asc_key == "invoker" else f"{v7sim.MONK_ASCENDANCIES[asc_key]['name']} Dagger"
+
     pob_stages: list[se.PobStageSpec] = []
     for sd in stages_data:
         s = sd["stage"]
@@ -2228,7 +2276,12 @@ def generate_pob2_xml(
         for sk_name, sups, _ in sd["sbar"]:
             is_enabled = True
             sk_lbl = sk_name
-            cap = skill_level_cap(s, sk_name, utility_gem_lv_cap=sd.get("utility_gem_lv_cap"))
+            cap = skill_level_cap(
+                s,
+                sk_name,
+                utility_gem_lv_cap=sd.get("utility_gem_lv_cap"),
+                blink_level=sd.get("blink_level"),
+            )
             glv = max_legal_gem_lv(sk_name, sd["char_lv"], *sd["attrs"], cap_override=cap)
             if sk_name == "Elemental Expression":
                 q = 0
@@ -2236,6 +2289,17 @@ def generate_pob2_xml(
                 q = int(sd.get("bon_quality", 20))
             elif sk_name == "Archon of Chayula" and s >= 7:
                 q = max(0, min(30, int(sd.get("archon_quality", 20))))
+            elif sk_name == "Blink" and s >= 7:
+                q = max(0, min(30, int(sd.get("blink_quality", 20))))
+            elif sk_name == "Blasphemy" and s >= 7:
+                q = max(0, min(30, int(sd.get("blasphemy_quality", 20))))
+                if sd.get("use_blasphemy_curse"):
+                    _c_lbl = (
+                        "Despair"
+                        if str(sd.get("blasphemy_curse") or "despair").lower() == "despair"
+                        else "Elemental Weakness"
+                    )
+                    sk_lbl = f"Blasphemy (socket {_c_lbl})"
             elif s < 7 or sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
                 q = 0
             else:
@@ -2363,11 +2427,18 @@ def generate_pob2_xml(
         disc_s = sd.get("disconnected_nodes") or ()
         all_nodes = sorted(set(sd["reg_nodes"]) | set(disc_s) | set(sd["asc_nodes"]), key=int)
         reg_total = len(set(sd["reg_nodes"]) | set(disc_s))
-        _st_asc_key = v7sim.infer_ascendancy_from_nodes(sd["asc_nodes"]) if sd["asc_nodes"] else chase_asc_key_pre
+        _st_asc_key = (
+            v7sim.infer_ascendancy_from_nodes(sd["asc_nodes"]) if sd["asc_nodes"] else _empty_stage_asc_fallback
+        )
         _st_asc_id = int(v7sim.MONK_ASCENDANCIES[_st_asc_key]["ascend_class_id"])
+        _st_title_name = (
+            sd["name"]
+            if _st_asc_key == "invoker"
+            else sd["name"].replace("Invoker Dagger", _stage_asc_brand(_st_asc_key), 1)
+        )
         pob_stages.append(
             se.PobStageSpec(
-                title=f"{sd['name']} (Lv{sd['char_lv']}, {reg_total} pts)",
+                title=f"{_st_title_name} (Lv{sd['char_lv']}, {reg_total} pts)",
                 char_level=sd["char_lv"],
                 class_id=10,
                 ascend_class_id=_st_asc_id,
@@ -2399,18 +2470,19 @@ def generate_pob2_xml(
     chase_wb_xml, chase_oh_xml = _resolve_weapon_bases(res_chase, default="Honed Dagger")
     chase_wep_xml = _format_weapon_pair(chase_wb_xml, chase_oh_xml)
     chase_style_xml = "Physical + Cold" if res_chase.get("weapon_style") == "phys" else "Triple-Ele"
-    notes = (
-        f"PoE2 1.0 Invoker Dagger v{ver} (Zero Expedition Boons, -45% net Ele Res, Early Lv75 / Mid Lv85 / "
-        f"Late Lv95 / Chase Lv98; {pool_summary}, median 75% Lavianga roll OOM=0; {chase_style_xml} {chase_wep_xml} "
-        f"+ {amulet_note}; Ascendancy: {chase_asc_str}). "
-        "All 10 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1."
-    )
     chase_asc_key = (
         v7sim.normalize_monk_ascendancy(res_chase.get("ascendancy"))
         if res_chase.get("ascendancy")
         else v7sim.infer_ascendancy_from_nodes(chase_asc_raw, res_chase.get("asc_overrides"))
     )
     chase_asc_name = str(v7sim.MONK_ASCENDANCIES[chase_asc_key]["name"])
+    chase_brand = _stage_asc_brand(chase_asc_key)
+    notes = (
+        f"PoE2 1.0 {chase_brand} v{ver} (Zero Expedition Boons, -45% net Ele Res, Early Lv75 / Mid Lv85 / "
+        f"Late Lv95 / Chase Lv98; {pool_summary}, median 75% Lavianga roll OOM=0; {chase_style_xml} {chase_wep_xml} "
+        f"+ {amulet_note}; Ascendancy: {chase_asc_str}). "
+        "All 10 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1."
+    )
     xml_text = se.build_pob2_xml_with_weapon_sets(
         pob_stages,
         class_name="Monk",
@@ -2471,17 +2543,20 @@ def generate_pob2_xml(
     return xml_out
 
 
-def _verify_ascendancy_connected() -> None:
+def _verify_ascendancy_connected(asc_stages: Mapping[object, Sequence[str]] | None = None) -> None:
     raw_adj: dict[str, set[str]] = {}
     for _u, _n in v10.RAW_NODES.items():
         for _v in (_n.get("in") or []) + (_n.get("out") or []):
             raw_adj.setdefault(_u, set()).add(_v)
             raw_adj.setdefault(_v, set()).add(_u)
-    for ak, anods in ASC_STAGES.items():
+    stages_map = ASC_STAGES if asc_stages is None else asc_stages
+    for ak, anods in stages_map.items():
         if anods:
-            aset = set(anods)
-            vis_a = {"9994"}
-            dq_a = deque(["9994"])
+            aset = {str(n) for n in anods}
+            asc_cls = v7sim.infer_ascendancy_from_nodes(aset)
+            root_id = str(v7sim.MONK_ASCENDANCIES[asc_cls]["root"])
+            vis_a = {root_id}
+            dq_a = deque([root_id])
             while dq_a:
                 u = dq_a.popleft()
                 for v in raw_adj.get(u, ()):
@@ -2603,6 +2678,16 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "use_jagged_edge": bool(r_opt.get("use_jagged_edge", False)),
         "use_rune_of_renown": r_opt.get("use_rune_of_renown"),
         "use_despair": bool(r_opt.get("use_despair", False)),
+        "use_blink": bool(r_opt.get("use_blink", False)),
+        "blink_level": (
+            int(r_opt["blink_level"])
+            if r_opt.get("blink_level") is not None and int(r_opt["blink_level"]) >= 8
+            else None
+        ),
+        "blink_quality": int(r_opt.get("blink_quality", 20)),
+        "use_blasphemy_curse": bool(r_opt.get("use_blasphemy_curse", False)),
+        "blasphemy_curse": r_opt.get("blasphemy_curse"),
+        "blasphemy_quality": int(r_opt.get("blasphemy_quality", 20)),
         "lucid_flame": str(r_opt.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(r_opt.get("threads_of_chaos") or "none"),
         "archon_quality": int(r_opt.get("archon_quality", 20)),
@@ -2788,6 +2873,12 @@ def audit_stage_budget_from_record(
             use_jagged_edge=bool(kw.get("use_jagged_edge", False)),
             use_rune_of_renown=kw.get("use_rune_of_renown"),
             use_despair=bool(kw.get("use_despair", False)),
+            use_blink=bool(kw.get("use_blink", False)),
+            blink_level=kw.get("blink_level"),
+            blink_quality=int(kw.get("blink_quality", 20)),
+            use_blasphemy_curse=bool(kw.get("use_blasphemy_curse", False)),
+            blasphemy_curse=kw.get("blasphemy_curse"),
+            blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
             lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
             threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
             archon_quality=int(kw.get("archon_quality", 20)),
@@ -2802,7 +2893,9 @@ def audit_stage_budget_from_record(
     sk_lvs: dict[str, int] = {}
     sk_qs: dict[str, int] = {}
     for sk_name, _sups, _ in sbar:
-        cap_i = skill_level_cap(st_i, sk_name, utility_gem_lv_cap=kw["utility_gem_lv_cap"])
+        cap_i = skill_level_cap(
+            st_i, sk_name, utility_gem_lv_cap=kw["utility_gem_lv_cap"], blink_level=kw.get("blink_level")
+        )
         sk_lvs[sk_name] = max_legal_gem_lv(sk_name, char_lv, *attrs, cap_override=cap_i)
         if sk_name == "Elemental Expression":
             sk_qs[sk_name] = 0
@@ -2810,6 +2903,10 @@ def audit_stage_budget_from_record(
             sk_qs[sk_name] = int(kw["bon_quality"])
         elif sk_name == "Archon of Chayula":
             sk_qs[sk_name] = max(0, min(30, int(kw.get("archon_quality", 20))))
+        elif sk_name == "Blink":
+            sk_qs[sk_name] = max(0, min(30, int(kw.get("blink_quality", 20))))
+        elif sk_name == "Blasphemy":
+            sk_qs[sk_name] = max(0, min(30, int(kw.get("blasphemy_quality", 20))))
         elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
             sk_qs[sk_name] = 0
         else:
@@ -3145,6 +3242,12 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             use_jagged_edge=bool(kw.get("use_jagged_edge", False)),
             use_rune_of_renown=kw.get("use_rune_of_renown"),
             use_despair=bool(kw.get("use_despair", False)),
+            use_blink=bool(kw.get("use_blink", False)),
+            blink_level=kw.get("blink_level"),
+            blink_quality=int(kw.get("blink_quality", 20)),
+            use_blasphemy_curse=bool(kw.get("use_blasphemy_curse", False)),
+            blasphemy_curse=kw.get("blasphemy_curse"),
+            blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
             lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
             threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
             archon_quality=int(kw.get("archon_quality", 20)),
@@ -3280,6 +3383,14 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             ee_quality=ee_q_stage,
             bon_quality=int((res_by_stage.get(s) or {}).get("bon_quality", 20)),
             archon_quality=int((res_by_stage.get(s) or {}).get("archon_quality", 20)),
+            blink_level=(
+                int((res_by_stage.get(s) or {})["blink_level"])
+                if (res_by_stage.get(s) or {}).get("blink_level") is not None
+                and int((res_by_stage.get(s) or {})["blink_level"]) >= 8
+                else None
+            ),
+            blink_quality=int((res_by_stage.get(s) or {}).get("blink_quality", 20)),
+            blasphemy_quality=int((res_by_stage.get(s) or {}).get("blasphemy_quality", 20)),
             all_skill_quality_bonus=int(
                 ((res_by_stage.get(s) or {}).get("monk_open_diag") or {}).get("fists_all_skill_qual", 0)
             ),
@@ -3304,6 +3415,17 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 "ee_quality": ee_q_stage,
                 "bon_quality": int((res_by_stage.get(s) or {}).get("bon_quality", 20)),
                 "archon_quality": int((res_by_stage.get(s) or {}).get("archon_quality", 20)),
+                "use_blink": bool((res_by_stage.get(s) or {}).get("use_blink", False)),
+                "blink_level": (
+                    int((res_by_stage.get(s) or {})["blink_level"])
+                    if (res_by_stage.get(s) or {}).get("blink_level") is not None
+                    and int((res_by_stage.get(s) or {})["blink_level"]) >= 8
+                    else None
+                ),
+                "blink_quality": int((res_by_stage.get(s) or {}).get("blink_quality", 20)),
+                "use_blasphemy_curse": bool((res_by_stage.get(s) or {}).get("use_blasphemy_curse", False)),
+                "blasphemy_curse": (res_by_stage.get(s) or {}).get("blasphemy_curse"),
+                "blasphemy_quality": int((res_by_stage.get(s) or {}).get("blasphemy_quality", 20)),
                 "use_lavianga": bool((res_by_stage.get(s) or {}).get("use_lavianga", s >= 8)),
                 "utility_gem_lv_cap": (res_by_stage.get(s) or {}).get("utility_gem_lv_cap"),
                 "attrs": (tot_s, tot_d, tot_i),
@@ -3334,7 +3456,9 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
         sk_levels: dict[str, int] = {}
         sk_quals: dict[str, int] = {}
         for sk_name, _sups, _ in sd_i["sbar"]:
-            cap_i = skill_level_cap(st_i, sk_name, utility_gem_lv_cap=sd_i.get("utility_gem_lv_cap"))
+            cap_i = skill_level_cap(
+                st_i, sk_name, utility_gem_lv_cap=sd_i.get("utility_gem_lv_cap"), blink_level=sd_i.get("blink_level")
+            )
             sk_levels[sk_name] = max_legal_gem_lv(sk_name, sd_i["char_lv"], *sd_i["attrs"], cap_override=cap_i)
             if sk_name == "Elemental Expression":
                 sk_quals[sk_name] = 0
@@ -3342,6 +3466,10 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 sk_quals[sk_name] = int(sd_i.get("bon_quality", 20))
             elif sk_name == "Archon of Chayula":
                 sk_quals[sk_name] = max(0, min(30, int(sd_i.get("archon_quality", 20))))
+            elif sk_name == "Blink":
+                sk_quals[sk_name] = max(0, min(30, int(sd_i.get("blink_quality", 20))))
+            elif sk_name == "Blasphemy":
+                sk_quals[sk_name] = max(0, min(30, int(sd_i.get("blasphemy_quality", 20))))
             elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
                 sk_quals[sk_name] = 0
             else:
@@ -3505,19 +3633,27 @@ def main() -> None:
             campaign_items=sd.get("campaign_items"),
         )
         _ch_res_se = res_by_stage.get(10) or {}
+        _act2_asc_se = next((x["asc_nodes"] for x in stages_data if int(x["stage"]) >= 2 and x.get("asc_nodes")), ())
         _se_asc_key = (
             v7sim.infer_ascendancy_from_nodes(sd["asc_nodes"])
             if sd["asc_nodes"]
             else (
-                v7sim.normalize_monk_ascendancy(_ch_res_se.get("ascendancy"))
-                if _ch_res_se.get("ascendancy")
-                else v7sim.infer_ascendancy_from_nodes(_ch_res_se.get("asc_nodes"), _ch_res_se.get("asc_overrides"))
+                v7sim.infer_ascendancy_from_nodes(_act2_asc_se)
+                if _act2_asc_se
+                else (
+                    v7sim.normalize_monk_ascendancy(_ch_res_se.get("ascendancy"))
+                    if _ch_res_se.get("ascendancy")
+                    else v7sim.infer_ascendancy_from_nodes(_ch_res_se.get("asc_nodes"), _ch_res_se.get("asc_overrides"))
+                )
             )
         )
         _se_asc_id = str(v7sim.MONK_ASCENDANCIES[_se_asc_key]["id"])
+        _se_brand = (
+            "Invoker Dagger" if _se_asc_key == "invoker" else f"{v7sim.MONK_ASCENDANCIES[_se_asc_key]['name']} Dagger"
+        )
         doc = se.assemble_build_stage_doc(
-            name=f"{sd['name'].removeprefix('Invoker Dagger ').removesuffix(' Endgame')} - Invoker Dagger",
-            author=f"PoE2 1.0 Invoker Dagger v{build_ver} 10-Stage Pack",
+            name=f"{sd['name'].removeprefix('Invoker Dagger ').removesuffix(' Endgame')} - {_se_brand}",
+            author=f"PoE2 1.0 {_se_brand} v{build_ver} 10-Stage Pack",
             link=url,
             description=desc,
             ascendancy=_se_asc_id,
@@ -3547,7 +3683,16 @@ def main() -> None:
         (STAGES_DIR / sd["fname"]).write_text(json.dumps(doc, indent=2) + "\n")
 
     late_doc = json.loads((STAGES_DIR / "Invoker_Dagger_Late_Endgame.build").read_text())
-    late_doc["name"] = "Invoker Dagger (Late Summary)"
+    _late_asc_res = res_by_stage.get(9) or {}
+    _late_asc_k = (
+        v7sim.normalize_monk_ascendancy(_late_asc_res.get("ascendancy"))
+        if _late_asc_res.get("ascendancy")
+        else v7sim.infer_ascendancy_from_nodes(_late_asc_res.get("asc_nodes"), _late_asc_res.get("asc_overrides"))
+    )
+    _late_brand = (
+        "Invoker Dagger" if _late_asc_k == "invoker" else f"{v7sim.MONK_ASCENDANCIES[_late_asc_k]['name']} Dagger"
+    )
+    late_doc["name"] = f"{_late_brand} (Late Summary)"
     (OUT_ROOT / "Invoker_ShadowAssault_Eclipse_1.0.build").write_text(json.dumps(late_doc, indent=2) + "\n")
     print(f"ALL 10 INVOKER DAGGER v{build_ver} STAGES BUILT, DRAFT 2020-12 SCHEMA-VALIDATED & LEGALITY-ASSERTED!")
 
