@@ -537,14 +537,13 @@ def test_rejects_config_inflation_and_string_placeholders_offline() -> None:
     with pytest.raises(ValueError, match="EHPUnluckyWorstOf"):
         measure_pob_ehp(_add_input("EHPUnluckyWorstOf", number="0.5"))
 
-    # Non-Pinnacle boss (including padded whitespace, matching ConfigTab.lua:919)
-    for bad_boss in ("None", "Boss", "Uber", " Pinnacle "):
+    # Non-Pinnacle boss (including padded whitespace and non-exact casing, matching Lua runner & ConfigTab.lua:919)
+    for bad_boss in ("None", "Boss", "Uber", " Pinnacle ", "pinnacle", "PINNACLE"):
         with pytest.raises(ValueError, match="enemyIsBoss"):
             measure_pob_ehp(_add_input("enemyIsBoss", string=bad_boss))
 
-    for ok_boss in ("Pinnacle", "pinnacle", "PINNACLE"):
-        plan = pob_ehp._parse_and_validate_xml(_add_input("enemyIsBoss", string=ok_boss))
-        assert plan.expected_main_socket_group == 1
+    plan = pob_ehp._parse_and_validate_xml(_add_input("enemyIsBoss", string="Pinnacle"))
+    assert plan.expected_main_socket_group == 1
 
     # Non-endgame resistancePenalty
     def _set_res_pen(root: ET.Element) -> None:

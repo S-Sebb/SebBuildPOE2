@@ -34,6 +34,8 @@ TIERS: tuple[str, ...] = ("early", "mid", "late", "chase")
 CAMPAIGN_JEWEL_MIN_ACT: int = 2
 #: Max desired mods allowed on a campaign (Act 2–6) jewel (`StandardRareJewel` only, `early` roll caps).
 CAMPAIGN_JEWEL_MAX_MODS: int = 1
+#: Max desired mods allowed on an Early-tier `StandardRareJewel`.
+EARLY_JEWEL_MAX_MODS: int = 2
 #: Campaign jewel tiers accepted by `validate_jewel_roll_realism`.
 CAMPAIGN_JEWEL_TIERS: tuple[str, ...] = ("campaign", "act2", "act3", "act4", "act5", "act6")
 
@@ -355,7 +357,12 @@ def validate_jewel_roll_realism(jewel: je.Jewel, tier: str) -> list[str]:
     if isinstance(jewel, je.PrismOfBeliefJewel):
         return validate_prism_of_belief(jewel.level_bonus, t)
     if isinstance(jewel, je.StandardRareJewel):
-        errors = je.validate_standard_rare_jewel_publishability(jewel)
+        errors = list(je.validate_standard_rare_jewel_publishability(jewel))
+        if t == "early" and len(jewel.mods) > EARLY_JEWEL_MAX_MODS:
+            errors.append(
+                f"StandardRareJewel ({jewel.base_type}): {len(jewel.mods)} desired mods exceeds "
+                f"early max {EARLY_JEWEL_MAX_MODS}"
+            )
         bmap = je.load_standard_rare_jewel_pool().get(jewel.base_type, {})
         rolls: list[UniqueRoll] = []
         for mod in jewel.mods:

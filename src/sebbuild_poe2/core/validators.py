@@ -348,9 +348,9 @@ def _scale_attrs(
     raw: AttributeTriple, inc_str_pct: float = 0.0, inc_dex_pct: float = 0.0, inc_int_pct: float = 0.0
 ) -> AttributeTriple:
     return AttributeTriple(
-        math.floor(raw.strength * (1.0 + inc_str_pct / 100.0)),
-        math.floor(raw.dexterity * (1.0 + inc_dex_pct / 100.0)),
-        math.floor(raw.intelligence * (1.0 + inc_int_pct / 100.0)),
+        math.floor(raw.strength * (1.0 + inc_str_pct / 100.0) + 1e-9),
+        math.floor(raw.dexterity * (1.0 + inc_dex_pct / 100.0) + 1e-9),
+        math.floor(raw.intelligence * (1.0 + inc_int_pct / 100.0) + 1e-9),
     )
 
 

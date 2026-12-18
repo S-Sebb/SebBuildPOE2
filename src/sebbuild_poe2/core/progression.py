@@ -588,6 +588,7 @@ def plan_stage_travel_attributes(
     tree_graph: TreeGraph | None = None,
     geom: je.PassiveTreeGeometry | None = None,
     bonus_asc_passives: int = 0,
+    bonus_asc_passives_by_stage: Mapping[str, int] | None = None,
     strict: bool = False,
 ) -> TravelPlanResult:
     """Optimize travel Str/Dex/Int assignments jointly across ordered stages while obeying PoE2 respec caps.
@@ -953,6 +954,7 @@ def plan_stage_travel_attributes(
 
     # ALWAYS invoke core.validators.validate_stage_progression (enforces tier budgets with 0 Expedition Boons,
     # canonical global respec limits, unknown-transition rejection, and optional TreeGraph connectivity!)
+    bonus_asc_map = bonus_asc_passives_by_stage or {}
     snaps = [
         v.StageTreeSnapshot(
             stage=s,
@@ -962,6 +964,7 @@ def plan_stage_travel_attributes(
             asc_nodes=asc_map.get(s),
             ws1_nodes=ws1_map.get(s),
             ws2_nodes=ws2_map.get(s),
+            bonus_asc_passives=bonus_asc_map.get(s, bonus_asc_passives),
         )
         for s in stage_names
     ]
