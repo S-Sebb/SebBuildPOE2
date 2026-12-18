@@ -23,4 +23,4 @@ jobs:
       - name: Install package and dev dependencies
         run: uv pip install --system -e ".[dev]"
       - name: Run test suite
-        run: pytest
+        run: pytest -n auto

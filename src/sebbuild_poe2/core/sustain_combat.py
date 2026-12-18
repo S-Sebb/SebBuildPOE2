@@ -795,6 +795,9 @@ class AilmentTracker:
             return 0.0
         lo_ex, hi_st = t_start + 5e-10, t_end + 2e-9
         full_st, full_ex = t_start - 2e-9, t_end + 2e-9
+        last_ex, last_q = events[-1]
+        if last_q == 0.0 and last_ex >= full_ex and (last_ex - dur) <= full_st:
+            return dt
         cut_lo, cut_hi = t_start + 1e-12, t_end - 1e-12
         base_q = 1.0
         partial: list[tuple[float, float, float]] = []
@@ -812,9 +815,15 @@ class AilmentTracker:
             else:
                 partial.append((st, ex, q))
                 if cut_lo < st < cut_hi:
-                    cuts = [t_start, t_end, st] if cuts is None else cuts + [st]
+                    if cuts is None:
+                        cuts = [t_start, t_end, st]
+                    else:
+                        cuts.append(st)
                 if cut_lo < ex < cut_hi:
-                    cuts = [t_start, t_end, ex] if cuts is None else cuts + [ex]
+                    if cuts is None:
+                        cuts = [t_start, t_end, ex]
+                    else:
+                        cuts.append(ex)
         if not partial:
             return dt * (1.0 - base_q)
         if cuts is None:
@@ -990,34 +999,72 @@ class AilmentTracker:
         dt = t_end - t_start
         if dt <= 1e-12:
             return 0.0
+        lo_ex, hi_st = t_start + 5e-10, t_end + 2e-9
+        full_st, full_ex = t_start - 2e-9, t_end + 2e-9
         cut_lo, cut_hi = t_start + 1e-12, t_end - 1e-12
-        cuts: list[float] = [t_start, t_end]
+        cuts: list[float] | None = None
         active_wins: list[tuple[float, float]] = []
         for st, ex in certain_windows:
-            if ex <= t_start + 5e-10 or st >= t_end + 2e-9:
+            if ex <= lo_ex or st >= hi_st:
                 continue
+            if st <= full_st and ex >= full_ex:
+                return dt
             active_wins.append((st, ex))
             if cut_lo < st < cut_hi:
-                cuts.append(st)
-            if cut_lo < ex < cut_hi:
-                cuts.append(ex)
-
-        active_events: list[tuple[float, float, float]] = []
-        for events, dur in prob_queues:
-            for ex, q in events:
-                if ex <= t_start + 5e-10:
-                    continue
-                st = ex - dur
-                if st >= t_end + 2e-9:
-                    continue
-                active_events.append((st, ex, q))
-                if cut_lo < st < cut_hi:
+                if cuts is None:
+                    cuts = [t_start, t_end, st]
+                else:
                     cuts.append(st)
-                if cut_lo < ex < cut_hi:
+            if cut_lo < ex < cut_hi:
+                if cuts is None:
+                    cuts = [t_start, t_end, ex]
+                else:
                     cuts.append(ex)
 
+        base_q = 1.0
+        active_events: list[tuple[float, float, float]] = []
+        for events, dur in prob_queues:
+            if not events:
+                continue
+            last_ex, last_q = events[-1]
+            if last_q == 0.0 and last_ex >= full_ex and (last_ex - dur) <= full_st:
+                return dt
+            for ex, q in events:
+                if ex <= lo_ex:
+                    continue
+                st = ex - dur
+                if st >= hi_st:
+                    continue
+                if st <= full_st and ex >= full_ex:
+                    base_q *= q
+                    if base_q == 0.0:
+                        return dt
+                else:
+                    active_events.append((st, ex, q))
+                    if cut_lo < st < cut_hi:
+                        if cuts is None:
+                            cuts = [t_start, t_end, st]
+                        else:
+                            cuts.append(st)
+                    if cut_lo < ex < cut_hi:
+                        if cuts is None:
+                            cuts = [t_start, t_end, ex]
+                        else:
+                            cuts.append(ex)
+
         if not active_wins and not active_events:
-            return 0.0
+            return dt * (1.0 - base_q)
+        if cuts is None:
+            m = 0.5 * (t_start + t_end)
+            if any(st - 1e-9 <= m < ex - 1e-9 for st, ex in active_wins):
+                return dt
+            q_tot = base_q
+            for st, ex, q in active_events:
+                if st - 1e-9 <= m < ex - 1e-9:
+                    q_tot *= q
+                    if q_tot == 0.0:
+                        return dt
+            return dt * (1.0 - q_tot)
         cuts.sort()
         total = 0.0
         prev = cuts[0]
@@ -1028,7 +1075,7 @@ class AilmentTracker:
                 if any(st - 1e-9 <= m < ex - 1e-9 for st, ex in active_wins):
                     total += w
                 else:
-                    q_tot = 1.0
+                    q_tot = base_q
                     for st, ex, q in active_events:
                         if st - 1e-9 <= m < ex - 1e-9:
                             q_tot *= q
@@ -1085,6 +1132,82 @@ class AilmentTracker:
 
     def hit_recently(self, now_t: float) -> bool:
         return bool(self.last_hit_t <= now_t and (now_t - self.last_hit_t) <= 4.0 + 1e-9)
+
+    def integrate_combat_uptimes(self, t_start: float, t_end: float) -> tuple[float, float]:
+        """Fast bit-exact integral of only ``(agile_rec, blind)`` over ``[t_start, t_end]``."""
+        dt = t_end - t_start
+        if dt <= 1e-12:
+            return 0.0, 0.0
+        cut_lo, cut_hi = t_start + 1e-12, t_end - 1e-12
+        a_lh = self.last_hit_t
+        if a_lh <= -1e8:
+            agile_rec = 0.0
+        else:
+            b_lh = a_lh + 4.0
+            if b_lh <= t_start - 2e-9 or a_lh >= t_end + 2e-9:
+                agile_rec = 0.0
+            elif a_lh <= t_start - 2e-9 and b_lh >= t_end + 2e-9:
+                agile_rec = dt
+            else:
+                pts = [t_start]
+                if cut_lo < a_lh < cut_hi:
+                    pts.append(a_lh)
+                if cut_lo < b_lh < cut_hi:
+                    pts.append(b_lh)
+                pts.append(t_end)
+                agile_rec = 0.0
+                for i in range(len(pts) - 1):
+                    u, v = pts[i], pts[i + 1]
+                    w = v - u
+                    m = 0.5 * (u + v)
+                    if w > 1e-12 and a_lh <= m and (m - a_lh) <= 4.0 + 1e-9:
+                        agile_rec += w
+
+        sh_a, sh_b = self.shroud_blind_start_t, self.shroud_blind_until_t
+        has_sh = sh_a > -1e8 and sh_b > sh_a
+        if not self.blind_events:
+            if not has_sh or sh_b <= t_start - 2e-9 or sh_a >= t_end + 2e-9:
+                blind_total = 0.0
+            elif sh_a <= t_start - 2e-9 and sh_b >= t_end + 2e-9:
+                blind_total = dt
+            else:
+                pts = [t_start]
+                if cut_lo < sh_a < cut_hi:
+                    pts.append(sh_a)
+                if cut_lo < sh_b < cut_hi:
+                    pts.append(sh_b)
+                pts.append(t_end)
+                if len(pts) == 4 and pts[1] > pts[2]:
+                    pts[1], pts[2] = pts[2], pts[1]
+                blind_total = 0.0
+                for i in range(len(pts) - 1):
+                    u, v = pts[i], pts[i + 1]
+                    w = v - u
+                    if w > 1e-12 and sh_a <= 0.5 * (u + v) < sh_b - 1e-9:
+                        blind_total += w
+        else:
+            blind_on_hit = self._integrate_queue(self.blind_events, self.blind_dur, t_start, t_end)
+            if not has_sh or sh_b <= t_start - 2e-9 or sh_a >= t_end + 2e-9:
+                blind_total = blind_on_hit
+            elif sh_a <= t_start - 2e-9 and sh_b >= t_end + 2e-9:
+                blind_total = dt
+            else:
+                pts = [t_start]
+                if cut_lo < sh_a < cut_hi:
+                    pts.append(sh_a)
+                if cut_lo < sh_b < cut_hi:
+                    pts.append(sh_b)
+                pts.append(t_end)
+                blind_total = 0.0
+                for i in range(len(pts) - 1):
+                    u, v = pts[i], pts[i + 1]
+                    w = v - u
+                    if w > 1e-12:
+                        if sh_a <= 0.5 * (u + v) < sh_b - 1e-9:
+                            blind_total += w
+                        else:
+                            blind_total += self._integrate_queue(self.blind_events, self.blind_dur, u, v)
+        return agile_rec, blind_total
 
     def integrate_uptimes(self, t_start: float, t_end: float) -> dict[str, float]:
         """Exact piecewise-constant integral of all tracked conditional probabilities over `[t_start, t_end]`."""

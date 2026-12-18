@@ -10,6 +10,12 @@ _BUCKET_ORDER = (0, 4, 2, 6, 1, 5, 3, 7)
 _SNAKE_BUCKETS = _BUCKET_ORDER + _BUCKET_ORDER[::-1]
 
 _HEAVY_NODEID_PATTERNS: tuple[tuple[str, int], ...] = (
+    ("test_zero_socket_jewel_opt_and_individual_campaign_stages", 120),
+    ("test_campaign_real_gear_export_parity_skill_guards_and_separate_boss_clear", 118),
+    ("test_r2_campaign_lunaris_overabundance_and_all_fail_guard", 110),
+    ("test_campaign_export_replay_all_6_acts_zero_flips_and_zh_tw", 108),
+    ("test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline", 106),
+    ("test_campaign_acts_1_to_6_individual_optimizer_invariants", 104),
     ("test_optimize_maa_jewels_tier_monotonicity_and_gates[chase", 100),
     ("test_finality_and_dispatch_foes", 95),
     ("test_prior_disconnected_nodes_preserved", 94),

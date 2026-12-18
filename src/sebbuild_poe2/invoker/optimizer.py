@@ -12,6 +12,7 @@ Replaces legacy ad-hoc node heuristics and duplicated graph/pruning/jewel search
 from __future__ import annotations
 
 import copy
+import functools
 import itertools
 import json
 import math
@@ -191,20 +192,13 @@ def _anoint_candidates_for_tier(tier: str, allocated_nodes: Iterable[str]) -> li
     return cheap if cheap else list(CANDIDATE_AMULET_ANOINTS)
 
 
-def audit_attribute_node_bloat(nodes: Iterable[str]) -> tuple[list[str], list[str], list[str]]:
-    """Audit an allocated passive tree for non-travel Attribute bloat.
-
-    Returns ``(dead_attr_nodes, cycle_attr_nodes, zero_target_attr_nodes)``:
-      * ``dead_attr_nodes``: Attribute nodes with degree ``<= 1`` after iterative Attribute leaf peeling.
-      * ``cycle_attr_nodes``: Attribute nodes removable without disconnecting any non-Attribute allocated node
-        (or participating in a cycle).
-      * ``zero_target_attr_nodes``: Attribute nodes whose rooted BFS subtree (away from Monk Start) contains
-        ``0`` allocated notables, keystones, or jewel sockets.
-    """
-    nset = {str(n) for n in nodes if str(n) != v10.START_ID}
+@functools.lru_cache(maxsize=65536)
+def _audit_attribute_node_bloat_cached(
+    nset: frozenset[str],
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
     full = nset | {v10.START_ID}
     if not nset:
-        return [], [], []
+        return (), (), ()
 
     # 1. Iterative dead-end Attribute leaf peeling
     peeled = set(nset)
@@ -260,11 +254,30 @@ def audit_attribute_node_bloat(nodes: Iterable[str]) -> tuple[list[str], list[st
         target_cache[u] = res
         return res
 
-    zero_target_attr = sorted(
-        (n for n in nset if n in v10.ATTR_NODES and n in parent and not _has_target(n)),
-        key=int,
+    zero_target_attr = tuple(
+        sorted(
+            (n for n in nset if n in v10.ATTR_NODES and n in parent and not _has_target(n)),
+            key=int,
+        )
     )
-    return sorted(dead_attr, key=int), sorted(cycle_attr, key=int), zero_target_attr
+    return tuple(sorted(dead_attr, key=int)), tuple(sorted(cycle_attr, key=int)), zero_target_attr
+
+
+def audit_attribute_node_bloat(nodes: Iterable[str]) -> tuple[list[str], list[str], list[str]]:
+    """Audit an allocated passive tree for non-travel Attribute bloat.
+
+    Returns ``(dead_attr_nodes, cycle_attr_nodes, zero_target_attr_nodes)``:
+      * ``dead_attr_nodes``: Attribute nodes with degree ``<= 1`` after iterative Attribute leaf peeling.
+      * ``cycle_attr_nodes``: Attribute nodes removable without disconnecting any non-Attribute allocated node
+        (or participating in a cycle).
+      * ``zero_target_attr_nodes``: Attribute nodes whose rooted BFS subtree (away from Monk Start) contains
+        ``0`` allocated notables, keystones, or jewel sockets.
+    """
+    nset = frozenset(str(n) for n in nodes if str(n) != v10.START_ID)
+    if not nset:
+        return [], [], []
+    dead, cyc, zero = _audit_attribute_node_bloat_cached(nset)
+    return list(dead), list(cyc), list(zero)
 
 
 def audit_campaign_attribute_bloat(
@@ -4532,6 +4545,8 @@ def optimize_campaign_stages(
         best_eval: dict | None = None
         best_gcfg = dict(gcfg)
 
+        _eval_camp_cache: dict[tuple, dict | None] = {}
+
         def _eval_camp(
             gc: dict,
             sups_c: Sequence[str],
@@ -4540,11 +4555,37 @@ def optimize_campaign_stages(
             asc_c: list[str],
             bon_sups_c: Sequence[str],
             _s_i: int = s_i,
+            _cache: dict[tuple, dict | None] = _eval_camp_cache,
         ) -> dict | None:
             eff_bon = bon_sups_c
+            ck = (
+                _s_i,
+                gc["dagger_base"],
+                gc["weapon_style"],
+                gc["amulet_base"],
+                gc["accessory_profile"],
+                gc["herald_mode"],
+                gc["use_wind_dancer"],
+                gc["use_ghost_dance"],
+                gc["clarity_tier"],
+                gc["use_whispers"],
+                gc["use_eclipse"],
+                gc.get("use_shroud_second_wind2"),
+                tuple(sups_c),
+                jm_c[3],
+                jm_c[4],
+                tuple(nodes_c),
+                tuple(asc_c),
+                tuple(eff_bon),
+            )
+            if ck in _cache:
+                return _cache[ck]
             if not _zero_flip_camp_travel_ok(_s_i, nodes_c, gc, sups_c, asc_c, bon_sups=eff_bon):
-                return {"_zero_flip_fail": True}
-            return v7sim.eval_campaign_stage_build(
+                res_zf: dict | None = {"_zero_flip_fail": True}
+                if len(_cache) < 32768:
+                    _cache[ck] = res_zf
+                return res_zf
+            res_s = v7sim.eval_campaign_stage_build(
                 _s_i,
                 nodes_c,
                 asc_nodes=asc_c,
@@ -4566,6 +4607,9 @@ def optimize_campaign_stages(
                 use_shroud_second_wind2=gc.get("use_shroud_second_wind2"),
                 enforce_sustain=False,
             )
+            if len(_cache) < 32768:
+                _cache[ck] = res_s
+            return res_s
 
         # 2 coordinate passes across Gear, Spirit/Skills, Supports/Jewels so coupled tradeoffs converge!
         for c_pass in range(2):
@@ -8496,6 +8540,7 @@ def _eval_endgame_record_on_tmap(
     detailed: bool = True,
     ambush_trials: int = 0,
     ambush_trial_offset: int = 0,
+    skip_diagnostics: bool = False,
 ) -> dict | None:
     """Evaluate an endgame stage record with exact kwargs on ``travel_map``."""
     from sebbuild_poe2.invoker import builder as _inv_b
@@ -8517,6 +8562,7 @@ def _eval_endgame_record_on_tmap(
         detailed=detailed,
         ambush_trials=ambush_trials,
         ambush_trial_offset=ambush_trial_offset,
+        skip_diagnostics=skip_diagnostics,
         lavianga_roll_pct=75.0,
         enforce_pool_floor=False,
         travel_map=travel_map,

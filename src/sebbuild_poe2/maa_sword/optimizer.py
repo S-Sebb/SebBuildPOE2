@@ -9066,11 +9066,29 @@ def _tier_cache_path(cache_dir: Path, tier: str, fingerprint: str) -> Path:
     return cache_dir / f"{tier.strip().lower()}_{fingerprint[:16]}.json"
 
 
-def _replay_tier(tier: str, payload: dict, *, stress: bool = False):
+_TIER_ITEMS_CACHE: dict[tuple, list] = {}
+
+
+def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_states: int = 160):
     from sebbuild_poe2.maa_sword import builder as B
 
     anoint = str(payload.get("anoint_name") or "")
-    items = B._rebuild_tier_items_from_raw(tier, payload, anoint_name=anoint)
+    gs_d_raw = payload.get("gear_spec") or {}
+    items_key = (
+        tier,
+        anoint,
+        str(payload.get("arch_id") or ""),
+        bool(payload.get("chase_use_atalui", False)),
+        str(payload.get("karui_lesson") or "kaom"),
+        str(payload.get("defensive_style") or "bait_and_switch"),
+        json.dumps(gs_d_raw, sort_keys=True),
+        json.dumps(payload.get("literal_items_override") or None, sort_keys=True),
+    )
+    items = _TIER_ITEMS_CACHE.get(items_key)
+    if items is None:
+        items = B._rebuild_tier_items_from_raw(tier, payload, anoint_name=anoint)
+        if len(_TIER_ITEMS_CACHE) < 1024:
+            _TIER_ITEMS_CACHE[items_key] = items
     jwls, disc = B._deserialize_stage_jewels(payload)
     rot_f = (payload.get("manual_actions") or {}).get("rotation_flags") or {}
     ss = payload.get("searched_supports") or {}
@@ -9133,6 +9151,7 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False):
         items_override=items,
         jewel_loadout=jwls,
         disconnected_nodes=disc,
+        impale_max_states=impale_max_states,
         amulet_anoint=anoint,
         enforce_price_cap=bool(jwls),
         travel_allocs_override=payload.get("travel_allocs"),
@@ -10394,10 +10413,12 @@ def _tier_gate_deficit(res: dict, tier: str) -> float:
     return deficit
 
 
-def _eval_endgame_passive_candidate(payload: dict, *, tier: str, ehp_tie_weight: float = 0.0) -> dict | None:
+def _eval_endgame_passive_candidate(
+    payload: dict, *, tier: str, ehp_tie_weight: float = 0.0, impale_max_states: int = 160
+) -> dict | None:
     """Module-level simulator worker for `optimize_endgame_passive_tree_recursive`."""
     try:
-        e = _replay_tier(tier, payload)[0]
+        e = _replay_tier(tier, payload, impale_max_states=impale_max_states)[0]
     except (AssertionError, ValueError, KeyError, RuntimeError):
         return None
     sp = e.get("spirit") or {}
