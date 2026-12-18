@@ -1,0 +1,717 @@
+Jagged Edge - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Jagged Edge SkillGemJaggedEdge
+Supported By /36
+jagged_edge_reservation buff
+Jagged Edge
+Buff
+Persistent
+,
+Duration
+Tier:
+4
+Level:
+(4
+—
+20)
+Reservation:
+30 Spirit
+Requires:
+Level (10
+—
+90)
+,
+(13
+—
+86) Dex
+,
+(13
+—
+86) Int
+Requires:
+Any Melee
+Martial Weapon
+While active, extracting
+Impales
+coats your
+Melee
+Weapons in shards. Each shard grants base
+Physical
+damage to your
+Melee
+Hits
+.
+Grants
+(1
+—
+3)
+to
+(2
+—
+4)
+added
+Physical
+Damage with
+Melee
+Attacks
+per Shard
+Shard duration is
+8
+seconds
+Maximum
+(5
+—
+21)
+shards
+Additional Effects From Quality:
+Maximum
+(0
+—
+2)
+shards
+Shard duration is
+(0
+—
+4)
+seconds
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /4
+Tier
+Gems
+1
+Precision I
+,
+Clarity I
+,
+Vitality I
+2
+Herbalism I
+,
+Direstrike I
+3
+Cannibalism I
+,
+Warm Blooded
+4
+Precision II
+,
+Vitality II
+,
+Herbalism II
+From /2
+Lament Amulet
+·
+Uncut Spirit Gem (Level 4)
+Level Effect /37
+Level
+Requires Level
+Int
+Dex
+Maximum
+2
+shards
+Grants
+1
+to
+2
+added
+Physical
+Damage with
+Melee
+Attacks
+per Shard
+4
+10
+13
+13
+5
+1, 2
+5
+14
+17
+17
+6
+1, 2
+6
+18
+20
+20
+7
+1, 2
+7
+22
+24
+24
+8
+1, 2
+8
+26
+28
+28
+9
+1, 3
+9
+31
+32
+32
+10
+1, 3
+10
+36
+37
+37
+11
+1, 3
+11
+41
+41
+41
+12
+1, 3
+12
+46
+46
+46
+13
+2, 3
+13
+52
+51
+51
+14
+2, 3
+14
+58
+57
+57
+15
+2, 3
+15
+64
+62
+62
+16
+2, 3
+16
+66
+64
+64
+17
+2, 4
+17
+72
+70
+70
+18
+2, 4
+18
+78
+75
+75
+19
+2, 4
+19
+84
+80
+80
+20
+2, 4
+20
+90
+86
+86
+21
+3, 4
+21
+22
+3, 4
+22
+23
+3, 4
+23
+24
+3, 4
+24
+25
+3, 4
+25
+26
+3, 4
+26
+27
+3, 4
+27
+28
+3, 4
+28
+29
+3, 5
+29
+30
+3, 5
+30
+31
+3, 5
+31
+32
+3, 5
+32
+33
+3, 5
+33
+34
+3, 5
+34
+35
+3, 5
+35
+36
+3, 5
+36
+37
+4, 5
+37
+38
+4, 5
+38
+39
+4, 5
+39
+40
+4, 5
+40
+41
+4, 5
+Acronym
+Hit
+,
+Weapon
+,
+Melee
+,
+Physical damage
+,
+Hits
+Id
+JaggedEdge
+BaseType
+Jagged Edge
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+OngoingSkill, HasReservation, Buff, Persistent, Duration
+ItemType
+Metadata/Items/Gems/SkillGemJaggedEdge
+ActiveSkillsCode
+jagged_edge
+Version history /2
+Version
+Changes
+1.0.0C
+* Fixed a visual bug where Jagged Edge appeared to be able to exceed its maximum stack count if you were able to extract multiple impales in a single hit (although you did not actually gain any additional damage).
+1.0.0
+- New Skill:
+Jagged Edge
+.
+Supported By /36
+Compressed Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Jagged Edge
+Compressed Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Jagged Edge
+Prolonged Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Jagged Edge
+Prolonged Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Jagged Edge
+Vitality I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Jagged Edge
+Vitality II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Jagged Edge
+Herbalism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Jagged Edge
+Herbalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Jagged Edge
+Cannibalism I
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Jagged Edge
+Cannibalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Jagged Edge
+Thornskin I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Jagged Edge
+Thornskin II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Jagged Edge
+Direstrike I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Jagged Edge
+Direstrike II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Jagged Edge
+Cool Headed
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Ignite
+applied to you to last for a shorter duration while the Supported Skill is active.
+Jagged Edge
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Jagged Edge
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Jagged Edge
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Jagged Edge
+Precision I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Jagged Edge
+Precision II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Jagged Edge
+Warm Blooded
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Freeze
+applied to you to last for a shorter duration while the Supported Skill is active.
+Jagged Edge
+Clarity I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Jagged Edge
+Clarity II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Jagged Edge
+Mysticism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Jagged Edge
+Mysticism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Jagged Edge
+Upwelling I
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Jagged Edge
+Upwelling II
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Jagged Edge
+Strong Hearted
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Shock
+applied to you to last for a shorter duration while the Supported Skill is active.
+Jagged Edge
+Atziri's Communion
+Supports
+Persistent
+Skills, making them
+Reserve
+Life instead of
+Spirit
+. Cannot Support Skills which create
+Minions
+.
+Jagged Edge
+Atmospheric Mana
+Tier: 5 (Item Level 55)
+Supports
+Persistent
+Buff
+Skills, causing reaching
+Low Mana
+to cause insufficient Mana to not prevent your
+Spell
+casts or
+Triggers
+for a short duration.
+Jagged Edge
+Puppet Master I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Jagged Edge
+Puppet Master II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Jagged Edge
+Her Declaration
+Supports
+Persistent
+Buff
+Skills, causing targets that enter your
+Presence
+to become
+Intimidated
+while the Skill is active.
+Jagged Edge
+Seraph's Heart
+Supports
+Persistent
+Buff
+Skills, providing a chance for targets to calculate their
+Hits
+as though your
+Resistances
+were 90% while the Skill is active.
+Jagged Edge
+Arbiter's Reach
+Supports
+Persistent
+Buff
+Skills, causing you periodically grant
+Guard
+to allies in your
+Presence
+while the Skill is active.
+Jagged Edge
+Healing Runes
+Supports
+Persistent
+Buff
+Skills, causing you to lose
+Runic Ward
+and heal nearby allies based on the
+Ward
+lost. Healing done is split between allies who are not on full Life.
+Jagged Edge
+Jagged Edge
+You gain added
+Physical
+Damage with
+Melee
+Attacks
+per Shard.
+maximum_jagged_edges
+jagged_edge_base_buff_duration_ms
+jagged_edge_melee_attack_minimum_added_physical_damage
+jagged_edge_melee_attack_maximum_added_physical_damage
+IsSkillBuff
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Buff Related /1
+tbl
+code
+mod
+OngoingBuffVariations
+Code
+maximum jagged edges
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+1
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+3
+Code
+jagged edge base buff duration ms
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+3
+Code
+jagged edge melee attack minimum added physical damage
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+3
+Code
+jagged edge melee attack maximum added physical damage
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+3
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.

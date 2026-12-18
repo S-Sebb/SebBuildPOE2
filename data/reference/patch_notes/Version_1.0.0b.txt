@@ -1,0 +1,51 @@
+Source URL: https://poe2db.tw/us/Version_1.0.0B
+Fetched: 2026-12-18T02:55:00Z
+
+1.0.0b Patch Notes
+Conquerors of Wraeclast Fixes
+Fixed a bug where some Troops could become stuck in Catapults in Conquerors battles.
+Fixed a bug that prevented Varric from giving you some missions in Act 3.
+Fixed a bug where the Troops slider could sometimes not be used when you have Troops to recruit.
+Fixed an issue where the Crimson Amulets dropped from the Forged in Blood Quest encounter were only dropping as normal Rarity.
+Fixed a bug where non-Map owners were able to visually place troops in a Conquerors battle.
+Fixed a bug where you could not re-enter portals to Conquerors battles.
+Fixed a bug where the Rare Monsters at the end of Conquerors Missions were not dropping a key if their corpses were destroyed.
+General Changes
+The Festering Wounds debuff inflicted by extracting Impale from Poisoned enemies now lasts 8 seconds (previously 4 seconds).
+Bug Fixes
+Returning Projectiles copied from Blazing Vortex or Tornado Shot Tornados now deal no damage. There will be a further change in a restart patch to adjust this behaviour.
+Fixed a bug where the damage of Forge Hammer's fissure aftershocks was calculated using the damage of the skill's initial hit. This was resulting in the aftershocks dealing many times more damage than intended, since it also prevented the aftershock damage penalty from being applied.
+Fixed a bug where dying part way through the Paulius, Protector of the Nine fight would respawn the player outside the end door of the fight with no way to get back to the boss.
+Adjusted targeting behaviour for the supporting fire skills used in the final Act 5 boss fight.
+Fixed a bug where new Skills added with the 1.0 patch and Rhoa Mount could not roll on the Prism of Belief Unique Jewel.
+Fixed a bug where Viper's Bite had no Mana cost.
+Fixed a bug where Assassin's Death's Dagger Skill sometimes wouldn't Trigger from Deathtouched enemies that died from Damage over Time.
+Fixed a bug where the Darkness Regeneration from Assassin's Dark Fortune Ascendancy Passive Skill did not cause Eclipse to gain Glory.
+Fixed a bug where the Embrace the Night Keystone Passive Skill could prevent honour from being lost in Trials of the Sekhemas.
+Fixed a bug where the final Act 6 boss could be knocked back during the first phase of the fight.
+Fixed an issue that would sometimes prevent gaining benefits for using a Skill from Ready Stance if you immediately used Parry.
+Fixed a bug where entering The Fallen Estates after a party member had talked to Cedrus and Elwynian could block progress for other party members.
+Fixed a bug where the Atsak's Sight Unique Helmet granted an unintentional Skill. The Critical Hits Poison the enemy modifier on the Unique will be changed to Ambushing Hits Poison the enemy in a future patch.
+Fixed a bug where the Break Posture Support gem was being deleted when changing areas.
+Fixed a bug where the Target: Cadigan's Forge Ascendancy Skill granted less Ward than intended.
+Fixed an issue where Ravenous Swarm would stop attacking if you had a source of +to level of Gems on your Weapon. This is a bug.
+Fixed a bug where Fragmentation Rounds could cause more Freeze consumption explosions than intended.
+Fixed a bug where chests in the Trial of the Sekhemas did not contain Traps, Daggers or Swords.
+Fixed a bug that prevented PlayStation users from obtaining the Mad Wolf Trophy.
+Fixed a client crash that could occur on PlayStation.
+Fixed a client crash that could occur when opening the Currency Exchange while playing with a controller.
+Fixed a client crash that could occur with Blade Vortex when using some Weapon Skin microtransactions.
+Fixed a client crash in Couch Co-op.
+Fixed two other client crashes.
+Fixed two instance crashes.
+1.0.0b Hotfix 2
+The Vampiric property on Conquerors Troops now only activates if the Troops are in the player's army.
+Fixed a bug where some passive skills would not function or could become unallocated when assigned to weapon set III.
+Fixed a bug where The Trialmaster could fail to properly stop time.
+Fixed a bug where the markers created by the Arbiter of Divinity's storm blink skill could incorrectly persist.
+Fixed a bug where Arbiter of Divinity and Arbiter of Ash were not granting Atlas Passive Skill Points for every kill.
+Fixed a common client crash.
+Fixed a client crash that could occur with Skitterbots.
+Fixed a client crash that could occur while using Holyflame Link, granted from "The Hallowed Monarch" Unique Helmet.
+Fixed a client crash on macOS that occurred when receiving a chat message containing a linked item.
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

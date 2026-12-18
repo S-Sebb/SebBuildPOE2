@@ -1917,7 +1917,7 @@ def _load_committed_market_snapshot() -> dict:
 
 @functools.lru_cache(maxsize=1)
 def _load_maa_economy_snapshot() -> dict:
-    p = Path(_P.REPO_ROOT) / "src" / "sebbuild_poe2" / "invoker" / "economy_snapshot_2026_12_16.json"
+    p = Path(_P.REPO_ROOT) / "src" / "sebbuild_poe2" / "invoker" / "economy_snapshot_2026_12_18.json"
     return json.loads(p.read_text(encoding="utf-8"))
 
 
@@ -1980,6 +1980,11 @@ def build_maa_whole_build_cost_ledger(
     snum = {"early": 7, "mid": 8, "late": 9, "chase": 10}.get(t, 9)
     mkt = _load_committed_market_snapshot()
     econ = _load_maa_economy_snapshot()
+    mkt_date = str(mkt.get("snapshot_date") or "2026-12-16")
+    econ_date = str(econ.get("snapshot_date") or mkt_date)
+    econ_tag = econ_date.replace("-", "_")
+    econ_price_source = f"verified_economy_snapshot_{econ_tag}"
+    econ_rel_path = f"src/sebbuild_poe2/invoker/economy_snapshot_{econ_tag}.json"
     econ_cats = econ.get("categories") or {}
     base_uniques = mkt.get("base_uniques") or {}
     cur_map = econ_cats.get("Currency") or {}
@@ -2088,7 +2093,7 @@ def build_maa_whole_build_cost_ledger(
                     "slot": sl,
                     "name": norm_aug,
                     "price_div": p_a,
-                    "price_source": "verified_economy_snapshot_2026_12_16",
+                    "price_source": econ_price_source,
                 }
             )
         else:
@@ -2099,7 +2104,7 @@ def build_maa_whole_build_cost_ledger(
                     "name": aug_name,
                     "price_div": None,
                     "price_source": "unknown_unpriced",
-                    "reason": "augment absent from committed 2026-12-16 exchange snapshot",
+                    "reason": f"augment absent from committed {econ_date} exchange snapshot",
                 }
             )
 
@@ -2124,7 +2129,7 @@ def build_maa_whole_build_cost_ledger(
                     "name": f"Anoint: {an_eff}",
                     "recipe": [{"emotion": em, "price_div": p_em} for em, p_em in an_parts],
                     "price_div": an_price,
-                    "price_source": "verified_economy_snapshot_2026_12_16",
+                    "price_source": econ_price_source,
                 }
             )
         else:
@@ -2215,7 +2220,7 @@ def build_maa_whole_build_cost_ledger(
                 + verified_breakdown["lineage_supports_div"],
                 4,
             ),
-            "price_source": "verified_economy_snapshot_2026_12_16",
+            "price_source": econ_price_source,
         }
     )
 
@@ -2315,14 +2320,15 @@ def build_maa_whole_build_cost_ledger(
             "league": econ.get("league") or mkt.get("league"),
             "snapshot_date": econ.get("snapshot_date") or mkt.get("snapshot_date"),
             "source_files": [
-                "data/poe2db_1.0/special_variant_market_2026-12-16.json",
-                "src/sebbuild_poe2/invoker/economy_snapshot_2026_12_16.json",
+                f"data/poe2db_1.0/special_variant_market_{mkt_date}.json",
+                econ_rel_path,
             ],
         },
         "honesty_note": (
             "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), "
             "runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, "
-            "Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-16 snapshots; "
+            f"Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed {econ_date} exchange and "
+            f"{mkt_date} special-variant snapshots; "
             "modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, "
             "and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional "
             "per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
@@ -8994,7 +9000,7 @@ def _tier_cache_input_files() -> tuple[Path, ...]:
     files: list[Path] = sorted(maa_dir.glob("*.py")) + sorted(core_dir.glob("*.py"))
     files.extend(
         [
-            Path(_P.REPO_ROOT) / "src" / "sebbuild_poe2" / "invoker" / "economy_snapshot_2026_12_16.json",
+            Path(_P.REPO_ROOT) / "src" / "sebbuild_poe2" / "invoker" / "economy_snapshot_2026_12_18.json",
             Path(_P.POE2DB_DIR) / "special_variant_market_2026-12-16.json",
             Path(_P.TREE_JSON),
         ]

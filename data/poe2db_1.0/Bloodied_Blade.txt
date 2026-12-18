@@ -1,70 +1,128 @@
 Bloodied Blade - PoE2DB, Path of Exile Wiki us
 Update cookie preferences
-PoE2 DB
-Item
-Item
-Gem
-Skill Gems
-Support Gems
-Spirit Gems
-Lineage Supports
-Modifiers
-Modifiers
-Keywords
-Desecrated Modifiers
-Crafting
-Quest
-Quest
-Ascendancy Classes
-Passive Skill Tree
-Act
-Waystones
-Patreon
-PoE DB
-TW 繁體中文
-CN 简体中文
-US English
-KR 한국어
-RU Русский
-JP Japanese
-FR Français
-DE Deutsch
-TH ภาษาไทย
-PO Português
-ES Spanish
-TR Turkish
 Bloodied Blade SkillGemBloodiedBlade
 Supported By /284
 Bloodied Blade Monster /2
-SkillGemBloodiedBlade ">
 Bloodied Blade
 Attack
-Sword , Melee , Strike , AoE , Physical , Channelling
-Tier: 1
-Level: (1 — 20)
-Cost: (9 — 62) Mana
-Attack Speed: 90% of base
-Attack Damage: (60 — 187)% of base
-Requires: Level (1 — 90) , (4 — 86) Str , (4 — 86) Dex
-Requires: One Hand Swords , Two Hand Swords
-Whirl forward and perform two slashing Strikes . Hitting a Parried target Consumes the Debuff to cause an explosion of gore that inflicts Bleeding , and expending a Frenzy Charge to use this Skill causes the explosion from every target Hit . Holding down the Skill places you in Ready Stance , or Blood Stance if it Consumed Parried or expended a Frenzy Charge .
+Sword
+,
+Melee
+,
+Strike
+,
+AoE
+,
+Physical
+,
+Channelling
+Tier:
+1
+Level:
+(1
+—
+20)
+Cost:
+(9
+—
+62) Mana
+Added Attack Time
+:
++0.5 s
+Attack Speed:
+90% of base
+Attack Damage:
+(60
+—
+187)% of base
+Requires:
+Level (1
+—
+90)
+,
+(4
+—
+86) Str
+,
+(4
+—
+86) Dex
+Requires:
+One Hand Swords
+,
+Two Hand Swords
+Whirl forward and perform two slashing
 Strikes
-(42 — 120) % increased Stun Threshold while Channelling
-+(0.1 — 0.8) metres to Melee Strike Range
-Performs an additional main hand Hit while Dual Wielding
+.
+Hitting
+a
+Parried
+target
+Consumes
+the
+Debuff
+to cause an explosion of gore that inflicts
+Bleeding
+, and expending a
+Frenzy Charge
+to use this Skill causes the explosion from every target
+Hit
+. Holding down the Skill places you in
+Ready Stance
+, or
+Blood Stance
+if it
+Consumed
+Parried
+or expended a
+Frenzy Charge
+.
+Strikes
+(42
+—
+0)
+% increased
+Stun Threshold
+while
+Channelling
++0.8
+metres to
+Melee
+Strike
+Range
+Performs an additional main hand
+Hit
+while
+Dual Wielding
 action allows dynamic namelock update [1]
-active skill override turn duration ms [120,8]
-base cannot apply parried [1,]
+active skill override turn duration ms [120]
+base cannot apply parried [1]
 consume parried on hit [1]
 is area damage [1]
 precise cursor targeting uses contact point height offset [1]
 Additional Effects From Quality:
-(0 — 20) % more Magnitude of Bleeding inflicted
-(0 — 20) % more Area of Effect
+(0
+—
+20)
+% more
+Magnitude
+of
+Bleeding
+inflicted
+(0
+—
+20)
+% more Area of Effect
 Explosion
-Attack Damage: (65 — 265)%
-Inflicts Bleeding
-Explosion radius is 1.5 metres
+Attack Damage:
+(65
+—
+265)%
+Inflicts
+Bleeding
+Explosion radius is
+1.5
+metres
 action allows dynamic namelock update [1]
 active skill override turn duration ms [120]
 base cannot apply parried [1]
@@ -73,8 +131,28 @@ display statset hide usage stats [1]
 is area damage [1]
 precise cursor targeting uses contact point height offset [1]
 stun threshold +% while channelling [42,]
+Additional Effects From Quality:
+(0
+—
+20)
+% more
+Magnitude
+of
+Bleeding
+inflicted
+(0
+—
+20)
+% more Area of Effect
 Ready Stance
-Channel to maintain a readied stance that causes many Sword Skills to have stronger effects. Most Skills end Ready Stance when used, but Warcries and Marks can be used while maintaining Ready Stance.
+Channel
+to maintain a readied stance that causes many
+Sword
+Skills to have stronger effects. Most Skills end Ready Stance when used, but
+Warcries
+and
+Marks
+can be used while maintaining Ready Stance.
 action allows dynamic namelock update [1]
 base deal no damage [1]
 can perform skill while moving [1]
@@ -82,20 +160,41 @@ movement speed +% final while performing action [-50]
 movement speed acceleration +% per second while performing action [160]
 movement speed while performing action locked duration % [50]
 Skills can be managed in the Skills Panel.
-Show hidden stats Open Video
+Show hidden stats
+Open Video
 Recommended Support Gems /5
 Tier
 Gems
 1
-Rapid Attacks I , Open Wound , Vampirism
+Rapid Attacks I
+,
+Open Wound
+,
+Vampirism
 2
-Brutality II , Overchannel , Defensive Stance
+Brutality II
+,
+Overchannel
+,
+Defensive Stance
 3
-Magnified Area II , Deep Cuts I , Cleaving Stance
+Magnified Area II
+,
+Deep Cuts I
+,
+Cleaving Stance
 4
-Rapid Attacks II , Heavy Swing , Ancestral Call I
+Rapid Attacks II
+,
+Heavy Swing
+,
+Ancestral Call I
 5
-Close Combat II , Rage III , Deep Cuts II
+Close Combat II
+,
+Rage III
+,
+Deep Cuts II
 From /1
 Uncut Skill Gem (Level 1)
 Level Effect /40
@@ -107,10 +206,11 @@ Mana
 Base Damage
 Strikes
 Explosion
-42 % increased Stun Threshold while Channelling
-{0:+d} metres to Melee Strike Range
-+0.8 metres to Melee Strike Range
-Performs an additional main hand Hit while Dual Wielding
+42
+% increased
+Stun Threshold
+while
+Channelling
 1
 0
 4
@@ -120,8 +220,6 @@ Performs an additional main hand Hit while Dual Wielding
 60%
 65%
 42
-0.8
-1
 2
 3
 7
@@ -131,8 +229,6 @@ Performs an additional main hand Hit while Dual Wielding
 66%
 72%
 36
-0.8
-1
 3
 6
 9
@@ -142,8 +238,6 @@ Performs an additional main hand Hit while Dual Wielding
 73%
 79%
 30
-0.8
-1
 4
 10
 13
@@ -153,8 +247,6 @@ Performs an additional main hand Hit while Dual Wielding
 79%
 87%
 24
-0.8
-1
 5
 14
 17
@@ -164,8 +256,6 @@ Performs an additional main hand Hit while Dual Wielding
 85%
 94%
 18
-0.8
-1
 6
 18
 20
@@ -175,8 +265,6 @@ Performs an additional main hand Hit while Dual Wielding
 92%
 102%
 12
-0.8
-1
 7
 22
 24
@@ -186,8 +274,6 @@ Performs an additional main hand Hit while Dual Wielding
 98%
 110%
 6
-0.8
-1
 8
 26
 28
@@ -196,8 +282,6 @@ Performs an additional main hand Hit while Dual Wielding
 104%
 104%
 118%
-0.8
-1
 9
 31
 32
@@ -206,8 +290,6 @@ Performs an additional main hand Hit while Dual Wielding
 109%
 109%
 125%
-0.8
-1
 10
 36
 37
@@ -216,8 +298,6 @@ Performs an additional main hand Hit while Dual Wielding
 115%
 115%
 133%
-0.8
-1
 11
 41
 41
@@ -226,8 +306,6 @@ Performs an additional main hand Hit while Dual Wielding
 121%
 121%
 142%
-0.8
-1
 12
 46
 46
@@ -236,8 +314,6 @@ Performs an additional main hand Hit while Dual Wielding
 127%
 127%
 152%
-0.8
-1
 13
 52
 51
@@ -246,8 +322,6 @@ Performs an additional main hand Hit while Dual Wielding
 133%
 133%
 162%
-0.8
-1
 14
 58
 57
@@ -256,8 +330,6 @@ Performs an additional main hand Hit while Dual Wielding
 140%
 140%
 173%
-0.8
-1
 15
 64
 62
@@ -266,8 +338,6 @@ Performs an additional main hand Hit while Dual Wielding
 147%
 147%
 185%
-0.8
-1
 16
 66
 64
@@ -276,8 +346,6 @@ Performs an additional main hand Hit while Dual Wielding
 154%
 154%
 199%
-0.8
-1
 17
 72
 70
@@ -286,8 +354,6 @@ Performs an additional main hand Hit while Dual Wielding
 162%
 162%
 213%
-0.8
-1
 18
 78
 75
@@ -296,8 +362,6 @@ Performs an additional main hand Hit while Dual Wielding
 170%
 170%
 229%
-0.8
-1
 19
 84
 80
@@ -306,8 +370,6 @@ Performs an additional main hand Hit while Dual Wielding
 178%
 178%
 246%
-0.8
-1
 20
 90
 86
@@ -316,148 +378,120 @@ Performs an additional main hand Hit while Dual Wielding
 187%
 187%
 265%
-0.8
-1
 21
 67
 196%
 196%
 286%
-0.8
-1
 22
 73
 206%
 206%
 308%
-0.8
-1
 23
 78
 217%
 217%
 332%
-0.8
-1
 24
 84
 227%
 227%
 357%
-0.8
-1
 25
 90
 239%
 239%
 385%
-0.8
-1
 26
 97
 251%
 251%
 415%
-0.8
-1
 27
 104
 263%
 263%
 447%
-0.8
-1
 28
 112
 276%
 276%
 481%
-0.8
-1
 29
 120
 290%
 290%
 519%
-0.8
-1
 30
 128
 305%
 305%
 559%
-0.8
-1
 31
 137
 320%
 320%
 602%
-0.8
-1
 32
 146
 336%
 336%
 648%
-0.8
-1
 33
 156
 353%
 353%
 699%
-0.8
-1
 34
 167
 371%
 371%
 753%
-0.8
-1
 35
 178
 389%
 389%
 811%
-0.8
-1
 36
 190
 408%
 408%
 873%
-0.8
-1
 37
 203
 429%
 429%
 941%
-0.8
-1
 38
 216
 450%
 450%
 1014%
-0.8
-1
 39
 230
 473%
 473%
 1092%
-0.8
-1
 40
 245
 497%
 497%
 1176%
-0.8
-1
+Acronym
+Hit
+,
+Stun
+,
+Channelling
+,
+Melee
+,
+Mark
+,
+Bleeding
+,
+Consume
 Id
 BloodiedBlade
 BaseType
@@ -476,1047 +510,3133 @@ Version history /1
 Version
 Changes
 1.0.0
-- New Skill: Bloodied Blade .
+- New Skill:
+Bloodied Blade
+.
 Supported By /284
-Fire Attunement Tier: 1
-Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
-Bloodied Blade
-Ready Stance
-Efficiency I Tier: 1
-Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
-Efficiency II Tier: 4 (Item Level 45)
-Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
-Knockback Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to Knock Back targets.
-Bloodied Blade
-Ready Stance
-Life Leech I Tier: 2 (Item Level 16)
-Supports Attacks that Hit , causing their Physical damage to Leech Life.
-Bloodied Blade
-Ready Stance
-Life Leech II Tier: 3 (Item Level 33)
-Supports Attacks that Hit , causing their Physical damage to Leech Life.
-Bloodied Blade
-Ready Stance
-Life Leech III Tier: 5 (Item Level 55)
-Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
-Bloodied Blade
-Ready Stance
-Heavy Swing Tier: 4 (Item Level 45)
-Supports Melee Attacks , boosting their Physical damage at the cost of Attack Speed.
-Bloodied Blade
-Ready Stance
-Bloodlust Supports Melee Attacks that Hit , causing them to deal more damage against Bleeding targets, but preventing them from inflicting Bleeding .
-Bloodied Blade
-Ready Stance
-Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
-Bloodied Blade
-Ready Stance
-Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
-Bloodied Blade
-Ready Stance
-Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
-Bloodied Blade
-Ready Stance
-Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
-Bloodied Blade
-Ready Stance
-Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
-Bloodied Blade
-Ready Stance
-Immolate Tier: 3 (Item Level 33)
-Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
-Bloodied Blade
-Ready Stance
-Brutality I Tier: 1
-Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
-Bloodied Blade
-Ready Stance
-Brutality II Tier: 2 (Item Level 16)
-Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
-Bloodied Blade
-Ready Stance
-Pure Brutality Tier: 5 (Item Level 55)
-Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
-Bloodied Blade
-Ready Stance
-Rage I Tier: 1
-Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
-Bloodied Blade
-Ready Stance
-Rage II Tier: 4 (Item Level 45)
-Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
-Bloodied Blade
-Ready Stance
-Rage III Tier: 5 (Item Level 55)
-Supports Melee Attacks , causing them to grant Rage on Hit . Supported Skills have signficantly higher Attack speed while the user is not at maximum Rage .
-Bloodied Blade
-Ready Stance
-Lifetap Tier: 2 (Item Level 16)
-Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
-Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
-Behead I Tier: 2 (Item Level 16)
-Supports Strike Skills, causing them to steal a Modifier from Rare monsters they kill.
-Bloodied Blade
-Ready Stance
-Behead II Tier: 3 (Item Level 33)
-Supports Strike Skills, causing them to steal two Modifiers from Rare monsters they kill.
-Bloodied Blade
-Ready Stance
-Einhar's Beastrite Supports Melee Strike Skills, causing them to steal a Modifier from Rare monsters they kill for a lengthy duration, but preventing them from damaging targets that are not on Low Life . Cannot Support Skills used by Minions .
-Bloodied Blade
-Ready Stance
-Execute I Tier: 1
-Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
-Bloodied Blade
-Ready Stance
-Execute II Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
-Bloodied Blade
-Ready Stance
-Execute III Tier: 5 (Item Level 55)
-Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
-Bloodied Blade
-Ready Stance
-Impact Shockwave Tier: 1
-Supports Melee Strikes and Wind Attacks that Hit , causing them to create a damaging Aftershock when they Heavy Stun a target.
-Bloodied Blade
-Ready Stance
-Ignite I Tier: 1
-Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
-Bloodied Blade
-Ready Stance
-Ignite II Tier: 3 (Item Level 33)
-Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
-Bloodied Blade
-Ready Stance
-Ignite III Tier: 5 (Item Level 55)
-Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
-Bloodied Blade
-Ready Stance
-Searing Flame I Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
-Bloodied Blade
-Ready Stance
-Searing Flame II Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
-Bloodied Blade
-Ready Stance
-Searing Flame III Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
-Bloodied Blade
-Ready Stance
-Eternal Flame I Tier: 1
-Supports any Skill that Hits , causing its Ignites to last longer.
-Bloodied Blade
-Ready Stance
-Eternal Flame II Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing its Ignites to last longer.
-Bloodied Blade
-Ready Stance
-Inferno Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
-Bloodied Blade
-Ready Stance
-Exploit Weakness Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
-Bloodied Blade
-Ready Stance
-Combustion Tier: 3 (Item Level 33)
-Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
-Bloodied Blade
-Ready Stance
-Stun I Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing it to build up Stun more quickly.
-Bloodied Blade
-Ready Stance
-Stun II Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing it to build up Stun more quickly.
-Bloodied Blade
-Ready Stance
-Relentless Stun Tier: 5 (Item Level 55)
-Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
-Bloodied Blade
-Ready Stance
-Break Endurance Tier: 2 (Item Level 16)
-Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
-Bloodied Blade
-Ready Stance
-Armour Demolisher I Tier: 1
-Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
-Bloodied Blade
-Ready Stance
-Armour Demolisher II Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
-Bloodied Blade
-Ready Stance
-Rageforged I Tier: 4 (Item Level 45)
-Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
-Bloodied Blade
-Ready Stance
-Rageforged II Tier: 5 (Item Level 55)
-Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
-Bloodied Blade
-Ready Stance
-Armour Explosion Tier: 1
-Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
-Bloodied Blade
-Ready Stance
-Armour Implosion Tier: 3 (Item Level 33)
-Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
-Bloodied Blade
-Ready Stance
-Fire Exposure Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
-Bloodied Blade
-Ready Stance
-Deep Cuts I Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
-Bloodied Blade
-Ready Stance
-Deep Cuts II Tier: 5 (Item Level 55)
-Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
-Bloodied Blade
-Ready Stance
-Compound Fracture Tier: 3 (Item Level 33)
-Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
-Bloodied Blade
-Ready Stance
-Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
-Bloodied Blade
-Ready Stance
-Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
-Bloodied Blade
-Ready Stance
-Elemental Armament I Tier: 1
-Supports Attacks that Hit , causing them to deal more Elemental damage.
-Bloodied Blade
-Ready Stance
-Elemental Armament II Tier: 2 (Item Level 16)
-Supports Attacks that Hit , causing them to deal more Elemental damage.
-Bloodied Blade
-Ready Stance
-Elemental Confluence Tier: 5 (Item Level 55)
-Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
-Bloodied Blade
-Ready Stance
-Heft Tier: 5 (Item Level 55)
-Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
-Bloodied Blade
-Ready Stance
-Retaliate I Tier: 2 (Item Level 16)
-Supports Melee Attack Skills you use yourself that Hit , causing them to deal more damage while you have Heavy Stun buildup.
-Bloodied Blade
-Ready Stance
-Retaliate II Tier: 4 (Item Level 45)
-Supports Melee Attack Skills you use yourself that Hit , causing them to deal more damage and inflict more Stun Buildup while you have Heavy Stun buildup.
-Bloodied Blade
-Ready Stance
-Steadfast I Tier: 1
-Supports Channelling Skills you use yourself, granting you higher Stun Threshold while Channelling them.
-Bloodied Blade
-Ready Stance
-Steadfast II Tier: 3 (Item Level 33)
-Supports Channelling Skills you use yourself, granting you higher Stun Threshold and Ailment Threshold while Channelling them.
-Bloodied Blade
-Ready Stance
-Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
-Bloodied Blade
-Ready Stance
-Concoct I Tier: 2 (Item Level 16)
-Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
-Bloodied Blade
-Ready Stance
-Concoct II Tier: 4 (Item Level 45)
-Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
-Bloodied Blade
-Ready Stance
-Clash Tier: 3 (Item Level 33)
-Supports Melee Attacks that Hit . Supported Skills deal more damage while you have a lower percentage of your Life remaining than the target struck, but less damage when the reverse is true.
-Bloodied Blade
-Ready Stance
-Defy I Tier: 2 (Item Level 16)
-Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
-Bloodied Blade
-Ready Stance
-Defy II Tier: 5 (Item Level 55)
-Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
-Bloodied Blade
-Ready Stance
-Haemocrystals Tier: 2 (Item Level 16)
-Supports Attacks you use yourself that Hit . Supported Skills cannot inflict Bleeding and Trigger Haemocrystals on Hitting a Bleeding target, to launch explosive blood-filled Fragments .
-Bloodied Blade
-Ready Stance
-Spar Supports Melee Attacks that Hit . Supported Skills are more capable of Stunning targets the closer you are to being Heavily Stunned .
-Bloodied Blade
-Ready Stance
-Dauntless Supports any Skill that Hits . Supported Skills cannot be used unless you have been stationary for a certain duration, but deal increasingly more damage the longer you are stationary. Cannot Support Skills which have a Cooldown or an existing Usage Condition .
-Bloodied Blade
-Ready Stance
-Ancestral Call I Tier: 4 (Item Level 45)
-Supports Strikes you use yourself, providing a powerful Ancestral Boost every few seconds. Cannot Support Skills used by Minions or Skills with a Usage Condition .
-Bloodied Blade
-Ready Stance
-Ancestral Call II Tier: 5 (Item Level 55)
-Supports Strikes you use yourself, providing a powerful Ancestral Boost every few seconds. Cannot Support Skills used by Minions or Skills with a Usage Condition .
-Bloodied Blade
-Ready Stance
-Quill Burst Tier: 3 (Item Level 33)
-Supports Melee Attack Skills that Hit . Supported Skills trigger Quill Burst, which deals your Thorns damage in an Area around the target struck. Quill Burst can only be triggered on Hit after you've
-Retaliated with Thorns damage. Cannot Support Skills used by Minions .
-Bloodied Blade
-Ready Stance
-Barbs I Tier: 3 (Item Level 33)
-Supports Strikes . After you Retaliate with Thorns damage, you also deal your Thorns damage to targets you Hit with Supported Skills.
-Bloodied Blade
-Ready Stance
-Barbs II Tier: 5 (Item Level 55)
-Supports Strikes . After you Retaliate with Thorns damage, you also deal your Thorns damage to targets you Hit with Supported Skills.
-Bloodied Blade
-Ready Stance
-Barbs III Supports Strikes . After you Retaliate with Thorns damage, you also deal your Thorns damage twice to targets you Hit with Supported Skills.
-Bloodied Blade
-Ready Stance
-Rip Tier: 3 (Item Level 33)
-Supports Melee Attacks you use or Trigger yourself that Hit . Killing Blows with Supported Skills on Bleeding targets create a Blood Remnant , which can be collected to temporarily increase your Life Regeneration rate.
-Bloodied Blade
-Ready Stance
-Tear Tier: 3 (Item Level 33)
-Supports Melee Attacks you use or Trigger yourself that Hit . On-Kill effects caused by Killing Blows with Supported Skills on Bleeding targets have a chance to occur twice.
-Bloodied Blade
-Ready Stance
-Brink I Tier: 1
-Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
-Bloodied Blade
-Ready Stance
-Brink II Tier: 3 (Item Level 33)
-Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
-Bloodied Blade
-Ready Stance
-Volcanic Eruption Tier: 2 (Item Level 16)
-Supports Strikes you use yourself, causing them to trigger Volcanic Eruption on Hit against Ignited targets.
-Bloodied Blade
-Ready Stance
-Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
-Bloodied Blade
-Ready Stance
-Stoicism I Tier: 3 (Item Level 33)
-Supports Attacks you use yourself that Hit . Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
-Bloodied Blade
-Ready Stance
-Stoicism II Tier: 5 (Item Level 55)
-Supports Attacks you use yourself that Hit . Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
-Bloodied Blade
-Ready Stance
-Enduring Impact I Tier: 1
-Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
-Bloodied Blade
-Ready Stance
-Enduring Impact II Tier: 4 (Item Level 45)
-Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
-Bloodied Blade
-Ready Stance
-Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
-Bloodied Blade
-Ready Stance
-Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
-Bloodied Blade
-Ready Stance
-Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
-Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
-Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
-Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
-Bloodied Blade
-Ready Stance
-Zerphi's Infamy Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+Fire Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Fire
+damage but deal less
+Cold
+and
+Lightning
+damage.
+Bloodied Blade
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Bloodied Blade
+Ready Stance
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Bloodied Blade
+Ready Stance
+Knockback
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Knock Back
+targets.
+Bloodied Blade
+Life Leech I
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life.
+Bloodied Blade
+Life Leech II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life.
+Bloodied Blade
+Life Leech III
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life and preventing
+Leech
+gained this way from being removed at full Life.
+Bloodied Blade
+Heavy Swing
+Tier: 4 (Item Level 45)
+Supports
+Melee
+Attacks
+, boosting their
+Physical
+damage at the cost of
+Attack
+Speed.
+Bloodied Blade
+Bloodlust
+Supports
+Melee
+Attacks
+that
+Hit
+, causing them to deal more damage against
+Bleeding
+targets, but preventing them from inflicting
+Bleeding
+.
+Bloodied Blade
+Fire Penetration II
+Supports any Skill that
+Hits
+, making those
+Hits
+ignore the target's
+Fire
+resistance.
+Bloodied Blade
+Bleed I
+Supports any Skill that
+Hits
+, giving it a chance to inflict
+Bleeding
+.
+Bloodied Blade
+Bleed II
+Supports any Skill that
+Hits
+, giving it a chance to inflict
+Bleeding
+.
+Bloodied Blade
+Bleed III
+Supports any Skill that
+Hits
+, causing it to inflict
+Bleeding
+.
+Bloodied Blade
+Bleed IV
+Supports any Skill that
+Hits
+, causing it to deal more
+Melee
+Physical
+damage to
+Bleeding
+targets, but be unable to inflict
+Bleeding
+itself. Supported Skills also inflict
+Incision
+on
+Hit
+.
+Bloodied Blade
+Immolate
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+, granting them extra
+Fire
+Damage against
+Ignited
+enemies but making them unable to
+Ignite
+enemies themselves.
+Bloodied Blade
+Brutality I
+Tier: 1
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Bloodied Blade
+Brutality II
+Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Bloodied Blade
+Pure Brutality
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Bloodied Blade
+Rage I
+Tier: 1
+Supports
+Melee
+Attacks
+that
+Hit
+, causing them to grant
+Rage
+on
+Hit
+.
+Bloodied Blade
+Rage II
+Tier: 4 (Item Level 45)
+Supports
+Melee
+Attacks
+that
+Hit
+, causing them to grant
+Rage
+on
+Hit
+.
+Bloodied Blade
+Rage III
+Tier: 5 (Item Level 55)
+Supports
+Melee
+Attacks
+, causing them to grant
+Rage
+on
+Hit
+. Supported Skills have signficantly higher
+Attack
+speed while the user is not at maximum
+Rage
+.
+Bloodied Blade
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve
+Spirit
+.
+Bloodied Blade
+Ready Stance
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also
+Gain
+a portion of their Life cost as extra
+Physical
+damage. Cannot Support Skills which reserve
+Spirit
+.
+Bloodied Blade
+Ready Stance
+Behead I
+Tier: 2 (Item Level 16)
+Supports
+Strike
+Skills, causing them to steal a
+Modifier
+from
+Rare
+monsters they kill.
+Bloodied Blade
+Behead II
+Tier: 3 (Item Level 33)
+Supports
+Strike
+Skills, causing them to steal two
+Modifiers
+from
+Rare
+monsters they kill.
+Bloodied Blade
+Einhar's Beastrite
+Supports Melee
+Strike
+Skills, causing them to steal a
+Modifier
+from
+Rare
+monsters they kill for a lengthy duration, but preventing them from damaging targets that are not on
+Low Life
+. Cannot Support Skills used by
+Minions
+.
+Bloodied Blade
+Execute I
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+.
+Bloodied Blade
+Execute II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+.
+Bloodied Blade
+Execute III
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+, as well as dealing more damage while you are on
+Low Life
+.
+Bloodied Blade
+Impact Shockwave
+Tier: 1
+Supports
+Melee
+Strikes
+and
+Wind
+Attacks
+that
+Hit
+, causing them to create a damaging
+Aftershock
+when they
+Heavy Stun
+a target.
+Bloodied Blade
+Ignite I
+Tier: 1
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Bloodied Blade
+Ignite II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Bloodied Blade
+Ignite III
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Bloodied Blade
+Searing Flame I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Bloodied Blade
+Searing Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Bloodied Blade
+Searing Flame III
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Bloodied Blade
+Eternal Flame I
+Tier: 1
+Supports any Skill that
+Hits
+, causing its
+Ignites
+to last longer.
+Bloodied Blade
+Eternal Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing its
+Ignites
+to last longer.
+Bloodied Blade
+Inferno
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to refresh
+Ignites
+on
+Critical Hit
+.
+Bloodied Blade
+Exploit Weakness
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets with
+Broken Armour
+but preventing it from
+Breaking Armour
+itself. Cannot Support Skills that
+Consume
+Broken Armour
+.
+Bloodied Blade
+Combustion
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+Skills. Killing an enemy
+Ignited
+by Supported Skills imbues your
+Attacks
+with
+Fire
+damage for a short time.
+Bloodied Blade
+Stun I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+more quickly.
+Bloodied Blade
+Stun II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+more quickly.
+Bloodied Blade
+Relentless Stun
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+significantly more quickly, at the cost of damage.
+Bloodied Blade
+Break Endurance
+Tier: 2 (Item Level 16)
+Supports Skills that
+Hit
+, causing the Skill to have a chance based on the target's
+Power
+to grant an
+Endurance Charge
+when
+Fully Breaking
+target
+Armour
+.
+Bloodied Blade
+Armour Demolisher I
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Armour Break
+it inflicts to be stronger.
+Bloodied Blade
+Armour Demolisher II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing
+Armour Break
+it inflicts to be stronger.
+Bloodied Blade
+Rageforged I
+Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or
+Trigger
+yourself, causing it to spend
+Rage
+to deal more damage. If you don't have enough
+Rage
+to spend, the damage bonus will not apply.
+Bloodied Blade
+Rageforged II
+Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or
+Trigger
+yourself, causing it to spend
+Rage
+to deal more damage, with a chance to skip spending
+Rage
+while still benefitting as though it had. If you don't have enough
+Rage
+to spend, the damage bonus will not apply.
+Bloodied Blade
+Armour Explosion
+Tier: 1
+Supports
+Attacks
+and
+Warcries
+that
+Hit
+, causing them to
+Trigger
+a
+Fiery
+Explosion when they
+Fully Break
+an enemy's
+Armour
+.
+Bloodied Blade
+Armour Implosion
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+and
+Warcries
+that
+Hit
+, causing them to
+Trigger
+an Implosion when they
+Hit
+an enemy with
+Fully Broken Armour
+but preventing it from
+Breaking Armour
+itself. Cannot Support Skills that
+Consume
+Broken Armour
+.
+Bloodied Blade
+Fire Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Ignite
+Bloodied Blade
+Deep Cuts I
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Bleeding
+.
+Bloodied Blade
+Deep Cuts II
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Bleeding
+.
+Bloodied Blade
+Compound Fracture
+Tier: 3 (Item Level 33)
+Supports Skills that
+Hit
+. Supported Skills
+Aggravate
+Bleeding
+on
+Hitting
+Heavily Stunned
+targets.
+Bloodied Blade
+Armour Break II
+Supports Skills that
+Hit
+, causing those
+Hits
+to
+Break Armour
+based on a portion of
+Physical damage
+dealt. On
+Fully Breaking Armour
+with Supported Skills, you have a chance to gain an
+Endurance Charge
+.
+Bloodied Blade
+Armour Break III
+Supports Skills that
+Hit
+, causing those
+Hits
+to
+Break Armour
+based on a portion of
+Physical damage
+dealt. On
+Fully Breaking Armour
+with Supported Skills, you have a chance to gain an
+Endurance Charge
+.
+Bloodied Blade
+Elemental Armament I
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage.
+Bloodied Blade
+Elemental Armament II
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage.
+Bloodied Blade
+Elemental Confluence
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage and to deal more damage for each
+Elemental Ailment
+on targets they
+Hit
+. Supported Skills cannot themselves inflict
+Elemental Ailments
+.
+Bloodied Blade
+Heft
+Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum
+Physical
+damage of their
+Hits
+.
+Bloodied Blade
+Retaliate I
+Tier: 2 (Item Level 16)
+Supports
+Melee
+Attack
+Skills you use yourself that
+Hit
+, causing them to deal more damage while you have
+Heavy Stun
+buildup.
+Bloodied Blade
+Retaliate II
+Tier: 4 (Item Level 45)
+Supports
+Melee
+Attack
+Skills you use yourself that
+Hit
+, causing them to deal more damage and inflict more
+Stun
+Buildup while you have
+Heavy Stun
+buildup.
+Bloodied Blade
+Steadfast I
+Tier: 1
+Supports
+Channelling
+Skills you use yourself, granting you higher
+Stun Threshold
+while
+Channelling
+them.
+Ready Stance
+Steadfast II
+Tier: 3 (Item Level 33)
+Supports
+Channelling
+Skills you use yourself, granting you higher
+Stun Threshold
+and
+Ailment Threshold
+while
+Channelling
+them.
+Ready Stance
+Rusted Spikes
+Supports Skills which deal damage with
+Hits
+. When Supported Skills
+Pin
+a target, they also
+Aggravate
+Bleeding
+on that target.
+Bloodied Blade
+Concoct I
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself which
+Hit
+. Supported Skills consume a percentage of your maximum Life
+Flask
+charges, inflicting more powerful
+Bleeding
+based on Life
+Flask
+charges consumed.
+Bloodied Blade
+Concoct II
+Tier: 4 (Item Level 45)
+Supports Skills you use yourself which
+Hit
+. Supported Skills consume a percentage of your maximum Life
+Flask
+charges, inflicting more powerful
+Bleeding
+based on Life
+Flask
+charges consumed.
+Bloodied Blade
+Clash
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills deal more damage while you have a lower percentage of your Life remaining than the target struck, but less damage when the reverse is true.
+Bloodied Blade
+Defy I
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+you use yourself that
+Hit
+.
+Hit
+damage from Supported Skills is
+Lucky
+if you are
+Surrounded
+.
+Bloodied Blade
+Defy II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+you use yourself that
+Hit
+.
+Hit
+damage from Supported Skills is
+Lucky
+if you are
+Surrounded
+.
+Bloodied Blade
+Haemocrystals
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+you use yourself that
+Hit
+. Supported Skills cannot inflict
+Bleeding
+and
+Trigger
+Haemocrystals on
+Hitting
+a
+Bleeding
+target, to launch explosive blood-filled
+Fragments
+.
+Bloodied Blade
+Spar
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills are more capable of
+Stunning
+targets the closer you are to being
+Heavily Stunned
+.
+Bloodied Blade
+Dauntless
+Supports any Skill that
+Hits
+. Supported Skills cannot be used unless you have been stationary for a certain duration, but deal increasingly more damage the longer you are stationary. Cannot Support Skills which have a Cooldown or an existing
+Usage Condition
+.
+Bloodied Blade
+Ancestral Call I
+Tier: 4 (Item Level 45)
+Supports
+Strikes
+you use yourself, providing a powerful
+Ancestral Boost
+every few seconds. Cannot Support Skills used by
+Minions
+or Skills with a
+Usage Condition
+.
+Bloodied Blade
+Ancestral Call II
+Tier: 5 (Item Level 55)
+Supports
+Strikes
+you use yourself, providing a powerful
+Ancestral Boost
+every few seconds. Cannot Support Skills used by
+Minions
+or Skills with a
+Usage Condition
+.
+Bloodied Blade
+Quill Burst
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attack
+Skills that
+Hit
+. Supported Skills trigger Quill Burst, which deals your
+Thorns
+damage in an Area around the target struck. Quill Burst can only be triggered on
+Hit
+after you've
+Retaliated with Thorns
+damage. Cannot Support Skills used by
+Minions
+.
+Bloodied Blade
+Barbs I
+Tier: 3 (Item Level 33)
+Supports
+Strikes
+. After you
+Retaliate
+with
+Thorns
+damage, you also deal your
+Thorns
+damage to targets you
+Hit
+with Supported Skills.
+Bloodied Blade
+Barbs II
+Tier: 5 (Item Level 55)
+Supports
+Strikes
+. After you
+Retaliate
+with
+Thorns
+damage, you also deal your
+Thorns
+damage to targets you
+Hit
+with Supported Skills.
+Bloodied Blade
+Barbs III
+Supports
+Strikes
+. After you
+Retaliate
+with
+Thorns
+damage, you also deal your
+Thorns
+damage twice to targets you
+Hit
+with Supported Skills.
+Bloodied Blade
+Rip
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attacks
+you use or
+Trigger
+yourself that
+Hit
+.
+Killing Blows
+with Supported Skills on
+Bleeding
+targets create a Blood
+Remnant
+, which can be collected to temporarily increase your Life Regeneration rate.
+Bloodied Blade
+Tear
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attacks
+you use or
+Trigger
+yourself that
+Hit
+. On-Kill effects caused by
+Killing Blows
+with Supported Skills on
+Bleeding
+targets have a chance to occur twice.
+Bloodied Blade
+Brink I
+Tier: 1
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills build up
+Heavy Stun
+more quickly, but cannot themselves
+Heavy Stun
+.
+Bloodied Blade
+Brink II
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills build up
+Heavy Stun
+more quickly, but cannot themselves
+Heavy Stun
+.
+Bloodied Blade
+Volcanic Eruption
+Tier: 2 (Item Level 16)
+Supports
+Strikes
+you use yourself, causing them to trigger Volcanic Eruption on
+Hit
+against
+Ignited
+targets.
+Bloodied Blade
+Incision
+Supports
+Attacks
+that
+Hit
+. Supported Skills inflict
+Incision
+on
+Hit
+, which causes targets to be increasingly more likely to be inflicted with
+Bleeding
+. All
+Incision
+is removed from a target on inflicting it with
+Bleeding
+.
+Bloodied Blade
+Stoicism I
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+you use yourself that
+Hit
+. Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a
+Travel
+Skill.
+Bloodied Blade
+Stoicism II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+you use yourself that
+Hit
+. Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a
+Travel
+Skill.
+Bloodied Blade
+Enduring Impact I
+Tier: 1
+Supports any Skill that
+Hits
+, giving it a chance to grant an
+Endurance Charge
+when causing a
+Heavy Stun
+.
+Bloodied Blade
+Enduring Impact II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, giving it a chance to grant an
+Endurance Charge
+when causing a
+Heavy Stun
+.
+Bloodied Blade
+Xoph's Pyre
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Ignite
+.
+Bloodied Blade
+Uul-Netol's Embrace
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Break Armour
+.
+Bloodied Blade
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Bloodied Blade
+Ready Stance
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Bloodied Blade
+Ready Stance
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Bloodied Blade
+Ready Stance
+Amanamu's Tithe
+Supports any Skill that
+Hits
+, granting an Abyssal Monster Modifier when it
+Culls
+a target.
+Bloodied Blade
+Zerphi's Infamy
+Supports
+Attacks
+and
+Warcries
+you use yourself. Supported Skills gain a
+Glory
+requirement, and build
+Glory
+when you spend Life on Skills. Supported Skills deal more damage and have significantly
 increased area of effect.
 Bloodied Blade
+Meginord's Pride
+Supports
+Melee
+Attacks
+you use yourself, causing them to gain a
+Glory
+requirement and build
+Glory
+when
+Hitting
+enemies. Supported Skills deal more Damage and inflict
+Sundered Armour
+on targets with
+Fully Broken Armour
+. Cannot support skills which already require
+Glory
+.
+Bloodied Blade
+Deadly Resolve
+Tier: 3 (Item Level 33)
+Supports
+Channelling
+Skills you use yourself. While
+Channelling
+Supported Skills, periodically gain stages of Deadly Resolve. Expend a stage of Deadly Resolve when a target
+Hits
+you to
+Trigger
+a deadly slash towards that target.
 Ready Stance
-Meginord's Pride Supports Melee Attacks you use yourself, causing them to gain a Glory requirement and build Glory when Hitting enemies. Supported Skills deal more Damage and inflict Sundered Armour on targets with Fully Broken Armour . Cannot support skills which already require Glory .
+Vruun's Inevitability
+Supports
+Melee
+Attacks
+, causing them to gain
+Combo
+when you successfully
+Strike
+targets with other
+Melee
+Attacks
+. Supported Skills expend their
+Combo
+when used, gaining more area of effect the higher
+Combo
+they had. Cannot Support Skills which already gain
+Combo
+, or Skills used by
+Minions
+.
+Bloodied Blade
+Overpowering Fury
+Tier: 3 (Item Level 33)
+Supports damaging Skills and
+Warcries
+you use or
+Trigger
+yourself.
+Heavily Stunning
+a target with Supported Skills infuses your damage with
+Physical
+damage for a short time.
+Bloodied Blade
+Open Wound
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing targets to take increased
+Physical
+damage from all sources while inflicted with
+Bleeding
+from those skills.
+Bloodied Blade
+Open Wound II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, increasing the duration of
+Bleeding
+they inflict and making targets take increased
+Physical
+damage from all sources for as long as that
+Bleeding
+lasts.
+Bloodied Blade
+Ancestral Advantage
+Tier: 3 (Item Level 33)
+Supports Skills which can
+Consume
+Parried
+, causing your next
+Strike
+or
+Slam
+after doing so to be
+Ancestrally Boosted
+.
+Bloodied Blade
+Defensive Stance
+Tier: 2 (Item Level 16)
+Supports Skills which place you in
+Ready Stance
+, causing you to gain
+Guard
+on doing so.
 Bloodied Blade
 Ready Stance
-Deadly Resolve Tier: 3 (Item Level 33)
-Supports Channelling Skills you use yourself. While Channelling Supported Skills, periodically gain stages of Deadly Resolve. Expend a stage of Deadly Resolve when a target Hits you to Trigger a deadly slash towards that target.
+Bloodthirst
+Tier: 2 (Item Level 16)
+Supports
+Melee
+Attacks
+that
+Hit
+, causing them to generate
+Rage
+on
+Hitting
+a
+Bleeding
+target.
 Bloodied Blade
-Ready Stance
-Vruun's Inevitability Supports Melee Attacks , causing them to gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills expend their Combo when used, gaining more area of effect the higher Combo they had. Cannot Support Skills which already gain Combo , or Skills used by Minions .
+Gouge
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+you use yourself that
+Hit
+, causing them to carve Flesh Chunks from targets when inflicting
+Bleeding
+.
 Bloodied Blade
-Ready Stance
-Overpowering Fury Tier: 3 (Item Level 33)
-Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Sevira's Devotion
+Supports
+Attacks
+that
+Hit
+, triggering Blood Nova from the struck enemy.
 Bloodied Blade
-Ready Stance
-Open Wound Tier: 1
-Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Breaking Pin
+Tier: 1
+Supports any Skill that
+Hits
+, causing targets
+Pinned
+by Supported Skills to also have their
+Armour Broken
+when
+Hit
+.
 Bloodied Blade
-Ready Stance
-Open Wound II Tier: 5 (Item Level 55)
-Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Stunforged
+Tier: 1
+Supports
+Strikes
+you use yourself, cvausing enemies
+Heavily Stunned
+bythose
+Strikes
+to grant
+Forged in Flame
+when
+Struck
+.
 Bloodied Blade
-Ready Stance
-Ancestral Advantage Tier: 3 (Item Level 33)
-Supports Skills which can Consume Parried , causing your next Strike or Slam after doing so to be Ancestrally Boosted .
+Inner Rage
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+, causing them to grant
+Rage
+when
+Consuming
+Darkness
+.
 Bloodied Blade
-Ready Stance
-Defensive Stance Tier: 2 (Item Level 16)
-Supports Skills which place you in Ready Stance , causing you to gain Guard on doing so.
-Bloodthirst Tier: 2 (Item Level 16)
-Supports Melee Attacks that Hit , causing them to generate Rage on Hitting a Bleeding target.
+Rapid Attacks I
+Tier: 1
+Supports
+Attacks
+, causing them to
+Attack
+faster.
 Bloodied Blade
-Ready Stance
-Gouge Tier: 2 (Item Level 16)
-Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets when inflicting Bleeding .
+Rapid Attacks II
+Tier: 4 (Item Level 45)
+Supports
+Attacks
+, causing them to
+Attack
+faster.
 Bloodied Blade
-Ready Stance
-Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Heightened Accuracy I
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing them to gain
+Accuracy
+.
 Bloodied Blade
-Ready Stance
-Breaking Pin Tier: 1
-Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Heightened Accuracy II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to gain
+Accuracy
+, and never miss against targets on full Life.
 Bloodied Blade
-Ready Stance
-Stunforged Tier: 1
-Supports Strikes you use yourself, cvausing enemies Heavily Stunned bythose Strikes to grant Forged in Flame when Struck .
+Lightning Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Lightning
+damage but deal less
+Cold
+and
+Fire
+damage.
 Bloodied Blade
-Ready Stance
-Inner Rage Tier: 5 (Item Level 55)
-Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Surprise Attack
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to
+Blind
+on
+Hit
+against targets on full life.
 Bloodied Blade
-Ready Stance
-Rapid Attacks I Tier: 1
-Supports Attacks , causing them to Attack faster.
+Blinding Potency
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing
+Blind
+it inflicts to have increased effect.
 Bloodied Blade
-Ready Stance
-Rapid Attacks II Tier: 4 (Item Level 45)
-Supports Attacks , causing them to Attack faster.
+Shock
+Tier: 1
+Supports any Skill that
+Hits
+, making it more likely to
+Shock
+.
 Bloodied Blade
-Ready Stance
-Heightened Accuracy I Tier: 1
-Supports Attacks that Hit , causing them to gain Accuracy .
+Poison I
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets.
 Bloodied Blade
-Ready Stance
-Heightened Accuracy II Tier: 3 (Item Level 33)
-Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Poison II
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets.
 Bloodied Blade
-Ready Stance
-Lightning Attunement Tier: 1
-Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Poison III
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets and causing it to inflict more powerful
+Poisons
+against
+Bleeding
+targets.
 Bloodied Blade
-Ready Stance
-Surprise Attack Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Maim
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Maim
+targets.
 Bloodied Blade
-Ready Stance
-Blinding Potency Tier: 5 (Item Level 55)
-Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Lasting Shock
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+or inflicts
+Shock
+, causing its
+Shocks
+to be inflicted less often but last longer.
 Bloodied Blade
-Ready Stance
-Shock Tier: 1
-Supports any Skill that Hits , making it more likely to Shock .
-Bloodied Blade
-Ready Stance
-Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
-Bloodied Blade
-Ready Stance
-Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
-Bloodied Blade
-Ready Stance
-Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
-Bloodied Blade
-Ready Stance
-Maim Tier: 2 (Item Level 16)
-Supports Attacks that Hit , causing them to Maim targets.
-Bloodied Blade
-Ready Stance
-Lasting Shock Tier: 2 (Item Level 16)
-Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
-Bloodied Blade
-Ready Stance
-Momentum Tier: 2 (Item Level 16)
+Momentum
+Tier: 2 (Item Level 16)
 Supports any damaging Skill that you use yourself, causing it to deal more damage if you move a sufficient distance while using the Skill. Teleportation does not count towards the distance travelled.
 Bloodied Blade
-Ready Stance
-Close Combat I Tier: 3 (Item Level 33)
-Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Close Combat I
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage to targets based on how close they are to you.
 Bloodied Blade
-Ready Stance
-Close Combat II Tier: 5 (Item Level 55)
-Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Close Combat II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage to targets based on how close they are to you.
 Bloodied Blade
-Ready Stance
-Overamplification Tier: 4 (Item Level 45)
-Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Overamplification
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, making its
+Shocks
+more effective but reflecting them back to you as well.
 Bloodied Blade
-Ready Stance
-Neural Overload Tier: 3 (Item Level 33)
-Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Neural Overload
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+. Nearby targets are marked when they are
+Primed for Electrocution
+, and hitting a marked target with a Supported Skill will
+Electrocute
+them.
 Bloodied Blade
-Ready Stance
-Corrosion Tier: 1
-Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Corrosion
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Poison
+it applies to also
+Break
+target
+Armour
+. Cannot Support Skills that
+Consume
+Fully Broken
+Armour
+.
 Bloodied Blade
-Ready Stance
-Bursting Plague Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Bursting Plague
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing enemies it
+Poisons
+to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by
+Minions
+.
 Bloodied Blade
-Ready Stance
-Electrocute Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Electrocute
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing its
+Lightning
+damage to
+Electrocute
+targets.
 Bloodied Blade
-Ready Stance
-Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Eonyr's Thunder
+Supports any Skill that
+Hits
+, causing its
+Lightning
+damage to
+Electrocute
+targets but preventing it from inflicting
+Shock
+. Targets slain while
+Electrocuted
+by Supported Skills explode, dealing a percentage of their maximum Life as
+Lightning
+damage.
 Bloodied Blade
-Ready Stance
-Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Lockdown
+Supports any Skill that
+Hits
+, causing any
+Pin
+buildup it inflicts to be stronger the closer the target is to you.
 Bloodied Blade
-Ready Stance
-Pin Tier: 1
-Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Pin
+Tier: 1
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+.
 Bloodied Blade
-Ready Stance
-Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Pin II
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+, as well as granting
+Critical Hit Chance
+against
+Immobilised
+targets.
 Bloodied Blade
-Ready Stance
-Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Pin III
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+.
+Pin
+buildup caused by Supported Skill is lessened, but
+Pin
+duration is significantly longer.
 Bloodied Blade
-Ready Stance
-Bounty Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Bounty
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing enemies it kills to grant
+Flask
+and
+Charm
+charges.
 Bloodied Blade
-Ready Stance
-Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Bounty II
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more
+Flask
+and
+Charm
+charges.
 Bloodied Blade
-Ready Stance
-Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Mana Bounty
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more Mana Flask charges.
 Bloodied Blade
-Ready Stance
-Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Life Bounty
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more Life Flask charges.
 Bloodied Blade
-Ready Stance
-Life Drain Tier: 1
-Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Life Drain
+Tier: 1
+Supports any Skill that
+Hits
+, causing you to recover Life when it
+Culls
+a target.
 Bloodied Blade
-Ready Stance
-Soul Drain Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Soul Drain
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing you to recover Mana when it
+Culls
+a target.
 Bloodied Blade
-Ready Stance
-Innervate Tier: 1
-Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Innervate
+Tier: 1
+Supports damaging Skills you use or
+Trigger
+yourself.
+Shocking
+or
+Electrocuting
+targets with Supported Skills imbues your damage with
+Lightning
+damage for a short time.
 Bloodied Blade
-Ready Stance
-Escalating Poison Tier: 1
-Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Escalating Poison
+Tier: 1
+Supports any Skill that
+Hits
+, allowing it to inflict an extra
+Poison
+on targets but shortening the duration of those
+Poisons
+.
 Bloodied Blade
-Ready Stance
-Lightning Exposure Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Lightning Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Shock
+.
 Bloodied Blade
-Ready Stance
-Deadly Poison I Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Deadly Poison I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Poison
+.
 Bloodied Blade
-Ready Stance
-Deadly Poison II Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Deadly Poison II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Poison
+.
 Bloodied Blade
-Ready Stance
-Swift Affliction I Tier: 1
+Swift Affliction I
+Tier: 1
 Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
 Bloodied Blade
-Ready Stance
-Swift Affliction II Tier: 3 (Item Level 33)
+Swift Affliction II
+Tier: 3 (Item Level 33)
 Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
 Bloodied Blade
+Acute Affliction
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non-
+Ailment
+damage over time.
+Bloodied Blade
+Combo Finisher I
+Tier: 1
+Supports
+Melee
+Attacks
+you use yourself. Supported Skills cannot be used until enough
+Combo
+has been built up, but deal more damage. Cannot Support Skills which already
+Combo
+.
+Bloodied Blade
+Combo Finisher II
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attacks
+you use yourself. Supported Skills cannot be used until enough
+Combo
+has been built up, but deal massively more damage. Cannot Support Skills which already
+Combo
+.
+Bloodied Blade
+Slow Potency
+Tier: 1
+Supports any Skill, causing
+Slows
+it inflicts to be more powerful.
+Bloodied Blade
+Culling Strike I
+Tier: 4 (Item Level 45)
+Supports
+Attack
+Skills that
+Hit
+, causing them to
+Cull
+Rare and Unique
+targets on
+Hit
+.
+Bloodied Blade
+Culling Strike II
+Tier: 5 (Item Level 55)
+Supports
+Attack
+Skills that
+Hit
+, causing them to
+Cull
+Rare and Unique
+targets on
+Hit
+, and increasing the threshold at which they will
+Cull
+targets.
+Bloodied Blade
+Longshot I
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage from farther away.
+Bloodied Blade
+Longshot II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage from farther away.
+Bloodied Blade
+Break Posture
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Daze
+targets when they fully
+Break Armour
+.
+Bloodied Blade
+Practiced Combo
+Tier: 3 (Item Level 33)
+Supports
+Strike
+Skills. Supported Skills have a chance to build additional
+Combo
+on
+Hit
+. Cannot Support Skills used by
+Minions
+.
+Bloodied Blade
+Culmination I
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attack
+Skills you use yourself that
+Hit
+. Supported Skills gain
+Combo
+when you successfully
+Strike
+targets with other
+Melee
+Attacks
+. Supported Skills reset their
+Combo
+on use, dealing more damage the higher
+Combo
+you had on use. Cannot Support Skills which already gain
+Combo
+.
+Bloodied Blade
+Culmination II
+Tier: 5 (Item Level 55)
+Supports
+Melee
+Attack
+Skills you use yourself that
+Hit
+. Supported Skills gain
+Combo
+when you successfully
+Strike
+targets with other
+Melee
+Attacks
+. Supported Skills reset their
+Combo
+on use, dealing more damage the higher
+Combo
+you had on use. Cannot Support Skills which already gain
+Combo
+.
+Bloodied Blade
+Cadence
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+you use yourself. Supported Skills gain more
+Attack
+speed each time you use them, but will become unusable if used too frequently in a short time frame.
+Sustained
+Skills will instead gain
+Attack
+speed periodically while being used.
+Bloodied Blade
+Malady
+Supports Skills which
+Hit
+, causing base chance to inflict
+Bleeding
+with Supported Skills to instead apply to base chance to
+Poison
+and vice versa.
+Bloodied Blade
+Overextend
+Supports
+Attacks
+you use yourself that
+Hit
+. Supported Skills deal more damage with
+Critical Hits
+, but
+Critically Hitting
+a target with them will
+Daze
+you for a short time.
+Bloodied Blade
+Pursuit I
+Tier: 1
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills deal more
+Melee
+damage if you have struck with a
+Projectile
+Attack
+Hit
+in the last eight seconds, but cannot themselves deal
+Projectile
+damage.
+Bloodied Blade
+Pursuit II
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills deal more
+Melee
+damage if you have struck with a
+Projectile
+Attack
+Hit
+in the last eight seconds, but cannot themselves deal
+Projectile
+damage.
+Bloodied Blade
+Pursuit III
+Tier: 5 (Item Level 55)
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills deal more
+Melee
+damage if you have struck with a
+Projectile
+Attack
+Hit
+in the last two seconds, but cannot themselves deal
+Projectile
+damage.
+Bloodied Blade
+Overreach
+Supports
+Attacks
+which deal damage in an area. Supported Skills have significantly increased area of effect, but are less
+Accurate
+against nearby targets.
+Bloodied Blade
+Commiserate
+Supports Skills you use or
+Trigger
+yourself which
+Hit
+. Supported Skills inflict more powerful
+Ailments
+if you are afflicted with those
+Ailments
+when you inflict them, while also removing from you any
+Ailment
+that they inflict.
+Bloodied Blade
+Blindside
+Supports any Skill that
+Hits
+. Supported Skills are more likely to
+Critically Hit
+Blinded
+targets, and deal more damage with
+Critical Hits
+against
+Blinded
+targets, but cannot themselves inflict
+Blind
+.
+Bloodied Blade
+Hit and Run
+Tier: 4 (Item Level 45)
+Supports
+Attack
+Skills you use yourself. Supported Skills can only be used after you have moved a certain distance, but have massively increased
+Skill Speed
+. Cannot Support Skills which have a Cooldown or an existing
+Usage Condition
+.
+Bloodied Blade
+Punch Through
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills apply
+Easy Target
+when
+Knocking Back
+targets, causing the next
+Projectile
+Attack
+Hit
+they take to deal increased damage.
+Bloodied Blade
+Heightened Charges
+Tier: 2 (Item Level 16)
+Supports any Skill that consume
+Charges
+, granting a chance for benefits of that consumption to be doubled.
+Bloodied Blade
+Impale
+Tier: 4 (Item Level 45)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Impale
+on
+Hit
+, but be unable to extract
+Impales
+.
+Bloodied Blade
+Admixture
+Supports any Skill that
+Hits
+.
+Bleeding
+inflicted by those
+Hits
+is more effective against
+Poisoned
+targets, and
+Poison
+is more effective against
+Bleeding
+targets.
+Bloodied Blade
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or
+Trigger
+yourself, causing it to deal more Damage if you have a
+Charge
+but prevents it from consuming
+Charges
+. Cannot Support Skills which require
+Charges
+to be used.
+Bloodied Blade
+Frozen Spite
+Tier: 2 (Item Level 16)
+Supports Skills that
+Hit
+, causing
+Killing Blows
+on
+Frozen
+targets to
+Trigger
+Ice Fragments
+. Cannot Support Skills used by
+Minions
+or
+Totems
+.
+Bloodied Blade
+Tul's Stillness
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Freeze Buildup
+.
+Bloodied Blade
+Rakiata's Flow
+Supports Skills that
+Hit
+, causing those
+Hits
+to treat target
+Elemental Resistances
+as inverted.
+Bloodied Blade
+Rigwald's Ferocity
+Supports
+Attacks
+, granting them
+Attack
+speed at the cost of damage or damage at the cost of
+Attack
+speed depending on the
+Weapon Set
+they are used in. Cannot Support Skills used by
+Minions
+.
+Bloodied Blade
+Tacati's Ire
+Supports Skills which
+Hit
+.
+Poison
+inflicted with Supported Skills deals damage faster the higher your
+Rage
+.
+Bloodied Blade
+Garukhan's Resolve
+Supports
+Attacks
+you use yourself that
+Hit
+and do not have a
+Usage Condition
+. Supported Skills cannot be used until enough
+Combo
+has been built up, have a maximum
+Critical Hit chance
+, and will
+Bifurcate Critical Hit Chance
+.
+Bloodied Blade
+Arakaali's Lust
+Supports any Skill that
+Hits
+, causing it to deal more damage the more
+Poisons
+are on the target.
+Bloodied Blade
+Sharpened Blades
+Tier: 2 (Item Level 16)
+Supports
+Melee
+Attacks
+that
+Hit
+and are made with
+Bladed
+weapons. When Supported Skills
+Dismember
+a target, you gain a
+Buff
+that causes you to deal extra
+Physical
+damage.
+Bloodied Blade
+Blood Reave
+Tier: 4 (Item Level 45)
+Supports
+Melee
+Attacks
+that
+Hit
+, causing you to gain
+Blood-Soaked
+when they kill a
+Bleeding
+target but preventing them from inflicting
+Bleeding
+.
+Bloodied Blade
+Vampirism
+Tier: 1
+Supports
+Strikes
+you use yourself, providing a powerful
+Vampiric Boost
+every few seconds. Cannot Support Skills used by
+Minions
+.
+Bloodied Blade
+Wind Blades
+Tier: 5 (Item Level 55)
+Supports
+Melee
+Attacks
+that
+Hit
+and are made with
+Bladed
+weapons, causing them to inflict
+Wind Blades
+on
+Hit
+.
+Bloodied Blade
+Blade Eruption
+Tier: 1
+Supports
+Melee
+Attacks
+you use yourself that
+Hit
+, causing them to
+Trigger
+Buried Blade on
+Hit
+. Does not support Skills which
+Trigger
+Buried Blades.
+Bloodied Blade
+Overchannel
+Tier: 2 (Item Level 16)
+Supports
+Channelling
+Skills. Channelling a Supported Skill for long enough causes it to deal more damage. Using a non-
+Channelling
+Skill immediately after you finish
+Channelling
+Empowers
+that Skill with the same bonus.
 Ready Stance
-Acute Affliction Tier: 5 (Item Level 55)
-Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Impaling Blade I
+Tier: 1
+Supports
+Strikes
+you use yourself, causing a gigantic sword to periodically erupt from the earth on
+Hitting
+a target in front of you.
+Bloodied Blade
+Amplification
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, making its
+Shocks
+more effective.
+Bloodied Blade
+Cleaving Stance
+Tier: 3 (Item Level 33)
+Supports Skills which place you in
+Ready Stance
+, causing Skills you use while
+Readied
+to have increased area of effect.
 Bloodied Blade
 Ready Stance
-Combo Finisher I Tier: 1
-Supports Melee Attacks you use yourself. Supported Skills cannot be used until enough Combo has been built up, but deal more damage. Cannot Support Skills which already Combo .
+Dismember I
+Tier: 1
+Supports
+Attacks
+you use yourself that
+Hit
+, causing them to carve Flesh Chunks from targets they
+Dismember
+.
 Bloodied Blade
-Ready Stance
-Combo Finisher II Tier: 3 (Item Level 33)
-Supports Melee Attacks you use yourself. Supported Skills cannot be used until enough Combo has been built up, but deal massively more damage. Cannot Support Skills which already Combo .
+Dismember II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+you use yourself that
+Hit
+, causing them to carve Flesh Chunks from targets they
+Dismember
+.
 Bloodied Blade
-Ready Stance
-Slow Potency Tier: 1
-Supports any Skill, causing Slows it inflicts to be more powerful.
+Sitting Duck
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing targets
+Pinned
+by Supported Skills to also take increased
+Physical
+damage while
+Pinned
+.
 Bloodied Blade
-Ready Stance
-Culling Strike I Tier: 4 (Item Level 45)
-Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Impaling Blade II
+Tier: 3 (Item Level 33)
+Supports
+Strikes
+you use yourself, causing a gigantic sword to periodically erupt from the earth on
+Hitting
+a target in front of you,
+Impaling
+them.
 Bloodied Blade
-Ready Stance
-Culling Strike II Tier: 5 (Item Level 55)
-Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Impaling Blade III
+Tier: 5 (Item Level 55)
+Supports
+Strikes
+you use yourself, causing a gigantic sword to periodically erupt from the earth on
+Hitting
+a target in front of you,
+Impaling
+them.
 Bloodied Blade
-Ready Stance
-Longshot I Tier: 2 (Item Level 16)
-Supports Attacks that Hit , causing them to deal more damage from farther away.
+Excision
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to remove an additional
+Impale
+on
+Hit
+.
 Bloodied Blade
-Ready Stance
-Longshot II Tier: 3 (Item Level 33)
-Supports Attacks that Hit , causing them to deal more damage from farther away.
+Silas' Hunger
+Supports
+Strikes
+you use yourself, providing them a powerful
+Vampiric Boost
+at the cost of inflicting
+Corrupted Blood
+on you.
+Cannot Support Skills used by
+Minions
+.
 Bloodied Blade
-Ready Stance
-Break Posture Tier: 3 (Item Level 33)
-Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Dark Torture
+Tier: 5 (Item Level 55)
+Supports
+Melee
+Attacks
+, causing them to spend
+Darkness
+to count as
+Attacking
+from
+Stealth
+.
 Bloodied Blade
-Ready Stance
-Practiced Combo Tier: 3 (Item Level 33)
-Supports Strike Skills. Supported Skills have a chance to build additional Combo on Hit . Cannot Support Skills used by Minions .
+Sand and Death
+Tier: 4 (Item Level 45)
+Supports
+Melee
+Skills which
+Hit
+enemies. Grants
+Sand-Ingrained
+on
+Killing
+a
+Blinded
+enemy with a
+Hit
+from supported Skills.
 Bloodied Blade
-Ready Stance
-Culmination I Tier: 3 (Item Level 33)
-Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Cold Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Cold
+damage but deal less
+Fire
+and
+Lightning
+damage.
 Bloodied Blade
-Ready Stance
-Culmination II Tier: 5 (Item Level 55)
-Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
-Bloodied Blade
-Ready Stance
-Cadence Tier: 2 (Item Level 16)
-Supports Attacks you use yourself. Supported Skills gain more Attack speed each time you use them, but will become unusable if used too frequently in a short time frame. Sustained Skills will instead gain Attack speed periodically while being used.
-Bloodied Blade
-Ready Stance
-Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
-Bloodied Blade
-Ready Stance
-Overextend Supports Attacks you use yourself that Hit . Supported Skills deal more damage with Critical Hits , but Critically Hitting a target with them will Daze you for a short time.
-Bloodied Blade
-Ready Stance
-Pursuit I Tier: 1
-Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
-Bloodied Blade
-Ready Stance
-Pursuit II Tier: 3 (Item Level 33)
-Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
-Bloodied Blade
-Ready Stance
-Pursuit III Tier: 5 (Item Level 55)
-Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last two seconds, but cannot themselves deal Projectile damage.
-Bloodied Blade
-Ready Stance
-Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
-Bloodied Blade
-Ready Stance
-Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
-Bloodied Blade
-Ready Stance
-Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
-Bloodied Blade
-Ready Stance
-Hit and Run Tier: 4 (Item Level 45)
-Supports Attack Skills you use yourself. Supported Skills can only be used after you have moved a certain distance, but have massively increased Skill Speed . Cannot Support Skills which have a Cooldown or an existing Usage Condition .
-Bloodied Blade
-Ready Stance
-Punch Through Tier: 3 (Item Level 33)
-Supports Melee Attacks that Hit . Supported Skills apply Easy Target when Knocking Back targets, causing the next Projectile Attack Hit they take to deal increased damage.
-Bloodied Blade
-Ready Stance
-Heightened Charges Tier: 2 (Item Level 16)
-Supports any Skill that consume Charges , granting a chance for benefits of that consumption to be doubled.
-Bloodied Blade
-Ready Stance
-Impale Tier: 4 (Item Level 45)
-Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
-Bloodied Blade
-Ready Stance
-Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
-Bloodied Blade
-Ready Stance
-Charge Inhibitor Tier: 2 (Item Level 16)
-Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
-Bloodied Blade
-Ready Stance
-Frozen Spite Tier: 2 (Item Level 16)
-Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
-Bloodied Blade
-Ready Stance
-Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
-Bloodied Blade
-Ready Stance
-Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
-Bloodied Blade
-Ready Stance
-Rigwald's Ferocity Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
-Bloodied Blade
-Ready Stance
-Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
-Bloodied Blade
-Ready Stance
-Garukhan's Resolve Supports Attacks you use yourself that Hit and do not have a Usage Condition . Supported Skills cannot be used until enough Combo has been built up, have a maximum Critical Hit chance , and will Bifurcate Critical Hit Chance .
-Bloodied Blade
-Ready Stance
-Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
-Bloodied Blade
-Ready Stance
-Sharpened Blades Tier: 2 (Item Level 16)
-Supports Melee Attacks that Hit and are made with Bladed weapons. When Supported Skills Dismember a target, you gain a Buff that causes you to deal extra Physical damage.
-Bloodied Blade
-Ready Stance
-Blood Reave Tier: 4 (Item Level 45)
-Supports Melee Attacks that Hit , causing you to gain Blood-Soaked when they kill a Bleeding target but preventing them from inflicting Bleeding .
-Bloodied Blade
-Ready Stance
-Vampirism Tier: 1
-Supports Strikes you use yourself, providing a powerful Vampiric Boost every few seconds. Cannot Support Skills used by Minions .
-Bloodied Blade
-Ready Stance
-Wind Blades Tier: 5 (Item Level 55)
-Supports Melee Attacks that Hit and are made with Bladed weapons, causing them to inflict Wind Blades on Hit .
-Bloodied Blade
-Ready Stance
-Blade Eruption Tier: 1
-Supports Melee Attacks you use yourself that Hit , causing them to Trigger Buried Blade on Hit . Does not support Skills which Trigger Buried Blades.
-Bloodied Blade
-Ready Stance
-Overchannel Tier: 2 (Item Level 16)
-Supports Channelling Skills. Channelling a Supported Skill for long enough causes it to deal more damage. Using a non- Channelling Skill immediately after you finish Channelling Empowers that Skill with the same bonus.
-Bloodied Blade
-Ready Stance
-Impaling Blade I Tier: 1
-Supports Strikes you use yourself, causing a gigantic sword to periodically erupt from the earth on Hitting a target in front of you.
-Bloodied Blade
-Ready Stance
-Amplification Tier: 2 (Item Level 16)
-Supports any Skill that Hits , making its Shocks more effective.
-Bloodied Blade
-Ready Stance
-Cleaving Stance Tier: 3 (Item Level 33)
-Supports Skills which place you in Ready Stance , causing Skills you use while Readied to have increased area of effect.
-Dismember I Tier: 1
-Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets they Dismember .
-Bloodied Blade
-Ready Stance
-Dismember II Tier: 3 (Item Level 33)
-Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets they Dismember .
-Bloodied Blade
-Ready Stance
-Sitting Duck Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
-Bloodied Blade
-Ready Stance
-Impaling Blade II Tier: 3 (Item Level 33)
-Supports Strikes you use yourself, causing a gigantic sword to periodically erupt from the earth on Hitting a target in front of you, Impaling them.
-Bloodied Blade
-Ready Stance
-Impaling Blade III Tier: 5 (Item Level 55)
-Supports Strikes you use yourself, causing a gigantic sword to periodically erupt from the earth on Hitting a target in front of you, Impaling them.
-Bloodied Blade
-Ready Stance
-Excision Tier: 3 (Item Level 33)
-Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
-Bloodied Blade
-Ready Stance
-Silas' Hunger Supports Strikes you use yourself, providing them a powerful Vampiric Boost at the cost of inflicting Corrupted Blood on you.
-Cannot Support Skills used by Minions .
-Bloodied Blade
-Ready Stance
-Dark Torture Tier: 5 (Item Level 55)
-Supports Melee Attacks , causing them to spend Darkness to count as Attacking from Stealth .
-Bloodied Blade
-Ready Stance
-Sand and Death Tier: 4 (Item Level 45)
-Supports Melee Skills which Hit enemies. Grants Sand-Ingrained on Killing a Blinded enemy with a Hit from supported Skills.
-Bloodied Blade
-Ready Stance
-Cold Attunement Tier: 1
-Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
-Bloodied Blade
-Ready Stance
-Magnified Area I Tier: 1
+Magnified Area I
+Tier: 1
 Supports any Skill with an area of effect, making it larger.
 Bloodied Blade
-Ready Stance
-Magnified Area II Tier: 3 (Item Level 33)
+Magnified Area II
+Tier: 3 (Item Level 33)
 Supports any Skill with an area of effect, making it larger.
 Bloodied Blade
-Ready Stance
-Supercritical Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Supercritical
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more damage with
+Critical Hits
+but have less
+Critical Hit
+chance.
 Bloodied Blade
-Ready Stance
-Mana Leech Tier: 2 (Item Level 16)
-Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Mana Leech
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Mana.
 Bloodied Blade
-Ready Stance
-Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Oisín's Oath
+Supports any Skill that
+Hits
+, causing it to
+Leech Mana
+based on
+Elemental
+damage instead of
+Physical
+damage.
 Bloodied Blade
-Ready Stance
-Chaos Attunement Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Chaos Attunement
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Chaos
+damage but cost more Mana.
 Bloodied Blade
-Ready Stance
-Concentrated Area Tier: 1
+Concentrated Area
+Tier: 1
 Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
 Bloodied Blade
-Ready Stance
-Ice Bite I Tier: 1
-Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Ice Bite I
+Tier: 1
+Supports damaging Skills and
+Warcries
+you use or
+Trigger
+yourself.
+Freezing
+a target with Supported Skills grants a
+Buff
+that infuses your damage with
+Cold
+for a short time.
 Bloodied Blade
-Ready Stance
-Ice Bite II Tier: 3 (Item Level 33)
-Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Ice Bite II
+Tier: 3 (Item Level 33)
+Supports damaging Skills and
+Warcries
+you use or
+Trigger
+yourself.
+Freezing
+a target with Supported Skills grants a
+Buff
+that infuses your damage with
+Cold
+for a short time.
 Bloodied Blade
-Ready Stance
-Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Bhatair's Vengeance
+Supports
+Attacks
+and
+Warcries
+you use or
+Trigger
+yourself that
+Hit
+.
+Freezing
+a target with Supported Skills infuses you and your allies with
+Cold
+for a short time.
 Bloodied Blade
-Ready Stance
-Freeze Tier: 2 (Item Level 16)
-Supports any Skill that Hits , making it more effective at Freezing targets.
+Freeze
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, making it more effective at
+Freezing
+targets.
 Bloodied Blade
-Ready Stance
-Elemental Focus Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Elemental Focus
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more
+Elemental damage
+but be unable to inflict
+Elemental Ailments
+.
 Bloodied Blade
-Ready Stance
-Wildfire Tier: 2 (Item Level 16)
-Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Wildfire
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+,
+Spreading
+Ignites
+it inflicts to nearby targets after a delay.
 Bloodied Blade
-Ready Stance
-Withering Touch Tier: 1
-Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Withering Touch
+Tier: 1
+Supports any Skill that
+Hits
+, giving it a chance to
+Wither
+targets on
+Hit
+.
 Bloodied Blade
-Ready Stance
-Frost Nexus Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Frost Nexus
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to create patches of
+Chilled Ground
+around
+Frozen
+targets.
 Bloodied Blade
-Ready Stance
-Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Shock Siphon
+Supports any Skill that
+Hits
+, causing you to recover
+Energy Shield
+when it kills a
+Shocked
+target.
 Bloodied Blade
-Ready Stance
-Shock Conduction I Tier: 2 (Item Level 16)
-Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Shock Conduction I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, giving it a chance to also
+Shock
+nearby targets when you
+Shock
+a target.
 Bloodied Blade
-Ready Stance
-Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Shock Conduction II
+Supports any Skill that
+Hits
+, giving it a chance to also
+Shock
+nearby targets when you
+Shock
+a target. Always
+Shocks
+targets which are
+Drenched
+.
 Bloodied Blade
-Ready Stance
-Deep Freeze Tier: 1
-Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Deep Freeze
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Freeze
+it inflicts to last longer.
 Bloodied Blade
-Ready Stance
-Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Pinpoint Critical
+Supports any Skill that
+Hits
+, causing it to
+Critically Hit
+more often but deal less damage with
+Critical Hits
+.
 Bloodied Blade
-Ready Stance
-Perpetual Charge Tier: 1
-Supports Skills that consume Power, Frenzy or Endurance Charges on use, giving them a chance not to remove each Charge while still gaining the benefits of consuming them.
+Perpetual Charge
+Tier: 1
+Supports Skills that consume
+Power, Frenzy or Endurance Charges
+on use, giving them a chance not to remove each
+Charge
+while still gaining the benefits of consuming them.
 Bloodied Blade
-Ready Stance
-Frostfire Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Frostfire
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Consume
+Freeze
+completely on
+Igniting
+a
+Frozen
+target to boost the effect of the
+Ignite
+. Cannot Support Skills that
+Consume
+Freeze
+or
+Ignite
+.
 Bloodied Blade
-Ready Stance
-Stormfire Tier: 3 (Item Level 33)
-Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Stormfire
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+. Targets
+Shocked
+by Supported Skills take additional
+Lightning
+damage when taking
+Fire
+damage from
+Ignite
+.
 Bloodied Blade
-Ready Stance
-Biting Frost I Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Biting Frost I
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more damage to
+Frozen
+targets but consume their
+Freeze
+. Cannot Support Skills that already
+Consume
+Freeze
+.
 Bloodied Blade
-Ready Stance
-Biting Frost II Tier: 5 (Item Level 55)
-Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Biting Frost II
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal more damage to
+Frozen
+targets but consume their
+Freeze
+, leaving them
+Chilled
+. Cannot Support Skills that already
+Consume
+Freeze
+.
 Bloodied Blade
-Ready Stance
-Hourglass Tier: 1
+Hourglass
+Tier: 1
 Supports any damaging Skill that you use yourself, causing it to deal significantly more damage but gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
 Bloodied Blade
-Ready Stance
-Fiery Death Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Fiery Death
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing targets it
+Ignites
+to have a chance to explode on death.
 Bloodied Blade
-Ready Stance
-Mana Flare Tier: 2 (Item Level 16)
-Supports Skills you use yourself that Hit , causing them to trigger a Mana Flare on Critical Hit . The Mana Flare consumes your Mana to deal Fire damage.
+Mana Flare
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself that
+Hit
+, causing them to trigger a Mana Flare on
+Critical Hit
+. The Mana Flare consumes your Mana to deal
+Fire
+damage.
 Bloodied Blade
-Ready Stance
-Find Weakness Tier: 1
-Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Find Weakness
+Tier: 1
+Supports any Skill that
+Hits
+, causing them to apply
+Critical Weakness
+to targets on full life.
 Bloodied Blade
-Ready Stance
-Minion Pact I Tier: 1
-Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Minion Pact I
+Tier: 1
+Supports damaging Skills you use yourself, draining the life from one of your
+Minions
+on use in order to boost the Skill's damage. Only takes effect if you have a
+Minion
+with enough Life to drain the full amount.
 Bloodied Blade
-Ready Stance
-Minion Pact II Tier: 4 (Item Level 45)
-Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Minion Pact II
+Tier: 4 (Item Level 45)
+Supports damaging Skills you use yourself, draining the life from one of your
+Minions
+on use in order to boost the Skill's damage. Only takes effect if you have a
+Minion
+with enough Life to drain the full amount.
 Bloodied Blade
-Ready Stance
-Cold Exposure Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Cold Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Freeze
+.
 Bloodied Blade
-Ready Stance
-Physical Mastery Tier: 5 (Item Level 55)
-Supports Physical Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Physical Mastery
+Tier: 5 (Item Level 55)
+Supports
+Physical
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
 Bloodied Blade
-Ready Stance
-Potent Exposure Tier: 2 (Item Level 16)
-Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict
+Exposure
+on targets, increasing the effect of that
+Exposure
+.
 Bloodied Blade
-Ready Stance
-Rising Tempest Tier: 2 (Item Level 16)
-Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Rising Tempest
+Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising
+Elemental damage
+dealt for each
+Elemental Type
+of Skills used in the past 8 seconds. Cannot Support Skills used by
+Minions
+.
 Bloodied Blade
-Ready Stance
-Expanse Tier: 1
+Expanse
+Tier: 1
 Supports any Skill that you use yourself, granting it significantly larger area of effect but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
 Bloodied Blade
-Ready Stance
-Excise Supports any damaging Skill that you use yourself that Hits , granting it significantly higher chance to Critically Hit , but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Excise
+Supports any damaging Skill that you use yourself that
+Hits
+, granting it significantly higher chance to
+Critically Hit
+, but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Bloodied Blade
+Execrate
+Supports any damaging Skill that you use yourself, granting it significantly higher chance to inflict
+Ailments
+but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Bloodied Blade
+Bone Shrapnel
+Tier: 2 (Item Level 16)
+Bloodied Blade
+Derange
+Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an
+Energy Shield
+cost equal to their Mana cost, while also dealing more non-
+Ailment
+damage over time.
+Bloodied Blade
+Profanity
+Tier: 1
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
 Bloodied Blade
 Ready Stance
-Execrate Supports any damaging Skill that you use yourself, granting it significantly higher chance to inflict Ailments but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Pervasive Profanity
+Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
 Bloodied Blade
 Ready Stance
-Bone Shrapnel Tier: 2 (Item Level 16)
+Burgeon I
+Tier: 1
+Supports
+Channelling
+Skills you use yourself, causing them to deal more damage the longer they have been
+Channelled
+.
+Ready Stance
+Burgeon II
+Tier: 4 (Item Level 45)
+Supports
+Channelling
+Skills you use yourself, causing them to deal more damage the longer they have been
+Channelled
+.
+Ready Stance
+Verglas
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself which can
+Hit
+targets. Supported Skills
+Gain
+a percentage of their damage as
+Cold
+damage when you destroy
+Ice Crystals
+.
+Bloodied Blade
+Embitter
+Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with
+Hits
+, causing all sources of damage
+Gained
+to instead be treated as damage
+Gained
+as extra
+Cold
+for Supported Skills.
+Bloodied Blade
+Ambrosia I
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself which
+Hit
+. Supported Skills consume a percentage of your maximum Mana
+Flask
+charges,
+Gaining
+a percentage of damage as extra
+Lightning
+damage per Mana
+Flask
+charge consumed.
+Bloodied Blade
+Ambrosia II
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself which
+Hit
+. Supported Skills consume a percentage of your maximum Mana
+Flask
+charges,
+Gaining
+a percentage of damage as extra
+Lightning
+damage per Mana
+Flask
+charge consumed.
+Bloodied Blade
+Crackling Barrier
+Supports
+Channelling
+Skills. While
+Channelling
+Supported Skills, you gain
+Lightning
+Thorns
+based off of your maximum Mana.
+Ready Stance
+Volatility
+Supports any Skill that
+Hits
+. Supported Skills grant
+Volatility
+on
+Critical Hit
+.
+Bloodied Blade
+Catharsis
+Disabled, does nothing.
+Bloodied Blade
+Static Shocks
+Tier: 3 (Item Level 33)
+Supports Skills which
+Hit
+.
+Shocking
+or
+Electrocuting
+a target with
+Hits
+from Supported Skills
+Triggers
+Static Shocks, causing that target to become a source of
+Lightning
+damage sending pulses towards nearby targets.
+Bloodied Blade
+Grounding Rod
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+which
+Hit
+, applying the Grounding Rod
+Debuff
+to enemies you
+Electrocute
+with Supported Skills.
+Hitting
+an enemy afflicted by Grounding Rod with a
+Chaining
+Lightning
+beam
+Triggers
+Lightning Burst. Grounding Rod is removed when the enemy is no longer
+Electrocuted
+.
+Bloodied Blade
+Living Lightning I
+Tier: 2 (Item Level 16)
+Supports Skills which
+Hit
+. When those skills deal
+Lightning
+damage with
+Hits
+they will
+Trigger
+Living Lightning to summon bolts of living electricity that use the
+Matching
+Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by
+Minions
+.
+Bloodied Blade
+Living Lightning II
+Tier: 4 (Item Level 45)
+Supports Skills which
+Hit
+. When those skills deal
+Lightning
+damage with
+Hits
+they will
+Trigger
+Living Lightning to summon bolts of living electricity that use the
+Matching
+Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by
+Minions
+.
+Bloodied Blade
+Electromagnetism
+Tier: 3 (Item Level 33)
+Supports Skills that
+Hit
+. When Supported Skills
+Hit
+a target that is near
+Shocked
+or
+Electrocuted
+targets, trigger Shocking Rift, sucking in nearby targets,
+Hindering
+them, and dealing
+Lightning
+damage at an interval.
+Bloodied Blade
+Esh's Radiance
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Shock
+.
+Bloodied Blade
+Varashta's Blessing
+Supports any Skill that can deal damage, causing it to deal more damage for each different
+Command
+Skill you have used in the past few seconds. Cannot Support Skills used by
+Minions
+.
+Bloodied Blade
+Thrill of the Kill I
+Tier: 1
+Supports any Skill you use yourself that
+Hits
+.
+Culling
+a
+Shocked
+or
+Electrocuted
+target with Supported Skills grants you
+Lightning
+damage for a short time.
+Bloodied Blade
+Thrill of the Kill II
+Tier: 3 (Item Level 33)
+Supports any Skill you use yourself that
+Hits
+.
+Culling
+a
+Shocked
+or
+Electrocuted
+target with Supported Skills grants you
+Lightning
+damage and increased chance to
+Shock
+for a short time.
+Bloodied Blade
+Coursing Current
+Tier: 1
+Supports Skills which
+Hit
+.
+Shocking
+or
+Electrocuting
+a target with Supported Skills
+Triggers
+Coursing Current, which sends
+Chaining
+Lightning
+Projectiles
+to nearby
+Drenched
+targets.
+Bloodied Blade
+Brittle Armour
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+.
+Freezing
+a target with Supported Skills causes
+Physical
+damage against them to
+Break Armour
+.
+Fully Breaking Armour
+with Supported Skills also increases
+Cold
+damage taken from
+Hits
+.
+Bloodied Blade
+Practical Magic
+Tier: 3 (Item Level 33)
+Supports Skills which
+Hit
+.
+Heavy Stunning
+a target with Supported Skills causes you to deal more
+Spell
+damage for a duration.
+Bloodied Blade
+Practical Magic II
+Supports Skills which
+Hit
+.
+Heavy Stunning
+a target with Supported Skills causes you to deal more
+Spell
+damage for a duration.
+Bloodied Blade
+Blazing Critical
+Tier: 4 (Item Level 45)
+Supports Skills you use yourself which
+Hit
+.
+Critical Hits
+with Supported Skills imbue all of your
+Attacks
+with
+Fire
+damage for a duration.
+Bloodied Blade
+Elemental Penetration
+Supports any Skill that
+Hits
+, making those
+Hits
+Penetrate
+target
+Elemental
+resistances.
+Bloodied Blade
+Pinned
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing any
+Pin
+it inflicts to last longer.
+Bloodied Blade
+Reprieve
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly
+Slowed
+on Skill use.
 Bloodied Blade
 Ready Stance
-Derange Tier: 4 (Item Level 45)
-Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non- Ailment damage over time.
+Prolonged Electrocution
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing
+Electrocution
+it inflicts to last longer and apply
+Jolt
+stacks on targets, increasing the
+Lightning Damage
+they take.
 Bloodied Blade
-Ready Stance
-Profanity Tier: 1
-Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
-Pervasive Profanity Tier: 5 (Item Level 55)
-Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
-Burgeon I Tier: 1
-Supports Channelling Skills you use yourself, causing them to deal more damage the longer they have been Channelled .
+Sevira's Malice
+Supports any Skill that
+Hits
+, causing it to
+Consume
+Freeze
+on the target to inflict
+Corrupted Blood
+. Cannot Support Skills that already
+Consume
+Freeze
+.
 Bloodied Blade
-Ready Stance
-Burgeon II Tier: 4 (Item Level 45)
-Supports Channelling Skills you use yourself, causing them to deal more damage the longer they have been Channelled .
+Darktongue's Reproach
 Bloodied Blade
-Ready Stance
-Verglas Tier: 3 (Item Level 33)
-Supports Skills you use yourself which can Hit targets. Supported Skills Gain a percentage of their damage as Cold damage when you destroy Ice Crystals .
+Prototype Seventeen
+Supports non-
+Channelling
+Skills you use yourself that
+Hit
+, causing them to gain
+Critical Hit
+chance based on your
+Rage
+, but also remove all
+Rage
+upon
+Critically Hitting
+.
 Bloodied Blade
-Ready Stance
-Embitter Tier: 2 (Item Level 16)
-Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Medved's Felling
+Supports
+Melee
+Attacks
+you use yourself, causing them to attack faster the more
+Rage
+you have and grant
+Rage
+on Hit, but also making you lose Life based on your
+Rage
+when using them.
 Bloodied Blade
-Ready Stance
-Ambrosia I Tier: 2 (Item Level 16)
-Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Vorana's Siege
+Supports Skills which
+Hit
+targets and have an area of effect, increasing the affected area and causing it to
+Hit
+Isolated
+targets harder.
 Bloodied Blade
-Ready Stance
-Ambrosia II Tier: 3 (Item Level 33)
-Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Mórrigan's Insight
+Supports any Skill that
+Hits
+, causing it to deal more damage and trigger Nature's Exchange when consuming
+Freeze
+on targets. Cannot Support Skills that already
+Consume
+Freeze
+.
 Bloodied Blade
-Ready Stance
-Crackling Barrier Supports Channelling Skills. While Channelling Supported Skills, you gain Lightning Thorns based off of your maximum Mana.
+Concussive Runes
+Supports
+Attacks
+that
+Hit
+, causing a Runic Shockwave to erupt under targets they
+Heavy Stun
+. The Shockwave costs
+Runic Ward
+, and will not
+Trigger
+if you do not have enough
+Runic Ward
+.
 Bloodied Blade
-Ready Stance
-Volatility Supports any Skill that Hits . Supported Skills grant Volatility on Critical Hit .
+Runic Infusion
+Supports
+Attacks
+you use or
+Trigger
+yourself, causing them to cost
+Runic Ward
+to use but deal additional
+Physical
+damage based on their
+Runic Ward
+cost. Cannot Support
+Channelling
+Skills,
+Sustained
+Skills, or Skills without a cost.
 Bloodied Blade
-Ready Stance
-Catharsis Disabled, does nothing.
+Runeforged Blades
+Supports
+Attacks
+you use yourself that
+Hit
+, causing them to
+Consume
+Fully Broken Armour
+on targets to fire a nova of runic
+Projectiles
+at the cost of
+Runic Ward
+. The
+Projectiles
+cannot
+Hit
+the target from which they originated. Cannot Support Skills that
+Consume
+Broken Armour
+.
 Bloodied Blade
-Ready Stance
-Static Shocks Tier: 3 (Item Level 33)
-Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Runic Extraction
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a
+Verisium Infusion
+Remnant
+.
 Bloodied Blade
-Ready Stance
-Grounding Rod Tier: 3 (Item Level 33)
-Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Scouring Flame
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but the Skill to gain a
+Runic Ward
+cost.
 Bloodied Blade
-Ready Stance
-Living Lightning I Tier: 2 (Item Level 16)
-Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Olroth's Hubris
+Supports
+Attacks
+you use or
+Trigger
+yourself that
+Hit
+, causing them to cost
+Runic Ward
+to use but deal additional
+Physical
+and
+Cold
+damage based on their
+Runic Ward
+cost, in addition to causing
+Physical
+damage to
+Contribute
+to
+Freeze
+buildup. Cannot Support
+Channelling
+Skills,
+Sustained
+Skills, or Skills without a cost.
 Bloodied Blade
-Ready Stance
-Living Lightning II Tier: 4 (Item Level 45)
-Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
-Bloodied Blade
-Ready Stance
-Electromagnetism Tier: 3 (Item Level 33)
-Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
-Bloodied Blade
-Ready Stance
-Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
-Bloodied Blade
-Ready Stance
-Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
-Bloodied Blade
-Ready Stance
-Thrill of the Kill I Tier: 1
-Supports any Skill you use yourself that Hits . Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage for a short time.
-Bloodied Blade
-Ready Stance
-Thrill of the Kill II Tier: 3 (Item Level 33)
-Supports any Skill you use yourself that Hits . Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage and increased chance to Shock for a short time.
-Bloodied Blade
-Ready Stance
-Coursing Current Tier: 1
-Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
-Bloodied Blade
-Ready Stance
-Brittle Armour Tier: 3 (Item Level 33)
-Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
-Bloodied Blade
-Ready Stance
-Practical Magic Tier: 3 (Item Level 33)
-Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
-Bloodied Blade
-Ready Stance
-Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
-Bloodied Blade
-Ready Stance
-Blazing Critical Tier: 4 (Item Level 45)
-Supports Skills you use yourself which Hit . Critical Hits with Supported Skills imbue all of your Attacks with Fire damage for a duration.
-Bloodied Blade
-Ready Stance
-Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
-Bloodied Blade
-Ready Stance
-Pinned Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing any Pin it inflicts to last longer.
-Bloodied Blade
-Ready Stance
-Reprieve Tier: 3 (Item Level 33)
-Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
-Prolonged Electrocution Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
-Bloodied Blade
-Ready Stance
-Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
-Bloodied Blade
-Ready Stance
-Darktongue's Reproach Bloodied Blade
-Ready Stance
-Prototype Seventeen Supports non- Channelling Skills you use yourself that Hit , causing them to gain Critical Hit chance based on your Rage , but also remove all Rage upon Critically Hitting .
-Bloodied Blade
-Ready Stance
-Medved's Felling Supports Melee Attacks you use yourself, causing them to attack faster the more Rage you have and grant Rage on Hit, but also making you lose Life based on your Rage when using them.
-Bloodied Blade
-Ready Stance
-Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
-Bloodied Blade
-Ready Stance
-Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
-Bloodied Blade
-Ready Stance
-Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
-Bloodied Blade
-Ready Stance
-Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
-Bloodied Blade
-Ready Stance
-Runeforged Blades Supports Attacks you use yourself that Hit , causing them to Consume Fully Broken Armour on targets to fire a nova of runic Projectiles at the cost of Runic Ward . The Projectiles cannot Hit the target from which they originated. Cannot Support Skills that Consume Broken Armour .
-Bloodied Blade
-Ready Stance
-Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
-Bloodied Blade
-Ready Stance
-Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
-Bloodied Blade
-Ready Stance
-Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
-Bloodied Blade
-Ready Stance
 Bloodied Blade Monster /2
 Name
 Damage%
@@ -1529,19 +3649,6 @@ Spectre
 175
 150
 Edit
-Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
-Sites
-poedb.tw
-tlidb.com
-poe2db.tw
-paldb.cc
-News
-GGG Tracker
-Concurrent Players
-About Site
-Privacy
-Disclaimers
-Patreon
-Community
-/u/chuanhsing
-Copyright © 2014-2026 PoE2DB.
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.

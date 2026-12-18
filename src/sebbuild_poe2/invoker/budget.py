@@ -37,7 +37,7 @@ __all__ = [
     "verified_anoint_cost_div",
 ]
 
-ECONOMY_SNAPSHOT_PATH = Path(__file__).resolve().with_name("economy_snapshot_2026_12_16.json")
+ECONOMY_SNAPSHOT_PATH = Path(__file__).resolve().with_name("economy_snapshot_2026_12_18.json")
 
 # User-approved whole-build targets (Mid: 6 Div, Late: 25 Div; Early: <= 5 Div monotonic progression below Mid).
 WHOLE_BUILD_BUDGET_TARGETS_DIV: dict[str, float | None] = {

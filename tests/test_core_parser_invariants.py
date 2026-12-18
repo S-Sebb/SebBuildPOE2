@@ -180,11 +180,11 @@ def test_witchbane_enemy_concentration_never_leaks_to_player_life(profile: tp.Bu
 
 @pytest.mark.parametrize("profile", PROFILES, ids=["invoker", "maa"])
 def test_full_tree_zero_non_player_subject_leaks(profile: tp.BuildArchetypeProfile) -> None:
-    """Scan ALL 5,593 nodes in tree-1.0.0.json: ZERO non-player-subject clauses may land on player core stat keys."""
+    """Scan ALL 5,614 nodes in tree-1.0.0.json: ZERO non-player-subject clauses may land on player core stat keys."""
     raw_nodes = tp.load_tree_data()["nodes"]
-    assert len(raw_nodes) == 5593
+    assert len(raw_nodes) == 5614
     parsed = tp.parse_tree_nodes(profile)
-    assert len(parsed) == 5593
+    assert len(parsed) == 5614
 
     leaks: list[str] = []
     for nid, pn in parsed.items():

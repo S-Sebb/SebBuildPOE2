@@ -1,0 +1,466 @@
+Igniferis Crimson Amulet - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Igniferis
+Igniferis
+Crimson Amulet
+Amulets
+Quality
+:
++20%
+Requires:
+Level 65
+Grants Skill: Level 15
+Warmth
+(2
+—
+4)
+Life Regeneration per second
++(10
+—
+20)
+% to
+Fire Resistance
+(20
+—
+30)
+% increased Mana Regeneration Rate
+25
+% increased
+Light Radius
+Life Recovery from Regeneration is not applied
+Every 4 seconds, Recover 4 Life for every 0.5 Life Recovery per second from Regeneration
+A hearth unyielding, ever warm,
+A light unbroken, endlessly reborn.
+Vaal Orb Corrupted Enchantment /12
+1
+1
+1
+Life
+Physical
+Attack
+Leech
+3
+% of
+Physical
+Attack
+Damage as Life
+Item Level
+Global
+Weight
+1
+Leech
+3
+% of
+Physical
+Attack
+Damage as Life
+Life
+Physical
+Attack
+1
+Close
+1
+1
+1
+Mana
+Physical
+Attack
+Leech
+2
+% of
+Physical
+Attack
+Damage as Mana
+Item Level
+Global
+Weight
+1
+Leech
+2
+% of
+Physical
+Attack
+Damage as Mana
+Mana
+Physical
+Attack
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Cold
+Lightning
+Resistance
++1
+% to all
+Maximum Elemental Resistances
+Item Level
+Global
+Weight
+1
++1
+% to all
+Maximum Elemental Resistances
+Elemental
+Fire
+Cold
+Lightning
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Cold
+Lightning
+Resistance
++(5
+—
+10)
+% to all
+Elemental
+Resistances
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to all
+Elemental
+Resistances
+Elemental
+Fire
+Cold
+Lightning
+Resistance
+1
+Close
+1
+1
+1
+(10
+—
+15)
+% increased
+Rarity of Items
+found
+Item Level
+Global
+Weight
+1
+(10
+—
+15)
+% increased
+Rarity of Items
+found
+1
+Close
+1
+1
+1
+Gem
++1
+to Level of all Skills
+Item Level
+Global
+Weight
+1
++1
+to Level of all Skills
+Gem
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Strength
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Strength
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Dexterity
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Dexterity
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(10
+—
+15)
+to
+Intelligence
+Item Level
+Global
+Weight
+1
++(10
+—
+15)
+to
+Intelligence
+Attribute
+1
+Close
+3
+1
+3
+Life
+Flasks
+gain
+(0.08
+—
+0.17)
+charges per Second
+Mana
+Flasks
+gain
+(0.08
+—
+0.17)
+charges per Second
+Charms
+gain
+(0.08
+—
+0.17)
+charges per Second
+Item Level
+Global
+Weight
+1
+Life
+Flasks
+gain
+(0.08
+—
+0.17)
+charges per Second
+1
+1
+Mana
+Flasks
+gain
+(0.08
+—
+0.17)
+charges per Second
+1
+1
+Charms
+gain
+(0.08
+—
+0.17)
+charges per Second
+Charm
+1
+Close
+12
+1
+Total
+Version history /2
+Version
+Changes
+1.0.0C
+* The
+Igniferis
+Unique Amulet now has Recover 4 Life for every 0.5 Life Recovery per second from Regeneration every 4 seconds, after it was temporarily set to 1 Life for every 0.2 Life Recovery per second from Regeneration every 4 seconds in 1.0.0 Hotfix 5. This change affects existing items.
+* Quality on the
+Warmth
+Skill granted by the
+Igniferis
+Unique Amulet now grants Aura grants 0-10% increased speed of Recoup Effects (previously +0-0.03 Life Regeneration).
+1.0.0
+- Reworked Unique item:
+Igniferis
+.
+- Now grants Every 4 seconds, Recover 4 Life for every 0.5 Life Recovery per second from Regeneration (previously 1 life for every 0.2). This change affects existing versions of this Unique.
+- Now grants the Warmth Skill which is a free Persistent Aura that grants Life Regeneration, Life Recoup, Mana Recoup and Recoup Speed to you and nearby allies.
+The Market
+US The Market
+,
+TW The Market
+,
+CN The Market
+Acronym
+Recovery
+,
+Regeneration
+,
+Resistance
+,
+Mana
+,
+Life
+Icon
+Art/2DItems/Amulets/Uniques/Igniferis
+Release Version
+Version 0.1.0
+BaseType
+Crimson Amulet
+(2
+—
+4)
+Life Regeneration per second
+Family
+LifeRegeneration
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base life regeneration rate per minute
+120
+—
+240
+Global
+Craft Tags
+flat_life_regen
+resource
+Life
+Catalysts
+Flesh Catalyst
+Refined Flesh Catalyst
+Family
+GrantedSkill
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Craft Tags
+skill
++(10
+—
+20)
+% to
+Fire Resistance
+Family
+FireResistance
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base fire damage resistance %
+10
+—
+20
+Global
+Craft Tags
+elemental_resistance
+fire_resistance
+Elemental
+Fire
+Resistance
+Catalysts
+Xoph's Catalyst
+Refined Xoph's Catalyst
+(20
+—
+30)
+% increased Mana Regeneration Rate
+Family
+ManaRegeneration
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+mana regeneration rate +%
+20
+—
+30
+Global
+Craft Tags
+resource
+Mana
+Catalysts
+Neural Catalyst
+Refined Neural Catalyst
+25
+% increased
+Light Radius
+Family
+LightRadius
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+82 (Effective: 65)
+Stats
+light radius +%
+25
+—
+25
+Global
+Life Recovery from Regeneration is not applied
+Family
+LifeRegenerationNotApplied
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+life recovery from regeneration is not applied
+1
+—
+1
+Global
+Every 4 seconds, Recover 4 Life for every 0.5 Life Recovery per second from Regeneration
+Family
+LifeRegeneration
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+recover 4 life per 30 life regeneration per minute every 4 seconds
+1
+—
+1
+Global
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.

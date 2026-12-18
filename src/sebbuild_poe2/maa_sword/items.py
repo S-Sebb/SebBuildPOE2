@@ -116,6 +116,7 @@ def make_agnar(tier: str, char_lv: int) -> LiteralItem:
 
 def make_oros_sacrifice(tier: str) -> LiteralItem:
     f_min, f_max = (250, 368) if tier == "late" else (262, 396)
+    ias = 18 if tier == "late" else 20
     return finalize_v3_item(
         LiteralItem(
             slot="Weapon2",
@@ -133,7 +134,7 @@ def make_oros_sacrifice(tier: str) -> LiteralItem:
                 "Hits with this Weapon always Ignite targets that are on Full Life",
                 "Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame",
                 "Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame",
-                "21% increased Attack Speed",
+                f"{ias}% increased Attack Speed",
             ],
             augments=["Saqawal's Rune of the Sky", "Perfect Iron Rune (Weapon)"],
             notes="Infernal Step stacks 3 Sacrificial Flame (+36% Extra Fire + 1 Frenzy Charge/s).",

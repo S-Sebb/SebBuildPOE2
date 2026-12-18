@@ -1656,8 +1656,8 @@ def test_whole_build_cost_ledger_zero_double_count_and_honest_unpriced_separatio
     assert round(led_sv["verified_snapshot_div"] - led_base["verified_snapshot_div"], 2) == pytest.approx(
         0.89, abs=0.02
     )
-    # Verified economy_snapshot_2026_12_16.json prices: Greatsword anoint = 0.144d, Greater Body Runes (<< Perfect Body Runes)!
-    assert led_base["verified_snapshot_breakdown"]["anoint_div"] == pytest.approx(0.144, abs=0.005)
+    # Verified economy_snapshot_2026_12_18.json prices: Greatsword anoint = 0.117d, Greater Body Runes (<< Perfect Body Runes)!
+    assert led_base["verified_snapshot_breakdown"]["anoint_div"] == pytest.approx(0.117, abs=0.005)
     assert (
         led_base["verified_snapshot_breakdown"]["augments_div"] < 0.70
     )  # Greater Body Runes + Greater Iron + Tacati (vs ~3.5d with Perfect!)
@@ -1710,7 +1710,7 @@ def test_verified_tier_cache_rejects_stale_fingerprint_and_changed_early_anchor(
     assert fp_m1 != fp_m2
     input_names = {p.name for p in opt._tier_cache_input_files()}
     assert {
-        "economy_snapshot_2026_12_16.json",
+        "economy_snapshot_2026_12_18.json",
         "special_variant_market_2026-12-16.json",
         "items_base.py",
         "items_v4.py",
