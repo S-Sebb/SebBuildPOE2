@@ -228,6 +228,18 @@ def test_critical2_herald_gate_harmonized_and_ice_preferred():
     pol_res["freeze_profile"]["ambush"]["polcirkeln_chill_ok"] = True
     assert opt.passes_flashy_herald_gate(pol_res) is True
 
+    # Mid/Late 1-shot fallback uses tier-appropriate `mana_sustained`, not bundled `clear_2x_sustained`
+    mid_fb = _base_herald_res("ash", score=100.0)
+    mid_fb["tier"] = "mid"
+    mid_fb["clear_avg_swings_per_pack"] = 1.0
+    mid_fb["clear_packs_with_herald_damage"] = 2
+    mid_fb["clear_ash_explosions"] = 4
+    mid_fb["clear_2x_sustained"] = False  # bundled Rare-clear failed, but mana_sustained is True
+    mid_fb["alternate_clear_2x"]["packs_cleared_frac"] = 0.0
+    assert opt.passes_flashy_herald_gate(mid_fb) is True
+    mid_fb_oom = dict(mid_fb, alternate_clear_2x={**mid_fb["alternate_clear_2x"], "mana_sustained": False})
+    assert opt.passes_flashy_herald_gate(mid_fb_oom) is False
+
     # Herald of Blood is in CANDIDATE_HERALD_MODES
     assert "blood" in opt.CANDIDATE_HERALD_MODES
 
@@ -254,12 +266,24 @@ def test_critical2_polcirkeln_and_herald_of_blood_eval():
         assert ring.base_name == "Sapphire Ring"
         assert ring.req_lv == 12
 
+    # `stage_skill_bar` exports Herald of Blood cleanly (no KeyError in note_by_skill)
+    sbar_blood = inv_b.stage_skill_bar(10, {"herald_mode": "blood"})
+    assert any(sk == "Herald of Blood" for sk, _, _ in sbar_blood)
+
+    # Midnight Dirk (`Daggers.txt:121-126`) guarantees Bleeding on Ambushing hits -> real blood explosions!
     rec = _load_shipped_chase()
-    blood_rec = dict(rec, herald_mode="blood")
-    res_b = opt._eval_endgame_record_on_tmap(blood_rec, "chase", detailed=False, skip_diagnostics=True)
+    blood_rec = dict(
+        rec,
+        weapon_base="Midnight Dirk",
+        oh_weapon_base="Midnight Dirk",
+        weapon_style="phys",
+        herald_mode="blood",
+        clear_skill_mode="blade_of_night",
+    )
+    res_b = opt._eval_endgame_record_on_tmap(blood_rec, "chase", None, detailed=False, skip_diagnostics=True)
     assert res_b is not None
     assert res_b["herald_mode"] == "blood"
-    assert "clear_blood_explosions" in res_b
+    assert res_b["clear_blood_explosions"] > 0 or res_b["clear_2x_damaging_blood_explosions"] > 0
     assert "packs_cleared_frac" in res_b["alternate_clear_2x"]
 
 
@@ -275,12 +299,24 @@ def test_critical4_ci_killer_instinct_and_asymmetric_dw():
     assert res_a is not None
     assert res_a["oh_weapon_base"] == "Spectral Kris"
 
-    # _endgame_sig distinguishes ring_polcirkeln and oh_weapon_base
+    # _endgame_sig and _endgame_loadout_dedup_key distinguish ring_polcirkeln and oh_weapon_base
     s1 = inv_s._endgame_sig("chase", rec, None, "fast")
     s2 = inv_s._endgame_sig("chase", dict(rec, ring_polcirkeln=True), None, "fast")
     s3 = inv_s._endgame_sig("chase", dict(rec, oh_weapon_base="Spectral Kris"), None, "fast")
     assert s1 != s2
     assert s1 != s3
+    d1 = opt._endgame_loadout_dedup_key(rec, "chase")
+    d2 = opt._endgame_loadout_dedup_key(dict(rec, ring_polcirkeln=True), "chase")
+    d3 = opt._endgame_loadout_dedup_key(dict(rec, oh_weapon_base="Spectral Kris"), "chase")
+    assert d1 != d2
+    assert d1 != d3
+
+    # optimize_invoker_jewels accepts oh_weapon_base and ring_polcirkeln without TypeError
+    import inspect
+
+    sig_jw = inspect.signature(opt.optimize_invoker_jewels)
+    assert "oh_weapon_base" in sig_jw.parameters
+    assert "ring_polcirkeln" in sig_jw.parameters
 
 
 def test_high3_mana_cost_to_life_rejects_ci():

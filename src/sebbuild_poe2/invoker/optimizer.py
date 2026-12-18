@@ -411,7 +411,16 @@ def passes_flashy_herald_gate(res: dict | None) -> bool:
     )
     # Multiple blasts hitting the same pack cannot substitute for a reliable trigger.
     covered = int(res.get("clear_packs_with_herald_damage", 0)) == 8
-    covered_2x = res.get("clear_2x_sustained", False) and int(res.get("clear_2x_packs_with_herald_damage", 0)) == 8
+    require_2x_full_clear = tier_l in ("", "chase")
+    if require_2x_full_clear:
+        sust_2x_ok = bool(res.get("clear_2x_sustained", False))
+    elif hm == "ice":
+        hp2_s = (res.get("freeze_stress") or {}).get("hp2_threshold2") or {}
+        sust_2x_ok = bool(hp2_s.get("mana_sustained", hp2_s.get("sustained", res.get("clear_2x_sustained", False))))
+    else:
+        fb_s = res.get("alternate_clear_2x") or {}
+        sust_2x_ok = bool(fb_s.get("mana_sustained", res.get("clear_2x_sustained", False)))
+    covered_2x = sust_2x_ok and int(res.get("clear_2x_packs_with_herald_damage", 0)) == 8
     if hm in ("ash", "thunder", "blood"):
         fallback = res.get("alternate_clear_2x") or {}
         if not fallback.get("mana_sustained") or fallback.get("packs_with_grasp_or_herald") != 8:
@@ -490,9 +499,10 @@ def select_joint_karui_lesson(
     """
     tiers = ("early", "mid", "late", "chase")
     best_lesson = str(lessons[0])
-    best_key: tuple[int, float] = (-1, -1e18)
+    best_key: tuple[int, int, float] = (-1, -1, -1e18)
     for kl in lessons:
         ok_cnt = 0
+        her_cnt = 0
         tot_sc = 0.0
         for tk in tiers:
             rec = nested.get(tk)
@@ -504,10 +514,12 @@ def select_joint_karui_lesson(
             if ev is not None:
                 if passes_hard_acceptance(ev, tk):
                     ok_cnt += 1
+                if passes_flashy_herald_gate(ev):
+                    her_cnt += 1
                 tot_sc += float(ev["score"])
             else:
                 tot_sc -= 1000.0
-        key = (ok_cnt, tot_sc)
+        key = (ok_cnt, her_cnt, tot_sc)
         if key > best_key:
             best_key = key
             best_lesson = str(kl)
@@ -1432,6 +1444,8 @@ def optimize_invoker_jewels(
     ee_quality: int = 0,
     travel_map: dict[str, str] | None = None,
     weapon_base: str | None = None,
+    oh_weapon_base: str | None = None,
+    ring_polcirkeln: bool = False,
     extra_spirit_buff: str = "none",
     gear_suffix_profile: str = "balanced",
     sa_supports_override: Sequence[str] | None = None,
@@ -1479,6 +1493,8 @@ def optimize_invoker_jewels(
         "ee_support_profile": ee_support_profile,
         "ee_quality": ee_quality,
         "weapon_base": weapon_base,
+        "oh_weapon_base": oh_weapon_base,
+        "ring_polcirkeln": bool(ring_polcirkeln),
         "extra_spirit_buff": extra_spirit_buff,
         "gear_suffix_profile": gear_suffix_profile,
         "sa_supports_override": sa_supports_override,
@@ -1859,6 +1875,8 @@ def optimize_invoker_jewels(
         je_b = base_res["jewel_eval"]
         base_in_budget = eff_max_jw_div is None or float(je_b["total_price_div"]) <= float(eff_max_jw_div) + 1e-9
         base_rank = (1, 1 if passes_flashy_herald_gate(base_res) else 0, float(baseline_score))
+        # When no joint candidate qualified (`best_out is None`), fall back to `base_res` so the caller
+        # can still inspect/repair it; downstream whole-build budget gates enforce the tier ceiling.
         if best_out is None or (base_in_budget and base_rank > best_out["_rank"]):
             best_out = {
                 "_rank": base_rank,
@@ -4888,7 +4906,7 @@ def optimize_campaign_stages(
             # CRITICAL-1: Allow Shadow Assault (Req Lv 14, Shadow_Assault.txt:14) to compete in Acts 2-6
             # against the winning Blade of Night spirit/gear preset (fast 4-herald check).
             if s_i >= 2 and c_pass == 1 and best_eval is not None:
-                for hm_sa in ("ice", "ash", "thunder", "none"):
+                for hm_sa in ("ice", "ash", "thunder", "blood", "none"):
                     gc_sa = {**best_gcfg, "clear_skill_mode": "shadow_assault", "herald_mode": hm_sa}
                     r_sa = _eval_camp(gc_sa, cur_sups, best_jmod, settled_nodes, cur_asc, cur_bon_sups)
                     if r_sa is None or r_sa.get("_zero_flip_fail") or not r_sa["sustain_ok"]:
@@ -8786,6 +8804,8 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
         "amulet_anoint": rec.get("amulet_anoint"),
         "karui_lesson": str(rec.get("karui_lesson") or "kaom"),
         "weapon_base": rec.get("weapon_base"),
+        "oh_weapon_base": rec.get("oh_weapon_base"),
+        "ring_polcirkeln": bool(rec.get("ring_polcirkeln", False)),
         "weapon_style": str(rec.get("weapon_style") or "triple_ele"),
         "gear_suffix_profile": str(rec.get("gear_suffix_profile") or "balanced"),
         "rune_profile": str(rec.get("rune_profile") or "default"),
@@ -12698,9 +12718,26 @@ def optimize_full_v10_pack(
         max_workers=workers,
     )
     # `Quest_us.txt:720-736, 1064-1068`: Kaom's vs Rakiata's Lesson is a one-time Act 4 quest choice.
+    _early_lesson_before = str(new_nested["early"].get("karui_lesson") or "kaom")
     _tier_lessons = {str(new_nested[tk].get("karui_lesson") or "kaom") for tk in ("early", "mid", "late", "chase")}
     if len(_tier_lessons) > 1:
-        select_joint_karui_lesson(new_nested)
+        _joint_kl = select_joint_karui_lesson(new_nested)
+        if _joint_kl != _early_lesson_before:
+            _er_j = new_nested["early"]
+            _camp_sync = optimize_campaign_stages(
+                list(_er_j.get("jewel_base_nodes", _er_j["nodes"])),
+                early_asc_nodes=list(_er_j.get("asc_nodes") or ()),
+                early_travel_map=_er_j.get("travel_map"),
+                endgame_nested=new_nested,
+                karui_lesson=_joint_kl,  # type: ignore[arg-type]
+                max_act6_to_early_respec=10,
+            )
+            camp_nodes = _camp_sync["campaign_nodes"]
+            camp_jewels = _camp_sync["campaign_jewels"]
+            new_nested["campaign_nodes"] = camp_nodes
+            new_nested["campaign_jewels"] = camp_jewels
+            new_nested["campaign_stage_meta"] = _camp_sync["campaign_stage_meta"]
+            new_nested["campaign_evidence"] = _camp_sync["campaign_evidence"]
     for tk in ("early", "mid", "late", "chase"):
         rec_fin = new_nested[tk]
         r_sync = _eval_endgame_record_on_tmap(rec_fin, tk, travel_map=rec_fin.get("travel_map"))

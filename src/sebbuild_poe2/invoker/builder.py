@@ -76,6 +76,7 @@ _INVOKER_ACTIVE_SKILLS = (
     "Herald of Ice",
     "Herald of Thunder",
     "Herald of Ash",
+    "Herald of Blood",
     "Wind Dancer",
     "Ghost Dance",
     "Grim Bargain",
@@ -197,8 +198,8 @@ def skill_level_cap(
         return 1
     if sk_name == "Wind Dancer":
         return WIND_DANCER_LEVEL_CAP
-    if for_attr_req and sk_name in ("Herald of Thunder", "Herald of Ash"):
-        # Pure-Dex / pure-Str Heralds scale dynamically to max legal attr level; minimum legal requirement is Lv4 (21 attr).
+    if for_attr_req and sk_name in ("Herald of Thunder", "Herald of Ash", "Herald of Blood"):
+        # Pure-Dex / pure-Str / dual Str-Dex Heralds scale dynamically to max legal attr level; min legal is Lv4.
         return 4
     if stage == 10 and sk_name in (
         "Shadow Assault",
@@ -1109,6 +1110,7 @@ def stage_skill_bar(
         ),
         "Herald of Thunder": f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT ({len(bar_cfg['herald_sups'])} Supports, 20% Quality = 5 bolts):}} Conditional Lightning bolts strike subsequent Attack targets after killing a Shocked enemy ({', '.join(bar_cfg['herald_sups'])}; no gain if enemies die unshocked).",
         "Herald of Ash": f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT (20% Quality):}} Conditional Fire Ignite on >=20% max-life Overkill by non-Herald Attack (no instant hit damage).",
+        "Herald of Blood": f"<green>{{{_sp_cost(30, bar_cfg['herald_sups'])} SPIRIT (20% Quality, {', '.join(bar_cfg['herald_sups']) or 'no supports'}):}} Bleeding enemies explode on death for base Physical Attack damage + 19% of accumulated Blood Loss (1.5m base radius; 20% increased Physical damage).",
         "Ghost Dance": (
             f"<rgb(110, 195, 255)>{{{_sp_cost(30, bar_cfg['gd_sups'], inc_eff_add=20.0)} SPIRIT (20% Quality):}} Restores Energy Shield when hit ({', '.join(bar_cfg['gd_sups'])}"
             + (
@@ -1143,7 +1145,7 @@ def stage_description(
     sbar_names = {sk for sk, _, _ in (sbar or ())}
     if stage <= 6:
         camp_herald = next(
-            (h for h in ("Herald of Ice", "Herald of Thunder", "Herald of Ash") if h in sbar_names),
+            (h for h in ("Herald of Ice", "Herald of Thunder", "Herald of Ash", "Herald of Blood") if h in sbar_names),
             ("Herald of Ice" if sbar is None else None),
         )
         her_suf = f" + {camp_herald}" if camp_herald else ""
@@ -1283,7 +1285,8 @@ def stage_description(
     if sbar is not None:
         use_wd_desc = "Wind Dancer" in sbar_names
         herald_name_desc = next(
-            (h for h in ("Herald of Ice", "Herald of Thunder", "Herald of Ash") if h in sbar_names), None
+            (h for h in ("Herald of Ice", "Herald of Thunder", "Herald of Ash", "Herald of Blood") if h in sbar_names),
+            None,
         )
         has_conflux_desc = "Elemental Conflux" in sbar_names
         has_attrition_desc = "Attrition" in sbar_names
@@ -1293,7 +1296,12 @@ def stage_description(
     else:
         use_wd_desc = bool(res_spirit_d.get("use_wind_dancer", (res_stage or {}).get("use_wind_dancer", False)))
         hm_raw = str(res_spirit_d.get("herald_mode") or (res_stage or {}).get("herald_mode") or "none").lower()
-        herald_name_desc = {"ice": "Herald of Ice", "thunder": "Herald of Thunder", "ash": "Herald of Ash"}.get(hm_raw)
+        herald_name_desc = {
+            "ice": "Herald of Ice",
+            "thunder": "Herald of Thunder",
+            "ash": "Herald of Ash",
+            "blood": "Herald of Blood",
+        }.get(hm_raw)
         has_conflux_desc = bool(
             res_spirit_d.get("elemental_conflux") or (res_stage or {}).get("extra_spirit_buff") == "elemental_conflux"
         )

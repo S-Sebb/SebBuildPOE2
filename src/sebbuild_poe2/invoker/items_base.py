@@ -1259,6 +1259,9 @@ def aggregate_dagger_loadout(
         or oh.base_name in ("Crescent Dagger", "Moon Dagger"),
         "has_lucky_ambush": mh.base_name in ("Ornate Knife", "Engraved Knife")
         or oh.base_name in ("Ornate Knife", "Engraved Knife"),
+        # `Daggers.txt:121-126`: Midnight Dirk — "Ambushing Hits with this weapon inflict Bleeding".
+        "has_ambush_bleed_hands": (1 if mh.base_name == "Midnight Dirk" else 0)
+        + (1 if oh.base_name == "Midnight Dirk" else 0),
         "slot_attr_reqs": slot_attr_reqs,
         "equipment_spirit": agg_core.equipment_spirit,
         "stripped_equipment_spirit": agg_core.stripped_equipment_spirit,

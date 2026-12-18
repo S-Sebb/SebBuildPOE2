@@ -2769,6 +2769,7 @@ def _norm_v7_gear(
         "flat_int": float(g.get("int", 0.0)),
         "has_lunaris": bool(raw["has_lunaris_ambush"]),
         "has_lucky_ambush": has_lucky_ambush,
+        "has_ambush_bleed_hands": int(raw.get("has_ambush_bleed_hands", 0)),
         "weapon_base": weapon_base
         or ("Honed Dagger" if (tier == "early" or weapon_style == "triple_ele") else "Crescent Dagger"),
         "weapon_style": weapon_style,
@@ -5056,6 +5057,8 @@ def eval_v7_build(
         _shade_conv["physical"] = {**_shade_conv.get("physical", {}), "chaos": 1.0}
     _sa_has_lunaris = bool(gear["has_lunaris"])
     _sa_has_lucky_ambush = bool(gear.get("has_lucky_ambush", False))
+    _ambush_bleed_hands = int(gear.get("has_ambush_bleed_hands", 0))
+    _base_bleed_chance = min(1.0, max(0.0, (agg.get("bleed_chance", 0.0) + agg.get("bleed_chance_pct", 0.0)) / 100.0))
     _sa_has_ib2 = bool(sp.get("ice_bite2", False))
     _sa_rakiata_on = bool(sp["rakiata"])
     _sa_ele_focus = bool(sp.get("ele_focus", False))
@@ -7790,8 +7793,13 @@ def eval_v7_build(
                         ):
                             if _meas:
                                 ice_events["ash_overkills"] += 1
-                            # MEDIUM-3: Use `1.0 - mon_res_clear` (matching campaign `11626` and `_res_mult` clear res 0.25).
-                            fire_base = dead_e["overkill"] * hoa_overkill_frac_cl * (1.0 - 0.25)
+                            # MEDIUM-3: Use clear-hit resistance helper (`_res_mult`) matching `mon_res_clear = 0.25`
+                            # (non-crit, no Rakiata inversion; `Herald_of_Ash.txt:51-62` ignites as unscalable Fire).
+                            fire_base = (
+                                dead_e["overkill"]
+                                * hoa_overkill_frac_cl
+                                * _res_mult("fire", is_crit=False, rakiata_on=False, boss_ele_res=0.25)
+                            )
                             hit_any_ash = False
                             for o in _enemies:
                                 if o["hp"] <= 1e-9:
@@ -7809,9 +7817,11 @@ def eval_v7_build(
                             hot_bolts_rem = max(hot_bolts_rem, 5.0 * dead_e["shock_prob"])
                         elif eff_herald_mode == "blood" and dead_e["bleed_prob"] > 0.0 and herald_blood_base_hit > 0.0:
                             # `Herald_of_Blood.txt:104-130`: enemies with Blood Loss explode for base Phys + 19% Blood Loss.
-                            _hb_dmg = (herald_blood_base_hit + hob_blood_loss_frac * dead_e["blood_loss"]) * dead_e[
-                                "bleed_prob"
-                            ]
+                            # `dead_e["blood_loss"]` already stores expected Blood Loss (no double-multiplication by `bleed_prob`).
+                            _hb_dmg = (
+                                herald_blood_base_hit * dead_e["bleed_prob"]
+                                + hob_blood_loss_frac * dead_e["blood_loss"]
+                            )
                             hit_any_blood = False
                             for o in _enemies:
                                 if o["hp"] <= 1e-9:
@@ -7956,7 +7966,11 @@ def eval_v7_build(
                                 )
                                 e["shock_prob"] = 1.0 - (1.0 - e["shock_prob"]) * (1.0 - p_sh)
                             if eff_herald_mode == "blood" and p_base > 0.0:
-                                _bl_ch = min(1.0, max(0.0, agg.get("bleed_chance_pct", 0.0) / 100.0))
+                                # `Daggers.txt:121-126`: Midnight Dirk guarantees Bleeding on Ambushing hits with that weapon.
+                                _amb_bl = (
+                                    (0.5 * float(_ambush_bleed_hands)) if (is_amb and _ambush_bleed_hands > 0) else 0.0
+                                )
+                                _bl_ch = min(1.0, max(_base_bleed_chance, _amb_bl))
                                 if _bl_ch > 0.0:
                                     e["bleed_prob"] = 1.0 - (1.0 - e["bleed_prob"]) * (1.0 - _bl_ch)
                                     e["blood_loss"] += p_base * execute * 0.15 * _bl_ch
@@ -8108,7 +8122,11 @@ def eval_v7_build(
                                 )
                                 e["shock_prob"] = 1.0 - (1.0 - e["shock_prob"]) * (1.0 - p_sh)
                             if eff_herald_mode == "blood" and p_base > 0.0:
-                                _bl_ch = min(1.0, max(0.0, agg.get("bleed_chance_pct", 0.0) / 100.0))
+                                # `Daggers.txt:121-126`: Midnight Dirk guarantees Bleeding on Ambushing hits with that weapon.
+                                _amb_bl = (
+                                    (0.5 * float(_ambush_bleed_hands)) if (is_amb and _ambush_bleed_hands > 0) else 0.0
+                                )
+                                _bl_ch = min(1.0, max(_base_bleed_chance, _amb_bl))
                                 if _bl_ch > 0.0:
                                     e["bleed_prob"] = 1.0 - (1.0 - e["bleed_prob"]) * (1.0 - _bl_ch)
                                     e["blood_loss"] += p_base * 0.15 * _bl_ch
@@ -8773,7 +8791,11 @@ def eval_v7_build(
                 herald_2x_sustained = stats["sustained"]
                 herald_packs_2x = stats["packs_with_herald_damage"]
                 damaging_ice_2x = stats["damaging_ice_explosions"]
-            if not detailed and (not stats["sustained"] or stats["packs_with_non_rare_shatter"] < 8):
+            if not detailed and (
+                not stats["mana_sustained"]
+                or (tier == "chase" and not stats["sustained"])
+                or stats["packs_with_non_rare_shatter"] < 8
+            ):
                 break
     elif eff_herald_mode in ("ash", "thunder", "blood"):
         probes = tuple(
@@ -10749,6 +10771,7 @@ def eval_campaign_stage_build(
         apply_cc: bool = True,
         ice_bite_on: bool = False,
         apply_exec_boss: bool = False,
+        cold_rolls_out: dict[str, float] | None = None,
     ) -> tuple[float, float, float, float]:
         """Return (total_hit_dmg, landed_phys_hit, landed_cold_hit, landed_light_hit)."""
         eff_dark = min(max_dark, max(0, dark_stacks)) if is_ambush else 0
@@ -10770,7 +10793,7 @@ def eval_campaign_stage_build(
             eff_ib,
             apply_exec_boss,
         )
-        cached = _single_hit_cache.get(ck)
+        cached = _single_hit_cache.get(ck) if cold_rolls_out is None else None
         if cached is not None:
             return cached
         spectral = not is_player and bool(agg.get("spectral_shades"))
@@ -10860,6 +10883,14 @@ def eval_campaign_stage_build(
                 dmg = hit_ch * (nc_w * d_nc * rm_nc + cr_w * d_cr * rm_cr)
                 if dt_k == "cold":
                     c_land += dmg
+                    if cold_rolls_out is not None and avg_v > 0:
+                        cold_rolls_out.update(
+                            {
+                                f"{kind}_{roll}": value * endpoint / avg_v
+                                for kind, value in (("noncrit", d_nc * rm_nc), ("crit", d_cr * rm_cr))
+                                for roll, endpoint in (("min", lo), ("mean", avg_v), ("max", hi))
+                            }
+                        )
                 elif dt_k == "lightning":
                     l_land += dmg
             tot += dmg
@@ -11540,6 +11571,9 @@ def eval_campaign_stage_build(
             grasp_hit_c_ib, grasp_cold_c_ib = grasp_hit_c, grasp_cold_c
 
     # Pre-compute SA clear single-hit tables (used when clear_skill_mode == "shadow_assault")
+    sa_cold_rolls: dict[bool, dict[str, float]] = {}
+    _sa_cr_amb: dict[str, float] = {}
+    _sa_cr_norm: dict[str, float] = {}
     cl_p_amb, cl_p_phys, cl_p_cold, cl_p_light = _compute_single_hit(
         ad_mult=sa_ad,
         is_ambush=True,
@@ -11552,6 +11586,7 @@ def eval_campaign_stage_build(
         mon_res=mon_res_clear,
         target_ar=mon_ar * 0.75,
         ice_bite_on=False,
+        cold_rolls_out=_sa_cr_amb,
     )
     cl_p_norm, cl_pn_phys, cl_pn_cold, cl_pn_light = _compute_single_hit(
         ad_mult=sa_ad,
@@ -11565,7 +11600,12 @@ def eval_campaign_stage_build(
         mon_res=mon_res_clear,
         target_ar=mon_ar * 0.75,
         ice_bite_on=False,
+        cold_rolls_out=_sa_cr_norm,
     )
+    if _sa_cr_amb:
+        sa_cold_rolls[True] = _sa_cr_amb
+    if _sa_cr_norm:
+        sa_cold_rolls[False] = _sa_cr_norm
     cl_sh_dmg, _, cl_sh_cold, _ = _compute_single_hit(
         ad_mult=sh_ad,
         is_ambush=False,
@@ -12362,14 +12402,16 @@ def eval_campaign_stage_build(
             _fp_pairs = ((True, bon_amb_1w, bon_amb_cold), (False, bon_norm_1w, bon_norm_cold))
             _fp_frz_extra = bon_frz_more_c
             _fp_can_ail = bon_can_ail
+            _fp_rolls_map = cold_rolls
         else:
             _fp_pairs = ((True, cl_p_amb, cl_p_cold), (False, cl_p_norm, cl_pn_cold))
             _fp_frz_extra = 1.0
             _fp_can_ail = not has_ele_focus
+            _fp_rolls_map = sa_cold_rolls
         for amb, hit, cold in _fp_pairs:
             mult = (camp_frz_mult + float(amb and has_lunaris)) * _fp_frz_extra
             freeze_profile["ambush" if amb else "normal"] = _freeze_profile(
-                mon_life, mon_poise_thr, mult, hit, cold, cold_rolls.get(amb, {}), _fp_can_ail
+                mon_life, mon_poise_thr, mult, hit, cold, _fp_rolls_map.get(amb, {}), _fp_can_ail
             )
         for hp, threshold in ((1, 1), (1, 2), (2, 2), (3, 3), (4, 4)):
             probe = (
