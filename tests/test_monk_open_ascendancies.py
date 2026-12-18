@@ -11,7 +11,6 @@ from unittest import mock
 
 import pytest
 
-from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import stage_export as se
 from sebbuild_poe2.invoker import budget, builder, items, sim
 from sebbuild_poe2.invoker import optimizer as opt
@@ -684,22 +683,25 @@ def test_apply_ascendancy_to_record_clears_stale_nodes() -> None:
 
 
 def test_open_search_pool_prescreen_and_new_options() -> None:
-    """Item #4: pre-screen bounds polish evals across all 3 classes, missing Invoker flags are safe, 6 new options searchable."""
+    """Items #4, #7, #8: deterministic pre-screen across all 3 classes, real evals in Phase A, 6 new options, shared shortlist."""
+    import inspect
+
     pool = opt.get_monk_ascendancies(include_all_monk=True)
     assert len(pool) == 83
     base = _load_saved_tier("chase")
+    rank_by_key = {a["key"]: idx for idx, a in enumerate(sorted(pool, key=lambda x: x["key"]))}
     calls = 0
 
-    def _fake_eval(tr: dict) -> dict | None:
+    def _det_eval(tr: dict) -> dict | None:
         nonlocal calls
         calls += 1
         ak = str(tr.get("ascendancy_key") or "")
         cls = str(tr.get("ascendancy") or "invoker")
         base_sc = {"invoker": 500.0, "acolyte_of_chayula": 490.0, "martial_artist": 480.0}[cls]
-        return {"score": base_sc + (hash(ak) % 100) * 0.01, "ascendancy": cls}
+        return {"score": base_sc + rank_by_key[ak] * 0.01, "ascendancy": cls, "herald_mode": "none"}
 
     with mock.patch.object(opt, "passes_hard_acceptance", return_value=True):
-        shortlist = opt.prescreen_polish_ascendancies(base, "chase", pool, _fake_eval, top_overall=6, top_per_class=2)
+        shortlist = opt.prescreen_polish_ascendancies(base, "chase", pool, _det_eval, top_overall=6, top_per_class=2)
     assert calls == 83
     assert len(shortlist) <= 11  # Much smaller than brute-force 83
     classes = {str(a.get("ascendancy") or sim.infer_ascendancy_from_nodes(a["asc_nodes"])) for a in shortlist}
@@ -720,13 +722,51 @@ def test_open_search_pool_prescreen_and_new_options() -> None:
     keys_cha = {k for p in opt._iter_monk_open_option_patches(cha_rec) for k in p}
     assert {"lucid_flame", "threads_of_chaos"} <= keys_cha
 
-    # _worker_phase_a_pack must handle Chayula/Martial asc_spec (no Invoker use_* flags) without KeyError.
-    cha_spec = next(a for a in pool if a.get("ascendancy") == "acolyte_of_chayula")
-    mar_spec = next(a for a in pool if a.get("ascendancy") == "martial_artist")
-    seeds = {"seed_2sock_ele": list(base["nodes"][:20]), "seed_phys_leech": list(base["nodes"][:20])}
-    with mock.patch.object(opt, "_eval_cfg", return_value=None):
-        assert opt._worker_phase_a_pack({"tier": "late", "seeds_map": seeds, "asc_spec": cha_spec}) == []
-        assert opt._worker_phase_a_pack({"tier": "late", "seeds_map": seeds, "asc_spec": mar_spec}) == []
+    # Run at least one REAL _eval_cfg evaluation per new Monk class inside _worker_phase_a_pack (no full-stub!).
+    cha_spec = next(
+        a
+        for a in pool
+        if a.get("ascendancy") == "acolyte_of_chayula" and (a.get("asc_overrides") or {}).get("chayula_waking_dream")
+    )
+    mar_spec = next(
+        a
+        for a in pool
+        if a.get("ascendancy") == "martial_artist" and (a.get("asc_overrides") or {}).get("martial_stonefist")
+    )
+    late_base = _load_saved_tier("late")
+    seeds = {"seed_2sock_ele": list(late_base["nodes"]), "seed_phys_leech": list(late_base["nodes"])}
+    real_eval_cfg = opt._eval_cfg
+    real_done: dict[str, int] = {}
+
+    def _first_real_per_class(nodes, cfg, **kw):
+        cls = str(cfg.get("ascendancy") or "")
+        if real_done.get(cls, 0) < 1 and cfg.get("amulet_mode") == "solar" and cfg.get("weapon_style") == "triple_ele":
+            real_done[cls] = real_done.get(cls, 0) + 1
+            return real_eval_cfg(
+                nodes,
+                {
+                    **cfg,
+                    "herald_mode": "none",
+                    "use_wind_dancer": False,
+                    "use_cloak": False,
+                    "use_her_decl": False,
+                    "clarity_tier": 0,
+                    "precision_tier": 0,
+                    "buff": "none",
+                },
+                **kw,
+            )
+        return None
+
+    with mock.patch.object(opt, "_eval_cfg", side_effect=_first_real_per_class):
+        rows_c = opt._worker_phase_a_pack({"tier": "late", "seeds_map": seeds, "asc_spec": cha_spec})
+        rows_m = opt._worker_phase_a_pack({"tier": "late", "seeds_map": seeds, "asc_spec": mar_spec})
+    assert real_done["acolyte_of_chayula"] == 1 and len(rows_c) == 1
+    assert real_done["martial_artist"] == 1 and len(rows_m) == 1
+    assert rows_c[0]["score"] > 0.0 and rows_m[0]["score"] > 0.0
+
+    # Item #8: _polish_endgame_worker delegates shortlist selection to prescreen_polish_ascendancies.
+    assert "prescreen_polish_ascendancies" in inspect.getsource(invoker_search._polish_endgame_worker)
 
 
 def test_cowards_legacy_killer_instinct_low_life_uptime_stacks_with_ci() -> None:
@@ -744,12 +784,13 @@ def test_cowards_legacy_killer_instinct_low_life_uptime_stacks_with_ci() -> None
 
 
 def test_despair_in_ledger_mana_cast_time_and_per_level_res() -> None:
-    """Item #6: Despair charges mana & 0.70s cast time inside the ledger and uses exact per-level Chaos res."""
-    assert sim.DESPAIR_LEVEL_TABLE[9] == (89.0, 8.4, 0.41)
-    assert sim.DESPAIR_LEVEL_TABLE[15] == (134.0, 8.8, 0.45)
-    assert sim.DESPAIR_LEVEL_TABLE[16] == (142.0, 8.8, 0.46)
-    assert sim.DESPAIR_LEVEL_TABLE[17] == (151.0, 8.8, 0.47)
-    assert sim.DESPAIR_LEVEL_TABLE[20] == (178.0, 9.0, 0.49)
+    """Item #6 & R2 #3: Despair charges mana & 0.70s cast time, enforces enemy-level cap, and applies 1.5s delay."""
+    assert sim.DESPAIR_LEVEL_TABLE[9] == (89.0, 8.4, 0.41, 47)
+    assert sim.DESPAIR_LEVEL_TABLE[15] == (134.0, 8.8, 0.45, 74)
+    assert sim.DESPAIR_LEVEL_TABLE[16] == (142.0, 8.8, 0.46, 76)
+    assert sim.DESPAIR_LEVEL_TABLE[17] == (151.0, 8.8, 0.47, 78)
+    assert sim.DESPAIR_LEVEL_TABLE[18] == (160.0, 9.0, 0.47, 0)
+    assert sim.DESPAIR_LEVEL_TABLE[20] == (178.0, 9.0, 0.49, 0)
 
     r_on = opt._eval_endgame_record_on_tmap(
         _chayula_base_rec("late", despair=True), "late", None, detailed=True, skip_diagnostics=True
@@ -758,10 +799,29 @@ def test_despair_in_ledger_mana_cast_time_and_per_level_res() -> None:
         _chayula_base_rec("late", despair=False), "late", None, detailed=True, skip_diagnostics=True
     )
     assert r_on is not None and r_off is not None
-    assert r_on["monk_open_diag"]["despair_paid_casts"] > 0
-    assert r_on["monk_open_diag"]["despair_mana_spent"] > 0.0
-    assert r_on["monk_open_diag"]["despair_enemy_res_pen_pct"] > 0.0
+    d_on = r_on["monk_open_diag"]
+    assert d_on["despair_paid_casts"] > 0
+    assert d_on["despair_mana_spent"] > 0.0
+    assert d_on["despair_blocked_by_level_cap"] is False
+    # 1.5s application delay + 0.70s cast time reduces effective uptime strictly below 1.0 (and pen below 26.95%).
+    assert 0.70 < d_on["despair_uptime"] < 0.90
+    assert 0.0 < d_on["despair_enemy_res_pen_pct"] < 26.0
     assert r_on["bossing"]["ss_player_swings"] < r_off["bossing"]["ss_player_swings"]
+
+    # Early tier caps gems at Lv17 (Despair cap 78 < Lv82 Pinnacle boss): 0 penalty and 0 mana spent.
+    early_c = _chayula_base_rec("early", dominion=False, despair=True)
+    early_c["clarity_tier"] = 0
+    early_c["precision_tier"] = 0
+    early_c["use_her_decl"] = False
+    early_c["use_ghost_dance"] = False
+    r_early = opt._eval_endgame_record_on_tmap(early_c, "early", None, detailed=True, skip_diagnostics=True)
+    assert r_early is not None
+    de = r_early["monk_open_diag"]
+    assert de["despair_blocked_by_level_cap"] is True
+    assert de["despair_max_enemy_lv"] == 78
+    assert de["despair_enemy_res_pen_pct"] == 0.0
+    assert de["despair_paid_casts"] == 0
+    assert de["despair_mana_spent"] == 0.0
 
 
 def test_herald_of_chayula_decay_and_explosions_simulated() -> None:
@@ -808,8 +868,25 @@ def test_runic_meridians_respects_disabled_rune_of_renown() -> None:
 
 
 def test_campaign_herald_mode_chayula_preserved_and_zero_spirit() -> None:
-    """Item #10: campaign herald_mode='chayula' stays 'chayula' (not silently 'ice') and costs 0 Spirit."""
-    cb = sim.resolve_campaign_skill_bar_config(2, herald_mode="chayula", use_wind_dancer=False, spirit_avail=0)
+    """Item #10 & R2 #4: herald_mode='chayula' requires node 34817 (Herald of the Dreamer) in campaign & endgame."""
+    # Rejected without node 34817.
+    assert (
+        sim.resolve_campaign_skill_bar_config(2, herald_mode="chayula", use_wind_dancer=False, spirit_avail=0) is None
+    )
+    assert (
+        sim.resolve_campaign_skill_bar_config(
+            2, herald_mode="chayula", use_wind_dancer=False, spirit_avail=30, asc_nodes=["9994", "25434", "23587"]
+        )
+        is None
+    )
+    inv_late = _load_saved_tier("late")
+    inv_late["herald_mode"] = "chayula"
+    assert opt._eval_endgame_record_on_tmap(inv_late, "late", None, detailed=False, skip_diagnostics=True) is None
+
+    # Allowed with node 34817 at 0 Spirit.
+    cb = sim.resolve_campaign_skill_bar_config(
+        2, herald_mode="chayula", use_wind_dancer=False, spirit_avail=0, asc_nodes=["74", "32771", "34817"]
+    )
     assert cb is not None
     assert cb["herald_mode"] == "chayula"
     names = [e[0] for e in cb["skill_entries"]]
@@ -818,17 +895,27 @@ def test_campaign_herald_mode_chayula_preserved_and_zero_spirit() -> None:
 
 
 def test_fists_all_skill_quality_affects_multiple_skills() -> None:
-    """Item #12: Fists of Stone '+% Quality of all Skills' applies beyond Grim Bargain (e.g. Ghost Dance reservation)."""
-    rec = _martial_base_rec("late", preset="fists_extra_qual_res")
-    rec["use_ghost_dance"] = True
-    rec["use_wind_dancer"] = False
-    r = opt._eval_endgame_record_on_tmap(rec, "late", None, detailed=True, skip_diagnostics=True)
-    assert r is not None
-    q_bonus = int(r["monk_open_diag"]["fists_all_skill_qual"])
-    assert q_bonus == 11  # Late Fists of Stone preset
-    # Ghost Dance 30 Spirit at (20 + 11)% inc res eff = 23 Spirit vs 25 Spirit at 20%.
-    expected_gd = mech.host_spirit_reservation(30, inc_eff=20.0 + q_bonus)
-    assert expected_gd < mech.host_spirit_reservation(30, inc_eff=20.0)
+    """Item #12 & R2 #6: Fists of Stone '+% Quality of all Skills' changes observed sim outputs across skills."""
+    rec_q = _martial_base_rec("late", preset="fists_extra_qual_res")
+    rec_q["use_ghost_dance"] = True
+    rec_q["use_wind_dancer"] = False
+    rec_q["extra_spirit_buff"] = "attrition"
+    rec_0 = _martial_base_rec("late", preset="fists_lowlife_dr_crit")
+    rec_0["use_ghost_dance"] = True
+    rec_0["use_wind_dancer"] = False
+    rec_0["extra_spirit_buff"] = "attrition"
+
+    r_q = opt._eval_endgame_record_on_tmap(rec_q, "late", None, detailed=True, skip_diagnostics=True)
+    r_0 = opt._eval_endgame_record_on_tmap(rec_0, "late", None, detailed=True, skip_diagnostics=True)
+    assert r_q is not None and r_0 is not None
+    dq, d0 = r_q["monk_open_diag"], r_0["monk_open_diag"]
+    assert dq["fists_all_skill_qual"] == 11 and d0["fists_all_skill_qual"] == 0
+    # Ghost Dance 30 Spirit at (20+11)% inc res eff saves 2 Spirit (23 vs 25).
+    assert r_q["spirit"]["used"] == r_0["spirit"]["used"] - 2
+    # Herald of Ice radius (+0.02m/Q), Herald of Thunder bolts (+0.1/Q), Attrition cull stacks (-0.25/Q).
+    assert dq["r_hoi_m"] > d0["r_hoi_m"]
+    assert dq["hot_bolts_per_kill"] == 6.0 and d0["hot_bolts_per_kill"] == 5.0
+    assert dq["attrition_cull_s"] == 24.0 and d0["attrition_cull_s"] == 26.0
 
 
 def test_hollow_resonance_rate_derived_from_cooldown_bucket() -> None:
@@ -846,3 +933,105 @@ def test_passes_endgame_ascendancy_policy_no_dead_branch() -> None:
     assert opt.passes_endgame_ascendancy_policy({}) is False
     assert opt.passes_endgame_ascendancy_policy({"ascendancy": "martial_artist"}) is True
     assert opt.passes_endgame_ascendancy_policy({"asc_nodes": ["9994", "64031"]}) is False
+
+
+def test_kept_herald_gate_enforced_while_heralds_remain_optional() -> None:
+    """R2 #1: Heralds are optional, but any kept Herald (including Chayula alongside another Herald) must pass."""
+    for tk in ("early", "mid", "late"):
+        rec = _load_saved_tier(tk)
+        rec["herald_mode"] = "thunder"
+        r_th = opt._eval_endgame_record_on_tmap(rec, tk, None, detailed=True, skip_diagnostics=True)
+        if r_th is not None and not opt.passes_flashy_herald_gate(r_th):
+            assert opt.passes_endgame_acceptance(r_th, tk) is False, f"{tk} failing Thunder must not pass acceptance"
+
+        rec_none = _load_saved_tier(tk)
+        rec_none["herald_mode"] = "none"
+        r_none = opt._eval_endgame_record_on_tmap(rec_none, tk, None, detailed=True, skip_diagnostics=True)
+        if r_none is not None and opt.passes_hard_acceptance(r_none, tk):
+            assert opt.passes_kept_herald_gate(r_none) is True
+            assert opt.passes_endgame_acceptance(r_none, tk) is True
+
+    # Herald of Chayula is checked independently when another Herald (Ice) is also equipped.
+    late_saved = _load_saved_tier("late")
+    r_ice = opt._eval_endgame_record_on_tmap(
+        late_saved, "late", late_saved.get("travel_map"), detailed=True, skip_diagnostics=True
+    )
+    assert r_ice is not None and opt.passes_flashy_herald_gate(r_ice) is True
+    r_both_fail_hoc = copy.deepcopy(r_ice)
+    r_both_fail_hoc["herald_of_chayula_active"] = True
+    r_both_fail_hoc["clear_packs_with_chayula_damage"] = 0
+    r_both_fail_hoc["clear_2x_packs_with_chayula_damage"] = 0
+    r_both_fail_hoc["clear_damaging_chayula_explosions"] = 0
+    r_both_fail_hoc["clear_chayula_explosions"] = 0
+    assert opt.passes_flashy_herald_gate(r_both_fail_hoc) is False
+    assert opt.passes_endgame_acceptance(r_both_fail_hoc, "late") is False
+
+    # Campaign replay rejects a failing kept Herald while permitting herald_mode='none'.
+    doc = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+    v8 = copy.deepcopy(doc["v8_2_nested"])
+    tmaps = builder.plan_10stage_travel_maps_for_results(v8)
+    lesson = str(v8["early"].get("karui_lesson") or "kaom")
+    m4 = copy.deepcopy(v8["campaign_stage_meta"]["4"])
+    m4_ash = {**m4, "herald_mode": "ash"}
+    r4_ash = opt.evaluate_campaign_links(4, m4_ash, v8["campaign_nodes"]["4"], tmaps[4], lesson)
+    if r4_ash is not None and not opt.passes_campaign_flashy_herald_gate(r4_ash, require_herald=False):
+        assert opt.replay_campaign_clear(4, m4_ash, v8["campaign_nodes"]["4"], tmaps[4], lesson) is None
+    m4_none = {**m4, "herald_mode": "none"}
+    r4_none = opt.evaluate_campaign_links(4, m4_none, v8["campaign_nodes"]["4"], tmaps[4], lesson)
+    if (
+        r4_none is not None
+        and r4_none["sustain_ok"]
+        and r4_none["steady_no_flask_sustain_ok"]
+        and not (r4_none["clear_packs_failed"] or r4_none["clear_tough_pack_failed"])
+    ):
+        assert opt.replay_campaign_clear(4, m4_none, v8["campaign_nodes"]["4"], tmaps[4], lesson) is not None
+
+
+def test_production_campaign_replays_preserve_clear_mode_bon_and_karui() -> None:
+    """R2 #2: evaluate_incumbent_snapshot reuses evaluate_campaign_links (preserving clear_skill_mode, bon_supports, karui_lesson)."""
+    doc = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+    v8 = copy.deepcopy(doc["v8_2_nested"])
+    v8["early"]["karui_lesson"] = "rakiata"
+    m4 = v8["campaign_stage_meta"]["4"]
+    m4["clear_skill_mode"] = "shadow_assault"
+    m4["bon_supports"] = []
+    tmaps = builder.plan_10stage_travel_maps_for_results(v8)
+    expected = opt.evaluate_campaign_links(4, m4, v8["campaign_nodes"]["4"], tmaps[4], "rakiata", enforce_sustain=False)
+    assert expected is not None
+    snap = opt.evaluate_incumbent_snapshot(v8)
+    assert snap["act_4"]["valid"] is True
+    assert snap["act_4"]["score"] == pytest.approx(float(expected["score"]), abs=1e-4)
+
+
+def test_prescreen_fallback_keeps_non_grace_classes_and_no_assumed_grace() -> None:
+    """R2 #5: pre-screen neutral fallback keeps Chayula & Martial Artist on shipped Late; _record_uses_grace never assumes Grace."""
+    assert opt._record_uses_grace({"ascendancy": "acolyte_of_chayula", "asc_overrides": {}}) is False
+    assert opt._record_uses_grace({"ascendancy": "martial_artist", "asc_overrides": {}}) is False
+    assert opt._record_uses_grace({"asc_overrides": {"chayula_waking_dream": True}}) is False
+    assert opt._record_uses_grace({"asc_overrides": {"use_grace": False}}) is False
+    assert opt._record_uses_grace({"asc_nodes": ["9994", "23415", "8143"]}) is True
+
+    late = _load_saved_tier("late")
+    pool = opt.get_monk_ascendancies(include_all_monk=True)
+    # Build a 9-entry subset (3 Invoker + 3 Chayula + 3 Martial) so pre-screen runs quickly and must invoke fallback.
+    inv_3 = [
+        a
+        for a in pool
+        if a.get("ascendancy", "invoker") == "invoker" and (a.get("asc_overrides") or {}).get("use_grace")
+    ][:3]
+    cha_3 = [
+        a
+        for a in pool
+        if a.get("ascendancy") == "acolyte_of_chayula" and (a.get("asc_overrides") or {}).get("chayula_gift")
+    ][:3]
+    mar_3 = [
+        a
+        for a in pool
+        if a.get("ascendancy") == "martial_artist" and (a.get("asc_overrides") or {}).get("martial_stonefist")
+    ][:3]
+    subset = inv_3 + cha_3 + mar_3
+    cached_eval = opt._make_cached_polish_eval("late")
+    shortlist = opt.prescreen_polish_ascendancies(late, "late", subset, cached_eval, top_overall=3, top_per_class=1)
+    classes = {str(a.get("ascendancy") or sim.infer_ascendancy_from_nodes(a["asc_nodes"])) for a in shortlist}
+    assert "acolyte_of_chayula" in classes
+    assert "martial_artist" in classes

@@ -947,21 +947,22 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
         cur_k = _rank_key(cur_s)
 
         # Quick cached ascendancy pre-screen across the policy-aware Monk pool + herald sweep
-        scored_ascs: list[tuple[tuple[int, float, float], str, dict]] = []
-        for a in asc_pool:
-            tr = dict(rec)
-            inv_opt.apply_ascendancy_to_record(
-                tr, a["key"], a["asc_overrides"], asc_nodes=a.get("asc_nodes"), ascendancy=a.get("ascendancy")
-            )
-            tr["asc_key"] = a["key"]
-            sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
-            rk_a = _rank_key(sr)
-            if sr is not None:
-                asc_cls_a = str(a.get("ascendancy") or inv_sim.infer_ascendancy_from_nodes(a.get("asc_nodes")))
-                scored_ascs.append((rk_a, asc_cls_a, a))
-            if rk_a > cur_k:
-                rec, cur_s, cur_k = tr, sr, rk_a
-        scored_ascs.sort(key=lambda x: x[0], reverse=True)
+        def _polish_asc_eval(tr: dict) -> dict[str, Any] | None:
+            nonlocal rec, cur_s, cur_k
+            sr, tr_eff = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
+            if _rank_key(sr) > cur_k:
+                rec, cur_s, cur_k = tr_eff, sr, _rank_key(sr)
+            return sr
+
+        finalist_ascs = inv_opt.prescreen_polish_ascendancies(
+            rec,
+            tier,
+            asc_pool,
+            _polish_asc_eval,
+            top_overall=6,
+            top_per_class=2,
+            rank_fn=_rank_key,
+        )
         for hm in ("ice", "ash", "thunder", "blood", "none"):
             tr = dict(rec, herald_mode=hm)
             sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
@@ -1048,26 +1049,12 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             if _rank_key(sr) > cur_k and _check_budget_ok(tier, tr):
                 rec, cur_s, cur_k = tr, sr, _rank_key(sr)
 
-        # Step 2 ascendancy re-check over top pre-screened finalists (top-6 overall + top-2 per class + current)
-        finalist_ascs: list[dict] = []
-        seen_ak: set[str] = set()
+        # Step 2 ascendancy re-check over top pre-screened finalists (reusing prescreen_polish_ascendancies shortlist)
         cur_ak = str(rec.get("asc_key") or rec.get("ascendancy_key") or "")
-        if cur_ak and cur_ak in asc_map:
-            finalist_ascs.append(asc_map[cur_ak])
-            seen_ak.add(cur_ak)
-        for _, _, a in scored_ascs[:6]:
-            if a["key"] not in seen_ak:
-                finalist_ascs.append(a)
-                seen_ak.add(a["key"])
-        cls_cnt: dict[str, int] = {}
-        for _, asc_cls_a, a in scored_ascs:
-            if cls_cnt.get(asc_cls_a, 0) >= 2:
-                continue
-            if a["key"] not in seen_ak:
-                finalist_ascs.append(a)
-                seen_ak.add(a["key"])
-            cls_cnt[asc_cls_a] = cls_cnt.get(asc_cls_a, 0) + 1
-        for a in finalist_ascs or list(asc_pool):
+        step2_ascs = list(finalist_ascs) if finalist_ascs else list(asc_pool)
+        if cur_ak and cur_ak in asc_map and all(a["key"] != cur_ak for a in step2_ascs):
+            step2_ascs.insert(0, asc_map[cur_ak])
+        for a in step2_ascs:
             tr = dict(rec)
             inv_opt.apply_ascendancy_to_record(
                 tr, a["key"], a["asc_overrides"], asc_nodes=a.get("asc_nodes"), ascendancy=a.get("ascendancy")

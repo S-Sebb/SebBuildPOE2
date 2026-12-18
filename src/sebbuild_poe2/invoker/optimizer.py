@@ -160,6 +160,62 @@ def apply_ascendancy_to_record(
         rec["ascendancy"] = v7sim.infer_ascendancy_from_nodes(asc_nodes, ov)
 
 
+def _record_uses_grace(rec: Mapping[str, object]) -> bool:
+    """Return True iff ``rec`` allocates Lead me through Grace (8143) without assuming it for non-Invoker classes."""
+    asc_nodes = {str(n) for n in (rec.get("asc_nodes") or ())}
+    if asc_nodes:
+        return "8143" in asc_nodes
+    asc_ov = rec.get("asc_overrides") or {}
+    if isinstance(asc_ov, Mapping) and "use_grace" in asc_ov:
+        return bool(asc_ov["use_grace"])
+    asc_raw = rec.get("ascendancy")
+    if asc_raw:
+        return v7sim.normalize_monk_ascendancy(str(asc_raw)) == "invoker"
+    if isinstance(asc_ov, Mapping) and any(
+        str(k).startswith(("chayula_", "martial_")) and v for k, v in asc_ov.items()
+    ):
+        return False
+    return bool(rec.get("use_grace", True))
+
+
+def make_neutral_non_grace_loadout(rec: Mapping[str, object], *, drop_ghost_dance: bool = False) -> dict:
+    """Return a bounded, reduced-Spirit neutral loadout so non-Grace classes are not discarded by inherited Spirit overhead."""
+    out = copy.deepcopy(dict(rec))
+    out["amulet_mode"] = "solar"
+    out["use_solar_amulet"] = True
+    out["use_solar"] = True
+    out["herald_mode"] = "none"
+    out["use_wind_dancer"] = False
+    out["extra_spirit_buff"] = "none"
+    out["use_cloak"] = False
+    out["use_her_decl"] = False
+    out["clarity_tier"] = 0
+    out["precision_tier"] = 0
+    out["gear_suffix_profile"] = "balanced"
+    if drop_ghost_dance:
+        out["use_ghost_dance"] = False
+        out["rune_profile"] = "default"
+    return out
+
+
+def _eval_with_non_grace_fallback(trial: dict, asc_d: Mapping[str, object], eval_fn) -> tuple[dict | None, dict]:
+    """Evaluate ``trial``, retrying with bounded cached fallbacks when a non-Grace ascendancy cannot fit the inherited loadout."""
+    rt = eval_fn(trial)
+    if rt is not None or (asc_d.get("asc_overrides") or {}).get("use_grace"):
+        return rt, trial
+    if trial.get("amulet_mode") != "solar":
+        tr_sol = dict(trial, amulet_mode="solar", use_solar_amulet=True, use_solar=True)
+        rt = eval_fn(tr_sol)
+        if rt is not None:
+            return rt, tr_sol
+    for drop_gd in (False, True):
+        tr_neu = make_neutral_non_grace_loadout(trial, drop_ghost_dance=drop_gd)
+        rt = eval_fn(tr_neu)
+        if rt is not None:
+            return rt, tr_neu
+    return None, trial
+
+
 def prescreen_polish_ascendancies(
     base_rec: dict,
     tier: str,
@@ -168,17 +224,19 @@ def prescreen_polish_ascendancies(
     *,
     top_overall: int = 6,
     top_per_class: int = 2,
+    rank_fn=None,
 ) -> list[dict]:
     """Fast cached pre-screen of the Monk ascendancy pool before multi-axis polish.
 
-    Evaluates each ascendancy once on ``base_rec`` (with a ``solar`` amulet fallback when a non-Grace
-    ascendancy fails Spirit), keeping the incumbent, top-K overall, and top-M per Monk ascendancy class.
+    Evaluates each ascendancy once on ``base_rec`` (with bounded cached solar + neutral reduced-Spirit
+    fallbacks when a non-Grace ascendancy fails Spirit/loadout fit), keeping the incumbent, top-K overall,
+    and top-M per Monk ascendancy class.
     """
     pool = list(asc_pool)
     if len(pool) <= top_overall:
         return pool
-    cur_key = str(base_rec.get("ascendancy_key") or "")
-    scored: list[tuple[tuple[int, float], str, dict]] = []
+    cur_key = str(base_rec.get("ascendancy_key") or base_rec.get("asc_key") or "")
+    scored: list[tuple[tuple, str, str, dict]] = []
     by_key: dict[str, dict] = {a["key"]: a for a in pool}
     for asc_d in pool:
         tr = copy.deepcopy(base_rec)
@@ -189,29 +247,34 @@ def prescreen_polish_ascendancies(
             asc_nodes=asc_d.get("asc_nodes"),
             ascendancy=asc_d.get("ascendancy"),
         )
+        tr["asc_key"] = asc_d["key"]
         tr["ee_quality"] = 0
-        rt = eval_fn(tr)
-        if rt is None and not (asc_d.get("asc_overrides") or {}).get("use_grace") and tr.get("amulet_mode") != "solar":
-            tr["amulet_mode"] = "solar"
-            tr["use_solar_amulet"] = True
-            rt = eval_fn(tr)
+        rt, _ = _eval_with_non_grace_fallback(tr, asc_d, eval_fn)
         if rt is None:
             continue
-        rk = (1 if passes_hard_acceptance(rt, tier) else 0, float(rt["score"]))
+        rk = (
+            rank_fn(rt)
+            if rank_fn is not None
+            else (
+                1 if passes_endgame_acceptance(rt, tier) else 0,
+                1 if passes_hard_acceptance(rt, tier) else 0,
+                float(rt["score"]),
+            )
+        )
         asc_cls = str(asc_d.get("ascendancy") or v7sim.infer_ascendancy_from_nodes(asc_d.get("asc_nodes")))
-        scored.append((rk, asc_cls, asc_d))
-    scored.sort(key=lambda x: x[0], reverse=True)
+        scored.append((rk, asc_cls, asc_d["key"], asc_d))
+    scored.sort(key=lambda x: (x[0], x[2]), reverse=True)
     picked: list[dict] = []
     seen_keys: set[str] = set()
     if cur_key and cur_key in by_key:
         picked.append(by_key[cur_key])
         seen_keys.add(cur_key)
-    for _, _, asc_d in scored[:top_overall]:
+    for _, _, _, asc_d in scored[:top_overall]:
         if asc_d["key"] not in seen_keys:
             picked.append(asc_d)
             seen_keys.add(asc_d["key"])
     class_counts: dict[str, int] = {}
-    for _, asc_cls, asc_d in scored:
+    for _, asc_cls, _, asc_d in scored:
         cnt = class_counts.get(asc_cls, 0)
         if cnt >= top_per_class:
             continue
@@ -595,6 +658,54 @@ def _passes_ice_stress(res: dict, packs: int) -> bool:
     return True
 
 
+def _passes_herald_of_chayula_gate(res: dict, tier_l: str, sw: float, hm: str, *, sust_2x_ok: bool) -> bool:
+    """Check Herald of Chayula's measured Decay-explosion trigger gate independently of any Spirit Herald."""
+    fallback = res.get("alternate_clear_2x") or {}
+    if fallback:
+        if not fallback.get("mana_sustained") or fallback.get("packs_with_grasp_or_herald") != 8:
+            return False
+        if tier_l in ("", "chase"):
+            cleared_frac_2x = float(fallback.get("packs_cleared_frac", int(fallback.get("packs_cleared", 0)) / 8.0))
+            if cleared_frac_2x < 1.0 - 1e-9:
+                return False
+    elif hm == "ice":
+        if not sust_2x_ok:
+            return False
+    else:
+        return False
+
+    has_sep = "clear_packs_with_chayula_damage" in res
+    hoc_packs = (
+        int(res["clear_packs_with_chayula_damage"])
+        if has_sep
+        else (int(res.get("clear_packs_with_herald_damage", 0)) if hm in ("none", "chayula") else 0)
+    )
+    hoc_packs_2x = (
+        int(res["clear_2x_packs_with_chayula_damage"])
+        if "clear_2x_packs_with_chayula_damage" in res
+        else int(
+            fallback.get(
+                "packs_with_chayula_damage",
+                res.get("clear_2x_packs_with_herald_damage", 0) if hm in ("none", "chayula") else 0,
+            )
+        )
+    )
+    if tier_l != "early" and hoc_packs_2x < 8:
+        return False
+    covered_hoc = hoc_packs == 8
+    covered_hoc_2x = (
+        bool(fallback.get("mana_sustained", sust_2x_ok)) if fallback else sust_2x_ok
+    ) and hoc_packs_2x == 8
+    if covered_hoc and int(res.get("clear_damaging_chayula_explosions", 0)) >= 16:
+        return True
+    return (
+        sw <= 1.05
+        and covered_hoc_2x
+        and int(res.get("clear_chayula_explosions", 0)) >= 16
+        and int(res.get("clear_2x_damaging_chayula_explosions", 0)) >= 16
+    )
+
+
 def passes_flashy_herald_gate(res: dict | None) -> bool:
     """Require symmetric coverage of all eight packs and >=16 events across the two layouts.
 
@@ -640,65 +751,62 @@ def passes_flashy_herald_gate(res: dict | None) -> bool:
             cleared_frac_2x = float(fallback.get("packs_cleared_frac", int(fallback.get("packs_cleared", 0)) / 8.0))
             if cleared_frac_2x < 1.0 - 1e-9:
                 return False
+    primary_ok = True
     if hm == "ice":
         if int(res.get("clear_freeze_margin_packs", 0)) < 8 or not _passes_ice_stress(res, 8):
-            return False
-        if covered and int(res.get("clear_damaging_ice_explosions", 0)) >= 16:
-            return True
-        return (
-            sw <= 1.05
-            and covered_2x
-            and int(res.get("clear_shatters", 0)) >= 16
-            and int(res.get("clear_2x_damaging_ice_explosions", 0)) >= 16
-        )
-    if hm == "ash":
-        if covered and int(res.get("clear_ash_explosions", 0)) >= 16:
-            return True
-        return (
+            primary_ok = False
+        elif covered and int(res.get("clear_damaging_ice_explosions", 0)) >= 16:
+            primary_ok = True
+        else:
+            primary_ok = (
+                sw <= 1.05
+                and covered_2x
+                and int(res.get("clear_shatters", 0)) >= 16
+                and int(res.get("clear_2x_damaging_ice_explosions", 0)) >= 16
+            )
+    elif hm == "ash":
+        primary_ok = (covered and int(res.get("clear_ash_explosions", 0)) >= 16) or (
             sw <= 1.05
             and covered_2x
             and int(res.get("clear_ash_overkills", 0)) >= 16
             and int(res.get("clear_2x_damaging_ash_explosions", 0)) >= 16
         )
-    if hm == "thunder":
-        if covered and float(res.get("clear_thunder_bolts", 0)) >= 16.0:
-            return True
-        return sw <= 1.05 and covered_2x and float(res.get("clear_2x_thunder_bolts", 0)) >= 16.0
-    if hm == "blood":
-        if covered and int(res.get("clear_blood_explosions", 0)) >= 16:
-            return True
-        return sw <= 1.05 and covered_2x and int(res.get("clear_2x_damaging_blood_explosions", 0)) >= 16
+    elif hm == "thunder":
+        primary_ok = (covered and float(res.get("clear_thunder_bolts", 0)) >= 16.0) or (
+            sw <= 1.05 and covered_2x and float(res.get("clear_2x_thunder_bolts", 0)) >= 16.0
+        )
+    elif hm == "blood":
+        primary_ok = (covered and int(res.get("clear_blood_explosions", 0)) >= 16) or (
+            sw <= 1.05 and covered_2x and int(res.get("clear_2x_damaging_blood_explosions", 0)) >= 16
+        )
     hoc_on = bool(
         res.get("herald_of_chayula_active") or (res.get("monk_open_diag") or {}).get("herald_of_chayula_active")
     )
-    if hm == "chayula" or (hm == "none" and hoc_on):
-        fallback = res.get("alternate_clear_2x") or {}
-        if not fallback.get("mana_sustained") or fallback.get("packs_with_grasp_or_herald") != 8:
-            return False
-        if tier_l != "early":
-            her_packs_2x = int(
-                fallback.get("packs_with_herald_damage", res.get("clear_2x_packs_with_herald_damage", 0))
-            )
-            if her_packs_2x < 8:
-                return False
-        if tier_l in ("", "chase"):
-            cleared_frac_2x = float(fallback.get("packs_cleared_frac", int(fallback.get("packs_cleared", 0)) / 8.0))
-            if cleared_frac_2x < 1.0 - 1e-9:
-                return False
-        if covered and int(res.get("clear_damaging_chayula_explosions", 0)) >= 16:
-            return True
-        return (
-            sw <= 1.05
-            and covered_2x
-            and int(res.get("clear_chayula_explosions", 0)) >= 16
-            and int(res.get("clear_2x_damaging_chayula_explosions", 0)) >= 16
-        )
-    return False
+    if hm == "none" and not hoc_on:
+        return False
+    if hm in ("ice", "ash", "thunder", "blood") and not primary_ok:
+        return False
+    if hm == "chayula" or hoc_on:
+        return _passes_herald_of_chayula_gate(res, tier_l, sw, hm, sust_2x_ok=sust_2x_ok)
+    return hm in ("ice", "ash", "thunder", "blood") and primary_ok
+
+
+def passes_kept_herald_gate(res: dict | None) -> bool:
+    """Heralds are optional, but every kept Herald (including Herald of Chayula) must pass its measured trigger gate."""
+    if res is None:
+        return False
+    hm = str(res.get("herald_mode") or "none").strip().lower()
+    hoc_on = bool(
+        res.get("herald_of_chayula_active") or (res.get("monk_open_diag") or {}).get("herald_of_chayula_active")
+    )
+    if hm == "none" and not hoc_on:
+        return True
+    return passes_flashy_herald_gate(res)
 
 
 def passes_endgame_acceptance(res: dict | None, tier: str) -> bool:
-    """Hard endgame acceptance: pool/EHP/sustain floors only (Herald gate is a soft flashiness preference)."""
-    return passes_hard_acceptance(res, tier)
+    """Endgame acceptance: pool/EHP/sustain floors PLUS the measured trigger gate for every kept Herald."""
+    return passes_hard_acceptance(res, tier) and passes_kept_herald_gate(res)
 
 
 # Soft flashiness tiebreaker (NOT a hard gate): capped at <= +1.5% score equivalent (and <= 10.0 pts)
@@ -720,8 +828,6 @@ def compute_flashiness_bonus(res: dict | None) -> float:
     tier_pts = 0.0
     if herald_ok:
         tier_pts += 0.50 + (0.15 if hm == "ice" else 0.0)
-    elif hm != "none" or "herald_of_chayula" in sources:
-        tier_pts += 0.25
     extra_triggers = len(
         sources
         & {
@@ -740,15 +846,17 @@ def compute_flashiness_bonus(res: dict | None) -> float:
 
 
 def _endgame_rank_key(res: dict | None, tier: str) -> tuple[int, int, float]:
-    """Lexicographic rank: hard defense/sustain acceptance > canonical score (+ soft flashiness tiebreaker).
+    """Lexicographic rank: hard defense/sustain acceptance > kept-Herald gate > score (+ soft flashiness tiebreaker).
 
-    Preserves the 3-tuple contract ``(hard_ok, 0, score + flash_bonus)`` so failing the Herald gate
-    never hard-blocks a meaningfully stronger build.
+    Preserves the 3-tuple contract ``(hard_ok, kept_herald_ok, score + flash_bonus)`` where ``kept_herald_ok``
+    is ``1`` for builds without a Herald (optional) or builds whose kept Heralds all pass their measured gate,
+    and ``0`` when a kept Herald fails.
     """
     if res is None:
         return (0, 0, -1e18)
     hard_ok = 1 if passes_hard_acceptance(res, tier) else 0
-    return (hard_ok, 0, float(res["score"]) + compute_flashiness_bonus(res))
+    kept_herald_ok = 1 if passes_kept_herald_gate(res) else 0
+    return (hard_ok, kept_herald_ok, float(res["score"]) + compute_flashiness_bonus(res))
 
 
 def select_joint_karui_lesson(
@@ -829,36 +937,40 @@ def campaign_jewel_stat(rec: dict) -> tuple[str, float]:
     return tuple(rec.get("jewel_mod_stat") or ("es_pct", 15.0))
 
 
-def evaluate_campaign_links(stage, rec, nodes, tmap, lesson):
-    """Keep the two timelines available for independent sustain checks during link search."""
-    kw = {
-        k: rec[k]
-        for k in (
-            "asc_nodes",
-            "sa_supports",
-            "bon_supports",
-            "dagger_base",
-            "weapon_style",
-            "amulet_base",
-            "accessory_profile",
-            "herald_mode",
-            "use_wind_dancer",
-            "use_ghost_dance",
-            "clarity_tier",
-            "use_shroud_second_wind2",
-        )
-    }
+def passes_campaign_kept_herald_gate(res: dict | None) -> bool:
+    """Campaign Heralds are optional, but any kept Herald must pass its measured trigger gate."""
+    if res is None:
+        return False
+    hm = str(res.get("herald_mode") or "none").strip().lower()
+    if hm == "none":
+        return True
+    return passes_campaign_flashy_herald_gate(res, require_herald=False)
+
+
+def evaluate_campaign_links(stage, rec, nodes, tmap, lesson, *, enforce_sustain: bool = False):
+    """Replay a campaign stage record with all persisted winner fields (shared across search, snapshots, and export)."""
     return v7sim.eval_campaign_stage_build(
         stage,
         nodes,
+        asc_nodes=rec.get("asc_nodes"),
+        sa_supports=rec.get("sa_supports"),
+        bon_supports=rec.get("bon_supports"),
+        dagger_base=rec.get("dagger_base"),
+        weapon_style=str(rec.get("weapon_style") or "ele"),  # type: ignore[arg-type]
+        amulet_base=rec.get("amulet_base"),
+        accessory_profile=str(rec.get("accessory_profile") or "attr_life"),
+        herald_mode=str(rec.get("herald_mode") or "ice"),  # type: ignore[arg-type]
+        use_wind_dancer=rec.get("use_wind_dancer"),
+        use_ghost_dance=bool(rec.get("use_ghost_dance", False)),
+        clarity_tier=int(rec.get("clarity_tier", 0)),
+        use_shroud_second_wind2=rec.get("use_shroud_second_wind2"),
         travel_map=tmap,
         karui_lesson=lesson,
-        use_whispers=rec["has_whispers"],
-        use_eclipse=rec["has_eclipse"],
+        use_whispers=rec.get("has_whispers"),
+        use_eclipse=rec.get("has_eclipse"),
         clear_skill_mode=str(rec.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
         campaign_jewel_mod=campaign_jewel_stat(rec),
-        enforce_sustain=False,
-        **kw,
+        enforce_sustain=enforce_sustain,
     )
 
 
@@ -870,10 +982,9 @@ def replay_campaign_clear(stage, rec, nodes, tmap, lesson):
         and result["sustain_ok"]
         and result["steady_no_flask_sustain_ok"]
         and not (result["clear_packs_failed"] or result["clear_tough_pack_failed"])
+        and passes_campaign_kept_herald_gate(result)
     ):
-        result["passes_campaign_herald_gate"] = bool(
-            passes_campaign_flashy_herald_gate(result, require_herald=stage >= 3)
-        )
+        result["passes_campaign_herald_gate"] = bool(passes_campaign_kept_herald_gate(result))
         # Campaign records also expose these diagnostics at the top level.
         # Replace both copies when the final links or travel map change.
         for key in ("shroud_reset_sensitivity", "momentum_entry_sensitivity"):
@@ -2134,7 +2245,11 @@ def optimize_invoker_jewels(
     if passes_hard_acceptance(base_res, t) and not req_disc:
         je_b = base_res["jewel_eval"]
         base_in_budget = eff_max_jw_div is None or float(je_b["total_price_div"]) <= float(eff_max_jw_div) + 1e-9
-        base_rank = (1, 0, float(baseline_score) + compute_flashiness_bonus(base_res))
+        base_rank = (
+            1,
+            1 if passes_kept_herald_gate(base_res) else 0,
+            float(baseline_score) + compute_flashiness_bonus(base_res),
+        )
         # When no joint candidate qualified (`best_out is None`), fall back to `base_res` so the caller
         # can still inspect/repair it; downstream whole-build budget gates enforce the tier ceiling.
         if best_out is None or (base_in_budget and base_rank > best_out["_rank"]):
@@ -3313,7 +3428,7 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
     nodes = list(task["nodes"])
     jws = _dynamic_baseline_jewels(tier, nodes)
     w_style = str(cfg.get("weapon_style", "triple_ele"))
-    use_grace = bool(cfg.get("use_grace", True))
+    use_grace = _record_uses_grace(cfg)
     use_ee = bool(cfg.get("use_ee", False))
     am_opts = ("amber", "solar") if tier == "early" else ("hinekora", "solar", "amber")
     suffix_opts = (
@@ -5151,10 +5266,10 @@ def optimize_campaign_stages(
                 )
                 rk_new = (
                     1 if r_c.get("steady_no_flask_sustain_ok") else 0,
-                    0,
+                    1 if passes_campaign_kept_herald_gate(r_c) else 0,
                     round(
                         float(r_c["score"])
-                        + (0.5 if passes_campaign_flashy_herald_gate(r_c, require_herald=(s_i >= 3)) else 0.0),
+                        + (0.5 if passes_campaign_flashy_herald_gate(r_c, require_herald=True) else 0.0),
                         6,
                     ),
                     cur_her_pref,
@@ -5162,12 +5277,10 @@ def optimize_campaign_stages(
                 rk_old = (
                     (
                         1 if best_eval.get("steady_no_flask_sustain_ok") else 0,
-                        0,
+                        1 if passes_campaign_kept_herald_gate(best_eval) else 0,
                         round(
                             float(best_eval["score"])
-                            + (
-                                0.5 if passes_campaign_flashy_herald_gate(best_eval, require_herald=(s_i >= 3)) else 0.0
-                            ),
+                            + (0.5 if passes_campaign_flashy_herald_gate(best_eval, require_herald=True) else 0.0),
                             6,
                         ),
                         best_her_pref,
@@ -5189,22 +5302,20 @@ def optimize_campaign_stages(
                         continue
                     rk_sa = (
                         1 if r_sa.get("steady_no_flask_sustain_ok") else 0,
-                        0,
+                        1 if passes_campaign_kept_herald_gate(r_sa) else 0,
                         round(
                             float(r_sa["score"])
-                            + (0.5 if passes_campaign_flashy_herald_gate(r_sa, require_herald=(s_i >= 3)) else 0.0),
+                            + (0.5 if passes_campaign_flashy_herald_gate(r_sa, require_herald=True) else 0.0),
                             6,
                         ),
                         0,
                     )
                     rk_cur = (
                         1 if best_eval.get("steady_no_flask_sustain_ok") else 0,
-                        0,
+                        1 if passes_campaign_kept_herald_gate(best_eval) else 0,
                         round(
                             float(best_eval["score"])
-                            + (
-                                0.5 if passes_campaign_flashy_herald_gate(best_eval, require_herald=(s_i >= 3)) else 0.0
-                            ),
+                            + (0.5 if passes_campaign_flashy_herald_gate(best_eval, require_herald=True) else 0.0),
                             6,
                         ),
                         0,
@@ -5283,15 +5394,15 @@ def optimize_campaign_stages(
                 if best_eval is None or (
                     (
                         1 if r_b.get("steady_no_flask_sustain_ok") else 0,
-                        0,
+                        1 if passes_campaign_kept_herald_gate(r_b) else 0,
                         float(r_b["score"])
-                        + (0.5 if passes_campaign_flashy_herald_gate(r_b, require_herald=(s_i >= 3)) else 0.0),
+                        + (0.5 if passes_campaign_flashy_herald_gate(r_b, require_herald=True) else 0.0),
                     )
                     > (
                         1 if best_eval.get("steady_no_flask_sustain_ok") else 0,
-                        0,
+                        1 if passes_campaign_kept_herald_gate(best_eval) else 0,
                         float(best_eval["score"])
-                        + (0.5 if passes_campaign_flashy_herald_gate(best_eval, require_herald=(s_i >= 3)) else 0.0),
+                        + (0.5 if passes_campaign_flashy_herald_gate(best_eval, require_herald=True) else 0.0),
                     )
                 ):
                     best_eval = r_b
@@ -6706,26 +6817,8 @@ def evaluate_incumbent_snapshot(
         reconstructed = bool(sm.get("reconstructed_from_legacy_xml", False))
         if not c_meta and not legacy_xml_meta:
             proxies = ["campaign_stage_meta and legacy_xml_path absent -> evaluated with stage default gear/bar proxy"]
-        jm_stat = campaign_jewel_stat(sm)
-        rc = v7sim.eval_campaign_stage_build(
-            s_i,
-            ns,
-            asc_nodes=sm.get("asc_nodes"),
-            sa_supports=sm.get("sa_supports"),
-            travel_map=tmaps[s_i],
-            campaign_jewel_mod=(str(jm_stat[0]), float(jm_stat[1])) if jm_stat else ("es_pct", 15.0),
-            dagger_base=sm.get("dagger_base"),
-            weapon_style=str(sm.get("weapon_style") or "ele"),  # type: ignore[arg-type]
-            amulet_base=sm.get("amulet_base"),
-            accessory_profile=str(sm.get("accessory_profile") or "attr_life"),
-            herald_mode=str(sm.get("herald_mode") or "ice"),  # type: ignore[arg-type]
-            use_wind_dancer=sm.get("use_wind_dancer"),
-            use_ghost_dance=bool(sm.get("use_ghost_dance", False)),
-            clarity_tier=int(sm.get("clarity_tier", 0)),
-            use_whispers=sm.get("has_whispers"),
-            use_eclipse=sm.get("has_eclipse"),
-            use_shroud_second_wind2=sm.get("use_shroud_second_wind2"),
-        )
+        inc_camp_lesson = str((incumbent_nested.get("early") or {}).get("karui_lesson") or "kaom")
+        rc = evaluate_campaign_links(s_i, sm, ns, tmaps[s_i], inc_camp_lesson, enforce_sustain=False)
         out[f"act_{s_i}"] = (
             {"valid": False, "reconstructed_from_legacy_xml": reconstructed, "reconstructed_proxies": proxies}
             if rc is None
@@ -7007,7 +7100,7 @@ def evaluate_stage_special_variants_evidence(
     anoint_name = str(
         winner_rec.get("amulet_anoint") or ("Patient Barrier" if t == "early" else "Celestial Concoction")
     )
-    use_grace = bool((winner_rec.get("asc_overrides") or {}).get("use_grace", True))
+    use_grace = _record_uses_grace(winner_rec)
 
     def _ev_override(**overrides) -> dict | None:
         call_kw = {
@@ -7731,7 +7824,7 @@ def polish_stage_utility_and_herald_links(
                 return False
         elif new_links_chk.get(skill_name) == cur_links_chk.get(skill_name):
             return False
-        if not passes_hard_acceptance(r_try, t):
+        if not passes_endgame_acceptance(r_try, t):
             checked.append(
                 {
                     "candidate": label,
@@ -8314,6 +8407,7 @@ def evaluate_stage_clear_architecture_comparison(
         "none_attr_or_legality": 0,
         "hard_acceptance_failed": 0,
         "budget_gate_failed": 0,
+        "unreliable_herald": 0,
     }
     rejected_samples: list[dict] = []
 
@@ -8341,8 +8435,8 @@ def evaluate_stage_clear_architecture_comparison(
             if mode == "shadow_assault"
             else any(s in ("Magnified Area II", "Vorana's Siege") for s in eff_bon)
         )
-        ok_clear = passes_flashy_herald_gate(r_ev)
-        elig = bool(ok_hard and ok_bud and cov_ok)
+        ok_clear = passes_kept_herald_gate(r_ev)
+        elig = bool(ok_hard and ok_bud and cov_ok and ok_clear)
         rej_r: str | None = None
         if not ok_hard:
             rej_r = _classify_endgame_rejection(r_ev, t)
@@ -8350,6 +8444,8 @@ def evaluate_stage_clear_architecture_comparison(
             rej_r = str(aud.get("budget_gate_reason") or "exceeds_whole_build_budget")
         elif not cov_ok:
             rej_r = "violates_clear_coverage_policy"
+        elif not ok_clear:
+            rej_r = "unreliable_herald"
         sc_val = round(float(r_ev["score"]), 4)
         return {
             "architecture": label,
@@ -8573,11 +8669,14 @@ def evaluate_stage_clear_architecture_comparison(
                         if mode == "shadow_assault"
                         else any(s in ("Magnified Area II", "Vorana's Siege") for s in (b_sups or ()))
                     )
-                    elig = bool(ok_hard and ok_bud and cov_ok)
+                    ok_kept_her = passes_kept_herald_gate(rf_win)
+                    elig = bool(ok_hard and ok_bud and cov_ok and ok_kept_her)
                     if not ok_hard:
                         rejected_counts["hard_acceptance_failed"] += 1
                     elif not ok_bud:
                         rejected_counts["budget_gate_failed"] += 1
+                    elif not ok_kept_her:
+                        rejected_counts["unreliable_herald"] += 1
                     entry = {
                         "label": label,
                         "mode": mode,
@@ -10140,7 +10239,7 @@ def _refine_early_for_whole_build_budget(
                             trial["supports_list"] = sups_e
                             trial["supports"] = v7sim.canonical_sa_support_key(sups_e, tier="early")
                             r_try = _eval_endgame_record_on_tmap(trial, "early", detailed=False)
-                            if r_try is None or not passes_hard_acceptance(r_try, "early"):
+                            if r_try is None or not passes_endgame_acceptance(r_try, "early"):
                                 continue
                             sc = float(r_try["score"])
                             arch_best_sc = max(arch_best_sc, sc)
@@ -10167,7 +10266,7 @@ def _refine_early_for_whole_build_budget(
                 trial["supports_list"] = sups_e
                 trial["supports"] = v7sim.canonical_sa_support_key(sups_e, tier="early")
                 r_try = _eval_endgame_record_on_tmap(trial, "early", detailed=False)
-                if r_try is None or not passes_hard_acceptance(r_try, "early"):
+                if r_try is None or not passes_endgame_acceptance(r_try, "early"):
                     continue
                 sc = float(r_try["score"])
                 if sc <= best_score:
@@ -10191,7 +10290,7 @@ def _refine_early_for_whole_build_budget(
                 trial["ee_support_profile"] = ee_p
                 trial["utility_gem_lv_cap"] = u_cap
                 r_try = _eval_endgame_record_on_tmap(trial, "early", detailed=False)
-                if r_try is None or not passes_hard_acceptance(r_try, "early"):
+                if r_try is None or not passes_endgame_acceptance(r_try, "early"):
                     continue
                 sc = float(r_try["score"])
                 if sc <= best_score:
@@ -10209,7 +10308,7 @@ def _refine_early_for_whole_build_budget(
                 trial["gear_suffix_profile"] = gp_f
                 trial["amulet_anoint"] = an_f
                 r_try = _eval_endgame_record_on_tmap(trial, "early", detailed=False)
-                if r_try is None or not passes_hard_acceptance(r_try, "early"):
+                if r_try is None or not passes_endgame_acceptance(r_try, "early"):
                     continue
                 sc = float(r_try["score"])
                 if sc <= best_score:
@@ -10515,8 +10614,8 @@ def _refine_late_for_whole_build_budget(
                                 trial["extra_spirit_buff"] = buff_opt
                                 trial["herald_mode"] = hm_opt
                                 trial["use_wind_dancer"] = wd_opt
-                                r_try = _late_eval(trial)
-                                if r_try is None or not passes_hard_acceptance(r_try, "late"):
+                                r_try, trial = _eval_with_non_grace_fallback(trial, asc_d, _late_eval)
+                                if r_try is None or not passes_endgame_acceptance(r_try, "late"):
                                     continue
                                 sc = float(r_try["score"])
                                 if sc > best_score:
@@ -10528,7 +10627,7 @@ def _refine_late_for_whole_build_budget(
             trial = copy.deepcopy(best_rec)
             trial.update(opt_patch)
             r_try = _late_eval(trial)
-            if r_try is None or not passes_hard_acceptance(r_try, "late"):
+            if r_try is None or not passes_endgame_acceptance(r_try, "late"):
                 continue
             sc = float(r_try["score"])
             if sc > best_score:
@@ -10541,7 +10640,7 @@ def _refine_late_for_whole_build_budget(
             trial = copy.deepcopy(best_rec)
             trial["amulet_anoint"] = an
             r_try = _eval_endgame_record_on_tmap(trial, "late", detailed=False)
-            if r_try is None or not passes_hard_acceptance(r_try, "late"):
+            if r_try is None or not passes_endgame_acceptance(r_try, "late"):
                 continue
             sc = float(r_try["score"])
             if sc > best_score:
@@ -10955,7 +11054,7 @@ def _polish_chase_winner(
                             trial["amulet_mode"] = am_c
                             trial["use_solar_amulet"] = am_c == "solar"
                             trial["extra_spirit_buff"] = buff_c
-                            rt = _chase_eval(trial)
+                            rt, trial = _eval_with_non_grace_fallback(trial, asc_d, _chase_eval)
                             if rt is None:
                                 continue
                             rk = (1 if passes_endgame_acceptance(rt, "chase") else 0, float(rt["score"]))
@@ -11329,26 +11428,8 @@ def refine_pack_for_whole_build_budgets(
         inc_nodes_i = inc_cn.get(sk) or []
         inc_rep = None
         if inc_nodes_i and inc_m:
-            jm_st = campaign_jewel_stat(inc_m)
-            inc_rep = v7sim.eval_campaign_stage_build(
-                act_i,
-                inc_nodes_i,
-                asc_nodes=inc_m.get("asc_nodes"),
-                sa_supports=inc_m.get("sa_supports"),
-                travel_map=inc_m.get("travel_map"),
-                karui_lesson=inc_karui,  # type: ignore[arg-type]
-                campaign_jewel_mod=(str(jm_st[0]), float(jm_st[1])) if jm_st else ("es_pct", 15.0),
-                dagger_base=inc_m.get("dagger_base"),
-                weapon_style=str(inc_m.get("weapon_style") or "ele"),  # type: ignore[arg-type]
-                amulet_base=inc_m.get("amulet_base"),
-                accessory_profile=str(inc_m.get("accessory_profile") or "attr_life"),
-                herald_mode=str(inc_m.get("herald_mode") or "ice"),  # type: ignore[arg-type]
-                use_wind_dancer=inc_m.get("use_wind_dancer"),
-                use_ghost_dance=bool(inc_m.get("use_ghost_dance", False)),
-                clarity_tier=int(inc_m.get("clarity_tier", 0)),
-                use_whispers=inc_m.get("has_whispers"),
-                use_eclipse=inc_m.get("has_eclipse"),
-                enforce_sustain=False,
+            inc_rep = evaluate_campaign_links(
+                act_i, inc_m, inc_nodes_i, inc_m.get("travel_map"), inc_karui, enforce_sustain=False
             )
         inc_camp_cmp[f"act_{act_i}"] = {
             "incumbent_replayed_score": float(inc_rep["score"]) if inc_rep else None,
@@ -12068,7 +12149,7 @@ def optimize_full_v10_pack(
                 asc_nodes=early_w["cfg"].get("asc_nodes"),
                 ascendancy=early_w["cfg"].get("ascendancy"),
             )
-            mc["use_grace"] = bool(mc["asc_overrides"].get("use_grace", True))
+            mc["use_grace"] = _record_uses_grace(mc)
             mc["use_ee"] = bool(mc["asc_overrides"].get("use_ee", False))
             mc["use_unbound"] = bool(mc["asc_overrides"].get("use_unbound", False))
             mc["use_protect"] = bool(mc["asc_overrides"].get("use_protect", False))
