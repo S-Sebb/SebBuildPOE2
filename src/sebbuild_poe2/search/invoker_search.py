@@ -279,6 +279,7 @@ def _endgame_sig(tier: str, rec: Mapping[str, Any], tmap: Mapping[str, str] | No
         "ring2_nirvana": rec_d.get("ring2_nirvana"),
         "is_ci": rec_d.get("is_ci"),
         "oh_wb": rec_d.get("oh_weapon_base"),
+        "ring_polcirkeln": bool(rec_d.get("ring_polcirkeln", False)),
         "kl": str(rec_d.get("karui_lesson") or "kaom"),
         "asc_ov": dict(rec_d.get("asc_overrides") or {}),
         "n": sorted(rec_d.get("jewel_base_nodes", rec_d["nodes"]), key=int),
@@ -322,13 +323,19 @@ def _summarize_endgame(res: dict | None, tier: str) -> dict[str, Any] | None:
         "ehp_ok": bool(inv_sim.meets_sim_ehp_floor(res, tier)),
         "sust_ok": bool(sust.get("sustain_ok", False)),
         "her_ok": bool(inv_opt.passes_flashy_herald_gate(res)),
+        "herald_mode": str(res.get("herald_mode") or "none").strip().lower(),
     }
 
 
 def _rank_key(s: dict[str, Any] | None) -> tuple[int, float, float]:
     if s is None:
         return (0, -1e9, -1e9)
-    return (int(s["ok"]), -float(s["def"]), float(s["score"]))
+    ice_bonus = (
+        inv_opt.HERALD_ICE_PREFERENCE_BONUS
+        if (s.get("her_ok") and str(s.get("herald_mode") or "").lower() == "ice")
+        else 0.0
+    )
+    return (int(s["ok"]), -float(s["def"]), float(s["score"]) + ice_bonus)
 
 
 def _defense_label(nodes: set[str], rec: Mapping[str, Any]) -> str:
@@ -488,6 +495,10 @@ def _fresh_endgame_record(
         tpl["rune_profile"] = rng.choice(inv_opt.CANDIDATE_RUNE_PROFILES)
     if rng.random() < 0.25:
         tpl["weapon_base"] = rng.choice(inv_opt.CANDIDATE_WEAPON_BASES)
+    if rng.random() < 0.20:
+        tpl["oh_weapon_base"] = rng.choice(inv_opt.CANDIDATE_WEAPON_BASES)
+    if herald == "ice" and rng.random() < 0.20:
+        tpl["ring_polcirkeln"] = True
     return tpl
 
 
@@ -530,7 +541,7 @@ def _screen_worker(job: tuple) -> tuple | None:
             tier,
             ns_list,
             rng.choice(inv_opt.EE_NO_UNBOUND_ASCENDANCIES),
-            rng.choice(("ash", "ice", "thunder")),
+            rng.choice(("ice", "ash", "thunder", "blood")),
             rng,
         ),
     ]
@@ -553,7 +564,15 @@ def _screen_worker(job: tuple) -> tuple | None:
     sval = rk[2] if rk[0] else (rk[1] * 10.0 + rk[2] * 0.1 - 1000.0)
     loadout_cfg = {
         k: best_rec[k]
-        for k in ("gear_suffix_profile", "rune_profile", "weapon_base", "extra_spirit_buff", "precision_tier")
+        for k in (
+            "gear_suffix_profile",
+            "rune_profile",
+            "weapon_base",
+            "oh_weapon_base",
+            "ring_polcirkeln",
+            "extra_spirit_buff",
+            "precision_tier",
+        )
         if k in best_rec
     }
     return (
@@ -599,7 +618,7 @@ def _grow_unseeded_steiner_worker(job: tuple) -> tuple | None:
         # ChaseSpirit budget needs Lead me through Grace during partial-tree growth; polish still sweeps all 7
         asc_pool = [a for a in asc_pool if (a.get("asc_overrides") or {}).get("use_grace")] or asc_pool
     asc_entry = rng.choice(asc_pool)
-    herald = rng.choice(("ash", "ice", "thunder"))
+    herald = rng.choice(("ice", "ash", "thunder", "blood"))
     weapon_style = "phys" if (tier != "early" and rng.random() < 0.12) else "triple_ele"
     tag = f"steiner_{target_sockets}s_{'ci' if is_ci else weapon_style[:3]}"
 
@@ -769,7 +788,15 @@ def _grow_unseeded_steiner_worker(job: tuple) -> tuple | None:
     sval = rk[2] if rk[0] else (rk[1] * 10.0 + rk[2] * 0.1 - 1000.0)
     loadout_cfg = {
         k: rec[k]
-        for k in ("gear_suffix_profile", "rune_profile", "weapon_base", "extra_spirit_buff", "precision_tier")
+        for k in (
+            "gear_suffix_profile",
+            "rune_profile",
+            "weapon_base",
+            "oh_weapon_base",
+            "ring_polcirkeln",
+            "extra_spirit_buff",
+            "precision_tier",
+        )
         if k in rec
     }
     return (
@@ -870,7 +897,7 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k:
                 rec, cur_s, cur_k = tr, sr, _rank_key(sr)
-        for hm in ("ice", "ash", "thunder"):
+        for hm in ("ice", "ash", "thunder", "blood"):
             tr = dict(rec, herald_mode=hm)
             sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k:
@@ -962,7 +989,7 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             if _rank_key(sr) > cur_k:
                 rec, cur_s, cur_k = tr, sr, _rank_key(sr)
 
-        for hm in ("ice", "ash", "thunder"):
+        for hm in ("ice", "ash", "thunder", "blood"):
             tr = dict(rec, herald_mode=hm)
             sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k and _check_budget_ok(tier, tr):
@@ -991,6 +1018,23 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k and _check_budget_ok(tier, tr):
                 rec, cur_s, cur_k = tr, sr, _rank_key(sr)
+
+        for oh_wb in (None, *inv_opt.CANDIDATE_WEAPON_BASES):
+            if oh_wb == rec.get("oh_weapon_base"):
+                continue
+            tr = dict(rec, oh_weapon_base=oh_wb)
+            sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
+            if _rank_key(sr) > cur_k and _check_budget_ok(tier, tr):
+                rec, cur_s, cur_k = tr, sr, _rank_key(sr)
+
+        if str(rec.get("herald_mode") or "").lower() == "ice":
+            for pol in (False, True):
+                if pol == bool(rec.get("ring_polcirkeln", False)):
+                    continue
+                tr = dict(rec, ring_polcirkeln=pol)
+                sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
+                if _rank_key(sr) > cur_k and _check_budget_ok(tier, tr):
+                    rec, cur_s, cur_k = tr, sr, _rank_key(sr)
 
         for am in ("solar", "amber") if tier == "early" else ("solar", "amber", "hinekora"):
             if am == rec.get("amulet_mode"):
@@ -1253,7 +1297,7 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                     b_ok = _check_budget_ok(tier, rec)
 
         # Record alternate loadout full-sim probes on top tree for honest Phase B dimension coverage
-        for alt_hm in ("ice", "ash", "thunder"):
+        for alt_hm in ("ice", "ash", "thunder", "blood"):
             if alt_hm != rec.get("herald_mode"):
                 tr = dict(rec, herald_mode=alt_hm)
                 sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=True, cov=cov, archetype=tag)

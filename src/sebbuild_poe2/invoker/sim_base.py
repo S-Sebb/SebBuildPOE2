@@ -286,6 +286,8 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             d["hop_inc_chaos"] += float(v)
         elif k == "inc_phys_while_herald_of_blood":
             d["hob_inc_phys"] += float(v)
+        elif k == "bleed_chance":
+            d["bleed_chance"] += float(v)
         elif k == "inc_dmg_recent_crit_8s":
             d["inc_dmg_crit_8s"] += float(v)
         elif k == "chaos_inoculation_life_1":

@@ -10835,7 +10835,7 @@
       }
     },
     "early": {
-      "score": 277.0353,
+      "score": 276.9888,
       "variant": "v8_ele_early",
       "label": "Invoker 1.0 Triple-Ele (Blizzard + Thunder + Sunder + EE | Solar Amulet)",
       "tier": "early",
@@ -11012,6 +11012,7 @@
         "whisp_emp_per_cast": 2,
         "whisp_ss_casts": 28,
         "whisp_ss_emp_attacks": 56.0,
+        "whisp_ss_emp_ee_triggers": 16.453654963200012,
         "ecl_dur_s": 5.38,
         "ecl_uptime_pct": 17.1,
         "recharge_s": 30.0,
@@ -11031,7 +11032,7 @@
           "Supercritical",
           "Efficiency II"
         ],
-        "ee_boss_dps": 31672,
+        "ee_boss_dps": 31773,
         "ee_clear_dps": 26549,
         "freeze_buildup_inc": 65.0,
         "freeze_dur_inc": 0.0,
@@ -11039,16 +11040,16 @@
         "shock_chance_inc": 0.0,
         "chill_mag_inc": 15.0,
         "freezes_ss": 27,
-        "ecl_burst_dps": 793817,
-        "opener_ecl_burst_dps": 639343,
+        "ecl_burst_dps": 792143,
+        "opener_ecl_burst_dps": 638229,
         "nonecl_boss_dps": 464659,
-        "sustained_boss_dps": 520883,
-        "player_boss_dps": 102758,
+        "sustained_boss_dps": 520597,
+        "player_boss_dps": 102371,
         "shade_echo_boss_dps": 386454,
-        "player_share_pct": 19.73,
-        "shade_echo_share_pct": 74.19,
-        "ee_share_pct": 6.08,
-        "clear_uncond_dps": 122285,
+        "player_share_pct": 19.66,
+        "shade_echo_share_pct": 74.23,
+        "ee_share_pct": 6.1,
+        "clear_uncond_dps": 122283,
         "ttk_arbiter_5m": 10.66,
         "ttk_uber_22m": 41.23,
         "ttk_uber_22m_empty_start": 43.08,
@@ -11057,16 +11058,16 @@
         "sa_aoe_inc_pct": -43.0
       },
       "bossing": {
-        "boss_score": 182.5973,
-        "sustained_dps": 520883,
-        "player_dps": 102758,
+        "boss_score": 182.5513,
+        "sustained_dps": 520597,
+        "player_dps": 102371,
         "shade_echo_dps": 386454,
-        "ee_boss_dps": 31672,
-        "player_share_pct": 19.73,
-        "shade_echo_share_pct": 74.19,
-        "ee_share_pct": 6.08,
-        "ecl_burst_dps": 793817,
-        "player_ecl_dps": 177737,
+        "ee_boss_dps": 31773,
+        "player_share_pct": 19.66,
+        "shade_echo_share_pct": 74.23,
+        "ee_share_pct": 6.1,
+        "ecl_burst_dps": 792143,
+        "player_ecl_dps": 175471,
         "shade_echo_ecl_dps": 581838,
         "nonecl_dps": 464659,
         "player_nonecl_dps": 87312,
@@ -11083,7 +11084,7 @@
         "unbound_uptime_pct": 0.0
       },
       "clearing": {
-        "clear_score": 56.0766,
+        "clear_score": 56.0762,
         "clear_skill_mode": "blade_of_night",
         "clear_skill": "Blade of Night",
         "clear_supports": [
@@ -11094,21 +11095,21 @@
         ],
         "bon_lv": 24,
         "bon_quality": 20,
-        "clear_dps": 122285,
-        "clear_standard_dps": 132630,
-        "clear_spread_dps": 103456,
-        "clear_primary_dps": 78660,
+        "clear_dps": 122283,
+        "clear_standard_dps": 132629,
+        "clear_spread_dps": 103454,
+        "clear_primary_dps": 78659,
         "clear_shade_dps": 0,
         "clear_grasp_dps": 16535,
         "clear_herald_dps": 540,
         "ee_clear_dps": 26549,
         "ee_clear_hit": 7500,
         "ee_clear_radius_m": 2.24,
-        "raw_uncapped_clear_dps": 142913,
-        "raw_uncapped_clear_primary_dps": 91775,
+        "raw_uncapped_clear_dps": 142911,
+        "raw_uncapped_clear_primary_dps": 91774,
         "raw_uncapped_clear_shade_dps": 0,
-        "raw_uncapped_clear_grasp_dps": 20330,
-        "raw_uncapped_ee_clear_dps": 30135,
+        "raw_uncapped_clear_grasp_dps": 20329,
+        "raw_uncapped_ee_clear_dps": 30134,
         "clear_ambush_dmg": 17763,
         "clear_expected_ambush_dmg": 17763,
         "clear_grasp_hit": 3812,
@@ -11140,7 +11141,10 @@
             "ash_explosions": 12,
             "ash_hits": 28,
             "packs_with_herald_damage": 4,
-            "thunder_bolts": 0
+            "thunder_bolts": 0.0,
+            "blood_explosions": 0,
+            "damaging_blood_explosions": 0,
+            "blood_hits": 0
           },
           "spread": {
             "freezes_before_kill": 0,
@@ -11157,7 +11161,10 @@
             "ash_explosions": 8,
             "ash_hits": 8,
             "packs_with_herald_damage": 4,
-            "thunder_bolts": 0
+            "thunder_bolts": 0.0,
+            "blood_explosions": 0,
+            "damaging_blood_explosions": 0,
+            "blood_hits": 0
           }
         },
         "clear_pack_actual_time_s": 4.312,
@@ -11171,13 +11178,13 @@
         "clear_pack_kill_magic_prob": 1.0,
         "clear_oneshot_lv82_magic": false,
         "clear_lv82_magic_kill_ratio": 0.22,
-        "clear_rare_pack_dps": 122285,
+        "clear_rare_pack_dps": 122283,
         "clear_mapping_pack_score": 0.0,
         "pack_geometry_sensitivity": {
           "dense": {
             "coord_scale": 0.75,
             "pack_ttk_s": 5.964,
-            "clear_dps": 132630,
+            "clear_dps": 132629,
             "packs_cleared_frac": 0.0,
             "avg_swings_per_pack": 12.0,
             "earned_grasp_explosions_per_pack": 9.0,
@@ -11186,7 +11193,7 @@
           "standard": {
             "coord_scale": 1.0,
             "pack_ttk_s": 5.964,
-            "clear_dps": 132630,
+            "clear_dps": 132629,
             "packs_cleared_frac": 0.0,
             "avg_swings_per_pack": 12.0,
             "earned_grasp_explosions_per_pack": 9.0,
@@ -11195,7 +11202,7 @@
           "spread": {
             "coord_scale": 1.45,
             "pack_ttk_s": 7.645,
-            "clear_dps": 103456,
+            "clear_dps": 103454,
             "packs_cleared_frac": 0.0,
             "avg_swings_per_pack": 12.0,
             "earned_grasp_explosions_per_pack": 5.0,
@@ -11204,7 +11211,7 @@
         },
         "shroud_reset_sensitivity": {
           "break_on_use": {
-            "mixed_clear_dps": 122285,
+            "mixed_clear_dps": 122283,
             "mixed_pack_ttk_s": 6.468,
             "shroud_casts_4packs_std": 4,
             "shroud_resets_4packs_std": 4,
@@ -11212,7 +11219,7 @@
             "sustain_ok": true
           },
           "non_ambush_only": {
-            "mixed_clear_dps": 122285,
+            "mixed_clear_dps": 122283,
             "mixed_pack_ttk_s": 6.468,
             "shroud_casts_4packs_std": 4,
             "shroud_resets_4packs_std": 4,
@@ -11220,7 +11227,7 @@
             "sustain_ok": true
           },
           "never": {
-            "mixed_clear_dps": 124573,
+            "mixed_clear_dps": 124571,
             "mixed_pack_ttk_s": 6.349,
             "shroud_casts_4packs_std": 2,
             "shroud_resets_4packs_std": 0,
@@ -11233,7 +11240,7 @@
           "close_0m": {
             "entry_dist_m": 0.0,
             "measured_dash_m": 0.0,
-            "mixed_clear_dps": 122285,
+            "mixed_clear_dps": 122283,
             "mixed_pack_ttk_s": 6.468,
             "ambush_dmg_sample": 17763,
             "momentum_procs_4packs_std": 0,
@@ -11242,7 +11249,7 @@
           "spaced_2_6m": {
             "entry_dist_m": 2.6,
             "measured_dash_m": 2.2,
-            "mixed_clear_dps": 122285,
+            "mixed_clear_dps": 122283,
             "mixed_pack_ttk_s": 6.468,
             "ambush_dmg_sample": 17763,
             "momentum_procs_4packs_std": 0,
@@ -11719,7 +11726,7 @@
           "corrupt_implicit": null
         }
       ],
-      "jewel_eval_score": 277.0353,
+      "jewel_eval_score": 276.9888,
       "ascendancy_key": "asc_blizzard_ee_sunder_thunder",
       "asc_overrides": {
         "use_blizzard": true,
@@ -11781,7 +11788,7 @@
       "clear_shatters": 0,
       "clear_non_rare_shatters": 0,
       "clear_ash_explosions": 20,
-      "clear_thunder_bolts": 0,
+      "clear_thunder_bolts": 0.0,
       "clear_avg_swings_per_pack": 12.0,
       "clear_damaging_ice_explosions": 0,
       "clear_2x_damaging_ice_explosions": 0,
@@ -11795,14 +11802,21 @@
       "freeze_stress": {},
       "alternate_clear_2x": {
         "packs_with_grasp_or_herald": 8,
+        "packs_with_herald_damage": 0,
         "packs_cleared": 0,
+        "packs_cleared_frac": 0.0,
         "mana_sustained": true,
         "white_killed_frac": 0.429,
         "magic_killed_frac": 0.0
-      }
+      },
+      "clear_2x_thunder_bolts": 0.0,
+      "clear_blood_explosions": 0,
+      "clear_2x_damaging_blood_explosions": 0,
+      "ring_polcirkeln": false,
+      "oh_weapon_base": "Hexed Blade"
     },
     "mid": {
-      "score": 404.0718,
+      "score": 404.028,
       "variant": "v8_ele_honed",
       "label": "Invoker 1.0 Triple-Ele (Thunder + Sunder + EE + Grace | Solar Amulet)",
       "tier": "mid",
@@ -11980,6 +11994,7 @@
         "whisp_emp_per_cast": 2,
         "whisp_ss_casts": 30,
         "whisp_ss_emp_attacks": 60.0,
+        "whisp_ss_emp_ee_triggers": 22.877389243079982,
         "ecl_dur_s": 5.4,
         "ecl_uptime_pct": 25.8,
         "recharge_s": 20.0,
@@ -11999,24 +12014,24 @@
           "Supercritical",
           "Efficiency II"
         ],
-        "ee_boss_dps": 87334,
-        "ee_clear_dps": 33745,
+        "ee_boss_dps": 87712,
+        "ee_clear_dps": 33747,
         "freeze_buildup_inc": 65.0,
         "freeze_dur_inc": 0.0,
         "chill_dur_inc": 40.0,
         "shock_chance_inc": 0.0,
         "chill_mag_inc": 35.0,
         "freezes_ss": 26,
-        "ecl_burst_dps": 2416132,
-        "opener_ecl_burst_dps": 2387595,
+        "ecl_burst_dps": 2413022,
+        "opener_ecl_burst_dps": 2385160,
         "nonecl_boss_dps": 1381461,
-        "sustained_boss_dps": 1648579,
-        "player_boss_dps": 303177,
+        "sustained_boss_dps": 1647776,
+        "player_boss_dps": 301996,
         "shade_echo_boss_dps": 1258069,
-        "player_share_pct": 18.39,
-        "shade_echo_share_pct": 76.31,
-        "ee_share_pct": 5.3,
-        "clear_uncond_dps": 210662,
+        "player_share_pct": 18.33,
+        "shade_echo_share_pct": 76.35,
+        "ee_share_pct": 5.32,
+        "clear_uncond_dps": 210672,
         "ttk_arbiter_5m": 3.78,
         "ttk_uber_22m": 13.0,
         "ttk_uber_22m_empty_start": 17.42,
@@ -12025,16 +12040,16 @@
         "sa_aoe_inc_pct": -43.0
       },
       "bossing": {
-        "boss_score": 286.1389,
-        "sustained_dps": 1648579,
-        "player_dps": 303177,
+        "boss_score": 286.0929,
+        "sustained_dps": 1647776,
+        "player_dps": 301996,
         "shade_echo_dps": 1258069,
-        "ee_boss_dps": 87334,
-        "player_share_pct": 18.39,
-        "shade_echo_share_pct": 76.31,
-        "ee_share_pct": 5.3,
-        "ecl_burst_dps": 2416132,
-        "player_ecl_dps": 488175,
+        "ee_boss_dps": 87712,
+        "player_share_pct": 18.33,
+        "shade_echo_share_pct": 76.35,
+        "ee_share_pct": 5.32,
+        "ecl_burst_dps": 2413022,
+        "player_ecl_dps": 483601,
         "shade_echo_ecl_dps": 1836789,
         "nonecl_dps": 1381461,
         "player_nonecl_dps": 238795,
@@ -12051,7 +12066,7 @@
         "unbound_uptime_pct": 0.0
       },
       "clearing": {
-        "clear_score": 79.5427,
+        "clear_score": 79.5448,
         "clear_skill_mode": "blade_of_night",
         "clear_skill": "Blade of Night",
         "clear_supports": [
@@ -12062,21 +12077,21 @@
         ],
         "bon_lv": 26,
         "bon_quality": 20,
-        "clear_dps": 210662,
-        "clear_standard_dps": 268667,
-        "clear_spread_dps": 140090,
-        "clear_primary_dps": 135399,
+        "clear_dps": 210672,
+        "clear_standard_dps": 268674,
+        "clear_spread_dps": 140100,
+        "clear_primary_dps": 135405,
         "clear_shade_dps": 0,
-        "clear_grasp_dps": 40395,
+        "clear_grasp_dps": 40397,
         "clear_herald_dps": 1123,
-        "ee_clear_dps": 33745,
+        "ee_clear_dps": 33747,
         "ee_clear_hit": 21395,
         "ee_clear_radius_m": 2.24,
-        "raw_uncapped_clear_dps": 301383,
-        "raw_uncapped_clear_primary_dps": 205317,
+        "raw_uncapped_clear_dps": 301390,
+        "raw_uncapped_clear_primary_dps": 205322,
         "raw_uncapped_clear_shade_dps": 0,
-        "raw_uncapped_clear_grasp_dps": 52832,
-        "raw_uncapped_ee_clear_dps": 42709,
+        "raw_uncapped_clear_grasp_dps": 52833,
+        "raw_uncapped_ee_clear_dps": 42711,
         "clear_ambush_dmg": 45262,
         "clear_expected_ambush_dmg": 45262,
         "clear_grasp_hit": 11964,
@@ -12087,9 +12102,9 @@
         "clear_shade_echoes_fired": 0,
         "clear_shade_echoes_skipped_dead": 0,
         "clear_swings_per_pack": 9.2,
-        "clear_pack_time_s": 3.755,
-        "clear_pack_ttk_s": 3.755,
-        "clear_mixed_pack_ttk_s": 3.755,
+        "clear_pack_time_s": 3.754,
+        "clear_pack_ttk_s": 3.754,
+        "clear_mixed_pack_ttk_s": 3.754,
         "clear_standard_pack_ttk_s": 2.944,
         "clear_spread_pack_ttk_s": 5.646,
         "ice_events_4packs": {
@@ -12108,7 +12123,10 @@
             "ash_explosions": 12,
             "ash_hits": 12,
             "packs_with_herald_damage": 4,
-            "thunder_bolts": 0
+            "thunder_bolts": 0.0,
+            "blood_explosions": 0,
+            "damaging_blood_explosions": 0,
+            "blood_hits": 0
           },
           "spread": {
             "freezes_before_kill": 0,
@@ -12125,7 +12143,10 @@
             "ash_explosions": 16,
             "ash_hits": 16,
             "packs_with_herald_damage": 4,
-            "thunder_bolts": 0
+            "thunder_bolts": 0.0,
+            "blood_explosions": 0,
+            "damaging_blood_explosions": 0,
+            "blood_hits": 0
           }
         },
         "clear_pack_actual_time_s": 2.944,
@@ -12139,13 +12160,13 @@
         "clear_pack_kill_magic_prob": 1.0,
         "clear_oneshot_lv82_magic": false,
         "clear_lv82_magic_kill_ratio": 0.55,
-        "clear_rare_pack_dps": 210662,
+        "clear_rare_pack_dps": 210672,
         "clear_mapping_pack_score": 37.29,
         "pack_geometry_sensitivity": {
           "dense": {
             "coord_scale": 0.75,
             "pack_ttk_s": 2.944,
-            "clear_dps": 268667,
+            "clear_dps": 268674,
             "packs_cleared_frac": 1.0,
             "avg_swings_per_pack": 8.0,
             "earned_grasp_explosions_per_pack": 10.0,
@@ -12154,7 +12175,7 @@
           "standard": {
             "coord_scale": 1.0,
             "pack_ttk_s": 2.944,
-            "clear_dps": 268667,
+            "clear_dps": 268674,
             "packs_cleared_frac": 1.0,
             "avg_swings_per_pack": 8.0,
             "earned_grasp_explosions_per_pack": 10.0,
@@ -12163,7 +12184,7 @@
           "spread": {
             "coord_scale": 1.45,
             "pack_ttk_s": 5.646,
-            "clear_dps": 140090,
+            "clear_dps": 140100,
             "packs_cleared_frac": 0.0,
             "avg_swings_per_pack": 12.0,
             "earned_grasp_explosions_per_pack": 8.0,
@@ -12172,23 +12193,23 @@
         },
         "shroud_reset_sensitivity": {
           "break_on_use": {
-            "mixed_clear_dps": 210662,
-            "mixed_pack_ttk_s": 3.755,
+            "mixed_clear_dps": 210672,
+            "mixed_pack_ttk_s": 3.754,
             "shroud_casts_4packs_std": 4,
             "shroud_resets_4packs_std": 4,
             "packs_cleared_frac": 0.7,
             "sustain_ok": true
           },
           "non_ambush_only": {
-            "mixed_clear_dps": 210662,
-            "mixed_pack_ttk_s": 3.755,
+            "mixed_clear_dps": 210672,
+            "mixed_pack_ttk_s": 3.754,
             "shroud_casts_4packs_std": 4,
             "shroud_resets_4packs_std": 4,
             "packs_cleared_frac": 0.7,
             "sustain_ok": true
           },
           "never": {
-            "mixed_clear_dps": 205525,
+            "mixed_clear_dps": 205533,
             "mixed_pack_ttk_s": 3.848,
             "shroud_casts_4packs_std": 2,
             "shroud_resets_4packs_std": 0,
@@ -12201,8 +12222,8 @@
           "close_0m": {
             "entry_dist_m": 0.0,
             "measured_dash_m": 0.0,
-            "mixed_clear_dps": 210662,
-            "mixed_pack_ttk_s": 3.755,
+            "mixed_clear_dps": 210672,
+            "mixed_pack_ttk_s": 3.754,
             "ambush_dmg_sample": 45262,
             "momentum_procs_4packs_std": 0,
             "sustain_ok": true
@@ -12210,8 +12231,8 @@
           "spaced_2_6m": {
             "entry_dist_m": 2.6,
             "measured_dash_m": 2.2,
-            "mixed_clear_dps": 210662,
-            "mixed_pack_ttk_s": 3.755,
+            "mixed_clear_dps": 210672,
+            "mixed_pack_ttk_s": 3.754,
             "ambush_dmg_sample": 45262,
             "momentum_procs_4packs_std": 0,
             "sustain_ok": true
@@ -12711,7 +12732,7 @@
           "corrupt_implicit": null
         }
       ],
-      "jewel_eval_score": 404.0718,
+      "jewel_eval_score": 404.028,
       "ascendancy_key": "asc_ee_grace_sunder_thunder",
       "asc_overrides": {
         "use_blizzard": false,
@@ -12774,7 +12795,7 @@
       "clear_shatters": 0,
       "clear_non_rare_shatters": 0,
       "clear_ash_explosions": 28,
-      "clear_thunder_bolts": 0,
+      "clear_thunder_bolts": 0.0,
       "clear_avg_swings_per_pack": 9.2,
       "clear_damaging_ice_explosions": 0,
       "clear_2x_damaging_ice_explosions": 0,
@@ -12788,14 +12809,21 @@
       "freeze_stress": {},
       "alternate_clear_2x": {
         "packs_with_grasp_or_herald": 8,
+        "packs_with_herald_damage": 8,
         "packs_cleared": 0,
+        "packs_cleared_frac": 0.0,
         "mana_sustained": true,
         "white_killed_frac": 0.7145,
         "magic_killed_frac": 1.0
-      }
+      },
+      "clear_2x_thunder_bolts": 0.0,
+      "clear_blood_explosions": 0,
+      "clear_2x_damaging_blood_explosions": 0,
+      "ring_polcirkeln": false,
+      "oh_weapon_base": "Hexed Blade"
     },
     "late": {
-      "score": 524.869,
+      "score": 524.7967,
       "variant": "v8_ele_honed",
       "label": "Invoker 1.0 Triple-Ele (Thunder + Sunder + EE + Grace | Amber Amulet)",
       "tier": "late",
@@ -12973,6 +13001,7 @@
         "whisp_emp_per_cast": 2,
         "whisp_ss_casts": 30,
         "whisp_ss_emp_attacks": 60.0,
+        "whisp_ss_emp_ee_triggers": 23.89255679999999,
         "ecl_dur_s": 5.42,
         "ecl_uptime_pct": 26.1,
         "recharge_s": 20.0,
@@ -12992,24 +13021,24 @@
           "Supercritical",
           "Efficiency II"
         ],
-        "ee_boss_dps": 110566,
-        "ee_clear_dps": 28721,
+        "ee_boss_dps": 111057,
+        "ee_clear_dps": 28718,
         "freeze_buildup_inc": 30.0,
         "freeze_dur_inc": 0.0,
         "chill_dur_inc": 0.0,
         "shock_chance_inc": 45.0,
         "chill_mag_inc": 0.0,
         "freezes_ss": 28,
-        "ecl_burst_dps": 4402779,
-        "opener_ecl_burst_dps": 4340598,
+        "ecl_burst_dps": 4394304,
+        "opener_ecl_burst_dps": 4332903,
         "nonecl_boss_dps": 2818983,
-        "sustained_boss_dps": 3232332,
-        "player_boss_dps": 621035,
+        "sustained_boss_dps": 3230121,
+        "player_boss_dps": 618332,
         "shade_echo_boss_dps": 2500731,
-        "player_share_pct": 19.21,
-        "shade_echo_share_pct": 77.37,
-        "ee_share_pct": 3.42,
-        "clear_uncond_dps": 630746,
+        "player_share_pct": 19.14,
+        "shade_echo_share_pct": 77.42,
+        "ee_share_pct": 3.44,
+        "clear_uncond_dps": 630680,
         "ttk_arbiter_5m": 2.77,
         "ttk_uber_22m": 6.5,
         "ttk_uber_22m_empty_start": 8.96,
@@ -13018,16 +13047,16 @@
         "sa_aoe_inc_pct": -37.0
       },
       "bossing": {
-        "boss_score": 350.6258,
-        "sustained_dps": 3232332,
-        "player_dps": 621035,
+        "boss_score": 350.5594,
+        "sustained_dps": 3230121,
+        "player_dps": 618332,
         "shade_echo_dps": 2500731,
-        "ee_boss_dps": 110566,
-        "player_share_pct": 19.21,
-        "shade_echo_share_pct": 77.37,
-        "ee_share_pct": 3.42,
-        "ecl_burst_dps": 4402779,
-        "player_ecl_dps": 1067919,
+        "ee_boss_dps": 111057,
+        "player_share_pct": 19.14,
+        "shade_echo_share_pct": 77.42,
+        "ee_share_pct": 3.44,
+        "ecl_burst_dps": 4394304,
+        "player_ecl_dps": 1057564,
         "shade_echo_ecl_dps": 3220852,
         "nonecl_dps": 2818983,
         "player_nonecl_dps": 463215,
@@ -13044,7 +13073,7 @@
         "unbound_uptime_pct": 0.0
       },
       "clearing": {
-        "clear_score": 135.8875,
+        "clear_score": 135.8815,
         "clear_skill_mode": "blade_of_night",
         "clear_skill": "Blade of Night",
         "clear_supports": [
@@ -13055,21 +13084,21 @@
         ],
         "bon_lv": 30,
         "bon_quality": 20,
-        "clear_dps": 630746,
-        "clear_standard_dps": 715043,
-        "clear_spread_dps": 494671,
-        "clear_primary_dps": 402655,
+        "clear_dps": 630680,
+        "clear_standard_dps": 714959,
+        "clear_spread_dps": 494631,
+        "clear_primary_dps": 402613,
         "clear_shade_dps": 0,
-        "clear_grasp_dps": 199033,
+        "clear_grasp_dps": 199012,
         "clear_herald_dps": 337,
-        "ee_clear_dps": 28721,
+        "ee_clear_dps": 28718,
         "ee_clear_hit": 36895,
         "ee_clear_radius_m": 2.36,
-        "raw_uncapped_clear_dps": 868271,
-        "raw_uncapped_clear_primary_dps": 622391,
+        "raw_uncapped_clear_dps": 868172,
+        "raw_uncapped_clear_primary_dps": 622321,
         "raw_uncapped_clear_shade_dps": 0,
-        "raw_uncapped_clear_grasp_dps": 219093,
-        "raw_uncapped_ee_clear_dps": 26564,
+        "raw_uncapped_clear_grasp_dps": 219067,
+        "raw_uncapped_ee_clear_dps": 26561,
         "clear_ambush_dmg": 99130,
         "clear_expected_ambush_dmg": 99130,
         "clear_grasp_hit": 26928,
@@ -13101,7 +13130,10 @@
             "ash_explosions": 20,
             "ash_hits": 20,
             "packs_with_herald_damage": 4,
-            "thunder_bolts": 0
+            "thunder_bolts": 0.0,
+            "blood_explosions": 0,
+            "damaging_blood_explosions": 0,
+            "blood_hits": 0
           },
           "spread": {
             "freezes_before_kill": 0,
@@ -13118,7 +13150,10 @@
             "ash_explosions": 4,
             "ash_hits": 4,
             "packs_with_herald_damage": 4,
-            "thunder_bolts": 0
+            "thunder_bolts": 0.0,
+            "blood_explosions": 0,
+            "damaging_blood_explosions": 0,
+            "blood_hits": 0
           }
         },
         "clear_pack_actual_time_s": 1.106,
@@ -13132,13 +13167,13 @@
         "clear_pack_kill_magic_prob": 1.0,
         "clear_oneshot_lv82_magic": true,
         "clear_lv82_magic_kill_ratio": 1.2,
-        "clear_rare_pack_dps": 630746,
-        "clear_mapping_pack_score": 159.49,
+        "clear_rare_pack_dps": 630680,
+        "clear_mapping_pack_score": 159.48,
         "pack_geometry_sensitivity": {
           "dense": {
             "coord_scale": 0.75,
             "pack_ttk_s": 1.106,
-            "clear_dps": 715043,
+            "clear_dps": 714959,
             "packs_cleared_frac": 1.0,
             "avg_swings_per_pack": 2.0,
             "earned_grasp_explosions_per_pack": 10.0,
@@ -13147,7 +13182,7 @@
           "standard": {
             "coord_scale": 1.0,
             "pack_ttk_s": 1.106,
-            "clear_dps": 715043,
+            "clear_dps": 714959,
             "packs_cleared_frac": 1.0,
             "avg_swings_per_pack": 2.0,
             "earned_grasp_explosions_per_pack": 10.0,
@@ -13156,7 +13191,7 @@
           "spread": {
             "coord_scale": 1.45,
             "pack_ttk_s": 1.599,
-            "clear_dps": 494671,
+            "clear_dps": 494631,
             "packs_cleared_frac": 1.0,
             "avg_swings_per_pack": 4.0,
             "earned_grasp_explosions_per_pack": 6.0,
@@ -13165,7 +13200,7 @@
         },
         "shroud_reset_sensitivity": {
           "break_on_use": {
-            "mixed_clear_dps": 630746,
+            "mixed_clear_dps": 630680,
             "mixed_pack_ttk_s": 1.254,
             "shroud_casts_4packs_std": 4,
             "shroud_resets_4packs_std": 4,
@@ -13173,7 +13208,7 @@
             "sustain_ok": true
           },
           "non_ambush_only": {
-            "mixed_clear_dps": 630746,
+            "mixed_clear_dps": 630680,
             "mixed_pack_ttk_s": 1.254,
             "shroud_casts_4packs_std": 4,
             "shroud_resets_4packs_std": 4,
@@ -13181,7 +13216,7 @@
             "sustain_ok": true
           },
           "never": {
-            "mixed_clear_dps": 563050,
+            "mixed_clear_dps": 562997,
             "mixed_pack_ttk_s": 1.405,
             "shroud_casts_4packs_std": 0,
             "shroud_resets_4packs_std": 0,
@@ -13194,7 +13229,7 @@
           "close_0m": {
             "entry_dist_m": 0.0,
             "measured_dash_m": 0.0,
-            "mixed_clear_dps": 630746,
+            "mixed_clear_dps": 630680,
             "mixed_pack_ttk_s": 1.254,
             "ambush_dmg_sample": 99130,
             "momentum_procs_4packs_std": 0,
@@ -13203,7 +13238,7 @@
           "spaced_2_6m": {
             "entry_dist_m": 2.6,
             "measured_dash_m": 2.2,
-            "mixed_clear_dps": 630746,
+            "mixed_clear_dps": 630680,
             "mixed_pack_ttk_s": 1.254,
             "ambush_dmg_sample": 99130,
             "momentum_procs_4packs_std": 0,
@@ -13343,8 +13378,8 @@
         "echoing_frost_uptime": 0.5987,
         "echoing_thunder_uptime": 0.9848,
         "echoing_flames_uptime": 1.0,
-        "killer_instinct_uptime": 0.791,
-        "killer_instinct_low_life_uptime": 0.0104,
+        "killer_instinct_uptime": 0.785,
+        "killer_instinct_low_life_uptime": 0.0107,
         "agile_succession_uptime": 1.0,
         "high_alert_uptime": 0.0,
         "blind_uptime": 0.3335,
@@ -13849,7 +13884,7 @@
         "Elemental Armament II",
         "Overabundance II"
       ],
-      "jewel_eval_score": 524.869,
+      "jewel_eval_score": 524.7967,
       "travel_map": {
         "2408": "int",
         "11604": "dex",
@@ -13889,7 +13924,7 @@
       "clear_shatters": 0,
       "clear_non_rare_shatters": 0,
       "clear_ash_explosions": 24,
-      "clear_thunder_bolts": 0,
+      "clear_thunder_bolts": 0.0,
       "clear_avg_swings_per_pack": 2.6,
       "clear_damaging_ice_explosions": 0,
       "clear_2x_damaging_ice_explosions": 0,
@@ -13903,14 +13938,21 @@
       "freeze_stress": {},
       "alternate_clear_2x": {
         "packs_with_grasp_or_herald": 8,
+        "packs_with_herald_damage": 8,
         "packs_cleared": 4,
+        "packs_cleared_frac": 0.5,
         "mana_sustained": true,
         "white_killed_frac": 0.857,
         "magic_killed_frac": 1.0
-      }
+      },
+      "clear_2x_thunder_bolts": 0.0,
+      "clear_blood_explosions": 0,
+      "clear_2x_damaging_blood_explosions": 0,
+      "ring_polcirkeln": false,
+      "oh_weapon_base": "Hexed Blade"
     },
     "chase": {
-      "score": 648.2844,
+      "score": 648.1858,
       "variant": "v8_ele_honed",
       "label": "Invoker 1.0 Physical (Thunder + Sunder + EE + Grace | Amber Amulet)",
       "tier": "chase",
@@ -14091,7 +14133,8 @@
         "whisp_extra_chaos_pct": 61.0,
         "whisp_emp_per_cast": 2,
         "whisp_ss_casts": 29,
-        "whisp_ss_emp_attacks": 77.33333333333333,
+        "whisp_ss_emp_attacks": 77.33333333333326,
+        "whisp_ss_emp_ee_triggers": 26.66262291000002,
         "ecl_dur_s": 5.46,
         "ecl_uptime_pct": 17.9,
         "recharge_s": 30.0,
@@ -14111,24 +14154,24 @@
           "Supercritical",
           "Efficiency II"
         ],
-        "ee_boss_dps": 232688,
-        "ee_clear_dps": 71439,
+        "ee_boss_dps": 233194,
+        "ee_clear_dps": 71441,
         "freeze_buildup_inc": 140.0,
         "freeze_dur_inc": 0.0,
         "chill_dur_inc": 20.0,
         "shock_chance_inc": 0.0,
         "chill_mag_inc": 20.0,
         "freezes_ss": 127,
-        "ecl_burst_dps": 10987035,
-        "opener_ecl_burst_dps": 11638827,
-        "nonecl_boss_dps": 6772834,
-        "sustained_boss_dps": 7526457,
-        "player_boss_dps": 1539504,
-        "shade_echo_boss_dps": 5754264,
-        "player_share_pct": 20.45,
-        "shade_echo_share_pct": 76.45,
-        "ee_share_pct": 3.09,
-        "clear_uncond_dps": 1068897,
+        "ecl_burst_dps": 10959323,
+        "opener_ecl_burst_dps": 11610204,
+        "nonecl_boss_dps": 6769503,
+        "sustained_boss_dps": 7518766,
+        "player_boss_dps": 1534122,
+        "shade_echo_boss_dps": 5751450,
+        "player_share_pct": 20.4,
+        "shade_echo_share_pct": 76.49,
+        "ee_share_pct": 3.1,
+        "clear_uncond_dps": 1068937,
         "ttk_arbiter_5m": 2.15,
         "ttk_uber_22m": 3.55,
         "ttk_uber_22m_empty_start": 4.71,
@@ -14137,20 +14180,20 @@
         "sa_aoe_inc_pct": -50.0
       },
       "bossing": {
-        "boss_score": 433.4208,
-        "sustained_dps": 7526457,
-        "player_dps": 1539504,
-        "shade_echo_dps": 5754264,
-        "ee_boss_dps": 232688,
-        "player_share_pct": 20.45,
-        "shade_echo_share_pct": 76.45,
-        "ee_share_pct": 3.09,
-        "ecl_burst_dps": 10987035,
-        "player_ecl_dps": 2685332,
-        "shade_echo_ecl_dps": 8076374,
-        "nonecl_dps": 6772834,
-        "player_nonecl_dps": 1289973,
-        "shade_echo_nonecl_dps": 5248569,
+        "boss_score": 433.3199,
+        "sustained_dps": 7518766,
+        "player_dps": 1534122,
+        "shade_echo_dps": 5751450,
+        "ee_boss_dps": 233194,
+        "player_share_pct": 20.4,
+        "shade_echo_share_pct": 76.49,
+        "ee_share_pct": 3.1,
+        "ecl_burst_dps": 10959323,
+        "player_ecl_dps": 2658230,
+        "shade_echo_ecl_dps": 8072419,
+        "nonecl_dps": 6769503,
+        "player_nonecl_dps": 1289320,
+        "shade_echo_nonecl_dps": 5246003,
         "ss_player_swings": 3654,
         "ss_final_strikes": 1726,
         "ss_shade_dash_echoes": 7312,
@@ -14163,7 +14206,7 @@
         "unbound_uptime_pct": 0.0
       },
       "clearing": {
-        "clear_score": 176.5693,
+        "clear_score": 176.5716,
         "clear_skill_mode": "blade_of_night",
         "clear_skill": "Blade of Night",
         "clear_supports": [
@@ -14175,23 +14218,23 @@
         ],
         "bon_lv": 35,
         "bon_quality": 20,
-        "clear_dps": 1068897,
-        "clear_standard_dps": 1068897,
-        "clear_spread_dps": 1068897,
-        "clear_primary_dps": 652431,
+        "clear_dps": 1068937,
+        "clear_standard_dps": 1068937,
+        "clear_spread_dps": 1068937,
+        "clear_primary_dps": 652455,
         "clear_shade_dps": 0,
-        "clear_grasp_dps": 341038,
-        "clear_herald_dps": 3989,
-        "ee_clear_dps": 71439,
+        "clear_grasp_dps": 341051,
+        "clear_herald_dps": 3990,
+        "ee_clear_dps": 71441,
         "ee_clear_hit": 57496,
         "ee_clear_radius_m": 2.1,
-        "raw_uncapped_clear_dps": 1519656,
-        "raw_uncapped_clear_primary_dps": 1114276,
+        "raw_uncapped_clear_dps": 1519711,
+        "raw_uncapped_clear_primary_dps": 1114316,
         "raw_uncapped_clear_shade_dps": 0,
-        "raw_uncapped_clear_grasp_dps": 333942,
-        "raw_uncapped_ee_clear_dps": 71439,
-        "clear_ambush_dmg": 126850,
-        "clear_expected_ambush_dmg": 126850,
+        "raw_uncapped_clear_grasp_dps": 333954,
+        "raw_uncapped_ee_clear_dps": 71441,
+        "clear_ambush_dmg": 126849,
+        "clear_expected_ambush_dmg": 126849,
         "clear_grasp_hit": 41184,
         "clear_grasp_trigger_prob": 1.0,
         "clear_earned_grasp_explosions_per_pack": 10.0,
@@ -14221,7 +14264,10 @@
             "ash_explosions": 0,
             "ash_hits": 0,
             "packs_with_herald_damage": 0,
-            "thunder_bolts": 0
+            "thunder_bolts": 0.0,
+            "blood_explosions": 0,
+            "damaging_blood_explosions": 0,
+            "blood_hits": 0
           },
           "spread": {
             "freezes_before_kill": 12,
@@ -14238,7 +14284,10 @@
             "ash_explosions": 0,
             "ash_hits": 0,
             "packs_with_herald_damage": 4,
-            "thunder_bolts": 0
+            "thunder_bolts": 0.0,
+            "blood_explosions": 0,
+            "damaging_blood_explosions": 0,
+            "blood_hits": 0
           }
         },
         "clear_pack_actual_time_s": 0.74,
@@ -14252,13 +14301,13 @@
         "clear_pack_kill_magic_prob": 1.0,
         "clear_oneshot_lv82_magic": true,
         "clear_lv82_magic_kill_ratio": 1.54,
-        "clear_rare_pack_dps": 1068897,
-        "clear_mapping_pack_score": 270.28,
+        "clear_rare_pack_dps": 1068937,
+        "clear_mapping_pack_score": 270.29,
         "pack_geometry_sensitivity": {
           "dense": {
             "coord_scale": 0.75,
             "pack_ttk_s": 0.74,
-            "clear_dps": 1068897,
+            "clear_dps": 1068937,
             "packs_cleared_frac": 1.0,
             "avg_swings_per_pack": 1.0,
             "earned_grasp_explosions_per_pack": 10.0,
@@ -14267,7 +14316,7 @@
           "standard": {
             "coord_scale": 1.0,
             "pack_ttk_s": 0.74,
-            "clear_dps": 1068897,
+            "clear_dps": 1068937,
             "packs_cleared_frac": 1.0,
             "avg_swings_per_pack": 1.0,
             "earned_grasp_explosions_per_pack": 10.0,
@@ -14276,7 +14325,7 @@
           "spread": {
             "coord_scale": 1.45,
             "pack_ttk_s": 0.74,
-            "clear_dps": 1068897,
+            "clear_dps": 1068937,
             "packs_cleared_frac": 1.0,
             "avg_swings_per_pack": 1.0,
             "earned_grasp_explosions_per_pack": 6.0,
@@ -14285,7 +14334,7 @@
         },
         "shroud_reset_sensitivity": {
           "break_on_use": {
-            "mixed_clear_dps": 1068897,
+            "mixed_clear_dps": 1068937,
             "mixed_pack_ttk_s": 0.74,
             "shroud_casts_4packs_std": 4,
             "shroud_resets_4packs_std": 4,
@@ -14293,7 +14342,7 @@
             "sustain_ok": true
           },
           "non_ambush_only": {
-            "mixed_clear_dps": 1293519,
+            "mixed_clear_dps": 1293578,
             "mixed_pack_ttk_s": 0.611,
             "shroud_casts_4packs_std": 2,
             "shroud_resets_4packs_std": 2,
@@ -14301,7 +14350,7 @@
             "sustain_ok": true
           },
           "never": {
-            "mixed_clear_dps": 1637665,
+            "mixed_clear_dps": 1637759,
             "mixed_pack_ttk_s": 0.483,
             "shroud_casts_4packs_std": 0,
             "shroud_resets_4packs_std": 0,
@@ -14314,18 +14363,18 @@
           "close_0m": {
             "entry_dist_m": 0.0,
             "measured_dash_m": 0.0,
-            "mixed_clear_dps": 1068897,
+            "mixed_clear_dps": 1068937,
             "mixed_pack_ttk_s": 0.74,
-            "ambush_dmg_sample": 126850,
+            "ambush_dmg_sample": 126849,
             "momentum_procs_4packs_std": 0,
             "sustain_ok": true
           },
           "spaced_2_6m": {
             "entry_dist_m": 2.6,
             "measured_dash_m": 2.2,
-            "mixed_clear_dps": 1068897,
+            "mixed_clear_dps": 1068937,
             "mixed_pack_ttk_s": 0.74,
-            "ambush_dmg_sample": 126850,
+            "ambush_dmg_sample": 126849,
             "momentum_procs_4packs_std": 0,
             "sustain_ok": true
           }
@@ -14469,8 +14518,8 @@
         "echoing_frost_uptime": 1.0,
         "echoing_thunder_uptime": 0.9884,
         "echoing_flames_uptime": 1.0,
-        "killer_instinct_uptime": 0.796,
-        "killer_instinct_low_life_uptime": 0.0102,
+        "killer_instinct_uptime": 0.789,
+        "killer_instinct_low_life_uptime": 0.0105,
         "agile_succession_uptime": 1.0,
         "high_alert_uptime": 0.0,
         "blind_uptime": 0.4163,
@@ -14989,7 +15038,7 @@
           "corrupt_implicit": null
         }
       ],
-      "jewel_eval_score": 648.2844,
+      "jewel_eval_score": 648.1858,
       "ascendancy_key": "asc_ee_grace_sunder_thunder",
       "asc_overrides": {
         "use_blizzard": false,
@@ -15053,7 +15102,7 @@
       "clear_shatters": 60,
       "clear_non_rare_shatters": 56,
       "clear_ash_explosions": 0,
-      "clear_thunder_bolts": 0,
+      "clear_thunder_bolts": 0.0,
       "clear_avg_swings_per_pack": 1.0,
       "clear_damaging_ice_explosions": 4,
       "clear_2x_damaging_ice_explosions": 40,
@@ -15090,8 +15139,9 @@
           },
           "critical_hit_chance_per_hand": 0.7161000000000001,
           "no_cold_conflux": true,
-          "min_measured_multiplier": 1.4737171017446633,
-          "weak_crit_buildup_at_double_threshold": 1.0922408222787878
+          "polcirkeln": false,
+          "min_measured_multiplier": 1.4737149449147386,
+          "weak_crit_buildup_at_double_threshold": 1.0922392237510328
         },
         "normal": {
           "normal_hp": 32956.0,
@@ -15126,7 +15176,8 @@
           "packs_with_non_rare_shatter": 8,
           "packs_with_herald_damage": 4,
           "damaging_ice_explosions": 4,
-          "sustained": true
+          "sustained": true,
+          "mana_sustained": true
         },
         "hp1_threshold2": {
           "white_shatters": 40,
@@ -15134,7 +15185,8 @@
           "packs_with_non_rare_shatter": 8,
           "packs_with_herald_damage": 4,
           "damaging_ice_explosions": 4,
-          "sustained": true
+          "sustained": true,
+          "mana_sustained": true
         },
         "hp2_threshold2": {
           "white_shatters": 40,
@@ -15142,7 +15194,8 @@
           "packs_with_non_rare_shatter": 8,
           "packs_with_herald_damage": 8,
           "damaging_ice_explosions": 40,
-          "sustained": true
+          "sustained": true,
+          "mana_sustained": true
         },
         "hp3_threshold3": {
           "white_shatters": 40,
@@ -15150,7 +15203,8 @@
           "packs_with_non_rare_shatter": 8,
           "packs_with_herald_damage": 8,
           "damaging_ice_explosions": 48,
-          "sustained": true
+          "sustained": true,
+          "mana_sustained": true
         },
         "hp4_threshold4": {
           "white_shatters": 40,
@@ -15158,10 +15212,16 @@
           "packs_with_non_rare_shatter": 8,
           "packs_with_herald_damage": 8,
           "damaging_ice_explosions": 56,
-          "sustained": false
+          "sustained": false,
+          "mana_sustained": false
         }
       },
-      "alternate_clear_2x": {}
+      "alternate_clear_2x": {},
+      "clear_2x_thunder_bolts": 0.0,
+      "clear_blood_explosions": 0,
+      "clear_2x_damaging_blood_explosions": 0,
+      "ring_polcirkeln": false,
+      "oh_weapon_base": "Crescent Dagger"
     },
     "search_evidence": {
       "act_1": {
@@ -23300,19 +23360,19 @@
         "whole_build_budget_audit": {
           "tier": "early",
           "snapshot_league": "Conquerors of Wraeclast",
-          "snapshot_date": "2026-12-16",
+          "snapshot_date": "2026-12-18",
           "target_whole_build_div": 5.0,
           "whole_build_verification_status": "provisional_subtotal_with_unpriced_shopping_ceilings",
           "is_verified_whole_build_pass": false,
-          "verified_total_div": 2.8732,
+          "verified_total_div": 2.2935,
           "modeled_total_div": 0.7,
-          "known_total_div": 3.5732,
+          "known_total_div": 2.9935,
           "unpriced_shopping_ceiling_total_div": 1.42,
-          "provisional_whole_build_ceiling_div": 4.9932,
-          "remaining_headroom_for_unknown_div": 1.4268,
+          "provisional_whole_build_ceiling_div": 4.4135,
+          "remaining_headroom_for_unknown_div": 2.0065,
           "unknown_slot_count": 22,
           "passes_whole_build_budget_gate": true,
-          "budget_gate_reason": "PROVISIONAL PASS (NOT verified whole-build): known subtotal 3.57 Div (2.87 verified + 0.70 modeled) + 1.42 Div unverified per-slot shopping ceilings across 22 unpriced slots = 4.99 Div <= 5 Div target",
+          "budget_gate_reason": "PROVISIONAL PASS (NOT verified whole-build): known subtotal 2.99 Div (2.29 verified + 0.70 modeled) + 1.42 Div unverified per-slot shopping ceilings across 22 unpriced slots = 4.41 Div <= 5 Div target",
           "uncertainty_notes": [
             "PROVISIONAL ONLY (not a verified whole-build market pass): 22 slots lack verified exchange/unique quotes and are bounded only by explicit unverified per-slot shopping ceilings totaling 1.42 Div."
           ],
@@ -23321,71 +23381,71 @@
               "category": "augment",
               "name": "Weapon1: Greater Glacial Rune",
               "qty": 1,
-              "unit_div": 0.006236,
-              "total_div": 0.006236,
+              "unit_div": 0.00415,
+              "total_div": 0.00415,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Offhand1: Greater Glacial Rune",
               "qty": 1,
-              "unit_div": 0.006236,
-              "total_div": 0.006236,
+              "unit_div": 0.00415,
+              "total_div": 0.00415,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "BodyArmour1: Greater Iron Rune",
               "qty": 1,
-              "unit_div": 0.04715,
-              "total_div": 0.04715,
+              "unit_div": 0.02758,
+              "total_div": 0.02758,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "BodyArmour1: Greater Iron Rune",
               "qty": 1,
-              "unit_div": 0.04715,
-              "total_div": 0.04715,
+              "unit_div": 0.02758,
+              "total_div": 0.02758,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Helm1: Greater Iron Rune",
               "qty": 1,
-              "unit_div": 0.04715,
-              "total_div": 0.04715,
+              "unit_div": 0.02758,
+              "total_div": 0.02758,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Gloves1: Greater Body Rune",
               "qty": 1,
-              "unit_div": 0.01417,
-              "total_div": 0.01417,
+              "unit_div": 0.01214,
+              "total_div": 0.01214,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Boots1: Greater Body Rune",
               "qty": 1,
-              "unit_div": 0.01417,
-              "total_div": 0.01417,
+              "unit_div": 0.01214,
+              "total_div": 0.01214,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "anoint",
-              "name": "Ancient Aegis [Liquid Despair(0.287D) + Liquid Paranoia(0.067D) + Liquid Envy(0.031D)]",
+              "name": "Ancient Aegis [Liquid Despair(0.260D) + Liquid Paranoia(0.039D) + Liquid Envy(0.022D)]",
               "qty": 1,
-              "unit_div": 0.38523,
-              "total_div": 0.38523,
+              "unit_div": 0.3207,
+              "total_div": 0.3207,
               "price_status": "verified_market_snapshot",
               "source": "poe.ninja:Delirium + tree-1.0.0.json"
             },
@@ -23393,64 +23453,64 @@
               "category": "gem_sockets",
               "name": "Greater Jeweller's Orb (Shadow Assault, 4 supports)",
               "qty": 1,
-              "unit_div": 0.02813,
-              "total_div": 0.02813,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Greater Jeweller's Orb (Blade of Night, 4 supports)",
               "qty": 1,
-              "unit_div": 0.02813,
-              "total_div": 0.02813,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Perfect Jeweller's Orb (Eclipse, 5 supports)",
               "qty": 1,
-              "unit_div": 0.816,
-              "total_div": 0.816,
+              "unit_div": 0.7673,
+              "total_div": 0.7673,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Greater Jeweller's Orb (Shroud, 4 supports)",
               "qty": 1,
-              "unit_div": 0.02813,
-              "total_div": 0.02813,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Greater Jeweller's Orb (Whispers of the Damned, 4 supports)",
               "qty": 1,
-              "unit_div": 0.02813,
-              "total_div": 0.02813,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_support",
               "name": "Uncut Support Gem (Level 5)",
               "qty": 29,
-              "unit_div": 0.02332,
-              "total_div": 0.67628,
+              "unit_div": 0.01859,
+              "total_div": 0.53911,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_quality",
               "name": "Gemcutter's Prism (5% Quality each)",
               "qty": 36,
-              "unit_div": 0.01947,
-              "total_div": 0.70092,
+              "unit_div": 0.01361,
+              "total_div": 0.48996,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             }
           ],
           "modeled_items": [
@@ -26370,19 +26430,19 @@
         "whole_build_budget_audit": {
           "tier": "mid",
           "snapshot_league": "Conquerors of Wraeclast",
-          "snapshot_date": "2026-12-16",
+          "snapshot_date": "2026-12-18",
           "target_whole_build_div": 6.0,
           "whole_build_verification_status": "provisional_subtotal_with_unpriced_shopping_ceilings",
           "is_verified_whole_build_pass": false,
-          "verified_total_div": 2.6892,
+          "verified_total_div": 2.1679,
           "modeled_total_div": 0.7,
-          "known_total_div": 3.3892,
+          "known_total_div": 2.8679,
           "unpriced_shopping_ceiling_total_div": 2.53,
-          "provisional_whole_build_ceiling_div": 5.9192,
-          "remaining_headroom_for_unknown_div": 2.6108,
+          "provisional_whole_build_ceiling_div": 5.3979,
+          "remaining_headroom_for_unknown_div": 3.1321,
           "unknown_slot_count": 14,
           "passes_whole_build_budget_gate": true,
-          "budget_gate_reason": "PROVISIONAL PASS (NOT verified whole-build): known subtotal 3.39 Div (2.69 verified + 0.70 modeled) + 2.53 Div unverified per-slot shopping ceilings across 14 unpriced slots = 5.92 Div <= 6 Div target",
+          "budget_gate_reason": "PROVISIONAL PASS (NOT verified whole-build): known subtotal 2.87 Div (2.17 verified + 0.70 modeled) + 2.53 Div unverified per-slot shopping ceilings across 14 unpriced slots = 5.40 Div <= 6 Div target",
           "uncertainty_notes": [
             "PROVISIONAL ONLY (not a verified whole-build market pass): 14 slots lack verified exchange/unique quotes and are bounded only by explicit unverified per-slot shopping ceilings totaling 2.53 Div."
           ],
@@ -26391,71 +26451,71 @@
               "category": "augment",
               "name": "Weapon1: Saqawal's Rune of the Sky",
               "qty": 1,
-              "unit_div": 0.06065,
-              "total_div": 0.06065,
+              "unit_div": 0.05925,
+              "total_div": 0.05925,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Offhand1: Fenumus' Rune of Agony",
               "qty": 1,
-              "unit_div": 0.04259,
-              "total_div": 0.04259,
+              "unit_div": 0.0503,
+              "total_div": 0.0503,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "BodyArmour1: Greater Iron Rune",
               "qty": 1,
-              "unit_div": 0.04715,
-              "total_div": 0.04715,
+              "unit_div": 0.02758,
+              "total_div": 0.02758,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "BodyArmour1: Greater Iron Rune",
               "qty": 1,
-              "unit_div": 0.04715,
-              "total_div": 0.04715,
+              "unit_div": 0.02758,
+              "total_div": 0.02758,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Helm1: Greater Iron Rune",
               "qty": 1,
-              "unit_div": 0.04715,
-              "total_div": 0.04715,
+              "unit_div": 0.02758,
+              "total_div": 0.02758,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Gloves1: Rune of Renown",
               "qty": 1,
-              "unit_div": 0.1408,
-              "total_div": 0.1408,
+              "unit_div": 0.1861,
+              "total_div": 0.1861,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Boots1: Farrul's Rune of the Chase",
               "qty": 1,
-              "unit_div": 0.2162,
-              "total_div": 0.2162,
+              "unit_div": 0.1969,
+              "total_div": 0.1969,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "anoint",
-              "name": "Direct Approach [Liquid Disgust(0.103D) + Liquid Paranoia(0.067D) + Liquid Paranoia(0.067D)]",
+              "name": "Direct Approach [Liquid Disgust(0.087D) + Liquid Paranoia(0.039D) + Liquid Paranoia(0.039D)]",
               "qty": 1,
-              "unit_div": 0.23628,
-              "total_div": 0.23628,
+              "unit_div": 0.16423,
+              "total_div": 0.16423,
               "price_status": "verified_market_snapshot",
               "source": "poe.ninja:Delirium + tree-1.0.0.json"
             },
@@ -26463,145 +26523,145 @@
               "category": "gem_host",
               "name": "Shadow Assault (Lv19/20Q -> Uncut Skill Gem (Level 19))",
               "qty": 1,
-              "unit_div": 0.0974,
-              "total_div": 0.0974,
+              "unit_div": 0.1311,
+              "total_div": 0.1311,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Greater Jeweller's Orb (Shadow Assault, 4 supports)",
               "qty": 1,
-              "unit_div": 0.02813,
-              "total_div": 0.02813,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Blade of Night (Lv18/20Q -> Uncut Skill Gem (Level 18))",
               "qty": 1,
-              "unit_div": 0.002969,
-              "total_div": 0.002969,
+              "unit_div": 0.002144,
+              "total_div": 0.002144,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Greater Jeweller's Orb (Blade of Night, 4 supports)",
               "qty": 1,
-              "unit_div": 0.02813,
-              "total_div": 0.02813,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Eclipse (Lv18/20Q -> Uncut Skill Gem (Level 18))",
               "qty": 1,
-              "unit_div": 0.002969,
-              "total_div": 0.002969,
+              "unit_div": 0.002144,
+              "total_div": 0.002144,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Greater Jeweller's Orb (Eclipse, 4 supports)",
               "qty": 1,
-              "unit_div": 0.02813,
-              "total_div": 0.02813,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Shroud (Lv18/20Q -> Uncut Skill Gem (Level 18))",
               "qty": 1,
-              "unit_div": 0.002969,
-              "total_div": 0.002969,
+              "unit_div": 0.002144,
+              "total_div": 0.002144,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Greater Jeweller's Orb (Shroud, 4 supports)",
               "qty": 1,
-              "unit_div": 0.02813,
-              "total_div": 0.02813,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Whispers of the Damned (Lv18/20Q -> Uncut Skill Gem (Level 18))",
               "qty": 1,
-              "unit_div": 0.002969,
-              "total_div": 0.002969,
+              "unit_div": 0.002144,
+              "total_div": 0.002144,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Greater Jeweller's Orb (Whispers of the Damned, 4 supports)",
               "qty": 1,
-              "unit_div": 0.02813,
-              "total_div": 0.02813,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Grim Bargain (Lv18/20Q -> Uncut Spirit Gem (Level 18))",
               "qty": 1,
-              "unit_div": 0.03422,
-              "total_div": 0.03422,
+              "unit_div": 0.03122,
+              "total_div": 0.03122,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Ghost Dance (Lv18/20Q -> Uncut Spirit Gem (Level 18))",
               "qty": 1,
-              "unit_div": 0.03422,
-              "total_div": 0.03422,
+              "unit_div": 0.03122,
+              "total_div": 0.03122,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Greater Jeweller's Orb (Ghost Dance, 4 supports)",
               "qty": 1,
-              "unit_div": 0.02813,
-              "total_div": 0.02813,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Elemental Conflux (Lv18/20Q -> Uncut Spirit Gem (Level 18))",
               "qty": 1,
-              "unit_div": 0.03422,
-              "total_div": 0.03422,
+              "unit_div": 0.03122,
+              "total_div": 0.03122,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_support",
               "name": "Uncut Support Gem (Level 5)",
               "qty": 33,
-              "unit_div": 0.02332,
-              "total_div": 0.76956,
+              "unit_div": 0.01859,
+              "total_div": 0.61347,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_quality",
               "name": "Gemcutter's Prism (5% Quality each)",
               "qty": 36,
-              "unit_div": 0.01947,
-              "total_div": 0.70092,
+              "unit_div": 0.01361,
+              "total_div": 0.48996,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             }
           ],
           "modeled_items": [
@@ -30809,19 +30869,19 @@
         "whole_build_budget_audit": {
           "tier": "late",
           "snapshot_league": "Conquerors of Wraeclast",
-          "snapshot_date": "2026-12-16",
+          "snapshot_date": "2026-12-18",
           "target_whole_build_div": 25.0,
           "whole_build_verification_status": "provisional_subtotal_with_unpriced_shopping_ceilings",
           "is_verified_whole_build_pass": false,
-          "verified_total_div": 8.8632,
+          "verified_total_div": 8.4839,
           "modeled_total_div": 4.61,
-          "known_total_div": 13.4732,
+          "known_total_div": 13.0939,
           "unpriced_shopping_ceiling_total_div": 11.44,
-          "provisional_whole_build_ceiling_div": 24.9132,
-          "remaining_headroom_for_unknown_div": 11.5268,
+          "provisional_whole_build_ceiling_div": 24.5339,
+          "remaining_headroom_for_unknown_div": 11.9061,
           "unknown_slot_count": 14,
           "passes_whole_build_budget_gate": true,
-          "budget_gate_reason": "PROVISIONAL PASS (NOT verified whole-build): known subtotal 13.47 Div (8.86 verified + 4.61 modeled) + 11.44 Div unverified per-slot shopping ceilings across 14 unpriced slots = 24.91 Div <= 25 Div target",
+          "budget_gate_reason": "PROVISIONAL PASS (NOT verified whole-build): known subtotal 13.09 Div (8.48 verified + 4.61 modeled) + 11.44 Div unverified per-slot shopping ceilings across 14 unpriced slots = 24.53 Div <= 25 Div target",
           "uncertainty_notes": [
             "PROVISIONAL ONLY (not a verified whole-build market pass): 14 slots lack verified exchange/unique quotes and are bounded only by explicit unverified per-slot shopping ceilings totaling 11.44 Div."
           ],
@@ -30830,71 +30890,71 @@
               "category": "augment",
               "name": "Weapon1: Saqawal's Rune of the Sky",
               "qty": 1,
-              "unit_div": 0.06065,
-              "total_div": 0.06065,
+              "unit_div": 0.05925,
+              "total_div": 0.05925,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Offhand1: Fenumus' Rune of Agony",
               "qty": 1,
-              "unit_div": 0.04259,
-              "total_div": 0.04259,
+              "unit_div": 0.0503,
+              "total_div": 0.0503,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "BodyArmour1: Greater Iron Rune",
               "qty": 1,
-              "unit_div": 0.04715,
-              "total_div": 0.04715,
+              "unit_div": 0.02758,
+              "total_div": 0.02758,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "BodyArmour1: Greater Iron Rune",
               "qty": 1,
-              "unit_div": 0.04715,
-              "total_div": 0.04715,
+              "unit_div": 0.02758,
+              "total_div": 0.02758,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Helm1: Greater Iron Rune",
               "qty": 1,
-              "unit_div": 0.04715,
-              "total_div": 0.04715,
+              "unit_div": 0.02758,
+              "total_div": 0.02758,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Gloves1: Rune of Renown",
               "qty": 1,
-              "unit_div": 0.1408,
-              "total_div": 0.1408,
+              "unit_div": 0.1861,
+              "total_div": 0.1861,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Boots1: Farrul's Rune of the Chase",
               "qty": 1,
-              "unit_div": 0.2162,
-              "total_div": 0.2162,
+              "unit_div": 0.1969,
+              "total_div": 0.1969,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "anoint",
-              "name": "First Principle of the Hollow [Liquid Paranoia(0.067D) + Liquid Despair(0.287D) + Liquid Disgust(0.103D)]",
+              "name": "First Principle of the Hollow [Liquid Paranoia(0.039D) + Liquid Despair(0.260D) + Liquid Disgust(0.087D)]",
               "qty": 1,
-              "unit_div": 0.45694,
-              "total_div": 0.45694,
+              "unit_div": 0.38533,
+              "total_div": 0.38533,
               "price_status": "verified_market_snapshot",
               "source": "poe.ninja:Delirium + tree-1.0.0.json"
             },
@@ -30911,145 +30971,145 @@
               "category": "gem_host",
               "name": "Shadow Assault (Lv20/20Q -> Uncut Skill Gem (Level 20))",
               "qty": 1,
-              "unit_div": 2.26,
-              "total_div": 2.26,
+              "unit_div": 3.03,
+              "total_div": 3.03,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Perfect Jeweller's Orb (Shadow Assault, 5 supports)",
               "qty": 1,
-              "unit_div": 0.816,
-              "total_div": 0.816,
+              "unit_div": 0.7673,
+              "total_div": 0.7673,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Blade of Night (Lv19/20Q -> Uncut Skill Gem (Level 19))",
               "qty": 1,
-              "unit_div": 0.0974,
-              "total_div": 0.0974,
+              "unit_div": 0.1311,
+              "total_div": 0.1311,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
-              "name": "Perfect Jeweller's Orb (Blade of Night, 5 supports)",
+              "name": "Greater Jeweller's Orb (Blade of Night, 4 supports)",
               "qty": 1,
-              "unit_div": 0.816,
-              "total_div": 0.816,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Eclipse (Lv19/20Q -> Uncut Skill Gem (Level 19))",
               "qty": 1,
-              "unit_div": 0.0974,
-              "total_div": 0.0974,
+              "unit_div": 0.1311,
+              "total_div": 0.1311,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Greater Jeweller's Orb (Eclipse, 4 supports)",
               "qty": 1,
-              "unit_div": 0.02813,
-              "total_div": 0.02813,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Shroud (Lv19/20Q -> Uncut Skill Gem (Level 19))",
               "qty": 1,
-              "unit_div": 0.0974,
-              "total_div": 0.0974,
+              "unit_div": 0.1311,
+              "total_div": 0.1311,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Greater Jeweller's Orb (Shroud, 4 supports)",
               "qty": 1,
-              "unit_div": 0.02813,
-              "total_div": 0.02813,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Whispers of the Damned (Lv19/20Q -> Uncut Skill Gem (Level 19))",
               "qty": 1,
-              "unit_div": 0.0974,
-              "total_div": 0.0974,
+              "unit_div": 0.1311,
+              "total_div": 0.1311,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Greater Jeweller's Orb (Whispers of the Damned, 4 supports)",
               "qty": 1,
-              "unit_div": 0.02813,
-              "total_div": 0.02813,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Grim Bargain (Lv19/20Q -> Uncut Spirit Gem (Level 19))",
               "qty": 1,
-              "unit_div": 0.07299,
-              "total_div": 0.07299,
+              "unit_div": 0.1328,
+              "total_div": 0.1328,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Lesser Jeweller's Orb (Grim Bargain, 3 supports)",
               "qty": 1,
-              "unit_div": 0.000701,
-              "total_div": 0.000701,
+              "unit_div": 0.000465,
+              "total_div": 0.000465,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Greater Jeweller's Orb (Wind Dancer, 4 supports)",
               "qty": 1,
-              "unit_div": 0.02813,
-              "total_div": 0.02813,
+              "unit_div": 0.01527,
+              "total_div": 0.01527,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Elemental Conflux (Lv19/20Q -> Uncut Spirit Gem (Level 19))",
               "qty": 1,
-              "unit_div": 0.07299,
-              "total_div": 0.07299,
+              "unit_div": 0.1328,
+              "total_div": 0.1328,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_support",
               "name": "Uncut Support Gem (Level 5)",
-              "qty": 37,
-              "unit_div": 0.02332,
-              "total_div": 0.86284,
+              "qty": 36,
+              "unit_div": 0.01859,
+              "total_div": 0.66924,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_quality",
               "name": "Gemcutter's Prism (5% Quality each)",
               "qty": 36,
-              "unit_div": 0.01947,
-              "total_div": 0.70092,
+              "unit_div": 0.01361,
+              "total_div": 0.48996,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             }
           ],
           "modeled_items": [
@@ -35384,13 +35444,13 @@
         "whole_build_budget_audit": {
           "tier": "chase",
           "snapshot_league": "Conquerors of Wraeclast",
-          "snapshot_date": "2026-12-16",
+          "snapshot_date": "2026-12-18",
           "target_whole_build_div": null,
           "whole_build_verification_status": "unconstrained_tier",
           "is_verified_whole_build_pass": false,
-          "verified_total_div": 396.4069,
+          "verified_total_div": 424.4832,
           "modeled_total_div": 316.8,
-          "known_total_div": 713.2069,
+          "known_total_div": 741.2832,
           "unpriced_shopping_ceiling_total_div": null,
           "provisional_whole_build_ceiling_div": null,
           "remaining_headroom_for_unknown_div": null,
@@ -35410,55 +35470,55 @@
               "category": "augment",
               "name": "Weapon2: Saqawal's Rune of the Sky",
               "qty": 1,
-              "unit_div": 0.06065,
-              "total_div": 0.06065,
+              "unit_div": 0.05925,
+              "total_div": 0.05925,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Offhand2: Jiquani's Soul Core of Severing",
               "qty": 1,
-              "unit_div": 1.71,
-              "total_div": 1.71,
+              "unit_div": 3.58,
+              "total_div": 3.58,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:SoulCores (2026-12-16)"
+              "source": "poe.ninja:SoulCores (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "BodyArmour1: Perfect Iron Rune",
               "qty": 1,
-              "unit_div": 0.7738,
-              "total_div": 0.7738,
+              "unit_div": 0.8871,
+              "total_div": 0.8871,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "BodyArmour1: Perfect Iron Rune",
               "qty": 1,
-              "unit_div": 0.7738,
-              "total_div": 0.7738,
+              "unit_div": 0.8871,
+              "total_div": 0.8871,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Helm1: Perfect Iron Rune",
               "qty": 1,
-              "unit_div": 0.7738,
-              "total_div": 0.7738,
+              "unit_div": 0.8871,
+              "total_div": 0.8871,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "augment",
               "name": "Boots1: Farrul's Rune of the Chase",
               "qty": 1,
-              "unit_div": 0.2162,
-              "total_div": 0.2162,
+              "unit_div": 0.1969,
+              "total_div": 0.1969,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Runes (2026-12-16)"
+              "source": "poe.ninja:Runes (2026-12-18)"
             },
             {
               "category": "gear_unique",
@@ -35471,10 +35531,10 @@
             },
             {
               "category": "anoint",
-              "name": "Celestial Concoction [Concentrated Liquid Fear(0.958D) + Liquid Disgust(0.103D) + Liquid Paranoia(0.067D)]",
+              "name": "Celestial Concoction [Concentrated Liquid Fear(0.864D) + Liquid Disgust(0.087D) + Liquid Paranoia(0.039D)]",
               "qty": 1,
-              "unit_div": 1.12774,
-              "total_div": 1.12774,
+              "unit_div": 0.98903,
+              "total_div": 0.98903,
               "price_status": "verified_market_snapshot",
               "source": "poe.ninja:Delirium + tree-1.0.0.json"
             },
@@ -35491,208 +35551,208 @@
               "category": "gem_host",
               "name": "Shadow Assault (Lv21/20Q -> Uncut Skill Gem (Level 20))",
               "qty": 1,
-              "unit_div": 2.26,
-              "total_div": 2.26,
+              "unit_div": 3.03,
+              "total_div": 3.03,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Perfect Jeweller's Orb (Shadow Assault, 5 supports)",
               "qty": 1,
-              "unit_div": 0.816,
-              "total_div": 0.816,
+              "unit_div": 0.7673,
+              "total_div": 0.7673,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_lineage_support",
               "name": "Rigwald's Ferocity (on Shadow Assault)",
               "qty": 1,
-              "unit_div": 23.57,
-              "total_div": 23.57,
+              "unit_div": 33.99,
+              "total_div": 33.99,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:LineageSupportGems (2026-12-16)"
+              "source": "poe.ninja:LineageSupportGems (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Blade of Night (Lv21/20Q -> Uncut Skill Gem (Level 20))",
               "qty": 1,
-              "unit_div": 2.26,
-              "total_div": 2.26,
+              "unit_div": 3.03,
+              "total_div": 3.03,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Perfect Jeweller's Orb (Blade of Night, 5 supports)",
               "qty": 1,
-              "unit_div": 0.816,
-              "total_div": 0.816,
+              "unit_div": 0.7673,
+              "total_div": 0.7673,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Eclipse (Lv21/20Q -> Uncut Skill Gem (Level 20))",
               "qty": 1,
-              "unit_div": 2.26,
-              "total_div": 2.26,
+              "unit_div": 3.03,
+              "total_div": 3.03,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Perfect Jeweller's Orb (Eclipse, 5 supports)",
               "qty": 1,
-              "unit_div": 0.816,
-              "total_div": 0.816,
+              "unit_div": 0.7673,
+              "total_div": 0.7673,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Shroud (Lv20/20Q -> Uncut Skill Gem (Level 20))",
               "qty": 1,
-              "unit_div": 2.26,
-              "total_div": 2.26,
+              "unit_div": 3.03,
+              "total_div": 3.03,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Perfect Jeweller's Orb (Shroud, 5 supports)",
               "qty": 1,
-              "unit_div": 0.816,
-              "total_div": 0.816,
+              "unit_div": 0.7673,
+              "total_div": 0.7673,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Whispers of the Damned (Lv21/20Q -> Uncut Skill Gem (Level 20))",
               "qty": 1,
-              "unit_div": 2.26,
-              "total_div": 2.26,
+              "unit_div": 3.03,
+              "total_div": 3.03,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Perfect Jeweller's Orb (Whispers of the Damned, 5 supports)",
               "qty": 1,
-              "unit_div": 0.816,
-              "total_div": 0.816,
+              "unit_div": 0.7673,
+              "total_div": 0.7673,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Grim Bargain (Lv21/20Q -> Uncut Spirit Gem (Level 20))",
               "qty": 1,
-              "unit_div": 1.67,
-              "total_div": 1.67,
+              "unit_div": 2.21,
+              "total_div": 2.21,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_lineage_support",
               "name": "Dialla's Desire (on Grim Bargain)",
               "qty": 1,
-              "unit_div": 40.89,
-              "total_div": 40.89,
+              "unit_div": 55.67,
+              "total_div": 55.67,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:LineageSupportGems (2026-12-16)"
+              "source": "poe.ninja:LineageSupportGems (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Herald of Ice (Lv20/20Q -> Uncut Spirit Gem (Level 20))",
               "qty": 1,
-              "unit_div": 1.67,
-              "total_div": 1.67,
+              "unit_div": 2.21,
+              "total_div": 2.21,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Perfect Jeweller's Orb (Herald of Ice, 5 supports)",
               "qty": 1,
-              "unit_div": 0.816,
-              "total_div": 0.816,
+              "unit_div": 0.7673,
+              "total_div": 0.7673,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Ghost Dance (Lv20/20Q -> Uncut Spirit Gem (Level 20))",
               "qty": 1,
-              "unit_div": 1.67,
-              "total_div": 1.67,
+              "unit_div": 2.21,
+              "total_div": 2.21,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Lesser Jeweller's Orb (Ghost Dance, 3 supports)",
               "qty": 1,
-              "unit_div": 0.000701,
-              "total_div": 0.000701,
+              "unit_div": 0.000465,
+              "total_div": 0.000465,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_sockets",
               "name": "Perfect Jeweller's Orb (Wind Dancer, 5 supports)",
               "qty": 1,
-              "unit_div": 0.816,
-              "total_div": 0.816,
+              "unit_div": 0.7673,
+              "total_div": 0.7673,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             },
             {
               "category": "gem_lineage_support",
               "name": "Her Declaration (on Wind Dancer)",
               "qty": 1,
-              "unit_div": 43.25,
-              "total_div": 43.25,
+              "unit_div": 41.22,
+              "total_div": 41.22,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:LineageSupportGems (2026-12-16)"
+              "source": "poe.ninja:LineageSupportGems (2026-12-18)"
             },
             {
               "category": "gem_host",
               "name": "Elemental Conflux (Lv20/20Q -> Uncut Spirit Gem (Level 20))",
               "qty": 1,
-              "unit_div": 1.67,
-              "total_div": 1.67,
+              "unit_div": 2.21,
+              "total_div": 2.21,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_lineage_support",
               "name": "Uhtred's Omen (on Elemental Conflux)",
               "qty": 1,
-              "unit_div": 6.11,
-              "total_div": 6.11,
+              "unit_div": 3.73,
+              "total_div": 3.73,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:LineageSupportGems (2026-12-16)"
+              "source": "poe.ninja:LineageSupportGems (2026-12-18)"
             },
             {
               "category": "gem_support",
               "name": "Uncut Support Gem (Level 5)",
               "qty": 42,
-              "unit_div": 0.02332,
-              "total_div": 0.97944,
+              "unit_div": 0.01859,
+              "total_div": 0.78078,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:UncutGems (2026-12-16)"
+              "source": "poe.ninja:UncutGems (2026-12-18)"
             },
             {
               "category": "gem_quality",
               "name": "Gemcutter's Prism (5% Quality each)",
               "qty": 40,
-              "unit_div": 0.01947,
-              "total_div": 0.7788,
+              "unit_div": 0.01361,
+              "total_div": 0.5444,
               "price_status": "verified_market_snapshot",
-              "source": "poe.ninja:Currency (2026-12-16)"
+              "source": "poe.ninja:Currency (2026-12-18)"
             }
           ],
           "modeled_items": [
