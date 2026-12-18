@@ -22,5 +22,7 @@ jobs:
           enable-cache: true
       - name: Install package and dev dependencies
         run: uv pip install --system -e ".[dev]"
+      - name: Lint with ruff
+        run: ruff check src tests
       - name: Run test suite
         run: pytest -n auto
