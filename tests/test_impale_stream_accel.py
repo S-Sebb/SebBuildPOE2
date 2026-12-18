@@ -230,3 +230,22 @@ def test_code_version_hash_includes_impale_accel_cpp(tmp_path: Path) -> None:
     cpp_path.write_text("// v2\n")
     h2 = compute_code_version_hash(tmp_path)
     assert h1 != h2
+
+
+def test_native_tracker_rejects_copy_and_out_of_range_charges() -> None:
+    """Copying would double-free the native handle; charges above max_emp_charges must fail in both trackers."""
+    import copy
+    import pickle
+
+    if imp._load_impale_accel() is None:
+        pytest.skip("impale accelerator unavailable")
+    tc = CppTracker(1.0, max_emp_charges=2)
+    for fn in (copy.copy, copy.deepcopy, pickle.dumps):
+        with pytest.raises(TypeError):
+            fn(tc)
+    for tr in (PyTracker(1.0, max_emp_charges=2), tc):
+        tr.reset_charges(2)
+        with pytest.raises(ValueError):
+            tr.reset_charges(3)
+        with pytest.raises(ValueError):
+            tr.reset_charges(-1)

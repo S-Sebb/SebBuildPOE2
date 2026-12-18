@@ -379,8 +379,8 @@ class _PyJointTirelessImpaleTracker:
 
     def reset_charges(self, charges: int | None = None) -> None:
         target_c = self.max_emp_charges if charges is None else int(charges)
-        if not (0 <= target_c < 256):
-            raise ValueError(f"charges out of range 0..255: {target_c}")
+        if not (0 <= target_c <= self.max_emp_charges):
+            raise ValueError(f"charges out of range 0..{self.max_emp_charges}: {target_c}")
         target_bits = target_c << _CHARGE_SHIFT
         clear_c = ~_CHARGE_MASK
         nxt: dict[int, float] = {}
@@ -1309,6 +1309,16 @@ class _CppJointTirelessImpaleTracker:
             shared_ptr,
         )
 
+    def __copy__(self) -> _CppJointTirelessImpaleTracker:
+        # Both wrappers would own (and free) the same native pointer.
+        raise TypeError("_CppJointTirelessImpaleTracker owns a native handle and cannot be copied")
+
+    def __deepcopy__(self, memo: dict) -> _CppJointTirelessImpaleTracker:
+        raise TypeError("_CppJointTirelessImpaleTracker owns a native handle and cannot be copied")
+
+    def __reduce__(self):  # pickling would also duplicate the native handle
+        raise TypeError("_CppJointTirelessImpaleTracker owns a native handle and cannot be pickled")
+
     def __del__(self) -> None:
         ptr = getattr(self, "_ptr", None)
         if ptr:
@@ -1387,8 +1397,8 @@ class _CppJointTirelessImpaleTracker:
 
     def reset_charges(self, charges: int | None = None) -> None:
         target_c = self.max_emp_charges if charges is None else int(charges)
-        if not (0 <= target_c < 256):
-            raise ValueError(f"charges out of range 0..255: {target_c}")
+        if not (0 <= target_c <= self.max_emp_charges):
+            raise ValueError(f"charges out of range 0..{self.max_emp_charges}: {target_c}")
         self._lib.impale_tracker_reset_charges(self._ptr, target_c)
 
     def clear_stance(self, stance_ch: int) -> None:

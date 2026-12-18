@@ -567,6 +567,10 @@ def test_campaign_acts_1_to_6_individual_optimizer_invariants(maa_saved, maa_cam
         assert px["boss_duration_s"] == 25.0 and px["pack_duration_s"] == 20.0 and px["finite_boss_flask_uses"] == 7
         if act_i == 1:
             assert ad["jewel_decision"]["jewel_count"] == 0
+            # Act 1 runs the real _optimize_act_skill_links sweep: it must record legal clear and boss substitutions.
+            link_slots = [str(r["slot"]) for r in ad["evaluated_independent_link_upgrades"]]
+            assert any(s.startswith("clear[") for s in link_slots), link_slots
+            assert any(s.startswith("boss[") for s in link_slots), link_slots
         prev_alloc = alloc
         prev_travel = tmap
     assert camp["act6_to_early_node_removals"] <= 10
