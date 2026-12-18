@@ -1,108 +1,448 @@
-Oros_Sacrifice - PoE2DB, Path of Exile Wiki us
+Oro's Sacrifice Twilight Longsword - PoE2DB, Path of Exile Wiki us
 Update cookie preferences
-PoE2 DB
-Item
-Item
-Gem
-Skill Gems
-Support Gems
-Spirit Gems
-Lineage Supports
-Modifiers
-Modifiers
-Keywords
-Desecrated Modifiers
-Crafting
-Quest
-Quest
-Ascendancy Classes
-Passive Skill Tree
-Act
-Waystones
-Patreon
-PoE DB
-TW 繁體中文
-CN 简体中文
-US English
-KR 한국어
-RU Русский
-JP Japanese
-FR Français
-DE Deutsch
-TH ภาษาไทย
-PO Português
-ES Spanish
-TR Turkish
-Unique "> Oro's Sacrifice
+Oro's Sacrifice
 Oro's Sacrifice
 Twilight Longsword
 Two Hand Swords
-Quality : +20%
-Physical Damage: 48-101
-Critical Hit Chance: 5%
-Attacks per Second: 1.25
-Weapon Range: 1.6
-Fire Damage: (234-268) to (332-410)
-Requires: Level 54 , 62 Str , 44 Dex
-Grants Skill: Level 13 Infernal Step
+Quality
+:
++20%
+Physical
+Damage:
+48-101
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+(1.43-1.53)
+Weapon Range:
+1.6
+Fire Damage:
+(234-268) to (332-410)
+Requires:
+Level 54
+,
+62 Str
+,
+44 Dex
+Grants Skill: Level 13
+Infernal Step
 Bejewelled
-No Physical Damage
-Adds (234 — 268) to (332 — 410) Fire Damage
-Hits with this Weapon always Ignite targets that are on Full Life
-Gain 12 % of Damage as Extra Fire Damage per Sacrificial Flame
-Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame
+No
+Physical
+Damage
+Adds
+(234
+—
+268)
+to
+(332
+—
+410)
+Fire
+Damage
+(14
+—
+22)
+% increased
+Attack
+Speed
+Hits
+with this
+Weapon
+always
+Ignite
+targets that are on Full Life
+Gain
+12
+% of Damage as
+Extra
+Fire
+Damage per
+Sacrificial Flame
+Gain 1
+Frenzy Charge
+every
+1
+second while at maximum
+Sacrificial Flame
 unique oros sacrifice frenzy art variation [1]
-21% increased Attack Speed
 Oro stepped forward. The field ahead shifted into a roiling caldera.
 He took another step. Now, a dozen men lay charred at his feet.
 He smiled. The stolen flame searing his palms would serve him well.
 Vaal Orb Corrupted Enchantment /12
-1 1 1 (10 — 20) % reduced Attribute Requirements
-Item Level Local Weight 1 (10 — 20) % reduced Attribute Requirements 1
+1
+1
+1
+(20
+—
+10)
+% reduced
+Attribute
+Requirements
+Item Level
+Local
+Weight
+1
+(20
+—
+10)
+% reduced
+Attribute
+Requirements
+1
 Close
-1 1 1 Damage Physical Attack (15 — 25) % increased Physical Damage
-Item Level Local Weight 1 (15 — 25) % increased Physical Damage Damage Physical Attack 1
+1
+1
+1
+Damage
+Physical
+Attack
+(15
+—
+25)
+% increased
+Physical
+Damage
+Item Level
+Local
+Weight
+1
+(15
+—
+25)
+% increased
+Physical
+Damage
+Damage
+Physical
+Attack
+1
 Close
-1 1 1 Damage Elemental Fire Attack Adds (13 — 20) to (21 — 31) Fire Damage
-Item Level Local Weight 1 Adds (13 — 20) to (21 — 31) Fire Damage Damage Elemental Fire Attack 1
+1
+1
+1
+Damage
+Elemental
+Fire
+Attack
+Adds
+(13
+—
+20)
+to
+(21
+—
+31)
+Fire
+Damage
+Item Level
+Local
+Weight
+1
+Adds
+(13
+—
+20)
+to
+(21
+—
+31)
+Fire
+Damage
+Damage
+Elemental
+Fire
+Attack
+1
 Close
-1 1 1 Damage Elemental Cold Attack Adds (11 — 17) to (18 — 26) Cold Damage
-Item Level Local Weight 1 Adds (11 — 17) to (18 — 26) Cold Damage Damage Elemental Cold Attack 1
+1
+1
+1
+Damage
+Elemental
+Cold
+Attack
+Adds
+(11
+—
+17)
+to
+(18
+—
+26)
+Cold
+Damage
+Item Level
+Local
+Weight
+1
+Adds
+(11
+—
+17)
+to
+(18
+—
+26)
+Cold
+Damage
+Damage
+Elemental
+Cold
+Attack
+1
 Close
-1 1 1 Damage Elemental Lightning Attack Adds (1 — 3) to (41 — 61) Lightning Damage
-Item Level Local Weight 1 Adds (1 — 3) to (41 — 61) Lightning Damage Damage Elemental Lightning Attack 1
+1
+1
+1
+Damage
+Elemental
+Lightning
+Attack
+Adds
+(1
+—
+3)
+to
+(41
+—
+61)
+Lightning
+Damage
+Item Level
+Local
+Weight
+1
+Adds
+(1
+—
+3)
+to
+(41
+—
+61)
+Lightning
+Damage
+Damage
+Elemental
+Lightning
+Attack
+1
 Close
-1 1 1 Damage Chaos Attack Adds (10 — 16) to (17 — 25) Chaos damage
-Item Level Local Weight 1 Adds (10 — 16) to (17 — 25) Chaos damage Damage Chaos Attack 1
+1
+1
+1
+Damage
+Chaos
+Attack
+Adds
+(10
+—
+16)
+to
+(17
+—
+25)
+Chaos
+damage
+Item Level
+Local
+Weight
+1
+Adds
+(10
+—
+16)
+to
+(17
+—
+25)
+Chaos
+damage
+Damage
+Chaos
+Attack
+1
 Close
-1 1 1 Attack Speed (6 — 8) % increased Attack Speed
-Item Level Local Weight 1 (6 — 8) % increased Attack Speed Attack Speed 1
+1
+1
+1
+Attack
+Speed
+(6
+—
+8)
+% increased
+Attack
+Speed
+Item Level
+Local
+Weight
+1
+(6
+—
+8)
+% increased
+Attack
+Speed
+Attack
+Speed
+1
 Close
-1 1 1 Damage Attack Critical +(5 — 10) % to Critical Damage Bonus
-Item Level Local Weight 1 +(5 — 10) % to Critical Damage Bonus Damage Attack Critical 1
+1
+1
+1
+Damage
+Attack
+Critical
++(5
+—
+10)
+% to
+Critical Damage Bonus
+Item Level
+Local
+Weight
+1
++(5
+—
+10)
+% to
+Critical Damage Bonus
+Damage
+Attack
+Critical
+1
 Close
-1 1 1 Causes (20 — 30) % increased Stun Buildup
-Item Level Local Weight 1 Causes (20 — 30) % increased Stun Buildup 1
+1
+1
+1
+Causes
+(20
+—
+30)
+% increased
+Stun
+Buildup
+Item Level
+Local
+Weight
+1
+Causes
+(20
+—
+30)
+% increased
+Stun
+Buildup
+1
 Close
-1 1 1 Attack (10 — 20) % increased Melee Strike Range with this weapon
-Item Level Local Weight 1 (10 — 20) % increased Melee Strike Range with this weapon Attack 1
+1
+1
+1
+Attack
+(10
+—
+20)
+% increased
+Melee
+Strike
+Range with this weapon
+Item Level
+Local
+Weight
+1
+(10
+—
+20)
+% increased
+Melee
+Strike
+Range with this weapon
+Attack
+1
 Close
-1 1 1 Grants 1 Rage on Hit
-Item Level Local Weight 1 Grants 1 Rage on Hit 1
+1
+1
+1
+Grants
+1
+Rage
+on
+Hit
+Item Level
+Local
+Weight
+1
+Grants
+1
+Rage
+on
+Hit
+1
 Close
-1 1 1 Damage Elemental Fire Cold Lightning (40 — 50) % increased Elemental Damage with Attacks
-Item Level Global Weight 1 (40 — 50) % increased Elemental Damage with Attacks Damage Elemental Fire Cold Lightning 1
+1
+1
+1
+Damage
+Elemental
+Fire
+Cold
+Lightning
+(40
+—
+50)
+% increased
+Elemental
+Damage with
+Attacks
+Item Level
+Global
+Weight
+1
+(40
+—
+50)
+% increased
+Elemental
+Damage with
+Attacks
+Damage
+Elemental
+Fire
+Cold
+Lightning
+1
 Close
-12 1 Total
+12
+1
+Total
 Version history /1
 Version
 Changes
 1.0.0
-- New Unique item: Oro's Sacrifice .
+- New Unique item:
+Oro's Sacrifice
+.
 The Market
-The Market
+US The Market
+,
+TW The Market
+,
+CN The Market
 Acronym
-Hit , Weapon , Ignite , Gain , Hits , Life
+Hit
+,
+Weapon
+,
+Ignite
+,
+Gain
+,
+Hits
+,
+Life
 Icon
 Art/2DItems/Weapons/TwoHandWeapons/TwoHandSwords/Unique/OrosSacrifice
 Release Version
@@ -110,40 +450,173 @@ Conquerors of Wraeclast
 BaseType
 Twilight Longsword
 Bejewelled
-Family DummyBejewelledDescription Domains Item (1) GenerationType Unique (3) Stats dummy display stat bejewelled base 1 — 1 Global — Unscalable Value
-Family DummyStatDisplayNothing Domains Item (1) GenerationType Unique (3)
-No Physical Damage
-Family LocalPhysicalDamagePercent Domains Item (1) GenerationType Unique (3) Stats local weapon no physical damage 1 — 1 Local — Unscalable Value
-Craft Tags physical_damage Damage Physical Attack
-Adds (234 — 268) to (332 — 410) Fire Damage
-Family FireDamage Domains Item (1) GenerationType Unique (3) Stats local maximum added fire damage 332 — 410 Local
-local minimum added fire damage 234 — 268 Local
-Craft Tags elemental_damage Damage Elemental Fire Attack
-Hits with this Weapon always Ignite targets that are on Full Life
-Family ChanceToIgnite Domains Item (1) GenerationType Unique (3) Stats local always ignite on full life 1 — 1 Local
-Craft Tags Elemental Fire Ailment
-Gain 12 % of Damage as Extra Fire Damage per Sacrificial Flame
-Family FireDamageAsPortionOfDamage Domains Item (1) GenerationType Unique (3) Stats non skill base all damage % to gain as fire per sacrificial flame 12 — 12 Global
-Craft Tags elemental_damage Damage Elemental Fire
-Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame
+Family
+DummyBejewelledDescription
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+dummy display stat bejewelled base
+1
+—
+1
+Global
+— Unscalable Value
+Family
+DummyStatDisplayNothing
+Domains
+Item (1)
+GenerationType
+Unique (3)
+No
+Physical
+Damage
+Family
+LocalPhysicalDamagePercent
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local weapon no physical damage
+1
+—
+1
+Local
+— Unscalable Value
+Craft Tags
+physical_damage
+Damage
+Physical
+Attack
+Adds
+(234
+—
+268)
+to
+(332
+—
+410)
+Fire
+Damage
+Family
+FireDamage
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local maximum added fire damage
+332
+—
+410
+Local
+local minimum added fire damage
+234
+—
+268
+Local
+Craft Tags
+elemental_damage
+Damage
+Elemental
+Fire
+Attack
+(14
+—
+22)
+% increased
+Attack
+Speed
+Family
+IncreasedAttackSpeed
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local attack speed +%
+14
+—
+22
+Local
+Craft Tags
+Attack
+Speed
+Hits
+with this
+Weapon
+always
+Ignite
+targets that are on Full Life
+Family
+ChanceToIgnite
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local always ignite on full life
+1
+—
+1
+Local
+Craft Tags
+Elemental
+Fire
+Ailment
+Gain
+12
+% of Damage as
+Extra
+Fire
+Damage per
+Sacrificial Flame
+Family
+FireDamageAsPortionOfDamage
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+non skill base all damage % to gain as fire per sacrificial flame
+12
+—
+12
+Global
+Craft Tags
+elemental_damage
+Damage
+Elemental
+Fire
+Gain 1
+Frenzy Charge
+every
+1
+second while at maximum
+Sacrificial Flame
 unique oros sacrifice frenzy art variation [1]
-Family FrenzyChargePerSecond Domains Item (1) GenerationType Unique (3) Stats unique oros sacrifice frenzy art variation 1 — 1 Global
-gain frenzy charge every x ms at maximum sacrificial flame 1000 — 1000 Global
-Craft Tags frenzy_charge
+Family
+FrenzyChargePerSecond
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+unique oros sacrifice frenzy art variation
+1
+—
+1
+Global
+gain frenzy charge every x ms at maximum sacrificial flame
+1000
+—
+1000
+Global
+Craft Tags
+frenzy_charge
 Edit
-Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
-Sites
-poedb.tw
-tlidb.com
-poe2db.tw
-paldb.cc
-News
-GGG Tracker
-Concurrent Players
-About Site
-Privacy
-Disclaimers
-Patreon
-Community
-/u/chuanhsing
-Copyright © 2014-2026 PoE2DB.
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.

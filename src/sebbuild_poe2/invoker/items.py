@@ -7,7 +7,7 @@ Enforces PoE2 1.0 tier levels (Early=75, Mid=85, Late=95, Chase=98), Zero Expedi
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import roll_policy as rp
@@ -16,13 +16,18 @@ from sebbuild_poe2.core.item_model import BaseItemDef, LiteralItem
 from sebbuild_poe2.invoker import items_base as dit
 
 __all__ = [
+    "DEFAULT_FISTS_OF_STONE_PRESET",
+    "FISTS_OF_STONE_PRESETS",
     "BaseItemDef",
     "LiteralItem",
     "apply_invoker_special_variant_to_loadout",
     "build_special_variant_audit_pair",
     "build_v7_dagger_loadout",
+    "make_cowards_legacy",
     "make_fidelio",
+    "make_fists_of_stone",
     "make_sorrowshroud",
+    "resolve_effective_fists_preset",
 ]
 
 
@@ -82,6 +87,426 @@ def make_fidelio(*, slot: str = "Helm1") -> LiteralItem:
         quality=20,
         notes="Priority-1 Fidelio (Shaded Mask, Level 13 Curtain Call); Curtain Call/Lucky Deflection not modeled in invoker sim.",
     )
+
+
+def make_polcirkeln(tier: str = "late", *, slot: str = "Ring2") -> LiteralItem:
+    """PoE2 1.0 ``Polcirkeln`` (``data/poe2db_1.0/Polcirkeln.txt:61-97``, Sapphire Ring) with ``roll_policy`` rolls."""
+    t = tier.strip().lower()
+    cold_res = {"early": 25, "mid": 26, "late": 27, "chase": 28}[t]  # [20..30]
+    inc_cold = {"early": 25, "mid": 26, "late": 27, "chase": 28}[t]  # [20..30]
+    mana = {"early": 50, "mid": 52, "late": 54, "chase": 56}[t]  # [40..60]
+    strength = {"early": 12, "mid": 13, "late": 13, "chase": 14}[t]  # [10..15]
+    errs = rp.validate_unique_rolls(
+        "Polcirkeln",
+        [
+            rp.UniqueRoll("cold_res", float(cold_res), 20.0, 30.0),
+            rp.UniqueRoll("inc_cold_dmg", float(inc_cold), 20.0, 30.0),
+            rp.UniqueRoll("mana", float(mana), 40.0, 60.0),
+            rp.UniqueRoll("strength", float(strength), 10.0, 15.0),
+        ],
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    numeric_lines = [
+        f"{inc_cold}% increased Cold Damage",
+        f"+{mana} to maximum Mana",
+        f"+{strength} to Strength",
+    ]
+    loc: dict[str, float] = {}
+    glob: dict[str, float] = {"cold_res": float(cold_res)}
+    for ln in numeric_lines:
+        im.parse_mod_line(ln, False, False, loc, glob)
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Polcirkeln",
+        base_name="Sapphire Ring",
+        ilvl=12,
+        quality=0,
+        unique_lines=[
+            *numeric_lines,
+            "Enemies Chilled by your Hits can be Shattered as though Frozen",
+        ],
+        computed_local=loc,
+        computed_global=glob,
+        req_lv=12,
+        implicit_lines_override=(f"+{cold_res}% to Cold Resistance",),
+        implicit_effects_override={"cold_res": float(cold_res)},
+        notes="Priority-1 Polcirkeln (Sapphire Ring, Req Lv 12): chilled enemies shatter as though frozen for Herald of Ice.",
+    )
+
+
+def make_cowards_legacy(tier: str = "late", *, slot: str = "Belt1") -> LiteralItem:
+    """PoE2 1.0 ``Coward's Legacy`` (``data/poe2db_1.0/Cowards_Legacy.txt``, Mail Belt, Req Lv 40).
+
+    1.0.0 rework: ``5% increased Movement Speed``, ``(-20..-10) to Strength``, ``+(20..30) to Dexterity``,
+    ``(30..40)% increased Life and Mana Recovery from Flasks``, ``You are Cursed with Despair``,
+    ``You count as on Low Life``. Implicit: ``(10..15)% reduced Flask Charges used``.
+    """
+    t = tier.strip().lower()
+    str_roll = {"early": -15, "mid": -14, "late": -13, "chase": -12}[t]  # [-20..-10]
+    dex_roll = {"early": 25, "mid": 26, "late": 27, "chase": 28}[t]  # [20..30]
+    flask_rec = {"early": 35, "mid": 36, "late": 37, "chase": 38}[t]  # [30..40]
+    flask_red = {"early": 12, "mid": 13, "late": 13, "chase": 14}[t]  # [10..15]
+    errs = rp.validate_unique_rolls(
+        "Coward's Legacy",
+        [
+            rp.UniqueRoll("strength", float(str_roll), -20.0, -10.0),
+            rp.UniqueRoll("dexterity", float(dex_roll), 20.0, 30.0),
+            rp.UniqueRoll("flask_recovery", float(flask_rec), 30.0, 40.0),
+            rp.UniqueRoll("flask_charges_reduced", float(flask_red), 10.0, 15.0),
+        ],
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    unique_lines = [
+        "5% increased Movement Speed",
+        f"{str_roll} to Strength",
+        f"+{dex_roll} to Dexterity",
+        f"{flask_rec}% increased Life and Mana Recovery from Flasks",
+        "You are Cursed with Despair",
+        "You count as on Low Life",
+    ]
+    glob: dict[str, float] = {
+        "inc_ms": 5.0,
+        "str": float(str_roll),
+        "dex": float(dex_roll),
+        "flask_mana_rec_inc": float(flask_rec),
+        "cowards_legacy": 1.0,
+        "always_low_life": 1.0,
+        "cursed_with_despair": 1.0,
+    }
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Coward's Legacy",
+        base_name="Mail Belt",
+        ilvl=50,
+        quality=0,
+        unique_lines=unique_lines,
+        computed_local={},
+        computed_global=glob,
+        req_lv=40,
+        implicit_lines_override=(
+            "Has 2 Charm Slots",
+            f"{flask_red}% reduced Flask Charges used",
+        ),
+        implicit_effects_override={},
+        notes=(
+            "Priority-1 Coward's Legacy (1.0.0 rework, Mail Belt, Req Lv 40): permanent Low Life "
+            "(enables Execute III +30% more player-Low-Life hits & Fists of Stone Low-Life DR); "
+            "cursed with Despair (-49% Chaos Res on Hybrid; ignored by Chaos Inoculation)."
+        ),
+    )
+
+
+FISTS_OF_STONE_PRESETS: tuple[str, ...] = (
+    "fists_triple_extra_onslaught_crit",
+    "fists_extra_qual_res",
+    "fists_lowlife_dr_crit",
+)
+DEFAULT_FISTS_OF_STONE_PRESET: str = FISTS_OF_STONE_PRESETS[0]
+
+
+def resolve_effective_fists_preset(
+    fists_preset: str | None,
+    *,
+    asc_nodes: Sequence[str] | None = None,
+    asc_overrides: Mapping[str, object] | None = None,
+    has_stonefist: bool | None = None,
+) -> str | None:
+    """Resolve the effective Fists of Stone preset consistently across sim, budget, and export.
+
+    When Way of the Stonefist (node ``39595``) is allocated and no explicit preset is supplied,
+    all three paths share ``DEFAULT_FISTS_OF_STONE_PRESET``; otherwise returns ``None``.
+    """
+    if has_stonefist is None:
+        node_set = {str(n) for n in (asc_nodes or ())}
+        stonefist = ("39595" in node_set) if node_set else bool((asc_overrides or {}).get("martial_stonefist"))
+    else:
+        stonefist = bool(has_stonefist)
+    if not stonefist:
+        return None
+    return str(fists_preset) if fists_preset else DEFAULT_FISTS_OF_STONE_PRESET
+
+
+_TIER_CHAR_LEVELS: dict[str, int] = {"early": 75, "mid": 85, "late": 95, "chase": 98}
+
+
+def make_fists_of_stone(
+    tier: str = "late",
+    preset: str = "fists_triple_extra_onslaught_crit",
+    *,
+    slot: str = "Gloves1",
+    level: int | None = None,
+    use_rune_of_renown: bool | None = None,
+    is_ci: bool = False,
+) -> LiteralItem:
+    """PoE2 1.0 ``Fists of Stone`` transformed rare gloves (``Way of the Stonefist``, node ``39595``).
+
+    Verified against ``data/poe2db_1.0/Fists_of_Stone.txt``:
+    - Base: ``+3`` EV / ``+1`` ES per 2 player levels, Req Lv 1, ignores attribute requirements.
+    - Flat Added Damage prefix -> ``Attacks Gain X% of Damage as Extra [Element/Phys]``
+      (T5 13% Early, T3 17% Mid, T2 19% Late, T1 22% Chase).
+    - AS suffix -> ``(14..30)% chance to gain Onslaught for 4 seconds on Hit``.
+    - Crit Damage Bonus suffix -> ``+(0.9..2.0)% to Critical Hit Chance`` (flat base crit).
+    - ``+2 Melee Skills`` -> ``+1 Melee Skills + +(10..12)% to Quality of all Skills``
+      (``+1 Melee`` -> ``+(10..12)% to Quality of all Skills``).
+    - Life prefix -> ``(10..13)% less damage taken while on Low Life``.
+    - T1/T2 Res suffix -> ``+(2..3)% to Maximum Resistance + +(30..40)% Resistance``.
+    """
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    p = preset.strip().lower()
+    if p not in FISTS_OF_STONE_PRESETS:
+        raise ValueError(f"Unknown Fists of Stone preset {preset!r} (expected one of {FISTS_OF_STONE_PRESETS})")
+
+    lv = int(level if level is not None else _TIER_CHAR_LEVELS[t])
+    quality = 20
+    q_mult = 1.0 + quality / 100.0
+    base_ev = float((lv // 2) * 3) * q_mult
+    base_es = float((lv // 2) * 1) * q_mult
+
+    # Tier-appropriate mod rolls (avoid perfect mirror gear in Early/Mid)
+    extra_pct = {"early": 13.0, "mid": 17.0, "late": 19.0, "chase": 22.0}[t]
+    onslaught_pct = {"early": 14.0, "mid": 18.0, "late": 22.0, "chase": 28.0}[t]
+    flat_crit = {"early": 0.9, "mid": 1.2, "late": 1.5, "chase": 1.8}[t]
+    melee_lv = 1 if t in ("late", "chase") else 0
+    all_qual = {"early": 10.0, "mid": 10.0, "late": 11.0, "chase": 12.0}[t]
+    ll_dr_pct = {"early": 10.0, "mid": 11.0, "late": 12.0, "chase": 13.0}[t]
+    max_res = 3.0 if t in ("late", "chase") else 2.0
+    res_val = {"early": 28.0, "mid": 33.0, "late": 37.0, "chase": 39.0}[t]
+
+    glob: dict[str, float] = {"fists_of_stone": 1.0}
+    lines: list[str] = []
+
+    if p == "fists_triple_extra_onslaught_crit":
+        glob["extra_cold_all"] = extra_pct
+        glob["extra_fire_all"] = extra_pct
+        glob["extra_light_all"] = extra_pct
+        glob["fists_onslaught_chance"] = onslaught_pct
+        glob["flat_base_crit"] = flat_crit
+        glob["melee_gem_lv"] = float(melee_lv)
+        glob["fists_all_skill_qual"] = all_qual
+        lines.extend(
+            [
+                f"Attacks Gain {int(extra_pct)}% of Damage as Extra Cold Damage",
+                f"Attacks Gain {int(extra_pct)}% of Damage as Extra Fire Damage",
+                f"Attacks Gain {int(extra_pct)}% of Damage as Extra Lightning Damage",
+                f"{int(onslaught_pct)}% chance to gain Onslaught for 4 seconds on Hit",
+                f"+{flat_crit:.1f}% to Critical Hit Chance",
+                *(["+1 to Level of all Melee Skills"] if melee_lv else []),
+                f"+{int(all_qual)}% to Quality of all Skills",
+            ]
+        )
+        nm = "Stonefist Stormgrip"
+    elif p == "fists_extra_qual_res":
+        glob["extra_cold_all"] = extra_pct
+        glob["extra_light_all"] = extra_pct
+        glob["less_dmg_taken_low_life_pct"] = ll_dr_pct
+        glob["melee_gem_lv"] = float(melee_lv)
+        glob["fists_all_skill_qual"] = all_qual
+        glob["max_fire_res"] = max_res
+        glob["fire_res"] = res_val
+        glob["max_cold_res"] = max_res
+        glob["cold_res"] = res_val
+        lines.extend(
+            [
+                f"Attacks Gain {int(extra_pct)}% of Damage as Extra Cold Damage",
+                f"Attacks Gain {int(extra_pct)}% of Damage as Extra Lightning Damage",
+                f"{int(ll_dr_pct)}% less damage taken while on Low Life",
+                *(["+1 to Level of all Melee Skills"] if melee_lv else []),
+                f"+{int(all_qual)}% to Quality of all Skills",
+                f"+{int(max_res)}% to Maximum Fire Resistance",
+                f"+{int(res_val)}% to Fire Resistance",
+                f"+{int(max_res)}% to Maximum Cold Resistance",
+                f"+{int(res_val)}% to Cold Resistance",
+            ]
+        )
+        nm = "Stonefist Wardgrip"
+    else:  # fists_lowlife_dr_crit
+        glob["extra_phys_all"] = extra_pct
+        glob["extra_cold_all"] = extra_pct
+        glob["less_dmg_taken_low_life_pct"] = ll_dr_pct
+        glob["flat_base_crit"] = flat_crit
+        glob["fists_onslaught_chance"] = onslaught_pct
+        glob["max_light_res"] = max_res
+        glob["light_res"] = res_val
+        lines.extend(
+            [
+                f"Attacks Gain {int(extra_pct)}% of Damage as Extra Physical Damage",
+                f"Attacks Gain {int(extra_pct)}% of Damage as Extra Cold Damage",
+                f"{int(ll_dr_pct)}% less damage taken while on Low Life",
+                f"+{flat_crit:.1f}% to Critical Hit Chance",
+                f"{int(onslaught_pct)}% chance to gain Onslaught for 4 seconds on Hit",
+                f"+{int(max_res)}% to Maximum Lightning Resistance",
+                f"+{int(res_val)}% to Lightning Resistance",
+            ]
+        )
+        nm = "Stonefist Dreadgrip"
+
+    if use_rune_of_renown is True or (use_rune_of_renown is None and t != "early"):
+        aug_name = "Rune of Renown"
+        glob["inc_glory_gen"] = glob.get("inc_glory_gen", 0.0) + 50.0
+    elif is_ci:
+        aug_name = "Greater Iron Rune (EV/ES)" if t == "early" else "Perfect Iron Rune (EV/ES)"
+        pct = 0.18 if t == "early" else 0.20
+        base_ev += float((lv // 2) * 3) * pct * q_mult
+        base_es += float((lv // 2) * 1) * pct * q_mult
+    else:
+        aug_name = "Greater Body Rune" if t == "early" else "Perfect Body Rune"
+        glob["flat_life"] = glob.get("flat_life", 0.0) + (75.0 if t == "early" else 90.0)
+
+    return LiteralItem(
+        slot=slot,
+        rarity="Rare",
+        name=nm,
+        base_name="Fists of Stone",
+        ilvl={"early": 75, "mid": 81, "late": 82, "chase": 82}[t],
+        quality=quality,
+        augments=[aug_name],
+        unique_lines=lines,
+        computed_local={"evasion": round(base_ev, 1), "es": round(base_es, 1)},
+        computed_global=glob,
+        req_lv=1,
+        req_str=0,
+        req_dex=0,
+        req_int=0,
+        implicit_lines_override=(
+            "Has +3 to Evasion Rating per 2 player levels",
+            "Has +1 to maximum Energy Shield per 2 player levels",
+        ),
+        implicit_effects_override={},
+        notes=f"Transformed via Way of the Stonefist (39595), preset={p}, tier={t}.",
+    )
+
+
+def _add_tattoo_rune(item: LiteralItem, rune_name: str, *, count: int = 1) -> LiteralItem:
+    """Append ``count`` Runic Meridians (39552) tattooed rune sockets and their exact stats to ``item``."""
+    aug_def = im.AUGMENTS.get(rune_name)
+    if aug_def is None:
+        raise ValueError(f"Unknown Runic Meridians rune {rune_name!r}")
+    new_augs = [*item.augments, *([rune_name] * count)]
+    new_glob = dict(item.computed_global)
+    new_loc = dict(item.computed_local)
+    q_mult = 1.0 + float(item.quality) / 100.0
+    base_def = im.BASES.get(item.base_name)
+    for _ in range(count):
+        for k, v in aug_def.effects.items():
+            if k == "local_ev_pct":
+                if base_def is not None and base_def.base_evasion > 0:
+                    new_loc["evasion"] = round(
+                        new_loc.get("evasion", 0.0) + base_def.base_evasion * (v / 100.0) * q_mult, 1
+                    )
+            elif k == "local_es_pct":
+                if base_def is not None and base_def.base_es > 0:
+                    new_loc["es"] = round(new_loc.get("es", 0.0) + base_def.base_es * (v / 100.0) * q_mult, 1)
+            elif k == "local_ar_pct":
+                if base_def is not None and base_def.base_armour > 0:
+                    new_loc["armour"] = round(
+                        new_loc.get("armour", 0.0) + base_def.base_armour * (v / 100.0) * q_mult, 1
+                    )
+            else:
+                new_glob[k] = new_glob.get(k, 0.0) + float(v)
+    return dataclasses.replace(item, augments=new_augs, computed_local=new_loc, computed_global=new_glob)
+
+
+def _apply_glove_rune_of_renown(item: LiteralItem, *, tier: str, is_ci: bool, enable: bool) -> LiteralItem:
+    """Explicitly toggle ``Rune of Renown`` (+50% Glory generation) on ``Gloves1``."""
+    augs = list(item.augments)
+    has_renown = any("Rune of Renown" in a for a in augs)
+    if enable and not has_renown:
+        old_aug = augs[0] if augs else None
+        new_glob = dict(item.computed_global)
+        new_loc = dict(item.computed_local)
+        if old_aug and old_aug in im.AUGMENTS:
+            q_mult = 1.0 + float(item.quality) / 100.0
+            base_def = im.BASES.get(item.base_name)
+            for k, v in im.AUGMENTS[old_aug].effects.items():
+                if k == "local_ev_pct" and base_def is not None:
+                    new_loc["evasion"] = max(
+                        0.0, round(new_loc.get("evasion", 0.0) - base_def.base_evasion * (v / 100.0) * q_mult, 1)
+                    )
+                elif k == "local_es_pct" and base_def is not None:
+                    new_loc["es"] = max(0.0, round(new_loc.get("es", 0.0) - base_def.base_es * (v / 100.0) * q_mult, 1))
+                elif k not in ("local_ar_pct", "local_ev_pct", "local_es_pct"):
+                    new_glob[k] = new_glob.get(k, 0.0) - float(v)
+        new_glob["inc_glory_gen"] = new_glob.get("inc_glory_gen", 0.0) + 50.0
+        new_augs = ["Rune of Renown", *augs[1:]] if augs else ["Rune of Renown"]
+        return dataclasses.replace(item, augments=new_augs, computed_local=new_loc, computed_global=new_glob)
+    if (not enable) and has_renown:
+        repl = (
+            ("Greater Iron Rune (EV/ES)" if tier == "early" else "Perfect Iron Rune (EV/ES)")
+            if is_ci
+            else ("Greater Body Rune" if tier == "early" else "Perfect Body Rune")
+        )
+        new_glob = dict(item.computed_global)
+        new_glob["inc_glory_gen"] = new_glob.get("inc_glory_gen", 0.0) - 50.0
+        new_augs = [repl if "Rune of Renown" in a else a for a in augs]
+        updated = dataclasses.replace(item, augments=new_augs, computed_global=new_glob)
+        return _add_tattoo_rune(
+            dataclasses.replace(updated, augments=[a for a in augs if "Rune of Renown" not in a]), repl, count=1
+        )
+    return item
+
+
+def _apply_monk_loadout_overrides(
+    items: list[LiteralItem],
+    *,
+    tier: str,
+    is_ci: bool = False,
+    belt_cowards_legacy: bool = False,
+    fists_preset: str | None = None,
+    use_rune_of_renown: bool | None = None,
+    runic_meridians: bool = False,
+) -> list[LiteralItem]:
+    """Apply optional Monk open-ascendancy & unique overrides cleanly (no-op when all defaults are off)."""
+    if not (belt_cowards_legacy or fists_preset or use_rune_of_renown is not None or runic_meridians):
+        return items
+    t = tier.strip().lower()
+    out: list[LiteralItem] = []
+    for it in items:
+        cur = it
+        if cur.slot == "Belt1" and belt_cowards_legacy:
+            cur = make_cowards_legacy(t, slot="Belt1")
+        elif cur.slot == "Gloves1" and fists_preset:
+            cur = make_fists_of_stone(
+                t,
+                fists_preset,
+                slot="Gloves1",
+                use_rune_of_renown=use_rune_of_renown,
+                is_ci=is_ci,
+            )
+        elif cur.slot == "Gloves1" and use_rune_of_renown is not None:
+            cur = _apply_glove_rune_of_renown(cur, tier=t, is_ci=is_ci, enable=bool(use_rune_of_renown))
+        out.append(cur)
+
+    if runic_meridians:
+        # Runic Meridians (39552): +5 Rune-only tattooed sockets: 1 Helm, 2 Body, 1 Gloves, 1 Boots.
+        iron = "Greater Iron Rune (EV/ES)" if t == "early" else "Perfect Iron Rune (EV/ES)"
+        body_r = "Greater Body Rune" if t == "early" else "Perfect Body Rune"
+        boot_r = body_r if t == "early" else "Farrul's Rune of the Chase"
+        final: list[LiteralItem] = []
+        for it in out:
+            if it.slot == "Helm1":
+                final.append(_add_tattoo_rune(it, iron, count=1))
+            elif it.slot == "BodyArmour1":
+                final.append(_add_tattoo_rune(it, iron, count=2))
+            elif it.slot == "Gloves1":
+                has_ren = any("Rune of Renown" in a for a in it.augments)
+                gl_r = (iron if is_ci else body_r) if (has_ren or use_rune_of_renown is False) else "Rune of Renown"
+                final.append(_add_tattoo_rune(it, gl_r, count=1))
+            elif it.slot == "Boots1":
+                has_chase = any("Farrul's Rune of the Chase" in a for a in it.augments)
+                b_r = (iron if is_ci else body_r) if has_chase else boot_r
+                final.append(_add_tattoo_rune(it, b_r, count=1))
+            else:
+                final.append(it)
+        return final
+    return out
 
 
 _PREDECESSOR_VARIANT_FOR_SACRIFICE: dict[str, str] = {
@@ -383,12 +808,19 @@ def build_v7_dagger_loadout(
     weapon_base: str | None = None,
     gear_suffix_profile: str = "balanced",
     *,
+    oh_weapon_base: str | None = None,
+    is_ci: bool = False,
+    ring_polcirkeln: bool = False,
     amulet_mode: str | None = None,
     rune_profile: str = "default",
     mageblood_preset: str = "crit_res",
     use_weapon_set_2: bool | None = None,
     special_variant: str | None = None,
     special_variant_removed_affix_index: int | None = None,
+    belt_cowards_legacy: bool = False,
+    fists_preset: str | None = None,
+    use_rune_of_renown: bool | None = None,
+    runic_meridians: bool = False,
 ) -> list[LiteralItem]:
     """Build a PoE2 1.0 Invoker Dagger loadout across Early/Mid/Late/Chase with Sorrowshroud/Fidelio support."""
     t = tier.strip().lower()
@@ -409,11 +841,24 @@ def build_v7_dagger_loadout(
             ring2_nirvana=False,
             weapon_style=weapon_style,
             weapon_base=weapon_base,
+            oh_weapon_base=oh_weapon_base,
+            is_ci=is_ci,
             gear_suffix_profile=gear_suffix_profile,
             amulet_mode=amulet_mode,
             rune_profile=rune_profile,
             mageblood_preset=mageblood_preset,
             use_weapon_set_2=use_weapon_set_2,
+        )
+        if ring_polcirkeln:
+            early_items = [make_polcirkeln("early", slot="Ring2") if it.slot == "Ring2" else it for it in early_items]
+        early_items = _apply_monk_loadout_overrides(
+            early_items,
+            tier="early",
+            is_ci=is_ci,
+            belt_cowards_legacy=belt_cowards_legacy,
+            fists_preset=fists_preset,
+            use_rune_of_renown=use_rune_of_renown,
+            runic_meridians=runic_meridians,
         )
         if special_variant:
             return apply_invoker_special_variant_to_loadout(
@@ -435,6 +880,8 @@ def build_v7_dagger_loadout(
         ring2_nirvana=ring2_nirvana,
         weapon_style=weapon_style,
         weapon_base=weapon_base,
+        oh_weapon_base=oh_weapon_base,
+        is_ci=is_ci,
         gear_suffix_profile=gear_suffix_profile,
         amulet_mode=amulet_mode,
         rune_profile=rune_profile,
@@ -442,6 +889,17 @@ def build_v7_dagger_loadout(
         use_weapon_set_2=use_weapon_set_2,
     )
     if body_mode == "rare_garb" and helm_mode == "rare_tiara":
+        if ring_polcirkeln:
+            items = [make_polcirkeln(t, slot="Ring2") if it.slot == "Ring2" else it for it in items]
+        items = _apply_monk_loadout_overrides(
+            items,
+            tier=t,
+            is_ci=is_ci,
+            belt_cowards_legacy=belt_cowards_legacy,
+            fists_preset=fists_preset,
+            use_rune_of_renown=use_rune_of_renown,
+            runic_meridians=runic_meridians,
+        )
         if special_variant:
             return apply_invoker_special_variant_to_loadout(
                 items,
@@ -454,6 +912,7 @@ def build_v7_dagger_loadout(
             )
         return items
 
+    _, rings = dit.split_ring_profile(gear_suffix_profile)
     by_slot = {it.slot: it for it in items}
     if body_mode == "sorrowshroud":
         by_slot["BodyArmour1"] = make_sorrowshroud(t)
@@ -466,7 +925,7 @@ def build_v7_dagger_loadout(
         r_phys = ("Tempered", (13.0, 22.0)) if t == "mid" else ("Tempered", (14.0, 25.0))
         r_life = ("Rotund", (114.0,)) if t == "mid" else ("Rotund", (116.0,))
         r_mana = ("Mazarine", (138.0,)) if t == "mid" else ("Blue", (158.0,))
-        r_mreg = ("of Nirvana", (62.0,)) if t == "mid" else ("of Nirvana", (64.0,))
+        r_mreg = dit.ring_mana_suffix(t, rings == "double_leech")
         ch_val = 22.0 if t == "mid" else 23.0
         es_pct = 94.0 if t == "mid" else 96.0
         ev_es = 88.0 if t == "mid" else 90.0
@@ -539,12 +998,21 @@ def build_v7_dagger_loadout(
                 "Void Band",
                 "Amethyst Ring",
                 "Rings",
-                [r_phys, r_life, r_mana, r_mreg, ("of the Ice", (40.0,)), ("of Exile", (ch_val,))],
+                [
+                    r_phys,
+                    r_life,
+                    r_mana,
+                    dit.ring_mana_suffix(t, rings in ("leech", "double_leech")),
+                    ("of the Ice", (40.0,)),
+                    ("of Exile", (ch_val,)),
+                ],
                 [],
                 quality=0,
                 tier=t,
             )
         else:
+            if rings in ("leech", "double_leech"):
+                raise ValueError("Fidelio Ring 2 has no free mana suffix")
             # Sorrowshroud/RareGarb + Fidelio (0 res on helm) + Hinekora (0 res on amulet):
             # Belt (F+C+L), Boots (C+L+Ch), Gloves (+2 Melee + AS + Ch), Ring1 Prismatic (F+L+Nirvana), Ring2 Amethyst (F+C+Ch)
             # -> F=130, C=130, L=130, Ch=79+!
@@ -659,7 +1127,7 @@ def build_v7_dagger_loadout(
                     ("Flaring", (17.0, 29.0)),  # T1 (#1)
                     ("Rotund", (118.0,)),
                     ("Blue", (162.0,)),
-                    ("of Nirvana", (67.0,)),  # T1 (#2)
+                    dit.ring_mana_suffix(t, rings == "double_leech"),
                     ("of Magma", (40.0,)),
                     ("of the Ice", (40.0,)),
                 ],
@@ -676,7 +1144,7 @@ def build_v7_dagger_loadout(
                     ("Flaring", (17.0, 29.0)),  # T1 (#1)
                     ("Rotund", (118.0,)),
                     ("Blue", (162.0,)),
-                    ("of Nirvana", (67.0,)),  # T1 (#2)
+                    dit.ring_mana_suffix(t, rings in ("leech", "double_leech")),
                     ("of the Lightning", (40.0,)),
                     ("of Exile", (23.0,)),
                 ],
@@ -728,7 +1196,7 @@ def build_v7_dagger_loadout(
                     ("Flaring", (17.0, 29.0)),  # T1 (#1)
                     ("Rotund", (118.0,)),
                     ("Blue", (162.0,)),
-                    ("of Nirvana", (67.0,)),  # T1 (#2)
+                    dit.ring_mana_suffix(t, rings == "double_leech"),
                     ("of Magma", (40.0,)),
                     ("of the Ice", (40.0,)),
                 ],
@@ -745,7 +1213,7 @@ def build_v7_dagger_loadout(
                     ("Flaring", (17.0, 29.0)),  # T1 (#1)
                     ("Rotund", (118.0,)),
                     ("Blue", (162.0,)),
-                    ("of Nirvana", (67.0,)),  # T1 (#2)
+                    dit.ring_mana_suffix(t, rings in ("leech", "double_leech")),
                     ("of Magma", (40.0,)),
                     ("of the Lightning", (40.0,)),
                 ],
@@ -754,7 +1222,17 @@ def build_v7_dagger_loadout(
                 tier="chase",
             )
 
-    final_items = [by_slot[it.slot] for it in items]
+    if ring_polcirkeln:
+        by_slot["Ring2"] = make_polcirkeln(t, slot="Ring2")
+    final_items = _apply_monk_loadout_overrides(
+        [by_slot[it.slot] for it in items],
+        tier=t,
+        is_ci=is_ci,
+        belt_cowards_legacy=belt_cowards_legacy,
+        fists_preset=fists_preset,
+        use_rune_of_renown=use_rune_of_renown,
+        runic_meridians=runic_meridians,
+    )
     if special_variant:
         return apply_invoker_special_variant_to_loadout(
             final_items,

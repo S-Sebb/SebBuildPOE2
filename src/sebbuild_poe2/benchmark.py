@@ -55,7 +55,33 @@ def _refresh(job: tuple[str, str, dict, int | None]) -> tuple[dict, str]:
                 f"sa={best_cl.get('sa_supports')})"
             )
         passed, score = len(eligible), bench["winner_score"]
+        # Measure poor opener rolls separately from the expected-damage
+        # score. Require a damaging secondary effect even on failed freezes.
+        sensitivity = {}
+        profile = (record.get("freeze_profile") or {}).get("ambush") or {}
+        if (
+            record.get("herald_mode") == "ice"
+            and profile.get("cold_share") == 1.0
+            and record["offense"]["hit_pct"] == 100
+            and not record["offense"]["inev_crit"]
+            and "Ice Bite II" not in record["bon_supports"]
+        ):
+            # Reserve independent rolls for validation after ranking Ice routes.
+            from sebbuild_poe2.invoker.passive_search import ICE_SELECTION_TRIALS
+
+            rerun = inv._eval_endgame_record_on_tmap(
+                record, tier, record["travel_map"], ambush_trials=1000, ambush_trial_offset=ICE_SELECTION_TRIALS
+            )
+            if not rerun or abs(rerun["score"] - record["score"]) > 0.001:
+                raise ValueError(f"{tier} changed during the Ambush sensitivity replay")
+            sensitivity = rerun["freeze_profile"]["ambush_roll_sensitivity"]
+            for scenario, counts in sensitivity.items():
+                if scenario.startswith(("hp2_", "hp3_")) and (
+                    counts["grasp_or_ice_damage"] < counts["packs"] or counts["oom_events"]
+                ):
+                    raise ValueError(f"{tier} failed Grasp and Ice coverage in {scenario}: {counts}")
         record = {
+            "ambush_roll_sensitivity": sensitivity,
             "ladder_support_benchmark": bench,
             "clear_architecture_comparison": clear_comp,
             "whole_build_budget_audit": audit,

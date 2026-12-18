@@ -374,6 +374,7 @@ def test_causal_map_stance_blood_and_sand_earned_charges_zero_free_and_4_scenari
         use_bloodied_blade=True,
         use_smark=True,
         smark_supports=("Cooldown Recovery II",),
+        bb_supports=("Rapid Attacks II", "Open Wound", "Heft"),
         map_stance_mode="blood",
         map_charge_route="smark_rd",
     )
@@ -398,8 +399,15 @@ def test_causal_map_stance_blood_and_sand_earned_charges_zero_free_and_4_scenari
     assert r_bb_sm["clearing"]["clear_dps"] > r_1btn["clearing"]["clear_dps"] * 1.4
     assert r_bb_sm["clearing"]["map_scenarios"]["tough_rare"]["enhanced_spin_uptime_frac"] > 0.5
     assert r_bb_sm["clearing"]["clear_cyc_ms_pct"] <= r_bb_sm["clearing"]["pure_spin_cyc_ms_pct"]
-    # Eternal Mark + Perpetual Charge strictly improves boss Blood/Mark efficiency on lone boss!
-    assert r_bb_et["bossing"]["std_eff_dps_32m"] >= r_bb_sm["bossing"]["std_eff_dps_32m"]
+    # Perpetual_Charge.txt:45-46 saves 25% in expectation. Eternal_Mark.txt:54-66
+    # delays consumption, so total boss DPS need not rise on a faster tree.
+    for result, cost in ((r_bb_sm, 1.0), (r_bb_et, 0.75)):
+        scenarios = result["clearing"]["map_scenarios"]
+        rare = scenarios["tough_rare"]
+        assert scenarios["eternal_mark_active"] == (result is r_bb_et)
+        assert rare["stance_entries"] > 0
+        assert rare["charges_spent"] == cost * rare["stance_entries"]
+        assert rare["charges_earned"] >= rare["charges_spent"]
     assert (
         r_bb_et["clearing"]["map_scenarios"]["tough_rare"]["smark_casts"]
         <= r_bb_sm["clearing"]["map_scenarios"]["tough_rare"]["smark_casts"]
@@ -1037,14 +1045,20 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
     )
     assert e_no_em["offense"]["std"]["eff_dps_32m"] > e_with_em["offense"]["std"]["eff_dps_32m"]
 
-    # Isolate the guaranteed crit on the Mark-only route. The stronger hybrid
-    # now earns its first charge from Dash and skips the redundant Mark.
+    # Isolate the guaranteed crit on the Mark-only route. Early still needs
+    # a Mark after a partial Dash charge. Mid and Chase earn a full charge.
     routes = saved["mid"]["search_evidence"]["enhancement_route_comparison"]
     mark = routes["chosen_mark_only_sensitivity"]["map_scenarios"]["cold_start_pack1"]
     assert mark["smark_casts"] == 1 and mark["rd_casts"] == 0 and mark["charges_earned"] >= 1.0
     m_cold = saved["mid"]["clearing"]["map_scenarios"]["cold_start_pack1"]
+    e_cold = saved["early"]["clearing"]["map_scenarios"]["cold_start_pack1"]
+    assert e_cold["smark_casts"] == 1 and e_cold["rd_casts"] == 1
+    assert 1.0 < e_cold["charges_earned"] < 2.0 and e_cold["stance_entries"] == 1
     assert m_cold["smark_casts"] == 0 and m_cold["rd_casts"] == 1
     assert m_cold["charges_earned"] >= 1.0 and m_cold["stance_entries"] == 1
+    chase_cold = saved["chase"]["clearing"]["map_scenarios"]["cold_start_pack1"]
+    assert chase_cold["smark_casts"] == 0 and chase_cold["rd_casts"] == 1
+    assert chase_cold["charges_earned"] >= 1.0 and chase_cold["stance_entries"] == 1
     m_multi = saved["mid"]["clearing"]["map_scenarios"]["multi_pack_chain"]
     expected_p10 = round(
         (m_multi["stance_entries"] + m_multi["smark_casts"] + m_multi["bc_casts"] + m_multi["rd_casts"])
@@ -1065,7 +1079,13 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
     # 7. Isolate Mark consumption from Dash kills. A successful Dash can skip
     #    the Mark cast entirely, masking the second-crit requirement.
     for t_nm in ("early", "mid", "late", "chase"):
-        assert "Eternal Mark" not in (saved[t_nm].get("smark_supports") or ())
+        stage = saved[t_nm]
+        routes = stage["search_evidence"]["enhancement_route_comparison"]
+        linked = "Eternal Mark" in stage["searched_supports"]["Sniper's Mark"]
+        selected = routes["chosen_with_eternal_mark" if linked else "chosen_without_eternal_mark"]
+        assert selected["mark_only_pack"] == routes["chosen_mark_only_sensitivity"]["map_scenarios"]["multi_pack_chain"]
+        assert selected["mark_only_pack"]["rd_casts"] == 0
+        assert selected["enhancement_eligible"]
     c_erc = saved["chase"]["search_evidence"]["enhancement_route_comparison"]
     plain = c_erc["chosen_without_eternal_mark"]["mark_only_pack"]
     eternal = c_erc["chosen_with_eternal_mark"]["mark_only_pack"]
@@ -1099,11 +1119,61 @@ def test_mapping_rage_waits_for_hits_and_stops_accelerating_at_cap():
 
 
 def test_mapping_recovery_ignores_boss_set_life():
+    from sebbuild_poe2.maa_sword import builder as B
+
     late, replay, *_ = _load_late_fixture()
-    # Unbending is allocated on set II only. Removing it lowers boss life, never mapping recovery.
-    assert "1352" in late["weapon_set_2_nodes"]
-    trimmed = {key: [v for v in late[key] if v != "1352"] for key in ("alloc_nodes", "weapon_set_2_nodes")}
-    other, *_ = O._replay_tier("late", dict(late, **trimmed))
-    assert other["defenses"]["life"] < replay["defenses"]["life"]
+    tg = B.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=B.ASC_STAGES[8], roots=[B.DUELIST_ROOT])
+    alloc = set(late["alloc_nodes"])
+    # Trade a boss-only damage leaf for an adjacent Strength leaf. The
+    # mapping tree stays byte-identical even when all life nodes are shared.
+    candidates = set().union(*(tg.adj[n] for n in alloc)) - alloc - set(late["weapon_set_1_nodes"])
+    drop, add = next(
+        (drop, add)
+        for drop in late["weapon_set_2_nodes"]
+        if not O._is_life_or_defense_node(drop, tg.eff_nodes)
+        for add in sorted(candidates, key=int)
+        if tg.eff_nodes[add]["name"] == "Strength"
+        and O.verify_connected((alloc - {drop}) | {add}, B.DUELIST_ROOT, tg.adj)
+    )
+    changed = {key: [add if v == drop else v for v in late[key]] for key in ("alloc_nodes", "weapon_set_2_nodes")}
+    other, *_ = O._replay_tier("late", dict(late, **changed))
+    assert other["defenses"]["life"] > replay["defenses"]["life"]
     for key in ("clear_life", "clear_rec_s", "clear_cost_s"):
         assert other["clearing"][key] == replay["clearing"][key]
+
+
+def test_campaign_clear_and_boss_use_their_own_exported_passives():
+    from sebbuild_poe2.maa_sword import campaign_opt as co
+
+    saved = json.loads(_P.MAA_RESULTS_JSON.read_text())
+    distinct = False
+    for stage in range(2, 7):
+        row = saved["campaign_stages"]["acts"][f"act_{stage}"]
+        split = row.get("mapping_search")
+        if not split or not split["ws1"]:
+            continue
+        boss = row["alloc_nodes"]
+        clear = sorted((set(boss) - set(split["ws2"])) | set(split["ws1"]), key=int)
+        results = []
+        for ids in (boss, clear):
+            results.append(
+                co.evaluate_campaign_act(
+                    stage,
+                    ids,
+                    row["weapon_base"],
+                    row["gear_profile"],
+                    row["skill_setup"],
+                    row["asc_nodes"],
+                    travel_map_override=row["travel_allocs"],
+                    jewel_loadout=B.build_campaign_jewels(stage, ids),
+                    karui_lesson=saved["chase"]["karui_lesson"],
+                )
+            )
+        boss_only, clear_only = results
+        metrics = row["metrics"]
+        assert metrics["boss_dps"] == boss_only["boss_dps"]
+        assert metrics["clear_dps"] == clear_only["clear_dps"]
+        assert metrics["pack_timeline"] == clear_only["pack_timeline"]
+        assert metrics["stance_charge_detail"] == clear_only["stance_charge_detail"]
+        distinct |= boss_only["clear_dps"] != clear_only["clear_dps"]
+    assert distinct

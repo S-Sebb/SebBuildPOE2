@@ -324,6 +324,8 @@ BASES: dict[str, BaseItemDef] = {
     "Vaal Mitts": BaseItemDef("Vaal Mitts", "Gloves", 75, req_str=94, base_armour=179.0),
     "Moulded Mitts": BaseItemDef("Moulded Mitts", "Gloves", 33, req_str=42, base_armour=89.0),
     "Sectioned Bracers": BaseItemDef("Sectioned Bracers", "Gloves", 28, req_dex=36, base_evasion=68.0),
+    # PoE2DB 1.0 Gloves.txt:2333-2345. War Wraps also beat the level 70 and 75 bases.
+    "War Wraps": BaseItemDef("War Wraps", "Gloves", 65, req_dex=44, req_int=44, base_evasion=94.0, base_es=29.0),
     "Secured Wraps": BaseItemDef(
         "Secured Wraps", "Gloves", 80, req_dex=55, req_int=55, base_evasion=94.0, base_es=29.0
     ),
@@ -336,6 +338,10 @@ BASES: dict[str, BaseItemDef] = {
     "Stone Greaves": BaseItemDef("Stone Greaves", "Boots", 33, req_str=45, base_armour=132.5),
     "Cinched Boots": BaseItemDef("Cinched Boots", "Boots", 65, req_dex=86, base_evasion=222.0),
     "Hunting Shoes": BaseItemDef("Hunting Shoes", "Boots", 33, req_dex=26, req_int=26, base_evasion=65.0, base_es=22.0),
+    # PoE2DB 1.0 Boots.txt:1712-1724.
+    "Quickslip Shoes": BaseItemDef(
+        "Quickslip Shoes", "Boots", 75, req_dex=56, req_int=56, base_evasion=134.0, base_es=41.0
+    ),
     "Daggerfoot Shoes": BaseItemDef(
         "Daggerfoot Shoes", "Boots", 80, req_dex=59, req_int=59, base_evasion=140.0, base_es=43.0
     ),

@@ -143,6 +143,9 @@ class StageTreeSnapshot:
     disconnected_nodes: frozenset[str] = frozenset()
     max_passives_override: int | None = None
     bonus_asc_passives: int | None = None
+    asc_nodes: frozenset[str] | None = None
+    ws1_nodes: frozenset[str] | None = None
+    ws2_nodes: frozenset[str] | None = None
 
 
 def _canon_transition_key(name: str) -> str:
@@ -220,7 +223,18 @@ def validate_stage_progression(
         trans = m.stage_transition_name(prev_snap.stage, cur_snap.stage)
         trans_l = _canon_transition_key(trans).lower()
         try:
-            report = m.measure_stage_respec(prev_reg, cur_reg, prev_snap.travel_attrs, cur_snap.travel_attrs)
+            report = m.measure_stage_respec(
+                prev_reg,
+                cur_reg,
+                prev_snap.travel_attrs,
+                cur_snap.travel_attrs,
+                prev_asc_nodes=prev_snap.asc_nodes,
+                next_asc_nodes=cur_snap.asc_nodes,
+                prev_ws1_nodes=prev_snap.ws1_nodes,
+                prev_ws2_nodes=prev_snap.ws2_nodes,
+                next_ws1_nodes=cur_snap.ws1_nodes,
+                next_ws2_nodes=cur_snap.ws2_nodes,
+            )
         except ValueError as exc:
             errors.append(f"{trans}: {exc}")
             continue
@@ -1091,6 +1105,8 @@ def validate_jewel_loadout_publication(
     build_dump_stats: Iterable[str] = (),
     meta_notables: Iterable[str] = je.DEFAULT_META_NOTABLES,
     good_notables: Iterable[str] = (),
+    enforce_obtainability: bool = True,
+    market_evidence: je.JewelMarketEvidence | None = None,
 ) -> list[str]:
     """Unified publication validator: `jewel_engine.validate_jewel_loadout` + `roll_policy` + notable deduplication.
 
@@ -1117,6 +1133,8 @@ def validate_jewel_loadout_publication(
         build_dump_stats=build_dump_stats,
         meta_notables=meta_notables,
         good_notables=good_notables,
+        enforce_obtainability=enforce_obtainability,
+        market_evidence=market_evidence,
     )
     errors: list[str] = list(loadout.errors)
 

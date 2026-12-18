@@ -30,6 +30,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Literal
 
 # ===========================================================================
@@ -141,6 +142,9 @@ class RespecReport:
     removed_nodes: frozenset[str]
     added_nodes: frozenset[str]
     travel_flips: frozenset[str]
+    asc_removed_nodes: frozenset[str] = frozenset()
+    ws_transfer_nodes: frozenset[str] = frozenset()
+    ws_swap_nodes: frozenset[str] = frozenset()
 
     @property
     def removed_count(self) -> int:
@@ -151,9 +155,36 @@ class RespecReport:
         return len(self.travel_flips)
 
     @property
+    def asc_removed_count(self) -> int:
+        return len(self.asc_removed_nodes)
+
+    @property
+    def ws_transfer_count(self) -> int:
+        return len(self.ws_transfer_nodes)
+
+    @property
+    def ws_swap_count(self) -> int:
+        return len(self.ws_swap_nodes)
+
+    @property
+    def combined_changed_nodes(self) -> frozenset[str]:
+        """Deduplicated union of regular removals, ascendancy removals, travel flips, WS transfers, and WS1↔WS2 swaps."""
+        return (
+            self.removed_nodes
+            | self.asc_removed_nodes
+            | self.travel_flips
+            | self.ws_transfer_nodes
+            | self.ws_swap_nodes
+        )
+
+    @property
+    def combined_changed_nodes_count(self) -> int:
+        return len(self.combined_changed_nodes)
+
+    @property
     def respec_points(self) -> int:
-        """PoE2 respec charge: each removed node = 1, each retained travel-node attribute flip = 1."""
-        return self.removed_count + self.travel_flip_count
+        """PoE2 respec charge: deduplicated count across removals, ascendancy removals, travel flips, and WS transfers."""
+        return self.combined_changed_nodes_count
 
 
 def measure_stage_respec(
@@ -161,17 +192,63 @@ def measure_stage_respec(
     next_nodes: Iterable[str | int],
     prev_travel: Mapping[str | int, str] | None = None,
     next_travel: Mapping[str | int, str] | None = None,
+    *,
+    prev_asc_nodes: Iterable[str | int] | None = None,
+    next_asc_nodes: Iterable[str | int] | None = None,
+    prev_ws1_nodes: Iterable[str | int] | None = None,
+    prev_ws2_nodes: Iterable[str | int] | None = None,
+    next_ws1_nodes: Iterable[str | int] | None = None,
+    next_ws2_nodes: Iterable[str | int] | None = None,
 ) -> RespecReport:
     """Measure node removals + travel-attribute flips on nodes allocated in BOTH stages.
 
     `prev_travel` / `next_travel` map travel (attribute) node IDs to the chosen attribute (`"str"`/`"dex"`/`"int"`).
-    Newly allocated nodes are free; only removals and flips on retained nodes cost respec points.
+    Optional `*_asc_nodes` and `*_ws1_nodes`/`*_ws2_nodes` extend the report to ascendancy removals and retained
+    shared ↔ weapon-set transfers without double-counting any node that changed in multiple ways.
+    Newly allocated nodes are free; only removals, flips, and WS transfers on retained nodes cost respec points.
     """
     prev = {str(n) for n in prev_nodes}
     nxt = {str(n) for n in next_nodes}
     pt = {str(k): str(v).lower() for k, v in (prev_travel or {}).items()}
     nt = {str(k): str(v).lower() for k, v in (next_travel or {}).items()}
-    kept = prev & nxt
+
+    ws_transfers_set: set[str] = set()
+    ws_swaps_set: set[str] = set()
+    has_prev_ws = prev_ws1_nodes is not None or prev_ws2_nodes is not None
+    has_next_ws = next_ws1_nodes is not None or next_ws2_nodes is not None
+    if has_prev_ws and has_next_ws:
+        p_ws1 = {str(n) for n in (prev_ws1_nodes or ())}
+        p_ws2 = {str(n) for n in (prev_ws2_nodes or ())}
+        n_ws1 = {str(n) for n in (next_ws1_nodes or ())}
+        n_ws2 = {str(n) for n in (next_ws2_nodes or ())}
+        prev_all = prev | p_ws1 | p_ws2
+        nxt_all = nxt | n_ws1 | n_ws2
+        p_shared = prev - p_ws1 - p_ws2
+        n_shared = nxt - n_ws1 - n_ws2
+        kept = prev_all & nxt_all
+
+        def _ws_bucket(nid: str, sh: set[str], w1: set[str], w2: set[str]) -> str:
+            if nid in w1:
+                return "ws1"
+            if nid in w2:
+                return "ws2"
+            if nid in sh:
+                return "shared"
+            return "none"
+
+        for nid in kept:
+            b0 = _ws_bucket(nid, p_shared, p_ws1, p_ws2)
+            b1 = _ws_bucket(nid, n_shared, n_ws1, n_ws2)
+            if b0 != b1:
+                if {b0, b1} == {"ws1", "ws2"}:
+                    ws_swaps_set.add(nid)
+                else:
+                    ws_transfers_set.add(nid)
+    else:
+        prev_all = prev
+        nxt_all = nxt
+        kept = prev & nxt
+
     if prev_travel is not None and next_travel is not None:
         missing_next = sorted(n for n in kept if n in pt and n not in nt)
         missing_prev = sorted(n for n in kept if n in nt and n not in pt)
@@ -180,7 +257,21 @@ def measure_stage_respec(
         if missing_prev:
             raise ValueError(f"Retained travel nodes missing from prev_travel: {missing_prev}")
     flips = frozenset(n for n in kept if n in pt and n in nt and pt[n] != nt[n])
-    return RespecReport(removed_nodes=frozenset(prev - nxt), added_nodes=frozenset(nxt - prev), travel_flips=flips)
+
+    asc_removed: frozenset[str] = frozenset()
+    if prev_asc_nodes is not None or next_asc_nodes is not None:
+        p_asc = {str(n) for n in (prev_asc_nodes or ())}
+        n_asc = {str(n) for n in (next_asc_nodes or ())}
+        asc_removed = frozenset(p_asc - n_asc)
+
+    return RespecReport(
+        removed_nodes=frozenset(prev_all - nxt_all),
+        added_nodes=frozenset(nxt_all - prev_all),
+        travel_flips=flips,
+        asc_removed_nodes=asc_removed,
+        ws_transfer_nodes=frozenset(ws_transfers_set),
+        ws_swap_nodes=frozenset(ws_swaps_set),
+    )
 
 
 class StageRespecError(ValueError):
@@ -194,9 +285,17 @@ def assert_stage_respec_legal(transition_name: str, report: RespecReport) -> Non
     if limit is None:
         return
     if report.respec_points > limit:
+        extras: list[str] = []
+        if report.asc_removed_count:
+            extras.append(f"{report.asc_removed_count} ascendancy removed")
+        if report.ws_transfer_count:
+            extras.append(f"{report.ws_transfer_count} WS transfers")
+        if report.ws_swap_count:
+            extras.append(f"{report.ws_swap_count} WS swaps")
+        detail = f" + {' + '.join(extras)}" if extras else ""
         raise StageRespecError(
             f"{key}: {report.respec_points} respec points ({report.removed_count} removed nodes + "
-            f"{report.travel_flip_count} travel flips) exceeds limit {limit}"
+            f"{report.travel_flip_count} travel flips{detail}) exceeds limit {limit}"
         )
 
 
@@ -1285,6 +1384,25 @@ def ignite_chance_from_flammability(
     return (
         max(0.0, min(1.0, hit_flammability + other)),
         max(0.0, min(1.0, crit_flammability + other)),
+    )
+
+
+def ignite_damage_over_interval(ignites: Iterable[tuple[float, float]], start: float, end: float) -> float:
+    """Integrate the strongest active Ignite over [start, end].
+
+    Each pair is (application time, effective fire damage used as the Ignite base).
+    Keywords.txt:287-336,1839-1840 gives 20%/s for five seconds, strongest Debuff only.
+    Herald_of_Ash.txt:51-63,216-217 supplies an unscalable overkill-based fire amount.
+    """
+    if end <= start:
+        return 0.0
+    spans = [(max(start, t), min(end, t + 5.0), base) for t, base in ignites if t < end and t + 5.0 > start]
+    if not spans:
+        return 0.0
+    times = sorted({t for a, b, _ in spans for t in (a, b)})
+    return 0.20 * sum(
+        (right - left) * max((base for a, b, base in spans if a <= left < b), default=0.0)
+        for left, right in pairwise(times)
     )
 
 

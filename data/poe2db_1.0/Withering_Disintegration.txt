@@ -1,0 +1,26 @@
+Withering Disintegration - PoE2DB, Path of Exile Wiki us 
+Update cookie preferences 
+Version history /1 
+WitheringDisintegration Ref /0 
+Withering Disintegration 
+Withered you inflict also increases Chaos Hit Damage Taken 
+You deal no Damage over Time 
+Chaos will unmake the world, piece by piece. 
+ID 
+passive_keystone_withering_disintegration 
+Icon 
+PassiveSkillsHash 
+59451 
+Tags 
+isKeystone: true isUsed: true 
+Version history /1 
+ | Version | Changes 
+ | 1.0.0 | 
+- Added a new Keystone Passive Skill to the north-east of the Witch/Sorceress starting location: Withering Disintegration. This grants Withered you inflict also increased Chaos Hit Damage Taken, and You deal no Damage over Time. 
+- *(NEW)* The Dance with Death Keystone Passive Skill has been removed. Existing items with this Keystone stat will have Withering Disintegration instead. 
+WitheringDisintegration Ref /0 
+Withering Disintegration 
+Withered you inflict also increases Chaos Hit Damage Taken. 
+You deal no Damage over Time. 
+Edit 
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted. 

@@ -1037,14 +1037,16 @@ def inspect_item_special_state(item: im.LiteralItem) -> ItemSpecialState:
         spec = get_vaal_cultivation_specs().get(item.name)
         if spec is not None:
             native_unique_tmpls = (*spec.base_explicits, *spec.cultivated_mod_pool)
+        else:
+            native_unique_tmpls = NON_VAAL_UNIQUE_BASE_EXPLICITS.get(item.name, ())
 
     enchants: list[str] = []
     for ln in norm_lines:
         if ln.lower() in ("corrupted", "sanctified"):
             continue
         if item.rarity == "Unique" and native_unique_tmpls:
-            nat_m, _ = match_mod_line_to_templates(ln, native_unique_tmpls, item_name=item.name)
-            if nat_m is not None:
+            nat_m, nat_errs = match_mod_line_to_templates(ln, native_unique_tmpls, item_name=item.name)
+            if nat_m is not None and not nat_errs:
                 continue
         if all_enchant_pool:
             em, _ = match_mod_line_to_templates(ln, all_enchant_pool, item_name=item.name)

@@ -99,6 +99,7 @@ def test_early_kamasan_tiara_and_all_10_stages_zero_self_equip_gaps():
             anoint_name=cfg.get("amulet_anoint", "Celestial Concoction"),
             weapon_style=kw["weapon_style"],
             weapon_base=kw["weapon_base"],
+            oh_weapon_base=kw.get("oh_weapon_base"),
             gear_suffix_profile=kw["gear_suffix_profile"],
             rune_profile=kw["rune_profile"],
             mageblood_preset=kw["mageblood_preset"],

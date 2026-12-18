@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
+from functools import lru_cache
+from itertools import combinations
 
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import mechanics as mech
@@ -524,6 +526,14 @@ class MaaGearSpec:
     ring2_mode: str = "rare"  # "rare" | "bereks_grip"
     sustain_mode: str = "blood_magic"  # "blood_magic" | "mana"
     need_cm_ele_buffer: bool = False  # True -> keep +10% Ele Res headroom for Controlled Metamorphosis
+    giants_blood: bool = (
+        False  # True -> Giant's Blood (32349): wield 2H swords in one hand (3x attr req, half Str Life)
+    )
+    offhand_mode: str = (
+        "none"  # "none" | "same_2h" | "rare_2h" | "agnar" | "sable_edge" | "oro" | "rare_shield" | "redblade_banner"
+    )
+    offhand_sword_base: str = ""  # Optional override for offhand 2H sword base (empty -> sword_base or "Greatsword")
+    use_laviangas: bool = False  # True -> equip Lavianga's Spirits on Mana builds (counts as constant Mana Flask use)
     special_variants: tuple[dict, ...] = ()  # Drop-in hook for `core.special_variants`
 
     def to_dict(self) -> dict:
@@ -722,15 +732,235 @@ def make_mageblood_variant(preset: str) -> v2.LiteralItem:
     return _im.make_mageblood("chase", preset="speed_res")
 
 
-def make_2h_sword_for_spec(tier: str, base_name: str, suffix_preset: str, rune_preset: str) -> v2.LiteralItem:
-    """Build a PoE2DB-validated, `core.roll_policy`-compliant 2H Sword for any verified base, suffix pair & rune pair."""
+@lru_cache(maxsize=4)
+def physical_sword_crafts(tier: str) -> dict[str, tuple]:
+    """Allocate the scarce high-tier affixes across all six slots on a physical sword.
+
+    Names and roll ranges come from mods_json/Two_Hand_Swords.json. Each
+    entry uses the same representative roll across all bases and rune pairs.
+    """
+    i = ("early", "mid", "late", "chase").index(tier)
+    # The prefix families are local physical, added physical and hybrid accuracy.
+    ordinary = (
+        (("Cruel", (142,)), ("Razor-sharp", (24, 40)), ("Conqueror's", (58, 132))),
+        (("Tyrannical", (160,)), ("Tempered", (33, 56)), ("Emperor's", (68, 158))),
+        (("Tyrannical", (164,)), ("Tempered", (36, 60)), ("Emperor's", (71, 166))),
+        (("Tyrannical", (166,)), ("Tempered", (39, 65)), ("Emperor's", (73, 170))),
+    )[i]
+    premium = (
+        (("Tyrannical", (161,)), ("Tempered", (33, 56)), ("Emperor's", (69, 161))),
+        (("Merciless", (174,)), ("Flaring", (41, 70)), ("Dictator's", (77, 185))),
+        (("Merciless", (175,)), ("Flaring", (42, 72)), ("Dictator's", (77, 188))),
+        (("Merciless", (175,)), ("Flaring", (47, 79)), ("Dictator's", (78, 192))),
+    )[i]
+    suffixes = (
+        (
+            (("of Conflict", ()), ("of Battle", ())),
+            (("of Fame", (21,)), ("of Infamy", (24,))),
+            (("of Calamity", (42,)), ("of Ruin", (51,))),
+            (("of Fury", (18,)), ("of Ferocity", (21,))),
+            (None, ("of Raging", (10,))),
+        )
+        if not i
+        else (
+            (("of Battle", ()), ("of War", ())),
+            (("of Infamy", (24 if i < 3 else 25,)), ("of Celebration", (27,))),
+            (("of Ruin", ((51, 53, 54)[i - 1],)), ("of Unmaking", (61 + i,))),
+            (("of Ferocity", (21 if i == 1 else 22,)), ("of Destruction", (24,))),
+            (("of Raging", (10 if i == 1 else 11,)), ("of Berserking", (15 if i < 3 else 16,))),
+        )
+    )
+    quota = rp.RARE_MAX_T1[tier] if i else rp.RARE_MAX_T2[tier]
+    crafts = {}
+    for suffix_group in combinations(suffixes, 3):
+        for promoted in combinations(range(6), quota):
+            pairs = (*zip(ordinary, premium, strict=True), *suffix_group)
+            mods = tuple(pair[index in promoted] for index, pair in enumerate(pairs))
+            if None not in mods:
+                key = "craft_" + "_".join(mod[0].removeprefix("of ").lower() for mod in mods)
+                crafts[key] = mods
+    return crafts
+
+
+def _dedupe_weapon_augments(
+    augs: list[str],
+    tier: str,
+    used_limited: set[str] | frozenset[str],
+) -> list[str]:
+    """Replace any `Limited to: 1` augment already socketed in the main-hand weapon with an Iron Rune."""
+    fallback = "Greater Iron Rune (Weapon)" if tier in ("early", "mid") else "Perfect Iron Rune (Weapon)"
+    out: list[str] = []
+    for ak in augs:
+        aname = v2.AUGMENTS[ak].name if ak in v2.AUGMENTS else ak
+        if (ak in v2.LIMITED_1_AUGMENTS or aname in v2.LIMITED_1_AUGMENTS) and (
+            ak in used_limited or aname in used_limited
+        ):
+            out.append(fallback)
+        else:
+            out.append(ak)
+    return out
+
+
+def make_sable_edge(
+    tier: str,
+    *,
+    slot: str = "Weapon2",
+    used_limited: set[str] | frozenset[str] = frozenset(),
+) -> v2.LiteralItem:
+    """PoE2 1.0.0c `Sable Edge` (`Covetous Blade`, Lv65, Overleech + +2..3 Melee; `Two_Hand_Swords.txt`)."""
     t = tier.strip().lower()
-    if t == "early":
+    phys_pct = {"early": 285, "mid": 295, "late": 310, "chase": 325}[t]
+    melee_lv = 2 if t in ("early", "mid") else 3
+    str_dex = {"early": 23, "mid": 24, "late": 25, "chase": 27}[t]
+    leech = {"early": 16, "mid": 17, "late": 17, "chase": 18}[t]
+    errs = rp.validate_unique_rolls(
+        "Sable Edge",
+        (
+            rp.UniqueRoll("inc_phys", float(phys_pct), 250.0, 350.0),
+            rp.UniqueRoll("melee_gem_lv", float(melee_lv), 2.0, 3.0),
+            rp.UniqueRoll("str_and_dex", float(str_dex), 20.0, 30.0),
+            rp.UniqueRoll("implicit_phys_leech", float(leech), 15.0, 20.0),
+        ),
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    iron = "Greater Iron Rune (Weapon)" if t in ("early", "mid") else "Perfect Iron Rune (Weapon)"
+    augs = _dedupe_weapon_augments([iron, iron], t, used_limited)
+    it = v2.build_unique(
+        slot,
+        "Sable Edge",
+        "Covetous Blade",
+        75 if t != "chase" else 82,
+        [
+            "Grants Skill: Level 15 Feasting Blade",
+            f"{phys_pct}% increased Physical Damage",
+            f"+{melee_lv} to Level of all Melee Skills",
+            f"+{str_dex} to Strength and Dexterity",
+            "Bleeding you inflict deals damage 100% faster",
+            "25% increased Attack Speed while Leeching",
+            "Life Leech effects are not removed when Unreserved Life is Filled",
+        ],
+        augments=augs,
+        quality=20,
+        implicit_override=[f"Leeches {leech}% of Physical Damage as Life"],
+        implicit_effects_override={"phys_life_leech": float(leech)},
+    )
+    it.computed_global["as_while_leeching"] = 25.0
+    it.computed_global["overleech"] = 1.0
+    return it
+
+
+def make_redblade_banner(tier: str, *, slot: str = "Offhand2") -> v2.LiteralItem:
+    """PoE2 1.0.0c `Redblade Banner` (`Heraldric Tower Shield`; live `poe2db.tw/us/Redblade_Banner`: 20-30% block, 80-120% AR)."""
+    t = tier.strip().lower()
+    blk_pct = {"early": 23, "mid": 24, "late": 25, "chase": 27}[t]
+    ar_pct = {"early": 95, "mid": 100, "late": 105, "chase": 110}[t]
+    str_val = {"early": 23, "mid": 24, "late": 25, "chase": 27}[t]
+    stun_val = {"early": 120, "mid": 125, "late": 130, "chase": 135}[t]
+    errs = rp.validate_unique_rolls(
+        "Redblade Banner",
+        (
+            rp.UniqueRoll("inc_block", float(blk_pct), 20.0, 30.0),
+            rp.UniqueRoll("inc_armour", float(ar_pct), 80.0, 120.0),
+            rp.UniqueRoll("str", float(str_val), 20.0, 30.0),
+            rp.UniqueRoll("stun_threshold", float(stun_val), 100.0, 150.0),
+        ),
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    aug = "Greater Body Rune" if t in ("early", "mid") else "Perfect Iron Rune (Armour)"
+    it = v2.build_unique(
+        slot,
+        "Redblade Banner",
+        "Heraldric Tower Shield",
+        75 if t != "chase" else 82,
+        [
+            "Grants Skill: Raise Shield",
+            f"{blk_pct}% increased Block chance",
+            f"{ar_pct}% increased Armour",
+            f"+{str_val} to Strength",
+            f"+{stun_val} to Stun Threshold",
+            "Enemies in your Presence have double Power",
+            "Gain Redblade Ferocity for 8 seconds when your Warcry counts at least 20 Power",
+        ],
+        augments=[aug],
+        quality=20,
+    )
+    it.computed_local["block"] = round(26.0 * (1.0 + blk_pct / 100.0), 1)
+    it.computed_global["double_enemy_power"] = 1.0
+    return it
+
+
+def make_rare_tower_shield(tier: str, *, slot: str = "Offhand2") -> v2.LiteralItem:
+    """Conservative PoE2 1.0 `Blacksteel Tower Shield` for `Giant's Blood` `2H + Shield` setups."""
+    t = tier.strip().lower()
+    life = {"early": 100, "mid": 120, "late": 135, "chase": 150}[t]
+    ar_pct = {"early": 70, "mid": 85, "late": 95, "chase": 105}[t]
+    res = {"early": 25, "mid": 30, "late": 34, "chase": 38}[t]
+    aug = "Greater Body Rune" if t in ("early", "mid") else "Perfect Body Rune"
+    return v2.finalize_item(
+        v2.LiteralItem(
+            slot=slot,
+            rarity="Rare",
+            name="Bastion Bulwark",
+            base_name="Blacksteel Tower Shield",
+            ilvl=75 if t != "chase" else 82,
+            quality=20,
+            unique_lines=[
+                f"+{life} to maximum Life",
+                f"{ar_pct}% increased Armour",
+                f"+{res}% to Fire Resistance",
+                f"+{res}% to Cold Resistance",
+            ],
+            augments=[aug],
+            notes="Conservative Giant's Blood 2H+Shield rare Blacksteel Tower Shield (26% base block).",
+        )
+    )
+
+
+def make_2h_sword_for_spec(
+    tier: str,
+    base_name: str,
+    suffix_preset: str,
+    rune_preset: str,
+    *,
+    slot: str = "Weapon2",
+    used_limited_augments: set[str] | frozenset[str] = frozenset(),
+) -> v2.LiteralItem:
+    """Build a PoE2DB-validated, `core.roll_policy`-compliant 2H Sword (rare or unique) for any verified base."""
+    t = tier.strip().lower()
+    char_lv = mech.TIER_LEVELS[t.capitalize()]
+    if base_name in v2.UNOBTAINABLE_UNIQUES:
+        raise ValueError(f"{base_name!r} is unobtainable (no market price and no verified drop source).")
+    if base_name == "Agnar":
+        it = v3it.make_agnar(t, char_lv, slot=slot)
+        deduped = _dedupe_weapon_augments(list(it.augments or ()), t, used_limited_augments)
+        if deduped != list(it.augments or ()):
+            it = v3it.make_agnar(t, char_lv, slot=slot, augments=deduped)
+        return it
+    if base_name == "Sable Edge":
+        return make_sable_edge(t, slot=slot, used_limited=used_limited_augments)
+    if base_name == "Oro's Sacrifice":
+        return v3it.make_oros_sacrifice(t, slot=slot, augments=[])
+    if suffix_preset.startswith("craft_"):
+        craft = physical_sword_crafts(t)[suffix_preset]
+        prefixes, s_melee, s_pair = craft[:3], craft[3], craft[4:]
+    elif t == "early":
         # Early: 0 T1, <=1 T2 (Tyrannical T2 or Tempered T2 -> use Cruel T3 + Razor-sharp T3 + Conqueror's T3 + of Battle T2!)
         prefixes = [("Cruel", (142.0,)), ("Razor-sharp", (24.0, 40.0)), ("Conqueror's", (58.0, 132.0))]
         s_melee = ("of Battle", ())  # T2 (+4 Melee Skills) -> consumes the 1 allowed T2!
         # Remaining suffixes MUST be T3+ in Early!
-        if "infamy" in suffix_preset or "as" in suffix_preset:
+        # Two_Hand_Swords.json: Fame, Calamity and Fury are distinct T3
+        # families. Match whole presets ("as" also occurs in "disaster").
+        if suffix_preset == "fame_calamity":
+            s_pair = [("of Fame", (21.0,)), ("of Calamity", (42.0,))]
+        elif suffix_preset == "fame_fury":
+            s_pair = [("of Fame", (21.0,)), ("of Fury", (18.0,))]
+        elif suffix_preset == "calamity_fury":
+            s_pair = [("of Calamity", (42.0,)), ("of Fury", (18.0,))]
+        elif "infamy" in suffix_preset.split("_") or "as" in suffix_preset.split("_"):
             s_pair = [("of Mastery", (13.0,)), ("of Fury", (18.0,))]  # T6 AS + T3 CDB
         else:
             s_pair = [("of Disaster", (34.0,)), ("of Mastery", (13.0,))]  # T4 Crit + T6 AS
@@ -800,9 +1030,10 @@ def make_2h_sword_for_spec(tier: str, base_name: str, suffix_preset: str, rune_p
         "late": f"Sovereign {base_name}",
         "chase": f"Cataclysm {base_name}",
     }[t]
+    augs = _dedupe_weapon_augments(augs, t, used_limited_augments)
     return v2.build_rare(
-        "Weapon2",
-        tag_name,
+        slot,
+        tag_name if slot == "Weapon2" else f"{tag_name} (Offhand)",
         base_name,
         "Two_Hand_Swords",
         [*prefixes, s_melee, *s_pair],
@@ -824,8 +1055,44 @@ def build_maa_architecture_items(
     items = list(build_maa_tier_items(t, use_cloak=use_cloak, use_soul_tether=(spec.belt_mode == "soul_tether")))
     by_slot = {it.slot: it for it in items if not it.slot.startswith("Jewel")}
 
-    # 1. Weapon2 (2H Sword base, suffixes, runes)
+    # 1. Weapon2 (2H Sword base, suffixes, runes) & optional Offhand2 (Giant's Blood Dual 2H / 2H + Shield)
     by_slot["Weapon2"] = make_2h_sword_for_spec(t, spec.sword_base, spec.sword_suffixes, spec.weapon_runes)
+    by_slot.pop("Offhand2", None)
+    if spec.giants_blood and spec.offhand_mode and spec.offhand_mode != "none":
+        mh_limited: set[str] = set()
+        for ak in by_slot["Weapon2"].augments or ():
+            aname = v2.AUGMENTS[ak].name if ak in v2.AUGMENTS else ak
+            if ak in v2.LIMITED_1_AUGMENTS or aname in v2.LIMITED_1_AUGMENTS:
+                mh_limited.add(ak)
+                mh_limited.add(aname)
+        om = spec.offhand_mode.strip().lower()
+        if om == "redblade_banner":
+            by_slot["Offhand2"] = make_redblade_banner(t, slot="Offhand2")
+        elif om == "rare_shield":
+            by_slot["Offhand2"] = make_rare_tower_shield(t, slot="Offhand2")
+        else:
+            oh_base = spec.offhand_sword_base.strip() if spec.offhand_sword_base else ""
+            if not oh_base:
+                if om == "agnar":
+                    oh_base = "Agnar"
+                elif om == "sable_edge":
+                    oh_base = "Sable Edge"
+                elif om == "oro":
+                    oh_base = "Oro's Sacrifice"
+                elif om == "rare_2h":
+                    oh_base = "Greatsword"
+                else:
+                    oh_base = spec.sword_base
+            if oh_base in v2.UNOBTAINABLE_UNIQUES:
+                raise ValueError(f"{oh_base!r} is unobtainable (no market price and no verified drop source).")
+            by_slot["Offhand2"] = make_2h_sword_for_spec(
+                t,
+                oh_base,
+                spec.sword_suffixes,
+                spec.weapon_runes,
+                slot="Offhand2",
+                used_limited_augments=mh_limited,
+            )
 
     # 2. Helmet (Blood Price vs Rare Crit/Life/Res Greathelm)
     if spec.helm_mode == "blood_price":
@@ -1152,7 +1419,9 @@ def build_maa_architecture_items(
 
     # Check resistances of current non-jewel gear (with +15% campaign Ele Res already subtracted via target_ele=120 -> 120-45=75!)
     def _res_totals() -> tuple[float, float, float, float]:
-        g_agg = v2.aggregate_gear(list(by_slot.values()), giants_blood=False, weapon_attr_red_pct=20.0)["global"]
+        g_agg = v2.aggregate_gear(list(by_slot.values()), giants_blood=spec.giants_blood, weapon_attr_red_pct=20.0)[
+            "global"
+        ]
         return (
             g_agg.get("fire_res", 0.0),
             g_agg.get("cold_res", 0.0),
@@ -1178,7 +1447,7 @@ def build_maa_architecture_items(
             r1_old, r2_old = by_slot["Ring1"], by_slot["Ring2"]
             rebuilt_ring_slots = ("Ring1",) if use_bereks_grip else ("Ring1", "Ring2")
             base_other = [it for sl, it in by_slot.items() if sl not in rebuilt_ring_slots]
-            g_oth = v2.aggregate_gear(base_other, giants_blood=False, weapon_attr_red_pct=20.0)["global"]
+            g_oth = v2.aggregate_gear(base_other, giants_blood=spec.giants_blood, weapon_attr_red_pct=20.0)["global"]
             need_ch_rings = max(0.0, target_chaos - g_oth.get("chaos_res", 0.0))
             if use_bereks_grip:
                 max_1suf_ch = 19.0 if t == "early" else (23.0 if t == "mid" else 25.0)
@@ -1372,5 +1641,19 @@ def build_maa_architecture_items(
                         rf, rc, rl, rch = nf, nc, nl, nch
 
     # Keep stable canonical slot ordering
-    ordered_slots = ["Weapon2", "Helm1", "BodyArmour1", "Gloves1", "Boots1", "Amulet1", "Ring1", "Ring2", "Belt1"]
+    ordered_slots = [
+        "Weapon2",
+        "Offhand2",
+        "Helm1",
+        "BodyArmour1",
+        "Gloves1",
+        "Boots1",
+        "Amulet1",
+        "Ring1",
+        "Ring2",
+        "Belt1",
+    ]
+    for it in by_slot.values():
+        if it.rarity.upper() == "UNIQUE":
+            v2.assert_unique_obtainable(it.name)
     return [by_slot[sl] for sl in ordered_slots if sl in by_slot]

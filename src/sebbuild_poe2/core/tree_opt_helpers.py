@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import random
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -733,6 +734,7 @@ def generate_jewel_candidates(
     geom: je.PassiveTreeGeometry | None = None,
     base_nodes: Sequence[str | int] = (),
     amulet_anoint: str | None = None,
+    market_evidence: je.JewelMarketEvidence | None = None,
 ) -> dict[str, list[je.Jewel]]:
     """Generate realistic, PoE2DB-legal, tier-compliant jewel candidates per socket across configured families.
 
@@ -771,6 +773,7 @@ def generate_jewel_candidates(
                 build_dump_stats=profile_specs.build_dump_stats,
                 meta_notables=profile_specs.meta_notables,
                 good_notables=profile_specs.good_notables,
+                market_evidence=market_evidence,
             ):
                 return
             if enforce_roll_policy and rp.validate_jewel_roll_realism(jw, t):
@@ -939,6 +942,7 @@ def optimize_jewel_loadout(
     top_k_per_socket: int | None = None,
     enforce_roll_policy: bool = True,
     allow_empty_sockets: bool = False,
+    market_evidence: je.JewelMarketEvidence | None = None,
 ) -> JewelLoadoutOptResult:
     """Deterministic combinatorial search over per-socket jewel candidates with full legality & roll-policy gating.
 
@@ -1003,6 +1007,7 @@ def optimize_jewel_loadout(
                 build_dump_stats=ps.build_dump_stats,
                 meta_notables=ps.meta_notables,
                 good_notables=ps.good_notables,
+                market_evidence=market_evidence,
             )
             return not pub_errs
         val_rep = je.validate_jewel_loadout(
@@ -1016,6 +1021,7 @@ def optimize_jewel_loadout(
             build_dump_stats=ps.build_dump_stats,
             meta_notables=ps.meta_notables,
             good_notables=ps.good_notables,
+            market_evidence=market_evidence,
         )
         return val_rep.valid and _check_anoint_and_mega_dedup(combo)
 
@@ -1070,3 +1076,474 @@ def optimize_jewel_loadout(
         total_price_div=best_price,
         evaluated_count=evaluated,
     )
+
+
+def branch_paths(
+    sources: set[str],
+    adj: Mapping[str, Iterable[str]],
+    targets: Iterable[str],
+    *,
+    avoid: Iterable[str] = (),
+    max_hops: int = 6,
+) -> dict[str, set[str]]:
+    """Return deterministic shortest extensions before choosing how to pay for them."""
+    blocked = set(avoid)
+    _, parent = _multi_source_shortest_paths(sources, adj, max_hops=max_hops)
+    paths = {}
+    for target in _sort_nids(set(targets) - sources):
+        if target not in parent:
+            continue
+        path = _extract_new_nodes(parent, sources, target)
+        if path and blocked.isdisjoint(path):
+            paths[target] = set(path)
+    return paths
+
+
+def branch_exchange_candidates(
+    nodes: Iterable[str],
+    root: str,
+    adj: Mapping[str, Iterable[str]],
+    targets: Iterable[str],
+    marginal_value: Mapping[str, float],
+    *,
+    protected: Iterable[str] = (),
+    avoid: Iterable[str] = (),
+    max_hops: int = 6,
+    width: int = 12,
+) -> Iterable[tuple[str, set[str]]]:
+    """Pay for a whole new route with several independent leaf cuts.
+
+    A single twig of the required size need not exist. Rank the cuts by
+    measured loss on the current loadout, then let the caller simulate each
+    budget-neutral exchange with its own gear, sockets and weapon sets.
+    """
+    current = set(nodes)
+    sources = current | {root}
+    locked = set(protected) | {root}
+    occupied = {i: set(adj.get(i, ())) & sources for i in sources}
+    paths = branch_paths(sources, adj, targets, avoid=avoid, max_hops=max_hops)
+    # Temporary stubs are allowed only within the search, never in a published stage.
+    cuts = [frozenset()]
+    for size in range(1, max(map(len, paths.values()), default=0) + 1):
+        options = {cut | {i} for cut in cuts for i in current - locked - cut if len(occupied[i] - cut) == 1}
+        if not options:
+            break
+        cuts = sorted(options, key=lambda c: (sum(marginal_value[i] for i in sorted(c)), sorted(c)))[:width]
+        for target, path in paths.items():
+            if len(path) != size:
+                continue
+            for cut in cuts:
+                candidate = (current - cut) | path
+                if prog.verify_connected(candidate, root, adj):
+                    yield target, candidate
+
+
+@dataclass(frozen=True)
+class SubtreeSearch:
+    """Count all admissible subtrees and retain the best additive proposals."""
+
+    count: int
+    candidates: tuple[frozenset[str], ...]
+
+
+def ranked_subtrees(
+    root: str,
+    parent: Mapping[str, str],
+    budget: int,
+    weights: Mapping[str, float],
+    *,
+    attributes: Iterable[str],
+    targets: Iterable[str],
+    required: Iterable[str] = (),
+    limit: int | None = 32,
+) -> SubtreeSearch:
+    """Solve a rooted tree knapsack, excluding the free start from the budget.
+
+    Every chosen node needs its parent. Each attribute needs a target below
+    it. Keep separate states for subtrees with and without targets, since a
+    cheaper unfinished branch cannot replace a finished one. Counts cover
+    every valid combination in this routing, including discarded low scores.
+    With limit=None enumerate all combinations for full simulation.
+    """
+    import heapq
+
+    if budget < 0 or (limit is not None and limit < 1):
+        raise ValueError("Invalid point budget or result limit")
+    if root in parent or set(parent.values()) - set(parent) - {root}:
+        raise ValueError("Expected one rooted tree")
+    required = set(required) - {root}
+    if required - set(parent):
+        return SubtreeSearch(0, ())
+    attrs, goals = set(attributes), set(targets)
+    children = {i: [] for i in [root, *parent]}
+    order = [root]
+    for i in sorted(parent):
+        children[parent[i]].append(i)
+    for i in order:
+        order.extend(children[i])
+    if len(order) != len(parent) + 1:
+        raise ValueError("Cycle in parent map")
+    bits = {i: 1 << j for j, i in enumerate(order[1:])}
+    # Integer masks avoid copying large node sets during convolutions.
+    tables = {}
+    compulsory = set(required)
+    for i in reversed(order):
+        rows = {(int(i != root), i in goals): (1, [(weights.get(i, 0.0), bits.get(i, 0))])}
+        for child in children[i]:
+            if child in compulsory:
+                compulsory.add(i)
+            merged = {}
+            child_rows = tables.pop(child)
+            for (a, left_goal), (n, left) in rows.items():
+                for (b, right_goal), (m, right) in child_rows.items():
+                    if a + b > budget:
+                        continue
+                    key = (a + b, left_goal or right_goal)
+                    cnt, best = merged.get(key, (0, []))
+                    pairs = ((x + y, u | v) for x, u in left for y, v in right)
+                    ranked = itertools.chain(best, pairs)
+                    best = sorted(ranked, reverse=True) if limit is None else heapq.nlargest(limit, ranked)
+                    merged[key] = (cnt + n * m, best)
+            rows = merged
+        if i in attrs:
+            rows = {k: v for k, v in rows.items() if k[1]}
+        if i != root and i not in compulsory:
+            rows[0, False] = (1, [(0.0, 0)])
+        tables[i] = rows
+    matches = [row for (size, _), row in tables[root].items() if size == budget]
+    top = sorted((item for _, entries in matches for item in entries), reverse=True)[:limit]
+    return SubtreeSearch(
+        sum(cnt for cnt, _ in matches),
+        tuple(frozenset(i for i, bit in bits.items() if mask & bit) for _, mask in top),
+    )
+
+
+def connected_allocations(
+    root: str,
+    adj: Mapping[str, Iterable[str]],
+    current: Iterable[str],
+    domain: Iterable[str],
+    *,
+    required: Iterable[str] = (),
+    max_changes: int | None = None,
+) -> Iterable[frozenset[str]]:
+    """Enumerate connected allocations without picking a preferred parent.
+
+    Include/exclude each frontier vertex once. Exclusions persist even if
+    another edge reaches the vertex. The optional radius counts replacements,
+    not edges. Without it, every connected allocation in the domain is visited.
+    """
+    base = frozenset(current) - {root}
+    allowed = frozenset(domain) - {root}
+    locked = frozenset(required) - {root}
+    budget = len(base)
+    limit = budget if max_changes is None else max_changes
+    if limit < 0:
+        raise ValueError("Negative exchange radius")
+    if not locked <= allowed or budget > len(allowed):
+        return
+    neighbors = {i: allowed.intersection(adj.get(i, ())) for i in allowed | {root}}
+    # Prioritize incumbent points. Once the maximum number of exclusions
+    # has been reached, every remaining incumbent point becomes compulsory.
+    stack = [(frozenset(), neighbors[root], allowed, 0, len(base - allowed))]
+    while stack:
+        taken, frontier, remaining, added, removed = stack.pop()
+        if removed > limit or added > limit or len(taken) + len(remaining) < budget:
+            continue
+        if len(taken) == budget:
+            if locked <= taken:
+                yield taken
+            continue
+        if added == limit:
+            frontier &= base
+        if not frontier:
+            continue
+        i = min(frontier & base or frontier)
+        rest = remaining - {i}
+        new_front = frontier - {i}
+        if i not in locked and (i not in base or removed < limit):
+            stack.append((taken, new_front, rest, added, removed + int(i in base)))
+        if i in base or added < limit:
+            stack.append((taken | {i}, new_front | (neighbors[i] & rest), rest, added + int(i not in base), removed))
+
+
+def region_exchanges(
+    root: str,
+    adj: Mapping[str, Iterable[str]],
+    current: Iterable[str],
+    region: Iterable[str],
+) -> Iterable[frozenset[str]]:
+    """Rebuild a whole region while keeping its point count and the rest of the tree.
+
+    Collapse each connected piece outside the region to its boundary vertices.
+    Paths can enter the region more than once, including via a different exit
+    from the one used in the incumbent. The caller checks travel and weapon sets.
+    """
+    base = frozenset(current) - {root}
+    pool = frozenset(region) - {root}
+    fixed = base - pool
+    boundary = {root}
+    for node in pool:
+        boundary.update(fixed.intersection(adj[node]))
+    small = {n: set(adj[n]).intersection(pool | boundary) for n in pool | boundary}
+    unseen = set(fixed) | {root}
+    while unseen:
+        queue = [unseen.pop()]
+        for n in queue:
+            for nb in adj[n]:
+                if nb in unseen:
+                    unseen.remove(nb)
+                    queue.append(nb)
+        ends = boundary.intersection(queue)
+        if not ends:
+            return
+        for n in ends:
+            small[n].update(ends - {n})
+    for nodes in connected_allocations(root, small, (base & pool) | boundary, pool | boundary, required=boundary):
+        yield nodes | fixed
+
+
+def recombine_exchanges(
+    layers: Sequence[Sequence[frozenset[str]]],
+    scores: Sequence[Sequence[float]],
+    masks: dict[tuple[int, frozenset[str]], int],
+    valid: Callable[[int, frozenset[str]], bool],
+    *,
+    per_stage: int,
+    seed: int = 415630,
+) -> list[tuple[int, frozenset[str]]]:
+    """Sample 2–7 disjoint one-point exchanges. Always re-simulate the result.
+
+    Each layer must start with its incumbent. Masks encode a passive together
+    with its attribute and weapon set. Disjoint swaps on a fixed loadout can
+    therefore be composed by XOR, but combat scores cannot be added.
+    """
+    rng = random.Random(seed)
+    proposals = []
+    for stage, (layer, values) in enumerate(zip(layers, scores, strict=True), 1):
+        base = layer[0]
+        prev = layers[stage - 2][0] if stage > 1 else frozenset()
+        following = layers[stage][0] if stage < len(layers) else frozenset()
+        ranked = sorted(zip(values, layer, strict=True), key=lambda pair: -pair[0])
+        swaps = [
+            (nodes - base, base - nodes, masks[stage, nodes] ^ masks[stage, base])
+            for _, nodes in ranked
+            if len(nodes - base) == len(base - nodes) == 1
+        ]
+        # Mix proposals compatible with adjacent campaign incumbents with
+        # ones that only work if several stages change simultaneously.
+        nested = [x for x in swaps if (stage > 6 or x[1].isdisjoint(prev)) and (stage >= 6 or x[0] <= following)]
+        seen = set(layer)
+        start = len(proposals)
+        for attempt in range(9000):
+            if len(proposals) - start >= per_stage:
+                break
+            pool = nested if attempt % 3 == 1 else swaps
+            if len(pool) < 2:
+                continue
+            width = min(len(pool), (30, 60, 120, 5000)[attempt % 4])
+            count = 2 + attempt % 6
+            removed, added = set(), set()
+            mask = masks[stage, base]
+            for add, drop, delta in rng.sample(pool[:width], min(width, 20)):
+                if drop.isdisjoint(removed) and add.isdisjoint(added):
+                    removed.update(drop)
+                    added.update(add)
+                    mask ^= delta
+                    if len(removed) == count:
+                        break
+            if len(removed) != count:
+                continue
+            nodes = (base - removed) | added
+            if nodes in seen:
+                continue
+            seen.add(nodes)
+            if valid(stage, nodes):
+                masks[stage, nodes] = mask
+                proposals.append((stage, nodes))
+    return proposals
+
+
+@dataclass(frozen=True)
+class RankedPath:
+    indices: tuple[int, ...]
+    score: float
+    feasible_paths: int
+
+
+def best_progression(
+    scores: Sequence[Sequence[float]],
+    compatible: Callable[[int, int, int], bool],
+) -> RankedPath:
+    """Maximize total score over all feasible stage combinations.
+
+    Input layers contain only qualified candidates. Compatibility receives
+    the destination layer (zero based) and the two adjacent candidate indices.
+    This is exact when transition rules depend only on those two candidates.
+    Ties prefer the earliest candidates, allowing callers to prefer incumbents.
+    """
+    if not scores or any(not layer for layer in scores):
+        raise ValueError("Each stage needs a qualified candidate")
+    paths = {i: RankedPath((i,), score, 1) for i, score in enumerate(scores[0])}
+    for layer, values in enumerate(scores[1:], 1):
+        nxt = {}
+        for j, value in enumerate(values):
+            prev = [path for i, path in paths.items() if compatible(layer, i, j)]
+            if prev:
+                best = min(prev, key=lambda path: (-path.score, path.indices))
+                nxt[j] = RankedPath(best.indices + (j,), best.score + value, sum(path.feasible_paths for path in prev))
+        if not nxt:
+            raise ValueError(f"No feasible progression through stage {layer + 1}")
+        paths = nxt
+    best = min(paths.values(), key=lambda path: (-path.score, path.indices))
+    return RankedPath(best.indices, best.score, sum(path.feasible_paths for path in paths.values()))
+
+
+def retime_campaign(
+    root: str,
+    adj: Mapping[str, Iterable[str]],
+    stages: Sequence[Iterable[str]],
+    sockets: Iterable[str],
+    clean: Callable[[frozenset[str]], bool],
+    evaluate: Callable[[int, list[list[str]]], Iterable[float | None]],
+    *,
+    structural_limit: int = 60000,
+    simulation_limit: int = 9000,
+) -> tuple[list[list[str]], list[dict]]:
+    """Retake whole branches earlier or later without changing the final tree.
+
+    Enumerate each act between the adjacent incumbent allocations, preserving
+    socket timing. Solve compatible subsets jointly, then recenter on strict
+    improvements. Callers must replay the resulting travel and weapon plans.
+    """
+    current = list(map(frozenset, stages))
+    if len(current) < 2 or any(not a <= b for a, b in itertools.pairwise(current)):
+        raise ValueError("Expected a nested campaign")
+    fixed = set(sockets)
+    history = []
+    cache = {}
+    while True:
+        layers, scores, stats = [], [], []
+        for i, base in enumerate(current[:-1]):
+            prev = current[i - 1] if i else frozenset()
+            domain = current[i + 1] - (fixed - base)
+            options = []
+            count = 0
+            complete = True
+            for nodes in connected_allocations(root, adj, base, domain, required=prev | (fixed & base)):
+                if count >= structural_limit or len(options) >= simulation_limit:
+                    complete = False
+                    break
+                count += 1
+                if clean(nodes):
+                    options.append(nodes)
+            pending = [n for n in options if (i, n) not in cache]
+            if pending:
+                results = evaluate(i + 1, [sorted(n, key=int) for n in pending])
+                cache.update(((i, n), score) for n, score in zip(pending, results, strict=True))
+            passed = [n for n in options if cache[i, n] is not None]
+            if not passed or passed[0] != base:
+                raise ValueError(f"Incumbent Act {i + 1} failed campaign replay")
+            layers.append(passed)
+            scores.append([cache[i, n] for n in passed])
+            stats.append({"structural": count, "complete": complete, "simulated": len(pending), "passed": len(passed)})
+        path = best_progression(scores, lambda k, a, b, layers=layers: layers[k - 1][a] <= layers[k][b])
+        chosen = [layer[j] for layer, j in zip(layers, path.indices, strict=True)] + [current[-1]]
+        for i, j in enumerate(path.indices):
+            stats[i].update(
+                selected=scores[i][j],
+                best=max(scores[i]),
+                before=scores[i][0],
+                removed=sorted(current[i] - chosen[i]),
+                added=sorted(chosen[i] - current[i]),
+            )
+        history.append({"stages": stats, "feasible_paths": path.feasible_paths, "score": path.score})
+        if chosen == current:
+            return [sorted(n, key=int) for n in current], history
+        current = chosen
+
+
+def rare_jewel_options(
+    tier: str, socket: str, *, max_price: float, allowed: Iterable[str] | None = None
+) -> Iterable[je.StandardRareJewel]:
+    """Enumerate distinct publishable stat combinations at the stage's normal rolls."""
+    seen = set()
+    for base, pool in je.load_standard_rare_jewel_pool().items():
+        mods = []
+        for key, spec in pool.items():
+            if allowed is not None and key not in allowed:
+                continue
+            value = realistic_roll_value(spec.min_val, spec.max_val, "early" if tier.startswith("act") else tier)
+            quality = je.compute_rare_mod_roll_quality(base, key, value)
+            mods.append(je.RareJewelMod(key, value, spec.affix_type, quality))
+        limit = 1 if tier.startswith("act") else 2 if tier == "early" else 3
+        for count in range(1, limit + 1):
+            for choice in itertools.combinations(mods, count):
+                signature = tuple(sorted((mod.stat_key, mod.value) for mod in choice))
+                if signature in seen:
+                    continue
+                jewel = je.StandardRareJewel(base, socket, choice)
+                if rp.validate_jewel_roll_realism(jewel, tier) or je.estimate_jewel_price_div(jewel) > max_price + 1e-8:
+                    continue
+                seen.add(signature)
+                yield jewel
+
+
+def compete_megalomaniac(
+    current: je.MegalomaniacJewel,
+    blocked: Iterable[str],
+    evaluate: Callable[[list[je.MegalomaniacJewel]], Iterable[float | None]],
+    price: Callable[[je.MegalomaniacJewel], float],
+    max_price: float,
+    *,
+    market_evidence: je.JewelMarketEvidence | None = None,
+) -> tuple[list[je.MegalomaniacJewel], int]:
+    """Rank individual substitutions, then compete affordable combinations from that shortlist.
+
+    Exact-notable-combination Megalomaniacs are unobtainable without verified market evidence
+    (``core.jewel_engine.validate_jewel_obtainability``). Only combinations with verified
+    market evidence that fit the budget can be returned; when no evidence exists, returns ``([], 0)``.
+    """
+    evidence = je.VERIFIED_JEWEL_MARKET_EVIDENCE if market_evidence is None else market_evidence
+    if not evidence:
+        return [], 0
+    geom = je.get_default_geometry()
+    base = tuple(geom.resolve_anointable_notable_nid(n) for n in current.notables)
+    names = {n: node["name"] for n, node in geom.anointable_notables.items()}
+    excluded = {names[n] for n in blocked if n in names}
+    allowed = []
+    for nid in sorted(names, key=int):
+        if names[nid] in excluded:
+            continue
+        try:
+            if geom.resolve_anointable_notable_nid(names[nid]) == nid:
+                allowed.append(nid)
+        except ValueError:
+            continue
+
+    seen = set()
+    ranked = []
+
+    def probe(groups, *, screen):
+        candidates = []
+        for group in groups:
+            ids = tuple(sorted(group, key=int))
+            if len(ids) != len(base) or ids in seen:
+                continue
+            seen.add(ids)
+            jewel = je.MegalomaniacJewel(tuple(names[n] for n in ids), current.socket_nid, current.corrupt_implicit)
+            if not je.is_jewel_obtainable(jewel, geom=geom, market_evidence=evidence):
+                continue
+            if screen or price(jewel) <= max_price + 1e-8:
+                candidates.append(jewel)
+        for jewel, score in zip(candidates, evaluate(candidates), strict=True):
+            if score is not None:
+                ranked.append((score, jewel))
+        ranked.sort(key=lambda pair: -pair[0])
+        return len(candidates)
+
+    checked = probe(((set(base) - {old}) | {n} for n in allowed for old in base), screen=True)
+    shortlist = list(dict.fromkeys(geom.resolve_anointable_notable_nid(name) for _, j in ranked for name in j.notables))
+    width = 80 if len(base) == 2 else 24
+    checked += probe(itertools.combinations(shortlist[:width], len(base)), screen=False)
+    return [j for _, j in ranked if price(j) <= max_price + 1e-8], checked

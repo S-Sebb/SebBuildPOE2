@@ -25,6 +25,7 @@ Priority-1-verified forward individual stage optimization across Acts 1–6:
 
 from __future__ import annotations
 
+import concurrent.futures
 import functools
 import math
 import re
@@ -34,6 +35,9 @@ from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as _P
+from sebbuild_poe2.core import tree_opt_helpers as TOH
+from sebbuild_poe2.core.parallel import default_max_workers, make_process_pool
+from sebbuild_poe2.core.sustain_combat import FixedStepLeech
 from sebbuild_poe2.maa_sword import engine as E
 from sebbuild_poe2.maa_sword import items_base as IB
 from sebbuild_poe2.maa_sword import sim_base as SB
@@ -84,10 +88,10 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 30,
         "weapon_candidates": ("Rippled Longsword", "Vampiric Longsword", "Bastard Sword"),
         "gear_profiles": ("str_armour_mana_regen", "str_armour_leech", "hybrid_ev_leech", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.42,
-        "w_clear": 0.30,
-        "w_def": 0.16,
-        "w_ms": 0.12,
+        "w_boss": 0.50,
+        "w_clear": 0.40,
+        "w_def": 0.04,
+        "w_ms": 0.06,
         "pack_mob_hp": 145.0,
         "pack_mobs_in_radius": 3.0,
         "boss_incoming_dps": 48.0,
@@ -102,10 +106,10 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 30,
         "weapon_candidates": ("Arced Blade", "Ritual Sword", "Rippled Longsword"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.40,
-        "w_clear": 0.32,
-        "w_def": 0.16,
-        "w_ms": 0.12,
+        "w_boss": 0.50,
+        "w_clear": 0.40,
+        "w_def": 0.04,
+        "w_ms": 0.06,
         "pack_mob_hp": 420.0,
         "pack_mobs_in_radius": 3.5,
         "boss_incoming_dps": 95.0,
@@ -120,10 +124,10 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 60,
         "weapon_candidates": ("Saw Blade", "Arced Blade"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.42,
-        "w_clear": 0.30,
-        "w_def": 0.16,
-        "w_ms": 0.12,
+        "w_boss": 0.50,
+        "w_clear": 0.40,
+        "w_def": 0.04,
+        "w_ms": 0.06,
         "pack_mob_hp": 1350.0,
         "pack_mobs_in_radius": 4.0,
         "boss_incoming_dps": 185.0,
@@ -138,10 +142,10 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 60,
         "weapon_candidates": ("Claymore", "Twilight Longsword", "Saw Blade"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.42,
-        "w_clear": 0.30,
-        "w_def": 0.16,
-        "w_ms": 0.12,
+        "w_boss": 0.50,
+        "w_clear": 0.40,
+        "w_def": 0.04,
+        "w_ms": 0.06,
         "pack_mob_hp": 2650.0,
         "pack_mobs_in_radius": 4.0,
         "boss_incoming_dps": 260.0,
@@ -156,10 +160,10 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 100,
         "weapon_candidates": ("Regalia Longsword", "Montante", "Claymore"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.40,
-        "w_clear": 0.30,
-        "w_def": 0.18,
-        "w_ms": 0.12,
+        "w_boss": 0.50,
+        "w_clear": 0.40,
+        "w_def": 0.04,
+        "w_ms": 0.06,
         "pack_mob_hp": 4100.0,
         "pack_mobs_in_radius": 4.5,
         "boss_incoming_dps": 340.0,
@@ -174,10 +178,10 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 100,
         "weapon_candidates": ("Dread Longsword", "Regalia Longsword", "Montante"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.40,
-        "w_clear": 0.30,
-        "w_def": 0.18,
-        "w_ms": 0.12,
+        "w_boss": 0.50,
+        "w_clear": 0.40,
+        "w_def": 0.04,
+        "w_ms": 0.06,
         "pack_mob_hp": 5800.0,
         "pack_mobs_in_radius": 4.5,
         "boss_incoming_dps": 410.0,
@@ -484,6 +488,16 @@ def _pick_legal_campaign_affix(
     return (mname, tuple(vals))
 
 
+def campaign_gear_variants(act_num: int) -> tuple[str, ...]:
+    """Cross the initial gear profiles with independent ring and early sustain choices."""
+    return tuple(
+        base + ring + helm
+        for base in CAMPAIGN_STAGE_SPECS[act_num]["gear_profiles"]
+        for ring in ("", "+phys")
+        for helm in (("", "+regen") if act_num == 1 else ("", "+mana"))
+    )
+
+
 @functools.lru_cache(maxsize=256)
 def build_campaign_gear_set(
     act_num: int,
@@ -498,6 +512,7 @@ def build_campaign_gear_set(
     """
     spec = CAMPAIGN_STAGE_SPECS[act_num]
     clv = int(spec["char_lv"])
+    gear_profile, *variants = gear_profile.split("+")
     is_hybrid = gear_profile.startswith("hybrid_ev")
     arm_key = "hybrid" if is_hybrid else "str"
     arm_bases = _ACT_ARMOUR_BASES[act_num][arm_key]
@@ -546,15 +561,19 @@ def build_campaign_gear_set(
             {"gen": "S", "families": ("CriticalStrikeChanceIncrease",), "must_contain": "Critical Hit Chance"}
         )
     w_specs = _safe_specs("Two_Hand_Swords", w_queries)
-    w_aug = (
-        ["Iron Rune (Weapon)"]
-        if act_num <= 2
-        else (
-            ["Greater Iron Rune (Weapon)"]
-            if act_num <= 4
-            else ["Greater Iron Rune (Weapon)", "Greater Iron Rune (Weapon)"]
+    w_base_def = IB.BASES.get(weapon_base)
+    if w_base_def is not None and any("bejewelled" in ln.lower() for ln in w_base_def.implicit_lines):
+        w_aug = []
+    else:
+        w_aug = (
+            ["Iron Rune (Weapon)"]
+            if act_num <= 2
+            else (
+                ["Greater Iron Rune (Weapon)"]
+                if act_num <= 4
+                else ["Greater Iron Rune (Weapon)", "Greater Iron Rune (Weapon)"]
+            )
         )
-    )
     wep = IB.build_rare(
         "Weapon2",
         f"Campaign Act {act_num} {weapon_base}",
@@ -634,6 +653,13 @@ def build_campaign_gear_set(
             },
         ],
     )
+    if "regen" in variants:
+        # Helmets_str[_dex].json, of the Lizard at ilvl 5, third suffix.
+        h_specs.extend(
+            _safe_specs(h_tbl, [{"gen": "S", "families": ("LifeRegeneration",), "tier_step_down": arm_step}])
+        )
+    if "mana" in variants:
+        h_specs.extend(_safe_specs(h_tbl, [{"gen": "P", "families": ("IncreasedMana",), "tier_step_down": arm_step}]))
     helm = IB.build_rare("Helm1", f"Act {act_num} {arm_bases['Helm']}", arm_bases["Helm"], h_tbl, h_specs, quality=0)
 
     # 4. Gloves1
@@ -894,6 +920,9 @@ def build_campaign_gear_set(
                 "tier_step_down": arm_step,
             }
         )
+    if "phys" in variants:
+        # Exchange the mana prefix for the same tier of flat attack damage as Ring1.
+        r2_queries[1] = r1_queries[0]
     ring2 = IB.build_rare(
         "Ring2", f"Act {act_num} {r2_base}", r2_base, "Rings", _safe_specs("Rings", r2_queries), quality=0
     )
@@ -1948,6 +1977,7 @@ def _simulate_usage_timeline(
     life_flask_rec_mult: float,
     incoming_dps: float,
     events: list[tuple[float, float]],  # (period_s, mana_cost_per_cast)
+    hit_rate: float = 0.0,
     channel_mana_per_s: float = 0.0,
     allow_pack_flask_refill: bool = False,
 ) -> dict:
@@ -1977,6 +2007,10 @@ def _simulate_usage_timeline(
     failed_casts = 0
     total_casts = 0
 
+    # Pack hits are evenly spaced at the expected active attack rate. Never
+    # recover before the first attack or carry an instance past a full pool.
+    m_leech = FixedStepLeech(round(1 / dt))
+    l_leech = FixedStepLeech(round(1 / dt))
     for st_i in range(steps):
         t_now = st_i * dt
         # Activate Mana Flask proactively if Mana below 65% and no active flask tick
@@ -1991,10 +2025,16 @@ def _simulate_usage_timeline(
             l_flask_rem_s = float(life_flask["duration"])
 
         # Recovery tick
-        m_gain = (mana_regen_s + mana_leech_per_s + (m_flask_rate if m_flask_rem_s > 1e-9 else 0.0)) * dt
-        l_gain = (life_regen_s + life_leech_per_s + (l_flask_rate if l_flask_rem_s > 1e-9 else 0.0) - incoming_dps) * dt
+        m_gain = (mana_regen_s + m_leech.rate(st_i)) * dt + m_flask_rate * min(dt, m_flask_rem_s)
+        l_gain = (
+            life_regen_s + l_leech.rate(st_i) + (l_flask_rate if l_flask_rem_s > 1e-9 else 0.0) - incoming_dps
+        ) * dt
         mana = min(max_mana, mana + m_gain)
         life = min(max_life, life + l_gain)
+        if mana >= max_mana:
+            m_leech.clear()
+        if life >= max_life:
+            l_leech.clear()
         if m_flask_rem_s > 0.0:
             m_flask_rem_s = max(0.0, m_flask_rem_s - dt)
         if l_flask_rem_s > 0.0:
@@ -2009,7 +2049,8 @@ def _simulate_usage_timeline(
                     m_uses_left -= 1
                     m_uses_spent += 1
                     m_flask_rem_s = float(mana_flask["duration"])
-                    mana = min(max_mana, mana + m_flask_rate * dt)
+                    mana = min(max_mana, mana + m_flask_rate * min(dt, m_flask_rem_s))
+                    m_flask_rem_s = max(0.0, m_flask_rem_s - dt)
                 if mana < ch_cost:
                     failed_casts += 1
                     mana = 0.0
@@ -2032,7 +2073,8 @@ def _simulate_usage_timeline(
                         m_uses_left -= 1
                         m_uses_spent += 1
                         m_flask_rem_s = float(mana_flask["duration"])
-                        mana = min(max_mana, mana + m_flask_rate * dt)
+                        mana = min(max_mana, mana + m_flask_rate * min(dt, m_flask_rem_s))
+                        m_flask_rem_s = max(0.0, m_flask_rem_s - dt)
                     if mana < cost:
                         failed_casts += 1
                     else:
@@ -2040,6 +2082,11 @@ def _simulate_usage_timeline(
                 else:
                     mana -= cost
 
+        if int((st_i + 1) * dt * hit_rate) > int(t_now * hit_rate):
+            if mana < max_mana:
+                m_leech.hit(st_i + 1, mana_leech_per_s)
+            if life < max_life:
+                l_leech.hit(st_i + 1, life_leech_per_s)
         min_mana = min(min_mana, mana)
         min_life = min(min_life, life)
 
@@ -2085,6 +2132,10 @@ def _solve_single_act_travel(
     return tmap
 
 
+def _campaign_passive_stats(alloc: Sequence[str], asc_nodes: Sequence[str]) -> tuple[dict[str, float], list[str]]:
+    return E.parse_v3_passive_stats(alloc, E.duelist_passive_nodes(tuple(sorted(asc_nodes))))
+
+
 def evaluate_campaign_act(
     act_num: int,
     alloc_nodes: Sequence[str],
@@ -2097,6 +2148,8 @@ def evaluate_campaign_act(
     fixed_travel_prefix: dict[str, str] | None = None,
     jewel_loadout: Sequence[je.Jewel] = (),
     karui_lesson: str = "kaom",
+    clear_nodes: Sequence[str] | None = None,
+    _mapping_only: bool = False,
 ) -> dict:
     """Evaluate one Campaign Act with REAL exported gear, staged gem reqs, datamined skills, & timelines.
 
@@ -2128,7 +2181,7 @@ def evaluate_campaign_act(
     gg = agg["global"]
 
     # 2. Passive tree + Ascendancy + exact 1-mod campaign jewels
-    st, tr_nodes = E.parse_v3_passive_stats(list(alloc_nodes), E.RAW_NODES)
+    st, tr_nodes = _campaign_passive_stats(alloc_nodes, asc_nodes)
     # Add 1-mod campaign jewels (if any; Act 1 is strictly empty!)
     if jewel_loadout:
         for jw in jewel_loadout:
@@ -2599,8 +2652,8 @@ def evaluate_campaign_act(
     ) * (1.0 + st["inc_life_regen_rate"] / 100.0)
     ml_pct = gg.get("phys_mana_leech", 0.0)
     ll_pct = gg.get("phys_life_leech", 0.0)
-    ml_mult = (ml_pct / 100.0) * 0.35 * (1.0 + st.get("inc_mana_leeched", 0.0) / 100.0)
-    ll_mult = (ll_pct / 100.0) * 0.35 * (1.0 + st["inc_life_leeched"] / 100.0)
+    ml_mult = (ml_pct / 100.0) * (1.0 + st.get("inc_mana_leeched", 0.0) / 100.0)
+    ll_mult = (ll_pct / 100.0) * (1.0 + st["inc_life_leeched"] / 100.0)
     flasks = CAMPAIGN_FLASKS_BY_ACT[act_num]
     l_flask_mult = 1.0 + (gg.get("inc_flask_life_recovery_rate", 0.0) + (30.0 if act_num >= 4 else 0.0)) / 100.0
     m_flask_mult = 1.0 + gg.get("inc_flask_mana_recovery_rate", 0.0) / 100.0
@@ -2710,8 +2763,27 @@ def evaluate_campaign_act(
     tot_boss_phys_dmg = 0.0
     failed_casts_b = 0
     total_casts_b = 0
-    # Rolling 1.0s physical leech reservoir (capped at 20% max Mana/Life per s)
-    recent_phys_rate_s = 0.0
+    # Keywords.txt:412–422,456–466 and Data/Misc.lua:15,153. Keep life and
+    # mana expiries separate. Capping precedes the expected hit probability.
+    mana_leech = FixedStepLeech(round(1 / dt_b))
+    life_leech = FixedStepLeech(round(1 / dt_b))
+
+    def _leech_hit(tick, hit, rage_mult, share=1.0):
+        if not (ml_mult or ll_mult):
+            return
+        scale = rage_mult * share
+        amount = M.leech_hit_amount(hit[1] * scale, hit[2] * scale, 1.0, monster_level=char_lv) * hit[4]
+        if mana_b < max_mana:
+            mana_leech.hit(tick, amount * ml_mult)
+        if life_b < max_life:
+            life_leech.hit(tick, amount * ll_mult)
+
+    # Perforate.txt:50,89–96. Use one drill hit for leech, excluding the
+    # two fractional strikes and optional wave in the damage approximation.
+    boss_leech_share = 1.0
+    if boss_sk == "Perforate":
+        pf = _lookup_level(sk_tbls["Perforate"], boss_lv)
+        boss_leech_share = pf["drill_pct"] / (pf["drill_pct"] + 0.70 * pf["strike_pct"])
 
     def _pay_mana_upfront(cost_m: float) -> bool:
         nonlocal mana_b, m_uses_left_b, m_uses_spent_b, m_flask_rem_b, failed_casts_b, total_casts_b
@@ -2723,6 +2795,9 @@ def evaluate_campaign_act(
             m_uses_spent_b += 1
             m_flask_rem_b = float(flasks["mana"]["duration"])
             mana_b = min(max_mana, mana_b + m_flask_rate_b * dt_b)
+            m_flask_rem_b -= dt_b
+            if mana_b >= max_mana:
+                mana_leech.clear()
         if mana_b < cost_m:
             failed_casts_b += 1
             return False
@@ -2771,9 +2846,8 @@ def evaluate_campaign_act(
             l_uses_spent_b += 1
             l_flask_rem_b = float(flasks["life"]["duration"])
 
-        # Recovery tick using actual recent physical damage leech rate
-        boss_ml_cur = min(max_mana * 0.20, recent_phys_rate_s * ml_mult)
-        boss_ll_cur = min(max_life * 0.20, recent_phys_rate_s * ll_mult)
+        boss_ml_cur = mana_leech.rate(step_i)
+        boss_ll_cur = life_leech.rate(step_i)
         mana_b = min(
             max_mana,
             mana_b + (mana_regen_s + boss_ml_cur + (m_flask_rate_b if m_flask_rem_b > 1e-9 else 0.0)) * dt_b,
@@ -2794,7 +2868,10 @@ def evaluate_campaign_act(
             m_flask_rem_b = max(0.0, m_flask_rem_b - dt_b)
         if l_flask_rem_b > 0.0:
             l_flask_rem_b = max(0.0, l_flask_rem_b - dt_b)
-        recent_phys_rate_s *= math.exp(-dt_b / 1.0)
+        if mana_b >= max_mana:
+            mana_leech.clear()
+        if life_b >= max_life:
+            life_leech.clear()
 
         # State transitions when idle (Sniper's Mark & Bloodied Blade / Sand Scour take REAL cast/hold time + mana!)
         if state == "idle":
@@ -2905,6 +2982,9 @@ def evaluate_campaign_act(
                     m_uses_spent_b += 1
                     m_flask_rem_b = float(flasks["mana"]["duration"])
                     mana_b = min(max_mana, mana_b + m_flask_rate_b * dt_b)
+                    m_flask_rem_b -= dt_b
+                    if mana_b >= max_mana:
+                        mana_leech.clear()
                 if mana_b < ch_cost:
                     failed_casts_b += 1
                     mana_b = 0.0
@@ -2920,7 +3000,8 @@ def evaluate_campaign_act(
                 combo_hits_landed += landed_p
                 tot_boss_dmg += c_cur[1] * rage_dmg_m * landed_p
                 tot_boss_phys_dmg += c_cur[2] * rage_dmg_m * landed_p
-                recent_phys_rate_s += c_cur[2] * rage_dmg_m * landed_p
+                # Separate Blood Waves cannot be combined into the spinning hit.
+                _leech_hit(step_i + 1, c_m_tbl[(wb_on, False, cur_cyc_icry_emp > 0, bmr_c_now)], rage_dmg_m)
                 if cyc_rage_hit > 0.0 and rage_hit_icd <= 1e-9:
                     rage_b = min(float(rage_max), rage_b + cyc_rage_hit * landed_p)
                     rage_hit_icd = 0.50
@@ -2955,7 +3036,9 @@ def evaluate_campaign_act(
                 rage_dmg_m = 1.0 + (rage_b * rage_eff_mult) / 100.0
                 tot_boss_dmg += b_cur[1] * rage_dmg_m * landed_p
                 tot_boss_phys_dmg += b_cur[2] * rage_dmg_m * landed_p
-                recent_phys_rate_s += b_cur[2] * rage_dmg_m * landed_p
+                _leech_hit(
+                    step_i + 1, b_m_tbl[(wb_on, False, cur_atk_icry_emp > 0, bmr_b_now)], rage_dmg_m, boss_leech_share
+                )
                 if boss_rage_hit > 0.0 and rage_hit_icd <= 1e-9:
                     rage_b = min(float(rage_max), rage_b + boss_rage_hit * landed_p)
                     rage_hit_icd = 0.50
@@ -3337,10 +3420,15 @@ def evaluate_campaign_act(
     clear_dps = (clr_single_dps + hob_bonus_dps + hoa_bonus_dps) * aoe_bonus
 
     # 9. Pack (20s) Mana/Life Timeline with Finite GGPK Flasks (Boss 25s timeline already solved above!)
-    clr_ml_s = min(
-        max_mana * 0.20, clr_phys_dps * (ml_pct / 100.0) * 0.65 * (1.0 + st.get("inc_mana_leeched", 0.0) / 100.0)
-    )
-    clr_ll_s = min(max_life * 0.20, clr_phys_dps * (ll_pct / 100.0) * 0.65 * (1.0 + st["inc_life_leeched"] / 100.0))
+    if clr_sk == "Cyclone":
+        # Exclude secondary waves, the setup time belongs in the hit rate.
+        leech_total = unenh_hit_post * mom_c_mult
+        leech_phys = unenh_phys * (1 - M.enemy_armour_reduction(float(mon_clr.armour), unenh_phys)) * mom_c_mult
+    else:
+        leech_total, leech_phys = clr_hit_post, clr_phys_hit_post
+    leech_base = M.leech_hit_amount(leech_total, leech_phys, 1.0, monster_level=char_lv) * hc_clr
+    clr_ml_s = leech_base * ml_mult
+    clr_ll_s = leech_base * ll_mult
 
     # Pack clear events: main clear skill + Rending Dash + active mapping stance/mark ONLY when Cyclone uses them!
     # (Standalone Charged Slash in Act 1 does NOT enter Bloodied Blade Ready Stance -> zero unused BB mana charge!)
@@ -3375,9 +3463,45 @@ def evaluate_campaign_act(
         life_flask_rec_mult=l_flask_mult,
         incoming_dps=float(spec["pack_incoming_dps"]) * (1.0 - avg_mit) + bsk_clr_drain_s,
         events=pack_events,
+        hit_rate=rate_c * stance_charge_detail["active_spin_frac"],
         channel_mana_per_s=clr_channel_mana_s,
         allow_pack_flask_refill=True,
     )
+
+    # A mapping branch needs to pass pack sustain on its own. Boss combo
+    # Cyclone uses set II and retains its separate hit, cost and Rage timeline.
+    if _mapping_only:
+        return {
+            "legal": pack_tl["mana_ok"] and pack_tl["life_ok"],
+            "pack": pack_tl,
+            "clear": clear_dps,
+            "hob": hob_bonus_dps,
+            "hoa": hoa_bonus_dps,
+            "rage": avg_rage_clr,
+            "stance": stance_charge_detail,
+            "walk": walk_ms_pre,
+            "spin": eff_ms_pre,
+        }
+    walk_ms, eff_ms = walk_ms_pre, eff_ms_pre
+    if clear_nodes is not None and set(clear_nodes) != set(alloc_nodes):
+        mapping = evaluate_campaign_act(
+            act_num,
+            clear_nodes,
+            weapon_base,
+            gear_profile,
+            skill_cand,
+            asc_nodes,
+            travel_map_override={n: tmap[n] for n in clear_nodes if n in tmap},
+            jewel_loadout=jewel_loadout,
+            karui_lesson=karui_lesson,
+            _mapping_only=True,
+        )
+        if "pack" not in mapping:
+            return mapping
+        pack_tl, clear_dps = mapping["pack"], mapping["clear"]
+        hob_bonus_dps, hoa_bonus_dps = mapping["hob"], mapping["hoa"]
+        avg_rage_clr, stance_charge_detail = mapping["rage"], mapping["stance"]
+        walk_ms, eff_ms = mapping["walk"], mapping["spin"]
 
     if not boss_tl["mana_ok"]:
         return {
@@ -3426,15 +3550,6 @@ def evaluate_campaign_act(
             "boss_timeline_120s_stress": boss_tl_120s,
             "travel_map": tmap,
         }
-
-    # 10. Mobility (exact PoE2 multiplicative body MS penalty!)
-    body_ms_pen = agg["gear_ms_pen"]  # e.g. -5.0 pure Armour or -4.0 hybrid Armour/EV!
-    walk_ms = (
-        (1.0 + body_ms_pen / 100.0)
-        * (1.0 + (gg.get("inc_ms", 0.0) + st["inc_ms"] + st["killed_recently_ms"] * 0.7) / 100.0)
-        - 1.0
-    ) * 100.0
-    eff_ms = ((1.0 + walk_ms / 100.0) * (1.0 - spin_pen / 100.0) - 1.0) * 100.0
 
     # Composite Act objective (ZERO soft penalties — all legality & sustain constraints are HARD gates above!)
     def_score = (
@@ -3519,7 +3634,7 @@ def _plan_monotonic_campaign_travel(
         w_red = 20.0 if "50042" in asc_set else 0.0
         agg = IB.aggregate_gear(list(items), giants_blood=False, weapon_attr_red_pct=w_red)
         gg = agg["global"]
-        st, tr_nodes = E.parse_v3_passive_stats(alloc, E.RAW_NODES)
+        st, tr_nodes = _campaign_passive_stats(alloc, act_asc[act_i])
         for jw in act_jewels.get(act_i, ()):
             if isinstance(jw, je.StandardRareJewel):
                 for jm in jw.mods:
@@ -3677,6 +3792,7 @@ def _optimize_act_skill_links(
     jewel_loadout: Sequence[je.Jewel] = (),
     travel_map_override: dict[str, str] | None = None,
     karui_lesson: str = "kaom",
+    clear_nodes: Sequence[str] | None = None,
 ) -> tuple[dict, dict, list[dict]]:
     """Independently optimize `main_clear` & `main_boss` support links per Act within stage Tier/Level/Mana/Spirit legality.
 
@@ -3716,6 +3832,7 @@ def _optimize_act_skill_links(
         best_cand,
         asc_nodes,
         travel_map_override=travel_map_override,
+        clear_nodes=clear_nodes,
         jewel_loadout=jewel_loadout,
         karui_lesson=karui_lesson,
     )
@@ -3798,6 +3915,7 @@ def _optimize_act_skill_links(
                     cand_try,
                     asc_nodes,
                     travel_map_override=travel_map_override,
+                    clear_nodes=clear_nodes,
                     jewel_loadout=jewel_loadout,
                     karui_lesson=karui_lesson,
                 )
@@ -3840,6 +3958,7 @@ def _optimize_act_skill_links(
                     cand_try,
                     asc_nodes,
                     travel_map_override=travel_map_override,
+                    clear_nodes=clear_nodes,
                     jewel_loadout=jewel_loadout,
                     karui_lesson=karui_lesson,
                 )
@@ -3897,6 +4016,7 @@ def _optimize_act_skill_links(
                     trial,
                     asc_nodes,
                     travel_map_override=travel_map_override,
+                    clear_nodes=clear_nodes,
                     jewel_loadout=jewel_loadout,
                     karui_lesson=karui_lesson,
                 )
@@ -3933,6 +4053,24 @@ def _optimize_act_skill_links(
     return best_cand, best_ev, tested_rows[:12]
 
 
+def _worker_eval_camp_act(task: tuple) -> dict:
+    """Top-level picklable worker for batched parallel ``evaluate_campaign_act`` calls."""
+    act_num, nodes, wb, gp, skc, asc_l, jwls, karui = task
+    if jwls is None:
+        return evaluate_campaign_act(act_num, nodes, wb, gp, skc, asc_l, karui_lesson=karui)
+    return evaluate_campaign_act(act_num, nodes, wb, gp, skc, asc_l, jewel_loadout=jwls, karui_lesson=karui)
+
+
+def _worker_opt_act_skill_links(task: tuple) -> tuple[dict, dict, list[dict]]:
+    """Top-level picklable worker for batched parallel ``_optimize_act_skill_links`` calls."""
+    act_num, sk_c, nodes, wb, gp, asc_l, tmap_ov, jwls, karui = task
+    if tmap_ov is None:
+        return _optimize_act_skill_links(act_num, sk_c, nodes, wb, gp, asc_l, jewel_loadout=jwls, karui_lesson=karui)
+    return _optimize_act_skill_links(
+        act_num, sk_c, nodes, wb, gp, asc_l, travel_map_override=tmap_ov, jewel_loadout=jwls, karui_lesson=karui
+    )
+
+
 def _build_reverse_traced_campaign_trees(
     early_result: dict,
     tg: E.TreeGraph,
@@ -3945,6 +4083,7 @@ def _build_reverse_traced_campaign_trees(
     outside_detour_budget: int = 0,
     protect_act1_nodes: set[str] | None = None,
     protect_act2_nodes: set[str] | None = None,
+    pool: concurrent.futures.ProcessPoolExecutor | None = None,
 ) -> dict[int, list[str]]:
     """Reverse-trace Act 6 -> Act 5 -> Act 4 -> Act 3 -> Act 2 -> Act 1 backwards from the winning Early anchor.
 
@@ -4074,21 +4213,33 @@ def _build_reverse_traced_campaign_trees(
 
             best_drop = top_rems[0]
             best_sc = (-1, -1e18)
+            valid_rems: list[tuple[tuple[str, ...], list[str], tuple]] = []
             for br in top_rems:
                 trial = sorted(cur_s - set(br), key=int)
                 if not _is_connected_set(set(trial)):
                     continue
                 jwls_t = B.build_campaign_jewels(act_eval_num, trial) if act_eval_num >= 2 else ()
-                ev_t = evaluate_campaign_act(
-                    act_eval_num,
-                    trial,
-                    wb_e,
-                    gp_e,
-                    sk_e,
-                    asc_e,
-                    jewel_loadout=jwls_t,
-                    karui_lesson=eff_karui,
-                )
+                valid_rems.append((br, trial, jwls_t))
+            if pool is not None and len(valid_rems) > 1:
+                ev_tasks = [
+                    (act_eval_num, trial, wb_e, gp_e, sk_e, asc_e, jwls_t, eff_karui) for _, trial, jwls_t in valid_rems
+                ]
+                ev_results = list(pool.map(_worker_eval_camp_act, ev_tasks))
+            else:
+                ev_results = [
+                    evaluate_campaign_act(
+                        act_eval_num,
+                        trial,
+                        wb_e,
+                        gp_e,
+                        sk_e,
+                        asc_e,
+                        jewel_loadout=jwls_t,
+                        karui_lesson=eff_karui,
+                    )
+                    for _, trial, jwls_t in valid_rems
+                ]
+            for (br, trial, _), ev_t in zip(valid_rems, ev_results):
                 if ev_t["legal"]:
                     sc_t = (1, ev_t["objective"])
                 else:
@@ -4180,6 +4331,190 @@ def _build_reverse_traced_campaign_trees(
     return trees
 
 
+def _build_rooted_parent_map(
+    root: str,
+    domain: Iterable[str],
+    adj: dict[str, set[str]] | dict[str, list[str]],
+    *,
+    prefix: Iterable[str] = (),
+) -> dict[str, str]:
+    """Build a deterministic rooted BFS spanning tree over `domain` containing `prefix` as a rooted subtree."""
+    dom = {str(n) for n in domain} - {root}
+    pref = ({str(n) for n in prefix} - {root}) & dom
+    parent: dict[str, str] = {}
+    seen = {root}
+    # Span `prefix` first so required nodes never depend on an optional node outside `prefix`.
+    for allowed in (pref, dom):
+        q = sorted(seen, key=int)
+        for u in q:
+            for nb in sorted(adj.get(u, ()), key=int):
+                if nb in allowed and nb not in seen:
+                    seen.add(nb)
+                    parent[nb] = u
+                    q.append(nb)
+    return parent
+
+
+def _both_ws_hygiene_clean(
+    alloc_nodes: Iterable[str],
+    ws1_nodes: Iterable[str],
+    ws2_nodes: Iterable[str],
+    tg: E.TreeGraph,
+    opt_mod,
+    *,
+    root: str = DUELIST_ROOT,
+) -> tuple[bool, str]:
+    """Verify connectivity and stage-local attribute hygiene on Set I and Set II separately."""
+    alloc = {str(n) for n in alloc_nodes} - {root}
+    ws1 = {str(n) for n in ws1_nodes} - {root}
+    ws2 = {str(n) for n in ws2_nodes} - {root}
+    shared = alloc - ws2
+    for weapon, extra in ((2, ws2), (1, ws1)):
+        active = shared | extra
+        if not opt_mod.verify_connected(active, root, tg.adj):
+            return False, f"ws{weapon}_disconnected"
+        rep = opt_mod.audit_attribute_node_hygiene(active, tg.adj, tg.eff_nodes, root=root)
+        if not rep.is_clean:
+            return False, f"ws{weapon}_dirty_travel"
+    return True, ""
+
+
+def _build_ranked_subtree_campaign_trees(
+    early_result: dict,
+    tg: E.TreeGraph,
+    prelim_weapons: dict[int, str],
+    prelim_profiles: dict[int, str],
+    prelim_skills: dict[int, dict],
+    init_asc: dict[int, list[str]],
+    eff_karui: str,
+    *,
+    allow_ws2_in_campaign: bool = True,
+    dp_limit: int = 24,
+) -> tuple[dict[int, list[str]], dict]:
+    """Use exact rooted tree DP (`TOH.ranked_subtrees`) for Acts 1-6, then simulate retained finalists.
+
+    Records truthful `dp_combinations_counted` (all admissible subtrees in the spanning-tree routing)
+    separately from `simulated_count` (exact calls to `evaluate_campaign_act`).
+    """
+    from sebbuild_poe2.maa_sword import builder as B
+    from sebbuild_poe2.maa_sword import optimizer as opt
+
+    early_alloc = {str(n) for n in early_result["alloc_nodes"]} - {DUELIST_ROOT}
+    early_ws2 = {str(n) for n in (early_result.get("weapon_set_2_nodes") or ())} - {DUELIST_ROOT}
+    early_shared = early_alloc - early_ws2
+    all_attrs = {n for n in early_alloc if opt._is_attr_node(n, tg.eff_nodes)}
+    all_targets = {
+        n
+        for n in early_alloc
+        if (
+            tg.eff_nodes.get(n, {}).get("isNotable")
+            or tg.eff_nodes.get(n, {}).get("isKeystone")
+            or tg.eff_nodes.get(n, {}).get("isJewelSocket")
+        )
+    }
+    weights: dict[str, float] = {}
+    for n in early_alloc:
+        nd = tg.eff_nodes.get(n, {})
+        if n in all_attrs:
+            weights[n] = -0.25
+        elif nd.get("isJewelSocket"):
+            weights[n] = 28.0
+        else:
+            weights[n] = float(opt._score_maa_passive_node(n, tg.eff_nodes, has_blood_magic=False))
+
+    trees: dict[int, list[str]] = {}
+    per_act_stats: dict[str, dict] = {}
+    prev: set[str] = set()
+    total_counted = 0
+    total_simulated = 0
+    total_legal = 0
+
+    for act_i in range(1, 7):
+        spec = CAMPAIGN_STAGE_SPECS[act_i]
+        budget = int(spec["passive_budget"])
+        asc_now = init_asc[int(spec["asc_pts"])]
+        if act_i == 1:
+            domain = {n for n in early_shared if not tg.eff_nodes.get(n, {}).get("isJewelSocket")}
+        elif allow_ws2_in_campaign or len(early_shared) < budget:
+            domain = set(early_alloc)
+        else:
+            domain = set(early_shared)
+        domain |= prev
+        parent = _build_rooted_parent_map(DUELIST_ROOT, domain, tg.adj, prefix=prev)
+        dom_keys = set(parent)
+        search = TOH.ranked_subtrees(
+            DUELIST_ROOT,
+            parent,
+            budget,
+            weights,
+            attributes=all_attrs & dom_keys,
+            targets=all_targets & dom_keys,
+            required=prev,
+            limit=dp_limit,
+        )
+        counted = int(search.count)
+        simulated = 0
+        legal = 0
+        best_cand: list[str] | None = None
+        best_obj = -1e18
+        for cand_fs in search.candidates:
+            cand = set(cand_fs)
+            if len(cand) != budget:
+                continue
+            if act_i == 1 and any(tg.eff_nodes.get(n, {}).get("isJewelSocket") for n in cand):
+                continue
+            if not opt.verify_connected(cand, DUELIST_ROOT, tg.adj):
+                continue
+            if not opt.audit_attribute_node_hygiene(cand, tg.adj, tg.eff_nodes, root=DUELIST_ROOT).is_clean:
+                continue
+            cand_l = sorted(cand, key=int)
+            simulated += 1
+            ev = evaluate_campaign_act(
+                act_i,
+                cand_l,
+                prelim_weapons[act_i],
+                prelim_profiles[act_i],
+                prelim_skills[act_i],
+                asc_now,
+                jewel_loadout=B.build_campaign_jewels(act_i, cand_l),
+                karui_lesson=eff_karui,
+            )
+            if not ev["legal"]:
+                continue
+            legal += 1
+            obj = float(ev["objective"])
+            if obj > best_obj:
+                best_obj = obj
+                best_cand = cand_l
+        total_counted += counted
+        total_simulated += simulated
+        total_legal += legal
+        per_act_stats[f"act_{act_i}"] = {
+            "budget": budget,
+            "domain_size": len(dom_keys),
+            "dp_combinations_counted": counted,
+            "candidates_retained": len(search.candidates),
+            "simulated_count": simulated,
+            "legal_simulated_count": legal,
+            "best_prelim_objective": round(best_obj, 5) if best_cand is not None else None,
+        }
+        if best_cand is None:
+            # Return empty for this act so caller rejects the route cleanly rather than picking an illegal tree.
+            trees[act_i] = []
+            break
+        trees[act_i] = best_cand
+        prev = set(best_cand)
+
+    return trees, {
+        "allow_ws2_in_campaign": allow_ws2_in_campaign,
+        "dp_limit": dp_limit,
+        "total_dp_combinations_counted": total_counted,
+        "total_simulated_count": total_simulated,
+        "total_legal_simulated_count": total_legal,
+        "per_act": per_act_stats,
+    }
+
+
 def optimize_campaign_acts_1_to_6(
     early_result: dict,
     tg: E.TreeGraph,
@@ -4187,6 +4522,9 @@ def optimize_campaign_acts_1_to_6(
     prior_campaign_acts: dict | None = None,
     all_endgame_results: dict | None = None,
     only_path_trees: tuple[str, dict[int, list[str]]] | None = None,
+    extra_candidate_paths: Sequence[tuple[str, dict[int, list[str]]]] = (),
+    max_workers: int | None = None,
+    pool: concurrent.futures.ProcessPoolExecutor | None = None,
 ) -> dict:
     """Individually optimize Acts 1–6 forward under real gear, gem reqs, datamined skills, and finite flasks.
 
@@ -4210,6 +4548,17 @@ def optimize_campaign_acts_1_to_6(
     # Keep Acts 1-5 strictly inside `early_shared` whenever `len(early_shared) >= budget`, so Early's WS2 nodes
     # are NEVER prematurely allocated into campaign `shared` (eliminating shared->ws2 reassignments at Act 6 -> Early!).
     early_set2_full = early_alloc - {DUELIST_ROOT}
+    if pool is None and max_workers is not None and int(max_workers) > 1:
+        with make_process_pool(default_max_workers(max_workers)) as owned_pool:
+            return optimize_campaign_acts_1_to_6(
+                early_result,
+                tg,
+                prior_campaign_acts=prior_campaign_acts,
+                all_endgame_results=all_endgame_results,
+                only_path_trees=only_path_trees,
+                extra_candidate_paths=extra_candidate_paths,
+                pool=owned_pool,
+            )
     early_set2 = (
         early_shared if len(early_shared) >= int(CAMPAIGN_STAGE_SPECS[5]["passive_budget"]) else early_set2_full
     )
@@ -4258,13 +4607,23 @@ def optimize_campaign_acts_1_to_6(
 
         best_combo: tuple[str, str, dict] | None = None
         best_sc = -1e18
-        for wb in spec["weapon_candidates"]:
-            for gp in spec["gear_profiles"]:
-                for skc in sk_cands:
-                    ev = evaluate_campaign_act(act_i, skel, wb, gp, skc, asc_now, karui_lesson=eff_karui)
-                    if ev["legal"] and ev["objective"] > best_sc:
-                        best_sc = ev["objective"]
-                        best_combo = (wb, gp, skc)
+        combos = [(wb, gp, skc) for wb in spec["weapon_candidates"] for gp in spec["gear_profiles"] for skc in sk_cands]
+        if pool is not None and len(combos) > 1:
+            ev_list = list(
+                pool.map(
+                    _worker_eval_camp_act,
+                    [(act_i, skel, wb, gp, skc, asc_now, None, eff_karui) for wb, gp, skc in combos],
+                )
+            )
+        else:
+            ev_list = [
+                evaluate_campaign_act(act_i, skel, wb, gp, skc, asc_now, karui_lesson=eff_karui)
+                for wb, gp, skc in combos
+            ]
+        for (wb, gp, skc), ev in zip(combos, ev_list):
+            if ev["legal"] and ev["objective"] > best_sc:
+                best_sc = ev["objective"]
+                best_combo = (wb, gp, skc)
         assert best_combo is not None, f"Act {act_i} preliminary screen had 0 legal gear/skill combos!"
         prelim_weapons[act_i], prelim_profiles[act_i], prelim_skills[act_i] = best_combo
 
@@ -4453,81 +4812,121 @@ def optimize_campaign_acts_1_to_6(
 
     forward_trees = {k: list(v) for k, v in act_trees.items()}
 
-    # 2b. Compete Reverse-Traced Backtracking (Early -> Act 6 -> Act 1, with & without early-Act detour budget)
-    #     against Forward Growth AND Prior Committed Campaign Trees under IDENTICAL corrected mechanics!
-    candidate_tree_paths: list[tuple[str, dict[int, list[str]]]] = [
-        ("forward_greedy", forward_trees),
-        (
-            "reverse_spine",
-            _build_reverse_traced_campaign_trees(
-                early_result,
-                tg,
-                prelim_weapons,
-                prelim_profiles,
-                prelim_skills,
-                init_asc,
-                eff_karui,
-                outside_detour_budget=0,
-            ),
-        ),
-        (
-            "reverse_hybrid_a1_anchored",
-            _build_reverse_traced_campaign_trees(
-                early_result,
-                tg,
-                prelim_weapons,
-                prelim_profiles,
-                prelim_skills,
-                init_asc,
-                eff_karui,
-                outside_detour_budget=0,
-                protect_act1_nodes=set(forward_trees[1]),
-            ),
-        ),
-        (
-            "reverse_hybrid_a1_a2_anchored",
-            _build_reverse_traced_campaign_trees(
-                early_result,
-                tg,
-                prelim_weapons,
-                prelim_profiles,
-                prelim_skills,
-                init_asc,
-                eff_karui,
-                outside_detour_budget=0,
-                protect_act1_nodes=set(forward_trees[1]),
-                protect_act2_nodes=set(forward_trees[2]),
-            ),
-        ),
-        (
-            "reverse_detour_4pt",
-            _build_reverse_traced_campaign_trees(
-                early_result,
-                tg,
-                prelim_weapons,
-                prelim_profiles,
-                prelim_skills,
-                init_asc,
-                eff_karui,
-                outside_detour_budget=4,
-            ),
-        ),
-    ]
-    if isinstance(prior_campaign_acts, dict):
-        prior_trees_c: dict[int, list[str]] = {}
-        for act_i in range(1, 7):
-            pa = prior_campaign_acts.get(f"act_{act_i}")
-            if isinstance(pa, dict) and pa.get("alloc_nodes"):
-                prior_trees_c[act_i] = sorted({str(n) for n in pa["alloc_nodes"]}, key=int)
-        if len(prior_trees_c) == 6:
-            candidate_tree_paths.append(("prior_d29df5a", prior_trees_c))
     if only_path_trees is not None:
+        dp_stats_ws: dict = {}
+        dp_stats_sh: dict = {}
         candidate_tree_paths = [
             (
                 str(only_path_trees[0]),
                 {int(k): sorted({str(n) for n in v}, key=int) for k, v in only_path_trees[1].items()},
             )
         ]
+    else:
+        # 2b. Compete Reverse-Traced Backtracking (Early -> Act 6 -> Act 1, with & without early-Act detour budget)
+        #     against Forward Growth AND Prior Committed Campaign Trees under IDENTICAL corrected mechanics!
+        candidate_tree_paths = [
+            ("forward_greedy", forward_trees),
+            (
+                "reverse_spine",
+                _build_reverse_traced_campaign_trees(
+                    early_result,
+                    tg,
+                    prelim_weapons,
+                    prelim_profiles,
+                    prelim_skills,
+                    init_asc,
+                    eff_karui,
+                    outside_detour_budget=0,
+                    pool=pool,
+                ),
+            ),
+            (
+                "reverse_hybrid_a1_anchored",
+                _build_reverse_traced_campaign_trees(
+                    early_result,
+                    tg,
+                    prelim_weapons,
+                    prelim_profiles,
+                    prelim_skills,
+                    init_asc,
+                    eff_karui,
+                    outside_detour_budget=0,
+                    protect_act1_nodes=set(forward_trees[1]),
+                    pool=pool,
+                ),
+            ),
+            (
+                "reverse_hybrid_a1_a2_anchored",
+                _build_reverse_traced_campaign_trees(
+                    early_result,
+                    tg,
+                    prelim_weapons,
+                    prelim_profiles,
+                    prelim_skills,
+                    init_asc,
+                    eff_karui,
+                    outside_detour_budget=0,
+                    protect_act1_nodes=set(forward_trees[1]),
+                    protect_act2_nodes=set(forward_trees[2]),
+                    pool=pool,
+                ),
+            ),
+            (
+                "reverse_detour_4pt",
+                _build_reverse_traced_campaign_trees(
+                    early_result,
+                    tg,
+                    prelim_weapons,
+                    prelim_profiles,
+                    prelim_skills,
+                    init_asc,
+                    eff_karui,
+                    outside_detour_budget=4,
+                    pool=pool,
+                ),
+            ),
+        ]
+        dp_trees_ws, dp_stats_ws = _build_ranked_subtree_campaign_trees(
+            early_result,
+            tg,
+            prelim_weapons,
+            prelim_profiles,
+            prelim_skills,
+            init_asc,
+            eff_karui,
+            allow_ws2_in_campaign=True,
+            dp_limit=24,
+        )
+        if all(len(dp_trees_ws.get(a, ())) == int(CAMPAIGN_STAGE_SPECS[a]["passive_budget"]) for a in range(1, 7)):
+            candidate_tree_paths.append(("ranked_subtrees_dp", dp_trees_ws))
+        dp_trees_sh, dp_stats_sh = _build_ranked_subtree_campaign_trees(
+            early_result,
+            tg,
+            prelim_weapons,
+            prelim_profiles,
+            prelim_skills,
+            init_asc,
+            eff_karui,
+            allow_ws2_in_campaign=False,
+            dp_limit=24,
+        )
+        if (
+            all(len(dp_trees_sh.get(a, ())) == int(CAMPAIGN_STAGE_SPECS[a]["passive_budget"]) for a in range(1, 7))
+            and dp_trees_sh != dp_trees_ws
+        ):
+            candidate_tree_paths.append(("ranked_subtrees_dp_shared", dp_trees_sh))
+        for ep_id, ep_trees in extra_candidate_paths:
+            candidate_tree_paths.append(
+                (str(ep_id), {int(k): sorted({str(n) for n in v}, key=int) for k, v in ep_trees.items()})
+            )
+        if isinstance(prior_campaign_acts, dict):
+            prior_trees_c: dict[int, list[str]] = {}
+            for act_i in range(1, 7):
+                pa = prior_campaign_acts.get(f"act_{act_i}")
+                if isinstance(pa, dict) and pa.get("alloc_nodes"):
+                    prior_trees_c[act_i] = sorted({str(n) for n in pa["alloc_nodes"]}, key=int)
+            if len(prior_trees_c) == 6:
+                candidate_tree_paths.append(("prior_campaign", prior_trees_c))
 
     # Pre-compute endgame XML travel-planning inputs (Stage 7 Early, plus Stages 8-10 Mid/Late/Chase when provided)
     # so every candidate campaign path is ranked on the EXACT 10-stage joint settled travel map used by builder.py!
@@ -4629,12 +5028,14 @@ def optimize_campaign_acts_1_to_6(
         return tmaps_c, ws1_s, ws2_s, dict(t_by_s[7])
 
     def _evaluate_full_6act_path(path_id: str, trees_cand: dict[int, list[str]]) -> dict:
-        # Verify strict nested 0-respec, Act 1 = 0 sockets, connectivity, and Act 6 -> Early node removals <= 8
+        # Verify strict nested 0-respec, Act 1 = 0 sockets, connectivity, stage-local hygiene, and Act 6 -> Early removals <= 8
         for a_i in range(1, 7):
             if len(trees_cand[a_i]) != int(CAMPAIGN_STAGE_SPECS[a_i]["passive_budget"]):
                 return {"path_id": path_id, "legal": False, "rejected_reason": f"act{a_i}_budget_mismatch"}
             if not opt.verify_connected(trees_cand[a_i], DUELIST_ROOT, tg.adj):
                 return {"path_id": path_id, "legal": False, "rejected_reason": f"act{a_i}_disconnected"}
+            if not opt.audit_attribute_node_hygiene(trees_cand[a_i], tg.adj, tg.eff_nodes, root=DUELIST_ROOT).is_clean:
+                return {"path_id": path_id, "legal": False, "rejected_reason": f"act{a_i}_ws2_dirty_travel"}
             if a_i == 1 and any(tg.eff_nodes.get(n, {}).get("isJewelSocket") for n in trees_cand[1]):
                 return {"path_id": path_id, "legal": False, "rejected_reason": "act1_has_socket"}
             if a_i > 1 and not (set(trees_cand[a_i - 1]) <= set(trees_cand[a_i])):
@@ -4672,37 +5073,71 @@ def optimize_campaign_acts_1_to_6(
 
             # Joint screen across ALL legal weapons x gear profiles x skill packages, then independent link optimization on top-2!
             ranked_combos: list[tuple[float, str, str, dict]] = []
-            for wb in spec["weapon_candidates"]:
-                for gp in spec["gear_profiles"]:
-                    for skc in _campaign_skill_candidates(act_i):
-                        ev = evaluate_campaign_act(
-                            act_i,
-                            trees_cand[act_i],
-                            wb,
-                            gp,
-                            skc,
-                            asc_now,
-                            jewel_loadout=jwls_now,
-                            karui_lesson=eff_karui,
-                        )
-                        if ev["legal"]:
-                            ranked_combos.append((ev["objective"], wb, gp, skc))
+            act_combos = [
+                (wb, gp, skc)
+                for wb in spec["weapon_candidates"]
+                for gp in spec["gear_profiles"]
+                for skc in _campaign_skill_candidates(act_i)
+                if not (act_i >= 2 and not any(b[0] == "Sniper's Mark" for b in skc["buffs"]))
+            ]
+            if pool is not None and len(act_combos) > 1:
+                act_evs = list(
+                    pool.map(
+                        _worker_eval_camp_act,
+                        [
+                            (act_i, trees_cand[act_i], wb, gp, skc, asc_now, jwls_now, eff_karui)
+                            for wb, gp, skc in act_combos
+                        ],
+                    )
+                )
+            else:
+                act_evs = [
+                    evaluate_campaign_act(
+                        act_i,
+                        trees_cand[act_i],
+                        wb,
+                        gp,
+                        skc,
+                        asc_now,
+                        jewel_loadout=jwls_now,
+                        karui_lesson=eff_karui,
+                    )
+                    for wb, gp, skc in act_combos
+                ]
+            for (wb, gp, skc), ev in zip(act_combos, act_evs):
+                if ev["legal"]:
+                    ranked_combos.append((ev["objective"], wb, gp, skc))
             if not ranked_combos:
                 return {"path_id": path_id, "legal": False, "rejected_reason": f"act{act_i}_no_legal_combo"}
             ranked_combos.sort(key=lambda x: -x[0])
             # Independently optimize support links on top-3 distinct (weapon, profile, skill_id) seeds!
             best_opt_tuple: tuple[float, str, str, dict, list[dict]] | None = None
-            for _, wb_c, gp_c, sk_c in ranked_combos[:3]:
-                opt_sk, opt_ev, link_rows = _optimize_act_skill_links(
-                    act_i,
-                    sk_c,
-                    trees_cand[act_i],
-                    wb_c,
-                    gp_c,
-                    asc_now,
-                    jewel_loadout=jwls_now,
-                    karui_lesson=eff_karui,
+            top3 = ranked_combos[:3]
+            if pool is not None and len(top3) > 1:
+                top3_outs = list(
+                    pool.map(
+                        _worker_opt_act_skill_links,
+                        [
+                            (act_i, sk_c, trees_cand[act_i], wb_c, gp_c, asc_now, None, jwls_now, eff_karui)
+                            for _, wb_c, gp_c, sk_c in top3
+                        ],
+                    )
                 )
+            else:
+                top3_outs = [
+                    _optimize_act_skill_links(
+                        act_i,
+                        sk_c,
+                        trees_cand[act_i],
+                        wb_c,
+                        gp_c,
+                        asc_now,
+                        jewel_loadout=jwls_now,
+                        karui_lesson=eff_karui,
+                    )
+                    for _, wb_c, gp_c, sk_c in top3
+                ]
+            for (_, wb_c, gp_c, _), (opt_sk, opt_ev, link_rows) in zip(top3, top3_outs):
                 if opt_ev["legal"] and (best_opt_tuple is None or opt_ev["objective"] > best_opt_tuple[0]):
                     best_opt_tuple = (opt_ev["objective"], wb_c, gp_c, opt_sk, link_rows)
             assert best_opt_tuple is not None
@@ -4719,6 +5154,12 @@ def optimize_campaign_acts_1_to_6(
             )
         except (AssertionError, ValueError) as exc_tr:
             return {"path_id": path_id, "legal": False, "rejected_reason": f"joint_travel_fail:{exc_tr}"}
+        for a_i in range(1, 7):
+            w1_a = p_ws1[a_i] if a_i >= 2 else ()
+            w2_a = p_ws2[a_i] if a_i >= 2 else ()
+            ok_ws, why_ws = _both_ws_hygiene_clean(trees_cand[a_i], w1_a, w2_a, tg, opt)
+            if not ok_ws:
+                return {"path_id": path_id, "legal": False, "rejected_reason": f"act{a_i}_{why_ws}"}
 
         # Re-check independent support link upgrades AND compete ALL distinct buff/stance seeds
         # AFTER link optimization on the EXACT settled 10-stage XML travel maps!
@@ -4740,6 +5181,8 @@ def optimize_campaign_acts_1_to_6(
             seen_buff_sigs: set[tuple] = set()
             seed_pool = [p_skills[act_i]]
             for skc_b in _campaign_skill_candidates(act_i):
+                if act_i >= 2 and not any(b[0] == "Sniper's Mark" for b in skc_b["buffs"]):
+                    continue
                 bsig = (
                     skc_b["main_boss"][0],
                     skc_b["main_clear"][0],
@@ -4749,18 +5192,42 @@ def optimize_campaign_acts_1_to_6(
                 if bsig not in seen_buff_sigs:
                     seen_buff_sigs.add(bsig)
                     seed_pool.append(skc_b)
-            for sk_seed in seed_pool:
-                opt_sk2, opt_ev2, link_rows2 = _optimize_act_skill_links(
-                    act_i,
-                    sk_seed,
-                    trees_cand[act_i],
-                    p_weapons[act_i],
-                    p_profiles[act_i],
-                    p_asc[act_i],
-                    travel_map_override=p_tmaps[act_i],
-                    jewel_loadout=p_jewels[act_i],
-                    karui_lesson=eff_karui,
+            if pool is not None and len(seed_pool) > 1:
+                seed_outs = list(
+                    pool.map(
+                        _worker_opt_act_skill_links,
+                        [
+                            (
+                                act_i,
+                                sk_seed,
+                                trees_cand[act_i],
+                                p_weapons[act_i],
+                                p_profiles[act_i],
+                                p_asc[act_i],
+                                p_tmaps[act_i],
+                                p_jewels[act_i],
+                                eff_karui,
+                            )
+                            for sk_seed in seed_pool
+                        ],
+                    )
                 )
+            else:
+                seed_outs = [
+                    _optimize_act_skill_links(
+                        act_i,
+                        sk_seed,
+                        trees_cand[act_i],
+                        p_weapons[act_i],
+                        p_profiles[act_i],
+                        p_asc[act_i],
+                        travel_map_override=p_tmaps[act_i],
+                        jewel_loadout=p_jewels[act_i],
+                        karui_lesson=eff_karui,
+                    )
+                    for sk_seed in seed_pool
+                ]
+            for opt_sk2, opt_ev2, link_rows2 in seed_outs:
                 if opt_ev2["legal"] and (
                     (not best_ev_s.get("legal")) or float(opt_ev2["objective"]) > float(best_ev_s["objective"]) + 1e-6
                 ):
@@ -4778,6 +5245,12 @@ def optimize_campaign_acts_1_to_6(
                 )
             except (AssertionError, ValueError) as exc_tr2:
                 return {"path_id": path_id, "legal": False, "rejected_reason": f"joint_travel_resettled_fail:{exc_tr2}"}
+            for a_i in range(1, 7):
+                w1_a = p_ws1[a_i] if a_i >= 2 else ()
+                w2_a = p_ws2[a_i] if a_i >= 2 else ()
+                ok_ws, why_ws = _both_ws_hygiene_clean(trees_cand[a_i], w1_a, w2_a, tg, opt)
+                if not ok_ws:
+                    return {"path_id": path_id, "legal": False, "rejected_reason": f"act{a_i}_resettled_{why_ws}"}
 
         per_act_summary: dict[str, dict] = {}
         tot_obj = 0.0
@@ -4894,10 +5367,16 @@ def optimize_campaign_acts_1_to_6(
             "jewels": p_jewels,
             "asc": p_asc,
             "tmaps": p_tmaps,
+            "ws1": p_ws1,
+            "ws2": p_ws2,
             "link_notes": p_link_notes,
         }
 
-    path_evals: list[dict] = [_evaluate_full_6act_path(pid, tc) for pid, tc in candidate_tree_paths]
+    if pool is not None and len(candidate_tree_paths) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(candidate_tree_paths))) as tex:
+            path_evals = list(tex.map(lambda item: _evaluate_full_6act_path(item[0], item[1]), candidate_tree_paths))
+    else:
+        path_evals = [_evaluate_full_6act_path(pid, tc) for pid, tc in candidate_tree_paths]
     legal_paths = [pe for pe in path_evals if pe["legal"]]
     assert legal_paths, (
         f"All campaign tree paths failed legality: {[(p['path_id'], p['rejected_reason']) for p in path_evals]}"
@@ -4948,14 +5427,21 @@ def optimize_campaign_acts_1_to_6(
                     if act_i == 1 and tg.eff_nodes.get(add, {}).get("isJewelSocket"):
                         continue
                     cand_s = rem_s | {add}
-                    if (
-                        act_i == 6
-                        and not opt.audit_attribute_node_hygiene(
-                            cand_s, tg.adj, tg.eff_nodes, root=DUELIST_ROOT
-                        ).is_clean
-                    ):
+                    if not opt.audit_attribute_node_hygiene(cand_s, tg.adj, tg.eff_nodes, root=DUELIST_ROOT).is_clean:
                         continue
                     cand_l = sorted(cand_s, key=int)
+                    if act_i >= 2:
+                        trial_trees = dict(pol_trees)
+                        trial_trees[act_i] = cand_l
+                        tw1, tw2 = B._plan_campaign_weapon_sets(
+                            trial_trees,
+                            list(early_result["alloc_nodes"]),
+                            list(early_result.get("weapon_set_1_nodes") or ()),
+                            list(early_result.get("weapon_set_2_nodes") or ()),
+                            tg,
+                        )
+                        if not _both_ws_hygiene_clean(cand_s, tw1[act_i], tw2[act_i], tg, opt)[0]:
+                            continue
                     ev_p = evaluate_campaign_act(
                         act_i,
                         cand_l,
@@ -5237,4 +5723,8 @@ def optimize_campaign_acts_1_to_6(
         "asc_stages": {str(k): v for k, v in asc_stages_by_pts.items()},
         "asc_order_evidence": asc_order_evidence,
         "act6_to_early_node_removals": rep_a6_e_nodes.removed_count,
+        "recursive_tree_search": {
+            "ranked_subtrees_dp": dp_stats_ws,
+            "ranked_subtrees_dp_shared": dp_stats_sh,
+        },
     }

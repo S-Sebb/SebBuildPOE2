@@ -1,0 +1,152 @@
+Festering Wounds - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Version history /2
+festering_wounds buff
+FesteringWounds Ref /1
+Anoint /1
+Festering Wounds
+Liquid Emotions
+:
+Suffering
+,
+Fear
+,
+Fear
+20
+% increased
+Poison
+Duration
+1
+% increased
+Magnitude
+of
+Poison
+you inflict per
+Impale
+on target
+ID
+shadow_poison3
+Icon
+PassiveSkillsHash
+41601
+Tags
+isNotable: true
+isUsed: true
+Version history /2
+Version
+Changes
+1.0.0B
+* The Festering Wounds debuff inflicted by extracting Impale from Poisoned enemies now lasts 8 seconds (previously 4 seconds).
+1.0.0
+- Extracting Impale from a Poisoned target now causes an explosion, dealing unscalable secondary Physical Damage equal to 20% of the Impale's stored damage to the target and all other targets within 1.5 metres and inflicting Festering Wounds on all targets hit. Festering Wounds increases the effect of Poison on the target by 2% for 4 seconds, and can stack up to 20 times.
+Festering Wounds
+More
+Effect
+of
+Poison
+on this target.
+poison_effect_on_self_+%_final_from_festering_wounds
+BuffGroupsID
+29
+MaxStacks
+20
+IsBuffDefinition
+1
+BuffMergeModesID
+1
+Code
+poison effect on self +% final from festering wounds
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+FesteringWounds Ref /1
+Festering Wounds
+Poison
+has 2% more
+Effect
+on targets per Festering Wound they have. Targets can have up to 20 Festering Wounds, each of which lasts for 8 seconds by default.
+Impale
+Impale is a
+Debuff
+inflicted by
+Hits
+, which stores 30% of the
+Pre-mitigation
+Physical
+Hit damage
+of the Impaling hit as its
+Magnitude
+.
+Attack
+Hits
+against Impaled targets will Extract the Impale
+Debuff
+. When this occurs, the Impale's stored damage is added to the
+Pre-mitigation
+damage of the
+Hit
+as unscalable
+Physical
+damage. Extracting Impale from a
+Poisoned
+target also causes the
+Poison
+coursing through them to erupt, dealing unscalable
+Physical
+damage equal to 20% of the stored damage to the target and all other targets within 1.5 metres and inflicting
+Festering Wounds
+on all targets
+Hit
+.
+By default, a maximum of 20 Impale
+Debuffs
+can be inflicted on a target at once. Each Extracting
+Hit
+Extracts a single Impale, prioritising stronger ones.
+Hits
+that can inflict Impale cannot Extract Impale.
+Anoint /1
+Type
+Items
+Result
+Key704
+Concentrated Liquid Suffering
+Concentrated Liquid Fear
+Concentrated Liquid Fear
+Festering Wounds
+Liquid Emotions
+:
+Suffering
+,
+Fear
+,
+Fear
+20
+% increased
+Poison
+Duration
+1
+% increased
+Magnitude
+of
+Poison
+you inflict per
+Impale
+on target
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.

@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主雙手劍 第 1 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/2e9f1",
+  "link": "https://poe.ninja/poe2/pob/2f465",
   "description": "<green>{清怪：}充能斬。\n<orange>{打王：}煉獄戰吼 → 裂地刺穿。\n<rgb(110, 195, 255)>{榮耀技能：}戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）。\n<rgb(150, 210, 255)>{續航壓測說明：}本階段已通過 25 秒標準王戰、以及同組有限藥水次數的 60 秒／120 秒延長王戰續航壓力假設（屬於保守壓力測試，非遊戲硬性時限）。",
   "ascendancy": "Duelist1",
   "passives": [
@@ -20,7 +20,14 @@
       ]
     },
     {
-      "id": "melee22",
+      "id": "projectiles7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "two_handed17",
       "level_interval": [
         1,
         100
@@ -34,69 +41,50 @@
       ]
     },
     {
-      "id": "dexterity70",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "melee23_",
+      "id": "attack_speed14",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity68",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "dexterity21",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "dexterity66",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "strength43",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "dexterity67_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "melee37_",
+      "id": "two_handed7",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "melee24_",
+      "id": "two_handed18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength36",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "two_handed6",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles28_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles4__",
       "level_interval": [
         1,
         100
@@ -110,34 +98,33 @@
       ]
     },
     {
-      "id": "projectiles20",
+      "id": "two_handed5_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "melee21",
+      "id": "dexterity30_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "two_handed20",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity69",
+      "id": "projectiles6__",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "dexterity28",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
+      ]
     },
     {
       "id": "projectiles18",
@@ -145,6 +132,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "strength37",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
     }
   ],
   "skills": [
@@ -312,7 +307,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有護甲頭盔（守護頭盔）｜符文：無\n+25 最大生命；+8% 閃電抗性；+8% 火焰抗性"
+      "additional_text": "<orange>{第 1 章：}稀有護甲頭盔（守護頭盔）｜符文：無\n+25 最大生命；+8% 閃電抗性；+8% 火焰抗性；每秒回復 2.6 點生命"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -372,7 +367,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有戒指 2（藍玉戒指）｜符文：無\n基底詞綴：+25% 冰冷抗性\n+25 最大生命；+20 最大魔力；+8% 冰冷抗性；魔力回復率提高 15%；每秒回復 2.6 點生命"
+      "additional_text": "<orange>{第 1 章：}稀有戒指 2（藍玉戒指）｜符文：無\n基底詞綴：+25% 冰冷抗性\n+25 最大生命；攻擊附加 3 至 5 點物理傷害；+8% 冰冷抗性；魔力回復率提高 15%；每秒回復 2.6 點生命"
     },
     {
       "inventory_id": "Belt1",

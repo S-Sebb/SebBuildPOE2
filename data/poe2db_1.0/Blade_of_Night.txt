@@ -1,45 +1,8 @@
 Blade of Night - PoE2DB, Path of Exile Wiki us
 Update cookie preferences
-PoE2
-DB
-Item
-Item
-Gem
-Skill Gems
-Support Gems
-Spirit Gems
-Lineage Supports
-Modifiers
-Modifiers
-Keywords
-Desecrated Modifiers
-Crafting
-Quest
-Quest
-Ascendancy Classes
-Passive Skill Tree
-Act
-Waystones
-Patreon
-PoE
-DB
-TW 繁體中文
-CN 简体中文
-US English
-KR 한국어
-RU Русский
-JP Japanese
-FR Français
-DE Deutsch
-TH ภาษาไทย
-PO Português
-ES Spanish
-TR Turkish
 Blade of Night SkillGemBladeOfNight
-Supported By /286
+Supported By /285
 Community Wiki /607
-SkillGemBladeOfNight
-">
 Blade of Night
 Attack
 Trigger
@@ -98,11 +61,9 @@ metres to
 Melee
 Strike
 Range
-While
-Dual Wielding
-, both weapons hit with
 30
-% more attack speed
+% more attack speed while
+Dual Wielding
 base melee dash range [78]
 is area damage [1]
 melee conditional step distance [10]
@@ -137,6 +98,14 @@ base melee dash range [78]
 is area damage [1]
 melee conditional step distance [10]
 melee dash placement added range [-4]
+Additional Effects From Quality:
+Gains
+(0
+—
+20)
+% of damage as
+Chaos
+damage
 Hidden
 +1.7
 metres to
@@ -147,6 +116,14 @@ base melee dash range [78]
 is area damage [1]
 melee conditional step distance [10]
 melee dash placement added range [-4]
+Additional Effects From Quality:
+Gains
+(0
+—
+20)
+% of damage as
+Chaos
+damage
 Grasp of Darkness
 Attack Damage:
 (30
@@ -476,6 +453,22 @@ EngulfedInDarknessPlayer
 455%
 455%
 452%
+Acronym
+Hit
+,
+Melee
+,
+Trigger
+,
+Consume
+,
+Immobilised
+,
+Remnant
+,
+Darkness
+,
+Ambushing
 Id
 BladeOfNight
 BaseType
@@ -497,7 +490,7 @@ Changes
 - New Skill:
 Blade of Night
 .
-Supported By /286
+Supported By /285
 Fire Attunement
 Tier: 1
 Supports any Skill that
@@ -510,16 +503,22 @@ Cold
 and
 Lightning
 damage.
+Blade of Night
+Grasp of Darkness
 Efficiency I
 Tier: 1
 Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
 Spirit
 .
+Blade of Night
+Grasp of Darkness
 Efficiency II
 Tier: 4 (Item Level 45)
 Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
 Spirit
 .
+Blade of Night
+Grasp of Darkness
 Knockback
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -527,6 +526,8 @@ Hits
 , causing it to
 Knock Back
 targets.
+Blade of Night
+Grasp of Darkness
 Life Leech I
 Tier: 2 (Item Level 16)
 Supports
@@ -538,6 +539,8 @@ Physical
 damage to
 Leech
 Life.
+Blade of Night
+Grasp of Darkness
 Life Leech II
 Tier: 3 (Item Level 33)
 Supports
@@ -549,6 +552,8 @@ Physical
 damage to
 Leech
 Life.
+Blade of Night
+Grasp of Darkness
 Life Leech III
 Tier: 5 (Item Level 55)
 Supports
@@ -562,6 +567,8 @@ Leech
 Life and preventing
 Leech
 gained this way from being removed at full Life.
+Blade of Night
+Grasp of Darkness
 Heavy Swing
 Tier: 4 (Item Level 45)
 Supports
@@ -573,7 +580,6 @@ damage at the cost of
 Attack
 Speed.
 Blade of Night
-Grasp of Darkness
 Bloodlust
 Supports
 Melee
@@ -586,7 +592,6 @@ targets, but preventing them from inflicting
 Bleeding
 .
 Blade of Night
-Grasp of Darkness
 Fire Penetration II
 Supports any Skill that
 Hits
@@ -595,24 +600,32 @@ Hits
 ignore the target's
 Fire
 resistance.
+Blade of Night
+Grasp of Darkness
 Bleed I
 Supports any Skill that
 Hits
 , giving it a chance to inflict
 Bleeding
 .
+Blade of Night
+Grasp of Darkness
 Bleed II
 Supports any Skill that
 Hits
 , giving it a chance to inflict
 Bleeding
 .
+Blade of Night
+Grasp of Darkness
 Bleed III
 Supports any Skill that
 Hits
 , causing it to inflict
 Bleeding
 .
+Blade of Night
+Grasp of Darkness
 Bleed IV
 Supports any Skill that
 Hits
@@ -628,6 +641,8 @@ Incision
 on
 Hit
 .
+Blade of Night
+Grasp of Darkness
 Immolate
 Tier: 3 (Item Level 33)
 Supports
@@ -639,6 +654,8 @@ Ignited
 enemies but making them unable to
 Ignite
 enemies themselves.
+Blade of Night
+Grasp of Darkness
 Brutality I
 Tier: 1
 Supports any Skill that deals damage, boosting its
@@ -646,6 +663,8 @@ Physical
 damage at the expense of all other
 Damage Types
 .
+Blade of Night
+Grasp of Darkness
 Brutality II
 Tier: 2 (Item Level 16)
 Supports any Skill that deals damage, boosting its
@@ -653,6 +672,8 @@ Physical
 damage at the expense of all other
 Damage Types
 .
+Blade of Night
+Grasp of Darkness
 Pure Brutality
 Tier: 5 (Item Level 55)
 Supports any Skill that deals damage, boosting its
@@ -660,6 +681,8 @@ Physical
 damage at the expense of all other
 Damage Types
 .
+Blade of Night
+Grasp of Darkness
 Rage I
 Tier: 1
 Supports
@@ -673,7 +696,6 @@ on
 Hit
 .
 Blade of Night
-Grasp of Darkness
 Rage II
 Tier: 4 (Item Level 45)
 Supports
@@ -687,7 +709,6 @@ on
 Hit
 .
 Blade of Night
-Grasp of Darkness
 Rage III
 Tier: 5 (Item Level 55)
 Supports
@@ -703,12 +724,13 @@ speed while the user is not at maximum
 Rage
 .
 Blade of Night
-Grasp of Darkness
 Lifetap
 Tier: 2 (Item Level 16)
 Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve
 Spirit
 .
+Blade of Night
+Grasp of Darkness
 Atalui's Bloodletting
 Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also
 Gain
@@ -717,6 +739,8 @@ Physical
 damage. Cannot Support Skills which reserve
 Spirit
 .
+Blade of Night
+Grasp of Darkness
 Behead I
 Tier: 2 (Item Level 16)
 Supports
@@ -727,7 +751,6 @@ from
 Rare
 monsters they kill.
 Blade of Night
-Grasp of Darkness
 Behead II
 Tier: 3 (Item Level 33)
 Supports
@@ -738,7 +761,6 @@ from
 Rare
 monsters they kill.
 Blade of Night
-Grasp of Darkness
 Einhar's Beastrite
 Supports Melee
 Strike
@@ -752,7 +774,6 @@ Low Life
 Minions
 .
 Blade of Night
-Grasp of Darkness
 Execute I
 Tier: 1
 Supports any Skill that
@@ -760,6 +781,8 @@ Hits
 , causing it to deal more damage against targets on
 Low Life
 .
+Blade of Night
+Grasp of Darkness
 Execute II
 Tier: 4 (Item Level 45)
 Supports any Skill that
@@ -767,6 +790,8 @@ Hits
 , causing it to deal more damage against targets on
 Low Life
 .
+Blade of Night
+Grasp of Darkness
 Execute III
 Tier: 5 (Item Level 55)
 Supports any Skill that
@@ -776,25 +801,23 @@ Low Life
 , as well as dealing more damage while you are on
 Low Life
 .
+Blade of Night
+Grasp of Darkness
 Compressed Duration I
 Tier: 1
 Supports any Skill with a duration, making that duration shorter.
-Blade of Night
 Grasp of Darkness
 Compressed Duration II
 Tier: 3 (Item Level 33)
 Supports any Skill with a duration, making that duration shorter.
-Blade of Night
 Grasp of Darkness
 Prolonged Duration I
 Tier: 1
 Supports any Skill with a duration, making that duration longer.
-Blade of Night
 Grasp of Darkness
 Prolonged Duration II
 Tier: 3 (Item Level 33)
 Supports any Skill with a duration, making that duration longer.
-Blade of Night
 Grasp of Darkness
 Impact Shockwave
 Tier: 1
@@ -812,7 +835,6 @@ when they
 Heavy Stun
 a target.
 Blade of Night
-Grasp of Darkness
 Ignite I
 Tier: 1
 Supports any Skill that
@@ -822,6 +844,8 @@ Ignite
 and causing inflicted
 Ignites
 to deal their damage more quickly.
+Blade of Night
+Grasp of Darkness
 Ignite II
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -831,6 +855,8 @@ Ignite
 and causing inflicted
 Ignites
 to deal their damage more quickly.
+Blade of Night
+Grasp of Darkness
 Ignite III
 Tier: 5 (Item Level 55)
 Supports any Skill that
@@ -840,6 +866,8 @@ Ignite
 and causing inflicted
 Ignites
 to deal their damage more quickly.
+Blade of Night
+Grasp of Darkness
 Searing Flame I
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -849,6 +877,8 @@ Ignites
 to deal more damage but its
 Hits
 to deal less damage.
+Blade of Night
+Grasp of Darkness
 Searing Flame II
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -858,6 +888,8 @@ Ignites
 to deal more damage but its
 Hits
 to deal less damage.
+Blade of Night
+Grasp of Darkness
 Searing Flame III
 Tier: 4 (Item Level 45)
 Supports any Skill that
@@ -867,6 +899,8 @@ Ignites
 to deal more damage but its
 Hits
 to deal less damage.
+Blade of Night
+Grasp of Darkness
 Eternal Flame I
 Tier: 1
 Supports any Skill that
@@ -874,6 +908,8 @@ Hits
 , causing its
 Ignites
 to last longer.
+Blade of Night
+Grasp of Darkness
 Eternal Flame II
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -881,6 +917,8 @@ Hits
 , causing its
 Ignites
 to last longer.
+Blade of Night
+Grasp of Darkness
 Inferno
 Tier: 4 (Item Level 45)
 Supports any Skill that
@@ -890,6 +928,8 @@ Ignites
 on
 Critical Hit
 .
+Blade of Night
+Grasp of Darkness
 Exploit Weakness
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -902,6 +942,8 @@ itself. Cannot Support Skills that
 Consume
 Broken Armour
 .
+Blade of Night
+Grasp of Darkness
 Combustion
 Tier: 3 (Item Level 33)
 Supports
@@ -913,6 +955,8 @@ Attacks
 with
 Fire
 damage for a short time.
+Blade of Night
+Grasp of Darkness
 Stun I
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -920,6 +964,8 @@ Hits
 , causing it to build up
 Stun
 more quickly.
+Blade of Night
+Grasp of Darkness
 Stun II
 Tier: 4 (Item Level 45)
 Supports any Skill that
@@ -927,6 +973,8 @@ Hits
 , causing it to build up
 Stun
 more quickly.
+Blade of Night
+Grasp of Darkness
 Relentless Stun
 Tier: 5 (Item Level 55)
 Supports any Skill that
@@ -934,6 +982,8 @@ Hits
 , causing it to build up
 Stun
 significantly more quickly, at the cost of damage.
+Blade of Night
+Grasp of Darkness
 Break Endurance
 Tier: 2 (Item Level 16)
 Supports Skills that
@@ -947,6 +997,8 @@ Fully Breaking
 target
 Armour
 .
+Blade of Night
+Grasp of Darkness
 Armour Demolisher I
 Tier: 1
 Supports any Skill that
@@ -954,6 +1006,8 @@ Hits
 , causing
 Armour Break
 it inflicts to be stronger.
+Blade of Night
+Grasp of Darkness
 Armour Demolisher II
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -961,6 +1015,8 @@ Hits
 , causing
 Armour Break
 it inflicts to be stronger.
+Blade of Night
+Grasp of Darkness
 Rageforged I
 Tier: 4 (Item Level 45)
 Supports any damaging Skill that you use or
@@ -970,6 +1026,8 @@ Rage
 to deal more damage. If you don't have enough
 Rage
 to spend, the damage bonus will not apply.
+Blade of Night
+Grasp of Darkness
 Rageforged II
 Tier: 5 (Item Level 55)
 Supports any damaging Skill that you use or
@@ -981,6 +1039,8 @@ Rage
 while still benefitting as though it had. If you don't have enough
 Rage
 to spend, the damage bonus will not apply.
+Blade of Night
+Grasp of Darkness
 Armour Explosion
 Tier: 1
 Supports
@@ -998,6 +1058,8 @@ Fully Break
 an enemy's
 Armour
 .
+Blade of Night
+Grasp of Darkness
 Armour Implosion
 Tier: 3 (Item Level 33)
 Supports
@@ -1018,6 +1080,8 @@ itself. Cannot Support Skills that
 Consume
 Broken Armour
 .
+Blade of Night
+Grasp of Darkness
 Fire Exposure
 Tier: 4 (Item Level 45)
 Supports any Skill that
@@ -1026,6 +1090,8 @@ Hits
 Exposure
 when it inflicts
 Ignite
+Blade of Night
+Grasp of Darkness
 Deep Cuts I
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -1033,6 +1099,8 @@ Hits
 , causing it to deal less damage but inflict more potent
 Bleeding
 .
+Blade of Night
+Grasp of Darkness
 Deep Cuts II
 Tier: 5 (Item Level 55)
 Supports any Skill that
@@ -1040,6 +1108,8 @@ Hits
 , causing it to deal less damage but inflict more potent
 Bleeding
 .
+Blade of Night
+Grasp of Darkness
 Compound Fracture
 Tier: 3 (Item Level 33)
 Supports Skills that
@@ -1051,6 +1121,8 @@ on
 Hitting
 Heavily Stunned
 targets.
+Blade of Night
+Grasp of Darkness
 Armour Break II
 Supports Skills that
 Hit
@@ -1065,6 +1137,8 @@ Fully Breaking Armour
 with Supported Skills, you have a chance to gain an
 Endurance Charge
 .
+Blade of Night
+Grasp of Darkness
 Armour Break III
 Supports Skills that
 Hit
@@ -1079,6 +1153,8 @@ Fully Breaking Armour
 with Supported Skills, you have a chance to gain an
 Endurance Charge
 .
+Blade of Night
+Grasp of Darkness
 Elemental Armament I
 Tier: 1
 Supports
@@ -1088,6 +1164,8 @@ Hit
 , causing them to deal more
 Elemental
 damage.
+Blade of Night
+Grasp of Darkness
 Elemental Armament II
 Tier: 2 (Item Level 16)
 Supports
@@ -1097,6 +1175,8 @@ Hit
 , causing them to deal more
 Elemental
 damage.
+Blade of Night
+Grasp of Darkness
 Elemental Confluence
 Tier: 5 (Item Level 55)
 Supports
@@ -1112,6 +1192,8 @@ Hit
 . Supported Skills cannot themselves inflict
 Elemental Ailments
 .
+Blade of Night
+Grasp of Darkness
 Heft
 Tier: 5 (Item Level 55)
 Supports Skills which deal damage, increasing the maximum
@@ -1119,6 +1201,8 @@ Physical
 damage of their
 Hits
 .
+Blade of Night
+Grasp of Darkness
 Retaliate I
 Tier: 2 (Item Level 16)
 Supports
@@ -1130,7 +1214,6 @@ Hit
 Heavy Stun
 buildup.
 Blade of Night
-Grasp of Darkness
 Retaliate II
 Tier: 4 (Item Level 45)
 Supports
@@ -1144,7 +1227,6 @@ Buildup while you have
 Heavy Stun
 buildup.
 Blade of Night
-Grasp of Darkness
 Rusted Spikes
 Supports Skills which deal damage with
 Hits
@@ -1154,6 +1236,8 @@ a target, they also
 Aggravate
 Bleeding
 on that target.
+Blade of Night
+Grasp of Darkness
 Concoct I
 Tier: 2 (Item Level 16)
 Supports Skills you use yourself which
@@ -1166,7 +1250,6 @@ based on Life
 Flask
 charges consumed.
 Blade of Night
-Grasp of Darkness
 Concoct II
 Tier: 4 (Item Level 45)
 Supports Skills you use yourself which
@@ -1179,7 +1262,6 @@ based on Life
 Flask
 charges consumed.
 Blade of Night
-Grasp of Darkness
 Selfless Remnants
 Tier: 5 (Item Level 55)
 Supports Skills that generate
@@ -1191,7 +1273,6 @@ Allies
 in your
 Presence
 when collected instead of you.
-Blade of Night
 Grasp of Darkness
 Remnant Potency
 Tier: 3 (Item Level 33)
@@ -1200,7 +1281,6 @@ Remnants
 , making those
 Remnants
 more powerful.
-Blade of Night
 Grasp of Darkness
 Remnant Resonance
 Tier: 5 (Item Level 55)
@@ -1209,7 +1289,6 @@ Remnants
 , making those
 Remnants
 more powerful but delaying their effect.
-Blade of Night
 Grasp of Darkness
 Remnant Potency III
 Supports Skills which create
@@ -1217,7 +1296,6 @@ Remnants
 , making those
 Remnants
 more powerful but delaying their effect.
-Blade of Night
 Grasp of Darkness
 Clash
 Tier: 3 (Item Level 33)
@@ -1228,7 +1306,6 @@ that
 Hit
 . Supported Skills deal more damage while you have a lower percentage of your Life remaining than the target struck, but less damage when the reverse is true.
 Blade of Night
-Grasp of Darkness
 Defy I
 Tier: 2 (Item Level 16)
 Supports
@@ -1243,7 +1320,6 @@ if you are
 Surrounded
 .
 Blade of Night
-Grasp of Darkness
 Defy II
 Tier: 5 (Item Level 55)
 Supports
@@ -1258,7 +1334,6 @@ if you are
 Surrounded
 .
 Blade of Night
-Grasp of Darkness
 Haemocrystals
 Tier: 2 (Item Level 16)
 Supports
@@ -1277,7 +1352,6 @@ target, to launch explosive blood-filled
 Fragments
 .
 Blade of Night
-Grasp of Darkness
 Spar
 Supports
 Melee
@@ -1290,7 +1364,6 @@ targets the closer you are to being
 Heavily Stunned
 .
 Blade of Night
-Grasp of Darkness
 Dauntless
 Supports any Skill that
 Hits
@@ -1298,7 +1371,6 @@ Hits
 Usage Condition
 .
 Blade of Night
-Grasp of Darkness
 Ancestral Call I
 Tier: 4 (Item Level 45)
 Supports
@@ -1311,7 +1383,6 @@ or Skills with a
 Usage Condition
 .
 Blade of Night
-Grasp of Darkness
 Ancestral Call II
 Tier: 5 (Item Level 55)
 Supports
@@ -1324,7 +1395,6 @@ or Skills with a
 Usage Condition
 .
 Blade of Night
-Grasp of Darkness
 Quill Burst
 Tier: 3 (Item Level 33)
 Supports
@@ -1342,7 +1412,6 @@ damage. Cannot Support Skills used by
 Minions
 .
 Blade of Night
-Grasp of Darkness
 Barbs I
 Tier: 3 (Item Level 33)
 Supports
@@ -1357,7 +1426,6 @@ damage to targets you
 Hit
 with Supported Skills.
 Blade of Night
-Grasp of Darkness
 Barbs II
 Tier: 5 (Item Level 55)
 Supports
@@ -1372,7 +1440,6 @@ damage to targets you
 Hit
 with Supported Skills.
 Blade of Night
-Grasp of Darkness
 Barbs III
 Supports
 Strikes
@@ -1386,7 +1453,6 @@ damage twice to targets you
 Hit
 with Supported Skills.
 Blade of Night
-Grasp of Darkness
 Rip
 Tier: 3 (Item Level 33)
 Supports
@@ -1404,7 +1470,6 @@ targets create a Blood
 Remnant
 , which can be collected to temporarily increase your Life Regeneration rate.
 Blade of Night
-Grasp of Darkness
 Tear
 Tier: 3 (Item Level 33)
 Supports
@@ -1420,7 +1485,6 @@ with Supported Skills on
 Bleeding
 targets have a chance to occur twice.
 Blade of Night
-Grasp of Darkness
 Brink I
 Tier: 1
 Supports
@@ -1434,7 +1498,6 @@ more quickly, but cannot themselves
 Heavy Stun
 .
 Blade of Night
-Grasp of Darkness
 Brink II
 Tier: 3 (Item Level 33)
 Supports
@@ -1448,7 +1511,6 @@ more quickly, but cannot themselves
 Heavy Stun
 .
 Blade of Night
-Grasp of Darkness
 Volcanic Eruption
 Tier: 2 (Item Level 16)
 Supports
@@ -1459,7 +1521,6 @@ against
 Ignited
 targets.
 Blade of Night
-Grasp of Darkness
 Incision
 Supports
 Attacks
@@ -1476,6 +1537,8 @@ Incision
 is removed from a target on inflicting it with
 Bleeding
 .
+Blade of Night
+Grasp of Darkness
 Stoicism I
 Tier: 3 (Item Level 33)
 Supports
@@ -1486,7 +1549,6 @@ Hit
 Travel
 Skill.
 Blade of Night
-Grasp of Darkness
 Stoicism II
 Tier: 5 (Item Level 55)
 Supports
@@ -1497,7 +1559,6 @@ Hit
 Travel
 Skill.
 Blade of Night
-Grasp of Darkness
 Enduring Impact I
 Tier: 1
 Supports any Skill that
@@ -1507,6 +1568,8 @@ Endurance Charge
 when causing a
 Heavy Stun
 .
+Blade of Night
+Grasp of Darkness
 Enduring Impact II
 Tier: 4 (Item Level 45)
 Supports any Skill that
@@ -1516,6 +1579,8 @@ Endurance Charge
 when causing a
 Heavy Stun
 .
+Blade of Night
+Grasp of Darkness
 Xoph's Pyre
 Supports Skills that
 Hit
@@ -1528,6 +1593,8 @@ Contribute
 to
 Ignite
 .
+Blade of Night
+Grasp of Darkness
 Uul-Netol's Embrace
 Supports Skills that
 Hit
@@ -1538,18 +1605,28 @@ Chaos
 damage to
 Break Armour
 .
+Blade of Night
+Grasp of Darkness
 Uhtred's Exodus
 Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Blade of Night
+Grasp of Darkness
 Uhtred's Omen
 Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Blade of Night
+Grasp of Darkness
 Uhtred's Augury
 Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Blade of Night
+Grasp of Darkness
 Amanamu's Tithe
 Supports any Skill that
 Hits
 , granting an Abyssal Monster Modifier when it
 Culls
 a target.
+Blade of Night
+Grasp of Darkness
 Zerphi's Infamy
 Supports
 Attacks
@@ -1562,7 +1639,6 @@ Glory
 when you spend Life on Skills. Supported Skills deal more damage and have significantly
 increased area of effect.
 Blade of Night
-Grasp of Darkness
 Meginord's Pride
 Supports
 Melee
@@ -1581,7 +1657,6 @@ Fully Broken Armour
 Glory
 .
 Blade of Night
-Grasp of Darkness
 Vruun's Inevitability
 Supports
 Melee
@@ -1603,7 +1678,6 @@ Combo
 Minions
 .
 Blade of Night
-Grasp of Darkness
 Overpowering Fury
 Tier: 3 (Item Level 33)
 Supports damaging Skills and
@@ -1615,6 +1689,8 @@ Heavily Stunning
 a target with Supported Skills infuses your damage with
 Physical
 damage for a short time.
+Blade of Night
+Grasp of Darkness
 Open Wound
 Tier: 1
 Supports
@@ -1626,6 +1702,8 @@ Physical
 damage from all sources while inflicted with
 Bleeding
 from those skills.
+Blade of Night
+Grasp of Darkness
 Open Wound II
 Tier: 5 (Item Level 55)
 Supports
@@ -1639,6 +1717,8 @@ Physical
 damage from all sources for as long as that
 Bleeding
 lasts.
+Blade of Night
+Grasp of Darkness
 Bloodthirst
 Tier: 2 (Item Level 16)
 Supports
@@ -1654,7 +1734,6 @@ a
 Bleeding
 target.
 Blade of Night
-Grasp of Darkness
 Gouge
 Tier: 2 (Item Level 16)
 Supports
@@ -1665,13 +1744,14 @@ Hit
 Bleeding
 .
 Blade of Night
-Grasp of Darkness
 Sevira's Devotion
 Supports
 Attacks
 that
 Hit
 , triggering Blood Nova from the struck enemy.
+Blade of Night
+Grasp of Darkness
 Breaking Pin
 Tier: 1
 Supports any Skill that
@@ -1683,6 +1763,8 @@ Armour Broken
 when
 Hit
 .
+Blade of Night
+Grasp of Darkness
 Stunforged
 Tier: 1
 Supports
@@ -1697,7 +1779,6 @@ when
 Struck
 .
 Blade of Night
-Grasp of Darkness
 Inner Rage
 Tier: 5 (Item Level 55)
 Supports
@@ -1708,6 +1789,8 @@ when
 Consuming
 Darkness
 .
+Blade of Night
+Grasp of Darkness
 Rapid Attacks I
 Tier: 1
 Supports
@@ -1715,6 +1798,8 @@ Attacks
 , causing them to
 Attack
 faster.
+Blade of Night
+Grasp of Darkness
 Rapid Attacks II
 Tier: 4 (Item Level 45)
 Supports
@@ -1722,6 +1807,8 @@ Attacks
 , causing them to
 Attack
 faster.
+Blade of Night
+Grasp of Darkness
 Heightened Accuracy I
 Tier: 1
 Supports
@@ -1731,6 +1818,8 @@ Hit
 , causing them to gain
 Accuracy
 .
+Blade of Night
+Grasp of Darkness
 Heightened Accuracy II
 Tier: 3 (Item Level 33)
 Supports
@@ -1740,6 +1829,8 @@ Hit
 , causing them to gain
 Accuracy
 , and never miss against targets on full Life.
+Blade of Night
+Grasp of Darkness
 Lightning Attunement
 Tier: 1
 Supports any Skill that
@@ -1752,6 +1843,8 @@ Cold
 and
 Fire
 damage.
+Blade of Night
+Grasp of Darkness
 Surprise Attack
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -1761,6 +1854,8 @@ Blind
 on
 Hit
 against targets on full life.
+Blade of Night
+Grasp of Darkness
 Blinding Potency
 Tier: 5 (Item Level 55)
 Supports any Skill that
@@ -1768,6 +1863,8 @@ Hits
 , causing
 Blind
 it inflicts to have increased effect.
+Blade of Night
+Grasp of Darkness
 Shock
 Tier: 1
 Supports any Skill that
@@ -1775,18 +1872,24 @@ Hits
 , making it more likely to
 Shock
 .
+Blade of Night
+Grasp of Darkness
 Poison I
 Supports any Skill that
 Hits
 , giving it a chance to
 Poison
 targets.
+Blade of Night
+Grasp of Darkness
 Poison II
 Supports any Skill that
 Hits
 , giving it a chance to
 Poison
 targets.
+Blade of Night
+Grasp of Darkness
 Poison III
 Supports any Skill that
 Hits
@@ -1797,6 +1900,8 @@ Poisons
 against
 Bleeding
 targets.
+Blade of Night
+Grasp of Darkness
 Maim
 Tier: 2 (Item Level 16)
 Supports
@@ -1806,6 +1911,8 @@ Hit
 , causing them to
 Maim
 targets.
+Blade of Night
+Grasp of Darkness
 Lasting Shock
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -1815,11 +1922,12 @@ Shock
 , causing its
 Shocks
 to be inflicted less often but last longer.
+Blade of Night
+Grasp of Darkness
 Momentum
 Tier: 2 (Item Level 16)
 Supports any damaging Skill that you use yourself, causing it to deal more damage if you move a sufficient distance while using the Skill. Teleportation does not count towards the distance travelled.
 Blade of Night
-Grasp of Darkness
 Close Combat I
 Tier: 3 (Item Level 33)
 Supports
@@ -1827,6 +1935,8 @@ Attacks
 that
 Hit
 , causing them to deal more damage to targets based on how close they are to you.
+Blade of Night
+Grasp of Darkness
 Close Combat II
 Tier: 5 (Item Level 55)
 Supports
@@ -1834,6 +1944,8 @@ Attacks
 that
 Hit
 , causing them to deal more damage to targets based on how close they are to you.
+Blade of Night
+Grasp of Darkness
 Overamplification
 Tier: 4 (Item Level 45)
 Supports any Skill that
@@ -1841,6 +1953,8 @@ Hits
 , making its
 Shocks
 more effective but reflecting them back to you as well.
+Blade of Night
+Grasp of Darkness
 Neural Overload
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -1850,6 +1964,8 @@ Primed for Electrocution
 , and hitting a marked target with a Supported Skill will
 Electrocute
 them.
+Blade of Night
+Grasp of Darkness
 Corrosion
 Tier: 1
 Supports any Skill that
@@ -1865,6 +1981,8 @@ Consume
 Fully Broken
 Armour
 .
+Blade of Night
+Grasp of Darkness
 Bursting Plague
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -1874,6 +1992,8 @@ Poisons
 to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by
 Minions
 .
+Blade of Night
+Grasp of Darkness
 Electrocute
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -1883,6 +2003,8 @@ Lightning
 damage to
 Electrocute
 targets.
+Blade of Night
+Grasp of Darkness
 Eonyr's Thunder
 Supports any Skill that
 Hits
@@ -1897,12 +2019,16 @@ Electrocuted
 by Supported Skills explode, dealing a percentage of their maximum Life as
 Lightning
 damage.
+Blade of Night
+Grasp of Darkness
 Lockdown
 Supports any Skill that
 Hits
 , causing any
 Pin
 buildup it inflicts to be stronger the closer the target is to you.
+Blade of Night
+Grasp of Darkness
 Pin
 Tier: 1
 Supports any Skill that
@@ -1914,6 +2040,8 @@ Pin
 targets but making it unable to
 Stun
 .
+Blade of Night
+Grasp of Darkness
 Pin II
 Supports any Skill that
 Hits
@@ -1928,6 +2056,8 @@ Critical Hit Chance
 against
 Immobilised
 targets.
+Blade of Night
+Grasp of Darkness
 Pin III
 Supports any Skill that
 Hits
@@ -1942,6 +2072,8 @@ Pin
 buildup caused by Supported Skill is lessened, but
 Pin
 duration is significantly longer.
+Blade of Night
+Grasp of Darkness
 Bounty
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -1951,6 +2083,8 @@ Flask
 and
 Charm
 charges.
+Blade of Night
+Grasp of Darkness
 Bounty II
 Supports any Skill that
 Hits
@@ -1959,14 +2093,20 @@ Flask
 and
 Charm
 charges.
+Blade of Night
+Grasp of Darkness
 Mana Bounty
 Supports any Skill that
 Hits
 , causing enemies it kills to grant more Mana Flask charges.
+Blade of Night
+Grasp of Darkness
 Life Bounty
 Supports any Skill that
 Hits
 , causing enemies it kills to grant more Life Flask charges.
+Blade of Night
+Grasp of Darkness
 Life Drain
 Tier: 1
 Supports any Skill that
@@ -1974,6 +2114,8 @@ Hits
 , causing you to recover Life when it
 Culls
 a target.
+Blade of Night
+Grasp of Darkness
 Soul Drain
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -1981,6 +2123,8 @@ Hits
 , causing you to recover Mana when it
 Culls
 a target.
+Blade of Night
+Grasp of Darkness
 Innervate
 Tier: 1
 Supports damaging Skills you use or
@@ -1992,6 +2136,8 @@ Electrocuting
 targets with Supported Skills imbues your damage with
 Lightning
 damage for a short time.
+Blade of Night
+Grasp of Darkness
 Escalating Poison
 Tier: 1
 Supports any Skill that
@@ -2001,6 +2147,8 @@ Poison
 on targets but shortening the duration of those
 Poisons
 .
+Blade of Night
+Grasp of Darkness
 Lightning Exposure
 Tier: 4 (Item Level 45)
 Supports any Skill that
@@ -2010,6 +2158,8 @@ Exposure
 when it inflicts
 Shock
 .
+Blade of Night
+Grasp of Darkness
 Deadly Poison I
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -2017,6 +2167,8 @@ Hits
 , causing it to deal less damage but inflict more potent
 Poison
 .
+Blade of Night
+Grasp of Darkness
 Deadly Poison II
 Tier: 4 (Item Level 45)
 Supports any Skill that
@@ -2024,17 +2176,25 @@ Hits
 , causing it to deal less damage but inflict more potent
 Poison
 .
+Blade of Night
+Grasp of Darkness
 Swift Affliction I
 Tier: 1
 Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Blade of Night
+Grasp of Darkness
 Swift Affliction II
 Tier: 3 (Item Level 33)
 Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Blade of Night
+Grasp of Darkness
 Acute Affliction
 Tier: 5 (Item Level 55)
 Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non-
 Ailment
 damage over time.
+Blade of Night
+Grasp of Darkness
 Combo Finisher I
 Tier: 1
 Supports
@@ -2046,7 +2206,6 @@ has been built up, but deal more damage. Cannot Support Skills which already
 Combo
 .
 Blade of Night
-Grasp of Darkness
 Combo Finisher II
 Tier: 3 (Item Level 33)
 Supports
@@ -2058,12 +2217,13 @@ has been built up, but deal massively more damage. Cannot Support Skills which a
 Combo
 .
 Blade of Night
-Grasp of Darkness
 Slow Potency
 Tier: 1
 Supports any Skill, causing
 Slows
 it inflicts to be more powerful.
+Blade of Night
+Grasp of Darkness
 Culling Strike I
 Tier: 4 (Item Level 45)
 Supports
@@ -2076,6 +2236,8 @@ Rare and Unique
 targets on
 Hit
 .
+Blade of Night
+Grasp of Darkness
 Culling Strike II
 Tier: 5 (Item Level 55)
 Supports
@@ -2090,6 +2252,8 @@ Hit
 , and increasing the threshold at which they will
 Cull
 targets.
+Blade of Night
+Grasp of Darkness
 Longshot I
 Tier: 2 (Item Level 16)
 Supports
@@ -2097,6 +2261,8 @@ Attacks
 that
 Hit
 , causing them to deal more damage from farther away.
+Blade of Night
+Grasp of Darkness
 Longshot II
 Tier: 3 (Item Level 33)
 Supports
@@ -2104,6 +2270,8 @@ Attacks
 that
 Hit
 , causing them to deal more damage from farther away.
+Blade of Night
+Grasp of Darkness
 Break Posture
 Tier: 3 (Item Level 33)
 Supports
@@ -2115,6 +2283,8 @@ Daze
 targets when they fully
 Break Armour
 .
+Blade of Night
+Grasp of Darkness
 Practiced Combo
 Tier: 3 (Item Level 33)
 Supports
@@ -2127,7 +2297,6 @@ Hit
 Minions
 .
 Blade of Night
-Grasp of Darkness
 Culmination I
 Tier: 3 (Item Level 33)
 Supports
@@ -2150,7 +2319,6 @@ you had on use. Cannot Support Skills which already gain
 Combo
 .
 Blade of Night
-Grasp of Darkness
 Culmination II
 Tier: 5 (Item Level 55)
 Supports
@@ -2173,19 +2341,6 @@ you had on use. Cannot Support Skills which already gain
 Combo
 .
 Blade of Night
-Grasp of Darkness
-Ferocity
-Supports Skills that you use yourself. Supported Skills will consume a
-Frenzy Charge
-on use if possible, and will gain significant
-Skill Speed
-if they do, but cannot generate
-Frenzy Charges
-. Cannot Support Skills which already consume
-Frenzy Charges
-.
-Blade of Night
-Grasp of Darkness
 Cadence
 Tier: 2 (Item Level 16)
 Supports
@@ -2198,7 +2353,6 @@ Skills will instead gain
 Attack
 speed periodically while being used.
 Blade of Night
-Grasp of Darkness
 Malady
 Supports Skills which
 Hit
@@ -2207,6 +2361,8 @@ Bleeding
 with Supported Skills to instead apply to base chance to
 Poison
 and vice versa.
+Blade of Night
+Grasp of Darkness
 Overextend
 Supports
 Attacks
@@ -2220,7 +2376,6 @@ a target with them will
 Daze
 you for a short time.
 Blade of Night
-Grasp of Darkness
 Pursuit I
 Tier: 1
 Supports
@@ -2238,7 +2393,6 @@ in the last eight seconds, but cannot themselves deal
 Projectile
 damage.
 Blade of Night
-Grasp of Darkness
 Pursuit II
 Tier: 3 (Item Level 33)
 Supports
@@ -2256,7 +2410,6 @@ in the last eight seconds, but cannot themselves deal
 Projectile
 damage.
 Blade of Night
-Grasp of Darkness
 Pursuit III
 Tier: 5 (Item Level 55)
 Supports
@@ -2274,13 +2427,14 @@ in the last two seconds, but cannot themselves deal
 Projectile
 damage.
 Blade of Night
-Grasp of Darkness
 Overreach
 Supports
 Attacks
 which deal damage in an area. Supported Skills have significantly increased area of effect, but are less
 Accurate
 against nearby targets.
+Blade of Night
+Grasp of Darkness
 Commiserate
 Supports Skills you use or
 Trigger
@@ -2293,6 +2447,8 @@ Ailments
 when you inflict them, while also removing from you any
 Ailment
 that they inflict.
+Blade of Night
+Grasp of Darkness
 Blindside
 Supports any Skill that
 Hits
@@ -2306,6 +2462,8 @@ Blinded
 targets, but cannot themselves inflict
 Blind
 .
+Blade of Night
+Grasp of Darkness
 Hit and Run
 Tier: 4 (Item Level 45)
 Supports
@@ -2316,7 +2474,6 @@ Skill Speed
 Usage Condition
 .
 Blade of Night
-Grasp of Darkness
 Punch Through
 Tier: 3 (Item Level 33)
 Supports
@@ -2334,7 +2491,6 @@ Attack
 Hit
 they take to deal increased damage.
 Blade of Night
-Grasp of Darkness
 Frenzied Riposte
 Tier: 2 (Item Level 16)
 Supports
@@ -2356,6 +2512,8 @@ Consume
 the Parried
 Debuff
 .
+Blade of Night
+Grasp of Darkness
 Impale
 Tier: 4 (Item Level 45)
 Supports
@@ -2369,6 +2527,8 @@ Hit
 , but be unable to extract
 Impales
 .
+Blade of Night
+Grasp of Darkness
 Admixture
 Supports any Skill that
 Hits
@@ -2383,6 +2543,8 @@ Poison
 is more effective against
 Bleeding
 targets.
+Blade of Night
+Grasp of Darkness
 Charge Inhibitor
 Tier: 2 (Item Level 16)
 Supports any Skill you use or
@@ -2394,6 +2556,8 @@ Charges
 . Cannot Support Skills which require
 Charges
 to be used.
+Blade of Night
+Grasp of Darkness
 Frozen Spite
 Tier: 2 (Item Level 16)
 Supports Skills that
@@ -2410,6 +2574,8 @@ Minions
 or
 Totems
 .
+Blade of Night
+Grasp of Darkness
 Tul's Stillness
 Supports Skills that
 Hit
@@ -2422,6 +2588,8 @@ Contribute
 to
 Freeze Buildup
 .
+Blade of Night
+Grasp of Darkness
 Rakiata's Flow
 Supports Skills that
 Hit
@@ -2430,6 +2598,8 @@ Hits
 to treat target
 Elemental Resistances
 as inverted.
+Blade of Night
+Grasp of Darkness
 Rigwald's Ferocity
 Supports
 Attacks
@@ -2442,6 +2612,8 @@ Weapon Set
 they are used in. Cannot Support Skills used by
 Minions
 .
+Blade of Night
+Grasp of Darkness
 Tacati's Ire
 Supports Skills which
 Hit
@@ -2450,6 +2622,8 @@ Poison
 inflicted with Supported Skills deals damage faster the higher your
 Rage
 .
+Blade of Night
+Grasp of Darkness
 Garukhan's Resolve
 Supports
 Attacks
@@ -2465,13 +2639,14 @@ Critical Hit chance
 Bifurcate Critical Hit Chance
 .
 Blade of Night
-Grasp of Darkness
 Arakaali's Lust
 Supports any Skill that
 Hits
 , causing it to deal more damage the more
 Poisons
 are on the target.
+Blade of Night
+Grasp of Darkness
 Sharpened Blades
 Tier: 2 (Item Level 16)
 Supports
@@ -2489,7 +2664,6 @@ that causes you to deal extra
 Physical
 damage.
 Blade of Night
-Grasp of Darkness
 Blood Reave
 Tier: 4 (Item Level 45)
 Supports
@@ -2505,7 +2679,6 @@ target but preventing them from inflicting
 Bleeding
 .
 Blade of Night
-Grasp of Darkness
 Vampirism
 Tier: 1
 Supports
@@ -2516,7 +2689,6 @@ every few seconds. Cannot Support Skills used by
 Minions
 .
 Blade of Night
-Grasp of Darkness
 Wind Blades
 Tier: 5 (Item Level 55)
 Supports
@@ -2532,7 +2704,6 @@ on
 Hit
 .
 Blade of Night
-Grasp of Darkness
 Blade Eruption
 Tier: 1
 Supports
@@ -2548,7 +2719,6 @@ Hit
 Trigger
 Buried Blades.
 Blade of Night
-Grasp of Darkness
 Impaling Blade I
 Tier: 1
 Supports
@@ -2557,7 +2727,6 @@ you use yourself, causing a gigantic sword to periodically erupt from the earth 
 Hitting
 a target in front of you.
 Blade of Night
-Grasp of Darkness
 Amplification
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -2565,6 +2734,8 @@ Hits
 , making its
 Shocks
 more effective.
+Blade of Night
+Grasp of Darkness
 Dismember I
 Tier: 1
 Supports
@@ -2575,7 +2746,6 @@ Hit
 Dismember
 .
 Blade of Night
-Grasp of Darkness
 Dismember II
 Tier: 3 (Item Level 33)
 Supports
@@ -2586,7 +2756,6 @@ Hit
 Dismember
 .
 Blade of Night
-Grasp of Darkness
 Sitting Duck
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -2598,6 +2767,8 @@ Physical
 damage while
 Pinned
 .
+Blade of Night
+Grasp of Darkness
 Impaling Blade II
 Tier: 3 (Item Level 33)
 Supports
@@ -2608,7 +2779,6 @@ a target in front of you,
 Impaling
 them.
 Blade of Night
-Grasp of Darkness
 Impaling Blade III
 Tier: 5 (Item Level 55)
 Supports
@@ -2619,7 +2789,6 @@ a target in front of you,
 Impaling
 them.
 Blade of Night
-Grasp of Darkness
 Excision
 Tier: 3 (Item Level 33)
 Supports
@@ -2631,6 +2800,8 @@ Impale
 on
 Hit
 .
+Blade of Night
+Grasp of Darkness
 Silas' Hunger
 Supports
 Strikes
@@ -2643,7 +2814,6 @@ Cannot Support Skills used by
 Minions
 .
 Blade of Night
-Grasp of Darkness
 Dark Torture
 Tier: 5 (Item Level 55)
 Supports
@@ -2657,7 +2827,6 @@ from
 Stealth
 .
 Blade of Night
-Grasp of Darkness
 Sand and Death
 Tier: 4 (Item Level 45)
 Supports
@@ -2674,7 +2843,6 @@ enemy with a
 Hit
 from supported Skills.
 Blade of Night
-Grasp of Darkness
 Cold Attunement
 Tier: 1
 Supports any Skill that
@@ -2687,12 +2855,18 @@ Fire
 and
 Lightning
 damage.
+Blade of Night
+Grasp of Darkness
 Magnified Area I
 Tier: 1
 Supports any Skill with an area of effect, making it larger.
+Blade of Night
+Grasp of Darkness
 Magnified Area II
 Tier: 3 (Item Level 33)
 Supports any Skill with an area of effect, making it larger.
+Blade of Night
+Grasp of Darkness
 Supercritical
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -2702,6 +2876,8 @@ Critical Hits
 but have less
 Critical Hit
 chance.
+Blade of Night
+Grasp of Darkness
 Mana Leech
 Tier: 2 (Item Level 16)
 Supports
@@ -2713,14 +2889,20 @@ Physical
 damage to
 Leech
 Mana.
+Blade of Night
+Grasp of Darkness
 Oisín's Oath
 Supports any Skill that
 Hits
 , causing it to
 Leech Mana
-based on [Elementaldamage|Elemental] damage instead of
+based on
+Elemental
+damage instead of
 Physical
 damage.
+Blade of Night
+Grasp of Darkness
 Chaos Attunement
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -2729,9 +2911,13 @@ Hits
 Gain
 Chaos
 damage but cost more Mana.
+Blade of Night
+Grasp of Darkness
 Concentrated Area
 Tier: 1
 Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Blade of Night
+Grasp of Darkness
 Ice Bite I
 Tier: 1
 Supports damaging Skills and
@@ -2745,6 +2931,8 @@ Buff
 that infuses your damage with
 Cold
 for a short time.
+Blade of Night
+Grasp of Darkness
 Ice Bite II
 Tier: 3 (Item Level 33)
 Supports damaging Skills and
@@ -2758,6 +2946,8 @@ Buff
 that infuses your damage with
 Cold
 for a short time.
+Blade of Night
+Grasp of Darkness
 Bhatair's Vengeance
 Supports
 Attacks
@@ -2772,6 +2962,8 @@ Freezing
 a target with Supported Skills infuses you and your allies with
 Cold
 for a short time.
+Blade of Night
+Grasp of Darkness
 Freeze
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -2779,13 +2971,19 @@ Hits
 , making it more effective at
 Freezing
 targets.
+Blade of Night
+Grasp of Darkness
 Elemental Focus
 Tier: 3 (Item Level 33)
 Supports any Skill that
 Hits
-, causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict
+, causing it to deal more
+Elemental damage
+but be unable to inflict
 Elemental Ailments
 .
+Blade of Night
+Grasp of Darkness
 Wildfire
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -2794,6 +2992,8 @@ Hits
 Spreading
 Ignites
 it inflicts to nearby targets after a delay.
+Blade of Night
+Grasp of Darkness
 Withering Touch
 Tier: 1
 Supports any Skill that
@@ -2803,6 +3003,8 @@ Wither
 targets on
 Hit
 .
+Blade of Night
+Grasp of Darkness
 Frost Nexus
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -2812,6 +3014,8 @@ Chilled Ground
 around
 Frozen
 targets.
+Blade of Night
+Grasp of Darkness
 Shock Siphon
 Supports any Skill that
 Hits
@@ -2820,6 +3024,8 @@ Energy Shield
 when it kills a
 Shocked
 target.
+Blade of Night
+Grasp of Darkness
 Shock Conduction I
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -2829,6 +3035,8 @@ Shock
 nearby targets when you
 Shock
 a target.
+Blade of Night
+Grasp of Darkness
 Shock Conduction II
 Supports any Skill that
 Hits
@@ -2841,6 +3049,8 @@ Shocks
 targets which are
 Drenched
 .
+Blade of Night
+Grasp of Darkness
 Deep Freeze
 Tier: 1
 Supports any Skill that
@@ -2848,6 +3058,8 @@ Hits
 , causing
 Freeze
 it inflicts to last longer.
+Blade of Night
+Grasp of Darkness
 Pinpoint Critical
 Supports any Skill that
 Hits
@@ -2856,6 +3068,8 @@ Critically Hit
 more often but deal less damage with
 Critical Hits
 .
+Blade of Night
+Grasp of Darkness
 Frostfire
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -2875,6 +3089,8 @@ Freeze
 or
 Ignite
 .
+Blade of Night
+Grasp of Darkness
 Stormfire
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -2888,6 +3104,8 @@ Fire
 damage from
 Ignite
 .
+Blade of Night
+Grasp of Darkness
 Biting Frost I
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -2900,6 +3118,8 @@ Freeze
 Consume
 Freeze
 .
+Blade of Night
+Grasp of Darkness
 Biting Frost II
 Tier: 5 (Item Level 55)
 Supports any Skill that
@@ -2914,11 +3134,12 @@ Chilled
 Consume
 Freeze
 .
+Blade of Night
+Grasp of Darkness
 Hourglass
 Tier: 1
 Supports any damaging Skill that you use yourself, causing it to deal significantly more damage but gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
 Blade of Night
-Grasp of Darkness
 Fiery Death
 Tier: 2 (Item Level 16)
 Supports any Skill that
@@ -2926,6 +3147,8 @@ Hits
 , causing targets it
 Ignites
 to have a chance to explode on death.
+Blade of Night
+Grasp of Darkness
 Mana Flare
 Tier: 2 (Item Level 16)
 Supports Skills you use yourself that
@@ -2936,7 +3159,6 @@ Critical Hit
 Fire
 damage.
 Blade of Night
-Grasp of Darkness
 Find Weakness
 Tier: 1
 Supports any Skill that
@@ -2944,6 +3166,8 @@ Hits
 , causing them to apply
 Critical Weakness
 to targets on full life.
+Blade of Night
+Grasp of Darkness
 Minion Pact I
 Tier: 1
 Supports damaging Skills you use yourself, draining the life from one of your
@@ -2952,7 +3176,6 @@ on use in order to boost the Skill's damage. Only takes effect if you have a
 Minion
 with enough Life to drain the full amount.
 Blade of Night
-Grasp of Darkness
 Minion Pact II
 Tier: 4 (Item Level 45)
 Supports damaging Skills you use yourself, draining the life from one of your
@@ -2961,7 +3184,6 @@ on use in order to boost the Skill's damage. Only takes effect if you have a
 Minion
 with enough Life to drain the full amount.
 Blade of Night
-Grasp of Darkness
 Cold Exposure
 Tier: 4 (Item Level 45)
 Supports any Skill that
@@ -2971,6 +3193,8 @@ Exposure
 when it inflicts
 Freeze
 .
+Blade of Night
+Grasp of Darkness
 Potent Exposure
 Tier: 2 (Item Level 16)
 Supports Skills which can inflict
@@ -2978,6 +3202,8 @@ Exposure
 on targets, increasing the effect of that
 Exposure
 .
+Blade of Night
+Grasp of Darkness
 Rising Tempest
 Tier: 2 (Item Level 16)
 Supports Skills which deal damage, raising
@@ -2987,11 +3213,12 @@ Elemental Type
 of Skills used in the past 8 seconds. Cannot Support Skills used by
 Minions
 .
+Blade of Night
+Grasp of Darkness
 Expanse
 Tier: 1
 Supports any Skill that you use yourself, granting it significantly larger area of effect but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
 Blade of Night
-Grasp of Darkness
 Excise
 Supports any damaging Skill that you use yourself that
 Hits
@@ -2999,13 +3226,11 @@ Hits
 Critically Hit
 , but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
 Blade of Night
-Grasp of Darkness
 Execrate
 Supports any damaging Skill that you use yourself, granting it significantly higher chance to inflict
 Ailments
 but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
 Blade of Night
-Grasp of Darkness
 Harmonic Remnants I
 Tier: 2 (Item Level 16)
 Supports Skills which create
@@ -3013,7 +3238,6 @@ Remnants
 , allowing those
 Remnants
 to be collected from further away.
-Blade of Night
 Grasp of Darkness
 Harmonic Remnants II
 Tier: 3 (Item Level 33)
@@ -3022,10 +3246,11 @@ Remnants
 , allowing those
 Remnants
 to be collected from further away.
-Blade of Night
 Grasp of Darkness
 Bone Shrapnel
 Tier: 2 (Item Level 16)
+Blade of Night
+Grasp of Darkness
 Derange
 Tier: 4 (Item Level 45)
 Supports Skills which you use yourself which can deal damage. Supported Skills gain an
@@ -3034,7 +3259,6 @@ cost equal to their Mana cost, while also dealing more non-
 Ailment
 damage over time.
 Blade of Night
-Grasp of Darkness
 Profanity
 Tier: 1
 Supports Skills you use yourself. Supported Skills consume a
@@ -3043,7 +3267,6 @@ on use, dealing more
 Chaos
 damage if they do.
 Blade of Night
-Grasp of Darkness
 Pervasive Profanity
 Tier: 5 (Item Level 55)
 Supports Skills you use yourself. Supported Skills consume a
@@ -3052,7 +3275,6 @@ on use, dealing more
 Chaos
 damage if they do.
 Blade of Night
-Grasp of Darkness
 Verglas
 Tier: 3 (Item Level 33)
 Supports Skills you use yourself which can
@@ -3065,7 +3287,6 @@ damage when you destroy
 Ice Crystals
 .
 Blade of Night
-Grasp of Darkness
 Embitter
 Tier: 2 (Item Level 16)
 Supports Skills which can damage targets with
@@ -3077,6 +3298,8 @@ Gained
 as extra
 Cold
 for Supported Skills.
+Blade of Night
+Grasp of Darkness
 Ambrosia I
 Tier: 2 (Item Level 16)
 Supports Skills you use yourself which
@@ -3091,7 +3314,6 @@ damage per Mana
 Flask
 charge consumed.
 Blade of Night
-Grasp of Darkness
 Ambrosia II
 Tier: 3 (Item Level 33)
 Supports Skills you use yourself which
@@ -3106,7 +3328,6 @@ damage per Mana
 Flask
 charge consumed.
 Blade of Night
-Grasp of Darkness
 Volatility
 Supports any Skill that
 Hits
@@ -3116,11 +3337,9 @@ on
 Critical Hit
 .
 Blade of Night
-Grasp of Darkness
 Catharsis
 Disabled, does nothing.
 Blade of Night
-Grasp of Darkness
 Static Shocks
 Tier: 3 (Item Level 33)
 Supports Skills which
@@ -3136,6 +3355,8 @@ Triggers
 Static Shocks, causing that target to become a source of
 Lightning
 damage sending pulses towards nearby targets.
+Blade of Night
+Grasp of Darkness
 Grounding Rod
 Tier: 3 (Item Level 33)
 Supports
@@ -3156,6 +3377,8 @@ Triggers
 Lightning Burst. Grounding Rod is removed when the enemy is no longer
 Electrocuted
 .
+Blade of Night
+Grasp of Darkness
 Living Lightning I
 Tier: 2 (Item Level 16)
 Supports Skills which
@@ -3171,6 +3394,8 @@ Matching
 Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by
 Minions
 .
+Blade of Night
+Grasp of Darkness
 Living Lightning II
 Tier: 4 (Item Level 45)
 Supports Skills which
@@ -3186,6 +3411,8 @@ Matching
 Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by
 Minions
 .
+Blade of Night
+Grasp of Darkness
 Electromagnetism
 Tier: 3 (Item Level 33)
 Supports Skills that
@@ -3201,6 +3428,8 @@ Hindering
 them, and dealing
 Lightning
 damage at an interval.
+Blade of Night
+Grasp of Darkness
 Esh's Radiance
 Supports Skills that
 Hit
@@ -3213,12 +3442,16 @@ Contribute
 to
 Shock
 .
+Blade of Night
+Grasp of Darkness
 Varashta's Blessing
 Supports any Skill that can deal damage, causing it to deal more damage for each different
 Command
 Skill you have used in the past few seconds. Cannot Support Skills used by
 Minions
 .
+Blade of Night
+Grasp of Darkness
 Khatal's Rejuvenation
 Supports Skills that generate
 Remnants
@@ -3227,7 +3460,6 @@ Remnants
 from Supported Skills grants
 Khatal's Rejuvenation
 .
-Blade of Night
 Grasp of Darkness
 Thrill of the Kill I
 Tier: 1
@@ -3243,7 +3475,6 @@ target with Supported Skills grants you
 Lightning
 damage for a short time.
 Blade of Night
-Grasp of Darkness
 Thrill of the Kill II
 Tier: 3 (Item Level 33)
 Supports any Skill you use yourself that
@@ -3260,7 +3491,6 @@ damage and increased chance to
 Shock
 for a short time.
 Blade of Night
-Grasp of Darkness
 Coursing Current
 Tier: 1
 Supports Skills which
@@ -3278,6 +3508,8 @@ Projectiles
 to nearby
 Drenched
 targets.
+Blade of Night
+Grasp of Darkness
 Brittle Armour
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -3295,6 +3527,8 @@ Cold
 damage taken from
 Hits
 .
+Blade of Night
+Grasp of Darkness
 Practical Magic
 Tier: 3 (Item Level 33)
 Supports Skills which
@@ -3304,6 +3538,8 @@ Heavy Stunning
 a target with Supported Skills causes you to deal more
 Spell
 damage for a duration.
+Blade of Night
+Grasp of Darkness
 Practical Magic II
 Supports Skills which
 Hit
@@ -3312,6 +3548,8 @@ Heavy Stunning
 a target with Supported Skills causes you to deal more
 Spell
 damage for a duration.
+Blade of Night
+Grasp of Darkness
 Blazing Critical
 Tier: 4 (Item Level 45)
 Supports Skills you use yourself which
@@ -3324,7 +3562,6 @@ with
 Fire
 damage for a duration.
 Blade of Night
-Grasp of Darkness
 Elemental Penetration
 Supports any Skill that
 Hits
@@ -3334,6 +3571,8 @@ Penetrate
 target
 Elemental
 resistances.
+Blade of Night
+Grasp of Darkness
 Abundant Remnants I
 Tier: 2 (Item Level 16)
 Supports Skills which create
@@ -3341,7 +3580,6 @@ Remnants
 , causing those Skills to create additional
 Remnants
 .
-Blade of Night
 Grasp of Darkness
 Abundant Remnants II
 Tier: 4 (Item Level 45)
@@ -3350,7 +3588,6 @@ Remnants
 , causing those Skills to create additional
 Remnants
 .
-Blade of Night
 Grasp of Darkness
 Pinned
 Tier: 2 (Item Level 16)
@@ -3359,13 +3596,14 @@ Hits
 , causing any
 Pin
 it inflicts to last longer.
+Blade of Night
+Grasp of Darkness
 Reprieve
 Tier: 3 (Item Level 33)
 Supports Skills you use yourself, causing nearby targets to be briefly
 Slowed
 on Skill use.
 Blade of Night
-Grasp of Darkness
 Prolonged Electrocution
 Tier: 3 (Item Level 33)
 Supports any Skill that
@@ -3377,6 +3615,8 @@ Jolt
 stacks on targets, increasing the
 Lightning Damage
 they take.
+Blade of Night
+Grasp of Darkness
 Sevira's Malice
 Supports any Skill that
 Hits
@@ -3389,7 +3629,11 @@ Corrupted Blood
 Consume
 Freeze
 .
+Blade of Night
+Grasp of Darkness
 Darktongue's Reproach
+Blade of Night
+Grasp of Darkness
 Prototype Seventeen
 Supports non-
 Channelling
@@ -3405,7 +3649,6 @@ upon
 Critically Hitting
 .
 Blade of Night
-Grasp of Darkness
 Medved's Felling
 Supports
 Melee
@@ -3418,7 +3661,6 @@ on Hit, but also making you lose Life based on your
 Rage
 when using them.
 Blade of Night
-Grasp of Darkness
 Vorana's Siege
 Supports Skills which
 Hit
@@ -3426,6 +3668,8 @@ targets and have an area of effect, increasing the affected area and causing it 
 Hit
 Isolated
 targets harder.
+Blade of Night
+Grasp of Darkness
 Mórrigan's Insight
 Supports any Skill that
 Hits
@@ -3435,6 +3679,8 @@ on targets. Cannot Support Skills that already
 Consume
 Freeze
 .
+Blade of Night
+Grasp of Darkness
 Concussive Runes
 Supports
 Attacks
@@ -3449,6 +3695,8 @@ Trigger
 if you do not have enough
 Runic Ward
 .
+Blade of Night
+Grasp of Darkness
 Runic Infusion
 Supports
 Attacks
@@ -3465,6 +3713,8 @@ Channelling
 Skills,
 Sustained
 Skills, or Skills without a cost.
+Blade of Night
+Grasp of Darkness
 Runeforged Blades
 Supports
 Attacks
@@ -3486,12 +3736,13 @@ Consume
 Broken Armour
 .
 Blade of Night
-Grasp of Darkness
 Runic Extraction
 Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a
 Verisium Infusion
 Remnant
 .
+Blade of Night
+Grasp of Darkness
 Scouring Flame
 Supports any Skill that
 Hits
@@ -3500,6 +3751,8 @@ Ignites
 to deal more damage but the Skill to gain a
 Runic Ward
 cost.
+Blade of Night
+Grasp of Darkness
 Olroth's Hubris
 Supports
 Attacks
@@ -3526,6 +3779,8 @@ Channelling
 Skills,
 Sustained
 Skills, or Skills without a cost.
+Blade of Night
+Grasp of Darkness
 Community Wiki
 Edit
 Wikis Content is available under
@@ -3535,18 +3790,3 @@ Edit
 Wikis Content is available under
 CC BY-NC-SA 3.0
 unless otherwise noted.
-Sites
-poedb.tw
-tlidb.com
-poe2db.tw
-paldb.cc
-News
-GGG Tracker
-Concurrent Players
-About Site
-Privacy
-Disclaimers
-Patreon
-Community
-/u/chuanhsing
-Copyright © 2014-2026 PoE2DB.

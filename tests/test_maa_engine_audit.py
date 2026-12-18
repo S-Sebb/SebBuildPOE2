@@ -468,21 +468,25 @@ def test_price_of_freedom_combo_finisher_sand_in_eyes_and_timed_notables(maa_sav
     st_sie, _ = SB.parse_passive_stats(["25619"], SB.RAW_NODES)
     assert st_sie["self_blind_on_blind_hit"] == 1.0
 
-    r_e0 = _sim("early", maa_saved, maa_blueprints, amulet_anoint="")
-    r_e1 = _sim("early", maa_saved, maa_blueprints, amulet_anoint="Sand in the Eyes")
+    r_e0 = _sim("early", maa_saved, maa_blueprints, amulet_anoint="", impale_max_states=16)
+    r_e1 = _sim("early", maa_saved, maa_blueprints, amulet_anoint="Sand in the Eyes", impale_max_states=16)
     # Without Hinekora's Sight, Sand in the Eyes self-Blinds (-20% Accuracy) -> strictly lower Early hit chance!
     assert r_e1["offense"]["hit_chance_pct"] < r_e0["offense"]["hit_chance_pct"]
 
-    r_l0 = _sim("late", maa_saved, maa_blueprints, amulet_anoint="Burning Strikes")
-    r_l1 = _sim("late", maa_saved, maa_blueprints, amulet_anoint="Sand in the Eyes")
+    r_l0 = _sim("late", maa_saved, maa_blueprints, amulet_anoint="Burning Strikes", impale_max_states=16)
+    r_l1 = _sim("late", maa_saved, maa_blueprints, amulet_anoint="Sand in the Eyes", impale_max_states=16)
     # With Hinekora's Sight ("Cannot be Blinded"), self-Blind is completely negated!
     assert math.isclose(r_l1["offense"]["hit_chance_pct"], r_l0["offense"]["hit_chance_pct"], rel_tol=1e-9)
 
     # Combo Finisher II (`Combo_Finisher_II.txt:45-47, 81`): HARD 8-Combo cast gate!
     # Zero-swap Set II (`boss_all_ws2=True`) builds 8 Combo and fires Worldcutter; weapon swap resets Combo -> 0 WC DPS!
     _, maa_v7 = maa_blueprints
-    r_noswap = _sim("late", maa_saved, maa_blueprints, bp=dataclasses.replace(maa_v7, boss_all_ws2=True))
-    r_swap = _sim("late", maa_saved, maa_blueprints, bp=dataclasses.replace(maa_v7, boss_all_ws2=False))
+    r_noswap = _sim(
+        "late", maa_saved, maa_blueprints, bp=dataclasses.replace(maa_v7, boss_all_ws2=True), impale_max_states=16
+    )
+    r_swap = _sim(
+        "late", maa_saved, maa_blueprints, bp=dataclasses.replace(maa_v7, boss_all_ws2=False), impale_max_states=16
+    )
     assert r_noswap["bossing"]["combo_ready_frac"] > 0.5
     assert r_noswap["bossing"]["wc_dps_exp"] > 0
     assert r_noswap["bossing"]["wc_dps_share"] > 30.0
@@ -511,6 +515,7 @@ def test_price_of_freedom_combo_finisher_sand_in_eyes_and_timed_notables(maa_sav
         ws1_nodes_override=maa_saved["early"]["weapon_set_1_nodes"],
         items_override=I4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False),
         _allow_disconnected_probe=True,
+        impale_max_states=16,
     )
     r_lav1 = E.simulate_v3_build_tier(
         dataclasses.replace(maa_em, use_laviangas=True),
@@ -520,6 +525,7 @@ def test_price_of_freedom_combo_finisher_sand_in_eyes_and_timed_notables(maa_sav
         ws1_nodes_override=maa_saved["early"]["weapon_set_1_nodes"],
         items_override=I4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False),
         _allow_disconnected_probe=True,
+        impale_max_states=16,
     )
     sd0 = r_lav0["offense"]["sustain_detail"]
     sd1 = r_lav1["offense"]["sustain_detail"]
@@ -1261,6 +1267,7 @@ def test_round1_honest_megalomaniac_pricing_and_early_mid_scarcity_caps(maa_save
             jewel_loadout=(two_useful, *extra_rares),
             amulet_anoint="",
             enforce_price_cap=True,
+            enforce_jewel_obtainability=False,
         )
 
     # Mid accepts 2-useful ($10d <= $15d) and rejects 3-useful by both price cap and tier scarcity cap (max_useful=2)
@@ -1288,6 +1295,7 @@ def test_round1_honest_megalomaniac_pricing_and_early_mid_scarcity_caps(maa_save
         jewel_loadout=(two_useful_mid, *m_extra_rares),
         amulet_anoint=d_mid["anoint_name"],
         enforce_price_cap=True,
+        enforce_jewel_obtainability=False,
     )
     assert res_mid_2["jewel_summary"]["per_jewel_prices"][0] == pytest.approx(10.0)
     # 3-useful Megalomaniac ($18d > $15d, 3 > 2) MUST be rejected in Mid!
@@ -1303,6 +1311,7 @@ def test_round1_honest_megalomaniac_pricing_and_early_mid_scarcity_caps(maa_save
             jewel_loadout=(three_useful_mid, *m_extra_rares),
             amulet_anoint=d_mid["anoint_name"],
             enforce_price_cap=True,
+            enforce_jewel_obtainability=False,
         )
 
 
@@ -1980,6 +1989,7 @@ def test_maa_consumer_presence_as_while_herald_channelling_and_ele_tag_gating(ma
             ws1_nodes_override=base_ws1_clean,
             items_override=items_early,
             _allow_disconnected_probe=True,
+            impale_max_states=16,
         )
 
     r_base = _run([])

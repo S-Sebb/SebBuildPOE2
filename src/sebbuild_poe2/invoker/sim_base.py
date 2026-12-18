@@ -199,7 +199,19 @@ SHROUD_MANA: dict[int, int] = {
 # Verified from `data/poe2db_1.0/Elemental_Expression.txt` & PoB2 GGPK `Data/Skills/other.lua`
 EE_AD: dict[int, tuple[float, float, float]] = {
     1: (0.95, 0.75, 0.85),
-    10: (1.76, 1.39, 1.57),
+    2: (1.05, 0.82, 0.93),
+    3: (1.15, 0.91, 1.03),
+    4: (1.25, 0.99, 1.12),
+    5: (1.35, 1.07, 1.21),
+    6: (1.45, 1.15, 1.30),
+    7: (1.56, 1.23, 1.39),
+    8: (1.65, 1.30, 1.48),
+    9: (1.73, 1.37, 1.55),
+    10: (1.82, 1.44, 1.63),
+    11: (1.91, 1.51, 1.71),
+    12: (2.01, 1.58, 1.79),
+    13: (2.11, 1.66, 1.88),
+    14: (2.21, 1.75, 1.98),
     15: (2.32, 1.83, 2.08),
     16: (2.44, 1.92, 2.18),
     17: (2.56, 2.02, 2.29),
@@ -214,7 +226,19 @@ EE_AD: dict[int, tuple[float, float, float]] = {
 }
 EE_MANA: dict[int, int] = {
     1: 3,
+    2: 4,
+    3: 5,
+    4: 6,
+    5: 7,
+    6: 8,
+    7: 9,
+    8: 10,
+    9: 12,
     10: 13,
+    11: 15,
+    12: 17,
+    13: 19,
+    14: 21,
     15: 23,
     16: 26,
     17: 29,
@@ -262,6 +286,8 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             d["hop_inc_chaos"] += float(v)
         elif k == "inc_phys_while_herald_of_blood":
             d["hob_inc_phys"] += float(v)
+        elif k == "bleed_chance":
+            d["bleed_chance"] += float(v)
         elif k == "inc_dmg_recent_crit_8s":
             d["inc_dmg_crit_8s"] += float(v)
         elif k == "chaos_inoculation_life_1":
@@ -272,6 +298,13 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             d["helm_es_inc"] += float(v)
         elif k == "body_ev_pct":
             d["body_ev_inc"] += float(v)
+        elif k == "evasion_if_hit_enemy_recently":
+            d["ev_hit_recently"] += float(v)
+        elif k in ("mana_regen_pct_while_stationary", "mana_regen_pct_while_moving"):
+            # Preserve 50% stationary/moving credit until invoker/sim.py consumes these conditional keys directly.
+            d["mana_regen_pct"] += 0.5 * float(v)
+        elif k == "downside_reduced_mana_regeneration_rate_while_stationary":
+            d["mana_regen_pct"] -= 0.5 * float(v)
         elif k == "evasion_if_hit_recently":
             d["ev_been_hit_rec"] += float(v)
         elif k == "evasion_if_not_hit_recently":
@@ -334,15 +367,19 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                         d["mana_regen_pct"] -= val
                         d["mreg_not_low_mana"] += val
             elif "if you've used a mana flask in the past 8 seconds" in low:
-                if m := re.search(r"(\d+(?:\.\d+)?)% increased mana (?:recovery|regeneration) rate", low):
+                if "mreg_used_mflask_8s" not in pn.flat_stats and (
+                    m := re.search(r"(\d+(?:\.\d+)?)% increased mana (?:recovery|regeneration) rate", low)
+                ):
                     val = float(m.group(1))
                     d["flask_mana_rec_inc"] = max(0.0, d["flask_mana_rec_inc"] - val)
                     d["mreg_used_mflask_8s"] += val
             elif (
                 "if you've hit an enemy recently" in low or "if you have hit an enemy recently" in low
             ) and "evasion" in low:
-                if "evasion_if_hit_recently" not in pn.flat_stats and (
-                    m := re.search(r"(\d+(?:\.\d+)?)% increased evasion", low)
+                if (
+                    "evasion_if_hit_recently" not in pn.flat_stats
+                    and "evasion_if_hit_enemy_recently" not in pn.flat_stats
+                    and (m := re.search(r"(\d+(?:\.\d+)?)% increased evasion", low))
                 ):
                     val = float(m.group(1))
                     d["evasion_pct"] = max(0.0, d["evasion_pct"] - val)
@@ -450,6 +487,18 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 and (m := re.search(r"(\d+(?:\.\d+)?)% increased evasion rating", low))
             ):
                 d["evasion_pct"] = max(0.0, d["evasion_pct"] - float(m.group(1)))
+            # Tree 1.0.0, Unexpected Finesse (31189) and the elemental
+            # Amplification notables (e.g. 55708). Never apply these globally.
+            if m := re.fullmatch(r"(\d+)% increased accuracy rating while moving", low):
+                val = float(m.group(1))
+                d["acc_pct"] -= val
+                d["acc_while_moving"] += val
+            if m := re.fullmatch(r"gain (\d+)% of elemental damage as extra (cold|lightning|fire) damage", low):
+                val = float(m.group(1))
+                dst = m.group(2)
+                d["extra_" + ("light" if dst == "lightning" else dst)] -= val
+                for src in ("cold", "lightning", "fire"):
+                    d[f"gain_{src}_as_{dst}"] += val
             if "while on shocked ground" in low and (
                 m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra lightning", low)
             ):
@@ -490,8 +539,11 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 m := re.search(r"(\d+(?:\.\d+)?)% reduced freeze duration on you", low)
             ):
                 d["freeze_dur_on_you_red"] += float(m.group(1))
-            if "reduced mana regeneration rate while stationary" in low:
-                # Ether Flow: 50% inc while moving + 25% red while stationary -> ~+12.5% net average, not +50% static!
+            if (
+                "reduced mana regeneration rate while stationary" in low
+                and "mana_regen_pct_while_moving" not in pn.flat_stats
+            ):
+                # Ether Flow: only adjust if legacy parser put +50% static.
                 d["mana_regen_pct"] -= 37.5
             if "per 1 item energy shield on equipped boots" in low:
                 d["es_pct"] = max(0.0, d["es_pct"] - 2.0)
@@ -526,10 +578,12 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 val = float(m.group(1))
                 d["move_speed"] = max(0.0, d["move_speed"] - val)
                 d["move_speed_sprinting"] += val
+            low_ws = re.sub(r"\s+", " ", low)
             if (
-                "damage is taken from mana before life" in low
+                "damage is taken from mana before life" in low_ws
+                and not ("if you've used a" in low_ws and "flask in the past" in low_ws)
                 and d["mom_pct"] == 0.0
-                and (m := re.search(r"(\d+(?:\.\d+)?)% of damage is taken from mana before life", low))
+                and (m := re.search(r"(\d+(?:\.\d+)?)% of damage is taken from mana before life", low_ws))
             ):
                 d["mom_pct"] += float(m.group(1))
             if "increased maximum life, mana and energy shield" in low and (
@@ -560,13 +614,27 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low)
             ):
                 d["crit_multi"] -= float(m.group(1))
-            if "if you've used a" in low and "flask in the past" in low:
-                if m := re.search(r"(\d+(?:\.\d+)?)% increased attack speed", low):
-                    d["attack_speed"] -= float(m.group(1))
-                if m := re.search(r"(\d+(?:\.\d+)?)% increased elemental damage", low):
-                    d["inc_ele"] -= float(m.group(1))
+            if "if you've used a" in low_ws and "flask in the past" in low_ws:
+                is_life_flask_only = "used a life flask in the past" in low_ws
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased attack speed", low_ws):
+                    val = float(m.group(1))
+                    d["attack_speed"] -= val
+                    if not is_life_flask_only:
+                        d["as_used_flask_8s"] += val
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased elemental damage", low_ws):
+                    val = float(m.group(1))
+                    d["inc_ele"] -= val
+                    if not is_life_flask_only:
+                        d["inc_ele_atk_used_flask_8s"] += val
+                if "damage is taken from mana before life" in low_ws and (
+                    m := re.search(r"(\d+(?:\.\d+)?)% of damage is taken from mana before life", low_ws)
+                ):
+                    val = float(m.group(1))
+                    d["mom_pct"] = max(0.0, d["mom_pct"] - val)
+                    if not is_life_flask_only:
+                        d["mom_used_mflask_8s"] += val
                 if "evasion_if_flask_recent" not in pn.flat_stats and (
-                    m := re.search(r"(\d+(?:\.\d+)?)% increased evasion rating", low)
+                    m := re.search(r"(\d+(?:\.\d+)?)% increased evasion rating", low_ws)
                 ):
                     d["evasion_pct"] = max(0.0, d["evasion_pct"] - float(m.group(1)))
             if (("consume" in low and "maximum mana" in low) or ("per 100 maximum mana" in low)) and (
@@ -618,6 +686,7 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             if (
                 "mana regeneration rate while stationary" in low
                 and "increased" in low
+                and "mana_regen_pct_while_stationary" not in pn.flat_stats
                 and (m := re.search(r"(\d+(?:\.\d+)?)% increased mana regeneration rate while stationary", low))
             ):
                 # Stationary-only regen does not apply while dashing/moving (credit 50% conservatively)

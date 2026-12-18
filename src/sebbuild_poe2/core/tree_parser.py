@@ -360,7 +360,11 @@ def classify_node_kind(node: Mapping[str, object]) -> NodeKind:
         return "empty"
     if node.get("isJewelSocket"):
         return "jewel_socket"
-    if node.get("classStartIndex") is not None or node.get("isAscendancyStart") or not node.get("name"):
+    if (
+        node.get("classStartIndex") is not None
+        or node.get("isAscendancyStart")
+        or not str(node.get("name") or "").strip()
+    ):
         return "empty"
     if node.get("isKeystone"):
         return "keystone"
@@ -369,7 +373,7 @@ def classify_node_kind(node: Mapping[str, object]) -> NodeKind:
     if node.get("isGenericAttribute"):
         return "travel"
     stats = node.get("stats") or ()
-    if not stats:
+    if not stats or not any(str(s).strip() for s in stats):
         return "empty"
     for raw in stats:
         raw_s = str(raw)
@@ -1358,6 +1362,10 @@ def _parse_single_clause(
         if "taken as" in sl:
             _add(buckets, "defence", "damage_taken_shift_pct", v)
             return ParsedStatLine(s, "defence", "damage_taken_shift_pct", v)
+        if "damage over time" in sl:
+            k = "dot_taken_red_pct_recent" if "started taking damage over time" in sl else "dot_taken_red_pct"
+            _add(buckets, "conditionals", k, v)
+            return ParsedStatLine(s, "conditionals", k, v)
         _add(buckets, "defence", "damage_taken_red_pct", v)
         return ParsedStatLine(s, "defence", "damage_taken_red_pct", v)
     if (
@@ -1369,6 +1377,10 @@ def _parse_single_clause(
         if ("enemies" in sl or "enemy" in sl) and "against you" not in sl and "you take" not in sl:
             _add(buckets, "offence", "enemy_dmg_taken_inc", v)
             return ParsedStatLine(s, "offence", "enemy_dmg_taken_inc", v)
+        if "damage over time" in sl:
+            k = "dot_taken_inc_pct_conditional" if "if you haven't started" in sl else "dot_taken_inc_pct"
+            _add(buckets, "downsides", k, v)
+            return ParsedStatLine(s, "downsides", k, v)
         _add(buckets, "downsides", "increased_damage_taken", v)
         return ParsedStatLine(s, "downsides", "increased_damage_taken", v)
 
@@ -1409,6 +1421,10 @@ def _parse_single_clause(
     ):
         v = float(m.group(1))
         k = "reduced_" + re.sub(r"[^a-z0-9]+", "_", m.group(2)).strip("_")
+        if m.group(2) == "mana regeneration rate" and "while stationary" in sl:
+            k = "reduced_mana_regeneration_rate_while_stationary"
+        elif m.group(2) == "mana regeneration rate" and "while moving" in sl:
+            k = "reduced_mana_regeneration_rate_while_moving"
         _add(buckets, "downsides", k, v)
         return ParsedStatLine(s, "downsides", k, v)
     if m := re.search(r"^-(\d+(?:\.\d+)?)% to (fire|cold|lightning|chaos|all elemental) resistances?", sl):
@@ -1673,7 +1689,11 @@ def _parse_single_clause(
         if "of marks" in sl or "mark skills" in sl:
             k = "mark_mana_cost_eff"
         elif "of attacks" in sl or "attack" in sl:
-            k = "attack_cost_efficiency"
+            k = (
+                "attack_cost_eff_used_mflask_8s"
+                if "used a mana flask in the past 8 seconds" in sl
+                else "attack_cost_efficiency"
+            )
         elif "mana" in sl:
             k = "mana_cost_eff"
         else:
@@ -1682,6 +1702,9 @@ def _parse_single_clause(
         return ParsedStatLine(s, "sustain", k, v)
     if m := re.search(r"(\d+(?:\.\d+)?)% of skill mana costs converted to life costs", sl):
         v = float(m.group(1))
+        if "if you've used a life flask" in sl:
+            _add(buckets, "conditionals", "mana_cost_converted_to_life_if_life_flask_recent", v)
+            return ParsedStatLine(s, "conditionals", "mana_cost_converted_to_life_if_life_flask_recent", v)
         _add(buckets, "sustain", "mana_cost_converted_to_life", v)
         return ParsedStatLine(s, "sustain", "mana_cost_converted_to_life", v)
     if ("reservation efficiency" in sl or "spirit" in sl) and (v := _extract_num(sl)) is not None:
@@ -1712,6 +1735,14 @@ def _parse_single_clause(
     ):
         v = _extract_num(sl)
         if v is not None:
+            if "recover " in sl and "maximum life" in sl and "when you use a mana flask" in sl:
+                _add(buckets, "conditionals", "life_recover_pct_on_mana_flask", v)
+                return ParsedStatLine(s, "conditionals", "life_recover_pct_on_mana_flask", v)
+            if "used a mana flask in the past 8 seconds" in sl and (
+                "mana recovery rate" in sl or "mana regeneration rate" in sl
+            ):
+                _add(buckets, "sustain", "mreg_used_mflask_8s", v)
+                return ParsedStatLine(s, "sustain", "mreg_used_mflask_8s", v)
             if "not consume charges" in sl:
                 k = "flask_no_consume_chance"
             elif "charges per second" in sl or "charges gained" in sl:
@@ -1763,6 +1794,9 @@ def _parse_single_clause(
         _add(buckets, "conditionals", k, v)
         return ParsedStatLine(s, "conditionals", k, v)
     if "leech" in sl and (v := _extract_num(sl)) is not None:
+        if "if you've used a life flask" in sl and "life" in sl and "instant" not in sl and "mana" not in sl:
+            _add(buckets, "conditionals", "inc_life_leeched_if_life_flask_recent", v)
+            return ParsedStatLine(s, "conditionals", "inc_life_leeched_if_life_flask_recent", v)
         if "instant" in sl:
             k = "instant_leech_pct"
         elif "mana" in sl:
@@ -1782,6 +1816,15 @@ def _parse_single_clause(
                 k = "mreg_on_full_life"
             elif "not on low mana" in sl:
                 k = "mreg_not_low_mana"
+            elif "shocked an enemy recently" in sl:
+                # tree-1.0.0.json 23764. Never fund unconditional sustain with a recent Shock.
+                k = "mreg_shocked_recently"
+            elif "while stationary" in sl:
+                _add(buckets, "conditionals", "mana_regen_pct_while_stationary", v)
+                return ParsedStatLine(s, "conditionals", "mana_regen_pct_while_stationary", v)
+            elif "while moving" in sl:
+                _add(buckets, "conditionals", "mana_regen_pct_while_moving", v)
+                return ParsedStatLine(s, "conditionals", "mana_regen_pct_while_moving", v)
             else:
                 k = "mana_regen_pct"
         elif "energy shield" in sl:
@@ -1789,7 +1832,22 @@ def _parse_single_clause(
         elif "rage" in sl:
             k = "rage_regen_s"
         elif "of maximum life per second" in sl:
+            if "if you've used a life flask" in sl:
+                _add(buckets, "conditionals", "life_regen_pct_if_life_flask_recent", v)
+                return ParsedStatLine(s, "conditionals", "life_regen_pct_if_life_flask_recent", v)
+            if "while stationary" in sl:
+                _add(buckets, "conditionals", "life_regen_pct_while_stationary", v)
+                return ParsedStatLine(s, "conditionals", "life_regen_pct_while_stationary", v)
+            if "while affected by" in sl:
+                _add(buckets, "conditionals", "life_regen_pct_while_ailment", v)
+                return ParsedStatLine(s, "conditionals", "life_regen_pct_while_ailment", v)
             k = "life_regen_pct"
+        elif "while stationary" in sl:
+            _add(buckets, "conditionals", "inc_life_regen_rate_while_stationary", v)
+            return ParsedStatLine(s, "conditionals", "inc_life_regen_rate_while_stationary", v)
+        elif "while moving" in sl:
+            _add(buckets, "conditionals", "inc_life_regen_rate_while_moving", v)
+            return ParsedStatLine(s, "conditionals", "inc_life_regen_rate_while_moving", v)
         else:
             k = "inc_life_regen_rate"
         _add(buckets, "sustain", k, v)
@@ -1805,6 +1863,9 @@ def _parse_single_clause(
         and ("life" in sl or "mana" in sl or "energy shield" in sl)
         and (v := _extract_num(sl)) is not None
     ):
+        if "when you heavy stun" in sl and "life" in sl and "recover " in sl:
+            _add(buckets, "conditionals", "life_recover_pct_on_heavy_stun", v)
+            return ParsedStatLine(s, "conditionals", "life_recover_pct_on_heavy_stun", v)
         if "mana" in sl:
             k = "mana_recovery_inc"
         elif "energy shield" in sl:
@@ -2031,6 +2092,13 @@ def _parse_single_clause(
         return ParsedStatLine(s, "conditionals", k, v)
     if (
         "evasion" in sl
+        and ("if you have hit an enemy recently" in sl or "if you've hit an enemy recently" in sl)
+        and (v := _extract_num(sl)) is not None
+    ):
+        _add(buckets, "conditionals", "evasion_if_hit_enemy_recently", v)
+        return ParsedStatLine(s, "conditionals", "evasion_if_hit_enemy_recently", v)
+    if (
+        "evasion" in sl
         and ("if you have been hit recently" in sl or "if you haven't been hit recently" in sl)
         and (v := _extract_num(sl)) is not None
     ):
@@ -2155,6 +2223,9 @@ def _parse_single_clause(
         _add(buckets, "offence", k, 1.0)
         return ParsedStatLine(s, "offence", k, 1.0)
     if "accuracy" in sl and (v := _extract_num(sl)) is not None:
+        if "if you've used a life flask" in sl or "used a life flask in the past" in sl:
+            _add(buckets, "conditionals", "acc_pct_if_life_flask_recent", v)
+            return ParsedStatLine(s, "conditionals", "acc_pct_if_life_flask_recent", v)
         k = "acc_flat" if (sl.startswith("+") and "%" not in sl) else "acc_pct"
         _add(buckets, "offence", k, v)
         return ParsedStatLine(s, "offence", k, v)
@@ -2654,6 +2725,10 @@ def _parse_single_clause(
     if "glory" in sl and (v := _extract_num(sl)) is not None:
         _add(buckets, "utility", "glory_gen_inc", v)
         return ParsedStatLine(s, "utility", "glory_gen_inc", v)
+    # Veil Beyond Death (tree-1.0.0.json:144948-144964), Keywords.txt:7848-7853.
+    if "shades are spectral" in sl:
+        _add(buckets, "utility", "spectral_shades", 1.0)
+        return ParsedStatLine(s, "utility", "spectral_shades", 1.0)
     if "shade" in sl:
         v = nv if (nv := _extract_num(sl)) is not None else 1.0
         k = "shade_limit" if "limit" in sl else "shade_utility"

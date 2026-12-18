@@ -6,9 +6,12 @@ eliminating duplicated mod-table loaders, line parsers, local/global finalizers,
 
 from __future__ import annotations
 
+import functools
+import json
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
+from pathlib import Path
 
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import paths as _P
@@ -134,6 +137,7 @@ BASES: dict[str, BaseItemDef] = {
         phys_max=101.0,
         base_crit=5.0,
         base_aps=1.25,
+        implicit_lines=("Bejewelled",),
     ),
     "Montante": BaseItemDef(
         "Montante",
@@ -243,6 +247,46 @@ BASES: dict[str, BaseItemDef] = {
         base_crit=5.0,
         base_aps=1.20,
         implicit_lines=("Grants Skill: Parry",),
+    ),
+    # Verified Priority-1 PoE2 1.0.0c 2H Sword bases (`data/poe2db_1.0/Two_Hand_Swords.txt`)
+    "Covetous Blade": BaseItemDef(
+        "Covetous Blade",
+        "Two Hand Swords",
+        65,
+        84,
+        59,
+        0,
+        phys_min=62.0,
+        phys_max=104.0,
+        base_crit=5.0,
+        base_aps=1.25,
+        implicit_lines=("Leeches 17% of Physical Damage as Life",),
+        implicit_effects={"phys_life_leech": 17.0},
+    ),
+    "Runemastered Vampiric Longsword": BaseItemDef(
+        "Runemastered Vampiric Longsword",
+        "Two Hand Swords",
+        65,
+        94,
+        52,
+        0,
+        phys_min=0.0,
+        phys_max=0.0,
+        base_crit=7.5,
+        base_aps=1.25,
+        implicit_lines=("Leeches 10% of Physical Damage as Life",),
+        implicit_effects={"phys_life_leech": 10.0, "base_cold_min": 91.0, "base_cold_max": 152.0},
+    ),
+    # Verified Priority-1 live poe2db.tw PoE2 1.0.0c Tower Shield base (`Heraldric_Tower_Shield` & `Redblade_Banner`:
+    # 111 base AR, 26% base block; 80-120% inc AR at 20Q -> 239-293 AR, 20-30% inc block)
+    "Heraldric Tower Shield": BaseItemDef(
+        "Heraldric Tower Shield",
+        "Shields",
+        33,
+        req_str=48,
+        base_armour=111.0,
+        base_block=26.0,
+        base_ms_pen=-3.0,
     ),
     # Verified Priority-1 GGPK PoE2 1.0 Campaign Armour & Armour/Evasion Bases (`Data/Bases/{body,helmet,gloves,boots}.lua`)
     "Iron Cuirass": BaseItemDef("Iron Cuirass", "Body Armours", 11, req_str=21, base_armour=115.0, base_ms_pen=-5.0),
@@ -576,8 +620,8 @@ def _parse_single_line_into_effects(
     if s.startswith("Hits with this Weapon Penetrate 50% Cold Resistance against Frozen"):
         glob["cold_pen_frozen"] = 50.0
         return
-    if s.startswith("Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame"):
-        glob["sacrificial_flame_extra_fire"] = 36.0
+    if m := re.fullmatch(r"Gain (\d+(?:\.\d+)?)% of Damage as Extra Fire Damage per Sacrificial Flame", s):
+        glob["oro_extra_fire_per_flame"] = float(m.group(1))
         return
     if s.startswith("Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame"):
         glob["oro_frenzy_per_s"] = 1.0
@@ -608,6 +652,38 @@ def _parse_single_line_into_effects(
         return
     if re.fullmatch(r"Hits against you have (\d+)% reduced Critical Hit Chance while you are Chilled", s):
         return
+    if m := re.fullmatch(r"\+(\d+) to Strength and Dexterity", s):
+        v = float(m.group(1))
+        glob["str"] = glob.get("str", 0.0) + v
+        glob["dex"] = glob.get("dex", 0.0) + v
+        return
+    if m := re.fullmatch(r"\+(\d+) to Level of all Sword Skill Gems", s):
+        glob["sword_gem_lv"] = glob.get("sword_gem_lv", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Attack Speed while Leeching", s):
+        glob["as_while_leeching"] = glob.get("as_while_leeching", 0.0) + float(m.group(1))
+        return
+    if s == "Life Leech effects are not removed when Unreserved Life is Filled":
+        glob["overleech"] = 1.0
+        return
+    if re.fullmatch(r"Bleeding you inflict deals damage \d+% faster", s):
+        return
+    if s == "Can only be wielded in the Main Hand":
+        glob["main_hand_only"] = 1.0
+        return
+    if re.fullmatch(r"\d+% increased Rarity of Items found", s):
+        return
+    if is_armour and (m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Block chance", s)):
+        loc["block_pct"] = loc.get("block_pct", 0.0) + float(m.group(1))
+        return
+    if s == "Enemies in your Presence have double Power":
+        glob["double_enemy_power"] = 1.0
+        return
+    if s.startswith("Gain Redblade Ferocity for 8 seconds"):
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to maximum Block chance", s):
+        glob["max_block_pct"] = glob.get("max_block_pct", 0.0) + float(m.group(1))
+        return
     if s == "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Shocked Ground":
         glob["wind_shocked_ground"] = 1.0
         return
@@ -626,7 +702,13 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
     ):
         # Fast path: handle MAA-only unique lines not in core.item_model.parse_mod_line cleanly.
         try:
-            return im.finalize_item(item, req_lv_override=req_lv_override)
+            res = im.finalize_item(item, req_lv_override=req_lv_override)
+            if (
+                BASES[res.base_name].item_class in im.WEAPON_CLASSES
+                and res.computed_global.pop("no_phys_dmg", 0.0) > 0.0
+            ):
+                res.computed_local["no_phys_dmg"] = 1.0
+            return res
         except ValueError:
             pass
     base = BASES[item.base_name]
@@ -657,6 +739,12 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
         _parse_single_line_into_effects(ln, is_weapon, is_armour, loc, glob)
     from sebbuild_poe2.core import validators as _val
 
+    is_bejewelled = any("bejewelled" in ln.strip().lower() for ln in (*base.implicit_lines, *item.all_explicit_lines()))
+    if is_bejewelled and item.augments:
+        raise ValueError(
+            f"{item.name} ({base.item_class}): Bejewelled items cannot gain Augment Sockets "
+            f"(`Bejewelled.txt:38`, `Keywords.txt:7156-7161`; got augments={item.augments!r})"
+        )
     max_sock_override = int(glob.get("augment_socket_override", 0.0))
     sock_caps = _val.get_augment_socket_caps(
         base.item_class,
@@ -693,12 +781,15 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
     q_mult = 1.0 + item.quality / 100.0
     comp_loc: dict[str, float] = {}
     if is_weapon:
-        if glob.get("no_phys_dmg", 0.0) > 0.0:
+        if glob.pop("no_phys_dmg", 0.0) > 0.0 or loc.get("no_phys_dmg", 0.0) > 0.0:
             pmin = pmax = 0.0
+            comp_loc["no_phys_dmg"] = 1.0
         else:
             pmin = (base.phys_min + loc.get("phys_min", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
             pmax = (base.phys_max + loc.get("phys_max", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
-        cmin, cmax = loc.get("cold_min", 0.0), loc.get("cold_max", 0.0)
+        base_cmin = glob.pop("base_cold_min", 0.0)
+        base_cmax = glob.pop("base_cold_max", 0.0)
+        cmin, cmax = base_cmin + loc.get("cold_min", 0.0), base_cmax + loc.get("cold_max", 0.0)
         fmin, fmax = loc.get("fire_min", 0.0), loc.get("fire_max", 0.0)
         lmin, lmax = loc.get("light_min", 0.0), loc.get("light_max", 0.0)
         chmin, chmax = loc.get("chaos_min", 0.0), loc.get("chaos_max", 0.0)
@@ -736,7 +827,7 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
                 "armour": round(ar, 1),
                 "evasion": round(ev, 1),
                 "es": round(es, 1),
-                "block": base.base_block,
+                "block": round(base.base_block * (1.0 + loc.get("block_pct", 0.0) / 100.0), 1),
                 "ms_pen": base.base_ms_pen,
             }
         )
@@ -1322,6 +1413,173 @@ def _augment_global_from_special_lines(active_items: Sequence[LiteralItem], glob
                 == "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Shocked Ground"
             ):
                 glob["wind_shocked_ground"] = 1.0
+            if "sword_gem_lv" not in it.computed_global and (
+                m_sw := re.fullmatch(r"\+(\d+) to Level of all Sword Skill Gems", ln_s)
+            ):
+                glob["sword_gem_lv"] = glob.get("sword_gem_lv", 0.0) + float(m_sw.group(1))
+            if "as_while_leeching" not in it.computed_global and (
+                m_asl := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Attack Speed while Leeching", ln_s)
+            ):
+                glob["as_while_leeching"] = glob.get("as_while_leeching", 0.0) + float(m_asl.group(1))
+            if (
+                "overleech" not in it.computed_global
+                and ln_s == "Life Leech effects are not removed when Unreserved Life is Filled"
+            ):
+                glob["overleech"] = 1.0
+            if (
+                "cold_leech_enabled" not in it.computed_global
+                and ln_s == "Life Leech recovers based on your Cold damage as well as Physical damage"
+            ):
+                glob["cold_leech_enabled"] = 1.0
+            if "oro_extra_fire_per_flame" not in it.computed_global and (
+                m_oro := re.fullmatch(
+                    r"Gain (\d+(?:\.\d+)?)% of Damage as Extra Fire Damage per Sacrificial Flame", ln_s
+                )
+            ):
+                glob["oro_extra_fire_per_flame"] = max(glob.get("oro_extra_fire_per_flame", 0.0), float(m_oro.group(1)))
+            if "main_hand_only" not in it.computed_global and ln_s == "Can only be wielded in the Main Hand":
+                glob["main_hand_only"] = 1.0
+            if "double_enemy_power" not in it.computed_global and ln_s == "Enemies in your Presence have double Power":
+                glob["double_enemy_power"] = 1.0
+            if "max_block_pct" not in it.computed_global and (
+                m_mb := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to maximum Block chance", ln_s)
+            ):
+                glob["max_block_pct"] = glob.get("max_block_pct", 0.0) + float(m_mb.group(1))
+
+
+# Obtainability rule: a unique with no market price and no verified drop source is unobtainable by default.
+UNOBTAINABLE_UNIQUES: frozenset[str] = frozenset({"Echo of Kalandra"})
+VERIFIED_DROP_SOURCE_UNIQUES: frozenset[str] = frozenset()
+
+_NON_STACKING_UNIQUE_GLOBAL_KEYS: frozenset[str] = frozenset(
+    {
+        "cannot_be_blinded",
+        "inevitable_attack_crits",
+        "blood_magic",
+        "soul_tether",
+        "life_regen_to_es",
+        "crit_ignores_ele_res",
+        "boss_life_reserved_pct",
+        "cold_leech_enabled",
+        "cold_pen_frozen",
+        "oro_extra_fire_per_flame",
+        "oro_frenzy_per_s",
+        "overleech",
+        "main_hand_only",
+        "double_enemy_power",
+    }
+)
+
+
+@functools.lru_cache(maxsize=1)
+def load_market_priced_uniques() -> frozenset[str]:
+    """Return unique item names with a positive market price and listing count in the committed snapshot."""
+    p = Path(_P.REPO_ROOT) / "data" / "poe2db_1.0" / "special_variant_market_2026-12-16.json"
+    if not p.exists():
+        p = Path(__file__).resolve().parents[3] / "data" / "poe2db_1.0" / "special_variant_market_2026-12-16.json"
+    if not p.exists():
+        return frozenset()
+    data = json.loads(p.read_text(encoding="utf-8"))
+    bu = data.get("base_uniques") or {}
+    return frozenset(
+        str(nm)
+        for nm, row in bu.items()
+        if isinstance(row, dict) and row.get("price_div") is not None and int(row.get("listing_count", 0)) > 0
+    )
+
+
+def is_unique_obtainable(
+    name: str,
+    *,
+    market_uniques: Collection[str] | None = None,
+    verified_drop_sources: Collection[str] = VERIFIED_DROP_SOURCE_UNIQUES,
+) -> bool:
+    """True iff `name` is not explicitly unobtainable and has a market price or a verified drop source."""
+    if name in UNOBTAINABLE_UNIQUES:
+        return False
+    if name in verified_drop_sources:
+        return True
+    eff_market = load_market_priced_uniques() if market_uniques is None else market_uniques
+    return name in eff_market
+
+
+def assert_unique_obtainable(
+    name: str,
+    *,
+    market_uniques: Collection[str] | None = None,
+    verified_drop_sources: Collection[str] = VERIFIED_DROP_SOURCE_UNIQUES,
+) -> None:
+    """Raise ValueError if `name` is unobtainable (no market price and no verified drop source)."""
+    if not is_unique_obtainable(name, market_uniques=market_uniques, verified_drop_sources=verified_drop_sources):
+        raise ValueError(
+            f"Unique item {name!r} is unobtainable by default (no market price in committed snapshot and no verified drop source)."
+        )
+
+
+def _weapon_local_with_flags(w: LiteralItem | None) -> dict[str, float]:
+    """Return a weapon's local stat dict, propagating local-only weapon flags stored in `computed_global`."""
+    if w is None or BASES[w.base_name].item_class not in im.WEAPON_CLASSES:
+        return {}
+    loc = dict(w.computed_local)
+    if float(w.computed_global.get("no_phys_dmg", 0.0)) > 0.0:
+        loc["no_phys_dmg"] = 1.0
+    for lk in ("phys_life_leech", "phys_mana_leech"):
+        lv = float(w.computed_global.get(lk, 0.0))
+        if lv > 0.0:
+            loc[lk] = lv
+    return loc
+
+
+def _extract_hand_leech(
+    active_items: Sequence[LiteralItem],
+    mh: LiteralItem | None,
+    oh: LiteralItem | None,
+) -> dict[str, float]:
+    """Expose per-hand weapon-local leech rates alongside non-weapon global leech (`Oros_Sacrifice` / `Agnar`)."""
+    mh_is_wep = mh is not None and BASES[mh.base_name].item_class in im.WEAPON_CLASSES
+    oh_is_wep = oh is not None and BASES[oh.base_name].item_class in im.WEAPON_CLASSES
+    wep_slots = {w.slot for w, ok in ((mh, mh_is_wep), (oh, oh_is_wep)) if ok and w is not None}
+    out: dict[str, float] = {}
+    for lk in ("phys_life_leech", "phys_mana_leech"):
+        non_wep = sum(float(it.computed_global.get(lk, 0.0)) for it in active_items if it.slot not in wep_slots)
+        mh_v = float(mh.computed_global.get(lk, 0.0)) if (mh_is_wep and mh is not None) else 0.0
+        oh_v = float(oh.computed_global.get(lk, 0.0)) if (oh_is_wep and oh is not None) else 0.0
+        out[f"non_wep_{lk}"] = round(non_wep, 4)
+        out[f"mh_{lk}"] = round(mh_v, 4)
+        out[f"oh_{lk}"] = round(oh_v, 4)
+    return out
+
+
+def _normalize_dw_globals(
+    active_items: Sequence[LiteralItem],
+    active_weapons: Sequence[LiteralItem],
+    g_out: dict[str, float],
+) -> None:
+    """Prevent dual-wielding from double-counting boolean unique flags or leaking weapon-local mods globally."""
+    wep_slots = {w.slot for w in active_weapons}
+    # `no_phys_dmg` on a weapon is local (`Oros_Sacrifice.txt:472-487`); keep only non-weapon `no_phys_dmg` in `g_out`.
+    if "no_phys_dmg" in g_out:
+        non_wep_np = max(
+            (float(it.computed_global.get("no_phys_dmg", 0.0)) for it in active_items if it.slot not in wep_slots),
+            default=0.0,
+        )
+        if non_wep_np > 0.0:
+            g_out["no_phys_dmg"] = non_wep_np
+        else:
+            del g_out["no_phys_dmg"]
+    for k in _NON_STACKING_UNIQUE_GLOBAL_KEYS:
+        if k in g_out:
+            max_v = max((float(it.computed_global.get(k, 0.0)) for it in active_items), default=0.0)
+            if max_v > 0.0:
+                g_out[k] = max_v
+    # Store nominal unweighted reference `non_wep + avg_wep` for scalar callers (exact when both weapons share the same
+    # leech rate); mixed-DW callers (`engine.py`) resolve exact per-hand leech via `mh_*`/`oh_*`/`non_wep_*` fields.
+    if len(active_weapons) > 1:
+        n_w = float(len(active_weapons))
+        for lk in ("phys_life_leech", "phys_mana_leech"):
+            non_wep = sum(float(it.computed_global.get(lk, 0.0)) for it in active_items if it.slot not in wep_slots)
+            avg_wep = sum(float(w.computed_global.get(lk, 0.0)) for w in active_weapons) / n_w
+            g_out[lk] = round(non_wep + avg_wep, 4)
 
 
 def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_attr_red_pct: float = 0.0) -> dict:
@@ -1356,10 +1614,22 @@ def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_a
                     req_dex = max(req_dex, math.floor(it.req_dex * mult))
                     req_int = max(req_int, math.floor(it.req_int * mult))
         g_out = dict(agg.global_stats)
-        _augment_global_from_special_lines(items, g_out)
+        by_slot_m = {it.slot: it for it in items}
+        mh_m = by_slot_m.get("Weapon2") or by_slot_m.get("Weapon1")
+        oh_m = by_slot_m.get("Offhand2") if "Weapon2" in by_slot_m else by_slot_m.get("Offhand1")
+        inactive_m = {"Weapon1", "Offhand1"} if "Weapon2" in by_slot_m else set()
+        active_items_m = [it for it in items if it.slot not in inactive_m]
+        active_weps_m = [
+            w for w in (mh_m, oh_m) if w is not None and BASES[w.base_name].item_class in im.WEAPON_CLASSES
+        ]
+        _augment_global_from_special_lines(active_items_m, g_out)
+        _normalize_dw_globals(active_items_m, active_weps_m, g_out)
         return {
             "weapon_base": weapon.base_name,
             "is_dw": agg.is_dual_wield,
+            "mh_local": _weapon_local_with_flags(mh_m),
+            "oh_local": _weapon_local_with_flags(oh_m),
+            **_extract_hand_leech(active_items_m, mh_m, oh_m),
             "weapon_phys_min": agg.weapon_phys_min,
             "weapon_phys_max": agg.weapon_phys_max,
             "weapon_cold_min": agg.weapon_cold_min,
@@ -1452,10 +1722,14 @@ def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_a
             else:
                 glob[k] = glob.get(k, 0.0) + float(v)
     _augment_global_from_special_lines(active_items, glob)
+    _normalize_dw_globals(active_items, active_weapons, glob)
     weapon = active_weapons[0]
     return {
         "weapon_base": weapon.base_name,
         "is_dw": is_dw,
+        "mh_local": _weapon_local_with_flags(mh),
+        "oh_local": _weapon_local_with_flags(oh),
+        **_extract_hand_leech(active_items, mh, oh),
         "weapon_phys_min": round(_wavg("phys_min"), 1),
         "weapon_phys_max": round(_wavg("phys_max"), 1),
         "weapon_cold_min": round(_wavg("cold_min"), 1),

@@ -1,0 +1,905 @@
+Hollow Focus - PoE2DB, Path of Exile Wiki us 
+Update cookie preferences 
+Hollow Focus SkillGemAscendancyHollowFocus 
+Supported By /211 
+spectral_bells_buff buff 
+Hollow Focus 
+Attack 
+Buff , Persistent , AoE , Duration 
+Level: (1 — 20) 
+Requires: Level (1 — 90) 
+Requires: Any Melee Martial Weapon 
+While active, ethereal bells periodically appear near you. Your Hits immediately destroy the bells, creating a shockwave that damages nearby enemies and causes a Heavy Stun on enemies that are Primed for Stun . The bells are themselves always Primed for Stun , they can be Culled , and Hits against them are always Critical Hits . 
+Bells 
+Bells appear within 3 metre radius of you 
+A bell appears every (3 — 2.05) seconds 
+Bell duration is 21 seconds 
+Bells are destroyed after 1 Hit 
+Modifiers to Cooldown Recovery Rate also apply to 
+bell appearance frequency 
+Limit 3 active Bells 
+active skill show crush range [1] 
+base deal no damage [1] 
+bell distance limit for recall [90] 
+is bell skill [1] 
+skill desired amount override [1] 
+Additional Effects From Quality: 
++(0 — -0.4) metres to bell appearance radius 
+Shockwave 
+Attack Damage: (90 — 237)% 
+Cannot cause Stun Buildup 
+Shockwave radius is 2.3 metres 
+Bells are destroyed after 1 Hit 
+Shockwave can be triggered once every 0.3 seconds 
+active skill show crush range [1] 
+base skill show average damage instead of dps [1] 
+bell distance limit for recall [90] 
+crushing blow [1] 
+is area damage [1] 
+is bell skill [1] 
+is spectral bell shockwave [1] 
+Skills can be managed in the Skills Panel. 
+Show hidden stats 
+Recommended Support Gems /5 
+ | Tier | Gems 
+ | 1 | Overabundance I 
+ | 2 | Surprise Attack , Maim 
+ | 3 | Close Combat I , Cooldown Recovery I 
+ | 4 | Execute II , Cooldown Recovery II 
+ | 5 | Close Combat II , Culling Strike II , Heft 
+From /1 
+Hollow Focus Technique 
+Level Effect /40 
+ | Level | Requires Level | Shockwave | A bell appears every 3 seconds 
+ | 1 | 0 | 90% | 3 
+ | 2 | 3 | 99% | 2.95 
+ | 3 | 6 | 108% | 2.9 
+ | 4 | 10 | 118% | 2.85 
+ | 5 | 14 | 127% | 2.8 
+ | 6 | 18 | 136% | 2.75 
+ | 7 | 22 | 144% | 2.7 
+ | 8 | 26 | 152% | 2.65 
+ | 9 | 31 | 158% | 2.6 
+ | 10 | 36 | 165% | 2.55 
+ | 11 | 41 | 172% | 2.5 
+ | 12 | 46 | 179% | 2.45 
+ | 13 | 52 | 186% | 2.4 
+ | 14 | 58 | 193% | 2.35 
+ | 15 | 64 | 200% | 2.3 
+ | 16 | 66 | 207% | 2.25 
+ | 17 | 72 | 215% | 2.2 
+ | 18 | 78 | 222% | 2.15 
+ | 19 | 84 | 230% | 2.1 
+ | 20 | 90 | 237% | 2.05 
+ | 21 | | 245% | 2.05 
+ | 22 | | 253% | 2 
+ | 23 | | 262% | 2 
+ | 24 | | 270% | 1.95 
+ | 25 | | 279% | 1.95 
+ | 26 | | 289% | 1.9 
+ | 27 | | 298% | 1.9 
+ | 28 | | 308% | 1.85 
+ | 29 | | 318% | 1.85 
+ | 30 | | 329% | 1.8 
+ | 31 | | 340% | 1.8 
+ | 32 | | 351% | 1.75 
+ | 33 | | 363% | 1.75 
+ | 34 | | 375% | 1.7 
+ | 35 | | 387% | 1.7 
+ | 36 | | 400% | 1.7 
+ | 37 | | 413% | 1.65 
+ | 38 | | 427% | 1.65 
+ | 39 | | 441% | 1.6 
+ | 40 | | 456% | 1.6 
+Acronym 
+Cooldown , Hit , Stun , Recovery , Shock , Modifiers , Heavy Stun , Hits , Limit 
+Id 
+HollowFocus 
+BaseType 
+Hollow Focus 
+Class 
+Skill Gems 
+TargetTypes 
+Any 
+Type 
+OngoingSkill, HasReservation, Attack, Hit, Area, Persistent, Buff, Duration, Limit, ToggleSpawnedObjectTargetable_DefaultOff, AffectedByCooldownRate 
+ItemType 
+Metadata/Items/Gem/SkillGemAscendancyHollowFocus 
+ActiveSkillsCode 
+hollow_focus 
+Supported By /211 
+Fire Attunement 
+Tier: 1 
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage. 
+Hollow Focus 
+Knockback 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing it to Knock Back targets. 
+Hollow Focus 
+Life Leech I 
+Tier: 2 (Item Level 16) 
+Supports Attacks that Hit , causing their Physical damage to Leech Life. 
+Hollow Focus 
+Life Leech II 
+Tier: 3 (Item Level 33) 
+Supports Attacks that Hit , causing their Physical damage to Leech Life. 
+Hollow Focus 
+Life Leech III 
+Tier: 5 (Item Level 55) 
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life. 
+Hollow Focus 
+Fire Penetration II 
+Supports any Skill that Hits , making those Hits ignore the target's Fire resistance. 
+Hollow Focus 
+Bleed I 
+Supports any Skill that Hits , giving it a chance to inflict Bleeding . 
+Hollow Focus 
+Bleed II 
+Supports any Skill that Hits , giving it a chance to inflict Bleeding . 
+Hollow Focus 
+Bleed III 
+Supports any Skill that Hits , causing it to inflict Bleeding . 
+Hollow Focus 
+Bleed IV 
+Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit . 
+Hollow Focus 
+Immolate 
+Tier: 3 (Item Level 33) 
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves. 
+Hollow Focus 
+Brutality I 
+Tier: 1 
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types . 
+Hollow Focus 
+Brutality II 
+Tier: 2 (Item Level 16) 
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types . 
+Hollow Focus 
+Pure Brutality 
+Tier: 5 (Item Level 55) 
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types . 
+Hollow Focus 
+Execute I 
+Tier: 1 
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life . 
+Hollow Focus 
+Execute II 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life . 
+Hollow Focus 
+Execute III 
+Tier: 5 (Item Level 55) 
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life . 
+Hollow Focus 
+Compressed Duration I 
+Tier: 1 
+Supports any Skill with a duration, making that duration shorter. 
+Hollow Focus 
+Compressed Duration II 
+Tier: 3 (Item Level 33) 
+Supports any Skill with a duration, making that duration shorter. 
+Hollow Focus 
+Prolonged Duration I 
+Tier: 1 
+Supports any Skill with a duration, making that duration longer. 
+Hollow Focus 
+Prolonged Duration II 
+Tier: 3 (Item Level 33) 
+Supports any Skill with a duration, making that duration longer. 
+Hollow Focus 
+Ignite I 
+Tier: 1 
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly. 
+Hollow Focus 
+Ignite II 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly. 
+Hollow Focus 
+Ignite III 
+Tier: 5 (Item Level 55) 
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly. 
+Hollow Focus 
+Searing Flame I 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage. 
+Hollow Focus 
+Searing Flame II 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage. 
+Hollow Focus 
+Searing Flame III 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage. 
+Hollow Focus 
+Eternal Flame I 
+Tier: 1 
+Supports any Skill that Hits , causing its Ignites to last longer. 
+Hollow Focus 
+Eternal Flame II 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing its Ignites to last longer. 
+Hollow Focus 
+Inferno 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit . 
+Hollow Focus 
+Exploit Weakness 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour . 
+Hollow Focus 
+Combustion 
+Tier: 3 (Item Level 33) 
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time. 
+Hollow Focus 
+Stun I 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing it to build up Stun more quickly. 
+Hollow Focus 
+Stun II 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing it to build up Stun more quickly. 
+Hollow Focus 
+Relentless Stun 
+Tier: 5 (Item Level 55) 
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage. 
+Hollow Focus 
+Break Endurance 
+Tier: 2 (Item Level 16) 
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour . 
+Hollow Focus 
+Armour Demolisher I 
+Tier: 1 
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger. 
+Hollow Focus 
+Armour Demolisher II 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger. 
+Hollow Focus 
+Armour Explosion 
+Tier: 1 
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour . 
+Hollow Focus 
+Armour Implosion 
+Tier: 3 (Item Level 33) 
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour . 
+Hollow Focus 
+Fire Exposure 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite 
+Hollow Focus 
+Deep Cuts I 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding . 
+Hollow Focus 
+Deep Cuts II 
+Tier: 5 (Item Level 55) 
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding . 
+Hollow Focus 
+Vitality I 
+Tier: 1 
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active. 
+Hollow Focus 
+Vitality II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active. 
+Hollow Focus 
+Herbalism I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active. 
+Hollow Focus 
+Herbalism II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active. 
+Hollow Focus 
+Cannibalism I 
+Tier: 3 (Item Level 33) 
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active. 
+Hollow Focus 
+Cannibalism II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active. 
+Hollow Focus 
+Compound Fracture 
+Tier: 3 (Item Level 33) 
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets. 
+Hollow Focus 
+Armour Break II 
+Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge . 
+Hollow Focus 
+Armour Break III 
+Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge . 
+Hollow Focus 
+Elemental Armament I 
+Tier: 1 
+Supports Attacks that Hit , causing them to deal more Elemental damage. 
+Hollow Focus 
+Elemental Armament II 
+Tier: 2 (Item Level 16) 
+Supports Attacks that Hit , causing them to deal more Elemental damage. 
+Hollow Focus 
+Elemental Confluence 
+Tier: 5 (Item Level 55) 
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments . 
+Hollow Focus 
+Heft 
+Tier: 5 (Item Level 55) 
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits . 
+Hollow Focus 
+Rusted Spikes 
+Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target. 
+Hollow Focus 
+Thornskin I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active. 
+Hollow Focus 
+Thornskin II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active. 
+Hollow Focus 
+Direstrike I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active. 
+Hollow Focus 
+Direstrike II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active. 
+Hollow Focus 
+Cool Headed 
+Tier: 3 (Item Level 33) 
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active. 
+Hollow Focus 
+Incision 
+Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding . 
+Hollow Focus 
+Enduring Impact I 
+Tier: 1 
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun . 
+Hollow Focus 
+Enduring Impact II 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun . 
+Hollow Focus 
+Xoph's Pyre 
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite . 
+Hollow Focus 
+Uul-Netol's Embrace 
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour . 
+Hollow Focus 
+Uhtred's Exodus 
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill. 
+Hollow Focus 
+Uhtred's Omen 
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill. 
+Hollow Focus 
+Uhtred's Augury 
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill. 
+Hollow Focus 
+Amanamu's Tithe 
+Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target. 
+Hollow Focus 
+Open Wound 
+Tier: 1 
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills. 
+Hollow Focus 
+Open Wound II 
+Tier: 5 (Item Level 55) 
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts. 
+Hollow Focus 
+Sevira's Devotion 
+Supports Attacks that Hit , triggering Blood Nova from the struck enemy. 
+Hollow Focus 
+Breaking Pin 
+Tier: 1 
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit . 
+Hollow Focus 
+Inner Rage 
+Tier: 5 (Item Level 55) 
+Supports Attacks , causing them to grant Rage when Consuming Darkness . 
+Hollow Focus 
+Rapid Attacks I 
+Tier: 1 
+Supports Attacks , causing them to Attack faster. 
+Hollow Focus 
+Rapid Attacks II 
+Tier: 4 (Item Level 45) 
+Supports Attacks , causing them to Attack faster. 
+Hollow Focus 
+Heightened Accuracy I 
+Tier: 1 
+Supports Attacks that Hit , causing them to gain Accuracy . 
+Hollow Focus 
+Heightened Accuracy II 
+Tier: 3 (Item Level 33) 
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life. 
+Hollow Focus 
+Lightning Attunement 
+Tier: 1 
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage. 
+Hollow Focus 
+Surprise Attack 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life. 
+Hollow Focus 
+Blinding Potency 
+Tier: 5 (Item Level 55) 
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect. 
+Hollow Focus 
+Shock 
+Tier: 1 
+Supports any Skill that Hits , making it more likely to Shock . 
+Hollow Focus 
+Poison I 
+Supports any Skill that Hits , giving it a chance to Poison targets. 
+Hollow Focus 
+Poison II 
+Supports any Skill that Hits , giving it a chance to Poison targets. 
+Hollow Focus 
+Poison III 
+Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets. 
+Hollow Focus 
+Maim 
+Tier: 2 (Item Level 16) 
+Supports Attacks that Hit , causing them to Maim targets. 
+Hollow Focus 
+Lasting Shock 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer. 
+Hollow Focus 
+Close Combat I 
+Tier: 3 (Item Level 33) 
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you. 
+Hollow Focus 
+Close Combat II 
+Tier: 5 (Item Level 55) 
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you. 
+Hollow Focus 
+Second Wind I 
+Tier: 2 (Item Level 16) 
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown. 
+Hollow Focus 
+Second Wind II 
+Tier: 4 (Item Level 45) 
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown. 
+Hollow Focus 
+Second Wind III 
+Tier: 5 (Item Level 55) 
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown. 
+Hollow Focus 
+Overamplification 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well. 
+Hollow Focus 
+Neural Overload 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them. 
+Hollow Focus 
+Corrosion 
+Tier: 1 
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour . 
+Hollow Focus 
+Bursting Plague 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions . 
+Hollow Focus 
+Overabundance I 
+Tier: 1 
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration.. 
+Hollow Focus 
+Overabundance II 
+Tier: 4 (Item Level 45) 
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration.. 
+Hollow Focus 
+Overabundance III 
+Supports Skills which have a Limit , doubling that Limit but Cursing yourself on use. Cannot Support Persistent Skills. 
+Hollow Focus 
+Electrocute 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets. 
+Hollow Focus 
+Eonyr's Thunder 
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage. 
+Hollow Focus 
+Lockdown 
+Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you. 
+Hollow Focus 
+Pin 
+Tier: 1 
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . 
+Hollow Focus 
+Pin II 
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets. 
+Hollow Focus 
+Pin III 
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer. 
+Hollow Focus 
+Bounty 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges. 
+Hollow Focus 
+Bounty II 
+Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges. 
+Hollow Focus 
+Mana Bounty 
+Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges. 
+Hollow Focus 
+Life Bounty 
+Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges. 
+Hollow Focus 
+Life Drain 
+Tier: 1 
+Supports any Skill that Hits , causing you to recover Life when it Culls a target. 
+Hollow Focus 
+Soul Drain 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target. 
+Hollow Focus 
+Escalating Poison 
+Tier: 1 
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons . 
+Hollow Focus 
+Lightning Exposure 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock . 
+Hollow Focus 
+Deadly Poison I 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison . 
+Hollow Focus 
+Deadly Poison II 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison . 
+Hollow Focus 
+Swift Affliction I 
+Tier: 1 
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration. 
+Hollow Focus 
+Swift Affliction II 
+Tier: 3 (Item Level 33) 
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration. 
+Hollow Focus 
+Acute Affliction 
+Tier: 5 (Item Level 55) 
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time. 
+Hollow Focus 
+Slow Potency 
+Tier: 1 
+Supports any Skill, causing Slows it inflicts to be more powerful. 
+Hollow Focus 
+Precision I 
+Tier: 1 
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active. 
+Hollow Focus 
+Precision II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active. 
+Hollow Focus 
+Culling Strike I 
+Tier: 4 (Item Level 45) 
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit . 
+Hollow Focus 
+Culling Strike II 
+Tier: 5 (Item Level 55) 
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets. 
+Hollow Focus 
+Longshot I 
+Tier: 2 (Item Level 16) 
+Supports Attacks that Hit , causing them to deal more damage from farther away. 
+Hollow Focus 
+Longshot II 
+Tier: 3 (Item Level 33) 
+Supports Attacks that Hit , causing them to deal more damage from farther away. 
+Hollow Focus 
+Break Posture 
+Tier: 3 (Item Level 33) 
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour . 
+Hollow Focus 
+Cooldown Recovery I 
+Tier: 3 (Item Level 33) 
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions . 
+Hollow Focus 
+Cooldown Recovery II 
+Tier: 4 (Item Level 45) 
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions . 
+Hollow Focus 
+Malady 
+Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa. 
+Hollow Focus 
+Overreach 
+Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets. 
+Hollow Focus 
+Blindside 
+Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind . 
+Hollow Focus 
+Warm Blooded 
+Tier: 3 (Item Level 33) 
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active. 
+Hollow Focus 
+Impale 
+Tier: 4 (Item Level 45) 
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales . 
+Hollow Focus 
+Admixture 
+Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets. 
+Hollow Focus 
+Frozen Spite 
+Tier: 2 (Item Level 16) 
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems . 
+Hollow Focus 
+Tul's Stillness 
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup . 
+Hollow Focus 
+Rakiata's Flow 
+Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted. 
+Hollow Focus 
+Rigwald's Ferocity 
+Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions . 
+Hollow Focus 
+Tacati's Ire 
+Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage . 
+Hollow Focus 
+Arakaali's Lust 
+Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target. 
+Hollow Focus 
+Amplification 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , making its Shocks more effective. 
+Hollow Focus 
+Sitting Duck 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned . 
+Hollow Focus 
+Excision 
+Tier: 3 (Item Level 33) 
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit . 
+Hollow Focus 
+Cold Attunement 
+Tier: 1 
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage. 
+Hollow Focus 
+Magnified Area I 
+Tier: 1 
+Supports any Skill with an area of effect, making it larger. 
+Hollow Focus 
+Magnified Area II 
+Tier: 3 (Item Level 33) 
+Supports any Skill with an area of effect, making it larger. 
+Hollow Focus 
+Supercritical 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance. 
+Hollow Focus 
+Mana Leech 
+Tier: 2 (Item Level 16) 
+Supports Attacks that Hit , causing their Physical damage to Leech Mana. 
+Hollow Focus 
+Oisín's Oath 
+Supports any Skill that Hits , causing it to Leech Mana based on Elemental damage instead of Physical damage. 
+Hollow Focus 
+Chaos Attunement 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana. 
+Hollow Focus 
+Concentrated Area 
+Tier: 1 
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher. 
+Hollow Focus 
+Freeze 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , making it more effective at Freezing targets. 
+Hollow Focus 
+Elemental Focus 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing it to deal more Elemental damage but be unable to inflict Elemental Ailments . 
+Hollow Focus 
+Wildfire 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay. 
+Hollow Focus 
+Withering Touch 
+Tier: 1 
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit . 
+Hollow Focus 
+Frost Nexus 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets. 
+Hollow Focus 
+Shock Siphon 
+Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target. 
+Hollow Focus 
+Shock Conduction I 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. 
+Hollow Focus 
+Shock Conduction II 
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched . 
+Hollow Focus 
+Deep Freeze 
+Tier: 1 
+Supports any Skill that Hits , causing Freeze it inflicts to last longer. 
+Hollow Focus 
+Pinpoint Critical 
+Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits . 
+Hollow Focus 
+Frostfire 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite . 
+Hollow Focus 
+Stormfire 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite . 
+Hollow Focus 
+Biting Frost I 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze . 
+Hollow Focus 
+Biting Frost II 
+Tier: 5 (Item Level 55) 
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze . 
+Hollow Focus 
+Fiery Death 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death. 
+Hollow Focus 
+Find Weakness 
+Tier: 1 
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life. 
+Hollow Focus 
+Cold Exposure 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze . 
+Hollow Focus 
+Clarity I 
+Tier: 1 
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active. 
+Hollow Focus 
+Clarity II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active. 
+Hollow Focus 
+Potent Exposure 
+Tier: 2 (Item Level 16) 
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure . 
+Hollow Focus 
+Rising Tempest 
+Tier: 2 (Item Level 16) 
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions . 
+Hollow Focus 
+Bone Shrapnel 
+Tier: 2 (Item Level 16) 
+Hollow Focus 
+Embitter 
+Tier: 2 (Item Level 16) 
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills. 
+Hollow Focus 
+Mysticism I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active. 
+Hollow Focus 
+Mysticism II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active. 
+Hollow Focus 
+Upwelling I 
+Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active. 
+Hollow Focus 
+Upwelling II 
+Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active. 
+Hollow Focus 
+Strong Hearted 
+Tier: 3 (Item Level 33) 
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active. 
+Hollow Focus 
+Static Shocks 
+Tier: 3 (Item Level 33) 
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets. 
+Hollow Focus 
+Grounding Rod 
+Tier: 3 (Item Level 33) 
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted . 
+Hollow Focus 
+Living Lightning I 
+Tier: 2 (Item Level 16) 
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions . 
+Hollow Focus 
+Living Lightning II 
+Tier: 4 (Item Level 45) 
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions . 
+Hollow Focus 
+Electromagnetism 
+Tier: 3 (Item Level 33) 
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval. 
+Hollow Focus 
+Esh's Radiance 
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock . 
+Hollow Focus 
+Atziri's Communion 
+Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions . 
+Hollow Focus 
+Varashta's Blessing 
+Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions . 
+Hollow Focus 
+Coursing Current 
+Tier: 1 
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets. 
+Hollow Focus 
+Brittle Armour 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits . 
+Hollow Focus 
+Practical Magic 
+Tier: 3 (Item Level 33) 
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration. 
+Hollow Focus 
+Practical Magic II 
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration. 
+Hollow Focus 
+Elemental Penetration 
+Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances. 
+Hollow Focus 
+Atmospheric Mana 
+Tier: 5 (Item Level 55) 
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration. 
+Hollow Focus 
+Pinned 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing any Pin it inflicts to last longer. 
+Hollow Focus 
+Puppet Master I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active. 
+Hollow Focus 
+Puppet Master II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active. 
+Hollow Focus 
+Prolonged Electrocution 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take. 
+Hollow Focus 
+Sevira's Malice 
+Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze . 
+Hollow Focus 
+Darktongue's Reproach 
+Hollow Focus 
+Her Declaration 
+Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active. 
+Hollow Focus 
+Seraph's Heart 
+Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active. 
+Hollow Focus 
+Arbiter's Reach 
+Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active. 
+Hollow Focus 
+Uhtred's Constellation 
+Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently. 
+Hollow Focus 
+Vorana's Siege 
+Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder. 
+Hollow Focus 
+Mórrigan's Insight 
+Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze . 
+Hollow Focus 
+Concussive Runes 
+Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward . 
+Hollow Focus 
+Runic Extraction 
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant . 
+Hollow Focus 
+Scouring Flame 
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost. 
+Hollow Focus 
+Healing Runes 
+Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life. 
+Hollow Focus 
+Hollow Focus 
+Ethereal bells appear near you periodically 
+IsSkillBuff 
+1 
+BuffGroupsID 
+29 
+IsBuffDefinition 
+1 
+BuffMergeModesID 
+3 
+Edit 
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted. 

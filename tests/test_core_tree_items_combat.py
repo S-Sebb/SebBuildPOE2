@@ -680,6 +680,20 @@ def test_aggregate_loadout_5_types_and_lead_me_through_grace_spirit_stripping() 
 # ===========================================================================
 
 
+def test_campaign_mana_leech_uses_one_instance_and_expires_on_full_mana() -> None:
+    active = [(0.5, 40.0), (1.0, 10.0), (1.0, 10.0)]
+    assert sc.advance_mana_leech(active, 0, 1, 100, 0, 0, 0) == 25.0
+    assert not active
+    active = [(1.0, 40.0), (1.0, 10.0)]
+    # The flask, regen and strongest instance fill the 20 missing mana in 0.25s.
+    assert sc.advance_mana_leech(active, 0, 0.5, 20, 10, 0.25, 30) == 10.0
+    assert not active
+    active = [(1.0, 40.0)]
+    # After the flask expires, only leech and regen fill the remaining 10.
+    assert math.isclose(sc.advance_mana_leech(active, 0, 0.5, 30, 10, 0.25, 30), 18.0)
+    assert not active
+
+
 def test_leech_sustain_ledger_ordering_and_celestial_concoction_gating() -> None:
     """Verify Lv82 93.16% leech res, instant leech BEFORE Hale Heart, flat+pct regen BEFORE regen-rate,
     full-pool clearing, Celestial Concoction gating Lavianga's Spirits, and unrounded float gates."""

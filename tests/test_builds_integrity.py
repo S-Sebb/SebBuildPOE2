@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import shutil
+import xml.etree.ElementTree as ET
 from collections import defaultdict, deque
 from pathlib import Path
 
@@ -56,6 +57,49 @@ def _load_poe2db_maps() -> tuple[dict[str, str], dict[str, Path]]:
             else:
                 id_to_skill_file[mid] = fp
     return id_to_sup_name, id_to_skill_file
+
+
+@pytest.mark.parametrize(
+    ("stem", "guides", "xml"),
+    [
+        ("Invoker_Dagger", P.INVOKER_STAGES_DIR, P.INVOKER_POB_DIR / "invoker.xml"),
+        ("Master_at_Arms_Sword", P.MAA_STAGES_DIR, P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"),
+    ],
+)
+def test_gemcutting_recommendations_match_enabled_pob_links(stem: str, guides: Path, xml: Path):
+    """Check the actual game IDs and the host of every link, including tier transitions."""
+    stages = [*(f"Act_{i}" for i in range(1, 7)), "Early_Endgame", "Mid_Endgame", "Late_Endgame", "Chase"]
+    for suffix, skills in zip(stages, ET.parse(xml).findall("Skills/SkillSet"), strict=True):
+        path = guides / f"{stem}_{suffix}.build"
+        guide = json.loads(path.read_text())
+        groups = [g for g in skills if len(g) and g.get("enabled") != "false"]
+        expected = {
+            g[0].attrib["gemId"]: [s.attrib["gemId"] for s in g[1:] if s.get("enabled") != "false"] for g in groups
+        }
+        actual = {g["id"]: [s["id"] for s in g["support_skills"]] for g in guide["skills"]}
+        assert len(actual) == len(guide["skills"]) == len(groups), path
+        assert actual == expected, path
+        for group in guide["skills"]:
+            for gem in [group, *group["support_skills"]]:
+                assert gem["level_interval"] == [1, 100], (path, gem["id"])
+        if stem == "Invoker_Dagger":
+            assert actual["Metadata/Items/Gems/SkillGemBladeOfNight"], path
+            assert actual["Metadata/Items/Gem/SkillGemShadowAssault"], path
+            assert "Blade of Night" in guide["description"], path
+            if suffix == "Chase":
+                whispers = actual["Metadata/Items/Gems/SkillGemWhispersOfTheDamned"]
+                assert "Metadata/Items/Gem/SupportGemTireless" in whispers
+        elif suffix != "Act_1":
+            assert actual["Metadata/Items/Gem/SkillGemCyclone"], path
+            mark_id = "Metadata/Items/Gems/SkillGemSnipersMark"
+            assert actual[mark_id], path
+            if suffix.startswith("Act_"):
+                level = next(g[0].attrib["level"] for g in groups if g[0].get("gemId") == mark_id)
+                mark = next(g for g in guide["skills"] if g["id"] == mark_id)
+                assert f"上限 {level} 級" in mark["additional_text"], path
+            if suffix == "Chase":
+                belt = next(g for g in guide["inventory_slots"] if g["inventory_id"] == "Belt1")
+                assert "雙鑽石" in belt["additional_text"], path
 
 
 def test_invoker_pack_schema_topology_and_legality():
@@ -112,7 +156,8 @@ def test_invoker_pack_schema_topology_and_legality():
         stage_nodes_map[stage_canon[idx]] = reg_nids
         stage_travel_map[stage_canon[idx]] = cur_travel
 
-        # Connected base tree must have Cycles == 0; any disconnected nodes must be legally unlocked
+        # Stat nodes may close loops. The per-weapon travel test below checks every attribute.
+        # Any disconnected nodes must be legally unlocked
         # by an equipped From Nothing or Controlled Metamorphosis jewel in this stage's passives!
         reg_set = set(reg_nids)
         conn_nset: set[str] = {monk_start}
@@ -123,8 +168,6 @@ def test_invoker_pack_schema_topology_and_legality():
                 if v in reg_set and v not in conn_nset:
                     conn_nset.add(v)
                     dq.append(v)
-        edges = sum(1 for u in conn_nset for v in ADJ[u] if v in conn_nset and int(u) < int(v))
-        assert edges - len(conn_nset) + 1 == 0, f"{fn} has passive tree cycle(s)"
 
         disc_nids = sorted(reg_set - (conn_nset - {monk_start}), key=int)
         if disc_nids:
@@ -194,7 +237,9 @@ def test_invoker_pack_schema_topology_and_legality():
     chase = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Chase.build").read_text())
     body = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "BodyArmour1")
     helm = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Helm1")
-    assert "Fire Resistance" in body and "Cold Resistance" in body and "Chaos Resistance" in body
+    boots = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Boots1")
+    assert "Fire Resistance" in body and "+30 to Intelligence" in body and "Chaos Resistance" in body
+    assert "+45% to Cold Resistance" in boots
     assert "Chaos Resistance" in helm
 
 
@@ -288,8 +333,8 @@ def _run_invoker_offline_rebuild(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     return tmp_inv_root, tmp_inv_stages, tmp_inv_pob
 
 
-def test_offline_rebuild_invoker_runs_and_validates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Invoker offline rebuild itself MUST succeed cleanly, pass Draft 2020-12 schema, balanced braces & XML gate."""
+def test_offline_rebuild_invoker_validates_and_is_deterministic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Invoker offline rebuild MUST succeed cleanly, pass Draft 2020-12 schema, balanced braces, XML gate, and match committed bytes."""
     from sebbuild_poe2.core import validators as val
 
     committed_inv_stages = sorted(P.INVOKER_STAGES_DIR.glob("*.build"))
@@ -312,11 +357,6 @@ def test_offline_rebuild_invoker_runs_and_validates(tmp_path: Path, monkeypatch:
     xml_errs = val.validate_pob_xml_export(xml_path.read_text())
     assert not xml_errs, f"Rebuilt Invoker PoB2 XML failed validation: {xml_errs}"
     assert (tmp_inv_pob / "invoker.pob2.txt").is_file()
-
-
-def test_offline_rebuilds_are_deterministic_invoker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    committed_inv_stages = sorted(P.INVOKER_STAGES_DIR.glob("*.build"))
-    tmp_inv_root, tmp_inv_stages, tmp_inv_pob = _run_invoker_offline_rebuild(tmp_path, monkeypatch)
 
     targets: list[tuple[Path, Path]] = [
         *((src, tmp_inv_stages / src.name) for src in committed_inv_stages),
@@ -370,3 +410,44 @@ def test_maa_offline_rebuild_is_deterministic(tmp_path: Path, monkeypatch: pytes
         h0 = hashlib.sha256(committed.read_bytes()).hexdigest()
         h1 = hashlib.sha256(rebuilt.read_bytes()).hexdigest()
         assert h1 == h0, f"Offline rebuild changed {committed.relative_to(P.REPO_ROOT)}"
+
+
+def test_every_exported_attribute_connects_a_target_on_each_active_weapon_set():
+    """Removing any travel point must disconnect a notable, keystone or socket in this stage."""
+    nodes = NODES
+    labels = [*(f"Act_{i}" for i in range(1, 7)), "Early_Endgame", "Mid_Endgame", "Late_Endgame", "Chase"]
+    for folder, prefix, root in (
+        (P.INVOKER_STAGES_DIR, "Invoker_Dagger", "44683"),
+        (P.MAA_STAGES_DIR, "Master_at_Arms_Sword", "50986"),
+    ):
+        specs = ET.parse(next((folder.parent / "pob2").glob("*.xml"))).findall("Tree/Spec")
+        for label, spec in zip(labels, specs, strict=True):
+            guide = json.loads((folder / f"{prefix}_{label}.build").read_text())
+            allocated = set(spec.get("nodes").split(","))
+            assert {p["id"] for p in guide["passives"]} == {nodes[i]["id"] for i in allocated}
+            for weapon in (1, 2):
+                other = spec.find(f"WeaponSet{3 - weapon}")
+                inactive = set(other.get("nodes").split(",")) if other is not None else set()
+                assert {p["id"] for p in guide["passives"] if p.get("weapon_set") == 3 - weapon} == {
+                    nodes[i]["id"] for i in inactive if i
+                }
+                active = (allocated - inactive) | {root}
+                adj = {i: active & ADJ[i] for i in active}
+
+                def reachable(excluded=None, adj=adj, root=root):
+                    seen = {root}
+                    queue = [root]
+                    for u in queue:
+                        for v in adj[u]:
+                            if v != excluded and v not in seen:
+                                seen.add(v)
+                                queue.append(v)
+                    return seen
+
+                connected = reachable()
+                targets = {
+                    i for i in connected if any(nodes[i].get(k) for k in ("isNotable", "isKeystone", "isJewelSocket"))
+                }
+                for i in active:
+                    if nodes[i].get("isGenericAttribute") or nodes[i].get("name") == "Attribute":
+                        assert i in connected and targets - reachable(i), (prefix, label, weapon, i)

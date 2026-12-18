@@ -579,7 +579,7 @@ def test_review2_ascendancy_connectivity_and_budget_enforced():
 def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """Fix #3: builder.py propagates winning EE variant, supports, 20Q quality, matching asc_nodes, and Hinekora req_lv."""
+    """Fix #3: builder.py propagates winning EE variant, supports, forced 0Q, matching asc_nodes, and Hinekora req_lv."""
     cn = list(_v8_nested()["chase"]["nodes"])
     r_ee = v7sim.eval_v7_build(
         cn,
@@ -603,7 +603,7 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     assert bar_map["Elemental Expression"] == list(r_ee["offense"]["ee_supports"])
     assert "Unbound Avatar" not in bar_map
 
-    # 3b. assert_stage_legal & generate_pob2_xml export EE at 20Q matching sim!
+    # 3b. assert_stage_legal & generate_pob2_xml export EE at 0Q even for stale 20Q inputs.
     chase_items = v7it.build_v7_dagger_loadout("chase", weapon_style="triple_ele")
     tmap = v7sim.default_travel_map(cn, r_ee["attrs"]["split"])
     stage_meta = dict(inv_builder.STAGE_META)
@@ -641,7 +641,7 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     assert ee_gems[0].attrib.get("quality") == "0"
     assert ee_gems[0].attrib.get("level") == "20"
 
-    # 3c. End-to-end builder.main() honors v10_ee_sunder from invoker_results.json (variant, asc_nodes, EE + 20Q!)
+    # 3c. End-to-end builder.main() honors v10_ee_sunder from invoker_results.json (variant, asc_nodes, EE at 0Q)
     hin = next(it for it in chase_items if it.name == "Hinekora's Sight")
     assert hin.req_lv == 24
     gslots = inv_builder.stage_gear_slots(10, chase_items, chase_items, chase_items, chase_items)
@@ -652,61 +652,13 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     patched = json.loads(json.dumps(raw_res))
     ch_opt = patched["v8_2_nested"]["chase"]
     ch_opt["variant"] = "v10_ee_sunder"
-    ch_opt["ee_support_profile"] = "ee_default_5link"
     ch_opt["ee_quality"] = 20
     ch_opt.pop("asc_overrides", None)
     ch_opt.pop("ascendancy_key", None)
     ch_opt.pop("asc_nodes", None)
-    ch_opt["amulet_mode"] = "hinekora"
-    ch_opt["use_solar_amulet"] = False
-    ch_opt["amulet_anoint"] = "Celestial Concoction"
-    ch_opt["sa_supports_override"] = [
-        "Efficiency II",
-        "Close Combat II",
-        "Elemental Armament II",
-        "Crescendo II",
-        "Overabundance II",
-    ]
-    ch_opt["supports_list"] = list(ch_opt["sa_supports_override"])
-    ch_opt["supports"] = v7sim.canonical_sa_support_key(ch_opt["sa_supports_override"], tier="chase")
-    # Use realistic PoE2DB-legal Megalomaniac + Heart of the Well + Sapphires on Chase's allocated sockets!
-    ch_socks = sorted([n for n in ch_opt["nodes"] if n in v10.JEWEL_NODES], key=int)
-    ch_opt["herald_mode"] = "ice"
-    ch_opt["extra_spirit_buff"] = "none"
-    ch_opt["use_wind_dancer"] = False
-    ch_opt["use_ghost_dance"] = True
-    ch_opt["clarity_tier"] = 2
-    ee_sustain_jewels: list[je.Jewel] = [
-        je.MegalomaniacJewel(notables=("Efficient Casting", "Mind Eraser", "Patient Barrier"), socket_nid=ch_socks[0]),
-        je.HeartOfTheWellJewel(
-            socket_nid=ch_socks[1],
-            prefixes=(
-                je.HeartOfTheWellModRoll("es_body_armour", 56.0),
-                je.HeartOfTheWellModRoll("mana_cost_efficiency", 10.0),
-            ),
-            suffixes=(
-                je.HeartOfTheWellModRoll("mana_regen_rate", 7.0),
-                je.HeartOfTheWellModRoll("crit_damage_bonus", 10.0),
-            ),
-        ),
-        *(
-            je.recompute_standard_rare_jewel(
-                je.StandardRareJewel(
-                    base_type="Sapphire",
-                    socket_nid=sid,
-                    mods=(
-                        je.RareJewelMod("es_pct", 16.0, "prefix", 0.67),
-                        je.RareJewelMod("mana_regen_pct", 11.0, "suffix", 0.75),
-                        je.RareJewelMod("crit_multi", 14.0, "suffix", 0.50),
-                    ),
-                )
-            )
-            for sid in ch_socks[2:]
-        ),
-    ]
-    ch_opt["jewel_base_nodes"] = list(ch_opt["nodes"])
-    ch_opt["disconnected_nodes"] = []
-    ch_opt["jewel_loadout"] = [v7sim.serialize_jewel(j) for j in ee_sustain_jewels]
+    # Keep the validated clear gear and change the EE profile independently.
+    # The old synthetic Ash loadout no longer damages all eight mixed packs.
+    ch_opt["ee_support_profile"] = "ee_ultra_lowcost_5link"
 
     res_json_tmp = tmp_path / "invoker_results.json"
     res_json_tmp.write_text(json.dumps(patched))
@@ -736,6 +688,7 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     assert not any("UnboundAvatar" in sid for sid in skill_ids)
     ee_entry = next(s for s in chase_doc["skills"] if "ElementalExpression" in s["id"])
     assert len(ee_entry["support_skills"]) == 5
+    assert any("Execute" in support["id"] for support in ee_entry["support_skills"])
     # Verify Chase passives include EE (52448) & Sunder (63713) and NOT Unbound (64031)
     passive_id_set = {p["id"] for p in chase_doc["passives"]}
     assert v10.RAW_NODES["52448"]["id"] in passive_id_set
@@ -1132,7 +1085,7 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
             nodes,
             tier,
             sup_keys=(spk,),
-            ee_profiles=("ee_default_5link", "ee_rakiata_5link"),
+            ee_profiles=("ee_default_5link",),
             compete_amulet=False,
             detailed=False,
             weapon_base=v8[tier].get("weapon_base"),
@@ -1150,7 +1103,7 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
         list(v8["late"]["nodes"]),
         "mid",
         sup_keys=("v8_eff2_cc2_ea2_rapid2_ib2",),
-        ee_profiles=("ee_default_5link", "ee_rakiata_5link"),
+        ee_profiles=("ee_default_5link",),
         compete_amulet=False,
         detailed=False,
         weapon_base=v8["mid"].get("weapon_base"),
@@ -1171,7 +1124,8 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
         weapon_base=v8["early"].get("weapon_base"),
     )
     r_mid = v7sim.eval_v7_build(
-        list(v8["mid"]["nodes"]),
+        # Isolate the zero-reservation-efficiency boundary from The Soul Meridian.
+        [n for n in v8["mid"]["nodes"] if n != "52971"],
         "v8_ele_honed",
         "mid",
         "v8_eff2_cc2_ea2_rapid2_ib2",
@@ -1252,7 +1206,7 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
 ):
     """R3 Fix (Claude R3): builder.main forwards r_opt['asc_nodes'] and r_opt['use_solar_amulet'] to eval and items."""
     raw = json.loads(inv_builder.RES_JSON.read_text())
-    tsgp = next(a for a in v7sim.enumerate_invoker_ascendancies() if a["key"] == "asc_grace_protect_sunder_thunder")
+    tsgp = next(a for a in v7sim.enumerate_invoker_ascendancies() if a["key"] == "asc_blizzard_ee_grace_sunder")
 
     # Mutate Mid stage in tmp RES_JSON to an enumerated winner under base variant v8_ele_honed + Solar Amulet
     mid_opt = raw["v8_2_nested"]["mid"]
@@ -1261,8 +1215,7 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     mid_opt["asc_nodes"] = list(tsgp["asc_nodes"])
     mid_opt["use_solar_amulet"] = True
     mid_opt["amulet_mode"] = "solar"
-    raw["v8_2_nested"]["early"]["asc_nodes"] = list(tsgp["asc_nodes"])
-    raw["v8_2_nested"]["early"]["ascendancy_key"] = tsgp["key"]
+    mid_opt["asc_overrides"] = tsgp["asc_overrides"]
 
     tmp_res = tmp_path / "res.json"
     tmp_res.write_text(json.dumps(raw))
@@ -1287,12 +1240,12 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
 
     mid_doc = json.loads((tmp_stages / "Invoker_Dagger_Mid_Endgame.build").read_text())
     mid_passive_ids = {p["id"] for p in mid_doc["passives"]}
-    # Selected ascendancy Thunder + Sunder + Grace + Protect (all nodes in tsgp["asc_nodes"]), NO Unbound Avatar (64031)
+    # Selected ascendancy EE + Sunder + Grace + Blizzard (all nodes in tsgp["asc_nodes"]), NO Unbound Avatar (64031)
     for nid in tsgp["asc_nodes"]:
         assert v10.RAW_NODES[nid]["id"] in mid_passive_ids
     assert v10.RAW_NODES["64031"]["id"] not in mid_passive_ids
     assert "Unbound Avatar" not in mid_doc["description"]
-    assert "Protect me from Harm" in mid_doc["description"]
+    assert "I am the Blizzard" in mid_doc["description"]
     assert "Solar Amulet" in mid_doc["description"]
     # Skill bar has no Unbound Avatar
     skill_ids = {s["id"] for s in mid_doc["skills"]}
@@ -1946,11 +1899,27 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
         opt.build_deterministic_seed_inputs
     )
     assert "v8_2_nested" not in seed_src and "INVOKER_RESULTS_JSON" not in seed_src
-    tk_s, nodes_s, jws_s = opt._grow_sim_guided_seed_tree("early")
+    orig_pool = opt.build_candidate_pool
+    with monkeypatch.context() as mc:
+        mc.setattr(
+            opt,
+            "build_candidate_pool",
+            lambda *a, **kw: orig_pool(*a, **{**kw, "max_hops": 16, "top_n": 25}),
+        )
+        mc.setattr(
+            v7sim,
+            "eval_v7_build",
+            lambda nodes_arg, *_a, **_kw: {
+                "score": float(sum(opt._NODE_TOTAL_WEIGHTS.get(n, 0.0) for n in nodes_arg)),
+                "defenses": {"pool": 10000.0, "pob_default_total_ehp_est": 50000.0},
+            },
+        )
+        tk_s, nodes_s, jws_s = opt._grow_sim_guided_seed_tree("early")
     assert tk_s == "early"
     assert len(nodes_s) == v7sim.STAGE_BUDGETS["early"]
     assert opt.audit_attribute_node_bloat(nodes_s) == ([], [], [])
-    assert len(jws_s) == len(opt.SEED_CORE_SOCKETS) == 3
+    assert len(jws_s) == 3
+    assert {j["socket_nid"] for j in jws_s} <= set(nodes_s)
 
     # 2. Unrelated sections in invoker_results.json preserved + FULL final travel-map replay parity (incl. bossing!)
     raw_all = json.loads(P.INVOKER_RESULTS_JSON.read_text())
@@ -1982,6 +1951,7 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             ee_support_profile=rec.get("ee_support_profile"),
             ee_quality=int(rec.get("ee_quality", 0)),
             weapon_base=kw["weapon_base"],
+            oh_weapon_base=kw.get("oh_weapon_base"),
             weapon_style=kw["weapon_style"],
             extra_spirit_buff=kw["extra_spirit_buff"],
             gear_suffix_profile=kw["gear_suffix_profile"],

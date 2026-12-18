@@ -1,54 +1,57 @@
 Conduit of the Stormy Seas - PoE2DB, Path of Exile Wiki us
 Update cookie preferences
-PoE2 DB
-Item
-Item
-Gem
-Skill Gems
-Support Gems
-Spirit Gems
-Lineage Supports
-Modifiers
-Modifiers
-Keywords
-Desecrated Modifiers
-Crafting
-Quest
-Quest
-Ascendancy Classes
-Passive Skill Tree
-Act
-Waystones
-Patreon
-PoE DB
-TW 繁體中文
-CN 简体中文
-US English
-KR 한국어
-RU Русский
-JP Japanese
-FR Français
-DE Deutsch
-TH ภาษาไทย
-PO Português
-ES Spanish
-TR Turkish
 Conduit of the Stormy Seas SkillGemBrinerotConduit
-Supported By /261
-SkillGemBrinerotConduit ">
+Supported By /294
 Conduit of the Stormy Seas
 Attack
-Trigger , Melee , Projectile , AoE , Lightning , Duration , Chaining
-Level: (1 — 20)
-Cooldown Time: 6.00 s
-Requires: Level (1 — 90)
-Requires: Any non- Talisman Melee Martial Weapon
-Charge your weapon and hurl it at the target location, creating an electrified Conduit. Striking the Conduit Triggers Living Conduits to emerge and fire lightning bolts at enemies. Projectiles that pass through the Conduit cause it to Trigger deadly Brinerot Arcs. Reusing this Skill recalls your weapon.
+Trigger
+,
+Melee
+,
+Projectile
+,
+AoE
+,
+Lightning
+,
+Duration
+,
+Chaining
+Level:
+(1
+—
+20)
+Cooldown Time:
+6.00 s
+Requires:
+Level (1
+—
+90)
+Requires:
+Any non-
+Talisman
+Melee
+Martial Weapon
+Charge your weapon and hurl it at the target location, creating an electrified Conduit.
+Striking
+the Conduit
+Triggers
+Living Conduits to emerge and fire lightning bolts at enemies.
+Projectiles
+that pass through the Conduit cause it to
+Trigger
+deadly Brinerot Arcs. Reusing this Skill recalls your weapon.
 Conduit of the Stormy Seas
-Conduit can be Hit up to 10 times
-Cannot Attack with thrown weapon until recalled
+Conduit can be
+Hit
+up to
+10
+times
+Cannot
+Attack
+with thrown weapon until recalled
 active skill base area of effect radius [40]
-active skill base secondary area of effect radius [50]
+active skill base secondary area of effect radius [26]
 active skill use parent weapon type [1]
 base deal no damage [1]
 base skill effect duration [30000]
@@ -60,11 +63,23 @@ movement speed while performing action locked duration % [50]
 skill cannot be stunned [1]
 supported skill can only use any martial weapon [1]
 Additional Effects From Quality:
-Conduit can be Hit up to (0 — 4) times
-Conduit can be Hit up to 10 times
-Cannot Attack with thrown weapon until recalled
+Conduit can be
+Hit
+up to
+(0
+—
+4)
+times
+Conduit can be
+Hit
+up to
+10
+times
+Cannot
+Attack
+with thrown weapon until recalled
 active skill base area of effect radius [30]
-active skill base secondary area of effect radius [50]
+active skill base secondary area of effect radius [26]
 active skill use parent weapon type [1]
 base skill effect duration [30000]
 can perform skill while moving [1]
@@ -75,30 +90,73 @@ movement speed acceleration +% per second while performing action [160]
 movement speed while performing action locked duration % [50]
 skill cannot be stunned [1]
 supported skill can only use any martial weapon [1]
+Additional Effects From Quality:
+Conduit can be
+Hit
+up to
+(0
+—
+4)
+times
 Living Conduit
-Cooldown Time: 0.20 s (5 Times)
-Limit 8 Living Conduits
-Living Conduit duration is 30 seconds
-Living Conduits disperse after 3 Bolts
+Cooldown Time:
+0.20 s (5 Times)
+Limit
+8
+Living Conduits
+Living Conduit duration is
+30
+seconds
+Living Conduits disperse after
+3
+Bolts
 secondary skill triggered by primary skill of gem [1]
 triggerable in any set [1]
 Living Bolt
-Cooldown Time: 0.25 s
-Attack Speed: 25% of base
-Attack Damage: (15 — 40)% of base
-Chains 3 times
-Converts 100 % of Physical damage to Lightning damage
+Cooldown Time:
+0.25 s
+Attack Speed:
+25% of base
+Attack Damage:
+(15
+—
+40)% of base
+Chains
+3
+times
+Converts
+100
+% of
+Physical
+damage to
+Lightning
+damage
 Damage is dealt by your thrown weapon
 active skill use parent weapon type [1]
 is source of chaining lightning damage [1]
 living lightning beam attack time ms [140]
 Brinerot Arc
-Cooldown Time: 0.15 s
-Attack Damage: (60 — 187)% of base
-Projectile Speed: 42.5 metres per Second
-Fires 5 Projectiles
-Chains 5 times
-Converts 100 % of Physical damage to Lightning damage
+Cooldown Time:
+0.15 s
+Attack Damage:
+(60
+—
+187)% of base
+Projectile Speed:
+42.5 metres per Second
+Fires
+5
+Projectiles
+Chains
+5
+times
+Converts
+100
+% of
+Physical
+damage to
+Lightning
+damage
 Damage is dealt by your thrown weapon
 active skill use parent weapon type [1]
 base is projectile [1]
@@ -108,6 +166,33 @@ secondary skill triggered by primary skill of gem [1]
 triggerable in any set [1]
 Skills can be managed in the Skills Panel.
 Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Lightning Attunement
+,
+Elemental Armament I
+2
+Elemental Armament II
+,
+Living Lightning I
+,
+Durability I
+3
+Cooldown Recovery I
+,
+Static Shocks
+,
+Electromagnetism
+4
+Lightning Exposure
+,
+Living Lightning II
+5
+Lightning Mastery
+,
+Elemental Confluence
 From /1
 Brinerot
 Level Effect /40
@@ -255,6 +340,20 @@ BrinerotArcingLightningPlayer
 40
 76%
 497%
+Acronym
+Hit
+,
+Trigger
+,
+Physical damage
+,
+Lightning damage
+,
+Projectile
+,
+Chain
+,
+Limit
 Id
 BrinerotConduit
 BaseType
@@ -264,1476 +363,3598 @@ Skill Gems
 TargetTypes
 Ground
 Type
-Attack, Area, Duration, ToggleSpawnedObjectTargetable_DefaultOn, Cooldown, TriggersOtherSkill, Lightning, ObjectDurability
+Attack, Area, Duration, ToggleSpawnedObjectTargetable_DefaultOn, Cooldown, TriggersOtherSkill, Lightning, ObjectDurability, Melee, Hit
 ItemType
 Metadata/Items/Gems/SkillGemBrinerotConduit
 ActiveSkillsCode
 conduit_of_the_brinerot
-Supported By /261
-Fire Attunement Tier: 1
-Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Supported By /294
+Fire Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Fire
+damage but deal less
+Cold
+and
+Lightning
+damage.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
 Conduit of the Stormy Seas
 Living Conduit
 Living Bolt
 Brinerot Arc
-Efficiency I Tier: 1
-Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
-Efficiency II Tier: 4 (Item Level 45)
-Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
-Knockback Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to Knock Back targets.
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
 Conduit of the Stormy Seas
 Living Conduit
 Living Bolt
 Brinerot Arc
-Life Leech I Tier: 2 (Item Level 16)
-Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Knockback
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Knock Back
+targets.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Life Leech I
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Life Leech II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Life Leech III
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life and preventing
+Leech
+gained this way from being removed at full Life.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Heavy Swing
+Tier: 4 (Item Level 45)
+Supports
+Melee
+Attacks
+, boosting their
+Physical
+damage at the cost of
+Attack
+Speed.
+Conduit of the Stormy Seas
+Living Bolt
+Bloodlust
+Supports
+Melee
+Attacks
+that
+Hit
+, causing them to deal more damage against
+Bleeding
+targets, but preventing them from inflicting
+Bleeding
+.
+Conduit of the Stormy Seas
+Living Bolt
+Fire Penetration II
+Supports any Skill that
+Hits
+, making those
+Hits
+ignore the target's
+Fire
+resistance.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Bleed I
+Supports any Skill that
+Hits
+, giving it a chance to inflict
+Bleeding
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Bleed II
+Supports any Skill that
+Hits
+, giving it a chance to inflict
+Bleeding
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Bleed III
+Supports any Skill that
+Hits
+, causing it to inflict
+Bleeding
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Bleed IV
+Supports any Skill that
+Hits
+, causing it to deal more
+Melee
+Physical
+damage to
+Bleeding
+targets, but be unable to inflict
+Bleeding
+itself. Supported Skills also inflict
+Incision
+on
+Hit
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Immolate
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+, granting them extra
+Fire
+Damage against
+Ignited
+enemies but making them unable to
+Ignite
+enemies themselves.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Brutality I
+Tier: 1
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Brutality II
+Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Pure Brutality
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Rage I
+Tier: 1
+Supports
+Melee
+Attacks
+that
+Hit
+, causing them to grant
+Rage
+on
+Hit
+.
+Conduit of the Stormy Seas
+Living Bolt
+Rage II
+Tier: 4 (Item Level 45)
+Supports
+Melee
+Attacks
+that
+Hit
+, causing them to grant
+Rage
+on
+Hit
+.
+Conduit of the Stormy Seas
+Living Bolt
+Rage III
+Tier: 5 (Item Level 55)
+Supports
+Melee
+Attacks
+, causing them to grant
+Rage
+on
+Hit
+. Supported Skills have signficantly higher
+Attack
+speed while the user is not at maximum
+Rage
+.
+Conduit of the Stormy Seas
+Living Bolt
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve
+Spirit
+.
 Conduit of the Stormy Seas
 Living Conduit
 Living Bolt
 Brinerot Arc
-Life Leech II Tier: 3 (Item Level 33)
-Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also
+Gain
+a portion of their Life cost as extra
+Physical
+damage. Cannot Support Skills which reserve
+Spirit
+.
 Conduit of the Stormy Seas
 Living Conduit
 Living Bolt
 Brinerot Arc
-Life Leech III Tier: 5 (Item Level 55)
-Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Execute I
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Heavy Swing Tier: 4 (Item Level 45)
-Supports Melee Attacks , boosting their Physical damage at the cost of Attack Speed.
+Execute II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Bloodlust Supports Melee Attacks that Hit , causing them to deal more damage against Bleeding targets, but preventing them from inflicting Bleeding .
+Execute III
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+, as well as dealing more damage while you are on
+Low Life
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Immolate Tier: 3 (Item Level 33)
-Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Brutality I Tier: 1
-Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Brutality II Tier: 2 (Item Level 16)
-Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Pure Brutality Tier: 5 (Item Level 55)
-Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Rage I Tier: 1
-Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Rage II Tier: 4 (Item Level 45)
-Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Rage III Tier: 5 (Item Level 55)
-Supports Melee Attacks , causing them to grant Rage on Hit . Supported Skills have signficantly higher Attack speed while the user is not at maximum Rage .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Lifetap Tier: 2 (Item Level 16)
-Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
-Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
-Execute I Tier: 1
-Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Execute II Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Execute III Tier: 5 (Item Level 55)
-Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Compressed Duration I Tier: 1
+Compressed Duration I
+Tier: 1
 Supports any Skill with a duration, making that duration shorter.
 Conduit of the Stormy Seas
 Living Conduit
-Living Bolt
-Brinerot Arc
-Compressed Duration II Tier: 3 (Item Level 33)
+Compressed Duration II
+Tier: 3 (Item Level 33)
 Supports any Skill with a duration, making that duration shorter.
 Conduit of the Stormy Seas
 Living Conduit
-Living Bolt
-Brinerot Arc
-Prolonged Duration I Tier: 1
+Prolonged Duration I
+Tier: 1
 Supports any Skill with a duration, making that duration longer.
 Conduit of the Stormy Seas
 Living Conduit
-Living Bolt
-Brinerot Arc
-Prolonged Duration II Tier: 3 (Item Level 33)
+Prolonged Duration II
+Tier: 3 (Item Level 33)
 Supports any Skill with a duration, making that duration longer.
 Conduit of the Stormy Seas
 Living Conduit
+Ignite I
+Tier: 1
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Conduit of the Stormy Seas
 Living Bolt
 Brinerot Arc
-Ignite I Tier: 1
-Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Ignite II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Ignite III
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Searing Flame I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Searing Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Searing Flame III
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Eternal Flame I
+Tier: 1
+Supports any Skill that
+Hits
+, causing its
+Ignites
+to last longer.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Eternal Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing its
+Ignites
+to last longer.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Inferno
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to refresh
+Ignites
+on
+Critical Hit
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Exploit Weakness
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets with
+Broken Armour
+but preventing it from
+Breaking Armour
+itself. Cannot Support Skills that
+Consume
+Broken Armour
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Combustion
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+Skills. Killing an enemy
+Ignited
+by Supported Skills imbues your
+Attacks
+with
+Fire
+damage for a short time.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Stun I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+more quickly.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Stun II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+more quickly.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Relentless Stun
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+significantly more quickly, at the cost of damage.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Break Endurance
+Tier: 2 (Item Level 16)
+Supports Skills that
+Hit
+, causing the Skill to have a chance based on the target's
+Power
+to grant an
+Endurance Charge
+when
+Fully Breaking
+target
+Armour
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Armour Demolisher I
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Armour Break
+it inflicts to be stronger.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Armour Demolisher II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing
+Armour Break
+it inflicts to be stronger.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Rageforged I
+Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or
+Trigger
+yourself, causing it to spend
+Rage
+to deal more damage. If you don't have enough
+Rage
+to spend, the damage bonus will not apply.
+Conduit of the Stormy Seas
+Brinerot Arc
+Rageforged II
+Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or
+Trigger
+yourself, causing it to spend
+Rage
+to deal more damage, with a chance to skip spending
+Rage
+while still benefitting as though it had. If you don't have enough
+Rage
+to spend, the damage bonus will not apply.
+Conduit of the Stormy Seas
+Brinerot Arc
+Armour Explosion
+Tier: 1
+Supports
+Attacks
+and
+Warcries
+that
+Hit
+, causing them to
+Trigger
+a
+Fiery
+Explosion when they
+Fully Break
+an enemy's
+Armour
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Armour Implosion
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+and
+Warcries
+that
+Hit
+, causing them to
+Trigger
+an Implosion when they
+Hit
+an enemy with
+Fully Broken Armour
+but preventing it from
+Breaking Armour
+itself. Cannot Support Skills that
+Consume
+Broken Armour
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Fire Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Ignite
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Deep Cuts I
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Bleeding
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Deep Cuts II
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Bleeding
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Compound Fracture
+Tier: 3 (Item Level 33)
+Supports Skills that
+Hit
+. Supported Skills
+Aggravate
+Bleeding
+on
+Hitting
+Heavily Stunned
+targets.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Armour Break II
+Supports Skills that
+Hit
+, causing those
+Hits
+to
+Break Armour
+based on a portion of
+Physical damage
+dealt. On
+Fully Breaking Armour
+with Supported Skills, you have a chance to gain an
+Endurance Charge
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Armour Break III
+Supports Skills that
+Hit
+, causing those
+Hits
+to
+Break Armour
+based on a portion of
+Physical damage
+dealt. On
+Fully Breaking Armour
+with Supported Skills, you have a chance to gain an
+Endurance Charge
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Elemental Armament I
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Elemental Armament II
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Elemental Confluence
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage and to deal more damage for each
+Elemental Ailment
+on targets they
+Hit
+. Supported Skills cannot themselves inflict
+Elemental Ailments
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Heft
+Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum
+Physical
+damage of their
+Hits
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Retaliate I
+Tier: 2 (Item Level 16)
+Supports
+Melee
+Attack
+Skills you use yourself that
+Hit
+, causing them to deal more damage while you have
+Heavy Stun
+buildup.
+Conduit of the Stormy Seas
+Retaliate II
+Tier: 4 (Item Level 45)
+Supports
+Melee
+Attack
+Skills you use yourself that
+Hit
+, causing them to deal more damage and inflict more
+Stun
+Buildup while you have
+Heavy Stun
+buildup.
+Conduit of the Stormy Seas
+Innocence's Ambition
+Supports
+Projectiles
+Skills. Initial
+Projectiles
+created by Supported Skills will always
+Pierce
+Ignited
+targets, but Supported Skills cannot inflict
+Ignite
+themselves.
+Brinerot Arc
+Rusted Spikes
+Supports Skills which deal damage with
+Hits
+. When Supported Skills
+Pin
+a target, they also
+Aggravate
+Bleeding
+on that target.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Concoct I
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself which
+Hit
+. Supported Skills consume a percentage of your maximum Life
+Flask
+charges, inflicting more powerful
+Bleeding
+based on Life
+Flask
+charges consumed.
+Conduit of the Stormy Seas
+Concoct II
+Tier: 4 (Item Level 45)
+Supports Skills you use yourself which
+Hit
+. Supported Skills consume a percentage of your maximum Life
+Flask
+charges, inflicting more powerful
+Bleeding
+based on Life
+Flask
+charges consumed.
+Conduit of the Stormy Seas
+Clash
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills deal more damage while you have a lower percentage of your Life remaining than the target struck, but less damage when the reverse is true.
+Conduit of the Stormy Seas
+Living Bolt
+Defy I
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+you use yourself that
+Hit
+.
+Hit
+damage from Supported Skills is
+Lucky
+if you are
+Surrounded
+.
+Conduit of the Stormy Seas
+Defy II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+you use yourself that
+Hit
+.
+Hit
+damage from Supported Skills is
+Lucky
+if you are
+Surrounded
+.
+Conduit of the Stormy Seas
+Haemocrystals
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+you use yourself that
+Hit
+. Supported Skills cannot inflict
+Bleeding
+and
+Trigger
+Haemocrystals on
+Hitting
+a
+Bleeding
+target, to launch explosive blood-filled
+Fragments
+.
+Conduit of the Stormy Seas
+Spar
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills are more capable of
+Stunning
+targets the closer you are to being
+Heavily Stunned
+.
+Conduit of the Stormy Seas
+Living Bolt
+Dauntless
+Supports any Skill that
+Hits
+. Supported Skills cannot be used unless you have been stationary for a certain duration, but deal increasingly more damage the longer you are stationary. Cannot Support Skills which have a Cooldown or an existing
+Usage Condition
+.
+Conduit of the Stormy Seas
+Quill Burst
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attack
+Skills that
+Hit
+. Supported Skills trigger Quill Burst, which deals your
+Thorns
+damage in an Area around the target struck. Quill Burst can only be triggered on
+Hit
+after you've
+Retaliated with Thorns
+damage. Cannot Support Skills used by
+Minions
+.
+Conduit of the Stormy Seas
+Living Bolt
+Rip
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attacks
+you use or
+Trigger
+yourself that
+Hit
+.
+Killing Blows
+with Supported Skills on
+Bleeding
+targets create a Blood
+Remnant
+, which can be collected to temporarily increase your Life Regeneration rate.
+Conduit of the Stormy Seas
+Tear
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attacks
+you use or
+Trigger
+yourself that
+Hit
+. On-Kill effects caused by
+Killing Blows
+with Supported Skills on
+Bleeding
+targets have a chance to occur twice.
+Conduit of the Stormy Seas
+Brink I
+Tier: 1
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills build up
+Heavy Stun
+more quickly, but cannot themselves
+Heavy Stun
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brink II
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills build up
+Heavy Stun
+more quickly, but cannot themselves
+Heavy Stun
+.
+Conduit of the Stormy Seas
+Living Bolt
+Incision
+Supports
+Attacks
+that
+Hit
+. Supported Skills inflict
+Incision
+on
+Hit
+, which causes targets to be increasingly more likely to be inflicted with
+Bleeding
+. All
+Incision
+is removed from a target on inflicting it with
+Bleeding
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Stoicism I
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+you use yourself that
+Hit
+. Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a
+Travel
+Skill.
+Conduit of the Stormy Seas
+Stoicism II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+you use yourself that
+Hit
+. Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a
+Travel
+Skill.
+Conduit of the Stormy Seas
+Enduring Impact I
+Tier: 1
+Supports any Skill that
+Hits
+, giving it a chance to grant an
+Endurance Charge
+when causing a
+Heavy Stun
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Enduring Impact II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, giving it a chance to grant an
+Endurance Charge
+when causing a
+Heavy Stun
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Xoph's Pyre
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Ignite
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Uul-Netol's Embrace
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Break Armour
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
 Conduit of the Stormy Seas
 Living Conduit
 Living Bolt
 Brinerot Arc
-Ignite II Tier: 3 (Item Level 33)
-Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
 Conduit of the Stormy Seas
 Living Conduit
 Living Bolt
 Brinerot Arc
-Ignite III Tier: 5 (Item Level 55)
-Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
 Conduit of the Stormy Seas
 Living Conduit
 Living Bolt
 Brinerot Arc
-Searing Flame I Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Amanamu's Tithe
+Supports any Skill that
+Hits
+, granting an Abyssal Monster Modifier when it
+Culls
+a target.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Searing Flame II Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Searing Flame III Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Eternal Flame I Tier: 1
-Supports any Skill that Hits , causing its Ignites to last longer.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Eternal Flame II Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing its Ignites to last longer.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Inferno Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Exploit Weakness Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Combustion Tier: 3 (Item Level 33)
-Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Stun I Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing it to build up Stun more quickly.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Stun II Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing it to build up Stun more quickly.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Relentless Stun Tier: 5 (Item Level 55)
-Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Break Endurance Tier: 2 (Item Level 16)
-Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Armour Demolisher I Tier: 1
-Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Armour Demolisher II Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Rageforged I Tier: 4 (Item Level 45)
-Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Rageforged II Tier: 5 (Item Level 55)
-Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Armour Explosion Tier: 1
-Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Armour Implosion Tier: 3 (Item Level 33)
-Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Fire Exposure Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Deep Cuts I Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Deep Cuts II Tier: 5 (Item Level 55)
-Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Compound Fracture Tier: 3 (Item Level 33)
-Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Elemental Armament I Tier: 1
-Supports Attacks that Hit , causing them to deal more Elemental damage.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Elemental Armament II Tier: 2 (Item Level 16)
-Supports Attacks that Hit , causing them to deal more Elemental damage.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Elemental Confluence Tier: 5 (Item Level 55)
-Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Heft Tier: 5 (Item Level 55)
-Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Innocence's Ambition Supports Projectiles Skills. Initial Projectiles created by Supported Skills will always Pierce Ignited targets, but Supported Skills cannot inflict Ignite themselves.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Clash Tier: 3 (Item Level 33)
-Supports Melee Attacks that Hit . Supported Skills deal more damage while you have a lower percentage of your Life remaining than the target struck, but less damage when the reverse is true.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Defy II Tier: 5 (Item Level 55)
-Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Spar Supports Melee Attacks that Hit . Supported Skills are more capable of Stunning targets the closer you are to being Heavily Stunned .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Quill Burst Tier: 3 (Item Level 33)
-Supports Melee Attack Skills that Hit . Supported Skills trigger Quill Burst, which deals your Thorns damage in an Area around the target struck. Quill Burst can only be triggered on Hit after you've
-Retaliated with Thorns damage. Cannot Support Skills used by Minions .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Brink I Tier: 1
-Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Brink II Tier: 3 (Item Level 33)
-Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Enduring Impact I Tier: 1
-Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Enduring Impact II Tier: 4 (Item Level 45)
-Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
-Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
-Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
-Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Zerphi's Infamy Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+Zerphi's Infamy
+Supports
+Attacks
+and
+Warcries
+you use yourself. Supported Skills gain a
+Glory
+requirement, and build
+Glory
+when you spend Life on Skills. Supported Skills deal more damage and have significantly
 increased area of effect.
 Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Vruun's Inevitability Supports Melee Attacks , causing them to gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills expend their Combo when used, gaining more area of effect the higher Combo they had. Cannot Support Skills which already gain Combo , or Skills used by Minions .
+Meginord's Pride
+Supports
+Melee
+Attacks
+you use yourself, causing them to gain a
+Glory
+requirement and build
+Glory
+when
+Hitting
+enemies. Supported Skills deal more Damage and inflict
+Sundered Armour
+on targets with
+Fully Broken Armour
+. Cannot support skills which already require
+Glory
+.
 Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Overpowering Fury Tier: 3 (Item Level 33)
-Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Vruun's Inevitability
+Supports
+Melee
+Attacks
+, causing them to gain
+Combo
+when you successfully
+Strike
+targets with other
+Melee
+Attacks
+. Supported Skills expend their
+Combo
+when used, gaining more area of effect the higher
+Combo
+they had. Cannot Support Skills which already gain
+Combo
+, or Skills used by
+Minions
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
-Brinerot Arc
-Open Wound Tier: 1
-Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Overpowering Fury
+Tier: 3 (Item Level 33)
+Supports damaging Skills and
+Warcries
+you use or
+Trigger
+yourself.
+Heavily Stunning
+a target with Supported Skills infuses your damage with
+Physical
+damage for a short time.
 Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
 Brinerot Arc
-Open Wound II Tier: 5 (Item Level 55)
-Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Open Wound
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing targets to take increased
+Physical
+damage from all sources while inflicted with
+Bleeding
+from those skills.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Bloodthirst Tier: 2 (Item Level 16)
-Supports Melee Attacks that Hit , causing them to generate Rage on Hitting a Bleeding target.
+Open Wound II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, increasing the duration of
+Bleeding
+they inflict and making targets take increased
+Physical
+damage from all sources for as long as that
+Bleeding
+lasts.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Bloodthirst
+Tier: 2 (Item Level 16)
+Supports
+Melee
+Attacks
+that
+Hit
+, causing them to generate
+Rage
+on
+Hitting
+a
+Bleeding
+target.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
-Brinerot Arc
-Breaking Pin Tier: 1
-Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Gouge
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+you use yourself that
+Hit
+, causing them to carve Flesh Chunks from targets when inflicting
+Bleeding
+.
 Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Inner Rage Tier: 5 (Item Level 55)
-Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Sevira's Devotion
+Supports
+Attacks
+that
+Hit
+, triggering Blood Nova from the struck enemy.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Rapid Attacks I Tier: 1
-Supports Attacks , causing them to Attack faster.
+Breaking Pin
+Tier: 1
+Supports any Skill that
+Hits
+, causing targets
+Pinned
+by Supported Skills to also have their
+Armour Broken
+when
+Hit
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Rapid Attacks II Tier: 4 (Item Level 45)
-Supports Attacks , causing them to Attack faster.
+Inner Rage
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+, causing them to grant
+Rage
+when
+Consuming
+Darkness
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Multishot I Tier: 1
-Supports Projectile Skills, making them fire extra Projectiles . Also lowers Attack and Cast speed of Supported Skills, as well as lessening their damage.
+Rapid Attacks I
+Tier: 1
+Supports
+Attacks
+, causing them to
+Attack
+faster.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Multishot II Tier: 2 (Item Level 16)
-Supports Projectile Skills, making them fire extra Projectiles . Also lowers Attack and Cast speed of Supported Skills, as well as lessening their damage.
+Rapid Attacks II
+Tier: 4 (Item Level 45)
+Supports
+Attacks
+, causing them to
+Attack
+faster.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Nova Projectiles Tier: 2 (Item Level 16)
-Supports Projectile Skills, making them fire Projectiles in a circle. Does not Support Skills which rain down Projectiles from above.
+Multishot I
+Tier: 1
+Supports
+Projectile
+Skills, making them fire extra
+Projectiles
+. Also lowers
+Attack
+and Cast speed of Supported Skills, as well as lessening their damage.
+Brinerot Arc
+Multishot II
+Tier: 2 (Item Level 16)
+Supports
+Projectile
+Skills, making them fire extra
+Projectiles
+. Also lowers
+Attack
+and Cast speed of Supported Skills, as well as lessening their damage.
+Brinerot Arc
+Nova Projectiles
+Tier: 2 (Item Level 16)
+Supports
+Projectile
+Skills, making them fire
+Projectiles
+in a circle. Does not Support Skills which rain down
+Projectiles
+from above.
+Brinerot Arc
+Projectile Acceleration
+Tier: 1
+Supports
+Projectile
+Skills, making those
+Projectiles
+travel faster.
+Brinerot Arc
+Phasing
+Tier: 4 (Item Level 45)
+Supports
+Projectile
+Skills, making those
+Projectiles
+travel faster, and causing them to not collide with nearby targets.
+Brinerot Arc
+Heightened Accuracy I
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing them to gain
+Accuracy
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Projectile Acceleration Tier: 1
-Supports Projectile Skills, making those Projectiles travel faster.
+Heightened Accuracy II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to gain
+Accuracy
+, and never miss against targets on full Life.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Phasing Tier: 4 (Item Level 45)
-Supports Projectile Skills, making those Projectiles travel faster, and causing them to not collide with nearby targets.
+Lightning Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Lightning
+damage but deal less
+Cold
+and
+Fire
+damage.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Heightened Accuracy I Tier: 1
-Supports Attacks that Hit , causing them to gain Accuracy .
+Pierce I
+Tier: 1
+Supports
+Projectile
+Skills, making their
+Projectiles
+Pierce
+a target but deal less damage after doing so.
+Brinerot Arc
+Pierce II
+Tier: 3 (Item Level 33)
+Supports
+Projectile
+Skills, making their
+Projectiles
+Pierce
+a target.
+Brinerot Arc
+Pierce III
+Tier: 5 (Item Level 55)
+Supports
+Projectile
+Skills, making their
+Projectiles
+Pierce
+an unlimited number of targets, losing damage as they do so.
+Brinerot Arc
+Surprise Attack
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to
+Blind
+on
+Hit
+against targets on full life.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Heightened Accuracy II Tier: 3 (Item Level 33)
-Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Blinding Potency
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing
+Blind
+it inflicts to have increased effect.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Lightning Attunement Tier: 1
-Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Chain I
+Tier: 1
+Supports
+Projectile
+Skills and any other Skills that
+Chain
+, causing them to
+Chain
+additional times.
+Living Bolt
+Brinerot Arc
+Chain II
+Tier: 2 (Item Level 16)
+Supports
+Projectile
+Skills and any other Skills that
+Chain
+, causing them to
+Chain
+additional times.
+Living Bolt
+Brinerot Arc
+Chain III
+Tier: 5 (Item Level 55)
+Supports
+Projectile
+Skills and any other Skills that
+Chain
+, causing them to
+Chain
+additional times.
+Living Bolt
+Brinerot Arc
+Fork
+Tier: 3 (Item Level 33)
+Supports
+Projectile
+Skills, making their
+Projectiles
+Fork
+.
+Brinerot Arc
+Heavy Projectiles I
+Tier: 1
+Supports
+Projectile
+Skills, making those
+Projectiles
+travel more slowly but deal more damage.
+Brinerot Arc
+Heavy Projectiles II
+Tier: 3 (Item Level 33)
+Supports
+Projectile
+Skills, making those
+Projectiles
+travel more slowly but deal more damage.
+Brinerot Arc
+Shock
+Tier: 1
+Supports any Skill that
+Hits
+, making it more likely to
+Shock
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Pierce I Tier: 1
-Supports Projectile Skills, making their Projectiles Pierce a target but deal less damage after doing so.
+Poison I
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Pierce II Tier: 3 (Item Level 33)
-Supports Projectile Skills, making their Projectiles Pierce a target.
+Poison II
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Pierce III Tier: 5 (Item Level 55)
-Supports Projectile Skills, making their Projectiles Pierce an unlimited number of targets, losing damage as they do so.
+Poison III
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets and causing it to inflict more powerful
+Poisons
+against
+Bleeding
+targets.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Surprise Attack Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Maim
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Maim
+targets.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Blinding Potency Tier: 5 (Item Level 55)
-Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Lasting Shock
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+or inflicts
+Shock
+, causing its
+Shocks
+to be inflicted less often but last longer.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Chain I Tier: 1
-Supports Projectile Skills and any other Skills that Chain , causing them to Chain additional times.
+Momentum
+Tier: 2 (Item Level 16)
+Supports any damaging Skill that you use yourself, causing it to deal more damage if you move a sufficient distance while using the Skill. Teleportation does not count towards the distance travelled.
 Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Chain II Tier: 2 (Item Level 16)
-Supports Projectile Skills and any other Skills that Chain , causing them to Chain additional times.
+Close Combat I
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage to targets based on how close they are to you.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Chain III Tier: 5 (Item Level 55)
-Supports Projectile Skills and any other Skills that Chain , causing them to Chain additional times.
+Close Combat II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage to targets based on how close they are to you.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Fork Tier: 3 (Item Level 33)
-Supports Projectile Skills, making their Projectiles Fork .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Heavy Projectiles I Tier: 1
-Supports Projectile Skills, making those Projectiles travel more slowly but deal more damage.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Heavy Projectiles II Tier: 3 (Item Level 33)
-Supports Projectile Skills, making those Projectiles travel more slowly but deal more damage.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Shock Tier: 1
-Supports any Skill that Hits , making it more likely to Shock .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Maim Tier: 2 (Item Level 16)
-Supports Attacks that Hit , causing them to Maim targets.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Lasting Shock Tier: 2 (Item Level 16)
-Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Close Combat I Tier: 3 (Item Level 33)
-Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Close Combat II Tier: 5 (Item Level 55)
-Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Second Wind I Tier: 2 (Item Level 16)
+Second Wind I
+Tier: 2 (Item Level 16)
 Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
-Brinerot Arc
-Second Wind II Tier: 4 (Item Level 45)
+Second Wind II
+Tier: 4 (Item Level 45)
 Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
-Brinerot Arc
-Second Wind III Tier: 5 (Item Level 55)
+Second Wind III
+Tier: 5 (Item Level 55)
 Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
-Brinerot Arc
-Overamplification Tier: 4 (Item Level 45)
-Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Overamplification
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, making its
+Shocks
+more effective but reflecting them back to you as well.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Neural Overload Tier: 3 (Item Level 33)
-Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Neural Overload
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+. Nearby targets are marked when they are
+Primed for Electrocution
+, and hitting a marked target with a Supported Skill will
+Electrocute
+them.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Corrosion Tier: 1
-Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Corrosion
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Poison
+it applies to also
+Break
+target
+Armour
+. Cannot Support Skills that
+Consume
+Fully Broken
+Armour
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Bursting Plague Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Bursting Plague
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing enemies it
+Poisons
+to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by
+Minions
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Overabundance I Tier: 1
-Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Overabundance I
+Tier: 1
+Supports Skills which have a
+Limit
+, increasing that
+Limit
+at the cost of their duration..
+Living Conduit
+Overabundance II
+Tier: 4 (Item Level 45)
+Supports Skills which have a
+Limit
+, increasing that
+Limit
+at the cost of their duration..
+Living Conduit
+Overabundance III
+Supports Skills which have a
+Limit
+, doubling that
+Limit
+but
+Cursing
+yourself on use. Cannot Support
+Persistent
+Skills.
+Living Conduit
+Electrocute
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing its
+Lightning
+damage to
+Electrocute
+targets.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Overabundance II Tier: 4 (Item Level 45)
-Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Eonyr's Thunder
+Supports any Skill that
+Hits
+, causing its
+Lightning
+damage to
+Electrocute
+targets but preventing it from inflicting
+Shock
+. Targets slain while
+Electrocuted
+by Supported Skills explode, dealing a percentage of their maximum Life as
+Lightning
+damage.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Overabundance III Supports Skills which have a Limit , doubling that Limit but Cursing yourself on use. Cannot Support Persistent Skills.
+Lockdown
+Supports any Skill that
+Hits
+, causing any
+Pin
+buildup it inflicts to be stronger the closer the target is to you.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Electrocute Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Pin
+Tier: 1
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Pin II
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+, as well as granting
+Critical Hit Chance
+against
+Immobilised
+targets.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Pin III
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+.
+Pin
+buildup caused by Supported Skill is lessened, but
+Pin
+duration is significantly longer.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Pin Tier: 1
-Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Bounty
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing enemies it kills to grant
+Flask
+and
+Charm
+charges.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Bounty II
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more
+Flask
+and
+Charm
+charges.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Mana Bounty
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more Mana Flask charges.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Bounty Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Life Bounty
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more Life Flask charges.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Life Drain
+Tier: 1
+Supports any Skill that
+Hits
+, causing you to recover Life when it
+Culls
+a target.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Soul Drain
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing you to recover Mana when it
+Culls
+a target.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Innervate
+Tier: 1
+Supports damaging Skills you use or
+Trigger
+yourself.
+Shocking
+or
+Electrocuting
+targets with Supported Skills imbues your damage with
+Lightning
+damage for a short time.
 Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
 Brinerot Arc
-Life Drain Tier: 1
-Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Escalating Poison
+Tier: 1
+Supports any Skill that
+Hits
+, allowing it to inflict an extra
+Poison
+on targets but shortening the duration of those
+Poisons
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Soul Drain Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Lightning Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Shock
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Innervate Tier: 1
-Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Deadly Poison I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Poison
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Escalating Poison Tier: 1
-Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Deadly Poison II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Poison
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Lightning Exposure Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Deadly Poison I Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Deadly Poison II Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Swift Affliction I Tier: 1
+Swift Affliction I
+Tier: 1
 Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Swift Affliction II Tier: 3 (Item Level 33)
+Swift Affliction II
+Tier: 3 (Item Level 33)
 Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Acute Affliction Tier: 5 (Item Level 55)
-Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Acute Affliction
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non-
+Ailment
+damage over time.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Slow Potency
+Tier: 1
+Supports any Skill, causing
+Slows
+it inflicts to be more powerful.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Culling Strike I
+Tier: 4 (Item Level 45)
+Supports
+Attack
+Skills that
+Hit
+, causing them to
+Cull
+Rare and Unique
+targets on
+Hit
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Culling Strike II
+Tier: 5 (Item Level 55)
+Supports
+Attack
+Skills that
+Hit
+, causing them to
+Cull
+Rare and Unique
+targets on
+Hit
+, and increasing the threshold at which they will
+Cull
+targets.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Longshot I
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage from farther away.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Longshot II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage from farther away.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Break Posture
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Daze
+targets when they fully
+Break Armour
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Cooldown Recovery I
+Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those
+Cooldowns Recover
+. Cannot Support the Skills of
+Minions
+.
 Conduit of the Stormy Seas
 Living Conduit
 Living Bolt
 Brinerot Arc
-Slow Potency Tier: 1
-Supports any Skill, causing Slows it inflicts to be more powerful.
+Cooldown Recovery II
+Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those
+Cooldowns Recover
+. Cannot Support the Skills of
+Minions
+.
 Conduit of the Stormy Seas
 Living Conduit
 Living Bolt
 Brinerot Arc
-Culling Strike I Tier: 4 (Item Level 45)
-Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Ricochet I
+Tier: 2 (Item Level 16)
+Supports any Skill which creates
+Projectiles
+, giving those
+Projectiles
+a chance to
+Chain
+when impacting terrain.
+Brinerot Arc
+Ricochet II
+Tier: 4 (Item Level 45)
+Supports any Skill which creates
+Projectiles
+, giving those
+Projectiles
+a chance to
+Chain
+when impacting terrain.
+Brinerot Arc
+Ricochet III
+Supports any Skill which creates
+Projectiles
+, causing those
+Projectiles
+to
+Chain
+when impacting terrain, at the cost of any additional
+Projectiles
+, as well as causing them to always
+Pierce
+.
+Brinerot Arc
+Culmination I
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attack
+Skills you use yourself that
+Hit
+. Supported Skills gain
+Combo
+when you successfully
+Strike
+targets with other
+Melee
+Attacks
+. Supported Skills reset their
+Combo
+on use, dealing more damage the higher
+Combo
+you had on use. Cannot Support Skills which already gain
+Combo
+.
 Conduit of the Stormy Seas
-Living Conduit
+Culmination II
+Tier: 5 (Item Level 55)
+Supports
+Melee
+Attack
+Skills you use yourself that
+Hit
+. Supported Skills gain
+Combo
+when you successfully
+Strike
+targets with other
+Melee
+Attacks
+. Supported Skills reset their
+Combo
+on use, dealing more damage the higher
+Combo
+you had on use. Cannot Support Skills which already gain
+Combo
+.
+Conduit of the Stormy Seas
+Cadence
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+you use yourself. Supported Skills gain more
+Attack
+speed each time you use them, but will become unusable if used too frequently in a short time frame.
+Sustained
+Skills will instead gain
+Attack
+speed periodically while being used.
+Conduit of the Stormy Seas
+Stormchain
+Supports
+Projectile
+Skills and Skills which can
+Chain
+. Supported Skills always
+Chain
+when initially
+Hitting
+a
+Shocked
+target, but cannot themselves inflict
+Shock
+. Does not Support Skills which cannot
+Chain
+.
 Living Bolt
 Brinerot Arc
-Culling Strike II Tier: 5 (Item Level 55)
-Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Malady
+Supports Skills which
+Hit
+, causing base chance to inflict
+Bleeding
+with Supported Skills to instead apply to base chance to
+Poison
+and vice versa.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Longshot I Tier: 2 (Item Level 16)
-Supports Attacks that Hit , causing them to deal more damage from farther away.
+Overextend
+Supports
+Attacks
+you use yourself that
+Hit
+. Supported Skills deal more damage with
+Critical Hits
+, but
+Critically Hitting
+a target with them will
+Daze
+you for a short time.
 Conduit of the Stormy Seas
-Living Conduit
+Retreat I
+Tier: 1
+Supports Skills which create
+Projectiles
+. Supported Skills deal more damage with
+Projectiles
+if you have struck with a damaging
+Melee
+Hit
+in the last eight seconds, but cannot themselves deal
+Melee
+damage.
+Brinerot Arc
+Retreat II
+Tier: 3 (Item Level 33)
+Supports Skills which create
+Projectiles
+. Supported Skills deal more damage with
+Projectiles
+if you have struck with a damaging
+Melee
+Hit
+in the last eight seconds, but cannot themselves deal
+Melee
+damage.
+Brinerot Arc
+Retreat III
+Tier: 5 (Item Level 55)
+Supports Skills which create
+Projectiles
+. Supported Skills deal more damage with
+Projectiles
+if you have struck with a damaging
+Melee
+Hit
+Recently
+, but cannot themselves deal
+Melee
+damage.
+Brinerot Arc
+Pursuit I
+Tier: 1
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills deal more
+Melee
+damage if you have struck with a
+Projectile
+Attack
+Hit
+in the last eight seconds, but cannot themselves deal
+Projectile
+damage.
+Conduit of the Stormy Seas
+Living Bolt
+Pursuit II
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills deal more
+Melee
+damage if you have struck with a
+Projectile
+Attack
+Hit
+in the last eight seconds, but cannot themselves deal
+Projectile
+damage.
+Conduit of the Stormy Seas
+Living Bolt
+Pursuit III
+Tier: 5 (Item Level 55)
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills deal more
+Melee
+damage if you have struck with a
+Projectile
+Attack
+Hit
+in the last two seconds, but cannot themselves deal
+Projectile
+damage.
+Conduit of the Stormy Seas
+Living Bolt
+Overreach
+Supports
+Attacks
+which deal damage in an area. Supported Skills have significantly increased area of effect, but are less
+Accurate
+against nearby targets.
+Conduit of the Stormy Seas
+Commiserate
+Supports Skills you use or
+Trigger
+yourself which
+Hit
+. Supported Skills inflict more powerful
+Ailments
+if you are afflicted with those
+Ailments
+when you inflict them, while also removing from you any
+Ailment
+that they inflict.
+Conduit of the Stormy Seas
+Brinerot Arc
+Blindside
+Supports any Skill that
+Hits
+. Supported Skills are more likely to
+Critically Hit
+Blinded
+targets, and deal more damage with
+Critical Hits
+against
+Blinded
+targets, but cannot themselves inflict
+Blind
+.
+Conduit of the Stormy Seas
 Living Bolt
 Brinerot Arc
-Longshot II Tier: 3 (Item Level 33)
-Supports Attacks that Hit , causing them to deal more damage from farther away.
+Punch Through
+Tier: 3 (Item Level 33)
+Supports
+Melee
+Attacks
+that
+Hit
+. Supported Skills apply
+Easy Target
+when
+Knocking Back
+targets, causing the next
+Projectile
+Attack
+Hit
+they take to deal increased damage.
 Conduit of the Stormy Seas
-Living Conduit
+Living Bolt
+Frenzied Riposte
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+you use or
+Trigger
+yourself that
+Hit
+, causing them to
+Consume
+the Parried
+Debuff
+on
+Hit
+to grant you a
+Frenzy Charge
+. Cannot Support Skills which already
+Consume
+the Parried
+Debuff
+.
+Conduit of the Stormy Seas
+Brinerot Arc
+Impale
+Tier: 4 (Item Level 45)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Impale
+on
+Hit
+, but be unable to extract
+Impales
+.
+Conduit of the Stormy Seas
 Living Bolt
 Brinerot Arc
-Break Posture Tier: 3 (Item Level 33)
-Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Admixture
+Supports any Skill that
+Hits
+.
+Bleeding
+inflicted by those
+Hits
+is more effective against
+Poisoned
+targets, and
+Poison
+is more effective against
+Bleeding
+targets.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Cooldown Recovery I Tier: 3 (Item Level 33)
-Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
-Cooldown Recovery II Tier: 4 (Item Level 45)
-Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions .
-Ricochet I Tier: 2 (Item Level 16)
-Supports any Skill which creates Projectiles , giving those Projectiles a chance to Chain when impacting terrain.
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or
+Trigger
+yourself, causing it to deal more Damage if you have a
+Charge
+but prevents it from consuming
+Charges
+. Cannot Support Skills which require
+Charges
+to be used.
 Conduit of the Stormy Seas
-Living Conduit
+Brinerot Arc
+Frozen Spite
+Tier: 2 (Item Level 16)
+Supports Skills that
+Hit
+, causing
+Killing Blows
+on
+Frozen
+targets to
+Trigger
+Ice Fragments
+. Cannot Support Skills used by
+Minions
+or
+Totems
+.
+Conduit of the Stormy Seas
 Living Bolt
 Brinerot Arc
-Ricochet II Tier: 4 (Item Level 45)
-Supports any Skill which creates Projectiles , giving those Projectiles a chance to Chain when impacting terrain.
-Conduit of the Stormy Seas
-Living Conduit
+Dominus' Grasp
+Supports
+Projectile
+Skills and any other Skills that
+Chain
+, causing them to
+Chain
+more times.
 Living Bolt
 Brinerot Arc
-Ricochet III Supports any Skill which creates Projectiles , causing those Projectiles to Chain when impacting terrain, at the cost of any additional Projectiles , as well as causing them to always Pierce .
+Durability I
+Tier: 2 (Item Level 16)
+Supports Skills which create objects that are destroyed after a set number of
+Hits
+, allowing for them to last for additional
+Hits
+. Cannot Support Skills used by
+Minions
+.
 Conduit of the Stormy Seas
-Living Conduit
+Tul's Stillness
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Freeze Buildup
+.
+Conduit of the Stormy Seas
 Living Bolt
 Brinerot Arc
-Cadence Tier: 2 (Item Level 16)
-Supports Attacks you use yourself. Supported Skills gain more Attack speed each time you use them, but will become unusable if used too frequently in a short time frame. Sustained Skills will instead gain Attack speed periodically while being used.
+Rakiata's Flow
+Supports Skills that
+Hit
+, causing those
+Hits
+to treat target
+Elemental Resistances
+as inverted.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Stormchain Supports Projectile Skills and Skills which can Chain . Supported Skills always Chain when initially Hitting a Shocked target, but cannot themselves inflict Shock . Does not Support Skills which cannot Chain .
+Rigwald's Ferocity
+Supports
+Attacks
+, granting them
+Attack
+speed at the cost of damage or damage at the cost of
+Attack
+speed depending on the
+Weapon Set
+they are used in. Cannot Support Skills used by
+Minions
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Atziri's Impatience
+Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those
+Cooldowns Recover
+, but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support
+Meta
+Skills or
+Persistent
+Skills, or Skills used by
+Minions
+.
 Conduit of the Stormy Seas
-Living Conduit
+Tacati's Ire
+Supports Skills which
+Hit
+.
+Poison
+inflicted with Supported Skills deals damage faster the higher your
+Rage
+.
+Conduit of the Stormy Seas
 Living Bolt
 Brinerot Arc
-Retreat I Tier: 1
-Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit in the last eight seconds, but cannot themselves deal Melee damage.
+Arakaali's Lust
+Supports any Skill that
+Hits
+, causing it to deal more damage the more
+Poisons
+are on the target.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Retreat II Tier: 3 (Item Level 33)
-Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit in the last eight seconds, but cannot themselves deal Melee damage.
+Sharpened Blades
+Tier: 2 (Item Level 16)
+Supports
+Melee
+Attacks
+that
+Hit
+and are made with
+Bladed
+weapons. When Supported Skills
+Dismember
+a target, you gain a
+Buff
+that causes you to deal extra
+Physical
+damage.
 Conduit of the Stormy Seas
-Living Conduit
+Living Bolt
+Blood Reave
+Tier: 4 (Item Level 45)
+Supports
+Melee
+Attacks
+that
+Hit
+, causing you to gain
+Blood-Soaked
+when they kill a
+Bleeding
+target but preventing them from inflicting
+Bleeding
+.
+Conduit of the Stormy Seas
+Living Bolt
+Wind Blades
+Tier: 5 (Item Level 55)
+Supports
+Melee
+Attacks
+that
+Hit
+and are made with
+Bladed
+weapons, causing them to inflict
+Wind Blades
+on
+Hit
+.
+Conduit of the Stormy Seas
+Living Bolt
+Blade Eruption
+Tier: 1
+Supports
+Melee
+Attacks
+you use yourself that
+Hit
+, causing them to
+Trigger
+Buried Blade on
+Hit
+. Does not support Skills which
+Trigger
+Buried Blades.
+Conduit of the Stormy Seas
+Durability II
+Tier: 4 (Item Level 45)
+Supports Skills which create objects that are destroyed after a set number of
+Hits
+, allowing for them to last for additional
+Hits
+. Cannot Support Skills used by
+Minions
+.
+Conduit of the Stormy Seas
+Hyrri's Draw
+Supports
+Bow
+Attacks
+, making them fire extra
+Projectiles
+but lowering their
+Attack
+speed and
+Projectile
+speed.
+Brinerot Arc
+Amplification
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, making its
+Shocks
+more effective.
+Conduit of the Stormy Seas
 Living Bolt
 Brinerot Arc
-Retreat III Tier: 5 (Item Level 55)
-Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit Recently , but cannot themselves deal Melee damage.
+Dismember I
+Tier: 1
+Supports
+Attacks
+you use yourself that
+Hit
+, causing them to carve Flesh Chunks from targets they
+Dismember
+.
 Conduit of the Stormy Seas
-Living Conduit
+Dismember II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+you use yourself that
+Hit
+, causing them to carve Flesh Chunks from targets they
+Dismember
+.
+Conduit of the Stormy Seas
+Sitting Duck
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing targets
+Pinned
+by Supported Skills to also take increased
+Physical
+damage while
+Pinned
+.
+Conduit of the Stormy Seas
 Living Bolt
 Brinerot Arc
-Pursuit I Tier: 1
-Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Excision
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to remove an additional
+Impale
+on
+Hit
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Pursuit II Tier: 3 (Item Level 33)
-Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Dark Torture
+Tier: 5 (Item Level 55)
+Supports
+Melee
+Attacks
+, causing them to spend
+Darkness
+to count as
+Attacking
+from
+Stealth
+.
 Conduit of the Stormy Seas
-Living Conduit
+Living Bolt
+Sand and Death
+Tier: 4 (Item Level 45)
+Supports
+Melee
+Skills which
+Hit
+enemies. Grants
+Sand-Ingrained
+on
+Killing
+a
+Blinded
+enemy with a
+Hit
+from supported Skills.
+Conduit of the Stormy Seas
+Living Bolt
+Cold Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Cold
+damage but deal less
+Fire
+and
+Lightning
+damage.
+Conduit of the Stormy Seas
 Living Bolt
 Brinerot Arc
-Pursuit III Tier: 5 (Item Level 55)
-Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last two seconds, but cannot themselves deal Projectile damage.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Punch Through Tier: 3 (Item Level 33)
-Supports Melee Attacks that Hit . Supported Skills apply Easy Target when Knocking Back targets, causing the next Projectile Attack Hit they take to deal increased damage.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Frenzied Riposte Tier: 2 (Item Level 16)
-Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Impale Tier: 4 (Item Level 45)
-Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Charge Inhibitor Tier: 2 (Item Level 16)
-Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Frozen Spite Tier: 2 (Item Level 16)
-Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Dominus' Grasp Supports Projectile Skills and any other Skills that Chain , causing them to Chain more times.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Durability I Tier: 2 (Item Level 16)
-Supports Skills which create objects that are destroyed after a set number of Hits , allowing for them to last for additional Hits . Cannot Support Skills used by Minions .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Rigwald's Ferocity Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Atziri's Impatience Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover , but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Sharpened Blades Tier: 2 (Item Level 16)
-Supports Melee Attacks that Hit and are made with Bladed weapons. When Supported Skills Dismember a target, you gain a Buff that causes you to deal extra Physical damage.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Blood Reave Tier: 4 (Item Level 45)
-Supports Melee Attacks that Hit , causing you to gain Blood-Soaked when they kill a Bleeding target but preventing them from inflicting Bleeding .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Wind Blades Tier: 5 (Item Level 55)
-Supports Melee Attacks that Hit and are made with Bladed weapons, causing them to inflict Wind Blades on Hit .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Durability II Tier: 4 (Item Level 45)
-Supports Skills which create objects that are destroyed after a set number of Hits , allowing for them to last for additional Hits . Cannot Support Skills used by Minions .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Hyrri's Draw Supports Bow Attacks , making them fire extra Projectiles but lowering their Attack speed and Projectile speed.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Amplification Tier: 2 (Item Level 16)
-Supports any Skill that Hits , making its Shocks more effective.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Sitting Duck Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Excision Tier: 3 (Item Level 33)
-Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Dark Torture Tier: 5 (Item Level 55)
-Supports Melee Attacks , causing them to spend Darkness to count as Attacking from Stealth .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Sand and Death Tier: 4 (Item Level 45)
-Supports Melee Skills which Hit enemies. Grants Sand-Ingrained on Killing a Blinded enemy with a Hit from supported Skills.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Cold Attunement Tier: 1
-Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Magnified Area I Tier: 1
+Magnified Area I
+Tier: 1
 Supports any Skill with an area of effect, making it larger.
 Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Magnified Area II Tier: 3 (Item Level 33)
+Magnified Area II
+Tier: 3 (Item Level 33)
 Supports any Skill with an area of effect, making it larger.
 Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Supercritical Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Supercritical
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more damage with
+Critical Hits
+but have less
+Critical Hit
+chance.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Mana Leech Tier: 2 (Item Level 16)
-Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Mana Leech
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Mana.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
+Oisín's Oath
+Supports any Skill that
+Hits
+, causing it to
+Leech Mana
+based on
+Elemental
+damage instead of
+Physical
+damage.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Chaos Attunement Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Chaos Attunement
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Chaos
+damage but cost more Mana.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Concentrated Area Tier: 1
+Concentrated Area
+Tier: 1
 Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
 Conduit of the Stormy Seas
-Living Conduit
+Ice Bite I
+Tier: 1
+Supports damaging Skills and
+Warcries
+you use or
+Trigger
+yourself.
+Freezing
+a target with Supported Skills grants a
+Buff
+that infuses your damage with
+Cold
+for a short time.
+Conduit of the Stormy Seas
+Brinerot Arc
+Ice Bite II
+Tier: 3 (Item Level 33)
+Supports damaging Skills and
+Warcries
+you use or
+Trigger
+yourself.
+Freezing
+a target with Supported Skills grants a
+Buff
+that infuses your damage with
+Cold
+for a short time.
+Conduit of the Stormy Seas
+Brinerot Arc
+Bhatair's Vengeance
+Supports
+Attacks
+and
+Warcries
+you use or
+Trigger
+yourself that
+Hit
+.
+Freezing
+a target with Supported Skills infuses you and your allies with
+Cold
+for a short time.
+Conduit of the Stormy Seas
+Brinerot Arc
+Freeze
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, making it more effective at
+Freezing
+targets.
+Conduit of the Stormy Seas
 Living Bolt
 Brinerot Arc
-Ice Bite I Tier: 1
-Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Elemental Focus
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more
+Elemental damage
+but be unable to inflict
+Elemental Ailments
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Wildfire
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+,
+Spreading
+Ignites
+it inflicts to nearby targets after a delay.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Withering Touch
+Tier: 1
+Supports any Skill that
+Hits
+, giving it a chance to
+Wither
+targets on
+Hit
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Frost Nexus
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to create patches of
+Chilled Ground
+around
+Frozen
+targets.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Shock Siphon
+Supports any Skill that
+Hits
+, causing you to recover
+Energy Shield
+when it kills a
+Shocked
+target.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Shock Conduction I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, giving it a chance to also
+Shock
+nearby targets when you
+Shock
+a target.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Shock Conduction II
+Supports any Skill that
+Hits
+, giving it a chance to also
+Shock
+nearby targets when you
+Shock
+a target. Always
+Shocks
+targets which are
+Drenched
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Deep Freeze
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Freeze
+it inflicts to last longer.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Pinpoint Critical
+Supports any Skill that
+Hits
+, causing it to
+Critically Hit
+more often but deal less damage with
+Critical Hits
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Frostfire
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Consume
+Freeze
+completely on
+Igniting
+a
+Frozen
+target to boost the effect of the
+Ignite
+. Cannot Support Skills that
+Consume
+Freeze
+or
+Ignite
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Stormfire
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+. Targets
+Shocked
+by Supported Skills take additional
+Lightning
+damage when taking
+Fire
+damage from
+Ignite
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Biting Frost I
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more damage to
+Frozen
+targets but consume their
+Freeze
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Biting Frost II
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal more damage to
+Frozen
+targets but consume their
+Freeze
+, leaving them
+Chilled
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Fiery Death
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing targets it
+Ignites
+to have a chance to explode on death.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Mana Flare
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself that
+Hit
+, causing them to trigger a Mana Flare on
+Critical Hit
+. The Mana Flare consumes your Mana to deal
+Fire
+damage.
+Conduit of the Stormy Seas
+Find Weakness
+Tier: 1
+Supports any Skill that
+Hits
+, causing them to apply
+Critical Weakness
+to targets on full life.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Minion Pact I
+Tier: 1
+Supports damaging Skills you use yourself, draining the life from one of your
+Minions
+on use in order to boost the Skill's damage. Only takes effect if you have a
+Minion
+with enough Life to drain the full amount.
+Conduit of the Stormy Seas
+Minion Pact II
+Tier: 4 (Item Level 45)
+Supports damaging Skills you use yourself, draining the life from one of your
+Minions
+on use in order to boost the Skill's damage. Only takes effect if you have a
+Minion
+with enough Life to drain the full amount.
+Conduit of the Stormy Seas
+Cold Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Freeze
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Lightning Mastery
+Tier: 5 (Item Level 55)
+Supports
+Lightning
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
 Conduit of the Stormy Seas
 Living Conduit
 Living Bolt
 Brinerot Arc
-Ice Bite II Tier: 3 (Item Level 33)
-Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict
+Exposure
+on targets, increasing the effect of that
+Exposure
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Rising Tempest
+Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising
+Elemental damage
+dealt for each
+Elemental Type
+of Skills used in the past 8 seconds. Cannot Support Skills used by
+Minions
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Fluke
+Tier: 3 (Item Level 33)
+Supports Skills which
+Trigger
+other Skills. Skills
+Triggered
+by Supported Skills have their damage randomly raised or lowered when
+Triggered
+, as well as recovering a random percentage of their cost when
+Triggered
+.
+Conduit of the Stormy Seas
+Ixchel's Torment
+Supports Skills which
+Trigger
+other Skills. Skills
+Triggered
+by Supported Skills have their damage, area of effect, and
+Projectile
+Speed randomly raised or lowered when
+Triggered
+, as well as recovering a random amount of their cost when
+Triggered
+.
+Conduit of the Stormy Seas
+Bone Shrapnel
+Tier: 2 (Item Level 16)
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Derange
+Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an
+Energy Shield
+cost equal to their Mana cost, while also dealing more non-
+Ailment
+damage over time.
+Conduit of the Stormy Seas
+Profanity
+Tier: 1
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
+Conduit of the Stormy Seas
+Pervasive Profanity
+Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
+Conduit of the Stormy Seas
+Sin's Lament
+Supports Skills which can fire
+Projectiles
+.
+Projectiles
+from Supported Skills always
+Fork
+when the initial
+Projectile
+Hits
+a
+Frozen
+target, but Supported Skills cannot build up
+Freeze
+themselves.
+Brinerot Arc
+Verglas
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself which can
+Hit
+targets. Supported Skills
+Gain
+a percentage of their damage as
+Cold
+damage when you destroy
+Ice Crystals
+.
+Conduit of the Stormy Seas
+Embitter
+Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with
+Hits
+, causing all sources of damage
+Gained
+to instead be treated as damage
+Gained
+as extra
+Cold
+for Supported Skills.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Ambrosia I
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself which
+Hit
+. Supported Skills consume a percentage of your maximum Mana
+Flask
+charges,
+Gaining
+a percentage of damage as extra
+Lightning
+damage per Mana
+Flask
+charge consumed.
+Conduit of the Stormy Seas
+Ambrosia II
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself which
+Hit
+. Supported Skills consume a percentage of your maximum Mana
+Flask
+charges,
+Gaining
+a percentage of damage as extra
+Lightning
+damage per Mana
+Flask
+charge consumed.
+Conduit of the Stormy Seas
+Volatility
+Supports any Skill that
+Hits
+. Supported Skills grant
+Volatility
+on
+Critical Hit
+.
+Conduit of the Stormy Seas
+Catharsis
+Disabled, does nothing.
+Conduit of the Stormy Seas
+Gambleshot
+Tier: 3 (Item Level 33)
+Supports Skills which fire
+Projectiles
+that are not ground targeted.
+Projectiles
+from Supported Skills randomly
+Fork
+,
+Chain
+or
+Pierce
+.
+Brinerot Arc
+Static Shocks
+Tier: 3 (Item Level 33)
+Supports Skills which
+Hit
+.
+Shocking
+or
+Electrocuting
+a target with
+Hits
+from Supported Skills
+Triggers
+Static Shocks, causing that target to become a source of
+Lightning
+damage sending pulses towards nearby targets.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Grounding Rod
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+which
+Hit
+, applying the Grounding Rod
+Debuff
+to enemies you
+Electrocute
+with Supported Skills.
+Hitting
+an enemy afflicted by Grounding Rod with a
+Chaining
+Lightning
+beam
+Triggers
+Lightning Burst. Grounding Rod is removed when the enemy is no longer
+Electrocuted
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Living Lightning I
+Tier: 2 (Item Level 16)
+Supports Skills which
+Hit
+. When those skills deal
+Lightning
+damage with
+Hits
+they will
+Trigger
+Living Lightning to summon bolts of living electricity that use the
+Matching
+Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by
+Minions
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Living Lightning II
+Tier: 4 (Item Level 45)
+Supports Skills which
+Hit
+. When those skills deal
+Lightning
+damage with
+Hits
+they will
+Trigger
+Living Lightning to summon bolts of living electricity that use the
+Matching
+Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by
+Minions
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Electromagnetism
+Tier: 3 (Item Level 33)
+Supports Skills that
+Hit
+. When Supported Skills
+Hit
+a target that is near
+Shocked
+or
+Electrocuted
+targets, trigger Shocking Rift, sucking in nearby targets,
+Hindering
+them, and dealing
+Lightning
+damage at an interval.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Esh's Radiance
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Shock
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Varashta's Blessing
+Supports any Skill that can deal damage, causing it to deal more damage for each different
+Command
+Skill you have used in the past few seconds. Cannot Support Skills used by
+Minions
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Thrill of the Kill I
+Tier: 1
+Supports any Skill you use yourself that
+Hits
+.
+Culling
+a
+Shocked
+or
+Electrocuted
+target with Supported Skills grants you
+Lightning
+damage for a short time.
+Conduit of the Stormy Seas
+Thrill of the Kill II
+Tier: 3 (Item Level 33)
+Supports any Skill you use yourself that
+Hits
+.
+Culling
+a
+Shocked
+or
+Electrocuted
+target with Supported Skills grants you
+Lightning
+damage and increased chance to
+Shock
+for a short time.
+Conduit of the Stormy Seas
+Coursing Current
+Tier: 1
+Supports Skills which
+Hit
+.
+Shocking
+or
+Electrocuting
+a target with Supported Skills
+Triggers
+Coursing Current, which sends
+Chaining
+Lightning
+Projectiles
+to nearby
+Drenched
+targets.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Brittle Armour
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+.
+Freezing
+a target with Supported Skills causes
+Physical
+damage against them to
+Break Armour
+.
+Fully Breaking Armour
+with Supported Skills also increases
+Cold
+damage taken from
+Hits
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Practical Magic
+Tier: 3 (Item Level 33)
+Supports Skills which
+Hit
+.
+Heavy Stunning
+a target with Supported Skills causes you to deal more
+Spell
+damage for a duration.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Practical Magic II
+Supports Skills which
+Hit
+.
+Heavy Stunning
+a target with Supported Skills causes you to deal more
+Spell
+damage for a duration.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Blazing Critical
+Tier: 4 (Item Level 45)
+Supports Skills you use yourself which
+Hit
+.
+Critical Hits
+with Supported Skills imbue all of your
+Attacks
+with
+Fire
+damage for a duration.
+Conduit of the Stormy Seas
+Elemental Penetration
+Supports any Skill that
+Hits
+, making those
+Hits
+Penetrate
+target
+Elemental
+resistances.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Pinned
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing any
+Pin
+it inflicts to last longer.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Reprieve
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly
+Slowed
+on Skill use.
+Conduit of the Stormy Seas
+Prolonged Electrocution
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing
+Electrocution
+it inflicts to last longer and apply
+Jolt
+stacks on targets, increasing the
+Lightning Damage
+they take.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Sevira's Malice
+Supports any Skill that
+Hits
+, causing it to
+Consume
+Freeze
+on the target to inflict
+Corrupted Blood
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Darktongue's Reproach
+Conduit of the Stormy Seas
+Living Bolt
+Brinerot Arc
+Prototype Seventeen
+Supports non-
+Channelling
+Skills you use yourself that
+Hit
+, causing them to gain
+Critical Hit
+chance based on your
+Rage
+, but also remove all
+Rage
+upon
+Critically Hitting
+.
+Conduit of the Stormy Seas
+Uhtred's Rite
+Supports Skills with Cooldowns, causing them to grant
+Overflowing Chalice
+when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost
+Efficiency
+during the effect of your Mana Flask.
 Conduit of the Stormy Seas
 Living Conduit
 Living Bolt
 Brinerot Arc
-Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Esh's Prowess
+Supports
+Lightning
+Skills that
+Hit
+, granting them an additional level and causing them to
+only roll the minimum or maximum value
+for
+Lightning
+damage. Does not Support Skills which do not have levels.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Freeze Tier: 2 (Item Level 16)
-Supports any Skill that Hits , making it more effective at Freezing targets.
+Uhtred's Constellation
+Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
 Conduit of the Stormy Seas
-Living Conduit
+Living Bolt
+Medved's Felling
+Supports
+Melee
+Attacks
+you use yourself, causing them to attack faster the more
+Rage
+you have and grant
+Rage
+on Hit, but also making you lose Life based on your
+Rage
+when using them.
+Conduit of the Stormy Seas
+Vorana's Siege
+Supports Skills which
+Hit
+targets and have an area of effect, increasing the affected area and causing it to
+Hit
+Isolated
+targets harder.
+Conduit of the Stormy Seas
+Mórrigan's Insight
+Supports any Skill that
+Hits
+, causing it to deal more damage and trigger Nature's Exchange when consuming
+Freeze
+on targets. Cannot Support Skills that already
+Consume
+Freeze
+.
+Conduit of the Stormy Seas
 Living Bolt
 Brinerot Arc
-Elemental Focus Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
+Concussive Runes
+Supports
+Attacks
+that
+Hit
+, causing a Runic Shockwave to erupt under targets they
+Heavy Stun
+. The Shockwave costs
+Runic Ward
+, and will not
+Trigger
+if you do not have enough
+Runic Ward
+.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Wildfire Tier: 2 (Item Level 16)
-Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Runic Infusion
+Supports
+Attacks
+you use or
+Trigger
+yourself, causing them to cost
+Runic Ward
+to use but deal additional
+Physical
+damage based on their
+Runic Ward
+cost. Cannot Support
+Channelling
+Skills,
+Sustained
+Skills, or Skills without a cost.
 Conduit of the Stormy Seas
-Living Conduit
+Brinerot Arc
+Runeforged Blades
+Supports
+Attacks
+you use yourself that
+Hit
+, causing them to
+Consume
+Fully Broken Armour
+on targets to fire a nova of runic
+Projectiles
+at the cost of
+Runic Ward
+. The
+Projectiles
+cannot
+Hit
+the target from which they originated. Cannot Support Skills that
+Consume
+Broken Armour
+.
+Conduit of the Stormy Seas
+Runic Extraction
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a
+Verisium Infusion
+Remnant
+.
+Conduit of the Stormy Seas
 Living Bolt
 Brinerot Arc
-Withering Touch Tier: 1
-Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Scouring Flame
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but the Skill to gain a
+Runic Ward
+cost.
 Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
-Frost Nexus Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Olroth's Hubris
+Supports
+Attacks
+you use or
+Trigger
+yourself that
+Hit
+, causing them to cost
+Runic Ward
+to use but deal additional
+Physical
+and
+Cold
+damage based on their
+Runic Ward
+cost, in addition to causing
+Physical
+damage to
+Contribute
+to
+Freeze
+buildup. Cannot Support
+Channelling
+Skills,
+Sustained
+Skills, or Skills without a cost.
 Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Shock Conduction I Tier: 2 (Item Level 16)
-Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Deep Freeze Tier: 1
-Supports any Skill that Hits , causing Freeze it inflicts to last longer.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Frostfire Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Stormfire Tier: 3 (Item Level 33)
-Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Biting Frost I Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Biting Frost II Tier: 5 (Item Level 55)
-Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Fiery Death Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Find Weakness Tier: 1
-Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Cold Exposure Tier: 4 (Item Level 45)
-Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Lightning Mastery Tier: 5 (Item Level 55)
-Supports Lightning Skills, granting them an additional level. Cannot Support Skills which do not have levels.
-Potent Exposure Tier: 2 (Item Level 16)
-Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Rising Tempest Tier: 2 (Item Level 16)
-Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Fluke Tier: 3 (Item Level 33)
-Supports Skills which Trigger other Skills. Skills Triggered by Supported Skills have their damage randomly raised or lowered when Triggered , as well as recovering a random percentage of their cost when Triggered .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Ixchel's Torment Supports Skills which Trigger other Skills. Skills Triggered by Supported Skills have their damage, area of effect, and Projectile Speed randomly raised or lowered when Triggered , as well as recovering a random amount of their cost when Triggered .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Bone Shrapnel Tier: 2 (Item Level 16)
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Derange Tier: 4 (Item Level 45)
-Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non- Ailment damage over time.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Profanity Tier: 1
-Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Pervasive Profanity Tier: 5 (Item Level 55)
-Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Sin's Lament Supports Skills which can fire Projectiles . Projectiles from Supported Skills always Fork when the initial Projectile Hits a Frozen target, but Supported Skills cannot build up Freeze themselves.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Embitter Tier: 2 (Item Level 16)
-Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Catharsis Disabled, does nothing.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Gambleshot Tier: 3 (Item Level 33)
-Supports Skills which fire Projectiles that are not ground targeted. Projectiles from Supported Skills randomly Fork , Chain or Pierce .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Static Shocks Tier: 3 (Item Level 33)
-Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Grounding Rod Tier: 3 (Item Level 33)
-Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Living Lightning I Tier: 2 (Item Level 16)
-Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Living Lightning II Tier: 4 (Item Level 45)
-Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Electromagnetism Tier: 3 (Item Level 33)
-Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Coursing Current Tier: 1
-Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Brittle Armour Tier: 3 (Item Level 33)
-Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Practical Magic Tier: 3 (Item Level 33)
-Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Pinned Tier: 2 (Item Level 16)
-Supports any Skill that Hits , causing any Pin it inflicts to last longer.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Reprieve Tier: 3 (Item Level 33)
-Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Prolonged Electrocution Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Darktongue's Reproach Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Uhtred's Rite Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
-Esh's Prowess Supports Lightning Skills that Hit , granting them an additional level and causing them to only roll the minimum or maximum value for Lightning damage. Does not Support Skills which do not have levels.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Uhtred's Constellation Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Runic Infusion Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
-Conduit of the Stormy Seas
-Living Conduit
-Living Bolt
-Brinerot Arc
-Olroth's Hubris Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
-Conduit of the Stormy Seas
-Living Conduit
 Living Bolt
 Brinerot Arc
 Edit
-Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
-Sites
-poedb.tw
-tlidb.com
-poe2db.tw
-paldb.cc
-News
-GGG Tracker
-Concurrent Players
-About Site
-Privacy
-Disclaimers
-Patreon
-Community
-/u/chuanhsing
-Copyright © 2014-2026 PoE2DB.
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.

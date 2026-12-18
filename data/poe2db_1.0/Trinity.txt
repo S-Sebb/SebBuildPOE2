@@ -1,0 +1,731 @@
+Trinity - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Trinity SkillGemTrinity
+Supported By /35
+trinity_reserve_buff buff
+Trinity
+Buff
+Persistent
+,
+Lightning
+,
+Cold
+,
+Fire
+Tier:
+14
+Level:
+(14
+—
+20)
+Reservation:
+100 Spirit
+Requires:
+Level (58
+—
+90)
+,
+(57
+—
+86) Dex
+,
+(57
+—
+86) Int
+Become attuned to all
+Elements
+building up Fire, Cold and Lightning
+Affinity
+based off the highest
+Elemental Damage
+type dealt by your
+Hits
+. Your
+Elemental Damage
+is enhanced the more
+Affinity
+of any type you have.
+(3
+—
+6)
+% more
+Elemental Damage
+per 30
+Affinity
+of any type
+On dealing
+Elemental Damage
+with a
+Hit
+, gain
+(10
+—
+13)
+Affinity
+of the highest
+Elemental Damage
+type and lose
+3
+Affinity
+of the other types
+trinity resonance decay delay ms [8000]
+trinity resonance loss per second [10]
+Additional Effects From Quality:
+(0
+—
+15)
+% increased
+Skill Speed
+while total
+Affinity
+at least 250
+(0
+—
+20)
+% of
+Physical
+damage
+Converted
+to a random
+Element
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Precision I
+,
+Vitality I
+2
+Herbalism I
+,
+Direstrike I
+3
+Warm Blooded
+,
+Strong Hearted
+4
+Precision II
+,
+Vitality II
+5
+Fire Mastery
+,
+Cold Mastery
+From /2
+Absent Amulet
+·
+Uncut Spirit Gem (Level 14)
+Level Effect /27
+Level
+Requires Level
+Int
+Dex
+1
+% more
+Elemental Damage
+per 30
+Affinity
+of any type
+On dealing
+Elemental Damage
+with a
+Hit
+, gain
+5
+Affinity
+of the highest
+Elemental Damage
+type and lose
+3
+Affinity
+of the other types
+14
+58
+57
+57
+3, 1
+10, 3
+15
+64
+62
+62
+3, 1
+11, 3
+16
+66
+64
+64
+4, 1
+11, 3
+17
+72
+70
+70
+4, 1
+12, 3
+18
+78
+75
+75
+5, 1
+12, 3
+19
+84
+80
+80
+5, 1
+13, 3
+20
+90
+86
+86
+6, 1
+13, 3
+21
+6, 1
+14, 3
+22
+6, 1
+14, 3
+23
+7, 1
+14, 3
+24
+7, 1
+14, 3
+25
+7, 1
+15, 3
+26
+7, 1
+15, 3
+27
+8, 1
+15, 3
+28
+8, 1
+15, 3
+29
+8, 1
+16, 3
+30
+8, 1
+16, 3
+31
+8, 1
+16, 3
+32
+8, 1
+16, 3
+33
+9, 1
+16, 3
+34
+9, 1
+16, 3
+35
+9, 1
+16, 3
+36
+9, 1
+17, 3
+37
+9, 1
+17, 3
+38
+9, 1
+17, 3
+39
+10, 1
+17, 3
+40
+10, 1
+17, 3
+Acronym
+Hit
+,
+Hits
+Id
+Trinity
+BaseType
+Trinity
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+OngoingSkill, HasReservation, Buff, Persistent, Lightning, Cold, Fire, AttackInPlace
+ItemType
+Metadata/Items/Gem/SkillGemTrinity
+ActiveSkillsCode
+trinity
+Version history /5
+Version
+Changes
+1.0.0C
+* Fixed a bug where Trinity was missing a description for its Quality bonus.
+0.5.0
+* Updated the name of the buff that
+Trinity
+grants to Affinity (as Resonance is the name of a Keystone passive skill). This is purely a description update.
+0.3.0
+- Trinity: Now applies to all elemental damage instead of elemental attack damage. Quality now grants Skill Speed instead of Attack Speed. It is now a Dexterity/Intelligence Skill instead of pure Dexterity.
+- Fixed some bugs with Trinity Buff visuals for controller and Couch Co-Op.
+0.2.0g
+* Trinity now provides 3-6% more Elemental Damage with Attacks per 30 Resonance at Gem levels 14-20 (previously 7-10%, per 50 Resonance). On dealing Elemental Damage with an Attack Hit, it now gains 10-13 Resonance of the highest Elemental Damage type and loses 3 Resonance of the other types at Gem levels 14-20 (previously gained 7-10, and lost 2). You now lose 10 Resonance per second of specific types if you haven't gained Resonance of that type in the past 8 seconds (previously 5 Resonance per second). Quality now provides 0-15% increased Attack speed while total Resonance is over 250, instead of +0-2% more Elemental Damage with Attacks per 50 Resonance of any type. This results in the same damage on average with easier build up.
+0.2.0b
+* Fixed an instance crash related to using the Trinity Skill.
+Supported By /35
+Vitality I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Trinity
+Vitality II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Trinity
+Herbalism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Trinity
+Herbalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Trinity
+Cannibalism I
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Trinity
+Cannibalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Trinity
+Thornskin I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Trinity
+Thornskin II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Trinity
+Direstrike I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Trinity
+Direstrike II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Trinity
+Cool Headed
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Ignite
+applied to you to last for a shorter duration while the Supported Skill is active.
+Trinity
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Trinity
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Trinity
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Trinity
+Precision I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Trinity
+Precision II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Trinity
+Warm Blooded
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Freeze
+applied to you to last for a shorter duration while the Supported Skill is active.
+Trinity
+Fire Mastery
+Tier: 5 (Item Level 55)
+Supports
+Fire
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Trinity
+Cold Mastery
+Tier: 5 (Item Level 55)
+Supports
+Cold
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Trinity
+Lightning Mastery
+Tier: 5 (Item Level 55)
+Supports
+Lightning
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Trinity
+Clarity I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Trinity
+Clarity II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Trinity
+Mysticism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Trinity
+Mysticism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Trinity
+Upwelling I
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Trinity
+Upwelling II
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Trinity
+Strong Hearted
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Shock
+applied to you to last for a shorter duration while the Supported Skill is active.
+Trinity
+Atziri's Communion
+Supports
+Persistent
+Skills, making them
+Reserve
+Life instead of
+Spirit
+. Cannot Support Skills which create
+Minions
+.
+Trinity
+Atmospheric Mana
+Tier: 5 (Item Level 55)
+Supports
+Persistent
+Buff
+Skills, causing reaching
+Low Mana
+to cause insufficient Mana to not prevent your
+Spell
+casts or
+Triggers
+for a short duration.
+Trinity
+Puppet Master I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Trinity
+Puppet Master II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Trinity
+Her Declaration
+Supports
+Persistent
+Buff
+Skills, causing targets that enter your
+Presence
+to become
+Intimidated
+while the Skill is active.
+Trinity
+Seraph's Heart
+Supports
+Persistent
+Buff
+Skills, providing a chance for targets to calculate their
+Hits
+as though your
+Resistances
+were 90% while the Skill is active.
+Trinity
+Arbiter's Reach
+Supports
+Persistent
+Buff
+Skills, causing you periodically grant
+Guard
+to allies in your
+Presence
+while the Skill is active.
+Trinity
+Healing Runes
+Supports
+Persistent
+Buff
+Skills, causing you to lose
+Runic Ward
+and heal nearby allies based on the
+Ward
+lost. Healing done is split between allies who are not on full Life.
+Trinity
+Trinity
+Build up
+Affinity
+by dealing
+Elemental Damage
+.
+non_skill_base_physical_damage_%_to_convert_to_random_element
+gain_X_resonance_of_majority_damage_on_hit
+lose_X_resonance_per_second_while_not_gaining_resonance
+resonance_decay_delay_ms
+elemental_damage_+%_final_per_50_resonance
+lose_X_resonance_per_hit
+skill_speed_+%_while_all_resonance_is_at_least_250
+IsSkillBuff
+1
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+2
+Code
+gain X resonance of majority damage on hit
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+3
+Code
+elemental damage +% final per 50 resonance
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Code
+lose X resonance per second while not gaining resonance
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+3
+Code
+resonance decay delay ms
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+3
+Code
+lose X resonance per hit
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+3
+Code
+skill speed +% while all resonance is at least 250
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Code
+non skill base physical damage % to convert to random element
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.

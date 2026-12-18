@@ -1540,3 +1540,100 @@ def test_time_lost_jewel_pob2_wording_matches_datamine_and_parser():
     assert "25% reduced Effect of Small Passive Skills in Radius" in item_lines
     assert "20% increased Effect of Notable Passive Skills in Radius" in item_lines
     assert "Notable Passive Skills in Radius have" not in item_texts[0]
+
+
+def test_recursive_passive_budget_matches_brute_force():
+    """A travel leaf must not crowd out a complete lower-ranked route."""
+    from itertools import combinations
+
+    parent = {"1": "0", "2": "1", "3": "1", "4": "0", "5": "4", "6": "5", "7": "4", "8": "0"}
+    weights = {i: float(int(i) ** 2) for i in parent}
+    attrs, goals = {"1", "5", "8"}, {"2", "6", "7"}
+    for budget in range(9):
+        expected = {
+            frozenset(s)
+            for s in combinations(parent, budget)
+            if "4" in s
+            and all(parent[i] == "0" or parent[i] in s for i in s)
+            and "8" not in s
+            and ("1" not in s or "2" in s)
+            and ("5" not in s or "6" in s)
+        }
+        for cap in (None, 2):
+            out = topt.ranked_subtrees(
+                "0", parent, budget, weights, attributes=attrs, targets=goals, required={"4"}, limit=cap
+            )
+            assert out.count == len(expected)
+            assert set(out.candidates) <= expected
+            assert [sum(weights[i] for i in s) for s in out.candidates] == sorted(
+                (sum(weights[i] for i in s) for s in expected), reverse=True
+            )[:cap]
+
+
+def test_complete_passive_search_includes_alternate_parents_and_weak_early_choices():
+    from itertools import combinations, product
+
+    adj = {"0": "12", "1": "034", "2": "03", "3": "125", "4": "1", "5": "3"}
+    base = {"1", "3", "4"}
+    for radius in (0, 1, 2, None):
+        expected = {
+            frozenset(s)
+            for s in combinations("12345", 3)
+            if "3" in s and (radius is None or len(base.difference(s)) <= radius) and prog.verify_connected(s, "0", adj)
+        }
+        found = list(topt.connected_allocations("0", adj, base, adj, required={"3"}, max_changes=radius))
+        assert len(found) == len(expected) and set(found) == expected
+    scores = [[10, 9], [4, 6], [5, 25]]
+
+    def legal(stage, a, b):
+        return a == b or (stage == 2 and a == 1)
+
+    actual = topt.best_progression(scores, legal)
+    paths = [p for p in product(range(2), repeat=3) if all(legal(i, p[i - 1], p[i]) for i in (1, 2))]
+    assert actual.feasible_paths == len(paths)
+    assert actual.indices == (1, 1, 1)
+    assert actual.score == max(sum(scores[i][j] for i, j in enumerate(p)) for p in paths)
+
+
+def test_region_exchanges_reconnect_through_fixed_exterior():
+    # A new class start may connect to a different end of the same outer branch.
+    # Node 4 is reached through the fixed 5-6 link even when node 3 is absent.
+    adj = {"0": "12", "1": "05", "2": "06", "3": "45", "4": "36", "5": "136", "6": "245"}
+    base = set("1356")
+    region = set("1234")
+    routes = list(topt.region_exchanges("0", adj, base, region))
+    brute = set(topt.connected_allocations("0", adj, base, base | region, required=base - region))
+    assert routes[0] == base
+    assert frozenset("2456") in brute
+    assert len(routes) == len(brute) and set(routes) == brute
+
+
+def test_recombined_swaps_preserve_size_and_respec_identity():
+    # 4 and 5 both replace 1. Combining those two would overspend a
+    # passive. Only the exchange of 2 for 6 can accompany either one.
+    layer = [frozenset(x) for x in ("123", "423", "523", "163")]
+    tokens = {v: 1 << i for i, v in enumerate("123456")}
+
+    def encode(nodes):
+        return sum(tokens[n] for n in nodes)
+
+    masks = {(1, row): encode(row) for row in layer}
+    candidates = topt.recombine_exchanges(
+        [layer], [[1.0, 3.0, 2.0, 4.0]], masks, lambda stage, nodes: "3" in nodes, per_stage=2
+    )
+    assert set(candidates) == {(1, frozenset("463")), (1, frozenset("563"))}
+    for stage, row in candidates:
+        assert masks[stage, row] == encode(row)
+
+
+def test_campaign_timing_resolves_incompatible_gains_and_preserves_sockets():
+    adj = {"0": "1234", **{n: "0" for n in "1234"}}
+
+    def scores(stage, choices):
+        # Act 1 wants 2 early. Taking 3 instead of 2 in Act 2 wins more.
+        for ids in choices:
+            yield float("2" in ids) if stage == 1 else 5.0 * ("3" in ids)
+
+    chosen, history = topt.retime_campaign("0", adj, ["1", "12", "1234"], "4", lambda _: True, scores)
+    assert chosen == [["1"], ["1", "3"], ["1", "2", "3", "4"]]
+    assert history[0]["score"] == 5 and history[-1]["stages"][0]["complete"]

@@ -25,6 +25,11 @@ def _v8_nested() -> dict:
 
 
 def test_all_batch2b_notables_parse_verbatim_without_unconditional_leaks():
+    # Alternating Current (23764) requires an actual recent Shock to grant regeneration.
+    ac = v7sim.V7_NODE_STATS["23764"]
+    assert ac["mreg_shocked_recently"] == 25.0 and ac.get("mana_regen_pct", 0) == 0
+    assert ac["shock_mag"] == 20.0
+
     # Biting Frost (38329): NEVER unconditional inc_cold!
     bf = v7sim.V7_NODE_STATS["38329"]
     assert "inc_cold" not in bf
@@ -394,7 +399,7 @@ def test_mom_never_bypasses_static_life_plus_es_defense_pool_floor():
     }
     early_stripped = [n for n in e["nodes"]] + (["29306"] if "29306" not in e["nodes"] else [])
     r_unfiltered = None
-    for k_drop in range(1, min(len(es_cands), 5) + 1):
+    for k_drop in range(1, len(es_cands) + 1):
         drop_set = set(es_cands[:k_drop])
         cand_nodes = [n for n in e["nodes"] if n not in drop_set] + (["29306"] if "29306" not in e["nodes"] else [])
         r_try = v7sim.eval_v7_build(
@@ -530,10 +535,11 @@ def test_combat_alchemy_and_altered_brain_chemistry_boost_lavianga_recovery():
     # At 75% Lavianga roll: lav_base = 185 * 0.25 * 1.20 / 2.0 = 27.75 Mana/s
     # Combat Alchemy (+30%): +8.325 Mana/s; Altered Brain Chemistry (+40%): +11.10 Mana/s
     assert r_ca["sustain"]["lav_norm"] - r_base["sustain"]["lav_norm"] == pytest.approx(27.75 * 0.30, abs=0.05)
-    assert r_abc["sustain"]["lav_norm"] - r_base["sustain"]["lav_norm"] == pytest.approx(27.75 * 0.40, abs=0.05)
+    assert r_abc["sustain"]["lav_norm"] == pytest.approx(
+        (r_base["sustain"]["lav_norm"] + 27.75 * 0.40) * 1.10, abs=0.05
+    )
     assert r_abc["sustain"]["rec_norm"] > r_ca["sustain"]["rec_norm"] > r_base["sustain"]["rec_norm"]
-    # Altered Brain Chemistry's "used a Mana Flask in past 8s" stays strictly 0.0 with Lavianga's Spirits!
-    assert r_abc["conditional_uptimes"]["altered_brain_used_flask_uptime"] == 0.0
+    assert r_abc["conditional_uptimes"]["altered_brain_used_flask_uptime"] == 1.0
 
     # Early tier (zero-flask sustain): flask mana recovery adds 0.0 Mana/s
     early_nodes = list(v8["early"]["nodes"])
@@ -542,6 +548,7 @@ def test_combat_alchemy_and_altered_brain_chemistry_boost_lavianga_recovery():
         early_nodes + ["48974"], "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
     )
     assert r_e0 and r_e_abc
+    assert r_e_abc["conditional_uptimes"]["altered_brain_used_flask_uptime"] == 0.0
     assert r_e_abc["sustain"]["lav_norm"] == 0.0
     assert r_e_abc["sustain"]["rec_norm"] == r_e0["sustain"]["rec_norm"]
 
@@ -578,11 +585,11 @@ def test_shattering_increases_freeze_buildup_chill_duration_and_boss_freezes():
     assert tr.chill_until_t == pytest.approx(10.6)  # 1.0 + 8.0 * 1.20
 
     v8 = _v8_nested()
-    # Evaluate on Mid (not already freeze-saturated like Chase!) so +30% freeze buildup visibly adds boss freezes
-    mid_nodes = [n for n in v8["mid"]["nodes"] if n != "48658"]
-    r_base = v7sim.eval_v7_build(mid_nodes, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
+    # Use the lower-damage Early setup so the boss is not already freeze-saturated.
+    early_nodes = [n for n in v8["early"]["nodes"] if n != "48658"]
+    r_base = v7sim.eval_v7_build(early_nodes, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     r_shat = v7sim.eval_v7_build(
-        mid_nodes + ["48658"], "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
+        early_nodes + ["48658"], "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
     )
     assert r_base and r_shat
     assert r_shat["offense"]["freeze_buildup_inc"] == r_base["offense"]["freeze_buildup_inc"] + 30.0
@@ -639,18 +646,25 @@ def test_killer_instinct_agile_succession_and_dizzying_sweep():
     assert tr.hit_recently(5.9)
     assert not tr.hit_recently(6.1)
 
-    # Dizzying Sweep: applies Attack Area Damage + Attack AoE to Shadow Assault
-    chase_no_dz = [n for n in chase_nodes if n != "1420"]
-    r_no_dz = v7sim.eval_v7_build(
-        chase_no_dz, "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
-    )
+    # Dizzying Sweep (1420): applies +20% Attack Area Damage + +10% Attack AoE to Shadow Assault.
+    # On Early `standard` (1.0x), the discrete Pack-TTK sim caps at _MAX_PACK_SWINGS=12 and targets
+    # max-HP living enemies, so extra damage can dip the central rare below the outer whites' HP
+    # earlier and trigger extra cross-pack walks (+1.005s) while still dealing strictly more pack
+    # damage; assert exact AoE, ambush hit, surviving pack HP, dense clear DPS, and boss DPS.
+    early_no_dz = [n for n in v8["early"]["nodes"] if n != "1420"]
+    r_no_dz = v7sim.eval_v7_build(early_no_dz, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     r_dz = v7sim.eval_v7_build(
-        chase_no_dz + ["1420"], "v8_ele_honed", "chase", "v8_chase_cc2_vorana_ea2_rig2_ib2", detailed=True
+        early_no_dz + ["1420"], "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
     )
     assert r_no_dz is not None and r_dz is not None
     assert r_dz["offense"]["inc_aoe_pct"] == r_no_dz["offense"]["inc_aoe_pct"] + 10.0
+    assert r_dz["clearing"]["sa_aoe_inc_pct"] == r_no_dz["clearing"]["sa_aoe_inc_pct"] + 10.0
     assert r_dz["clearing"]["clear_ambush_dmg"] > r_no_dz["clearing"]["clear_ambush_dmg"]
-    assert r_dz["offense"]["clear_uncond_dps"] >= r_no_dz["offense"]["clear_uncond_dps"]
+    assert r_dz["clearing"]["clear_surviving_hp_frac"] <= r_no_dz["clearing"]["clear_surviving_hp_frac"]
+    assert (
+        r_dz["clearing"]["pack_geometry_sensitivity"]["dense"]["clear_dps"]
+        >= r_no_dz["clearing"]["pack_geometry_sensitivity"]["dense"]["clear_dps"]
+    )
     assert r_dz["offense"]["sustained_boss_dps"] > r_no_dz["offense"]["sustained_boss_dps"]
 
 
@@ -799,10 +813,12 @@ def test_invoker_consumer_presence_as_while_herald_and_tag_gated_speed():
     # 3. `inc_dmg_while_herald` (28835 / 56847): grants generic boss+clear Damage with HoI ON, 0% with HoI OFF!
     r_her_on = _ev(base_nodes + ["28835", "56847"], use_hoi=True)
     assert r_her_on["offense"]["sustained_boss_dps"] > r_base["offense"]["sustained_boss_dps"]
-    assert r_her_on["offense"]["clear_uncond_dps"] > r_base["offense"]["clear_uncond_dps"]
+    # A harder opening hit can change kill order and Herald chains in a finite pack.
+    assert r_her_on["clearing"]["clear_ambush_dmg"] > r_base["clearing"]["clear_ambush_dmg"]
     r_base_no_hoi = _ev(base_nodes, use_hoi=False)
     r_her_off = _ev(base_nodes + ["28835", "56847"], use_hoi=False)
     assert r_her_off["offense"]["sustained_boss_dps"] == r_base_no_hoi["offense"]["sustained_boss_dps"]
+    assert r_her_off["clearing"]["clear_ambush_dmg"] == r_base_no_hoi["clearing"]["clear_ambush_dmg"]
     assert r_her_off["offense"]["clear_uncond_dps"] == r_base_no_hoi["offense"]["clear_uncond_dps"]
 
     # 4. Elemental / Lightning / Channelling skill-tag-gated nodes have 0% effect on Invoker Dagger!
@@ -865,3 +881,28 @@ def test_invoker_apocalypse_38398_reduced_damage_and_herald_base_crit():
     r_apoc_off = _ev(base_nodes + ["38398"], use_hoi=False)
     assert r_apoc_off["clearing"]["herald_ice_hit"] == 0.0
     assert r_apoc_off["offense"]["sustained_boss_dps"] < r_base_off["offense"]["sustained_boss_dps"]
+
+
+def test_distilled_power_continuous_flask_use_only_discounts_attacks():
+    from sebbuild_poe2.invoker import optimizer
+
+    chase = _v8_nested()["chase"]
+
+    def replay(active, allocated):
+        nodes = (set(chase["jewel_base_nodes"]) - {"4544"}) | ({"4544"} if allocated else set())
+        result = optimizer._eval_endgame_record_on_tmap(
+            dict(chase, jewel_base_nodes=sorted(nodes, key=int), use_lavianga=active), "chase", chase["travel_map"]
+        )
+        assert result is not None
+        assert result["conditional_uptimes"]["distilled_power_uptime"] == float(active and allocated)
+        return result["sustain"]
+
+    for active in (False, True):
+        base, node = replay(active, False), replay(active, True)
+        for key in ("sa_cost", "bon_cost", "shroud_cost", "ee_cost"):
+            if active and base[key]:
+                assert node[key] < base[key]
+            else:
+                assert node[key] == base[key]
+        for key in ("ecl_cost", "whisp_cost"):
+            assert node[key] == base[key]

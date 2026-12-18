@@ -6,6 +6,7 @@ directly to `core.item_model` while keeping full compatibility with `maa_sword` 
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Sequence
 
 from sebbuild_poe2.core import item_model as im
@@ -77,23 +78,38 @@ def build_rare_v3(
     )
 
 
-def make_agnar(tier: str, char_lv: int) -> LiteralItem:
+def make_agnar(tier: str, char_lv: int, *, slot: str = "Weapon2", augments: list[str] | None = None) -> LiteralItem:
     """PoE2 1.0 `Agnar` (Vampiric Longsword) with roll-policy-compliant rolls."""
-    if tier == "late":
+    t = tier.strip().lower()
+    if t in ("early", "mid"):
+        c_lo, c_hi, cdb, leech, immob = 2.0, 5.0, 12.0, 9.0, 65.0
+    elif t == "late":
         c_lo, c_hi, cdb, leech, immob = 3.0, 6.0, 15.0, 10.0, 85.0
     else:
         c_lo, c_hi, cdb, leech, immob = 3.5, 6.5, 18.0, 11.0, 90.0
+    eff_augs = (
+        list(augments)
+        if augments is not None
+        else (
+            ["Saqawal's Rune of the Sky", "Perfect Iron Rune (Weapon)"]
+            if slot == "Weapon2" and t in ("late", "chase")
+            else [
+                "Greater Iron Rune (Weapon)" if t in ("early", "mid") else "Perfect Iron Rune (Weapon)",
+                "Greater Iron Rune (Weapon)" if t in ("early", "mid") else "Perfect Iron Rune (Weapon)",
+            ]
+        )
+    )
     it = finalize_v3_item(
         LiteralItem(
-            slot="Weapon2",
+            slot=slot,
             rarity="Unique",
             name="Agnar",
             base_name="Vampiric Longsword",
-            ilvl=75 if tier == "late" else 82,
+            ilvl=75 if t != "chase" else 82,
             quality=20,
             affixes=[],
             unique_lines=[
-                "Grants Skill: Level 15 Fangs of Agnar",
+                "Grants Skill: Level 3 Fangs of Agnar",
                 f"Hits with this Weapon have {c_lo:.1f} to {c_hi:.1f} Added Cold Damage per Player Level",
                 "+5% to Critical Hit Chance",
                 f"+{cdb:.0f}% to Critical Damage Bonus",
@@ -101,28 +117,51 @@ def make_agnar(tier: str, char_lv: int) -> LiteralItem:
                 f"{immob:.0f}% increased Immobilisation Buildup",
                 "Life Leech recovers based on your Cold damage as well as Physical damage",
             ],
-            augments=["Saqawal's Rune of the Sky", "Perfect Iron Rune (Weapon)"],
+            augments=eff_augs,
             notes=f"At Lv{char_lv}: Adds {c_lo * char_lv:.0f}-{c_hi * char_lv:.0f} Cold per hit + 10% base Crit.",
         )
     )
     cold_lo, cold_hi = round(c_lo * char_lv, 1), round(c_hi * char_lv, 1)
-    it.computed_global["flat_cold_min"] = it.computed_global.get("flat_cold_min", 0.0) + cold_lo
-    it.computed_global["flat_cold_max"] = it.computed_global.get("flat_cold_max", 0.0) + cold_hi
-    it.computed_global["glob_cold_min"] = it.computed_global.get("glob_cold_min", 0.0) + cold_lo
-    it.computed_global["glob_cold_max"] = it.computed_global.get("glob_cold_max", 0.0) + cold_hi
+    # Agnar.txt:35-48: "Hits with this Weapon have (2-4) to (5-7) Added Cold Damage per Player Level" -> weapon-local!
+    cmin = round(it.computed_local.get("cold_min", 0.0) + cold_lo, 1)
+    cmax = round(it.computed_local.get("cold_max", 0.0) + cold_hi, 1)
+    it.computed_local["cold_min"] = cmin
+    it.computed_local["cold_max"] = cmax
+    aps = float(it.computed_local.get("aps", 1.25))
+    fmin, fmax = float(it.computed_local.get("fire_min", 0.0)), float(it.computed_local.get("fire_max", 0.0))
+    lmin, lmax = float(it.computed_local.get("light_min", 0.0)), float(it.computed_local.get("light_max", 0.0))
+    it.computed_local["edps"] = round(0.5 * (cmin + cmax + fmin + fmax + lmin + lmax) * aps, 1)
+    it.computed_local["total_dps"] = round(
+        float(it.computed_local.get("pdps", 0.0))
+        + it.computed_local["edps"]
+        + float(it.computed_local.get("cdps", 0.0)),
+        1,
+    )
     it.computed_global["phys_life_leech"] = leech
+    it.computed_global["cold_leech_enabled"] = 1.0
     return it
 
 
-def make_oros_sacrifice(tier: str) -> LiteralItem:
-    f_min, f_max = (250, 368) if tier == "late" else (262, 396)
+def make_oros_sacrifice(tier: str, *, slot: str = "Weapon2", augments: list[str] | None = None) -> LiteralItem:
+    t = tier.strip().lower()
+    if t in ("early", "mid"):
+        f_min, f_max, ias = 242, 352, 16
+    elif t == "late":
+        f_min, f_max, ias = 250, 368, 18
+    else:
+        f_min, f_max, ias = 262, 396, 20
+    if augments:
+        raise ValueError(
+            "Oro's Sacrifice is Bejewelled (`Two_Hand_Swords.txt:99`, `Bejewelled.txt:38`) and cannot gain Augment Sockets."
+        )
+    eff_augs: list[str] = []
     return finalize_v3_item(
         LiteralItem(
-            slot="Weapon2",
+            slot=slot,
             rarity="Unique",
             name="Oro's Sacrifice",
             base_name="Twilight Longsword",
-            ilvl=75 if tier == "late" else 82,
+            ilvl=75 if t != "chase" else 82,
             quality=20,
             affixes=[],
             unique_lines=[
@@ -133,9 +172,9 @@ def make_oros_sacrifice(tier: str) -> LiteralItem:
                 "Hits with this Weapon always Ignite targets that are on Full Life",
                 "Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame",
                 "Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame",
-                "21% increased Attack Speed",
+                f"{ias}% increased Attack Speed",
             ],
-            augments=["Saqawal's Rune of the Sky", "Perfect Iron Rune (Weapon)"],
+            augments=eff_augs,
             notes="Infernal Step stacks 3 Sacrificial Flame (+36% Extra Fire + 1 Frenzy Charge/s).",
         )
     )
@@ -437,6 +476,11 @@ def build_v3_loadout(
         weps.append(make_oros_sacrifice(tier))
     elif weapon_mode == "crit_2h":
         weps.append(make_crit_greatsword(tier))
+    elif weapon_mode == "crit_dw_2h":
+        weps.append(make_crit_greatsword(tier))
+        oh_gs = make_crit_greatsword(tier)
+        oh_gs = dataclasses.replace(oh_gs, slot="Offhand2", name="Viper Fang (Offhand)")
+        weps.append(oh_gs)
     elif weapon_mode == "crit_dw":
         weps.append(make_crit_temporal_blade("Weapon2", tier))
         weps.append(make_crit_temporal_blade("Offhand2", tier))
@@ -445,6 +489,11 @@ def build_v3_loadout(
     return weps + items
 
 
-def aggregate_v3_loadout(items: list[LiteralItem], weapon_attr_red_pct: float = 0.0) -> dict:
+def aggregate_v3_loadout(
+    items: list[LiteralItem],
+    weapon_attr_red_pct: float = 0.0,
+    *,
+    giants_blood: bool = False,
+) -> dict:
     """Delegate directly to `items_base.aggregate_gear` (which wraps `core.item_model.aggregate_loadout`)."""
-    return v2.aggregate_gear(items, giants_blood=False, weapon_attr_red_pct=weapon_attr_red_pct)
+    return v2.aggregate_gear(items, giants_blood=giants_blood, weapon_attr_red_pct=weapon_attr_red_pct)
