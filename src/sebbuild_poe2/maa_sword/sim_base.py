@@ -122,6 +122,7 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "body_evasion_pct",
     "body_es_pct",
     "inc_evasion",
+    "ev_hit_recently",
     "flat_evasion",
     "inc_es",
     "flat_es",
@@ -146,6 +147,11 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "inc_ele",
     "inc_chaos",
     "inc_generic_dmg",
+    "inc_dmg_crit_8s",
+    "inc_hit_vs_ailment",
+    "ailment_dur_inc",
+    "inc_atk_full_life",
+    "inc_atk_low_life",
     "inc_dmg_while_herald",
     "inc_phys_while_herald_of_blood",
     "inc_channel_dmg",
@@ -167,6 +173,11 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "inc_crit_dmg",
     "flat_crit_dmg",
     "inc_as",
+    "as_not_low_mana",
+    "falcon_technique",
+    "falcon_as_rate",
+    "falcon_as_step",
+    "falcon_as_cap",
     "inc_skill_speed",
     "inc_acc",
     "flat_acc",
@@ -186,6 +197,8 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "inc_life_regen_rate",
     "inc_life_recovery_rate",
     "inc_flask_life_recovery_rate",
+    "flask_mana_rec_inc",
+    "mreg_used_mflask_8s",
     "inc_life_leeched",
     "inc_mana_leeched",
     "mana_regen_pct",
@@ -193,6 +206,7 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "mana_cost_red",
     "cost_efficiency",
     "attack_cost_efficiency",
+    "attack_cost_eff_used_mflask_8s",
     "mana_cost_converted_to_life",
     "life_cost_inc",
     "mana_cost_inc",
@@ -223,6 +237,7 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "frostwalker",
     "flamewalker",
     "inc_spirit",
+    "mom_pct",
     "life_recoup_pct",
 )
 
@@ -285,6 +300,7 @@ _CORE_CLEAR_MAP: dict[str, str] = {
 _CORE_CONDITIONAL_MAP: dict[str, str] = {
     "inc_dmg_while_herald": "inc_dmg_while_herald",
     "inc_phys_while_herald_of_blood": "inc_phys_while_herald_of_blood",
+    "evasion_if_hit_enemy_recently": "ev_hit_recently",
 }
 
 _CORE_DEFENCE_MAP: dict[str, str] = {
@@ -381,6 +397,29 @@ _RE_RED_LIFE_REGEN_RATE = re.compile(r"(\d+(?:\.\d+)?)% reduced Life Regeneratio
 _RE_GEN_DMG = re.compile(r"(\d+(?:\.\d+)?)% increased Damage", re.IGNORECASE)
 _RE_CRIT8_DMG = re.compile(
     r"(\d+(?:\.\d+)?)% increased Damage if you've dealt a Critical Hit in the past 8 seconds", re.IGNORECASE
+)
+_RE_HIT_VS_AILMENT = re.compile(
+    r"(\d+(?:\.\d+)?)% increased Damage with Hits against Enemies affected by Ailments", re.IGNORECASE
+)
+_RE_DAMAGING_AILMENT_DUR = re.compile(
+    r"(\d+(?:\.\d+)?)% increased Duration of Damaging Ailments on Enemies", re.IGNORECASE
+)
+_RE_ATK_FULL_LIFE = re.compile(r"(\d+(?:\.\d+)?)% increased Attack Damage while on Full Life", re.IGNORECASE)
+_RE_ATK_LOW_LIFE = re.compile(r"(\d+(?:\.\d+)?)% increased Attack Damage while on Low Life", re.IGNORECASE)
+_RE_MOM_PCT = re.compile(r"(\d+(?:\.\d+)?)% of Damage is taken from Mana before Life", re.IGNORECASE)
+_RE_AS_NOT_LOW_MANA = re.compile(r"(\d+(?:\.\d+)?)% increased Attack Speed while not on Low Mana", re.IGNORECASE)
+_RE_AS_PER_DEX = re.compile(
+    r"(\d+(?:\.\d+)?)% increased Attack Speed per (\d+) Dexterity(?:,\s*up to (?:a maximum of )?(\d+(?:\.\d+)?)%)?",
+    re.IGNORECASE,
+)
+_RE_ATK_COST_EFF_MFLASK_8S = re.compile(
+    r"(\d+(?:\.\d+)?)% increased Mana Cost Efficiency of Attacks if you've used a Mana Flask in the past 8 seconds",
+    re.IGNORECASE,
+)
+_RE_FLASK_MANA_REC = re.compile(r"(\d+(?:\.\d+)?)% increased Mana Recovery from Flasks", re.IGNORECASE)
+_RE_MREG_MFLASK_8S = re.compile(
+    r"(\d+(?:\.\d+)?)% increased Mana (?:Recovery|Regeneration) Rate if you've used a Mana Flask in the past 8 seconds",
+    re.IGNORECASE,
 )
 _RE_1H_DMG = re.compile(r"(\d+(?:\.\d+)?)% increased Damage with One Handed Weapons", re.IGNORECASE)
 _RE_BODY_AR = re.compile(r"(\d+(?:\.\d+)?)% increased Armour from Equipped Body Armour", re.IGNORECASE)
@@ -589,8 +628,7 @@ def _parse_maa_node_deltas_cached(
             scaled["pct_attr"] = scaled.get("pct_attr", 0.0) - fv
 
     for raw_line in stats:
-        for sub in raw_line.splitlines():
-            s = tp.clean_stat_text(sub)
+        for s in tp.split_stat_clauses(raw_line):
             if not s:
                 continue
             sl = s.lower()
@@ -668,7 +706,43 @@ def _parse_maa_node_deltas_cached(
                 scaled["inc_life_regen_rate"] = scaled.get("inc_life_regen_rate", 0.0) - float(m.group(1))
                 continue
             if m := _RE_CRIT8_DMG.fullmatch(s):
-                scaled["inc_generic_dmg"] = scaled.get("inc_generic_dmg", 0.0) + float(m.group(1))
+                scaled["inc_dmg_crit_8s"] = scaled.get("inc_dmg_crit_8s", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_HIT_VS_AILMENT.fullmatch(s):
+                scaled["inc_hit_vs_ailment"] = scaled.get("inc_hit_vs_ailment", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_DAMAGING_AILMENT_DUR.fullmatch(s):
+                scaled["ailment_dur_inc"] = scaled.get("ailment_dur_inc", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_ATK_FULL_LIFE.fullmatch(s):
+                scaled["inc_atk_full_life"] = scaled.get("inc_atk_full_life", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_ATK_LOW_LIFE.fullmatch(s):
+                scaled["inc_atk_low_life"] = scaled.get("inc_atk_low_life", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_MOM_PCT.fullmatch(s):
+                scaled["mom_pct"] = scaled.get("mom_pct", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_AS_NOT_LOW_MANA.fullmatch(s):
+                scaled["as_not_low_mana"] = scaled.get("as_not_low_mana", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_AS_PER_DEX.fullmatch(s):
+                unscaled["falcon_technique"] = 1.0
+                unscaled["falcon_as_rate"] = float(m.group(1))
+                unscaled["falcon_as_step"] = float(m.group(2))
+                if m.group(3) is not None:
+                    unscaled["falcon_as_cap"] = float(m.group(3))
+                continue
+            if m := _RE_ATK_COST_EFF_MFLASK_8S.fullmatch(s):
+                scaled["attack_cost_eff_used_mflask_8s"] = scaled.get("attack_cost_eff_used_mflask_8s", 0.0) + float(
+                    m.group(1)
+                )
+                continue
+            if m := _RE_FLASK_MANA_REC.fullmatch(s):
+                scaled["flask_mana_rec_inc"] = scaled.get("flask_mana_rec_inc", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_MREG_MFLASK_8S.fullmatch(s):
+                scaled["mreg_used_mflask_8s"] = scaled.get("mreg_used_mflask_8s", 0.0) + float(m.group(1))
                 continue
             if is_dw and (m := _RE_1H_DMG.fullmatch(s)):
                 scaled["inc_attack"] = scaled.get("inc_attack", 0.0) + float(m.group(1))

@@ -507,6 +507,9 @@ def plan_stage_travel_attributes(
     stage_attr_mults: Mapping[str, tuple[float, float, float]] | None = None,
     stage_jewels: Mapping[str, Sequence[je.Jewel]] | None = None,
     stage_disconnected_nodes: Mapping[str, Iterable[str | int]] | None = None,
+    stage_asc_nodes: Mapping[str, Iterable[str | int]] | None = None,
+    stage_ws1_nodes: Mapping[str, Iterable[str | int]] | None = None,
+    stage_ws2_nodes: Mapping[str, Iterable[str | int]] | None = None,
     stage_gear_specs: Mapping[str, Sequence[v.GearAttributeSpec]] | None = None,
     gear_grants_included_in_fixed: bool = False,
     stage_active_gems: Mapping[str, Sequence[v.ActiveGemRequirement]] | None = None,
@@ -546,6 +549,9 @@ def plan_stage_travel_attributes(
     mult_map = stage_attr_mults or {}
     jewel_map = stage_jewels or {}
     disc_map = stage_disconnected_nodes or {}
+    asc_map = stage_asc_nodes or {}
+    ws1_map = stage_ws1_nodes or {}
+    ws2_map = stage_ws2_nodes or {}
 
     stage_reg: dict[str, list[str]] = {}
     stage_all: dict[str, list[str]] = {}
@@ -695,13 +701,23 @@ def plan_stage_travel_attributes(
             limit: int | None = None
             known_trans = True
             prev_tmap: dict[str, AttrName] = {}
-            removed_nodes_count = 0
+            reserved_changed_nodes: frozenset[str] = frozenset()
         else:
             prev_s = stage_names[idx_s - 1]
             limit, known_trans = _resolve_stage_respec_limit(prev_s, s, respec_limits)
             prev_tmap = travel_by_stage[prev_s]
-            # Count ALL removed passives (backbone + disconnected) toward the transition's respec budget!
-            removed_nodes_count = len(set(stage_all[prev_s]) - set(stage_all[s]))
+            # Reserve ALL non-flip changes (regular removals, ascendancy removals, WS transfers) without double-counting!
+            pre_rep = m.measure_stage_respec(
+                stage_all[prev_s],
+                stage_all[s],
+                prev_asc_nodes=asc_map.get(prev_s) if stage_asc_nodes is not None else None,
+                next_asc_nodes=asc_map.get(s) if stage_asc_nodes is not None else None,
+                prev_ws1_nodes=ws1_map.get(prev_s) if stage_ws1_nodes is not None else None,
+                prev_ws2_nodes=ws2_map.get(prev_s) if stage_ws2_nodes is not None else None,
+                next_ws1_nodes=ws1_map.get(s) if stage_ws1_nodes is not None else None,
+                next_ws2_nodes=ws2_map.get(s) if stage_ws2_nodes is not None else None,
+            )
+            reserved_changed_nodes = pre_rep.combined_changed_nodes
 
         cur_tmap: dict[str, AttrName] = {}
         new_tr: list[str] = []
@@ -737,7 +753,7 @@ def plan_stage_travel_attributes(
                 else:
                     cur_tmap[nid] = _future_lookahead_choice(idx_s, nid, cur_tmap)
 
-            max_flips = 0 if (not known_trans or limit is None) else max(0, limit - removed_nodes_count)
+            max_flips = 0 if (not known_trans or limit is None) else max(0, limit - len(reserved_changed_nodes))
             flips_used = 0
             while flips_used < max_flips:
                 cs, cd, ci = _eval_stage_pool(stage_base[s], stage_fix_plan[s], stage_mul[s], tr_s, cur_tmap, tl_s)
@@ -773,7 +789,8 @@ def plan_stage_travel_attributes(
                 if best_nid is None:
                     break
                 cur_tmap[best_nid] = need_attr
-                flips_used += 1
+                if best_nid not in reserved_changed_nodes:
+                    flips_used += 1
 
         travel_by_stage[s] = {nid: cur_tmap[nid] for nid in tr_s}
         final_attrs = _eval_stage_pool(stage_base[s], stage_fix_plan[s], stage_mul[s], tr_s, travel_by_stage[s], tl_s)
@@ -794,6 +811,12 @@ def plan_stage_travel_attributes(
                 stage_all[s],
                 travel_by_stage[prev_s],
                 travel_by_stage[s],
+                prev_asc_nodes=asc_map.get(prev_s) if stage_asc_nodes is not None else None,
+                next_asc_nodes=asc_map.get(s) if stage_asc_nodes is not None else None,
+                prev_ws1_nodes=ws1_map.get(prev_s) if stage_ws1_nodes is not None else None,
+                prev_ws2_nodes=ws2_map.get(prev_s) if stage_ws2_nodes is not None else None,
+                next_ws1_nodes=ws1_map.get(s) if stage_ws1_nodes is not None else None,
+                next_ws2_nodes=ws2_map.get(s) if stage_ws2_nodes is not None else None,
             )
             respec_reports[trans] = rep
 
@@ -852,6 +875,9 @@ def plan_stage_travel_attributes(
             allocated_nodes=frozenset(stage_all[s]),
             travel_attrs=travel_by_stage[s],
             disconnected_nodes=frozenset(str(x) for x in disc_map.get(s, ())),
+            asc_nodes=frozenset(str(x) for x in asc_map.get(s, ())) if stage_asc_nodes is not None else None,
+            ws1_nodes=frozenset(str(x) for x in ws1_map.get(s, ())) if stage_ws1_nodes is not None else None,
+            ws2_nodes=frozenset(str(x) for x in ws2_map.get(s, ())) if stage_ws2_nodes is not None else None,
         )
         for s in stage_names
     ]

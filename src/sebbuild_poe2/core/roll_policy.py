@@ -72,6 +72,46 @@ UNIQUE_ROLL_RANGES: dict[str, dict[str, tuple[float, float]]] = {
         "charm_slots": (1.0, 3.0),
         "duplicate_effect": (25.0, 50.0),
     },
+    # `data/poe2db_1.0/Laviangas_Spirits.txt` (1.0.0: `(80—70)% reduced Amount Recovered`; lower is better)
+    "Lavianga's Spirits": {
+        "reduced_amount_recovered": (70.0, 80.0),
+    },
+    # `data/poe2db_1.0/Sorrowshroud.txt:61-80` (1.0.0 Ascetic Garb)
+    "Sorrowshroud": {
+        "inc_ev_es": (180.0, 240.0),
+        "dexterity": (20.0, 30.0),
+        "ambushing_crit_chance": (30.0, 50.0),
+    },
+    # `data/poe2db_1.0/Fidelio.txt:59-72` (1.0.0 Shaded Mask)
+    "Fidelio": {
+        "inc_ev_es": (100.0, 120.0),
+        "dex_and_int": (10.0, 20.0),
+    },
+    # Live `https://poe2db.tw/us/Bereks_Respite` (1.0.0 Two-Stone Ring)
+    "Berek's Respite": {
+        "str_and_dex": (10.0, 20.0),
+        "fire_and_light_res": (10.0, 20.0),
+        "crit_dmg_while_shocked": (15.0, 25.0),
+    },
+    # Live `https://poe2db.tw/us/Bereks_Pass` (1.0.0 Two-Stone Ring)
+    "Berek's Pass": {
+        "str_and_int": (10.0, 20.0),
+        "fire_and_cold_res": (10.0, 20.0),
+        "life_regen_while_ignited": (1.0, 2.0),
+    },
+    # `data/poe2db_1.0/Polcirkeln.txt:12-31` (1.0.0 Sapphire Ring)
+    "Polcirkeln": {
+        "cold_res": (20.0, 30.0),
+        "inc_cold_dmg": (20.0, 30.0),
+        "mana": (40.0, 60.0),
+        "strength": (10.0, 15.0),
+    },
+    # Live `https://poe2db.tw/us/Oros_Sacrifice` (`poe2db_live/Oros_Sacrifice.txt:34-49`, 1.0.0 Twilight Longsword)
+    "Oro's Sacrifice": {
+        "fire_min": (234.0, 268.0),
+        "fire_max": (332.0, 410.0),
+        "inc_attack_speed": (14.0, 22.0),
+    },
 }
 
 _EPS = 1e-9

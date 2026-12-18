@@ -87,7 +87,17 @@ def classify_node_relevance(
         else:
             active_buckets = [
                 b
-                for b in ("boss", "clear", "offence", "defence", "sustain", "utility", "attributes", "downsides")
+                for b in (
+                    "boss",
+                    "clear",
+                    "offence",
+                    "defence",
+                    "sustain",
+                    "utility",
+                    "attributes",
+                    "conditionals",
+                    "downsides",
+                )
                 if getattr(pn, b)
             ]
             reason = "relevant:" + ",".join(active_buckets)
@@ -132,9 +142,18 @@ class ScoreWeights:
     utility_weight: float = 0.45
     attribute_weight: float = 0.50
     downside_weight: float = 0.45
+    lavianga_active: bool = False
 
 
 DEFAULT_SCORE_WEIGHTS: ScoreWeights = ScoreWeights()
+CAMPAIGN_SCORE_WEIGHTS: ScoreWeights = ScoreWeights(
+    boss_weight=1.0,
+    clear_weight=0.85,
+    defence_weight=0.08,
+    sustain_weight=0.15,
+)
+ENDGAME_ABOVE_FLOOR_WEIGHTS: ScoreWeights = ScoreWeights(defence_weight=0.05)
+ENDGAME_BELOW_FLOOR_WEIGHTS: ScoreWeights = ScoreWeights(defence_weight=1.2)
 
 _OFFENCE_KEY_WEIGHT: dict[str, float] = {
     "attack_speed": 2.2,
@@ -436,8 +455,10 @@ _SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "mark_mana_cost_eff": 0.25,
     "cost_efficiency": 1.4,
     "attack_cost_efficiency": 1.4,
+    "attack_cost_eff_used_mflask_8s": 0.45,
     "mana_cost_converted_to_life": 0.65,
     "mana_regen_pct": 0.65,
+    "mreg_used_mflask_8s": 0.30,
     "stealth_mana_regen": 0.60,
     "mreg_on_full_life": 0.45,
     "mreg_not_low_mana": 0.55,
@@ -582,9 +603,12 @@ _CONDITIONAL_KEY_WEIGHT: dict[str, float] = {
     "es_recharge_delay_red_per_combo": 6.0,
     "helmet_armour_bleed_immune": 6.0,
     "helmet_ev_poison_immune": 6.0,
+    "dot_taken_red_pct_recent": 0.40,
+    "dot_taken_red_pct": 0.60,
 }
 
 _CONDITIONAL_OFFENCE_KEY_WEIGHT: dict[str, float] = {
+    "acc_pct_if_life_flask_recent": 0.25,
     "inc_cold_while_herald_of_ice": 0.25,
     "inc_fire_while_herald_of_ash": 0.25,
     "inc_light_while_herald_of_thunder": 0.25,
@@ -603,7 +627,16 @@ _CONDITIONAL_OFFENCE_KEY_WEIGHT: dict[str, float] = {
 
 _CONDITIONAL_SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "mana_regen_while_shocked": 0.15,
+    "mana_regen_pct_while_stationary": 0.25,
+    "mana_regen_pct_while_moving": 0.35,
     "life_regen_while_ignited": 0.15,
+    "life_regen_pct_if_life_flask_recent": 2.5,
+    "life_regen_pct_while_stationary": 3.0,
+    "life_regen_pct_while_ailment": 2.0,
+    "life_recover_pct_on_mana_flask": 1.2,
+    "life_recover_pct_on_heavy_stun": 0.35,
+    "inc_life_leeched_if_life_flask_recent": 0.35,
+    "mana_cost_converted_to_life_if_life_flask_recent": 0.20,
 }
 
 _CONDITIONAL_UTILITY_KEY_WEIGHT: dict[str, float] = {
@@ -679,6 +712,8 @@ def score_node_boss_clear(
     parsed_node: ParsedNodeStats,
     profile: BuildArchetypeProfile,
     weights: ScoreWeights | None = None,
+    *,
+    lavianga_active: bool | None = None,
 ) -> NodeScoreBreakdown:
     """Compute a clean deterministic Bossing vs. Clearing + Defence/Sustain/Utility score strictly from parsed stats.
 
@@ -708,7 +743,17 @@ def score_node_boss_clear(
         extra_mult_pct = max(0.0, float(parsed_node.defence.get("defend_with_armour_chance_mult_pct", 100.0)) - 100.0)
         defence_score += chance_frac * extra_mult_pct * _DEFENCE_KEY_WEIGHT["defend_with_armour_pct"]
     defence_score += _sum_weighted(parsed_node.conditionals, _CONDITIONAL_KEY_WEIGHT, default_w=0.0)
-    sustain_score = _sum_weighted(parsed_node.sustain, _SUSTAIN_KEY_WEIGHT)
+    sustain_table = _SUSTAIN_KEY_WEIGHT
+    eff_lavianga = w.lavianga_active if lavianga_active is None else bool(lavianga_active)
+    if eff_lavianga and (
+        "attack_cost_eff_used_mflask_8s" in parsed_node.sustain or "mreg_used_mflask_8s" in parsed_node.sustain
+    ):
+        sustain_table = {
+            **_SUSTAIN_KEY_WEIGHT,
+            "attack_cost_eff_used_mflask_8s": 1.25,
+            "mreg_used_mflask_8s": 0.85,
+        }
+    sustain_score = _sum_weighted(parsed_node.sustain, sustain_table)
     sustain_score += _sum_weighted(parsed_node.conditionals, _CONDITIONAL_SUSTAIN_KEY_WEIGHT, default_w=0.0)
     utility_score = _sum_weighted(parsed_node.utility, _UTILITY_KEY_WEIGHT)
     utility_score += _sum_weighted(parsed_node.conditionals, _CONDITIONAL_UTILITY_KEY_WEIGHT, default_w=0.0)

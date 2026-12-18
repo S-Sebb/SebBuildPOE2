@@ -142,6 +142,8 @@ class RespecReport:
     removed_nodes: frozenset[str]
     added_nodes: frozenset[str]
     travel_flips: frozenset[str]
+    asc_removed_nodes: frozenset[str] = frozenset()
+    ws_transfer_nodes: frozenset[str] = frozenset()
 
     @property
     def removed_count(self) -> int:
@@ -152,9 +154,26 @@ class RespecReport:
         return len(self.travel_flips)
 
     @property
+    def asc_removed_count(self) -> int:
+        return len(self.asc_removed_nodes)
+
+    @property
+    def ws_transfer_count(self) -> int:
+        return len(self.ws_transfer_nodes)
+
+    @property
+    def combined_changed_nodes(self) -> frozenset[str]:
+        """Deduplicated union of regular removals, ascendancy removals, travel flips, and WS transfers."""
+        return self.removed_nodes | self.asc_removed_nodes | self.travel_flips | self.ws_transfer_nodes
+
+    @property
+    def combined_changed_nodes_count(self) -> int:
+        return len(self.combined_changed_nodes)
+
+    @property
     def respec_points(self) -> int:
-        """PoE2 respec charge: each removed node = 1, each retained travel-node attribute flip = 1."""
-        return self.removed_count + self.travel_flip_count
+        """PoE2 respec charge: deduplicated count across removals, ascendancy removals, travel flips, and WS transfers."""
+        return self.combined_changed_nodes_count
 
 
 def measure_stage_respec(
@@ -162,11 +181,20 @@ def measure_stage_respec(
     next_nodes: Iterable[str | int],
     prev_travel: Mapping[str | int, str] | None = None,
     next_travel: Mapping[str | int, str] | None = None,
+    *,
+    prev_asc_nodes: Iterable[str | int] | None = None,
+    next_asc_nodes: Iterable[str | int] | None = None,
+    prev_ws1_nodes: Iterable[str | int] | None = None,
+    prev_ws2_nodes: Iterable[str | int] | None = None,
+    next_ws1_nodes: Iterable[str | int] | None = None,
+    next_ws2_nodes: Iterable[str | int] | None = None,
 ) -> RespecReport:
     """Measure node removals + travel-attribute flips on nodes allocated in BOTH stages.
 
     `prev_travel` / `next_travel` map travel (attribute) node IDs to the chosen attribute (`"str"`/`"dex"`/`"int"`).
-    Newly allocated nodes are free; only removals and flips on retained nodes cost respec points.
+    Optional `*_asc_nodes` and `*_ws1_nodes`/`*_ws2_nodes` extend the report to ascendancy removals and retained
+    shared ↔ weapon-set transfers without double-counting any node that changed in multiple ways.
+    Newly allocated nodes are free; only removals, flips, and WS transfers on retained nodes cost respec points.
     """
     prev = {str(n) for n in prev_nodes}
     nxt = {str(n) for n in next_nodes}
@@ -181,7 +209,50 @@ def measure_stage_respec(
         if missing_prev:
             raise ValueError(f"Retained travel nodes missing from prev_travel: {missing_prev}")
     flips = frozenset(n for n in kept if n in pt and n in nt and pt[n] != nt[n])
-    return RespecReport(removed_nodes=frozenset(prev - nxt), added_nodes=frozenset(nxt - prev), travel_flips=flips)
+
+    asc_removed: frozenset[str] = frozenset()
+    if prev_asc_nodes is not None or next_asc_nodes is not None:
+        p_asc = {str(n) for n in (prev_asc_nodes or ())}
+        n_asc = {str(n) for n in (next_asc_nodes or ())}
+        asc_removed = frozenset(p_asc - n_asc)
+
+    ws_transfers: frozenset[str] = frozenset()
+    if (
+        prev_ws1_nodes is not None
+        or prev_ws2_nodes is not None
+        or next_ws1_nodes is not None
+        or next_ws2_nodes is not None
+    ):
+        p_ws1 = {str(n) for n in (prev_ws1_nodes or ())}
+        p_ws2 = {str(n) for n in (prev_ws2_nodes or ())}
+        n_ws1 = {str(n) for n in (next_ws1_nodes or ())}
+        n_ws2 = {str(n) for n in (next_ws2_nodes or ())}
+        p_shared = prev - p_ws2
+        n_shared = nxt - n_ws2
+
+        def _ws_bucket(nid: str, sh: set[str], w1: set[str], w2: set[str]) -> str:
+            if nid in w1:
+                return "ws1"
+            if nid in w2:
+                return "ws2"
+            if nid in sh:
+                return "shared"
+            return "none"
+
+        retained_all = (p_shared | p_ws1 | p_ws2) & (n_shared | n_ws1 | n_ws2)
+        ws_transfers = frozenset(
+            nid
+            for nid in retained_all
+            if _ws_bucket(nid, p_shared, p_ws1, p_ws2) != _ws_bucket(nid, n_shared, n_ws1, n_ws2)
+        )
+
+    return RespecReport(
+        removed_nodes=frozenset(prev - nxt),
+        added_nodes=frozenset(nxt - prev),
+        travel_flips=flips,
+        asc_removed_nodes=asc_removed,
+        ws_transfer_nodes=ws_transfers,
+    )
 
 
 class StageRespecError(ValueError):
@@ -195,9 +266,15 @@ def assert_stage_respec_legal(transition_name: str, report: RespecReport) -> Non
     if limit is None:
         return
     if report.respec_points > limit:
+        extras: list[str] = []
+        if report.asc_removed_count:
+            extras.append(f"{report.asc_removed_count} ascendancy removed")
+        if report.ws_transfer_count:
+            extras.append(f"{report.ws_transfer_count} WS transfers")
+        detail = f" + {' + '.join(extras)}" if extras else ""
         raise StageRespecError(
             f"{key}: {report.respec_points} respec points ({report.removed_count} removed nodes + "
-            f"{report.travel_flip_count} travel flips) exceeds limit {limit}"
+            f"{report.travel_flip_count} travel flips{detail}) exceeds limit {limit}"
         )
 
 

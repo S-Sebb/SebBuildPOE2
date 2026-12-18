@@ -467,6 +467,8 @@ def build_dagger_loadout(
     rune_profile: str = "default",
     mageblood_preset: str = "crit_res",
     use_weapon_set_2: bool | None = None,
+    oh_weapon_base: str | None = None,
+    is_ci: bool = False,
 ) -> list[LiteralItem]:
     """Build a PoE2 1.0 Invoker Dagger loadout enforcing ``core.roll_policy`` and Zero Expedition Boons (``-45%`` Ele Res).
 
@@ -502,7 +504,7 @@ def build_dagger_loadout(
 
     items: list[LiteralItem] = []
 
-    # 1. Dual-Wield Daggers
+    # 1. Dual-Wield Daggers (supports optional asymmetric off-hand base via `oh_weapon_base`)
     w_base, w_pairs, w_specs = _dagger_specs(
         norm_tier,
         weapon_style,
@@ -510,15 +512,17 @@ def build_dagger_loadout(
         use_weapon_set_2=use_weapon_set_2,
         rune_profile=rprof,
     )
-    core_w_base = w_base if w_base in im.BASES else "Honed Dagger"
+    eff_oh_base = oh_weapon_base if oh_weapon_base is not None else w_base
     for wslot, wname, waug in w_pairs:
+        slot_base = w_base if wslot in ("Weapon1", "Weapon2") else eff_oh_base
+        core_w_base = slot_base if slot_base in im.BASES else "Honed Dagger"
         it = build_rare_dagger_item(wslot, wname, core_w_base, "Daggers", w_specs, [waug], tier=norm_tier)
-        if w_base in EXTRA_DAGGER_BASES:
-            eb = EXTRA_DAGGER_BASES[w_base]
+        if slot_base in EXTRA_DAGGER_BASES:
+            eb = EXTRA_DAGGER_BASES[slot_base]
             loc = _recompute_extra_dagger_local(it, eb)
             it = dataclasses.replace(
                 it,
-                base_name=w_base,
+                base_name=slot_base,
                 req_lv=int(eb["req_lv"]),
                 req_dex=int(eb["req_dex"]),
                 req_int=int(eb["req_int"]),
@@ -576,6 +580,11 @@ def build_dagger_loadout(
             ("of Exile", (23.0,)),  # T2 Chaos
         ]
         body_augs = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
+    if is_ci:
+        body_specs = [
+            (("of the Lightning", (38.0 if is_early else 40.0,)) if nm == "of Exile" else (nm, vals))
+            for nm, vals in body_specs
+        ]
     items.append(
         build_rare_dagger_item(
             "BodyArmour1",
@@ -698,6 +707,15 @@ def build_dagger_loadout(
                 ("of Exile", (23.0,)),  # T2 Chaos
             ]
         helm_augs = ["Perfect Iron Rune (EV/ES)"]
+    if is_ci:
+        _helm_ci_map = {
+            "Virile": ("Celestial", (30.0, 24.0)),  # T3 hybrid %ES/Mana
+            "Athlete's": ("Heavenly", (36.0, 30.0)),  # T2 hybrid %ES/Mana
+            "Exarch's": ("Heavenly", (37.0, 31.0)),  # T2 hybrid %ES/Mana (no dead Life)
+            "of Expulsion": ("of the Savant", (29.0,)),  # T3 Int
+            "of Exile": ("of the Virtuoso", (32.0,)),  # T2 Int
+        }
+        helm_specs = [_helm_ci_map.get(nm, (nm, vals)) for nm, vals in helm_specs]
     items.append(
         build_rare_dagger_item(
             "Helm1",
@@ -769,6 +787,20 @@ def build_dagger_loadout(
             if rprof == "sirrius"
             else (["Perfect Body Rune"] if rprof == "life_runes" else ["Rune of Renown"])
         )
+    if is_ci:
+        _gl_ci_map = {
+            "Rotund": ("Nymph's", (28.0, 12.0)),  # T3 flat EV/ES
+            "Virile": ("Sylph's", (56.0 if not is_chase else 59.0, 19.0 if not is_chase else 20.0)),  # T2 flat EV/ES
+        }
+        glove_specs = [_gl_ci_map.get(nm, (nm, vals)) for nm, vals in glove_specs]
+        glove_augs = [
+            (
+                "Greater Iron Rune (EV/ES)"
+                if a == "Greater Body Rune"
+                else ("Perfect Iron Rune (EV/ES)" if a == "Perfect Body Rune" else a)
+            )
+            for a in glove_augs
+        ]
     items.append(
         build_rare_dagger_item(
             "Gloves1",
@@ -823,6 +855,20 @@ def build_dagger_loadout(
             ("of the Lightning", (40.0,)),  # T2 Light
         ]
         boot_augs = ["Perfect Body Rune"] if rprof == "life_runes" else ["Farrul's Rune of the Chase"]
+    if is_ci:
+        _bt_ci_map = {
+            "Rotund": ("Nymph's", (28.0, 12.0)),  # T3 flat EV/ES
+            "Virile": ("Sylph's", (56.0 if not is_chase else 59.0, 19.0 if not is_chase else 20.0)),  # T2 flat EV/ES
+        }
+        boot_specs = [_bt_ci_map.get(nm, (nm, vals)) for nm, vals in boot_specs]
+        boot_augs = [
+            (
+                "Greater Iron Rune (EV/ES)"
+                if a == "Greater Body Rune"
+                else ("Perfect Iron Rune (EV/ES)" if a == "Perfect Body Rune" else a)
+            )
+            for a in boot_augs
+        ]
     items.append(
         build_rare_dagger_item(
             "Boots1",
@@ -842,7 +888,7 @@ def build_dagger_loadout(
             am_p1 = ("Viscountess'", (40.0,))  # T3 Spirit (+13 implicit + 40 = +53 Spirit -> 153 total)
         else:
             am_base, am_name = "Amber Amulet", "Starter Amber Pendant"
-            am_p1 = ("Robust", (92.0,))  # T4 Life
+            am_p1 = ("Baronness'", (35.0,)) if is_ci else ("Robust", (92.0,))  # T4 Spirit (CI) or T4 Life
         am_specs = [
             am_p1,
             ("Dazzling", (66.0,)),  # T3 flat ES
@@ -880,7 +926,11 @@ def build_dagger_loadout(
             am_p1 = ("Countess'", (48.0 if not is_chase else 49.0,))  # T1 Spirit
         else:
             am_base, am_name = "Amber Amulet", ("Mid Vesper Pendant" if is_mid else "Vesper Pendant")
-            am_p1 = ("Virile", (134.0 if is_mid else 138.0,))  # T2 Life
+            am_p1 = (
+                ("Marchioness'", (44.0 if not is_chase else 45.0,))  # T2 Spirit (CI)
+                if is_ci
+                else ("Virile", (134.0 if is_mid else 138.0,))  # T2 Life
+            )
         if is_mid and not eff_solar:
             am_specs = [
                 am_p1,
@@ -1012,11 +1062,22 @@ def build_dagger_loadout(
         if rings == "double_leech":
             r1_specs[3] = ring_mana_suffix(norm_tier, True)
         r2_specs[3] = ring_mana_suffix(norm_tier, rings in ("leech", "double_leech"))
+    r2_base = "Amethyst Ring"
+    if is_ci:
+        _ring_ci_map = {
+            "Robust": ("Glaciated", (14.0, 23.0)),  # T3 flat Cold
+            "Rotund": ("Polar", (18.0 if not is_chase else 19.0, 28.0 if not is_chase else 29.0)),  # T2 flat Cold
+            "of Expulsion": ("of the Kaleidoscope", (10.0,)),  # T3 All Ele Res
+            "of Exile": ("of Variegation", (13.0,)),  # T2 All Ele Res
+        }
+        r1_specs = [_ring_ci_map.get(nm, (nm, vals)) for nm, vals in r1_specs]
+        r2_specs = [_ring_ci_map.get(nm, (nm, vals)) for nm, vals in r2_specs]
+        r2_base = "Prismatic Ring"
     items.append(
         build_rare_dagger_item("Ring1", "Gale Loop", "Prismatic Ring", "Rings", r1_specs, [], quality=0, tier=norm_tier)
     )
     items.append(
-        build_rare_dagger_item("Ring2", "Void Band", "Amethyst Ring", "Rings", r2_specs, [], quality=0, tier=norm_tier)
+        build_rare_dagger_item("Ring2", "Void Band", r2_base, "Rings", r2_specs, [], quality=0, tier=norm_tier)
     )
 
     # 8. Belt: Heavy Belt (Early/Mid/Late) / PoE2 1.0 Mageblood (Chase ONLY, <=40% dup / <=2 charms)
@@ -1033,7 +1094,7 @@ def build_dagger_loadout(
                 "Heavy Belt",
                 "Belts",
                 [
-                    ("Virile", (134.0,)),  # T3 Life
+                    ("Enveloped", (245.0,)) if is_ci else ("Virile", (134.0,)),  # T3 Armour (CI) or T3 Life
                     ("Opalescent", (89.0,)),  # T3 Mana
                     ("of the Goliath", (25.0,)),  # T4 Str
                     ("of Magma", (40.0,)),  # T2 Fire (1 T2)
@@ -1052,7 +1113,7 @@ def build_dagger_loadout(
                 "Heavy Belt",
                 "Belts",
                 [
-                    ("Athlete's", (154.0,)),  # T2 Life
+                    ("Gentian", (98.0,)) if is_ci else ("Athlete's", (154.0,)),  # T2 Mana (CI) or T2 Life
                     ("of the Titan", (33.0,)),  # T2 Str (7 base + 33 = 40 pre-Hinekora!)
                     ("of Magma", (40.0,)),  # T2 Fire
                     ("of Ephij", (43.0,)),  # T1 Light (1 T1)
@@ -1070,7 +1131,7 @@ def build_dagger_loadout(
                 "Heavy Belt",
                 "Belts",
                 [
-                    ("Fecund", (170.0,)),  # T1 Life (1 T1)
+                    ("Chalybeous", (118.0,)) if is_ci else ("Fecund", (170.0,)),  # T1 Mana (CI) or T1 Life (1 T1)
                     ("of the Titan", (33.0,)),  # T2 Str
                     ("of Magma", (40.0,)),  # T2 Fire
                     ("of the Lightning", (40.0,)),  # T2 Light
@@ -1154,6 +1215,7 @@ def aggregate_dagger_loadout(
 
     return {
         "weapon_base": mh.base_name,
+        "oh_weapon_base": oh.base_name,
         "is_dw": agg_core.is_dual_wield,
         "weapon_phys_min": agg_core.weapon_phys_min,
         "weapon_phys_max": agg_core.weapon_phys_max,

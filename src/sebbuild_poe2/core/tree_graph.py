@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 PoE2 1.0.0 Combinatorial Passive Skill Tree Optimizer.
 
@@ -137,7 +136,7 @@ class TreeGraph:
                     q.append(v)
 
         # Coordinates for directional sector seeding
-        r0 = sorted(self.roots, key=int)[0]
+        r0 = min(self.roots, key=int)
         self.rx = float(self.raw_nodes[r0].get("x", 0.0))
         self.ry = float(self.raw_nodes[r0].get("y", 0.0))
 
@@ -506,9 +505,8 @@ class PassiveTreeOptimizer:
     def _is_legal(self, allocated: set[str]) -> bool:
         if self.spent(allocated) > self.budget:
             return False
-        if self.min_js > 0:
-            if sum(1 for x in allocated if x in self.js_set) < self.min_js:
-                return False
+        if self.min_js > 0 and sum(1 for x in allocated if x in self.js_set) < self.min_js:
+            return False
         for m in self.mandatory:
             if m not in allocated:
                 return False

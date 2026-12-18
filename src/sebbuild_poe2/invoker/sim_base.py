@@ -296,6 +296,8 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             d["helm_es_inc"] += float(v)
         elif k == "body_ev_pct":
             d["body_ev_inc"] += float(v)
+        elif k == "evasion_if_hit_enemy_recently":
+            d["ev_hit_recently"] += float(v)
         elif k == "evasion_if_hit_recently":
             d["ev_been_hit_rec"] += float(v)
         elif k == "evasion_if_not_hit_recently":
@@ -358,15 +360,19 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                         d["mana_regen_pct"] -= val
                         d["mreg_not_low_mana"] += val
             elif "if you've used a mana flask in the past 8 seconds" in low:
-                if m := re.search(r"(\d+(?:\.\d+)?)% increased mana (?:recovery|regeneration) rate", low):
+                if "mreg_used_mflask_8s" not in pn.flat_stats and (
+                    m := re.search(r"(\d+(?:\.\d+)?)% increased mana (?:recovery|regeneration) rate", low)
+                ):
                     val = float(m.group(1))
                     d["flask_mana_rec_inc"] = max(0.0, d["flask_mana_rec_inc"] - val)
                     d["mreg_used_mflask_8s"] += val
             elif (
                 "if you've hit an enemy recently" in low or "if you have hit an enemy recently" in low
             ) and "evasion" in low:
-                if "evasion_if_hit_recently" not in pn.flat_stats and (
-                    m := re.search(r"(\d+(?:\.\d+)?)% increased evasion", low)
+                if (
+                    "evasion_if_hit_recently" not in pn.flat_stats
+                    and "evasion_if_hit_enemy_recently" not in pn.flat_stats
+                    and (m := re.search(r"(\d+(?:\.\d+)?)% increased evasion", low))
                 ):
                     val = float(m.group(1))
                     d["evasion_pct"] = max(0.0, d["evasion_pct"] - val)
@@ -526,8 +532,11 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 m := re.search(r"(\d+(?:\.\d+)?)% reduced freeze duration on you", low)
             ):
                 d["freeze_dur_on_you_red"] += float(m.group(1))
-            if "reduced mana regeneration rate while stationary" in low:
-                # Ether Flow: 50% inc while moving + 25% red while stationary -> ~+12.5% net average, not +50% static!
+            if (
+                "reduced mana regeneration rate while stationary" in low
+                and "mana_regen_pct_while_moving" not in pn.flat_stats
+            ):
+                # Ether Flow: only adjust if legacy parser put +50% static.
                 d["mana_regen_pct"] -= 37.5
             if "per 1 item energy shield on equipped boots" in low:
                 d["es_pct"] = max(0.0, d["es_pct"] - 2.0)
@@ -654,6 +663,7 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             if (
                 "mana regeneration rate while stationary" in low
                 and "increased" in low
+                and "mana_regen_pct_while_stationary" not in pn.flat_stats
                 and (m := re.search(r"(\d+(?:\.\d+)?)% increased mana regeneration rate while stationary", low))
             ):
                 # Stationary-only regen does not apply while dashing/moving (credit 50% conservatively)
