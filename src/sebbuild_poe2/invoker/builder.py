@@ -1186,7 +1186,7 @@ def stage_description(
             ee_camp_suf += ". Channel Meditate before combat or between packs for Energy Shield overflow. Taking damage interrupts it"
         if stage == 1:
             return (
-                f"<green>{{Clear (Lv6+ Blade of Night):}} Shroud when ready (Lv1, Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
+                f"<green>{{Clear (Lv6+ Blade of Night):}} Shroud when ready (Lv1, Stealth; resets on non-Shroud kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
                 f"<orange>{{Boss (Lv14+ Shadow Assault):}} Shroud (Lv1){whisp_step} -> Shadow Assault Ambush ({combo_camp}); use 0-Mana Dagger Stab if low on Mana.\n\n"
                 "<rgb(110, 195, 255)>{Early Act 1 Unlock Progression:} Level with Dagger Stab (Lv1-5 fallback) -> switch to Blade of Night for clearing at Lv6 (Tier 3 Uncut Skill Gem) -> add Shadow Assault at Lv14 for bosses. Check vendors for Mana on Kill."
             )
@@ -1206,13 +1206,13 @@ def stage_description(
             asc2_note = f"\n\n<rgb(110, 195, 255)>{{Note:}} Act 2 Ascendancy: {asc_camp_str}." if asc_camp_str else ""
             return (
                 "<rgb(255, 220, 110)>{Quest:} Valley of the Titans -> Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges gained).\n\n"
-                f"<green>{{Clear:}} Shroud when ready (Travel dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}{frz_hint}.\n"
+                f"<green>{{Clear:}} Shroud when ready (Travel dash + Stealth; resets on non-Shroud kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}{frz_hint}.\n"
                 f"<orange>{{Boss:}} Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp}.{asc2_note}"
             )
         if stage == 3:
             return (
                 "<rgb(255, 220, 110)>{Quest:} Servi's Venom Draught -> Draught of Clarity (+25% Mana Regeneration Rate).\n\n"
-                f"<green>{{Clear:}} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
+                f"<green>{{Clear:}} Shroud when ready (dash + Stealth; resets on non-Shroud kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
                 f"<orange>{{Boss:}} Shroud{whisp_step} -> Shadow Assault Ambush -> {combo_camp} while Shroud recharges."
             )
         if stage == 4:
@@ -1225,7 +1225,7 @@ def stage_description(
             asc4_note = f"\n\n<rgb(110, 195, 255)>{{Note:}} Act 4 Ascendancy: {asc_camp_str}." if asc_camp_str else ""
             return (
                 "<rgb(255, 220, 110)>{Quest:} Kaom's Lesson (+30% Global Defences) or Rakiata's Lesson | 3x Karui Tattoos (+5% Ele Res) | Goddess of Justice (+30% Mana Flask).\n\n"
-                f"<green>{{Clear:}} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.{ecl4_clear}\n"
+                f"<green>{{Clear:}} Shroud when ready (dash + Stealth; resets on non-Shroud kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.{ecl4_clear}\n"
                 f"<orange>{{Boss:}} {ecl4_boss}{asc4_note}"
             )
         if stage == 5:
@@ -1252,7 +1252,7 @@ def stage_description(
             else f"Shroud on CD ({shroud_charges_camp}; CD pauses in Stealth){whisp_step} -> Shadow Assault ({combo_camp})."
         )
         return (
-            f"<green>{{Clear:}} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
+            f"<green>{{Clear:}} Shroud when ready (dash + Stealth; resets on non-Shroud kill when out of uses outside Stealth{bon_mom_camp}) -> {clear_skill_camp}{her_suf}{ee_camp_suf}.\n"
             f"<orange>{{Boss:}} {ecl6_boss}\n\n"
             f"<rgb(110, 195, 255)>{{Note:}} Act 6 Ascendancy: {asc6_str}."
         )
@@ -1329,13 +1329,13 @@ def stage_description(
             if "Momentum" in bon_sups_desc
             else ""
         )
-        clear_line = f"<green>{{Clear:}} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth{bon_mom_desc}) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown){clear_extra_str}{her_decl_suffix}.\n"
+        clear_line = f"<green>{{Clear:}} Shroud when ready (Travel dash, resets on non-Shroud kill when out of uses outside Stealth{bon_mom_desc}) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown){clear_extra_str}{her_decl_suffix}.\n"
         if "7621" in asc_set and "Embitter" in bon_sups_desc and herald_name_desc == "Herald of Ice":
             clear_line = (
                 clear_line.rstrip() + " Embitter turns Thunder's extra lightning into cold on Blade of Night.\n"
             )
     else:
-        clear_line = f"<green>{{Clear:}} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Shadow Assault (Ambush from Stealth; normal combo when Shroud is on cooldown){clear_extra_str}{her_decl_suffix}.\n"
+        clear_line = f"<green>{{Clear:}} Shroud when ready (Travel dash, resets on non-Shroud kill when out of uses outside Stealth) -> Shadow Assault (Ambush from Stealth; normal combo when Shroud is on cooldown){clear_extra_str}{her_decl_suffix}.\n"
 
     if stage in (7, 8) and "Blade of Night" in sbar_names:
         clear_line = clear_line.rstrip() + " Finish surviving rares with Shadow Assault.\n"
@@ -2375,6 +2375,14 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "use_solar_amulet": use_sol,
         "weapon_style": w_style,
         "weapon_base": r_opt.get("weapon_base"),
+        "oh_weapon_base": r_opt.get("oh_weapon_base"),
+        "is_ci": bool(
+            r_opt.get("is_ci")
+            or (r_opt.get("defenses") or {}).get("chaos_inoculation")
+            or "56349" in {str(n) for n in (r_opt.get("nodes") or ())}
+            or "56349" in {str(n) for n in (r_opt.get("disconnected_nodes") or ())}
+        ),
+        "ring_polcirkeln": bool(r_opt.get("ring_polcirkeln", False)),
         "gear_suffix_profile": str(r_opt.get("gear_suffix_profile") or "balanced"),
         "rune_profile": str(r_opt.get("rune_profile") or "default"),
         "mageblood_preset": str(r_opt.get("mageblood_preset") or "crit_res"),
@@ -2457,6 +2465,9 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
             weapon_style=kw["weapon_style"],
             use_solar_amulet=kw["use_solar_amulet"],
             weapon_base=kw["weapon_base"],
+            oh_weapon_base=kw.get("oh_weapon_base"),
+            is_ci=bool(kw.get("is_ci", False)),
+            ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
             gear_suffix_profile=kw["gear_suffix_profile"],
             amulet_mode=kw["amulet_mode"],
             rune_profile=kw["rune_profile"],
@@ -2519,6 +2530,9 @@ def audit_stage_budget_from_record(
         use_solar_amulet=kw["use_solar_amulet"],
         amulet_mode=kw["amulet_mode"],
         weapon_base=kw["weapon_base"],
+        oh_weapon_base=kw.get("oh_weapon_base"),
+        is_ci=bool(kw.get("is_ci", False)),
+        ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
         weapon_style=kw["weapon_style"],
         gear_suffix_profile=kw["gear_suffix_profile"],
         rune_profile=kw["rune_profile"],
@@ -2552,6 +2566,8 @@ def audit_stage_budget_from_record(
             ee_support_profile=rec.get("ee_support_profile"),
             ee_quality=int(rec.get("ee_quality", 0)),
             weapon_base=kw["weapon_base"],
+            oh_weapon_base=kw.get("oh_weapon_base"),
+            ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
             weapon_style=kw["weapon_style"],
             extra_spirit_buff=kw["extra_spirit_buff"],
             gear_suffix_profile=kw["gear_suffix_profile"],
@@ -2679,6 +2695,9 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             weapon_style=kw["weapon_style"],
             use_solar_amulet=kw["use_solar_amulet"],
             weapon_base=kw["weapon_base"],
+            oh_weapon_base=kw.get("oh_weapon_base"),
+            is_ci=bool(kw.get("is_ci", False)),
+            ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
             gear_suffix_profile=kw["gear_suffix_profile"],
             amulet_mode=kw["amulet_mode"],
             rune_profile=kw["rune_profile"],
@@ -2887,6 +2906,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             asc_overrides=asc_ovr_k,
             use_solar_amulet=kw["use_solar_amulet"],
             weapon_base=kw["weapon_base"],
+            oh_weapon_base=kw.get("oh_weapon_base"),
+            ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
             extra_spirit_buff=kw["extra_spirit_buff"],
             gear_suffix_profile=kw["gear_suffix_profile"],
             sa_supports_override=kw["sa_supports_override"],

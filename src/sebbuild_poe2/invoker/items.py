@@ -84,6 +84,54 @@ def make_fidelio(*, slot: str = "Helm1") -> LiteralItem:
     )
 
 
+def make_polcirkeln(tier: str = "late", *, slot: str = "Ring2") -> LiteralItem:
+    """PoE2 1.0 ``Polcirkeln`` (``data/poe2db_1.0/Polcirkeln.txt:61-97``, Sapphire Ring) with ``roll_policy`` rolls."""
+    t = tier.strip().lower()
+    cold_res = {"early": 25, "mid": 26, "late": 27, "chase": 28}[t]  # [20..30]
+    inc_cold = {"early": 25, "mid": 26, "late": 27, "chase": 28}[t]  # [20..30]
+    mana = {"early": 50, "mid": 52, "late": 54, "chase": 56}[t]  # [40..60]
+    strength = {"early": 12, "mid": 13, "late": 13, "chase": 14}[t]  # [10..15]
+    errs = rp.validate_unique_rolls(
+        "Polcirkeln",
+        [
+            rp.UniqueRoll("cold_res", float(cold_res), 20.0, 30.0),
+            rp.UniqueRoll("inc_cold_dmg", float(inc_cold), 20.0, 30.0),
+            rp.UniqueRoll("mana", float(mana), 40.0, 60.0),
+            rp.UniqueRoll("strength", float(strength), 10.0, 15.0),
+        ],
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    numeric_lines = [
+        f"{inc_cold}% increased Cold Damage",
+        f"+{mana} to maximum Mana",
+        f"+{strength} to Strength",
+    ]
+    loc: dict[str, float] = {}
+    glob: dict[str, float] = {"cold_res": float(cold_res)}
+    for ln in numeric_lines:
+        im.parse_mod_line(ln, False, False, loc, glob)
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Polcirkeln",
+        base_name="Sapphire Ring",
+        ilvl=12,
+        quality=0,
+        unique_lines=[
+            *numeric_lines,
+            "Enemies Chilled by your Hits can be Shattered as though Frozen",
+        ],
+        computed_local=loc,
+        computed_global=glob,
+        req_lv=12,
+        implicit_lines_override=(f"+{cold_res}% to Cold Resistance",),
+        implicit_effects_override={"cold_res": float(cold_res)},
+        notes="Priority-1 Polcirkeln (Sapphire Ring, Req Lv 12): chilled enemies shatter as though frozen for Herald of Ice.",
+    )
+
+
 _PREDECESSOR_VARIANT_FOR_SACRIFICE: dict[str, str] = {
     "rare_amulet_kamasa_plus2_all_skills": "rare_amulet_vaal_plus1_all_skills",
     "rare_gloves_kopec_plus2_melee": "rare_gloves_vaal_plus1_melee",
@@ -383,6 +431,9 @@ def build_v7_dagger_loadout(
     weapon_base: str | None = None,
     gear_suffix_profile: str = "balanced",
     *,
+    oh_weapon_base: str | None = None,
+    is_ci: bool = False,
+    ring_polcirkeln: bool = False,
     amulet_mode: str | None = None,
     rune_profile: str = "default",
     mageblood_preset: str = "crit_res",
@@ -409,12 +460,16 @@ def build_v7_dagger_loadout(
             ring2_nirvana=False,
             weapon_style=weapon_style,
             weapon_base=weapon_base,
+            oh_weapon_base=oh_weapon_base,
+            is_ci=is_ci,
             gear_suffix_profile=gear_suffix_profile,
             amulet_mode=amulet_mode,
             rune_profile=rune_profile,
             mageblood_preset=mageblood_preset,
             use_weapon_set_2=use_weapon_set_2,
         )
+        if ring_polcirkeln:
+            early_items = [make_polcirkeln("early", slot="Ring2") if it.slot == "Ring2" else it for it in early_items]
         if special_variant:
             return apply_invoker_special_variant_to_loadout(
                 early_items,
@@ -435,6 +490,8 @@ def build_v7_dagger_loadout(
         ring2_nirvana=ring2_nirvana,
         weapon_style=weapon_style,
         weapon_base=weapon_base,
+        oh_weapon_base=oh_weapon_base,
+        is_ci=is_ci,
         gear_suffix_profile=gear_suffix_profile,
         amulet_mode=amulet_mode,
         rune_profile=rune_profile,
@@ -442,6 +499,8 @@ def build_v7_dagger_loadout(
         use_weapon_set_2=use_weapon_set_2,
     )
     if body_mode == "rare_garb" and helm_mode == "rare_tiara":
+        if ring_polcirkeln:
+            items = [make_polcirkeln(t, slot="Ring2") if it.slot == "Ring2" else it for it in items]
         if special_variant:
             return apply_invoker_special_variant_to_loadout(
                 items,
@@ -764,6 +823,8 @@ def build_v7_dagger_loadout(
                 tier="chase",
             )
 
+    if ring_polcirkeln:
+        by_slot["Ring2"] = make_polcirkeln(t, slot="Ring2")
     final_items = [by_slot[it.slot] for it in items]
     if special_variant:
         return apply_invoker_special_variant_to_loadout(

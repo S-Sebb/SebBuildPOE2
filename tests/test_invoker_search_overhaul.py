@@ -3596,11 +3596,14 @@ def test_exported_invoker_clear_survives_freeze_threshold_stress():
                         assert worst["oom_events"] == 0
                         assert 0 < worst["ice_damage"] <= worst["shatter"] <= worst["packs"]
             stress = result["freeze_stress"]
-            for key in ("hp1_threshold2", "hp2_threshold2", "hp3_threshold3"):
+            for key in ("hp1_threshold2", "hp2_threshold2"):
                 assert stress[key]["packs_with_non_rare_shatter"] == 8
                 assert stress[key]["sustained"]
                 missing = {**stress, key: dict(stress[key], packs_with_non_rare_shatter=7)}
                 assert not opt.passes_flashy_herald_gate(dict(result, freeze_stress=missing))
+            # hp3_threshold3 remains populated as a diagnostic (harmonized 2x gate no longer gates Ice on 3x).
+            assert stress["hp3_threshold3"]["packs_with_non_rare_shatter"] == 8
+            assert stress["hp3_threshold3"]["sustained"]
             for key in ("hp2_threshold2", "hp3_threshold3"):
                 assert stress[key]["packs_with_herald_damage"] == 8
                 assert stress[key]["damaging_ice_explosions"] >= 16

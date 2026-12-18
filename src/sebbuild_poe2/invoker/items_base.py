@@ -1186,7 +1186,10 @@ def aggregate_dagger_loadout(
     has_ws1 = any(it.slot in ("Weapon1", "Offhand1") for it in items)
     ws = 1 if has_ws1 else 2
     core_items = [
-        dataclasses.replace(it, base_name="Honed Dagger") if it.base_name in EXTRA_DAGGER_BASES else it for it in items
+        dataclasses.replace(it, base_name="Honed Dagger")
+        if it.base_name in EXTRA_DAGGER_BASES
+        else (dataclasses.replace(it, base_name="Ring") if it.base_name == "Sapphire Ring" else it)
+        for it in items
     ]
     agg_core = im.aggregate_loadout(core_items, weapon_set=ws, lead_me_through_grace=lead_me_through_grace)
 

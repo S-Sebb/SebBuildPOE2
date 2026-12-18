@@ -1,8 +1,8 @@
 <PathOfBuilding2>
   <Build level="98" targetVersion="0_1" className="Monk" ascendClassName="Invoker" mainSocketGroup="1" viewMode="TREE">
-    <PlayerStat stat="TotalDPS" value="7526457" />
-    <PlayerStat stat="CombinedDPS" value="10987035" />
-    <PlayerStat stat="FullDPS" value="7526457" />
+    <PlayerStat stat="TotalDPS" value="7518766" />
+    <PlayerStat stat="CombinedDPS" value="10959323" />
+    <PlayerStat stat="FullDPS" value="7518766" />
     <PlayerStat stat="Life" value="2125" />
     <PlayerStat stat="EnergyShield" value="5016" />
     <PlayerStat stat="Mana" value="1121" />

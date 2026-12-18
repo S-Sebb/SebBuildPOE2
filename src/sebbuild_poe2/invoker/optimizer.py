@@ -146,7 +146,7 @@ CANDIDATE_RUNE_PROFILES: tuple[str, ...] = (
     "saqawal_fenumus",
     "phys_iron",
 )
-CANDIDATE_HERALD_MODES: tuple[str, ...] = ("ice", "thunder", "ash", "none")
+CANDIDATE_HERALD_MODES: tuple[str, ...] = ("ice", "thunder", "ash", "blood", "none")
 CANDIDATE_MAGEBLOOD_PRESETS: tuple[str, ...] = ("crit_res", "speed_res", "crit_speed", "ev_es")
 CANDIDATE_AMULET_ANOINTS: tuple[str, ...] = (
     "Celestial Concoction",
@@ -171,13 +171,17 @@ CANDIDATE_AMULET_ANOINTS: tuple[str, ...] = (
     "Chakra of Thought",
     "Killer Instinct",
     "Echoing Frost",
+    "Distilled Power",
+    "Altered Brain Chemistry",
 )
 
 
+# HIGH-9: Whole-build total budget ceilings (5/6/25 Div per docs/BUILD_PRINCIPLES.md) instead of rigid
+# arbitrary per-slot anoint sub-caps (actual whole-build budget gate still enforces total loadout cost).
 ANOINT_SEARCH_BUDGET_CAP_DIV: dict[str, float | None] = {
-    "early": 0.65,
-    "mid": 0.80,
-    "late": 2.80,
+    "early": 5.0,
+    "mid": 6.0,
+    "late": 25.0,
     "chase": None,
 }
 
@@ -349,19 +353,37 @@ def passes_hard_acceptance(res: dict | None, tier: str) -> bool:
 
 
 def _passes_ice_stress(res: dict, packs: int) -> bool:
-    """Require freeze before lethal damage at equal HP/poise scaling, then replay actual mixed packs."""
+    """Require reliable shatter (or Polcirkeln chill-shatter) and 2x HP/poise pack coverage.
+
+    CRITICAL-2: Harmonized to the same 2x HP ceiling as Ash/Thunder/Blood (no asymmetric
+    3x HP/threshold gate or single-hand min-roll crit without Conflux cliff). `hp3_threshold3`
+    remains recorded in `freeze_stress` for diagnostics. On early/mid/late tiers (Lv75/85/95
+    vs 24x Lv81/82 Rare in 12 swings), `hp2_threshold2` requires `mana_sustained` rather than
+    killing the 24x Rare with the clear skill, matching Ash/Thunder/Blood symmetrically; `chase`
+    (and unset `tier`) enforces full `sustained` (`packs_cleared_frac == 1.0`).
+    """
     profile = res.get("freeze_profile") or {}
-    if (profile.get("ambush") or {}).get("buildup_at_lethal_damage", 0) < 1.0:
+    amb = profile.get("ambush") or {}
+    polcirkeln_ok = bool(res.get("ring_polcirkeln") and amb.get("polcirkeln_chill_ok"))
+    if not polcirkeln_ok and amb.get("buildup_at_lethal_damage", 0) < 1.0:
         return False
-    # Fast map wipes cannot count the second hand if the first killed its target.
-    if packs == 8 and (profile.get("ambush") or {}).get("weak_crit_buildup_at_double_threshold", 0) < 1.0:
-        return False
+    tier_l = str(res.get("tier") or "").strip().lower()
+    require_2x_full_clear = tier_l in ("", "chase")
     stress = res.get("freeze_stress") or {}
-    for key in ("hp1_threshold1", "hp1_threshold2", "hp2_threshold2", "hp3_threshold3"):
+    keys = (
+        ("hp1_threshold1", "hp1_threshold2")
+        if tier_l == "early"
+        else ("hp1_threshold1", "hp1_threshold2", "hp2_threshold2")
+    )
+    for key in keys:
         stats = stress.get(key) or {}
-        if not stats.get("sustained") or stats.get("packs_with_non_rare_shatter") != packs:
+        if key == "hp2_threshold2" and not require_2x_full_clear:
+            ok_sust = bool(stats.get("mana_sustained", stats.get("sustained")))
+        else:
+            ok_sust = bool(stats.get("sustained"))
+        if not ok_sust or stats.get("packs_with_non_rare_shatter") != packs:
             return False
-        if key in ("hp2_threshold2", "hp3_threshold3") and (
+        if key == "hp2_threshold2" and (
             stats.get("packs_with_herald_damage") != packs or stats.get("damaging_ice_explosions", 0) < 2 * packs
         ):
             return False
@@ -369,19 +391,19 @@ def _passes_ice_stress(res: dict, packs: int) -> bool:
 
 
 def passes_flashy_herald_gate(res: dict | None) -> bool:
-    """Require coverage of all eight packs and at least sixteen events across the two layouts.
+    """Require symmetric coverage of all eight packs and >=16 events across the two layouts.
 
-    Ice must shatter normal or magic monsters even at doubled threshold and scale through triple HP/poise.
-
-    Consistent threshold (>=16 over 8 packs: 4 standard + 4 spread) for Herald of Ice, Ash, and Thunder.
-    Only explosions that hit at least one other living enemy are counted for Ice and Ash, and only bolts
-    that strike a living enemy are counted for Thunder. For 1-shot pack wipes (``avg_swings <= 1.05``) that
-    trigger >=16 raw shatters/overkills but leave <16 surviving neighbors on 1x HP, accepts >=16 damaging
-    explosions on the conservative 2x HP / 2x ailment-threshold pack check.
+    CRITICAL-2: Consistent threshold (>=16 over 8 packs: 4 standard + 4 spread) for Herald of Ice,
+    Ash, Thunder, and Blood. On 2x HP, Ash/Thunder/Blood require real Herald damage (not Grasp
+    alone) on mid/late/chase (and unset `tier`), and `packs_cleared_frac == 1.0` on chase (and
+    unset `tier`), matching Ice's harmonized 2x bar symmetrically without making Lv75 early
+    endgame impossible against a 24x Lv81/82 Rare in 12 swings. All four Heralds receive the
+    same 1-shot wipe fallback (``avg_swings <= 1.05``) on 2x HP.
     """
     if res is None:
         return False
     hm = str(res.get("herald_mode") or "none").strip().lower()
+    tier_l = str(res.get("tier") or "").strip().lower()
     sw = float(
         res["clear_avg_swings_per_pack"]
         if res.get("clear_avg_swings_per_pack") is not None
@@ -390,12 +412,20 @@ def passes_flashy_herald_gate(res: dict | None) -> bool:
     # Multiple blasts hitting the same pack cannot substitute for a reliable trigger.
     covered = int(res.get("clear_packs_with_herald_damage", 0)) == 8
     covered_2x = res.get("clear_2x_sustained", False) and int(res.get("clear_2x_packs_with_herald_damage", 0)) == 8
-    if hm in ("ash", "thunder"):
-        # Doubled life can prevent overkill. Require real secondary damage
-        # in both layouts, even if isolated rares need Shadow Assault.
+    if hm in ("ash", "thunder", "blood"):
         fallback = res.get("alternate_clear_2x") or {}
         if not fallback.get("mana_sustained") or fallback.get("packs_with_grasp_or_herald") != 8:
             return False
+        if tier_l != "early":
+            her_packs_2x = int(
+                fallback.get("packs_with_herald_damage", res.get("clear_2x_packs_with_herald_damage", 0))
+            )
+            if her_packs_2x < 8:
+                return False
+        if tier_l in ("", "chase"):
+            cleared_frac_2x = float(fallback.get("packs_cleared_frac", int(fallback.get("packs_cleared", 0)) / 8.0))
+            if cleared_frac_2x < 1.0 - 1e-9:
+                return False
     if hm == "ice":
         if int(res.get("clear_freeze_margin_packs", 0)) < 8 or not _passes_ice_stress(res, 8):
             return False
@@ -417,7 +447,13 @@ def passes_flashy_herald_gate(res: dict | None) -> bool:
             and int(res.get("clear_2x_damaging_ash_explosions", 0)) >= 16
         )
     if hm == "thunder":
-        return covered and int(res.get("clear_thunder_bolts", 0)) >= 16
+        if covered and float(res.get("clear_thunder_bolts", 0)) >= 16.0:
+            return True
+        return sw <= 1.05 and covered_2x and float(res.get("clear_2x_thunder_bolts", 0)) >= 16.0
+    if hm == "blood":
+        if covered and int(res.get("clear_blood_explosions", 0)) >= 16:
+            return True
+        return sw <= 1.05 and covered_2x and int(res.get("clear_2x_damaging_blood_explosions", 0)) >= 16
     return False
 
 
@@ -426,15 +462,59 @@ def passes_endgame_acceptance(res: dict | None, tier: str) -> bool:
     return passes_hard_acceptance(res, tier) and passes_flashy_herald_gate(res)
 
 
+# User preference tiebreak for reliable Herald of Ice when passing the gate; Ash/Thunder/Blood
+# still win when Ice cannot pass or is strictly worse by more than this margin.
+HERALD_ICE_PREFERENCE_BONUS: float = 2.0
+
+
 def _endgame_rank_key(res: dict | None, tier: str) -> tuple[int, int, float]:
-    """Lexicographic rank: hard defense/sustain acceptance > flashy Herald gate > canonical score."""
+    """Lexicographic rank: hard defense/sustain acceptance > flashy Herald gate > canonical score (+Ice pref)."""
     if res is None:
         return (0, 0, -1e18)
-    return (
-        1 if passes_hard_acceptance(res, tier) else 0,
-        1 if passes_flashy_herald_gate(res) else 0,
-        float(res["score"]),
-    )
+    hard_ok = 1 if passes_hard_acceptance(res, tier) else 0
+    herald_ok = 1 if passes_flashy_herald_gate(res) else 0
+    hm = str(res.get("herald_mode") or "none").strip().lower()
+    ice_bonus = HERALD_ICE_PREFERENCE_BONUS if (herald_ok and hm == "ice") else 0.0
+    return (hard_ok, herald_ok, float(res["score"]) + ice_bonus)
+
+
+def select_joint_karui_lesson(
+    nested: dict,
+    *,
+    lessons: Sequence[str] = ("kaom", "rakiata"),
+) -> str:
+    """Pick ONE Act 4 Karui Lesson jointly across Early/Mid/Late/Chase (`Quest_us.txt:720-736, 1064-1068`).
+
+    Kaom's Lesson vs Rakiata's Lesson is a one-time quest blessing (not swappable per tier).
+    Updates `nested[tk]["karui_lesson"]` to the single winning lesson when tiers disagree.
+    """
+    tiers = ("early", "mid", "late", "chase")
+    best_lesson = str(lessons[0])
+    best_key: tuple[int, float] = (-1, -1e18)
+    for kl in lessons:
+        ok_cnt = 0
+        tot_sc = 0.0
+        for tk in tiers:
+            rec = nested.get(tk)
+            if not isinstance(rec, dict):
+                continue
+            ev = _eval_endgame_record_on_tmap(
+                dict(rec, karui_lesson=kl), tk, rec.get("travel_map"), detailed=False, skip_diagnostics=True
+            )
+            if ev is not None:
+                if passes_hard_acceptance(ev, tk):
+                    ok_cnt += 1
+                tot_sc += float(ev["score"])
+            else:
+                tot_sc -= 1000.0
+        key = (ok_cnt, tot_sc)
+        if key > best_key:
+            best_key = key
+            best_lesson = str(kl)
+    for tk in tiers:
+        if isinstance(nested.get(tk), dict):
+            nested[tk]["karui_lesson"] = best_lesson
+    return best_lesson
 
 
 def passes_campaign_flashy_herald_gate(res: dict | None, *, require_herald: bool = False) -> bool:
@@ -453,12 +533,17 @@ def passes_campaign_flashy_herald_gate(res: dict | None, *, require_herald: bool
         return not require_herald and res.get("tough_packs_with_grasp_damage", 0) == 4
     if hm == "ice" and (res.get("tough_freeze_margin_packs", 0) < 4 or not _passes_ice_stress(res, 4)):
         return False
-    if hm in ("ash", "thunder"):
+    if hm in ("ash", "thunder", "blood"):
         doubled = res.get("tough_pack_2x_herald_events") or {}
         if not doubled.get("sustained") or doubled.get("packs_with_grasp_or_herald") != 4:
             return False
     tough_ev = res.get("tough_pack_herald_events") or {}
-    event = {"ice": "damaging_ice_explosions", "ash": "damaging_ash_explosions", "thunder": "thunder_bolts"}.get(hm)
+    event = {
+        "ice": "damaging_ice_explosions",
+        "ash": "damaging_ash_explosions",
+        "thunder": "thunder_bolts",
+        "blood": "damaging_blood_explosions",
+    }.get(hm)
     return bool(event and tough_ev.get(event, 0) >= 8 and tough_ev.get("packs_with_herald_damage", 0) >= 3)
 
 
@@ -496,7 +581,7 @@ def evaluate_campaign_links(stage, rec, nodes, tmap, lesson):
         karui_lesson=lesson,
         use_whispers=rec["has_whispers"],
         use_eclipse=rec["has_eclipse"],
-        clear_skill_mode="blade_of_night",
+        clear_skill_mode=str(rec.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
         campaign_jewel_mod=campaign_jewel_stat(rec),
         enforce_sustain=False,
         **kw,
@@ -521,10 +606,19 @@ def replay_campaign_clear(stage, rec, nodes, tmap, lesson):
     return None
 
 
-def _invoker_node_heuristic(nid: str) -> float:
+@functools.lru_cache(maxsize=65536)
+def _invoker_node_heuristic(
+    nid: str,
+    *,
+    weights: ta.ScoreWeights | None = None,
+    lavianga_active: bool = True,
+) -> float:
     """Deterministic Bossing + Clearing + Defence/Sustain node valuation via ``core.tree_audit.score_node_boss_clear``."""
     sid = str(nid)
-    bd = _NODE_SCORES.get(sid)
+    if weights is None and not lavianga_active:
+        bd = _NODE_SCORES.get(sid)
+    else:
+        bd = None
     if bd is not None:
         base = bd.total_score
     else:
@@ -532,7 +626,10 @@ def _invoker_node_heuristic(nid: str) -> float:
         if raw is None:
             return 0.0
         pn = tp.parse_single_node(sid, raw, tp.INVOKER_DAGGER_PROFILE)
-        base = ta.score_node_boss_clear(pn, tp.INVOKER_DAGGER_PROFILE).total_score
+        eff_w = weights if weights is not None else ta.ENDGAME_ABOVE_FLOOR_WEIGHTS
+        base = ta.score_node_boss_clear(
+            pn, tp.INVOKER_DAGGER_PROFILE, weights=eff_w, lavianga_active=lavianga_active
+        ).total_score
     st = v7sim.V7_NODE_STATS.get(sid)
     if st:
         base += 80.0 * float(st.get("shade_limit", 0.0)) + 6.0 * float(st.get("max_darkness", 0.0))
@@ -561,22 +658,46 @@ def exclusive_branch(alloc_with_start: Iterable[str], target: str, protected: It
     return prog.exclusive_branch(alloc_with_start, target, v10.START_ID, v10.ADJ, protected=protected)
 
 
-def build_candidate_pool(*, max_hops: int = 24, top_n: int | None = None) -> list[str]:
-    """Rank all reachable Invoker passive notables/keystones/sockets using ``core.tree_audit.score_node_boss_clear``."""
-    cands: list[tuple[float, int, str]] = []
+def build_candidate_pool(*, max_hops: int = 32, top_n: int | None = None, lavianga_active: bool = True) -> list[str]:
+    """Rank reachable Invoker passive notables/keystones/sockets using ``core.tree_audit.score_node_boss_clear``.
+
+    HIGH-4 & HIGH-11: Uses union of DPS-focused (`ENDGAME_ABOVE_FLOOR_WEIGHTS`) and
+    defense-focused (`ENDGAME_BELOW_FLOOR_WEIGHTS`) rankings when `top_n` is set so
+    neither high-DPS nor high-EHP/sustain nodes get pruned by a single proxy.
+    """
+    dps_cands: list[tuple[float, int, str]] = []
+    def_cands: list[tuple[float, int, str]] = []
     for nid, dist in v10.MONK_GRAPH.root_dist.items():
         if nid == v10.START_ID or dist > max_hops:
             continue
         node = v10.EFF_NODES.get(nid, {})
         if node.get("isJewelSocket"):
-            cands.append((120.0 / max(1, dist), int(nid), nid))
+            entry = (120.0 / max(1, dist), int(nid), nid)
+            dps_cands.append(entry)
+            def_cands.append(entry)
             continue
         if node.get("isNotable") or node.get("isKeystone"):
-            sc = _invoker_node_heuristic(nid)
-            if sc > 0.0:
-                cands.append((sc / (1.0 + 0.12 * dist), int(nid), nid))
-    cands.sort(key=lambda x: (-round(x[0], 9), x[1]))
-    pool = [nid for _, _, nid in (cands if top_n is None else cands[:top_n])]
+            sc_dps = _invoker_node_heuristic(
+                nid, weights=ta.ENDGAME_ABOVE_FLOOR_WEIGHTS, lavianga_active=lavianga_active
+            )
+            sc_def = _invoker_node_heuristic(
+                nid, weights=ta.ENDGAME_BELOW_FLOOR_WEIGHTS, lavianga_active=lavianga_active
+            )
+            if sc_dps > 0.0:
+                dps_cands.append((sc_dps / (1.0 + 0.12 * dist), int(nid), nid))
+            if sc_def > 0.0:
+                def_cands.append((sc_def / (1.0 + 0.12 * dist), int(nid), nid))
+    dps_cands.sort(key=lambda x: (-round(x[0], 9), x[1]))
+    def_cands.sort(key=lambda x: (-round(x[0], 9), x[1]))
+    if top_n is None:
+        return list(dict.fromkeys(nid for _, _, nid in dps_cands))
+    seen: set[str] = set()
+    pool: list[str] = []
+    for bucket in (dps_cands[:top_n], def_cands[: max(top_n // 2, 1)]):
+        for _, _, nid in bucket:
+            if nid not in seen:
+                seen.add(nid)
+                pool.append(nid)
     return pool
 
 
@@ -633,16 +754,17 @@ def build_nested_campaign(early_nodes: Sequence[str]) -> dict[str, list[str]]:
             return 0.0 if stage == "1" else camp_1mod_socket_val
         if nid in v10.ATTR_NODES:
             return -100.0
-        base = _invoker_node_heuristic(nid)
+        base = _invoker_node_heuristic(nid, weights=ta.CAMPAIGN_SCORE_WEIGHTS, lavianga_active=False)
         if stage in ("1", "2", "3") and v10.EFF_NODES.get(nid, {}).get("isNotable"):
             st = v7sim.get_invoker_node_stats(nid)
+            # HIGH-4: Acts 1-3 strongly prioritize DPS & attack speed over ES (matching campaign sim objective).
             return (
                 base
-                + 1.5 * st.get("attack_speed", 0.0)
-                + 0.35 * (st.get("inc_attack", 0.0) + st.get("inc_melee", 0.0) + st.get("inc_ele", 0.0))
-                + 0.60 * st.get("es_pct", 0.0)
-                + 0.50 * st.get("life_pct", 0.0)
-                + 1.2 * (st.get("str", 0.0) + st.get("dex", 0.0) + st.get("int", 0.0))
+                + 1.8 * st.get("attack_speed", 0.0)
+                + 0.70 * (st.get("inc_attack", 0.0) + st.get("inc_melee", 0.0) + st.get("inc_ele", 0.0))
+                + 0.12 * st.get("es_pct", 0.0)
+                + 0.15 * st.get("life_pct", 0.0)
+                + 1.0 * (st.get("str", 0.0) + st.get("dex", 0.0) + st.get("int", 0.0))
             )
         return base
 
@@ -990,7 +1112,7 @@ def compete_ascendancy_and_ee_profiles(
             if anoints is not None
             else (("Patient Barrier",) if t == "early" else ("Celestial Concoction",))
         )
-        kar_opts: tuple[str, ...] = tuple(karui_lessons) if karui_lessons is not None else ("kaom",)
+        kar_opts: tuple[str, ...] = tuple(karui_lessons) if karui_lessons is not None else ("kaom", "rakiata")
         for asc_spec in cand_ascs:
             ee_list = cand_ee if asc_spec["use_ee"] else (None,)
             if not asc_spec["use_grace"]:
@@ -1734,9 +1856,10 @@ def optimize_invoker_jewels(
             }
 
     if passes_hard_acceptance(base_res, t) and not req_disc:
+        je_b = base_res["jewel_eval"]
+        base_in_budget = eff_max_jw_div is None or float(je_b["total_price_div"]) <= float(eff_max_jw_div) + 1e-9
         base_rank = (1, 1 if passes_flashy_herald_gate(base_res) else 0, float(baseline_score))
-        if best_out is None or base_rank > best_out["_rank"]:
-            je_b = base_res["jewel_eval"]
+        if best_out is None or (base_in_budget and base_rank > best_out["_rank"]):
             best_out = {
                 "_rank": base_rank,
                 "tier": t,
@@ -2354,7 +2477,7 @@ def _grow_arch_seed_tree(
     Select initial sockets by distance, then score growth using the chosen architecture.
     """
     budget = v7sim.STAGE_BUDGETS[tier]
-    pool = build_candidate_pool(max_hops=24, top_n=140)
+    pool = build_candidate_pool(max_hops=32, top_n=220)
     es_nots = [
         n
         for n, st in v7sim.V7_NODE_STATS.items()
@@ -2530,7 +2653,7 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
 
     # 1. Triple-Ele sweep (with independent Amulet & Spirit presets!)
     for am_mode in amulet_opts:
-        sp_presets = _default_spirit_presets_for(tier, bool(ao["use_grace"]), am_mode)[:3]
+        sp_presets = _default_spirit_presets_for(tier, bool(ao["use_grace"]), am_mode)[:6]
         for sp_p in sp_presets:
             for spk in ele_sups:
                 for ee_pk in ee_list:
@@ -2625,10 +2748,10 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
                     ),
                 )
             )
-        for am_mode in amulet_opts[:1]:
+        for am_mode in amulet_opts[:2]:
             sp_p = _default_spirit_presets_for(tier, bool(ao["use_grace"]), am_mode)[0]
             for s_slug, s_tup in phys_sups:
-                for ee_pk in ee_list[:2]:
+                for ee_pk in ee_list[:4]:
                     cfg = {
                         "tier": tier,
                         "asc_key": asc_spec["key"],
@@ -3336,7 +3459,7 @@ def _reoptimize_finalist_sa_supports_and_suffixes(
     jewel_loadout,
     disconnected_nodes: Sequence[str] = (),
     travel_map: dict[str, str] | None = None,
-    allow_concentrated_area: bool = False,
+    allow_concentrated_area: bool | None = None,
 ) -> tuple[dict, dict | None, dict]:
     """Co-optimize Shadow Assault supports & gear suffix profile on a finalist's EXACT tree/jewels/travel_map.
 
@@ -3349,6 +3472,8 @@ def _reoptimize_finalist_sa_supports_and_suffixes(
     builds preserve full AoE coverage instead of auto-adopting ``Concentrated Area`` (50% less Area ≈ 0.707x radius).
     """
     t = tier.strip().lower()
+    if allow_concentrated_area is None:
+        allow_concentrated_area = str(cfg.get("clear_skill_mode") or "").strip().lower() == "blade_of_night"
     w_style = str(cfg.get("weapon_style", "triple_ele"))
     cur_sups_raw = cfg.get("sa_supports_override")
     if not cur_sups_raw:
@@ -3475,7 +3600,7 @@ def _reoptimize_finalist_sa_supports_and_suffixes(
 
     fast_ranked.sort(key=lambda x: x[0], reverse=True)
     verify_pairs: list[tuple[str, list[str], str]] = list(must_verify_pairs)
-    for _, lbl, sups, gp in fast_ranked[:16]:
+    for _, lbl, sups, gp in fast_ranked[:20]:
         mk = (frozenset(sups), gp)
         if mk not in seen_mv:
             seen_mv.add(mk)
@@ -3611,7 +3736,7 @@ def _worker_opt_tree_pack(task: dict) -> dict | None:
     force_max_sockets: int | None = task.get("force_max_sockets")
     force_min_sockets: int | None = task.get("force_min_sockets")
     bud = v7sim.STAGE_BUDGETS[tier]
-    pool = build_candidate_pool(max_hops=24, top_n=180)
+    pool = build_candidate_pool(max_hops=32, top_n=260)
     es_nots = [
         n
         for n, st in v7sim.V7_NODE_STATS.items()
@@ -4003,7 +4128,7 @@ def optimize_campaign_stages(
             s_i,
             sa_supports=sups,
             bon_supports=bon_sups,
-            clear_skill_mode="blade_of_night",
+            clear_skill_mode=str(gear_cfg.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
             herald_mode=gear_cfg["herald_mode"],
             use_wind_dancer=gear_cfg["use_wind_dancer"],
             use_ghost_dance=gear_cfg["use_ghost_dance"],
@@ -4106,6 +4231,7 @@ def optimize_campaign_stages(
             "use_whispers": s_i >= 2,
             "use_eclipse": s_i >= 5,
             "use_shroud_second_wind2": s_i >= 4,
+            "clear_skill_mode": "blade_of_night",
         }
 
     def _spirit_bar_candidates(s_i: int) -> list[dict]:
@@ -4227,7 +4353,11 @@ def optimize_campaign_stages(
         }
         options: set[frozenset[str]] = set()
         for retain in retain_weights:
-            values = {n: _invoker_node_heuristic(n) + retain * (n in preferred) for n in parent}
+            values = {
+                n: _invoker_node_heuristic(n, weights=ta.CAMPAIGN_SCORE_WEIGHTS, lavianga_active=False)
+                + retain * (n in preferred)
+                for n in parent
+            }
             candidates = toh.ranked_subtrees(
                 v10.START_ID,
                 parent,  # type: ignore[arg-type]
@@ -4241,13 +4371,21 @@ def optimize_campaign_stages(
             options.update(candidates.candidates)
         return [set(nodes) for nodes in options if not any(audit_attribute_node_bloat(nodes))]
 
+    _ext_cache: dict[tuple[frozenset[str], frozenset[str], tuple[int, ...]], bool] = {}
+
     def _can_extend_forward(domain: set[str], req_nodes: set[str], future_budgets: Sequence[int]) -> bool:
         """Check whether ``req_nodes`` admits a strictly nested, bloat-free completion across ``future_budgets``."""
         if not future_budgets:
             return True
+        ck_e = (frozenset(domain), frozenset(req_nodes), tuple(future_budgets))
+        cached = _ext_cache.get(ck_e)
+        if cached is not None:
+            return cached
         b0, *rest = future_budgets
         cands = _bloat_free_subtrees(domain, b0, required=req_nodes, limit=2 if rest else 1, retain_weights=(0.0,))
-        return any(_can_extend_forward(domain, c, rest) for c in cands)
+        ok = any(_can_extend_forward(domain, c, rest) for c in cands)
+        _ext_cache[ck_e] = ok
+        return ok
 
     def _can_peel_backward(cur_nodes: set[str], earlier_budgets: Sequence[int]) -> bool:
         """Check whether ``cur_nodes`` admits a strictly nested, bloat-free peeling down to Act 1."""
@@ -4347,7 +4485,7 @@ def optimize_campaign_stages(
                 asc_nodes=_asc_nodes,
                 sa_supports=sups_use,
                 bon_supports=bon_sups_use if bon_sups_use is not None else _cur_bon_sups,
-                clear_skill_mode="blade_of_night",
+                clear_skill_mode=str(gc_use.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
                 karui_lesson=karui_lesson,  # type: ignore[arg-type]
                 campaign_jewel_mod=(jmod_use[3], jmod_use[4]),
                 dagger_base=gc_use["dagger_base"],
@@ -4571,6 +4709,7 @@ def optimize_campaign_stages(
                 gc["use_whispers"],
                 gc["use_eclipse"],
                 gc.get("use_shroud_second_wind2"),
+                str(gc.get("clear_skill_mode") or "blade_of_night"),
                 tuple(sups_c),
                 jm_c[3],
                 jm_c[4],
@@ -4591,7 +4730,7 @@ def optimize_campaign_stages(
                 asc_nodes=asc_c,
                 sa_supports=sups_c,
                 bon_supports=eff_bon,
-                clear_skill_mode="blade_of_night",
+                clear_skill_mode=str(gc.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
                 karui_lesson=karui_lesson,  # type: ignore[arg-type]
                 campaign_jewel_mod=(jm_c[3], jm_c[4]),
                 dagger_base=gc["dagger_base"],
@@ -4745,6 +4884,30 @@ def optimize_campaign_stages(
                 if best_eval is None or rk_new > rk_old:
                     best_eval = r_c
                     best_gcfg = gc_try
+
+            # CRITICAL-1: Allow Shadow Assault (Req Lv 14, Shadow_Assault.txt:14) to compete in Acts 2-6
+            # against the winning Blade of Night spirit/gear preset (fast 4-herald check).
+            if s_i >= 2 and c_pass == 1 and best_eval is not None:
+                for hm_sa in ("ice", "ash", "thunder", "none"):
+                    gc_sa = {**best_gcfg, "clear_skill_mode": "shadow_assault", "herald_mode": hm_sa}
+                    r_sa = _eval_camp(gc_sa, cur_sups, best_jmod, settled_nodes, cur_asc, cur_bon_sups)
+                    if r_sa is None or r_sa.get("_zero_flip_fail") or not r_sa["sustain_ok"]:
+                        continue
+                    rk_sa = (
+                        1 if r_sa.get("steady_no_flask_sustain_ok") else 0,
+                        1 if passes_campaign_flashy_herald_gate(r_sa, require_herald=(s_i >= 3)) else 0,
+                        round(float(r_sa["score"]), 6),
+                        0,
+                    )
+                    rk_cur = (
+                        1 if best_eval.get("steady_no_flask_sustain_ok") else 0,
+                        1 if passes_campaign_flashy_herald_gate(best_eval, require_herald=(s_i >= 3)) else 0,
+                        round(float(best_eval["score"]), 6),
+                        0,
+                    )
+                    if rk_sa > rk_cur:
+                        best_eval = r_sa
+                        best_gcfg = gc_sa
 
             # 5c. Stage-legal SA supports x 1-mod campaign jewels
             for cand_sups in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i]:
@@ -4901,7 +5064,7 @@ def optimize_campaign_stages(
                                 asc_nodes=cur_asc,
                                 sa_supports=cur_sups,
                                 bon_supports=cur_bon_sups,
-                                clear_skill_mode="blade_of_night",
+                                clear_skill_mode=str(best_gcfg.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
                                 karui_lesson=karui_lesson,  # type: ignore[arg-type]
                                 campaign_jewel_mod=(best_jmod[3], best_jmod[4]),
                                 dagger_base=best_gcfg["dagger_base"],
@@ -4971,7 +5134,7 @@ def optimize_campaign_stages(
                             asc_nodes=trial_asc,
                             sa_supports=cur_sups,
                             bon_supports=cur_bon_sups,
-                            clear_skill_mode="blade_of_night",
+                            clear_skill_mode=str(best_gcfg.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
                             karui_lesson=karui_lesson,  # type: ignore[arg-type]
                             campaign_jewel_mod=(best_jmod[3], best_jmod[4]),
                             dagger_base=best_gcfg["dagger_base"],
@@ -5415,7 +5578,7 @@ def optimize_campaign_stages(
             asc_nodes=sm.get("asc_nodes"),
             sa_supports=sups_override if sups_override is not None else sm.get("sa_supports"),
             bon_supports=bon_sups_override if bon_sups_override is not None else sm.get("bon_supports"),
-            clear_skill_mode="blade_of_night",
+            clear_skill_mode=str(sm.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
             travel_map=tmap_i,
             karui_lesson=karui_lesson,  # type: ignore[arg-type]
             campaign_jewel_mod=(str(jm_stat[0]), float(jm_stat[1])) if jm_stat else ("es_pct", 15.0),
@@ -6062,7 +6225,7 @@ def extract_legacy_campaign_choices_from_xml(xml_path: Path) -> dict[str, dict]:
     asc_all_ids = {
         str(nid)
         for nid, nd in v10.TREE["nodes"].items()
-        if nd.get("ascendancyName") == "Invoker" and str(nid).isdigit()
+        if (nd.get("ascendancyId") == "Monk2" or nd.get("ascendancyName") == "Invoker") and str(nid).isdigit()
     }
 
     out: dict[str, dict] = {}
@@ -6291,7 +6454,7 @@ def _grow_sim_guided_seed_tree(tier: str) -> tuple[str, list[str], list[dict]]:
     budget = v7sim.STAGE_BUDGETS[tier]
     vk = "v8_ele_early" if tier == "early" else "v8_ele_honed"
     sup = DEFAULT_SUP_BY_TIER[tier]
-    pool = build_candidate_pool(max_hops=22, top_n=120)
+    pool = build_candidate_pool(max_hops=28, top_n=180, lavianga_active=False)
     es_nots = [
         n
         for n, st in v7sim.V7_NODE_STATS.items()
@@ -6595,6 +6758,9 @@ def evaluate_stage_special_variants_evidence(
         use_hinekora=(kw["amulet_mode"] == "hinekora"),
         use_solar_amulet=(kw["amulet_mode"] == "solar"),
         weapon_base=kw["weapon_base"],
+        oh_weapon_base=kw.get("oh_weapon_base"),
+        is_ci=bool(kw.get("is_ci", False)),
+        ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
         weapon_style=w_style,
         gear_suffix_profile=kw["gear_suffix_profile"],
         rune_profile=r_prof,
@@ -8576,6 +8742,8 @@ def _eval_endgame_record_on_tmap(
         ee_support_profile=rec.get("ee_support_profile"),
         ee_quality=int(rec.get("ee_quality", 0)),
         weapon_base=kw["weapon_base"],
+        oh_weapon_base=kw.get("oh_weapon_base"),
+        ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
         weapon_style=kw["weapon_style"],
         extra_spirit_buff=kw["extra_spirit_buff"],
         gear_suffix_profile=kw["gear_suffix_profile"],
@@ -8985,6 +9153,8 @@ def _refine_mid_for_whole_build_budget(
                 ee_support_profile=_jw_ee,
                 ee_quality=int(cand_base.get("ee_quality", 0)),
                 weapon_base=kw["weapon_base"],
+                oh_weapon_base=kw.get("oh_weapon_base"),
+                ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
                 weapon_style=kw["weapon_style"],
                 extra_spirit_buff=kw["extra_spirit_buff"],
                 gear_suffix_profile=kw["gear_suffix_profile"],
@@ -9032,7 +9202,7 @@ def _refine_mid_for_whole_build_budget(
 
     # 2. Search budget-legal Mid combinations (runes x Lavianga x cheap anoints x 4/5-sup SA x suffix profile)
     all_mid_nodes = set(cand_base["nodes"]) | set(cand_base.get("disconnected_nodes") or ())
-    anoint_opts = _cheap_anoint_candidates("mid", all_mid_nodes, max_div=0.60)
+    anoint_opts = _cheap_anoint_candidates("mid", all_mid_nodes, max_div=ANOINT_SEARCH_BUDGET_CAP_DIV["mid"] or 6.0)
     if cand_base.get("amulet_anoint") and cand_base["amulet_anoint"] not in anoint_opts:
         an_c, _ = inv_budget.verified_anoint_cost_div(cand_base["amulet_anoint"])
         if an_c is not None and an_c <= 1.25:
@@ -9164,7 +9334,7 @@ def _refine_mid_for_whole_build_budget(
         ]
         for an in anoint_opts:
             for gp in gp_opts:
-                for sups in top_sups_stage2[:4]:
+                for sups in top_sups_stage2[:8]:
                     trial = copy.deepcopy(best_rec)
                     trial["amulet_anoint"] = an
                     trial["gear_suffix_profile"] = gp
@@ -9241,7 +9411,10 @@ def _refine_mid_for_whole_build_budget(
                         if nb not in rem_t
                         and nb != v10.START_ID
                         and nb not in v10.JEWEL_NODES
-                        and not v10.RAW_NODES.get(nb, {}).get("ascendancyName")
+                        and not (
+                            v10.RAW_NODES.get(nb, {}).get("ascendancyId")
+                            or v10.RAW_NODES.get(nb, {}).get("ascendancyName")
+                        )
                         and not v10.RAW_NODES.get(nb, {}).get("isKeystone")
                     ),
                     key=lambda n: (-_invoker_node_heuristic(n), int(n)),
@@ -9250,7 +9423,7 @@ def _refine_mid_for_whole_build_budget(
                     continue
                 new_m_nodes = sorted(rem_t | {adj_cands[0]}, key=int)
                 new_m_jws = [j for j in (best_rec.get("jewel_loadout") or ()) if str(j.get("socket_nid")) != drop_s]
-                for an_5 in anoint_opts[:4]:
+                for an_5 in anoint_opts[:8]:
                     for sups5 in sup5_mid:
                         for ucap5 in (17, 18):
                             trial = copy.deepcopy(best_rec)
@@ -9413,7 +9586,13 @@ def _refine_early_for_whole_build_budget(
                 if nb in cur_set or nb in seen or nb == v10.START_ID:
                     continue
                 nd = v10.RAW_NODES.get(nb)
-                if not nd or nd.get("ascendancyName") or nd.get("isKeystone") or nd.get("isJewelSocket"):
+                if (
+                    not nd
+                    or nd.get("ascendancyId")
+                    or nd.get("ascendancyName")
+                    or nd.get("isKeystone")
+                    or nd.get("isJewelSocket")
+                ):
                     continue
                 st_txt = " ".join(str(x) for x in nd.get("stats", ()))
                 if "Energy Shield" not in st_txt and "Evasion" not in st_txt:
@@ -9629,7 +9808,7 @@ def _refine_early_for_whole_build_budget(
                         if arch_best_sc > -1e8:
                             top_arch_e.append((arch_best_sc, ak_e, aov_e, am_e, buff_e, hm_e))
         top_arch_e.sort(key=lambda x: -x[0])
-        for _, ak_e, aov_e, am_e, buff_e, hm_e in top_arch_e[:2]:
+        for _, ak_e, aov_e, am_e, buff_e, hm_e in top_arch_e[:4]:
             for sups_e in sup_combos:
                 trial = copy.deepcopy(best_rec)
                 trial["ascendancy_key"] = ak_e
@@ -9802,6 +9981,8 @@ def _refine_late_for_whole_build_budget(
                 ee_support_profile=_jw_ee,
                 ee_quality=int(cand_base.get("ee_quality", 0)),
                 weapon_base=kw["weapon_base"],
+                oh_weapon_base=kw.get("oh_weapon_base"),
+                ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
                 weapon_style=kw["weapon_style"],
                 extra_spirit_buff=kw["extra_spirit_buff"],
                 gear_suffix_profile=kw["gear_suffix_profile"],
@@ -10281,6 +10462,8 @@ def _polish_chase_winner(
                 ee_support_profile=cur.get("ee_support_profile"),
                 ee_quality=int(cur.get("ee_quality", 0)),
                 weapon_base=kw["weapon_base"],
+                oh_weapon_base=kw.get("oh_weapon_base"),
+                ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
                 weapon_style=kw["weapon_style"],
                 extra_spirit_buff=kw["extra_spirit_buff"],
                 gear_suffix_profile=kw["gear_suffix_profile"],
@@ -12514,6 +12697,10 @@ def optimize_full_v10_pack(
         incumbent_nested=inc_nested,
         max_workers=workers,
     )
+    # `Quest_us.txt:720-736, 1064-1068`: Kaom's vs Rakiata's Lesson is a one-time Act 4 quest choice.
+    _tier_lessons = {str(new_nested[tk].get("karui_lesson") or "kaom") for tk in ("early", "mid", "late", "chase")}
+    if len(_tier_lessons) > 1:
+        select_joint_karui_lesson(new_nested)
     for tk in ("early", "mid", "late", "chase"):
         rec_fin = new_nested[tk]
         r_sync = _eval_endgame_record_on_tmap(rec_fin, tk, travel_map=rec_fin.get("travel_map"))
