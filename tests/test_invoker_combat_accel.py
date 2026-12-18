@@ -92,6 +92,10 @@ def test_invoker_cpp_bit_exact_all_10_stages_and_variants(monkeypatch: pytest.Mo
 
     # Exercise herald modes, clear modes, weapon style, and extra spirit buff on early tier
     base_early = copy.deepcopy(doc["early"])
+    base_early["extra_spirit_buff"] = "none"
+    base_early["use_wind_dancer"] = False
+    base_early["clarity_tier"] = 0
+    base_early["precision_tier"] = 0
     for patch in (
         {"clear_skill_mode": "shadow_assault", "herald_mode": "ash"},
         {"clear_skill_mode": "shadow_assault", "herald_mode": "thunder"},
@@ -102,10 +106,10 @@ def test_invoker_cpp_bit_exact_all_10_stages_and_variants(monkeypatch: pytest.Mo
         rec = copy.deepcopy(base_early)
         rec.update(patch)
         _set_all_flags(monkeypatch, False)
-        r_py = inv_opt._eval_endgame_record_on_tmap(rec, "early", tmaps[7], detailed=True, skip_diagnostics=True)
+        r_py = inv_opt._eval_endgame_record_on_tmap(rec, "early", None, detailed=True, skip_diagnostics=True)
         _set_all_flags(monkeypatch, True)
         b0, p0 = counts["boss"], counts["pack"]
-        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, "early", tmaps[7], detailed=True, skip_diagnostics=True)
+        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, "early", None, detailed=True, skip_diagnostics=True)
         assert counts["boss"] > b0 and counts["pack"] > p0
         assert r_py is not None and r_cpp is not None
         _assert_bit_exact(r_py, r_cpp, f"variant({patch})")

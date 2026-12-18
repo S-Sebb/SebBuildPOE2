@@ -912,6 +912,8 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
         rune_profile=kw["rune_profile"],
         mageblood_preset=kw["mageblood_preset"],
         herald_mode=kw["herald_mode"],
+        clear_skill_mode=kw["clear_skill_mode"],
+        bon_supports_override=kw["bon_supports_override"],
         use_wind_dancer=kw["use_wind_dancer"],
         use_ghost_dance=kw["use_ghost_dance"],
         clarity_tier=kw["clarity_tier"],
@@ -922,7 +924,9 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
         utility_supports=kw["utility_supports"],
         ee_support_profile=r_obj.get("ee_support_profile"),
         ee_quality=int(r_obj.get("ee_quality", 20)),
+        use_lavianga=kw["use_lavianga"],
         utility_gem_lv_cap=kw["utility_gem_lv_cap"],
+        travel_map=r_obj.get("travel_map"),
         top_per_socket=2,
         top_joint_full_verify=2,
     )
@@ -1726,6 +1730,12 @@ def test_invoker_results_json_matches_fresh_post_jewel_eval():
             clear_skill_mode=kw["clear_skill_mode"],
             bon_supports_override=kw["bon_supports_override"],
             bon_quality=kw["bon_quality"],
+            use_blink=bool(kw.get("use_blink", False)),
+            blink_level=kw.get("blink_level"),
+            blink_quality=int(kw.get("blink_quality", 20)),
+            use_blasphemy_curse=bool(kw.get("use_blasphemy_curse", False)),
+            blasphemy_curse=kw.get("blasphemy_curse"),
+            blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
         )
         assert fresh is not None, f"{tier_k} fresh eval failed hard acceptance!"
         assert saved["score"] == pytest.approx(fresh["score"], abs=1e-6)

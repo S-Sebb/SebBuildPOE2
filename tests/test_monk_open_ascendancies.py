@@ -41,6 +41,9 @@ def _chayula_base_rec(tier: str = "late", *, dominion: bool = True, despair: boo
     rec["use_wind_dancer"] = False
     rec["extra_spirit_buff"] = "none"
     rec["use_cloak"] = False
+    rec["use_blink"] = False
+    rec["use_blasphemy_curse"] = False
+    rec["blasphemy_curse"] = None
     rec["use_despair"] = despair
     if dominion:
         rec["amulet_anoint"] = "Dominion"
@@ -64,6 +67,9 @@ def _martial_base_rec(tier: str = "late", *, preset: str = "fists_triple_extra_o
     rec["use_wind_dancer"] = False
     rec["extra_spirit_buff"] = "none"
     rec["use_cloak"] = False
+    rec["use_blink"] = False
+    rec["use_blasphemy_curse"] = False
+    rec["blasphemy_curse"] = None
     rec["clarity_tier"] = 0
     rec["precision_tier"] = 0
     rec["use_her_decl"] = False
@@ -89,8 +95,20 @@ def test_unbound_avatar_unlocked_and_chase_asc_opts_non_empty() -> None:
         assert opt.passes_endgame_ascendancy_policy(unb_rec) is False
         assert opt.get_monk_ascendancies() == opt.EE_NO_UNBOUND_ASCENDANCIES
 
-    # Actually evaluate Unbound Avatar on saved Chase Invoker (replacing EE).
+    # Actually evaluate Unbound Avatar on saved Chase Invoker (comparing explicitly against EE baseline).
     base = _load_saved_tier("chase")
+    base["asc_overrides"] = {
+        "use_blizzard": False,
+        "use_thunder": True,
+        "use_unbound": False,
+        "use_sunder": True,
+        "use_ee": True,
+        "use_grace": True,
+        "use_protect": False,
+        "use_meditate": False,
+    }
+    base.pop("asc_nodes", None)
+    base["ee_support_profile"] = "ee_focus_cc2_eff_5link"
     unb = copy.deepcopy(base)
     unb["asc_overrides"] = {
         "use_blizzard": False,
@@ -319,7 +337,9 @@ def test_cowards_legacy_and_execute_iii_and_ci_vs_hybrid_despair() -> None:
 def test_jagged_edge_zero_without_impale_and_rune_of_renown() -> None:
     base = _load_saved_tier("late")
     base["use_jagged_edge"] = True
-    base["herald_mode"] = "none"  # Free 30 Spirit for Jagged Edge
+    base["herald_mode"] = "none"  # Free Spirit for Jagged Edge
+    base["use_blasphemy_curse"] = False
+    base["blasphemy_curse"] = None
     r_je = opt._eval_endgame_record_on_tmap(base, "late", base.get("travel_map"), detailed=True, skip_diagnostics=True)
     assert r_je is not None
     assert r_je["monk_open_diag"]["jagged_edge_shards"] == 0
@@ -653,9 +673,9 @@ def test_campaign_unbound_connector_stays_fixed_and_no_disconnected_generated() 
 
 def test_apply_ascendancy_to_record_clears_stale_nodes() -> None:
     """Item #3: stale asc_nodes never win over changed asc_overrides."""
-    base = _load_saved_tier("late")
+    base = _load_saved_tier("mid")
     assert "52448" in set(base["asc_nodes"])  # Stale EE node
-    r_ee = opt._eval_endgame_record_on_tmap(base, "late", base.get("travel_map"), detailed=True, skip_diagnostics=True)
+    r_ee = opt._eval_endgame_record_on_tmap(base, "mid", base.get("travel_map"), detailed=True, skip_diagnostics=True)
     assert r_ee is not None
 
     unb_spec = next(a for a in opt.ENUMERATED_ASCENDANCIES if a["key"] == "asc_blizzard_grace_sunder_unbound")
@@ -952,9 +972,9 @@ def test_kept_herald_gate_enforced_while_heralds_remain_optional() -> None:
             assert opt.passes_endgame_acceptance(r_none, tk) is True
 
     # Herald of Chayula is checked independently when another Herald (Ice) is also equipped.
-    late_saved = _load_saved_tier("late")
+    chase_saved = _load_saved_tier("chase")
     r_ice = opt._eval_endgame_record_on_tmap(
-        late_saved, "late", late_saved.get("travel_map"), detailed=True, skip_diagnostics=True
+        chase_saved, "chase", chase_saved.get("travel_map"), detailed=True, skip_diagnostics=True
     )
     assert r_ice is not None and opt.passes_flashy_herald_gate(r_ice) is True
     r_both_fail_hoc = copy.deepcopy(r_ice)

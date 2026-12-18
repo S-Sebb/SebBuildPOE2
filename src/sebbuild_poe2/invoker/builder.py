@@ -83,6 +83,11 @@ _INVOKER_ACTIVE_SKILLS = (
     "Cloak of Darkness",
     "Elemental Conflux",
     "Attrition",
+    "Blink",
+    "Blasphemy",
+    "Elemental Weakness",
+    "Despair",
+    "Jagged Edge",
 )
 GEM_ATTR_PROFILE: dict[str, tuple[int, str, str, str]] = {
     name: gm.get_gem_meta(name, meta=_ALL_GEM_META).attr_profile for name in _INVOKER_ACTIVE_SKILLS
@@ -873,7 +878,7 @@ def stage_skill_bar(
             (
                 "Shadow Assault",
                 sa3,
-                f"<orange>{{MAIN SKILL (3 Supports):}} {' + '.join(sa3)} — pairs with multi-element Act 3 Daggers. Use Blade of Night for packs.",
+                f"<orange>{{MAIN SKILL (3 Supports):}} {' + '.join(sa3)} — pairs with multi-element Act 3 Daggers.",
             ),
             (
                 "Shroud",
@@ -1119,8 +1124,10 @@ def stage_skill_bar(
     wb_plural = _format_weapon_pair(wb_raw, oh_wb_raw, with_traits=True)
     clarity_lbl = "Clarity II" if clarity_tier_v == 2 else ("Clarity I" if clarity_tier_v == 1 else "")
     n_sa_sups = len(sa_sups)
+    pack_hint = " Use Blade of Night for packs." if bon_mode_v == "blade_of_night" else ""
+    sa_role_lbl = "BOSS SKILL" if bon_mode_v == "blade_of_night" else "MAIN SKILL"
     if stage == 7:
-        sa_note = f"<orange>{{BOSS SKILL ({n_sa_sups} Supports):}} {style_lbl} {wb_plural} + {', '.join(sa_sups)}. Use Blade of Night for packs."
+        sa_note = f"<orange>{{{sa_role_lbl} ({n_sa_sups} Supports):}} {style_lbl} {wb_plural} + {', '.join(sa_sups)}.{pack_hint}"
     elif stage == 8:
         mid_tags = [f"{style_lbl} {wb_plural}"]
         if inev_on:
@@ -1131,9 +1138,7 @@ def stage_skill_bar(
             mid_tags.append("Unbound Avatar")
         if "52448" in res_asc:
             mid_tags.append("Elemental Expression")
-        sa_note = (
-            f"<orange>{{BOSS SKILL ({n_sa_sups} Supports):}} {' + '.join(mid_tags)}. Use Blade of Night for packs."
-        )
+        sa_note = f"<orange>{{{sa_role_lbl} ({n_sa_sups} Supports):}} {' + '.join(mid_tags)}.{pack_hint}"
     elif stage == 9:
         if "Efficiency II" in sa_sups or "Efficiency I" in sa_sups:
             sustain_pair = (
@@ -1533,6 +1538,14 @@ def stage_description(
             f"<orange>{{Boss:}} {boss_rot}\n\n"
             f"<rgb(110, 195, 255)>{{Note:}} Lv85 Mid Endgame (Early -> Mid: {changes}). Ascendancy: {asc_list_str}; equip {mid_flask_str} + {anoint_lbl} + {amulet_lbl} + Rune of Renown.{wd_cap_note}"
         )
+    util_parts_desc: list[str] = []
+    if bool((res_stage or {}).get("use_blink")):
+        util_parts_desc.append("Blink (mobility teleport replacing Dodge Roll)")
+    if bool((res_stage or {}).get("use_blasphemy_curse")):
+        _bc_desc = str((res_stage or {}).get("blasphemy_curse") or "despair").strip().lower()
+        _bc_lbl_desc = "Elemental Weakness" if _bc_desc == "elemental_weakness" else "Despair"
+        util_parts_desc.append(f"Blasphemy ({_bc_lbl_desc} passive curse aura)")
+    util_line_desc = f"<rgb(180, 120, 255)>{{Utility:}} {' + '.join(util_parts_desc)}.\n\n" if util_parts_desc else ""
     if stage == 9:
         late_uses_eff = any(s in ("Efficiency II", "Efficiency I") for s in sa_sups_desc)
         late_chakra_part = (
@@ -1547,6 +1560,7 @@ def stage_description(
             f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
             f"{clear_line}"
             f"<orange>{{Boss:}} {boss_rot}\n\n"
+            f"{util_line_desc}"
             f"<rgb(110, 195, 255)>{{Note:}} {late_note}"
         )
     chase_wb, chase_oh_wb = _resolve_weapon_bases(res_stage, default="Honed Dagger")
@@ -1562,6 +1576,7 @@ def stage_description(
         f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
         f"{clear_line}"
         f"<orange>{{Boss:}} {boss_rot}\n\n"
+        f"{util_line_desc}"
         f"<rgb(110, 195, 255)>{{Note:}} Lv98 Chase Endgame (Late -> Chase: {changes}). Ascendancy: {asc_list_str}. {chase_rig_note}{wd_cap_note} Prioritize defense jewels before pure DPS jewels."
     )
 
