@@ -16,7 +16,7 @@ from sebbuild_poe2.invoker import builder, items_base, optimizer, sim
 from sebbuild_poe2.invoker import sim_base as graph
 
 TIERS = ("early", "mid", "late", "chase")
-ICE_SELECTION_TRIALS = 300
+ICE_SELECTION_TRIALS = 100
 _ACTIVE_POOL: ContextVar[ProcessPoolExecutor | None] = ContextVar("_ACTIVE_POOL", default=None)
 
 
@@ -71,13 +71,40 @@ def _proposals(current, required, pool, *, limit):
     return result.count, sorted(valid)
 
 
+_HEAVY_REPLAY_KEYS: frozenset[str] = frozenset(
+    {
+        "clearing",
+        "offense",
+        "bossing",
+        "sustain",
+        "defenses",
+        "conditional_uptimes",
+        "rotation_summary",
+        "freeze_profile",
+        "freeze_stress",
+        "alternate_clear_2x",
+        "jewel_eval",
+        "monk_open_diag",
+        "notables",
+        "attrs",
+        "spirit",
+        "res",
+    }
+)
+
+
+def _slim_rec(row: dict) -> dict:
+    """Drop large diagnostic/output sub-dicts before pickling a record to worker processes."""
+    return {k: v for k, v in row.items() if k not in _HEAVY_REPLAY_KEYS}
+
+
 def _replay(job):
     stage, rec, nodes, tmap, lesson = job
     if stage < 7:
         result = optimizer.replay_campaign_clear(stage, rec, nodes, tmap, lesson)
         return result["score"] if result else None
     tier = TIERS[stage - 7]
-    result = optimizer._eval_endgame_record_on_tmap(rec, tier, tmap, detailed=True)
+    result = optimizer._eval_endgame_record_on_tmap(rec, tier, tmap, detailed=True, skip_diagnostics=True)
     if not optimizer.passes_endgame_acceptance(result, tier):
         return None
     return float(result["score"])
@@ -245,7 +272,9 @@ def search_stage(
         jobs.append((stage, record, nodes, planned[stage], lesson))
     if workers > 1 and len(jobs) > 8:
         with _pool_ctx(workers) as executor:
-            scores = list(executor.map(_replay, jobs, chunksize=4))
+            scores = list(
+                executor.map(_replay, [(st, _slim_rec(r), n, tm, ls) for st, r, n, tm, ls in jobs], chunksize=16)
+            )
     else:
         scores = list(map(_replay, jobs))
     passing = [(s, set(job[2]) == current, job[2]) for s, job in zip(scores, jobs) if s is not None]
@@ -301,6 +330,18 @@ def search_freeze_loadouts(pack: dict, tier: str, *, workers: int = 4) -> dict:
     if tier != "early" and "Crescent Dagger" not in bases:
         bases.append("Crescent Dagger")
     jobs = []
+    if stage >= 9:
+        screened_ascs = optimizer.prescreen_polish_ascendancies(
+            row,
+            tier,
+            optimizer.get_monk_ascendancies(include_all_monk=True),
+            optimizer._make_cached_polish_eval(tier, skip_diagnostics=True),
+            top_overall=6,
+            top_per_class=2,
+            try_open_options=True,
+        )
+    else:
+        screened_ascs = optimizer.get_monk_ascendancies(include_all_monk=True)
     for base in bases:
         for style in ("phys", "triple_ele"):
             seed = dict(row, weapon_base=base, weapon_style=style, herald_mode="ice", utility_supports=utility)
@@ -322,7 +363,7 @@ def search_freeze_loadouts(pack: dict, tier: str, *, workers: int = 4) -> dict:
                         if support not in row["supports_list"] or "Ice Bite II" in row["supports_list"]:
                             continue
                         sa = ["Ice Bite II" if x == support else x for x in row["supports_list"]]
-                        for asc in optimizer.get_monk_ascendancies(include_all_monk=True):
+                        for asc in screened_ascs:
                             trial = dict(
                                 seed,
                                 bon_supports=links,
@@ -339,7 +380,7 @@ def search_freeze_loadouts(pack: dict, tier: str, *, workers: int = 4) -> dict:
         jobs.append((tier, dict(row), maps[stage]))
     if workers > 1:
         with _pool_ctx(workers) as executor:
-            scores = list(executor.map(_screen_links, jobs, chunksize=6))
+            scores = list(executor.map(_screen_links, [(t, _slim_rec(tr), tm) for t, tr, tm in jobs], chunksize=24))
     else:
         scores = list(map(_screen_links, jobs))
     passing = [(score, job[1]) for job, score in zip(jobs, scores) if score is not None]
@@ -359,7 +400,7 @@ def search_freeze_loadouts(pack: dict, tier: str, *, workers: int = 4) -> dict:
             continue
         seen.add(key)
         for rune in dict.fromkeys((row["rune_profile"], *optimizer.CANDIDATE_RUNE_PROFILES)):
-            for asc in optimizer.get_monk_ascendancies(include_all_monk=True):
+            for asc in screened_ascs:
                 if stage <= 8 and set(asc["asc_nodes"]) != set(row["asc_nodes"]):
                     continue
                 trial = dict(
@@ -381,11 +422,12 @@ def search_freeze_loadouts(pack: dict, tier: str, *, workers: int = 4) -> dict:
         if any(planned[i] != maps[i] for i in maps if i != stage):
             return
         finalists += 1
-        result = optimizer._eval_endgame_record_on_tmap(trial, tier, planned[stage])
+        result = optimizer._eval_endgame_record_on_tmap(trial, tier, planned[stage], skip_diagnostics=True)
         if not optimizer.passes_endgame_acceptance(result, tier):
             return
         if best is not None and result["score"] <= best["score"]:
             return
+        result = optimizer._eval_endgame_record_on_tmap(trial, tier, planned[stage])
         optimizer._sync_endgame_record_metrics(trial, result, tier, travel_map=planned[stage])
         audit = builder.audit_stage_budget_from_record(tier, trial, travel_map=planned[stage], res_stage=result)
         if audit["passes_whole_build_budget_gate"]:
@@ -1079,7 +1121,11 @@ def refine_boss_links(pack: dict, *, workers: int = 4) -> None:
         # Batch all 4 tiers into one dispatch to eliminate cross-tier barrier stalls;
         # each tier still validates and commits strictly in order against ``maps``.
         flat_jobs = [job for _, _, jobs in tier_jobs for job in jobs]
-        flat_scores = list(executor.map(_replay, flat_jobs, chunksize=8) if executor else map(_replay, flat_jobs))
+        flat_scores = (
+            list(executor.map(_replay, [(st, _slim_rec(r), n, tm, ls) for st, r, n, tm, ls in flat_jobs], chunksize=24))
+            if executor
+            else map(_replay, flat_jobs)
+        )
         offset = 0
         for stage, tier, jobs in tier_jobs:
             scores = flat_scores[offset : offset + len(jobs)]
@@ -1143,7 +1189,9 @@ def refine_anoints(pack: dict, *, workers: int = 4) -> None:
         )
     if workers > 1:
         with _pool_ctx(workers) as executor:
-            scores = list(executor.map(_replay, jobs, chunksize=4))
+            scores = list(
+                executor.map(_replay, [(st, _slim_rec(r), n, tm, ls) for st, r, n, tm, ls in jobs], chunksize=16)
+            )
     else:
         scores = list(map(_replay, jobs))
     for stage, tier in enumerate(TIERS, 7):
@@ -1175,7 +1223,7 @@ def refine_anoints(pack: dict, *, workers: int = 4) -> None:
 
 def _eval_asc_trial(job):
     tier, trial, tmap = job
-    result = optimizer._eval_endgame_record_on_tmap(trial, tier, tmap)
+    result = optimizer._eval_endgame_record_on_tmap(trial, tier, tmap, skip_diagnostics=True)
     if not optimizer.passes_endgame_acceptance(result, tier):
         return None
     audit = builder.audit_stage_budget_from_record(tier, trial, travel_map=tmap, res_stage=result)
@@ -1191,7 +1239,15 @@ def refine_ascendancies(pack: dict, *, workers: int = 1) -> None:
         for stage, tier in enumerate(TIERS, 7):
             row = pack[tier]
             options = [row]
-            for asc in optimizer.get_monk_ascendancies(include_all_monk=True):
+            for asc in optimizer.prescreen_polish_ascendancies(
+                row,
+                tier,
+                optimizer.get_monk_ascendancies(include_all_monk=True),
+                optimizer._make_cached_polish_eval(tier, skip_diagnostics=True),
+                top_overall=12,
+                top_per_class=4,
+                try_open_options=True,
+            ):
                 if len(asc["asc_nodes"]) != len(row["asc_nodes"]) or set(asc["asc_nodes"]) == set(row["asc_nodes"]):
                     continue
                 options.append(
@@ -1207,7 +1263,7 @@ def refine_ascendancies(pack: dict, *, workers: int = 1) -> None:
             for trial in options:
                 try:
                     planned = builder.plan_10stage_travel_maps_for_results({**pack, tier: trial})
-                except ValueError:
+                except (AssertionError, ValueError, RuntimeError):
                     continue
                 if planned != maps:
                     continue
@@ -1252,7 +1308,9 @@ def refine_ascendancies(pack: dict, *, workers: int = 1) -> None:
 
 def _ice_probe(job):
     record, tm, trials = job
-    result = optimizer._eval_endgame_record_on_tmap(record, "chase", tm, ambush_trials=trials)
+    result = optimizer._eval_endgame_record_on_tmap(
+        record, "chase", tm, ambush_trials=trials, skip_diagnostics=(trials == 0)
+    )
     if not optimizer.passes_endgame_acceptance(result, "chase"):
         return None
     profile = result["freeze_profile"]
@@ -1375,7 +1433,7 @@ def refine_ice_reliability(pack: dict, *, workers: int = 4) -> None:
 def _run_tier_freeze_branch_recover(pack: dict, tier: str, *, workers: int, limit: int) -> dict:
     evidence = pack["search_evidence"].setdefault(tier, {})
     evidence["freeze_loadouts"] = search_freeze_loadouts(pack, tier, workers=workers)
-    evidence["branch_search"] = search_branches(pack, tier, workers=workers, width=limit)
+    evidence["branch_search"] = search_branches(pack, tier, workers=workers, width=limit, max_hops=6)
     evidence["clear_recovery"] = recover_clear(pack, tier, workers=workers)
     return evidence
 
@@ -1401,7 +1459,7 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
         # cannot crowd out exchanges that work with the original travel map.
         for stage in range(10, 6, -1):
             key = TIERS[stage - 7]
-            nodes, evidence = search_stage(pack, stage, workers=workers, limit=limit)
+            nodes, evidence = search_stage(pack, stage, workers=workers, limit=min(4, limit))
             rec = pack[key]
             rec["jewel_base_nodes"] = nodes
             rec["nodes"] = sorted(set(nodes) | set(rec["disconnected_nodes"]), key=int)
@@ -1703,7 +1761,7 @@ def refine_campaign_progression(pack: dict, *, workers: int = 4) -> None:
     """Recenter the search when a link or gear change unlocks an earlier branch."""
     evidence = pack["search_evidence"]
     rounds = []
-    for _ in range(7):
+    for _ in range(1):
         ascendancies = refine_campaign_ascendancies(pack, workers=workers)
         extensions = refine_exit_branches(pack, workers=workers, extend=True)
         branches = refine_exit_branches(pack, workers=workers)
@@ -1733,7 +1791,7 @@ def _retune_campaign_links(pack: dict, *, workers: int) -> list[dict]:
     """A leech suffix can release passive points spent on mana efficiency."""
     history = []
     stages = tuple(range(1, 7))
-    for _ in range(5):
+    for _ in range(2):
         search_joint_campaign_links(pack, workers=workers, stages=stages)
         for timing_only in (False, True):
             routes, evidence = search_progression(
@@ -1742,8 +1800,8 @@ def _retune_campaign_links(pack: dict, *, workers: int) -> list[dict]:
                 active_stages=tuple(range(1, 6 if timing_only else 7)),
                 max_changes=2 if timing_only else 1,
                 campaign_timing_only=timing_only,
-                recombinations=600 if not history else 0,
-                start_limit=30 if not history else 0,
+                recombinations=0,
+                start_limit=0,
             )
             changed = []
             for stage in range(1, 7):
@@ -1977,8 +2035,9 @@ def search_progression(
     # can require a weaker choice in a previous stage.
     for stage in range(7, 0, -1):
         layers[stage - 1] = [a for a in layers[stage - 1] if any(fits(stage, a, b) for b in layers[stage])]
+    slim_rows = [row if stage <= 6 else _slim_rec(row) for stage, row in enumerate(rows, 1)]
     jobs = []
-    for stage, (row, layer) in enumerate(zip(rows, layers), 1):
+    for stage, (row, layer) in enumerate(zip(slim_rows, layers), 1):
         for nodes in layer:
             ids = sorted(nodes, key=int)
             rec = (
@@ -1994,7 +2053,7 @@ def search_progression(
     pending = {key: job for key, job in zip(keys, jobs) if key not in cache}
     if workers > 1 and pending:
         with _pool_ctx(workers) as executor:
-            cache.update(zip(pending, executor.map(_replay, pending.values(), chunksize=6)))
+            cache.update(zip(pending, executor.map(_replay, pending.values(), chunksize=24)))
     else:
         cache.update(zip(pending, map(_replay, pending.values())))
     results = [cache[key] for key in keys]
@@ -2022,14 +2081,14 @@ def search_progression(
         for stage, nodes in trees.recombine_exchanges(
             passed, scores, masks, valid, per_stage=recombinations, seed=recombination_seed
         ):
-            row = rows[stage - 1]
+            row = slim_rows[stage - 1]
             ids = sorted(nodes, key=int)
             if stage >= 7:
                 row = dict(row, jewel_base_nodes=ids, nodes=sorted(nodes | set(row["disconnected_nodes"]), key=int))
             extras.append((stage, row, ids, maps[stage], pack["early"]["karui_lesson"]))
         if workers > 1:
             with _pool_ctx(workers) as executor:
-                results = list(executor.map(_replay, extras, chunksize=5))
+                results = list(executor.map(_replay, extras, chunksize=24))
         else:
             results = list(map(_replay, extras))
         for job, score in zip(extras, results, strict=True):
@@ -2076,8 +2135,8 @@ def polish_progression(pack: dict, *, workers: int = 4, travel_maps: dict[int, d
             workers=workers,
             _cache=cache,
             travel_maps=travel_maps,
-            recombinations=1400 if not history else 0,
-            start_limit=160 if not history else 0,
+            recombinations=0,
+            start_limit=0,
         )
         changes = []
         for i, nodes in enumerate(chosen, 1):
@@ -2094,7 +2153,7 @@ def polish_progression(pack: dict, *, workers: int = 4, travel_maps: dict[int, d
                     {"stage": i, "added": sorted(set(nodes) - set(old)), "removed": sorted(set(old) - set(nodes))}
                 )
         history.append({**evidence, "changes": changes})
-        if not changes:
+        if not changes or len(history) >= 2:
             break
     pack["search_evidence"]["joint_progression"] = history
 

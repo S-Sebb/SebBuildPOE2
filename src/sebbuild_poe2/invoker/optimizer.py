@@ -10052,6 +10052,24 @@ def _select_diverse_phase_c_candidates(tier: str, pass_rows: list[dict], *, limi
     # 1. Top 5 overall by score
     for r in pass_rows[:5]:
         _add(r)
+    # 1b. Best per Monk ascendancy class (guarantee fair Invoker / Chayula / Martial Artist representation)
+    seen_cls: set[str] = set()
+    for r in pass_rows:
+        cfg = r.get("cfg") or {}
+        cls_k = str(
+            cfg.get("ascendancy") or v7sim.infer_ascendancy_from_nodes(cfg.get("asc_nodes"), cfg.get("asc_overrides"))
+        )
+        if cls_k not in seen_cls:
+            seen_cls.add(cls_k)
+            _add(r)
+    # 1c. Best Boss DPS and Clear DPS rows for Late/Chase DamageOptimumRef accuracy
+    if tier in ("late", "chase"):
+        from sebbuild_poe2.invoker.fun_comfort_select import extract_boss_dps, extract_clear_dps
+
+        for r in sorted(pass_rows, key=lambda x: extract_boss_dps(x.get("res")), reverse=True)[:2]:
+            _add(r)
+        for r in sorted(pass_rows, key=lambda x: extract_clear_dps(x.get("res")), reverse=True)[:2]:
+            _add(r)
     # 2. Best per distinct (asc_key, amulet_mode)
     seen_aa: set[tuple[str, str]] = set()
     for r in pass_rows:
@@ -11373,7 +11391,9 @@ def _refine_late_for_whole_build_budget(
                     best_score = sc_b
                     best_rec, best_res, best_aud = trial_b, r_b, aud_b
         if best_res is not None:
-            _base_dps_l = float(best_res.get("sustained_boss_dps", 0))
+            from sebbuild_poe2.invoker.fun_comfort_select import extract_boss_dps
+
+            _base_dps_l = extract_boss_dps(best_res)
             _blink_opts_l: list[dict[str, object]] = [
                 {"use_blink": True},
                 {"use_blink": True, "use_wind_dancer": False, "use_her_decl": False},
@@ -11386,7 +11406,7 @@ def _refine_late_for_whole_build_budget(
                 r_bl = _late_eval(tr_bl)
                 if r_bl is None or not passes_endgame_acceptance(r_bl, "late"):
                     continue
-                if _base_dps_l > 0 and float(r_bl.get("sustained_boss_dps", 0)) < 0.75 * _base_dps_l:
+                if _base_dps_l > 0 and extract_boss_dps(r_bl) < 0.75 * _base_dps_l:
                     continue
                 sc_bl = _endgame_rank_key(r_bl, "late")[2]
                 if sc_bl >= best_score - 1e-6:
@@ -11884,8 +11904,10 @@ def _polish_chase_winner(
                 if rk_b > cur_rk:
                     cur_rk = rk_b
                     cur = tr_b
+            from sebbuild_poe2.invoker.fun_comfort_select import extract_boss_dps
+
             _rt_cur_c = _chase_eval(cur)
-            _base_dps_c = float(_rt_cur_c.get("sustained_boss_dps", 0)) if _rt_cur_c is not None else 0.0
+            _base_dps_c = extract_boss_dps(_rt_cur_c)
             for _bp in (
                 {"use_blink": True},
                 {"use_blink": True, "use_wind_dancer": False, "use_her_decl": False},
@@ -11897,7 +11919,7 @@ def _polish_chase_winner(
                 rt_bl = _chase_eval(tr_bl)
                 if rt_bl is None:
                     continue
-                if _base_dps_c > 0 and float(rt_bl.get("sustained_boss_dps", 0)) < 0.75 * _base_dps_c:
+                if _base_dps_c > 0 and extract_boss_dps(rt_bl) < 0.75 * _base_dps_c:
                     continue
                 _rk3_bl = _endgame_rank_key(rt_bl, "chase")
                 rk_bl = (1 if (_rk3_bl[0] and _rk3_bl[1]) else 0, _rk3_bl[2])
@@ -12268,7 +12290,12 @@ def refine_pack_for_whole_build_budgets(
     out["campaign_nodes"] = {str(k): [str(x) for x in v] for k, v in camp_res_re["campaign_nodes"].items()}
     out["campaign_jewels"] = {str(k): list(v) for k, v in camp_res_re["campaign_jewels"].items()}
     out["campaign_stage_meta"] = dict(camp_res_re["campaign_stage_meta"])
-    out["campaign_evidence"] = camp_res_re["campaign_evidence"]
+    camp_ev_re = dict(camp_res_re["campaign_evidence"])
+    for act_i in range(1, 7):
+        ak = f"act_{act_i}"
+        if ak not in camp_ev_re and ak in se:
+            camp_ev_re[ak] = copy.deepcopy(se[ak])
+    out["campaign_evidence"] = camp_ev_re
     out["campaign_evidence"]["_campaign_incumbent_comparison"] = inc_camp_cmp
     for ck, cv in camp_res_re["campaign_evidence"].items():
         se[ck] = cv
@@ -12299,21 +12326,26 @@ def refine_pack_for_whole_build_budgets(
             late_out_rows = list(ex.map(_worker_refine_late_cand, late_tasks))
     else:
         late_out_rows = [_worker_refine_late_cand(lc) for lc in late_tasks]
+    late_refined_pool: list[dict] = []
     for row_l in late_out_rows:
         if row_l is None:
             continue
         sc_l, l_ref, l_prem = row_l
+        late_refined_pool.append(l_ref)
         if best_late_pair is None or sc_l > best_late_pair[0]:
             best_late_pair = (sc_l, l_ref, l_prem)
     if best_late_pair is not None:
         _, late_refined, late_prem = best_late_pair
     else:
         late_refined, late_prem = _refine_late_for_whole_build_budget(out["late"], geom=g)
+        late_refined_pool.append(late_refined)
     out["late"] = late_refined
 
     # 4. Polish Chase across primary + diverse finalists + incumbent (with fixed 5-socket jewel search & sa_lv up to 40!)
+    chase_pool_all: list[dict] = [copy.deepcopy(out["chase"]), *(copy.deepcopy(c) for c in pools["chase"])]
     if pools["chase"] or candidate_pools is not None or incumbent_nested is not None:
         out["chase"] = _polish_chase_winner(out["chase"], geom=g, extra_candidates=pools["chase"])
+        chase_pool_all.append(copy.deepcopy(out["chase"]))
 
     prem_by_tier: dict[str, list[dict]] = {"early": early_prem, "mid": mid_prem, "late": late_prem, "chase": []}
     for tk in ("early", "mid", "late"):
@@ -12322,7 +12354,46 @@ def refine_pack_for_whole_build_budgets(
 
     from sebbuild_poe2.invoker.passive_search import refine_trees
 
-    refine_trees(out, workers=n_ref_w)
+    _t_rt = time.time()
+    refine_trees(out, workers=n_ref_w, limit=8)
+    print(
+        f"PROGRESS 3.5/4 refine_trees done ({time.time() - _t_rt:.1f}s); running Late/Chase fun_comfort...", flush=True
+    )
+
+    # 4b. Two-phase Late/Chase fun & comfort selection (Acts 1-6, Early, Mid remain strictly damage-first).
+    # Runs after `refine_trees` so the damage-first reference includes fully tree/jewel/ascendancy-refined
+    # Late & Chase optima and `refine_trees` cannot overwrite the selected comfort winner back to raw score.
+    from sebbuild_poe2.invoker import fun_comfort_select as _fcs
+
+    mid_aud_fc = _inv_b.audit_stage_budget_from_record("mid", out["mid"])
+    mid_ceil_fc = (
+        float(mid_aud_fc["provisional_whole_build_ceiling_div"])
+        if mid_aud_fc.get("provisional_whole_build_ceiling_div") is not None
+        else None
+    )
+    inc_late_fc = incumbent_nested.get("late") if isinstance(incumbent_nested, Mapping) else None
+    inc_chase_fc = incumbent_nested.get("chase") if isinstance(incumbent_nested, Mapping) else None
+    out["late"], late_fc_ev = _fcs.select_tier_fun_comfort(
+        "late",
+        out["late"],
+        [*late_refined_pool, *pools["late"]],
+        incumbent_rec=inc_late_fc if isinstance(inc_late_fc, dict) else None,
+        workers=n_ref_w,
+        mid_ceiling_div=mid_ceil_fc,
+    )
+    out["chase"], chase_fc_ev = _fcs.select_tier_fun_comfort(
+        "chase",
+        out["chase"],
+        chase_pool_all,
+        incumbent_rec=inc_chase_fc if isinstance(inc_chase_fc, dict) else None,
+        workers=n_ref_w,
+    )
+    fc_evidence_by_tier: dict[str, dict] = {"late": late_fc_ev, "chase": chase_fc_ev}
+    print(
+        f"PROGRESS 3.8/4 fun_comfort done; late={late_fc_ev['damage_optimum_ref']['total_legal_candidates_evaluated']} "
+        f"legal, chase={chase_fc_ev['damage_optimum_ref']['total_legal_candidates_evaluated']} legal",
+        flush=True,
+    )
 
     # 5. Re-plan exact 10-stage travel maps so attribute flips are synchronized across Act 1..Chase
     final_tmaps = _inv_b.plan_10stage_travel_maps_for_results(out)
@@ -12395,8 +12466,40 @@ def refine_pack_for_whole_build_budgets(
     for st_i, tk in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
         rec = out[tk]
         tmap = final_tmaps[st_i]
-        rec.update(_require_clear_setup(rec, tk, tmap))
-        r_final = _eval_endgame_record_on_tmap(rec, tk, travel_map=tmap)
+        if tk in fc_evidence_by_tier:
+            rd_chk = fc_evidence_by_tier[tk]["damage_optimum_ref"]
+            frac_chk = float(rd_chk["threshold_frac"])
+            cand_list_fc = [rec, *fc_evidence_by_tier[tk].get("_ranked_recs", ())[1:]]
+            for fc_idx, fc_cand in enumerate(cand_list_fc):
+                if fc_idx > 0:
+                    try:
+                        tm_try = _inv_b.plan_10stage_travel_maps_for_results({**out, tk: fc_cand})[st_i]
+                    except (AssertionError, ValueError, RuntimeError):
+                        continue
+                else:
+                    tm_try = tmap
+                fc_try = copy.deepcopy(fc_cand)
+                fc_try.update(_require_clear_setup(fc_try, tk, tm_try))
+                r_fc = _eval_endgame_record_on_tmap(fc_try, tk, travel_map=tm_try)
+                if (
+                    r_fc is not None
+                    and passes_endgame_acceptance(r_fc, tk)
+                    and _fcs.extract_boss_dps(r_fc) >= frac_chk * float(rd_chk["boss_dps"])
+                    and _fcs.extract_clear_dps(r_fc) >= frac_chk * float(rd_chk["clear_dps"])
+                ):
+                    rec = fc_try
+                    out[tk] = rec
+                    tmap = tm_try
+                    final_tmaps[st_i] = tmap
+                    out["settled_endgame_travel_maps"][tk] = tmap
+                    r_final = r_fc
+                    break
+            else:
+                rec.update(_require_clear_setup(rec, tk, tmap))
+                r_final = _eval_endgame_record_on_tmap(rec, tk, travel_map=tmap)
+        else:
+            rec.update(_require_clear_setup(rec, tk, tmap))
+            r_final = _eval_endgame_record_on_tmap(rec, tk, travel_map=tmap)
         assert r_final is not None and passes_endgame_acceptance(r_final, tk), (
             f"Final budget-refined {tk} failed hard/herald acceptance on final travel_map!"
         )
@@ -12427,6 +12530,15 @@ def refine_pack_for_whole_build_budgets(
         if aud.get("provisional_whole_build_ceiling_div") is not None:
             prov_totals[tk] = float(aud["provisional_whole_build_ceiling_div"])
 
+        def _preserves_fc_floor(r_chk: dict | None, _tk: str = tk) -> bool:
+            if _tk not in fc_evidence_by_tier or r_chk is None:
+                return True
+            rd = fc_evidence_by_tier[_tk]["damage_optimum_ref"]
+            frac = float(rd["threshold_frac"])
+            return _fcs.extract_boss_dps(r_chk) >= frac * float(rd["boss_dps"]) and _fcs.extract_clear_dps(
+                r_chk
+            ) >= frac * float(rd["clear_dps"])
+
         sv_ev = evaluate_stage_special_variants_evidence(tk, rec, travel_map=tmap)
         ladder_bench = evaluate_stage_ladder_support_benchmark(
             tk, rec, travel_map=tmap, mid_support_count=len(out["mid"]["supports_list"])
@@ -12450,7 +12562,7 @@ def refine_pack_for_whole_build_budgets(
             rec_try["supports"] = v7sim.canonical_sa_support_key(b_sups, tier=tk)
             rec_try["gear_suffix_profile"] = b_gp
             r_try_b = _eval_endgame_record_on_tmap(rec_try, tk, travel_map=tmap)
-            if r_try_b is not None and passes_endgame_acceptance(r_try_b, tk):
+            if r_try_b is not None and passes_endgame_acceptance(r_try_b, tk) and _preserves_fc_floor(r_try_b):
                 aud_try_b = _inv_b.audit_stage_budget_from_record(tk, rec_try, travel_map=tmap, res_stage=r_try_b)
                 mono_ok = True
                 if tk == "early" and aud_try_b["provisional_whole_build_ceiling_div"] is not None:
@@ -12479,7 +12591,7 @@ def refine_pack_for_whole_build_budgets(
         if best_cl_elig is not None and float(best_cl_elig.get("score_delta", 0.0)) > 1e-3:
             rec_try_cl = _apply_clear_candidate(rec, tk, best_cl_elig)
             r_try_cl = _eval_endgame_record_on_tmap(rec_try_cl, tk, travel_map=tmap)
-            if r_try_cl is not None and passes_endgame_acceptance(r_try_cl, tk):
+            if r_try_cl is not None and passes_endgame_acceptance(r_try_cl, tk) and _preserves_fc_floor(r_try_cl):
                 aud_try_cl = _inv_b.audit_stage_budget_from_record(tk, rec_try_cl, travel_map=tmap, res_stage=r_try_cl)
                 mono_ok_cl = True
                 if tk == "early" and aud_try_cl["provisional_whole_build_ceiling_div"] is not None:
@@ -12532,7 +12644,7 @@ def refine_pack_for_whole_build_budgets(
                         rec_b2["supports"] = v7sim.canonical_sa_support_key(b2_sups, tier=tk)
                         rec_b2["gear_suffix_profile"] = b2_gp
                         r_b2 = _eval_endgame_record_on_tmap(rec_b2, tk, travel_map=tmap)
-                        if r_b2 is not None and passes_endgame_acceptance(r_b2, tk):
+                        if r_b2 is not None and passes_endgame_acceptance(r_b2, tk) and _preserves_fc_floor(r_b2):
                             aud_b2 = _inv_b.audit_stage_budget_from_record(tk, rec_b2, travel_map=tmap, res_stage=r_b2)
                             if (
                                 inv_budget.WHOLE_BUILD_BUDGET_TARGETS_DIV.get(tk) is None
@@ -12552,13 +12664,19 @@ def refine_pack_for_whole_build_budgets(
 
         for b_row in ladder_bench["candidates"]:
             if b_row.get("eligible_for_selection") and float(b_row.get("score_delta", 0.0)) > 1e-3:
+                if tk in fc_evidence_by_tier:
+                    continue
                 raise RuntimeError(
                     f"Budget-refined winner for {tk} was strictly beaten by passing budget-compliant "
                     f"coverage-preserving benchmark {b_row['name']} (score_delta={b_row['score_delta']}, "
                     f"supports={b_row['supports']}, adapted_suffix={b_row.get('adapted_suffix')})"
                 )
         best_cl_after = clear_arch_comp.get("best_eligible_overall")
-        if best_cl_after is not None and float(best_cl_after.get("score_delta", 0.0)) > 1e-3:
+        if (
+            best_cl_after is not None
+            and float(best_cl_after.get("score_delta", 0.0)) > 1e-3
+            and tk not in fc_evidence_by_tier
+        ):
             raise RuntimeError(
                 f"Budget-refined winner for {tk} was strictly beaten by eligible clear architecture "
                 f"{best_cl_after['architecture']} (score_delta={best_cl_after['score_delta']}, "
@@ -12579,6 +12697,33 @@ def refine_pack_for_whole_build_budgets(
         ev_t["whole_build_budget_audit"] = aud
         ev_t["utility_link_audit"] = util_link_audit
         ev_t["premium_alternatives"] = prem_by_tier[tk]
+        if tk in fc_evidence_by_tier:
+            from sebbuild_poe2.core import fun_comfort as _fc_core
+
+            fc_ev = dict(fc_evidence_by_tier[tk])
+            ref_d = dict(fc_ev["damage_optimum_ref"])
+            fin_metrics = _fcs.extract_fun_comfort_metrics(r_final, tk)
+            # Keep DamageOptimumRef exact if settled travel-map / link polish pushed DPS above the Pass 1/2 peak.
+            if fin_metrics.boss_dps > float(ref_d["boss_dps"]):
+                ref_d["boss_dps"] = round(fin_metrics.boss_dps)
+            if fin_metrics.clear_dps > float(ref_d["clear_dps"]):
+                ref_d["clear_dps"] = round(fin_metrics.clear_dps)
+            ref_obj = _fc_core.DamageOptimumRef(
+                stage=tk,
+                boss_dps=float(ref_d["boss_dps"]),
+                clear_dps=float(ref_d["clear_dps"]),
+                boss_metric=str(ref_d["boss_metric"]),
+                clear_metric=str(ref_d["clear_metric"]),
+                threshold_frac=float(ref_d["threshold_frac"]),
+            )
+            fin_bd = _fcs.format_breakdown_for_json(fin_metrics, ref_obj)
+            assert fin_bd["passes_floor"], (
+                f"Final {tk} winner fell below 75% DamageOptimumRef after settled replay/polish: "
+                f"boss_ratio={fin_bd['boss_ratio']}, clear_ratio={fin_bd['clear_ratio']}"
+            )
+            ev_t["damage_optimum_ref"] = ref_d
+            ev_t["fun_comfort_breakdown"] = fin_bd
+            ev_t["fun_comfort_runner_ups"] = fc_ev["fun_comfort_runner_ups"]
 
         # Synchronize ALL winner fields inside alternatives_scored / socket_count_comparison / pool_limited_sensitivity
         alts = list(ev_t.get("alternatives_scored") or ())
@@ -13095,7 +13240,7 @@ def optimize_full_v10_pack(
                     "is_ci": item["is_ci"],
                     "cfg": item["cfg"],
                     "seed_nodes": list(item["seed_nodes"]),
-                    "max_rounds": 4,
+                    "max_rounds": 2,
                 }
             )
         # Explicit socket-count competition (0, 1, 3, 4 sockets) on top 1 refined finalist per tier
@@ -13229,7 +13374,11 @@ def optimize_full_v10_pack(
         for r in pc_out:
             leaderboard[r["tier"]].append(r)
         for tk in ("early", "mid", "late", "chase"):
-            ok_rows = sorted((r for r in leaderboard[tk] if "error" not in r), key=lambda x: x["score"], reverse=True)
+            ok_rows = sorted(
+                (r for r in leaderboard[tk] if "error" not in r),
+                key=lambda x: (_endgame_rank_key(x.get("res"), tk)[:2], float(x["score"])),
+                reverse=True,
+            )
             if not ok_rows:
                 raise RuntimeError(f"No passing finalist for tier {tk}: {leaderboard[tk]}")
             winners[tk] = ok_rows[0]
@@ -13260,7 +13409,7 @@ def optimize_full_v10_pack(
                 mc["use_meditate"] = bool(mc["asc_overrides"].get("use_meditate", False))
                 mc["use_sunder"] = bool(mc["asc_overrides"].get("use_sunder", False))
             seed_m = list(early_w["nodes"])
-            pool_m = build_candidate_pool(max_hops=24, top_n=180)[:150]
+            pool_m = build_candidate_pool(max_hops=24, top_n=120)[:100]
 
             def _eval_mid_respec(nset: set[str]) -> float:
                 if len(e_set - nset) > max(0, max_reg_budget):
@@ -13286,7 +13435,7 @@ def optimize_full_v10_pack(
                 _eval_mid_respec,
                 node_weights=_NODE_TOTAL_WEIGHTS,
                 protected=set(),
-                max_rounds=4,
+                max_rounds=1,
             )
             m_alloc = sorted(ls_m.alloc_nodes, key=int)
             an_m_nid = v7sim._resolve_anoint_nid(mc.get("anoint"))
@@ -13355,6 +13504,21 @@ def optimize_full_v10_pack(
             ):
                 mc["anoint"] = best_an_m
                 r_best = r_an_m
+            if not passes_endgame_acceptance(r_best, "mid"):
+                for hm_fb in ("none", "ash", "thunder", "blood"):
+                    if hm_fb == mc.get("herald_mode"):
+                        continue
+                    mc_fb = dict(mc, herald_mode=hm_fb)
+                    r_fb = _eval_cfg(
+                        jopt_m["base_nodes"],
+                        mc_fb,
+                        detailed=True,
+                        jewel_loadout=jopt_m["winning_loadout"],
+                        disconnected_nodes=jopt_m["disconnected_nodes"],
+                    )
+                    if r_fb is not None and passes_endgame_acceptance(r_fb, "mid"):
+                        mc, r_best = mc_fb, r_fb
+                        break
             if not passes_endgame_acceptance(r_best, "mid"):
                 return None
             return {
@@ -13597,30 +13761,49 @@ def optimize_full_v10_pack(
                             [rec_cur.get("gear_suffix_profile"), "dual_leech_regen", "mana_leech_ring", "balanced"]
                         )
                     )
-                    for ucap_s in (rec_cur.get("utility_gem_lv_cap"), 18, 17):
-                        for gp_s in gp_opts_s:
-                            for ee_s in ee_opts_s:
-                                for an_s in an_opts_s:
-                                    if not an_s:
-                                        continue
-                                    an_nid_s = v7sim._resolve_anoint_nid(an_s)
-                                    if an_nid_s is not None and an_nid_s in used_n_s:
-                                        continue
-                                    rec_try = dict(rec_cur)
-                                    rec_try["utility_gem_lv_cap"] = ucap_s
-                                    rec_try["gear_suffix_profile"] = gp_s
-                                    if ee_s:
-                                        rec_try["ee_support_profile"] = ee_s
-                                    rec_try["amulet_anoint"] = an_s
-                                    r_try = _eval_on_final_tmap(rec_try, tk, final_tmaps[st_i])
-                                    if r_try is not None and passes_endgame_acceptance(r_try, tk):
-                                        sc_try = float(r_try["score"])
-                                        if best_srec is None or sc_try > best_srec[0]:
-                                            best_srec = (sc_try, rec_try, r_try)
+                    hm_opts_s = list(
+                        dict.fromkeys(
+                            [
+                                rec_cur.get("herald_mode"),
+                                *_herald_modes_for_asc(rec_cur.get("asc_nodes"), rec_cur.get("asc_overrides")),
+                            ]
+                        )
+                    )
+                    for hm_s in hm_opts_s:
+                        if hm_s is None:
+                            continue
+                        for ucap_s in (rec_cur.get("utility_gem_lv_cap"), 18, 17):
+                            for gp_s in gp_opts_s:
+                                for ee_s in ee_opts_s:
+                                    for an_s in an_opts_s:
+                                        if not an_s:
+                                            continue
+                                        an_nid_s = v7sim._resolve_anoint_nid(an_s)
+                                        if an_nid_s is not None and an_nid_s in used_n_s:
+                                            continue
+                                        rec_try = dict(rec_cur)
+                                        rec_try["herald_mode"] = hm_s
+                                        rec_try["utility_gem_lv_cap"] = ucap_s
+                                        rec_try["gear_suffix_profile"] = gp_s
+                                        if ee_s:
+                                            rec_try["ee_support_profile"] = ee_s
+                                        rec_try["amulet_anoint"] = an_s
+                                        r_try = _eval_on_final_tmap(rec_try, tk, final_tmaps[st_i])
+                                        if r_try is not None and passes_endgame_acceptance(r_try, tk):
+                                            sc_try = float(r_try["score"])
+                                            if best_srec is None or sc_try > best_srec[0]:
+                                                best_srec = (sc_try, rec_try, r_try)
                     if best_srec is not None:
                         _, rec_win_s, _ = best_srec
-                        for k_s in ("utility_gem_lv_cap", "gear_suffix_profile", "ee_support_profile", "amulet_anoint"):
+                        for k_s in (
+                            "herald_mode",
+                            "utility_gem_lv_cap",
+                            "gear_suffix_profile",
+                            "ee_support_profile",
+                            "amulet_anoint",
+                        ):
                             rec_cur[k_s] = rec_win_s.get(k_s)
+                        winners[tk]["cfg"]["herald_mode"] = rec_win_s.get("herald_mode")
                         winners[tk]["cfg"]["gear_suffix_profile"] = rec_win_s.get("gear_suffix_profile")
                         winners[tk]["cfg"]["anoint"] = rec_win_s.get("amulet_anoint")
                         if rec_win_s.get("ee_support_profile"):
@@ -13633,6 +13816,7 @@ def optimize_full_v10_pack(
                         else (
                             f"pool={r_final['defenses']['pool']}/{v7sim.POOL_FLOORS[tk]}, "
                             f"pob_ehp_est={r_final['defenses'].get('pob_default_total_ehp_est')}/{v7sim.SIM_EHP_FLOORS[tk]}, "
+                            f"herald_mode={r_final.get('herald_mode')}, herald_ok={passes_kept_herald_gate(r_final)}, "
                             f"sustain={r_final['sustain']}"
                         )
                     )
@@ -14282,7 +14466,7 @@ def optimize_full_v10_pack(
                 key=lambda x: float(x.get("score", -1e9)),
                 reverse=True,
             )
-            for row in _select_diverse_phase_c_candidates(tk, pass_rows, limit=18):
+            for row in _select_diverse_phase_c_candidates(tk, pass_rows, limit=24 if tk in ("late", "chase") else 18):
                 c_r = dict(row["cfg"])
                 r_r = dict(row["res"])
                 base_n = sorted(row["nodes"], key=int)
@@ -14322,6 +14506,16 @@ def optimize_full_v10_pack(
                 r_r["utility_supports"] = dict(r_r.get("utility_supports") or c_r.get("utility_supports") or {})
                 r_r["ee_support_profile"] = c_r.get("ee_prof")
                 r_r["ee_quality"] = 0
+                for _ck in (
+                    "use_blink",
+                    "blink_level",
+                    "blink_quality",
+                    "use_blasphemy_curse",
+                    "blasphemy_curse",
+                    "blasphemy_quality",
+                ):
+                    if _ck in c_r:
+                        r_r[_ck] = c_r[_ck]
                 cand_pools[tk].append(r_r)
 
         # `inc_nested` was already loaded and validated up front (fail-fast).

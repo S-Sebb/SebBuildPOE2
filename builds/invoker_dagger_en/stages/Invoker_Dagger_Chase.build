@@ -2,7 +2,7 @@
   "name": "Chase - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on non-Shroud kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ice + Elemental Expression + Elemental Conflux. Embitter turns Thunder's extra lightning into cold on Blade of Night.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv98 Chase Endgame (Late -> Chase: 41 passive removals). Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace. Bind Shadow Assault to Weapon Set II with locked Hexed Blade (MH) + Crescent Dagger (OH) for Rigwald's Ferocity. Cap Wind Dancer Lv12 (82 Dex). Prioritize defense jewels before pure DPS jewels.",
+  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on non-Shroud kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ice. Embitter turns Thunder's extra lightning into cold on Blade of Night.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse (pop Unbound Avatar once Fury is charged) -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv98 Chase Endgame (Late -> Chase: 41 passive removals). Ascendancy: I am the Thunder (+15% Extra Lightning) + Unbound Avatar (+50% more Ele) + Sunder my Enemies + Lead me through Grace. Bind Shadow Assault to Weapon Set II with locked Hexed Blade (MH) + Crescent Dagger (OH) for Rigwald's Ferocity. Prioritize defense jewels before pure DPS jewels.",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -189,6 +189,13 @@
       ]
     },
     {
+      "id": "attack_speed46",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "evasion_and_energy_shield33",
       "level_interval": [
         1,
@@ -209,7 +216,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "evasion_and_energy_shield27",
@@ -329,6 +336,13 @@
       "additional_text": "<orange>{UNIQUE JEWEL:} Prism of Belief (Diamond)\n+3 to Level of all Shadow Assault Skills\nCorrupted"
     },
     {
+      "id": "criticals23",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity44",
       "level_interval": [
         1,
@@ -444,7 +458,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "shadow_stealth21",
@@ -508,6 +522,13 @@
     },
     {
       "id": "criticals3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed37",
       "level_interval": [
         1,
         100
@@ -616,13 +637,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "attack22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield8",
       "level_interval": [
         1,
@@ -701,13 +715,6 @@
       ]
     },
     {
-      "id": "dagger10_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield31",
       "level_interval": [
         1,
@@ -716,13 +723,6 @@
     },
     {
       "id": "attack_speed5",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dagger9",
       "level_interval": [
         1,
         100
@@ -888,6 +888,20 @@
       ]
     },
     {
+      "id": "AscendancyMonk2Notable3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "AscendancyMonk2Notable1_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "AscendancyMonk2Start",
       "level_interval": [
         1,
@@ -902,7 +916,7 @@
       ]
     },
     {
-      "id": "AscendancyMonk2Notable3",
+      "id": "AscendancyMonk2Small1",
       "level_interval": [
         1,
         100
@@ -916,6 +930,13 @@
       ]
     },
     {
+      "id": "AscendancyMonk2Small5",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "AscendancyMonk2Notable6",
       "level_interval": [
         1,
@@ -923,28 +944,7 @@
       ]
     },
     {
-      "id": "AscendancyMonk2Small7",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyMonk2Notable7_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyMonk2Small1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyMonk2Notable1_",
+      "id": "AscendancyMonk2Notable5",
       "level_interval": [
         1,
         100
@@ -958,24 +958,17 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL (Lv21 / 20% Quality):} Physical + Cold Hexed Blade (MH, 17.5% base crit) + Crescent Dagger (OH) + Sunder my Enemies + Elemental Expression. Weapon-Lock Daggers onto Set II for Rigwald's Ferocity.",
+      "additional_text": "<orange>{BOSS SKILL (Lv21 / 20% Quality):} Physical + Cold Hexed Blade (MH, 17.5% base crit) + Crescent Dagger (OH) + Sunder my Enemies. Weapon-Lock Daggers onto Set II for Rigwald's Ferocity.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
           "level_interval": [
             1,
             100
@@ -983,6 +976,13 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemIceBiteTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100
@@ -1003,7 +1003,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (5 Supports, 20% Quality):} Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); zero weapon or gem swaps. Ambush converts physical damage to cold and adds 100% increased freeze buildup (Crescent Dagger Lunaris implicit is global). Embitter turns extra damage into cold. Freeze adds 50% more buildup. Non-crits may miss the freeze. Keep striking with Blade while Shroud recharges. Grasp of Darkness also explodes on death without a freeze.",
+      "additional_text": "<green>{AREA CLEAR (5 Supports, 0% Quality):} Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); zero weapon or gem swaps. Ambush converts physical damage to cold and adds 100% increased freeze buildup (Crescent Dagger Lunaris implicit is global). Embitter turns extra damage into cold. Freeze adds 50% more buildup. Non-crits may miss the freeze. Keep striking with Blade while Shroud recharges. Grasp of Darkness also explodes on death without a freeze.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -1043,43 +1043,22 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemAscendancyElementalExpression",
+      "id": "Metadata/Items/Gem/SkillGemAscendancyUnboundAvatar",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{TRIGGERED ATTACK (Ascendancy Tree Grant \u2014 0% Quality, 0.25s base CD):} Triggers Fiery Explosion / Arcing Bolt / Icy Wave on Melee Critical Hits using full 5-type weapon + global flat damage.",
+      "additional_text": "<orange>{ASCENDANCY BURST (0% Quality, 13.37s dur):} Pop once Unbound Fury is charged (ideally into Eclipse) for +50% more Ele Damage on ALL Shade Dashes!",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemSupercritical",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
           "level_interval": [
             1,
             100
@@ -1093,7 +1072,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BURST (100 Glory to cast, 5.5s window, ~30s recharge, Lv21 / 20% Quality):} 3.0s grace + stepped 1s Darkness drain; ordinary 20Q grants 25% chance to retain 40% Glory (Rapid Casting II cuts cast time +20%).",
+      "additional_text": "<orange>{BOSS BURST (100 Glory to cast, 5.5s window, ~20s recharge, Lv21 / 20% Quality):} 3.0s grace + stepped 1s Darkness drain; ordinary 20Q grants 25% chance to retain 40% Glory (Rapid Casting II cuts cast time +20%).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -1138,7 +1117,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv20 + 20Q = +20% Shade Life, 9s base CD):} +10 Darkness; exiting Stealth refreshes Her Declaration.",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv20 + 20Q = +20% Shade Life, 9s base CD):} +10 Darkness per Stealth (+15 Glory w/ Rune of Renown).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -1290,7 +1269,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{46 SPIRIT (20% Quality):} Restores Energy Shield when hit (Clarity II, Cooldown Recovery II, Precision I).",
+      "additional_text": "<rgb(110, 195, 255)>{58 SPIRIT (20% Quality):} Restores Energy Shield when hit (Clarity II, Cooldown Recovery II, Precision I, Warm Blooded; defensive tie-filler unmodeled in sim EHP/score).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemClarityTwo",
@@ -1312,47 +1291,9 @@
             1,
             100
           ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gem/SkillGemWindDancer",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{55 SPIRIT \u2014 CAP AT LV12 (82 Dex):} Full 30% more Evasion at 3 stages at all gem levels (Her Declaration, Pin, Maim, Culling Strike II, Magnified Area II).",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gem/SupportGemHerDeclaration",
-          "level_interval": [
-            1,
-            100
-          ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPin",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMaim",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemCullingStrikeTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "id": "Metadata/Items/Gem/SupportGemWarmBlooded",
           "level_interval": [
             1,
             100
@@ -1361,22 +1302,24 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemElementalConflux",
+      "id": "Metadata/Items/Gem/SkillGemBlink",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{55 SPIRIT (20% Quality, Cold Mastery, Uhtred's Omen):} +63-72% more damage with a randomly cycling Element (+21-24% expected Ele multiplier).",
+      "additional_text": "<rgb(110, 195, 255)>{55 SPIRIT (0 Mana, BOTH Weapon Sets):}</rgb> Replaces dodge roll with a short-cooldown teleport.",
+      "support_skills": []
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemBlasphemy",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(180, 120, 255)>{50 SPIRIT (META AURA):}</rgb> Auto-applies socketed Curse as an aura (0 cast time, 0 Mana, reduced Curse magnitude).",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemColdMastery",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemUhtredsOmen",
+          "id": "Metadata/Items/Gem/SkillGemElementalWeakness",
           "level_interval": [
             1,
             100
@@ -1434,7 +1377,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Gloves:} Nightfall Wraps (Secured Wraps, Req Lv80): Augments: Idol of Sirrius | Adds 15 to 26 Physical Damage to Attacks | 90% increased Evasion and Energy Shield | +138 to maximum Life | +2 to Level of all Melee Skills | 16% increased Attack Speed | 29% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Gloves:} Nightfall Wraps (Secured Wraps, Req Lv80): Augments: Rune of Renown | Adds 15 to 26 Physical Damage to Attacks | 90% increased Evasion and Energy Shield | +138 to maximum Life | +2 to Level of all Melee Skills | 16% increased Attack Speed | 29% increased Critical Hit Chance"
     },
     {
       "inventory_id": "Boots1",

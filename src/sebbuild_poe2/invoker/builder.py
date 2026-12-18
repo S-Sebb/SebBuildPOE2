@@ -83,6 +83,11 @@ _INVOKER_ACTIVE_SKILLS = (
     "Cloak of Darkness",
     "Elemental Conflux",
     "Attrition",
+    "Blink",
+    "Blasphemy",
+    "Elemental Weakness",
+    "Despair",
+    "Jagged Edge",
 )
 GEM_ATTR_PROFILE: dict[str, tuple[int, str, str, str]] = {
     name: gm.get_gem_meta(name, meta=_ALL_GEM_META).attr_profile for name in _INVOKER_ACTIVE_SKILLS

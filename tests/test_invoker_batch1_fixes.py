@@ -511,23 +511,30 @@ def test_chase_unbound_avatar_xml_sim_and_tooltip_aligned():
 
     root = _load_invoker_xml()
     chase_ss = root.find("Skills").findall("SkillSet")[9]
-    # Published Chase uses Elemental Expression (Tree:52448, 0Q) and excludes Unbound Avatar per user policy.
-    assert not any(
-        g.attrib.get("nameSpec") == "Unbound Avatar" for sk in chase_ss.findall("Skill") for g in sk.findall("Gem")
-    )
-    ee_gem = next(
-        g
-        for sk in chase_ss.findall("Skill")
-        for g in sk.findall("Gem")
-        if g.attrib["nameSpec"] == "Elemental Expression"
-    )
-    assert ee_gem.attrib["level"] == "20"
-    assert ee_gem.attrib["quality"] == "0"
-
+    chase_asc = set(v8["chase"].get("asc_nodes") or ())
     chase_build = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Chase.build").read_text())
-    assert not any("UnboundAvatar" in s["id"] for s in chase_build["skills"])
-    ee_skill = next(s for s in chase_build["skills"] if "ElementalExpression" in s["id"])
-    assert "0% Quality" in ee_skill["additional_text"]
+    if "64031" in chase_asc:
+        unb_gem = next(
+            g for sk in chase_ss.findall("Skill") for g in sk.findall("Gem") if g.attrib["nameSpec"] == "Unbound Avatar"
+        )
+        assert unb_gem.attrib["level"] == "20"
+        assert unb_gem.attrib["quality"] == "0"
+        assert any("UnboundAvatar" in s["id"] for s in chase_build["skills"])
+    else:
+        assert not any(
+            g.attrib.get("nameSpec") == "Unbound Avatar" for sk in chase_ss.findall("Skill") for g in sk.findall("Gem")
+        )
+        ee_gem = next(
+            g
+            for sk in chase_ss.findall("Skill")
+            for g in sk.findall("Gem")
+            if g.attrib["nameSpec"] == "Elemental Expression"
+        )
+        assert ee_gem.attrib["level"] == "20"
+        assert ee_gem.attrib["quality"] == "0"
+        assert not any("UnboundAvatar" in s["id"] for s in chase_build["skills"])
+        ee_skill = next(s for s in chase_build["skills"] if "ElementalExpression" in s["id"])
+        assert "0% Quality" in ee_skill["additional_text"]
 
 
 # ---------------------------------------------------------------------------
