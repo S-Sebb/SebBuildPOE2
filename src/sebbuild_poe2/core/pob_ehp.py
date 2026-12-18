@@ -639,7 +639,7 @@ def _validate_config_container(container: ET.Element, label: str) -> set[str]:
             if set(child.attrib) != {"name", "string"}:
                 raise ValueError(f"{label}: enemyIsBoss must only specify 'string'")
             raw_boss = child.attrib.get("string")
-            if raw_boss is None or raw_boss.lower() != "pinnacle":
+            if raw_boss != "Pinnacle":
                 raise ValueError(f"{label}: enemyIsBoss={raw_boss!r} is invalid; expected 'Pinnacle'")
             continue
 

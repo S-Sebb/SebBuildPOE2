@@ -62,7 +62,10 @@ def main(argv: list[str] | None = None) -> int:
     p_opt.add_argument(
         "--write",
         action="store_true",
-        help="Persist winning Invoker optimization results to data/results/invoker_results.json",
+        help=(
+            "Persist winning Invoker optimization results to data/results/invoker_results.json "
+            "(MAA always writes data/results/maa_sword_results.json)"
+        ),
     )
     p_opt.add_argument(
         "--workers",
@@ -168,6 +171,11 @@ def main(argv: list[str] | None = None) -> int:
                 os.environ["MAA_WORKERS"] = str(args.workers)
             if args.checkpoint_dir is not None:
                 os.environ["MAA_TIER_CACHE_DIR"] = str(args.checkpoint_dir)
+            if args.target == "maa" and args.write:
+                print(
+                    "Note: 'maa' optimizer always writes data/results/maa_sword_results.json (--write is implied).",
+                    file=sys.stderr,
+                )
             maa_opt.main()
         return 0
 

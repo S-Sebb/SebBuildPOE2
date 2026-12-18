@@ -688,18 +688,23 @@ def _build_realistic_standard_rare(
     suffix_keys: Sequence[str],
     tier: str,
 ) -> je.StandardRareJewel | None:
-    """Construct a PoE2DB-legal Standard Rare jewel with <=3 ideal mods, legal affix split, and tier roll caps."""
+    """Construct a PoE2DB-legal Standard Rare jewel with tier-capped ideal mods, legal affix split, and roll caps."""
     pool = je.load_standard_rare_jewel_pool().get(base_type, {})
     mods: list[je.RareJewelMod] = []
-    # Publishing policy: <= 3 ideal mods per Standard Rare Jewel (max 2P/2S, total <= 3)
-    p_lim = 2 if tier.strip().lower() in ("late", "chase") else 1
-    s_lim = 1 if p_lim == 2 else 2
+    tier_l = tier.strip().lower()
+    # Publishing policy: <= 2 ideal mods in Early, <= 3 in Mid/Late/Chase (max 2P/2S)
+    max_mods = rp.EARLY_JEWEL_MAX_MODS if tier_l == "early" else 3
+    if tier_l == "early":
+        p_lim, s_lim = 1, 1
+    else:
+        p_lim = 2 if tier_l in ("late", "chase") else 1
+        s_lim = 1 if p_lim == 2 else 2
     if not suffix_keys:
-        p_lim = min(2, len(prefix_keys))
+        p_lim = min(min(2, max_mods), len(prefix_keys))
         s_lim = 0
     elif not prefix_keys:
         p_lim = 0
-        s_lim = min(2, len(suffix_keys))
+        s_lim = min(min(2, max_mods), len(suffix_keys))
 
     for key in prefix_keys[:p_lim]:
         spec = pool.get(je.canonical_rare_jewel_stat_key(key))
@@ -710,7 +715,7 @@ def _build_realistic_standard_rare(
         mods.append(je.RareJewelMod(key, val, "prefix", roll_quality=rq))
 
     for key in suffix_keys[:s_lim]:
-        if len(mods) >= 3:
+        if len(mods) >= max_mods:
             break
         spec = pool.get(je.canonical_rare_jewel_stat_key(key))
         if spec is None or spec.affix_type != "suffix":

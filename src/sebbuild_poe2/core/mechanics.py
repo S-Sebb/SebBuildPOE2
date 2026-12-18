@@ -216,34 +216,43 @@ def measure_stage_respec(
     ws_swaps_set: set[str] = set()
     has_prev_ws = prev_ws1_nodes is not None or prev_ws2_nodes is not None
     has_next_ws = next_ws1_nodes is not None or next_ws2_nodes is not None
-    if has_prev_ws and has_next_ws:
+    if has_prev_ws or has_next_ws:
         p_ws1 = {str(n) for n in (prev_ws1_nodes or ())}
         p_ws2 = {str(n) for n in (prev_ws2_nodes or ())}
         n_ws1 = {str(n) for n in (next_ws1_nodes or ())}
         n_ws2 = {str(n) for n in (next_ws2_nodes or ())}
         prev_all = prev | p_ws1 | p_ws2
         nxt_all = nxt | n_ws1 | n_ws2
-        p_shared = prev - p_ws1 - p_ws2
-        n_shared = nxt - n_ws1 - n_ws2
         kept = prev_all & nxt_all
 
-        def _ws_bucket(nid: str, sh: set[str], w1: set[str], w2: set[str]) -> str:
-            if nid in w1:
-                return "ws1"
-            if nid in w2:
-                return "ws2"
-            if nid in sh:
-                return "shared"
-            return "none"
+        if has_prev_ws and has_next_ws:
+            p_shared = prev - p_ws1 - p_ws2
+            n_shared = nxt - n_ws1 - n_ws2
 
-        for nid in kept:
-            b0 = _ws_bucket(nid, p_shared, p_ws1, p_ws2)
-            b1 = _ws_bucket(nid, n_shared, n_ws1, n_ws2)
-            if b0 != b1:
-                if {b0, b1} == {"ws1", "ws2"}:
-                    ws_swaps_set.add(nid)
-                else:
-                    ws_transfers_set.add(nid)
+            def _ws_bucket(nid: str, sh: set[str], w1: set[str], w2: set[str]) -> str:
+                if nid in w1:
+                    return "ws1"
+                if nid in w2:
+                    return "ws2"
+                if nid in sh:
+                    return "shared"
+                return "none"
+
+            for nid in kept:
+                b0 = _ws_bucket(nid, p_shared, p_ws1, p_ws2)
+                b1 = _ws_bucket(nid, n_shared, n_ws1, n_ws2)
+                if b0 != b1:
+                    if {b0, b1} == {"ws1", "ws2"}:
+                        ws_swaps_set.add(nid)
+                    else:
+                        ws_transfers_set.add(nid)
+        else:
+            # One-sided WS metadata (e.g. campaign -> Early): do not fabricate transfers for
+            # nodes present in both regular trees, but DO charge nodes that cross between a
+            # regular tree and WS-only on the other side.
+            prev_ws_only = (p_ws1 | p_ws2) - prev
+            next_ws_only = (n_ws1 | n_ws2) - nxt
+            ws_transfers_set.update((prev & next_ws_only) | (prev_ws_only & nxt))
     else:
         prev_all = prev
         nxt_all = nxt
