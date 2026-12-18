@@ -27,6 +27,7 @@ Components:
 from __future__ import annotations
 
 import math
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
@@ -1394,19 +1395,21 @@ class FixedStepLeech:
 
     def __init__(self, ticks_per_second: int):
         self.duration = ticks_per_second
-        self.active: list[tuple[int, float]] = []
+        self.active: deque[tuple[int, float]] = deque()
 
     def hit(self, tick: int, amount: float) -> None:
         if amount <= 0:
             return
-        while self.active and self.active[-1][1] <= amount:
-            self.active.pop()
-        self.active.append((tick + self.duration, amount))
+        active = self.active
+        while active and active[-1][1] <= amount:
+            active.pop()
+        active.append((tick + self.duration, amount))
 
     def rate(self, tick: int) -> float:
-        while self.active and self.active[0][0] <= tick:
-            self.active.pop(0)
-        return self.active[0][1] if self.active else 0.0
+        active = self.active
+        while active and active[0][0] <= tick:
+            active.popleft()
+        return active[0][1] if active else 0.0
 
     def clear(self) -> None:
         self.active.clear()

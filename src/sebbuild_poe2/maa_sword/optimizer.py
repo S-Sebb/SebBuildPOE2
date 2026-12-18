@@ -27,6 +27,7 @@ from sebbuild_poe2.core import roll_policy as RP
 from sebbuild_poe2.core import tree_audit as TA
 from sebbuild_poe2.core import tree_opt_helpers as TOH
 from sebbuild_poe2.core import tree_parser as TP
+from sebbuild_poe2.core.parallel import available_cpu_count, default_max_workers, make_process_pool
 from sebbuild_poe2.core.versions import get_build_manifest
 from sebbuild_poe2.maa_sword import engine as v4
 from sebbuild_poe2.maa_sword import items_v4 as v4s
@@ -689,7 +690,7 @@ MAA_OBJECTIVE_WEIGHTS: dict[str, float] = {
     "near_tie_chaos_mh_cap": 0.001,
     "near_tie_ehp_cap": 0.003,
 }
-MAA_MAX_WORKERS: int = 12
+MAA_MAX_WORKERS: int = 48
 
 
 def _maa_loadout_objective(res: dict) -> float:
@@ -1459,7 +1460,7 @@ def search_maa_supports(
                 continue
             to_run.append((idx_c, cfg))
         if to_run:
-            if pool is not None and travel_allocs is None and len(to_run) > 1:
+            if pool is not None and travel_allocs is None and len(to_run) >= 1:
                 tasks = [
                     (
                         i,
@@ -1485,6 +1486,7 @@ def search_maa_supports(
                         jewel_loadout,
                         disconnected_nodes,
                         amulet_anoint,
+                        False,  # enforce_price_cap: match scalar _eval_cfg
                     )
                     for i, (_, cfg) in enumerate(to_run)
                 ]
@@ -1511,13 +1513,13 @@ def search_maa_supports(
     best_bc = bc_cands[0]
     best_smark = smark_cands[0]
     best_rd = rd_cands[0]
-    best_sc, best_res = _eval_cfg(
-        best_wc, best_sb, best_bb, best_ss, best_wb, best_cyc, best_icry, best_bc, best_smark, best_rd
-    )
-    eval_cache[(best_wc, best_sb, best_bb, best_ss, best_wb, best_cyc, best_icry, best_bc, best_smark, best_rd)] = (
-        best_sc,
-        best_res,
-    )
+    _init_cfg = (best_wc, best_sb, best_bb, best_ss, best_wb, best_cyc, best_icry, best_bc, best_smark, best_rd)
+    if pool is not None and travel_allocs is None:
+        _init_row = _eval_batch([_init_cfg])[0]
+        best_sc, best_res = _init_row[-2], _init_row[-1]
+    else:
+        best_sc, best_res = _eval_cfg(*_init_cfg)
+        eval_cache[_init_cfg] = (best_sc, best_res)
 
     # 1. Sweep War Banner (only when War Banner is active in Spirit preset!)
     _want_wb_sp = ("wb" in str(bp.spirit_preset or "").lower()) if bp.spirit_preset else True
@@ -3567,7 +3569,12 @@ def _seed_sim_worker(args: tuple) -> tuple[str, str, tuple[int, int, float], lis
 
 def _eval_sim_worker(args: tuple) -> tuple[int, tuple[int, int, float], dict | None]:
     """Top-level picklable worker for parallel `ProcessPoolExecutor` candidate evaluation."""
-    idx, bp, tier, alloc_nodes, ws2_nodes, ws1_nodes, items, jewels, disc_nodes, amulet_anoint = args
+    if len(args) == 11:
+        idx, bp, tier, alloc_nodes, ws2_nodes, ws1_nodes, items, jewels, disc_nodes, amulet_anoint, enforce_cap = args
+        cap_flag = bool(enforce_cap)
+    else:
+        idx, bp, tier, alloc_nodes, ws2_nodes, ws1_nodes, items, jewels, disc_nodes, amulet_anoint = args
+        cap_flag = bool(jewels)
     try:
         r = v4.simulate_v3_build_tier(
             bp,
@@ -3579,11 +3586,32 @@ def _eval_sim_worker(args: tuple) -> tuple[int, tuple[int, int, float], dict | N
             jewel_loadout=jewels,
             disconnected_nodes=disc_nodes,
             amulet_anoint=amulet_anoint,
-            enforce_price_cap=bool(jewels),
+            enforce_price_cap=cap_flag,
         )
         return idx, _eval_rank_key(r, tier), r
     except (ValueError, AssertionError):
         return idx, (0, 0, -1e18), None
+
+
+def _worker_maa_sim_no_cap(args: tuple) -> tuple[tuple[int, int, float], dict | None]:
+    """Top-level picklable worker for parallel ``simulate_v3_build_tier(..., enforce_price_cap=False)``."""
+    bp, tier, alloc_nodes, ws2_nodes, ws1_nodes, items, jewels, disc_nodes, amulet_anoint = args
+    try:
+        r = v4.simulate_v3_build_tier(
+            bp,
+            tier,
+            fixed_alloc_nodes=alloc_nodes,
+            ws2_nodes_override=ws2_nodes,
+            ws1_nodes_override=ws1_nodes,
+            items_override=items,
+            jewel_loadout=jewels,
+            disconnected_nodes=disc_nodes,
+            amulet_anoint=amulet_anoint,
+            enforce_price_cap=False,
+        )
+        return _eval_rank_key(r, tier), r
+    except (ValueError, RuntimeError, AssertionError):
+        return (0, 0, -1e18), None
 
 
 def _cleanup_non_travel_attrs(
@@ -8580,7 +8608,61 @@ def _final_playstyle_comparison(winner: dict, tier: str) -> dict:
     return comparison
 
 
-def refresh_final_benchmarks(t: str, winner: dict) -> None:
+def _worker_maa_eval_diag(task: tuple) -> dict:
+    """Top-level picklable worker for parallel ``refresh_final_benchmarks`` diagnostic probes."""
+    (
+        t,
+        bp_d,
+        lbl,
+        win_alloc,
+        travel_allocs,
+        win_ws2,
+        ws1_use,
+        eff_items,
+        jwls_use,
+        win_disc,
+        win_anoint,
+        winner,
+        svs_d,
+    ) = task
+    try:
+        r_d = v4.simulate_v3_build_tier(
+            bp_d,
+            t,
+            fixed_alloc_nodes=win_alloc,
+            travel_allocs_override=travel_allocs,
+            ws2_nodes_override=win_ws2,
+            ws1_nodes_override=ws1_use,
+            items_override=eff_items,
+            jewel_loadout=jwls_use,
+            disconnected_nodes=win_disc,
+            amulet_anoint=win_anoint,
+            enforce_price_cap=False,
+        )
+        row = _compact_eval_summary(r_d, t, label=lbl)
+        clr_d = r_d.get("clearing", {})
+        row["clear_bc_cast_t_s"] = clr_d.get("clear_bc_cast_t_s", 0.0)
+        row["clear_dps_no_bc_1btn"] = clr_d.get("clear_dps_no_bc_1btn", clr_d.get("clear_dps", 0.0))
+        row["clear_dps_bc_on_ground"] = clr_d.get("clear_dps_bc_on_ground", clr_d.get("clear_dps", 0.0))
+        row["clear_dps_bc_moving"] = clr_d.get("clear_dps_bc_moving", clr_d.get("clear_dps", 0.0))
+        row["clear_cyc_ms_with_bc_cast"] = clr_d.get("clear_cyc_ms_with_bc_cast", clr_d.get("clear_cyc_ms_pct", 0.0))
+        row["bc_stationary_overlap_frac"] = clr_d.get("bc_stationary_overlap_frac", 0.0)
+        row["bc_moving_overlap_frac"] = clr_d.get("bc_moving_overlap_frac", 0.0)
+        row["map_stance_mode"] = clr_d.get("map_stance_mode", "none")
+        row["map_charge_route"] = clr_d.get("map_charge_route", "none")
+        row["map_scenarios"] = clr_d.get("map_scenarios")
+        row["no_shock_sensitivity"] = r_d.get("bossing", {}).get("no_shock_sensitivity")
+        if lbl in ("simple_2btn_0setup", "higher_upkeep_8btn_same_kit") or lbl.startswith("enhance_"):
+            row["manual_actions"] = r_d.get("manual_actions")
+        _price_probe(row, r_d, bp_d, t, eff_items, winner, special_variants=svs_d)
+        return row
+    except (ValueError, AssertionError) as exc:
+        return {"id": lbl, "legal": False, "rejected_reason": str(exc)}
+
+
+def refresh_final_benchmarks(
+    t: str, winner: dict, *, pool: concurrent.futures.ProcessPoolExecutor | None = None
+) -> None:
     """Regenerate comparisons on the frozen export without running the search."""
     replay, win_bp, win_items, win_jwls, win_disc = _replay_tier(t, winner, stress=True)
     if _compact_eval_summary(replay, t, label=t) != _compact_eval_summary(winner, t, label=t):
@@ -8608,8 +8690,14 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
     # Keep the persisted simulator result identical to a normal replay. Stress is diagnostic only.
     winner = dict(winner, defenses=replay["defenses"])
     args = t, win_bp, winner, win_items, win_jwls, win_disc, win_ws1, win_ws2, win_anoint
-    ladder_bench = _benchmark_ladder_supports_and_stress(*args)
-    def_stress_cmp = _compare_defensive_alternatives_and_stress(*args)
+    if pool is not None:
+        _fut_ladder = pool.submit(_benchmark_ladder_supports_and_stress, *args)
+        _fut_def = pool.submit(_compare_defensive_alternatives_and_stress, *args)
+    else:
+        _fut_ladder = None
+        _fut_def = None
+        ladder_bench = _benchmark_ladder_supports_and_stress(*args)
+        def_stress_cmp = _compare_defensive_alternatives_and_stress(*args)
 
     def _eval_diag(
         bp_d: v4.V3Blueprint,
@@ -8619,43 +8707,29 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
         jwls_d: Sequence[je.Jewel] | None = None,
         items_d: list[v4.v2_mod.LiteralItem] | None = None,
         svs_d: Sequence[dict] | None = None,
+        immediate: bool = False,
     ) -> dict:
         eff_items = items_d if items_d is not None else win_items
-        try:
-            r_d = v4.simulate_v3_build_tier(
-                bp_d,
-                t,
-                fixed_alloc_nodes=win_alloc,
-                travel_allocs_override=winner.get("travel_allocs"),
-                ws2_nodes_override=win_ws2,
-                ws1_nodes_override=list(ws1_d) if ws1_d is not None else win_ws1,
-                items_override=eff_items,
-                jewel_loadout=tuple(jwls_d) if jwls_d is not None else win_jwls,
-                disconnected_nodes=win_disc,
-                amulet_anoint=win_anoint,
-                enforce_price_cap=False,
-            )
-            row = _compact_eval_summary(r_d, t, label=lbl)
-            clr_d = r_d.get("clearing", {})
-            row["clear_bc_cast_t_s"] = clr_d.get("clear_bc_cast_t_s", 0.0)
-            row["clear_dps_no_bc_1btn"] = clr_d.get("clear_dps_no_bc_1btn", clr_d.get("clear_dps", 0.0))
-            row["clear_dps_bc_on_ground"] = clr_d.get("clear_dps_bc_on_ground", clr_d.get("clear_dps", 0.0))
-            row["clear_dps_bc_moving"] = clr_d.get("clear_dps_bc_moving", clr_d.get("clear_dps", 0.0))
-            row["clear_cyc_ms_with_bc_cast"] = clr_d.get(
-                "clear_cyc_ms_with_bc_cast", clr_d.get("clear_cyc_ms_pct", 0.0)
-            )
-            row["bc_stationary_overlap_frac"] = clr_d.get("bc_stationary_overlap_frac", 0.0)
-            row["bc_moving_overlap_frac"] = clr_d.get("bc_moving_overlap_frac", 0.0)
-            row["map_stance_mode"] = clr_d.get("map_stance_mode", "none")
-            row["map_charge_route"] = clr_d.get("map_charge_route", "none")
-            row["map_scenarios"] = clr_d.get("map_scenarios")
-            row["no_shock_sensitivity"] = r_d.get("bossing", {}).get("no_shock_sensitivity")
-            if lbl in ("simple_2btn_0setup", "higher_upkeep_8btn_same_kit") or lbl.startswith("enhance_"):
-                row["manual_actions"] = r_d.get("manual_actions")
-            _price_probe(row, r_d, bp_d, t, eff_items, winner, special_variants=svs_d)
-            return row
-        except (ValueError, AssertionError) as exc:
-            return {"id": lbl, "legal": False, "rejected_reason": str(exc)}
+        ws1_use = list(ws1_d) if ws1_d is not None else win_ws1
+        jwls_use = tuple(jwls_d) if jwls_d is not None else win_jwls
+        task = (
+            t,
+            bp_d,
+            lbl,
+            win_alloc,
+            winner.get("travel_allocs"),
+            win_ws2,
+            ws1_use,
+            eff_items,
+            jwls_use,
+            win_disc,
+            win_anoint,
+            winner,
+            svs_d,
+        )
+        if pool is not None and not immediate:
+            return pool.submit(_worker_maa_eval_diag, task)  # type: ignore[return-value]
+        return _worker_maa_eval_diag(task)
 
     playstyle_cmp = _final_playstyle_comparison(winner, t)
     playstyle_cmp.update(
@@ -9129,20 +9203,40 @@ def refresh_final_benchmarks(t: str, winner: dict) -> None:
         ),
     }
 
+    if pool is not None:
+        if win_bp.map_charge_route == "smark_rd":
+            for _mn, _ml in (("without_eternal_mark", sm_no_em_sups), ("with_eternal_mark", sm_with_em_sups)):
+                if _ml != sm_def_sups:
+                    enh_cmp["_pre_mark_only_" + _mn] = _eval_diag(
+                        dataclasses.replace(win_bp, use_smark=True, smark_supports=_ml, map_charge_route="smark"),
+                        "enhance_mark_only_" + _mn,
+                    )
+        for _d_res in (playstyle_cmp, cyc_frontier, enh_cmp):
+            for _k_res, _v_res in list(_d_res.items()):
+                if isinstance(_v_res, concurrent.futures.Future):
+                    _d_res[_k_res] = _v_res.result()
+        assert _fut_ladder is not None and _fut_def is not None
+        ladder_bench = _fut_ladder.result()
+        def_stress_cmp = _fut_def.result()
+
     # Dash kills can bypass the Mark entirely. Compare both Mark links again
     # without Dash so the optional shortcut cannot mask a worse charge source.
     if win_bp.map_charge_route == "smark_rd":
         mark_rows = []
         for name, links in (("without_eternal_mark", sm_no_em_sups), ("with_eternal_mark", sm_with_em_sups)):
             row = enh_cmp["chosen_" + name]
+            pre_cmp = enh_cmp.pop("_pre_mark_only_" + name, None)
             if not row.get("legal"):
                 continue
             if links == sm_def_sups:
                 comparison = enh_cmp["chosen_mark_only_sensitivity"]
+            elif pre_cmp is not None:
+                comparison = pre_cmp
             else:
                 comparison = _eval_diag(
                     dataclasses.replace(win_bp, use_smark=True, smark_supports=links, map_charge_route="smark"),
                     "enhance_mark_only_" + name,
+                    immediate=True,
                 )
             if not comparison.get("legal"):
                 row["rejected_reason"] = comparison.get("rejected_reason") or "mark_only_failed"
@@ -10219,6 +10313,7 @@ def refine_tier_simple_playstyle_and_aoe(
     profile_summaries: dict[str, dict] = {}
     candidate_hits: list[dict] = []
 
+    prof_entries: list[tuple[str, dict, Sequence[str], str, v4s.MaaGearSpec, list[v4.v2_mod.LiteralItem]]] = []
     for prof_id, rot_kw, sp_list, ring2_filter in simple_profiles:
         for r2_lbl, gs_try, it_list in item_cands:
             if ring2_filter == "rare" and r2_lbl != "rare":
@@ -10226,107 +10321,166 @@ def refine_tier_simple_playstyle_and_aoe(
             if ring2_filter == "bereks" and r2_lbl != "bereks_grip":
                 continue
             full_prof_id = f"{prof_id}_{r2_lbl}" if len(item_cands) > 1 else prof_id
-            best_prof_hit: dict | None = None
-            best_prof_rk = (0, 0, -1e18)
-            # Fast 1-sim Spirit pre-screen: pick best sustaining Spirit preset(s) before running full support search!
-            sp_ranked: list[tuple[tuple[int, int, float], str]] = []
-            for sp_pre in sp_list:
-                bp_sp0 = dataclasses.replace(bp_seed, spirit_preset=sp_pre, **rot_kw)
-                try:
-                    r_sp0 = v4.simulate_v3_build_tier(
-                        bp_sp0,
-                        t,
-                        fixed_alloc_nodes=alloc0,
-                        ws2_nodes_override=ws2_aoe,
-                        ws1_nodes_override=ws1_aoe,
-                        items_override=it_list,
-                        jewel_loadout=screen_jwls,
-                        disconnected_nodes=screen_disc,
-                        amulet_anoint=anoint0,
-                        enforce_price_cap=False,
-                    )
-                    sp_ranked.append((_eval_rank_key(r_sp0, t), sp_pre))
-                except (ValueError, RuntimeError, AssertionError):
-                    sp_ranked.append(((0, 0, -1e18), sp_pre))
-            sp_ranked.sort(key=lambda kv: kv[0], reverse=True)
-            sp_to_search = (
-                [sp_ranked[0][1]] if (sp_ranked and sp_ranked[0][0][0] == 1) else [sp_k for _, sp_k in sp_ranked[:2]]
-            )
-            for sp_pre in sp_to_search:
-                bp_try = dataclasses.replace(bp_seed, spirit_preset=sp_pre, **rot_kw)
-                try:
-                    win_sups_try, r_sup_try = search_maa_supports(
-                        t,
-                        bp_try,
-                        alloc0,
-                        ws2_nodes=ws2_aoe,
-                        ws1_nodes=ws1_aoe,
-                        items_override=it_list,
-                        jewel_loadout=screen_jwls,
-                        disconnected_nodes=screen_disc,
-                        amulet_anoint=anoint0,
-                        max_lineage_price_div=_remaining_lineage_budget_div(t, seed_res, bp_try, it_list, anoint0),
-                        pool=pool,
-                    )
-                except (ValueError, RuntimeError, AssertionError):
-                    continue
-                bp_sup = dataclasses.replace(
+            prof_entries.append((full_prof_id, rot_kw, sp_list, r2_lbl, gs_try, it_list))
+
+    # Batch ALL 1-sim Spirit pre-screens across all profiles in one parallel pool.map!
+    pre_meta: list[tuple[int, str]] = []
+    pre_tasks: list[tuple] = []
+    for p_idx, (_, rot_kw, sp_list, _, _, it_list) in enumerate(prof_entries):
+        for sp_pre in sp_list:
+            bp_sp0 = dataclasses.replace(bp_seed, spirit_preset=sp_pre, **rot_kw)
+            pre_meta.append((p_idx, sp_pre))
+            pre_tasks.append((bp_sp0, t, alloc0, ws2_aoe, ws1_aoe, it_list, screen_jwls, screen_disc, anoint0))
+    pre_rks = (
+        [rk for rk, _ in pool.map(_worker_maa_sim_no_cap, pre_tasks)]
+        if len(pre_tasks) > 1
+        else ([_worker_maa_sim_no_cap(pre_tasks[0])[0]] if pre_tasks else [])
+    )
+    sp_ranked_by_prof: list[list[tuple[tuple[int, int, float], str]]] = [[] for _ in prof_entries]
+    for (p_idx, sp_pre), rk_sp in zip(pre_meta, pre_rks):
+        sp_ranked_by_prof[p_idx].append((rk_sp, sp_pre))
+
+    # Batch ALL selected route support searches in parallel across routes to avoid small-axis barrier stalls.
+    sup_meta: list[tuple[int, str, v4.V3Blueprint]] = []
+    sup_tasks: list[tuple] = []
+    for p_idx, (_, rot_kw, _, _, _, it_list) in enumerate(prof_entries):
+        sp_ranked = sp_ranked_by_prof[p_idx]
+        sp_ranked.sort(key=lambda kv: kv[0], reverse=True)
+        sp_to_search = (
+            [sp_ranked[0][1]] if (sp_ranked and sp_ranked[0][0][0] == 1) else [sp_k for _, sp_k in sp_ranked[:2]]
+        )
+        for sp_pre in sp_to_search:
+            bp_try = dataclasses.replace(bp_seed, spirit_preset=sp_pre, **rot_kw)
+            sup_meta.append((p_idx, sp_pre, bp_try))
+            sup_tasks.append(
+                (
+                    t,
                     bp_try,
-                    wc_supports=win_sups_try["Worldcutter"],
-                    sb_supports=win_sups_try["Sandblast"],
-                    bb_supports=win_sups_try["Bloodied Blade"],
-                    ss_supports=win_sups_try["Sand Scour"],
-                    wb_supports=win_sups_try["War Banner"],
-                    cyc_supports=win_sups_try.get("Cyclone", bp_try.cyc_supports),
-                    icry_supports=win_sups_try.get("Infernal Cry", bp_try.icry_supports),
-                    bc_supports=win_sups_try.get("Blade Conduit", bp_try.bc_supports),
-                    smark_supports=win_sups_try.get("Sniper's Mark", bp_try.smark_supports),
-                    rd_supports=win_sups_try.get("Rending Dash", bp_try.rd_supports),
-                    chase_use_atalui=("Atalui's Bloodletting" in win_sups_try["Worldcutter"]),
+                    alloc0,
+                    ws2_aoe,
+                    ws1_aoe,
+                    it_list,
+                    screen_jwls,
+                    screen_disc,
+                    anoint0,
+                    _remaining_lineage_budget_div(t, seed_res, bp_try, it_list, anoint0),
                 )
-                rk_try = _eval_rank_key(r_sup_try, t)
-                if rk_try > best_prof_rk:
-                    best_prof_rk = rk_try
-                    best_prof_hit = {
-                        "prof_id": full_prof_id,
-                        "sp_pre": sp_pre,
-                        "it_lbl": r2_lbl,
-                        "gs": gs_try,
-                        "items": it_list,
-                        "bp": bp_sup,
-                        "res": r_sup_try,
-                        "jwls": screen_jwls,
-                        "disc": screen_disc,
-                        "anoint": anoint0,
-                        "ws1": ws1_aoe,
-                        "ws2": ws2_aoe,
-                    }
-            if best_prof_hit is not None:
-                _scr_rec = dict(
-                    best_prof_hit["res"],
-                    searched_supports=_support_map(best_prof_hit["bp"]),
-                    bc_supports=list(best_prof_hit["bp"].bc_supports or ()),
-                    smark_supports=list(best_prof_hit["bp"].smark_supports or ()),
-                    rd_supports=list(best_prof_hit["bp"].rd_supports or ()),
-                    spirit_preset=str(best_prof_hit["bp"].spirit_preset or ""),
-                    heralds=list(best_prof_hit["bp"].heralds),
-                    clear_cyclone_ws1=True,
+            )
+    if len(sup_tasks) > 1:
+
+        def _run_sup_thread(t_args: tuple) -> tuple[dict[str, tuple[str, ...]], dict] | None:
+            try:
+                return search_maa_supports(
+                    t_args[0],
+                    t_args[1],
+                    t_args[2],
+                    ws2_nodes=t_args[3],
+                    ws1_nodes=t_args[4],
+                    items_override=t_args[5],
+                    jewel_loadout=t_args[6],
+                    disconnected_nodes=t_args[7],
+                    amulet_anoint=t_args[8],
+                    max_lineage_price_div=t_args[9],
+                    pool=pool,
                 )
-                _scr_led = build_maa_whole_build_cost_ledger(
-                    t, _scr_rec, best_prof_hit["items"], (), anoint_name=best_prof_hit["anoint"]
+            except (ValueError, RuntimeError, AssertionError):
+                return None
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(sup_tasks)) as tex:
+            sup_outs = list(tex.map(_run_sup_thread, sup_tasks))
+    elif len(sup_tasks) == 1:
+        t0_args = sup_tasks[0]
+        try:
+            sup_outs = [
+                search_maa_supports(
+                    t0_args[0],
+                    t0_args[1],
+                    t0_args[2],
+                    ws2_nodes=t0_args[3],
+                    ws1_nodes=t0_args[4],
+                    items_override=t0_args[5],
+                    jewel_loadout=t0_args[6],
+                    disconnected_nodes=t0_args[7],
+                    amulet_anoint=t0_args[8],
+                    max_lineage_price_div=t0_args[9],
+                    pool=pool,
                 )
-                best_prof_hit["screen_rk"] = best_prof_rk
-                best_prof_hit["screen_bud_ok"] = 1 if _scr_led["within_known_budget_gate"] else 0
-                best_prof_hit["screen_enh_ok"] = (
-                    1 if best_prof_hit["res"]["clearing"].get("qualifies_map_and_boss_enhancement") else 0
-                )
-                candidate_hits.append(best_prof_hit)
-                profile_summaries[full_prof_id] = _compact_eval_summary(
-                    best_prof_hit["res"], t, label=f"{full_prof_id}:{best_prof_hit['sp_pre']}"
-                )
-                profile_summaries[full_prof_id]["manual_actions"] = best_prof_hit["res"].get("manual_actions")
-                profile_summaries[full_prof_id]["known_subtotal_div"] = _scr_led["combined_known_subtotal_div"]
-                profile_summaries[full_prof_id]["within_known_budget_gate"] = _scr_led["within_known_budget_gate"]
+            ]
+        except (ValueError, RuntimeError, AssertionError):
+            sup_outs = [None]
+    else:
+        sup_outs = []
+
+    sup_by_prof: list[list[tuple[str, v4.V3Blueprint, tuple[dict[str, tuple[str, ...]], dict] | None]]] = [
+        [] for _ in prof_entries
+    ]
+    for (p_idx, sp_pre, bp_try), s_out in zip(sup_meta, sup_outs):
+        sup_by_prof[p_idx].append((sp_pre, bp_try, s_out))
+
+    for p_idx, (full_prof_id, _, _, r2_lbl, gs_try, it_list) in enumerate(prof_entries):
+        best_prof_hit: dict | None = None
+        best_prof_rk = (0, 0, -1e18)
+        for sp_pre, bp_try, s_out in sup_by_prof[p_idx]:
+            if s_out is None:
+                continue
+            win_sups_try, r_sup_try = s_out
+            bp_sup = dataclasses.replace(
+                bp_try,
+                wc_supports=win_sups_try["Worldcutter"],
+                sb_supports=win_sups_try["Sandblast"],
+                bb_supports=win_sups_try["Bloodied Blade"],
+                ss_supports=win_sups_try["Sand Scour"],
+                wb_supports=win_sups_try["War Banner"],
+                cyc_supports=win_sups_try.get("Cyclone", bp_try.cyc_supports),
+                icry_supports=win_sups_try.get("Infernal Cry", bp_try.icry_supports),
+                bc_supports=win_sups_try.get("Blade Conduit", bp_try.bc_supports),
+                smark_supports=win_sups_try.get("Sniper's Mark", bp_try.smark_supports),
+                rd_supports=win_sups_try.get("Rending Dash", bp_try.rd_supports),
+                chase_use_atalui=("Atalui's Bloodletting" in win_sups_try["Worldcutter"]),
+            )
+            rk_try = _eval_rank_key(r_sup_try, t)
+            if rk_try > best_prof_rk:
+                best_prof_rk = rk_try
+                best_prof_hit = {
+                    "prof_id": full_prof_id,
+                    "sp_pre": sp_pre,
+                    "it_lbl": r2_lbl,
+                    "gs": gs_try,
+                    "items": it_list,
+                    "bp": bp_sup,
+                    "res": r_sup_try,
+                    "jwls": screen_jwls,
+                    "disc": screen_disc,
+                    "anoint": anoint0,
+                    "ws1": ws1_aoe,
+                    "ws2": ws2_aoe,
+                }
+        if best_prof_hit is not None:
+            _scr_rec = dict(
+                best_prof_hit["res"],
+                searched_supports=_support_map(best_prof_hit["bp"]),
+                bc_supports=list(best_prof_hit["bp"].bc_supports or ()),
+                smark_supports=list(best_prof_hit["bp"].smark_supports or ()),
+                rd_supports=list(best_prof_hit["bp"].rd_supports or ()),
+                spirit_preset=str(best_prof_hit["bp"].spirit_preset or ""),
+                heralds=list(best_prof_hit["bp"].heralds),
+                clear_cyclone_ws1=True,
+            )
+            _scr_led = build_maa_whole_build_cost_ledger(
+                t, _scr_rec, best_prof_hit["items"], (), anoint_name=best_prof_hit["anoint"]
+            )
+            best_prof_hit["screen_rk"] = best_prof_rk
+            best_prof_hit["screen_bud_ok"] = 1 if _scr_led["within_known_budget_gate"] else 0
+            best_prof_hit["screen_enh_ok"] = (
+                1 if best_prof_hit["res"]["clearing"].get("qualifies_map_and_boss_enhancement") else 0
+            )
+            candidate_hits.append(best_prof_hit)
+            profile_summaries[full_prof_id] = _compact_eval_summary(
+                best_prof_hit["res"], t, label=f"{full_prof_id}:{best_prof_hit['sp_pre']}"
+            )
+            profile_summaries[full_prof_id]["manual_actions"] = best_prof_hit["res"].get("manual_actions")
+            profile_summaries[full_prof_id]["known_subtotal_div"] = _scr_led["combined_known_subtotal_div"]
+            profile_summaries[full_prof_id]["within_known_budget_gate"] = _scr_led["within_known_budget_gate"]
 
     # Promote top-4 screened candidates (plus best per route family) into weapon-suffix sweep & budget-capped 9-family jewel search!
     candidate_hits.sort(
@@ -10356,34 +10510,38 @@ def refine_tier_simple_playstyle_and_aoe(
     best_simple_rk = (0, 0, -1e18)
     best_simple_sel_key = (0, 0, 0, 0, -1e18)
 
-    for best_prof_hit in shortlist:
-        full_prof_id = best_prof_hit["prof_id"]
-        best_prof_rk = best_prof_hit["screen_rk"]
-        # 2a. Fast weapon suffix sweep (`berserk_ruin`, `infamy_ruin`, `berserk_infamy`): direct sim first,
-        #     then re-run `search_maa_supports` only if an alternative suffix beats current!
-        gs_cur = best_prof_hit["gs"]
-        best_sfx_cand: tuple[tuple[int, int, float], v4s.MaaGearSpec, list[v4.v2_mod.LiteralItem], dict] | None = None
+    # Batch ALL weapon-suffix direct sims across the entire shortlist in one parallel pool.map!
+    sfx_meta: list[tuple[int, v4s.MaaGearSpec, list[v4.v2_mod.LiteralItem]]] = []
+    sfx_tasks: list[tuple] = []
+    for sl_idx, hit in enumerate(shortlist):
+        gs_cur = hit["gs"]
         for sfx_m in dict.fromkeys([gs_cur.sword_suffixes, "berserk_ruin", "infamy_ruin", "berserk_infamy"]):
             if sfx_m == gs_cur.sword_suffixes:
                 continue
             gs_sfx = dataclasses.replace(gs_cur, sword_suffixes=sfx_m)
-            it_sfx = v4s.build_maa_architecture_items(t, gs_sfx, anoint_name=best_prof_hit["anoint"])
-            try:
-                r_sfx0 = v4.simulate_v3_build_tier(
-                    best_prof_hit["bp"],
-                    t,
-                    fixed_alloc_nodes=alloc0,
-                    ws2_nodes_override=ws2_aoe,
-                    ws1_nodes_override=ws1_aoe,
-                    items_override=it_sfx,
-                    jewel_loadout=best_prof_hit["jwls"],
-                    disconnected_nodes=best_prof_hit["disc"],
-                    amulet_anoint=best_prof_hit["anoint"],
-                    enforce_price_cap=False,
-                )
-            except (ValueError, RuntimeError, AssertionError):
+            it_sfx = v4s.build_maa_architecture_items(t, gs_sfx, anoint_name=hit["anoint"])
+            sfx_meta.append((sl_idx, gs_sfx, it_sfx))
+            sfx_tasks.append((hit["bp"], t, alloc0, ws2_aoe, ws1_aoe, it_sfx, hit["jwls"], hit["disc"], hit["anoint"]))
+    sfx_outs = (
+        list(pool.map(_worker_maa_sim_no_cap, sfx_tasks))
+        if len(sfx_tasks) > 1
+        else ([_worker_maa_sim_no_cap(sfx_tasks[0])] if sfx_tasks else [])
+    )
+    sfx_by_sl: list[list[tuple[tuple[int, int, float], v4s.MaaGearSpec, list[v4.v2_mod.LiteralItem], dict | None]]] = [
+        [] for _ in shortlist
+    ]
+    for (sl_idx, gs_sfx, it_sfx), (rk_sfx0, r_sfx0) in zip(sfx_meta, sfx_outs):
+        sfx_by_sl[sl_idx].append((rk_sfx0, gs_sfx, it_sfx, r_sfx0))
+
+    for sl_idx, best_prof_hit in enumerate(shortlist):
+        full_prof_id = best_prof_hit["prof_id"]
+        best_prof_rk = best_prof_hit["screen_rk"]
+        # 2a. Fast weapon suffix sweep (`berserk_ruin`, `infamy_ruin`, `berserk_infamy`): direct sim first,
+        #     then re-run `search_maa_supports` only if an alternative suffix beats current!
+        best_sfx_cand: tuple[tuple[int, int, float], v4s.MaaGearSpec, list[v4.v2_mod.LiteralItem], dict] | None = None
+        for rk_sfx0, gs_sfx, it_sfx, r_sfx0 in sfx_by_sl[sl_idx]:
+            if r_sfx0 is None:
                 continue
-            rk_sfx0 = _eval_rank_key(r_sfx0, t)
             if rk_sfx0 > best_prof_rk and (best_sfx_cand is None or rk_sfx0 > best_sfx_cand[0]):
                 best_sfx_cand = (rk_sfx0, gs_sfx, it_sfx, r_sfx0)
         if best_sfx_cand is not None:
@@ -10953,7 +11111,7 @@ def refine_tier_simple_playstyle_and_aoe(
     se_new["focused_refinement_elapsed_s"] = round(time.time() - t0, 2)
     out["search_evidence"] = se_new
     refine_utility_links(t, out)
-    refresh_final_benchmarks(t, out)
+    refresh_final_benchmarks(t, out, pool=pool)
 
     win_res = out
     print(
@@ -11433,6 +11591,99 @@ def _refresh_after_passive_search(tier: str, row: dict) -> dict:
     return row
 
 
+def _resolve_maa_lane_workers(max_workers: int, cpu_cnt: int, parallel_lanes: bool) -> tuple[bool, int]:
+    """Return ``(use_3lanes, lane_workers)`` without ever exceeding the requested total ``max_workers``."""
+    total = max(1, int(max_workers))
+    use_3lanes = bool(parallel_lanes and cpu_cnt >= 24 and total >= 3)
+    lane_workers = (total // 3) if use_3lanes else total
+    return use_3lanes, lane_workers
+
+
+_FINAL_TIER_REQUIRED_TYPES: tuple[tuple[str, type], ...] = (
+    ("alloc_nodes", list),
+    ("weapon_set_1_nodes", list),
+    ("weapon_set_2_nodes", list),
+    ("asc_nodes", list),
+    ("anoint_name", str),
+    ("gear_spec", dict),
+    ("offense", dict),
+    ("defenses", dict),
+    ("clearing", dict),
+    ("spirit", dict),
+    ("search_evidence", dict),
+)
+
+
+def _load_and_validate_final_tiers_dir(final_tiers_dir: Path) -> dict[str, dict]:
+    """Load and structurally validate all 4 finalized MAA tier JSONs before starting replay/campaign work."""
+    if not final_tiers_dir.exists():
+        raise FileNotFoundError(f"MAA_FINAL_TIERS_DIR does not exist: {final_tiers_dir}")
+    if not final_tiers_dir.is_dir():
+        raise NotADirectoryError(f"MAA_FINAL_TIERS_DIR is not a directory: {final_tiers_dir}")
+    loaded: dict[str, dict] = {}
+    for tier_name in ("early", "mid", "late", "chase"):
+        fp = final_tiers_dir / f"{tier_name}.json"
+        if not fp.is_file():
+            raise FileNotFoundError(f"MAA_FINAL_TIERS_DIR missing {fp}")
+        try:
+            rec = json.loads(fp.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise ValueError(f"MAA_FINAL_TIERS_DIR invalid JSON in {fp}: {exc}") from exc
+        if not isinstance(rec, dict):
+            raise TypeError(f"MAA_FINAL_TIERS_DIR {fp} must contain a JSON object, got {type(rec).__name__}")
+        for key, expected_type in _FINAL_TIER_REQUIRED_TYPES:
+            if key not in rec or not isinstance(rec[key], expected_type):
+                raise ValueError(
+                    f"MAA_FINAL_TIERS_DIR {fp} missing/invalid required field {key!r} (expected {expected_type.__name__})"
+                )
+        if not rec["alloc_nodes"]:
+            raise ValueError(f"MAA_FINAL_TIERS_DIR {fp} has empty 'alloc_nodes'")
+        offense = rec["offense"]
+        for prof in ("std", "exp", "sustain_detail"):
+            if prof not in offense or not isinstance(offense.get(prof), dict):
+                raise ValueError(f"MAA_FINAL_TIERS_DIR {fp} missing/invalid offense[{prof!r}] dict")
+        for skey in ("used", "total"):
+            if not isinstance(rec["spirit"].get(skey), (int, float)):
+                raise TypeError(f"MAA_FINAL_TIERS_DIR {fp} missing/invalid spirit[{skey!r}]")
+        if rec.get("tier") is not None and str(rec["tier"]).strip().lower() != tier_name:
+            raise ValueError(f"MAA_FINAL_TIERS_DIR {fp} has mismatched tier {rec['tier']!r} (expected {tier_name!r})")
+        loaded[tier_name] = rec
+    return loaded
+
+
+def _maa_campaign_checkpoint_digest(
+    early_res: Mapping[str, object],
+    *,
+    joint_karui: str,
+    prior_camp_acts: object,
+    baseline_sha256: str | None = None,
+) -> str:
+    """Compute a code-versioned digest covering every input read by ``optimize_campaign_acts_1_to_6``."""
+    from sebbuild_poe2.search.cache import canonical_signature
+
+    canon_early = {k: v for k, v in early_res.items() if k != "cache_fingerprint"}
+    # Node sets are canonicalized order-insensitively, but `asc_nodes` keeps its order (the campaign
+    # optimizer allocates ascendancy points in list order). Element types are kept so int and str
+    # IDs (which behave differently in membership tests) never collide.
+    for nkey in ("alloc_nodes", "weapon_set_1_nodes", "weapon_set_2_nodes", "asc_nodes", "disconnected_nodes"):
+        vals = canon_early.get(nkey)
+        if not isinstance(vals, (list, tuple, set, frozenset)):
+            continue
+        typed = [(type(n).__name__, str(n)) for n in vals]
+        if nkey != "asc_nodes" or isinstance(vals, (set, frozenset)):
+            typed.sort(key=lambda t: (t[0], PR._nid_key(t[1])))
+        canon_early[nkey] = [list(t) for t in typed]
+    return canonical_signature(
+        {
+            "b": "maa_camp",
+            "early": canon_early,
+            "karui": str(joint_karui),
+            "prior_camp_acts": prior_camp_acts,
+            "baseline_sha256": baseline_sha256,
+        }
+    )
+
+
 def main() -> None:
     """Full from-scratch production optimizer for ALL 10 MAA 2H Sword stages (`sebbuild optimize maa`).
 
@@ -11451,14 +11702,21 @@ def main() -> None:
 
     t0 = time.time()
     build_ver = get_build_manifest("maa_sword_zh_tw").version
-    cpu_cnt = max(1, os.cpu_count() or 1)
+    cpu_cnt = available_cpu_count()
     workers_env = os.environ.get("MAA_WORKERS", "").strip()
-    max_workers = min(cpu_cnt, max(1, int(workers_env))) if workers_env else min(MAA_MAX_WORKERS, cpu_cnt)
+    max_workers = default_max_workers(int(workers_env) if workers_env else None)
     only_tiers_raw = os.environ.get("MAA_ONLY_TIERS", "").strip().lower()
     only_tiers = [x.strip() for x in only_tiers_raw.split(",") if x.strip()] if only_tiers_raw else []
     cache_dir_raw = os.environ.get("MAA_TIER_CACHE_DIR", "").strip()
     cache_dir = Path(cache_dir_raw) if cache_dir_raw else None
     parallel_lanes = os.environ.get("MAA_PARALLEL_LANES", "1").strip().lower() not in ("0", "false", "no")
+    final_tiers_dir_raw = os.environ.get("MAA_FINAL_TIERS_DIR", "").strip()
+    final_tiers_dir = Path(final_tiers_dir_raw) if final_tiers_dir_raw else None
+    loaded_final = (
+        _load_and_validate_final_tiers_dir(final_tiers_dir)
+        if (not only_tiers and final_tiers_dir is not None)
+        else None
+    )
 
     tg = v4.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(_MAA_ASC_FULL_12), roots=["50986"])
 
@@ -11519,7 +11777,7 @@ def main() -> None:
         assert cache_dir is not None, "MAA_ONLY_TIERS requires MAA_TIER_CACHE_DIR!"
         cache_dir.mkdir(parents=True, exist_ok=True)
         lane_res: dict[str, dict] = {}
-        with concurrent.futures.ProcessPoolExecutor(max_workers=max_workers) as pool:
+        with make_process_pool(max_workers) as pool:
             for t_name in only_tiers:
                 e_anc = lane_res.get("early") if t_name == "mid" else None
                 if t_name == "mid" and e_anc is None:
@@ -11573,23 +11831,22 @@ def main() -> None:
         _tmp_cache_ctx = tempfile.TemporaryDirectory(prefix="sebbuild_maa_opt_")
         lane_cache = Path(_tmp_cache_ctx.name)
 
-    final_tiers_dir_raw = os.environ.get("MAA_FINAL_TIERS_DIR", "").strip()
-    final_tiers_dir = Path(final_tiers_dir_raw) if final_tiers_dir_raw else None
-    if final_tiers_dir is not None and final_tiers_dir.is_dir():
-        # Assemble directly from already-verified finalized endgame winners without redoing endgame search!
-        res_early = json.loads((final_tiers_dir / "early.json").read_text(encoding="utf-8"))
-        res_mid = json.loads((final_tiers_dir / "mid.json").read_text(encoding="utf-8"))
-        res_late = json.loads((final_tiers_dir / "late.json").read_text(encoding="utf-8"))
-        res_chase = json.loads((final_tiers_dir / "chase.json").read_text(encoding="utf-8"))
-        for t_f, r_f in (("early", res_early), ("mid", res_mid), ("late", res_late), ("chase", res_chase)):
-            if incumbent_bench.get(t_f) is not None:
-                r_f.setdefault("search_evidence", {})["incumbent_on_corrected_engine"] = incumbent_bench[t_f]
-            refresh_final_benchmarks(t_f, r_f)
+    if loaded_final is not None:
+        # Assemble directly from already-validated finalized endgame winners without redoing endgame search!
+        res_early = loaded_final["early"]
+        res_mid = loaded_final["mid"]
+        res_late = loaded_final["late"]
+        res_chase = loaded_final["chase"]
+        with make_process_pool(max_workers) as _fin_pool:
+            for t_f, r_f in (("early", res_early), ("mid", res_mid), ("late", res_late), ("chase", res_chase)):
+                if incumbent_bench.get(t_f) is not None:
+                    r_f.setdefault("search_evidence", {})["incumbent_on_corrected_engine"] = incumbent_bench[t_f]
+                refresh_final_benchmarks(t_f, r_f, pool=_fin_pool)
     elif seed_dir is not None and seed_dir.is_dir():
         # Focused finalist refinement directly from cold-run tier results (avoids needless full restart!)
         refine_only_raw = os.environ.get("MAA_REFINE_ONLY_TIERS", "").strip().lower()
         refine_only = {x.strip() for x in refine_only_raw.split(",") if x.strip()} if refine_only_raw else None
-        with concurrent.futures.ProcessPoolExecutor(max_workers=max_workers) as pool:
+        with make_process_pool(max_workers) as pool:
             res_early = res_mid = res_late = res_chase = None
             if refine_only is None or "early" in refine_only or "mid" in refine_only:
                 seed_e = json.loads((seed_dir / "early.json").read_text(encoding="utf-8"))
@@ -11655,10 +11912,9 @@ def main() -> None:
             )
             return
     else:
-        use_3lanes = parallel_lanes and cpu_cnt >= 24
+        use_3lanes, lane_workers = _resolve_maa_lane_workers(max_workers, cpu_cnt, parallel_lanes)
         if use_3lanes:
-            # Bound total CPU workers to ~30-36 across 3 independent subprocess lanes (zero shared state!)
-            lane_workers = min(12, max(8, int(workers_env))) if workers_env else min(12, max(8, cpu_cnt // 3))
+            # Honor total worker budget across 3 independent subprocess lanes (zero shared state!).
             lanes = [("early,mid", ["early", "mid"]), ("late", ["late"]), ("chase", ["chase"])]
             procs: list[tuple[str, subprocess.Popen]] = []
             for lane_spec, lane_ts in lanes:
@@ -11708,9 +11964,8 @@ def main() -> None:
             assert res_late is not None, "Missing verified Late tier cache after parallel lane!"
             res_chase = load_verified_tier_cache(lane_cache, "chase", incumbent_baseline=incumbent_bench.get("chase"))
             assert res_chase is not None, "Missing verified Chase tier cache after parallel lane!"
-            max_workers = lane_workers * 3
         else:
-            with concurrent.futures.ProcessPoolExecutor(max_workers=max_workers) as pool:
+            with make_process_pool(max_workers) as pool:
                 res_early = load_verified_tier_cache(
                     lane_cache, "early", incumbent_baseline=incumbent_bench.get("early")
                 )
@@ -11765,42 +12020,67 @@ def main() -> None:
                     )
 
     # 1b. Reproducible exact tree DP (`ranked_subtrees`) + branch-exchange polish across Early/Mid/Late/Chase
-    res_early, _ = apply_recursive_passive_search(
-        "early", res_early, tg, modes=("shared",), workers=min(4, max_workers)
-    )
+    res_early, _ = apply_recursive_passive_search("early", res_early, tg, modes=("shared",), workers=max_workers)
     res_mid, _ = apply_recursive_passive_search(
         "mid",
         res_mid,
         tg,
         protected_shared=set(res_early["alloc_nodes"]),
         modes=("shared",),
-        workers=min(4, max_workers),
+        workers=max_workers,
     )
-    res_late, _ = apply_recursive_passive_search("late", res_late, tg, workers=min(4, max_workers))
-    res_chase, _ = apply_recursive_passive_search("chase", res_chase, tg, workers=min(4, max_workers))
+    res_late, _ = apply_recursive_passive_search("late", res_late, tg, workers=max_workers)
+    res_chase, _ = apply_recursive_passive_search("chase", res_chase, tg, workers=max_workers)
 
     # 2. Individual Acts 1-6 Optimization (Reverse-traced Early->Act 6->Act 1 competing vs Forward & Prior!)
     prior_camp_acts = None
+    _base_raw_sha: str | None = None
     _base_p = os.environ.get("MAA_BASELINE_JSON", "").strip()
-    if _base_p and Path(_base_p).exists():
+    if _base_p and Path(_base_p).is_file():
         try:
-            _base_obj = json.loads(Path(_base_p).read_text(encoding="utf-8"))
-            prior_camp_acts = (_base_obj.get("campaign_stages") or {}).get("acts")
-        except (OSError, ValueError):
+            _base_bytes = Path(_base_p).read_bytes()
+            _base_raw_sha = hashlib.sha256(_base_bytes).hexdigest()
+            _base_obj = json.loads(_base_bytes.decode("utf-8"))
+            prior_camp_acts = (
+                (_base_obj.get("campaign_stages") or {}).get("acts") if isinstance(_base_obj, dict) else None
+            )
+        except (OSError, UnicodeDecodeError, ValueError):
             prior_camp_acts = None
-    camp_res = CO.optimize_campaign_acts_1_to_6(res_early, tg=tg, prior_campaign_acts=prior_camp_acts)
+            _base_raw_sha = None
+    from sebbuild_poe2.search.metrics import load_checkpoint as _load_ckpt
+    from sebbuild_poe2.search.metrics import save_checkpoint as _save_ckpt
 
-    # 3. Sync progression + exact per-stage travel plans + replay exact final travel maps!
-    # Act 4's Karui Lesson (`kaom` vs `rakiata`) is a one-time blessing (`Quest_us.txt:720-736, 1064-1068`)
-    # and the pack exports a single shared lesson; choose ONE blessing jointly across Act 4 -> Chase and
-    # simulate every tier with that same lesson inside `sync_endgame_with_monotonic_travel`.
+    _camp_ckpt_path = (lane_cache / "campaign_stages_ckpt.json") if cache_dir is not None else None
     joint_karui = select_joint_maa_karui_lesson(
         {"early": res_early, "mid": res_mid, "late": res_late, "chase": res_chase}
     )
-    if str(res_early.get("karui_lesson", "kaom")) != joint_karui:
-        camp_res = CO.optimize_campaign_acts_1_to_6(
-            dict(res_early, karui_lesson=joint_karui), tg=tg, prior_campaign_acts=prior_camp_acts
+    _early_for_camp = (
+        dict(res_early, karui_lesson=joint_karui)
+        if str(res_early.get("karui_lesson", "kaom")) != joint_karui
+        else res_early
+    )
+    _camp_digest = (
+        _maa_campaign_checkpoint_digest(
+            _early_for_camp,
+            joint_karui=joint_karui,
+            prior_camp_acts=prior_camp_acts,
+            baseline_sha256=_base_raw_sha,
         )
+        if _camp_ckpt_path is not None
+        else None
+    )
+    _camp_ck = (
+        _load_ckpt(_camp_ckpt_path, expected_run_config_digest=_camp_digest) if _camp_ckpt_path is not None else None
+    )
+    if _camp_ck is not None and isinstance(_camp_ck.get("camp_res"), dict):
+        camp_res = _camp_ck["camp_res"]
+        print(f"  [CAMP] Resumed MAA campaign checkpoint from {_camp_ckpt_path}", flush=True)
+    else:
+        camp_res = CO.optimize_campaign_acts_1_to_6(
+            _early_for_camp, tg=tg, prior_campaign_acts=prior_camp_acts, max_workers=max_workers
+        )
+        if _camp_ckpt_path is not None:
+            _save_ckpt(_camp_ckpt_path, {"camp_res": camp_res}, run_config_digest=_camp_digest)
     synced = B.sync_endgame_with_monotonic_travel(
         res_early,
         res_mid,

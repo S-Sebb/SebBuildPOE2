@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -67,7 +68,13 @@ def main(argv: list[str] | None = None) -> int:
         "--workers",
         type=int,
         default=None,
-        help="Max worker processes for Invoker optimization (default: min(24, cpu_count))",
+        help="Max worker processes for optimization (default: auto up to 48 within RAM cap)",
+    )
+    p_opt.add_argument(
+        "--checkpoint-dir",
+        type=Path,
+        default=None,
+        help="Optional directory to persist per-phase checkpoints so interrupted runs resume",
     )
 
     p_compare = sub.add_parser(
@@ -94,7 +101,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_search.add_argument("--resume", action="store_true", help="Resume from existing stage checkpoints")
     p_search.add_argument("--calibrate", action="store_true", help="Calibrate pre-screen against full sim and exit")
-    p_search.add_argument("--workers", type=int, default=None, help="Max worker processes (capped at 22)")
+    p_search.add_argument(
+        "--workers", type=int, default=None, help="Max worker processes (default: auto up to 48 within RAM cap)"
+    )
     p_search.add_argument("--starts", type=int, default=26, help="Number of diverse independent starts per stage")
     p_search.add_argument("--reps", type=int, default=2400, help="Fresh unseeded trees generated per Invoker tier")
     p_search.add_argument("--camp-reps", type=int, default=1200, help="Fresh nested campaign trees generated")
@@ -148,10 +157,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.target in ("invoker", "all"):
             from sebbuild_poe2.invoker import optimizer as inv_opt
 
-            inv_opt.main(max_workers=args.workers, write_results=args.write)
+            inv_kwargs: dict = {"max_workers": args.workers, "write_results": args.write}
+            if args.checkpoint_dir is not None:
+                inv_kwargs["checkpoint_dir"] = args.checkpoint_dir
+            inv_opt.main(**inv_kwargs)
         if args.target in ("maa", "all"):
             from sebbuild_poe2.maa_sword import optimizer as maa_opt
 
+            if args.workers is not None:
+                os.environ["MAA_WORKERS"] = str(args.workers)
+            if args.checkpoint_dir is not None:
+                os.environ["MAA_TIER_CACHE_DIR"] = str(args.checkpoint_dir)
             maa_opt.main()
         return 0
 

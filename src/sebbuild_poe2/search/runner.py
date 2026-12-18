@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
+from sebbuild_poe2.core.parallel import default_max_workers
 from sebbuild_poe2.search import invoker_search, maa_search
 from sebbuild_poe2.search.cache import EvalCache, code_version_hash, default_cache_path
 from sebbuild_poe2.search.generators import get_last_generator_meta
@@ -58,8 +58,7 @@ def run_search_cli(args: Any) -> int:
     # Initialize SQLite WAL schema in the parent process before workers fork.
     with EvalCache(cache_path):
         pass
-    workers = args.workers if args.workers is not None else min(22, os.cpu_count() or 4)
-    workers = max(1, min(workers, 22))
+    workers = default_max_workers(args.workers)
 
     if args.calibrate:
         if args.build == "invoker":

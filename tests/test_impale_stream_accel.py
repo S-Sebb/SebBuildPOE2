@@ -249,3 +249,60 @@ def test_native_tracker_rejects_copy_and_out_of_range_charges() -> None:
             tr.reset_charges(3)
         with pytest.raises(ValueError):
             tr.reset_charges(-1)
+
+
+def test_impale_shared_pool_prewarmed_hit_damage_invariance() -> None:
+    """Hit/damage outputs are invariant to sharing a pre-warmed queue pool; total_weight stays within <=1e-13."""
+    _require_accel()
+    warm_rng = random.Random(1337)
+    for max_st in (5.0, 20.0):
+        warm_pool = CppTracker(0.73, 3, 0.4, max_st, 160, 15.0)
+        for _ in range(400):
+            op = warm_rng.random()
+            if op < 0.2:
+                warm_pool.reset_charges(warm_rng.randint(0, 3))
+            elif op < 0.4:
+                warm_pool.start_cast(warm_rng.randint(0, 1), warm_rng.choice([0.0, 0.5, 1.0]))
+            elif op < 0.85:
+                warm_pool.process_hit(
+                    warm_rng.randint(0, 1),
+                    warm_rng.choice([0.25, 0.5, 0.75, 1.0]),
+                    warm_rng.choice([0.0, 1.5, 12.3, 100.0]),
+                )
+            else:
+                warm_pool.finish_cast(warm_rng.randint(0, 1))
+
+        for seed in range(60):
+            rng = random.Random(5000 + seed + int(max_st * 100))
+            p_mit = rng.choice([0.5, 0.73, 1.0])
+            max_ec = rng.randint(0, 3)
+            p_tk = rng.choice([0.0, 0.35, 0.7, 1.0])
+            mag = rng.choice([0.0, 15.0, 40.0])
+            fresh = CppTracker(p_mit, max_ec, p_tk, max_st, 160, mag)
+            shared = CppTracker(p_mit, max_ec, p_tk, max_st, 160, mag, _shared_pool=warm_pool)
+            for step in range(50):
+                op = rng.random()
+                if op < 0.15:
+                    ch = rng.randint(0, max_ec)
+                    fresh.reset_charges(ch)
+                    shared.reset_charges(ch)
+                elif op < 0.35:
+                    sid = rng.randint(0, 1)
+                    pf = rng.choice([0.0, 0.5, 1.0])
+                    _assert_same_float(fresh.start_cast(sid, pf), shared.start_cast(sid, pf), f"s={seed} t={step} sc")
+                elif op < 0.85:
+                    sid = rng.randint(0, 1)
+                    ph = rng.choice([0.2, 0.5, 0.8, 1.0])
+                    dmg = rng.choice([0.0, 3.3, 17.5, 85.0])
+                    _assert_same_float(
+                        fresh.process_hit(sid, ph, dmg), shared.process_hit(sid, ph, dmg), f"s={seed} t={step} hit"
+                    )
+                else:
+                    sid = rng.randint(0, 1)
+                    fresh.finish_cast(sid)
+                    shared.finish_cast(sid)
+            for attr in ("stored_total", "extracted_total", "last_capped_phys"):
+                _assert_same_float(getattr(fresh, attr), getattr(shared, attr), f"s={seed} {attr}")
+            assert fresh.charge_dist() == shared.charge_dist(), f"s={seed} charge_dist"
+            assert fresh.total_weight() == pytest.approx(shared.total_weight(), rel=1e-13, abs=1e-14)
+            assert fresh.peak_stacks == pytest.approx(shared.peak_stacks, rel=1e-13, abs=1e-14)

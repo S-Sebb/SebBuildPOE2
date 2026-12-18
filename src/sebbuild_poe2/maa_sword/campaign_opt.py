@@ -25,6 +25,7 @@ Priority-1-verified forward individual stage optimization across Acts 1–6:
 
 from __future__ import annotations
 
+import concurrent.futures
 import functools
 import math
 import re
@@ -35,6 +36,7 @@ from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import tree_opt_helpers as TOH
+from sebbuild_poe2.core.parallel import default_max_workers, make_process_pool
 from sebbuild_poe2.core.sustain_combat import FixedStepLeech
 from sebbuild_poe2.maa_sword import engine as E
 from sebbuild_poe2.maa_sword import items_base as IB
@@ -4051,6 +4053,24 @@ def _optimize_act_skill_links(
     return best_cand, best_ev, tested_rows[:12]
 
 
+def _worker_eval_camp_act(task: tuple) -> dict:
+    """Top-level picklable worker for batched parallel ``evaluate_campaign_act`` calls."""
+    act_num, nodes, wb, gp, skc, asc_l, jwls, karui = task
+    if jwls is None:
+        return evaluate_campaign_act(act_num, nodes, wb, gp, skc, asc_l, karui_lesson=karui)
+    return evaluate_campaign_act(act_num, nodes, wb, gp, skc, asc_l, jewel_loadout=jwls, karui_lesson=karui)
+
+
+def _worker_opt_act_skill_links(task: tuple) -> tuple[dict, dict, list[dict]]:
+    """Top-level picklable worker for batched parallel ``_optimize_act_skill_links`` calls."""
+    act_num, sk_c, nodes, wb, gp, asc_l, tmap_ov, jwls, karui = task
+    if tmap_ov is None:
+        return _optimize_act_skill_links(act_num, sk_c, nodes, wb, gp, asc_l, jewel_loadout=jwls, karui_lesson=karui)
+    return _optimize_act_skill_links(
+        act_num, sk_c, nodes, wb, gp, asc_l, travel_map_override=tmap_ov, jewel_loadout=jwls, karui_lesson=karui
+    )
+
+
 def _build_reverse_traced_campaign_trees(
     early_result: dict,
     tg: E.TreeGraph,
@@ -4063,6 +4083,7 @@ def _build_reverse_traced_campaign_trees(
     outside_detour_budget: int = 0,
     protect_act1_nodes: set[str] | None = None,
     protect_act2_nodes: set[str] | None = None,
+    pool: concurrent.futures.ProcessPoolExecutor | None = None,
 ) -> dict[int, list[str]]:
     """Reverse-trace Act 6 -> Act 5 -> Act 4 -> Act 3 -> Act 2 -> Act 1 backwards from the winning Early anchor.
 
@@ -4192,21 +4213,33 @@ def _build_reverse_traced_campaign_trees(
 
             best_drop = top_rems[0]
             best_sc = (-1, -1e18)
+            valid_rems: list[tuple[tuple[str, ...], list[str], tuple]] = []
             for br in top_rems:
                 trial = sorted(cur_s - set(br), key=int)
                 if not _is_connected_set(set(trial)):
                     continue
                 jwls_t = B.build_campaign_jewels(act_eval_num, trial) if act_eval_num >= 2 else ()
-                ev_t = evaluate_campaign_act(
-                    act_eval_num,
-                    trial,
-                    wb_e,
-                    gp_e,
-                    sk_e,
-                    asc_e,
-                    jewel_loadout=jwls_t,
-                    karui_lesson=eff_karui,
-                )
+                valid_rems.append((br, trial, jwls_t))
+            if pool is not None and len(valid_rems) > 1:
+                ev_tasks = [
+                    (act_eval_num, trial, wb_e, gp_e, sk_e, asc_e, jwls_t, eff_karui) for _, trial, jwls_t in valid_rems
+                ]
+                ev_results = list(pool.map(_worker_eval_camp_act, ev_tasks))
+            else:
+                ev_results = [
+                    evaluate_campaign_act(
+                        act_eval_num,
+                        trial,
+                        wb_e,
+                        gp_e,
+                        sk_e,
+                        asc_e,
+                        jewel_loadout=jwls_t,
+                        karui_lesson=eff_karui,
+                    )
+                    for _, trial, jwls_t in valid_rems
+                ]
+            for (br, trial, _), ev_t in zip(valid_rems, ev_results):
                 if ev_t["legal"]:
                     sc_t = (1, ev_t["objective"])
                 else:
@@ -4490,6 +4523,8 @@ def optimize_campaign_acts_1_to_6(
     all_endgame_results: dict | None = None,
     only_path_trees: tuple[str, dict[int, list[str]]] | None = None,
     extra_candidate_paths: Sequence[tuple[str, dict[int, list[str]]]] = (),
+    max_workers: int | None = None,
+    pool: concurrent.futures.ProcessPoolExecutor | None = None,
 ) -> dict:
     """Individually optimize Acts 1–6 forward under real gear, gem reqs, datamined skills, and finite flasks.
 
@@ -4513,6 +4548,17 @@ def optimize_campaign_acts_1_to_6(
     # Keep Acts 1-5 strictly inside `early_shared` whenever `len(early_shared) >= budget`, so Early's WS2 nodes
     # are NEVER prematurely allocated into campaign `shared` (eliminating shared->ws2 reassignments at Act 6 -> Early!).
     early_set2_full = early_alloc - {DUELIST_ROOT}
+    if pool is None and max_workers is not None and int(max_workers) > 1:
+        with make_process_pool(default_max_workers(max_workers)) as owned_pool:
+            return optimize_campaign_acts_1_to_6(
+                early_result,
+                tg,
+                prior_campaign_acts=prior_campaign_acts,
+                all_endgame_results=all_endgame_results,
+                only_path_trees=only_path_trees,
+                extra_candidate_paths=extra_candidate_paths,
+                pool=owned_pool,
+            )
     early_set2 = (
         early_shared if len(early_shared) >= int(CAMPAIGN_STAGE_SPECS[5]["passive_budget"]) else early_set2_full
     )
@@ -4561,13 +4607,23 @@ def optimize_campaign_acts_1_to_6(
 
         best_combo: tuple[str, str, dict] | None = None
         best_sc = -1e18
-        for wb in spec["weapon_candidates"]:
-            for gp in spec["gear_profiles"]:
-                for skc in sk_cands:
-                    ev = evaluate_campaign_act(act_i, skel, wb, gp, skc, asc_now, karui_lesson=eff_karui)
-                    if ev["legal"] and ev["objective"] > best_sc:
-                        best_sc = ev["objective"]
-                        best_combo = (wb, gp, skc)
+        combos = [(wb, gp, skc) for wb in spec["weapon_candidates"] for gp in spec["gear_profiles"] for skc in sk_cands]
+        if pool is not None and len(combos) > 1:
+            ev_list = list(
+                pool.map(
+                    _worker_eval_camp_act,
+                    [(act_i, skel, wb, gp, skc, asc_now, None, eff_karui) for wb, gp, skc in combos],
+                )
+            )
+        else:
+            ev_list = [
+                evaluate_campaign_act(act_i, skel, wb, gp, skc, asc_now, karui_lesson=eff_karui)
+                for wb, gp, skc in combos
+            ]
+        for (wb, gp, skc), ev in zip(combos, ev_list):
+            if ev["legal"] and ev["objective"] > best_sc:
+                best_sc = ev["objective"]
+                best_combo = (wb, gp, skc)
         assert best_combo is not None, f"Act {act_i} preliminary screen had 0 legal gear/skill combos!"
         prelim_weapons[act_i], prelim_profiles[act_i], prelim_skills[act_i] = best_combo
 
@@ -4781,6 +4837,7 @@ def optimize_campaign_acts_1_to_6(
                     init_asc,
                     eff_karui,
                     outside_detour_budget=0,
+                    pool=pool,
                 ),
             ),
             (
@@ -4795,6 +4852,7 @@ def optimize_campaign_acts_1_to_6(
                     eff_karui,
                     outside_detour_budget=0,
                     protect_act1_nodes=set(forward_trees[1]),
+                    pool=pool,
                 ),
             ),
             (
@@ -4810,6 +4868,7 @@ def optimize_campaign_acts_1_to_6(
                     outside_detour_budget=0,
                     protect_act1_nodes=set(forward_trees[1]),
                     protect_act2_nodes=set(forward_trees[2]),
+                    pool=pool,
                 ),
             ),
             (
@@ -4823,6 +4882,7 @@ def optimize_campaign_acts_1_to_6(
                     init_asc,
                     eff_karui,
                     outside_detour_budget=4,
+                    pool=pool,
                 ),
             ),
         ]
@@ -5013,39 +5073,71 @@ def optimize_campaign_acts_1_to_6(
 
             # Joint screen across ALL legal weapons x gear profiles x skill packages, then independent link optimization on top-2!
             ranked_combos: list[tuple[float, str, str, dict]] = []
-            for wb in spec["weapon_candidates"]:
-                for gp in spec["gear_profiles"]:
-                    for skc in _campaign_skill_candidates(act_i):
-                        if act_i >= 2 and not any(b[0] == "Sniper's Mark" for b in skc["buffs"]):
-                            continue
-                        ev = evaluate_campaign_act(
-                            act_i,
-                            trees_cand[act_i],
-                            wb,
-                            gp,
-                            skc,
-                            asc_now,
-                            jewel_loadout=jwls_now,
-                            karui_lesson=eff_karui,
-                        )
-                        if ev["legal"]:
-                            ranked_combos.append((ev["objective"], wb, gp, skc))
+            act_combos = [
+                (wb, gp, skc)
+                for wb in spec["weapon_candidates"]
+                for gp in spec["gear_profiles"]
+                for skc in _campaign_skill_candidates(act_i)
+                if not (act_i >= 2 and not any(b[0] == "Sniper's Mark" for b in skc["buffs"]))
+            ]
+            if pool is not None and len(act_combos) > 1:
+                act_evs = list(
+                    pool.map(
+                        _worker_eval_camp_act,
+                        [
+                            (act_i, trees_cand[act_i], wb, gp, skc, asc_now, jwls_now, eff_karui)
+                            for wb, gp, skc in act_combos
+                        ],
+                    )
+                )
+            else:
+                act_evs = [
+                    evaluate_campaign_act(
+                        act_i,
+                        trees_cand[act_i],
+                        wb,
+                        gp,
+                        skc,
+                        asc_now,
+                        jewel_loadout=jwls_now,
+                        karui_lesson=eff_karui,
+                    )
+                    for wb, gp, skc in act_combos
+                ]
+            for (wb, gp, skc), ev in zip(act_combos, act_evs):
+                if ev["legal"]:
+                    ranked_combos.append((ev["objective"], wb, gp, skc))
             if not ranked_combos:
                 return {"path_id": path_id, "legal": False, "rejected_reason": f"act{act_i}_no_legal_combo"}
             ranked_combos.sort(key=lambda x: -x[0])
             # Independently optimize support links on top-3 distinct (weapon, profile, skill_id) seeds!
             best_opt_tuple: tuple[float, str, str, dict, list[dict]] | None = None
-            for _, wb_c, gp_c, sk_c in ranked_combos[:3]:
-                opt_sk, opt_ev, link_rows = _optimize_act_skill_links(
-                    act_i,
-                    sk_c,
-                    trees_cand[act_i],
-                    wb_c,
-                    gp_c,
-                    asc_now,
-                    jewel_loadout=jwls_now,
-                    karui_lesson=eff_karui,
+            top3 = ranked_combos[:3]
+            if pool is not None and len(top3) > 1:
+                top3_outs = list(
+                    pool.map(
+                        _worker_opt_act_skill_links,
+                        [
+                            (act_i, sk_c, trees_cand[act_i], wb_c, gp_c, asc_now, None, jwls_now, eff_karui)
+                            for _, wb_c, gp_c, sk_c in top3
+                        ],
+                    )
                 )
+            else:
+                top3_outs = [
+                    _optimize_act_skill_links(
+                        act_i,
+                        sk_c,
+                        trees_cand[act_i],
+                        wb_c,
+                        gp_c,
+                        asc_now,
+                        jewel_loadout=jwls_now,
+                        karui_lesson=eff_karui,
+                    )
+                    for _, wb_c, gp_c, sk_c in top3
+                ]
+            for (_, wb_c, gp_c, _), (opt_sk, opt_ev, link_rows) in zip(top3, top3_outs):
                 if opt_ev["legal"] and (best_opt_tuple is None or opt_ev["objective"] > best_opt_tuple[0]):
                     best_opt_tuple = (opt_ev["objective"], wb_c, gp_c, opt_sk, link_rows)
             assert best_opt_tuple is not None
@@ -5100,18 +5192,42 @@ def optimize_campaign_acts_1_to_6(
                 if bsig not in seen_buff_sigs:
                     seen_buff_sigs.add(bsig)
                     seed_pool.append(skc_b)
-            for sk_seed in seed_pool:
-                opt_sk2, opt_ev2, link_rows2 = _optimize_act_skill_links(
-                    act_i,
-                    sk_seed,
-                    trees_cand[act_i],
-                    p_weapons[act_i],
-                    p_profiles[act_i],
-                    p_asc[act_i],
-                    travel_map_override=p_tmaps[act_i],
-                    jewel_loadout=p_jewels[act_i],
-                    karui_lesson=eff_karui,
+            if pool is not None and len(seed_pool) > 1:
+                seed_outs = list(
+                    pool.map(
+                        _worker_opt_act_skill_links,
+                        [
+                            (
+                                act_i,
+                                sk_seed,
+                                trees_cand[act_i],
+                                p_weapons[act_i],
+                                p_profiles[act_i],
+                                p_asc[act_i],
+                                p_tmaps[act_i],
+                                p_jewels[act_i],
+                                eff_karui,
+                            )
+                            for sk_seed in seed_pool
+                        ],
+                    )
                 )
+            else:
+                seed_outs = [
+                    _optimize_act_skill_links(
+                        act_i,
+                        sk_seed,
+                        trees_cand[act_i],
+                        p_weapons[act_i],
+                        p_profiles[act_i],
+                        p_asc[act_i],
+                        travel_map_override=p_tmaps[act_i],
+                        jewel_loadout=p_jewels[act_i],
+                        karui_lesson=eff_karui,
+                    )
+                    for sk_seed in seed_pool
+                ]
+            for opt_sk2, opt_ev2, link_rows2 in seed_outs:
                 if opt_ev2["legal"] and (
                     (not best_ev_s.get("legal")) or float(opt_ev2["objective"]) > float(best_ev_s["objective"]) + 1e-6
                 ):
@@ -5256,7 +5372,11 @@ def optimize_campaign_acts_1_to_6(
             "link_notes": p_link_notes,
         }
 
-    path_evals: list[dict] = [_evaluate_full_6act_path(pid, tc) for pid, tc in candidate_tree_paths]
+    if pool is not None and len(candidate_tree_paths) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(candidate_tree_paths))) as tex:
+            path_evals = list(tex.map(lambda item: _evaluate_full_6act_path(item[0], item[1]), candidate_tree_paths))
+    else:
+        path_evals = [_evaluate_full_6act_path(pid, tc) for pid, tc in candidate_tree_paths]
     legal_paths = [pe for pe in path_evals if pe["legal"]]
     assert legal_paths, (
         f"All campaign tree paths failed legality: {[(p['path_id'], p['rejected_reason']) for p in path_evals]}"

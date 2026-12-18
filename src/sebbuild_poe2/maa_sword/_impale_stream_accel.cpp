@@ -57,10 +57,20 @@ inline double float_sum(It first, It last, Fn&& fn, bool compensated) noexcept {
 using Queue = std::vector<std::pair<double, double>>;
 
 struct QSlice {
+    uint32_t chunk;
     uint32_t off;
     uint32_t len;
     uint64_t hash;
 };
+
+static inline size_t mix_u64(uint64_t k) noexcept {
+    k ^= k >> 33;
+    k *= 0xff51afd7ed558ccdULL;
+    k ^= k >> 33;
+    k *= 0xc4ceb9fe1a85ec53ULL;
+    k ^= k >> 33;
+    return static_cast<size_t>(k);
+}
 
 inline uint64_t hash_queue(const std::pair<double, double>* p, size_t n) noexcept {
     uint64_t h = 1469598103934665603ULL;
@@ -70,7 +80,7 @@ inline uint64_t hash_queue(const std::pair<double, double>* p, size_t n) noexcep
         h ^= dbl_bits(p[i].second);
         h *= 1099511628211ULL;
     }
-    return h;
+    return static_cast<uint64_t>(mix_u64(h));
 }
 
 struct ExtRes {
@@ -84,14 +94,7 @@ struct ExtRes {
     uint32_t ext_len = 0;
 };
 
-static inline size_t mix_u64(uint64_t k) noexcept {
-    k ^= k >> 33;
-    k *= 0xff51afd7ed558ccdULL;
-    k ^= k >> 33;
-    k *= 0xc4ceb9fe1a85ec53ULL;
-    k ^= k >> 33;
-    return static_cast<size_t>(k);
-}
+
 
 // Insertion-order-preserving flat map for small-to-medium state distributions.
 // Uses generation tags so clear() is O(1) without touching the slot array.
@@ -272,9 +275,36 @@ inline void stable_sort_desc_second(
         std::swap(src, dst);
     }
     if (src != a.data()) {
-        std::memcpy(a.data(), src, n * sizeof(std::pair<uint64_t, double>));
+        std::copy_n(src, n, a.data());
     }
 }
+
+// Fixed-block arena for queue pairs: zero reallocation/copying on growth, stable pointers per chunk.
+struct ChunkedPairArena {
+    static constexpr size_t CHUNK_CAP = 65536;
+    std::vector<std::unique_ptr<std::pair<double, double>[]>> chunks;
+    size_t cur_cap = 0;
+    size_t cur_used = 0;
+
+    inline std::pair<uint32_t, uint32_t> append(const std::pair<double, double>* p, size_t len) {
+        if (len == 0) return {0, 0};
+        if (chunks.empty() || cur_used + len > cur_cap) {
+            size_t cap = std::max(CHUNK_CAP, len);
+            chunks.push_back(std::make_unique<std::pair<double, double>[]>(cap));
+            cur_cap = cap;
+            cur_used = 0;
+        }
+        uint32_t cidx = static_cast<uint32_t>(chunks.size() - 1);
+        uint32_t off = static_cast<uint32_t>(cur_used);
+        std::copy_n(p, len, chunks[cidx].get() + off);
+        cur_used += len;
+        return {cidx, off};
+    }
+
+    inline const std::pair<double, double>* ptr(uint32_t chunk, uint32_t off) const noexcept {
+        return chunks.empty() ? nullptr : (chunks[chunk].get() + off);
+    }
+};
 
 // Open-addressed table mapping queue contents (stored in QueuePool::arena) -> qid.
 // Rehashes using integer offsets so arena growth never invalidates entries.
@@ -282,40 +312,46 @@ struct QueuePool {
     double max_stacks;
     double max_st_m;
     bool compensated_sum;
-    std::vector<std::pair<double, double>> arena;
+    ChunkedPairArena arena;
     std::vector<QSlice> q_slices;
     std::vector<double> q_weights;
     std::vector<uint8_t> q_exact;
     std::vector<double> q_full_tail;
     std::vector<int32_t> q_buckets;
     size_t q_mask = 0;
-    std::vector<ExtRes> ext1_cache;
+    std::vector<int32_t> ext1_idx;
+    std::vector<ExtRes> ext1_entries;
     std::vector<std::pair<double, double>> ext_arena;
     FlatU64Map val_to_id{256};
     uint64_t next_val_id = 0;
-    FlatU64Map push_cache{2048};
+    FlatU64Map push_cache{8192};
     FlatU64Map round_cache{256};
     Queue scratch_q;
     Queue scratch_ext;
 
     explicit QueuePool(double max_st, bool comp_sum)
         : max_stacks(max_st), max_st_m(max_st - 1e-12), compensated_sum(comp_sum) {
-        arena.reserve(4096);
         ext_arena.reserve(1024);
-        q_slices.reserve(1024);
-        q_buckets.assign(2048, -1);
-        q_mask = 2047;
+        q_slices.reserve(8192);
+        q_weights.reserve(8192);
+        q_exact.reserve(8192);
+        q_full_tail.reserve(8192);
+        ext1_idx.reserve(8192);
+        ext1_entries.reserve(2048);
+        q_buckets.assign(16384, -1);
+        q_mask = 16383;
         uint64_t h0 = hash_queue(nullptr, 0);
-        q_slices.push_back({0, 0, h0});
+        q_slices.push_back({0, 0, 0, h0});
         q_buckets[static_cast<size_t>(h0) & q_mask] = 0;
         q_weights.push_back(0.0);
         q_exact.push_back(std::fabs(max_st - std::nearbyint(max_st)) <= 1e-12 ? 1 : 0);
         q_full_tail.push_back(-1.0);
-        ext1_cache.emplace_back();
+        ext1_idx.push_back(-1);
     }
 
     inline const std::pair<double, double>* q_data(uint64_t qid) const noexcept {
-        return arena.data() + q_slices[qid].off;
+        const QSlice& sl = q_slices[qid];
+        return arena.ptr(sl.chunk, sl.off);
     }
     inline uint32_t q_len(uint64_t qid) const noexcept {
         return q_slices[qid].len;
@@ -337,21 +373,19 @@ struct QueuePool {
             rehash_q(q_buckets.size() * 2);
         }
         size_t idx = static_cast<size_t>(h) & q_mask;
-        const auto* base = arena.data();
         while (true) {
             int32_t pos = q_buckets[idx];
             if (pos == -1) {
                 uint64_t qid = static_cast<uint64_t>(q_slices.size());
-                uint32_t off = static_cast<uint32_t>(arena.size());
-                if (len > 0) arena.insert(arena.end(), p, p + len);
+                auto [cidx, off] = arena.append(p, len);
                 double ft = -1.0;
                 if (len > 0 && weight >= max_st_m) {
                     ft = exact ? (p[len - 1].first + 1e-9) : (p[len - 1].first - 1e-9);
                 }
-                q_slices.push_back({off, static_cast<uint32_t>(len), h});
+                q_slices.push_back({cidx, off, static_cast<uint32_t>(len), h});
                 q_weights.push_back(weight);
                 q_exact.push_back(exact ? 1 : 0);
-                ext1_cache.emplace_back();
+                ext1_idx.push_back(-1);
                 q_full_tail.push_back(ft);
                 q_buckets[idx] = static_cast<int32_t>(qid);
                 return qid;
@@ -359,7 +393,7 @@ struct QueuePool {
             const QSlice& sl = q_slices[pos];
             if (sl.hash == h && sl.len == len) {
                 bool eq = true;
-                const auto* ep = base + sl.off;
+                const auto* ep = arena.ptr(sl.chunk, sl.off);
                 for (size_t i = 0; i < len; ++i) {
                     if (ep[i].first != p[i].first || ep[i].second != p[i].second) {
                         eq = false;
@@ -520,7 +554,8 @@ struct QueuePool {
     }
 
     inline const ExtRes& get_ext1(uint64_t qid) {
-        if (ext1_cache[qid].valid) return ext1_cache[qid];
+        int32_t eid = ext1_idx[qid];
+        if (eid >= 0) return ext1_entries[static_cast<size_t>(eid)];
         const size_t n = q_len(qid);
         const auto* q = q_data(qid);
         scratch_q.clear();
@@ -570,7 +605,10 @@ struct QueuePool {
         double old_w = q_weights[qid];
         double nw = (old_w >= 0.0) ? (old_w - ew) : -1.0;
         uint64_t qid_new = intern_q_buf(scratch_q.data(), scratch_q.size(), nw, is_ex);
-        ExtRes& er = ext1_cache[qid];
+        int32_t new_eid = static_cast<int32_t>(ext1_entries.size());
+        ext1_idx[qid] = new_eid;
+        ext1_entries.emplace_back();
+        ExtRes& er = ext1_entries[static_cast<size_t>(new_eid)];
         er.valid = true;
         er.qid_new_sh = qid_new << META_BITS;
         er.pre_d = pre_d;
@@ -639,9 +677,9 @@ struct Tracker {
     double impale_store_frac;
     double fully_broken_inc;
     std::shared_ptr<QueuePool> pool;
-    OrderedStateMap states;
-    OrderedStateMap nxt;
-    OrderedStateMap prune_out;
+    OrderedStateMap states{512};
+    OrderedStateMap nxt{512};
+    OrderedStateMap prune_out{512};
     // Reusable scratch buffers for prune_and_store_nxt (zero per-hit heap allocations).
     std::vector<std::pair<uint64_t, double>> sort_buf;
     std::vector<uint64_t> bk_order;

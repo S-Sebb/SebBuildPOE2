@@ -4163,7 +4163,9 @@ def step_ee_cooldown_prob(
     (e.g., two 20%-trigger swings inside one cooldown yield ``0.20 + 0.80 * 0.20 = 0.36``).
     """
     if cd_events:
-        cd_events[:] = [(exp_t, pm) for exp_t, pm in cd_events if exp_t > now_t + 1e-9]
+        cutoff = now_t + 1e-9
+        # Filter the full list so unsorted/non-monotonic expiry times are handled identically to monotonic ones.
+        cd_events[:] = [(exp_t, pm) for exp_t, pm in cd_events if exp_t > cutoff]
     p_busy = sum(pm for _, pm in cd_events)
     p_ready = max(0.0, 1.0 - p_busy)
     p_trig = p_ready * max(0.0, min(1.0, float(p_swing_crit)))
@@ -6774,6 +6776,11 @@ def eval_v7_build(
         _ledger_advance(end_time)
         ss_leech[int(eclipse)] += mana_ledger.total_leech_effective - before
 
+    _toc = (threads_of_chaos or "none").strip().lower() if chayula_threads_of_chaos else "none"
+    _toc_c = 1.0 if _toc == "freeze" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
+    _toc_f = 1.0 if _toc == "ignite" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
+    _toc_l = 1.0 if _toc == "shock" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
+
     strike_idx = 0
     while t_now < sim_dur - 1e-9:
         in_ss = t_now >= steady_start - 1e-9
@@ -7316,10 +7323,6 @@ def eval_v7_build(
             shades_tot = s_c = s_l = s_ch = s_f_pre = 0.0
 
         # Feed player & Shade hits into AilmentTracker (pre-mitigation Fire `p_f_pre`/`s_f_pre` for Flammability!) & per-hit Mana Leech
-        _toc = (threads_of_chaos or "none").strip().lower() if chayula_threads_of_chaos else "none"
-        _toc_c = 1.0 if _toc == "freeze" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
-        _toc_f = 1.0 if _toc == "ignite" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
-        _toc_l = 1.0 if _toc == "shock" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
         if n_player_hits > 0 and p_tot > 0.0:
             _ail_on_hit_pos(
                 t_now,
@@ -9154,7 +9157,14 @@ def eval_v7_build(
                         h_base -= c_base - c_base / _conflux_ele_more
                         c_base /= _conflux_ele_more
 
-                    in_range = [e for e in living if math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= r_sa_m + 1e-9]
+                    _r_sa_lim = r_sa_m + 1e-9
+                    in_range = [
+                        e
+                        for e in living
+                        if abs(e["x"] - px_cur) <= _r_sa_lim
+                        and abs(e["y"] - py_cur) <= _r_sa_lim
+                        and math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= _r_sa_lim
+                    ]
                     if not in_range:
                         in_range = [tgt]
                     if _has_mana_leech and p_base > 0.0 and clear_hit_chance > 1e-9:
@@ -9169,6 +9179,7 @@ def eval_v7_build(
                                 leech_pct_override=cl_eff_lp,
                             )
                     sa_frz_mult = cl_frz_mult_base + (1.0 if (is_amb and _sa_has_lunaris) else 0.0)
+                    _cl_shock_chance_mult = max(0.1, 1.0 + agg["shock_chance_inc"] / 100.0)
                     for e in in_range:
                         for _ in range(n_hits):
                             if e["hp"] <= 1e-9:
@@ -9181,9 +9192,7 @@ def eval_v7_build(
                                 frz_mult=sa_frz_mult,
                             )
                             if _sa_can_ailment and l_base > 0.0:
-                                p_sh = mech.shock_chance(
-                                    l_base, e["ail_th"], max(0.1, 1.0 + agg["shock_chance_inc"] / 100.0)
-                                )
+                                p_sh = mech.shock_chance(l_base, e["ail_th"], _cl_shock_chance_mult)
                                 e["shock_prob"] = 1.0 - (1.0 - e["shock_prob"]) * (1.0 - p_sh)
                             if eff_herald_mode == "blood" and p_base > 0.0:
                                 # `Daggers.txt:121-126`: Midnight Dirk guarantees Bleeding on Ambushing hits with that weapon.
