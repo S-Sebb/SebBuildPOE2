@@ -4188,6 +4188,63 @@ def optimize_campaign_stages(
         )
         return not res_tr.errors
 
+    def _bloat_free_subtrees(
+        domain: set[str],
+        target_budget: int,
+        *,
+        required: set[str] | frozenset[str] = frozenset(),
+        preferred: set[str] | frozenset[str] = frozenset(),
+        limit: int = 32,
+        retain_weights: tuple[float, ...] = (0.0, 100.0),
+    ) -> list[set[str]]:
+        """Enumerate connected, zero-attribute-bloat subtrees of exact size inside ``domain``."""
+        parent: dict[str, str | None] = {v10.START_ID: None}
+        queue = deque([v10.START_ID])
+        while queue:
+            u = queue.popleft()
+            for child in sorted(v10.ADJ[u], key=int):
+                if child in domain and child not in parent:
+                    parent[child] = u
+                    queue.append(child)
+        del parent[v10.START_ID]
+        if required - set(parent):
+            return []
+        goals = {
+            n for n in parent if any(v10.RAW_NODES[n].get(k) for k in ("isNotable", "isJewelSocket", "isKeystone"))
+        }
+        options: set[frozenset[str]] = set()
+        for retain in retain_weights:
+            values = {n: _invoker_node_heuristic(n) + retain * (n in preferred) for n in parent}
+            candidates = toh.ranked_subtrees(
+                v10.START_ID,
+                parent,  # type: ignore[arg-type]
+                target_budget,
+                values,
+                attributes=v10.ATTR_NODES,
+                targets=goals,
+                required=required,
+                limit=limit,
+            )
+            options.update(candidates.candidates)
+        return [set(nodes) for nodes in options if not any(audit_attribute_node_bloat(nodes))]
+
+    def _can_extend_forward(domain: set[str], req_nodes: set[str], future_budgets: Sequence[int]) -> bool:
+        """Check whether ``req_nodes`` admits a strictly nested, bloat-free completion across ``future_budgets``."""
+        if not future_budgets:
+            return True
+        b0, *rest = future_budgets
+        cands = _bloat_free_subtrees(domain, b0, required=req_nodes, limit=2 if rest else 1, retain_weights=(0.0,))
+        return any(_can_extend_forward(domain, c, rest) for c in cands)
+
+    def _can_peel_backward(cur_nodes: set[str], earlier_budgets: Sequence[int]) -> bool:
+        """Check whether ``cur_nodes`` admits a strictly nested, bloat-free peeling down to Act 1."""
+        if not earlier_budgets:
+            return True
+        b0, *rest = earlier_budgets
+        dom0 = (cur_nodes - v10.JEWEL_NODES) if not rest else cur_nodes
+        cands = _bloat_free_subtrees(dom0, b0, limit=2 if rest else 1, retain_weights=(0.0,))
+        return any(_can_peel_backward(c, rest) for c in cands)
+
     for stage_str, budget in CAMPAIGN_BUDGETS:
         s_i = int(stage_str)
         excl: set[str] = v10.JEWEL_NODES if s_i == 1 else set()
@@ -4369,41 +4426,29 @@ def optimize_campaign_stages(
                     cur.update(best_prefix)
 
         prev_act_locked: set[str] = set(camp_nodes[str(s_i - 1)]) if s_i > 1 else set()
-        # A greedy path can end midway through a travel chain. Reconstruct
+        future_budgets = [b for _, b in CAMPAIGN_BUDGETS[s_i:]] if (pre_built_trees is None and s_i < 6) else []
+        # A greedy path can end midway through a travel chain or paint a later act
+        # into a corner with no bloat-free superset inside the anchor tree. Reconstruct
         # complete branches at this exact budget before optimizing gear.
-        if any(audit_attribute_node_bloat(cur)):
+        needs_repair = any(audit_attribute_node_bloat(cur)) or (
+            bool(future_budgets) and not _can_extend_forward(anchor_set, cur, future_budgets)
+        )
+        if needs_repair:
             domain = allowed
             if pre_built_trees and str(s_i + 1) in pre_built_trees:
                 domain = domain & pre_built_trees[str(s_i + 1)]
-            parent = {v10.START_ID: None}
-            queue = deque([v10.START_ID])
-            while queue:
-                u = queue.popleft()
-                for child in sorted(v10.ADJ[u], key=int):
-                    if child in domain and child not in parent:
-                        parent[child] = u
-                        queue.append(child)
-            del parent[v10.START_ID]
-            goals = {
-                n for n in parent if any(v10.RAW_NODES[n].get(k) for k in ("isNotable", "isJewelSocket", "isKeystone"))
-            }
-            # Preserve the useful part of the current route but compete several
-            # complete alternatives, including the best additive subtree.
-            options = set()
-            for retain in (0.0, 100.0):
-                values = {n: _invoker_node_heuristic(n) + retain * (n in cur) for n in parent}
-                candidates = toh.ranked_subtrees(
-                    v10.START_ID,
-                    parent,
-                    budget,
-                    values,
-                    attributes=v10.ATTR_NODES,
-                    targets=goals,
-                    required=prev_act_locked,
-                    limit=32,
-                )
-                options.update(candidates.candidates)
-            eligible = [set(nodes) for nodes in options if not any(audit_attribute_node_bloat(nodes))]
+            eligible: list[set[str]] = []
+            for lim in (32, 128):
+                raw_elig = _bloat_free_subtrees(domain, budget, required=prev_act_locked, preferred=cur, limit=lim)
+                if future_budgets:
+                    ext_elig = [ns for ns in raw_elig if _can_extend_forward(anchor_set, ns, future_budgets)]
+                    eligible = ext_elig or raw_elig
+                    if ext_elig:
+                        break
+                else:
+                    eligible = raw_elig
+                    if eligible:
+                        break
             if eligible:
                 cur = max(eligible, key=lambda ns: (_stage_obj(ns, cur_sups, best_jmod, gcfg), sorted(ns)))
 
@@ -4799,6 +4844,8 @@ def optimize_campaign_stages(
                             p_dead, cyc_t, p_zero = audit_attribute_node_bloat(trial_set)
                             if p_dead or cyc_t or p_zero:
                                 continue
+                            if future_budgets and not _can_extend_forward(anchor_set, trial_set, future_budgets):
+                                continue
                             trial_sorted = sorted(trial_set, key=int)
                             if not _zero_flip_camp_travel_ok(
                                 s_i, trial_sorted, best_gcfg, cur_sups, cur_asc, bon_sups=cur_bon_sups
@@ -5062,20 +5109,58 @@ def optimize_campaign_stages(
             st_i = int(st_s)
             rm = ref_meta[st_s]
             jm_st = campaign_jewel_stat(rm)
+            stage_dom = set(cur_p) - (v10.JEWEL_NODES if st_i == 1 else set())
+            earlier_budgets = [b for _, b in reversed(CAMPAIGN_BUDGETS[: st_i - 1])]
             # Act 1 forbids jewel sockets
             if st_i == 1:
                 for jn in list(cur_p & v10.JEWEL_NODES):
                     if prog.verify_connected(cur_p - {jn}, v10.START_ID, v10.ADJ):
                         cur_p.remove(jn)
+
+            def _score_peel_tree(
+                sub: set[str],
+                *,
+                _st_i: int = st_i,
+                _rm: dict = rm,
+                _jm_st: tuple[str, float] | None = jm_st,
+                _bgt: int = bgt,
+            ) -> tuple[int, float]:
+                r_sub = v7sim.eval_campaign_stage_build(
+                    _st_i,
+                    sorted(sub, key=int),
+                    asc_nodes=_rm.get("asc_nodes"),
+                    sa_supports=_rm.get("sa_supports"),
+                    bon_supports=_rm.get("bon_supports"),
+                    clear_skill_mode=str(_rm.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
+                    karui_lesson=karui_lesson,  # type: ignore[arg-type]
+                    campaign_jewel_mod=(str(_jm_st[0]), float(_jm_st[1])) if _jm_st else ("es_pct", 15.0),
+                    dagger_base=_rm.get("dagger_base"),
+                    weapon_style=str(_rm.get("weapon_style") or "ele"),  # type: ignore[arg-type]
+                    amulet_base=_rm.get("amulet_base"),
+                    accessory_profile=str(_rm.get("accessory_profile") or "attr_life"),
+                    herald_mode=str(_rm.get("herald_mode") or "ice"),  # type: ignore[arg-type]
+                    use_wind_dancer=_rm.get("use_wind_dancer"),
+                    use_ghost_dance=bool(_rm.get("use_ghost_dance", False)),
+                    clarity_tier=int(_rm.get("clarity_tier", 0)),
+                    use_whispers=_rm.get("has_whispers"),
+                    use_eclipse=_rm.get("has_eclipse"),
+                    enforce_sustain=False,
+                    _allow_over_budget_preview=(len(sub) > _bgt),
+                )
+                if r_sub is None:
+                    return (0, -1e9 + sum(_invoker_node_heuristic(x) for x in sub) * 0.05)
+                sc_l = float(r_sub["score"]) if r_sub["sustain_ok"] else (float(r_sub["score"]) - 250.0)
+                return (1 if r_sub["sustain_ok"] else 0, round(sc_l, 6))
+
             while len(cur_p) > bgt:
                 leaves = [
                     n for n in sorted(cur_p, key=int) if prog.verify_connected(cur_p - {n}, v10.START_ID, v10.ADJ)
                 ]
                 if not leaves:
-                    return None
+                    break
                 # Score peeling each removable leaf directly on Act st_i's simulator (keep highest remaining score!)
                 # Prefer removing dead-end/bloat Attribute leaves first so every peeled Act has zero Attribute bloat!
-                cur_bloat = audit_campaign_attribute_bloat(cur_p, bloat_anchor)
+                cur_bloat = audit_attribute_node_bloat(cur_p)
                 bloat_set = set(cur_bloat[0]) | set(cur_bloat[1]) | set(cur_bloat[2])
                 bloat_leaves = [lf for lf in leaves if lf in bloat_set]
                 if bloat_leaves:
@@ -5090,49 +5175,40 @@ def optimize_campaign_stages(
                     sub = cur_p - {lf}
                     if st_i == 1 and (sub & v10.JEWEL_NODES) and len(sub) == bgt:
                         continue
-                    sub_bl = audit_campaign_attribute_bloat(sub, bloat_anchor)
+                    sub_bl = audit_attribute_node_bloat(sub)
                     sub_bl_cnt = len(sub_bl[0]) + len(sub_bl[1]) + len(sub_bl[2])
                     if len(sub) == bgt and sub_bl_cnt > 0:
                         continue
-                    # Use over-budget preview ONLY during intermediate peeling steps (len(sub) > bgt);
-                    # exact budget legality (len(sub) <= bgt) is enforced when landing on target `bgt` and during full eval!
-                    r_sub = v7sim.eval_campaign_stage_build(
-                        st_i,
-                        sorted(sub, key=int),
-                        asc_nodes=rm.get("asc_nodes"),
-                        sa_supports=rm.get("sa_supports"),
-                        bon_supports=rm.get("bon_supports"),
-                        clear_skill_mode=str(rm.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
-                        karui_lesson=karui_lesson,  # type: ignore[arg-type]
-                        campaign_jewel_mod=(str(jm_st[0]), float(jm_st[1])) if jm_st else ("es_pct", 15.0),
-                        dagger_base=rm.get("dagger_base"),
-                        weapon_style=str(rm.get("weapon_style") or "ele"),  # type: ignore[arg-type]
-                        amulet_base=rm.get("amulet_base"),
-                        accessory_profile=str(rm.get("accessory_profile") or "attr_life"),
-                        herald_mode=str(rm.get("herald_mode") or "ice"),  # type: ignore[arg-type]
-                        use_wind_dancer=rm.get("use_wind_dancer"),
-                        use_ghost_dance=bool(rm.get("use_ghost_dance", False)),
-                        clarity_tier=int(rm.get("clarity_tier", 0)),
-                        use_whispers=rm.get("has_whispers"),
-                        use_eclipse=rm.get("has_eclipse"),
-                        enforce_sustain=False,
-                        _allow_over_budget_preview=(len(sub) > bgt),
-                    )
-                    if r_sub is None:
-                        key_l = (0, -sub_bl_cnt, -1e9 - _invoker_node_heuristic(lf), -int(lf))
-                    else:
-                        sc_l = float(r_sub["score"]) if r_sub["sustain_ok"] else (float(r_sub["score"]) - 250.0)
-                        key_l = (1 if r_sub["sustain_ok"] else 0, -sub_bl_cnt, round(sc_l, 6), -int(lf))
+                    sust_ok_i, sc_l = _score_peel_tree(sub)
+                    key_l = (sust_ok_i, -sub_bl_cnt, sc_l, -int(lf))
                     if best_rem is None or key_l > best_rem:
                         best_rem = key_l
                         best_leaf = lf
                 if best_leaf is None:
-                    return None
+                    break
                 cur_p.remove(best_leaf)
-            if len(cur_p) != bgt:
-                return None
-            p_dead, cyc_b, p_zero = audit_campaign_attribute_bloat(cur_p, bloat_anchor)
-            if p_dead or cyc_b or p_zero:
+            if (
+                len(cur_p) != bgt
+                or (st_i == 1 and bool(cur_p & v10.JEWEL_NODES))
+                or any(audit_attribute_node_bloat(cur_p))
+                or not _can_peel_backward(cur_p, earlier_budgets)
+            ):
+                pref = cur_p | (prot if (prot and st_i >= 2) else set())
+                repaired: list[set[str]] = []
+                for lim in (32, 128):
+                    raw_cands = _bloat_free_subtrees(stage_dom, bgt, preferred=pref, limit=lim)
+                    repaired = [c for c in raw_cands if _can_peel_backward(c, earlier_budgets)]
+                    if repaired:
+                        break
+                if not repaired:
+                    return None
+                top_cands = sorted(
+                    repaired,
+                    key=lambda c: (len(c & pref), sum(_invoker_node_heuristic(x) for x in c), sorted(c)),
+                    reverse=True,
+                )[:8]
+                cur_p = max(top_cands, key=lambda c: (*_score_peel_tree(c), sorted(c)))
+            if len(cur_p) != bgt or any(audit_attribute_node_bloat(cur_p)):
                 return None
             out_trees[st_s] = set(cur_p)
         return out_trees

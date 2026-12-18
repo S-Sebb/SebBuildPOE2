@@ -646,7 +646,11 @@ def test_killer_instinct_agile_succession_and_dizzying_sweep():
     assert tr.hit_recently(5.9)
     assert not tr.hit_recently(6.1)
 
-    # Dizzying Sweep: applies Attack Area Damage + Attack AoE to Shadow Assault
+    # Dizzying Sweep (1420): applies +20% Attack Area Damage + +10% Attack AoE to Shadow Assault.
+    # On Early `standard` (1.0x), the discrete Pack-TTK sim caps at _MAX_PACK_SWINGS=12 and targets
+    # max-HP living enemies, so extra damage can dip the central rare below the outer whites' HP
+    # earlier and trigger extra cross-pack walks (+1.005s) while still dealing strictly more pack
+    # damage; assert exact AoE, ambush hit, surviving pack HP, dense clear DPS, and boss DPS.
     early_no_dz = [n for n in v8["early"]["nodes"] if n != "1420"]
     r_no_dz = v7sim.eval_v7_build(early_no_dz, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     r_dz = v7sim.eval_v7_build(
@@ -654,8 +658,13 @@ def test_killer_instinct_agile_succession_and_dizzying_sweep():
     )
     assert r_no_dz is not None and r_dz is not None
     assert r_dz["offense"]["inc_aoe_pct"] == r_no_dz["offense"]["inc_aoe_pct"] + 10.0
+    assert r_dz["clearing"]["sa_aoe_inc_pct"] == r_no_dz["clearing"]["sa_aoe_inc_pct"] + 10.0
     assert r_dz["clearing"]["clear_ambush_dmg"] > r_no_dz["clearing"]["clear_ambush_dmg"]
-    assert r_dz["offense"]["clear_uncond_dps"] >= r_no_dz["offense"]["clear_uncond_dps"]
+    assert r_dz["clearing"]["clear_surviving_hp_frac"] <= r_no_dz["clearing"]["clear_surviving_hp_frac"]
+    assert (
+        r_dz["clearing"]["pack_geometry_sensitivity"]["dense"]["clear_dps"]
+        >= r_no_dz["clearing"]["pack_geometry_sensitivity"]["dense"]["clear_dps"]
+    )
     assert r_dz["offense"]["sustained_boss_dps"] > r_no_dz["offense"]["sustained_boss_dps"]
 
 
