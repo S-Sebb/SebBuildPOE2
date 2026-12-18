@@ -285,16 +285,22 @@ def _eval_batch(
     check_budget: bool,
     mid_ceiling_div: float | None,
     executor: Any | None = None,
+    class_stats: dict[str, dict[str, int]] | None = None,
 ) -> list[dict[str, Any]]:
     """Deduplicate and evaluate a batch of ``(origin, rec)`` pairs in parallel."""
     from sebbuild_poe2.invoker import optimizer as opt
 
     tasks: list[dict[str, Any]] = []
+    task_ascs: list[str] = []
     for origin, rec in candidates:
         sig = opt._endgame_loadout_dedup_key(rec, tier)
         if sig in seen_sigs:
             continue
         seen_sigs.add(sig)
+        asc_cls = extract_ascendancy(rec)
+        task_ascs.append(asc_cls)
+        if class_stats is not None:
+            class_stats.setdefault(asc_cls, {"attempted": 0, "accepted": 0, "rejected": 0})["attempted"] += 1
         tasks.append(
             {
                 "tier": tier,
@@ -316,7 +322,15 @@ def _eval_batch(
                 rows = list(ex.map(_compact_eval_worker, tasks, chunksize=max(1, len(tasks) // 64)))
         else:
             rows = [_compact_eval_worker(t) for t in tasks]
-    return [r for r in rows if r is not None]
+    accepted: list[dict[str, Any]] = []
+    for asc_cls, r in zip(task_ascs, rows, strict=True):
+        if r is not None:
+            accepted.append(r)
+            if class_stats is not None:
+                class_stats[asc_cls]["accepted"] += 1
+        elif class_stats is not None:
+            class_stats[asc_cls]["rejected"] += 1
+    return accepted
 
 
 def _ensure_all_three_ascendancy_bases(
@@ -369,19 +383,38 @@ def _ensure_all_three_ascendancy_bases(
 
 
 def _generate_damage_sweep_variants(tier: str, seed_rec: dict[str, Any], tag: str) -> list[tuple[str, dict[str, Any]]]:
-    """Generate targeted pure-Boss and pure-Clear legal sweep variants around one seed."""
+    """Generate targeted pure-Boss and pure-Clear legal sweep variants around one seed.
+
+    Always evaluates Spirit-buff/Herald damage variants both on the seed as-is and with
+    comfort-only Spirit reservations (``Blink``/``Blasphemy``) stripped so a seed retained
+    from a prior ``fun_comfort`` run can never shrink ``DamageOptimumRef``.
+    """
     from sebbuild_poe2.invoker import optimizer as opt
 
     out: list[tuple[str, dict[str, Any]]] = []
     heralds = opt._herald_modes_for_asc(seed_rec.get("asc_nodes"), seed_rec.get("asc_overrides"))
-    for buff in ("none", "attrition", "elemental_conflux"):
-        out.append((f"{tag}:dmg_buff_{buff}", _apply_patch(seed_rec, {"extra_spirit_buff": buff})))
-    for hm in heralds:
-        out.append((f"{tag}:dmg_herald_{hm}", _apply_patch(seed_rec, {"herald_mode": hm})))
-    for am in ("amber", "solar", "hinekora"):
-        out.append((f"{tag}:dmg_am_{am}", _apply_patch(seed_rec, {"amulet_mode": am})))
-    for wd in (False, True):
-        out.append((f"{tag}:dmg_wd_{wd}", _apply_patch(seed_rec, {"use_wind_dancer": wd})))
+    bases: list[tuple[str, dict[str, Any]]] = [(tag, seed_rec)]
+    if seed_rec.get("use_blink") or seed_rec.get("use_blasphemy_curse"):
+        stripped = _apply_patch(
+            seed_rec,
+            {"use_blink": False, "use_blasphemy_curse": False, "blasphemy_curse": None},
+        )
+        out.append((f"{tag}:dmg_strip_comfort", stripped))
+        bases.append((f"{tag}_raw", stripped))
+    for b_tag, b_rec in bases:
+        for buff in ("none", "attrition", "elemental_conflux"):
+            out.append((f"{b_tag}:dmg_buff_{buff}", _apply_patch(b_rec, {"extra_spirit_buff": buff})))
+            for wd in (False, True):
+                out.append(
+                    (
+                        f"{b_tag}:dmg_buff_{buff}_wd{int(wd)}",
+                        _apply_patch(b_rec, {"extra_spirit_buff": buff, "use_wind_dancer": wd}),
+                    )
+                )
+        for hm in heralds:
+            out.append((f"{b_tag}:dmg_herald_{hm}", _apply_patch(b_rec, {"herald_mode": hm})))
+        for am in ("amber", "solar", "hinekora"):
+            out.append((f"{b_tag}:dmg_am_{am}", _apply_patch(b_rec, {"amulet_mode": am})))
     for csm in ("blade_of_night", "shadow_assault"):
         out.append((f"{tag}:dmg_csm_{csm}", _apply_patch(seed_rec, {"clear_skill_mode": csm})))
     for bq in (0, 20):
@@ -632,6 +665,12 @@ def _pick_diverse_seeds(rows: Sequence[dict[str, Any]], *, max_seeds: int = 12) 
     by_boss = sorted(rows, key=lambda r: (r["metrics"].boss_dps, r["score"]), reverse=True)
     by_clear = sorted(rows, key=lambda r: (r["metrics"].clear_dps, r["score"]), reverse=True)
 
+    # Reserve at least 1 slot per Monk ascendancy class before filling remaining seed slots
+    # so Invoker / Acolyte of Chayula / Martial Artist can never be crowded out by a small cap.
+    for asc in MONK_ASCENDANCIES:
+        asc_rows = [r for r in by_score if r["ascendancy"] == asc]
+        if asc_rows:
+            _add(asc_rows[0])
     for r in by_score[:2]:
         _add(r)
     for r in by_boss[:2]:
@@ -640,7 +679,7 @@ def _pick_diverse_seeds(rows: Sequence[dict[str, Any]], *, max_seeds: int = 12) 
         _add(r)
     for asc in MONK_ASCENDANCIES:
         asc_rows = [r for r in by_score if r["ascendancy"] == asc]
-        for r in asc_rows[:2]:
+        for r in asc_rows[1:2]:
             _add(r)
     for r in by_score:
         _add(r)
@@ -667,6 +706,9 @@ def select_tier_fun_comfort(
     check_budget = t == "late"
     seen_sigs: set[str] = set()
     all_legal: list[dict[str, Any]] = []
+    class_stats: dict[str, dict[str, int]] = {
+        asc: {"attempted": 0, "accepted": 0, "rejected": 0} for asc in MONK_ASCENDANCIES
+    }
     n_pool_w = default_max_workers(workers)
 
     def _build_ref(rows: Sequence[dict[str, Any]]) -> tuple[fc.DamageOptimumRef, dict[str, Any], dict[str, Any]]:
@@ -702,6 +744,7 @@ def select_tier_fun_comfort(
                 check_budget=check_budget,
                 mid_ceiling_div=mid_ceiling_div,
                 executor=shared_ex,
+                class_stats=class_stats,
             )
         )
         if not all_legal:
@@ -725,6 +768,7 @@ def select_tier_fun_comfort(
                 check_budget=check_budget,
                 mid_ceiling_div=mid_ceiling_div,
                 executor=shared_ex,
+                class_stats=class_stats,
             )
         )
 
@@ -742,6 +786,7 @@ def select_tier_fun_comfort(
                 check_budget=check_budget,
                 mid_ceiling_div=mid_ceiling_div,
                 executor=shared_ex,
+                class_stats=class_stats,
             )
         )
 
@@ -759,6 +804,7 @@ def select_tier_fun_comfort(
                 check_budget=check_budget,
                 mid_ceiling_div=mid_ceiling_div,
                 executor=shared_ex,
+                class_stats=class_stats,
             )
         )
 
@@ -803,6 +849,7 @@ def select_tier_fun_comfort(
                 check_budget=check_budget,
                 mid_ceiling_div=mid_ceiling_div,
                 executor=shared_ex,
+                class_stats=class_stats,
             )
         )
 
@@ -871,6 +918,7 @@ def select_tier_fun_comfort(
             "qualifying_candidates_count": sum(
                 1 for r in ordered_legal if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
             ),
+            "ascendancy_coverage": class_stats,
         },
         "fun_comfort_breakdown": format_breakdown_for_json(winner_row["metrics"], ref),
         "fun_comfort_runner_ups": {

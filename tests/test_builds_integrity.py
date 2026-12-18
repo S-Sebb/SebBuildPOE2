@@ -83,7 +83,13 @@ def test_gemcutting_recommendations_match_enabled_pob_links(stem: str, guides: P
             for gem in [group, *group["support_skills"]]:
                 assert gem["level_interval"] == [1, 100], (path, gem["id"])
         if stem == "Invoker_Dagger":
-            if suffix != "Early_Endgame" or "Metadata/Items/Gems/SkillGemBladeOfNight" in actual:
+            tier_map = {"Early_Endgame": "early", "Mid_Endgame": "mid", "Late_Endgame": "late", "Chase": "chase"}
+            if suffix in tier_map:
+                inv_doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+                c_mode = str(inv_doc[tier_map[suffix]].get("clear_skill_mode") or "blade_of_night").strip().lower()
+            else:
+                c_mode = "blade_of_night"
+            if c_mode == "blade_of_night":
                 assert actual["Metadata/Items/Gems/SkillGemBladeOfNight"], path
                 assert "Blade of Night" in guide["description"], path
             assert actual["Metadata/Items/Gem/SkillGemShadowAssault"], path
@@ -217,7 +223,13 @@ def test_invoker_pack_schema_topology_and_legality():
                 uid = sup["id"]
                 if "Dialla" in uid:
                     continue
-                if "Blasphemy" in sid and uid in id_to_skill_file:
+                if sid == "Metadata/Items/Gems/SkillGemBlasphemy" and uid in id_to_skill_file:
+                    from sebbuild_poe2.core import gem_meta as _gm
+
+                    curse_stem = id_to_skill_file[uid].stem.replace("_", " ")
+                    assert curse_stem in _gm.BLASPHEMY_SOCKETABLE_CURSES, (
+                        f"Unsupported Blasphemy socketed gem {uid} ({curse_stem}) in {fn}"
+                    )
                     continue
                 assert id_to_sup_name[uid].replace("'", "") in stxt.replace("'", ""), (
                     f"Illegal support {uid} on {sid} in {fn}"

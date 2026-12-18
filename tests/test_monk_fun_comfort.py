@@ -178,7 +178,57 @@ def test_saved_invoker_results_have_fun_comfort_evidence_and_no_megalomaniac() -
         assert ref["clear_metric"] == "clear_dps"
         assert ref["threshold_frac"] == pytest.approx(0.75)
         assert ref["boss_dps"] > 0 and ref["clear_dps"] > 0
+        assert "ascendancy_coverage" in ref
+        for asc in fcs.MONK_ASCENDANCIES:
+            cov = ref["ascendancy_coverage"][asc]
+            assert cov["attempted"] == cov["accepted"] + cov["rejected"]
         assert bd["passes_floor"] is True
         assert bd["boss_ratio"] >= 0.75
         assert bd["clear_ratio"] >= 0.75
         assert "best_per_ascendancy" in ru and "best_damage_first" in ru and "top_fun_comfort" in ru
+
+
+def test_pick_diverse_seeds_reserves_slot_per_ascendancy() -> None:
+    def _row(sig: str, asc: str, score: float, boss: float, clr: float) -> dict:
+        return {
+            "sig": sig,
+            "ascendancy": asc,
+            "score": score,
+            "metrics": fc.FunComfortMetrics(
+                boss_dps=boss,
+                clear_dps=clr,
+                clear_active_buttons=2,
+                boss_active_buttons=4,
+                clear_coverage_score=0.5,
+                herald_active_and_verified=False,
+                flashy_trigger_count=0,
+            ),
+        }
+
+    # 6 dominant Invokers + 2 Chayulas + 1 lower-ranked Martial Artist; cap=5 must still include Martial Artist!
+    rows = [
+        *(_row(f"inv_{i}", "invoker", 600 - i, 10_000_000 - i * 1000, 2_000_000 - i * 1000) for i in range(6)),
+        _row("cha_0", "acolyte_of_chayula", 500, 6_000_000, 1_500_000),
+        _row("cha_1", "acolyte_of_chayula", 490, 5_900_000, 1_400_000),
+        _row("mar_0", "martial_artist", 400, 4_000_000, 900_000),
+    ]
+    picked = fcs._pick_diverse_seeds(rows, max_seeds=5)
+    assert len(picked) == 5
+    picked_ascs = {r["ascendancy"] for r in picked}
+    assert picked_ascs == set(fcs.MONK_ASCENDANCIES)
+
+
+def test_search_profile_fast_and_full_contract() -> None:
+    from sebbuild_poe2.invoker import passive_search as ps
+
+    name_f, sp_f = ps.resolve_search_profile("fast")
+    name_u, sp_u = ps.resolve_search_profile("full")
+    assert name_f == "fast" and name_u == "full"
+    assert sp_f["ice_selection_trials"] == 100 and sp_u["ice_selection_trials"] == 300
+    assert sp_f["refine_trees_limit"] == 8 and sp_u["refine_trees_limit"] == 24
+    assert sp_f["phase_b_max_rounds"] == 2 and sp_u["phase_b_max_rounds"] == 4
+    assert sp_f["freeze_prescreen_overall"] == 6 and sp_u["freeze_prescreen_overall"] == 0
+    assert sp_f["asc_prescreen_overall"] == 12 and sp_u["asc_prescreen_overall"] == 0
+    assert sp_u["polish_recombinations"] == 1400 and sp_u["polish_start_limit"] == 160
+    with pytest.raises(ValueError, match="Unknown search_profile"):
+        ps.resolve_search_profile("invalid_profile")

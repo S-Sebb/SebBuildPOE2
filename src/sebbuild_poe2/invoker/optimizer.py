@@ -8268,51 +8268,7 @@ def evaluate_stage_ladder_support_benchmark(
     vk = str(winner_rec.get("variant") or ("v8_ele_early" if t == "early" else "v8_ele_honed"))
     vcfg = v7sim.V7_VARIANTS.get(vk, v7sim.V7_VARIANTS["v8_ele_honed"])
     kw = _inv_b._extract_endgame_stage_kwargs(winner_rec, t, vcfg)
-    nodes = sorted(winner_rec.get("jewel_base_nodes", winner_rec["nodes"]), key=int)
-    disc = sorted(winner_rec.get("disconnected_nodes", ()), key=int)
-    jws = [v7sim.deserialize_jewel(j) for j in (winner_rec.get("jewel_loadout") or ())]
-    sup_k = str(winner_rec.get("supports") or DEFAULT_SUP_BY_TIER[t])
-    eff_sup_k = sup_k if sup_k in v7sim.V7_SUPPORT_PROFILES else DEFAULT_SUP_BY_TIER[t]
-    base_kw = {
-        "variant_key": vk,
-        "tier": t,
-        "sup_key": eff_sup_k,
-        "detailed": True,
-        "lavianga_roll_pct": 75.0,
-        "enforce_pool_floor": False,
-        "travel_map": travel_map,
-        "jewel_loadout": jws,
-        "disconnected_nodes": disc,
-        "amulet_anoint": winner_rec.get("amulet_anoint"),
-        "karui_lesson": str(winner_rec.get("karui_lesson", "kaom")),
-        "asc_overrides": winner_rec.get("asc_overrides"),
-        "use_solar_amulet": kw["use_solar_amulet"],
-        "amulet_mode": kw["amulet_mode"],
-        "ee_support_profile": winner_rec.get("ee_support_profile"),
-        "ee_quality": int(winner_rec.get("ee_quality", 0)),
-        "weapon_base": kw["weapon_base"],
-        "weapon_style": kw["weapon_style"],
-        "extra_spirit_buff": kw["extra_spirit_buff"],
-        "gear_suffix_profile": kw["gear_suffix_profile"],
-        "rune_profile": kw["rune_profile"],
-        "mageblood_preset": kw["mageblood_preset"],
-        "special_variant": kw["special_variant"],
-        "special_variant_removed_affix_index": kw["special_variant_removed_affix_index"],
-        "herald_mode": kw["herald_mode"],
-        "use_wind_dancer": kw["use_wind_dancer"],
-        "use_ghost_dance": kw["use_ghost_dance"],
-        "clarity_tier": kw["clarity_tier"],
-        "precision_tier": kw["precision_tier"],
-        "use_her_decl": kw["use_her_decl"],
-        "use_cloak": kw["use_cloak"],
-        "utility_supports": kw["utility_supports"],
-        "sa_supports_override": kw["sa_supports_override"],
-        "use_lavianga": kw["use_lavianga"],
-        "utility_gem_lv_cap": kw["utility_gem_lv_cap"],
-        "clear_skill_mode": kw["clear_skill_mode"],
-        "bon_supports_override": kw["bon_supports_override"],
-        "bon_quality": kw["bon_quality"],
-    }
+    nodes, base_kw = _canonical_endgame_eval_kwargs(winner_rec, t, travel_map=travel_map, detailed=True)
     r0 = v7sim.eval_v7_build(nodes, **base_kw)
     assert r0 is not None
     win_clear_mode = str(r0.get("clear_skill_mode") or "shadow_assault")
@@ -8969,72 +8925,8 @@ def evaluate_stage_clear_architecture_comparison(
     vk = str(winner_rec.get("variant") or ("v8_ele_early" if t == "early" else "v8_ele_honed"))
     vcfg = v7sim.V7_VARIANTS.get(vk, v7sim.V7_VARIANTS["v8_ele_honed"])
     kw = _inv_b._extract_endgame_stage_kwargs(winner_rec, t, vcfg)
-    nodes = sorted(winner_rec.get("jewel_base_nodes", winner_rec["nodes"]), key=int)
-    disc = sorted(winner_rec.get("disconnected_nodes", ()), key=int)
-    jws = [v7sim.deserialize_jewel(j) for j in (winner_rec.get("jewel_loadout") or ())]
-    sup_k = str(winner_rec.get("supports") or DEFAULT_SUP_BY_TIER[t])
-    eff_sup_k = sup_k if sup_k in v7sim.V7_SUPPORT_PROFILES else DEFAULT_SUP_BY_TIER[t]
-    base_kw = {
-        "variant_key": vk,
-        "tier": t,
-        "sup_key": eff_sup_k,
-        "detailed": True,
-        "lavianga_roll_pct": 75.0,
-        "enforce_pool_floor": False,
-        "jewel_loadout": jws,
-        "disconnected_nodes": disc,
-        "amulet_anoint": winner_rec.get("amulet_anoint"),
-        "karui_lesson": str(winner_rec.get("karui_lesson", "kaom")),
-        "asc_overrides": winner_rec.get("asc_overrides"),
-        "use_solar_amulet": kw["use_solar_amulet"],
-        "amulet_mode": kw["amulet_mode"],
-        "ee_support_profile": winner_rec.get("ee_support_profile"),
-        "ee_quality": int(winner_rec.get("ee_quality", 0)),
-        "weapon_base": kw["weapon_base"],
-        "weapon_style": kw["weapon_style"],
-        "extra_spirit_buff": kw["extra_spirit_buff"],
-        "gear_suffix_profile": kw["gear_suffix_profile"],
-        "rune_profile": kw["rune_profile"],
-        "mageblood_preset": kw["mageblood_preset"],
-        "special_variant": kw["special_variant"],
-        "special_variant_removed_affix_index": kw["special_variant_removed_affix_index"],
-        "herald_mode": kw["herald_mode"],
-        "use_wind_dancer": kw["use_wind_dancer"],
-        "use_ghost_dance": kw["use_ghost_dance"],
-        "clarity_tier": kw["clarity_tier"],
-        "precision_tier": kw["precision_tier"],
-        "use_her_decl": kw["use_her_decl"],
-        "use_cloak": kw["use_cloak"],
-        "utility_supports": kw["utility_supports"],
-        "use_lavianga": kw["use_lavianga"],
-        "utility_gem_lv_cap": kw["utility_gem_lv_cap"],
-    }
-
-    r_def = v7sim.eval_v7_build(
-        nodes,
-        **base_kw,
-        travel_map=eff_tmap,
-        sa_supports_override=kw["sa_supports_override"],
-        clear_skill_mode=kw["clear_skill_mode"],
-        bon_supports_override=kw["bon_supports_override"],
-        bon_quality=kw["bon_quality"],
-        ascendancy=kw.get("ascendancy"),
-        asc_nodes_override=kw.get("asc_nodes_override"),
-        belt_cowards_legacy=bool(kw.get("belt_cowards_legacy", False)),
-        fists_preset=kw.get("fists_preset"),
-        use_jagged_edge=bool(kw.get("use_jagged_edge", False)),
-        use_rune_of_renown=kw.get("use_rune_of_renown"),
-        use_despair=bool(kw.get("use_despair", False)),
-        use_blink=bool(kw.get("use_blink", False)),
-        blink_level=kw.get("blink_level"),
-        blink_quality=int(kw.get("blink_quality", 20)),
-        use_blasphemy_curse=bool(kw.get("use_blasphemy_curse", False)),
-        blasphemy_curse=kw.get("blasphemy_curse"),
-        blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
-        lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
-        threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
-        archon_quality=int(kw.get("archon_quality", 20)),
-    )
+    nodes, base_kw = _canonical_endgame_eval_kwargs(winner_rec, t, travel_map=eff_tmap, detailed=True)
+    r_def = v7sim.eval_v7_build(nodes, **base_kw)
     assert r_def is not None, f"evaluate_stage_clear_architecture_comparison: winner_rec failed replay on {t}"
     aud_def = _inv_b.audit_stage_budget_from_record(t, winner_rec, travel_map=eff_tmap, res_stage=r_def)
     win_score = round(float(r_def["score"]), 4)
@@ -9249,12 +9141,16 @@ def evaluate_stage_clear_architecture_comparison(
         gp = str(fast_entry["gp"])
         rd = v7sim.eval_v7_build(
             nodes,
-            **{**base_kw, "detailed": True, "gear_suffix_profile": gp},
-            travel_map=eff_tmap,
-            sa_supports_override=sa_sups,
-            clear_skill_mode=mode,
-            bon_supports_override=bon_sups,
-            bon_quality=bon_q,
+            **{
+                **base_kw,
+                "detailed": True,
+                "gear_suffix_profile": gp,
+                "travel_map": eff_tmap,
+                "sa_supports_override": sa_sups,
+                "clear_skill_mode": mode,
+                "bon_supports_override": bon_sups,
+                "bon_quality": bon_q,
+            },
         )
         assert rd is not None
         trial_rec = dict(
@@ -9319,12 +9215,16 @@ def evaluate_stage_clear_architecture_comparison(
                         seen_cfg.add(cfg_k)
                         rf = v7sim.eval_v7_build(
                             nodes,
-                            **{**base_kw, "detailed": False, "gear_suffix_profile": gp},
-                            travel_map=eff_tmap,
-                            sa_supports_override=sa_sups,
-                            clear_skill_mode=mode,
-                            bon_supports_override=b_sups,
-                            bon_quality=b_q,
+                            **{
+                                **base_kw,
+                                "detailed": False,
+                                "gear_suffix_profile": gp,
+                                "travel_map": eff_tmap,
+                                "sa_supports_override": sa_sups,
+                                "clear_skill_mode": mode,
+                                "bon_supports_override": b_sups,
+                                "bon_quality": b_q,
+                            },
                         )
                         if rf is None:
                             rejected_counts["none_attr_or_legality"] += 1
@@ -9685,12 +9585,16 @@ def evaluate_stage_clear_architecture_comparison(
             for gp_l in gp_scan_bon:
                 rf_l = v7sim.eval_v7_build(
                     nodes,
-                    **{**base_kw, "detailed": False, "gear_suffix_profile": gp_l},
-                    travel_map=eff_tmap,
-                    sa_supports_override=l_sa,
-                    clear_skill_mode="blade_of_night",
-                    bon_supports_override=l_bon,
-                    bon_quality=0,
+                    **{
+                        **base_kw,
+                        "detailed": False,
+                        "gear_suffix_profile": gp_l,
+                        "travel_map": eff_tmap,
+                        "sa_supports_override": l_sa,
+                        "clear_skill_mode": "blade_of_night",
+                        "bon_supports_override": l_bon,
+                        "bon_quality": 0,
+                    },
                 )
                 if rf_l is None:
                     continue
@@ -9789,17 +9693,17 @@ def evaluate_stage_clear_architecture_comparison(
     }
 
 
-def _eval_endgame_record_on_tmap(
+def _canonical_endgame_eval_kwargs(
     rec: dict,
     tier: str,
-    travel_map: dict[str, str] | None = None,
     *,
+    travel_map: dict[str, str] | None = None,
     detailed: bool = True,
     ambush_trials: int = 0,
     ambush_trial_offset: int = 0,
     skip_diagnostics: bool = False,
-) -> dict | None:
-    """Evaluate an endgame stage record with exact kwargs on ``travel_map``."""
+) -> tuple[list[str], dict]:
+    """Return ``(sorted_base_nodes, eval_v7_build_kwargs)`` for canonical endgame replay."""
     from sebbuild_poe2.invoker import builder as _inv_b
 
     t = tier.strip().lower()
@@ -9811,68 +9715,90 @@ def _eval_endgame_record_on_tmap(
     jws = [v7sim.deserialize_jewel(j) for j in (rec.get("jewel_loadout") or ())]
     sup_k = str(rec.get("supports") or DEFAULT_SUP_BY_TIER[t])
     eff_sup_k = sup_k if sup_k in v7sim.V7_SUPPORT_PROFILES else DEFAULT_SUP_BY_TIER[t]
-    return v7sim.eval_v7_build(
-        nodes,
-        variant_key=vk,
-        tier=t,
-        sup_key=eff_sup_k,
+    return nodes, {
+        "variant_key": vk,
+        "tier": t,
+        "sup_key": eff_sup_k,
+        "detailed": detailed,
+        "ambush_trials": ambush_trials,
+        "ambush_trial_offset": ambush_trial_offset,
+        "skip_diagnostics": skip_diagnostics,
+        "lavianga_roll_pct": 75.0,
+        "enforce_pool_floor": False,
+        "travel_map": travel_map,
+        "jewel_loadout": jws,
+        "disconnected_nodes": disc,
+        "amulet_anoint": rec.get("amulet_anoint"),
+        "karui_lesson": str(rec.get("karui_lesson", "kaom")),
+        "asc_overrides": rec.get("asc_overrides"),
+        "use_solar_amulet": kw["use_solar_amulet"],
+        "amulet_mode": kw["amulet_mode"],
+        "ee_support_profile": rec.get("ee_support_profile"),
+        "ee_quality": int(rec.get("ee_quality", 0)),
+        "weapon_base": kw["weapon_base"],
+        "oh_weapon_base": kw.get("oh_weapon_base"),
+        "ring_polcirkeln": bool(kw.get("ring_polcirkeln", False)),
+        "weapon_style": kw["weapon_style"],
+        "extra_spirit_buff": kw["extra_spirit_buff"],
+        "gear_suffix_profile": kw["gear_suffix_profile"],
+        "rune_profile": kw["rune_profile"],
+        "mageblood_preset": kw["mageblood_preset"],
+        "special_variant": kw["special_variant"],
+        "special_variant_removed_affix_index": kw["special_variant_removed_affix_index"],
+        "herald_mode": kw["herald_mode"],
+        "use_wind_dancer": kw["use_wind_dancer"],
+        "use_ghost_dance": kw["use_ghost_dance"],
+        "clarity_tier": kw["clarity_tier"],
+        "precision_tier": kw["precision_tier"],
+        "use_her_decl": kw["use_her_decl"],
+        "use_cloak": kw["use_cloak"],
+        "utility_supports": kw["utility_supports"],
+        "sa_supports_override": kw["sa_supports_override"],
+        "use_lavianga": kw["use_lavianga"],
+        "utility_gem_lv_cap": kw["utility_gem_lv_cap"],
+        "clear_skill_mode": kw["clear_skill_mode"],
+        "bon_supports_override": kw["bon_supports_override"],
+        "bon_quality": kw["bon_quality"],
+        "ascendancy": kw.get("ascendancy"),
+        "asc_nodes_override": kw.get("asc_nodes_override"),
+        "belt_cowards_legacy": bool(kw.get("belt_cowards_legacy", False)),
+        "fists_preset": kw.get("fists_preset"),
+        "use_jagged_edge": bool(kw.get("use_jagged_edge", False)),
+        "use_rune_of_renown": kw.get("use_rune_of_renown"),
+        "use_despair": bool(kw.get("use_despair", False)),
+        "use_blink": bool(kw.get("use_blink", False)),
+        "blink_level": kw.get("blink_level"),
+        "blink_quality": int(kw.get("blink_quality", 20)),
+        "use_blasphemy_curse": bool(kw.get("use_blasphemy_curse", False)),
+        "blasphemy_curse": kw.get("blasphemy_curse"),
+        "blasphemy_quality": int(kw.get("blasphemy_quality", 20)),
+        "lucid_flame": str(kw.get("lucid_flame") or "purple"),
+        "threads_of_chaos": str(kw.get("threads_of_chaos") or "none"),
+        "archon_quality": int(kw.get("archon_quality", 20)),
+    }
+
+
+def _eval_endgame_record_on_tmap(
+    rec: dict,
+    tier: str,
+    travel_map: dict[str, str] | None = None,
+    *,
+    detailed: bool = True,
+    ambush_trials: int = 0,
+    ambush_trial_offset: int = 0,
+    skip_diagnostics: bool = False,
+) -> dict | None:
+    """Evaluate an endgame stage record with exact canonical kwargs on ``travel_map``."""
+    nodes, eval_kw = _canonical_endgame_eval_kwargs(
+        rec,
+        tier,
+        travel_map=travel_map,
         detailed=detailed,
         ambush_trials=ambush_trials,
         ambush_trial_offset=ambush_trial_offset,
         skip_diagnostics=skip_diagnostics,
-        lavianga_roll_pct=75.0,
-        enforce_pool_floor=False,
-        travel_map=travel_map,
-        jewel_loadout=jws,
-        disconnected_nodes=disc,
-        amulet_anoint=rec.get("amulet_anoint"),
-        karui_lesson=str(rec.get("karui_lesson", "kaom")),
-        asc_overrides=rec.get("asc_overrides"),
-        use_solar_amulet=kw["use_solar_amulet"],
-        amulet_mode=kw["amulet_mode"],
-        ee_support_profile=rec.get("ee_support_profile"),
-        ee_quality=int(rec.get("ee_quality", 0)),
-        weapon_base=kw["weapon_base"],
-        oh_weapon_base=kw.get("oh_weapon_base"),
-        ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
-        weapon_style=kw["weapon_style"],
-        extra_spirit_buff=kw["extra_spirit_buff"],
-        gear_suffix_profile=kw["gear_suffix_profile"],
-        rune_profile=kw["rune_profile"],
-        mageblood_preset=kw["mageblood_preset"],
-        special_variant=kw["special_variant"],
-        special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
-        herald_mode=kw["herald_mode"],
-        use_wind_dancer=kw["use_wind_dancer"],
-        use_ghost_dance=kw["use_ghost_dance"],
-        clarity_tier=kw["clarity_tier"],
-        precision_tier=kw["precision_tier"],
-        use_her_decl=kw["use_her_decl"],
-        use_cloak=kw["use_cloak"],
-        utility_supports=kw["utility_supports"],
-        sa_supports_override=kw["sa_supports_override"],
-        use_lavianga=kw["use_lavianga"],
-        utility_gem_lv_cap=kw["utility_gem_lv_cap"],
-        clear_skill_mode=kw["clear_skill_mode"],
-        bon_supports_override=kw["bon_supports_override"],
-        bon_quality=kw["bon_quality"],
-        ascendancy=kw.get("ascendancy"),
-        asc_nodes_override=kw.get("asc_nodes_override"),
-        belt_cowards_legacy=bool(kw.get("belt_cowards_legacy", False)),
-        fists_preset=kw.get("fists_preset"),
-        use_jagged_edge=bool(kw.get("use_jagged_edge", False)),
-        use_rune_of_renown=kw.get("use_rune_of_renown"),
-        use_despair=bool(kw.get("use_despair", False)),
-        use_blink=bool(kw.get("use_blink", False)),
-        blink_level=kw.get("blink_level"),
-        blink_quality=int(kw.get("blink_quality", 20)),
-        use_blasphemy_curse=bool(kw.get("use_blasphemy_curse", False)),
-        blasphemy_curse=kw.get("blasphemy_curse"),
-        blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
-        lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
-        threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
-        archon_quality=int(kw.get("archon_quality", 20)),
     )
+    return v7sim.eval_v7_build(nodes, **eval_kw)
 
 
 def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
@@ -12056,6 +11982,7 @@ def refine_pack_for_whole_build_budgets(
     candidate_pools: dict[str, list[dict]] | None = None,
     incumbent_nested: dict | None = None,
     max_workers: int = 1,
+    search_profile: str = "fast",
 ) -> dict:
     """Enforce whole-build budget gates (Early <= 5D, Mid <= 6D, Late <= 25D) in-code before freezing results.
 
@@ -12352,13 +12279,15 @@ def refine_pack_for_whole_build_budgets(
         if not any("Pre-budget" in str(x.get("label", "")) for x in prem_by_tier[tk]) and prev_pre_alts[tk]:
             prem_by_tier[tk].extend(prev_pre_alts[tk])
 
-    from sebbuild_poe2.invoker.passive_search import refine_trees
+    from sebbuild_poe2.invoker.passive_search import refine_trees, resolve_search_profile
 
+    sp_name, _ = resolve_search_profile(search_profile)
     _t_rt = time.time()
-    refine_trees(out, workers=n_ref_w, limit=8)
+    refine_trees(out, workers=n_ref_w, search_profile=sp_name)
     print(
         f"PROGRESS 3.5/4 refine_trees done ({time.time() - _t_rt:.1f}s); running Late/Chase fun_comfort...", flush=True
     )
+    pre_fc_chase_sig = _endgame_loadout_dedup_key(out["chase"], "chase")
 
     # 4b. Two-phase Late/Chase fun & comfort selection (Acts 1-6, Early, Mid remain strictly damage-first).
     # Runs after `refine_trees` so the damage-first reference includes fully tree/jewel/ascendancy-refined
@@ -12473,30 +12402,50 @@ def refine_pack_for_whole_build_budgets(
             for fc_idx, fc_cand in enumerate(cand_list_fc):
                 if fc_idx > 0:
                     try:
-                        tm_try = _inv_b.plan_10stage_travel_maps_for_results({**out, tk: fc_cand})[st_i]
+                        planned_fc = _inv_b.plan_10stage_travel_maps_for_results({**out, tk: fc_cand})
                     except (AssertionError, ValueError, RuntimeError):
                         continue
+                    if any(planned_fc.get(j) != final_tmaps.get(j) for j in final_tmaps if j != st_i):
+                        continue
+                    tm_try = planned_fc[st_i]
                 else:
                     tm_try = tmap
                 fc_try = copy.deepcopy(fc_cand)
-                fc_try.update(_require_clear_setup(fc_try, tk, tm_try))
+                try:
+                    fc_try.update(_require_clear_setup(fc_try, tk, tm_try))
+                except (AssertionError, KeyError, RuntimeError, TypeError, ValueError):
+                    continue
                 r_fc = _eval_endgame_record_on_tmap(fc_try, tk, travel_map=tm_try)
                 if (
-                    r_fc is not None
-                    and passes_endgame_acceptance(r_fc, tk)
-                    and _fcs.extract_boss_dps(r_fc) >= frac_chk * float(rd_chk["boss_dps"])
-                    and _fcs.extract_clear_dps(r_fc) >= frac_chk * float(rd_chk["clear_dps"])
+                    r_fc is None
+                    or not passes_endgame_acceptance(r_fc, tk)
+                    or _fcs.extract_boss_dps(r_fc) < frac_chk * float(rd_chk["boss_dps"])
+                    or _fcs.extract_clear_dps(r_fc) < frac_chk * float(rd_chk["clear_dps"])
                 ):
-                    rec = fc_try
-                    out[tk] = rec
-                    tmap = tm_try
-                    final_tmaps[st_i] = tmap
-                    out["settled_endgame_travel_maps"][tk] = tmap
-                    r_final = r_fc
-                    break
+                    continue
+                if inv_budget.WHOLE_BUILD_BUDGET_TARGETS_DIV.get(tk) is not None:
+                    aud_fc = _inv_b.audit_stage_budget_from_record(tk, fc_try, travel_map=tm_try, res_stage=r_fc)
+                    if not aud_fc.get("passes_whole_build_budget_gate"):
+                        continue
+                    if (
+                        tk == "late"
+                        and aud_fc.get("provisional_whole_build_ceiling_div") is not None
+                        and "mid" in prov_totals
+                        and float(aud_fc["provisional_whole_build_ceiling_div"]) <= prov_totals["mid"]
+                    ):
+                        continue
+                rec = fc_try
+                out[tk] = rec
+                tmap = tm_try
+                final_tmaps[st_i] = tmap
+                out["settled_endgame_travel_maps"][tk] = tmap
+                r_final = r_fc
+                break
             else:
-                rec.update(_require_clear_setup(rec, tk, tmap))
-                r_final = _eval_endgame_record_on_tmap(rec, tk, travel_map=tmap)
+                raise RuntimeError(
+                    f"All {len(cand_list_fc)} ranked fun_comfort candidates for {tk} failed settled travel-map, "
+                    "cross-stage map consistency, acceptance, budget, or 75% DPS floor checks!"
+                )
         else:
             rec.update(_require_clear_setup(rec, tk, tmap))
             r_final = _eval_endgame_record_on_tmap(rec, tk, travel_map=tmap)
@@ -12513,154 +12462,214 @@ def refine_pack_for_whole_build_budgets(
             if aud["provisional_whole_build_ceiling_div"] is not None:
                 prov_totals[tk] = float(aud["provisional_whole_build_ceiling_div"])
 
+        from sebbuild_poe2.core import fun_comfort as _fc_core
+
+        _fc_ref_step6 = (
+            _fc_core.DamageOptimumRef(
+                stage=tk,
+                boss_dps=float(fc_evidence_by_tier[tk]["damage_optimum_ref"]["boss_dps"]),
+                clear_dps=float(fc_evidence_by_tier[tk]["damage_optimum_ref"]["clear_dps"]),
+                boss_metric=str(fc_evidence_by_tier[tk]["damage_optimum_ref"]["boss_metric"]),
+                clear_metric=str(fc_evidence_by_tier[tk]["damage_optimum_ref"]["clear_metric"]),
+                threshold_frac=float(fc_evidence_by_tier[tk]["damage_optimum_ref"]["threshold_frac"]),
+            )
+            if tk in fc_evidence_by_tier
+            else None
+        )
+
+        def _fc_rank_for(r_chk: dict | None, _tk: str = tk, _ref=_fc_ref_step6):
+            if _ref is None or r_chk is None:
+                return None
+            return _fc_core.rank_fun_comfort_key(True, _fcs.extract_fun_comfort_metrics(r_chk, _tk), _ref)
+
+        def _preserves_fc_floor(r_chk: dict | None, _tk: str = tk, _ref=_fc_ref_step6) -> bool:
+            if _ref is None or r_chk is None:
+                return True
+            return _fc_core.passes_damage_floor(_fcs.extract_boss_dps(r_chk), _fcs.extract_clear_dps(r_chk), _ref)
+
+        def _accepts_fc_upgrade(
+            r_cand: dict | None, r_cur: dict, *, allow_tie: bool = False, _tk: str = tk, _ref=_fc_ref_step6
+        ) -> bool:
+            if _ref is None:
+                return r_cand is not None
+            if r_cand is None or not _preserves_fc_floor(r_cand, _tk, _ref):
+                return False
+            rk_new = _fc_rank_for(r_cand, _tk, _ref)
+            rk_old = _fc_rank_for(r_cur, _tk, _ref)
+            assert rk_new is not None and rk_old is not None
+            return rk_new >= rk_old if allow_tie else rk_new > rk_old
+
         # Compete real, Priority-1-verified utility, buff, and Herald support upgrades within budget/sustain/attrs/Spirit
         mid_ceil_ref = prov_totals.get("mid")
         if tk == "early" and mid_ceil_ref is None:
             mid_aud_pre = _inv_b.audit_stage_budget_from_record("mid", out["mid"], travel_map=final_tmaps[8])
             if mid_aud_pre.get("provisional_whole_build_ceiling_div") is not None:
                 mid_ceil_ref = float(mid_aud_pre["provisional_whole_build_ceiling_div"])
-        rec_u, r_final, aud, util_link_audit = polish_stage_utility_and_herald_links(
+        rec_u, r_u, aud_u, util_link_audit = polish_stage_utility_and_herald_links(
             tk,
-            rec,
+            copy.deepcopy(rec),
             travel_map=tmap,
             early_ceiling_div=prov_totals.get("early"),
             mid_ceiling_div=mid_ceil_ref,
         )
-        rec.update(rec_u)
-        if aud.get("provisional_whole_build_ceiling_div") is not None:
-            prov_totals[tk] = float(aud["provisional_whole_build_ceiling_div"])
-
-        def _preserves_fc_floor(r_chk: dict | None, _tk: str = tk) -> bool:
-            if _tk not in fc_evidence_by_tier or r_chk is None:
-                return True
-            rd = fc_evidence_by_tier[_tk]["damage_optimum_ref"]
-            frac = float(rd["threshold_frac"])
-            return _fcs.extract_boss_dps(r_chk) >= frac * float(rd["boss_dps"]) and _fcs.extract_clear_dps(
-                r_chk
-            ) >= frac * float(rd["clear_dps"])
+        if _accepts_fc_upgrade(r_u, r_final, allow_tie=True):
+            rec.update(rec_u)
+            r_final = r_u
+            aud = aud_u
+            if aud.get("provisional_whole_build_ceiling_div") is not None:
+                prov_totals[tk] = float(aud["provisional_whole_build_ceiling_div"])
 
         sv_ev = evaluate_stage_special_variants_evidence(tk, rec, travel_map=tmap)
         ladder_bench = evaluate_stage_ladder_support_benchmark(
             tk, rec, travel_map=tmap, mid_support_count=len(out["mid"]["supports_list"])
         )
+
         # Auto-adopt any strictly beating eligible benchmark probe (e.g., suffix/support improvement discovered on settled tmap)
-        beating_b = sorted(
-            (
+        # For Late/Chase fun_comfort tiers, rank eligible probes with `fc.rank_fun_comfort_key` so comfort never regresses.
+        def _pick_best_ladder_upgrade(
+            bench_doc: dict,
+            cur_rec: dict,
+            cur_res: dict,
+            *,
+            _tk: str = tk,
+            _tmap: dict[str, str] = tmap,
+            _rank_fn=_fc_rank_for,
+            _accept_fn=_accepts_fc_upgrade,
+        ) -> tuple[dict, dict, dict] | None:
+            is_fc = _tk in fc_evidence_by_tier
+            elig_rows = [
                 b_row
-                for b_row in ladder_bench["candidates"]
-                if b_row.get("eligible_for_selection") and float(b_row.get("score_delta", 0.0)) > 1e-3
-            ),
-            key=lambda x: -float(x.get("score_delta", 0.0)),
-        )
-        if beating_b:
-            best_b = beating_b[0]
-            b_sups = list(best_b["supports"])
-            b_gp = str(best_b.get("adapted_suffix") or rec.get("gear_suffix_profile", "balanced"))
-            rec_try = copy.deepcopy(rec)
-            rec_try["sa_supports_override"] = b_sups
-            rec_try["supports_list"] = b_sups
-            rec_try["supports"] = v7sim.canonical_sa_support_key(b_sups, tier=tk)
-            rec_try["gear_suffix_profile"] = b_gp
-            r_try_b = _eval_endgame_record_on_tmap(rec_try, tk, travel_map=tmap)
-            if r_try_b is not None and passes_endgame_acceptance(r_try_b, tk) and _preserves_fc_floor(r_try_b):
-                aud_try_b = _inv_b.audit_stage_budget_from_record(tk, rec_try, travel_map=tmap, res_stage=r_try_b)
+                for b_row in bench_doc["candidates"]
+                if b_row.get("eligible_for_selection") and (is_fc or float(b_row.get("score_delta", 0.0)) > 1e-3)
+            ]
+            if not elig_rows:
+                return None
+            elig_rows.sort(key=lambda x: -float(x.get("score_delta", 0.0)))
+            best_choice: tuple[object, dict, dict, dict] | None = None
+            for cand_b in elig_rows if is_fc else elig_rows[:1]:
+                b_sups = list(cand_b["supports"])
+                b_gp = str(cand_b.get("adapted_suffix") or cur_rec.get("gear_suffix_profile", "balanced"))
+                rec_try = copy.deepcopy(cur_rec)
+                rec_try["sa_supports_override"] = b_sups
+                rec_try["supports_list"] = b_sups
+                rec_try["supports"] = v7sim.canonical_sa_support_key(b_sups, tier=_tk)
+                rec_try["gear_suffix_profile"] = b_gp
+                r_try_b = _eval_endgame_record_on_tmap(rec_try, _tk, travel_map=_tmap)
+                if r_try_b is None or not passes_endgame_acceptance(r_try_b, _tk):
+                    continue
+                if not _accept_fn(r_try_b, cur_res, allow_tie=False):
+                    continue
+                aud_try_b = _inv_b.audit_stage_budget_from_record(_tk, rec_try, travel_map=_tmap, res_stage=r_try_b)
                 mono_ok = True
-                if tk == "early" and aud_try_b["provisional_whole_build_ceiling_div"] is not None:
+                if _tk == "early" and aud_try_b["provisional_whole_build_ceiling_div"] is not None:
                     mid_aud_chk = _inv_b.audit_stage_budget_from_record("mid", out["mid"], travel_map=final_tmaps[8])
                     if mid_aud_chk["provisional_whole_build_ceiling_div"] is not None and float(
                         aud_try_b["provisional_whole_build_ceiling_div"]
                     ) >= float(mid_aud_chk["provisional_whole_build_ceiling_div"]):
                         mono_ok = False
-                if inv_budget.WHOLE_BUILD_BUDGET_TARGETS_DIV.get(tk) is None or (
+                elif (
+                    _tk == "late"
+                    and aud_try_b["provisional_whole_build_ceiling_div"] is not None
+                    and "mid" in prov_totals
+                    and float(aud_try_b["provisional_whole_build_ceiling_div"]) <= prov_totals["mid"]
+                ):
+                    mono_ok = False
+                if inv_budget.WHOLE_BUILD_BUDGET_TARGETS_DIV.get(_tk) is not None and not (
                     aud_try_b["passes_whole_build_budget_gate"] and mono_ok
                 ):
-                    rec.update(rec_try)
-                    r_final = r_try_b
-                    _sync_endgame_record_metrics(rec, r_final, tk, travel_map=tmap)
-                    aud = aud_try_b
-                    if aud["provisional_whole_build_ceiling_div"] is not None:
-                        prov_totals[tk] = float(aud["provisional_whole_build_ceiling_div"])
-                    sv_ev = evaluate_stage_special_variants_evidence(tk, rec, travel_map=tmap)
-                    ladder_bench = evaluate_stage_ladder_support_benchmark(
-                        tk, rec, travel_map=tmap, mid_support_count=len(out["mid"]["supports_list"])
-                    )
+                    continue
+                rk_key = _rank_fn(r_try_b) if is_fc else (float(r_try_b["score"]),)
+                if best_choice is None or rk_key > best_choice[0]:
+                    best_choice = (rk_key, rec_try, r_try_b, aud_try_b)
+            return None if best_choice is None else best_choice[1:]
+
+        chosen_b = _pick_best_ladder_upgrade(ladder_bench, rec, r_final)
+        if chosen_b is not None:
+            rec_try, r_try_b, aud_try_b = chosen_b
+            rec.update(rec_try)
+            r_final = r_try_b
+            _sync_endgame_record_metrics(rec, r_final, tk, travel_map=tmap)
+            aud = aud_try_b
+            if aud["provisional_whole_build_ceiling_div"] is not None:
+                prov_totals[tk] = float(aud["provisional_whole_build_ceiling_div"])
+            sv_ev = evaluate_stage_special_variants_evidence(tk, rec, travel_map=tmap)
+            ladder_bench = evaluate_stage_ladder_support_benchmark(
+                tk, rec, travel_map=tmap, mid_support_count=len(out["mid"]["supports_list"])
+            )
         # Pre-selection clear-architecture competition on frozen `tmap`: adopt ANY strictly beating eligible
-        # clear architecture (e.g., Blade of Night Q0/Q20 + SA Concentrated Area) BEFORE freezing & enforce dominance!
+        # clear architecture (ranked by `fc.rank_fun_comfort_key` on Late/Chase, raw score on Early/Mid).
         clear_arch_comp = evaluate_stage_clear_architecture_comparison(tk, rec, travel_map=tmap)
-        best_cl_elig = clear_arch_comp.get("best_eligible_overall")
-        if best_cl_elig is not None and float(best_cl_elig.get("score_delta", 0.0)) > 1e-3:
-            rec_try_cl = _apply_clear_candidate(rec, tk, best_cl_elig)
+        cl_cands_step6 = (
+            [c for c in (clear_arch_comp.get("candidates") or ()) if c.get("eligible_for_selection")]
+            if tk in fc_evidence_by_tier
+            else (
+                [clear_arch_comp["best_eligible_overall"]]
+                if clear_arch_comp.get("best_eligible_overall") is not None
+                and float(clear_arch_comp["best_eligible_overall"].get("score_delta", 0.0)) > 1e-3
+                else []
+            )
+        )
+        best_cl_choice: tuple[object, dict, dict, dict] | None = None
+        for cl_cand in cl_cands_step6:
+            rec_try_cl = _apply_clear_candidate(rec, tk, cl_cand)
             r_try_cl = _eval_endgame_record_on_tmap(rec_try_cl, tk, travel_map=tmap)
-            if r_try_cl is not None and passes_endgame_acceptance(r_try_cl, tk) and _preserves_fc_floor(r_try_cl):
-                aud_try_cl = _inv_b.audit_stage_budget_from_record(tk, rec_try_cl, travel_map=tmap, res_stage=r_try_cl)
-                mono_ok_cl = True
-                if tk == "early" and aud_try_cl["provisional_whole_build_ceiling_div"] is not None:
-                    mid_aud_chk = _inv_b.audit_stage_budget_from_record("mid", out["mid"], travel_map=final_tmaps[8])
-                    if mid_aud_chk["provisional_whole_build_ceiling_div"] is not None and float(
-                        aud_try_cl["provisional_whole_build_ceiling_div"]
-                    ) >= float(mid_aud_chk["provisional_whole_build_ceiling_div"]):
-                        mono_ok_cl = False
-                elif (
-                    tk == "mid"
-                    and aud_try_cl["provisional_whole_build_ceiling_div"] is not None
-                    and "early" in prov_totals
-                    and float(aud_try_cl["provisional_whole_build_ceiling_div"]) <= prov_totals["early"]
-                ) or (
-                    tk == "late"
-                    and aud_try_cl["provisional_whole_build_ceiling_div"] is not None
-                    and "mid" in prov_totals
-                    and float(aud_try_cl["provisional_whole_build_ceiling_div"]) <= prov_totals["mid"]
-                ):
+            if r_try_cl is None or not passes_endgame_acceptance(r_try_cl, tk):
+                continue
+            if not _accepts_fc_upgrade(r_try_cl, r_final, allow_tie=False):
+                continue
+            aud_try_cl = _inv_b.audit_stage_budget_from_record(tk, rec_try_cl, travel_map=tmap, res_stage=r_try_cl)
+            mono_ok_cl = True
+            if tk == "early" and aud_try_cl["provisional_whole_build_ceiling_div"] is not None:
+                mid_aud_chk = _inv_b.audit_stage_budget_from_record("mid", out["mid"], travel_map=final_tmaps[8])
+                if mid_aud_chk["provisional_whole_build_ceiling_div"] is not None and float(
+                    aud_try_cl["provisional_whole_build_ceiling_div"]
+                ) >= float(mid_aud_chk["provisional_whole_build_ceiling_div"]):
                     mono_ok_cl = False
-                if inv_budget.WHOLE_BUILD_BUDGET_TARGETS_DIV.get(tk) is None or (
-                    aud_try_cl["passes_whole_build_budget_gate"] and mono_ok_cl
-                ):
-                    rec.update(rec_try_cl)
-                    r_final = r_try_cl
-                    _sync_endgame_record_metrics(rec, r_final, tk, travel_map=tmap)
-                    aud = aud_try_cl
-                    if aud["provisional_whole_build_ceiling_div"] is not None:
-                        prov_totals[tk] = float(aud["provisional_whole_build_ceiling_div"])
-                    sv_ev = evaluate_stage_special_variants_evidence(tk, rec, travel_map=tmap)
-                    ladder_bench = evaluate_stage_ladder_support_benchmark(
-                        tk, rec, travel_map=tmap, mid_support_count=len(out["mid"]["supports_list"])
-                    )
-                    # Re-check ladder support benchmark after clear-architecture switch (e.g., Concentrated Area unlocked!)
-                    beating_b2 = sorted(
-                        (
-                            b_row
-                            for b_row in ladder_bench["candidates"]
-                            if b_row.get("eligible_for_selection") and float(b_row.get("score_delta", 0.0)) > 1e-3
-                        ),
-                        key=lambda x: -float(x.get("score_delta", 0.0)),
-                    )
-                    if beating_b2:
-                        best_b2 = beating_b2[0]
-                        b2_sups = list(best_b2["supports"])
-                        b2_gp = str(best_b2.get("adapted_suffix") or rec.get("gear_suffix_profile", "balanced"))
-                        rec_b2 = copy.deepcopy(rec)
-                        rec_b2["sa_supports_override"] = b2_sups
-                        rec_b2["supports_list"] = b2_sups
-                        rec_b2["supports"] = v7sim.canonical_sa_support_key(b2_sups, tier=tk)
-                        rec_b2["gear_suffix_profile"] = b2_gp
-                        r_b2 = _eval_endgame_record_on_tmap(rec_b2, tk, travel_map=tmap)
-                        if r_b2 is not None and passes_endgame_acceptance(r_b2, tk) and _preserves_fc_floor(r_b2):
-                            aud_b2 = _inv_b.audit_stage_budget_from_record(tk, rec_b2, travel_map=tmap, res_stage=r_b2)
-                            if (
-                                inv_budget.WHOLE_BUILD_BUDGET_TARGETS_DIV.get(tk) is None
-                                or aud_b2["passes_whole_build_budget_gate"]
-                            ):
-                                rec.update(rec_b2)
-                                r_final = r_b2
-                                _sync_endgame_record_metrics(rec, r_final, tk, travel_map=tmap)
-                                aud = aud_b2
-                                if aud["provisional_whole_build_ceiling_div"] is not None:
-                                    prov_totals[tk] = float(aud["provisional_whole_build_ceiling_div"])
-                                sv_ev = evaluate_stage_special_variants_evidence(tk, rec, travel_map=tmap)
-                                ladder_bench = evaluate_stage_ladder_support_benchmark(
-                                    tk, rec, travel_map=tmap, mid_support_count=len(out["mid"]["supports_list"])
-                                )
-                    clear_arch_comp = evaluate_stage_clear_architecture_comparison(tk, rec, travel_map=tmap)
+            elif (
+                tk == "mid"
+                and aud_try_cl["provisional_whole_build_ceiling_div"] is not None
+                and "early" in prov_totals
+                and float(aud_try_cl["provisional_whole_build_ceiling_div"]) <= prov_totals["early"]
+            ) or (
+                tk == "late"
+                and aud_try_cl["provisional_whole_build_ceiling_div"] is not None
+                and "mid" in prov_totals
+                and float(aud_try_cl["provisional_whole_build_ceiling_div"]) <= prov_totals["mid"]
+            ):
+                mono_ok_cl = False
+            if inv_budget.WHOLE_BUILD_BUDGET_TARGETS_DIV.get(tk) is not None and not (
+                aud_try_cl["passes_whole_build_budget_gate"] and mono_ok_cl
+            ):
+                continue
+            rk_cl = _fc_rank_for(r_try_cl) if tk in fc_evidence_by_tier else (float(r_try_cl["score"]),)
+            if best_cl_choice is None or rk_cl > best_cl_choice[0]:
+                best_cl_choice = (rk_cl, rec_try_cl, r_try_cl, aud_try_cl)
+        if best_cl_choice is not None:
+            _, rec_try_cl, r_try_cl, aud_try_cl = best_cl_choice
+            rec.update(rec_try_cl)
+            r_final = r_try_cl
+            _sync_endgame_record_metrics(rec, r_final, tk, travel_map=tmap)
+            aud = aud_try_cl
+            if aud["provisional_whole_build_ceiling_div"] is not None:
+                prov_totals[tk] = float(aud["provisional_whole_build_ceiling_div"])
+            sv_ev = evaluate_stage_special_variants_evidence(tk, rec, travel_map=tmap)
+            ladder_bench = evaluate_stage_ladder_support_benchmark(
+                tk, rec, travel_map=tmap, mid_support_count=len(out["mid"]["supports_list"])
+            )
+            chosen_b2 = _pick_best_ladder_upgrade(ladder_bench, rec, r_final)
+            if chosen_b2 is not None:
+                rec_b2, r_b2, aud_b2 = chosen_b2
+                rec.update(rec_b2)
+                r_final = r_b2
+                _sync_endgame_record_metrics(rec, r_final, tk, travel_map=tmap)
+                aud = aud_b2
+                if aud["provisional_whole_build_ceiling_div"] is not None:
+                    prov_totals[tk] = float(aud["provisional_whole_build_ceiling_div"])
+                sv_ev = evaluate_stage_special_variants_evidence(tk, rec, travel_map=tmap)
+                ladder_bench = evaluate_stage_ladder_support_benchmark(
+                    tk, rec, travel_map=tmap, mid_support_count=len(out["mid"]["supports_list"])
+                )
+            clear_arch_comp = evaluate_stage_clear_architecture_comparison(tk, rec, travel_map=tmap)
 
         for b_row in ladder_bench["candidates"]:
             if b_row.get("eligible_for_selection") and float(b_row.get("score_delta", 0.0)) > 1e-3:
@@ -12724,6 +12733,22 @@ def refine_pack_for_whole_build_budgets(
             ev_t["damage_optimum_ref"] = ref_d
             ev_t["fun_comfort_breakdown"] = fin_bd
             ev_t["fun_comfort_runner_ups"] = fc_ev["fun_comfort_runner_ups"]
+            if (
+                tk == "chase"
+                and "freeze_route_trials" in ev_t
+                and _endgame_loadout_dedup_key(rec, "chase") != pre_fc_chase_sig
+            ):
+                frt = dict(ev_t["freeze_route_trials"])
+                frt["selection_stage"] = "pre_fun_comfort"
+                if str(rec.get("herald_mode") or "none").lower() == "ice":
+                    from sebbuild_poe2.invoker import passive_search as _ps
+
+                    frt["pre_fun_comfort_after"] = frt.get("after")
+                    frt["after"] = _ps._ice_probe((rec, tmap, 0))
+                    ev_t["freeze_route_trials"] = frt
+                else:
+                    ev_t["pre_fun_comfort_freeze_route_trials"] = frt
+                    ev_t.pop("freeze_route_trials", None)
 
         # Synchronize ALL winner fields inside alternatives_scored / socket_count_comparison / pool_limited_sensitivity
         alts = list(ev_t.get("alternatives_scored") or ())
@@ -12938,6 +12963,7 @@ def optimize_full_v10_pack(
     results_path: Path | None = None,
     retain_incumbent_path: Path | None = None,
     checkpoint_dir: Path | str | None = None,
+    search_profile: str = "fast",
 ) -> dict:
     """Bounded deterministic multi-architecture Invoker Dagger optimizer across ALL 10 stages (Acts 1-6 + Endgame).
 
@@ -13000,6 +13026,9 @@ def optimize_full_v10_pack(
                         flush=True,
                     )
 
+    from sebbuild_poe2.invoker.passive_search import resolve_search_profile as _resolve_sp
+
+    sp_name, _sp_cfg = _resolve_sp(search_profile)
     active_ascs = get_monk_ascendancies(include_all_monk=True)
     ckpt_env = os.environ.get("INVOKER_CHECKPOINT_DIR", "").strip()
     ckpt_root: Path | None = (
@@ -13009,6 +13038,7 @@ def optimize_full_v10_pack(
         canonical_signature(
             {
                 "pipeline": "invoker_v10_pack",
+                "search_profile": sp_name,
                 "require_ee_no_unbound": bool(REQUIRE_EE_NO_UNBOUND),
                 "camp_asc_branches": {str(k): list(v) for k, v in sorted(CAMPAIGN_ASC_BRANCH_PAIRS.items())},
                 "active_ascs": active_ascs,
@@ -13240,7 +13270,7 @@ def optimize_full_v10_pack(
                     "is_ci": item["is_ci"],
                     "cfg": item["cfg"],
                     "seed_nodes": list(item["seed_nodes"]),
-                    "max_rounds": 2,
+                    "max_rounds": _sp_cfg["phase_b_max_rounds"],
                 }
             )
         # Explicit socket-count competition (0, 1, 3, 4 sockets) on top 1 refined finalist per tier
@@ -13409,7 +13439,9 @@ def optimize_full_v10_pack(
                 mc["use_meditate"] = bool(mc["asc_overrides"].get("use_meditate", False))
                 mc["use_sunder"] = bool(mc["asc_overrides"].get("use_sunder", False))
             seed_m = list(early_w["nodes"])
-            pool_m = build_candidate_pool(max_hops=24, top_n=120)[:100]
+            pool_m = build_candidate_pool(max_hops=24, top_n=_sp_cfg["mid_rebuild_pool_top_n"])[
+                : _sp_cfg["mid_rebuild_pool_cap"]
+            ]
 
             def _eval_mid_respec(nset: set[str]) -> float:
                 if len(e_set - nset) > max(0, max_reg_budget):
@@ -13435,7 +13467,7 @@ def optimize_full_v10_pack(
                 _eval_mid_respec,
                 node_weights=_NODE_TOTAL_WEIGHTS,
                 protected=set(),
-                max_rounds=1,
+                max_rounds=_sp_cfg["mid_rebuild_max_rounds"],
             )
             m_alloc = sorted(ls_m.alloc_nodes, key=int)
             an_m_nid = v7sim._resolve_anoint_nid(mc.get("anoint"))
@@ -13505,7 +13537,8 @@ def optimize_full_v10_pack(
                 mc["anoint"] = best_an_m
                 r_best = r_an_m
             if not passes_endgame_acceptance(r_best, "mid"):
-                for hm_fb in ("none", "ash", "thunder", "blood"):
+                best_fb: tuple[float, dict, dict] | None = None
+                for hm_fb in ("none", "ice", "ash", "thunder", "blood"):
                     if hm_fb == mc.get("herald_mode"):
                         continue
                     mc_fb = dict(mc, herald_mode=hm_fb)
@@ -13517,8 +13550,11 @@ def optimize_full_v10_pack(
                         disconnected_nodes=jopt_m["disconnected_nodes"],
                     )
                     if r_fb is not None and passes_endgame_acceptance(r_fb, "mid"):
-                        mc, r_best = mc_fb, r_fb
-                        break
+                        sc_fb = float(r_fb["score"])
+                        if best_fb is None or sc_fb > best_fb[0]:
+                            best_fb = (sc_fb, mc_fb, r_fb)
+                if best_fb is not None:
+                    _, mc, r_best = best_fb
             if not passes_endgame_acceptance(r_best, "mid"):
                 return None
             return {
@@ -14545,6 +14581,7 @@ def optimize_full_v10_pack(
         candidate_pools=cand_pools,
         incumbent_nested=inc_nested,
         max_workers=workers,
+        search_profile=sp_name,
     )
     camp_nodes = new_nested.get("campaign_nodes", camp_nodes)
     camp_jewels = new_nested.get("campaign_jewels", camp_jewels)
@@ -14617,9 +14654,15 @@ def main(
     budget_refine_only: bool = False,
     retain_incumbent: bool = True,
     checkpoint_dir: Path | str | None = None,
+    search_profile: str | None = None,
 ) -> None:
     """Run the full reproducible Invoker Dagger v10.0.0 optimization (or whole-build budget refinement) and print summaries."""
     _ = tiers
+    eff_profile = (
+        search_profile
+        if search_profile is not None
+        else (os.environ.get("SEBBUILD_SEARCH_PROFILE", "fast").strip() or "fast")
+    )
     if budget_refine_only:
         res_file = P.INVOKER_RESULTS_JSON
         saved_all = json.loads(res_file.read_text())
@@ -14627,6 +14670,7 @@ def main(
             saved_all["v8_2_nested"],
             incumbent_nested=saved_all["v8_2_nested"] if retain_incumbent else None,
             max_workers=default_max_workers(max_workers),
+            search_profile=eff_profile,
         )
         if write_results:
             saved_all["v8_2_nested"] = refined
@@ -14648,6 +14692,7 @@ def main(
         write_results=write_results,
         retain_incumbent_path=P.INVOKER_RESULTS_JSON if retain_incumbent else None,
         checkpoint_dir=checkpoint_dir,
+        search_profile=eff_profile,
     )
     for tk in ("early", "mid", "late", "chase"):
         w = out["winners"][tk]
