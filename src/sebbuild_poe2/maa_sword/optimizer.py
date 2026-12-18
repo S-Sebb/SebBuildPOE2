@@ -9387,11 +9387,16 @@ def _support_map(win_bp: v4.V3Blueprint) -> dict:
         "Worldcutter": list(win_bp.wc_supports or ()),
         "Cyclone": list(win_bp.cyc_supports or ()),
         "Infernal Cry": list(win_bp.icry_supports or ()),
-        "War Banner": list(win_bp.wb_supports or ()),
         "Sandblast": list(win_bp.sb_supports or ()),
         "Bloodied Blade": list(win_bp.bb_supports or ()),
         "Sand Scour": list(win_bp.ss_supports or ()),
     }
+    if (
+        win_bp.wb_supports
+        and bool(getattr(win_bp, "use_war_banner", True))
+        and (not win_bp.spirit_preset or "wb" in str(win_bp.spirit_preset).lower().split("_"))
+    ):
+        out["War Banner"] = list(win_bp.wb_supports)
     if win_bp.maim_on_herald and "Herald of Blood" in (win_bp.heralds or ()):
         out["Herald of Blood"] = ["Maim"]
     if win_bp.berserk_supports and (not win_bp.spirit_preset or "berserk" in str(win_bp.spirit_preset).lower()):
@@ -13552,7 +13557,11 @@ def _expand_and_select_late_chase_fun_comfort(
             # Strip incompatible unique-only special variants when swapping the amulet away from Hinekora's Sight.
             if "amulet_mode" in gs_override and str(gs_override["amulet_mode"]) != "hinekora":
                 sv_list = list(gs_d.get("special_variants") or ())
-                gs_d["special_variants"] = [sv for sv in sv_list if not str(sv).startswith("hinekora_")]
+                gs_d["special_variants"] = [
+                    sv
+                    for sv in sv_list
+                    if not (str(sv.get("variant_id", "")) if isinstance(sv, dict) else str(sv)).startswith("hinekora_")
+                ]
             p["gear_spec"] = gs_d
         if asc_preset_override and asc_preset_override in _MAA_ASC_PRESETS:
             ap = _MAA_ASC_PRESETS[asc_preset_override]
@@ -14045,8 +14054,14 @@ def main() -> None:
                     lane_cache, "late", incumbent_baseline=incumbent_bench.get("late"), seed_res=seed_l
                 )
                 if res_late is None:
-                    res_late = refine_tier_simple_playstyle_and_aoe(
-                        "late", seed_l, tg, pool, incumbent_baseline=incumbent_bench.get("late")
+                    res_late = _refine_with_alt(
+                        "late",
+                        seed_l,
+                        pool,
+                        incumbent_baseline=incumbent_bench.get("late"),
+                        incumbent_raw=(
+                            incumbent_snapshot_raw.get("late") if isinstance(incumbent_snapshot_raw, dict) else None
+                        ),
                     )
                     save_verified_tier_cache(
                         lane_cache, "late", res_late, incumbent_baseline=incumbent_bench.get("late"), seed_res=seed_l
@@ -14057,8 +14072,14 @@ def main() -> None:
                     lane_cache, "chase", incumbent_baseline=incumbent_bench.get("chase"), seed_res=seed_c
                 )
                 if res_chase is None:
-                    res_chase = refine_tier_simple_playstyle_and_aoe(
-                        "chase", seed_c, tg, pool, incumbent_baseline=incumbent_bench.get("chase")
+                    res_chase = _refine_with_alt(
+                        "chase",
+                        seed_c,
+                        pool,
+                        incumbent_baseline=incumbent_bench.get("chase"),
+                        incumbent_raw=(
+                            incumbent_snapshot_raw.get("chase") if isinstance(incumbent_snapshot_raw, dict) else None
+                        ),
                     )
                     save_verified_tier_cache(
                         lane_cache, "chase", res_chase, incumbent_baseline=incumbent_bench.get("chase"), seed_res=seed_c
