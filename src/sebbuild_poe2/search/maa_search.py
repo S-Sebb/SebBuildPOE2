@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import itertools
 import logging
 import math
 import multiprocessing as mp
@@ -52,7 +53,7 @@ _STR_FLAT_RE = re.compile(
 )
 _STR_PCT_RE = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:\[Strength(?:\|Strength)?\]|Strength)", re.IGNORECASE)
 _LOG = logging.getLogger(__name__)
-_EVAL_ERRS = (AssertionError, ValueError, KeyError, RuntimeError, TypeError, ZeroDivisionError)
+_EVAL_ERRS = (ValueError, RuntimeError, ZeroDivisionError)
 _CTX: dict[str, Any] = {}
 
 
@@ -206,6 +207,11 @@ def _reachable_sets(budget: int, ctx: dict[str, Any]) -> tuple[list[str], list[s
 
 
 def _maa_sig(tier: str, row: Mapping[str, Any], impale_states: int) -> str:
+    extra_sups = {
+        str(k): list(v) if isinstance(v, (list, tuple)) else v
+        for k, v in sorted(row.items())
+        if str(k).endswith("_supports") and k != "searched_supports"
+    }
     payload = {
         "b": "maa",
         "t": tier,
@@ -216,10 +222,20 @@ def _maa_sig(tier: str, row: Mapping[str, Any], impale_states: int) -> str:
         "d": sorted(row.get("disconnected_nodes") or (), key=int),
         "tm": sorted((str(k), str(v)) for k, v in (row.get("travel_allocs") or {}).items()),
         "a": sorted(row.get("asc_nodes") or (), key=int),
+        "arch": str(row.get("arch_id") or ""),
+        "sp": str(row.get("spirit_preset") or ""),
+        "kl": str(row.get("karui_lesson") or "kaom"),
+        "at": bool(row.get("chase_use_atalui", False)),
+        "lio": row.get("literal_items_override"),
+        "cc1": bool(row.get("clear_cyclone_ws1", False)),
+        "msm": str(row.get("map_stance_mode") or ""),
+        "mcr": str(row.get("map_charge_route") or ""),
+        "fy": str(row.get("formative_years") or ""),
         "ds": str(row.get("defensive_style") or ""),
         "an": str(row.get("anoint_name") or ""),
         "gs": row.get("gear_spec") or {},
         "ss": row.get("searched_supports") or {},
+        "es": extra_sups,
         "hr": list(row.get("heralds") or ()),
         "jw": (row.get("jewel_summary") or {}).get("jewels") or [],
         "ma": row.get("manual_actions") or {},
@@ -287,16 +303,20 @@ def _eval_and_repair(
             hit, val = cache.get(sig)
             if hit:
                 if cov is not None and impale_states >= 160:
-                    cov.cache_hits += 1
+                    cov.record_cache_hit(
+                        sig,
+                        nodes=cur_row["alloc_nodes"],
+                        archetype=archetype,
+                        dimensions=_dim_dict(ctx, cur_row),
+                        region_sig=f"ws={len(cur_row.get('weapon_set_1_nodes') or ())}",
+                    )
                 return cur_row, val
         try:
             e = maa_opt._replay_tier(tier, cur_row, impale_max_states=impale_states)[0]
         except AssertionError as exc:
             m = _ATTR_SHORT_RE.search(str(exc))
             if not m:
-                if cache is not None:
-                    cache.put(sig, "maa", stage_idx, f"is{impale_states}", None)
-                return cur_row, None
+                raise
             cs, cd, ci, rs, rd, ri = (int(x) for x in m.groups())
             ds, dd, di = rs - cs, rd - cd, ri - ci
             tmap = dict(cur_row["travel_allocs"])
@@ -309,17 +329,13 @@ def _eval_and_repair(
             need_d = max(0, cur_d + math.ceil(dd / 5.0))
             need_i = max(0, cur_i + math.ceil(di / 5.0))
             if need_s + need_d + need_i > len(flex):
-                if cache is not None:
-                    cache.put(sig, "maa", stage_idx, f"is{impale_states}", None)
                 return cur_row, None
             need_s += len(flex) - (need_s + need_d + need_i)
             for n, a in zip(flex, ["str"] * need_s + ["dex"] * need_d + ["int"] * need_i, strict=True):
                 tmap[n] = a
             cur_row = dict(cur_row, travel_allocs=tmap)
             continue
-        except (ValueError, KeyError, RuntimeError):
-            if cache is not None:
-                cache.put(sig, "maa", stage_idx, f"is{impale_states}", None)
+        except (ValueError, RuntimeError):
             return cur_row, None
 
         sp = e.get("spirit") or {}
@@ -377,12 +393,14 @@ def _check_budget(tier: str, row: dict, *, impale_states: int = 160) -> bool:
     try:
         res, _, items, *_ = maa_opt._replay_tier(tier, row, impale_max_states=impale_states)
         summary = res["jewel_summary"]
+        # Merge freshly replayed `res` over `row` so spirit gems, heralds, and clearing setup are current (never stale shipped fields)
+        fresh_row = {**row, **res, "jewel_summary": summary, "attributes": res["attributes"]}
         audit = maa_opt.build_maa_whole_build_cost_ledger(
             tier,
-            dict(row, jewel_summary=summary, attributes=res["attributes"]),
+            fresh_row,
             items,
-            row["gear_spec"].get("special_variants", ()),
-            anoint_name=row["anoint_name"],
+            (row.get("gear_spec") or {}).get("special_variants", ()),
+            anoint_name=str(row.get("anoint_name") or ""),
         )
         return bool(audit.get("within_known_budget_gate", False))
     except _EVAL_ERRS:
@@ -403,6 +421,46 @@ def _make_fresh_ws(ctx: dict[str, Any], shared: set[str], ws_sz: int, rng: rando
                     nb
                     for u in active
                     for nb in ctx["adj_end"].get(u, ())
+                    if nb not in active and nb not in forbid and nb not in ctx["jewel_nodes"]
+                },
+                key=int,
+            )
+            if not frontier:
+                break
+            pick = max(
+                frontier,
+                key=lambda n: (
+                    weights.get(n, 0.0) - (6.0 if n in ctx["attr_nodes"] else 0.0) + rng.uniform(-2.0, 2.0),
+                    -int(n),
+                ),
+            )
+            cur.add(pick)
+        # Peel dead-end attribute leaves introduced in the weapon-set branch and refill with non-attr leaves
+        for _ in range(ws_sz):
+            hyg = maa_opt.audit_attribute_node_hygiene(shared | cur, ctx["tg"].adj, ctx["raw_nodes"], root=ctx["root"])
+            if hyg.is_clean:
+                break
+            bad = [
+                n
+                for n in sorted(cur, key=int)
+                if n in hyg.dead_end_attrs or n in hyg.redundant_attrs or n in hyg.zero_notable_sub_attrs
+            ]
+            if not bad:
+                break
+            removed = False
+            for b in bad:
+                if prog.verify_connected(shared | (cur - {b}), ctx["root"], ctx["adj_end"]):
+                    cur.remove(b)
+                    removed = True
+                    break
+            if not removed:
+                break
+            active = anchor | cur
+            refill = sorted(
+                {
+                    nb
+                    for u in active
+                    for nb in ctx["adj_end"].get(u, ())
                     if nb not in active
                     and nb not in forbid
                     and nb not in ctx["attr_nodes"]
@@ -410,10 +468,9 @@ def _make_fresh_ws(ctx: dict[str, Any], shared: set[str], ws_sz: int, rng: rando
                 },
                 key=int,
             )
-            if not frontier:
+            if not refill:
                 break
-            pick = max(frontier, key=lambda n: weights.get(n, 0.0) + rng.uniform(-2.0, 2.0))
-            cur.add(pick)
+            cur.add(max(refill, key=lambda n: (weights.get(n, 0.0), -int(n))))
         return cur
 
     w1 = grow(ctx["ws1_w_end"], set())
@@ -423,7 +480,16 @@ def _make_fresh_ws(ctx: dict[str, Any], shared: set[str], ws_sz: int, rng: rando
     return w1, w2
 
 
-def _fresh_row(ctx: dict[str, Any], tier: str, shared: set[str], w1: set[str], w2: set[str], asc_key: str) -> dict:
+def _fresh_row(
+    ctx: dict[str, Any],
+    tier: str,
+    shared: set[str],
+    w1: set[str],
+    w2: set[str],
+    asc_key: str,
+    *,
+    rng: random.Random | None = None,
+) -> dict:
     tpl = copy.deepcopy(ctx["pack"][tier])
     tpl["alloc_nodes"] = sorted(shared | w2, key=int)
     tpl["weapon_set_1_nodes"] = sorted(w1, key=int)
@@ -449,6 +515,24 @@ def _fresh_row(ctx: dict[str, Any], tier: str, shared: set[str], w1: set[str], w
         tpl["defensive_style"] = preset.get("defensive_style", tpl.get("defensive_style", "bait_and_switch"))
     # Match sustain_mode to Blood Magic (51749) allocation so non-BM late/chase trees stay sustainable
     gs = dict(tpl.get("gear_spec") or {})
+    if rng is not None and rng.random() < 0.35:
+        gs["helm_mode"] = rng.choice(("blood_price", "rare_crit"))
+        gs["body_mode"] = rng.choice(("cloak_of_flame", "rare_armour"))
+        gs["amulet_mode"] = (
+            rng.choice(("hinekora", "rare_melee_spirit", "rare_melee_crit", "beacon_of_azis"))
+            if tier != "early"
+            else rng.choice(("rare_melee_spirit", "rare_melee_crit", "hinekora"))
+        )
+        gs["belt_mode"] = (
+            rng.choice(("rare_heavy", "ryslatha", "soul_tether", "mageblood_speed_res", "mageblood_crit_res"))
+            if tier == "chase"
+            else rng.choice(("rare_heavy", "rare_heavy_armour_str", "ryslatha", "soul_tether"))
+        )
+        gs["sword_base"] = rng.choice(
+            ("Greatsword", "Flamberge", "Holy Longsword", "Balanced Longsword", "Hungering Longsword", "Khanda")
+        )
+        gs["weapon_runes"] = rng.choice(("iron_iron", "fenumus_iron", "saqawal_iron", "jiquani_iron"))
+        gs["sustain_mode"] = rng.choice(("blood_magic", "mana"))
     if "51749" in (shared | w2):
         gs["sustain_mode"] = "passive_bm"
     elif gs.get("sustain_mode") == "passive_bm":
@@ -471,7 +555,7 @@ def _screen_worker(job: tuple) -> tuple | None:
         return None
     asc_keys = list(maa_opt._MAA_ASC_PRESETS.keys())
     asc_key = asc_keys[0] if rng.random() < 0.5 else rng.choice(asc_keys)
-    row = _fresh_row(ctx, tier, shared, w1, w2, asc_key)
+    row = _fresh_row(ctx, tier, shared, w1, w2, asc_key, rng=rng)
     row, sr = _eval_and_repair(ctx, None, stage_idx, tier, row, impale_states=screen_states)
     if sr is None:
         return None
@@ -727,7 +811,7 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             tr, sr = _eval_and_repair(
                 ctx, cache, stage_idx, tier, tr, impale_states=screen_states, cov=cov, archetype=tag
             )
-            if _rkey(sr) > cur_k:
+            if _rkey(sr) > cur_k and _check_budget(tier, tr, impale_states=screen_states):
                 row, cur_s, cur_k = tr, sr, _rkey(sr)
 
         # Step 3: Weapon-set branch swaps
@@ -736,12 +820,12 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                 for _ in range(2):
                     swaps = maa_ps._weapon_branch_swaps(row, ctx["tg"], width=10, depth=4)
                     improved = False
-                    for tr_ws in list(swaps)[:20]:
+                    for *_, tr_ws in itertools.islice(swaps, 20):
                         tr_ws = dict(tr_ws, search_evidence={})
                         tr_ws, sr = _eval_and_repair(
                             ctx, cache, stage_idx, tier, tr_ws, impale_states=screen_states, cov=cov, archetype=tag
                         )
-                        if _rkey(sr) > cur_k:
+                        if _rkey(sr) > cur_k and _check_budget(tier, tr_ws, impale_states=screen_states):
                             row, cur_s, cur_k = tr_ws, sr, _rkey(sr)
                             improved = True
                     if not improved:
@@ -777,7 +861,7 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                 gs_cur = dict(row.get("gear_spec") or {})
 
         has_bm_node = "51749" in set(row.get("alloc_nodes") or ())
-        for sm in ("blood_magic", "passive_bm", "mana")[: (2 if is_slow else 3)]:
+        for sm in ("blood_magic", "passive_bm", "mana"):
             if sm == gs_cur.get("sustain_mode"):
                 continue
             if sm == "passive_bm" and not has_bm_node:
@@ -788,7 +872,7 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             tr, sr = _eval_and_repair(
                 ctx, cache, stage_idx, tier, tr, impale_states=screen_states, cov=cov, archetype=tag
             )
-            if _rkey(sr) > cur_k:
+            if _rkey(sr) > cur_k and _check_budget(tier, tr, impale_states=screen_states):
                 row, cur_s, cur_k = tr, sr, _rkey(sr)
                 gs_cur = dict(row.get("gear_spec") or {})
 
@@ -799,18 +883,33 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             tr, sr = _eval_and_repair(
                 ctx, cache, stage_idx, tier, tr, impale_states=screen_states, cov=cov, archetype=tag
             )
-            if _rkey(sr) > cur_k:
+            if _rkey(sr) > cur_k and _check_budget(tier, tr, impale_states=screen_states):
                 row, cur_s, cur_k = tr, sr, _rkey(sr)
 
-        # Step 5: Sniper's Mark refinement
+        # Step 5: Sniper's Mark refinement on a freshly replayed copy (never mutate stale `row` in-place)
         try:
-            maa_ps.refine_mark(tier, row)
+            rm_res = maa_opt._replay_tier(tier, row, impale_max_states=screen_states)[0]
+            rm_row = copy.deepcopy(row)
+            for mk in ("bossing", "clearing", "offense", "defenses", "mobility"):
+                if mk in rm_res:
+                    rm_row[mk] = rm_res[mk]
+            prev_ss = copy.deepcopy(row.get("searched_supports"))
+            maa_ps.refine_mark(tier, rm_row)
+            if rm_row.get("searched_supports") != prev_ss:
+                rm_cand = dict(row, searched_supports=rm_row["searched_supports"], search_evidence={})
+                if "smark_supports" in rm_row:
+                    rm_cand["smark_supports"] = rm_row["smark_supports"]
+                rm_cand, sr = _eval_and_repair(
+                    ctx, cache, stage_idx, tier, rm_cand, impale_states=screen_states, cov=cov, archetype=tag
+                )
+                if _rkey(sr) > cur_k and _check_budget(tier, rm_cand, impale_states=screen_states):
+                    row, cur_s, cur_k = rm_cand, sr, _rkey(sr)
         except _EVAL_ERRS as exc:
             _LOG.debug("MAA optional polish skipped: %s", exc)
 
-        # Step 6: Full jewel optimization (guard against >4 sockets triggering huge combinatorial beam search)
+        # Step 6: Full jewel optimization (no arbitrary >4 socket cutoff)
         socks = sorted((set(row["alloc_nodes"]) - set(row["weapon_set_2_nodes"])) & ctx["jewel_nodes"], key=int)
-        if socks and len(socks) <= 4 and (not is_slow or (cur_k[0] == 1 and cur_k[2] > binfo["score"] - 0.15)):
+        if socks and (not is_slow or (cur_k[0] == 1 and cur_k[2] > binfo["score"] - 0.15)):
             try:
                 _, bp, items, *_ = maa_opt._replay_tier(tier, row, impale_max_states=screen_states)
                 jw_res = maa_opt.optimize_maa_jewels(
@@ -832,10 +931,24 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                         "total_price_div": float(jw_res.total_price_div or 0.0),
                         "per_jewel_prices": [float(p) for p in (jw_res.per_jewel_prices or ())],
                     }
+                    disc_list = list(jw_res.disconnected_nodes or ())
+                    new_alloc = (
+                        list(jw_res.trimmed_alloc_nodes)
+                        if getattr(jw_res, "trimmed_alloc_nodes", None)
+                        else list(row["alloc_nodes"])
+                    )
+                    all_nodes_j = (
+                        set(new_alloc)
+                        | set(row["weapon_set_1_nodes"])
+                        | set(row["weapon_set_2_nodes"])
+                        | set(disc_list)
+                    )
                     tr = dict(
                         row,
+                        alloc_nodes=new_alloc,
+                        travel_allocs=maa_ps._complete_travel_map(all_nodes_j, row["travel_allocs"], ctx["eff_nodes"]),
                         jewel_summary=jw_sum,
-                        disconnected_nodes=list(jw_res.disconnected_nodes or ()),
+                        disconnected_nodes=disc_list,
                         search_evidence={},
                     )
                     tr, sr = _eval_and_repair(
@@ -934,11 +1047,21 @@ def search_maa_endgame_tier(
     lns_rounds = 4 if is_slow else 10
     eff_w = min(18, workers) if is_slow else workers
 
+    run_cfg_digest = canonical_signature(
+        {
+            "b": "maa_end",
+            "tier": tier,
+            "n_starts": n_starts,
+            "seed": seed,
+            "inc_nodes": binfo["nodes"],
+            "inc_score": round(float(binfo["score"]), 6),
+        }
+    )[:20]
     results: list[dict[str, Any]] = []
     done_idxs: set[int] = set()
     chosen_meta: list[list[Any]] | None = None
     if resume:
-        ck = load_checkpoint(checkpoint_path)
+        ck = load_checkpoint(checkpoint_path, expected_run_config_digest=run_cfg_digest)
         if ck and ck.get("tier") == tier:
             results = list(ck.get("results") or ())
             done_idxs = {int(r["start_idx"]) for r in results}
@@ -997,7 +1120,7 @@ def search_maa_endgame_tier(
         cov.prescreen_evals += len(st_screened)
         all_scr = st_screened + screened
         cands_div = [(x[0], x[2], frozenset(x[4]) | frozenset(x[6]), x) for x in all_scr]
-        k_use = min(n_starts, 22 if is_slow else n_starts)
+        k_use = n_starts
         chosen = select_diverse_starts(cands_div, k=k_use, min_sym_diff=14, per_tag_quota=1)
         chosen_meta = [list(item[3]) for item in chosen]
         print(
@@ -1005,7 +1128,9 @@ def search_maa_endgame_tier(
             flush=True,
         )
         save_checkpoint(
-            checkpoint_path, {"tier": tier, "chosen_meta": chosen_meta, "results": results, "coverage": cov.to_dict()}
+            checkpoint_path,
+            {"tier": tier, "chosen_meta": chosen_meta, "results": results, "coverage": cov.to_dict()},
+            run_config_digest=run_cfg_digest,
         )
 
     pjobs = []
@@ -1045,6 +1170,7 @@ def search_maa_endgame_tier(
                     save_checkpoint(
                         checkpoint_path,
                         {"tier": tier, "chosen_meta": chosen_meta, "results": results, "coverage": cov.to_dict()},
+                        run_config_digest=run_cfg_digest,
                     )
                     qn = [x for x in results if x["qualified"]]
                     bn = max((x["score"] for x in qn), default=0.0)
@@ -1112,6 +1238,7 @@ def search_maa_endgame_tier(
             save_checkpoint(
                 checkpoint_path,
                 {"tier": tier, "chosen_meta": chosen_meta, "results": results, "coverage": cov.to_dict()},
+                run_config_digest=run_cfg_digest,
             )
 
     indep_qual = sorted([x for x in results if x["qualified"] and x["tag"] != "xover"], key=lambda x: -x["score"])
@@ -1294,6 +1421,9 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
                         "ascendancy_paths": ",".join(sorted(a6_row.get("asc_nodes") or ())),
                     },
                     region_sig="a6_polish",
+                    sig=canonical_signature(
+                        {"b": "maa_camp", "s": 6, "n": sorted(cs, key=int), "tm": sorted(tm_try.items())}
+                    ),
                 )
                 if rr and rr.get("legal") and float(rr["objective"]) > best_obj + 1e-5:
                     best_c, best_obj, best_tm = cs, float(rr["objective"]), tm_try
@@ -1348,6 +1478,14 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
                 "ascendancy_paths": ",".join(sorted(a.get("asc_nodes") or ())),
             },
             region_sig=f"a{s}",
+            sig=canonical_signature(
+                {
+                    "b": "maa_camp",
+                    "s": s,
+                    "n": ids,
+                    "tm": sorted((n, a6_tm.get(n, "str")) for n in ids if n in ctx["attr_nodes"]),
+                }
+            ),
         )
         binfo = ctx["base"][s]
         sc = float(r["objective"])
@@ -1391,11 +1529,20 @@ def search_maa_campaign(
     nots, kss = _reachable_sets(89, ctx)
     cov = CoverageTracker(nots, kss, ctx["node_names"])
 
+    run_cfg_digest = canonical_signature(
+        {
+            "b": "maa_camp",
+            "n_starts": n_starts,
+            "camp_reps": camp_reps,
+            "seed": seed,
+            "inc": {s: round(float(ctx["base"][s]["score"]), 6) for s in range(1, 7)},
+        }
+    )[:20]
     results: list[dict[str, Any]] = []
     done_idxs: set[int] = set()
     chosen_meta: list[list[Any]] | None = None
     if resume:
-        ck = load_checkpoint(checkpoint_path)
+        ck = load_checkpoint(checkpoint_path, expected_run_config_digest=run_cfg_digest)
         if ck and ck.get("stage") == "campaign":
             results = list(ck.get("results") or ())
             done_idxs = {int(r["start_idx"]) for r in results}
@@ -1439,6 +1586,7 @@ def search_maa_campaign(
         save_checkpoint(
             checkpoint_path,
             {"stage": "campaign", "chosen_meta": chosen_meta, "results": results, "coverage": cov.to_dict()},
+            run_config_digest=run_cfg_digest,
         )
 
     pjobs = []
@@ -1466,6 +1614,7 @@ def search_maa_campaign(
                             "results": results,
                             "coverage": cov.to_dict(),
                         },
+                        run_config_digest=run_cfg_digest,
                     )
                     qn = [x for x in results if x["qualified"]]
                     bt = max((x["total_score"] for x in qn), default=0.0)

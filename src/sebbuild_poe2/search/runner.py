@@ -9,6 +9,7 @@ from typing import Any
 
 from sebbuild_poe2.search import invoker_search, maa_search
 from sebbuild_poe2.search.cache import EvalCache, code_version_hash, default_cache_path
+from sebbuild_poe2.search.generators import get_last_generator_meta
 from sebbuild_poe2.search.metrics import TIERS
 
 ALL_STAGE_CHOICES: tuple[str, ...] = ("all", "campaign", "endgame", *TIERS)
@@ -176,6 +177,7 @@ def run_search_cli(args: Any) -> int:
         "prescreen_evals": tot_pre,
         "cache_hits": tot_hits,
         "stage_coverage": stage_coverage,
+        "generator": get_last_generator_meta() or None,
     }
 
     rep_json = out_dir / f"report_{args.build}_r{args.round}.json"

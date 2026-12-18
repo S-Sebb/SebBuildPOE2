@@ -43,7 +43,7 @@ from sebbuild_poe2.search.metrics import (
 
 V10 = inv_opt.v10
 _LOG = logging.getLogger(__name__)
-_EVAL_ERRS = (AssertionError, ValueError, KeyError, RuntimeError, TypeError, ZeroDivisionError)
+_EVAL_ERRS = (ValueError, RuntimeError, ZeroDivisionError)
 _CTX: dict[str, Any] = {}
 
 
@@ -231,29 +231,60 @@ def _reachable_sets(budget: int, ctx: dict[str, Any]) -> tuple[list[str], list[s
 
 
 def _endgame_sig(tier: str, rec: Mapping[str, Any], tmap: Mapping[str, str] | None, mode: str) -> str:
+    t = tier.strip().lower()
+    rec_d = dict(rec)
+    vk = str(rec_d.get("variant") or rec_d.get("variant_key") or ("v8_ele_early" if t == "early" else "v8_ele_honed"))
+    vcfg = inv_sim.V7_VARIANTS.get(vk, inv_sim.V7_VARIANTS["v8_ele_honed"])
+    kw = inv_b._extract_endgame_stage_kwargs(rec_d, t, vcfg)
     payload = {
         "b": "inv",
-        "t": tier,
+        "t": t,
         "m": mode,
-        "n": sorted(rec.get("jewel_base_nodes", rec["nodes"]), key=int),
-        "d": sorted(rec.get("disconnected_nodes") or (), key=int),
+        "dedup": inv_opt._endgame_loadout_dedup_key(rec_d, t),
+        "vk": vk,
+        "sup_key": str(rec_d.get("supports") or rec_d.get("sup_key") or inv_opt.DEFAULT_SUP_BY_TIER[t]),
+        "kw": {
+            "use_solar_amulet": kw["use_solar_amulet"],
+            "amulet_mode": kw["amulet_mode"],
+            "weapon_base": kw["weapon_base"],
+            "weapon_style": kw["weapon_style"],
+            "extra_spirit_buff": kw["extra_spirit_buff"],
+            "gear_suffix_profile": kw["gear_suffix_profile"],
+            "rune_profile": kw["rune_profile"],
+            "mageblood_preset": kw["mageblood_preset"],
+            "special_variant": kw["special_variant"],
+            "special_variant_removed_affix_index": kw["special_variant_removed_affix_index"],
+            "herald_mode": kw["herald_mode"],
+            "use_wind_dancer": kw["use_wind_dancer"],
+            "use_ghost_dance": kw["use_ghost_dance"],
+            "clarity_tier": kw["clarity_tier"],
+            "precision_tier": kw["precision_tier"],
+            "use_her_decl": kw["use_her_decl"],
+            "use_cloak": kw["use_cloak"],
+            "utility_supports": kw["utility_supports"],
+            "sa_supports_override": list(kw["sa_supports_override"] or ()),
+            "use_lavianga": kw["use_lavianga"],
+            "utility_gem_lv_cap": kw["utility_gem_lv_cap"],
+            "clear_skill_mode": kw["clear_skill_mode"],
+            "bon_supports_override": list(kw["bon_supports_override"] or ()),
+            "bon_quality": kw["bon_quality"],
+        },
+        "ee_sp": rec_d.get("ee_support_profile"),
+        "ee_q": int(rec_d.get("ee_quality") or 0),
+        "ee_sups": list(rec_d.get("ee_supports") or ()),
+        "her_sups": list(rec_d.get("herald_supports") or ()),
+        "anoint_alt": rec_d.get("anoint"),
+        "use_meditate": rec_d.get("use_meditate"),
+        "use_protect": rec_d.get("use_protect"),
+        "ring2_nirvana": rec_d.get("ring2_nirvana"),
+        "is_ci": rec_d.get("is_ci"),
+        "oh_wb": rec_d.get("oh_weapon_base"),
+        "kl": str(rec_d.get("karui_lesson") or "kaom"),
+        "asc_ov": dict(rec_d.get("asc_overrides") or {}),
+        "n": sorted(rec_d.get("jewel_base_nodes", rec_d["nodes"]), key=int),
+        "d": sorted(rec_d.get("disconnected_nodes") or (), key=int),
         "tm": sorted((str(k), str(v)) for k, v in (tmap or {}).items()),
-        "a": sorted(rec.get("asc_nodes") or (), key=int),
-        "h": str(rec.get("herald_mode") or "none"),
-        "cm": str(rec.get("clear_skill_mode") or "blade_of_night"),
-        "wb": str(rec.get("weapon_base") or ""),
-        "ws": str(rec.get("weapon_style") or ""),
-        "rp": str(rec.get("rune_profile") or ""),
-        "sp": str(rec.get("gear_suffix_profile") or ""),
-        "am": str(rec.get("amulet_mode") or ""),
-        "an": str(rec.get("amulet_anoint") or ""),
-        "xb": str(rec.get("extra_spirit_buff") or ""),
-        "sv": str(rec.get("special_variant") or ""),
-        "kl": str(rec.get("karui_lesson") or ""),
-        "sa": list(rec.get("supports_list") or ()),
-        "bo": list(rec.get("bon_supports") or ()),
-        "us": rec.get("utility_supports") or {},
-        "jw": rec.get("jewel_loadout") or [],
+        "jw": rec_d.get("jewel_loadout") or [],
     }
     return canonical_signature(payload)
 
@@ -356,31 +387,31 @@ def _eval_cached(
     cov: CoverageTracker | None = None,
     archetype: str = "unknown",
 ) -> dict[str, Any] | None:
+    """Strictly evaluate and cache ``rec`` under its own canonical signature (never hides fallback mutations)."""
+    ns = {str(n) for n in rec.get("jewel_base_nodes", rec["nodes"])}
+    if not prog.verify_connected(ns, V10.START_ID, V10.ADJ):
+        return None
     mode = "full" if full else "fast"
     sig = _endgame_sig(tier, rec, tmap, mode)
     if cache is not None:
         hit, val = cache.get(sig)
         if hit:
             if cov is not None and full:
-                cov.cache_hits += 1
+                cov.record_cache_hit(
+                    sig, nodes=ns, archetype=archetype, dimensions=_dim_dict(rec, ns, tmap), region_sig=_region_sig(ns)
+                )
             return val
     try:
         res = inv_opt._eval_endgame_record_on_tmap(
             dict(rec), tier, dict(tmap) if tmap is not None else None, detailed=full, skip_diagnostics=True
         )
-        if res is None and rec.get("extra_spirit_buff") not in (None, "none"):
-            r2 = dict(rec, extra_spirit_buff="none", precision_tier=0)
-            res = inv_opt._eval_endgame_record_on_tmap(
-                r2, tier, dict(tmap) if tmap is not None else None, detailed=full, skip_diagnostics=True
-            )
     except _EVAL_ERRS:
-        res = None
+        return None
     val = _summarize_endgame(res, tier)
     if cache is not None:
         cache.put(sig, "invoker", stage, mode, val)
     if cov is not None:
         if full:
-            ns = set(rec.get("jewel_base_nodes", rec["nodes"]))
             cov.record_full_sim(
                 ns, archetype=archetype, dimensions=_dim_dict(rec, ns, tmap), region_sig=_region_sig(ns), sig=sig
             )
@@ -389,16 +420,34 @@ def _eval_cached(
     return val
 
 
+def _eval_or_spirit_fallback(
+    cache: EvalCache | None,
+    stage: int,
+    tier: str,
+    rec: Mapping[str, Any],
+    *,
+    full: bool,
+    tmap: Mapping[str, str] | None = None,
+    cov: CoverageTracker | None = None,
+    archetype: str = "unknown",
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """Evaluate ``rec``; if ``None`` and an extra spirit buff is active, retry a repaired copy under its own signature."""
+    base_rec = dict(rec)
+    val = _eval_cached(cache, stage, tier, base_rec, full=full, tmap=tmap, cov=cov, archetype=archetype)
+    if val is None and base_rec.get("extra_spirit_buff") not in (None, "none"):
+        repaired = dict(base_rec, extra_spirit_buff="none", precision_tier=0)
+        val_r = _eval_cached(cache, stage, tier, repaired, full=full, tmap=tmap, cov=cov, archetype=archetype)
+        if val_r is not None:
+            return val_r, repaired
+    return val, base_rec
+
+
 def _budget_audit(tier: str, rec: dict) -> tuple[bool, float, float]:
-    """Return ``(passes_gate, provisional_total_div, target_cap_div)``."""
+    """Return ``(passes_gate, provisional_total_div, target_cap_div)`` for ``rec`` verbatim (no hidden fallback)."""
     if tier == "chase":
         return True, 0.0, 0.0
     try:
         res = inv_opt._eval_endgame_record_on_tmap(rec, tier, None, detailed=False, skip_diagnostics=True)
-        if res is None and rec.get("extra_spirit_buff") not in (None, "none"):
-            res = inv_opt._eval_endgame_record_on_tmap(
-                dict(rec, extra_spirit_buff="none", precision_tier=0), tier, None, detailed=False, skip_diagnostics=True
-            )
         if res is None:
             return False, 999.0, 0.0
         audit = inv_b.audit_stage_budget_from_record(tier, rec, travel_map=None, res_stage=res)
@@ -433,13 +482,11 @@ def _fresh_endgame_record(
     tpl["travel_map"] = None
     tpl["travel_allocs"] = None
     if rng.random() < 0.35:
-        tpl["gear_suffix_profile"] = rng.choice(inv_opt.CANDIDATE_GEAR_SUFFIX_PROFILES[:6])
+        tpl["gear_suffix_profile"] = rng.choice(inv_opt.CANDIDATE_GEAR_SUFFIX_PROFILES)
     if rng.random() < 0.35:
-        tpl["rune_profile"] = rng.choice(inv_opt.CANDIDATE_RUNE_PROFILES[:5])
+        tpl["rune_profile"] = rng.choice(inv_opt.CANDIDATE_RUNE_PROFILES)
     if rng.random() < 0.25:
-        tpl["weapon_base"] = rng.choice(
-            ("Hexed Blade", "Honed Dagger", "Spectral Kris", "Ornate Knife", "Crescent Dagger")
-        )
+        tpl["weapon_base"] = rng.choice(inv_opt.CANDIDATE_WEAPON_BASES)
     return tpl
 
 
@@ -495,15 +542,30 @@ def _screen_worker(job: tuple) -> tuple | None:
     best_s = None
     best_rec = None
     for rec in cand_recs:
-        s = _eval_cached(None, stage_idx, tier, rec, full=False)
+        s, eff_rec = _eval_or_spirit_fallback(None, stage_idx, tier, rec, full=False)
         if _rank_key(s) > _rank_key(best_s):
             best_s = s
-            best_rec = rec
+            best_rec = eff_rec
     if best_s is None or best_rec is None:
         return None
     rk = _rank_key(best_s)
     sval = rk[2] if rk[0] else (rk[1] * 10.0 + rk[2] * 0.1 - 1000.0)
-    return (sval, rk, tag, rep, ns_list, best_rec["asc_key"], best_rec["herald_mode"], best_rec["clear_skill_mode"])
+    loadout_cfg = {
+        k: best_rec[k]
+        for k in ("gear_suffix_profile", "rune_profile", "weapon_base", "extra_spirit_buff", "precision_tier")
+        if k in best_rec
+    }
+    return (
+        sval,
+        rk,
+        tag,
+        rep,
+        ns_list,
+        best_rec["asc_key"],
+        best_rec["herald_mode"],
+        best_rec["clear_skill_mode"],
+        loadout_cfg,
+    )
 
 
 def _grow_unseeded_steiner_worker(job: tuple) -> tuple | None:
@@ -699,12 +761,27 @@ def _grow_unseeded_steiner_worker(job: tuple) -> tuple | None:
     rec["jewel_base_nodes"] = ns_list
     rec["nodes"] = ns_list
     rec["jewel_loadout"] = [inv_sim.serialize_jewel(j) for j in inv_opt._dynamic_baseline_jewels(tier, ns_list)]
-    s = _eval_cached(None, stage_idx, tier, rec, full=False)
+    s, rec = _eval_or_spirit_fallback(None, stage_idx, tier, rec, full=False)
     if s is None:
         return None
     rk = _rank_key(s)
     sval = rk[2] if rk[0] else (rk[1] * 10.0 + rk[2] * 0.1 - 1000.0)
-    return (sval, rk, tag, 100000 + rep, ns_list, rec["asc_key"], rec["herald_mode"], rec["clear_skill_mode"])
+    loadout_cfg = {
+        k: rec[k]
+        for k in ("gear_suffix_profile", "rune_profile", "weapon_base", "extra_spirit_buff", "precision_tier")
+        if k in rec
+    }
+    return (
+        sval,
+        rk,
+        tag,
+        100000 + rep,
+        ns_list,
+        rec["asc_key"],
+        rec["herald_mode"],
+        rec["clear_skill_mode"],
+        loadout_cfg,
+    )
 
 
 def _coverage_probe_worker(job: tuple) -> dict[str, Any] | None:
@@ -722,7 +799,27 @@ def _coverage_probe_worker(job: tuple) -> dict[str, Any] | None:
 
 
 def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
-    start_idx, tier, stage_idx, init_nodes, tag, rep, asc_key, herald, clear_mode, seed, cache_path, lns_rounds = job
+    if len(job) >= 13:
+        (
+            start_idx,
+            tier,
+            stage_idx,
+            init_nodes,
+            tag,
+            rep,
+            asc_key,
+            herald,
+            clear_mode,
+            seed,
+            cache_path,
+            lns_rounds,
+            init_cfg,
+        ) = job[:13]
+    else:
+        start_idx, tier, stage_idx, init_nodes, tag, rep, asc_key, herald, clear_mode, seed, cache_path, lns_rounds = (
+            job
+        )
+        init_cfg = None
     t0 = time.perf_counter()
     ctx = _init_context(Path(cache_path) if cache_path else None)
     bgt = INV_END_BUDGETS[tier]
@@ -740,6 +837,10 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
     for k in ("gear_suffix_profile", "rune_profile", "weapon_base", "extra_spirit_buff"):
         if k in ship_tpl:
             rec[k] = ship_tpl[k]
+    if isinstance(init_cfg, Mapping):
+        for k, v in init_cfg.items():
+            if v is not None:
+                rec[k] = v
     rec["clear_skill_mode"] = clear_mode
 
     def set_tree(r: dict, ns: set[str], *, re_jewel: bool = True) -> dict:
@@ -759,21 +860,18 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
         return out
 
     with EvalCache(Path(cache_path) if cache_path else None) as cache:
-        cur_s = _eval_cached(cache, stage_idx, tier, rec, full=False, cov=cov, archetype=tag)
-        if cur_s is None and rec.get("extra_spirit_buff") not in (None, "none"):
-            rec["extra_spirit_buff"] = "none"
-            cur_s = _eval_cached(cache, stage_idx, tier, rec, full=False, cov=cov, archetype=tag)
+        cur_s, rec = _eval_or_spirit_fallback(cache, stage_idx, tier, rec, full=False, cov=cov, archetype=tag)
         cur_k = _rank_key(cur_s)
 
-        # Quick initial ascendancy + herald + suffix + rune sweep
+        # Quick initial ascendancy + herald + suffix + rune sweep (Herald of Ice first for tie-break)
         for a in inv_opt.EE_NO_UNBOUND_ASCENDANCIES:
             tr = dict(rec, asc_nodes=list(a["asc_nodes"]), asc_overrides=dict(a["asc_overrides"]), asc_key=a["key"])
-            sr = _eval_cached(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
+            sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k:
                 rec, cur_s, cur_k = tr, sr, _rank_key(sr)
-        for hm in ("ash", "ice", "thunder"):
+        for hm in ("ice", "ash", "thunder"):
             tr = dict(rec, herald_mode=hm)
-            sr = _eval_cached(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
+            sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k:
                 rec, cur_s, cur_k = tr, sr, _rank_key(sr)
 
@@ -823,10 +921,14 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             improved = False
             best_tr, best_s, best_k = rec, cur_s, cur_k
             for cs in cands:
-                if len(cs) != bgt or any(inv_opt.audit_attribute_node_bloat(cs)):
+                if (
+                    len(cs) != bgt
+                    or not prog.verify_connected(cs, ctx["root"], ctx["adj"])
+                    or any(inv_opt.audit_attribute_node_bloat(cs))
+                ):
                     continue
                 tr = set_tree(rec, cs, re_jewel=True)
-                sr = _eval_cached(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
+                sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
                 kk = _rank_key(sr)
                 if kk > best_k:
                     best_tr, best_s, best_k = tr, sr, kk
@@ -859,9 +961,9 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             if _rank_key(sr) > cur_k:
                 rec, cur_s, cur_k = tr, sr, _rank_key(sr)
 
-        for hm in ("ash", "ice", "thunder"):
+        for hm in ("ice", "ash", "thunder"):
             tr = dict(rec, herald_mode=hm)
-            sr = _eval_cached(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
+            sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k and _check_budget_ok(tier, tr):
                 rec, cur_s, cur_k = tr, sr, _rank_key(sr)
 
@@ -883,9 +985,9 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             if _rank_key(sr) > cur_k and _check_budget_ok(tier, tr):
                 rec, cur_s, cur_k = tr, sr, _rank_key(sr)
 
-        for wb in inv_opt.CANDIDATE_WEAPON_BASES[:6]:
+        for wb in inv_opt.CANDIDATE_WEAPON_BASES:
             tr = dict(rec, weapon_base=wb)
-            sr = _eval_cached(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
+            sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k and _check_budget_ok(tier, tr):
                 rec, cur_s, cur_k = tr, sr, _rank_key(sr)
 
@@ -969,9 +1071,13 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                 cur_b_ok, _, cap_d = _budget_audit(tier, rec)
                 sub_cap = inv_opt.WHOLE_BUILD_JEWEL_SUBBUDGET_DIV.get(tier)
                 if tier != "chase" and cap_d > 0.0:
-                    _, no_jw_d, _ = _budget_audit(tier, dict(rec, jewel_loadout=[]))
-                    rem_d = max(0.0, cap_d - no_jw_d - 0.01)
-                    eff_cap = rem_d if sub_cap is None else min(float(sub_cap), rem_d)
+                    no_jw_ok, no_jw_d, _ = _budget_audit(tier, dict(rec, jewel_loadout=[]))
+                    if not no_jw_ok and no_jw_d >= 999.0:
+                        rec["_jewel_budget_note"] = "jewel_less_eval_failed_using_tier_subbudget"
+                        eff_cap = sub_cap
+                    else:
+                        rem_d = max(0.0, cap_d - no_jw_d - 0.01)
+                        eff_cap = rem_d if sub_cap is None else min(float(sub_cap), rem_d)
                 else:
                     eff_cap = sub_cap
                 jw_res = inv_opt.optimize_invoker_jewels(
@@ -983,14 +1089,19 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                     top_per_socket=4,
                     top_joint_full_verify=6,
                     asc_overrides=rec.get("asc_overrides"),
-                    karui_lesson=ctx["lesson"],
+                    karui_lesson=str(rec.get("karui_lesson") or ctx["lesson"]),
                     weapon_base=rec.get("weapon_base"),
+                    weapon_style=rec.get("weapon_style"),
+                    amulet_mode=rec.get("amulet_mode"),
                     gear_suffix_profile=rec.get("gear_suffix_profile", "balanced"),
                     sa_supports_override=rec.get("supports_list"),
+                    bon_supports_override=rec.get("bon_supports"),
                     utility_supports=rec.get("utility_supports"),
-                    herald_mode=rec.get("herald_mode", "ash"),
+                    herald_mode=rec.get("herald_mode", "ice"),
+                    precision_tier=int(rec.get("precision_tier") or 0),
                     rune_profile=rec.get("rune_profile", "default"),
                     extra_spirit_buff=rec.get("extra_spirit_buff", "none"),
+                    use_lavianga=rec.get("use_lavianga"),
                     clear_skill_mode=rec.get("clear_skill_mode", "blade_of_night"),
                     max_jewel_total_div=eff_cap,
                 )
@@ -1010,8 +1121,16 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             except _EVAL_ERRS as exc:
                 rec["_jewel_err"] = f"{type(exc).__name__}: {exc}"
 
-        # Step 4: Final local polish keeping filled sockets fixed + record full-sim coverage for top moves
+        # Step 4: Final local polish keeping filled sockets fixed + guard disconnected/anoint collisions
         filled_socks = {str(j.get("socket_nid")) for j in rec["jewel_loadout"] if j.get("socket_nid")}
+        disc_set = {str(n) for n in (rec.get("disconnected_nodes") or ())}
+        anoint_name = str(rec.get("amulet_anoint") or "").strip().lower()
+        anoint_nids = (
+            {str(nid) for nid, nd in V10.RAW_NODES.items() if str(nd.get("name") or "").strip().lower() == anoint_name}
+            if anoint_name
+            else set()
+        )
+        forbid_step4 = disc_set | anoint_nids
         for _ in range(5):
             cur_ns = set(rec["jewel_base_nodes"])
             cands = ranked_branch_exchanges(
@@ -1025,12 +1144,17 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                 width=10,
                 limit=50,
                 rng=rng,
-                clean_fn=lambda cs: not any(inv_opt.audit_attribute_node_bloat(cs)),
+                clean_fn=lambda cs: not (cs & forbid_step4) and not any(inv_opt.audit_attribute_node_bloat(cs)),
             )
             improved = False
             best_tr, best_s, best_k = rec, cur_s, cur_k
             for cs in cands:
-                if len(cs) != len(cur_ns) or any(inv_opt.audit_attribute_node_bloat(cs)):
+                if (
+                    len(cs) != len(cur_ns)
+                    or (cs & forbid_step4)
+                    or not prog.verify_connected(cs, ctx["root"], ctx["adj"])
+                    or any(inv_opt.audit_attribute_node_bloat(cs))
+                ):
                     continue
                 tr = set_tree(rec, cs, re_jewel=False)
                 sr = _eval_cached(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
@@ -1055,10 +1179,72 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                         sr = _eval_cached(cache, stage_idx, tier, tr, full=True, cov=cov, archetype=tag)
                         if sr is not None:
                             rec, full_s, b_ok = tr, sr, True
+                # Downgrade expensive jewels to cheap baseline rares first; avoid empty sockets or < budget trees
+                if not b_ok and rec.get("jewel_loadout"):
+                    for ji in range(len(rec["jewel_loadout"]) - 1, -1, -1):
+                        jws_new = list(rec["jewel_loadout"])
+                        sn = str(jws_new[ji].get("socket_nid") or "")
+                        if not sn:
+                            continue
+                        base_j = inv_sim.serialize_jewel(inv_opt._baseline_rare_jewel(tier, sn))
+                        jws_new[ji] = base_j
+                        base_ns = set(rec["jewel_base_nodes"])
+                        if len(base_ns) < bgt:
+                            repaired_ns = repair_clean_tree(
+                                base_ns,
+                                bgt,
+                                root=ctx["root"],
+                                adj=ctx["adj"],
+                                attr_nodes=V10.ATTR_NODES,
+                                jewel_nodes=V10.JEWEL_NODES,
+                                bloat_fn=inv_opt.audit_attribute_node_bloat,
+                                node_weight=ctx["base_heur"],
+                                forbid_jewels=True,
+                            )
+                            if repaired_ns is not None:
+                                base_ns = repaired_ns
+                        if len(base_ns) != bgt:
+                            continue
+                        tr = dict(
+                            rec,
+                            jewel_loadout=jws_new,
+                            jewel_base_nodes=sorted(base_ns, key=int),
+                            disconnected_nodes=[],
+                            nodes=sorted(base_ns, key=int),
+                        )
+                        sr = _eval_cached(cache, stage_idx, tier, tr, full=True, cov=cov, archetype=tag)
+                        if sr is not None:
+                            rec, full_s = tr, sr
+                            b_ok = _check_budget_ok(tier, rec)
+                            if b_ok:
+                                break
                 while not b_ok and rec.get("jewel_loadout"):
-                    # Drop last jewel until under budget
-                    tr = dict(rec, jewel_loadout=list(rec["jewel_loadout"][:-1]), disconnected_nodes=[])
-                    tr["nodes"] = list(tr["jewel_base_nodes"])
+                    # Drop last jewel AND swap its now-empty socket for a connected non-attr/non-jewel passive
+                    dropped = rec["jewel_loadout"][-1]
+                    drop_sn = str(dropped.get("socket_nid") or "")
+                    rem_ns = set(rec["jewel_base_nodes"])
+                    if drop_sn in rem_ns and prog.verify_connected(rem_ns - {drop_sn}, ctx["root"], ctx["adj"]):
+                        rem_ns = rem_ns - {drop_sn}
+                    refilled = repair_clean_tree(
+                        rem_ns,
+                        bgt,
+                        root=ctx["root"],
+                        adj=ctx["adj"],
+                        attr_nodes=V10.ATTR_NODES,
+                        jewel_nodes=V10.JEWEL_NODES,
+                        bloat_fn=inv_opt.audit_attribute_node_bloat,
+                        node_weight=ctx["base_heur"],
+                        forbid_jewels=True,
+                    )
+                    if refilled is None or (drop_sn in refilled):
+                        break
+                    tr = dict(
+                        rec,
+                        jewel_loadout=list(rec["jewel_loadout"][:-1]),
+                        jewel_base_nodes=sorted(refilled, key=int),
+                        disconnected_nodes=[],
+                        nodes=sorted(refilled, key=int),
+                    )
                     sr = _eval_cached(cache, stage_idx, tier, tr, full=True, cov=cov, archetype=tag)
                     if sr is None:
                         break
@@ -1066,10 +1252,10 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                     b_ok = _check_budget_ok(tier, rec)
 
         # Record alternate loadout full-sim probes on top tree for honest Phase B dimension coverage
-        for alt_hm in ("ash", "ice", "thunder"):
+        for alt_hm in ("ice", "ash", "thunder"):
             if alt_hm != rec.get("herald_mode"):
                 tr = dict(rec, herald_mode=alt_hm)
-                sr = _eval_cached(cache, stage_idx, tier, tr, full=True, cov=cov, archetype=tag)
+                sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=True, cov=cov, archetype=tag)
                 if _rank_key(sr) > _rank_key(full_s) and _check_budget_ok(tier, tr):
                     rec, full_s = tr, sr
         alt_cm = "shadow_assault" if rec.get("clear_skill_mode") == "blade_of_night" else "blade_of_night"
@@ -1090,6 +1276,23 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
 
         budget_ok, total_div, cap_div = _budget_audit(tier, rec) if full_s is not None else (False, 999.0, 0.0)
         qualified = bool(full_s and full_s["ok"] and budget_ok)
+
+        # Evaluate finalist under the same 10-stage travel-map constraint as the shipped incumbent when feasible
+        travel_map_planned = False
+        travel_map_score: float | None = None
+        if full_s is not None:
+            try:
+                tmp_pack = dict(ctx["pack"])
+                tmp_pack[tier] = dict(rec)
+                tm_all = inv_b.plan_10stage_travel_maps_for_results(tmp_pack)
+                tm_fin = tm_all.get(stage_idx)
+                if tm_fin is not None:
+                    tm_s = _eval_cached(cache, stage_idx, tier, rec, full=True, tmap=tm_fin)
+                    if tm_s is not None:
+                        travel_map_planned = True
+                        travel_map_score = round(float(tm_s["score"]), 4)
+            except _EVAL_ERRS as exc:
+                _LOG.debug("Finalist travel map planning skipped: %s", exc)
 
     final_set = set(rec["jewel_base_nodes"])
     score = float(full_s["score"]) if full_s else -1.0
@@ -1118,6 +1321,9 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
         "cap_div": round(cap_div, 3),
         "gates": ({k: bool(full_s[k]) for k in ("ok", "pool_ok", "ehp_ok", "sust_ok", "her_ok")} if full_s else None),
         "score": round(score, 4),
+        "travel_map_planned": travel_map_planned,
+        "travel_map_score": travel_map_score,
+        "travel_map_delta": (round(travel_map_score - score, 4) if travel_map_score is not None else None),
         "boss_dps": round(boss_dps, 1),
         "clear_dps": round(clear_dps, 1),
         "pool": int(full_s["pool"]) if full_s else 0,
@@ -1162,11 +1368,23 @@ def search_invoker_endgame_tier(
     nots, kss = _reachable_sets(bgt, ctx)
     cov = CoverageTracker(nots, kss, ctx["node_names"])
 
+    run_cfg_digest = canonical_signature(
+        {
+            "b": "inv_end",
+            "tier": tier,
+            "n_starts": n_starts,
+            "screen_reps": screen_reps,
+            "lns_rounds": lns_rounds,
+            "seed": seed,
+            "inc_nodes": binfo["nodes"],
+            "inc_score": round(float(binfo["score"]), 6),
+        }
+    )[:20]
     results: list[dict[str, Any]] = []
     done_idxs: set[int] = set()
     chosen_meta: list[list[Any]] | None = None
     if resume:
-        ck = load_checkpoint(checkpoint_path)
+        ck = load_checkpoint(checkpoint_path, expected_run_config_digest=run_cfg_digest)
         if ck and ck.get("tier") == tier:
             results = list(ck.get("results") or ())
             done_idxs = {int(r["start_idx"]) for r in results}
@@ -1241,7 +1459,9 @@ def search_invoker_endgame_tier(
             )
 
         save_checkpoint(
-            checkpoint_path, {"tier": tier, "chosen_meta": chosen_meta, "results": results, "coverage": cov.to_dict()}
+            checkpoint_path,
+            {"tier": tier, "chosen_meta": chosen_meta, "results": results, "coverage": cov.to_dict()},
+            run_config_digest=run_cfg_digest,
         )
 
     # Polish remaining independent starts
@@ -1249,7 +1469,8 @@ def search_invoker_endgame_tier(
     for idx, m in enumerate(chosen_meta):
         if idx in done_idxs:
             continue
-        _, _, tag, rep, ns_list, asc_key, herald, cm = m
+        _, _, tag, rep, ns_list, asc_key, herald, cm = m[:8]
+        loadout_cfg = m[8] if len(m) >= 9 else None
         pjobs.append(
             (
                 idx,
@@ -1264,6 +1485,7 @@ def search_invoker_endgame_tier(
                 seed + 5003 * stage_idx + idx,
                 str(cache_path),
                 lns_rounds,
+                loadout_cfg,
             )
         )
 
@@ -1280,6 +1502,7 @@ def search_invoker_endgame_tier(
                     save_checkpoint(
                         checkpoint_path,
                         {"tier": tier, "chosen_meta": chosen_meta, "results": results, "coverage": cov.to_dict()},
+                        run_config_digest=run_cfg_digest,
                     )
                     qn = [x for x in results if x["qualified"]]
                     bn = max((x["score"] for x in qn), default=0.0)
@@ -1327,6 +1550,12 @@ def search_invoker_endgame_tier(
                             seed + 77777 + next_idx,
                             str(cache_path),
                             max(6, lns_rounds // 2),
+                            {
+                                "gear_suffix_profile": top_parents[i].get("gear_suffix_profile"),
+                                "rune_profile": top_parents[i].get("rune_profile"),
+                                "weapon_base": top_parents[i].get("weapon_base"),
+                                "extra_spirit_buff": top_parents[i].get("extra_spirit_buff"),
+                            },
                         )
                     )
                     next_idx += 1
@@ -1344,6 +1573,7 @@ def search_invoker_endgame_tier(
             save_checkpoint(
                 checkpoint_path,
                 {"tier": tier, "chosen_meta": chosen_meta, "results": results, "coverage": cov.to_dict()},
+                run_config_digest=run_cfg_digest,
             )
 
     # Report distribution over independent fresh starts (excluding crossover from independent count, keeping all in best)
@@ -1673,6 +1903,7 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
                     archetype=tag,
                     dimensions=_camp_dims(pack["campaign_stage_meta"]["6"], cs, tm_try),
                     region_sig=_region_sig(cs),
+                    sig=canonical_signature({"b": "inv_camp", "s": 6, "n": ni_try[6], "tm": sorted(tm_try.items())}),
                 )
                 if rr is not None and float(rr["score"]) > best_sc + 1e-4:
                     best_c, best_sc, best_tm = cs, float(rr["score"]), tm_try
@@ -1707,7 +1938,13 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
             if rr is None:
                 all_ok = False
                 break
-            cov.record_full_sim(ns, archetype=tag, dimensions=_camp_dims(sm, ns, tmap), region_sig=_region_sig(ns))
+            cov.record_full_sim(
+                ns,
+                archetype=tag,
+                dimensions=_camp_dims(sm, ns, tmap),
+                region_sig=_region_sig(ns),
+                sig=canonical_signature({"b": "inv_camp", "s": s, "n": nodes_int[s], "tm": sorted(tmap.items())}),
+            )
             binfo = ctx["base"][s]
             sc = float(rr["score"])
             dmg_r = invoker_dmg_equiv_ratio(s, binfo["score"], binfo["boss_dps"], binfo["clear_dps"], sc)
@@ -1754,11 +1991,20 @@ def search_invoker_campaign(
     nots, kss = _reachable_sets(88, ctx)
     cov = CoverageTracker(nots, kss, ctx["node_names"])
 
+    run_cfg_digest = canonical_signature(
+        {
+            "b": "inv_camp",
+            "n_starts": n_starts,
+            "camp_reps": camp_reps,
+            "seed": seed,
+            "inc": {s: round(float(ctx["base"][s]["score"]), 6) for s in range(1, 7)},
+        }
+    )[:20]
     results: list[dict[str, Any]] = []
     done_idxs: set[int] = set()
     chosen_meta: list[list[Any]] | None = None
     if resume:
-        ck = load_checkpoint(checkpoint_path)
+        ck = load_checkpoint(checkpoint_path, expected_run_config_digest=run_cfg_digest)
         if ck and ck.get("stage") == "campaign":
             results = list(ck.get("results") or ())
             done_idxs = {int(r["start_idx"]) for r in results}
@@ -1809,6 +2055,7 @@ def search_invoker_campaign(
         save_checkpoint(
             checkpoint_path,
             {"stage": "campaign", "chosen_meta": chosen_meta, "results": results, "coverage": cov.to_dict()},
+            run_config_digest=run_cfg_digest,
         )
 
     pjobs = []
@@ -1836,6 +2083,7 @@ def search_invoker_campaign(
                             "results": results,
                             "coverage": cov.to_dict(),
                         },
+                        run_config_digest=run_cfg_digest,
                     )
                     qn = [x for x in results if x["qualified"]]
                     bt = max((x["total_score"] for x in qn), default=0.0)

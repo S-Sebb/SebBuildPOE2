@@ -69,6 +69,35 @@ class CoverageTracker:
                 if k in self.dimension_values and v is not None:
                     self.dimension_values[k].add(str(v))
 
+    def record_cache_hit(
+        self,
+        sig: str | None = None,
+        *,
+        nodes: Iterable[str] | None = None,
+        archetype: str | None = None,
+        dimensions: Mapping[str, Any] | None = None,
+        region_sig: str | None = None,
+    ) -> None:
+        """Record a cached full-sim evaluation so ``distinct_evaluated`` is independent of cache warmth."""
+        self.cache_hits += 1
+        if sig:
+            self.distinct_sigs.add(str(sig)[:24])
+        if archetype is not None:
+            self.archetypes[str(archetype)] += 1
+        if region_sig:
+            self.region_signatures.add(str(region_sig))
+        if nodes is not None:
+            for nid in nodes:
+                s = str(nid)
+                if s in self.reachable_notables:
+                    self.notable_counts[s] += 1
+                elif s in self.reachable_keystones:
+                    self.keystone_counts[s] += 1
+        if dimensions:
+            for k, v in dimensions.items():
+                if k in self.dimension_values and v is not None:
+                    self.dimension_values[k].add(str(v))
+
     def merge(self, other_dict: Mapping[str, Any]) -> None:
         """Merge a serialized tracker dict from a worker process or checkpoint."""
         self.full_sim_evals += int(other_dict.get("full_sim_evals", 0))
@@ -87,7 +116,9 @@ class CoverageTracker:
     def to_dict(self) -> dict[str, Any]:
         return {
             "full_sim_evals": self.full_sim_evals,
-            "distinct_evaluated": len(self.distinct_sigs) if self.distinct_sigs else self.full_sim_evals,
+            "distinct_evaluated": len(self.distinct_sigs)
+            if self.distinct_sigs
+            else (self.full_sim_evals + self.cache_hits),
             "prescreen_evals": self.prescreen_evals,
             "prescreen_dropped": self.prescreen_dropped,
             "cache_hits": self.cache_hits,
@@ -109,7 +140,9 @@ class CoverageTracker:
         fixed = [d for d in TRACKED_DIMENSIONS if len(self.dimension_values[d]) < 2]
         return {
             "full_sim_evals": self.full_sim_evals,
-            "distinct_evaluated": len(self.distinct_sigs) if self.distinct_sigs else self.full_sim_evals,
+            "distinct_evaluated": len(self.distinct_sigs)
+            if self.distinct_sigs
+            else (self.full_sim_evals + self.cache_hits),
             "prescreen_evals": self.prescreen_evals,
             "prescreen_dropped": self.prescreen_dropped,
             "cache_hits": self.cache_hits,

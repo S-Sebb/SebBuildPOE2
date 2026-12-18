@@ -173,23 +173,34 @@ def load_maa_baselines(results_path: Path | None = None) -> tuple[dict[str, Any]
     return maa, out
 
 
-def save_checkpoint(path: Path, data: Mapping[str, Any] | dict[str, Any]) -> None:
+def save_checkpoint(
+    path: Path, data: Mapping[str, Any] | dict[str, Any], *, run_config_digest: str | None = None
+) -> None:
     from sebbuild_poe2.search.cache import code_version_hash
 
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = dict(data)
     payload.setdefault("code_version", code_version_hash())
+    if run_config_digest is not None:
+        payload["run_config_digest"] = run_config_digest
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(payload, indent=2))
     tmp.replace(path)
 
 
-def load_checkpoint(path: Path, *, check_version: bool = True) -> dict[str, Any] | None:
+def load_checkpoint(
+    path: Path,
+    *,
+    check_version: bool = True,
+    expected_run_config_digest: str | None = None,
+) -> dict[str, Any] | None:
     from sebbuild_poe2.search.cache import code_version_hash
 
     if not path.is_file():
         return None
     ck = json.loads(path.read_text())
     if check_version and ck.get("code_version") != code_version_hash():
+        return None
+    if expected_run_config_digest is not None and ck.get("run_config_digest") != expected_run_config_digest:
         return None
     return ck

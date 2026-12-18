@@ -16,64 +16,64 @@ from typing import Any, Self
 from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.core import progression as prog
 
-# Source files whose contents affect evaluation outputs. Any modification changes `code_version_hash()`.
-_TRACKED_REL_PATHS: tuple[str, ...] = (
-    "VERSION",
-    "src/sebbuild_poe2/core/mechanics.py",
-    "src/sebbuild_poe2/core/sustain_combat.py",
-    "src/sebbuild_poe2/core/item_model.py",
-    "src/sebbuild_poe2/core/jewel_engine.py",
-    "src/sebbuild_poe2/core/support_families.py",
-    "src/sebbuild_poe2/core/gem_meta.py",
-    "src/sebbuild_poe2/core/progression.py",
-    "src/sebbuild_poe2/invoker/sim.py",
-    "src/sebbuild_poe2/invoker/items.py",
-    "src/sebbuild_poe2/invoker/items_base.py",
-    "src/sebbuild_poe2/invoker/budget.py",
-    "src/sebbuild_poe2/invoker/ehp_gate.py",
-    "src/sebbuild_poe2/invoker/optimizer.py",
-    "src/sebbuild_poe2/maa_sword/engine.py",
-    "src/sebbuild_poe2/maa_sword/_impale_stream.py",
-    "src/sebbuild_poe2/maa_sword/items.py",
-    "src/sebbuild_poe2/maa_sword/items_base.py",
-    "src/sebbuild_poe2/maa_sword/items_v4.py",
-    "src/sebbuild_poe2/maa_sword/campaign_opt.py",
-    "src/sebbuild_poe2/maa_sword/optimizer.py",
-)
-
-
-_TRACKED_DATA_DIRS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("data/reference", (".json",)),
-    ("data/poe2db_1.0", (".txt", ".json")),
-)
+_PKG_DIR = Path(__file__).resolve().parents[1]
 
 
 @functools.lru_cache(maxsize=1)
 def code_version_hash() -> str:
-    """Return a short SHA-256 digest covering simulator/optimizer sources and PoE2 data files."""
-    return compute_code_version_hash(P.REPO_ROOT)
+    """Return a short SHA-256 digest covering all package sources, snapshots, and PoE2 data files."""
+    return compute_code_version_hash(P.REPO_ROOT, pkg_dir=_PKG_DIR)
 
 
-def compute_code_version_hash(root: Path) -> str:
-    """Compute a deterministic 20-hex SHA-256 fingerprint for simulator code and data under ``root``."""
+def _hash_file(h: Any, label: str, fp: Path) -> None:
+    h.update(label.encode("utf-8"))
+    h.update(b"\0")
+    h.update(fp.read_bytes())
+    h.update(b"\0")
+
+
+def compute_code_version_hash(root: Path, *, pkg_dir: Path | None = None) -> str:
+    """Compute a deterministic 20-hex SHA-256 fingerprint for all code and data under ``root``.
+
+    Falls back to ``pkg_dir`` (the installed ``sebbuild_poe2`` package directory) when running
+    from a non-editable install where ``root/src/sebbuild_poe2`` does not exist, always hashing
+    actual file contents rather than filenames alone.
+    """
     h = hashlib.sha256()
-    for rel in _TRACKED_REL_PATHS:
-        fp = root / rel
-        h.update(rel.encode("utf-8"))
-        h.update(b"\0")
-        if fp.is_file():
-            h.update(fp.read_bytes())
-        h.update(b"\0")
-    for rel_dir, exts in _TRACKED_DATA_DIRS:
-        base = root / rel_dir
-        if not base.is_dir():
-            continue
-        files = sorted(p for p in base.rglob("*") if p.is_file() and p.suffix in exts)
-        for fp in files:
-            h.update(fp.relative_to(root).as_posix().encode("utf-8"))
-            h.update(b"\0")
-            h.update(fp.read_bytes())
-            h.update(b"\0")
+    ver_fp = root / "VERSION"
+    if ver_fp.is_file():
+        _hash_file(h, "VERSION", ver_fp)
+
+    src_pkg = root / "src" / "sebbuild_poe2"
+    code_root = src_pkg if src_pkg.is_dir() else (pkg_dir if (pkg_dir is not None and pkg_dir.is_dir()) else None)
+    if code_root is not None:
+        for fp in sorted(p for p in code_root.rglob("*.py") if p.is_file() and "__pycache__" not in p.parts):
+            _hash_file(h, "pkg/" + fp.relative_to(code_root).as_posix(), fp)
+        cpp_fp = code_root / "search" / "_tree_knapsack.cpp"
+        if cpp_fp.is_file():
+            _hash_file(h, "pkg/search/_tree_knapsack.cpp", cpp_fp)
+        inv_dir = code_root / "invoker"
+        if inv_dir.is_dir():
+            for fp in sorted(inv_dir.glob("economy_snapshot_*.json")):
+                if fp.is_file():
+                    _hash_file(h, "pkg/" + fp.relative_to(code_root).as_posix(), fp)
+
+    ref_dir = root / "data" / "reference"
+    if ref_dir.is_dir():
+        for fp in sorted(p for p in ref_dir.rglob("*") if p.is_file()):
+            _hash_file(h, fp.relative_to(root).as_posix(), fp)
+
+    poe2db_dir = root / "data" / "poe2db_1.0"
+    if poe2db_dir.is_dir():
+        for fp in sorted(p for p in poe2db_dir.rglob("*") if p.is_file() and p.suffix in (".txt", ".json")):
+            _hash_file(h, fp.relative_to(root).as_posix(), fp)
+
+    results_dir = root / "data" / "results"
+    if results_dir.is_dir():
+        for fp in sorted(results_dir.glob("*.json")):
+            if fp.is_file():
+                _hash_file(h, fp.relative_to(root).as_posix(), fp)
+
     return h.hexdigest()[:20]
 
 
@@ -164,20 +164,33 @@ class EvalCache:
     def flush(self) -> None:
         if not self._pending:
             return
-        try:
-            self._conn.execute("BEGIN IMMEDIATE;")
-            self._conn.executemany(
-                "INSERT OR REPLACE INTO evals (sig, build, stage, mode, payload) VALUES (?, ?, ?, ?, ?)",
-                self._pending,
-            )
-            self._conn.execute("COMMIT;")
-        except sqlite3.Error:
+        max_attempts = 6
+        for attempt in range(max_attempts):
             try:
-                self._conn.execute("ROLLBACK;")
+                self._conn.execute("BEGIN IMMEDIATE;")
+                self._conn.executemany(
+                    "INSERT OR REPLACE INTO evals (sig, build, stage, mode, payload) VALUES (?, ?, ?, ?, ?)",
+                    self._pending,
+                )
+                self._conn.execute("COMMIT;")
+                self._pending.clear()
+                return
+            except sqlite3.OperationalError as exc:
+                try:
+                    self._conn.execute("ROLLBACK;")
+                except sqlite3.Error:
+                    pass
+                msg = str(exc).lower()
+                is_transient = "locked" in msg or "busy" in msg
+                if not is_transient or attempt == max_attempts - 1:
+                    raise
+                time.sleep(0.05 * (attempt + 1) + random.uniform(0.0, 0.05))
             except sqlite3.Error:
-                pass
-        finally:
-            self._pending.clear()
+                try:
+                    self._conn.execute("ROLLBACK;")
+                except sqlite3.Error:
+                    pass
+                raise
 
     def close(self) -> None:
         self.flush()

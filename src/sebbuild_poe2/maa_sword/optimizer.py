@@ -9066,7 +9066,7 @@ def _tier_cache_path(cache_dir: Path, tier: str, fingerprint: str) -> Path:
     return cache_dir / f"{tier.strip().lower()}_{fingerprint[:16]}.json"
 
 
-_TIER_ITEMS_CACHE: dict[tuple, list] = {}
+_TIER_ITEMS_CACHE: dict[tuple, tuple] = {}
 
 
 def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_states: int = 160):
@@ -9084,11 +9084,13 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_s
         json.dumps(gs_d_raw, sort_keys=True),
         json.dumps(payload.get("literal_items_override") or None, sort_keys=True),
     )
-    items = _TIER_ITEMS_CACHE.get(items_key)
-    if items is None:
+    cached_items = _TIER_ITEMS_CACHE.get(items_key)
+    if cached_items is None:
         items = B._rebuild_tier_items_from_raw(tier, payload, anoint_name=anoint)
         if len(_TIER_ITEMS_CACHE) < 1024:
-            _TIER_ITEMS_CACHE[items_key] = items
+            _TIER_ITEMS_CACHE[items_key] = tuple(items)
+    else:
+        items = list(cached_items)
     jwls, disc = B._deserialize_stage_jewels(payload)
     rot_f = (payload.get("manual_actions") or {}).get("rotation_flags") or {}
     ss = payload.get("searched_supports") or {}

@@ -1021,7 +1021,6 @@ class AilmentTracker:
                 else:
                     cuts.append(ex)
 
-        base_q = 1.0
         active_events: list[tuple[float, float, float]] = []
         for events, dur in prob_queues:
             if not events:
@@ -1035,12 +1034,10 @@ class AilmentTracker:
                 st = ex - dur
                 if st >= hi_st:
                     continue
-                if st <= full_st and ex >= full_ex:
-                    base_q *= q
-                    if base_q == 0.0:
-                        return dt
-                else:
-                    active_events.append((st, ex, q))
+                if q == 0.0 and st <= full_st and ex >= full_ex:
+                    return dt
+                active_events.append((st, ex, q))
+                if not (st <= full_st and ex >= full_ex):
                     if cut_lo < st < cut_hi:
                         if cuts is None:
                             cuts = [t_start, t_end, st]
@@ -1053,12 +1050,12 @@ class AilmentTracker:
                             cuts.append(ex)
 
         if not active_wins and not active_events:
-            return dt * (1.0 - base_q)
+            return 0.0
         if cuts is None:
             m = 0.5 * (t_start + t_end)
             if any(st - 1e-9 <= m < ex - 1e-9 for st, ex in active_wins):
                 return dt
-            q_tot = base_q
+            q_tot = 1.0
             for st, ex, q in active_events:
                 if st - 1e-9 <= m < ex - 1e-9:
                     q_tot *= q
@@ -1075,7 +1072,7 @@ class AilmentTracker:
                 if any(st - 1e-9 <= m < ex - 1e-9 for st, ex in active_wins):
                     total += w
                 else:
-                    q_tot = base_q
+                    q_tot = 1.0
                     for st, ex, q in active_events:
                         if st - 1e-9 <= m < ex - 1e-9:
                             q_tot *= q

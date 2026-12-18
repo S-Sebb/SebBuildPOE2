@@ -26,6 +26,12 @@ from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.search.cache import default_scratch_dir
 
 _CPP_SRC = Path(__file__).resolve().with_name("_tree_knapsack.cpp")
+_LAST_GENERATOR_META: dict[str, Any] = {}
+
+
+def get_last_generator_meta() -> dict[str, Any]:
+    """Return metadata about the most recent ``generate_fresh_trees`` call (backend, caps)."""
+    return dict(_LAST_GENERATOR_META)
 
 
 def _ensure_knapsack_binary(cache_dir: Path | None = None) -> Path | None:
@@ -40,12 +46,14 @@ def _ensure_knapsack_binary(cache_dir: Path | None = None) -> Path | None:
     if bin_path.is_file():
         return bin_path
     tmp_bin = target_dir / f".tmp_tk_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}"
+    env = dict(os.environ, TMPDIR=str(target_dir))
     try:
         subprocess.run(
             [gxx, "-O3", "-std=c++17", "-o", str(tmp_bin), str(_CPP_SRC)],
             check=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            env=env,
         )
         tmp_bin.replace(bin_path)
         return bin_path
@@ -61,11 +69,9 @@ def _bfs_spanning_parent(
     q: deque[str] = deque([root])
     while q:
         u = q.popleft()
-        nbs = [nb for nb in adj.get(u, ()) if nb in allowed and nb not in parent]
+        nbs = sorted((nb for nb in adj.get(u, ()) if nb in allowed and nb not in parent), key=int)
         if rng is not None:
             rng.shuffle(nbs)
-        else:
-            nbs.sort(key=int)
         for nb in nbs:
             parent[nb] = u
             q.append(nb)
@@ -123,7 +129,7 @@ def _python_fallback_fresh(
             + (-120.0 if (eff_nodes.get(n, {}).get("isKeystone") and rep % 6 != 0) else 0.0)
             + (60.0 if n in jewel_nodes else 0.0)
             - (8.0 if n in attr_nodes else 0.0)
-            for n in par
+            for n in sorted(par, key=int)
         }
         if len(budgets) == 1:
             p_use = {k: v for k, v in par.items() if not (forbid_jewel_first and k in jewel_nodes)}
@@ -174,6 +180,17 @@ def generate_fresh_trees(
     work_dir = cache_dir if cache_dir is not None else default_scratch_dir() / "cache" / "bin"
     bin_path = _ensure_knapsack_binary(work_dir)
     if bin_path is None:
+        eff_reps = min(reps, 64)
+        _LAST_GENERATOR_META.clear()
+        _LAST_GENERATOR_META.update(
+            {
+                "backend": "python_fallback",
+                "used_python_fallback": True,
+                "requested_reps": int(reps),
+                "effective_reps": int(eff_reps),
+                "reps_capped": eff_reps < reps,
+            }
+        )
         return _python_fallback_fresh(
             root,
             adj,
@@ -183,10 +200,20 @@ def generate_fresh_trees(
             jewel_nodes,
             budgets,
             seed=seed,
-            reps=min(reps, 64),
+            reps=eff_reps,
             forbid_jewel_first=forbid_jewel_first,
             locked=locked,
         )
+    _LAST_GENERATOR_META.clear()
+    _LAST_GENERATOR_META.update(
+        {
+            "backend": "cpp",
+            "used_python_fallback": False,
+            "requested_reps": int(reps),
+            "effective_reps": int(reps),
+            "reps_capped": False,
+        }
+    )
 
     ids = sorted(adj.keys(), key=int)
     idx_of = {nid: i for i, nid in enumerate(ids)}
@@ -355,7 +382,11 @@ def large_neighborhood_moves(
     seen: set[frozenset[str]] = {frozenset(nodes)}
 
     # 1. Wide delta-ranked branch exchanges
-    jitter_w = {n: node_weight.get(n, 0.0) * rng.uniform(0.55, 1.45) + rng.gauss(0.0, 4.0) for n in adj if n != root}
+    jitter_w = {
+        n: node_weight.get(n, 0.0) * rng.uniform(0.55, 1.45) + rng.gauss(0.0, 4.0)
+        for n in sorted(adj, key=int)
+        if n != root
+    }
     if unseen_targets:
         for ut in unseen_targets:
             jitter_w[ut] = jitter_w.get(ut, 0.0) + 25.0
@@ -377,7 +408,9 @@ def large_neighborhood_moves(
             out.append(cs)
 
     # 2. Subtree excision + re-growth toward a distinct random/unseen target node
-    pool_targets = list(unseen_targets) if unseen_targets else [t for t in targets if t not in nodes]
+    pool_targets = (
+        sorted(unseen_targets, key=int) if unseen_targets else sorted((t for t in targets if t not in nodes), key=int)
+    )
     rng.shuffle(pool_targets)
     for tgt in pool_targets[: max(12, limit - len(out))]:
         path = prog.path_within_allowed(nodes | {root}, tgt, set(adj.keys()), adj, include_src=False)
@@ -388,7 +421,9 @@ def large_neighborhood_moves(
         cur = set(nodes)
         ok = True
         for _ in range(need):
-            leaves = [n for n in cur if n not in protected and prog.verify_connected(cur - {n}, root, adj)]
+            leaves = [
+                n for n in sorted(cur, key=int) if n not in protected and prog.verify_connected(cur - {n}, root, adj)
+            ]
             if not leaves:
                 ok = False
                 break
@@ -397,7 +432,7 @@ def large_neighborhood_moves(
         if not ok:
             continue
         cand = cur | set(path)
-        if len(cand) == budget:
+        if len(cand) == budget and prog.verify_connected(cand, root, adj):
             fs = frozenset(cand)
             if fs not in seen:
                 seen.add(fs)
@@ -433,7 +468,7 @@ def crossover_trees(
         bias_a = rng.uniform(0.2, 1.8)
         bias_b = 2.0 - bias_a
         vals = {}
-        for n in par:
+        for n in sorted(par, key=int):
             base = node_weight.get(n, 0.0) + rng.gauss(0.0, 6.0)
             if n in parent_a and n in parent_b:
                 base += 12.0
