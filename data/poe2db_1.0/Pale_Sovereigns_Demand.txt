@@ -1,0 +1,3139 @@
+Pale Sovereign's Demand - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Pale Sovereign's Demand Unique
+Affinities Mods /97
+Pale Sovereign's Demand
+Pale Sovereign's Demand
+Pale Sovereign's Demand
+Diamond
+Jewels
+Limited To:
+1
+Grants a random
+Lesser Affinity
+Grants a random
+Moderate Affinity
+Grants (0-1) random
+Greater Affinity
+Her endeavours to halt the Waking Decay demanded blood,
+and the nations fell over themselves to answer her call.
+Each offering was a new thread to unravel the Flaw of Flesh,
+though treading new ground does result in some failures...
+Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.
+Vaal Orb Corrupted Enchantment /11
+1
+1
+1
+Attribute
++(4
+—
+6)
+to
+Strength
+Item Level
+Global
+Weight
+1
++(4
+—
+6)
+to
+Strength
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(4
+—
+6)
+to
+Dexterity
+Item Level
+Global
+Weight
+1
++(4
+—
+6)
+to
+Dexterity
+Attribute
+1
+Close
+1
+1
+1
+Attribute
++(4
+—
+6)
+to
+Intelligence
+Item Level
+Global
+Weight
+1
++(4
+—
+6)
+to
+Intelligence
+Attribute
+1
+Close
+1
+1
+1
+Elemental
+Fire
+Resistance
++(5
+—
+10)
+% to
+Fire Resistance
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to
+Fire Resistance
+Elemental
+Fire
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Cold
+Resistance
++(5
+—
+10)
+% to
+Cold Resistance
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to
+Cold Resistance
+Elemental
+Cold
+Resistance
+1
+Close
+1
+1
+1
+Elemental
+Lightning
+Resistance
++(5
+—
+10)
+% to
+Lightning Resistance
+Item Level
+Global
+Weight
+1
++(5
+—
+10)
+% to
+Lightning Resistance
+Elemental
+Lightning
+Resistance
+1
+Close
+1
+1
+1
+Chaos
+Resistance
++(3
+—
+7)
+% to
+Chaos Resistance
+Item Level
+Global
+Weight
+1
++(3
+—
+7)
+% to
+Chaos Resistance
+Chaos
+Resistance
+1
+Close
+1
+1
+1
+Immune to
+Maim
+Item Level
+Global
+Weight
+1
+Immune to
+Maim
+1
+Close
+1
+1
+1
+You cannot be Hindered
+Item Level
+Global
+Weight
+1
+You cannot be Hindered
+1
+Close
+1
+1
+1
+Physical
+Ailment
+Corrupted Blood
+cannot be inflicted on you
+Item Level
+Global
+Weight
+1
+Corrupted Blood
+cannot be inflicted on you
+Physical
+Ailment
+1
+Close
+1
+1
+1
+Cannot be
+Blinded
+Item Level
+Global
+Weight
+1
+Cannot be
+Blinded
+1
+Close
+11
+1
+Total
+Version history /2
+Version
+Changes
+1.0.0C
+* Fixed a bug where the Rage on Hit modifier on Pale Sovereign's Demand Jewel was not functional.
+* Fixed a bug where the Slow potency of Debuffs on You and Bleed Duration on You modifiers on the Pale Sovereign's Demand Unique Jewel were positive values instead of negative.
+* Fixed various descriptions and values that should have been positive values instead of negative values on the Pale Sovereign's Demand Unique Jewel.
+1.0.0
+- New Unique item:
+Pale Sovereign's Demand
+.
+The Market
+US The Market
+,
+TW The Market
+,
+CN The Market
+Limit
+「
+Sevira, Sovereign of Silas
+」Dropped by
+Icon
+Art/2DItems/Jewels/Uniques/ConquerorsDemand
+Release Version
+Conquerors of Wraeclast
+BaseType
+Diamond
+Affinities Mods /97
+Affinity Modifier
+Affinities are modifiers which have a list of bonuses that they can grant based on the number of
+Equipped
+Items which have a matching modifier with the appropriate tag. Items are not counted more than once if they have multiple modifiers with a matching tag for any individual Affinity modifier.
+Lesser Molten Affinity
+Tag:
+Fire
+1:
+10
+% increased
+Fire
+Damage
+2:
++12
+% to
+Fire Resistance
+3:
++1
+% to
+Maximum Fire Resistance
+Lesser Glacial Affinity
+Tag:
+Cold
+1:
+10
+% increased
+Cold
+Damage
+2:
++12
+% to
+Cold Resistance
+3:
++1
+% to
+Maximum Cold Resistance
+Lesser Fulmination Affinity
+Tag:
+Lightning
+1:
+10
+% increased
+Lightning
+Damage
+2:
++12
+% to
+Lightning Resistance
+3:
++1
+% to
+Maximum Lightning Resistance
+Lesser Entropy Affinity
+Tag:
+Chaos
+1:
++11
+% to
+Chaos Resistance
+2:
++1
+% to
+Maximum Chaos Resistance
+3:
+5
+% of Physical Damage from Hits taken as Chaos Damage
+Lesser Impact Affinity
+Tag:
+Physical
+1:
+12
+% increased
+Physical
+Damage
+2:
+20
+% increased
+Stun
+Buildup
+3:
+Opening Blows
+Crush
+targets
+Lesser Leadership Affinity
+Tag:
+Minion
+1:
+Minions
+have
++12
+% to all Elemental
+Resistances
+2:
+Minions
+deal
+12
+% increased Damage
+3:
+Minions
+Revive
+8
+% faster
+Lesser Vitae Affinity
+Tag:
+Life
+1:
++30
+to maximum Life
+2:
+8
+% of Damage taken
+Recouped
+as Life
+3:
+Regenerate
+0.2
+% of maximum Life per second
+Lesser Anima Affinity
+Tag:
+Mana
+1:
++30
+to maximum Mana
+2:
+8
+% of Damage taken
+Recouped
+as Mana
+3:
+20
+% increased Mana Regeneration Rate
+Lesser Resilience Affinity
+Tag:
+Armour
+1:
+12
+% increased
+Armour
+2:
++100
+to
+Armour
+3:
+2
+% of Physical Damage prevented
+Recouped
+as Life
+Lesser Elusion Affinity
+Tag:
+Evasion
+1:
+12
+% increased
+Evasion Rating
+2:
++100
+to
+Evasion
+Rating
+3:
+Gain
+Deflection Rating
+equal to
+12
+% of
+Evasion Rating
+Lesser Aegis Affinity
+Tag:
+Energy Shield
+1:
+12
+% increased maximum
+Energy Shield
+2:
++50
+to maximum
+Energy Shield
+3:
+8
+%
+faster start of Energy Shield Recharge
+Lesser Menace Affinity
+Tag:
+Critical
+1:
+10
+% increased
+Critical Damage Bonus
+2:
+Hits
+against you have
+15
+% reduced
+Critical Damage Bonus
+3:
+8
+% increased
+Critical Hit Chance
+Lesser Agility Affinity
+Tag:
+Speed
+1:
+4
+% increased
+Skill Speed
+2:
+2
+% increased Movement Speed
+3:
+8
+% increased
+Cooldown Recovery Rate
+Lesser Influence Affinity
+Tag:
+Aura
+1:
+12
+% increased
+Presence
+Area of Effect
+2:
+4
+% increased
+Reservation
+Efficiency
+of
+Aura
+Skills
+3:
+Aura
+Skills have
+8
+% increased
+Magnitudes
+Lesser Assault Affinity
+Tag:
+Attack
+1:
+8
+% increased
+Attack
+Damage
+2:
+2
+% increased
+Attack
+Speed
+3:
+8
+% increased Cost
+Efficiency
+of
+Attacks
+Lesser Arcana Affinity
+Tag:
+Caster
+1:
+2
+% increased Cast Speed
+2:
+8
+% increased
+Spell
+Damage
+3:
+8
+% increased Cost
+Efficiency
+of
+Spells
+Lesser Defiance Affinity
+Tag:
+Resistance
+1:
++8
+% to all
+Elemental
+Resistances
+2:
+14
+% increased
+Elemental Ailment Threshold
+3:
++11
+% to
+Chaos Resistance
+Lesser Wasting Affinity
+Tag:
+Ailment
+1:
+12
+% increased Duration of
+Damaging Ailments
+on Enemies
+2:
+8
+% increased chance to inflict
+Ailments
+3:
+Damaging Ailments
+deal damage
+6
+% faster
+Lesser Bewitchment Affinity
+Tag:
+Curse
+1:
+25
+% reduced
+effect
+of
+Curses
+on you
+2:
+8
+% faster
+Curse
+Activation
+3:
+10
+% increased Area of Effect of
+Curses
+Moderate Molten Affinity
+Tag:
+Fire
+1:
++1
+% to
+Maximum Fire Resistance
+2:
+20
+% reduced
+Magnitude
+of
+Ignite
+on you
+3:
+5
+% increased
+Attack
+and Cast Speed with Fire Skills
+4:
+12
+% increased
+Fire
+Damage
+5:
+1
+% of
+Fire
+Damage prevented
+Recouped
+as Life
+Moderate Scorching Affinity
+Tag:
+Fire
+1:
++1
+% to
+Maximum Fire Resistance
+2:
+20
+% reduced
+Magnitude
+of
+Ignite
+on you
+3:
+Ignites
+you inflict deal Damage
+12
+% faster
+4:
+12
+% increased Ignite Duration on Enemies
+5:
+Enemies
+Ignited
+by you have
+-5
+% to Fire
+Resistance
+Moderate Infernal Affinity
+Tag:
+Fire
+1:
++1
+% to
+Maximum Fire Resistance
+2:
+20
+% reduced
+Magnitude
+of
+Ignite
+on you
+3:
+20
+% increased
+Elemental Infusion
+duration
+4:
+12
+% increased
+Fire
+Damage
+5:
++
+1
+to maximum
+Fire Infusions
+Moderate Glacial Affinity
+Tag:
+Cold
+1:
++1
+% to
+Maximum Cold Resistance
+2:
+20
+% reduced
+Freeze
+Duration on you
+3:
+20
+% increased
+Freeze
+Buildup
+4:
+12
+% increased
+Freeze
+Duration on Enemies
+5:
+Recover
+1
+% of maximum Mana per second if you've
+Frozen
+a target in the past 8 seconds
+Moderate Arctic Affinity
+Tag:
+Cold
+1:
++1
+% to
+Maximum Cold Resistance
+2:
+20
+% reduced Effect of
+Chill
+on you
+3:
+20
+% increased
+Chill
+Duration on Enemies
+4:
+30
+% increased
+Magnitude
+of
+Chill
+you inflict
+5:
+Enemies permanently take
+2
+% increased Damage for each second they've ever been Chilled by you, up to a maximum of 10%
+Moderate Gelid Affinity
+Tag:
+Cold
+1:
++1
+% to
+Maximum Cold Resistance
+2:
+20
+% reduced
+Freeze
+Duration on you
+3:
+20
+% increased
+Elemental Infusion
+duration
+4:
+12
+% increased
+Cold
+Damage
+5:
++
+1
+to maximum
+Cold Infusions
+Moderate Fulmination Affinity
+Tag:
+Lightning
+1:
++1
+% to
+Maximum Lightning Resistance
+2:
+20
+% reduced
+effect
+of
+Shock
+on you
+3:
+5
+% increased
+Attack
+and Cast Speed with
+Lightning
+Skills
+4:
+12
+% increased
+Lightning
+Damage
+5:
++5
+to
+Evasion
+Rating per 50
+Lightning
+Damage taken from
+Hits
+Recently
+Moderate Static Affinity
+Tag:
+Lightning
+1:
++1
+% to
+Maximum Lightning Resistance
+2:
+20
+% reduced
+effect
+of
+Shock
+on you
+3:
+20
+% increased chance to
+Shock
+4:
+20
+% increased
+Magnitude
+of
+Shock
+you inflict
+5:
+Enemies you
+Shock
+are
+Blinded
+for 4 seconds
+Moderate Charged Affinity
+Tag:
+Lightning
+1:
++1
+% to
+Maximum Lightning Resistance
+2:
+20
+% reduced
+effect
+of
+Shock
+on you
+3:
+20
+% increased
+Elemental Infusion
+duration
+4:
+12
+% increased
+Lightning
+Damage
+5:
++
+1
+to maximum
+Lightning Infusions
+Moderate Entropy Affinity
+Tag:
+Chaos
+1:
++1
+% to
+Maximum Chaos Resistance
+2:
++13
+% to
+Chaos Resistance
+3:
+23
+% increased
+Decay
+inflicted
+4:
+11
+% increased
+Withered
+Magnitude
+5:
+Withered
+you inflict has infinite Duration
+Moderate Viscera Affinity
+Tag:
+Physical
+1:
+25
+% chance for
+Attacks
+to
+Maim
+on
+Hit
+against
+Bleeding
+Enemies
+2:
+12
+% increased
+Physical
+Damage
+3:
+12
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+4:
+Bleeding
+you inflict deals damage
+12
+% faster
+5:
+Bleeding
+you inflict on
+Low Life
+targets is
+Aggravated
+Moderate Lancing Affinity
+Tag:
+Physical
+1:
+Maim targets you Extract
+Impale
+from for
+4
+seconds
+2:
+12
+% increased
+Physical
+Damage
+3:
+12
+% increased
+Impale
+Magnitude
+4:
+You can apply
++3
+Maximum
+Impales
+on targets
+5:
+50
+%
+Surpassing
+chance to extract an additional
+Impale
+Moderate Subdual Affinity
+Tag:
+Physical
+1:
+Enemies are
+Maimed
+for
+4
+seconds after becoming
+Unpinned
+2:
+12
+% increased
+Physical
+Damage
+3:
+33
+% increased
+Pin
+Buildup
+4:
+12
+% increased
+Pin
+Duration
+5:
+Damage with
+Critical Hits
+against
+Pinned
+targets is
+Lucky
+Moderate Crushing Affinity
+Tag:
+Physical
+1:
+Break
+30
+% increased
+Armour
+2:
+12
+% increased
+Physical
+Damage
+3:
+30
+% increased
+Stun
+Buildup
+4:
+20
+% increased effect of
+Fully Broken Armour
+5:
+Break
+33
+% of
+Armour
+on
+Heavy Stunning
+an Enemy
+Moderate Osteomancy Affinity
+Tag:
+Physical
+1:
+10
+% increased
+Defiler
+Magnitude
+2:
+12
+% increased
+Physical
+Damage
+3:
+12
+% increased Damage with
+Bone
+Skills
+4:
++2
+to maximum
+Defiler
+5:
+10
+% chance to gain 1
+Defiler
+when you
+Hit
+a
+Rare or Unique
+target with a
+Bone Skill
+Moderate Root Affinity
+Tag:
+Physical
+1:
+12
+% increased Skill Effect Duration for
+Plant
+Skills
+2:
+12
+% increased
+Physical
+Damage
+3:
+12
+% increased Damage with
+Plant
+Skills
+4:
+Plants
+have a
+12
+% chance to immediately
+Overgrow
+5:
+Physical
+Damage with
+Plant
+Skills is
+Pinning
+Moderate Leadership Affinity
+Tag:
+Minion
+1:
+Minions
+have
+12
+% increased maximum Life
+2:
+Minions
+have
+15
+% additional
+Physical
+Damage Reduction
+3:
+Minions
+Regenerate
+1
+% of maximum Life per second
+4:
+Minions
+have
++11
+% to
+Chaos
+Resistance
+5:
+12
+% increased
+Reservation
+Efficiency
+of
+Minion
+Skills
+Moderate Horde Affinity
+Tag:
+Minion
+1:
+20
+% increased Minion Duration
+2:
+Minions
+have
+12
+% increased Movement Speed
+3:
+Temporary Minion
+Skills have
++1
+to
+Limit
+of
+Minions
+summoned
+4:
+Minions
+deal
+20
+% increased Damage
+5:
+Temporary Minion
+Skills have
++2
+to
+Limit
+of
+Minions
+summoned
+Moderate Bond Affinity
+Tag:
+Minion
+1:
+Companions
+have
+5
+% increased Movement Speed
+2:
+Companions
+have
++22
+% to all Elemental
+Resistances
+3:
+Companions
+have
+30
+% increased maximum Life
+4:
+18
+% increased
+Reservation
+Efficiency
+of
+Companion
+Skills
+5:
+Recover
+15
+% of your maximum Life over 4 seconds when a
+Companion
+Revives
+Moderate Adjuration Affinity
+Tag:
+Minion
+1:
+Minions
+deal
+20
+% increased Damage with
+Command
+Skills
+2:
+20
+% increased Duration of each
+Puppet Master
+stack
+3:
+35
+%
+Surpassing Chance
+to gain a
+Puppet Master
+stack whenever you use a
+Command
+Skill
+4:
+Minions
+deal
+12
+% increased Damage with
+Command
+Skills
+5:
++
+1
+maximum stacks of
+Puppet Master
+Moderate Vitae Affinity
+Tag:
+Life
+1:
+Regenerate
+0.5
+% of maximum Life per second
+2:
+4
+% increased maximum Life
+3:
+10
+% of Damage taken
+Recouped
+as Life
+4:
+25
+% increased Life Regeneration rate
+5:
+You count as on Full Life while you are on
+Low Life
+Moderate Thirst Affinity
+Tag:
+Life
+1:
+20
+% increased Life Recovery from
+Flasks
+2:
+4
+% increased maximum Life
+3:
+33
+% increased Life
+Flask
+Charges gained
+4:
+25
+% increased Life Regeneration rate
+5:
+Life
+Flasks
+gain
+1
+charges per Second
+Moderate Hunger Affinity
+Tag:
+Life
+1:
+33
+% increased amount of Life
+Leeched
+2:
+4
+% increased maximum Life
+3:
+Recover
+2
+% of maximum Life on Kill
+4:
+30
+% increased Damage while
+Leeching
+Life
+5:
+Leech
+Life
+12
+% faster
+Moderate Sanguimancy Affinity
+Tag:
+Life
+1:
+25
+% of
+Spell
+Mana Cost
+Converted
+to Life Cost
+2:
+4
+% increased maximum Life
+3:
+10
+% of Damage taken
+Recouped
+as Life
+4:
+25
+% increased Life Regeneration rate
+5:
+20
+% increased Life Cost
+Efficiency
+Moderate Anima Affinity
+Tag:
+Mana
+1:
+12
+% increased Mana Cost
+Efficiency
+2:
+4
+% increased maximum Mana
+3:
+8
+% of Damage is taken from Mana before Life
+4:
+8
+% increased Mana Recovery rate
+5:
+You count as on Full Mana while you are on
+Low Mana
+Moderate Welling Affinity
+Tag:
+Mana
+1:
+20
+% increased Mana Recovery from
+Flasks
+2:
+4
+% increased maximum Mana
+3:
+33
+% increased Mana
+Flask
+Charges gained
+4:
+30
+% increased Mana Regeneration Rate
+5:
+Mana
+Flasks
+gain
+1
+charges per Second
+Moderate Satiety Affinity
+Tag:
+Mana
+1:
+33
+% increased amount of Mana
+Leeched
+2:
+4
+% increased maximum Mana
+3:
+Recover
+2
+% of maximum Mana on Kill
+4:
+30
+% increased Damage while Leeching Mana
+5:
+Leech
+Mana
+12
+% faster
+Moderate Resilience Affinity
+Tag:
+Armour
+1:
++12
+% of
+Armour
+also applies to
+Elemental Damage
+2:
+16
+% increased
+Armour
+3:
+30
+% increased
+Stun Threshold
+4:
+30
+% increased
+Armour
+from Equipped Body Armour
+5:
+Defend with
+150
+% of
+Armour
+while on
+Low Life
+Moderate Elusion Affinity
+Tag:
+Evasion
+1:
+Gain
+Deflection Rating
+equal to
+16
+% of
+Evasion Rating
+2:
+16
+% increased
+Evasion Rating
+3:
+Prevent
++1
+% of Damage from
+Deflected
+Hits
+4:
+30
+% increased
+Evasion
+Rating from Equipped Body Armour
+5:
+Recover
+2
+% of the total
+Evasion Rating
+on your
+Equipped Items
+as Life over 4 seconds when you
+Deflect
+a
+Hit
+Moderate Aegis Affinity
+Tag:
+Energy Shield
+1:
+12
+%
+faster start of Energy Shield Recharge
+2:
+16
+% increased maximum
+Energy Shield
+3:
+Add
+20
+% of maximum
+Energy Shield
+to your
+Ailment Threshold
+4:
+Add
+20
+% of maximum
+Energy Shield
+to your
+Stun Threshold
+5:
+10
+% of
+Physical
+Damage taken
+Recouped
+as
+Energy Shield
+Moderate Initiative Affinity
+Tag:
+Critical
+1:
+Opening Blows
+have
+15
+% increased
+Critical Damage Bonus
+2:
+Hits
+against you have
+20
+% reduced
+Critical Damage Bonus
+3:
+Opening Blows
+have
+12
+% increased
+Critical Hit Chance
+4:
+15
+% increased
+Critical Damage Bonus
+5:
+Opening Blows
+have
++2
+% to
+Critical Hit
+Chance
+Moderate Marksman Affinity
+Tag:
+Critical
+1:
+15
+% increased Effect of your
+Mark
+Skills
+2:
+Hits
+against you have
+20
+% reduced
+Critical Damage Bonus
+3:
+15
+% increased
+Critical Damage Bonus
+4:
++1
+% to
+Critical Hit
+Chance against
+Marked
+enemies
+5:
+Your
+Marked
+targets take
+7
+% increased Damage from
+Critical Hits
+Moderate Reaper Affinity
+Tag:
+Critical
+1:
+15
+% increased
+Critical Damage Bonus
+if you have
+Culled
+an Enemy
+Recently
+2:
+Hits
+against you have
+20
+% reduced
+Critical Damage Bonus
+3:
+15
+% increased Critical Hit Chance if you have
+Culled
+an Enemy
+Recently
+4:
+12
+% increased
+Culling Strike
+Threshold
+5:
+1
+% increased
+Critical Damage Bonus
+per 5% increased
+Culling Strike
+Threshold
+Moderate Skulking Affinity
+Tag:
+Critical
+1:
+15
+% increased
+Critical Damage Bonus
+with
+Ambushing
+Skills
+2:
+Hits
+against you have
+20
+% reduced
+Critical Damage Bonus
+3:
+15
+% increased
+Critical Hit
+chance with
+Ambushing
+Skills
+4:
+12
+% increased
+Critical Damage Bonus
+5:
++2
+% to
+Critical Hit
+chance with
+Ambushing
+Skills
+Moderate Agility Affinity
+Tag:
+Speed
+1:
+3
+% increased Movement Speed
+2:
+Buffs
+on you expire
+5
+% slower
+3:
+Remove a random
+Ailment
+when you start
+Sprinting
+4:
+8
+% increased Movement Speed while
+Sprinting
+5:
+Cannot be
+Heavy Stunned
+while
+Sprinting
+if you've been
+Hit
+Recently
+Moderate Tumble Affinity
+Tag:
+Speed
+1:
+3
+% increased Movement Speed
+2:
+12
+% faster Dodge Roll if you haven't Dodge Rolled
+Recently
+3:
+Remove a random
+Ailment
+when you Dodge Roll if you haven't Dodge Rolled
+Recently
+4:
++1
+metre to Dodge Roll distance if you haven't Dodge Rolled
+Recently
+5:
+Your speed is unaffected by
+Slows
+while Dodge Rolling
+Moderate Alacrity Affinity
+Tag:
+Speed
+1:
+3
+% increased Movement Speed
+2:
+10
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+3:
+10
+% increased
+Cooldown Recovery Rate
+4:
+5
+% increased
+Cooldown Recovery Rate
+per different Skill with a Cooldown you've used
+Recently
+5:
+10
+% increased Damage with
+Hits
+per different Skill on Cooldown
+Moderate Influence Affinity
+Tag:
+Aura
+1:
+6
+% increased
+Reservation
+Efficiency
+of
+Aura
+Skills
+2:
+Aura
+Skills have
+12
+% increased
+Magnitudes
+3:
+Allies
+in your
+Presence
+have
++11
+% to
+Chaos
+Resistance
+4:
+16
+% increased
+Presence
+Area of Effect
+5:
+Allies
+in your
+Presence
+have
++12
+% to all
+Elemental
+Resistances
+Moderate Vigour Affinity
+Tag:
+Aura
+1:
+6
+% increased
+Reservation
+Efficiency
+of
+Aura
+Skills
+2:
+Aura
+Skills have
+12
+% increased
+Magnitudes
+3:
+Regenerate
+1
+% of maximum Life per second while an
+Ally
+is in your
+Presence
+4:
+16
+% increased
+Presence
+Area of Effect
+5:
+Allies
+in your
+Presence
+Regenerate
+1
+% of their Maximum Life per second
+Moderate Morale Affinity
+Tag:
+Aura
+1:
+6
+% increased
+Reservation
+Efficiency
+of
+Aura
+Skills
+2:
+Aura
+Skills have
+12
+% increased
+Magnitudes
+3:
+50
+% increased Mana Regeneration Rate while an
+Ally
+is in your
+Presence
+4:
+16
+% increased
+Presence
+Area of Effect
+5:
+Allies
+in your
+Presence
+have
+50
+% increased Mana Regeneration Rate
+Moderate Enhancement Affinity
+Tag:
+Attack
+1:
+14
+% increased
+Attack
+Damage
+2:
++0.1
+metres to
+Melee
+Strike
+Range
+3:
+4
+% increased
+Attack
+Speed
+4:
++0.2
+metres to
+Melee
+Strike
+Range
+5:
+Strikes
+deal
+Splash Damage
+Moderate Bastion Affinity
+Tag:
+Attack
+1:
+15
+% increased
+Block
+chance
+2:
+Your
+Heavy Stun
+buildup empties
+25
+% faster
+3:
+4
+% increased
+Attack
+Speed
+4:
++1
+% to maximum
+Block
+chance
+5:
+30
+% increased
+Attack
+Damage if you've
+Blocked
+a
+Hit
+with a
+Blocking
+Skill
+Recently
+Moderate Berserk Affinity
+Tag:
+Attack
+1:
+Gain
+5
+Rage
+when
+Hit
+by an Enemy
+2:
+Gain
+2
+Rage
+on
+Hit
+3:
+6
+% chance that if you would gain
+Rage
+on
+Hit
+, you instead gain up to your maximum Rage
+4:
++3
+to Maximum
+Rage
+5:
+6
+% increased
+Skill Speed
+while at maximum
+Rage
+Moderate Flow Affinity
+Tag:
+Attack
+1:
+Skills lose
+Combo
+20
+% slower
+2:
+20
+% Chance to build an additional
+Combo
+on
+Hit
+3:
+4
+% increased
+Attack
+Speed
+4:
+Skills deal
+4
+% increased Damage per
+Combo
+consumed
+5:
+Recover
+1
+% of maximum Life over 4 seconds per
+Combo
+expended for skill use
+Moderate Boast Affinity
+Tag:
+Attack
+1:
+Empowered Attacks
+deal
+20
+% increased Damage
+2:
+12
+% increased total Power counted by Warcries
+3:
+Warcries
+Empower
+1
+additional
+Attacks
+4:
+Warcry
+Skills have
+20
+% increased Area of Effect
+5:
+Empowered
+Attacks
+Gain
+8
+% of Damage as Extra
+Physical
+Damage
+Moderate Monument Affinity
+Tag:
+Attack
+1:
+12
+% increased Cost
+Efficiency
+of
+Attacks
+2:
+Attacks
+used by Totems have
+6
+% increased
+Attack
+Speed
+3:
+6
+% increased
+Attack
+Speed while you have a
+Totem
+4:
+12
+% increased
+Attack
+Damage while you have a
+Totem
+5:
++1
+to maximum number of Summoned
+Totems
+which use
+Attacks
+Moderate Siege Affinity
+Tag:
+Caster
+1:
+Spell
+Skills have
+12
+% increased Area of Effect
+2:
+4
+% increased Cast Speed
+3:
+Area Skills have
+20
+% chance to
+Knock Enemies Back
+on
+Hit
+4:
+12
+% increased
+Spell
+Area Damage
+5:
+Spells
+have
+30
+% increased Area of Effect if you haven't Cast a
+Spell
+Recently
+Moderate Slinger Affinity
+Tag:
+Caster
+1:
+15
+% increased
+Projectile
+Speed for
+Spell
+Skills
+2:
+4
+% increased Cast Speed
+3:
+15
+% chance for
+Spell
+Skills to fire 2 additional
+Projectiles
+4:
+12
+% increased
+Spell
+Damage
+5:
+Projectiles
+from
+Spells
+Chain
++
+1
+times
+Moderate Idolatry Affinity
+Tag:
+Caster
+1:
+12
+% increased Cost
+Efficiency
+of
+Spells
+2:
+Spells
+Cast by
+Totems
+have
+6
+% increased Cast Speed
+3:
+6
+% increased Cast Speed while you have a
+Totem
+4:
+12
+% increased
+Spell
+Damage while you have a
+Totem
+5:
++1
+to maximum number of Summoned
+Totems
+which cast
+Spells
+Moderate Principle Affinity
+Tag:
+Caster
+1:
+Meta
+Skills gain
+12
+% increased
+Energy
+2:
+Invocation
+Spells
+have
+12
+% increased
+Critical Damage Bonus
+3:
+Invocated
+Spells
+have
+20
+% chance to consume half as much
+Energy
+4:
+Invocated
+Spells
+deal
+12
+% increased Damage
+5:
+Invocated
+skills have
+20
+% increased Maximum
+Energy
+Moderate Dispersion Affinity
+Tag:
+Resistance
+1:
++15
+% to
+Fire Resistance
+2:
++1
+% to
+Maximum Fire Resistance
+3:
+30
+% reduced
+Magnitude
+of
+Ignite
+on you
+4:
+16
+% increased
+Elemental Ailment Threshold
+5:
+5
+% of Cold and Lightning Damage taken as Fire
+Moderate Insulation Affinity
+Tag:
+Resistance
+1:
++15
+% to
+Cold Resistance
+2:
++1
+% to
+Maximum Cold Resistance
+3:
+30
+% reduced Effect of
+Chill
+on you
+4:
+16
+% increased
+Elemental Ailment Threshold
+5:
+5
+% of Fire and Lightning Damage taken as Cold
+Moderate Conduction Affinity
+Tag:
+Resistance
+1:
++15
+% to
+Lightning Resistance
+2:
++1
+% to
+Maximum Lightning Resistance
+3:
+30
+% reduced
+effect
+of
+Shock
+on you
+4:
+16
+% increased
+Elemental Ailment Threshold
+5:
+5
+% of Fire and Cold Damage taken as Lightning
+Moderate Order Affinity
+Tag:
+Resistance
+1:
++13
+% to
+Chaos Resistance
+2:
++1
+% to
+Maximum Chaos Resistance
+3:
+30
+% reduced
+effect
+of
+Withered
+on you
+4:
+16
+% increased
+Elemental Ailment Threshold
+5:
+5
+% of
+Chaos
+Damage from
+Hits
+taken as Damage of a random
+Element
+Moderate Virulence Affinity
+Tag:
+Ailment
+1:
+20
+% chance to
+Poison
+on
+Hit
+2:
+12
+% increased
+Poison
+Duration
+3:
+8
+% increased
+Magnitude
+of
+Poison
+you inflict
+4:
+12
+% reduced duration of
+Ailments
+on you
+5:
+Targets can be affected by
++1
+of your
+Poisons
+at the same time
+Moderate Anemia Affinity
+Tag:
+Ailment
+1:
+Bleeding
+you inflict deals damage
+8
+% faster
+2:
+12
+% increased
+Bleeding
+Duration
+3:
+8
+% increased
+Magnitude
+of
+Bleeding
+you inflict
+4:
+12
+% reduced duration of
+Ailments
+on you
+5:
+20
+% chance to
+Aggravate
+Bleeding
+on targets you
+Hit
+with
+Attacks
+Moderate Bewitchment Affinity
+Tag:
+Curse
+1:
+12
+% increased Mana Cost
+Efficiency
+of
+Curses
+2:
+Curse
+Skills have
+12
+% increased Cast Speed
+3:
+Enemies you
+Curse
+have
+-5
+% to all
+Resistances
+4:
+12
+% increased
+Curse
+Magnitudes
+5:
+You can apply an additional
+Curse
+Moderate Ruination Affinity
+Tag:
+Curse
+1:
+15
+% faster
+Curse
+Activation
+2:
+Curse
+Skills have
+12
+% increased Cast Speed
+3:
+20
+% less
+Curse
+Duration
+4:
+12
+% increased
+Curse
+Magnitudes
+5:
+Recover
+1
+% of your maximum Mana per second if you inflicted a
+Curse
+Recently
+Moderate Liturgy Affinity
+Tag:
+Curse
+1:
+12
+% increased Mana Cost
+Efficiency
+of
+Curses
+2:
+12
+% increased Area of Effect of
+Curses
+3:
+Curse
+Skills have
++1
+to Limit
+4:
+12
+% increased
+Curse
+Magnitudes
+5:
+You have
+Arcane Surge
+while on Cursed Ground
+Greater Molten Affinity
+Tag:
+Fire
+1:
++20
+% to
+Fire Resistance
+2:
+33
+% reduced
+Magnitude
+of
+Ignite
+on you
+3:
++1
+% to
+Maximum Fire Resistance
+4:
+Gain
+10
+% of Damage as Extra
+Fire
+Damage
+5:
+Hits
+Ignore enemy
+Fire
+Resistance
+6:
+Fire
+Skills
+Cover Enemies in Ash
+for
+4
+seconds on
+Hit
+7:
++1
+to Level of all
+Fire
+Skills
+Greater Glacial Affinity
+Tag:
+Cold
+1:
++20
+% to
+Cold Resistance
+2:
+33
+% reduced
+Freeze
+Duration on you
+3:
++1
+% to
+Maximum Cold Resistance
+4:
+Gain
+10
+% of Damage as Extra
+Cold
+Damage
+5:
+Hits
+Ignore enemy
+Cold
+Resistance
+6:
+Enemies
+Frozen
+by you take
+12
+% increased Damage
+7:
++1
+to Level of all
+Cold
+Skills
+Greater Fulmination Affinity
+Tag:
+Lightning
+1:
++20
+% to
+Lightning Resistance
+2:
+33
+% reduced
+effect
+of
+Shock
+on you
+3:
++1
+% to
+Maximum Lightning Resistance
+4:
+Gain
+10
+% of Damage as Extra
+Lightning
+Damage
+5:
+Hits
+Ignore enemy
+Lightning
+Resistance
+6:
+Lightning
+Damage is
+Lucky
+against
+Electrocuted
+targets
+7:
++1
+to Level of all
+Lightning
+Skills
+Greater Entropy Affinity
+Tag:
+Chaos
+1:
+11
+% increased
+Withered
+Magnitude
+2:
++17
+% to
+Chaos Resistance
+3:
++1
+% to
+Maximum Chaos Resistance
+4:
+Gain
+11
+% of Damage as Extra
+Chaos
+Damage
+5:
+37
+% increased
+Decay
+inflicted
+6:
+Chaos
+Resistance
+of Enemies in your
+Presence
+is 0
+7:
++1
+to Level of all
+Chaos
+Skills
+Greater Impact Affinity
+Tag:
+Physical
+1:
+50
+% reduced Duration of
+Bleeding
+on You
+2:
+40
+% increased
+Stun
+Buildup
+3:
+20
+% increased
+Physical
+Damage
+4:
+Gain
+10
+% of Damage as Extra
+Physical
+Damage
+5:
+Hits
+have
+20
+% chance to ignore Enemy Monster
+Physical
+Damage Reduction
+6:
+30
+% increased
+Stun Threshold
+7:
++1
+to Level of all
+Physical
+Skills
+Greater Leadership Affinity
+Tag:
+Minion
+1:
+Minions
+have
++20
+% to all Elemental
+Resistances
+2:
+Minions
+have
+16
+% increased maximum Life
+3:
+Minions
+deal
+18
+% increased Damage
+4:
+Minions
+Revive
+12
+% faster
+5:
+Minions
+don't die until 4 seconds after their Life is reduced to 0
+6:
+6
+% increased
+Reservation
+Efficiency
+of
+Minion
+Skills
+7:
+Your Minions are
+Gigantic
+Greater Vitae Affinity
+Tag:
+Life
+1:
++60
+to maximum Life
+2:
+12
+% of Damage taken
+Recouped
+as Life
+3:
+Regenerate
+1
+% of maximum Life per second
+4:
+3
+% increased Life Recovery rate per 5% missing Unreserved Life
+5:
+6
+% increased maximum Life
+6:
+2
+% chance to Recover all Life when you Kill an Enemy
+7:
+Recover
+100
+% of your maximum Life on reaching
+Low Life
+, no more than once every 30 seconds
+Greater Anima Affinity
+Tag:
+Mana
+1:
++60
+to maximum Mana
+2:
+20
+% of Damage taken
+Recouped
+as Mana
+3:
+12
+% of Damage is taken from Mana before Life
+4:
+3
+% increased Mana Regeneration Rate per 10% missing Mana
+5:
+6
+% increased maximum Mana
+6:
+20
+% increased Mana Recovery rate
+7:
+Gain
+Arcane Surge
+for 8 seconds after spending a total of
+100
+% of your maximum Mana
+Greater Resilience Affinity
+Tag:
+Armour
+1:
++20
+% of
+Armour
+also applies to
+Chaos Damage
+2:
++200
+to
+Armour
+3:
+Ignore all
+Movement Penalties
+from
+Armour
+4:
++300
+to
+Stun Threshold
+5:
+20
+% of
+Armour
+also applies to
+Elemental Damage
+for each of your
+Elemental
+Resistances
+which is below 50%
+6:
+50
+% increased
+Armour
+from Equipped Body Armour
+7:
+Gain
+6
+% of the total
+Armour
+on your
+Equipped Items
+as
+Guard
+for 8 seconds every 8 seconds
+Greater Elusion Affinity
+Tag:
+Evasion
+1:
+30
+% increased
+Blind
+Effect
+2:
++200
+to
+Evasion
+Rating
+3:
+10
+% increased
+Deflection Rating
+4:
+Prevent
++2
+% of Damage from
+Deflected
+Hits
+5:
+5
+% increased Movement Speed if all
+Equipped Armour Items
+grant
+Evasion Rating
+6:
+50
+% increased
+Evasion
+Rating from Equipped Body Armour
+7:
++400
+to
+Evasion Rating
+if you've
+Deflected
+a
+Hit
+Recently
+Greater Aegis Affinity
+Tag:
+Energy Shield
+1:
+15
+% of
+Elemental Damage
+taken
+Recouped
+as
+Energy Shield
+2:
++100
+to maximum
+Energy Shield
+3:
+20
+% increased
+Energy Shield Recharge Rate
+4:
+16
+%
+faster start of Energy Shield Recharge
+5:
+-0.3
+seconds to
+Energy Shield Recharge
+delay if all
+Equipped Armour Items
+grant
+Energy Shield
+6:
+70
+% increased
+Energy Shield
+from Equipped Body Armour
+7:
+3
+% increased
+Energy Shield Recharge Rate
+per 5% missing
+Energy Shield
+Greater Menace Affinity
+Tag:
+Critical
+1:
+Hits
+against you have
+25
+% reduced
+Critical Damage Bonus
+2:
+12
+% increased
+Critical Hit Chance
+3:
+20
+% increased
+Accuracy
+Rating
+4:
+12
+% increased
+Critical Damage Bonus
+5:
+1% increased
+Critical Damage Bonus
+per
+333
+Accuracy
+Rating
+6:
++2
+% to
+Critical Hit
+Chance
+7:
+Critical
+Strikes have
+Culling Strike
+Greater Agility Affinity
+Tag:
+Speed
+1:
+15
+% reduced
+Slowing
+Potency of
+Debuffs
+on You
+2:
+Debuffs
+on you expire
+20
+% faster
+3:
+4
+% increased Movement Speed
+4:
+Buffs
+on you expire
+10
+% slower
+5:
+Ignore all
+Movement Penalties
+from
+Armour
+6:
+6
+% increased
+Skill Speed
+7:
+When you stop
+Sprinting
+, gain
+Onslaught
+for 4 seconds if you were
+Sprinting
+for at least 4 seconds
+Greater Influence Affinity
+Tag:
+Aura
+1:
+Allies
+in your
+Presence
+have
+50
+% reduced duration of
+Ailments
+on them
+2:
+20
+% increased
+Presence
+Area of Effect
+3:
+Allies
+in your
+Presence
+have
+50
+% increased
+Stun
+and
+Ailment
+Threshold
+4:
+8
+% increased
+Reservation
+Efficiency
+of
+Aura
+Skills
+5:
+Allies
+in your
+Presence
+have
++2
+% to maximum
+Elemental
+Resistances
+6:
+Aura
+Skills have
+16
+% increased
+Magnitudes
+7:
++1
+to Level of all
+Aura
+Skills
+Greater Assault Affinity
+Tag:
+Attack
+1:
+16
+% increased
+Attack
+Damage
+2:
+16
+% increased Cost
+Efficiency
+of
+Attacks
+3:
+20
+% increased
+Accuracy
+Rating
+4:
+12
+% increased Area of Effect for
+Attacks
+5:
+1
+% increased
+Attack
+per
+Attack
+used
+Recently
+, up to a maximum of 12%
+6:
+Cannot be
+Light Stunned
+while
+Attacking
+7:
++1
+to Level of all
+Attack
+Skills
+Greater Arcana Affinity
+Tag:
+Caster
+1:
+16
+% increased
+Spell
+Damage
+2:
+16
+% increased Cost
+Efficiency
+of
+Spells
+3:
+8
+% increased Cast Speed
+4:
+16
+% increased Skill Effect Duration
+5:
+4
+% increased Cast Speed for each different
+Spell
+you've Cast in the last eight seconds
+6:
+Every
+7
+seconds the next
+Spell
+you cast yourself ignores upfront Costs
+7:
++1
+to Level of all
+Spell
+Skills
+Greater Defiance Affinity
+Tag:
+Resistance
+1:
++12
+% to all
+Elemental
+Resistances
+2:
+20
+% increased
+Elemental Ailment Threshold
+3:
++1
+% to all maximum Resistances
+4:
+30
+% reduced duration of
+Ailments
+on you
+5:
+Your Elemental Resistances cannot be lowered by
+Curses
+6:
+33
+% increased
+Elemental
+Resistances
+7:
+5
+% of
+Physical
+Damage from
+Hits
+taken as Damage of a Random
+Element
+Greater Wasting Affinity
+Tag:
+Ailment
+1:
+18
+% reduced duration of
+Ailments
+on you
+2:
+Damaging Ailments
+deal damage
+10
+% faster
+3:
+12
+% increased Duration of
+Damaging Ailments
+on Enemies
+4:
+20
+% increased chance to inflict
+Ailments
+against
+Rare or Unique
+Enemies
+5:
+33
+% increased
+Magnitude
+of Damaging
+Ailments
+you inflict with
+Opening Blows
+6:
+Remove all Damaging
+Ailments
+when you reach
+Low Life
+7:
+33
+% increased
+Magnitude
+of Damaging
+Ailments
+you inflict on targets which are on
+Low Life
+Greater Bewitchment Affinity
+Tag:
+Curse
+1:
+15
+% increased Mana Cost
+Efficiency
+of
+Curses
+2:
+35
+% reduced
+effect
+of
+Curses
+on you
+3:
+12
+% increased
+Curse
+Magnitudes
+4:
+Corpses
+of enemies you
+Curse
+are Destroyed on kill
+5:
+18
+% increased Area of Effect of
+Curses
+6:
+Curses
+have no Activation Delay while you are on
+Low Mana
+7:
++1
+to Level of all
+Curse
+Skills
+Community Wiki
+Edit
+Pale Sovereign's Demand
+Item acquisition
+Drops from
+Sevira, Sovereign of Silas
+.
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.

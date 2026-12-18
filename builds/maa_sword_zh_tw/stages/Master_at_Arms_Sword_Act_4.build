@@ -20,15 +20,6 @@
       ]
     },
     {
-      "id": "criticals11",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2,
-      "additional_text": "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
-    },
-    {
       "id": "dexterity18",
       "level_interval": [
         1,
@@ -348,15 +339,6 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "attack_speed37",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
-    },
-    {
       "id": "strength79",
       "level_interval": [
         1,
@@ -499,6 +481,13 @@
     },
     {
       "id": "melee21",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "duelist77",
       "level_interval": [
         1,
         100

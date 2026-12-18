@@ -1,0 +1,2493 @@
+Herald of Chayula - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Herald of Chayula SkillGemHeraldOfChayula
+Supported By /217
+Herald of Chayula
+Buff
+Attack
+,
+Persistent
+,
+AoE
+,
+Chaos
+,
+Herald
+,
+Payoff
+Level:
+(1
+—
+20)
+Critical Hit
+Chance:
+7.00%
+Requires:
+Level (1
+—
+90)
+Requires:
+Any
+Martial Weapon
+Makes your non-
+Herald
+Attack
+Hits
+inflict
+Decay
+, and when your
+Attacks
+land
+Killing Blows
+on targets, will
+Consume
+Decay
+on those targets to cause explosions of
+Chaos
+damage which are not based on your weapon. These explosions can also be caused before a target is killed by using Dreamer's Wrath.
+Buff
+Non-
+Herald
+Attack
+Hits
+inflict
+(4
+—
+108)
+Decay
+Attack
+Killing Blows
+on targets with
+Decay
+cause an Explosion
+base deal no damage [1]
+skill desired amount override [1]
+skill show decay indicator when enemies have X decay [41,1076]
+Explosion
+Can't be
+Evaded
+Cannot inflict
+Decay
+Deals
+1
+Chaos
+damage per
+Decay
+Consumed
+Explosion damage is not based on Weapon Damage
+Explosion radius is
+2
+metres
+attack is not melee override [1]
+attack maximum action distance + [120]
+base skill show average damage instead of dps [1]
+can perform skill while moving [1]
+display statset hide usage stats [1]
+is area damage [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+replace main hand unarmed attack stats with nothing type [1]
+secondary skill triggered by primary skill of gem [1]
+skill can add multiple charges per action [1]
+snap proliferation base delay ms [50]
+snap proliferation delay range ms [200]
+Additional Effects From Quality:
++(0
+—
+0.4)
+metres to Explosion radius
+Dreamer's Wrath
+Attack Time:
+0.60 sec
+Use this skill to make Herald of Chayula
+Consume
+Decay
+to cause an explosion on a living target. It will then also cause explosions on other
+Decayed
+targets
+Hit
+by the explosions caused this way.
+Causes Herald of Chayula to Explode on
+Decayed
+target
+Explosions cause further explosions when
+Hitting
+Decayed
+targets, up to
+20
+times
+attack is not melee override [1]
+attack maximum action distance + [120]
+base deal no damage [1]
+can perform skill while moving [1]
+display statset no hit damage [1]
+is area damage [1]
+main hand base weapon attack duration ms [500]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+replace main hand unarmed attack stats with nothing type [1]
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Withering Touch
+,
+Expanse
+,
+Profanity
+2
+Maim
+,
+Bounty
+,
+Defy I
+3
+Chaos Attunement
+,
+Close Combat I
+4
+Execute II
+,
+Cannibalism II
+,
+Culling Strike I
+5
+Execute III
+,
+Chaos Mastery
+,
+Pervasive Profanity
+From /1
+Herald of the Dreamer
+Level Effect /40
+Level
+Requires Level
+Non-
+Herald
+Attack
+Hits
+inflict
+4
+Decay
+1
+0
+4
+2
+3
+5
+3
+6
+7
+4
+10
+10
+5
+14
+12
+6
+18
+15
+7
+22
+18
+8
+26
+21
+9
+31
+25
+10
+36
+29
+11
+41
+34
+12
+46
+39
+13
+52
+45
+14
+58
+51
+15
+64
+58
+16
+66
+66
+17
+72
+75
+18
+78
+85
+19
+84
+95
+20
+90
+108
+21
+121
+22
+136
+23
+153
+24
+173
+25
+194
+26
+218
+27
+244
+28
+274
+29
+308
+30
+346
+31
+389
+32
+437
+33
+491
+34
+552
+35
+621
+36
+699
+37
+787
+38
+887
+39
+1000
+40
+1128
+Acronym
+Hit
+,
+Kill
+,
+Weapon
+,
+Herald
+,
+Chaos damage
+,
+Explode
+,
+Consume
+,
+Hits
+Id
+HeraldOfChayula
+BaseType
+Herald of Chayula
+Class
+Skill Gems
+TargetTypes
+Any
+Type
+OngoingSkill, HasReservation, Buff, Persistent, Herald, UseGlobalStats, Area, Attack, Hit, Chaos, NoAttackOrCastTime, AttackInPlace, NonWeaponAttack
+ItemType
+Metadata/Items/Gem/SkillGemHeraldOfChayula
+ActiveSkillsCode
+herald_of_chayula
+Version history /2
+Version
+Changes
+1.0.0C
+* Fixed a bug where Herald of Chayula's attack time was not calculated consistently.
+1.0.0
+- Added a new Ascendancy Passive Skill,
+Herald of the Dreamer
+. This grants the
+Herald of Chayula
+Reservation Skill, which makes non-Herald Attack Hits inflict Decay, and creates explosions of Chaos Damage when Consuming Decay via Killing Blows on afflicted enemies. Also grants the Active Skill Dreamer's Wrath, which can be used to cause these Herald explosions on living targets that have Decay.
+Supported By /217
+Fire Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Fire
+damage but deal less
+Cold
+and
+Lightning
+damage.
+Herald of Chayula
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Dreamer's Wrath
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve
+Spirit
+.
+Dreamer's Wrath
+Knockback
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Knock Back
+targets.
+Herald of Chayula
+Life Leech I
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life.
+Herald of Chayula
+Life Leech II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life.
+Herald of Chayula
+Life Leech III
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Life and preventing
+Leech
+gained this way from being removed at full Life.
+Herald of Chayula
+Fire Penetration II
+Supports any Skill that
+Hits
+, making those
+Hits
+ignore the target's
+Fire
+resistance.
+Herald of Chayula
+Bleed I
+Supports any Skill that
+Hits
+, giving it a chance to inflict
+Bleeding
+.
+Herald of Chayula
+Bleed II
+Supports any Skill that
+Hits
+, giving it a chance to inflict
+Bleeding
+.
+Herald of Chayula
+Bleed III
+Supports any Skill that
+Hits
+, causing it to inflict
+Bleeding
+.
+Herald of Chayula
+Bleed IV
+Supports any Skill that
+Hits
+, causing it to deal more
+Melee
+Physical
+damage to
+Bleeding
+targets, but be unable to inflict
+Bleeding
+itself. Supported Skills also inflict
+Incision
+on
+Hit
+.
+Herald of Chayula
+Immolate
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+, granting them extra
+Fire
+Damage against
+Ignited
+enemies but making them unable to
+Ignite
+enemies themselves.
+Herald of Chayula
+Dreamer's Wrath
+Brutality I
+Tier: 1
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Herald of Chayula
+Brutality II
+Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Herald of Chayula
+Pure Brutality
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its
+Physical
+damage at the expense of all other
+Damage Types
+.
+Herald of Chayula
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve
+Spirit
+.
+Dreamer's Wrath
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also
+Gain
+a portion of their Life cost as extra
+Physical
+damage. Cannot Support Skills which reserve
+Spirit
+.
+Dreamer's Wrath
+Execute I
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+.
+Herald of Chayula
+Execute II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+.
+Herald of Chayula
+Execute III
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets on
+Low Life
+, as well as dealing more damage while you are on
+Low Life
+.
+Herald of Chayula
+Ignite I
+Tier: 1
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Herald of Chayula
+Ignite II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Herald of Chayula
+Ignite III
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, making it more likely to
+Ignite
+and causing inflicted
+Ignites
+to deal their damage more quickly.
+Herald of Chayula
+Searing Flame I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Herald of Chayula
+Searing Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Herald of Chayula
+Searing Flame III
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but its
+Hits
+to deal less damage.
+Herald of Chayula
+Eternal Flame I
+Tier: 1
+Supports any Skill that
+Hits
+, causing its
+Ignites
+to last longer.
+Herald of Chayula
+Eternal Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing its
+Ignites
+to last longer.
+Herald of Chayula
+Inferno
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to refresh
+Ignites
+on
+Critical Hit
+.
+Herald of Chayula
+Exploit Weakness
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to deal more damage against targets with
+Broken Armour
+but preventing it from
+Breaking Armour
+itself. Cannot Support Skills that
+Consume
+Broken Armour
+.
+Herald of Chayula
+Combustion
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+Skills. Killing an enemy
+Ignited
+by Supported Skills imbues your
+Attacks
+with
+Fire
+damage for a short time.
+Herald of Chayula
+Dreamer's Wrath
+Stun I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+more quickly.
+Herald of Chayula
+Stun II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+more quickly.
+Herald of Chayula
+Relentless Stun
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to build up
+Stun
+significantly more quickly, at the cost of damage.
+Herald of Chayula
+Break Endurance
+Tier: 2 (Item Level 16)
+Supports Skills that
+Hit
+, causing the Skill to have a chance based on the target's
+Power
+to grant an
+Endurance Charge
+when
+Fully Breaking
+target
+Armour
+.
+Herald of Chayula
+Armour Demolisher I
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Armour Break
+it inflicts to be stronger.
+Herald of Chayula
+Armour Demolisher II
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing
+Armour Break
+it inflicts to be stronger.
+Herald of Chayula
+Armour Explosion
+Tier: 1
+Supports
+Attacks
+and
+Warcries
+that
+Hit
+, causing them to
+Trigger
+a
+Fiery
+Explosion when they
+Fully Break
+an enemy's
+Armour
+.
+Herald of Chayula
+Armour Implosion
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+and
+Warcries
+that
+Hit
+, causing them to
+Trigger
+an Implosion when they
+Hit
+an enemy with
+Fully Broken Armour
+but preventing it from
+Breaking Armour
+itself. Cannot Support Skills that
+Consume
+Broken Armour
+.
+Herald of Chayula
+Fire Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Ignite
+Herald of Chayula
+Deep Cuts I
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Bleeding
+.
+Herald of Chayula
+Deep Cuts II
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Bleeding
+.
+Herald of Chayula
+Vitality I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Herald of Chayula
+Vitality II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain Life Regeneration while the Skill is active.
+Herald of Chayula
+Herbalism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Herald of Chayula
+Herbalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Life recovery from
+Flasks
+while the Skill is active.
+Herald of Chayula
+Cannibalism I
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Herald of Chayula
+Cannibalism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to recover Life on kill while the Skill is active.
+Herald of Chayula
+Compound Fracture
+Tier: 3 (Item Level 33)
+Supports Skills that
+Hit
+. Supported Skills
+Aggravate
+Bleeding
+on
+Hitting
+Heavily Stunned
+targets.
+Herald of Chayula
+Armour Break II
+Supports Skills that
+Hit
+, causing those
+Hits
+to
+Break Armour
+based on a portion of
+Physical damage
+dealt. On
+Fully Breaking Armour
+with Supported Skills, you have a chance to gain an
+Endurance Charge
+.
+Herald of Chayula
+Armour Break III
+Supports Skills that
+Hit
+, causing those
+Hits
+to
+Break Armour
+based on a portion of
+Physical damage
+dealt. On
+Fully Breaking Armour
+with Supported Skills, you have a chance to gain an
+Endurance Charge
+.
+Herald of Chayula
+Elemental Armament I
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage.
+Herald of Chayula
+Elemental Armament II
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage.
+Herald of Chayula
+Elemental Confluence
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more
+Elemental
+damage and to deal more damage for each
+Elemental Ailment
+on targets they
+Hit
+. Supported Skills cannot themselves inflict
+Elemental Ailments
+.
+Herald of Chayula
+Heft
+Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum
+Physical
+damage of their
+Hits
+.
+Herald of Chayula
+Rusted Spikes
+Supports Skills which deal damage with
+Hits
+. When Supported Skills
+Pin
+a target, they also
+Aggravate
+Bleeding
+on that target.
+Herald of Chayula
+Defy II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+you use yourself that
+Hit
+.
+Hit
+damage from Supported Skills is
+Lucky
+if you are
+Surrounded
+.
+Dreamer's Wrath
+Thornskin I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Herald of Chayula
+Thornskin II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Thorns
+damage while the Supported Skill is active.
+Herald of Chayula
+Direstrike I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Herald of Chayula
+Direstrike II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal increased
+Attack
+damage while on
+Low Life
+while the Supported Skill is active.
+Herald of Chayula
+Cool Headed
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Ignite
+applied to you to last for a shorter duration while the Supported Skill is active.
+Herald of Chayula
+Incision
+Supports
+Attacks
+that
+Hit
+. Supported Skills inflict
+Incision
+on
+Hit
+, which causes targets to be increasingly more likely to be inflicted with
+Bleeding
+. All
+Incision
+is removed from a target on inflicting it with
+Bleeding
+.
+Herald of Chayula
+Enduring Impact I
+Tier: 1
+Supports any Skill that
+Hits
+, giving it a chance to grant an
+Endurance Charge
+when causing a
+Heavy Stun
+.
+Herald of Chayula
+Enduring Impact II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, giving it a chance to grant an
+Endurance Charge
+when causing a
+Heavy Stun
+.
+Herald of Chayula
+Xoph's Pyre
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Ignite
+.
+Herald of Chayula
+Uul-Netol's Embrace
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Break Armour
+.
+Herald of Chayula
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Herald of Chayula
+Dreamer's Wrath
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Herald of Chayula
+Dreamer's Wrath
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Herald of Chayula
+Dreamer's Wrath
+Amanamu's Tithe
+Supports any Skill that
+Hits
+, granting an Abyssal Monster Modifier when it
+Culls
+a target.
+Herald of Chayula
+Zerphi's Infamy
+Supports
+Attacks
+and
+Warcries
+you use yourself. Supported Skills gain a
+Glory
+requirement, and build
+Glory
+when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Dreamer's Wrath
+Open Wound
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing targets to take increased
+Physical
+damage from all sources while inflicted with
+Bleeding
+from those skills.
+Herald of Chayula
+Open Wound II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, increasing the duration of
+Bleeding
+they inflict and making targets take increased
+Physical
+damage from all sources for as long as that
+Bleeding
+lasts.
+Herald of Chayula
+Sevira's Devotion
+Supports
+Attacks
+that
+Hit
+, triggering Blood Nova from the struck enemy.
+Herald of Chayula
+Breaking Pin
+Tier: 1
+Supports any Skill that
+Hits
+, causing targets
+Pinned
+by Supported Skills to also have their
+Armour Broken
+when
+Hit
+.
+Herald of Chayula
+Inner Rage
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+, causing them to grant
+Rage
+when
+Consuming
+Darkness
+.
+Herald of Chayula
+Dreamer's Wrath
+Rapid Attacks I
+Tier: 1
+Supports
+Attacks
+, causing them to
+Attack
+faster.
+Dreamer's Wrath
+Rapid Attacks II
+Tier: 4 (Item Level 45)
+Supports
+Attacks
+, causing them to
+Attack
+faster.
+Dreamer's Wrath
+Heightened Accuracy I
+Tier: 1
+Supports
+Attacks
+that
+Hit
+, causing them to gain
+Accuracy
+.
+Herald of Chayula
+Heightened Accuracy II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to gain
+Accuracy
+, and never miss against targets on full Life.
+Herald of Chayula
+Lightning Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Lightning
+damage but deal less
+Cold
+and
+Fire
+damage.
+Herald of Chayula
+Surprise Attack
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to
+Blind
+on
+Hit
+against targets on full life.
+Herald of Chayula
+Blinding Potency
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing
+Blind
+it inflicts to have increased effect.
+Herald of Chayula
+Shock
+Tier: 1
+Supports any Skill that
+Hits
+, making it more likely to
+Shock
+.
+Herald of Chayula
+Poison I
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets.
+Herald of Chayula
+Poison II
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets.
+Herald of Chayula
+Poison III
+Supports any Skill that
+Hits
+, giving it a chance to
+Poison
+targets and causing it to inflict more powerful
+Poisons
+against
+Bleeding
+targets.
+Herald of Chayula
+Maim
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Maim
+targets.
+Herald of Chayula
+Lasting Shock
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+or inflicts
+Shock
+, causing its
+Shocks
+to be inflicted less often but last longer.
+Herald of Chayula
+Close Combat I
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage to targets based on how close they are to you.
+Herald of Chayula
+Close Combat II
+Tier: 5 (Item Level 55)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage to targets based on how close they are to you.
+Herald of Chayula
+Overamplification
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, making its
+Shocks
+more effective but reflecting them back to you as well.
+Herald of Chayula
+Neural Overload
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+. Nearby targets are marked when they are
+Primed for Electrocution
+, and hitting a marked target with a Supported Skill will
+Electrocute
+them.
+Herald of Chayula
+Corrosion
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Poison
+it applies to also
+Break
+target
+Armour
+. Cannot Support Skills that
+Consume
+Fully Broken
+Armour
+.
+Herald of Chayula
+Bursting Plague
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing enemies it
+Poisons
+to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by
+Minions
+.
+Herald of Chayula
+Electrocute
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing its
+Lightning
+damage to
+Electrocute
+targets.
+Herald of Chayula
+Eonyr's Thunder
+Supports any Skill that
+Hits
+, causing its
+Lightning
+damage to
+Electrocute
+targets but preventing it from inflicting
+Shock
+. Targets slain while
+Electrocuted
+by Supported Skills explode, dealing a percentage of their maximum Life as
+Lightning
+damage.
+Herald of Chayula
+Deadly Herald
+Tier: 3 (Item Level 33)
+Supports
+Herald
+Skills, causing them to deal more damage.
+Herald of Chayula
+Lockdown
+Supports any Skill that
+Hits
+, causing any
+Pin
+buildup it inflicts to be stronger the closer the target is to you.
+Herald of Chayula
+Mobility
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Dreamer's Wrath
+Pin
+Tier: 1
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+.
+Herald of Chayula
+Pin II
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+, as well as granting
+Critical Hit Chance
+against
+Immobilised
+targets.
+Herald of Chayula
+Pin III
+Supports any Skill that
+Hits
+, allowing its
+Physical
+damage to
+Pin
+targets but making it unable to
+Stun
+.
+Pin
+buildup caused by Supported Skill is lessened, but
+Pin
+duration is significantly longer.
+Herald of Chayula
+Bounty
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing enemies it kills to grant
+Flask
+and
+Charm
+charges.
+Herald of Chayula
+Bounty II
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more
+Flask
+and
+Charm
+charges.
+Herald of Chayula
+Mana Bounty
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more Mana Flask charges.
+Herald of Chayula
+Life Bounty
+Supports any Skill that
+Hits
+, causing enemies it kills to grant more Life Flask charges.
+Herald of Chayula
+Life Drain
+Tier: 1
+Supports any Skill that
+Hits
+, causing you to recover Life when it
+Culls
+a target.
+Herald of Chayula
+Soul Drain
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing you to recover Mana when it
+Culls
+a target.
+Herald of Chayula
+Escalating Poison
+Tier: 1
+Supports any Skill that
+Hits
+, allowing it to inflict an extra
+Poison
+on targets but shortening the duration of those
+Poisons
+.
+Herald of Chayula
+Lightning Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Shock
+.
+Herald of Chayula
+Deadly Poison I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Poison
+.
+Herald of Chayula
+Deadly Poison II
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to deal less damage but inflict more potent
+Poison
+.
+Herald of Chayula
+Swift Affliction I
+Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Herald of Chayula
+Swift Affliction II
+Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Herald of Chayula
+Acute Affliction
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non-
+Ailment
+damage over time.
+Herald of Chayula
+Slow Potency
+Tier: 1
+Supports any Skill, causing
+Slows
+it inflicts to be more powerful.
+Herald of Chayula
+Dreamer's Wrath
+Precision I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Herald of Chayula
+Precision II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased
+Accuracy
+while the Skill is active.
+Herald of Chayula
+Culling Strike I
+Tier: 4 (Item Level 45)
+Supports
+Attack
+Skills that
+Hit
+, causing them to
+Cull
+Rare and Unique
+targets on
+Hit
+.
+Herald of Chayula
+Culling Strike II
+Tier: 5 (Item Level 55)
+Supports
+Attack
+Skills that
+Hit
+, causing them to
+Cull
+Rare and Unique
+targets on
+Hit
+, and increasing the threshold at which they will
+Cull
+targets.
+Herald of Chayula
+Longshot I
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage from farther away.
+Herald of Chayula
+Longshot II
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to deal more damage from farther away.
+Herald of Chayula
+Break Posture
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Daze
+targets when they fully
+Break Armour
+.
+Herald of Chayula
+Cadence
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+you use yourself. Supported Skills gain more
+Attack
+speed each time you use them, but will become unusable if used too frequently in a short time frame.
+Sustained
+Skills will instead gain
+Attack
+speed periodically while being used.
+Dreamer's Wrath
+Malady
+Supports Skills which
+Hit
+, causing base chance to inflict
+Bleeding
+with Supported Skills to instead apply to base chance to
+Poison
+and vice versa.
+Herald of Chayula
+Overreach
+Supports
+Attacks
+which deal damage in an area. Supported Skills have significantly increased area of effect, but are less
+Accurate
+against nearby targets.
+Herald of Chayula
+Blindside
+Supports any Skill that
+Hits
+. Supported Skills are more likely to
+Critically Hit
+Blinded
+targets, and deal more damage with
+Critical Hits
+against
+Blinded
+targets, but cannot themselves inflict
+Blind
+.
+Herald of Chayula
+Hit and Run
+Tier: 4 (Item Level 45)
+Supports
+Attack
+Skills you use yourself. Supported Skills can only be used after you have moved a certain distance, but have massively increased
+Skill Speed
+. Cannot Support Skills which have a Cooldown or an existing
+Usage Condition
+.
+Dreamer's Wrath
+Warm Blooded
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Freeze
+applied to you to last for a shorter duration while the Supported Skill is active.
+Herald of Chayula
+Impale
+Tier: 4 (Item Level 45)
+Supports
+Attacks
+that
+Hit
+, causing them to
+Impale
+on
+Hit
+, but be unable to extract
+Impales
+.
+Herald of Chayula
+Deliberation
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Dreamer's Wrath
+Admixture
+Supports any Skill that
+Hits
+.
+Bleeding
+inflicted by those
+Hits
+is more effective against
+Poisoned
+targets, and
+Poison
+is more effective against
+Bleeding
+targets.
+Herald of Chayula
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or
+Trigger
+yourself, causing it to deal more Damage if you have a
+Charge
+but prevents it from consuming
+Charges
+. Cannot Support Skills which require
+Charges
+to be used.
+Dreamer's Wrath
+Frozen Spite
+Tier: 2 (Item Level 16)
+Supports Skills that
+Hit
+, causing
+Killing Blows
+on
+Frozen
+targets to
+Trigger
+Ice Fragments
+. Cannot Support Skills used by
+Minions
+or
+Totems
+.
+Herald of Chayula
+Tul's Stillness
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Freeze Buildup
+.
+Herald of Chayula
+Rakiata's Flow
+Supports Skills that
+Hit
+, causing those
+Hits
+to treat target
+Elemental Resistances
+as inverted.
+Herald of Chayula
+Rigwald's Ferocity
+Supports
+Attacks
+, granting them
+Attack
+speed at the cost of damage or damage at the cost of
+Attack
+speed depending on the
+Weapon Set
+they are used in. Cannot Support Skills used by
+Minions
+.
+Dreamer's Wrath
+Tacati's Ire
+Supports Skills which
+Hit
+.
+Poison
+inflicted with Supported Skills deals damage faster the higher your
+Rage
+.
+Herald of Chayula
+Arakaali's Lust
+Supports any Skill that
+Hits
+, causing it to deal more damage the more
+Poisons
+are on the target.
+Herald of Chayula
+Amplification
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, making its
+Shocks
+more effective.
+Herald of Chayula
+Sitting Duck
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing targets
+Pinned
+by Supported Skills to also take increased
+Physical
+damage while
+Pinned
+.
+Herald of Chayula
+Excision
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+that
+Hit
+, causing them to remove an additional
+Impale
+on
+Hit
+.
+Herald of Chayula
+Cold Attunement
+Tier: 1
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Cold
+damage but deal less
+Fire
+and
+Lightning
+damage.
+Herald of Chayula
+Magnified Area I
+Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Herald of Chayula
+Magnified Area II
+Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Herald of Chayula
+Supercritical
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more damage with
+Critical Hits
+but have less
+Critical Hit
+chance.
+Herald of Chayula
+Mana Leech
+Tier: 2 (Item Level 16)
+Supports
+Attacks
+that
+Hit
+, causing their
+Physical
+damage to
+Leech
+Mana.
+Herald of Chayula
+Oisín's Oath
+Supports any Skill that
+Hits
+, causing it to
+Leech Mana
+based on
+Elemental
+damage instead of
+Physical
+damage.
+Herald of Chayula
+Chaos Attunement
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Gain
+Chaos
+damage but cost more Mana.
+Herald of Chayula
+Concentrated Area
+Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Herald of Chayula
+Freeze
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, making it more effective at
+Freezing
+targets.
+Herald of Chayula
+Elemental Focus
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more
+Elemental damage
+but be unable to inflict
+Elemental Ailments
+.
+Herald of Chayula
+Wildfire
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+,
+Spreading
+Ignites
+it inflicts to nearby targets after a delay.
+Herald of Chayula
+Withering Touch
+Tier: 1
+Supports any Skill that
+Hits
+, giving it a chance to
+Wither
+targets on
+Hit
+.
+Herald of Chayula
+Frost Nexus
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing it to create patches of
+Chilled Ground
+around
+Frozen
+targets.
+Herald of Chayula
+Shock Siphon
+Supports any Skill that
+Hits
+, causing you to recover
+Energy Shield
+when it kills a
+Shocked
+target.
+Herald of Chayula
+Shock Conduction I
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, giving it a chance to also
+Shock
+nearby targets when you
+Shock
+a target.
+Herald of Chayula
+Shock Conduction II
+Supports any Skill that
+Hits
+, giving it a chance to also
+Shock
+nearby targets when you
+Shock
+a target. Always
+Shocks
+targets which are
+Drenched
+.
+Herald of Chayula
+Deep Freeze
+Tier: 1
+Supports any Skill that
+Hits
+, causing
+Freeze
+it inflicts to last longer.
+Herald of Chayula
+Pinpoint Critical
+Supports any Skill that
+Hits
+, causing it to
+Critically Hit
+more often but deal less damage with
+Critical Hits
+.
+Herald of Chayula
+Frostfire
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to
+Consume
+Freeze
+completely on
+Igniting
+a
+Frozen
+target to boost the effect of the
+Ignite
+. Cannot Support Skills that
+Consume
+Freeze
+or
+Ignite
+.
+Herald of Chayula
+Stormfire
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+. Targets
+Shocked
+by Supported Skills take additional
+Lightning
+damage when taking
+Fire
+damage from
+Ignite
+.
+Herald of Chayula
+Biting Frost I
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing it to deal more damage to
+Frozen
+targets but consume their
+Freeze
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Herald of Chayula
+Biting Frost II
+Tier: 5 (Item Level 55)
+Supports any Skill that
+Hits
+, causing it to deal more damage to
+Frozen
+targets but consume their
+Freeze
+, leaving them
+Chilled
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Herald of Chayula
+Fiery Death
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing targets it
+Ignites
+to have a chance to explode on death.
+Herald of Chayula
+Find Weakness
+Tier: 1
+Supports any Skill that
+Hits
+, causing them to apply
+Critical Weakness
+to targets on full life.
+Herald of Chayula
+Cold Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that
+Hits
+, causing it to inflict
+Exposure
+when it inflicts
+Freeze
+.
+Herald of Chayula
+Chaos Mastery
+Tier: 5 (Item Level 55)
+Supports
+Chaos
+Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Herald of Chayula
+Dreamer's Wrath
+Clarity I
+Tier: 1
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Herald of Chayula
+Clarity II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to gain increased Mana Regeneration while the Skill is active.
+Herald of Chayula
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict
+Exposure
+on targets, increasing the effect of that
+Exposure
+.
+Herald of Chayula
+Dreamer's Wrath
+Rising Tempest
+Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising
+Elemental damage
+dealt for each
+Elemental Type
+of Skills used in the past 8 seconds. Cannot Support Skills used by
+Minions
+.
+Herald of Chayula
+Bone Shrapnel
+Tier: 2 (Item Level 16)
+Herald of Chayula
+Derange
+Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an
+Energy Shield
+cost equal to their Mana cost, while also dealing more non-
+Ailment
+damage over time.
+Dreamer's Wrath
+Profanity
+Tier: 1
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
+Dreamer's Wrath
+Pervasive Profanity
+Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a
+Corpse
+on use, dealing more
+Chaos
+damage if they do.
+Dreamer's Wrath
+Embitter
+Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with
+Hits
+, causing all sources of damage
+Gained
+to instead be treated as damage
+Gained
+as extra
+Cold
+for Supported Skills.
+Herald of Chayula
+Mysticism I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Herald of Chayula
+Mysticism II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, causing you to deal more
+Spell
+damage while on full
+Energy Shield
+while the Supported Skill is active.
+Herald of Chayula
+Upwelling I
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Herald of Chayula
+Upwelling II
+Supports
+Persistent
+Buff
+Skills, causing your
+Minions
+to deal increased damage while you are not on full Mana while the Supported Skill is active.
+Herald of Chayula
+Strong Hearted
+Tier: 3 (Item Level 33)
+Supports
+Persistent
+Buff
+Skills, causing
+Shock
+applied to you to last for a shorter duration while the Supported Skill is active.
+Herald of Chayula
+Catharsis
+Disabled, does nothing.
+Dreamer's Wrath
+Static Shocks
+Tier: 3 (Item Level 33)
+Supports Skills which
+Hit
+.
+Shocking
+or
+Electrocuting
+a target with
+Hits
+from Supported Skills
+Triggers
+Static Shocks, causing that target to become a source of
+Lightning
+damage sending pulses towards nearby targets.
+Herald of Chayula
+Grounding Rod
+Tier: 3 (Item Level 33)
+Supports
+Attacks
+which
+Hit
+, applying the Grounding Rod
+Debuff
+to enemies you
+Electrocute
+with Supported Skills.
+Hitting
+an enemy afflicted by Grounding Rod with a
+Chaining
+Lightning
+beam
+Triggers
+Lightning Burst. Grounding Rod is removed when the enemy is no longer
+Electrocuted
+.
+Herald of Chayula
+Dreamer's Wrath
+Living Lightning I
+Tier: 2 (Item Level 16)
+Supports Skills which
+Hit
+. When those skills deal
+Lightning
+damage with
+Hits
+they will
+Trigger
+Living Lightning to summon bolts of living electricity that use the
+Matching
+Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by
+Minions
+.
+Herald of Chayula
+Living Lightning II
+Tier: 4 (Item Level 45)
+Supports Skills which
+Hit
+. When those skills deal
+Lightning
+damage with
+Hits
+they will
+Trigger
+Living Lightning to summon bolts of living electricity that use the
+Matching
+Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by
+Minions
+.
+Herald of Chayula
+Electromagnetism
+Tier: 3 (Item Level 33)
+Supports Skills that
+Hit
+. When Supported Skills
+Hit
+a target that is near
+Shocked
+or
+Electrocuted
+targets, trigger Shocking Rift, sucking in nearby targets,
+Hindering
+them, and dealing
+Lightning
+damage at an interval.
+Herald of Chayula
+Esh's Radiance
+Supports Skills that
+Hit
+, granting extra
+Chaos
+damage and causing
+Chaos
+damage to
+Contribute
+to
+Shock
+.
+Herald of Chayula
+Atziri's Communion
+Supports
+Persistent
+Skills, making them
+Reserve
+Life instead of
+Spirit
+. Cannot Support Skills which create
+Minions
+.
+Herald of Chayula
+Varashta's Blessing
+Supports any Skill that can deal damage, causing it to deal more damage for each different
+Command
+Skill you have used in the past few seconds. Cannot Support Skills used by
+Minions
+.
+Herald of Chayula
+Coursing Current
+Tier: 1
+Supports Skills which
+Hit
+.
+Shocking
+or
+Electrocuting
+a target with Supported Skills
+Triggers
+Coursing Current, which sends
+Chaining
+Lightning
+Projectiles
+to nearby
+Drenched
+targets.
+Herald of Chayula
+Brittle Armour
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+.
+Freezing
+a target with Supported Skills causes
+Physical
+damage against them to
+Break Armour
+.
+Fully Breaking Armour
+with Supported Skills also increases
+Cold
+damage taken from
+Hits
+.
+Herald of Chayula
+Practical Magic
+Tier: 3 (Item Level 33)
+Supports Skills which
+Hit
+.
+Heavy Stunning
+a target with Supported Skills causes you to deal more
+Spell
+damage for a duration.
+Herald of Chayula
+Practical Magic II
+Supports Skills which
+Hit
+.
+Heavy Stunning
+a target with Supported Skills causes you to deal more
+Spell
+damage for a duration.
+Herald of Chayula
+Elemental Penetration
+Supports any Skill that
+Hits
+, making those
+Hits
+Penetrate
+target
+Elemental
+resistances.
+Herald of Chayula
+Atmospheric Mana
+Tier: 5 (Item Level 55)
+Supports
+Persistent
+Buff
+Skills, causing reaching
+Low Mana
+to cause insufficient Mana to not prevent your
+Spell
+casts or
+Triggers
+for a short duration.
+Herald of Chayula
+Pinned
+Tier: 2 (Item Level 16)
+Supports any Skill that
+Hits
+, causing any
+Pin
+it inflicts to last longer.
+Herald of Chayula
+Reprieve
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly
+Slowed
+on Skill use.
+Dreamer's Wrath
+Puppet Master I
+Tier: 2 (Item Level 16)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Herald of Chayula
+Puppet Master II
+Tier: 4 (Item Level 45)
+Supports
+Persistent
+Buff
+Skills, granting you a chance to gain a
+Puppet Master
+stack when one of your
+Minions
+is
+Revived
+while the Supported Skill is active.
+Herald of Chayula
+Prolonged Electrocution
+Tier: 3 (Item Level 33)
+Supports any Skill that
+Hits
+, causing
+Electrocution
+it inflicts to last longer and apply
+Jolt
+stacks on targets, increasing the
+Lightning Damage
+they take.
+Herald of Chayula
+Sevira's Malice
+Supports any Skill that
+Hits
+, causing it to
+Consume
+Freeze
+on the target to inflict
+Corrupted Blood
+. Cannot Support Skills that already
+Consume
+Freeze
+.
+Herald of Chayula
+Darktongue's Reproach
+Herald of Chayula
+Her Declaration
+Supports
+Persistent
+Buff
+Skills, causing targets that enter your
+Presence
+to become
+Intimidated
+while the Skill is active.
+Herald of Chayula
+Seraph's Heart
+Supports
+Persistent
+Buff
+Skills, providing a chance for targets to calculate their
+Hits
+as though your
+Resistances
+were 90% while the Skill is active.
+Herald of Chayula
+Arbiter's Reach
+Supports
+Persistent
+Buff
+Skills, causing you periodically grant
+Guard
+to allies in your
+Presence
+while the Skill is active.
+Herald of Chayula
+Vorana's Siege
+Supports Skills which
+Hit
+targets and have an area of effect, increasing the affected area and causing it to
+Hit
+Isolated
+targets harder.
+Herald of Chayula
+Mórrigan's Insight
+Supports any Skill that
+Hits
+, causing it to deal more damage and trigger Nature's Exchange when consuming
+Freeze
+on targets. Cannot Support Skills that already
+Consume
+Freeze
+.
+Herald of Chayula
+Concussive Runes
+Supports
+Attacks
+that
+Hit
+, causing a Runic Shockwave to erupt under targets they
+Heavy Stun
+. The Shockwave costs
+Runic Ward
+, and will not
+Trigger
+if you do not have enough
+Runic Ward
+.
+Herald of Chayula
+Runic Infusion
+Supports
+Attacks
+you use or
+Trigger
+yourself, causing them to cost
+Runic Ward
+to use but deal additional
+Physical
+damage based on their
+Runic Ward
+cost. Cannot Support
+Channelling
+Skills,
+Sustained
+Skills, or Skills without a cost.
+Dreamer's Wrath
+Runic Extraction
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a
+Verisium Infusion
+Remnant
+.
+Herald of Chayula
+Scouring Flame
+Supports any Skill that
+Hits
+, causing inflicted
+Ignites
+to deal more damage but the Skill to gain a
+Runic Ward
+cost.
+Herald of Chayula
+Healing Runes
+Supports
+Persistent
+Buff
+Skills, causing you to lose
+Runic Ward
+and heal nearby allies based on the
+Ward
+lost. Healing done is split between allies who are not on full Life.
+Herald of Chayula
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.

@@ -1,68 +1,182 @@
-Cradle_of_Blood - PoE2DB, Path of Exile Wiki us
+Cradle of Blood Anemic Flask - PoE2DB, Path of Exile Wiki us
 Update cookie preferences
-PoE2 DB
-Item
-Item
-Gem
-Skill Gems
-Support Gems
-Spirit Gems
-Lineage Supports
-Modifiers
-Modifiers
-Keywords
-Desecrated Modifiers
-Crafting
-Quest
-Quest
-Ascendancy Classes
-Passive Skill Tree
-Act
-Waystones
-Patreon
-PoE DB
-TW 繁體中文
-CN 简体中文
-US English
-KR 한국어
-RU Русский
-JP Japanese
-FR Français
-DE Deutsch
-TH ภาษาไทย
-PO Português
-ES Spanish
-TR Turkish
-Unique "> Cradle of Blood
 Cradle of Blood
+Cradle of Blood
+Anemic Flask
+Mana Flasks
+Recovers
+333
+Mana over
+3
+Second
+Consumes
+10
+of
+50
+Charges on use
+Currently has
+50
+Charges
+Requires:
+Level 60
+No Mana Recovery
+Gains
+(2
+—
+5)
+Charges when you use a skill per 1% of maximum Life in that Skill's Upfront Cost
+(200
+—
+400)
+% increased maximum Charges
+Requires no charge to use
+Consumes all charges when used to grant
+Bloodwell
+for
+(8
+—
+12)
+seconds
 Her skin crawled at the sound of its cries. Something stirred
 within the basin. She opened a vein, blood streaming
 into the hungry vial. In time, she too would be fed.
+Right click to drink. Can only hold charges while in belt. Refill at
+Wells
+or by killing monsters.
 Version history /1
 Version
 Changes
 1.0.0
-- New Unique item: Cradle of Blood .
+- New Unique item:
+Cradle of Blood
+.
 The Market
-The Market
+US The Market
+,
+TW The Market
+,
+CN The Market
+Limit
+「
+Sevira, Sovereign of Silas
+」Dropped by
+Acronym
+Recovery
+,
+Consume
+,
+Gain
+,
+Mana
+,
+Life
 Icon
 Art/2DItems/Flasks/Uniques/CradleOfBlood
 Release Version
 Conquerors of Wraeclast
+BaseType
+Anemic Flask
+No Mana Recovery
+Family
+FlaskRecoveryAmount
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+76 (Effective: 60)
+Stats
+unique local flask recovers no mana
+1
+—
+1
+Local
+Craft Tags
+flask
+resource
+Mana
+Gains
+(2
+—
+5)
+Charges when you use a skill per 1% of maximum Life in that Skill's Upfront Cost
+Family
+FlaskChargeGeneration
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+76 (Effective: 60)
+Stats
+unique local flask gain x charges for each % of maximum life spent on upfront skill costs
+2
+—
+5
+Local
+Craft Tags
+flask
+(200
+—
+400)
+% increased maximum Charges
+Family
+FlaskNumCharges
+Domains
+Flask (2)
+GenerationType
+Unique (3)
+Req. level
+76 (Effective: 60)
+Stats
+local max charges +%
+200
+—
+400
+Local
+Craft Tags
+flask
+Requires no charge to use
+Family
+FlaskChargeGeneration
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+76 (Effective: 60)
+Stats
+unique local flask uses no charges
+1
+—
+1
+Local
+Craft Tags
+flask
+Consumes all charges when used to grant
+Bloodwell
+for
+(8
+—
+12)
+seconds
+Family
+ItemGrantsBuff
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+76 (Effective: 60)
+Stats
+unique local flask consumes all charges on use to grant bloodwell for x seconds
+8
+—
+12
+Local
+Craft Tags
+flask
 Edit
-Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
-Sites
-poedb.tw
-tlidb.com
-poe2db.tw
-paldb.cc
-News
-GGG Tracker
-Concurrent Players
-About Site
-Privacy
-Disclaimers
-Patreon
-Community
-/u/chuanhsing
-Copyright © 2014-2026 PoE2DB.
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.

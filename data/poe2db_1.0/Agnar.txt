@@ -1,40 +1,5 @@
 Agnar Vampiric Longsword - PoE2DB, Path of Exile Wiki us
 Update cookie preferences
-PoE2
-DB
-Item
-Item
-Gem
-Skill Gems
-Support Gems
-Spirit Gems
-Lineage Supports
-Modifiers
-Modifiers
-Keywords
-Desecrated Modifiers
-Crafting
-Quest
-Quest
-Ascendancy Classes
-Passive Skill Tree
-Act
-Waystones
-Patreon
-PoE
-DB
-TW 繁體中文
-CN 简体中文
-US English
-KR 한국어
-RU Русский
-JP Japanese
-FR Français
-DE Deutsch
-TH ภาษาไทย
-PO Português
-ES Spanish
-TR Turkish
 Agnar
 Agnar
 Vampiric Longsword
@@ -264,9 +229,9 @@ Vaal Orb Corrupted Enchantment /12
 1
 1
 1
-(10
+(20
 —
-20)
+10)
 % reduced
 Attribute
 Requirements
@@ -274,9 +239,9 @@ Item Level
 Local
 Weight
 1
-(10
+(20
 —
-20)
+10)
 % reduced
 Attribute
 Requirements
@@ -608,15 +573,21 @@ Close
 12
 1
 Total
-Version history /1
+Version history /2
 Version
 Changes
+1.0.0C
+* Fixed a bug where the aftershocks from the Fangs of Agnar Skill (found on the Agnar Unique Sword) would use the player's current rotation to determine their own.
 1.0.0
 - New Unique item:
 Agnar
 .
 The Market
-The Market
+US The Market
+,
+TW The Market
+,
+CN The Market
 Acronym
 Hit
 ,
@@ -815,18 +786,3 @@ Edit
 Wikis Content is available under
 CC BY-NC-SA 3.0
 unless otherwise noted.
-Sites
-poedb.tw
-tlidb.com
-poe2db.tw
-paldb.cc
-News
-GGG Tracker
-Concurrent Players
-About Site
-Privacy
-Disclaimers
-Patreon
-Community
-/u/chuanhsing
-Copyright © 2014-2026 PoE2DB.

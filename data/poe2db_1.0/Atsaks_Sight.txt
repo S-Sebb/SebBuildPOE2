@@ -1,0 +1,417 @@
+Atsak's Sight Veiled Mask - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+Atsak's Sight
+Atsak's Sight
+Veiled Mask
+Helmets
+Quality
+:
++20%
+Evasion Rating
+:
+(180-225)
+Energy Shield
+:
+(64-81)
+Requires:
+Level 28
+,
+23 Dex
+,
+23 Int
+(100
+—
+150)
+% increased
+Evasion
+and
+Energy Shield
+(30
+—
+40)
+% increased
+Critical Hit
+Chance
++(10
+—
+20)
+to
+Dexterity
++(10
+—
+20)
+to
+Intelligence
+Ambushing
+Hits
+inflict
+Poison
+Remaining unseen, the Dishonoured Assassin struck
+only in the depths of the harshest sandstorms.
+Unique Runeforging /1
+Runemastered Veiled Mask
+Evasion Rating
+:
+78
+Energy Shield
+:
+26
+Runic Ward
+:
+57
+Requires:
+Level 40
+,
+32 Dex
+,
+32 Int
+Runeforging:
+Verisium
+180
+,
+Medved's Crest of the Circle
+1
+Vaal Orb Corrupted Enchantment /9
+1
+1
+1
+Evasion
+Energy Shield
+(15
+—
+25)
+% increased
+Evasion
+and
+Energy Shield
+Item Level
+Local
+Weight
+1
+(15
+—
+25)
+% increased
+Evasion
+and
+Energy Shield
+Evasion
+Energy Shield
+1
+Close
+1
+1
+1
+(20
+—
+10)
+% reduced
+Attribute
+Requirements
+Item Level
+Local
+Weight
+1
+(20
+—
+10)
+% reduced
+Attribute
+Requirements
+1
+Close
+1
+1
+1
+Elemental
+Cold
+Resistance
++(1
+—
+3)
+% to
+Maximum Cold Resistance
+Item Level
+Global
+Weight
+1
++(1
+—
+3)
+% to
+Maximum Cold Resistance
+Elemental
+Cold
+Resistance
+1
+Close
+1
+1
+1
++(20
+—
+30)
+to
+Spirit
+Item Level
+Global
+Weight
+1
++(20
+—
+30)
+to
+Spirit
+1
+Close
+1
+1
+1
++1
+to Maximum
+Power Charges
+Item Level
+Global
+Weight
+1
++1
+to Maximum
+Power Charges
+1
+Close
+1
+1
+1
+Attack
++(50
+—
+100)
+to
+Accuracy
+Rating
+Item Level
+Global
+Weight
+1
++(50
+—
+100)
+to
+Accuracy
+Rating
+Attack
+1
+Close
+1
+1
+1
+Life
+(15
+—
+25)
+% increased Life Regeneration rate
+Item Level
+Global
+Weight
+1
+(15
+—
+25)
+% increased Life Regeneration rate
+Life
+1
+Close
+1
+1
+1
+Mana
+(20
+—
+30)
+% increased Mana Regeneration Rate
+Item Level
+Global
+Weight
+1
+(20
+—
+30)
+% increased Mana Regeneration Rate
+Mana
+1
+Close
+1
+1
+1
+Minion
+Gem
++1
+to Level of all
+Minion
+Skills
+Item Level
+Global
+Weight
+1
++1
+to Level of all
+Minion
+Skills
+Minion
+Gem
+1
+Close
+9
+1
+Total
+Version history /5
+Version
+Changes
+1.0.0C
+* The
+Atsak's Sight
+Unique Helmet now grants "Ambushing Hits inflict Poison" instead of "Critical Hits Poison the enemy".
+1.0.0B
+* Fixed a bug where the Atsak's Sight Unique Helmet granted an unintentional Skill. The Critical Hits Poison the enemy modifier on the Unique will be changed to Ambushing Hits Poison the enemy in a future patch.
+0.5.0
+* Fixed a bug where the Poison on Critical Hit modifier on the Atsak's Sight Unique Helmet did not apply to critical hits with Thorns damage.
+0.2.0
+- Fixed a bug where the Atsak's Sight Unique Helmet did not cause critical hits with spells to inflict poison.
+0.1.1
+* The
+Atsak's Sight
+Unique Helmet now provides 30-40% increased Critical Hit chance (previously 20-40%), and 100-150% increased Evasion and Energy Shield.
+The Market
+US The Market
+,
+TW The Market
+,
+CN The Market
+Acronym
+Hit
+,
+Evasion
+,
+Poison
+,
+Hits
+,
+Energy
+Icon
+Art/2DItems/Armours/Helmets/Uniques/BalefulTemperance
+Release Version
+Version 0.1.0
+BaseType
+Veiled Mask
+Family
+DummyStatDisplayNothing
+Domains
+Item (1)
+GenerationType
+Unique (3)
++(10
+—
+20)
+to
+Dexterity
+Family
+Dexterity
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+additional dexterity
+10
+—
+20
+Global
+Craft Tags
+Attribute
++(10
+—
+20)
+to
+Intelligence
+Family
+Intelligence
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+additional intelligence
+10
+—
+20
+Global
+Craft Tags
+Attribute
+(30
+—
+40)
+% increased
+Critical Hit
+Chance
+Family
+CriticalStrikeChanceIncrease
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+critical strike chance +%
+30
+—
+40
+Global
+Craft Tags
+Critical
+Ambushing
+Hits
+inflict
+Poison
+Family
+PoisonChanceIncrease
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+poison on ambushing hit
+1
+—
+1
+Global
+— Unscalable Value
+Craft Tags
+poison
+Chaos
+Ailment
+(100
+—
+150)
+% increased
+Evasion
+and
+Energy Shield
+Family
+DefencesPercent
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local evasion and energy shield +%
+100
+—
+150
+Local
+Craft Tags
+defences
+Evasion
+Energy Shield
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.

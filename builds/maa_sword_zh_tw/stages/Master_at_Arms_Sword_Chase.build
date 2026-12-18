@@ -78,13 +78,6 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "fire38",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "templar_druid_notable1",
       "level_interval": [
         1,
@@ -502,12 +495,26 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
+      "id": "duelist93",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes15",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "duelist74",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "life_regeneration12",
@@ -898,13 +905,6 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "fire10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "passive_keystone_blood_magic",
       "level_interval": [
         1,
@@ -1038,14 +1038,14 @@
       ]
     },
     {
-      "id": "fire16",
+      "id": "duelist_mercenary_notable1",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "duelist_mercenary_notable1",
+      "id": "duelist77",
       "level_interval": [
         1,
         100

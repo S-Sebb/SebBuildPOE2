@@ -1,0 +1,187 @@
+Source URL: https://poe2db.tw/us/Version_1.0.0C
+Fetched: 2026-12-18T02:55:00Z
+
+1.0.0c Patch Notes
+Conquerors of Wraeclast Changes
+Halved the Gold cost for recruiting and upgrading Troops in Endgame.
+Added a cache at the end of every Endgame Conquerors Mission that rewards a good chunk of Gold exclusively to the Map Owner to make up for units lost during the battle.
+Added "Veteran" and "Elite" troops that can be found at Recruitment Outposts on the Atlas. Veteran Units have 50% more Army Power, and Elites have 100% more.
+Conquerors of Wraeclast Reforging currencies have been renamed to distinguish the difference in behaviours in Reforging currencies between Acts 2 and 3:
+Crimson Copper has been renamed to Sanguar Resin.
+Crimson Leather has been renamed to Sanguar Thread.
+Crimson Silver has been renamed to Sanguar Oil.
+These have also received updated art.
+Supplies are now revealed alongside other content in an Endgame Map when the boss is defeated and checkpoints are found.
+Supplies chests now grant the full amount of supplies to all players up to the end of Act 5. Previously players who were not the owner of the area only received half of the supplies. Other areas still have this penalty.
+Commanders can now get Verisium Alloys from completing Maps while using Expedition Tablets.
+Conquerors Missions that require a Siege Weapon to attack now display this on their popups.
+Added info alerts to the Commanders UI to indicate when you are out of Troops.
+Adjusted the layout of buildings in Ezomyte's Last Bastion. This is just a display change.
+The Blood Marked Modifier that granted Physical Attack Damage Leeched as Life on Opening Blow now has a value of 30%, instead of 1%. Existing items can be updated to the new values with a Divine Orb.
+Fixed a bug where Sevira, Sovereign of Silas did not grant credit for The Reaper challenge when killed.
+Speaking to Doryani in your Hideout will grant you the challenge of defeating Sevira for The Reaper Challenge, if you have previously defeated her. Alternatively you can use the chat-command /recheck_achievements to do so also.
+Fixed a bug with party play in the Sevira, Sovereign of Silas boss fight where the Blood Ocean visuals could remain active.
+Fixed a bug with party play in the Sevira, Sovereign of Silas boss fight where only one player at a time could progress to the next phase.
+Fixed bug where Sevira, Sovereign of Silas' Reliquary chest in The Sanguar Sanctuary would be deleted on respawn after death.
+Fixed an issue where some Conquerors Boss arenas would prevent party members from joining after the boss was started.
+Fixed a bug where Ayon, Gemling Commander, would not drop her key when shattered.
+Fixed a bug where the Outlaw Convoy was unable to be completed.
+Fixed a bug where attempting to use the Mission and Recruitment UI while Varric is talking would instead skip dialogue.
+Fixed a bug where you could receive Conquerors notifications at the wrong time when playing in a party.
+New Endgame Maps
+There were some significant problems with some new endgame maps, so they were removed temporarily by making the map device take you to an existing map instead. We are now enabling the following maps, all of which contain Endgame versions of bosses from Act 5:
+Cabaret
+Cloister
+Colony
+Domicile
+Ghetto
+Mausoleum
+Mezzanine
+Plaza
+Septic
+Wharf
+The following new Hideouts have also been enabled and can be found randomly on the Atlas:
+Estate Hideout
+Farmlands Hideout
+Prison Hideout
+Other Map areas not mentioned above have been updated to currently available areas.
+The rest of the new Act 5 and 6 Monsters can now be found in Endgame Maps.
+General Changes and Improvements
+Reenabled the ability to log into multiple accounts for couch co-op on PlayStation.
+The second and third phases of the final Act 6 Boss fight have been rebalanced to in general be more challenging. This is also alongside recent hotfixes that fixed a drastic desync issue that was causing the boss in phase three to kill you with 'invisible damage' and we also addressed one of his main skills having no cooldown. There are many other improvements here to the quality and telegraphing of the fight that should overall make it feel more fair, even if more challenging.
+Reduced the target tracking from Lumerius' triple pulse slam in the second phase of the fight. This is also alongside recent hotfixes that adjusted the targeting of the Cannon Fire and Beam Barrages to not persistently target exactly where you're standing and a number of damage reductions to various skills notably in the second phase of the fight.
+Unstable Breaches can now spawn alongside Breach Hives in the same map.
+The Vulnerability Curse used by the Serpent Shaman monster has had the values adjusted to be more appropriate when applied to players. At Monster level 80 the Curse now applies -9,300 Total Armour instead of -42,000 Total Armour to players.
+The Assassin's Bloodstalker Skill will no longer choose very distant enemies as prey, unless there are no closer enemies.
+Living Bomb, The Master's Reach Untether Skill, and Disciple of Varashta's Ruzhan's Brand Command Skill can all now be supported by Spell Cascade.
+Fire spells cast by your Demon Magus can now create spirits from Raging Spirits and Spirits of Solerai.
+The Atsak's Sight Unique Helmet now grants "Ambushing Hits inflict Poison" instead of "Critical Hits Poison the enemy".
+The Igniferis Unique Amulet now has Recover 4 Life for every 0.5 Life Recovery per second from Regeneration every 4 seconds, after it was temporarily set to 1 Life for every 0.2 Life Recovery per second from Regeneration every 4 seconds in 1.0.0 Hotfix 5. This change affects existing items.
+Quality on the Warmth Skill granted by the Igniferis Unique Amulet now grants Aura grants 0-10% increased speed of Recoup Effects (previously +0-0.03 Life Regeneration).
+Quality on Explosive Shots is now 0-20% more Reload Speed, previously 0-30% more Ignite Magnitude.
+Quality on the Perfect Draw Skill, granted by the Makoto Unique Sword, is now 0-20% Increased Cooldown Recovery Rate (previously had nothing).
+Blazing Vortex, Tornado Shot and Tempest of the Snowy Peaks Tornados now have Returning Projectiles cannot be copied, following the change made in 1.0.0b.
+Infusion Remnants that can be collected from any distance (such as those generated by Living Bomb, Orb of Storms, and Frost Bomb) now disappear if you move very far away from them.
+Whispers of the Damned can now empower all attacks, including triggered attacks.
+Attacks that do not deal damage will no longer be empowered by Warcries.
+The Desert Adept Notable Atlas Passive Skill no longer provides Rare Monsters in Desert Areas have doubled Effectiveness, or 20% increased Toughness of Monsters in Desert Areas. It now provides Rare Monster Packs in Desert Areas have a 15% increased chance to have an Additional Rare Monster, and Rare Monsters in Desert Areas have a 20% increased chance of Monster Modifiers.
+The Conduits of the Stormy Seas created by having the Deadly Current Passive allocated are now created more closely together, to avoid missing your intended target.
+Doryani's cutscene after killing the Arbiter of Ash can be repeated after subsequent kills, in the case of players missing this Atlas node's completion.
+Slightly reduced the size of The Vermin Lord's corpse to prevent it trapping you in The Cisterns in Rare situations. He's still a behemoth, don't worry.
+Reshaping a Skill Gem with added Support Gem Sockets now warns you that its Socket count will be reduced to 2.
+Updated the Ready Stance Keyword to clarify behaviour surrounding Blood and Sand Stance consumption for Skills.
+Music from Act 5 and 6 is now available in the Hideout Music Player.
+Various beasts summoned by Wisp related mechanics can no longer be collided with.
+The boars summoned by Spirit of the Boar can no longer be collided with.
+Kaimana no longer mysteriously misplaces all her jewellery after handing in the Shark Fin.
+When corrupted game files are detected on macOS, the game now offers to run PackCheck on the next launch to check and repair them.
+The Change Apply Currency action when using a controller has been changed to use Y/TRIANGLE instead of holding X/SQUARE.
+Reduced the amount of camera movement in the World screen while playing with a controller.
+Removed an unused Map Pin from Act 6.
+Bug Fixes
+Fixed a bug where the Pathfinder's Path Seeker Passive Skill was not functioning. Players who currently have this Passive allocated will have their choice of starting point cleared and will have to select it again.
+Fixed a bug where you were able to use Skills with Life costs when Lich's Eternal Life was preventing you being able to actually pay the cost.
+Fixed a bug where Volcano would channel slower than intended.
+Fixed an issue where Keeper of the Flame had approximately half the attack speed it should have.
+Fixed a bug where Herald of Chayula's attack time was not calculated consistently.
+Fixed a bug where Shroud's damage was able to reset its own cooldown if it killed an enemy. The temporary change preventing it from killing enemies or applying damaging ailments has been removed.
+Fixed a bug where Blades of the Blackguard could not be supported by Area of Effect Gems.
+Fixed a bug where Sand Disk-specific support gems could not support the Master at Arms' Sand of the Dunes Skill.
+Fixed a bug where some components of the skills granted by the Master at Arms' Lessons in War Ascendancy Passive Skill were not considered melee skills.
+Fixed a bug where attacks that are neither melee nor projectile would not benefit from the damage bonuses of Close Combat, Longshot, and Elemental Confluence Supports.
+Fixed a bug that could cause game performance to degrade over time when using Blade Plunge.
+Fixed a bug where Passives could skip being allocated on the Greatsword Notable Passive wheel. Existing characters with this connection will have their Passive Skill Tree reset.
+Fixed a bug where Infusion Remnants that can be collected from any distance never expired.
+Fixed a bug where trying to pick up an Infusion Remnant while at maximum Infusions reset the corresponding Infusion buff's timer. The Remnant still remains available to be picked up once you are no longer at maximum Infusions.
+Fixed a bug where an Infusion buff's timer never decreased while the area contained a corresponding Infusion Remnant that could be collected from any distance.
+Fixed a bug where triggering Living Bomb as the targeted enemy died caused it to never explode.
+Fixed a bug where Blood Mage's Exsanguinate Skill had an Intelligence requirement.
+Fixed a bug where Siro, the Tortured Beast could not be tamed by Spirit Walkers with the Natural Order Ascendancy Passive Skill.
+Fixed an issue where your Cyclone could become visually desynced in party play.
+Fixed a visual bug where Jagged Edge appeared to be able to exceed its maximum stack count if you were able to extract multiple impales in a single hit (although you did not actually gain any additional damage).
+Fixed a bug where the Solerai's Radiance Unique Belt's Blazing Glare skill dealt the same amount of damage at all levels.
+Fixed a bug where the aftershocks from the Fangs of Agnar Skill (found on the Agnar Unique Sword) would use the player's current rotation to determine their own.
+Fixed a bug where the Feral Keystone Passive Skill granted by various Unique Amulets did not impose the correct equipment restrictions.
+Fixed a bug where Skewer could dash a long distance without a target.
+Fixed a bug where Seething Metal's explosion effect was much larger than intended.
+Fixed a bug where Ravenous Swarms could stack on top of each other.
+Fixed a bug where Trinity was missing a description for its Quality bonus.
+Fixed a bug where Banner visual effects would disappear after you moved far away and then back again.
+Fixed a bug where Eviscerate did not describe its dual wielding behaviour. This is purely a descriptive change.
+Fixed a bug where the Perfect Dash radius and Dash width of Perfect Draw has incorrect values, causing the Perfect Dash area and visual effects to be mismatched.
+Fixed a bug where the Perfect Dash from Perfect Draw could not hit anything.
+Fixed a bug where Ulvang, the Frost Claw's summoned wolves were hostile to the player when summoned as a Spectre. Bad dogs!
+Fixed a bug where the non-quest version of Kulemak's Invitation would be consumed before the quest version if a player had both in their inventory.
+Fixed a bug where you couldn't damage Vorana in some parts of her arena.
+Fixed a bug where you could get stuck in the boss arena in Sulphuric Caverns.
+Fixed a bug where the initial outwards flame wave created by Odyg, the Watch Sergeant dealt no damage.
+Fixed a bug where the Forsaken Hulk's wheel slam could not be blocked or parried.
+Fixed a bug where Filthy First-born's slam could not be blocked or parried.
+Fixed a bug where the Dam the River Atlas Master Option did not work on Spirits that have not Influenced any monsters.
+Fixed an issue that could cause some rooms in the Trial of the Sekhemas to be unable to be completed.
+Fixed a bug where the Map Modifier that Duplicates a number of Rare Monsters would break the fight at the end of the Raucous Menagerie, making the area impossible to complete.
+Fixed a bug where Gulzal, the Living Furnace in Molten Vault was much tankier than intended.
+Fixed a bug where The Carnivorous Queen in Infested Barrens was spawning as a Normal monster rather than a Rare monster.
+Fixed a bug where the gate in Cemetery of the Eternals could appear open but block the player in party play.
+Fixed a bug where players could sometimes become stuck in impassible terrain upon returning from the Wildwood.
+Fixed a bug where the terrain in the Flotsam Map could be disconnected, causing the Map to be incompletable.
+Fixed a bug where the Boss checkpoint in the Arid Plains Map could fail to activate.
+Fixed a bug in Noble Terraces where players could not enter the boss arena in a party.
+Fixed a bug where an Expedition Detonator could spawn in inaccessible terrain in the Stronghold Map.
+Fixed a bug where a Delirium Mirror in the Slick Map could not be interacted with.
+Fixed a bug where some currency chests could not be opened in the Estate of the High Templar and The Procession Hall.
+Fixed a bug where some Map areas became very bright after opening a Breach.
+Fixed a bug preventing the Thunderstep Unique Boots from dropping.
+Fixed a bug where the Grip of Kulemak Unique Ring could still randomly gain a Volatility-related modifier.
+Fixed a bug where the following Prospero's Coin Modifiers were not showing descriptions: Price of Power, Varashta's Intuition, Force of Will, The Lesser Harm.
+Fixed a bug where the Intricate Sigils Modifier on Prospero's Coins did not function correctly.
+Fixed a bug where the Far Shot and Point Blank Prospero Coins were named incorrectly.
+Fixed a bug where the Rage on Hit modifier on Pale Sovereign's Demand Jewel was not functional.
+Fixed a bug where the Slow potency of Debuffs on You and Bleed Duration on You modifiers on the Pale Sovereign's Demand Unique Jewel were positive values instead of negative.
+Fixed various descriptions and values that should have been positive values instead of negative values on the Pale Sovereign's Demand Unique Jewel.
+Fixed a bug where the reduced Movement Speed Penalty Desecrated Modifiers were instead granting increased Movement Speed Penalty.
+Fixed an issue where some Ezomyte and Vaal Unique items did not have display text indicating they can be modified by Aldur's Legacy and Vaal Cultivation Orbs.
+Fixed a bug where some Essence types that stated they were usable on Martial Weapons could not be used on Traps.
+Fixed a bug where Makoru was very eager to take you to the Verisium Crater.
+Fixed a bug where Varric REALLY wanted you to go to the Kinfolk Bestiary in Act 4.
+Fixed a bug where The Hooded One was not able to Reshape Gems in non-town areas.
+Fixed a bug where the World Map UI no longer indicated your currently active quest reward on the Medallion, Goddess of Justice, and Orok Poison Map pins.
+Fixed a bug where the Desert Map table in Act 2 was incorrectly labelled as "Sekhema Asala".
+Fixed a bug where Doryani played outdated dialogue.
+Fixed a bug where Doryani forgot the Hooded One's sacrifice.
+Fixed a bug where Abyss, Breach and Relic Guild Stash Tabs would not retain Affinities.
+Fixed an issue where pausing in a party while moving would continue to move you in that direction until you unpaused.
+Fixed a bug where the mouse cursor would remain visible while playing with a controller.
+Fixed a bug where async trades by Player 2 would open the trade window for Player 1 upon arriving in the seller's hideout in couch co-op.
+Fixed a bug where the Burning Monolith was not accessible in couch co-op.
+Fixed a bug where The Ziggurat Refuge was not unlocked in couch co-op.
+Fixed a bug where some hideout decorations were missing 2D art.
+Fixed a bug where the Phoenix Dodge Roll effect microtransaction would remain on your character indefinitely.
+Fixed a bug where Rare Monster affixes were failing to display spaces in Turkish.
+Fixed a bug where エンゲージ was incorrectly displaying as エンレイジ in Japanese clients.
+Fixed a client crash that could occur with Blade Vortex while playing in a party.
+Fixed a client crash that could occur when using Blade Plunge.
+Fixed a client crash when mounting a Rhoa while using a controller.
+Fixed a client crash that could occur when speaking to the Swordmaster.
+Fixed 4 other client crashes.
+Fixed 4 instance crashes.
+1.0.0c Hotfix
+Fixed an instance crash introduced in 1.0.0c.
+1.0.0c Hotfix 2
+Fixed a bug where Melting Maelstrom's self-damage could be blocked.
+Fixed a bug where The Vermin Lord could be damaged earlier than intended.
+Fixed an instance crash.
+Fixed an instance crash that could occur when viewing the endgame map after migrating from another league.
+1.0.0c Hotfix 3
+Fixed a bug that could cause textures to unload on consoles and lower-end PCs.
+Fixed an instance crash.
+1.0.0c Hotfix 4
+Fixed a bug where Cyclone would ignore chilled ground.
+Fixed a bug where Cyclone would have some elements visually missing.
+Fixed a bug where The Vermin Lord could get stuck when emerging.
+Fixed a bug where the final Act 6 Boss fight was not granting Flask Charges between phases.
+Fixed a bug where an ability would linger and still deal damage after visually disappearing in Phase 3 of the final Act 6 Boss fight.
+The Unique Flask Cradle of Blood now cannot be used more than once per second. This will not be described on the Flask itself, the description will be updated when the next Restart patch occurs.
+Fixed 3 client crashes.
+Fixed an instance crash.
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.

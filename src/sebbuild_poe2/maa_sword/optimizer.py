@@ -1917,7 +1917,7 @@ def _load_committed_market_snapshot() -> dict:
 
 @functools.lru_cache(maxsize=1)
 def _load_maa_economy_snapshot() -> dict:
-    p = Path(_P.REPO_ROOT) / "src" / "sebbuild_poe2" / "invoker" / "economy_snapshot_2026_12_16.json"
+    p = Path(_P.REPO_ROOT) / "src" / "sebbuild_poe2" / "invoker" / "economy_snapshot_2026_12_18.json"
     return json.loads(p.read_text(encoding="utf-8"))
 
 
@@ -8994,7 +8994,7 @@ def _tier_cache_input_files() -> tuple[Path, ...]:
     files: list[Path] = sorted(maa_dir.glob("*.py")) + sorted(core_dir.glob("*.py"))
     files.extend(
         [
-            Path(_P.REPO_ROOT) / "src" / "sebbuild_poe2" / "invoker" / "economy_snapshot_2026_12_16.json",
+            Path(_P.REPO_ROOT) / "src" / "sebbuild_poe2" / "invoker" / "economy_snapshot_2026_12_18.json",
             Path(_P.POE2DB_DIR) / "special_variant_market_2026-12-16.json",
             Path(_P.TREE_JSON),
         ]
