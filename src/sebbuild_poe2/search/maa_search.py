@@ -941,6 +941,16 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             if _rkey(sr) > cur_k and _check_budget(tier, tr, impale_states=screen_states):
                 row, cur_s, cur_k = tr, sr, _rkey(sr)
 
+        for kl in ("kaom", "rakiata"):
+            if str(row.get("karui_lesson") or "kaom") == kl:
+                continue
+            tr = dict(row, karui_lesson=kl, search_evidence={})
+            tr, sr = _eval_and_repair(
+                ctx, cache, stage_idx, tier, tr, impale_states=screen_states, cov=cov, archetype=tag
+            )
+            if _rkey(sr) > cur_k and _check_budget(tier, tr, impale_states=screen_states):
+                row, cur_s, cur_k = tr, sr, _rkey(sr)
+
         # Step 5: Sniper's Mark refinement on a freshly replayed copy (never mutate stale `row` in-place)
         try:
             rm_res = maa_opt._replay_tier(tier, row, impale_max_states=screen_states)[0]
@@ -971,7 +981,20 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
         socks = sorted((set(row["alloc_nodes"]) - set(row["weapon_set_2_nodes"])) & ctx["jewel_nodes"], key=int)
         if socks and (not is_slow or (cur_k[0] == 1 and cur_k[2] > binfo["score"] - 0.15)):
             try:
-                _, bp, items, *_ = maa_opt._replay_tier(tier, row, impale_max_states=screen_states)
+                cur_res, bp, items, *_ = maa_opt._replay_tier(tier, row, impale_max_states=screen_states)
+                rem_j_cap: float | None = None
+                if tier != "chase":
+                    _pre_j = {**row, **cur_res, "jewel_summary": {"total_price_div": 0.0, "jewels": []}}
+                    _pre_led = maa_opt.build_maa_whole_build_cost_ledger(
+                        tier,
+                        _pre_j,
+                        items,
+                        (row.get("gear_spec") or {}).get("special_variants", ()),
+                        anoint_name=str(row.get("anoint_name") or ""),
+                    )
+                    rem_j_cap = maa_opt.compute_maa_remaining_budget_div(
+                        tier, float(_pre_led["verified_snapshot_div"]), reserve_margin_div=0.05
+                    )
                 jw_res = maa_opt.optimize_maa_jewels(
                     tier,
                     bp,
@@ -980,6 +1003,7 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                     ws1_nodes=row["weapon_set_1_nodes"],
                     ws2_nodes=row["weapon_set_2_nodes"],
                     amulet_anoint=row.get("anoint_name"),
+                    max_total_jewel_price_div=rem_j_cap,
                     beam_width_per_socket=3,
                     max_evals=12 if is_slow else 18,
                 )

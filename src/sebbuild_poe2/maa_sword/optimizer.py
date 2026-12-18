@@ -672,9 +672,12 @@ MAA_OBJECTIVE_WEIGHTS: dict[str, float] = {
     "clear_scenario_multi_w": 0.80,
     "clear_scenario_sparse_w": 0.10,
     "clear_scenario_tough_w": 0.10,
-    # Primary Cyclone sustained effective reach proxy (evaluated ONCE on Cyclone clear; strictly excludes temporary on-kill AoE!)
-    "clear_cyc_reach_log": 0.70,
-    # Worldcutter moving-boss AoE coverage proxy (evaluated ONCE; 0.0 for normal/Magnified/Vorana, penalizes Concentrated Area 50% less AoE!)
+    # Primary Cyclone sustained effective reach is already baked into `map_scenarios`
+    # (`pack_contact_m = 4.0 + clear_cyc_radius_m_sustained_proxy` in `engine.py`), so keep this
+    # duplicate term at 0.0 to count Cyclone coverage strictly ONCE (`docs/BUILD_PRINCIPLES.md:19`).
+    "clear_cyc_reach_log": 0.0,
+    # Worldcutter moving-boss AoE coverage proxy (smooth [0.85, 1.0] factor scaled strictly to WC's
+    # actual boss DPS share `1 - wc_share * (1 - wc_cov_proxy)`; evaluated ONCE at 1:1 boss-DPS scale).
     "wc_moving_boss_coverage_log": 1.0,
     # Sustained net spinning movement speed (rewards Mobility + Farrul's without shrinking Cyclone reach!)
     "clear_cyc_ms_pct_linear": 0.0065,
@@ -722,10 +725,14 @@ def _maa_loadout_objective(res: dict) -> float:
     tough_clr = max(1.0, float((sc_map.get("tough_rare") or {}).get("effective_dps", multi_clr)))
     pack_mult = max(1.0, float(c.get("pack_clear_mult", pack_clr / max(1.0, float(o["clear_dps"])))))
     clear_cyc_ms = float(c.get("clear_cyc_ms_pct", m.get("cyclone_ms_pct", m["walk_ms_pct"])))
-    # Sustained Cyclone relative radius multiplier (strictly excludes temporary on-kill AoE; evaluated ONCE!)
+    # Sustained Cyclone relative radius multiplier (already accounted for inside `map_scenarios`; `clear_cyc_reach_log` = 0.0)
     sust_cyc_reach = max(0.5, float(c.get("clear_cyc_reach_proxy", c.get("sustained_cyc_radius_mult", 1.0))))
-    # Worldcutter moving-boss AoE coverage proxy (1.0 normally; <= 0.707 only under Concentrated Area; evaluated ONCE!)
-    wc_cov_proxy = max(0.2, float(b.get("wc_moving_boss_coverage_proxy", 1.0)))
+    # Worldcutter moving-boss AoE coverage proxy: smooth [0.85, 1.0] factor scaled strictly to WC's
+    # actual boss DPS share (`docs/BUILD_PRINCIPLES.md:17-19`: apply a support's effect only to affected skills).
+    wc_cov_proxy = max(0.2, min(1.0, float(b.get("wc_moving_boss_coverage_proxy", 1.0))))
+    wc_share_raw = b.get("wc_dps_share", (o.get("exp") or {}).get("wc_dps_share", 0.0))
+    wc_share = max(0.0, min(1.0, float(wc_share_raw or 0.0) / 100.0))
+    wc_cov_eff = max(0.2, 1.0 - wc_share * (1.0 - wc_cov_proxy))
 
     f_life, f_pmh, f_emh, f_cmh = MAA_SURVIVABILITY_FLOORS.get(tier_k, (3000.0, 5400.0, 12500.0, 12000.0))
     f_ehp = MAA_EST_EHP_SEARCH_FLOORS.get(tier_k, 0.0)
@@ -771,7 +778,7 @@ def _maa_loadout_objective(res: dict) -> float:
         + w.get("wc_opening_strike_log", 0.0) * (0.5 * math.log(std_wc1) + 0.5 * math.log(exp_wc1))
         + w["pack_clear_dps"] * blended_clear_log
         + w["clear_cyc_reach_log"] * math.log(sust_cyc_reach)
-        + w["wc_moving_boss_coverage_log"] * math.log(wc_cov_proxy)
+        + w["wc_moving_boss_coverage_log"] * math.log(wc_cov_eff)
         + w["clear_cyc_ms_pct_linear"] * clear_cyc_ms
         - neg_ms_pen
         + near_tie_def
@@ -792,6 +799,7 @@ def search_maa_supports(
     amulet_anoint: str | None = None,
     travel_allocs: dict[str, str] | None = None,
     allow_expensive_lineage: bool | None = None,
+    max_lineage_price_div: float | None = None,
     pool: concurrent.futures.ProcessPoolExecutor | None = None,
 ) -> tuple[dict[str, tuple[str, ...]], dict]:
     """Search Priority-1-verified, PoE2 1.0 Lineage-unique support combinations across all 5 active boss skills.
@@ -799,14 +807,21 @@ def search_maa_supports(
     - Strictly excludes unobtainable legacy gems (`Bloodlust` has `legacy = true` / `Tier = 0` in PoE2 1.0 GGPK
       `sup_str.lua:1155` & `Gems.lua:1137`) and gems absent from `core.gem_meta`.
     - Strictly enforces PoE2 1.0 Lineage uniqueness (`<= 1` copy across all skills; `0` Lineage in Early & Mid)
-      AND committed 2026-12-16 whole-build Lineage budget caps (`MAA_LINEAGE_SUPPORT_BUDGET_DIV`).
+      AND the unified whole-build budget ceiling (`MAA_LINEAGE_SUPPORT_BUDGET_DIV` / `max_lineage_price_div`).
     - Validates every candidate skill bar via `core.gem_meta.validate_skill_bar_legality`!
     """
     t = tier.strip().lower()
     char_lv = M.TIER_LEVELS[t.capitalize()]
     allow_lineage = t in ("late", "chase")
     eff_allow_exp_lin = (t == "chase") if allow_expensive_lineage is None else bool(allow_expensive_lineage)
-    lin_budget_cap = None if eff_allow_exp_lin else MAA_LINEAGE_SUPPORT_BUDGET_DIV.get(t)
+    if not allow_lineage:
+        lin_budget_cap: float | None = 0.0
+    elif eff_allow_exp_lin:
+        lin_budget_cap = None
+    elif max_lineage_price_div is not None:
+        lin_budget_cap = max(0.0, float(max_lineage_price_div))
+    else:
+        lin_budget_cap = MAA_LINEAGE_SUPPORT_BUDGET_DIV.get(t)
     lin_prices = (_load_maa_economy_snapshot().get("categories") or {}).get("LineageSupportGems") or {}
     # Detect real Blood Magic and Elemental Cyclone status from items / passive tree / blueprint
     has_bm = any(it.computed_global.get("blood_magic", 0.0) > 0.0 for it in (items_override or ())) or (
@@ -1881,30 +1896,44 @@ MAA_WHOLE_BUILD_TARGETS_DIV: dict[str, float | None] = {
     "late": 25.0,
     "chase": None,
 }
-MAA_WHOLE_BUILD_JEWEL_SUBCAPS_DIV: dict[str, float | None] = {
-    "early": 1.0,
-    "mid": 1.15,
-    "late": 4.5,
-    "chase": None,
-}
+# Unified whole-build budget (docs/BUILD_PRINCIPLES.md:54-65): NO rigid per-slot sub-caps for jewels,
+# anoints, or Late Lineage supports — unused Div from cheap gear flows freely into jewels, anoints,
+# or (Late only) Lineage supports up to the single stage budget ceiling.
+# Early & Mid strictly forbid Lineage supports (`0.0`, docs/BUILD_PRINCIPLES.md:62-63).
 MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV: dict[str, float | None] = {
     "early": 4.0,
     "mid": 4.5,
     "late": 15.0,
     "chase": None,
 }
+MAA_WHOLE_BUILD_JEWEL_SUBCAPS_DIV: dict[str, float | None] = dict(MAA_WHOLE_BUILD_TARGETS_DIV)
 MAA_LINEAGE_SUPPORT_BUDGET_DIV: dict[str, float | None] = {
-    "early": 0.25,
-    "mid": 0.25,
-    "late": 2.0,
-    "chase": None,
-}
-MAA_ANOINT_BUDGET_DIV: dict[str, float | None] = {
     "early": 0.0,
-    "mid": 0.50,
-    "late": 2.0,
+    "mid": 0.0,
+    "late": MAA_WHOLE_BUILD_TARGETS_DIV["late"],
     "chase": None,
 }
+MAA_ANOINT_BUDGET_DIV: dict[str, float | None] = dict(MAA_WHOLE_BUILD_TARGETS_DIV)
+
+
+def compute_maa_remaining_budget_div(
+    tier: str,
+    other_known_cost_div: float,
+    *,
+    reserve_margin_div: float = 0.0,
+    use_known_subtotal_cap: bool = True,
+) -> float | None:
+    """Return remaining unified whole-build Div headroom for a slot/category after subtracting other known costs.
+
+    Returns `None` for uncapped `chase`. Never applies rigid per-slot sub-caps so unused budget from
+    cheap gear flows freely into higher-ROI jewels, anoints, or (Late only) Lineage supports.
+    """
+    t = str(tier).strip().lower()
+    cap_table = MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV if use_known_subtotal_cap else MAA_WHOLE_BUILD_TARGETS_DIV
+    cap = cap_table.get(t)
+    if cap is None:
+        return None
+    return max(0.0, round(float(cap) - float(other_known_cost_div) - float(reserve_margin_div), 2))
 
 
 @functools.lru_cache(maxsize=1)
@@ -2180,8 +2209,14 @@ def build_maa_whole_build_cost_ledger(
         sup_uncut_cost = 0.0
         sk_lin_cost = 0.0
         for sn in sups:
-            if sn in lin_map:
-                lp = float(lin_map[sn]["price_div"])
+            _is_lin = sn in lin_map
+            if not _is_lin:
+                try:
+                    _is_lin = bool(GM.get_gem_meta(sn).is_lineage)
+                except KeyError:
+                    _is_lin = False
+            if _is_lin:
+                lp = float((lin_map.get(sn) or {}).get("price_div", 0.0))
                 sk_lin_cost += lp
                 lineage_supports_used.append({"name": sn, "skill": sk_name, "price_div": round(lp, 5)})
             else:
@@ -2249,7 +2284,10 @@ def build_maa_whole_build_cost_ledger(
     target_div = MAA_WHOLE_BUILD_TARGETS_DIV.get(t)
     known_cap_div = MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t)
     headroom_div = round(target_div - combined_known_div, 2) if target_div is not None else None
-    within_known_gate = True if known_cap_div is None else (combined_known_div <= known_cap_div + 1e-9)
+    lineage_forbidden_in_tier = (t in ("early", "mid")) and bool(lineage_supports_used)
+    within_known_gate = (not lineage_forbidden_in_tier) and (
+        True if known_cap_div is None else (combined_known_div <= known_cap_div + 1e-9)
+    )
 
     # Explicit PROVISIONAL per-slot buyer shopping ceilings strictly for remaining unpriced slots (rare gear + flasks/charms + unpriced augments).
     provisional_ceilings: list[dict] = []
@@ -3875,13 +3913,14 @@ def _search_maa_anoint(
     )
     cand_names: list[str] = []
     seen: set[str] = set()
-    anoint_cap_div = MAA_ANOINT_BUDGET_DIV.get(tier.strip().lower())
-    if max_anoint_price_div is not None:
-        anoint_cap_div = (
-            min(anoint_cap_div, float(max_anoint_price_div))
-            if anoint_cap_div is not None
-            else float(max_anoint_price_div)
-        )
+    # Unified whole-build budget: callers pass remaining headroom via `max_anoint_price_div`;
+    # when omitted, fall back to the single tier known-subtotal/target cap (no rigid per-slot sub-cap).
+    t_an = tier.strip().lower()
+    anoint_cap_div = (
+        max(0.0, float(max_anoint_price_div))
+        if max_anoint_price_div is not None
+        else MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t_an, MAA_ANOINT_BUDGET_DIV.get(t_an))
+    )
     for nm in list(_MAA_CURATED_ANOINTS) + [nm for _, nm in scored_top[:14]]:
         if nm in seen:
             continue
@@ -6976,18 +7015,23 @@ def _optimize_tier_diverse_joint(
         default=((0, 0, -1e18), anchor_cand.gear_spec.weapon_runes),
     )[1]
 
-    # 1B-2: Ascendancy Presets + Karui Lessons (`kaom` vs `rakiata`) + Spirit/Herald Presets
-    asc_spirit_variants: list[tuple[str, MaaArchCandidate]] = []
+    # 1B-2: Ascendancy Presets + Karui Lessons (`kaom` vs `rakiata` across top-K finalists!) + Spirit/Herald Presets
+    asc_spirit_variants: list[tuple[str, MaaArchCandidate, list[str]]] = []
     for ap_k in _MAA_ASC_PRESETS:
-        asc_spirit_variants.append((f"asc:{ap_k}", dataclasses.replace(anchor_cand, asc_preset=ap_k)))
-    for kl in ("kaom", "rakiata"):
-        asc_spirit_variants.append((f"lesson:{kl}", dataclasses.replace(anchor_cand, karui_lesson=kl)))
+        asc_spirit_variants.append((f"asc:{ap_k}", dataclasses.replace(anchor_cand, asc_preset=ap_k), anchor_alloc))
+    for k_kl, (cand_kl, res_kl) in enumerate(diverse_top[:6]):
+        alloc_kl = list(res_kl["alloc_nodes"])
+        for kl in ("kaom", "rakiata"):
+            lbl_kl = f"lesson:{kl}" if k_kl == 0 else f"lesson_k{k_kl}:{cand_kl.arch_id}:{kl}"
+            asc_spirit_variants.append((lbl_kl, dataclasses.replace(cand_kl, karui_lesson=kl), alloc_kl))
     for sp_k in _MAA_SPIRIT_PRESETS_BY_TIER[t]:
-        asc_spirit_variants.append((f"spirit:{sp_k}", dataclasses.replace(anchor_cand, spirit_preset=sp_k)))
-    as_tasks = [(i, t, c, anchor_alloc, anoint_init, False, (3, 1)) for i, (_, c) in enumerate(asc_spirit_variants)]
+        asc_spirit_variants.append(
+            (f"spirit:{sp_k}", dataclasses.replace(anchor_cand, spirit_preset=sp_k), anchor_alloc)
+        )
+    as_tasks = [(i, t, c, al_c, anoint_init, False, (3, 1)) for i, (_, c, al_c) in enumerate(asc_spirit_variants)]
     as_out: list[tuple[tuple[int, int, float], str, MaaArchCandidate, dict | None, str]] = []
     for idx, rk, r_out, err in pool.map(_sweep_axis_worker, as_tasks):
-        lbl, c = asc_spirit_variants[idx]
+        lbl, c, _ = asc_spirit_variants[idx]
         as_out.append((rk, lbl, c, r_out, err))
     axis_evidence["ascendancy_lesson_spirit"] = [
         _compact_eval_summary(r, t, label=lbl, err=e)
@@ -7003,6 +7047,12 @@ def _optimize_tier_diverse_joint(
         key=lambda x: x[0],
         default=((0, 0, -1e18), anchor_cand.karui_lesson),
     )[1]
+    best_kl_by_arch: dict[str, tuple[tuple[int, int, float], str]] = {}
+    for rk, lbl, c, r, _ in as_out:
+        if r is not None and lbl.startswith(("lesson:", "lesson_k")):
+            prev_kl = best_kl_by_arch.get(c.arch_id)
+            if prev_kl is None or rk > prev_kl[0]:
+                best_kl_by_arch[c.arch_id] = (rk, c.karui_lesson)
     best_sp = max(
         ((rk, c.spirit_preset) for rk, lbl, c, r, _ in as_out if lbl.startswith("spirit:") and r is not None),
         key=lambda x: x[0],
@@ -7087,7 +7137,7 @@ def _optimize_tier_diverse_joint(
                 weapon_runes=best_rune,
             ),
             asc_preset=eff_asc,
-            karui_lesson=best_kl,
+            karui_lesson=(best_kl_by_arch[cand0.arch_id][1] if cand0.arch_id in best_kl_by_arch else best_kl),
             spirit_preset=eff_sp,
             socket_plan=eff_sock,
         )
@@ -7310,10 +7360,10 @@ def _optimize_tier_diverse_joint(
         try:
             opt_j: MAAJewelOptimizationResult | None = None
             j_err_msg = ""
-            # Compute budget-aware jewel subcap so chassis with Berek's Grip (2.08 Div) / Farrul's stay <= known_subtotal_cap!
-            eff_j_subcap_p3 = MAA_WHOLE_BUILD_JEWEL_SUBCAPS_DIV.get(t)
+            # Unified whole-build budget: allocate all remaining known-subtotal headroom to jewels (no rigid sub-cap!).
+            eff_j_subcap_p3: float | None = None
             known_cap_j_p3 = MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t)
-            if eff_j_subcap_p3 is not None and known_cap_j_p3 is not None and fin.get("res") is not None:
+            if known_cap_j_p3 is not None and fin.get("res") is not None:
                 _pre_j_rec = dict(
                     fin["res"],
                     searched_supports=_support_map(bp_f),
@@ -7322,8 +7372,9 @@ def _optimize_tier_diverse_joint(
                     jewel_summary={"total_price_div": 0.0, "jewels": []},
                 )
                 _pre_j_led = build_maa_whole_build_cost_ledger(t, _pre_j_rec, items_f, (), anoint_name=anoint_f)
-                _rem_j_room = round(known_cap_j_p3 - float(_pre_j_led["verified_snapshot_div"]) - 0.12, 2)
-                eff_j_subcap_p3 = min(eff_j_subcap_p3, max(0.35, _rem_j_room))
+                eff_j_subcap_p3 = compute_maa_remaining_budget_div(
+                    t, float(_pre_j_led["verified_snapshot_div"]), reserve_margin_div=0.12
+                )
             try:
                 opt_j = optimize_maa_jewels(
                     t,
@@ -7531,8 +7582,31 @@ def _optimize_tier_diverse_joint(
                         f"Phase 3 rejected special variant(s): combined_known_subtotal_div="
                         f"{post_sv_p3['combined_known_subtotal_div']} > cap={known_cap_p3}"
                     )
+            # Independently verify opposite Karui Lesson (`kaom` <-> `rakiata`) on this polished Phase 3 finalist
+            _alt_kl = "rakiata" if bp_sv.karui_lesson == "kaom" else "kaom"
+            try:
+                _bp_kl_alt = dataclasses.replace(bp_sv, karui_lesson=_alt_kl)
+                _res_kl_alt = v4.simulate_v3_build_tier(
+                    _bp_kl_alt,
+                    t,
+                    fixed_alloc_nodes=res_sv["alloc_nodes"],
+                    travel_allocs_override=res_sv.get("travel_allocs"),
+                    ws2_nodes_override=ws2_f,
+                    ws1_nodes_override=ws1_f,
+                    items_override=_items_sv,
+                    jewel_loadout=win_jwls_f,
+                    disconnected_nodes=win_disc_f,
+                    amulet_anoint=anoint_f,
+                    enforce_price_cap=True,
+                )
+                if _eval_rank_key(_res_kl_alt, t) > _eval_rank_key(res_sv, t):
+                    bp_sv = _bp_kl_alt
+                    res_sv = _res_kl_alt
+            except (ValueError, RuntimeError, AssertionError):
+                pass
             c_final = dataclasses.replace(
                 c_f,
+                karui_lesson=bp_sv.karui_lesson,
                 spirit_preset=bp_sv.spirit_preset,
                 gear_spec=dataclasses.replace(c_f.gear_spec, special_variants=tuple(adopted_sv)),
             )
@@ -9287,9 +9361,9 @@ def refine_tier_simple_playstyle_and_aoe(
     asc_n = list(seed_res.get("asc_nodes") or _MAA_ASC_FULL_12)
     ss0 = seed_res.get("searched_supports") or {}
 
-    # Whole-build budget target sub-cap (Mid <= 2.2 Div jewels inside 6 Div whole build; Late <= 8.0 Div inside 25 Div).
-    jewel_subcap = MAA_WHOLE_BUILD_JEWEL_SUBCAPS_DIV.get(t)
+    # Unified whole-build budget constraint (no rigid per-slot jewel sub-cap; uses single stage ceiling).
     known_subtotal_cap = MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t)
+    is_budget_capped = known_subtotal_cap is not None
     pool_rb_seed = je.load_standard_rare_jewel_pool()
 
     def _mk_rare_mod(bt_m: str, sk_m: str, at_m: str) -> je.RareJewelMod:
@@ -9298,7 +9372,7 @@ def refine_tier_simple_playstyle_and_aoe(
         return je.RareJewelMod(sk_m, val_m, at_m, v4.compute_rare_mod_roll_quality(bt_m, sk_m, val_m))
 
     js_sockets_seed = sorted({n for n in alloc0 if tg.eff_nodes.get(n, {}).get("isJewelSocket")}, key=int)
-    if jewel_subcap is not None and js_sockets_seed:
+    if is_budget_capped and js_sockets_seed:
         # Honest budget seed (~0.9-1.1 Div for 3x 2-mod rares) so support & Spirit screening NEVER leans on overbudget
         # Heart of the Well / Megalomaniac stats before the budget-capped jewel search!
         screen_jwls: tuple[je.Jewel, ...] = tuple(
@@ -9862,9 +9936,9 @@ def refine_tier_simple_playstyle_and_aoe(
             except (ValueError, RuntimeError, AssertionError):
                 pass
 
-        # 2b. Compute budget-aware jewel sub-cap for this exact profile's non-jewel verified snapshot cost!
-        eff_j_cap_ref = jewel_subcap
-        if eff_j_cap_ref is not None and known_subtotal_cap is not None:
+        # 2b. Unified whole-build budget: allocate remaining known-subtotal headroom to jewels (no rigid sub-cap).
+        eff_j_cap_ref: float | None = None
+        if known_subtotal_cap is not None:
             _ref_j_rec = dict(
                 best_prof_hit["res"],
                 searched_supports=_support_map(best_prof_hit["bp"]),
@@ -9878,8 +9952,9 @@ def refine_tier_simple_playstyle_and_aoe(
             _ref_j_led = build_maa_whole_build_cost_ledger(
                 t, _ref_j_rec, best_prof_hit["items"], (), anoint_name=anoint0
             )
-            _rem_ref_j = round(known_subtotal_cap - float(_ref_j_led["verified_snapshot_div"]) - 0.12, 2)
-            eff_j_cap_ref = min(eff_j_cap_ref, max(0.35, _rem_ref_j))
+            eff_j_cap_ref = compute_maa_remaining_budget_div(
+                t, float(_ref_j_led["verified_snapshot_div"]), reserve_margin_div=0.12
+            )
         # Run focused 9-family jewel search under the budget-aware jewel sub-cap
         try:
             opt_j_s = optimize_maa_jewels(
@@ -9899,7 +9974,7 @@ def refine_tier_simple_playstyle_and_aoe(
                 respec_transition=("Early → Mid" if (t == "mid" and early_anchor is not None) else None),
                 amulet_anoint=anoint0,
                 allow_disconnected=(t != "early"),
-                max_evals=22 if jewel_subcap is not None else 18,
+                max_evals=22 if is_budget_capped else 18,
                 enforce_survivability_floors=True,
                 max_total_jewel_price_div=eff_j_cap_ref,
                 pool=pool,
@@ -10217,7 +10292,7 @@ def refine_tier_simple_playstyle_and_aoe(
     # Separately evaluate & retain the uncapped expensive alternative (uncapped jewels + expensive Lineage supports on Late!)
     # NEVER promoted into budget-capped Mid/Late published winners!
     premium_alt_row: dict | None = None
-    if jewel_subcap is not None:
+    if is_budget_capped:
         try:
             bp_prem = win_bp
             if t == "late":
@@ -11222,13 +11297,15 @@ def main() -> None:
     camp_res = CO.optimize_campaign_acts_1_to_6(res_early, tg=tg, prior_campaign_acts=prior_camp_acts)
 
     # 3. Sync progression + exact per-stage travel plans + replay exact final travel maps!
-    best_karui = str(res_chase.get("karui_lesson", res_early.get("karui_lesson", "kaom")))
+    # Do NOT force Chase's Karui Lesson onto campaign: campaign follows Early's choice, while each endgame
+    # tier preserves its own `karui_lesson` inside `sync_endgame_with_monotonic_travel`.
+    camp_karui = str(res_early.get("karui_lesson", "kaom"))
     synced = B.sync_endgame_with_monotonic_travel(
         res_early,
         res_mid,
         res_late,
         res_chase,
-        karui_lesson=best_karui,
+        karui_lesson=camp_karui,
         chase_use_atalui=bool(res_chase.get("chase_use_atalui", False)),
         campaign_result=camp_res,
     )

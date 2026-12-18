@@ -1214,7 +1214,7 @@
       "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "id": "Metadata/Items/Gems/SupportGemMobility",
           "level_interval": [
             1,
             100
@@ -1228,7 +1228,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMobility",
+          "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
           "level_interval": [
             1,
             100
