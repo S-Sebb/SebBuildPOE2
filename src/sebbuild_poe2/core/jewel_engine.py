@@ -1970,6 +1970,12 @@ def _is_radius_globally_excluded(node: Mapping[str, object]) -> bool:
         or node.get("isOnlyImage")
         or node.get("isBlighted")
         or node.get("classStartIndex") is not None
+        or (
+            not str(node.get("name") or "").strip()
+            and not node.get("stats")
+            and not node.get("in")
+            and not node.get("out")
+        )
     )
 
 
