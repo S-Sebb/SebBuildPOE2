@@ -372,7 +372,11 @@ def audit_stage_whole_build_budget(
     )
 
     # 4. Jewels (modeled via core.jewel_engine — clearly separated from verified market totals)
+    unobtainable_jewels: list[str] = []
     for jw in jewels:
+        obt_errs = je.validate_jewel_obtainability(jw)
+        if obt_errs:
+            unobtainable_jewels.extend(obt_errs)
         c = jewel_cost(jw)
         modeled_items.append(
             {
@@ -380,7 +384,7 @@ def audit_stage_whole_build_budget(
                 "socket_nid": str(jw.socket_nid),
                 "family": type(jw).__name__,
                 "total_div": round(c, 4),
-                "price_status": "modeled_jewel_engine",
+                "price_status": "unobtainable_no_market_evidence" if obt_errs else "modeled_jewel_engine",
                 "source": "core.jewel_engine.estimate_jewel_price_div",
             }
         )
@@ -456,7 +460,11 @@ def audit_stage_whole_build_budget(
     target_div = WHOLE_BUILD_BUDGET_TARGETS_DIV.get(t)
     remaining_headroom = round(target_div - known_total, 4) if target_div is not None else None
 
-    if target_div is None:
+    if unobtainable_jewels:
+        verification_status = "unobtainable_jewel"
+        passes_gate = False
+        gate_reason = f"FAIL: {'; '.join(unobtainable_jewels)}"
+    elif target_div is None:
         verification_status = "unconstrained_tier"
         passes_gate = True
         gate_reason = f"no hard whole-build cap configured for {t}"
@@ -518,6 +526,7 @@ def audit_stage_whole_build_budget(
         "remaining_headroom_for_unknown_div": remaining_headroom,
         "unknown_slot_count": len(unknown_items),
         "passes_whole_build_budget_gate": passes_gate,
+        "unobtainable_jewels": unobtainable_jewels,
         "budget_gate_reason": gate_reason,
         "uncertainty_notes": uncertainty_notes,
         "verified_items": verified_items,

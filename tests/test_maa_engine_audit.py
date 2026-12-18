@@ -1267,6 +1267,7 @@ def test_round1_honest_megalomaniac_pricing_and_early_mid_scarcity_caps(maa_save
             jewel_loadout=(two_useful, *extra_rares),
             amulet_anoint="",
             enforce_price_cap=True,
+            enforce_jewel_obtainability=False,
         )
 
     # Mid accepts 2-useful ($10d <= $15d) and rejects 3-useful by both price cap and tier scarcity cap (max_useful=2)
@@ -1294,6 +1295,7 @@ def test_round1_honest_megalomaniac_pricing_and_early_mid_scarcity_caps(maa_save
         jewel_loadout=(two_useful_mid, *m_extra_rares),
         amulet_anoint=d_mid["anoint_name"],
         enforce_price_cap=True,
+        enforce_jewel_obtainability=False,
     )
     assert res_mid_2["jewel_summary"]["per_jewel_prices"][0] == pytest.approx(10.0)
     # 3-useful Megalomaniac ($18d > $15d, 3 > 2) MUST be rejected in Mid!
@@ -1309,6 +1311,7 @@ def test_round1_honest_megalomaniac_pricing_and_early_mid_scarcity_caps(maa_save
             jewel_loadout=(three_useful_mid, *m_extra_rares),
             amulet_anoint=d_mid["anoint_name"],
             enforce_price_cap=True,
+            enforce_jewel_obtainability=False,
         )
 
 

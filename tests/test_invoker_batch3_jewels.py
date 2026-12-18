@@ -660,6 +660,7 @@ def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_d
         detailed=True,
         jewel_loadout=[mg_dup],
         amulet_anoint="Celestial Concoction",
+        enforce_jewel_obtainability=False,
     )
     assert res_dup is not None
     assert res_dup["jewel_eval"]["megalomaniac_granted"] == []
@@ -676,6 +677,7 @@ def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_d
         chase_sup,
         detailed=True,
         jewel_loadout=[mg_mix],
+        enforce_jewel_obtainability=False,
     )
     assert res_mix is not None
     assert res_mix["jewel_eval"]["megalomaniac_granted"] == ["Patient Barrier"]
@@ -1163,6 +1165,7 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         late_sup,
         detailed=True,
         jewel_loadout=[mg_barbaric],
+        enforce_jewel_obtainability=False,
         **late_kw_common,
     )
     assert res_base is not None and res_barb is not None
@@ -1197,6 +1200,7 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
             *other_late_jws,
             je.MegalomaniacJewel(notables=(alloc_dup_notable, "Enhanced Barrier"), socket_nid=test_sock),
         ],
+        enforce_jewel_obtainability=False,
         **late_kw,
     )
     res_marg_barb = v7sim.eval_v7_build(
@@ -1210,6 +1214,7 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
             *other_late_jws,
             je.MegalomaniacJewel(notables=("Barbaric Strength", "Enhanced Barrier"), socket_nid=test_sock),
         ],
+        enforce_jewel_obtainability=False,
         **late_kw,
     )
     assert res_marg_barb is not None and res_marg_base is not None

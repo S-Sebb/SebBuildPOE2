@@ -2145,6 +2145,8 @@ def simulate_v3_build_tier(
     amulet_anoint: str | None = None,
     enforce_price_cap: bool = True,
     enforce_roll_policy: bool | None = None,
+    enforce_jewel_obtainability: bool = True,
+    jewel_market_evidence: je.JewelMarketEvidence | None = None,
     _allow_disconnected_probe: bool = False,
     tree_opt_rounds: tuple[int, int] = (6, 4),
     rageforged_no_skip: bool = False,
@@ -2570,6 +2572,8 @@ def simulate_v3_build_tier(
             build_dump_stats=dump_stats_for_pricing,
             meta_notables=MAA_META_NOTABLES,
             good_notables=MAA_GOOD_NOTABLES,
+            enforce_obtainability=enforce_jewel_obtainability,
+            market_evidence=jewel_market_evidence,
         )
         active_val_errors = list(jewel_validation.errors)
         if not enforce_price_cap:

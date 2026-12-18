@@ -1105,6 +1105,8 @@ def validate_jewel_loadout_publication(
     build_dump_stats: Iterable[str] = (),
     meta_notables: Iterable[str] = je.DEFAULT_META_NOTABLES,
     good_notables: Iterable[str] = (),
+    enforce_obtainability: bool = True,
+    market_evidence: je.JewelMarketEvidence | None = None,
 ) -> list[str]:
     """Unified publication validator: `jewel_engine.validate_jewel_loadout` + `roll_policy` + notable deduplication.
 
@@ -1131,6 +1133,8 @@ def validate_jewel_loadout_publication(
         build_dump_stats=build_dump_stats,
         meta_notables=meta_notables,
         good_notables=good_notables,
+        enforce_obtainability=enforce_obtainability,
+        market_evidence=market_evidence,
     )
     errors: list[str] = list(loadout.errors)
 

@@ -2203,24 +2203,35 @@ def build_maa_whole_build_cost_ledger(
             )
 
     # 2. Modeled Jewels (`core.jewel_engine` — strictly separated from verified snapshot totals)
+    from sebbuild_poe2.core import stage_export as _se
+
     js = res.get("jewel_summary") or {}
     modeled_jewels_div = round(float(js.get("total_price_div", 0.0)), 2)
-    jewel_entries = [
-        {
-            "category": "jewel",
-            "socket_nid": str(j.get("socket_nid", "")),
-            "family": str(j.get("family", "")),
-            "detail": (
-                j.get("base_type")
-                or j.get("skill_name")
-                or j.get("keystone_name")
-                or j.get("notables")
-                or j.get("family")
-            ),
-            "price_source": "modeled_jewel_engine",
-        }
-        for j in (js.get("jewels") or ())
-    ]
+    jewel_entries: list[dict] = []
+    for j in js.get("jewels") or ():
+        obt_errs: list[str] = []
+        try:
+            obt_errs = je.validate_jewel_obtainability(_se.deserialize_jewel(j))
+        except (KeyError, TypeError, ValueError):
+            pass
+        if obt_errs:
+            unobtainable_uniques.extend(obt_errs)
+        jewel_entries.append(
+            {
+                "category": "jewel",
+                "socket_nid": str(j.get("socket_nid", "")),
+                "family": str(j.get("family", "")),
+                "detail": (
+                    j.get("base_type")
+                    or j.get("skill_name")
+                    or j.get("keystone_name")
+                    or j.get("notables")
+                    or j.get("family")
+                ),
+                "price_source": "unobtainable_no_market_evidence" if obt_errs else "modeled_jewel_engine",
+                **({"unobtainable": True} if obt_errs else {}),
+            }
+        )
 
     # 3. Socketed Augments (Runes / Soul Cores priced from economy_snapshot_2026_12_16.json; missing stay unknown)
     for sl, aug_name in all_augments:
