@@ -301,13 +301,14 @@ def search_freeze_loadouts(pack: dict, tier: str, *, workers: int = 4) -> dict:
                         if support not in row["supports_list"] or "Ice Bite II" in row["supports_list"]:
                             continue
                         sa = ["Ice Bite II" if x == support else x for x in row["supports_list"]]
-                        for asc in optimizer.EE_NO_UNBOUND_ASCENDANCIES:
+                        for asc in optimizer.get_monk_ascendancies(include_all_monk=True):
                             trial = dict(
                                 seed,
                                 bon_supports=links,
                                 bon_supports_override=links,
                                 supports_list=sa,
                                 sa_supports_override=sa,
+                                ascendancy=asc.get("ascendancy"),
                                 asc_nodes=asc["asc_nodes"],
                                 asc_overrides=asc["asc_overrides"],
                                 ascendancy_key=asc["key"],
@@ -337,12 +338,13 @@ def search_freeze_loadouts(pack: dict, tier: str, *, workers: int = 4) -> dict:
             continue
         seen.add(key)
         for rune in dict.fromkeys((row["rune_profile"], *optimizer.CANDIDATE_RUNE_PROFILES)):
-            for asc in optimizer.EE_NO_UNBOUND_ASCENDANCIES:
+            for asc in optimizer.get_monk_ascendancies(include_all_monk=True):
                 if stage <= 8 and set(asc["asc_nodes"]) != set(row["asc_nodes"]):
                     continue
                 trial = dict(
                     seed,
                     rune_profile=rune,
+                    ascendancy=asc.get("ascendancy"),
                     ascendancy_key=asc["key"],
                     asc_nodes=asc["asc_nodes"],
                     asc_overrides=asc["asc_overrides"],
@@ -1133,11 +1135,17 @@ def refine_ascendancies(pack: dict) -> None:
     for stage, tier in enumerate(TIERS, 7):
         row = pack[tier]
         options = [row]
-        for asc in optimizer.EE_NO_UNBOUND_ASCENDANCIES:
+        for asc in optimizer.get_monk_ascendancies(include_all_monk=True):
             if len(asc["asc_nodes"]) != len(row["asc_nodes"]) or set(asc["asc_nodes"]) == set(row["asc_nodes"]):
                 continue
             options.append(
-                dict(row, asc_nodes=asc["asc_nodes"], ascendancy_key=asc["key"], asc_overrides=asc["asc_overrides"])
+                dict(
+                    row,
+                    ascendancy=asc.get("ascendancy"),
+                    asc_nodes=asc["asc_nodes"],
+                    ascendancy_key=asc["key"],
+                    asc_overrides=asc["asc_overrides"],
+                )
             )
         passed = []
         for trial in options:

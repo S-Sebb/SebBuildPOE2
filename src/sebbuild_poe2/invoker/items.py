@@ -7,7 +7,7 @@ Enforces PoE2 1.0 tier levels (Early=75, Mid=85, Late=95, Chase=98), Zero Expedi
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import roll_policy as rp
@@ -16,6 +16,7 @@ from sebbuild_poe2.core.item_model import BaseItemDef, LiteralItem
 from sebbuild_poe2.invoker import items_base as dit
 
 __all__ = [
+    "DEFAULT_FISTS_OF_STONE_PRESET",
     "FISTS_OF_STONE_PRESETS",
     "BaseItemDef",
     "LiteralItem",
@@ -26,6 +27,7 @@ __all__ = [
     "make_fidelio",
     "make_fists_of_stone",
     "make_sorrowshroud",
+    "resolve_effective_fists_preset",
 ]
 
 
@@ -205,6 +207,30 @@ FISTS_OF_STONE_PRESETS: tuple[str, ...] = (
     "fists_extra_qual_res",
     "fists_lowlife_dr_crit",
 )
+DEFAULT_FISTS_OF_STONE_PRESET: str = FISTS_OF_STONE_PRESETS[0]
+
+
+def resolve_effective_fists_preset(
+    fists_preset: str | None,
+    *,
+    asc_nodes: Sequence[str] | None = None,
+    asc_overrides: Mapping[str, object] | None = None,
+    has_stonefist: bool | None = None,
+) -> str | None:
+    """Resolve the effective Fists of Stone preset consistently across sim, budget, and export.
+
+    When Way of the Stonefist (node ``39595``) is allocated and no explicit preset is supplied,
+    all three paths share ``DEFAULT_FISTS_OF_STONE_PRESET``; otherwise returns ``None``.
+    """
+    if has_stonefist is None:
+        node_set = {str(n) for n in (asc_nodes or ())}
+        stonefist = ("39595" in node_set) if node_set else bool((asc_overrides or {}).get("martial_stonefist"))
+    else:
+        stonefist = bool(has_stonefist)
+    if not stonefist:
+        return None
+    return str(fists_preset) if fists_preset else DEFAULT_FISTS_OF_STONE_PRESET
+
 
 _TIER_CHAR_LEVELS: dict[str, int] = {"early": 75, "mid": 85, "late": 95, "chase": 98}
 
@@ -471,7 +497,7 @@ def _apply_monk_loadout_overrides(
                 final.append(_add_tattoo_rune(it, iron, count=2))
             elif it.slot == "Gloves1":
                 has_ren = any("Rune of Renown" in a for a in it.augments)
-                gl_r = (iron if is_ci else body_r) if has_ren else "Rune of Renown"
+                gl_r = (iron if is_ci else body_r) if (has_ren or use_rune_of_renown is False) else "Rune of Renown"
                 final.append(_add_tattoo_rune(it, gl_r, count=1))
             elif it.slot == "Boots1":
                 has_chase = any("Farrul's Rune of the Chase" in a for a in it.augments)

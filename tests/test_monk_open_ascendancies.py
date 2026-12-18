@@ -11,6 +11,7 @@ from unittest import mock
 
 import pytest
 
+from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import stage_export as se
 from sebbuild_poe2.invoker import budget, builder, items, sim
 from sebbuild_poe2.invoker import optimizer as opt
@@ -499,7 +500,12 @@ def test_sig_and_dedup_key_distinguish_all_new_fields() -> None:
         {"ascendancy": "acolyte_of_chayula"},
         {"ascendancy": "martial_artist"},
         {"belt_cowards_legacy": True},
-        {"fists_preset": "fists_extra_qual_res"},
+        {
+            "ascendancy": "martial_artist",
+            "asc_overrides": {"martial_stonefist": True},
+            "asc_nodes": ["11495", "39595"],
+            "fists_preset": "fists_extra_qual_res",
+        },
         {"use_jagged_edge": True},
         {"use_rune_of_renown": False},
         {"use_despair": True},
@@ -517,3 +523,326 @@ def test_sig_and_dedup_key_distinguish_all_new_fields() -> None:
         assert d not in seen_dedups, f"_endgame_loadout_dedup_key collided for {patch}"
         seen_sigs.add(s)
         seen_dedups.add(d)
+
+
+def test_builder_export_accepts_empty_supports_and_passes_archon_quality() -> None:
+    """Items #1 & #11: real builder validation accepts intentionally unsupported skills and passes archon_quality."""
+    rec_0 = _chayula_base_rec("late", dominion=True, despair=True)
+    rec_0["archon_quality"] = 0
+    r_0 = opt._eval_endgame_record_on_tmap(rec_0, "late", None, detailed=True, skip_diagnostics=True)
+    assert r_0 is not None
+    assert r_0["archon_quality"] == 0
+    sbar_c = builder.stage_skill_bar(9, r_0)
+    bar_map = {sk: sups for sk, sups, _ in sbar_c}
+    assert bar_map["Into the Breach"] == []
+    assert bar_map["Despair"] == []
+    assert bar_map["Archon of Chayula"] == []
+
+    st_meta = dict(builder.STAGE_META)
+    row9 = list(st_meta[9])
+    row9[5] = int(r_0["spirit"]["avail"])
+    st_meta[9] = tuple(row9)
+    attrs_c = (int(r_0["attrs"]["str"]), int(r_0["attrs"]["dex"]), int(r_0["attrs"]["int"]))
+    builder.assert_stage_legal(
+        9,
+        sbar_c,
+        *attrs_c,
+        stage_meta=st_meta,
+        archon_quality=0,
+        global_inc_res_eff_pct=float(r_0["spirit"].get("global_inc_res_eff_pct", 0.0)),
+    )
+
+    # Real Martial Artist skill bar with Hollow Focus + Hollow Resonance + Jagged Edge
+    rec_m = _martial_base_rec("late")
+    rec_m["use_jagged_edge"] = True
+    rec_m["use_ghost_dance"] = False
+    r_m = opt._eval_endgame_record_on_tmap(rec_m, "late", None, detailed=True, skip_diagnostics=True)
+    assert r_m is not None
+    sbar_m = builder.stage_skill_bar(9, r_m)
+    m_map = {sk: sups for sk, sups, _ in sbar_m}
+    assert m_map["Hollow Focus"] == []
+    assert m_map["Jagged Edge"] == []
+    row9_m = list(builder.STAGE_META[9])
+    row9_m[5] = int(r_m["spirit"]["avail"])
+    st_meta_m = {**builder.STAGE_META, 9: tuple(row9_m)}
+    attrs_m = (int(r_m["attrs"]["str"]), int(r_m["attrs"]["dex"]), int(r_m["attrs"]["int"]))
+    builder.assert_stage_legal(
+        9,
+        sbar_m,
+        *attrs_m,
+        stage_meta=st_meta_m,
+        all_skill_quality_bonus=int(r_m["monk_open_diag"]["fists_all_skill_qual"]),
+        global_inc_res_eff_pct=float(r_m["spirit"].get("global_inc_res_eff_pct", 0.0)),
+    )
+
+    # Core skills like Shadow Assault are still rejected if empty.
+    bad_bar = [("Shadow Assault", [], "")] + [e for e in sbar_c if e[0] != "Shadow Assault"]
+    with pytest.raises(AssertionError, match="EMPTY support list"):
+        builder.assert_stage_legal(9, bad_bar, *attrs_c, stage_meta=st_meta)
+
+    # Real generate_pob2_xml derives ascendClassName/ascendClassId and respects archon_quality=0 vs 20.
+    base_items = items.build_v7_dagger_loadout("late")
+    tmap_c = r_0.get("travel_map") or {n: "int" for n in r_0["nodes"] if n in v10.ATTR_NODES}
+
+    def _make_sd(arch_q: int, rr: dict, sb: list, tm: dict) -> dict:
+        return {
+            "stage": 9,
+            "name": "Late",
+            "fname": "late",
+            "char_lv": 95,
+            "asc_nodes": list(rr["asc_nodes"]),
+            "reg_nodes": list(rr["nodes"]),
+            "disconnected_nodes": [],
+            "custom_jewels": [],
+            "travel_map": tm,
+            "sbar": sb,
+            "ee_quality": 0,
+            "bon_quality": int(rr.get("bon_quality", 20)),
+            "archon_quality": arch_q,
+            "attrs": (int(rr["attrs"]["str"]), int(rr["attrs"]["dex"]), int(rr["attrs"]["int"])),
+            "sp_used": int(rr["spirit"]["used"]),
+            "sp_cap": int(rr["spirit"]["avail"]),
+        }
+
+    xml_0 = builder.generate_pob2_xml(
+        [_make_sd(0, r_0, sbar_c, tmap_c)], base_items, base_items, base_items, base_items, r_0
+    )
+    xml_20 = builder.generate_pob2_xml(
+        [_make_sd(20, r_0, sbar_c, tmap_c)], base_items, base_items, base_items, base_items, r_0
+    )
+    assert 'ascendClassName="Acolyte of Chayula"' in xml_0
+    assert 'ascendClassId="3"' in xml_0
+    assert 'nameSpec="Archon of Chayula"' in xml_0
+    assert 'nameSpec="Archon of Chayula" quality="0"' in xml_0 or (
+        'quality="0"' in xml_0.split('nameSpec="Archon of Chayula"')[1].split(">")[0]
+    )
+    assert 'quality="20"' in xml_20.split('nameSpec="Archon of Chayula"')[1].split(">")[0]
+
+    tmap_m = r_m.get("travel_map") or {n: "int" for n in r_m["nodes"] if n in v10.ATTR_NODES}
+    xml_m = builder.generate_pob2_xml(
+        [_make_sd(20, r_m, sbar_m, tmap_m)], base_items, base_items, base_items, base_items, r_m
+    )
+    assert 'ascendClassName="Martial Artist"' in xml_m
+    assert 'ascendClassId="1"' in xml_m
+
+
+def test_campaign_unbound_connector_stays_fixed_and_no_disconnected_generated() -> None:
+    """Item #2: Unbound's connector stays fixed when later branches are added; disconnected Unbound is never generated."""
+    a2 = opt.build_campaign_asc_list(["thunder"])
+    a4 = opt.build_campaign_asc_list(["thunder", "unbound"])
+    a6 = opt.build_campaign_asc_list(["thunder", "unbound", "blizzard"])
+    assert "55611" in a4 and "64031" in a4
+    assert "55611" in a6 and "29133" not in a6
+    assert set(a2) < set(a4) < set(a6)  # Strictly monotonic append (0 asc respec)
+    assert sim.validate_ascendancy_tree(a4, max_points=4)[0]
+    assert sim.validate_ascendancy_tree(a6, max_points=6)[0]
+
+    b4 = opt.build_campaign_asc_list(["blizzard", "unbound"])
+    b6 = opt.build_campaign_asc_list(["blizzard", "unbound", "thunder"])
+    assert "29133" in b4 and "29133" in b6 and "55611" not in b6
+    assert set(b4) < set(b6)
+
+    # Disconnected Unbound prefixes are rejected before tree validation.
+    assert opt.can_take_campaign_asc_branch([], "unbound") is False
+    for k in opt.CAMPAIGN_ASC_BRANCH_PAIRS:
+        if k in ("blizzard", "thunder", "unbound"):
+            continue
+        assert opt.can_take_campaign_asc_branch([k], "unbound") is False
+    assert opt.can_take_campaign_asc_branch(["thunder"], "unbound") is True
+    assert opt.can_take_campaign_asc_branch(["blizzard"], "unbound") is True
+
+
+def test_apply_ascendancy_to_record_clears_stale_nodes() -> None:
+    """Item #3: stale asc_nodes never win over changed asc_overrides."""
+    base = _load_saved_tier("late")
+    assert "52448" in set(base["asc_nodes"])  # Stale EE node
+    r_ee = opt._eval_endgame_record_on_tmap(base, "late", base.get("travel_map"), detailed=True, skip_diagnostics=True)
+    assert r_ee is not None
+
+    unb_spec = next(a for a in opt.ENUMERATED_ASCENDANCIES if a["key"] == "asc_blizzard_grace_sunder_unbound")
+    rec_with_nodes = copy.deepcopy(base)
+    opt.apply_ascendancy_to_record(
+        rec_with_nodes,
+        unb_spec["key"],
+        unb_spec["asc_overrides"],
+        asc_nodes=unb_spec["asc_nodes"],
+        ascendancy=unb_spec.get("ascendancy"),
+    )
+    assert "52448" not in rec_with_nodes["asc_nodes"]
+    assert "64031" in rec_with_nodes["asc_nodes"]
+    r_unb = opt._eval_endgame_record_on_tmap(rec_with_nodes, "late", None, detailed=True, skip_diagnostics=True)
+    assert r_unb is not None
+    assert "64031" in r_unb["asc_nodes"] and "52448" not in r_unb["asc_nodes"]
+    assert r_unb["score"] > r_ee["score"]
+
+    # Without explicit asc_nodes, stale asc_nodes is popped so overrides take effect.
+    rec_no_nodes = copy.deepcopy(base)
+    opt.apply_ascendancy_to_record(rec_no_nodes, unb_spec["key"], unb_spec["asc_overrides"])
+    assert "asc_nodes" not in rec_no_nodes
+    r_unb2 = opt._eval_endgame_record_on_tmap(rec_no_nodes, "late", None, detailed=True, skip_diagnostics=True)
+    assert r_unb2 is not None and r_unb2["score"] == pytest.approx(r_unb["score"], abs=1e-4)
+
+
+def test_open_search_pool_prescreen_and_new_options() -> None:
+    """Item #4: pre-screen bounds polish evals across all 3 classes, missing Invoker flags are safe, 6 new options searchable."""
+    pool = opt.get_monk_ascendancies(include_all_monk=True)
+    assert len(pool) == 83
+    base = _load_saved_tier("chase")
+    calls = 0
+
+    def _fake_eval(tr: dict) -> dict | None:
+        nonlocal calls
+        calls += 1
+        ak = str(tr.get("ascendancy_key") or "")
+        cls = str(tr.get("ascendancy") or "invoker")
+        base_sc = {"invoker": 500.0, "acolyte_of_chayula": 490.0, "martial_artist": 480.0}[cls]
+        return {"score": base_sc + (hash(ak) % 100) * 0.01, "ascendancy": cls}
+
+    with mock.patch.object(opt, "passes_hard_acceptance", return_value=True):
+        shortlist = opt.prescreen_polish_ascendancies(base, "chase", pool, _fake_eval, top_overall=6, top_per_class=2)
+    assert calls == 83
+    assert len(shortlist) <= 11  # Much smaller than brute-force 83
+    classes = {str(a.get("ascendancy") or sim.infer_ascendancy_from_nodes(a["asc_nodes"])) for a in shortlist}
+    assert classes == {"invoker", "acolyte_of_chayula", "martial_artist"}
+
+    # All 6 new options appear when their prerequisite notables are allocated.
+    patches_inv = opt._iter_monk_open_option_patches(base)
+    keys_inv = {k for p in patches_inv for k in p}
+    assert {"belt_cowards_legacy", "use_despair", "use_jagged_edge"} <= keys_inv
+    assert "fists_preset" not in keys_inv and "lucid_flame" not in keys_inv and "threads_of_chaos" not in keys_inv
+
+    mar_rec = _martial_base_rec("late")
+    keys_mar = {k for p in opt._iter_monk_open_option_patches(mar_rec) for k in p}
+    assert "fists_preset" in keys_mar
+
+    cha_rec = _chayula_base_rec("late")
+    cha_rec["asc_overrides"]["chayula_threads_of_chaos"] = True
+    keys_cha = {k for p in opt._iter_monk_open_option_patches(cha_rec) for k in p}
+    assert {"lucid_flame", "threads_of_chaos"} <= keys_cha
+
+    # _worker_phase_a_pack must handle Chayula/Martial asc_spec (no Invoker use_* flags) without KeyError.
+    cha_spec = next(a for a in pool if a.get("ascendancy") == "acolyte_of_chayula")
+    mar_spec = next(a for a in pool if a.get("ascendancy") == "martial_artist")
+    seeds = {"seed_2sock_ele": list(base["nodes"][:20]), "seed_phys_leech": list(base["nodes"][:20])}
+    with mock.patch.object(opt, "_eval_cfg", return_value=None):
+        assert opt._worker_phase_a_pack({"tier": "late", "seeds_map": seeds, "asc_spec": cha_spec}) == []
+        assert opt._worker_phase_a_pack({"tier": "late", "seeds_map": seeds, "asc_spec": mar_spec}) == []
+
+
+def test_cowards_legacy_killer_instinct_low_life_uptime_stacks_with_ci() -> None:
+    """Item #5: Coward's Legacy grants Low Life uptime 1.0 and stacks with Full Life under CI."""
+    assert sim.compute_killer_instinct_uptimes(5000, 5000, 0.5, 75, False, is_ci=True, always_low_life=True) == (
+        1.0,
+        1.0,
+    )
+    assert sim.compute_killer_instinct_uptimes(5000, 5000, 0.5, 75, False, is_ci=True, always_low_life=False) == (
+        1.0,
+        0.0,
+    )
+    fl_h, ll_h = sim.compute_killer_instinct_uptimes(2000, 2000, 0.5, 75, False, is_ci=False, always_low_life=True)
+    assert 0.2 <= fl_h <= 0.85 and ll_h == 1.0
+
+
+def test_despair_in_ledger_mana_cast_time_and_per_level_res() -> None:
+    """Item #6: Despair charges mana & 0.70s cast time inside the ledger and uses exact per-level Chaos res."""
+    assert sim.DESPAIR_LEVEL_TABLE[9] == (89.0, 8.4, 0.41)
+    assert sim.DESPAIR_LEVEL_TABLE[15] == (134.0, 8.8, 0.45)
+    assert sim.DESPAIR_LEVEL_TABLE[16] == (142.0, 8.8, 0.46)
+    assert sim.DESPAIR_LEVEL_TABLE[17] == (151.0, 8.8, 0.47)
+    assert sim.DESPAIR_LEVEL_TABLE[20] == (178.0, 9.0, 0.49)
+
+    r_on = opt._eval_endgame_record_on_tmap(
+        _chayula_base_rec("late", despair=True), "late", None, detailed=True, skip_diagnostics=True
+    )
+    r_off = opt._eval_endgame_record_on_tmap(
+        _chayula_base_rec("late", despair=False), "late", None, detailed=True, skip_diagnostics=True
+    )
+    assert r_on is not None and r_off is not None
+    assert r_on["monk_open_diag"]["despair_paid_casts"] > 0
+    assert r_on["monk_open_diag"]["despair_mana_spent"] > 0.0
+    assert r_on["monk_open_diag"]["despair_enemy_res_pen_pct"] > 0.0
+    assert r_on["bossing"]["ss_player_swings"] < r_off["bossing"]["ss_player_swings"]
+
+
+def test_herald_of_chayula_decay_and_explosions_simulated() -> None:
+    """Item #7: Herald of Chayula inflicts Decay and fires killing-blow explosions counted by the flashy gate."""
+    rec = _chayula_base_rec("late", dominion=False, despair=False)
+    rec["asc_overrides"] = {
+        "chayula_waking_dream": True,
+        "chayula_lucid_dreaming": True,
+        "chayula_gift": True,
+        "chayula_herald_of_dreamer": True,
+    }
+    rec["herald_mode"] = "none"
+    r = opt._eval_endgame_record_on_tmap(rec, "late", None, detailed=True, skip_diagnostics=True)
+    assert r is not None
+    assert r["herald_of_chayula_active"] is True
+    assert r["clear_chayula_explosions"] > 0
+    assert r["monk_open_diag"]["clear_chayula_decay_consumed"] > 0.0
+    # Gate rejects when explosions are zeroed out.
+    r_zero = copy.deepcopy(r)
+    r_zero["clear_damaging_chayula_explosions"] = 0
+    r_zero["clear_chayula_explosions"] = 0
+    assert opt.passes_flashy_herald_gate(r_zero) is False
+
+
+def test_stonefist_default_preset_matches_sim_budget_and_export() -> None:
+    """Item #8: effective Fists of Stone preset resolves identically across sim, budget, and export."""
+    rec = _martial_base_rec("late")
+    rec.pop("fists_preset")
+    kw = builder._extract_endgame_stage_kwargs(rec, "late", sim.V7_VARIANTS[rec["variant"]])
+    r = opt._eval_endgame_record_on_tmap(rec, "late", None, detailed=True, skip_diagnostics=True)
+    assert r is not None
+    assert kw["fists_preset"] == items.DEFAULT_FISTS_OF_STONE_PRESET == r["monk_open_diag"]["fists_preset"]
+
+    inv_rec = _load_saved_tier("late")
+    assert items.resolve_effective_fists_preset(None, asc_nodes=inv_rec["asc_nodes"]) is None
+
+
+def test_runic_meridians_respects_disabled_rune_of_renown() -> None:
+    """Item #9: Runic Meridians must not re-add Rune of Renown when explicitly disabled."""
+    its = items.build_v7_dagger_loadout("late", runic_meridians=True, use_rune_of_renown=False)
+    assert not any("Rune of Renown" in a for it in its for a in it.augments)
+    base_its = items.build_v7_dagger_loadout("late")
+    assert sum(len(i.augments) for i in its) - sum(len(i.augments) for i in base_its) == 5
+
+
+def test_campaign_herald_mode_chayula_preserved_and_zero_spirit() -> None:
+    """Item #10: campaign herald_mode='chayula' stays 'chayula' (not silently 'ice') and costs 0 Spirit."""
+    cb = sim.resolve_campaign_skill_bar_config(2, herald_mode="chayula", use_wind_dancer=False, spirit_avail=0)
+    assert cb is not None
+    assert cb["herald_mode"] == "chayula"
+    names = [e[0] for e in cb["skill_entries"]]
+    assert "Herald of Chayula" in names
+    assert "Herald of Ice" not in names
+
+
+def test_fists_all_skill_quality_affects_multiple_skills() -> None:
+    """Item #12: Fists of Stone '+% Quality of all Skills' applies beyond Grim Bargain (e.g. Ghost Dance reservation)."""
+    rec = _martial_base_rec("late", preset="fists_extra_qual_res")
+    rec["use_ghost_dance"] = True
+    rec["use_wind_dancer"] = False
+    r = opt._eval_endgame_record_on_tmap(rec, "late", None, detailed=True, skip_diagnostics=True)
+    assert r is not None
+    q_bonus = int(r["monk_open_diag"]["fists_all_skill_qual"])
+    assert q_bonus == 11  # Late Fists of Stone preset
+    # Ghost Dance 30 Spirit at (20 + 11)% inc res eff = 23 Spirit vs 25 Spirit at 20%.
+    expected_gd = mech.host_spirit_reservation(30, inc_eff=20.0 + q_bonus)
+    assert expected_gd < mech.host_spirit_reservation(30, inc_eff=20.0)
+
+
+def test_hollow_resonance_rate_derived_from_cooldown_bucket() -> None:
+    """Item #13: Hollow Resonance trigger rate comes from 0.50s CD / 3 stored uses, not an unsourced x2.0."""
+    rec = _martial_base_rec("late")
+    r = opt._eval_endgame_record_on_tmap(rec, "late", None, detailed=True, skip_diagnostics=True)
+    assert r is not None
+    rate = float(r["monk_open_diag"]["hollow_resonance_rate_s"])
+    assert 0.0 < rate <= 2.5  # Capped near 1 / 0.50s = 2.0/s (with tiny CDR/initial stored-use margin)
+
+
+def test_passes_endgame_ascendancy_policy_no_dead_branch() -> None:
+    """Item #14: empty or disconnected records are rejected by passes_endgame_ascendancy_policy."""
+    assert opt.passes_endgame_ascendancy_policy(None) is False
+    assert opt.passes_endgame_ascendancy_policy({}) is False
+    assert opt.passes_endgame_ascendancy_policy({"ascendancy": "martial_artist"}) is True
+    assert opt.passes_endgame_ascendancy_policy({"asc_nodes": ["9994", "64031"]}) is False

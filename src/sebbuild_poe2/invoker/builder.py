@@ -114,6 +114,21 @@ _ASC_ZERO_Q_SKILLS: frozenset[str] = frozenset(
         "Hollow Resonance",
     }
 )
+# Skills intentionally emitted without mandatory support links in the Monk endgame skill bar.
+_ALLOW_EMPTY_SUPPORT_SKILLS: frozenset[str] = frozenset(
+    {
+        "Grim Bargain",
+        "Attrition",
+        "Into the Breach",
+        "Herald of Chayula",
+        "Archon of Chayula",
+        "Void Illusion",
+        "Hollow Focus",
+        "Hollow Resonance",
+        "Jagged Edge",
+        "Despair",
+    }
+)
 
 
 def max_legal_gem_lv(
@@ -1929,6 +1944,8 @@ def assert_stage_legal(
     stage_meta: dict[int, tuple] | None = None,
     ee_quality: int = 0,
     bon_quality: int = 20,
+    archon_quality: int = 20,
+    all_skill_quality_bonus: int = 0,
     global_inc_res_eff_pct: float = 0.0,
     utility_gem_lv_cap: int | None = None,
 ) -> tuple[int, tuple[int, int, int]]:
@@ -1939,13 +1956,15 @@ def assert_stage_legal(
     entries: list[gm.SkillBarEntry] = []
     sp_tot = 0
     for sk_name, sups, _ in sbar:
-        if sk_name not in ("Grim Bargain", "Attrition"):
+        if sk_name not in _ALLOW_EMPTY_SUPPORT_SKILLS:
             assert len(sups) >= 1, f"{name}: {sk_name} has EMPTY support list!"
         assert len(sups) <= max_sups_allowed, f"{name}: {sk_name} has {len(sups)} supports > cap {max_sups_allowed}!"
         sm = gm.get_gem_meta(sk_name, meta=_ALL_GEM_META)
         base_res = sm.reservation_spirit
         host_add = sum(gm.get_gem_meta(sn, meta=_ALL_GEM_META).additional_reservation_spirit for sn in sups)
-        skill_res_eff_pct = 20.0 if (sk_name == "Ghost Dance" and stage >= 7) else 0.0
+        skill_res_eff_pct = (
+            (20.0 + float(all_skill_quality_bonus)) if (sk_name == "Ghost Dance" and stage >= 7) else 0.0
+        )
         tot_res_eff_pct = skill_res_eff_pct + float(global_inc_res_eff_pct)
         res_mult = 0.90 if "Dialla's Desire" in sups else 1.0
         if base_res > 0:
@@ -1971,6 +1990,9 @@ def assert_stage_legal(
         elif sk_name == "Blade of Night" and stage >= 7:
             q = int(bon_quality)
             assert 0 <= q <= 20, f"{name}: Blade of Night quality {q} outside [0, 20]!"
+            is_asc_zero_q = False
+        elif sk_name == "Archon of Chayula" and stage >= 7:
+            q = max(0, min(30, int(archon_quality)))
             is_asc_zero_q = False
         else:
             is_asc_zero_q = sk_name in _ASC_ZERO_Q_SKILLS
@@ -2171,6 +2193,8 @@ def generate_pob2_xml(
                 q = 0
             elif sk_name == "Blade of Night" and s >= 7:
                 q = int(sd.get("bon_quality", 20))
+            elif sk_name == "Archon of Chayula" and s >= 7:
+                q = max(0, min(30, int(sd.get("archon_quality", 20))))
             elif s < 7 or sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
                 q = 0
             else:
@@ -2522,7 +2546,11 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         else v7sim.infer_ascendancy_from_nodes(r_opt.get("asc_nodes"), r_opt.get("asc_overrides")),
         "asc_nodes_override": [str(n) for n in r_opt["asc_nodes"]] if r_opt.get("asc_nodes") else None,
         "belt_cowards_legacy": bool(r_opt.get("belt_cowards_legacy", False)),
-        "fists_preset": r_opt.get("fists_preset"),
+        "fists_preset": v7it.resolve_effective_fists_preset(
+            r_opt.get("fists_preset"),
+            asc_nodes=r_opt.get("asc_nodes"),
+            asc_overrides=r_opt.get("asc_overrides"),
+        ),
         "use_jagged_edge": bool(r_opt.get("use_jagged_edge", False)),
         "use_rune_of_renown": r_opt.get("use_rune_of_renown"),
         "use_despair": bool(r_opt.get("use_despair", False)),
@@ -2731,6 +2759,8 @@ def audit_stage_budget_from_record(
             sk_qs[sk_name] = 0
         elif sk_name == "Blade of Night":
             sk_qs[sk_name] = int(kw["bon_quality"])
+        elif sk_name == "Archon of Chayula":
+            sk_qs[sk_name] = max(0, min(30, int(kw.get("archon_quality", 20))))
         elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
             sk_qs[sk_name] = 0
         else:
@@ -3162,7 +3192,18 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             ee_q_stage = 0
         tmap = travel_maps[s]
         sbar = stage_skill_bar(s, res_stage=res_by_stage.get(s), campaign_meta=s_cmeta)
-        if not any(skill == "Blade of Night" and supports for skill, supports, _ in sbar):
+        stage_clear_mode = (
+            str(
+                (res_by_stage.get(s) or {}).get("clear_skill_mode")
+                or (s_cmeta or {}).get("clear_skill_mode")
+                or "blade_of_night"
+            )
+            .strip()
+            .lower()
+        )
+        if stage_clear_mode == "blade_of_night" and not any(
+            skill == "Blade of Night" and supports for skill, supports, _ in sbar
+        ):
             raise ValueError(f"{name}: missing supported Blade of Night clear skill")
         tot_s, tot_d, tot_i = calc_stage_attrs(
             reg_nodes,
@@ -3182,6 +3223,10 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             stage_meta=stage_meta,
             ee_quality=ee_q_stage,
             bon_quality=int((res_by_stage.get(s) or {}).get("bon_quality", 20)),
+            archon_quality=int((res_by_stage.get(s) or {}).get("archon_quality", 20)),
+            all_skill_quality_bonus=int(
+                ((res_by_stage.get(s) or {}).get("monk_open_diag") or {}).get("fists_all_skill_qual", 0)
+            ),
             global_inc_res_eff_pct=float(
                 ((res_by_stage.get(s) or {}).get("spirit") or {}).get("global_inc_res_eff_pct", 0.0)
             ),
@@ -3202,6 +3247,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 "sbar": sbar,
                 "ee_quality": ee_q_stage,
                 "bon_quality": int((res_by_stage.get(s) or {}).get("bon_quality", 20)),
+                "archon_quality": int((res_by_stage.get(s) or {}).get("archon_quality", 20)),
                 "use_lavianga": bool((res_by_stage.get(s) or {}).get("use_lavianga", s >= 8)),
                 "utility_gem_lv_cap": (res_by_stage.get(s) or {}).get("utility_gem_lv_cap"),
                 "attrs": (tot_s, tot_d, tot_i),
@@ -3238,6 +3284,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 sk_quals[sk_name] = 0
             elif sk_name == "Blade of Night":
                 sk_quals[sk_name] = int(sd_i.get("bon_quality", 20))
+            elif sk_name == "Archon of Chayula":
+                sk_quals[sk_name] = max(0, min(30, int(sd_i.get("archon_quality", 20))))
             elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
                 sk_quals[sk_name] = 0
             else:

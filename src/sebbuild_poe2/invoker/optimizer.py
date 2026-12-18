@@ -19,7 +19,7 @@ import math
 import re
 import time
 from collections import deque
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -94,6 +94,187 @@ def get_monk_ascendancies(*, include_all_monk: bool = True) -> tuple[dict, ...]:
     return ALL_MONK_ASCENDANCIES if include_all_monk else ENUMERATED_ASCENDANCIES
 
 
+MONK_OPEN_LUCID_FLAMES: tuple[str, ...] = ("purple", "blue", "red")
+MONK_OPEN_THREADS_OF_CHAOS: tuple[str, ...] = ("none", "ignite", "freeze", "shock", "unravelling")
+
+CAMPAIGN_ASC_BRANCH_PAIRS: dict[str, tuple[str, str]] = {
+    "blizzard": ("25434", "23587"),
+    "thunder": ("17268", "7621"),
+    "unbound": ("29133", "64031"),
+    "sunder": ("44357", "63713"),
+    "ee": ("57181", "52448"),
+    "grace": ("23415", "8143"),
+    "protect": ("16100", "65173"),
+    "meditate": ("27686", "12876"),
+}
+
+
+def can_take_campaign_asc_branch(chosen_keys: Sequence[str], next_key: str) -> bool:
+    """Return True if ``next_key`` is directly attachable after ``chosen_keys`` without generating disconnected Unbound trees."""
+    if next_key in chosen_keys or next_key not in CAMPAIGN_ASC_BRANCH_PAIRS:
+        return False
+    if next_key == "unbound":
+        chosen_set = set(chosen_keys)
+        return ("blizzard" in chosen_set) or ("thunder" in chosen_set)
+    return True
+
+
+def build_campaign_asc_list(keys: Sequence[str]) -> list[str]:
+    """Build the ordered campaign Invoker ascendancy node list without flipping earlier Unbound connectors.
+
+    Evaluates ``keys`` chronologically so that if ``unbound`` was taken after ``thunder`` (connecting via ``55611``),
+    subsequently adding ``blizzard`` keeps ``55611`` instead of silently respeccing to ``29133``.
+    """
+    if not keys:
+        return []
+    seen: set[str] = set()
+    out_a = ["9994"]
+    for k in keys:
+        if k == "unbound" and "thunder" in seen and "blizzard" not in seen:
+            out_a.extend(("55611", "64031"))
+        else:
+            out_a.extend(CAMPAIGN_ASC_BRANCH_PAIRS[k])
+        seen.add(k)
+    return sorted(set(out_a), key=int)
+
+
+def apply_ascendancy_to_record(
+    rec: dict,
+    asc_key: str,
+    asc_overrides: Mapping[str, object],
+    *,
+    asc_nodes: Sequence[str] | None = None,
+    ascendancy: str | None = None,
+) -> None:
+    """Update ascendancy key, overrides, node list, and class together so stale ``asc_nodes`` never win."""
+    ov = dict(asc_overrides)
+    rec["ascendancy_key"] = str(asc_key)
+    rec["asc_overrides"] = ov
+    if asc_nodes is not None:
+        rec["asc_nodes"] = [str(n) for n in asc_nodes]
+    else:
+        rec.pop("asc_nodes", None)
+    if ascendancy is not None:
+        rec["ascendancy"] = v7sim.normalize_monk_ascendancy(ascendancy)
+    else:
+        rec["ascendancy"] = v7sim.infer_ascendancy_from_nodes(asc_nodes, ov)
+
+
+def prescreen_polish_ascendancies(
+    base_rec: dict,
+    tier: str,
+    asc_pool: Sequence[dict],
+    eval_fn,
+    *,
+    top_overall: int = 6,
+    top_per_class: int = 2,
+) -> list[dict]:
+    """Fast cached pre-screen of the Monk ascendancy pool before multi-axis polish.
+
+    Evaluates each ascendancy once on ``base_rec`` (with a ``solar`` amulet fallback when a non-Grace
+    ascendancy fails Spirit), keeping the incumbent, top-K overall, and top-M per Monk ascendancy class.
+    """
+    pool = list(asc_pool)
+    if len(pool) <= top_overall:
+        return pool
+    cur_key = str(base_rec.get("ascendancy_key") or "")
+    scored: list[tuple[tuple[int, float], str, dict]] = []
+    by_key: dict[str, dict] = {a["key"]: a for a in pool}
+    for asc_d in pool:
+        tr = copy.deepcopy(base_rec)
+        apply_ascendancy_to_record(
+            tr,
+            asc_d["key"],
+            asc_d["asc_overrides"],
+            asc_nodes=asc_d.get("asc_nodes"),
+            ascendancy=asc_d.get("ascendancy"),
+        )
+        tr["ee_quality"] = 0
+        rt = eval_fn(tr)
+        if rt is None and not (asc_d.get("asc_overrides") or {}).get("use_grace") and tr.get("amulet_mode") != "solar":
+            tr["amulet_mode"] = "solar"
+            tr["use_solar_amulet"] = True
+            rt = eval_fn(tr)
+        if rt is None:
+            continue
+        rk = (1 if passes_hard_acceptance(rt, tier) else 0, float(rt["score"]))
+        asc_cls = str(asc_d.get("ascendancy") or v7sim.infer_ascendancy_from_nodes(asc_d.get("asc_nodes")))
+        scored.append((rk, asc_cls, asc_d))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    picked: list[dict] = []
+    seen_keys: set[str] = set()
+    if cur_key and cur_key in by_key:
+        picked.append(by_key[cur_key])
+        seen_keys.add(cur_key)
+    for _, _, asc_d in scored[:top_overall]:
+        if asc_d["key"] not in seen_keys:
+            picked.append(asc_d)
+            seen_keys.add(asc_d["key"])
+    class_counts: dict[str, int] = {}
+    for _, asc_cls, asc_d in scored:
+        cnt = class_counts.get(asc_cls, 0)
+        if cnt >= top_per_class:
+            continue
+        if asc_d["key"] not in seen_keys:
+            picked.append(asc_d)
+            seen_keys.add(asc_d["key"])
+        class_counts[asc_cls] = cnt + 1
+    return picked or pool[:top_overall]
+
+
+def _make_cached_polish_eval(tier: str, *, skip_diagnostics: bool = True):
+    """Build a memoized fast evaluator backed by PR #42's canonical ``_endgame_loadout_dedup_key``."""
+    memo: dict[str, dict | None] = {}
+
+    def _eval(trial: dict) -> dict | None:
+        key = _endgame_loadout_dedup_key(trial, tier)
+        if key in memo:
+            return memo[key]
+        res = _eval_endgame_record_on_tmap(trial, tier, detailed=False, skip_diagnostics=skip_diagnostics)
+        memo[key] = res
+        return res
+
+    return _eval
+
+
+def _iter_monk_open_option_patches(rec: Mapping[str, object]) -> list[dict[str, object]]:
+    """Yield single-axis patches for the newly searchable Monk open-ascendancy options."""
+    asc_nodes = {str(n) for n in (rec.get("asc_nodes") or ())}
+    asc_ov = rec.get("asc_overrides") or {}
+    has_stonefist = ("39595" in asc_nodes) if asc_nodes else bool(asc_ov.get("martial_stonefist"))
+    has_lucid = ("52395" in asc_nodes) if asc_nodes else bool(asc_ov.get("chayula_lucid_dreaming"))
+    has_threads = ("3781" in asc_nodes) if asc_nodes else bool(asc_ov.get("chayula_threads_of_chaos"))
+    patches: list[dict[str, object]] = []
+    for flag in (False, True):
+        if flag != bool(rec.get("belt_cowards_legacy", False)):
+            patches.append({"belt_cowards_legacy": flag})
+    for flag in (False, True):
+        if flag != bool(rec.get("use_despair", False)):
+            patches.append({"use_despair": flag})
+    for flag in (False, True):
+        if flag != bool(rec.get("use_jagged_edge", False)):
+            patches.append({"use_jagged_edge": flag})
+    if has_stonefist:
+        cur_fp = v7it.resolve_effective_fists_preset(
+            rec.get("fists_preset") if isinstance(rec.get("fists_preset"), str) else None,
+            has_stonefist=True,
+        )
+        for fp in v7it.FISTS_OF_STONE_PRESETS:
+            if fp != cur_fp:
+                patches.append({"fists_preset": fp})
+    if has_lucid:
+        cur_lf = str(rec.get("lucid_flame") or "purple").strip().lower()
+        for lf in MONK_OPEN_LUCID_FLAMES:
+            if lf != cur_lf:
+                patches.append({"lucid_flame": lf})
+    if has_threads:
+        cur_tc = str(rec.get("threads_of_chaos") or "none").strip().lower()
+        for tc in MONK_OPEN_THREADS_OF_CHAOS:
+            if tc != cur_tc:
+                patches.append({"threads_of_chaos": tc})
+    return patches
+
+
 # Open Monk ascendancy policy: Unbound Avatar (64031), Acolyte of Chayula (Monk3), and Martial Artist (Monk1) compete freely.
 REQUIRE_EE_NO_UNBOUND: bool = False
 EE_NO_UNBOUND_ASCENDANCIES: tuple[dict, ...] = tuple(
@@ -120,9 +301,7 @@ def passes_endgame_ascendancy_policy(rec_or_res: dict | None) -> bool:
         if asc_nodes:
             ok, _ = v7sim.validate_ascendancy_tree(sorted(asc_nodes, key=int), max_points=8)
             return bool(ok)
-        if asc_ov or rec_or_res.get("ascendancy"):
-            return True
-        return True
+        return bool(asc_ov or rec_or_res.get("ascendancy"))
     if asc_nodes:
         use_ee = {"52448", "63713"} <= asc_nodes
         use_unb = "64031" in asc_nodes
@@ -489,6 +668,31 @@ def passes_flashy_herald_gate(res: dict | None) -> bool:
         if covered and int(res.get("clear_blood_explosions", 0)) >= 16:
             return True
         return sw <= 1.05 and covered_2x and int(res.get("clear_2x_damaging_blood_explosions", 0)) >= 16
+    hoc_on = bool(
+        res.get("herald_of_chayula_active") or (res.get("monk_open_diag") or {}).get("herald_of_chayula_active")
+    )
+    if hm == "chayula" or (hm == "none" and hoc_on):
+        fallback = res.get("alternate_clear_2x") or {}
+        if not fallback.get("mana_sustained") or fallback.get("packs_with_grasp_or_herald") != 8:
+            return False
+        if tier_l != "early":
+            her_packs_2x = int(
+                fallback.get("packs_with_herald_damage", res.get("clear_2x_packs_with_herald_damage", 0))
+            )
+            if her_packs_2x < 8:
+                return False
+        if tier_l in ("", "chase"):
+            cleared_frac_2x = float(fallback.get("packs_cleared_frac", int(fallback.get("packs_cleared", 0)) / 8.0))
+            if cleared_frac_2x < 1.0 - 1e-9:
+                return False
+        if covered and int(res.get("clear_damaging_chayula_explosions", 0)) >= 16:
+            return True
+        return (
+            sw <= 1.05
+            and covered_2x
+            and int(res.get("clear_chayula_explosions", 0)) >= 16
+            and int(res.get("clear_2x_damaging_chayula_explosions", 0)) >= 16
+        )
     return False
 
 
@@ -602,7 +806,7 @@ def passes_campaign_flashy_herald_gate(res: dict | None, *, require_herald: bool
         return not require_herald and res.get("tough_packs_with_grasp_damage", 0) == 4
     if hm == "ice" and (res.get("tough_freeze_margin_packs", 0) < 4 or not _passes_ice_stress(res, 4)):
         return False
-    if hm in ("ash", "thunder", "blood"):
+    if hm in ("ash", "thunder", "blood", "chayula"):
         doubled = res.get("tough_pack_2x_herald_events") or {}
         if not doubled.get("sustained") or doubled.get("packs_with_grasp_or_herald") != 4:
             return False
@@ -612,6 +816,7 @@ def passes_campaign_flashy_herald_gate(res: dict | None, *, require_herald: bool
         "ash": "damaging_ash_explosions",
         "thunder": "thunder_bolts",
         "blood": "damaging_blood_explosions",
+        "chayula": "damaging_chayula_explosions",
     }.get(hm)
     return bool(event and tough_ev.get(event, 0) >= 8 and tough_ev.get("packs_with_herald_damage", 0) >= 3)
 
@@ -1984,6 +2189,16 @@ def _cfg_eval_kwargs(
         "ee_support_profile": cfg.get("ee_prof"),
         "ee_quality": 0,
         "asc_overrides": cfg.get("asc_overrides"),
+        "ascendancy": cfg.get("ascendancy"),
+        "asc_nodes_override": list(cfg["asc_nodes"]) if cfg.get("asc_nodes") else None,
+        "belt_cowards_legacy": bool(cfg.get("belt_cowards_legacy", False)),
+        "fists_preset": cfg.get("fists_preset"),
+        "use_jagged_edge": bool(cfg.get("use_jagged_edge", False)),
+        "use_rune_of_renown": cfg.get("use_rune_of_renown"),
+        "use_despair": bool(cfg.get("use_despair", False)),
+        "lucid_flame": str(cfg.get("lucid_flame") or "purple"),
+        "threads_of_chaos": str(cfg.get("threads_of_chaos") or "none"),
+        "archon_quality": int(cfg.get("archon_quality", 20)),
         "use_solar_amulet": (am_mode == "solar"),
         "amulet_mode": am_mode,
         "weapon_base": cfg.get("weapon_base"),
@@ -2708,10 +2923,11 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
     tier = task["tier"]
     seeds_map: dict[str, list[str]] = task["seeds_map"]
     asc_spec = task["asc_spec"]
-    ao = asc_spec["asc_overrides"]
+    ao = asc_spec.get("asc_overrides") or {}
+    asc_cls = str(asc_spec.get("ascendancy") or v7sim.infer_ascendancy_from_nodes(asc_spec.get("asc_nodes"), ao))
     anoint = "Patient Barrier" if tier == "early" else "Celestial Concoction"
     # Match seed to architecture so EE / Phys / No-Grace are NEVER judged on an unsuitable single seed!
-    if ao["use_ee"]:
+    if ao.get("use_ee"):
         ele_nodes = seeds_map.get("seed_ee_dyn") or seeds_map["seed_2sock_ele"]
     else:
         ele_nodes = seeds_map["seed_2sock_ele"]
@@ -2720,26 +2936,28 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
     phys_jws = _dynamic_baseline_jewels(tier, phys_nodes)
 
     ele_sups = [k for k, sp in v7sim.V7_SUPPORT_PROFILES.items() if tier in sp["tiers"] and not sp.get("cold_att")]
-    ee_list: list[str | None] = list(v7sim.EE_SUPPORT_PROFILES.keys()) if ao["use_ee"] else [None]
+    ee_list: list[str | None] = list(v7sim.EE_SUPPORT_PROFILES.keys()) if ao.get("use_ee") else [None]
     amulet_opts = ("amber", "solar") if tier == "early" else ("hinekora", "solar")
     rows: list[dict] = []
 
     # 1. Triple-Ele sweep (with independent Amulet & Spirit presets!)
     for am_mode in amulet_opts:
-        sp_presets = _default_spirit_presets_for(tier, bool(ao["use_grace"]), am_mode)[:6]
+        sp_presets = _default_spirit_presets_for(tier, bool(ao.get("use_grace", False)), am_mode)[:6]
         for sp_p in sp_presets:
             for spk in ele_sups:
                 for ee_pk in ee_list:
                     cfg = {
                         "tier": tier,
+                        "ascendancy": asc_cls,
                         "asc_key": asc_spec["key"],
+                        "asc_nodes": list(asc_spec.get("asc_nodes") or ()),
                         "asc_overrides": dict(ao),
-                        "use_grace": bool(ao["use_grace"]),
-                        "use_ee": bool(ao["use_ee"]),
-                        "use_unbound": bool(ao["use_unbound"]),
-                        "use_protect": bool(ao["use_protect"]),
-                        "use_meditate": bool(ao["use_meditate"]),
-                        "use_sunder": bool(ao["use_sunder"]),
+                        "use_grace": bool(ao.get("use_grace", False)),
+                        "use_ee": bool(ao.get("use_ee", False)),
+                        "use_unbound": bool(ao.get("use_unbound", False)),
+                        "use_protect": bool(ao.get("use_protect", False)),
+                        "use_meditate": bool(ao.get("use_meditate", False)),
+                        "use_sunder": bool(ao.get("use_sunder", False)),
                         "use_solar": (am_mode == "solar"),
                         "amulet_mode": am_mode,
                         "weapon_style": "triple_ele",
@@ -2763,12 +2981,17 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
                             "fail_reason": _classify_endgame_rejection(r, tier),
                             "score": float(r["score"]),
                             "pool": int(r["defenses"]["pool"]),
-                            "seed_key": "seed_ee_dyn" if ao["use_ee"] else "seed_2sock_ele",
+                            "seed_key": "seed_ee_dyn" if ao.get("use_ee") else "seed_2sock_ele",
                         }
                     )
 
     # 2. Phys + Physical Mana Leech sweep (key ascendancies + matched phys seed!)
-    if ao["use_blizzard"] or ao["use_unbound"] or ao["use_ee"]:
+    if (
+        ao.get("use_blizzard")
+        or ao.get("use_unbound")
+        or ao.get("use_ee")
+        or asc_cls in ("acolyte_of_chayula", "martial_artist")
+    ):
         phys_sups = [
             (
                 "phys_cc2_over2_ea2_heavy_eff2",
@@ -2822,19 +3045,21 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
                 )
             )
         for am_mode in amulet_opts[:2]:
-            sp_p = _default_spirit_presets_for(tier, bool(ao["use_grace"]), am_mode)[0]
+            sp_p = _default_spirit_presets_for(tier, bool(ao.get("use_grace", False)), am_mode)[0]
             for s_slug, s_tup in phys_sups:
                 for ee_pk in ee_list[:4]:
                     cfg = {
                         "tier": tier,
+                        "ascendancy": asc_cls,
                         "asc_key": asc_spec["key"],
+                        "asc_nodes": list(asc_spec.get("asc_nodes") or ()),
                         "asc_overrides": dict(ao),
-                        "use_grace": bool(ao["use_grace"]),
-                        "use_ee": bool(ao["use_ee"]),
-                        "use_unbound": bool(ao["use_unbound"]),
-                        "use_protect": bool(ao["use_protect"]),
-                        "use_meditate": bool(ao["use_meditate"]),
-                        "use_sunder": bool(ao["use_sunder"]),
+                        "use_grace": bool(ao.get("use_grace", False)),
+                        "use_ee": bool(ao.get("use_ee", False)),
+                        "use_unbound": bool(ao.get("use_unbound", False)),
+                        "use_protect": bool(ao.get("use_protect", False)),
+                        "use_meditate": bool(ao.get("use_meditate", False)),
+                        "use_sunder": bool(ao.get("use_sunder", False)),
                         "use_solar": (am_mode == "solar"),
                         "amulet_mode": am_mode,
                         "weapon_style": "phys",
@@ -2915,18 +3140,20 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
             "whispers_eff": "eff2",
         }
         for am_mode in amulet_opts:
-            sp_p = _default_spirit_presets_for(tier, bool(ao["use_grace"]), am_mode)[0]
+            sp_p = _default_spirit_presets_for(tier, bool(ao.get("use_grace", False)), am_mode)[0]
             for s_slug, s_tup in rak_combos:
                 cfg = {
                     "tier": tier,
+                    "ascendancy": asc_cls,
                     "asc_key": asc_spec["key"],
+                    "asc_nodes": list(asc_spec.get("asc_nodes") or ()),
                     "asc_overrides": dict(ao),
-                    "use_grace": bool(ao["use_grace"]),
-                    "use_ee": bool(ao["use_ee"]),
-                    "use_unbound": bool(ao["use_unbound"]),
-                    "use_protect": bool(ao["use_protect"]),
-                    "use_meditate": bool(ao["use_meditate"]),
-                    "use_sunder": bool(ao["use_sunder"]),
+                    "use_grace": bool(ao.get("use_grace", False)),
+                    "use_ee": bool(ao.get("use_ee", False)),
+                    "use_unbound": bool(ao.get("use_unbound", False)),
+                    "use_protect": bool(ao.get("use_protect", False)),
+                    "use_meditate": bool(ao.get("use_meditate", False)),
+                    "use_sunder": bool(ao.get("use_sunder", False)),
                     "use_solar": (am_mode == "solar"),
                     "amulet_mode": am_mode,
                     "weapon_style": "triple_ele",
@@ -2952,7 +3179,7 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
                         "fail_reason": _classify_endgame_rejection(r, tier),
                         "score": float(r["score"]),
                         "pool": int(r["defenses"]["pool"]),
-                        "seed_key": "seed_ee_dyn" if ao["use_ee"] else "seed_2sock_ele",
+                        "seed_key": "seed_ee_dyn" if ao.get("use_ee") else "seed_2sock_ele",
                     }
                 )
     return rows
@@ -4143,28 +4370,8 @@ def optimize_campaign_stages(
     early_asc_set = {str(n) for n in (early_asc_nodes or ())}
 
     # Legal 2-pt -> 4-pt -> 6-pt Invoker Ascendancy chains (0 asc respec across Acts 2..6!).
-    asc_branch_pairs: dict[str, tuple[str, str]] = {
-        "blizzard": ("25434", "23587"),
-        "thunder": ("17268", "7621"),
-        "unbound": ("29133", "64031"),
-        "sunder": ("44357", "63713"),
-        "ee": ("57181", "52448"),
-        "grace": ("23415", "8143"),
-        "protect": ("16100", "65173"),
-        "meditate": ("27686", "12876"),
-    }
-
-    def _build_asc_list(keys: Sequence[str]) -> list[str]:
-        if not keys:
-            return []
-        key_set = set(keys)
-        out_a = ["9994"]
-        for k in keys:
-            if k == "unbound" and "thunder" in key_set and "blizzard" not in key_set:
-                out_a.extend(("55611", "64031"))
-            else:
-                out_a.extend(asc_branch_pairs[k])
-        return sorted(set(out_a), key=int)
+    asc_branch_pairs = CAMPAIGN_ASC_BRANCH_PAIRS
+    _build_asc_list = build_campaign_asc_list
 
     camp_jewel_opts = tuple(
         campaign_jewel_option(base, key)
@@ -4482,7 +4689,7 @@ def optimize_campaign_stages(
         # Step 1: Compete stage-legal Ascendancy choice at Acts 2, 4, 6 (0 asc respec across Acts 2..6!)
         asc_ev: list[dict] = []
         if s_i in (2, 4, 6):
-            cand_next_keys = [k for k in asc_branch_pairs if k not in chosen_asc_keys]
+            cand_next_keys = [k for k in asc_branch_pairs if can_take_campaign_asc_branch(chosen_asc_keys, k)]
             valid_next: list[tuple[str, list[str]]] = []
             for nk in cand_next_keys:
                 trial_asc = _build_asc_list([*chosen_asc_keys, nk])
@@ -4683,7 +4890,7 @@ def optimize_campaign_stages(
         # Step 4b: Re-compete legal Ascendancy branches on actual grown Act tree (Acts 2/4/6) without stale preview bias
         if s_i in (2, 4, 6) and chosen_asc_keys:
             base_prev_keys = list(chosen_asc_keys[:-1])
-            cand_re_keys = [k for k in asc_branch_pairs if k not in base_prev_keys]
+            cand_re_keys = [k for k in asc_branch_pairs if can_take_campaign_asc_branch(base_prev_keys, k)]
             best_re_k = chosen_asc_keys[-1]
             best_re_sc = -1e18
             asc_ev = []
@@ -5210,7 +5417,7 @@ def optimize_campaign_stages(
                 # Re-verify Ascendancy choice at Acts 2/4/6 on the refined tree + winning gear/supports
                 if s_i in (2, 4, 6) and chosen_asc_keys:
                     base_prev_keys = list(chosen_asc_keys[:-1])
-                    cand_re2 = [k for k in asc_branch_pairs if k not in base_prev_keys]
+                    cand_re2 = [k for k in asc_branch_pairs if can_take_campaign_asc_branch(base_prev_keys, k)]
                     best_a2 = chosen_asc_keys[-1]
                     best_a2_sc = float(best_eval["score"])
                     asc_ev = []
@@ -8896,7 +9103,11 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
         "asc_overrides": dict(rec.get("asc_overrides") or {}),
         "asc_nodes": sorted(str(n) for n in (rec.get("asc_nodes") or ())),
         "belt_cowards_legacy": bool(rec.get("belt_cowards_legacy", False)),
-        "fists_preset": rec.get("fists_preset"),
+        "fists_preset": v7it.resolve_effective_fists_preset(
+            rec.get("fists_preset"),
+            asc_nodes=rec.get("asc_nodes"),
+            asc_overrides=rec.get("asc_overrides"),
+        ),
         "use_jagged_edge": bool(rec.get("use_jagged_edge", False)),
         "use_rune_of_renown": rec.get("use_rune_of_renown"),
         "use_despair": bool(rec.get("use_despair", False)),
@@ -9887,28 +10098,39 @@ def _refine_early_for_whole_build_budget(
                 for sups in sup_combos:
                     _try_candidate(win_tset, win_an, sups, gp, rp_opt)
         # Also test matching Mid's ascendancy (0 Early -> Mid ascendancy respec!) + Elemental Conflux / Herald / Amulet
-        early_asc_cands: list[tuple[str, dict]] = [
-            (str(best_rec.get("ascendancy_key") or ""), dict(best_rec.get("asc_overrides") or {}))
+        early_asc_cands: list[tuple[str, dict, list[str] | None, str | None]] = [
+            (
+                str(best_rec.get("ascendancy_key") or ""),
+                dict(best_rec.get("asc_overrides") or {}),
+                list(best_rec["asc_nodes"]) if best_rec.get("asc_nodes") else None,
+                best_rec.get("ascendancy"),
+            )
         ]
         if mid_rec.get("ascendancy_key") and mid_rec.get("asc_overrides"):
             m_ak = str(mid_rec["ascendancy_key"])
             if m_ak != early_asc_cands[0][0]:
-                early_asc_cands.append((m_ak, dict(mid_rec["asc_overrides"])))
+                early_asc_cands.append(
+                    (
+                        m_ak,
+                        dict(mid_rec["asc_overrides"]),
+                        list(mid_rec["asc_nodes"]) if mid_rec.get("asc_nodes") else None,
+                        mid_rec.get("ascendancy"),
+                    )
+                )
         # Scan (Ascendancy x Amulet x Spirit Buff x Herald) on representative support combos first, then sweep ALL
         # legal `sup_combos` + all `gp_opts` + cheap anoints on the winning architecture(s) (~10x faster, zero loss!).
         rep_sups_e: list[list[str]] = list(sup_combos_stage1[:8])
         if best_rec.get("supports_list") and list(best_rec["supports_list"]) not in rep_sups_e:
             rep_sups_e.insert(0, list(best_rec["supports_list"]))
-        top_arch_e: list[tuple[float, str, dict, str, str, str]] = []
-        for ak_e, aov_e in early_asc_cands:
+        top_arch_e: list[tuple[float, str, dict, list[str] | None, str | None, str, str, str]] = []
+        for ak_e, aov_e, an_e, ac_e in early_asc_cands:
             for am_e in ("amber", "solar"):
                 for buff_e in ("none", "attrition", "elemental_conflux"):
                     for hm_e in ("ice", "none"):
                         arch_best_sc = -1e9
                         for sups_e in rep_sups_e:
                             trial = copy.deepcopy(best_rec)
-                            trial["ascendancy_key"] = ak_e
-                            trial["asc_overrides"] = dict(aov_e)
+                            apply_ascendancy_to_record(trial, ak_e, aov_e, asc_nodes=an_e, ascendancy=ac_e)
                             trial["amulet_mode"] = am_e
                             trial["use_solar_amulet"] = am_e == "solar"
                             trial["extra_spirit_buff"] = buff_e
@@ -9930,13 +10152,12 @@ def _refine_early_for_whole_build_budget(
                             best_score = sc
                             best_rec, best_res, best_aud = trial, r_try, aud_try
                         if arch_best_sc > -1e8:
-                            top_arch_e.append((arch_best_sc, ak_e, aov_e, am_e, buff_e, hm_e))
+                            top_arch_e.append((arch_best_sc, ak_e, aov_e, an_e, ac_e, am_e, buff_e, hm_e))
         top_arch_e.sort(key=lambda x: -x[0])
-        for _, ak_e, aov_e, am_e, buff_e, hm_e in top_arch_e[:4]:
+        for _, ak_e, aov_e, an_e, ac_e, am_e, buff_e, hm_e in top_arch_e[:4]:
             for sups_e in sup_combos:
                 trial = copy.deepcopy(best_rec)
-                trial["ascendancy_key"] = ak_e
-                trial["asc_overrides"] = dict(aov_e)
+                apply_ascendancy_to_record(trial, ak_e, aov_e, asc_nodes=an_e, ascendancy=ac_e)
                 trial["amulet_mode"] = am_e
                 trial["use_solar_amulet"] = am_e == "solar"
                 trial["extra_spirit_buff"] = buff_e
@@ -10258,23 +10479,20 @@ def _refine_late_for_whole_build_budget(
                                     best_rec, best_res, best_aud = trial, r_try, aud_try
 
     if best_rec is not None:
-        # Polish Ascendancy (strictly respecting EE-only policy when enabled) x Amulet x Spirit/Herald/Wind Dancer under 25 Div gate
-        if REQUIRE_EE_NO_UNBOUND:
-            late_asc_opts = list(EE_NO_UNBOUND_ASCENDANCIES)
-        else:
-            late_asc_keys = {
-                str(best_rec.get("ascendancy_key") or ""),
-                "asc_blizzard_grace_sunder_unbound",
-                "asc_grace_sunder_thunder_unbound",
-                "asc_blizzard_ee_grace_sunder",
-                "asc_blizzard_ee_sunder_unbound",
-                "asc_ee_grace_sunder_unbound",
-            }
-            late_asc_opts = [a for a in ENUMERATED_ASCENDANCIES if a["key"] in late_asc_keys]
+        # Polish Ascendancy (policy-aware cached pre-screen -> factored multi-axis sweep) under 25 Div gate
+        _late_eval = _make_cached_polish_eval("late")
+        late_asc_opts = prescreen_polish_ascendancies(
+            best_rec,
+            "late",
+            get_monk_ascendancies(include_all_monk=True),
+            _late_eval,
+            top_overall=6,
+            top_per_class=2,
+        )
         for asc_d in late_asc_opts:
             ee_profs_l = (
                 ("ee_focus_cc2_eff_5link", "ee_focus_eff_5link", "ee_default_5link")
-                if asc_d["asc_overrides"].get("use_ee")
+                if (asc_d.get("asc_overrides") or {}).get("use_ee")
                 else (best_rec.get("ee_support_profile"),)
             )
             for ee_p_l in ee_profs_l:
@@ -10283,8 +10501,13 @@ def _refine_late_for_whole_build_budget(
                         for hm_opt in ("none", "ice", "thunder"):
                             for wd_opt in (False, True):
                                 trial = copy.deepcopy(best_rec)
-                                trial["ascendancy_key"] = asc_d["key"]
-                                trial["asc_overrides"] = dict(asc_d["asc_overrides"])
+                                apply_ascendancy_to_record(
+                                    trial,
+                                    asc_d["key"],
+                                    asc_d["asc_overrides"],
+                                    asc_nodes=asc_d.get("asc_nodes"),
+                                    ascendancy=asc_d.get("ascendancy"),
+                                )
                                 trial["ee_quality"] = 0
                                 trial["ee_support_profile"] = ee_p_l
                                 trial["amulet_mode"] = am_opt
@@ -10292,7 +10515,7 @@ def _refine_late_for_whole_build_budget(
                                 trial["extra_spirit_buff"] = buff_opt
                                 trial["herald_mode"] = hm_opt
                                 trial["use_wind_dancer"] = wd_opt
-                                r_try = _eval_endgame_record_on_tmap(trial, "late", detailed=False)
+                                r_try = _late_eval(trial)
                                 if r_try is None or not passes_hard_acceptance(r_try, "late"):
                                     continue
                                 sc = float(r_try["score"])
@@ -10301,6 +10524,18 @@ def _refine_late_for_whole_build_budget(
                                     if aud_try["passes_whole_build_budget_gate"]:
                                         best_score = sc
                                         best_rec, best_res, best_aud = trial, r_try, aud_try
+        for opt_patch in _iter_monk_open_option_patches(best_rec):
+            trial = copy.deepcopy(best_rec)
+            trial.update(opt_patch)
+            r_try = _late_eval(trial)
+            if r_try is None or not passes_hard_acceptance(r_try, "late"):
+                continue
+            sc = float(r_try["score"])
+            if sc > best_score:
+                aud_try = _inv_b.audit_stage_budget_from_record("late", trial, res_stage=r_try)
+                if aud_try["passes_whole_build_budget_gate"]:
+                    best_score = sc
+                    best_rec, best_res, best_aud = trial, r_try, aud_try
         # Polish anoint, runes, gem cap, gear suffix profile, and top 5-sup combos on winning Late architecture!
         for an in late_anoints[:16]:
             trial = copy.deepcopy(best_rec)
@@ -10687,29 +10922,40 @@ def _polish_chase_winner(
             if rk > cur_rk:
                 cur_rk = rk
                 cur = trial
-        # Sweep EE support profile, Ascendancy (policy-filtered), Amulet, Spirit/Herald/Wind Dancer & utility gem cap on Chase (factored 2-pass!)
-        chase_asc_opts = list(get_monk_ascendancies(include_all_monk=True))
+        # Sweep EE support profile, Ascendancy (cached pre-screen over full Monk pool), Amulet, Spirit/Herald/Wind Dancer & utility gem cap on Chase
+        _chase_eval = _make_cached_polish_eval("chase")
+        chase_asc_opts = prescreen_polish_ascendancies(
+            cur,
+            "chase",
+            get_monk_ascendancies(include_all_monk=True),
+            _chase_eval,
+            top_overall=6,
+            top_per_class=2,
+        )
         if chase_asc_opts:
             for asc_d in chase_asc_opts:
                 ee_profiles_c = (
                     ("ee_focus_cc2_eff_5link", "ee_focus_eff_5link", "ee_default_5link")
-                    if asc_d.get("use_ee")
+                    if (asc_d.get("asc_overrides") or {}).get("use_ee")
                     else ("ee_default_5link",)
                 )
                 for ee_p_c in ee_profiles_c:
                     for am_c in ("solar", "hinekora", "amber"):
                         for buff_c in ("elemental_conflux", "attrition", "none"):
                             trial = copy.deepcopy(cur)
-                            trial["ascendancy"] = asc_d.get("ascendancy", "invoker")
-                            trial["ascendancy_key"] = asc_d["key"]
-                            trial["asc_overrides"] = dict(asc_d["asc_overrides"])
-                            trial["asc_nodes"] = list(asc_d["asc_nodes"])
+                            apply_ascendancy_to_record(
+                                trial,
+                                asc_d["key"],
+                                asc_d["asc_overrides"],
+                                asc_nodes=asc_d.get("asc_nodes"),
+                                ascendancy=asc_d.get("ascendancy"),
+                            )
                             trial["ee_quality"] = 0
                             trial["ee_support_profile"] = ee_p_c
                             trial["amulet_mode"] = am_c
                             trial["use_solar_amulet"] = am_c == "solar"
                             trial["extra_spirit_buff"] = buff_c
-                            rt = _eval_endgame_record_on_tmap(trial, "chase", detailed=False)
+                            rt = _chase_eval(trial)
                             if rt is None:
                                 continue
                             rk = (1 if passes_endgame_acceptance(rt, "chase") else 0, float(rt["score"]))
@@ -10723,13 +10969,23 @@ def _polish_chase_winner(
                         trial["herald_mode"] = hm_c
                         trial["use_wind_dancer"] = wd_c
                         trial["utility_gem_lv_cap"] = uc_c
-                        rt = _eval_endgame_record_on_tmap(trial, "chase", detailed=False)
+                        rt = _chase_eval(trial)
                         if rt is None:
                             continue
                         rk = (1 if passes_endgame_acceptance(rt, "chase") else 0, float(rt["score"]))
                         if rk > cur_rk:
                             cur_rk = rk
                             cur = trial
+            for opt_patch in _iter_monk_open_option_patches(cur):
+                trial = copy.deepcopy(cur)
+                trial.update(opt_patch)
+                rt = _chase_eval(trial)
+                if rt is None:
+                    continue
+                rk = (1 if passes_endgame_acceptance(rt, "chase") else 0, float(rt["score"]))
+                if rk > cur_rk:
+                    cur_rk = rk
+                    cur = trial
 
         # Also compete Blade of Night clear + SA Concentrated Area directly during Chase polish!
         cur_sa_c = list(cur.get("sa_supports_override") or cur.get("supports_list") or ())
@@ -11526,8 +11782,8 @@ def optimize_full_v10_pack(
     workers = max(1, min(int(max_workers or 12), 12))
     arch_seeds = _build_diverse_arch_seeds(max_workers=workers)
 
-    # Phase A: EE + Sunder Ascendancy x Amulet x Weapon-Style x Empowered-Rakiata Sweep on matched seeds
-    active_ascs = EE_NO_UNBOUND_ASCENDANCIES if REQUIRE_EE_NO_UNBOUND else ENUMERATED_ASCENDANCIES
+    # Phase A: Policy-aware Monk Ascendancy (Invoker, Chayula, Martial Artist) x Amulet x Weapon-Style x Empowered-Rakiata Sweep
+    active_ascs = get_monk_ascendancies(include_all_monk=True)
     pa_tasks = [
         {"tier": tk, "seeds_map": arch_seeds[tk], "asc_spec": asc}
         for tk in ("early", "mid", "late", "chase")
@@ -11575,6 +11831,14 @@ def optimize_full_v10_pack(
             _picks.append((tag, c, seed_override or c.get("seed_key", "seed_2sock_ele"), is_ci))
 
         _add_pick("best_overall", rows)
+        _add_pick(
+            "best_chayula",
+            [r for r in rows if r.get("ascendancy") == "acolyte_of_chayula"],
+        )
+        _add_pick(
+            "best_martial_artist",
+            [r for r in rows if r.get("ascendancy") == "martial_artist"],
+        )
         _add_pick(
             "best_ee_grace",
             [
@@ -11797,7 +12061,13 @@ def optimize_full_v10_pack(
         mc = dict(mid_w["cfg"])
         if match_early_asc:
             mc["asc_key"] = early_w["cfg"]["asc_key"]
-            mc["asc_overrides"] = dict(early_w["cfg"]["asc_overrides"])
+            apply_ascendancy_to_record(
+                mc,
+                early_w["cfg"]["asc_key"],
+                early_w["cfg"]["asc_overrides"],
+                asc_nodes=early_w["cfg"].get("asc_nodes"),
+                ascendancy=early_w["cfg"].get("ascendancy"),
+            )
             mc["use_grace"] = bool(mc["asc_overrides"].get("use_grace", True))
             mc["use_ee"] = bool(mc["asc_overrides"].get("use_ee", False))
             mc["use_unbound"] = bool(mc["asc_overrides"].get("use_unbound", False))
@@ -11989,8 +12259,13 @@ def optimize_full_v10_pack(
             r["disconnected_nodes"] = disc_n
             r["jewel_loadout"] = list(w["jewel_loadout"])
             r["jewel_eval_score"] = r["score"]
-            r["ascendancy_key"] = c["asc_key"]
-            r["asc_overrides"] = dict(c["asc_overrides"])
+            apply_ascendancy_to_record(
+                r,
+                c["asc_key"],
+                c["asc_overrides"],
+                asc_nodes=c.get("asc_nodes") or r.get("asc_nodes"),
+                ascendancy=c.get("ascendancy") or r.get("ascendancy"),
+            )
             r["use_solar_amulet"] = bool(c.get("use_solar", False))
             r["amulet_mode"] = c.get(
                 "amulet_mode", "solar" if c.get("use_solar") else ("amber" if tk_i == "early" else "hinekora")
@@ -12781,8 +13056,13 @@ def optimize_full_v10_pack(
             r_r["jewel_base_nodes"] = base_n
             r_r["disconnected_nodes"] = disc_n
             r_r["jewel_loadout"] = list(row.get("jewel_loadout") or ())
-            r_r["ascendancy_key"] = c_r["asc_key"]
-            r_r["asc_overrides"] = dict(c_r["asc_overrides"])
+            apply_ascendancy_to_record(
+                r_r,
+                c_r["asc_key"],
+                c_r["asc_overrides"],
+                asc_nodes=c_r.get("asc_nodes") or r_r.get("asc_nodes"),
+                ascendancy=c_r.get("ascendancy") or r_r.get("ascendancy"),
+            )
             r_r["use_solar_amulet"] = bool(c_r.get("use_solar", False))
             r_r["amulet_mode"] = c_r.get(
                 "amulet_mode", "solar" if c_r.get("use_solar") else ("amber" if tk == "early" else "hinekora")
