@@ -2,7 +2,7 @@
   "early": {
     "key": "master_at_arms_blood_sand_sword",
     "short_name": "Master at Arms Sword",
-    "title": "Master at Arms \u2014 Crit Blood & Sand Worldcutter, Blood-Wave Cyclone & Herald of Blood",
+    "title": "Master at Arms — Crit Blood & Sand Worldcutter, Blood-Wave Cyclone & Herald of Blood",
     "tier": "early",
     "char_lv": 75,
     "class_name": "Duelist",
@@ -23,10 +23,10 @@
       "49874"
     ],
     "asc_choices": {
-      "Manifold Master (50042)": "Weapon-Locked Set I (Clear: Cyclone & Rending Dash): Weapon Mastery: Pinpoint (49122: -20% Move Penalty, +20% CDR) + 10 Set I clear/MS passives; Set II (Boss \u2014 0 swaps!): Weapon Mastery: Malice (8478: Empowered Attacks Impale) + 10 Set II boss/Warcry/crit passives",
-      "Formative Years (30726)": "Pit Fighter (49529) \u2014 Grants Blood of the Arena (20% Phys Hit Damage causes Blood Loss + Leech)",
-      "Defensive Styles (57008)": "Bait and Switch (25284) \u2014 Deflect Hit + Frenzy Charge if haven't Deflected Recently",
-      "Traditions of Combat (34566)": "Karui Artefacts (49874) \u2014 +200 Life + 15% Life Cost as Added Phys + Mana Flask Guard"
+      "Manifold Master (50042)": "Weapon-Locked Set I (Clear: Cyclone & Rending Dash): Weapon Mastery: Pinpoint (49122: -20% Move Penalty, +20% CDR) + 10 Set I clear/MS passives; Set II (Boss — 0 swaps!): Weapon Mastery: Malice (8478: Empowered Attacks Impale) + 10 Set II boss/Warcry/crit passives",
+      "Formative Years (30726)": "Pit Fighter (49529) — Grants Blood of the Arena (20% Phys Hit Damage causes Blood Loss + Leech)",
+      "Defensive Styles (57008)": "Bait and Switch (25284) — Deflect Hit + Frenzy Charge if haven't Deflected Recently",
+      "Traditions of Combat (34566)": "Karui Artefacts (49874) — +200 Life + 15% Life Cost as Added Phys + Mana Flask Guard"
     },
     "root_node": "50986",
     "alloc_nodes": [
@@ -14680,7 +14680,7 @@
   "mid": {
     "key": "master_at_arms_blood_sand_sword",
     "short_name": "Master at Arms Sword",
-    "title": "Master at Arms \u2014 Crit Blood & Sand Worldcutter, Blood-Wave Cyclone & Herald of Blood",
+    "title": "Master at Arms — Crit Blood & Sand Worldcutter, Blood-Wave Cyclone & Herald of Blood",
     "tier": "mid",
     "char_lv": 85,
     "class_name": "Duelist",
@@ -14701,10 +14701,10 @@
       "49874"
     ],
     "asc_choices": {
-      "Manifold Master (50042)": "Weapon-Locked Set I (Clear: Cyclone & Rending Dash): Weapon Mastery: Pinpoint (49122: -20% Move Penalty, +20% CDR) + 24 Set I clear/MS passives; Set II (Boss \u2014 0 swaps!): Weapon Mastery: Malice (8478: Empowered Attacks Impale) + 24 Set II boss/Warcry/crit passives",
-      "Formative Years (30726)": "Pit Fighter (49529) \u2014 Grants Blood of the Arena (20% Phys Hit Damage causes Blood Loss + Leech)",
-      "Defensive Styles (57008)": "Bait and Switch (25284) \u2014 Deflect Hit + Frenzy Charge if haven't Deflected Recently",
-      "Traditions of Combat (34566)": "Karui Artefacts (49874) \u2014 +200 Life + 15% Life Cost as Added Phys + Mana Flask Guard"
+      "Manifold Master (50042)": "Weapon-Locked Set I (Clear: Cyclone & Rending Dash): Weapon Mastery: Pinpoint (49122: -20% Move Penalty, +20% CDR) + 24 Set I clear/MS passives; Set II (Boss — 0 swaps!): Weapon Mastery: Malice (8478: Empowered Attacks Impale) + 24 Set II boss/Warcry/crit passives",
+      "Formative Years (30726)": "Pit Fighter (49529) — Grants Blood of the Arena (20% Phys Hit Damage causes Blood Loss + Leech)",
+      "Defensive Styles (57008)": "Bait and Switch (25284) — Deflect Hit + Frenzy Charge if haven't Deflected Recently",
+      "Traditions of Combat (34566)": "Karui Artefacts (49874) — +200 Life + 15% Life Cost as Added Phys + Mana Flask Guard"
     },
     "root_node": "50986",
     "alloc_nodes": [
@@ -31193,7 +31193,7 @@
   "late": {
     "key": "master_at_arms_blood_sand_sword",
     "short_name": "Master at Arms Sword",
-    "title": "Master at Arms \u2014 Crit Blood & Sand Worldcutter, Blood-Wave Cyclone & Herald of Blood",
+    "title": "Master at Arms — Crit Blood & Sand Worldcutter, Blood-Wave Cyclone & Herald of Blood",
     "tier": "late",
     "char_lv": 95,
     "class_name": "Duelist",
@@ -31214,10 +31214,10 @@
       "49874"
     ],
     "asc_choices": {
-      "Manifold Master (50042)": "Weapon-Locked Set I (Clear: Cyclone & Rending Dash): Weapon Mastery: Pinpoint (49122: -20% Move Penalty, +20% CDR) + 30 Set I clear/MS passives; Set II (Boss \u2014 0 swaps!): Weapon Mastery: Malice (8478: Empowered Attacks Impale) + 30 Set II boss/Warcry/crit passives",
-      "Formative Years (30726)": "Pit Fighter (49529) \u2014 Grants Blood of the Arena (20% Phys Hit Damage causes Blood Loss + Leech)",
-      "Defensive Styles (57008)": "Bait and Switch (25284) \u2014 Deflect Hit + Frenzy Charge if haven't Deflected Recently",
-      "Traditions of Combat (34566)": "Karui Artefacts (49874) \u2014 +200 Life + 15% Life Cost as Added Phys + Mana Flask Guard"
+      "Manifold Master (50042)": "Weapon-Locked Set I (Clear: Cyclone & Rending Dash): Weapon Mastery: Pinpoint (49122: -20% Move Penalty, +20% CDR) + 30 Set I clear/MS passives; Set II (Boss — 0 swaps!): Weapon Mastery: Malice (8478: Empowered Attacks Impale) + 30 Set II boss/Warcry/crit passives",
+      "Formative Years (30726)": "Pit Fighter (49529) — Grants Blood of the Arena (20% Phys Hit Damage causes Blood Loss + Leech)",
+      "Defensive Styles (57008)": "Bait and Switch (25284) — Deflect Hit + Frenzy Charge if haven't Deflected Recently",
+      "Traditions of Combat (34566)": "Karui Artefacts (49874) — +200 Life + 15% Life Cost as Added Phys + Mana Flask Guard"
     },
     "root_node": "50986",
     "alloc_nodes": [
@@ -48004,7 +48004,7 @@
   "chase": {
     "key": "master_at_arms_blood_sand_sword",
     "short_name": "Master at Arms Sword",
-    "title": "Master at Arms \u2014 Crit Blood & Sand Worldcutter, Blood-Wave Cyclone & Herald of Blood",
+    "title": "Master at Arms — Crit Blood & Sand Worldcutter, Blood-Wave Cyclone & Herald of Blood",
     "tier": "chase",
     "char_lv": 98,
     "class_name": "Duelist",
@@ -48025,10 +48025,10 @@
       "49874"
     ],
     "asc_choices": {
-      "Manifold Master (50042)": "Weapon-Locked Set I (Clear: Cyclone & Rending Dash): Weapon Mastery: Pinpoint (49122: -20% Move Penalty, +20% CDR) + 28 Set I clear/MS passives; Set II (Boss \u2014 0 swaps!): Weapon Mastery: Malice (8478: Empowered Attacks Impale) + 28 Set II boss/Warcry/crit passives",
-      "Formative Years (30726)": "Pit Fighter (49529) \u2014 Grants Blood of the Arena (20% Phys Hit Damage causes Blood Loss + Leech)",
-      "Defensive Styles (57008)": "Bait and Switch (25284) \u2014 Deflect Hit + Frenzy Charge if haven't Deflected Recently",
-      "Traditions of Combat (34566)": "Karui Artefacts (49874) \u2014 +200 Life + 15% Life Cost as Added Phys + Mana Flask Guard"
+      "Manifold Master (50042)": "Weapon-Locked Set I (Clear: Cyclone & Rending Dash): Weapon Mastery: Pinpoint (49122: -20% Move Penalty, +20% CDR) + 28 Set I clear/MS passives; Set II (Boss — 0 swaps!): Weapon Mastery: Malice (8478: Empowered Attacks Impale) + 28 Set II boss/Warcry/crit passives",
+      "Formative Years (30726)": "Pit Fighter (49529) — Grants Blood of the Arena (20% Phys Hit Damage causes Blood Loss + Leech)",
+      "Defensive Styles (57008)": "Bait and Switch (25284) — Deflect Hit + Frenzy Charge if haven't Deflected Recently",
+      "Traditions of Combat (34566)": "Karui Artefacts (49874) — +200 Life + 15% Life Cost as Added Phys + Mana Flask Guard"
     },
     "root_node": "50986",
     "alloc_nodes": [
@@ -73921,7 +73921,7 @@
     }
   },
   "progression_audit": {
-    "Act 1 \u2192 Act 2": {
+    "Act 1 → Act 2": {
       "respec_points": 0,
       "removed": 0,
       "travel_flips": 0,
@@ -73939,7 +73939,7 @@
       "ws_reassignments": [],
       "refund_rule_uncertainty": "Priority-1 datamines (data/poe2db_1.0/) do not document gold refund costs for reassigning an already-allocated node between shared/ws1/ws2; reported separately from removals and travel flips."
     },
-    "Act 2 \u2192 Act 3": {
+    "Act 2 → Act 3": {
       "respec_points": 0,
       "removed": 0,
       "travel_flips": 0,
@@ -73954,7 +73954,7 @@
       "ws_reassignments": [],
       "refund_rule_uncertainty": "Priority-1 datamines (data/poe2db_1.0/) do not document gold refund costs for reassigning an already-allocated node between shared/ws1/ws2; reported separately from removals and travel flips."
     },
-    "Act 3 \u2192 Act 4": {
+    "Act 3 → Act 4": {
       "respec_points": 0,
       "removed": 0,
       "travel_flips": 0,
@@ -73970,7 +73970,7 @@
       "ws_reassignments": [],
       "refund_rule_uncertainty": "Priority-1 datamines (data/poe2db_1.0/) do not document gold refund costs for reassigning an already-allocated node between shared/ws1/ws2; reported separately from removals and travel flips."
     },
-    "Act 4 \u2192 Act 5": {
+    "Act 4 → Act 5": {
       "respec_points": 0,
       "removed": 0,
       "travel_flips": 0,
@@ -73982,7 +73982,7 @@
       "ws_reassignments": [],
       "refund_rule_uncertainty": "Priority-1 datamines (data/poe2db_1.0/) do not document gold refund costs for reassigning an already-allocated node between shared/ws1/ws2; reported separately from removals and travel flips."
     },
-    "Act 5 \u2192 Act 6": {
+    "Act 5 → Act 6": {
       "respec_points": 0,
       "removed": 0,
       "travel_flips": 0,
@@ -73994,7 +73994,7 @@
       "ws_reassignments": [],
       "refund_rule_uncertainty": "Priority-1 datamines (data/poe2db_1.0/) do not document gold refund costs for reassigning an already-allocated node between shared/ws1/ws2; reported separately from removals and travel flips."
     },
-    "Act 6 \u2192 Early": {
+    "Act 6 → Early": {
       "respec_points": 9,
       "removed": 9,
       "travel_flips": 0,
@@ -74015,7 +74015,7 @@
       ],
       "refund_rule_uncertainty": "Priority-1 datamines (data/poe2db_1.0/) do not document gold refund costs for reassigning an already-allocated node between shared/ws1/ws2; reported separately from removals and travel flips."
     },
-    "Early \u2192 Mid": {
+    "Early → Mid": {
       "respec_points": 5,
       "removed": 5,
       "travel_flips": 0,
@@ -78454,7 +78454,7 @@
       "score": 117.28158245412205
     },
     "campaign_link_challenge": {
-      "scope": "Fixed trees, gear, utility skills and link counts. All modeled main boss and pack support pairs in Acts 1\u20133. Ranked and sampled groups in Acts 4\u20136.",
+      "scope": "Fixed trees, gear, utility skills and link counts. All modeled main boss and pack support pairs in Acts 1–3. Ranked and sampled groups in Acts 4–6.",
       "stages": [
         {
           "stage": 1,
