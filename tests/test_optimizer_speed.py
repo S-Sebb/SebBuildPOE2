@@ -280,6 +280,8 @@ def test_maa_campaign_checkpoint_digest_covers_all_inputs(tmp_path: Path) -> Non
         ("ws1", {**base_early, "weapon_set_1_nodes": ["15", "21"]}),
         ("ws2", {**base_early, "weapon_set_2_nodes": []}),
         ("asc", {**base_early, "asc_nodes": ["62386", "50042"]}),
+        ("asc_order", {**base_early, "asc_nodes": ["34463", "62386"]}),
+        ("int_ids", {**base_early, "alloc_nodes": [10, 2, 1]}),
         ("travel", {**base_early, "travel_allocs": {"1": "int", "2": "dex"}}),
         ("gear", {**base_early, "gear_spec": {"weapon_base": "Bastard Sword", "sustain_mode": "blood_magic"}}),
         ("items", {**base_early, "literal_items_override": [{"slot": "Weapon 1"}]}),

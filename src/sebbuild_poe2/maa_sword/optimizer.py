@@ -11639,9 +11639,12 @@ def _load_and_validate_final_tiers_dir(final_tiers_dir: Path) -> dict[str, dict]
         if not rec["alloc_nodes"]:
             raise ValueError(f"MAA_FINAL_TIERS_DIR {fp} has empty 'alloc_nodes'")
         offense = rec["offense"]
-        for prof in ("std", "exp"):
+        for prof in ("std", "exp", "sustain_detail"):
             if prof not in offense or not isinstance(offense.get(prof), dict):
                 raise ValueError(f"MAA_FINAL_TIERS_DIR {fp} missing/invalid offense[{prof!r}] dict")
+        for skey in ("used", "total"):
+            if not isinstance(rec["spirit"].get(skey), (int, float)):
+                raise TypeError(f"MAA_FINAL_TIERS_DIR {fp} missing/invalid spirit[{skey!r}]")
         if rec.get("tier") is not None and str(rec["tier"]).strip().lower() != tier_name:
             raise ValueError(f"MAA_FINAL_TIERS_DIR {fp} has mismatched tier {rec['tier']!r} (expected {tier_name!r})")
         loaded[tier_name] = rec
@@ -11659,10 +11662,17 @@ def _maa_campaign_checkpoint_digest(
     from sebbuild_poe2.search.cache import canonical_signature
 
     canon_early = {k: v for k, v in early_res.items() if k != "cache_fingerprint"}
+    # Node sets are canonicalized order-insensitively, but `asc_nodes` keeps its order (the campaign
+    # optimizer allocates ascendancy points in list order). Element types are kept so int and str
+    # IDs (which behave differently in membership tests) never collide.
     for nkey in ("alloc_nodes", "weapon_set_1_nodes", "weapon_set_2_nodes", "asc_nodes", "disconnected_nodes"):
         vals = canon_early.get(nkey)
-        if isinstance(vals, (list, tuple, set, frozenset)):
-            canon_early[nkey] = sorted((str(n) for n in vals), key=PR._nid_key)
+        if not isinstance(vals, (list, tuple, set, frozenset)):
+            continue
+        typed = [(type(n).__name__, str(n)) for n in vals]
+        if nkey != "asc_nodes" or isinstance(vals, (set, frozenset)):
+            typed.sort(key=lambda t: (t[0], PR._nid_key(t[1])))
+        canon_early[nkey] = [list(t) for t in typed]
     return canonical_signature(
         {
             "b": "maa_camp",

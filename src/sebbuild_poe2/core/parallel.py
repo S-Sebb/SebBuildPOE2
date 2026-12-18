@@ -49,16 +49,9 @@ def available_memory_gb() -> float | None:
                 candidates.append((pages * page_sz) / (1024.0**3))
         except (OSError, ValueError):
             pass
-    # Cgroup v2 limit (if configured)
-    try:
-        lim_raw = Path("/sys/fs/cgroup/memory.max").read_text(encoding="utf-8").strip()
-        if lim_raw.isdigit():
-            lim = int(lim_raw)
-            cur = int(Path("/sys/fs/cgroup/memory.current").read_text(encoding="utf-8").strip())
-            if lim > 0:
-                candidates.append(max(0.0, (lim - cur) / (1024.0**3)))
-    except (OSError, ValueError):
-        pass
+    # Cgroup v2 limits: the process's own cgroup and every ancestor (e.g. systemd user slices
+    # and `systemd-run --scope -p MemoryMax=...`), not just the mount root.
+    candidates.extend(_cgroup_v2_headroom_gb())
     # Cgroup v1 limit (if configured and < 1 PiB sentinel)
     try:
         lim_raw = Path("/sys/fs/cgroup/memory/memory.limit_in_bytes").read_text(encoding="utf-8").strip()
@@ -70,6 +63,34 @@ def available_memory_gb() -> float | None:
     except (OSError, ValueError):
         pass
     return min(candidates) if candidates else None
+
+
+def _cgroup_v2_headroom_gb() -> list[float]:
+    """Remaining memory (GiB) under each finite cgroup v2 ``memory.max`` on this process's cgroup path."""
+    out: list[float] = []
+    root = Path("/sys/fs/cgroup")
+    try:
+        rel = ""
+        for line in Path("/proc/self/cgroup").read_text(encoding="utf-8").splitlines():
+            if line.startswith("0::"):
+                rel = line[3:].strip()
+                break
+    except OSError:
+        rel = ""
+    parts = [p for p in rel.split("/") if p and p != ".."]
+    dirs = [root.joinpath(*parts[:i]) for i in range(len(parts), -1, -1)]
+    for d in dirs:
+        try:
+            lim_raw = (d / "memory.max").read_text(encoding="utf-8").strip()
+            if not lim_raw.isdigit():
+                continue
+            lim = int(lim_raw)
+            cur = int((d / "memory.current").read_text(encoding="utf-8").strip())
+            if lim > 0:
+                out.append(max(0.0, (lim - cur) / (1024.0**3)))
+        except (OSError, ValueError):
+            continue
+    return out
 
 
 def default_max_workers(
