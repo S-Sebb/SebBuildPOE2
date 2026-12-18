@@ -409,7 +409,7 @@ def search_freeze_loadouts(pack: dict, tier: str, *, workers: int = 4) -> dict:
 
 
 def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
-    """Find qualifying Blade/Herald links when a seed fails on its actual map."""
+    """Find a qualifying clear skill (Blade of Night or Shadow Assault) and Herald setup on the actual map."""
     stage = TIERS.index(tier) + 7
     maps = builder.plan_10stage_travel_maps_for_results(pack)
     row = pack[tier]
@@ -432,7 +432,10 @@ def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
         for combo in combinations(catalog, slots - 1):
             if {"Efficiency I", "Efficiency II"} <= set(combo):
                 continue
-            if mode != "ash" and "Elemental Focus" in combo:
+            # Elemental Focus disables Elemental Ailments (`Elemental_Focus.txt:55-60`), which blocks
+            # Herald of Ice (Shatter/Freeze, `Herald_of_Ice.txt:103-112`) and Herald of Thunder
+            # (Shock, `Herald_of_Thunder.txt:16`), but NOT Ash (Overkill), Blood (Bleed/Physical), or none.
+            if mode in ("ice", "thunder") and "Elemental Focus" in combo:
                 continue
             links = ["Magnified Area II", *combo]
             trial = dict(
@@ -478,7 +481,7 @@ def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
             continue
         pack[tier] = trial
         return {"screened": len(jobs), "passed": len(passing), "retained": False, "score": result["score"]}
-    raise ValueError(f"No affordable, reliable Blade and Herald setup on the {tier} travel map")
+    raise ValueError(f"No affordable, reliable clear skill and Herald setup on the {tier} travel map")
 
 
 def _eval_branch(job):

@@ -3559,6 +3559,12 @@ def _eval_rank_key(res: dict | None, tier: str) -> tuple[int, int, float]:
     return (sus_ok, fl_ok, _maa_loadout_objective(res))
 
 
+def _phase2_rank_key(entry: dict) -> tuple[int, int, int, float, str]:
+    """Match Phase-3 ordering: (sustain_ok, budget_ok, floors_ok, objective, arch_id)."""
+    rk = entry["rk"]
+    return (rk[0], int(entry.get("p2_budget_ok", 0)), rk[1], rk[2], entry["cand"].arch_id)
+
+
 def _seed_sim_worker(args: tuple) -> tuple[str, str, tuple[int, int, float], list[str]]:
     """Top-level picklable worker for parallel Karui lesson + initial tree seed generation."""
     kl, tier, items, anoint_nm = args
@@ -7801,22 +7807,27 @@ def _optimize_tier_diverse_joint(
         if x.get("res") is None or known_cap_p2 is None:
             x["p2_budget_ok"] = 1 if x.get("res") is not None else 0
             continue
+        _p2_rec = dict(
+            x["res"],
+            searched_supports=_support_map(x["bp"]),
+            spirit_preset=str(x["bp"].spirit_preset or ""),
+            heralds=list(x["bp"].heralds),
+            jewel_summary={"total_price_div": 0.0, "jewels": []},
+        )
         try:
-            _p2_rec = dict(
-                x["res"],
-                searched_supports=_support_map(x["bp"]),
-                spirit_preset=str(x["bp"].spirit_preset or ""),
-                heralds=list(x["bp"].heralds),
-                jewel_summary={"total_price_div": 0.0, "jewels": []},
-            )
             _p2_led = build_maa_whole_build_cost_ledger(t, _p2_rec, x["items"], (), anoint_name=x["anoint"])
             x["p2_budget_ok"] = 1 if _p2_led["within_known_budget_gate"] else 0
-        except (ValueError, RuntimeError, AssertionError, KeyError):
+        except ValueError as exc:
             x["p2_budget_ok"] = 0
+            x["p2_budget_err"] = str(exc)
 
-    p2_finished.sort(key=lambda x: (x["p2_budget_ok"], x["rk"], x["cand"].arch_id), reverse=True)
+    p2_finished.sort(key=_phase2_rank_key, reverse=True)
     p2_evidence = [
-        _compact_eval_summary(x.get("res"), t, label=x["cand"].arch_id, err=x.get("err", "")) for x in p2_finished
+        {
+            **_compact_eval_summary(x.get("res"), t, label=x["cand"].arch_id, err=x.get("err", "")),
+            **({"budget_err": x["p2_budget_err"]} if x.get("p2_budget_err") else {}),
+        }
+        for x in p2_finished
     ]
 
     # Retain top `phase3_beam` GENUINELY DISTINCT finalists for full 9-family jewel optimization!
@@ -8184,7 +8195,7 @@ def _optimize_tier_diverse_joint(
     assert p3_results, (
         f"Phase 3 produced 0 legal MAA winners for tier={t!r}! "
         f"p3_evidence={p3_evidence} "
-        f"p2_summary={[(x['cand'].arch_id, x.get('p2_budget_ok'), x.get('res') is not None, x.get('err', '')[:120]) for x in p2_finished]}"
+        f"p2_summary={[(x['cand'].arch_id, x.get('p2_budget_ok'), x.get('res') is not None, (x.get('err') or x.get('p2_budget_err', ''))[:120]) for x in p2_finished]}"
     )
     p3_results.sort(key=lambda x: (x[0], x[1].get("arch_id", "")), reverse=True)
     _, winner, winner_sv_report, *_ = p3_results[0]

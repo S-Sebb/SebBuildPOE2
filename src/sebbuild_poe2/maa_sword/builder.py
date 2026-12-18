@@ -5066,6 +5066,8 @@ def sync_endgame_with_monotonic_travel(
         )
 
     def _preserve_meta(sim_out: dict, raw_src: dict) -> dict:
+        _is_knight_row = sim_out.get("asc_id") == "Duelist2" or raw_src.get("asc_id") == "Duelist2"
+        _knight_only = ("knight_standard", "knight_crusade_mode", "squire_skills")
         for mk in (
             "asc_id",
             "asc_name",
@@ -5092,6 +5094,8 @@ def sync_endgame_with_monotonic_travel(
             "search_evidence",
             "jewel_family_best_scores",
         ):
+            if mk in _knight_only and not _is_knight_row:
+                continue
             if mk in raw_src:
                 sim_out[mk] = raw_src[mk]
         return sim_out

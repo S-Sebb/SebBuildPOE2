@@ -1941,8 +1941,13 @@ def _screen_camp_worker(job: tuple) -> tuple | None:
     meta = copy.deepcopy(ctx["pack"]["campaign_stage_meta"])
     try:
         reqs, gattrs = inv_b.compute_campaign_stage_reqs_and_gear(meta)
+    except _EVAL_ERRS as exc:
+        _LOG.debug("Campaign screen reqs skip: %s", exc)
+        return None
+    try:
         tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
-    except (*_EVAL_ERRS, AssertionError):
+    except (*_EVAL_ERRS, AssertionError) as exc:
+        _LOG.debug("Campaign screen travel skip: %s", exc)
         return None
     tot = 0.0
     n_ok = 0
@@ -1992,7 +1997,11 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
 
         nodes_int = {k: list(pack["campaign_nodes"][str(k)]) for k in range(1, 7)}
         reqs, gattrs = inv_b.compute_campaign_stage_reqs_and_gear(pack["campaign_stage_meta"])
-        tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
+        try:
+            tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
+        except AssertionError as exc:
+            _LOG.debug("Campaign fast link sweep travel skip: %s", exc)
+            raise ValueError("campaign fast link sweep: no travel route") from exc
         for s in range(1, 7):
             sk = str(s)
             sm = dict(pack["campaign_stage_meta"][sk])
@@ -2026,14 +2035,18 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
                         sm, cur_sc = tr, float(rr["score"])
                         cur_bon = tl
             pack["campaign_stage_meta"][sk] = sm
-    except (*_EVAL_ERRS, AssertionError) as exc:
+    except _EVAL_ERRS as exc:
         _LOG.debug("Campaign fast link sweep skipped: %s", exc)
 
     # Local Act 6 branch exchanges preserving Act 5 subset
     try:
         nodes_int = {k: list(pack["campaign_nodes"][str(k)]) for k in range(1, 7)}
         reqs, gattrs = inv_b.compute_campaign_stage_reqs_and_gear(pack["campaign_stage_meta"])
-        tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
+        try:
+            tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
+        except AssertionError as exc:
+            _LOG.debug("Campaign branch polish travel skip: %s", exc)
+            raise ValueError("campaign branch polish: no travel route") from exc
         a5_set = set(nodes_int[5])
         a6_set = set(nodes_int[6])
         cur_r = inv_opt.replay_campaign_clear(6, pack["campaign_stage_meta"]["6"], nodes_int[6], tmap, ctx["lesson"])
@@ -2082,7 +2095,7 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
             else:
                 break
         inv_ps.retime_campaign(pack, workers=1)
-    except (*_EVAL_ERRS, AssertionError) as exc:
+    except _EVAL_ERRS as exc:
         _LOG.debug("Campaign branch polish skipped: %s", exc)
 
     nodes_int = {k: list(pack["campaign_nodes"][str(k)]) for k in range(1, 7)}
@@ -2091,7 +2104,11 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
     tot_score = 0.0
     try:
         reqs, gattrs = inv_b.compute_campaign_stage_reqs_and_gear(pack["campaign_stage_meta"])
-        tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
+        try:
+            tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
+        except AssertionError as exc:
+            _LOG.debug("Campaign final travel skip: %s", exc)
+            raise ValueError("campaign final eval: no travel route") from exc
         all_ok = True
         for s in range(1, 7):
             ns = set(nodes_int[s])
@@ -2124,7 +2141,8 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
                 "herald": sm.get("herald_mode"),
             }
             tot_score += sc
-    except (*_EVAL_ERRS, AssertionError):
+    except _EVAL_ERRS as exc:
+        _LOG.debug("Campaign final eval failed: %s", exc)
         all_ok = False
 
     final_a6 = set(pack["campaign_nodes"]["6"])

@@ -8603,7 +8603,7 @@ def polish_stage_utility_and_herald_links(
     return cur_rec, cur_res, cur_aud, util_audit
 
 
-def _apply_blade_clear_candidate(rec: dict, tier: str, row: dict) -> dict:
+def _apply_clear_candidate(rec: dict, tier: str, row: dict) -> dict:
     mode = str(row.get("clear_skill_mode") or "blade_of_night")
     if mode not in ("blade_of_night", "shadow_assault"):
         raise ValueError(f"{tier}: unsupported clear skill mode {mode!r}")
@@ -8627,8 +8627,8 @@ def _apply_blade_clear_candidate(rec: dict, tier: str, row: dict) -> dict:
     return trial
 
 
-def _require_blade_clear(rec: dict, tier: str, travel_map: dict[str, str]) -> dict:
-    """Fund the dedicated clear attack before spending the remaining budget on utility links."""
+def _require_clear_setup(rec: dict, tier: str, travel_map: dict[str, str]) -> dict:
+    """Ensure a legal clear setup (Blade of Night or Shadow Assault) before spending on utility links."""
     if rec.get("clear_skill_mode") == "blade_of_night" and rec.get("bon_supports"):
         return rec
     trial = copy.deepcopy(rec)
@@ -8638,8 +8638,8 @@ def _require_blade_clear(rec: dict, tier: str, travel_map: dict[str, str]) -> di
     comparison = evaluate_stage_clear_architecture_comparison(tier, trial, travel_map=travel_map)
     row = comparison["best_eligible_overall"]
     if row is None:
-        raise ValueError(f"{tier}: no legal, sustainable Blade of Night setup within budget")
-    return _apply_blade_clear_candidate(trial, tier, row)
+        raise ValueError(f"{tier}: no legal, sustainable clear setup (Blade of Night or Shadow Assault) within budget")
+    return _apply_clear_candidate(trial, tier, row)
 
 
 _CLEAR_ARCH_BON_SETS: tuple[tuple[str, ...], ...] = (
@@ -11985,7 +11985,7 @@ def refine_pack_for_whole_build_budgets(
     for st_i, tk in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
         rec = out[tk]
         tmap = final_tmaps[st_i]
-        rec.update(_require_blade_clear(rec, tk, tmap))
+        rec.update(_require_clear_setup(rec, tk, tmap))
         r_final = _eval_endgame_record_on_tmap(rec, tk, travel_map=tmap)
         assert r_final is not None and passes_endgame_acceptance(r_final, tk), (
             f"Final budget-refined {tk} failed hard/herald acceptance on final travel_map!"
@@ -12067,7 +12067,7 @@ def refine_pack_for_whole_build_budgets(
         clear_arch_comp = evaluate_stage_clear_architecture_comparison(tk, rec, travel_map=tmap)
         best_cl_elig = clear_arch_comp.get("best_eligible_overall")
         if best_cl_elig is not None and float(best_cl_elig.get("score_delta", 0.0)) > 1e-3:
-            rec_try_cl = _apply_blade_clear_candidate(rec, tk, best_cl_elig)
+            rec_try_cl = _apply_clear_candidate(rec, tk, best_cl_elig)
             r_try_cl = _eval_endgame_record_on_tmap(rec_try_cl, tk, travel_map=tmap)
             if r_try_cl is not None and passes_endgame_acceptance(r_try_cl, tk):
                 aud_try_cl = _inv_b.audit_stage_budget_from_record(tk, rec_try_cl, travel_map=tmap, res_stage=r_try_cl)

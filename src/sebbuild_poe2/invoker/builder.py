@@ -130,6 +130,46 @@ _ALLOW_EMPTY_SUPPORT_SKILLS: frozenset[str] = frozenset(
     }
 )
 
+_DAGGER_PLURAL_LABELS: dict[str, str] = {
+    "Hexed Blade": "Hexed Blades (17.5% base crit)",
+    "Honed Dagger": "Honed Daggers (1.90 APS)",
+    "Spectral Kris": "Spectral Krises (+14 Max Darkness)",
+    "Ornate Knife": "Ornate Knives (Lucky Ambush)",
+    "Crescent Dagger": "Crescent Daggers",
+    "Midnight Dirk": "Midnight Dirks",
+    "Plate Piercer": "Plate Piercers",
+    "Ritual Dagger": "Ritual Daggers",
+    "Storm Dagger": "Storm Daggers",
+}
+_DAGGER_SINGULAR_TRAITS: dict[str, str] = {
+    "Hexed Blade": "17.5% base crit",
+    "Honed Dagger": "1.90 APS",
+    "Spectral Kris": "+14 Max Darkness",
+    "Ornate Knife": "Lucky Ambush",
+}
+
+
+def _resolve_weapon_bases(res_stage: Mapping[str, object] | None, *, default: str = "Honed Dagger") -> tuple[str, str]:
+    """Return ``(main_hand_base, off_hand_base)`` for an Invoker stage record."""
+    mh = str((res_stage or {}).get("weapon_base") or default)
+    oh_raw = (res_stage or {}).get("oh_weapon_base")
+    oh = str(oh_raw) if oh_raw else mh
+    return mh, oh
+
+
+def _format_weapon_pair(mh: str, oh: str, *, with_traits: bool = False, dual_prefix: bool = False) -> str:
+    """Format symmetric or mixed-base dual-wield daggers for player-facing text."""
+    if mh == oh:
+        base = _DAGGER_PLURAL_LABELS.get(mh, f"{mh}s") if with_traits else f"{mh}s"
+        return f"Dual {base}" if dual_prefix else base
+    if with_traits:
+        mh_t = _DAGGER_SINGULAR_TRAITS.get(mh)
+        oh_t = _DAGGER_SINGULAR_TRAITS.get(oh)
+        mh_lbl = f"{mh} (MH, {mh_t})" if mh_t else f"{mh} (MH)"
+        oh_lbl = f"{oh} (OH, {oh_t})" if oh_t else f"{oh} (OH)"
+        return f"{mh_lbl} + {oh_lbl}"
+    return f"{mh} (MH) + {oh} (OH)"
+
 
 def max_legal_gem_lv(
     gname: str, char_lv: int, tot_s: int, tot_d: int, tot_i: int, cap_override: int | None = None
@@ -1047,20 +1087,10 @@ def stage_skill_bar(
     )
 
     global_res_eff = float(res_spirit.get("global_inc_res_eff_pct", 0.0))
-    wb_raw = str((res_stage or {}).get("weapon_base") or "Honed Dagger")
+    wb_raw, oh_wb_raw = _resolve_weapon_bases(res_stage, default="Honed Dagger")
     w_style_raw = str((res_stage or {}).get("weapon_style") or res_vcfg.get("weapon_style") or "triple_ele")
     style_lbl = "Physical + Cold" if w_style_raw == "phys" else "Triple-Ele"
-    wb_plural = {
-        "Hexed Blade": "Hexed Blades (17.5% base crit)",
-        "Honed Dagger": "Honed Daggers (1.90 APS)",
-        "Spectral Kris": "Spectral Krises (+14 Max Darkness)",
-        "Ornate Knife": "Ornate Knives (Lucky Ambush)",
-        "Crescent Dagger": "Crescent Daggers",
-        "Midnight Dirk": "Midnight Dirks",
-        "Plate Piercer": "Plate Piercers",
-        "Ritual Dagger": "Ritual Daggers",
-        "Storm Dagger": "Storm Daggers",
-    }.get(wb_raw, f"{wb_raw}s")
+    wb_plural = _format_weapon_pair(wb_raw, oh_wb_raw, with_traits=True)
     clarity_lbl = "Clarity II" if clarity_tier_v == 2 else ("Clarity I" if clarity_tier_v == 1 else "")
     n_sa_sups = len(sa_sups)
     if stage == 7:
@@ -1126,9 +1156,15 @@ def stage_skill_bar(
         else ""
     )
     freeze_note = ""
-    if wb_raw == "Crescent Dagger" and "Embitter" in bon_sups_v and "Freeze" in bon_sups_v:
+    _lunaris_bases = ("Crescent Dagger", "Moon Dagger")
+    if (
+        (wb_raw in _lunaris_bases or oh_wb_raw in _lunaris_bases)
+        and "Embitter" in bon_sups_v
+        and "Freeze" in bon_sups_v
+    ):
+        _lunaris_src = f" ({oh_wb_raw} Lunaris implicit is global)" if wb_raw not in _lunaris_bases else ""
         freeze_note = (
-            " Ambush converts physical damage to cold and adds 100% increased freeze buildup."
+            f" Ambush converts physical damage to cold and adds 100% increased freeze buildup{_lunaris_src}."
             " Embitter turns extra damage into cold. Freeze adds 50% more buildup."
             " Non-crits may miss the freeze. Keep striking with Blade while Shroud recharges."
             " Grasp of Darkness also explodes on death without a freeze."
@@ -1479,13 +1515,14 @@ def stage_description(
             f"<orange>{{Boss:}} {boss_rot}\n\n"
             f"<rgb(110, 195, 255)>{{Note:}} {late_note}"
         )
-    chase_wb = str((res_stage or {}).get("weapon_base") or "Honed Dagger")
+    chase_wb, chase_oh_wb = _resolve_weapon_bases(res_stage, default="Honed Dagger")
+    chase_wep_lbl = _format_weapon_pair(chase_wb, chase_oh_wb, dual_prefix=True)
     chase_sups_list = sa_sups_desc or list((res_stage or {}).get("supports_list") or ())
     chase_shades = int(((res_stage or {}).get("offense") or {}).get("shades_total", 5))
     chase_rig_note = (
-        f"Bind Shadow Assault to Weapon Set II with locked Dual {chase_wb}s for Rigwald's Ferocity."
+        f"Bind Shadow Assault to Weapon Set II with locked {chase_wep_lbl} for Rigwald's Ferocity."
         if "Rigwald's Ferocity" in chase_sups_list
-        else f"Dual {chase_wb}s ({chase_shades} max Shades)."
+        else f"{chase_wep_lbl} ({chase_shades} max Shades)."
     )
     return (
         f"<rgb(255, 220, 110)>{{Quest:}} Act 2 Kabala | Act 3 Clarity | Act 4 {karui_short} + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n"
@@ -1509,10 +1546,11 @@ def stage_gear_slots(
 ) -> list[dict]:
     if stage <= 6:
         early_wep = next((it.base_name for it in early_items if it.slot in ("Weapon1", "Weapon2")), "Hexed Blade")
+        early_oh = next((it.base_name for it in early_items if it.slot in ("Offhand1", "Offhand2")), early_wep)
         early_wep_lbl = (
             "Triple-Ele Hexed Blades (Lv67, 17.5% base crit)"
-            if early_wep == "Hexed Blade"
-            else f"Triple-Ele {early_wep}s"
+            if early_wep == "Hexed Blade" and early_oh == "Hexed Blade"
+            else f"Triple-Ele {_format_weapon_pair(early_wep, early_oh, with_traits=(early_wep != early_oh))}"
         )
         if campaign_items:
             by_sl = {it.slot: it for it in campaign_items}
@@ -2348,11 +2386,12 @@ def generate_pob2_xml(
     chase_asc_set = {str(n) for n in chase_asc_raw}
     chase_asc_str = " + ".join(_describe_selected_ascendancy(chase_asc_set))
     amulet_note = "Hinekora's Sight Inevitable Crits" if co.get("inev_crit", True) else "Solar Amulet"
-    chase_wb_xml = str(res_chase.get("weapon_base") or "Honed Dagger")
+    chase_wb_xml, chase_oh_xml = _resolve_weapon_bases(res_chase, default="Honed Dagger")
+    chase_wep_xml = _format_weapon_pair(chase_wb_xml, chase_oh_xml)
     chase_style_xml = "Physical + Cold" if res_chase.get("weapon_style") == "phys" else "Triple-Ele"
     notes = (
         f"PoE2 1.0 Invoker Dagger v{ver} (Zero Expedition Boons, -45% net Ele Res, Early Lv75 / Mid Lv85 / "
-        f"Late Lv95 / Chase Lv98; {pool_summary}, median 75% Lavianga roll OOM=0; {chase_style_xml} {chase_wb_xml}s "
+        f"Late Lv95 / Chase Lv98; {pool_summary}, median 75% Lavianga roll OOM=0; {chase_style_xml} {chase_wep_xml} "
         f"+ {amulet_note}; Ascendancy: {chase_asc_str}). "
         "All 10 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1."
     )
