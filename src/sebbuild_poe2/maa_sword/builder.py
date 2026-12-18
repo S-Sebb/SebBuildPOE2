@@ -116,9 +116,16 @@ def _stage_level_caps(snum: int) -> dict[str, int]:
             "Herald of Thunder",
             "War Banner",
             "Dread Banner",
+            "Defiance Banner",
             "Wind Dancer",
+            "Blink",
+            "Echoing Strikes",
+            "Shock and Awe",
+            "Slicing Winds",
             "Berserk",
             "Summon Squire",
+            "Liberator's Chariot",
+            "Honourbound Blade",
             "Vulnerability",
             "Elemental Weakness",
         ):
@@ -170,7 +177,7 @@ def max_legal_gem_lv(
     corrupt_ok = allow_corrupt_21 and gem_name in ("Worldcutter", "Cyclone")
     if gem_name in _EZOMYTE_CURSE_SKILLS:
         tot_s = tot_d = tot_i = 9999
-    return GM.max_legal_gem_lv(
+    lv = GM.max_legal_gem_lv(
         gem_name,
         char_lv,
         tot_s,
@@ -180,6 +187,10 @@ def max_legal_gem_lv(
         allow_corrupt_21=corrupt_ok,
         meta=_CORE_GEM_META,
     )
+    if gem_name == "Defiance Banner":
+        while lv > 8 and v4.DEFIANCE_BANNER_ATTR_REQS.get(min(20, lv), 86) > min(tot_s, tot_d):
+            lv -= 1
+    return lv
 
 
 # ---------------------------------------------------------------------------
@@ -674,7 +685,7 @@ def measure_complete_stage_respec(
     """Measure PoE2 1.0 respec cost over COMPLETE stage allocations (`shared | ws1 | ws2 | disc | asc`) + retained travel flips."""
     full_prev = complete_stage_allocation(prev_alloc, ws1_nodes=prev_ws1, disconnected_nodes=prev_disc, root=root)
     full_next = complete_stage_allocation(next_alloc, ws1_nodes=next_ws1, disconnected_nodes=next_disc, root=root)
-    asc_start_roots = {"62386"}
+    asc_start_roots = {"62386", "39383"}
     asc_prev = {str(n) for n in prev_asc} - asc_start_roots
     asc_next = {str(n) for n in next_asc} - asc_start_roots
     pt = complete_stage_travel_map(full_prev, prev_travel, ws1_nodes=prev_ws1) if prev_travel is not None else None
@@ -1814,7 +1825,14 @@ def stage_skill_bar(
             )
             bar_e.append(("Sniper's Mark", e_smark, sm_note_e))
         if "Combat Frenzy" in act_sp_e:
-            bar_e.append(("Combat Frenzy", [], "<rgb(110, 195, 255)>{30 精魂：}釘身觸發每 6.1–6.4 秒獲得 1 顆狂怒球。"))
+            _ss_e = (end_result.get("searched_supports") or {}) if end_result is not None else {}
+            bar_e.append(
+                (
+                    "Combat Frenzy",
+                    list(_ss_e.get("Combat Frenzy") or ("Charge Profusion I",)),
+                    "<rgb(110, 195, 255)>{30 精魂：}釘身觸發每 6.1–6.4 秒獲得 1 顆狂怒球。",
+                )
+            )
         if (not act_sp_e) or ("Herald of Blood" in act_sp_e):
             bar_e.append(
                 (
@@ -2052,7 +2070,13 @@ def stage_skill_bar(
         )
         bar_out.append(("Sniper's Mark", smark_sups, sm_note_end))
     if "Combat Frenzy" in act_sp_gems:
-        bar_out.append(("Combat Frenzy", [], "<rgb(110, 195, 255)>{30 精魂：}釘身觸發每 6.1–6.4 秒獲得 1 顆狂怒球。"))
+        bar_out.append(
+            (
+                "Combat Frenzy",
+                list(ss_map.get("Combat Frenzy") or ("Charge Profusion I",)),
+                "<rgb(110, 195, 255)>{30 精魂：}釘身觸發每 6.1–6.4 秒獲得 1 顆狂怒球。",
+            )
+        )
     if include_hob:
         bar_out.append(
             (
@@ -2122,21 +2146,29 @@ def _append_extra_spirit_and_knight_skills(
     end_result: dict | None,
     ss_map: Mapping[str, Sequence[str]],
 ) -> None:
-    """Append simulated Spirit gems (Dread Banner, Wind Dancer, HoI, HoT) and Knight ascendancy skills."""
+    """Append simulated Spirit gems, optional flashy skills, and Knight ascendancy skills with legal supports."""
     existing = {sk for sk, _, _ in bar}
     if "Dread Banner" in act_sp and "Dread Banner" not in existing:
         bar.append(
             (
                 "Dread Banner",
-                list(ss_map.get("Dread Banner") or ()),
+                list(ss_map.get("Dread Banner") or ("Prolonged Duration I",)),
                 "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+4% 全元素最大抗性、提高元素異常門檻並每秒回復藥劑充能。",
+            )
+        )
+    if "Defiance Banner" in act_sp and "Defiance Banner" not in existing:
+        bar.append(
+            (
+                "Defiance Banner",
+                list(ss_map.get("Defiance Banner") or ("Prolonged Duration I",)),
+                "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+30% 更多護甲與閃避值、提高 30% 移動速度。",
             )
         )
     if "Wind Dancer" in act_sp and "Wind Dancer" not in existing:
         bar.append(
             (
                 "Wind Dancer",
-                list(ss_map.get("Wind Dancer") or ()),
+                list(ss_map.get("Wind Dancer") or ("Brutality I",)),
                 "<rgb(110, 195, 255)>{30 精魂：}疊層提高閃避值，遭近戰擊中時消耗層數反擊。",
             )
         )
@@ -2144,7 +2176,7 @@ def _append_extra_spirit_and_knight_skills(
         bar.append(
             (
                 "Herald of Ice",
-                list(ss_map.get("Herald of Ice") or ()),
+                list(ss_map.get("Herald of Ice") or ("Elemental Armament I",)),
                 "<rgb(110, 195, 255)>{30 精魂：}粉碎冰凍敵人引發範圍冰霜爆炸。",
             )
         )
@@ -2152,23 +2184,77 @@ def _append_extra_spirit_and_knight_skills(
         bar.append(
             (
                 "Herald of Thunder",
-                list(ss_map.get("Herald of Thunder") or ()),
+                list(ss_map.get("Herald of Thunder") or ("Elemental Armament I",)),
                 "<rgb(110, 195, 255)>{30 精魂：}擊殺感電敵人後持續落下閃電光束清怪。",
+            )
+        )
+    if "Blink" in act_sp and "Blink" not in existing:
+        bar.append(
+            (
+                "Blink",
+                list(ss_map.get("Blink") or ("Cooldown Recovery II",)),
+                "<rgb(110, 195, 255)>{60 精魂（須兩套武器皆啟用）：}將翻滾替換為瞬移法術，大幅提升位移手感。",
             )
         )
     if end_result is None:
         return
+    rot_f_ex = (end_result.get("manual_actions") or {}).get("rotation_flags") or {}
+    if rot_f_ex.get("use_echoing_strikes") and "Echoing Strikes" not in existing:
+        bar.append(
+            (
+                "Echoing Strikes",
+                list(ss_map.get("Echoing Strikes") or ("Cooldown Recovery II",)),
+                "<green>{消耗狂怒球（清怪）：}賦能下一次打擊並於額外位置產生殘影迴響（滅世天切因引導與條件標籤無法觸發）。",
+            )
+        )
+    if rot_f_ex.get("use_shock_and_awe") and "Shock and Awe" not in existing:
+        bar.append(
+            (
+                "Shock and Awe",
+                list(ss_map.get("Shock and Awe") or ("Elemental Armament I",)),
+                "<rgb(110, 195, 255)>{50 榮耀（感電累積）：}強化武器附加閃電傷害，近戰擊中時觸發連鎖蓄能雷彈。",
+            )
+        )
+    if rot_f_ex.get("use_slicing_winds") and "Slicing Winds" not in existing:
+        bar.append(
+            (
+                "Slicing Winds",
+                list(ss_map.get("Slicing Winds") or ("Brutality I",)),
+                "<green>{消耗狂怒球：}強化劍類武器附加物理傷害，攻擊時釋放 4 公尺錐形風波並附加風刃。",
+            )
+        )
     asc_nodes_b = [str(n) for n in (end_result.get("asc_nodes") or ())]
     asc_id_b, _, _ = _resolve_duelist_asc_meta(asc_nodes_b, end_result)
     if asc_id_b != "Duelist2":
         return
     asc_set_b = set(asc_nodes_b)
     if "52006" in asc_set_b and "Summon Squire" not in existing:
+        sq_list_b = [str(s) for s in (end_result.get("squire_skills") or ())]
+        sq_zh = "、".join(_MAA_SKILL_ZH.get(s, s) for s in sq_list_b if s in _MAA_SKILL_ZH)
+        sq_tail = f"（已鑲嵌：{sq_zh}）" if sq_zh else ""
+        # Summon Squire is a Meta skill gem; active skills live in separate entries and minion-only non-Lineage
+        # supports are absent from the local datamine dump, so keep support_skills empty unless explicitly supplied.
         bar.append(
             (
                 "Summon Squire",
                 list(ss_map.get("Summon Squire") or ()),
-                "<green>{0 精魂（昇華技能）：}召喚侍從並自動施放鑲嵌的輔助技能（不賦能玩家攻擊）。",
+                f"<green>{{0 精魂（昇華技能）：}}召喚侍從並自動施放鑲嵌的輔助技能（不賦能玩家攻擊）{sq_tail}。",
+            )
+        )
+    if "7040" in asc_set_b and "Liberator's Chariot" not in existing:
+        bar.append(
+            (
+                "Liberator's Chariot",
+                list(ss_map.get("Liberator's Chariot") or ("Brutality I",)),
+                "<orange>{0 精魂（昇華技能，100 榮耀）：}駕馭解放者戰車衝鋒並於撞擊引爆，衝鋒期間提供戰旗光環並於結束時插下。",
+            )
+        )
+    if "39210" in asc_set_b and "Honourbound Blade" not in existing:
+        bar.append(
+            (
+                "Honourbound Blade",
+                list(ss_map.get("Honourbound Blade") or ("Brutality I",)),
+                "<orange>{0 精魂（昇華技能）：}累積戰意（上限 40，每層 +1% 更多護甲與閃避；會清除盛怒），達上限後打擊消耗 5 戰意觸發正義之波。",
             )
         )
     k_std = (
@@ -3180,14 +3266,10 @@ def assert_stage_legal(
         "Combat Frenzy",
         "Berserk",
     }
-    _sp_banner = {"War Banner", "Dread Banner"}
+    _sp_banner = {"War Banner", "Dread Banner", "Defiance Banner"}
+    _sp_60 = {"Blink"}
     _allow_empty_skills = {
         "Berserk",
-        "Dread Banner",
-        "Wind Dancer",
-        "Herald of Ice",
-        "Herald of Thunder",
-        "Combat Frenzy",
         "Summon Squire",
         "Vulnerability",
         "Elemental Weakness",
@@ -3200,6 +3282,8 @@ def assert_stage_legal(
             sp_used += 30
         elif sk in _sp_banner:
             sp_used += 27 if stage_num >= 7 else 30
+        elif sk in _sp_60:
+            sp_used += 60
         min_lv = _CORE_GEM_META[sk].min_level
         assert GM.GEM_REQ_LV[min_lv] <= clv, f"Stage {stage_num} {sk} min Lv{min_lv} > Lv{clv}"
         seen_cats: set[str] = set()
@@ -3460,6 +3544,11 @@ def _build_endgame_blueprint_from_raw(
         use_bloodied_blade=bool(rot_f.get("use_bloodied_blade", True)),
         use_sand_scour=bool(rot_f.get("use_sand_scour", True)),
         use_smark=bool(rot_f.get("use_smark", True)),
+        use_blink=bool(rot_f.get("use_blink", False)),
+        use_defiance_banner=bool(rot_f.get("use_defiance_banner", False)),
+        use_echoing_strikes=bool(rot_f.get("use_echoing_strikes", False)),
+        use_shock_and_awe=bool(rot_f.get("use_shock_and_awe", False)),
+        use_slicing_winds=bool(rot_f.get("use_slicing_winds", False)),
         v7_maa_supports=is_v7,
         boss_all_ws2=True,
         cc2_dist_m=1.25,
@@ -3478,6 +3567,11 @@ def _build_endgame_blueprint_from_raw(
         berserk_supports=tuple(ss.get("Berserk") or ()),
         maim_on_herald="Maim" in (ss.get("Herald of Blood") or ()),
         rd_supports=tuple(ss.get("Rending Dash") or raw_t.get("rd_supports") or ()) or None,
+        blink_supports=tuple(ss.get("Blink") or ()) or None,
+        defiance_banner_supports=tuple(ss.get("Defiance Banner") or ()) or None,
+        echoing_strikes_supports=tuple(ss.get("Echoing Strikes") or ()) or None,
+        shock_and_awe_supports=tuple(ss.get("Shock and Awe") or ()) or None,
+        slicing_winds_supports=tuple(ss.get("Slicing Winds") or ()) or None,
         map_stance_mode=str(rot_f.get("map_stance_mode") or raw_t.get("map_stance_mode") or "none"),
         map_charge_route=str(rot_f.get("map_charge_route") or raw_t.get("map_charge_route") or "none"),
         gear_profile=str(raw_t.get("arch_id") or ""),
@@ -3520,12 +3614,19 @@ _MAA_SKILL_ZH = {
     "Herald of Thunder": "閃電之捷",
     "War Banner": "戰爭之旗",
     "Dread Banner": "恐懼之旗",
+    "Defiance Banner": "反抗之旗",
     "Wind Dancer": "風舞者",
+    "Blink": "閃現",
+    "Echoing Strikes": "迴響打擊",
+    "Shock and Awe": "雷霆震懾",
+    "Slicing Winds": "風切居合",
     "Berserk": "狂戰",
     "Sniper's Mark": "狙擊者印記",
     "Blade Conduit": "雷刃聚導",
     "Combat Frenzy": "戰鬥狂怒",
     "Summon Squire": "召喚侍從",
+    "Liberator's Chariot": "解放者戰車",
+    "Honourbound Blade": "榮耀之劍",
     "Vulnerability": "脆弱",
     "Elemental Weakness": "元素要害",
 }
@@ -3548,10 +3649,17 @@ _MAA_SKILL_WS_BINDING = {
     "Herald of Thunder": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "War Banner": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Dread Banner": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Defiance Banner": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Wind Dancer": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Blink": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Echoing Strikes": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Shock and Awe": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Slicing Winds": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Berserk": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Combat Frenzy": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Summon Squire": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Liberator's Chariot": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Honourbound Blade": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Vulnerability": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Elemental Weakness": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
 }
@@ -4245,6 +4353,21 @@ def _build_stage_guide_zh(
         lines.append("起手不用等榮耀。後續循環滿 100 榮耀時再施放沙暴衝擊。")
     if "Bloodied Blade" in exported:
         lines.append("後續循環有狂怒球時，先用浴血之刃進入血腥姿態，再用旋風斬。")
+    if end_r is not None:
+        _g_asc_id, _, _ = _resolve_duelist_asc_meta(end_r.get("asc_nodes"), end_r)
+        _g_gb = bool(end_r.get("giants_blood", False))
+        if _g_asc_id == "Duelist2":
+            lines.append("<rgb(255, 220, 110)>{昇華配置：}採用騎士昇華，戰旗與榮耀技能請依實際冷卻與榮耀值穿插施放。")
+        if _g_gb:
+            lines.append("<rgb(255, 220, 110)>{關鍵天賦：}啟用巨人之血，已將雙手武器力量需求與生命加成減半納入核算。")
+    if "Defiance Banner" in exported:
+        lines.append("滿 100 榮耀時可插下反抗之旗，獲得更多護甲、閃避值與移動速度。")
+    if "Blink" in exported:
+        lines.append("已啟用閃現（兩套武器皆須開啟），翻滾改為瞬移以提升機動性。")
+    if "Liberator's Chariot" in exported:
+        lines.append("滿 100 榮耀時可引導解放者戰車衝鋒並於撞擊引爆，結束後原地插下戰旗。")
+    if "Honourbound Blade" in exported:
+        lines.append("已啟用榮耀之劍（戰意上限 40，會清除盛怒），達上限後打擊將觸發正義之波。")
 
     if snum == 8:
         if has_bp:
@@ -4254,6 +4377,21 @@ def _build_stage_guide_zh(
                 "<rgb(255, 220, 110)>{裝備核心：}天賦點出祭血術搭配稀有暴擊頭，零魔力壓力穩定維持 8 連擊滅世天切。"
             )
     return "\n".join(lines)
+
+
+def _stage_archetype_prefix_zh(end_r: Mapping[str, object] | None) -> str:
+    """Return dynamic zh-TW stage title prefix (exact '萬兵之主雙手劍' for standard MAA builds)."""
+    if end_r is None:
+        return "萬兵之主雙手劍"
+    asc_id, _, _ = _resolve_duelist_asc_meta(end_r.get("asc_nodes"), end_r)  # type: ignore[arg-type]
+    is_gb = bool(end_r.get("giants_blood", False))
+    if asc_id == "Duelist2" and is_gb:
+        return "騎士巨人之血"
+    if asc_id == "Duelist2":
+        return "騎士雙手劍"
+    if is_gb:
+        return "萬兵之主巨人之血"
+    return "萬兵之主雙手劍"
 
 
 def export_endgame_stage_with_jewels(
@@ -4270,27 +4408,28 @@ def export_endgame_stage_with_jewels(
     _sr_extra_pts = v4.compute_asc_extra_passive_pts(
         sim_result.get("asc_nodes"), str(sim_result.get("asc_id") or "Duelist1")
     )
+    _pfx = _stage_archetype_prefix_zh(sim_result)
     meta_by_stage = {
         7: (
-            "萬兵之主雙手劍 終局前期",
+            f"{_pfx} 終局前期",
             "Master_at_Arms_Sword_Early_Endgame",
             M.TIER_LEVELS["Early"],
             M.stage_passive_budget("early", _sr_extra_pts),
         ),
         8: (
-            "萬兵之主雙手劍 終局中期",
+            f"{_pfx} 終局中期",
             "Master_at_Arms_Sword_Mid_Endgame",
             M.TIER_LEVELS["Mid"],
             M.stage_passive_budget("mid", _sr_extra_pts),
         ),
         9: (
-            "萬兵之主雙手劍 終局後期",
+            f"{_pfx} 終局後期",
             "Master_at_Arms_Sword_Late_Endgame",
             M.TIER_LEVELS["Late"],
             M.stage_passive_budget("late", _sr_extra_pts),
         ),
         10: (
-            "萬兵之主雙手劍 頂配",
+            f"{_pfx} 頂配",
             "Master_at_Arms_Sword_Chase",
             M.TIER_LEVELS["Chase"],
             M.stage_passive_budget("chase", _sr_extra_pts),
@@ -5560,7 +5699,7 @@ def main() -> None:
         ),
         (
             7,
-            "萬兵之主雙手劍 終局前期",
+            f"{_stage_archetype_prefix_zh(E)} 終局前期",
             "Master_at_Arms_Sword_Early_Endgame",
             M.TIER_LEVELS["Early"],
             M.stage_passive_budget(
@@ -5576,7 +5715,7 @@ def main() -> None:
         ),
         (
             8,
-            "萬兵之主雙手劍 終局中期",
+            f"{_stage_archetype_prefix_zh(M_res)} 終局中期",
             "Master_at_Arms_Sword_Mid_Endgame",
             M.TIER_LEVELS["Mid"],
             M.stage_passive_budget(
@@ -5592,7 +5731,7 @@ def main() -> None:
         ),
         (
             9,
-            "萬兵之主雙手劍 終局後期",
+            f"{_stage_archetype_prefix_zh(L)} 終局後期",
             "Master_at_Arms_Sword_Late_Endgame",
             M.TIER_LEVELS["Late"],
             M.stage_passive_budget(
@@ -5608,7 +5747,7 @@ def main() -> None:
         ),
         (
             10,
-            "萬兵之主雙手劍 頂配",
+            f"{_stage_archetype_prefix_zh(C)} 頂配",
             "Master_at_Arms_Sword_Chase",
             M.TIER_LEVELS["Chase"],
             M.stage_passive_budget(

@@ -544,6 +544,121 @@ BLADE_CONDUIT_FULL: dict[int, dict[str, float]] = {
     20: {"mana": 124.0, "ad_pct": 374.0},
 }
 
+# Priority-1 PoE2DB 1.0 Blink table (`data/poe2db_1.0/Blink.txt:12-31, 54-105`):
+# 60 Spirit, Must be active in both Weapon Sets, 0 Mana, 0.70s cast time.
+# 20Q: +10% increased Cooldown Recovery Rate, +2.5m teleport distance.
+BLINK_FULL: dict[int, dict[str, float]] = {
+    8: {"int": 48.0, "cd_s": 4.10, "dist_m": 4.3},
+    9: {"int": 57.0, "cd_s": 4.05, "dist_m": 4.4},
+    10: {"int": 65.0, "cd_s": 4.00, "dist_m": 4.4},
+    11: {"int": 74.0, "cd_s": 3.95, "dist_m": 4.5},
+    12: {"int": 82.0, "cd_s": 3.90, "dist_m": 4.5},
+    13: {"int": 92.0, "cd_s": 3.85, "dist_m": 4.6},
+    14: {"int": 103.0, "cd_s": 3.80, "dist_m": 4.6},
+    15: {"int": 113.0, "cd_s": 3.75, "dist_m": 4.7},
+    16: {"int": 116.0, "cd_s": 3.70, "dist_m": 4.7},
+    17: {"int": 126.0, "cd_s": 3.65, "dist_m": 4.8},
+    18: {"int": 137.0, "cd_s": 3.60, "dist_m": 4.8},
+    19: {"int": 147.0, "cd_s": 3.55, "dist_m": 4.9},
+    20: {"int": 157.0, "cd_s": 3.50, "dist_m": 4.9},
+}
+
+# Priority-1 PoE2DB 1.0 Defiance Banner reqs (`data/poe2db_1.0/Defiance_Banner.txt:12-30, 45-57`):
+# 30 Spirit (20Q +10% inc Reservation Efficiency -> 27 Spirit), 100 Glory, 10s base duration,
+# +30% more Armour and Evasion Rating, +30% increased movement speed. (Equal Str/Dex reqs.)
+DEFIANCE_BANNER_ATTR_REQS: dict[int, int] = {
+    8: 28,
+    9: 32,
+    10: 37,
+    11: 41,
+    12: 46,
+    13: 51,
+    14: 57,
+    15: 62,
+    16: 64,
+    17: 70,
+    18: 75,
+    19: 80,
+    20: 86,
+}
+
+# Priority-1 PoE2DB 1.0 Echoing Strikes table (`data/poe2db_1.0/Echoing_Strikes.txt:44-66, 91-162`):
+# Spell, Buff, Sword, Conditional; requires 1H/2H Sword and >= 1 Frenzy Charge; 0.80s cast time.
+# Consumes all Frenzy Charges to create 1 + N afterimages in additional locations (`duplicant min action distance +% [30]`).
+# 20Q: +20% inc CDR, +10% more damage with Afterimages.
+ECHOING_STRIKES_FULL: dict[int, dict[str, float]] = {
+    9: {"mana": 39.0, "cd_s": 11.20},
+    10: {"mana": 42.0, "cd_s": 11.00},
+    11: {"mana": 45.0, "cd_s": 10.80},
+    12: {"mana": 48.0, "cd_s": 10.60},
+    13: {"mana": 51.0, "cd_s": 10.40},
+    14: {"mana": 55.0, "cd_s": 10.20},
+    15: {"mana": 58.0, "cd_s": 10.00},
+    16: {"mana": 62.0, "cd_s": 9.80},
+    17: {"mana": 66.0, "cd_s": 9.60},
+    18: {"mana": 69.0, "cd_s": 9.40},
+    19: {"mana": 73.0, "cd_s": 9.20},
+    20: {"mana": 78.0, "cd_s": 9.00},
+}
+
+# Priority-1 PoE2DB 1.0 Shock and Awe table (`data/poe2db_1.0/Shock_and_Awe.txt:44-72, 108-163`):
+# Requires 1H/2H Sword; 0.75s cast time; 50 Glory (5 Glory per Shock; +0.1/Shock at 20Q); 10s base dur (+3s at 20Q).
+# Charged Bolts triggered on Melee Hit: 0.10s CD (3 charges), 100% Phys->Lightning, +1 proj, Chains 3x, Cannot Shock.
+SHOCK_AND_AWE_FULL: dict[int, dict[str, float]] = {
+    13: {"mana": 43.0, "ad_pct": 66.0, "l_min": 1.0, "l_max": 28.0},
+    14: {"mana": 46.0, "ad_pct": 70.0, "l_min": 2.0, "l_max": 31.0},
+    15: {"mana": 49.0, "ad_pct": 73.0, "l_min": 2.0, "l_max": 33.0},
+    16: {"mana": 52.0, "ad_pct": 77.0, "l_min": 2.0, "l_max": 36.0},
+    17: {"mana": 55.0, "ad_pct": 81.0, "l_min": 2.0, "l_max": 38.0},
+    18: {"mana": 58.0, "ad_pct": 85.0, "l_min": 2.0, "l_max": 41.0},
+    19: {"mana": 61.0, "ad_pct": 89.0, "l_min": 2.0, "l_max": 44.0},
+    20: {"mana": 65.0, "ad_pct": 94.0, "l_min": 2.0, "l_max": 47.0},
+}
+
+# Priority-1 PoE2DB 1.0 Slicing Winds table (`data/poe2db_1.0/Slicing_Winds.txt:44-68, 101-198`):
+# Requires 1H/2H Sword and >= 1 Frenzy Charge; 0.75s cast time; 6s dur per Frenzy consumed (20Q +20% inc dur, 10% keep).
+# Shockwave on Sword Attacks: 4m cone, is area damage, attack is not melee override, hits inflict 1 Wind Blades.
+SLICING_WINDS_FULL: dict[int, dict[str, float]] = {
+    7: {"mana": 27.0, "ad_pct": 40.0, "p_min": 1.0, "p_max": 1.0},
+    8: {"mana": 30.0, "ad_pct": 42.0, "p_min": 1.0, "p_max": 1.0},
+    9: {"mana": 32.0, "ad_pct": 44.0, "p_min": 1.0, "p_max": 2.0},
+    10: {"mana": 35.0, "ad_pct": 46.0, "p_min": 1.0, "p_max": 2.0},
+    11: {"mana": 37.0, "ad_pct": 48.0, "p_min": 1.0, "p_max": 2.0},
+    12: {"mana": 40.0, "ad_pct": 50.0, "p_min": 1.0, "p_max": 2.0},
+    13: {"mana": 43.0, "ad_pct": 52.0, "p_min": 1.0, "p_max": 2.0},
+    14: {"mana": 46.0, "ad_pct": 54.0, "p_min": 2.0, "p_max": 2.0},
+    15: {"mana": 49.0, "ad_pct": 56.0, "p_min": 2.0, "p_max": 3.0},
+    16: {"mana": 52.0, "ad_pct": 58.0, "p_min": 2.0, "p_max": 3.0},
+    17: {"mana": 55.0, "ad_pct": 60.0, "p_min": 2.0, "p_max": 3.0},
+    18: {"mana": 58.0, "ad_pct": 62.0, "p_min": 2.0, "p_max": 3.0},
+    19: {"mana": 61.0, "ad_pct": 64.0, "p_min": 2.0, "p_max": 3.0},
+    20: {"mana": 65.0, "ad_pct": 66.0, "p_min": 2.0, "p_max": 4.0},
+}
+
+# Priority-1 PoE2DB 1.0 Honourbound Blade Wave of Justice Attack Damage % (`data/poe2db_1.0/Honourbound_Blade.txt:85-144`):
+HONOURBOUND_BLADE_PCT: dict[int, float] = {
+    1: 80.0,
+    2: 88.0,
+    3: 97.0,
+    4: 106.0,
+    5: 114.0,
+    6: 122.0,
+    7: 131.0,
+    8: 139.0,
+    9: 146.0,
+    10: 153.0,
+    11: 161.0,
+    12: 169.0,
+    13: 177.0,
+    14: 186.0,
+    15: 196.0,
+    16: 205.0,
+    17: 216.0,
+    18: 226.0,
+    19: 238.0,
+    20: 250.0,
+}
+
 # Priority-1 GGPK / PoE2DB 1.0 Rending Dash table (`data/poe2db_1.0/Rending_Dash.txt:236-535`, `act_str.lua`):
 # 90% base AS, 9.0m dash range, 1.2m width (+0.4m at normal 20Q; +30% CDR is Gemling alt-quality ONLY!),
 # Culling Strike, maintains Ready Stance, grants 1/2/3 Frenzy Charges per Normal&Magic / Rare / Unique enemy killed.
@@ -685,6 +800,17 @@ class V3Blueprint:
     knight_crusade_mode: str = "boss_dmg"  # "boss_dmg" (48839) | "surrounded_dmg" (996)
     squire_skills: tuple[str, ...] = ()  # Socketed skills in Summon Squire Meta gem (`Summon_Squire.txt:44-69`)
     sacrificial_flame_stacks: float = 0.0  # Oro's Sacrifice stacks (0 unless Infernal Step generates them)
+    # Optional flashy / mobility / defensive skills (all verified against data/poe2db_1.0/*.txt)
+    use_blink: bool = False
+    use_defiance_banner: bool = False
+    use_echoing_strikes: bool = False
+    use_shock_and_awe: bool = False
+    use_slicing_winds: bool = False
+    blink_supports: tuple[str, ...] | None = None
+    defiance_banner_supports: tuple[str, ...] | None = None
+    echoing_strikes_supports: tuple[str, ...] | None = None
+    shock_and_awe_supports: tuple[str, ...] | None = None
+    slicing_winds_supports: tuple[str, ...] | None = None
 
 
 GIANTS_BLOOD_NODE = "32349"
@@ -791,14 +917,8 @@ def get_v3_blueprints() -> list[V3Blueprint]:
             use_icry=True,
             stance_mode="sand_wc_blood_cyc",
             boss_lockdown="Heavy Stun (Sand Scour Crushing Blow) + Automatic Periodic Deflect",
-            flashy_effects=[
-                "Blood-Enhanced Cyclone (spiraling 2.5m crimson Blood Waves!)",
-                "Herald of Blood (crimson gore pack explosions from Blood of the Arena + Bleed)",
-                "Sand-Enhanced Worldcutter (8-hit Sandstorm wall of wind + Infernal Cry & Burning Strikes Extra Fire!)",
-                "Sandblast (orbiting Sandstorm Disk for 13s at 20Q)",
-                "War Banner + Berserk (+69% Rage Effect, Empowered Physical Impale via Malice!)",
-            ],
-            flashy_score=9.2,
+            flashy_effects=[],
+            flashy_score=0.0,
             anoint_node="6544",
             anoint_name="Burning Strikes",
             extra_passive_pts=1,
@@ -2039,7 +2159,10 @@ def _compute_stage_attr_requirements(
     hoa_sups = ("Magnified Area II",)
 
     sp_p = (bp.spirit_preset or "").lower()
+    sp_p_toks = set(sp_p.split("_")) if sp_p else set()
     want_wb_req = ("wb" in sp_p) if sp_p else True
+    want_dfb_req = bool(bp.use_defiance_banner) or ("dfb" in sp_p_toks) or ("defiance" in sp_p)
+    want_blink_req = bool(bp.use_blink) or ("blink" in sp_p_toks)
     entries: list[tuple[str, int, tuple[str, ...]]] = [
         ("Cyclone", cyclone_gem_lv, cyc_sups),
     ]
@@ -2050,6 +2173,8 @@ def _compute_stage_attr_requirements(
     for h_nm in bp.heralds:
         if h_nm == "Herald of Ash":
             entries.append(("Herald of Ash", std_gem_lv, hoa_sups))
+        elif h_nm in ("Herald of Ice", "Herald of Thunder"):
+            entries.append((h_nm, std_gem_lv, ("Elemental Armament I",)))
         else:
             entries.append((h_nm, std_gem_lv, hob_sups))
     if bp.archetype == "worldcutter" or bp.key == "master_at_arms_blood_sand_sword":
@@ -2076,6 +2201,28 @@ def _compute_stage_attr_requirements(
         entries.append(("Blade Conduit", int(bp.bc_level), bc_sups))
     if want_wb_req:
         entries.append(("War Banner", std_gem_lv, wb_sups))
+    if want_dfb_req:
+        dfb_sups = (
+            tuple(bp.defiance_banner_supports) if bp.defiance_banner_supports is not None else ("Prolonged Duration I",)
+        )
+        entries.append(("Defiance Banner", max(8, min(20, std_gem_lv)), dfb_sups))
+    if want_blink_req:
+        # Reserve lowest legal Blink level (Lv8 = 48 Int, Blink.txt:13,54-56) so Duelist isn't forced to 157 Int.
+        bl_sups = tuple(bp.blink_supports) if bp.blink_supports is not None else ("Cooldown Recovery II",)
+        entries.append(("Blink", 8, bl_sups))
+    if bp.use_echoing_strikes:
+        es_sups = (
+            tuple(bp.echoing_strikes_supports) if bp.echoing_strikes_supports is not None else ("Cooldown Recovery II",)
+        )
+        entries.append(("Echoing Strikes", max(9, min(20, std_gem_lv)), es_sups))
+    if bp.use_shock_and_awe:
+        sa_sups = (
+            tuple(bp.shock_and_awe_supports) if bp.shock_and_awe_supports is not None else ("Elemental Armament I",)
+        )
+        entries.append(("Shock and Awe", max(13, min(20, std_gem_lv)), sa_sups))
+    if bp.use_slicing_winds:
+        sw_sups = tuple(bp.slicing_winds_supports) if bp.slicing_winds_supports is not None else ("Brutality I",)
+        entries.append(("Slicing Winds", max(7, min(20, std_gem_lv)), sw_sups))
     want_berserk_req = (
         ("berserk" in sp_p)
         if sp_p
@@ -2103,6 +2250,10 @@ def _compute_stage_attr_requirements(
         act_s = max(act_s, int(req.req_str))
         act_d = max(act_d, int(req.req_dex))
         act_i = max(act_i, int(req.req_int))
+        if sk == "Defiance Banner":
+            _dfb_req = DEFIANCE_BANNER_ATTR_REQS.get(max(8, min(20, int(glv))), 86)
+            act_s = max(act_s, _dfb_req)
+            act_d = max(act_d, _dfb_req)
         sbar_for_pool.append((sk, sups))
         lv_caps[sk] = max(lv_caps.get(sk, 0), int(glv))
     gs, gd, gi = GM.calc_global_support_reqs(sbar_for_pool)
@@ -2481,7 +2632,35 @@ def simulate_v3_build_tier(
         crit_m_f = M.effective_crit_expectation(
             p_crit_f, 1.0, cdb_f, inevitable=(is_inev and not rt_f)
         ).damage_multiplier
-        dps_proxy = max(1.0, base_p_hit * inc_p * spd_m * crit_m_f)
+        # Include elemental damage contribution so Agnar / Oro's Sacrifice / Berek's Grip aren't scored on Phys-only proxy.
+        base_f_hit = 0.5 * (comb_f_min + comb_f_max)
+        base_c_hit = 0.5 * (comb_c_min + comb_c_max)
+        base_l_hit = 0.5 * (comb_l_min + comb_l_max)
+        inc_ele_f = st.get("inc_ele", 0.0) + asc_small["inc_ele"]
+        inc_f = 1.0 + (inc_com + st.get("inc_fire", 0.0) + inc_ele_f) / 100.0
+        inc_c = (
+            1.0
+            + (inc_com + st.get("inc_cold", 0.0) + gg.get("inc_cold", 0.0) + asc_small["inc_cold"] + inc_ele_f) / 100.0
+        )
+        inc_l = 1.0 + (inc_com + st.get("inc_light", 0.0) + inc_ele_f) / 100.0
+        extra_ele_p = (
+            base_p_hit
+            * (
+                (gg.get("extra_fire_all", 0.0) + st.get("extra_fire_all", 0.0)) * inc_f
+                + (gg.get("extra_cold_all", 0.0) + st.get("extra_cold_all", 0.0)) * inc_c
+                + (
+                    gg.get("extra_light_all", 0.0)
+                    + st.get("extra_light_all", 0.0)
+                    + (25.0 if gg.get("wind_shocked_ground", 0.0) > 0.0 else 0.0)
+                )
+                * inc_l
+            )
+            / 100.0
+        )
+        base_scaled_hit = (
+            base_p_hit * inc_p + base_f_hit * inc_f + base_c_hit * inc_c + base_l_hit * inc_l + extra_ele_p
+        )
+        dps_proxy = max(1.0, base_scaled_hit * spd_m * crit_m_f)
         if mlife < f_life_fast:
             pen += 1.5 * (1.0 - mlife / f_life_fast)
         if pmh < f_pmh_fast:
@@ -3173,7 +3352,8 @@ def simulate_v3_build_tier(
         sp_used += _lua_round(30.0 * sp_mult)
         active_spirit_gems.append(h)
     sp_preset = (bp.spirit_preset or "").strip().lower()
-    want_wb_sp = ("wb" in sp_preset) if sp_preset else True
+    sp_preset_toks = set(sp_preset.split("_")) if sp_preset else set()
+    want_wb_sp = ("wb" in sp_preset_toks) if sp_preset else True
     wb_q = M.get_skill_quality_effects("War Banner", 20, gemling_quality=False)
     wb_res_eff_pct = float(wb_q.get("base_reservation_efficiency_+%", 10))
     wb_sp = _lua_round(30.0 * sp_mult / (1.0 + wb_res_eff_pct / 100.0))
@@ -3199,6 +3379,30 @@ def simulate_v3_build_tier(
     if use_wind_dancer:
         sp_used += wd_sp
         active_spirit_gems.append("Wind Dancer")
+    # Defiance Banner (`data/poe2db_1.0/Defiance_Banner.txt:12-30`): 30 Spirit base, 20Q = +10% inc Res Eff -> 27 Spirit.
+    want_dfb_sp = bool(bp.use_defiance_banner) or ("dfb" in sp_preset_toks) or ("defiance" in sp_preset)
+    dfb_sp = _lua_round(30.0 * sp_mult / 1.10)
+    use_defiance_banner = want_dfb_sp and (sp_used + dfb_sp <= total_spirit)
+    if use_defiance_banner:
+        sp_used += dfb_sp
+        active_spirit_gems.append("Defiance Banner")
+    # Blink (`data/poe2db_1.0/Blink.txt:12-31, 54-105`): 60 Spirit, Must be active in both Weapon Sets, Lv8 min (48 Int).
+    want_blink_sp = bool(bp.use_blink) or ("blink" in sp_preset_toks)
+    blink_sp = _lua_round(60.0 * sp_mult)
+    blink_lv = 0
+    _blink_cap_lv = {"early": 17, "mid": 19, "late": 19, "chase": 20}[tier_norm]
+    if want_blink_sp and char_lv >= 26 and tot_int >= 48 and (sp_used + blink_sp <= total_spirit):
+        legal_bl = [
+            lv
+            for lv, row in BLINK_FULL.items()
+            if lv <= _blink_cap_lv and tot_int >= int(row["int"]) and GM.GEM_REQ_LV[lv] <= char_lv
+        ]
+        if legal_bl:
+            blink_lv = max(legal_bl)
+    use_blink = blink_lv >= 8
+    if use_blink:
+        sp_used += blink_sp
+        active_spirit_gems.append("Blink")
     want_cf_sp = "_cf" in sp_preset
     cf_sp = _lua_round(30.0 * sp_mult)
     if want_cf_sp and (sp_used + cf_sp <= total_spirit):
@@ -3210,7 +3414,7 @@ def simulate_v3_build_tier(
     use_vitality1 = False
     use_vitality = False
     if sp_preset:
-        want_berserk = "berserk" in sp_preset
+        want_berserk = ("berserk" in sp_preset) and (not knight_has_honourbound)
         want_prec1 = "prec1" in sp_preset
         want_vit2 = "vit2" in sp_preset
         want_vit1 = ("vit1" in sp_preset) and (not want_vit2)
@@ -3250,12 +3454,16 @@ def simulate_v3_build_tier(
             use_clarity1 = True
     else:
         use_berserk = (
-            has_blood_magic
-            or (
-                gg.get("phys_life_leech", 0.0) >= 5.0
-                and not (bp.key == "master_at_arms_blood_sand_sword" and tier_norm == "early")
+            (not knight_has_honourbound)
+            and (
+                has_blood_magic
+                or (
+                    gg.get("phys_life_leech", 0.0) >= 5.0
+                    and not (bp.key == "master_at_arms_blood_sand_sword" and tier_norm == "early")
+                )
             )
-        ) and (sp_used + _lua_round(30.0 * sp_mult) <= total_spirit)
+            and (sp_used + _lua_round(30.0 * sp_mult) <= total_spirit)
+        )
         if use_berserk:
             b_with_p1 = _lua_round((30.0 + 10.0) * sp_mult)
             if sp_used + b_with_p1 <= total_spirit:
@@ -3725,6 +3933,12 @@ def simulate_v3_build_tier(
         if (use_dread_banner and _boss_glory_rate_s * _db_dur_s >= 100.0)
         else (min(0.96, _db_dur_s * _boss_glory_rate_s / 100.0) if use_dread_banner else 0.0)
     )
+    _dfb_dur_s = 10.0 * (1.0 + banner_dur_inc_pct / 100.0)
+    defiance_banner_uptime = (
+        min(0.96, _dfb_dur_s / (_dfb_dur_s + wb_cast_t_base))
+        if (use_defiance_banner and _boss_glory_rate_s * _dfb_dur_s >= 100.0)
+        else (min(0.96, _dfb_dur_s * _boss_glory_rate_s / 100.0) if use_defiance_banner else 0.0)
+    )
     chariot_dur_s = 10.0 * (1.0 + banner_dur_inc_pct / 100.0)
     chariot_uptime = (
         min(0.90, chariot_dur_s * _boss_glory_rate_s / (100.0 + chariot_dur_s * _boss_glory_rate_s))
@@ -3732,8 +3946,8 @@ def simulate_v3_build_tier(
         else 0.0
     )
     knight_banner_uptime = (
-        max(_wb_up_est, dread_banner_uptime, chariot_uptime)
-        if (use_war_banner or use_dread_banner or knight_has_chariot)
+        max(_wb_up_est, dread_banner_uptime, defiance_banner_uptime, chariot_uptime)
+        if (use_war_banner or use_dread_banner or use_defiance_banner or knight_has_chariot)
         else 0.0
     )
     knight_kalguuran_extra_light = (10.0 * knight_banner_uptime) if knight_standard == "kalguuran" else 0.0
@@ -10103,16 +10317,63 @@ def simulate_v3_build_tier(
         _pi3 = _pi2 * _wd_g / max(1e-6, _wd_h[3])
         _pi_sum = _pi0 + _pi1 + _pi2 + _pi3
         wd_avg_stages = (_pi1 + 2.0 * _pi2 + 3.0 * _pi3) / _pi_sum
-    _combat_ev_raw = _ev_base_combat * (1.0 + 0.10 * wd_avg_stages)
+    # Defiance Banner (`Defiance_Banner.txt:26-27`): +30% more Armour & Evasion, +30% inc Movement Speed.
+    _dfb_up = defiance_banner_uptime if use_defiance_banner else 0.0
+    _dfb_ar_ev_m = 1.0 + 0.30 * _dfb_up
+    defiance_banner_ms_bonus_pct = 30.0 * _dfb_up
+    # Honourbound Valour (`Darkness.txt:108-111`, `Honourbound_Blade.txt:46-49`, node `39210`):
+    # 40 max Valour, +1% more AR/EV per Valour (+40% more AR/EV at max/Honourbound).
+    # Generates 4 Valour / 2s in presence of Rare/Unique (2.0/s) + 4 Valour / 10 Glory consumed (0.4 * glory_spent/s).
+    # While Honourbound, Strikes consume 5 Valour (0.25s CD -> 8 Waves of Justice per 40-Valour cycle).
+    honourbound_valour_avg = 0.0
+    honourbound_uptime = 0.0
+    honourbound_wave_dps = 0.0
+    if knight_has_honourbound:
+        _glory_spent_s = 0.0
+        if use_war_banner and wb_dur_s > 0.0:
+            _glory_spent_s += float(wb_glory_req) * _wb_up_est / wb_dur_s
+        if use_dread_banner and _db_dur_s > 0.0:
+            _glory_spent_s += 100.0 * dread_banner_uptime / _db_dur_s
+        if use_defiance_banner and _dfb_dur_s > 0.0:
+            _glory_spent_s += 100.0 * defiance_banner_uptime / _dfb_dur_s
+        _valour_rate_s = 2.0 + 0.40 * _glory_spent_s
+        _valour_ramp_s = 40.0 / max(0.1, _valour_rate_s)
+        _mc_hb = exp_res.get("_manual_counts") or {}
+        _tot_t_hb = max(0.01, float(_mc_hb.get("timeline_s") or exp_res.get("_tot_sched_t") or 60.0))
+        _wc_casts_hb = float(_mc_hb.get("wc_casts", 0))
+        _strike_rate_s = max(0.0, _wc_casts_hb / _tot_t_hb)
+        if _strike_rate_s > 1e-6:
+            _wave_dt = max(0.25, 1.0 / _strike_rate_s)
+            _spend_s = 8.0 * _wave_dt
+            _cyc_hb_s = _valour_ramp_s + _spend_s
+            honourbound_uptime = _spend_s / _cyc_hb_s
+            honourbound_valour_avg = (20.0 * _valour_ramp_s + 40.0 * _spend_s) / _cyc_hb_s
+            _hb_lv = max(1, min(20, int(other_base_lv)))
+            _hb_ad_m = HONOURBOUND_BLADE_PCT[_hb_lv] / 100.0
+            _hb_hit_dmg = max(
+                0.0,
+                base_p_hit
+                * _hb_ad_m
+                * (1.0 + (tst["inc_phys"] + tst["inc_melee"] + tst["inc_attack"]) / 100.0)
+                * hit_chance,
+            )
+            honourbound_wave_dps = (8.0 * _hb_hit_dmg) / _cyc_hb_s
+        else:
+            # No Strikes consume Valour: reaches max 40 Valour and stays at 40 (counts as max Valour while Honourbound).
+            honourbound_uptime = 1.0
+            honourbound_valour_avg = 40.0
+    _valour_ar_ev_m = 1.0 + 0.01 * honourbound_valour_avg
+    _combat_ev_raw = _ev_base_combat * (1.0 + 0.10 * wd_avg_stages) * _dfb_ar_ev_m * _valour_ar_ev_m
     _combat_ev_pct = (
         min(95.0, float(M.player_evade_chance(_combat_ev_raw, mon_lv82.accuracy)) * 100.0)
         if _combat_ev_raw > 0.0
         else 0.0
     )
+    _combat_ar_raw = (armour + knight_karui_ar_bonus) * _dfb_ar_ev_m * _valour_ar_ev_m
     _combat_ehp_base = estimate_pob_total_ehp(
         life=max_life + guard_pool + abundance_overflow_life,
         es=static_es_for_hits,
-        armour=armour + knight_karui_ar_bonus,
+        armour=_combat_ar_raw,
         evade_chance_pct=_combat_ev_pct,
         deflect_chance_pct=_combat_defl_pct,
         fire_res_pct=_combat_fire_res,
@@ -10567,6 +10828,25 @@ def simulate_v3_build_tier(
             "use_sand_scour": bool(bp.use_sand_scour),
             "use_smark": bool(bp.use_smark),
             "use_sandblast": bool(bp.use_sandblast),
+            **(
+                {
+                    "use_blink": bool(bp.use_blink or use_blink),
+                    "use_defiance_banner": bool(bp.use_defiance_banner or use_defiance_banner),
+                    "use_echoing_strikes": bool(bp.use_echoing_strikes),
+                    "use_shock_and_awe": bool(bp.use_shock_and_awe),
+                    "use_slicing_winds": bool(bp.use_slicing_winds),
+                }
+                if (
+                    bp.use_blink
+                    or use_blink
+                    or bp.use_defiance_banner
+                    or use_defiance_banner
+                    or bp.use_echoing_strikes
+                    or bp.use_shock_and_awe
+                    or bp.use_slicing_winds
+                )
+                else {}
+            ),
             "map_stance_mode": eff_map_stance,
             "map_charge_route": eff_map_charge_route,
         },
@@ -10659,7 +10939,260 @@ def simulate_v3_build_tier(
             )
         else:
             dyn_asc_choices.pop("Traditions of Combat (34566)", None)
-    dyn_flashy = list(bp.flashy_effects)
+    dyn_flashy: list[str] = []
+    _flashy_pts = 0.0
+    if "Herald of Blood" in active_spirit_gems:
+        dyn_flashy.append("Herald of Blood (blood-loss gore pack explosions)")
+        _flashy_pts += 2.0
+    if "Herald of Ash" in active_spirit_gems:
+        dyn_flashy.append("Herald of Ash (overkill ignite pack explosions)")
+        _flashy_pts += 1.5
+    if "Herald of Ice" in active_spirit_gems:
+        dyn_flashy.append("Herald of Ice (shatter cold pack explosions)")
+        _flashy_pts += 2.0
+    if "Herald of Thunder" in active_spirit_gems:
+        dyn_flashy.append("Herald of Thunder (lightning bolts on attacks after killing Shocked enemies)")
+        _flashy_pts += 2.0
+    if has_bereks_grip:
+        dyn_flashy.append("Berek's Grip (Shocked Ground + elemental Cyclone)")
+        _flashy_pts += 1.5
+    elif bp.use_blade_conduit:
+        dyn_flashy.append("Blade Conduit (3m Shocked Ground + elemental Cyclone)")
+        _flashy_pts += 1.0
+    if bp.use_bloodied_blade:
+        dyn_flashy.append("Blood-Enhanced Cyclone (crimson Blood Waves)")
+        _flashy_pts += 1.0
+    if bp.use_sand_scour:
+        dyn_flashy.append("Sand-Enhanced Worldcutter (Sandstorm wall of wind)")
+        _flashy_pts += 1.0
+    if bp.use_sandblast:
+        dyn_flashy.append("Sandblast (orbiting Sandstorm Disk)")
+        _flashy_pts += 1.2
+    if use_war_banner:
+        dyn_flashy.append("War Banner (Glory aura)")
+        _flashy_pts += 0.5
+    if use_dread_banner:
+        dyn_flashy.append("Dread Banner (+4% max ele res Glory aura)")
+        _flashy_pts += 0.5
+    if use_defiance_banner:
+        dyn_flashy.append("Defiance Banner (+30% more AR/EV & +30% MS Glory aura)")
+        _flashy_pts += 0.6
+    if use_berserk:
+        dyn_flashy.append(f"Berserk (amplified Rage effect, max {max_rage} Rage)")
+        _flashy_pts += 0.5
+    if use_blink:
+        dyn_flashy.append(f"Blink Lv{blink_lv} (60 Spirit dodge-roll teleport)")
+        _flashy_pts += 1.0
+    if eff_giants_blood:
+        dyn_flashy.append("Giant's Blood (dual-wielding / 2H+shield)")
+        _flashy_pts += 1.0
+    if knight_has_chariot:
+        dyn_flashy.append("Liberator's Chariot (mounted Glory charge & explosion)")
+        _flashy_pts += 1.8
+    if knight_has_bannerlord:
+        dyn_flashy.append(f"Bannerlord ({knight_standard.capitalize()} Standard)")
+        _flashy_pts += 0.8
+    if knight_has_honourbound:
+        dyn_flashy.append("Honourbound Blade (Valour-triggered Waves of Justice)")
+        _flashy_pts += 1.5
+    if knight_has_squire:
+        dyn_flashy.append("Summon Squire (autonomous companion)")
+        _flashy_pts += 0.6
+
+    # Optional flashy / mobility skill calculations (exact Priority-1 datamine stats; 0 cost/effect when disabled)
+    _opt_skills: dict[str, dict[str, object]] = {}
+    _opt_extra_cost_s = 0.0
+    _wc_sup_set_opt = set(bp.wc_supports or ())
+    _max_frenzy_opt = int(3 + tst.get("max_frenzy", 0.0) + gg.get("max_frenzy", 0.0))
+    _smark_cd_opt = SMARK_CD_BASE / max(
+        0.5, 1.0 + (0.40 if smark_has_cdr2 else 0.0) + (tst["inc_cdr"] + asc_small["inc_cdr"]) / 100.0
+    )
+    _frenzy_gen_s_opt = (
+        float(bs_frenzy_per_s)
+        + ((3.0 / max(1.0, float(_smark_cd_opt))) if bp.use_smark else 0.0)
+        + ((1.0 / 6.2) if "Combat Frenzy" in active_spirit_gems else 0.0)
+    )
+    if use_blink:
+        _bl_row = BLINK_FULL[blink_lv]
+        _bl_sups = set(bp.blink_supports or ("Cooldown Recovery II",))
+        _bl_cdr = 10.0 + (
+            40.0 if "Cooldown Recovery II" in _bl_sups else (20.0 if "Cooldown Recovery I" in _bl_sups else 0.0)
+        )
+        _bl_cdr += float(tst["inc_cdr"] + asc_small["inc_cdr"])
+        _bl_cd_s = float(_bl_row["cd_s"]) / max(0.5, 1.0 + _bl_cdr / 100.0)
+        _bl_dist_m = float(_bl_row["dist_m"]) + 2.5
+        _opt_skills["Blink"] = {
+            "active": True,
+            "level": blink_lv,
+            "spirit": blink_sp,
+            "mana_cost": 0.0,
+            "cast_time_s": 0.70,
+            "cooldown_s": round(_bl_cd_s, 3),
+            "distance_m": round(_bl_dist_m, 2),
+            "both_weapon_sets_required": True,
+        }
+    if use_defiance_banner:
+        _dfb_lv = max(8, min(20, int(other_base_lv)))
+        _opt_skills["Defiance Banner"] = {
+            "active": True,
+            "level": _dfb_lv,
+            "spirit": dfb_sp,
+            "glory_req": 100,
+            "duration_s": round(_dfb_dur_s, 2),
+            "uptime": round(defiance_banner_uptime, 3),
+            "more_ar_ev_pct": 30.0,
+            "inc_ms_pct": 30.0,
+        }
+    if bp.use_echoing_strikes:
+        _es_lv = max(9, min(20, int(other_base_lv)))
+        _es_row = ECHOING_STRIKES_FULL[_es_lv]
+        _es_sups = set(bp.echoing_strikes_supports or ("Cooldown Recovery II",))
+        _es_cdr = 20.0 + (
+            40.0 if "Cooldown Recovery II" in _es_sups else (20.0 if "Cooldown Recovery I" in _es_sups else 0.0)
+        )
+        _es_cdr += float(tst["inc_cdr"] + asc_small["inc_cdr"])
+        _es_cd_s = float(_es_row["cd_s"]) / max(0.5, 1.0 + _es_cdr / 100.0)
+        _es_cost = float(_es_row["mana"])
+        _es_cost_m = 1.0
+        for _sn in _es_sups:
+            _cm = (GM.get_gem_meta(_sn).cost_multiplier_pct) if _sn in GM.load_all_gem_meta() else None
+            if _cm:
+                _es_cost_m *= float(_cm) / 100.0
+        _es_cost *= _es_cost_m
+        _es_cast_t = 0.80 / max(0.5, 1.0 + (tst.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]) / 100.0)
+        _es_consumed = min(_max_frenzy_opt, math.floor(_frenzy_gen_s_opt * _es_cd_s))
+        _es_can_cast = _es_consumed >= 1
+        _es_afterimages = (1 + _es_consumed) if _es_can_cast else 0
+        # Worldcutter is Channelling (`Worldcutter.txt:329`) and Conditional with Combo Finisher II (`Combo_Finisher_II.txt:41`).
+        # Echoing_Strikes.txt:49,60 places afterimages in additional locations (no single-target boss overlap credited).
+        _wc_has_cf = bool(_wc_sup_set_opt & {"Combo Finisher I", "Combo Finisher II"})
+        _es_can_echo_wc = False
+        if _es_can_cast:
+            _opt_extra_cost_s += _es_cost / max(0.5, _es_cd_s)
+        _opt_skills["Echoing Strikes"] = {
+            "active": _es_can_cast,
+            "level": _es_lv,
+            "cost": round(_es_cost, 1),
+            "cost_resource": "life" if has_blood_magic else "mana",
+            "cast_time_s": round(_es_cast_t, 3),
+            "cooldown_s": round(_es_cd_s, 3),
+            "frenzy_consumed": _es_consumed,
+            "afterimages": _es_afterimages,
+            "can_echo_worldcutter": _es_can_echo_wc,
+            "worldcutter_blocked_reason": "Channelling" + (" + Conditional (Combo Finisher)" if _wc_has_cf else ""),
+            "single_target_overlap_dps": 0.0,
+        }
+        if _es_can_cast:
+            dyn_flashy.append(f"Echoing Strikes ({_es_afterimages} afterimages, pack coverage)")
+            _flashy_pts += 1.4
+    if bp.use_shock_and_awe:
+        _sa_lv = max(13, min(20, int(other_base_lv)))
+        _sa_row = SHOCK_AND_AWE_FULL[_sa_lv]
+        _sa_sups = set(bp.shock_and_awe_supports or ("Elemental Armament I",))
+        _sa_cost = float(_sa_row["mana"])
+        _sa_cost_m = 1.0
+        for _sn in _sa_sups:
+            _cm = GM.get_gem_meta(_sn).cost_multiplier_pct if _sn in GM.load_all_gem_meta() else None
+            if _cm:
+                _sa_cost_m *= float(_cm) / 100.0
+        _sa_cost *= _sa_cost_m
+        _sa_dur_m = (
+            1.35 if "Prolonged Duration II" in _sa_sups else (1.30 if "Prolonged Duration I" in _sa_sups else 1.0)
+        )
+        _sa_dur_s = 13.0 * _sa_dur_m  # 10s base + 3s at 20Q (`Shock_and_Awe.txt:54,62`)
+        _sa_cast_t = 0.75 / max(0.5, 1.0 + (tst.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]) / 100.0)
+        _can_shock_sa = bool(has_bereks_grip or bp.use_blade_conduit or boss_shock_uptime_exp > 0.05)
+        if _can_shock_sa:
+            # 5.1 Glory/Shock at 20Q; 0.5s Glory ICD per skill per monster -> capped at 10.2 Glory/s on single boss.
+            _sa_glory_s = 5.1 / max(0.50, 1.0 / max(1e-6, est_hits_s))
+            _sa_ramp_s = 50.0 / max(0.1, _sa_glory_s)
+            _sa_cyc_s = _sa_ramp_s + _sa_cast_t + _sa_dur_s
+            _sa_uptime = _sa_dur_s / _sa_cyc_s
+            _opt_extra_cost_s += _sa_cost / max(0.5, _sa_cyc_s)
+            _sa_procs_s = min(10.0, float(est_hits_s))
+            _sa_avg_flat_l = 0.5 * (float(_sa_row["l_min"]) + float(_sa_row["l_max"]))
+            _sa_bolt_hit = (base_p_hit + _sa_avg_flat_l) * (float(_sa_row["ad_pct"]) / 100.0) * hit_chance
+            _sa_bolt_dps = (
+                _sa_bolt_hit
+                * _sa_procs_s
+                * _sa_uptime
+                * (1.0 + (tst["inc_light"] + tst["inc_ele"] + tst["inc_attack"]) / 100.0)
+            )
+        else:
+            _sa_uptime = 0.0
+            _sa_bolt_dps = 0.0
+        _opt_skills["Shock and Awe"] = {
+            "active": _sa_uptime > 0.0,
+            "level": _sa_lv,
+            "cost": round(_sa_cost, 1),
+            "cost_resource": "life" if has_blood_magic else "mana",
+            "cast_time_s": round(_sa_cast_t, 3),
+            "glory_req": 50,
+            "duration_s": round(_sa_dur_s, 2),
+            "uptime": round(_sa_uptime, 3),
+            "added_light_min": float(_sa_row["l_min"]),
+            "added_light_max": float(_sa_row["l_max"]),
+            "charged_bolts_conservative_dps": round(_sa_bolt_dps, 1),
+        }
+        if _sa_uptime > 0.0:
+            dyn_flashy.append("Shock and Awe (Charged Bolts triggered on Melee Hit)")
+            _flashy_pts += 1.6
+    if bp.use_slicing_winds:
+        _sw_lv = max(7, min(20, int(other_base_lv)))
+        _sw_row = SLICING_WINDS_FULL[_sw_lv]
+        _sw_sups = set(bp.slicing_winds_supports or ("Brutality I",))
+        _sw_cost = float(_sw_row["mana"])
+        _sw_cost_m = 1.0
+        for _sn in _sw_sups:
+            _cm = GM.get_gem_meta(_sn).cost_multiplier_pct if _sn in GM.load_all_gem_meta() else None
+            if _cm:
+                _sw_cost_m *= float(_cm) / 100.0
+        _sw_cost *= _sw_cost_m
+        _sw_dur_m = (
+            1.35 if "Prolonged Duration II" in _sw_sups else (1.30 if "Prolonged Duration I" in _sw_sups else 1.0)
+        )
+        _sw_cast_t = 0.75 / max(0.5, 1.0 + (tst.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]) / 100.0)
+        if _frenzy_gen_s_opt > 1e-6:
+            _sw_charges = max(1, _max_frenzy_opt)
+            _sw_dur_s = 6.0 * _sw_charges * 1.20 * _sw_dur_m  # 20Q +20% inc duration (`Slicing_Winds.txt:62`)
+            _sw_eff_charges_cost = _sw_charges * 0.90  # 20Q 10% chance not to remove charges (`Slicing_Winds.txt:63`)
+            _sw_ramp_s = _sw_eff_charges_cost / _frenzy_gen_s_opt
+            _sw_cyc_s = max(_sw_dur_s, _sw_ramp_s) + _sw_cast_t
+            _sw_uptime = min(1.0, _sw_dur_s / _sw_cyc_s)
+            _opt_extra_cost_s += _sw_cost / max(0.5, _sw_cyc_s)
+            _sw_flat_p = 0.5 * (float(_sw_row["p_min"]) + float(_sw_row["p_max"])) * _sw_charges
+            _sw_wave_hit = (base_p_hit + _sw_flat_p) * (float(_sw_row["ad_pct"]) / 100.0) * hit_chance
+            _sw_wave_dps = (
+                _sw_wave_hit
+                * float(est_hits_s)
+                * _sw_uptime
+                * (1.0 + (tst["inc_phys"] + tst["inc_area_dmg"] + tst["inc_attack"]) / 100.0)
+            )
+        else:
+            _sw_charges = 0
+            _sw_dur_s = 0.0
+            _sw_uptime = 0.0
+            _sw_wave_dps = 0.0
+        _opt_skills["Slicing Winds"] = {
+            "active": _sw_uptime > 0.0,
+            "level": _sw_lv,
+            "cost": round(_sw_cost, 1),
+            "cost_resource": "life" if has_blood_magic else "mana",
+            "cast_time_s": round(_sw_cast_t, 3),
+            "frenzy_consumed": _sw_charges,
+            "duration_s": round(_sw_dur_s, 2),
+            "uptime": round(_sw_uptime, 3),
+            "shockwave_conservative_dps": round(_sw_wave_dps, 1),
+        }
+        if _sw_uptime > 0.0:
+            dyn_flashy.append("Slicing Winds (4m cone Shockwaves + Wind Blades)")
+            _flashy_pts += 1.5
+    if _opt_extra_cost_s > 0.0:
+        sustain_detail["optional_skills_cost_s"] = round(_opt_extra_cost_s, 2)
+        if clr_rec_s < (clr_cost_s + _opt_extra_cost_s) - 1e-6:
+            sustain_detail["clear_sustain_ok"] = False
+            sustain_detail["sustain_ok"] = False
+    dyn_flashy_score = round(min(10.0, _flashy_pts), 2)
 
     gear_summary_out = [
         {
@@ -10740,6 +11273,11 @@ def simulate_v3_build_tier(
             "Sniper's Mark": list(bp.smark_supports or ()),
             "Berserk": list(bp.berserk_supports),
             "Herald of Blood": ["Maim"] if bp.maim_on_herald else [],
+            **({"Blink": list(bp.blink_supports)} if bp.blink_supports else {}),
+            **({"Defiance Banner": list(bp.defiance_banner_supports)} if bp.defiance_banner_supports else {}),
+            **({"Echoing Strikes": list(bp.echoing_strikes_supports)} if bp.echoing_strikes_supports else {}),
+            **({"Shock and Awe": list(bp.shock_and_awe_supports)} if bp.shock_and_awe_supports else {}),
+            **({"Slicing Winds": list(bp.slicing_winds_supports)} if bp.slicing_winds_supports else {}),
         },
         "defensive_style": bp.defensive_style,
         "formative_years": bp.formative_years,
@@ -10758,13 +11296,28 @@ def simulate_v3_build_tier(
         },
         "boss_lockdown": bp.boss_lockdown,
         "flashy_effects": dyn_flashy,
-        "flashy_score": bp.flashy_score,
+        "flashy_score": dyn_flashy_score,
         "flashiness": {
             "has_herald": bool(has_active_herald),
             "herald_count": sum(1 for g_sp in active_spirit_gems if g_sp.startswith("Herald of ")),
-            "is_flashy": bool(has_active_herald or knight_has_chariot or knight_has_bannerlord or eff_giants_blood),
+            "has_blink": bool(use_blink),
+            "has_defiance_banner": bool(use_defiance_banner),
+            "has_echoing_strikes": bool(
+                bp.use_echoing_strikes and _opt_skills.get("Echoing Strikes", {}).get("active")
+            ),
+            "has_shock_and_awe": bool(bp.use_shock_and_awe and _opt_skills.get("Shock and Awe", {}).get("active")),
+            "has_slicing_winds": bool(bp.use_slicing_winds and _opt_skills.get("Slicing Winds", {}).get("active")),
+            "is_flashy": bool(
+                has_active_herald
+                or knight_has_chariot
+                or knight_has_bannerlord
+                or knight_has_honourbound
+                or eff_giants_blood
+                or bool(_opt_skills)
+            ),
             "soft_preference_only": True,
         },
+        **({"optional_skills": _opt_skills} if _opt_skills else {}),
         "attributes": {
             "str": tot_str,
             "dex": tot_dex,
@@ -10954,6 +11507,9 @@ def simulate_v3_build_tier(
             "block_chance_pct": round(block_chance_pct, 1),
             "dread_banner_active": bool(use_dread_banner),
             "dread_banner_uptime": round(dread_banner_uptime, 3),
+            "defiance_banner_active": bool(use_defiance_banner),
+            "defiance_banner_uptime": round(defiance_banner_uptime, 3),
+            "defiance_banner_ms_bonus_pct": round(defiance_banner_ms_bonus_pct, 1),
             "combat_fire_res_pct": round(_combat_fire_res, 2),
             "combat_cold_res_pct": round(_combat_cold_res, 2),
             "combat_light_res_pct": round(_combat_light_res, 2),
@@ -10992,6 +11548,11 @@ def simulate_v3_build_tier(
                     "chariot_uptime": round(chariot_uptime, 3),
                     "glory_passive_s": round(knight_glory_passive_s, 2),
                     "honourbound_strips_rage": bool(knight_has_honourbound),
+                    "honourbound_valour_avg": round(honourbound_valour_avg, 2),
+                    "honourbound_uptime": round(honourbound_uptime, 3),
+                    "honourbound_ar_ev_more_pct": round(honourbound_valour_avg, 1),
+                    "honourbound_wave_conservative_dps": round(honourbound_wave_dps, 1),
+                    "has_oathsworn": bool(is_knight and ("14460" in asc_set_init)),
                     "has_squire": bool(knight_has_squire),
                     "has_bastion": bool(knight_has_bastion),
                 }

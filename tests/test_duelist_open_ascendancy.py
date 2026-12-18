@@ -643,10 +643,14 @@ def test_knight_ascendancy_budget_choices_and_real_export(saved_maa_results: dic
     presets = opt.get_duelist_asc_presets()
     knight_presets = {k: v for k, v in presets.items() if v.get("asc_id") == "Duelist2"}
     assert len(knight_presets) >= 4
-    for pr in knight_presets.values():
+    for k_name, pr in knight_presets.items():
         nodes = set(pr["nodes"])
-        assert "39210" not in nodes
-        assert "14460" not in nodes
+        if "honourbound" in k_name:
+            assert "39210" in nodes
+            assert "14460" in nodes
+        else:
+            assert "39210" not in nodes
+            assert "14460" not in nodes
 
     assert eng.resolve_duelist_asc_meta(["52121"]) == ("Duelist2", "Knight", 2, "39383")
     assert eng.compute_asc_extra_passive_pts(["34463"], "Duelist1") == 1

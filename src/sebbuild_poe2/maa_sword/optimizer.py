@@ -2303,7 +2303,22 @@ def build_maa_whole_build_cost_ledger(
     caps = B._stage_level_caps(snum)
     attrs = res.get("attributes") or {"str": 250, "dex": 120, "int": 60}
     clv = int(res.get("char_lv") or M.TIER_LEVELS[t.capitalize()])
-    _SPIRIT_GEMS = frozenset({"Herald of Blood", "Herald of Ash", "War Banner", "Berserk", "Combat Frenzy"})
+    _SPIRIT_GEMS = frozenset(
+        {
+            "Herald of Blood",
+            "Herald of Ash",
+            "Herald of Ice",
+            "Herald of Thunder",
+            "War Banner",
+            "Dread Banner",
+            "Defiance Banner",
+            "Wind Dancer",
+            "Berserk",
+            "Combat Frenzy",
+            "Blink",
+        }
+    )
+    _ASC_GRANTED_SKILLS = frozenset({"Summon Squire", "Liberator's Chariot", "Honourbound Blade"})
     prism_p = float((cur_map.get("Gemcutter's Prism") or {}).get("price_div", 0.0))
     lesser_j_p = float((cur_map.get("Lesser Jeweller's Orb") or {}).get("price_div", 0.0))
     greater_j_p = float((cur_map.get("Greater Jeweller's Orb") or {}).get("price_div", 0.0))
@@ -2323,7 +2338,7 @@ def build_maa_whole_build_cost_ledger(
         gq = B._stage_gem_quality(snum, sk_name)
         eff_lv = min(20, glv)
         ukey = f"Uncut {'Spirit' if sk_name in _SPIRIT_GEMS else 'Skill'} Gem (Level {eff_lv})"
-        g_cost = float((uncut_map.get(ukey) or {}).get("price_div", 0.0))
+        g_cost = 0.0 if sk_name in _ASC_GRANTED_SKILLS else float((uncut_map.get(ukey) or {}).get("price_div", 0.0))
         q_cost = (gq / 5.0) * prism_p
         n_sup = len(sups)
         s_cost = (
@@ -4486,9 +4501,10 @@ _MAA_ASC_PRESETS: dict[str, dict] = {
         "defensive_style": "bait_and_switch",
         "formative_years": "pit_fighter",
     },
-    # Rage-preserving Knight (`Duelist2`, start `39383`) presets (8 paid nodes).
-    # `Honourbound` (`39210`) / `Oathsworn` (`14460`) are strictly EXCLUDED from search presets because
-    # `data/poe2db_1.0/Darkness.txt:108-111` confirms Valour blocks/removes Rage.
+    # Knight (`Duelist2`, start `39383`) presets (8 paid nodes).
+    # Includes both full-auto Squire (`Infernal Cry` + `Sniper's Mark`) and Mark-only Squire (`Sniper's Mark` only,
+    # keeping player-empowered `Infernal Cry` + Raging Cry Rage + warcry recency), `surrounded_dmg` Crusade variants,
+    # and the optional `Honourbound` (`39210`) + `Oathsworn` (`14460`) Valour preset (zeroes Rage/Berserk per `Darkness.txt:108-111`).
     "knight_banner_chariot_crusade_squire_kalguuran": {
         "asc_id": "Duelist2",
         "asc_name": "Knight",
@@ -4574,11 +4590,130 @@ _MAA_ASC_PRESETS: dict[str, dict] = {
         "defensive_style": "none",
         "formative_years": "none",
     },
+    "knight_banner_chariot_crusade_squire_smark_kalguuran": {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_start": "39383",
+        "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Sniper's Mark",),
+        "knight_standard": "kalguuran",
+        "knight_crusade_mode": "boss_dmg",
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 0.0,
+        "defensive_style": "none",
+        "formative_years": "none",
+    },
+    "knight_banner_chariot_crusade_squire_smark_ezomyte": {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_start": "39383",
+        "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Sniper's Mark",),
+        "knight_standard": "ezomyte",
+        "knight_crusade_mode": "boss_dmg",
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 0.0,
+        "defensive_style": "none",
+        "formative_years": "none",
+    },
+    "knight_banner_chariot_crusade_squire_smark_karui": {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_start": "39383",
+        "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Sniper's Mark",),
+        "knight_standard": "karui",
+        "knight_crusade_mode": "boss_dmg",
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 0.0,
+        "defensive_style": "none",
+        "formative_years": "none",
+    },
+    "knight_banner_chariot_crusade_squire_smark_vaal": {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_start": "39383",
+        "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Sniper's Mark",),
+        "knight_standard": "vaal",
+        "knight_crusade_mode": "boss_dmg",
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 0.0,
+        "defensive_style": "none",
+        "formative_years": "none",
+    },
+    "knight_banner_chariot_crusade_surrounded_squire_smark_kalguuran": {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_start": "39383",
+        "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Sniper's Mark",),
+        "knight_standard": "kalguuran",
+        "knight_crusade_mode": "surrounded_dmg",
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 0.0,
+        "defensive_style": "none",
+        "formative_years": "none",
+    },
+    "knight_banner_chariot_crusade_surrounded_squire_smark_ezomyte": {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_start": "39383",
+        "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Sniper's Mark",),
+        "knight_standard": "ezomyte",
+        "knight_crusade_mode": "surrounded_dmg",
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 0.0,
+        "defensive_style": "none",
+        "formative_years": "none",
+    },
+    "knight_honourbound_oathsworn_chariot_squire_smark": {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_start": "39383",
+        "nodes": ("55891", "39210", "60122", "14460", "60949", "7040", "15395", "52006"),
+        "squire_skills": ("Sniper's Mark",),
+        "knight_standard": "none",
+        "knight_crusade_mode": "boss_dmg",
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 0.0,
+        "defensive_style": "none",
+        "formative_years": "none",
+    },
 }
 
 
 def get_duelist_asc_presets() -> dict[str, dict]:
-    """Return all Rage-preserving Duelist ascendancy presets (`Master at Arms` + `Knight`)."""
+    """Return all Duelist ascendancy presets (`Master at Arms` + `Knight`, including optional `Honourbound`)."""
     return dict(_MAA_ASC_PRESETS)
 
 
@@ -4625,6 +4760,8 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "db_wb_berserk",
         "hoi_wb_berserk_prec1",
         "hot_wb_berserk_prec1",
+        "hot_berserk_vit2",
+        "dfb_wb_berserk",
         "wd_wb_berserk_prec1",
     ),
     "late": (
@@ -4644,6 +4781,12 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "db_wb_berserk_vit2",
         "hoi_wb_berserk_prec1",
         "hot_wb_berserk_prec1",
+        "hot_berserk_vit2",
+        "dfb_wb_berserk",
+        "dfb_wb_berserk_vit2",
+        "hot_dfb_berserk",
+        "blink_berserk",
+        "blink_wb",
         "wd_wb_berserk_prec1",
         "berserk_vit2",
     ),
@@ -4664,6 +4807,12 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "db_wb_berserk_vit2",
         "hoi_wb_berserk_prec1",
         "hot_wb_berserk_prec1",
+        "hot_berserk_vit2",
+        "dfb_wb_berserk",
+        "dfb_wb_berserk_vit2",
+        "hot_dfb_berserk",
+        "blink_berserk",
+        "blink_wb",
         "wd_wb_berserk_prec1",
         "berserk_vit2",
     ),
@@ -4686,6 +4835,11 @@ class MaaArchCandidate:
     use_sand_scour: bool = False
     use_sandblast: bool | None = None
     use_laviangas: bool | None = None
+    use_blink: bool = False
+    use_defiance_banner: bool = False
+    use_echoing_strikes: bool = False
+    use_shock_and_awe: bool = False
+    use_slicing_winds: bool = False
 
 
 def _discover_socket_plans(
@@ -4839,11 +4993,7 @@ def _build_blueprint_for_arch(tier: str, cand: MaaArchCandidate) -> v4.V3Bluepri
     _om = (cand.gear_spec.offhand_mode or "none").strip().lower()
     eff_gb = bool(cand.gear_spec.giants_blood)
     eff_wmode = "crit_dw_2h" if (eff_gb and _om in ("same_2h", "rare_2h", "agnar", "sable_edge", "oro")) else "crit_2h"
-    eff_use_sb = (
-        bool(cand.use_sandblast)
-        if cand.use_sandblast is not None
-        else (cand.spirit_preset in ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2"))
-    )
+    eff_use_sb = bool(cand.use_sandblast) if cand.use_sandblast is not None else (not ({"wb", "db", "dfb"} & _sp_toks))
     _arch_asc_nodes = list(ap["nodes"])
     _arch_asc_id, _arch_asc_name, _, _arch_asc_start = v4.resolve_duelist_asc_meta(_arch_asc_nodes, ap)
     return dataclasses.replace(
@@ -4862,6 +5012,11 @@ def _build_blueprint_for_arch(tier: str, cand: MaaArchCandidate) -> v4.V3Bluepri
         use_sandblast=eff_use_sb,
         use_icry=True,
         use_laviangas=eff_use_laviangas,
+        use_blink=bool(cand.use_blink or ("blink" in _sp_toks)),
+        use_defiance_banner=bool(cand.use_defiance_banner or ("dfb" in _sp_toks)),
+        use_echoing_strikes=bool(cand.use_echoing_strikes),
+        use_shock_and_awe=bool(cand.use_shock_and_awe),
+        use_slicing_winds=bool(cand.use_slicing_winds),
         lucky_phys=bool(ap["lucky_phys"]),
         use_malice_impale=bool(ap["use_malice_impale"]),
         vaal_fire_leech=bool(ap["vaal_fire_leech"]),
@@ -6340,6 +6495,106 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                 "knight_banner_chariot_crusade_squire_ezomyte",
                 _gb_sp,
             ),
+            # Gear-parity Knight & Giant's Blood templates matching winning MAA chase/late gear options
+            (
+                f"{t}_knight_2h_greatsword_ezomyte_smark_bereks",
+                "knight_2h_ez_smark_bereks",
+                GS(
+                    helm_mode="rare_crit_lightning" if t == "late" else "rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res" if t == "chase" else "rare_heavy",
+                    ring2_mode="bereks_grip",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                ),
+                "knight_banner_chariot_crusade_squire_smark_ezomyte",
+                "hob_berserk_vit2",
+            ),
+            (
+                f"{t}_knight_2h_greatsword_kalguuran_smark_bereks_hot",
+                "knight_2h_ka_smark_bereks_hot",
+                GS(
+                    helm_mode="rare_crit_lightning",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res" if t == "chase" else "rare_heavy",
+                    ring2_mode="bereks_grip",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                ),
+                "knight_banner_chariot_crusade_squire_smark_kalguuran",
+                "hot_berserk_vit2",
+            ),
+            (
+                f"{t}_knight_honourbound_oathsworn_bereks",
+                "knight_hb_os_bereks",
+                GS(
+                    helm_mode="rare_crit_lightning" if t == "late" else "rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res" if t == "chase" else "rare_heavy",
+                    ring2_mode="bereks_grip",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                ),
+                "knight_honourbound_oathsworn_chariot_squire_smark",
+                "dfb_wb_berserk",
+            ),
+            (
+                f"{t}_gb_dw2h_greatsword_bereks_parity",
+                "gb_dw2h_gs_bereks",
+                GS(
+                    helm_mode="rare_crit_lightning" if t == "late" else "rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res" if t == "chase" else "rare_heavy",
+                    ring2_mode="bereks_grip",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                    giants_blood=True,
+                    offhand_mode="same_2h",
+                ),
+                "malice_pinpoint_karui_bs",
+                "hob_berserk_vit2",
+            ),
+            (
+                f"{t}_knight_gb_dw2h_ezomyte_smark_bereks",
+                "knight_gb_dw2h_ez_smark_bereks",
+                GS(
+                    helm_mode="rare_crit_lightning" if t == "late" else "rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res" if t == "chase" else "rare_heavy",
+                    ring2_mode="bereks_grip",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                    giants_blood=True,
+                    offhand_mode="same_2h",
+                ),
+                "knight_banner_chariot_crusade_squire_smark_ezomyte",
+                "hot_berserk_vit2",
+            ),
         ]
         for _aid, _fam, _gs, _ap, _sp in _gb_entries:
             cands.append(
@@ -7463,6 +7718,24 @@ def _optimize_tier_diverse_joint(
                 bg_r2_cnt += 1
                 if bg_r2_cnt >= 2:
                     break
+    if t in ("late", "chase"):
+        # Reserve >= 1 Knight slot and >= 1 Giant's Blood slot in `diverse_top` so they aren't starved before Phase 2.
+        if not any((_MAA_ASC_PRESETS.get(c.asc_preset) or {}).get("asc_id") == "Duelist2" for c, _ in diverse_top):
+            for _rk, cand, r_out, _err in p1_results:
+                if (
+                    r_out is not None
+                    and (_MAA_ASC_PRESETS.get(cand.asc_preset) or {}).get("asc_id") == "Duelist2"
+                    and cand.family_key not in seen_fams
+                ):
+                    seen_fams.add(cand.family_key)
+                    diverse_top.append((cand, r_out))
+                    break
+        if not any(bool(c.gear_spec.giants_blood) for c, _ in diverse_top):
+            for _rk, cand, r_out, _err in p1_results:
+                if r_out is not None and bool(cand.gear_spec.giants_blood) and cand.family_key not in seen_fams:
+                    seen_fams.add(cand.family_key)
+                    diverse_top.append((cand, r_out))
+                    break
     assert diverse_top, f"Phase 1 produced 0 legal MAA architectures for tier={t!r}!"
 
     # ---------------- PHASE 1B: Parallel Axis Sweeps on Top Diverse Anchor ----------------
@@ -7544,22 +7817,54 @@ def _optimize_tier_diverse_joint(
     )[1]
 
     # 1B-2: Ascendancy Presets + Karui Lessons (`kaom` vs `rakiata` across top-K finalists!) + Spirit/Herald Presets
-    asc_spirit_variants: list[tuple[str, MaaArchCandidate, list[str]]] = []
-    for ap_k in _MAA_ASC_PRESETS:
-        asc_spirit_variants.append((f"asc:{ap_k}", dataclasses.replace(anchor_cand, asc_preset=ap_k), anchor_alloc))
+    asc_spirit_variants: list[tuple[str, MaaArchCandidate, list[str], bool]] = []
+    _anchor_ap = _MAA_ASC_PRESETS.get(anchor_cand.asc_preset) or {}
+    _FREE_ASC_SUBNODES = frozenset(
+        {"62386", "39383", "8478", "49122", "13437", "32805", "46444", "18262", "18378", "49874", "1718", "37"}
+    )
+    _anchor_asc_set = {str(n) for n in (_anchor_ap.get("nodes") or ())} - _FREE_ASC_SUBNODES
+    _anchor_keep_leaves = {
+        str(n)
+        for n in anchor_alloc
+        if tg.eff_nodes.get(str(n), {}).get("isJewelSocket") or tg.eff_nodes.get(str(n), {}).get("isKeystone")
+    }
+    for ap_k, ap_d in _MAA_ASC_PRESETS.items():
+        ap_nodes_k = ap_d.get("nodes") or ()
+        ap_asc_id = str(ap_d.get("asc_id") or v4.resolve_duelist_asc_meta(ap_nodes_k, ap_d)[0])
+        if t in ("early", "mid") and ap_asc_id == "Duelist2":
+            ap_asc_set = {str(n) for n in ap_nodes_k} - _FREE_ASC_SUBNODES
+            if len(_anchor_asc_set - ap_asc_set) > 10:
+                continue
+        ap_extra = v4.compute_asc_extra_passive_pts(ap_nodes_k, ap_asc_id)
+        ap_cap = int(M.stage_passive_budget(t, ap_extra))
+        alloc_for_ap = anchor_alloc
+        rebuild_ap = False
+        if len(anchor_alloc) > ap_cap:
+            try:
+                alloc_for_ap = prune_tree_monotonically(list(anchor_alloc), ap_cap, root, tg, _anchor_keep_leaves)
+            except (AssertionError, ValueError):
+                rebuild_ap = True
+        elif len(anchor_alloc) < ap_cap:
+            rebuild_ap = True
+        asc_spirit_variants.append(
+            (f"asc:{ap_k}", dataclasses.replace(anchor_cand, asc_preset=ap_k), alloc_for_ap, rebuild_ap)
+        )
     for k_kl, (cand_kl, res_kl) in enumerate(diverse_top[:6]):
         alloc_kl = list(res_kl["alloc_nodes"])
         for kl in ("kaom", "rakiata"):
             lbl_kl = f"lesson:{kl}" if k_kl == 0 else f"lesson_k{k_kl}:{cand_kl.arch_id}:{kl}"
-            asc_spirit_variants.append((lbl_kl, dataclasses.replace(cand_kl, karui_lesson=kl), alloc_kl))
+            asc_spirit_variants.append((lbl_kl, dataclasses.replace(cand_kl, karui_lesson=kl), alloc_kl, False))
     for sp_k in _MAA_SPIRIT_PRESETS_BY_TIER[t]:
         asc_spirit_variants.append(
-            (f"spirit:{sp_k}", dataclasses.replace(anchor_cand, spirit_preset=sp_k), anchor_alloc)
+            (f"spirit:{sp_k}", dataclasses.replace(anchor_cand, spirit_preset=sp_k), anchor_alloc, False)
         )
-    as_tasks = [(i, t, c, al_c, anoint_init, False, (3, 1)) for i, (_, c, al_c) in enumerate(asc_spirit_variants)]
+    as_tasks = [
+        (i, t, c, al_c, anoint_init, rb_c, (2, 1) if rb_c else (3, 1))
+        for i, (_, c, al_c, rb_c) in enumerate(asc_spirit_variants)
+    ]
     as_out: list[tuple[tuple[int, int, float], str, MaaArchCandidate, dict | None, str]] = []
     for idx, rk, r_out, err in pool.map(_sweep_axis_worker, as_tasks):
-        lbl, c, _ = asc_spirit_variants[idx]
+        lbl, c, _, _ = asc_spirit_variants[idx]
         as_out.append((rk, lbl, c, r_out, err))
     axis_evidence["ascendancy_lesson_spirit"] = [
         _compact_eval_summary(r, t, label=lbl, err=e)
@@ -7649,18 +7954,39 @@ def _optimize_tier_diverse_joint(
     # Deduplicate Phase 2 beam candidates by canonical converged spec BEFORE running expensive Phase 2 polish!
     p2_beam_cands: list[tuple[MaaArchCandidate, list[str]]] = []
     seen_p2_sigs: set[str] = set()
+    _PROTECTED_UNIQUE_SWORDS = frozenset({"Agnar", "Oro's Sacrifice", "Sable Edge"})
+    _PROTECTED_SPIRIT_EXACT = frozenset(
+        {
+            "db_wb_berserk",
+            "db_wb_berserk_vit2",
+            "wb_berserk_vit2",
+            "hoi_wb_berserk_prec1",
+            "dfb_wb_berserk",
+            "dfb_wb_berserk_vit2",
+        }
+    )
+    _PROTECTED_SPIRIT_PREFIXES = ("hot_", "hoi_", "blink_", "dfb_", "db_")
     for k_i, (cand0, res0) in enumerate(diverse_top):
-        # Adapt sword/lesson/spirit to winning axis choices while preserving each family's unique chassis & ascendancy!
-        eff_sp = (
-            cand0.spirit_preset if cand0.gear_spec.amulet_mode in ("rare_melee_spirit", "beacon_of_azis") else best_sp
+        # Adapt sword/lesson/spirit to winning axis choices while preserving each family's unique chassis, sword, & ascendancy!
+        _keep_sp0 = (
+            cand0.gear_spec.amulet_mode in ("rare_melee_spirit", "beacon_of_azis")
+            or cand0.spirit_preset in _PROTECTED_SPIRIT_EXACT
+            or cand0.spirit_preset.startswith(_PROTECTED_SPIRIT_PREFIXES)
+            or (_MAA_ASC_PRESETS.get(cand0.asc_preset) or {}).get("asc_id") == "Duelist2"
         )
+        eff_sp = cand0.spirit_preset if _keep_sp0 else best_sp
         eff_asc = best_asc if (k_i == 0 and "__conviction" not in cand0.arch_id) else cand0.asc_preset
         eff_sock = best_sock_plan if (k_i == 0 and best_sock_plan == cand0.socket_plan) else cand0.socket_plan
+        eff_sword_base = (
+            cand0.gear_spec.sword_base
+            if cand0.gear_spec.sword_base in _PROTECTED_UNIQUE_SWORDS
+            else (propagate_sword_base or cand0.gear_spec.sword_base)
+        )
         c_upg = dataclasses.replace(
             cand0,
             gear_spec=dataclasses.replace(
                 cand0.gear_spec,
-                sword_base=(propagate_sword_base or cand0.gear_spec.sword_base),
+                sword_base=eff_sword_base,
                 sword_suffixes=best_suf,
                 weapon_runes=best_rune,
             ),
@@ -7682,7 +8008,25 @@ def _optimize_tier_diverse_joint(
         if p2_sig in seen_p2_sigs:
             continue
         seen_p2_sigs.add(p2_sig)
-        p2_beam_cands.append((c_upg, list(res0["alloc_nodes"])))
+        _res0_alloc = list(res0["alloc_nodes"])
+        _upg_ap = _MAA_ASC_PRESETS.get(eff_asc) or {}
+        _upg_cap = int(
+            M.stage_passive_budget(
+                t,
+                v4.compute_asc_extra_passive_pts(
+                    _upg_ap.get("nodes") or (),
+                    str(_upg_ap.get("asc_id") or "Duelist1"),
+                ),
+            )
+        )
+        if len(_res0_alloc) > _upg_cap:
+            _keep_p2 = {
+                str(n)
+                for n in _res0_alloc
+                if tg.eff_nodes.get(str(n), {}).get("isJewelSocket") or tg.eff_nodes.get(str(n), {}).get("isKeystone")
+            }
+            _res0_alloc = prune_tree_monotonically(_res0_alloc, _upg_cap, root, tg, _keep_p2)
+        p2_beam_cands.append((c_upg, _res0_alloc))
 
     # If variable socket search found a winning different socket plan (or alt count), add it into Phase 2 beam too!
     for sp_cand_lbl, sp_cand_obj, sp_res in (
@@ -9862,6 +10206,11 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_s
         use_bloodied_blade=bool(rot_f.get("use_bloodied_blade", True)),
         use_sand_scour=bool(rot_f.get("use_sand_scour", True)),
         use_smark=bool(rot_f.get("use_smark", True)),
+        use_blink=bool(rot_f.get("use_blink", False)),
+        use_defiance_banner=bool(rot_f.get("use_defiance_banner", False)),
+        use_echoing_strikes=bool(rot_f.get("use_echoing_strikes", False)),
+        use_shock_and_awe=bool(rot_f.get("use_shock_and_awe", False)),
+        use_slicing_winds=bool(rot_f.get("use_slicing_winds", False)),
         v7_maa_supports=(tier in ("late", "chase")),
         boss_all_ws2=True,
         clear_cyclone_ws1=bool(payload.get("clear_cyclone_ws1", False)),
@@ -9878,6 +10227,11 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_s
         bc_supports=tuple(ss.get("Blade Conduit") or payload.get("bc_supports") or ()) or None,
         smark_supports=tuple(ss.get("Sniper's Mark") or payload.get("smark_supports") or ()) or None,
         berserk_supports=tuple(ss.get("Berserk") or ()),
+        blink_supports=tuple(ss.get("Blink") or ()) or None,
+        defiance_banner_supports=tuple(ss.get("Defiance Banner") or ()) or None,
+        echoing_strikes_supports=tuple(ss.get("Echoing Strikes") or ()) or None,
+        shock_and_awe_supports=tuple(ss.get("Shock and Awe") or ()) or None,
+        slicing_winds_supports=tuple(ss.get("Slicing Winds") or ()) or None,
         maim_on_herald="Maim" in (ss.get("Herald of Blood") or ()),
         rd_supports=tuple(ss.get("Rending Dash") or payload.get("rd_supports") or ()) or None,
         map_stance_mode=str(rot_f.get("map_stance_mode") or payload.get("map_stance_mode") or "none"),
@@ -10076,7 +10430,17 @@ def refine_tier_simple_playstyle_and_aoe(
     else:
         best_ws_pair = (ws1_0, ws2_0)
         best_ws_aoe = -1.0
-        for k_ws in (len(ws1_0), min(12, len(ws1_0) + 2)):
+        _has_manifold_ws = bp_seed.asc_id == "Duelist1" and "50042" in {str(n) for n in bp_seed.asc_nodes}
+        _ws_legal_cap = 30 if _has_manifold_ws else 24
+        _ws_k_cands = sorted(
+            {
+                min(_ws_legal_cap, len(ws1_0)),
+                min(_ws_legal_cap, len(ws1_0) + 4),
+                min(_ws_legal_cap, len(ws1_0) + 8),
+                _ws_legal_cap,
+            }
+        )
+        for k_ws in _ws_k_cands:
             try:
                 w1_c, w2_c = find_connected_ws1_clear_split(
                     alloc0,
@@ -12221,8 +12585,8 @@ def main() -> None:
     _asc_pts_by_act = {1: 0, 2: 2, 3: 4, 4: 6, 5: 6, 6: 6}
 
     def _asc_diff(prev_a: Iterable[str], next_a: Iterable[str]) -> dict:
-        pa = {str(n) for n in prev_a} - {"62386"}
-        na = {str(n) for n in next_a} - {"62386"}
+        pa = {str(n) for n in prev_a} - {"62386", "39383"}
+        na = {str(n) for n in next_a} - {"62386", "39383"}
         rem_a = sorted(pa - na, key=int)
         add_a = sorted(na - pa, key=int)
         return {
