@@ -378,12 +378,23 @@ def test_blasphemy_despair_and_elemental_weakness_and_buttons() -> None:
     assert r_ew["monk_open_diag"]["ew_enemy_res_pen_pct"] > 0.0
     assert r_ew["monk_open_diag"]["ew_blocked_by_level_cap"] is False
 
-    # Clear curse effectiveness uses explicit is_clear (0.70 rare mult) rather than unique 0.50 on 0.25 res clear mobs
-    r_no_ew = opt._eval_endgame_record_on_tmap(
-        dict(base_rec, use_despair=False), "late", detailed=True, skip_diagnostics=True
+    # Clear curse effectiveness uses explicit is_clear (0.70 rare mult) rather than unique 0.50 on 0.25 res clear mobs.
+    # Pin BoN to 1-link Magnified Area II so Pack-TTK isn't quantized to the same integer swing count.
+    clr_base = dict(
+        base_rec,
+        use_despair=False,
+        bon_supports=["Magnified Area II"],
+        bon_supports_override=["Magnified Area II"],
     )
-    assert r_no_ew is not None
-    assert r_ew["offense"]["clear_uncond_dps"] > r_no_ew["offense"]["clear_uncond_dps"]
+    r_no_ew = opt._eval_endgame_record_on_tmap(clr_base, "late", detailed=True, skip_diagnostics=True)
+    r_ew_clr = opt._eval_endgame_record_on_tmap(
+        dict(clr_base, use_blasphemy_curse=True, blasphemy_curse="elemental_weakness", blasphemy_quality=20),
+        "late",
+        detailed=True,
+        skip_diagnostics=True,
+    )
+    assert r_no_ew is not None and r_ew_clr is not None
+    assert r_ew_clr["offense"]["clear_uncond_dps"] > r_no_ew["offense"]["clear_uncond_dps"]
 
     # utility_gem_lv_cap=15 caps Blasphemy + Elemental Weakness + Blink in sim (matching builder):
     # Lv15 EW max_enemy_lv=74 < 82 boss -> 0 boss res pen!

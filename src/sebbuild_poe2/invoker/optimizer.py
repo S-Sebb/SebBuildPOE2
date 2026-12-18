@@ -8907,6 +8907,7 @@ def evaluate_stage_clear_architecture_comparison(
     winner_rec: dict,
     *,
     travel_map: dict[str, str] | None = None,
+    include_candidates: bool = False,
 ) -> dict:
     """Head-to-head quantitative pre-selection & benchmark comparison of clear/boss architectures on ``winner_rec``.
 
@@ -9332,7 +9333,14 @@ def evaluate_stage_clear_architecture_comparison(
     mat_elig_pool: list[dict] = [
         r for r in (row_sa, row_bon_conc, row_bon_wide) if r.get("valid") and r.get("eligible_for_selection")
     ]
-    for f_cand in eligible_fast[:3]:
+    _fast_to_mat = list(eligible_fast[: (12 if include_candidates else 3)])
+    if include_candidates and eligible_fast:
+        _by_clr = sorted(eligible_fast, key=lambda x: -float(x.get("clear_dps") or 0.0))
+        _by_boss = sorted(eligible_fast, key=lambda x: -float(x.get("boss_dps") or 0.0))
+        for _extra_f in _by_clr[:12] + _by_boss[:8]:
+            if _extra_f not in _fast_to_mat:
+                _fast_to_mat.append(_extra_f)
+    for f_cand in _fast_to_mat:
         m_row = _reuse_or_materialize(f_cand)
         if m_row is not None and m_row.get("eligible_for_selection") and m_row not in mat_elig_pool:
             mat_elig_pool.append(m_row)
@@ -9671,6 +9679,7 @@ def evaluate_stage_clear_architecture_comparison(
             "avg_shades_per_final_strike": float(def_boss.get("avg_shades_per_final_strike", 0.0)),
         },
         "architectures": [row_sa, row_bon_conc, row_bon_wide],
+        **({"candidates": list(mat_elig_pool)} if include_candidates else {}),
         "best_eligible_overall": best_elig_row,
         "best_affordable_alternative": best_alt_elig_row,
         "best_unbudgeted_alternative": best_alt_unbud_row,
@@ -12598,7 +12607,9 @@ def refine_pack_for_whole_build_budgets(
             )
         # Pre-selection clear-architecture competition on frozen `tmap`: adopt ANY strictly beating eligible
         # clear architecture (ranked by `fc.rank_fun_comfort_key` on Late/Chase, raw score on Early/Mid).
-        clear_arch_comp = evaluate_stage_clear_architecture_comparison(tk, rec, travel_map=tmap)
+        clear_arch_comp = evaluate_stage_clear_architecture_comparison(
+            tk, rec, travel_map=tmap, include_candidates=(tk in fc_evidence_by_tier)
+        )
         cl_cands_step6 = (
             [c for c in (clear_arch_comp.get("candidates") or ()) if c.get("eligible_for_selection")]
             if tk in fc_evidence_by_tier
@@ -12669,7 +12680,9 @@ def refine_pack_for_whole_build_budgets(
                 ladder_bench = evaluate_stage_ladder_support_benchmark(
                     tk, rec, travel_map=tmap, mid_support_count=len(out["mid"]["supports_list"])
                 )
-            clear_arch_comp = evaluate_stage_clear_architecture_comparison(tk, rec, travel_map=tmap)
+            clear_arch_comp = evaluate_stage_clear_architecture_comparison(
+                tk, rec, travel_map=tmap, include_candidates=(tk in fc_evidence_by_tier)
+            )
 
         for b_row in ladder_bench["candidates"]:
             if b_row.get("eligible_for_selection") and float(b_row.get("score_delta", 0.0)) > 1e-3:
@@ -12702,8 +12715,14 @@ def refine_pack_for_whole_build_budgets(
         ev_t["winner_special_variant"] = rec.get("special_variant")
         ev_t["special_variants"] = sv_ev
         ev_t["ladder_support_benchmark"] = ladder_bench
+        clear_arch_comp.pop("candidates", None)
         ev_t["clear_architecture_comparison"] = clear_arch_comp
         ev_t["whole_build_budget_audit"] = aud
+        _st_num_fin = {"early": 7, "mid": 8, "late": 9, "chase": 10}[tk]
+        util_link_audit = dict(util_link_audit)
+        util_link_audit["final_skill_links"] = {
+            sk: list(sups) for sk, sups, _ in _inv_b.stage_skill_bar(_st_num_fin, r_final)
+        }
         ev_t["utility_link_audit"] = util_link_audit
         ev_t["premium_alternatives"] = prem_by_tier[tk]
         if tk in fc_evidence_by_tier:

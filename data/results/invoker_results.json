@@ -12939,7 +12939,7 @@
       "clear_2x_packs_with_chayula_damage": 0
     },
     "late": {
-      "score": 533.3927,
+      "score": 536.0575,
       "variant": "v8_ele_honed",
       "label": "Invoker 1.0 Triple-Ele (Thunder + Sunder + Unbound + Grace | Amber Amulet)",
       "tier": "late",
@@ -13146,7 +13146,7 @@
         "player_share_pct": 19.68,
         "shade_echo_share_pct": 80.32,
         "ee_share_pct": 0.0,
-        "clear_uncond_dps": 502371,
+        "clear_uncond_dps": 527119,
         "ttk_arbiter_5m": 2.3,
         "ttk_uber_22m": 4.87,
         "ttk_uber_22m_empty_start": 9.19,
@@ -13181,47 +13181,47 @@
         "unbound_uptime_pct": 57.4
       },
       "clearing": {
-        "clear_score": 123.1174,
+        "clear_score": 125.7822,
         "clear_skill_mode": "blade_of_night",
         "clear_skill": "Blade of Night",
         "clear_supports": [
           "Magnified Area II",
           "Elemental Armament II",
-          "Close Combat II",
+          "Elemental Focus",
           "Efficiency II"
         ],
         "bon_lv": 30,
         "bon_quality": 20,
-        "clear_dps": 502371,
+        "clear_dps": 527119,
         "clear_standard_dps": 584728,
-        "clear_spread_dps": 378109,
-        "clear_primary_dps": 353945,
+        "clear_spread_dps": 428591,
+        "clear_primary_dps": 364105,
         "clear_shade_dps": 0,
-        "clear_grasp_dps": 148426,
+        "clear_grasp_dps": 163014,
         "clear_herald_dps": 0,
         "ee_clear_dps": 0,
         "ee_clear_hit": 0,
         "ee_clear_radius_m": 2.36,
-        "raw_uncapped_clear_dps": 685928,
-        "raw_uncapped_clear_primary_dps": 520325,
+        "raw_uncapped_clear_dps": 715625,
+        "raw_uncapped_clear_primary_dps": 540709,
         "raw_uncapped_clear_shade_dps": 0,
-        "raw_uncapped_clear_grasp_dps": 165603,
+        "raw_uncapped_clear_grasp_dps": 174916,
         "raw_uncapped_ee_clear_dps": 0,
-        "clear_ambush_dmg": 95410,
-        "clear_expected_ambush_dmg": 95410,
-        "clear_grasp_hit": 24890,
+        "clear_ambush_dmg": 99155,
+        "clear_expected_ambush_dmg": 99155,
+        "clear_grasp_hit": 26289,
         "clear_grasp_trigger_prob": 1.0,
         "clear_earned_grasp_explosions_per_pack": 10.0,
         "clear_grasp_overlap_hits_per_pack": 9.0,
         "clear_remnant_collection_prob": 1.0,
         "clear_shade_echoes_fired": 0,
         "clear_shade_echoes_skipped_dead": 0,
-        "clear_swings_per_pack": 3.9,
-        "clear_pack_time_s": 1.574,
-        "clear_pack_ttk_s": 1.574,
-        "clear_mixed_pack_ttk_s": 1.574,
+        "clear_swings_per_pack": 3.6,
+        "clear_pack_time_s": 1.501,
+        "clear_pack_ttk_s": 1.501,
+        "clear_mixed_pack_ttk_s": 1.501,
         "clear_standard_pack_ttk_s": 1.353,
-        "clear_spread_pack_ttk_s": 2.092,
+        "clear_spread_pack_ttk_s": 1.845,
         "ice_events_4packs": {
           "standard": {
             "freezes_before_kill": 0,
@@ -13267,16 +13267,16 @@
         "clear_pack_actual_time_s": 1.353,
         "clear_packs_cleared_frac": 1.0,
         "clear_surviving_hp_frac": 0.0,
-        "clear_mana_spend_s": 253.6,
+        "clear_mana_spend_s": 224.7,
         "clear_darkness_remnants_per_pack": 2.0,
         "clear_oneshot_white_prob": 0.796,
         "clear_oneshot_magic_prob": 0.796,
         "clear_pack_kill_white_prob": 1.0,
         "clear_pack_kill_magic_prob": 1.0,
         "clear_oneshot_lv82_magic": true,
-        "clear_lv82_magic_kill_ratio": 1.16,
-        "clear_rare_pack_dps": 502371,
-        "clear_mapping_pack_score": 127.03,
+        "clear_lv82_magic_kill_ratio": 1.2,
+        "clear_rare_pack_dps": 527119,
+        "clear_mapping_pack_score": 133.29,
         "pack_geometry_sensitivity": {
           "dense": {
             "coord_scale": 0.75,
@@ -13298,34 +13298,34 @@
           },
           "spread": {
             "coord_scale": 1.45,
-            "pack_ttk_s": 2.092,
-            "clear_dps": 378109,
+            "pack_ttk_s": 1.845,
+            "clear_dps": 428591,
             "packs_cleared_frac": 1.0,
-            "avg_swings_per_pack": 6.0,
+            "avg_swings_per_pack": 5.0,
             "earned_grasp_explosions_per_pack": 6.0,
             "grasp_overlap_hits_per_pack": 13.0
           }
         },
         "shroud_reset_sensitivity": {
           "break_on_use": {
-            "mixed_clear_dps": 502371,
-            "mixed_pack_ttk_s": 1.574,
+            "mixed_clear_dps": 527119,
+            "mixed_pack_ttk_s": 1.501,
             "shroud_casts_4packs_std": 4,
             "shroud_resets_4packs_std": 4,
             "packs_cleared_frac": 1.0,
             "sustain_ok": true
           },
           "non_ambush_only": {
-            "mixed_clear_dps": 502371,
-            "mixed_pack_ttk_s": 1.574,
+            "mixed_clear_dps": 527119,
+            "mixed_pack_ttk_s": 1.501,
             "shroud_casts_4packs_std": 4,
             "shroud_resets_4packs_std": 4,
             "packs_cleared_frac": 1.0,
             "sustain_ok": true
           },
           "never": {
-            "mixed_clear_dps": 440134,
-            "mixed_pack_ttk_s": 1.797,
+            "mixed_clear_dps": 486861,
+            "mixed_pack_ttk_s": 1.625,
             "shroud_casts_4packs_std": 1,
             "shroud_resets_4packs_std": 0,
             "packs_cleared_frac": 1.0,
@@ -13337,18 +13337,18 @@
           "close_0m": {
             "entry_dist_m": 0.0,
             "measured_dash_m": 0.0,
-            "mixed_clear_dps": 502371,
-            "mixed_pack_ttk_s": 1.574,
-            "ambush_dmg_sample": 95410,
+            "mixed_clear_dps": 527119,
+            "mixed_pack_ttk_s": 1.501,
+            "ambush_dmg_sample": 99155,
             "momentum_procs_4packs_std": 0,
             "sustain_ok": true
           },
           "spaced_2_6m": {
             "entry_dist_m": 2.6,
             "measured_dash_m": 2.2,
-            "mixed_clear_dps": 502371,
-            "mixed_pack_ttk_s": 1.574,
-            "ambush_dmg_sample": 95410,
+            "mixed_clear_dps": 527119,
+            "mixed_pack_ttk_s": 1.501,
+            "ambush_dmg_sample": 99155,
             "momentum_procs_4packs_std": 0,
             "sustain_ok": true
           }
@@ -13399,7 +13399,7 @@
       "bon_supports": [
         "Magnified Area II",
         "Elemental Armament II",
-        "Close Combat II",
+        "Elemental Focus",
         "Efficiency II"
       ],
       "bon_quality": 20,
@@ -13427,7 +13427,7 @@
         "lav_norm": 67.16,
         "lav_ecl": 67.16,
         "sa_cost": 44.0,
-        "bon_cost": 75.0,
+        "bon_cost": 62.0,
         "shroud_cost": 118.0,
         "ecl_cost": 50.0,
         "whisp_cost": 50.0,
@@ -13445,7 +13445,7 @@
         "rec_ecl": 238.9,
         "rec_norm": 238.9,
         "min_mana_pct": 89.2,
-        "clear_min_mana_pct": 76.1,
+        "clear_min_mana_pct": 88.8,
         "clear_sustain_ok": true,
         "sustain_ok": true,
         "lav75_stress_ok": true,
@@ -13456,7 +13456,7 @@
           "unbound_avatar": 33,
           "shadow_assault": 2838,
           "shroud_clear": 6,
-          "blade_of_night_clear": 18
+          "blade_of_night_clear": 17
         },
         "failed_casts": {},
         "mana_spend_by_skill": {
@@ -13465,7 +13465,7 @@
           "shroud": 7552.0,
           "shadow_assault": 124872.0,
           "shroud_clear": 708.0,
-          "blade_of_night_clear": 1350.0
+          "blade_of_night_clear": 1054.0
         }
       },
       "conditional_uptimes": {
@@ -14006,18 +14006,18 @@
         "Elemental Armament II",
         "Overabundance II"
       ],
-      "jewel_eval_score": 533.3927,
+      "jewel_eval_score": 536.0575,
       "bon_supports_override": [
         "Magnified Area II",
         "Elemental Armament II",
-        "Close Combat II",
+        "Elemental Focus",
         "Efficiency II"
       ],
       "clear_shatters": 0,
       "clear_non_rare_shatters": 0,
       "clear_ash_explosions": 0,
       "clear_thunder_bolts": 0.0,
-      "clear_avg_swings_per_pack": 3.9,
+      "clear_avg_swings_per_pack": 3.6,
       "clear_damaging_ice_explosions": 0,
       "clear_2x_damaging_ice_explosions": 0,
       "clear_ash_overkills": 0,
@@ -23591,13 +23591,7 @@
               "Efficiency II",
               "Close Combat II",
               "Elemental Armament II",
-              "Concentrated Area"
-            ],
-            "Blade of Night": [
-              "Magnified Area II",
-              "Elemental Armament II",
-              "Efficiency II",
-              "Elemental Focus"
+              "Rapid Attacks II"
             ],
             "Elemental Expression": [
               "Elemental Armament II",
@@ -26989,7 +26983,7 @@
           }
         },
         "winner_tag": "best_overall_4sock",
-        "winner_score": 533.3927,
+        "winner_score": 536.0575,
         "winner_sockets": 4,
         "winner_special_variant": null,
         "socket_count_comparison": {
@@ -27040,15 +27034,15 @@
             "passing_finalists": 8,
             "best_passing": {
               "tag": "best_overall_4sock",
-              "score": 533.393,
+              "score": 536.058,
               "boss_dps": 4023119,
-              "clear_dps": 502371,
+              "clear_dps": 527119,
               "pool": 6865
             },
             "best_rejected": null,
-            "score": 533.393,
+            "score": 536.058,
             "boss_dps": 4023119,
-            "clear_dps": 502371,
+            "clear_dps": 527119,
             "pool": 6865,
             "ele_mh_pinnacle_pen": 25259
           },
@@ -27176,9 +27170,9 @@
             "buff": "elemental_conflux",
             "n_sockets": 4,
             "status": "passing",
-            "score": 533.393,
+            "score": 536.058,
             "boss_dps": 4023119,
-            "clear_dps": 502371,
+            "clear_dps": 527119,
             "pool": 6865,
             "pob_default_total_ehp_est": 22000.11,
             "ele_mh_pen": 25662,
@@ -27195,7 +27189,7 @@
             "bon_supports": [
               "Magnified Area II",
               "Elemental Armament II",
-              "Close Combat II",
+              "Elemental Focus",
               "Efficiency II"
             ],
             "bon_quality": 20,
@@ -29287,7 +29281,7 @@
             "Elemental Armament II",
             "Overabundance II"
           ],
-          "winner_score": 533.393,
+          "winner_score": 536.058,
           "winner_effective_area_mult": 1.71,
           "winner_relative_radius_mult": 1.308,
           "winner_move_speed_pct": 31.0,
@@ -29321,10 +29315,10 @@
               "adapted_suffix": "balanced",
               "passes_hard_acceptance": true,
               "passes_herald_gate": false,
-              "score": 473.004,
-              "score_delta": -60.388,
+              "score": 480.092,
+              "score_delta": -55.965,
               "boss_dps": 2461295,
-              "clear_dps": 396804,
+              "clear_dps": 452771,
               "pool": 6908,
               "sa_cost": 53.0,
               "oom_events": 0,
@@ -29359,10 +29353,10 @@
               "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": true,
               "passes_herald_gate": false,
-              "score": 456.017,
-              "score_delta": -77.376,
+              "score": 458.063,
+              "score_delta": -77.994,
               "boss_dps": 2197539,
-              "clear_dps": 353151,
+              "clear_dps": 367293,
               "pool": 6908,
               "sa_cost": 53.0,
               "oom_events": 0,
@@ -29397,10 +29391,10 @@
               "adapted_suffix": "helm_ruin",
               "passes_hard_acceptance": true,
               "passes_herald_gate": false,
-              "score": 507.747,
+              "score": 510.412,
               "score_delta": -25.646,
               "boss_dps": 3090427,
-              "clear_dps": 502371,
+              "clear_dps": 527119,
               "pool": 6865,
               "sa_cost": 53.0,
               "oom_events": 0,
@@ -29435,10 +29429,10 @@
               "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": false,
               "passes_herald_gate": false,
-              "score": -3262.902,
-              "score_delta": -3796.294,
+              "score": -3260.856,
+              "score_delta": -3796.914,
               "boss_dps": 1439363,
-              "clear_dps": 327590,
+              "clear_dps": 340908,
               "pool": 6908,
               "sa_cost": 88.0,
               "oom_events": 725,
@@ -29473,10 +29467,10 @@
               "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": false,
               "passes_herald_gate": false,
-              "score": -3217.662,
-              "score_delta": -3751.055,
+              "score": -3215.617,
+              "score_delta": -3751.674,
               "boss_dps": 1784689,
-              "clear_dps": 327590,
+              "clear_dps": 340908,
               "pool": 6908,
               "sa_cost": 88.0,
               "oom_events": 720,
@@ -29511,10 +29505,10 @@
               "adapted_suffix": "mana_leech_gloves",
               "passes_hard_acceptance": false,
               "passes_herald_gate": false,
-              "score": -5287.674,
-              "score_delta": -5821.067,
+              "score": -5285.629,
+              "score_delta": -5821.686,
               "boss_dps": 1042983,
-              "clear_dps": 327590,
+              "clear_dps": 340908,
               "pool": 6908,
               "sa_cost": 105.0,
               "oom_events": 1124,
@@ -29549,10 +29543,10 @@
               "adapted_suffix": "balanced",
               "passes_hard_acceptance": true,
               "passes_herald_gate": false,
-              "score": 495.963,
-              "score_delta": -37.43,
+              "score": 503.05,
+              "score_delta": -33.007,
               "boss_dps": 3122300,
-              "clear_dps": 396804,
+              "clear_dps": 452771,
               "pool": 6908,
               "sa_cost": 53.0,
               "oom_events": 0,
@@ -29587,10 +29581,10 @@
               "adapted_suffix": "helm_ruin",
               "passes_hard_acceptance": true,
               "passes_herald_gate": false,
-              "score": 533.393,
+              "score": 536.058,
               "score_delta": 0.0,
               "boss_dps": 4023119,
-              "clear_dps": 502371,
+              "clear_dps": 527119,
               "pool": 6865,
               "sa_cost": 44.0,
               "oom_events": 0,
@@ -29625,10 +29619,10 @@
               "adapted_suffix": "helm_ruin",
               "passes_hard_acceptance": true,
               "passes_herald_gate": false,
-              "score": 532.836,
+              "score": 535.5,
               "score_delta": -0.557,
               "boss_dps": 4000216,
-              "clear_dps": 502371,
+              "clear_dps": 527119,
               "pool": 6865,
               "sa_cost": 44.0,
               "oom_events": 0,
@@ -29663,10 +29657,10 @@
               "adapted_suffix": "balanced",
               "passes_hard_acceptance": true,
               "passes_herald_gate": false,
-              "score": 491.996,
-              "score_delta": -41.397,
+              "score": 499.084,
+              "score_delta": -36.974,
               "boss_dps": 2996989,
-              "clear_dps": 396804,
+              "clear_dps": 452771,
               "pool": 6908,
               "sa_cost": 53.0,
               "oom_events": 0,
@@ -29701,10 +29695,10 @@
               "adapted_suffix": "helm_ruin",
               "passes_hard_acceptance": true,
               "passes_herald_gate": false,
-              "score": 529.513,
+              "score": 532.177,
               "score_delta": -3.88,
               "boss_dps": 3866200,
-              "clear_dps": 502371,
+              "clear_dps": 527119,
               "pool": 6865,
               "sa_cost": 44.0,
               "oom_events": 0,
@@ -29722,7 +29716,7 @@
           "winner_pob_default_total_ehp_est": 23680.96,
           "winner_phys_mh": 7072,
           "winner_ele_mh_pinnacle_pen": 25259,
-          "winner_score": 533.393,
+          "winner_score": 536.058,
           "phase_a_pool_only_count": 2968,
           "top_alternatives": [
             {
@@ -30023,7 +30017,7 @@
           ]
         },
         "clear_architecture_comparison": {
-          "winner_score": 533.3927,
+          "winner_score": 536.0575,
           "published_clear_skill_mode": "blade_of_night",
           "published_boss_attribution": {
             "sustained_boss_dps": 4023119,
@@ -30100,7 +30094,7 @@
               "sustain_ok": false,
               "pool": 6865,
               "score": 452.3316,
-              "score_delta": -81.0611,
+              "score_delta": -83.7259,
               "rotation_summary": {
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
@@ -30183,7 +30177,7 @@
               "sustain_ok": true,
               "pool": 6865,
               "score": 536.0575,
-              "score_delta": 2.6648,
+              "score_delta": 0.0,
               "rotation_summary": {
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
@@ -30268,7 +30262,7 @@
               "sustain_ok": true,
               "pool": 6908,
               "score": 480.0922,
-              "score_delta": -53.3005,
+              "score_delta": -55.9653,
               "rotation_summary": {
                 "weapon_swaps": 0,
                 "gem_swaps": 0,
@@ -30354,7 +30348,7 @@
             "sustain_ok": true,
             "pool": 6865,
             "score": 536.0575,
-            "score_delta": 2.6648,
+            "score_delta": 0.0,
             "rotation_summary": {
               "weapon_swaps": 0,
               "gem_swaps": 0,
@@ -30436,7 +30430,7 @@
               "clear_spread_pack_ttk_s": 4.252,
               "oom_events": 872,
               "score": -4010.9496,
-              "score_delta": -4544.3423
+              "score_delta": -4547.0071
             },
             {
               "id": "public_leader_2_logigil_vorana_bon_exec2_sub",
@@ -30499,7 +30493,7 @@
               "clear_spread_pack_ttk_s": 4.4,
               "oom_events": 831,
               "score": -3801.6251,
-              "score_delta": -4335.0178
+              "score_delta": -4337.6826
             },
             {
               "id": "public_leader_3_baited_chayula_exact_links",
@@ -30561,7 +30555,7 @@
               "clear_spread_pack_ttk_s": 3.534,
               "oom_events": 1090,
               "score": -5131.7836,
-              "score_delta": -5665.1763
+              "score_delta": -5667.8411
             },
             {
               "id": "public_leader_hybrid_invoker_eff2_conc_cresc2_rapid2",
@@ -30616,7 +30610,7 @@
               "clear_spread_pack_ttk_s": 3.416,
               "oom_events": 33,
               "score": 269.4591,
-              "score_delta": -263.9336
+              "score_delta": -266.5984
             },
             {
               "id": "public_leader_hybrid_invoker_eff2_conc_ea2_exec2",
@@ -30671,7 +30665,7 @@
               "clear_spread_pack_ttk_s": 3.416,
               "oom_events": 33,
               "score": 289.4651,
-              "score_delta": -243.9276
+              "score_delta": -246.5924
             },
             {
               "id": "public_leader_hybrid_invoker_vorana_bon",
@@ -30726,7 +30720,7 @@
               "clear_spread_pack_ttk_s": 3.938,
               "oom_events": 0,
               "score": 508.0247,
-              "score_delta": -25.368
+              "score_delta": -28.0328
             },
             {
               "id": "public_leader_1_slick_sloth_exec2_sub_four_bon_supports",
@@ -30789,7 +30783,7 @@
               "clear_spread_pack_ttk_s": 4.553,
               "oom_events": 863,
               "score": -3968.7709,
-              "score_delta": -4502.1636
+              "score_delta": -4504.8284
             },
             {
               "id": "public_leader_2_logigil_vorana_bon_exec2_sub_four_bon_supports",
@@ -30851,7 +30845,7 @@
               "clear_spread_pack_ttk_s": 4.997,
               "oom_events": 822,
               "score": -3758.0276,
-              "score_delta": -4291.4203
+              "score_delta": -4294.0851
             },
             {
               "id": "public_leader_3_baited_chayula_links_four_bon_supports",
@@ -30912,7 +30906,7 @@
               "clear_spread_pack_ttk_s": 3.894,
               "oom_events": 1090,
               "score": -5136.2579,
-              "score_delta": -5669.6506
+              "score_delta": -5672.3154
             }
           ],
           "evaluated_candidates_count": 125,
@@ -31325,12 +31319,12 @@
               "Close Combat II",
               "Concentrated Area",
               "Elemental Armament II",
-              "Ice Bite II"
+              "Overabundance II"
             ],
             "Blade of Night": [
               "Magnified Area II",
               "Elemental Armament II",
-              "Close Combat II",
+              "Elemental Focus",
               "Efficiency II"
             ],
             "Unbound Avatar": [
@@ -31591,23 +31585,23 @@
           }
         },
         "fun_comfort_breakdown": {
-          "total": 83.8894,
+          "total": 84.4343,
           "mobility_blink": 13.6117,
-          "clear_feel": 13.0769,
+          "clear_feel": 13.3333,
           "flashy_triggers": 17.0,
           "comfort_buttons": 9.0,
           "comfort_defense": 11.7497,
           "comfort_sustain": 18.0,
-          "dps_tiebreak": 1.451,
+          "dps_tiebreak": 1.7396,
           "boss_ratio": 0.8994,
-          "clear_ratio": 0.7966,
+          "clear_ratio": 0.8358,
           "passes_floor": true,
           "metrics": {
             "boss_dps": 4023119.0,
-            "clear_dps": 502371.0,
+            "clear_dps": 527119.0,
             "clear_active_buttons": 2,
             "boss_active_buttons": 5,
-            "clear_coverage_score": 0.2564,
+            "clear_coverage_score": 0.2778,
             "herald_active_and_verified": false,
             "flashy_trigger_count": 2,
             "flashy_trigger_sources": [
@@ -43413,7 +43407,7 @@
     }
   },
   "pob_ehp_verification": {
-    "gameplay_sha256": "fa4f140e7d5be7a46dd1c929b30b623bb6eff0b7eb952db2e502deb9d9cdb302",
+    "gameplay_sha256": "335c09c9c44dbcd56bd7d6bf13f1e1cea72e185725bbc1442cfd4b650914d001",
     "pob2_version": "0.26.0",
     "ehp_unlucky_worst_of": 1,
     "enemy_profile": "Pinnacle",
