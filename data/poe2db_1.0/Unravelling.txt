@@ -1,0 +1,28 @@
+Unravelling - PoE2DB, Path of Exile Wiki us 
+Update cookie preferences 
+Version history /2 
+UnravellingBuff Ref /0 
+Unravelling 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+Grants Unravelling 
+ID 
+AscendancyMonk3Notable2_4_ 
+Icon 
+AscendancyID 
+Acolyte of Chayula 
+PassiveSkillsHash 
+42427 
+Tags 
+isNotable: true 
+Version history /2 
+ | Version | Changes 
+ | 1.0.0 | 
+- The Unravelling Ascendancy Passive Skill now requires Waking Dream , and is now a multi-choice Passive with 4 options available. One of these options grants the previous benefits from Unravelling, with the other 3 being: 
+ | 0.3.0 | 
+- The Consuming Questions Notable has been renamed to Unravelling, and no longer grants You cannot Recharge Energy Shield, or Mana Leech effects also Recover Energy Shield. Instead, it now grants Chaos Damage from Hits also Contributes to Ignite Chance and Magnitude, Freeze Buildup, or Shock Chance, changing every 2 seconds. 
+UnravellingBuff Ref /0 
+Unravelling 
+While affected by Unravelling, your Chaos Damage randomly either also contributes to Freeze buildup, Flammability and Ignite Magnitudes , or Shock chance - changing which it contributes to every two seconds. 
+Edit 
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted. 

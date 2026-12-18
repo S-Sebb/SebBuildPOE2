@@ -18,6 +18,7 @@ from typing import Any
 from sebbuild_poe2.core import progression as prog
 from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.invoker import builder as inv_b
+from sebbuild_poe2.invoker import items as inv_it
 from sebbuild_poe2.invoker import optimizer as inv_opt
 from sebbuild_poe2.invoker import passive_search as inv_ps
 from sebbuild_poe2.invoker import sim as inv_sim
@@ -268,6 +269,16 @@ def _endgame_sig(tier: str, rec: Mapping[str, Any], tmap: Mapping[str, str] | No
             "clear_skill_mode": kw["clear_skill_mode"],
             "bon_supports_override": list(kw["bon_supports_override"] or ()),
             "bon_quality": kw["bon_quality"],
+            "ascendancy": kw.get("ascendancy"),
+            "asc_nodes_override": list(kw.get("asc_nodes_override") or ()),
+            "belt_cowards_legacy": bool(kw.get("belt_cowards_legacy", False)),
+            "fists_preset": kw.get("fists_preset"),
+            "use_jagged_edge": bool(kw.get("use_jagged_edge", False)),
+            "use_rune_of_renown": kw.get("use_rune_of_renown"),
+            "use_despair": bool(kw.get("use_despair", False)),
+            "lucid_flame": kw.get("lucid_flame"),
+            "threads_of_chaos": kw.get("threads_of_chaos"),
+            "archon_quality": int(kw.get("archon_quality", 20)),
         },
         "ee_sp": rec_d.get("ee_support_profile"),
         "ee_q": int(rec_d.get("ee_quality") or 0),
@@ -308,8 +319,6 @@ def _summarize_endgame(res: dict | None, tier: str) -> dict[str, Any] | None:
         if not inv_sim.meets_sim_ehp_floor(res, tier):
             ehp = float(defs.get("ehp_combat", 0.0))
             d += 80.0 / max(1.0, ehp / 5000.0 + 0.1)
-        if not inv_opt.passes_flashy_herald_gate(res):
-            d += 40.0
         if d == 0.0:
             d = 10.0
     return {
@@ -472,6 +481,16 @@ def _check_budget_ok(tier: str, rec: dict) -> bool:
     return _budget_audit(tier, rec)[0]
 
 
+_MONK_OPEN_LOADOUT_KEYS: tuple[str, ...] = (
+    "belt_cowards_legacy",
+    "use_despair",
+    "fists_preset",
+    "use_jagged_edge",
+    "lucid_flame",
+    "threads_of_chaos",
+)
+
+
 def _fresh_endgame_record(
     ctx: dict[str, Any], tier: str, nodes: list[str], asc_entry: dict, herald: str, rng: random.Random
 ) -> dict:
@@ -482,13 +501,39 @@ def _fresh_endgame_record(
     tpl["nodes"] = ns_sorted
     tpl["disconnected_nodes"] = []
     tpl["jewel_loadout"] = [inv_sim.serialize_jewel(j) for j in inv_opt._dynamic_baseline_jewels(tier, ns_sorted)]
-    tpl["asc_nodes"] = list(asc_entry["asc_nodes"])
-    tpl["asc_overrides"] = dict(asc_entry["asc_overrides"])
+    asc_nodes = list(asc_entry["asc_nodes"])
+    asc_ov = dict(asc_entry["asc_overrides"])
+    inv_opt.apply_ascendancy_to_record(
+        tpl,
+        asc_entry["key"],
+        asc_ov,
+        asc_nodes=asc_nodes,
+        ascendancy=asc_entry.get("ascendancy"),
+    )
     tpl["asc_key"] = asc_entry["key"]
     tpl["herald_mode"] = herald
     tpl["clear_skill_mode"] = "shadow_assault" if rng.random() < 0.08 else "blade_of_night"
     tpl["travel_map"] = None
     tpl["travel_allocs"] = None
+    asc_node_set = set(asc_nodes)
+    tpl["belt_cowards_legacy"] = bool(rng.random() < 0.12)
+    tpl["use_despair"] = bool(tpl.get("ascendancy") == "acolyte_of_chayula" and rng.random() < 0.45)
+    tpl["use_jagged_edge"] = bool(rng.random() < 0.08)
+    tpl["fists_preset"] = (
+        rng.choice(inv_it.FISTS_OF_STONE_PRESETS)
+        if ("39595" in asc_node_set or asc_ov.get("martial_stonefist"))
+        else None
+    )
+    tpl["lucid_flame"] = (
+        rng.choice(inv_opt.MONK_OPEN_LUCID_FLAMES)
+        if ("52395" in asc_node_set or asc_ov.get("chayula_lucid_dreaming"))
+        else "purple"
+    )
+    tpl["threads_of_chaos"] = (
+        rng.choice(inv_opt.MONK_OPEN_THREADS_OF_CHAOS)
+        if ("3781" in asc_node_set or asc_ov.get("chayula_threads_of_chaos"))
+        else "none"
+    )
     if rng.random() < 0.35:
         tpl["gear_suffix_profile"] = rng.choice(inv_opt.CANDIDATE_GEAR_SUFFIX_PROFILES)
     if rng.random() < 0.35:
@@ -528,9 +573,10 @@ def _screen_worker(job: tuple) -> tuple | None:
     rng = random.Random(seed)
     # Try neutral sustainable tier-level loadout + 1 random loadout (zero shipped tree nodes!)
     ship_tpl = ctx["pack"][tier]
+    asc_pool = inv_opt.get_monk_ascendancies(include_all_monk=True)
     ship_asc = next(
-        (a for a in inv_opt.EE_NO_UNBOUND_ASCENDANCIES if set(a["asc_nodes"]) == set(ship_tpl["asc_nodes"])),
-        inv_opt.EE_NO_UNBOUND_ASCENDANCIES[0],
+        (a for a in asc_pool if set(a["asc_nodes"]) == set(ship_tpl["asc_nodes"])),
+        asc_pool[0],
     )
     cand_recs = [
         _fresh_endgame_record(
@@ -540,8 +586,8 @@ def _screen_worker(job: tuple) -> tuple | None:
             ctx,
             tier,
             ns_list,
-            rng.choice(inv_opt.EE_NO_UNBOUND_ASCENDANCIES),
-            rng.choice(("ice", "ash", "thunder", "blood")),
+            rng.choice(asc_pool),
+            rng.choice(("ice", "ash", "thunder", "blood", "none")),
             rng,
         ),
     ]
@@ -572,6 +618,7 @@ def _screen_worker(job: tuple) -> tuple | None:
             "ring_polcirkeln",
             "extra_spirit_buff",
             "precision_tier",
+            *_MONK_OPEN_LOADOUT_KEYS,
         )
         if k in best_rec
     }
@@ -613,12 +660,17 @@ def _grow_unseeded_steiner_worker(job: tuple) -> tuple | None:
     ehp_pen = rng.uniform(0.02, 0.08)
     temp = 0.0 if (rep % 5 == 0) else rng.uniform(0.04, 0.22)
 
-    asc_pool = inv_opt.EE_NO_UNBOUND_ASCENDANCIES
+    asc_pool = inv_opt.get_monk_ascendancies(include_all_monk=True)
     if tier == "chase":
-        # ChaseSpirit budget needs Lead me through Grace during partial-tree growth; polish still sweeps all 7
-        asc_pool = [a for a in asc_pool if (a.get("asc_overrides") or {}).get("use_grace")] or asc_pool
+        # Keep Grace Invokers plus all Chayula/Martial Artist during partial-tree growth (solar fallback handles Spirit).
+        asc_pool = [
+            a
+            for a in asc_pool
+            if (a.get("asc_overrides") or {}).get("use_grace")
+            or a.get("ascendancy") in ("acolyte_of_chayula", "martial_artist")
+        ] or list(asc_pool)
     asc_entry = rng.choice(asc_pool)
-    herald = rng.choice(("ice", "ash", "thunder", "blood"))
+    herald = rng.choice(("ice", "ash", "thunder", "blood", "none"))
     weapon_style = "phys" if (tier != "early" and rng.random() < 0.12) else "triple_ele"
     tag = f"steiner_{target_sockets}s_{'ci' if is_ci else weapon_style[:3]}"
 
@@ -796,6 +848,7 @@ def _grow_unseeded_steiner_worker(job: tuple) -> tuple | None:
             "ring_polcirkeln",
             "extra_spirit_buff",
             "precision_tier",
+            *_MONK_OPEN_LOADOUT_KEYS,
         )
         if k in rec
     }
@@ -816,8 +869,9 @@ def _coverage_probe_worker(job: tuple) -> dict[str, Any] | None:
     """Run one full-sim evaluation on a distinct screened tree for honest notable/keystone coverage."""
     tier, stage_idx, ns_list, tag, asc_key, herald, cache_path = job
     ctx = _init_context(Path(cache_path) if cache_path else None)
-    asc_map = {a["key"]: a for a in inv_opt.EE_NO_UNBOUND_ASCENDANCIES}
-    asc_entry = asc_map.get(asc_key, inv_opt.EE_NO_UNBOUND_ASCENDANCIES[0])
+    asc_pool = inv_opt.get_monk_ascendancies(include_all_monk=True)
+    asc_map = {a["key"]: a for a in asc_pool}
+    asc_entry = asc_map.get(asc_key, asc_pool[0])
     rec = _fresh_endgame_record(ctx, tier, ns_list, asc_entry, herald, random.Random(0))
     nots, kss = _reachable_sets(INV_END_BUDGETS[tier], ctx)
     cov = CoverageTracker(nots, kss, ctx["node_names"])
@@ -857,8 +911,9 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
     nots, kss = _reachable_sets(bgt, ctx)
     cov = CoverageTracker(nots, kss, ctx["node_names"])
     rng = random.Random(seed)
-    asc_map = {a["key"]: a for a in inv_opt.EE_NO_UNBOUND_ASCENDANCIES}
-    asc_entry = asc_map.get(asc_key, inv_opt.EE_NO_UNBOUND_ASCENDANCIES[0])
+    asc_pool = inv_opt.get_monk_ascendancies(include_all_monk=True)
+    asc_map = {a["key"]: a for a in asc_pool}
+    asc_entry = asc_map.get(asc_key, asc_pool[0])
 
     rec = _fresh_endgame_record(ctx, tier, init_nodes, asc_entry, herald, random.Random(0))
     ship_tpl = ctx["pack"][tier]
@@ -891,13 +946,24 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
         cur_s, rec = _eval_or_spirit_fallback(cache, stage_idx, tier, rec, full=False, cov=cov, archetype=tag)
         cur_k = _rank_key(cur_s)
 
-        # Quick initial ascendancy + herald + suffix + rune sweep (Herald of Ice first for tie-break)
-        for a in inv_opt.EE_NO_UNBOUND_ASCENDANCIES:
-            tr = dict(rec, asc_nodes=list(a["asc_nodes"]), asc_overrides=dict(a["asc_overrides"]), asc_key=a["key"])
-            sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
+        # Quick cached ascendancy pre-screen across the policy-aware Monk pool + herald sweep
+        def _polish_asc_eval(tr: dict) -> dict[str, Any] | None:
+            nonlocal rec, cur_s, cur_k
+            sr, tr_eff = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k:
-                rec, cur_s, cur_k = tr, sr, _rank_key(sr)
-        for hm in ("ice", "ash", "thunder", "blood"):
+                rec, cur_s, cur_k = tr_eff, sr, _rank_key(sr)
+            return sr
+
+        finalist_ascs = inv_opt.prescreen_polish_ascendancies(
+            rec,
+            tier,
+            asc_pool,
+            _polish_asc_eval,
+            top_overall=6,
+            top_per_class=2,
+            rank_fn=_rank_key,
+        )
+        for hm in ("ice", "ash", "thunder", "blood", "none"):
             tr = dict(rec, herald_mode=hm)
             sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k:
@@ -983,13 +1049,22 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             if _rank_key(sr) > cur_k and _check_budget_ok(tier, tr):
                 rec, cur_s, cur_k = tr, sr, _rank_key(sr)
 
-        for a in inv_opt.EE_NO_UNBOUND_ASCENDANCIES:
-            tr = dict(rec, asc_nodes=list(a["asc_nodes"]), asc_overrides=dict(a["asc_overrides"]), asc_key=a["key"])
+        # Step 2 ascendancy re-check over top pre-screened finalists (reusing prescreen_polish_ascendancies shortlist)
+        cur_ak = str(rec.get("asc_key") or rec.get("ascendancy_key") or "")
+        step2_ascs = list(finalist_ascs) if finalist_ascs else list(asc_pool)
+        if cur_ak and cur_ak in asc_map and all(a["key"] != cur_ak for a in step2_ascs):
+            step2_ascs.insert(0, asc_map[cur_ak])
+        for a in step2_ascs:
+            tr = dict(rec)
+            inv_opt.apply_ascendancy_to_record(
+                tr, a["key"], a["asc_overrides"], asc_nodes=a.get("asc_nodes"), ascendancy=a.get("ascendancy")
+            )
+            tr["asc_key"] = a["key"]
             sr = _eval_cached(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k:
                 rec, cur_s, cur_k = tr, sr, _rank_key(sr)
 
-        for hm in ("ice", "ash", "thunder", "blood"):
+        for hm in ("ice", "ash", "thunder", "blood", "none"):
             tr = dict(rec, herald_mode=hm)
             sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k and _check_budget_ok(tier, tr):
@@ -1041,6 +1116,13 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                 continue
             tr = dict(rec, amulet_mode=am, use_solar=(am == "solar"))
             sr = _eval_cached(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
+            if _rank_key(sr) > cur_k and _check_budget_ok(tier, tr):
+                rec, cur_s, cur_k = tr, sr, _rank_key(sr)
+
+        # New Monk open-ascendancy option sweep (Coward's Legacy, Despair, Fists preset, Jagged Edge, Lucid Flame, Threads of Chaos)
+        for opt_patch in inv_opt._iter_monk_open_option_patches(rec):
+            tr = dict(rec, **opt_patch)
+            sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k and _check_budget_ok(tier, tr):
                 rec, cur_s, cur_k = tr, sr, _rank_key(sr)
 

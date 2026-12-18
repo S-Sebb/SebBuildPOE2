@@ -1,0 +1,128 @@
+Acolyte of Chayula - PoE2DB, Path of Exile Wiki us 
+Update cookie preferences 
+Acolyte of Chayula Ascendancy /21 
+Skilltree 
+Community Wiki /611 
+Acolyte of Chayula Ascendancy /21 
+Acolyte of Chayula 
+Character: Monk 
+The truth of your faith threatens to break your very soul... but in that struggle lies power beyond belief. 
+Acolyte of Chayula 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+Skill Speed 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+4 % increased Skill Speed 
+Chaos Damage 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+11 % increased Chaos Damage 
+Leech 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+11 % increased amount of Life Leeched 
+11 % increased amount of Mana Leeched 
+Chaos Resistance 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
++7 % to Chaos Resistance 
+Skill Speed 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+4 % increased Skill Speed 
+Skill Speed 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+4 % increased Skill Speed 
+Skill Speed 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+4 % increased Skill Speed 
+Damage as Chaos 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+Gain 4 % of Damage as Extra Chaos Damage 
+Chaos Damage 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+11 % increased Chaos Damage 
+Chaos Damage 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+11 % increased Chaos Damage 
+Order of the Keepers 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+Grants Skill: Keeper of the Flame 
+Threads of Chaos 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+Chaos Damage from Hits also Contributes to Flammability and Ignite Magnitudes 
+Chaos Damage from Hits also Contributes to Freeze Buildup 
+Chaos Damage from Hits also Contributes to Shock Chance 
+Grants Unravelling 
+Sap of Nightmares 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+Leech recovers based on Chaos Damage as well as Physical Damage 
+Chayula's Gift 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
++10 % to Maximum Chaos Resistance 
+20 % of Physical Damage taken as Chaos Damage 
+Chaos Resistance is doubled 
+Waking Dream 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+Grants Skill: Into the Breach 
+Shared Teachings 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+Grants Skill: Dreamer's Path 
+You and your Keeper of the Flame Melee Hits grant the other Flame Training 
+chayulas teachings % damage to gain as chaos [4] 
+maximum chayulas teachings [5] 
+Grasp of the Void 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+Grants Skill: Void Illusion 
+Herald of the Dreamer 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+Grants Skill: Herald of Chayula 
+Archon of Chayula 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+Grants Skill: Archon of Chayula 
+Lucid Dreaming 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+Remnants you create have 50 % increased effect 
+Remnants can be collected from 50 % further away 
+Remnants you create have 50 % increased effect 
+Remnants can be collected from 50 % further away 
+can only spawn purple flame of chayula remnants [1] 
+Remnants you create have 50 % increased effect 
+Remnants can be collected from 50 % further away 
+can only spawn blue flame of chayula remnants [1] 
+Remnants you create have 50 % increased effect 
+Remnants can be collected from 50 % further away 
+can only spawn red flame of chayula remnants [1] 
+Acolyte of Chayula 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+ID 
+AscendancyMonk3Start 
+Icon 
+AscendancyID 
+Acolyte of Chayula 
+PassiveSkillsHash 
+74 
+Tags 
+isAscendancyStart: true isUsed: true 
+Community Wiki 
+Edit 
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted. 
+Edit 
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted. 

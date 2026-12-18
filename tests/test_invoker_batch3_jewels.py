@@ -917,7 +917,7 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
     assert opt.passes_hard_acceptance(res, tier)
     assert opt._endgame_rank_key(res, tier) >= (
         1,
-        1 if out.get("baseline_passes_herald") else 0,
+        0,
         out["baseline_rare_score"],
     )
 

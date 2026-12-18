@@ -87,9 +87,48 @@ _INVOKER_ACTIVE_SKILLS = (
 GEM_ATTR_PROFILE: dict[str, tuple[int, str, str, str]] = {
     name: gm.get_gem_meta(name, meta=_ALL_GEM_META).attr_profile for name in _INVOKER_ACTIVE_SKILLS
 }
-_ASC_GRANTED_SKILLS: frozenset[str] = frozenset({"Unbound Avatar", "Meditate", "Elemental Expression"})
+_ASC_GRANTED_SKILLS: frozenset[str] = frozenset(
+    {
+        "Unbound Avatar",
+        "Meditate",
+        "Elemental Expression",
+        "Into the Breach",
+        "Herald of Chayula",
+        "Archon of Chayula",
+        "Void Illusion",
+        "Hollow Focus",
+        "Hollow Resonance",
+    }
+)
 # Ascendancy-granted tree skills (`Tree:*`) are forced to quality=0 in PoE2 1.0 (`Keywords.txt:1921`, PoB2 `CalcSetup.lua:2032-2039`)
-_ASC_ZERO_Q_SKILLS: frozenset[str] = frozenset({"Unbound Avatar", "Meditate", "Elemental Expression"})
+# except Archon of Chayula (when archon_quality > 0 via 20Q skill quality per Archon_of_Chayula.txt).
+_ASC_ZERO_Q_SKILLS: frozenset[str] = frozenset(
+    {
+        "Unbound Avatar",
+        "Meditate",
+        "Elemental Expression",
+        "Into the Breach",
+        "Herald of Chayula",
+        "Void Illusion",
+        "Hollow Focus",
+        "Hollow Resonance",
+    }
+)
+# Skills intentionally emitted without mandatory support links in the Monk endgame skill bar.
+_ALLOW_EMPTY_SUPPORT_SKILLS: frozenset[str] = frozenset(
+    {
+        "Grim Bargain",
+        "Attrition",
+        "Into the Breach",
+        "Herald of Chayula",
+        "Archon of Chayula",
+        "Void Illusion",
+        "Hollow Focus",
+        "Hollow Resonance",
+        "Jagged Edge",
+        "Despair",
+    }
+)
 
 
 def max_legal_gem_lv(
@@ -603,6 +642,23 @@ _ASC_DISPLAY_LABELS: tuple[tuple[str, str], ...] = (
     ("65173", "...and Protect me from Harm (25% less EV, combined Armour+EV PDR)"),
     ("12876", "Faith is a Choice (Meditate)"),
     ("63236", "The Soul Springs Eternal"),
+    # Acolyte of Chayula (Monk3)
+    ("50098", "Waking Dream"),
+    ("52395", "Lucid Dreaming"),
+    ("3781", "Threads of Chaos"),
+    ("34817", "Herald of the Dreamer"),
+    ("59759", "Chayula's Gift"),
+    ("34567", "Archon of Chayula"),
+    ("25781", "Sap of Nightmares"),
+    ("31116", "Grasp of the Void"),
+    # Martial Artist (Monk1)
+    ("39595", "Way of the Stonefist"),
+    ("39552", "Runic Meridians"),
+    ("19370", "Hollow Focus Technique"),
+    ("17356", "Hollow Resonance Technique"),
+    ("51546", "Way of the Mountain"),
+    ("41751", "Martial Adept"),
+    ("61586", "Martial Master"),
 )
 
 
@@ -952,6 +1008,20 @@ def stage_skill_bar(
         .lower()
     )
     bon_sups_v = (res_stage or {}).get("bon_supports") or (res_stage or {}).get("clearing", {}).get("clear_supports")
+    _chayula_skills_bar: list[str] = []
+    if "50098" in res_asc:
+        _chayula_skills_bar.append("Into the Breach")
+    if "34817" in res_asc:
+        _chayula_skills_bar.append("Herald of Chayula")
+    if "34567" in res_asc:
+        _chayula_skills_bar.append("Archon of Chayula")
+    if "31116" in res_asc:
+        _chayula_skills_bar.append("Void Illusion")
+    _martial_skills_bar: list[str] = []
+    if "19370" in res_asc:
+        _martial_skills_bar.append("Hollow Focus")
+    if "17356" in res_asc:
+        _martial_skills_bar.append("Hollow Resonance")
     bar_cfg = v7sim.resolve_endgame_skill_bar_config(
         tier_name,
         sa_sups,
@@ -970,6 +1040,10 @@ def stage_skill_bar(
         utility_supports=(res_stage or {}).get("utility_supports"),
         clear_skill_mode=bon_mode_v,
         bon_supports=bon_sups_v if bon_mode_v == "blade_of_night" else None,
+        use_jagged_edge=bool((res_stage or {}).get("use_jagged_edge", False)),
+        use_despair=bool((res_stage or {}).get("use_despair", False)),
+        chayula_skills=_chayula_skills_bar,
+        martial_skills=_martial_skills_bar,
     )
 
     global_res_eff = float(res_spirit.get("global_inc_res_eff_pct", 0.0))
@@ -1127,8 +1201,18 @@ def stage_skill_bar(
         "Cloak of Darkness": f"<rgb(110, 195, 255)>{{{_sp_cost(60, ['Prolonged Duration II'])} SPIRIT:}} Darkness Guard mitigation shield.",
         "Elemental Conflux": f"<orange>{{{_sp_cost(60, conflux_sups_bar)} SPIRIT (20% Quality, {', '.join(conflux_sups_bar) or 'no supports'}):}} +63-72% more damage with a randomly cycling Element (+21-24% expected Ele multiplier).",
         "Attrition": f"<orange>{{{_sp_cost(30, [])} SPIRIT (20% Quality):}} Ramping more Hit Damage against Rare/Unique bosses plus 5% Unique Culling Strike.",
+        "Jagged Edge": f"<orange>{{{_sp_cost(30, [])} SPIRIT:}} Grants flat Physical damage to Melee Attacks per Impale shard extracted (requires Impale source).",
+        "Despair": "<rgb(180, 120, 255)>{CHAOS CURSE:}</rgb> Lowers enemy Chaos Resistance for Chaos-heavy setups.",
+        "Into the Breach": "<rgb(180, 120, 255)>{ASCENDANCY (0 SPIRIT):}</rgb> Spawns Flames of Chayula (Purple = Extra Chaos, stacks up to 10; Blue/Red leech).",
+        "Herald of Chayula": "<rgb(180, 120, 255)>{ASCENDANCY HERALD (0 SPIRIT):}</rgb> Non-Herald Attack Hits inflict Decay; killing blows / Dreamer's Wrath chain Chaos explosions.",
+        "Archon of Chayula": "<rgb(180, 120, 255)>{ASCENDANCY BURST (100 Glory):}</rgb> More Physical & Chaos damage, Wither on Hit, and triggers Chayula's Will tornadoes every 3s.",
+        "Void Illusion": "<rgb(180, 120, 255)>{ASCENDANCY SHADE (0 SPIRIT):}</rgb> Dodge roll spawns a short-lived Shade that explodes when destroyed by an enemy hit.",
+        "Hollow Focus": "<orange>{ASCENDANCY (0 SPIRIT):}</orange> Periodically spawns ethereal bells that shatter into guaranteed-crit AoE shockwaves.",
+        "Hollow Resonance": "<orange>{ASCENDANCY (0 SPIRIT):}</orange> Critical hits trigger a back-bell AoE shockwave on a 0.50s cooldown.",
     }
-    return [(sk_name, list(sk_sups), note_by_skill[sk_name]) for sk_name, sk_sups in bar_cfg["skill_entries"]]
+    return [
+        (sk_name, list(sk_sups), note_by_skill.get(sk_name, sk_name)) for sk_name, sk_sups in bar_cfg["skill_entries"]
+    ]
 
 
 def stage_description(
@@ -1860,6 +1944,8 @@ def assert_stage_legal(
     stage_meta: dict[int, tuple] | None = None,
     ee_quality: int = 0,
     bon_quality: int = 20,
+    archon_quality: int = 20,
+    all_skill_quality_bonus: int = 0,
     global_inc_res_eff_pct: float = 0.0,
     utility_gem_lv_cap: int | None = None,
 ) -> tuple[int, tuple[int, int, int]]:
@@ -1870,13 +1956,15 @@ def assert_stage_legal(
     entries: list[gm.SkillBarEntry] = []
     sp_tot = 0
     for sk_name, sups, _ in sbar:
-        if sk_name not in ("Grim Bargain", "Attrition"):
+        if sk_name not in _ALLOW_EMPTY_SUPPORT_SKILLS:
             assert len(sups) >= 1, f"{name}: {sk_name} has EMPTY support list!"
         assert len(sups) <= max_sups_allowed, f"{name}: {sk_name} has {len(sups)} supports > cap {max_sups_allowed}!"
         sm = gm.get_gem_meta(sk_name, meta=_ALL_GEM_META)
         base_res = sm.reservation_spirit
         host_add = sum(gm.get_gem_meta(sn, meta=_ALL_GEM_META).additional_reservation_spirit for sn in sups)
-        skill_res_eff_pct = 20.0 if (sk_name == "Ghost Dance" and stage >= 7) else 0.0
+        skill_res_eff_pct = (
+            (20.0 + float(all_skill_quality_bonus)) if (sk_name == "Ghost Dance" and stage >= 7) else 0.0
+        )
         tot_res_eff_pct = skill_res_eff_pct + float(global_inc_res_eff_pct)
         res_mult = 0.90 if "Dialla's Desire" in sups else 1.0
         if base_res > 0:
@@ -1902,6 +1990,9 @@ def assert_stage_legal(
         elif sk_name == "Blade of Night" and stage >= 7:
             q = int(bon_quality)
             assert 0 <= q <= 20, f"{name}: Blade of Night quality {q} outside [0, 20]!"
+            is_asc_zero_q = False
+        elif sk_name == "Archon of Chayula" and stage >= 7:
+            q = max(0, min(30, int(archon_quality)))
             is_asc_zero_q = False
         else:
             is_asc_zero_q = sk_name in _ASC_ZERO_Q_SKILLS
@@ -2083,6 +2174,12 @@ def generate_pob2_xml(
         "Belt1": "Belt",
     }
 
+    _ch_raw_pre = res_chase.get("asc_nodes") or (stages_data[-1].get("asc_nodes") if stages_data else ())
+    chase_asc_key_pre = (
+        v7sim.normalize_monk_ascendancy(res_chase.get("ascendancy"))
+        if res_chase.get("ascendancy")
+        else v7sim.infer_ascendancy_from_nodes(_ch_raw_pre, res_chase.get("asc_overrides"))
+    )
     pob_stages: list[se.PobStageSpec] = []
     for sd in stages_data:
         s = sd["stage"]
@@ -2096,6 +2193,8 @@ def generate_pob2_xml(
                 q = 0
             elif sk_name == "Blade of Night" and s >= 7:
                 q = int(sd.get("bon_quality", 20))
+            elif sk_name == "Archon of Chayula" and s >= 7:
+                q = max(0, min(30, int(sd.get("archon_quality", 20))))
             elif s < 7 or sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
                 q = 0
             else:
@@ -2223,12 +2322,14 @@ def generate_pob2_xml(
         disc_s = sd.get("disconnected_nodes") or ()
         all_nodes = sorted(set(sd["reg_nodes"]) | set(disc_s) | set(sd["asc_nodes"]), key=int)
         reg_total = len(set(sd["reg_nodes"]) | set(disc_s))
+        _st_asc_key = v7sim.infer_ascendancy_from_nodes(sd["asc_nodes"]) if sd["asc_nodes"] else chase_asc_key_pre
+        _st_asc_id = int(v7sim.MONK_ASCENDANCIES[_st_asc_key]["ascend_class_id"])
         pob_stages.append(
             se.PobStageSpec(
                 title=f"{sd['name']} (Lv{sd['char_lv']}, {reg_total} pts)",
                 char_level=sd["char_lv"],
                 class_id=10,
-                ascend_class_id=2,
+                ascend_class_id=_st_asc_id,
                 nodes=all_nodes,
                 skills=skills_specs,
                 travel_map={n: sd["travel_map"][n] for n in sd["reg_nodes"] if n in v10.ATTR_NODES},
@@ -2255,10 +2356,16 @@ def generate_pob2_xml(
         f"+ {amulet_note}; Ascendancy: {chase_asc_str}). "
         "All 10 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1."
     )
+    chase_asc_key = (
+        v7sim.normalize_monk_ascendancy(res_chase.get("ascendancy"))
+        if res_chase.get("ascendancy")
+        else v7sim.infer_ascendancy_from_nodes(chase_asc_raw, res_chase.get("asc_overrides"))
+    )
+    chase_asc_name = str(v7sim.MONK_ASCENDANCIES[chase_asc_key]["name"])
     xml_text = se.build_pob2_xml_with_weapon_sets(
         pob_stages,
         class_name="Monk",
-        ascend_class_name="Invoker",
+        ascend_class_name=chase_asc_name,
         player_stats=player_stats,
         notes=notes,
         active_stage_index=len(pob_stages),
@@ -2434,6 +2541,26 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
             )
         ),
         "bon_quality": int(r_opt.get("bon_quality", (r_opt.get("clearing") or {}).get("bon_quality", 20))),
+        "ascendancy": v7sim.normalize_monk_ascendancy(r_opt.get("ascendancy"))
+        if r_opt.get("ascendancy")
+        else v7sim.infer_ascendancy_from_nodes(r_opt.get("asc_nodes"), r_opt.get("asc_overrides")),
+        "asc_nodes_override": [str(n) for n in r_opt["asc_nodes"]] if r_opt.get("asc_nodes") else None,
+        "belt_cowards_legacy": bool(r_opt.get("belt_cowards_legacy", False)),
+        "fists_preset": v7it.resolve_effective_fists_preset(
+            r_opt.get("fists_preset"),
+            asc_nodes=r_opt.get("asc_nodes"),
+            asc_overrides=r_opt.get("asc_overrides"),
+        ),
+        "use_jagged_edge": bool(r_opt.get("use_jagged_edge", False)),
+        "use_rune_of_renown": r_opt.get("use_rune_of_renown"),
+        "use_despair": bool(r_opt.get("use_despair", False)),
+        "lucid_flame": str(r_opt.get("lucid_flame") or "purple"),
+        "threads_of_chaos": str(r_opt.get("threads_of_chaos") or "none"),
+        "archon_quality": int(r_opt.get("archon_quality", 20)),
+        "runic_meridians": bool(
+            "39552" in {str(n) for n in (r_opt.get("asc_nodes") or ())}
+            or (r_opt.get("asc_overrides") or {}).get("martial_runic_meridians")
+        ),
     }
 
 
@@ -2483,6 +2610,10 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
             use_weapon_set_2=kw["use_weapon_set_2"],
             special_variant=kw["special_variant"],
             special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
+            belt_cowards_legacy=bool(kw.get("belt_cowards_legacy", False)),
+            fists_preset=kw.get("fists_preset"),
+            use_rune_of_renown=kw.get("use_rune_of_renown"),
+            runic_meridians=bool(kw.get("runic_meridians", False)),
         )
         items_by_stage[st_i] = ilist
         if r_opt.get("jewel_loadout"):
@@ -2547,6 +2678,10 @@ def audit_stage_budget_from_record(
         mageblood_preset=kw["mageblood_preset"],
         special_variant=kw["special_variant"],
         special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
+        belt_cowards_legacy=bool(kw.get("belt_cowards_legacy", False)),
+        fists_preset=kw.get("fists_preset"),
+        use_rune_of_renown=kw.get("use_rune_of_renown"),
+        runic_meridians=bool(kw.get("runic_meridians", False)),
     )
     r_ev = res_stage
     if r_ev is None or "supports_list" not in r_ev or "spirit" not in r_ev:
@@ -2597,6 +2732,16 @@ def audit_stage_budget_from_record(
             clear_skill_mode=kw["clear_skill_mode"],
             bon_supports_override=kw["bon_supports_override"],
             bon_quality=kw["bon_quality"],
+            ascendancy=kw.get("ascendancy"),
+            asc_nodes_override=kw.get("asc_nodes_override"),
+            belt_cowards_legacy=bool(kw.get("belt_cowards_legacy", False)),
+            fists_preset=kw.get("fists_preset"),
+            use_jagged_edge=bool(kw.get("use_jagged_edge", False)),
+            use_rune_of_renown=kw.get("use_rune_of_renown"),
+            use_despair=bool(kw.get("use_despair", False)),
+            lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
+            threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
+            archon_quality=int(kw.get("archon_quality", 20)),
         )
     sbar = stage_skill_bar(st_i, res_stage=r_ev)
     attrs_d = (r_ev or {}).get("attrs") or {}
@@ -2614,6 +2759,8 @@ def audit_stage_budget_from_record(
             sk_qs[sk_name] = 0
         elif sk_name == "Blade of Night":
             sk_qs[sk_name] = int(kw["bon_quality"])
+        elif sk_name == "Archon of Chayula":
+            sk_qs[sk_name] = max(0, min(30, int(kw.get("archon_quality", 20))))
         elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
             sk_qs[sk_name] = 0
         else:
@@ -2713,6 +2860,10 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             use_weapon_set_2=kw["use_weapon_set_2"],
             special_variant=kw["special_variant"],
             special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
+            belt_cowards_legacy=bool(kw.get("belt_cowards_legacy", False)),
+            fists_preset=kw.get("fists_preset"),
+            use_rune_of_renown=kw.get("use_rune_of_renown"),
+            runic_meridians=bool(kw.get("runic_meridians", False)),
         )
 
     early_items = _build_tier_items("early", 7)
@@ -2938,10 +3089,20 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             clear_skill_mode=kw["clear_skill_mode"],
             bon_supports_override=kw["bon_supports_override"],
             bon_quality=kw["bon_quality"],
+            ascendancy=kw.get("ascendancy"),
+            asc_nodes_override=kw.get("asc_nodes_override"),
+            belt_cowards_legacy=bool(kw.get("belt_cowards_legacy", False)),
+            fists_preset=kw.get("fists_preset"),
+            use_jagged_edge=bool(kw.get("use_jagged_edge", False)),
+            use_rune_of_renown=kw.get("use_rune_of_renown"),
+            use_despair=bool(kw.get("use_despair", False)),
+            lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
+            threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
+            archon_quality=int(kw.get("archon_quality", 20)),
         )
         assert_endgame_defense_floor(tier_k, rr)
-        if not opt.passes_endgame_ascendancy_policy(rr) or not opt.passes_flashy_herald_gate(rr):
-            raise ValueError(f"{tier_k} failed the Invoker ascendancy or Herald check on the exported travel map")
+        if not opt.passes_endgame_ascendancy_policy(rr):
+            raise ValueError(f"{tier_k} failed the Monk ascendancy policy check on the exported travel map")
         assert (
             rr is not None
             and rr["sustain"]["sustain_ok"]
@@ -3031,7 +3192,18 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             ee_q_stage = 0
         tmap = travel_maps[s]
         sbar = stage_skill_bar(s, res_stage=res_by_stage.get(s), campaign_meta=s_cmeta)
-        if not any(skill == "Blade of Night" and supports for skill, supports, _ in sbar):
+        stage_clear_mode = (
+            str(
+                (res_by_stage.get(s) or {}).get("clear_skill_mode")
+                or (s_cmeta or {}).get("clear_skill_mode")
+                or "blade_of_night"
+            )
+            .strip()
+            .lower()
+        )
+        if stage_clear_mode == "blade_of_night" and not any(
+            skill == "Blade of Night" and supports for skill, supports, _ in sbar
+        ):
             raise ValueError(f"{name}: missing supported Blade of Night clear skill")
         tot_s, tot_d, tot_i = calc_stage_attrs(
             reg_nodes,
@@ -3051,6 +3223,10 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             stage_meta=stage_meta,
             ee_quality=ee_q_stage,
             bon_quality=int((res_by_stage.get(s) or {}).get("bon_quality", 20)),
+            archon_quality=int((res_by_stage.get(s) or {}).get("archon_quality", 20)),
+            all_skill_quality_bonus=int(
+                ((res_by_stage.get(s) or {}).get("monk_open_diag") or {}).get("fists_all_skill_qual", 0)
+            ),
             global_inc_res_eff_pct=float(
                 ((res_by_stage.get(s) or {}).get("spirit") or {}).get("global_inc_res_eff_pct", 0.0)
             ),
@@ -3071,6 +3247,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 "sbar": sbar,
                 "ee_quality": ee_q_stage,
                 "bon_quality": int((res_by_stage.get(s) or {}).get("bon_quality", 20)),
+                "archon_quality": int((res_by_stage.get(s) or {}).get("archon_quality", 20)),
                 "use_lavianga": bool((res_by_stage.get(s) or {}).get("use_lavianga", s >= 8)),
                 "utility_gem_lv_cap": (res_by_stage.get(s) or {}).get("utility_gem_lv_cap"),
                 "attrs": (tot_s, tot_d, tot_i),
@@ -3107,6 +3284,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 sk_quals[sk_name] = 0
             elif sk_name == "Blade of Night":
                 sk_quals[sk_name] = int(sd_i.get("bon_quality", 20))
+            elif sk_name == "Archon of Chayula":
+                sk_quals[sk_name] = max(0, min(30, int(sd_i.get("archon_quality", 20))))
             elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
                 sk_quals[sk_name] = 0
             else:
@@ -3269,12 +3448,23 @@ def main() -> None:
             campaign_meta=sd.get("campaign_meta"),
             campaign_items=sd.get("campaign_items"),
         )
+        _ch_res_se = res_by_stage.get(10) or {}
+        _se_asc_key = (
+            v7sim.infer_ascendancy_from_nodes(sd["asc_nodes"])
+            if sd["asc_nodes"]
+            else (
+                v7sim.normalize_monk_ascendancy(_ch_res_se.get("ascendancy"))
+                if _ch_res_se.get("ascendancy")
+                else v7sim.infer_ascendancy_from_nodes(_ch_res_se.get("asc_nodes"), _ch_res_se.get("asc_overrides"))
+            )
+        )
+        _se_asc_id = str(v7sim.MONK_ASCENDANCIES[_se_asc_key]["id"])
         doc = se.assemble_build_stage_doc(
             name=f"{sd['name'].removeprefix('Invoker Dagger ').removesuffix(' Endgame')} - Invoker Dagger",
             author=f"PoE2 1.0 Invoker Dagger v{build_ver} 10-Stage Pack",
             link=url,
             description=desc,
-            ascendancy="Monk2",
+            ascendancy=_se_asc_id,
             passives=passives_arr,
             skills=[
                 {
