@@ -894,9 +894,14 @@ class CampPackOutput(ctypes.Structure):
 
 
 def _validate_tmpl_bounds(inp: CampPackInput | PackClearInput, tmpl_arr: Any | None) -> None:
+    # Capacity is always derived from the owning array; a caller-supplied tmpl_cap is never trusted.
     if tmpl_arr is not None:
         inp.tmpl = tmpl_arr
         inp.tmpl_cap = len(tmpl_arr)
+    elif inp.n_tmpl > 0:
+        raise ValueError("tmpl_arr (owning array) is required when n_tmpl > 0")
+    else:
+        inp.tmpl_cap = 0
     if inp.tmpl_cap < 0:
         raise ValueError(f"tmpl_cap must be non-negative, got {inp.tmpl_cap}")
     if inp.n_tmpl < 0 or inp.n_tmpl > inp.tmpl_cap:

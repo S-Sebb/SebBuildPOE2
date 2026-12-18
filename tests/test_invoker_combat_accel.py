@@ -293,8 +293,11 @@ def test_invoker_cpp_seeded_random_and_index_clamping(monkeypatch: pytest.Monkey
             True,
             tmpl_arr=t_arr,
         )
-    with pytest.raises(ValueError, match="out of bounds"):
+    with pytest.raises(ValueError, match="owning array"):
         ca.run_camp_pack_cpp(ca.CampPackInput(n_tmpl=999, n_pk=1, max_swings=0, mana=100.0, tmpl=t_arr), True)
+    # A caller-supplied capacity larger than the real buffer must not be trusted.
+    with pytest.raises(ValueError, match="owning array"):
+        ca.run_camp_pack_cpp(ca.CampPackInput(n_tmpl=2, tmpl_cap=2, n_pk=1, max_swings=0, mana=100.0, tmpl=t_arr), True)
     with pytest.raises(ValueError, match="out of bounds"):
         ca.run_camp_pack_cpp(
             ca.CampPackInput(n_tmpl=-1, tmpl_cap=len(t_arr), n_pk=1, max_swings=0, mana=100.0, tmpl=t_arr), True
@@ -319,7 +322,7 @@ def test_invoker_cpp_seeded_random_and_index_clamping(monkeypatch: pytest.Monkey
             mana_spend_by_skill=None,
             tmpl_arr=t_arr,
         )
-    with pytest.raises(ValueError, match="null"):
+    with pytest.raises(ValueError, match="owning array"):
         ca.run_camp_pack_cpp(ca.CampPackInput(n_tmpl=1, tmpl_cap=1, n_pk=1, max_swings=0, mana=100.0), False)
 
     slots = ca._SA_SLOT_ARRAY()

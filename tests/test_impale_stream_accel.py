@@ -323,6 +323,34 @@ def _assert_bit_exact_nested(a: object, b: object, path: str = "") -> None:
         assert a == b, f"{path}: {a!r} vs {b!r}"
 
 
+def _unround_and_spy_event_pass(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
+    """Make MAA differential checks bit-exact (no `round(x, n)` masking) and count native event-pass dispatches."""
+    import builtins
+
+    from sebbuild_poe2.maa_sword import engine as maa_eng
+    from sebbuild_poe2.maa_sword import optimizer as maa_opt
+
+    _r = builtins.round
+
+    def _round_ndigits_identity(x: object, ndigits: object = None) -> object:
+        return _r(x) if ndigits is None else x  # type: ignore[call-overload]
+
+    for mod in (maa_eng, maa_opt):
+        monkeypatch.setattr(mod, "round", _round_ndigits_identity, raising=False)
+    calls = {"n": 0, "none": 0}
+    orig = maa_eng.run_event_pass_cpp
+
+    def _spy(*args: object, **kwargs: object) -> object:
+        res = orig(*args, **kwargs)
+        calls["n"] += 1
+        if res is None:
+            calls["none"] += 1
+        return res
+
+    monkeypatch.setattr(maa_eng, "run_event_pass_cpp", _spy)
+    return calls
+
+
 def test_event_pass_cpp_bit_exact_across_tiers_and_empty_stream(monkeypatch: pytest.MonkeyPatch) -> None:
     """Whole-pass C++ `impale_run_event_pass` matches Python `_run_event_pass` bit-for-bit on all MAA tiers."""
     import json
@@ -335,11 +363,16 @@ def test_event_pass_cpp_bit_exact_across_tiers_and_empty_stream(monkeypatch: pyt
         pytest.skip("g++ / C++ accelerator unavailable")
 
     base = json.loads(P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+    calls = _unround_and_spy_event_pass(monkeypatch)
     for tk in ("early", "mid", "late", "chase"):
         monkeypatch.setattr(E, "_USE_CPP_EVENT_PASS", False)
+        n0 = calls["n"]
         py_ev = mo._eval_endgame_passive_candidate(dict(base[tk], search_evidence={}), tier=tk, ehp_tie_weight=0.0)
+        assert calls["n"] == n0, f"maa.{tk}: Python reference run dispatched to C++"
         monkeypatch.setattr(E, "_USE_CPP_EVENT_PASS", True)
         cpp_ev = mo._eval_endgame_passive_candidate(dict(base[tk], search_evidence={}), tier=tk, ehp_tie_weight=0.0)
+        assert calls["n"] > n0 and calls["none"] == 0, f"maa.{tk}: native event pass not used ({calls})"
+        assert py_ev is not None and cpp_ev is not None, f"maa.{tk}: evaluation returned None"
         _assert_bit_exact_nested(py_ev, cpp_ev, f"maa.{tk}")
 
     # Empty stream edge case (n_ev=0, n_cyc=0, n_bc_wins=0)
@@ -434,17 +467,27 @@ def test_event_pass_cpp_seeded_random_and_clamping(monkeypatch: pytest.MonkeyPat
 
     rng = random.Random(20261219)
     base = json.loads(P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
-    for i, tk in enumerate(("early", "mid", "late", "chase")):
+    calls = _unround_and_spy_event_pass(monkeypatch)
+    compared = 0
+    for i, tk in enumerate(("early", "mid", "late", "chase") * 2):
         rec = copy.deepcopy(base[tk])
         rec["search_evidence"] = {}
-        rec["use_icry"] = rng.choice((False, True))
-        rec["use_blade_conduit"] = rng.choice((False, True))
-        rec["use_sandblast"] = rng.choice((False, True)) if tk in ("late", "chase") else False
+        # The evaluator reads rotation choices from manual_actions.rotation_flags (optimizer.py rot_f).
+        rot = rec.setdefault("manual_actions", {}).setdefault("rotation_flags", {})
+        rot["use_icry"] = rng.choice((False, True))
+        rot["use_blade_conduit"] = rng.choice((False, True))
+        rot["use_sand_scour"] = rng.choice((False, True))
+        rot["use_sandblast"] = rng.choice((False, True)) if tk in ("late", "chase") else False
         monkeypatch.setattr(maa_eng, "_USE_CPP_EVENT_PASS", False)
         r_py = maa_opt._eval_endgame_passive_candidate(copy.deepcopy(rec), tier=tk, ehp_tie_weight=0.0)
         monkeypatch.setattr(maa_eng, "_USE_CPP_EVENT_PASS", True)
+        n0 = calls["n"]
         r_cpp = maa_opt._eval_endgame_passive_candidate(copy.deepcopy(rec), tier=tk, ehp_tie_weight=0.0)
         _assert_bit_exact_nested(r_py, r_cpp, f"rand_maa[{i}]({tk})")
+        if r_py is not None:
+            assert calls["n"] > n0 and calls["none"] == 0, f"rand_maa[{i}]({tk}): native event pass not used"
+            compared += 1
+    assert compared >= 4, f"only {compared} randomized MAA variants produced results"
 
     # Out-of-range cycle index & bc_ground_windows edge case
     empty_hits = imp._pack_hit_quad({}, {}, {}, {})

@@ -1502,24 +1502,15 @@ def _load_impale_accel() -> ctypes.CDLL | None:
 
                 target_dir = default_scratch_dir() / "cache" / "bin"
                 target_dir.mkdir(parents=True, exist_ok=True)
-                digest = hashlib.sha256(_ACCEL_SRC.read_bytes()).hexdigest()[:12]
+                compile_flags = ["-O3", "-std=c++17", "-shared", "-fPIC", "-ffp-contract=off"]
+                digest = hashlib.sha256(_ACCEL_SRC.read_bytes() + " ".join(compile_flags).encode()).hexdigest()[:12]
                 so_path = target_dir / f"impale_stream_accel_{digest}.so"
                 if not so_path.is_file():
                     tmp_so = target_dir / f".tmp_isa_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
                     env = dict(os.environ, TMPDIR=str(target_dir))
                     try:
                         subprocess.run(
-                            [
-                                gxx,
-                                "-O3",
-                                "-std=c++17",
-                                "-shared",
-                                "-fPIC",
-                                "-ffp-contract=off",
-                                "-o",
-                                str(tmp_so),
-                                str(_ACCEL_SRC),
-                            ],
+                            [gxx, *compile_flags, "-o", str(tmp_so), str(_ACCEL_SRC)],
                             check=True,
                             capture_output=True,
                             text=True,
@@ -1944,6 +1935,13 @@ def run_event_pass_cpp(
     rel_cap = len(stream.rel_t)
     if stream.n_ev != n_ev or stream.n_cyc != n_cyc or stream.n_bc_wins != n_bc_wins or stream.rel_cap != rel_cap:
         raise ValueError("PackedEventStream counts do not match owned buffer lengths")
+    if not (0 <= int(max_emp_charges) < 256):
+        raise ValueError(f"max_emp_charges out of range 0..255: {max_emp_charges}")
+    for _trk in (imp_f, imp_s):
+        if _trk is not None and int(max_emp_charges) > _trk.max_emp_charges:
+            raise ValueError(
+                f"max_emp_charges ({max_emp_charges}) exceeds tracker max_emp_charges ({_trk.max_emp_charges})"
+            )
     if any_impale_active and n_ev > 0:
         if not use_imp_cache and imp_f is None:
             raise ValueError("imp_f must be provided when any_impale_active and not use_imp_cache")
