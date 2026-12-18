@@ -710,8 +710,8 @@ def build_dagger_loadout(
         )
     )
 
-    # 4. Gloves: Furtive Wraps (Early) or Secured Wraps (Mid/Late/Chase)
-    g_base = "Furtive Wraps" if is_early else "Secured Wraps"
+    # 4. War Wraps match Secured Wraps' defenses and are available before level 80.
+    g_base = "War Wraps" if is_early else "Secured Wraps"
     _gloves_mana_leech = rings == "glove_leech" or gprof in ("mana_leech_gloves", "dual_leech_regen")
     if is_early:
         gl_s3 = ("of the Arid", (6.4,)) if _gloves_mana_leech else ("of Disaster", (22.0,))
@@ -781,8 +781,8 @@ def build_dagger_loadout(
         )
     )
 
-    # 5. Boots: Velour Shoes (Early) or Daggerfoot Shoes (Mid/Late/Chase)
-    b_base = "Velour Shoes" if is_early else "Daggerfoot Shoes"
+    # 5. Use the highest available EV/ES boots at the tier's level.
+    b_base = "Quickslip Shoes" if is_early else "Daggerfoot Shoes"
     if is_early:
         boot_specs = [
             ("Cheetah's", ()),  # T2 30% MS (1 T2)

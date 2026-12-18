@@ -1,7 +1,7 @@
 {
   "name": "Mid - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2eedd",
+  "link": "https://poe.ninja/poe2/pob/2ef1c",
   "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ash + Elemental Expression + Elemental Conflux. Finish surviving rares with Shadow Assault.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv85 Mid Endgame (Early -> Mid: 2 passive removals + 6 travel flips + 2 ascendancy swaps). Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace; equip Magic Gargantuan Mana Flask (0-OOM budget sustain) + Direct Approach + Solar Amulet + Rune of Renown.",
   "ascendancy": "Monk2",
   "passives": [
@@ -32,6 +32,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "dexterity58",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "triggers18",
@@ -77,13 +85,6 @@
       ]
     },
     {
-      "id": "lightning40",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "area_attacks44",
       "level_interval": [
         1,
@@ -99,6 +100,13 @@
     },
     {
       "id": "lightning28",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee13",
       "level_interval": [
         1,
         100
@@ -143,13 +151,6 @@
       ]
     },
     {
-      "id": "lightning43",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals43_",
       "level_interval": [
         1,
@@ -179,13 +180,6 @@
       ]
     },
     {
-      "id": "elemental46",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes41",
       "level_interval": [
         1,
@@ -200,6 +194,13 @@
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "melee38",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "evasion_and_energy_shield36",
@@ -237,13 +238,6 @@
       ]
     },
     {
-      "id": "criticals39",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "triggers6",
       "level_interval": [
         1,
@@ -263,7 +257,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n10% increased Damage with Daggers\n15% increased maximum Energy Shield"
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased Critical Damage Bonus\n15% increased maximum Energy Shield"
     },
     {
       "id": "criticals23",
@@ -278,7 +272,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity44",
@@ -327,6 +321,13 @@
     },
     {
       "id": "mana_regeneration11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee14_",
       "level_interval": [
         1,
         100
@@ -436,18 +437,12 @@
       ]
     },
     {
-      "id": "lightning48",
+      "id": "dexterity59",
       "level_interval": [
         1,
         100
-      ]
-    },
-    {
-      "id": "lightning41",
-      "level_interval": [
-        1,
-        100
-      ]
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack45",
@@ -689,6 +684,13 @@
     },
     {
       "id": "attack27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee27",
       "level_interval": [
         1,
         100
@@ -1094,16 +1096,8 @@
         1,
         100
       ],
-      "additional_text": "<orange>{75 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q; Warm Blooded \u2014 unmodeled leftover-Spirit defensive tie-filler, not credited in sim EHP/score).",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gem/SupportGemWarmBlooded",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
+      "additional_text": "<orange>{60 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q).",
+      "support_skills": []
     },
     {
       "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
@@ -1135,7 +1129,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{50 SPIRIT (20% Quality):} Restores Energy Shield when hit (Clarity II, Cooldown Recovery II, Precision I).",
+      "additional_text": "<rgb(110, 195, 255)>{63 SPIRIT (20% Quality):} Restores Energy Shield when hit (Clarity II, Cooldown Recovery II, Precision I, Warm Blooded; defensive tie-filler unmodeled in sim EHP/score).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemClarityTwo",
@@ -1153,6 +1147,13 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemPrecision",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemWarmBlooded",
           "level_interval": [
             1,
             100

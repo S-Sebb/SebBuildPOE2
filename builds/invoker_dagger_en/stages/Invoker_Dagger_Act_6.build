@@ -1,7 +1,7 @@
 {
   "name": "Act 6 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/2eedd",
+  "link": "https://poe.ninja/poe2/pob/2ef1c",
   "description": "<green>{Clear:} Shroud when ready (dash + Stealth; resets on kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ash.\n<orange>{Boss:} Campaign boss (empty-start / recharge): Shroud on CD (2 uses w/ Second Wind II; CD pauses in Stealth) -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike). Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse). Glorious Carnage + Shroud refill Eclipse Glory between packs (Grim Bargain joins in Early Endgame).\n\n<rgb(110, 195, 255)>{Note:} Act 6 Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Sunder my Enemies.",
   "ascendancy": "Monk2",
   "passives": [
@@ -20,6 +20,21 @@
       ]
     },
     {
+      "id": "dagger5",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dexterity46",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "area_attacks58",
       "level_interval": [
         1,
@@ -33,6 +48,13 @@
         100
       ],
       "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "dagger4",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "criticals11",
@@ -82,14 +104,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "intelligence79",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed25",
@@ -174,13 +188,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield36",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "shadow_stealth5",
       "level_interval": [
         1,
@@ -195,14 +202,14 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield26",
+      "id": "dagger7",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "elemental41_",
+      "id": "evasion_and_energy_shield26",
       "level_interval": [
         1,
         100
@@ -246,7 +253,21 @@
       ]
     },
     {
+      "id": "dagger6",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "mana_regeneration11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dagger11",
       "level_interval": [
         1,
         100
@@ -280,14 +301,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "intelligence78",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attributes22_",
@@ -414,6 +427,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "criticals37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity43",
       "level_interval": [
         1,
@@ -478,7 +498,7 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield31",
+      "id": "dagger10_",
       "level_interval": [
         1,
         100
@@ -536,19 +556,19 @@
       ]
     },
     {
-      "id": "elemental22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity6",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "dagger13",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack27",
@@ -573,29 +593,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "intelligence77",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
       "id": "evasion_and_energy_shield30",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield32",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "fire34",
       "level_interval": [
         1,
         100
@@ -701,17 +699,17 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (Act 6):} Rapid Attacks II + Cold Attunement + Close Combat II + Execute II \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
+      "additional_text": "<green>{AREA CLEAR (Act 6):} Cold Attunement + Elemental Armament II + Close Combat II + Elemental Focus \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
           "level_interval": [
             1,
             100
@@ -725,7 +723,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
+          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
           "level_interval": [
             1,
             100
