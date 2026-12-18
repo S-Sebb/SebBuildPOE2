@@ -1951,6 +1951,7 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             ee_support_profile=rec.get("ee_support_profile"),
             ee_quality=int(rec.get("ee_quality", 0)),
             weapon_base=kw["weapon_base"],
+            oh_weapon_base=kw.get("oh_weapon_base"),
             weapon_style=kw["weapon_style"],
             extra_spirit_buff=kw["extra_spirit_buff"],
             gear_suffix_profile=kw["gear_suffix_profile"],

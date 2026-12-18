@@ -28,6 +28,7 @@ import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import ClassVar, Literal
 
 from sebbuild_poe2.core import paths as _P
@@ -3079,6 +3080,133 @@ def validate_jewel_mechanics(
 
 
 # ---------------------------------------------------------------------------
+# Jewel Obtainability Policy (Untargetable Random-Roll Combinations)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ExactRollMarketEvidence:
+    """Verified market listing evidence for an exact random-roll jewel combination."""
+
+    listing_count: int
+    price_div: float | None = None
+    snapshot_date: str = ""
+    source: str = ""
+
+
+#: Canonical key identifying an exact random-roll jewel combination: ``(family, sorted_canonical_mod_ids)``.
+JewelExactRollKey = tuple[str, tuple[str, ...]]
+#: Mapping of canonical exact-roll keys to verified market listing evidence (or raw listing count).
+JewelMarketEvidence = Mapping[JewelExactRollKey, ExactRollMarketEvidence | int]
+
+#: Jewel families whose exact random-roll combinations cannot be realistically bought or targeted
+#: without verified exact-combination market listing evidence.
+#:
+#: PoE2 1.0 audit (2026-12-18 ``Conquerors of Wraeclast`` poe.ninja snapshot + ``data/poe2db_1.0/*.txt``):
+#: - ``megalomaniac``: drops Corrupted & identified from Kosis in Simulacrum
+#:   (``data/poe2db_1.0/Megalomaniac.txt:42-46,278-286,299-316``), rolling 2 or 3 distinct anointable
+#:   non-starting notables out of 958 (``C(958,2)=458,403`` pairs, ``C(958,3)=146,077,756`` triples).
+#:   Aggregate supply is 2,440 listings (floor 2.0 Div), yielding ~0.0053–0.0160 expected listings per
+#:   exact pair and ~1.67e-5 per exact triple, with zero crafting or targeting path.
+#: - Audited and NOT blocked: ``from_nothing`` (38 keystones, 3,313 listings), ``controlled_metamorphosis``
+#:   (8 rings, 711 listings, Divinable), ``flesh_crucible`` (38*6=228, 1,636 listings), ``against_the_darkness``
+#:   (21 active 1.0 mods / 25 listed, ``C(21,2)=210``, 1,242 listings, Divinable), ``prism_of_belief``
+#:   (301 skills * 3 levels = 903, 10,000+ listings), ``heart_of_the_well`` (uncorrupted, 10,000+ listings,
+#:   targetable via Well of Souls 3-choice unveil + ``Omen of Abyssal Echoes`` reroll per
+#:   ``poe2db.tw/us/Omen_of_Abyssal_Echoes``), ``time_lost`` (craftable rare), ``standard_rare`` (craftable rare).
+UNTARGETABLE_RANDOM_COMBO_JEWEL_FAMILIES: frozenset[str] = frozenset({"megalomaniac"})
+
+#: Minimum verified listing count required to treat an exact random-roll jewel combination as obtainable.
+MIN_VERIFIED_JEWEL_LISTINGS: int = 1
+
+#: Committed verified exact-combination jewel market evidence (currently empty: no exact Megalomaniac
+#: combination has verified trade listing evidence; ``pathofexile.com/api/trade2`` is Cloudflare-gated
+#: and ``poe.ninja`` only reports aggregate family floors).
+VERIFIED_JEWEL_MARKET_EVIDENCE: Mapping[JewelExactRollKey, ExactRollMarketEvidence] = MappingProxyType({})
+
+
+def jewel_exact_roll_key(jewel: Jewel, *, geom: PassiveTreeGeometry | None = None) -> JewelExactRollKey | None:
+    """Return canonical ``(family, sorted_ids)`` for families requiring exact-roll market evidence, else ``None``."""
+    if jewel.family not in UNTARGETABLE_RANDOM_COMBO_JEWEL_FAMILIES:
+        return None
+    if isinstance(jewel, MegalomaniacJewel):
+        g = geom if geom is not None else get_default_geometry()
+        nids: list[str] = []
+        for entry in jewel.notables:
+            nid = _safe_canonical_notable_nid(entry, g)
+            if nid is None:
+                return None
+            nids.append(nid)
+        return ("megalomaniac", tuple(sorted(nids, key=int)))
+    return None
+
+
+def validate_jewel_obtainability(
+    jewel: Jewel,
+    *,
+    geom: PassiveTreeGeometry | None = None,
+    market_evidence: JewelMarketEvidence | None = None,
+    min_listings: int = MIN_VERIFIED_JEWEL_LISTINGS,
+) -> list[str]:
+    """Return errors if ``jewel`` belongs to an untargetable random-combo family without verified market evidence."""
+    if jewel.family not in UNTARGETABLE_RANDOM_COMBO_JEWEL_FAMILIES:
+        return []
+    key = jewel_exact_roll_key(jewel, geom=geom)
+    evidence = VERIFIED_JEWEL_MARKET_EVIDENCE if market_evidence is None else market_evidence
+    if key is not None and key in evidence:
+        rec = evidence[key]
+        count = rec.listing_count if isinstance(rec, ExactRollMarketEvidence) else int(rec)
+        if count >= min_listings:
+            return []
+        return [
+            (
+                f"unobtainable {jewel.family}: exact roll combination {key[1]!r} has only {count} "
+                f"verified listing(s) (minimum {min_listings} required)"
+            )
+        ]
+    detail = f" {jewel.notables!r}" if isinstance(jewel, MegalomaniacJewel) else ""
+    return [
+        (
+            f"unobtainable {jewel.family}: exact roll combination{detail} has no verified market listing "
+            "evidence and cannot be realistically bought or targeted"
+        )
+    ]
+
+
+def verified_exact_roll_price_div(
+    jewel: Jewel,
+    *,
+    geom: PassiveTreeGeometry | None = None,
+    market_evidence: JewelMarketEvidence | None = None,
+) -> float | None:
+    """Verified market price for an exact random-roll combination, if the evidence records one."""
+    key = jewel_exact_roll_key(jewel, geom=geom)
+    if key is None:
+        return None
+    evidence = VERIFIED_JEWEL_MARKET_EVIDENCE if market_evidence is None else market_evidence
+    ev = evidence.get(key)
+    if isinstance(ev, ExactRollMarketEvidence) and ev.price_div is not None:
+        return float(ev.price_div)
+    return None
+
+
+def is_jewel_obtainable(
+    jewel: Jewel,
+    *,
+    geom: PassiveTreeGeometry | None = None,
+    market_evidence: JewelMarketEvidence | None = None,
+    min_listings: int = MIN_VERIFIED_JEWEL_LISTINGS,
+) -> bool:
+    """Return True iff ``jewel`` satisfies the obtainability policy (not an unverified untargetable random combo)."""
+    return not validate_jewel_obtainability(
+        jewel,
+        geom=geom,
+        market_evidence=market_evidence,
+        min_listings=min_listings,
+    )
+
+
+# ---------------------------------------------------------------------------
 # Realistic PoE2 1.0 Market-Price Estimator & Tier Gating
 # ---------------------------------------------------------------------------
 
@@ -3380,15 +3508,20 @@ def is_jewel_legal_for_tier(
     build_dump_stats: Iterable[str] = (),
     meta_notables: Iterable[str] = DEFAULT_META_NOTABLES,
     good_notables: Iterable[str] = (),
+    enforce_obtainability: bool = True,
+    market_evidence: JewelMarketEvidence | None = None,
 ) -> bool:
     """
     Return True iff `tier` is a valid PoE2 endgame tier, `jewel` passes PoE2 1.0 mechanics checks,
-    and its estimated price fits `tier`'s single-jewel cap. Returns False (never raises) on unknown tier.
+    satisfies obtainability (when `enforce_obtainability=True`), and its estimated price fits `tier`'s
+    single-jewel cap. Returns False (never raises) on unknown tier.
     """
     budget = TIER_JEWEL_BUDGETS.get(tier)
     if budget is None:
         return False
     if validate_jewel_mechanics(jewel, geom=geom):
+        return False
+    if enforce_obtainability and validate_jewel_obtainability(jewel, geom=geom, market_evidence=market_evidence):
         return False
     price = estimate_jewel_price_div(
         jewel,
@@ -3400,6 +3533,9 @@ def is_jewel_legal_for_tier(
         meta_notables=meta_notables,
         good_notables=good_notables,
     )
+    verified_px = verified_exact_roll_price_div(jewel, geom=geom, market_evidence=market_evidence)
+    if verified_px is not None:
+        price = verified_px
     return price <= budget.max_single_div
 
 
@@ -3419,6 +3555,8 @@ def validate_jewel_loadout(
     build_dump_stats: Iterable[str] = (),
     meta_notables: Iterable[str] = DEFAULT_META_NOTABLES,
     good_notables: Iterable[str] = (),
+    enforce_obtainability: bool = True,
+    market_evidence: JewelMarketEvidence | None = None,
 ) -> JewelLoadoutValidation:
     """
     Validate a complete jewel loadout against PoE2 1.0 rules and market-price tier caps:
@@ -3469,6 +3607,11 @@ def validate_jewel_loadout(
         for err in mech_errors:
             errors.append(f"Jewel #{idx} ({fam}): {err}")
 
+        # 3b. Obtainability gating (reject untargetable random-combo families without market evidence)
+        if enforce_obtainability and not mech_errors:
+            for err in validate_jewel_obtainability(jewel, geom=geom, market_evidence=market_evidence):
+                errors.append(f"Jewel #{idx} ({fam}): {err}")
+
         # 4. Price estimation & single-jewel cap (skip pricing on mechanically invalid jewels so we never crash)
         if mech_errors:
             prices.append(0.0)
@@ -3484,6 +3627,9 @@ def validate_jewel_loadout(
             meta_notables=meta_notable_set,
             good_notables=good_notable_set,
         )
+        verified_px = verified_exact_roll_price_div(jewel, geom=geom, market_evidence=market_evidence)
+        if verified_px is not None:
+            price = verified_px
         prices.append(price)
         if budget is not None and price > budget.max_single_div:
             errors.append(

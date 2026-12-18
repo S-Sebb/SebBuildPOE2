@@ -2145,6 +2145,8 @@ def simulate_v3_build_tier(
     amulet_anoint: str | None = None,
     enforce_price_cap: bool = True,
     enforce_roll_policy: bool | None = None,
+    enforce_jewel_obtainability: bool = True,
+    jewel_market_evidence: je.JewelMarketEvidence | None = None,
     _allow_disconnected_probe: bool = False,
     tree_opt_rounds: tuple[int, int] = (6, 4),
     rageforged_no_skip: bool = False,
@@ -2570,6 +2572,8 @@ def simulate_v3_build_tier(
             build_dump_stats=dump_stats_for_pricing,
             meta_notables=MAA_META_NOTABLES,
             good_notables=MAA_GOOD_NOTABLES,
+            enforce_obtainability=enforce_jewel_obtainability,
+            market_evidence=jewel_market_evidence,
         )
         active_val_errors = list(jewel_validation.errors)
         if not enforce_price_cap:
@@ -10709,9 +10713,15 @@ def simulate_v3_build_tier(
         "weapon_mode": bp.weapon_mode,
         "giants_blood": bool(eff_giants_blood),
         "use_laviangas": bool(bp.use_laviangas),
-        "knight_standard": knight_standard,
-        "knight_crusade_mode": knight_crusade_mode,
-        "squire_skills": list(bp.squire_skills),
+        **(
+            {
+                "knight_standard": knight_standard,
+                "knight_crusade_mode": knight_crusade_mode,
+                "squire_skills": list(bp.squire_skills),
+            }
+            if is_knight
+            else {}
+        ),
         "armor_mode": bp.armor_mode,
         "karui_lesson": bp.karui_lesson,
         "chase_use_atalui": bool(bp.chase_use_atalui),
@@ -10973,19 +10983,21 @@ def simulate_v3_build_tier(
                 else ""
             ),
         },
-        "knight_summary": (
+        **(
             {
-                "standard": knight_standard,
-                "crusade_mode": knight_crusade_mode,
-                "banner_uptime": round(knight_banner_uptime, 3),
-                "chariot_uptime": round(chariot_uptime, 3),
-                "glory_passive_s": round(knight_glory_passive_s, 2),
-                "honourbound_strips_rage": bool(knight_has_honourbound),
-                "has_squire": bool(knight_has_squire),
-                "has_bastion": bool(knight_has_bastion),
+                "knight_summary": {
+                    "standard": knight_standard,
+                    "crusade_mode": knight_crusade_mode,
+                    "banner_uptime": round(knight_banner_uptime, 3),
+                    "chariot_uptime": round(chariot_uptime, 3),
+                    "glory_passive_s": round(knight_glory_passive_s, 2),
+                    "honourbound_strips_rage": bool(knight_has_honourbound),
+                    "has_squire": bool(knight_has_squire),
+                    "has_bastion": bool(knight_has_bastion),
+                }
             }
             if is_knight
-            else None
+            else {}
         ),
         "conditional_uptimes": conditional_uptimes,
         "gear_summary": gear_summary_out,

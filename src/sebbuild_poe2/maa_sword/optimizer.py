@@ -2203,24 +2203,36 @@ def build_maa_whole_build_cost_ledger(
             )
 
     # 2. Modeled Jewels (`core.jewel_engine` — strictly separated from verified snapshot totals)
+    from sebbuild_poe2.core import stage_export as _se
+
     js = res.get("jewel_summary") or {}
     modeled_jewels_div = round(float(js.get("total_price_div", 0.0)), 2)
-    jewel_entries = [
-        {
-            "category": "jewel",
-            "socket_nid": str(j.get("socket_nid", "")),
-            "family": str(j.get("family", "")),
-            "detail": (
-                j.get("base_type")
-                or j.get("skill_name")
-                or j.get("keystone_name")
-                or j.get("notables")
-                or j.get("family")
-            ),
-            "price_source": "modeled_jewel_engine",
-        }
-        for j in (js.get("jewels") or ())
-    ]
+    jewel_entries: list[dict] = []
+    for j in js.get("jewels") or ():
+        obt_errs: list[str] = []
+        try:
+            obt_errs = je.validate_jewel_obtainability(_se.deserialize_jewel(j))
+        except (KeyError, TypeError, ValueError) as exc:
+            # Fail closed: a jewel we cannot parse cannot be shown to be obtainable.
+            obt_errs = [f"jewel at socket {j.get('socket_nid', '?')} could not be validated: {exc}"]
+        if obt_errs:
+            unobtainable_uniques.extend(obt_errs)
+        jewel_entries.append(
+            {
+                "category": "jewel",
+                "socket_nid": str(j.get("socket_nid", "")),
+                "family": str(j.get("family", "")),
+                "detail": (
+                    j.get("base_type")
+                    or j.get("skill_name")
+                    or j.get("keystone_name")
+                    or j.get("notables")
+                    or j.get("family")
+                ),
+                "price_source": "unobtainable_no_market_evidence" if obt_errs else "modeled_jewel_engine",
+                **({"unobtainable": True} if obt_errs else {}),
+            }
+        )
 
     # 3. Socketed Augments (Runes / Soul Cores priced from economy_snapshot_2026_12_16.json; missing stay unknown)
     for sl, aug_name in all_augments:
@@ -3150,6 +3162,13 @@ def optimize_maa_jewels(
         if unreachable:
             raise RuntimeError(f"Required prior_disconnected_nodes {unreachable} unreachable for tier={tier!r}")
 
+    empty_sockets = [sid for sid, cands in zip(sockets, per_socket_cands, strict=True) if not cands]
+    if empty_sockets:
+        raise ValueError(
+            f"No legal jewel candidates fit budget (max_total_div={eff_max_total_div:.3f}) "
+            f"for socket(s) {empty_sockets} in tier={tier!r}"
+        )
+
     cheapest_rares = [
         min(
             (c for c in cands if c.jewel.family == "standard_rare"),
@@ -3550,6 +3569,12 @@ def _eval_rank_key(res: dict | None, tier: str) -> tuple[int, int, float]:
     )
     fl_ok = 1 if (sus_ok and meets_all_tier_gates(res, tier, use_search_margin=True)) else 0
     return (sus_ok, fl_ok, _maa_loadout_objective(res))
+
+
+def _phase2_rank_key(entry: dict) -> tuple[int, int, int, float, str]:
+    """Match Phase-3 ordering: (sustain_ok, budget_ok, floors_ok, objective, arch_id)."""
+    rk = entry["rk"]
+    return (rk[0], int(entry.get("p2_budget_ok", 0)), rk[1], rk[2], entry["cand"].arch_id)
 
 
 def _seed_sim_worker(args: tuple) -> tuple[str, str, tuple[int, int, float], list[str]]:
@@ -7789,9 +7814,32 @@ def _optimize_tier_diverse_joint(
         except (ValueError, AssertionError, RuntimeError) as exc:
             p2_finished.append({"cand": c_p2, "res": None, "rk": (0, 0, -1e18), "err": str(exc)})
 
-    p2_finished.sort(key=lambda x: (x["rk"], x["cand"].arch_id), reverse=True)
+    known_cap_p2 = MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t)
+    for x in p2_finished:
+        if x.get("res") is None or known_cap_p2 is None:
+            x["p2_budget_ok"] = 1 if x.get("res") is not None else 0
+            continue
+        _p2_rec = dict(
+            x["res"],
+            searched_supports=_support_map(x["bp"]),
+            spirit_preset=str(x["bp"].spirit_preset or ""),
+            heralds=list(x["bp"].heralds),
+            jewel_summary={"total_price_div": 0.0, "jewels": []},
+        )
+        try:
+            _p2_led = build_maa_whole_build_cost_ledger(t, _p2_rec, x["items"], (), anoint_name=x["anoint"])
+            x["p2_budget_ok"] = 1 if _p2_led["within_known_budget_gate"] else 0
+        except ValueError as exc:
+            x["p2_budget_ok"] = 0
+            x["p2_budget_err"] = str(exc)
+
+    p2_finished.sort(key=_phase2_rank_key, reverse=True)
     p2_evidence = [
-        _compact_eval_summary(x.get("res"), t, label=x["cand"].arch_id, err=x.get("err", "")) for x in p2_finished
+        {
+            **_compact_eval_summary(x.get("res"), t, label=x["cand"].arch_id, err=x.get("err", "")),
+            **({"budget_err": x["p2_budget_err"]} if x.get("p2_budget_err") else {}),
+        }
+        for x in p2_finished
     ]
 
     # Retain top `phase3_beam` GENUINELY DISTINCT finalists for full 9-family jewel optimization!
@@ -8156,7 +8204,11 @@ def _optimize_tier_diverse_joint(
         except (ValueError, AssertionError, RuntimeError) as exc:
             p3_evidence.append(_compact_eval_summary(None, t, label=c_f.arch_id, err=str(exc)))
 
-    assert p3_results, f"Phase 3 produced 0 legal MAA winners for tier={t!r}!"
+    assert p3_results, (
+        f"Phase 3 produced 0 legal MAA winners for tier={t!r}! "
+        f"p3_evidence={p3_evidence} "
+        f"p2_summary={[(x['cand'].arch_id, x.get('p2_budget_ok'), x.get('res') is not None, (x.get('err') or x.get('p2_budget_err', ''))[:120]) for x in p2_finished]}"
+    )
     p3_results.sort(key=lambda x: (x[0], x[1].get("arch_id", "")), reverse=True)
     _, winner, winner_sv_report, *_ = p3_results[0]
     # Also retain the best budget-passing Phase 3 finalist with the OPPOSITE ring2_mode so simple refinement

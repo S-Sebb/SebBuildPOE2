@@ -660,6 +660,7 @@ def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_d
         detailed=True,
         jewel_loadout=[mg_dup],
         amulet_anoint="Celestial Concoction",
+        enforce_jewel_obtainability=False,
     )
     assert res_dup is not None
     assert res_dup["jewel_eval"]["megalomaniac_granted"] == []
@@ -676,6 +677,7 @@ def test_megalomaniac_deduplicates_already_allocated_notables_by_node_id(chase_d
         chase_sup,
         detailed=True,
         jewel_loadout=[mg_mix],
+        enforce_jewel_obtainability=False,
     )
     assert res_mix is not None
     assert res_mix["jewel_eval"]["megalomaniac_granted"] == ["Patient Barrier"]
@@ -903,6 +905,7 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
         use_solar_amulet=kw["use_solar_amulet"],
         amulet_mode=kw["amulet_mode"],
         weapon_base=kw["weapon_base"],
+        oh_weapon_base=kw.get("oh_weapon_base"),
         weapon_style=kw["weapon_style"],
         extra_spirit_buff=kw["extra_spirit_buff"],
         gear_suffix_profile=kw["gear_suffix_profile"],
@@ -1162,6 +1165,7 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         late_sup,
         detailed=True,
         jewel_loadout=[mg_barbaric],
+        enforce_jewel_obtainability=False,
         **late_kw_common,
     )
     assert res_base is not None and res_barb is not None
@@ -1196,6 +1200,7 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
             *other_late_jws,
             je.MegalomaniacJewel(notables=(alloc_dup_notable, "Enhanced Barrier"), socket_nid=test_sock),
         ],
+        enforce_jewel_obtainability=False,
         **late_kw,
     )
     res_marg_barb = v7sim.eval_v7_build(
@@ -1209,6 +1214,7 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
             *other_late_jws,
             je.MegalomaniacJewel(notables=("Barbaric Strength", "Enhanced Barrier"), socket_nid=test_sock),
         ],
+        enforce_jewel_obtainability=False,
         **late_kw,
     )
     assert res_marg_barb is not None and res_marg_base is not None
@@ -1697,6 +1703,7 @@ def test_invoker_results_json_matches_fresh_post_jewel_eval():
             ee_support_profile=saved.get("ee_support_profile"),
             ee_quality=int(saved.get("ee_quality", 20)),
             weapon_base=kw["weapon_base"],
+            oh_weapon_base=kw.get("oh_weapon_base"),
             extra_spirit_buff=kw["extra_spirit_buff"],
             gear_suffix_profile=kw["gear_suffix_profile"],
             sa_supports_override=kw["sa_supports_override"],

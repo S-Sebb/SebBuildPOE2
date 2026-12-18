@@ -4291,6 +4291,8 @@ def eval_v7_build(
     amulet_anoint: str | None = "Celestial Concoction",
     enforce_jewel_price_caps: bool = True,
     enforce_jewel_tier_budget: bool | None = None,
+    enforce_jewel_obtainability: bool = True,
+    jewel_market_evidence: je.JewelMarketEvidence | None = None,
     travel_map: Mapping[str, str] | None = None,
     travel_map_override: Mapping[str, str] | None = None,
     geom: je.PassiveTreeGeometry | None = None,
@@ -4597,6 +4599,8 @@ def eval_v7_build(
             meta_skills=INVOKER_META_SKILLS,
             build_dump_stats=INVOKER_BUILD_DUMP_STATS,
             good_notables=INVOKER_GOOD_NOTABLES,
+            enforce_obtainability=enforce_jewel_obtainability,
+            market_evidence=jewel_market_evidence,
         )
         check_price = enforce_jewel_price_caps if enforce_jewel_tier_budget is None else bool(enforce_jewel_tier_budget)
         hard_errs = (

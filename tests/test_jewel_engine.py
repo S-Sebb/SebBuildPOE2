@@ -1019,12 +1019,19 @@ def test_price_evaluated_tier_gating_early_mid_vs_late_chase(geom: PassiveTreeGe
     unambiguous = sorted(geom.anointable_notable_names - geom.ambiguous_anointable_notable_names)
     cheap_mega = MegalomaniacJewel(notables=(unambiguous[0], unambiguous[1]), socket_nid=s3)
 
-    for j in (cheap_fn, cheap_cm, budget_tl, cheap_mega):
+    for j in (cheap_fn, cheap_cm, budget_tl):
         assert validate_jewel_mechanics(j, geom) == [], f"Unexpected mechanics error on {j}"
         price = estimate_jewel_price_div(j)
         assert price <= 2.0, f"Expected budget jewel {j} <= 2.0 Div, got {price}"
         assert is_jewel_legal_for_tier(j, "early", geom=geom)
         assert is_jewel_legal_for_tier(j, "mid", geom=geom)
+
+    # Exact-pair Megalomaniac is mechanically valid and priced <= 2.0 Div, but unobtainable without market evidence.
+    assert validate_jewel_mechanics(cheap_mega, geom) == []
+    assert estimate_jewel_price_div(cheap_mega) <= 2.0
+    assert not is_jewel_legal_for_tier(cheap_mega, "early", geom=geom)
+    assert is_jewel_legal_for_tier(cheap_mega, "early", geom=geom, enforce_obtainability=False)
+    assert is_jewel_legal_for_tier(cheap_mega, "mid", geom=geom, enforce_obtainability=False)
 
     # --- Chase / meta jewels that MUST BE REJECTED in Early & Mid and ALLOWED in Late / Chase ---
     chase_prism = PrismOfBeliefJewel(skill_name="Lightning Arrow", level_bonus=3, socket_nid=s0)
@@ -1127,8 +1134,11 @@ def test_validate_jewel_loadout_limit_1_sockets_total_cap_generators_and_no_cras
     mega_b = MegalomaniacJewel(notables=("Pure Power", unambiguous[0]), socket_nid=s2)  # 1.80 Div
     assert is_jewel_legal_for_tier(cm_imp, "early", geom=geom)
     assert is_jewel_legal_for_tier(tl_c, "early", geom=geom)
-    assert is_jewel_legal_for_tier(mega_b, "early", geom=geom)
-    res_total_cap = validate_jewel_loadout([cm_imp, tl_c, mega_b], "early", allocated, geom)
+    assert not is_jewel_legal_for_tier(mega_b, "early", geom=geom)
+    assert is_jewel_legal_for_tier(mega_b, "early", geom=geom, enforce_obtainability=False)
+    res_total_cap = validate_jewel_loadout(
+        [cm_imp, tl_c, mega_b], "early", allocated, geom, enforce_obtainability=False
+    )
     assert not res_total_cap.valid
     assert any("total cap" in e for e in res_total_cap.errors)
 

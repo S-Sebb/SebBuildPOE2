@@ -409,16 +409,12 @@ def search_freeze_loadouts(pack: dict, tier: str, *, workers: int = 4) -> dict:
 
 
 def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
-    """Find qualifying Blade/Herald links when a seed fails on its actual map."""
+    """Find a qualifying clear skill (Blade of Night or Shadow Assault) and Herald setup on the actual map."""
     stage = TIERS.index(tier) + 7
     maps = builder.plan_10stage_travel_maps_for_results(pack)
     row = pack[tier]
     incumbent = optimizer._eval_endgame_record_on_tmap(row, tier, maps[stage])
-    if (
-        incumbent
-        and incumbent["clear_skill_mode"] == "blade_of_night"
-        and optimizer.passes_endgame_acceptance(incumbent, tier)
-    ):
+    if incumbent and optimizer.passes_endgame_acceptance(incumbent, tier):
         return {"screened": 0, "retained": True}
     catalog = [
         name
@@ -427,14 +423,19 @@ def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
     ]
     slots = len(row.get("bon_supports") or ()) or (4 if stage <= 8 else 5)
     jobs = []
-    for mode in ("ice", "ash", "thunder"):
+    for mode in ("ice", "ash", "thunder", "blood", "none"):
         utility = dict(row.get("utility_supports") or {})
-        if mode != row.get("herald_mode") or mode == "ash":
+        if mode == "none":
+            utility.pop("herald_supports", None)
+        elif mode != row.get("herald_mode") or mode == "ash":
             utility["herald_supports"] = ["Magnified Area II"]
         for combo in combinations(catalog, slots - 1):
             if {"Efficiency I", "Efficiency II"} <= set(combo):
                 continue
-            if mode != "ash" and "Elemental Focus" in combo:
+            # Elemental Focus disables Elemental Ailments (`Elemental_Focus.txt:55-60`), which blocks
+            # Herald of Ice (Shatter/Freeze, `Herald_of_Ice.txt:103-112`) and Herald of Thunder
+            # (Shock, `Herald_of_Thunder.txt:16`), but NOT Ash (Overkill), Blood (Bleed/Physical), or none.
+            if mode in ("ice", "thunder") and "Elemental Focus" in combo:
                 continue
             links = ["Magnified Area II", *combo]
             trial = dict(
@@ -446,6 +447,19 @@ def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
                 bon_supports_override=links,
             )
             jobs.append((tier, trial, maps[stage]))
+    for mode in ("ice", "ash", "thunder", "blood", "none"):
+        utility = dict(row.get("utility_supports") or {})
+        if mode == "none":
+            utility.pop("herald_supports", None)
+        elif mode != row.get("herald_mode") or mode == "ash":
+            utility["herald_supports"] = ["Magnified Area II"]
+        jobs.append(
+            (
+                tier,
+                dict(row, herald_mode=mode, utility_supports=utility, clear_skill_mode="shadow_assault"),
+                maps[stage],
+            )
+        )
     if workers > 1:
         with _pool_ctx(workers) as executor:
             scores = list(executor.map(_screen_links, jobs, chunksize=8))
@@ -467,7 +481,7 @@ def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
             continue
         pack[tier] = trial
         return {"screened": len(jobs), "passed": len(passing), "retained": False, "score": result["score"]}
-    raise ValueError(f"No affordable, reliable Blade and Herald setup on the {tier} travel map")
+    raise ValueError(f"No affordable, reliable clear skill and Herald setup on the {tier} travel map")
 
 
 def _eval_branch(job):

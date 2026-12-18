@@ -468,10 +468,12 @@ def _budget_audit(tier: str, rec: dict, *, tmap: Mapping[str, str] | None = None
         if res is None:
             return False, 999.0, 0.0
         audit = inv_b.audit_stage_budget_from_record(tier, rec, travel_map=tm, res_stage=res)
+        prov_raw = audit.get("provisional_whole_build_ceiling_div")
+        tgt_raw = audit.get("target_whole_build_div")
         return (
             bool(audit.get("passes_whole_build_budget_gate", False)),
-            float(audit.get("provisional_whole_build_ceiling_div", 999.0)),
-            float(audit.get("target_whole_build_div", 0.0)),
+            float(prov_raw) if prov_raw is not None else 999.0,
+            float(tgt_raw) if tgt_raw is not None else 0.0,
         )
     except _EVAL_ERRS:
         return False, 999.0, 0.0
@@ -1939,8 +1941,13 @@ def _screen_camp_worker(job: tuple) -> tuple | None:
     meta = copy.deepcopy(ctx["pack"]["campaign_stage_meta"])
     try:
         reqs, gattrs = inv_b.compute_campaign_stage_reqs_and_gear(meta)
+    except _EVAL_ERRS as exc:
+        _LOG.debug("Campaign screen reqs skip: %s", exc)
+        return None
+    try:
         tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
-    except _EVAL_ERRS:
+    except (*_EVAL_ERRS, AssertionError) as exc:
+        _LOG.debug("Campaign screen travel skip: %s", exc)
         return None
     tot = 0.0
     n_ok = 0
@@ -1990,7 +1997,11 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
 
         nodes_int = {k: list(pack["campaign_nodes"][str(k)]) for k in range(1, 7)}
         reqs, gattrs = inv_b.compute_campaign_stage_reqs_and_gear(pack["campaign_stage_meta"])
-        tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
+        try:
+            tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
+        except AssertionError as exc:
+            _LOG.debug("Campaign fast link sweep travel skip: %s", exc)
+            raise ValueError("campaign fast link sweep: no travel route") from exc
         for s in range(1, 7):
             sk = str(s)
             sm = dict(pack["campaign_stage_meta"][sk])
@@ -2031,7 +2042,11 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
     try:
         nodes_int = {k: list(pack["campaign_nodes"][str(k)]) for k in range(1, 7)}
         reqs, gattrs = inv_b.compute_campaign_stage_reqs_and_gear(pack["campaign_stage_meta"])
-        tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
+        try:
+            tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
+        except AssertionError as exc:
+            _LOG.debug("Campaign branch polish travel skip: %s", exc)
+            raise ValueError("campaign branch polish: no travel route") from exc
         a5_set = set(nodes_int[5])
         a6_set = set(nodes_int[6])
         cur_r = inv_opt.replay_campaign_clear(6, pack["campaign_stage_meta"]["6"], nodes_int[6], tmap, ctx["lesson"])
@@ -2058,7 +2073,7 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
                 ni_try[6] = sorted(cs, key=int)
                 try:
                     tm_try = inv_b._plan_campaign_travel(ni_try, reqs, gattrs)
-                except _EVAL_ERRS as exc:
+                except (*_EVAL_ERRS, AssertionError) as exc:
                     _LOG.debug("Campaign travel skip: %s", exc)
                     continue
                 rr = inv_opt.replay_campaign_clear(
@@ -2089,7 +2104,11 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
     tot_score = 0.0
     try:
         reqs, gattrs = inv_b.compute_campaign_stage_reqs_and_gear(pack["campaign_stage_meta"])
-        tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
+        try:
+            tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
+        except AssertionError as exc:
+            _LOG.debug("Campaign final travel skip: %s", exc)
+            raise ValueError("campaign final eval: no travel route") from exc
         all_ok = True
         for s in range(1, 7):
             ns = set(nodes_int[s])
@@ -2122,7 +2141,8 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
                 "herald": sm.get("herald_mode"),
             }
             tot_score += sc
-    except _EVAL_ERRS:
+    except _EVAL_ERRS as exc:
+        _LOG.debug("Campaign final eval failed: %s", exc)
         all_ok = False
 
     final_a6 = set(pack["campaign_nodes"]["6"])

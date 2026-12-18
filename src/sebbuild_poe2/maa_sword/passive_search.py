@@ -1996,7 +1996,16 @@ def refine_anoints(pack: dict, *, workers: int = 4) -> None:
         for tier in TIERS:
             row = pack[tier]
             cap = optimizer.MAA_ANOINT_BUDGET_DIV[tier]
-            if cap == 0:
+            if tier == "early" or cap == 0:
+                row.setdefault("search_evidence", {})["final_anoints"] = {
+                    "checked": 0,
+                    "passed_simulation": 0,
+                    "selected": row.get("anoint_name") or "",
+                    "skipped": True,
+                    "reason": (
+                        "Early tier is un-anointed by repository invariant" if tier == "early" else "anoint budget is 0"
+                    ),
+                }
                 continue
             taken = set(row["alloc_nodes"]) | set(row["weapon_set_1_nodes"]) | set(row.get("disconnected_nodes", ()))
             excluded = _excluded_notable_names(row)

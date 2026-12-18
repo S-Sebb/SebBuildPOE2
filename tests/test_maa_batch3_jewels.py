@@ -136,6 +136,7 @@ def _sim_late(
     disconnected_nodes: set[str] | None = None,
     amulet_anoint: str | None = None,
     enforce_price_cap: bool = True,
+    enforce_jewel_obtainability: bool = True,
 ) -> dict:
     t = maa_ctx["tiers"]["late"]
     d = t["data"]
@@ -153,6 +154,7 @@ def _sim_late(
         disconnected_nodes=disconnected_nodes,
         amulet_anoint=amulet_anoint,
         enforce_price_cap=enforce_price_cap,
+        enforce_jewel_obtainability=enforce_jewel_obtainability,
     )
 
 
@@ -555,8 +557,8 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
     # Barbaric Strength (50562) IS allocated in MAA Late's tree -> Megalomaniac MUST deduplicate it (0 double-count)!
     mega_bs = je.MegalomaniacJewel(("50562", "53150"), s0)
     mega_no_bs = je.MegalomaniacJewel(("53150", "52245"), s0)
-    res_dedup = _sim_late(maa_ctx, (mega_bs, _rare_ruby(s1)))
-    res_no_bs_full = _sim_late(maa_ctx, (mega_no_bs, _rare_ruby(s1)))
+    res_dedup = _sim_late(maa_ctx, (mega_bs, _rare_ruby(s1)), enforce_jewel_obtainability=False)
+    res_no_bs_full = _sim_late(maa_ctx, (mega_no_bs, _rare_ruby(s1)), enforce_jewel_obtainability=False)
     assert math.isclose(
         res_dedup["offense"]["sustain_detail"]["realized_cost_s"],
         res_no_bs_full["offense"]["sustain_detail"]["realized_cost_s"],
@@ -568,8 +570,12 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
     # AND apply its real +10% Mana Cost penalty on Mana-paying Early!
     d_late = maa_ctx["tiers"]["late"]["data"]
     alloc_no_bs = [n for n in d_late["alloc_nodes"] if n != "50562"]
-    res_bs_granted = _sim_late(maa_ctx, (mega_bs, _rare_ruby(s1)), alloc_nodes=alloc_no_bs)
-    res_bs_absent = _sim_late(maa_ctx, (mega_no_bs, _rare_ruby(s1)), alloc_nodes=alloc_no_bs)
+    res_bs_granted = _sim_late(
+        maa_ctx, (mega_bs, _rare_ruby(s1)), alloc_nodes=alloc_no_bs, enforce_jewel_obtainability=False
+    )
+    res_bs_absent = _sim_late(
+        maa_ctx, (mega_no_bs, _rare_ruby(s1)), alloc_nodes=alloc_no_bs, enforce_jewel_obtainability=False
+    )
     assert res_bs_granted["offense"]["cdb_pct"] > res_bs_absent["offense"]["cdb_pct"] + 25.0
     assert res_bs_granted["defenses"]["life"] > res_bs_absent["defenses"]["life"]
     # On Mana-paying Early, Barbaric Strength (+10% increased Mana Cost of Skills) MUST strictly raise realized_cost_s!
@@ -602,6 +608,7 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
         items_override=items_e_mana,
         jewel_loadout=(je.MegalomaniacJewel(("50562", "53150"), s0_e),),
         enforce_price_cap=False,
+        enforce_jewel_obtainability=False,
     )
     r_e_nobs = v4.simulate_v3_build_tier(
         bp_e,
@@ -612,6 +619,7 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
         items_override=items_e_mana,
         jewel_loadout=(je.MegalomaniacJewel(("53150", "52245"), s0_e),),
         enforce_price_cap=False,
+        enforce_jewel_obtainability=False,
     )
     assert (
         r_e_bs["offense"]["sustain_detail"]["realized_cost_s"]
@@ -619,8 +627,12 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
     )
 
     # Deduplication against amulet_anoint ("53150" Honed Blade) must not double-grant Honed Blade!
-    res_dup_anoint = _sim_late(maa_ctx, (mega_bs, _rare_ruby(s1)), amulet_anoint="53150")
-    res_other_anoint = _sim_late(maa_ctx, (mega_bs, _rare_ruby(s1)), amulet_anoint="6544")
+    res_dup_anoint = _sim_late(
+        maa_ctx, (mega_bs, _rare_ruby(s1)), amulet_anoint="53150", enforce_jewel_obtainability=False
+    )
+    res_other_anoint = _sim_late(
+        maa_ctx, (mega_bs, _rare_ruby(s1)), amulet_anoint="6544", enforce_jewel_obtainability=False
+    )
     assert (
         res_dup_anoint["offense"]["exp"]["steady_state_dps"]
         < res_other_anoint["offense"]["exp"]["steady_state_dps"] * 1.05
@@ -652,6 +664,7 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
             items_override=items_c_low_chaos,
             jewel_loadout=(mega_spag, _rare_ruby(cs1), _rare_ruby(cs2)),
             enforce_price_cap=False,
+            enforce_jewel_obtainability=False,
         )
 
 
@@ -1169,7 +1182,7 @@ def test_megalomaniac_per_set_deduplication_ws1_vs_ws2(maa_ctx):
     assert ws2_only_nid not in ev2.newly_granted_nids
     assert ws2_only_nid in ev1.newly_granted_nids
     # Simulate with mega and confirm Set I clear DPS reflects independent evaluation without crashing
-    res = _sim_late(maa_ctx, (mega, _rare_ruby(ls1)), enforce_price_cap=False)
+    res = _sim_late(maa_ctx, (mega, _rare_ruby(ls1)), enforce_price_cap=False, enforce_jewel_obtainability=False)
     assert res["offense"]["clear_dps"] > 0
 
 

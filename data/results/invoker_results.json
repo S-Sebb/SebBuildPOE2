@@ -12823,7 +12823,7 @@
       "oh_weapon_base": "Hexed Blade"
     },
     "late": {
-      "score": 524.7967,
+      "score": 527.8365,
       "variant": "v8_ele_honed",
       "label": "Invoker 1.0 Triple-Ele (Thunder + Sunder + EE + Grace | Amber Amulet)",
       "tier": "late",
@@ -12989,7 +12989,7 @@
         "crit_base_pct": 54.9,
         "crit_10cw_amb_pct": 54.9,
         "cw_stacks": 0,
-        "cm_boss_amb_pct": 567.0,
+        "cm_boss_amb_pct": 583.0,
         "max_dark": 30,
         "eff_dark": 37.8,
         "dark_more_x": 1.76,
@@ -13021,46 +13021,46 @@
           "Supercritical",
           "Efficiency II"
         ],
-        "ee_boss_dps": 111057,
-        "ee_clear_dps": 28718,
+        "ee_boss_dps": 114874,
+        "ee_clear_dps": 28571,
         "freeze_buildup_inc": 30.0,
         "freeze_dur_inc": 0.0,
         "chill_dur_inc": 0.0,
         "shock_chance_inc": 45.0,
         "chill_mag_inc": 0.0,
         "freezes_ss": 28,
-        "ecl_burst_dps": 4394304,
-        "opener_ecl_burst_dps": 4332903,
-        "nonecl_boss_dps": 2818983,
-        "sustained_boss_dps": 3230121,
-        "player_boss_dps": 618332,
-        "shade_echo_boss_dps": 2500731,
-        "player_share_pct": 19.14,
+        "ecl_burst_dps": 4534812,
+        "opener_ecl_burst_dps": 4476242,
+        "nonecl_boss_dps": 2908443,
+        "sustained_boss_dps": 3332904,
+        "player_boss_dps": 637617,
+        "shade_echo_boss_dps": 2580413,
+        "player_share_pct": 19.13,
         "shade_echo_share_pct": 77.42,
-        "ee_share_pct": 3.44,
+        "ee_share_pct": 3.45,
         "clear_uncond_dps": 630680,
         "ttk_arbiter_5m": 2.77,
-        "ttk_uber_22m": 6.5,
-        "ttk_uber_22m_empty_start": 8.96,
+        "ttk_uber_22m": 6.26,
+        "ttk_uber_22m_empty_start": 8.73,
         "move_speed_pct": 31.0,
         "inc_aoe_pct": 71.0,
         "sa_aoe_inc_pct": -37.0
       },
       "bossing": {
-        "boss_score": 350.5594,
-        "sustained_dps": 3230121,
-        "player_dps": 618332,
-        "shade_echo_dps": 2500731,
-        "ee_boss_dps": 111057,
-        "player_share_pct": 19.14,
+        "boss_score": 353.5992,
+        "sustained_dps": 3332904,
+        "player_dps": 637617,
+        "shade_echo_dps": 2580413,
+        "ee_boss_dps": 114874,
+        "player_share_pct": 19.13,
         "shade_echo_share_pct": 77.42,
-        "ee_share_pct": 3.44,
-        "ecl_burst_dps": 4394304,
-        "player_ecl_dps": 1057564,
-        "shade_echo_ecl_dps": 3220852,
-        "nonecl_dps": 2818983,
-        "player_nonecl_dps": 463215,
-        "shade_echo_nonecl_dps": 2246416,
+        "ee_share_pct": 3.45,
+        "ecl_burst_dps": 4534812,
+        "player_ecl_dps": 1090078,
+        "shade_echo_ecl_dps": 3324694,
+        "nonecl_dps": 2908443,
+        "player_nonecl_dps": 477827,
+        "shade_echo_nonecl_dps": 2317565,
         "ss_player_swings": 2630,
         "ss_final_strikes": 1382,
         "ss_shade_dash_echoes": 6276,
@@ -13068,7 +13068,7 @@
         "avg_active_shades": 5.54,
         "avg_shades_per_final_strike": 4.54,
         "ttk_arbiter_5m": 2.77,
-        "ttk_uber_22m": 6.5,
+        "ttk_uber_22m": 6.26,
         "eclipse_uptime_pct": 26.1,
         "unbound_uptime_pct": 0.0
       },
@@ -13087,21 +13087,21 @@
         "clear_dps": 630680,
         "clear_standard_dps": 714959,
         "clear_spread_dps": 494631,
-        "clear_primary_dps": 402613,
+        "clear_primary_dps": 413061,
         "clear_shade_dps": 0,
-        "clear_grasp_dps": 199012,
-        "clear_herald_dps": 337,
-        "ee_clear_dps": 28718,
-        "ee_clear_hit": 36895,
+        "clear_grasp_dps": 188750,
+        "clear_herald_dps": 297,
+        "ee_clear_dps": 28571,
+        "ee_clear_hit": 34874,
         "ee_clear_radius_m": 2.36,
-        "raw_uncapped_clear_dps": 868172,
-        "raw_uncapped_clear_primary_dps": 622321,
+        "raw_uncapped_clear_dps": 832196,
+        "raw_uncapped_clear_primary_dps": 597727,
         "raw_uncapped_clear_shade_dps": 0,
-        "raw_uncapped_clear_grasp_dps": 219067,
-        "raw_uncapped_ee_clear_dps": 26561,
-        "clear_ambush_dmg": 99130,
-        "clear_expected_ambush_dmg": 99130,
-        "clear_grasp_hit": 26928,
+        "raw_uncapped_clear_grasp_dps": 205645,
+        "raw_uncapped_ee_clear_dps": 28628,
+        "clear_ambush_dmg": 95242,
+        "clear_expected_ambush_dmg": 95242,
+        "clear_grasp_hit": 25278,
         "clear_grasp_trigger_prob": 1.0,
         "clear_earned_grasp_explosions_per_pack": 10.0,
         "clear_grasp_overlap_hits_per_pack": 9.0,
@@ -13125,10 +13125,10 @@
             "rare_shatters": 0,
             "damaging_ice_explosions": 0,
             "ice_hits": 0,
-            "ash_overkills": 36,
-            "damaging_ash_explosions": 20,
-            "ash_explosions": 20,
-            "ash_hits": 20,
+            "ash_overkills": 28,
+            "damaging_ash_explosions": 12,
+            "ash_explosions": 12,
+            "ash_hits": 12,
             "packs_with_herald_damage": 4,
             "thunder_bolts": 0.0,
             "blood_explosions": 0,
@@ -13145,7 +13145,7 @@
             "rare_shatters": 0,
             "damaging_ice_explosions": 0,
             "ice_hits": 0,
-            "ash_overkills": 36,
+            "ash_overkills": 28,
             "damaging_ash_explosions": 4,
             "ash_explosions": 4,
             "ash_hits": 4,
@@ -13166,7 +13166,7 @@
         "clear_pack_kill_white_prob": 1.0,
         "clear_pack_kill_magic_prob": 1.0,
         "clear_oneshot_lv82_magic": true,
-        "clear_lv82_magic_kill_ratio": 1.2,
+        "clear_lv82_magic_kill_ratio": 1.16,
         "clear_rare_pack_dps": 630680,
         "clear_mapping_pack_score": 159.48,
         "pack_geometry_sensitivity": {
@@ -13231,7 +13231,7 @@
             "measured_dash_m": 0.0,
             "mixed_clear_dps": 630680,
             "mixed_pack_ttk_s": 1.254,
-            "ambush_dmg_sample": 99130,
+            "ambush_dmg_sample": 95242,
             "momentum_procs_4packs_std": 0,
             "sustain_ok": true
           },
@@ -13240,7 +13240,7 @@
             "measured_dash_m": 2.2,
             "mixed_clear_dps": 630680,
             "mixed_pack_ttk_s": 1.254,
-            "ambush_dmg_sample": 99130,
+            "ambush_dmg_sample": 95242,
             "momentum_procs_4packs_std": 0,
             "sustain_ok": true
           }
@@ -13349,9 +13349,9 @@
         "paid_casts": {
           "whispers": 33,
           "eclipse": 33,
+          "shroud": 64,
           "shadow_assault": 2838,
           "elemental_expression": 2838,
-          "shroud": 64,
           "shroud_clear": 6,
           "blade_of_night_clear": 12,
           "elemental_expression_clear": 12
@@ -13360,23 +13360,23 @@
         "mana_spend_by_skill": {
           "whispers": 1650.0,
           "eclipse": 1650.0,
+          "shroud": 7552.0,
           "shadow_assault": 124872.0,
           "elemental_expression": 31738.5,
-          "shroud": 7552.0,
           "shroud_clear": 708.0,
           "blade_of_night_clear": 744.0,
           "elemental_expression_clear": 141.7
         }
       },
       "conditional_uptimes": {
-        "biting_frost_uptime": 0.0362,
+        "biting_frost_uptime": 0.0241,
         "chakra_as_uptime": 1.0,
         "chakra_as_uptime_ecl": 1.0,
         "chakra_as_uptime_norm": 1.0,
         "crashing_wave_uptime": 1.0,
         "vile_wounds_uptime": 1.0,
-        "echoing_frost_uptime": 0.5987,
-        "echoing_thunder_uptime": 0.9848,
+        "echoing_frost_uptime": 0.6183,
+        "echoing_thunder_uptime": 0.9864,
         "echoing_flames_uptime": 1.0,
         "killer_instinct_uptime": 0.785,
         "killer_instinct_low_life_uptime": 0.0107,
@@ -13406,6 +13406,7 @@
         "Flow State",
         "Harness the Elements",
         "Honed Blade",
+        "Killer Instinct",
         "Mindful Awareness",
         "Oath of the Brotherhood",
         "Perandus Heirloom",
@@ -13489,7 +13490,6 @@
         "36479",
         "36778",
         "36931",
-        "37250",
         "37691",
         "38296",
         "38541",
@@ -13524,6 +13524,7 @@
         "55829",
         "56045",
         "56366",
+        "56453",
         "56493",
         "56761",
         "56838",
@@ -13540,21 +13541,33 @@
       "disconnected_nodes": [],
       "jewel_eval": {
         "tier": "late",
-        "total_price_div": 4.61,
+        "total_price_div": 4.69,
         "per_jewel_prices": [
-          0.5,
-          1.37,
-          1.37,
-          1.37
+          0.4,
+          1.43,
+          1.43,
+          1.43
         ],
         "jewels": [
           {
-            "family": "megalomaniac",
+            "family": "standard_rare",
             "socket_nid": "25809",
-            "notables": [
-              "Blazing Arms",
-              "Unexpected Finesse"
+            "base_type": "Sapphire",
+            "mods": [
+              {
+                "stat_key": "inc_crit_dmg",
+                "value": 16.0,
+                "affix_type": "suffix",
+                "roll_quality": 0.6666666666666666
+              },
+              {
+                "stat_key": "inc_dagger",
+                "value": 11.0,
+                "affix_type": "prefix",
+                "roll_quality": 0.6666666666666666
+              }
             ],
+            "has_liquid_contempt_fracture": false,
             "corrupt_implicit": null
           },
           {
@@ -13563,21 +13576,21 @@
             "base_type": "Sapphire",
             "mods": [
               {
-                "stat_key": "inc_es",
+                "stat_key": "inc_crit_dmg",
                 "value": 16.0,
+                "affix_type": "suffix",
+                "roll_quality": 0.6666666666666666
+              },
+              {
+                "stat_key": "inc_dagger",
+                "value": 11.0,
                 "affix_type": "prefix",
                 "roll_quality": 0.6666666666666666
               },
               {
-                "stat_key": "inc_ele",
-                "value": 10.0,
-                "affix_type": "prefix",
-                "roll_quality": 0.5
-              },
-              {
-                "stat_key": "inc_crit_dmg",
+                "stat_key": "inc_es",
                 "value": 16.0,
-                "affix_type": "suffix",
+                "affix_type": "prefix",
                 "roll_quality": 0.6666666666666666
               }
             ],
@@ -13590,21 +13603,21 @@
             "base_type": "Sapphire",
             "mods": [
               {
-                "stat_key": "inc_es",
+                "stat_key": "inc_crit_dmg",
                 "value": 16.0,
+                "affix_type": "suffix",
+                "roll_quality": 0.6666666666666666
+              },
+              {
+                "stat_key": "inc_dagger",
+                "value": 11.0,
                 "affix_type": "prefix",
                 "roll_quality": 0.6666666666666666
               },
               {
-                "stat_key": "inc_ele",
-                "value": 10.0,
-                "affix_type": "prefix",
-                "roll_quality": 0.5
-              },
-              {
-                "stat_key": "inc_crit_dmg",
+                "stat_key": "inc_es",
                 "value": 16.0,
-                "affix_type": "suffix",
+                "affix_type": "prefix",
                 "roll_quality": 0.6666666666666666
               }
             ],
@@ -13617,21 +13630,21 @@
             "base_type": "Sapphire",
             "mods": [
               {
-                "stat_key": "inc_es",
+                "stat_key": "inc_crit_dmg",
                 "value": 16.0,
+                "affix_type": "suffix",
+                "roll_quality": 0.6666666666666666
+              },
+              {
+                "stat_key": "inc_dagger",
+                "value": 11.0,
                 "affix_type": "prefix",
                 "roll_quality": 0.6666666666666666
               },
               {
-                "stat_key": "inc_ele",
-                "value": 10.0,
-                "affix_type": "prefix",
-                "roll_quality": 0.5
-              },
-              {
-                "stat_key": "inc_crit_dmg",
+                "stat_key": "inc_es",
                 "value": 16.0,
-                "affix_type": "suffix",
+                "affix_type": "prefix",
                 "roll_quality": 0.6666666666666666
               }
             ],
@@ -13640,10 +13653,7 @@
           }
         ],
         "active_keystones": [],
-        "megalomaniac_granted": [
-          "Blazing Arms",
-          "Unexpected Finesse"
-        ],
+        "megalomaniac_granted": [],
         "megalomaniac_duplicates": [],
         "time_lost": [],
         "against_the_darkness": []
@@ -13720,7 +13730,6 @@
         "36479",
         "36778",
         "36931",
-        "37250",
         "37691",
         "38296",
         "38541",
@@ -13755,6 +13764,7 @@
         "55829",
         "56045",
         "56366",
+        "56453",
         "56493",
         "56761",
         "56838",
@@ -13770,12 +13780,24 @@
       ],
       "jewel_loadout": [
         {
-          "family": "megalomaniac",
+          "family": "standard_rare",
           "socket_nid": "25809",
-          "notables": [
-            "Blazing Arms",
-            "Unexpected Finesse"
+          "base_type": "Sapphire",
+          "mods": [
+            {
+              "stat_key": "inc_crit_dmg",
+              "value": 16.0,
+              "affix_type": "suffix",
+              "roll_quality": 0.6666666666666666
+            },
+            {
+              "stat_key": "inc_dagger",
+              "value": 11.0,
+              "affix_type": "prefix",
+              "roll_quality": 0.6666666666666666
+            }
           ],
+          "has_liquid_contempt_fracture": false,
           "corrupt_implicit": null
         },
         {
@@ -13784,21 +13806,21 @@
           "base_type": "Sapphire",
           "mods": [
             {
-              "stat_key": "inc_es",
+              "stat_key": "inc_crit_dmg",
               "value": 16.0,
+              "affix_type": "suffix",
+              "roll_quality": 0.6666666666666666
+            },
+            {
+              "stat_key": "inc_dagger",
+              "value": 11.0,
               "affix_type": "prefix",
               "roll_quality": 0.6666666666666666
             },
             {
-              "stat_key": "inc_ele",
-              "value": 10.0,
-              "affix_type": "prefix",
-              "roll_quality": 0.5
-            },
-            {
-              "stat_key": "inc_crit_dmg",
+              "stat_key": "inc_es",
               "value": 16.0,
-              "affix_type": "suffix",
+              "affix_type": "prefix",
               "roll_quality": 0.6666666666666666
             }
           ],
@@ -13811,21 +13833,21 @@
           "base_type": "Sapphire",
           "mods": [
             {
-              "stat_key": "inc_es",
+              "stat_key": "inc_crit_dmg",
               "value": 16.0,
+              "affix_type": "suffix",
+              "roll_quality": 0.6666666666666666
+            },
+            {
+              "stat_key": "inc_dagger",
+              "value": 11.0,
               "affix_type": "prefix",
               "roll_quality": 0.6666666666666666
             },
             {
-              "stat_key": "inc_ele",
-              "value": 10.0,
-              "affix_type": "prefix",
-              "roll_quality": 0.5
-            },
-            {
-              "stat_key": "inc_crit_dmg",
+              "stat_key": "inc_es",
               "value": 16.0,
-              "affix_type": "suffix",
+              "affix_type": "prefix",
               "roll_quality": 0.6666666666666666
             }
           ],
@@ -13838,21 +13860,21 @@
           "base_type": "Sapphire",
           "mods": [
             {
-              "stat_key": "inc_es",
+              "stat_key": "inc_crit_dmg",
               "value": 16.0,
+              "affix_type": "suffix",
+              "roll_quality": 0.6666666666666666
+            },
+            {
+              "stat_key": "inc_dagger",
+              "value": 11.0,
               "affix_type": "prefix",
               "roll_quality": 0.6666666666666666
             },
             {
-              "stat_key": "inc_ele",
-              "value": 10.0,
-              "affix_type": "prefix",
-              "roll_quality": 0.5
-            },
-            {
-              "stat_key": "inc_crit_dmg",
+              "stat_key": "inc_es",
               "value": 16.0,
-              "affix_type": "suffix",
+              "affix_type": "prefix",
               "roll_quality": 0.6666666666666666
             }
           ],
@@ -13875,7 +13897,7 @@
       "use_cloak": null,
       "ee_support_profile": "ee_focus_cc2_eff_5link",
       "ee_quality": 0,
-      "jewel_cost_div": 4.61,
+      "jewel_cost_div": 4.69,
       "jewel_budget_tier": "late",
       "sa_supports_override": [
         "Efficiency II",
@@ -13884,7 +13906,7 @@
         "Elemental Armament II",
         "Overabundance II"
       ],
-      "jewel_eval_score": 524.7967,
+      "jewel_eval_score": 527.8365,
       "travel_map": {
         "2408": "int",
         "11604": "dex",
@@ -13923,13 +13945,13 @@
       ],
       "clear_shatters": 0,
       "clear_non_rare_shatters": 0,
-      "clear_ash_explosions": 24,
+      "clear_ash_explosions": 16,
       "clear_thunder_bolts": 0.0,
       "clear_avg_swings_per_pack": 2.6,
       "clear_damaging_ice_explosions": 0,
       "clear_2x_damaging_ice_explosions": 0,
-      "clear_ash_overkills": 72,
-      "clear_2x_damaging_ash_explosions": 16,
+      "clear_ash_overkills": 56,
+      "clear_2x_damaging_ash_explosions": 32,
       "clear_freeze_margin_packs": 0,
       "clear_2x_sustained": false,
       "clear_packs_with_herald_damage": 8,
@@ -13942,17 +13964,87 @@
         "packs_cleared": 4,
         "packs_cleared_frac": 0.5,
         "mana_sustained": true,
-        "white_killed_frac": 0.857,
+        "white_killed_frac": 0.7855,
         "magic_killed_frac": 1.0
       },
       "clear_2x_thunder_bolts": 0.0,
       "clear_blood_explosions": 0,
       "clear_2x_damaging_blood_explosions": 0,
       "ring_polcirkeln": false,
-      "oh_weapon_base": "Hexed Blade"
+      "oh_weapon_base": "Hexed Blade",
+      "ascendancy": "invoker",
+      "belt_cowards_legacy": false,
+      "fists_preset": null,
+      "use_jagged_edge": false,
+      "use_rune_of_renown": null,
+      "use_despair": false,
+      "lucid_flame": "purple",
+      "threads_of_chaos": "none",
+      "archon_quality": 20,
+      "flashiness_sources": [
+        "herald_ash",
+        "elemental_expression"
+      ],
+      "monk_open_diag": {
+        "ascendancy": "invoker",
+        "recent_mana_flask": true,
+        "flask_as_8s": 0.0,
+        "flask_ele_atk_8s": 0.0,
+        "flask_mom_8s": 0.0,
+        "belt_cowards_legacy": false,
+        "player_low_life": false,
+        "despair_self_res_pen": 0.0,
+        "low_life_dr_pct": 0.0,
+        "jagged_edge_shards": 0,
+        "purple_flame_stacks": 0.0,
+        "purple_extra_chaos_pct": 0.0,
+        "pickup_frac": 0.0,
+        "wither_stacks": 0.0,
+        "wither_chaos_taken_mult": 1.0,
+        "withering_disintegration": false,
+        "dot_dps": null,
+        "has_dominion": false,
+        "archon_quality": 20,
+        "archon_uptime": 0.0,
+        "archon_more_pc_pct": 0.0,
+        "chayula_tornado_dps": 0.0,
+        "dominion_tornado_scaled_dps": 0.0,
+        "void_illusion_dps": 0.0,
+        "herald_of_chayula_active": false,
+        "clear_chayula_explosions": 0,
+        "clear_damaging_chayula_explosions": 0,
+        "clear_chayula_decay_consumed": 0.0,
+        "despair_enemy_res_pen_pct": 0.0,
+        "despair_paid_casts": 0,
+        "despair_failed_casts": 0,
+        "despair_mana_spent": 0.0,
+        "despair_max_enemy_lv": 0,
+        "despair_blocked_by_level_cap": false,
+        "despair_uptime": 0.0,
+        "attrition_cull_s": null,
+        "hot_bolts_per_kill": 5.0,
+        "r_hoi_m": 2.6153,
+        "fists_preset": null,
+        "fists_all_skill_qual": 0,
+        "onslaught_uptime": 0.0,
+        "runic_meridians_sockets": 0,
+        "hollow_focus_dps": 0.0,
+        "hollow_resonance_dps": 0.0,
+        "hollow_resonance_rate_s": 0.0,
+        "mountain_uptime": 0.0,
+        "extra_asc_boss_dps": 0.0,
+        "martial_adept": false,
+        "martial_master": false
+      },
+      "herald_of_chayula_active": false,
+      "clear_chayula_explosions": 0,
+      "clear_damaging_chayula_explosions": 0,
+      "clear_2x_damaging_chayula_explosions": 0,
+      "clear_packs_with_chayula_damage": 0,
+      "clear_2x_packs_with_chayula_damage": 0
     },
     "chase": {
-      "score": 648.1858,
+      "score": 654.4719,
       "variant": "v8_ele_honed",
       "label": "Invoker 1.0 Physical (Thunder + Sunder + EE + Grace | Amber Amulet)",
       "tier": "chase",
@@ -13981,7 +14073,7 @@
       "use_solar_amulet": false,
       "amulet_mode": "amber",
       "amulet_anoint": "Celestial Concoction",
-      "weapon_base": "Crescent Dagger",
+      "weapon_base": "Hexed Blade",
       "weapon_style": "phys",
       "gear_suffix_profile": "int_body",
       "rune_profile": "sirrius",
@@ -14119,8 +14211,8 @@
         "falcon_as_pct": 0.0,
         "hit_pct": 100.0,
         "inev_crit": false,
-        "crit_base_pct": 71.6,
-        "crit_10cw_amb_pct": 71.6,
+        "crit_base_pct": 77.6,
+        "crit_10cw_amb_pct": 77.6,
         "cw_stacks": 0,
         "cm_boss_amb_pct": 556.0,
         "max_dark": 30,
@@ -14133,8 +14225,8 @@
         "whisp_extra_chaos_pct": 61.0,
         "whisp_emp_per_cast": 2,
         "whisp_ss_casts": 29,
-        "whisp_ss_emp_attacks": 77.33333333333326,
-        "whisp_ss_emp_ee_triggers": 26.66262291000002,
+        "whisp_ss_emp_attacks": 77.33333333333331,
+        "whisp_ss_emp_ee_triggers": 27.542972548783986,
         "ecl_dur_s": 5.46,
         "ecl_uptime_pct": 17.9,
         "recharge_s": 30.0,
@@ -14154,46 +14246,46 @@
           "Supercritical",
           "Efficiency II"
         ],
-        "ee_boss_dps": 233194,
-        "ee_clear_dps": 71441,
+        "ee_boss_dps": 254242,
+        "ee_clear_dps": 78156,
         "freeze_buildup_inc": 140.0,
         "freeze_dur_inc": 0.0,
         "chill_dur_inc": 20.0,
         "shock_chance_inc": 0.0,
         "chill_mag_inc": 20.0,
-        "freezes_ss": 127,
-        "ecl_burst_dps": 10959323,
-        "opener_ecl_burst_dps": 11610204,
-        "nonecl_boss_dps": 6769503,
-        "sustained_boss_dps": 7518766,
-        "player_boss_dps": 1534122,
-        "shade_echo_boss_dps": 5751450,
-        "player_share_pct": 20.4,
-        "shade_echo_share_pct": 76.49,
-        "ee_share_pct": 3.1,
+        "freezes_ss": 131,
+        "ecl_burst_dps": 11678117,
+        "opener_ecl_burst_dps": 12358900,
+        "nonecl_boss_dps": 7214910,
+        "sustained_boss_dps": 8013063,
+        "player_boss_dps": 1633824,
+        "shade_echo_boss_dps": 6124996,
+        "player_share_pct": 20.39,
+        "shade_echo_share_pct": 76.44,
+        "ee_share_pct": 3.17,
         "clear_uncond_dps": 1068937,
         "ttk_arbiter_5m": 2.15,
-        "ttk_uber_22m": 3.55,
-        "ttk_uber_22m_empty_start": 4.71,
+        "ttk_uber_22m": 3.31,
+        "ttk_uber_22m_empty_start": 4.01,
         "move_speed_pct": 80.4,
         "inc_aoe_pct": 45.0,
         "sa_aoe_inc_pct": -50.0
       },
       "bossing": {
-        "boss_score": 433.3199,
-        "sustained_dps": 7518766,
-        "player_dps": 1534122,
-        "shade_echo_dps": 5751450,
-        "ee_boss_dps": 233194,
-        "player_share_pct": 20.4,
-        "shade_echo_share_pct": 76.49,
-        "ee_share_pct": 3.1,
-        "ecl_burst_dps": 10959323,
-        "player_ecl_dps": 2658230,
-        "shade_echo_ecl_dps": 8072419,
-        "nonecl_dps": 6769503,
-        "player_nonecl_dps": 1289320,
-        "shade_echo_nonecl_dps": 5246003,
+        "boss_score": 439.6061,
+        "sustained_dps": 8013063,
+        "player_dps": 1633824,
+        "shade_echo_dps": 6124996,
+        "ee_boss_dps": 254242,
+        "player_share_pct": 20.39,
+        "shade_echo_share_pct": 76.44,
+        "ee_share_pct": 3.17,
+        "ecl_burst_dps": 11678117,
+        "player_ecl_dps": 2831392,
+        "shade_echo_ecl_dps": 8598348,
+        "nonecl_dps": 7214910,
+        "player_nonecl_dps": 1373026,
+        "shade_echo_nonecl_dps": 5586365,
         "ss_player_swings": 3654,
         "ss_final_strikes": 1726,
         "ss_shade_dash_echoes": 7312,
@@ -14201,7 +14293,7 @@
         "avg_active_shades": 4.65,
         "avg_shades_per_final_strike": 4.24,
         "ttk_arbiter_5m": 2.15,
-        "ttk_uber_22m": 3.55,
+        "ttk_uber_22m": 3.31,
         "eclipse_uptime_pct": 17.9,
         "unbound_uptime_pct": 0.0
       },
@@ -14221,24 +14313,24 @@
         "clear_dps": 1068937,
         "clear_standard_dps": 1068937,
         "clear_spread_dps": 1068937,
-        "clear_primary_dps": 652455,
+        "clear_primary_dps": 662743,
         "clear_shade_dps": 0,
-        "clear_grasp_dps": 341051,
-        "clear_herald_dps": 3990,
-        "ee_clear_dps": 71441,
-        "ee_clear_hit": 57496,
+        "clear_grasp_dps": 328038,
+        "clear_herald_dps": 0,
+        "ee_clear_dps": 78156,
+        "ee_clear_hit": 60890,
         "ee_clear_radius_m": 2.1,
-        "raw_uncapped_clear_dps": 1519711,
-        "raw_uncapped_clear_primary_dps": 1114316,
+        "raw_uncapped_clear_dps": 1555057,
+        "raw_uncapped_clear_primary_dps": 1181187,
         "raw_uncapped_clear_shade_dps": 0,
-        "raw_uncapped_clear_grasp_dps": 333954,
-        "raw_uncapped_ee_clear_dps": 71441,
-        "clear_ambush_dmg": 126849,
-        "clear_expected_ambush_dmg": 126849,
-        "clear_grasp_hit": 41184,
+        "raw_uncapped_clear_grasp_dps": 295714,
+        "raw_uncapped_ee_clear_dps": 78156,
+        "clear_ambush_dmg": 134462,
+        "clear_expected_ambush_dmg": 134462,
+        "clear_grasp_hit": 43762,
         "clear_grasp_trigger_prob": 1.0,
         "clear_earned_grasp_explosions_per_pack": 10.0,
-        "clear_grasp_overlap_hits_per_pack": 6.0,
+        "clear_grasp_overlap_hits_per_pack": 5.0,
         "clear_remnant_collection_prob": 1.0,
         "clear_shade_echoes_fired": 0,
         "clear_shade_echoes_skipped_dead": 0,
@@ -14272,18 +14364,18 @@
           "spread": {
             "freezes_before_kill": 12,
             "freezes_on_kill": 12,
-            "non_herald_shatters": 20,
+            "non_herald_shatters": 24,
             "packs_with_non_rare_shatter": 4,
             "white_shatters": 12,
             "magic_shatters": 8,
-            "rare_shatters": 0,
-            "damaging_ice_explosions": 4,
-            "ice_hits": 4,
+            "rare_shatters": 4,
+            "damaging_ice_explosions": 0,
+            "ice_hits": 0,
             "ash_overkills": 0,
             "damaging_ash_explosions": 0,
             "ash_explosions": 0,
             "ash_hits": 0,
-            "packs_with_herald_damage": 4,
+            "packs_with_herald_damage": 0,
             "thunder_bolts": 0.0,
             "blood_explosions": 0,
             "damaging_blood_explosions": 0,
@@ -14293,14 +14385,14 @@
         "clear_pack_actual_time_s": 0.74,
         "clear_packs_cleared_frac": 1.0,
         "clear_surviving_hp_frac": 0.0,
-        "clear_mana_spend_s": 297.7,
+        "clear_mana_spend_s": 298.6,
         "clear_darkness_remnants_per_pack": 2.0,
-        "clear_oneshot_white_prob": 0.919,
-        "clear_oneshot_magic_prob": 0.919,
+        "clear_oneshot_white_prob": 0.95,
+        "clear_oneshot_magic_prob": 0.95,
         "clear_pack_kill_white_prob": 1.0,
         "clear_pack_kill_magic_prob": 1.0,
         "clear_oneshot_lv82_magic": true,
-        "clear_lv82_magic_kill_ratio": 1.54,
+        "clear_lv82_magic_kill_ratio": 1.63,
         "clear_rare_pack_dps": 1068937,
         "clear_mapping_pack_score": 270.29,
         "pack_geometry_sensitivity": {
@@ -14311,7 +14403,7 @@
             "packs_cleared_frac": 1.0,
             "avg_swings_per_pack": 1.0,
             "earned_grasp_explosions_per_pack": 10.0,
-            "grasp_overlap_hits_per_pack": 6.0
+            "grasp_overlap_hits_per_pack": 5.0
           },
           "standard": {
             "coord_scale": 1.0,
@@ -14320,7 +14412,7 @@
             "packs_cleared_frac": 1.0,
             "avg_swings_per_pack": 1.0,
             "earned_grasp_explosions_per_pack": 10.0,
-            "grasp_overlap_hits_per_pack": 6.0
+            "grasp_overlap_hits_per_pack": 5.0
           },
           "spread": {
             "coord_scale": 1.45,
@@ -14365,7 +14457,7 @@
             "measured_dash_m": 0.0,
             "mixed_clear_dps": 1068937,
             "mixed_pack_ttk_s": 0.74,
-            "ambush_dmg_sample": 126849,
+            "ambush_dmg_sample": 134462,
             "momentum_procs_4packs_std": 0,
             "sustain_ok": true
           },
@@ -14374,7 +14466,7 @@
             "measured_dash_m": 2.2,
             "mixed_clear_dps": 1068937,
             "mixed_pack_ttk_s": 0.74,
-            "ambush_dmg_sample": 126849,
+            "ambush_dmg_sample": 134462,
             "momentum_procs_4packs_std": 0,
             "sustain_ok": true
           }
@@ -14416,7 +14508,7 @@
           "Cold Mastery"
         ],
         "herald_radius_m": 2.408,
-        "herald_ice_hit": 64766.2,
+        "herald_ice_hit": 68652.9,
         "herald_thunder_hit": 0.0,
         "herald_ash_ignite_base_fraction": 0.0,
         "herald_self_chain_credited": false,
@@ -14477,8 +14569,8 @@
         "oom_events": 0,
         "boss_oom_events": 0,
         "clear_oom_events": 0,
-        "mana_cost_ecl": 242.6,
-        "mana_cost_norm": 248.2,
+        "mana_cost_ecl": 243.2,
+        "mana_cost_norm": 249.2,
         "rec_ecl": 327.3,
         "rec_norm": 327.3,
         "min_mana_pct": 89.6,
@@ -14501,22 +14593,22 @@
           "whispers": 1760.0,
           "eclipse": 1504.0,
           "shadow_assault": 189312.0,
-          "elemental_expression": 39023.3,
+          "elemental_expression": 39925.9,
           "shroud": 12987.0,
           "shroud_clear": 702.0,
           "blade_of_night_clear": 504.0,
-          "elemental_expression_clear": 115.8
+          "elemental_expression_clear": 119.7
         }
       },
       "conditional_uptimes": {
-        "biting_frost_uptime": 0.0,
+        "biting_frost_uptime": 0.0526,
         "chakra_as_uptime": 1.0,
         "chakra_as_uptime_ecl": 1.0,
         "chakra_as_uptime_norm": 1.0,
         "crashing_wave_uptime": 1.0,
         "vile_wounds_uptime": 1.0,
         "echoing_frost_uptime": 1.0,
-        "echoing_thunder_uptime": 0.9884,
+        "echoing_thunder_uptime": 0.9915,
         "echoing_flames_uptime": 1.0,
         "killer_instinct_uptime": 0.789,
         "killer_instinct_low_life_uptime": 0.0105,
@@ -15038,7 +15130,7 @@
           "corrupt_implicit": null
         }
       ],
-      "jewel_eval_score": 648.1858,
+      "jewel_eval_score": 654.4719,
       "ascendancy_key": "asc_ee_grace_sunder_thunder",
       "asc_overrides": {
         "use_blizzard": false,
@@ -15099,18 +15191,18 @@
         "Embitter",
         "Freeze"
       ],
-      "clear_shatters": 60,
+      "clear_shatters": 64,
       "clear_non_rare_shatters": 56,
       "clear_ash_explosions": 0,
       "clear_thunder_bolts": 0.0,
       "clear_avg_swings_per_pack": 1.0,
-      "clear_damaging_ice_explosions": 4,
+      "clear_damaging_ice_explosions": 0,
       "clear_2x_damaging_ice_explosions": 40,
       "clear_ash_overkills": 0,
       "clear_2x_damaging_ash_explosions": 0,
       "clear_freeze_margin_packs": 8,
       "clear_2x_sustained": true,
-      "clear_packs_with_herald_damage": 4,
+      "clear_packs_with_herald_damage": 0,
       "clear_2x_packs_with_herald_damage": 8,
       "freeze_profile": {
         "ambush": {
@@ -15122,50 +15214,50 @@
           "required_cold_share_without_overkill": 0.671197,
           "buildup_at_lethal_damage": 1.4898746755028387,
           "cold_per_hand": {
-            "noncrit_min": 4422.88,
-            "noncrit_mean": 6205.98,
-            "noncrit_max": 7989.08,
-            "crit_min": 32788.31,
-            "crit_mean": 46007.02,
-            "crit_max": 59225.73
+            "noncrit_min": 4418.29,
+            "noncrit_mean": 6156.56,
+            "noncrit_max": 7894.83,
+            "crit_min": 32754.23,
+            "crit_mean": 45640.62,
+            "crit_max": 58527.02
           },
           "buildup_per_hand_at_double_threshold": {
-            "noncrit_min": 0.099975,
-            "noncrit_mean": 0.14028,
-            "noncrit_max": 0.180585,
-            "crit_min": 0.741147,
-            "crit_mean": 1.039943,
-            "crit_max": 1.338738
+            "noncrit_min": 0.099871,
+            "noncrit_mean": 0.139163,
+            "noncrit_max": 0.178455,
+            "crit_min": 0.740376,
+            "crit_mean": 1.031661,
+            "crit_max": 1.322945
           },
-          "critical_hit_chance_per_hand": 0.7161000000000001,
+          "critical_hit_chance_per_hand": 0.7758520000000001,
           "no_cold_conflux": true,
           "polcirkeln": false,
           "min_measured_multiplier": 1.4737149449147386,
-          "weak_crit_buildup_at_double_threshold": 1.0922392237510328
+          "weak_crit_buildup_at_double_threshold": 1.0911039559453595
         },
         "normal": {
           "normal_hp": 32956.0,
           "normal_poise": 236905.0,
-          "cold_share": 0.69705,
+          "cold_share": 0.704908,
           "buildup_multiplier": 3.6,
           "cold_required": 31336.64,
           "required_cold_share_without_overkill": 0.950863,
-          "buildup_at_lethal_damage": 0.7330709891553697,
+          "buildup_at_lethal_damage": 0.7413353612576539,
           "cold_per_hand": {
-            "noncrit_min": 4190.78,
-            "noncrit_mean": 5768.77,
-            "noncrit_max": 7346.75,
-            "crit_min": 31067.66,
-            "crit_mean": 42765.79,
-            "crit_max": 54463.92
+            "noncrit_min": 4222.81,
+            "noncrit_mean": 5790.18,
+            "noncrit_max": 7357.55,
+            "crit_min": 31305.07,
+            "crit_mean": 42924.53,
+            "crit_max": 54543.98
           },
           "buildup_per_hand_at_double_threshold": {
-            "noncrit_min": 0.066867,
-            "noncrit_mean": 0.092045,
-            "noncrit_max": 0.117223,
-            "crit_min": 0.495708,
-            "crit_mean": 0.682361,
-            "crit_max": 0.869013
+            "noncrit_min": 0.067378,
+            "noncrit_mean": 0.092387,
+            "noncrit_max": 0.117395,
+            "crit_min": 0.499496,
+            "crit_mean": 0.684894,
+            "crit_max": 0.870291
           }
         }
       },
@@ -15174,8 +15266,8 @@
           "white_shatters": 40,
           "magic_shatters": 16,
           "packs_with_non_rare_shatter": 8,
-          "packs_with_herald_damage": 4,
-          "damaging_ice_explosions": 4,
+          "packs_with_herald_damage": 0,
+          "damaging_ice_explosions": 0,
           "sustained": true,
           "mana_sustained": true
         },
@@ -15208,10 +15300,10 @@
         },
         "hp4_threshold4": {
           "white_shatters": 40,
-          "magic_shatters": 16,
+          "magic_shatters": 8,
           "packs_with_non_rare_shatter": 8,
           "packs_with_herald_damage": 8,
-          "damaging_ice_explosions": 56,
+          "damaging_ice_explosions": 48,
           "sustained": false,
           "mana_sustained": false
         }
@@ -15221,7 +15313,77 @@
       "clear_blood_explosions": 0,
       "clear_2x_damaging_blood_explosions": 0,
       "ring_polcirkeln": false,
-      "oh_weapon_base": "Crescent Dagger"
+      "oh_weapon_base": "Crescent Dagger",
+      "ascendancy": "invoker",
+      "belt_cowards_legacy": false,
+      "fists_preset": null,
+      "use_jagged_edge": false,
+      "use_rune_of_renown": null,
+      "use_despair": false,
+      "lucid_flame": "purple",
+      "threads_of_chaos": "none",
+      "archon_quality": 20,
+      "flashiness_sources": [
+        "herald_ice",
+        "elemental_expression"
+      ],
+      "monk_open_diag": {
+        "ascendancy": "invoker",
+        "recent_mana_flask": true,
+        "flask_as_8s": 0.0,
+        "flask_ele_atk_8s": 0.0,
+        "flask_mom_8s": 0.0,
+        "belt_cowards_legacy": false,
+        "player_low_life": false,
+        "despair_self_res_pen": 0.0,
+        "low_life_dr_pct": 0.0,
+        "jagged_edge_shards": 0,
+        "purple_flame_stacks": 0.0,
+        "purple_extra_chaos_pct": 0.0,
+        "pickup_frac": 0.0,
+        "wither_stacks": 0.0,
+        "wither_chaos_taken_mult": 1.0,
+        "withering_disintegration": false,
+        "dot_dps": null,
+        "has_dominion": false,
+        "archon_quality": 20,
+        "archon_uptime": 0.0,
+        "archon_more_pc_pct": 0.0,
+        "chayula_tornado_dps": 0.0,
+        "dominion_tornado_scaled_dps": 0.0,
+        "void_illusion_dps": 0.0,
+        "herald_of_chayula_active": false,
+        "clear_chayula_explosions": 0,
+        "clear_damaging_chayula_explosions": 0,
+        "clear_chayula_decay_consumed": 0.0,
+        "despair_enemy_res_pen_pct": 0.0,
+        "despair_paid_casts": 0,
+        "despair_failed_casts": 0,
+        "despair_mana_spent": 0.0,
+        "despair_max_enemy_lv": 0,
+        "despair_blocked_by_level_cap": false,
+        "despair_uptime": 0.0,
+        "attrition_cull_s": null,
+        "hot_bolts_per_kill": 5.0,
+        "r_hoi_m": 2.4083,
+        "fists_preset": null,
+        "fists_all_skill_qual": 0,
+        "onslaught_uptime": 0.0,
+        "runic_meridians_sockets": 0,
+        "hollow_focus_dps": 0.0,
+        "hollow_resonance_dps": 0.0,
+        "hollow_resonance_rate_s": 0.0,
+        "mountain_uptime": 0.0,
+        "extra_asc_boss_dps": 0.0,
+        "martial_adept": false,
+        "martial_master": false
+      },
+      "herald_of_chayula_active": false,
+      "clear_chayula_explosions": 0,
+      "clear_damaging_chayula_explosions": 0,
+      "clear_2x_damaging_chayula_explosions": 0,
+      "clear_packs_with_chayula_damage": 0,
+      "clear_2x_packs_with_chayula_damage": 0
     },
     "search_evidence": {
       "act_1": {
@@ -23372,6 +23534,7 @@
           "remaining_headroom_for_unknown_div": 2.0065,
           "unknown_slot_count": 22,
           "passes_whole_build_budget_gate": true,
+          "unobtainable_jewels": [],
           "budget_gate_reason": "PROVISIONAL PASS (NOT verified whole-build): known subtotal 2.99 Div (2.29 verified + 0.70 modeled) + 1.42 Div unverified per-slot shopping ceilings across 22 unpriced slots = 4.41 Div <= 5 Div target",
           "uncertainty_notes": [
             "PROVISIONAL ONLY (not a verified whole-build market pass): 22 slots lack verified exchange/unique quotes and are bounded only by explicit unverified per-slot shopping ceilings totaling 1.42 Div."
@@ -24116,15 +24279,15 @@
         "settled_jewel_search": [
           {
             "socket": "22613",
-            "checked": 125,
-            "before": 277.0353,
-            "after": 277.0353
+            "checked": 165,
+            "before": 276.9888,
+            "after": 276.9888
           },
           {
             "socket": "32671",
-            "checked": 125,
-            "before": 277.0353,
-            "after": 277.0353
+            "checked": 165,
+            "before": 276.9888,
+            "after": 276.9888
           }
         ],
         "settled_ascendancies": {
@@ -26442,6 +26605,7 @@
           "remaining_headroom_for_unknown_div": 3.1321,
           "unknown_slot_count": 14,
           "passes_whole_build_budget_gate": true,
+          "unobtainable_jewels": [],
           "budget_gate_reason": "PROVISIONAL PASS (NOT verified whole-build): known subtotal 2.87 Div (2.17 verified + 0.70 modeled) + 2.53 Div unverified per-slot shopping ceilings across 14 unpriced slots = 5.40 Div <= 6 Div target",
           "uncertainty_notes": [
             "PROVISIONAL ONLY (not a verified whole-build market pass): 14 slots lack verified exchange/unique quotes and are bounded only by explicit unverified per-slot shopping ceilings totaling 2.53 Div."
@@ -27200,15 +27364,15 @@
         "settled_jewel_search": [
           {
             "socket": "22613",
-            "checked": 160,
-            "before": 402.9757,
-            "after": 404.0718
+            "checked": 165,
+            "before": 404.028,
+            "after": 404.028
           },
           {
             "socket": "32671",
-            "checked": 160,
-            "before": 404.0718,
-            "after": 404.0718
+            "checked": 165,
+            "before": 404.028,
+            "after": 404.028
           }
         ],
         "settled_ascendancies": {
@@ -30874,14 +31038,15 @@
           "whole_build_verification_status": "provisional_subtotal_with_unpriced_shopping_ceilings",
           "is_verified_whole_build_pass": false,
           "verified_total_div": 8.4839,
-          "modeled_total_div": 4.61,
-          "known_total_div": 13.0939,
+          "modeled_total_div": 4.69,
+          "known_total_div": 13.1739,
           "unpriced_shopping_ceiling_total_div": 11.44,
-          "provisional_whole_build_ceiling_div": 24.5339,
-          "remaining_headroom_for_unknown_div": 11.9061,
+          "provisional_whole_build_ceiling_div": 24.6139,
+          "remaining_headroom_for_unknown_div": 11.8261,
           "unknown_slot_count": 14,
           "passes_whole_build_budget_gate": true,
-          "budget_gate_reason": "PROVISIONAL PASS (NOT verified whole-build): known subtotal 13.09 Div (8.48 verified + 4.61 modeled) + 11.44 Div unverified per-slot shopping ceilings across 14 unpriced slots = 24.53 Div <= 25 Div target",
+          "unobtainable_jewels": [],
+          "budget_gate_reason": "PROVISIONAL PASS (NOT verified whole-build): known subtotal 13.17 Div (8.48 verified + 4.69 modeled) + 11.44 Div unverified per-slot shopping ceilings across 14 unpriced slots = 24.61 Div <= 25 Div target",
           "uncertainty_notes": [
             "PROVISIONAL ONLY (not a verified whole-build market pass): 14 slots lack verified exchange/unique quotes and are bounded only by explicit unverified per-slot shopping ceilings totaling 11.44 Div."
           ],
@@ -31116,8 +31281,8 @@
             {
               "category": "jewel_modeled",
               "socket_nid": "25809",
-              "family": "MegalomaniacJewel",
-              "total_div": 0.5,
+              "family": "StandardRareJewel",
+              "total_div": 0.4,
               "price_status": "modeled_jewel_engine",
               "source": "core.jewel_engine.estimate_jewel_price_div"
             },
@@ -31125,7 +31290,7 @@
               "category": "jewel_modeled",
               "socket_nid": "31683",
               "family": "StandardRareJewel",
-              "total_div": 1.37,
+              "total_div": 1.43,
               "price_status": "modeled_jewel_engine",
               "source": "core.jewel_engine.estimate_jewel_price_div"
             },
@@ -31133,7 +31298,7 @@
               "category": "jewel_modeled",
               "socket_nid": "32671",
               "family": "StandardRareJewel",
-              "total_div": 1.37,
+              "total_div": 1.43,
               "price_status": "modeled_jewel_engine",
               "source": "core.jewel_engine.estimate_jewel_price_div"
             },
@@ -31141,7 +31306,7 @@
               "category": "jewel_modeled",
               "socket_nid": "38296",
               "family": "StandardRareJewel",
-              "total_div": 1.37,
+              "total_div": 1.43,
               "price_status": "modeled_jewel_engine",
               "source": "core.jewel_engine.estimate_jewel_price_div"
             }
@@ -31626,27 +31791,27 @@
         "settled_jewel_search": [
           {
             "socket": "25809",
-            "checked": 3820,
-            "before": null,
-            "after": 537.4902
+            "checked": 165,
+            "before": 513.4669,
+            "after": 522.6197
           },
           {
             "socket": "31683",
-            "checked": 425,
-            "before": 537.4902,
-            "after": 537.4902
+            "checked": 513,
+            "before": 522.6197,
+            "after": 523.1269
           },
           {
             "socket": "32671",
-            "checked": 425,
-            "before": 537.4902,
-            "after": 537.4902
+            "checked": 513,
+            "before": 523.1269,
+            "after": 523.6047
           },
           {
             "socket": "38296",
-            "checked": 425,
-            "before": 537.4902,
-            "after": 537.4902
+            "checked": 513,
+            "before": 523.6047,
+            "after": 524.1054
           }
         ],
         "settled_ascendancies": {
@@ -35456,6 +35621,7 @@
           "remaining_headroom_for_unknown_div": null,
           "unknown_slot_count": 13,
           "passes_whole_build_budget_gate": true,
+          "unobtainable_jewels": [],
           "budget_gate_reason": "no hard whole-build cap configured for chase",
           "uncertainty_notes": [
             "Shadow Assault is Vaal-corrupted Lv21 (priced at Lv20 Uncut base; corruption premium unpriced).",
@@ -35801,7 +35967,7 @@
             {
               "category": "gear_rare",
               "slot": "Weapon2",
-              "name": "Weapon2: Rare Crescent Dagger (ilvl 82)",
+              "name": "Weapon2: Rare Hexed Blade (ilvl 82)",
               "price_status": "unknown_unpriced",
               "shopping_ceiling_div": null,
               "reason": "rare equipment not priced in exchange/unique snapshots"
@@ -36415,14 +36581,14 @@
           {
             "socket": "38296",
             "checked": 513,
-            "before": 645.487,
-            "after": 646.1178
+            "before": 654.4719,
+            "after": 654.4719
           },
           {
             "socket": "53779",
             "checked": 513,
-            "before": 646.1178,
-            "after": 646.7443
+            "before": 654.4719,
+            "after": 654.4719
           }
         ],
         "settled_ascendancies": {
@@ -46667,7 +46833,7 @@
     }
   },
   "pob_ehp_verification": {
-    "gameplay_sha256": "bcb42d466e94f2dbca4ddcd31186409bf8c230cb151da196d5fb924d4a1933fa",
+    "gameplay_sha256": "d6484ab35e0728bec183724658767901ab6b5afde120726460b87f49f72658d2",
     "pob2_version": "0.26.0",
     "ehp_unlucky_worst_of": 1,
     "enemy_profile": "Pinnacle",

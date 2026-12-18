@@ -734,6 +734,7 @@ def generate_jewel_candidates(
     geom: je.PassiveTreeGeometry | None = None,
     base_nodes: Sequence[str | int] = (),
     amulet_anoint: str | None = None,
+    market_evidence: je.JewelMarketEvidence | None = None,
 ) -> dict[str, list[je.Jewel]]:
     """Generate realistic, PoE2DB-legal, tier-compliant jewel candidates per socket across configured families.
 
@@ -772,6 +773,7 @@ def generate_jewel_candidates(
                 build_dump_stats=profile_specs.build_dump_stats,
                 meta_notables=profile_specs.meta_notables,
                 good_notables=profile_specs.good_notables,
+                market_evidence=market_evidence,
             ):
                 return
             if enforce_roll_policy and rp.validate_jewel_roll_realism(jw, t):
@@ -940,6 +942,7 @@ def optimize_jewel_loadout(
     top_k_per_socket: int | None = None,
     enforce_roll_policy: bool = True,
     allow_empty_sockets: bool = False,
+    market_evidence: je.JewelMarketEvidence | None = None,
 ) -> JewelLoadoutOptResult:
     """Deterministic combinatorial search over per-socket jewel candidates with full legality & roll-policy gating.
 
@@ -1004,6 +1007,7 @@ def optimize_jewel_loadout(
                 build_dump_stats=ps.build_dump_stats,
                 meta_notables=ps.meta_notables,
                 good_notables=ps.good_notables,
+                market_evidence=market_evidence,
             )
             return not pub_errs
         val_rep = je.validate_jewel_loadout(
@@ -1017,6 +1021,7 @@ def optimize_jewel_loadout(
             build_dump_stats=ps.build_dump_stats,
             meta_notables=ps.meta_notables,
             good_notables=ps.good_notables,
+            market_evidence=market_evidence,
         )
         return val_rep.valid and _check_anoint_and_mega_dedup(combo)
 
@@ -1490,12 +1495,18 @@ def compete_megalomaniac(
     evaluate: Callable[[list[je.MegalomaniacJewel]], Iterable[float | None]],
     price: Callable[[je.MegalomaniacJewel], float],
     max_price: float,
+    *,
+    market_evidence: je.JewelMarketEvidence | None = None,
 ) -> tuple[list[je.MegalomaniacJewel], int]:
     """Rank individual substitutions, then compete affordable combinations from that shortlist.
 
-    The initial probes may exceed the budget when the retained notables are
-    expensive. Only combinations that actually fit the budget can be returned.
+    Exact-notable-combination Megalomaniacs are unobtainable without verified market evidence
+    (``core.jewel_engine.validate_jewel_obtainability``). Only combinations with verified
+    market evidence that fit the budget can be returned; when no evidence exists, returns ``([], 0)``.
     """
+    evidence = je.VERIFIED_JEWEL_MARKET_EVIDENCE if market_evidence is None else market_evidence
+    if not evidence:
+        return [], 0
     geom = je.get_default_geometry()
     base = tuple(geom.resolve_anointable_notable_nid(n) for n in current.notables)
     names = {n: node["name"] for n, node in geom.anointable_notables.items()}
@@ -1521,6 +1532,8 @@ def compete_megalomaniac(
                 continue
             seen.add(ids)
             jewel = je.MegalomaniacJewel(tuple(names[n] for n in ids), current.socket_nid, current.corrupt_implicit)
+            if not je.is_jewel_obtainable(jewel, geom=geom, market_evidence=evidence):
+                continue
             if screen or price(jewel) <= max_price + 1e-8:
                 candidates.append(jewel)
         for jewel, score in zip(candidates, evaluate(candidates), strict=True):
