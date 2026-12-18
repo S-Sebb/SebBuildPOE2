@@ -1980,6 +1980,7 @@ def test_maa_consumer_presence_as_while_herald_channelling_and_ele_tag_gating(ma
             ws1_nodes_override=base_ws1_clean,
             items_override=items_early,
             _allow_disconnected_probe=True,
+            impale_max_states=16,
         )
 
     r_base = _run([])

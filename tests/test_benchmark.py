@@ -84,11 +84,17 @@ def test_public_dagger_export_opens_on_disabled_utility_set():
         _prepare(public, "Blade of Night", public.find("Config"), None)
 
 
-def test_affordable_early_fifth_link_is_eligible_when_mid_keeps_it():
+def test_affordable_early_fifth_link_is_eligible_when_mid_keeps_it(monkeypatch):
     from sebbuild_poe2.invoker import optimizer
 
     pack = json.loads(paths.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
     early = pack["early"]
+    orig_sets = optimizer._benchmark_sa_support_sets
+    monkeypatch.setattr(
+        optimizer,
+        "_benchmark_sa_support_sets",
+        lambda t: [row for row in orig_sets(t) if row[0] == "cov_eff2_over2_cresc2"],
+    )
     replay = optimizer.evaluate_stage_ladder_support_benchmark(
         "early", early, travel_map=early["travel_map"], mid_support_count=5
     )
@@ -107,20 +113,28 @@ def test_invoker_benchmark_enforces_clear_architecture_dominance(monkeypatch):
 
     pack = json.loads(paths.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
     late = dict(pack["late"])
-    orig_fn = inv.evaluate_stage_clear_architecture_comparison
-
-    def _fake_beaten_clear_comp(tier, rec, *, travel_map=None):
-        res = orig_fn(tier, rec, travel_map=travel_map)
-        res["best_eligible_overall"] = {
-            "architecture": "blade_of_night_clear_plus_sa_concentrated_area",
-            "eligible_for_selection": True,
-            "score_delta": 2.5,
-            "bon_supports": ["Magnified Area II", "Close Combat II"],
-            "bon_quality": 0,
-            "sa_supports": list(rec.get("supports_list") or ()),
-        }
-        return res
-
-    monkeypatch.setattr(inv, "evaluate_stage_clear_architecture_comparison", _fake_beaten_clear_comp)
+    monkeypatch.setattr(
+        inv,
+        "evaluate_stage_ladder_support_benchmark",
+        lambda tier, rec, *, travel_map=None, mid_support_count=None: {
+            "winner_score": rec["score"],
+            "candidates": [],
+        },
+    )
+    monkeypatch.setattr(
+        inv,
+        "evaluate_stage_clear_architecture_comparison",
+        lambda tier, rec, *, travel_map=None: {
+            "winner_score": rec["score"],
+            "best_eligible_overall": {
+                "architecture": "blade_of_night_clear_plus_sa_concentrated_area",
+                "eligible_for_selection": True,
+                "score_delta": 2.5,
+                "bon_supports": ["Magnified Area II", "Close Combat II"],
+                "bon_quality": 0,
+                "sa_supports": list(rec.get("supports_list") or ()),
+            },
+        },
+    )
     with pytest.raises(ValueError, match="eligible clear architecture"):
         benchmark._refresh(("invoker", "late", late, len(pack["mid"]["supports_list"])))

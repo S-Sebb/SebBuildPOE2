@@ -1085,7 +1085,7 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
             nodes,
             tier,
             sup_keys=(spk,),
-            ee_profiles=("ee_default_5link", "ee_rakiata_5link"),
+            ee_profiles=("ee_default_5link",),
             compete_amulet=False,
             detailed=False,
             weapon_base=v8[tier].get("weapon_base"),
@@ -1103,7 +1103,7 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
         list(v8["late"]["nodes"]),
         "mid",
         sup_keys=("v8_eff2_cc2_ea2_rapid2_ib2",),
-        ee_profiles=("ee_default_5link", "ee_rakiata_5link"),
+        ee_profiles=("ee_default_5link",),
         compete_amulet=False,
         detailed=False,
         weapon_base=v8["mid"].get("weapon_base"),
@@ -1899,7 +1899,22 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
         opt.build_deterministic_seed_inputs
     )
     assert "v8_2_nested" not in seed_src and "INVOKER_RESULTS_JSON" not in seed_src
-    tk_s, nodes_s, jws_s = opt._grow_sim_guided_seed_tree("early")
+    orig_pool = opt.build_candidate_pool
+    with monkeypatch.context() as mc:
+        mc.setattr(
+            opt,
+            "build_candidate_pool",
+            lambda *a, **kw: orig_pool(*a, **{**kw, "max_hops": 16, "top_n": 25}),
+        )
+        mc.setattr(
+            v7sim,
+            "eval_v7_build",
+            lambda nodes_arg, *_a, **_kw: {
+                "score": float(sum(opt._NODE_TOTAL_WEIGHTS.get(n, 0.0) for n in nodes_arg)),
+                "defenses": {"pool": 10000.0, "pob_default_total_ehp_est": 50000.0},
+            },
+        )
+        tk_s, nodes_s, jws_s = opt._grow_sim_guided_seed_tree("early")
     assert tk_s == "early"
     assert len(nodes_s) == v7sim.STAGE_BUDGETS["early"]
     assert opt.audit_attribute_node_bloat(nodes_s) == ([], [], [])

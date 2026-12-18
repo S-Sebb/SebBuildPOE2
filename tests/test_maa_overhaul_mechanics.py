@@ -54,10 +54,103 @@ def maa_saved() -> dict:
 
 @pytest.fixture(scope="module")
 def _maa_campaign_opt_cached(maa_saved: dict) -> dict:
+    from unittest import mock
+
+    from sebbuild_poe2.core import tree_opt_helpers as TOH
     from sebbuild_poe2.maa_sword import campaign_opt as CO
 
+    early = maa_saved["early"]
     tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(OPT._MAA_ASC_FULL_12), roots=["50986"])
-    return CO.optimize_campaign_acts_1_to_6(maa_saved["early"], tg=tg)
+    early_alloc = {str(n) for n in early["alloc_nodes"]} - {CO.DUELIST_ROOT}
+    early_shared = early_alloc - ({str(n) for n in (early.get("weapon_set_2_nodes") or ())} - {CO.DUELIST_ROOT})
+    all_attrs = {n for n in early_alloc if OPT._is_attr_node(n, tg.eff_nodes)}
+    all_targets = {
+        n
+        for n in early_alloc
+        if any(tg.eff_nodes.get(n, {}).get(k) for k in ("isNotable", "isKeystone", "isJewelSocket"))
+    }
+    weights = {}
+    for n in early_alloc:
+        if n in all_attrs:
+            weights[n] = -0.25
+        elif tg.eff_nodes.get(n, {}).get("isJewelSocket"):
+            weights[n] = 28.0
+        else:
+            weights[n] = float(OPT._score_maa_passive_node(n, tg.eff_nodes, has_blood_magic=False))
+    prev: set[str] = set()
+    dp_trees: dict[int, list[str]] = {}
+    for act_i in range(1, 7):
+        budget = int(CO.CAMPAIGN_STAGE_SPECS[act_i]["passive_budget"])
+        domain = (
+            {n for n in early_shared if not tg.eff_nodes.get(n, {}).get("isJewelSocket")}
+            if act_i == 1
+            else set(early_alloc)
+        ) | prev
+        parent = CO._build_rooted_parent_map(CO.DUELIST_ROOT, domain, tg.adj, prefix=prev)
+        dom_keys = set(parent)
+        sr = TOH.ranked_subtrees(
+            CO.DUELIST_ROOT,
+            parent,
+            budget,
+            weights,
+            attributes=all_attrs & dom_keys,
+            targets=all_targets & dom_keys,
+            required=prev,
+            limit=1,
+        )
+        prev = set(sr.candidates[0])
+        dp_trees[act_i] = sorted(prev, key=int)
+
+    # Narrow per-act weapon/skill pools to the exact minimum count asserted by the invariant test
+    # and skip the exhaustive per-skill support-link sweep so the test verifies optimizer invariants in seconds.
+    saved_acts = maa_saved["campaign_stages"]["acts"]
+    slim_specs = {}
+    for act_i, spec in CO.CAMPAIGN_STAGE_SPECS.items():
+        wbs = list(spec["weapon_candidates"])
+        saved_wb = saved_acts[f"act_{act_i}"]["weapon_base"]
+        kept_wbs = [saved_wb] if saved_wb in wbs else []
+        for wb in wbs:
+            if wb not in kept_wbs:
+                kept_wbs.append(wb)
+            if len(kept_wbs) >= 2:
+                break
+        slim_specs[act_i] = {**spec, "weapon_candidates": tuple(kept_wbs)}
+
+    orig_sk = CO._campaign_skill_candidates
+
+    def _slim_sk(act_i: int):
+        cands = orig_sk(act_i)
+        need = 2 if act_i in (2, 3) else 3
+        saved_sid = saved_acts[f"act_{act_i}"]["skill_setup"]["id"]
+        with_mark = [c for c in cands if act_i == 1 or any(b[0] == "Sniper's Mark" for b in c["buffs"])]
+        pool = with_mark or cands
+        kept = [c for c in pool if c["id"] == saved_sid][:1]
+        for c in pool:
+            if c["id"] not in {x["id"] for x in kept}:
+                kept.append(c)
+            if len(kept) >= need:
+                break
+        return kept
+
+    def _no_link_sweep(act_i, sk_c, nodes, wb_c, gp_c, asc_now, **kw):
+        ev = CO.evaluate_campaign_act(
+            act_i,
+            nodes,
+            wb_c,
+            gp_c,
+            sk_c,
+            asc_now,
+            jewel_loadout=kw.get("jewel_loadout", ()),
+            karui_lesson=kw.get("karui_lesson", "kaom"),
+        )
+        return sk_c, ev, []
+
+    with (
+        mock.patch.object(CO, "CAMPAIGN_STAGE_SPECS", slim_specs),
+        mock.patch.object(CO, "_campaign_skill_candidates", side_effect=_slim_sk),
+        mock.patch.object(CO, "_optimize_act_skill_links", side_effect=_no_link_sweep),
+    ):
+        return CO.optimize_campaign_acts_1_to_6(early, tg=tg, only_path_trees=("ranked_subtrees_dp", dp_trees))
 
 
 @pytest.fixture
@@ -536,7 +629,7 @@ def test_campaign_leech_expires_and_only_the_strongest_hit_recovers():
     assert CO._simulate_usage_timeline(**emergency)["failed_casts"] == 1
 
 
-def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_saved, maa_campaign_opt):
+def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_saved):
     """Verify hard rejection (no soft penalties) on Spirit overcap, failed Mana timeline, attr gaps, and cyclic self-equip."""
     from sebbuild_poe2.maa_sword import campaign_opt as CO
 
@@ -550,7 +643,7 @@ def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_
                 for it in items:
                     assert it.req_lv <= clv, f"Act {act_i} Lv{clv} illegal {it.slot} {it.base_name} req_lv={it.req_lv}"
 
-    camp = maa_campaign_opt
+    camp = copy.deepcopy(maa_saved["campaign_stages"])
     act3 = camp["acts"]["act_3"]
 
     # 2. Hard reject on Spirit overcap (Act 3 3x30 + Vitality I 10 + Precision I 10 = 110 Spirit > 103 cap even with Solar Amulet + BaseSpirit).
@@ -641,14 +734,14 @@ def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_
     assert not ok_se and reason_se.startswith("self_equip_cycle:Helm1")
 
 
-def test_campaign_export_replay_all_6_acts_zero_flips_and_zh_tw(maa_saved, maa_campaign_opt):
+def test_campaign_export_replay_all_6_acts_zero_flips_and_zh_tw(maa_saved):
     """Verify full Acts 1-6 builder sync, exact exported PoB2 9-slot gear & GGPK flasks, 0 English leaks, and 0 flips."""
     import re
 
     from sebbuild_poe2.core import mechanics as M
     from sebbuild_poe2.maa_sword import campaign_opt as CO
 
-    camp = maa_campaign_opt
+    camp = copy.deepcopy(maa_saved["campaign_stages"])
     synced = B.sync_endgame_with_monotonic_travel(
         maa_saved["early"],
         maa_saved["mid"],

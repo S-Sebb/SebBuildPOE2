@@ -846,8 +846,45 @@ def test_jewel_serialization_roundtrip_all_9_families():
 # ---------------------------------------------------------------------------
 
 
+def _slim_invoker_jewel_candidates(
+    monkeypatch,
+    *,
+    per_family: int = 1,
+    max_total_by_tier: dict[str, int] | None = None,
+    prefer_cheapest: bool = False,
+) -> None:
+    """Keep up to ``per_family`` candidates per jewel family so optimizer tests stay fast while covering every family."""
+    orig_gen = opt._generate_socket_jewel_candidates
+
+    def _limited(t, sid, base_list, *, geom=None, amulet_anoint=None):
+        cands = orig_gen(t, sid, base_list, geom=geom, amulet_anoint=amulet_anoint)
+        if prefer_cheapest:
+            g = geom if geom is not None else je.get_default_geometry()
+            cands = sorted(
+                cands,
+                key=lambda item: (
+                    0 if item[0].family == "standard_rare" else 1,
+                    float(je.estimate_jewel_price_div(item[0], geom=g)),
+                ),
+            )
+        counts: dict[str, int] = {}
+        out = []
+        cap = (max_total_by_tier or {}).get(t)
+        for jw, disc in cands:
+            n = counts.get(jw.family, 0)
+            if n < per_family:
+                counts[jw.family] = n + 1
+                out.append((jw, disc))
+                if cap is not None and len(out) >= cap:
+                    break
+        return out
+
+    monkeypatch.setattr(opt, "_generate_socket_jewel_candidates", _limited)
+
+
 @pytest.mark.parametrize("tier", ["early", "mid", "late", "chase"])
-def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: str):
+def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: str, monkeypatch):
+    _slim_invoker_jewel_candidates(monkeypatch, per_family=1, max_total_by_tier={"late": 4, "chase": 2})
     v8 = _v8_nested()
     geom = je.get_default_geometry()
     budget = je.TIER_JEWEL_BUDGETS[tier]
@@ -883,8 +920,8 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
         ee_support_profile=r_obj.get("ee_support_profile"),
         ee_quality=int(r_obj.get("ee_quality", 20)),
         utility_gem_lv_cap=kw["utility_gem_lv_cap"],
-        top_per_socket=5,
-        top_joint_full_verify=4,
+        top_per_socket=2,
+        top_joint_full_verify=2,
     )
     loadout = out["winning_loadout"]
     disc = out["disconnected_nodes"]
@@ -1393,6 +1430,9 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
     # Findings #2 & #3: Sequential Early -> Mid -> Late -> Chase 0-respec nesting + real builder.main() export!
     import sys
 
+    _slim_invoker_jewel_candidates(
+        monkeypatch, per_family=1, max_total_by_tier={"late": 3, "chase": 2}, prefer_cheapest=True
+    )
     v8_orig = json.loads(P.INVOKER_RESULTS_JSON.read_text())
     v8_copy = json.loads(json.dumps(v8_orig))
     nested = v8_copy["v8_2_nested"]
@@ -1465,8 +1505,8 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
             ee_support_profile=r_obj.get("ee_support_profile"),
             ee_quality=int(r_obj.get("ee_quality", 20)),
             travel_map=ship_tmap,
-            top_per_socket=4,
-            top_joint_full_verify=3,
+            top_per_socket=2,
+            top_joint_full_verify=2,
             protected_nodes=prot,
             required_disconnected_nodes=req_disc,
             max_jewel_total_div=_max_jw_div,

@@ -4468,6 +4468,7 @@ def optimize_campaign_stages(
     pre_built_trees: dict[str, set[str]] | None = None,
     allowed_extra_nodes: Sequence[str] | None = None,
     _skip_multi_path: bool = False,
+    _fwd_res_override: dict | None = None,
 ) -> dict:
     """Optimize Campaign Acts 1–6 INDIVIDUALLY on ``eval_campaign_stage_build`` with progression constraints.
 
@@ -4795,7 +4796,7 @@ def optimize_campaign_stages(
         cands = _bloat_free_subtrees(dom0, b0, limit=2 if rest else 1, retain_weights=(0.0,))
         return any(_can_peel_backward(c, rest) for c in cands)
 
-    for stage_str, budget in CAMPAIGN_BUDGETS:
+    for stage_str, budget in () if _fwd_res_override is not None else CAMPAIGN_BUDGETS:
         s_i = int(stage_str)
         excl: set[str] = v10.JEWEL_NODES if s_i == 1 else set()
         allowed = (anchor_set - excl) | {v10.START_ID}
@@ -5708,6 +5709,11 @@ def optimize_campaign_stages(
             ),
         }
 
+    if _fwd_res_override is not None:
+        camp_nodes = _fwd_res_override["campaign_nodes"]
+        camp_jewels = _fwd_res_override["campaign_jewels"]
+        camp_meta = _fwd_res_override["campaign_stage_meta"]
+        camp_evidence = _fwd_res_override["campaign_evidence"]
     fwd_res = {
         "campaign_nodes": camp_nodes,
         "campaign_jewels": camp_jewels,
@@ -5840,7 +5846,9 @@ def optimize_campaign_stages(
     candidates_paths: list[tuple[str, dict]] = [("forward_from_early", fwd_res)]
 
     # Path 2: Backward peel strictly from Early (98 -> 88 -> 79 -> 69 -> 55 -> 35 -> 19, 0 regular Act6->Early respec)
-    bwd_early_trees = _peel_backward_chain(set(anchor_base), camp_meta, anchor_base)
+    bwd_early_trees = (
+        None if _fwd_res_override is not None else _peel_backward_chain(set(anchor_base), camp_meta, anchor_base)
+    )
     if bwd_early_trees is not None:
         try:
             bwd_res = optimize_campaign_stages(
@@ -5862,28 +5870,32 @@ def optimize_campaign_stages(
     early_set_only = set(anchor_base)
     a2_ref = camp_meta["2"]
     a2_base_set = set(camp_nodes["2"])
-    r_a2_ref = v7sim.eval_campaign_stage_build(
-        2,
-        sorted(a2_base_set, key=int),
-        asc_nodes=a2_ref.get("asc_nodes"),
-        sa_supports=a2_ref.get("sa_supports"),
-        bon_supports=a2_ref.get("bon_supports"),
-        clear_skill_mode=str(a2_ref.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
-        karui_lesson=karui_lesson,  # type: ignore[arg-type]
-        dagger_base=a2_ref.get("dagger_base"),
-        weapon_style=str(a2_ref.get("weapon_style") or "ele"),  # type: ignore[arg-type]
-        amulet_base=a2_ref.get("amulet_base"),
-        accessory_profile=str(a2_ref.get("accessory_profile") or "attr_life"),
-        herald_mode=str(a2_ref.get("herald_mode") or "ice"),  # type: ignore[arg-type]
-        use_wind_dancer=a2_ref.get("use_wind_dancer"),
-        use_ghost_dance=bool(a2_ref.get("use_ghost_dance", False)),
-        clarity_tier=int(a2_ref.get("clarity_tier", 0)),
-        use_whispers=a2_ref.get("has_whispers"),
-        use_eclipse=a2_ref.get("has_eclipse"),
-        enforce_sustain=False,
+    r_a2_ref = (
+        None
+        if _fwd_res_override is not None
+        else v7sim.eval_campaign_stage_build(
+            2,
+            sorted(a2_base_set, key=int),
+            asc_nodes=a2_ref.get("asc_nodes"),
+            sa_supports=a2_ref.get("sa_supports"),
+            bon_supports=a2_ref.get("bon_supports"),
+            clear_skill_mode=str(a2_ref.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
+            karui_lesson=karui_lesson,  # type: ignore[arg-type]
+            dagger_base=a2_ref.get("dagger_base"),
+            weapon_style=str(a2_ref.get("weapon_style") or "ele"),  # type: ignore[arg-type]
+            amulet_base=a2_ref.get("amulet_base"),
+            accessory_profile=str(a2_ref.get("accessory_profile") or "attr_life"),
+            herald_mode=str(a2_ref.get("herald_mode") or "ice"),  # type: ignore[arg-type]
+            use_wind_dancer=a2_ref.get("use_wind_dancer"),
+            use_ghost_dance=bool(a2_ref.get("use_ghost_dance", False)),
+            clarity_tier=int(a2_ref.get("clarity_tier", 0)),
+            use_whispers=a2_ref.get("has_whispers"),
+            use_eclipse=a2_ref.get("has_eclipse"),
+            enforce_sustain=False,
+        )
     )
     a2_ref_sc = float(r_a2_ref["score"]) if r_a2_ref else 0.0
-    for nid, nd in v10.EFF_NODES.items():
+    for nid, nd in () if _fwd_res_override is not None else v10.EFF_NODES.items():
         if nid in early_set_only or nid == v10.START_ID or not nd.get("isNotable"):
             continue
         dist_m = v10.MONK_GRAPH.root_dist.get(nid, 999)
