@@ -38,12 +38,10 @@ def test_passive_trees_removed_greatsword_edge_and_normalized_ascendancy_id() ->
         nodes = raw["nodes"]
         assert "58815" not in nodes["37084"].get("out", []), filename
         assert "37084" not in nodes["58815"].get("in", []), filename
-        asc_by_name = [nid for nid, node in nodes.items() if node.get("ascendancyName")]
+        asc_by_name = [nid for nid, node in nodes.items() if "ascendancyName" in node]
         asc_by_id = [nid for nid, node in nodes.items() if node.get("ascendancyId")]
-        assert len(asc_by_name) == 678, filename
-        assert set(asc_by_name) == set(asc_by_id), filename
-        for nid in asc_by_name:
-            assert nodes[nid]["ascendancyId"] == nodes[nid]["ascendancyName"], (filename, nid)
+        assert asc_by_name == [], filename
+        assert len(asc_by_id) == 678, filename
 
     slim = json.loads((P.DATA_DIR / "reference" / "tree-1.0.0.json").read_text(encoding="utf-8"))
     assert "sprites" not in slim
@@ -80,7 +78,14 @@ def test_all_shipped_invoker_and_maa_specs_connected_on_100c_tree() -> None:
             if out_id in adj:
                 adj[nid].add(out_id)
                 adj[out_id].add(nid)
-    class_starts = [nid for nid, node in nodes.items() if node.get("classStartIndex") is not None]
+    start_by_class_id: dict[int, str] = {}
+    for nid, node in nodes.items():
+        idxs = node.get("classStartIndex")
+        if isinstance(idxs, list):
+            for idx in idxs:
+                start_by_class_id[int(idx)] = nid
+        elif idxs is not None:
+            start_by_class_id[int(idxs)] = nid
 
     xml_paths = [
         P.REPO_ROOT / "builds" / "invoker_dagger_en" / "pob2" / "invoker.xml",
@@ -92,14 +97,15 @@ def test_all_shipped_invoker_and_maa_specs_connected_on_100c_tree() -> None:
         assert len(specs) == 10, xml_path.name
         for spec in specs:
             title = spec.attrib.get("title", "")
+            class_id = int(spec.attrib["classId"])
+            start_nid = start_by_class_id[class_id]
             raw_ids = [tok for tok in spec.attrib.get("nodes", "").replace(",", " ").split() if tok]
             non_asc = {nid for nid in raw_ids if nid in nodes and not nodes[nid].get("ascendancyId")}
-            starts = [nid for nid in non_asc if nodes[nid].get("classStartIndex") is not None]
-            if not starts:
-                starts = [cs for cs in class_starts if adj[cs] & non_asc]
-            assert starts, f"{xml_path.name}: {title} has no class start"
-            seen = set(starts)
-            queue = deque(starts)
+            assert adj[start_nid] & non_asc, (
+                f"{xml_path.name}: {title} not attached to classId {class_id} start {start_nid}"
+            )
+            seen = {start_nid}
+            queue = deque([start_nid])
             while queue:
                 cur = queue.popleft()
                 for nxt in adj[cur]:

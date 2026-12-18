@@ -83,9 +83,9 @@ DEFAULT_UNPRICED_SLOT_SHOPPING_CEILINGS_DIV: dict[str, dict[str, float]] = {
         "LowLevelGem": 0.02,
     },
     "late": {
-        "Weapon1": 1.65,
-        "Offhand1": 1.65,
-        "BodyArmour1": 1.50,
+        "Weapon1": 1.80,
+        "Offhand1": 1.80,
+        "BodyArmour1": 1.60,
         "Helm1": 1.20,
         "Gloves1": 1.10,
         "Boots1": 1.10,

@@ -5538,49 +5538,49 @@
             "slot": "Weapon2",
             "name": "Greater Iron Rune",
             "price_div": 0.02758,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Weapon2",
             "name": "Greater Iron Rune",
             "price_div": 0.02758,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Helm1",
             "name": "Soul Core of Tacati",
             "price_div": 0.2639,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "BodyArmour1",
             "name": "Greater Body Rune",
             "price_div": 0.01214,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "BodyArmour1",
             "name": "Greater Body Rune",
             "price_div": 0.01214,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Gloves1",
             "name": "Greater Body Rune",
             "price_div": 0.01214,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Boots1",
             "name": "Greater Body Rune",
             "price_div": 0.01214,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "exported_gems_quality_sockets_lineage",
@@ -5669,7 +5669,7 @@
             ],
             "lineage_supports": [],
             "price_div": 1.1274,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           }
         ],
         "modeled_jewels": [
@@ -5758,10 +5758,10 @@
           "snapshot_date": "2026-12-18",
           "source_files": [
             "data/poe2db_1.0/special_variant_market_2026-12-16.json",
-            "src/sebbuild_poe2/invoker/economy_snapshot_2026_12_16.json"
+            "src/sebbuild_poe2/invoker/economy_snapshot_2026_12_18.json"
           ]
         },
-        "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-16 snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
+        "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-18 exchange and 2026-12-16 special-variant snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
       },
       "focused_refinement_elapsed_s": 580.51,
       "ladder_support_benchmark": {
@@ -21602,49 +21602,49 @@
             "slot": "Weapon2",
             "name": "Fenumus' Rune of Agony",
             "price_div": 0.0503,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Weapon2",
             "name": "Greater Iron Rune",
             "price_div": 0.02758,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Helm1",
             "name": "Soul Core of Tacati",
             "price_div": 0.2639,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "BodyArmour1",
             "name": "Greater Body Rune",
             "price_div": 0.01214,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "BodyArmour1",
             "name": "Greater Body Rune",
             "price_div": 0.01214,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Gloves1",
             "name": "Greater Body Rune",
             "price_div": 0.01214,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Boots1",
             "name": "Farrul's Rune of the Chase",
             "price_div": 0.1969,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "anoint",
@@ -21665,7 +21665,7 @@
               }
             ],
             "price_div": 0.0141,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "exported_gems_quality_sockets_lineage",
@@ -21764,7 +21764,7 @@
             ],
             "lineage_supports": [],
             "price_div": 2.0093,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           }
         ],
         "modeled_jewels": [
@@ -21845,10 +21845,10 @@
           "snapshot_date": "2026-12-18",
           "source_files": [
             "data/poe2db_1.0/special_variant_market_2026-12-16.json",
-            "src/sebbuild_poe2/invoker/economy_snapshot_2026_12_16.json"
+            "src/sebbuild_poe2/invoker/economy_snapshot_2026_12_18.json"
           ]
         },
-        "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-16 snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
+        "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-18 exchange and 2026-12-16 special-variant snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
       },
       "focused_refinement_elapsed_s": 440.14,
       "ladder_support_benchmark": {
@@ -40256,49 +40256,49 @@
             "slot": "Weapon2",
             "name": "Perfect Iron Rune",
             "price_div": 0.8871,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Weapon2",
             "name": "Perfect Iron Rune",
             "price_div": 0.8871,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Helm1",
             "name": "Greater Body Rune",
             "price_div": 0.01214,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "BodyArmour1",
             "name": "Perfect Storm Rune",
             "price_div": 0.9917,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "BodyArmour1",
             "name": "Greater Body Rune",
             "price_div": 0.01214,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Gloves1",
             "name": "Perfect Storm Rune",
             "price_div": 0.9917,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Boots1",
             "name": "Farrul's Rune of the Chase",
             "price_div": 0.1969,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "anoint",
@@ -40319,7 +40319,7 @@
               }
             ],
             "price_div": 0.0979,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "exported_gems_quality_sockets_lineage",
@@ -40428,7 +40428,7 @@
             ],
             "lineage_supports": [],
             "price_div": 7.6899,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           }
         ],
         "modeled_jewels": [
@@ -40516,10 +40516,10 @@
           "snapshot_date": "2026-12-18",
           "source_files": [
             "data/poe2db_1.0/special_variant_market_2026-12-16.json",
-            "src/sebbuild_poe2/invoker/economy_snapshot_2026_12_16.json"
+            "src/sebbuild_poe2/invoker/economy_snapshot_2026_12_18.json"
           ]
         },
-        "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-16 snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
+        "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-18 exchange and 2026-12-16 special-variant snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
       },
       "focused_refinement_elapsed_s": 1293.69,
       "ladder_support_benchmark": {
@@ -57359,49 +57359,49 @@
             "slot": "Weapon2",
             "name": "Saqawal's Rune of the Sky",
             "price_div": 0.05925,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Weapon2",
             "name": "Perfect Iron Rune",
             "price_div": 0.8871,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Helm1",
             "name": "Perfect Body Rune",
             "price_div": 1.04,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "BodyArmour1",
             "name": "Perfect Body Rune",
             "price_div": 1.04,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "BodyArmour1",
             "name": "Perfect Body Rune",
             "price_div": 1.04,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Gloves1",
             "name": "Perfect Body Rune",
             "price_div": 1.04,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "augment",
             "slot": "Boots1",
             "name": "Farrul's Rune of the Chase",
             "price_div": 0.1969,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "anoint",
@@ -57422,7 +57422,7 @@
               }
             ],
             "price_div": 0.0979,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
             "category": "exported_gems_quality_sockets_lineage",
@@ -57537,7 +57537,7 @@
               }
             ],
             "price_div": 104.8444,
-            "price_source": "verified_economy_snapshot_2026_12_16"
+            "price_source": "verified_economy_snapshot_2026_12_18"
           }
         ],
         "modeled_jewels": [
@@ -57632,10 +57632,10 @@
           "snapshot_date": "2026-12-18",
           "source_files": [
             "data/poe2db_1.0/special_variant_market_2026-12-16.json",
-            "src/sebbuild_poe2/invoker/economy_snapshot_2026_12_16.json"
+            "src/sebbuild_poe2/invoker/economy_snapshot_2026_12_18.json"
           ]
         },
-        "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-16 snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
+        "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-18 exchange and 2026-12-16 special-variant snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
       },
       "focused_refinement_elapsed_s": 1237.91,
       "ladder_support_benchmark": {

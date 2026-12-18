@@ -577,7 +577,7 @@ def test_whole_tree_zero_value_audit_and_13_fixed_notables():
     ]
     name_to_nids: dict[str, list[str]] = {}
     for nid, nd in SB.RAW_NODES.items():
-        if nd.get("isNotable") and nd.get("name"):
+        if nd.get("isNotable") and not nd.get("ascendancyName") and nd.get("name"):
             name_to_nids.setdefault(str(nd["name"]), []).append(str(nid))
     for nm in fixed_notables:
         assert nm in name_to_nids, f"Notable {nm!r} not found in tree-1.0.0.json"
