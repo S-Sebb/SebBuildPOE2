@@ -22,6 +22,7 @@ import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.core import special_variants as sv
@@ -125,6 +126,8 @@ _SPIRIT_RESERVATION_SKILLS = frozenset(
         "Attrition",
         "Cloak of Darkness",
         "Jagged Edge",
+        "Blink",
+        "Blasphemy",
     }
 )
 
@@ -432,6 +435,27 @@ def audit_stage_whole_build_budget(
                 gcp_total += (qual + 4) // 5  # PoE2 1.0: +5% quality per Gemcutter's Prism
 
         for sn in sups:
+            if sk_name == "Blasphemy" and sn in gm.BLASPHEMY_SOCKETABLE_CURSES:
+                # Socketed active curse gem inside Blasphemy: price as Uncut Skill Gem (not Support Gem) + its GCPs.
+                c_lv = int(skill_levels.get(sn, 1))
+                c_qual = int(skill_qualities.get(sn, 0))
+                if c_lv >= 18:
+                    c_uk = f"Uncut Skill Gem (Level {min(c_lv, 20)})"
+                    c_hit = prices.get(c_uk)
+                    if c_hit is not None:
+                        _add_ver("gem_host", f"{sn} (Lv{c_lv}/{c_qual}Q in Blasphemy -> {c_uk})", c_hit[0], c_hit[1])
+                    else:
+                        _add_unk("gem_host", "LowLevelGem", f"{sn} (Lv{c_lv})", "uncut gem level missing from snapshot")
+                else:
+                    _add_unk(
+                        "gem_host",
+                        "LowLevelGem",
+                        f"{sn} (Lv{c_lv} in Blasphemy)",
+                        "Lv<=17 campaign/early uncut gem not tracked in Lv18-20 exchange overview",
+                    )
+                if c_qual > 0:
+                    gcp_total += (c_qual + 4) // 5
+                continue
             if sn in lineage_prices:
                 lh = lineage_prices[sn]
                 _add_ver("gem_lineage_support", f"{sn} (on {sk_name})", lh[0], lh[1])

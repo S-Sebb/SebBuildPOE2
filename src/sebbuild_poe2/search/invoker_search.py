@@ -276,6 +276,12 @@ def _endgame_sig(tier: str, rec: Mapping[str, Any], tmap: Mapping[str, str] | No
             "use_jagged_edge": bool(kw.get("use_jagged_edge", False)),
             "use_rune_of_renown": kw.get("use_rune_of_renown"),
             "use_despair": bool(kw.get("use_despair", False)),
+            "use_blink": bool(kw.get("use_blink", False)),
+            "blink_level": kw.get("blink_level"),
+            "blink_quality": int(kw.get("blink_quality", 20)),
+            "use_blasphemy_curse": bool(kw.get("use_blasphemy_curse", False)),
+            "blasphemy_curse": kw.get("blasphemy_curse"),
+            "blasphemy_quality": int(kw.get("blasphemy_quality", 20)),
             "lucid_flame": kw.get("lucid_flame"),
             "threads_of_chaos": kw.get("threads_of_chaos"),
             "archon_quality": int(kw.get("archon_quality", 20)),
@@ -339,12 +345,7 @@ def _summarize_endgame(res: dict | None, tier: str) -> dict[str, Any] | None:
 def _rank_key(s: dict[str, Any] | None) -> tuple[int, float, float]:
     if s is None:
         return (0, -1e9, -1e9)
-    ice_bonus = (
-        inv_opt.HERALD_ICE_PREFERENCE_BONUS
-        if (s.get("her_ok") and str(s.get("herald_mode") or "").lower() == "ice")
-        else 0.0
-    )
-    return (int(s["ok"]), -float(s["def"]), float(s["score"]) + ice_bonus)
+    return (int(s["ok"]), -float(s["def"]), float(s["score"]))
 
 
 def _defense_label(nodes: set[str], rec: Mapping[str, Any]) -> str:
@@ -975,8 +976,9 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             top_overall=6,
             top_per_class=2,
             rank_fn=_rank_key,
+            try_open_options=True,
         )
-        for hm in ("ice", "ash", "thunder", "blood", "none"):
+        for hm in inv_opt._herald_modes_for_asc(rec.get("asc_nodes"), rec.get("asc_overrides")):
             tr = dict(rec, herald_mode=hm)
             sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k:
@@ -1073,11 +1075,20 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                 tr, a["key"], a["asc_overrides"], asc_nodes=a.get("asc_nodes"), ascendancy=a.get("ascendancy")
             )
             tr["asc_key"] = a["key"]
-            sr = _eval_cached(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
-            if _rank_key(sr) > cur_k:
-                rec, cur_s, cur_k = tr, sr, _rank_key(sr)
+            sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
+            if sr is not None:
+                best_a_tr, best_a_sr, best_a_k = tr, sr, _rank_key(sr)
+                for opt_patch in inv_opt._iter_monk_open_option_patches(best_a_tr, class_only=True):
+                    tr_o = dict(best_a_tr, **opt_patch)
+                    sr_o, tr_o = _eval_or_spirit_fallback(
+                        cache, stage_idx, tier, tr_o, full=False, cov=cov, archetype=tag
+                    )
+                    if _rank_key(sr_o) > best_a_k and _check_budget_ok(tier, tr_o):
+                        best_a_tr, best_a_sr, best_a_k = tr_o, sr_o, _rank_key(sr_o)
+                if best_a_k > cur_k:
+                    rec, cur_s, cur_k = best_a_tr, best_a_sr, best_a_k
 
-        for hm in ("ice", "ash", "thunder", "blood", "none"):
+        for hm in inv_opt._herald_modes_for_asc(rec.get("asc_nodes"), rec.get("asc_overrides")):
             tr = dict(rec, herald_mode=hm)
             sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=False, cov=cov, archetype=tag)
             if _rank_key(sr) > cur_k and _check_budget_ok(tier, tr):
@@ -1392,7 +1403,8 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                     b_ok = _check_budget_ok(tier, rec)
 
         # Record alternate loadout full-sim probes on top tree for honest Phase B dimension coverage
-        for alt_hm in ("ice", "ash", "thunder", "blood"):
+        _alt_hms = [h for h in inv_opt._herald_modes_for_asc(rec.get("asc_nodes")) if h != "none"]
+        for alt_hm in _alt_hms:
             if alt_hm != rec.get("herald_mode"):
                 tr = dict(rec, herald_mode=alt_hm)
                 sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=True, cov=cov, archetype=tag)

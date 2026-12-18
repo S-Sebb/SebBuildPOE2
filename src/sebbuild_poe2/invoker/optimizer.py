@@ -168,21 +168,16 @@ def apply_ascendancy_to_record(
 
 
 def _record_uses_grace(rec: Mapping[str, object]) -> bool:
-    """Return True iff ``rec`` allocates Lead me through Grace (8143) without assuming it for non-Invoker classes."""
+    """Return True iff ``rec`` allocates Lead me through Grace (8143) or explicitly sets ``use_grace=True``."""
     asc_nodes = {str(n) for n in (rec.get("asc_nodes") or ())}
     if asc_nodes:
         return "8143" in asc_nodes
     asc_ov = rec.get("asc_overrides") or {}
     if isinstance(asc_ov, Mapping) and "use_grace" in asc_ov:
         return bool(asc_ov["use_grace"])
-    asc_raw = rec.get("ascendancy")
-    if asc_raw:
-        return v7sim.normalize_monk_ascendancy(str(asc_raw)) == "invoker"
-    if isinstance(asc_ov, Mapping) and any(
-        str(k).startswith(("chayula_", "martial_")) and v for k, v in asc_ov.items()
-    ):
-        return False
-    return bool(rec.get("use_grace", True))
+    if "use_grace" in rec and rec["use_grace"] is not None:
+        return bool(rec["use_grace"])
+    return False
 
 
 def make_neutral_non_grace_loadout(rec: Mapping[str, object], *, drop_ghost_dance: bool = False) -> dict:
@@ -196,6 +191,8 @@ def make_neutral_non_grace_loadout(rec: Mapping[str, object], *, drop_ghost_danc
     out["extra_spirit_buff"] = "none"
     out["use_cloak"] = False
     out["use_her_decl"] = False
+    out["use_blink"] = False
+    out["use_blasphemy_curse"] = False
     out["clarity_tier"] = 0
     out["precision_tier"] = 0
     out["gear_suffix_profile"] = "balanced"
@@ -232,12 +229,14 @@ def prescreen_polish_ascendancies(
     top_overall: int = 6,
     top_per_class: int = 2,
     rank_fn=None,
+    try_open_options: bool = False,
 ) -> list[dict]:
     """Fast cached pre-screen of the Monk ascendancy pool before multi-axis polish.
 
     Evaluates each ascendancy once on ``base_rec`` (with bounded cached solar + neutral reduced-Spirit
     fallbacks when a non-Grace ascendancy fails Spirit/loadout fit), keeping the incumbent, top-K overall,
-    and top-M per Monk ascendancy class.
+    and top-M per Monk ascendancy class. When ``try_open_options`` is True, also checks bounded class-specific
+    open-option patches so Chayula & Martial Artist are judged on their best ascendancy-specific gear/options.
     """
     pool = list(asc_pool)
     if len(pool) <= top_overall:
@@ -256,18 +255,18 @@ def prescreen_polish_ascendancies(
         )
         tr["asc_key"] = asc_d["key"]
         tr["ee_quality"] = 0
-        rt, _ = _eval_with_non_grace_fallback(tr, asc_d, eval_fn)
+        rt, tr_eff = _eval_with_non_grace_fallback(tr, asc_d, eval_fn)
         if rt is None:
             continue
-        rk = (
-            rank_fn(rt)
-            if rank_fn is not None
-            else (
-                1 if passes_endgame_acceptance(rt, tier) else 0,
-                1 if passes_hard_acceptance(rt, tier) else 0,
-                float(rt["score"]),
-            )
-        )
+        rk = rank_fn(rt) if rank_fn is not None else _endgame_rank_key(rt, tier)
+        if try_open_options:
+            for opt_patch in _iter_monk_open_option_patches(tr_eff, class_only=True):
+                tr_o = dict(tr_eff, **opt_patch)
+                rt_o = eval_fn(tr_o)
+                if rt_o is None:
+                    continue
+                rk_o = rank_fn(rt_o) if rank_fn is not None else _endgame_rank_key(rt_o, tier)
+                rk = max(rk, rk_o)
         asc_cls = str(asc_d.get("ascendancy") or v7sim.infer_ascendancy_from_nodes(asc_d.get("asc_nodes")))
         scored.append((rk, asc_cls, asc_d["key"], asc_d))
     scored.sort(key=lambda x: (x[0], x[2]), reverse=True)
@@ -307,23 +306,50 @@ def _make_cached_polish_eval(tier: str, *, skip_diagnostics: bool = True):
     return _eval
 
 
-def _iter_monk_open_option_patches(rec: Mapping[str, object]) -> list[dict[str, object]]:
-    """Yield single-axis patches for the newly searchable Monk open-ascendancy options."""
+def _herald_modes_for_asc(
+    asc_nodes: Sequence[str] | set[str] | None = None,
+    asc_overrides: Mapping[str, object] | None = None,
+) -> tuple[str, ...]:
+    """Return legal Herald modes for an ascendancy (adding ``'chayula'`` when Herald of the Dreamer 34817 is allocated)."""
+    base = ("none", "ice", "ash", "thunder", "blood")
+    nset = {str(n) for n in (asc_nodes or ())}
+    has_dreamer = ("34817" in nset) if nset else bool((asc_overrides or {}).get("chayula_herald_of_dreamer"))
+    return (*base, "chayula") if has_dreamer else base
+
+
+def _iter_monk_open_option_patches(rec: Mapping[str, object], *, class_only: bool = False) -> list[dict[str, object]]:
+    """Yield single-axis patches for the searchable Monk open-ascendancy options.
+
+    When ``class_only`` is True, restricts to fast ascendancy-specific options (``fists_preset``,
+    ``lucid_flame``, ``threads_of_chaos``, ``archon_quality``, and ``use_despair`` for Chayula).
+    """
     asc_nodes = {str(n) for n in (rec.get("asc_nodes") or ())}
     asc_ov = rec.get("asc_overrides") or {}
+    asc_cls = (
+        v7sim.normalize_monk_ascendancy(str(rec["ascendancy"]))
+        if rec.get("ascendancy")
+        else v7sim.infer_ascendancy_from_nodes(asc_nodes, asc_ov if isinstance(asc_ov, Mapping) else None)
+    )
     has_stonefist = ("39595" in asc_nodes) if asc_nodes else bool(asc_ov.get("martial_stonefist"))
     has_lucid = ("52395" in asc_nodes) if asc_nodes else bool(asc_ov.get("chayula_lucid_dreaming"))
     has_threads = ("3781" in asc_nodes) if asc_nodes else bool(asc_ov.get("chayula_threads_of_chaos"))
+    has_archon = ("34567" in asc_nodes) if asc_nodes else bool(asc_ov.get("chayula_archon"))
     patches: list[dict[str, object]] = []
+    if not class_only:
+        for flag in (False, True):
+            if flag != bool(rec.get("belt_cowards_legacy", False)):
+                patches.append({"belt_cowards_legacy": flag})
+        for flag in (False, True):
+            if flag != bool(rec.get("use_jagged_edge", False)):
+                patches.append({"use_jagged_edge": flag})
+    cur_ren = rec.get("use_rune_of_renown")
     for flag in (False, True):
-        if flag != bool(rec.get("belt_cowards_legacy", False)):
-            patches.append({"belt_cowards_legacy": flag})
-    for flag in (False, True):
-        if flag != bool(rec.get("use_despair", False)):
-            patches.append({"use_despair": flag})
-    for flag in (False, True):
-        if flag != bool(rec.get("use_jagged_edge", False)):
-            patches.append({"use_jagged_edge": flag})
+        if cur_ren is not flag:
+            patches.append({"use_rune_of_renown": flag})
+    if not class_only or asc_cls == "acolyte_of_chayula":
+        for flag in (False, True):
+            if flag != bool(rec.get("use_despair", False)):
+                patches.append({"use_despair": flag})
     if has_stonefist:
         cur_fp = v7it.resolve_effective_fists_preset(
             rec.get("fists_preset") if isinstance(rec.get("fists_preset"), str) else None,
@@ -342,6 +368,11 @@ def _iter_monk_open_option_patches(rec: Mapping[str, object]) -> list[dict[str, 
         for tc in MONK_OPEN_THREADS_OF_CHAOS:
             if tc != cur_tc:
                 patches.append({"threads_of_chaos": tc})
+    if has_archon:
+        cur_aq = int(rec.get("archon_quality", 20))
+        for aq in (0, 20):
+            if aq != cur_aq:
+                patches.append({"archon_quality": aq})
     return patches
 
 
@@ -820,21 +851,19 @@ def passes_endgame_acceptance(res: dict | None, tier: str) -> bool:
 # so a meaningfully stronger build ALWAYS wins regardless of Herald/EE/trigger count.
 MAX_FLASHINESS_BONUS_FRAC: float = 0.015
 MAX_FLASHINESS_BONUS_PTS: float = 10.0
-HERALD_ICE_PREFERENCE_BONUS: float = 2.0
 
 
 def compute_flashiness_bonus(res: dict | None) -> float:
-    """Compute a small bounded soft tiebreaker bonus (<= 1.5% score, <= 10 pts) for flashy builds."""
+    """Compute a small bounded, Herald-symmetric soft tiebreaker bonus (<= 1.5% score, <= 10 pts) for flashy builds."""
     if res is None:
         return 0.0
     score = float(res.get("score") or 0.0)
     cap = min(MAX_FLASHINESS_BONUS_PTS, max(1.0, abs(score)) * MAX_FLASHINESS_BONUS_FRAC)
     herald_ok = passes_flashy_herald_gate(res)
-    hm = str(res.get("herald_mode") or "none").strip().lower()
     sources = set(res.get("flashiness_sources") or ())
     tier_pts = 0.0
     if herald_ok:
-        tier_pts += 0.50 + (0.15 if hm == "ice" else 0.0)
+        tier_pts += 0.50
     extra_triggers = len(
         sources
         & {
@@ -852,18 +881,19 @@ def compute_flashiness_bonus(res: dict | None) -> float:
     return round(min(cap, cap * min(1.0, tier_pts)), 4)
 
 
-def _endgame_rank_key(res: dict | None, tier: str) -> tuple[int, int, float]:
-    """Lexicographic rank: hard defense/sustain acceptance > kept-Herald gate > score (+ soft flashiness tiebreaker).
+def _endgame_rank_key(res: dict | None, tier: str, *, include_flash_bonus: bool = False) -> tuple[int, int, float]:
+    """Lexicographic rank: hard defense/sustain acceptance > kept-Herald gate > score (+ optional flashiness bonus).
 
-    Preserves the 3-tuple contract ``(hard_ok, kept_herald_ok, score + flash_bonus)`` where ``kept_herald_ok``
+    Preserves the 3-tuple contract ``(hard_ok, kept_herald_ok, score [+ flash_bonus])`` where ``kept_herald_ok``
     is ``1`` for builds without a Herald (optional) or builds whose kept Heralds all pass their measured gate,
-    and ``0`` when a kept Herald fails.
+    and ``0`` when a kept Herald fails. Defaults to ``include_flash_bonus=False`` for pure damage-first comparison.
     """
     if res is None:
         return (0, 0, -1e18)
     hard_ok = 1 if passes_hard_acceptance(res, tier) else 0
     kept_herald_ok = 1 if passes_kept_herald_gate(res) else 0
-    return (hard_ok, kept_herald_ok, float(res["score"]) + compute_flashiness_bonus(res))
+    bonus = compute_flashiness_bonus(res) if include_flash_bonus else 0.0
+    return (hard_ok, kept_herald_ok, float(res["score"]) + bonus)
 
 
 def select_joint_karui_lesson(
@@ -892,7 +922,7 @@ def select_joint_karui_lesson(
             if ev is not None:
                 if passes_hard_acceptance(ev, tk):
                     ok_cnt += 1
-                tot_sc += float(ev["score"]) + compute_flashiness_bonus(ev)
+                tot_sc += float(ev["score"])
             else:
                 tot_sc -= 1000.0
         key = (ok_cnt, 0, tot_sc)
@@ -1497,7 +1527,7 @@ def compete_ascendancy_and_ee_profiles(
                         }
                     )
     else:
-        cand_ascs = tuple(ascendancies) if ascendancies is not None else ENUMERATED_ASCENDANCIES
+        cand_ascs = tuple(ascendancies) if ascendancies is not None else get_monk_ascendancies(include_all_monk=True)
         base_variant = "v8_ele_early" if t == "early" else "v8_ele_honed"
         wb_opts: tuple[str | None, ...] = tuple(weapon_bases) if weapon_bases is not None else (weapon_base,)
         buff_opts_all: tuple[str, ...] = tuple(spirit_buffs) if spirit_buffs is not None else ("none",)
@@ -1961,7 +1991,7 @@ def optimize_invoker_jewels(
                 continue
             raw_sc = float(r["score"])
             pool_val = int(r["defenses"]["pool"])
-            sc_val = raw_sc + (0.0 if passes_hard_acceptance(r, t) else -5000.0) + compute_flashiness_bonus(r)
+            sc_val = raw_sc + (0.0 if passes_hard_acceptance(r, t) else -5000.0)
             scored_cands.append((sc_val, raw_sc, pool_val, jw, disc))
             price_d = je.estimate_jewel_price_div(
                 jw,
@@ -2121,11 +2151,7 @@ def optimize_invoker_jewels(
         if r_fast is None:
             eval_combo_cache[combo] = None
             return None
-        sc_f = (
-            float(r_fast["score"])
-            + (0.0 if passes_hard_acceptance(r_fast, t) else -5000.0)
-            + compute_flashiness_bonus(r_fast)
-        )
+        sc_f = float(r_fast["score"]) + (0.0 if passes_hard_acceptance(r_fast, t) else -5000.0)
         res_entry = (sc_f, jws, trial_base, disc_all)
         eval_combo_cache[combo] = res_entry
         joint_cands.append(res_entry)
@@ -2255,7 +2281,7 @@ def optimize_invoker_jewels(
         base_rank = (
             1,
             1 if passes_kept_herald_gate(base_res) else 0,
-            float(baseline_score) + compute_flashiness_bonus(base_res),
+            float(baseline_score),
         )
         # When no joint candidate qualified (`best_out is None`), fall back to `base_res` so the caller
         # can still inspect/repair it; downstream whole-build budget gates enforce the tier ceiling.
@@ -2318,6 +2344,14 @@ def _cfg_eval_kwargs(
         "use_jagged_edge": bool(cfg.get("use_jagged_edge", False)),
         "use_rune_of_renown": cfg.get("use_rune_of_renown"),
         "use_despair": bool(cfg.get("use_despair", False)),
+        "use_blink": bool(cfg.get("use_blink", False)),
+        "blink_level": (
+            int(cfg["blink_level"]) if cfg.get("blink_level") is not None and int(cfg["blink_level"]) >= 8 else None
+        ),
+        "blink_quality": int(cfg.get("blink_quality", 20)),
+        "use_blasphemy_curse": bool(cfg.get("use_blasphemy_curse", False)),
+        "blasphemy_curse": cfg.get("blasphemy_curse"),
+        "blasphemy_quality": int(cfg.get("blasphemy_quality", 20)),
         "lucid_flame": str(cfg.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(cfg.get("threads_of_chaos") or "none"),
         "archon_quality": int(cfg.get("archon_quality", 20)),
@@ -2483,6 +2517,42 @@ def _default_spirit_presets_for(tier: str, use_grace: bool, amulet_mode: str) ->
                 "buff": "none",
             },
         ]
+        if is_late:
+            # Late/Chase comfort & auto-curse Spirit candidates (appended after [:6] Phase A slice).
+            presets.extend(
+                [
+                    {
+                        "herald_mode": "ice",
+                        "use_wind_dancer": False,
+                        "use_ghost_dance": True,
+                        "clarity_tier": 2,
+                        "precision_tier": 0,
+                        "use_her_decl": False,
+                        "buff": "none",
+                        "use_blink": True,
+                    },
+                    {
+                        "herald_mode": "none",
+                        "use_wind_dancer": False,
+                        "use_ghost_dance": True,
+                        "clarity_tier": 2,
+                        "precision_tier": 0,
+                        "use_her_decl": True,
+                        "buff": "attrition",
+                        "use_blink": True,
+                    },
+                    {
+                        "herald_mode": "ice",
+                        "use_wind_dancer": False,
+                        "use_ghost_dance": True,
+                        "clarity_tier": 2,
+                        "precision_tier": 0,
+                        "use_her_decl": False,
+                        "buff": "none",
+                        "use_blasphemy_curse": True,
+                    },
+                ]
+            )
     elif amulet_mode == "solar":
         # Non-Grace + Solar Amulet (~153–162 Spirit): flexible Spirit allocation!
         presets = [
@@ -2559,6 +2629,33 @@ def _default_spirit_presets_for(tier: str, use_grace: bool, amulet_mode: str) ->
                 "buff": "attrition",
             },
         ]
+        if is_late:
+            # Non-Grace + Solar (~153-162 Spirit): Grim Bargain (60) + Ghost Dance (25) + Blink (60) = 145,
+            # or + Blasphemy (55 at 20Q) = 140 (appended after [:6] Phase A slice).
+            presets.extend(
+                [
+                    {
+                        "herald_mode": "none",
+                        "use_wind_dancer": False,
+                        "use_ghost_dance": True,
+                        "clarity_tier": 0,
+                        "precision_tier": 0,
+                        "use_her_decl": False,
+                        "buff": "none",
+                        "use_blink": True,
+                    },
+                    {
+                        "herald_mode": "none",
+                        "use_wind_dancer": False,
+                        "use_ghost_dance": True,
+                        "clarity_tier": 0,
+                        "precision_tier": 0,
+                        "use_her_decl": False,
+                        "buff": "none",
+                        "use_blasphemy_curse": True,
+                    },
+                ]
+            )
     else:
         # Non-Grace + Hinekora's Sight / Amber Amulet (100 base Spirit!): Grim Bargain (60) + 40 Spirit left!
         presets = [
@@ -3058,18 +3155,35 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
     ao = asc_spec.get("asc_overrides") or {}
     asc_cls = str(asc_spec.get("ascendancy") or v7sim.infer_ascendancy_from_nodes(asc_spec.get("asc_nodes"), ao))
     anoint = "Patient Barrier" if tier == "early" else "Celestial Concoction"
-    # Match seed to architecture so EE / Phys / No-Grace are NEVER judged on an unsuitable single seed!
-    if ao.get("use_ee"):
-        ele_nodes = seeds_map.get("seed_ee_dyn") or seeds_map["seed_2sock_ele"]
+    # Match seed to architecture so EE / Phys / Chayula / Martial Artist are NEVER judged on an unsuitable single seed!
+    if asc_cls == "acolyte_of_chayula":
+        ele_seed_key = "seed_chayula_chaos" if "seed_chayula_chaos" in seeds_map else "seed_2sock_ele"
+        phys_seed_key = (
+            "seed_chayula_chaos"
+            if "seed_chayula_chaos" in seeds_map
+            else ("seed_phys_leech" if "seed_phys_leech" in seeds_map else "seed_2sock_ele")
+        )
+    elif asc_cls == "martial_artist":
+        ele_seed_key = "seed_martial_ele" if "seed_martial_ele" in seeds_map else "seed_2sock_ele"
+        phys_seed_key = (
+            "seed_martial_phys"
+            if "seed_martial_phys" in seeds_map
+            else ("seed_phys_leech" if "seed_phys_leech" in seeds_map else "seed_2sock_ele")
+        )
+    elif ao.get("use_ee"):
+        ele_seed_key = "seed_ee_dyn" if "seed_ee_dyn" in seeds_map else "seed_2sock_ele"
+        phys_seed_key = "seed_phys_leech" if "seed_phys_leech" in seeds_map else "seed_2sock_ele"
     else:
-        ele_nodes = seeds_map["seed_2sock_ele"]
+        ele_seed_key = "seed_2sock_ele"
+        phys_seed_key = "seed_phys_leech" if "seed_phys_leech" in seeds_map else "seed_2sock_ele"
+    ele_nodes = seeds_map[ele_seed_key]
     ele_jws = _dynamic_baseline_jewels(tier, ele_nodes)
-    phys_nodes = seeds_map.get("seed_phys_leech") or seeds_map["seed_2sock_ele"]
+    phys_nodes = seeds_map[phys_seed_key]
     phys_jws = _dynamic_baseline_jewels(tier, phys_nodes)
 
     ele_sups = [k for k, sp in v7sim.V7_SUPPORT_PROFILES.items() if tier in sp["tiers"] and not sp.get("cold_att")]
     ee_list: list[str | None] = list(v7sim.EE_SUPPORT_PROFILES.keys()) if ao.get("use_ee") else [None]
-    amulet_opts = ("amber", "solar") if tier == "early" else ("hinekora", "solar")
+    amulet_opts = ("amber", "solar") if tier == "early" else ("amber", "hinekora", "solar")
     rows: list[dict] = []
 
     # 1. Triple-Ele sweep (with independent Amulet & Spirit presets!)
@@ -3113,7 +3227,7 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
                             "fail_reason": _classify_endgame_rejection(r, tier),
                             "score": float(r["score"]),
                             "pool": int(r["defenses"]["pool"]),
-                            "seed_key": "seed_ee_dyn" if ao.get("use_ee") else "seed_2sock_ele",
+                            "seed_key": ele_seed_key,
                         }
                     )
 
@@ -3143,40 +3257,83 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
                     "Rapid Attacks II",
                 ),
             ),
+            # Pure-Phys / Chaos combos (without forcing Elemental Armament II) verified in SA_SUPPORT_CATALOG.
+            (
+                "phys_cc2_over2_heavy_chaos_eff2",
+                ("Close Combat II", "Overabundance II", "Heavy Swing", "Chaos Attunement", "Efficiency II"),
+            ),
+            (
+                "phys_cc2_over2_heavy_chaos_rapid2",
+                ("Close Combat II", "Overabundance II", "Heavy Swing", "Chaos Attunement", "Rapid Attacks II"),
+            ),
+            (
+                "phys_cc2_over2_heavy_exec3_rapid2",
+                ("Close Combat II", "Overabundance II", "Heavy Swing", "Execute III", "Rapid Attacks II"),
+            ),
         ]
         if tier in ("late", "chase"):
-            phys_sups.append(
-                (
-                    "phys_cc2_vor_over2_heavy_ea2",
-                    ("Close Combat II", "Vorana's Siege", "Overabundance II", "Heavy Swing", "Elemental Armament II"),
-                )
-            )
-            phys_sups.append(
-                (
-                    "phys_cc2_vor_over2_tul_ea2",
+            phys_sups.extend(
+                [
                     (
-                        "Close Combat II",
-                        "Vorana's Siege",
-                        "Overabundance II",
-                        "Tul's Stillness",
-                        "Elemental Armament II",
+                        "phys_cc2_vor_over2_heavy_ea2",
+                        (
+                            "Close Combat II",
+                            "Vorana's Siege",
+                            "Overabundance II",
+                            "Heavy Swing",
+                            "Elemental Armament II",
+                        ),
                     ),
-                )
+                    (
+                        "phys_cc2_vor_over2_tul_ea2",
+                        (
+                            "Close Combat II",
+                            "Vorana's Siege",
+                            "Overabundance II",
+                            "Tul's Stillness",
+                            "Elemental Armament II",
+                        ),
+                    ),
+                    (
+                        "phys_cc2_vor_over2_heavy_chaos",
+                        ("Close Combat II", "Vorana's Siege", "Overabundance II", "Heavy Swing", "Chaos Attunement"),
+                    ),
+                    (
+                        "phys_cc2_vor_over2_heavy_exec3",
+                        ("Close Combat II", "Vorana's Siege", "Overabundance II", "Heavy Swing", "Execute III"),
+                    ),
+                ]
             )
         if tier == "chase":
-            phys_sups.append(
-                (
-                    "phys_cc2_vor_rig_over2_ea2",
+            phys_sups.extend(
+                [
                     (
-                        "Close Combat II",
-                        "Vorana's Siege",
-                        "Rigwald's Ferocity",
-                        "Overabundance II",
-                        "Elemental Armament II",
+                        "phys_cc2_vor_rig_over2_ea2",
+                        (
+                            "Close Combat II",
+                            "Vorana's Siege",
+                            "Rigwald's Ferocity",
+                            "Overabundance II",
+                            "Elemental Armament II",
+                        ),
                     ),
-                )
+                    (
+                        "phys_cc2_vor_rig_over2_chaos",
+                        (
+                            "Close Combat II",
+                            "Vorana's Siege",
+                            "Rigwald's Ferocity",
+                            "Overabundance II",
+                            "Chaos Attunement",
+                        ),
+                    ),
+                    (
+                        "phys_cc2_vor_rig_heavy_chaos",
+                        ("Close Combat II", "Vorana's Siege", "Rigwald's Ferocity", "Heavy Swing", "Chaos Attunement"),
+                    ),
+                ]
             )
-        for am_mode in amulet_opts[:2]:
+        for am_mode in amulet_opts:
             sp_p = _default_spirit_presets_for(tier, bool(ao.get("use_grace", False)), am_mode)[0]
             for s_slug, s_tup in phys_sups:
                 for ee_pk in ee_list[:4]:
@@ -3216,7 +3373,7 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
                             "fail_reason": _classify_endgame_rejection(r, tier),
                             "score": float(r["score"]),
                             "pool": int(r["defenses"]["pool"]),
-                            "seed_key": "seed_phys_leech",
+                            "seed_key": phys_seed_key,
                         }
                     )
 
@@ -3537,6 +3694,20 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
                     "use_cloak",
                     "buff",
                     "utility_supports",
+                    "belt_cowards_legacy",
+                    "fists_preset",
+                    "use_jagged_edge",
+                    "use_rune_of_renown",
+                    "use_despair",
+                    "lucid_flame",
+                    "threads_of_chaos",
+                    "archon_quality",
+                    "use_blink",
+                    "blink_level",
+                    "blink_quality",
+                    "use_blasphemy_curse",
+                    "blasphemy_curse",
+                    "blasphemy_quality",
                 )
             },
             sort_keys=True,
@@ -3569,6 +3740,8 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
                     "amulet_mode": am_m,
                     "use_solar": (am_m == "solar"),
                     "special_variant": cur_sv,
+                    "use_blink": False,
+                    "use_blasphemy_curse": False,
                     **sp_p,
                 }
                 rk = _score_cfg(c_try)
@@ -3665,6 +3838,14 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
                 if rk is not None and rk > best_rk:
                     best_rk = rk
                     best_cfg = c_try
+
+        # Axis 4b: Bounded Monk open-ascendancy option sweep per architecture before locking in finalists.
+        for opt_patch in _iter_monk_open_option_patches(best_cfg):
+            c_try = {**best_cfg, **opt_patch}
+            rk = _score_cfg(c_try)
+            if rk is not None and rk > best_rk:
+                best_rk = rk
+                best_cfg = c_try
 
         # Axis 5: Adapted Competition of Verified Affordable & Fully Supported Special Variants
         # Jointly adapts amulet_mode, suffix profile (e.g. freeing mana_leech_ring -> balanced/helm_crit),
@@ -7391,6 +7572,30 @@ def _build_diverse_arch_seeds(
     )
     default_seed_asc = asc_ee if REQUIRE_EE_NO_UNBOUND else asc_unbound_grace
     alt_ee_seed_asc = asc_ee_nograce if REQUIRE_EE_NO_UNBOUND else asc_ee
+    chayula_seed_asc: dict | None = None
+    martial_seed_asc: dict | None = None
+    if not REQUIRE_EE_NO_UNBOUND:
+        all_monk = get_monk_ascendancies(include_all_monk=True)
+        chayula_seed_asc = next(
+            (
+                a
+                for a in all_monk
+                if a.get("ascendancy") == "acolyte_of_chayula"
+                and (a.get("asc_overrides") or {}).get("chayula_waking_dream")
+                and (a.get("asc_overrides") or {}).get("chayula_archon")
+            ),
+            next((a for a in all_monk if a.get("ascendancy") == "acolyte_of_chayula"), None),
+        )
+        martial_seed_asc = next(
+            (
+                a
+                for a in all_monk
+                if a.get("ascendancy") == "martial_artist"
+                and (a.get("asc_overrides") or {}).get("martial_stonefist")
+                and (a.get("asc_overrides") or {}).get("martial_hollow_focus")
+            ),
+            next((a for a in all_monk if a.get("ascendancy") == "martial_artist"), None),
+        )
     tasks: list[dict] = []
     for tk in ("early", "mid", "late", "chase"):
         am_def = "amber" if tk == "early" else "hinekora"
@@ -7450,6 +7655,70 @@ def _build_diverse_arch_seeds(
                 },
             ]
         )
+        if chayula_seed_asc is not None:
+            tasks.append(
+                {
+                    "tier": tk,
+                    "seed_key": "seed_chayula_chaos",
+                    "arch_cfg": {
+                        **base_ele,
+                        "ascendancy": "acolyte_of_chayula",
+                        "asc_nodes": list(chayula_seed_asc.get("asc_nodes") or ()),
+                        "asc_overrides": dict(chayula_seed_asc["asc_overrides"]),
+                        "amulet_mode": "solar",
+                        "use_solar": True,
+                        "herald_mode": "none",
+                        "weapon_style": "phys",
+                        "weapon_base": "Crescent Dagger",
+                        "gear_suffix_profile": "mana_leech_ring",
+                        "rune_profile": "phys_iron",
+                        "ee_prof": None,
+                    },
+                    "target_sockets": 2,
+                    "is_ci": False,
+                }
+            )
+        if martial_seed_asc is not None:
+            tasks.extend(
+                [
+                    {
+                        "tier": tk,
+                        "seed_key": "seed_martial_phys",
+                        "arch_cfg": {
+                            **base_ele,
+                            "ascendancy": "martial_artist",
+                            "asc_nodes": list(martial_seed_asc.get("asc_nodes") or ()),
+                            "asc_overrides": dict(martial_seed_asc["asc_overrides"]),
+                            "amulet_mode": "solar",
+                            "use_solar": True,
+                            "herald_mode": "none",
+                            "weapon_style": "phys",
+                            "weapon_base": "Crescent Dagger",
+                            "gear_suffix_profile": "mana_leech_ring",
+                            "rune_profile": "phys_iron",
+                            "ee_prof": None,
+                        },
+                        "target_sockets": 2,
+                        "is_ci": False,
+                    },
+                    {
+                        "tier": tk,
+                        "seed_key": "seed_martial_ele",
+                        "arch_cfg": {
+                            **base_ele,
+                            "ascendancy": "martial_artist",
+                            "asc_nodes": list(martial_seed_asc.get("asc_nodes") or ()),
+                            "asc_overrides": dict(martial_seed_asc["asc_overrides"]),
+                            "amulet_mode": "solar",
+                            "use_solar": True,
+                            "herald_mode": "none",
+                            "ee_prof": None,
+                        },
+                        "target_sockets": 2,
+                        "is_ci": False,
+                    },
+                ]
+            )
     workers = max(1, min(default_max_workers(max_workers), len(tasks)))
     out: dict[str, dict[str, list[str]]] = {tk: {} for tk in ("early", "mid", "late", "chase")}
     if pool is not None:
@@ -8756,6 +9025,12 @@ def evaluate_stage_clear_architecture_comparison(
         use_jagged_edge=bool(kw.get("use_jagged_edge", False)),
         use_rune_of_renown=kw.get("use_rune_of_renown"),
         use_despair=bool(kw.get("use_despair", False)),
+        use_blink=bool(kw.get("use_blink", False)),
+        blink_level=kw.get("blink_level"),
+        blink_quality=int(kw.get("blink_quality", 20)),
+        use_blasphemy_curse=bool(kw.get("use_blasphemy_curse", False)),
+        blasphemy_curse=kw.get("blasphemy_curse"),
+        blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
         lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
         threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
         archon_quality=int(kw.get("archon_quality", 20)),
@@ -9588,6 +9863,12 @@ def _eval_endgame_record_on_tmap(
         use_jagged_edge=bool(kw.get("use_jagged_edge", False)),
         use_rune_of_renown=kw.get("use_rune_of_renown"),
         use_despair=bool(kw.get("use_despair", False)),
+        use_blink=bool(kw.get("use_blink", False)),
+        blink_level=kw.get("blink_level"),
+        blink_quality=int(kw.get("blink_quality", 20)),
+        use_blasphemy_curse=bool(kw.get("use_blasphemy_curse", False)),
+        blasphemy_curse=kw.get("blasphemy_curse"),
+        blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
         lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
         threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
         archon_quality=int(kw.get("archon_quality", 20)),
@@ -9619,6 +9900,14 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
         "use_jagged_edge": bool(rec.get("use_jagged_edge", False)),
         "use_rune_of_renown": rec.get("use_rune_of_renown"),
         "use_despair": bool(rec.get("use_despair", False)),
+        "use_blink": bool(rec.get("use_blink", False)),
+        "blink_level": (
+            int(rec["blink_level"]) if rec.get("blink_level") is not None and int(rec["blink_level"]) >= 8 else None
+        ),
+        "blink_quality": int(rec.get("blink_quality", 20)),
+        "use_blasphemy_curse": bool(rec.get("use_blasphemy_curse", False)),
+        "blasphemy_curse": rec.get("blasphemy_curse"),
+        "blasphemy_quality": int(rec.get("blasphemy_quality", 20)),
         "lucid_flame": str(rec.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(rec.get("threads_of_chaos") or "none"),
         "archon_quality": int(rec.get("archon_quality", 20)),
@@ -9718,10 +10007,10 @@ def _replay_exact_incumbent_record(
     rec = copy.deepcopy(inc_rec)
     tmap = rec.get("travel_map")
     r_ex = _eval_endgame_record_on_tmap(rec, t, travel_map=tmap, detailed=True)
-    if r_ex is None or not passes_hard_acceptance(r_ex, t):
+    if r_ex is None or not passes_endgame_acceptance(r_ex, t):
         # Retry with free travel_map in case travel planning needs recomputation
         r_ex = _eval_endgame_record_on_tmap(rec, t, travel_map=None, detailed=True)
-        if r_ex is None or not passes_hard_acceptance(r_ex, t):
+        if r_ex is None or not passes_endgame_acceptance(r_ex, t):
             return None
         tmap = None
     jws_chk = [v7sim.deserialize_jewel(j) for j in (rec.get("jewel_loadout") or ())]
@@ -10083,10 +10372,10 @@ def _refine_mid_for_whole_build_budget(
     if (
         pre_res is not None
         and pre_aud is not None
-        and passes_hard_acceptance(pre_res, "mid")
+        and passes_endgame_acceptance(pre_res, "mid")
         and pre_aud["passes_whole_build_budget_gate"]
     ):
-        best_rec, best_res, best_aud, best_score = pre_rec, pre_res, pre_aud, float(pre_res["score"])
+        best_rec, best_res, best_aud, best_score = pre_rec, pre_res, pre_aud, _endgame_rank_key(pre_res, "mid")[2]
     mid_ee_primary = cand_base.get("ee_support_profile") or "ee_focus_cc2_eff_5link"
     mid_ee_opts = [mid_ee_primary]
     for rp_opt in ("budget_ele", "default"):
@@ -10107,9 +10396,9 @@ def _refine_mid_for_whole_build_budget(
                         trial["supports"] = v7sim.canonical_sa_support_key(sups, tier="mid")
                         trial["amulet_anoint"] = trial_anoint
                         r_try = _eval_endgame_record_on_tmap(trial, "mid", detailed=False)
-                        if r_try is None or not passes_hard_acceptance(r_try, "mid"):
+                        if r_try is None or not passes_endgame_acceptance(r_try, "mid"):
                             continue
-                        sc = float(r_try["score"])
+                        sc = _endgame_rank_key(r_try, "mid")[2]
                         if sc <= best_score:
                             continue
                         aud_try = _inv_b.audit_stage_budget_from_record("mid", trial, res_stage=r_try)
@@ -10155,9 +10444,9 @@ def _refine_mid_for_whole_build_budget(
                                         anoint_opts[0] if anoint_opts else cand_base.get("amulet_anoint")
                                     )
                                     r_try = _eval_endgame_record_on_tmap(trial, "mid", detailed=False)
-                                    if r_try is None or not passes_hard_acceptance(r_try, "mid"):
+                                    if r_try is None or not passes_endgame_acceptance(r_try, "mid"):
                                         continue
-                                    sc = float(r_try["score"])
+                                    sc = _endgame_rank_key(r_try, "mid")[2]
                                     if sc <= best_score:
                                         continue
                                     aud_try = _inv_b.audit_stage_budget_from_record("mid", trial, res_stage=r_try)
@@ -10185,9 +10474,9 @@ def _refine_mid_for_whole_build_budget(
                     trial["supports_list"] = sups
                     trial["supports"] = v7sim.canonical_sa_support_key(sups, tier="mid")
                     r_try = _eval_endgame_record_on_tmap(trial, "mid", detailed=False)
-                    if r_try is None or not passes_hard_acceptance(r_try, "mid"):
+                    if r_try is None or not passes_endgame_acceptance(r_try, "mid"):
                         continue
-                    sc = float(r_try["score"])
+                    sc = _endgame_rank_key(r_try, "mid")[2]
                     if sc <= best_score:
                         continue
                     aud_try = _inv_b.audit_stage_budget_from_record("mid", trial, res_stage=r_try)
@@ -10201,9 +10490,9 @@ def _refine_mid_for_whole_build_budget(
             trial["supports_list"] = sups
             trial["supports"] = v7sim.canonical_sa_support_key(sups, tier="mid")
             r_try = _eval_endgame_record_on_tmap(trial, "mid", detailed=False)
-            if r_try is None or not passes_hard_acceptance(r_try, "mid"):
+            if r_try is None or not passes_endgame_acceptance(r_try, "mid"):
                 continue
-            sc = float(r_try["score"])
+            sc = _endgame_rank_key(r_try, "mid")[2]
             if sc <= best_score:
                 continue
             aud_try = _inv_b.audit_stage_budget_from_record("mid", trial, res_stage=r_try)
@@ -10214,7 +10503,7 @@ def _refine_mid_for_whole_build_budget(
         # Also sweep amulet_mode x Spirit/Herald/Wind Dancer on Mid under 6 Div gate
         for am_opt in ("solar", "amber", "hinekora"):
             for buff_opt in ("none", "attrition", "elemental_conflux"):
-                for hm_opt in ("ice", "none"):
+                for hm_opt in _herald_modes_for_asc(best_rec.get("asc_nodes"), best_rec.get("asc_overrides")):
                     for wd_opt in (True, False):
                         trial = copy.deepcopy(best_rec)
                         trial["amulet_mode"] = am_opt
@@ -10223,9 +10512,9 @@ def _refine_mid_for_whole_build_budget(
                         trial["herald_mode"] = hm_opt
                         trial["use_wind_dancer"] = wd_opt
                         r_try = _eval_endgame_record_on_tmap(trial, "mid", detailed=False)
-                        if r_try is None or not passes_hard_acceptance(r_try, "mid"):
+                        if r_try is None or not passes_endgame_acceptance(r_try, "mid"):
                             continue
-                        sc = float(r_try["score"])
+                        sc = _endgame_rank_key(r_try, "mid")[2]
                         if sc <= best_score:
                             continue
                         aud_try = _inv_b.audit_stage_budget_from_record("mid", trial, res_stage=r_try)
@@ -10282,9 +10571,9 @@ def _refine_mid_for_whole_build_budget(
                             trial["supports_list"] = sups5
                             trial["supports"] = v7sim.canonical_sa_support_key(sups5, tier="mid")
                             r_try = _eval_endgame_record_on_tmap(trial, "mid", detailed=False)
-                            if r_try is None or not passes_hard_acceptance(r_try, "mid"):
+                            if r_try is None or not passes_endgame_acceptance(r_try, "mid"):
                                 continue
-                            sc = float(r_try["score"])
+                            sc = _endgame_rank_key(r_try, "mid")[2]
                             if sc <= best_score:
                                 continue
                             aud_try = _inv_b.audit_stage_budget_from_record("mid", trial, res_stage=r_try)
@@ -10405,7 +10694,7 @@ def _refine_early_for_whole_build_budget(
     if (
         pre_res is not None
         and pre_aud is not None
-        and passes_hard_acceptance(pre_res, "early")
+        and passes_endgame_acceptance(pre_res, "early")
         and pre_aud["passes_whole_build_budget_gate"]
         and len(cur_sups) <= target_n_sups
     ):
@@ -10543,9 +10832,9 @@ def _refine_early_for_whole_build_budget(
             trial["jewel_loadout"] = [v7sim.serialize_jewel(_baseline_rare_jewel("early", sid)) for sid in socks_t]
             trial["disconnected_nodes"] = []
         r_try = _eval_endgame_record_on_tmap(trial, "early", detailed=False)
-        if r_try is None or not passes_hard_acceptance(r_try, "early"):
+        if r_try is None or not passes_endgame_acceptance(r_try, "early"):
             return
-        sc = float(r_try["score"])
+        sc = _endgame_rank_key(r_try, "early")[2]
         if sc <= best_score:
             return
         aud_try = _inv_b.audit_stage_budget_from_record("early", trial, res_stage=r_try)
@@ -10634,7 +10923,7 @@ def _refine_early_for_whole_build_budget(
         for ak_e, aov_e, an_e, ac_e in early_asc_cands:
             for am_e in ("amber", "solar"):
                 for buff_e in ("none", "attrition", "elemental_conflux"):
-                    for hm_e in ("ice", "none"):
+                    for hm_e in _herald_modes_for_asc(an_e, aov_e):
                         arch_best_sc = -1e9
                         for sups_e in rep_sups_e:
                             trial = copy.deepcopy(best_rec)
@@ -10650,7 +10939,7 @@ def _refine_early_for_whole_build_budget(
                             r_try = _eval_endgame_record_on_tmap(trial, "early", detailed=False)
                             if r_try is None or not passes_endgame_acceptance(r_try, "early"):
                                 continue
-                            sc = float(r_try["score"])
+                            sc = _endgame_rank_key(r_try, "early")[2]
                             arch_best_sc = max(arch_best_sc, sc)
                             if sc <= best_score:
                                 continue
@@ -10934,7 +11223,7 @@ def _refine_late_for_whole_build_budget(
     if (
         pre_res is not None
         and pre_aud is not None
-        and passes_hard_acceptance(pre_res, "late")
+        and passes_endgame_acceptance(pre_res, "late")
         and pre_aud["passes_whole_build_budget_gate"]
     ):
         best_rec, best_res, best_aud, best_score = pre_rec, pre_res, pre_aud, float(pre_res["score"])
@@ -10977,9 +11266,9 @@ def _refine_late_for_whole_build_budget(
                             trial["supports_list"] = sups
                             trial["supports"] = v7sim.canonical_sa_support_key(sups, tier="late")
                             r_try = _eval_endgame_record_on_tmap(trial, "late", detailed=False)
-                            if r_try is None or not passes_hard_acceptance(r_try, "late"):
+                            if r_try is None or not passes_endgame_acceptance(r_try, "late"):
                                 continue
-                            sc = float(r_try["score"])
+                            sc = _endgame_rank_key(r_try, "late")[2]
                             if sc > best_score:
                                 aud_try = _inv_b.audit_stage_budget_from_record("late", trial, res_stage=r_try)
                                 if aud_try["passes_whole_build_budget_gate"]:
@@ -10996,19 +11285,24 @@ def _refine_late_for_whole_build_budget(
             _late_eval,
             top_overall=6,
             top_per_class=2,
+            try_open_options=True,
         )
+        base_late_rec = copy.deepcopy(best_rec)
         for asc_d in late_asc_opts:
             ee_profs_l = (
                 ("ee_focus_cc2_eff_5link", "ee_focus_eff_5link", "ee_default_5link")
                 if (asc_d.get("asc_overrides") or {}).get("use_ee")
-                else (best_rec.get("ee_support_profile"),)
+                else (base_late_rec.get("ee_support_profile"),)
             )
+            asc_best_rec: dict | None = None
+            asc_best_res: dict | None = None
+            asc_best_sc = -1e18
             for ee_p_l in ee_profs_l:
                 for am_opt in ("amber", "solar", "hinekora"):
                     for buff_opt in ("elemental_conflux", "attrition", "none"):
-                        for hm_opt in ("none", "ice", "thunder"):
+                        for hm_opt in _herald_modes_for_asc(asc_d.get("asc_nodes"), asc_d.get("asc_overrides")):
                             for wd_opt in (False, True):
-                                trial = copy.deepcopy(best_rec)
+                                trial = copy.deepcopy(base_late_rec)
                                 apply_ascendancy_to_record(
                                     trial,
                                     asc_d["key"],
@@ -11026,24 +11320,80 @@ def _refine_late_for_whole_build_budget(
                                 r_try, trial = _eval_with_non_grace_fallback(trial, asc_d, _late_eval)
                                 if r_try is None or not passes_endgame_acceptance(r_try, "late"):
                                     continue
-                                sc = float(r_try["score"])
-                                if sc > best_score:
-                                    aud_try = _inv_b.audit_stage_budget_from_record("late", trial, res_stage=r_try)
-                                    if aud_try["passes_whole_build_budget_gate"]:
-                                        best_score = sc
-                                        best_rec, best_res, best_aud = trial, r_try, aud_try
+                                sc = _endgame_rank_key(r_try, "late")[2]
+                                if sc > asc_best_sc:
+                                    asc_best_sc = sc
+                                    asc_best_rec, asc_best_res = trial, r_try
+            if asc_best_rec is not None:
+                for opt_patch in _iter_monk_open_option_patches(asc_best_rec):
+                    trial_o = copy.deepcopy(asc_best_rec)
+                    trial_o.update(opt_patch)
+                    r_o = _late_eval(trial_o)
+                    if r_o is None or not passes_endgame_acceptance(r_o, "late"):
+                        continue
+                    sc_o = _endgame_rank_key(r_o, "late")[2]
+                    if sc_o > asc_best_sc:
+                        asc_best_sc = sc_o
+                        asc_best_rec, asc_best_res = trial_o, r_o
+                if asc_best_sc > best_score and asc_best_res is not None:
+                    aud_try = _inv_b.audit_stage_budget_from_record("late", asc_best_rec, res_stage=asc_best_res)
+                    if aud_try["passes_whole_build_budget_gate"]:
+                        best_score = asc_best_sc
+                        best_rec, best_res, best_aud = asc_best_rec, asc_best_res, aud_try
         for opt_patch in _iter_monk_open_option_patches(best_rec):
             trial = copy.deepcopy(best_rec)
             trial.update(opt_patch)
             r_try = _late_eval(trial)
             if r_try is None or not passes_endgame_acceptance(r_try, "late"):
                 continue
-            sc = float(r_try["score"])
+            sc = _endgame_rank_key(r_try, "late")[2]
             if sc > best_score:
                 aud_try = _inv_b.audit_stage_budget_from_record("late", trial, res_stage=r_try)
                 if aud_try["passes_whole_build_budget_gate"]:
                     best_score = sc
                     best_rec, best_res, best_aud = trial, r_try, aud_try
+        # Late Spirit exploration for Blasphemy auto-curse (both Despair & Elemental Weakness) & Blink (when >=75% DPS preserved).
+        for _bc_flag, _bc_name in ((False, None), (True, "despair"), (True, "elemental_weakness")):
+            if _bc_flag == bool(best_rec.get("use_blasphemy_curse", False)) and (
+                not _bc_flag or best_rec.get("blasphemy_curse") == _bc_name
+            ):
+                continue
+            trial_b = copy.deepcopy(best_rec)
+            trial_b["use_blasphemy_curse"] = _bc_flag
+            trial_b["blasphemy_curse"] = _bc_name
+            if _bc_flag and _bc_name == "elemental_weakness" and trial_b.get("use_despair"):
+                trial_b["use_despair"] = False  # Respect default 1-curse limit (`Keywords.txt:1565`)
+            r_b = _late_eval(trial_b)
+            if r_b is None or not passes_endgame_acceptance(r_b, "late"):
+                continue
+            sc_b = _endgame_rank_key(r_b, "late")[2]
+            if sc_b > best_score:
+                aud_b = _inv_b.audit_stage_budget_from_record("late", trial_b, res_stage=r_b)
+                if aud_b["passes_whole_build_budget_gate"]:
+                    best_score = sc_b
+                    best_rec, best_res, best_aud = trial_b, r_b, aud_b
+        if best_res is not None:
+            _base_dps_l = float(best_res.get("sustained_boss_dps", 0))
+            _blink_opts_l: list[dict[str, object]] = [
+                {"use_blink": True},
+                {"use_blink": True, "use_wind_dancer": False, "use_her_decl": False},
+                {"use_blink": True, "extra_spirit_buff": "none"},
+                {"use_blink": True, "herald_mode": "none", "use_wind_dancer": False},
+            ]
+            for _bp in _blink_opts_l:
+                tr_bl = copy.deepcopy(best_rec)
+                tr_bl.update(_bp)
+                r_bl = _late_eval(tr_bl)
+                if r_bl is None or not passes_endgame_acceptance(r_bl, "late"):
+                    continue
+                if _base_dps_l > 0 and float(r_bl.get("sustained_boss_dps", 0)) < 0.75 * _base_dps_l:
+                    continue
+                sc_bl = _endgame_rank_key(r_bl, "late")[2]
+                if sc_bl >= best_score - 1e-6:
+                    aud_bl = _inv_b.audit_stage_budget_from_record("late", tr_bl, res_stage=r_bl)
+                    if aud_bl["passes_whole_build_budget_gate"]:
+                        best_score = sc_bl
+                        best_rec, best_res, best_aud = tr_bl, r_bl, aud_bl
         # Polish anoint, runes, gem cap, gear suffix profile, and top 5-sup combos on winning Late architecture!
         for an in late_anoints[:16]:
             trial = copy.deepcopy(best_rec)
@@ -11065,9 +11415,9 @@ def _refine_late_for_whole_build_budget(
                 trial["supports_list"] = sups
                 trial["supports"] = v7sim.canonical_sa_support_key(sups, tier="late")
                 r_try = _eval_endgame_record_on_tmap(trial, "late", detailed=False)
-                if r_try is None or not passes_hard_acceptance(r_try, "late"):
+                if r_try is None or not passes_endgame_acceptance(r_try, "late"):
                     continue
-                sc = float(r_try["score"])
+                sc = _endgame_rank_key(r_try, "late")[2]
                 if sc > best_score:
                     aud_try = _inv_b.audit_stage_budget_from_record("late", trial, res_stage=r_try)
                     if aud_try["passes_whole_build_budget_gate"]:
@@ -11133,9 +11483,9 @@ def _refine_late_for_whole_build_budget(
                                 trial["supports_list"] = list(sa_c_l)
                                 trial["supports"] = v7sim.canonical_sa_support_key(sa_c_l, tier="late")
                                 r_try = _eval_endgame_record_on_tmap(trial, "late", detailed=False)
-                                if r_try is None or not passes_hard_acceptance(r_try, "late"):
+                                if r_try is None or not passes_endgame_acceptance(r_try, "late"):
                                     continue
-                                sc = float(r_try["score"])
+                                sc = _endgame_rank_key(r_try, "late")[2]
                                 if sc <= best_score:
                                     continue
                                 aud_try = _inv_b.audit_stage_budget_from_record("late", trial, res_stage=r_try)
@@ -11439,18 +11789,22 @@ def _polish_chase_winner(
             _chase_eval,
             top_overall=6,
             top_per_class=2,
+            try_open_options=True,
         )
         if chase_asc_opts:
+            base_chase_cur = copy.deepcopy(cur)
             for asc_d in chase_asc_opts:
                 ee_profiles_c = (
                     ("ee_focus_cc2_eff_5link", "ee_focus_eff_5link", "ee_default_5link")
                     if (asc_d.get("asc_overrides") or {}).get("use_ee")
                     else ("ee_default_5link",)
                 )
+                asc_cur: dict | None = None
+                asc_rk = (-1, -1e18)
                 for ee_p_c in ee_profiles_c:
                     for am_c in ("solar", "hinekora", "amber"):
                         for buff_c in ("elemental_conflux", "attrition", "none"):
-                            trial = copy.deepcopy(cur)
+                            trial = copy.deepcopy(base_chase_cur)
                             apply_ascendancy_to_record(
                                 trial,
                                 asc_d["key"],
@@ -11466,11 +11820,27 @@ def _polish_chase_winner(
                             rt, trial = _eval_with_non_grace_fallback(trial, asc_d, _chase_eval)
                             if rt is None:
                                 continue
-                            rk = (1 if passes_endgame_acceptance(rt, "chase") else 0, float(rt["score"]))
-                            if rk > cur_rk:
-                                cur_rk = rk
-                                cur = trial
-            for hm_c in ("ice", "none"):
+                            _rk3 = _endgame_rank_key(rt, "chase")
+                            rk = (1 if (_rk3[0] and _rk3[1]) else 0, _rk3[2])
+                            if rk > asc_rk:
+                                asc_rk = rk
+                                asc_cur = trial
+                if asc_cur is not None:
+                    for opt_patch in _iter_monk_open_option_patches(asc_cur):
+                        trial_o = copy.deepcopy(asc_cur)
+                        trial_o.update(opt_patch)
+                        rt_o = _chase_eval(trial_o)
+                        if rt_o is None:
+                            continue
+                        _rk3_o = _endgame_rank_key(rt_o, "chase")
+                        rk_o = (1 if (_rk3_o[0] and _rk3_o[1]) else 0, _rk3_o[2])
+                        if rk_o > asc_rk:
+                            asc_rk = rk_o
+                            asc_cur = trial_o
+                    if asc_rk > cur_rk:
+                        cur_rk = asc_rk
+                        cur = asc_cur
+            for hm_c in _herald_modes_for_asc(cur.get("asc_nodes"), cur.get("asc_overrides")):
                 for wd_c in (False, True):
                     for uc_c in (20, 18):
                         trial = copy.deepcopy(cur)
@@ -11490,10 +11860,50 @@ def _polish_chase_winner(
                 rt = _chase_eval(trial)
                 if rt is None:
                     continue
-                rk = (1 if passes_endgame_acceptance(rt, "chase") else 0, float(rt["score"]))
+                _rk3 = _endgame_rank_key(rt, "chase")
+                rk = (1 if (_rk3[0] and _rk3[1]) else 0, _rk3[2])
                 if rk > cur_rk:
                     cur_rk = rk
                     cur = trial
+            # Chase Spirit exploration for Blasphemy auto-curse (both Despair & Elemental Weakness) & Blink (when >=75% DPS preserved).
+            for _bc_flag, _bc_name in ((False, None), (True, "despair"), (True, "elemental_weakness")):
+                if _bc_flag == bool(cur.get("use_blasphemy_curse", False)) and (
+                    not _bc_flag or cur.get("blasphemy_curse") == _bc_name
+                ):
+                    continue
+                tr_b = copy.deepcopy(cur)
+                tr_b["use_blasphemy_curse"] = _bc_flag
+                tr_b["blasphemy_curse"] = _bc_name
+                if _bc_flag and _bc_name == "elemental_weakness" and tr_b.get("use_despair"):
+                    tr_b["use_despair"] = False  # Respect default 1-curse limit (`Keywords.txt:1565`)
+                rt_b = _chase_eval(tr_b)
+                if rt_b is None:
+                    continue
+                _rk3_b = _endgame_rank_key(rt_b, "chase")
+                rk_b = (1 if (_rk3_b[0] and _rk3_b[1]) else 0, _rk3_b[2])
+                if rk_b > cur_rk:
+                    cur_rk = rk_b
+                    cur = tr_b
+            _rt_cur_c = _chase_eval(cur)
+            _base_dps_c = float(_rt_cur_c.get("sustained_boss_dps", 0)) if _rt_cur_c is not None else 0.0
+            for _bp in (
+                {"use_blink": True},
+                {"use_blink": True, "use_wind_dancer": False, "use_her_decl": False},
+                {"use_blink": True, "extra_spirit_buff": "none"},
+                {"use_blink": True, "herald_mode": "none", "use_wind_dancer": False},
+            ):
+                tr_bl = copy.deepcopy(cur)
+                tr_bl.update(_bp)
+                rt_bl = _chase_eval(tr_bl)
+                if rt_bl is None:
+                    continue
+                if _base_dps_c > 0 and float(rt_bl.get("sustained_boss_dps", 0)) < 0.75 * _base_dps_c:
+                    continue
+                _rk3_bl = _endgame_rank_key(rt_bl, "chase")
+                rk_bl = (1 if (_rk3_bl[0] and _rk3_bl[1]) else 0, _rk3_bl[2])
+                if rk_bl >= (cur_rk[0], cur_rk[1] - 1e-6):
+                    cur_rk = rk_bl
+                    cur = tr_bl
 
         # Also compete Blade of Night clear + SA Concentrated Area directly during Chase polish!
         cur_sa_c = list(cur.get("sa_supports_override") or cur.get("supports_list") or ())
@@ -12945,7 +13355,7 @@ def optimize_full_v10_pack(
             ):
                 mc["anoint"] = best_an_m
                 r_best = r_an_m
-            if not passes_hard_acceptance(r_best, "mid"):
+            if not passes_endgame_acceptance(r_best, "mid"):
                 return None
             return {
                 "tier": "mid",
@@ -13124,7 +13534,7 @@ def optimize_full_v10_pack(
                     if int(em_alt_full["total"]) > 10:
                         continue
                     r_alt = _eval_on_final_tmap(nested_alt[tk], tk, tmaps_alt[st_i])
-                    if r_alt is not None and passes_hard_acceptance(r_alt, tk):
+                    if r_alt is not None and passes_endgame_acceptance(r_alt, tk):
                         winners[tk] = alt
                         camp_nodes, camp_jewels, new_nested, camp_evidence, final_tmaps = (
                             cn_alt,
@@ -13154,7 +13564,7 @@ def optimize_full_v10_pack(
                         rec_try["jewel_loadout"] = trial_jws
                         rec_try["disconnected_nodes"] = []
                         r_try = _eval_on_final_tmap(rec_try, tk, final_tmaps[st_i])
-                        if r_try is not None and passes_hard_acceptance(r_try, tk):
+                        if r_try is not None and passes_endgame_acceptance(r_try, tk):
                             rec_cur["nodes"] = list(untrimmed)
                             rec_cur["jewel_base_nodes"] = list(untrimmed)
                             rec_cur["jewel_loadout"] = trial_jws
@@ -13203,7 +13613,7 @@ def optimize_full_v10_pack(
                                         rec_try["ee_support_profile"] = ee_s
                                     rec_try["amulet_anoint"] = an_s
                                     r_try = _eval_on_final_tmap(rec_try, tk, final_tmaps[st_i])
-                                    if r_try is not None and passes_hard_acceptance(r_try, tk):
+                                    if r_try is not None and passes_endgame_acceptance(r_try, tk):
                                         sc_try = float(r_try["score"])
                                         if best_srec is None or sc_try > best_srec[0]:
                                             best_srec = (sc_try, rec_try, r_try)
@@ -13300,7 +13710,7 @@ def optimize_full_v10_pack(
                     tmap_8=tmaps_try[8],
                 )
                 r_m_try = _eval_on_final_tmap(nested_try["mid"], "mid", tmaps_try[8])
-                if int(em_try["total"]) <= 10 and r_m_try is not None and passes_hard_acceptance(r_m_try, "mid"):
+                if int(em_try["total"]) <= 10 and r_m_try is not None and passes_endgame_acceptance(r_m_try, "mid"):
                     winners["mid"] = cand_m
                     camp_nodes, camp_jewels, new_nested, camp_evidence, final_tmaps = (
                         cn_try,
@@ -13375,7 +13785,7 @@ def optimize_full_v10_pack(
                 tot_67_chk = len(set(nested_trial["campaign_nodes"]["6"]) - early_all) + flips_67_chk + asc_rem_6_7
                 if (
                     r_chk is not None
-                    and passes_hard_acceptance(r_chk, tk)
+                    and passes_endgame_acceptance(r_chk, tk)
                     and (_endgame_rank_key(r_chk, tk)[:2], float(r_chk["score"]))
                     > (_endgame_rank_key(r_before, tk)[:2], float(r_before["score"]) + 1e-6)
                     and tot_67_chk <= 10
