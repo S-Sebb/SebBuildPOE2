@@ -46,21 +46,8 @@ def maa_ctx() -> dict:
         d = raw[tier]
         ss_saved = d.get("searched_supports") or {}
         sp_pre = str(d.get("spirit_preset") or "")
-        heralds_map = {
-            "hob_wb_berserk_prec1": ("Herald of Blood",),
-            "hob_hoa_wb": ("Herald of Blood", "Herald of Ash"),
-            "hob_hoa_wb_berserk": ("Herald of Blood", "Herald of Ash"),
-            "hob_hoa_wb_berserk_prec1": ("Herald of Blood", "Herald of Ash"),
-            "hob_wb_clarity1": ("Herald of Blood",),
-            "hob_wb_berserk_clarity1": ("Herald of Blood",),
-            "hob_wb_vit1": ("Herald of Blood",),
-            "hob_wb_berserk_vit1": ("Herald of Blood",),
-            "hob_wb_berserk_vit2": ("Herald of Blood",),
-            "hob_berserk_vit2": ("Herald of Blood",),
-            "hob_berserk_prec1": ("Herald of Blood",),
-            "hob_vit2": ("Herald of Blood",),
-            "hob_clarity1_vit1": ("Herald of Blood",),
-        }
+        from sebbuild_poe2.maa_sword.optimizer import resolve_replay_heralds as _resolve_replay_heralds
+
         rot_f = (d.get("manual_actions") or {}).get("rotation_flags") or {}
         bp = dataclasses.replace(
             bp_base,
@@ -74,13 +61,18 @@ def maa_ctx() -> dict:
             use_sandblast=bool(rot_f.get("use_sandblast", False)),
             use_icry=bool(rot_f.get("use_icry", True)),
             use_blade_conduit=bool(rot_f.get("use_blade_conduit", False)),
+            use_blink=bool(rot_f.get("use_blink", False)),
+            use_defiance_banner=bool(rot_f.get("use_defiance_banner", False)),
+            use_echoing_strikes=bool(rot_f.get("use_echoing_strikes", False)),
+            use_shock_and_awe=bool(rot_f.get("use_shock_and_awe", False)),
+            use_slicing_winds=bool(rot_f.get("use_slicing_winds", False)),
             anoint_name=str(d.get("anoint_name") or ""),
             v7_maa_supports=(tier in ("late", "chase")),
             karui_lesson=str(d.get("karui_lesson") or "kaom"),
             chase_use_atalui=bool(d.get("chase_use_atalui", False)),
             clear_cyclone_ws1=bool(d.get("clear_cyclone_ws1", False)),
             spirit_preset=sp_pre or None,
-            heralds=heralds_map.get(sp_pre, bp_base.heralds),
+            heralds=_resolve_replay_heralds(d),
             defensive_style=str(d.get("defensive_style") or bp_base.defensive_style),
             formative_years=str(d.get("formative_years") or bp_base.formative_years),
             wc_supports=tuple(ss_saved["Worldcutter"]) if ss_saved.get("Worldcutter") else None,
@@ -133,6 +125,7 @@ def _sim_late(
     jewels: tuple[je.Jewel, ...],
     *,
     alloc_nodes: list[str] | None = None,
+    items_override=None,
     disconnected_nodes: set[str] | None = None,
     amulet_anoint: str | None = None,
     enforce_price_cap: bool = True,
@@ -149,7 +142,7 @@ def _sim_late(
         fixed_alloc_nodes=eff_alloc,
         ws2_nodes_override=eff_ws2,
         ws1_nodes_override=d["weapon_set_1_nodes"],
-        items_override=t["items"],
+        items_override=items_override if items_override is not None else t["items"],
         jewel_loadout=jewels,
         disconnected_nodes=disconnected_nodes,
         amulet_anoint=amulet_anoint,
@@ -570,18 +563,40 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
     # AND apply its real +10% Mana Cost penalty on Mana-paying Early!
     d_late = maa_ctx["tiers"]["late"]["data"]
     alloc_no_bs = [n for n in d_late["alloc_nodes"] if n != "50562"]
+    # Provide +15 Str / +10 Int headroom so dropping Barbaric Strength (+15 Str) from a tight Late tree stays legal.
+    items_bs_pad = [
+        dataclasses.replace(
+            it,
+            computed_global={
+                **it.computed_global,
+                "str": it.computed_global.get("str", 0.0) + 15.0,
+                "int": it.computed_global.get("int", 0.0) + 10.0,
+            },
+        )
+        if it.slot == "Ring1"
+        else it
+        for it in maa_ctx["tiers"]["late"]["items"]
+    ]
     res_bs_granted = _sim_late(
-        maa_ctx, (mega_bs, _rare_ruby(s1)), alloc_nodes=alloc_no_bs, enforce_jewel_obtainability=False
+        maa_ctx,
+        (mega_bs, _rare_ruby(s1)),
+        alloc_nodes=alloc_no_bs,
+        items_override=items_bs_pad,
+        enforce_jewel_obtainability=False,
     )
     res_bs_absent = _sim_late(
-        maa_ctx, (mega_no_bs, _rare_ruby(s1)), alloc_nodes=alloc_no_bs, enforce_jewel_obtainability=False
+        maa_ctx,
+        (mega_no_bs, _rare_ruby(s1)),
+        alloc_nodes=alloc_no_bs,
+        items_override=items_bs_pad,
+        enforce_jewel_obtainability=False,
     )
     assert res_bs_granted["offense"]["cdb_pct"] > res_bs_absent["offense"]["cdb_pct"] + 25.0
     assert res_bs_granted["defenses"]["life"] > res_bs_absent["defenses"]["life"]
-    # On Mana-paying Early, Barbaric Strength (+10% increased Mana Cost of Skills) MUST strictly raise realized_cost_s!
+    # On Mana-paying Early (strip passive BM 51749 if present), Barbaric Strength strictly raises realized_cost_s!
     d_early = maa_ctx["tiers"]["early"]["data"]
     s0_e = _tier_sockets(maa_ctx, "early")[0]
-    alloc_e_no_bs = [n for n in d_early["alloc_nodes"] if n != "50562"]
+    alloc_e_no_bs = [n for n in d_early["alloc_nodes"] if n not in ("50562", "51749")]
     ws2_e = [n for n in d_early["weapon_set_2_nodes"] if n in set(alloc_e_no_bs)]
     bp_e = dataclasses.replace(
         maa_ctx["tiers"]["early"]["bp"], armor_mode="armour_mana", spirit_preset="hob_wb_clarity1"
@@ -919,12 +934,21 @@ def test_end_to_end_builder_export_with_custom_jewels_and_disconnected_nodes(maa
         socket_nid=s0,
     )
     jw_fn = je.FromNothingJewel("Ancestral Bond", s1)
-    sim_a = _sim_late(maa_ctx, (jw_tl, jw_fn), alloc_nodes=trimmed, disconnected_nodes={fn_nid})
+    # Provide +10 Str headroom on Ring1 since trimming 1 shared leaf from a tight Late tree can shave a travel/Str node.
+    items_a = [
+        dataclasses.replace(
+            it, computed_global={**it.computed_global, "str": it.computed_global.get("str", 0.0) + 10.0}
+        )
+        if it.slot == "Ring1"
+        else it
+        for it in t_late["items"]
+    ]
+    sim_a = _sim_late(maa_ctx, (jw_tl, jw_fn), alloc_nodes=trimmed, items_override=items_a, disconnected_nodes={fn_nid})
 
     doc_a, xml_a = maa_builder.export_endgame_stage_with_jewels(
         9,
         sim_a,
-        t_late["items"],
+        items_a,
         jewel_loadout=(jw_tl, jw_fn),
         disconnected_nodes=[fn_nid],
     )

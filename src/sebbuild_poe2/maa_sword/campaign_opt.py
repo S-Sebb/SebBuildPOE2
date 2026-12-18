@@ -1212,6 +1212,39 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                     ("Herald of Blood", ("Magnified Area I", "Brutality II")),
                 ],
             },
+            {
+                "id": "a2_stance_bb_perforate_eff_cyc_eff_wb_effcry",
+                "main_boss": ("Perforate", ("Brutality II", "Rapid Attacks I", "Efficiency I")),
+                "main_clear": ("Cyclone", ("Burgeon I", "Efficiency I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Raging Cry", "Tireless", "Efficiency I")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
+                    ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                ],
+            },
+            {
+                "id": "a2_stance_bb_perforate_heft_eff_cyc_eff_wb_effcry",
+                "main_boss": ("Perforate", ("Brutality II", "Heft", "Efficiency I")),
+                "main_clear": ("Cyclone", ("Burgeon I", "Efficiency I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Raging Cry", "Tireless", "Efficiency I")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
+                    ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                ],
+            },
+            {
+                "id": "a2_stance_bb_perforate_heft_eff_cyc_eff_hob_effcry",
+                "main_boss": ("Perforate", ("Brutality II", "Heft", "Efficiency I")),
+                "main_clear": ("Cyclone", ("Magnified Area I", "Efficiency I", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Raging Cry", "Tireless", "Efficiency I")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
+                    ("Herald of Blood", ("Magnified Area I", "Brutality II")),
+                ],
+            },
         ]
     elif act_num == 3:
         raw_cands = [
@@ -3755,6 +3788,31 @@ def optimize_campaign_ascendancy_order(
                 stages[a_pts],
                 karui_lesson=karui_lesson,
             )
+            if not ev["legal"]:
+                # Preliminary BFS-skeleton skill/gear may not sustain on this real tree; fall back to the first legal
+                # real skill/gear candidate on `act_trees[act_i]` before rejecting the ascendancy order.
+                _spec_fb = CAMPAIGN_STAGE_SPECS[act_i]
+                _gp_fb_list = list(dict.fromkeys([winning_profiles[act_i], *_spec_fb["gear_profiles"]]))
+                _found_fb: dict | None = None
+                for _gp_fb in _gp_fb_list:
+                    for _sk_fb in _campaign_skill_candidates(act_i):
+                        if act_i >= 2 and not any(b[0] == "Sniper's Mark" for b in _sk_fb["buffs"]):
+                            continue
+                        _ev_fb = evaluate_campaign_act(
+                            act_i,
+                            act_trees[act_i],
+                            winning_weapons[act_i],
+                            _gp_fb,
+                            _sk_fb,
+                            stages[a_pts],
+                            karui_lesson=karui_lesson,
+                        )
+                        if _ev_fb["legal"] and (_found_fb is None or _ev_fb["objective"] > _found_fb["objective"]):
+                            _found_fb = _ev_fb
+                    if _found_fb is not None:
+                        break
+                if _found_fb is not None:
+                    ev = _found_fb
             if not ev["legal"]:
                 all_ok = False
                 rej_reason = f"act{act_i}:{ev['rejected_reason']}"

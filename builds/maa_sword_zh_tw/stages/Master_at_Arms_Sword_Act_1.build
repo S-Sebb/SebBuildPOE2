@@ -6,27 +6,6 @@
   "ascendancy": "Duelist1",
   "passives": [
     {
-      "id": "attack_speed2_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "projectiles19",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "projectiles7",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "two_handed17",
       "level_interval": [
         1,
@@ -34,14 +13,15 @@
       ]
     },
     {
-      "id": "projectiles21_",
+      "id": "strength35",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "attack_speed14",
+      "id": "enemies_on_low_life13",
       "level_interval": [
         1,
         100
@@ -53,6 +33,21 @@
         1,
         100
       ]
+    },
+    {
+      "id": "ranged25",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dexterity13",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed18",
@@ -67,6 +62,14 @@
         1,
         100
       ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "strength32",
+      "level_interval": [
+        1,
+        100
+      ],
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
@@ -77,25 +80,12 @@
       ]
     },
     {
-      "id": "projectiles28_",
+      "id": "strength34",
       "level_interval": [
         1,
         100
-      ]
-    },
-    {
-      "id": "projectiles4__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "duelist_mercenary_notable2",
-      "level_interval": [
-        1,
-        100
-      ]
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed5_",
@@ -105,12 +95,12 @@
       ]
     },
     {
-      "id": "dexterity30_",
+      "id": "attributes30_",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "two_handed20",
@@ -120,14 +110,22 @@
       ]
     },
     {
-      "id": "projectiles6__",
+      "id": "armour_and_evasion2",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "projectiles18",
+      "id": "strength33_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "enemies_on_low_life5",
       "level_interval": [
         1,
         100
@@ -140,6 +138,13 @@
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "ranged24",
+      "level_interval": [
+        1,
+        100
+      ]
     }
   ],
   "skills": [
@@ -307,7 +312,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有護甲頭盔（守護頭盔）｜符文：無\n+25 最大生命；+8% 閃電抗性；+8% 火焰抗性；每秒回復 2.6 點生命"
+      "additional_text": "<orange>{第 1 章：}稀有護甲頭盔（守護頭盔）｜符文：無\n+25 最大生命；+8% 閃電抗性；+8% 火焰抗性"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -367,7 +372,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 1 章：}稀有戒指 2（藍玉戒指）｜符文：無\n基底詞綴：+25% 冰冷抗性\n+25 最大生命；攻擊附加 3 至 5 點物理傷害；+8% 冰冷抗性；魔力回復率提高 15%；每秒回復 2.6 點生命"
+      "additional_text": "<orange>{第 1 章：}稀有戒指 2（藍玉戒指）｜符文：無\n基底詞綴：+25% 冰冷抗性\n+25 最大生命；+20 最大魔力；+8% 冰冷抗性；魔力回復率提高 15%；每秒回復 2.6 點生命"
     },
     {
       "inventory_id": "Belt1",

@@ -6,33 +6,12 @@
   "ascendancy": "Duelist1",
   "passives": [
     {
-      "id": "attack_speed2_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "projectiles19",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength38",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "projectiles7",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "two_handed17",
@@ -42,26 +21,49 @@
       ]
     },
     {
-      "id": "projectiles21_",
+      "id": "attack_speed54",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_speed14",
+      "id": "strength35",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "enemies_on_low_life13",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity70",
+      "id": "jewel_slot1986",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{珠寶：}稀有紅寶石珠寶（紅寶石）\n劍類傷害提高 10%"
+    },
+    {
+      "id": "strength41",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "armour_break28",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "two_handed7",
@@ -71,21 +73,30 @@
       ]
     },
     {
-      "id": "melee23_",
+      "id": "strength21",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "ranged25",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack11",
+      "id": "dexterity13",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "attack10",
+      "id": "armour_break29",
       "level_interval": [
         1,
         100
@@ -99,21 +110,14 @@
       ]
     },
     {
-      "id": "fire57",
+      "id": "attack_speed53",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "fire55",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dexterity66",
+      "id": "strength19",
       "level_interval": [
         1,
         100
@@ -126,14 +130,15 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "attack7",
+      "id": "strength32",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed6",
@@ -143,14 +148,15 @@
       ]
     },
     {
-      "id": "projectiles28_",
+      "id": "strength22",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "melee37_",
+      "id": "attack_speed55",
       "level_interval": [
         1,
         100
@@ -162,31 +168,26 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "fire56",
+      "id": "strength34",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "melee24_",
+      "id": "jewel_slot1985",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "<green>{珠寶：}稀有紅寶石珠寶（紅寶石）\n劍類傷害提高 10%"
     },
     {
-      "id": "projectiles4__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "duelist_mercenary_notable2",
+      "id": "armour_break37",
       "level_interval": [
         1,
         100
@@ -200,7 +201,7 @@
       ]
     },
     {
-      "id": "strength40_",
+      "id": "attributes30_",
       "level_interval": [
         1,
         100
@@ -208,15 +209,7 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "dexterity30_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "strength50",
+      "id": "strength40_",
       "level_interval": [
         1,
         100
@@ -231,29 +224,38 @@
       ]
     },
     {
-      "id": "melee21",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dexterity69",
+      "id": "strength42",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "projectiles6__",
+      "id": "strength58",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "armour_and_evasion2",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "projectiles18",
+      "id": "strength33_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "enemies_on_low_life5",
       "level_interval": [
         1,
         100
@@ -266,6 +268,13 @@
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "ranged24",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "AscendancyDuelist1Start",
@@ -298,13 +307,13 @@
       "additional_text": "<orange>{武器專精套裝 II（王戰）：}選擇「武器專精：惡意」（賦能攻擊擊中附加穿刺）。"
     },
     {
-      "id": "AscendancyDuelist1Style1Choice1Notable3",
+      "id": "AscendancyDuelist1Style1Choice1Notable2",
       "level_interval": [
         1,
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<green>{武器專精套裝 I（清怪）：}選擇「武器專精：精確」（移動使用技能移速懲罰減少 20%，冷卻回復速度提高 20%）。"
+      "additional_text": "<green>{武器專精套裝 I（清怪）：}選擇「武器專精：毀滅」（擊殺生成 1 榮耀，戰吼額外賦能 1 次攻擊）。"
     }
   ],
   "skills": [
@@ -541,7 +550,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 2 章：}稀有護甲頭盔（兜帽頭盔）｜符文：無\n+35 最大生命；+13% 閃電抗性；+13% 火焰抗性；+30 最大魔力"
+      "additional_text": "<orange>{第 2 章：}稀有護甲頭盔（兜帽頭盔）｜符文：無\n+35 最大生命；+13% 閃電抗性；+13% 火焰抗性"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -601,7 +610,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 2 章：}稀有戒指 2（藍玉戒指）｜符文：無\n基底詞綴：+25% 冰冷抗性\n+35 最大生命；攻擊附加 3 至 5 點物理傷害；+13% 冰冷抗性；偷取 5.5% 物理攻擊傷害作為魔力；每秒回復 5.1 點生命"
+      "additional_text": "<orange>{第 2 章：}稀有戒指 2（藍玉戒指）｜符文：無\n基底詞綴：+25% 冰冷抗性\n+35 最大生命；+30 最大魔力；+13% 冰冷抗性；偷取 5.5% 物理攻擊傷害作為魔力；每秒回復 5.1 點生命"
     },
     {
       "inventory_id": "Belt1",
