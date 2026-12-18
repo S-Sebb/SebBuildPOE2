@@ -246,6 +246,13 @@ def measure_stage_respec(
                         ws_swaps_set.add(nid)
                     else:
                         ws_transfers_set.add(nid)
+        else:
+            # One-sided WS metadata (e.g. campaign -> Early): do not fabricate transfers for
+            # nodes present in both regular trees, but DO charge nodes that cross between a
+            # regular tree and WS-only on the other side.
+            prev_ws_only = (p_ws1 | p_ws2) - prev
+            next_ws_only = (n_ws1 | n_ws2) - nxt
+            ws_transfers_set.update((prev & next_ws_only) | (prev_ws_only & nxt))
     else:
         prev_all = prev
         nxt_all = nxt

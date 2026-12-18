@@ -12,6 +12,7 @@ from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as m
 from sebbuild_poe2.core import progression as prog
 from sebbuild_poe2.core import roll_policy as rp
+from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.core import validators as v
 
 
@@ -92,6 +93,26 @@ def test_measure_stage_respec_one_sided_ws_nodes_not_dropped() -> None:
     assert rep_flip.removed_nodes == frozenset()
     assert rep_flip.travel_flips == frozenset({"w1_tr"})
 
+    # Node leaving regular tree and appearing WS-only on the other side MUST cost 1 respec point
+    rep_cross = m.measure_stage_respec(
+        prev_nodes=["1", "5"],
+        next_nodes=["1"],
+        next_ws1_nodes=["5"],
+        next_ws2_nodes=[],
+    )
+    assert rep_cross.ws_transfer_nodes == frozenset({"5"})
+    assert rep_cross.respec_points == 1
+
+    # Reverse direction: WS-only -> regular-only also charges 1 respec point
+    rep_cross_rev = m.measure_stage_respec(
+        prev_nodes=["1"],
+        next_nodes=["1", "5"],
+        prev_ws1_nodes=["5"],
+        prev_ws2_nodes=[],
+    )
+    assert rep_cross_rev.ws_transfer_nodes == frozenset({"5"})
+    assert rep_cross_rev.respec_points == 1
+
     # Shared node already present on both sides does NOT fabricate a WS transfer when one side is None
     rep_no_fab = m.measure_stage_respec(
         prev_nodes=["1", "2"],
@@ -118,6 +139,10 @@ def test_scale_attrs_ieee754_boundary_matches_planner() -> None:
 def test_early_standard_rare_jewel_max_two_mods() -> None:
     """Early tier enforces <= 2 desired mods on StandardRareJewel (Mid/Late/Chase keep <= 3)."""
     assert rp.EARLY_JEWEL_MAX_MODS == 2
+    built_early = toh._build_realistic_standard_rare(
+        "Sapphire", "1", ["inc_es"], ["inc_crit_dmg", "mana_regen_pct"], "early"
+    )
+    assert built_early is not None and len(built_early.mods) == 2
     two_mod = je.recompute_standard_rare_jewel(
         je.StandardRareJewel(
             base_type="Sapphire",
@@ -176,6 +201,8 @@ def _base_metrics(boss_dps: float = 100.0, clear_dps: float = 100.0, **kwargs: o
 def test_damage_optimum_ref_validation() -> None:
     with pytest.raises(ValueError, match="threshold_frac"):
         fc.DamageOptimumRef("late", 100.0, 100.0, "boss", "clear", threshold_frac=0.0)
+    with pytest.raises(ValueError, match="threshold_frac"):
+        fc.DamageOptimumRef("late", 100.0, 100.0, "boss", "clear", threshold_frac=0.5)
     with pytest.raises(ValueError, match="threshold_frac"):
         fc.DamageOptimumRef("late", 100.0, 100.0, "boss", "clear", threshold_frac=1.01)
     with pytest.raises(ValueError, match="threshold_frac"):
@@ -278,7 +305,7 @@ def test_fun_comfort_score_components_and_bounds() -> None:
         ref,
     )
     assert weird["passes_floor"] == 0.0
-    assert math.isfinite(weird["total"])
+    assert all(math.isfinite(val) for val in weird.values())
 
 
 def test_select_fun_comfort_winner_and_tiebreak() -> None:

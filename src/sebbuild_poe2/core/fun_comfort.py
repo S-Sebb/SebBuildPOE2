@@ -19,6 +19,7 @@ from typing import TypeVar
 
 T = TypeVar("T")
 
+MIN_DAMAGE_FLOOR_FRAC: float = 0.75
 _FLASHY_TRIGGER_WEIGHTS: tuple[float, ...] = (7.0, 6.0, 5.0, 4.0, 3.0)
 
 
@@ -38,8 +39,10 @@ class DamageOptimumRef:
     threshold_frac: float = 0.75
 
     def __post_init__(self) -> None:
-        if not math.isfinite(self.threshold_frac) or not (0.0 < self.threshold_frac <= 1.0):
-            raise ValueError(f"threshold_frac must be finite and in (0, 1]; got {self.threshold_frac!r}")
+        if not math.isfinite(self.threshold_frac) or not (MIN_DAMAGE_FLOOR_FRAC <= self.threshold_frac <= 1.0):
+            raise ValueError(
+                f"threshold_frac must be finite and in [{MIN_DAMAGE_FLOOR_FRAC}, 1]; got {self.threshold_frac!r}"
+            )
         if not math.isfinite(self.boss_dps) or self.boss_dps <= 0.0:
             raise ValueError(f"boss_dps must be finite and > 0; got {self.boss_dps!r}")
         if not math.isfinite(self.clear_dps) or self.clear_dps <= 0.0:
@@ -150,21 +153,25 @@ def compute_fun_comfort_score(metrics: FunComfortMetrics, ref: DamageOptimumRef)
         "comfort_defense": comfort_defense,
         "comfort_sustain": comfort_sustain,
         "dps_tiebreak": dps_tiebreak,
-        "boss_ratio": boss_ratio,
-        "clear_ratio": clear_ratio,
+        "boss_ratio": _finite_or(boss_ratio, 0.0),
+        "clear_ratio": _finite_or(clear_ratio, 0.0),
         "passes_floor": 1.0 if passes else 0.0,
     }
 
 
 def rank_fun_comfort_key(
-    hard_ok: bool, metrics: FunComfortMetrics, ref: DamageOptimumRef
+    hard_ok: bool,
+    metrics: FunComfortMetrics,
+    ref: DamageOptimumRef,
+    *,
+    breakdown: dict[str, float] | None = None,
 ) -> tuple[bool, bool, float, float, float]:
     """Deterministic sort key (higher is better) for two-phase fun & comfort ranking."""
-    breakdown = compute_fun_comfort_score(metrics, ref)
-    passes = breakdown["passes_floor"] >= 0.5
+    bd = compute_fun_comfort_score(metrics, ref) if breakdown is None else breakdown
+    passes = bd["passes_floor"] >= 0.5
     boss_key = metrics.boss_dps if math.isfinite(metrics.boss_dps) else 0.0
     clear_key = metrics.clear_dps if math.isfinite(metrics.clear_dps) else 0.0
-    return (bool(hard_ok), passes, breakdown["total"], boss_key, clear_key)
+    return (bool(hard_ok), passes, bd["total"], boss_key, clear_key)
 
 
 def select_fun_comfort_winner(
@@ -182,7 +189,7 @@ def select_fun_comfort_winner(
         breakdown = compute_fun_comfort_score(metrics, ref)
         if breakdown["passes_floor"] < 0.5:
             continue
-        key = (True, True, breakdown["total"], metrics.boss_dps, metrics.clear_dps, -idx)
+        key = (*rank_fun_comfort_key(True, metrics, ref, breakdown=breakdown), -idx)
         if best_key is None or key > best_key:
             best_key = key
             best_item = item
