@@ -10007,10 +10007,10 @@ def _replay_exact_incumbent_record(
     rec = copy.deepcopy(inc_rec)
     tmap = rec.get("travel_map")
     r_ex = _eval_endgame_record_on_tmap(rec, t, travel_map=tmap, detailed=True)
-    if r_ex is None or not passes_hard_acceptance(r_ex, t):
+    if r_ex is None or not passes_endgame_acceptance(r_ex, t):
         # Retry with free travel_map in case travel planning needs recomputation
         r_ex = _eval_endgame_record_on_tmap(rec, t, travel_map=None, detailed=True)
-        if r_ex is None or not passes_hard_acceptance(r_ex, t):
+        if r_ex is None or not passes_endgame_acceptance(r_ex, t):
             return None
         tmap = None
     jws_chk = [v7sim.deserialize_jewel(j) for j in (rec.get("jewel_loadout") or ())]
@@ -13355,7 +13355,7 @@ def optimize_full_v10_pack(
             ):
                 mc["anoint"] = best_an_m
                 r_best = r_an_m
-            if not passes_hard_acceptance(r_best, "mid"):
+            if not passes_endgame_acceptance(r_best, "mid"):
                 return None
             return {
                 "tier": "mid",

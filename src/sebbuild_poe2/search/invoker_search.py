@@ -1403,7 +1403,8 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                     b_ok = _check_budget_ok(tier, rec)
 
         # Record alternate loadout full-sim probes on top tree for honest Phase B dimension coverage
-        for alt_hm in ("ice", "ash", "thunder", "blood"):
+        _alt_hms = [h for h in inv_opt._herald_modes_for_asc(rec.get("asc_nodes")) if h != "none"]
+        for alt_hm in _alt_hms:
             if alt_hm != rec.get("herald_mode"):
                 tr = dict(rec, herald_mode=alt_hm)
                 sr, tr = _eval_or_spirit_fallback(cache, stage_idx, tier, tr, full=True, cov=cov, archetype=tag)

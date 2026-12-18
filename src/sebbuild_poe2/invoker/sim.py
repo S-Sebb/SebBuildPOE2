@@ -3958,7 +3958,8 @@ CURSE_RARITY_MULT: dict[str, float] = {
 
 # Priority-1 `Blasphemy.txt:73-78,85-114,134-206`: Reserves 60 Spirit per socketed Curse.
 # Supported Curses have `(41-47)% less Magnitudes` at Lv8-20 (40% at Lv21).
-# Quality (0-20Q): Buff `(0-10)% inc Reservation Efficiency` (+0.5%/Q); Curses `(0-20)% inc Magnitudes` (+1%/Q).
+# Normal qualityStats (0-20Q): Buff `(0-10)% inc Reservation Efficiency` (+0.5%/Q);
+# Curse-magnitude quality is Gemling-only `altQualityStats` (excluded for Monk).
 BLASPHEMY_LESS_MAG_PCT: dict[int, int] = {
     8: 47,
     9: 46,
@@ -5861,6 +5862,8 @@ def eval_v7_build(
             if lv < _b_rlv or tot_int < _b_rint:
                 return None
         else:
+            if util_base_lv < 8:
+                return None
             blink_active_lv = gm.max_legal_gem_lv("Blink", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
             if blink_active_lv <= 0:
                 return None
@@ -5880,6 +5883,8 @@ def eval_v7_build(
     blas_less_mag_pct = 0
     blas_mag_mult = 1.0
     if use_blasphemy_curse:
+        if util_base_lv < 8:
+            return None
         blas_active_lv = gm.max_legal_gem_lv("Blasphemy", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
         if blas_active_lv <= 0:
             return None
@@ -5901,6 +5906,8 @@ def eval_v7_build(
     despair_uptime = 0.0
     despair_base_pen_unscaled = 0.0  # Before enemy rarity mult & level cap
     if use_despair or despair_via_blasphemy:
+        if util_base_lv < 9:
+            return None
         _desp_lv_raw = gm.max_legal_gem_lv("Despair", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
         if _desp_lv_raw > 0:
             _desp_lv_clamped = max(9, min(25, _desp_lv_raw))
@@ -5943,6 +5950,8 @@ def eval_v7_build(
     ew_blocked_by_cap = False
     ew_base_pen_unscaled = 0.0  # Before enemy rarity mult & level cap
     if use_blasphemy_curse and eff_blas_curse == "elemental_weakness":
+        if util_base_lv < 7:
+            return None
         _ew_lv_raw = gm.max_legal_gem_lv("Elemental Weakness", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
         if _ew_lv_raw > 0:
             _ew_lv_clamped = max(7, min(25, _ew_lv_raw))

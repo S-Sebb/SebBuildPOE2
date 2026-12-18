@@ -1045,6 +1045,7 @@ def validate_skill_bar_legality(
 
         sup_specs: list[_V.SupportGemSpec] = []
         extra_spirit = 0
+        blasphemy_curse_count = 0
         for sn in entry.supports:
             try:
                 sm = get_gem_meta(sn, meta=meta, poe2db_dir=poe2db_dir)
@@ -1056,6 +1057,7 @@ def validate_skill_bar_legality(
 
             if not sm.is_support:
                 if gm.name == "Blasphemy" and sm.name in BLASPHEMY_SOCKETABLE_CURSES:
+                    blasphemy_curse_count += 1
                     c_lv = (
                         int(entry.support_level_overrides[sn])
                         if entry.support_level_overrides and sn in entry.support_level_overrides
@@ -1117,11 +1119,22 @@ def validate_skill_bar_legality(
             )
         )
 
-        base_sp = (
-            entry.spirit_reservation_override
-            if entry.spirit_reservation_override is not None
-            else gm.reservation_spirit
-        )
+        if gm.name == "Blasphemy" and blasphemy_curse_count > 0:
+            total_blas_sockets = len(sup_specs) + blasphemy_curse_count
+            if total_blas_sockets > max_supports_per_host:
+                errors.append(
+                    f"Skill {gm.name!r}: {total_blas_sockets} socketed gems "
+                    f"({blasphemy_curse_count} curse(s) + {len(sup_specs)} support(s)) "
+                    f"exceeds max {max_supports_per_host}"
+                )
+
+        if entry.spirit_reservation_override is not None:
+            base_sp = entry.spirit_reservation_override
+        elif gm.name == "Blasphemy":
+            # Blasphemy.txt:73-78: Reserves 60 Spirit per socketed Curse.
+            base_sp = 60 * blasphemy_curse_count
+        else:
+            base_sp = gm.reservation_spirit
         if base_sp > 0 or extra_spirit > 0:
             spirit_hosts.append(
                 _V.PersistentSpiritHost(
