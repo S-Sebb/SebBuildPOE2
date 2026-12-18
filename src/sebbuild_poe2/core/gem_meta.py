@@ -242,6 +242,13 @@ class GemMeta:
         }
 
 
+# Active Curse skill gems that may be socketed directly inside the `Blasphemy` Meta Skill Gem
+# (`Blasphemy.txt:68-78,115`: "Turn socketed Curse skills into vile Auras").
+BLASPHEMY_SOCKETABLE_CURSES: frozenset[str] = frozenset(
+    {"Despair", "Elemental Weakness", "Enfeeble", "Temporal Chains", "Vulnerability", "Inevitable Agony"}
+)
+
+
 @dataclass(frozen=True)
 class SkillBarEntry:
     """Structured skill-bar entry consumed by ``validate_skill_bar_legality``."""
@@ -261,6 +268,7 @@ class SkillBarEntry:
     spirit_more_res: float = 1.0
     spirit_inc_eff: float = 0.0
     spirit_more_eff: float = 1.0
+    support_level_overrides: Mapping[str, int] | None = None
     note: str = ""
 
 
@@ -1047,6 +1055,30 @@ def validate_skill_bar_legality(
                 continue
 
             if not sm.is_support:
+                if gm.name == "Blasphemy" and sm.name in BLASPHEMY_SOCKETABLE_CURSES:
+                    c_lv = (
+                        int(entry.support_level_overrides[sn])
+                        if entry.support_level_overrides and sn in entry.support_level_overrides
+                        else (sm.min_level or 1)
+                    )
+                    c_req = sm.level_table.get(min(20, c_lv)) if sm.level_table else None
+                    if c_req is not None:
+                        if char_lv is not None and c_req.req_level > char_lv:
+                            errors.append(
+                                f"Skill {gm.name!r}: socketed curse {sm.name!r} Lv{c_lv} requires Lv{c_req.req_level} > character Lv{char_lv}"
+                            )
+                        if attrs is not None:
+                            a_s, a_d, a_i = attrs
+                            if a_s < c_req.req_str or a_d < c_req.req_dex or a_i < c_req.req_int:
+                                errors.append(
+                                    f"Skill {gm.name!r}: socketed curse {sm.name!r} Lv{c_lv} requires "
+                                    f"{c_req.req_str}/{c_req.req_dex}/{c_req.req_int} > {a_s}/{a_d}/{a_i}"
+                                )
+                    elif char_lv is not None and sm.req_level is not None and sm.req_level > char_lv:
+                        errors.append(
+                            f"Skill {gm.name!r}: socketed curse {sm.name!r} requires Lv{sm.req_level} > character Lv{char_lv}"
+                        )
+                    continue
                 errors.append(f"Skill {gm.name!r}: {sn!r} is not a Support Gem")
                 continue
 

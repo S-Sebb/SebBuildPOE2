@@ -989,6 +989,8 @@ class PobSkillSpec:
     gem_id_override: str | None = None
     support_level: int = 20
     support_quality: int = 20
+    support_level_overrides: Mapping[str, int] | None = None
+    support_quality_overrides: Mapping[str, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -1115,13 +1117,23 @@ def build_pob2_xml_with_weapon_sets(
             )
             for sn in sk.supports:
                 sgid = gm.get_gem_meta(sn, meta=gem_meta_map).metadata_id
+                s_lv = (
+                    int(sk.support_level_overrides[sn])
+                    if sk.support_level_overrides and sn in sk.support_level_overrides
+                    else int(sk.support_level)
+                )
+                s_q = (
+                    int(sk.support_quality_overrides[sn])
+                    if sk.support_quality_overrides and sn in sk.support_quality_overrides
+                    else int(sk.support_quality)
+                )
                 ET.SubElement(
                     sk_el,
                     "Gem",
                     nameSpec=sn,
                     gemId=sgid,
-                    level=str(sk.support_level),
-                    quality=str(sk.support_quality),
+                    level=str(s_lv),
+                    quality=str(s_q),
                     enabled="true" if sk.enabled else "false",
                 )
             occ_list.append((sk.name, frozenset(int(w) for w in sk.weapon_sets)))

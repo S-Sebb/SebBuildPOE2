@@ -976,6 +976,7 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             top_overall=6,
             top_per_class=2,
             rank_fn=_rank_key,
+            try_open_options=True,
         )
         for hm in inv_opt._herald_modes_for_asc(rec.get("asc_nodes"), rec.get("asc_overrides")):
             tr = dict(rec, herald_mode=hm)

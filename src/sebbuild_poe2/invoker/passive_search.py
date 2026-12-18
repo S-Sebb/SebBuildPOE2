@@ -123,7 +123,7 @@ def search_campaign_links(pack: dict, *, workers: int = 4) -> None:
         results = list(map(_replay, jobs))
     for stage in range(1, 7):
         candidates = [(sc, job[1]) for sc, job in zip(results, jobs) if job[0] == stage and sc is not None]
-        for score, row in sorted(candidates, key=lambda pair: (pair[0], pair[1]["herald_mode"] == "ice"), reverse=True):
+        for score, row in sorted(candidates, key=lambda pair: pair[0], reverse=True):
             trial = dict(pack, campaign_stage_meta={**meta, str(stage): row})
             try:
                 if builder.plan_10stage_travel_maps_for_results(trial) != maps:

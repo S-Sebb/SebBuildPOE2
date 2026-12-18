@@ -2570,9 +2570,8 @@ def resolve_endgame_skill_bar_config(
     if use_blink:
         skill_entries.append(("Blink", []))
     if use_blasphemy_curse and eff_blasphemy_curse_skill is not None:
-        # Emit Blasphemy and its socketed curse as separate entries (core.gem_meta validates entry.supports as Support Gems only).
-        skill_entries.append(("Blasphemy", []))
-        skill_entries.append((eff_blasphemy_curse_skill, []))
+        # Blasphemy Meta Skill Gem sockets the active curse directly inside its links (`Blasphemy.txt:68-78,115`).
+        skill_entries.append(("Blasphemy", [eff_blasphemy_curse_skill]))
     if use_despair and eff_blasphemy_curse_skill != "Despair":
         skill_entries.append(("Despair", []))
 
@@ -3930,24 +3929,31 @@ DESPAIR_LEVEL_TABLE: dict[int, tuple[float, float, float, int]] = {
     25: (230.0, 9.4, 0.53, 0),
 }
 
-# Priority-1 `Blink.txt:12-13,16,20,23,29-31,50-107`: 60 Spirit, 0 Mana, Must be active in both Weapon Sets.
-# Per-level `(req_level, req_int, base_cd_s, base_dist_m)`; Lv21 keeps Lv20 attr req (157 Int).
-# Quality (0-20Q): (0-10)% increased Cooldown Recovery Rate (+0.5%/Q), Teleports +(0-2.5) metres (+0.125m/Q).
+# Priority-1 `Blink.txt:12-13,16,50-104` + GGPK `Data/Skills/act_int.lua:1304-1396` (`BlinkPlayer`):
+# 60 Spirit, 0 Mana, Must be active in both Weapon Sets. Per-level `(req_level, req_int, base_cd_s, base_dist_m)`.
+# Normal `qualityStats`: `+0.5%/Q` Cooldown Recovery Rate (`altQualityStats` travel distance is Gemling-only).
 BLINK_LEVEL_TABLE: dict[int, tuple[int, int, float, float]] = {
-    8: (26, 48, 4.10, 4.3),
-    9: (31, 57, 4.05, 4.4),
-    10: (36, 65, 4.00, 4.4),
-    11: (41, 74, 3.95, 4.5),
-    12: (46, 82, 3.90, 4.5),
-    13: (52, 92, 3.85, 4.6),
-    14: (58, 103, 3.80, 4.6),
-    15: (64, 113, 3.75, 4.7),
-    16: (66, 116, 3.70, 4.7),
-    17: (72, 126, 3.65, 4.8),
-    18: (78, 137, 3.60, 4.8),
-    19: (84, 147, 3.55, 4.9),
-    20: (90, 157, 3.50, 4.9),
-    21: (90, 157, 3.45, 5.0),
+    8: (26, 48, 4.1, 4.3),
+    9: (31, 57, 4.1, 4.4),
+    10: (36, 65, 4.0, 4.4),
+    11: (41, 74, 4.0, 4.5),
+    12: (46, 82, 3.9, 4.5),
+    13: (52, 92, 3.9, 4.6),
+    14: (58, 103, 3.8, 4.6),
+    15: (64, 113, 3.8, 4.7),
+    16: (66, 116, 3.7, 4.7),
+    17: (72, 126, 3.7, 4.8),
+    18: (78, 137, 3.6, 4.8),
+    19: (84, 147, 3.6, 4.9),
+    20: (90, 157, 3.5, 4.9),
+}
+
+# Priority-1 `Keywords.txt:1562-1571`: curse effect multipliers by enemy rarity (15%/30%/50% less on Magic/Rare/Unique).
+CURSE_RARITY_MULT: dict[str, float] = {
+    "normal": 1.0,
+    "magic": 0.85,
+    "rare": 0.70,
+    "unique": 0.50,
 }
 
 # Priority-1 `Blasphemy.txt:73-78,85-114,134-206`: Reserves 60 Spirit per socketed Curse.
@@ -4989,8 +4995,10 @@ def eval_v7_build(
     util_base_lv = min(gem_base_lv, int(utility_gem_lv_cap)) if utility_gem_lv_cap is not None else gem_base_lv
     blink_req_int = 0
     if use_blink:
+        if util_base_lv < 8:
+            return None
         if blink_level is not None:
-            _blv_req = max(8, min(21, int(blink_level)))
+            _blv_req = max(8, min(20, int(blink_level), util_base_lv))
             _b_req_lv, blink_req_int, _, _ = BLINK_LEVEL_TABLE[_blv_req]
             if lv < _b_req_lv:
                 return None
@@ -5000,10 +5008,17 @@ def eval_v7_build(
             blink_req_int = 48  # Blink Lv8 minimum requirement (`Blink.txt:54-56`)
     blas_req_int = 0
     if use_blasphemy_curse:
+        _min_c_gem_lv = 9 if eff_blas_curse == "despair" else 7
+        if util_base_lv < max(8, _min_c_gem_lv):
+            return None
         _min_c_lv = 31 if eff_blas_curse == "despair" else 26
         if lv < _min_c_lv:
             return None
         blas_req_int = max(48, 57 if eff_blas_curse == "despair" else 41)
+    # Priority-1 `Keywords.txt:1565`: default curse limit is 1; reject simultaneous manual Despair + Blasphemy EW.
+    curse_limit = 1 + int(agg.get("extra_curse_limit", 0.0))
+    if use_despair and use_blasphemy_curse and eff_blas_curse != "despair" and curse_limit < 2:
+        return None
     req_s = max(
         gear["req_str"], sup_req_s, hoa_min_str, hob_min_str, gm.GEM_DUAL_ATTR[util_base_lv] if use_attrition else 0
     )
@@ -5841,38 +5856,38 @@ def eval_v7_build(
     blink_dist_m: float | None = None
     if use_blink:
         if blink_level is not None:
-            blink_active_lv = max(8, min(21, int(blink_level)))
+            blink_active_lv = max(8, min(20, int(blink_level), util_base_lv))
             _b_rlv, _b_rint, _b_cd, _b_dist = BLINK_LEVEL_TABLE[blink_active_lv]
             if lv < _b_rlv or tot_int < _b_rint:
                 return None
         else:
-            blink_active_lv = gm.max_legal_gem_lv("Blink", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
+            blink_active_lv = gm.max_legal_gem_lv("Blink", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
             if blink_active_lv <= 0:
                 return None
-            _, _, _b_cd, _b_dist = BLINK_LEVEL_TABLE[max(8, min(21, blink_active_lv))]
+            blink_active_lv = max(8, min(20, blink_active_lv))
+            _, _, _b_cd, _b_dist = BLINK_LEVEL_TABLE[blink_active_lv]
         _b_q_tot = eff_blink_q_in + fists_qual_bonus
         blink_cd_s = round(
             mech.server_tick_cooldown(_b_cd / max(0.1, 1.0 + (agg["cdr_inc"] + _b_q_tot * 0.5) / 100.0)), 3
         )
-        blink_dist_m = round(_b_dist + _b_q_tot * 0.125, 2)
+        # GGPK `act_int.lua:1311-1316`: travel distance is `altQualityStats` (Gemling-only); Monk gets CDR quality only.
+        blink_dist_m = round(_b_dist, 2)
 
-    # Blasphemy auto-curse aura (`Blasphemy.txt:73-114,134-206`): 60 Spirit per socketed Curse,
-    # 0 cast time / 0 mana cost, (41-47)% less Curse Magnitudes at Lv8-20, +(0-20)% inc Curse Magnitudes at 0-20Q.
+    # Blasphemy auto-curse aura (`Blasphemy.txt:73-115,134-206`, GGPK `act_int.lua:950-1090`):
+    # 60 Spirit per socketed Curse, 0 cast time / 0 mana cost, (41-47)% less Curse Magnitudes at Lv8-20.
+    # Normal qualityStats: `+0.5%/Q` Reservation Efficiency only (`curse_effect_+%` altQualityStats is Gemling-only).
     blas_active_lv = 0
     blas_less_mag_pct = 0
     blas_mag_mult = 1.0
-    blas_inc_mag_pct = 0.0
     if use_blasphemy_curse:
-        blas_active_lv = gm.max_legal_gem_lv("Blasphemy", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
+        blas_active_lv = gm.max_legal_gem_lv("Blasphemy", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
         if blas_active_lv <= 0:
             return None
         blas_less_mag_pct = BLASPHEMY_LESS_MAG_PCT[max(8, min(25, blas_active_lv))]
         blas_mag_mult = 1.0 - blas_less_mag_pct / 100.0
-        blas_inc_mag_pct = float(eff_blas_q_in + fists_qual_bonus)
 
-    # Despair curse (`Despair.txt:18,21-22,23,31-32,60-204`): 0.70s cast time, 1.5s application delay,
-    # enemy-level cap (0 = uncapped), per-level mana/duration/Chaos res, (0-10)% inc Curse Magnitude at 0-20Q
-    # (+0.5%/Q), and 50% less curse effect vs Lv82 Pinnacle bosses.
+    # Despair curse (`Despair.txt:18,21-22,23,31-32,60-204`, GGPK `act_int.lua:5425-5435`): 0.70s cast time,
+    # 1.5s application delay, enemy-level cap (0 = uncapped), normal qualityStats `+0.5%/Q` Curse Magnitude.
     despair_via_blasphemy = bool(use_blasphemy_curse and eff_blas_curse == "despair")
     use_despair_manual = bool(use_despair and not despair_via_blasphemy)
     despair_cost = 0.0
@@ -5884,33 +5899,26 @@ def eval_v7_build(
     despair_max_enemy_lv = 0
     despair_blocked_by_cap = False
     despair_uptime = 0.0
-    despair_enemy_res_pen = 0.0
-    despair_enemy_res_pen_clear = 0.0
+    despair_base_pen_unscaled = 0.0  # Before enemy rarity mult & level cap
     if use_despair or despair_via_blasphemy:
-        _desp_lv_raw = gm.max_legal_gem_lv("Despair", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
+        _desp_lv_raw = gm.max_legal_gem_lv("Despair", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
         if _desp_lv_raw > 0:
             _desp_lv_clamped = max(9, min(25, _desp_lv_raw))
             _desp_base_mana, despair_dur_s, _desp_raw, despair_max_enemy_lv = DESPAIR_LEVEL_TABLE[_desp_lv_clamped]
-            _desp_q_mag_pct = float(int((20 + fists_qual_bonus) * 0.5)) + (
-                blas_inc_mag_pct if despair_via_blasphemy else 0.0
-            )
+            _desp_q_mag_pct = float(int((20 + fists_qual_bonus) * 0.5))
             if despair_via_blasphemy:
                 despair_active_lv = _desp_lv_clamped
                 despair_uptime = 1.0
-                despair_enemy_res_pen_clear = _desp_raw * (1.0 + _desp_q_mag_pct / 100.0) * blas_mag_mult
+                despair_base_pen_unscaled = _desp_raw * (1.0 + _desp_q_mag_pct / 100.0) * blas_mag_mult
                 if despair_max_enemy_lv > 0 and 82 > despair_max_enemy_lv:
                     despair_blocked_by_cap = True
-                    despair_enemy_res_pen = 0.0
-                else:
-                    despair_enemy_res_pen = despair_enemy_res_pen_clear * 0.50
                 despair_cost = 0.0
             elif despair_max_enemy_lv > 0 and 82 > despair_max_enemy_lv:
                 despair_blocked_by_cap = True
-                despair_enemy_res_pen = 0.0
             else:
                 despair_active_lv = _desp_lv_clamped
                 despair_uptime = despair_dur_s / (despair_dur_s + DESPAIR_APPLY_DELAY_S + despair_cast_dt)
-                despair_enemy_res_pen = _desp_raw * (1.0 + _desp_q_mag_pct / 100.0) * 0.50 * despair_uptime
+                despair_base_pen_unscaled = _desp_raw * (1.0 + _desp_q_mag_pct / 100.0) * despair_uptime
                 despair_cost = max(
                     1.0,
                     _pob2_staged_mana_cost(
@@ -5923,40 +5931,70 @@ def eval_v7_build(
                         life_conv_frac=life_conv_frac,
                     ),
                 )
+    despair_enemy_res_pen = (
+        0.0
+        if (despair_max_enemy_lv > 0 and 82 > despair_max_enemy_lv)
+        else despair_base_pen_unscaled * CURSE_RARITY_MULT["unique"]
+    )
 
-    # Elemental Weakness via Blasphemy (`Elemental_Weakness.txt:169-310`, `Blasphemy.txt:73-114`).
+    # Elemental Weakness via Blasphemy (`Elemental_Weakness.txt:169-310`, GGPK `act_int.lua:6168-6178`).
     ew_active_lv = 0
+    ew_max_enemy_lv = 0
     ew_blocked_by_cap = False
-    ew_enemy_res_pen = 0.0
-    ew_enemy_res_pen_clear = 0.0
+    ew_base_pen_unscaled = 0.0  # Before enemy rarity mult & level cap
     if use_blasphemy_curse and eff_blas_curse == "elemental_weakness":
-        _ew_lv_raw = gm.max_legal_gem_lv("Elemental Weakness", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
+        _ew_lv_raw = gm.max_legal_gem_lv("Elemental Weakness", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
         if _ew_lv_raw > 0:
             _ew_lv_clamped = max(7, min(25, _ew_lv_raw))
-            _, _, _ew_raw, _ew_max_lv = ELEMENTAL_WEAKNESS_LEVEL_TABLE[_ew_lv_clamped]
+            _, _, _ew_raw, ew_max_enemy_lv = ELEMENTAL_WEAKNESS_LEVEL_TABLE[_ew_lv_clamped]
             ew_active_lv = _ew_lv_clamped
-            _ew_q_mag_pct = float(int((20 + fists_qual_bonus) * 0.5)) + blas_inc_mag_pct
-            ew_enemy_res_pen_clear = _ew_raw * (1.0 + _ew_q_mag_pct / 100.0) * blas_mag_mult
-            if _ew_max_lv > 0 and 82 > _ew_max_lv:
+            _ew_q_mag_pct = float(int((20 + fists_qual_bonus) * 0.5))
+            ew_base_pen_unscaled = _ew_raw * (1.0 + _ew_q_mag_pct / 100.0) * blas_mag_mult
+            if ew_max_enemy_lv > 0 and 82 > ew_max_enemy_lv:
                 ew_blocked_by_cap = True
-                ew_enemy_res_pen = 0.0
-            else:
-                ew_enemy_res_pen = ew_enemy_res_pen_clear * 0.50
+    ew_enemy_res_pen = (
+        0.0 if (ew_max_enemy_lv > 0 and 82 > ew_max_enemy_lv) else ew_base_pen_unscaled * CURSE_RARITY_MULT["unique"]
+    )
 
-    _chaos_res_mult = (1.0 - (float(mon82.chaos_res) - despair_enemy_res_pen)) * wither_chaos_taken_mult
-    _chaos_res_mult_clear = 1.0 - (float(mon82.chaos_res) - despair_enemy_res_pen_clear)
-    _res_mult_cache: dict[tuple[str, bool, bool, float], float] = {}
+    _res_mult_cache: dict[tuple[str, bool, bool, float, bool, str, int], float] = {}
 
-    def _res_mult(dtype: str, *, is_crit: bool, rakiata_on: bool, boss_ele_res: float = 0.50) -> float:
+    def _res_mult(
+        dtype: str,
+        *,
+        is_crit: bool,
+        rakiata_on: bool,
+        boss_ele_res: float = 0.50,
+        is_clear: bool = False,
+        enemy_rarity: str | None = None,
+        enemy_lv: int = 82,
+    ) -> float:
         if dtype == "physical":
             return 1.0  # Physical armour mitigation applied dynamically per-hit with actual physical hit damage!
-        if dtype == "chaos":
-            return _chaos_res_mult_clear if boss_ele_res == 0.0 else _chaos_res_mult
-        ck = (dtype, is_crit, rakiata_on, boss_ele_res)
+        # Default clear rarity is "rare" (30% less curse effect, conservative for the 10-mob pack with a 12x HP Rare leader).
+        rar = enemy_rarity if enemy_rarity is not None else ("rare" if is_clear else "unique")
+        ck = (dtype, is_crit, rakiata_on, boss_ele_res, is_clear, rar, enemy_lv)
         val = _res_mult_cache.get(ck)
         if val is not None:
             return val
-        _ew_pen = ew_enemy_res_pen_clear if boss_ele_res == 0.0 else ew_enemy_res_pen
+        rar_mult = CURSE_RARITY_MULT[rar]
+        if dtype == "chaos":
+            if is_clear:
+                _d_pen = (
+                    despair_base_pen_unscaled * rar_mult
+                    if (despair_via_blasphemy and (despair_max_enemy_lv == 0 or enemy_lv <= despair_max_enemy_lv))
+                    else 0.0
+                )
+                val = 1.0 - (float(mon82.chaos_res) - _d_pen)
+            else:
+                _d_pen = (
+                    despair_base_pen_unscaled * rar_mult
+                    if (despair_max_enemy_lv == 0 or enemy_lv <= despair_max_enemy_lv)
+                    else 0.0
+                )
+                val = (1.0 - (float(mon82.chaos_res) - _d_pen)) * wither_chaos_taken_mult
+            _res_mult_cache[ck] = val
+            return val
+        _ew_pen = ew_base_pen_unscaled * rar_mult if (ew_max_enemy_lv == 0 or enemy_lv <= ew_max_enemy_lv) else 0.0
         _base_r = boss_ele_res - _ew_pen
         res = -_base_r if rakiata_on else _base_r
         if is_crit and use_sunder and res > 0.0:
@@ -6122,8 +6160,8 @@ def eval_v7_build(
         cr_sh = max(0.0, crit_mult - nc_sh)
         factors: list[float] = []
         for dt in mech.DAMAGE_TYPES:
-            rm_nc = _res_mult(dt, is_crit=False, rakiata_on=rak_eff, boss_ele_res=boss_ele_res)
-            rm_cr = _res_mult(dt, is_crit=True, rakiata_on=rak_eff, boss_ele_res=boss_ele_res)
+            rm_nc = _res_mult(dt, is_crit=False, rakiata_on=rak_eff, boss_ele_res=boss_ele_res, is_clear=is_clear)
+            rm_cr = _res_mult(dt, is_crit=True, rakiata_on=rak_eff, boss_ele_res=boss_ele_res, is_clear=is_clear)
             if p_crit <= 0.0:
                 eff_rm = rm_nc
             else:
@@ -6500,8 +6538,8 @@ def eval_v7_build(
         cr_sh = max(0.0, cm_e - nc_sh)
         factors: list[float] = []
         for dt in mech.DAMAGE_TYPES:
-            rm_nc = _res_mult(dt, is_crit=False, rakiata_on=_ee_rakiata, boss_ele_res=boss_ele_res)
-            rm_cr = _res_mult(dt, is_crit=True, rakiata_on=_ee_rakiata, boss_ele_res=boss_ele_res)
+            rm_nc = _res_mult(dt, is_crit=False, rakiata_on=_ee_rakiata, boss_ele_res=boss_ele_res, is_clear=is_clear)
+            rm_cr = _res_mult(dt, is_crit=True, rakiata_on=_ee_rakiata, boss_ele_res=boss_ele_res, is_clear=is_clear)
             if p_c <= 0.0:
                 eff_rm = rm_nc
             else:
@@ -8261,8 +8299,8 @@ def eval_v7_build(
             if dt_k == "physical":
                 rm = 1.0 - mech.enemy_armour_reduction(clear_mon_armour, max(1.0, avg_d))
             else:
-                rm_nc = _res_mult(dt_k, is_crit=False, rakiata_on=False, boss_ele_res=0.25)
-                rm_cr = _res_mult(dt_k, is_crit=True, rakiata_on=False, boss_ele_res=0.25)
+                rm_nc = _res_mult(dt_k, is_crit=False, rakiata_on=False, boss_ele_res=0.25, is_clear=True)
+                rm_cr = _res_mult(dt_k, is_crit=True, rakiata_on=False, boss_ele_res=0.25, is_clear=True)
                 nc_sh = max(0.0, 1.0 - hoi_p_crit)
                 cr_sh = max(0.0, hoi_cm - nc_sh)
                 rm = (nc_sh * rm_nc + cr_sh * rm_cr) / max(1e-9, hoi_cm) if hoi_p_crit > 0.0 else rm_nc
@@ -8399,7 +8437,7 @@ def eval_v7_build(
             )
             / 100.0,
         )
-        _hoc_rm = _res_mult("chaos", is_crit=False, rakiata_on=False, boss_ele_res=0.0)
+        _hoc_rm = _res_mult("chaos", is_crit=False, rakiata_on=False, boss_ele_res=0.0, is_clear=True)
         hoc_dmg_per_decay = (
             _hoc_inc * archon_avg_more_pc * flesh_less_mults["less_damage"] * _hoc_ce.damage_multiplier * _hoc_rm
         )
@@ -8737,8 +8775,8 @@ def eval_v7_build(
                     d_out = raw_d * cm_b * clear_hit_chance * rm
                     phys_h += d_out
                 else:
-                    rm_nc = _res_mult(dt_k, is_crit=False, rakiata_on=False, boss_ele_res=0.25)
-                    rm_cr = _res_mult(dt_k, is_crit=True, rakiata_on=False, boss_ele_res=0.25)
+                    rm_nc = _res_mult(dt_k, is_crit=False, rakiata_on=False, boss_ele_res=0.25, is_clear=True)
+                    rm_cr = _res_mult(dt_k, is_crit=True, rakiata_on=False, boss_ele_res=0.25, is_clear=True)
                     d_nc_land = raw_d * rm_nc
                     d_cr_land = raw_d * (1.0 + cdm_b) * rm_cr
                     eff_rm = (nc_sh * rm_nc + cr_sh * rm_cr) / max(1e-9, cm_b) if pc_b > 0.0 else rm_nc
@@ -8833,8 +8871,8 @@ def eval_v7_build(
                     _inc_c = 1.0 + float(_sa_slot[25]) / 100.0
                     _g_c = float(_sa_slot[21]) / (_sa_amb_div if amb else 1.0)
                     _cdb_cl = (cdb_clear_amb if amb else cdb_clear_uncond) + sa_cdb_bonus
-                    _rm_nc = _res_mult("cold", is_crit=False, rakiata_on=False, boss_ele_res=0.25)
-                    _rm_cr = _res_mult("cold", is_crit=True, rakiata_on=False, boss_ele_res=0.25)
+                    _rm_nc = _res_mult("cold", is_crit=False, rakiata_on=False, boss_ele_res=0.25, is_clear=True)
+                    _rm_cr = _res_mult("cold", is_crit=True, rakiata_on=False, boss_ele_res=0.25, is_clear=True)
                     _w_lo = (1.0 / 3.0) if bool(_sa_slot[27]) else 0.5
                     _c_mean = _c_lo * _w_lo + _c_hi * (1.0 - _w_lo)
                     _base_nc = _c_mean * max(0.0, _inc_c) * _g_c * _rm_nc / _conflux_ele_more
@@ -8959,7 +8997,9 @@ def eval_v7_build(
                 shock_chance_mult=max(0.1, 1.0 + agg["shock_chance_inc"] / 100.0),
                 cl_frz_mult_base=float(cl_frz_mult_base),
                 conflux_ele_more=float(_conflux_ele_more),
-                fire_res_mult_clear=float(_res_mult("fire", is_crit=False, rakiata_on=False, boss_ele_res=0.25))
+                fire_res_mult_clear=float(
+                    _res_mult("fire", is_crit=False, rakiata_on=False, boss_ele_res=0.25, is_clear=True)
+                )
                 if eff_herald_mode == "ash"
                 else 0.0,
                 clear_hit_chance=float(clear_hit_chance),
@@ -9480,7 +9520,7 @@ def eval_v7_build(
                             fire_base = (
                                 dead_e["overkill"]
                                 * hoa_overkill_frac_cl
-                                * _res_mult("fire", is_crit=False, rakiata_on=False, boss_ele_res=0.25)
+                                * _res_mult("fire", is_crit=False, rakiata_on=False, boss_ele_res=0.25, is_clear=True)
                             )
                             hit_any_ash = False
                             for o in _enemies:

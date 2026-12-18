@@ -282,8 +282,10 @@ def skill_level_cap(
     if sk_name == "Wind Dancer":
         return WIND_DANCER_LEVEL_CAP
     if sk_name == "Blink" and blink_level is not None and int(blink_level) >= 8:
-        blv = max(8, min(21, int(blink_level)))
-        return min(20, blv) if for_attr_req else blv
+        blv = max(8, min(20, int(blink_level)))
+        if utility_gem_lv_cap is not None:
+            blv = min(blv, int(utility_gem_lv_cap))
+        return blv
     if for_attr_req and sk_name in ("Herald of Thunder", "Herald of Ash", "Herald of Blood"):
         # Pure-Dex / pure-Str / dual Str-Dex Heralds scale dynamically to max legal attr level; min legal is Lv4.
         return 4
@@ -319,30 +321,34 @@ def compute_stage_gem_attr_reqs(
     sup_s, sup_d, sup_i = calc_global_support_reqs(sbar, stage)
     req_s, req_d, req_i = sup_s, sup_d, sup_i
     for sk_name, _sups, _ in sbar:
-        if sk_name in _ASC_GRANTED_SKILLS or sk_name == "Dagger Stab":
-            continue
-        prof = GEM_ATTR_PROFILE.get(sk_name)
-        if prof is None:
-            prof = gm.get_gem_meta(sk_name, meta=_ALL_GEM_META).attr_profile
-        _min_lv, s_curve, d_curve, i_curve = prof
-        if s_curve == "none" and d_curve == "none" and i_curve == "none":
-            continue
-        cap = skill_level_cap(stage, sk_name, for_attr_req=True, utility_gem_lv_cap=utility_gem_lv_cap)
-        glv = max_legal_gem_lv(sk_name, char_lv, 999, 999, 999, cap_override=cap)
-        if glv <= 0:
-            continue
-        if s_curve == "single":
-            req_s = max(req_s, GEM_SINGLE_ATTR[glv])
-        elif s_curve == "dual":
-            req_s = max(req_s, GEM_DUAL_ATTR[glv])
-        if d_curve == "single":
-            req_d = max(req_d, GEM_SINGLE_ATTR[glv])
-        elif d_curve == "dual":
-            req_d = max(req_d, GEM_DUAL_ATTR[glv])
-        if i_curve == "single":
-            req_i = max(req_i, GEM_SINGLE_ATTR[glv])
-        elif i_curve == "dual":
-            req_i = max(req_i, GEM_DUAL_ATTR[glv])
+        names_to_check = [sk_name]
+        if sk_name == "Blasphemy":
+            names_to_check.extend(sn for sn in _sups if sn in gm.BLASPHEMY_SOCKETABLE_CURSES)
+        for cur_name in names_to_check:
+            if cur_name in _ASC_GRANTED_SKILLS or cur_name == "Dagger Stab":
+                continue
+            prof = GEM_ATTR_PROFILE.get(cur_name)
+            if prof is None:
+                prof = gm.get_gem_meta(cur_name, meta=_ALL_GEM_META).attr_profile
+            _min_lv, s_curve, d_curve, i_curve = prof
+            if s_curve == "none" and d_curve == "none" and i_curve == "none":
+                continue
+            cap = skill_level_cap(stage, cur_name, for_attr_req=True, utility_gem_lv_cap=utility_gem_lv_cap)
+            glv = max_legal_gem_lv(cur_name, char_lv, 999, 999, 999, cap_override=cap)
+            if glv <= 0:
+                continue
+            if s_curve == "single":
+                req_s = max(req_s, GEM_SINGLE_ATTR[glv])
+            elif s_curve == "dual":
+                req_s = max(req_s, GEM_DUAL_ATTR[glv])
+            if d_curve == "single":
+                req_d = max(req_d, GEM_SINGLE_ATTR[glv])
+            elif d_curve == "dual":
+                req_d = max(req_d, GEM_DUAL_ATTR[glv])
+            if i_curve == "single":
+                req_i = max(req_i, GEM_SINGLE_ATTR[glv])
+            elif i_curve == "dual":
+                req_i = max(req_i, GEM_DUAL_ATTR[glv])
     return req_s, req_d, req_i
 
 
@@ -2029,7 +2035,8 @@ def assert_stage_legal(
             assert len(sups) >= 1, f"{name}: {sk_name} has EMPTY support list!"
         assert len(sups) <= max_sups_allowed, f"{name}: {sk_name} has {len(sups)} supports > cap {max_sups_allowed}!"
         sm = gm.get_gem_meta(sk_name, meta=_ALL_GEM_META)
-        base_res = 60 if sk_name == "Blasphemy" else sm.reservation_spirit
+        n_blas_curses = sum(1 for sn in sups if sn in gm.BLASPHEMY_SOCKETABLE_CURSES) if sk_name == "Blasphemy" else 0
+        base_res = (60 * n_blas_curses) if sk_name == "Blasphemy" else sm.reservation_spirit
         host_add = sum(gm.get_gem_meta(sn, meta=_ALL_GEM_META).additional_reservation_spirit for sn in sups)
         if sk_name == "Ghost Dance" and stage >= 7:
             skill_res_eff_pct = 20.0 + float(all_skill_quality_bonus)
@@ -2043,8 +2050,15 @@ def assert_stage_legal(
             sp_tot += mech.host_spirit_reservation(base_res, extra=host_add, res_mult=res_mult, inc_eff=tot_res_eff_pct)
         else:
             sp_tot += host_add
+        sup_lv_overrides: dict[str, int] = {}
         for sn in sups:
             um = gm.get_gem_meta(sn, meta=_ALL_GEM_META)
+            if sk_name == "Blasphemy" and sn in gm.BLASPHEMY_SOCKETABLE_CURSES:
+                c_cap = skill_level_cap(stage, sn, for_attr_req=False, utility_gem_lv_cap=utility_gem_lv_cap)
+                c_lv = max_legal_gem_lv(sn, char_lv, tot_s, tot_d, tot_i, cap_override=c_cap)
+                assert c_lv > 0, f"{name}: socketed curse {sn} in Blasphemy cannot meet Lv/Int reqs!"
+                sup_lv_overrides[sn] = c_lv
+                continue
             if um.tier is not None:
                 assert um.tier <= max_st, f"{name}: {sn} on {sk_name} is Tier {um.tier} > {max_st}!"
             if um.req_level is not None:
@@ -2085,9 +2099,10 @@ def assert_stage_legal(
                 quality=q,
                 enabled=True,
                 is_ascendancy_granted=is_asc_zero_q,
-                spirit_reservation_override=60 if sk_name == "Blasphemy" else None,
+                spirit_reservation_override=base_res if sk_name == "Blasphemy" else None,
                 spirit_res_mult=res_mult,
                 spirit_inc_eff=tot_res_eff_pct,
+                support_level_overrides=sup_lv_overrides or None,
             )
         )
 
@@ -2304,6 +2319,14 @@ def generate_pob2_xml(
                 q = 0
             else:
                 q = 20
+            sup_lv_ov: dict[str, int] = {}
+            sup_q_ov: dict[str, int] = {}
+            if sk_name == "Blasphemy":
+                for sn in sups:
+                    if sn in gm.BLASPHEMY_SOCKETABLE_CURSES:
+                        c_cap = skill_level_cap(s, sn, utility_gem_lv_cap=sd.get("utility_gem_lv_cap"))
+                        sup_lv_ov[sn] = max_legal_gem_lv(sn, sd["char_lv"], *sd["attrs"], cap_override=c_cap)
+                        sup_q_ov[sn] = 20 if s >= 7 else 0
             ws_bind = (
                 frozenset({2})
                 if (s == 10 and sk_name == "Shadow Assault" and "Rigwald's Ferocity" in sups)
@@ -2320,6 +2343,8 @@ def generate_pob2_xml(
                     weapon_sets=ws_bind,
                     support_level=1,
                     support_quality=0,
+                    support_level_overrides=sup_lv_ov or None,
+                    support_quality_overrides=sup_q_ov or None,
                 )
             )
 
@@ -2907,6 +2932,11 @@ def audit_stage_budget_from_record(
             sk_qs[sk_name] = max(0, min(30, int(kw.get("blink_quality", 20))))
         elif sk_name == "Blasphemy":
             sk_qs[sk_name] = max(0, min(30, int(kw.get("blasphemy_quality", 20))))
+            for sn in _sups:
+                if sn in gm.BLASPHEMY_SOCKETABLE_CURSES:
+                    c_cap = skill_level_cap(st_i, sn, utility_gem_lv_cap=kw["utility_gem_lv_cap"])
+                    sk_lvs[sn] = max_legal_gem_lv(sn, char_lv, *attrs, cap_override=c_cap)
+                    sk_qs[sn] = 20
         elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
             sk_qs[sk_name] = 0
         else:
@@ -3470,6 +3500,11 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 sk_quals[sk_name] = max(0, min(30, int(sd_i.get("blink_quality", 20))))
             elif sk_name == "Blasphemy":
                 sk_quals[sk_name] = max(0, min(30, int(sd_i.get("blasphemy_quality", 20))))
+                for sn in _sups:
+                    if sn in gm.BLASPHEMY_SOCKETABLE_CURSES:
+                        c_cap = skill_level_cap(st_i, sn, utility_gem_lv_cap=sd_i.get("utility_gem_lv_cap"))
+                        sk_levels[sn] = max_legal_gem_lv(sn, sd_i["char_lv"], *sd_i["attrs"], cap_override=c_cap)
+                        sk_quals[sn] = 20
             elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
                 sk_quals[sk_name] = 0
             else:

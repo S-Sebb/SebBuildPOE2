@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import inspect
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
 
@@ -12,10 +13,12 @@ import pytest
 
 from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import mechanics as mech
+from sebbuild_poe2.core import stage_export as se
 from sebbuild_poe2.invoker import budget as inv_budget
 from sebbuild_poe2.invoker import builder as inv_b
 from sebbuild_poe2.invoker import optimizer as opt
 from sebbuild_poe2.invoker import passive_search as inv_ps
+from sebbuild_poe2.invoker import sim
 from sebbuild_poe2.search import invoker_search
 
 RESULTS_PATH = Path(__file__).resolve().parents[1] / "data" / "results" / "invoker_results.json"
@@ -77,7 +80,7 @@ def _herald_passing_res(mode: str, score: float = 200.0) -> dict:
 
 def test_ranking_is_unified_and_herald_symmetric() -> None:
     """_endgame_rank_key defaults to raw score (include_flash_bonus=False) and treats all Heralds symmetrically."""
-    assert opt.HERALD_ICE_PREFERENCE_BONUS == 0.0
+    assert not hasattr(opt, "HERALD_ICE_PREFERENCE_BONUS")
     for mode in ("ice", "ash", "thunder", "blood"):
         r = _herald_passing_res(mode, score=321.5)
         assert opt._endgame_rank_key(r, "chase") == (1, 1, 321.5)
@@ -95,9 +98,9 @@ def test_ranking_is_unified_and_herald_symmetric() -> None:
     s_ash = {"ok": True, "def": 0.0, "score": 300.0, "her_ok": True, "herald_mode": "ash"}
     assert invoker_search._rank_key(s_ice) == invoker_search._rank_key(s_ash)
 
-    # passive_search.search_campaign_links sorts score ahead of herald_mode == "ice"
+    # passive_search.search_campaign_links sorts purely by score (no Ice bias)
     src = inspect.getsource(inv_ps.search_campaign_links)
-    assert '(pair[0], pair[1]["herald_mode"] == "ice")' in src
+    assert "key=lambda pair: pair[0]" in src
 
 
 def test_record_uses_grace_does_not_default_true_for_empty_invoker() -> None:
@@ -127,8 +130,9 @@ def test_herald_modes_and_open_option_patches_and_prescreen() -> None:
     full_keys = {k for p in opt._iter_monk_open_option_patches(cha_arch) for k in p}
     assert {"use_rune_of_renown", "archon_quality", "lucid_flame", "threads_of_chaos", "use_despair"} <= full_keys
     cls_keys = {k for p in opt._iter_monk_open_option_patches(cha_arch, class_only=True) for k in p}
-    assert {"archon_quality", "lucid_flame", "threads_of_chaos", "use_despair"} <= cls_keys
-    assert "belt_cowards_legacy" not in cls_keys and "use_rune_of_renown" not in cls_keys
+    assert {"archon_quality", "lucid_flame", "threads_of_chaos", "use_despair", "use_rune_of_renown"} <= cls_keys
+    assert "belt_cowards_legacy" not in cls_keys
+    assert "try_open_options=True" in inspect.getsource(invoker_search._polish_endgame_worker)
 
     # prescreen_polish_ascendancies with try_open_options=True lets a Chayula build pick its best patch
     pool = opt.get_monk_ascendancies(include_all_monk=True)
@@ -199,14 +203,19 @@ def test_blink_spirit_level_cd_dist_budget_and_legality() -> None:
     assert r_no["blink_cd_s"] is None
     assert r_no["blink_dist_m"] is None
 
-    # Explicit Lv8, 20Q Blink (Blink.txt: Lv8 = 48 Int, 4.10s base CD, 4.3m base dist; 20Q = +10% CDR, +2.5m dist).
+    # Explicit Lv8, 20Q Blink (Blink.txt + GGPK act_int.lua: Lv8 = 48 Int, 4.1s CD, 4.3m dist;
+    # normal qualityStats = +0.5%/Q CDR only; travel distance altQualityStats is Gemling-only).
+    assert 21 not in sim.BLINK_LEVEL_TABLE
+    assert sim.BLINK_LEVEL_TABLE[8][2] == 4.1
+    assert sim.BLINK_LEVEL_TABLE[9][2] == 4.1
+    assert sim.BLINK_LEVEL_TABLE[20][2] == 3.5
     blink8_rec = dict(base_rec, use_blink=True, blink_level=8, blink_quality=20)
     r_b8 = opt._eval_endgame_record_on_tmap(blink8_rec, "late", detailed=True, skip_diagnostics=True)
     assert r_b8 is not None
     assert r_b8["use_blink"] is True
     assert r_b8["blink_level"] == 8
     assert r_b8["spirit"]["used"] - r_no["spirit"]["used"] == 60
-    assert r_b8["blink_dist_m"] == pytest.approx(6.8, abs=0.05)
+    assert r_b8["blink_dist_m"] == pytest.approx(4.3, abs=0.01)
     assert 3.0 < r_b8["blink_cd_s"] <= 3.8
 
     # Auto level selects higher level when Int allows
@@ -280,11 +289,13 @@ def test_blasphemy_despair_and_elemental_weakness_and_buttons() -> None:
         < r_man["monk_open_diag"]["despair_enemy_res_pen_pct"] / 0.80
     )
 
-    # Skill-bar legality & no duplicate Despair entry
+    # Skill-bar legality: Despair is socketed INSIDE Blasphemy (single <Skill> group, no standalone duplicate)
     sbar = inv_b.stage_skill_bar(9, res_stage=r_bd)
+    bar_map = {sk: sups for sk, sups, _ in sbar}
     names = [sk for sk, _, _ in sbar]
     assert names.count("Blasphemy") == 1
-    assert names.count("Despair") == 1
+    assert names.count("Despair") == 0
+    assert bar_map["Blasphemy"] == ["Despair"]
     assert "Blasphemy" in inv_budget._SPIRIT_RESERVATION_SKILLS
     sm_map = copy.deepcopy(inv_b.STAGE_META)
     t_sp = list(sm_map[9])
@@ -301,6 +312,57 @@ def test_blasphemy_despair_and_elemental_weakness_and_buttons() -> None:
         global_inc_res_eff_pct=float(r_bd["spirit"].get("global_inc_res_eff_pct", 0.0)),
     )
     assert sp_used == r_bd["spirit"]["used"]
+    # Budget audit prices Despair as Uncut Skill Gem (not Support Gem) with no double-counting
+    aud_bd = inv_b.audit_stage_budget_from_record("late", blas_desp_rec, res_stage=r_bd)
+    assert aud_bd is not None
+    all_desc = " ".join(
+        str(x.get("label") or x.get("item") or x.get("name") or "")
+        for x in (*aud_bd.get("verified_items", []), *aud_bd.get("unknown_items", []))
+    )
+    assert "Blasphemy" in all_desc and "Despair" in all_desc
+
+    # Round-trip PoB2 XML check: Blasphemy <Skill> contains both <Gem> elements with exact levels & qualities
+    c_lv_exp = r_bd["monk_open_diag"]["blasphemy_active_lv"]
+    xml_str = se.build_pob2_xml_with_weapon_sets(
+        [
+            se.PobStageSpec(
+                title="Late Test",
+                char_level=95,
+                class_id=10,
+                ascend_class_id=2,
+                nodes=list(late["nodes"]),
+                skills=[
+                    se.PobSkillSpec(
+                        name="Blasphemy",
+                        level=c_lv_exp,
+                        quality=20,
+                        supports=("Despair",),
+                        support_level=1,
+                        support_quality=0,
+                        support_level_overrides={"Despair": 19},
+                        support_quality_overrides={"Despair": 20},
+                    )
+                ],
+                items_by_slot={},
+            )
+        ],
+        class_name="Monk",
+        ascend_class_name="Invoker",
+        gem_meta_map=gm.load_all_gem_meta(),
+        validate=True,
+    )
+    root = ET.fromstring(xml_str)
+    sk_elems = root.findall(".//SkillSet/Skill")
+    assert len(sk_elems) == 1
+    gems = sk_elems[0].findall("Gem")
+    assert [(g.attrib["nameSpec"], g.attrib["gemId"], g.attrib["level"], g.attrib["quality"]) for g in gems] == [
+        ("Blasphemy", "Metadata/Items/Gems/SkillGemBlasphemy", str(c_lv_exp), "20"),
+        ("Despair", "Metadata/Items/Gems/SkillGemDespair", "19", "20"),
+    ]
+
+    # Dual-curse limit bypass must be rejected (Keywords.txt:1565 default limit = 1)
+    dual_rec = dict(base_rec, use_despair=True, use_blasphemy_curse=True, blasphemy_curse="elemental_weakness")
+    assert opt._eval_endgame_record_on_tmap(dual_rec, "late", detailed=False, skip_diagnostics=True) is None
 
     # Elemental Weakness via Blasphemy
     blas_ew_rec = dict(
@@ -315,6 +377,37 @@ def test_blasphemy_despair_and_elemental_weakness_and_buttons() -> None:
     assert r_ew["blasphemy_curse"] == "elemental_weakness"
     assert r_ew["monk_open_diag"]["ew_enemy_res_pen_pct"] > 0.0
     assert r_ew["monk_open_diag"]["ew_blocked_by_level_cap"] is False
+
+    # Clear curse effectiveness uses explicit is_clear (0.70 rare mult) rather than unique 0.50 on 0.25 res clear mobs
+    r_no_ew = opt._eval_endgame_record_on_tmap(
+        dict(base_rec, use_despair=False), "late", detailed=True, skip_diagnostics=True
+    )
+    assert r_no_ew is not None
+    assert r_ew["offense"]["clear_uncond_dps"] > r_no_ew["offense"]["clear_uncond_dps"]
+
+    # utility_gem_lv_cap=15 caps Blasphemy + Elemental Weakness + Blink in sim (matching builder):
+    # Lv15 EW max_enemy_lv=74 < 82 boss -> 0 boss res pen!
+    r_ew_cap = opt._eval_endgame_record_on_tmap(
+        dict(blas_ew_rec, utility_gem_lv_cap=15), "late", detailed=True, skip_diagnostics=True
+    )
+    assert r_ew_cap is not None
+    assert r_ew_cap["monk_open_diag"]["blasphemy_active_lv"] == 15
+    assert r_ew_cap["monk_open_diag"]["ew_active_lv"] == 15
+    assert r_ew_cap["monk_open_diag"]["ew_blocked_by_level_cap"] is True
+    assert r_ew_cap["monk_open_diag"]["ew_enemy_res_pen_pct"] == 0.0
+    r_bl_cap = opt._eval_endgame_record_on_tmap(
+        dict(base_rec, use_despair=False, use_blink=True, blink_level=None, utility_gem_lv_cap=15),
+        "late",
+        detailed=True,
+        skip_diagnostics=True,
+    )
+    assert r_bl_cap is not None
+    assert r_bl_cap["blink_level"] == 15
+
+    # Non-Grace Solar Late presets include Blink and Blasphemy candidates
+    ng_presets = opt._default_spirit_presets_for("late", False, "solar")
+    assert any(p.get("use_blink") for p in ng_presets)
+    assert any(p.get("use_blasphemy_curse") for p in ng_presets)
 
     # Verified flashiness_sources: no herald_none when herald is off
     assert all(not s.startswith("herald_") for s in r_ew["flashiness_sources"])
