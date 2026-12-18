@@ -1,0 +1,131 @@
+Martial Artist - PoE2DB, Path of Exile Wiki us 
+Update cookie preferences 
+Martial Artist Ascendancy /17 
+Skilltree 
+Martial Artist 
+Martial Artist Ascendancy /17 
+Martial Artist 
+Character: Monk 
+They made you a human weapon... but that strength has set you free. 
+Martial Artist 
+Ascendancy: Martial Artist 
+Character: Monk 
+Attack Speed 
+Ascendancy: Martial Artist 
+Character: Monk 
+4 % increased Attack Speed 
+Attack Speed 
+Ascendancy: Martial Artist 
+Character: Monk 
+4 % increased Attack Speed 
+Evasion and Energy Shield 
+Ascendancy: Martial Artist 
+Character: Monk 
+15 % increased Evasion Rating 
+15 % increased maximum Energy Shield 
+Area of Effect 
+Ascendancy: Martial Artist 
+Character: Monk 
+8 % increased Area of Effect 
+Area of Effect 
+Ascendancy: Martial Artist 
+Character: Monk 
+8 % increased Area of Effect 
+Additional Power Charge Chance 
+Ascendancy: Martial Artist 
+Character: Monk 
+10 % chance when you gain a Power Charge to gain an additional Power Charge 
+Attributes 
+Ascendancy: Martial Artist 
+Character: Monk 
++5 to all Attributes 
+Immobilisation Buildup 
+Ascendancy: Martial Artist 
+Character: Monk 
+20 % increased Immobilisation Buildup 
+Martial Adept 
+Ascendancy: Martial Artist 
+Character: Monk 
+When you gain Combo , gain 1 additional Combo 
+-0.2 seconds to current Energy Shield Recharge delay per Combo expended when using Skills 
+Martial Master 
+Ascendancy: Martial Artist 
+Character: Monk 
+Gain Combo from all Attack Hits 
+Skills can build and retain Combo regardless of Weapon Set 
+Hollow Focus Technique 
+Ascendancy: Martial Artist 
+Character: Monk 
+Grants Skill: Hollow Focus 
+Hollow Resonance Technique 
+Ascendancy: Martial Artist 
+Character: Monk 
+Grants Skill: Hollow Resonance 
+carried_spectral_bell 
+Runic Meridians 
+Ascendancy: Martial Artist 
+Character: Monk 
+Can tattoo Runes onto your body, gaining 
+additional Rune -only sockets: 
+• 1 Helmet socket 
+• 2 Body Armour sockets 
+• 1 Gloves socket 
+• 1 Boots socket 
+Way of the Mountain 
+Ascendancy: Martial Artist 
+Character: Monk 
+100 % Surpassing chance per enemy Power to gain Mountain's Teachings on Immobilising an enemy, up to a maximum of 30 
+Lose a Mountain's Teaching when you are Hit , or when you use or Sustain an Attack that benefits from Mountain's Teachings 
+stone skin duration ms [20000] 
+stone skin grants attack damage +% final you use yourself [15] 
+stone skin grants damage reduction life threshold % [30] 
+stone skin grants damage taken +% final [-40] 
+stone skin grants stun threshold +% final [50] 
+Hollow Form Technique 
+Ascendancy: Martial Artist 
+Character: Monk 
+Grants Skill: Hollow Form 
+Way of the Stonefist 
+Ascendancy: Martial Artist 
+Character: Monk 
+Gloves you equip have their Base Type transformed to Fists of Stone while equipped, and 
+their Explicit Modifiers are transformed into more powerful related Modifiers 
+Ignore Attribute Requirements to equip Gloves 
+Martial Artist 
+Ascendancy: Martial Artist 
+Character: Monk 
+ID 
+AscendancyMonk1Start 
+Icon 
+AscendancyID 
+Martial Artist 
+PassiveSkillsHash 
+11495 
+Tags 
+isAscendancyStart: true isUsed: true 
+Community Wiki 
+Edit 
+Martial Artist 
+After decades of training, the Martial Artist has become a master of illusions. Empowered by the runes socketed into his body, this class creates powerful illusions, summons illusory bells to aid him, and excels at using his hands as weapons. 
+ | Name | Detail 
+ | Hollow Form Technique | Grants Skill: Hollow Form 
+ | Hollow Resonance Technique | Grants Skill: Hollow Resonance 
+ | Runic Meridians | Can tattoo Runes onto your body, gaining additional Rune-only sockets: 
+1 Helmet socket 
+2 Body Armour sockets 
+1 Gloves socket 
+1 Boots socket 
+ | Hollow Focus Technique | Grants Skill: Hollow Focus 
+ | Way of the Stonefist | Gloves you equip have their Base Type transformed to Fists of Stone while equipped, and their Prefixes and Suffixes are transformed into more powerful related Modifiers 
+ | Way of the Mountain | 100% Surpassing chance per enemy Power to gain Mountain's Teachings on Immobilising an enemy, up to a maximum of 30 
+Lose a Mountain's Teachings when you are Hit, or when you use or Sustain an Attack that benefits from Mountain's Teachings 
+Mountain's Teachings 
+While you have any amount of Mountain's Teachings: 
+Attacks you use and Attacks granted by this Ascendancy Class deal 15% more damage 
+Enemy Hits you take that would deal damage less than or equal to 30% of your maximum Life (after mitigation such as Armour and Resistances, but before other modifiers to damage taken) deal 40% less damage 
+You have 50% more Stun Threshold All Mountain's Teachings are lost if you go 8 seconds without gaining any. 
+ | Martial Adept | When you gain Combo, gain an additional Combo 
+-0.2 seconds to currency Energy Shield Recharge delay per Combo expended when using skills 
+ | Martial Master | Skills can build and retain Combo regardless of Weapon Set 
+Gain Combo from all Attack Hits 
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted. 

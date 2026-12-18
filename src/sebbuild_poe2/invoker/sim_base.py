@@ -578,10 +578,12 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 val = float(m.group(1))
                 d["move_speed"] = max(0.0, d["move_speed"] - val)
                 d["move_speed_sprinting"] += val
+            low_ws = re.sub(r"\s+", " ", low)
             if (
-                "damage is taken from mana before life" in low
+                "damage is taken from mana before life" in low_ws
+                and not ("if you've used a" in low_ws and "flask in the past" in low_ws)
                 and d["mom_pct"] == 0.0
-                and (m := re.search(r"(\d+(?:\.\d+)?)% of damage is taken from mana before life", low))
+                and (m := re.search(r"(\d+(?:\.\d+)?)% of damage is taken from mana before life", low_ws))
             ):
                 d["mom_pct"] += float(m.group(1))
             if "increased maximum life, mana and energy shield" in low and (
@@ -612,13 +614,27 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low)
             ):
                 d["crit_multi"] -= float(m.group(1))
-            if "if you've used a" in low and "flask in the past" in low:
-                if m := re.search(r"(\d+(?:\.\d+)?)% increased attack speed", low):
-                    d["attack_speed"] -= float(m.group(1))
-                if m := re.search(r"(\d+(?:\.\d+)?)% increased elemental damage", low):
-                    d["inc_ele"] -= float(m.group(1))
+            if "if you've used a" in low_ws and "flask in the past" in low_ws:
+                is_life_flask_only = "used a life flask in the past" in low_ws
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased attack speed", low_ws):
+                    val = float(m.group(1))
+                    d["attack_speed"] -= val
+                    if not is_life_flask_only:
+                        d["as_used_flask_8s"] += val
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased elemental damage", low_ws):
+                    val = float(m.group(1))
+                    d["inc_ele"] -= val
+                    if not is_life_flask_only:
+                        d["inc_ele_atk_used_flask_8s"] += val
+                if "damage is taken from mana before life" in low_ws and (
+                    m := re.search(r"(\d+(?:\.\d+)?)% of damage is taken from mana before life", low_ws)
+                ):
+                    val = float(m.group(1))
+                    d["mom_pct"] = max(0.0, d["mom_pct"] - val)
+                    if not is_life_flask_only:
+                        d["mom_used_mflask_8s"] += val
                 if "evasion_if_flask_recent" not in pn.flat_stats and (
-                    m := re.search(r"(\d+(?:\.\d+)?)% increased evasion rating", low)
+                    m := re.search(r"(\d+(?:\.\d+)?)% increased evasion rating", low_ws)
                 ):
                     d["evasion_pct"] = max(0.0, d["evasion_pct"] - float(m.group(1)))
             if (("consume" in low and "maximum mana" in low) or ("per 100 maximum mana" in low)) and (

@@ -100,7 +100,18 @@ DEFAULT_UNPRICED_SLOT_SHOPPING_CEILINGS_DIV: dict[str, dict[str, float]] = {
     },
 }
 
-_ASCENDANCY_INNATE_SKILLS = frozenset({"Elemental Expression", "Unbound Avatar"})
+_ASCENDANCY_INNATE_SKILLS = frozenset(
+    {
+        "Elemental Expression",
+        "Unbound Avatar",
+        "Into the Breach",
+        "Herald of Chayula",
+        "Archon of Chayula",
+        "Void Illusion",
+        "Hollow Focus",
+        "Hollow Resonance",
+    }
+)
 _SPIRIT_RESERVATION_SKILLS = frozenset(
     {
         "Grim Bargain",
@@ -109,9 +120,11 @@ _SPIRIT_RESERVATION_SKILLS = frozenset(
         "Herald of Ice",
         "Herald of Thunder",
         "Herald of Ash",
+        "Herald of Blood",
         "Elemental Conflux",
         "Attrition",
         "Cloak of Darkness",
+        "Jagged Edge",
     }
 )
 

@@ -1,0 +1,788 @@
+Hollow Resonance - PoE2DB, Path of Exile Wiki us 
+Update cookie preferences 
+Hollow Resonance SkillGemAscendancyHollowResonance 
+Supported By /188 
+Hollow Resonance 
+Attack 
+Trigger , AoE 
+Level: (1 — 20) 
+Cooldown Time: 0.50 s (3 Times) 
+Attack Damage: (60 — 187)% of base 
+Requires: Level (1 — 90) 
+Requires: Any non- Talisman Melee Martial Weapon 
+Attaches an ethereal bell to your back. Critical Hits with other Skills will cause the bell to ring out, damaging nearby enemies. 
+150 % more Stun buildup 
+Shockwave radius is 2 metres 
+base skill show average damage instead of dps [1] 
+chance to trigger carried spectral bell shockwave on crit % [100] 
+is area damage [1] 
+is bell skill [1] 
+is spectral bell shockwave [1] 
+Additional Effects From Quality: 
+(0 — 30) % more Stun buildup 
+Skills can be managed in the Skills Panel. 
+Show hidden stats 
+Recommended Support Gems /5 
+ | Tier | Gems 
+ | 1 | Concentrated Area , Pin 
+ | 2 | Stun I , Embitter 
+ | 3 | Cooldown Recovery I , Brittle Armour 
+ | 4 | Execute II , Stun II , Cooldown Recovery II 
+ | 5 | Close Combat II , Relentless Stun , Elemental Confluence 
+From /1 
+Hollow Resonance Technique 
+Level Effect /40 
+ | Level | Requires Level | Base Damage | HollowResonancePlayer 
+ | 1 | 0 | 60% | 60% 
+ | 2 | 3 | 66% | 66% 
+ | 3 | 6 | 73% | 73% 
+ | 4 | 10 | 79% | 79% 
+ | 5 | 14 | 85% | 85% 
+ | 6 | 18 | 92% | 92% 
+ | 7 | 22 | 98% | 98% 
+ | 8 | 26 | 104% | 104% 
+ | 9 | 31 | 109% | 109% 
+ | 10 | 36 | 115% | 115% 
+ | 11 | 41 | 121% | 121% 
+ | 12 | 46 | 127% | 127% 
+ | 13 | 52 | 133% | 133% 
+ | 14 | 58 | 140% | 140% 
+ | 15 | 64 | 147% | 147% 
+ | 16 | 66 | 154% | 154% 
+ | 17 | 72 | 162% | 162% 
+ | 18 | 78 | 170% | 170% 
+ | 19 | 84 | 178% | 178% 
+ | 20 | 90 | 187% | 187% 
+ | 21 | | 196% | 196% 
+ | 22 | | 206% | 206% 
+ | 23 | | 217% | 217% 
+ | 24 | | 227% | 227% 
+ | 25 | | 239% | 239% 
+ | 26 | | 251% | 251% 
+ | 27 | | 263% | 263% 
+ | 28 | | 276% | 276% 
+ | 29 | | 290% | 290% 
+ | 30 | | 305% | 305% 
+ | 31 | | 320% | 320% 
+ | 32 | | 336% | 336% 
+ | 33 | | 353% | 353% 
+ | 34 | | 371% | 371% 
+ | 35 | | 389% | 389% 
+ | 36 | | 408% | 408% 
+ | 37 | | 429% | 429% 
+ | 38 | | 450% | 450% 
+ | 39 | | 473% | 473% 
+ | 40 | | 497% | 497% 
+Acronym 
+Hit , Stun , Shock , Hits 
+Id 
+HollowResonance 
+BaseType 
+Hollow Resonance 
+Class 
+Skill Gems 
+TargetTypes 
+Any 
+Type 
+Attack, Hit, Area, Cooldown, Triggerable, Triggered, InbuiltTrigger, AttackInPlace 
+ItemType 
+Metadata/Items/Gem/SkillGemAscendancyHollowResonance 
+ActiveSkillsCode 
+hollow_resonance 
+Supported By /188 
+Fire Attunement 
+Tier: 1 
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage. 
+Hollow Resonance 
+Efficiency I 
+Tier: 1 
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit . 
+Hollow Resonance 
+Efficiency II 
+Tier: 4 (Item Level 45) 
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit . 
+Hollow Resonance 
+Knockback 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing it to Knock Back targets. 
+Hollow Resonance 
+Life Leech I 
+Tier: 2 (Item Level 16) 
+Supports Attacks that Hit , causing their Physical damage to Leech Life. 
+Hollow Resonance 
+Life Leech II 
+Tier: 3 (Item Level 33) 
+Supports Attacks that Hit , causing their Physical damage to Leech Life. 
+Hollow Resonance 
+Life Leech III 
+Tier: 5 (Item Level 55) 
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life. 
+Hollow Resonance 
+Fire Penetration II 
+Supports any Skill that Hits , making those Hits ignore the target's Fire resistance. 
+Hollow Resonance 
+Bleed I 
+Supports any Skill that Hits , giving it a chance to inflict Bleeding . 
+Hollow Resonance 
+Bleed II 
+Supports any Skill that Hits , giving it a chance to inflict Bleeding . 
+Hollow Resonance 
+Bleed III 
+Supports any Skill that Hits , causing it to inflict Bleeding . 
+Hollow Resonance 
+Bleed IV 
+Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit . 
+Hollow Resonance 
+Immolate 
+Tier: 3 (Item Level 33) 
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves. 
+Hollow Resonance 
+Brutality I 
+Tier: 1 
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types . 
+Hollow Resonance 
+Brutality II 
+Tier: 2 (Item Level 16) 
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types . 
+Hollow Resonance 
+Pure Brutality 
+Tier: 5 (Item Level 55) 
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types . 
+Hollow Resonance 
+Lifetap 
+Tier: 2 (Item Level 16) 
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit . 
+Hollow Resonance 
+Atalui's Bloodletting 
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit . 
+Hollow Resonance 
+Execute I 
+Tier: 1 
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life . 
+Hollow Resonance 
+Execute II 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life . 
+Hollow Resonance 
+Execute III 
+Tier: 5 (Item Level 55) 
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life . 
+Hollow Resonance 
+Ignite I 
+Tier: 1 
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly. 
+Hollow Resonance 
+Ignite II 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly. 
+Hollow Resonance 
+Ignite III 
+Tier: 5 (Item Level 55) 
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly. 
+Hollow Resonance 
+Searing Flame I 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage. 
+Hollow Resonance 
+Searing Flame II 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage. 
+Hollow Resonance 
+Searing Flame III 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage. 
+Hollow Resonance 
+Eternal Flame I 
+Tier: 1 
+Supports any Skill that Hits , causing its Ignites to last longer. 
+Hollow Resonance 
+Eternal Flame II 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing its Ignites to last longer. 
+Hollow Resonance 
+Inferno 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit . 
+Hollow Resonance 
+Exploit Weakness 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour . 
+Hollow Resonance 
+Combustion 
+Tier: 3 (Item Level 33) 
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time. 
+Hollow Resonance 
+Stun I 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing it to build up Stun more quickly. 
+Hollow Resonance 
+Stun II 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing it to build up Stun more quickly. 
+Hollow Resonance 
+Relentless Stun 
+Tier: 5 (Item Level 55) 
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage. 
+Hollow Resonance 
+Break Endurance 
+Tier: 2 (Item Level 16) 
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour . 
+Hollow Resonance 
+Armour Demolisher I 
+Tier: 1 
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger. 
+Hollow Resonance 
+Armour Demolisher II 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger. 
+Hollow Resonance 
+Rageforged I 
+Tier: 4 (Item Level 45) 
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply. 
+Hollow Resonance 
+Rageforged II 
+Tier: 5 (Item Level 55) 
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply. 
+Hollow Resonance 
+Armour Explosion 
+Tier: 1 
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour . 
+Hollow Resonance 
+Armour Implosion 
+Tier: 3 (Item Level 33) 
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour . 
+Hollow Resonance 
+Fire Exposure 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite 
+Hollow Resonance 
+Deep Cuts I 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding . 
+Hollow Resonance 
+Deep Cuts II 
+Tier: 5 (Item Level 55) 
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding . 
+Hollow Resonance 
+Compound Fracture 
+Tier: 3 (Item Level 33) 
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets. 
+Hollow Resonance 
+Armour Break II 
+Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge . 
+Hollow Resonance 
+Armour Break III 
+Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge . 
+Hollow Resonance 
+Elemental Armament I 
+Tier: 1 
+Supports Attacks that Hit , causing them to deal more Elemental damage. 
+Hollow Resonance 
+Elemental Armament II 
+Tier: 2 (Item Level 16) 
+Supports Attacks that Hit , causing them to deal more Elemental damage. 
+Hollow Resonance 
+Elemental Confluence 
+Tier: 5 (Item Level 55) 
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments . 
+Hollow Resonance 
+Heft 
+Tier: 5 (Item Level 55) 
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits . 
+Hollow Resonance 
+Rusted Spikes 
+Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target. 
+Hollow Resonance 
+Incision 
+Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding . 
+Hollow Resonance 
+Enduring Impact I 
+Tier: 1 
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun . 
+Hollow Resonance 
+Enduring Impact II 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun . 
+Hollow Resonance 
+Xoph's Pyre 
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite . 
+Hollow Resonance 
+Uul-Netol's Embrace 
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour . 
+Hollow Resonance 
+Uhtred's Exodus 
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill. 
+Hollow Resonance 
+Uhtred's Omen 
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill. 
+Hollow Resonance 
+Uhtred's Augury 
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill. 
+Hollow Resonance 
+Amanamu's Tithe 
+Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target. 
+Hollow Resonance 
+Overpowering Fury 
+Tier: 3 (Item Level 33) 
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time. 
+Hollow Resonance 
+Open Wound 
+Tier: 1 
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills. 
+Hollow Resonance 
+Open Wound II 
+Tier: 5 (Item Level 55) 
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts. 
+Hollow Resonance 
+Sevira's Devotion 
+Supports Attacks that Hit , triggering Blood Nova from the struck enemy. 
+Hollow Resonance 
+Breaking Pin 
+Tier: 1 
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit . 
+Hollow Resonance 
+Inner Rage 
+Tier: 5 (Item Level 55) 
+Supports Attacks , causing them to grant Rage when Consuming Darkness . 
+Hollow Resonance 
+Rapid Attacks I 
+Tier: 1 
+Supports Attacks , causing them to Attack faster. 
+Hollow Resonance 
+Rapid Attacks II 
+Tier: 4 (Item Level 45) 
+Supports Attacks , causing them to Attack faster. 
+Hollow Resonance 
+Heightened Accuracy I 
+Tier: 1 
+Supports Attacks that Hit , causing them to gain Accuracy . 
+Hollow Resonance 
+Heightened Accuracy II 
+Tier: 3 (Item Level 33) 
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life. 
+Hollow Resonance 
+Lightning Attunement 
+Tier: 1 
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage. 
+Hollow Resonance 
+Surprise Attack 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life. 
+Hollow Resonance 
+Blinding Potency 
+Tier: 5 (Item Level 55) 
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect. 
+Hollow Resonance 
+Shock 
+Tier: 1 
+Supports any Skill that Hits , making it more likely to Shock . 
+Hollow Resonance 
+Poison I 
+Supports any Skill that Hits , giving it a chance to Poison targets. 
+Hollow Resonance 
+Poison II 
+Supports any Skill that Hits , giving it a chance to Poison targets. 
+Hollow Resonance 
+Poison III 
+Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets. 
+Hollow Resonance 
+Maim 
+Tier: 2 (Item Level 16) 
+Supports Attacks that Hit , causing them to Maim targets. 
+Hollow Resonance 
+Lasting Shock 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer. 
+Hollow Resonance 
+Close Combat I 
+Tier: 3 (Item Level 33) 
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you. 
+Hollow Resonance 
+Close Combat II 
+Tier: 5 (Item Level 55) 
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you. 
+Hollow Resonance 
+Overamplification 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well. 
+Hollow Resonance 
+Neural Overload 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them. 
+Hollow Resonance 
+Corrosion 
+Tier: 1 
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour . 
+Hollow Resonance 
+Bursting Plague 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions . 
+Hollow Resonance 
+Electrocute 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets. 
+Hollow Resonance 
+Eonyr's Thunder 
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage. 
+Hollow Resonance 
+Lockdown 
+Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you. 
+Hollow Resonance 
+Pin 
+Tier: 1 
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . 
+Hollow Resonance 
+Pin II 
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets. 
+Hollow Resonance 
+Pin III 
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer. 
+Hollow Resonance 
+Bounty 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges. 
+Hollow Resonance 
+Bounty II 
+Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges. 
+Hollow Resonance 
+Mana Bounty 
+Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges. 
+Hollow Resonance 
+Life Bounty 
+Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges. 
+Hollow Resonance 
+Life Drain 
+Tier: 1 
+Supports any Skill that Hits , causing you to recover Life when it Culls a target. 
+Hollow Resonance 
+Soul Drain 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target. 
+Hollow Resonance 
+Innervate 
+Tier: 1 
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time. 
+Hollow Resonance 
+Escalating Poison 
+Tier: 1 
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons . 
+Hollow Resonance 
+Lightning Exposure 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock . 
+Hollow Resonance 
+Deadly Poison I 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison . 
+Hollow Resonance 
+Deadly Poison II 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison . 
+Hollow Resonance 
+Swift Affliction I 
+Tier: 1 
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration. 
+Hollow Resonance 
+Swift Affliction II 
+Tier: 3 (Item Level 33) 
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration. 
+Hollow Resonance 
+Acute Affliction 
+Tier: 5 (Item Level 55) 
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time. 
+Hollow Resonance 
+Slow Potency 
+Tier: 1 
+Supports any Skill, causing Slows it inflicts to be more powerful. 
+Hollow Resonance 
+Culling Strike I 
+Tier: 4 (Item Level 45) 
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit . 
+Hollow Resonance 
+Culling Strike II 
+Tier: 5 (Item Level 55) 
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets. 
+Hollow Resonance 
+Longshot I 
+Tier: 2 (Item Level 16) 
+Supports Attacks that Hit , causing them to deal more damage from farther away. 
+Hollow Resonance 
+Longshot II 
+Tier: 3 (Item Level 33) 
+Supports Attacks that Hit , causing them to deal more damage from farther away. 
+Hollow Resonance 
+Break Posture 
+Tier: 3 (Item Level 33) 
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour . 
+Hollow Resonance 
+Cooldown Recovery I 
+Tier: 3 (Item Level 33) 
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions . 
+Hollow Resonance 
+Cooldown Recovery II 
+Tier: 4 (Item Level 45) 
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover . Cannot Support the Skills of Minions . 
+Hollow Resonance 
+Malady 
+Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa. 
+Hollow Resonance 
+Overreach 
+Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets. 
+Hollow Resonance 
+Commiserate 
+Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict. 
+Hollow Resonance 
+Blindside 
+Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind . 
+Hollow Resonance 
+Frenzied Riposte 
+Tier: 2 (Item Level 16) 
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff . 
+Hollow Resonance 
+Impale 
+Tier: 4 (Item Level 45) 
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales . 
+Hollow Resonance 
+Admixture 
+Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets. 
+Hollow Resonance 
+Charge Inhibitor 
+Tier: 2 (Item Level 16) 
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used. 
+Hollow Resonance 
+Frozen Spite 
+Tier: 2 (Item Level 16) 
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems . 
+Hollow Resonance 
+Tul's Stillness 
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup . 
+Hollow Resonance 
+Rakiata's Flow 
+Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted. 
+Hollow Resonance 
+Rigwald's Ferocity 
+Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions . 
+Hollow Resonance 
+Tacati's Ire 
+Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage . 
+Hollow Resonance 
+Arakaali's Lust 
+Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target. 
+Hollow Resonance 
+Amplification 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , making its Shocks more effective. 
+Hollow Resonance 
+Sitting Duck 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned . 
+Hollow Resonance 
+Excision 
+Tier: 3 (Item Level 33) 
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit . 
+Hollow Resonance 
+Cold Attunement 
+Tier: 1 
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage. 
+Hollow Resonance 
+Magnified Area I 
+Tier: 1 
+Supports any Skill with an area of effect, making it larger. 
+Hollow Resonance 
+Magnified Area II 
+Tier: 3 (Item Level 33) 
+Supports any Skill with an area of effect, making it larger. 
+Hollow Resonance 
+Supercritical 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance. 
+Hollow Resonance 
+Mana Leech 
+Tier: 2 (Item Level 16) 
+Supports Attacks that Hit , causing their Physical damage to Leech Mana. 
+Hollow Resonance 
+Oisín's Oath 
+Supports any Skill that Hits , causing it to Leech Mana based on Elemental damage instead of Physical damage. 
+Hollow Resonance 
+Chaos Attunement 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana. 
+Hollow Resonance 
+Concentrated Area 
+Tier: 1 
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher. 
+Hollow Resonance 
+Ice Bite I 
+Tier: 1 
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time. 
+Hollow Resonance 
+Ice Bite II 
+Tier: 3 (Item Level 33) 
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time. 
+Hollow Resonance 
+Bhatair's Vengeance 
+Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time. 
+Hollow Resonance 
+Freeze 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , making it more effective at Freezing targets. 
+Hollow Resonance 
+Elemental Focus 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing it to deal more Elemental damage but be unable to inflict Elemental Ailments . 
+Hollow Resonance 
+Wildfire 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay. 
+Hollow Resonance 
+Withering Touch 
+Tier: 1 
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit . 
+Hollow Resonance 
+Frost Nexus 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets. 
+Hollow Resonance 
+Shock Siphon 
+Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target. 
+Hollow Resonance 
+Shock Conduction I 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. 
+Hollow Resonance 
+Shock Conduction II 
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched . 
+Hollow Resonance 
+Deep Freeze 
+Tier: 1 
+Supports any Skill that Hits , causing Freeze it inflicts to last longer. 
+Hollow Resonance 
+Pinpoint Critical 
+Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits . 
+Hollow Resonance 
+Frostfire 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite . 
+Hollow Resonance 
+Stormfire 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite . 
+Hollow Resonance 
+Biting Frost I 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze . 
+Hollow Resonance 
+Biting Frost II 
+Tier: 5 (Item Level 55) 
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze . 
+Hollow Resonance 
+Fiery Death 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death. 
+Hollow Resonance 
+Find Weakness 
+Tier: 1 
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life. 
+Hollow Resonance 
+Cold Exposure 
+Tier: 4 (Item Level 45) 
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze . 
+Hollow Resonance 
+Potent Exposure 
+Tier: 2 (Item Level 16) 
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure . 
+Hollow Resonance 
+Rising Tempest 
+Tier: 2 (Item Level 16) 
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions . 
+Hollow Resonance 
+Bone Shrapnel 
+Tier: 2 (Item Level 16) 
+Hollow Resonance 
+Embitter 
+Tier: 2 (Item Level 16) 
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills. 
+Hollow Resonance 
+Static Shocks 
+Tier: 3 (Item Level 33) 
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets. 
+Hollow Resonance 
+Grounding Rod 
+Tier: 3 (Item Level 33) 
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted . 
+Hollow Resonance 
+Living Lightning I 
+Tier: 2 (Item Level 16) 
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions . 
+Hollow Resonance 
+Living Lightning II 
+Tier: 4 (Item Level 45) 
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions . 
+Hollow Resonance 
+Electromagnetism 
+Tier: 3 (Item Level 33) 
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval. 
+Hollow Resonance 
+Esh's Radiance 
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock . 
+Hollow Resonance 
+Varashta's Blessing 
+Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions . 
+Hollow Resonance 
+Coursing Current 
+Tier: 1 
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets. 
+Hollow Resonance 
+Brittle Armour 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits . 
+Hollow Resonance 
+Practical Magic 
+Tier: 3 (Item Level 33) 
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration. 
+Hollow Resonance 
+Practical Magic II 
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration. 
+Hollow Resonance 
+Elemental Penetration 
+Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances. 
+Hollow Resonance 
+Pinned 
+Tier: 2 (Item Level 16) 
+Supports any Skill that Hits , causing any Pin it inflicts to last longer. 
+Hollow Resonance 
+Prolonged Electrocution 
+Tier: 3 (Item Level 33) 
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take. 
+Hollow Resonance 
+Sevira's Malice 
+Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze . 
+Hollow Resonance 
+Darktongue's Reproach 
+Hollow Resonance 
+Uhtred's Rite 
+Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask. 
+Hollow Resonance 
+Vorana's Siege 
+Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder. 
+Hollow Resonance 
+Mórrigan's Insight 
+Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze . 
+Hollow Resonance 
+Concussive Runes 
+Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward . 
+Hollow Resonance 
+Runic Infusion 
+Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost. 
+Hollow Resonance 
+Runic Extraction 
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant . 
+Hollow Resonance 
+Scouring Flame 
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost. 
+Hollow Resonance 
+Olroth's Hubris 
+Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost. 
+Hollow Resonance 
+Edit 
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted. 

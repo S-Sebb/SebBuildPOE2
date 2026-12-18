@@ -1,0 +1,189 @@
+Decay - PoE2DB, Path of Exile Wiki us 
+Update cookie preferences 
+Decay SupportGemDecay 
+Supported Gem /3 
+Skilltree 
+Decay MapDecay 
+Decay Ref /12 
+Decay 
+Support 
+Tier: 3 (Item Level 33) 
+Support Requirements : +5 Int 
+Supports Skills that inflict Decay , causing the Skill to apply more Decay but deal less damage. 
+Supported Skills deal 25 % less Damage 
+Supported Skills inflict 100 % more Decay 
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill. 
+Show hidden stats 
+Skill Gems /2 
+ | Tier | Gems 
+ | 3 | Essence Drain 
+ | 7 | Profane Ritual 
+From /1 
+Uncut Support Gem (Level 3) 
+Level Effect /1 
+Id 
+DecaySupport 
+BaseType 
+Decay 
+Class 
+Support Gems 
+ItemType 
+Metadata/Items/Gems/SupportGemDecay 
+Version history /8 
+ | Version | Changes 
+ | 1.0.0 | 
+- The following modifiers have been added to the Vaal Cultivation Orb pool: Lose 4% of maximum Life per second, 7% increased Damage over Time per 100 maximum Life, 3% increased Decay inflicted per 100 maximum Life. Lose 4% of maximum Life per second, Minions have 2% increased Critical Hit Chance per 100 of your maximum Life, Minions deal 7% increased Damage per 100 of your maximum Life. 
+- Added a new mechanic to a number of Chaos skills: Decay. Decay is a Debuff applied by certain Chaos skills such as Contagion, Essence Drain and Profane Ritual which can then be removed by skills that interact with Decay such as Soul Extraction. 
+- Added a new Ascendancy Passive Skill, Herald of the Dreamer . This grants the Herald of Chayula Reservation Skill, which makes non-Herald Attack Hits inflict Decay, and creates explosions of Chaos Damage when Consuming Decay via Killing Blows on afflicted enemies. Also grants the Active Skill Dreamer's Wrath, which can be used to cause these Herald explosions on living targets that have Decay. 
+- Added 12 new Decay Passive Skills to the Witch and Sorceress section of the Passive Skill Tree. 
+- Inherently Triggered Skills and Supports which had 0 Mana Cost now have no Cost. Previously this caused sources of added costs (Mana, Life cost, Rage) to apply to these Triggered Skills. The following Skills and Supports are affected by this change: Accelerated Growth, Armour Explosion, Battershout, Blood Explosion, Bone Shrapnel Explosion, Brambleslam, Burning Inscription, Bursting Fen Toads, Caltrops, Catalysing Discharge, Charged Mark Support, Corrupted Cry, Coursing Current, Crash Lightning, Crater, Creeping Chill, Dark Consequences, Deadly Resolve, Decompose, Electromagnetism, Elemental Discharge, Elemental Surge, Embrace The Fall, Empowered Sparks, Fan the Flames, Fiery Death, Fiery Reclamation, Flame Pillar, Fortifying Cry, Fragment Self, Gale Force, Grim Resurrection, Grisly Pyre, Haemocrystals, Hailstorm, Ice Fragments, Iron Ward, Living Lightning, Mana Flare, Meteor, Molten Shower, Plague Bearer, Plague Burst, Poison Spores, Profane Decay, Quill Burst, Righteous Descent, Shattering Spite, Skittering Stone, Soaring Midnight, Starborn Onslaught, Starfall, Static Shocks, Summon Wolf, Tawhoa's Vengeance, Twisted Pact, Valako's Charge, Volcanic Eruption, and Volcanic Steps. 
+- We were unhappy with Chaos Damage over Time skills such as Essence Drain being outscaled by other options in the late game, despite feeling incredibly powerful early on. We're adjusting the scaling here with the goal of keeping this archetype viable as it moves into higher level content: making it deal slightly less damage in the early campaign but allowing it to scale farther into the endgame. We're also adding new skills and reworked supports, such as Soul Extraction and the udpated Decaying Hex, which can provide even more options for improving endgame damage. 
+- New Skill: Soul Extraction. Tear the souls of enemies in front of you, dealing Chaos Damage. Removes Decay on the enemy to do massively increased Damage. 
+- New Skill: Soul Rend, available on a new base item Rending Staff. This skill removes Decay on targets to deal massively increased damage similarly to Soul Extraction. 
+- Contagion : Now spreads each Poison affecting the killed target to one enemy in range, rather than spreading each of them to all enemies. The poisons will each be spread to a different enemy if possible. Now has Inflicts 1-47 Decay per second at Gem levels 1 to 20. 
+- Contagion : Now spreads each Poison affecting the killed target to one enemy in range, rather than spreading each of them to all enemies. The poisons will each be spread to a different enemy if possible. Spreading behaviour for other Chaos damage over time debuffs is unchanged. Now has Inflicts 1-47 Decay per second at Gem levels 1 to 20. 
+- Essence Drain : Now deals 7.8-454.8 Chaos Damage Per Second at gem levels 3-20 (previously 9.2-443.5 Chaos Damage Per Second). Now has inflicts 8.3-227.4 Decay Per Second at gem levels 3-20. 
+- [[Profane Ritual now has inflicts 39-326.1 Decay per second at gem levels 7-20. 
+- New Support: Decay . 
+- Decaying Hex :Profane Decay now instead applies a non-damaging Debuff that inflicts Decay over Time (previously dealt Chaos Damage over Time). 
+- The 'of Rot' modifier granting (31 to 37)% increased amount of Decay Inflicted. 
+- The 'of Putrification' modifier granting (41 to 57)% increased amount of Decay Inflicted. 
+ | 0.5.0 | 
+* Parry , Shield Block and Resonating Shield no longer delay Heavy Stun buildup from decaying longer than expected. 
+* Decaying Hex : No longer causes the supported Curse to inflict Decay, instead it triggers a skill which inflicts Decay, scaled by the level of the gem it is socketed into. 
+ | 0.4.0 | 
+- Rage regeneration now pauses rage decay similarly to other means of gaining rage. This means that your rage will never decay while it is regenerating. 
+- Sprinting no longer prevents heavy stun buildup decay. 
+ | 0.3.0 | 
+- Glory now decays if you haven't gained any for 15 seconds (previously 30 seconds). 
+- Rapid Shot: No longer has a delay before firing bolts, or 50% less reload speed. It now has 100 Maximum Ammunition at all Gem levels (previously 50-87) and 30-45 Maximum Heat at Gem levels 5-20 (previously 17-24). It now deals 37-94% of Attack Damage at Gem levels 5-20 (previously 21-47%). Quality now grants +0-15 Maximum Heat (previously +0-5). Heat no longer grants Rapid Shot Damage gained as Fire. Instead, reaching Maximum Heat prevents you from using the skill for 10 seconds. It now generates Heat once per attack instead of once per 0.25 seconds. Heat now begins decaying after 4 seconds without gaining Heat, at a rate of 10 Heat per second. Heat no longer grants grenade skills damage gained as fire. Instead, Explosive Grenade and Cluster Grenade consume 15 Heat to gain 50% of damage as fire damage, while Incendiary Shot consumes 30 Heat to gain 50% more ignite magnitude. 
+- Rhoa Mount: Now grants 15% increased movement speed while mounted. However, it now grants 80% less movement speed penalty while using skills (previously 100%), approximately cancelling out the bonus while using a skill. Heavy Stun buildup on you now starts decaying if you avoid getting hit for 2 seconds while riding the Rhoa. 
+- Rhoa Mount: Now grants 15% increased movement speed while mounted. However, it now grants 80% less movement speed penalty while using skills (previously 100%), approximately cancelling out the bonus while using a skill. Heavy Stun buildup on you now starts decaying if you avoid getting hit for 2 seconds while riding the Rhoa. 
+ | 0.2.0g | 
+* Fixed a bug which caused some terrain in the Decay Map to sometimes be inaccessible. 
+ | 0.2.0 | 
+- The Decay debuff from Decaying Hex Support now uses a more appropriate visual effect and displays below the enemy's life bar. 
+- Decaying Hex now causes Supported Skills to inflict Decay, dealing 100% of Intelligence as Chaos damage per second for 8 seconds (previously 60%). 
+- Fixed a bug where Magic and Rare Chests could not be found in the Decay Map. 
+- Decaying Hex now causes Supported Skills to inflict Decay, dealing 100% of Intelligence as Chaos damage per second for 8 seconds (previously 60%). 
+ | 0.1.0e | 
+* The Decaying Hex Support now deals 60% of Intelligence as Chaos Damage per Second (from 30%). 
+ | 0.1.0d | 
+* Fixed a bug where Expedition encounters could fail to generate in the Decay Map. 
+Supported Gem /3 
+Contagion 
+Afflict a single enemy with a Debuff that deals Chaos damage over time. If the enemy dies while affected by Contagion, it spreads itself, Curses , and other Chaos damage over time Debuffs on the target to nearby enemies. Each Poison Spread this way is spread to one target in range, other spread Debuffs are spread to all targets. Reanimating or detonating a corpse affected by Contagion will cause the Minion or explosion to spread Contagion on hit. 
+Essence Drain 
+Fire a Projectile that applies a powerful Chaos damage over time debuff to enemies it hits. 
+Profane Ritual 
+Mark a Corpse with a profane rune, dealing Chaos damage over time to nearby enemies. When the ritual is complete the Corpse is consumed and you gain a Power Charge . 
+Decay 
+17 % increased Decay inflicted 
+ID 
+decay3_ 
+Icon 
+PassiveSkillsHash 
+56176 
+Tags 
+isUsed: true 
+Decay 
+17 % increased Decay inflicted 
+ID 
+decay4 
+Icon 
+PassiveSkillsHash 
+42064 
+Tags 
+isUsed: true 
+Decay 
+17 % increased Decay inflicted 
+ID 
+decay5 
+Icon 
+PassiveSkillsHash 
+45922 
+Tags 
+isUsed: true 
+Decay 
+17 % increased Decay inflicted 
+ID 
+decay6 
+Icon 
+PassiveSkillsHash 
+33104 
+Tags 
+isUsed: true 
+Decay 
+17 % increased Decay inflicted 
+ID 
+decay7 
+Icon 
+PassiveSkillsHash 
+53756 
+Tags 
+isUsed: true 
+Decay 
+Decay 
+Id: MapDecay 
+Biomes: Island, Forest, Swamp, Grass, Breach Stronghold 
+Act: Endgame 
+Area Level: 65 
+Boss Fights: The Fungus Behemoth 
+Spores dance through the air in search of new hosts. 
+Decay Attr /5 
+ | Name | Show Full Descriptions 
+ | Act | 10 
+ | Level | 65 
+ | Boss | The Fungus Behemoth 
+ | Tags | map 
+ | Topologies | 
+ | Level | Name | Experience | Damage | Attack Time | Life | Armour | Evasion | Energy Shield | | | | 
+ | 65 | The Fungus Behemoth | 520,498 | 271 | 1.47 | 475,238 | 2,023 | | 1,639 | 0 | 0 | 0 | 0 
+Decay Ref /12 
+Decay 
+Decay is a Debuff that is applied to enemies by a number of Chaos skills. 
+Decay does not inherently affect the target, but several skills which inflict damage over time can remove Decay from the target to deal higher damage until all the Decay is depleted. 
+Decay is displayed as purple cracks on an enemy, and being fully Decayed indicates that you can use a Decay removing skill for at least 3 seconds. 
+Ancient Rune of Decay 
+Stack Size: 1 / 10 
+Limited to: 1 
+Requires: Level 30 
+Wands : 25 % increased Withered Magnitude 
+Bonded : 
+Wands : 15 % increased Decay inflicted 
+Soul Extraction 
+Spell , AoE , Sustained , Chaos , Duration , Channelling 
+Tier: 11 Reach forward and Channel to tear the souls of enemies in front of you, dealing Chaos Damage. Removes Decay on the enemy to do massively increased Damage. 
+Contagion 
+Spell , AoE , Chaos , Duration , Repeatable 
+Tier: 1 Afflict a single enemy with a Debuff that deals Chaos damage over time. If the enemy dies while affected by Contagion, it spreads itself, Curses , and other Chaos damage over time Debuffs on the target to nearby enemies. Each Poison Spread this way is spread to one target in range, other spread Debuffs are spread to all targets. Reanimating or detonating a corpse affected by Contagion will cause the Minion or explosion to spread Contagion on hit. 
+Essence Drain 
+Spell , Projectile , Chaos , Duration , Repeatable 
+Tier: 3 Fire a Projectile that applies a powerful Chaos damage over time debuff to enemies it hits. 
+Soulrend 
+Spell , Projectile , Chaos , Duration , Repeatable Fire a Piercing Projectile that seeks out enemies. Enemies hit are inflicted with a Debuff that deals Chaos damage over time for a short duration. Removes Decay on the enemy to do massively increased Damage 
+Profane Ritual 
+Spell , AoE , Chaos , Duration , Repeatable 
+Tier: 7 Mark a Corpse with a profane rune, dealing Chaos damage over time to nearby enemies. When the ritual is complete the Corpse is consumed and you gain a Power Charge . 
+Decaying Hex 
+Support , Spell , Trigger , Chaos , Duration , Curse 
+Tier: 3 (Item Level 33) Supports Curse Skills. Supported Skills Trigger Profane Decay on each target they curse to inflict a non-damaging Debuff that inflicts Decay . 
+Herald of Chayula 
+Buff , Attack , Persistent , AoE , Chaos , Herald , Payoff Makes your non- Herald Attack Hits inflict Decay , and when your Attacks land Killing Blows on targets, will Consume Decay on those targets to cause explosions of Chaos damage which are not based on your weapon. These explosions can also be caused before a target is killed by using Dreamer's Wrath. 
+Decay 
+Support 
+Tier: 3 (Item Level 33) Supports Skills that inflict Decay , causing the Skill to apply more Decay but deal less damage. 
+Herald of the Dreamer 
+Ascendancy: Acolyte of Chayula 
+Character: Monk 
+Grants Skill: Herald of Chayula 
+Necrolyte 
+Liquid Emotions : Fear , Fear , Fear 
+Enemies you Kill inflict 20 % of their Decay on another enemy within 3 metres 
+Apostle of Decay 
+Liquid Emotions : Paranoia , Greed , Despair 
+10 % reduced maximum Energy Shield 
+10 % reduced maximum Life 
+41 % increased Decay inflicted 
+Edit 
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted. 

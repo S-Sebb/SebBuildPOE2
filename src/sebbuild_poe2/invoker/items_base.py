@@ -1185,10 +1185,15 @@ def aggregate_dagger_loadout(
     """Aggregate Dual-Wield Dagger loadout via ``core.item_model.aggregate_loadout``."""
     has_ws1 = any(it.slot in ("Weapon1", "Offhand1") for it in items)
     ws = 1 if has_ws1 else 2
+    _base_aliases = {
+        "Sapphire Ring": "Ring",
+        "Mail Belt": "Heavy Belt",
+        "Fists of Stone": "Furtive Wraps",
+    }
     core_items = [
         dataclasses.replace(it, base_name="Honed Dagger")
         if it.base_name in EXTRA_DAGGER_BASES
-        else (dataclasses.replace(it, base_name="Ring") if it.base_name == "Sapphire Ring" else it)
+        else (dataclasses.replace(it, base_name=_base_aliases[it.base_name]) if it.base_name in _base_aliases else it)
         for it in items
     ]
     agg_core = im.aggregate_loadout(core_items, weapon_set=ws, lead_me_through_grace=lead_me_through_grace)

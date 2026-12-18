@@ -84,19 +84,45 @@ def enumerate_invoker_ascendancies(
 
 
 ENUMERATED_ASCENDANCIES: tuple[dict, ...] = tuple(enumerate_invoker_ascendancies())
-# User policy: exclude Unbound Avatar (`64031`) across all stages; require Elemental Expression and Sunder in endgame.
-REQUIRE_EE_NO_UNBOUND: bool = True
+ALL_MONK_ASCENDANCIES: tuple[dict, ...] = tuple(v7sim.enumerate_all_monk_ascendancies())
+
+
+def get_monk_ascendancies(*, include_all_monk: bool = True) -> tuple[dict, ...]:
+    """Return legal Monk ascendancy allocations honoring ``REQUIRE_EE_NO_UNBOUND`` when enabled."""
+    if REQUIRE_EE_NO_UNBOUND:
+        return EE_NO_UNBOUND_ASCENDANCIES
+    return ALL_MONK_ASCENDANCIES if include_all_monk else ENUMERATED_ASCENDANCIES
+
+
+# Open Monk ascendancy policy: Unbound Avatar (64031), Acolyte of Chayula (Monk3), and Martial Artist (Monk1) compete freely.
+REQUIRE_EE_NO_UNBOUND: bool = False
 EE_NO_UNBOUND_ASCENDANCIES: tuple[dict, ...] = tuple(
     a for a in ENUMERATED_ASCENDANCIES if {"52448", "63713"} <= set(a["asc_nodes"]) and "64031" not in a["asc_nodes"]
 )
 
 
 def passes_endgame_ascendancy_policy(rec_or_res: dict | None) -> bool:
-    """Return True iff an endgame record/result allocates Elemental Expression and Sunder and excludes Unbound Avatar (64031)."""
+    """Return True iff an endgame record/result satisfies the active Monk ascendancy policy.
+
+    When ``REQUIRE_EE_NO_UNBOUND`` is False (default), accepts all legal Monk ascendancies
+    (Invoker, Acolyte of Chayula, Martial Artist) while excluding stealth-breaking Keeper of the Flame.
+    When ``REQUIRE_EE_NO_UNBOUND`` is True, requires Invoker Elemental Expression + Sunder and excludes 64031.
+    """
     if rec_or_res is None:
         return False
     asc_ov = rec_or_res.get("asc_overrides") or {}
     asc_nodes = {str(n) for n in (rec_or_res.get("asc_nodes") or ())}
+    if asc_nodes & v7sim.CHAYULA_KEEPER_NOTABLES:
+        return False
+    if asc_ov.get("chayula_order_of_keepers") or asc_ov.get("chayula_shared_teachings"):
+        return False
+    if not REQUIRE_EE_NO_UNBOUND:
+        if asc_nodes:
+            ok, _ = v7sim.validate_ascendancy_tree(sorted(asc_nodes, key=int), max_points=8)
+            return bool(ok)
+        if asc_ov or rec_or_res.get("ascendancy"):
+            return True
+        return True
     if asc_nodes:
         use_ee = {"52448", "63713"} <= asc_nodes
         use_unb = "64031" in asc_nodes
@@ -467,24 +493,58 @@ def passes_flashy_herald_gate(res: dict | None) -> bool:
 
 
 def passes_endgame_acceptance(res: dict | None, tier: str) -> bool:
-    """Hard endgame acceptance: pool/EHP/sustain floors PLUS the flashy Herald trigger gate."""
-    return passes_hard_acceptance(res, tier) and passes_flashy_herald_gate(res)
+    """Hard endgame acceptance: pool/EHP/sustain floors only (Herald gate is a soft flashiness preference)."""
+    return passes_hard_acceptance(res, tier)
 
 
-# User preference tiebreak for reliable Herald of Ice when passing the gate; Ash/Thunder/Blood
-# still win when Ice cannot pass or is strictly worse by more than this margin.
+# Soft flashiness tiebreaker (NOT a hard gate): capped at <= +1.5% score equivalent (and <= 10.0 pts)
+# so a meaningfully stronger build ALWAYS wins regardless of Herald/EE/trigger count.
+MAX_FLASHINESS_BONUS_FRAC: float = 0.015
+MAX_FLASHINESS_BONUS_PTS: float = 10.0
 HERALD_ICE_PREFERENCE_BONUS: float = 2.0
 
 
+def compute_flashiness_bonus(res: dict | None) -> float:
+    """Compute a small bounded soft tiebreaker bonus (<= 1.5% score, <= 10 pts) for flashy builds."""
+    if res is None:
+        return 0.0
+    score = float(res.get("score") or 0.0)
+    cap = min(MAX_FLASHINESS_BONUS_PTS, max(1.0, abs(score)) * MAX_FLASHINESS_BONUS_FRAC)
+    herald_ok = passes_flashy_herald_gate(res)
+    hm = str(res.get("herald_mode") or "none").strip().lower()
+    sources = set(res.get("flashiness_sources") or ())
+    tier_pts = 0.0
+    if herald_ok:
+        tier_pts += 0.50 + (0.15 if hm == "ice" else 0.0)
+    elif hm != "none" or "herald_of_chayula" in sources:
+        tier_pts += 0.25
+    extra_triggers = len(
+        sources
+        & {
+            "elemental_expression",
+            "unbound_avatar",
+            "herald_of_chayula",
+            "into_the_breach",
+            "archon_of_chayula",
+            "void_illusion",
+            "hollow_focus",
+            "hollow_resonance",
+        }
+    )
+    tier_pts += min(0.50, 0.15 * extra_triggers)
+    return round(min(cap, cap * min(1.0, tier_pts)), 4)
+
+
 def _endgame_rank_key(res: dict | None, tier: str) -> tuple[int, int, float]:
-    """Lexicographic rank: hard defense/sustain acceptance > flashy Herald gate > canonical score (+Ice pref)."""
+    """Lexicographic rank: hard defense/sustain acceptance > canonical score (+ soft flashiness tiebreaker).
+
+    Preserves the 3-tuple contract ``(hard_ok, 0, score + flash_bonus)`` so failing the Herald gate
+    never hard-blocks a meaningfully stronger build.
+    """
     if res is None:
         return (0, 0, -1e18)
     hard_ok = 1 if passes_hard_acceptance(res, tier) else 0
-    herald_ok = 1 if passes_flashy_herald_gate(res) else 0
-    hm = str(res.get("herald_mode") or "none").strip().lower()
-    ice_bonus = HERALD_ICE_PREFERENCE_BONUS if (herald_ok and hm == "ice") else 0.0
-    return (hard_ok, herald_ok, float(res["score"]) + ice_bonus)
+    return (hard_ok, 0, float(res["score"]) + compute_flashiness_bonus(res))
 
 
 def select_joint_karui_lesson(
@@ -502,7 +562,6 @@ def select_joint_karui_lesson(
     best_key: tuple[int, int, float] = (-1, -1, -1e18)
     for kl in lessons:
         ok_cnt = 0
-        her_cnt = 0
         tot_sc = 0.0
         for tk in tiers:
             rec = nested.get(tk)
@@ -514,12 +573,10 @@ def select_joint_karui_lesson(
             if ev is not None:
                 if passes_hard_acceptance(ev, tk):
                     ok_cnt += 1
-                if passes_flashy_herald_gate(ev):
-                    her_cnt += 1
-                tot_sc += float(ev["score"])
+                tot_sc += float(ev["score"]) + compute_flashiness_bonus(ev)
             else:
                 tot_sc -= 1000.0
-        key = (ok_cnt, her_cnt, tot_sc)
+        key = (ok_cnt, 0, tot_sc)
         if key > best_key:
             best_key = key
             best_lesson = str(kl)
@@ -608,8 +665,10 @@ def replay_campaign_clear(stage, rec, nodes, tmap, lesson):
         and result["sustain_ok"]
         and result["steady_no_flask_sustain_ok"]
         and not (result["clear_packs_failed"] or result["clear_tough_pack_failed"])
-        and passes_campaign_flashy_herald_gate(result, require_herald=stage >= 3)
     ):
+        result["passes_campaign_herald_gate"] = bool(
+            passes_campaign_flashy_herald_gate(result, require_herald=stage >= 3)
+        )
         # Campaign records also expose these diagnostics at the top level.
         # Replace both copies when the final links or travel map change.
         for key in ("shroud_reset_sensitivity", "momentum_entry_sensitivity"):
@@ -1579,11 +1638,7 @@ def optimize_invoker_jewels(
                 continue
             raw_sc = float(r["score"])
             pool_val = int(r["defenses"]["pool"])
-            sc_val = (
-                raw_sc
-                + (0.0 if passes_hard_acceptance(r, t) else -5000.0)
-                + (0.0 if passes_flashy_herald_gate(r) else -1000.0)
-            )
+            sc_val = raw_sc + (0.0 if passes_hard_acceptance(r, t) else -5000.0) + compute_flashiness_bonus(r)
             scored_cands.append((sc_val, raw_sc, pool_val, jw, disc))
             price_d = je.estimate_jewel_price_div(
                 jw,
@@ -1746,7 +1801,7 @@ def optimize_invoker_jewels(
         sc_f = (
             float(r_fast["score"])
             + (0.0 if passes_hard_acceptance(r_fast, t) else -5000.0)
-            + (0.0 if passes_flashy_herald_gate(r_fast) else -1000.0)
+            + compute_flashiness_bonus(r_fast)
         )
         res_entry = (sc_f, jws, trial_base, disc_all)
         eval_combo_cache[combo] = res_entry
@@ -1874,7 +1929,7 @@ def optimize_invoker_jewels(
     if passes_hard_acceptance(base_res, t) and not req_disc:
         je_b = base_res["jewel_eval"]
         base_in_budget = eff_max_jw_div is None or float(je_b["total_price_div"]) <= float(eff_max_jw_div) + 1e-9
-        base_rank = (1, 1 if passes_flashy_herald_gate(base_res) else 0, float(baseline_score))
+        base_rank = (1, 0, float(baseline_score) + compute_flashiness_bonus(base_res))
         # When no joint candidate qualified (`best_out is None`), fall back to `base_res` so the caller
         # can still inspect/repair it; downstream whole-build budget gates enforce the tier ceiling.
         if best_out is None or (base_in_budget and base_rank > best_out["_rank"]):
@@ -4087,11 +4142,11 @@ def optimize_campaign_stages(
     anchor_full = anchor_set | {v10.START_ID}
     early_asc_set = {str(n) for n in (early_asc_nodes or ())}
 
-    # Legal 2-pt -> 4-pt -> 6-pt Invoker Ascendancy chains (0 asc respec across Acts 2..6!)
-    # User policy: exclude Unbound Avatar (`64031`) across ALL stages; allow EE (`52448`) to compete naturally on play/sustain.
+    # Legal 2-pt -> 4-pt -> 6-pt Invoker Ascendancy chains (0 asc respec across Acts 2..6!).
     asc_branch_pairs: dict[str, tuple[str, str]] = {
         "blizzard": ("25434", "23587"),
         "thunder": ("17268", "7621"),
+        "unbound": ("29133", "64031"),
         "sunder": ("44357", "63713"),
         "ee": ("57181", "52448"),
         "grace": ("23415", "8143"),
@@ -4102,9 +4157,13 @@ def optimize_campaign_stages(
     def _build_asc_list(keys: Sequence[str]) -> list[str]:
         if not keys:
             return []
+        key_set = set(keys)
         out_a = ["9994"]
         for k in keys:
-            out_a.extend(asc_branch_pairs[k])
+            if k == "unbound" and "thunder" in key_set and "blizzard" not in key_set:
+                out_a.extend(("55611", "64031"))
+            else:
+                out_a.extend(asc_branch_pairs[k])
         return sorted(set(out_a), key=int)
 
     camp_jewel_opts = tuple(
@@ -4885,15 +4944,25 @@ def optimize_campaign_stages(
                 )
                 rk_new = (
                     1 if r_c.get("steady_no_flask_sustain_ok") else 0,
-                    1 if passes_campaign_flashy_herald_gate(r_c, require_herald=(s_i >= 3)) else 0,
-                    round(float(r_c["score"]), 6),
+                    0,
+                    round(
+                        float(r_c["score"])
+                        + (0.5 if passes_campaign_flashy_herald_gate(r_c, require_herald=(s_i >= 3)) else 0.0),
+                        6,
+                    ),
                     cur_her_pref,
                 )
                 rk_old = (
                     (
                         1 if best_eval.get("steady_no_flask_sustain_ok") else 0,
-                        1 if passes_campaign_flashy_herald_gate(best_eval, require_herald=(s_i >= 3)) else 0,
-                        round(float(best_eval["score"]), 6),
+                        0,
+                        round(
+                            float(best_eval["score"])
+                            + (
+                                0.5 if passes_campaign_flashy_herald_gate(best_eval, require_herald=(s_i >= 3)) else 0.0
+                            ),
+                            6,
+                        ),
                         best_her_pref,
                     )
                     if best_eval is not None
@@ -4913,14 +4982,24 @@ def optimize_campaign_stages(
                         continue
                     rk_sa = (
                         1 if r_sa.get("steady_no_flask_sustain_ok") else 0,
-                        1 if passes_campaign_flashy_herald_gate(r_sa, require_herald=(s_i >= 3)) else 0,
-                        round(float(r_sa["score"]), 6),
+                        0,
+                        round(
+                            float(r_sa["score"])
+                            + (0.5 if passes_campaign_flashy_herald_gate(r_sa, require_herald=(s_i >= 3)) else 0.0),
+                            6,
+                        ),
                         0,
                     )
                     rk_cur = (
                         1 if best_eval.get("steady_no_flask_sustain_ok") else 0,
-                        1 if passes_campaign_flashy_herald_gate(best_eval, require_herald=(s_i >= 3)) else 0,
-                        round(float(best_eval["score"]), 6),
+                        0,
+                        round(
+                            float(best_eval["score"])
+                            + (
+                                0.5 if passes_campaign_flashy_herald_gate(best_eval, require_herald=(s_i >= 3)) else 0.0
+                            ),
+                            6,
+                        ),
                         0,
                     )
                     if rk_sa > rk_cur:
@@ -4997,13 +5076,15 @@ def optimize_campaign_stages(
                 if best_eval is None or (
                     (
                         1 if r_b.get("steady_no_flask_sustain_ok") else 0,
-                        1 if passes_campaign_flashy_herald_gate(r_b, require_herald=(s_i >= 3)) else 0,
-                        float(r_b["score"]),
+                        0,
+                        float(r_b["score"])
+                        + (0.5 if passes_campaign_flashy_herald_gate(r_b, require_herald=(s_i >= 3)) else 0.0),
                     )
                     > (
                         1 if best_eval.get("steady_no_flask_sustain_ok") else 0,
-                        1 if passes_campaign_flashy_herald_gate(best_eval, require_herald=(s_i >= 3)) else 0,
-                        float(best_eval["score"]),
+                        0,
+                        float(best_eval["score"])
+                        + (0.5 if passes_campaign_flashy_herald_gate(best_eval, require_herald=(s_i >= 3)) else 0.0),
                     )
                 ):
                     best_eval = r_b
@@ -5557,8 +5638,8 @@ def optimize_campaign_stages(
         and all(str(k) in incumbent_campaign["campaign_nodes"] for k in range(1, 7))
         and all(str(k) in incumbent_campaign["campaign_stage_meta"] for k in range(1, 7))
         and all(
-            str(incumbent_campaign["campaign_stage_meta"][str(k)].get("clear_skill_mode") or "") == "blade_of_night"
-            and "64031" not in (incumbent_campaign["campaign_stage_meta"][str(k)].get("asc_nodes") or ())
+            str(incumbent_campaign["campaign_stage_meta"][str(k)].get("clear_skill_mode") or "blade_of_night")
+            in ("blade_of_night", "shadow_assault")
             for k in range(1, 7)
         )
     ):
@@ -7443,9 +7524,7 @@ def polish_stage_utility_and_herald_links(
                 return False
         elif new_links_chk.get(skill_name) == cur_links_chk.get(skill_name):
             return False
-        if not passes_hard_acceptance(r_try, t) or (
-            passes_flashy_herald_gate(cur_res) and not passes_flashy_herald_gate(r_try)
-        ):
+        if not passes_hard_acceptance(r_try, t):
             checked.append(
                 {
                     "candidate": label,
@@ -7929,6 +8008,16 @@ def evaluate_stage_clear_architecture_comparison(
         clear_skill_mode=kw["clear_skill_mode"],
         bon_supports_override=kw["bon_supports_override"],
         bon_quality=kw["bon_quality"],
+        ascendancy=kw.get("ascendancy"),
+        asc_nodes_override=kw.get("asc_nodes_override"),
+        belt_cowards_legacy=bool(kw.get("belt_cowards_legacy", False)),
+        fists_preset=kw.get("fists_preset"),
+        use_jagged_edge=bool(kw.get("use_jagged_edge", False)),
+        use_rune_of_renown=kw.get("use_rune_of_renown"),
+        use_despair=bool(kw.get("use_despair", False)),
+        lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
+        threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
+        archon_quality=int(kw.get("archon_quality", 20)),
     )
     assert r_def is not None, f"evaluate_stage_clear_architecture_comparison: winner_rec failed replay on {t}"
     aud_def = _inv_b.audit_stage_budget_from_record(t, winner_rec, travel_map=eff_tmap, res_stage=r_def)
@@ -8046,7 +8135,7 @@ def evaluate_stage_clear_architecture_comparison(
             else any(s in ("Magnified Area II", "Vorana's Siege") for s in eff_bon)
         )
         ok_clear = passes_flashy_herald_gate(r_ev)
-        elig = bool(ok_hard and ok_bud and cov_ok and ok_clear and mode == "blade_of_night")
+        elig = bool(ok_hard and ok_bud and cov_ok)
         rej_r: str | None = None
         if not ok_hard:
             rej_r = _classify_endgame_rejection(r_ev, t)
@@ -8054,10 +8143,6 @@ def evaluate_stage_clear_architecture_comparison(
             rej_r = str(aud.get("budget_gate_reason") or "exceeds_whole_build_budget")
         elif not cov_ok:
             rej_r = "violates_clear_coverage_policy"
-        elif mode != "blade_of_night":
-            rej_r = "diagnostic_only_requires_blade_of_night_clear"
-        elif not ok_clear:
-            rej_r = "unreliable_herald"
         sc_val = round(float(r_ev["score"]), 4)
         return {
             "architecture": label,
@@ -8281,9 +8366,7 @@ def evaluate_stage_clear_architecture_comparison(
                         if mode == "shadow_assault"
                         else any(s in ("Magnified Area II", "Vorana's Siege") for s in (b_sups or ()))
                     )
-                    elig = bool(
-                        ok_hard and ok_bud and cov_ok and passes_flashy_herald_gate(rf_win) and mode == "blade_of_night"
-                    )
+                    elig = bool(ok_hard and ok_bud and cov_ok)
                     if not ok_hard:
                         rejected_counts["hard_acceptance_failed"] += 1
                     elif not ok_bud:
@@ -8783,6 +8866,16 @@ def _eval_endgame_record_on_tmap(
         clear_skill_mode=kw["clear_skill_mode"],
         bon_supports_override=kw["bon_supports_override"],
         bon_quality=kw["bon_quality"],
+        ascendancy=kw.get("ascendancy"),
+        asc_nodes_override=kw.get("asc_nodes_override"),
+        belt_cowards_legacy=bool(kw.get("belt_cowards_legacy", False)),
+        fists_preset=kw.get("fists_preset"),
+        use_jagged_edge=bool(kw.get("use_jagged_edge", False)),
+        use_rune_of_renown=kw.get("use_rune_of_renown"),
+        use_despair=bool(kw.get("use_despair", False)),
+        lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
+        threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
+        archon_quality=int(kw.get("archon_quality", 20)),
     )
 
 
@@ -8796,9 +8889,20 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
     payload = {
         "tier": t,
         "variant": str(rec.get("variant") or ""),
+        "ascendancy": v7sim.normalize_monk_ascendancy(rec.get("ascendancy"))
+        if rec.get("ascendancy")
+        else v7sim.infer_ascendancy_from_nodes(rec.get("asc_nodes"), rec.get("asc_overrides")),
         "ascendancy_key": str(rec.get("ascendancy_key") or ""),
         "asc_overrides": dict(rec.get("asc_overrides") or {}),
         "asc_nodes": sorted(str(n) for n in (rec.get("asc_nodes") or ())),
+        "belt_cowards_legacy": bool(rec.get("belt_cowards_legacy", False)),
+        "fists_preset": rec.get("fists_preset"),
+        "use_jagged_edge": bool(rec.get("use_jagged_edge", False)),
+        "use_rune_of_renown": rec.get("use_rune_of_renown"),
+        "use_despair": bool(rec.get("use_despair", False)),
+        "lucid_flame": str(rec.get("lucid_flame") or "purple"),
+        "threads_of_chaos": str(rec.get("threads_of_chaos") or "none"),
+        "archon_quality": int(rec.get("archon_quality", 20)),
         "amulet_mode": str(rec.get("amulet_mode") or ""),
         "use_solar_amulet": bool(rec.get("use_solar_amulet", False)),
         "amulet_anoint": rec.get("amulet_anoint"),
@@ -10584,15 +10688,22 @@ def _polish_chase_winner(
                 cur_rk = rk
                 cur = trial
         # Sweep EE support profile, Ascendancy (policy-filtered), Amulet, Spirit/Herald/Wind Dancer & utility gem cap on Chase (factored 2-pass!)
-        chase_asc_opts = list(EE_NO_UNBOUND_ASCENDANCIES) if REQUIRE_EE_NO_UNBOUND else []
+        chase_asc_opts = list(get_monk_ascendancies(include_all_monk=True))
         if chase_asc_opts:
             for asc_d in chase_asc_opts:
-                for ee_p_c in ("ee_focus_cc2_eff_5link", "ee_focus_eff_5link", "ee_default_5link"):
+                ee_profiles_c = (
+                    ("ee_focus_cc2_eff_5link", "ee_focus_eff_5link", "ee_default_5link")
+                    if asc_d.get("use_ee")
+                    else ("ee_default_5link",)
+                )
+                for ee_p_c in ee_profiles_c:
                     for am_c in ("solar", "hinekora", "amber"):
                         for buff_c in ("elemental_conflux", "attrition", "none"):
                             trial = copy.deepcopy(cur)
+                            trial["ascendancy"] = asc_d.get("ascendancy", "invoker")
                             trial["ascendancy_key"] = asc_d["key"]
                             trial["asc_overrides"] = dict(asc_d["asc_overrides"])
+                            trial["asc_nodes"] = list(asc_d["asc_nodes"])
                             trial["ee_quality"] = 0
                             trial["ee_support_profile"] = ee_p_c
                             trial["amulet_mode"] = am_c

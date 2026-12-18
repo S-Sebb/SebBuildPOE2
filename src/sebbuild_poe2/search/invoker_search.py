@@ -268,6 +268,16 @@ def _endgame_sig(tier: str, rec: Mapping[str, Any], tmap: Mapping[str, str] | No
             "clear_skill_mode": kw["clear_skill_mode"],
             "bon_supports_override": list(kw["bon_supports_override"] or ()),
             "bon_quality": kw["bon_quality"],
+            "ascendancy": kw.get("ascendancy"),
+            "asc_nodes_override": list(kw.get("asc_nodes_override") or ()),
+            "belt_cowards_legacy": bool(kw.get("belt_cowards_legacy", False)),
+            "fists_preset": kw.get("fists_preset"),
+            "use_jagged_edge": bool(kw.get("use_jagged_edge", False)),
+            "use_rune_of_renown": kw.get("use_rune_of_renown"),
+            "use_despair": bool(kw.get("use_despair", False)),
+            "lucid_flame": kw.get("lucid_flame"),
+            "threads_of_chaos": kw.get("threads_of_chaos"),
+            "archon_quality": int(kw.get("archon_quality", 20)),
         },
         "ee_sp": rec_d.get("ee_support_profile"),
         "ee_q": int(rec_d.get("ee_quality") or 0),
@@ -308,8 +318,6 @@ def _summarize_endgame(res: dict | None, tier: str) -> dict[str, Any] | None:
         if not inv_sim.meets_sim_ehp_floor(res, tier):
             ehp = float(defs.get("ehp_combat", 0.0))
             d += 80.0 / max(1.0, ehp / 5000.0 + 0.1)
-        if not inv_opt.passes_flashy_herald_gate(res):
-            d += 40.0
         if d == 0.0:
             d = 10.0
     return {
