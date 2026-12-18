@@ -757,6 +757,9 @@ def _boss_rotation_for_asc(
     )
 
 
+_RENOWN_GLORY_TXT = " (+15 Glory w/ Rune of Renown)"
+
+
 def stage_skill_bar(
     stage: int,
     res_stage: dict | None = None,
@@ -1142,7 +1145,7 @@ def stage_skill_bar(
         999,
         cap_override=skill_level_cap(stage, "Shroud", utility_gem_lv_cap=util_lv_cap_s),
     )
-    renown_txt = " (+15 Glory w/ Rune of Renown)" if stage >= 8 else ""
+    renown_txt = _RENOWN_GLORY_TXT if stage >= 8 else ""
     wd_cap_txt = f"CAP AT LV{WIND_DANCER_LEVEL_CAP} ({WIND_DANCER_REQ_DEX} Dex)"
     ee_q_show = 0
     whisp_mode = bar_cfg["whispers_cast_mode"]
@@ -2385,7 +2388,14 @@ def generate_pob2_xml(
     chase_asc_raw = res_chase.get("asc_nodes") or (stages_data[-1].get("asc_nodes") if stages_data else ())
     chase_asc_set = {str(n) for n in chase_asc_raw}
     chase_asc_str = " + ".join(_describe_selected_ascendancy(chase_asc_set))
-    amulet_note = "Hinekora's Sight Inevitable Crits" if co.get("inev_crit", True) else "Solar Amulet"
+    _am_mode = str(res_chase.get("amulet_mode") or "").strip().lower()
+    if co.get("inev_crit", True):
+        amulet_note = "Hinekora's Sight Inevitable Crits"
+    elif _am_mode == "solar" or (not _am_mode and res_chase.get("use_solar_amulet")):
+        amulet_note = "Solar Amulet"
+    else:
+        _am_item = next((it for it in chase_items if it.slot == "Amulet1"), None) if chase_items else None
+        amulet_note = f"{_am_item.base_name}" if _am_item is not None else f"{_am_mode.title()} Amulet"
     chase_wb_xml, chase_oh_xml = _resolve_weapon_bases(res_chase, default="Honed Dagger")
     chase_wep_xml = _format_weapon_pair(chase_wb_xml, chase_oh_xml)
     chase_style_xml = "Physical + Cold" if res_chase.get("weapon_style") == "phys" else "Triple-Ele"
@@ -3231,6 +3241,13 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             ee_q_stage = 0
         tmap = travel_maps[s]
         sbar = stage_skill_bar(s, res_stage=res_by_stage.get(s), campaign_meta=s_cmeta)
+        # The Shroud Glory tip assumes Rune of Renown on the gloves; drop it when the equipped gloves use
+        # another augment (e.g. Idol of Sirrius on Chase).
+        st_items = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}.get(s)
+        if st_items is not None and not any(
+            it.slot == "Gloves1" and any("Rune of Renown" in a for a in it.augments) for it in st_items
+        ):
+            sbar = [(sk, sups, note.replace(_RENOWN_GLORY_TXT, "")) for sk, sups, note in sbar]
         stage_clear_mode = (
             str(
                 (res_by_stage.get(s) or {}).get("clear_skill_mode")

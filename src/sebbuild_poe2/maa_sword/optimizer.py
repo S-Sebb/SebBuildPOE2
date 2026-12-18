@@ -2212,8 +2212,9 @@ def build_maa_whole_build_cost_ledger(
         obt_errs: list[str] = []
         try:
             obt_errs = je.validate_jewel_obtainability(_se.deserialize_jewel(j))
-        except (KeyError, TypeError, ValueError):
-            pass
+        except (KeyError, TypeError, ValueError) as exc:
+            # Fail closed: a jewel we cannot parse cannot be shown to be obtainable.
+            obt_errs = [f"jewel at socket {j.get('socket_nid', '?')} could not be validated: {exc}"]
         if obt_errs:
             unobtainable_uniques.extend(obt_errs)
         jewel_entries.append(

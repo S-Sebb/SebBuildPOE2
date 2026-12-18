@@ -3173,6 +3173,23 @@ def validate_jewel_obtainability(
     ]
 
 
+def verified_exact_roll_price_div(
+    jewel: Jewel,
+    *,
+    geom: PassiveTreeGeometry | None = None,
+    market_evidence: JewelMarketEvidence | None = None,
+) -> float | None:
+    """Verified market price for an exact random-roll combination, if the evidence records one."""
+    key = jewel_exact_roll_key(jewel, geom=geom)
+    if key is None:
+        return None
+    evidence = VERIFIED_JEWEL_MARKET_EVIDENCE if market_evidence is None else market_evidence
+    ev = evidence.get(key)
+    if isinstance(ev, ExactRollMarketEvidence) and ev.price_div is not None:
+        return float(ev.price_div)
+    return None
+
+
 def is_jewel_obtainable(
     jewel: Jewel,
     *,
@@ -3516,6 +3533,9 @@ def is_jewel_legal_for_tier(
         meta_notables=meta_notables,
         good_notables=good_notables,
     )
+    verified_px = verified_exact_roll_price_div(jewel, geom=geom, market_evidence=market_evidence)
+    if verified_px is not None:
+        price = verified_px
     return price <= budget.max_single_div
 
 
@@ -3607,6 +3627,9 @@ def validate_jewel_loadout(
             meta_notables=meta_notable_set,
             good_notables=good_notable_set,
         )
+        verified_px = verified_exact_roll_price_div(jewel, geom=geom, market_evidence=market_evidence)
+        if verified_px is not None:
+            price = verified_px
         prices.append(price)
         if budget is not None and price > budget.max_single_div:
             errors.append(

@@ -201,3 +201,30 @@ def test_committed_results_contain_no_unobtainable_jewels():
         for raw in (maa_res[tier].get("jewel_summary") or {}).get("jewels") or ():
             jw = se.deserialize_jewel(raw)
             assert je.is_jewel_obtainable(jw, geom=geom), f"MAA {tier} contains unobtainable jewel: {raw}"
+
+
+def test_verified_exact_roll_price_overrides_generic_estimate():
+    """A verified listing price for an exact combination is what the budget gates see, not the generic estimate."""
+    geom = je.get_default_geometry()
+    sid = _sample_socket(geom)
+    pair = je.MegalomaniacJewel(("Acceleration", "Battle Fever"), sid)
+    key = je.jewel_exact_roll_key(pair, geom=geom)
+    assert key is not None
+    pricey = {key: je.ExactRollMarketEvidence(listing_count=1, price_div=999.0, snapshot_date="2026-12-18")}
+    assert je.verified_exact_roll_price_div(pair, geom=geom, market_evidence=pricey) == 999.0
+    assert je.is_jewel_obtainable(pair, geom=geom, market_evidence=pricey)
+    assert not je.is_jewel_legal_for_tier(pair, "early", geom=geom, market_evidence=pricey)
+    rep = je.validate_jewel_loadout([pair], "early", [sid], geom, market_evidence=pricey)
+    assert not rep.valid and rep.total_price_div >= 999.0
+
+
+def test_maa_cost_ledger_fails_closed_on_unparseable_jewel():
+    """A saved jewel the ledger cannot deserialize must count as unobtainable, never silently pass."""
+    import copy
+
+    doc = json.loads(P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+    rec = copy.deepcopy(doc["chase"])
+    js = rec.setdefault("jewel_summary", {})
+    js["jewels"] = [{"family": "megalomaniac", "notables": ["Acceleration", "Battle Fever"]}]  # no socket_nid
+    ledger = maa_opt.build_maa_whole_build_cost_ledger("chase", rec, ())
+    assert ledger["unobtainable_uniques"], ledger.get("unobtainable_uniques")
