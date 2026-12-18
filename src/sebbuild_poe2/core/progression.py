@@ -549,9 +549,22 @@ def plan_stage_travel_attributes(
     mult_map = stage_attr_mults or {}
     jewel_map = stage_jewels or {}
     disc_map = stage_disconnected_nodes or {}
-    asc_map = stage_asc_nodes or {}
-    ws1_map = stage_ws1_nodes or {}
-    ws2_map = stage_ws2_nodes or {}
+    # Materialize optional iterables once up front so one-shot generators are not exhausted across passes.
+    asc_map: dict[str, frozenset[str]] = (
+        {st: frozenset(str(x) for x in vals) for st, vals in stage_asc_nodes.items()}
+        if stage_asc_nodes is not None
+        else {}
+    )
+    ws1_map: dict[str, frozenset[str]] = (
+        {st: frozenset(str(x) for x in vals) for st, vals in stage_ws1_nodes.items()}
+        if stage_ws1_nodes is not None
+        else {}
+    )
+    ws2_map: dict[str, frozenset[str]] = (
+        {st: frozenset(str(x) for x in vals) for st, vals in stage_ws2_nodes.items()}
+        if stage_ws2_nodes is not None
+        else {}
+    )
 
     stage_reg: dict[str, list[str]] = {}
     stage_all: dict[str, list[str]] = {}
@@ -755,7 +768,7 @@ def plan_stage_travel_attributes(
 
             max_flips = 0 if (not known_trans or limit is None) else max(0, limit - len(reserved_changed_nodes))
             flips_used = 0
-            while flips_used < max_flips:
+            while known_trans and limit is not None:
                 cs, cd, ci = _eval_stage_pool(stage_base[s], stage_fix_plan[s], stage_mul[s], tr_s, cur_tmap, tl_s)
                 cur_vals = {"str": cs, "dex": cd, "int": ci}
                 reqs_d = {"str": req_s, "dex": req_d, "int": req_i}
@@ -765,12 +778,15 @@ def plan_stage_travel_attributes(
                     break
 
                 best_nid: str | None = None
-                best_key: tuple[float, float, int] | None = None
+                best_key: tuple[int, float, float, int] | None = None
                 for nid in tr_s:
                     if nid not in prev_tmap:
                         continue
                     old_a = cur_tmap[nid]
                     if old_a == need_attr or old_a != prev_tmap[nid]:
+                        continue
+                    is_free = nid in reserved_changed_nodes
+                    if not is_free and flips_used >= max_flips:
                         continue
                     step = 5.0 * max(0.0, 1.0 + tl_s.get(nid, 0.0))
                     test_map = dict(cur_tmap)
@@ -782,7 +798,7 @@ def plan_stage_travel_attributes(
                     if after[old_a] < reqs_d[old_a]:
                         continue
                     surplus_after = float(after[old_a] - reqs_d[old_a])
-                    key = (round(step, 6), surplus_after, -(int(nid) if nid.isdigit() else 0))
+                    key = (1 if is_free else 0, round(step, 6), surplus_after, -(int(nid) if nid.isdigit() else 0))
                     if best_key is None or key > best_key:
                         best_key = key
                         best_nid = nid
@@ -875,9 +891,9 @@ def plan_stage_travel_attributes(
             allocated_nodes=frozenset(stage_all[s]),
             travel_attrs=travel_by_stage[s],
             disconnected_nodes=frozenset(str(x) for x in disc_map.get(s, ())),
-            asc_nodes=frozenset(str(x) for x in asc_map.get(s, ())) if stage_asc_nodes is not None else None,
-            ws1_nodes=frozenset(str(x) for x in ws1_map.get(s, ())) if stage_ws1_nodes is not None else None,
-            ws2_nodes=frozenset(str(x) for x in ws2_map.get(s, ())) if stage_ws2_nodes is not None else None,
+            asc_nodes=asc_map.get(s),
+            ws1_nodes=ws1_map.get(s),
+            ws2_nodes=ws2_map.get(s),
         )
         for s in stage_names
     ]

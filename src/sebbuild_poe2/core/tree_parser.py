@@ -1377,6 +1377,10 @@ def _parse_single_clause(
         if ("enemies" in sl or "enemy" in sl) and "against you" not in sl and "you take" not in sl:
             _add(buckets, "offence", "enemy_dmg_taken_inc", v)
             return ParsedStatLine(s, "offence", "enemy_dmg_taken_inc", v)
+        if "damage over time" in sl:
+            k = "dot_taken_inc_pct_conditional" if "if you haven't started" in sl else "dot_taken_inc_pct"
+            _add(buckets, "downsides", k, v)
+            return ParsedStatLine(s, "downsides", k, v)
         _add(buckets, "downsides", "increased_damage_taken", v)
         return ParsedStatLine(s, "downsides", "increased_damage_taken", v)
 
@@ -1417,6 +1421,10 @@ def _parse_single_clause(
     ):
         v = float(m.group(1))
         k = "reduced_" + re.sub(r"[^a-z0-9]+", "_", m.group(2)).strip("_")
+        if m.group(2) == "mana regeneration rate" and "while stationary" in sl:
+            k = "reduced_mana_regeneration_rate_while_stationary"
+        elif m.group(2) == "mana regeneration rate" and "while moving" in sl:
+            k = "reduced_mana_regeneration_rate_while_moving"
         _add(buckets, "downsides", k, v)
         return ParsedStatLine(s, "downsides", k, v)
     if m := re.search(r"^-(\d+(?:\.\d+)?)% to (fire|cold|lightning|chaos|all elemental) resistances?", sl):
@@ -1834,6 +1842,12 @@ def _parse_single_clause(
                 _add(buckets, "conditionals", "life_regen_pct_while_ailment", v)
                 return ParsedStatLine(s, "conditionals", "life_regen_pct_while_ailment", v)
             k = "life_regen_pct"
+        elif "while stationary" in sl:
+            _add(buckets, "conditionals", "inc_life_regen_rate_while_stationary", v)
+            return ParsedStatLine(s, "conditionals", "inc_life_regen_rate_while_stationary", v)
+        elif "while moving" in sl:
+            _add(buckets, "conditionals", "inc_life_regen_rate_while_moving", v)
+            return ParsedStatLine(s, "conditionals", "inc_life_regen_rate_while_moving", v)
         else:
             k = "inc_life_regen_rate"
         _add(buckets, "sustain", k, v)

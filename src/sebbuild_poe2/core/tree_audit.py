@@ -633,6 +633,8 @@ _CONDITIONAL_SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "life_regen_pct_if_life_flask_recent": 2.5,
     "life_regen_pct_while_stationary": 3.0,
     "life_regen_pct_while_ailment": 2.0,
+    "inc_life_regen_rate_while_stationary": 0.30,
+    "inc_life_regen_rate_while_moving": 0.35,
     "life_recover_pct_on_mana_flask": 1.2,
     "life_recover_pct_on_heavy_stun": 0.35,
     "inc_life_leeched_if_life_flask_recent": 0.35,

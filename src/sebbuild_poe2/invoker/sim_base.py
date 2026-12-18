@@ -298,6 +298,11 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             d["body_ev_inc"] += float(v)
         elif k == "evasion_if_hit_enemy_recently":
             d["ev_hit_recently"] += float(v)
+        elif k in ("mana_regen_pct_while_stationary", "mana_regen_pct_while_moving"):
+            # Preserve 50% stationary/moving credit until invoker/sim.py consumes these conditional keys directly.
+            d["mana_regen_pct"] += 0.5 * float(v)
+        elif k == "downside_reduced_mana_regeneration_rate_while_stationary":
+            d["mana_regen_pct"] -= 0.5 * float(v)
         elif k == "evasion_if_hit_recently":
             d["ev_been_hit_rec"] += float(v)
         elif k == "evasion_if_not_hit_recently":

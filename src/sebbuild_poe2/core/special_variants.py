@@ -1046,7 +1046,7 @@ def inspect_item_special_state(item: im.LiteralItem) -> ItemSpecialState:
             continue
         if item.rarity == "Unique" and native_unique_tmpls:
             nat_m, nat_errs = match_mod_line_to_templates(ln, native_unique_tmpls, item_name=item.name)
-            if nat_m is not None and (not nat_errs or is_sanctified):
+            if nat_m is not None and not nat_errs:
                 continue
         if all_enchant_pool:
             em, _ = match_mod_line_to_templates(ln, all_enchant_pool, item_name=item.name)

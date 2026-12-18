@@ -86,16 +86,27 @@ def test_tree_parser_conditionals_do_not_leak_unconditionally():
     assert "mana_cost_converted_to_life" not in pn.sustain
     assert pn.conditionals["mana_cost_converted_to_life_if_life_flask_recent"] == 50.0
 
-    # Heartstopper (34497)
+    # Heartstopper (34497) — both less and more DoT lines are conditional (never generic damage_taken)
     pn = tp.parse_single_node("34497", nodes["34497"], tp.INVOKER_DAGGER_PROFILE)
     assert "damage_taken_red_pct" not in pn.defence
     assert pn.conditionals["dot_taken_red_pct_recent"] == 50.0
+    assert "increased_damage_taken" not in pn.downsides
+    assert pn.downsides["dot_taken_inc_pct_conditional"] == 50.0
 
     # Stand Ground (6304)
     pn = tp.parse_single_node("6304", nodes["6304"], tp.INVOKER_DAGGER_PROFILE)
     assert "life_regen_pct" not in pn.sustain
     assert pn.conditionals["life_regen_pct_while_ailment"] == 1.0
     assert pn.conditionals["life_regen_pct_while_stationary"] == 1.0
+
+    # Stationary / moving Life Regeneration Rate (16615, 31159, 35849, 62732)
+    for nid, expected_v in (("16615", 30.0), ("31159", 15.0), ("35849", 40.0)):
+        pn_lr = tp.parse_single_node(nid, nodes[nid], tp.INVOKER_DAGGER_PROFILE)
+        assert "inc_life_regen_rate" not in pn_lr.sustain
+        assert pn_lr.conditionals["inc_life_regen_rate_while_stationary"] == expected_v
+    pn_lm = tp.parse_single_node("62732", nodes["62732"], tp.INVOKER_DAGGER_PROFILE)
+    assert "inc_life_regen_rate" not in pn_lm.sustain
+    assert pn_lm.conditionals["inc_life_regen_rate_while_moving"] == 20.0
 
     # Reinvigoration (35809)
     pn = tp.parse_single_node("35809", nodes["35809"], tp.INVOKER_DAGGER_PROFILE)
@@ -107,16 +118,23 @@ def test_tree_parser_conditionals_do_not_leak_unconditionally():
     assert "inc_life_leeched" not in pn.sustain
     assert pn.conditionals["inc_life_leeched_if_life_flask_recent"] == 30.0
 
-    # Investing Energies (35369) & Ether Flow (16256)
+    # Investing Energies (35369) & Ether Flow (16256) — isolated in tree_parser, 50% credit preserved in invoker/sim_base
     pn_ie = tp.parse_single_node("35369", nodes["35369"], tp.INVOKER_DAGGER_PROFILE)
     assert "mana_regen_pct" not in pn_ie.sustain
     assert pn_ie.conditionals["mana_regen_pct_while_stationary"] == 35.0
-    assert "mana_regen_pct" not in inv_sb.NODE_STATS["35369"]
+    assert inv_sb.NODE_STATS["35369"]["mana_regen_pct"] == pytest.approx(17.5)
 
     pn_ef = tp.parse_single_node("16256", nodes["16256"], tp.INVOKER_DAGGER_PROFILE)
     assert "mana_regen_pct" not in pn_ef.sustain
     assert pn_ef.conditionals["mana_regen_pct_while_moving"] == 50.0
-    assert "mana_regen_pct" not in inv_sb.NODE_STATS["16256"]
+    assert "reduced_mana_regeneration_rate" not in pn_ef.downsides
+    assert pn_ef.downsides["reduced_mana_regeneration_rate_while_stationary"] == 25.0
+    assert inv_sb.NODE_STATS["16256"]["mana_regen_pct"] == pytest.approx(12.5)
+
+    # Mana Regeneration (1459/17282/47252) & Refocus (26447) preserve 50% stationary credit in invoker/sim_base
+    for nid in ("1459", "17282", "47252"):
+        assert inv_sb.NODE_STATS[nid]["mana_regen_pct"] == pytest.approx(8.0)
+    assert inv_sb.NODE_STATS["26447"]["mana_regen_pct"] == pytest.approx(30.0)
 
     # Altered Brain Chemistry (48974) routes 10% 8s mana recovery rate to mreg_used_mflask_8s
     pn_abc = tp.parse_single_node("48974", nodes["48974"], tp.INVOKER_DAGGER_PROFILE)
@@ -224,6 +242,53 @@ def test_respec_counts_asc_and_ws_without_double_counting():
     assert rep_ae.travel_flip_count <= 2
     assert rep_ae.respec_points <= 10
 
+    # One-sided None WS data does NOT fabricate WS transfers
+    rep_one_sided = m.measure_stage_respec(
+        prev_nodes=["1", "2"],
+        next_nodes=["1", "2"],
+        prev_ws1_nodes=None,
+        next_ws1_nodes=["1"],
+    )
+    assert rep_one_sided.ws_transfer_nodes == frozenset()
+    assert rep_one_sided.ws_swap_nodes == frozenset()
+    assert rep_one_sided.respec_points == 0
+
+    # Direct WS1 <-> WS2 swap is tracked in ws_swap_nodes (separate from shared <-> WS ws_transfer_nodes)
+    rep_swap = m.measure_stage_respec(
+        prev_nodes=["1", "2"],
+        next_nodes=["1", "2"],
+        prev_ws1_nodes=["1"],
+        prev_ws2_nodes=[],
+        next_ws1_nodes=[],
+        next_ws2_nodes=["1"],
+    )
+    assert rep_swap.ws_swap_nodes == frozenset({"1"})
+    assert rep_swap.ws_transfer_nodes == frozenset()
+    assert rep_swap.respec_points == 1
+
+    # One-shot iterators are materialized once and cannot bypass validation
+    res_iter = prog.plan_stage_travel_attributes(
+        stage_nodes={"Act 6": ["1", "2", "3"], "Early": ["1", "2", "3"]},
+        stage_reqs={"Act 6": (0, 0, 0), "Early": (0, 0, 0)},
+        travel_node_ids=["1", "2", "3"],
+        stage_asc_nodes={"Act 6": iter(f"a{i}" for i in range(11)), "Early": iter(())},
+    )
+    assert res_iter.respec_reports["Act 6 → Early"].asc_removed_count == 11
+    assert any("exceeds limit 10" in e for e in res_iter.errors)
+
+    # Free flip at max_flips == 0: already-reserved (WS-transferred) travel node flips with 0 extra cost
+    res_free = prog.plan_stage_travel_attributes(
+        stage_nodes={"Act 6": ["1", "2"], "Early": ["1", "2"]},
+        stage_reqs={"Act 6": (10, 0, 0), "Early": (5, 0, 5)},  # wants 1 flip str -> int
+        travel_node_ids=["1", "2"],
+        default_attr="str",
+        stage_asc_nodes={"Act 6": [f"a{i}" for i in range(9)], "Early": []},  # 9 asc removed
+        stage_ws1_nodes={"Act 6": [], "Early": ["2"]},  # 1 WS transfer -> 10 reserved (max_flips == 0)
+    )
+    assert res_free.travel_by_stage["Early"]["2"] == "int"
+    assert res_free.respec_reports["Act 6 → Early"].respec_points == 10
+    assert res_free.errors == []
+
 
 def test_special_variants_fidelio_and_sorrowshroud_native_explicits():
     fidelio = inv_items.make_fidelio()
@@ -245,6 +310,14 @@ def test_special_variants_fidelio_and_sorrowshroud_native_explicits():
     assert st_fe.is_corrupted
     assert st_fe.corrupted_enchants == ("20% increased Evasion and Energy Shield",)
 
+    # Sanctified tag does NOT bypass native range checks (Sanctification is Rare-only)
+    fidelio_sanc = dataclasses.replace(
+        fidelio,
+        unique_lines=[*fidelio.unique_lines, "20% increased Evasion and Energy Shield", "Sanctified"],
+    )
+    st_fs = sv.inspect_item_special_state(fidelio_sanc)
+    assert st_fs.corrupted_enchants == ("20% increased Evasion and Energy Shield",)
+
 
 def test_unique_roll_ranges_populated():
     for name in (
@@ -259,6 +332,12 @@ def test_unique_roll_ranges_populated():
         assert name in rp.UNIQUE_ROLL_RANGES
     assert rp.UNIQUE_ROLL_RANGES["Oro's Sacrifice"]["inc_attack_speed"] == (14.0, 22.0)
     assert rp.UNIQUE_ROLL_RANGES["Lavianga's Spirits"]["reduced_amount_recovered"] == (70.0, 80.0)
+    assert ("Lavianga's Spirits", "reduced_amount_recovered") in rp.LOWER_IS_BETTER_ROLLS
+
+    # Lavianga's Spirits is lower-is-better: 80% reduced (worst) passes Early, 70% reduced (best) fails Early
+    assert rp.validate_named_unique("Lavianga's Spirits", {"reduced_amount_recovered": 80.0}, "early") == []
+    assert rp.validate_named_unique("Lavianga's Spirits", {"reduced_amount_recovered": 75.0}, "early") == []
+    assert rp.validate_named_unique("Lavianga's Spirits", {"reduced_amount_recovered": 70.0}, "early") != []
 
 
 def test_ci_loadout_and_asymmetric_dw():
@@ -280,6 +359,12 @@ def test_ci_loadout_and_asymmetric_dw():
     assert agg["weapon_base"] == "Hexed Blade"
     assert agg["oh_weapon_base"] == "Spectral Kris"
     assert agg["mh_local"] != agg["oh_local"]
+
+    # Unknown or non-dagger oh_weapon_base raises ValueError instead of falling back to Honed Dagger
+    with pytest.raises(ValueError, match="Unknown dagger base"):
+        ib.build_dagger_loadout("late", oh_weapon_base="Nonexistent Blade")
+    with pytest.raises(ValueError, match="Unknown dagger base"):
+        ib.build_dagger_loadout("late", oh_weapon_base="Assassin Garb")
 
 
 def test_export_helpers_parses_under_python_311():

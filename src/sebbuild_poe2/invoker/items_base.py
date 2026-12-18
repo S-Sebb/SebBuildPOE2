@@ -512,6 +512,11 @@ def build_dagger_loadout(
         use_weapon_set_2=use_weapon_set_2,
         rune_profile=rprof,
     )
+    if oh_weapon_base is not None and (
+        oh_weapon_base not in EXTRA_DAGGER_BASES
+        and (oh_weapon_base not in im.BASES or im.BASES[oh_weapon_base].item_class != "Daggers")
+    ):
+        raise ValueError(f"Unknown dagger base for oh_weapon_base: {oh_weapon_base!r}")
     eff_oh_base = oh_weapon_base if oh_weapon_base is not None else w_base
     for wslot, wname, waug in w_pairs:
         slot_base = w_base if wslot in ("Weapon1", "Weapon2") else eff_oh_base

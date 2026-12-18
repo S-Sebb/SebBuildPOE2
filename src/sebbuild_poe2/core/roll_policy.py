@@ -114,6 +114,9 @@ UNIQUE_ROLL_RANGES: dict[str, dict[str, tuple[float, float]]] = {
     },
 }
 
+#: Unique roll keys `(item_name, roll_name)` where a lower numeric value is stronger (`higher_is_better=False`).
+LOWER_IS_BETTER_ROLLS: frozenset[tuple[str, str]] = frozenset({("Lavianga's Spirits", "reduced_amount_recovered")})
+
 _EPS = 1e-9
 
 
@@ -271,7 +274,9 @@ def validate_named_unique(
             errors.append(f"{item_name}: unknown roll {name!r}; expected one of {sorted(ranges)}")
             continue
         lo, hi = ranges[name]
-        rolls.append(UniqueRoll(name, float(val), lo, hi))
+        rolls.append(
+            UniqueRoll(name, float(val), lo, hi, higher_is_better=(item_name, name) not in LOWER_IS_BETTER_ROLLS)
+        )
     caps: dict[str, float] = {}
     if item_name == "Mageblood":
         caps = {"duplicate_effect": MAGEBLOOD_DUPLICATE_EFFECT_CAP, "charm_slots": float(MAGEBLOOD_CHARM_SLOTS_CAP)}
