@@ -414,11 +414,7 @@ def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
     maps = builder.plan_10stage_travel_maps_for_results(pack)
     row = pack[tier]
     incumbent = optimizer._eval_endgame_record_on_tmap(row, tier, maps[stage])
-    if (
-        incumbent
-        and incumbent["clear_skill_mode"] == "blade_of_night"
-        and optimizer.passes_endgame_acceptance(incumbent, tier)
-    ):
+    if incumbent and optimizer.passes_endgame_acceptance(incumbent, tier):
         return {"screened": 0, "retained": True}
     catalog = [
         name
@@ -427,9 +423,11 @@ def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
     ]
     slots = len(row.get("bon_supports") or ()) or (4 if stage <= 8 else 5)
     jobs = []
-    for mode in ("ice", "ash", "thunder"):
+    for mode in ("ice", "ash", "thunder", "blood", "none"):
         utility = dict(row.get("utility_supports") or {})
-        if mode != row.get("herald_mode") or mode == "ash":
+        if mode == "none":
+            utility.pop("herald_supports", None)
+        elif mode != row.get("herald_mode") or mode == "ash":
             utility["herald_supports"] = ["Magnified Area II"]
         for combo in combinations(catalog, slots - 1):
             if {"Efficiency I", "Efficiency II"} <= set(combo):
@@ -446,6 +444,19 @@ def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
                 bon_supports_override=links,
             )
             jobs.append((tier, trial, maps[stage]))
+    for mode in ("ice", "ash", "thunder", "blood", "none"):
+        utility = dict(row.get("utility_supports") or {})
+        if mode == "none":
+            utility.pop("herald_supports", None)
+        elif mode != row.get("herald_mode") or mode == "ash":
+            utility["herald_supports"] = ["Magnified Area II"]
+        jobs.append(
+            (
+                tier,
+                dict(row, herald_mode=mode, utility_supports=utility, clear_skill_mode="shadow_assault"),
+                maps[stage],
+            )
+        )
     if workers > 1:
         with _pool_ctx(workers) as executor:
             scores = list(executor.map(_screen_links, jobs, chunksize=8))

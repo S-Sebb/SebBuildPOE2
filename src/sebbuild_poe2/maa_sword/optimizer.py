@@ -3150,6 +3150,13 @@ def optimize_maa_jewels(
         if unreachable:
             raise RuntimeError(f"Required prior_disconnected_nodes {unreachable} unreachable for tier={tier!r}")
 
+    empty_sockets = [sid for sid, cands in zip(sockets, per_socket_cands, strict=True) if not cands]
+    if empty_sockets:
+        raise ValueError(
+            f"No legal jewel candidates fit budget (max_total_div={eff_max_total_div:.3f}) "
+            f"for socket(s) {empty_sockets} in tier={tier!r}"
+        )
+
     cheapest_rares = [
         min(
             (c for c in cands if c.jewel.family == "standard_rare"),
@@ -7789,7 +7796,25 @@ def _optimize_tier_diverse_joint(
         except (ValueError, AssertionError, RuntimeError) as exc:
             p2_finished.append({"cand": c_p2, "res": None, "rk": (0, 0, -1e18), "err": str(exc)})
 
-    p2_finished.sort(key=lambda x: (x["rk"], x["cand"].arch_id), reverse=True)
+    known_cap_p2 = MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t)
+    for x in p2_finished:
+        if x.get("res") is None or known_cap_p2 is None:
+            x["p2_budget_ok"] = 1 if x.get("res") is not None else 0
+            continue
+        try:
+            _p2_rec = dict(
+                x["res"],
+                searched_supports=_support_map(x["bp"]),
+                spirit_preset=str(x["bp"].spirit_preset or ""),
+                heralds=list(x["bp"].heralds),
+                jewel_summary={"total_price_div": 0.0, "jewels": []},
+            )
+            _p2_led = build_maa_whole_build_cost_ledger(t, _p2_rec, x["items"], (), anoint_name=x["anoint"])
+            x["p2_budget_ok"] = 1 if _p2_led["within_known_budget_gate"] else 0
+        except (ValueError, RuntimeError, AssertionError, KeyError):
+            x["p2_budget_ok"] = 0
+
+    p2_finished.sort(key=lambda x: (x["p2_budget_ok"], x["rk"], x["cand"].arch_id), reverse=True)
     p2_evidence = [
         _compact_eval_summary(x.get("res"), t, label=x["cand"].arch_id, err=x.get("err", "")) for x in p2_finished
     ]
@@ -8156,7 +8181,11 @@ def _optimize_tier_diverse_joint(
         except (ValueError, AssertionError, RuntimeError) as exc:
             p3_evidence.append(_compact_eval_summary(None, t, label=c_f.arch_id, err=str(exc)))
 
-    assert p3_results, f"Phase 3 produced 0 legal MAA winners for tier={t!r}!"
+    assert p3_results, (
+        f"Phase 3 produced 0 legal MAA winners for tier={t!r}! "
+        f"p3_evidence={p3_evidence} "
+        f"p2_summary={[(x['cand'].arch_id, x.get('p2_budget_ok'), x.get('res') is not None, x.get('err', '')[:120]) for x in p2_finished]}"
+    )
     p3_results.sort(key=lambda x: (x[0], x[1].get("arch_id", "")), reverse=True)
     _, winner, winner_sv_report, *_ = p3_results[0]
     # Also retain the best budget-passing Phase 3 finalist with the OPPOSITE ring2_mode so simple refinement
