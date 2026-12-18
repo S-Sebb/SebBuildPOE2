@@ -11,6 +11,7 @@ import functools
 import heapq
 import json
 import math
+import re
 from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -672,6 +673,72 @@ class V3Blueprint:
     # to enter Blood or Sand stance before spinning on maps.
     map_stance_mode: str = "none"
     map_charge_route: str = "none"
+    giants_blood: bool = False
+    knight_standard: str = "none"  # "none" | "kalguuran" | "ezomyte" | "karui" | "maraketh" | "vaal"
+    knight_crusade_mode: str = "boss_dmg"  # "boss_dmg" (48839) | "surrounded_dmg" (996)
+    squire_skills: tuple[str, ...] = ()  # Socketed skills in Summon Squire Meta gem (`Summon_Squire.txt:44-69`)
+    sacrificial_flame_stacks: float = 0.0  # Oro's Sacrifice stacks (0 unless Infernal Step generates them)
+
+
+GIANTS_BLOOD_NODE = "32349"
+MAA_ASC_ROOT = "62386"
+KNIGHT_ASC_ROOT = "39383"
+KNIGHT_ASC_NODES: frozenset[str] = frozenset(
+    {
+        "39383",
+        "36189",
+        "7040",
+        "52006",
+        "60095",
+        "39210",
+        "52121",
+        "14460",
+        "60949",
+        "62406",
+        "3731",
+        "30474",
+        "15395",
+        "19198",
+        "55891",
+        "60122",
+    }
+)
+# Summon Squire (`Summon_Squire.txt:50`): restrict strictly to skills actually modeled for Squire automation.
+SQUIRE_ALLOWED_SKILLS: frozenset[str] = frozenset(
+    {
+        "Infernal Cry",
+        "Sniper's Mark",
+    }
+)
+
+
+def resolve_duelist_asc_meta(
+    asc_nodes: Sequence[str] | None = None,
+    meta: Mapping[str, object] | None = None,
+) -> tuple[str, str, int, str]:
+    """Return `(asc_id, ascend_class_name, ascend_class_id, asc_start_node)` for Duelist (`MAA` vs `Knight`)."""
+    m = meta or {}
+    nodes = [str(n) for n in (asc_nodes if asc_nodes is not None else (m.get("asc_nodes") or ()))]  # type: ignore[union-attr]
+    if str(m.get("asc_id") or "") == "Duelist2" or any(n in KNIGHT_ASC_NODES for n in nodes):
+        return "Duelist2", "Knight", 2, KNIGHT_ASC_ROOT
+    return "Duelist1", "Master at Arms", 1, MAA_ASC_ROOT
+
+
+def compute_asc_extra_passive_pts(asc_nodes: Sequence[str] | None, asc_id: str = "Duelist1") -> int:
+    """Derive bonus passive skill points strictly from allocated ascendancy nodes (e.g., MAA `34463`)."""
+    if not asc_nodes:
+        return 0
+    total = 0
+    for raw_n in asc_nodes:
+        nid = str(raw_n)
+        node = RAW_NODES.get(nid)
+        if not node:
+            continue
+        for st in node.get("stats") or ():
+            m_pt = re.search(r"Grants\s+(\d+)\s+Passive\s+Skill\s+Points?", str(st))
+            if m_pt:
+                total += int(m_pt.group(1))
+    return total
 
 
 def get_v3_blueprints() -> list[V3Blueprint]:
@@ -783,6 +850,11 @@ def _verify_asc_nodes_cached(
         "inc_life_leeched": 0.0,
         "warcry_speed": 0.0,
         "inc_cdr": 0.0,
+        "glory_per_2s": 0.0,
+        "banner_duration_pct": 0.0,
+        "banner_aoe_pct": 0.0,
+        "inc_companion_dmg": 0.0,
+        "inc_block": 0.0,
     }
     small_nids = [nid for nid in asc_nodes_t if not RAW_NODES[nid].get("isNotable") and nid not in free_ch]
     if small_nids:
@@ -790,6 +862,21 @@ def _verify_asc_nodes_cached(
         for k in small:
             if k in st_small:
                 small[k] += float(st_small[k])
+    if asc_id == "Duelist2":
+        # Verified Priority-1 `tree-1.0.0.json` Knight (`Duelist2`) small-node stats
+        # (`60949`/`62406` 1 Glory/2s, `3731` 25% Banner dur, `30474` 15% Banner AoE,
+        # `15395` 15% Companion dmg, `19198` 8% Block; `55891`/`60122` 15% AR/EV parsed above).
+        for nid in small_nids:
+            if nid in ("60949", "62406"):
+                small["glory_per_2s"] += 1.0
+            elif nid == "3731":
+                small["banner_duration_pct"] += 25.0
+            elif nid == "30474":
+                small["banner_aoe_pct"] += 15.0
+            elif nid == "15395":
+                small["inc_companion_dmg"] += 15.0
+            elif nid == "19198":
+                small["inc_block"] += 8.0
     return tuple(small.items())
 
 
@@ -2066,8 +2153,13 @@ def simulate_v3_build_tier(
             "is mutually exclusive with Combo Finisher II (excludes SkillType.Cooldown, sup_dex.lua:1409)."
         )
     char_lv = M.TIER_LEVELS[tier_norm.capitalize()]  # Early=75, Mid=85, Late=95, Chase=98
-    point_budget = M.stage_passive_budget(tier_norm, bp.extra_passive_pts)
-    is_dw = bp.weapon_mode == "crit_dw"
+    eff_extra_passive_pts = (
+        compute_asc_extra_passive_pts(bp.asc_nodes, bp.asc_id)
+        if bp.asc_id in ("Duelist1", "Duelist2")
+        else int(bp.extra_passive_pts)
+    )
+    point_budget = M.stage_passive_budget(tier_norm, eff_extra_passive_pts)
+    is_dw = bp.weapon_mode in ("crit_dw", "crit_dw_2h")
     asc_small = verify_asc_nodes(bp)
     geom = je.get_default_geometry()
 
@@ -2111,12 +2203,42 @@ def simulate_v3_build_tier(
         )
     if jewel_loadout is not None:
         items = [it for it in items if not it.slot.startswith("Jewel")]
+    for it in items:
+        if not it.slot.startswith("Jewel") and str(it.rarity).upper() == "UNIQUE":
+            v2_mod.assert_unique_obtainable(it.name)
     # Ascendancy-derived weapon attribute reduction (Manifold Master 20% + Vaal Artefacts 30% = 50% additive!)
     asc_set_init = set(bp.asc_nodes)
-    eff_weapon_attr_red = float(bp.weapon_attr_red_pct)
-    if "1718" in asc_set_init and eff_weapon_attr_red < 45.0:
+    is_maa = bp.asc_id == "Duelist1"
+    is_knight = bp.asc_id == "Duelist2"
+    eff_weapon_attr_red = float(bp.weapon_attr_red_pct) if not is_knight else 0.0
+    if is_maa and "1718" in asc_set_init and eff_weapon_attr_red < 45.0:
         eff_weapon_attr_red = min(80.0, eff_weapon_attr_red + 30.0)
-    agg = v3items.aggregate_v3_loadout(items, weapon_attr_red_pct=eff_weapon_attr_red)
+    has_2h_with_offhand = any(
+        it.slot == "Weapon2"
+        and v2_mod.BASES.get(it.base_name)
+        and v2_mod.BASES[it.base_name].item_class == "Two Hand Swords"
+        for it in items
+    ) and any(it.slot == "Offhand2" for it in items)
+    want_giants_blood = bool(bp.giants_blood or (bp.weapon_mode == "crit_dw_2h") or has_2h_with_offhand)
+    fc_grants_gb = any(
+        isinstance(jw, je.FleshCrucibleJewel)
+        and str(getattr(jw, "keystone_name", "") or "").strip().lower() == "giant's blood"
+        for jw in (jewel_loadout or ())
+    )
+    if fixed_alloc_nodes is not None:
+        _fixed_gb_pool = {str(n) for n in fixed_alloc_nodes} | {str(n) for n in (disconnected_nodes or ())}
+        eff_giants_blood = (GIANTS_BLOOD_NODE in _fixed_gb_pool) or fc_grants_gb
+        if want_giants_blood and not eff_giants_blood:
+            raise ValueError(
+                f"{bp.key} ({tier_norm}): Giant's Blood requested or 2H+offhand equipped without allocating "
+                f"keystone node {GIANTS_BLOOD_NODE} (Giant's Blood)."
+            )
+    else:
+        # When optimizing a tree, route to node 32349 if Giant's Blood is requested, and enforce below.
+        eff_giants_blood = bool(want_giants_blood or fc_grants_gb)
+    agg = v3items.aggregate_v3_loadout(items, weapon_attr_red_pct=eff_weapon_attr_red, giants_blood=eff_giants_blood)
+    # Dual-wielding requires two equipped weapons (never from blueprint weapon_mode alone with a missing offhand).
+    is_dw = bool(agg.get("is_dw", False))
     gg = agg["global"]
 
     karui_choice = bp.karui_lesson if bp.karui_lesson in ("kaom", "rakiata") else "kaom"
@@ -2148,22 +2270,67 @@ def simulate_v3_build_tier(
     else:
         need_js = 3 if tier_norm == "chase" else 2
         mandatory_t = []
+    if want_giants_blood and (not fc_grants_gb) and GIANTS_BLOOD_NODE not in mandatory_t:
+        mandatory_t.append(GIANTS_BLOOD_NODE)
     # Weapon + gear flat damage ranges (kept exact as [min, max] for `core.mechanics.resolve_damage_pipeline`!)
-    no_phys = gg.get("no_phys_dmg", 0.0) > 0
-    comb_p_min = 0.0 if no_phys else (agg["weapon_phys_min"] + gg.get("flat_phys_min", 0.0))
-    comb_p_max = 0.0 if no_phys else (agg["weapon_phys_max"] + gg.get("flat_phys_max", 0.0))
-    comb_c_min, comb_c_max = gg.get("flat_cold_min", 0.0), gg.get("flat_cold_max", 0.0)
-    comb_f_min, comb_f_max = gg.get("flat_fire_min", 0.0), gg.get("flat_fire_max", 0.0)
-    comb_l_min, comb_l_max = gg.get("flat_light_min", 0.0), gg.get("flat_light_max", 0.0)
-    comb_ch_min, comb_ch_max = gg.get("flat_chaos_min", 0.0), gg.get("flat_chaos_max", 0.0)
-    eff_lucky_phys = bool(bp.lucky_phys)
-    eff_malice_impale = bool(bp.use_malice_impale)
-    eff_det_vampiric = "46444" in asc_set_init
-    eff_vaal_artefacts = bool(bp.vaal_fire_leech or ("1718" in asc_set_init))
-    eff_maraketh_artefacts = "37" in asc_set_init
-    eff_consideration_spirit = "18262" in asc_set_init
-    eff_karui_phys_pct = float(bp.karui_phys_pct) if ("49874" in asc_set_init or bp.asc_id != "Duelist1") else 0.0
-    eff_asc_flat_life = float(bp.asc_flat_life) if ("49874" in asc_set_init or bp.asc_id != "Duelist1") else 0.0
+    # `no_phys_dmg` on a weapon is local (`Oros_Sacrifice.txt:472-487`); resolve per hand so mixed DW keeps phys on the other hand.
+    no_phys_global = gg.get("no_phys_dmg", 0.0) > 0.0
+    mh_local: dict[str, float] = dict(agg.get("mh_local") or {})
+    oh_local: dict[str, float] = dict(agg.get("oh_local") or {})
+    mh_no_phys = no_phys_global or (float(mh_local.get("no_phys_dmg", 0.0)) > 0.0)
+    oh_no_phys = no_phys_global or (float(oh_local.get("no_phys_dmg", 0.0)) > 0.0)
+    no_phys = (mh_no_phys and oh_no_phys) if is_dw else mh_no_phys
+    phys_hands_frac = (
+        ((0.0 if mh_no_phys else 0.5) + (0.0 if oh_no_phys else 0.5)) if is_dw else (0.0 if mh_no_phys else 1.0)
+    )
+    comb_p_min = 0.0 if no_phys else (agg["weapon_phys_min"] + gg.get("flat_phys_min", 0.0) * phys_hands_frac)
+    comb_p_max = 0.0 if no_phys else (agg["weapon_phys_max"] + gg.get("flat_phys_max", 0.0) * phys_hands_frac)
+    comb_c_min = agg.get("weapon_cold_min", 0.0) + gg.get("flat_cold_min", 0.0)
+    comb_c_max = agg.get("weapon_cold_max", 0.0) + gg.get("flat_cold_max", 0.0)
+    comb_f_min = agg.get("weapon_fire_min", 0.0) + gg.get("flat_fire_min", 0.0)
+    comb_f_max = agg.get("weapon_fire_max", 0.0) + gg.get("flat_fire_max", 0.0)
+    comb_l_min = agg.get("weapon_light_min", 0.0) + gg.get("flat_light_min", 0.0)
+    comb_l_max = agg.get("weapon_light_max", 0.0) + gg.get("flat_light_max", 0.0)
+    comb_ch_min = agg.get("weapon_chaos_min", 0.0) + gg.get("flat_chaos_min", 0.0)
+    comb_ch_max = agg.get("weapon_chaos_max", 0.0) + gg.get("flat_chaos_max", 0.0)
+    eff_lucky_phys = bool(bp.lucky_phys) and (not is_knight)
+    eff_malice_impale = bool(bp.use_malice_impale) and (not is_knight)
+    eff_det_vampiric = is_maa and ("46444" in asc_set_init)
+    eff_vaal_artefacts = is_maa and bool(bp.vaal_fire_leech or ("1718" in asc_set_init))
+    eff_maraketh_artefacts = is_maa and ("37" in asc_set_init)
+    eff_consideration_spirit = is_maa and ("18262" in asc_set_init)
+    eff_karui_artefacts = is_maa and ("49874" in asc_set_init)
+    eff_karui_phys_pct = (
+        float(bp.karui_phys_pct) if (eff_karui_artefacts or bp.asc_id not in ("Duelist1", "Duelist2")) else 0.0
+    )
+    eff_asc_flat_life = (
+        float(bp.asc_flat_life) if (eff_karui_artefacts or bp.asc_id not in ("Duelist1", "Duelist2")) else 0.0
+    )
+    _maa_masteries = [m for m in ("49122", "8478", "32805", "13437", "46444", "18262", "18378") if m in asc_set_init]
+    eff_wm_ruin_active_set = is_maa and ("32805" in asc_set_init) and (len(_maa_masteries) <= 2)
+    eff_abundance = is_maa and (bp.defensive_style == "abundance")
+    eff_bait_and_switch = is_maa and (bp.defensive_style == "bait_and_switch")
+    eff_restraint = is_maa and (bp.defensive_style == "restraint")
+    # Knight (`Duelist2`) ascendancy flags (`tree-1.0.0.json`, start `39383`)
+    knight_has_honourbound = is_knight and ("39210" in asc_set_init)
+    knight_has_bannerlord = is_knight and ("36189" in asc_set_init)
+    knight_has_chariot = is_knight and ("7040" in asc_set_init)
+    knight_has_crusade = is_knight and ("52121" in asc_set_init)
+    knight_has_squire = is_knight and ("52006" in asc_set_init)
+    knight_has_bastion = is_knight and ("60095" in asc_set_init)
+    knight_standard = (bp.knight_standard or "none").strip().lower() if knight_has_bannerlord else "none"
+    knight_crusade_mode = (bp.knight_crusade_mode or "boss_dmg").strip().lower()
+    squire_skills_set: set[str] = set()
+    if knight_has_squire and bp.squire_skills:
+        for _sq_sk in bp.squire_skills:
+            if _sq_sk not in SQUIRE_ALLOWED_SKILLS:
+                raise ValueError(
+                    f"Skill {_sq_sk!r} is not supported for Summon Squire automation "
+                    f"(only modeled skills are allowed: {sorted(SQUIRE_ALLOWED_SKILLS)})."
+                )
+            squire_skills_set.add(str(_sq_sk))
+    squire_auto_icry = knight_has_squire and ("Infernal Cry" in squire_skills_set)
+    squire_auto_smark = knight_has_squire and ("Sniper's Mark" in squire_skills_set)
     base_p_hit = M.lucky_range_expected(comb_p_min, comb_p_max) if eff_lucky_phys else 0.5 * (comb_p_min + comb_p_max)
 
     is_inev = gg.get("inevitable_attack_crits", 0.0) > 0
@@ -2205,8 +2372,10 @@ def simulate_v3_build_tier(
         tot_d = d0 + 5.0 * need_d * pm
         tot_i = i0 + 5.0 * need_i * pm
         bs_f = M.base_stats(char_lv, int(tot_s), int(tot_d), int(tot_i))
+        gb_fast = (GIANTS_BLOOD_NODE in allocated) or fc_grants_gb
+        base_life_f = bs_f.life - (int(tot_s) if gb_fast else 0)
         mlife = (
-            bs_f.life + st.get("flat_life", 0.0) + gg.get("flat_life", 0.0) + bp.asc_flat_life + camp_flat_life
+            base_life_f + st.get("flat_life", 0.0) + gg.get("flat_life", 0.0) + eff_asc_flat_life + camp_flat_life
         ) * (1.0 + (st.get("pct_life", 0.0) + camp_pct_life) / 100.0)
         tot_inc_ar = st.get("inc_armour", 0.0) + gg.get("inc_armour", 0.0) + asc_small["inc_armour"] + camp_kaom_def
         ar_tot = agg["body_local_armour"] * max(0.2, 1.0 + (tot_inc_ar + st.get("body_armour_pct", 0.0)) / 100.0) + (
@@ -2250,7 +2419,7 @@ def simulate_v3_build_tier(
             st.get("inc_attack", 0.0)
             + st.get("inc_melee", 0.0)
             + st.get("inc_sword", 0.0)
-            + (0.0 if is_dw else st.get("inc_2h", 0.0))
+            + (0.0 if (is_dw and not eff_giants_blood) else st.get("inc_2h", 0.0))
             + st.get("inc_generic_dmg", 0.0)
             + (st.get("inc_dmg_while_herald", 0.0) if fast_has_herald else 0.0)
             + st.get("inc_dmg_crit_8s", 0.0) * cw_u_f
@@ -2530,11 +2699,16 @@ def simulate_v3_build_tier(
     jwl_extra: dict[str, float] = {}
     jwl_extra_ws1: dict[str, float] = {}
     prism_bonuses: dict[str, int] = {}
-    active_keystones: set[str] = {geom.keystone_nid_to_name[n] for n in alloc_all_ws2 if n in geom.keystones}
+    independent_keystones: set[str] = set()
+    active_keystones_ws2: set[str] = {geom.keystone_nid_to_name[n] for n in alloc_all_ws2 if n in geom.keystones}
+    active_keystones_ws1: set[str] = {geom.keystone_nid_to_name[n] for n in alloc_all_ws1 if n in geom.keystones}
+    active_keystones: set[str] = active_keystones_ws2
     if not gear_blood_magic and ("51749" in alloc_all_ws2) != ("51749" in alloc_all_ws1):
         raise ValueError("Blood Magic differs between weapon sets; cannot replay a single sustain model")
     if gear_blood_magic:
-        active_keystones.add("Blood Magic")
+        independent_keystones.add("Blood Magic")
+        active_keystones_ws2.add("Blood Magic")
+        active_keystones_ws1.add("Blood Magic")
 
     fc_dmg_m = fc_def_m = fc_life_m = fc_mana_m = fc_ms_m = fc_spirit_m = 1.0
     megalomaniac_granted: list[str] = []
@@ -2564,7 +2738,10 @@ def simulate_v3_build_tier(
                 lv_key, _ = MAA_SUPPORTED_PRISM_SKILLS[sk_canon]
                 prism_bonuses[lv_key] = prism_bonuses.get(lv_key, 0) + int(jw.level_bonus)
             elif isinstance(jw, je.FleshCrucibleJewel):
-                active_keystones.add(geom.canonical_keystone_name(jw.keystone_name))
+                _fc_ks = geom.canonical_keystone_name(jw.keystone_name)
+                independent_keystones.add(_fc_ks)
+                active_keystones_ws2.add(_fc_ks)
+                active_keystones_ws1.add(_fc_ks)
                 p_mult = jw.penalty_multiplier()
                 if jw.penalty_type == "less_damage":
                     fc_dmg_m *= p_mult
@@ -2634,6 +2811,30 @@ def simulate_v3_build_tier(
                             tl_travel_ratio_ws2[tnid] = tl_travel_ratio_ws2.get(tnid, 0.0) + s_ratio
 
     has_blood_magic = "Blood Magic" in active_keystones or "51749" in alloc_all_ws2
+    has_gb_ws2 = ("Giant's Blood" in active_keystones_ws2) or (GIANTS_BLOOD_NODE in alloc_all_ws2)
+    has_gb_ws1 = ("Giant's Blood" in active_keystones_ws1) or (GIANTS_BLOOD_NODE in alloc_all_ws1)
+    has_gb_allocated = has_gb_ws2
+    if want_giants_blood and not has_gb_ws2:
+        raise ValueError(
+            f"{bp.key} ({tier_norm}): Giant's Blood requested or 2H+offhand equipped without allocating "
+            f"keystone node {GIANTS_BLOOD_NODE} (Giant's Blood) on Set II."
+        )
+    if want_giants_blood and (ws1_nodes or ws2_nodes) and not has_gb_ws1:
+        raise ValueError(
+            f"{bp.key} ({tier_norm}): Giant's Blood keystone node {GIANTS_BLOOD_NODE} must also be allocated on Set I "
+            "(validated independently of Set II)."
+        )
+    if has_gb_allocated and not eff_giants_blood:
+        eff_giants_blood = True
+        agg = v3items.aggregate_v3_loadout(items, weapon_attr_red_pct=eff_weapon_attr_red, giants_blood=True)
+        gg = agg["global"]
+        mh_local = dict(agg.get("mh_local") or {})
+        oh_local = dict(agg.get("oh_local") or {})
+        req_str, req_dex, req_int = _compute_stage_attr_requirements(
+            bp, tier_norm, agg, passive_blood_magic=has_blood_magic
+        )
+    elif not has_gb_allocated and eff_giants_blood:
+        eff_giants_blood = False
 
     # 3. Deterministic travel attribute allocation (incl. Maraketh Artefacts +15% Strength!)
     maraketh_pct_str = 15.0 if eff_maraketh_artefacts else 0.0
@@ -2706,14 +2907,10 @@ def simulate_v3_build_tier(
     def _life_for_set(stats, strength):
         if "Chaos Inoculation" in active_keystones:
             return 1.0
+        # Giant's Blood (`32349`, `tree-1.0.0.json`): inherent Life granted by Strength is halved (`2 -> 1` per Str).
+        base_str_life = M.base_stats(char_lv, strength).life - (int(strength) if eff_giants_blood else 0)
         return (
-            (
-                M.base_stats(char_lv, strength).life
-                + stats["flat_life"]
-                + gg.get("flat_life", 0.0)
-                + eff_asc_flat_life
-                + camp_flat_life
-            )
+            (base_str_life + stats["flat_life"] + gg.get("flat_life", 0.0) + eff_asc_flat_life + camp_flat_life)
             * max(0.1, 1.0 + (stats["pct_life"] + gg.get("pct_life", 0.0) + camp_pct_life) / 100.0)
             * (1.0 + bp.asc_more_life)
             * math.exp(stats.get("less_life_log", 0.0))
@@ -2841,6 +3038,9 @@ def simulate_v3_build_tier(
         if has_blood_magic
         else (100.0 if "Mind Over Matter" in active_keystones else min(100.0, float(tst.get("mom_pct", 0.0))))
     )
+    max_fire_base = min(90.0, 75.0 + tst["max_fire_res"] + gg.get("max_fire_res", 0.0))
+    max_cold_base = min(90.0, 75.0 + tst["max_cold_res"] + gg.get("max_cold_res", 0.0))
+    max_light_base = min(90.0, 75.0 + tst["max_light_res"] + gg.get("max_light_res", 0.0))
     def_sum = SC.compute_defense_summary(
         level=char_lv,
         life=max_life,
@@ -2851,9 +3051,9 @@ def simulate_v3_build_tier(
         raw_cold_res_pct=raw_cold_total,
         raw_light_res_pct=raw_light_total,
         raw_chaos_res_pct=raw_chaos,
-        max_fire_res_pct=min(90.0, 75.0 + tst["max_fire_res"] + gg.get("max_fire_res", 0.0)),
-        max_cold_res_pct=min(90.0, 75.0 + tst["max_cold_res"] + gg.get("max_cold_res", 0.0)),
-        max_light_res_pct=min(90.0, 75.0 + tst["max_light_res"] + gg.get("max_light_res", 0.0)),
+        max_fire_res_pct=max_fire_base,
+        max_cold_res_pct=max_cold_base,
+        max_light_res_pct=max_light_base,
         max_chaos_res_pct=min(90.0, 75.0 + tst.get("max_chaos_res", 0.0) + gg.get("max_chaos_res", 0.0)),
         armour_applies_to_ele_pct=tst.get("armour_to_ele", 0.0) + gg.get("armour_to_ele", 0.0),
         deflection_pct_of_evasion=tst["ev_to_deflect"] + gg.get("ev_to_deflection_pct", 0.0),
@@ -2970,6 +3170,24 @@ def simulate_v3_build_tier(
     if use_war_banner:
         sp_used += wb_sp
         active_spirit_gems.append("War Banner")
+    # Dread Banner (`data/poe2db_1.0/Dread_Banner.txt`): 30 Spirit base, 20Q = +10% inc Reservation Efficiency -> 27 Spirit.
+    want_db_sp = bool(sp_preset) and (
+        "dread" in sp_preset or sp_preset.startswith("db_") or "_db_" in sp_preset or sp_preset.endswith("_db")
+    )
+    db_sp = _lua_round(30.0 * sp_mult / 1.10)
+    use_dread_banner = want_db_sp and (sp_used + db_sp <= total_spirit)
+    if use_dread_banner:
+        sp_used += db_sp
+        active_spirit_gems.append("Dread Banner")
+    # Wind Dancer (`data/poe2db_1.0/Wind_Dancer.txt`): 30 Spirit base, 3 max stages x 10% more Evasion Rating per stage.
+    want_wd_sp = bool(sp_preset) and (
+        "wind_dancer" in sp_preset or sp_preset.startswith("wd_") or "_wd_" in sp_preset or sp_preset.endswith("_wd")
+    )
+    wd_sp = _lua_round(30.0 * sp_mult)
+    use_wind_dancer = want_wd_sp and (sp_used + wd_sp <= total_spirit)
+    if use_wind_dancer:
+        sp_used += wd_sp
+        active_spirit_gems.append("Wind Dancer")
     want_cf_sp = "_cf" in sp_preset
     cf_sp = _lua_round(30.0 * sp_mult)
     if want_cf_sp and (sp_used + cf_sp <= total_spirit):
@@ -3071,10 +3289,12 @@ def simulate_v3_build_tier(
     # secondary/utility/spirit gems at Lv19 (0.07-0.10 Div each), matching `builder._stage_level_caps(9)` 1-to-1!
     other_base_lv = 19 if tier_norm == "late" else base_gem_lv
     melee_plus = int(gg.get("melee_gem_lv", 0.0))
+    sword_plus = int(gg.get("sword_gem_lv", 0.0))
     all_plus = int(gg.get("all_gem_lv", 0.0) or gg.get("all_skill_lv", 0.0))
     wc_lv = (
         base_gem_lv
         + melee_plus
+        + sword_plus
         + all_plus
         + int(gg.get("worldcutter_gem_lv", 0.0))
         + prism_bonuses.get("worldcutter_gem_lv", 0)
@@ -3082,16 +3302,24 @@ def simulate_v3_build_tier(
     cyc_lv = (
         other_base_lv
         + melee_plus
+        + sword_plus
         + all_plus
         + int(gg.get("cyclone_gem_lv", 0.0))
         + prism_bonuses.get("cyclone_gem_lv", 0)
     )
-    sb_lv = min(20, other_base_lv) + melee_plus + all_plus + prism_bonuses.get("sandblast_gem_lv", 0)
+    sb_lv = min(20, other_base_lv) + melee_plus + sword_plus + all_plus + prism_bonuses.get("sandblast_gem_lv", 0)
     sm_lv = min(20, other_base_lv) + all_plus + prism_bonuses.get("seething_metal_gem_lv", 0)
     icry_lv = min(20, other_base_lv) + all_plus + prism_bonuses.get("infernal_cry_gem_lv", 0)
     ss_base_lv = min(20, other_base_lv)
-    ss_eff_lv = ss_base_lv + melee_plus + all_plus + prism_bonuses.get("sand_scour_gem_lv", 0)
-    bb_eff_lv = ss_base_lv + melee_plus + all_plus + prism_bonuses.get("bloodied_blade_gem_lv", 0)
+    ss_eff_lv = ss_base_lv + melee_plus + sword_plus + all_plus + prism_bonuses.get("sand_scour_gem_lv", 0)
+    bb_eff_lv = ss_base_lv + melee_plus + sword_plus + all_plus + prism_bonuses.get("bloodied_blade_gem_lv", 0)
+
+    if sword_plus > 0 or eff_giants_blood:
+        wc_lv = min(max(WC_FULL), wc_lv)
+        cyc_lv = min(max(CYC_FULL), cyc_lv)
+        sb_lv = min(max(SANDBLAST_TBL), sb_lv)
+        ss_eff_lv = min(max(SAND_SCOUR_MANA), ss_eff_lv)
+        bb_eff_lv = min(max(BLOODIED_BLADE_MANA), bb_eff_lv)
 
     if has_jewel_engine_inputs:
         for _sk_lbl, _lv_val, _tbl_ref in (
@@ -3273,6 +3501,7 @@ def simulate_v3_build_tier(
         15.0 if (tst["champ_theopolis"] > 0 and tst["champ_sarn"] > 0) else (10.0 if tst["champ_sarn"] > 0 else 0.0)
     )
     boss_presence_as = tst["boss_only_as"] + jwl_extra.get("boss_only_as", 0.0)
+    sable_leech_as = float(gg.get("as_while_leeching", 0.0)) if (gg.get("phys_life_leech", 0.0) > 0.0) else 0.0
     tot_inc_as_clear = (
         tst["inc_as"]
         + falcon_as_ws2
@@ -3282,6 +3511,7 @@ def simulate_v3_build_tier(
         + gg.get("inc_as", 0.0)
         + gg.get("inc_skill_speed", 0.0)
         + asc_small["inc_skill_speed"]
+        + sable_leech_as
     )
     tot_inc_as = tot_inc_as_clear + boss_presence_as
     mota_spd_ws1 = (
@@ -3299,6 +3529,7 @@ def simulate_v3_build_tier(
         + gg.get("inc_as", 0.0)
         + gg.get("inc_skill_speed", 0.0)
         + asc_small["inc_skill_speed"]
+        + sable_leech_as
     )
     tot_inc_as_ws1 = tot_inc_as_ws1_clear + boss_presence_as_ws1
 
@@ -3320,7 +3551,14 @@ def simulate_v3_build_tier(
         clear_life = _life_for_set(tst_ws1, clear_strength)
     max_rage_clear = int(M.RAGE_BASE_MAX + clear_stats["max_rage"] + gg.get("max_rage", 0.0))
     max_rage = int(M.RAGE_BASE_MAX + tst["max_rage"] + gg.get("max_rage", 0.0)) + glory_rage_bonus
-    if "Primal Hunger" in active_keystones:
+    if knight_has_honourbound:
+        # Priority-1 `data/poe2db_1.0/Darkness.txt:108-111`:
+        # "While you have Valour, you may not gain Rage or Darkness. Any Valour gained while you have Rage
+        # instead removes an equal amount of Rage." Honourbound strips Rage completely.
+        max_rage = 0
+        max_rage_clear = 0
+        rage_eff = 0.0
+    elif "Primal Hunger" in active_keystones:
         max_rage *= 2
         max_rage_clear *= 2
         rage_eff = 0.0
@@ -3332,7 +3570,7 @@ def simulate_v3_build_tier(
         berserk_base_eff = 39.0 + berserk_lv
         rage_eff = (1.0 + (berserk_base_eff + berserk_q_rage_eff) / 100.0) if use_berserk else 1.0
         # Defensive Styles -> Restraint (60964): 30% less effects of Rage (`TreeData/1_0/tree.lua`)
-        if bp.defensive_style == "restraint":
+        if eff_restraint:
             rage_eff *= 0.70
     cyc_sups_check = set(bp.cyc_supports) if bp.cyc_supports is not None else None
     has_rage3 = (
@@ -3345,8 +3583,10 @@ def simulate_v3_build_tier(
     )
 
     # Glory passive generation (Glorious Anticipation 63031: +0.5 Glory/s in presence of Rare/Unique)
+    # plus Knight (`Duelist2`) Lead the Crusade (`52121`: 3 Glory/2s = 1.5/s) & small nodes (`60949`/`62406`: 1 Glory/2s each).
     has_glorious_anticipation = tst.get("glory_per_s_rare_unique", 0.0) > 0.0
-    glory_passive_s = float(tst.get("glory_per_s_rare_unique", 0.0))
+    knight_glory_passive_s = 0.5 * asc_small.get("glory_per_2s", 0.0) + (1.5 if knight_has_crusade else 0.0)
+    glory_passive_s = float(tst.get("glory_per_s_rare_unique", 0.0)) + knight_glory_passive_s
 
     # War Banner Priority 1 verified parameters:
     # - Base duration = 10.0s (`data/poe2db_1.0/War_Banner.txt:151-153`)
@@ -3364,14 +3604,20 @@ def simulate_v3_build_tier(
     else:
         wb_prolonged_more = 0.30 if tier_norm == "early" else 0.35
         wb_glory_req = 100.0
-    wb_dur_s = WB_BASE_DUR_S * (1.0 + wb_prolonged_more)
+    banner_dur_inc_pct = float(asc_small.get("banner_duration_pct", 0.0))
+    wb_dur_s = WB_BASE_DUR_S * (1.0 + banner_dur_inc_pct / 100.0) * (1.0 + wb_prolonged_more)
     WB_CAST_T = 0.50  # Verified Priority 1 GGPK `act_str.lua:21066` (`WarBannerPlayer.castTime = 0.5`)
     skill_spd_ws2 = tst["inc_skill_speed"] + gg.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]
     skill_spd_ws1 = tst_ws1["inc_skill_speed"] + gg.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]
     wb_cast_t_base = WB_CAST_T / max(0.5, 1.0 + skill_spd_ws2 / 100.0)
 
+    # Cyclone dual-wield (`data/poe2db_1.0/Cyclone.txt`): "While Dual Wielding, 35% less attack speed and both weapons Hit separately"
+    # -> 0.65 * 2.0 = 1.30x total DPS for identical swords. Worldcutter has NO DW line -> alternates hands (`Dual_Wielding.txt`).
+    cyc_dw_as_mult = 0.65 if is_dw else 1.0
+    cyc_dw_hit_mult = 2.0 if is_dw else 1.0
+
     # War Banner analytical reference via `core.sustain_combat.sim_glory_uptime`
-    est_hits_s = max(3.0, agg["weapon_aps"] * 3.30 * (1.0 + tot_inc_as / 100.0))
+    est_hits_s = max(3.0, agg["weapon_aps"] * 3.30 * cyc_dw_as_mult * (1.0 + tot_inc_as / 100.0))
     wb_glory_ref = (
         SC.sim_glory_uptime(
             mode="war_banner",
@@ -3391,7 +3637,7 @@ def simulate_v3_build_tier(
     # Node 43088 (`inc_phys_while_herald_of_blood`): +40% Physical Damage ONLY when Herald of Blood is active!
     hob_active = "Herald of Blood" in active_spirit_gems
     has_active_herald = any(g_sp.startswith("Herald of ") for g_sp in active_spirit_gems)
-    two_h = 0.0 if is_dw else tst["inc_2h"]
+    two_h = 0.0 if (is_dw and not eff_giants_blood) else tst["inc_2h"]
     inc_common = (
         tst["inc_attack"]
         + tst["inc_melee"]
@@ -3405,7 +3651,7 @@ def simulate_v3_build_tier(
         + gg.get("inc_attack_dmg", 0.0)
         + asc_small["inc_attack"]
     )
-    two_h_ws1 = 0.0 if is_dw else tst_ws1["inc_2h"]
+    two_h_ws1 = 0.0 if (is_dw and not eff_giants_blood) else tst_ws1["inc_2h"]
     inc_common_ws1 = (
         tst_ws1["inc_attack"]
         + tst_ws1["inc_melee"]
@@ -3445,14 +3691,140 @@ def simulate_v3_build_tier(
         ki_full_u = round(max(0.20, min(0.85, 1.0 - _off_full)), 4)
         ki_low_u = 0.0
 
+    # Banner & Chariot steady-state uptimes on Unique boss:
+    # - `Keywords.txt:952`: Unique monsters always have 20 Power.
+    # - `War_Banner.txt:111-115`, `Dread_Banner.txt:22`, `Liberators_Chariot.txt:49`:
+    #   "This skill generates 50% less Glory from Unique Monsters" -> 20 * 0.50 = 10.0 Glory per eligible hit.
+    # - `Keywords.txt:4443`: 0.5s Glory ICD per skill per monster; discrete hit cadence matches `core.sustain_combat.sim_glory_uptime`.
+    _UNIQUE_MONSTER_POWER = 20.0
+    _UNIQUE_GLORY_LESS_MULT = 0.50
+    _boss_glory_per_hit = _UNIQUE_MONSTER_POWER * _UNIQUE_GLORY_LESS_MULT  # 10.0 Glory/hit
+    _hit_dt_g = 1.0 / max(1e-6, est_hits_s)
+    _elig_step_g = max(1, math.ceil(0.50 / _hit_dt_g - 1e-12)) * _hit_dt_g
+    _boss_hit_glory_s = _boss_glory_per_hit / _elig_step_g
+    _boss_glory_rate_s = _boss_hit_glory_s + glory_passive_s
+    _wb_up_est = (
+        min(0.96, wb_dur_s / (wb_dur_s + wb_cast_t_base))
+        if (use_war_banner and _boss_glory_rate_s * wb_dur_s >= wb_glory_req)
+        else (min(0.96, wb_dur_s * _boss_glory_rate_s / wb_glory_req) if use_war_banner else 0.0)
+    )
+    _db_dur_s = 10.0 * (1.0 + banner_dur_inc_pct / 100.0)
+    dread_banner_uptime = (
+        min(0.96, _db_dur_s / (_db_dur_s + wb_cast_t_base))
+        if (use_dread_banner and _boss_glory_rate_s * _db_dur_s >= 100.0)
+        else (min(0.96, _db_dur_s * _boss_glory_rate_s / 100.0) if use_dread_banner else 0.0)
+    )
+    chariot_dur_s = 10.0 * (1.0 + banner_dur_inc_pct / 100.0)
+    chariot_uptime = (
+        min(0.90, chariot_dur_s * _boss_glory_rate_s / (100.0 + chariot_dur_s * _boss_glory_rate_s))
+        if knight_has_chariot
+        else 0.0
+    )
+    knight_banner_uptime = (
+        max(_wb_up_est, dread_banner_uptime, chariot_uptime)
+        if (use_war_banner or use_dread_banner or knight_has_chariot)
+        else 0.0
+    )
+    knight_kalguuran_extra_light = (10.0 * knight_banner_uptime) if knight_standard == "kalguuran" else 0.0
+    # Oro's Sacrifice (`Oros_Sacrifice.txt:56-62`): 12% extra Fire per Sacrificial Flame; 0 unless actually generated.
+    _oro_stacks = max(0.0, min(3.0, float(bp.sacrificial_flame_stacks)))
+    oro_extra_fire = float(gg.get("oro_extra_fire_per_flame", 0.0)) * _oro_stacks
+
     ex_cold_base = gg.get("extra_cold_all", 0.0) + tst.get("extra_cold_all", 0.0)
-    ex_fire_base = gg.get("extra_fire_all", 0.0) + tst.get("extra_fire_all", 0.0)
-    ex_light_base = gg.get("extra_light_all", 0.0) + tst.get("extra_light_all", 0.0)
+    ex_fire_base = gg.get("extra_fire_all", 0.0) + tst.get("extra_fire_all", 0.0) + oro_extra_fire
+    ex_light_base = gg.get("extra_light_all", 0.0) + tst.get("extra_light_all", 0.0) + knight_kalguuran_extra_light
     ex_chaos_base = tst.get("extra_chaos", 0.0) + gg.get("extra_chaos_all", 0.0)
     icry_q_fire = float(icry_q.get("infernal_cry_exerted_attack_all_damage_%_to_gain_as_fire_%", 10))
     icry_extra_fire = (ICRY_TBL[icry_lv]["extra_fire_pct"] + icry_q_fire) if bp.use_icry else 0.0
     aof_active = "Avatar of Fire" in active_keystones
     light_lucky_m = 1.0 + 0.30 * min(1.0, max(0.0, jwl_extra.get("lightning_lucky_pct", 0.0) / 100.0))
+
+    # Ezomyte Standard (`Ezomyte_Standard.txt`): Banner aura auto-applies socketed Curse at 36% less magnitude (Lv20 -> 0.64x).
+    # Vulnerability Lv20: -19,210 Total Armour (`Vulnerability.txt`); applied both in direct and deferred boss armour mitigation.
+    ezomyte_uses_ele_curse = no_phys or agg.get("weapon_phys_max", 0.0) < 1.0
+    ezomyte_armour_red = (
+        19210.0 * 0.64 * knight_banner_uptime
+        if (knight_standard == "ezomyte" and knight_banner_uptime > 0.0 and not ezomyte_uses_ele_curse)
+        else 0.0
+    )
+    cold_leech_enabled = gg.get("cold_leech_enabled", 0.0) > 0.0
+    _last_eval_cold_frac = [0.0]
+    # Per-hand weapon-local leech ratios for mixed dual-wielding (`items_base._extract_hand_leech`).
+    # When both weapons share the same leech rate (or 1 weapon), `has_mixed_dw_*` is False and behavior is unchanged.
+    _non_wep_ll = float(agg.get("non_wep_phys_life_leech", 0.0))
+    _mh_wep_ll = float(agg.get("mh_phys_life_leech", 0.0))
+    _oh_wep_ll = float(agg.get("oh_phys_life_leech", 0.0))
+    has_mixed_dw_ll = is_dw and abs(_mh_wep_ll - _oh_wep_ll) > 1e-6
+    _mh_p_avg_l = (
+        0.0
+        if mh_no_phys
+        else 0.5
+        * (
+            float(mh_local.get("phys_min", 0.0))
+            + float(mh_local.get("phys_max", 0.0))
+            + gg.get("flat_phys_min", 0.0)
+            + gg.get("flat_phys_max", 0.0)
+        )
+    )
+    _oh_p_avg_l = (
+        0.0
+        if oh_no_phys
+        else 0.5
+        * (
+            float(oh_local.get("phys_min", 0.0))
+            + float(oh_local.get("phys_max", 0.0))
+            + gg.get("flat_phys_min", 0.0)
+            + gg.get("flat_phys_max", 0.0)
+        )
+    )
+    _mh_c_avg_l = (
+        0.5
+        * (
+            float(mh_local.get("cold_min", 0.0))
+            + float(mh_local.get("cold_max", 0.0))
+            + gg.get("flat_cold_min", 0.0)
+            + gg.get("flat_cold_max", 0.0)
+        )
+        if cold_leech_enabled
+        else 0.0
+    )
+    _oh_c_avg_l = (
+        0.5
+        * (
+            float(oh_local.get("cold_min", 0.0))
+            + float(oh_local.get("cold_max", 0.0))
+            + gg.get("flat_cold_min", 0.0)
+            + gg.get("flat_cold_max", 0.0)
+        )
+        if cold_leech_enabled
+        else 0.0
+    )
+    if has_mixed_dw_ll:
+        _ref_ll = max(1e-9, float(gg.get("phys_life_leech", _non_wep_ll + 0.5 * (_mh_wep_ll + _oh_wep_ll))))
+        mh_ll_ratio = (_non_wep_ll + _mh_wep_ll) / _ref_ll
+        oh_ll_ratio = (_non_wep_ll + _oh_wep_ll) / _ref_ll
+        _mh_w_l, _oh_w_l = _mh_p_avg_l + _mh_c_avg_l, _oh_p_avg_l + _oh_c_avg_l
+        alt_ll_ratio_life = (
+            (_mh_w_l * mh_ll_ratio + _oh_w_l * oh_ll_ratio) / (_mh_w_l + _oh_w_l) if (_mh_w_l + _oh_w_l) > 1e-6 else 0.0
+        )
+    else:
+        mh_ll_ratio = oh_ll_ratio = alt_ll_ratio_life = 1.0
+
+    _non_wep_ml = float(agg.get("non_wep_phys_mana_leech", 0.0))
+    _mh_wep_ml = float(agg.get("mh_phys_mana_leech", 0.0))
+    _oh_wep_ml = float(agg.get("oh_phys_mana_leech", 0.0))
+    has_mixed_dw_ml = is_dw and abs(_mh_wep_ml - _oh_wep_ml) > 1e-6
+    if has_mixed_dw_ml:
+        _ref_ml = max(1e-9, float(gg.get("phys_mana_leech", _non_wep_ml + 0.5 * (_mh_wep_ml + _oh_wep_ml))))
+        mh_ml_ratio = (_non_wep_ml + _mh_wep_ml) / _ref_ml
+        oh_ml_ratio = (_non_wep_ml + _oh_wep_ml) / _ref_ml
+        alt_ll_ratio_mana = (
+            (_mh_p_avg_l * mh_ml_ratio + _oh_p_avg_l * oh_ml_ratio) / (_mh_p_avg_l + _oh_p_avg_l)
+            if (_mh_p_avg_l + _oh_p_avg_l) > 1e-6
+            else 0.0
+        )
+    else:
+        mh_ml_ratio = oh_ml_ratio = alt_ll_ratio_mana = 1.0
 
     # Exact 5-Type Damage Pipeline via `core.mechanics.resolve_damage_pipeline` + per-hit Enemy Armour!
     def eval_damage_hit(
@@ -3491,25 +3863,53 @@ def simulate_v3_build_tier(
         no_ele_chaos: bool = False,
         extra_inc_cdb: float = 0.0,
         crit_chance_more_mult: float = 1.0,
+        hand_override: Mapping[str, float] | None = None,
     ):
         use_ws1_eff = use_ws1 and bool(ws1_nodes) and (use_ws1_ruin or (not is_boss and use_ws1_clear))
         st_ref = tst_ws1 if use_ws1_eff else tst
         sc = ad_pct / 100.0
-        p_min = 0.0 if no_phys else (comb_p_min + added_bp_phys) * sc
-        p_max = 0.0 if no_phys else (comb_p_max + added_bp_phys) * sc
+        if hand_override:
+            _hand_no_phys = no_phys_global or (float(hand_override.get("no_phys_dmg", 0.0)) > 0.0)
+            _hp_min = (
+                0.0 if _hand_no_phys else (float(hand_override.get("phys_min", 0.0)) + gg.get("flat_phys_min", 0.0))
+            )
+            _hp_max = (
+                0.0 if _hand_no_phys else (float(hand_override.get("phys_max", 0.0)) + gg.get("flat_phys_max", 0.0))
+            )
+            _hc_min = float(hand_override.get("cold_min", 0.0)) + gg.get("flat_cold_min", 0.0)
+            _hc_max = float(hand_override.get("cold_max", 0.0)) + gg.get("flat_cold_max", 0.0)
+            _hf_min = float(hand_override.get("fire_min", 0.0)) + gg.get("flat_fire_min", 0.0)
+            _hf_max = float(hand_override.get("fire_max", 0.0)) + gg.get("flat_fire_max", 0.0)
+            _hl_min = float(hand_override.get("light_min", 0.0)) + gg.get("flat_light_min", 0.0)
+            _hl_max = float(hand_override.get("light_max", 0.0)) + gg.get("flat_light_max", 0.0)
+            _hch_min = float(hand_override.get("chaos_min", 0.0)) + gg.get("flat_chaos_min", 0.0)
+            _hch_max = float(hand_override.get("chaos_max", 0.0)) + gg.get("flat_chaos_max", 0.0)
+            _h_crit = float(hand_override.get("crit_chance", agg["weapon_crit"]))
+            if agg["weapon_crit"] > 0.01 and abs(_h_crit - float(agg["weapon_crit"])) > 1e-4:
+                crit_chance_more_mult = crit_chance_more_mult * (_h_crit / float(agg["weapon_crit"]))
+        else:
+            _hand_no_phys = no_phys
+            _hp_min, _hp_max = comb_p_min, comb_p_max
+            _hc_min, _hc_max = comb_c_min, comb_c_max
+            _hf_min, _hf_max = comb_f_min, comb_f_max
+            _hl_min, _hl_max = comb_l_min, comb_l_max
+            _hch_min, _hch_max = comb_ch_min, comb_ch_max
+        _bp_phys_add = added_bp_phys if hand_override else (added_bp_phys * phys_hands_frac)
+        p_min = 0.0 if _hand_no_phys else (_hp_min + _bp_phys_add) * sc
+        p_max = 0.0 if _hand_no_phys else (_hp_max + _bp_phys_add) * sc
         base_min_map = {
             "physical": p_min,
-            "cold": comb_c_min * sc,
-            "fire": comb_f_min * sc,
-            "lightning": comb_l_min * sc,
-            "chaos": comb_ch_min * sc,
+            "cold": _hc_min * sc,
+            "fire": _hf_min * sc,
+            "lightning": _hl_min * sc,
+            "chaos": _hch_min * sc,
         }
         base_max_map = {
             "physical": p_max,
-            "cold": comb_c_max * sc,
-            "fire": comb_f_max * sc,
-            "lightning": comb_l_max * sc,
-            "chaos": comb_ch_max * sc,
+            "cold": _hc_max * sc,
+            "fire": _hf_max * sc,
+            "lightning": _hl_max * sc,
+            "chaos": _hch_max * sc,
         }
         global_conv = (
             {
@@ -3574,6 +3974,17 @@ def simulate_v3_build_tier(
             "chaos": (base_inc_src + st_ref.get("inc_chaos", 0.0)) / 100.0,
         }
         eff_more = more_mult * fc_dmg_m
+        # Lead the Crusade (`52121`, `tree-1.0.0.json`): 48839 = 15% more vs single Rare/Unique; 996 = 15% more while Surrounded.
+        if knight_has_crusade and (
+            (is_boss and knight_crusade_mode == "boss_dmg")
+            or ((not is_boss) and knight_crusade_mode == "surrounded_dmg")
+        ):
+            eff_more *= 1.15
+        if knight_standard == "ezomyte" and knight_banner_uptime > 0.0 and is_boss:
+            if ezomyte_uses_ele_curse:
+                boss_ele = max(-1.0, boss_ele - 0.46 * 0.64 * knight_banner_uptime)
+            else:
+                boss_armour = max(0.0, boss_armour - ezomyte_armour_red)
         more_by_type = {
             "physical": phys_more_mult,
             "cold": 0.0 if no_ele_chaos else (ele_more_mult * cold_light_more_mult * fire_cold_more_mult),
@@ -3691,7 +4102,10 @@ def simulate_v3_build_tier(
                 e_mit_c = e_mit_f = e_mit_l = 1.0 - eff_ele_res
             ch_mit = 1.0 - boss_chaos
 
-        e_out = (d_c * e_mit_c + d_f * e_mit_f + d_l * e_mit_l + d_ch * ch_mit) * cm * hc
+        _np_sum = d_c * e_mit_c + d_f * e_mit_f + d_l * e_mit_l + d_ch * ch_mit
+        if cold_leech_enabled:
+            _last_eval_cold_frac[0] = (d_c * e_mit_c / _np_sum) if _np_sum > 1e-12 else 0.0
+        e_out = _np_sum * cm * hc
         if defer_armour:
             # Return (linear_nonphys_out, pre_armour_phys_out, pre_armour_single_hit_phys) so nonlinear
             # PoE2 Enemy Armour DR (`A / (A + 10*D)`) is evaluated AFTER Combo/Burgeon/Rage/Banner/Mark!
@@ -4567,6 +4981,8 @@ def simulate_v3_build_tier(
             cyc_recs: list[dict] = []
             icry_c = 0
             smark_c = 0
+            squire_icry_c = 0
+            squire_smark_c = 0
             icry_times: list[float] = []
             frenzy_spend_events: list[tuple[float, float]] = []  # (t, prob_spent)
 
@@ -5050,14 +5466,20 @@ def simulate_v3_build_tier(
                     and (ci == 0 or not bp.use_icry)
                 ):
                     has_mark_i = True
-                    smark_c += 1
-                    _, _, _, _, fr_spd_sm0, _ = _eff_as_now(t_cur_s)
-                    smark_cast_now0 = SMARK_CAST_T / max(0.5, 1.0 + (skill_spd_ws2 + fr_spd_sm0) * 0.01)
-                    _push_ev(t_cur_s, "cost_smark", smark_full_cost, False, ci)
-                    _push_ev(t_cur_s + smark_cast_now0, "smark_apply", 0.0, False, ci)
-                    next_smark_t = t_cur_s + smark_cd
-                    t_cur_s += smark_cast_now0
-                    _advance_state_to(t_cur_s, ci)
+                    if squire_auto_smark:
+                        squire_smark_c += 1
+                        _push_ev(t_cur_s, "cost_smark", 0.0, False, ci)
+                        _push_ev(t_cur_s, "smark_apply", 0.0, False, ci)
+                        next_smark_t = t_cur_s + smark_cd
+                    else:
+                        smark_c += 1
+                        _, _, _, _, fr_spd_sm0, _ = _eff_as_now(t_cur_s)
+                        smark_cast_now0 = SMARK_CAST_T / max(0.5, 1.0 + (skill_spd_ws2 + fr_spd_sm0) * 0.01)
+                        _push_ev(t_cur_s, "cost_smark", smark_full_cost, False, ci)
+                        _push_ev(t_cur_s + smark_cast_now0, "smark_apply", 0.0, False, ci)
+                        next_smark_t = t_cur_s + smark_cd
+                        t_cur_s += smark_cast_now0
+                        _advance_state_to(t_cur_s, ci)
                 t_cyc_start = t_cur_s
                 cyc_is_shock_ele_i = bool(has_bereks_grip or (t_cyc_start < bc_ground_until_t - 1e-9))
                 cyc_ws_id = 1 if use_ws1_ruin else 2
@@ -5099,7 +5521,9 @@ def simulate_v3_build_tier(
                 # Ensure strictly >= target_combo hits when no stance builder supplies extra combo!
                 if not eff_use_ss:
                     min_cyc_hits = max(min_cyc_hits, math.ceil(float(target_combo) / max(0.5, hit_chance)) + 1)
-                base_wt_now = max(0.90, float(min_cyc_hits) / max(1.0, agg["weapon_aps"] * 3.30 * eff_as_cyc_0))
+                base_wt_now = max(
+                    0.90, float(min_cyc_hits) / max(1.0, agg["weapon_aps"] * 3.30 * cyc_dw_as_mult * eff_as_cyc_0)
+                )
                 wt_i = base_wt_now
                 t_est_mark = (
                     t_cyc_start
@@ -5107,7 +5531,11 @@ def simulate_v3_build_tier(
                     + sand_scour_t_est
                     + (
                         icry_cast_t_est
-                        if (bp.use_icry and t_cyc_start + wt_i + sand_scour_t_est >= next_icry_t - 1e-9)
+                        if (
+                            bp.use_icry
+                            and (not squire_auto_icry)
+                            and t_cyc_start + wt_i + sand_scour_t_est >= next_icry_t - 1e-9
+                        )
                         else 0.0
                     )
                 )
@@ -5131,7 +5559,7 @@ def simulate_v3_build_tier(
                             cyc_last_ele_hit_t = t_hit
                         _, eff_as_cyc_now, _, _, _, _ = _eff_as_now(t_hit)
                         ch_i += 1
-                        tk += 1.0 / max(1.0, agg["weapon_aps"] * 3.30 * eff_as_cyc_now)
+                        tk += 1.0 / max(1.0, agg["weapon_aps"] * 3.30 * cyc_dw_as_mult * eff_as_cyc_now)
                     elif has_bw and tw < wt_i - 1e-9:
                         t_wv = t_cyc_start + tw
                         _push_ev(t_wv, "cyc_wave", pb * 0.65, True, ci)
@@ -5165,31 +5593,44 @@ def simulate_v3_build_tier(
                 is_emp_i = False
                 icry_win_i: tuple[float, float] | None = None
                 if bp.use_icry and t_cur_s >= next_icry_t - 1e-9:
-                    is_emp_i = True
-                    icry_c += 1
-                    if use_ws1_ruin:
-                        _combo_check_swap(t_cur_s, 1)
-                    _, _, _, _, fr_spd_i2, fr_spd_i1 = _eff_as_now(t_cur_s)
-                    fr_spd_ic = fr_spd_i1 if use_ws1_ruin else fr_spd_i2
-                    # P1-7: Generic & conditional Skill Speed stacks additively with Warcry Speed!
-                    icry_cast_now = icry_base_cast_t / max(
-                        0.5, 1.0 + (warcry_spd_base + icry_skill_spd_base + fr_spd_ic) * 0.01
-                    )
-                    _push_ev(t_cur_s, "cost_icry", icry_full_cost, True, ci)
-                    icry_times.append(t_cur_s)
-                    next_icry_t = t_cur_s + icry_cd
-                    icry_win_i = (t_cur_s, t_cur_s + icry_cast_now)
-                    t_cur_s += icry_cast_now
+                    if squire_auto_icry:
+                        # Infernal_Cry.txt:50 empowers the caster's subsequent melee attacks; Summon_Squire.txt:44-69
+                        # does not transfer empowerment, impale refill, Raging Cry Rage, or warcry recency to the player.
+                        squire_icry_c += 1
+                        _push_ev(t_cur_s, "squire_icry", 0.0, True, ci)
+                        next_icry_t = t_cur_s + icry_cd
+                    else:
+                        is_emp_i = True
+                        icry_c += 1
+                        if use_ws1_ruin:
+                            _combo_check_swap(t_cur_s, 1)
+                        _, _, _, _, fr_spd_i2, fr_spd_i1 = _eff_as_now(t_cur_s)
+                        fr_spd_ic = fr_spd_i1 if use_ws1_ruin else fr_spd_i2
+                        # P1-7: Generic & conditional Skill Speed stacks additively with Warcry Speed!
+                        icry_cast_now = icry_base_cast_t / max(
+                            0.5, 1.0 + (warcry_spd_base + icry_skill_spd_base + fr_spd_ic) * 0.01
+                        )
+                        _push_ev(t_cur_s, "cost_icry", icry_full_cost, True, ci)
+                        icry_times.append(t_cur_s)
+                        next_icry_t = t_cur_s + icry_cd
+                        icry_win_i = (t_cur_s, t_cur_s + icry_cast_now)
+                        t_cur_s += icry_cast_now
                 if eff_use_smark and (not has_mark_i) and t_cur_s >= next_smark_t - 1e-9:
                     has_mark_i = True
-                    smark_c += 1
-                    _, _, _, _, fr_spd_sm, _ = _eff_as_now(t_cur_s)
-                    # P1-7: Generic & conditional Skill Speed scales Sniper's Mark cast time!
-                    smark_cast_now = SMARK_CAST_T / max(0.5, 1.0 + (skill_spd_ws2 + fr_spd_sm) * 0.01)
-                    _push_ev(t_cur_s, "cost_smark", smark_full_cost, False, ci)
-                    _push_ev(t_cur_s + smark_cast_now, "smark_apply", 0.0, False, ci)
-                    next_smark_t = t_cur_s + smark_cd
-                    t_cur_s += smark_cast_now
+                    if squire_auto_smark:
+                        squire_smark_c += 1
+                        _push_ev(t_cur_s, "cost_smark", 0.0, False, ci)
+                        _push_ev(t_cur_s, "smark_apply", 0.0, False, ci)
+                        next_smark_t = t_cur_s + smark_cd
+                    else:
+                        smark_c += 1
+                        _, _, _, _, fr_spd_sm, _ = _eff_as_now(t_cur_s)
+                        # P1-7: Generic & conditional Skill Speed scales Sniper's Mark cast time!
+                        smark_cast_now = SMARK_CAST_T / max(0.5, 1.0 + (skill_spd_ws2 + fr_spd_sm) * 0.01)
+                        _push_ev(t_cur_s, "cost_smark", smark_full_cost, False, ci)
+                        _push_ev(t_cur_s + smark_cast_now, "smark_apply", 0.0, False, ci)
+                        next_smark_t = t_cur_s + smark_cd
+                        t_cur_s += smark_cast_now
                 _advance_state_to(t_cur_s, ci)
                 _combo_check_swap(t_cur_s, 2)
                 eff_as_wc_now, _, _, _, _, _ = _eff_as_now(t_cur_s)
@@ -5740,6 +6181,8 @@ def simulate_v3_build_tier(
                 "ss_casts": ss_c,
                 "icry_casts": icry_c,
                 "smark_casts": smark_c,
+                "squire_icry_casts": squire_icry_c,
+                "squire_smark_casts": squire_smark_c,
                 "sb_casts": sb_c,
                 "wb_casts": len(wb_cast_windows),
                 "bc_casts": bc_c,
@@ -5848,12 +6291,17 @@ def simulate_v3_build_tier(
         has_timed_inc = any(abs(x) > 1e-9 for x in ev_timed_inc)
 
         def _build_phase_unit_hits(enemy_low_life: bool, enemy_bleed_frac: float, extra_inc_val: float = 0.0) -> dict:
-            def _eh(*a, **kw):
+            _cf_map: dict[str, float] = {}
+
+            def _eh(*a, _cf_key: str = "", **kw):
                 kw.setdefault("boss_chaos", boss_chaos)
                 kw.setdefault("extra_inc_dmg", extra_inc_val)
                 kw.setdefault("fully_broken_armour", bp.enemy_fully_broken_armour)
                 kw["defer_armour"] = True
-                return eval_damage_hit(*a, **kw)
+                res_eh = eval_damage_hit(*a, **kw)
+                if cold_leech_enabled and _cf_key:
+                    _cf_map[_cf_key] = _last_eval_cold_frac[0]
+                return res_eh
 
             wc_ll_more = 1.50 if (wc_has_execute and enemy_low_life) else 1.0
             sb_ll_more = 1.50 if (sb_has_execute and enemy_low_life) else 1.0
@@ -5884,6 +6332,7 @@ def simulate_v3_build_tier(
                     no_ele_chaos=wc_no_ele_chaos,
                     extra_inc_cdb=wc_extra_inc_cdb,
                     crit_chance_more_mult=wc_crit_chance_more,
+                    _cf_key=("wc_st_e" if is_emp else "wc_st_u") if heft_on == wc_has_heft else "",
                 )
                 sn_tot, sn_p, sn_pre = _eh(
                     WC_FULL[wc_lv]["sand_pct"] * wc_stage_mult,
@@ -6040,114 +6489,60 @@ def simulate_v3_build_tier(
                 )
             else:
                 bbs_u = bbs_e = bbe_u = bbe_e = (0.0, 0.0, 0.0)
-            cyc_u = _eh(
-                CYC_FULL[cyc_lv]["cyc_pct"],
-                cyc_boss_vorana_more,
-                boss_armour,
-                boss_ele,
-                False,
-                False,
-                added_bp_phys=cyc_added_bp,
-                is_boss=True,
-                use_ws1=use_ws1_ruin,
-                extra_phys_bonus=cyc_extra_phys_sup,
-                phys_more_mult=cyc_phys_more_sup,
-                ele_more_mult=cyc_ele_more_sup,
-                heft_max_phys=cyc_has_heft,
-                return_pre_mit_phys=True,
-                enemy_low_life=enemy_low_life,
-                enemy_bleeding_frac=enemy_bleed_frac,
-                is_channelling=True,
-                extra_fire_bonus=cyc_extra_fire_sup,
-                extra_cold_bonus=cyc_extra_cold_sup,
-                extra_light_bonus=cyc_extra_light_sup,
-                cold_light_more_mult=cyc_cold_light_more,
-                fire_light_more_mult=cyc_fire_light_more,
-                fire_cold_more_mult=cyc_fire_cold_more,
-                no_ele_chaos=cyc_no_ele_chaos,
-            )
-            cyc_e = _eh(
-                CYC_FULL[cyc_lv]["cyc_pct"],
-                cyc_boss_vorana_more,
-                boss_armour,
-                boss_ele,
-                False,
-                True,
-                added_bp_phys=cyc_added_bp,
-                is_boss=True,
-                use_ws1=use_ws1_ruin,
-                extra_phys_bonus=cyc_extra_phys_sup,
-                phys_more_mult=cyc_phys_more_sup,
-                ele_more_mult=cyc_ele_more_sup,
-                heft_max_phys=cyc_has_heft,
-                return_pre_mit_phys=True,
-                enemy_low_life=enemy_low_life,
-                enemy_bleeding_frac=enemy_bleed_frac,
-                is_channelling=True,
-                extra_fire_bonus=cyc_extra_fire_sup,
-                extra_cold_bonus=cyc_extra_cold_sup,
-                extra_light_bonus=cyc_extra_light_sup,
-                cold_light_more_mult=cyc_cold_light_more,
-                fire_light_more_mult=cyc_fire_light_more,
-                fire_cold_more_mult=cyc_fire_cold_more,
-                no_ele_chaos=cyc_no_ele_chaos,
-            )
+
+            def _cyc_eh_hand(
+                is_emp: bool, *, is_el: bool = False, hand: Mapping[str, float] | None = None, cf_k: str = ""
+            ):
+                return _eh(
+                    CYC_FULL[cyc_lv]["cyc_pct"],
+                    cyc_boss_vorana_more,
+                    boss_armour,
+                    boss_ele,
+                    False,
+                    is_emp,
+                    added_bp_phys=cyc_added_bp,
+                    is_boss=True,
+                    use_ws1=use_ws1_ruin,
+                    extra_phys_bonus=cyc_extra_phys_sup,
+                    phys_more_mult=cyc_phys_more_sup,
+                    ele_more_mult=cyc_ele_more_sup,
+                    heft_max_phys=cyc_has_heft,
+                    return_pre_mit_phys=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
+                    is_channelling=True,
+                    extra_fire_bonus=cyc_extra_fire_sup,
+                    extra_cold_bonus=cyc_extra_cold_sup,
+                    extra_light_bonus=cyc_extra_light_sup + (50.0 if is_el else 0.0),
+                    cold_light_more_mult=cyc_cold_light_more,
+                    fire_light_more_mult=cyc_fire_light_more,
+                    fire_cold_more_mult=cyc_fire_cold_more,
+                    no_ele_chaos=cyc_no_ele_chaos,
+                    hand_override=hand,
+                    _cf_key=cf_k,
+                )
+
+            # Cyclone.txt:78-84: "While Dual Wielding, 35% less attack speed and both weapons Hit separately"
+            # Compute MH and OH as separate single-hand hits so nonlinear enemy Armour mitigates each hand independently!
+            _cyc_mh_arg = mh_local if (is_dw and mh_local) else None
+            _cyc_oh_arg = oh_local if (is_dw and oh_local) else None
+            cyc_u = _cyc_eh_hand(False, is_el=False, hand=_cyc_mh_arg, cf_k="cyc_u")
+            cyc_e = _cyc_eh_hand(True, is_el=False, hand=_cyc_mh_arg, cf_k="cyc_e")
+            cyc_u_oh = _cyc_eh_hand(False, is_el=False, hand=_cyc_oh_arg, cf_k="cyc_u_oh") if is_dw else (0.0, 0.0, 0.0)
+            cyc_e_oh = _cyc_eh_hand(True, is_el=False, hand=_cyc_oh_arg, cf_k="cyc_e_oh") if is_dw else (0.0, 0.0, 0.0)
             # Elemental (Shocked Ground) Cyclone (`Cyclone.txt:52,60`, `act_str.lua:23764`): +50% Gain as Extra Lightning
             if has_bereks_grip or bp.use_blade_conduit:
-                cyc_u_el = _eh(
-                    CYC_FULL[cyc_lv]["cyc_pct"],
-                    cyc_boss_vorana_more,
-                    boss_armour,
-                    boss_ele,
-                    False,
-                    False,
-                    added_bp_phys=cyc_added_bp,
-                    is_boss=True,
-                    use_ws1=use_ws1_ruin,
-                    extra_phys_bonus=cyc_extra_phys_sup,
-                    phys_more_mult=cyc_phys_more_sup,
-                    ele_more_mult=cyc_ele_more_sup,
-                    heft_max_phys=cyc_has_heft,
-                    return_pre_mit_phys=True,
-                    enemy_low_life=enemy_low_life,
-                    enemy_bleeding_frac=enemy_bleed_frac,
-                    is_channelling=True,
-                    extra_fire_bonus=cyc_extra_fire_sup,
-                    extra_cold_bonus=cyc_extra_cold_sup,
-                    extra_light_bonus=cyc_extra_light_sup + 50.0,
-                    cold_light_more_mult=cyc_cold_light_more,
-                    fire_light_more_mult=cyc_fire_light_more,
-                    fire_cold_more_mult=cyc_fire_cold_more,
-                    no_ele_chaos=cyc_no_ele_chaos,
+                cyc_u_el = _cyc_eh_hand(False, is_el=True, hand=_cyc_mh_arg, cf_k="cyc_u_el")
+                cyc_e_el = _cyc_eh_hand(True, is_el=True, hand=_cyc_mh_arg, cf_k="cyc_e_el")
+                cyc_u_el_oh = (
+                    _cyc_eh_hand(False, is_el=True, hand=_cyc_oh_arg, cf_k="cyc_u_el_oh") if is_dw else (0.0, 0.0, 0.0)
                 )
-                cyc_e_el = _eh(
-                    CYC_FULL[cyc_lv]["cyc_pct"],
-                    cyc_boss_vorana_more,
-                    boss_armour,
-                    boss_ele,
-                    False,
-                    True,
-                    added_bp_phys=cyc_added_bp,
-                    is_boss=True,
-                    use_ws1=use_ws1_ruin,
-                    extra_phys_bonus=cyc_extra_phys_sup,
-                    phys_more_mult=cyc_phys_more_sup,
-                    ele_more_mult=cyc_ele_more_sup,
-                    heft_max_phys=cyc_has_heft,
-                    return_pre_mit_phys=True,
-                    enemy_low_life=enemy_low_life,
-                    enemy_bleeding_frac=enemy_bleed_frac,
-                    is_channelling=True,
-                    extra_fire_bonus=cyc_extra_fire_sup,
-                    extra_cold_bonus=cyc_extra_cold_sup,
-                    extra_light_bonus=cyc_extra_light_sup + 50.0,
-                    cold_light_more_mult=cyc_cold_light_more,
-                    fire_light_more_mult=cyc_fire_light_more,
-                    fire_cold_more_mult=cyc_fire_cold_more,
-                    no_ele_chaos=cyc_no_ele_chaos,
+                cyc_e_el_oh = (
+                    _cyc_eh_hand(True, is_el=True, hand=_cyc_oh_arg, cf_k="cyc_e_el_oh") if is_dw else (0.0, 0.0, 0.0)
                 )
             else:
                 cyc_u_el, cyc_e_el = cyc_u, cyc_e
+                cyc_u_el_oh, cyc_e_el_oh = cyc_u_oh, cyc_e_oh
             bc_u = (
                 _eh(
                     BLADE_CONDUIT_FULL[bc_lv]["ad_pct"],
@@ -6356,6 +6751,11 @@ def simulate_v3_build_tier(
                 "cyc_e": cyc_e,
                 "cyc_u_el": cyc_u_el,
                 "cyc_e_el": cyc_e_el,
+                "cyc_u_oh": cyc_u_oh,
+                "cyc_e_oh": cyc_e_oh,
+                "cyc_u_el_oh": cyc_u_el_oh,
+                "cyc_e_el_oh": cyc_e_el_oh,
+                "_cf": _cf_map,
                 "bc_u": bc_u,
                 "bw_u": bw_u,
                 "bw_e": bw_e,
@@ -6446,6 +6846,7 @@ def simulate_v3_build_tier(
         )
 
         broken_phys_m = (1.0 + M.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC) if bp.enemy_fully_broken_armour else 1.0
+        eff_boss_armour = max(0.0, boss_armour - ezomyte_armour_red)
 
         def _resolve_hit_with_armour(
             e_np: float,
@@ -6462,8 +6863,8 @@ def simulate_v3_build_tier(
                 return 0.0, 0.0
             scaled_hit = pre_hit * mult
             ar_dr = (
-                M.enemy_armour_reduction(boss_armour, scaled_hit, fully_broken=bp.enemy_fully_broken_armour)
-                if (boss_armour > 0.0 and scaled_hit > 0.0)
+                M.enemy_armour_reduction(eff_boss_armour, scaled_hit, fully_broken=bp.enemy_fully_broken_armour)
+                if (eff_boss_armour > 0.0 and scaled_hit > 0.0)
                 else 0.0
             )
             phys_post = pre_hc * mult * (1.0 - ar_dr) * broken_phys_m * phys_taken_m * hc_mult
@@ -6471,7 +6872,12 @@ def simulate_v3_build_tier(
 
         has_tireless = icry_has_tireless
         p_tireless_keep = 0.25 if has_tireless else 0.0
-        max_emp_charges = 3 if use_ws1_ruin else 2
+        eff_wm_ruin = bool(use_ws1_ruin or eff_wm_ruin_active_set)
+        # Infernal_Cry.txt:52-53 ("1 Attack per 10 enemy Power, counting up to 50 Power"), Keywords.txt:952
+        # (Unique = 20 Power), Redblade_Banner.txt ("Enemies in your Presence have double Power" -> 40 -> 4 charges).
+        _unique_power = 20 * (2 if gg.get("double_enemy_power", 0.0) > 0.0 else 1)
+        base_icry_emp_charges = min(50, _unique_power) // 10
+        max_emp_charges = base_icry_emp_charges + (1 if eff_wm_ruin else 0)
 
         if "ev_emp_probs" in _wc_stream_cache:
             ev_emp_probs = _wc_stream_cache["ev_emp_probs"]  # type: ignore[assignment]
@@ -6600,8 +7006,8 @@ def simulate_v3_build_tier(
             # Only `ev_leech_phys` depends on nonphys ele/chaos damage (via the 40k total-hit leech cap).
             # Never share impale cache when `disable_ele_shock=True` (changes phys/nonphys taken multipliers!).
             imp_s_cache_key = (
-                f"imp_s:{phase_mode}:{boss_armour}"
-                if (any_impale_active and (not disable_ele_shock) and phase_mode in ("high", "low"))
+                f"imp_s:{phase_mode}:{eff_boss_armour}"
+                if (any_impale_active and (not disable_ele_shock) and (not is_dw) and phase_mode in ("high", "low"))
                 else None
             )
             imp_s_cached = _wc_stream_cache.get(imp_s_cache_key) if imp_s_cache_key is not None else None
@@ -6610,11 +7016,11 @@ def simulate_v3_build_tier(
 
             imp_cache_key = (
                 (
-                    f"imp_phys:{phase_mode}:{boss_armour}:{boss_ele}:{boss_chaos}"
+                    f"imp_phys:{phase_mode}:{eff_boss_armour}:{boss_ele}:{boss_chaos}"
                     if track_leech_pass
-                    else f"imp_phys:{phase_mode}:{boss_armour}"
+                    else f"imp_phys:{phase_mode}:{eff_boss_armour}"
                 )
-                if (any_impale_active and (not disable_ele_shock) and phase_mode in ("high", "low"))
+                if (any_impale_active and (not disable_ele_shock) and (not is_dw) and phase_mode in ("high", "low"))
                 else None
             )
             imp_cached = _wc_stream_cache.get(imp_cache_key) if imp_cache_key is not None else None
@@ -6650,7 +7056,11 @@ def simulate_v3_build_tier(
                 )
                 imp_dmg_s = 0.0
                 cached_phys_s = [0.0] * len(all_events) if rec_imp_s_cache else []
+            _track_life_leech = track_leech_pass and (cold_leech_enabled or has_mixed_dw_ll)
+            _track_mana_leech = track_leech_pass and has_mixed_dw_ml
             ev_leech_phys: list[float] = [0.0] * len(all_events) if track_leech_pass else []
+            ev_leech_life: list[float] = [0.0] * len(all_events) if _track_life_leech else []
+            ev_leech_mana: list[float] = [0.0] * len(all_events) if _track_mana_leech else []
             cum_d = cum_ds = cum_d_mid = cum_ds_mid = 0.0
             bleed_dmg_tot = 0.0
             # Each entry: [expiry_t, p_inflict, base_dps, p_agg] (monotonically ordered by expiry_t!)
@@ -6789,10 +7199,32 @@ def simulate_v3_build_tier(
                 can_push_s: bool = True,
                 use_skip: bool = False,
                 req_sec: bool = False,
+                cold_frac_e: float | None = None,
+                cold_frac_u: float | None = None,
+                life_leech_mult: float | None = None,
+                mana_leech_mult: float | None = None,
             ) -> tuple[float, float]:
                 nonlocal imp_dmg_f, imp_dmg_s
                 if ev_mult_v <= 1e-9 or sc_m <= 1e-12 or hc_eff_ <= 1e-12:
                     return 0.0, 0.0
+                _llm = (
+                    (alt_ll_ratio_life if has_mixed_dw_ll else 1.0)
+                    if life_leech_mult is None
+                    else float(life_leech_mult)
+                )
+                _mlm = (
+                    (alt_ll_ratio_mana if has_mixed_dw_ml else 1.0)
+                    if mana_leech_mult is None
+                    else float(mana_leech_mult)
+                )
+                if cold_leech_enabled and track_leech_pass:
+                    # Callers that omit explicit `cold_frac_e`/`cold_frac_u` (Sandblast, Bloodied Blade, Sand Scour)
+                    # share the same base weapon/gear cold fraction as Cyclone (`cyc_e`/`cyc_u`).
+                    _cf_dict = h0.get("_cf") or {}
+                    _cf_e = float(_cf_dict.get("cyc_e", 0.0)) if cold_frac_e is None else float(cold_frac_e)
+                    _cf_u = float(_cf_dict.get("cyc_u", 0.0)) if cold_frac_u is None else float(cold_frac_u)
+                else:
+                    _cf_e = _cf_u = 0.0
                 if any_impale_active:
                     eff_can_push_f = (
                         can_push_f
@@ -6809,6 +7241,23 @@ def simulate_v3_build_tier(
                         phys_f = cached_phys_f[cur_ev_idx]
                         if track_leech_pass and cached_leech_f:
                             ev_leech_phys[cur_ev_idx] = cached_leech_f[cur_ev_idx]
+                            if cold_leech_enabled:
+                                _inv_hce_i = 1.0 / max(1e-6, ev_mult_v * hc_eff_)
+                                _cold_ev_i = nonphys_ev * (p_e_ * _cf_e + (1.0 - p_e_) * _cf_u)
+                                _t_1_i = (phys_f + nonphys_ev) * _inv_hce_i
+                                _elig_1_i = (phys_f + _cold_ev_i) * _inv_hce_i
+                                _c_life_i = (
+                                    _elig_1_i
+                                    if _t_1_i <= leech_cap_v
+                                    else (leech_cap_v * _elig_1_i / _t_1_i)
+                                    if _t_1_i > 1e-9
+                                    else 0.0
+                                )
+                                ev_leech_life[cur_ev_idx] = ev_mult_v * hc_eff_ * _c_life_i * _llm
+                            elif has_mixed_dw_ll:
+                                ev_leech_life[cur_ev_idx] = cached_leech_f[cur_ev_idx] * _llm
+                            if _track_mana_leech:
+                                ev_leech_mana[cur_ev_idx] = cached_leech_f[cur_ev_idx] * _mlm
                     else:
                         # Per-outcome combined (base_phys + extracted_impale) resolved BEFORE nonlinear Armour
                         # and BEFORE probability weighting across empowered/unempowered & queue outcomes!
@@ -6824,7 +7273,7 @@ def simulate_v3_build_tier(
                             require_secondary=req_sec,
                             base_extract_phys_hit=hit_u_ * sc_m,
                             base_emp_phys_hit=hit_e_ * sc_m,
-                            boss_armour=boss_armour,
+                            boss_armour=eff_boss_armour,
                             fully_broken_armour=bp.enemy_fully_broken_armour,
                             return_combined_phys=True,
                             phys_taken_mult=phys_taken_m,
@@ -6835,6 +7284,23 @@ def simulate_v3_build_tier(
                         imp_dmg_f += ex_f
                         if track_leech_pass:
                             ev_leech_phys[cur_ev_idx] = imp_f.last_capped_phys
+                            if cold_leech_enabled:
+                                _inv_hce_i = 1.0 / max(1e-6, ev_mult_v * hc_eff_)
+                                _cold_ev_i = nonphys_ev * (p_e_ * _cf_e + (1.0 - p_e_) * _cf_u)
+                                _t_1_i = (phys_f + nonphys_ev) * _inv_hce_i
+                                _elig_1_i = (phys_f + _cold_ev_i) * _inv_hce_i
+                                _c_life_i = (
+                                    _elig_1_i
+                                    if _t_1_i <= leech_cap_v
+                                    else (leech_cap_v * _elig_1_i / _t_1_i)
+                                    if _t_1_i > 1e-9
+                                    else 0.0
+                                )
+                                ev_leech_life[cur_ev_idx] = ev_mult_v * hc_eff_ * _c_life_i * _llm
+                            elif has_mixed_dw_ll:
+                                ev_leech_life[cur_ev_idx] = imp_f.last_capped_phys * _llm
+                            if _track_mana_leech:
+                                ev_leech_mana[cur_ev_idx] = imp_f.last_capped_phys * _mlm
                         if rec_imp_cache:
                             cached_phys_f[cur_ev_idx] = phys_f
                             if track_leech_pass:
@@ -6851,7 +7317,7 @@ def simulate_v3_build_tier(
                             require_secondary=req_sec,
                             base_extract_phys_hit=hit_u_ * sc_m,
                             base_emp_phys_hit=hit_e_ * sc_m,
-                            boss_armour=boss_armour,
+                            boss_armour=eff_boss_armour,
                             fully_broken_armour=bp.enemy_fully_broken_armour,
                             return_combined_phys=True,
                             phys_taken_mult=phys_taken_m,
@@ -6875,6 +7341,22 @@ def simulate_v3_build_tier(
                     p_u_1 = p_u_out * inv_hce
                     c_u_1 = p_u_1 if t_u_1 <= leech_cap_v else (leech_cap_v * (p_u_1 / t_u_1)) if t_u_1 > 1e-9 else 0.0
                     ev_leech_phys[cur_ev_idx] = ev_mult_v * hc_eff_ * (p_e_ * c_e_1 + (1.0 - p_e_) * c_u_1)
+                    if cold_leech_enabled:
+                        np_e_1 = en_e_ * sc_m * nonphys_taken_m * hc_ev_ * inv_hce
+                        np_u_1 = en_u_ * sc_m * nonphys_taken_m * hc_ev_ * inv_hce
+                        el_e_1 = p_e_1 + np_e_1 * _cf_e
+                        el_u_1 = p_u_1 + np_u_1 * _cf_u
+                        cl_e_1 = (
+                            el_e_1 if t_e_1 <= leech_cap_v else (leech_cap_v * el_e_1 / t_e_1) if t_e_1 > 1e-9 else 0.0
+                        )
+                        cl_u_1 = (
+                            el_u_1 if t_u_1 <= leech_cap_v else (leech_cap_v * el_u_1 / t_u_1) if t_u_1 > 1e-9 else 0.0
+                        )
+                        ev_leech_life[cur_ev_idx] = ev_mult_v * hc_eff_ * (p_e_ * cl_e_1 + (1.0 - p_e_) * cl_u_1) * _llm
+                    elif has_mixed_dw_ll:
+                        ev_leech_life[cur_ev_idx] = ev_leech_phys[cur_ev_idx] * _llm
+                    if _track_mana_leech:
+                        ev_leech_mana[cur_ev_idx] = ev_leech_phys[cur_ev_idx] * _mlm
                 d_no_imp = ev_mult_v * (p_e_ * tot_e_ + (1.0 - p_e_) * tot_u_)
                 return d_no_imp, d_no_imp
 
@@ -7029,6 +7511,8 @@ def simulate_v3_build_tier(
                         imp_hit_prob=hc_eff,
                         can_push_f=True,
                         can_push_s=True,
+                        cold_frac_e=(h0.get("_cf") or {}).get("wc_st_e") if cold_leech_enabled else None,
+                        cold_frac_u=(h0.get("_cf") or {}).get("wc_st_u") if cold_leech_enabled else None,
                     )
                     _aggravate_active_bleeds(hc_eff)
                     _maybe_inflict_bleed(
@@ -7085,12 +7569,11 @@ def simulate_v3_build_tier(
                     is_cyc_el = bool(has_bereks_grip or any(w0 - 1e-9 <= ev_t <= w1 + 1e-9 for w0, w1 in bc_wins_ev))
                     cyc_el_hits_pass += 1 if is_cyc_el else 0
                     cyc_tot_hits_pass += 1
-                    en_e, ph_e, hit_e = _interp_triple(
-                        h0, hb, h0_s, hb_s, "cyc_e_el" if is_cyc_el else "cyc_e", p_bl, ti_frac
-                    )
-                    en_u, ph_u, hit_u = _interp_triple(
-                        h0, hb, h0_s, hb_s, "cyc_u_el" if is_cyc_el else "cyc_u", p_bl, ti_frac
-                    )
+                    _cyc_ke = "cyc_e_el" if is_cyc_el else "cyc_e"
+                    _cyc_ku = "cyc_u_el" if is_cyc_el else "cyc_u"
+                    _cf_h0 = h0.get("_cf") or {} if cold_leech_enabled else {}
+                    en_e, ph_e, hit_e = _interp_triple(h0, hb, h0_s, hb_s, _cyc_ke, p_bl, ti_frac)
+                    en_u, ph_u, hit_u = _interp_triple(h0, hb, h0_s, hb_s, _cyc_ku, p_bl, ti_frac)
                     el_c = max(0.0, ev_t - cr_ev["t_cyc_start"])
                     c_ac_m = 1.50 if (cr_ev.get("cyc_ac_boosted") and el_c <= 1.0 + 1e-9) else 1.0
                     c_mb = (
@@ -7119,7 +7602,50 @@ def simulate_v3_build_tier(
                         imp_hit_prob=hc_eff,
                         can_push_f=True,
                         can_push_s=False,
+                        cold_frac_e=_cf_h0.get(_cyc_ke) if cold_leech_enabled else None,
+                        cold_frac_u=_cf_h0.get(_cyc_ku) if cold_leech_enabled else None,
+                        life_leech_mult=mh_ll_ratio,
+                        mana_leech_mult=mh_ml_ratio,
                     )
+                    if is_dw:
+                        _lp_mh = ev_leech_phys[cur_ev_idx] if track_leech_pass else 0.0
+                        _ll_mh = ev_leech_life[cur_ev_idx] if _track_life_leech else 0.0
+                        _lm_mh = ev_leech_mana[cur_ev_idx] if _track_mana_leech else 0.0
+                        _cyc_ke_oh = "cyc_e_el_oh" if is_cyc_el else "cyc_e_oh"
+                        _cyc_ku_oh = "cyc_u_el_oh" if is_cyc_el else "cyc_u_oh"
+                        en_eo, ph_eo, hit_eo = _interp_triple(h0, hb, h0_s, hb_s, _cyc_ke_oh, p_bl, ti_frac)
+                        en_uo, ph_uo, hit_uo = _interp_triple(h0, hb, h0_s, hb_s, _cyc_ku_oh, p_bl, ti_frac)
+                        ev_dmg_oh, ev_dmg_st_oh = _resolve_ev(
+                            slot_cyc,
+                            en_eo,
+                            ph_eo,
+                            hit_eo,
+                            en_uo,
+                            ph_uo,
+                            hit_uo,
+                            sc_cyc,
+                            p_e,
+                            hc_ev,
+                            hc_eff,
+                            hc_base_ev,
+                            ow_phys_m,
+                            nonphys_taken_m=shock_m_ev,
+                            imp_hit_prob=hc_eff,
+                            can_push_f=True,
+                            can_push_s=False,
+                            cold_frac_e=_cf_h0.get(_cyc_ke_oh) if cold_leech_enabled else None,
+                            cold_frac_u=_cf_h0.get(_cyc_ku_oh) if cold_leech_enabled else None,
+                            life_leech_mult=oh_ll_ratio,
+                            mana_leech_mult=oh_ml_ratio,
+                        )
+                        ev_dmg += ev_dmg_oh
+                        ev_dmg_st += ev_dmg_st_oh
+                        if track_leech_pass:
+                            ev_leech_phys[cur_ev_idx] += _lp_mh
+                            if _track_life_leech:
+                                ev_leech_life[cur_ev_idx] += _ll_mh
+                            if _track_mana_leech:
+                                ev_leech_mana[cur_ev_idx] += _lm_mh
                     # Cyclone.txt:52 applies the surface debuff on hit. Assume the default
                     # non-player Shock duration (Keywords.txt:574-577, Misc.lua:98 BaseShockDuration).
                     # Surface lifetime is separate. The sensitivity pass omits hit-applied Shock.
@@ -7204,6 +7730,8 @@ def simulate_v3_build_tier(
                         imp_hit_prob=hc_eff,
                         can_push_f=True,
                         can_push_s=True,
+                        cold_frac_e=(h0.get("_cf") or {}).get("wc_st_e") if cold_leech_enabled else None,
+                        cold_frac_u=(h0.get("_cf") or {}).get("wc_st_u") if cold_leech_enabled else None,
                     )
                     _aggravate_active_bleeds(hc_eff)
                     _maybe_inflict_bleed(
@@ -7340,6 +7868,8 @@ def simulate_v3_build_tier(
                         imp_hit_prob=hc_eff,
                         can_push_f=True,
                         can_push_s=True,
+                        cold_frac_e=(h0.get("_cf") or {}).get("wc_st_e") if cold_leech_enabled else None,
+                        cold_frac_u=(h0.get("_cf") or {}).get("wc_st_u") if cold_leech_enabled else None,
                     )
                     _aggravate_active_bleeds(hc_eff)
                     # P2-9: Route Sandblast disk hits through _maybe_inflict_bleed!
@@ -7413,6 +7943,8 @@ def simulate_v3_build_tier(
                 "sb_tot": sb_tot,
                 "bleed_dps": bleed_dmg_tot / max(0.01, tot_sched_t),
                 "ev_leech_phys": ev_leech_phys,
+                "ev_leech_life": ev_leech_life,
+                "ev_leech_mana": ev_leech_mana,
                 "shock_uptime": shock_ev_hit_cnt / max(1, shock_ev_tot_cnt),
                 "cyc_ele_hit_frac": cyc_el_hits_pass / max(1, cyc_tot_hits_pass),
             }
@@ -7587,6 +8119,8 @@ def simulate_v3_build_tier(
             "_ev_hit_probs": ev_hit_probs,
             "_ev_emp_probs": ev_emp_probs,
             "_ev_leech_phys": pass_ttk["ev_leech_phys"],
+            "_ev_leech_life": pass_ttk["ev_leech_life"],
+            "_ev_leech_mana": pass_ttk["ev_leech_mana"],
             "_ev_life_costs": ev_life_costs,
             "_max_emp_charges": max_emp_charges,
             "_p_tireless_keep": p_tireless_keep,
@@ -7608,6 +8142,8 @@ def simulate_v3_build_tier(
                 "ss_casts": int(tr.get("ss_casts", 0)),
                 "icry_casts": int(tr.get("icry_casts", 0)),
                 "smark_casts": int(tr.get("smark_casts", 0)),
+                "squire_icry_casts": int(tr.get("squire_icry_casts", 0)),
+                "squire_smark_casts": int(tr.get("squire_smark_casts", 0)),
                 "sb_casts": int(tr.get("sb_casts", 0)),
                 "wb_casts": int(tr.get("wb_casts", 0)),
                 "bc_casts": int(tr.get("bc_casts", 0)),
@@ -7755,7 +8291,7 @@ def simulate_v3_build_tier(
         0.5,
         1.0 + (clr_cyc_as_src + clr_cyc_chan_spd + clr_killed_as_add + cyc_as_sup_add) / 100.0,
     )
-    clr_hits_s = agg["weapon_aps"] * 3.30 * clr_eff_as_cyc
+    clr_hits_s = agg["weapon_aps"] * 3.30 * cyc_dw_as_mult * clr_eff_as_cyc
 
     # Exact PoE2 1.0 action times + hold transition (0.12s hold to enter Blood/Sand Stance) & MS during setup
     STANCE_HOLD_S = 0.12
@@ -7917,7 +8453,14 @@ def simulate_v3_build_tier(
     clr_mom_burg_6s = _avg_mom_burg_window(6.0, start_chan_t=0.0)
     clr_more_unit = cyc_clear_cc2_more  # base multiplier without Rage/Momentum/Burgeon/RF2/AC2 (applied per-window!)
 
-    def _eval_clr_cyc_hit(ad_pct: float, *, with_ele: bool, mult: float = 1.0, return_split: bool = True):
+    def _eval_clr_cyc_hit(
+        ad_pct: float,
+        *,
+        with_ele: bool,
+        mult: float = 1.0,
+        return_split: bool = True,
+        hand_override: Mapping[str, float] | None = None,
+    ):
         return eval_damage_hit(
             ad_pct,
             mult,
@@ -7943,17 +8486,36 @@ def simulate_v3_build_tier(
             fire_light_more_mult=cyc_fire_light_more,
             fire_cold_more_mult=cyc_fire_cold_more,
             no_ele_chaos=cyc_no_ele_chaos,
+            hand_override=hand_override,
+        )
+
+    def _eval_clr_cyc_spin_dw(with_ele: bool) -> tuple[float, float]:
+        if is_dw:
+            t_mh, p_mh = _eval_clr_cyc_hit(
+                CYC_FULL[cyc_lv]["cyc_pct"],
+                with_ele=with_ele,
+                mult=clr_more_unit,
+                return_split=True,
+                hand_override=mh_local or None,
+            )
+            t_oh, p_oh = _eval_clr_cyc_hit(
+                CYC_FULL[cyc_lv]["cyc_pct"],
+                with_ele=with_ele,
+                mult=clr_more_unit,
+                return_split=True,
+                hand_override=oh_local or None,
+            )
+            return t_mh + t_oh, p_mh + p_oh
+        return _eval_clr_cyc_hit(
+            CYC_FULL[cyc_lv]["cyc_pct"],
+            with_ele=with_ele,
+            mult=clr_more_unit,
+            return_split=True,
         )
 
     # Unit hits (mult = clr_more_unit; Rage/Mom/Burg/RF2/AC2 applied causally per scenario window!)
-    u_spin_el_tot, u_spin_el_phys = _eval_clr_cyc_hit(
-        CYC_FULL[cyc_lv]["cyc_pct"], with_ele=(clr_has_bereks or clr_use_bc), mult=clr_more_unit, return_split=True
-    )
-    u_spin_noel_tot, u_spin_noel_phys = (
-        _eval_clr_cyc_hit(CYC_FULL[cyc_lv]["cyc_pct"], with_ele=False, mult=clr_more_unit, return_split=True)
-        if clr_use_bc
-        else (u_spin_el_tot, u_spin_el_phys)
-    )
+    u_spin_el_tot, u_spin_el_phys = _eval_clr_cyc_spin_dw(clr_has_bereks or clr_use_bc)
+    u_spin_noel_tot, u_spin_noel_phys = _eval_clr_cyc_spin_dw(False) if clr_use_bc else (u_spin_el_tot, u_spin_el_phys)
     # Blood-Enhanced Cyclone Waves (`Cyclone.txt:92-112`: 2.5m radius, 1 wave per 0.62s scaled by AS, inflicts Bleeding, +50% ele if Elemental!)
     u_bw_el_tot, u_bw_el_phys = (
         _eval_clr_cyc_hit(
@@ -8149,7 +8711,7 @@ def simulate_v3_build_tier(
         frenzy = 0.0  # STRICTLY ZERO FREE CHARGES!
         rage_m = 0.0  # STRICTLY ZERO FREE RAGE!
         next_rage_t = swing_progress = 0.0
-        spin_base_hits = agg["weapon_aps"] * 3.30
+        spin_base_hits = agg["weapon_aps"] * 3.30 * cyc_dw_as_mult
 
         def spin_contact(duration: float, initial: float, progress: float):
             nonlocal next_rage_t, swing_progress
@@ -8826,6 +9388,18 @@ def simulate_v3_build_tier(
     berserk_drain_s = berserk_drain_s + item_life_degen_s
     sustain_detail: dict[str, object] = {}
 
+    def _life_leech_prof(prof: dict) -> dict:
+        """Use per-hand weighted / Phys+Cold eligible hit damage for Life Leech (`Agnar.txt:70-75`, mixed DW)."""
+        if (cold_leech_enabled or has_mixed_dw_ll) and prof.get("_ev_leech_life"):
+            return {**prof, "_ev_leech_phys": prof["_ev_leech_life"]}
+        return prof
+
+    def _mana_leech_prof(prof: dict) -> dict:
+        """Use per-hand weighted eligible hit damage for Mana Leech when dual-wielding mixed leech weapons."""
+        if has_mixed_dw_ml and prof.get("_ev_leech_mana"):
+            return {**prof, "_ev_leech_phys": prof["_ev_leech_mana"]}
+        return prof
+
     if has_blood_magic:
         flat_reg_gear = gg.get("life_regen_flat", 0.0) + tst.get("life_regen_flat", 0.0)
         regen_pct_ws2 = vit_regen_pct + tst["life_regen_pct"]
@@ -8860,7 +9434,7 @@ def simulate_v3_build_tier(
             1.0 + (tst["inc_life_leeched"] + asc_small["inc_life_leeched"] + gg.get("inc_life_leeched", 0.0)) / 100.0
         )
         rs = run_wc_resource_sim(
-            exp_res,
+            _life_leech_prof(exp_res),
             max_life,
             reg_s_ws1,
             reg_s_ws2,
@@ -8876,7 +9450,7 @@ def simulate_v3_build_tier(
             drain_trace=exp_res["_drain_trace"],
         )
         rs_std = run_wc_resource_sim(
-            std_res,
+            _life_leech_prof(std_res),
             max_life,
             reg_s_ws1,
             reg_s_ws2,
@@ -9001,7 +9575,7 @@ def simulate_v3_build_tier(
         m_leech_amt_m = 1.0 + (tst.get("inc_mana_leeched", 0.0) + jwl_extra.get("inc_mana_leeched", 0.0)) / 100.0
         # P1-2: `all_events` already carries exact post-split Mana costs (`wc_mana_cost`, etc.), so cost_scale=1.0!
         rs_m = run_wc_resource_sim(
-            exp_res,
+            _mana_leech_prof(exp_res),
             max_mana,
             base_m_regen,
             base_m_regen,
@@ -9020,7 +9594,7 @@ def simulate_v3_build_tier(
             cost_scale=1.0,
         )
         rs_m_std = run_wc_resource_sim(
-            std_res,
+            _mana_leech_prof(std_res),
             max_mana,
             base_m_regen,
             base_m_regen,
@@ -9145,7 +9719,7 @@ def simulate_v3_build_tier(
         )
         ev_life_costs_exp = exp_res.get("_ev_life_costs") or None
         rs_life_split = run_wc_resource_sim(
-            exp_res,
+            _life_leech_prof(exp_res),
             max_life,
             l_regen_s,
             l_regen_s,
@@ -9279,6 +9853,128 @@ def simulate_v3_build_tier(
         chaos_inoculation=("Chaos Inoculation" in active_keystones),
     )
 
+    # Honest combat-active defense summary (SEPARATE from `pob_total_ehp_est` so headless PoB2 v0.26.0 alignment holds!)
+    # - Karui Artefacts (`49874`, `tree-1.0.0.json`): Mana Flask -> Guard equal to 100% of recovery amount for 4s.
+    #   Lavianga's Spirits (`Laviangas_Spirits.txt:40-63`, `core/item_model.py:1461`): 185 * (1-0.75) * 1.20 = 55.5 Mana.
+    _mflask_rec_inc = float(tst.get("flask_mana_rec_inc", 0.0))
+    karui_mana_flask_guard = (
+        55.5 * (1.0 + _mflask_rec_inc / 100.0) if (eff_karui_artefacts and recent_mana_flask) else 0.0
+    )
+    kalguuran_guard = (125.0 * knight_banner_uptime) if knight_standard == "kalguuran" else 0.0
+    _max_block = min(90.0, 75.0 + float(gg.get("max_block_pct", 0.0)))
+    block_chance_pct = min(
+        _max_block,
+        float(agg.get("shield_block", 0.0))
+        * (1.0 + (float(tst.get("inc_block", 0.0)) + asc_small.get("inc_block", 0.0)) / 100.0),
+    )
+    # Righteous Bastion (`60095`, `tree-1.0.0.json`): Guard for 4s equal to 25% of Damage Blocked (4,246 Pinnacle ref hit).
+    righteous_bastion_guard = (
+        0.25 * 4246.0 * (block_chance_pct / 100.0) if (knight_has_bastion and block_chance_pct > 0.0) else 0.0
+    )
+    guard_pool = karui_mana_flask_guard + kalguuran_guard + righteous_bastion_guard
+
+    # Defensive Styles -> Abundance (`14514`, `tree-1.0.0.json`): Life Leech can Overflow max Life, 80% less while on Full Life.
+    # Priority-1 `Keywords.txt:72104`: Overflow recovery caps at 1.5x maximum (+0.50 * max_life), NOT 2.0x!
+    # Strictly 0.0 when not leeching or under Chaos Inoculation.
+    abundance_max_overflow_cap = (
+        0.50 * max_life if (eff_abundance and "Chaos Inoculation" not in active_keystones) else 0.0
+    )
+    _obs_ll_pct = float(gg.get("phys_life_leech", 0.0))
+    if eff_abundance and _obs_ll_pct > 0.0 and "Chaos Inoculation" not in active_keystones:
+        if has_blood_magic:
+            _raw_ll_s = max(float(rs.get("avg_eff_leech_s", 0.0)), float(rs.get("peak_inst_leech_s", 0.0)))
+            _ll_drain_s = float(berserk_drain_s) + float(rs.get("realized_cost_s", 0.0))
+        else:
+            _raw_ll_s = max(
+                float(rs_life_split.get("avg_eff_leech_s", 0.0)), float(rs_life_split.get("peak_inst_leech_s", 0.0))
+            )
+            _ll_drain_s = float(berserk_drain_s)
+        _full_life_ll_s = 0.20 * _raw_ll_s
+        abundance_overflow_life = min(abundance_max_overflow_cap, max(0.0, _full_life_ll_s - _ll_drain_s))
+    else:
+        abundance_overflow_life = 0.0
+
+    # Defensive Styles -> Bait and Switch (`25284`, `tree-1.0.0.json`):
+    # "Deflect Hits you take if you haven't Deflected Recently; Deflecting grants a Frenzy Charge if you haven't Deflected Recently"
+    # Honest periodic model: 1 guaranteed Deflect + 1 Frenzy Charge every 4.0s (25% marginal deflect uptime at 1 hit/s cadence).
+    bs_deflect_uptime_pct = 25.0 if eff_bait_and_switch else 0.0
+    bs_frenzy_per_s = 0.25 if eff_bait_and_switch else 0.0
+    _base_defl_frac = float(def_sum.deflect_chance)
+    _combat_defl_pct = (
+        (_base_defl_frac + (1.0 - _base_defl_frac) * 0.25) * 100.0 if eff_bait_and_switch else _base_defl_frac * 100.0
+    )
+
+    # Knight Standards (`Bannerlord` `36189`), Dread Banner, and Wind Dancer combat bonuses
+    knight_karui_ar_bonus = (
+        0.40 * float(agg.get("gear_local_armour", 0.0)) * knight_banner_uptime
+        if (knight_standard == "karui" and bp.use_icry)
+        else 0.0
+    )
+    knight_maraketh_ev_bonus = (
+        0.40 * float(agg.get("gear_local_evasion", 0.0)) * knight_banner_uptime
+        if knight_standard == "maraketh"
+        else 0.0
+    )
+    knight_vaal_recoup_pct = (30.0 * knight_banner_uptime) if knight_standard == "vaal" else 0.0
+    # Dread Banner (`Dread_Banner.txt:26`): +4% to all Maximum Elemental Resistances — only raises effective
+    # current resistance when uncapped resistance actually exceeds the base cap!
+    _db_up = dread_banner_uptime if use_dread_banner else 0.0
+    _combat_fire_res = net_fire + _db_up * max(0.0, min(raw_fire, min(90.0, max_fire_base + 4.0)) - net_fire)
+    _combat_cold_res = net_cold + _db_up * max(0.0, min(raw_cold, min(90.0, max_cold_base + 4.0)) - net_cold)
+    _combat_light_res = net_light + _db_up * max(0.0, min(raw_light, min(90.0, max_light_base + 4.0)) - net_light)
+    # Wind Dancer (`Wind_Dancer.txt:21-25`): 3 max stages, +10% more EV/stage, gain 1 stage every (1.52 - 0.02*lv)s,
+    # lose ALL stages when hit by an enemy. Solve 4-state continuous-time Markov chain at 1.0 incoming attack/s.
+    _ev_base_combat = eff_ev + knight_maraketh_ev_bonus
+    wd_avg_stages = 0.0
+    if use_wind_dancer:
+        _wd_lv = max(4, min(20, int(other_base_lv)))
+        _wd_stage_dt = 1.52 - 0.02 * _wd_lv
+        _wd_g = 1.0 / max(0.5, _wd_stage_dt)
+        _wd_r_in = 1.0  # 1 incoming attack/s cadence (matches Bait and Switch)
+        _wd_h = []
+        for _k in range(4):
+            _ev_k = _ev_base_combat * (1.0 + 0.10 * _k)
+            _pev_k = min(0.95, float(M.player_evade_chance(_ev_k, mon_lv82.accuracy))) if _ev_k > 0.0 else 0.0
+            _wd_h.append(_wd_r_in * (1.0 - _pev_k))
+        _pi0 = 1.0
+        _pi1 = _pi0 * _wd_g / (_wd_g + _wd_h[1])
+        _pi2 = _pi1 * _wd_g / (_wd_g + _wd_h[2])
+        _pi3 = _pi2 * _wd_g / max(1e-6, _wd_h[3])
+        _pi_sum = _pi0 + _pi1 + _pi2 + _pi3
+        wd_avg_stages = (_pi1 + 2.0 * _pi2 + 3.0 * _pi3) / _pi_sum
+    _combat_ev_raw = _ev_base_combat * (1.0 + 0.10 * wd_avg_stages)
+    _combat_ev_pct = (
+        min(95.0, float(M.player_evade_chance(_combat_ev_raw, mon_lv82.accuracy)) * 100.0)
+        if _combat_ev_raw > 0.0
+        else 0.0
+    )
+    _combat_ehp_base = estimate_pob_total_ehp(
+        life=max_life + guard_pool + abundance_overflow_life,
+        es=static_es_for_hits,
+        armour=armour + knight_karui_ar_bonus,
+        evade_chance_pct=_combat_ev_pct,
+        deflect_chance_pct=_combat_defl_pct,
+        fire_res_pct=_combat_fire_res,
+        cold_res_pct=_combat_cold_res,
+        light_res_pct=_combat_light_res,
+        chaos_res_pct=net_chaos,
+        phys_taken_as_fire_pct=ptaf_pct_val,
+        armour_applies_to_ele_pct=ar_ele_eff_total,
+        flat_phys_dr_pct=pdr_pct_val,
+        deflect_effect_pct=deflect_eff_pct,
+        chaos_inoculation=("Chaos Inoculation" in active_keystones),
+    )
+    _block_ehp_m = 1.0 / max(0.10, 1.0 - block_chance_pct / 100.0)
+    _crusade_dr_m = (1.0 / 0.85) if (knight_has_crusade and knight_crusade_mode == "surrounded_dmg") else 1.0
+    combat_ehp_est = _combat_ehp_base * _block_ehp_m * _crusade_dr_m
+
+    # Esteemed Mentor (`52006`, `Summon_Squire.txt`): 0-Spirit reviving companion.
+    # Conservative model: auto-casts Warcries/Marks to free player buttons + modest 3% base companion DPS
+    # scaled by `inc_companion_dmg` (small node `15395`: +15% -> 3.45%). Explicitly documented, NOT inflated.
+    squire_dps_frac = (0.03 * (1.0 + asc_small.get("inc_companion_dmg", 0.0) / 100.0)) if knight_has_squire else 0.0
+    squire_conservative_dps = round(float(exp_res["steady_state_dps"]) * squire_dps_frac)
+    eff_wm_ruin_out = bool(use_ws1_ruin or eff_wm_ruin_active_set)
+
     # Diagnostic combat stress (NEVER alters original static MAA_SURVIVABILITY_FLOORS; strictly diagnostic!)
     if has_blood_magic:
         obs_min_life_pct = min(float(rs["min_pct_exact"]), float(rs_std["min_pct_exact"]))
@@ -9390,7 +10086,7 @@ def simulate_v3_build_tier(
             inc_seq = ((t_anchor, taken_3k), (t_anchor + dt_s, taken_3k))
             if has_blood_magic:
                 rp_sim = run_wc_resource_sim(
-                    trough_prof_use,
+                    _life_leech_prof(trough_prof_use),
                     max_life,
                     reg_s_ws1,
                     reg_s_ws2,
@@ -9408,7 +10104,7 @@ def simulate_v3_build_tier(
                 )
             else:
                 rp_sim = run_wc_resource_sim(
-                    trough_prof_use,
+                    _life_leech_prof(trough_prof_use),
                     max_life,
                     l_regen_s,
                     l_regen_s,
@@ -9639,6 +10335,7 @@ def simulate_v3_build_tier(
     ele_cyc_source = "bereks_grip" if clr_has_bereks else ("blade_conduit_lv9" if bp.use_blade_conduit else "none")
     rf2_hg_diag_out = dict(exp_res.get("_rf2_hg_diag", {}))
     mc_exp = dict(exp_res.get("_manual_counts", {}))
+    icry_max_emp_charges_out = int(exp_res.get("_max_emp_charges", 2))
     tot_t_mc = max(0.01, float(mc_exp.get("tot_t", 1.0)))
     boss_setup_detail: list[dict[str, object]] = []
     for _sk_nm, _cnt_k, _role in (
@@ -9717,8 +10414,29 @@ def simulate_v3_build_tier(
         for _k in [k for k in list(_d.keys()) if k.startswith("_")]:
             del _d[_k]
 
-    dyn_asc_choices = dict(bp.asc_choices)
-    if bp.asc_id == "Duelist1":
+    dyn_asc_choices = {} if bp.asc_id == "Duelist2" else dict(bp.asc_choices)
+    if bp.asc_id == "Duelist2":
+        asc_alloc_set = {str(n) for n in bp.asc_nodes}
+        if "36189" in asc_alloc_set:
+            dyn_asc_choices["Bannerlord (36189)"] = f"{knight_standard.capitalize()} Standard"
+        if "7040" in asc_alloc_set:
+            dyn_asc_choices["Glorious Entrance (7040)"] = "Liberator's Chariot (mobile Glory Banner)"
+        if "52121" in asc_alloc_set:
+            dyn_asc_choices["Lead the Crusade (52121)"] = (
+                "15% more Damage while Surrounded (996)"
+                if knight_crusade_mode == "surrounded_dmg"
+                else "15% more Damage vs single Rare/Unique (48839)"
+            ) + "; 3 Glory every 2s"
+        if "52006" in asc_alloc_set:
+            sq_lbl = ", ".join(sorted(squire_skills_set)) if squire_skills_set else "none socketed"
+            dyn_asc_choices["Esteemed Mentor (52006)"] = f"Summon Squire (socketed: {sq_lbl})"
+        if "60095" in asc_alloc_set:
+            dyn_asc_choices["Righteous Bastion (60095)"] = "Gain Guard for 4s equal to 25% of Damage Blocked"
+        if "39210" in asc_alloc_set:
+            dyn_asc_choices["Honourbound (39210)"] = "Honourbound Blade / Valour (strips Rage per Darkness.txt:108-111)"
+        if "14460" in asc_alloc_set:
+            dyn_asc_choices["Oathsworn (14460)"] = "Oathsworn"
+    elif bp.asc_id == "Duelist1":
         asc_alloc_set = {str(n) for n in bp.asc_nodes}
         # Derive Manifold Master (50042) strictly from Weapon Mastery nodes actually in `bp.asc_nodes` (zero phantom 32805!).
         wm_labels = {
@@ -9754,6 +10472,10 @@ def simulate_v3_build_tier(
             if bp.defensive_style == "restraint":
                 dyn_asc_choices["Defensive Styles (57008)"] = (
                     "Restraint (60964) — Prevent 0.5% Hit Life Loss per Rage (up to 50%) over 4s, 30% less Rage effects"
+                )
+            elif bp.defensive_style == "abundance":
+                dyn_asc_choices["Defensive Styles (57008)"] = (
+                    "Abundance (14514) — Life Leech can Overflow up to 1.5x max Life, 80% less while on Full Life"
                 )
             else:
                 dyn_asc_choices["Defensive Styles (57008)"] = (
@@ -9828,6 +10550,11 @@ def simulate_v3_build_tier(
         "anoint_name": eff_anoint_name,
         "archetype": bp.archetype,
         "weapon_mode": bp.weapon_mode,
+        "giants_blood": bool(eff_giants_blood),
+        "use_laviangas": bool(bp.use_laviangas),
+        "knight_standard": knight_standard,
+        "knight_crusade_mode": knight_crusade_mode,
+        "squire_skills": list(bp.squire_skills),
         "armor_mode": bp.armor_mode,
         "karui_lesson": bp.karui_lesson,
         "chase_use_atalui": bool(bp.chase_use_atalui),
@@ -9865,6 +10592,12 @@ def simulate_v3_build_tier(
         "boss_lockdown": bp.boss_lockdown,
         "flashy_effects": dyn_flashy,
         "flashy_score": bp.flashy_score,
+        "flashiness": {
+            "has_herald": bool(has_active_herald),
+            "herald_count": sum(1 for g_sp in active_spirit_gems if g_sp.startswith("Herald of ")),
+            "is_flashy": bool(has_active_herald or knight_has_chariot or knight_has_bannerlord or eff_giants_blood),
+            "soft_preference_only": True,
+        },
         "attributes": {
             "str": tot_str,
             "dex": tot_dex,
@@ -10040,6 +10773,63 @@ def simulate_v3_build_tier(
             "clear_walk_ms_pct": round(clear_walk_ms, 1),
             "clear_cyclone_ms_pct": round(clear_cyc_ms, 1),
         },
+        "combat_defenses": {
+            "combat_ehp_est": round(combat_ehp_est, 2),
+            "guard_pool": round(guard_pool, 1),
+            "karui_mana_flask_guard": round(karui_mana_flask_guard, 1),
+            "kalguuran_guard": round(kalguuran_guard, 1),
+            "righteous_bastion_guard": round(righteous_bastion_guard, 1),
+            "abundance_overflow_life": round(abundance_overflow_life, 1),
+            "abundance_max_overflow_cap": round(abundance_max_overflow_cap, 1),
+            "bait_and_switch_active": bool(eff_bait_and_switch),
+            "bait_and_switch_deflect_uptime_pct": bs_deflect_uptime_pct,
+            "bait_and_switch_frenzy_per_s": bs_frenzy_per_s,
+            "block_chance_pct": round(block_chance_pct, 1),
+            "dread_banner_active": bool(use_dread_banner),
+            "dread_banner_uptime": round(dread_banner_uptime, 3),
+            "combat_fire_res_pct": round(_combat_fire_res, 2),
+            "combat_cold_res_pct": round(_combat_cold_res, 2),
+            "combat_light_res_pct": round(_combat_light_res, 2),
+            "wind_dancer_active": bool(use_wind_dancer),
+            "wind_dancer_avg_stages": round(wd_avg_stages, 3),
+            "knight_karui_ar_bonus": round(knight_karui_ar_bonus, 1),
+            "knight_maraketh_ev_bonus": round(knight_maraketh_ev_bonus, 1),
+            "knight_vaal_recoup_pct": round(knight_vaal_recoup_pct, 1),
+        },
+        "duelist_mechanics": {
+            "icry_max_emp_charges": icry_max_emp_charges_out,
+            "ruin_extra_empowered_attacks": 1 if eff_wm_ruin_out else 0,
+            "ruin_melee_splash": bool(eff_wm_ruin_out),
+            "ruin_glory_on_kill": 1 if eff_wm_ruin_out else 0,
+            "cyc_dw_as_mult": cyc_dw_as_mult,
+            "cyc_dw_hit_mult": cyc_dw_hit_mult,
+            "squire_auto_warcry_mark": bool(squire_auto_icry or squire_auto_smark),
+            "squire_automated_skills": sorted(squire_skills_set),
+            "squire_icry_casts_48cyc": int(mc_exp.get("squire_icry_casts", 0)),
+            "squire_smark_casts_48cyc": int(mc_exp.get("squire_smark_casts", 0)),
+            "squire_conservative_dps": squire_conservative_dps,
+            "squire_note": (
+                f"Esteemed Mentor (52006) Summon Squire: 0 Spirit; socketed skills ({', '.join(sorted(squire_skills_set)) or 'none'}) "
+                f"are removed from player cast time/cost (`Summon_Squire.txt:44-69`); "
+                f"conservative {squire_dps_frac * 100.0:.2f}% player steady DPS companion estimate."
+                if knight_has_squire
+                else ""
+            ),
+        },
+        "knight_summary": (
+            {
+                "standard": knight_standard,
+                "crusade_mode": knight_crusade_mode,
+                "banner_uptime": round(knight_banner_uptime, 3),
+                "chariot_uptime": round(chariot_uptime, 3),
+                "glory_passive_s": round(knight_glory_passive_s, 2),
+                "honourbound_strips_rage": bool(knight_has_honourbound),
+                "has_squire": bool(knight_has_squire),
+                "has_bastion": bool(knight_has_bastion),
+            }
+            if is_knight
+            else None
+        ),
         "conditional_uptimes": conditional_uptimes,
         "gear_summary": gear_summary_out,
     }

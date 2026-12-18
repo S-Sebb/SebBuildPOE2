@@ -1705,7 +1705,7 @@ def _ws1_attr_shortfalls(
         amulet_anoint=res.get("anoint_node"),
         geom=geom,
         hulking_form=bp.hulking_form,
-        is_dw=(bp.weapon_mode == "crit_dw"),
+        is_dw=(bp.weapon_mode in ("crit_dw", "crit_dw_2h")),
     )
     cb_s, cb_d, cb_i = v4.v2sim.CLASS_BASE_ATTRS[bp.class_name]
     less_attr_m = math.exp(tst1.get("less_attr_log", 0.0))
@@ -2114,6 +2114,7 @@ def build_maa_whole_build_cost_ledger(
 
     verified_entries: list[dict] = []
     unknown_entries: list[dict] = []
+    unobtainable_uniques: list[str] = []
     verified_breakdown: dict[str, float] = {
         "uniques_and_variants_div": 0.0,
         "augments_div": 0.0,
@@ -2167,6 +2168,26 @@ def build_maa_whole_build_cost_ledger(
                 )
                 exact_roll_caveats.append(entry["roll_note"])
             verified_entries.append(entry)
+        elif it.rarity.upper() == "UNIQUE" and not v4.v2_mod.is_unique_obtainable(
+            it.name,
+            market_uniques={
+                k
+                for k, v in base_uniques.items()
+                if isinstance(v, dict) and v.get("price_div") is not None and int(v.get("listing_count", 0)) > 0
+            },
+        ):
+            unobtainable_uniques.append(it.name)
+            unknown_entries.append(
+                {
+                    "category": "unobtainable_unique",
+                    "slot": it.slot,
+                    "name": f"{it.name} ({it.base_name}, Unique)",
+                    "price_div": None,
+                    "price_source": "unobtainable_default",
+                    "unobtainable": True,
+                    "reason": "no market price in committed snapshot and no verified drop source",
+                }
+            )
         else:
             unknown_entries.append(
                 {
@@ -2349,12 +2370,36 @@ def build_maa_whole_build_cost_ledger(
         }
     )
 
-    # 6. Flasks & Charms (non-unique flasks/charms remain explicitly unpriced)
+    # 6. Flasks & Charms (price Lavianga's Spirits when enabled on Mana builds; non-unique flasks/charms remain unpriced)
+    _use_lav = bool(res.get("use_laviangas") or (res.get("gear_spec") or {}).get("use_laviangas", False))
+    _sustain_m = str((res.get("gear_spec") or {}).get("sustain_mode") or "")
+    _has_bp_helm = any(it.name == "Blood Price" for it in items)
+    if _use_lav and _sustain_m not in ("blood_magic", "passive_bm") and not _has_bp_helm:
+        _lav_bu = base_uniques.get("Lavianga's Spirits")
+        if _lav_bu is not None:
+            _p_lav = round(float(_lav_bu["price_div"]), 4)
+            verified_breakdown["uniques_and_variants_div"] += _p_lav
+            verified_entries.append(
+                {
+                    "category": "gear_base_unique",
+                    "slot": "Flask2",
+                    "name": "Lavianga's Spirits",
+                    "price_div": _p_lav,
+                    "listing_count": int(_lav_bu.get("listing_count", 0)),
+                    "price_source": "verified_snapshot_base_unique",
+                }
+            )
     flask_desc = (
         "1x Life Flask + 4x Magic Utility Flasks (Mageblood) + 3x Charms"
         if any(it.name == "Mageblood" for it in items)
         else (
-            "1x Life Flask + 1x Mana Flask + 3x Charms" if t == "early" else "1x Life Flask + 3x Charms (Blood Magic)"
+            "1x Life Flask + Lavianga's Spirits (priced above) + 3x Charms"
+            if (_use_lav and _sustain_m not in ("blood_magic", "passive_bm") and not _has_bp_helm)
+            else (
+                "1x Life Flask + 1x Mana Flask + 3x Charms"
+                if t == "early"
+                else "1x Life Flask + 3x Charms (Blood Magic)"
+            )
         )
     )
     unknown_entries.append(
@@ -2375,8 +2420,10 @@ def build_maa_whole_build_cost_ledger(
     known_cap_div = MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t)
     headroom_div = round(target_div - combined_known_div, 2) if target_div is not None else None
     lineage_forbidden_in_tier = (t in ("early", "mid")) and bool(lineage_supports_used)
-    within_known_gate = (not lineage_forbidden_in_tier) and (
-        True if known_cap_div is None else (combined_known_div <= known_cap_div + 1e-9)
+    within_known_gate = (
+        (not lineage_forbidden_in_tier)
+        and (not unobtainable_uniques)
+        and (True if known_cap_div is None else (combined_known_div <= known_cap_div + 1e-9))
     )
 
     # Explicit PROVISIONAL per-slot buyer shopping ceilings strictly for remaining unpriced slots (rare gear + flasks/charms + unpriced augments).
@@ -2384,11 +2431,16 @@ def build_maa_whole_build_cost_ledger(
     provisional_ceilings_sum_div: float | None = None
     if headroom_div is not None and headroom_div > 0.0:
         slot_weights: list[tuple[str, str, float]] = []
+        _oh2_item = next((it for it in items if it.slot == "Offhand2"), None)
+        _oh2_base = v4.v2_mod.BASES.get(_oh2_item.base_name) if _oh2_item is not None else None
+        _oh2_is_shield = _oh2_base is not None and _oh2_base.item_class == "Shields"
         for u in unknown_entries:
             if u["category"] == "gear_rare_or_unpriced":
                 w_sl = {
                     "Weapon2": 0.34,
                     "Weapon1": 0.34,
+                    "Offhand2": 0.14 if _oh2_is_shield else 0.34,
+                    "Offhand1": 0.34,
                     "Gloves1": 0.11,
                     "Boots1": 0.11,
                     "Ring1": 0.11,
@@ -2434,6 +2486,7 @@ def build_maa_whole_build_cost_ledger(
         "provisional_per_slot_shopping_ceilings_div": provisional_ceilings,
         "provisional_shopping_ceilings_total_div": provisional_ceilings_sum_div,
         "within_known_budget_gate": within_known_gate,
+        "unobtainable_uniques": unobtainable_uniques,
         "unpriced_component_count": len(unknown_entries),
         "verified_snapshot_items": verified_entries,
         "modeled_jewels": jewel_entries,
@@ -3018,7 +3071,7 @@ def optimize_maa_jewels(
     gg = agg["global"]
     ele_res_pen = 45.0  # Strictly -45% Ele Res across ALL 4 tiers (0 Expedition Boons!)
     base_st, _ = v4.parse_v3_passive_stats(
-        alloc_base, eff_nodes, anoint_node=bp.anoint_node, is_dw=(bp.weapon_mode == "crit_dw")
+        alloc_base, eff_nodes, anoint_node=bp.anoint_node, is_dw=(bp.weapon_mode in ("crit_dw", "crit_dw_2h"))
     )
     raw_ele_margin = min(
         base_st["fire_res"] + gg.get("fire_res", 0.0) - ele_res_pen - 75.0,
@@ -4380,7 +4433,101 @@ _MAA_ASC_PRESETS: dict[str, dict] = {
         "defensive_style": "bait_and_switch",
         "formative_years": "pit_fighter",
     },
+    # Rage-preserving Knight (`Duelist2`, start `39383`) presets (8 paid nodes).
+    # `Honourbound` (`39210`) / `Oathsworn` (`14460`) are strictly EXCLUDED from search presets because
+    # `data/poe2db_1.0/Darkness.txt:108-111` confirms Valour blocks/removes Rage.
+    "knight_banner_chariot_crusade_squire_kalguuran": {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_start": "39383",
+        "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Infernal Cry", "Sniper's Mark"),
+        "knight_standard": "kalguuran",
+        "knight_crusade_mode": "boss_dmg",
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 0.0,
+        "defensive_style": "none",
+        "formative_years": "none",
+    },
+    "knight_banner_chariot_crusade_squire_ezomyte": {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_start": "39383",
+        "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Infernal Cry", "Sniper's Mark"),
+        "knight_standard": "ezomyte",
+        "knight_crusade_mode": "boss_dmg",
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 0.0,
+        "defensive_style": "none",
+        "formative_years": "none",
+    },
+    "knight_banner_chariot_crusade_squire_karui": {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_start": "39383",
+        "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Infernal Cry", "Sniper's Mark"),
+        "knight_standard": "karui",
+        "knight_crusade_mode": "boss_dmg",
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 0.0,
+        "defensive_style": "none",
+        "formative_years": "none",
+    },
+    "knight_banner_chariot_crusade_squire_vaal": {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_start": "39383",
+        "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Infernal Cry", "Sniper's Mark"),
+        "knight_standard": "vaal",
+        "knight_crusade_mode": "boss_dmg",
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 0.0,
+        "defensive_style": "none",
+        "formative_years": "none",
+    },
+    "knight_banner_chariot_crusade_bastion_kalguuran": {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_start": "39383",
+        "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "19198", "60095"),
+        "squire_skills": (),
+        "knight_standard": "kalguuran",
+        "knight_crusade_mode": "boss_dmg",
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 0.0,
+        "defensive_style": "none",
+        "formative_years": "none",
+    },
 }
+
+
+def get_duelist_asc_presets() -> dict[str, dict]:
+    """Return all Rage-preserving Duelist ascendancy presets (`Master at Arms` + `Knight`)."""
+    return dict(_MAA_ASC_PRESETS)
+
 
 _MAA_SWORD_BASE_POOL: tuple[str, ...] = (
     "Greatsword",
@@ -4390,6 +4537,7 @@ _MAA_SWORD_BASE_POOL: tuple[str, ...] = (
     "Khanda",
     "Hungering Longsword",
     "Lithe Blade",
+    "Runemastered Vampiric Longsword",
 )
 
 _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
@@ -4403,6 +4551,11 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "hob_hoa_wb",
         "hob_wb_berserk_clarity1",
         "hob_hoa_wb_berserk",
+        "wb_berserk_vit2",
+        "wb_berserk_prec1",
+        "hoi_wb_berserk_prec1",
+        "hot_wb_berserk_prec1",
+        "wd_wb_berserk_prec1",
     ),
     "mid": (
         "hob_wb_berserk_prec1",
@@ -4414,6 +4567,12 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "hob_hoa_wb_berserk",
         "hob_wb_berserk_clarity1",
         "hob_wb_berserk_vit1",
+        "wb_berserk_vit2",
+        "wb_berserk_prec1",
+        "db_wb_berserk",
+        "hoi_wb_berserk_prec1",
+        "hot_wb_berserk_prec1",
+        "wd_wb_berserk_prec1",
     ),
     "late": (
         "hob_wb_berserk_prec1",
@@ -4426,6 +4585,14 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "hob_hoa_wb_berserk_prec1",
         "hob_wb_berserk_vit1",
         "hob_wb_berserk_vit2",
+        "wb_berserk_vit2",
+        "wb_berserk_prec1",
+        "db_wb_berserk",
+        "db_wb_berserk_vit2",
+        "hoi_wb_berserk_prec1",
+        "hot_wb_berserk_prec1",
+        "wd_wb_berserk_prec1",
+        "berserk_vit2",
     ),
     "chase": (
         "hob_wb_berserk_prec1",
@@ -4438,6 +4605,14 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "hob_hoa_wb_berserk_prec1",
         "hob_wb_berserk_vit1",
         "hob_wb_berserk_vit2",
+        "wb_berserk_vit2",
+        "wb_berserk_prec1",
+        "db_wb_berserk",
+        "db_wb_berserk_vit2",
+        "hoi_wb_berserk_prec1",
+        "hot_wb_berserk_prec1",
+        "wd_wb_berserk_prec1",
+        "berserk_vit2",
     ),
 }
 
@@ -4453,6 +4628,11 @@ class MaaArchCandidate:
     karui_lesson: str = "kaom"
     spirit_preset: str = "hob_wb_berserk_prec1"
     socket_plan: tuple[str, ...] = ("11753", "42961")
+    use_smark: bool = False
+    use_bloodied_blade: bool = False
+    use_sand_scour: bool = False
+    use_sandblast: bool | None = None
+    use_laviangas: bool | None = None
 
 
 def _discover_socket_plans(
@@ -4586,40 +4766,62 @@ def _build_blueprint_for_arch(tier: str, cand: MaaArchCandidate) -> v4.V3Bluepri
         )
         icry_init = ("Cooldown Recovery II", "Tireless", "Raging Cry")
 
-    # `bp.heralds` MUST contain ONLY Herald gems (War Banner & Berserk are added by `engine.py` via `spirit_preset`!).
-    heralds_map = {
-        "hob_wb_berserk_prec1": ("Herald of Blood",),
-        "hob_hoa_wb": ("Herald of Blood", "Herald of Ash"),
-        "hob_hoa_wb_berserk": ("Herald of Blood", "Herald of Ash"),
-        "hob_hoa_wb_berserk_prec1": ("Herald of Blood", "Herald of Ash"),
-        "hob_wb_clarity1": ("Herald of Blood",),
-        "hob_wb_berserk_clarity1": ("Herald of Blood",),
-        "hob_wb_vit1": ("Herald of Blood",),
-        "hob_wb_berserk_vit1": ("Herald of Blood",),
-        "hob_wb_berserk_vit2": ("Herald of Blood",),
-        "hob_berserk_prec1": ("Herald of Blood",),
-        "hob_berserk_vit2": ("Herald of Blood",),
-        "hob_vit2": ("Herald of Blood",),
-        "hob_clarity1_vit1": ("Herald of Blood",),
-    }
+    # `bp.heralds` MUST contain ONLY Herald gems (War Banner, Dread Banner, Wind Dancer & Berserk are added by `engine.py`!).
+    _sp_toks = set(cand.spirit_preset.strip().lower().split("_"))
+    _heralds_list: list[str] = []
+    if "hob" in _sp_toks:
+        _heralds_list.append("Herald of Blood")
+    if "hoa" in _sp_toks:
+        _heralds_list.append("Herald of Ash")
+    if "hoi" in _sp_toks:
+        _heralds_list.append("Herald of Ice")
+    if "hot" in _sp_toks:
+        _heralds_list.append("Herald of Thunder")
+    eff_heralds = tuple(_heralds_list)
+    eff_use_laviangas = (
+        bool(cand.use_laviangas)
+        if cand.use_laviangas is not None
+        else ((not has_bm) and bool(cand.gear_spec.use_laviangas or t in ("mid", "late", "chase")))
+    )
+    _om = (cand.gear_spec.offhand_mode or "none").strip().lower()
+    eff_gb = bool(cand.gear_spec.giants_blood)
+    eff_wmode = "crit_dw_2h" if (eff_gb and _om in ("same_2h", "rare_2h", "agnar", "sable_edge", "oro")) else "crit_2h"
+    eff_use_sb = (
+        bool(cand.use_sandblast)
+        if cand.use_sandblast is not None
+        else (cand.spirit_preset in ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2"))
+    )
+    _arch_asc_nodes = list(ap["nodes"])
+    _arch_asc_id, _arch_asc_name, _, _arch_asc_start = v4.resolve_duelist_asc_meta(_arch_asc_nodes, ap)
     return dataclasses.replace(
         base_bp,
+        asc_id=_arch_asc_id,
+        asc_name=_arch_asc_name,
+        asc_start=_arch_asc_start,
+        extra_passive_pts=v4.compute_asc_extra_passive_pts(_arch_asc_nodes, _arch_asc_id),
+        weapon_mode=eff_wmode,
+        giants_blood=eff_gb,
         armor_mode=armor_mode,
-        asc_nodes=list(ap["nodes"]),
-        use_bloodied_blade=False,
-        use_sand_scour=False,
-        use_smark=False,
-        use_sandblast=(cand.spirit_preset in ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2")),
+        asc_nodes=_arch_asc_nodes,
+        use_bloodied_blade=bool(cand.use_bloodied_blade),
+        use_sand_scour=bool(cand.use_sand_scour),
+        use_smark=bool(cand.use_smark),
+        use_sandblast=eff_use_sb,
         use_icry=True,
+        use_laviangas=eff_use_laviangas,
         lucky_phys=bool(ap["lucky_phys"]),
         use_malice_impale=bool(ap["use_malice_impale"]),
         vaal_fire_leech=bool(ap["vaal_fire_leech"]),
         karui_phys_pct=float(ap["karui_phys_pct"]),
         asc_flat_life=float(ap["asc_flat_life"]),
+        weapon_attr_red_pct=float(ap.get("weapon_attr_red_pct", 20.0)),
         defensive_style=str(ap["defensive_style"]),
         formative_years=str(ap["formative_years"]),
+        knight_standard=str(ap.get("knight_standard", "none")),
+        knight_crusade_mode=str(ap.get("knight_crusade_mode", "boss_dmg")),
+        squire_skills=tuple(ap.get("squire_skills") or ()),
         spirit_preset=cand.spirit_preset,
-        heralds=heralds_map.get(cand.spirit_preset, ("Herald of Blood",)),
+        heralds=eff_heralds,
         wc_supports=wc_init,
         sb_supports=sb_init,
         bb_supports=bb_init,
@@ -5892,6 +6094,9 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
             and gspec.sustain_mode in ("blood_magic", "passive_bm")
         ):
             sp_pre = "hob_berserk_vit2"
+        # Enable Lavianga's Spirits on Mana candidates in Mid/Late/Chase (1.7 Div fits tier subtotal cap)
+        if gspec.sustain_mode == "mana" and t in ("mid", "late", "chase") and not gspec.use_laviangas:
+            gspec = dataclasses.replace(gspec, use_laviangas=True)
         cands.append(
             MaaArchCandidate(
                 arch_id=arch_id,
@@ -5913,6 +6118,185 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     asc_preset="conviction_pinpoint_karui_bs",
                     karui_lesson="kaom",
                     spirit_preset=sp_pre,
+                    socket_plan=default_sockets,
+                )
+            )
+    # Open-ascendancy & Giant's Blood (`32349`) Dual 2H Sword / 2H+Shield / Unique 2H / Knight candidates
+    if t in ("late", "chase"):
+        _gb_belt = "mageblood_crit_res" if t == "chase" else "rare_heavy"
+        _gb_sustain = "passive_bm"
+        _gb_sp = "wb_berserk_vit2"
+        _gb_entries: list[tuple[str, str, v4s.MaaGearSpec, str, str]] = [
+            (
+                f"{t}_gb_dw2h_greatsword",
+                "gb_dw2h_gs",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode=_gb_belt,
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                    giants_blood=True,
+                    offhand_mode="same_2h",
+                ),
+                "malice_pinpoint_karui_bs",
+                _gb_sp,
+            ),
+            (
+                f"{t}_gb_dw2h_flamberge_vaal",
+                "gb_dw2h_flam_vaal",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode=_gb_belt,
+                    sword_base="Flamberge",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                    giants_blood=True,
+                    offhand_mode="same_2h",
+                ),
+                "malice_pinpoint_vaal_bs",
+                _gb_sp,
+            ),
+            (
+                f"{t}_gb_dw2h_sable_edge",
+                "gb_dw2h_sable",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode=_gb_belt,
+                    sword_base="Sable Edge",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                    giants_blood=True,
+                    offhand_mode="rare_2h",
+                ),
+                "malice_pinpoint_karui_bs",
+                _gb_sp,
+            ),
+            (
+                f"{t}_gb_dw2h_agnar_mana_lav",
+                "gb_dw2h_agnar",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode=_gb_belt,
+                    sword_base="Agnar",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="mana",
+                    use_laviangas=True,
+                    giants_blood=True,
+                    offhand_mode="same_2h",
+                ),
+                "malice_pinpoint_karui_bs",
+                "hoi_wb_berserk_prec1",
+            ),
+            (
+                f"{t}_gb_dw2h_oro_vaal",
+                "gb_dw2h_oro",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode=_gb_belt,
+                    sword_base="Oro's Sacrifice",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="mana",
+                    use_laviangas=True,
+                    giants_blood=True,
+                    offhand_mode="same_2h",
+                ),
+                "malice_pinpoint_vaal_bs",
+                "wb_berserk_prec1",
+            ),
+            (
+                f"{t}_gb_2h_shield_redblade_knight",
+                "gb_2h_redblade_knight",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode=_gb_belt,
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                    giants_blood=True,
+                    offhand_mode="redblade_banner",
+                ),
+                "knight_banner_chariot_crusade_bastion_kalguuran",
+                "db_wb_berserk",
+            ),
+            (
+                f"{t}_knight_2h_greatsword_kalguuran",
+                "knight_2h_kalguuran",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode=_gb_belt,
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                ),
+                "knight_banner_chariot_crusade_squire_kalguuran",
+                _gb_sp,
+            ),
+            (
+                f"{t}_knight_2h_greatsword_ezomyte",
+                "knight_2h_ezomyte",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode=_gb_belt,
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                ),
+                "knight_banner_chariot_crusade_squire_ezomyte",
+                _gb_sp,
+            ),
+            (
+                f"{t}_knight_gb_dw2h_greatsword_ezomyte",
+                "knight_gb_dw2h_ezomyte",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode=_gb_belt,
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                    giants_blood=True,
+                    offhand_mode="same_2h",
+                ),
+                "knight_banner_chariot_crusade_squire_ezomyte",
+                _gb_sp,
+            ),
+        ]
+        for _aid, _fam, _gs, _ap, _sp in _gb_entries:
+            cands.append(
+                MaaArchCandidate(
+                    arch_id=_aid,
+                    family_key=_fam,
+                    gear_spec=_gs,
+                    asc_preset=_ap,
+                    karui_lesson="kaom",
+                    spirit_preset=_sp,
                     socket_plan=default_sockets,
                 )
             )
@@ -9242,6 +9626,13 @@ def _tier_cache_path(cache_dir: Path, tier: str, fingerprint: str) -> Path:
 _TIER_ITEMS_CACHE: dict[tuple, tuple] = {}
 
 
+def resolve_replay_heralds(payload: Mapping[str, object]) -> tuple[str, ...]:
+    """Normalize `heralds` using the exact replay default (`('Herald of Blood',)` when absent/`None`; preserves `[]`)."""
+    if "heralds" in payload and payload["heralds"] is not None:
+        return tuple(str(h) for h in payload["heralds"])
+    return ("Herald of Blood",)
+
+
 def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_states: int = 160):
     from sebbuild_poe2.maa_sword import builder as B
 
@@ -9274,20 +9665,50 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_s
         "armour_bp_passive" if sustain_m == "passive_bm" else ("armour_mana" if sustain_m == "mana" else "armour_bp")
     )
     asc_n = list(payload.get("asc_nodes") or _MAA_ASC_FULL_12)
+    _rep_asc_id, _rep_asc_name, _, _rep_asc_start = v4.resolve_duelist_asc_meta(asc_n, payload)
+    _is_knight_rep = _rep_asc_id == "Duelist2"
+    _rep_gb = bool(payload.get("giants_blood", gs_d.get("giants_blood", False)))
+    _rep_om = str(gs_d.get("offhand_mode") or "none").strip().lower()
+    _rep_wmode = str(
+        payload.get("weapon_mode")
+        or (
+            "crit_dw_2h" if (_rep_gb and _rep_om in ("same_2h", "rare_2h", "agnar", "sable_edge", "oro")) else "crit_2h"
+        )
+    )
+    _rep_lav = bool(payload.get("use_laviangas", gs_d.get("use_laviangas", False)))
+    _rep_heralds = resolve_replay_heralds(payload)
+    _rep_ap_key = str(payload.get("asc_preset") or "")
+    if "squire_skills" in payload and payload["squire_skills"] is not None:
+        _rep_squire_skills = tuple(str(s) for s in payload["squire_skills"])
+    elif _rep_ap_key in _MAA_ASC_PRESETS:
+        _rep_squire_skills = tuple(_MAA_ASC_PRESETS[_rep_ap_key].get("squire_skills") or ())
+    else:
+        _rep_squire_skills = ()
     sp_pre = str(payload.get("spirit_preset") or "")
     bp_rep = dataclasses.replace(
         bp0,
+        asc_id=_rep_asc_id,
+        asc_name=_rep_asc_name,
+        asc_start=_rep_asc_start,
+        extra_passive_pts=v4.compute_asc_extra_passive_pts(asc_n, _rep_asc_id),
+        weapon_mode=_rep_wmode,
+        giants_blood=_rep_gb,
         armor_mode=amode,
         asc_nodes=asc_n,
-        lucky_phys=("13437" in asc_n),
-        use_malice_impale=("8478" in asc_n),
-        vaal_fire_leech=("1718" in asc_n),
-        karui_phys_pct=(15.0 if "49874" in asc_n else 0.0),
-        asc_flat_life=(200.0 if "49874" in asc_n else 0.0),
-        defensive_style=str(payload.get("defensive_style") or "bait_and_switch"),
-        formative_years=str(payload.get("formative_years") or "pit_fighter"),
+        lucky_phys=("13437" in asc_n) and (not _is_knight_rep),
+        use_malice_impale=("8478" in asc_n) and (not _is_knight_rep),
+        vaal_fire_leech=("1718" in asc_n) and (not _is_knight_rep),
+        karui_phys_pct=(15.0 if ("49874" in asc_n and not _is_knight_rep) else 0.0),
+        asc_flat_life=(200.0 if ("49874" in asc_n and not _is_knight_rep) else 0.0),
+        weapon_attr_red_pct=(0.0 if _is_knight_rep else 20.0),
+        defensive_style=str(payload.get("defensive_style") or ("none" if _is_knight_rep else "bait_and_switch")),
+        formative_years=str(payload.get("formative_years") or ("none" if _is_knight_rep else "pit_fighter")),
+        knight_standard=str(payload.get("knight_standard") or "none"),
+        knight_crusade_mode=str(payload.get("knight_crusade_mode") or "boss_dmg"),
+        squire_skills=_rep_squire_skills,
         spirit_preset=sp_pre or None,
-        heralds=tuple(payload.get("heralds") or ("Herald of Blood",)),
+        heralds=_rep_heralds,
+        use_laviangas=_rep_lav,
         use_her_decl=False,
         use_icry=bool(rot_f.get("use_icry", True)),
         use_blade_conduit=bool(rot_f.get("use_blade_conduit", False)),
@@ -9451,8 +9872,6 @@ def refine_tier_simple_playstyle_and_aoe(
     alloc0 = sorted({str(n) for n in seed_res["alloc_nodes"]}, key=int)
     ws1_0 = sorted({str(n) for n in seed_res["weapon_set_1_nodes"]}, key=int)
     ws2_0 = sorted({str(n) for n in seed_res["weapon_set_2_nodes"]}, key=int)
-    asc_n = list(seed_res.get("asc_nodes") or _MAA_ASC_FULL_12)
-    ss0 = seed_res.get("searched_supports") or {}
 
     # Unified whole-build budget constraint (no rigid per-slot jewel sub-cap; uses single stage ceiling).
     known_subtotal_cap = MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t)
@@ -9487,38 +9906,15 @@ def refine_tier_simple_playstyle_and_aoe(
         screen_disc = tuple(disc0)
 
     bp0 = next(b for b in v4.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
-    sustain_m = gs0.sustain_mode
-    amode = (
-        "armour_bp_passive" if sustain_m == "passive_bm" else ("armour_mana" if sustain_m == "mana" else "armour_bp")
-    )
     bp_seed = dataclasses.replace(
-        bp0,
-        armor_mode=amode,
-        asc_nodes=asc_n,
-        lucky_phys=("13437" in asc_n),
-        use_malice_impale=("8478" in asc_n),
-        vaal_fire_leech=("1718" in asc_n),
-        karui_phys_pct=(15.0 if "49874" in asc_n else 0.0),
-        asc_flat_life=(200.0 if "49874" in asc_n else 0.0),
-        defensive_style=str(seed_res.get("defensive_style") or "bait_and_switch"),
-        formative_years=str(seed_res.get("formative_years") or "pit_fighter"),
-        spirit_preset=str(seed_res.get("spirit_preset") or "hob_wb_berserk_prec1"),
-        heralds=("Herald of Blood",),
-        use_her_decl=False,
-        v7_maa_supports=(t in ("late", "chase")),
-        boss_all_ws2=True,
+        B._build_endgame_blueprint_from_raw(
+            seed_res,
+            maa_v6=bp0,
+            is_v7=(t in ("late", "chase")),
+            eff_karui=str(seed_res.get("karui_lesson") or "kaom"),
+            chase_atalui_flag=bool(seed_res.get("chase_use_atalui", False)),
+        ),
         clear_cyclone_ws1=True,
-        cc2_dist_m=1.25,
-        chase_use_atalui=bool(seed_res.get("chase_use_atalui", False)),
-        karui_lesson=str(seed_res.get("karui_lesson") or "kaom"),
-        wc_supports=tuple(ss0["Worldcutter"]) if ss0.get("Worldcutter") else None,
-        sb_supports=tuple(ss0["Sandblast"]) if ss0.get("Sandblast") else None,
-        bb_supports=tuple(ss0["Bloodied Blade"]) if ss0.get("Bloodied Blade") else None,
-        ss_supports=tuple(ss0["Sand Scour"]) if ss0.get("Sand Scour") else None,
-        wb_supports=tuple(ss0["War Banner"]) if ss0.get("War Banner") else None,
-        cyc_supports=tuple(ss0.get("Cyclone") or seed_res.get("cyc_supports") or ()) or None,
-        icry_supports=tuple(ss0.get("Infernal Cry") or seed_res.get("icry_supports") or ()) or None,
-        rd_supports=tuple(seed_res.get("rd_supports") or ()) or None,
         gear_profile=str(seed_res.get("arch_id") or ""),
     )
 

@@ -1,2421 +1,659 @@
-Two Hand Swords - PoE2DB, Path of Exile Wiki us
-Update cookie preferences
-PoE2
-DB
-Item
-Item
-Gem
-Skill Gems
-Support Gems
-Spirit Gems
-Lineage Supports
-Modifiers
-Modifiers
-Keywords
-Desecrated Modifiers
-Crafting
-Quest
-Quest
-Ascendancy Classes
-Passive Skill Tree
-Act
-Waystones
-Patreon
-PoE
-DB
-TW 繁體中文
-CN 简体中文
-US English
-KR 한국어
-RU Русский
-JP Japanese
-FR Français
-DE Deutsch
-TH ภาษาไทย
-PO Português
-ES Spanish
-TR Turkish
-Two Hand Swords Unique /3
-Two Hand Swords Item /36
-Modifiers Calc
-Vaal Orb Corrupted Enchantment /12
-Skill Gems Gemcutting /7
-Two Hand Sword /54
-Melee Skills /5
-Two Hand Swords Unique /3
-Two Hand Swords
-Agnar
-Vampiric Longsword
-Two Hand Swords
-Requires:
-Level 65
-,
-14 Str
-,
-11 Dex
-Grants Skill: Level 15
-Fangs of Agnar
-Leeches
-(8
-—
-12)
-% of
-Physical
-Damage as Life
-Hits
-with this
-Weapon
-have
-(2
-—
-4)
-to
-(5
-—
-7)
-Added
-Cold
-Damage per Player Level
-+5
-% to
-Critical Hit
-Chance
-+(10
-—
-20)
-% to
-Critical Damage Bonus
-Hits
-with this Weapon Penetrate
-50
-% Cold Resistance against Frozen Enemies
-(50
-—
-100)
-% increased
-Immobilisation
-Buildup
-Life Leech
-recovers based on your
-Cold
-damage as well as
-Physical
-damage
-Hiltless
-Arced Blade
-Two Hand Swords
-Requires:
-Level 27
-,
-33 Str
-,
-24 Dex
-You are
-Blood-Soaked
-Attacks
-that consume
-Blood-Soaked
-deal
-3
-to
-6
-Added
-Physical
-Damage per 10
-Blood Loss
-on you
-Take
-Physical
-Damage equal to
-8
-% of your maximum Life when you use an
-Attack
-Physical
-damage taken this way causes
-Blood Loss
-99% increased Physical Damage
-12% increased Attack Speed
-Oro's Sacrifice
-Twilight Longsword
-Two Hand Swords
-Requires:
-Level 54
-,
-62 Str
-,
-44 Dex
-Grants Skill: Level 13
-Infernal Step
-Bejewelled
-No
-Physical
-Damage
-Adds
-(234
-—
-268)
-to
-(332
-—
-410)
-Fire
-Damage
-Hits
-with this
-Weapon
-always
-Ignite
-targets that are on Full Life
-Gain
-12
-% of Damage as
-Extra
-Fire
-Damage per
-Sacrificial Flame
-Gain 1
-Frenzy Charge
-every
-1
-second while at maximum
-Sacrificial Flame
-unique oros sacrifice frenzy art variation [1]
-21% increased Attack Speed
-Two Hand Swords Item /36
-Swords
-Swords are
-Melee
-weapons that can be
-One-Handed
-or
-Two-Handed
-. Swords require
-Strength
-and
-Dexterity
-to equip. Wielding a
-One-Handed
-Sword in your Off Hand grants
-Parry
-.
-Many Sword
-Attacks
-can be strung together into flowing combos.
-Energy Blade
-Critical Hit
-Chance:
-7%
-Attacks per Second:
-1.6
-Weapon Range:
-1.6
-Corroded Longsword
-Physical
-Damage:
-9-14
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.3
-Weapon Range:
-1.6
-Bastard Sword
-Physical
-Damage:
-12-22
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 5
-,
-9 Str
-,
-8 Dex
-Vampiric Longsword
-Physical
-Damage:
-15-25
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 9
-,
-14 Str
-,
-11 Dex
-Leeches
-(8
-—
-12)
-% of
-Physical
-Damage as Life
-Rippled Longsword
-Physical
-Damage:
-18-38
-Critical Hit
-Chance:
-8%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 16
-,
-21 Str
-,
-16 Dex
-Hits
-have
-(10
-—
-15)
-% chance to refresh
-Bleeding
-Duration
-Ritual Sword
-Physical
-Damage:
-26-49
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.2
-Weapon Range:
-1.6
-Requires:
-Level 23
-,
-29 Str
-,
-21 Dex
-Breaks
-(10
-—
-15)
-Armour
-on
-Hit
-Arced Blade
-Physical
-Damage:
-30-55
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.3
-Weapon Range:
-1.6
-Requires:
-Level 27
-,
-33 Str
-,
-24 Dex
-Flourished Longsword
-Physical
-Damage:
-45-60
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.2
-Weapon Range:
-1.6
-Requires:
-Level 33
-,
-39 Str
-,
-29 Dex
-local grants skill parry two handed sword [1]
-Saw Blade
-Physical
-Damage:
-49-73
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.15
-Weapon Range:
-1.6
-Requires:
-Level 37
-,
-44 Str
-,
-32 Dex
-Skills used while
-Readied
-have
-(20
-—
-25)
-% increased Area of Effect
-Arming Longsword
-Physical
-Damage:
-46-96
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.2
-Weapon Range:
-1.6
-Requires:
-Level 45
-,
-52 Str
-,
-37 Dex
-Chieftain Sword
-Physical
-Damage:
-39-72
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 47
-,
-54 Str
-,
-39 Dex
-Buried Blades
-are
-Ancestrally Boosted
-Claymore
-Physical
-Damage:
-67-91
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.2
-Weapon Range:
-1.6
-Requires:
-Level 51
-,
-59 Str
-,
-42 Dex
-Culling Strike
-against
-Unique
-Enemies
-Twilight Longsword
-Physical
-Damage:
-48-101
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 54
-,
-62 Str
-,
-44 Dex
-Bejewelled
-Montante
-Physical
-Damage:
-67-100
-Critical Hit
-Chance:
-6.5%
-Attacks per Second:
-1.15
-Weapon Range:
-1.6
-Requires:
-Level 56
-,
-64 Str
-,
-46 Dex
-(15
-—
-20)
-% increased Area of Effect for
-Attacks
-Regalia Longsword
-Physical
-Damage:
-63-104
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 58
-,
-68 Str
-,
-48 Dex
-Purifies
-on
-Killing Blow
-Dread Longsword
-Physical
-Damage:
-54-112
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.2
-Weapon Range:
-1.6
-Requires:
-Level 61
-,
-75 Str
-,
-53 Dex
-Intimidate
-enemies in your
-Presence
-on kill
-Greatsword
-Physical
-Damage:
-81-190
-Critical Hit
-Chance:
-7.5%
-Attacks per Second:
-1
-Weapon Range:
-1.6
-Requires:
-Level 73
-,
-114 Str
-,
-41 Dex
-25
-% increased
-Melee
-Strike
-Range with this weapon
-Montante
-Physical
-Damage:
-67-100
-Critical Hit
-Chance:
-6.5%
-Attacks per Second:
-1.15
-Weapon Range:
-1.6
-Requires:
-Level 56
-,
-64 Str
-,
-46 Dex
-Bejewelled
-Khanda
-Physical
-Damage:
-72-133
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.2
-Weapon Range:
-1.6
-Requires:
-Level 77
-,
-100 Str
-,
-71 Dex
-Breaks
-(100
-—
-150)
-Armour
-on
-Hit
-Flamberge
-Physical
-Damage:
-57-118
-Critical Hit
-Chance:
-8%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 71
-,
-87 Str
-,
-62 Dex
-Hits
-have
-(10
-—
-15)
-% chance to refresh
-Bleeding
-Duration
-Hungering Longsword
-Physical
-Damage:
-64-107
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 67
-,
-78 Str
-,
-56 Dex
-Leeches
-(10
-—
-15)
-% of
-Physical
-Damage as Life
-Lithe Blade
-Physical
-Damage:
-64-118
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.3
-Weapon Range:
-1.6
-Requires:
-Level 72
-,
-89 Str
-,
-63 Dex
-Balanced Longsword
-Physical
-Damage:
-92-124
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.2
-Weapon Range:
-1.6
-Requires:
-Level 79
-,
-104 Str
-,
-74 Dex
-local grants skill parry two handed sword [1]
-Ancestral Sword
-Physical
-Damage:
-59-110
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 76
-,
-98 Str
-,
-70 Dex
-Buried Blades
-are
-Ancestrally Boosted
-Ornate Longsword
-Physical
-Damage:
-64-133
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 74
-,
-93 Str
-,
-66 Dex
-Bejewelled
-Holy Longsword
-Physical
-Damage:
-79-131
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 75
-,
-95 Str
-,
-67 Dex
-Purifies
-on
-Killing Blow
-Tyrant Blade
-Physical
-Damage:
-66-138
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.2
-Weapon Range:
-1.6
-Requires:
-Level 78
-,
-102 Str
-,
-73 Dex
-Intimidate
-enemies in your
-Presence
-on kill
-Covetous Blade
-Physical
-Damage:
-62-104
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 65
-,
-84 Str
-,
-59 Dex
-Leeches
-(15
-—
-20)
-% of
-Physical
-Damage as Life
-Cursed Blade
-Physical
-Damage:
-62-104
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 65
-,
-79 Str
-,
-57 Dex
-(10
-—
-20)
-% increased
-Parried Debuff
-Magnitude
-Primordial Blade
-Physical
-Damage:
-64-119
-Critical Hit
-Chance:
-7%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 90
-,
-84 Str
-,
-84 Dex
-Bejewelled
-Runeforged Bastard Sword
-Physical
-Damage:
-52-96
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.35
-Weapon Range:
-1.6
-Requires:
-Level 46
-,
-53 Str
-,
-38 Dex
-Runemastered Vampiric Longsword
-Cold Damage:
-91-152
-Critical Hit
-Chance:
-7.5%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 65
-,
-94 Str
-,
-52 Dex
-Leeches
-(8
-—
-12)
-% of
-Physical
-Damage as Life
-local weapon implicit hidden % base damage is cold [100]
-Runemastered Vampiric Longsword
-Physical
-Damage:
-45-75
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 65
-,
-94 Str
-,
-52 Dex
-Leeches
-(8
-—
-12)
-% of
-Physical
-Damage as Life
-Cold Damage
-also
-Contributes
-to
-Bleeding
-Magnitude
-Fangs of Agnar inflicts
-Bleeding
-Runemastered Vampiric Longsword
-Physical
-Damage:
-55-92
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.25
-Weapon Range:
-1.6
-Requires:
-Level 65
-,
-94 Str
-,
-52 Dex
-Leeches
-(8
-—
-12)
-% of
-Physical
-Damage as Life
-Your Sand Disks deal
-(25
-—
-35)
-% more Damage against
-Frozen
-enemies
-Runemastered Vampiric Longsword
-Physical
-Damage:
-28-47
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.45
-Weapon Range:
-1.6
-Requires:
-Level 65
-,
-94 Str
-,
-52 Dex
-Leeches
-(8
-—
-12)
-% of
-Physical
-Damage as Life
-Runeforged Arced Blade
-Physical
-Damage:
-46-86
-Critical Hit
-Chance:
-5%
-Attacks per Second:
-1.4
-Weapon Range:
-1.6
-Requires:
-Level 48
-,
-55 Str
-,
-40 Dex
-Show Crafting
-Ulaman
-Amanamu
-Kurgal
-Armour
-Gem
-Caster
-Fire
-Cold
-Lightning
-Chaos
-Physical
-Life
-Elemental
-Attack
-Minion
-Aura
-Mana
-Speed
-Critical
-Evasion
-Energy Shield
-Damage
-Resistance
-Attribute
-Ailment
-Curse
-Charm
-Import Item
-Toggle Hide
-Crafting Project
-Item Level
-:
-Reset
-P
-S
-Craft
-Minimum Modifier Level
-:
-Maximum Modifier Level
-:
-×
-Import Item
-Close
-Reset
-Import Item
-比重資訊
-非遊戲檔案資料。">
-Modifier weight
-information cannot be obtained from game files.
-Vaal Orb Corrupted Enchantment /12
-1
-1
-1
-(10
-—
-20)
-% reduced
-Attribute
-Requirements
-Item Level
-Local
-Weight
-1
-(10
-—
-20)
-% reduced
-Attribute
-Requirements
-1
-Close
-1
-1
-1
-Damage
-Physical
-Attack
-(15
-—
-25)
-% increased
-Physical
-Damage
-Item Level
-Local
-Weight
-1
-(15
-—
-25)
-% increased
-Physical
-Damage
-Damage
-Physical
-Attack
-1
-Close
-1
-1
-1
-Damage
-Elemental
-Fire
-Attack
-Adds
-(13
-—
-20)
-to
-(21
-—
-31)
-Fire
-Damage
-Item Level
-Local
-Weight
-1
-Adds
-(13
-—
-20)
-to
-(21
-—
-31)
-Fire
-Damage
-Damage
-Elemental
-Fire
-Attack
-1
-Close
-1
-1
-1
-Damage
-Elemental
-Cold
-Attack
-Adds
-(11
-—
-17)
-to
-(18
-—
-26)
-Cold
-Damage
-Item Level
-Local
-Weight
-1
-Adds
-(11
-—
-17)
-to
-(18
-—
-26)
-Cold
-Damage
-Damage
-Elemental
-Cold
-Attack
-1
-Close
-1
-1
-1
-Damage
-Elemental
-Lightning
-Attack
-Adds
-(1
-—
-3)
-to
-(41
-—
-61)
-Lightning
-Damage
-Item Level
-Local
-Weight
-1
-Adds
-(1
-—
-3)
-to
-(41
-—
-61)
-Lightning
-Damage
-Damage
-Elemental
-Lightning
-Attack
-1
-Close
-1
-1
-1
-Damage
-Chaos
-Attack
-Adds
-(10
-—
-16)
-to
-(17
-—
-25)
-Chaos
-damage
-Item Level
-Local
-Weight
-1
-Adds
-(10
-—
-16)
-to
-(17
-—
-25)
-Chaos
-damage
-Damage
-Chaos
-Attack
-1
-Close
-1
-1
-1
-Attack
-Speed
-(6
-—
-8)
-% increased
-Attack
-Speed
-Item Level
-Local
-Weight
-1
-(6
-—
-8)
-% increased
-Attack
-Speed
-Attack
-Speed
-1
-Close
-1
-1
-1
-Damage
-Attack
-Critical
-+(5
-—
-10)
-% to
-Critical Damage Bonus
-Item Level
-Local
-Weight
-1
-+(5
-—
-10)
-% to
-Critical Damage Bonus
-Damage
-Attack
-Critical
-1
-Close
-1
-1
-1
-Causes
-(20
-—
-30)
-% increased
-Stun
-Buildup
-Item Level
-Local
-Weight
-1
-Causes
-(20
-—
-30)
-% increased
-Stun
-Buildup
-1
-Close
-1
-1
-1
-Attack
-(10
-—
-20)
-% increased
-Melee
-Strike
-Range with this weapon
-Item Level
-Local
-Weight
-1
-(10
-—
-20)
-% increased
-Melee
-Strike
-Range with this weapon
-Attack
-1
-Close
-1
-1
-1
-Grants
-1
-Rage
-on
-Hit
-Item Level
-Local
-Weight
-1
-Grants
-1
-Rage
-on
-Hit
-1
-Close
-1
-1
-1
-Damage
-Elemental
-Fire
-Cold
-Lightning
-(40
-—
-50)
-% increased
-Elemental
-Damage with
-Attacks
-Item Level
-Global
-Weight
-1
-(40
-—
-50)
-% increased
-Elemental
-Damage with
-Attacks
-Damage
-Elemental
-Fire
-Cold
-Lightning
-1
-Close
-12
-1
-Total
-Skill Gems Gemcutting /7
-Sword
-Tier
-Gems
-1
-Bloodied Blade
-Sand Scour
-Engage
-Charged Slash
-3
-Haemorrhage
-Earthrend
-Intimidate
-5
-Blade Plunge
-Rending Dash
-Perforate
-7
-Skewer
-Cyclone
-Slicing Winds
-9
-Echoing Strikes
-Gladiator's Prowess
-Blade Conduit
-Bloodhound's Mark
-11
-Eviscerate
-Worldcutter
-13
-Rain of Steel
-Shock and Awe
-Sandblast
-Spirit Gems Gemcutting /3
-Sword
-Tier
-Gems
-4
-Arcane Parry
-War Banner
-Herald of Blood
-Seething Metal
-8
-Defiance Banner
-Overwhelming Presence
-Combat Frenzy
-14
-Dread Banner
-Berserk
-Two Hand Sword /54
-AoE
-Attack
-Blocking
-Buff
-Chaining
-Channelling
-Chaos
-Cold
-Companion
-Conditional
-Duration
-Fire
-Fragment
-Herald
-Lightning
-Melee
-Meta
-Minion
-Nova
-Payoff
-Persistent
-Physical
-Projectile
-Slam
-Spell
-Staged
-Storm
-Strike
-Sustained
-Sword
-Totem
-Travel
-Trigger
-Warcry
-Wind
-Bow
-Dagger & Trap
-Mace
-Spear
-Crossbow
-Quarterstaff
-Primal
-CharacterMeleeSkills
-ItemInherentSkills
-Kalguuran
-PassiveSkills
-SkillGems
-UniqueItems
-Bow
-Wind Dancer
-(4)
-Buff
-,
-Attack
-,
-Persistent
-,
-Trigger
-,
-AoE
-,
-Staged
-Herald of Ice
-(4)
-Buff
-,
-Attack
-,
-Persistent
-,
-AoE
-,
-Cold
-,
-Herald
-,
-Payoff
-Herald of Thunder
-(4)
-Buff
-,
-Attack
-,
-Persistent
-,
-AoE
-,
-Lightning
-,
-Herald
-,
-Payoff
-Herald of Plague
-(8)
-Buff
-,
-Persistent
-,
-Chaos
-,
-Herald
-Sword
-Bloodied Blade
-(1)
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Physical
-,
-Channelling
-Charged Slash
-(1)
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-Projectile
-,
-AoE
-,
-Lightning
-Engage
-(1)
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Payoff
-Sand Scour
-(1)
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Sustained
-,
-Duration
-,
-Channelling
-Earthrend
-(3)
-Attack
-,
-Sword
-,
-Trigger
-,
-Melee
-,
-AoE
-,
-Sustained
-,
-Duration
-Haemorrhage
-(3)
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Physical
-,
-Payoff
-Seething Metal
-(4)
-Attack
-,
-Buff
-,
-Sword
-,
-Persistent
-,
-Trigger
-,
-Projectile
-,
-AoE
-,
-Duration
-Herald of Blood
-(4)
-Buff
-,
-Attack
-,
-Persistent
-,
-AoE
-,
-Physical
-,
-Herald
-,
-Payoff
-Blade Plunge
-(5)
-Attack
-,
-Sword
-,
-Trigger
-,
-Melee
-,
-AoE
-,
-Sustained
-,
-Physical
-,
-Duration
-,
-Channelling
-Perforate
-(5)
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Sustained
-,
-Physical
-,
-Duration
-Rending Dash
-(5)
-Attack
-,
-Sword
-,
-Melee
-,
-AoE
-,
-Physical
-,
-Travel
-,
-Payoff
-Cyclone
-(7)
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Sustained
-,
-Duration
-,
-Channelling
-,
-Wind
-Skewer
-(7)
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-Physical
-,
-Travel
-Slicing Winds
-(7)
-Spell
-,
-Attack
-,
-Buff
-,
-Sword
-,
-AoE
-,
-Physical
-,
-Duration
-,
-Conditional
-Blade Conduit
-(9)
-Attack
-,
-Sword
-,
-AoE
-,
-Lightning
-,
-Duration
-,
-Nova
-Echoing Strikes
-(9)
-Spell
-,
-Buff
-,
-Sword
-,
-Conditional
-Gladiator's Prowess
-(9)
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Sustained
-,
-Physical
-,
-Duration
-,
-Channelling
-Eviscerate
-(11)
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Physical
-,
-Conditional
-Worldcutter
-(11)
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Duration
-,
-Channelling
-,
-Staged
-Rain of Steel
-(13)
-Attack
-,
-Sword
-,
-Trigger
-,
-Melee
-,
-Projectile
-,
-AoE
-,
-Sustained
-,
-Duration
-,
-Conditional
-Sandblast
-(13)
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Sustained
-,
-Physical
-,
-Duration
-,
-Conditional
-Shock and Awe
-(13)
-Spell
-,
-Attack
-,
-Buff
-,
-Sword
-,
-Projectile
-,
-Lightning
-,
-Duration
-,
-Conditional
-Dagger & Trap
-Jagged Edge
-(4)
-Buff
-,
-Persistent
-,
-Duration
-Herald of Plague
-(8)
-Buff
-,
-Persistent
-,
-Chaos
-,
-Herald
-Eclipse
-(13)
-Spell
-,
-Buff
-,
-Conditional
-Mace
-Shockwave Totem
-(3)
-Attack
-,
-Totem
-,
-Melee
-,
-Slam
-,
-AoE
-,
-Duration
-,
-Nova
-Herald of Ash
-(4)
-Attack
-,
-Buff
-,
-Persistent
-,
-AoE
-,
-Fire
-,
-Herald
-Ancestral Cry
-(13)
-Warcry
-,
-Attack
-,
-Buff
-,
-Trigger
-,
-Melee
-,
-Slam
-,
-Projectile
-,
-AoE
-,
-Fire
-,
-Duration
-,
-Nova
-,
-Conditional
-Spear
-Wind Dancer
-(4)
-Buff
-,
-Attack
-,
-Persistent
-,
-Trigger
-,
-AoE
-,
-Staged
-Herald of Blood
-(4)
-Buff
-,
-Attack
-,
-Persistent
-,
-AoE
-,
-Physical
-,
-Herald
-,
-Payoff
-Herald of Thunder
-(4)
-Buff
-,
-Attack
-,
-Persistent
-,
-AoE
-,
-Lightning
-,
-Herald
-,
-Payoff
-Crossbow
-Herald of Thunder
-(4)
-Buff
-,
-Attack
-,
-Persistent
-,
-AoE
-,
-Lightning
-,
-Herald
-,
-Payoff
-Quarterstaff
-Herald of Ice
-(4)
-Buff
-,
-Attack
-,
-Persistent
-,
-AoE
-,
-Cold
-,
-Herald
-,
-Payoff
-Herald of Thunder
-(4)
-Buff
-,
-Attack
-,
-Persistent
-,
-AoE
-,
-Lightning
-,
-Herald
-,
-Payoff
-Primal
-Shockwave Totem
-(3)
-Attack
-,
-Totem
-,
-Melee
-,
-Slam
-,
-AoE
-,
-Duration
-,
-Nova
-Herald of Ash
-(4)
-Attack
-,
-Buff
-,
-Persistent
-,
-AoE
-,
-Fire
-,
-Herald
-Herald of Ice
-(4)
-Buff
-,
-Attack
-,
-Persistent
-,
-AoE
-,
-Cold
-,
-Herald
-,
-Payoff
-CharacterMeleeSkills
-Parry
-(1)
-Blocking
-,
-Attack
-,
-Sword
-,
-Melee
-,
-AoE
-,
-Physical
-,
-Duration
-,
-Channelling
-Parry
-(1)
-Blocking
-,
-Attack
-,
-Sword
-,
-Melee
-,
-AoE
-,
-Physical
-,
-Duration
-,
-Channelling
-Sword Slash
-(1)
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Sustained
-,
-Duration
-Sword Slash
-(1)
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Sustained
-,
-Duration
-ItemInherentSkills
-Maligaro's Extraction
-(1)
-Attack
-,
-Projectile
-,
-AoE
-,
-Physical
-,
-Channelling
-Kalguuran
-Fragments Of The Past
-(1)
-Attack
-,
-Trigger
-,
-Projectile
-,
-AoE
-,
-Sustained
-,
-Cold
-,
-Duration
-,
-Fragment
-Fragments Of The Past
-(1)
-Attack
-,
-Trigger
-,
-Projectile
-,
-AoE
-,
-Sustained
-,
-Cold
-,
-Duration
-,
-Fragment
-Rain of Blades
-(1)
-Attack
-,
-Buff
-,
-Trigger
-,
-AoE
-,
-Duration
-Voltaic Barrier
-(1)
-Attack
-,
-Trigger
-,
-AoE
-,
-Lightning
-,
-Duration
-,
-Chaining
-PassiveSkills
-Archon of Chayula
-(1)
-Buff
-,
-Attack
-,
-Trigger
-,
-AoE
-,
-Sustained
-,
-Physical
-,
-Chaos
-,
-Duration
-,
-Conditional
-,
-Storm
-Bloodstalker
-(1)
-Spell
-,
-Attack
-,
-Trigger
-,
-Projectile
-,
-AoE
-,
-Duration
-Herald of Chayula
-(1)
-Buff
-,
-Attack
-,
-Persistent
-,
-AoE
-,
-Chaos
-,
-Herald
-,
-Payoff
-Hollow Focus
-(1)
-Attack
-,
-Buff
-,
-Persistent
-,
-AoE
-,
-Duration
-Hollow Form
-(1)
-Attack
-,
-Melee
-,
-Sustained
-,
-Channelling
-,
-Meta
-Hollow Resonance
-(1)
-Attack
-,
-Trigger
-,
-AoE
-Manifest Weapon
-(1)
-Minion
-,
-Companion
-,
-Persistent
-Temper Weapon
-(1)
-Attack
-,
-Buff
-,
-Trigger
-,
-Melee
-,
-AoE
-,
-Fire
-,
-Channelling
-Vivid Stampede
-(1)
-Attack
-,
-Trigger
-,
-AoE
-,
-Lightning
-,
-Duration
-Void Illusion
-(1)
-Attack
-,
-Buff
-,
-Persistent
-,
-Trigger
-,
-AoE
-,
-Duration
-SkillGems
-Rending Dash
-(1)
-Attack
-,
-Sword
-,
-Melee
-,
-AoE
-,
-Physical
-,
-Travel
-,
-Payoff
-UniqueItems
-Herald of Ash
-(1)
-Attack
-,
-Buff
-,
-Persistent
-,
-AoE
-,
-Fire
-,
-Herald
-Herald of Ice
-(1)
-Buff
-,
-Attack
-,
-Persistent
-,
-AoE
-,
-Cold
-,
-Herald
-,
-Payoff
-Herald of Thunder
-(1)
-Buff
-,
-Attack
-,
-Persistent
-,
-AoE
-,
-Lightning
-,
-Herald
-,
-Payoff
-Melee Skills /5
-Main Hand
-Off Hand
-Melee Skills
-Two Hand Swords
-Any
-Sword Slash
-Two Hand Swords
-Two Hand Swords
-Sword Slash
-Two Hand Swords
-One Hand Swords
-Sword Slash
-,
-Parry
-One Hand Swords
-Two Hand Swords
-Sword Slash
-Unarmed
-Two Hand Swords
-Sword Slash
-Edit
-Wikis Content is available under
-CC BY-NC-SA 3.0
-unless otherwise noted.
-Sites
-poedb.tw
-tlidb.com
-poe2db.tw
-paldb.cc
-News
-GGG Tracker
-Concurrent Players
-About Site
-Privacy
-Disclaimers
-Patreon
-Community
-/u/chuanhsing
-Copyright © 2014-2026 PoE2DB.
+Two Hand Swords - PoE2DB, Path of Exile Wiki us 
+Update cookie preferences 
+Skill Gems Gemcutting /7 
+Two Hand Swords Unique /8 
+Two Hand Swords Item /36 
+Modifiers Calc 
+Vaal Orb Corrupted Enchantment /12 
+Two Hand Sword /64 
+Melee Skills /5 
+Skill Gems Gemcutting /7 
+ | Tier | Gems 
+ | 1 | 
+Bloodied Blade 
+Sand Scour 
+Engage 
+Charged Slash 
+ | 3 | 
+Haemorrhage 
+Earthrend 
+Intimidate 
+ | 5 | 
+Blade Plunge 
+Rending Dash 
+Perforate 
+ | 7 | 
+Skewer 
+Cyclone 
+Slicing Winds 
+ | 9 | 
+Echoing Strikes 
+Gladiator's Prowess 
+Blade Conduit 
+Bloodhound's Mark 
+ | 11 | 
+Eviscerate 
+Worldcutter 
+ | 13 | 
+Rain of Steel 
+Shock and Awe 
+Sandblast 
+Spirit Gems Gemcutting /3 
+ | Tier | Gems 
+ | 4 | 
+Arcane Parry 
+War Banner 
+Herald of Blood 
+Seething Metal 
+ | 8 | 
+Defiance Banner 
+Overwhelming Presence 
+Combat Frenzy 
+ | 14 | 
+Dread Banner 
+Berserk 
+Two Hand Swords Unique /8 
+Two Hand Swords 
+Shiversting Bastard Sword 
+Two Hand Swords 
+Requires: Level 5 , 9 Str , 8 Dex 
+Grants Skill: Level 2 Arctic Cyclone 
+(60 — 90) % increased Physical Damage 
+Adds (15 — 20) to (30 — 40) Cold Damage 
+Leeches (8 — 10) % of Physical Damage as Mana 
+50 % increased Freeze Buildup 
+Cannot be Frozen 
+Agnar Vampiric Longsword 
+Two Hand Swords 
+Requires: Level 9 , 14 Str , 11 Dex 
+Grants Skill: Level 3 Fangs of Agnar 
+Leeches (8 — 12) % of Physical Damage as Life 
+Hits with this Weapon have (2 — 4) to (5 — 7) Added Cold Damage per Player Level 
++(5 — 8) % to Critical Hit Chance 
++(10 — 20) % to Critical Damage Bonus 
+Hits with this Weapon Penetrate 50 % Cold Resistance against Frozen Enemies 
+(50 — 100) % increased Immobilisation Buildup 
+Life Leech recovers based on your Cold damage as well as Physical damage 
+Hiltless Arced Blade 
+Two Hand Swords 
+Requires: Level 27 , 33 Str , 24 Dex 
+(90 — 130) % increased Physical Damage 
+(8 — 12) % increased Attack Speed 
+You are Blood-Soaked 
+Attacks that consume Blood-Soaked deal 3 to 6 Added Physical 
+Damage per 10 Blood Loss on you 
+Take Physical Damage equal to 8 % of your maximum Life when you use an Attack 
+Physical damage taken this way causes Blood Loss 
+Edge of Confluence Arced Blade 
+Two Hand Swords 
+Requires: Level 27 , 33 Str , 24 Dex 
+(80 — 120) % increased Physical Damage 
+(10 — 20) % increased Attack Speed 
+Hits from your Sand Disks inflict 1 Wind Blades 
+Hits which inflict Wind Blades on Unique targets inflict +1 Wind Blades 
+Gain Sand-Ingrained after inflicting a total of 50 Wind Blades 
+Oro's Sacrifice Twilight Longsword 
+Two Hand Swords 
+Requires: Level 54 , 62 Str , 44 Dex 
+Grants Skill: Level 13 Infernal Step 
+Bejewelled 
+No Physical Damage 
+Adds (234 — 268) to (332 — 410) Fire Damage 
+(14 — 22) % increased Attack Speed 
+Hits with this Weapon always Ignite targets that are on Full Life 
+Gain 12 % of Damage as Extra Fire Damage per Sacrificial Flame 
+Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame 
+unique oros sacrifice frenzy art variation [1] 
+Sable Edge Covetous Blade 
+Two Hand Swords 
+Requires: Level 65 , 84 Str , 59 Dex 
+Grants Skill: Level 15 Feasting Blade 
+Leeches (15 — 20) % of Physical Damage as Life 
+(250 — 350) % increased Physical Damage 
++(2 — 3) to Level of all Melee Skills 
++(20 — 30) to Strength and Dexterity 
+Bleeding you inflict deals damage 100 % faster 
+25 % increased Attack Speed while Leeching 
+Life Leech effects are not removed when Unreserved Life is Filled 
+Makoto Cursed Blade 
+Two Hand Swords 
+Requires: Level 65 , 79 Str , 57 Dex 
+Grants Skill: Level 15 Perfect Draw 
+(10 — 20) % increased Parried Debuff Magnitude 
+(300 — 350) % increased Physical Damage 
+(13 — 23) % increased Attack Speed 
+Take 100 Chaos Damage per second per Entropic Wasting while not on Low Life 
+Gain 1 Entropic Wasting every 1 seconds if you haven't Perfectly Timed a Skill Recently 
+Lose all Entropic Wasting when you Perfectly Time a Skill 
+Sword Skills Convert 73 % of Physical Damage to Chaos Damage 
+local sheath displays as if one handed [1] 
+play makoto chaos slash effects on strikes [1] 
+Echo of Kalandra Primordial Blade 
+Two Hand Swords 
+Requires: Level 90 , 84 Str , 84 Dex 
+Grants Skill: Level 20 Reflection 
+Bejewelled 
+(150 — 200) % increased Physical Damage 
+Gain 10 % of Physical Damage as Extra Fire Damage per Ruby Socketed 
+Gain 10 % of Physical Damage as Extra Lightning Damage per Emerald Socketed 
+Gain 10 % of Physical Damage as Extra Cold Damage per Sapphire Socketed 
+Gain 10 % of Physical Damage as each Damage Types per Diamond Socketed 
+(10 — 15) % increased Rarity of Items found 
+15 % increased Attack Speed 
++(5 — 10) to Level of all Sword Skill Gems 
++(10 — 15) to all Attributes 
+Can only be wielded in the Main Hand 
+local level requirement override [90] 
+Two Hand Swords Item /36 
+Swords 
+Swords are Melee weapons that can be One-Handed or Two-Handed . Swords require Strength and Dexterity to equip. Wielding a One-Handed Sword in your Off Hand grants Parry . 
+Many Sword Attacks can be strung together into flowing combos. 
+Energy Blade 
+Critical Hit Chance: 7% 
+Attacks per Second: 1.6 
+Weapon Range: 1.6 
+Corroded Longsword 
+Physical Damage: 9-14 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.3 
+Weapon Range: 1.6 
+Bastard Sword 
+Physical Damage: 12-22 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 5 , 9 Str , 8 Dex 
+Vampiric Longsword 
+Physical Damage: 15-25 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 9 , 14 Str , 11 Dex 
+Leeches (8 — 12) % of Physical Damage as Life 
+Rippled Longsword 
+Physical Damage: 18-38 
+Critical Hit Chance: 8% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 16 , 21 Str , 16 Dex 
+Hits have (10 — 15) % chance to refresh Bleeding Duration 
+Ritual Sword 
+Physical Damage: 26-49 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.2 
+Weapon Range: 1.6 
+Requires: Level 23 , 29 Str , 21 Dex 
+Breaks (10 — 15) Armour on Hit 
+Arced Blade 
+Physical Damage: 30-55 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.3 
+Weapon Range: 1.6 
+Requires: Level 27 , 33 Str , 24 Dex 
+Flourished Longsword 
+Physical Damage: 45-60 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.2 
+Weapon Range: 1.6 
+Requires: Level 33 , 39 Str , 29 Dex 
+Grants Skill: Parry 
+Saw Blade 
+Physical Damage: 49-73 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.15 
+Weapon Range: 1.6 
+Requires: Level 37 , 44 Str , 32 Dex 
+Skills used while Readied have (20 — 25) % increased Area of Effect 
+Arming Longsword 
+Physical Damage: 46-96 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.2 
+Weapon Range: 1.6 
+Requires: Level 45 , 52 Str , 37 Dex 
+Chieftain Sword 
+Physical Damage: 39-72 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 47 , 54 Str , 39 Dex 
+Buried Blades are Ancestrally Boosted 
+Claymore 
+Physical Damage: 67-91 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.2 
+Weapon Range: 1.6 
+Requires: Level 51 , 59 Str , 42 Dex 
+Culling Strike against Unique Enemies 
+Twilight Longsword 
+Physical Damage: 48-101 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 54 , 62 Str , 44 Dex 
+Bejewelled 
+Montante 
+Physical Damage: 67-100 
+Critical Hit Chance: 6.5% 
+Attacks per Second: 1.15 
+Weapon Range: 1.6 
+Requires: Level 56 , 64 Str , 46 Dex 
+(15 — 20) % increased Area of Effect for Attacks 
+Regalia Longsword 
+Physical Damage: 63-104 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 58 , 68 Str , 48 Dex 
+Purifies on Killing Blow 
+Dread Longsword 
+Physical Damage: 54-112 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.2 
+Weapon Range: 1.6 
+Requires: Level 61 , 75 Str , 53 Dex 
+Intimidate enemies in your Presence on kill 
+Greatsword 
+Physical Damage: 81-190 
+Critical Hit Chance: 7.5% 
+Attacks per Second: 1 
+Weapon Range: 1.6 
+Requires: Level 73 , 114 Str , 41 Dex 
+25 % increased Melee Strike Range with this weapon 
+Montante 
+Physical Damage: 67-100 
+Critical Hit Chance: 6.5% 
+Attacks per Second: 1.15 
+Weapon Range: 1.6 
+Requires: Level 56 , 64 Str , 46 Dex 
+Bejewelled 
+Khanda 
+Physical Damage: 72-133 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.2 
+Weapon Range: 1.6 
+Requires: Level 77 , 100 Str , 71 Dex 
+Breaks (100 — 150) Armour on Hit 
+Flamberge 
+Physical Damage: 57-118 
+Critical Hit Chance: 8% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 71 , 87 Str , 62 Dex 
+Hits have (10 — 15) % chance to refresh Bleeding Duration 
+Hungering Longsword 
+Physical Damage: 64-107 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 67 , 78 Str , 56 Dex 
+Leeches (10 — 15) % of Physical Damage as Life 
+Lithe Blade 
+Physical Damage: 64-118 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.3 
+Weapon Range: 1.6 
+Requires: Level 72 , 89 Str , 63 Dex 
+Balanced Longsword 
+Physical Damage: 92-124 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.2 
+Weapon Range: 1.6 
+Requires: Level 79 , 104 Str , 74 Dex 
+Grants Skill: Parry 
+Ancestral Sword 
+Physical Damage: 59-110 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 76 , 98 Str , 70 Dex 
+Buried Blades are Ancestrally Boosted 
+Ornate Longsword 
+Physical Damage: 64-133 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 74 , 93 Str , 66 Dex 
+Bejewelled 
+Holy Longsword 
+Physical Damage: 79-131 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 75 , 95 Str , 67 Dex 
+Purifies on Killing Blow 
+Tyrant Blade 
+Physical Damage: 66-138 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.2 
+Weapon Range: 1.6 
+Requires: Level 78 , 102 Str , 73 Dex 
+Intimidate enemies in your Presence on kill 
+Covetous Blade 
+Physical Damage: 62-104 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 65 , 84 Str , 59 Dex 
+Leeches (15 — 20) % of Physical Damage as Life 
+Cursed Blade 
+Physical Damage: 62-104 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 65 , 79 Str , 57 Dex 
+(10 — 20) % increased Parried Debuff Magnitude 
+Primordial Blade 
+Physical Damage: 64-119 
+Critical Hit Chance: 7% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 90 , 84 Str , 84 Dex 
+Bejewelled 
+Runeforged Bastard Sword 
+Physical Damage: 52-96 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.35 
+Weapon Range: 1.6 
+Requires: Level 46 , 53 Str , 38 Dex 
+Runemastered Vampiric Longsword 
+Cold Damage: 91-152 
+Critical Hit Chance: 7.5% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 65 , 94 Str , 52 Dex 
+Leeches (8 — 12) % of Physical Damage as Life 
+local weapon implicit hidden % base damage is cold [100] 
+Runemastered Vampiric Longsword 
+Physical Damage: 45-75 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 65 , 94 Str , 52 Dex 
+Leeches (8 — 12) % of Physical Damage as Life 
+Cold Damage also Contributes to Bleeding Magnitude 
+Fangs of Agnar inflicts Bleeding 
+Runemastered Vampiric Longsword 
+Physical Damage: 55-92 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.25 
+Weapon Range: 1.6 
+Requires: Level 65 , 94 Str , 52 Dex 
+Leeches (8 — 12) % of Physical Damage as Life 
+Your Sand Disks deal (25 — 35) % more Damage against Frozen enemies 
+Runemastered Vampiric Longsword 
+Physical Damage: 28-47 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.45 
+Weapon Range: 1.6 
+Requires: Level 65 , 94 Str , 52 Dex 
+Leeches (8 — 12) % of Physical Damage as Life 
+Runeforged Arced Blade 
+Physical Damage: 46-86 
+Critical Hit Chance: 5% 
+Attacks per Second: 1.4 
+Weapon Range: 1.6 
+Requires: Level 48 , 55 Str , 40 Dex 
+Show Crafting 
+Ulaman 
+Amanamu 
+Kurgal 
+Armour 
+Gem 
+Caster 
+Fire 
+Cold 
+Lightning 
+Chaos 
+Physical 
+Life 
+Elemental 
+Attack 
+Minion 
+Aura 
+Mana 
+Speed 
+Critical 
+Evasion 
+Energy Shield 
+Damage 
+Resistance 
+Attribute 
+Ailment 
+Curse 
+Charm 
+Import Item 
+Toggle Hide 
+Crafting Project 
+Item Level : 
+Reset 
+P S Craft 
+Minimum Modifier Level : 
+Maximum Modifier Level : 
+× 
+Import Item 
+Close Reset Import Item 
+Modifier weight information cannot be obtained from game files. 
+Vaal Orb Corrupted Enchantment /12 
+1 1 1 (20 — 10) % reduced Attribute Requirements 
+ | Item Level | Local | Weight 
+ | 1 | (20 — 10) % reduced Attribute Requirements | 1 
+Close 
+1 1 1 Damage Physical Attack (15 — 25) % increased Physical Damage 
+ | Item Level | Local | Weight 
+ | 1 | (15 — 25) % increased Physical Damage Damage Physical Attack | 1 
+Close 
+1 1 1 Damage Elemental Fire Attack Adds (13 — 20) to (21 — 31) Fire Damage 
+ | Item Level | Local | Weight 
+ | 1 | Adds (13 — 20) to (21 — 31) Fire Damage Damage Elemental Fire Attack | 1 
+Close 
+1 1 1 Damage Elemental Cold Attack Adds (11 — 17) to (18 — 26) Cold Damage 
+ | Item Level | Local | Weight 
+ | 1 | Adds (11 — 17) to (18 — 26) Cold Damage Damage Elemental Cold Attack | 1 
+Close 
+1 1 1 Damage Elemental Lightning Attack Adds (1 — 3) to (41 — 61) Lightning Damage 
+ | Item Level | Local | Weight 
+ | 1 | Adds (1 — 3) to (41 — 61) Lightning Damage Damage Elemental Lightning Attack | 1 
+Close 
+1 1 1 Damage Chaos Attack Adds (10 — 16) to (17 — 25) Chaos damage 
+ | Item Level | Local | Weight 
+ | 1 | Adds (10 — 16) to (17 — 25) Chaos damage Damage Chaos Attack | 1 
+Close 
+1 1 1 Attack Speed (6 — 8) % increased Attack Speed 
+ | Item Level | Local | Weight 
+ | 1 | (6 — 8) % increased Attack Speed Attack Speed | 1 
+Close 
+1 1 1 Damage Attack Critical +(5 — 10) % to Critical Damage Bonus 
+ | Item Level | Local | Weight 
+ | 1 | +(5 — 10) % to Critical Damage Bonus Damage Attack Critical | 1 
+Close 
+1 1 1 Causes (20 — 30) % increased Stun Buildup 
+ | Item Level | Local | Weight 
+ | 1 | Causes (20 — 30) % increased Stun Buildup | 1 
+Close 
+1 1 1 Attack (10 — 20) % increased Melee Strike Range with this weapon 
+ | Item Level | Local | Weight 
+ | 1 | (10 — 20) % increased Melee Strike Range with this weapon Attack | 1 
+Close 
+1 1 1 Grants 1 Rage on Hit 
+ | Item Level | Local | Weight 
+ | 1 | Grants 1 Rage on Hit | 1 
+Close 
+1 1 1 Damage Elemental Fire Cold Lightning (40 — 50) % increased Elemental Damage with Attacks 
+ | Item Level | Global | Weight 
+ | 1 | (40 — 50) % increased Elemental Damage with Attacks Damage Elemental Fire Cold Lightning | 1 
+Close 
+12 1 Total 
+Two Hand Sword /64 
+AoE Attack Blocking Bone Buff Chaining Channelling Chaos Cold Companion Conditional Duration Fire Fragment Hazard Herald Lightning Melee Meta Minion Nova Payoff Persistent Physical Projectile Slam Spell Staged Storm Strike Sustained Sword Totem Travel Trigger Warcry Wind Bow Dagger & Trap Mace Spear Crossbow Quarterstaff Primal CharacterMeleeSkills ItemInherentSkills Kalguuran PassiveSkills SkillGems UniqueItems Name 
+ | | Bow 
+ | | Wind Dancer (4) 
+Buff , Attack , Persistent , Trigger , AoE , Staged 
+ | | Herald of Ice (4) 
+Buff , Attack , Persistent , AoE , Cold , Herald , Payoff 
+ | | Herald of Thunder (4) 
+Buff , Attack , Persistent , AoE , Lightning , Herald , Payoff 
+ | | Herald of Plague (8) 
+Buff , Persistent , Chaos , Herald 
+ | | Sword 
+ | | Bloodied Blade (1) 
+Attack , Sword , Melee , Strike , AoE , Physical , Channelling 
+ | | Charged Slash (1) 
+Attack , Sword , Melee , Strike , Projectile , AoE , Lightning 
+ | | Engage (1) 
+Attack , Sword , Melee , Strike , AoE , Payoff 
+ | | Sand Scour (1) 
+Attack , Sword , Melee , Strike , AoE , Sustained , Duration , Channelling 
+ | | Earthrend (3) 
+Attack , Sword , Trigger , Melee , AoE , Sustained , Duration 
+ | | Haemorrhage (3) 
+Attack , Sword , Melee , Strike , AoE , Physical , Payoff 
+ | | Seething Metal (4) 
+Attack , Buff , Sword , Persistent , Trigger , Projectile , AoE , Duration 
+ | | Herald of Blood (4) 
+Buff , Attack , Persistent , AoE , Physical , Herald , Payoff 
+ | | Blade Plunge (5) 
+Attack , Sword , Trigger , Melee , AoE , Sustained , Physical , Duration , Channelling 
+ | | Perforate (5) 
+Attack , Sword , Melee , Strike , AoE , Sustained , Physical , Duration 
+ | | Rending Dash (5) 
+Attack , Sword , Melee , AoE , Physical , Travel , Payoff 
+ | | Cyclone (7) 
+Attack , Sword , Melee , Strike , AoE , Sustained , Duration , Channelling , Wind 
+ | | Skewer (7) 
+Attack , Sword , Melee , Strike , Physical , Travel 
+ | | Slicing Winds (7) 
+Spell , Attack , Buff , Sword , AoE , Physical , Duration , Conditional 
+ | | Blade Conduit (9) 
+Attack , Sword , AoE , Lightning , Duration , Nova 
+ | | Echoing Strikes (9) 
+Spell , Buff , Sword , Conditional 
+ | | Gladiator's Prowess (9) 
+Attack , Sword , Melee , Strike , AoE , Sustained , Physical , Duration , Channelling 
+ | | Eviscerate (11) 
+Attack , Sword , Melee , Strike , AoE , Physical , Conditional 
+ | | Worldcutter (11) 
+Attack , Sword , Melee , Strike , AoE , Duration , Channelling , Staged 
+ | | Rain of Steel (13) 
+Attack , Sword , Trigger , Melee , Projectile , AoE , Sustained , Duration , Conditional 
+ | | Sandblast (13) 
+Attack , Sword , Melee , Strike , AoE , Sustained , Physical , Duration , Conditional 
+ | | Shock and Awe (13) 
+Spell , Attack , Buff , Sword , Projectile , Lightning , Duration , Conditional 
+ | | Dagger & Trap 
+ | | Jagged Edge (4) 
+Buff , Persistent , Duration 
+ | | Herald of Plague (8) 
+Buff , Persistent , Chaos , Herald 
+ | | Eclipse (13) 
+Spell , Buff , Conditional 
+ | | Mace 
+ | | Shockwave Totem (3) 
+Attack , Totem , Melee , Slam , AoE , Duration , Nova 
+ | | Herald of Ash (4) 
+Attack , Buff , Persistent , AoE , Fire , Herald 
+ | | Ancestral Cry (13) 
+Warcry , Attack , Buff , Trigger , Melee , Slam , Projectile , AoE , Fire , Duration , Nova , Conditional 
+ | | Spear 
+ | | Wind Dancer (4) 
+Buff , Attack , Persistent , Trigger , AoE , Staged 
+ | | Herald of Blood (4) 
+Buff , Attack , Persistent , AoE , Physical , Herald , Payoff 
+ | | Herald of Thunder (4) 
+Buff , Attack , Persistent , AoE , Lightning , Herald , Payoff 
+ | | Crossbow 
+ | | Herald of Thunder (4) 
+Buff , Attack , Persistent , AoE , Lightning , Herald , Payoff 
+ | | Quarterstaff 
+ | | Herald of Ice (4) 
+Buff , Attack , Persistent , AoE , Cold , Herald , Payoff 
+ | | Herald of Thunder (4) 
+Buff , Attack , Persistent , AoE , Lightning , Herald , Payoff 
+ | | Primal 
+ | | Shockwave Totem (3) 
+Attack , Totem , Melee , Slam , AoE , Duration , Nova 
+ | | Herald of Ash (4) 
+Attack , Buff , Persistent , AoE , Fire , Herald 
+ | | Herald of Ice (4) 
+Buff , Attack , Persistent , AoE , Cold , Herald , Payoff 
+ | | CharacterMeleeSkills 
+ | | Parry (1) 
+Blocking , Attack , Sword , Melee , AoE , Physical , Duration , Channelling 
+ | | Parry (1) 
+Blocking , Attack , Sword , Melee , AoE , Physical , Duration , Channelling 
+ | | Sword Slash (1) 
+Attack , Sword , Melee , Strike , AoE , Sustained , Duration 
+ | | Sword Slash (1) 
+Attack , Sword , Melee , Strike , AoE , Sustained , Duration 
+ | | ItemInherentSkills 
+ | | Maligaro's Extraction (1) 
+Attack , Projectile , AoE , Physical , Channelling 
+ | | Kalguuran 
+ | | Fragments Of The Past (1) 
+Attack , Trigger , Projectile , AoE , Sustained , Cold , Duration , Fragment 
+ | | Fragments Of The Past (1) 
+Attack , Trigger , Projectile , AoE , Sustained , Cold , Duration , Fragment 
+ | | Rain of Blades (1) 
+Attack , Buff , Trigger , AoE , Duration 
+ | | Voltaic Barrier (1) 
+Attack , Trigger , AoE , Lightning , Duration , Chaining 
+ | | PassiveSkills 
+ | | Archon of Chayula (1) 
+Buff , Attack , Trigger , AoE , Sustained , Physical , Chaos , Duration , Conditional , Storm 
+ | | Bloodstalker (1) 
+Spell , Attack , Trigger , Projectile , AoE , Duration 
+ | | Herald of Chayula (1) 
+Buff , Attack , Persistent , AoE , Chaos , Herald , Payoff 
+ | | Hollow Focus (1) 
+Attack , Buff , Persistent , AoE , Duration 
+ | | Hollow Form (1) 
+Attack , Melee , Sustained , Channelling , Meta 
+ | | Hollow Resonance (1) 
+Attack , Trigger , AoE 
+ | | Manifest Weapon (1) 
+Minion , Companion , Persistent 
+ | | Temper Weapon (1) 
+Attack , Buff , Trigger , Melee , AoE , Fire , Channelling 
+ | | Vivid Stampede (1) 
+Attack , Trigger , AoE , Lightning , Duration 
+ | | Void Illusion (1) 
+Attack , Buff , Persistent , Trigger , AoE , Duration 
+ | | SkillGems 
+ | | Rending Dash (1) 
+Attack , Sword , Melee , AoE , Physical , Travel , Payoff 
+ | | UniqueItems 
+ | | Arctic Cyclone (1) 
+Attack , Sword , Melee , Strike , AoE , Sustained , Duration , Channelling , Wind 
+ | | Bonespear Field (1) 
+Attack , Melee , AoE , Sustained , Physical , Duration , Hazard , Bone 
+ | | Fangs of Agnar (1) 
+Attack , Sword , Melee , Slam , AoE , Cold , Duration 
+ | | Guillotine (1) 
+Attack , Melee , Slam , AoE , Physical , Duration 
+ | | Infernal Step (1) 
+Attack , Sword , Melee , Strike , AoE , Fire 
+ | | Perfect Draw (1) 
+Attack , Sword , Melee , AoE , Chaos , Channelling , Travel 
+ | | Shadow Illusion (1) 
+Attack , Buff , Persistent , Trigger , AoE , Duration 
+ | | Siege of Sands (1) 
+Attack , Sword , Melee , AoE , Channelling , Staged 
+ | | Tear Through Reality (1) 
+Attack , Sword , Melee , AoE , Fire , Chaos , Duration 
+ | | Herald of Ash (1) 
+Attack , Buff , Persistent , AoE , Fire , Herald 
+ | | Herald of Ice (1) 
+Buff , Attack , Persistent , AoE , Cold , Herald , Payoff 
+ | | Herald of Thunder (1) 
+Buff , Attack , Persistent , AoE , Lightning , Herald , Payoff 
+ | | Name 
+ | | Reflection (1) 
+Spell , Sword 
+Melee Skills /5 
+ | Main Hand | Off Hand | Melee Skills 
+ | Two Hand Swords | Any | Sword Slash 
+ | Two Hand Swords | Two Hand Swords | Sword Slash 
+ | Two Hand Swords | One Hand Swords | Sword Slash , Parry 
+ | One Hand Swords | Two Hand Swords | Sword Slash 
+ | Unarmed | Two Hand Swords | Sword Slash 
+Edit 
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted. 

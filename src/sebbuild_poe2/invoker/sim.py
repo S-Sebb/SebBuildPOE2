@@ -11455,7 +11455,7 @@ def resolve_campaign_skill_bar_config(
             "ice": "Conditional Cold AoE on Frozen-enemy non-Herald Attack shatter (no gain if enemies die unfrozen)",
             "thunder": "Conditional Lightning bolts after Shocked-enemy Attack kill (no gain if enemies die unshocked)",
             "ash": "Conditional Fire Ignite on >=20% max-life Overkill by non-Herald Attack (no instant hit damage)",
-            "blood": "Conditional Physical AoE explosion from Blood Loss on Bleeding-enemy kill",
+            "blood": "Conditional Physical AoE explosion on Bleeding-enemy kill (no gain if enemies die without Bleeding)",
             "chayula": "Ascendancy Herald: Attack hits inflict Decay; killing blows chain Chaos explosions",
         }[eff_herald]
         _h_sp_lbl = "0 SPIRIT" if eff_herald == "chayula" else "30 SPIRIT"

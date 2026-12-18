@@ -1,0 +1,391 @@
+Defiance Banner - PoE2DB, Path of Exile Wiki us 
+Update cookie preferences 
+Defiance Banner SkillGemDefianceBanner 
+Supported By /53 
+armour_evasion_banner_buff_aura buff 
+armour_evasion_banner_debuff_aura buff 
+Defiance Banner 
+Banner 
+Buff , Persistent , AoE , Aura , Duration , Conditional 
+Tier: 8 
+Level: (8 — 20) 
+Reservation: 30 Spirit 
+Requires: Level (26 — 90) , (28 — 86) Str , (28 — 86) Dex 
+While active, Attacking enemies builds Glory . When you have maximum Glory , you can place an inspiring Banner for a duration with an Aura that grants you and nearby Allies Armour , Evasion and movement speed. 
+Defiance Banner 
+base deal no damage [1] 
+display statset hide usage stats [1] 
+Additional Effects From Quality: 
+(0 — 10) % increased Reservation Efficiency 
+(0 — 30) % more Area of Effect 
+Defiance Banner 
+This skill generates 50 % less Glory from Unique Monsters 
+Requires 100 Glory to use 
+This skill generates 100 % of Monster Power as Glory when you Hit with an Attack 
+Banner Aura radius is (4.9 — 6.1) metres 
+Aura grants 30 % more Armour and Evasion Rating 
+Aura grants 30 % increased movement speed 
+Banner duration is 10 seconds 
+active skill can generate glory even if an instance of this skill is active [1] 
+base deal no damage [1] 
+can perform skill while moving [1] 
+Skills can be managed in the Skills Panel. 
+Show hidden stats 
+Recommended Support Gems /5 
+ | Tier | Gems 
+ | 1 | Prolonged Duration I 
+ | 2 | Refraction I , Delayed Gratification 
+ | 3 | Prolonged Duration II , Refraction II 
+ | 4 | Vitality II , Herbalism II 
+ | 5 | Subjugation 
+From /2 
+Lament Amulet · Uncut Spirit Gem (Level 8) 
+Level Effect /33 
+ | Level | Requires Level | Str | Dex | Banner Aura radius is 4.5 metres 
+ | 8 | 26 | 28 | 28 | 4.9 
+ | 9 | 31 | 32 | 32 | 5 
+ | 10 | 36 | 37 | 37 | 5.1 
+ | 11 | 41 | 41 | 41 | 5.2 
+ | 12 | 46 | 46 | 46 | 5.3 
+ | 13 | 52 | 51 | 51 | 5.4 
+ | 14 | 58 | 57 | 57 | 5.5 
+ | 15 | 64 | 62 | 62 | 5.6 
+ | 16 | 66 | 64 | 64 | 5.7 
+ | 17 | 72 | 70 | 70 | 5.8 
+ | 18 | 78 | 75 | 75 | 5.9 
+ | 19 | 84 | 80 | 80 | 6 
+ | 20 | 90 | 86 | 86 | 6.1 
+ | 21 | | | | 6.2 
+ | 22 | | | | 6.3 
+ | 23 | | | | 6.4 
+ | 24 | | | | 6.5 
+ | 25 | | | | 6.6 
+ | 26 | | | | 6.7 
+ | 27 | | | | 6.8 
+ | 28 | | | | 6.9 
+ | 29 | | | | 7 
+ | 30 | | | | 7.1 
+ | 31 | | | | 7.2 
+ | 32 | | | | 7.3 
+ | 33 | | | | 7.4 
+ | 34 | | | | 7.5 
+ | 35 | | | | 7.6 
+ | 36 | | | | 7.7 
+ | 37 | | | | 7.8 
+ | 38 | | | | 7.9 
+ | 39 | | | | 8 
+ | 40 | | | | 8.1 
+Acronym 
+Hit , Aura , Glory , Armour , Evasion , Banner 
+Id 
+DefianceBanner 
+BaseType 
+Defiance Banner 
+Class 
+Skill Gems 
+TargetTypes 
+Any 
+Type 
+OngoingSkill, HasReservation, Buff, Persistent, Area, Duration, Banner 
+BuffIcon 
+ItemType 
+Metadata/Items/Gem/SkillGemDefianceBanner 
+ActiveSkillsCode 
+defiance_banner_reservation 
+Version history /3 
+ | Version | Changes 
+ | 0.5.0 | 
+* Defiance Banner , Dread Banner , and War Banner : No longer have a Movement Speed penalty during use. Now have a Banner Aura base radius of 6 metres (previously 4.5). 
+ | 0.3.0 | 
+- Defiance Banner: Aura now grants 30% more Armour and Evasion Rating (previously 6-9%), and 30% increased movement speed (previously 5%). Now has a duration of 7.4-9.8 seconds at Gem levels 8-20 (previously 6.35-6.9 seconds), and Banner is no longer removed when you leave the Aura. Quality now provides 0-10% increased Reservation Efficiency (previously +0-2% more Aura Magnitudes per Valour). 
+ | 0.1.1f | 
+* Fixed the Defiance Banner Skill granting the incorrect quality. It now grants more Aura effect per Valour, matching other Banner skill qualities. 
+Supported By /53 
+Efficiency I 
+Tier: 1 
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit . 
+Defiance Banner 
+Efficiency II 
+Tier: 4 (Item Level 45) 
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit . 
+Defiance Banner 
+Lifetap 
+Tier: 2 (Item Level 16) 
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit . 
+Defiance Banner 
+Atalui's Bloodletting 
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit . 
+Defiance Banner 
+Compressed Duration I 
+Tier: 1 
+Supports any Skill with a duration, making that duration shorter. 
+Defiance Banner Defiance Banner 
+Compressed Duration II 
+Tier: 3 (Item Level 33) 
+Supports any Skill with a duration, making that duration shorter. 
+Defiance Banner Defiance Banner 
+Prolonged Duration I 
+Tier: 1 
+Supports any Skill with a duration, making that duration longer. 
+Defiance Banner Defiance Banner 
+Prolonged Duration II 
+Tier: 3 (Item Level 33) 
+Supports any Skill with a duration, making that duration longer. 
+Defiance Banner Defiance Banner 
+Vitality I 
+Tier: 1 
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active. 
+Defiance Banner 
+Vitality II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active. 
+Defiance Banner 
+Herbalism I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active. 
+Defiance Banner 
+Herbalism II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active. 
+Defiance Banner 
+Cannibalism I 
+Tier: 3 (Item Level 33) 
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active. 
+Defiance Banner 
+Cannibalism II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active. 
+Defiance Banner 
+Thornskin I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active. 
+Defiance Banner 
+Thornskin II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active. 
+Defiance Banner 
+Direstrike I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active. 
+Defiance Banner 
+Direstrike II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active. 
+Defiance Banner 
+Cool Headed 
+Tier: 3 (Item Level 33) 
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active. 
+Defiance Banner 
+Refraction I 
+Tier: 2 (Item Level 16) 
+Supports Banner Skills, causing those affected by Auras they create to gain Refractive Plating, a Buff which grants Deflection Rating and causes Armour to partially apply to Elemental Hit damage . 
+Defiance Banner 
+Refraction II 
+Tier: 3 (Item Level 33) 
+Supports Banner Skills, causing those affected by Auras they create to gain Refractive Plating, a Buff which grants Deflection Rating and causes Armour to partially apply to Elemental Hit damage . 
+Defiance Banner 
+Subjugation 
+Tier: 5 (Item Level 55) 
+Supports Banner Skills, causing enemies within their area to have lowered Elemental Resistances . 
+Defiance Banner 
+Uhtred's Exodus 
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill. 
+Defiance Banner Defiance Banner 
+Uhtred's Omen 
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill. 
+Defiance Banner Defiance Banner 
+Uhtred's Augury 
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill. 
+Defiance Banner Defiance Banner 
+Daresso's Passion 
+Supports Banner Skills, causing them to require significantly less Glory to use. 
+Defiance Banner Defiance Banner 
+Glorious Carnage 
+Tier: 1 
+Supports Skills which can require Glory , causing them to generate Glory when you kill a target. 
+Defiance Banner 
+Mobility 
+Tier: 3 (Item Level 33) 
+Supports Skills that can be used while moving, allowing you to move faster while using them. 
+Defiance Banner 
+Precision I 
+Tier: 1 
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active. 
+Defiance Banner 
+Precision II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active. 
+Defiance Banner 
+Warm Blooded 
+Tier: 3 (Item Level 33) 
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active. 
+Defiance Banner 
+Delayed Gratification 
+Tier: 2 (Item Level 16) 
+Supports Skills with a Usage Condition . Supported Skills can be used an additional time after their Condition has been met, but meeting that Condition is harder. 
+Defiance Banner 
+Deliberation 
+Tier: 3 (Item Level 33) 
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange. 
+Defiance Banner 
+Magnified Area I 
+Tier: 1 
+Supports any Skill with an area of effect, making it larger. 
+Defiance Banner Defiance Banner 
+Magnified Area II 
+Tier: 3 (Item Level 33) 
+Supports any Skill with an area of effect, making it larger. 
+Defiance Banner Defiance Banner 
+Concentrated Area 
+Tier: 1 
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher. 
+Defiance Banner Defiance Banner 
+Clarity I 
+Tier: 1 
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active. 
+Defiance Banner 
+Clarity II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active. 
+Defiance Banner 
+Expanse 
+Tier: 1 
+Supports any Skill that you use yourself, granting it significantly larger area of effect but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown. 
+Defiance Banner 
+Mysticism I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active. 
+Defiance Banner 
+Mysticism II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active. 
+Defiance Banner 
+Upwelling I 
+Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active. 
+Defiance Banner 
+Upwelling II 
+Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active. 
+Defiance Banner 
+Strong Hearted 
+Tier: 3 (Item Level 33) 
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active. 
+Defiance Banner 
+Atziri's Communion 
+Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions . 
+Defiance Banner 
+Atmospheric Mana 
+Tier: 5 (Item Level 55) 
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration. 
+Defiance Banner 
+Reprieve 
+Tier: 3 (Item Level 33) 
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use. 
+Defiance Banner 
+Puppet Master I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active. 
+Defiance Banner 
+Puppet Master II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active. 
+Defiance Banner 
+Her Declaration 
+Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active. 
+Defiance Banner 
+Seraph's Heart 
+Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active. 
+Defiance Banner 
+Arbiter's Reach 
+Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active. 
+Defiance Banner 
+Healing Runes 
+Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life. 
+Defiance Banner 
+Defiance Banner 
+You have more Armour and Evasion, and increased Movement Speed. 
+base_resist_all_elements_% 
+base_movement_velocity_+% 
+life_regeneration_rate_per_minute_% 
+armour_%_applies_to_fire_cold_lightning_damage 
+base_deflection_rating_%_of_evasion_rating 
+armour_evasion_+%_final_from_defiance_banner 
+BuffGroupsID 
+29 
+IsBuffDefinition 
+1 
+BuffMergeModesID 
+3 
+ | Code | armour evasion +% final from defiance banner 
+ | IsPublic | 0 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 1 
+ | Code | base movement velocity +% 
+ | IsPublic | 1 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 1 
+ | Code | base resist all elements % 
+ | IsPublic | 1 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 1 
+ | Code | life regeneration rate per minute % 
+ | IsPublic | 1 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 1 
+ | Code | base deflection rating % of evasion rating 
+ | IsPublic | 0 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 1 
+ | Code | armour % applies to fire cold lightning damage 
+ | IsPublic | 0 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 1 
+Defiance Banner 
+Your Critical Strike Chance is reduced. 
+critical_strike_chance_+% 
+BuffGroupsID 
+29 
+IsBuffDefinition 
+1 
+BuffMergeModesID 
+3 
+ | Code | critical strike chance +% 
+ | IsPublic | 1 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 1 
+Edit 
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted. 
