@@ -1350,7 +1350,7 @@ def search_progression(
                 continue
             mask = 0
             for group, bucket in enumerate(
-                (shared, s1, s2, set(row["asc_nodes"]) - {"62386"}, row.get("disconnected_nodes", ()))
+                (shared, s1, s2, set(row["asc_nodes"]) - {"62386", "39383"}, row.get("disconnected_nodes", ()))
             ):
                 for nid in bucket:
                     key = (nid, group, row["travel_allocs"].get(nid))
@@ -2229,11 +2229,11 @@ def _choose_sword(row: dict, tier: str, options: list[dict], scores: list) -> bo
     return bool(selected)
 
 
-def refine_physical_swords(pack: dict, *, workers: int = 4) -> bool:
+def refine_physical_swords(pack: dict, *, workers: int = 4, tiers: Iterable[str] = TIERS) -> bool:
     """Use the final links, sustain model and weapon sets to choose the weapon."""
     changed = False
     with _make_executor(workers) if workers > 1 else nullcontext() as executor:
-        for tier in TIERS:
+        for tier in tiers:
             row = pack[tier]
             options = list(_physical_swords(tier, row["gear_spec"]))
             jobs = [(tier, dict(row, gear_spec=spec, search_evidence={})) for spec in options]
@@ -2329,21 +2329,28 @@ def apply_shared_upgrade(pack: dict, routes: list[list[str]]) -> bool:
     return bool(changes)
 
 
-def retune_campaign_progression(pack: dict, *, workers: int = 4) -> tuple[dict, list[dict]]:
+def retune_campaign_progression(
+    pack: dict,
+    *,
+    workers: int = 4,
+    max_outer: int = 5,
+    max_inner: int = 5,
+    recombinations: int = 950,
+) -> tuple[dict, list[dict]]:
     """Alternate equipment and route searches, preserving the endgame and transition limits."""
     acts = pack["campaign_stages"]["acts"]
     history = []
     synced = replay_progression(pack)
-    for _ in range(5):
+    for _ in range(max_outer):
         refine_campaign_loadouts(pack, workers=workers)
         cache = {}
-        for _ in range(5):
+        for _ in range(max_inner):
             chosen, ev = search_progression(
                 pack,
                 workers=workers,
                 active_stages=tuple(range(1, 7)),
                 reroute_start=not history,
-                recombinations=950 if not history else 0,
+                recombinations=recombinations if not history else 0,
                 _cache=cache,
             )
             changes = []

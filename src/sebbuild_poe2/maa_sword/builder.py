@@ -161,7 +161,11 @@ def calc_per_skill_support_reqs(
     """Delegate directly to `core.gem_meta.calc_per_skill_support_reqs`."""
     # Ezomyte_Standard.txt:46: "Socketed Curse Skills ignore Attribute Requirements."
     eff_bar = [e for e in sbar if e[0] not in _EZOMYTE_CURSE_SKILLS]
-    return GM.calc_per_skill_support_reqs(eff_bar, char_lv, level_caps=_stage_level_caps(snum), meta=_CORE_GEM_META)
+    caps = dict(_stage_level_caps(snum))
+    # Reserve lowest legal Blink level (Lv8 = 48 Int, Blink.txt:13,54-56), matching engine.py:2210,
+    # so travel planning isn't forced to 157 Int (max_legal_gem_lv still scales Blink to actual Int).
+    caps["Blink"] = min(int(caps.get("Blink", 8)), 8)
+    return GM.calc_per_skill_support_reqs(eff_bar, char_lv, level_caps=caps, meta=_CORE_GEM_META)
 
 
 def max_legal_gem_lv(
@@ -899,6 +903,7 @@ def plan_per_stage_travel_maps(
     preferred_travel: dict[int, dict[str, str]] | None = None,
     stage_ws_splits: dict[int, tuple[Sequence[str], Sequence[str]]] | None = None,
     stage_jewel_extras: dict[int, tuple[Sequence[je.Jewel] | None, Iterable[str] | None, str | None]] | None = None,
+    bonus_asc_passives_by_stage: Mapping[str, int] | None = None,
 ) -> dict[int, dict[str, str]]:
     """Plan per-stage travel Str/Dex/Int maps respecting `core.mechanics.STAGE_RESPEC_LIMITS` after complete removals.
 
@@ -997,6 +1002,7 @@ def plan_per_stage_travel_maps(
         stage_disconnected_nodes=stage_disc or None,
         default_attr="str",
         respec_limits=pr_respec_limits,
+        bonus_asc_passives_by_stage=bonus_asc_passives_by_stage,
         strict=False,
     )
 
@@ -1100,7 +1106,7 @@ def plan_per_stage_travel_maps(
         if snum <= 6:
             continue
         w2 = ws2_by_snum[snum]
-        for _ in range(16):
+        for _ in range(32):
             if _stage_sets_legal(snum, maps_by_snum[snum]) and not any(
                 maps_by_snum[snum].get(n) in ("dex", "int") for n in w2
             ):
@@ -1118,6 +1124,8 @@ def plan_per_stage_travel_maps(
             sh_d = max(0, req_d - min(d1, d2))
             sh_i = max(0, req_i - min(i1, i2))
             sh_s = max(0, req_s - min(s1, s2))
+            sur1 = {"str": s1 - req_s, "dex": d1 - req_d, "int": i1 - req_i}
+            sur2 = {"str": s2 - req_s, "dex": d2 - req_d, "int": i2 - req_i}
             sur_by_attr = {"str": min(s1, s2) - req_s, "dex": min(d1, d2) - req_d, "int": min(i1, i2) - req_i}
             shared_tr = [k for k in sorted(cur_m, key=int) if k not in w2 and k not in ws1_by_snum[snum]]
             progressed = False
@@ -1125,21 +1133,41 @@ def plan_per_stage_travel_maps(
                 need_a = (
                     "dex" if sh_d >= max(sh_i, sh_s) and sh_d > 0 else ("int" if sh_i >= sh_s and sh_i > 0 else "str")
                 )
-                donor_cands = sorted(
-                    [k for k in shared_tr if cur_m[k] != need_a],
-                    key=lambda k: (1 if sur_by_attr[cur_m[k]] >= 5 else 0, sur_by_attr[cur_m[k]], -int(k)),
-                    reverse=True,
+                donor_cands: list[str] = []
+                # Prefer shared travel nodes when they have surplus on both sets; otherwise use set-exclusive WS1/WS2
+                # travel nodes so fixing Set I never drains Set II (and vice versa).
+                donor_cands.extend(
+                    sorted(
+                        [k for k in shared_tr if cur_m[k] != need_a and sur_by_attr[cur_m[k]] >= 5],
+                        key=lambda k: (sur_by_attr[cur_m[k]], -int(k)),
+                        reverse=True,
+                    )
                 )
-                # Fallback: if only Set I is short and shared travel nodes are exhausted/locked, try WS1-only travel nodes.
-                if (d1 < req_d or i1 < req_i or s1 < req_s) and (d2 >= req_d and i2 >= req_i and s2 >= req_s):
+                if sur1[need_a] < 0 and sur2[need_a] >= 0:
                     ws1_tr = [k for k in sorted(cur_m, key=int) if k in ws1_by_snum[snum] and cur_m[k] != need_a]
                     donor_cands.extend(
                         sorted(
                             ws1_tr,
-                            key=lambda k: (1 if sur_by_attr[cur_m[k]] >= 5 else 0, sur_by_attr[cur_m[k]], -int(k)),
+                            key=lambda k: (1 if sur1[cur_m[k]] >= 5 else 0, sur1[cur_m[k]], -int(k)),
                             reverse=True,
                         )
                     )
+                if sur2[need_a] < 0 and sur1[need_a] >= 0:
+                    ws2_tr = [k for k in sorted(cur_m, key=int) if k in w2 and cur_m[k] != need_a]
+                    donor_cands.extend(
+                        sorted(
+                            ws2_tr,
+                            key=lambda k: (1 if sur2[cur_m[k]] >= 5 else 0, sur2[cur_m[k]], -int(k)),
+                            reverse=True,
+                        )
+                    )
+                donor_cands.extend(
+                    sorted(
+                        [k for k in shared_tr if cur_m[k] != need_a and k not in donor_cands],
+                        key=lambda k: (sur_by_attr[cur_m[k]], -int(k)),
+                        reverse=True,
+                    )
+                )
                 for k in donor_cands:
                     trial = {s: dict(m) for s, m in maps_by_snum.items()}
                     trial[snum][k] = need_a
@@ -4231,10 +4259,15 @@ def _build_stage_guide_zh(
         )
 
     sp_zh_names = {
+        "Blink": "閃現",
         "Herald of Blood": "鮮血之捷",
-        "War Banner": "戰爭之旗",
-        "Berserk": "狂戰",
+        "Herald of Thunder": "閃電之捷",
+        "Herald of Ice": "冰霜之捷",
         "Herald of Ash": "灰燼之捷",
+        "War Banner": "戰爭之旗",
+        "Defiance Banner": "反抗之旗",
+        "Dread Banner": "恐懼之旗",
+        "Berserk": "狂戰",
     }
     sp_sup_zh = {
         "Vitality II": "活力 II",
@@ -4243,10 +4276,10 @@ def _build_stage_guide_zh(
         "Precision I": "精準 I",
     }
     sp_parts: list[str] = []
-    for sp_en in ("Herald of Blood", "War Banner", "Berserk", "Herald of Ash"):
+    for sp_en, sp_zh in sp_zh_names.items():
         if sp_en in exported:
             extra_s = [sp_sup_zh[x] for x in sup_by_sk.get(sp_en, ()) if x in sp_sup_zh]
-            sp_parts.append(f"{sp_zh_names[sp_en]}（{'＋'.join(extra_s)}）" if extra_s else sp_zh_names[sp_en])
+            sp_parts.append(f"{sp_zh}（{'＋'.join(extra_s)}）" if extra_s else sp_zh)
     sp_info = (end_r or {}).get("spirit") or {}
     sp_used = sp_info.get("used")
     sp_tot = sp_info.get("total")
@@ -4502,40 +4535,64 @@ def export_endgame_stage_with_jewels(
         _, ws1_tr_init = v4.parse_v3_passive_stats(ws1_nodes, RAW_NODES)
         for tnid in ws1_tr_init:
             tmap.setdefault(tnid, "str")
-    for _ in range(16):
-        sub2, s2, d2, i2 = eval_stage_attrs(
-            alloc_nodes,
-            tmap,
-            gs_v,
-            gd_v,
-            gi_v,
-            jewel_loadout=j_seq,
-            disconnected_nodes=disc_list,
-            amulet_anoint=amulet_anoint,
-        )
-        _, s1, d1, i1 = eval_stage_attrs(
-            ws1_full_sync,
-            tmap,
-            gs_v,
-            gd_v,
-            gi_v,
-            jewel_loadout=j_seq,
-            disconnected_nodes=disc_list,
-            amulet_anoint=amulet_anoint,
-        )
-        if min(s1, s2) >= need_s and min(d1, d2) >= need_d and min(i1, i2) >= need_i:
-            break
-        sh_str = [k for k in sorted(sub2, key=int) if sub2[k] == "str" and k not in set(ws2_nodes)]
-        sh_dex = [k for k in sorted(sub2, key=int) if sub2[k] == "dex" and k not in set(ws2_nodes)]
-        if min(d1, d2) < need_d and sh_str:
-            tmap[sh_str[0]] = "dex"
-        elif min(i1, i2) < need_i and sh_str:
-            tmap[sh_str[0]] = "int"
-        elif min(s1, s2) < need_s and sh_dex:
-            tmap[sh_dex[0]] = "str"
-        else:
-            break
+    w1_set = set(ws1_nodes)
+    w2_set = set(ws2_nodes)
 
+    def _score_tmap(tm: dict[str, str]) -> tuple[tuple[int, int, int], dict[str, str], dict[str, str]]:
+        sb2, x2, y2, z2 = eval_stage_attrs(
+            alloc_nodes,
+            tm,
+            gs_v,
+            gd_v,
+            gi_v,
+            jewel_loadout=j_seq,
+            disconnected_nodes=disc_list,
+            amulet_anoint=amulet_anoint,
+        )
+        sb1, x1, y1, z1 = eval_stage_attrs(
+            ws1_full_sync,
+            tm,
+            gs_v,
+            gd_v,
+            gi_v,
+            jewel_loadout=j_seq,
+            disconnected_nodes=disc_list,
+            amulet_anoint=amulet_anoint,
+        )
+        surs = (x1 - need_s, y1 - need_d, z1 - need_i, x2 - need_s, y2 - need_d, z2 - need_i)
+        tot_def = sum(max(0, -v) for v in surs)
+        max_def = max((max(0, -v) for v in surs), default=0)
+        return (tot_def, max_def, -min(surs)), sb1, sb2
+
+    for _ in range(32):
+        cur_sc, sub1, sub2 = _score_tmap(tmap)
+        if cur_sc[0] == 0:
+            break
+        # Try flipping each travel node (preferring set-exclusive donors before shared) to strictly lower total deficit.
+        cand_keys = sorted(set(sub1) | set(sub2), key=lambda k: (0 if (k in w1_set or k in w2_set) else 1, int(k)))
+        best_sc = cur_sc
+        best_move: tuple[str, str] | None = None
+        for k in cand_keys:
+            cur_a = tmap.get(k, sub2.get(k, sub1.get(k, "str")))
+            for dst_a in ("str", "dex", "int"):
+                if dst_a == cur_a:
+                    continue
+                trial = dict(tmap)
+                trial[k] = dst_a
+                tr_sc, _, _ = _score_tmap(trial)
+                if tr_sc < best_sc:
+                    best_sc = tr_sc
+                    best_move = (k, dst_a)
+                    if tr_sc[0] == 0:
+                        break
+            if best_sc[0] == 0:
+                break
+        if best_move is None:
+            break
+        tmap[best_move[0]] = best_move[1]
+
+    # Preserve repaired WS1-exclusive travel assignments before eval_stage_attrs narrows `tmap` to `alloc_nodes`.
+    tmap_repaired_all = dict(tmap)
     tmap, ts, td, ti = eval_stage_attrs(
         alloc_nodes,
         tmap,
@@ -4546,7 +4603,7 @@ def export_endgame_stage_with_jewels(
         disconnected_nodes=disc_list,
         amulet_anoint=amulet_anoint,
     )
-    ws1_tmap = dict(tmap)
+    ws1_tmap = {**tmap_repaired_all, **tmap}
     if ws1_nodes:
         shared = sorted(set(alloc_nodes) - set(ws2_nodes), key=int)
         verify_connected(shared, tg)
@@ -4861,10 +4918,13 @@ def sync_endgame_with_monotonic_travel(
 
     def _agg_attrs(its, jwls, raw_t: dict):
         asc_l = raw_t.get("asc_nodes") or ()
-        w_red = 50.0 if ("1718" in asc_l) else 20.0
+        _aid, _, _ = _resolve_duelist_asc_meta(asc_l, raw_t)
+        w_red = 0.0 if _aid == "Duelist2" else (50.0 if ("1718" in asc_l) else 20.0)
+        is_gb = bool(raw_t.get("giants_blood", False))
         a = v3items.aggregate_v3_loadout(
             [it for it in its if not it.slot.startswith("Jewel")] if jwls is not None else its,
             weapon_attr_red_pct=w_red,
+            giants_blood=is_gb,
         )
         g = a["global"]
         return a, float(g.get("str", 0)), float(g.get("dex", 0)), float(g.get("int", 0))
@@ -4999,6 +5059,18 @@ def sync_endgame_with_monotonic_travel(
             if not report.is_clean:
                 raise ValueError(f"Stage {stage} weapon set {weapon} has unfinished or redundant travel: {report}")
 
+    bonus_asc_by_stage: dict[str, int] = {}
+    _camp_asc_pts_map = {1: 0, 2: 2, 3: 4, 4: 6, 5: 6, 6: 6}
+    for act_i in range(1, 7):
+        _act_d = camp_acts_meta.get(act_i) or {}
+        _asc_n_c = _act_d.get("asc_nodes") or ASC_STAGES[_camp_asc_pts_map[act_i]]
+        _asc_id_c, _, _ = _resolve_duelist_asc_meta(_asc_n_c, _act_d)
+        bonus_asc_by_stage[_STAGE_LABEL_BY_NUM[act_i]] = int(v4.compute_asc_extra_passive_pts(_asc_n_c, _asc_id_c))
+    for s_e, raw_e in ((7, E_raw), (8, M_raw), (9, L_raw), (10, C_raw)):
+        _asc_n = raw_e.get("asc_nodes") or ()
+        _asc_id, _, _ = _resolve_duelist_asc_meta(_asc_n, raw_e)
+        bonus_asc_by_stage[_STAGE_LABEL_BY_NUM[s_e]] = int(v4.compute_asc_extra_passive_pts(_asc_n, _asc_id))
+
     travel_maps_by_stage = plan_per_stage_travel_maps(
         plan_inputs,
         preferred_travel={i: row.get("travel_allocs") or {} for i, row in (camp_acts_meta | raw_end_by_snum).items()}
@@ -5006,6 +5078,7 @@ def sync_endgame_with_monotonic_travel(
         else None,
         stage_ws_splits=stage_ws_splits,
         stage_jewel_extras=stage_jewel_extras,
+        bonus_asc_passives_by_stage=bonus_asc_by_stage,
     )
 
     eff_karui = str(karui_lesson or L_raw.get("karui_lesson") or "rakiata")
@@ -6182,6 +6255,7 @@ def main() -> None:
             with os.fdopen(_fd_j, "w", encoding="utf-8") as _fh_j:
                 json.dump(_disk_d, _fh_j, indent=2, ensure_ascii=False)
                 _fh_j.write("\n")
+            os.chmod(_tmp_j, 0o644)
             os.replace(_tmp_j, _res_path)
         except Exception:
             if os.path.exists(_tmp_j):

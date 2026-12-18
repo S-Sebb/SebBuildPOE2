@@ -1,0 +1,232 @@
+"""Unit tests for Duelist Late/Chase two-phase `core.fun_comfort` selection."""
+
+from __future__ import annotations
+
+import pytest
+
+from sebbuild_poe2.maa_sword import optimizer as opt
+
+
+def _base_res(
+    *,
+    std_dps: float = 1_000_000.0,
+    exp_dps: float = 1_000_000.0,
+    clear_dps: float = 400_000.0,
+    radius_m: float = 3.5,
+    cyc_ms_pct: float = 0.0,
+    ehp: float = 12_500.0,
+    life: float = 3100.0,
+    phys_mh: float = 5600.0,
+    min_life_pct: float = 75.0,
+    sustain_ok: bool = True,
+    clear_sustain_ok: bool = True,
+    active_spirit_gems: list[str] | None = None,
+    hob_bonus_pct: float = 2.0,
+    hoa_bonus_pct: float = 0.0,
+    clear_shock_mult: float = 1.0,
+    optional_skills: dict | None = None,
+    map_stance_mode: str = "none",
+    use_bb: bool = False,
+    use_ss: bool = False,
+    boss_cyc_enh: bool = False,
+    boss_wc_sand: bool = False,
+    ordinary_clear_btns: int = 1,
+    boss_total_btns: int = 3,
+    squire_skills: list[str] | None = None,
+    squire_smark_casts: int = 0,
+    knight_standard: str = "none",
+    knight_banner_uptime: float = 0.0,
+    honourbound_uptime: float = 0.0,
+    asc_nodes: list[str] | None = None,
+    asc_id: str = "Duelist1",
+    asc_name: str = "Master at Arms",
+    giants_blood: bool = False,
+    sword_base: str = "Greatsword",
+    arch_id: str = "test_arch",
+) -> dict:
+    return {
+        "arch_id": arch_id,
+        "asc_id": asc_id,
+        "asc_name": asc_name,
+        "asc_nodes": asc_nodes if asc_nodes is not None else ["62386", "50042", "8478"],
+        "giants_blood": giants_blood,
+        "gear_spec": {"sword_base": sword_base, "giants_blood": giants_blood},
+        "active_spirit_gems": active_spirit_gems if active_spirit_gems is not None else ["Herald of Blood", "Berserk"],
+        "spirit": {"used": 90, "total": 100},
+        "offense": {
+            "std": {"eff_dps_32m": std_dps},
+            "exp": {"eff_dps_32m": exp_dps},
+            "sustain_detail": {"sustain_ok": sustain_ok},
+        },
+        "bossing": {
+            "std_eff_dps_32m": std_dps,
+            "exp_eff_dps_32m": exp_dps,
+            "boss_cyclone_enhanced": boss_cyc_enh,
+            "boss_wc_sand_enhanced": boss_wc_sand,
+        },
+        "clearing": {
+            "clear_dps": clear_dps,
+            "clear_cyc_radius_m": radius_m,
+            "clear_cyc_ms_pct": cyc_ms_pct,
+            "clear_sustain_ok": clear_sustain_ok,
+            "herald_of_blood_clear_bonus_pct": hob_bonus_pct,
+            "herald_of_ash_clear_bonus_pct": hoa_bonus_pct,
+            "clear_shock_mult": clear_shock_mult,
+            "map_stance_mode": map_stance_mode,
+            "map_cyclone_enhanced": map_stance_mode in ("blood", "sand"),
+        },
+        "defenses": {
+            "life": life,
+            "static_phys_mh": phys_mh,
+            "pob_total_ehp_est": ehp,
+            "stress_diagnostics": {"observed_min_life_pct": min_life_pct},
+        },
+        "mobility": {"clear_cyclone_ms_pct": cyc_ms_pct},
+        "manual_actions": {
+            "mapping": {
+                "movement_inputs": ["Rending Dash"],
+                "ordinary_clear_button_count": ordinary_clear_btns,
+                "combat_button_count": ordinary_clear_btns,
+            },
+            "bossing": {
+                "setup_actions": [],
+                "total_combat_buttons": boss_total_btns,
+            },
+            "rotation_flags": {
+                "use_bloodied_blade": use_bb,
+                "use_sand_scour": use_ss,
+            },
+        },
+        "duelist_mechanics": {
+            "squire_automated_skills": squire_skills or [],
+            "squire_smark_casts_48cyc": squire_smark_casts,
+        },
+        **(
+            {
+                "knight_summary": {
+                    "standard": knight_standard,
+                    "banner_uptime": knight_banner_uptime,
+                    "honourbound_uptime": honourbound_uptime,
+                    "honourbound_wave_conservative_dps": 1000.0 if honourbound_uptime > 0 else 0.0,
+                }
+            }
+            if asc_id == "Duelist2"
+            else {}
+        ),
+        **({"optional_skills": optional_skills} if optional_skills is not None else {}),
+    }
+
+
+def test_herald_no_fake_credit_for_hoa_or_unshocked_hot() -> None:
+    hoa_zero = _base_res(active_spirit_gems=["Herald of Ash"], hob_bonus_pct=0.0, hoa_bonus_pct=0.0)
+    assert opt.extract_maa_fun_comfort_metrics(hoa_zero, "late").herald_active_and_verified is False
+
+    hot_unshocked = _base_res(active_spirit_gems=["Herald of Thunder"], clear_shock_mult=1.0)
+    assert opt.extract_maa_fun_comfort_metrics(hot_unshocked, "late").herald_active_and_verified is False
+
+    hot_shocked = _base_res(active_spirit_gems=["Herald of Thunder"], clear_shock_mult=1.2)
+    assert opt.extract_maa_fun_comfort_metrics(hot_shocked, "late").herald_active_and_verified is True
+
+    hob_zero_bleed = _base_res(active_spirit_gems=["Herald of Blood"], hob_bonus_pct=0.0)
+    assert opt.extract_maa_fun_comfort_metrics(hob_zero_bleed, "late").herald_active_and_verified is False
+
+    hob_ok = _base_res(active_spirit_gems=["Herald of Blood"], hob_bonus_pct=1.8)
+    assert opt.extract_maa_fun_comfort_metrics(hob_ok, "late").herald_active_and_verified is True
+
+
+def test_optional_skills_and_knight_auto_utility_metrics() -> None:
+    res = _base_res(
+        asc_id="Duelist2",
+        asc_name="Knight",
+        asc_nodes=["39383", "39210", "36189", "52006"],
+        active_spirit_gems=["Blink", "Berserk"],
+        optional_skills={
+            "Blink": {"active": True, "cooldown_s": 2.4},
+            "Echoing Strikes": {"active": False, "can_echo_worldcutter": False},
+            "Shock and Awe": {"active": True, "uptime": 0.45},
+            "Slicing Winds": {"active": False, "uptime": 0.0},
+        },
+        squire_skills=["Sniper's Mark"],
+        squire_smark_casts=12,
+        knight_standard="ezomyte",
+        knight_banner_uptime=0.8,
+        honourbound_uptime=0.6,
+        ordinary_clear_btns=1,
+        boss_total_btns=2,
+    )
+    m = opt.extract_maa_fun_comfort_metrics(res, "late")
+    assert m.has_blink is True
+    assert m.blink_cd_s == pytest.approx(2.4)
+    assert m.herald_active_and_verified is False
+    assert set(m.flashy_trigger_sources) == {"Shock and Awe", "Honourbound Blade"}
+    assert m.flashy_trigger_count == 2
+    assert m.clear_active_buttons == 2  # 1 base + Shock and Awe
+    assert m.boss_active_buttons == 3  # 2 base + Shock and Awe
+    assert m.auto_utility_comfort is True
+    assert m.has_teleport_attack is True
+
+
+def test_select_winner_enforces_separate_std_exp_and_clear_floors() -> None:
+    # Optimum: std=1.0M, exp=1.0M, min=1.0M, clear=400k -> 75% floor is std>=750k, exp>=750k, clear>=300k
+    ref_rows = [
+        {"label": "opt", "std_eff_dps_32m": 1_000_000.0, "exp_eff_dps_32m": 1_000_000.0, "clear_dps": 400_000.0},
+    ]
+    ref, ref_meta = opt.build_maa_damage_optimum_ref("late", ref_rows)
+
+    # Candidate A: huge comfort (Blink + HoB + high MS) but cheeses Std (950k) while failing Exp (700k < 750k)
+    cand_cheese = _base_res(
+        arch_id="cheese_exp",
+        std_dps=950_000.0,
+        exp_dps=700_000.0,
+        clear_dps=380_000.0,
+        cyc_ms_pct=45.0,
+        active_spirit_gems=["Blink", "Herald of Blood"],
+        optional_skills={"Blink": {"active": True, "cooldown_s": 2.0}},
+    )
+    # Candidate B: passes Std, Exp, Clear with Blink & 1-btn clear
+    cand_fun = _base_res(
+        arch_id="fun_ok",
+        std_dps=780_000.0,
+        exp_dps=780_000.0,
+        clear_dps=320_000.0,
+        cyc_ms_pct=20.0,
+        active_spirit_gems=["Blink", "Herald of Blood"],
+        optional_skills={"Blink": {"active": True, "cooldown_s": 2.5}},
+    )
+    # Candidate C: raw damage winner (1M/1M/400k) without Blink and slow MS
+    cand_dmg = _base_res(
+        arch_id="dmg_opt",
+        std_dps=1_000_000.0,
+        exp_dps=1_000_000.0,
+        clear_dps=400_000.0,
+        cyc_ms_pct=-5.0,
+        active_spirit_gems=["Berserk"],
+    )
+    # Candidate D: fails hard_ok despite highest score
+    cand_illegal = _base_res(
+        arch_id="illegal",
+        std_dps=1_000_000.0,
+        exp_dps=1_000_000.0,
+        clear_dps=400_000.0,
+        cyc_ms_pct=80.0,
+        active_spirit_gems=["Blink", "Herald of Blood"],
+        optional_skills={"Blink": {"active": True, "cooldown_s": 1.5}},
+    )
+
+    win, bd, summary = opt.select_maa_fun_comfort_winner(
+        "late",
+        [
+            (cand_cheese, True, "cheese"),
+            (cand_fun, True, "fun"),
+            (cand_dmg, True, "dmg"),
+            (cand_illegal, False, "illegal"),
+        ],
+        ref,
+        ref_meta,
+    )
+    assert win["arch_id"] == "fun_ok"
+    assert bd["std_ratio"] == pytest.approx(0.78)
+    assert bd["exp_ratio"] == pytest.approx(0.78)
+    assert bd["clear_ratio"] == pytest.approx(0.80)
+    assert summary["pool_hard_ok"] == 3
+    assert summary["pool_passing_floor"] == 2

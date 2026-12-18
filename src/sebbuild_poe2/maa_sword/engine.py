@@ -2432,6 +2432,8 @@ def simulate_v3_build_tier(
         mandatory_t = []
     if want_giants_blood and (not fc_grants_gb) and GIANTS_BLOOD_NODE not in mandatory_t:
         mandatory_t.append(GIANTS_BLOOD_NODE)
+    if bp.armor_mode == "armour_bp_passive" and (gg.get("blood_magic", 0.0) <= 0.0) and "51749" not in mandatory_t:
+        mandatory_t.append("51749")
     # Weapon + gear flat damage ranges (kept exact as [min, max] for `core.mechanics.resolve_damage_pipeline`!)
     # `no_phys_dmg` on a weapon is local (`Oros_Sacrifice.txt:472-487`); resolve per hand so mixed DW keeps phys on the other hand.
     no_phys_global = gg.get("no_phys_dmg", 0.0) > 0.0
