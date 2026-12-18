@@ -11,7 +11,6 @@ import functools
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -779,12 +778,10 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
 
 
 @functools.lru_cache(maxsize=4)
-def load_all_gem_meta(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, GemMeta]:
-    """Load and cache metadata for all active, meta, and support gems in ``data/poe2db_1.0/``."""
+def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
     lineage_set = _V.load_lineage_supports(poe2db_dir)
     files = sorted(poe2db_dir.glob("*.txt"))
-    with ThreadPoolExecutor(max_workers=16) as pool:
-        parsed = list(pool.map(lambda p: _parse_gem_file(p, lineage_set), files))
+    parsed = [_parse_gem_file(p, lineage_set) for p in files]
 
     out: dict[str, GemMeta] = {}
     for entry in parsed:
@@ -798,9 +795,20 @@ def load_all_gem_meta(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, GemMeta]:
     return out
 
 
+@functools.lru_cache(maxsize=8)
+def load_all_gem_meta(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, GemMeta]:
+    """Load and cache metadata for all active, meta, and support gems in ``data/poe2db_1.0/``."""
+    return _load_all_gem_meta_cached(poe2db_dir.resolve())
+
+
 @functools.lru_cache(maxsize=4)
+def _norm_gem_index_cached(poe2db_dir: Path) -> dict[str, str]:
+    return {_norm_key(name): name for name in _load_all_gem_meta_cached(poe2db_dir)}
+
+
+@functools.lru_cache(maxsize=8)
 def _norm_gem_index(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, str]:
-    return {_norm_key(name): name for name in load_all_gem_meta(poe2db_dir)}
+    return _norm_gem_index_cached(poe2db_dir.resolve())
 
 
 def get_gem_meta(

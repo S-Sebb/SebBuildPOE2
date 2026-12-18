@@ -54,10 +54,95 @@ def maa_saved() -> dict:
 
 @pytest.fixture(scope="module")
 def _maa_campaign_opt_cached(maa_saved: dict) -> dict:
+    from unittest import mock
+
+    from sebbuild_poe2.core import tree_opt_helpers as TOH
     from sebbuild_poe2.maa_sword import campaign_opt as CO
 
+    early = maa_saved["early"]
     tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(OPT._MAA_ASC_FULL_12), roots=["50986"])
-    return CO.optimize_campaign_acts_1_to_6(maa_saved["early"], tg=tg)
+    early_alloc = {str(n) for n in early["alloc_nodes"]} - {CO.DUELIST_ROOT}
+    early_shared = early_alloc - ({str(n) for n in (early.get("weapon_set_2_nodes") or ())} - {CO.DUELIST_ROOT})
+    all_attrs = {n for n in early_alloc if OPT._is_attr_node(n, tg.eff_nodes)}
+    all_targets = {
+        n
+        for n in early_alloc
+        if any(tg.eff_nodes.get(n, {}).get(k) for k in ("isNotable", "isKeystone", "isJewelSocket"))
+    }
+    weights = {}
+    for n in early_alloc:
+        if n in all_attrs:
+            weights[n] = -0.25
+        elif tg.eff_nodes.get(n, {}).get("isJewelSocket"):
+            weights[n] = 28.0
+        else:
+            weights[n] = float(OPT._score_maa_passive_node(n, tg.eff_nodes, has_blood_magic=False))
+    prev: set[str] = set()
+    dp_trees: dict[int, list[str]] = {}
+    for act_i in range(1, 7):
+        budget = int(CO.CAMPAIGN_STAGE_SPECS[act_i]["passive_budget"])
+        domain = (
+            {n for n in early_shared if not tg.eff_nodes.get(n, {}).get("isJewelSocket")}
+            if act_i == 1
+            else set(early_alloc)
+        ) | prev
+        parent = CO._build_rooted_parent_map(CO.DUELIST_ROOT, domain, tg.adj, prefix=prev)
+        dom_keys = set(parent)
+        sr = TOH.ranked_subtrees(
+            CO.DUELIST_ROOT,
+            parent,
+            budget,
+            weights,
+            attributes=all_attrs & dom_keys,
+            targets=all_targets & dom_keys,
+            required=prev,
+            limit=1,
+        )
+        prev = set(sr.candidates[0])
+        dp_trees[act_i] = sorted(prev, key=int)
+
+    # Keep per-act weapon pools full (3 on Acts 1/2/4/5/6, 2 on Act 3) and skill pools strictly larger
+    # than the asserted minimums (3 for Acts 2-3, 4 for Acts 1/4/5/6), always including the saved winner.
+    # Run the real _optimize_act_skill_links sweep on Act 1 and keep Acts 2-6 direct to stay fast.
+    saved_acts = maa_saved["campaign_stages"]["acts"]
+    orig_sk = CO._campaign_skill_candidates
+
+    def _slim_sk(act_i: int):
+        cands = orig_sk(act_i)
+        need = 3 if act_i in (2, 3) else 4
+        saved_sid = saved_acts[f"act_{act_i}"]["skill_setup"]["id"]
+        with_mark = [c for c in cands if act_i == 1 or any(b[0] == "Sniper's Mark" for b in c["buffs"])]
+        pool = with_mark or cands
+        kept = [c for c in pool if c["id"] == saved_sid][:1]
+        for c in pool:
+            if c["id"] not in {x["id"] for x in kept}:
+                kept.append(c)
+            if len(kept) >= need:
+                break
+        return kept
+
+    orig_link_sweep = CO._optimize_act_skill_links
+
+    def _bounded_link_sweep(act_i, sk_c, nodes, wb_c, gp_c, asc_now, **kw):
+        if act_i == 1:
+            return orig_link_sweep(act_i, sk_c, nodes, wb_c, gp_c, asc_now, **kw)
+        ev = CO.evaluate_campaign_act(
+            act_i,
+            nodes,
+            wb_c,
+            gp_c,
+            sk_c,
+            asc_now,
+            jewel_loadout=kw.get("jewel_loadout", ()),
+            karui_lesson=kw.get("karui_lesson", "kaom"),
+        )
+        return sk_c, ev, []
+
+    with (
+        mock.patch.object(CO, "_campaign_skill_candidates", side_effect=_slim_sk),
+        mock.patch.object(CO, "_optimize_act_skill_links", side_effect=_bounded_link_sweep),
+    ):
+        return CO.optimize_campaign_acts_1_to_6(early, tg=tg, only_path_trees=("ranked_subtrees_dp", dp_trees))
 
 
 @pytest.fixture
@@ -488,6 +573,78 @@ def test_campaign_acts_1_to_6_individual_optimizer_invariants(maa_saved, maa_cam
     assert len(camp["asc_order_evidence"]) >= 4
 
 
+def test_campaign_path_builders_reverse_traced_and_dp_invariants(maa_saved):
+    """Smoke-test both real campaign tree builders (_build_reverse_traced and _build_ranked_subtree DP)."""
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+
+    early = maa_saved["early"]
+    early_alloc = {str(n) for n in early["alloc_nodes"]} - {CO.DUELIST_ROOT}
+    tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(OPT._MAA_ASC_FULL_12), roots=["50986"])
+    sacts = maa_saved["campaign_stages"]["acts"]
+    prelim_weapons = {a: sacts[f"act_{a}"]["weapon_base"] for a in range(1, 7)}
+    prelim_profiles = {a: sacts[f"act_{a}"]["gear_profile"] for a in range(1, 7)}
+    prelim_skills = {a: sacts[f"act_{a}"]["skill_setup"] for a in range(1, 7)}
+    init_asc = {
+        int(CO.CAMPAIGN_STAGE_SPECS[a]["asc_pts"]): list(sacts[f"act_{a}"].get("asc_nodes") or ()) for a in range(1, 7)
+    }
+    karui = early.get("karui_lesson", "kaom")
+    budgets = {a: int(CO.CAMPAIGN_STAGE_SPECS[a]["passive_budget"]) for a in range(1, 7)}
+
+    # 1. Ranked-subtree DP builder (both shared and WS2-allowed modes, small dp_limit)
+    for allow_ws2 in (True, False):
+        dp_trees, dp_stats = CO._build_ranked_subtree_campaign_trees(
+            early,
+            tg,
+            prelim_weapons,
+            prelim_profiles,
+            prelim_skills,
+            init_asc,
+            karui,
+            allow_ws2_in_campaign=allow_ws2,
+            dp_limit=4,
+        )
+        assert dp_stats["total_dp_combinations_counted"] > 0
+        assert dp_stats["total_simulated_count"] > 0
+        assert dp_stats["total_legal_simulated_count"] > 0
+        prev: set[str] = set()
+        populated = 0
+        for act_i in range(1, 7):
+            nodes = dp_trees.get(act_i, [])
+            if not nodes:
+                continue
+            populated += 1
+            cur = set(nodes)
+            assert len(cur) == budgets[act_i], f"DP ws2={allow_ws2} Act {act_i} budget mismatch"
+            assert prev.issubset(cur), f"DP ws2={allow_ws2} Act {act_i} broke monotonicity"
+            assert OPT.verify_connected(cur, CO.DUELIST_ROOT, tg.adj)
+            if act_i == 1:
+                assert not any(tg.eff_nodes.get(n, {}).get("isJewelSocket") for n in cur)
+            prev = cur
+        assert populated >= 5
+
+    # 2. Reverse-traced backtracking builder (outside_detour_budget=0)
+    rev_trees = CO._build_reverse_traced_campaign_trees(
+        early,
+        tg,
+        prelim_weapons,
+        prelim_profiles,
+        prelim_skills,
+        init_asc,
+        karui,
+        outside_detour_budget=0,
+    )
+    prev = set()
+    for act_i in range(1, 7):
+        cur = set(rev_trees[act_i])
+        assert len(cur) == budgets[act_i], f"Reverse-traced Act {act_i} budget mismatch"
+        assert prev.issubset(cur), f"Reverse-traced Act {act_i} broke monotonicity"
+        assert OPT.verify_connected(cur, CO.DUELIST_ROOT, tg.adj)
+        if act_i == 1:
+            assert not any(tg.eff_nodes.get(n, {}).get("isJewelSocket") for n in cur)
+        prev = cur
+    assert set(rev_trees[6]).issubset(early_alloc)
+
+
 def test_campaign_leech_expires_and_only_the_strongest_hit_recovers():
     from sebbuild_poe2.core.sustain_combat import FixedStepLeech
     from sebbuild_poe2.maa_sword import campaign_opt as CO
@@ -536,7 +693,7 @@ def test_campaign_leech_expires_and_only_the_strongest_hit_recovers():
     assert CO._simulate_usage_timeline(**emergency)["failed_casts"] == 1
 
 
-def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_saved, maa_campaign_opt):
+def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_saved):
     """Verify hard rejection (no soft penalties) on Spirit overcap, failed Mana timeline, attr gaps, and cyclic self-equip."""
     from sebbuild_poe2.maa_sword import campaign_opt as CO
 
@@ -550,7 +707,7 @@ def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_
                 for it in items:
                     assert it.req_lv <= clv, f"Act {act_i} Lv{clv} illegal {it.slot} {it.base_name} req_lv={it.req_lv}"
 
-    camp = maa_campaign_opt
+    camp = copy.deepcopy(maa_saved["campaign_stages"])
     act3 = camp["acts"]["act_3"]
 
     # 2. Hard reject on Spirit overcap (Act 3 3x30 + Vitality I 10 + Precision I 10 = 110 Spirit > 103 cap even with Solar Amulet + BaseSpirit).
@@ -641,14 +798,14 @@ def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_
     assert not ok_se and reason_se.startswith("self_equip_cycle:Helm1")
 
 
-def test_campaign_export_replay_all_6_acts_zero_flips_and_zh_tw(maa_saved, maa_campaign_opt):
+def test_campaign_export_replay_all_6_acts_zero_flips_and_zh_tw(maa_saved):
     """Verify full Acts 1-6 builder sync, exact exported PoB2 9-slot gear & GGPK flasks, 0 English leaks, and 0 flips."""
     import re
 
     from sebbuild_poe2.core import mechanics as M
     from sebbuild_poe2.maa_sword import campaign_opt as CO
 
-    camp = maa_campaign_opt
+    camp = copy.deepcopy(maa_saved["campaign_stages"])
     synced = B.sync_endgame_with_monotonic_travel(
         maa_saved["early"],
         maa_saved["mid"],

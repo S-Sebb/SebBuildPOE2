@@ -4756,114 +4756,117 @@ def optimize_campaign_acts_1_to_6(
 
     forward_trees = {k: list(v) for k, v in act_trees.items()}
 
-    # 2b. Compete Reverse-Traced Backtracking (Early -> Act 6 -> Act 1, with & without early-Act detour budget)
-    #     against Forward Growth AND Prior Committed Campaign Trees under IDENTICAL corrected mechanics!
-    candidate_tree_paths: list[tuple[str, dict[int, list[str]]]] = [
-        ("forward_greedy", forward_trees),
-        (
-            "reverse_spine",
-            _build_reverse_traced_campaign_trees(
-                early_result,
-                tg,
-                prelim_weapons,
-                prelim_profiles,
-                prelim_skills,
-                init_asc,
-                eff_karui,
-                outside_detour_budget=0,
-            ),
-        ),
-        (
-            "reverse_hybrid_a1_anchored",
-            _build_reverse_traced_campaign_trees(
-                early_result,
-                tg,
-                prelim_weapons,
-                prelim_profiles,
-                prelim_skills,
-                init_asc,
-                eff_karui,
-                outside_detour_budget=0,
-                protect_act1_nodes=set(forward_trees[1]),
-            ),
-        ),
-        (
-            "reverse_hybrid_a1_a2_anchored",
-            _build_reverse_traced_campaign_trees(
-                early_result,
-                tg,
-                prelim_weapons,
-                prelim_profiles,
-                prelim_skills,
-                init_asc,
-                eff_karui,
-                outside_detour_budget=0,
-                protect_act1_nodes=set(forward_trees[1]),
-                protect_act2_nodes=set(forward_trees[2]),
-            ),
-        ),
-        (
-            "reverse_detour_4pt",
-            _build_reverse_traced_campaign_trees(
-                early_result,
-                tg,
-                prelim_weapons,
-                prelim_profiles,
-                prelim_skills,
-                init_asc,
-                eff_karui,
-                outside_detour_budget=4,
-            ),
-        ),
-    ]
-    dp_trees_ws, dp_stats_ws = _build_ranked_subtree_campaign_trees(
-        early_result,
-        tg,
-        prelim_weapons,
-        prelim_profiles,
-        prelim_skills,
-        init_asc,
-        eff_karui,
-        allow_ws2_in_campaign=True,
-        dp_limit=24,
-    )
-    if all(len(dp_trees_ws.get(a, ())) == int(CAMPAIGN_STAGE_SPECS[a]["passive_budget"]) for a in range(1, 7)):
-        candidate_tree_paths.append(("ranked_subtrees_dp", dp_trees_ws))
-    dp_trees_sh, dp_stats_sh = _build_ranked_subtree_campaign_trees(
-        early_result,
-        tg,
-        prelim_weapons,
-        prelim_profiles,
-        prelim_skills,
-        init_asc,
-        eff_karui,
-        allow_ws2_in_campaign=False,
-        dp_limit=24,
-    )
-    if (
-        all(len(dp_trees_sh.get(a, ())) == int(CAMPAIGN_STAGE_SPECS[a]["passive_budget"]) for a in range(1, 7))
-        and dp_trees_sh != dp_trees_ws
-    ):
-        candidate_tree_paths.append(("ranked_subtrees_dp_shared", dp_trees_sh))
-    for ep_id, ep_trees in extra_candidate_paths:
-        candidate_tree_paths.append(
-            (str(ep_id), {int(k): sorted({str(n) for n in v}, key=int) for k, v in ep_trees.items()})
-        )
-    if isinstance(prior_campaign_acts, dict):
-        prior_trees_c: dict[int, list[str]] = {}
-        for act_i in range(1, 7):
-            pa = prior_campaign_acts.get(f"act_{act_i}")
-            if isinstance(pa, dict) and pa.get("alloc_nodes"):
-                prior_trees_c[act_i] = sorted({str(n) for n in pa["alloc_nodes"]}, key=int)
-        if len(prior_trees_c) == 6:
-            candidate_tree_paths.append(("prior_campaign", prior_trees_c))
     if only_path_trees is not None:
+        dp_stats_ws: dict = {}
+        dp_stats_sh: dict = {}
         candidate_tree_paths = [
             (
                 str(only_path_trees[0]),
                 {int(k): sorted({str(n) for n in v}, key=int) for k, v in only_path_trees[1].items()},
             )
         ]
+    else:
+        # 2b. Compete Reverse-Traced Backtracking (Early -> Act 6 -> Act 1, with & without early-Act detour budget)
+        #     against Forward Growth AND Prior Committed Campaign Trees under IDENTICAL corrected mechanics!
+        candidate_tree_paths = [
+            ("forward_greedy", forward_trees),
+            (
+                "reverse_spine",
+                _build_reverse_traced_campaign_trees(
+                    early_result,
+                    tg,
+                    prelim_weapons,
+                    prelim_profiles,
+                    prelim_skills,
+                    init_asc,
+                    eff_karui,
+                    outside_detour_budget=0,
+                ),
+            ),
+            (
+                "reverse_hybrid_a1_anchored",
+                _build_reverse_traced_campaign_trees(
+                    early_result,
+                    tg,
+                    prelim_weapons,
+                    prelim_profiles,
+                    prelim_skills,
+                    init_asc,
+                    eff_karui,
+                    outside_detour_budget=0,
+                    protect_act1_nodes=set(forward_trees[1]),
+                ),
+            ),
+            (
+                "reverse_hybrid_a1_a2_anchored",
+                _build_reverse_traced_campaign_trees(
+                    early_result,
+                    tg,
+                    prelim_weapons,
+                    prelim_profiles,
+                    prelim_skills,
+                    init_asc,
+                    eff_karui,
+                    outside_detour_budget=0,
+                    protect_act1_nodes=set(forward_trees[1]),
+                    protect_act2_nodes=set(forward_trees[2]),
+                ),
+            ),
+            (
+                "reverse_detour_4pt",
+                _build_reverse_traced_campaign_trees(
+                    early_result,
+                    tg,
+                    prelim_weapons,
+                    prelim_profiles,
+                    prelim_skills,
+                    init_asc,
+                    eff_karui,
+                    outside_detour_budget=4,
+                ),
+            ),
+        ]
+        dp_trees_ws, dp_stats_ws = _build_ranked_subtree_campaign_trees(
+            early_result,
+            tg,
+            prelim_weapons,
+            prelim_profiles,
+            prelim_skills,
+            init_asc,
+            eff_karui,
+            allow_ws2_in_campaign=True,
+            dp_limit=24,
+        )
+        if all(len(dp_trees_ws.get(a, ())) == int(CAMPAIGN_STAGE_SPECS[a]["passive_budget"]) for a in range(1, 7)):
+            candidate_tree_paths.append(("ranked_subtrees_dp", dp_trees_ws))
+        dp_trees_sh, dp_stats_sh = _build_ranked_subtree_campaign_trees(
+            early_result,
+            tg,
+            prelim_weapons,
+            prelim_profiles,
+            prelim_skills,
+            init_asc,
+            eff_karui,
+            allow_ws2_in_campaign=False,
+            dp_limit=24,
+        )
+        if (
+            all(len(dp_trees_sh.get(a, ())) == int(CAMPAIGN_STAGE_SPECS[a]["passive_budget"]) for a in range(1, 7))
+            and dp_trees_sh != dp_trees_ws
+        ):
+            candidate_tree_paths.append(("ranked_subtrees_dp_shared", dp_trees_sh))
+        for ep_id, ep_trees in extra_candidate_paths:
+            candidate_tree_paths.append(
+                (str(ep_id), {int(k): sorted({str(n) for n in v}, key=int) for k, v in ep_trees.items()})
+            )
+        if isinstance(prior_campaign_acts, dict):
+            prior_trees_c: dict[int, list[str]] = {}
+            for act_i in range(1, 7):
+                pa = prior_campaign_acts.get(f"act_{act_i}")
+                if isinstance(pa, dict) and pa.get("alloc_nodes"):
+                    prior_trees_c[act_i] = sorted({str(n) for n in pa["alloc_nodes"]}, key=int)
+            if len(prior_trees_c) == 6:
+                candidate_tree_paths.append(("prior_campaign", prior_trees_c))
 
     # Pre-compute endgame XML travel-planning inputs (Stage 7 Early, plus Stages 8-10 Mid/Late/Chase when provided)
     # so every candidate campaign path is ranked on the EXACT 10-stage joint settled travel map used by builder.py!

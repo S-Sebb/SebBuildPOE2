@@ -333,8 +333,8 @@ def _run_invoker_offline_rebuild(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     return tmp_inv_root, tmp_inv_stages, tmp_inv_pob
 
 
-def test_offline_rebuild_invoker_runs_and_validates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Invoker offline rebuild itself MUST succeed cleanly, pass Draft 2020-12 schema, balanced braces & XML gate."""
+def test_offline_rebuild_invoker_validates_and_is_deterministic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Invoker offline rebuild MUST succeed cleanly, pass Draft 2020-12 schema, balanced braces, XML gate, and match committed bytes."""
     from sebbuild_poe2.core import validators as val
 
     committed_inv_stages = sorted(P.INVOKER_STAGES_DIR.glob("*.build"))
@@ -357,11 +357,6 @@ def test_offline_rebuild_invoker_runs_and_validates(tmp_path: Path, monkeypatch:
     xml_errs = val.validate_pob_xml_export(xml_path.read_text())
     assert not xml_errs, f"Rebuilt Invoker PoB2 XML failed validation: {xml_errs}"
     assert (tmp_inv_pob / "invoker.pob2.txt").is_file()
-
-
-def test_offline_rebuilds_are_deterministic_invoker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    committed_inv_stages = sorted(P.INVOKER_STAGES_DIR.glob("*.build"))
-    tmp_inv_root, tmp_inv_stages, tmp_inv_pob = _run_invoker_offline_rebuild(tmp_path, monkeypatch)
 
     targets: list[tuple[Path, Path]] = [
         *((src, tmp_inv_stages / src.name) for src in committed_inv_stages),

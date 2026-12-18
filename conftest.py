@@ -10,28 +10,29 @@ _BUCKET_ORDER = (0, 4, 2, 6, 1, 5, 3, 7)
 _SNAKE_BUCKETS = _BUCKET_ORDER + _BUCKET_ORDER[::-1]
 
 _HEAVY_NODEID_PATTERNS: tuple[tuple[str, int], ...] = (
-    ("test_zero_socket_jewel_opt_and_individual_campaign_stages", 120),
-    ("test_campaign_real_gear_export_parity_skill_guards_and_separate_boss_clear", 118),
-    ("test_r2_campaign_lunaris_overabundance_and_all_fail_guard", 110),
-    ("test_campaign_export_replay_all_6_acts_zero_flips_and_zh_tw", 108),
-    ("test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline", 106),
-    ("test_campaign_acts_1_to_6_individual_optimizer_invariants", 104),
-    ("test_optimize_maa_jewels_tier_monotonicity_and_gates[chase", 100),
-    ("test_finality_and_dispatch_foes", 95),
-    ("test_prior_disconnected_nodes_preserved", 94),
-    ("test_sequential_nesting_and_builder_main", 93),
-    ("test_builder_main_preserves_saved_explicit_amulet_anoint", 92),
-    ("test_megalomaniac_dedup_barbaric_strength", 91),
-    ("test_optimize_maa_jewels_tier_monotonicity_and_gates[late", 90),
-    ("test_optimize_maa_jewels_tier_monotonicity_and_gates[mid", 89),
-    ("test_offline_rebuilds_are_deterministic", 88),
-    ("test_empowered_sandblast_tireless_rage", 87),
-    ("test_bloodletting_gives_zero", 86),
-    ("test_maa_results_json_matches_fresh", 85),
-    ("test_optimize_maa_jewels_tier_monotonicity_and_gates[early", 84),
-    ("test_flesh_crucible_blood_magic", 83),
-    ("test_adrenaline_rush_applies", 82),
-    ("test_optimize_invoker_jewels_respects_tier_caps", 80),
+    ("test_sequential_nesting_and_builder_main", 120),
+    ("test_maa_consumer_presence_as_while_herald_channelling_and_ele_tag_gating", 110),
+    ("test_builder_main_preserves_existing_outputs_on_validation_error", 102),
+    ("test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_dominance", 96),
+    ("test_campaign_acts_1_to_6_individual_optimizer_invariants", 92),
+    ("test_r3_all_31_ascendancies_compete_across_all_four_tiers", 88),
+    ("test_optimize_maa_jewels_tier_monotonicity_and_gates[late", 84),
+    ("test_concentrated_area_embitter_and_ladder_support_benchmarks", 82),
+    ("test_special_variants_evidence_strictly_separates_verified_whatif_and_unsupported", 80),
+    ("test_blade_of_night_clear_mechanics_conc_area_gate_and_export_parity", 78),
+    ("test_round2_p1_split_mana_life_cost_and_early_karui_artefacts", 76),
+    ("test_zero_socket_jewel_opt_and_individual_campaign_stages", 74),
+    ("test_campaign_path_builders_reverse_traced_and_dp_invariants", 72),
+    ("test_hale_heart_scales_blood_magic_life_regen_and_leech_by_1_15x_not_mana", 68),
+    ("test_builder_main_preserves_saved_explicit_amulet_anoint", 64),
+    ("test_builder_main_defers_pob_sync_until_all_stages_render", 62),
+    ("test_campaign_export_replay_all_6_acts_zero_flips_and_zh_tw", 60),
+    ("test_maa_offline_rebuild_is_deterministic", 58),
+    ("test_empowered_sandblast_tireless_rage", 56),
+    ("test_builder_main_generates_valid_v9_pack_atomically", 54),
+    ("test_tier_levels_zero_expedition_boons_and_karui_lessons", 52),
+    ("test_r2_dynamic_enumeration_of_all_31_invoker_ascendancies", 50),
+    ("test_finality_and_dispatch_foes", 48),
 )
 
 _MODULE_WEIGHTS: dict[str, int] = {
@@ -69,6 +70,13 @@ def pytest_cmdline_main(config: pytest.Config) -> None:
         and not getattr(config.option, "distload", False)
     ):
         config.option.dist = "worksteal"
+    # Pre-compile the cached C++ impale tracker on the controller before xdist workers start.
+    try:
+        from sebbuild_poe2.maa_sword._impale_stream import _load_impale_accel
+
+        _load_impale_accel()
+    except (OSError, ImportError):
+        return
 
 
 @pytest.hookimpl(optionalhook=True)

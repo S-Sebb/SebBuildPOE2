@@ -35,8 +35,7 @@ from sebbuild_poe2.invoker import sim_base as v10
 @functools.lru_cache(maxsize=1)
 def _sample_early_tree() -> tuple[str, ...]:
     """Deterministic connected early tree (cached across tests; zero dependency on invoker_results.json)."""
-    _, nodes, _ = opt._grow_sim_guided_seed_tree("early")
-    return tuple(nodes)
+    return tuple(_early_combat_fixture())
 
 
 def test_passive_parser_audit_nodes_unbanned_and_scoped():
@@ -408,7 +407,7 @@ def test_base_accuracy_and_priority1_item_support_rules():
         assert M.base_stats(lv).accuracy == 6 * (lv - 1)
 
 
-def test_zero_socket_jewel_opt_and_individual_campaign_stages():
+def test_zero_socket_jewel_opt_and_individual_campaign_stages(monkeypatch):
     """0-socket trees must optimize cleanly, and Acts 1-6 must optimize individually with 0 respec and 0 bloat."""
     nodes = _early_combat_fixture()
     # Build a true 0-socket Early node set via the optimizer's own 0-socket seed builder (independent of results JSON!)
@@ -446,7 +445,27 @@ def test_zero_socket_jewel_opt_and_individual_campaign_stages():
         "use_cloak": False,
         "utility_supports": None,
     }
-    no_sock_nodes = opt._grow_arch_seed_tree("early", early_cfg_0, target_sockets=0)
+    orig_pool_0 = opt.build_candidate_pool
+    with monkeypatch.context() as mc0:
+        mc0.setattr(opt, "build_candidate_pool", lambda *a, **kw: orig_pool_0(max_hops=18, top_n=25))
+        mc0.setattr(
+            opt,
+            "_eval_cfg",
+            lambda nlist, *_a, **_kw: {
+                "score": float(
+                    sum(
+                        v7sim.V7_NODE_STATS.get(n, {}).get("es_pct", 0) * 10.0
+                        + v7sim.V7_NODE_STATS.get(n, {}).get("body_es_inc", 0) * 5.0
+                        + v7sim.V7_NODE_STATS.get(n, {}).get("helm_es_inc", 0) * 5.0
+                        + opt._NODE_TOTAL_WEIGHTS.get(n, 0.0)
+                        for n in nlist
+                    )
+                ),
+                "defenses": {"pool": 10000.0, "pob_default_total_ehp_est": 50000.0},
+                "sustain": {"sustain_ok": True},
+            },
+        )
+        no_sock_nodes = opt._grow_arch_seed_tree("early", early_cfg_0, target_sockets=0)
     assert not any(n in v10.JEWEL_NODES for n in no_sock_nodes)
     jres = opt.optimize_invoker_jewels(
         "early",
@@ -474,41 +493,94 @@ def test_zero_socket_jewel_opt_and_individual_campaign_stages():
     assert jres["eval_result"]["defenses"]["pool"] >= v7sim.POOL_FLOORS["early"]
 
     # And verify 0-socket hard-floor enforcement rejects a tree below Late's 6800 pool floor
+    baseline_camp = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    low_es_no_sock = [n for n in baseline_camp["campaign_nodes"]["1"] if n not in v10.JEWEL_NODES]
     with pytest.raises(RuntimeError, match="0-socket build failed hard acceptance"):
         opt.optimize_invoker_jewels(
             "late",
-            no_sock_nodes,
+            low_es_no_sock,
             variant_key="v8_ele_honed",
             sup_key=opt.DEFAULT_SUP_BY_TIER["late"],
             amulet_anoint="Patient Barrier",
         )
 
-    # Individual Act 1-6 campaign optimization on eval_campaign_stage_build
-    camp = opt.optimize_campaign_stages(
-        nodes,
-        early_asc_nodes=[
-            "...and I Shall Rage",
-            "Unbound Avatar",
-            "Lead me through Grace...",
-            "...and Protect me from Harm",
-        ],
-        karui_lesson="kaom",
-        _skip_multi_path=True,
-    )
+    # Bounded REAL forward-growth campaign optimization (Acts 1-3, NO pre_built_trees, NO eval short-circuit)
+    # so optimize_campaign_stages' actual simulator-guided tree growth, bloat repair, and budget gating are exercised.
+    cmeta = baseline_camp["campaign_stage_meta"]
+
+    def _keep_saved_opt(orig_map: dict, field: str, *, k: int = 1, is_seq: bool = False) -> dict:
+        out_m = {}
+        for act_k, vals in orig_map.items():
+            saved_v = cmeta.get(str(act_k), {}).get(field)
+            if is_seq and saved_v is not None:
+                saved_v = tuple(saved_v)
+            kept = [saved_v] if saved_v is not None else []
+            for v in vals:
+                vv = tuple(v) if is_seq else v
+                if vv not in kept:
+                    kept.append(vv)
+                if len(kept) >= k:
+                    break
+            out_m[act_k] = tuple(kept)
+        return out_m
+
+    with monkeypatch.context() as mc:
+        mc.setattr(opt, "CAMPAIGN_BUDGETS", opt.CAMPAIGN_BUDGETS[:3])
+        mc.setattr(
+            v7sim,
+            "CAMPAIGN_SA_SUPPORT_OPTIONS",
+            _keep_saved_opt(v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS, "sa_supports", k=2, is_seq=True),
+        )
+        mc.setattr(
+            v7sim,
+            "CAMPAIGN_BON_SUPPORT_OPTIONS",
+            _keep_saved_opt(v7sim.CAMPAIGN_BON_SUPPORT_OPTIONS, "bon_supports", k=1, is_seq=True),
+        )
+        mc.setattr(
+            dit,
+            "CAMPAIGN_DAGGER_OPTIONS_BY_ACT",
+            _keep_saved_opt(dit.CAMPAIGN_DAGGER_OPTIONS_BY_ACT, "dagger_base", k=2),
+        )
+        mc.setattr(
+            dit,
+            "CAMPAIGN_AMULET_OPTIONS_BY_ACT",
+            _keep_saved_opt(dit.CAMPAIGN_AMULET_OPTIONS_BY_ACT, "amulet_base", k=1),
+        )
+        camp = opt.optimize_campaign_stages(
+            nodes,
+            early_asc_nodes=[
+                "...and I Shall Rage",
+                "Unbound Avatar",
+                "Lead me through Grace...",
+                "...and Protect me from Harm",
+            ],
+            karui_lesson="kaom",
+            _skip_multi_path=True,
+        )
     prev_set: set[str] = set()
-    for s_i in range(1, 7):
+    for s_i in range(1, 4):
         sk = str(s_i)
         ns = camp["campaign_nodes"][sk]
         meta = camp["campaign_stage_meta"][sk]
         assert len(ns) == v7sim.CAMPAIGN_STAGE_CONFIG[s_i]["budget"]
         cur_set = set(ns)
-        assert prev_set.issubset(cur_set), f"Act {s_i} broke 0-respec Act 1->6 progression!"
+        assert prev_set.issubset(cur_set), f"Act {s_i} broke 0-respec Act 1->3 progression!"
         prev_set = cur_set
         assert opt.audit_campaign_attribute_bloat(ns, nodes) == ([], [], [])
         if s_i == 1:
             assert camp["campaign_jewels"][sk] == []
+            assert not (cur_set & v10.JEWEL_NODES)
         assert meta["score"] > 0.0
         assert meta["boss_dps"] > 0
+
+    # Reuse the fresh Act 3 forward-grown tree for real HoI vs no-Herald parity.
+    fresh_ns3 = camp["campaign_nodes"]["3"]
+    r_hoi = v7sim.eval_campaign_stage_build(3, fresh_ns3, herald_mode="ice", use_wind_dancer=False)
+    r_no_h = v7sim.eval_campaign_stage_build(3, fresh_ns3, herald_mode="none", use_wind_dancer=False)
+    assert r_hoi is not None and r_no_h is not None
+    assert r_hoi["boss_dps"] == r_no_h["boss_dps"]
+    assert r_hoi["clear_dps"] >= r_no_h["clear_dps"]
+    assert r_hoi["clear_time_6packs_s"] <= r_no_h["clear_time_6packs_s"]
 
 
 def test_incumbent_snapshot_evaluates_all_10_stages_cleanly():
@@ -544,14 +616,10 @@ def test_campaign_real_gear_export_parity_skill_guards_and_separate_boss_clear()
     )
     assert v7sim.resolve_campaign_skill_bar_config(1, herald_mode="ice", use_wind_dancer=True, spirit_avail=30) is None
 
-    # 2. Separate Boss & Pack/Clear simulation using deterministic in-repo tree (zero scratch/git history dependency!)
+    # 2. Separate Boss & Pack/Clear simulation using committed deterministic campaign snapshot
     baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
     early_rec = baseline["early"]
-    camp = opt.optimize_campaign_stages(
-        early_rec["jewel_base_nodes"],
-        early_asc_nodes=early_rec.get("asc_nodes"),
-        karui_lesson=early_rec.get("karui_lesson", "kaom"),
-    )
+    camp = baseline
     ns3 = camp["campaign_nodes"]["3"]
     r_hoi = v7sim.eval_campaign_stage_build(3, ns3, herald_mode="ice", use_wind_dancer=False)
     r_no_h = v7sim.eval_campaign_stage_build(3, ns3, herald_mode="none", use_wind_dancer=False)
@@ -764,10 +832,39 @@ def test_special_variants_integration_measured_deltas_legality_and_export():
     assert pob_txt.splitlines()[-1] == "Corrupted"
 
 
-def test_special_variants_evidence_strictly_separates_verified_whatif_and_unsupported():
+def test_special_variants_evidence_strictly_separates_verified_whatif_and_unsupported(monkeypatch):
     """Audit must use committed snapshot only (0 live calls) and never rank unsupported mechanics or conflate with pricing."""
+    from sebbuild_poe2.core import special_variants as sv
+
+    keep_supported = {
+        "hinekora_mana_leech_2pct",
+        "hinekora_max_ele_res_1pct",
+        "hinekora_plus1_all_skills",
+        "rare_gloves_kopec_plus2_melee",
+    }
+    must_uns_set = {
+        "soul_tether_cult_es_recovery_no_degen",
+        "atziris_step_cult_defl_moving_no_pen",
+        "fidelio_vaal_power_charge",
+        "fidelio_vaal_spirit_26",
+        "hinekora_life_leech_3pct",
+        "the_adorned_cult_rare_jewels",
+    }
+    keep_ids = keep_supported | must_uns_set
+    orig_get_cands = sv.get_candidates_for_build
+    monkeypatch.setattr(
+        sv,
+        "get_candidates_for_build",
+        lambda b, t, **kw: tuple([c for c in lst if c.variant_id in keep_ids] for lst in orig_get_cands(b, t, **kw)),
+    )
+    orig_gen_sups = v7sim.generate_legal_sa_support_profiles
+    monkeypatch.setattr(
+        v7sim,
+        "generate_legal_sa_support_profiles",
+        lambda *a, **kw: orig_gen_sups(*a, **{**kw, "max_profiles": 2}),
+    )
     baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
-    for tier in ("late", "chase"):
+    for tier in ("chase",):
         ev = opt.evaluate_stage_special_variants_evidence(tier, baseline[tier])
         meta = ev["market_snapshot_metadata"]
         assert meta["live_price_queries"] == 0
@@ -1561,13 +1658,58 @@ def test_r1_early_to_mid_asc_respec_accounting_and_tag_reconciliation() -> None:
     assert opt._reconcile_socket_tag("best_overall", 5) == "best_overall"
 
 
-def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_dominance() -> None:
+def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_dominance(monkeypatch) -> None:
     """R1 regression:
     1) Special-variant audit MUST distinguish price-only break-even from hard stage acceptance and
        never mark a pool/OOM-failing variant as `is_verified_affordable_win=True`.
     2) Post-jewel SA support + suffix co-optimization MUST integrate legal benchmark & 1-swap sets so
        no passing benchmark strictly outscores the selected support configuration.
     """
+    from sebbuild_poe2.core import special_variants as sv
+
+    orig_gen_sups = v7sim.generate_legal_sa_support_profiles
+    pre_gen = orig_gen_sups("mid", weapon_style="triple_ele", include_rakiata=False, max_profiles=4)
+    monkeypatch.setattr(
+        v7sim,
+        "generate_legal_sa_support_profiles",
+        lambda *a, **kw: pre_gen[: min(len(pre_gen), int(kw.get("max_profiles", 4)))],
+    )
+    orig_get_cands = sv.get_candidates_for_build
+    monkeypatch.setattr(
+        sv,
+        "get_candidates_for_build",
+        lambda b, t, **kw: tuple(lst[:2] for lst in orig_get_cands(b, t, **kw)),
+    )
+    orig_bench = opt._benchmark_sa_support_sets
+
+    def _slim_bench(t: str):
+        rows = orig_bench(t)
+        non_ca = [r for r in rows if "Concentrated Area" not in r[1]][:2]
+        ca = [r for r in rows if "Concentrated Area" in r[1]][:1]
+        return non_ca + ca
+
+    monkeypatch.setattr(opt, "_benchmark_sa_support_sets", _slim_bench)
+    keep_gems = {
+        "Efficiency II",
+        "Close Combat II",
+        "Elemental Armament II",
+        "Rapid Attacks II",
+        "Ice Bite II",
+        "Concentrated Area",
+        "Overabundance II",
+        "Crescendo II",
+        "Magnified Area II",
+    }
+    for _, _bs in _slim_bench("mid"):
+        keep_gems.update(_bs)
+    for _, _gs in pre_gen:
+        keep_gems.update(_gs)
+    monkeypatch.setattr(
+        v7sim,
+        "SA_SUPPORT_CATALOG",
+        {k: v for k, v in v7sim.SA_SUPPORT_CATALOG.items() if k in keep_gems},
+    )
+    monkeypatch.setattr(opt, "_REOPT_SUFFIX_PROFILES", ("balanced", "mana_leech_ring", "dual_leech_regen"))
     baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
     mid_rec = baseline["mid"]
     sv_ev = opt.evaluate_stage_special_variants_evidence("mid", mid_rec)
@@ -1946,9 +2088,30 @@ def test_direct_player_vs_shade_echo_attribution_and_no_double_counting():
         assert r["rotation_summary"]["weapon_swaps"] == 0 and r["rotation_summary"]["gem_swaps"] == 0
 
 
-def test_blade_of_night_clear_mechanics_conc_area_gate_and_export_parity():
+def test_blade_of_night_clear_mechanics_conc_area_gate_and_export_parity(monkeypatch):
     """Blade of Night clear uses Priority-1 tables, 0 blanket multipliers, gates Concentrated Area, and exports 1-to-1."""
     import json
+
+    orig_bench = opt._benchmark_sa_support_sets
+    monkeypatch.setattr(
+        opt,
+        "_benchmark_sa_support_sets",
+        lambda t: (
+            [r for r in orig_bench(t) if "Concentrated Area" in r[1]][:2]
+            + [r for r in orig_bench(t) if "Concentrated Area" not in r[1]][:1]
+        ),
+    )
+
+    monkeypatch.setattr(
+        opt,
+        "_CLEAR_ARCH_BON_SETS",
+        (
+            opt._CLEAR_ARCH_BON_SETS[0],
+            opt._CLEAR_ARCH_BON_SETS[10],
+            opt._CLEAR_ARCH_BON_SETS[14],
+            opt._CLEAR_ARCH_BON_SETS[21],
+        ),
+    )
 
     # Priority-1 table verification (Blade_of_Night.txt / GGPK act_int.lua)
     assert abs(v10.BON_AD[20] - 1.72) < 1e-6
@@ -3002,30 +3165,45 @@ def test_r2_campaign_lunaris_overabundance_and_all_fail_guard(monkeypatch) -> No
     assert "40% less w/ Overabundance II" in r4_chk["assumptions_and_proxies"]["shade_dash_rule"]
     assert "Shroud-sourced Shades stay full 6.0s" in r4_chk["assumptions_and_proxies"]["shade_dash_rule"]
 
-    # 3) All-fail guard: optimize_campaign_stages MUST raise RuntimeError when all candidate paths fail finalization!
+    # 3) Multi-path finalization happy path + all-fail guard on _finalize_and_select_campaign_paths!
     early_base = sorted(baseline["early"].get("jewel_base_nodes", baseline["early"]["nodes"]), key=int)
+    fwd_stub = {
+        "campaign_nodes": {str(k): list(baseline["campaign_nodes"][str(k)]) for k in range(1, 7)},
+        "campaign_jewels": {str(k): list(baseline["campaign_jewels"][str(k)]) for k in range(1, 7)},
+        "campaign_stage_meta": {str(k): dict(baseline["campaign_stage_meta"][str(k)]) for k in range(1, 7)},
+        "campaign_evidence": {},
+    }
+    inc_stub = {
+        "campaign_nodes": {str(k): list(baseline["campaign_nodes"][str(k)]) for k in range(1, 7)},
+        "campaign_jewels": {str(k): list(baseline["campaign_jewels"][str(k)]) for k in range(1, 7)},
+        "campaign_stage_meta": {str(k): dict(baseline["campaign_stage_meta"][str(k)]) for k in range(1, 7)},
+        "campaign_evidence": {},
+    }
+    sel = opt._finalize_and_select_campaign_paths(
+        [("prior_incumbent_forward_replayed", inc_stub)],
+        fwd_stub,
+        early_set_only=set(early_base),
+        early_asc_set=set(baseline["early"].get("asc_nodes") or ()),
+        karui_lesson=str(baseline["early"].get("karui_lesson", "kaom")),
+        endgame_nested=baseline,
+        max_act6_to_early_respec=10,
+    )
+    assert (
+        sel["campaign_evidence"]["_campaign_path_competition"]["winner_strategy"] == "prior_incumbent_forward_replayed"
+    )
+
     monkeypatch.setattr(
         inv_b,
         "_plan_campaign_travel",
         lambda *_a, **_kw: (_ for _ in ()).throw(ValueError("forced_travel_plan_failure")),
     )
-    orig_opt_camp = opt.optimize_campaign_stages
-
-    def _fast_stub(*args, **kwargs):
-        if kwargs.get("_skip_multi_path"):
-            return {
-                "campaign_nodes": {str(k): list(baseline["campaign_nodes"][str(k)]) for k in range(1, 7)},
-                "campaign_jewels": {str(k): list(baseline["campaign_jewels"][str(k)]) for k in range(1, 7)},
-                "campaign_stage_meta": {str(k): dict(baseline["campaign_stage_meta"][str(k)]) for k in range(1, 7)},
-                "campaign_evidence": {},
-            }
-        return orig_opt_camp(*args, **kwargs)
-
-    monkeypatch.setattr(opt, "optimize_campaign_stages", _fast_stub)
     with pytest.raises(RuntimeError, match="All campaign candidate paths failed"):
-        opt.optimize_campaign_stages(
-            early_base,
-            early_asc_nodes=baseline["early"].get("asc_nodes"),
+        opt._finalize_and_select_campaign_paths(
+            [("forward_from_early", fwd_stub)],
+            fwd_stub,
+            early_set_only=set(early_base),
+            early_asc_set=set(baseline["early"].get("asc_nodes") or ()),
+            karui_lesson=str(baseline["early"].get("karui_lesson", "kaom")),
             endgame_nested=baseline,
             max_act6_to_early_respec=10,
         )

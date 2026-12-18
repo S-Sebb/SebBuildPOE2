@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
+import ctypes
+import hashlib
 import operator
+import os
+import random
+import shutil
+import subprocess
+import warnings
+from pathlib import Path
 
 from sebbuild_poe2.core import mechanics as M
 
@@ -163,7 +171,7 @@ def _impale_q_extract(
     return new_q, pre_dmg, ext_w
 
 
-class JointTirelessImpaleTracker:
+class _PyJointTirelessImpaleTracker:
     """Joint state distribution over `(emp_charges, active_casts, cycle_stances, impale_queue_tuple) -> prob`.
 
     Tracks Infernal Cry empowerment charges (with Tireless `p_tireless_keep` charge retention),
@@ -206,7 +214,7 @@ class JointTirelessImpaleTracker:
         max_stacks: float = 20.0,
         max_states: int = 0,
         impale_magnitude_pct: float = 0.0,
-        _shared_pool: JointTirelessImpaleTracker | None = None,
+        _shared_pool: _PyJointTirelessImpaleTracker | None = None,
     ) -> None:
         self.p_mit_imp = max(1e-6, float(p_mit_imp))
         self.max_emp_charges = int(max_emp_charges)
@@ -1110,6 +1118,384 @@ class JointTirelessImpaleTracker:
         if return_combined_phys:
             return (exp_base_phys + exp_pre) * out_scale, imp_delta_out
         return imp_delta_out
+
+
+_ACCEL_SRC = Path(__file__).resolve().with_name("_impale_stream_accel.cpp")
+_ACCEL_LIB: ctypes.CDLL | None = None
+_ACCEL_TRIED = False
+_USE_COMPENSATED_SUM = sum([1.0, 1e-16, 1e-16]) != 1.0
+
+
+def _warn_accel_fallback(reason: str) -> None:
+    warnings.warn(
+        f"JointTirelessImpaleTracker falling back to Python implementation ({reason}).",
+        RuntimeWarning,
+        stacklevel=3,
+    )
+
+
+def _load_impale_accel() -> ctypes.CDLL | None:
+    """Compile (once, cached) and load the C++17 accelerator when g++ is available."""
+    global _ACCEL_LIB, _ACCEL_TRIED
+    if _ACCEL_TRIED:
+        return _ACCEL_LIB
+    _ACCEL_TRIED = True
+    if os.environ.get("SEBBUILD_NO_IMPALE_ACCEL", "").strip() in ("1", "true", "yes"):
+        return None
+    gxx = shutil.which("g++")
+    if not gxx:
+        _warn_accel_fallback("g++ not found on PATH")
+        return None
+    if not _ACCEL_SRC.is_file():
+        _warn_accel_fallback(f"missing source {_ACCEL_SRC}")
+        return None
+    try:
+        from sebbuild_poe2.search.cache import default_scratch_dir
+
+        target_dir = default_scratch_dir() / "cache" / "bin"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256(_ACCEL_SRC.read_bytes()).hexdigest()[:12]
+        so_path = target_dir / f"impale_stream_accel_{digest}.so"
+        if not so_path.is_file():
+            tmp_so = target_dir / f".tmp_isa_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
+            env = dict(os.environ, TMPDIR=str(target_dir))
+            try:
+                subprocess.run(
+                    [
+                        gxx,
+                        "-O3",
+                        "-std=c++17",
+                        "-shared",
+                        "-fPIC",
+                        "-ffp-contract=off",
+                        "-o",
+                        str(tmp_so),
+                        str(_ACCEL_SRC),
+                    ],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                )
+                os.replace(tmp_so, so_path)
+            except subprocess.CalledProcessError as exc:
+                tmp_so.unlink(missing_ok=True)
+                if not so_path.is_file():
+                    stderr_lines = (exc.stderr or "").strip().splitlines()
+                    stderr_tail = stderr_lines[-1] if stderr_lines else f"exit {exc.returncode}"
+                    _warn_accel_fallback(f"g++ compile failed: {stderr_tail}")
+                    return None
+            except (OSError, subprocess.SubprocessError) as exc:
+                tmp_so.unlink(missing_ok=True)
+                if not so_path.is_file():
+                    _warn_accel_fallback(f"g++ invocation failed: {exc}")
+                    return None
+        lib = ctypes.CDLL(str(so_path))
+        c_d = ctypes.c_double
+        c_i = ctypes.c_int
+        c_vp = ctypes.c_void_p
+        c_dp = ctypes.POINTER(c_d)
+        c_ip = ctypes.POINTER(c_i)
+        c_u64p = ctypes.POINTER(ctypes.c_uint64)
+
+        lib.impale_tracker_new.argtypes = [c_d, c_i, c_d, c_d, c_i, c_d, c_d, c_i, c_vp]
+        lib.impale_tracker_new.restype = c_vp
+        lib.impale_tracker_free.argtypes = [c_vp]
+        lib.impale_tracker_free.restype = None
+        lib.impale_tracker_reset_charges.argtypes = [c_vp, c_i]
+        lib.impale_tracker_reset_charges.restype = None
+        lib.impale_tracker_clear_stance.argtypes = [c_vp, c_i]
+        lib.impale_tracker_clear_stance.restype = None
+        lib.impale_tracker_start_cast.argtypes = [c_vp, c_i, c_d, c_d, c_i, c_i, c_i]
+        lib.impale_tracker_start_cast.restype = c_d
+        lib.impale_tracker_finish_cast.argtypes = [c_vp, c_i, c_i]
+        lib.impale_tracker_finish_cast.restype = None
+        lib.impale_tracker_process_hit.argtypes = [
+            c_vp,
+            c_i,
+            c_d,
+            c_d,
+            c_i,
+            c_i,
+            c_i,
+            c_i,
+            c_d,
+            c_i,
+            c_d,
+            c_d,
+            c_i,
+            c_i,
+            c_d,
+            c_d,
+            c_d,
+            c_d,
+            c_dp,
+            c_dp,
+            c_dp,
+        ]
+        lib.impale_tracker_process_hit.restype = None
+        lib.impale_tracker_total_weight.argtypes = [c_vp]
+        lib.impale_tracker_total_weight.restype = c_d
+        lib.impale_tracker_charge_dist.argtypes = [c_vp, c_dp, c_i]
+        lib.impale_tracker_charge_dist.restype = None
+        lib.impale_tracker_get_stats.argtypes = [c_vp, c_dp, c_dp, c_dp, c_ip, c_dp, c_ip, c_dp]
+        lib.impale_tracker_get_stats.restype = None
+        lib.impale_tracker_state_count.argtypes = [c_vp]
+        lib.impale_tracker_state_count.restype = c_i
+        lib.impale_tracker_get_states.argtypes = [c_vp, c_u64p, c_dp, c_i]
+        lib.impale_tracker_get_states.restype = None
+        _ACCEL_LIB = lib
+    except (OSError, AttributeError, ImportError, subprocess.SubprocessError) as exc:
+        _warn_accel_fallback(f"load failed: {exc}")
+        _ACCEL_LIB = None
+    return _ACCEL_LIB
+
+
+class _CppJointTirelessImpaleTracker:
+    """ctypes wrapper over `_impale_stream_accel.cpp` matching `_PyJointTirelessImpaleTracker`."""
+
+    SLOT_WC = 0
+    SLOT_BB = 1
+    SLOT_CYC = 2
+    SLOT_SS = 3
+    SLOT_SB = 4
+
+    STANCE_BLOOD = 0
+    STANCE_SAND_EVEN = 1
+    STANCE_SAND_ODD = 2
+
+    def __init__(
+        self,
+        p_mit_imp: float,
+        max_emp_charges: int = 2,
+        p_tireless_keep: float = 0.0,
+        max_stacks: float = 20.0,
+        max_states: int = 0,
+        impale_magnitude_pct: float = 0.0,
+        _shared_pool: _CppJointTirelessImpaleTracker | None = None,
+    ) -> None:
+        self.p_mit_imp = max(1e-6, float(p_mit_imp))
+        self.max_emp_charges = int(max_emp_charges)
+        if not (0 <= self.max_emp_charges < 256):
+            raise ValueError(f"max_emp_charges out of range 0..255: {self.max_emp_charges}")
+        self.p_tireless_keep = max(0.0, min(1.0, float(p_tireless_keep)))
+        self.max_stacks = float(max_stacks)
+        self.max_states = int(max_states)
+        self.impale_store_frac = 0.30 * max(0.0, 1.0 + float(impale_magnitude_pct) / 100.0)
+        self.last_capped_phys = 0.0
+        lib = _ACCEL_LIB
+        assert lib is not None
+        self._lib = lib
+        self._free_fn = lib.impale_tracker_free
+        self._proc_fn = lib.impale_tracker_process_hit
+        self._start_fn = lib.impale_tracker_start_cast
+        self._fin_fn = lib.impale_tracker_finish_cast
+        self._v1 = ctypes.c_double(0.0)
+        self._v2 = ctypes.c_double(0.0)
+        self._lc = ctypes.c_double(0.0)
+        self._v1_p = ctypes.byref(self._v1)
+        self._v2_p = ctypes.byref(self._v2)
+        self._lc_p = ctypes.byref(self._lc)
+        shared_ptr = _shared_pool._ptr if isinstance(_shared_pool, _CppJointTirelessImpaleTracker) else None
+        self._ptr = lib.impale_tracker_new(
+            self.p_mit_imp,
+            self.max_emp_charges,
+            self.p_tireless_keep,
+            self.max_stacks,
+            self.max_states,
+            self.impale_store_frac,
+            float(M.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC),
+            1 if _USE_COMPENSATED_SUM else 0,
+            shared_ptr,
+        )
+
+    def __del__(self) -> None:
+        ptr = getattr(self, "_ptr", None)
+        if ptr:
+            self._ptr = None
+            try:
+                self._free_fn(ptr)
+            except (OSError, TypeError, AttributeError):
+                return
+
+    def _stats(self) -> tuple[float, float, float, int, float, int, float]:
+        s = ctypes.c_double()
+        e = ctypes.c_double()
+        p = ctypes.c_double()
+        ms = ctypes.c_int()
+        tm = ctypes.c_double()
+        ts = ctypes.c_int()
+        lc = ctypes.c_double()
+        self._lib.impale_tracker_get_stats(
+            self._ptr,
+            ctypes.byref(s),
+            ctypes.byref(e),
+            ctypes.byref(p),
+            ctypes.byref(ms),
+            ctypes.byref(tm),
+            ctypes.byref(ts),
+            ctypes.byref(lc),
+        )
+        return s.value, e.value, p.value, ms.value, tm.value, ts.value, lc.value
+
+    @property
+    def stored_total(self) -> float:
+        return self._stats()[0]
+
+    @property
+    def extracted_total(self) -> float:
+        return self._stats()[1]
+
+    @property
+    def peak_stacks(self) -> float:
+        return self._stats()[2]
+
+    @property
+    def max_state_count(self) -> int:
+        return self._stats()[3]
+
+    @property
+    def tail_merged_mass_max_step(self) -> float:
+        return self._stats()[4]
+
+    @property
+    def tail_merge_steps(self) -> int:
+        return self._stats()[5]
+
+    @property
+    def tail_merged_mass(self) -> float:
+        return self._stats()[4]
+
+    @property
+    def states(self) -> dict[int, float]:
+        n = self._lib.impale_tracker_state_count(self._ptr)
+        if n <= 0:
+            return {}
+        ks = (ctypes.c_uint64 * n)()
+        ps = (ctypes.c_double * n)()
+        self._lib.impale_tracker_get_states(self._ptr, ks, ps, n)
+        return {int(ks[i]): float(ps[i]) for i in range(n)}
+
+    def total_weight(self) -> float:
+        return float(self._lib.impale_tracker_total_weight(self._ptr))
+
+    def charge_dist(self) -> list[float]:
+        n = self.max_emp_charges + 1
+        buf = (ctypes.c_double * n)()
+        self._lib.impale_tracker_charge_dist(self._ptr, buf, n)
+        return [float(buf[i]) for i in range(n)]
+
+    def reset_charges(self, charges: int | None = None) -> None:
+        target_c = self.max_emp_charges if charges is None else int(charges)
+        if not (0 <= target_c < 256):
+            raise ValueError(f"charges out of range 0..255: {target_c}")
+        self._lib.impale_tracker_reset_charges(self._ptr, target_c)
+
+    def clear_stance(self, stance_ch: int) -> None:
+        if not (0 <= stance_ch < 3):
+            raise IndexError(f"stance channel out of range 0..2: {stance_ch}")
+        self._lib.impale_tracker_clear_stance(self._ptr, stance_ch)
+
+    def start_cast(
+        self,
+        slot: int,
+        p_used: float = 1.0,
+        p_secondary: float = 1.0,
+        *,
+        record_stance: int | None = None,
+        record_secondary_stance: int | None = None,
+        inherit_secondary_stance: int | None = None,
+    ) -> float:
+        if not (0 <= slot < 5):
+            raise IndexError(f"slot out of range 0..4: {slot}")
+        if record_stance is not None and not (0 <= record_stance < 3):
+            raise IndexError(f"record_stance out of range 0..2: {record_stance}")
+        if record_secondary_stance is not None and not (0 <= record_secondary_stance < 3):
+            raise IndexError(f"record_secondary_stance out of range 0..2: {record_secondary_stance}")
+        if inherit_secondary_stance is not None and not (0 <= inherit_secondary_stance < 3):
+            raise IndexError(f"inherit_secondary_stance out of range 0..2: {inherit_secondary_stance}")
+        pu = max(0.0, min(1.0, float(p_used)))
+        ps = max(0.0, min(1.0, float(p_secondary)))
+        return float(
+            self._start_fn(
+                self._ptr,
+                slot,
+                pu,
+                ps,
+                -1 if record_stance is None else int(record_stance),
+                -1 if record_secondary_stance is None else int(record_secondary_stance),
+                -1 if inherit_secondary_stance is None else int(inherit_secondary_stance),
+            )
+        )
+
+    def finish_cast(self, slot: int, *, clear_stance: int | None = None) -> None:
+        if not (0 <= slot < 5):
+            raise IndexError(f"slot out of range 0..4: {slot}")
+        if clear_stance is not None and not (0 <= clear_stance < 3):
+            raise IndexError(f"clear_stance out of range 0..2: {clear_stance}")
+        self._fin_fn(self._ptr, slot, -1 if clear_stance is None else int(clear_stance))
+
+    def process_hit(
+        self,
+        slot: int,
+        hit_prob: float,
+        emp_pre_mit_phys: float,
+        *,
+        can_push_emp: bool = True,
+        use_slot_skip: bool = False,
+        require_secondary: bool = False,
+        base_extract_phys_hit: float | None = None,
+        base_emp_phys_hit: float | None = None,
+        boss_armour: float = 0.0,
+        fully_broken_armour: bool = False,
+        return_combined_phys: bool = False,
+        phys_taken_mult: float = 1.0,
+        leech_hit_cap: float = 0.0,
+        nonphys_emp_hit: float = 0.0,
+        nonphys_extract_hit: float = 0.0,
+    ) -> float | tuple[float, float]:
+        if not (0 <= slot < 5):
+            raise IndexError(f"slot out of range 0..4: {slot}")
+        hp = float(hit_prob)
+        if hp < 0.0:
+            hp = 0.0
+        elif hp > 1.0:
+            hp = 1.0
+        if hp <= 1e-9:
+            self.last_capped_phys = 0.0
+            return (0.0, 0.0) if return_combined_phys else 0.0
+        self._proc_fn(
+            self._ptr,
+            slot,
+            hp,
+            float(emp_pre_mit_phys),
+            1 if can_push_emp else 0,
+            1 if use_slot_skip else 0,
+            1 if require_secondary else 0,
+            0 if base_extract_phys_hit is None else 1,
+            0.0 if base_extract_phys_hit is None else float(base_extract_phys_hit),
+            0 if base_emp_phys_hit is None else 1,
+            0.0 if base_emp_phys_hit is None else float(base_emp_phys_hit),
+            float(boss_armour),
+            1 if fully_broken_armour else 0,
+            1 if return_combined_phys else 0,
+            float(phys_taken_mult),
+            float(leech_hit_cap),
+            float(nonphys_emp_hit),
+            float(nonphys_extract_hit),
+            self._v1_p,
+            self._v2_p,
+            self._lc_p,
+        )
+        self.last_capped_phys = self._lc.value
+        if return_combined_phys:
+            return self._v1.value, self._v2.value
+        return self._v1.value
+
+
+JointTirelessImpaleTracker: type[_PyJointTirelessImpaleTracker | _CppJointTirelessImpaleTracker] = (
+    _CppJointTirelessImpaleTracker if _load_impale_accel() is not None else _PyJointTirelessImpaleTracker
+)
 
 
 def compute_event_bleed_uptimes(
