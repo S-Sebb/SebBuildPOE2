@@ -559,15 +559,19 @@ def build_campaign_gear_set(
             {"gen": "S", "families": ("CriticalStrikeChanceIncrease",), "must_contain": "Critical Hit Chance"}
         )
     w_specs = _safe_specs("Two_Hand_Swords", w_queries)
-    w_aug = (
-        ["Iron Rune (Weapon)"]
-        if act_num <= 2
-        else (
-            ["Greater Iron Rune (Weapon)"]
-            if act_num <= 4
-            else ["Greater Iron Rune (Weapon)", "Greater Iron Rune (Weapon)"]
+    w_base_def = IB.BASES.get(weapon_base)
+    if w_base_def is not None and any("bejewelled" in ln.lower() for ln in w_base_def.implicit_lines):
+        w_aug = []
+    else:
+        w_aug = (
+            ["Iron Rune (Weapon)"]
+            if act_num <= 2
+            else (
+                ["Greater Iron Rune (Weapon)"]
+                if act_num <= 4
+                else ["Greater Iron Rune (Weapon)", "Greater Iron Rune (Weapon)"]
+            )
         )
-    )
     wep = IB.build_rare(
         "Weapon2",
         f"Campaign Act {act_num} {weapon_base}",

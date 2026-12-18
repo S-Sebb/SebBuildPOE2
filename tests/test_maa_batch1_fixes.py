@@ -233,7 +233,22 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
     ed_early = results["early"]["offense"]["exp"]["emp_diag"]
     assert ed_early["has_tireless"] is False
     assert ed_early["tireless_p_keep"] == 0.0
-    assert ed_early["ss_emp_avg"] == 0.0
+    # `_make_maa_blueprints()` includes Weapon Mastery: Ruin (`32805`, `tree-1.0.0.json`:
+    # "Warcries Empower an additional Attack"), raising Infernal Cry from 2 to 3 charges so
+    # Sand Scour receives empowerment spillover even without Tireless.
+    assert ed_early["ss_emp_avg"] > 0.0
+    raw_early = v4_all["early"]
+    bp_early_no_ruin = dataclasses.replace(maa_em, asc_nodes=[n for n in maa_em.asc_nodes if n != "32805"] + ["49122"])
+    res_early_no_ruin = v4.simulate_v3_build_tier(
+        bp_early_no_ruin,
+        "early",
+        fixed_alloc_nodes=raw_early["alloc_nodes"],
+        travel_allocs_override=None,
+        ws2_nodes_override=raw_early["weapon_set_2_nodes"],
+        ws1_nodes_override=raw_early["weapon_set_1_nodes"],
+        items_override=items_v4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False),
+    )
+    assert res_early_no_ruin["offense"]["exp"]["emp_diag"]["ss_emp_avg"] == 0.0
 
     for tier in ("mid", "late", "chase"):
         ed = results[tier]["offense"]["exp"]["emp_diag"]

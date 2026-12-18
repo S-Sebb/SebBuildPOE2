@@ -68976,10 +68976,10 @@
           {
             "weapon_base": "Twilight Longsword",
             "legal": true,
-            "pdps": 380.9,
-            "boss_dps": 23117.1,
-            "clear_dps": 12509.6,
-            "objective": 9.10673,
+            "pdps": 352.5,
+            "boss_dps": 21584.4,
+            "clear_dps": 11756.3,
+            "objective": 9.04749,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
