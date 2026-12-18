@@ -3085,6 +3085,9 @@ def _saved_stage_anoint(raw_stage: dict, jewels: Sequence[je.Jewel] | None) -> s
 
 _SLOT_MAP_POB = {
     "Weapon2": "Weapon 1 Swap",
+    "Offhand2": "Weapon 2 Swap",
+    "Weapon1": "Weapon 1",
+    "Offhand1": "Weapon 2",
     "BodyArmour1": "Body Armour",
     "Helm1": "Helmet",
     "Gloves1": "Gloves",
@@ -3094,6 +3097,25 @@ _SLOT_MAP_POB = {
     "Ring2": "Ring 2",
     "Belt1": "Belt",
 }
+_KNIGHT_STANDARD_EFFECT_ID: dict[str, int] = {
+    "maraketh": 20710,
+    "karui": 21650,
+    "vaal": 44073,
+    "ezomyte": 55212,
+    "kalguuran": 4106,
+}
+
+
+def _resolve_duelist_asc_meta(asc_nodes: Sequence[str], end_result: dict | None = None) -> tuple[str, str, int]:
+    """Return `(asc_id, ascend_class_name, ascend_class_id)` for Duelist (`Master at Arms` vs `Knight`)."""
+    er = end_result or {}
+    if str(er.get("asc_id") or "") == "Duelist2" or any(
+        str(n) in ("39383", "36189", "7040", "52006", "60095", "39210", "52121") for n in asc_nodes
+    ):
+        return "Duelist2", "Knight", 2
+    return "Duelist1", "Master at Arms", 1
+
+
 _MAA_TRAVEL_LABEL_ZH = {"str": "選擇力量（+5 力量）", "dex": "選擇敏捷（+5 敏捷）", "int": "選擇智慧（+5 智慧）"}
 _MAA_ASC_CHOICE_NOTES_ZH = {
     "49122": "<green>{武器專精套裝 I（清怪）：}選擇「武器專精：精確」（移動使用技能移速懲罰減少 20%，冷卻回復速度提高 20%）。",
@@ -3322,6 +3344,10 @@ def _make_pob_stage_spec(
                 items_by_slot["Weapon 1"] = pob_txt
                 if snum >= 2:
                     items_by_slot["Weapon 1 Swap"] = pob_txt
+            elif it["slot"] == "Offhand2":
+                items_by_slot["Weapon 2"] = pob_txt
+                if snum >= 2:
+                    items_by_slot["Weapon 2 Swap"] = pob_txt
             else:
                 items_by_slot[_SLOT_MAP_POB[it["slot"]]] = pob_txt
     if include_flasks:
@@ -3365,12 +3391,23 @@ def _make_pob_stage_spec(
                 else "Rarity: MAGIC\nStarter Ultimate Mana Flask\nUltimate Mana Flask\nQuality: 20\nItem Level: 75\nImplicits: 0"
             )
 
-    ws1_mastery_nid, ws2_mastery_nid, export_asc = _resolve_export_weapon_masteries(asc_nodes)
-    extra_me = [
-        (int(anid), int(eff_id))
-        for anid, eff_id in exp3.ASC_VARIANT_EFFECTS.get("Duelist1", [])
-        if str(anid) in export_asc
-    ]
+    _asc_id_exp, _, _asc_cls_id_exp = _resolve_duelist_asc_meta(asc_nodes, end_result)
+    if _asc_id_exp == "Duelist2":
+        ws1_mastery_nid, ws2_mastery_nid, export_asc = None, None, [str(n) for n in asc_nodes]
+        extra_me = []
+        _ks_nm = str((end_result or {}).get("knight_standard") or "kalguuran").strip().lower()
+        if "36189" in export_asc and _ks_nm in _KNIGHT_STANDARD_EFFECT_ID:
+            extra_me.append((36189, _KNIGHT_STANDARD_EFFECT_ID[_ks_nm]))
+        if "52121" in export_asc:
+            _kcm = str((end_result or {}).get("knight_crusade_mode") or "boss_dmg").strip().lower()
+            extra_me.append((52121, 996 if _kcm == "surrounded_dmg" else 48839))
+    else:
+        ws1_mastery_nid, ws2_mastery_nid, export_asc = _resolve_export_weapon_masteries(asc_nodes)
+        extra_me = [
+            (int(anid), int(eff_id))
+            for anid, eff_id in exp3.ASC_VARIANT_EFFECTS.get("Duelist1", [])
+            if str(anid) in export_asc
+        ]
     ws1_full_xml = sorted(set(ws1_nodes) | ({ws1_mastery_nid} if (ws1_mastery_nid and snum >= 2) else set()), key=int)
     ws2_full_xml = sorted(set(ws2_nodes) | ({ws2_mastery_nid} if (ws2_mastery_nid and snum >= 2) else set()), key=int)
     all_nodes = sorted(set(alloc_nodes) | set(disc_list) | set(ws1_nodes) | set(export_asc), key=int)
@@ -3378,7 +3415,7 @@ def _make_pob_stage_spec(
         title=f"{sname} (Lv{clv}, {pts} pts)",
         char_level=clv,
         class_id=3,
-        ascend_class_id=1,
+        ascend_class_id=_asc_cls_id_exp,
         nodes=all_nodes,
         skills=skill_specs,
         travel_map={k: v for k, v in ws1_tmap.items() if k in set(all_nodes)},
@@ -3524,9 +3561,10 @@ def _build_stage_build_doc(
         _assert_zh_clean(g_o["additional_text"], f"gear {g_o['inventory_id']}")
 
     build_ver = _get_build_version()
+    _doc_asc_id, _, _ = _resolve_duelist_asc_meta(asc_nodes)
     return SE.assemble_build_stage_doc(
         name=sname,
-        ascendancy="Duelist1",
+        ascendancy=_doc_asc_id,
         passives=passives,
         skills=skills,
         inventory_slots=inv_slots,
@@ -3825,7 +3863,9 @@ def export_endgame_stage_with_jewels(
         ),
     }
     sname, slug, clv, pts = meta_by_stage[stage_num]
-    tg = TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=ASC_STAGES[8], roots=[DUELIST_ROOT])
+    asc_nodes = list(sim_result.get("asc_nodes") or ASC_STAGES[8])
+    _pv_asc_id, _pv_asc_name, _ = _resolve_duelist_asc_meta(asc_nodes, sim_result)
+    tg = TreeGraph("Duelist", ascendancy_id=_pv_asc_id, asc_nodes=asc_nodes, roots=[DUELIST_ROOT])
 
     j_seq: tuple[je.Jewel, ...] | None = tuple(jewel_loadout) if jewel_loadout is not None else None
     disc_list: list[str] = sorted({str(n) for n in (disconnected_nodes or ())}, key=int)
@@ -3836,17 +3876,18 @@ def export_endgame_stage_with_jewels(
     disc_set = set(disc_list)
 
     alloc_nodes = sorted([str(n) for n in sim_result["alloc_nodes"] if str(n) not in disc_set], key=int)
-    asc_nodes = list(ASC_STAGES[8])
     ws1_nodes = list(sim_result.get("weapon_set_1_nodes", ()))
     ws2_nodes = list(sim_result.get("weapon_set_2_nodes", ()))
     verify_connected(alloc_nodes, tg)
     if j_seq is not None and disc_set:
         geom = je.get_default_geometry()
-        d_rep = geom.validate_disconnected_allocations(alloc_nodes, disc_set, j_seq, ascendancy_id="Duelist1")
+        d_rep = geom.validate_disconnected_allocations(alloc_nodes, disc_set, j_seq, ascendancy_id=_pv_asc_id)
         assert d_rep.valid, f"Invalid disconnected allocations on stage {stage_num}: {d_rep.errors}"
 
     equip_items = [it for it in items if not it.slot.startswith("Jewel")] if j_seq is not None else list(items)
-    agg = v3items.aggregate_v3_loadout(equip_items, weapon_attr_red_pct=20.0)
+    _pv_gb = bool(sim_result.get("giants_blood", False) or ("32349" in alloc_nodes))
+    _pv_wred = 0.0 if _pv_asc_id == "Duelist2" else (50.0 if "1718" in asc_nodes else 20.0)
+    agg = v3items.aggregate_v3_loadout(equip_items, weapon_attr_red_pct=_pv_wred, giants_blood=_pv_gb)
     gg = agg["global"]
     gs_v, gd_v, gi_v = float(gg.get("str", 0)), float(gg.get("dex", 0)), float(gg.get("int", 0))
     sim_anoint_name = str(sim_result.get("anoint_name") or "").strip()
@@ -3991,7 +4032,7 @@ def export_endgame_stage_with_jewels(
         SE.build_pob2_xml_with_weapon_sets(
             [stage_spec],
             class_name="Duelist",
-            ascend_class_name="Master at Arms",
+            ascend_class_name=_pv_asc_name,
             resistance_penalty=-60,
             gem_meta_map=_CORE_GEM_META,
             validate=True,
@@ -5369,10 +5410,11 @@ def main() -> None:
 
     Cd, Co = C["defenses"], C["offense"]
     C_res = [int(x) for x in Cd["res"].split("/")]
+    _, _all_asc_name, _ = _resolve_duelist_asc_meta(C.get("asc_nodes") or (), C)
     pob_xml = SE.build_pob2_xml_with_weapon_sets(
         pob_stage_specs,
         class_name="Duelist",
-        ascend_class_name="Master at Arms",
+        ascend_class_name=_all_asc_name,
         player_stats={
             "TotalDPS": Co["exp"]["steady_state_dps"],
             "CombinedDPS": Co["exp"]["steady_state_dps"],

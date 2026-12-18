@@ -1,539 +1,189 @@
-Dual Wielding - PoE2DB, Path of Exile Wiki us
-Update cookie preferences
-PoE2
-DB
-Item
-Item
-Gem
-Skill Gems
-Support Gems
-Spirit Gems
-Lineage Supports
-Modifiers
-Modifiers
-Keywords
-Desecrated Modifiers
-Crafting
-Quest
-Quest
-Ascendancy Classes
-Passive Skill Tree
-Act
-Waystones
-Patreon
-PoE
-DB
-TW 繁體中文
-CN 简体中文
-US English
-KR 한국어
-RU Русский
-JP Japanese
-FR Français
-DE Deutsch
-TH ภาษาไทย
-PO Português
-ES Spanish
-DualWield Ref /29
-Dual Wielding
-Dual Wielding refers to using two
-Martial Weapons
-, one in each hand.
-Dual Wielding does not confer any passive benefits, but many
-Attacks
-change their behaviour while Dual Wielding.
-Attacks
-that do not specify their Dual Wielding behaviour will alternate which weapon is used each time you
-Attack
-.
-Leap Slam
-Attack
-,
-Melee
-,
-Slam
-,
-AoE
-,
-Travel
-,
-Payoff
-Tier: 7
-Jump into the air, damaging and
-Knocking Back
-enemies with your mace where you land. Enemies you would land on are
-pushed out of the way.
-Armour Breaker
-Attack
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Physical
-Tier: 3
-Strike
-with a forceful blow, knocking enemies back and weakening their
-Armour
-.
-Earthquake
-Attack
-,
-Melee
-,
-Slam
-,
-AoE
-Tier: 1
-Smash the ground, dealing damage in an area and leaving behind
-Jagged Ground
-that slows enemies. The
-Jagged Ground
-erupts in a powerful
-Aftershock
-after its
-Detonation Time
-. Cannot create
-Jagged Ground
-if you already have the maximum number of active patches.
-Sunder
-Attack
-,
-Melee
-,
-Slam
-,
-AoE
-,
-Duration
-,
-Payoff
-Tier: 9
-Slam
-the ground, creating a roiling fissure that damages enemies in a sequence of areas in front of you. A number of enemies hit by the wave will release a shockwave, damaging other enemies. Hitting an enemy with
-Fully Broken Armour
-applies
-Sundered Armour
-, making it take additional increased
-Physical
-damage.
-Earthshatter
-Attack
-,
-Melee
-,
-Slam
-,
-AoE
-,
-Duration
-Tier: 7
-Slam
-the ground, sending out a fissure that deals area damage to enemies it passes under and thrusts an
-Earthen
-pillar from the ground when it ends.
-Warcries
-performed near the
-Earthen
-pillar will cause it to shatter, damaging surrounding enemies.
-Boneshatter
-Attack
-,
-Melee
-,
-Strike
-,
-AoE
-Tier: 1
-Attack enemies with a melee
-Strike
-. The
-Strike
-will cause a
-Heavy Stun
-on enemies that are
-Primed for Stun
-.
-Heavy Stunning
-enemies creates a Shockwave, dealing a large amount of damage in an area and granting an
-Endurance Charge
-, with higher
-Rarity
-monsters granting additional
-Charges
-.
-Volcanic Fissure
-Attack
-,
-Melee
-,
-Slam
-,
-AoE
-,
-Sustained
-,
-Fire
-,
-Duration
-Tier: 7
-Slam
-the ground, creating a branching
-Molten Fissure
-that deals damage as it travels and remains for a duration. Using a different
-Slam
-on a
-Molten Fissure
-creates a spreading
-Aftershock
-.
-Rolling Slam
-Attack
-,
-Melee
-,
-Slam
-,
-AoE
-Tier: 1
-Slam
-the ground to
-Stun
-enemies and
-knock them away
-, then continue forward and perform a devastating second
-Slam
-.
-Perfect Strike
-Attack
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Fire
-,
-Channelling
-Tier: 5
-Channel
-to charge up your weapon with
-Fire
-. Releasing with
-Perfect Timing
-will create a damaging wave of intense
-Fire
-.
-Molten Blast
-Attack
-,
-Projectile
-,
-AoE
-,
-Fire
-Tier: 5
-Gouge molten rock from the ground and fling it at the target. The
-Projectile
-explodes on collision, damaging enemies and scattering shrapnel in a cone behind it.
-Hammer of the Gods
-Attack
-,
-Melee
-,
-Slam
-,
-AoE
-,
-Duration
-,
-Conditional
-Tier: 13
-Build
-Glory
-by
-Heavy Stunning
-enemies. When you have maximum
-Glory
-you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target,
-Slamming
-into the ground after a short delay and dealing immense damage based on your weapon.
-[DNT] Hammer of Ngamahu
-Attack
-,
-Melee
-,
-Slam
-,
-AoE
-,
-Duration
-,
-Conditional
-[DNT] Build
-Glory
-by Break Armour and Igniting enemies. When you have maximum
-Glory
-you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target,
-Slamming
-into the ground after a short delay and dealing immense damage based on your weapon.
-Stampede
-Attack
-,
-Melee
-,
-Slam
-,
-AoE
-,
-Duration
-,
-Travel
-Tier: 11
-Charge forward, cracking the earth and leaving a patch of
-Jagged Ground
-with every footstep. At the end of your charge, a massive leaping
-Slam
-damages enemies and causes all nearby patches of
-Jagged Ground
-to explode, damaging enemies standing on them. The speed of this Skill is affected by movement speed instead of
-Attack
-speed.
-Sword Slash
-Attack
-,
-Sword
-,
-Melee
-,
-Strike
-,
-AoE
-,
-Sustained
-,
-Duration
-Strike
-quickly with your Swords, alternating between them. Fires shockwaves if used in
-Ready Stance
-, blood waves from
-Blood Stance
-, or sand disks from
-Sand Stance
-.
-Axe Slash
-Attack
-,
-Melee
-,
-Strike
-,
-AoE
-Strike
-quickly with your Axes, alternating between them.
-Mace Strike
-Attack
-,
-Melee
-,
-Strike
-,
-AoE
-Strike
-quickly with your Maces, alternating between them.
-Claw Stab
-Attack
-,
-Melee
-,
-Strike
-,
-AoE
-Strike
-quickly with your Claws, alternating between them.
-Dagger Stab
-Attack
-,
-Melee
-,
-Strike
-,
-AoE
-Strike
-quickly with your Daggers, alternating between them. When
-Ambushing
-, dash to your target to
-Strike
-.
-Forge Hammer
-Attack
-,
-Melee
-,
-Slam
-,
-AoE
-,
-Fire
-,
-Duration
-Tier: 9
-Hurl a fiery hammer that
-Slams
-into the ground and lodges there. While the hammer is lodged in the ground, reusing this Skill recalls the hammer and resets the Skill's cooldown. Alternatively, using a
-Warcry
-near the lodged hammer causes it to shatter, releasing a number of
-Molten Fissures
-in a spiral.
-[DNT-UNUSED] Landslide
-Attack
-,
-Shapeshift
-,
-Bear
-,
-Melee
-,
-Slam
-,
-AoE
-,
-Duration
-,
-Payoff
-Cross Strike
-Liquid Emotions
-:
-Guilt
-,
-Greed
-,
-Envy
-20
-% increased Accuracy Rating while
-Dual Wielding
-3
-% increased Movement Speed while
-Dual Wielding
-Blade Flurry
-Liquid Emotions
-:
-Envy
-,
-Envy
-,
-Despair
-8
-% increased
-Attack
-Speed while
-Dual Wielding
-Sceptres
-Sceptres are
-One-Handed
-weapons that require
-Strength
-and
-Intelligence
-to equip. Sceptres can be equipped in your main hand or off hand, but you cannot
-Dual Wield
-two Sceptres.
-Sceptres cannot be used to
-Attack
-and do not grant bonuses to
-Spellcasting
-. Instead, they grant additional
-Spirit
-and can provide bonuses to your
-Allies
-.
-Wands
-Wands are
-One-Handed
-Spellcasting
-weapons that require
-Intelligence
-to equip.
-Wands cannot be
-Dual Wielded
-and cannot be used to
-Attack
-directly. However, they grant inbuilt
-Spells
-based on the wand type and powerful bonuses to spells.
-Claws
-Claws are
-One-Handed
-Melee
-weapons that require
-Dexterity
-to equip. Claws can be
-Dual Wielded
-with another Claw, but cannot be combined with other equipped items in the off hand.
-Claw
-Attacks
-are commonly fast and cause
-Bleeding
-.
-Spears
-Spears are
-One-Handed
-Melee
-weapons that require
-Strength
-and
-Dexterity
-to equip. Spears cannot be
-Dual Wielded
-.
-Spear combat is often a mix of both ranged and
-Melee
-, as many spear skills enable you to throw your spear.
-Flails
-Flails are
-One-Handed
-Melee
-weapons that require
-Strength
-and
-Intelligence
-to equip. Flails cannot be
-Dual Wielded
-.
-Flail
-Attacks
-tend to reward careful placement and long wind-up times with devastating effects.
-One-Handed
-One-handed weapons can be placed in the main weapon slot. Some one-handed weapon types can be
-Dual Wielded
-in both main and off hand weapon slots.
-Feral
-Shapeshifting
-Skills may be used with any
-Martial
-Melee
-Weapon
-Cannot
-Dual Wield
-Edit
-Wikis Content is available under
-CC BY-NC-SA 3.0
-unless otherwise noted.
-Sites
-poedb.tw
-tlidb.com
-poe2db.tw
-paldb.cc
-News
-GGG Tracker
-Concurrent Players
-About Site
-Privacy
-Disclaimers
-Patreon
-Community
-/u/chuanhsing
-Copyright © 2014-2026 PoE2DB.
+Dual Wielding - PoE2DB, Path of Exile Wiki us 
+Update cookie preferences 
+DualWield Ref /63 
+Dual Wielding 
+Dual Wielding refers to using two Martial Weapons , one in each hand. 
+Dual Wielding does not confer any passive benefits, but many Attacks change their behaviour while Dual Wielding. Attacks that do not specify their Dual Wielding behaviour will alternate which weapon is used each time you Attack . 
+Leap Slam 
+Attack , Melee , Slam , AoE , Travel , Payoff 
+Tier: 7 Jump into the air, damaging and Knocking Back enemies with your mace where you land. Enemies you would land on are
+pushed out of the way. 
+Armour Breaker 
+Attack , Melee , Strike , AoE , Physical 
+Tier: 3 Strike with a forceful blow, knocking enemies back and weakening their Armour . 
+Earthquake 
+Attack , Melee , Slam , AoE 
+Tier: 1 Smash the ground, dealing damage in an area and leaving behind Jagged Ground that slows enemies. The Jagged Ground erupts in a powerful Aftershock after its Detonation Time . Cannot create Jagged Ground if you already have the maximum number of active patches. 
+Sunder 
+Attack , Melee , Slam , AoE , Duration , Payoff 
+Tier: 9 Slam the ground, creating a roiling fissure that damages enemies in a sequence of areas in front of you. A number of enemies hit by the wave will release a shockwave, damaging other enemies. Hitting an enemy with Fully Broken Armour applies Sundered Armour , making it take additional increased Physical damage. 
+Earthshatter 
+Attack , Melee , Slam , AoE , Duration 
+Tier: 7 Slam the ground, sending out a fissure that deals area damage to enemies it passes under and thrusts an Earthen pillar from the ground when it ends. Warcries performed near the Earthen pillar will cause it to shatter, damaging surrounding enemies. 
+Boneshatter 
+Attack , Melee , Strike , AoE 
+Tier: 1 Attack enemies with a melee Strike . The Strike will cause a Heavy Stun on enemies that are Primed for Stun . Heavy Stunning enemies creates a Shockwave, dealing a large amount of damage in an area and granting an Endurance Charge , with higher Rarity monsters granting additional Charges . 
+Volcanic Fissure 
+Attack , Melee , Slam , AoE , Sustained , Fire , Duration 
+Tier: 7 Slam the ground, creating a branching Molten Fissure that deals damage as it travels and remains for a duration. Using a different Slam on a Molten Fissure creates a spreading Aftershock . 
+Rolling Slam 
+Attack , Melee , Slam , AoE 
+Tier: 1 Slam the ground to Stun enemies and knock them away , then continue forward and perform a devastating second Slam . 
+[DNT-UNUSED] Blade Dance 
+Attack , Sword , Melee , Strike , AoE [DNT-UNUSED] Perform a slashing attack that moves you through the battlefield, slicing all around you. 
+Viper Strike 
+Attack , Trigger , Melee , Strike , AoE , Chaos 
+Tier: 1 Perform a noxious stab that Poisons enemies. If the target is further away, dash to them and Trigger Virulent Burst in addition to the stab. Ambushing a target Empowers your next few Melee Attacks to also Trigger Virulent Burst the first time they Hit a target. 
+Blade Plunge 
+Attack , Sword , Trigger , Melee , AoE , Sustained , Physical , Duration , Channelling 
+Tier: 5 Plunge your blade into the ground, damaging nearby targets and sending out multiple fissures that Trigger Buried Blade when they end. All Buried Blades explode after you finish Channelling . Channelling for an additional attack time primes the Buried Blades, causing their explosions to deal more damage in a larger area. Using this Skill from Blood Stance or Sand Stance creates Blood Pools or sand disks around the Buried Blades, damaging nearby enemies for as long as you hold the Skill. 
+Molten Forge 
+Attack , Trigger , Melee , Slam , AoE , Sustained , Fire , Duration 
+Tier: 1 Call down an Anvil from the sky, Slamming into the ground after a delay. Striking the Anvil creates a damaging shockwave, and builds up Forged in Flame on your Weapon, causing your Slam Skills to deal bonus Fire damage. When Ignited , the shockwaves deal extra Fire Damage. 
+Perfect Strike 
+Attack , Melee , Strike , AoE , Fire , Channelling 
+Tier: 5 Channel to charge up your weapon with Fire . Releasing with Perfect Timing will create a damaging wave of intense Fire . 
+Molten Blast 
+Attack , Projectile , AoE , Fire 
+Tier: 5 Gouge molten rock from the ground and fling it at the target. The Projectile explodes on collision, damaging enemies and scattering shrapnel in a cone behind it. 
+Hammer of the Gods 
+Attack , Melee , Slam , AoE , Duration , Conditional 
+Tier: 13 Build Glory by Heavy Stunning enemies. When you have maximum Glory you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target, Slamming into the ground after a short delay and dealing immense damage based on your weapon. 
+Guillotine 
+Attack , Melee , Slam , AoE , Physical , Duration Manifest the Executioner's guillotine to Slam your target after a short delay, dealing immense Bleeding damage and Culling enemies if their life is low enough. Enemies around you that can be Culled will be highlighted. 
+[DNT] Hammer of Ngamahu 
+Attack , Melee , Slam , AoE , Duration , Conditional [DNT] Build Glory by Break Armour and Igniting enemies. When you have maximum Glory you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target, Slamming into the ground after a short delay and dealing immense damage based on your weapon. 
+Stampede 
+Attack , Melee , Slam , AoE , Duration , Travel 
+Tier: 11 Charge forward, cracking the earth and leaving a patch of Jagged Ground with every footstep. At the end of your charge, a massive leaping Slam damages enemies and causes all nearby patches of Jagged Ground to explode, damaging enemies standing on them. The speed of this Skill is affected by movement speed instead of Attack speed. 
+Sword Slash 
+Attack , Sword , Melee , Strike , AoE , Sustained , Duration Strike with your Sword. Fires a shockwave if used in Ready Stance , a blood wave from Blood Stance , or a sand disk from Sand Stance . 
+Sword Slash 
+Attack , Sword , Melee , Strike , AoE , Sustained , Duration Strike with your Sword. Fires a shockwave if used in Ready Stance , a blood wave from Blood Stance , or a sand disk from Sand Stance . 
+Sword Slash 
+Attack , Sword , Melee , Strike , AoE , Sustained , Duration Strike quickly with your Swords, alternating between them. Fires shockwaves if used in Ready Stance , blood waves from Blood Stance , or sand disks from Sand Stance . 
+Sword Slash 
+Attack , Sword , Melee , Strike , AoE , Sustained , Duration Strike with your Sword. Fires a shockwave if used in Ready Stance , a blood wave from Blood Stance , or a sand disk from Sand Stance . 
+Shadow Assault 
+Attack , Melee , Strike , AoE , Duration 
+Tier: 5 Strike rapidly three times, with the Final Strike creating a Shade that dashes through enemies, and causing any other Shades you have to teleport to the target and repeat the dash. When Ambushing , dash to the target and immediately perform the Final Strike . 
+Forge Hammer 
+Attack , Melee , Slam , AoE , Fire , Duration 
+Tier: 9 Hurl a fiery hammer that Slams into the ground and lodges there. While the hammer is lodged in the ground, reusing this Skill recalls the hammer and resets the Skill's cooldown. Alternatively, using a Warcry near the lodged hammer causes it to shatter, releasing a number of Molten Fissures in a spiral. 
+[DNT-UNUSED] Landslide 
+Attack , Shapeshift , Bear , Melee , Slam , AoE , Duration , Payoff 
+Bloodied Blade 
+Attack , Sword , Melee , Strike , AoE , Physical , Channelling 
+Tier: 1 Whirl forward and perform two slashing Strikes . Hitting a Parried target Consumes the Debuff to cause an explosion of gore that inflicts Bleeding , and expending a Frenzy Charge to use this Skill causes the explosion from every target Hit . Holding down the Skill places you in Ready Stance , or Blood Stance if it Consumed Parried or expended a Frenzy Charge . 
+Sand Scour 
+Attack , Sword , Melee , Strike , AoE , Sustained , Duration , Channelling 
+Tier: 1 Step backwards and slash forward while flinging sand, Blinding enemies and Heavy Stunning enemies that are Primed for Stun . Consumes a Frenzy Charge if possible to additionally fire Sand Disks. This Skill can be used while using other Skills to interrupt them, and can be held to enter Ready Stance after use, or Sand Stance instead if an enemy was Heavy Stunned or a Frenzy Charge was Consumed. 
+Gladiator's Prowess 
+Attack , Sword , Melee , Strike , AoE , Sustained , Physical , Duration , Channelling 
+Tier: 9 Whirl around you, Striking with both of your Swords . Hitting a Parried target Consumes the Debuff to cause an explosion of gore that inflicts Bleeding , and Hitting an enemy that is Primed for Stun will Heavy Stun them. Holding down the Skill places you in a Ready Stance . This Skill can place you in both Blood and Sand Stances . Gain Blood Stance if you caused a blood explosion and Sand Stance if you Heavy Stunned an enemy with this Skill. Consumes a Frenzy Charge if possible to cause Blood explosions on Hit , send out Sand Disks on use, and automatically enter Blood and Sand Stance . 
+Cyclone 
+Attack , Sword , Melee , Strike , AoE , Sustained , Duration , Channelling , Wind 
+Tier: 7 Channel to spin rapidly, damaging targets around you and moving forward. Overlapping an Elemental Ground Surface takes on that Element , applying the Elemental Ground Surface 's Debuff to enemies Hit . Using this Skill from Blood or Sand Stances causes blood waves or sand disks to fly out for the first few seconds of Channelling , and spinning over Blood Ground causes it to become Blood-Enhanced . 
+Arctic Cyclone 
+Attack , Sword , Melee , Strike , AoE , Sustained , Duration , Channelling , Wind Channel to spin rapidly, damaging targets around you and moving forward. Overlapping an Elemental Ground Surface takes on that Element , applying the Elemental Ground Surface 's Debuff to enemies Hit . Using this Skill from Blood or Sand Stances causes blood waves or sand disks to fly out for the first few seconds of Channelling . 
+Engage 
+Attack , Sword , Melee , Strike , AoE , Payoff 
+Tier: 1 Stab forward with your weapon, causing Knockback and Stun buildup. Hitting an enemy that has been Parried Consumes the Debuff to cause an explosion around them and grant you a Frenzy Charge . This Skill can be used while using other Skills to interrupt them. 
+[DNT-UNUSED] WindBladeAttack 
+Attack , Sword , Melee , Strike , AoE , Physical , Wind Perform a series of slashes forward that project solid wind, dealing damage and applying Wind Blades to enemies Hit . 
+Perforate 
+Attack , Sword , Melee , Strike , AoE , Sustained , Physical , Duration 
+Tier: 5 Stab forward three times in rapid succession. The Final Strike in the sequence drills forward, causing rapid additional Hits that inflict Bleeding . Using this Skill from Ready Stance immediately performs the Final Strike , and additionally causes the drill's first Hit against each enemy to release a Blood Nova if you are in Blood Stance or Sand Disks if you are in Sand Stance . 
+Charged Slash 
+Attack , Sword , Melee , Strike , Projectile , AoE , Lightning 
+Tier: 1 Slash in front of you, dealing Shocking Hits . If used from Ready Stance , instead perform a spinning slash that creates Chaining Projectiles of electricity. Charges Buried Blades on Hit . 
+Haemorrhage 
+Attack , Sword , Melee , Strike , AoE , Physical , Payoff 
+Tier: 3 Perform a series of three extended slashes that open wounds in your target. Bleeding targets Hit have their Bleeding Ruptured , causing the Bleeding damage to be dealt more quickly. The Final Strike has a longer range, Ruptures more Bleeding , and is performed immediately if you use this Skill from Ready Stance . Hitting a Bleeding target causes its blood to erupt in an explosion of gore. 
+Blade Conduit 
+Attack , Sword , AoE , Lightning , Duration , Nova 
+Tier: 9 Use your Sword as a conduit for Lightning , calling down a surging Nova around you, leaving behind Shocked Ground . 
+Bloodstalker 
+Spell , Attack , Trigger , Projectile , AoE , Duration Single out your prey and close in for the kill, entering Stealth and creating a Shade . A random nearby enemy is chosen as your Prey, and all other nearby enemies are Deathtouched, reducing their detection range. Killing your Prey heals you and Triggers a bloodsoaked dagger that Chains between Deathtouched enemies. This Skill can be used while using other Skills to interrupt them. 
+Ethereal Knives 
+Attack , Projectile , Physical , Chaos 
+Tier: 1 Flip backwards and throw a fan of daggers, multiple of which can Hit the same target, damaging and Impaling them. Using this Skill from Stealth does not break Stealth or backflip, and throws spectral knives in a tighter spread. The spectral knives do not Hit targets or deal damage, but inflict powerful Spectral Impales . 
+Pestilent Volley 
+Attack , Projectile , AoE , Chaos , Duration , Payoff 
+Tier: 3 Jump back and throw multiple knives, which stick into their target or terrain and explode after a short delay. Knives lodged in a Poisoned enemy create a Gas Cloud in the same area, Spreading the strongest Poison affecting the enemy the knife lodged in as Necrotic Poison . The cloud will explode if hit by a Detonator Skill, creating a fiery blast. 
+Blade of Night 
+Attack , Trigger , Melee , Strike , AoE , Duration , Remnant 
+Tier: 3 Cleave with your dagger, Triggering Grasp of Darkness on enemies Hit . When Ambushing , dash to your target and Hit all enemies within a wide swathe. 
+Shadow Extraction 
+Attack , Melee , Strike , AoE , Duration 
+Tier: 7 Spin forward, Hitting targets around you twice. Hitting an enemy that is Engulfed in Darkness Consumes the Debuff , manifesting a Shade that backstabs the enemy. 
+Whirling Blades 
+Attack , Projectile , Physical 
+Tier: 7 Spin forward and throw a volley of knives in a spiral around you, Impaling targets Hit . Multiple knives can hit the same target. When Ambushing , throws additional knives based on the amount of Darkness expended. 
+[DNT-UNUSED] Knife in the Dark 
+Attack , Melee , Strike , AoE Sacrifice one of your Shades to teleport to its location, performing a sweeping slice as you land. This Skill is significantly faster when used multiple times in succession. 
+Blade Vortex 
+Attack , AoE , Sustained , Physical , Duration , Channelling 
+Tier: 11 Channel to periodically Extract Impales from targets in a large radius around you, creating blades that are pulled into orbit around you. These blades disintegrate after Hitting enemies a fixed number of times, but continue orbiting if you stop Channelling . Your weapon also orbits you as a blade while Channelling , but returns to your hand when you stop. 
+Viper's Bite 
+Attack , Melee , Strike , AoE , Chaos 
+Tier: 9 Lunge forward and stab a target with a venom-coated blade. If the target is Poisoned , all regular Poison on the target is transformed into Necrotic Poison and its duration is refreshed. Targets that are heavily Poisoned are highlighted, and stabbing one of these targets will lure a massive serpent to attack them, inflicting even more Necrotic Poison . The serpent deals damage when it emerges and again when its jaws slam shut. 
+Cobra Lash 
+Attack , Projectile , Chaos 
+Tier: 5 Throw a serpentine Projectile that Chains when used from Stealth and feeds on Poison . If the Projectile Hits a Poisoned target, it replaces their regular Poison with Necrotic Poison based off Cobra Lash's damage. 
+Nightmare 
+Attack , Melee , Strike , AoE , Duration , Conditional 
+Tier: 13 Build Glory by creating Shades . When you have maximum Glory , invoke unspeakable powers to create a new Shade , then transform all of your Shades into invulnerable creatures of nightmare. These demonic shades act on their own and no longer copy your Skills or deal your damage, but can move and Attack freely until the energy animating them expires. 
+Forge of the Molten One 
+Attack , Trigger , Melee , AoE , Fire , Duration Superheat your weapon and hurl it at the target location, encapsulating it in a molten sphere. Standing near the sphere periodically grants you Redblade-Forged, which is Consumed by your Strikes to unleash a fiery flare. Slams that hit the sphere cause an eruption of lava. Reusing this Skill recalls your weapon. 
+Tempest of the Snowy Peaks 
+Attack , Trigger , Melee , AoE , Cold , Duration Coat your weapon in frost and hurl it at the target location, enveloping it in an icy Tempest. Non- Returning Projectiles that touch the Tempest are copied and Trigger a burst of ice at the end of their flight. Slamming the Tempest Triggers bursts of ice under nearby enemies. Reusing this Skill recalls your weapon. 
+Skewer 
+Attack , Sword , Melee , Strike , Physical , Travel 
+Tier: 7 Dash to your target and gut them to Inflict a Weakness , with Heavy Stunned targets having more of their Life affected. Enemies which have had a Weakness applied this way are immune to additional Inflicted Weaknesses until they are Heavy Stunned . Apply an additional Weakness if used while dual-wielding . 
+Redblade 
+Ascendancy: Master at Arms 
+Character: Duelist 
+Grants Skill: Forge of the Molten One 
+Mutewind 
+Ascendancy: Master at Arms 
+Character: Duelist 
+Grants Skill: Tempest of the Snowy Peaks 
+First Blood 
+Ascendancy: Assassin 
+Character: Shadow 
+Grants Skill: Bloodstalker 
+Cross Strike 
+Liquid Emotions : Guilt , Greed , Envy 
+20 % increased Accuracy Rating while Dual Wielding 
+3 % increased Movement Speed while Dual Wielding 
+Blade Flurry 
+Liquid Emotions : Envy , Envy , Despair 
+8 % increased Attack Speed while Dual Wielding 
+Sceptres 
+Sceptres are One-Handed weapons that require Strength and Intelligence to equip. Sceptres can be equipped in your main hand or off hand, but you cannot Dual Wield two Sceptres. 
+Sceptres cannot be used to Attack and do not grant bonuses to Spellcasting . Instead, they grant additional Spirit and can provide bonuses to your Allies . 
+Wands 
+Wands are One-Handed Spellcasting weapons that require Intelligence to equip. 
+Wands cannot be Dual Wielded and cannot be used to Attack directly. However, they grant inbuilt Spells based on the wand type and powerful bonuses to spells. 
+Claws 
+Claws are One-Handed Melee weapons that require Dexterity to equip. Claws can be Dual Wielded with another Claw, but cannot be combined with other equipped items in the off hand. 
+Claw Attacks are commonly fast and cause Bleeding . 
+Spears 
+Spears are One-Handed Melee weapons that require Strength and Dexterity to equip. Spears cannot be Dual Wielded . 
+Spear combat is often a mix of both ranged and Melee , as many spear skills enable you to throw your spear. 
+Flails 
+Flails are One-Handed Melee weapons that require Strength and Intelligence to equip. Flails cannot be Dual Wielded . 
+Flail Attacks tend to reward careful placement and long wind-up times with devastating effects. 
+One-Handed 
+One-handed weapons can be placed in the main weapon slot. Some one-handed weapon types can be Dual Wielded in both main and off hand weapon slots. 
+Feral 
+Shapeshifting Skills may be used with any Martial Melee Weapon 
+Cannot Dual Wield 
+Ready Stance 
+Some Sword Skills can be held down to enter a Channelled Ready Stance after the Skill ends. Many Sword Skills have more powerful effects if used while in Ready Stance. Skills may also be able to place you in Blood or Sand Stance, from which specific Skills gain additional benefits. These stances otherwise function identically to, and count as, Ready Stance. 
+A Skill which could benefit from Blood or Sand Stance will only benefit from a single stance unless Dual Wielding . If multiple stances could be chosen when not Dual Wielding , Weapon Set 1 will prioritise Blood, and Weapon Set 2 will prioritise Sand. 
+Using a Skill normally breaks you out of Ready Stance, but Warcries and Marks maintain Ready Stance when used. 
+Ready Stance can be Channelled indefinitely, but you move more slowly while doing so. 
+Edit 
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted. 

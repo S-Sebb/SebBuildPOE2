@@ -1,0 +1,404 @@
+Dread Banner - PoE2DB, Path of Exile Wiki us 
+Update cookie preferences 
+Dread Banner SkillGemDreadBanner 
+Supported By /53 
+puresteel_banner_buff_aura buff 
+puresteel_banner_debuff_aura buff 
+Dread Banner 
+Banner 
+Buff , Persistent , AoE , Aura , Duration , Conditional 
+Tier: 14 
+Level: (14 — 20) 
+Reservation: 30 Spirit 
+Requires: Level (58 — 90) , (57 — 86) Str , (57 — 86) Dex 
+While active, Attacking enemies builds Glory . When you have maximum Glory , you can place an inspiring Banner for a duration with an Aura that grants you and nearby Allies Elemental Ailment Threshold , Maximum Elemental Resistances and Flask charges. 
+Dread Banner 
+base deal no damage [1] 
+display statset hide usage stats [1] 
+Additional Effects From Quality: 
+(0 — 10) % increased Reservation Efficiency 
+(0 — 30) % more Area of Effect 
+Dread Banner 
+This skill generates 50 % less Glory from Unique Monsters 
+Requires 100 Glory to use 
+This skill generates 100 % of Monster Power as Glory when you Hit with an Attack 
+Banner Aura radius is (5.5 — 6.1) metres 
+Aura grants +4 % to all Maximum Elemental Resistances 
+Aura grants 60 % more Elemental Ailment Threshold 
+Aura grants 0.5 Flask charges per second 
+Banner duration is 10 seconds 
+active skill can generate glory even if an instance of this skill is active [1] 
+base deal no damage [1] 
+can perform skill while moving [1] 
+Skills can be managed in the Skills Panel. 
+Show hidden stats 
+Recommended Support Gems /5 
+ | Tier | Gems 
+ | 1 | Prolonged Duration I 
+ | 2 | Refraction I , Delayed Gratification 
+ | 3 | Prolonged Duration II , Refraction II 
+ | 4 | Precision II , Herbalism II 
+ | 5 | Subjugation 
+From /2 
+Lament Amulet · Uncut Spirit Gem (Level 14) 
+Level Effect /27 
+ | Level | Requires Level | Str | Dex | Banner Aura radius is 4.5 metres 
+ | 14 | 58 | 57 | 57 | 5.5 
+ | 15 | 64 | 62 | 62 | 5.6 
+ | 16 | 66 | 64 | 64 | 5.7 
+ | 17 | 72 | 70 | 70 | 5.8 
+ | 18 | 78 | 75 | 75 | 5.9 
+ | 19 | 84 | 80 | 80 | 6 
+ | 20 | 90 | 86 | 86 | 6.1 
+ | 21 | | | | 6.2 
+ | 22 | | | | 6.3 
+ | 23 | | | | 6.4 
+ | 24 | | | | 6.5 
+ | 25 | | | | 6.6 
+ | 26 | | | | 6.7 
+ | 27 | | | | 6.8 
+ | 28 | | | | 6.9 
+ | 29 | | | | 7 
+ | 30 | | | | 7.1 
+ | 31 | | | | 7.2 
+ | 32 | | | | 7.3 
+ | 33 | | | | 7.4 
+ | 34 | | | | 7.5 
+ | 35 | | | | 7.6 
+ | 36 | | | | 7.7 
+ | 37 | | | | 7.8 
+ | 38 | | | | 7.9 
+ | 39 | | | | 8 
+ | 40 | | | | 8.1 
+Acronym 
+Hit , Aura , Glory , Resistance , Ailment , Banner 
+Id 
+DreadBanner 
+BaseType 
+Dread Banner 
+Class 
+Skill Gems 
+TargetTypes 
+Any 
+Type 
+OngoingSkill, HasReservation, Buff, Persistent, Area, Duration, Banner 
+BuffIcon 
+ItemType 
+Metadata/Items/Gem/SkillGemDreadBanner 
+ActiveSkillsCode 
+dread_banner_reservation 
+Version history /2 
+ | Version | Changes 
+ | 0.5.0 | 
+* Defiance Banner , Dread Banner , and War Banner : No longer have a Movement Speed penalty during use. Now have a Banner Aura base radius of 6 metres (previously 4.5). 
+ | 0.3.0 | 
+- Dread Banner: Aura now grants 0.5 Flask charges per second (previously 0.17), 60% more Elemental Ailment Threshold (previously 12-15%), and also now grants +4% to all Maximum Elemental Resistance. It no longer provides 12-15% more Stun Threshold. Now has a duration of 8.6-9.8 seconds at Gem levels 14-20 (previously 6.65-6.9 seconds), and Banner is no longer removed when you leave the Aura. Quality now provides 0-10% increased Reservation Efficiency (previously +0-2% more Aura Magnitudes per Valour). 
+Supported By /53 
+Efficiency I 
+Tier: 1 
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit . 
+Dread Banner 
+Efficiency II 
+Tier: 4 (Item Level 45) 
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit . 
+Dread Banner 
+Lifetap 
+Tier: 2 (Item Level 16) 
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit . 
+Dread Banner 
+Atalui's Bloodletting 
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit . 
+Dread Banner 
+Compressed Duration I 
+Tier: 1 
+Supports any Skill with a duration, making that duration shorter. 
+Dread Banner Dread Banner 
+Compressed Duration II 
+Tier: 3 (Item Level 33) 
+Supports any Skill with a duration, making that duration shorter. 
+Dread Banner Dread Banner 
+Prolonged Duration I 
+Tier: 1 
+Supports any Skill with a duration, making that duration longer. 
+Dread Banner Dread Banner 
+Prolonged Duration II 
+Tier: 3 (Item Level 33) 
+Supports any Skill with a duration, making that duration longer. 
+Dread Banner Dread Banner 
+Vitality I 
+Tier: 1 
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active. 
+Dread Banner 
+Vitality II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to gain Life Regeneration while the Skill is active. 
+Dread Banner 
+Herbalism I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active. 
+Dread Banner 
+Herbalism II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to gain increased Life recovery from Flasks while the Skill is active. 
+Dread Banner 
+Cannibalism I 
+Tier: 3 (Item Level 33) 
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active. 
+Dread Banner 
+Cannibalism II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to recover Life on kill while the Skill is active. 
+Dread Banner 
+Thornskin I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active. 
+Dread Banner 
+Thornskin II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to deal increased Thorns damage while the Supported Skill is active. 
+Dread Banner 
+Direstrike I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active. 
+Dread Banner 
+Direstrike II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to deal increased Attack damage while on Low Life while the Supported Skill is active. 
+Dread Banner 
+Cool Headed 
+Tier: 3 (Item Level 33) 
+Supports Persistent Buff Skills, causing Ignite applied to you to last for a shorter duration while the Supported Skill is active. 
+Dread Banner 
+Refraction I 
+Tier: 2 (Item Level 16) 
+Supports Banner Skills, causing those affected by Auras they create to gain Refractive Plating, a Buff which grants Deflection Rating and causes Armour to partially apply to Elemental Hit damage . 
+Dread Banner 
+Refraction II 
+Tier: 3 (Item Level 33) 
+Supports Banner Skills, causing those affected by Auras they create to gain Refractive Plating, a Buff which grants Deflection Rating and causes Armour to partially apply to Elemental Hit damage . 
+Dread Banner 
+Subjugation 
+Tier: 5 (Item Level 55) 
+Supports Banner Skills, causing enemies within their area to have lowered Elemental Resistances . 
+Dread Banner 
+Uhtred's Exodus 
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill. 
+Dread Banner Dread Banner 
+Uhtred's Omen 
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill. 
+Dread Banner Dread Banner 
+Uhtred's Augury 
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill. 
+Dread Banner Dread Banner 
+Daresso's Passion 
+Supports Banner Skills, causing them to require significantly less Glory to use. 
+Dread Banner Dread Banner 
+Glorious Carnage 
+Tier: 1 
+Supports Skills which can require Glory , causing them to generate Glory when you kill a target. 
+Dread Banner 
+Mobility 
+Tier: 3 (Item Level 33) 
+Supports Skills that can be used while moving, allowing you to move faster while using them. 
+Dread Banner 
+Precision I 
+Tier: 1 
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active. 
+Dread Banner 
+Precision II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to gain increased Accuracy while the Skill is active. 
+Dread Banner 
+Warm Blooded 
+Tier: 3 (Item Level 33) 
+Supports Persistent Buff Skills, causing Freeze applied to you to last for a shorter duration while the Supported Skill is active. 
+Dread Banner 
+Delayed Gratification 
+Tier: 2 (Item Level 16) 
+Supports Skills with a Usage Condition . Supported Skills can be used an additional time after their Condition has been met, but meeting that Condition is harder. 
+Dread Banner 
+Deliberation 
+Tier: 3 (Item Level 33) 
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange. 
+Dread Banner 
+Magnified Area I 
+Tier: 1 
+Supports any Skill with an area of effect, making it larger. 
+Dread Banner Dread Banner 
+Magnified Area II 
+Tier: 3 (Item Level 33) 
+Supports any Skill with an area of effect, making it larger. 
+Dread Banner Dread Banner 
+Concentrated Area 
+Tier: 1 
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher. 
+Dread Banner Dread Banner 
+Clarity I 
+Tier: 1 
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active. 
+Dread Banner 
+Clarity II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to gain increased Mana Regeneration while the Skill is active. 
+Dread Banner 
+Expanse 
+Tier: 1 
+Supports any Skill that you use yourself, granting it significantly larger area of effect but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown. 
+Dread Banner 
+Mysticism I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active. 
+Dread Banner 
+Mysticism II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, causing you to deal more Spell damage while on full Energy Shield while the Supported Skill is active. 
+Dread Banner 
+Upwelling I 
+Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active. 
+Dread Banner 
+Upwelling II 
+Supports Persistent Buff Skills, causing your Minions to deal increased damage while you are not on full Mana while the Supported Skill is active. 
+Dread Banner 
+Strong Hearted 
+Tier: 3 (Item Level 33) 
+Supports Persistent Buff Skills, causing Shock applied to you to last for a shorter duration while the Supported Skill is active. 
+Dread Banner 
+Atziri's Communion 
+Supports Persistent Skills, making them Reserve Life instead of Spirit . Cannot Support Skills which create Minions . 
+Dread Banner 
+Atmospheric Mana 
+Tier: 5 (Item Level 55) 
+Supports Persistent Buff Skills, causing reaching Low Mana to cause insufficient Mana to not prevent your Spell casts or Triggers for a short duration. 
+Dread Banner 
+Reprieve 
+Tier: 3 (Item Level 33) 
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use. 
+Dread Banner 
+Puppet Master I 
+Tier: 2 (Item Level 16) 
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active. 
+Dread Banner 
+Puppet Master II 
+Tier: 4 (Item Level 45) 
+Supports Persistent Buff Skills, granting you a chance to gain a Puppet Master stack when one of your Minions is Revived while the Supported Skill is active. 
+Dread Banner 
+Her Declaration 
+Supports Persistent Buff Skills, causing targets that enter your Presence to become Intimidated while the Skill is active. 
+Dread Banner 
+Seraph's Heart 
+Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active. 
+Dread Banner 
+Arbiter's Reach 
+Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active. 
+Dread Banner 
+Healing Runes 
+Supports Persistent Buff Skills, causing you to lose Runic Ward and heal nearby allies based on the Ward lost. Healing done is split between allies who are not on full Life. 
+Dread Banner 
+Dread Banner 
+A Banner is granting you more Elemental Ailment threshold, additional maximum Elemental Resistances, as well as Flask charge generation. 
+base_resist_all_elements_% 
+life_regeneration_rate_per_minute_% 
+additional_maximum_all_elemental_resistances_% 
+armour_%_applies_to_fire_cold_lightning_damage 
+base_deflection_rating_%_of_evasion_rating 
+generate_x_charges_for_any_flask_per_minute 
+ailment_threshold_+%_final_from_dread_banner 
+BuffGroupsID 
+29 
+IsBuffDefinition 
+1 
+BuffMergeModesID 
+3 
+ | Code | ailment threshold +% final from dread banner 
+ | IsPublic | 0 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 1 
+ | Code | additional maximum all elemental resistances % 
+ | IsPublic | 0 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 5 
+ | Code | generate x charges for any flask per minute 
+ | IsPublic | 0 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 3 
+ | Code | base resist all elements % 
+ | IsPublic | 1 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 1 
+ | Code | life regeneration rate per minute % 
+ | IsPublic | 1 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 1 
+ | Code | base deflection rating % of evasion rating 
+ | IsPublic | 0 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 1 
+ | Code | armour % applies to fire cold lightning damage 
+ | IsPublic | 0 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 1 
+Dread Banner 
+You are less accurate. 
+puresteel_banner_accuracy_rating_+%_final 
+puresteel_banner_damage_+%_final 
+BuffGroupsID 
+29 
+IsBuffDefinition 
+1 
+BuffMergeModesID 
+3 
+ | Code | puresteel banner accuracy rating +% final 
+ | IsPublic | 0 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 1 
+ | Code | puresteel banner damage +% final 
+ | IsPublic | 0 
+ | IsLocal | 0 
+ | IsWeaponLocal | 0 
+ | IsProxied | 1 
+ | IsParty | 0 
+ | IsVirtual | 0 
+ | IsScalable | 1 
+ | StatSemantics | 1 
+Edit 
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted. 

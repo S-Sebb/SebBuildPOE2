@@ -231,7 +231,26 @@ def _maa_sig(tier: str, row: Mapping[str, Any], impale_states: int) -> str:
         "d": sorted(row.get("disconnected_nodes") or (), key=int),
         "tm": sorted((str(k), str(v)) for k, v in (row.get("travel_allocs") or {}).items()),
         "a": sorted(row.get("asc_nodes") or (), key=int),
+        "aid": str(
+            row.get("asc_id")
+            or (
+                "Duelist2"
+                if "39383" in (row.get("asc_nodes") or ())
+                or "36189" in (row.get("asc_nodes") or ())
+                or "7040" in (row.get("asc_nodes") or ())
+                or "52006" in (row.get("asc_nodes") or ())
+                or "60095" in (row.get("asc_nodes") or ())
+                or "39210" in (row.get("asc_nodes") or ())
+                else "Duelist1"
+            )
+        ),
+        "ap": str(row.get("asc_preset") or ""),
         "arch": str(row.get("arch_id") or ""),
+        "gb": bool(row.get("giants_blood", (row.get("gear_spec") or {}).get("giants_blood", False))),
+        "wm": str(row.get("weapon_mode") or ""),
+        "lav": bool(row.get("use_laviangas", (row.get("gear_spec") or {}).get("use_laviangas", False))),
+        "ks": str(row.get("knight_standard") or "none"),
+        "kcm": str(row.get("knight_crusade_mode") or "boss_dmg"),
         "sp": str(row.get("spirit_preset") or ""),
         "kl": str(row.get("karui_lesson") or "kaom"),
         "at": bool(row.get("chase_use_atalui", False)),
@@ -405,7 +424,7 @@ def _check_budget(tier: str, row: dict, *, impale_states: int = 160) -> bool:
         return True
     try:
         res, _, items, *_ = maa_opt._replay_tier(tier, row, impale_max_states=impale_states)
-        summary = res["jewel_summary"]
+        summary = res.get("jewel_summary") or {"total_price_div": 0.0, "jewels": []}
         # Merge freshly replayed `res` over `row` so spirit gems, heralds, and clearing setup are current (never stale shipped fields)
         fresh_row = {**row, **res, "jewel_summary": summary, "attributes": res["attributes"]}
         audit = maa_opt.build_maa_whole_build_cost_ledger(
@@ -525,7 +544,13 @@ def _fresh_row(
     if preset:
         tpl["asc_nodes"] = list(preset["nodes"])
         tpl["asc_preset"] = asc_key
+        tpl["asc_id"] = str(preset.get("asc_id", "Duelist1"))
+        tpl["asc_name"] = str(preset.get("asc_name", "Master at Arms"))
         tpl["defensive_style"] = preset.get("defensive_style", tpl.get("defensive_style", "bait_and_switch"))
+        if "knight_standard" in preset:
+            tpl["knight_standard"] = str(preset["knight_standard"])
+        if "knight_crusade_mode" in preset:
+            tpl["knight_crusade_mode"] = str(preset["knight_crusade_mode"])
     # Match sustain_mode to Blood Magic (51749) allocation so non-BM late/chase trees stay sustainable
     gs = dict(tpl.get("gear_spec") or {})
     if rng is not None and rng.random() < 0.35:
@@ -851,7 +876,8 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                     break
 
         # Step 2: Ascendancy & defense style presets
-        asc_list = list(maa_opt._MAA_ASC_PRESETS.keys())[: (5 if is_slow else 10)]
+        all_asc_keys = list(maa_opt._MAA_ASC_PRESETS.keys())
+        asc_list = all_asc_keys[:6] if is_slow else all_asc_keys
         for ak in asc_list:
             if ak == row.get("asc_preset"):
                 continue
@@ -860,7 +886,11 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                 row,
                 asc_nodes=list(pr["nodes"]),
                 asc_preset=ak,
+                asc_id=str(pr.get("asc_id", "Duelist1")),
+                asc_name=str(pr.get("asc_name", "Master at Arms")),
                 defensive_style=pr.get("defensive_style", row.get("defensive_style")),
+                knight_standard=str(pr.get("knight_standard", "none")),
+                knight_crusade_mode=str(pr.get("knight_crusade_mode", "boss_dmg")),
                 search_evidence={},
             )
             tr, sr = _eval_and_repair(

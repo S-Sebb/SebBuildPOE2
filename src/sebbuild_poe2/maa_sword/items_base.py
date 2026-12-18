@@ -244,6 +244,58 @@ BASES: dict[str, BaseItemDef] = {
         base_aps=1.20,
         implicit_lines=("Grants Skill: Parry",),
     ),
+    # Verified Priority-1 PoE2 1.0.0c 2H Sword bases (`data/poe2db_1.0/Two_Hand_Swords.txt`)
+    "Covetous Blade": BaseItemDef(
+        "Covetous Blade",
+        "Two Hand Swords",
+        65,
+        84,
+        59,
+        0,
+        phys_min=62.0,
+        phys_max=104.0,
+        base_crit=5.0,
+        base_aps=1.25,
+        implicit_lines=("Leeches 17% of Physical Damage as Life",),
+        implicit_effects={"phys_life_leech": 17.0},
+    ),
+    "Primordial Blade": BaseItemDef(
+        "Primordial Blade",
+        "Two Hand Swords",
+        90,
+        84,
+        84,
+        0,
+        phys_min=64.0,
+        phys_max=119.0,
+        base_crit=7.0,
+        base_aps=1.25,
+        implicit_lines=("Bejewelled",),
+    ),
+    "Runemastered Vampiric Longsword": BaseItemDef(
+        "Runemastered Vampiric Longsword",
+        "Two Hand Swords",
+        65,
+        94,
+        52,
+        0,
+        phys_min=0.0,
+        phys_max=0.0,
+        base_crit=7.5,
+        base_aps=1.25,
+        implicit_lines=("Leeches 10% of Physical Damage as Life",),
+        implicit_effects={"phys_life_leech": 10.0, "base_cold_min": 91.0, "base_cold_max": 152.0},
+    ),
+    # Verified Priority-1 PoE2 1.0.0c Tower Shield base (`Redblade_Banner.txt`: 239-293 AR at 80-120% inc AR & 20Q -> 111 base AR)
+    "Heraldric Tower Shield": BaseItemDef(
+        "Heraldric Tower Shield",
+        "Shields",
+        33,
+        req_str=48,
+        base_armour=111.0,
+        base_block=26.0,
+        base_ms_pen=-3.0,
+    ),
     # Verified Priority-1 GGPK PoE2 1.0 Campaign Armour & Armour/Evasion Bases (`Data/Bases/{body,helmet,gloves,boots}.lua`)
     "Iron Cuirass": BaseItemDef("Iron Cuirass", "Body Armours", 11, req_str=21, base_armour=115.0, base_ms_pen=-5.0),
     "Steel Plate": BaseItemDef("Steel Plate", "Body Armours", 27, req_str=45, base_armour=228.0, base_ms_pen=-5.0),
@@ -608,6 +660,47 @@ def _parse_single_line_into_effects(
         return
     if re.fullmatch(r"Hits against you have (\d+)% reduced Critical Hit Chance while you are Chilled", s):
         return
+    if m := re.fullmatch(r"\+(\d+) to Strength and Dexterity", s):
+        v = float(m.group(1))
+        glob["str"] = glob.get("str", 0.0) + v
+        glob["dex"] = glob.get("dex", 0.0) + v
+        return
+    if m := re.fullmatch(r"\+(\d+) to Level of all Sword Skill Gems", s):
+        glob["sword_gem_lv"] = glob.get("sword_gem_lv", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Attack Speed while Leeching", s):
+        glob["as_while_leeching"] = glob.get("as_while_leeching", 0.0) + float(m.group(1))
+        return
+    if s == "Life Leech effects are not removed when Unreserved Life is Filled":
+        glob["overleech"] = 1.0
+        return
+    if re.fullmatch(r"Bleeding you inflict deals damage \d+% faster", s):
+        return
+    if s == "Can only be wielded in the Main Hand":
+        glob["main_hand_only"] = 1.0
+        return
+    if s == "Gain 10% of Physical Damage as Extra Fire Damage per Ruby Socketed":
+        glob["echo_of_kalandra"] = 1.0
+        return
+    if s in (
+        "Gain 10% of Physical Damage as Extra Lightning Damage per Emerald Socketed",
+        "Gain 10% of Physical Damage as Extra Cold Damage per Sapphire Socketed",
+        "Gain 10% of Physical Damage as each Damage Types per Diamond Socketed",
+    ):
+        return
+    if re.fullmatch(r"\d+% increased Rarity of Items found", s):
+        return
+    if is_armour and (m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Block chance", s)):
+        loc["block_pct"] = loc.get("block_pct", 0.0) + float(m.group(1))
+        return
+    if s == "Enemies in your Presence have double Power":
+        glob["double_enemy_power"] = 1.0
+        return
+    if s.startswith("Gain Redblade Ferocity for 8 seconds"):
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to maximum Block chance", s):
+        glob["max_block_pct"] = glob.get("max_block_pct", 0.0) + float(m.group(1))
+        return
     if s == "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Shocked Ground":
         glob["wind_shocked_ground"] = 1.0
         return
@@ -698,7 +791,9 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
         else:
             pmin = (base.phys_min + loc.get("phys_min", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
             pmax = (base.phys_max + loc.get("phys_max", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
-        cmin, cmax = loc.get("cold_min", 0.0), loc.get("cold_max", 0.0)
+        base_cmin = glob.pop("base_cold_min", 0.0)
+        base_cmax = glob.pop("base_cold_max", 0.0)
+        cmin, cmax = base_cmin + loc.get("cold_min", 0.0), base_cmax + loc.get("cold_max", 0.0)
         fmin, fmax = loc.get("fire_min", 0.0), loc.get("fire_max", 0.0)
         lmin, lmax = loc.get("light_min", 0.0), loc.get("light_max", 0.0)
         chmin, chmax = loc.get("chaos_min", 0.0), loc.get("chaos_max", 0.0)
@@ -736,7 +831,7 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
                 "armour": round(ar, 1),
                 "evasion": round(ev, 1),
                 "es": round(es, 1),
-                "block": base.base_block,
+                "block": round(base.base_block * (1.0 + loc.get("block_pct", 0.0) / 100.0), 1),
                 "ms_pen": base.base_ms_pen,
             }
         )
@@ -1322,6 +1417,42 @@ def _augment_global_from_special_lines(active_items: Sequence[LiteralItem], glob
                 == "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Shocked Ground"
             ):
                 glob["wind_shocked_ground"] = 1.0
+            if "sword_gem_lv" not in it.computed_global and (
+                m_sw := re.fullmatch(r"\+(\d+) to Level of all Sword Skill Gems", ln_s)
+            ):
+                glob["sword_gem_lv"] = glob.get("sword_gem_lv", 0.0) + float(m_sw.group(1))
+            if "as_while_leeching" not in it.computed_global and (
+                m_asl := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Attack Speed while Leeching", ln_s)
+            ):
+                glob["as_while_leeching"] = glob.get("as_while_leeching", 0.0) + float(m_asl.group(1))
+            if (
+                "overleech" not in it.computed_global
+                and ln_s == "Life Leech effects are not removed when Unreserved Life is Filled"
+            ):
+                glob["overleech"] = 1.0
+            if (
+                "cold_life_leech" not in it.computed_global
+                and ln_s == "Life Leech recovers based on your Cold damage as well as Physical damage"
+            ):
+                glob["cold_life_leech"] = 1.0
+            if "oro_extra_fire_per_flame" not in it.computed_global and (
+                m_oro := re.fullmatch(
+                    r"Gain (\d+(?:\.\d+)?)% of Damage as Extra Fire Damage per Sacrificial Flame", ln_s
+                )
+            ):
+                glob["oro_extra_fire_per_flame"] = max(glob.get("oro_extra_fire_per_flame", 0.0), float(m_oro.group(1)))
+            if "main_hand_only" not in it.computed_global and ln_s == "Can only be wielded in the Main Hand":
+                glob["main_hand_only"] = 1.0
+            if "echo_of_kalandra" not in it.computed_global and (
+                ln_s == "Gain 10% of Physical Damage as Extra Fire Damage per Ruby Socketed"
+            ):
+                glob["echo_of_kalandra"] = 1.0
+            if "double_enemy_power" not in it.computed_global and ln_s == "Enemies in your Presence have double Power":
+                glob["double_enemy_power"] = 1.0
+            if "max_block_pct" not in it.computed_global and (
+                m_mb := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to maximum Block chance", ln_s)
+            ):
+                glob["max_block_pct"] = glob.get("max_block_pct", 0.0) + float(m_mb.group(1))
 
 
 def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_attr_red_pct: float = 0.0) -> dict:
