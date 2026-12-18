@@ -544,22 +544,22 @@ BLADE_CONDUIT_FULL: dict[int, dict[str, float]] = {
     20: {"mana": 124.0, "ad_pct": 374.0},
 }
 
-# Priority-1 PoE2DB 1.0 Blink table (`data/poe2db_1.0/Blink.txt:12-31, 54-105`):
+# Priority-1 PoE2DB 1.0 & GGPK `act_int.lua:1309-1335` Blink table (`data/poe2db_1.0/Blink.txt:12-31, 54-105`):
 # 60 Spirit, Must be active in both Weapon Sets, 0 Mana, 0.70s cast time.
-# 20Q: +10% increased Cooldown Recovery Rate, +2.5m teleport distance.
+# Normal qualityStats (20Q): +10% increased Cooldown Recovery Rate (`+2.5m` distance is Gemling-only altQualityStats).
 BLINK_FULL: dict[int, dict[str, float]] = {
     8: {"int": 48.0, "cd_s": 4.10, "dist_m": 4.3},
-    9: {"int": 57.0, "cd_s": 4.05, "dist_m": 4.4},
+    9: {"int": 57.0, "cd_s": 4.10, "dist_m": 4.4},
     10: {"int": 65.0, "cd_s": 4.00, "dist_m": 4.4},
-    11: {"int": 74.0, "cd_s": 3.95, "dist_m": 4.5},
+    11: {"int": 74.0, "cd_s": 4.00, "dist_m": 4.5},
     12: {"int": 82.0, "cd_s": 3.90, "dist_m": 4.5},
-    13: {"int": 92.0, "cd_s": 3.85, "dist_m": 4.6},
+    13: {"int": 92.0, "cd_s": 3.90, "dist_m": 4.6},
     14: {"int": 103.0, "cd_s": 3.80, "dist_m": 4.6},
-    15: {"int": 113.0, "cd_s": 3.75, "dist_m": 4.7},
+    15: {"int": 113.0, "cd_s": 3.80, "dist_m": 4.7},
     16: {"int": 116.0, "cd_s": 3.70, "dist_m": 4.7},
-    17: {"int": 126.0, "cd_s": 3.65, "dist_m": 4.8},
+    17: {"int": 126.0, "cd_s": 3.70, "dist_m": 4.8},
     18: {"int": 137.0, "cd_s": 3.60, "dist_m": 4.8},
-    19: {"int": 147.0, "cd_s": 3.55, "dist_m": 4.9},
+    19: {"int": 147.0, "cd_s": 3.60, "dist_m": 4.9},
     20: {"int": 157.0, "cd_s": 3.50, "dist_m": 4.9},
 }
 
@@ -11016,12 +11016,13 @@ def simulate_v3_build_tier(
     _opt_clear_cost_s = 0.0
     _wc_sup_set_opt = set(bp.wc_supports or ())
     _max_frenzy_opt = int(3 + tst.get("max_frenzy", 0.0) + gg.get("max_frenzy", 0.0))
-    _smark_cd_opt = SMARK_CD_BASE / max(
-        0.5, 1.0 + (0.40 if smark_has_cdr2 else 0.0) + (tst["inc_cdr"] + asc_small["inc_cdr"]) / 100.0
-    )
+    # Use actual simulated Sniper's Mark casts (player + Squire) over `tot_t_mc` instead of raw cooldown
+    # (`Snipers_Mark.txt:327`: 3 Frenzy vs Unique; 1 Frenzy vs non-Unique for clear).
+    _smark_casts_tot_opt = float(mc_exp.get("smark_casts", 0)) + float(mc_exp.get("squire_smark_casts", 0))
+    _smark_rate_s_opt = (_smark_casts_tot_opt / max(1.0, float(tot_t_mc))) if bp.use_smark else 0.0
     _frenzy_gen_s_opt = (
         float(bs_frenzy_per_s)
-        + ((3.0 / max(1.0, float(_smark_cd_opt))) if bp.use_smark else 0.0)
+        + 3.0 * _smark_rate_s_opt
         + ((1.0 / 6.2) if "Combat Frenzy" in active_spirit_gems else 0.0)
     )
     # Single shared Frenzy budget: subtract Bloodied Blade & Sand Scour spend first so optional skills never double-spend.
@@ -11038,7 +11039,7 @@ def simulate_v3_build_tier(
         )
         _bl_cdr += float(tst["inc_cdr"] + asc_small["inc_cdr"])
         _bl_cd_s = float(_bl_row["cd_s"]) / max(0.5, 1.0 + _bl_cdr / 100.0)
-        _bl_dist_m = float(_bl_row["dist_m"]) + 2.5
+        _bl_dist_m = float(_bl_row["dist_m"])  # +2.5m distance is Gemling-only altQualityStats
         _opt_skills["Blink"] = {
             "active": True,
             "level": blink_lv,
@@ -11080,7 +11081,7 @@ def simulate_v3_build_tier(
         if _frenzy_rem_s > 1e-6:
             _sw_charges = max(1, _max_frenzy_opt)
             _sw_dur_s = 6.0 * _sw_charges * 1.20 * _sw_dur_m  # 20Q +20% inc duration (`Slicing_Winds.txt:62`)
-            _sw_eff_charges_cost = _sw_charges * 0.90  # 20Q 10% chance not to remove charges (`Slicing_Winds.txt:63`)
+            _sw_eff_charges_cost = float(_sw_charges)  # charge_skip_consume_chance is Gemling-only altQualityStats
             _sw_ramp_s = _sw_eff_charges_cost / _frenzy_rem_s
             _sw_cyc_s = max(_sw_dur_s, _sw_ramp_s) + _sw_cast_t
             _sw_uptime = min(1.0, _sw_dur_s / _sw_cyc_s)
@@ -11139,7 +11140,7 @@ def simulate_v3_build_tier(
         # `Worldcutter.txt:331` is `Strike` without `Conditional` unless linked with `Combo Finisher` (`Combo_Finisher_II.txt:41`).
         # `Echoing_Strikes.txt:49,60` echoes in additional locations (`Keywords.txt:7822`: Echo deals 50% less damage);
         # retain conservative 0.0 single-target boss overlap DPS.
-        _wc_has_cf = bool(_wc_sup_set_opt & {"Combo Finisher I", "Combo Finisher II"})
+        _wc_has_cf = bool(wc_has_combo_finisher) or bool(_wc_sup_set_opt & {"Combo Finisher I", "Combo Finisher II"})
         _es_can_echo_wc = not _wc_has_cf
         if _es_can_cast:
             _frenzy_rem_s = max(0.0, _frenzy_rem_s - (_es_consumed / max(0.5, _es_cd_s)))
@@ -11188,7 +11189,7 @@ def simulate_v3_build_tier(
         )
         if _shock_rate_s > 1e-6:
             _sa_glory_step_s = max(0.50, 1.0 / _shock_rate_s)
-            _sa_glory_s = 5.1 / _sa_glory_step_s
+            _sa_glory_s = 5.0 / _sa_glory_step_s  # +0.1 Glory/Shock is Gemling-only altQualityStats
             _sa_ramp_s = 50.0 / max(1e-6, _sa_glory_s)
             _sa_cyc_s = _sa_ramp_s + _sa_cast_t + _sa_dur_s
             _sa_uptime = _sa_dur_s / _sa_cyc_s
@@ -11230,10 +11231,13 @@ def simulate_v3_build_tier(
         sustain_detail["clear_sustain_ok"] = clear_sustain_ok
         sustain_detail["clear_cost_s"] = round(clr_cost_s, 1)
         sustain_detail["clear_optional_skills_cost_s"] = round(_opt_clear_cost_s, 2)
+        if not clear_sustain_ok:
+            sustain_detail["sustain_ok"] = False
     if _opt_boss_cost_s > 0.0:
         sustain_detail["boss_optional_skills_cost_s"] = round(_opt_boss_cost_s, 2)
         _boss_opt_ok = bool(recovery_s >= (float(exp_res["cost_per_s"]) + _opt_boss_cost_s) - 1e-6)
-        sustain_detail["boss_sustain_ok"] = _boss_opt_ok
+        _prev_boss_ok = bool(sustain_detail.get("boss_sustain_ok", sustain_detail.get("sustain_ok", True)))
+        sustain_detail["boss_sustain_ok"] = bool(_prev_boss_ok and _boss_opt_ok)
         if not _boss_opt_ok:
             sustain_detail["sustain_ok"] = False
     # Credit conservative Honourbound Wave of Justice DPS in scored bossing totals when active.

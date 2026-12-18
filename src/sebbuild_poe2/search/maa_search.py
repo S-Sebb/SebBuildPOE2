@@ -859,6 +859,9 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
         elif gs_preserved.get("sustain_mode") == "passive_bm":
             gs_preserved["sustain_mode"] = "blood_magic"
         row["gear_spec"] = gs_preserved
+        row["giants_blood"] = bool(gs_preserved.get("giants_blood", False))
+        if gs_preserved.get("weapon_mode"):
+            row["weapon_mode"] = gs_preserved["weapon_mode"]
 
     with EvalCache(Path(cache_path) if cache_path else None) as cache:
         row, cur_s = _eval_and_repair(

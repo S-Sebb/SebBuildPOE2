@@ -7921,7 +7921,12 @@ def _optimize_tier_diverse_joint(
             rebuild_ap = True
         if t == "mid" and early_complete is not None and _mid_respec_lim is not None:
             ap_asc_set = {str(n) for n in ap_nodes_k} - _FREE_ASC_SUBNODES
-            _tree_rem = len(early_complete - (set(alloc_for_ap) - {root}))
+            _next_complete = (
+                set(alloc_for_ap)
+                | set(anchor_res.get("weapon_set_1_nodes") or ())
+                | set(anchor_res.get("disconnected_nodes") or ())
+            ) - {root}
+            _tree_rem = len(early_complete - _next_complete)
             _asc_rem = len(_early_asc_set - ap_asc_set)
             if (_tree_rem + _asc_rem) > _mid_respec_lim:
                 continue
