@@ -208,19 +208,14 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
     results = {}
     for tier, bp in (("early", maa_em), ("mid", maa_em), ("late", maa_v7), ("chase", maa_v7)):
         raw = v4_all[tier]
-        # Strip passive Blood Magic (51749) on Early when testing the default non-BM Mana preset
-        # (`has_tireless=False`); Mid/Late/Chase keep Blood Magic (`has_tireless=True`).
-        alloc = [n for n in raw["alloc_nodes"] if not (tier == "early" and n == "51749")]
-        ws2 = [n for n in raw["weapon_set_2_nodes"] if not (tier == "early" and n == "51749")]
-        ws1 = [n for n in raw["weapon_set_1_nodes"] if not (tier == "early" and n == "51749")]
         its = items_v4.build_maa_tier_items(tier, use_cloak=True, use_soul_tether=False)
         results[tier] = v4.simulate_v3_build_tier(
             bp,
             tier,
-            fixed_alloc_nodes=alloc,
+            fixed_alloc_nodes=raw["alloc_nodes"],
             travel_allocs_override=None,
-            ws2_nodes_override=ws2,
-            ws1_nodes_override=ws1,
+            ws2_nodes_override=raw["weapon_set_2_nodes"],
+            ws1_nodes_override=raw["weapon_set_1_nodes"],
             items_override=its,
         )
 
@@ -247,10 +242,10 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
     res_early_no_ruin = v4.simulate_v3_build_tier(
         bp_early_no_ruin,
         "early",
-        fixed_alloc_nodes=[n for n in raw_early["alloc_nodes"] if n != "51749"],
+        fixed_alloc_nodes=raw_early["alloc_nodes"],
         travel_allocs_override=None,
-        ws2_nodes_override=[n for n in raw_early["weapon_set_2_nodes"] if n != "51749"],
-        ws1_nodes_override=[n for n in raw_early["weapon_set_1_nodes"] if n != "51749"],
+        ws2_nodes_override=raw_early["weapon_set_2_nodes"],
+        ws1_nodes_override=raw_early["weapon_set_1_nodes"],
         items_override=items_v4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False),
     )
     assert res_early_no_ruin["offense"]["exp"]["emp_diag"]["ss_emp_avg"] == 0.0

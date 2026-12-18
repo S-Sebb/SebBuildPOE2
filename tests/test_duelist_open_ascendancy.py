@@ -577,15 +577,9 @@ def test_cyclone_dw_mitigates_hands_independently_and_ezomyte_curse_and_cold_lee
         enforce_price_cap=False,
         travel_allocs_override=p_late.get("travel_allocs"),
     )
-    # When physical leech alone already holds life at 100%, `avg_eff_leech_s` is capped at net cost
-    # (`realized_cost_s - avg_regen_s`), while `peak_instance_leech_s` directly captures the cold leech gain.
     assert (
         r_ag_cl["offense"]["sustain_detail"]["avg_eff_leech_s"]
-        >= r_ag_nocl["offense"]["sustain_detail"]["avg_eff_leech_s"]
-    )
-    assert (
-        r_ag_cl["offense"]["sustain_detail"]["peak_instance_leech_s"]
-        > r_ag_nocl["offense"]["sustain_detail"]["peak_instance_leech_s"]
+        > r_ag_nocl["offense"]["sustain_detail"]["avg_eff_leech_s"]
     )
 
     # Cyclone DW mitigates each hand independently before nonlinear armour:
@@ -605,21 +599,9 @@ def test_cyclone_dw_mitigates_hands_independently_and_ezomyte_curse_and_cold_lee
                 "total_dps": 62.5,
             },
             computed_global={k: v for k, v in it.computed_global.items() if k != "melee_gem_lv"},
-            augments=[],
         )
         if it.slot == "Weapon2"
-        else (
-            dataclasses.replace(
-                it,
-                computed_global={
-                    **it.computed_global,
-                    "dex": it.computed_global.get("dex", 0.0) + 80.0,
-                    "int": it.computed_global.get("int", 0.0) + 30.0,
-                },
-            )
-            if it.slot == "Ring1"
-            else it
-        )
+        else it
         for it in its_base
     ]
     mh_plain = next(it for it in its_1h_plain if it.slot == "Weapon2")
@@ -1078,26 +1060,13 @@ def test_r2_mixed_dw_local_no_phys_and_per_hand_leech(saved_maa_results: dict) -
     gb_alloc = _make_tree_with_giants_blood({**p_late, "weapon_set_1_nodes": [], "weapon_set_2_nodes": []})
     jwls, disc = B._deserialize_stage_jewels(p_late)
     bp_base = next(b for b in eng.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
-    base_no_ll_pad = [
-        dataclasses.replace(
-            it,
-            computed_global={
-                **it.computed_global,
-                "dex": it.computed_global.get("dex", 0.0) + 80.0,
-                "int": it.computed_global.get("int", 0.0) + 30.0,
-            },
-        )
-        if it.slot == "Ring1"
-        else it
-        for it in base_no_ll
-    ]
     r_mix = eng.simulate_v3_build_tier(
         dataclasses.replace(bp_base, asc_nodes=list(p_late["asc_nodes"]), giants_blood=True, weapon_mode="crit_dw_2h"),
         "late",
         fixed_alloc_nodes=gb_alloc,
         ws2_nodes_override=[],
         ws1_nodes_override=[],
-        items_override=[*base_no_ll_pad, oro_ll, gs_oh_noll],
+        items_override=[*base_no_ll, oro_ll, gs_oh_noll],
         jewel_loadout=jwls,
         disconnected_nodes=disc,
         impale_max_states=16,
@@ -1183,11 +1152,8 @@ def test_r2_exporter_parity_spirit_knight_flasks_defensive_style(saved_maa_resul
     assert "Dread Banner" in xml_txt
     assert B.RAW_NODES["39383"]["id"] in {p["id"] for p in doc_k["passives"]}
 
-    # 3. Standalone Early mana export includes Lavianga's Spirits in PoB XML (strip passive BM 51749 if present)
+    # 3. Standalone Early mana export includes Lavianga's Spirits in PoB XML
     p_early = json.loads(json.dumps(saved_maa_results["early"]))
-    p_early["alloc_nodes"] = [n for n in p_early["alloc_nodes"] if n != "51749"]
-    p_early["weapon_set_1_nodes"] = [n for n in p_early.get("weapon_set_1_nodes", []) if n != "51749"]
-    p_early["weapon_set_2_nodes"] = [n for n in p_early.get("weapon_set_2_nodes", []) if n != "51749"]
     gs_e = {**(p_early.get("gear_spec") or {}), "sustain_mode": "mana", "use_laviangas": True}
     if gs_e.get("helm_mode") == "blood_price":
         gs_e["helm_mode"] = "rare_crit"
@@ -1251,26 +1217,13 @@ def test_r2_redblade_banner_double_power_and_datamine_file(saved_maa_results: di
     asc_ruin = [n for n in asc_no_ruin if str(n) != "49122"] + ["32805"]
 
     def _run(its, asc_n, gb):
-        its_pad = [
-            dataclasses.replace(
-                it,
-                computed_global={
-                    **it.computed_global,
-                    "dex": it.computed_global.get("dex", 0.0) + 80.0,
-                    "int": it.computed_global.get("int", 0.0) + 30.0,
-                },
-            )
-            if it.slot == "Ring1"
-            else it
-            for it in its
-        ]
         return eng.simulate_v3_build_tier(
             dataclasses.replace(bp_base, asc_nodes=asc_n, giants_blood=gb, weapon_mode="crit_2h"),
             "late",
             fixed_alloc_nodes=gb_alloc,
             ws2_nodes_override=[],
             ws1_nodes_override=[],
-            items_override=its_pad,
+            items_override=its,
             jewel_loadout=jwls,
             disconnected_nodes=disc,
             impale_max_states=16,

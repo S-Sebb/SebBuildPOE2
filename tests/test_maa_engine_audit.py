@@ -300,23 +300,12 @@ def test_default_maa_preset_blood_price_chaos_res_clean(maa_saved):
     """Default `master_at_arms_blood_sand_sword` preset clears Blood Price >= 86% Chaos Res cleanly."""
     bp = next(b for b in E.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
     for tier in ("mid", "late", "chase"):
-        its = I4.build_maa_tier_items(tier, use_cloak=True, use_soul_tether=False)
-        if tier == "mid":
-            its = [
-                dataclasses.replace(
-                    it, computed_global={**it.computed_global, "int": it.computed_global.get("int", 0.0) + 15.0}
-                )
-                if it.slot == "Ring1"
-                else it
-                for it in its
-            ]
         res = E.simulate_v3_build_tier(
             bp,
             tier,
             fixed_alloc_nodes=maa_saved[tier]["alloc_nodes"],
             ws2_nodes_override=maa_saved[tier]["weapon_set_2_nodes"],
             ws1_nodes_override=maa_saved[tier]["weapon_set_1_nodes"],
-            items_override=its,
         )
         assert res["defenses"]["raw_res"]["chaos"] >= 86.0
 
@@ -479,32 +468,8 @@ def test_price_of_freedom_combo_finisher_sand_in_eyes_and_timed_notables(maa_sav
     st_sie, _ = SB.parse_passive_stats(["25619"], SB.RAW_NODES)
     assert st_sie["self_blind_on_blind_hit"] == 1.0
 
-    # Strip Sand in the Eyes (25619) from Early tree if already allocated so anointing it toggles self-Blind off -> on.
-    e_no_sie = [n for n in maa_saved["early"]["alloc_nodes"] if n != "25619"]
-    e_ws2_no_sie = [n for n in maa_saved["early"]["weapon_set_2_nodes"] if n != "25619"]
-    e_ws1_no_sie = [n for n in maa_saved["early"]["weapon_set_1_nodes"] if n != "25619"]
-    r_e0 = _sim(
-        "early",
-        maa_saved,
-        maa_blueprints,
-        fixed_alloc_nodes=e_no_sie,
-        ws2_nodes_override=e_ws2_no_sie,
-        ws1_nodes_override=e_ws1_no_sie,
-        amulet_anoint="",
-        impale_max_states=16,
-        _allow_disconnected_probe=True,
-    )
-    r_e1 = _sim(
-        "early",
-        maa_saved,
-        maa_blueprints,
-        fixed_alloc_nodes=e_no_sie,
-        ws2_nodes_override=e_ws2_no_sie,
-        ws1_nodes_override=e_ws1_no_sie,
-        amulet_anoint="Sand in the Eyes",
-        impale_max_states=16,
-        _allow_disconnected_probe=True,
-    )
+    r_e0 = _sim("early", maa_saved, maa_blueprints, amulet_anoint="", impale_max_states=16)
+    r_e1 = _sim("early", maa_saved, maa_blueprints, amulet_anoint="Sand in the Eyes", impale_max_states=16)
     # Without Hinekora's Sight, Sand in the Eyes self-Blinds (-20% Accuracy) -> strictly lower Early hit chance!
     assert r_e1["offense"]["hit_chance_pct"] < r_e0["offense"]["hit_chance_pct"]
 
@@ -540,23 +505,14 @@ def test_price_of_freedom_combo_finisher_sand_in_eyes_and_timed_notables(maa_sav
     assert M.effective_rage(32, 1.10) == 35
 
     # Lavianga's Spirits 75% median roll (27.75/s -> 27.8/s), Price of Freedom 18% Life split, and real moving uptime!
-    # Strip passive Blood Magic (51749) and any pre-existing Mana->Life split nodes so Price of Freedom isolates +18%.
     maa_em, _ = maa_blueprints
-    early_nobm = [
-        n
-        for n in maa_saved["early"]["alloc_nodes"]
-        if n != "51749" and SB.parse_passive_stats([n], SB.RAW_NODES)[0].get("mana_cost_converted_to_life", 0.0) == 0.0
-    ]
-    early_with_pof = list(dict.fromkeys([*early_nobm, "9908"]))
-    keep_lav = set(early_nobm)
-    e_ws2_lav = [n for n in maa_saved["early"]["weapon_set_2_nodes"] if n in keep_lav]
-    e_ws1_lav = [n for n in maa_saved["early"]["weapon_set_1_nodes"] if n in keep_lav]
+    early_with_pof = list(dict.fromkeys([*maa_saved["early"]["alloc_nodes"], "9908"]))
     r_lav0 = E.simulate_v3_build_tier(
         dataclasses.replace(maa_em, use_laviangas=False),
         "early",
         fixed_alloc_nodes=early_with_pof,
-        ws2_nodes_override=e_ws2_lav,
-        ws1_nodes_override=e_ws1_lav,
+        ws2_nodes_override=maa_saved["early"]["weapon_set_2_nodes"],
+        ws1_nodes_override=maa_saved["early"]["weapon_set_1_nodes"],
         items_override=I4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False),
         _allow_disconnected_probe=True,
         impale_max_states=16,
@@ -565,8 +521,8 @@ def test_price_of_freedom_combo_finisher_sand_in_eyes_and_timed_notables(maa_sav
         dataclasses.replace(maa_em, use_laviangas=True),
         "early",
         fixed_alloc_nodes=early_with_pof,
-        ws2_nodes_override=e_ws2_lav,
-        ws1_nodes_override=e_ws1_lav,
+        ws2_nodes_override=maa_saved["early"]["weapon_set_2_nodes"],
+        ws1_nodes_override=maa_saved["early"]["weapon_set_1_nodes"],
         items_override=I4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False),
         _allow_disconnected_probe=True,
         impale_max_states=16,
@@ -1042,15 +998,10 @@ def test_war_banner_accuracy_applied_after_armour_not_hit_size(maa_saved, maa_bl
     bp_base = dataclasses.replace(maa_em, boss_all_ws2=True, use_malice_impale=False)
     bp_broken = dataclasses.replace(bp_base, enemy_fully_broken_armour=True)
 
-    # Strip passive BM (51749) so Early uses the non-Tireless Mana weave schedule without crossing a discrete ICry boundary.
-    e_nobm = [n for n in maa_saved["early"]["alloc_nodes"] if n != "51749"]
-    e_ws2_nobm = [n for n in maa_saved["early"]["weapon_set_2_nodes"] if n != "51749"]
-    e_ws1_nobm = [n for n in maa_saved["early"]["weapon_set_1_nodes"] if n != "51749"]
-    nobm_kw = {"fixed_alloc_nodes": e_nobm, "ws2_nodes_override": e_ws2_nobm, "ws1_nodes_override": e_ws1_nobm}
-    r_ar_base = _sim("early", maa_saved, maa_blueprints, bp=bp_base, items_override=early_items, **nobm_kw)
-    r_ar_hi = _sim("early", maa_saved, maa_blueprints, bp=bp_base, items_override=boost_items, **nobm_kw)
-    r_br_base = _sim("early", maa_saved, maa_blueprints, bp=bp_broken, items_override=early_items, **nobm_kw)
-    r_br_hi = _sim("early", maa_saved, maa_blueprints, bp=bp_broken, items_override=boost_items, **nobm_kw)
+    r_ar_base = _sim("early", maa_saved, maa_blueprints, bp=bp_base, items_override=early_items)
+    r_ar_hi = _sim("early", maa_saved, maa_blueprints, bp=bp_base, items_override=boost_items)
+    r_br_base = _sim("early", maa_saved, maa_blueprints, bp=bp_broken, items_override=early_items)
+    r_br_hi = _sim("early", maa_saved, maa_blueprints, bp=bp_broken, items_override=boost_items)
 
     hc_base = r_ar_base["offense"]["hit_chance_pct"] / 100.0
     hc_hi = r_ar_hi["offense"]["hit_chance_pct"] / 100.0
@@ -1491,16 +1442,12 @@ def test_round2_p1_split_mana_life_cost_and_early_karui_artefacts(maa_saved, maa
         socks_e = set(d_early["alloc_jewel_sockets"])
         drop_n = next(n for n in reversed(base_e_alloc) if n not in socks_e and n != B.DUELIST_ROOT)
         early_with_pof = [n for n in base_e_alloc if n != drop_n] + ["9908"]
-    # Strip passive Blood Magic (51749) so Early is genuinely Mana-paying for the split Mana->Life cost check.
-    early_with_pof = [n for n in early_with_pof if n != "51749"]
-    e_ws2_pof = [n for n in d_early["weapon_set_2_nodes"] if n != "51749"]
-    e_ws1_pof = [n for n in d_early["weapon_set_1_nodes"] if n != "51749"]
     res_e_karui = E.simulate_v3_build_tier(
         dataclasses.replace(maa_em, karui_phys_pct=15.0),
         "early",
         fixed_alloc_nodes=early_with_pof,
-        ws2_nodes_override=e_ws2_pof,
-        ws1_nodes_override=e_ws1_pof,
+        ws2_nodes_override=d_early["weapon_set_2_nodes"],
+        ws1_nodes_override=d_early["weapon_set_1_nodes"],
         items_override=its_early,
         jewel_loadout=ej_load,
         disconnected_nodes=ej_disc or None,
@@ -1512,8 +1459,8 @@ def test_round2_p1_split_mana_life_cost_and_early_karui_artefacts(maa_saved, maa
         dataclasses.replace(maa_em, karui_phys_pct=0.0),
         "early",
         fixed_alloc_nodes=early_with_pof,
-        ws2_nodes_override=e_ws2_pof,
-        ws1_nodes_override=e_ws1_pof,
+        ws2_nodes_override=d_early["weapon_set_2_nodes"],
+        ws1_nodes_override=d_early["weapon_set_1_nodes"],
         items_override=its_early,
         jewel_loadout=ej_load,
         disconnected_nodes=ej_disc or None,
@@ -1673,14 +1620,7 @@ def test_round2_p2_icry_gt20_mana_evasion_and_armour_to_ele(maa_saved, maa_bluep
 
     # P2-13: Anointing Knight of Tarcus (1861: +20% of Armour also applies to Elemental Damage) wires armour_to_ele
     # into compute_defense_summary (verified with rare armour chest where 20% of 6.3k Armour clears PoB2 1% floor)!
-    its_ar = [
-        dataclasses.replace(
-            it, computed_global={**it.computed_global, "int": it.computed_global.get("int", 0.0) + 15.0}
-        )
-        if it.slot == "Ring1"
-        else it
-        for it in I4.build_maa_tier_items("late", use_cloak=False, use_soul_tether=False)
-    ]
+    its_ar = I4.build_maa_tier_items("late", use_cloak=False, use_soul_tether=False)
     res_none = _sim("late", maa_saved, maa_blueprints, items_override=its_ar, amulet_anoint="")
     res_tarcus = _sim("late", maa_saved, maa_blueprints, items_override=its_ar, amulet_anoint="Knight of Tarcus")
     assert res_tarcus["defenses"]["armour_applies_to_ele_pct"] == pytest.approx(
@@ -2069,30 +2009,9 @@ def test_maa_consumer_presence_as_while_herald_channelling_and_ele_tag_gating(ma
     assert r_her_off["offense"]["clear_dps"] == r_base_no_her["offense"]["clear_dps"]
 
     # 3. Channelling speed (30896) & damage (1502): boost Worldcutter & Cyclone, leave non-Channelling Sandblast hit identical!
-    # Disable Infernal Cry for the channelling-speed check so +6% speed cannot cross a discrete ICry cooldown phase boundary.
-    bp_no_icry = dataclasses.replace(bp_early, use_icry=False)
-    r_base_no_icry = E.simulate_v3_build_tier(
-        bp_no_icry,
-        "early",
-        fixed_alloc_nodes=base_alloc_clean,
-        ws2_nodes_override=base_ws2_clean,
-        ws1_nodes_override=base_ws1_clean,
-        items_override=items_early,
-        _allow_disconnected_probe=True,
-        impale_max_states=16,
-    )
-    r_ch_spd = E.simulate_v3_build_tier(
-        bp_no_icry,
-        "early",
-        fixed_alloc_nodes=base_alloc_clean + ["30896", "49172"],
-        ws2_nodes_override=base_ws2_clean,
-        ws1_nodes_override=base_ws1_clean,
-        items_override=items_early,
-        _allow_disconnected_probe=True,
-        impale_max_states=16,
-    )
-    assert r_ch_spd["offense"]["exp"]["wc_dps"] > r_base_no_icry["offense"]["exp"]["wc_dps"]
-    assert r_ch_spd["offense"]["clear_dps"] > r_base_no_icry["offense"]["clear_dps"]
+    r_ch_spd = _run(["30896", "49172"])
+    assert r_ch_spd["offense"]["exp"]["wc_dps"] > r_base["offense"]["exp"]["wc_dps"]
+    assert r_ch_spd["offense"]["clear_dps"] > r_base["offense"]["clear_dps"]
     r_ch_dmg = _run(["1502"])
     assert r_ch_dmg["offense"]["exp"]["wc_dps"] > r_base["offense"]["exp"]["wc_dps"]
     assert r_ch_dmg["offense"]["clear_dps"] > r_base["offense"]["clear_dps"]

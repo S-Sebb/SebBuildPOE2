@@ -44,18 +44,11 @@ def _sim_tier(
     tier: str,
     *,
     extra_nodes: list[str] | None = None,
-    drop_nodes: set[str] | None = None,
     extra_ws1_nodes: list[str] | None = None,
     bp_overrides: dict | None = None,
     items_override=None,
 ) -> dict:
-    is_baseline = (
-        (not extra_nodes)
-        and (not drop_nodes)
-        and (not extra_ws1_nodes)
-        and (not bp_overrides)
-        and (items_override is None)
-    )
+    is_baseline = (not extra_nodes) and (not extra_ws1_nodes) and (not bp_overrides) and (items_override is None)
     if is_baseline and tier in _BASELINE_CACHE:
         return _BASELINE_CACHE[tier]
     v4_all = json.loads(P.MAA_RESULTS_JSON.read_text())
@@ -64,13 +57,11 @@ def _sim_tier(
     bp = maa_v7 if tier in ("late", "chase") else maa_em
     if bp_overrides:
         bp = dataclasses.replace(bp, **bp_overrides)
-    drop = set(drop_nodes or ())
-    alloc = [n for n in raw["alloc_nodes"] if n not in drop]
+    alloc = list(raw["alloc_nodes"])
     for nid in extra_nodes or []:
         if nid not in alloc:
             alloc.append(nid)
-    ws1 = [n for n in raw["weapon_set_1_nodes"] if n not in drop]
-    ws2 = [n for n in raw["weapon_set_2_nodes"] if n not in drop]
+    ws1 = list(raw["weapon_set_1_nodes"])
     for nid in extra_ws1_nodes or []:
         if nid not in ws1:
             ws1.append(nid)
@@ -84,10 +75,10 @@ def _sim_tier(
         tier,
         fixed_alloc_nodes=alloc,
         travel_allocs_override=None,
-        ws2_nodes_override=ws2,
+        ws2_nodes_override=raw["weapon_set_2_nodes"],
         ws1_nodes_override=ws1,
         items_override=its,
-        _allow_disconnected_probe=bool(extra_nodes or drop or extra_ws1_nodes),
+        _allow_disconnected_probe=bool(extra_nodes or extra_ws1_nodes),
     )
     if is_baseline:
         _BASELINE_CACHE[tier] = res
@@ -210,9 +201,9 @@ def test_hale_heart_scales_blood_magic_life_regen_and_leech_by_1_15x_not_mana():
     assert math.isclose(sd1["peak_instance_leech_s"], sd0["peak_instance_leech_s"] * 1.15, abs_tol=0.25)
     assert math.isclose(hale_late["offense"]["recovery_s"], base_late["offense"]["recovery_s"] * 1.15, abs_tol=0.35)
 
-    # Non-Blood-Magic (Early Mana tier; strip passive BM 51749 if present): Hale Heart scales Life recovery by 1.15x, NEVER Mana!
-    base_early = _sim_tier("early", drop_nodes={"51749"})
-    hale_early = _sim_tier("early", drop_nodes={"51749"}, extra_nodes=[HALE_HEART_NID])
+    # Non-Blood-Magic (Early Mana tier): Hale Heart scales Life recovery by 1.15x, NEVER Mana Regen or Mana Leech!
+    base_early = _sim_tier("early")
+    hale_early = _sim_tier("early", extra_nodes=[HALE_HEART_NID])
     sd_e0 = base_early["offense"]["sustain_detail"]
     sd_e1 = hale_early["offense"]["sustain_detail"]
     assert sd_e1["base_m_regen_s"] == sd_e0["base_m_regen_s"]

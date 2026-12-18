@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import dataclasses
 import json
 import random
 import re
@@ -31,24 +30,11 @@ def _base_late(saved: dict) -> dict:
     return copy.deepcopy(saved["late"])
 
 
-def _replay(tier: str, payload: dict, *, extra_attrs: dict[str, float] | None = None, **overrides):
+def _replay(tier: str, payload: dict, **overrides):
     row = copy.deepcopy(payload)
     row.update(overrides)
     anoint = str(row.get("anoint_name") or "")
     items = B._rebuild_tier_items_from_raw(tier, row, anoint_name=anoint)
-    if extra_attrs:
-        items = [
-            dataclasses.replace(
-                it,
-                computed_global={
-                    **it.computed_global,
-                    **{k: it.computed_global.get(k, 0.0) + v for k, v in extra_attrs.items()},
-                },
-            )
-            if it.slot == "Ring1"
-            else it
-            for it in items
-        ]
     jwls, disc = B._deserialize_stage_jewels(row)
     bp0 = next(b for b in eng.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
     bp = B._build_endgame_blueprint_from_raw(
@@ -211,25 +197,15 @@ def test_dynamic_flashy_score_and_new_skills_mechanics(saved_maa_results: dict) 
     assert bp_default.flashy_effects == []
 
     p_late = _base_late(saved_maa_results)
-    attr_pad = {"dex": 40.0, "int": 40.0}
-    r_plain, _, _, _, _ = _replay(
-        "late", p_late, spirit_preset="berserk_vit2", heralds=[], travel_allocs=None, extra_attrs=attr_pad
-    )
+    r_plain, _, _, _, _ = _replay("late", p_late, spirit_preset="berserk_vit2", heralds=[], travel_allocs=None)
     r_hot, _, _, _, _ = _replay(
-        "late",
-        p_late,
-        spirit_preset="hot_berserk_vit2",
-        heralds=["Herald of Thunder"],
-        travel_allocs=None,
-        extra_attrs=attr_pad,
+        "late", p_late, spirit_preset="hot_berserk_vit2", heralds=["Herald of Thunder"], travel_allocs=None
     )
     assert r_hot["flashy_score"] > r_plain["flashy_score"]
     assert r_plain["flashy_score"] != 9.2
 
     # Blink Lv8+ (60 Spirit, requires Int >= 48) activates cleanly when Spirit and Int suffice
-    r_blink, _, _, _, _ = _replay(
-        "late", p_late, spirit_preset="blink_berserk", heralds=[], travel_allocs=None, extra_attrs=attr_pad
-    )
+    r_blink, _, _, _, _ = _replay("late", p_late, spirit_preset="blink_berserk", heralds=[], travel_allocs=None)
     assert "Blink" in r_blink["active_spirit_gems"]
     assert r_blink["optional_skills"]["Blink"]["spirit"] == 60
     assert r_blink["optional_skills"]["Blink"]["both_weapon_sets_required"] is True
@@ -246,12 +222,7 @@ def test_dynamic_flashy_score_and_new_skills_mechanics(saved_maa_results: dict) 
         }
     )
     r_opt, _, _, _, _ = _replay(
-        "late",
-        row_opt,
-        spirit_preset="hot_berserk_vit2",
-        heralds=["Herald of Thunder"],
-        travel_allocs=None,
-        extra_attrs=attr_pad,
+        "late", row_opt, spirit_preset="hot_berserk_vit2", heralds=["Herald of Thunder"], travel_allocs=None
     )
     os_map = r_opt["optional_skills"]
     # Worldcutter with Combo Finisher II is Conditional -> cannot be Echoed (`Keywords.txt:7827`)
@@ -268,12 +239,7 @@ def test_dynamic_flashy_score_and_new_skills_mechanics(saved_maa_results: dict) 
     wc_sups = [s for s in (row_nocf.get("searched_supports", {}).get("Worldcutter") or ()) if "Combo Finisher" not in s]
     row_nocf.setdefault("searched_supports", {})["Worldcutter"] = [*wc_sups, "Heft"] if wc_sups else ["Heft"]
     r_nocf, _, _, _, _ = _replay(
-        "late",
-        row_nocf,
-        spirit_preset="hot_berserk_vit2",
-        heralds=["Herald of Thunder"],
-        travel_allocs=None,
-        extra_attrs=attr_pad,
+        "late", row_nocf, spirit_preset="hot_berserk_vit2", heralds=["Herald of Thunder"], travel_allocs=None
     )
     assert r_nocf["optional_skills"]["Echoing Strikes"]["can_echo_worldcutter"] is True
     assert r_nocf["optional_skills"]["Echoing Strikes"]["single_target_overlap_dps"] == 0.0

@@ -4259,10 +4259,15 @@ def _build_stage_guide_zh(
         )
 
     sp_zh_names = {
+        "Blink": "閃現",
         "Herald of Blood": "鮮血之捷",
-        "War Banner": "戰爭之旗",
-        "Berserk": "狂戰",
+        "Herald of Thunder": "閃電之捷",
+        "Herald of Ice": "冰霜之捷",
         "Herald of Ash": "灰燼之捷",
+        "War Banner": "戰爭之旗",
+        "Defiance Banner": "反抗之旗",
+        "Dread Banner": "恐懼之旗",
+        "Berserk": "狂戰",
     }
     sp_sup_zh = {
         "Vitality II": "活力 II",
@@ -4271,10 +4276,10 @@ def _build_stage_guide_zh(
         "Precision I": "精準 I",
     }
     sp_parts: list[str] = []
-    for sp_en in ("Herald of Blood", "War Banner", "Berserk", "Herald of Ash"):
+    for sp_en, sp_zh in sp_zh_names.items():
         if sp_en in exported:
             extra_s = [sp_sup_zh[x] for x in sup_by_sk.get(sp_en, ()) if x in sp_sup_zh]
-            sp_parts.append(f"{sp_zh_names[sp_en]}（{'＋'.join(extra_s)}）" if extra_s else sp_zh_names[sp_en])
+            sp_parts.append(f"{sp_zh}（{'＋'.join(extra_s)}）" if extra_s else sp_zh)
     sp_info = (end_r or {}).get("spirit") or {}
     sp_used = sp_info.get("used")
     sp_tot = sp_info.get("total")
@@ -6250,6 +6255,7 @@ def main() -> None:
             with os.fdopen(_fd_j, "w", encoding="utf-8") as _fh_j:
                 json.dump(_disk_d, _fh_j, indent=2, ensure_ascii=False)
                 _fh_j.write("\n")
+            os.chmod(_tmp_j, 0o644)
             os.replace(_tmp_j, _res_path)
         except Exception:
             if os.path.exists(_tmp_j):

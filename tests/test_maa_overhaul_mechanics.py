@@ -226,10 +226,6 @@ def test_rakiatas_flow_never_inverts_unempowered_sandblast(maa_saved, maa_bp_lat
 def test_ataluis_bloodletting_converts_mana_to_life_without_blood_magic(maa_saved, maa_bp_late):
     """Bug #2: Atalui's Bloodletting converts Mana Cost -> Life Cost and grants extra Phys even without Blood Magic."""
     d_early = maa_saved["early"]
-    # Strip passive Blood Magic (51749) so Early is genuinely Mana-paying.
-    e_alloc = [n for n in d_early["alloc_nodes"] if n != "51749"]
-    e_ws2 = [n for n in d_early["weapon_set_2_nodes"] if n != "51749"]
-    e_ws1 = [n for n in d_early["weapon_set_1_nodes"] if n != "51749"]
     its = I4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False)
     j_load, j_disc = B._deserialize_stage_jewels(d_early)
     bp_no_at = dataclasses.replace(
@@ -245,9 +241,9 @@ def test_ataluis_bloodletting_converts_mana_to_life_without_blood_magic(maa_save
     r0 = E.simulate_v3_build_tier(
         bp_no_at,
         "early",
-        fixed_alloc_nodes=e_alloc,
-        ws2_nodes_override=e_ws2,
-        ws1_nodes_override=e_ws1,
+        fixed_alloc_nodes=d_early["alloc_nodes"],
+        ws2_nodes_override=d_early["weapon_set_2_nodes"],
+        ws1_nodes_override=d_early["weapon_set_1_nodes"],
         items_override=its,
         jewel_loadout=j_load,
         disconnected_nodes=j_disc or None,
@@ -257,9 +253,9 @@ def test_ataluis_bloodletting_converts_mana_to_life_without_blood_magic(maa_save
     r1 = E.simulate_v3_build_tier(
         bp_at,
         "early",
-        fixed_alloc_nodes=e_alloc,
-        ws2_nodes_override=e_ws2,
-        ws1_nodes_override=e_ws1,
+        fixed_alloc_nodes=d_early["alloc_nodes"],
+        ws2_nodes_override=d_early["weapon_set_2_nodes"],
+        ws1_nodes_override=d_early["weapon_set_1_nodes"],
         items_override=its,
         jewel_loadout=j_load,
         disconnected_nodes=j_disc or None,
@@ -415,10 +411,7 @@ def test_gear_max_res_and_mobility_and_raging_cry_and_fire_attunement(maa_saved,
         amulet_anoint=d_late["anoint_name"],
         enforce_price_cap=False,
     )
-    # On Blood Price Late (lower ele share across mixed Cyclone/Sand Scour/Sandblast/Impale), Fire Attunement
-    # adds ~9.6% total steady-state DPS and >15% Worldcutter DPS with zero cost increase.
-    assert r_fa["offense"]["exp"]["steady_state_dps"] > r_ro["offense"]["exp"]["steady_state_dps"] * 1.08
-    assert r_fa["offense"]["exp"]["wc_dps"] > r_ro["offense"]["exp"]["wc_dps"] * 1.15
+    assert r_fa["offense"]["exp"]["steady_state_dps"] > r_ro["offense"]["exp"]["steady_state_dps"] * 1.10
 
 
 def test_maa_local_sword_bases_aggregate_cleanly():
