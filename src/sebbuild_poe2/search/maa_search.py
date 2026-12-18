@@ -573,7 +573,7 @@ def _fresh_row(
     # Match sustain_mode to Blood Magic (51749) allocation so non-BM late/chase trees stay sustainable
     gs = dict(tpl.get("gear_spec") or {})
     if rng is not None and rng.random() < 0.35:
-        gs["helm_mode"] = rng.choice(("blood_price", "rare_crit"))
+        gs["helm_mode"] = rng.choice(("blood_price", "rare_crit", "rare_crit_lightning"))
         gs["body_mode"] = rng.choice(("cloak_of_flame", "rare_armour"))
         gs["amulet_mode"] = (
             rng.choice(("hinekora", "rare_melee_spirit", "rare_melee_crit", "beacon_of_azis"))
@@ -581,19 +581,48 @@ def _fresh_row(
             else rng.choice(("rare_melee_spirit", "rare_melee_crit", "hinekora"))
         )
         gs["belt_mode"] = (
-            rng.choice(("rare_heavy", "ryslatha", "soul_tether", "mageblood_speed_res", "mageblood_crit_res"))
+            rng.choice(
+                (
+                    "rare_heavy",
+                    "ryslatha",
+                    "soul_tether",
+                    "mageblood_speed_res",
+                    "mageblood_crit_res",
+                    "mageblood_crit_jade_res",
+                )
+            )
             if tier == "chase"
             else rng.choice(("rare_heavy", "rare_heavy_armour_str", "ryslatha", "soul_tether"))
         )
+        if tier in ("mid", "late", "chase"):
+            gs["ring2_mode"] = rng.choice(("rare", "bereks_grip"))
+            gs["boots_mode"] = rng.choice(("armour", "evasion_deflect"))
         gs["sword_base"] = rng.choice(
             ("Greatsword", "Flamberge", "Holy Longsword", "Balanced Longsword", "Hungering Longsword", "Khanda")
         )
         gs["weapon_runes"] = rng.choice(("iron_iron", "fenumus_iron", "saqawal_iron", "jiquani_iron"))
         gs["sustain_mode"] = rng.choice(("blood_magic", "mana"))
+        _has_gb_node = maa_opt.v4.GIANTS_BLOOD_NODE in shared
+        if tier in ("late", "chase") and _has_gb_node and rng.random() < 0.50:
+            gs["giants_blood"] = True
+            gs["offhand_mode"] = rng.choice(("same_2h", "rare_2h", "redblade_banner"))
+        else:
+            gs["giants_blood"] = False
+            gs["offhand_mode"] = "none"
     if "51749" in (shared | w2):
         gs["sustain_mode"] = "passive_bm"
     elif gs.get("sustain_mode") == "passive_bm":
         gs["sustain_mode"] = "blood_magic"
+    if maa_opt.v4.GIANTS_BLOOD_NODE not in shared:
+        gs["giants_blood"] = False
+        if gs.get("offhand_mode") not in (None, "", "none"):
+            gs["offhand_mode"] = "none"
+    _eff_gb = bool(gs.get("giants_blood", False))
+    _eff_om = str(gs.get("offhand_mode") or "none").strip().lower()
+    tpl["giants_blood"] = _eff_gb
+    tpl["weapon_mode"] = (
+        "crit_dw_2h" if (_eff_gb and _eff_om in ("same_2h", "rare_2h", "agnar", "sable_edge", "oro")) else "crit_2h"
+    )
     tpl["gear_spec"] = gs
     return tpl
 
@@ -830,6 +859,9 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
         elif gs_preserved.get("sustain_mode") == "passive_bm":
             gs_preserved["sustain_mode"] = "blood_magic"
         row["gear_spec"] = gs_preserved
+        row["giants_blood"] = bool(gs_preserved.get("giants_blood", False))
+        if gs_preserved.get("weapon_mode"):
+            row["weapon_mode"] = gs_preserved["weapon_mode"]
 
     with EvalCache(Path(cache_path) if cache_path else None) as cache:
         row, cur_s = _eval_and_repair(
@@ -915,15 +947,41 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                 if stalls >= 2:
                     break
 
-        # Step 2: Ascendancy & defense style presets
+        # Step 2: Ascendancy & defense style presets (never drop Knight presets when `is_slow=True`)
         all_asc_keys = list(maa_opt._MAA_ASC_PRESETS.keys())
-        asc_list = all_asc_keys[:6] if is_slow else all_asc_keys
+        asc_list = all_asc_keys
         for ak in asc_list:
             if ak == row.get("asc_preset"):
                 continue
             pr = maa_opt._MAA_ASC_PRESETS[ak]
+            tot_b, max_ws = _asc_budget(tier, ak)
+            tr_alloc = list(row["alloc_nodes"])
+            tr_ws1 = list(row.get("weapon_set_1_nodes") or ())
+            tr_ws2 = list(row.get("weapon_set_2_nodes") or ())
+            if len(tr_ws1) > max_ws or len(tr_ws2) > max_ws:
+                tr_ws1 = []
+                tr_ws2 = []
+            if len(tr_alloc) > tot_b:
+                _keep_ak = {
+                    str(n)
+                    for n in tr_alloc
+                    if ctx["tg"].eff_nodes.get(str(n), {}).get("isJewelSocket")
+                    or ctx["tg"].eff_nodes.get(str(n), {}).get("isKeystone")
+                } | {str(n) for n in tr_ws2}
+                try:
+                    tr_alloc = maa_opt.prune_tree_monotonically(
+                        tr_alloc, tot_b, str(maa_b.DUELIST_ROOT), ctx["tg"], _keep_ak
+                    )
+                except (AssertionError, ValueError):
+                    continue
+            _tr_alloc_set = set(tr_alloc)
+            tr_tmap = {k: v for k, v in (row.get("travel_allocs") or {}).items() if k in _tr_alloc_set}
             tr = dict(
                 row,
+                alloc_nodes=tr_alloc,
+                travel_allocs=tr_tmap,
+                weapon_set_1_nodes=tr_ws1,
+                weapon_set_2_nodes=tr_ws2,
                 asc_nodes=list(pr["nodes"]),
                 asc_preset=ak,
                 asc_id=str(pr.get("asc_id", "Duelist1")),
@@ -931,6 +989,7 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                 defensive_style=pr.get("defensive_style", row.get("defensive_style")),
                 knight_standard=str(pr.get("knight_standard", "none")),
                 knight_crusade_mode=str(pr.get("knight_crusade_mode", "boss_dmg")),
+                squire_skills=list(pr.get("squire_skills") or ()),
                 search_evidence={},
             )
             tr, sr = _eval_and_repair(

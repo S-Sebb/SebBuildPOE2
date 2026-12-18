@@ -103,7 +103,7 @@ def _combined_transition_cost(
     travel_flips = {
         n for n in (prev_alloc & next_alloc) if prev_tmap.get(n) and next_tmap.get(n) and prev_tmap[n] != next_tmap[n]
     }
-    asc_removed = (prev_asc - {"62386"}) - (next_asc - {"62386"})
+    asc_removed = (prev_asc - {"62386", "39383"}) - (next_asc - {"62386", "39383"})
     ws_re = {
         n
         for n in (prev_all & next_all)
