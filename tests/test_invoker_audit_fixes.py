@@ -112,6 +112,7 @@ def test_100c_whispers_empowers_triggered_elemental_expression():
         asc_overrides=rec.get("asc_overrides"),
         ee_support_profile=rec.get("ee_support_profile"),
         weapon_base=kw["weapon_base"],
+        oh_weapon_base=kw.get("oh_weapon_base"),
         weapon_style=kw["weapon_style"],
         gear_suffix_profile=kw["gear_suffix_profile"],
         rune_profile=kw["rune_profile"],

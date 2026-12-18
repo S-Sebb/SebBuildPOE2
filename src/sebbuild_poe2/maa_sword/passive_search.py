@@ -1996,7 +1996,7 @@ def refine_anoints(pack: dict, *, workers: int = 4) -> None:
         for tier in TIERS:
             row = pack[tier]
             cap = optimizer.MAA_ANOINT_BUDGET_DIV[tier]
-            if cap == 0:
+            if tier == "early" or cap == 0:
                 continue
             taken = set(row["alloc_nodes"]) | set(row["weapon_set_1_nodes"]) | set(row.get("disconnected_nodes", ()))
             excluded = _excluded_notable_names(row)

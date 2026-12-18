@@ -468,10 +468,12 @@ def _budget_audit(tier: str, rec: dict, *, tmap: Mapping[str, str] | None = None
         if res is None:
             return False, 999.0, 0.0
         audit = inv_b.audit_stage_budget_from_record(tier, rec, travel_map=tm, res_stage=res)
+        prov_raw = audit.get("provisional_whole_build_ceiling_div")
+        tgt_raw = audit.get("target_whole_build_div")
         return (
             bool(audit.get("passes_whole_build_budget_gate", False)),
-            float(audit.get("provisional_whole_build_ceiling_div", 999.0)),
-            float(audit.get("target_whole_build_div", 0.0)),
+            float(prov_raw) if prov_raw is not None else 999.0,
+            float(tgt_raw) if tgt_raw is not None else 0.0,
         )
     except _EVAL_ERRS:
         return False, 999.0, 0.0
@@ -1940,7 +1942,7 @@ def _screen_camp_worker(job: tuple) -> tuple | None:
     try:
         reqs, gattrs = inv_b.compute_campaign_stage_reqs_and_gear(meta)
         tmap = inv_b._plan_campaign_travel(nodes_int, reqs, gattrs)
-    except _EVAL_ERRS:
+    except (*_EVAL_ERRS, AssertionError):
         return None
     tot = 0.0
     n_ok = 0
@@ -2024,7 +2026,7 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
                         sm, cur_sc = tr, float(rr["score"])
                         cur_bon = tl
             pack["campaign_stage_meta"][sk] = sm
-    except _EVAL_ERRS as exc:
+    except (*_EVAL_ERRS, AssertionError) as exc:
         _LOG.debug("Campaign fast link sweep skipped: %s", exc)
 
     # Local Act 6 branch exchanges preserving Act 5 subset
@@ -2058,7 +2060,7 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
                 ni_try[6] = sorted(cs, key=int)
                 try:
                     tm_try = inv_b._plan_campaign_travel(ni_try, reqs, gattrs)
-                except _EVAL_ERRS as exc:
+                except (*_EVAL_ERRS, AssertionError) as exc:
                     _LOG.debug("Campaign travel skip: %s", exc)
                     continue
                 rr = inv_opt.replay_campaign_clear(
@@ -2080,7 +2082,7 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
             else:
                 break
         inv_ps.retime_campaign(pack, workers=1)
-    except _EVAL_ERRS as exc:
+    except (*_EVAL_ERRS, AssertionError) as exc:
         _LOG.debug("Campaign branch polish skipped: %s", exc)
 
     nodes_int = {k: list(pack["campaign_nodes"][str(k)]) for k in range(1, 7)}
@@ -2122,7 +2124,7 @@ def _polish_camp_worker(job: tuple) -> dict[str, Any]:
                 "herald": sm.get("herald_mode"),
             }
             tot_score += sc
-    except _EVAL_ERRS:
+    except (*_EVAL_ERRS, AssertionError):
         all_ok = False
 
     final_a6 = set(pack["campaign_nodes"]["6"])

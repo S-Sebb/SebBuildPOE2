@@ -8604,20 +8604,26 @@ def polish_stage_utility_and_herald_links(
 
 
 def _apply_blade_clear_candidate(rec: dict, tier: str, row: dict) -> dict:
-    if row["clear_skill_mode"] != "blade_of_night" or not row["bon_supports"]:
+    mode = str(row.get("clear_skill_mode") or "blade_of_night")
+    if mode not in ("blade_of_night", "shadow_assault"):
+        raise ValueError(f"{tier}: unsupported clear skill mode {mode!r}")
+    if mode == "blade_of_night" and not row.get("bon_supports"):
         raise ValueError(f"{tier}: expected supported Blade of Night for clear")
     trial = copy.deepcopy(rec)
     sa = list(row["sa_supports"])
     trial.update(
-        clear_skill_mode="blade_of_night",
-        bon_supports_override=list(row["bon_supports"]),
-        bon_supports=list(row["bon_supports"]),
-        bon_quality=int(row["bon_quality"]),
+        clear_skill_mode=mode,
         supports_list=sa,
         sa_supports_override=list(sa),
         supports=v7sim.canonical_sa_support_key(sa, tier=tier),
         gear_suffix_profile=row["adapted_suffix"],
     )
+    if mode == "blade_of_night":
+        trial.update(
+            bon_supports_override=list(row["bon_supports"]),
+            bon_supports=list(row["bon_supports"]),
+            bon_quality=int(row["bon_quality"]),
+        )
     return trial
 
 

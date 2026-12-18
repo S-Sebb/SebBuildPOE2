@@ -30,7 +30,10 @@ def saved_maa_results() -> dict:
 
 
 def _make_base_late_payload(saved_maa_results: dict) -> dict:
-    return json.loads(json.dumps(saved_maa_results["late"]))
+    p = json.loads(json.dumps(saved_maa_results["late"]))
+    if p.get("asc_id") != "Duelist2" and not str(p.get("asc_preset") or "").startswith("knight_"):
+        p.pop("squire_skills", None)
+    return p
 
 
 def _replay_quick(tier: str, payload: dict, **overrides):
