@@ -176,38 +176,21 @@ def path_within_allowed(
     target = str(dst)
     if target in src_set:
         return [target] if include_src else []
-    if isinstance(adj, SortedAdj) and isinstance(allowed, (set, frozenset)):
-        if target not in allowed:
-            return None
-        prev: dict[str, str | None] = {s: None for s in src_set}
-        dq: deque[str] = deque(sorted(src_set, key=_nid_key))
-        get_nb = adj.get
-        while dq:
-            u = dq.popleft()
-            for nb in get_nb(u, ()):
-                if nb in allowed and nb not in prev:
-                    prev[nb] = u
-                    if nb == target:
-                        path: list[str] = []
-                        cur: str | None = nb
-                        while cur is not None and (include_src or cur not in src_set):
-                            path.append(cur)
-                            if cur in src_set:
-                                break
-                            cur = prev[cur]
-                        path.reverse()
-                        return path
-                    dq.append(nb)
-        return None
-    allowed_set = {str(n) for n in allowed} | src_set
+    is_sorted = isinstance(adj, SortedAdj)
+    if is_sorted and isinstance(allowed, (set, frozenset)) and all(type(n) is str for n in allowed):
+        allowed_set: set[str] | frozenset[str] = allowed
+    else:
+        allowed_set = {str(n) for n in allowed}
     if target not in allowed_set:
         return None
 
     prev: dict[str, str | None] = {s: None for s in src_set}
-    dq: deque[str] = deque(_sort_nids(src_set))
+    dq: deque[str] = deque(sorted(src_set, key=_nid_key))
+    get_nb = adj.get if is_sorted else None
     while dq:
         u = dq.popleft()
-        for nb in _neighbors(adj, u):
+        nbs = get_nb(u, ()) if get_nb is not None else _neighbors(adj, u)
+        for nb in nbs:
             if nb in allowed_set and nb not in prev:
                 prev[nb] = u
                 if nb == target:

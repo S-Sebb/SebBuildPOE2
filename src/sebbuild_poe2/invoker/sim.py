@@ -4164,21 +4164,9 @@ def step_ee_cooldown_prob(
     """
     if cd_events:
         cutoff = now_t + 1e-9
-        if cd_events[-1][0] <= cutoff:
-            cd_events.clear()
-        elif cd_events[0][0] <= cutoff:
-            # Keep exact filtering even if events are ever non-monotonic; fast-path monotonic prefix.
-            i = 1
-            n = len(cd_events)
-            while i < n and cd_events[i][0] <= cutoff:
-                i += 1
-            if i == n:
-                cd_events.clear()
-            else:
-                del cd_events[:i]
-    p_busy = 0.0
-    for _, pm in cd_events:
-        p_busy += pm
+        # Filter the full list so unsorted/non-monotonic expiry times are handled identically to monotonic ones.
+        cd_events[:] = [(exp_t, pm) for exp_t, pm in cd_events if exp_t > cutoff]
+    p_busy = sum(pm for _, pm in cd_events)
     p_ready = max(0.0, 1.0 - p_busy)
     p_trig = p_ready * max(0.0, min(1.0, float(p_swing_crit)))
     if p_trig > 0.0:

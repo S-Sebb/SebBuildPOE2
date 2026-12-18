@@ -7028,6 +7028,9 @@ def simulate_v3_build_tier(
             rec_imp_cache = (imp_cache_key is not None) and (not use_imp_cache)
 
             imp_mag_pct = jwl_extra.get("impale_magnitude_pct", 0.0)
+            # Reusing one queue pool across passes keeps all hit/damage outputs invariant to warm-up;
+            # cached incremental queue weights can vary by <=1 ULP if an identical queue is interned first
+            # along a different arithmetic path (tested in tests/test_impale_stream_accel.py).
             shared_imp_pool = _wc_stream_cache.get("_shared_imp_pool") if _wc_stream_cache is not None else None
             if use_imp_cache:
                 imp_f, cached_phys_f, cached_leech_f, imp_dmg_f = imp_cached  # type: ignore[misc]

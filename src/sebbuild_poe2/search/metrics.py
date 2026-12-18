@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
+import os
+import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+
+_LOG = logging.getLogger(__name__)
 
 from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.invoker import builder as inv_b
@@ -183,9 +188,19 @@ def save_checkpoint(
     payload.setdefault("code_version", code_version_hash())
     if run_config_digest is not None:
         payload["run_config_digest"] = run_config_digest
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(payload, indent=2))
-    tmp.replace(path)
+    serialized = json.dumps(payload, indent=2)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(serialized)
+            fh.flush()
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 def load_checkpoint(
@@ -198,7 +213,14 @@ def load_checkpoint(
 
     if not path.is_file():
         return None
-    ck = json.loads(path.read_text())
+    try:
+        ck = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        _LOG.warning("Ignoring malformed/unreadable checkpoint %s: %s", path, exc)
+        return None
+    if not isinstance(ck, dict):
+        _LOG.warning("Ignoring non-object checkpoint %s (got %s)", path, type(ck).__name__)
+        return None
     if check_version and ck.get("code_version") != code_version_hash():
         return None
     if expected_run_config_digest is not None and ck.get("run_config_digest") != expected_run_config_digest:

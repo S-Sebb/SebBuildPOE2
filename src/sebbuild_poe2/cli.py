@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -153,8 +154,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "optimize":
-        import os
-
         if args.target in ("invoker", "all"):
             from sebbuild_poe2.invoker import optimizer as inv_opt
 

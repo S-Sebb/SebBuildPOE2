@@ -1431,8 +1431,10 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                         travel_map_score = round(float(tm_s["score"]), 4)
                         full_s = tm_s
                         rec = dict(rec, travel_map=dict(tm_fin))
-            except (*_EVAL_ERRS, AssertionError) as exc:
+            except _EVAL_ERRS as exc:
                 _LOG.debug("Finalist travel map planning skipped: %s", exc)
+            except AssertionError as exc:
+                _LOG.warning("Finalist travel map planning skipped due to assertion: %s", exc)
 
         if travel_map_planned and full_s is not None:
             budget_ok, total_div, cap_div = _budget_audit(tier, rec, tmap=tm_fin)

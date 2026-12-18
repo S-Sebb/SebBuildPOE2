@@ -275,7 +275,7 @@ inline void stable_sort_desc_second(
         std::swap(src, dst);
     }
     if (src != a.data()) {
-        std::memcpy(a.data(), src, n * sizeof(std::pair<uint64_t, double>));
+        std::copy_n(src, n, a.data());
     }
 }
 
@@ -296,7 +296,7 @@ struct ChunkedPairArena {
         }
         uint32_t cidx = static_cast<uint32_t>(chunks.size() - 1);
         uint32_t off = static_cast<uint32_t>(cur_used);
-        std::memcpy(chunks[cidx].get() + off, p, len * sizeof(std::pair<double, double>));
+        std::copy_n(p, len, chunks[cidx].get() + off);
         cur_used += len;
         return {cidx, off};
     }

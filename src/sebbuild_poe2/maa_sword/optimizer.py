@@ -27,7 +27,7 @@ from sebbuild_poe2.core import roll_policy as RP
 from sebbuild_poe2.core import tree_audit as TA
 from sebbuild_poe2.core import tree_opt_helpers as TOH
 from sebbuild_poe2.core import tree_parser as TP
-from sebbuild_poe2.core.parallel import default_max_workers, make_process_pool
+from sebbuild_poe2.core.parallel import available_cpu_count, default_max_workers, make_process_pool
 from sebbuild_poe2.core.versions import get_build_manifest
 from sebbuild_poe2.maa_sword import engine as v4
 from sebbuild_poe2.maa_sword import items_v4 as v4s
@@ -1486,6 +1486,7 @@ def search_maa_supports(
                         jewel_loadout,
                         disconnected_nodes,
                         amulet_anoint,
+                        False,  # enforce_price_cap: match scalar _eval_cfg
                     )
                     for i, (_, cfg) in enumerate(to_run)
                 ]
@@ -3568,7 +3569,12 @@ def _seed_sim_worker(args: tuple) -> tuple[str, str, tuple[int, int, float], lis
 
 def _eval_sim_worker(args: tuple) -> tuple[int, tuple[int, int, float], dict | None]:
     """Top-level picklable worker for parallel `ProcessPoolExecutor` candidate evaluation."""
-    idx, bp, tier, alloc_nodes, ws2_nodes, ws1_nodes, items, jewels, disc_nodes, amulet_anoint = args
+    if len(args) == 11:
+        idx, bp, tier, alloc_nodes, ws2_nodes, ws1_nodes, items, jewels, disc_nodes, amulet_anoint, enforce_cap = args
+        cap_flag = bool(enforce_cap)
+    else:
+        idx, bp, tier, alloc_nodes, ws2_nodes, ws1_nodes, items, jewels, disc_nodes, amulet_anoint = args
+        cap_flag = bool(jewels)
     try:
         r = v4.simulate_v3_build_tier(
             bp,
@@ -3580,7 +3586,7 @@ def _eval_sim_worker(args: tuple) -> tuple[int, tuple[int, int, float], dict | N
             jewel_loadout=jewels,
             disconnected_nodes=disc_nodes,
             amulet_anoint=amulet_anoint,
-            enforce_price_cap=bool(jewels),
+            enforce_price_cap=cap_flag,
         )
         return idx, _eval_rank_key(r, tier), r
     except (ValueError, AssertionError):
@@ -11585,6 +11591,89 @@ def _refresh_after_passive_search(tier: str, row: dict) -> dict:
     return row
 
 
+def _resolve_maa_lane_workers(max_workers: int, cpu_cnt: int, parallel_lanes: bool) -> tuple[bool, int]:
+    """Return ``(use_3lanes, lane_workers)`` without ever exceeding the requested total ``max_workers``."""
+    total = max(1, int(max_workers))
+    use_3lanes = bool(parallel_lanes and cpu_cnt >= 24 and total >= 3)
+    lane_workers = (total // 3) if use_3lanes else total
+    return use_3lanes, lane_workers
+
+
+_FINAL_TIER_REQUIRED_TYPES: tuple[tuple[str, type], ...] = (
+    ("alloc_nodes", list),
+    ("weapon_set_1_nodes", list),
+    ("weapon_set_2_nodes", list),
+    ("asc_nodes", list),
+    ("anoint_name", str),
+    ("gear_spec", dict),
+    ("offense", dict),
+    ("defenses", dict),
+    ("clearing", dict),
+    ("spirit", dict),
+    ("search_evidence", dict),
+)
+
+
+def _load_and_validate_final_tiers_dir(final_tiers_dir: Path) -> dict[str, dict]:
+    """Load and structurally validate all 4 finalized MAA tier JSONs before starting replay/campaign work."""
+    if not final_tiers_dir.exists():
+        raise FileNotFoundError(f"MAA_FINAL_TIERS_DIR does not exist: {final_tiers_dir}")
+    if not final_tiers_dir.is_dir():
+        raise NotADirectoryError(f"MAA_FINAL_TIERS_DIR is not a directory: {final_tiers_dir}")
+    loaded: dict[str, dict] = {}
+    for tier_name in ("early", "mid", "late", "chase"):
+        fp = final_tiers_dir / f"{tier_name}.json"
+        if not fp.is_file():
+            raise FileNotFoundError(f"MAA_FINAL_TIERS_DIR missing {fp}")
+        try:
+            rec = json.loads(fp.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise ValueError(f"MAA_FINAL_TIERS_DIR invalid JSON in {fp}: {exc}") from exc
+        if not isinstance(rec, dict):
+            raise TypeError(f"MAA_FINAL_TIERS_DIR {fp} must contain a JSON object, got {type(rec).__name__}")
+        for key, expected_type in _FINAL_TIER_REQUIRED_TYPES:
+            if key not in rec or not isinstance(rec[key], expected_type):
+                raise ValueError(
+                    f"MAA_FINAL_TIERS_DIR {fp} missing/invalid required field {key!r} (expected {expected_type.__name__})"
+                )
+        if not rec["alloc_nodes"]:
+            raise ValueError(f"MAA_FINAL_TIERS_DIR {fp} has empty 'alloc_nodes'")
+        offense = rec["offense"]
+        for prof in ("std", "exp"):
+            if prof not in offense or not isinstance(offense.get(prof), dict):
+                raise ValueError(f"MAA_FINAL_TIERS_DIR {fp} missing/invalid offense[{prof!r}] dict")
+        if rec.get("tier") is not None and str(rec["tier"]).strip().lower() != tier_name:
+            raise ValueError(f"MAA_FINAL_TIERS_DIR {fp} has mismatched tier {rec['tier']!r} (expected {tier_name!r})")
+        loaded[tier_name] = rec
+    return loaded
+
+
+def _maa_campaign_checkpoint_digest(
+    early_res: Mapping[str, object],
+    *,
+    joint_karui: str,
+    prior_camp_acts: object,
+    baseline_sha256: str | None = None,
+) -> str:
+    """Compute a code-versioned digest covering every input read by ``optimize_campaign_acts_1_to_6``."""
+    from sebbuild_poe2.search.cache import canonical_signature
+
+    canon_early = {k: v for k, v in early_res.items() if k != "cache_fingerprint"}
+    for nkey in ("alloc_nodes", "weapon_set_1_nodes", "weapon_set_2_nodes", "asc_nodes", "disconnected_nodes"):
+        vals = canon_early.get(nkey)
+        if isinstance(vals, (list, tuple, set, frozenset)):
+            canon_early[nkey] = sorted((str(n) for n in vals), key=PR._nid_key)
+    return canonical_signature(
+        {
+            "b": "maa_camp",
+            "early": canon_early,
+            "karui": str(joint_karui),
+            "prior_camp_acts": prior_camp_acts,
+            "baseline_sha256": baseline_sha256,
+        }
+    )
+
+
 def main() -> None:
     """Full from-scratch production optimizer for ALL 10 MAA 2H Sword stages (`sebbuild optimize maa`).
 
@@ -11603,7 +11692,7 @@ def main() -> None:
 
     t0 = time.time()
     build_ver = get_build_manifest("maa_sword_zh_tw").version
-    cpu_cnt = max(1, os.cpu_count() or 1)
+    cpu_cnt = available_cpu_count()
     workers_env = os.environ.get("MAA_WORKERS", "").strip()
     max_workers = default_max_workers(int(workers_env) if workers_env else None)
     only_tiers_raw = os.environ.get("MAA_ONLY_TIERS", "").strip().lower()
@@ -11611,6 +11700,13 @@ def main() -> None:
     cache_dir_raw = os.environ.get("MAA_TIER_CACHE_DIR", "").strip()
     cache_dir = Path(cache_dir_raw) if cache_dir_raw else None
     parallel_lanes = os.environ.get("MAA_PARALLEL_LANES", "1").strip().lower() not in ("0", "false", "no")
+    final_tiers_dir_raw = os.environ.get("MAA_FINAL_TIERS_DIR", "").strip()
+    final_tiers_dir = Path(final_tiers_dir_raw) if final_tiers_dir_raw else None
+    loaded_final = (
+        _load_and_validate_final_tiers_dir(final_tiers_dir)
+        if (not only_tiers and final_tiers_dir is not None)
+        else None
+    )
 
     tg = v4.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(_MAA_ASC_FULL_12), roots=["50986"])
 
@@ -11725,17 +11821,8 @@ def main() -> None:
         _tmp_cache_ctx = tempfile.TemporaryDirectory(prefix="sebbuild_maa_opt_")
         lane_cache = Path(_tmp_cache_ctx.name)
 
-    final_tiers_dir_raw = os.environ.get("MAA_FINAL_TIERS_DIR", "").strip()
-    final_tiers_dir = Path(final_tiers_dir_raw) if final_tiers_dir_raw else None
-    if final_tiers_dir is not None and final_tiers_dir.is_dir():
-        # Fail-fast: load and validate all 4 finalized tier JSONs before starting replay/campaign work.
-        loaded_final: dict[str, dict] = {}
-        for _tf_chk in ("early", "mid", "late", "chase"):
-            _fp_chk = final_tiers_dir / f"{_tf_chk}.json"
-            if not _fp_chk.is_file():
-                raise FileNotFoundError(f"MAA_FINAL_TIERS_DIR missing {_fp_chk}")
-            loaded_final[_tf_chk] = json.loads(_fp_chk.read_text(encoding="utf-8"))
-        # Assemble directly from already-verified finalized endgame winners without redoing endgame search!
+    if loaded_final is not None:
+        # Assemble directly from already-validated finalized endgame winners without redoing endgame search!
         res_early = loaded_final["early"]
         res_mid = loaded_final["mid"]
         res_late = loaded_final["late"]
@@ -11815,10 +11902,9 @@ def main() -> None:
             )
             return
     else:
-        use_3lanes = parallel_lanes and cpu_cnt >= 24
+        use_3lanes, lane_workers = _resolve_maa_lane_workers(max_workers, cpu_cnt, parallel_lanes)
         if use_3lanes:
             # Honor total worker budget across 3 independent subprocess lanes (zero shared state!).
-            lane_workers = max(1, max_workers // 3)
             lanes = [("early,mid", ["early", "mid"]), ("late", ["late"]), ("chase", ["chase"])]
             procs: list[tuple[str, subprocess.Popen]] = []
             for lane_spec, lane_ts in lanes:
@@ -11868,7 +11954,6 @@ def main() -> None:
             assert res_late is not None, "Missing verified Late tier cache after parallel lane!"
             res_chase = load_verified_tier_cache(lane_cache, "chase", incumbent_baseline=incumbent_bench.get("chase"))
             assert res_chase is not None, "Missing verified Chase tier cache after parallel lane!"
-            max_workers = lane_workers * 3
         else:
             with make_process_pool(max_workers) as pool:
                 res_early = load_verified_tier_cache(
@@ -11939,14 +12024,19 @@ def main() -> None:
 
     # 2. Individual Acts 1-6 Optimization (Reverse-traced Early->Act 6->Act 1 competing vs Forward & Prior!)
     prior_camp_acts = None
+    _base_raw_sha: str | None = None
     _base_p = os.environ.get("MAA_BASELINE_JSON", "").strip()
-    if _base_p and Path(_base_p).exists():
+    if _base_p and Path(_base_p).is_file():
         try:
-            _base_obj = json.loads(Path(_base_p).read_text(encoding="utf-8"))
-            prior_camp_acts = (_base_obj.get("campaign_stages") or {}).get("acts")
-        except (OSError, ValueError):
+            _base_bytes = Path(_base_p).read_bytes()
+            _base_raw_sha = hashlib.sha256(_base_bytes).hexdigest()
+            _base_obj = json.loads(_base_bytes.decode("utf-8"))
+            prior_camp_acts = (
+                (_base_obj.get("campaign_stages") or {}).get("acts") if isinstance(_base_obj, dict) else None
+            )
+        except (OSError, UnicodeDecodeError, ValueError):
             prior_camp_acts = None
-    from sebbuild_poe2.search.cache import canonical_signature as _camp_sig
+            _base_raw_sha = None
     from sebbuild_poe2.search.metrics import load_checkpoint as _load_ckpt
     from sebbuild_poe2.search.metrics import save_checkpoint as _save_ckpt
 
@@ -11960,14 +12050,12 @@ def main() -> None:
         else res_early
     )
     _camp_digest = (
-        _camp_sig(
-            {
-                "b": "maa_camp",
-                "early_nodes": sorted(res_early["alloc_nodes"], key=int),
-                "karui": joint_karui,
-                "has_prior": prior_camp_acts is not None,
-            }
-        )[:20]
+        _maa_campaign_checkpoint_digest(
+            _early_for_camp,
+            joint_karui=joint_karui,
+            prior_camp_acts=prior_camp_acts,
+            baseline_sha256=_base_raw_sha,
+        )
         if _camp_ckpt_path is not None
         else None
     )
