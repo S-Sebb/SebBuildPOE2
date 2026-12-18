@@ -11,7 +11,8 @@ import functools
 import heapq
 import json
 import math
-from collections.abc import Iterable, Sequence
+from collections import deque
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from sebbuild_poe2.core import gem_meta as GM
@@ -90,7 +91,69 @@ _GLORY_RAGE_KINDS: frozenset[str] = frozenset(
     {"cyc_hit", "ss_hit", "wc_strike", "wc_sand_emp", "wc_sand_un", "ss_disk", "bb_hit", "bb_expl"}
 )
 _WEIGHTED_GLORY_KINDS: frozenset[str] = frozenset({"wc_sand_emp", "wc_sand_un", "ss_disk", "bb_hit", "bb_expl"})
+# All player boss-hit event kinds (used for causal rolling Crashing Wave 8s crit & 4s hit-recently trackers)
+_BOSS_PLAYER_HIT_KINDS: frozenset[str] = frozenset(
+    {
+        "wc_strike",
+        "wc_sand_emp",
+        "wc_sand_un",
+        "cyc_hit",
+        "cyc_wave",
+        "ss_hit",
+        "ss_disk",
+        "bb_hit",
+        "bb_expl",
+        "sb_hit",
+        "bc_hit",
+    }
+)
+# Stance- or overlap-weighted boss-hit events whose `ev_v` stores the hit-execution probability in [0, 1]
+_WEIGHTED_BOSS_HIT_KINDS: frozenset[str] = frozenset(
+    {"bb_hit", "bb_expl", "cyc_wave", "ss_disk", "wc_sand_emp", "wc_sand_un"}
+)
 _MATH_FLOOR = math.floor
+
+# Fast-eval survivability floors (Life, Static Phys Max Hit), synced with `optimizer.MAA_SURVIVABILITY_FLOORS`
+MAA_FAST_EVAL_SURVIVABILITY_FLOORS: dict[str, tuple[float, float]] = {
+    "early": (2850.0, 5100.0),
+    "mid": (2900.0, 5250.0),
+    "late": (3050.0, 5500.0),
+    "chase": (3050.0, 5500.0),
+}
+MAA_FAST_EVAL_PMH_SURPLUS_CAP: float = 0.005
+MAA_PASSIVE_OPT_MAX_CANDIDATES: int = 180
+
+
+def compute_wc_moving_boss_coverage_proxy(radius_mult: float) -> float:
+    """Smooth, bounded [0.85, 1.0] Worldcutter moving-boss AoE coverage factor.
+
+    Maps radius multiplier `r = sqrt((1 + inc_aoe/100) * (0.50 if ConcArea else 1.0))` to a realistic
+    single-target hit-connection factor without a hard cliff at `r = 1.0` and without penalizing
+    Concentrated Area worse than its own +30% more Area Damage multiplier (e.g. `r=0.707 -> 0.9088`,
+    `r=1.0 -> 0.9643`, `r=1.187 -> 0.9820`). Applied strictly to Worldcutter's actual boss DPS share
+    inside `_maa_loadout_objective` (`docs/BUILD_PRINCIPLES.md:17-19`).
+    """
+    r = max(0.0, float(radius_mult))
+    return round(max(0.85, min(1.0, 0.85 + 0.15 * math.tanh(2.0 * max(0.0, r - 0.5)))), 4)
+
+
+def fast_eval_pmh_term(pmh: float, tier: str) -> float:
+    """Physical max-hit contribution in `fast_eval`, capped above the tier floor to match `_maa_loadout_objective`."""
+    _, f_pmh = MAA_FAST_EVAL_SURVIVABILITY_FLOORS.get(str(tier).strip().lower(), (3050.0, 5500.0))
+    pmh_eff = max(1.0, float(pmh))
+    if pmh_eff <= f_pmh or f_pmh <= 0.0:
+        return 0.25 * math.log(pmh_eff)
+    return 0.25 * math.log(f_pmh) + MAA_FAST_EVAL_PMH_SURPLUS_CAP * min(1.0, math.log(pmh_eff / f_pmh) / 0.15)
+
+
+def compute_falcon_as_pct(tot_dex: int, st_ref: Mapping[str, float]) -> float:
+    """Falcon Technique (31172): 1% increased Attack Speed per 20 Dexterity, capped at 12%."""
+    if st_ref.get("falcon_technique", 0.0) <= 0.0:
+        return 0.0
+    rate = float(st_ref.get("falcon_as_rate", 1.0))
+    step = max(1, round(float(st_ref.get("falcon_as_step", 20.0))))
+    cap = float(st_ref.get("falcon_as_cap", 12.0))
+    return min(cap, rate * float(max(0, int(tot_dex)) // step))
 
 
 def exact_phys_max_hit_v4(pool: float, armour: float, phys_as_fire_pct: float, fire_res_pct: float) -> float:
@@ -1388,7 +1451,14 @@ def score_maa_notable_utility(
         st["inc_crit_dmg"] * 0.48
         + st["flat_crit_dmg"] * 0.90
         + st["inc_crit"] * 0.25
-        + (st["inc_as"] + st["inc_skill_speed"] + st["frenzy_speed_8s"] * 0.85) * 2.5
+        + (
+            st["inc_as"]
+            + st["inc_skill_speed"]
+            + st["frenzy_speed_8s"] * 0.85
+            + compute_falcon_as_pct(200, st)
+            + (0.0 if has_blood_magic else st.get("as_not_low_mana", 0.0) * 0.65)
+        )
+        * 2.5
         + st["inc_channel_skill_speed"] * 2.0
         + st["boss_only_as"] * 2.2
         + (
@@ -1400,6 +1470,8 @@ def score_maa_notable_utility(
             + (st["inc_phys_while_herald_of_blood"] if has_herald_of_blood else 0.0)
             + st["inc_generic_dmg"]
             + (st["inc_dmg_while_herald"] if has_active_herald else 0.0)
+            + st.get("inc_dmg_crit_8s", 0.0) * 0.70
+            + st.get("inc_hit_vs_ailment", 0.0) * 0.70
             + st["inc_area_dmg"]
             + st["frenzy_dmg_8s"] * 0.70
             + st["dmg_per_recent_warcry"] * 0.90
@@ -1430,6 +1502,15 @@ def score_maa_notable_utility(
         + st["inc_life_leeched"] * (0.45 if has_blood_magic else 0.15)
         + st["life_regen_pct"] * (8.0 if has_blood_magic else 1.5)
         + (st["cost_efficiency"] + st["attack_cost_efficiency"] * 0.85) * (1.0 if has_blood_magic else 0.4)
+        + (
+            0.0
+            if has_blood_magic
+            else (
+                st.get("attack_cost_eff_used_mflask_8s", 0.0) * 0.25
+                + st.get("mreg_used_mflask_8s", 0.0) * 0.20
+                + st.get("flask_mana_rec_inc", 0.0) * 0.10
+            )
+        )
         + st["inc_armour"] * 0.10
         + st["warcry_cdr"] * 0.55
         + st["inc_cdr"] * 0.55
@@ -1976,6 +2057,7 @@ def simulate_v3_build_tier(
     hourglass_post_expiry_cd: bool = False,
     include_stress_replay: bool = False,
     impale_max_states: int = 160,
+    _disable_chakra_as: bool = False,
 ) -> dict:
     tier_norm = tier.lower()
     if bp.wc_supports is not None and "Hourglass" in bp.wc_supports and "Combo Finisher II" in bp.wc_supports:
@@ -2089,6 +2171,8 @@ def simulate_v3_build_tier(
     # Blood_Price.txt:77 and 1.0 history, tree-1.0.0.json:36087-36095.
     gear_blood_magic = gg.get("blood_magic", 0.0) > 0.0
     mon_lv82 = M.monster_stats(82)
+    rt_node_ids = frozenset(nid for nid, nd in eff_nodes.items() if nd.get("name") == "Resolute Technique")
+    f_life_fast, f_pmh_fast = MAA_FAST_EVAL_SURVIVABILITY_FLOORS.get(tier_norm, (3050.0, 5500.0))
 
     def fast_eval(allocated: set[str]) -> float:
         st = dict(ANOINT_ST)
@@ -2150,6 +2234,18 @@ def simulate_v3_build_tier(
             pmh = mlife / max(0.05, f_shift * (1.0 - fr_est) + (1.0 - f_shift) * (1.0 - ar_dr_est))
         fast_has_herald = any(h.startswith("Herald of ") for h in bp.heralds)
         fast_has_hob = "Herald of Blood" in bp.heralds
+        fast_bm = gear_blood_magic or ("51749" in allocated)
+        rt_f = bool(rt_node_ids & allocated)
+        p_crit_f = (
+            0.0
+            if rt_f
+            else min(
+                1.0,
+                (agg["weapon_crit"] / 100.0)
+                * (1.0 + (st.get("inc_crit", 0.0) + gg.get("inc_crit", 0.0) + asc_small["inc_crit"]) / 100.0),
+            )
+        )
+        cw_u_f = (1.0 if is_inev else (1.0 - (1.0 - p_crit_f) ** 12.0)) if (not rt_f and p_crit_f > 0.0) else 0.0
         inc_com = (
             st.get("inc_attack", 0.0)
             + st.get("inc_melee", 0.0)
@@ -2157,6 +2253,8 @@ def simulate_v3_build_tier(
             + (0.0 if is_dw else st.get("inc_2h", 0.0))
             + st.get("inc_generic_dmg", 0.0)
             + (st.get("inc_dmg_while_herald", 0.0) if fast_has_herald else 0.0)
+            + st.get("inc_dmg_crit_8s", 0.0) * cw_u_f
+            + st.get("inc_hit_vs_ailment", 0.0) * 0.50
             + st.get("inc_channel_dmg", 0.0) * 0.78
             + st.get("inc_area_dmg", 0.0)
             + st.get("boss_only_dmg", 0.0)
@@ -2180,6 +2278,8 @@ def simulate_v3_build_tier(
             1.0
             + (
                 st.get("inc_as", 0.0)
+                + compute_falcon_as_pct(int(tot_d), st)
+                + (0.0 if fast_bm else st.get("as_not_low_mana", 0.0))
                 + st.get("boss_only_as", 0.0)
                 + st.get("inc_skill_speed", 0.0)
                 + st.get("inc_channel_skill_speed", 0.0) * 0.80
@@ -2188,11 +2288,6 @@ def simulate_v3_build_tier(
                 + asc_small["inc_skill_speed"]
             )
             / 100.0,
-        )
-        p_crit_f = min(
-            1.0,
-            (agg["weapon_crit"] / 100.0)
-            * (1.0 + (st.get("inc_crit", 0.0) + gg.get("inc_crit", 0.0) + asc_small["inc_crit"]) / 100.0),
         )
         cdb_flat_f = 1.0 + (gg.get("crit_mult_flat", 0.0) + st.get("flat_crit_dmg", 0.0)) / 100.0
         cdb_f = cdb_flat_f * (
@@ -2205,15 +2300,17 @@ def simulate_v3_build_tier(
             )
             / 100.0
         )
-        crit_m_f = M.effective_crit_expectation(p_crit_f, 1.0, cdb_f, inevitable=is_inev).damage_multiplier
+        crit_m_f = M.effective_crit_expectation(
+            p_crit_f, 1.0, cdb_f, inevitable=(is_inev and not rt_f)
+        ).damage_multiplier
         dps_proxy = max(1.0, base_p_hit * inc_p * spd_m * crit_m_f)
-        if mlife < 3200.0:
-            pen += 1.5 * (1.0 - mlife / 3200.0)
-        if pmh < 4200.0:
-            pen += 1.0 * (1.0 - pmh / 4200.0)
+        if mlife < f_life_fast:
+            pen += 1.5 * (1.0 - mlife / f_life_fast)
+        if pmh < f_pmh_fast:
+            pen += 1.0 * (1.0 - pmh / f_pmh_fast)
         return (
             math.log(dps_proxy)
-            + 0.25 * math.log(max(1.0, pmh))
+            + fast_eval_pmh_term(pmh, tier_norm)
             + 0.0055 * min(120.0, st.get("inc_aoe", 0.0))
             + 0.0030 * st.get("inc_ms", 0.0)
             - pen
@@ -2229,7 +2326,7 @@ def simulate_v3_build_tier(
             mandatory_targets=mandatory_t,
             min_jewel_sockets=need_js,
             max_target_dist=34,
-            max_candidates=75,
+            max_candidates=MAA_PASSIVE_OPT_MAX_CANDIDATES,
             seed=300 + (0 if tier_norm == "late" else 1),
         )
         n_sec, n_ils = int(tree_opt_rounds[0]), int(tree_opt_rounds[1])
@@ -2738,6 +2835,12 @@ def simulate_v3_build_tier(
     life_regen_to_es = gg.get("life_regen_to_es", 0.0) > 0.0
     static_es_for_hits = 0.0 if (es_degen_pct > 0.0 and not life_regen_to_es) else max_es
 
+    # Mind Over Matter (100%) + Chakra of Thought (29306, 8% Damage taken from Mana before Life); 0% under Blood Magic
+    mom_pct_eff = (
+        0.0
+        if has_blood_magic
+        else (100.0 if "Mind Over Matter" in active_keystones else min(100.0, float(tst.get("mom_pct", 0.0))))
+    )
     def_sum = SC.compute_defense_summary(
         level=char_lv,
         life=max_life,
@@ -2756,7 +2859,7 @@ def simulate_v3_build_tier(
         deflection_pct_of_evasion=tst["ev_to_deflect"] + gg.get("ev_to_deflection_pct", 0.0),
         phys_taken_as_fire_pct=gg.get("phys_taken_as_fire", 0.0),
         chaos_inoculation=("Chaos Inoculation" in active_keystones),
-        mind_over_matter_pct=(100.0 if ("Mind Over Matter" in active_keystones and not has_blood_magic) else 0.0),
+        mind_over_matter_pct=mom_pct_eff,
         available_mana=raw_max_mana,
         lucky_deflect=("Glancing Blows" in active_keystones),
         campaign_choices=camp_choices if bp.karui_lesson in ("kaom", "rakiata") else None,
@@ -2800,7 +2903,7 @@ def simulate_v3_build_tier(
         deflection_pct_of_evasion=tst["ev_to_deflect"] + gg.get("ev_to_deflection_pct", 0.0),
         phys_taken_as_fire_pct=gg.get("phys_taken_as_fire", 0.0),
         chaos_inoculation=("Chaos Inoculation" in active_keystones),
-        mind_over_matter_pct=(100.0 if ("Mind Over Matter" in active_keystones and not has_blood_magic) else 0.0),
+        mind_over_matter_pct=mom_pct_eff,
         available_mana=raw_max_mana,
         lucky_deflect=("Glancing Blows" in active_keystones),
         campaign_choices=camp_choices if bp.karui_lesson in ("kaom", "rakiata") else None,
@@ -3146,12 +3249,34 @@ def simulate_v3_build_tier(
     crit_wb_ratio_ws1 = crit_exp_ws1_wb.damage_multiplier / max(1.0, crit_mult_ws1)
 
     # Attack speed base (note: frenzy_speed_8s is applied dynamically inside event stream ONLY while Frenzy spent in last 8s!)
+    # User in-game verification: Lavianga's Spirits counts as constantly using a Mana Flask in PoE2 1.0
+    # (overrides the card text "cannot be used" for Distilled Power / Altered Brain Chemistry 8s conditions).
+    recent_mana_flask = (not has_blood_magic) and bool(bp.use_laviangas)
+    # Chakra of Thought (29306): +15% AS while not on Low Mana (>35% Max Mana). Blood Magic has 0 Mana -> 0%.
+    chakra_as_enabled = (not _disable_chakra_as) and (not has_blood_magic) and (raw_max_mana > 0.0)
+    chakra_as_ws2 = float(tst.get("as_not_low_mana", 0.0)) if chakra_as_enabled else 0.0
+    chakra_as_ws1 = float(tst_ws1.get("as_not_low_mana", 0.0)) if chakra_as_enabled else 0.0
+    # Falcon Technique (31172): 1% AS per 20 Dexterity, capped at 12%
+    falcon_as_ws2 = compute_falcon_as_pct(tot_dex, tst)
+    if tst_ws1.get("falcon_technique", 0.0) > 0.0 and ws1_nodes:
+        tr_dex_ws1 = 5.0 * sum(travel_allocs.get(n, ws1_travel_allocs.get(n)) == "dex" for n in ws1_travel_nodes)
+        pm_d_ws1 = max(
+            0.1,
+            (1.0 + (tst_ws1["pct_attr"] + tst_ws1.get("pct_dex", 0.0)) / 100.0)
+            * math.exp(tst_ws1.get("less_attr_log", 0.0)),
+        )
+        tot_dex_ws1 = math.floor((cb_d + tst_ws1["dex"] + gg.get("dex", 0.0) + tr_dex_ws1) * pm_d_ws1)
+        falcon_as_ws1 = compute_falcon_as_pct(tot_dex_ws1, tst_ws1)
+    else:
+        falcon_as_ws1 = compute_falcon_as_pct(tot_dex, tst_ws1)
     mota_spd = (
         15.0 if (tst["champ_theopolis"] > 0 and tst["champ_sarn"] > 0) else (10.0 if tst["champ_sarn"] > 0 else 0.0)
     )
     boss_presence_as = tst["boss_only_as"] + jwl_extra.get("boss_only_as", 0.0)
     tot_inc_as_clear = (
         tst["inc_as"]
+        + falcon_as_ws2
+        + chakra_as_ws2
         + tst["inc_skill_speed"]
         + mota_spd
         + gg.get("inc_as", 0.0)
@@ -3167,6 +3292,8 @@ def simulate_v3_build_tier(
     boss_presence_as_ws1 = tst_ws1["boss_only_as"] + jwl_extra.get("boss_only_as", 0.0)
     tot_inc_as_ws1_clear = (
         tst_ws1["inc_as"]
+        + falcon_as_ws1
+        + chakra_as_ws1
         + tst_ws1["inc_skill_speed"]
         + mota_spd_ws1
         + gg.get("inc_as", 0.0)
@@ -3296,6 +3423,28 @@ def simulate_v3_build_tier(
         (inc_common_ws1 - tst_ws1["boss_only_dmg"]) if use_ws1_clear else (inc_common - tst["boss_only_dmg"])
     )
 
+    # Killer Instinct (56453): +40% Attack Damage while on Full Life, +60% while on Low Life.
+    # Conservative uptime: 0% Full Life whenever continuous life spend/drain dips Life (Blood Magic, Berserk,
+    # item life degen, or Mana-to-Life cost conversion); 0% Low Life (never invent free Low Life uptime).
+    if "Chaos Inoculation" in active_keystones:
+        ki_full_u, ki_low_u = 1.0, 0.0
+    elif (
+        has_blood_magic
+        or use_berserk
+        or gg.get("life_degen_pct", 0.0) > 0.0
+        or tst.get("mana_cost_converted_to_life", 0.0) > 0.0
+    ):
+        ki_full_u, ki_low_u = 0.0, 0.0
+    else:
+        _es_prot = min(1.0, max(0.0, static_es_for_hits) / 3500.0)
+        _ev_prot = max(0.0, min(0.95, float(def_sum.evade_chance)))
+        _ch_pen = 0.004 * max(0.0, 75.0 - float(net_chaos))
+        _off_full = (0.65 * (1.0 - 0.55 * _ev_prot) + _ch_pen) * (1.0 - _es_prot) + (
+            0.15 + 0.10 * (1.0 - _ev_prot) + _ch_pen
+        ) * _es_prot
+        ki_full_u = round(max(0.20, min(0.85, 1.0 - _off_full)), 4)
+        ki_low_u = 0.0
+
     ex_cold_base = gg.get("extra_cold_all", 0.0) + tst.get("extra_cold_all", 0.0)
     ex_fire_base = gg.get("extra_fire_all", 0.0) + tst.get("extra_fire_all", 0.0)
     ex_light_base = gg.get("extra_light_all", 0.0) + tst.get("extra_light_all", 0.0)
@@ -3385,10 +3534,15 @@ def simulate_v3_build_tier(
             }
         }
         emp_add = (st_ref["inc_empowered"] + gg.get("inc_empowered_dmg", 0.0)) if is_empowered else 0.0
+        # Vile Wounds (30695) / Wasting (51213) `inc_hit_vs_ailment` gated strictly on causal `enemy_bleeding_frac`
+        # (0.0 on Hit 1 and fresh clear packs; conservative when only Shock is active without Bleed).
+        ki_add = ki_full_u * st_ref.get("inc_atk_full_life", 0.0) + ki_low_u * st_ref.get("inc_atk_low_life", 0.0)
         cond_add = (
             (
                 (st_ref["low_life_enemy_hit_dmg"] if enemy_low_life else 0.0)
-                + st_ref["bleeding_enemy_attack_dmg"] * max(0.0, min(1.0, enemy_bleeding_frac))
+                + (st_ref["bleeding_enemy_attack_dmg"] + st_ref.get("inc_hit_vs_ailment", 0.0))
+                * max(0.0, min(1.0, enemy_bleeding_frac))
+                + ki_add
             )
             if is_boss
             else clear_killed_dmg_add
@@ -3587,7 +3741,9 @@ def simulate_v3_build_tier(
     bleed_chance_frac_ws1 = min(1.0, max(0.0, bleed_chance_pct_ws1 / 100.0))
     base_bleed_dur = 1.0 if "Crimson Assault" in active_keystones else M.BLEED_DURATION_MONSTER_S
     bleed_dur_s = (
-        base_bleed_dur * (1.0 + tst["inc_bleed_dur"] / 100.0) / max(0.1, 1.0 + tst["bleed_faster_pct"] / 100.0)
+        base_bleed_dur
+        * (1.0 + (tst["inc_bleed_dur"] + tst.get("ailment_dur_inc", 0.0)) / 100.0)
+        / max(0.1, 1.0 + tst["bleed_faster_pct"] / 100.0)
     )
     # P1-4: Herald of Blood permanent Bleed Magnitude buff (`Herald_of_Blood.txt:302-313`, `act_str.lua:7603-7604`: lv + 6%!)
     hob_active_buff = "Herald of Blood" in active_spirit_gems
@@ -3618,7 +3774,15 @@ def simulate_v3_build_tier(
     has_bleed_dmg_mod = (
         tst["bleeding_enemy_attack_dmg"] > 0.0
         or tst["bleeding_enemy_crit_dmg"] > 0.0
-        or (use_ws1_ruin and (tst_ws1["bleeding_enemy_attack_dmg"] > 0.0 or tst_ws1["bleeding_enemy_crit_dmg"] > 0.0))
+        or tst.get("inc_hit_vs_ailment", 0.0) > 0.0
+        or (
+            use_ws1_ruin
+            and (
+                tst_ws1["bleeding_enemy_attack_dmg"] > 0.0
+                or tst_ws1["bleeding_enemy_crit_dmg"] > 0.0
+                or tst_ws1.get("inc_hit_vs_ailment", 0.0) > 0.0
+            )
+        )
     )
 
     is_maa_dual = bp.key == "master_at_arms_blood_sand_sword"
@@ -3830,9 +3994,10 @@ def simulate_v3_build_tier(
     wc_sand_cov_m = 1.0
     wc_inc_aoe = tst["inc_aoe"] + gg.get("inc_aoe", 0.0) + wc_aoe_sup_add
     wc_aoe_more_m = 0.50 if wc_has_conc else 1.0
-    # Labeled Worldcutter AoE radius multiplier & moving-boss coverage proxy (evaluated ONCE in objective, never double-counted in hit DPS)
+    # Labeled Worldcutter AoE radius multiplier & smooth moving-boss coverage proxy
+    # (evaluated ONCE in objective, scaled strictly to Worldcutter's actual boss DPS share)
     wc_aoe_radius_mult = round(math.sqrt(max(0.1, (1.0 + wc_inc_aoe / 100.0) * wc_aoe_more_m)), 3)
-    wc_moving_boss_coverage_proxy = round(min(1.0, wc_aoe_radius_mult), 4)
+    wc_moving_boss_coverage_proxy = compute_wc_moving_boss_coverage_proxy(wc_aoe_radius_mult)
 
     if bp.sb_supports is not None:
         sb_s = set(bp.sb_supports)
@@ -4192,12 +4357,14 @@ def simulate_v3_build_tier(
             mana_base = final_base
 
         atk_eff_add = st_c.get("attack_cost_efficiency", 0.0) if is_attack else 0.0
+        # Distilled Power (4544): +25% Mana Cost Efficiency of Attacks if Mana Flask used in past 8s (Mana ONLY, not Life)
+        mflask_atk_eff = st_c.get("attack_cost_eff_used_mflask_8s", 0.0) if (is_attack and recent_mana_flask) else 0.0
         base_eff_pct = st_c["cost_efficiency"] + atk_eff_add + st_c["mana_cost_red"]
 
         mana_out = 0.0
         if mana_base > 0.0:
             m_inc = st_c["mana_cost_inc"]
-            m_eff = max(0.2, 1.0 + (base_eff_pct + st_c.get("mana_cost_eff", 0.0)) / 100.0)
+            m_eff = max(0.2, 1.0 + (base_eff_pct + st_c.get("mana_cost_eff", 0.0) + mflask_atk_eff) / 100.0)
             if upfront:
                 c_m = max(0.0, _pob_round_mult(mana_base, 1.0 + m_inc / 100.0))
                 c_m = max(0.0, _pob_round_mult(c_m, eb_cost_m))
@@ -5444,9 +5611,43 @@ def simulate_v3_build_tier(
             fr_dmg_ws1 = tst_ws1["frenzy_dmg_8s"] if use_ws1_ruin else fr_dmg_ws2
             wc_dmg_ws2 = tst.get("dmg_per_recent_warcry", 0.0)
             wc_dmg_ws1 = tst_ws1.get("dmg_per_recent_warcry", 0.0) if use_ws1_ruin else wc_dmg_ws2
+            cw_dmg_ws2 = tst.get("inc_dmg_crit_8s", 0.0)
+            cw_dmg_ws1 = tst_ws1.get("inc_dmg_crit_8s", 0.0) if use_ws1_ruin else cw_dmg_ws2
+            # Causal 8.0s rolling player-crit probability queue (Crashing Wave 34168) & 4.0s hit-recently queue
+            # (ev_hit_recently). Strictly 0.0 before Hit 1; strictly 0.0 crit under Resolute Technique / 0% crit.
+            hc2_wc_no_wb = (
+                hit_chance * _crit_exp(p_crit * wc_crit_chance_more, hit_chance, cdb_base).effective_crit_chance
+                if abs(wc_crit_chance_more - 1.0) > 1e-9
+                else hc2_no_wb
+            )
+            hc2_wc_wb = (
+                hit_chance_wb * _crit_exp(p_crit * wc_crit_chance_more, hit_chance_wb, cdb_base).effective_crit_chance
+                if abs(wc_crit_chance_more - 1.0) > 1e-9
+                else hc2_wb
+            )
+            hc2_sb_no_wb = (
+                hit_chance * _crit_exp(p_crit * sb_crit_chance_more, hit_chance, cdb_base).effective_crit_chance
+                if abs(sb_crit_chance_more - 1.0) > 1e-9
+                else hc2_no_wb
+            )
+            hc2_sb_wb = (
+                hit_chance_wb * _crit_exp(p_crit * sb_crit_chance_more, hit_chance_wb, cdb_base).effective_crit_chance
+                if abs(sb_crit_chance_more - 1.0) > 1e-9
+                else hc2_wb
+            )
+            crit_8s_q: deque[tuple[float, float]] = deque()
+            hit_4s_q: deque[tuple[float, float]] = deque()
             sum_fr_8s = 0.0
             sum_rec_wc = 0
-            for ev_t, _, _, ws1_e, _, wb_on_e, rv_e, fr_lim, ic_lim in processed_ev:
+            sum_crit_8s = 0.0
+            sum_hit_4s = 0.0
+            n_hit_ev_crit = 0
+            first_hit_crit_8s_prob = 0.0
+            for ev_t, ev_k, ev_v, ws1_e, _, wb_on_e, rv_e, fr_lim, ic_lim in processed_ev:
+                while crit_8s_q and crit_8s_q[0][0] <= ev_t + 1e-9:
+                    crit_8s_q.popleft()
+                while hit_4s_q and hit_4s_q[0][0] <= ev_t + 1e-9:
+                    hit_4s_q.popleft()
                 hc_rat = (hc_wb_ratio_ws1 if (ws1_e and use_ws1_ruin) else hc_wb_ratio_ws2) if wb_on_e else 1.0
                 hit_p_e = (
                     (hit_chance_ws1_wb if wb_on_e else hit_chance_ws1)
@@ -5464,10 +5665,65 @@ def simulate_v3_build_tier(
                 rec_wc_e = _recent_warcry_count_at(ev_t, ic_lim)
                 sum_fr_8s += fr_8s_e
                 sum_rec_wc += rec_wc_e
-                if ws1_e and use_ws1_ruin:
-                    ev_timed_inc.append(fr_dmg_ws1 * fr_8s_e + wc_dmg_ws1 * float(rec_wc_e))
+                if rt_active or not crit_8s_q:
+                    p_crit_8s_e = 0.0
+                elif crit_8s_q[-1][1] <= 0.0:
+                    p_crit_8s_e = 1.0
                 else:
-                    ev_timed_inc.append(fr_dmg_ws2 * fr_8s_e + wc_dmg_ws2 * float(rec_wc_e))
+                    q_nc_tot = 1.0
+                    for _, q_i in crit_8s_q:
+                        q_nc_tot *= q_i
+                    p_crit_8s_e = max(0.0, min(1.0, 1.0 - q_nc_tot))
+                if not hit_4s_q:
+                    p_hit_4s_e = 0.0
+                elif hit_4s_q[-1][1] <= 0.0:
+                    p_hit_4s_e = 1.0
+                else:
+                    q_nh_tot = 1.0
+                    for _, q_i in hit_4s_q:
+                        q_nh_tot *= q_i
+                    p_hit_4s_e = max(0.0, min(1.0, 1.0 - q_nh_tot))
+                if ws1_e and use_ws1_ruin:
+                    t_inc_e = fr_dmg_ws1 * fr_8s_e + wc_dmg_ws1 * float(rec_wc_e)
+                    if cw_dmg_ws1 > 0.0:
+                        t_inc_e += cw_dmg_ws1 * p_crit_8s_e
+                else:
+                    t_inc_e = fr_dmg_ws2 * fr_8s_e + wc_dmg_ws2 * float(rec_wc_e)
+                    if cw_dmg_ws2 > 0.0:
+                        t_inc_e += cw_dmg_ws2 * p_crit_8s_e
+                ev_timed_inc.append(t_inc_e)
+                if ev_k in _BOSS_PLAYER_HIT_KINDS:
+                    if n_hit_ev_crit == 0:
+                        first_hit_crit_8s_prob = p_crit_8s_e
+                    sum_crit_8s += p_crit_8s_e
+                    sum_hit_4s += p_hit_4s_e
+                    n_hit_ev_crit += 1
+                    ev_w_h = max(0.0, min(1.0, float(ev_v))) if ev_k in _WEIGHTED_BOSS_HIT_KINDS else 1.0
+                    p_h_land = max(0.0, min(1.0, ev_w_h * float(hit_p_e)))
+                    if p_h_land > 0.0:
+                        q_h = 0.0 if p_h_land >= 1.0 - 1e-12 else (1.0 - p_h_land)
+                        ex_h = ev_t + 4.0
+                        if hit_4s_q and abs(hit_4s_q[-1][0] - ex_h) <= 1e-12:
+                            hit_4s_q[-1] = (ex_h, hit_4s_q[-1][1] * q_h)
+                        else:
+                            hit_4s_q.append((ex_h, q_h))
+                    if not rt_active:
+                        if ev_k in ("wc_strike", "wc_sand_emp", "wc_sand_un"):
+                            p_c_base = hc2_wc_wb if wb_on_e else hc2_wc_no_wb
+                        elif ev_k == "sb_hit":
+                            p_c_base = hc2_sb_wb if wb_on_e else hc2_sb_no_wb
+                        elif ws1_e and use_ws1_ruin:
+                            p_c_base = hc1_wb if wb_on_e else hc1_no_wb
+                        else:
+                            p_c_base = hc2_wb if wb_on_e else hc2_no_wb
+                        p_c_ev = max(0.0, min(1.0, ev_w_h * p_c_base))
+                        if p_c_ev > 0.0:
+                            q_c = 0.0 if p_c_ev >= 1.0 - 1e-12 else (1.0 - p_c_ev)
+                            ex_c = ev_t + 8.0
+                            if crit_8s_q and abs(crit_8s_q[-1][0] - ex_c) <= 1e-12:
+                                crit_8s_q[-1] = (ex_c, crit_8s_q[-1][1] * q_c)
+                            else:
+                                crit_8s_q.append((ex_c, q_c))
 
             moving_time_s = sum(cr["wt"] for cr in cyc_recs)
             return {
@@ -5505,6 +5761,9 @@ def simulate_v3_build_tier(
                 "combo_avg_stacks": sum(combo_stacks_at_wc) / max(1, len(combo_stacks_at_wc)),
                 "avg_frenzy_8s_uptime": sum_fr_8s / max(1, n_proc),
                 "avg_recent_warcries": sum_rec_wc / max(1, n_proc),
+                "avg_crit_8s_uptime": sum_crit_8s / max(1, n_hit_ev_crit),
+                "first_hit_crit_8s_prob": first_hit_crit_8s_prob,
+                "avg_hit_4s_uptime": sum_hit_4s / max(1, n_hit_ev_crit),
                 "rf2_hg_diag": {
                     "wc_rf2_activated": wc_rf2_activated,
                     "wc_rf2_failed_gate": wc_rf2_failed_gate,
@@ -7312,6 +7571,9 @@ def simulate_v3_build_tier(
             "_moving_uptime_frac": tr["moving_uptime_frac"],
             "_avg_frenzy_8s_uptime": tr["avg_frenzy_8s_uptime"],
             "_avg_recent_warcries": tr["avg_recent_warcries"],
+            "_avg_crit_8s_uptime": tr["avg_crit_8s_uptime"],
+            "_first_hit_crit_8s_prob": tr["first_hit_crit_8s_prob"],
+            "_avg_hit_4s_uptime": tr["avg_hit_4s_uptime"],
             "_low_life_time_uptime": low_life_time_uptime,
             "_bleed_uptime_boss": bleed_uptime_boss,
             "_bleed_uptime_boss_steady": bleed_uptime_boss_steady,
@@ -7941,8 +8203,10 @@ def simulate_v3_build_tier(
         has_cf_cr = eff_map_charge_route == "combat_frenzy"
 
         # Fraction of spin time in contact with enemies vs empty corridor between packs:
-        # Pack footprint diameter ~4.0m + Cyclone radius (`clear_cyc_radius_m_sustained_proxy`)
-        pack_contact_m = 4.0 + clear_cyc_radius_m_sustained_proxy
+        # Use constant unsupported Cyclone baseline radius proxy (2.2m) here so AoE scaling is NOT
+        # double-counted inside `map_scenarios`; Cyclone sustained reach is scored strictly ONCE via
+        # `MAA_OBJECTIVE_WEIGHTS["clear_cyc_reach_log"]` (`docs/BUILD_PRINCIPLES.md:17-19`).
+        pack_contact_m = 4.0 + 2.2
         contact_frac = 1.0 if continuous_combat else min(1.0, pack_contact_m / max(pack_contact_m, pack_spacing_m))
 
         # Expected Rending Dash kill/cull probability evaluated dynamically at ACTUAL current `rage_m`
@@ -8708,7 +8972,10 @@ def simulate_v3_build_tier(
         )
     else:
         max_mana = raw_max_mana
-        mom_rec_m = 0.50 if "Mind Over Matter" in active_keystones else 1.0
+        mana_flask_rec_inc = float(tst.get("flask_mana_rec_inc", 0.0))
+        mom_rec_m = (0.50 if "Mind Over Matter" in active_keystones else 1.0) * (
+            (1.0 + float(tst.get("mreg_used_mflask_8s", 0.0)) / 100.0) if recent_mana_flask else 1.0
+        )
         moving_up = float(exp_res["_moving_uptime_frac"])
         # Heart of the Well `mana_regen_moving` strictly gated on real movement uptime! Clarity I adds +30% Mana Regen!
         eff_mana_regen_inc = (
@@ -8722,7 +8989,10 @@ def simulate_v3_build_tier(
         lav_base = 27.75 if bp.use_laviangas else 0.0
         lav_eff_s = (
             SC.compute_laviangas_spirits_rate(
-                lav_base, mana_regen_inc_pct=eff_mana_regen_inc, recovery_rate_mult=mom_rec_m
+                lav_base,
+                flask_recovery_inc_pct=mana_flask_rec_inc,
+                mana_regen_inc_pct=eff_mana_regen_inc,
+                recovery_rate_mult=mom_rec_m,
             )
             if lav_base > 0.0
             else 0.0
@@ -8745,6 +9015,7 @@ def simulate_v3_build_tier(
             recovery_rate_mult=mom_rec_m,
             on_hit_flat=mana_on_hit_flat,
             laviangas_base_mps=lav_base,
+            flask_recovery_inc_pct=mana_flask_rec_inc,
             mana_regen_inc_pct=eff_mana_regen_inc,
             cost_scale=1.0,
         )
@@ -8763,9 +9034,38 @@ def simulate_v3_build_tier(
             recovery_rate_mult=mom_rec_m,
             on_hit_flat=mana_on_hit_flat,
             laviangas_base_mps=lav_base,
+            flask_recovery_inc_pct=mana_flask_rec_inc,
             mana_regen_inc_pct=eff_mana_regen_inc,
             cost_scale=1.0,
         )
+        if (
+            chakra_as_enabled
+            and (chakra_as_ws2 > 0.0 or chakra_as_ws1 > 0.0)
+            and min(float(rs_m["min_pct_exact"]), float(rs_m_std["min_pct_exact"])) <= 35.0
+        ):
+            # Conservative Low-Mana gate: if the boss trace dips to <=35% Mana, revoke Chakra of Thought AS and re-eval.
+            return simulate_v3_build_tier(
+                bp,
+                tier,
+                fixed_jewel_sockets=fixed_jewel_sockets,
+                fixed_alloc_nodes=alloc_nodes,
+                travel_allocs_override=travel_allocs,
+                ws2_nodes_override=ws2_nodes_override,
+                ws1_nodes_override=ws1_nodes_override,
+                items_override=items_override,
+                jewel_loadout=jewel_loadout,
+                disconnected_nodes=disconnected_nodes,
+                amulet_anoint=amulet_anoint,
+                enforce_price_cap=enforce_price_cap,
+                enforce_roll_policy=enforce_roll_policy,
+                _allow_disconnected_probe=_allow_disconnected_probe,
+                tree_opt_rounds=tree_opt_rounds,
+                rageforged_no_skip=rageforged_no_skip,
+                hourglass_post_expiry_cd=hourglass_post_expiry_cd,
+                include_stress_replay=include_stress_replay,
+                impale_max_states=impale_max_states,
+                _disable_chakra_as=True,
+            )
         wc_4sup_cost = exp_res["_wc_cost"] / 1.20
         ev_4sup = [(t, k, (wc_4sup_cost if k == "cost_wc" else v), w, c) for (t, k, v, w, c) in exp_res["_all_events"]]
         prof_4sup = dict(
@@ -8792,6 +9092,7 @@ def simulate_v3_build_tier(
             recovery_rate_mult=mom_rec_m,
             on_hit_flat=mana_on_hit_flat,
             laviangas_base_mps=lav_base,
+            flask_recovery_inc_pct=mana_flask_rec_inc,
             mana_regen_inc_pct=eff_mana_regen_inc,
             cost_scale=1.0,
         )
@@ -8822,6 +9123,7 @@ def simulate_v3_build_tier(
             recovery_rate_mult=mom_rec_m,
             on_hit_flat=mana_on_hit_flat,
             laviangas_base_mps=lav_base,
+            flask_recovery_inc_pct=mana_flask_rec_inc,
             mana_regen_inc_pct=eff_mana_regen_inc,
             cost_scale=1.0,
         )
@@ -9136,6 +9438,51 @@ def simulate_v3_build_tier(
             }
         stress_diag["active_combat_ledger_replay"] = replay_out
 
+    # Combat Evasion (`ev_hit_recently`: Agile Succession / Afterimage / 47895).
+    # Static pre-hit evasion (`def_sum`, `eff_ev`, `pob_total_ehp_est`) receives strictly 0% credit.
+    hit_rec_uptime = float(exp_res.get("_avg_hit_4s_uptime", 0.0))
+    ev_hit_rec_pct = float(tst.get("ev_hit_recently", 0.0))
+    if ev_hit_rec_pct > 0.0 and "Iron Reflexes" not in active_keystones:
+        tot_inc_ev_combat = tot_inc_ev + hit_rec_uptime * ev_hit_rec_pct
+        raw_ev_combat = (
+            (
+                agg["body_local_evasion"]
+                * max(0.2, 1.0 + (tot_inc_ev_combat + tst.get("body_evasion_pct", 0.0)) / 100.0)
+                + ev_flat_other * max(0.2, 1.0 + tot_inc_ev_combat / 100.0)
+            )
+            * math.exp(tst.get("less_evasion_log", 0.0))
+            * fc_def_m
+        )
+        combat_ev = raw_ev_combat * self_blind_mult
+        def_sum_combat = SC.compute_defense_summary(
+            level=char_lv,
+            life=max_life,
+            energy_shield=static_es_for_hits,
+            armour=armour,
+            evasion=combat_ev,
+            raw_fire_res_pct=raw_fire_total,
+            raw_cold_res_pct=raw_cold_total,
+            raw_light_res_pct=raw_light_total,
+            raw_chaos_res_pct=raw_chaos,
+            max_fire_res_pct=min(90.0, 75.0 + tst["max_fire_res"] + gg.get("max_fire_res", 0.0)),
+            max_cold_res_pct=min(90.0, 75.0 + tst["max_cold_res"] + gg.get("max_cold_res", 0.0)),
+            max_light_res_pct=min(90.0, 75.0 + tst["max_light_res"] + gg.get("max_light_res", 0.0)),
+            max_chaos_res_pct=min(90.0, 75.0 + tst.get("max_chaos_res", 0.0) + gg.get("max_chaos_res", 0.0)),
+            armour_applies_to_ele_pct=tst.get("armour_to_ele", 0.0) + gg.get("armour_to_ele", 0.0),
+            deflection_pct_of_evasion=tst["ev_to_deflect"] + gg.get("ev_to_deflection_pct", 0.0),
+            phys_taken_as_fire_pct=gg.get("phys_taken_as_fire", 0.0),
+            chaos_inoculation=("Chaos Inoculation" in active_keystones),
+            mind_over_matter_pct=mom_pct_eff,
+            available_mana=raw_max_mana,
+            lucky_deflect=("Glancing Blows" in active_keystones),
+            campaign_choices=camp_choices if bp.karui_lesson in ("kaom", "rakiata") else None,
+            monster_level=82,
+        )
+        combat_evade_chance = float(def_sum_combat.evade_chance)
+    else:
+        combat_ev = eff_ev
+        combat_evade_chance = float(def_sum.evade_chance)
+
     conditional_uptimes = {
         "boss_low_life_hp_share": round(low_life_hp_share, 4),
         "boss_low_life_time_uptime_std": round(float(std_res.get("_low_life_time_uptime", low_life_hp_share)), 4),
@@ -9162,6 +9509,20 @@ def simulate_v3_build_tier(
         "adrenaline_rush_clear_ms_pct": round(clr_killed_ms_add, 2),
         "frenzy_8s_boss_uptime": round(float(exp_res.get("_avg_frenzy_8s_uptime", 0.0)), 4),
         "recent_warcries_avg": round(float(exp_res.get("_avg_recent_warcries", 0.0)), 3),
+        "crashing_wave_parsed_pct": round(float(tst.get("inc_dmg_crit_8s", 0.0)), 1),
+        "crashing_wave_boss_uptime_exp": round(float(exp_res.get("_avg_crit_8s_uptime", 0.0)), 4),
+        "crashing_wave_first_hit_prob": round(float(exp_res.get("_first_hit_crit_8s_prob", 0.0)), 6),
+        "crashing_wave_clear_uptime": 0.0,
+        "ev_hit_recently_parsed_pct": round(ev_hit_rec_pct, 1),
+        "ev_hit_recently_boss_uptime": round(hit_rec_uptime, 4),
+        "ev_hit_recently_static_uptime": 0.0,
+        "vile_wounds_parsed_pct": round(float(tst.get("inc_hit_vs_ailment", 0.0)), 1),
+        "ailment_dur_inc_pct": round(float(tst.get("ailment_dur_inc", 0.0)), 1),
+        "killer_instinct_full_life_uptime": round(ki_full_u, 4),
+        "killer_instinct_low_life_uptime": round(ki_low_u, 4),
+        "chakra_of_thought_as_pct": round(chakra_as_ws2, 1),
+        "chakra_of_thought_mom_pct": round(mom_pct_eff, 1),
+        "falcon_technique_as_pct": round(falcon_as_ws2, 1),
         "self_blind_active": self_blind_active,
         "wb_glory_ref_uptime": round(wb_glory_ref.uptime, 4) if wb_glory_ref is not None else 0.0,
         "impale_joint_max_states_exp": int(exp_res.get("_impale_joint_max_states", 0)),
@@ -9640,8 +10001,10 @@ def simulate_v3_build_tier(
             "es": round(max_es),
             "armour": round(armour),
             "evasion": round(eff_ev),
+            "combat_evasion": round(combat_ev),
             "deflection_rating": round(def_sum.deflection_rating),
             "evade_chance_pct": round(def_sum.evade_chance * 100.0, 1),
+            "combat_evade_chance_pct": round(combat_evade_chance * 100.0, 1),
             "deflect_chance_pct": round(def_sum.deflect_chance * 100.0, 1),
             "deflect_effect_pct": round(deflect_eff_pct, 1),
             "phys_taken_as_fire_pct": round(ptaf_pct_val, 1),
