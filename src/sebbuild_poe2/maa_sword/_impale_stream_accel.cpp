@@ -1,11 +1,13 @@
-// Exact-parity C++17 accelerator for JointTirelessImpaleTracker.
+// C++17 accelerator for JointTirelessImpaleTracker.
 // Compiled on demand with -O3 -std=c++17 -shared -fPIC -ffp-contract=off.
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -26,9 +28,17 @@ inline uint64_t dbl_bits(double v) {
     return u;
 }
 
-// Match CPython 3.12 builtin sum() Neumaier compensated float summation.
+// Match host Python builtin sum(): Neumaier compensated summation on 3.12+,
+// naive left-to-right summation on 3.11.
 template <typename It, typename Fn>
-inline double neumaier_sum(It first, It last, Fn&& fn) noexcept {
+inline double float_sum(It first, It last, Fn&& fn, bool compensated) noexcept {
+    if (!compensated) {
+        double s = 0.0;
+        for (; first != last; ++first) {
+            s += fn(*first);
+        }
+        return s;
+    }
     double s = 0.0;
     double c = 0.0;
     for (; first != last; ++first) {
@@ -74,45 +84,49 @@ struct ExtRes {
     uint32_t ext_len = 0;
 };
 
+static inline size_t mix_u64(uint64_t k) noexcept {
+    k ^= k >> 33;
+    k *= 0xff51afd7ed558ccdULL;
+    k ^= k >> 33;
+    k *= 0xc4ceb9fe1a85ec53ULL;
+    k ^= k >> 33;
+    return static_cast<size_t>(k);
+}
+
 // Insertion-order-preserving flat map for small-to-medium state distributions.
-// Reuses backing storage across calls to avoid per-hit heap allocations.
+// Uses generation tags so clear() is O(1) without touching the slot array.
 struct OrderedStateMap {
+    struct Bucket {
+        int32_t pos;
+        uint32_t gen;
+    };
     std::vector<std::pair<uint64_t, double>> entries;
-    std::vector<int32_t> slots;
+    std::vector<Bucket> slots;
     size_t mask = 0;
+    uint32_t cur_gen = 1;
 
-    OrderedStateMap() {
-        slots.assign(256, -1);
-        mask = 255;
-        entries.reserve(128);
-    }
-
-    static inline size_t hash_key(uint64_t k) noexcept {
-        k ^= k >> 33;
-        k *= 0xff51afd7ed558ccdULL;
-        k ^= k >> 33;
-        k *= 0xc4ceb9fe1a85ec53ULL;
-        k ^= k >> 33;
-        return static_cast<size_t>(k);
+    explicit OrderedStateMap(size_t init_cap = 256) {
+        slots.assign(init_cap, {0, 0});
+        mask = init_cap - 1;
+        entries.reserve(init_cap / 2);
     }
 
     void clear() noexcept {
         entries.clear();
-        if (slots.size() > 8192) {
-            slots.assign(512, -1);
-            mask = 511;
-        } else {
-            std::fill(slots.begin(), slots.end(), -1);
+        if (++cur_gen == 0) {
+            std::memset(slots.data(), 0, slots.size() * sizeof(Bucket));
+            cur_gen = 1;
         }
     }
 
     void rehash(size_t new_cap) {
-        slots.assign(new_cap, -1);
+        slots.assign(new_cap, {0, 0});
         mask = new_cap - 1;
+        cur_gen = 1;
         for (int32_t i = 0; i < static_cast<int32_t>(entries.size()); ++i) {
-            size_t idx = hash_key(entries[i].first) & mask;
-            while (slots[idx] != -1) idx = (idx + 1) & mask;
-            slots[idx] = i;
+            size_t idx = mix_u64(entries[i].first) & mask;
+            while (slots[idx].gen == cur_gen) idx = (idx + 1) & mask;
+            slots[idx] = {i, cur_gen};
         }
     }
 
@@ -120,14 +134,15 @@ struct OrderedStateMap {
         if ((entries.size() + 1) * 10 >= slots.size() * 6) {
             rehash(slots.size() * 2);
         }
-        size_t idx = hash_key(k) & mask;
+        size_t idx = mix_u64(k) & mask;
+        const uint32_t g = cur_gen;
         while (true) {
-            int32_t pos = slots[idx];
-            if (pos == -1) {
-                slots[idx] = static_cast<int32_t>(entries.size());
+            if (slots[idx].gen != g) {
+                slots[idx] = {static_cast<int32_t>(entries.size()), g};
                 entries.emplace_back(k, v);
                 return;
             }
+            int32_t pos = slots[idx].pos;
             if (entries[pos].first == k) {
                 entries[pos].second += v;
                 return;
@@ -140,14 +155,133 @@ struct OrderedStateMap {
         entries.swap(other.entries);
         slots.swap(other.slots);
         std::swap(mask, other.mask);
+        std::swap(cur_gen, other.cur_gen);
     }
 };
+
+// Generation-cleared flat open-addressed map uint64_t -> uint64_t (zero per-entry heap nodes).
+struct FlatU64Map {
+    struct Slot {
+        uint64_t key;
+        uint64_t val;
+        uint32_t gen;
+    };
+    std::vector<Slot> slots;
+    size_t mask = 0;
+    size_t count = 0;
+    uint32_t cur_gen = 1;
+
+    explicit FlatU64Map(size_t init_cap = 256) {
+        slots.assign(init_cap, {0, 0, 0});
+        mask = init_cap - 1;
+    }
+
+    void clear() noexcept {
+        count = 0;
+        if (++cur_gen == 0) {
+            std::memset(slots.data(), 0, slots.size() * sizeof(Slot));
+            cur_gen = 1;
+        }
+    }
+
+    void rehash(size_t new_cap) {
+        std::vector<Slot> next(new_cap, {0, 0, 0});
+        size_t nmask = new_cap - 1;
+        const uint32_t g = cur_gen;
+        for (const auto& s : slots) {
+            if (s.gen == g) {
+                size_t idx = mix_u64(s.key) & nmask;
+                while (next[idx].gen == 1) idx = (idx + 1) & nmask;
+                next[idx] = {s.key, s.val, 1};
+            }
+        }
+        slots.swap(next);
+        mask = nmask;
+        cur_gen = 1;
+    }
+
+    inline bool find(uint64_t k, uint64_t& out) const noexcept {
+        size_t idx = mix_u64(k) & mask;
+        const uint32_t g = cur_gen;
+        while (true) {
+            const Slot& s = slots[idx];
+            if (s.gen != g) return false;
+            if (s.key == k) {
+                out = s.val;
+                return true;
+            }
+            idx = (idx + 1) & mask;
+        }
+    }
+
+    inline void emplace(uint64_t k, uint64_t v) {
+        if ((count + 1) * 10 >= slots.size() * 6) {
+            rehash(slots.size() * 2);
+        }
+        size_t idx = mix_u64(k) & mask;
+        const uint32_t g = cur_gen;
+        while (slots[idx].gen == g) {
+            if (slots[idx].key == k) {
+                slots[idx].val = v;
+                return;
+            }
+            idx = (idx + 1) & mask;
+        }
+        slots[idx] = {k, v, g};
+        ++count;
+    }
+};
+
+// Allocation-free bottom-up stable merge sort descending on pair.second.
+inline void stable_sort_desc_second(
+    std::vector<std::pair<uint64_t, double>>& a,
+    std::vector<std::pair<uint64_t, double>>& buf
+) {
+    const size_t n = a.size();
+    if (n <= 1) return;
+    if (n <= 32) {
+        for (size_t i = 1; i < n; ++i) {
+            auto cur = a[i];
+            size_t j = i;
+            while (j > 0 && cur.second > a[j - 1].second) {
+                a[j] = a[j - 1];
+                --j;
+            }
+            a[j] = cur;
+        }
+        return;
+    }
+    if (buf.size() < n) buf.resize(n);
+    auto* src = a.data();
+    auto* dst = buf.data();
+    for (size_t width = 1; width < n; width <<= 1) {
+        for (size_t lo = 0; lo < n; lo += (width << 1)) {
+            size_t mid = std::min(lo + width, n);
+            size_t hi = std::min(lo + (width << 1), n);
+            size_t i = lo, j = mid, k = lo;
+            while (i < mid && j < hi) {
+                if (src[j].second > src[i].second) {
+                    dst[k++] = src[j++];
+                } else {
+                    dst[k++] = src[i++];
+                }
+            }
+            while (i < mid) dst[k++] = src[i++];
+            while (j < hi) dst[k++] = src[j++];
+        }
+        std::swap(src, dst);
+    }
+    if (src != a.data()) {
+        std::memcpy(a.data(), src, n * sizeof(std::pair<uint64_t, double>));
+    }
+}
 
 // Open-addressed table mapping queue contents (stored in QueuePool::arena) -> qid.
 // Rehashes using integer offsets so arena growth never invalidates entries.
 struct QueuePool {
     double max_stacks;
     double max_st_m;
+    bool compensated_sum;
     std::vector<std::pair<double, double>> arena;
     std::vector<QSlice> q_slices;
     std::vector<double> q_weights;
@@ -157,12 +291,15 @@ struct QueuePool {
     size_t q_mask = 0;
     std::vector<ExtRes> ext1_cache;
     std::vector<std::pair<double, double>> ext_arena;
-    std::unordered_map<uint64_t, std::unordered_map<uint64_t, uint64_t>> push_by_val;
-    std::unordered_map<uint64_t, double> round_cache;
+    FlatU64Map val_to_id{256};
+    uint64_t next_val_id = 0;
+    FlatU64Map push_cache{2048};
+    FlatU64Map round_cache{256};
     Queue scratch_q;
     Queue scratch_ext;
 
-    explicit QueuePool(double max_st) : max_stacks(max_st), max_st_m(max_st - 1e-12) {
+    explicit QueuePool(double max_st, bool comp_sum)
+        : max_stacks(max_st), max_st_m(max_st - 1e-12), compensated_sum(comp_sum) {
         arena.reserve(4096);
         ext_arena.reserve(1024);
         q_slices.reserve(1024);
@@ -366,7 +503,7 @@ struct QueuePool {
         if (!merged) {
             out.insert(out.begin() + insert_idx, {val, w});
         }
-        double tot_w = neumaier_sum(out.begin(), out.end(), [](const auto& kv) { return kv.second; });
+        double tot_w = float_sum(out.begin(), out.end(), [](const auto& kv) { return kv.second; }, compensated_sum);
         while (tot_w > max_stacks + 1e-12 && !out.empty()) {
             double excess = tot_w - max_stacks;
             double ls = out.back().first;
@@ -453,12 +590,41 @@ struct QueuePool {
         return er;
     }
 
+    inline uint64_t get_val_id_hi(double v) {
+        uint64_t bits = dbl_bits(v);
+        uint64_t vid = 0;
+        if (val_to_id.find(bits, vid)) return vid;
+        vid = next_val_id++ << 32;
+        val_to_id.emplace(bits, vid);
+        return vid;
+    }
+
     inline double round2(double v) {
         uint64_t bits = dbl_bits(v);
-        auto it = round_cache.find(bits);
-        if (it != round_cache.end()) return it->second;
-        double rv = std::nearbyint(v * 100.0) / 100.0;
-        round_cache.emplace(bits, rv);
+        uint64_t cached = 0;
+        if (round_cache.find(bits, cached)) {
+            double rv = 0.0;
+            std::memcpy(&rv, &cached, sizeof(rv));
+            return rv;
+        }
+        double rv = v;
+        if (std::isfinite(v) && std::fabs(v) < 4503599627370496.0) {
+            char buf[64];
+#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
+            auto r1 = std::to_chars(buf, buf + sizeof(buf), v, std::chars_format::fixed, 2);
+            if (r1.ec == std::errc()) {
+                std::from_chars(buf, r1.ptr, rv);
+            }
+#else
+            int n = std::snprintf(buf, sizeof(buf), "%.2f", v);
+            if (n > 0 && static_cast<size_t>(n) < sizeof(buf)) {
+                rv = std::strtod(buf, nullptr);
+            }
+#endif
+        }
+        uint64_t rv_bits = 0;
+        std::memcpy(&rv_bits, &rv, sizeof(rv_bits));
+        round_cache.emplace(bits, rv_bits);
         return rv;
     }
 };
@@ -476,6 +642,16 @@ struct Tracker {
     OrderedStateMap states;
     OrderedStateMap nxt;
     OrderedStateMap prune_out;
+    // Reusable scratch buffers for prune_and_store_nxt (zero per-hit heap allocations).
+    std::vector<std::pair<uint64_t, double>> sort_buf;
+    std::vector<uint64_t> bk_order;
+    std::vector<int32_t> bk_head;
+    std::vector<int32_t> bk_tail;
+    FlatU64Map bk_idx{128};
+    std::vector<std::pair<uint64_t, double>> tail_items;
+    std::vector<int32_t> tail_next;
+    OrderedStateMap prune_acc{128};
+    std::vector<std::pair<double, double>> prune_m_items;
     double stored_total = 0.0;
     double extracted_total = 0.0;
     double peak_stacks = 0.0;
@@ -486,7 +662,7 @@ struct Tracker {
 
     Tracker(
         double p_mit, int max_ec, double p_tk, double max_st, int max_s, double store_f, double fb_inc,
-        Tracker* shared
+        bool comp_sum, Tracker* shared
     )
         : p_mit_imp(p_mit),
           max_emp_charges(max_ec),
@@ -496,10 +672,10 @@ struct Tracker {
           max_states(max_s),
           impale_store_frac(store_f),
           fully_broken_inc(fb_inc) {
-        if (shared && std::fabs(shared->max_stacks - max_st) <= 1e-12) {
+        if (shared && std::fabs(shared->max_stacks - max_st) <= 1e-12 && shared->pool->compensated_sum == comp_sum) {
             pool = shared->pool;
         } else {
-            pool = std::make_shared<QueuePool>(max_st);
+            pool = std::make_shared<QueuePool>(max_st, comp_sum);
         }
         states.add(INIT_META, 1.0);
     }
@@ -515,7 +691,7 @@ struct Tracker {
                     w = 0.0;
                     const auto* p = pool->q_data(qid);
                     uint32_t n = pool->q_len(qid);
-                    w = neumaier_sum(p, p + n, [](const auto& item) { return item.second; });
+                    w = float_sum(p, p + n, [](const auto& item) { return item.second; }, pool->compensated_sum);
                     qw[qid] = w;
                 }
                 tot += kv.second * w;
@@ -527,42 +703,67 @@ struct Tracker {
     void prune_and_store_nxt() {
         if (max_states > 0 && static_cast<int>(nxt.entries.size()) > max_states) {
             auto& ranked = nxt.entries;
-            std::stable_sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) {
-                return a.second > b.second;
-            });
-            const size_t keep_n = static_cast<size_t>(std::max(16, max_states - 32));
+            stable_sort_desc_second(ranked, sort_buf);
+            const size_t keep_n = std::min(ranked.size(), static_cast<size_t>(std::max(16, max_states - 32)));
             prune_out.clear();
             for (size_t i = 0; i < keep_n; ++i) {
                 prune_out.add(ranked[i].first, ranked[i].second);
             }
             // Preserve tail_groups insertion order just like Python dict.
-            std::vector<uint64_t> bk_order;
-            std::unordered_map<uint64_t, size_t> bk_idx;
-            std::vector<std::vector<std::pair<uint64_t, double>>> groups;
+            bk_order.clear();
+            bk_head.clear();
+            bk_tail.clear();
+            bk_idx.clear();
+            tail_items.clear();
+            tail_next.clear();
             double step_merged_p = 0.0;
             for (size_t i = keep_n; i < ranked.size(); ++i) {
                 uint64_t sk = ranked[i].first;
                 double prob = ranked[i].second;
                 uint64_t bk = sk & META_MASK;
-                auto it = bk_idx.find(bk);
-                if (it == bk_idx.end()) {
-                    bk_idx.emplace(bk, groups.size());
+                int32_t node_i = static_cast<int32_t>(tail_items.size());
+                tail_items.emplace_back(sk >> META_BITS, prob);
+                tail_next.push_back(-1);
+                uint64_t gi = 0;
+                if (!bk_idx.find(bk, gi)) {
+                    gi = static_cast<uint64_t>(bk_order.size());
+                    bk_idx.emplace(bk, gi);
                     bk_order.push_back(bk);
-                    groups.push_back({{sk >> META_BITS, prob}});
+                    bk_head.push_back(node_i);
+                    bk_tail.push_back(node_i);
                 } else {
-                    groups[it->second].emplace_back(sk >> META_BITS, prob);
+                    tail_next[bk_tail[gi]] = node_i;
+                    bk_tail[gi] = node_i;
                 }
             }
-            std::unordered_map<uint64_t, double> acc;
-            std::vector<std::pair<double, double>> m_items;
+            const bool comp_sum = pool->compensated_sum;
             for (size_t gi = 0; gi < bk_order.size(); ++gi) {
                 uint64_t bk = bk_order[gi];
-                const auto& items = groups[gi];
-                double grp_p = neumaier_sum(items.begin(), items.end(), [](const auto& ip) { return ip.second; });
+                double grp_p = 0.0;
+                if (!comp_sum) {
+                    for (int32_t ni = bk_head[gi]; ni != -1; ni = tail_next[ni]) {
+                        grp_p += tail_items[ni].second;
+                    }
+                } else {
+                    double s = 0.0;
+                    double c = 0.0;
+                    for (int32_t ni = bk_head[gi]; ni != -1; ni = tail_next[ni]) {
+                        double x = tail_items[ni].second;
+                        double t = s + x;
+                        if (std::fabs(s) >= std::fabs(x)) {
+                            c += (s - t) + x;
+                        } else {
+                            c += (x - t) + s;
+                        }
+                        s = t;
+                    }
+                    grp_p = s + c;
+                }
                 if (grp_p <= 0.0) continue;
                 step_merged_p += grp_p;
-                acc.clear();
-                for (const auto& ip : items) {
+                prune_acc.clear();
+                for (int32_t ni = bk_head[gi]; ni != -1; ni = tail_next[ni]) {
+                    const auto& ip = tail_items[ni];
                     uint64_t qid = ip.first;
                     if (!qid) continue;
                     double w_scale = ip.second / grp_p;
@@ -572,37 +773,38 @@ struct Tracker {
                         double rv = pool->round2(qp[qi].first);
                         double w_add = qp[qi].second * w_scale;
                         if (rv > 1e-9 && w_add > 1e-12) {
-                            acc[dbl_bits(rv)] += w_add;
+                            prune_acc.add(dbl_bits(rv), w_add);
                         }
                     }
                 }
                 uint64_t merged_qid = 0;
-                if (!acc.empty()) {
-                    m_items.clear();
-                    m_items.reserve(acc.size());
-                    for (const auto& akv : acc) {
+                if (!prune_acc.entries.empty()) {
+                    prune_m_items.clear();
+                    for (const auto& akv : prune_acc.entries) {
                         double rv = 0.0;
                         std::memcpy(&rv, &akv.first, sizeof(rv));
-                        m_items.emplace_back(rv, akv.second);
+                        prune_m_items.emplace_back(rv, akv.second);
                     }
-                    std::sort(m_items.begin(), m_items.end(), [](const auto& a, const auto& b) {
+                    std::sort(prune_m_items.begin(), prune_m_items.end(), [](const auto& a, const auto& b) {
                         if (a.first != b.first) return a.first > b.first;
                         return a.second > b.second;
                     });
-                    double tot_w = neumaier_sum(m_items.begin(), m_items.end(), [](const auto& mi) { return mi.second; });
-                    while (tot_w > max_stacks + 1e-12 && !m_items.empty()) {
+                    double tot_w = float_sum(
+                        prune_m_items.begin(), prune_m_items.end(), [](const auto& mi) { return mi.second; }, comp_sum
+                    );
+                    while (tot_w > max_stacks + 1e-12 && !prune_m_items.empty()) {
                         double excess = tot_w - max_stacks;
-                        double ls = m_items.back().first;
-                        double lw = m_items.back().second;
+                        double ls = prune_m_items.back().first;
+                        double lw = prune_m_items.back().second;
                         if (lw <= excess + 1e-12) {
                             tot_w -= lw;
-                            m_items.pop_back();
+                            prune_m_items.pop_back();
                         } else {
-                            m_items.back() = {ls, lw - excess};
+                            prune_m_items.back() = {ls, lw - excess};
                             tot_w = max_stacks;
                         }
                     }
-                    merged_qid = pool->intern_q_buf(m_items.data(), m_items.size(), -1.0, false);
+                    merged_qid = pool->intern_q_buf(prune_m_items.data(), prune_m_items.size(), -1.0, false);
                 }
                 prune_out.add((merged_qid << META_BITS) | bk, grp_p);
             }
@@ -631,11 +833,12 @@ void* impale_tracker_new(
     int max_states,
     double impale_store_frac,
     double fully_broken_inc,
+    int compensated_sum,
     void* shared_pool_tracker
 ) {
     return new Tracker(
         p_mit_imp, max_emp_charges, p_tireless_keep, max_stacks, max_states, impale_store_frac, fully_broken_inc,
-        static_cast<Tracker*>(shared_pool_tracker)
+        compensated_sum != 0, static_cast<Tracker*>(shared_pool_tracker)
     );
 }
 
@@ -871,10 +1074,7 @@ void impale_tracker_process_hit(
     double miss_hp = 1.0 - hp;
     int slot_shift = slot * 3;
     QueuePool* pool = t->pool.get();
-    std::unordered_map<uint64_t, uint64_t>* val_push_cache = nullptr;
-    if (can_push) {
-        val_push_cache = &pool->push_by_val[dbl_bits(emp_val)];
-    }
+    uint64_t val_id_hi = can_push ? pool->get_val_id_hi(emp_val) : 0ULL;
 
     t->nxt.clear();
     double exp_pre = 0.0;
@@ -902,18 +1102,16 @@ void impale_tracker_process_hit(
                 t->nxt.add(sk, p_hit);
                 if (!full_hp) t->nxt.add(sk, prob * miss_hp);
             } else {
-                auto it = val_push_cache->find(qid);
-                uint64_t qid_sh;
-                if (it == val_push_cache->end()) {
+                uint64_t pkey = val_id_hi | qid;
+                uint64_t qid_sh = 0;
+                if (!pool->push_cache.find(pkey, qid_sh)) {
                     bool is_ex = pool->q_exact[qid] != 0;
                     double new_w = is_ex
                         ? pool->push_1_exact_into(qid, emp_val, pool->q_weights[qid], pool->scratch_q)
                         : pool->push_w_into(qid, emp_val, 1.0, pool->q_weights[qid], pool->scratch_q);
                     uint64_t qid_hit = pool->intern_q_buf(pool->scratch_q.data(), pool->scratch_q.size(), new_w, is_ex);
                     qid_sh = qid_hit << META_BITS;
-                    val_push_cache->emplace(qid, qid_sh);
-                } else {
-                    qid_sh = it->second;
+                    pool->push_cache.emplace(pkey, qid_sh);
                 }
                 uint64_t kh = qid_sh | (sk & META_MASK);
                 t->nxt.add(kh, p_hit);
@@ -1027,6 +1225,7 @@ double impale_tracker_total_weight(void* ptr) {
 }
 
 void impale_tracker_charge_dist(void* ptr, double* out_buf, int buf_len) {
+    if (buf_len <= 0) return;
     auto* t = static_cast<Tracker*>(ptr);
     std::memset(out_buf, 0, sizeof(double) * static_cast<size_t>(buf_len));
     for (const auto& kv : t->states.entries) {
@@ -1060,6 +1259,7 @@ int impale_tracker_state_count(void* ptr) {
 }
 
 void impale_tracker_get_states(void* ptr, uint64_t* out_keys, double* out_probs, int cap) {
+    if (cap <= 0) return;
     auto* t = static_cast<Tracker*>(ptr);
     int n = std::min(cap, static_cast<int>(t->states.entries.size()));
     for (int i = 0; i < n; ++i) {

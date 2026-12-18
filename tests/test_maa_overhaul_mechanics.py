@@ -101,26 +101,15 @@ def _maa_campaign_opt_cached(maa_saved: dict) -> dict:
         prev = set(sr.candidates[0])
         dp_trees[act_i] = sorted(prev, key=int)
 
-    # Narrow per-act weapon/skill pools to the exact minimum count asserted by the invariant test
-    # and skip the exhaustive per-skill support-link sweep so the test verifies optimizer invariants in seconds.
+    # Keep per-act weapon pools full (3 on Acts 1/2/4/5/6, 2 on Act 3) and skill pools strictly larger
+    # than the asserted minimums (3 for Acts 2-3, 4 for Acts 1/4/5/6), always including the saved winner.
+    # Run the real _optimize_act_skill_links sweep on Act 1 and keep Acts 2-6 direct to stay fast.
     saved_acts = maa_saved["campaign_stages"]["acts"]
-    slim_specs = {}
-    for act_i, spec in CO.CAMPAIGN_STAGE_SPECS.items():
-        wbs = list(spec["weapon_candidates"])
-        saved_wb = saved_acts[f"act_{act_i}"]["weapon_base"]
-        kept_wbs = [saved_wb] if saved_wb in wbs else []
-        for wb in wbs:
-            if wb not in kept_wbs:
-                kept_wbs.append(wb)
-            if len(kept_wbs) >= 2:
-                break
-        slim_specs[act_i] = {**spec, "weapon_candidates": tuple(kept_wbs)}
-
     orig_sk = CO._campaign_skill_candidates
 
     def _slim_sk(act_i: int):
         cands = orig_sk(act_i)
-        need = 2 if act_i in (2, 3) else 3
+        need = 3 if act_i in (2, 3) else 4
         saved_sid = saved_acts[f"act_{act_i}"]["skill_setup"]["id"]
         with_mark = [c for c in cands if act_i == 1 or any(b[0] == "Sniper's Mark" for b in c["buffs"])]
         pool = with_mark or cands
@@ -132,7 +121,11 @@ def _maa_campaign_opt_cached(maa_saved: dict) -> dict:
                 break
         return kept
 
-    def _no_link_sweep(act_i, sk_c, nodes, wb_c, gp_c, asc_now, **kw):
+    orig_link_sweep = CO._optimize_act_skill_links
+
+    def _bounded_link_sweep(act_i, sk_c, nodes, wb_c, gp_c, asc_now, **kw):
+        if act_i == 1:
+            return orig_link_sweep(act_i, sk_c, nodes, wb_c, gp_c, asc_now, **kw)
         ev = CO.evaluate_campaign_act(
             act_i,
             nodes,
@@ -146,9 +139,8 @@ def _maa_campaign_opt_cached(maa_saved: dict) -> dict:
         return sk_c, ev, []
 
     with (
-        mock.patch.object(CO, "CAMPAIGN_STAGE_SPECS", slim_specs),
         mock.patch.object(CO, "_campaign_skill_candidates", side_effect=_slim_sk),
-        mock.patch.object(CO, "_optimize_act_skill_links", side_effect=_no_link_sweep),
+        mock.patch.object(CO, "_optimize_act_skill_links", side_effect=_bounded_link_sweep),
     ):
         return CO.optimize_campaign_acts_1_to_6(early, tg=tg, only_path_trees=("ranked_subtrees_dp", dp_trees))
 
@@ -579,6 +571,78 @@ def test_campaign_acts_1_to_6_individual_optimizer_invariants(maa_saved, maa_cam
         prev_travel = tmap
     assert camp["act6_to_early_node_removals"] <= 10
     assert len(camp["asc_order_evidence"]) >= 4
+
+
+def test_campaign_path_builders_reverse_traced_and_dp_invariants(maa_saved):
+    """Smoke-test both real campaign tree builders (_build_reverse_traced and _build_ranked_subtree DP)."""
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+
+    early = maa_saved["early"]
+    early_alloc = {str(n) for n in early["alloc_nodes"]} - {CO.DUELIST_ROOT}
+    tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(OPT._MAA_ASC_FULL_12), roots=["50986"])
+    sacts = maa_saved["campaign_stages"]["acts"]
+    prelim_weapons = {a: sacts[f"act_{a}"]["weapon_base"] for a in range(1, 7)}
+    prelim_profiles = {a: sacts[f"act_{a}"]["gear_profile"] for a in range(1, 7)}
+    prelim_skills = {a: sacts[f"act_{a}"]["skill_setup"] for a in range(1, 7)}
+    init_asc = {
+        int(CO.CAMPAIGN_STAGE_SPECS[a]["asc_pts"]): list(sacts[f"act_{a}"].get("asc_nodes") or ()) for a in range(1, 7)
+    }
+    karui = early.get("karui_lesson", "kaom")
+    budgets = {a: int(CO.CAMPAIGN_STAGE_SPECS[a]["passive_budget"]) for a in range(1, 7)}
+
+    # 1. Ranked-subtree DP builder (both shared and WS2-allowed modes, small dp_limit)
+    for allow_ws2 in (True, False):
+        dp_trees, dp_stats = CO._build_ranked_subtree_campaign_trees(
+            early,
+            tg,
+            prelim_weapons,
+            prelim_profiles,
+            prelim_skills,
+            init_asc,
+            karui,
+            allow_ws2_in_campaign=allow_ws2,
+            dp_limit=4,
+        )
+        assert dp_stats["total_dp_combinations_counted"] > 0
+        assert dp_stats["total_simulated_count"] > 0
+        assert dp_stats["total_legal_simulated_count"] > 0
+        prev: set[str] = set()
+        populated = 0
+        for act_i in range(1, 7):
+            nodes = dp_trees.get(act_i, [])
+            if not nodes:
+                continue
+            populated += 1
+            cur = set(nodes)
+            assert len(cur) == budgets[act_i], f"DP ws2={allow_ws2} Act {act_i} budget mismatch"
+            assert prev.issubset(cur), f"DP ws2={allow_ws2} Act {act_i} broke monotonicity"
+            assert OPT.verify_connected(cur, CO.DUELIST_ROOT, tg.adj)
+            if act_i == 1:
+                assert not any(tg.eff_nodes.get(n, {}).get("isJewelSocket") for n in cur)
+            prev = cur
+        assert populated >= 5
+
+    # 2. Reverse-traced backtracking builder (outside_detour_budget=0)
+    rev_trees = CO._build_reverse_traced_campaign_trees(
+        early,
+        tg,
+        prelim_weapons,
+        prelim_profiles,
+        prelim_skills,
+        init_asc,
+        karui,
+        outside_detour_budget=0,
+    )
+    prev = set()
+    for act_i in range(1, 7):
+        cur = set(rev_trees[act_i])
+        assert len(cur) == budgets[act_i], f"Reverse-traced Act {act_i} budget mismatch"
+        assert prev.issubset(cur), f"Reverse-traced Act {act_i} broke monotonicity"
+        assert OPT.verify_connected(cur, CO.DUELIST_ROOT, tg.adj)
+        if act_i == 1:
+            assert not any(tg.eff_nodes.get(n, {}).get("isJewelSocket") for n in cur)
+        prev = cur
+    assert set(rev_trees[6]).issubset(early_alloc)
 
 
 def test_campaign_leech_expires_and_only_the_strongest_hit_recovers():

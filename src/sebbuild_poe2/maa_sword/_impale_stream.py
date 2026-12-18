@@ -9,6 +9,7 @@ import os
 import random
 import shutil
 import subprocess
+import warnings
 from pathlib import Path
 
 from sebbuild_poe2.core import mechanics as M
@@ -1122,10 +1123,19 @@ class _PyJointTirelessImpaleTracker:
 _ACCEL_SRC = Path(__file__).resolve().with_name("_impale_stream_accel.cpp")
 _ACCEL_LIB: ctypes.CDLL | None = None
 _ACCEL_TRIED = False
+_USE_COMPENSATED_SUM = sum([1.0, 1e-16, 1e-16]) != 1.0
+
+
+def _warn_accel_fallback(reason: str) -> None:
+    warnings.warn(
+        f"JointTirelessImpaleTracker falling back to Python implementation ({reason}).",
+        RuntimeWarning,
+        stacklevel=3,
+    )
 
 
 def _load_impale_accel() -> ctypes.CDLL | None:
-    """Compile (once, cached) and load the exact-parity C++17 accelerator when g++ is available."""
+    """Compile (once, cached) and load the C++17 accelerator when g++ is available."""
     global _ACCEL_LIB, _ACCEL_TRIED
     if _ACCEL_TRIED:
         return _ACCEL_LIB
@@ -1133,7 +1143,11 @@ def _load_impale_accel() -> ctypes.CDLL | None:
     if os.environ.get("SEBBUILD_NO_IMPALE_ACCEL", "").strip() in ("1", "true", "yes"):
         return None
     gxx = shutil.which("g++")
-    if not gxx or not _ACCEL_SRC.is_file():
+    if not gxx:
+        _warn_accel_fallback("g++ not found on PATH")
+        return None
+    if not _ACCEL_SRC.is_file():
+        _warn_accel_fallback(f"missing source {_ACCEL_SRC}")
         return None
     try:
         from sebbuild_poe2.search.cache import default_scratch_dir
@@ -1159,14 +1173,22 @@ def _load_impale_accel() -> ctypes.CDLL | None:
                         str(_ACCEL_SRC),
                     ],
                     check=True,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
                     env=env,
                 )
                 os.replace(tmp_so, so_path)
-            except (OSError, subprocess.SubprocessError):
+            except subprocess.CalledProcessError as exc:
                 tmp_so.unlink(missing_ok=True)
                 if not so_path.is_file():
+                    stderr_lines = (exc.stderr or "").strip().splitlines()
+                    stderr_tail = stderr_lines[-1] if stderr_lines else f"exit {exc.returncode}"
+                    _warn_accel_fallback(f"g++ compile failed: {stderr_tail}")
+                    return None
+            except (OSError, subprocess.SubprocessError) as exc:
+                tmp_so.unlink(missing_ok=True)
+                if not so_path.is_file():
+                    _warn_accel_fallback(f"g++ invocation failed: {exc}")
                     return None
         lib = ctypes.CDLL(str(so_path))
         c_d = ctypes.c_double
@@ -1176,7 +1198,7 @@ def _load_impale_accel() -> ctypes.CDLL | None:
         c_ip = ctypes.POINTER(c_i)
         c_u64p = ctypes.POINTER(ctypes.c_uint64)
 
-        lib.impale_tracker_new.argtypes = [c_d, c_i, c_d, c_d, c_i, c_d, c_d, c_vp]
+        lib.impale_tracker_new.argtypes = [c_d, c_i, c_d, c_d, c_i, c_d, c_d, c_i, c_vp]
         lib.impale_tracker_new.restype = c_vp
         lib.impale_tracker_free.argtypes = [c_vp]
         lib.impale_tracker_free.restype = None
@@ -1223,7 +1245,8 @@ def _load_impale_accel() -> ctypes.CDLL | None:
         lib.impale_tracker_get_states.argtypes = [c_vp, c_u64p, c_dp, c_i]
         lib.impale_tracker_get_states.restype = None
         _ACCEL_LIB = lib
-    except (OSError, AttributeError, ImportError, subprocess.SubprocessError):
+    except (OSError, AttributeError, ImportError, subprocess.SubprocessError) as exc:
+        _warn_accel_fallback(f"load failed: {exc}")
         _ACCEL_LIB = None
     return _ACCEL_LIB
 
@@ -1282,6 +1305,7 @@ class _CppJointTirelessImpaleTracker:
             self.max_states,
             self.impale_store_frac,
             float(M.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC),
+            1 if _USE_COMPENSATED_SUM else 0,
             shared_ptr,
         )
 

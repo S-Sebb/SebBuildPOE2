@@ -795,6 +795,7 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
     return out
 
 
+@functools.lru_cache(maxsize=8)
 def load_all_gem_meta(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, GemMeta]:
     """Load and cache metadata for all active, meta, and support gems in ``data/poe2db_1.0/``."""
     return _load_all_gem_meta_cached(poe2db_dir.resolve())
@@ -805,6 +806,7 @@ def _norm_gem_index_cached(poe2db_dir: Path) -> dict[str, str]:
     return {_norm_key(name): name for name in _load_all_gem_meta_cached(poe2db_dir)}
 
 
+@functools.lru_cache(maxsize=8)
 def _norm_gem_index(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, str]:
     return _norm_gem_index_cached(poe2db_dir.resolve())
 
