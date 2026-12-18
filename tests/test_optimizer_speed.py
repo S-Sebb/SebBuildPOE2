@@ -687,6 +687,8 @@ def test_invoker_phase_d_checkpoint_resume_matches_uninterrupted(
             raise RuntimeError("injected refine failure")
         out = copy.deepcopy(nested)
         out["refined_marker"] = True
+        out["campaign_nodes"] = {str(i): [v10.START_ID, f"ref_{i}"] for i in range(1, 7)}
+        out["campaign_jewels"] = {str(i): [{"socket": f"sock_{i}", "refined": True}] for i in range(1, 7)}
         return out
 
     monkeypatch.setattr(inv_opt, "_build_diverse_arch_seeds", _fake_seeds)
@@ -703,6 +705,10 @@ def test_invoker_phase_d_checkpoint_resume_matches_uninterrupted(
     expected = inv_opt.optimize_full_v10_pack(max_workers=1)
     assert expected["nested"]["search_evidence"]["links_checked"] is True
     assert expected["nested"]["refined_marker"] is True
+    assert expected["campaign_nodes"] == expected["nested"]["campaign_nodes"]
+    assert expected["campaign_jewels"] == expected["nested"]["campaign_jewels"]
+    assert expected["campaign_nodes"]["1"] == [v10.START_ID, "ref_1"]
+    assert expected["campaign_jewels"]["1"] == [{"socket": "sock_1", "refined": True}]
     assert "phaseB_tree" in expected["search_stats"]
     assert "phaseC_jewels" in expected["search_stats"]
     assert expected["search_stats"]["phaseC_jewels"]["pruned_exact_dedup"] >= 1

@@ -49,7 +49,7 @@ def compute_code_version_hash(root: Path, *, pkg_dir: Path | None = None) -> str
     if code_root is not None:
         for fp in sorted(p for p in code_root.rglob("*.py") if p.is_file() and "__pycache__" not in p.parts):
             _hash_file(h, "pkg/" + fp.relative_to(code_root).as_posix(), fp)
-        for rel_cpp in ("search/_tree_knapsack.cpp", "maa_sword/_impale_stream_accel.cpp"):
+        for rel_cpp in ("search/_tree_knapsack.cpp", "maa_sword/_impale_stream_accel.cpp", "invoker/_combat_accel.cpp"):
             cpp_fp = code_root / rel_cpp
             if cpp_fp.is_file():
                 _hash_file(h, f"pkg/{rel_cpp}", cpp_fp)

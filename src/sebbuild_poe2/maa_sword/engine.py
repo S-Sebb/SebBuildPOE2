@@ -29,13 +29,20 @@ from sebbuild_poe2.core.jewel_engine import (
 )
 from sebbuild_poe2.core.stage_export import deserialize_jewel, serialize_jewel
 from sebbuild_poe2.core.tree_graph import PassiveTreeOptimizer, TreeGraph
+from sebbuild_poe2.maa_sword import _impale_stream as _imp_mod
 from sebbuild_poe2.maa_sword import items as v3items
 from sebbuild_poe2.maa_sword import sim_base as v2sim
 from sebbuild_poe2.maa_sword._impale_stream import (
     JointTirelessImpaleTracker,
+    PackedEventStream,
+    _CppJointTirelessImpaleTracker,
+    _pack_hit_quad,
     compute_event_bleed_uptimes,
     compute_event_emp_probs,
+    run_event_pass_cpp,
 )
+
+_USE_CPP_EVENT_PASS = True
 
 __all__ = [
     "MAA_CONDITIONAL_ASSUMPTIONS",
@@ -7066,7 +7073,142 @@ def simulate_v3_build_tier(
                     ),
                 )
                 imp_dmg_s = 0.0
-                cached_phys_s = [0.0] * len(all_events) if rec_imp_s_cache else []
+                cached_phys_s = []
+            leech_cap_v = M.LEECH_HIT_DAMAGE_CAP if track_leech_pass else 0.0
+            imp_lib = _imp_mod._ACCEL_LIB if _imp_mod._ACCEL_TRIED else _imp_mod._load_impale_accel()
+            use_cpp_event_pass = (
+                _USE_CPP_EVENT_PASS
+                and imp_lib is not None
+                and (
+                    not any_impale_active
+                    or (
+                        isinstance(imp_f, _CppJointTirelessImpaleTracker)
+                        and isinstance(imp_s, _CppJointTirelessImpaleTracker)
+                    )
+                )
+            )
+            if use_cpp_event_pass:
+                cpp_stream = _wc_stream_cache.get("_cpp_stream")
+                if not isinstance(cpp_stream, PackedEventStream):
+                    cpp_stream = PackedEventStream(
+                        all_events,
+                        cycle_records,
+                        ev_buff_mults,
+                        ev_hc_mults,
+                        ev_mark_cons,
+                        ev_emp_probs,
+                        ev_cast_ids,
+                        last_idx_for_cid,
+                        ev_bleed_probs,
+                        ev_ow_probs,
+                        ev_timed_inc,
+                        tr.get("bc_ground_windows") or (),
+                    )
+                    _wc_stream_cache["_cpp_stream"] = cpp_stream
+                hp_hi = _pack_hit_quad(hits_hi_0, hits_hi_b, hits_hi_0_s, hits_hi_b_s)
+                hp_lo = (
+                    hp_hi
+                    if (
+                        hits_lo_0 is hits_hi_0
+                        and hits_lo_b is hits_hi_b
+                        and hits_lo_0_s is hits_hi_0_s
+                        and hits_lo_b_s is hits_hi_b_s
+                    )
+                    else _pack_hit_quad(hits_lo_0, hits_lo_b, hits_lo_0_s, hits_lo_b_s)
+                )
+                cpp_res = run_event_pass_cpp(
+                    cpp_stream,
+                    phase_mode=phase_mode,
+                    track_leech_pass=track_leech_pass,
+                    disable_ele_shock=disable_ele_shock,
+                    any_impale_active=any_impale_active,
+                    eff_malice_impale=eff_malice_impale,
+                    wc_has_impale=wc_has_impale,
+                    sb_has_impale=sb_has_impale,
+                    use_imp_cache=use_imp_cache,
+                    rec_imp_cache=rec_imp_cache,
+                    use_imp_s_cache=use_imp_s_cache,
+                    rec_imp_s_cache=rec_imp_s_cache,
+                    cached_phys_f=cached_phys_f,
+                    cached_leech_f=cached_leech_f,
+                    cached_phys_s=cached_phys_s,
+                    imp_f=imp_f if isinstance(imp_f, _CppJointTirelessImpaleTracker) else None,
+                    imp_s=imp_s if isinstance(imp_s, _CppJointTirelessImpaleTracker) else None,
+                    init_imp_dmg_f=imp_dmg_f,
+                    init_imp_dmg_s=imp_dmg_s,
+                    hits_hi_packed=hp_hi,
+                    hits_lo_packed=hp_lo,
+                    hi_hb_diff=hits_hi_b is not hits_hi_0,
+                    hi_h0s_diff=hits_hi_0_s is not hits_hi_0,
+                    hi_hbs_diff=hits_hi_b_s is not hits_hi_0_s,
+                    lo_hb_diff=hits_lo_b is not hits_lo_0,
+                    lo_h0s_diff=hits_lo_0_s is not hits_lo_0,
+                    lo_hbs_diff=hits_lo_b_s is not hits_lo_0_s,
+                    cold_leech_enabled=cold_leech_enabled,
+                    has_mixed_dw_ll=has_mixed_dw_ll,
+                    has_mixed_dw_ml=has_mixed_dw_ml,
+                    is_dw=is_dw,
+                    has_bereks_grip=bool(has_bereks_grip),
+                    is_sand_wc_blood_cyc=(bp.stance_mode == "sand_wc_blood_cyc"),
+                    enemy_fully_broken_armour=bool(bp.enemy_fully_broken_armour),
+                    use_ws1_ruin=bool(use_ws1_ruin),
+                    has_timed_inc=bool(has_timed_inc),
+                    wc_has_combo_finisher=bool(wc_has_combo_finisher),
+                    wc_has_culmination=bool(wc_has_culmination),
+                    cyc_has_mom=bool(cyc_has_mom),
+                    cyc_has_burg=bool(cyc_has_burg),
+                    can_bleed_phys=bool(can_bleed_phys),
+                    bleed_crimson_assault=bool(bleed_crimson_assault),
+                    max_emp_charges=max_emp_charges,
+                    tot_sched_t=tot_sched_t,
+                    boss_eff_hp=boss_eff_hp,
+                    low_life_dmg_threshold=low_life_dmg_threshold,
+                    eff_boss_armour=eff_boss_armour,
+                    broken_phys_m=broken_phys_m,
+                    leech_cap_v=leech_cap_v,
+                    alt_ll_ratio_life=alt_ll_ratio_life,
+                    alt_ll_ratio_mana=alt_ll_ratio_mana,
+                    mh_ll_ratio=mh_ll_ratio,
+                    mh_ml_ratio=mh_ml_ratio,
+                    oh_ll_ratio=oh_ll_ratio,
+                    oh_ml_ratio=oh_ml_ratio,
+                    mark_cond_inc_frac=mark_cond_inc_frac,
+                    mark_cond_inc_frac_ll=mark_cond_inc_frac_ll,
+                    mark_cond_inc_frac_ws1=mark_cond_inc_frac_ws1,
+                    mark_cond_inc_frac_ws1_ll=mark_cond_inc_frac_ws1_ll,
+                    hit_chance=hit_chance,
+                    hit_chance_ws1=hit_chance_ws1,
+                    t_2m=t_2m,
+                    bleed_dur_s=bleed_dur_s,
+                    bleed_base_mag_mult=bleed_base_mag_mult,
+                    bleed_aggravate_chance=bleed_aggravate_chance,
+                    bleed_chance_frac_ws1=bleed_chance_frac_ws1,
+                    bleed_chance_frac_ws2=bleed_chance_frac_ws2,
+                    bb_20q_bleed_more=bb_20q_bleed_more,
+                )
+                if cpp_res is not None:
+                    new_cpf = cpp_res.pop("_cached_phys_f")
+                    new_clf = cpp_res.pop("_cached_leech_f")
+                    new_cps = cpp_res.pop("_cached_phys_s")
+                    if any_impale_active:
+                        if not use_imp_cache and rec_imp_cache and imp_cache_key is not None:
+                            _wc_stream_cache[imp_cache_key] = (
+                                imp_f,
+                                new_cpf,
+                                new_clf if new_clf is not None else [],
+                                cpp_res["imp_dmg_f"],
+                            )
+                        if not use_imp_s_cache and rec_imp_s_cache and imp_s_cache_key is not None:
+                            _wc_stream_cache[imp_s_cache_key] = (
+                                imp_s,
+                                new_cps,
+                                cpp_res["imp_dmg_s"],
+                            )
+                    cpp_res["imp_f"] = imp_f
+                    cpp_res["imp_s"] = imp_s
+                    return cpp_res
+            if rec_imp_s_cache and not cached_phys_s:
+                cached_phys_s = [0.0] * len(all_events)
             _track_life_leech = track_leech_pass and (cold_leech_enabled or has_mixed_dw_ll)
             _track_mana_leech = track_leech_pass and has_mixed_dw_ml
             ev_leech_phys: list[float] = [0.0] * len(all_events) if track_leech_pass else []

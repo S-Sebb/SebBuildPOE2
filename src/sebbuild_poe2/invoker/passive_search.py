@@ -4,17 +4,38 @@ from __future__ import annotations
 
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import nullcontext
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 from itertools import chain, combinations, product
 
 from sebbuild_poe2.core import gem_meta, progression
 from sebbuild_poe2.core import tree_opt_helpers as trees
+from sebbuild_poe2.core.parallel import make_process_pool
 from sebbuild_poe2.invoker import builder, items_base, optimizer, sim
 from sebbuild_poe2.invoker import sim_base as graph
 
 TIERS = ("early", "mid", "late", "chase")
 ICE_SELECTION_TRIALS = 300
+_ACTIVE_POOL: ContextVar[ProcessPoolExecutor | None] = ContextVar("_ACTIVE_POOL", default=None)
+
+
+@contextmanager
+def _pool_ctx(workers: int):
+    """Reuse an enclosing worker pool (e.g. from ``refine_trees``) or open a fork pool."""
+    if workers <= 1:
+        yield None
+        return
+    existing = _ACTIVE_POOL.get()
+    if existing is not None:
+        yield existing
+        return
+    with make_process_pool(workers) as executor:
+        token = _ACTIVE_POOL.set(executor)
+        try:
+            yield executor
+        finally:
+            _ACTIVE_POOL.reset(token)
 
 
 def _proposals(current, required, pool, *, limit):
@@ -96,7 +117,7 @@ def search_campaign_links(pack: dict, *, workers: int = 4) -> None:
                 rec = dict(row, herald_mode=mode, bon_supports=list(links), dagger_base=base, weapon_style=style)
                 jobs.append((n, rec, pack["campaign_nodes"][str(n)], maps[n], lesson))
     if workers > 1:
-        with ProcessPoolExecutor(max_workers=workers) as executor:
+        with _pool_ctx(workers) as executor:
             results = list(executor.map(_replay, jobs, chunksize=8))
     else:
         results = list(map(_replay, jobs))
@@ -223,7 +244,7 @@ def search_stage(
                 continue
         jobs.append((stage, record, nodes, planned[stage], lesson))
     if workers > 1 and len(jobs) > 8:
-        with ProcessPoolExecutor(max_workers=workers) as executor:
+        with _pool_ctx(workers) as executor:
             scores = list(executor.map(_replay, jobs, chunksize=4))
     else:
         scores = list(map(_replay, jobs))
@@ -317,7 +338,7 @@ def search_freeze_loadouts(pack: dict, tier: str, *, workers: int = 4) -> dict:
     if row.get("herald_mode") == "ice":
         jobs.append((tier, dict(row), maps[stage]))
     if workers > 1:
-        with ProcessPoolExecutor(max_workers=workers) as executor:
+        with _pool_ctx(workers) as executor:
             scores = list(executor.map(_screen_links, jobs, chunksize=6))
     else:
         scores = list(map(_screen_links, jobs))
@@ -426,7 +447,7 @@ def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
             )
             jobs.append((tier, trial, maps[stage]))
     if workers > 1:
-        with ProcessPoolExecutor(max_workers=workers) as executor:
+        with _pool_ctx(workers) as executor:
             scores = list(executor.map(_screen_links, jobs, chunksize=8))
     else:
         scores = list(map(_screen_links, jobs))
@@ -502,7 +523,7 @@ def search_branches(pack: dict, tier: str, *, workers: int = 4, width: int = 16,
             for ids in options
         ]
         if workers > 1 and len(jobs) > 8:
-            with ProcessPoolExecutor(max_workers=workers) as executor:
+            with _pool_ctx(workers) as executor:
                 return list(executor.map(_eval_branch, jobs, chunksize=4))
         return list(map(_eval_branch, jobs))
 
@@ -689,7 +710,7 @@ def search_joint_campaign_links(pack: dict, *, workers: int = 4, stages: tuple[i
                     for links in group:
                         jobs.append((stage, rec, nodes, maps[stage], lesson, key, links, partners, req))
 
-    with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as executor:
+    with _pool_ctx(workers) as executor:
         scores = executor.map(_campaign_link_probe, jobs, chunksize=12) if executor else map(_campaign_link_probe, jobs)
         best = {}
         for job, score in zip(jobs, scores, strict=True):
@@ -916,7 +937,7 @@ def search_mana_links(pack: dict, *, workers: int = 4, stages: tuple[int, ...] =
                         candidate = dict(trial, weapon_style=style, ee_support_profile=ee)
                         jobs.append((stage, candidate, nodes, maps[stage], lesson))
     if workers > 1:
-        with ProcessPoolExecutor(max_workers=workers) as executor:
+        with _pool_ctx(workers) as executor:
             scores = list(executor.map(_mana_score, jobs, chunksize=8))
     else:
         scores = list(map(_mana_score, jobs))
@@ -1019,7 +1040,8 @@ def search_mana_links(pack: dict, *, workers: int = 4, stages: tuple[int, ...] =
 def refine_boss_links(pack: dict, *, workers: int = 4) -> None:
     """Recheck every modeled Shadow Assault group after settling the gear and Blade links."""
     maps = builder.plan_10stage_travel_maps_for_results(pack)
-    with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as executor:
+    with _pool_ctx(workers) as executor:
+        tier_jobs: list[tuple[int, str, list]] = []
         for stage, tier in enumerate(TIERS, 7):
             row = pack[tier]
             current = row["supports_list"]
@@ -1039,7 +1061,15 @@ def refine_boss_links(pack: dict, *, workers: int = 4) -> None:
                     supports=sim.canonical_sa_support_key(links, tier=tier),
                 )
                 jobs.append((stage, trial, row["jewel_base_nodes"], maps[stage], None))
-            scores = list(executor.map(_replay, jobs, chunksize=8) if executor else map(_replay, jobs))
+            tier_jobs.append((stage, tier, jobs))
+        # Batch all 4 tiers into one dispatch to eliminate cross-tier barrier stalls;
+        # each tier still validates and commits strictly in order against ``maps``.
+        flat_jobs = [job for _, _, jobs in tier_jobs for job in jobs]
+        flat_scores = list(executor.map(_replay, flat_jobs, chunksize=8) if executor else map(_replay, flat_jobs))
+        offset = 0
+        for stage, tier, jobs in tier_jobs:
+            scores = flat_scores[offset : offset + len(jobs)]
+            offset += len(jobs)
             if scores[0] is None:
                 raise ValueError(f"Invalid starting Shadow Assault configuration for {tier}")
             passing = [(score, job[1]) for score, job in zip(scores, jobs, strict=True) if score is not None]
@@ -1098,7 +1128,7 @@ def refine_anoints(pack: dict, *, workers: int = 4) -> None:
             for name in names
         )
     if workers > 1:
-        with ProcessPoolExecutor(max_workers=workers) as executor:
+        with _pool_ctx(workers) as executor:
             scores = list(executor.map(_replay, jobs, chunksize=4))
     else:
         scores = list(map(_replay, jobs))
@@ -1129,63 +1159,81 @@ def refine_anoints(pack: dict, *, workers: int = 4) -> None:
             raise ValueError(f"No eligible anoint for {tier}")
 
 
-def refine_ascendancies(pack: dict) -> None:
+def _eval_asc_trial(job):
+    tier, trial, tmap = job
+    result = optimizer._eval_endgame_record_on_tmap(trial, tier, tmap)
+    if not optimizer.passes_endgame_acceptance(result, tier):
+        return None
+    audit = builder.audit_stage_budget_from_record(tier, trial, travel_map=tmap, res_stage=result)
+    if not audit["passes_whole_build_budget_gate"]:
+        return None
+    return result
+
+
+def refine_ascendancies(pack: dict, *, workers: int = 1) -> None:
     """Recheck ascendancies after jewels, supports and conversion have settled."""
     maps = builder.plan_10stage_travel_maps_for_results(pack)
-    for stage, tier in enumerate(TIERS, 7):
-        row = pack[tier]
-        options = [row]
-        for asc in optimizer.get_monk_ascendancies(include_all_monk=True):
-            if len(asc["asc_nodes"]) != len(row["asc_nodes"]) or set(asc["asc_nodes"]) == set(row["asc_nodes"]):
-                continue
-            options.append(
-                dict(
-                    row,
-                    ascendancy=asc.get("ascendancy"),
-                    asc_nodes=asc["asc_nodes"],
-                    ascendancy_key=asc["key"],
-                    asc_overrides=asc["asc_overrides"],
-                )
-            )
-        passed = []
-        for trial in options:
-            try:
-                planned = builder.plan_10stage_travel_maps_for_results({**pack, tier: trial})
-            except ValueError:
-                continue
-            if planned != maps:
-                continue
-            if stage <= 8:
-                transitions = [
-                    dict(
-                        pack["campaign_stage_meta"]["6"],
-                        stage=6,
-                        reg_nodes=pack["campaign_nodes"]["6"],
-                        travel_map=maps[6],
-                    )
-                ]
-                for st in (7, 8):
-                    rec = trial if stage == st else pack[TIERS[st - 7]]
-                    transitions.append(dict(rec, stage=st, reg_nodes=rec["jewel_base_nodes"], travel_map=maps[st]))
-                if any(change["total"] > 10 for change in builder.compute_stage_transitions(transitions).values()):
+    with _pool_ctx(workers) as executor:
+        for stage, tier in enumerate(TIERS, 7):
+            row = pack[tier]
+            options = [row]
+            for asc in optimizer.get_monk_ascendancies(include_all_monk=True):
+                if len(asc["asc_nodes"]) != len(row["asc_nodes"]) or set(asc["asc_nodes"]) == set(row["asc_nodes"]):
                     continue
-            result = optimizer._eval_endgame_record_on_tmap(trial, tier, maps[stage])
-            if not optimizer.passes_endgame_acceptance(result, tier):
-                continue
-            audit = builder.audit_stage_budget_from_record(tier, trial, travel_map=maps[stage], res_stage=result)
-            if audit["passes_whole_build_budget_gate"]:
-                passed.append((result["score"], trial, result))
-        if not passed:
-            raise ValueError(f"{tier} has no qualified ascendancy on the final travel plan")
-        score, winner, metrics = max(passed, key=lambda entry: entry[0])
-        optimizer._sync_endgame_record_metrics(winner, metrics, tier, travel_map=maps[stage])
-        pack[tier] = winner
-        pack["search_evidence"][tier]["settled_ascendancies"] = {
-            "checked": len(options),
-            "qualified": len(passed),
-            "score": score,
-            "selected": winner["ascendancy_key"],
-        }
+                options.append(
+                    dict(
+                        row,
+                        ascendancy=asc.get("ascendancy"),
+                        asc_nodes=asc["asc_nodes"],
+                        ascendancy_key=asc["key"],
+                        asc_overrides=asc["asc_overrides"],
+                    )
+                )
+            feasible = []
+            for trial in options:
+                try:
+                    planned = builder.plan_10stage_travel_maps_for_results({**pack, tier: trial})
+                except ValueError:
+                    continue
+                if planned != maps:
+                    continue
+                if stage <= 8:
+                    transitions = [
+                        dict(
+                            pack["campaign_stage_meta"]["6"],
+                            stage=6,
+                            reg_nodes=pack["campaign_nodes"]["6"],
+                            travel_map=maps[6],
+                        )
+                    ]
+                    for st in (7, 8):
+                        rec = trial if stage == st else pack[TIERS[st - 7]]
+                        transitions.append(dict(rec, stage=st, reg_nodes=rec["jewel_base_nodes"], travel_map=maps[st]))
+                    if any(change["total"] > 10 for change in builder.compute_stage_transitions(transitions).values()):
+                        continue
+                feasible.append(trial)
+            jobs = [(tier, trial, maps[stage]) for trial in feasible]
+            evals = (
+                list(executor.map(_eval_asc_trial, jobs, chunksize=2))
+                if executor and len(jobs) > 1
+                else list(map(_eval_asc_trial, jobs))
+            )
+            passed = [
+                (result["score"], trial, result)
+                for trial, result in zip(feasible, evals, strict=True)
+                if result is not None
+            ]
+            if not passed:
+                raise ValueError(f"{tier} has no qualified ascendancy on the final travel plan")
+            score, winner, metrics = max(passed, key=lambda entry: entry[0])
+            optimizer._sync_endgame_record_metrics(winner, metrics, tier, travel_map=maps[stage])
+            pack[tier] = winner
+            pack["search_evidence"][tier]["settled_ascendancies"] = {
+                "checked": len(options),
+                "qualified": len(passed),
+                "score": score,
+                "selected": winner["ascendancy_key"],
+            }
 
 
 def _ice_probe(job):
@@ -1271,7 +1319,7 @@ def refine_ice_reliability(pack: dict, *, workers: int = 4) -> None:
         jobs = [(r, tm, trials) for r in rows]
         if workers <= 1:
             return list(map(_ice_probe, jobs))
-        with ProcessPoolExecutor(max_workers=workers) as ex:
+        with _pool_ctx(workers) as ex:
             return list(ex.map(_ice_probe, jobs, chunksize=1 if trials else 6))
 
     scores = evaluate(options, 0)
@@ -1310,48 +1358,54 @@ def refine_ice_reliability(pack: dict, *, workers: int = 4) -> None:
     }
 
 
+def _run_tier_freeze_branch_recover(pack: dict, tier: str, *, workers: int, limit: int) -> dict:
+    evidence = pack["search_evidence"].setdefault(tier, {})
+    evidence["freeze_loadouts"] = search_freeze_loadouts(pack, tier, workers=workers)
+    evidence["branch_search"] = search_branches(pack, tier, workers=workers, width=limit)
+    evidence["clear_recovery"] = recover_clear(pack, tier, workers=workers)
+    return evidence
+
+
 def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
     """Work backwards from Act 6, then forwards from Early. Replay winners in budget finalization."""
-    search_campaign_links(pack, workers=workers)
-    for tier in TIERS:
-        evidence = pack["search_evidence"].setdefault(tier, {})
-        evidence["freeze_loadouts"] = search_freeze_loadouts(pack, tier, workers=workers)
-        evidence["branch_search"] = search_branches(pack, tier, workers=workers, width=limit)
-        evidence["clear_recovery"] = recover_clear(pack, tier, workers=workers)
-    for stage in (*range(6, 0, -1), 7, 8, 9, 10):
-        nodes, evidence = search_stage(pack, stage, workers=workers, limit=limit, reroute=False)
-        if stage <= 6:
-            key = f"act_{stage}"
-            pack["campaign_nodes"][str(stage)] = nodes
-        else:
+    with _pool_ctx(workers):
+        search_campaign_links(pack, workers=workers)
+        for tier in TIERS:
+            _run_tier_freeze_branch_recover(pack, tier, workers=workers, limit=limit)
+        for stage in (*range(6, 0, -1), 7, 8, 9, 10):
+            nodes, evidence = search_stage(pack, stage, workers=workers, limit=limit, reroute=False)
+            if stage <= 6:
+                key = f"act_{stage}"
+                pack["campaign_nodes"][str(stage)] = nodes
+            else:
+                key = TIERS[stage - 7]
+                rec = pack[key]
+                rec["jewel_base_nodes"] = nodes
+                rec["nodes"] = sorted(set(nodes) | set(rec["disconnected_nodes"]), key=int)
+            pack["search_evidence"].setdefault(key, {})["passive_search"] = evidence
+        # Use a separate pass so a beam full of unaffordable attribute reroutes
+        # cannot crowd out exchanges that work with the original travel map.
+        for stage in range(10, 6, -1):
             key = TIERS[stage - 7]
+            nodes, evidence = search_stage(pack, stage, workers=workers, limit=limit)
             rec = pack[key]
             rec["jewel_base_nodes"] = nodes
             rec["nodes"] = sorted(set(nodes) | set(rec["disconnected_nodes"]), key=int)
-        pack["search_evidence"].setdefault(key, {})["passive_search"] = evidence
-    # Use a separate pass so a beam full of unaffordable attribute reroutes
-    # cannot crowd out exchanges that work with the original travel map.
-    for stage in range(10, 6, -1):
-        key = TIERS[stage - 7]
-        nodes, evidence = search_stage(pack, stage, workers=workers, limit=limit)
-        rec = pack[key]
-        rec["jewel_base_nodes"] = nodes
-        rec["nodes"] = sorted(set(nodes) | set(rec["disconnected_nodes"]), key=int)
-        pack["search_evidence"][key]["reroute_search"] = evidence
-    campaign, joint = search_campaign_paths(pack, workers=workers)
-    pack["campaign_nodes"] = campaign
-    for number, stats in joint.items():
-        pack["search_evidence"][f"act_{number}"]["joint_routes"] = stats
-    search_mana_links(pack, workers=workers)
-    refine_anoints(pack, workers=workers)
-    polish_progression(pack, workers=workers)
-    refine_jewels(pack, workers=workers)
-    refine_ascendancies(pack)
-    refine_boss_links(pack, workers=workers)
-    refine_ice_reliability(pack, workers=workers)
-    pack["search_evidence"]["campaign_timing"] = retime_campaign(pack, workers=workers)
-    refine_campaign_jewels(pack)
-    refine_campaign_progression(pack, workers=workers)
+            pack["search_evidence"][key]["reroute_search"] = evidence
+        campaign, joint = search_campaign_paths(pack, workers=workers)
+        pack["campaign_nodes"] = campaign
+        for number, stats in joint.items():
+            pack["search_evidence"][f"act_{number}"]["joint_routes"] = stats
+        search_mana_links(pack, workers=workers)
+        refine_anoints(pack, workers=workers)
+        polish_progression(pack, workers=workers)
+        refine_jewels(pack, workers=workers)
+        refine_ascendancies(pack, workers=workers)
+        refine_boss_links(pack, workers=workers)
+        refine_ice_reliability(pack, workers=workers)
+        pack["search_evidence"]["campaign_timing"] = retime_campaign(pack, workers=workers)
+        refine_campaign_jewels(pack)
+        refine_campaign_progression(pack, workers=workers)
 
 
 def _campaign_ascendancies(points: int):
@@ -1379,7 +1433,7 @@ def refine_campaign_ascendancies(pack: dict, *, workers: int = 4) -> dict:
     refunds = len(set(campaign["6"]) - set(early["nodes"]))
     refunds += sum(maps[6][i] != maps[7][i] for i in maps[6].keys() & maps[7].keys())
     layers, scores, stats = [], [], []
-    with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as executor:
+    with _pool_ctx(workers) as executor:
         for stage in range(1, 7):
             key = str(stage)
             row = rows[key]
@@ -1487,7 +1541,7 @@ def refine_exit_branches(pack: dict, *, workers: int = 4, extend: bool = False) 
         else:
             yield from _campaign_exit_routes(base[stage], retiring, base[2], rows[str(stage)])
 
-    with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as executor:
+    with _pool_ctx(workers) as executor:
         for stage in (6, 5, 4, 3):
             candidates = []
             for nodes in dict.fromkeys(proposals(stage)):
@@ -1562,7 +1616,7 @@ def refine_campaign_accessories(pack: dict, *, workers: int = 4, finalists: int 
     lesson = pack["early"]["karui_lesson"]
     rows = pack["campaign_stage_meta"]
     _, baseline = search_progression(pack, workers=workers, active_stages=())
-    with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as executor:
+    with _pool_ctx(workers) as executor:
         for stage in range(6, 0, -1):
             campaign = {int(k): v for k, v in pack["campaign_nodes"].items()}
             key = str(stage)
@@ -1730,7 +1784,7 @@ def search_campaign_paths(pack: dict, *, workers: int = 4, limit: int = 64) -> t
             jobs.append((stage, rec, nodes, maps[stage], early["karui_lesson"]))
             evidence[key]["replayed"] += 1
     if workers > 1:
-        with ProcessPoolExecutor(max_workers=workers) as executor:
+        with _pool_ctx(workers) as executor:
             scores = list(executor.map(_replay, jobs, chunksize=8))
     else:
         scores = list(map(_replay, jobs))
@@ -1925,7 +1979,7 @@ def search_progression(
     keys = [(stage, tuple(nodes), tuple(sorted(tm.items()))) for stage, _, nodes, tm, _ in jobs]
     pending = {key: job for key, job in zip(keys, jobs) if key not in cache}
     if workers > 1 and pending:
-        with ProcessPoolExecutor(max_workers=workers) as executor:
+        with _pool_ctx(workers) as executor:
             cache.update(zip(pending, executor.map(_replay, pending.values(), chunksize=6)))
     else:
         cache.update(zip(pending, map(_replay, pending.values())))
@@ -1960,7 +2014,7 @@ def search_progression(
                 row = dict(row, jewel_base_nodes=ids, nodes=sorted(nodes | set(row["disconnected_nodes"]), key=int))
             extras.append((stage, row, ids, maps[stage], pack["early"]["karui_lesson"]))
         if workers > 1:
-            with ProcessPoolExecutor(max_workers=workers) as executor:
+            with _pool_ctx(workers) as executor:
                 results = list(executor.map(_replay, extras, chunksize=5))
         else:
             results = list(map(_replay, extras))
@@ -2036,11 +2090,11 @@ def retime_campaign(pack: dict, *, workers: int = 4) -> list[dict]:
     maps = builder.plan_10stage_travel_maps_for_results(pack)
     rows = pack["campaign_stage_meta"]
     lesson = pack["early"]["karui_lesson"]
-    with ProcessPoolExecutor(max_workers=workers) as executor:
+    with _pool_ctx(workers) as executor:
 
         def evaluate(stage, choices):
             jobs = [(stage, rows[str(stage)], ids, maps[6], lesson) for ids in choices]
-            return executor.map(_replay, jobs, chunksize=6)
+            return executor.map(_replay, jobs, chunksize=6) if executor else map(_replay, jobs)
 
         chosen, history = trees.retime_campaign(
             graph.START_ID,
@@ -2099,13 +2153,11 @@ def refine_campaign_jewels(pack: dict) -> None:
 
 def refine_jewels(pack: dict, *, workers: int = 4) -> None:
     """Replay rare and Megalomaniac substitutions and reprice each winner on the full export."""
-    from contextlib import nullcontext
-
     je = optimizer.je
     geom = je.get_default_geometry()
     maps = builder.plan_10stage_travel_maps_for_results(pack)
     allowed = {k for k, v in sim._JEWEL_STAT_TO_AGG.items() if isinstance(v, str)}
-    with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as executor:
+    with _pool_ctx(workers) as executor:
         for stage, tier in enumerate(TIERS, 7):
             row = pack[tier]
             history = []

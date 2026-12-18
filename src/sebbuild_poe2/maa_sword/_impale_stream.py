@@ -9,6 +9,7 @@ import os
 import random
 import shutil
 import subprocess
+import threading
 import warnings
 from pathlib import Path
 
@@ -1123,7 +1124,351 @@ class _PyJointTirelessImpaleTracker:
 _ACCEL_SRC = Path(__file__).resolve().with_name("_impale_stream_accel.cpp")
 _ACCEL_LIB: ctypes.CDLL | None = None
 _ACCEL_TRIED = False
+_ACCEL_LOCK = threading.Lock()
 _USE_COMPENSATED_SUM = sum([1.0, 1e-16, 1e-16]) != 1.0
+
+_EVENT_KIND_MAP: dict[str, int] = {
+    "cost_icry": 1,
+    "cost_wc": 2,
+    "cost_sb": 3,
+    "cost_bb": 4,
+    "wc_strike": 5,
+    "wc_sand_emp": 6,
+    "wc_sand_un": 7,
+    "cyc_hit": 8,
+    "cyc_wave": 9,
+    "bc_hit": 10,
+    "ss_hit": 11,
+    "ss_disk": 12,
+    "bb_hit": 13,
+    "bb_expl": 14,
+    "sb_hit": 15,
+}
+
+_HIT_TRIPLE_KEYS: tuple[str, ...] = (
+    "wc_st_e",
+    "wc_st_u",
+    "wc_sn_e",
+    "wc_sn_u",
+    "cyc_e",
+    "cyc_u",
+    "cyc_e_el",
+    "cyc_u_el",
+    "cyc_e_oh",
+    "cyc_u_oh",
+    "cyc_e_el_oh",
+    "cyc_u_el_oh",
+    "bc_u",
+    "bw_e",
+    "bw_u",
+    "bw_e_el",
+    "bw_u_el",
+    "ss_e",
+    "ss_u",
+    "ssd_e",
+    "ssd_u",
+    "bbs_e",
+    "bbs_u",
+    "bbe_e",
+    "bbe_u",
+    "sb_e",
+    "sb_u",
+)
+_HK_COUNT = len(_HIT_TRIPLE_KEYS)
+_PHASE_MODE_MAP: dict[str, int] = {"high": 0, "low": 1, "causal_ttk": 2}
+_C_DP = ctypes.POINTER(ctypes.c_double)
+_C_I32P = ctypes.POINTER(ctypes.c_int32)
+_C_U8P = ctypes.POINTER(ctypes.c_uint8)
+_HIT_TBL_ARRAY = ctypes.c_double * (4 * _HK_COUNT * 3)
+_CF_TBL_ARRAY = ctypes.c_double * _HK_COUNT
+
+
+class _EventPassInput(ctypes.Structure):
+    _fields_ = [
+        ("n_ev", ctypes.c_int32),
+        ("n_cyc", ctypes.c_int32),
+        ("n_bc_wins", ctypes.c_int32),
+        ("phase_mode", ctypes.c_int32),
+        ("track_leech_pass", ctypes.c_int32),
+        ("disable_ele_shock", ctypes.c_int32),
+        ("any_impale_active", ctypes.c_int32),
+        ("eff_malice_impale", ctypes.c_int32),
+        ("wc_has_impale", ctypes.c_int32),
+        ("sb_has_impale", ctypes.c_int32),
+        ("use_imp_cache", ctypes.c_int32),
+        ("rec_imp_cache", ctypes.c_int32),
+        ("has_cached_leech_f", ctypes.c_int32),
+        ("use_imp_s_cache", ctypes.c_int32),
+        ("rec_imp_s_cache", ctypes.c_int32),
+        ("cold_leech_enabled", ctypes.c_int32),
+        ("has_mixed_dw_ll", ctypes.c_int32),
+        ("has_mixed_dw_ml", ctypes.c_int32),
+        ("is_dw", ctypes.c_int32),
+        ("has_bereks_grip", ctypes.c_int32),
+        ("is_sand_wc_blood_cyc", ctypes.c_int32),
+        ("enemy_fully_broken_armour", ctypes.c_int32),
+        ("use_ws1_ruin", ctypes.c_int32),
+        ("has_timed_inc", ctypes.c_int32),
+        ("wc_has_combo_finisher", ctypes.c_int32),
+        ("wc_has_culmination", ctypes.c_int32),
+        ("cyc_has_mom", ctypes.c_int32),
+        ("cyc_has_burg", ctypes.c_int32),
+        ("can_bleed_phys", ctypes.c_int32),
+        ("bleed_crimson_assault", ctypes.c_int32),
+        ("max_emp_charges", ctypes.c_int32),
+        ("hi_hb_diff", ctypes.c_int32),
+        ("hi_h0s_diff", ctypes.c_int32),
+        ("hi_hbs_diff", ctypes.c_int32),
+        ("lo_hb_diff", ctypes.c_int32),
+        ("lo_h0s_diff", ctypes.c_int32),
+        ("lo_hbs_diff", ctypes.c_int32),
+        ("releases_cap", ctypes.c_int32),
+        ("tot_sched_t", ctypes.c_double),
+        ("boss_eff_hp", ctypes.c_double),
+        ("low_life_dmg_threshold", ctypes.c_double),
+        ("eff_boss_armour", ctypes.c_double),
+        ("broken_phys_m", ctypes.c_double),
+        ("leech_cap_v", ctypes.c_double),
+        ("alt_ll_ratio_life", ctypes.c_double),
+        ("alt_ll_ratio_mana", ctypes.c_double),
+        ("mh_ll_ratio", ctypes.c_double),
+        ("mh_ml_ratio", ctypes.c_double),
+        ("oh_ll_ratio", ctypes.c_double),
+        ("oh_ml_ratio", ctypes.c_double),
+        ("mark_cond_inc_frac", ctypes.c_double),
+        ("mark_cond_inc_frac_ll", ctypes.c_double),
+        ("mark_cond_inc_frac_ws1", ctypes.c_double),
+        ("mark_cond_inc_frac_ws1_ll", ctypes.c_double),
+        ("hit_chance", ctypes.c_double),
+        ("hit_chance_ws1", ctypes.c_double),
+        ("t_2m", ctypes.c_double),
+        ("bleed_dur_s", ctypes.c_double),
+        ("bleed_base_mag_mult", ctypes.c_double),
+        ("bleed_aggravate_chance", ctypes.c_double),
+        ("bleed_chance_frac_ws1", ctypes.c_double),
+        ("bleed_chance_frac_ws2", ctypes.c_double),
+        ("bb_20q_bleed_more", ctypes.c_double),
+        ("init_imp_dmg_f", ctypes.c_double),
+        ("init_imp_dmg_s", ctypes.c_double),
+        ("imp_f", ctypes.c_void_p),
+        ("imp_s", ctypes.c_void_p),
+        ("ev_t", _C_DP),
+        ("ev_k", _C_I32P),
+        ("ev_v", _C_DP),
+        ("ev_ws1", _C_U8P),
+        ("ev_ci", _C_I32P),
+        ("ev_buff_mults", _C_DP),
+        ("ev_hc_mults", _C_DP),
+        ("ev_mark_cons", _C_DP),
+        ("ev_emp_probs", _C_DP),
+        ("ev_bleed_probs", _C_DP),
+        ("ev_ow_probs", _C_DP),
+        ("ev_timed_inc", _C_DP),
+        ("ev_is_last_cid", _C_U8P),
+        ("cyc_p_blood", _C_DP),
+        ("cyc_p_sand", _C_DP),
+        ("cyc_combo_ready", _C_U8P),
+        ("cyc_combo_stacks", _C_I32P),
+        ("cyc_wc_burgeon_m", _C_DP),
+        ("cyc_wc_rf2_m", _C_DP),
+        ("cyc_wc_swing_t", _C_DP),
+        ("cyc_t_cyc_start", _C_DP),
+        ("cyc_cyc_ac_boosted", _C_U8P),
+        ("cyc_cyc_rf2_m", _C_DP),
+        ("bc_ws", _C_DP),
+        ("bc_we", _C_DP),
+        ("hits_hi", _C_DP),
+        ("hits_lo", _C_DP),
+        ("cf_hi", _C_DP),
+        ("cf_lo", _C_DP),
+        ("cached_phys_f", _C_DP),
+        ("cached_leech_f", _C_DP),
+        ("cached_phys_s", _C_DP),
+        ("ev_leech_phys", _C_DP),
+        ("ev_leech_life", _C_DP),
+        ("ev_leech_mana", _C_DP),
+        ("rel_t", _C_DP),
+        ("rel_swing", _C_DP),
+        ("rel_dmg", _C_DP),
+    ]
+
+
+class _EventPassOutput(ctypes.Structure):
+    _fields_ = [
+        ("imp_dmg_f", ctypes.c_double),
+        ("imp_dmg_s", ctypes.c_double),
+        ("cum_d", ctypes.c_double),
+        ("cum_ds", ctypes.c_double),
+        ("tail_d", ctypes.c_double),
+        ("tail_ds", ctypes.c_double),
+        ("ttk_v", ctypes.c_double),
+        ("wc_tot", ctypes.c_double),
+        ("sec_tot", ctypes.c_double),
+        ("sb_tot", ctypes.c_double),
+        ("bleed_dps", ctypes.c_double),
+        ("imp_f_prob_sum", ctypes.c_double),
+        ("shock_ev_hit_cnt", ctypes.c_int32),
+        ("shock_ev_tot_cnt", ctypes.c_int32),
+        ("cyc_el_hits_pass", ctypes.c_int32),
+        ("cyc_tot_hits_pass", ctypes.c_int32),
+        ("n_releases", ctypes.c_int32),
+    ]
+
+
+class PackedEventStream:
+    """Reusable flat ctypes buffers for a MAA event stream across `_run_event_pass` calls."""
+
+    __slots__ = (
+        "bc_we",
+        "bc_ws",
+        "cyc_combo_ready",
+        "cyc_combo_stacks",
+        "cyc_cyc_ac_boosted",
+        "cyc_cyc_rf2_m",
+        "cyc_p_blood",
+        "cyc_p_sand",
+        "cyc_t_cyc_start",
+        "cyc_wc_burgeon_m",
+        "cyc_wc_rf2_m",
+        "cyc_wc_swing_t",
+        "ev_bleed_probs",
+        "ev_buff_mults",
+        "ev_ci",
+        "ev_emp_probs",
+        "ev_hc_mults",
+        "ev_is_last_cid",
+        "ev_k",
+        "ev_mark_cons",
+        "ev_ow_probs",
+        "ev_t",
+        "ev_timed_inc",
+        "ev_v",
+        "ev_ws1",
+        "n_bc_wins",
+        "n_cyc",
+        "n_ev",
+        "out_ll",
+        "out_lm",
+        "out_lp",
+        "rel_cap",
+        "rel_dmg",
+        "rel_swing",
+        "rel_t",
+    )
+
+    def __init__(
+        self,
+        all_events: list[tuple[float, str, float, bool, int]],
+        cycle_records: list[dict],
+        ev_buff_mults: list[float],
+        ev_hc_mults: list[float],
+        ev_mark_cons: list[float],
+        ev_emp_probs: list[float],
+        ev_cast_ids: list[int],
+        last_idx_for_cid: dict[int, int],
+        ev_bleed_probs: list[float],
+        ev_ow_probs: list[float],
+        ev_timed_inc: list[float],
+        bc_ground_windows: tuple[tuple[float, float], ...] | list[tuple[float, float]],
+    ) -> None:
+        n_ev = len(all_events)
+        for name, seq in (
+            ("ev_buff_mults", ev_buff_mults),
+            ("ev_hc_mults", ev_hc_mults),
+            ("ev_mark_cons", ev_mark_cons),
+            ("ev_emp_probs", ev_emp_probs),
+            ("ev_cast_ids", ev_cast_ids),
+            ("ev_bleed_probs", ev_bleed_probs),
+            ("ev_ow_probs", ev_ow_probs),
+            ("ev_timed_inc", ev_timed_inc),
+        ):
+            if len(seq) != n_ev:
+                raise ValueError(f"{name} length ({len(seq)}) must match all_events length ({n_ev})")
+        n_cyc = len(cycle_records)
+        n_bc = len(bc_ground_windows)
+        self.n_ev = n_ev
+        self.n_cyc = n_cyc
+        self.n_bc_wins = n_bc
+
+        d_ev = ctypes.c_double * n_ev
+        i_ev = ctypes.c_int32 * n_ev
+        u_ev = ctypes.c_uint8 * n_ev
+        kmap = _EVENT_KIND_MAP
+        ev_k_list = [kmap.get(e[1], 0) for e in all_events]
+        n_wc = ev_k_list.count(5)
+
+        self.ev_t = d_ev(*(e[0] for e in all_events))
+        self.ev_k = i_ev(*ev_k_list)
+        self.ev_v = d_ev(*(e[2] for e in all_events))
+        self.ev_ws1 = u_ev(*(1 if e[3] else 0 for e in all_events))
+        self.ev_ci = i_ev(*(e[4] for e in all_events))
+        self.ev_buff_mults = d_ev(*ev_buff_mults)
+        self.ev_hc_mults = d_ev(*ev_hc_mults)
+        self.ev_mark_cons = d_ev(*ev_mark_cons)
+        self.ev_emp_probs = d_ev(*ev_emp_probs)
+        self.ev_bleed_probs = d_ev(*ev_bleed_probs)
+        self.ev_ow_probs = d_ev(*ev_ow_probs)
+        self.ev_timed_inc = d_ev(*ev_timed_inc)
+        self.ev_is_last_cid = u_ev(
+            *(1 if (cid >= 0 and last_idx_for_cid.get(cid) == idx) else 0 for idx, cid in enumerate(ev_cast_ids))
+        )
+
+        d_c = ctypes.c_double * n_cyc
+        i_c = ctypes.c_int32 * n_cyc
+        u_c = ctypes.c_uint8 * n_cyc
+        self.cyc_p_blood = d_c(*(float(cr.get("p_blood", 0.0)) for cr in cycle_records))
+        self.cyc_p_sand = d_c(*(float(cr.get("p_sand", 0.0)) for cr in cycle_records))
+        self.cyc_combo_ready = u_c(*(1 if cr.get("combo_ready") else 0 for cr in cycle_records))
+        self.cyc_combo_stacks = i_c(*(int(cr.get("combo_stacks", 0)) for cr in cycle_records))
+        self.cyc_wc_burgeon_m = d_c(*(float(cr.get("wc_burgeon_m", 1.0)) for cr in cycle_records))
+        self.cyc_wc_rf2_m = d_c(*(float(cr.get("wc_rf2_m", 1.0)) for cr in cycle_records))
+        self.cyc_wc_swing_t = d_c(*(float(cr.get("wc_swing_t", 0.0)) for cr in cycle_records))
+        self.cyc_t_cyc_start = d_c(*(float(cr.get("t_cyc_start", 0.0)) for cr in cycle_records))
+        self.cyc_cyc_ac_boosted = u_c(*(1 if cr.get("cyc_ac_boosted") else 0 for cr in cycle_records))
+        self.cyc_cyc_rf2_m = d_c(*(float(cr.get("cyc_rf2_m", 1.0)) for cr in cycle_records))
+
+        d_b = ctypes.c_double * n_bc
+        self.bc_ws = d_b(*(float(w[0]) for w in bc_ground_windows))
+        self.bc_we = d_b(*(float(w[1]) for w in bc_ground_windows))
+
+        self.rel_cap = max(1, n_wc)
+        d_r = ctypes.c_double * self.rel_cap
+        self.rel_t = d_r()
+        self.rel_swing = d_r()
+        self.rel_dmg = d_r()
+
+        self.out_lp = d_ev()
+        self.out_ll = d_ev()
+        self.out_lm = d_ev()
+
+
+def _pack_hit_quad(h0: dict, hb: dict, h0_s: dict, hb_s: dict):
+    arr = _HIT_TBL_ARRAY()
+    tables = (h0, hb, h0_s, hb_s)
+    stride = _HK_COUNT * 3
+    for ti, tbl in enumerate(tables):
+        base = ti * stride
+        if ti == 1 and hb is h0:
+            continue
+        if ti == 2 and h0_s is h0:
+            continue
+        if ti == 3 and (h0_s is h0 or hb_s is h0_s):
+            continue
+        for ki, key in enumerate(_HIT_TRIPLE_KEYS):
+            val = tbl.get(key)
+            if val is not None:
+                off = base + ki * 3
+                arr[off] = val[0]
+                arr[off + 1] = val[1]
+                arr[off + 2] = val[2]
+    cf_arr = _CF_TBL_ARRAY(*(-1.0,) * _HK_COUNT)
+    cf_dict = h0.get("_cf")
+    if cf_dict:
+        for ki, key in enumerate(_HIT_TRIPLE_KEYS):
+            cv = cf_dict.get(key)
+            if cv is not None:
+                cf_arr[ki] = float(cv)
+    return arr, cf_arr
 
 
 def _warn_accel_fallback(reason: str) -> None:
@@ -1139,116 +1484,114 @@ def _load_impale_accel() -> ctypes.CDLL | None:
     global _ACCEL_LIB, _ACCEL_TRIED
     if _ACCEL_TRIED:
         return _ACCEL_LIB
-    _ACCEL_TRIED = True
-    if os.environ.get("SEBBUILD_NO_IMPALE_ACCEL", "").strip() in ("1", "true", "yes"):
-        return None
-    gxx = shutil.which("g++")
-    if not gxx:
-        _warn_accel_fallback("g++ not found on PATH")
-        return None
-    if not _ACCEL_SRC.is_file():
-        _warn_accel_fallback(f"missing source {_ACCEL_SRC}")
-        return None
-    try:
-        from sebbuild_poe2.search.cache import default_scratch_dir
-
-        target_dir = default_scratch_dir() / "cache" / "bin"
-        target_dir.mkdir(parents=True, exist_ok=True)
-        digest = hashlib.sha256(_ACCEL_SRC.read_bytes()).hexdigest()[:12]
-        so_path = target_dir / f"impale_stream_accel_{digest}.so"
-        if not so_path.is_file():
-            tmp_so = target_dir / f".tmp_isa_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
-            env = dict(os.environ, TMPDIR=str(target_dir))
+    with _ACCEL_LOCK:
+        if _ACCEL_TRIED:
+            return _ACCEL_LIB
+        try:
+            if os.environ.get("SEBBUILD_NO_IMPALE_ACCEL", "").strip() in ("1", "true", "yes"):
+                return None
+            gxx = shutil.which("g++")
+            if not gxx:
+                _warn_accel_fallback("g++ not found on PATH")
+                return None
+            if not _ACCEL_SRC.is_file():
+                _warn_accel_fallback(f"missing source {_ACCEL_SRC}")
+                return None
             try:
-                subprocess.run(
-                    [
-                        gxx,
-                        "-O3",
-                        "-std=c++17",
-                        "-shared",
-                        "-fPIC",
-                        "-ffp-contract=off",
-                        "-o",
-                        str(tmp_so),
-                        str(_ACCEL_SRC),
-                    ],
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                    env=env,
-                )
-                os.replace(tmp_so, so_path)
-            except subprocess.CalledProcessError as exc:
-                tmp_so.unlink(missing_ok=True)
-                if not so_path.is_file():
-                    stderr_lines = (exc.stderr or "").strip().splitlines()
-                    stderr_tail = stderr_lines[-1] if stderr_lines else f"exit {exc.returncode}"
-                    _warn_accel_fallback(f"g++ compile failed: {stderr_tail}")
-                    return None
-            except (OSError, subprocess.SubprocessError) as exc:
-                tmp_so.unlink(missing_ok=True)
-                if not so_path.is_file():
-                    _warn_accel_fallback(f"g++ invocation failed: {exc}")
-                    return None
-        lib = ctypes.CDLL(str(so_path))
-        c_d = ctypes.c_double
-        c_i = ctypes.c_int
-        c_vp = ctypes.c_void_p
-        c_dp = ctypes.POINTER(c_d)
-        c_ip = ctypes.POINTER(c_i)
-        c_u64p = ctypes.POINTER(ctypes.c_uint64)
+                from sebbuild_poe2.search.cache import default_scratch_dir
 
-        lib.impale_tracker_new.argtypes = [c_d, c_i, c_d, c_d, c_i, c_d, c_d, c_i, c_vp]
-        lib.impale_tracker_new.restype = c_vp
-        lib.impale_tracker_free.argtypes = [c_vp]
-        lib.impale_tracker_free.restype = None
-        lib.impale_tracker_reset_charges.argtypes = [c_vp, c_i]
-        lib.impale_tracker_reset_charges.restype = None
-        lib.impale_tracker_clear_stance.argtypes = [c_vp, c_i]
-        lib.impale_tracker_clear_stance.restype = None
-        lib.impale_tracker_start_cast.argtypes = [c_vp, c_i, c_d, c_d, c_i, c_i, c_i]
-        lib.impale_tracker_start_cast.restype = c_d
-        lib.impale_tracker_finish_cast.argtypes = [c_vp, c_i, c_i]
-        lib.impale_tracker_finish_cast.restype = None
-        lib.impale_tracker_process_hit.argtypes = [
-            c_vp,
-            c_i,
-            c_d,
-            c_d,
-            c_i,
-            c_i,
-            c_i,
-            c_i,
-            c_d,
-            c_i,
-            c_d,
-            c_d,
-            c_i,
-            c_i,
-            c_d,
-            c_d,
-            c_d,
-            c_d,
-            c_dp,
-            c_dp,
-            c_dp,
-        ]
-        lib.impale_tracker_process_hit.restype = None
-        lib.impale_tracker_total_weight.argtypes = [c_vp]
-        lib.impale_tracker_total_weight.restype = c_d
-        lib.impale_tracker_charge_dist.argtypes = [c_vp, c_dp, c_i]
-        lib.impale_tracker_charge_dist.restype = None
-        lib.impale_tracker_get_stats.argtypes = [c_vp, c_dp, c_dp, c_dp, c_ip, c_dp, c_ip, c_dp]
-        lib.impale_tracker_get_stats.restype = None
-        lib.impale_tracker_state_count.argtypes = [c_vp]
-        lib.impale_tracker_state_count.restype = c_i
-        lib.impale_tracker_get_states.argtypes = [c_vp, c_u64p, c_dp, c_i]
-        lib.impale_tracker_get_states.restype = None
-        _ACCEL_LIB = lib
-    except (OSError, AttributeError, ImportError, subprocess.SubprocessError) as exc:
-        _warn_accel_fallback(f"load failed: {exc}")
-        _ACCEL_LIB = None
-    return _ACCEL_LIB
+                target_dir = default_scratch_dir() / "cache" / "bin"
+                target_dir.mkdir(parents=True, exist_ok=True)
+                compile_flags = ["-O3", "-std=c++17", "-shared", "-fPIC", "-ffp-contract=off"]
+                digest = hashlib.sha256(_ACCEL_SRC.read_bytes() + " ".join(compile_flags).encode()).hexdigest()[:12]
+                so_path = target_dir / f"impale_stream_accel_{digest}.so"
+                if not so_path.is_file():
+                    tmp_so = target_dir / f".tmp_isa_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
+                    env = dict(os.environ, TMPDIR=str(target_dir))
+                    try:
+                        subprocess.run(
+                            [gxx, *compile_flags, "-o", str(tmp_so), str(_ACCEL_SRC)],
+                            check=True,
+                            capture_output=True,
+                            text=True,
+                            env=env,
+                        )
+                        os.replace(tmp_so, so_path)
+                    except subprocess.CalledProcessError as exc:
+                        tmp_so.unlink(missing_ok=True)
+                        if not so_path.is_file():
+                            stderr_lines = (exc.stderr or "").strip().splitlines()
+                            stderr_tail = stderr_lines[-1] if stderr_lines else f"exit {exc.returncode}"
+                            _warn_accel_fallback(f"g++ compile failed: {stderr_tail}")
+                            return None
+                    except (OSError, subprocess.SubprocessError) as exc:
+                        tmp_so.unlink(missing_ok=True)
+                        if not so_path.is_file():
+                            _warn_accel_fallback(f"g++ invocation failed: {exc}")
+                            return None
+                lib = ctypes.CDLL(str(so_path))
+                c_d = ctypes.c_double
+                c_i = ctypes.c_int
+                c_vp = ctypes.c_void_p
+                c_dp = ctypes.POINTER(c_d)
+                c_ip = ctypes.POINTER(c_i)
+                c_u64p = ctypes.POINTER(ctypes.c_uint64)
+
+                lib.impale_tracker_new.argtypes = [c_d, c_i, c_d, c_d, c_i, c_d, c_d, c_i, c_vp]
+                lib.impale_tracker_new.restype = c_vp
+                lib.impale_tracker_free.argtypes = [c_vp]
+                lib.impale_tracker_free.restype = None
+                lib.impale_tracker_reset_charges.argtypes = [c_vp, c_i]
+                lib.impale_tracker_reset_charges.restype = None
+                lib.impale_tracker_clear_stance.argtypes = [c_vp, c_i]
+                lib.impale_tracker_clear_stance.restype = None
+                lib.impale_tracker_start_cast.argtypes = [c_vp, c_i, c_d, c_d, c_i, c_i, c_i]
+                lib.impale_tracker_start_cast.restype = c_d
+                lib.impale_tracker_finish_cast.argtypes = [c_vp, c_i, c_i]
+                lib.impale_tracker_finish_cast.restype = None
+                lib.impale_tracker_process_hit.argtypes = [
+                    c_vp,
+                    c_i,
+                    c_d,
+                    c_d,
+                    c_i,
+                    c_i,
+                    c_i,
+                    c_i,
+                    c_d,
+                    c_i,
+                    c_d,
+                    c_d,
+                    c_i,
+                    c_i,
+                    c_d,
+                    c_d,
+                    c_d,
+                    c_d,
+                    c_dp,
+                    c_dp,
+                    c_dp,
+                ]
+                lib.impale_tracker_process_hit.restype = None
+                lib.impale_tracker_total_weight.argtypes = [c_vp]
+                lib.impale_tracker_total_weight.restype = c_d
+                lib.impale_tracker_charge_dist.argtypes = [c_vp, c_dp, c_i]
+                lib.impale_tracker_charge_dist.restype = None
+                lib.impale_tracker_get_stats.argtypes = [c_vp, c_dp, c_dp, c_dp, c_ip, c_dp, c_ip, c_dp]
+                lib.impale_tracker_get_stats.restype = None
+                lib.impale_tracker_state_count.argtypes = [c_vp]
+                lib.impale_tracker_state_count.restype = c_i
+                lib.impale_tracker_get_states.argtypes = [c_vp, c_u64p, c_dp, c_i]
+                lib.impale_tracker_get_states.restype = None
+                lib.impale_run_event_pass.argtypes = [ctypes.POINTER(_EventPassInput), ctypes.POINTER(_EventPassOutput)]
+                lib.impale_run_event_pass.restype = None
+                _ACCEL_LIB = lib
+            except (OSError, AttributeError, ImportError, subprocess.SubprocessError) as exc:
+                _warn_accel_fallback(f"load failed: {exc}")
+                _ACCEL_LIB = None
+            return _ACCEL_LIB
+        finally:
+            _ACCEL_TRIED = True
 
 
 class _CppJointTirelessImpaleTracker:
@@ -1283,7 +1626,7 @@ class _CppJointTirelessImpaleTracker:
         self.max_states = int(max_states)
         self.impale_store_frac = 0.30 * max(0.0, 1.0 + float(impale_magnitude_pct) / 100.0)
         self.last_capped_phys = 0.0
-        lib = _ACCEL_LIB
+        lib = _ACCEL_LIB if _ACCEL_TRIED else _load_impale_accel()
         assert lib is not None
         self._lib = lib
         self._free_fn = lib.impale_tracker_free
@@ -1506,6 +1849,292 @@ class _CppJointTirelessImpaleTracker:
 JointTirelessImpaleTracker: type[_PyJointTirelessImpaleTracker | _CppJointTirelessImpaleTracker] = (
     _CppJointTirelessImpaleTracker if _load_impale_accel() is not None else _PyJointTirelessImpaleTracker
 )
+
+
+def run_event_pass_cpp(
+    stream: PackedEventStream,
+    *,
+    phase_mode: str,
+    track_leech_pass: bool,
+    disable_ele_shock: bool,
+    any_impale_active: bool,
+    eff_malice_impale: bool,
+    wc_has_impale: bool,
+    sb_has_impale: bool,
+    use_imp_cache: bool,
+    rec_imp_cache: bool,
+    use_imp_s_cache: bool,
+    rec_imp_s_cache: bool,
+    cached_phys_f,
+    cached_leech_f,
+    cached_phys_s,
+    imp_f: _CppJointTirelessImpaleTracker | None,
+    imp_s: _CppJointTirelessImpaleTracker | None,
+    init_imp_dmg_f: float,
+    init_imp_dmg_s: float,
+    hits_hi_packed: tuple,
+    hits_lo_packed: tuple,
+    hi_hb_diff: bool,
+    hi_h0s_diff: bool,
+    hi_hbs_diff: bool,
+    lo_hb_diff: bool,
+    lo_h0s_diff: bool,
+    lo_hbs_diff: bool,
+    cold_leech_enabled: bool,
+    has_mixed_dw_ll: bool,
+    has_mixed_dw_ml: bool,
+    is_dw: bool,
+    has_bereks_grip: bool,
+    is_sand_wc_blood_cyc: bool,
+    enemy_fully_broken_armour: bool,
+    use_ws1_ruin: bool,
+    has_timed_inc: bool,
+    wc_has_combo_finisher: bool,
+    wc_has_culmination: bool,
+    cyc_has_mom: bool,
+    cyc_has_burg: bool,
+    can_bleed_phys: bool,
+    bleed_crimson_assault: bool,
+    max_emp_charges: int,
+    tot_sched_t: float,
+    boss_eff_hp: float,
+    low_life_dmg_threshold: float,
+    eff_boss_armour: float,
+    broken_phys_m: float,
+    leech_cap_v: float,
+    alt_ll_ratio_life: float,
+    alt_ll_ratio_mana: float,
+    mh_ll_ratio: float,
+    mh_ml_ratio: float,
+    oh_ll_ratio: float,
+    oh_ml_ratio: float,
+    mark_cond_inc_frac: float,
+    mark_cond_inc_frac_ll: float,
+    mark_cond_inc_frac_ws1: float,
+    mark_cond_inc_frac_ws1_ll: float,
+    hit_chance: float,
+    hit_chance_ws1: float,
+    t_2m: float,
+    bleed_dur_s: float,
+    bleed_base_mag_mult: float,
+    bleed_aggravate_chance: float,
+    bleed_chance_frac_ws1: float,
+    bleed_chance_frac_ws2: float,
+    bb_20q_bleed_more: float,
+) -> dict | None:
+    """Execute MAA `_run_event_pass` inside `_impale_stream_accel.cpp` with zero per-hit ctypes calls."""
+    lib = _ACCEL_LIB if _ACCEL_TRIED else _load_impale_accel()
+    if lib is None:
+        return None
+    pm = _PHASE_MODE_MAP.get(phase_mode)
+    if pm is None:
+        return None
+    n_ev = len(stream.ev_t)
+    n_cyc = len(stream.cyc_p_blood)
+    n_bc_wins = len(stream.bc_ws)
+    rel_cap = len(stream.rel_t)
+    if stream.n_ev != n_ev or stream.n_cyc != n_cyc or stream.n_bc_wins != n_bc_wins or stream.rel_cap != rel_cap:
+        raise ValueError("PackedEventStream counts do not match owned buffer lengths")
+    if not (0 <= int(max_emp_charges) < 256):
+        raise ValueError(f"max_emp_charges out of range 0..255: {max_emp_charges}")
+    for _trk in (imp_f, imp_s):
+        if _trk is not None and int(max_emp_charges) > _trk.max_emp_charges:
+            raise ValueError(
+                f"max_emp_charges ({max_emp_charges}) exceeds tracker max_emp_charges ({_trk.max_emp_charges})"
+            )
+    if any_impale_active and n_ev > 0:
+        if not use_imp_cache and imp_f is None:
+            raise ValueError("imp_f must be provided when any_impale_active and not use_imp_cache")
+        if not use_imp_s_cache and imp_s is None:
+            raise ValueError("imp_s must be provided when any_impale_active and not use_imp_s_cache")
+    d_ev = ctypes.c_double * n_ev
+
+    cpf_arr = cached_phys_f
+    if any_impale_active and (use_imp_cache or rec_imp_cache):
+        if isinstance(cpf_arr, ctypes.Array):
+            if len(cpf_arr) < n_ev:
+                raise ValueError(f"cached_phys_f length ({len(cpf_arr)}) < n_ev ({n_ev})")
+        elif use_imp_cache:
+            if cpf_arr is None or len(cpf_arr) != n_ev:
+                raise ValueError(f"cached_phys_f length must equal n_ev ({n_ev})")
+            cpf_arr = d_ev(*cpf_arr)
+        else:
+            cpf_arr = d_ev()
+    clf_arr = cached_leech_f
+    has_clf = bool(
+        track_leech_pass and cached_leech_f is not None and (len(cached_leech_f) > 0 if not rec_imp_cache else True)
+    )
+    if any_impale_active and track_leech_pass and (rec_imp_cache or (use_imp_cache and has_clf)):
+        if isinstance(clf_arr, ctypes.Array):
+            if len(clf_arr) < n_ev:
+                raise ValueError(f"cached_leech_f length ({len(clf_arr)}) < n_ev ({n_ev})")
+        elif use_imp_cache and has_clf:
+            if len(clf_arr) != n_ev:
+                raise ValueError(f"cached_leech_f length ({len(clf_arr)}) must equal n_ev ({n_ev})")
+            clf_arr = d_ev(*clf_arr)
+        else:
+            clf_arr = d_ev()
+    else:
+        clf_arr = None
+    cps_arr = cached_phys_s
+    if any_impale_active and (use_imp_s_cache or rec_imp_s_cache):
+        if isinstance(cps_arr, ctypes.Array):
+            if len(cps_arr) < n_ev:
+                raise ValueError(f"cached_phys_s length ({len(cps_arr)}) < n_ev ({n_ev})")
+        elif use_imp_s_cache:
+            if cps_arr is None or len(cps_arr) != n_ev:
+                raise ValueError(f"cached_phys_s length must equal n_ev ({n_ev})")
+            cps_arr = d_ev(*cps_arr)
+        else:
+            cps_arr = d_ev()
+
+    hits_hi, cf_hi = hits_hi_packed
+    hits_lo, cf_lo = hits_lo_packed
+    if len(hits_hi) < 4 * _HK_COUNT * 3 or len(hits_lo) < 4 * _HK_COUNT * 3:
+        raise ValueError("Packed hit table shorter than expected _HIT_TBL_ARRAY size")
+    if len(cf_hi) < _HK_COUNT or len(cf_lo) < _HK_COUNT:
+        raise ValueError("Packed cf table shorter than expected _CF_TBL_ARRAY size")
+    inp = _EventPassInput(
+        n_ev=n_ev,
+        n_cyc=stream.n_cyc,
+        n_bc_wins=stream.n_bc_wins,
+        phase_mode=pm,
+        track_leech_pass=1 if track_leech_pass else 0,
+        disable_ele_shock=1 if disable_ele_shock else 0,
+        any_impale_active=1 if any_impale_active else 0,
+        eff_malice_impale=1 if eff_malice_impale else 0,
+        wc_has_impale=1 if wc_has_impale else 0,
+        sb_has_impale=1 if sb_has_impale else 0,
+        use_imp_cache=1 if use_imp_cache else 0,
+        rec_imp_cache=1 if rec_imp_cache else 0,
+        has_cached_leech_f=1 if (use_imp_cache and has_clf and clf_arr is not None) else 0,
+        use_imp_s_cache=1 if use_imp_s_cache else 0,
+        rec_imp_s_cache=1 if rec_imp_s_cache else 0,
+        cold_leech_enabled=1 if cold_leech_enabled else 0,
+        has_mixed_dw_ll=1 if has_mixed_dw_ll else 0,
+        has_mixed_dw_ml=1 if has_mixed_dw_ml else 0,
+        is_dw=1 if is_dw else 0,
+        has_bereks_grip=1 if has_bereks_grip else 0,
+        is_sand_wc_blood_cyc=1 if is_sand_wc_blood_cyc else 0,
+        enemy_fully_broken_armour=1 if enemy_fully_broken_armour else 0,
+        use_ws1_ruin=1 if use_ws1_ruin else 0,
+        has_timed_inc=1 if has_timed_inc else 0,
+        wc_has_combo_finisher=1 if wc_has_combo_finisher else 0,
+        wc_has_culmination=1 if wc_has_culmination else 0,
+        cyc_has_mom=1 if cyc_has_mom else 0,
+        cyc_has_burg=1 if cyc_has_burg else 0,
+        can_bleed_phys=1 if can_bleed_phys else 0,
+        bleed_crimson_assault=1 if bleed_crimson_assault else 0,
+        max_emp_charges=int(max_emp_charges),
+        hi_hb_diff=1 if hi_hb_diff else 0,
+        hi_h0s_diff=1 if hi_h0s_diff else 0,
+        hi_hbs_diff=1 if hi_hbs_diff else 0,
+        lo_hb_diff=1 if lo_hb_diff else 0,
+        lo_h0s_diff=1 if lo_h0s_diff else 0,
+        lo_hbs_diff=1 if lo_hbs_diff else 0,
+        releases_cap=stream.rel_cap if pm == 0 else 0,
+        tot_sched_t=float(tot_sched_t),
+        boss_eff_hp=float(boss_eff_hp),
+        low_life_dmg_threshold=float(low_life_dmg_threshold),
+        eff_boss_armour=float(eff_boss_armour),
+        broken_phys_m=float(broken_phys_m),
+        leech_cap_v=float(leech_cap_v),
+        alt_ll_ratio_life=float(alt_ll_ratio_life),
+        alt_ll_ratio_mana=float(alt_ll_ratio_mana),
+        mh_ll_ratio=float(mh_ll_ratio),
+        mh_ml_ratio=float(mh_ml_ratio),
+        oh_ll_ratio=float(oh_ll_ratio),
+        oh_ml_ratio=float(oh_ml_ratio),
+        mark_cond_inc_frac=float(mark_cond_inc_frac),
+        mark_cond_inc_frac_ll=float(mark_cond_inc_frac_ll),
+        mark_cond_inc_frac_ws1=float(mark_cond_inc_frac_ws1),
+        mark_cond_inc_frac_ws1_ll=float(mark_cond_inc_frac_ws1_ll),
+        hit_chance=float(hit_chance),
+        hit_chance_ws1=float(hit_chance_ws1),
+        t_2m=float(t_2m),
+        bleed_dur_s=float(bleed_dur_s),
+        bleed_base_mag_mult=float(bleed_base_mag_mult),
+        bleed_aggravate_chance=float(bleed_aggravate_chance),
+        bleed_chance_frac_ws1=float(bleed_chance_frac_ws1),
+        bleed_chance_frac_ws2=float(bleed_chance_frac_ws2),
+        bb_20q_bleed_more=float(bb_20q_bleed_more),
+        init_imp_dmg_f=float(init_imp_dmg_f),
+        init_imp_dmg_s=float(init_imp_dmg_s),
+        imp_f=imp_f._ptr if (any_impale_active and not use_imp_cache and imp_f is not None) else None,
+        imp_s=imp_s._ptr if (any_impale_active and not use_imp_s_cache and imp_s is not None) else None,
+        ev_t=stream.ev_t,
+        ev_k=stream.ev_k,
+        ev_v=stream.ev_v,
+        ev_ws1=stream.ev_ws1,
+        ev_ci=stream.ev_ci,
+        ev_buff_mults=stream.ev_buff_mults,
+        ev_hc_mults=stream.ev_hc_mults,
+        ev_mark_cons=stream.ev_mark_cons,
+        ev_emp_probs=stream.ev_emp_probs,
+        ev_bleed_probs=stream.ev_bleed_probs,
+        ev_ow_probs=stream.ev_ow_probs,
+        ev_timed_inc=stream.ev_timed_inc,
+        ev_is_last_cid=stream.ev_is_last_cid,
+        cyc_p_blood=stream.cyc_p_blood if stream.n_cyc else None,
+        cyc_p_sand=stream.cyc_p_sand if stream.n_cyc else None,
+        cyc_combo_ready=stream.cyc_combo_ready if stream.n_cyc else None,
+        cyc_combo_stacks=stream.cyc_combo_stacks if stream.n_cyc else None,
+        cyc_wc_burgeon_m=stream.cyc_wc_burgeon_m if stream.n_cyc else None,
+        cyc_wc_rf2_m=stream.cyc_wc_rf2_m if stream.n_cyc else None,
+        cyc_wc_swing_t=stream.cyc_wc_swing_t if stream.n_cyc else None,
+        cyc_t_cyc_start=stream.cyc_t_cyc_start if stream.n_cyc else None,
+        cyc_cyc_ac_boosted=stream.cyc_cyc_ac_boosted if stream.n_cyc else None,
+        cyc_cyc_rf2_m=stream.cyc_cyc_rf2_m if stream.n_cyc else None,
+        bc_ws=stream.bc_ws if stream.n_bc_wins else None,
+        bc_we=stream.bc_we if stream.n_bc_wins else None,
+        hits_hi=hits_hi,
+        hits_lo=hits_lo,
+        cf_hi=cf_hi,
+        cf_lo=cf_lo,
+        cached_phys_f=cpf_arr if (any_impale_active and (use_imp_cache or rec_imp_cache)) else None,
+        cached_leech_f=clf_arr,
+        cached_phys_s=cps_arr if (any_impale_active and (use_imp_s_cache or rec_imp_s_cache)) else None,
+        ev_leech_phys=stream.out_lp if track_leech_pass else None,
+        ev_leech_life=stream.out_ll if (track_leech_pass and (cold_leech_enabled or has_mixed_dw_ll)) else None,
+        ev_leech_mana=stream.out_lm if (track_leech_pass and has_mixed_dw_ml) else None,
+        rel_t=stream.rel_t if pm == 0 else None,
+        rel_swing=stream.rel_swing if pm == 0 else None,
+        rel_dmg=stream.rel_dmg if pm == 0 else None,
+    )
+    out = _EventPassOutput()
+    lib.impale_run_event_pass(ctypes.byref(inp), ctypes.byref(out))
+
+    if any_impale_active and not use_imp_cache and imp_f is not None:
+        assert abs(out.imp_f_prob_sum - 1.0) < 1e-6
+
+    n_rel = min(max(0, int(out.n_releases)), rel_cap) if pm == 0 else 0
+    releases = [(stream.rel_t[i], stream.rel_swing[i], stream.rel_dmg[i]) for i in range(n_rel)]
+    track_ll = track_leech_pass and (cold_leech_enabled or has_mixed_dw_ll)
+    track_ml = track_leech_pass and has_mixed_dw_ml
+    return {
+        "imp_f": imp_f,
+        "imp_s": imp_s,
+        "imp_dmg_f": out.imp_dmg_f,
+        "imp_dmg_s": out.imp_dmg_s,
+        "cum_d": out.cum_d,
+        "cum_ds": out.cum_ds,
+        "tail_d": out.tail_d,
+        "tail_ds": out.tail_ds,
+        "ttk_v": out.ttk_v,
+        "wc_tot": out.wc_tot,
+        "releases": releases,
+        "sec_tot": out.sec_tot,
+        "sb_tot": out.sb_tot,
+        "bleed_dps": out.bleed_dps,
+        "ev_leech_phys": list(stream.out_lp) if track_leech_pass else [],
+        "ev_leech_life": list(stream.out_ll) if track_ll else [],
+        "ev_leech_mana": list(stream.out_lm) if track_ml else [],
+        "shock_uptime": out.shock_ev_hit_cnt / max(1, out.shock_ev_tot_cnt),
+        "cyc_ele_hit_frac": out.cyc_el_hits_pass / max(1, out.cyc_tot_hits_pass),
+        "_cached_phys_f": cpf_arr if rec_imp_cache else None,
+        "_cached_leech_f": clf_arr if (rec_imp_cache and track_leech_pass) else None,
+        "_cached_phys_s": cps_arr if rec_imp_s_cache else None,
+    }
 
 
 def compute_event_bleed_uptimes(
