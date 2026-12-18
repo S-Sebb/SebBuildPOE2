@@ -87,11 +87,18 @@ def make_agnar(tier: str, char_lv: int, *, slot: str = "Weapon2", augments: list
         c_lo, c_hi, cdb, leech, immob = 3.0, 6.0, 15.0, 10.0, 85.0
     else:
         c_lo, c_hi, cdb, leech, immob = 3.5, 6.5, 18.0, 11.0, 90.0
-    if augments:
-        raise ValueError(
-            "Oro's Sacrifice is Bejewelled (`Two_Hand_Swords.txt:99`, `Bejewelled.txt:38`) and cannot gain Augment Sockets."
+    eff_augs = (
+        list(augments)
+        if augments is not None
+        else (
+            ["Saqawal's Rune of the Sky", "Perfect Iron Rune (Weapon)"]
+            if slot == "Weapon2" and t in ("late", "chase")
+            else [
+                "Greater Iron Rune (Weapon)" if t in ("early", "mid") else "Perfect Iron Rune (Weapon)",
+                "Greater Iron Rune (Weapon)" if t in ("early", "mid") else "Perfect Iron Rune (Weapon)",
+            ]
         )
-    eff_augs: list[str] = []
+    )
     it = finalize_v3_item(
         LiteralItem(
             slot=slot,

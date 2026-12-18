@@ -215,6 +215,35 @@ def _reachable_sets(budget: int, ctx: dict[str, Any]) -> tuple[list[str], list[s
     return nots, kss
 
 
+def _normalize_squire_skills(row: Mapping[str, Any]) -> list[str]:
+    """Return sorted effective Summon Squire skills matching replay defaults (empty without Knight `52006`)."""
+    asc_nodes = row.get("asc_nodes") or ()
+    asc_id = maa_opt.v4.resolve_duelist_asc_meta(asc_nodes, row)[0]
+    if asc_id != "Duelist2" or "52006" not in {str(n) for n in asc_nodes}:
+        return []
+    if "squire_skills" in row and row["squire_skills"] is not None:
+        raw = row["squire_skills"]
+    else:
+        ap = maa_opt._MAA_ASC_PRESETS.get(str(row.get("asc_preset") or ""))
+        raw = ap.get("squire_skills") if ap else ()
+    return sorted({str(s) for s in (raw or ())})
+
+
+def _asc_budget(tier: str, asc_key: str) -> tuple[int, int]:
+    """Return `(total_passive_budget, max_weapon_set_pts)` derived from `asc_key`'s actual ascendancy nodes."""
+    preset = maa_opt._MAA_ASC_PRESETS.get(asc_key)
+    if preset:
+        asc_nodes = preset.get("nodes") or ()
+        asc_id = str(preset.get("asc_id") or maa_opt.v4.resolve_duelist_asc_meta(asc_nodes, preset)[0])
+    else:
+        asc_nodes = ()
+        asc_id = "Duelist1"
+    extra_pts = maa_opt.v4.compute_asc_extra_passive_pts(asc_nodes, asc_id)
+    tot_b = int(maa_opt.M.stage_passive_budget(tier, extra_pts))
+    has_manifold = asc_id == "Duelist1" and (not preset or "50042" in {str(n) for n in asc_nodes})
+    return tot_b, (30 if has_manifold else 24)
+
+
 def _maa_sig(tier: str, row: Mapping[str, Any], impale_states: int) -> str:
     extra_sups = {
         str(k): list(v) if isinstance(v, (list, tuple)) else v
@@ -239,6 +268,7 @@ def _maa_sig(tier: str, row: Mapping[str, Any], impale_states: int) -> str:
         "lav": bool(row.get("use_laviangas", (row.get("gear_spec") or {}).get("use_laviangas", False))),
         "ks": str(row.get("knight_standard") or "none"),
         "kcm": str(row.get("knight_crusade_mode") or "boss_dmg"),
+        "sq": _normalize_squire_skills(row),
         "sp": str(row.get("spirit_preset") or ""),
         "kl": str(row.get("karui_lesson") or "kaom"),
         "at": bool(row.get("chase_use_atalui", False)),
@@ -539,6 +569,7 @@ def _fresh_row(
             tpl["knight_standard"] = str(preset["knight_standard"])
         if "knight_crusade_mode" in preset:
             tpl["knight_crusade_mode"] = str(preset["knight_crusade_mode"])
+        tpl["squire_skills"] = list(preset.get("squire_skills") or ())
     # Match sustain_mode to Blood Magic (51749) allocation so non-BM late/chase trees stay sustainable
     gs = dict(tpl.get("gear_spec") or {})
     if rng is not None and rng.random() < 0.35:
@@ -574,13 +605,29 @@ def _screen_worker(job: tuple) -> tuple | None:
     if len(shared & ctx["attr_nodes"]) < 28:
         return None
     rng = random.Random(seed)
-    w1, w2 = _make_fresh_ws(ctx, shared, ws_sz, rng)
-    if ws_sz > 0 and not w1:
+    asc_keys = list(maa_opt._MAA_ASC_PRESETS.keys())
+    in_tot = len(shared) + ws_sz
+    exact_asc = [k for k in asc_keys if _asc_budget(tier, k)[0] == in_tot and ws_sz <= _asc_budget(tier, k)[1]]
+    pool_asc = exact_asc or [k for k in asc_keys if ws_sz <= _asc_budget(tier, k)[1]] or asc_keys
+    asc_key = pool_asc[0] if rng.random() < 0.5 else rng.choice(pool_asc)
+    tot_b, max_ws = _asc_budget(tier, asc_key)
+    eff_ws_sz = min(ws_sz, max_ws)
+    while len(shared) + eff_ws_sz > tot_b:
+        leaves = [
+            n
+            for n in sorted(shared, key=int)
+            if n not in ctx["attr_nodes"]
+            and n not in ctx["jewel_nodes"]
+            and prog.verify_connected(shared - {n}, ctx["root"], ctx["adj_end"])
+        ]
+        if not leaves:
+            return None
+        shared.remove(leaves[0])
+    w1, w2 = _make_fresh_ws(ctx, shared, eff_ws_sz, rng)
+    if eff_ws_sz > 0 and not w1:
         return None
     if not maa_ps._is_valid_endgame_split(shared, w1, w2, ctx["root"], ctx["tg"].adj, ctx["raw_nodes"]):
         return None
-    asc_keys = list(maa_opt._MAA_ASC_PRESETS.keys())
-    asc_key = asc_keys[0] if rng.random() < 0.5 else rng.choice(asc_keys)
     row = _fresh_row(ctx, tier, shared, w1, w2, asc_key, rng=rng)
     row, sr = _eval_and_repair(ctx, None, stage_idx, tier, row, impale_states=screen_states)
     if sr is None:
@@ -608,15 +655,16 @@ def _grow_maa_steiner_endgame_worker(job: tuple) -> tuple | None:
     root = ctx["root"]
     adj = ctx["adj_end"]
     allowed = set(adj.keys())
-    tot_b = MAA_END_BUDGETS[tier]
+    asc_keys = list(maa_opt._MAA_ASC_PRESETS.keys())
+    asc_key = asc_keys[0] if rng.random() < 0.65 else rng.choice(asc_keys)
+    tot_b, max_ws = _asc_budget(tier, asc_key)
+    ws_sz = min(ws_sz, max_ws)
     sh_b = tot_b - ws_sz
     is_slow = tier in ("early", "late")
     want_bm = (tier in ("late", "chase") and rng.random() < 0.70) or (tier == "mid" and rng.random() < 0.25)
     target_socks = rng.choice({"early": (1, 2), "mid": (1, 2), "late": (1, 2, 3), "chase": (2, 3, 4)}[tier])
     temp = 0.0 if (rep % 5 == 0) else rng.uniform(0.05, 0.22)
     tag = f"steiner_ws{ws_sz}_{'bm' if want_bm else 'bp'}"
-    asc_keys = list(maa_opt._MAA_ASC_PRESETS.keys())
-    asc_key = asc_keys[0] if rng.random() < 0.65 else rng.choice(asc_keys)
 
     alloc: set[str] = set()
     if want_bm and "51749" in adj:
@@ -760,7 +808,7 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
         init_gs = None
     t0 = time.perf_counter()
     ctx = _init_context(Path(cache_path) if cache_path else None)
-    bgt = MAA_END_BUDGETS[tier]
+    bgt, _ = _asc_budget(tier, asc_key)
     binfo = ctx["base"][stage_idx]
     shipped_set = set(binfo["nodes"])
     init_set = set(sh_l) | set(w2_l)
@@ -1182,39 +1230,43 @@ def search_maa_endgame_tier(
     mp_ctx = mp.get_context("fork")
     if chosen_meta is None:
         ws_sizes = (0, 10, 16) if tier == "early" else ((0, 12, 20, 24) if tier in ("mid", "late") else (0, 14, 22, 28))
+        asc_budget_pairs = sorted({_asc_budget(tier, k) for k in maa_opt._MAA_ASC_PRESETS} or {(tot_b, 30)})
         jobs = []
         seen: set[tuple[int, frozenset[str]]] = set()
         for wi, ws_sz in enumerate(ws_sizes):
-            raw = generate_fresh_trees(
-                ctx["root"],
-                ctx["adj_end"],
-                ctx["feats_end"],
-                ctx["eff_nodes"],
-                ctx["attr_nodes"],
-                ctx["jewel_nodes"],
-                (tot_b - ws_sz,),
-                seed=seed + 131 * stage_idx + 17 * wi,
-                reps=reps_per_ws,
-                cache_dir=cache_path.parent,
-            )
-            for rep, tag, st_list in raw:
-                key = (ws_sz, frozenset(st_list[0]))
-                if key in seen:
-                    continue
-                seen.add(key)
-                jobs.append(
-                    (
-                        rep,
-                        tag,
-                        tier,
-                        stage_idx,
-                        st_list[0],
-                        ws_sz,
-                        seed + 503 * stage_idx + 31 * wi + rep,
-                        str(cache_path),
-                        screen_states,
-                    )
+            valid_tot_bs = sorted({tb for tb, mws in asc_budget_pairs if ws_sz <= mws and tb > ws_sz}) or [tot_b]
+            reps_b = max(1, reps_per_ws // len(valid_tot_bs))
+            for bi, cand_tot_b in enumerate(valid_tot_bs):
+                raw = generate_fresh_trees(
+                    ctx["root"],
+                    ctx["adj_end"],
+                    ctx["feats_end"],
+                    ctx["eff_nodes"],
+                    ctx["attr_nodes"],
+                    ctx["jewel_nodes"],
+                    (cand_tot_b - ws_sz,),
+                    seed=seed + 131 * stage_idx + 17 * wi + 7 * bi,
+                    reps=reps_b,
+                    cache_dir=cache_path.parent,
                 )
+                for rep, tag, st_list in raw:
+                    key = (ws_sz, frozenset(st_list[0]))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    jobs.append(
+                        (
+                            rep,
+                            tag,
+                            tier,
+                            stage_idx,
+                            st_list[0],
+                            ws_sz,
+                            seed + 503 * stage_idx + 31 * wi + 11 * bi + rep,
+                            str(cache_path),
+                            screen_states,
+                        )
+                    )
         with ProcessPoolExecutor(max_workers=eff_w, mp_context=mp_ctx) as ex:
             screened = [x for x in ex.map(_screen_worker, jobs, chunksize=1 if is_slow else 4) if x is not None]
         cov.prescreen_evals += len(screened)

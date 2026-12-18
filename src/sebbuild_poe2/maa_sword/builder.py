@@ -15,7 +15,7 @@ import re
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 from sebbuild_poe2.core import export_helpers as exp3
 from sebbuild_poe2.core import gem_meta as GM
@@ -112,8 +112,15 @@ def _stage_level_caps(snum: int) -> dict[str, int]:
             "Sand Scour",
             "Herald of Blood",
             "Herald of Ash",
+            "Herald of Ice",
+            "Herald of Thunder",
             "War Banner",
+            "Dread Banner",
+            "Wind Dancer",
             "Berserk",
+            "Summon Squire",
+            "Vulnerability",
+            "Elemental Weakness",
         ):
             caps[_sk_l19] = 19
     if snum == 10:
@@ -138,11 +145,16 @@ def calc_global_support_reqs(sbar: list[tuple[str, list[str], str]]) -> tuple[in
     return GM.calc_global_support_reqs(sbar, meta=_CORE_GEM_META)
 
 
+_EZOMYTE_CURSE_SKILLS: frozenset[str] = frozenset({"Vulnerability", "Elemental Weakness"})
+
+
 def calc_per_skill_support_reqs(
     sbar: list[tuple[str, list[str], str]], char_lv: int, snum: int
 ) -> tuple[int, int, int]:
     """Delegate directly to `core.gem_meta.calc_per_skill_support_reqs`."""
-    return GM.calc_per_skill_support_reqs(sbar, char_lv, level_caps=_stage_level_caps(snum), meta=_CORE_GEM_META)
+    # Ezomyte_Standard.txt:46: "Socketed Curse Skills ignore Attribute Requirements."
+    eff_bar = [e for e in sbar if e[0] not in _EZOMYTE_CURSE_SKILLS]
+    return GM.calc_per_skill_support_reqs(eff_bar, char_lv, level_caps=_stage_level_caps(snum), meta=_CORE_GEM_META)
 
 
 def max_legal_gem_lv(
@@ -156,6 +168,8 @@ def max_legal_gem_lv(
 ) -> int:
     """Delegate directly to `core.gem_meta.max_legal_gem_lv`."""
     corrupt_ok = allow_corrupt_21 and gem_name in ("Worldcutter", "Cyclone")
+    if gem_name in _EZOMYTE_CURSE_SKILLS:
+        tot_s = tot_d = tot_i = 9999
     return GM.max_legal_gem_lv(
         gem_name,
         char_lv,
@@ -1825,6 +1839,9 @@ def stage_skill_bar(
                     "<orange>{30 精魂：}擊殺溢傷引爆點燃周圍怪群，大幅提升刷圖清怪效率。",
                 )
             )
+        _append_extra_spirit_and_knight_skills(
+            bar_e, act_sp_e, end_result, (end_result.get("searched_supports") or {}) if end_result is not None else {}
+        )
         if "Berserk" in act_sp_e:
             max_rage_e = int(end_result["offense"]["max_rage"]) if end_result is not None else 30
             bar_e.append(
@@ -2073,6 +2090,7 @@ def stage_skill_bar(
                 "<orange>{30 精魂：}擊殺溢傷引爆點燃周圍怪群，大幅強化刷圖清怪效率。",
             )
         )
+    _append_extra_spirit_and_knight_skills(bar_out, act_sp_gems, end_result, ss_map)
     if include_berserk:
         extra = list(ss_map.get("Berserk") or ())
         berserk_links = ["Vitality II"] if move_vitality else (["Precision I"] if use_prec1 else list(extra))
@@ -2096,6 +2114,81 @@ def stage_skill_bar(
             )
         )
     return bar_out
+
+
+def _append_extra_spirit_and_knight_skills(
+    bar: list[tuple[str, list[str], str]],
+    act_sp: set[str],
+    end_result: dict | None,
+    ss_map: Mapping[str, Sequence[str]],
+) -> None:
+    """Append simulated Spirit gems (Dread Banner, Wind Dancer, HoI, HoT) and Knight ascendancy skills."""
+    existing = {sk for sk, _, _ in bar}
+    if "Dread Banner" in act_sp and "Dread Banner" not in existing:
+        bar.append(
+            (
+                "Dread Banner",
+                list(ss_map.get("Dread Banner") or ()),
+                "<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+4% 全元素最大抗性、提高元素異常門檻並每秒回復藥劑充能。",
+            )
+        )
+    if "Wind Dancer" in act_sp and "Wind Dancer" not in existing:
+        bar.append(
+            (
+                "Wind Dancer",
+                list(ss_map.get("Wind Dancer") or ()),
+                "<rgb(110, 195, 255)>{30 精魂：}疊層提高閃避值，遭近戰擊中時消耗層數反擊。",
+            )
+        )
+    if "Herald of Ice" in act_sp and "Herald of Ice" not in existing:
+        bar.append(
+            (
+                "Herald of Ice",
+                list(ss_map.get("Herald of Ice") or ()),
+                "<rgb(110, 195, 255)>{30 精魂：}粉碎冰凍敵人引發範圍冰霜爆炸。",
+            )
+        )
+    if "Herald of Thunder" in act_sp and "Herald of Thunder" not in existing:
+        bar.append(
+            (
+                "Herald of Thunder",
+                list(ss_map.get("Herald of Thunder") or ()),
+                "<rgb(110, 195, 255)>{30 精魂：}擊殺感電敵人後持續落下閃電光束清怪。",
+            )
+        )
+    if end_result is None:
+        return
+    asc_nodes_b = [str(n) for n in (end_result.get("asc_nodes") or ())]
+    asc_id_b, _, _ = _resolve_duelist_asc_meta(asc_nodes_b, end_result)
+    if asc_id_b != "Duelist2":
+        return
+    asc_set_b = set(asc_nodes_b)
+    if "52006" in asc_set_b and "Summon Squire" not in existing:
+        bar.append(
+            (
+                "Summon Squire",
+                list(ss_map.get("Summon Squire") or ()),
+                "<green>{0 精魂（昇華技能）：}召喚侍從並自動施放鑲嵌的輔助技能（不賦能玩家攻擊）。",
+            )
+        )
+    k_std = (
+        str(end_result.get("knight_standard") or (end_result.get("knight_summary") or {}).get("standard") or "none")
+        .strip()
+        .lower()
+    )
+    if "36189" in asc_set_b and k_std == "ezomyte":
+        gs_bar = end_result.get("gear_summary") or ()
+        w_items = [it for it in gs_bar if it.get("slot") in ("Weapon2", "Offhand2") and it.get("phys_max") is not None]
+        all_no_phys = bool(w_items) and all(float(it.get("phys_max", 0.0)) < 1.0 for it in w_items)
+        curse_nm = "Elemental Weakness" if all_no_phys else "Vulnerability"
+        if curse_nm not in existing:
+            bar.append(
+                (
+                    curse_nm,
+                    list(ss_map.get(curse_nm) or ()),
+                    "<orange>{0 精魂（旗幟自動施放）：}伊佐麥特戰旗光環自動施放詛咒，並無視能力值需求。",
+                )
+            )
 
 
 ZH_BASE_MAP = {
@@ -3078,19 +3171,34 @@ def assert_stage_legal(
 ) -> tuple[int, tuple[int, int, int]]:
     max_sups = 2 if stage_num == 1 else (3 if stage_num in (2, 3) else (4 if stage_num <= 6 else 5))
     seen_lineage: set[str] = set()
-    total_sp_planned = sum(
-        (27 if (sk == "War Banner" and stage_num >= 7) else 30)
-        for sk, _, _ in sbar
-        if sk in ("Herald of Blood", "Herald of Ash", "War Banner", "Berserk")
-    ) + sum(GEM_INFO[sn].get("add_res", 0) for _, sups_i, _ in sbar for sn in sups_i)
+    _sp_30 = {
+        "Herald of Blood",
+        "Herald of Ash",
+        "Herald of Ice",
+        "Herald of Thunder",
+        "Wind Dancer",
+        "Combat Frenzy",
+        "Berserk",
+    }
+    _sp_banner = {"War Banner", "Dread Banner"}
+    _allow_empty_skills = {
+        "Berserk",
+        "Dread Banner",
+        "Wind Dancer",
+        "Herald of Ice",
+        "Herald of Thunder",
+        "Combat Frenzy",
+        "Summon Squire",
+        "Vulnerability",
+        "Elemental Weakness",
+    }
     sp_used = 0
     for sk, sups, _ in sbar:
-        allow_empty_berserk = (sk == "Berserk") and (sp_cap - total_sp_planned < 10)
-        assert len(sups) >= 1 or allow_empty_berserk, f"Stage {stage_num} {sk} has EMPTY support list!"
+        assert len(sups) >= 1 or (sk in _allow_empty_skills), f"Stage {stage_num} {sk} has EMPTY support list!"
         assert len(sups) <= max_sups, f"Stage {stage_num} {sk} has {len(sups)} supports > cap {max_sups}"
-        if sk in ("Herald of Blood", "Herald of Ash", "Berserk"):
+        if sk in _sp_30:
             sp_used += 30
-        elif sk == "War Banner":
+        elif sk in _sp_banner:
             sp_used += 27 if stage_num >= 7 else 30
         min_lv = _CORE_GEM_META[sk].min_level
         assert GM.GEM_REQ_LV[min_lv] <= clv, f"Stage {stage_num} {sk} min Lv{min_lv} > Lv{clv}"
@@ -3391,6 +3499,10 @@ _MAA_ASC_CHOICE_NOTES_ZH = {
     "1718": "<green>{四昇文化：}瓦爾神器（10% 機率加重流血、武器能力值需求降低 30%、火焰傷害亦可生命偷取）。",
     "37": "<green>{四昇文化：}馬拉克斯神器（+15% 力量、沙盤附加風刃）。",
 }
+_MAA_DEFENSIVE_STYLE_NOTES_ZH = {
+    "abundance": "<green>{三昇選擇：}選擇「防禦架勢：豐饒」（生命偷取可溢出至最大生命 1.5 倍，滿血時偷取減少 80%）。",
+    "restraint": "<green>{三昇選擇：}選擇「防禦架勢：克制」（每層盛怒將 0.5% 擊中生命損失延緩 4 秒承受，上限 50%，盛怒效果減少 30%）。",
+}
 _MAA_SKILL_ZH = {
     "Sword Slash": "劍刃斬",
     "Cyclone": "旋風斬",
@@ -3404,11 +3516,18 @@ _MAA_SKILL_ZH = {
     "Perforate": "裂地刺穿",
     "Herald of Blood": "鮮血之捷",
     "Herald of Ash": "灰燼之捷",
+    "Herald of Ice": "冰霜之捷",
+    "Herald of Thunder": "閃電之捷",
     "War Banner": "戰爭之旗",
+    "Dread Banner": "恐懼之旗",
+    "Wind Dancer": "風舞者",
     "Berserk": "狂戰",
     "Sniper's Mark": "狙擊者印記",
     "Blade Conduit": "雷刃聚導",
     "Combat Frenzy": "戰鬥狂怒",
+    "Summon Squire": "召喚侍從",
+    "Vulnerability": "脆弱",
+    "Elemental Weakness": "元素要害",
 }
 _MAA_SKILL_WS_BINDING = {
     "Rending Dash": ("I", "<green>{【套裝 I】}", frozenset({1})),
@@ -3425,9 +3544,16 @@ _MAA_SKILL_WS_BINDING = {
     "Sniper's Mark": ("II", "<orange>{【套裝 II】}", frozenset({2})),
     "Herald of Blood": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Herald of Ash": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Herald of Ice": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Herald of Thunder": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "War Banner": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Dread Banner": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Wind Dancer": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Berserk": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Combat Frenzy": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Summon Squire": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Vulnerability": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Elemental Weakness": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
 }
 
 
@@ -3795,6 +3921,12 @@ def _build_stage_build_doc(
             )
         elif nid in alloc_js:
             entry["additional_text"] = "<rgb(110, 195, 255)>{珠寶插槽：}插紅寶石或傳奇珠寶。"
+        elif (
+            nid == "57008"
+            and end_result is not None
+            and str(end_result.get("defensive_style") or "") in _MAA_DEFENSIVE_STYLE_NOTES_ZH
+        ):
+            entry["additional_text"] = _MAA_DEFENSIVE_STYLE_NOTES_ZH[str(end_result["defensive_style"])]
         elif nid in _MAA_ASC_CHOICE_NOTES_ZH:
             entry["additional_text"] = _MAA_ASC_CHOICE_NOTES_ZH[nid]
         elif nid in ws1_set:
@@ -4165,7 +4297,7 @@ def export_endgame_stage_with_jewels(
         ),
     }
     sname, slug, clv, pts = meta_by_stage[stage_num]
-    asc_nodes = list(sim_result.get("asc_nodes") or ASC_STAGES[8])
+    asc_nodes = _resolve_stage_asc_nodes(sim_result, ASC_STAGES[8])
     _pv_asc_id, _pv_asc_name, _ = _resolve_duelist_asc_meta(asc_nodes, sim_result)
     tg = TreeGraph("Duelist", ascendancy_id=_pv_asc_id, asc_nodes=asc_nodes, roots=[DUELIST_ROOT])
 
@@ -4198,8 +4330,14 @@ def export_endgame_stage_with_jewels(
     _pv_gb = (v4.GIANTS_BLOOD_NODE in (set(alloc_nodes) | disc_set)) or _pv_fc_gb
     if sim_result.get("giants_blood", False) and not _pv_gb:
         raise ValueError(
-            f"Stage {stage_num}: Giant's Blood export requires allocated keystone node {v4.GIANTS_BLOOD_NODE}."
+            f"Stage {stage_num}: Giant's Blood export requires allocated keystone node {v4.GIANTS_BLOOD_NODE} on Set II."
         )
+    if sim_result.get("giants_blood", False) and (ws1_nodes or ws2_nodes):
+        _pv_ws1_all = (set(alloc_nodes) - set(ws2_nodes)) | set(ws1_nodes) | disc_set
+        if (v4.GIANTS_BLOOD_NODE not in _pv_ws1_all) and not _pv_fc_gb:
+            raise ValueError(
+                f"Stage {stage_num}: Giant's Blood export also requires allocated keystone node {v4.GIANTS_BLOOD_NODE} on Set I."
+            )
     _pv_wred = 0.0 if _pv_asc_id == "Duelist2" else (50.0 if "1718" in asc_nodes else 20.0)
     agg = v3items.aggregate_v3_loadout(equip_items, weapon_attr_red_pct=_pv_wred, giants_blood=_pv_gb)
     gg = agg["global"]
@@ -4294,7 +4432,7 @@ def export_endgame_stage_with_jewels(
             items,
             ws1_full,
             ws1_tmap,
-            20.0,
+            _pv_wred,
             "Set I",
             jewel_loadout=j_seq,
             disconnected_nodes=disc_list,
@@ -4307,7 +4445,7 @@ def export_endgame_stage_with_jewels(
         items,
         alloc_nodes,
         tmap,
-        20.0,
+        _pv_wred,
         "Set II",
         jewel_loadout=j_seq,
         disconnected_nodes=disc_list,
@@ -4324,6 +4462,13 @@ def export_endgame_stage_with_jewels(
             v4.jewel_to_item_summary(jw, i + 1, geom) for i, jw in enumerate(j_seq)
         ]
 
+    _pv_gs = sim_result.get("gear_spec") if isinstance(sim_result.get("gear_spec"), dict) else {}
+    has_bm_pv = bool(
+        gg.get("blood_magic", 0.0) > 0.0
+        or "51749" in (set(alloc_nodes) | disc_set)
+        or str(_pv_gs.get("sustain_mode") or "") in ("blood_magic", "passive_bm")
+        or str(_pv_gs.get("helm_mode") or "") == "blood_price"
+    )
     stage_spec = _make_pob_stage_spec(
         snum=stage_num,
         sname=sname,
@@ -4339,7 +4484,8 @@ def export_endgame_stage_with_jewels(
         attrs=(ts, td, ti),
         gear_list=gear_list,
         jewels=j_seq or (),
-        include_flasks=False,
+        include_flasks=True,
+        has_blood_magic=has_bm_pv,
         end_result=sim_result,
     )
     pob_xml = _inject_pob2_campaign_config(

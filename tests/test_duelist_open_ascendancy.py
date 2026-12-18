@@ -860,3 +860,371 @@ def test_maa_search_sig_heralds_and_52121_and_check_budget(saved_maa_results: di
         assert ms._check_budget("late", base, impale_states=16) is True
         passed_row = m_led.call_args[0][1]
         assert passed_row["jewel_summary"] == {"total_price_div": 0.0, "jewels": []}
+
+
+def test_r2_agnar_default_runes_restored() -> None:
+    """Agnar (Vampiric Longsword) is not Bejewelled: default runes are restored and custom runes are accepted."""
+    ag_late = v3it.make_agnar("late", 95, slot="Weapon2")
+    assert ag_late.augments == ["Saqawal's Rune of the Sky", "Perfect Iron Rune (Weapon)"]
+    ag_early = v3it.make_agnar("early", 75, slot="Weapon2")
+    assert ag_early.augments == ["Greater Iron Rune (Weapon)", "Greater Iron Rune (Weapon)"]
+    ag_oh = v3it.make_agnar("late", 95, slot="Offhand2")
+    assert len(ag_oh.augments) == 2
+    ag_custom = v3it.make_agnar("late", 95, slot="Weapon2", augments=["Perfect Iron Rune (Weapon)"])
+    assert ag_custom.augments == ["Perfect Iron Rune (Weapon)"]
+
+
+def test_r2_squire_icry_no_player_empowerment_and_sig(saved_maa_results: dict) -> None:
+    """Squire-cast Infernal Cry saves cast time/cost without empowering player; only modeled skills allowed; _maa_sig distinguishes."""
+    presets = opt.get_duelist_asc_presets()
+    kp = presets["knight_banner_chariot_crusade_squire_kalguuran"]
+    p_late = _make_base_late_payload(saved_maa_results)
+    root = v2sim.CLASS_START_NODE["Duelist"]
+    tg = TreeGraph("Duelist", ascendancy_id="Duelist2", asc_nodes=list(kp["nodes"]), roots=[root])
+    disc = {str(n) for n in (p_late.get("disconnected_nodes") or ())}
+    keep = {str(n) for n in p_late["alloc_nodes"] if tg.eff_nodes.get(str(n), {}).get("isJewelSocket")}
+    k_alloc = _prune_leaves({str(n) for n in p_late["alloc_nodes"]}, 1, root, tg, keep)
+
+    common = {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_nodes": list(kp["nodes"]),
+        "asc_preset": "knight_banner_chariot_crusade_squire_kalguuran",
+        "knight_standard": "kalguuran",
+        "defensive_style": "none",
+        "spirit_preset": "wb_berserk_vit2",
+        "heralds": [],
+        "alloc_nodes": k_alloc,
+        "disconnected_nodes": sorted(disc, key=int),
+        "weapon_set_1_nodes": [],
+        "weapon_set_2_nodes": [],
+    }
+    with pytest.raises(ValueError, match="not supported for Summon Squire"):
+        _replay_quick("late", p_late, **common, squire_skills=["Worldcutter"])
+
+    r_sq, _, _, _, _ = _replay_quick("late", p_late, **common, squire_skills=["Infernal Cry", "Sniper's Mark"])
+    assert r_sq["duelist_mechanics"]["squire_icry_casts_48cyc"] > 0
+    assert not any(a["skill"] == "Infernal Cry" for a in r_sq["manual_actions"]["bossing"]["setup_actions"])
+    assert float(r_sq["offense"]["exp"]["emp_diag"]["wc_emp_avg"]) == pytest.approx(0.0)
+
+    r_man, _, _, _, _ = _replay_quick("late", p_late, **common, squire_skills=[])
+    assert r_man["duelist_mechanics"]["squire_icry_casts_48cyc"] == 0
+    assert float(r_man["offense"]["exp"]["emp_diag"]["wc_emp_avg"]) > 0.0
+
+    # _maa_sig distinguishes squire_skills and normalizes absent -> preset default
+    k_row = {**p_late, **common}
+    k_row.pop("squire_skills", None)
+    s_abs = ms._maa_sig("late", k_row, 160)
+    s_def = ms._maa_sig("late", {**k_row, "squire_skills": ["Sniper's Mark", "Infernal Cry"]}, 160)
+    s_empty = ms._maa_sig("late", {**k_row, "squire_skills": []}, 160)
+    s_one = ms._maa_sig("late", {**k_row, "squire_skills": ["Sniper's Mark"]}, 160)
+    assert s_abs == s_def
+    assert len({s_def, s_empty, s_one}) == 3
+    # Non-Knight ignores squire_skills
+    assert ms._maa_sig("late", {**p_late, "squire_skills": ["Infernal Cry"]}, 160) == ms._maa_sig(
+        "late", {**p_late, "squire_skills": []}, 160
+    )
+
+
+def test_r2_giants_blood_set1_validated_independently(saved_maa_results: dict) -> None:
+    """Giant's Blood allocated only in Set II (ws2_nodes) without Set I is rejected in both sim and export."""
+    p_late = _make_base_late_payload(saved_maa_results)
+    gb_alloc = _make_tree_with_giants_blood({**p_late, "weapon_set_1_nodes": [], "weapon_set_2_nodes": []})
+    bp_base = next(b for b in eng.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
+    jwls, disc = B._deserialize_stage_jewels(p_late)
+    items = iv4.build_maa_architecture_items(
+        "late",
+        iv4.MaaGearSpec(sword_base="Greatsword", giants_blood=True, offhand_mode="same_2h"),
+        anoint_name=str(p_late.get("anoint_name") or ""),
+    )
+    # Put 32349 exclusively in ws2_nodes so Set II has it but Set I does not
+    with pytest.raises(ValueError, match="Set I"):
+        eng.simulate_v3_build_tier(
+            dataclasses.replace(
+                bp_base,
+                asc_nodes=list(p_late["asc_nodes"]),
+                giants_blood=True,
+                weapon_mode="crit_dw_2h",
+            ),
+            "late",
+            fixed_alloc_nodes=gb_alloc,
+            ws2_nodes_override=[eng.GIANTS_BLOOD_NODE],
+            ws1_nodes_override=[],
+            items_override=items,
+            jewel_loadout=jwls,
+            disconnected_nodes=disc,
+            impale_max_states=16,
+            amulet_anoint=str(p_late.get("anoint_name") or ""),
+            enforce_price_cap=False,
+            travel_allocs_override=None,
+        )
+
+    fake_sim = {
+        **p_late,
+        "giants_blood": True,
+        "alloc_nodes": gb_alloc,
+        "weapon_set_2_nodes": [eng.GIANTS_BLOOD_NODE],
+        "weapon_set_1_nodes": [],
+    }
+    with pytest.raises(ValueError, match="Set I"):
+        B.export_endgame_stage_with_jewels(9, fake_sim, items, jewel_loadout=jwls, disconnected_nodes=disc)
+
+
+def test_r2_dw_requires_two_equipped_weapons(saved_maa_results: dict) -> None:
+    """Blueprint weapon_mode='crit_dw_2h' without an equipped offhand weapon must NOT apply dual-wield bonuses."""
+    p_late = _make_base_late_payload(saved_maa_results)
+    gb_alloc = _make_tree_with_giants_blood({**p_late, "weapon_set_1_nodes": [], "weapon_set_2_nodes": []})
+    jwls, disc = B._deserialize_stage_jewels(p_late)
+    items_1w = iv4.build_maa_architecture_items(
+        "late",
+        iv4.MaaGearSpec(sword_base="Agnar", giants_blood=False, offhand_mode="none"),
+        anoint_name=str(p_late.get("anoint_name") or ""),
+    )
+    bp_base = next(b for b in eng.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
+    kw = {
+        "fixed_alloc_nodes": gb_alloc,
+        "ws2_nodes_override": [],
+        "ws1_nodes_override": [],
+        "items_override": items_1w,
+        "jewel_loadout": jwls,
+        "disconnected_nodes": disc,
+        "impale_max_states": 16,
+        "amulet_anoint": str(p_late.get("anoint_name") or ""),
+        "enforce_price_cap": False,
+        "travel_allocs_override": None,
+    }
+    r_2h = eng.simulate_v3_build_tier(
+        dataclasses.replace(bp_base, asc_nodes=list(p_late["asc_nodes"]), giants_blood=True, weapon_mode="crit_2h"),
+        "late",
+        **kw,
+    )
+    r_dw_flag = eng.simulate_v3_build_tier(
+        dataclasses.replace(bp_base, asc_nodes=list(p_late["asc_nodes"]), giants_blood=True, weapon_mode="crit_dw_2h"),
+        "late",
+        **kw,
+    )
+    assert r_dw_flag["duelist_mechanics"]["cyc_dw_as_mult"] == pytest.approx(1.0)
+    assert r_dw_flag["duelist_mechanics"]["cyc_dw_hit_mult"] == pytest.approx(1.0)
+    assert r_dw_flag["offense"]["clear_dps"] == r_2h["offense"]["clear_dps"]
+
+
+def test_r2_mixed_dw_local_no_phys_and_per_hand_leech(saved_maa_results: dict) -> None:
+    """Oro's 'No Physical Damage' stays local to Oro's hand, and weapon-local leech is resolved per hand (not averaged)."""
+    oro = v3it.make_oros_sacrifice("late", slot="Weapon2")
+    assert "no_phys_dmg" not in oro.computed_global
+    assert oro.computed_local.get("no_phys_dmg") == pytest.approx(1.0)
+
+    base_items = [
+        it
+        for it in iv4.build_maa_architecture_items("late", iv4.MaaGearSpec(sword_base="Greatsword"))
+        if it.slot != "Weapon2"
+    ]
+    # Strip any non-weapon phys_life_leech so only weapon-local leech contributes
+    base_no_ll = [
+        dataclasses.replace(it, computed_global={k: v for k, v in it.computed_global.items() if k != "phys_life_leech"})
+        for it in base_items
+    ]
+    gs_oh = next(
+        it
+        for it in iv4.build_maa_architecture_items("late", iv4.MaaGearSpec(sword_base="Greatsword"))
+        if it.slot == "Weapon2"
+    )
+    gs_oh_noll = dataclasses.replace(
+        gs_oh,
+        slot="Offhand2",
+        name="Zero Leech Greatsword",
+        computed_global={k: v for k, v in gs_oh.computed_global.items() if k != "phys_life_leech"},
+    )
+    agg_mix = ib.aggregate_gear([*base_no_ll, oro, gs_oh_noll], giants_blood=True)
+    assert "no_phys_dmg" not in agg_mix["global"]
+    assert agg_mix["mh_local"].get("no_phys_dmg") == pytest.approx(1.0)
+    assert not agg_mix["oh_local"].get("no_phys_dmg")
+    assert agg_mix["weapon_phys_max"] > 100.0
+    assert agg_mix["non_wep_phys_life_leech"] == pytest.approx(0.0)
+
+    # Give Oro's (0 phys) a huge local 20% phys_life_leech while the phys OH has 0% leech:
+    # Under naive averaging (10% * OH phys), effective life leech is large; per-hand, it must be strictly 0!
+    oro_ll = dataclasses.replace(oro, computed_global={**oro.computed_global, "phys_life_leech": 20.0})
+    agg_ll = ib.aggregate_gear([*base_no_ll, oro_ll, gs_oh_noll], giants_blood=True)
+    assert agg_ll["mh_phys_life_leech"] == pytest.approx(20.0)
+    assert agg_ll["oh_phys_life_leech"] == pytest.approx(0.0)
+
+    p_late = _make_base_late_payload(saved_maa_results)
+    gb_alloc = _make_tree_with_giants_blood({**p_late, "weapon_set_1_nodes": [], "weapon_set_2_nodes": []})
+    jwls, disc = B._deserialize_stage_jewels(p_late)
+    bp_base = next(b for b in eng.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
+    r_mix = eng.simulate_v3_build_tier(
+        dataclasses.replace(bp_base, asc_nodes=list(p_late["asc_nodes"]), giants_blood=True, weapon_mode="crit_dw_2h"),
+        "late",
+        fixed_alloc_nodes=gb_alloc,
+        ws2_nodes_override=[],
+        ws1_nodes_override=[],
+        items_override=[*base_no_ll, oro_ll, gs_oh_noll],
+        jewel_loadout=jwls,
+        disconnected_nodes=disc,
+        impale_max_states=16,
+        amulet_anoint=str(p_late.get("anoint_name") or ""),
+        enforce_price_cap=False,
+        travel_allocs_override=None,
+    )
+    assert float(r_mix.get("sustain", {}).get("avg_eff_leech_s", 0.0)) == pytest.approx(0.0)
+
+
+def test_r2_knight_search_budget_and_refinement_blueprint(saved_maa_results: dict) -> None:
+    """maa_search._asc_budget gives Knight 118/24 (late) and 121/24 (chase); refinement blueprint builder preserves Knight."""
+    assert ms._asc_budget("late", "knight_banner_chariot_crusade_squire_kalguuran") == (118, 24)
+    assert ms._asc_budget("chase", "knight_banner_chariot_crusade_squire_kalguuran") == (121, 24)
+    maa_key = next(k for k, v in opt._MAA_ASC_PRESETS.items() if v.get("asc_id", "Duelist1") == "Duelist1")
+    assert ms._asc_budget("late", maa_key) == (119, 30)
+
+    p_late = _make_base_late_payload(saved_maa_results)
+    kp = opt._MAA_ASC_PRESETS["knight_banner_chariot_crusade_squire_ezomyte"]
+    k_seed = {
+        **p_late,
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_nodes": list(kp["nodes"]),
+        "asc_preset": "knight_banner_chariot_crusade_squire_ezomyte",
+        "knight_standard": "ezomyte",
+        "heralds": [],
+        "spirit_preset": "db_wb_berserk",
+        "squire_skills": ["Sniper's Mark"],
+    }
+    bp0 = next(b for b in eng.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
+    bp_built = B._build_endgame_blueprint_from_raw(k_seed, maa_v6=bp0, is_v7=True, eff_karui="kaom")
+    assert bp_built.asc_id == "Duelist2"
+    assert bp_built.asc_start == "39383"
+    assert bp_built.extra_passive_pts == 0
+    assert bp_built.heralds == ()
+    assert bp_built.knight_standard == "ezomyte"
+    assert bp_built.squire_skills == ("Sniper's Mark",)
+
+
+def test_r2_exporter_parity_spirit_knight_flasks_defensive_style(saved_maa_results: dict) -> None:
+    """Exporter includes Dread Banner/Wind Dancer/HoI/HoT, Knight root 39383 + Squire + Vulnerability, Lavianga's, and 57008 text."""
+    p_late = _make_base_late_payload(saved_maa_results)
+    # 1. Dread Banner + War Banner + Berserk (84/100 Spirit, empty Berserk supports) must pass legality
+    r_db, _, _, _, _ = _replay_quick("late", p_late, spirit_preset="db_wb_berserk", heralds=[])
+    sbar_db = B.stage_skill_bar(9, r_db)
+    assert "Dread Banner" in {sk for sk, _, _ in sbar_db}
+    sp_used, _ = B.assert_stage_legal(9, sbar_db, 95, 400, 300, 200, 99, 100)
+    assert sp_used <= 100
+
+    # Wind Dancer, Herald of Ice, Herald of Thunder are emitted when active
+    fake_sp = {**p_late, "active_spirit_gems": ["Wind Dancer", "Herald of Ice", "Herald of Thunder"]}
+    sbar_names = {sk for sk, _, _ in B.stage_skill_bar(9, fake_sp)}
+    assert {"Wind Dancer", "Herald of Ice", "Herald of Thunder"} <= sbar_names
+
+    # 2. Standalone Knight export includes 39383, Summon Squire, and Vulnerability (Ezomyte)
+    kp = opt._MAA_ASC_PRESETS["knight_banner_chariot_crusade_squire_ezomyte"]
+    root = v2sim.CLASS_START_NODE["Duelist"]
+    tg_k = TreeGraph("Duelist", ascendancy_id="Duelist2", asc_nodes=list(kp["nodes"]), roots=[root])
+    keep_k = {str(n) for n in p_late["alloc_nodes"] if tg_k.eff_nodes.get(str(n), {}).get("isJewelSocket")}
+    k_alloc = _prune_leaves({str(n) for n in p_late["alloc_nodes"]}, 1, root, tg_k, keep_k)
+    r_k, _, k_items, k_jwls, k_disc = _replay_quick(
+        "late",
+        p_late,
+        asc_id="Duelist2",
+        asc_name="Knight",
+        asc_nodes=[n for n in kp["nodes"] if str(n) != "39383"],
+        asc_preset="knight_banner_chariot_crusade_squire_ezomyte",
+        knight_standard="ezomyte",
+        defensive_style="none",
+        spirit_preset="db_wb_berserk",
+        heralds=[],
+        alloc_nodes=k_alloc,
+        weapon_set_1_nodes=[],
+        weapon_set_2_nodes=[],
+    )
+    doc_k, xml_txt = B.export_endgame_stage_with_jewels(
+        9, r_k, k_items, jewel_loadout=k_jwls, disconnected_nodes=k_disc
+    )
+    assert "39383" in xml_txt
+    assert "Summon Squire" in xml_txt
+    assert "Vulnerability" in xml_txt
+    assert "Dread Banner" in xml_txt
+    assert B.RAW_NODES["39383"]["id"] in {p["id"] for p in doc_k["passives"]}
+
+    # 3. Standalone Early mana export includes Lavianga's Spirits in PoB XML
+    p_early = json.loads(json.dumps(saved_maa_results["early"]))
+    gs_e = {**(p_early.get("gear_spec") or {}), "sustain_mode": "mana", "use_laviangas": True}
+    if gs_e.get("helm_mode") == "blood_price":
+        gs_e["helm_mode"] = "rare_crit"
+    r_e, _, e_items, e_jwls, e_disc = _replay_quick("early", p_early, gear_spec=gs_e, use_laviangas=True)
+    _, xml_e = B.export_endgame_stage_with_jewels(7, r_e, e_items, jewel_loadout=e_jwls, disconnected_nodes=e_disc)
+    assert "Lavianga's Spirits" in xml_e
+
+    # 4. Solved Exile Defensive Styles (57008) text adapts to abundance / restraint / bait_and_switch
+    sbar_e = B.stage_skill_bar(9, p_late)
+
+    def _note_57008(style: str) -> str:
+        d = B._build_stage_build_doc(
+            snum=9,
+            sname="Test",
+            slug="test",
+            alloc_nodes=list(p_late["alloc_nodes"]),
+            disc_list=[],
+            ws1_nodes=[],
+            ws2_nodes=[],
+            asc_nodes=list(p_late["asc_nodes"]),
+            tmap=dict(p_late["travel_allocs"]),
+            sbar=sbar_e,
+            guide_txt="測試",
+            gear_list=list(p_late["gear_summary"]),
+            pob_url="https://poe.ninja/poe2/pob/local-dry-run",
+            end_result={**p_late, "defensive_style": style},
+        )
+        return next(p["additional_text"] for p in d["passives"] if p["id"] == B.RAW_NODES["57008"]["id"])
+
+    assert "豐饒" in _note_57008("abundance")
+    assert "克制" in _note_57008("restraint")
+    assert _note_57008("bait_and_switch") == B._MAA_ASC_CHOICE_NOTES_ZH["57008"]
+
+
+def test_r2_redblade_banner_double_power_and_datamine_file(saved_maa_results: dict) -> None:
+    """Redblade Banner doubles Unique Power (20 -> 40 -> 4 base Infernal Cry charges, 5 with Ruin); local card is refreshed."""
+    rb_path = Path(__file__).resolve().parents[1] / "data" / "poe2db_1.0" / "Redblade_Banner.txt"
+    rb_txt = rb_path.read_text(encoding="utf-8")
+    assert "Block chance:" in rb_txt and "26%" in rb_txt
+    assert "double Power" in rb_txt
+    assert "(20" in rb_txt and "30)" in rb_txt
+    assert "(80" in rb_txt and "120)" in rb_txt
+
+    p_late = _make_base_late_payload(saved_maa_results)
+    gb_alloc = _make_tree_with_giants_blood({**p_late, "weapon_set_1_nodes": [], "weapon_set_2_nodes": []})
+    jwls, disc = B._deserialize_stage_jewels(p_late)
+    items_plain = iv4.build_maa_architecture_items(
+        "late",
+        iv4.MaaGearSpec(sword_base="Greatsword"),
+        anoint_name=str(p_late.get("anoint_name") or ""),
+    )
+    items_rb = iv4.build_maa_architecture_items(
+        "late",
+        iv4.MaaGearSpec(sword_base="Greatsword", giants_blood=True, offhand_mode="redblade_banner"),
+        anoint_name=str(p_late.get("anoint_name") or ""),
+    )
+    bp_base = next(b for b in eng.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
+    asc_no_ruin = [n for n in p_late["asc_nodes"] if str(n) != "32805"]
+    if "49122" not in {str(n) for n in asc_no_ruin}:
+        asc_no_ruin.append("49122")
+    asc_ruin = [n for n in asc_no_ruin if str(n) != "49122"] + ["32805"]
+
+    def _run(its, asc_n, gb):
+        return eng.simulate_v3_build_tier(
+            dataclasses.replace(bp_base, asc_nodes=asc_n, giants_blood=gb, weapon_mode="crit_2h"),
+            "late",
+            fixed_alloc_nodes=gb_alloc,
+            ws2_nodes_override=[],
+            ws1_nodes_override=[],
+            items_override=its,
+            jewel_loadout=jwls,
+            disconnected_nodes=disc,
+            impale_max_states=16,
+            amulet_anoint=str(p_late.get("anoint_name") or ""),
+            enforce_price_cap=False,
+            travel_allocs_override=None,
+        )
+
+    assert _run(items_plain, asc_no_ruin, False)["duelist_mechanics"]["icry_max_emp_charges"] == 2
+    assert _run(items_rb, asc_no_ruin, True)["duelist_mechanics"]["icry_max_emp_charges"] == 4
+    assert _run(items_rb, asc_ruin, True)["duelist_mechanics"]["icry_max_emp_charges"] == 5

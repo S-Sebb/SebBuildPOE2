@@ -9872,8 +9872,6 @@ def refine_tier_simple_playstyle_and_aoe(
     alloc0 = sorted({str(n) for n in seed_res["alloc_nodes"]}, key=int)
     ws1_0 = sorted({str(n) for n in seed_res["weapon_set_1_nodes"]}, key=int)
     ws2_0 = sorted({str(n) for n in seed_res["weapon_set_2_nodes"]}, key=int)
-    asc_n = list(seed_res.get("asc_nodes") or _MAA_ASC_FULL_12)
-    ss0 = seed_res.get("searched_supports") or {}
 
     # Unified whole-build budget constraint (no rigid per-slot jewel sub-cap; uses single stage ceiling).
     known_subtotal_cap = MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t)
@@ -9908,38 +9906,15 @@ def refine_tier_simple_playstyle_and_aoe(
         screen_disc = tuple(disc0)
 
     bp0 = next(b for b in v4.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
-    sustain_m = gs0.sustain_mode
-    amode = (
-        "armour_bp_passive" if sustain_m == "passive_bm" else ("armour_mana" if sustain_m == "mana" else "armour_bp")
-    )
     bp_seed = dataclasses.replace(
-        bp0,
-        armor_mode=amode,
-        asc_nodes=asc_n,
-        lucky_phys=("13437" in asc_n),
-        use_malice_impale=("8478" in asc_n),
-        vaal_fire_leech=("1718" in asc_n),
-        karui_phys_pct=(15.0 if "49874" in asc_n else 0.0),
-        asc_flat_life=(200.0 if "49874" in asc_n else 0.0),
-        defensive_style=str(seed_res.get("defensive_style") or "bait_and_switch"),
-        formative_years=str(seed_res.get("formative_years") or "pit_fighter"),
-        spirit_preset=str(seed_res.get("spirit_preset") or "hob_wb_berserk_prec1"),
-        heralds=("Herald of Blood",),
-        use_her_decl=False,
-        v7_maa_supports=(t in ("late", "chase")),
-        boss_all_ws2=True,
+        B._build_endgame_blueprint_from_raw(
+            seed_res,
+            maa_v6=bp0,
+            is_v7=(t in ("late", "chase")),
+            eff_karui=str(seed_res.get("karui_lesson") or "kaom"),
+            chase_atalui_flag=bool(seed_res.get("chase_use_atalui", False)),
+        ),
         clear_cyclone_ws1=True,
-        cc2_dist_m=1.25,
-        chase_use_atalui=bool(seed_res.get("chase_use_atalui", False)),
-        karui_lesson=str(seed_res.get("karui_lesson") or "kaom"),
-        wc_supports=tuple(ss0["Worldcutter"]) if ss0.get("Worldcutter") else None,
-        sb_supports=tuple(ss0["Sandblast"]) if ss0.get("Sandblast") else None,
-        bb_supports=tuple(ss0["Bloodied Blade"]) if ss0.get("Bloodied Blade") else None,
-        ss_supports=tuple(ss0["Sand Scour"]) if ss0.get("Sand Scour") else None,
-        wb_supports=tuple(ss0["War Banner"]) if ss0.get("War Banner") else None,
-        cyc_supports=tuple(ss0.get("Cyclone") or seed_res.get("cyc_supports") or ()) or None,
-        icry_supports=tuple(ss0.get("Infernal Cry") or seed_res.get("icry_supports") or ()) or None,
-        rd_supports=tuple(seed_res.get("rd_supports") or ()) or None,
         gear_profile=str(seed_res.get("arch_id") or ""),
     )
 

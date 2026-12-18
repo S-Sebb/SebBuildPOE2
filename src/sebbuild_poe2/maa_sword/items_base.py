@@ -702,7 +702,13 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
     ):
         # Fast path: handle MAA-only unique lines not in core.item_model.parse_mod_line cleanly.
         try:
-            return im.finalize_item(item, req_lv_override=req_lv_override)
+            res = im.finalize_item(item, req_lv_override=req_lv_override)
+            if (
+                BASES[res.base_name].item_class in im.WEAPON_CLASSES
+                and res.computed_global.pop("no_phys_dmg", 0.0) > 0.0
+            ):
+                res.computed_local["no_phys_dmg"] = 1.0
+            return res
         except ValueError:
             pass
     base = BASES[item.base_name]
@@ -775,8 +781,9 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
     q_mult = 1.0 + item.quality / 100.0
     comp_loc: dict[str, float] = {}
     if is_weapon:
-        if glob.get("no_phys_dmg", 0.0) > 0.0:
+        if glob.pop("no_phys_dmg", 0.0) > 0.0 or loc.get("no_phys_dmg", 0.0) > 0.0:
             pmin = pmax = 0.0
+            comp_loc["no_phys_dmg"] = 1.0
         else:
             pmin = (base.phys_min + loc.get("phys_min", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
             pmax = (base.phys_max + loc.get("phys_max", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
@@ -1509,19 +1516,65 @@ def assert_unique_obtainable(
         )
 
 
+def _weapon_local_with_flags(w: LiteralItem | None) -> dict[str, float]:
+    """Return a weapon's local stat dict, propagating local-only weapon flags stored in `computed_global`."""
+    if w is None or BASES[w.base_name].item_class not in im.WEAPON_CLASSES:
+        return {}
+    loc = dict(w.computed_local)
+    if float(w.computed_global.get("no_phys_dmg", 0.0)) > 0.0:
+        loc["no_phys_dmg"] = 1.0
+    for lk in ("phys_life_leech", "phys_mana_leech"):
+        lv = float(w.computed_global.get(lk, 0.0))
+        if lv > 0.0:
+            loc[lk] = lv
+    return loc
+
+
+def _extract_hand_leech(
+    active_items: Sequence[LiteralItem],
+    mh: LiteralItem | None,
+    oh: LiteralItem | None,
+) -> dict[str, float]:
+    """Expose per-hand weapon-local leech rates alongside non-weapon global leech (`Oros_Sacrifice` / `Agnar`)."""
+    mh_is_wep = mh is not None and BASES[mh.base_name].item_class in im.WEAPON_CLASSES
+    oh_is_wep = oh is not None and BASES[oh.base_name].item_class in im.WEAPON_CLASSES
+    wep_slots = {w.slot for w, ok in ((mh, mh_is_wep), (oh, oh_is_wep)) if ok and w is not None}
+    out: dict[str, float] = {}
+    for lk in ("phys_life_leech", "phys_mana_leech"):
+        non_wep = sum(float(it.computed_global.get(lk, 0.0)) for it in active_items if it.slot not in wep_slots)
+        mh_v = float(mh.computed_global.get(lk, 0.0)) if (mh_is_wep and mh is not None) else 0.0
+        oh_v = float(oh.computed_global.get(lk, 0.0)) if (oh_is_wep and oh is not None) else 0.0
+        out[f"non_wep_{lk}"] = round(non_wep, 4)
+        out[f"mh_{lk}"] = round(mh_v, 4)
+        out[f"oh_{lk}"] = round(oh_v, 4)
+    return out
+
+
 def _normalize_dw_globals(
     active_items: Sequence[LiteralItem],
     active_weapons: Sequence[LiteralItem],
     g_out: dict[str, float],
 ) -> None:
-    """Prevent dual-wielding from double-counting boolean unique flags or weapon-local leech."""
+    """Prevent dual-wielding from double-counting boolean unique flags or leaking weapon-local mods globally."""
+    wep_slots = {w.slot for w in active_weapons}
+    # `no_phys_dmg` on a weapon is local (`Oros_Sacrifice.txt:472-487`); keep only non-weapon `no_phys_dmg` in `g_out`.
+    if "no_phys_dmg" in g_out:
+        non_wep_np = max(
+            (float(it.computed_global.get("no_phys_dmg", 0.0)) for it in active_items if it.slot not in wep_slots),
+            default=0.0,
+        )
+        if non_wep_np > 0.0:
+            g_out["no_phys_dmg"] = non_wep_np
+        else:
+            del g_out["no_phys_dmg"]
     for k in _NON_STACKING_UNIQUE_GLOBAL_KEYS:
         if k in g_out:
             max_v = max((float(it.computed_global.get(k, 0.0)) for it in active_items), default=0.0)
             if max_v > 0.0:
                 g_out[k] = max_v
+    # Store nominal unweighted reference `non_wep + avg_wep` for scalar callers (exact when both weapons share the same
+    # leech rate); mixed-DW callers (`engine.py`) resolve exact per-hand leech via `mh_*`/`oh_*`/`non_wep_*` fields.
     if len(active_weapons) > 1:
-        wep_slots = {w.slot for w in active_weapons}
         n_w = float(len(active_weapons))
         for lk in ("phys_life_leech", "phys_mana_leech"):
             non_wep = sum(float(it.computed_global.get(lk, 0.0)) for it in active_items if it.slot not in wep_slots)
@@ -1574,12 +1627,9 @@ def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_a
         return {
             "weapon_base": weapon.base_name,
             "is_dw": agg.is_dual_wield,
-            "mh_local": dict(mh_m.computed_local)
-            if (mh_m is not None and BASES[mh_m.base_name].item_class in im.WEAPON_CLASSES)
-            else {},
-            "oh_local": dict(oh_m.computed_local)
-            if (oh_m is not None and BASES[oh_m.base_name].item_class in im.WEAPON_CLASSES)
-            else {},
+            "mh_local": _weapon_local_with_flags(mh_m),
+            "oh_local": _weapon_local_with_flags(oh_m),
+            **_extract_hand_leech(active_items_m, mh_m, oh_m),
             "weapon_phys_min": agg.weapon_phys_min,
             "weapon_phys_max": agg.weapon_phys_max,
             "weapon_cold_min": agg.weapon_cold_min,
@@ -1677,12 +1727,9 @@ def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_a
     return {
         "weapon_base": weapon.base_name,
         "is_dw": is_dw,
-        "mh_local": dict(mh.computed_local)
-        if (mh is not None and BASES[mh.base_name].item_class in im.WEAPON_CLASSES)
-        else {},
-        "oh_local": dict(oh.computed_local)
-        if (oh is not None and BASES[oh.base_name].item_class in im.WEAPON_CLASSES)
-        else {},
+        "mh_local": _weapon_local_with_flags(mh),
+        "oh_local": _weapon_local_with_flags(oh),
+        **_extract_hand_leech(active_items, mh, oh),
         "weapon_phys_min": round(_wavg("phys_min"), 1),
         "weapon_phys_max": round(_wavg("phys_max"), 1),
         "weapon_cold_min": round(_wavg("cold_min"), 1),
