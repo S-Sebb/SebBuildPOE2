@@ -2160,7 +2160,7 @@ def _compute_stage_attr_requirements(
 
     sp_p = (bp.spirit_preset or "").lower()
     sp_p_toks = set(sp_p.split("_")) if sp_p else set()
-    want_wb_req = ("wb" in sp_p) if sp_p else True
+    want_wb_req = ("wb" in sp_p_toks) if sp_p else True
     want_dfb_req = bool(bp.use_defiance_banner) or ("dfb" in sp_p_toks) or ("defiance" in sp_p)
     want_blink_req = bool(bp.use_blink) or ("blink" in sp_p_toks)
     entries: list[tuple[str, int, tuple[str, ...]]] = [
@@ -2168,7 +2168,7 @@ def _compute_stage_attr_requirements(
     ]
     if bp.use_smark:
         entries.append(("Sniper's Mark", 12, sm_sups))
-    if "_cf" in sp_p:
+    if "cf" in sp_p_toks:
         entries.append(("Combat Frenzy", 8, ()))
     for h_nm in bp.heralds:
         if h_nm == "Herald of Ash":
@@ -3403,7 +3403,7 @@ def simulate_v3_build_tier(
     if use_blink:
         sp_used += blink_sp
         active_spirit_gems.append("Blink")
-    want_cf_sp = "_cf" in sp_preset
+    want_cf_sp = "cf" in sp_preset_toks
     cf_sp = _lua_round(30.0 * sp_mult)
     if want_cf_sp and (sp_used + cf_sp <= total_spirit):
         sp_used += cf_sp
@@ -3939,6 +3939,13 @@ def simulate_v3_build_tier(
         if (use_defiance_banner and _boss_glory_rate_s * _dfb_dur_s >= 100.0)
         else (min(0.96, _dfb_dur_s * _boss_glory_rate_s / 100.0) if use_defiance_banner else 0.0)
     )
+    # `Keywords.txt:3702`: "Normally you have a limit of a single Banner placed at one time."
+    # Enforce mutually exclusive placed-banner uptimes unless a verified modifier raises `max_placed_banners`.
+    _max_placed_banners = max(1, 1 + int(tst.get("max_placed_banners", 0) + gg.get("max_placed_banners", 0)))
+    _rem_banner_slot = max(0.0, float(_max_placed_banners) - _wb_up_est)
+    dread_banner_uptime = min(dread_banner_uptime, _rem_banner_slot)
+    _rem_banner_slot = max(0.0, _rem_banner_slot - dread_banner_uptime)
+    defiance_banner_uptime = min(defiance_banner_uptime, _rem_banner_slot)
     chariot_dur_s = 10.0 * (1.0 + banner_dur_inc_pct / 100.0)
     chariot_uptime = (
         min(0.90, chariot_dur_s * _boss_glory_rate_s / (100.0 + chariot_dur_s * _boss_glory_rate_s))
@@ -3946,7 +3953,7 @@ def simulate_v3_build_tier(
         else 0.0
     )
     knight_banner_uptime = (
-        max(_wb_up_est, dread_banner_uptime, defiance_banner_uptime, chariot_uptime)
+        min(1.0, max(_wb_up_est + dread_banner_uptime + defiance_banner_uptime, chariot_uptime))
         if (use_war_banner or use_dread_banner or use_defiance_banner or knight_has_chariot)
         else 0.0
     )
@@ -10350,14 +10357,18 @@ def simulate_v3_build_tier(
             honourbound_valour_avg = (20.0 * _valour_ramp_s + 40.0 * _spend_s) / _cyc_hb_s
             _hb_lv = max(1, min(20, int(other_base_lv)))
             _hb_ad_m = HONOURBOUND_BLADE_PCT[_hb_lv] / 100.0
-            _hb_hit_dmg = max(
+            _hb_raw_hit = max(
                 0.0,
                 base_p_hit
                 * _hb_ad_m
-                * (1.0 + (tst["inc_phys"] + tst["inc_melee"] + tst["inc_attack"]) / 100.0)
-                * hit_chance,
+                * (
+                    1.0
+                    + (tst["inc_phys"] + tst["inc_melee"] + tst["inc_attack"] + tst.get("inc_area_dmg", 0.0)) / 100.0
+                )
+                * crit_mult,
             )
-            honourbound_wave_dps = (8.0 * _hb_hit_dmg) / _cyc_hb_s
+            _hb_ar_dr = (mon_lv82.armour / (mon_lv82.armour + 10.0 * _hb_raw_hit)) if _hb_raw_hit > 0.0 else 0.0
+            honourbound_wave_dps = (8.0 * _hb_raw_hit * (1.0 - min(0.90, _hb_ar_dr)) * hit_chance) / _cyc_hb_s
         else:
             # No Strikes consume Valour: reaches max 40 Valour and stays at 40 (counts as max Valour while Honourbound).
             honourbound_uptime = 1.0
@@ -11001,7 +11012,8 @@ def simulate_v3_build_tier(
 
     # Optional flashy / mobility skill calculations (exact Priority-1 datamine stats; 0 cost/effect when disabled)
     _opt_skills: dict[str, dict[str, object]] = {}
-    _opt_extra_cost_s = 0.0
+    _opt_boss_cost_s = 0.0
+    _opt_clear_cost_s = 0.0
     _wc_sup_set_opt = set(bp.wc_supports or ())
     _max_frenzy_opt = int(3 + tst.get("max_frenzy", 0.0) + gg.get("max_frenzy", 0.0))
     _smark_cd_opt = SMARK_CD_BASE / max(
@@ -11012,6 +11024,12 @@ def simulate_v3_build_tier(
         + ((3.0 / max(1.0, float(_smark_cd_opt))) if bp.use_smark else 0.0)
         + ((1.0 / 6.2) if "Combat Frenzy" in active_spirit_gems else 0.0)
     )
+    # Single shared Frenzy budget: subtract Bloodied Blade & Sand Scour spend first so optional skills never double-spend.
+    _bb_ss_casts_opt = float(mc_exp.get("bb_casts", 0) if bp.use_bloodied_blade else 0) + float(
+        mc_exp.get("ss_casts", 0) if bp.use_sand_scour else 0
+    )
+    _bb_ss_frenzy_s = _bb_ss_casts_opt / max(1.0, float(tot_t_mc))
+    _frenzy_rem_s = max(0.0, _frenzy_gen_s_opt - _bb_ss_frenzy_s)
     if use_blink:
         _bl_row = BLINK_FULL[blink_lv]
         _bl_sups = set(bp.blink_supports or ("Cooldown Recovery II",))
@@ -11043,6 +11061,60 @@ def simulate_v3_build_tier(
             "more_ar_ev_pct": 30.0,
             "inc_ms_pct": 30.0,
         }
+    # Allocate shared remaining Frenzy to Slicing Winds first, then Echoing Strikes (zero double-counting).
+    if bp.use_slicing_winds:
+        _sw_lv = max(7, min(20, int(other_base_lv)))
+        _sw_row = SLICING_WINDS_FULL[_sw_lv]
+        _sw_sups = set(bp.slicing_winds_supports or ("Brutality I",))
+        _sw_cost = float(_sw_row["mana"])
+        _sw_cost_m = 1.0
+        for _sn in _sw_sups:
+            _cm = GM.get_gem_meta(_sn).cost_multiplier_pct if _sn in GM.load_all_gem_meta() else None
+            if _cm:
+                _sw_cost_m *= float(_cm) / 100.0
+        _sw_cost *= _sw_cost_m
+        _sw_dur_m = (
+            1.35 if "Prolonged Duration II" in _sw_sups else (1.30 if "Prolonged Duration I" in _sw_sups else 1.0)
+        )
+        _sw_cast_t = 0.75 / max(0.5, 1.0 + (tst.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]) / 100.0)
+        if _frenzy_rem_s > 1e-6:
+            _sw_charges = max(1, _max_frenzy_opt)
+            _sw_dur_s = 6.0 * _sw_charges * 1.20 * _sw_dur_m  # 20Q +20% inc duration (`Slicing_Winds.txt:62`)
+            _sw_eff_charges_cost = _sw_charges * 0.90  # 20Q 10% chance not to remove charges (`Slicing_Winds.txt:63`)
+            _sw_ramp_s = _sw_eff_charges_cost / _frenzy_rem_s
+            _sw_cyc_s = max(_sw_dur_s, _sw_ramp_s) + _sw_cast_t
+            _sw_uptime = min(1.0, _sw_dur_s / _sw_cyc_s)
+            _frenzy_rem_s = max(0.0, _frenzy_rem_s - (_sw_eff_charges_cost / _sw_cyc_s))
+            _sw_cost_rate = _sw_cost / max(0.5, _sw_cyc_s)
+            _opt_boss_cost_s += _sw_cost_rate
+            _opt_clear_cost_s += _sw_cost_rate
+            _sw_flat_p = 0.5 * (float(_sw_row["p_min"]) + float(_sw_row["p_max"])) * _sw_charges
+            _sw_wave_hit = (base_p_hit + _sw_flat_p) * (float(_sw_row["ad_pct"]) / 100.0) * hit_chance
+            _sw_wave_dps = (
+                _sw_wave_hit
+                * float(est_hits_s)
+                * _sw_uptime
+                * (1.0 + (tst["inc_phys"] + tst["inc_area_dmg"] + tst["inc_attack"]) / 100.0)
+            )
+        else:
+            _sw_charges = 0
+            _sw_dur_s = 0.0
+            _sw_uptime = 0.0
+            _sw_wave_dps = 0.0
+        _opt_skills["Slicing Winds"] = {
+            "active": _sw_uptime > 0.0,
+            "level": _sw_lv,
+            "cost": round(_sw_cost, 1),
+            "cost_resource": "life" if has_blood_magic else "mana",
+            "cast_time_s": round(_sw_cast_t, 3),
+            "frenzy_consumed": _sw_charges,
+            "duration_s": round(_sw_dur_s, 2),
+            "uptime": round(_sw_uptime, 3),
+            "shockwave_conservative_dps": round(_sw_wave_dps, 1),
+        }
+        if _sw_uptime > 0.0:
+            dyn_flashy.append("Slicing Winds (4m cone Shockwaves + Wind Blades)")
+            _flashy_pts += 1.5
     if bp.use_echoing_strikes:
         _es_lv = max(9, min(20, int(other_base_lv)))
         _es_row = ECHOING_STRIKES_FULL[_es_lv]
@@ -11055,20 +11127,26 @@ def simulate_v3_build_tier(
         _es_cost = float(_es_row["mana"])
         _es_cost_m = 1.0
         for _sn in _es_sups:
-            _cm = (GM.get_gem_meta(_sn).cost_multiplier_pct) if _sn in GM.load_all_gem_meta() else None
+            _cm = GM.get_gem_meta(_sn).cost_multiplier_pct if _sn in GM.load_all_gem_meta() else None
             if _cm:
                 _es_cost_m *= float(_cm) / 100.0
         _es_cost *= _es_cost_m
         _es_cast_t = 0.80 / max(0.5, 1.0 + (tst.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]) / 100.0)
-        _es_consumed = min(_max_frenzy_opt, math.floor(_frenzy_gen_s_opt * _es_cd_s))
+        _es_consumed = min(_max_frenzy_opt, math.floor(_frenzy_rem_s * _es_cd_s))
         _es_can_cast = _es_consumed >= 1
         _es_afterimages = (1 + _es_consumed) if _es_can_cast else 0
-        # Worldcutter is Channelling (`Worldcutter.txt:329`) and Conditional with Combo Finisher II (`Combo_Finisher_II.txt:41`).
-        # Echoing_Strikes.txt:49,60 places afterimages in additional locations (no single-target boss overlap credited).
+        # `Keywords.txt:7827`: "Conditional Skills cannot be Echoed."
+        # `Worldcutter.txt:331` is `Strike` without `Conditional` unless linked with `Combo Finisher` (`Combo_Finisher_II.txt:41`).
+        # `Echoing_Strikes.txt:49,60` echoes in additional locations (`Keywords.txt:7822`: Echo deals 50% less damage);
+        # retain conservative 0.0 single-target boss overlap DPS.
         _wc_has_cf = bool(_wc_sup_set_opt & {"Combo Finisher I", "Combo Finisher II"})
-        _es_can_echo_wc = False
+        _es_can_echo_wc = not _wc_has_cf
         if _es_can_cast:
-            _opt_extra_cost_s += _es_cost / max(0.5, _es_cd_s)
+            _frenzy_rem_s = max(0.0, _frenzy_rem_s - (_es_consumed / max(0.5, _es_cd_s)))
+            _es_cost_rate = _es_cost / max(0.5, _es_cd_s)
+            _opt_clear_cost_s += _es_cost_rate
+            if _es_can_echo_wc:
+                _opt_boss_cost_s += _es_cost_rate
         _opt_skills["Echoing Strikes"] = {
             "active": _es_can_cast,
             "level": _es_lv,
@@ -11079,7 +11157,7 @@ def simulate_v3_build_tier(
             "frenzy_consumed": _es_consumed,
             "afterimages": _es_afterimages,
             "can_echo_worldcutter": _es_can_echo_wc,
-            "worldcutter_blocked_reason": "Channelling" + (" + Conditional (Combo Finisher)" if _wc_has_cf else ""),
+            "worldcutter_blocked_reason": "Conditional (Combo Finisher)" if _wc_has_cf else "",
             "single_target_overlap_dps": 0.0,
         }
         if _es_can_cast:
@@ -11101,14 +11179,22 @@ def simulate_v3_build_tier(
         )
         _sa_dur_s = 13.0 * _sa_dur_m  # 10s base + 3s at 20Q (`Shock_and_Awe.txt:54,62`)
         _sa_cast_t = 0.75 / max(0.5, 1.0 + (tst.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]) / 100.0)
-        _can_shock_sa = bool(has_bereks_grip or bp.use_blade_conduit or boss_shock_uptime_exp > 0.05)
-        if _can_shock_sa:
-            # 5.1 Glory/Shock at 20Q; 0.5s Glory ICD per skill per monster -> capped at 10.2 Glory/s on single boss.
-            _sa_glory_s = 5.1 / max(0.50, 1.0 / max(1e-6, est_hits_s))
-            _sa_ramp_s = 50.0 / max(0.1, _sa_glory_s)
+        # Derive actual Shock application rate (`Cyclone.txt:52` elemental hits or 8s base Shock duration per `Misc.lua:98`),
+        # capped by `Keywords.txt:4443` (0.5s Glory ICD per skill per monster) and `Shock_and_Awe.txt:52,63` (5.1 Glory/Shock at 20Q).
+        _shock_rate_s = (
+            float(est_hits_s) * float(boss_cyc_ele_frac_exp) * float(hit_chance)
+            if (has_bereks_grip or bp.use_blade_conduit) and boss_cyc_ele_frac_exp > 0.0
+            else (float(boss_shock_uptime_exp) / 8.0 if boss_shock_uptime_exp > 0.05 else 0.0)
+        )
+        if _shock_rate_s > 1e-6:
+            _sa_glory_step_s = max(0.50, 1.0 / _shock_rate_s)
+            _sa_glory_s = 5.1 / _sa_glory_step_s
+            _sa_ramp_s = 50.0 / max(1e-6, _sa_glory_s)
             _sa_cyc_s = _sa_ramp_s + _sa_cast_t + _sa_dur_s
             _sa_uptime = _sa_dur_s / _sa_cyc_s
-            _opt_extra_cost_s += _sa_cost / max(0.5, _sa_cyc_s)
+            _sa_cost_rate = _sa_cost / max(0.5, _sa_cyc_s)
+            _opt_boss_cost_s += _sa_cost_rate
+            _opt_clear_cost_s += _sa_cost_rate
             _sa_procs_s = min(10.0, float(est_hits_s))
             _sa_avg_flat_l = 0.5 * (float(_sa_row["l_min"]) + float(_sa_row["l_max"]))
             _sa_bolt_hit = (base_p_hit + _sa_avg_flat_l) * (float(_sa_row["ad_pct"]) / 100.0) * hit_chance
@@ -11137,61 +11223,32 @@ def simulate_v3_build_tier(
         if _sa_uptime > 0.0:
             dyn_flashy.append("Shock and Awe (Charged Bolts triggered on Melee Hit)")
             _flashy_pts += 1.6
-    if bp.use_slicing_winds:
-        _sw_lv = max(7, min(20, int(other_base_lv)))
-        _sw_row = SLICING_WINDS_FULL[_sw_lv]
-        _sw_sups = set(bp.slicing_winds_supports or ("Brutality I",))
-        _sw_cost = float(_sw_row["mana"])
-        _sw_cost_m = 1.0
-        for _sn in _sw_sups:
-            _cm = GM.get_gem_meta(_sn).cost_multiplier_pct if _sn in GM.load_all_gem_meta() else None
-            if _cm:
-                _sw_cost_m *= float(_cm) / 100.0
-        _sw_cost *= _sw_cost_m
-        _sw_dur_m = (
-            1.35 if "Prolonged Duration II" in _sw_sups else (1.30 if "Prolonged Duration I" in _sw_sups else 1.0)
-        )
-        _sw_cast_t = 0.75 / max(0.5, 1.0 + (tst.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]) / 100.0)
-        if _frenzy_gen_s_opt > 1e-6:
-            _sw_charges = max(1, _max_frenzy_opt)
-            _sw_dur_s = 6.0 * _sw_charges * 1.20 * _sw_dur_m  # 20Q +20% inc duration (`Slicing_Winds.txt:62`)
-            _sw_eff_charges_cost = _sw_charges * 0.90  # 20Q 10% chance not to remove charges (`Slicing_Winds.txt:63`)
-            _sw_ramp_s = _sw_eff_charges_cost / _frenzy_gen_s_opt
-            _sw_cyc_s = max(_sw_dur_s, _sw_ramp_s) + _sw_cast_t
-            _sw_uptime = min(1.0, _sw_dur_s / _sw_cyc_s)
-            _opt_extra_cost_s += _sw_cost / max(0.5, _sw_cyc_s)
-            _sw_flat_p = 0.5 * (float(_sw_row["p_min"]) + float(_sw_row["p_max"])) * _sw_charges
-            _sw_wave_hit = (base_p_hit + _sw_flat_p) * (float(_sw_row["ad_pct"]) / 100.0) * hit_chance
-            _sw_wave_dps = (
-                _sw_wave_hit
-                * float(est_hits_s)
-                * _sw_uptime
-                * (1.0 + (tst["inc_phys"] + tst["inc_area_dmg"] + tst["inc_attack"]) / 100.0)
-            )
-        else:
-            _sw_charges = 0
-            _sw_dur_s = 0.0
-            _sw_uptime = 0.0
-            _sw_wave_dps = 0.0
-        _opt_skills["Slicing Winds"] = {
-            "active": _sw_uptime > 0.0,
-            "level": _sw_lv,
-            "cost": round(_sw_cost, 1),
-            "cost_resource": "life" if has_blood_magic else "mana",
-            "cast_time_s": round(_sw_cast_t, 3),
-            "frenzy_consumed": _sw_charges,
-            "duration_s": round(_sw_dur_s, 2),
-            "uptime": round(_sw_uptime, 3),
-            "shockwave_conservative_dps": round(_sw_wave_dps, 1),
-        }
-        if _sw_uptime > 0.0:
-            dyn_flashy.append("Slicing Winds (4m cone Shockwaves + Wind Blades)")
-            _flashy_pts += 1.5
-    if _opt_extra_cost_s > 0.0:
-        sustain_detail["optional_skills_cost_s"] = round(_opt_extra_cost_s, 2)
-        if clr_rec_s < (clr_cost_s + _opt_extra_cost_s) - 1e-6:
-            sustain_detail["clear_sustain_ok"] = False
+    # Keep boss and clear sustain checks independent; update local `clear_sustain_ok` & `clr_cost_s` so `:11416` matches.
+    if _opt_clear_cost_s > 0.0:
+        clr_cost_s += _opt_clear_cost_s
+        clear_sustain_ok = bool(clr_rec_s >= clr_cost_s - 1e-6)
+        sustain_detail["clear_sustain_ok"] = clear_sustain_ok
+        sustain_detail["clear_cost_s"] = round(clr_cost_s, 1)
+        sustain_detail["clear_optional_skills_cost_s"] = round(_opt_clear_cost_s, 2)
+    if _opt_boss_cost_s > 0.0:
+        sustain_detail["boss_optional_skills_cost_s"] = round(_opt_boss_cost_s, 2)
+        _boss_opt_ok = bool(recovery_s >= (float(exp_res["cost_per_s"]) + _opt_boss_cost_s) - 1e-6)
+        sustain_detail["boss_sustain_ok"] = _boss_opt_ok
+        if not _boss_opt_ok:
             sustain_detail["sustain_ok"] = False
+    # Credit conservative Honourbound Wave of Justice DPS in scored bossing totals when active.
+    if knight_has_honourbound and honourbound_wave_dps > 0.0:
+        _hb_add = round(honourbound_wave_dps)
+        std_res = {
+            **std_res,
+            "eff_dps_32m": round(float(std_res["eff_dps_32m"]) + _hb_add),
+            "steady_state_dps": round(float(std_res["steady_state_dps"]) + _hb_add),
+        }
+        exp_res = {
+            **exp_res,
+            "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) + _hb_add),
+            "steady_state_dps": round(float(exp_res["steady_state_dps"]) + _hb_add),
+        }
     dyn_flashy_score = round(min(10.0, _flashy_pts), 2)
 
     gear_summary_out = [

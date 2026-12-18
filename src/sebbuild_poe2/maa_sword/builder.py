@@ -2204,7 +2204,7 @@ def _append_extra_spirit_and_knight_skills(
             (
                 "Echoing Strikes",
                 list(ss_map.get("Echoing Strikes") or ("Cooldown Recovery II",)),
-                "<green>{消耗狂怒球（清怪）：}賦能下一次打擊並於額外位置產生殘影迴響（滅世天切因引導與條件標籤無法觸發）。",
+                "<green>{消耗狂怒球（清怪）：}賦能下一次打擊並於額外位置產生殘影迴響（若滅世天切串連終結連擊等條件輔助則無法觸發迴響）。",
             )
         )
     if rot_f_ex.get("use_shock_and_awe") and "Shock and Awe" not in existing:

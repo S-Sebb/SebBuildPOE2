@@ -4692,6 +4692,8 @@ _MAA_ASC_PRESETS: dict[str, dict] = {
         "defensive_style": "none",
         "formative_years": "none",
     },
+    # Note: `Oathsworn` (`14460`) grants an unmodeled random non-damaging Shrine buff; also include a variant trading
+    # `Oathsworn` for `Bannerlord` (`36189`) Ezomyte so `Honourbound` can compete with fully modeled stats.
     "knight_honourbound_oathsworn_chariot_squire_smark": {
         "asc_id": "Duelist2",
         "asc_name": "Knight",
@@ -4699,6 +4701,23 @@ _MAA_ASC_PRESETS: dict[str, dict] = {
         "nodes": ("55891", "39210", "60122", "14460", "60949", "7040", "15395", "52006"),
         "squire_skills": ("Sniper's Mark",),
         "knight_standard": "none",
+        "knight_crusade_mode": "boss_dmg",
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 0.0,
+        "defensive_style": "none",
+        "formative_years": "none",
+    },
+    "knight_honourbound_banner_chariot_squire_smark_ezomyte": {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_start": "39383",
+        "nodes": ("55891", "39210", "3731", "36189", "60949", "7040", "15395", "52006"),
+        "squire_skills": ("Sniper's Mark",),
+        "knight_standard": "ezomyte",
         "knight_crusade_mode": "boss_dmg",
         "lucky_phys": False,
         "use_malice_impale": False,
@@ -4783,6 +4802,7 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "hot_wb_berserk_prec1",
         "hot_berserk_vit2",
         "dfb_wb_berserk",
+        "dfb_berserk",
         "dfb_wb_berserk_vit2",
         "hot_dfb_berserk",
         "blink_berserk",
@@ -4809,6 +4829,7 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "hot_wb_berserk_prec1",
         "hot_berserk_vit2",
         "dfb_wb_berserk",
+        "dfb_berserk",
         "dfb_wb_berserk_vit2",
         "hot_dfb_berserk",
         "blink_berserk",
@@ -4993,7 +5014,8 @@ def _build_blueprint_for_arch(tier: str, cand: MaaArchCandidate) -> v4.V3Bluepri
     _om = (cand.gear_spec.offhand_mode or "none").strip().lower()
     eff_gb = bool(cand.gear_spec.giants_blood)
     eff_wmode = "crit_dw_2h" if (eff_gb and _om in ("same_2h", "rare_2h", "agnar", "sable_edge", "oro")) else "crit_2h"
-    eff_use_sb = bool(cand.use_sandblast) if cand.use_sandblast is not None else (not ({"wb", "db", "dfb"} & _sp_toks))
+    # Glory is generated per skill (`Keywords.txt:4443`), so do not suppress Sandblast on banner presets.
+    eff_use_sb = bool(cand.use_sandblast) if cand.use_sandblast is not None else True
     _arch_asc_nodes = list(ap["nodes"])
     _arch_asc_id, _arch_asc_name, _, _arch_asc_start = v4.resolve_duelist_asc_meta(_arch_asc_nodes, ap)
     return dataclasses.replace(
@@ -6608,6 +6630,56 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     socket_plan=default_sockets,
                 )
             )
+        # Bounded Late/Chase variants exercising optional flashy sword skills (`Shock and Awe`, `Slicing Winds`, `Echoing Strikes`)
+        _opt_gs_bereks = GS(
+            helm_mode="rare_crit_lightning" if t == "late" else "rare_crit",
+            body_mode="cloak_of_flame",
+            amulet_mode="hinekora",
+            belt_mode="mageblood_crit_jade_res" if t == "chase" else "rare_heavy",
+            ring2_mode="bereks_grip",
+            boots_mode="evasion_deflect",
+            boots_rune="Farrul's Rune of the Chase",
+            sword_base="Greatsword",
+            sword_suffixes="infamy_ruin",
+            weapon_runes="iron_iron",
+            sustain_mode=_gb_sustain,
+        )
+        cands.extend(
+            [
+                MaaArchCandidate(
+                    arch_id=f"{t}_maa_shock_and_awe_bereks_hot",
+                    family_key="maa_shock_and_awe_hot",
+                    gear_spec=_opt_gs_bereks,
+                    asc_preset="malice_pinpoint_karui_bs",
+                    karui_lesson="kaom",
+                    spirit_preset="hot_berserk_vit2",
+                    socket_plan=default_sockets,
+                    use_shock_and_awe=True,
+                ),
+                MaaArchCandidate(
+                    arch_id=f"{t}_maa_slicing_winds_smark",
+                    family_key="maa_slicing_winds",
+                    gear_spec=_opt_gs_bereks,
+                    asc_preset="malice_pinpoint_karui_bs",
+                    karui_lesson="kaom",
+                    spirit_preset="hob_berserk_vit2",
+                    socket_plan=default_sockets,
+                    use_smark=True,
+                    use_slicing_winds=True,
+                ),
+                MaaArchCandidate(
+                    arch_id=f"{t}_maa_echoing_strikes_smark",
+                    family_key="maa_echoing_strikes",
+                    gear_spec=_opt_gs_bereks,
+                    asc_preset="malice_pinpoint_karui_bs",
+                    karui_lesson="kaom",
+                    spirit_preset="hob_berserk_vit2",
+                    socket_plan=default_sockets,
+                    use_smark=True,
+                    use_echoing_strikes=True,
+                ),
+            ]
+        )
     return cands
 
 
@@ -7822,7 +7894,12 @@ def _optimize_tier_diverse_joint(
     _FREE_ASC_SUBNODES = frozenset(
         {"62386", "39383", "8478", "49122", "13437", "32805", "46444", "18262", "18378", "49874", "1718", "37"}
     )
-    _anchor_asc_set = {str(n) for n in (_anchor_ap.get("nodes") or ())} - _FREE_ASC_SUBNODES
+    _early_asc_set = (
+        {str(n) for n in (early_anchor.get("asc_nodes") or ())} - _FREE_ASC_SUBNODES
+        if (t == "mid" and early_anchor is not None)
+        else set()
+    )
+    _mid_respec_lim = M.STAGE_RESPEC_LIMITS.get("Early → Mid")
     _anchor_keep_leaves = {
         str(n)
         for n in anchor_alloc
@@ -7831,10 +7908,6 @@ def _optimize_tier_diverse_joint(
     for ap_k, ap_d in _MAA_ASC_PRESETS.items():
         ap_nodes_k = ap_d.get("nodes") or ()
         ap_asc_id = str(ap_d.get("asc_id") or v4.resolve_duelist_asc_meta(ap_nodes_k, ap_d)[0])
-        if t in ("early", "mid") and ap_asc_id == "Duelist2":
-            ap_asc_set = {str(n) for n in ap_nodes_k} - _FREE_ASC_SUBNODES
-            if len(_anchor_asc_set - ap_asc_set) > 10:
-                continue
         ap_extra = v4.compute_asc_extra_passive_pts(ap_nodes_k, ap_asc_id)
         ap_cap = int(M.stage_passive_budget(t, ap_extra))
         alloc_for_ap = anchor_alloc
@@ -7846,6 +7919,12 @@ def _optimize_tier_diverse_joint(
                 rebuild_ap = True
         elif len(anchor_alloc) < ap_cap:
             rebuild_ap = True
+        if t == "mid" and early_complete is not None and _mid_respec_lim is not None:
+            ap_asc_set = {str(n) for n in ap_nodes_k} - _FREE_ASC_SUBNODES
+            _tree_rem = len(early_complete - (set(alloc_for_ap) - {root}))
+            _asc_rem = len(_early_asc_set - ap_asc_set)
+            if (_tree_rem + _asc_rem) > _mid_respec_lim:
+                continue
         asc_spirit_variants.append(
             (f"asc:{ap_k}", dataclasses.replace(anchor_cand, asc_preset=ap_k), alloc_for_ap, rebuild_ap)
         )
@@ -7952,7 +8031,7 @@ def _optimize_tier_diverse_joint(
 
     # ---------------- PHASE 2: Top-N Distinct Families Full Tree + 7-Skill Supports + WS Split + Anoint ----------------
     # Deduplicate Phase 2 beam candidates by canonical converged spec BEFORE running expensive Phase 2 polish!
-    p2_beam_cands: list[tuple[MaaArchCandidate, list[str]]] = []
+    p2_beam_cands: list[tuple[MaaArchCandidate, list[str] | None]] = []
     seen_p2_sigs: set[str] = set()
     _PROTECTED_UNIQUE_SWORDS = frozenset({"Agnar", "Oro's Sacrifice", "Sable Edge"})
     _PROTECTED_SPIRIT_EXACT = frozenset(
@@ -8002,13 +8081,18 @@ def _optimize_tier_diverse_joint(
                 "karui_lesson": c_upg.karui_lesson,
                 "spirit_preset": c_upg.spirit_preset,
                 "socket_plan": list(c_upg.socket_plan),
+                "use_blink": bool(c_upg.use_blink),
+                "use_defiance_banner": bool(c_upg.use_defiance_banner),
+                "use_echoing_strikes": bool(c_upg.use_echoing_strikes),
+                "use_shock_and_awe": bool(c_upg.use_shock_and_awe),
+                "use_slicing_winds": bool(c_upg.use_slicing_winds),
             },
             sort_keys=True,
         )
         if p2_sig in seen_p2_sigs:
             continue
         seen_p2_sigs.add(p2_sig)
-        _res0_alloc = list(res0["alloc_nodes"])
+        _res0_alloc: list[str] | None = list(res0["alloc_nodes"])
         _upg_ap = _MAA_ASC_PRESETS.get(eff_asc) or {}
         _upg_cap = int(
             M.stage_passive_budget(
@@ -8025,7 +8109,13 @@ def _optimize_tier_diverse_joint(
                 for n in _res0_alloc
                 if tg.eff_nodes.get(str(n), {}).get("isJewelSocket") or tg.eff_nodes.get(str(n), {}).get("isKeystone")
             }
-            _res0_alloc = prune_tree_monotonically(_res0_alloc, _upg_cap, root, tg, _keep_p2)
+            try:
+                _res0_alloc = prune_tree_monotonically(_res0_alloc, _upg_cap, root, tg, _keep_p2)
+            except (AssertionError, ValueError):
+                _res0_alloc = None
+        elif len(_res0_alloc) < _upg_cap:
+            # Knight (118/121) -> MAA (119/122): rebuild so MAA isn't left 1 point short.
+            _res0_alloc = None
         p2_beam_cands.append((c_upg, _res0_alloc))
 
     # If variable socket search found a winning different socket plan (or alt count), add it into Phase 2 beam too!
@@ -8053,6 +8143,18 @@ def _optimize_tier_diverse_joint(
         try:
             items_p2 = v4s.build_maa_architecture_items(t, c_p2.gear_spec, anoint_name=anoint_init)
             bp_p2 = _build_blueprint_for_arch(t, c_p2)
+            if seed_alloc is None:
+                _r_rb = v4.simulate_v3_build_tier(
+                    bp_p2,
+                    t,
+                    fixed_jewel_sockets=list(c_p2.socket_plan),
+                    ws2_nodes_override=[],
+                    ws1_nodes_override=[],
+                    items_override=items_p2,
+                    amulet_anoint=anoint_init,
+                    tree_opt_rounds=(3, 1),
+                )
+                seed_alloc = list(_r_rb["alloc_nodes"])
             # 2a. Multi-pass Attribute-clean tree polish
             opt_alloc, _ = _optimize_maa_tier_tree(
                 t,
@@ -10430,8 +10532,11 @@ def refine_tier_simple_playstyle_and_aoe(
     else:
         best_ws_pair = (ws1_0, ws2_0)
         best_ws_aoe = -1.0
-        _has_manifold_ws = bp_seed.asc_id == "Duelist1" and "50042" in {str(n) for n in bp_seed.asc_nodes}
-        _ws_legal_cap = 30 if _has_manifold_ws else 24
+        _ws_legal_cap = M.CAMPAIGN_QUEST_PASSIVES + sum(
+            int(v4.RAW_NODES[str(n)].get("weaponPassivePointsGranted", 0))
+            for n in bp_seed.asc_nodes
+            if str(n) in v4.RAW_NODES
+        )
         _ws_k_cands = sorted(
             {
                 min(_ws_legal_cap, len(ws1_0)),

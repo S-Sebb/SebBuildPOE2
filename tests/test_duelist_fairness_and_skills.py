@@ -79,6 +79,9 @@ def test_knight_presets_and_squire_smark_only(saved_maa_results: dict) -> None:
     assert "knight_honourbound_oathsworn_chariot_squire_smark" in presets
     hb = presets["knight_honourbound_oathsworn_chariot_squire_smark"]
     assert {"39210", "14460"} <= set(hb["nodes"])
+    assert "knight_honourbound_banner_chariot_squire_smark_ezomyte" in presets
+    hb_no_os = presets["knight_honourbound_banner_chariot_squire_smark_ezomyte"]
+    assert "39210" in set(hb_no_os["nodes"]) and "14460" not in set(hb_no_os["nodes"])
 
 
 def test_honourbound_zeroes_rage_and_berserk_and_adds_valour_defenses(saved_maa_results: dict) -> None:
@@ -101,7 +104,7 @@ def test_honourbound_zeroes_rage_and_berserk_and_adds_valour_defenses(saved_maa_
         asc_name="Knight",
         asc_nodes=list(hb["nodes"]),
         asc_preset="knight_honourbound_oathsworn_chariot_squire_smark",
-        spirit_preset="dfb_wb_berserk",
+        spirit_preset="dfb_berserk",
         heralds=[],
         weapon_set_1_nodes=[],
         weapon_set_2_nodes=[],
@@ -113,7 +116,24 @@ def test_honourbound_zeroes_rage_and_berserk_and_adds_valour_defenses(saved_maa_
     assert r_hb["knight_summary"]["has_oathsworn"] is True
     assert 0.0 < r_hb["knight_summary"]["honourbound_valour_avg"] <= 40.0
     assert r_hb["combat_defenses"]["defiance_banner_active"] is True
-    assert r_hb["combat_defenses"]["defiance_banner_uptime"] > 0.0
+    assert r_hb["combat_defenses"]["defiance_banner_uptime"] > 0.5
+
+    # Mutual exclusion of placed banners (`Keywords.txt:3702`): wb + dfb <= 1.0 by default
+    r_both, _, _, _, _ = _replay(
+        "late",
+        p_late,
+        alloc_nodes=alloc_118,
+        travel_allocs={k: v for k, v in (p_late.get("travel_allocs") or {}).items() if k in set(alloc_118)},
+        asc_id="Duelist2",
+        asc_name="Knight",
+        asc_nodes=list(hb["nodes"]),
+        asc_preset="knight_honourbound_oathsworn_chariot_squire_smark",
+        spirit_preset="dfb_wb_berserk",
+        heralds=[],
+        weapon_set_1_nodes=[],
+        weapon_set_2_nodes=[],
+    )
+    assert r_both["bossing"]["wb_uptime_steady"] + r_both["combat_defenses"]["defiance_banner_uptime"] <= 1.0 + 1e-3
 
     # Export check: Liberator's Chariot + Honourbound Blade + Defiance Banner + dynamic Knight zh-TW title
     doc, xml_txt = B.export_endgame_stage_with_jewels(
@@ -153,14 +173,14 @@ def test_respec_root_stripping_both_maa_and_knight() -> None:
 
 
 def test_use_sandblast_not_locked_to_three_hob_strings() -> None:
-    for sp in ("hot_berserk_vit2", "berserk_vit2", "blink_berserk"):
+    for sp in ("hot_berserk_vit2", "berserk_vit2", "blink_berserk", "wb_berserk_vit2", "dfb_berserk"):
         cand = opt.MaaArchCandidate(arch_id="t", family_key="t", gear_spec=iv4.MaaGearSpec(), spirit_preset=sp)
         bp = opt._build_blueprint_for_arch("late", cand)
         assert bp.use_sandblast is True, sp
-    cand_wb = opt.MaaArchCandidate(
-        arch_id="t", family_key="t", gear_spec=iv4.MaaGearSpec(), spirit_preset="wb_berserk_vit2"
+    cand_off = opt.MaaArchCandidate(
+        arch_id="t", family_key="t", gear_spec=iv4.MaaGearSpec(), spirit_preset="wb_berserk_vit2", use_sandblast=False
     )
-    assert opt._build_blueprint_for_arch("late", cand_wb).use_sandblast is False
+    assert opt._build_blueprint_for_arch("late", cand_off).use_sandblast is False
 
 
 def test_dynamic_flashy_score_and_new_skills_mechanics(saved_maa_results: dict) -> None:
@@ -205,11 +225,24 @@ def test_dynamic_flashy_score_and_new_skills_mechanics(saved_maa_results: dict) 
         "late", row_opt, spirit_preset="hot_berserk_vit2", heralds=["Herald of Thunder"], travel_allocs=None
     )
     os_map = r_opt["optional_skills"]
+    # Worldcutter with Combo Finisher II is Conditional -> cannot be Echoed (`Keywords.txt:7827`)
     assert os_map["Echoing Strikes"]["can_echo_worldcutter"] is False
     assert os_map["Echoing Strikes"]["single_target_overlap_dps"] == 0.0
+    assert "Channelling" not in os_map["Echoing Strikes"]["worldcutter_blocked_reason"]
     assert "Shock and Awe" in os_map
     assert "Slicing Winds" in os_map
-    assert r_opt["offense"]["sustain_detail"]["optional_skills_cost_s"] > 0.0
+    assert r_opt["offense"]["sustain_detail"]["clear_optional_skills_cost_s"] > 0.0
+    assert r_opt["clearing"]["clear_sustain_ok"] == r_opt["offense"]["sustain_detail"]["clear_sustain_ok"]
+
+    # Without Combo Finisher, Worldcutter is Strike without Conditional -> can_echo_worldcutter=True (still 0.0 overlap DPS)
+    row_nocf = copy.deepcopy(row_opt)
+    wc_sups = [s for s in (row_nocf.get("searched_supports", {}).get("Worldcutter") or ()) if "Combo Finisher" not in s]
+    row_nocf.setdefault("searched_supports", {})["Worldcutter"] = [*wc_sups, "Heft"] if wc_sups else ["Heft"]
+    r_nocf, _, _, _, _ = _replay(
+        "late", row_nocf, spirit_preset="hot_berserk_vit2", heralds=["Herald of Thunder"], travel_allocs=None
+    )
+    assert r_nocf["optional_skills"]["Echoing Strikes"]["can_echo_worldcutter"] is True
+    assert r_nocf["optional_skills"]["Echoing Strikes"]["single_target_overlap_dps"] == 0.0
 
     # Extra Spirit gems get legal non-empty default supports when ss_map is missing
     fake_sp = {
@@ -250,22 +283,26 @@ def test_fresh_row_samples_gb_and_parity_gear(saved_maa_results: dict) -> None:
     p_chase = copy.deepcopy(saved_maa_results["chase"])
     ctx = ms._init_context(None)
     rng = random.Random(42)
+    # Without keystone 32349 in shared, _fresh_row MUST NOT set giants_blood=True
+    shared_no_gb = set(p_chase["alloc_nodes"]) - {eng.GIANTS_BLOOD_NODE}
+    for _ in range(40):
+        row = ms._fresh_row(ctx, "chase", shared_no_gb, set(), set(), "malice_pinpoint_karui_bs", rng=rng)
+        assert row["gear_spec"]["giants_blood"] is False
+        assert row["giants_blood"] is False
+        assert row["weapon_mode"] == "crit_2h"
+    # With keystone 32349 in shared, _fresh_row samples GB and syncs top-level giants_blood / weapon_mode
+    shared_gb = set(p_chase["alloc_nodes"]) | {eng.GIANTS_BLOOD_NODE}
     seen_gb = False
     seen_r2 = set()
     seen_helm = set()
     seen_belt = set()
     seen_boots = set()
     for _ in range(120):
-        row = ms._fresh_row(
-            ctx,
-            "chase",
-            set(p_chase["alloc_nodes"]),
-            set(),
-            set(),
-            "malice_pinpoint_karui_bs",
-            rng=rng,
-        )
+        row = ms._fresh_row(ctx, "chase", shared_gb, set(), set(), "malice_pinpoint_karui_bs", rng=rng)
         gs = row["gear_spec"]
+        assert row["giants_blood"] == bool(gs.get("giants_blood"))
+        if gs.get("giants_blood") and gs.get("offhand_mode") in ("same_2h", "rare_2h"):
+            assert row["weapon_mode"] == "crit_dw_2h"
         seen_gb = seen_gb or bool(gs.get("giants_blood"))
         seen_r2.add(gs.get("ring2_mode"))
         seen_helm.add(gs.get("helm_mode"))
@@ -290,3 +327,7 @@ def test_knight_and_gb_candidates_have_gear_parity() -> None:
         c.gear_spec.boots_mode == "evasion_deflect" and c.gear_spec.boots_rune == "Farrul's Rune of the Chase"
         for c in gb_c
     )
+    # Optional flashy skills are reachable in generated Late/Chase candidates
+    assert any(c.use_shock_and_awe for c in cands)
+    assert any(c.use_slicing_winds for c in cands)
+    assert any(c.use_echoing_strikes for c in cands)

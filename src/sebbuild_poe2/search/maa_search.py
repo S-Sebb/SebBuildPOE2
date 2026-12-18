@@ -602,16 +602,27 @@ def _fresh_row(
         )
         gs["weapon_runes"] = rng.choice(("iron_iron", "fenumus_iron", "saqawal_iron", "jiquani_iron"))
         gs["sustain_mode"] = rng.choice(("blood_magic", "mana"))
-        if tier in ("late", "chase") and rng.random() < 0.25:
+        _has_gb_node = maa_opt.v4.GIANTS_BLOOD_NODE in shared
+        if tier in ("late", "chase") and _has_gb_node and rng.random() < 0.50:
             gs["giants_blood"] = True
             gs["offhand_mode"] = rng.choice(("same_2h", "rare_2h", "redblade_banner"))
         else:
-            gs.setdefault("giants_blood", False)
-            gs.setdefault("offhand_mode", "none")
+            gs["giants_blood"] = False
+            gs["offhand_mode"] = "none"
     if "51749" in (shared | w2):
         gs["sustain_mode"] = "passive_bm"
     elif gs.get("sustain_mode") == "passive_bm":
         gs["sustain_mode"] = "blood_magic"
+    if maa_opt.v4.GIANTS_BLOOD_NODE not in shared:
+        gs["giants_blood"] = False
+        if gs.get("offhand_mode") not in (None, "", "none"):
+            gs["offhand_mode"] = "none"
+    _eff_gb = bool(gs.get("giants_blood", False))
+    _eff_om = str(gs.get("offhand_mode") or "none").strip().lower()
+    tpl["giants_blood"] = _eff_gb
+    tpl["weapon_mode"] = (
+        "crit_dw_2h" if (_eff_gb and _eff_om in ("same_2h", "rare_2h", "agnar", "sable_edge", "oro")) else "crit_2h"
+    )
     tpl["gear_spec"] = gs
     return tpl
 
@@ -940,8 +951,34 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             if ak == row.get("asc_preset"):
                 continue
             pr = maa_opt._MAA_ASC_PRESETS[ak]
+            tot_b, max_ws = _asc_budget(tier, ak)
+            tr_alloc = list(row["alloc_nodes"])
+            tr_ws1 = list(row.get("weapon_set_1_nodes") or ())
+            tr_ws2 = list(row.get("weapon_set_2_nodes") or ())
+            if len(tr_ws1) > max_ws or len(tr_ws2) > max_ws:
+                tr_ws1 = []
+                tr_ws2 = []
+            if len(tr_alloc) > tot_b:
+                _keep_ak = {
+                    str(n)
+                    for n in tr_alloc
+                    if ctx["tg"].eff_nodes.get(str(n), {}).get("isJewelSocket")
+                    or ctx["tg"].eff_nodes.get(str(n), {}).get("isKeystone")
+                } | {str(n) for n in tr_ws2}
+                try:
+                    tr_alloc = maa_opt.prune_tree_monotonically(
+                        tr_alloc, tot_b, str(maa_b.DUELIST_ROOT), ctx["tg"], _keep_ak
+                    )
+                except (AssertionError, ValueError):
+                    continue
+            _tr_alloc_set = set(tr_alloc)
+            tr_tmap = {k: v for k, v in (row.get("travel_allocs") or {}).items() if k in _tr_alloc_set}
             tr = dict(
                 row,
+                alloc_nodes=tr_alloc,
+                travel_allocs=tr_tmap,
+                weapon_set_1_nodes=tr_ws1,
+                weapon_set_2_nodes=tr_ws2,
                 asc_nodes=list(pr["nodes"]),
                 asc_preset=ak,
                 asc_id=str(pr.get("asc_id", "Duelist1")),
