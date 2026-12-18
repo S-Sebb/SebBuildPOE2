@@ -378,3 +378,98 @@ def test_coverage_cache_hit_preserves_distinct_evaluated(tmp_path: Path) -> None
         c.flush()
     c._pending.clear()
     c._conn.close()
+
+
+def test_maa_expected_legality_assertion_returns_none_without_caching(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sebbuild_poe2.maa_sword import optimizer as maa_opt
+    from sebbuild_poe2.search import maa_search as msrch
+
+    row = {"alloc_nodes": ["10", "20"], "travel_allocs": {}, "gear_spec": {}}
+    sig = msrch._maa_sig("mid", row, 160)
+
+    def _raise_uncapped(*_a, **_kw):
+        raise AssertionError("master_at_arms (mid): Uncapped Res 70/75/75/50")
+
+    monkeypatch.setattr(maa_opt, "_replay_tier", _raise_uncapped)
+    with EvalCache(tmp_path / "m.sqlite", batch_size=1) as cache:
+        _, val = msrch._eval_and_repair({}, cache, 8, "mid", row, impale_states=160)
+        assert val is None
+        assert cache.get(sig) == (False, None)  # NOT cached!
+
+        def _raise_bug(*_a, **_kw):
+            raise AssertionError("unexpected internal invariant failure")
+
+        monkeypatch.setattr(maa_opt, "_replay_tier", _raise_bug)
+        with pytest.raises(AssertionError, match="unexpected internal invariant failure"):
+            msrch._eval_and_repair({}, cache, 8, "mid", row, impale_states=160)
+
+
+def test_maa_refine_mark_initializes_search_evidence_and_preserves_gear_spec(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sebbuild_poe2.maa_sword import optimizer as maa_opt
+    from sebbuild_poe2.maa_sword import passive_search as maa_ps
+    from sebbuild_poe2.search import maa_search as msrch
+
+    # 1. Verify Step 5 refine_mark receives search_evidence["exported_utility_links"]
+    seen_evidence: list[dict] = []
+    custom_gs = {"helm_mode": "rare_crit", "body_mode": "rare_armour", "sustain_mode": "mana"}
+    ctx = {
+        "root": "0",
+        "adj_end": {"0": {"1"}, "1": {"0"}},
+        "eff_nodes": {"0": {}, "1": {}},
+        "raw_nodes": {"0": {}, "1": {}},
+        "attr_nodes": set(),
+        "jewel_nodes": set(),
+        "targets": set(),
+        "shared_w_end": {"1": 1.0},
+        "node_names": {"1": "N1"},
+        "hop": {"0": 0, "1": 1},
+        "pack": {
+            "mid": {
+                "alloc_nodes": ["1"],
+                "weapon_set_1_nodes": [],
+                "weapon_set_2_nodes": [],
+                "travel_allocs": {},
+                "gear_spec": {"helm_mode": "blood_price", "body_mode": "cloak_of_flame", "sustain_mode": "blood_magic"},
+                "anoint_name": "",
+                "heralds": [],
+                "searched_supports": {},
+                "manual_actions": {},
+                "jewel_summary": {"jewels": []},
+                "search_evidence": {},
+            }
+        },
+        "base": {8: {"score": 10.0, "nodes": ["1"], "boss_dps": 100.0, "clear_dps": 100.0}},
+    }
+
+    fake_eval = {
+        "ok": True,
+        "legal": True,
+        "def": 0.0,
+        "score": 9.0,
+        "boss": 100,
+        "clear": 100,
+        "ehp": 1000.0,
+        "map_ehp": 1000.0,
+    }
+    monkeypatch.setattr(msrch, "_init_context", lambda *_a, **_kw: ctx)
+    monkeypatch.setattr(msrch, "_eval_and_repair", lambda _c, _ca, _s, _t, r, **_kw: (r, fake_eval))
+    monkeypatch.setattr(msrch, "_check_budget", lambda *_a, **_kw: True)
+    monkeypatch.setattr(maa_opt, "_replay_tier", lambda *_a, **_kw: ({"bossing": {}, "clearing": {}}, None, []))
+
+    def _fake_refine(_tier: str, rm_row: dict) -> None:
+        assert "exported_utility_links" in rm_row["search_evidence"]
+        seen_evidence.append(dict(rm_row["search_evidence"]))
+
+    monkeypatch.setattr(maa_ps, "refine_mark", _fake_refine)
+    monkeypatch.setattr(maa_opt, "_MAA_ASC_PRESETS", {})
+    monkeypatch.setattr(maa_opt, "_MAA_CURATED_ANOINTS", (), raising=False)
+
+    job = (0, "mid", 8, ["1"], [], [], "tag", 0, "none", {}, 123, str(tmp_path / "p.sqlite"), 160, 0, custom_gs)
+    res = msrch._polish_endgame_worker(job)
+    assert seen_evidence == [{"exported_utility_links": {}}]
+    assert res["gear_spec"]["helm_mode"] == "rare_crit"
+    assert res["gear_spec"]["body_mode"] == "rare_armour"

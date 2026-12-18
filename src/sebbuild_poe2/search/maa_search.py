@@ -45,6 +45,15 @@ from sebbuild_poe2.search.metrics import (
 )
 
 _ATTR_SHORT_RE = re.compile(r"attr shortfall\s+(\d+)/(\d+)/(\d+)\s+vs\s+(\d+)/(\d+)/(\d+)")
+_EXPECTED_LEGALITY_ASSERT_SUBSTRS: tuple[str, ...] = (
+    "uncapped res",
+    "blood price raw chaos",
+    "spell-only notable",
+    "disconnected asc",
+    "expected 8 paid asc",
+    "budget",
+    "point",
+)
 _LIFE_PCT_RE = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+maximum\s+Life", re.IGNORECASE)
 _LIFE_FLAT_RE = re.compile(r"\+(\d+)\s+to\s+maximum\s+Life", re.IGNORECASE)
 _STR_FLAT_RE = re.compile(
@@ -314,8 +323,12 @@ def _eval_and_repair(
         try:
             e = maa_opt._replay_tier(tier, cur_row, impale_max_states=impale_states)[0]
         except AssertionError as exc:
-            m = _ATTR_SHORT_RE.search(str(exc))
+            msg = str(exc)
+            m = _ATTR_SHORT_RE.search(msg)
             if not m:
+                msg_low = msg.lower()
+                if any(sub in msg_low for sub in _EXPECTED_LEGALITY_ASSERT_SUBSTRS):
+                    return cur_row, None
                 raise
             cs, cd, ci, rs, rd, ri = (int(x) for x in m.groups())
             ds, dd, di = rs - cs, rd - cd, ri - ci
@@ -570,6 +583,7 @@ def _screen_worker(job: tuple) -> tuple | None:
         sorted(w2, key=int),
         asc_key,
         row["travel_allocs"],
+        copy.deepcopy(dict(row.get("gear_spec") or {})),
     )
 
 
@@ -690,13 +704,47 @@ def _grow_maa_steiner_endgame_worker(job: tuple) -> tuple | None:
         sorted(w2, key=int),
         asc_key,
         row["travel_allocs"],
+        copy.deepcopy(dict(row.get("gear_spec") or {})),
     )
 
 
 def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
-    idx, tier, stage_idx, sh_l, w1_l, w2_l, tag, rep, asc_key, init_tm, seed, cache_path, screen_states, lns_rounds = (
-        job
-    )
+    if len(job) >= 15:
+        (
+            idx,
+            tier,
+            stage_idx,
+            sh_l,
+            w1_l,
+            w2_l,
+            tag,
+            rep,
+            asc_key,
+            init_tm,
+            seed,
+            cache_path,
+            screen_states,
+            lns_rounds,
+            init_gs,
+        ) = job[:15]
+    else:
+        (
+            idx,
+            tier,
+            stage_idx,
+            sh_l,
+            w1_l,
+            w2_l,
+            tag,
+            rep,
+            asc_key,
+            init_tm,
+            seed,
+            cache_path,
+            screen_states,
+            lns_rounds,
+        ) = job
+        init_gs = None
     t0 = time.perf_counter()
     ctx = _init_context(Path(cache_path) if cache_path else None)
     bgt = MAA_END_BUDGETS[tier]
@@ -710,6 +758,13 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
 
     row = _fresh_row(ctx, tier, set(sh_l), set(w1_l), set(w2_l), asc_key)
     row["travel_allocs"] = dict(init_tm)
+    if isinstance(init_gs, Mapping) and init_gs:
+        gs_preserved = copy.deepcopy(dict(init_gs))
+        if "51749" in (set(sh_l) | set(w2_l)):
+            gs_preserved["sustain_mode"] = "passive_bm"
+        elif gs_preserved.get("sustain_mode") == "passive_bm":
+            gs_preserved["sustain_mode"] = "blood_magic"
+        row["gear_spec"] = gs_preserved
 
     with EvalCache(Path(cache_path) if cache_path else None) as cache:
         row, cur_s = _eval_and_repair(
@@ -893,6 +948,11 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
             for mk in ("bossing", "clearing", "offense", "defenses", "mobility"):
                 if mk in rm_res:
                     rm_row[mk] = rm_res[mk]
+            rm_row["search_evidence"] = {
+                "exported_utility_links": dict(
+                    (rm_row.get("search_evidence") or {}).get("exported_utility_links") or {}
+                )
+            }
             prev_ss = copy.deepcopy(row.get("searched_supports"))
             maa_ps.refine_mark(tier, rm_row)
             if rm_row.get("searched_supports") != prev_ss:
@@ -1018,6 +1078,7 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
         "asc_preset": row.get("asc_preset"),
         "defense_type": row.get("defensive_style"),
         "anoint": row.get("anoint_name"),
+        "gear_spec": copy.deepcopy(dict(row.get("gear_spec") or {})),
         "elapsed_s": round(time.perf_counter() - t0, 1),
         "nodes": sorted(final_set, key=int),
         "coverage": cov.to_dict(),
@@ -1034,6 +1095,8 @@ def search_maa_endgame_tier(
     cache_path: Path,
     checkpoint_path: Path,
     resume: bool,
+    screen_reps: int | None = None,
+    lns_rounds: int | None = None,
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
     stage_idx = 7 + TIERS.index(tier)
@@ -1044,7 +1107,10 @@ def search_maa_endgame_tier(
     cov = CoverageTracker(nots, kss, ctx["node_names"])
     is_slow = tier in ("early", "late")
     screen_states = 24 if is_slow else 160
-    lns_rounds = 4 if is_slow else 10
+    default_lns = 4 if is_slow else 10
+    eff_lns_rounds = min(default_lns, max(0, int(lns_rounds))) if lns_rounds is not None else default_lns
+    default_reps = 220 if is_slow else 450
+    reps_per_ws = min(default_reps, max(1, int(screen_reps))) if screen_reps is not None else default_reps
     eff_w = min(18, workers) if is_slow else workers
 
     run_cfg_digest = canonical_signature(
@@ -1052,6 +1118,8 @@ def search_maa_endgame_tier(
             "b": "maa_end",
             "tier": tier,
             "n_starts": n_starts,
+            "reps_per_ws": reps_per_ws,
+            "lns_rounds": eff_lns_rounds,
             "seed": seed,
             "inc_nodes": binfo["nodes"],
             "inc_score": round(float(binfo["score"]), 6),
@@ -1072,7 +1140,6 @@ def search_maa_endgame_tier(
     mp_ctx = mp.get_context("fork")
     if chosen_meta is None:
         ws_sizes = (0, 10, 16) if tier == "early" else ((0, 12, 20, 24) if tier in ("mid", "late") else (0, 14, 22, 28))
-        reps_per_ws = 220 if is_slow else 450
         jobs = []
         seen: set[tuple[int, frozenset[str]]] = set()
         for wi, ws_sz in enumerate(ws_sizes):
@@ -1110,7 +1177,9 @@ def search_maa_endgame_tier(
             screened = [x for x in ex.map(_screen_worker, jobs, chunksize=1 if is_slow else 4) if x is not None]
         cov.prescreen_evals += len(screened)
         # Also grow strictly unseeded randomized-temperature Steiner starts from Duelist Start
-        n_st = 14 if is_slow else 18
+        n_st = (
+            min(14 if is_slow else 18, max(2, int(screen_reps))) if screen_reps is not None else (14 if is_slow else 18)
+        )
         st_jobs = [
             (i, tier, stage_idx, ws_sizes[i % len(ws_sizes)], seed + 31337 * stage_idx + i, screen_states)
             for i in range(n_st)
@@ -1137,7 +1206,8 @@ def search_maa_endgame_tier(
     for idx, m in enumerate(chosen_meta):
         if idx in done_idxs:
             continue
-        _, _, tag, rep, sh_l, w1_l, w2_l, asc_key, init_tm = m
+        _, _, tag, rep, sh_l, w1_l, w2_l, asc_key, init_tm = m[:9]
+        init_gs = m[9] if len(m) >= 10 else None
         pjobs.append(
             (
                 idx,
@@ -1153,7 +1223,8 @@ def search_maa_endgame_tier(
                 seed + 4001 * stage_idx + idx,
                 str(cache_path),
                 screen_states,
-                lns_rounds,
+                eff_lns_rounds,
+                init_gs,
             )
         )
 
@@ -1220,7 +1291,8 @@ def search_maa_endgame_tier(
                             seed + 77777 + next_idx,
                             str(cache_path),
                             screen_states,
-                            max(3, lns_rounds // 2),
+                            max(3, eff_lns_rounds // 2),
+                            copy.deepcopy(dict(top_p[i].get("gear_spec") or {})),
                         )
                     )
                     next_idx += 1

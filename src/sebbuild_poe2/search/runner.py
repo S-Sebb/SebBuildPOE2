@@ -117,6 +117,8 @@ def run_search_cli(args: Any) -> int:
                 tier,
                 workers=workers,
                 n_starts=args.starts,
+                screen_reps=args.reps,
+                lns_rounds=args.lns_rounds,
                 seed=args.seed + 10000 * args.round,
                 cache_path=cache_path,
                 checkpoint_path=ck,

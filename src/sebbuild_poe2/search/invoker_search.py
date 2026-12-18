@@ -442,15 +442,16 @@ def _eval_or_spirit_fallback(
     return val, base_rec
 
 
-def _budget_audit(tier: str, rec: dict) -> tuple[bool, float, float]:
+def _budget_audit(tier: str, rec: dict, *, tmap: Mapping[str, str] | None = None) -> tuple[bool, float, float]:
     """Return ``(passes_gate, provisional_total_div, target_cap_div)`` for ``rec`` verbatim (no hidden fallback)."""
     if tier == "chase":
         return True, 0.0, 0.0
+    tm = dict(tmap) if tmap is not None else None
     try:
-        res = inv_opt._eval_endgame_record_on_tmap(rec, tier, None, detailed=False, skip_diagnostics=True)
+        res = inv_opt._eval_endgame_record_on_tmap(rec, tier, tm, detailed=False, skip_diagnostics=True)
         if res is None:
             return False, 999.0, 0.0
-        audit = inv_b.audit_stage_budget_from_record(tier, rec, travel_map=None, res_stage=res)
+        audit = inv_b.audit_stage_budget_from_record(tier, rec, travel_map=tm, res_stage=res)
         return (
             bool(audit.get("passes_whole_build_budget_gate", False)),
             float(audit.get("provisional_whole_build_ceiling_div", 999.0)),
@@ -1274,12 +1275,12 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
         if _rank_key(sr_am) > _rank_key(full_s) and _check_budget_ok(tier, tr_am):
             rec, full_s = tr_am, sr_am
 
-        budget_ok, total_div, cap_div = _budget_audit(tier, rec) if full_s is not None else (False, 999.0, 0.0)
-        qualified = bool(full_s and full_s["ok"] and budget_ok)
-
-        # Evaluate finalist under the same 10-stage travel-map constraint as the shipped incumbent when feasible
+        # Evaluate finalist under the same 10-stage travel-map constraint as the shipped incumbent,
+        # and use that planned travel-map replay for qualification, budget verification, and ranking.
+        unplanned_score: float | None = round(float(full_s["score"]), 4) if full_s is not None else None
         travel_map_planned = False
         travel_map_score: float | None = None
+        tm_fin: dict[str, str] | None = None
         if full_s is not None:
             try:
                 tmp_pack = dict(ctx["pack"])
@@ -1291,8 +1292,17 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                     if tm_s is not None:
                         travel_map_planned = True
                         travel_map_score = round(float(tm_s["score"]), 4)
+                        full_s = tm_s
+                        rec = dict(rec, travel_map=dict(tm_fin))
             except _EVAL_ERRS as exc:
                 _LOG.debug("Finalist travel map planning skipped: %s", exc)
+
+        if travel_map_planned and full_s is not None:
+            budget_ok, total_div, cap_div = _budget_audit(tier, rec, tmap=tm_fin)
+            qualified = bool(full_s["ok"] and budget_ok)
+        else:
+            budget_ok, total_div, cap_div = _budget_audit(tier, rec) if full_s is not None else (False, 999.0, 0.0)
+            qualified = False
 
     final_set = set(rec["jewel_base_nodes"])
     score = float(full_s["score"]) if full_s else -1.0
@@ -1321,9 +1331,14 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
         "cap_div": round(cap_div, 3),
         "gates": ({k: bool(full_s[k]) for k in ("ok", "pool_ok", "ehp_ok", "sust_ok", "her_ok")} if full_s else None),
         "score": round(score, 4),
+        "unplanned_score": unplanned_score,
         "travel_map_planned": travel_map_planned,
         "travel_map_score": travel_map_score,
-        "travel_map_delta": (round(travel_map_score - score, 4) if travel_map_score is not None else None),
+        "travel_map_delta": (
+            round(travel_map_score - unplanned_score, 4)
+            if (travel_map_score is not None and unplanned_score is not None)
+            else None
+        ),
         "boss_dps": round(boss_dps, 1),
         "clear_dps": round(clear_dps, 1),
         "pool": int(full_s["pool"]) if full_s else 0,
