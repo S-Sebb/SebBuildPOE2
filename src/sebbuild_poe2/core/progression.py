@@ -30,8 +30,23 @@ AttrName = Literal["str", "dex", "int"]
 _ATTR_ORDER: tuple[AttrName, ...] = ("str", "dex", "int")
 
 
+def _nid_key(x: str) -> tuple[int, int, str]:
+    return (0, int(x), "") if x.isdigit() else (1, 0, x)
+
+
 def _sort_nids(nids: Iterable[str | int]) -> list[str]:
-    return sorted({str(n) for n in nids}, key=lambda x: (0, int(x), "") if x.isdigit() else (1, 0, x))
+    return sorted({str(n) for n in nids}, key=_nid_key)
+
+
+class SortedAdj(dict[str, tuple[str, ...]]):
+    """Pre-sorted adjacency mapping whose values are canonical ``tuple[str, ...]`` sorted by ``_nid_key``."""
+
+
+def as_sorted_adj(adj: Mapping[str, Iterable[str]]) -> SortedAdj:
+    """Return ``adj`` as a ``SortedAdj`` (no-op if already one)."""
+    if isinstance(adj, SortedAdj):
+        return adj
+    return SortedAdj((str(k), tuple(sorted((str(x) for x in v), key=_nid_key))) for k, v in adj.items())
 
 
 def _norm_roots(start_nid: str | int | Iterable[str | int]) -> set[str]:
@@ -43,9 +58,11 @@ def _norm_roots(start_nid: str | int | Iterable[str | int]) -> set[str]:
     return roots
 
 
-def _neighbors(adj: Mapping[str, Iterable[str]], u: str) -> list[str]:
+def _neighbors(adj: Mapping[str, Iterable[str]], u: str) -> Sequence[str]:
+    if isinstance(adj, SortedAdj):
+        return adj.get(u, ())
     raw = adj.get(u, ())
-    return sorted((str(x) for x in raw), key=lambda x: (0, int(x), "") if x.isdigit() else (1, 0, x))
+    return sorted((str(x) for x in raw), key=_nid_key)
 
 
 # ===========================================================================
@@ -95,6 +112,52 @@ def verify_connected(
     return ok
 
 
+def multi_source_shortest_paths_within(
+    src: set[str] | frozenset[str],
+    allowed: set[str] | frozenset[str] | Mapping[str, object],
+    adj: SortedAdj | Mapping[str, Iterable[str]],
+    *,
+    max_hops: int,
+) -> tuple[dict[str, str | None], dict[str, int]]:
+    """Bounded deterministic multi-source BFS matching ``path_within_allowed`` tie-breaking.
+
+    Returns ``(parent, dist)`` for all nodes within ``max_hops`` steps of ``src`` staying inside ``allowed | src``.
+    """
+    s_adj = as_sorted_adj(adj)
+    prev: dict[str, str | None] = {s: None for s in src}
+    dist: dict[str, int] = {s: 0 for s in src}
+    if max_hops <= 0:
+        return prev, dist
+    dq: deque[str] = deque(sorted(src, key=_nid_key))
+    get_nb = s_adj.get
+    while dq:
+        u = dq.popleft()
+        nd = dist[u] + 1
+        if nd > max_hops:
+            continue
+        for nb in get_nb(u, ()):
+            if nb not in prev and nb in allowed:
+                prev[nb] = u
+                dist[nb] = nd
+                if nd < max_hops:
+                    dq.append(nb)
+    return prev, dist
+
+
+def extract_bfs_path(prev: Mapping[str, str | None], target: str) -> list[str]:
+    """Reconstruct ``[..., target]`` (excluding sources) from a ``parent`` map produced by BFS."""
+    path: list[str] = []
+    cur: str | None = target
+    while cur is not None:
+        p = prev.get(cur)
+        if p is None:
+            break
+        path.append(cur)
+        cur = p
+    path.reverse()
+    return path
+
+
 def path_within_allowed(
     src: str | int | Iterable[str | int],
     dst: str | int,
@@ -111,10 +174,32 @@ def path_within_allowed(
     """
     src_set = _norm_roots(src)
     target = str(dst)
-    allowed_set = {str(n) for n in allowed} | src_set
-
     if target in src_set:
         return [target] if include_src else []
+    if isinstance(adj, SortedAdj) and isinstance(allowed, (set, frozenset)):
+        if target not in allowed:
+            return None
+        prev: dict[str, str | None] = {s: None for s in src_set}
+        dq: deque[str] = deque(sorted(src_set, key=_nid_key))
+        get_nb = adj.get
+        while dq:
+            u = dq.popleft()
+            for nb in get_nb(u, ()):
+                if nb in allowed and nb not in prev:
+                    prev[nb] = u
+                    if nb == target:
+                        path: list[str] = []
+                        cur: str | None = nb
+                        while cur is not None and (include_src or cur not in src_set):
+                            path.append(cur)
+                            if cur in src_set:
+                                break
+                            cur = prev[cur]
+                        path.reverse()
+                        return path
+                    dq.append(nb)
+        return None
+    allowed_set = {str(n) for n in allowed} | src_set
     if target not in allowed_set:
         return None
 

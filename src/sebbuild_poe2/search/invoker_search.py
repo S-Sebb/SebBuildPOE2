@@ -703,7 +703,7 @@ def _grow_unseeded_steiner_worker(job: tuple) -> tuple | None:
 
     # Randomized socket routing from Monk Start (no mandatory socket IDs)
     if target_sockets > 0:
-        reachable_socks = [n for n in V10.JEWEL_NODES if n in adj and ctx["hop"].get(n, 999) <= 20]
+        reachable_socks = [n for n in sorted(V10.JEWEL_NODES, key=int) if n in adj and ctx["hop"].get(n, 999) <= 20]
         for _ in range(target_sockets):
             best_sp: list[str] | None = None
             best_sk = 1e9
@@ -758,20 +758,31 @@ def _grow_unseeded_steiner_worker(job: tuple) -> tuple | None:
         return float(res["score"]) - pool_pen * p_def - ehp_pen * e_def + s_pen, pv
 
     cur_v, cur_pool = _obj(alloc)
+    s_adj = prog.as_sorted_adj(adj)
     while len(alloc) < budget:
         rem = budget - len(alloc)
         need_es = cur_pool < floor_v
         need_attr = cur_v <= -1e8 and len(alloc & V10.ATTR_NODES) < 30
         scored_paths: list[tuple[float, list[str]]] = []
         max_p = 14 if need_attr else 8
+        hop_lim = min(rem, max_p)
+        src_set = alloc | {root}
+        bfs_prev, bfs_dist = prog.multi_source_shortest_paths_within(src_set, allowed, s_adj, max_hops=hop_lim)
         for tgt in cands_all:
-            if tgt in alloc or tgt == root:
+            if tgt in alloc or tgt == root or tgt not in bfs_prev:
                 continue
-            p = prog.path_within_allowed(alloc | {root}, tgt, allowed, adj, include_src=False)
-            if not p or len(p) > rem or len(p) > max_p:
+            d_t = bfs_dist[tgt]
+            if d_t <= 0 or d_t > hop_lim:
                 continue
-            full = alloc | set(p) | {root}
-            if sum(1 for u in full for v in adj.get(u, ()) if v in full and int(u) < int(v)) != len(full) - 1:
+            p = prog.extract_bfs_path(bfs_prev, tgt)
+            p_set = set(p)
+            # Adding simple path `p` to tree `src_set` stays a tree iff edges touching `p` in `src_set | p_set` == len(p).
+            edge_cnt = 0
+            for u in p_set:
+                for v in s_adj.get(u, ()):
+                    if v in src_set or v in p_set and u < v:
+                        edge_cnt += 1
+            if edge_cnt != len(p):
                 continue
             if need_attr:
                 n_a = sum(1 for x in p if x in V10.ATTR_NODES)
@@ -1420,7 +1431,7 @@ def _polish_endgame_worker(job: tuple) -> dict[str, Any]:
                         travel_map_score = round(float(tm_s["score"]), 4)
                         full_s = tm_s
                         rec = dict(rec, travel_map=dict(tm_fin))
-            except _EVAL_ERRS as exc:
+            except (*_EVAL_ERRS, AssertionError) as exc:
                 _LOG.debug("Finalist travel map planning skipped: %s", exc)
 
         if travel_map_planned and full_s is not None:
@@ -1833,19 +1844,31 @@ def _grow_unseeded_camp_steiner_worker(job: tuple) -> tuple | None:
             return -1e9
 
         cur_v = _act_score(alloc) if alloc else -1e9
+        s_adj_c = prog.as_sorted_adj(adj)
         while len(alloc) < bgt:
             rem = bgt - len(alloc)
             scored_paths: list[tuple[float, list[str]]] = []
+            hop_lim = min(rem, 8)
+            src_set_c = alloc | {root}
+            bfs_prev_c, bfs_dist_c = prog.multi_source_shortest_paths_within(
+                src_set_c, allowed, s_adj_c, max_hops=hop_lim
+            )
             for tgt in cands_all:
-                if tgt in alloc or tgt == root or (forbid_jw and tgt in V10.JEWEL_NODES):
+                if tgt in alloc or tgt == root or (forbid_jw and tgt in V10.JEWEL_NODES) or tgt not in bfs_prev_c:
                     continue
-                p = prog.path_within_allowed(alloc | {root}, tgt, allowed, adj, include_src=False)
-                if not p or len(p) > rem or len(p) > 8:
+                d_t = bfs_dist_c[tgt]
+                if d_t <= 0 or d_t > hop_lim:
                     continue
+                p = prog.extract_bfs_path(bfs_prev_c, tgt)
                 if forbid_jw and any(x in V10.JEWEL_NODES for x in p):
                     continue
-                full = alloc | set(p) | {root}
-                if sum(1 for u in full for v in adj.get(u, ()) if v in full and int(u) < int(v)) != len(full) - 1:
+                p_set = set(p)
+                edge_cnt = 0
+                for u in p_set:
+                    for v in s_adj_c.get(u, ()):
+                        if v in src_set_c or v in p_set and u < v:
+                            edge_cnt += 1
+                if edge_cnt != len(p):
                     continue
                 hw = sum((base_h.get(x, 0.0) + 0.35 * def_h.get(x, 0.0)) for x in p) / len(p)
                 scored_paths.append((hw + rng.uniform(-2.0, 2.0), p))

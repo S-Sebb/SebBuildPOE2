@@ -7028,8 +7028,11 @@ def simulate_v3_build_tier(
             rec_imp_cache = (imp_cache_key is not None) and (not use_imp_cache)
 
             imp_mag_pct = jwl_extra.get("impale_magnitude_pct", 0.0)
+            shared_imp_pool = _wc_stream_cache.get("_shared_imp_pool") if _wc_stream_cache is not None else None
             if use_imp_cache:
                 imp_f, cached_phys_f, cached_leech_f, imp_dmg_f = imp_cached  # type: ignore[misc]
+                if shared_imp_pool is None and _wc_stream_cache is not None:
+                    shared_imp_pool = _wc_stream_cache.setdefault("_shared_imp_pool", imp_f)
             else:
                 imp_f = JointTirelessImpaleTracker(
                     1.0,
@@ -7038,7 +7041,10 @@ def simulate_v3_build_tier(
                     max_stacks=20.0,
                     max_states=impale_max_states,
                     impale_magnitude_pct=imp_mag_pct,
+                    _shared_pool=shared_imp_pool,
                 )
+                if shared_imp_pool is None and _wc_stream_cache is not None:
+                    shared_imp_pool = _wc_stream_cache.setdefault("_shared_imp_pool", imp_f)
                 imp_dmg_f = 0.0
                 cached_phys_f = [0.0] * len(all_events) if rec_imp_cache else []
                 cached_leech_f = [0.0] * len(all_events) if (rec_imp_cache and track_leech_pass) else []
@@ -7052,7 +7058,9 @@ def simulate_v3_build_tier(
                     max_stacks=20.0,
                     max_states=impale_max_states,
                     impale_magnitude_pct=imp_mag_pct,
-                    _shared_pool=(imp_f if not use_imp_cache else None),
+                    _shared_pool=(
+                        shared_imp_pool if shared_imp_pool is not None else (imp_f if not use_imp_cache else None)
+                    ),
                 )
                 imp_dmg_s = 0.0
                 cached_phys_s = [0.0] * len(all_events) if rec_imp_s_cache else []
@@ -7962,9 +7970,13 @@ def simulate_v3_build_tier(
         no_shock_eff_dps = 0.0
         no_shock_wc1 = 0.0
         if has_bereks_grip or bp.use_blade_conduit:
-            pass_ns = _run_event_pass(
-                "causal_ttk" if has_low_life_mods else "high", track_leech_pass=False, disable_ele_shock=True
-            )
+            pass_ns_ref = pass_ttk if has_low_life_mods else pass_hi
+            if pass_ns_ref.get("shock_uptime", 0.0) <= 0.0:
+                pass_ns = pass_ns_ref
+            else:
+                pass_ns = _run_event_pass(
+                    "causal_ttk" if has_low_life_mods else "high", track_leech_pass=False, disable_ele_shock=True
+                )
             ns_ttk_s = pass_ns["ttk_v"]
             if ns_ttk_s < 0.0:
                 ns_ttk_s = tot_sched_t + max(0.0, boss_eff_hp - pass_ns["cum_d"]) / max(1.0, pass_ns["tail_d"])

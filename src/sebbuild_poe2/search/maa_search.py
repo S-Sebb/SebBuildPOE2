@@ -672,7 +672,7 @@ def _grow_maa_steiner_endgame_worker(job: tuple) -> tuple | None:
         if p_bm and len(p_bm) <= sh_b - 25:
             alloc.update(p_bm)
     if target_socks > 0:
-        reach_s = [n for n in ctx["jewel_nodes"] if n in adj and ctx["hop"].get(n, 999) <= 22]
+        reach_s = [n for n in sorted(ctx["jewel_nodes"], key=int) if n in adj and ctx["hop"].get(n, 999) <= 22]
         for _ in range(target_socks):
             best_sp, best_sk = None, 1e9
             for sn in reach_s:
@@ -695,16 +695,20 @@ def _grow_maa_steiner_endgame_worker(job: tuple) -> tuple | None:
 
     # First grow heuristically (favoring life/def + attr highway) until enough attributes (~32) to equip gear
     sim_start_len = sh_b - (18 if is_slow else 40)
+    s_adj = prog.as_sorted_adj(adj)
     while len(alloc) < sh_b:
         rem = sh_b - len(alloc)
         need_attr = len(alloc & ctx["attr_nodes"]) < 34
         scored: list[tuple[float, list[str]]] = []
+        hop_lim = min(rem, 12 if need_attr else 8)
+        bfs_prev, bfs_dist = prog.multi_source_shortest_paths_within(alloc | {root}, allowed, s_adj, max_hops=hop_lim)
         for tgt in cands_all:
-            if tgt in alloc or tgt == root:
+            if tgt in alloc or tgt == root or tgt not in bfs_prev:
                 continue
-            p = prog.path_within_allowed(alloc | {root}, tgt, allowed, adj, include_src=False)
-            if not p or len(p) > rem or len(p) > (12 if need_attr else 8):
+            d_t = bfs_dist[tgt]
+            if d_t <= 0 or d_t > hop_lim:
                 continue
+            p = prog.extract_bfs_path(bfs_prev, tgt)
             if need_attr:
                 na = sum(1 for x in p if x in ctx["attr_nodes"])
                 hw = 30.0 * (na / len(p)) + sum(sw.get(x, 0.0) + def_bias * dw.get(x, 0.0) for x in p) / (len(p) * 10.0)

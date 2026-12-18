@@ -16,6 +16,7 @@ import functools
 import itertools
 import json
 import math
+import os
 import re
 import time
 from collections import deque
@@ -32,6 +33,7 @@ from sebbuild_poe2.core import tree_audit as ta
 from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.core import tree_parser as tp
 from sebbuild_poe2.core import validators as val
+from sebbuild_poe2.core.parallel import default_max_workers, make_process_pool
 from sebbuild_poe2.invoker import budget as inv_budget
 from sebbuild_poe2.invoker import items as v7it
 from sebbuild_poe2.invoker import sim as v7sim
@@ -43,6 +45,8 @@ _NODE_SCORES: dict[str, ta.NodeScoreBreakdown] = {
     nid: ta.score_node_boss_clear(pn, tp.INVOKER_DAGGER_PROFILE) for nid, pn in _PARSED_TREE.items()
 }
 _NODE_TOTAL_WEIGHTS: dict[str, float] = {nid: sc.total_score for nid, sc in _NODE_SCORES.items()}
+_SORTED_ADJ: prog.SortedAdj = prog.as_sorted_adj(v10.ADJ)
+_EFF_NODE_KEYS: frozenset[str] = frozenset(v10.EFF_NODES.keys())
 
 CAMPAIGN_BUDGETS: tuple[tuple[str, int], ...] = (
     ("1", 19),
@@ -1395,7 +1399,7 @@ def optimize_chase_profile(
         bud,
         pool[:120],
         v10.START_ID,
-        v10.ADJ,
+        _SORTED_ADJ,
         _eval,
         node_weights=_NODE_TOTAL_WEIGHTS,
         max_rounds=max_rounds,
@@ -2937,22 +2941,32 @@ def _grow_arch_seed_tree(
         best_pick: tuple[list[str], float] | None = None
         best_gain = -1e18
         rem = budget - len(alloc)
+        hop_lim = min(rem, 8)
+        src_set = alloc | {v10.START_ID}
+        bfs_prev, bfs_dist = prog.multi_source_shortest_paths_within(
+            src_set, _EFF_NODE_KEYS, _SORTED_ADJ, max_hops=hop_lim
+        )
         for tgt in cands:
-            if tgt in alloc or tgt == v10.START_ID:
+            if tgt in alloc or tgt == v10.START_ID or tgt not in bfs_prev:
                 continue
             if target_sockets == 0 and tgt in v10.JEWEL_NODES:
                 continue
-            p = prog.path_within_allowed(
-                alloc | {v10.START_ID}, tgt, set(v10.EFF_NODES.keys()), v10.ADJ, include_src=False
-            )
-            if not p or len(p) > rem or len(p) > 8:
+            d_t = bfs_dist[tgt]
+            if d_t <= 0 or d_t > hop_lim:
                 continue
+            p = prog.extract_bfs_path(bfs_prev, tgt)
             if target_sockets == 0 and any(x in v10.JEWEL_NODES for x in p):
                 continue
-            cand = alloc | set(p)
-            full = cand | {v10.START_ID}
-            if sum(1 for u in full for v in v10.ADJ.get(u, ()) if v in full and int(u) < int(v)) != len(full) - 1:
+            p_set = set(p)
+            # `src_set` is a tree; adding simple path `p` stays a tree iff edges touching `p` in `src_set | p_set` == len(p).
+            edge_cnt = 0
+            for u in p_set:
+                for v in _SORTED_ADJ.get(u, ()):
+                    if v in src_set or v in p_set and u < v:
+                        edge_cnt += 1
+            if edge_cnt != len(p):
                 continue
+            cand = alloc | p_set
             val_c = _obj(cand)
             gain = (val_c - cur_v) / len(p)
             if gain > best_gain:
@@ -4264,7 +4278,7 @@ def _worker_opt_tree_pack(task: dict) -> dict | None:
         bud,
         pool_use,
         v10.START_ID,
-        v10.ADJ,
+        _SORTED_ADJ,
         _eval,
         node_weights=_NODE_TOTAL_WEIGHTS,
         protected=prot,
@@ -4453,6 +4467,59 @@ def _worker_jewels_pack(task: dict) -> dict | None:
     }
 
 
+def _worker_eval_camp_stage(task: tuple) -> dict | None:
+    """Top-level picklable worker for batched parallel ``eval_campaign_stage_build`` calls."""
+    (
+        stage_idx,
+        nodes_c,
+        asc_c,
+        sups_c,
+        bon_sups_c,
+        clear_skill_mode,
+        karui_lesson,
+        jmod_pair,
+        dagger_base,
+        weapon_style,
+        amulet_base,
+        accessory_profile,
+        herald_mode,
+        use_wind_dancer,
+        use_ghost_dance,
+        clarity_tier,
+        use_whispers,
+        use_eclipse,
+        use_shroud_second_wind2,
+    ) = task
+    return v7sim.eval_campaign_stage_build(
+        stage_idx,
+        nodes_c,
+        asc_nodes=asc_c,
+        sa_supports=sups_c,
+        bon_supports=bon_sups_c,
+        clear_skill_mode=clear_skill_mode,
+        karui_lesson=karui_lesson,
+        campaign_jewel_mod=jmod_pair,
+        dagger_base=dagger_base,
+        weapon_style=weapon_style,
+        amulet_base=amulet_base,
+        accessory_profile=accessory_profile,
+        herald_mode=herald_mode,
+        use_wind_dancer=use_wind_dancer,
+        use_ghost_dance=use_ghost_dance,
+        clarity_tier=clarity_tier,
+        use_whispers=use_whispers,
+        use_eclipse=use_eclipse,
+        use_shroud_second_wind2=use_shroud_second_wind2,
+        enforce_sustain=False,
+    )
+
+
+def _worker_eval_camp_stage_kw(task: tuple[int, list[str], dict]) -> dict | None:
+    """Top-level picklable worker for ``eval_campaign_stage_build`` with arbitrary keyword options."""
+    stage_idx, nodes_c, kwargs = task
+    return v7sim.eval_campaign_stage_build(stage_idx, nodes_c, **kwargs)
+
+
 def optimize_campaign_stages(
     early_nodes: Sequence[str],
     *,
@@ -4466,6 +4533,9 @@ def optimize_campaign_stages(
     pre_built_trees: dict[str, set[str]] | None = None,
     allowed_extra_nodes: Sequence[str] | None = None,
     _skip_multi_path: bool = False,
+    max_workers: int | None = None,
+    pool: ProcessPoolExecutor | None = None,
+    _shared_sim_cache: dict[tuple, dict | None] | None = None,
 ) -> dict:
     """Optimize Campaign Acts 1–6 INDIVIDUALLY on ``eval_campaign_stage_build`` with progression constraints.
 
@@ -4476,7 +4546,26 @@ def optimize_campaign_stages(
       * Tree paths guided directly by `eval_campaign_stage_build`, requiring useful travel in every act AND bounded campaign-only nodes within `Act 6 -> Early <= 10` total respec
         (regular removals + ascendancy removals + travel flips <= 10!).
     """
+    if pool is None and max_workers is not None and int(max_workers) > 1:
+        with make_process_pool(default_max_workers(max_workers)) as owned_pool:
+            return optimize_campaign_stages(
+                early_nodes,
+                early_asc_nodes=early_asc_nodes,
+                early_travel_map=early_travel_map,
+                endgame_nested=endgame_nested,
+                incumbent_campaign=incumbent_campaign,
+                karui_lesson=karui_lesson,
+                max_act6_to_early_respec=max_act6_to_early_respec,
+                max_asc_respec=max_asc_respec,
+                pre_built_trees=pre_built_trees,
+                allowed_extra_nodes=allowed_extra_nodes,
+                _skip_multi_path=_skip_multi_path,
+                pool=owned_pool,
+                _shared_sim_cache=_shared_sim_cache,
+            )
     anchor_base = sorted([str(n) for n in early_nodes if str(n) != v10.START_ID], key=int)
+    eff_pool = pool
+    shared_sim_cache: dict[tuple, dict | None] = _shared_sim_cache if _shared_sim_cache is not None else {}
     anchor = sorted(set(anchor_base) | {str(n) for n in (allowed_extra_nodes or ()) if str(n) != v10.START_ID}, key=int)
     anchor_set = set(anchor)
     anchor_full = anchor_set | {v10.START_ID}
@@ -4501,6 +4590,9 @@ def optimize_campaign_stages(
 
     from sebbuild_poe2.invoker import items_base as _dit
 
+    _gear_attr_reqs_cache: dict[tuple, tuple[tuple[int, int, int], tuple[int, int, int]]] = {}
+    _zero_flip_cache: dict[tuple, bool] = {}
+
     def _camp_gear_attr_reqs(
         s_i: int,
         sups: Sequence[str],
@@ -4508,6 +4600,27 @@ def optimize_campaign_stages(
         asc_l: Sequence[str],
         bon_sups: Sequence[str] | None = None,
     ) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
+        gk = (
+            s_i,
+            tuple(sups),
+            gear_cfg["dagger_base"],
+            gear_cfg["weapon_style"],
+            gear_cfg["amulet_base"],
+            gear_cfg["accessory_profile"],
+            str(gear_cfg.get("clear_skill_mode") or "blade_of_night"),
+            gear_cfg["herald_mode"],
+            gear_cfg["use_wind_dancer"],
+            gear_cfg["use_ghost_dance"],
+            gear_cfg["clarity_tier"],
+            gear_cfg["use_whispers"],
+            gear_cfg["use_eclipse"],
+            gear_cfg.get("use_shroud_second_wind2"),
+            tuple(asc_l),
+            tuple(bon_sups) if bon_sups is not None else None,
+        )
+        hit = _gear_attr_reqs_cache.get(gk)
+        if hit is not None:
+            return hit
         c_items, _ = _dit.build_campaign_dagger_loadout(
             s_i,
             dagger_base=gear_cfg["dagger_base"],
@@ -4553,7 +4666,10 @@ def optimize_campaign_stages(
                 ri = max(ri, int(sr["req_int"]) + int(sr["give_int"]))
         gg = g_raw["global"]
         g_attrs = (round(gg.get("str", 0.0)), round(gg.get("dex", 0.0)), round(gg.get("int", 0.0)))
-        return (rs, rd, ri), g_attrs
+        res_ga = ((rs, rd, ri), g_attrs)
+        if len(_gear_attr_reqs_cache) < 32768:
+            _gear_attr_reqs_cache[gk] = res_ga
+        return res_ga
 
     def _attr_deficit(
         s_i: int,
@@ -4699,6 +4815,10 @@ def optimize_campaign_stages(
     ) -> bool:
         """Exact 0-flip cumulative Acts 1..s_i travel feasibility check (mirrors builder._plan_campaign_travel)."""
         reqs_s, gattrs_s = _camp_gear_attr_reqs(s_i, sups_c, gc, asc_l, bon_sups=bon_sups)
+        zfk = (s_i, tuple(nodes_s), reqs_s, gattrs_s)
+        zf_hit = _zero_flip_cache.get(zfk)
+        if zf_hit is not None:
+            return zf_hit
         sn_map: dict[str, list[str]] = {f"Act {k}": list(camp_nodes[str(k)]) for k in range(1, s_i)}
         sn_map[f"Act {s_i}"] = list(nodes_s)
         rq_map: dict[str, tuple[int, int, int]] = {f"Act {k}": prev_camp_reqs[k] for k in range(1, s_i)}
@@ -4722,7 +4842,10 @@ def optimize_campaign_stages(
             tree_graph=v10.TREE_GRAPH,
             strict=False,
         )
-        return not res_tr.errors
+        ok_zf = not res_tr.errors
+        if len(_zero_flip_cache) < 32768:
+            _zero_flip_cache[zfk] = ok_zf
+        return ok_zf
 
     def _bloat_free_subtrees(
         domain: set[str],
@@ -4795,6 +4918,7 @@ def optimize_campaign_stages(
 
     for stage_str, budget in CAMPAIGN_BUDGETS:
         s_i = int(stage_str)
+        _zero_flip_cache.clear()
         excl: set[str] = v10.JEWEL_NODES if s_i == 1 else set()
         allowed = (anchor_set - excl) | {v10.START_ID}
         gcfg = _default_camp_gear(s_i)
@@ -5082,7 +5206,7 @@ def optimize_campaign_stages(
 
         _eval_camp_cache: dict[tuple, dict | None] = {}
 
-        def _eval_camp(
+        def _camp_key(
             gc: dict,
             sups_c: Sequence[str],
             jm_c: tuple[str, str, str, str, float],
@@ -5090,10 +5214,8 @@ def optimize_campaign_stages(
             asc_c: list[str],
             bon_sups_c: Sequence[str],
             _s_i: int = s_i,
-            _cache: dict[tuple, dict | None] = _eval_camp_cache,
-        ) -> dict | None:
-            eff_bon = bon_sups_c
-            ck = (
+        ) -> tuple:
+            return (
                 _s_i,
                 gc["dagger_base"],
                 gc["weapon_style"],
@@ -5112,8 +5234,82 @@ def optimize_campaign_stages(
                 jm_c[4],
                 tuple(nodes_c),
                 tuple(asc_c),
-                tuple(eff_bon),
+                tuple(bon_sups_c),
             )
+
+        def _prefetch_camp_batch(
+            items: list[
+                tuple[dict, Sequence[str], tuple[str, str, str, str, float], list[str], list[str], Sequence[str]]
+            ],
+            _s_i: int = s_i,
+            _cache: dict[tuple, dict | None] = _eval_camp_cache,
+            _sim_cache: dict[tuple, dict | None] = shared_sim_cache,
+            _pool: ProcessPoolExecutor | None = eff_pool,
+        ) -> None:
+            if _pool is None or len(items) <= 1:
+                return
+            to_run_keys: list[tuple] = []
+            to_run_tasks: list[tuple] = []
+            queued: set[tuple] = set()
+            for gc, sups_c, jm_c, nodes_c, asc_c, bon_sups_c in items:
+                ck = _camp_key(gc, sups_c, jm_c, nodes_c, asc_c, bon_sups_c, _s_i)
+                if ck in _cache or ck in queued:
+                    continue
+                if not _zero_flip_camp_travel_ok(_s_i, nodes_c, gc, sups_c, asc_c, bon_sups=bon_sups_c):
+                    if len(_cache) < 32768:
+                        _cache[ck] = {"_zero_flip_fail": True}
+                    continue
+                sim_ck = (karui_lesson, ck)
+                if sim_ck in _sim_cache:
+                    if len(_cache) < 32768:
+                        _cache[ck] = _sim_cache[sim_ck]
+                    continue
+                queued.add(ck)
+                to_run_keys.append(ck)
+                to_run_tasks.append(
+                    (
+                        _s_i,
+                        nodes_c,
+                        asc_c,
+                        sups_c,
+                        bon_sups_c,
+                        str(gc.get("clear_skill_mode") or "blade_of_night"),
+                        karui_lesson,
+                        (jm_c[3], jm_c[4]),
+                        gc["dagger_base"],
+                        gc["weapon_style"],
+                        gc["amulet_base"],
+                        gc["accessory_profile"],
+                        gc["herald_mode"],
+                        gc["use_wind_dancer"],
+                        gc["use_ghost_dance"],
+                        gc["clarity_tier"],
+                        gc["use_whispers"],
+                        gc["use_eclipse"],
+                        gc.get("use_shroud_second_wind2"),
+                    )
+                )
+            if len(to_run_tasks) <= 1:
+                return
+            for ck, res_s in zip(to_run_keys, _pool.map(_worker_eval_camp_stage, to_run_tasks)):
+                if len(_cache) < 32768:
+                    _cache[ck] = res_s
+                if len(_sim_cache) < 65536:
+                    _sim_cache[(karui_lesson, ck)] = res_s
+
+        def _eval_camp(
+            gc: dict,
+            sups_c: Sequence[str],
+            jm_c: tuple[str, str, str, str, float],
+            nodes_c: list[str],
+            asc_c: list[str],
+            bon_sups_c: Sequence[str],
+            _s_i: int = s_i,
+            _cache: dict[tuple, dict | None] = _eval_camp_cache,
+            _sim_cache: dict[tuple, dict | None] = shared_sim_cache,
+        ) -> dict | None:
+            eff_bon = bon_sups_c
+            ck = _camp_key(gc, sups_c, jm_c, nodes_c, asc_c, eff_bon, _s_i)
             if ck in _cache:
                 return _cache[ck]
             if not _zero_flip_camp_travel_ok(_s_i, nodes_c, gc, sups_c, asc_c, bon_sups=eff_bon):
@@ -5121,6 +5317,12 @@ def optimize_campaign_stages(
                 if len(_cache) < 32768:
                     _cache[ck] = res_zf
                 return res_zf
+            sim_ck = (karui_lesson, ck)
+            if sim_ck in _sim_cache:
+                res_cached = _sim_cache[sim_ck]
+                if len(_cache) < 32768:
+                    _cache[ck] = res_cached
+                return res_cached
             res_s = v7sim.eval_campaign_stage_build(
                 _s_i,
                 nodes_c,
@@ -5145,11 +5347,37 @@ def optimize_campaign_stages(
             )
             if len(_cache) < 32768:
                 _cache[ck] = res_s
+            if len(_sim_cache) < 65536:
+                _sim_cache[sim_ck] = res_s
             return res_s
 
         # 2 coordinate passes across Gear, Spirit/Skills, Supports/Jewels so coupled tradeoffs converge!
         for c_pass in range(2):
             # 5a. Weapon base x Weapon style x Amulet base x Accessory profile
+            _base_5a = dict(best_gcfg)
+            _prefetch_camp_batch(
+                [
+                    (
+                        {
+                            **_base_5a,
+                            "dagger_base": db,
+                            "weapon_style": ws,
+                            "amulet_base": am_b,
+                            "accessory_profile": ap,
+                        },
+                        cur_sups,
+                        best_jmod,
+                        settled_nodes,
+                        cur_asc,
+                        cur_bon_sups,
+                    )
+                    for db in _dit.CAMPAIGN_DAGGER_OPTIONS_BY_ACT[s_i]
+                    for ws in ("ele", "phys")
+                    for am_b in _dit.CAMPAIGN_AMULET_OPTIONS_BY_ACT[s_i]
+                    for ap in aprofiles
+                    if not (ws == "ele" and ap == "phys_leech")
+                ]
+            )
             for db in _dit.CAMPAIGN_DAGGER_OPTIONS_BY_ACT[s_i]:
                 for ws in ("ele", "phys"):
                     for am_b in _dit.CAMPAIGN_AMULET_OPTIONS_BY_ACT[s_i]:
@@ -5212,6 +5440,13 @@ def optimize_campaign_stages(
                                 best_gcfg = gc_try
 
             # 5b. Spirit / Herald / Wind Dancer / Ghost Dance / Clarity / Whispers / Eclipse
+            _base_5b = dict(best_gcfg)
+            _prefetch_camp_batch(
+                [
+                    ({**_base_5b, **sp_opt}, cur_sups, best_jmod, settled_nodes, cur_asc, cur_bon_sups)
+                    for sp_opt in sp_cands
+                ]
+            )
             for sp_opt in sp_cands:
                 gc_try = {**best_gcfg, **sp_opt}
                 r_c = _eval_camp(gc_try, cur_sups, best_jmod, settled_nodes, cur_asc, cur_bon_sups)
@@ -5323,6 +5558,14 @@ def optimize_campaign_stages(
                         best_gcfg = gc_sa
 
             # 5c. Stage-legal SA supports x 1-mod campaign jewels
+            _base_5c = dict(best_gcfg)
+            _prefetch_camp_batch(
+                [
+                    (_base_5c, cand_sups, jmod, settled_nodes, cur_asc, cur_bon_sups)
+                    for cand_sups in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i]
+                    for jmod in jmod_cands
+                ]
+            )
             for cand_sups in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i]:
                 for jmod in jmod_cands:
                     r_c = _eval_camp(best_gcfg, cand_sups, jmod, settled_nodes, cur_asc, cur_bon_sups)
@@ -5371,6 +5614,13 @@ def optimize_campaign_stages(
                         best_jmod = jmod
 
             # 5c-ii. Stage-legal Blade of Night clear supports (independent from SA boss supports!)
+            _base_5cii = dict(best_gcfg)
+            _prefetch_camp_batch(
+                [
+                    (_base_5cii, cur_sups, best_jmod, settled_nodes, cur_asc, cand_bon)
+                    for cand_bon in v7sim.CAMPAIGN_BON_SUPPORT_OPTIONS[s_i]
+                ]
+            )
             for cand_bon in v7sim.CAMPAIGN_BON_SUPPORT_OPTIONS[s_i]:
                 r_b = _eval_camp(best_gcfg, cur_sups, best_jmod, settled_nodes, cur_asc, bon_sups_c=cand_bon)
                 if c_pass == 1:
@@ -5793,6 +6043,7 @@ def optimize_campaign_stages(
                     cand_leaves = unprot_leaves if unprot_leaves else leaves
                 best_rem: tuple[int, int, float, int] | None = None
                 best_leaf: str | None = None
+                valid_peels: list[tuple[str, set[str], int]] = []
                 for lf in cand_leaves:
                     sub = cur_p - {lf}
                     if st_i == 1 and (sub & v10.JEWEL_NODES) and len(sub) == bgt:
@@ -5801,7 +6052,42 @@ def optimize_campaign_stages(
                     sub_bl_cnt = len(sub_bl[0]) + len(sub_bl[1]) + len(sub_bl[2])
                     if len(sub) == bgt and sub_bl_cnt > 0:
                         continue
-                    sust_ok_i, sc_l = _score_peel_tree(sub)
+                    valid_peels.append((lf, sub, sub_bl_cnt))
+                peel_scores: dict[str, tuple[int, float]] = {}
+                if eff_pool is not None and len(valid_peels) >= 2:
+                    peel_kw_base = {
+                        "asc_nodes": rm.get("asc_nodes"),
+                        "sa_supports": rm.get("sa_supports"),
+                        "bon_supports": rm.get("bon_supports"),
+                        "clear_skill_mode": str(rm.get("clear_skill_mode") or "blade_of_night"),
+                        "karui_lesson": karui_lesson,
+                        "campaign_jewel_mod": (str(jm_st[0]), float(jm_st[1])) if jm_st else ("es_pct", 15.0),
+                        "dagger_base": rm.get("dagger_base"),
+                        "weapon_style": str(rm.get("weapon_style") or "ele"),
+                        "amulet_base": rm.get("amulet_base"),
+                        "accessory_profile": str(rm.get("accessory_profile") or "attr_life"),
+                        "herald_mode": str(rm.get("herald_mode") or "ice"),
+                        "use_wind_dancer": rm.get("use_wind_dancer"),
+                        "use_ghost_dance": bool(rm.get("use_ghost_dance", False)),
+                        "clarity_tier": int(rm.get("clarity_tier", 0)),
+                        "use_whispers": rm.get("has_whispers"),
+                        "use_eclipse": rm.get("has_eclipse"),
+                        "enforce_sustain": False,
+                    }
+                    peel_tasks = [
+                        (st_i, sorted(sub, key=int), {**peel_kw_base, "_allow_over_budget_preview": (len(sub) > bgt)})
+                        for _, sub, _ in valid_peels
+                    ]
+                    for (lf, sub, _), r_sub in zip(
+                        valid_peels, eff_pool.map(_worker_eval_camp_stage_kw, peel_tasks), strict=True
+                    ):
+                        if r_sub is None:
+                            peel_scores[lf] = (0, -1e9 + sum(_invoker_node_heuristic(x) for x in sub) * 0.05)
+                        else:
+                            sc_l = float(r_sub["score"]) if r_sub["sustain_ok"] else (float(r_sub["score"]) - 250.0)
+                            peel_scores[lf] = (1 if r_sub["sustain_ok"] else 0, round(sc_l, 6))
+                for lf, sub, sub_bl_cnt in valid_peels:
+                    sust_ok_i, sc_l = peel_scores[lf] if lf in peel_scores else _score_peel_tree(sub)
                     key_l = (sust_ok_i, -sub_bl_cnt, sc_l, -int(lf))
                     if best_rem is None or key_l > best_rem:
                         best_rem = key_l
@@ -5849,6 +6135,8 @@ def optimize_campaign_stages(
                 max_asc_respec=max_asc_respec,
                 pre_built_trees=bwd_early_trees,
                 _skip_multi_path=True,
+                pool=eff_pool,
+                _shared_sim_cache=shared_sim_cache,
             )
             candidates_paths.append(("backward_peel_from_early", bwd_res))
         except RuntimeError:
@@ -5880,6 +6168,7 @@ def optimize_campaign_stages(
         use_eclipse=a2_ref.get("has_eclipse"),
         enforce_sustain=False,
     )
+
     a2_ref_sc = float(r_a2_ref["score"]) if r_a2_ref else 0.0
     for nid, nd in v10.EFF_NODES.items():
         if nid in early_set_only or nid == v10.START_ID or not nd.get("isNotable"):
@@ -5888,7 +6177,7 @@ def optimize_campaign_stages(
         if dist_m > 8:
             continue
         p_near = prog.path_within_allowed(
-            early_set_only | {v10.START_ID}, nid, set(v10.ADJ.keys()), v10.ADJ, include_src=False
+            early_set_only | {v10.START_ID}, nid, _SORTED_ADJ.keys(), _SORTED_ADJ, include_src=False
         )
         if p_near and 1 <= len(p_near) <= 3 and not (set(p_near) & v10.JEWEL_NODES):
             r_add = v7sim.eval_campaign_stage_build(
@@ -5941,6 +6230,8 @@ def optimize_campaign_stages(
                         pre_built_trees=bwd_ext_trees,
                         allowed_extra_nodes=extra_camp_nodes,
                         _skip_multi_path=True,
+                        pool=eff_pool,
+                        _shared_sim_cache=shared_sim_cache,
                     )
                     candidates_paths.append(("backward_early_plus_campaign_notables", bwd_ext_res))
                 except RuntimeError:
@@ -5985,6 +6276,7 @@ def optimize_campaign_stages(
         endgame_nested=endgame_nested,
         early_travel_map=early_travel_map,
         max_act6_to_early_respec=max_act6_to_early_respec,
+        pool=eff_pool,
     )
 
 
@@ -5998,10 +6290,96 @@ def _finalize_and_select_campaign_paths(
     endgame_nested: Mapping[str, dict] | None = None,
     early_travel_map: Mapping[str, str] | None = None,
     max_act6_to_early_respec: int = 10,
+    pool: ProcessPoolExecutor | None = None,
 ) -> dict:
     """Finalize candidate Acts 1-6 paths on settled 0-flip travel maps and return the winning legal path."""
     from sebbuild_poe2.invoker import builder as _inv_b
     from sebbuild_poe2.invoker import items_base as _dit
+
+    _final_eval_cache: dict[tuple, dict | None] = {}
+
+    def _final_eval_key_and_task(
+        st_i: int,
+        nodes_i: list[str],
+        sm: dict,
+        tmap_i: dict[str, str],
+        sups_override: Sequence[str] | None = None,
+        bon_sups_override: Sequence[str] | None = None,
+    ) -> tuple[tuple, tuple[int, list[str], dict]]:
+        jm_stat = campaign_jewel_stat(sm)
+        jmod = (str(jm_stat[0]), float(jm_stat[1])) if jm_stat else ("es_pct", 15.0)
+        asc_v = sm.get("asc_nodes")
+        sa_v = sups_override if sups_override is not None else sm.get("sa_supports")
+        bon_v = bon_sups_override if bon_sups_override is not None else sm.get("bon_supports")
+        csm = str(sm.get("clear_skill_mode") or "blade_of_night")
+        ws = str(sm.get("weapon_style") or "ele")
+        ap = str(sm.get("accessory_profile") or "attr_life")
+        hm = str(sm.get("herald_mode") or "ice")
+        uwd = sm.get("use_wind_dancer")
+        ugd = bool(sm.get("use_ghost_dance", False))
+        clt = int(sm.get("clarity_tier", 0))
+        uwh = sm.get("has_whispers")
+        uec = sm.get("has_eclipse")
+        usw2 = sm.get("use_shroud_second_wind2")
+        key = (
+            st_i,
+            tuple(nodes_i),
+            tuple(asc_v) if asc_v is not None else None,
+            tuple(sa_v) if sa_v is not None else None,
+            tuple(bon_v) if bon_v is not None else None,
+            csm,
+            tuple(sorted(tmap_i.items())),
+            karui_lesson,
+            jmod,
+            sm.get("dagger_base"),
+            ws,
+            sm.get("amulet_base"),
+            ap,
+            hm,
+            uwd,
+            ugd,
+            clt,
+            uwh,
+            uec,
+            usw2,
+        )
+        kw = {
+            "asc_nodes": asc_v,
+            "sa_supports": list(sa_v) if sa_v is not None else None,
+            "bon_supports": list(bon_v) if bon_v is not None else None,
+            "clear_skill_mode": csm,
+            "travel_map": dict(tmap_i),
+            "karui_lesson": karui_lesson,
+            "campaign_jewel_mod": jmod,
+            "dagger_base": sm.get("dagger_base"),
+            "weapon_style": ws,
+            "amulet_base": sm.get("amulet_base"),
+            "accessory_profile": ap,
+            "herald_mode": hm,
+            "use_wind_dancer": uwd,
+            "use_ghost_dance": ugd,
+            "clarity_tier": clt,
+            "use_whispers": uwh,
+            "use_eclipse": uec,
+            "use_shroud_second_wind2": usw2,
+            "enforce_sustain": True,
+        }
+        return key, (st_i, list(nodes_i), kw)
+
+    def _prefetch_final_acts(specs: Sequence[tuple]) -> None:
+        if pool is None or len(specs) < 2:
+            return
+        pending: dict[tuple, tuple[int, list[str], dict]] = {}
+        for sp in specs:
+            k, t = _final_eval_key_and_task(*sp)
+            if k not in _final_eval_cache and k not in pending:
+                pending[k] = t
+        if len(pending) < 2:
+            return
+        keys = list(pending.keys())
+        tasks = [pending[k] for k in keys]
+        for k, res in zip(keys, pool.map(_worker_eval_camp_stage_kw, tasks), strict=True):
+            _final_eval_cache[k] = res
 
     def _eval_final_act(
         st_i: int,
@@ -6011,30 +6389,10 @@ def _finalize_and_select_campaign_paths(
         sups_override: Sequence[str] | None = None,
         bon_sups_override: Sequence[str] | None = None,
     ) -> dict | None:
-        jm_stat = campaign_jewel_stat(sm)
-        return v7sim.eval_campaign_stage_build(
-            st_i,
-            nodes_i,
-            asc_nodes=sm.get("asc_nodes"),
-            sa_supports=sups_override if sups_override is not None else sm.get("sa_supports"),
-            bon_supports=bon_sups_override if bon_sups_override is not None else sm.get("bon_supports"),
-            clear_skill_mode=str(sm.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
-            travel_map=tmap_i,
-            karui_lesson=karui_lesson,  # type: ignore[arg-type]
-            campaign_jewel_mod=(str(jm_stat[0]), float(jm_stat[1])) if jm_stat else ("es_pct", 15.0),
-            dagger_base=sm.get("dagger_base"),
-            weapon_style=str(sm.get("weapon_style") or "ele"),  # type: ignore[arg-type]
-            amulet_base=sm.get("amulet_base"),
-            accessory_profile=str(sm.get("accessory_profile") or "attr_life"),
-            herald_mode=str(sm.get("herald_mode") or "ice"),  # type: ignore[arg-type]
-            use_wind_dancer=sm.get("use_wind_dancer"),
-            use_ghost_dance=bool(sm.get("use_ghost_dance", False)),
-            clarity_tier=int(sm.get("clarity_tier", 0)),
-            use_whispers=sm.get("has_whispers"),
-            use_eclipse=sm.get("has_eclipse"),
-            use_shroud_second_wind2=sm.get("use_shroud_second_wind2"),
-            enforce_sustain=True,
-        )
+        key, (_, _, kw) = _final_eval_key_and_task(st_i, nodes_i, sm, tmap_i, sups_override, bon_sups_override)
+        if key not in _final_eval_cache:
+            _final_eval_cache[key] = v7sim.eval_campaign_stage_build(st_i, nodes_i, **kw)  # type: ignore[arg-type]
+        return _final_eval_cache[key]
 
     def _sup_family(sup_name: str) -> str:
         # Prevent equipping two tiers of the exact same support family on one skill (e.g. Rapid Attacks I + II).
@@ -6234,27 +6592,30 @@ def _finalize_and_select_campaign_paths(
                         and any(nb in (cur_set_s | {v10.START_ID}) for nb in v10.ADJ.get(n, ()))
                     ]
                     best_leaf_sw: tuple[float, str, str, list[str]] | None = None
+                    leaf_pairs: list[tuple[str, str, list[str]]] = []
                     for rn in rem_cands:
                         sub_s = cur_set_s - {rn}
                         for an in add_cands:
-                            if not any(nb in (sub_s | {v10.START_ID}) for nb in v10.ADJ.get(an, ())):
+                            if not any(nb in (sub_s | {v10.START_ID}) for nb in _SORTED_ADJ.get(an, ())):
                                 continue
                             tr_set = sub_s | {an}
                             p_d, cy_t, p_z = audit_attribute_node_bloat(tr_set)
                             if p_d or cy_t or p_z:
                                 continue
-                            tr_list = sorted(tr_set, key=int)
-                            r_ls = _eval_final_act(st_i, tr_list, sm, tmap_m)
-                            if (
-                                r_ls is not None
-                                and not (
-                                    cur_rc_s.get("steady_no_flask_sustain_ok")
-                                    and not r_ls.get("steady_no_flask_sustain_ok")
-                                )
-                                and float(r_ls["score"]) > cur_sc_s + 1e-4
-                                and (best_leaf_sw is None or float(r_ls["score"]) > best_leaf_sw[0])
-                            ):
-                                best_leaf_sw = (float(r_ls["score"]), rn, an, tr_list)
+                            leaf_pairs.append((rn, an, sorted(tr_set, key=int)))
+                    _prefetch_final_acts([(st_i, tl, sm, tmap_m) for _, _, tl in leaf_pairs])
+                    for rn, an, tr_list in leaf_pairs:
+                        r_ls = _eval_final_act(st_i, tr_list, sm, tmap_m)
+                        if (
+                            r_ls is not None
+                            and not (
+                                cur_rc_s.get("steady_no_flask_sustain_ok")
+                                and not r_ls.get("steady_no_flask_sustain_ok")
+                            )
+                            and float(r_ls["score"]) > cur_sc_s + 1e-4
+                            and (best_leaf_sw is None or float(r_ls["score"]) > best_leaf_sw[0])
+                        ):
+                            best_leaf_sw = (float(r_ls["score"]), rn, an, tr_list)
                     if best_leaf_sw is not None:
                         _, rn, an, tr_list = best_leaf_sw
                         nodes_m[st_i] = tr_list
@@ -6287,6 +6648,10 @@ def _finalize_and_select_campaign_paths(
                         cur_sc = float(cur_rc["score"])
                         cur_sups_i = list(sm.get("sa_supports") or ())
                         best_trial: tuple[float, list[str], dict[str, str]] | None = None
+                        sa_swap_plans: list[
+                            tuple[list[str], dict[str, dict], dict[str, str] | None, list[dict[str, str]]]
+                        ] = []
+                        sa_prefetch_specs: list[tuple] = []
                         for slot_idx in range(len(cur_sups_i)):
                             other_fams = {_sup_family(cur_sups_i[j]) for j in range(len(cur_sups_i)) if j != slot_idx}
                             for cand_sup in legal_pool:
@@ -6306,70 +6671,69 @@ def _finalize_and_select_campaign_paths(
                                     tmap_try = None
                                 if tmap_try is not None and tmap_try != tmap_camp:
                                     cand_tmaps.append(tmap_try)
+                                sa_swap_plans.append((trial_sups, trial_meta, tmap_try, cand_tmaps))
                                 for tm_cand in cand_tmaps:
-                                    tr_rc = _eval_final_act(
-                                        st_i, c_nodes_int[st_i], sm, tm_cand, sups_override=trial_sups
-                                    )
-                                    if tr_rc is None or float(tr_rc["score"]) <= cur_sc + 1e-4:
-                                        continue
-                                    if cur_rc.get("steady_no_flask_sustain_ok") and not tr_rc.get(
-                                        "steady_no_flask_sustain_ok"
-                                    ):
-                                        continue
-                                    # Always verify the canonical re-planned map (`tmap_try`) across ALL 6 acts + transitions
-                                    # when `tmap_try` differs from `tmap_camp`, so final export re-planning never degrades 6-Act total
-                                    # or breaks bounded 120s no-flask sustain on any Act!
-                                    check_tm = tmap_try if (tmap_try is not None and tmap_try != tmap_camp) else tm_cand
-                                    if check_tm != tmap_camp:
-                                        tr_canon = (
-                                            _eval_final_act(
-                                                st_i, c_nodes_int[st_i], sm, check_tm, sups_override=trial_sups
-                                            )
-                                            if check_tm != tm_cand
-                                            else tr_rc
-                                        )
-                                        if tr_canon is None or (
-                                            cur_rc.get("steady_no_flask_sustain_ok")
-                                            and not tr_canon.get("steady_no_flask_sustain_ok")
-                                        ):
-                                            continue
-                                        _, _, _, tr_budget_ok = _resolve_endgame_transitions(
-                                            pres["campaign_nodes"], pres["campaign_jewels"], trial_meta, check_tm
-                                        )
-                                        if not tr_budget_ok:
-                                            continue
-                                        all_other_ok = True
-                                        tot_cur_6 = cur_sc
-                                        tot_new_6 = float(tr_canon["score"])
-                                        for oj in range(1, 7):
-                                            if oj == st_i:
-                                                continue
-                                            r_oj_old = _eval_final_act(
-                                                oj, c_nodes_int[oj], c_meta_p[str(oj)], tmap_camp
-                                            )
-                                            r_oj_new = _eval_final_act(oj, c_nodes_int[oj], c_meta_p[str(oj)], check_tm)
-                                            if r_oj_old is None or r_oj_new is None:
-                                                all_other_ok = False
-                                                break
-                                            if r_oj_old.get("steady_no_flask_sustain_ok") and not r_oj_new.get(
-                                                "steady_no_flask_sustain_ok"
-                                            ):
-                                                all_other_ok = False
-                                                break
-                                            tot_cur_6 += float(r_oj_old["score"])
-                                            tot_new_6 += float(r_oj_new["score"])
-                                        if not all_other_ok or tot_new_6 <= tot_cur_6 + 1e-4:
-                                            continue
-                                    eff_tm = check_tm if check_tm != tmap_camp else tm_cand
-                                    eff_rc = (
-                                        _eval_final_act(st_i, c_nodes_int[st_i], sm, eff_tm, sups_override=trial_sups)
-                                        if eff_tm != tm_cand
+                                    sa_prefetch_specs.append((st_i, c_nodes_int[st_i], sm, tm_cand, trial_sups, None))
+                        _prefetch_final_acts(sa_prefetch_specs)
+                        for trial_sups, trial_meta, tmap_try, cand_tmaps in sa_swap_plans:
+                            for tm_cand in cand_tmaps:
+                                tr_rc = _eval_final_act(st_i, c_nodes_int[st_i], sm, tm_cand, sups_override=trial_sups)
+                                if tr_rc is None or float(tr_rc["score"]) <= cur_sc + 1e-4:
+                                    continue
+                                if cur_rc.get("steady_no_flask_sustain_ok") and not tr_rc.get(
+                                    "steady_no_flask_sustain_ok"
+                                ):
+                                    continue
+                                # Always verify the canonical re-planned map (`tmap_try`) across ALL 6 acts + transitions
+                                # when `tmap_try` differs from `tmap_camp`, so final export re-planning never degrades 6-Act total
+                                # or breaks bounded 120s no-flask sustain on any Act!
+                                check_tm = tmap_try if (tmap_try is not None and tmap_try != tmap_camp) else tm_cand
+                                if check_tm != tmap_camp:
+                                    tr_canon = (
+                                        _eval_final_act(st_i, c_nodes_int[st_i], sm, check_tm, sups_override=trial_sups)
+                                        if check_tm != tm_cand
                                         else tr_rc
                                     )
-                                    if eff_rc is None or float(eff_rc["score"]) <= cur_sc + 1e-4:
+                                    if tr_canon is None or (
+                                        cur_rc.get("steady_no_flask_sustain_ok")
+                                        and not tr_canon.get("steady_no_flask_sustain_ok")
+                                    ):
                                         continue
-                                    if best_trial is None or float(eff_rc["score"]) > best_trial[0]:
-                                        best_trial = (float(eff_rc["score"]), trial_sups, eff_tm)
+                                    _, _, _, tr_budget_ok = _resolve_endgame_transitions(
+                                        pres["campaign_nodes"], pres["campaign_jewels"], trial_meta, check_tm
+                                    )
+                                    if not tr_budget_ok:
+                                        continue
+                                    all_other_ok = True
+                                    tot_cur_6 = cur_sc
+                                    tot_new_6 = float(tr_canon["score"])
+                                    for oj in range(1, 7):
+                                        if oj == st_i:
+                                            continue
+                                        r_oj_old = _eval_final_act(oj, c_nodes_int[oj], c_meta_p[str(oj)], tmap_camp)
+                                        r_oj_new = _eval_final_act(oj, c_nodes_int[oj], c_meta_p[str(oj)], check_tm)
+                                        if r_oj_old is None or r_oj_new is None:
+                                            all_other_ok = False
+                                            break
+                                        if r_oj_old.get("steady_no_flask_sustain_ok") and not r_oj_new.get(
+                                            "steady_no_flask_sustain_ok"
+                                        ):
+                                            all_other_ok = False
+                                            break
+                                        tot_cur_6 += float(r_oj_old["score"])
+                                        tot_new_6 += float(r_oj_new["score"])
+                                    if not all_other_ok or tot_new_6 <= tot_cur_6 + 1e-4:
+                                        continue
+                                eff_tm = check_tm if check_tm != tmap_camp else tm_cand
+                                eff_rc = (
+                                    _eval_final_act(st_i, c_nodes_int[st_i], sm, eff_tm, sups_override=trial_sups)
+                                    if eff_tm != tm_cand
+                                    else tr_rc
+                                )
+                                if eff_rc is None or float(eff_rc["score"]) <= cur_sc + 1e-4:
+                                    continue
+                                if best_trial is None or float(eff_rc["score"]) > best_trial[0]:
+                                    best_trial = (float(eff_rc["score"]), trial_sups, eff_tm)
                         if best_trial is not None:
                             new_sc, new_sups, new_tmap = best_trial
                             swap_upgrades.append(
@@ -6400,6 +6764,10 @@ def _finalize_and_select_campaign_paths(
                         cur_sc_b = float(cur_rc_b["score"])
                         cur_bon_i = list(sm.get("bon_supports") or ())
                         best_b_trial: tuple[float, list[str], dict[str, str]] | None = None
+                        bon_swap_plans: list[
+                            tuple[list[str], dict[str, dict], dict[str, str] | None, list[dict[str, str]]]
+                        ] = []
+                        bon_prefetch_specs: list[tuple] = []
                         for slot_idx in range(len(cur_bon_i)):
                             other_fams = {_sup_family(cur_bon_i[j]) for j in range(len(cur_bon_i)) if j != slot_idx}
                             for cand_sup in bon_legal_pool:
@@ -6418,71 +6786,72 @@ def _finalize_and_select_campaign_paths(
                                     tmap_try_b = None
                                 if tmap_try_b is not None and tmap_try_b != tmap_camp:
                                     cand_tmaps_b.append(tmap_try_b)
+                                bon_swap_plans.append((trial_bon, trial_meta, tmap_try_b, cand_tmaps_b))
                                 for tm_cand in cand_tmaps_b:
-                                    tr_rc = _eval_final_act(
-                                        st_i, c_nodes_int[st_i], sm, tm_cand, bon_sups_override=trial_bon
-                                    )
-                                    if tr_rc is None or float(tr_rc["score"]) <= cur_sc_b + 1e-4:
-                                        continue
-                                    if cur_rc_b.get("steady_no_flask_sustain_ok") and not tr_rc.get(
-                                        "steady_no_flask_sustain_ok"
-                                    ):
-                                        continue
-                                    check_tm = (
-                                        tmap_try_b if (tmap_try_b is not None and tmap_try_b != tmap_camp) else tm_cand
-                                    )
-                                    if check_tm != tmap_camp:
-                                        tr_canon = (
-                                            _eval_final_act(
-                                                st_i, c_nodes_int[st_i], sm, check_tm, bon_sups_override=trial_bon
-                                            )
-                                            if check_tm != tm_cand
-                                            else tr_rc
-                                        )
-                                        if tr_canon is None or (
-                                            cur_rc_b.get("steady_no_flask_sustain_ok")
-                                            and not tr_canon.get("steady_no_flask_sustain_ok")
-                                        ):
-                                            continue
-                                        _, _, _, tr_budget_ok = _resolve_endgame_transitions(
-                                            pres["campaign_nodes"], pres["campaign_jewels"], trial_meta, check_tm
-                                        )
-                                        if not tr_budget_ok:
-                                            continue
-                                        all_other_ok = True
-                                        tot_cur_6 = cur_sc_b
-                                        tot_new_6 = float(tr_canon["score"])
-                                        for oj in range(1, 7):
-                                            if oj == st_i:
-                                                continue
-                                            r_oj_old = _eval_final_act(
-                                                oj, c_nodes_int[oj], c_meta_p[str(oj)], tmap_camp
-                                            )
-                                            r_oj_new = _eval_final_act(oj, c_nodes_int[oj], c_meta_p[str(oj)], check_tm)
-                                            if r_oj_old is None or r_oj_new is None:
-                                                all_other_ok = False
-                                                break
-                                            if r_oj_old.get("steady_no_flask_sustain_ok") and not r_oj_new.get(
-                                                "steady_no_flask_sustain_ok"
-                                            ):
-                                                all_other_ok = False
-                                                break
-                                            tot_cur_6 += float(r_oj_old["score"])
-                                            tot_new_6 += float(r_oj_new["score"])
-                                        if not all_other_ok or tot_new_6 <= tot_cur_6 + 1e-4:
-                                            continue
-                                    eff_tm = check_tm if check_tm != tmap_camp else tm_cand
-                                    eff_rc = (
+                                    bon_prefetch_specs.append((st_i, c_nodes_int[st_i], sm, tm_cand, None, trial_bon))
+                        _prefetch_final_acts(bon_prefetch_specs)
+                        for trial_bon, trial_meta, tmap_try_b, cand_tmaps_b in bon_swap_plans:
+                            for tm_cand in cand_tmaps_b:
+                                tr_rc = _eval_final_act(
+                                    st_i, c_nodes_int[st_i], sm, tm_cand, bon_sups_override=trial_bon
+                                )
+                                if tr_rc is None or float(tr_rc["score"]) <= cur_sc_b + 1e-4:
+                                    continue
+                                if cur_rc_b.get("steady_no_flask_sustain_ok") and not tr_rc.get(
+                                    "steady_no_flask_sustain_ok"
+                                ):
+                                    continue
+                                check_tm = (
+                                    tmap_try_b if (tmap_try_b is not None and tmap_try_b != tmap_camp) else tm_cand
+                                )
+                                if check_tm != tmap_camp:
+                                    tr_canon = (
                                         _eval_final_act(
-                                            st_i, c_nodes_int[st_i], sm, eff_tm, bon_sups_override=trial_bon
+                                            st_i, c_nodes_int[st_i], sm, check_tm, bon_sups_override=trial_bon
                                         )
-                                        if eff_tm != tm_cand
+                                        if check_tm != tm_cand
                                         else tr_rc
                                     )
-                                    if eff_rc is None or float(eff_rc["score"]) <= cur_sc_b + 1e-4:
+                                    if tr_canon is None or (
+                                        cur_rc_b.get("steady_no_flask_sustain_ok")
+                                        and not tr_canon.get("steady_no_flask_sustain_ok")
+                                    ):
                                         continue
-                                    if best_b_trial is None or float(eff_rc["score"]) > best_b_trial[0]:
-                                        best_b_trial = (float(eff_rc["score"]), trial_bon, eff_tm)
+                                    _, _, _, tr_budget_ok = _resolve_endgame_transitions(
+                                        pres["campaign_nodes"], pres["campaign_jewels"], trial_meta, check_tm
+                                    )
+                                    if not tr_budget_ok:
+                                        continue
+                                    all_other_ok = True
+                                    tot_cur_6 = cur_sc_b
+                                    tot_new_6 = float(tr_canon["score"])
+                                    for oj in range(1, 7):
+                                        if oj == st_i:
+                                            continue
+                                        r_oj_old = _eval_final_act(oj, c_nodes_int[oj], c_meta_p[str(oj)], tmap_camp)
+                                        r_oj_new = _eval_final_act(oj, c_nodes_int[oj], c_meta_p[str(oj)], check_tm)
+                                        if r_oj_old is None or r_oj_new is None:
+                                            all_other_ok = False
+                                            break
+                                        if r_oj_old.get("steady_no_flask_sustain_ok") and not r_oj_new.get(
+                                            "steady_no_flask_sustain_ok"
+                                        ):
+                                            all_other_ok = False
+                                            break
+                                        tot_cur_6 += float(r_oj_old["score"])
+                                        tot_new_6 += float(r_oj_new["score"])
+                                    if not all_other_ok or tot_new_6 <= tot_cur_6 + 1e-4:
+                                        continue
+                                eff_tm = check_tm if check_tm != tmap_camp else tm_cand
+                                eff_rc = (
+                                    _eval_final_act(st_i, c_nodes_int[st_i], sm, eff_tm, bon_sups_override=trial_bon)
+                                    if eff_tm != tm_cand
+                                    else tr_rc
+                                )
+                                if eff_rc is None or float(eff_rc["score"]) <= cur_sc_b + 1e-4:
+                                    continue
+                                if best_b_trial is None or float(eff_rc["score"]) > best_b_trial[0]:
+                                    best_b_trial = (float(eff_rc["score"]), trial_bon, eff_tm)
                         if best_b_trial is not None:
                             new_sc_b, new_bon_b, new_tmap_b = best_b_trial
                             swap_upgrades.append(
@@ -6989,7 +7358,9 @@ def build_deterministic_seed_inputs(*, max_workers: int = 4) -> dict[str, dict]:
     return {tk: {"nodes": nodes, "jewels": jewels} for tk, nodes, jewels in rows}
 
 
-def _build_diverse_arch_seeds(*, max_workers: int = 12) -> dict[str, dict[str, list[str]]]:
+def _build_diverse_arch_seeds(
+    *, max_workers: int | None = None, pool: ProcessPoolExecutor | None = None
+) -> dict[str, dict[str, list[str]]]:
     """Grow 5 genuinely distinct, variable-socket deterministic seed trees per tier (ZERO reads from prior results)."""
     asc_unbound_grace = next(
         a
@@ -7076,10 +7447,13 @@ def _build_diverse_arch_seeds(*, max_workers: int = 12) -> dict[str, dict[str, l
                 },
             ]
         )
-    workers = max(1, min(int(max_workers), 12, len(tasks)))
+    workers = max(1, min(default_max_workers(max_workers), len(tasks)))
     out: dict[str, dict[str, list[str]]] = {tk: {} for tk in ("early", "mid", "late", "chase")}
-    if workers > 1:
-        with ProcessPoolExecutor(max_workers=workers) as ex:
+    if pool is not None:
+        for tk, sk, nodes in pool.map(_worker_grow_arch_seed, tasks):
+            out[tk][sk] = nodes
+    elif workers > 1:
+        with make_process_pool(workers) as ex:
             for tk, sk, nodes in ex.map(_worker_grow_arch_seed, tasks):
                 out[tk][sk] = nodes
     else:
@@ -11298,9 +11672,9 @@ def refine_pack_for_whole_build_budgets(
             continue
         seen_mid_sig.add(sig_m)
         mid_tasks.append({"idx": m_idx, "cand": m_cand, "early_nodes": early_nodes_init, "early_asc": early_asc_init})
-    n_ref_w = max(1, min(int(max_workers or 1), 12))
+    n_ref_w = default_max_workers(max_workers if max_workers is not None else 1)
     if n_ref_w > 1 and len(mid_tasks) > 1:
-        with ProcessPoolExecutor(max_workers=min(n_ref_w, len(mid_tasks))) as ex:
+        with make_process_pool(min(n_ref_w, len(mid_tasks))) as ex:
             mid_out_rows = list(ex.map(_worker_refine_mid_cand, mid_tasks))
     else:
         mid_out_rows = [_worker_refine_mid_cand(t_m) for t_m in mid_tasks]
@@ -11400,7 +11774,7 @@ def refine_pack_for_whole_build_budgets(
                 }
             )
     if n_ref_w > 1 and len(em_tasks) > 1:
-        with ProcessPoolExecutor(max_workers=min(n_ref_w, len(em_tasks))) as ex:
+        with make_process_pool(min(n_ref_w, len(em_tasks))) as ex:
             em_out_rows = list(ex.map(_worker_refine_early_pair, em_tasks))
     else:
         em_out_rows = [_worker_refine_early_pair(t_em) for t_em in em_tasks]
@@ -11440,6 +11814,7 @@ def refine_pack_for_whole_build_budgets(
         karui_lesson=str(out["early"].get("karui_lesson") or "kaom"),
         max_act6_to_early_respec=10,
         max_asc_respec=2,
+        max_workers=n_ref_w,
     )
     # Replay incumbent Acts 1-6 under identical updated mechanics for exact before-vs-after comparison
     inc_camp_cmp: dict[str, dict] = {}
@@ -11501,7 +11876,7 @@ def refine_pack_for_whole_build_budgets(
         seen_l_sig.add(sig_l)
         late_tasks.append(l_cand)
     if n_ref_w > 1 and len(late_tasks) > 1:
-        with ProcessPoolExecutor(max_workers=min(n_ref_w, len(late_tasks))) as ex:
+        with make_process_pool(min(n_ref_w, len(late_tasks))) as ex:
             late_out_rows = list(ex.map(_worker_refine_late_cand, late_tasks))
     else:
         late_out_rows = [_worker_refine_late_cand(lc) for lc in late_tasks]
@@ -11861,6 +12236,7 @@ def optimize_full_v10_pack(
     write_results: bool = False,
     results_path: Path | None = None,
     retain_incumbent_path: Path | None = None,
+    checkpoint_dir: Path | str | None = None,
 ) -> dict:
     """Bounded deterministic multi-architecture Invoker Dagger optimizer across ALL 10 stages (Acts 1-6 + Endgame).
 
@@ -11886,21 +12262,104 @@ def optimize_full_v10_pack(
     if not audit_rep.passed:
         raise RuntimeError(f"Whole-tree zero-value audit failed: {audit_rep.unexplained_zero_nodes[:5]}")
 
-    workers = max(1, min(int(max_workers or 12), 12))
-    arch_seeds = _build_diverse_arch_seeds(max_workers=workers)
+    from sebbuild_poe2.invoker import builder as _inv_b
+    from sebbuild_poe2.search.cache import canonical_signature
+    from sebbuild_poe2.search.metrics import load_checkpoint, save_checkpoint
+
+    # Fail-fast upfront validation of `retain_incumbent_path` so corrupt files don't blow up after minutes of work.
+    inc_nested: dict | None = None
+    inc_digest: str | None = None
+    if retain_incumbent_path is not None:
+        inc_fp = Path(retain_incumbent_path)
+        if inc_fp.exists():
+            inc_text = inc_fp.read_text(encoding="utf-8")
+            try:
+                inc_raw = json.loads(inc_text)
+            except ValueError as exc:
+                raise ValueError(f"Invalid JSON in retain_incumbent_path {inc_fp}: {exc}") from exc
+            if isinstance(inc_raw, dict) and isinstance(inc_raw.get("v8_2_nested"), dict):
+                inc_nested = inc_raw["v8_2_nested"]
+                inc_digest = canonical_signature({"inc_len": len(inc_text), "inc": inc_raw}, version="inc")[:20]
+                try:
+                    inc_tmaps = _inv_b.plan_10stage_travel_maps_for_results(inc_nested)
+                    for st_i_c, tk_c in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
+                        if tk_c in inc_nested:
+                            r_ic = _eval_endgame_record_on_tmap(
+                                inc_nested[tk_c], tk_c, inc_tmaps[st_i_c], detailed=False
+                            )
+                            if r_ic is None or not passes_endgame_acceptance(r_ic, tk_c):
+                                print(
+                                    f"[WARN] Incumbent {tk_c} from {inc_fp.name} currently fails endgame acceptance; "
+                                    "cold-start winners will still compete.",
+                                    flush=True,
+                                )
+                except (AssertionError, KeyError, RuntimeError, ValueError) as exc_ic:
+                    print(
+                        f"[WARN] Incumbent upfront travel-map check raised {type(exc_ic).__name__}: {exc_ic}",
+                        flush=True,
+                    )
+
+    ckpt_env = os.environ.get("INVOKER_CHECKPOINT_DIR", "").strip()
+    ckpt_root: Path | None = (
+        Path(checkpoint_dir) if checkpoint_dir is not None else (Path(ckpt_env) if ckpt_env else None)
+    )
+    run_cfg_digest = (
+        canonical_signature(
+            {
+                "pipeline": "invoker_v10_pack",
+                "require_ee_no_unbound": bool(REQUIRE_EE_NO_UNBOUND),
+                "camp_asc_branches": sorted(CAMPAIGN_ASC_BRANCH_PAIRS.keys()),
+                "active_ascs": [a["key"] for a in get_monk_ascendancies(include_all_monk=True)],
+                "inc_digest": inc_digest,
+            }
+        )[:20]
+        if ckpt_root is not None
+        else None
+    )
+
+    def _load_ck(name: str) -> dict | None:
+        if ckpt_root is None:
+            return None
+        ck = load_checkpoint(ckpt_root / f"{name}.json", expected_run_config_digest=run_cfg_digest)
+        if ck is not None:
+            print(f"[CKPT] Resumed Invoker {name} from {ckpt_root / f'{name}.json'}", flush=True)
+        return ck
+
+    def _save_ck(name: str, payload: dict) -> None:
+        if ckpt_root is None:
+            return
+        save_checkpoint(ckpt_root / f"{name}.json", payload, run_config_digest=run_cfg_digest)
+
+    workers = default_max_workers(max_workers)
+    ck0 = _load_ck("phase0_seeds")
+    if ck0 is not None:
+        arch_seeds = ck0["arch_seeds"]
+    else:
+        arch_seeds = _build_diverse_arch_seeds(max_workers=workers)
+        _save_ck("phase0_seeds", {"arch_seeds": arch_seeds})
 
     # Phase A: Policy-aware Monk Ascendancy (Invoker, Chayula, Martial Artist) x Amulet x Weapon-Style x Empowered-Rakiata Sweep
     active_ascs = get_monk_ascendancies(include_all_monk=True)
-    pa_tasks = [
-        {"tier": tk, "seeds_map": arch_seeds[tk], "asc_spec": asc}
-        for tk in ("early", "mid", "late", "chase")
-        for asc in active_ascs
-    ]
-    pa_by_tier: dict[str, list[dict]] = {tk: [] for tk in ("early", "mid", "late", "chase")}
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        for chunk in ex.map(_worker_phase_a_pack, pa_tasks):
-            for row in chunk:
-                pa_by_tier[row["tier"]].append(row)
+    ck_a = _load_ck("phaseA_sweep")
+    if ck_a is not None:
+        pa_by_tier = ck_a["pa_by_tier"]
+    else:
+        pa_tasks = [
+            {"tier": tk, "seeds_map": arch_seeds[tk], "asc_spec": asc}
+            for tk in ("early", "mid", "late", "chase")
+            for asc in active_ascs
+        ]
+        pa_by_tier = {tk: [] for tk in ("early", "mid", "late", "chase")}
+        if workers > 1 and len(pa_tasks) > 1:
+            with make_process_pool(min(workers, len(pa_tasks))) as ex:
+                for chunk in ex.map(_worker_phase_a_pack, pa_tasks):
+                    for row in chunk:
+                        pa_by_tier[row["tier"]].append(row)
+        else:
+            for chunk in map(_worker_phase_a_pack, pa_tasks):
+                for row in chunk:
+                    pa_by_tier[row["tier"]].append(row)
+        _save_ck("phaseA_sweep", {"pa_by_tier": pa_by_tier})
 
     # Promote 7-8 genuinely distinct architecture families per tier so NO whole architecture is discarded early!
     ref_tasks: list[dict] = []
@@ -11995,8 +12454,16 @@ def optimize_full_v10_pack(
                 }
             )
 
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        refined = [r for r in ex.map(_worker_refine_config_pack, ref_tasks) if r is not None]
+    ck_a2 = _load_ck("phaseA2_refine")
+    if ck_a2 is not None:
+        refined = ck_a2["refined"]
+    elif workers > 1 and len(ref_tasks) > 1:
+        with make_process_pool(min(workers, len(ref_tasks))) as ex:
+            refined = [r for r in ex.map(_worker_refine_config_pack, ref_tasks) if r is not None]
+        _save_ck("phaseA2_refine", {"refined": refined})
+    else:
+        refined = [r for r in map(_worker_refine_config_pack, ref_tasks) if r is not None]
+        _save_ck("phaseA2_refine", {"refined": refined})
 
     # Phase B: Variable-socket co-adapted tree optimization + explicit 0/1/2/3/4 socket count competition!
     pb_tasks: list[dict] = []
@@ -12058,7 +12525,9 @@ def optimize_full_v10_pack(
                 }
             )
 
-    def _map_lpt_dedup(fn, tasks: list[dict], *, cost_fn, dedup_key_fn) -> list[dict]:
+    _search_stats: dict[str, dict[str, int]] = {}
+
+    def _map_lpt_dedup(fn, tasks: list[dict], *, cost_fn, dedup_key_fn, phase_name: str = "") -> list[dict]:
         """Schedule unique worker tasks Longest-Processing-Time-First, restore exact deterministic order."""
         if not tasks:
             return []
@@ -12071,13 +12540,22 @@ def optimize_full_v10_pack(
                 key_to_uidx[dk] = len(unique_tasks)
                 unique_tasks.append(tk_item)
             task_to_uidx.append(key_to_uidx[dk])
+        if phase_name:
+            _search_stats[phase_name] = {
+                "total": len(tasks),
+                "unique_evaluated": len(unique_tasks),
+                "pruned_exact_dedup": len(tasks) - len(unique_tasks),
+            }
         order = sorted(
             range(len(unique_tasks)),
             key=lambda i: (tuple(-int(v) for v in cost_fn(unique_tasks[i])), i),
         )
         ordered_inputs = [unique_tasks[i] for i in order]
-        with ProcessPoolExecutor(max_workers=workers) as ex:
-            ordered_results = list(ex.map(fn, ordered_inputs))
+        if workers > 1 and len(ordered_inputs) > 1:
+            with make_process_pool(min(workers, len(ordered_inputs))) as ex:
+                ordered_results = list(ex.map(fn, ordered_inputs))
+        else:
+            ordered_results = list(map(fn, ordered_inputs))
         unique_results: list[dict | None] = [None] * len(unique_tasks)
         for orig_u, res_u in zip(order, ordered_results):
             unique_results[orig_u] = res_u
@@ -12099,26 +12577,32 @@ def optimize_full_v10_pack(
         return out_list
 
     t_pb0 = time.time()
-    pb_out = _map_lpt_dedup(
-        _worker_opt_tree_pack,
-        pb_tasks,
-        cost_fn=lambda x: (
-            int(x.get("max_rounds", 4)) * v7sim.STAGE_BUDGETS[x["tier"]],
-            int(x.get("force_min_sockets") or 0),
-        ),
-        dedup_key_fn=lambda x: json.dumps(
-            {
-                "tier": x["tier"],
-                "is_ci": bool(x.get("is_ci")),
-                "force_max_sockets": x.get("force_max_sockets"),
-                "force_min_sockets": x.get("force_min_sockets"),
-                "max_rounds": int(x.get("max_rounds", 4)),
-                "seed_nodes": sorted(x["seed_nodes"], key=int),
-                "cfg": x["cfg"],
-            },
-            sort_keys=True,
-        ),
-    )
+    ck_b = _load_ck("phaseB_tree")
+    if ck_b is not None:
+        pb_out = ck_b["pb_out"]
+    else:
+        pb_out = _map_lpt_dedup(
+            _worker_opt_tree_pack,
+            pb_tasks,
+            cost_fn=lambda x: (
+                int(x.get("max_rounds", 4)) * v7sim.STAGE_BUDGETS[x["tier"]],
+                int(x.get("force_min_sockets") or 0),
+            ),
+            dedup_key_fn=lambda x: json.dumps(
+                {
+                    "tier": x["tier"],
+                    "is_ci": bool(x.get("is_ci")),
+                    "force_max_sockets": x.get("force_max_sockets"),
+                    "force_min_sockets": x.get("force_min_sockets"),
+                    "max_rounds": int(x.get("max_rounds", 4)),
+                    "seed_nodes": sorted(x["seed_nodes"], key=int),
+                    "cfg": x["cfg"],
+                },
+                sort_keys=True,
+            ),
+            phase_name="phaseB_tree",
+        )
+        _save_ck("phaseB_tree", {"pb_out": pb_out})
     t_pb = time.time() - t_pb0
 
     # Phase C: 9-family jewel optimization + measured-usage utility support optimization across all Phase B finalists
@@ -12127,23 +12611,29 @@ def optimize_full_v10_pack(
     pc_tasks = [
         {"tier": r["tier"], "tag": r["tag"], "is_ci": r["is_ci"], "cfg": r["cfg"], "nodes": r["nodes"]} for r in pb_out
     ]
-    pc_out = _map_lpt_dedup(
-        _worker_jewels_pack,
-        pc_tasks,
-        cost_fn=lambda x: (
-            sum(1 for n in x["nodes"] if n in v10.JEWEL_NODES),
-            v7sim.STAGE_BUDGETS[x["tier"]],
-        ),
-        dedup_key_fn=lambda x: json.dumps(
-            {
-                "tier": x["tier"],
-                "is_ci": bool(x.get("is_ci")),
-                "nodes": sorted(x["nodes"], key=int),
-                "cfg": x["cfg"],
-            },
-            sort_keys=True,
-        ),
-    )
+    ck_c = _load_ck("phaseC_jewels")
+    if ck_c is not None:
+        pc_out = ck_c["pc_out"]
+    else:
+        pc_out = _map_lpt_dedup(
+            _worker_jewels_pack,
+            pc_tasks,
+            cost_fn=lambda x: (
+                sum(1 for n in x["nodes"] if n in v10.JEWEL_NODES),
+                v7sim.STAGE_BUDGETS[x["tier"]],
+            ),
+            dedup_key_fn=lambda x: json.dumps(
+                {
+                    "tier": x["tier"],
+                    "is_ci": bool(x.get("is_ci")),
+                    "nodes": sorted(x["nodes"], key=int),
+                    "cfg": x["cfg"],
+                },
+                sort_keys=True,
+            ),
+            phase_name="phaseC_jewels",
+        )
+        _save_ck("phaseC_jewels", {"pc_out": pc_out})
     t_pc = time.time() - t_pc0
 
     winners: dict[str, dict] = {}
@@ -12204,7 +12694,7 @@ def optimize_full_v10_pack(
             v7sim.STAGE_BUDGETS["mid"],
             pool_m,
             v10.START_ID,
-            v10.ADJ,
+            _SORTED_ADJ,
             _eval_mid_respec,
             node_weights=_NODE_TOTAL_WEIGHTS,
             protected=set(),
@@ -12341,6 +12831,7 @@ def optimize_full_v10_pack(
             karui_lesson=str(early_w["cfg"].get("karui", "kaom")),
             max_act6_to_early_respec=10,
             max_asc_respec=max_asc_respec,
+            max_workers=workers,
         )
         cn = camp_res["campaign_nodes"]
         cj = camp_res["campaign_jewels"]
@@ -12399,8 +12890,6 @@ def optimize_full_v10_pack(
             r["ee_quality"] = 0
             nested_d[tk_i] = r
         return cn, cj, nested_d, camp_res["campaign_evidence"]
-
-    from sebbuild_poe2.invoker import builder as _inv_b
 
     _eval_on_final_tmap = _eval_endgame_record_on_tmap
 
@@ -12741,9 +13230,24 @@ def optimize_full_v10_pack(
     from sebbuild_poe2.invoker.passive_search import recover_clear, search_campaign_links
 
     new_nested["search_evidence"] = camp_evidence
-    search_campaign_links(new_nested, workers=workers)
-    for _, tier in endgame:
-        recover_clear(new_nested, tier, workers=workers)
+    _save_ck(
+        "phaseD_pre_recovery",
+        {
+            "winners": winners,
+            "camp_nodes": camp_nodes,
+            "camp_jewels": camp_jewels,
+            "new_nested": new_nested,
+            "camp_evidence": camp_evidence,
+        },
+    )
+    try:
+        search_campaign_links(new_nested, workers=workers)
+        for _, tier in endgame:
+            recover_clear(new_nested, tier, workers=workers)
+    except ValueError as exc_rc:
+        if ckpt_root is not None:
+            raise ValueError(f"{exc_rc} (pre-recovery checkpoint saved in {ckpt_root})") from exc_rc
+        raise
 
     # Replay ALL 6 campaign Acts on the EXACT exported `final_tmaps[1..6]` and exact exported gear/bar!
     c_meta_map = new_nested.get("campaign_stage_meta") or {}
@@ -13196,11 +13700,7 @@ def optimize_full_v10_pack(
             r_r["ee_quality"] = 0
             cand_pools[tk].append(r_r)
 
-    inc_nested: dict | None = None
-    if retain_incumbent_path is not None and Path(retain_incumbent_path).exists():
-        inc_raw = json.loads(Path(retain_incumbent_path).read_text())
-        if isinstance(inc_raw.get("v8_2_nested"), dict):
-            inc_nested = inc_raw["v8_2_nested"]
+    # `inc_nested` was already loaded and validated up front (fail-fast).
 
     # Enforce whole-build budget targets (Early <= 5D, Mid <= 6D, Late <= 25D) & emit whole_build_budget_audit +
     # clear_architecture_comparison + separate premium_alternatives directly in the optimizer BEFORE freezing invoker_results.json!
@@ -13208,6 +13708,17 @@ def optimize_full_v10_pack(
         f"PROGRESS 3/4 Phase C done ({t_pc:.1f}s); starting parallel budget refinement + clear-arch competition...",
         flush=True,
     )
+    if ckpt_root is not None:
+        _save_ck(
+            "phaseD_post_recovery",
+            {
+                "winners": winners,
+                "camp_nodes": camp_nodes,
+                "camp_jewels": camp_jewels,
+                "new_nested": new_nested,
+                "cand_pools": cand_pools,
+            },
+        )
     new_nested = refine_pack_for_whole_build_budgets(
         new_nested,
         geom=geom,
@@ -13229,6 +13740,7 @@ def optimize_full_v10_pack(
                 endgame_nested=new_nested,
                 karui_lesson=_joint_kl,  # type: ignore[arg-type]
                 max_act6_to_early_respec=10,
+                max_workers=workers,
             )
             camp_nodes = _camp_sync["campaign_nodes"]
             camp_jewels = _camp_sync["campaign_jewels"]
@@ -13271,6 +13783,7 @@ def optimize_full_v10_pack(
         "campaign_nodes": camp_nodes,
         "campaign_jewels": camp_jewels,
         "nested": new_nested,
+        "search_stats": _search_stats,
     }
 
 
@@ -13281,6 +13794,7 @@ def main(
     write_results: bool = False,
     budget_refine_only: bool = False,
     retain_incumbent: bool = True,
+    checkpoint_dir: Path | str | None = None,
 ) -> None:
     """Run the full reproducible Invoker Dagger v10.0.0 optimization (or whole-build budget refinement) and print summaries."""
     _ = tiers
@@ -13290,7 +13804,7 @@ def main(
         refined = refine_pack_for_whole_build_budgets(
             saved_all["v8_2_nested"],
             incumbent_nested=saved_all["v8_2_nested"] if retain_incumbent else None,
-            max_workers=max(1, min(int(max_workers or 12), 12)),
+            max_workers=default_max_workers(max_workers),
         )
         if write_results:
             saved_all["v8_2_nested"] = refined
@@ -13311,6 +13825,7 @@ def main(
         max_workers=max_workers,
         write_results=write_results,
         retain_incumbent_path=P.INVOKER_RESULTS_JSON if retain_incumbent else None,
+        checkpoint_dir=checkpoint_dir,
     )
     for tk in ("early", "mid", "late", "chase"):
         w = out["winners"][tk]
@@ -13331,7 +13846,18 @@ if __name__ == "__main__":
     import argparse
 
     _ap = argparse.ArgumentParser(description="Run full reproducible Invoker Dagger v10.0.0 optimization.")
-    _ap.add_argument("--workers", type=int, default=12, help="Max worker processes (default: 12, capped <=12).")
+    _ap.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="Max worker processes (default: auto up to 48 within RAM cap).",
+    )
+    _ap.add_argument(
+        "--checkpoint-dir",
+        type=Path,
+        default=None,
+        help="Optional directory for per-phase atomic checkpoints so interrupted runs resume.",
+    )
     _ap.add_argument(
         "--write", action="store_true", help="Persist winning results to data/results/invoker_results.json."
     )
@@ -13359,4 +13885,5 @@ if __name__ == "__main__":
         write_results=_args.write,
         budget_refine_only=_args.budget_refine,
         retain_incumbent=_args.retain_incumbent,
+        checkpoint_dir=_args.checkpoint_dir,
     )
