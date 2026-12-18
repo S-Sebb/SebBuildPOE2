@@ -2311,7 +2311,7 @@ def simulate_v3_build_tier(
         return (
             math.log(dps_proxy)
             + fast_eval_pmh_term(pmh, tier_norm)
-            + 0.0010 * min(120.0, st.get("inc_aoe", 0.0))
+            + 0.0055 * min(120.0, st.get("inc_aoe", 0.0))
             + 0.0030 * st.get("inc_ms", 0.0)
             - pen
         )
@@ -3249,6 +3249,8 @@ def simulate_v3_build_tier(
     crit_wb_ratio_ws1 = crit_exp_ws1_wb.damage_multiplier / max(1.0, crit_mult_ws1)
 
     # Attack speed base (note: frenzy_speed_8s is applied dynamically inside event stream ONLY while Frenzy spent in last 8s!)
+    # User in-game verification: Lavianga's Spirits counts as constantly using a Mana Flask in PoE2 1.0
+    # (overrides the card text "cannot be used" for Distilled Power / Altered Brain Chemistry 8s conditions).
     recent_mana_flask = (not has_blood_magic) and bool(bp.use_laviangas)
     # Chakra of Thought (29306): +15% AS while not on Low Mana (>35% Max Mana). Blood Magic has 0 Mana -> 0%.
     chakra_as_enabled = (not _disable_chakra_as) and (not has_blood_magic) and (raw_max_mana > 0.0)
@@ -8201,8 +8203,10 @@ def simulate_v3_build_tier(
         has_cf_cr = eff_map_charge_route == "combat_frenzy"
 
         # Fraction of spin time in contact with enemies vs empty corridor between packs:
-        # Pack footprint diameter ~4.0m + Cyclone radius (`clear_cyc_radius_m_sustained_proxy`)
-        pack_contact_m = 4.0 + clear_cyc_radius_m_sustained_proxy
+        # Use constant unsupported Cyclone baseline radius proxy (2.2m) here so AoE scaling is NOT
+        # double-counted inside `map_scenarios`; Cyclone sustained reach is scored strictly ONCE via
+        # `MAA_OBJECTIVE_WEIGHTS["clear_cyc_reach_log"]` (`docs/BUILD_PRINCIPLES.md:17-19`).
+        pack_contact_m = 4.0 + 2.2
         contact_frac = 1.0 if continuous_combat else min(1.0, pack_contact_m / max(pack_contact_m, pack_spacing_m))
 
         # Expected Rending Dash kill/cull probability evaluated dynamically at ACTUAL current `rage_m`

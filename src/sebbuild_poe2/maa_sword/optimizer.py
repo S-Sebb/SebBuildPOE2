@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 from sebbuild_poe2.core import gem_meta as GM
@@ -672,10 +672,10 @@ MAA_OBJECTIVE_WEIGHTS: dict[str, float] = {
     "clear_scenario_multi_w": 0.80,
     "clear_scenario_sparse_w": 0.10,
     "clear_scenario_tough_w": 0.10,
-    # Primary Cyclone sustained effective reach is already baked into `map_scenarios`
-    # (`pack_contact_m = 4.0 + clear_cyc_radius_m_sustained_proxy` in `engine.py`), so keep this
-    # duplicate term at 0.0 to count Cyclone coverage strictly ONCE (`docs/BUILD_PRINCIPLES.md:19`).
-    "clear_cyc_reach_log": 0.0,
+    # Primary Cyclone sustained effective reach proxy (evaluated ONCE here; `engine.py` `map_scenarios`
+    # uses the constant unsupported baseline radius proxy `2.2m` in `pack_contact_m` so coverage is
+    # never double-counted while still honoring `docs/BUILD_PRINCIPLES.md:17-19`!).
+    "clear_cyc_reach_log": 0.70,
     # Worldcutter moving-boss AoE coverage proxy (smooth [0.85, 1.0] factor scaled strictly to WC's
     # actual boss DPS share `1 - wc_share * (1 - wc_cov_proxy)`; evaluated ONCE at 1:1 boss-DPS scale).
     "wc_moving_boss_coverage_log": 1.0,
@@ -725,7 +725,7 @@ def _maa_loadout_objective(res: dict) -> float:
     tough_clr = max(1.0, float((sc_map.get("tough_rare") or {}).get("effective_dps", multi_clr)))
     pack_mult = max(1.0, float(c.get("pack_clear_mult", pack_clr / max(1.0, float(o["clear_dps"])))))
     clear_cyc_ms = float(c.get("clear_cyc_ms_pct", m.get("cyclone_ms_pct", m["walk_ms_pct"])))
-    # Sustained Cyclone relative radius multiplier (already accounted for inside `map_scenarios`; `clear_cyc_reach_log` = 0.0)
+    # Sustained Cyclone relative radius multiplier (strictly excludes temporary on-kill AoE; evaluated ONCE!)
     sust_cyc_reach = max(0.5, float(c.get("clear_cyc_reach_proxy", c.get("sustained_cyc_radius_mult", 1.0))))
     # Worldcutter moving-boss AoE coverage proxy: smooth [0.85, 1.0] factor scaled strictly to WC's
     # actual boss DPS share (`docs/BUILD_PRINCIPLES.md:17-19`: apply a support's effect only to affected skills).
@@ -821,8 +821,30 @@ def search_maa_supports(
     elif max_lineage_price_div is not None:
         lin_budget_cap = max(0.0, float(max_lineage_price_div))
     else:
-        lin_budget_cap = MAA_LINEAGE_SUPPORT_BUDGET_DIV.get(t)
+        # Default Late Lineage cap to the known-subtotal ceiling (15.0 Div), NOT the raw 25.0 Div target.
+        lin_budget_cap = MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t, MAA_LINEAGE_SUPPORT_BUDGET_DIV.get(t))
     lin_prices = (_load_maa_economy_snapshot().get("categories") or {}).get("LineageSupportGems") or {}
+    # Generate Lineage candidates whenever the tier allows Lineage AND either uncapped or positive Div headroom.
+    # Individual tuples are filtered in O(1) against `lin_budget_cap` right after construction, and `_is_bar_legal`
+    # enforces the total active-bar Lineage cost cap plus PoE2 1.0 `max_lineage_count=1`.
+    allow_lineage_gen = allow_lineage and (eff_allow_exp_lin or (lin_budget_cap is not None and lin_budget_cap > 0.0))
+
+    def _bar_tuple_lineage_affordable(tup: Sequence[str]) -> bool:
+        if not any(GM.get_gem_meta(sn).is_lineage for sn in tup):
+            return True
+        if not allow_lineage:
+            return False
+        if lin_budget_cap is None:
+            return True
+        tot_lp = 0.0
+        for sn in tup:
+            if GM.get_gem_meta(sn).is_lineage:
+                lp = lin_prices.get(sn)
+                if lp is None:
+                    return False
+                tot_lp += float(lp["price_div"])
+        return tot_lp <= lin_budget_cap + 1e-9
+
     # Detect real Blood Magic and Elemental Cyclone status from items / passive tree / blueprint
     has_bm = any(it.computed_global.get("blood_magic", 0.0) > 0.0 for it in (items_override or ())) or (
         "51749" in set(alloc_nodes)
@@ -1080,7 +1102,7 @@ def search_maa_supports(
                         ),
                     ]
                 )
-        if allow_lineage and eff_allow_exp_lin:
+        if allow_lineage_gen:
             cyc_cands.extend(
                 [
                     ("Brutality II", "Burgeon II", "Close Combat II", "Momentum", "Vorana's Siege"),
@@ -1187,7 +1209,7 @@ def search_maa_supports(
                 ("Supercritical", "Rageforged II", "Impale"),
             ]
         )
-    if allow_lineage and eff_allow_exp_lin:
+    if allow_lineage_gen:
         wc_seed_triples.extend(
             [
                 ("Rakiata's Flow", "Fire Attunement", "Close Combat II"),
@@ -1274,7 +1296,7 @@ def search_maa_supports(
         wc_cands_set.add(("Burgeon II", "Hourglass", "Heft", "Heavy Swing", "Rageforged II"))
         wc_cands_set.add(("Ancestral Call II", "Brutality II", "Burgeon II", "Heavy Swing", "Rageforged II"))
         wc_cands_set.add(("Ancestral Call II", "Burgeon II", "Close Combat II", "Heavy Swing", "Rageforged II"))
-        if allow_lineage and eff_allow_exp_lin:
+        if allow_lineage_gen:
             wc_cands_set.add(
                 ("Culmination II", "Burgeon II", "Rakiata's Flow", "Fire Attunement", "Rigwald's Ferocity")
             )
@@ -1316,7 +1338,7 @@ def search_maa_supports(
                 ("Close Combat II", "Heavy Swing", "Heft", "Efficiency II"),
             ]
         )
-    if allow_lineage and eff_allow_exp_lin:
+    if allow_lineage_gen:
         sb_cands_base.extend(
             [
                 ("Close Combat II", "Hourglass", "Rageforged II", "Vorana's Siege"),
@@ -1329,6 +1351,11 @@ def search_maa_supports(
                 ("Close Combat II", "Pure Brutality", "Heavy Swing", "Atalui's Bloodletting"),
             ]
         )
+
+    if allow_lineage_gen and lin_budget_cap is not None:
+        cyc_cands = [c for c in cyc_cands if _bar_tuple_lineage_affordable(c)]
+        wc_cands = [c for c in wc_cands if _bar_tuple_lineage_affordable(c)]
+        sb_cands_base = [c for c in sb_cands_base if _bar_tuple_lineage_affordable(c)]
 
     def _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s, cyc_s, icry_s, bc_s=(), smark_s=(), rd_s=()) -> bool:
         # Priority-1 SkillType exclusions:
@@ -1910,7 +1937,7 @@ MAA_WHOLE_BUILD_JEWEL_SUBCAPS_DIV: dict[str, float | None] = dict(MAA_WHOLE_BUIL
 MAA_LINEAGE_SUPPORT_BUDGET_DIV: dict[str, float | None] = {
     "early": 0.0,
     "mid": 0.0,
-    "late": MAA_WHOLE_BUILD_TARGETS_DIV["late"],
+    "late": MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV["late"],
     "chase": None,
 }
 MAA_ANOINT_BUDGET_DIV: dict[str, float | None] = dict(MAA_WHOLE_BUILD_TARGETS_DIV)
@@ -1934,6 +1961,69 @@ def compute_maa_remaining_budget_div(
     if cap is None:
         return None
     return max(0.0, round(float(cap) - float(other_known_cost_div) - float(reserve_margin_div), 2))
+
+
+def _remaining_lineage_budget_div(
+    tier: str,
+    res_hint: Mapping[str, object] | None,
+    bp: v4.V3Blueprint,
+    items: Sequence[v4.v2_mod.LiteralItem],
+    anoint_name: str = "",
+    special_variants: Sequence[dict] = (),
+    *,
+    reserve_margin_div: float = 0.05,
+) -> float | None:
+    """Compute remaining unified known-subtotal headroom available for Lineage supports in `tier`.
+
+    Returns `0.0` for Early/Mid (strictly forbidden), `None` for uncapped Chase, and
+    `compute_maa_remaining_budget_div("late", non_lineage_known_div)` for Late.
+    """
+    t = str(tier).strip().lower()
+    if t in ("early", "mid"):
+        return 0.0
+    if t == "chase" or res_hint is None:
+        return None if t == "chase" else MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t)
+    rec = dict(res_hint)
+    rec["searched_supports"] = _support_map(bp)
+    rec["spirit_preset"] = str(bp.spirit_preset or "")
+    rec["heralds"] = list(bp.heralds)
+    led = build_maa_whole_build_cost_ledger(t, rec, list(items), list(special_variants), anoint_name=str(anoint_name))
+    cur_lin = float((led.get("verified_snapshot_breakdown") or {}).get("lineage_supports_div", 0.0))
+    non_lin = max(0.0, float(led.get("combined_known_subtotal_div", 0.0)) - cur_lin)
+    return compute_maa_remaining_budget_div(t, non_lin, reserve_margin_div=reserve_margin_div)
+
+
+def select_joint_maa_karui_lesson(rows_by_tier: Mapping[str, dict]) -> str:
+    """Select one shared Act 4 Karui Lesson (`kaom` vs `rakiata`) jointly across endgame tiers.
+
+    Act 4's Karui Lesson is a one-time blessing (`data/poe2db_1.0/Quest_us.txt:720-736, 1064-1068`)
+    and `builder.py` exports a single shared lesson for the entire 10-stage pack. Ranks `kaom` vs
+    `rakiata` by `(tiers_passing_all_gates, sum_of_objectives)` across available tiers so every stage
+    from Act 4 through Chase uses the exact same simulated and exported blessing.
+    """
+    tiers = [t for t in ("early", "mid", "late", "chase") if t in rows_by_tier]
+    if not tiers:
+        return "kaom"
+    best_key: tuple[int, float] | None = None
+    best_kl = "kaom"
+    for kl in ("kaom", "rakiata"):
+        n_ok = 0
+        tot_obj = 0.0
+        for t in tiers:
+            trial = dict(rows_by_tier[t], karui_lesson=kl)
+            try:
+                res, *_ = _replay_tier(t, trial, impale_max_states=64)
+            except (ValueError, RuntimeError, AssertionError):
+                tot_obj -= 100.0
+                continue
+            if meets_all_tier_gates(res, t, use_search_margin=False) and res["bossing"]["sustain_ok"]:
+                n_ok += 1
+            tot_obj += _maa_loadout_objective(res)
+        key = (n_ok, round(tot_obj, 9))
+        if best_key is None or key > best_key:
+            best_key = key
+            best_kl = kl
+    return best_kl
 
 
 @functools.lru_cache(maxsize=1)
@@ -4138,6 +4228,7 @@ def _optimize_single_tier(
         jewel_loadout=opt_j.winning_jewels,
         disconnected_nodes=opt_j.disconnected_nodes,
         amulet_anoint=win_anoint,
+        max_lineage_price_div=_remaining_lineage_budget_div(tier, res_tier, bp, items, win_anoint),
         pool=pool,
     )
     if _eval_rank_key(res_sup2, tier) > _eval_rank_key(res_tier, tier) and meets_survivability_floors(res_sup2, tier):
@@ -7216,6 +7307,7 @@ def _optimize_tier_diverse_joint(
                         ws1_nodes=[],
                         items_override=items_p2,
                         amulet_anoint=anoint_init,
+                        max_lineage_price_div=_remaining_lineage_budget_div(t, None, bp_sp_try, items_p2, anoint_init),
                         pool=pool,
                     )
                     bp_p2 = bp_sp_try
@@ -7456,7 +7548,7 @@ def _optimize_tier_diverse_joint(
                 raise RuntimeError(
                     f"Phase 3 jewel search failed ({j_err_msg}) and original Phase 2 incumbent was ineligible ({p2_inc_inelig_reason})"
                 )
-            # Post-jewel 7-skill support polish
+            # Post-jewel 7-skill support polish (with Late Lineage headroom from unified whole-build budget)
             win_sups2, res_sup2 = search_maa_supports(
                 t,
                 bp_f,
@@ -7467,6 +7559,7 @@ def _optimize_tier_diverse_joint(
                 jewel_loadout=win_jwls_f,
                 disconnected_nodes=win_disc_f,
                 amulet_anoint=anoint_f,
+                max_lineage_price_div=_remaining_lineage_budget_div(t, res_f, bp_f, items_f, anoint_f),
                 pool=pool,
             )
             if _eval_rank_key(res_sup2, t) > _eval_rank_key(res_f, t) and meets_all_tier_gates(
@@ -9776,6 +9869,7 @@ def refine_tier_simple_playstyle_and_aoe(
                         jewel_loadout=screen_jwls,
                         disconnected_nodes=screen_disc,
                         amulet_anoint=anoint0,
+                        max_lineage_price_div=_remaining_lineage_budget_div(t, seed_res, bp_try, it_list, anoint0),
                         pool=pool,
                     )
                 except (ValueError, RuntimeError, AssertionError):
@@ -9913,6 +10007,9 @@ def refine_tier_simple_playstyle_and_aoe(
                     jewel_loadout=best_prof_hit["jwls"],
                     disconnected_nodes=best_prof_hit["disc"],
                     amulet_anoint=best_prof_hit["anoint"],
+                    max_lineage_price_div=_remaining_lineage_budget_div(
+                        t, r_sfx0, best_prof_hit["bp"], it_sfx, str(best_prof_hit["anoint"] or "")
+                    ),
                     pool=pool,
                 )
                 rk_sfx = _eval_rank_key(r_sfx, t)
@@ -10253,6 +10350,7 @@ def refine_tier_simple_playstyle_and_aoe(
             jewel_loadout=win_jwls,
             disconnected_nodes=win_disc,
             amulet_anoint=win_anoint,
+            max_lineage_price_div=_remaining_lineage_budget_div(t, win_res, win_bp, win_items, win_anoint, sv_adopted),
             pool=pool,
         )
         if _eval_rank_key(fin_sup_res, t) > _eval_rank_key(win_res, t) and meets_all_tier_gates(
@@ -11297,15 +11395,22 @@ def main() -> None:
     camp_res = CO.optimize_campaign_acts_1_to_6(res_early, tg=tg, prior_campaign_acts=prior_camp_acts)
 
     # 3. Sync progression + exact per-stage travel plans + replay exact final travel maps!
-    # Do NOT force Chase's Karui Lesson onto campaign: campaign follows Early's choice, while each endgame
-    # tier preserves its own `karui_lesson` inside `sync_endgame_with_monotonic_travel`.
-    camp_karui = str(res_early.get("karui_lesson", "kaom"))
+    # Act 4's Karui Lesson (`kaom` vs `rakiata`) is a one-time blessing (`Quest_us.txt:720-736, 1064-1068`)
+    # and the pack exports a single shared lesson; choose ONE blessing jointly across Act 4 -> Chase and
+    # simulate every tier with that same lesson inside `sync_endgame_with_monotonic_travel`.
+    joint_karui = select_joint_maa_karui_lesson(
+        {"early": res_early, "mid": res_mid, "late": res_late, "chase": res_chase}
+    )
+    if str(res_early.get("karui_lesson", "kaom")) != joint_karui:
+        camp_res = CO.optimize_campaign_acts_1_to_6(
+            dict(res_early, karui_lesson=joint_karui), tg=tg, prior_campaign_acts=prior_camp_acts
+        )
     synced = B.sync_endgame_with_monotonic_travel(
         res_early,
         res_mid,
         res_late,
         res_chase,
-        karui_lesson=camp_karui,
+        karui_lesson=joint_karui,
         chase_use_atalui=bool(res_chase.get("chase_use_atalui", False)),
         campaign_result=camp_res,
     )

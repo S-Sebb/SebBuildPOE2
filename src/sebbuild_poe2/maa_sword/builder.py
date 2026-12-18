@@ -4630,7 +4630,9 @@ def sync_endgame_with_monotonic_travel(
             boss_all_ws2=True,
             cc2_dist_m=1.25,
             chase_use_atalui=chase_atalui_flag,
-            karui_lesson=str(raw_t.get("karui_lesson") or eff_karui),
+            # Act 4 Karui Lesson (Kaom vs Rakiata) is a one-time blessing (Quest_us.txt:720-736, 1064-1068)
+            # and the 10-stage pack exports one shared lesson; simulate every tier with that same `eff_karui`.
+            karui_lesson=eff_karui,
             clear_cyclone_ws1=bool(raw_t.get("clear_cyclone_ws1", False)),
             wc_supports=tuple(ss["Worldcutter"]) if ss.get("Worldcutter") else None,
             sb_supports=tuple(ss["Sandblast"]) if ss.get("Sandblast") else None,

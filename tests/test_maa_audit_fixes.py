@@ -188,13 +188,44 @@ def test_worldcutter_concentrated_area_not_overpenalized(maa_saved: dict) -> Non
 
 
 def test_cyclone_aoe_not_double_counted(maa_saved: dict) -> None:
-    """HIGH-1: Cyclone AoE is baked into map_scenarios; clear_cyc_reach_log must be 0.0 (counted once)."""
-    assert opt.MAA_OBJECTIVE_WEIGHTS["clear_cyc_reach_log"] == 0.0
-    r = opt._replay_tier("late", maa_saved["late"], impale_max_states=48)[0]
-    r_mod = copy.deepcopy(r)
+    """HIGH-1: map_scenarios uses constant 2.2m baseline radius; Cyclone reach is scored ONCE via clear_cyc_reach_log."""
+    w_reach = opt.MAA_OBJECTIVE_WEIGHTS["clear_cyc_reach_log"]
+    assert w_reach > 0.0
+    late = maa_saved["late"]
+    bp_l, base_kw = _replay_base_late(maa_saved)
+    forbid = set(late["weapon_set_1_nodes"]) | set(late["weapon_set_2_nodes"])
+    alloc_trim = _drop_safe_nodes(list(late["alloc_nodes"]), 1, forbid)
+    # Find a pure inc_aoe passive node (no damage, speed, cost, or attribute deltas) not already allocated
+    aoe_only_nid = next(
+        nid
+        for nid, nd in v4.RAW_NODES.items()
+        if nid not in set(late["alloc_nodes"])
+        and not nd.get("isKeystone")
+        and not nd.get("isJewelSocket")
+        and {k: v for k, v in v4.parse_v3_passive_stats([nid], v4.RAW_NODES)[0].items() if abs(v) > 1e-12}.keys()
+        == {"inc_aoe"}
+    )
+    probe_kw = {**base_kw, "_allow_disconnected_probe": True}
+    r_lo = v4.simulate_v3_build_tier(bp_l, "late", amulet_anoint="", **{**probe_kw, "fixed_alloc_nodes": alloc_trim})
+    r_hi = v4.simulate_v3_build_tier(
+        bp_l, "late", amulet_anoint="", **{**probe_kw, "fixed_alloc_nodes": alloc_trim + [aoe_only_nid]}
+    )
+    # Radius strictly increases, while map_scenarios (sparse_packs & multi_pack_chain) remain strictly invariant!
+    assert r_hi["clearing"]["sustained_cyc_radius_mult"] > r_lo["clearing"]["sustained_cyc_radius_mult"]
+    assert (
+        r_hi["clearing"]["map_scenarios"]["sparse_packs"]["effective_dps"]
+        == r_lo["clearing"]["map_scenarios"]["sparse_packs"]["effective_dps"]
+    )
+    assert (
+        r_hi["clearing"]["map_scenarios"]["multi_pack_chain"]["effective_dps"]
+        == r_lo["clearing"]["map_scenarios"]["multi_pack_chain"]["effective_dps"]
+    )
+    # Objective positively scores the larger sustained radius strictly once via clear_cyc_reach_log
+    assert opt._maa_loadout_objective(r_hi) > opt._maa_loadout_objective(r_lo)
+    r_mod = copy.deepcopy(r_lo)
     r_mod["clearing"]["clear_cyc_reach_proxy"] = 2.5
     r_mod["clearing"]["sustained_cyc_radius_mult"] = 2.5
-    assert opt._maa_loadout_objective(r_mod) == pytest.approx(opt._maa_loadout_objective(r), abs=1e-12)
+    assert opt._maa_loadout_objective(r_mod) > opt._maa_loadout_objective(r_lo)
 
 
 def test_conditional_passives_ev_hit_rec_vile_wounds_falcon_chakra(maa_saved: dict) -> None:
@@ -277,6 +308,7 @@ def test_unified_whole_build_budget_and_zero_early_mid_lineage(maa_saved: dict) 
     assert opt.MAA_WHOLE_BUILD_TARGETS_DIV == {"early": 5.0, "mid": 6.0, "late": 25.0, "chase": None}
     assert opt.MAA_LINEAGE_SUPPORT_BUDGET_DIV["early"] == 0.0
     assert opt.MAA_LINEAGE_SUPPORT_BUDGET_DIV["mid"] == 0.0
+    assert opt.MAA_LINEAGE_SUPPORT_BUDGET_DIV["late"] == opt.MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV["late"]
     # Late jewels and anoints are NOT capped at the old rigid 4.5 / 2.0 Div sub-caps
     assert opt.MAA_WHOLE_BUILD_JEWEL_SUBCAPS_DIV["late"] == 25.0
     assert opt.MAA_ANOINT_BUDGET_DIV["late"] == 25.0
@@ -284,6 +316,14 @@ def test_unified_whole_build_budget_and_zero_early_mid_lineage(maa_saved: dict) 
     assert opt.compute_maa_remaining_budget_div("late", 2.0, use_known_subtotal_cap=True) == 13.0
     assert opt.compute_maa_remaining_budget_div("late", 2.0, use_known_subtotal_cap=False) == 23.0
     assert opt.compute_maa_remaining_budget_div("chase", 999.0) is None
+    # Remaining Lineage headroom subtracts non-Lineage known cost on Late and is strictly 0.0 on Early/Mid
+    r_l, bp_l, it_l, *_ = opt._replay_tier("late", maa_saved["late"], impale_max_states=16)
+    rem_lin_l = opt._remaining_lineage_budget_div(
+        "late", r_l, bp_l, it_l, str(maa_saved["late"].get("anoint_name") or "")
+    )
+    assert rem_lin_l is not None and 0.0 <= rem_lin_l < opt.MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV["late"]
+    assert opt._remaining_lineage_budget_div("early", None, bp_l, it_l) == 0.0
+    assert opt._remaining_lineage_budget_div("mid", None, bp_l, it_l) == 0.0
 
     # Injecting a cheap Lineage support in Early/Mid must fail within_known_budget_gate even when under Div cap
     for tier in ("early", "mid"):
@@ -292,3 +332,11 @@ def test_unified_whole_build_budget_and_zero_early_mid_lineage(maa_saved: dict) 
         _, _, items, *_ = opt._replay_tier(tier, maa_saved[tier], impale_max_states=16)
         led = opt.build_maa_whole_build_cost_ledger(tier, row, items, (), anoint_name=str(row.get("anoint_name") or ""))
         assert led["within_known_budget_gate"] is False
+
+
+def test_karui_lesson_shared_across_tiers(maa_saved: dict) -> None:
+    """Act 4 Karui Lesson is a one-time blessing: all 4 saved tiers share one lesson & joint selector picks one."""
+    lessons = {str(maa_saved[t].get("karui_lesson") or "kaom") for t in ("early", "mid", "late", "chase")}
+    assert len(lessons) == 1
+    chosen = opt.select_joint_maa_karui_lesson({t: maa_saved[t] for t in ("early", "mid", "late", "chase")})
+    assert chosen in ("kaom", "rakiata")
