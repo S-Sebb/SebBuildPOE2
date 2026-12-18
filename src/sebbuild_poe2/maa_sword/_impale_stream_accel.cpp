@@ -1263,7 +1263,7 @@ double impale_tracker_total_weight(void* ptr) {
 }
 
 void impale_tracker_charge_dist(void* ptr, double* out_buf, int buf_len) {
-    if (buf_len <= 0) return;
+    if (!ptr || !out_buf || buf_len <= 0) return;
     auto* t = static_cast<Tracker*>(ptr);
     std::memset(out_buf, 0, sizeof(double) * static_cast<size_t>(buf_len));
     for (const auto& kv : t->states.entries) {
@@ -1297,7 +1297,7 @@ int impale_tracker_state_count(void* ptr) {
 }
 
 void impale_tracker_get_states(void* ptr, uint64_t* out_keys, double* out_probs, int cap) {
-    if (cap <= 0) return;
+    if (!ptr || !out_keys || !out_probs || cap <= 0) return;
     auto* t = static_cast<Tracker*>(ptr);
     int n = std::min(cap, static_cast<int>(t->states.entries.size()));
     for (int i = 0; i < n; ++i) {
@@ -1653,9 +1653,12 @@ static double expected_max_bleed_dps_cpp(
 
 void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
     if (!in || !out) return;
+    std::memset(out, 0, sizeof(*out));
+    out->ttk_v = -1.0;
+    out->imp_f_prob_sum = 1.0;
     const int32_t n_ev = in->n_ev > 0 ? in->n_ev : 0;
-    const int32_t n_cyc = in->n_cyc > 0 ? in->n_cyc : 0;
-    const int32_t n_bc_wins = in->n_bc_wins > 0 ? in->n_bc_wins : 0;
+    int32_t n_cyc = in->n_cyc > 0 ? in->n_cyc : 0;
+    int32_t n_bc_wins = in->n_bc_wins > 0 ? in->n_bc_wins : 0;
     const bool track_leech_pass = in->track_leech_pass != 0;
     const bool track_life_leech = track_leech_pass && (in->cold_leech_enabled || in->has_mixed_dw_ll);
     const bool track_mana_leech = track_leech_pass && in->has_mixed_dw_ml;
@@ -1666,6 +1669,33 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
     const bool rec_imp_s_cache = in->rec_imp_s_cache != 0;
     const bool cold_leech = in->cold_leech_enabled != 0;
     const bool disable_shock = in->disable_ele_shock != 0;
+
+    if (n_ev > 0) {
+        if (!in->ev_t || !in->ev_k || !in->ev_v || !in->ev_ws1 || !in->ev_ci || !in->ev_buff_mults || !in->ev_hc_mults
+            || !in->ev_mark_cons || !in->ev_emp_probs || !in->ev_bleed_probs || !in->ev_ow_probs || !in->ev_timed_inc
+            || !in->ev_is_last_cid || !in->hits_hi || !in->hits_lo || !in->cf_hi || !in->cf_lo) {
+            return;
+        }
+        if ((track_leech_pass && !in->ev_leech_phys) || (track_life_leech && !in->ev_leech_life)
+            || (track_mana_leech && !in->ev_leech_mana)) {
+            return;
+        }
+        if (any_impale) {
+            if ((!use_imp_cache && !in->imp_f) || (!use_imp_s_cache && !in->imp_s)) return;
+            if ((use_imp_cache || rec_imp_cache) && !in->cached_phys_f) return;
+            if ((use_imp_s_cache || rec_imp_s_cache) && !in->cached_phys_s) return;
+            if (in->has_cached_leech_f && !in->cached_leech_f) return;
+        }
+    }
+    if (n_cyc > 0
+        && (!in->cyc_p_blood || !in->cyc_p_sand || !in->cyc_combo_ready || !in->cyc_combo_stacks
+            || !in->cyc_wc_burgeon_m || !in->cyc_wc_rf2_m || !in->cyc_wc_swing_t || !in->cyc_t_cyc_start
+            || !in->cyc_cyc_ac_boosted || !in->cyc_cyc_rf2_m)) {
+        n_cyc = 0;
+    }
+    if (n_bc_wins > 0 && (!in->bc_ws || !in->bc_we)) {
+        n_bc_wins = 0;
+    }
 
     if (track_leech_pass && in->ev_leech_phys && n_ev > 0) {
         std::memset(in->ev_leech_phys, 0, sizeof(double) * static_cast<size_t>(n_ev));

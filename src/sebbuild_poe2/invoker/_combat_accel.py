@@ -8,6 +8,7 @@ import os
 import random
 import shutil
 import subprocess
+import threading
 import warnings
 from collections import defaultdict
 from pathlib import Path
@@ -19,6 +20,7 @@ from sebbuild_poe2.core import sustain_combat as sc
 _ACCEL_SRC = Path(__file__).resolve().with_name("_combat_accel.cpp")
 _ACCEL_LIB: ctypes.CDLL | None = None
 _ACCEL_TRIED = False
+_ACCEL_LOCK = threading.Lock()
 _USE_COMPENSATED_SUM = sum([1.0, 1e-16, 1e-16]) != 1.0
 
 _SKILL_KEYS: tuple[str, ...] = (
@@ -343,70 +345,69 @@ def _load_combat_accel() -> ctypes.CDLL | None:
     global _ACCEL_LIB, _ACCEL_TRIED
     if _ACCEL_TRIED:
         return _ACCEL_LIB
-    _ACCEL_TRIED = True
-    if os.environ.get("SEBBUILD_NO_INVOKER_ACCEL", "").strip() in ("1", "true", "yes"):
-        return None
-    gxx = shutil.which("g++")
-    if not gxx:
-        _warn_fallback("g++ not found on PATH")
-        return None
-    if not _ACCEL_SRC.is_file():
-        _warn_fallback(f"missing source {_ACCEL_SRC}")
-        return None
-    try:
-        from sebbuild_poe2.search.cache import default_scratch_dir
-
-        target_dir = default_scratch_dir() / "cache" / "bin"
-        target_dir.mkdir(parents=True, exist_ok=True)
-        digest = hashlib.sha256(_ACCEL_SRC.read_bytes()).hexdigest()[:12]
-        so_path = target_dir / f"invoker_combat_accel_{digest}.so"
-        if not so_path.is_file():
-            tmp_so = target_dir / f".tmp_ica_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
-            env = dict(os.environ, TMPDIR=str(target_dir))
+    with _ACCEL_LOCK:
+        if _ACCEL_TRIED:
+            return _ACCEL_LIB
+        try:
+            if os.environ.get("SEBBUILD_NO_INVOKER_ACCEL", "").strip() in ("1", "true", "yes"):
+                return None
+            gxx = shutil.which("g++")
+            if not gxx:
+                _warn_fallback("g++ not found on PATH")
+                return None
+            if not _ACCEL_SRC.is_file():
+                _warn_fallback(f"missing source {_ACCEL_SRC}")
+                return None
             try:
-                subprocess.run(
-                    [
-                        gxx,
-                        "-O3",
-                        "-std=c++17",
-                        "-shared",
-                        "-fPIC",
-                        "-ffp-contract=off",
-                        "-o",
-                        str(tmp_so),
-                        str(_ACCEL_SRC),
-                    ],
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                    env=env,
-                )
-                os.replace(tmp_so, so_path)
-            except subprocess.CalledProcessError as exc:
-                tmp_so.unlink(missing_ok=True)
+                from sebbuild_poe2.search.cache import default_scratch_dir
+
+                target_dir = default_scratch_dir() / "cache" / "bin"
+                target_dir.mkdir(parents=True, exist_ok=True)
+                compile_flags = ["-O3", "-std=c++17", "-shared", "-fPIC", "-ffp-contract=off", "-fno-builtin-pow"]
+                digest = hashlib.sha256(_ACCEL_SRC.read_bytes() + " ".join(compile_flags).encode()).hexdigest()[:12]
+                so_path = target_dir / f"invoker_combat_accel_{digest}.so"
                 if not so_path.is_file():
-                    lines = (exc.stderr or "").strip().splitlines()
-                    _warn_fallback(f"g++ compile failed: {lines[-1] if lines else exc.returncode}")
-                    return None
-            except (OSError, subprocess.SubprocessError) as exc:
-                tmp_so.unlink(missing_ok=True)
-                if not so_path.is_file():
-                    _warn_fallback(f"g++ invocation failed: {exc}")
-                    return None
-        lib = ctypes.CDLL(str(so_path))
-        lib.inv_run_boss_loop.argtypes = [ctypes.POINTER(BossLoopInput), ctypes.POINTER(BossLoopOutput)]
-        lib.inv_run_boss_loop.restype = None
-        lib.inv_run_camp_boss_timeline.argtypes = [ctypes.POINTER(CampBossInput), ctypes.POINTER(CampBossOutput)]
-        lib.inv_run_camp_boss_timeline.restype = None
-        lib.inv_run_camp_pack_sim.argtypes = [ctypes.POINTER(CampPackInput), ctypes.POINTER(CampPackOutput)]
-        lib.inv_run_camp_pack_sim.restype = None
-        lib.inv_run_pack_clear_sim.argtypes = [ctypes.POINTER(PackClearInput), ctypes.POINTER(PackClearOutput)]
-        lib.inv_run_pack_clear_sim.restype = None
-        _ACCEL_LIB = lib
-    except (OSError, AttributeError, ImportError, subprocess.SubprocessError) as exc:
-        _warn_fallback(f"load failed: {exc}")
-        _ACCEL_LIB = None
-    return _ACCEL_LIB
+                    tmp_so = target_dir / f".tmp_ica_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
+                    env = dict(os.environ, TMPDIR=str(target_dir))
+                    try:
+                        subprocess.run(
+                            [gxx, *compile_flags, "-o", str(tmp_so), str(_ACCEL_SRC)],
+                            check=True,
+                            capture_output=True,
+                            text=True,
+                            env=env,
+                        )
+                        os.replace(tmp_so, so_path)
+                    except subprocess.CalledProcessError as exc:
+                        tmp_so.unlink(missing_ok=True)
+                        if not so_path.is_file():
+                            lines = (exc.stderr or "").strip().splitlines()
+                            _warn_fallback(f"g++ compile failed: {lines[-1] if lines else exc.returncode}")
+                            return None
+                    except (OSError, subprocess.SubprocessError) as exc:
+                        tmp_so.unlink(missing_ok=True)
+                        if not so_path.is_file():
+                            _warn_fallback(f"g++ invocation failed: {exc}")
+                            return None
+                lib = ctypes.CDLL(str(so_path))
+                lib.inv_run_boss_loop.argtypes = [ctypes.POINTER(BossLoopInput), ctypes.POINTER(BossLoopOutput)]
+                lib.inv_run_boss_loop.restype = None
+                lib.inv_run_camp_boss_timeline.argtypes = [
+                    ctypes.POINTER(CampBossInput),
+                    ctypes.POINTER(CampBossOutput),
+                ]
+                lib.inv_run_camp_boss_timeline.restype = None
+                lib.inv_run_camp_pack_sim.argtypes = [ctypes.POINTER(CampPackInput), ctypes.POINTER(CampPackOutput)]
+                lib.inv_run_camp_pack_sim.restype = None
+                lib.inv_run_pack_clear_sim.argtypes = [ctypes.POINTER(PackClearInput), ctypes.POINTER(PackClearOutput)]
+                lib.inv_run_pack_clear_sim.restype = None
+                _ACCEL_LIB = lib
+            except (OSError, AttributeError, ImportError, subprocess.SubprocessError) as exc:
+                _warn_fallback(f"load failed: {exc}")
+                _ACCEL_LIB = None
+            return _ACCEL_LIB
+        finally:
+            _ACCEL_TRIED = True
 
 
 def pack_sa_slots(slot_list: list[tuple[int, list[Any]]]) -> Any:
@@ -473,6 +474,16 @@ def run_boss_loop_cpp(
     lib = _ACCEL_LIB if _ACCEL_TRIED else _load_combat_accel()
     if lib is None:
         return None
+    if not bool(inp.sa_slots):
+        raise ValueError("BossLoopInput.sa_slots must not be null")
+    if not (0 <= inp.n_ee_branches <= 3):
+        raise ValueError(f"BossLoopInput.n_ee_branches out of range 0..3: {inp.n_ee_branches}")
+    if not (0 <= inp.n_ee_branches_emp <= 3):
+        raise ValueError(f"BossLoopInput.n_ee_branches_emp out of range 0..3: {inp.n_ee_branches_emp}")
+    if inp.n_ee_branches > 0 and not bool(inp.ee_branches):
+        raise ValueError("BossLoopInput.ee_branches must not be null when n_ee_branches > 0")
+    if inp.n_ee_branches_emp > 0 and not bool(inp.ee_branches_emp):
+        raise ValueError("BossLoopInput.ee_branches_emp must not be null when n_ee_branches_emp > 0")
     out = BossLoopOutput()
     lib.inv_run_boss_loop(ctypes.byref(inp), ctypes.byref(out))
     paid: defaultdict[str, int] = defaultdict(int)
@@ -709,6 +720,8 @@ def run_camp_boss_cpp(inp: CampBossInput) -> dict[str, Any] | None:
     lib = _ACCEL_LIB if _ACCEL_TRIED else _load_combat_accel()
     if lib is None:
         return None
+    if not bool(inp.p_slots):
+        raise ValueError("CampBossInput.p_slots must not be null")
     out = CampBossOutput()
     lib.inv_run_camp_boss_timeline(ctypes.byref(inp), ctypes.byref(out))
     return {
@@ -730,6 +743,7 @@ def run_camp_boss_cpp(inp: CampBossInput) -> dict[str, Any] | None:
 class CampPackInput(ctypes.Structure):
     _fields_ = [
         ("n_tmpl", ctypes.c_int32),
+        ("tmpl_cap", ctypes.c_int32),
         ("n_pk", ctypes.c_int32),
         ("max_swings", ctypes.c_int32),
         ("clear_mode", ctypes.c_int32),
@@ -879,10 +893,25 @@ class CampPackOutput(ctypes.Structure):
     ]
 
 
-def run_camp_pack_cpp(inp: CampPackInput, ho_chayula_active: bool) -> dict[str, Any] | None:
+def _validate_tmpl_bounds(inp: CampPackInput | PackClearInput, tmpl_arr: Any | None) -> None:
+    if tmpl_arr is not None:
+        inp.tmpl = tmpl_arr
+        inp.tmpl_cap = len(tmpl_arr)
+    if inp.tmpl_cap < 0:
+        raise ValueError(f"tmpl_cap must be non-negative, got {inp.tmpl_cap}")
+    if inp.n_tmpl < 0 or inp.n_tmpl > inp.tmpl_cap:
+        raise ValueError(f"n_tmpl ({inp.n_tmpl}) out of bounds for tmpl_cap ({inp.tmpl_cap})")
+    if inp.n_tmpl > 0 and not bool(inp.tmpl):
+        raise ValueError("tmpl pointer must not be null when n_tmpl > 0")
+
+
+def run_camp_pack_cpp(
+    inp: CampPackInput, ho_chayula_active: bool, *, tmpl_arr: Any | None = None
+) -> dict[str, Any] | None:
     lib = _ACCEL_LIB if _ACCEL_TRIED else _load_combat_accel()
     if lib is None:
         return None
+    _validate_tmpl_bounds(inp, tmpl_arr)
     out = CampPackOutput()
     lib.inv_run_camp_pack_sim(ctypes.byref(inp), ctypes.byref(out))
     paid = {k: int(out.paid[i]) for i, k in enumerate(_CAMP_PACK_KEYS) if out.paid[i]}
@@ -936,6 +965,7 @@ def run_camp_pack_cpp(inp: CampPackInput, ho_chayula_active: bool) -> dict[str, 
 class PackClearInput(ctypes.Structure):
     _fields_ = [
         ("n_tmpl", ctypes.c_int32),
+        ("tmpl_cap", ctypes.c_int32),
         ("max_pack_swings", ctypes.c_int32),
         ("clear_mode", ctypes.c_int32),
         ("herald_mode", ctypes.c_int32),
@@ -1160,10 +1190,12 @@ def run_pack_clear_cpp(
     paid_casts: dict[str, int] | None,
     failed_casts: dict[str, int] | None,
     mana_spend_by_skill: dict[str, float] | None,
+    tmpl_arr: Any | None = None,
 ) -> dict[str, Any] | None:
     lib = _ACCEL_LIB if _ACCEL_TRIED else _load_combat_accel()
     if lib is None:
         return None
+    _validate_tmpl_bounds(inp, tmpl_arr)
     out = PackClearOutput()
     lib.inv_run_pack_clear_sim(ctypes.byref(inp), ctypes.byref(out))
     if inp.record_shared_ledgers:

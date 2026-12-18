@@ -548,3 +548,180 @@ def test_event_pass_cpp_seeded_random_and_clamping(monkeypatch: pytest.MonkeyPat
         bb_20q_bleed_more=1.0,
     )
     assert out is not None
+
+
+def test_event_pass_python_fallback_when_accel_disabled_matches_cpp() -> None:
+    """With SEBBUILD_NO_IMPALE_ACCEL=1 (while _USE_CPP_EVENT_PASS stays True), MAA matches C++ without IndexError."""
+    import json
+    import os
+    import sys
+
+    from sebbuild_poe2.core import paths as P
+    from sebbuild_poe2.maa_sword import engine as maa_eng
+    from sebbuild_poe2.maa_sword import optimizer as maa_opt
+
+    if imp._load_impale_accel() is None:
+        pytest.skip("g++ / C++ impale accelerator unavailable")
+
+    base = json.loads(P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+    cpp_ev = maa_opt._eval_endgame_passive_candidate(
+        dict(base["early"], search_evidence={}), tier="early", ehp_tie_weight=0.0
+    )
+    assert maa_eng._USE_CPP_EVENT_PASS is True
+
+    code = (
+        "import json; "
+        "from sebbuild_poe2.core import paths as P; "
+        "from sebbuild_poe2.maa_sword import engine as E, optimizer as mo, _impale_stream as imp; "
+        "assert E._USE_CPP_EVENT_PASS is True and imp._ACCEL_LIB is None; "
+        "base = json.loads(P.MAA_RESULTS_JSON.read_text(encoding='utf-8')); "
+        "res = mo._eval_endgame_passive_candidate(dict(base['early'], search_evidence={}), tier='early', ehp_tie_weight=0.0); "
+        "print(json.dumps(res, allow_nan=False))"
+    )
+    env = dict(os.environ, SEBBUILD_NO_IMPALE_ACCEL="1")
+    proc = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
+    py_ev = json.loads(proc.stdout.strip())
+    # Round-trip cpp_ev through JSON so tuples/lists align while preserving exact IEEE-754 float repr.
+    _assert_bit_exact_nested(py_ev, json.loads(json.dumps(cpp_ev, allow_nan=False)), "maa.early.fallback")
+
+
+def test_impale_event_pass_bounds_and_loader_thread_safety(monkeypatch: pytest.MonkeyPatch) -> None:
+    """PackedEventStream/run_event_pass_cpp reject inconsistent lengths, and _load_impale_accel serializes threads."""
+    import ctypes
+    import threading
+
+    _require_accel()
+
+    with pytest.raises(ValueError, match="ev_buff_mults"):
+        imp.PackedEventStream(
+            [(0.0, "cyc", 1.0, False, 0)], [], [], [1.0], [0.0], [0.0], [-1], {}, [0.0], [0.0], [0.0], ()
+        )
+
+    stream = imp.PackedEventStream(
+        [(0.0, "cyc_hit", 1.0, False, 0), (0.5, "cyc_hit", 1.0, False, 0)],
+        [],
+        [1.0, 1.0],
+        [1.0, 1.0],
+        [0.0, 0.0],
+        [0.0, 0.0],
+        [-1, -1],
+        {},
+        [0.0, 0.0],
+        [0.0, 0.0],
+        [0.0, 0.0],
+        (),
+    )
+    empty_hits = imp._pack_hit_quad({}, {}, {}, {})
+    common_kw = {
+        "phase_mode": "high",
+        "track_leech_pass": False,
+        "disable_ele_shock": False,
+        "any_impale_active": True,
+        "eff_malice_impale": False,
+        "wc_has_impale": False,
+        "sb_has_impale": False,
+        "use_imp_cache": True,
+        "rec_imp_cache": False,
+        "use_imp_s_cache": True,
+        "rec_imp_s_cache": False,
+        "cached_phys_f": (ctypes.c_double * 1)(),
+        "cached_leech_f": None,
+        "cached_phys_s": (ctypes.c_double * 2)(),
+        "imp_f": None,
+        "imp_s": None,
+        "init_imp_dmg_f": 0.0,
+        "init_imp_dmg_s": 0.0,
+        "hits_hi_packed": empty_hits,
+        "hits_lo_packed": empty_hits,
+        "hi_hb_diff": False,
+        "hi_h0s_diff": False,
+        "hi_hbs_diff": False,
+        "lo_hb_diff": False,
+        "lo_h0s_diff": False,
+        "lo_hbs_diff": False,
+        "cold_leech_enabled": False,
+        "has_mixed_dw_ll": False,
+        "has_mixed_dw_ml": False,
+        "is_dw": False,
+        "has_bereks_grip": False,
+        "is_sand_wc_blood_cyc": False,
+        "enemy_fully_broken_armour": False,
+        "use_ws1_ruin": False,
+        "has_timed_inc": False,
+        "wc_has_combo_finisher": False,
+        "wc_has_culmination": False,
+        "cyc_has_mom": False,
+        "cyc_has_burg": False,
+        "can_bleed_phys": False,
+        "bleed_crimson_assault": False,
+        "max_emp_charges": 2,
+        "tot_sched_t": 1.0,
+        "boss_eff_hp": 100.0,
+        "low_life_dmg_threshold": 65.0,
+        "eff_boss_armour": 0.0,
+        "broken_phys_m": 1.0,
+        "leech_cap_v": 0.0,
+        "alt_ll_ratio_life": 1.0,
+        "alt_ll_ratio_mana": 1.0,
+        "mh_ll_ratio": 1.0,
+        "mh_ml_ratio": 1.0,
+        "oh_ll_ratio": 1.0,
+        "oh_ml_ratio": 1.0,
+        "mark_cond_inc_frac": 0.0,
+        "mark_cond_inc_frac_ll": 0.0,
+        "mark_cond_inc_frac_ws1": 0.0,
+        "mark_cond_inc_frac_ws1_ll": 0.0,
+        "hit_chance": 1.0,
+        "hit_chance_ws1": 1.0,
+        "t_2m": 0.5,
+        "bleed_dur_s": 5.0,
+        "bleed_base_mag_mult": 0.15,
+        "bleed_aggravate_chance": 0.0,
+        "bleed_chance_frac_ws1": 0.0,
+        "bleed_chance_frac_ws2": 0.0,
+        "bb_20q_bleed_more": 1.0,
+    }
+    with pytest.raises(ValueError, match="cached_phys_f"):
+        imp.run_event_pass_cpp(stream, **common_kw)  # type: ignore[arg-type]
+
+    stream.n_ev = 99
+    with pytest.raises(ValueError, match="owned buffer lengths"):
+        imp.run_event_pass_cpp(stream, **common_kw)  # type: ignore[arg-type]
+
+    # Raw C ABI safely ignores null event pointers when n_ev > 0.
+    lib = imp._load_impale_accel()
+    assert lib is not None
+    bad_in = imp._EventPassInput(n_ev=3)
+    bad_out = imp._EventPassOutput()
+    lib.impale_run_event_pass(ctypes.byref(bad_in), ctypes.byref(bad_out))
+    assert bad_out.ttk_v == -1.0
+
+    # Concurrent loader test
+    entered = threading.Event()
+    release = threading.Event()
+    orig_cdll = imp.ctypes.CDLL
+    calls = 0
+
+    def _slow_cdll(path: str):
+        nonlocal calls
+        calls += 1
+        entered.set()
+        release.wait(timeout=5.0)
+        return orig_cdll(path)
+
+    monkeypatch.setattr(imp, "_ACCEL_LIB", None)
+    monkeypatch.setattr(imp, "_ACCEL_TRIED", False)
+    monkeypatch.delenv("SEBBUILD_NO_IMPALE_ACCEL", raising=False)
+    monkeypatch.setattr(imp.ctypes, "CDLL", _slow_cdll)
+
+    results: list[object] = [None, None]
+    t1 = threading.Thread(target=lambda: results.__setitem__(0, imp._load_impale_accel()))
+    t2 = threading.Thread(target=lambda: results.__setitem__(1, imp._load_impale_accel()))
+    t1.start()
+    assert entered.wait(timeout=5.0)
+    t2.start()
+    release.set()
+    t1.join(timeout=5.0)
+    t2.join(timeout=5.0)
+    assert calls == 1
+    assert results[0] is not None and results[1] is results[0]

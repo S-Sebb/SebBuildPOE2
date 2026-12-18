@@ -7073,11 +7073,12 @@ def simulate_v3_build_tier(
                     ),
                 )
                 imp_dmg_s = 0.0
-                cached_phys_s = [0.0] * len(all_events) if (rec_imp_s_cache and not _USE_CPP_EVENT_PASS) else []
+                cached_phys_s = []
             leech_cap_v = M.LEECH_HIT_DAMAGE_CAP if track_leech_pass else 0.0
-            if (
+            imp_lib = _imp_mod._ACCEL_LIB if _imp_mod._ACCEL_TRIED else _imp_mod._load_impale_accel()
+            use_cpp_event_pass = (
                 _USE_CPP_EVENT_PASS
-                and _imp_mod._ACCEL_LIB is not None
+                and imp_lib is not None
                 and (
                     not any_impale_active
                     or (
@@ -7085,7 +7086,8 @@ def simulate_v3_build_tier(
                         and isinstance(imp_s, _CppJointTirelessImpaleTracker)
                     )
                 )
-            ):
+            )
+            if use_cpp_event_pass:
                 cpp_stream = _wc_stream_cache.get("_cpp_stream")
                 if not isinstance(cpp_stream, PackedEventStream):
                     cpp_stream = PackedEventStream(
@@ -7205,8 +7207,8 @@ def simulate_v3_build_tier(
                     cpp_res["imp_f"] = imp_f
                     cpp_res["imp_s"] = imp_s
                     return cpp_res
-                if rec_imp_s_cache and not cached_phys_s:
-                    cached_phys_s = [0.0] * len(all_events)
+            if rec_imp_s_cache and not cached_phys_s:
+                cached_phys_s = [0.0] * len(all_events)
             _track_life_leech = track_leech_pass and (cold_leech_enabled or has_mixed_dw_ll)
             _track_mana_leech = track_leech_pass and has_mixed_dw_ml
             ev_leech_phys: list[float] = [0.0] * len(all_events) if track_leech_pass else []

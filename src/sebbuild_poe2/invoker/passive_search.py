@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import copy
 from collections import deque
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
-from contextvars import ContextVar, copy_context
+from contextvars import ContextVar
 from dataclasses import replace
 from itertools import chain, combinations, product
 
@@ -1371,42 +1370,8 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int = 24) -> None:
     """Work backwards from Act 6, then forwards from Early. Replay winners in budget finalization."""
     with _pool_ctx(workers):
         search_campaign_links(pack, workers=workers)
-        if workers > 1:
-            # Overlap independent freeze/branch/recover lanes (early->mid, late, chase)
-            # sharing the already-forked process pool; commit in deterministic order and
-            # replay any later lane if an earlier lane altered another stage's travel plan.
-            base_maps = builder.plan_10stage_travel_maps_for_results(pack)
-            lanes: tuple[tuple[str, ...], ...] = (("early", "mid"), ("late",), ("chase",))
-
-            def _run_lane(lane_tiers: tuple[str, ...]):
-                snap = dict(pack)
-                snap["search_evidence"] = {}
-                for t in lane_tiers:
-                    snap[t] = copy.deepcopy(pack[t])
-                lane_ev = {
-                    t: _run_tier_freeze_branch_recover(snap, t, workers=workers, limit=limit) for t in lane_tiers
-                }
-                return {t: snap[t] for t in lane_tiers}, lane_ev
-
-            lane_results = []
-            with ThreadPoolExecutor(max_workers=len(lanes)) as tex:
-                futs = [tex.submit(copy_context().run, _run_lane, lt) for lt in lanes]
-                lane_results = [f.result() for f in futs]
-
-            for lane_idx, (lane_tiers, (lane_recs, lane_ev)) in enumerate(zip(lanes, lane_results, strict=True)):
-                if lane_idx > 0:
-                    cur_maps = builder.plan_10stage_travel_maps_for_results(pack)
-                    stage_idxs = {7 + TIERS.index(t) for t in lane_tiers}
-                    if any(cur_maps[s] != base_maps[s] for s in stage_idxs):
-                        for t in lane_tiers:
-                            _run_tier_freeze_branch_recover(pack, t, workers=workers, limit=limit)
-                        continue
-                for t in lane_tiers:
-                    pack[t] = lane_recs[t]
-                    pack["search_evidence"].setdefault(t, {}).update(lane_ev[t])
-        else:
-            for tier in TIERS:
-                _run_tier_freeze_branch_recover(pack, tier, workers=workers, limit=limit)
+        for tier in TIERS:
+            _run_tier_freeze_branch_recover(pack, tier, workers=workers, limit=limit)
         for stage in (*range(6, 0, -1), 7, 8, 9, 10):
             nodes, evidence = search_stage(pack, stage, workers=workers, limit=limit, reroute=False)
             if stage <= 6:

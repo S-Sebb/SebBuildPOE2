@@ -1,5 +1,5 @@
 // C++17 whole-loop combat accelerator for Invoker (`invoker/sim.py`).
-// Compiled on demand with -O3 -std=c++17 -shared -fPIC -ffp-contract=off.
+// Compiled on demand with -O3 -std=c++17 -shared -fPIC -ffp-contract=off -fno-builtin-pow.
 // Bit-exact with Python reference implementations (same operation order,
 // std::to_chars/from_chars round-half-to-even, host Python sum() semantics).
 #include <algorithm>
@@ -54,11 +54,9 @@ inline double float_sum(It first, It last, Fn&& fn, bool compensated) noexcept {
     return s + c;
 }
 
+// Always call libm pow (compiled with -fno-builtin-pow) to match CPython float_pow bit-for-bit
+// (e.g. 0.9477 ** 2 == 0.8981352899999999 via libm pow vs 0.89813529 via x * x).
 inline double pow_small_int(double x, int n) noexcept {
-    if (n == 1) return x;
-    if (n == 2) return x * x;
-    if (n == 0) return 1.0;
-    if (n == 3) return x * x * x;
     return std::pow(x, static_cast<double>(n));
 }
 
@@ -1660,6 +1658,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
     std::memset(out, 0, sizeof(*out));
     out->ttk_5m = -1.0;
     out->ttk_22m = -1.0;
+    if (!in->sa_slots) return;
 
     AilmentTrackerCpp ail;
     ail.ailment_threshold = in->ailment_threshold;
@@ -1817,7 +1816,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
         double& o_tot, double& o_c, double& o_f, double& o_l, double& o_pc, double& o_f_pre
     ) {
         if (!in->use_ee) { o_tot = o_c = o_f = o_l = o_pc = o_f_pre = 0.0; return; }
-        bool eff_emp = whisp_emp && (in->n_ee_branches_emp > 0);
+        bool eff_emp = whisp_emp && (in->n_ee_branches_emp > 0) && (in->ee_branches_emp != nullptr);
         int idx = (unb_on ? 2 : 0) | (eff_emp ? 1 : 0);
         EeCacheEntry& ec = ee_cache[idx];
         if (!ec.valid || ec.last_inc != cond_inc_add || ec.last_ele != cond_ele_add) {
@@ -1825,7 +1824,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
             double ee_g_more = in->ee_g_more_boss;
             double s_p = 0.0, s_f = 0.0, s_f_unmit = 0.0, s_c = 0.0, s_l = 0.0, s_ch = 0.0;
             const EeBranch* brs = eff_emp ? in->ee_branches_emp : in->ee_branches;
-            int nbr = eff_emp ? in->n_ee_branches_emp : in->n_ee_branches;
+            int nbr = brs ? std::clamp(eff_emp ? in->n_ee_branches_emp : in->n_ee_branches, 0, 3) : 0;
             for (int bi = 0; bi < nbr; ++bi) {
                 const EeBranch& br = brs[bi];
                 double inc_c = br.base_inc_c + cond_inc_add;
@@ -2924,6 +2923,7 @@ struct CampBossOutput {
 void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
     if (!in || !out) return;
     std::memset(out, 0, sizeof(*out));
+    if (!in->p_slots) return;
 
     AilmentTrackerCpp ail;
     ail.ailment_threshold = in->ail_thresh;
@@ -3174,6 +3174,7 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
 // --- 2. Campaign pack clear sim (`_run_camp_pack_sim`) ---
 struct CampPackInput {
     int32_t n_tmpl;
+    int32_t tmpl_cap;
     int32_t n_pk;
     int32_t max_swings;
     int32_t clear_mode;   // 0=sa, 1=bon
@@ -3297,7 +3298,9 @@ struct CampPackOutput {
 void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
     if (!in || !out) return;
     std::memset(out, 0, sizeof(*out));
-    const int n_tmpl = std::max(0, in->n_tmpl);
+    const int tmpl_cap = (in->tmpl && in->tmpl_cap > 0) ? in->tmpl_cap : 0;
+    const int n_tmpl = (in->n_tmpl > 0) ? std::min(in->n_tmpl, tmpl_cap) : 0;
+    const int n_pk = std::max(0, in->n_pk);
     const bool comp_sum = in->compensated_sum != 0;
 
     double t_p = 0.0;
@@ -3317,8 +3320,10 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
     int shroud_uses_p = in->shroud_max_uses;
     double shroud_rech_p = 0.0;
 
-    double hm_sum = float_sum(in->tmpl, in->tmpl + n_tmpl, [](const EnemyTemplate& e) { return e.hp_m; }, comp_sum);
-    double tot_hp_all = static_cast<double>(in->n_pk) * hm_sum * in->mon_life * in->hp_scale;
+    double hm_sum = (n_tmpl > 0)
+        ? float_sum(in->tmpl, in->tmpl + n_tmpl, [](const EnemyTemplate& e) { return e.hp_m; }, comp_sum)
+        : 0.0;
+    double tot_hp_all = static_cast<double>(n_pk) * hm_sum * in->mon_life * in->hp_scale;
 
     auto spawn_sh_p = [&](double now_t, bool from_sa) {
         shades_p.push_back({from_sa ? in->shade_dur_sa_s : in->shade_dur_shroud_s, now_t});
@@ -3382,7 +3387,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
     newly_dead.reserve(n_tmpl);
     in_r.reserve(n_tmpl);
 
-    for (int pk = 0; pk < in->n_pk; ++pk) {
+    for (int pk = 0; pk < n_pk; ++pk) {
         if (in->freeze_threshold_scale > in->hp_scale) ib_until_p = -1.0;
         if (in->clear_mode == 1 && prev_rem_p > 0) {
             double rem_c = std::min(2.0, 0.50 * static_cast<double>(prev_rem_p));
@@ -3847,6 +3852,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
 // --- 3. Endgame pack-TTK clear sim (`_run_pack_ttk_clear_sim`, roll_rng=None) ---
 struct PackClearInput {
     int32_t n_tmpl;
+    int32_t tmpl_cap;
     int32_t max_pack_swings;
     int32_t clear_mode;   // 0=sa, 1=bon
     int32_t herald_mode;  // 0=none, 1=ice, 2=ash, 3=thunder, 4=blood
@@ -4033,7 +4039,8 @@ struct PackClearOutput {
 void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
     if (!in || !out) return;
     std::memset(out, 0, sizeof(*out));
-    const int n_tmpl = std::max(0, in->n_tmpl);
+    const int tmpl_cap = (in->tmpl && in->tmpl_cap > 0) ? in->tmpl_cap : 0;
+    const int n_tmpl = (in->n_tmpl > 0) ? std::min(in->n_tmpl, tmpl_cap) : 0;
     const bool comp_sum = in->compensated_sum != 0;
     const bool has_mana_leech = in->leech_frac > 0.0;
     const double mana_low_thresh = 0.35 * in->mana_max;

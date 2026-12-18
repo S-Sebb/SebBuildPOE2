@@ -8717,6 +8717,7 @@ def eval_v7_build(
             _pt_arr, _pt_n = _inv_accel.pack_enemy_template(_PACK_TEMPLATE)
             _pinp = _inv_accel.PackClearInput(
                 n_tmpl=_pt_n,
+                tmpl_cap=len(_pt_arr),
                 max_pack_swings=_MAX_PACK_SWINGS,
                 clear_mode=1 if eff_clear_mode == "blade_of_night" else 0,
                 herald_mode=_inv_accel._HERALD_MAP.get(eff_herald_mode, 0),
@@ -8863,6 +8864,7 @@ def eval_v7_build(
                 paid_casts=paid_casts if record_shared_ledgers else None,
                 failed_casts=failed_casts if record_shared_ledgers else None,
                 mana_spend_by_skill=mana_spend_by_skill if record_shared_ledgers else None,
+                tmpl_arr=_pt_arr,
             )
             if _pres is not None:
                 return _pres
@@ -13723,6 +13725,7 @@ def eval_campaign_stage_build(
             _ct_arr, _ct_n = _inv_accel.pack_enemy_template(pack_template)
             _cpinp = _inv_accel.CampPackInput(
                 n_tmpl=_ct_n,
+                tmpl_cap=len(_ct_arr),
                 n_pk=int(n_pk),
                 max_swings=int(max_swings),
                 clear_mode=1 if eff_clear_mode == "blade_of_night" else 0,
@@ -13837,7 +13840,7 @@ def eval_campaign_stage_build(
                 r_hoc_c_m=float(r_hoc_c_m),
                 tmpl=_ct_arr,
             )
-            _cpres = _inv_accel.run_camp_pack_cpp(_cpinp, bool(ho_chayula_active))
+            _cpres = _inv_accel.run_camp_pack_cpp(_cpinp, bool(ho_chayula_active), tmpl_arr=_ct_arr)
             if _cpres is not None:
                 return _cpres
 

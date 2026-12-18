@@ -9,6 +9,7 @@ import os
 import random
 import shutil
 import subprocess
+import threading
 import warnings
 from pathlib import Path
 
@@ -1123,6 +1124,7 @@ class _PyJointTirelessImpaleTracker:
 _ACCEL_SRC = Path(__file__).resolve().with_name("_impale_stream_accel.cpp")
 _ACCEL_LIB: ctypes.CDLL | None = None
 _ACCEL_TRIED = False
+_ACCEL_LOCK = threading.Lock()
 _USE_COMPENSATED_SUM = sum([1.0, 1e-16, 1e-16]) != 1.0
 
 _EVENT_KIND_MAP: dict[str, int] = {
@@ -1370,6 +1372,18 @@ class PackedEventStream:
         bc_ground_windows: tuple[tuple[float, float], ...] | list[tuple[float, float]],
     ) -> None:
         n_ev = len(all_events)
+        for name, seq in (
+            ("ev_buff_mults", ev_buff_mults),
+            ("ev_hc_mults", ev_hc_mults),
+            ("ev_mark_cons", ev_mark_cons),
+            ("ev_emp_probs", ev_emp_probs),
+            ("ev_cast_ids", ev_cast_ids),
+            ("ev_bleed_probs", ev_bleed_probs),
+            ("ev_ow_probs", ev_ow_probs),
+            ("ev_timed_inc", ev_timed_inc),
+        ):
+            if len(seq) != n_ev:
+                raise ValueError(f"{name} length ({len(seq)}) must match all_events length ({n_ev})")
         n_cyc = len(cycle_records)
         n_bc = len(bc_ground_windows)
         self.n_ev = n_ev
@@ -1470,118 +1484,123 @@ def _load_impale_accel() -> ctypes.CDLL | None:
     global _ACCEL_LIB, _ACCEL_TRIED
     if _ACCEL_TRIED:
         return _ACCEL_LIB
-    _ACCEL_TRIED = True
-    if os.environ.get("SEBBUILD_NO_IMPALE_ACCEL", "").strip() in ("1", "true", "yes"):
-        return None
-    gxx = shutil.which("g++")
-    if not gxx:
-        _warn_accel_fallback("g++ not found on PATH")
-        return None
-    if not _ACCEL_SRC.is_file():
-        _warn_accel_fallback(f"missing source {_ACCEL_SRC}")
-        return None
-    try:
-        from sebbuild_poe2.search.cache import default_scratch_dir
-
-        target_dir = default_scratch_dir() / "cache" / "bin"
-        target_dir.mkdir(parents=True, exist_ok=True)
-        digest = hashlib.sha256(_ACCEL_SRC.read_bytes()).hexdigest()[:12]
-        so_path = target_dir / f"impale_stream_accel_{digest}.so"
-        if not so_path.is_file():
-            tmp_so = target_dir / f".tmp_isa_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
-            env = dict(os.environ, TMPDIR=str(target_dir))
+    with _ACCEL_LOCK:
+        if _ACCEL_TRIED:
+            return _ACCEL_LIB
+        try:
+            if os.environ.get("SEBBUILD_NO_IMPALE_ACCEL", "").strip() in ("1", "true", "yes"):
+                return None
+            gxx = shutil.which("g++")
+            if not gxx:
+                _warn_accel_fallback("g++ not found on PATH")
+                return None
+            if not _ACCEL_SRC.is_file():
+                _warn_accel_fallback(f"missing source {_ACCEL_SRC}")
+                return None
             try:
-                subprocess.run(
-                    [
-                        gxx,
-                        "-O3",
-                        "-std=c++17",
-                        "-shared",
-                        "-fPIC",
-                        "-ffp-contract=off",
-                        "-o",
-                        str(tmp_so),
-                        str(_ACCEL_SRC),
-                    ],
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                    env=env,
-                )
-                os.replace(tmp_so, so_path)
-            except subprocess.CalledProcessError as exc:
-                tmp_so.unlink(missing_ok=True)
-                if not so_path.is_file():
-                    stderr_lines = (exc.stderr or "").strip().splitlines()
-                    stderr_tail = stderr_lines[-1] if stderr_lines else f"exit {exc.returncode}"
-                    _warn_accel_fallback(f"g++ compile failed: {stderr_tail}")
-                    return None
-            except (OSError, subprocess.SubprocessError) as exc:
-                tmp_so.unlink(missing_ok=True)
-                if not so_path.is_file():
-                    _warn_accel_fallback(f"g++ invocation failed: {exc}")
-                    return None
-        lib = ctypes.CDLL(str(so_path))
-        c_d = ctypes.c_double
-        c_i = ctypes.c_int
-        c_vp = ctypes.c_void_p
-        c_dp = ctypes.POINTER(c_d)
-        c_ip = ctypes.POINTER(c_i)
-        c_u64p = ctypes.POINTER(ctypes.c_uint64)
+                from sebbuild_poe2.search.cache import default_scratch_dir
 
-        lib.impale_tracker_new.argtypes = [c_d, c_i, c_d, c_d, c_i, c_d, c_d, c_i, c_vp]
-        lib.impale_tracker_new.restype = c_vp
-        lib.impale_tracker_free.argtypes = [c_vp]
-        lib.impale_tracker_free.restype = None
-        lib.impale_tracker_reset_charges.argtypes = [c_vp, c_i]
-        lib.impale_tracker_reset_charges.restype = None
-        lib.impale_tracker_clear_stance.argtypes = [c_vp, c_i]
-        lib.impale_tracker_clear_stance.restype = None
-        lib.impale_tracker_start_cast.argtypes = [c_vp, c_i, c_d, c_d, c_i, c_i, c_i]
-        lib.impale_tracker_start_cast.restype = c_d
-        lib.impale_tracker_finish_cast.argtypes = [c_vp, c_i, c_i]
-        lib.impale_tracker_finish_cast.restype = None
-        lib.impale_tracker_process_hit.argtypes = [
-            c_vp,
-            c_i,
-            c_d,
-            c_d,
-            c_i,
-            c_i,
-            c_i,
-            c_i,
-            c_d,
-            c_i,
-            c_d,
-            c_d,
-            c_i,
-            c_i,
-            c_d,
-            c_d,
-            c_d,
-            c_d,
-            c_dp,
-            c_dp,
-            c_dp,
-        ]
-        lib.impale_tracker_process_hit.restype = None
-        lib.impale_tracker_total_weight.argtypes = [c_vp]
-        lib.impale_tracker_total_weight.restype = c_d
-        lib.impale_tracker_charge_dist.argtypes = [c_vp, c_dp, c_i]
-        lib.impale_tracker_charge_dist.restype = None
-        lib.impale_tracker_get_stats.argtypes = [c_vp, c_dp, c_dp, c_dp, c_ip, c_dp, c_ip, c_dp]
-        lib.impale_tracker_get_stats.restype = None
-        lib.impale_tracker_state_count.argtypes = [c_vp]
-        lib.impale_tracker_state_count.restype = c_i
-        lib.impale_tracker_get_states.argtypes = [c_vp, c_u64p, c_dp, c_i]
-        lib.impale_tracker_get_states.restype = None
-        lib.impale_run_event_pass.argtypes = [ctypes.POINTER(_EventPassInput), ctypes.POINTER(_EventPassOutput)]
-        lib.impale_run_event_pass.restype = None
-        _ACCEL_LIB = lib
-    except (OSError, AttributeError, ImportError, subprocess.SubprocessError) as exc:
-        _warn_accel_fallback(f"load failed: {exc}")
-        _ACCEL_LIB = None
-    return _ACCEL_LIB
+                target_dir = default_scratch_dir() / "cache" / "bin"
+                target_dir.mkdir(parents=True, exist_ok=True)
+                digest = hashlib.sha256(_ACCEL_SRC.read_bytes()).hexdigest()[:12]
+                so_path = target_dir / f"impale_stream_accel_{digest}.so"
+                if not so_path.is_file():
+                    tmp_so = target_dir / f".tmp_isa_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
+                    env = dict(os.environ, TMPDIR=str(target_dir))
+                    try:
+                        subprocess.run(
+                            [
+                                gxx,
+                                "-O3",
+                                "-std=c++17",
+                                "-shared",
+                                "-fPIC",
+                                "-ffp-contract=off",
+                                "-o",
+                                str(tmp_so),
+                                str(_ACCEL_SRC),
+                            ],
+                            check=True,
+                            capture_output=True,
+                            text=True,
+                            env=env,
+                        )
+                        os.replace(tmp_so, so_path)
+                    except subprocess.CalledProcessError as exc:
+                        tmp_so.unlink(missing_ok=True)
+                        if not so_path.is_file():
+                            stderr_lines = (exc.stderr or "").strip().splitlines()
+                            stderr_tail = stderr_lines[-1] if stderr_lines else f"exit {exc.returncode}"
+                            _warn_accel_fallback(f"g++ compile failed: {stderr_tail}")
+                            return None
+                    except (OSError, subprocess.SubprocessError) as exc:
+                        tmp_so.unlink(missing_ok=True)
+                        if not so_path.is_file():
+                            _warn_accel_fallback(f"g++ invocation failed: {exc}")
+                            return None
+                lib = ctypes.CDLL(str(so_path))
+                c_d = ctypes.c_double
+                c_i = ctypes.c_int
+                c_vp = ctypes.c_void_p
+                c_dp = ctypes.POINTER(c_d)
+                c_ip = ctypes.POINTER(c_i)
+                c_u64p = ctypes.POINTER(ctypes.c_uint64)
+
+                lib.impale_tracker_new.argtypes = [c_d, c_i, c_d, c_d, c_i, c_d, c_d, c_i, c_vp]
+                lib.impale_tracker_new.restype = c_vp
+                lib.impale_tracker_free.argtypes = [c_vp]
+                lib.impale_tracker_free.restype = None
+                lib.impale_tracker_reset_charges.argtypes = [c_vp, c_i]
+                lib.impale_tracker_reset_charges.restype = None
+                lib.impale_tracker_clear_stance.argtypes = [c_vp, c_i]
+                lib.impale_tracker_clear_stance.restype = None
+                lib.impale_tracker_start_cast.argtypes = [c_vp, c_i, c_d, c_d, c_i, c_i, c_i]
+                lib.impale_tracker_start_cast.restype = c_d
+                lib.impale_tracker_finish_cast.argtypes = [c_vp, c_i, c_i]
+                lib.impale_tracker_finish_cast.restype = None
+                lib.impale_tracker_process_hit.argtypes = [
+                    c_vp,
+                    c_i,
+                    c_d,
+                    c_d,
+                    c_i,
+                    c_i,
+                    c_i,
+                    c_i,
+                    c_d,
+                    c_i,
+                    c_d,
+                    c_d,
+                    c_i,
+                    c_i,
+                    c_d,
+                    c_d,
+                    c_d,
+                    c_d,
+                    c_dp,
+                    c_dp,
+                    c_dp,
+                ]
+                lib.impale_tracker_process_hit.restype = None
+                lib.impale_tracker_total_weight.argtypes = [c_vp]
+                lib.impale_tracker_total_weight.restype = c_d
+                lib.impale_tracker_charge_dist.argtypes = [c_vp, c_dp, c_i]
+                lib.impale_tracker_charge_dist.restype = None
+                lib.impale_tracker_get_stats.argtypes = [c_vp, c_dp, c_dp, c_dp, c_ip, c_dp, c_ip, c_dp]
+                lib.impale_tracker_get_stats.restype = None
+                lib.impale_tracker_state_count.argtypes = [c_vp]
+                lib.impale_tracker_state_count.restype = c_i
+                lib.impale_tracker_get_states.argtypes = [c_vp, c_u64p, c_dp, c_i]
+                lib.impale_tracker_get_states.restype = None
+                lib.impale_run_event_pass.argtypes = [ctypes.POINTER(_EventPassInput), ctypes.POINTER(_EventPassOutput)]
+                lib.impale_run_event_pass.restype = None
+                _ACCEL_LIB = lib
+            except (OSError, AttributeError, ImportError, subprocess.SubprocessError) as exc:
+                _warn_accel_fallback(f"load failed: {exc}")
+                _ACCEL_LIB = None
+            return _ACCEL_LIB
+        finally:
+            _ACCEL_TRIED = True
 
 
 class _CppJointTirelessImpaleTracker:
@@ -1616,7 +1635,7 @@ class _CppJointTirelessImpaleTracker:
         self.max_states = int(max_states)
         self.impale_store_frac = 0.30 * max(0.0, 1.0 + float(impale_magnitude_pct) / 100.0)
         self.last_capped_phys = 0.0
-        lib = _ACCEL_LIB
+        lib = _ACCEL_LIB if _ACCEL_TRIED else _load_impale_accel()
         assert lib is not None
         self._lib = lib
         self._free_fn = lib.impale_tracker_free
@@ -1913,33 +1932,70 @@ def run_event_pass_cpp(
     bb_20q_bleed_more: float,
 ) -> dict | None:
     """Execute MAA `_run_event_pass` inside `_impale_stream_accel.cpp` with zero per-hit ctypes calls."""
-    lib = _ACCEL_LIB
+    lib = _ACCEL_LIB if _ACCEL_TRIED else _load_impale_accel()
     if lib is None:
         return None
     pm = _PHASE_MODE_MAP.get(phase_mode)
     if pm is None:
         return None
-    n_ev = stream.n_ev
+    n_ev = len(stream.ev_t)
+    n_cyc = len(stream.cyc_p_blood)
+    n_bc_wins = len(stream.bc_ws)
+    rel_cap = len(stream.rel_t)
+    if stream.n_ev != n_ev or stream.n_cyc != n_cyc or stream.n_bc_wins != n_bc_wins or stream.rel_cap != rel_cap:
+        raise ValueError("PackedEventStream counts do not match owned buffer lengths")
+    if any_impale_active and n_ev > 0:
+        if not use_imp_cache and imp_f is None:
+            raise ValueError("imp_f must be provided when any_impale_active and not use_imp_cache")
+        if not use_imp_s_cache and imp_s is None:
+            raise ValueError("imp_s must be provided when any_impale_active and not use_imp_s_cache")
     d_ev = ctypes.c_double * n_ev
 
     cpf_arr = cached_phys_f
-    if any_impale_active and (use_imp_cache or rec_imp_cache) and not isinstance(cpf_arr, ctypes.Array):
-        cpf_arr = d_ev(*cpf_arr) if use_imp_cache else d_ev()
+    if any_impale_active and (use_imp_cache or rec_imp_cache):
+        if isinstance(cpf_arr, ctypes.Array):
+            if len(cpf_arr) < n_ev:
+                raise ValueError(f"cached_phys_f length ({len(cpf_arr)}) < n_ev ({n_ev})")
+        elif use_imp_cache:
+            if cpf_arr is None or len(cpf_arr) != n_ev:
+                raise ValueError(f"cached_phys_f length must equal n_ev ({n_ev})")
+            cpf_arr = d_ev(*cpf_arr)
+        else:
+            cpf_arr = d_ev()
     clf_arr = cached_leech_f
     has_clf = bool(
         track_leech_pass and cached_leech_f is not None and (len(cached_leech_f) > 0 if not rec_imp_cache else True)
     )
     if any_impale_active and track_leech_pass and (rec_imp_cache or (use_imp_cache and has_clf)):
-        if not isinstance(clf_arr, ctypes.Array):
-            clf_arr = d_ev(*clf_arr) if (use_imp_cache and has_clf) else d_ev()
+        if isinstance(clf_arr, ctypes.Array):
+            if len(clf_arr) < n_ev:
+                raise ValueError(f"cached_leech_f length ({len(clf_arr)}) < n_ev ({n_ev})")
+        elif use_imp_cache and has_clf:
+            if len(clf_arr) != n_ev:
+                raise ValueError(f"cached_leech_f length ({len(clf_arr)}) must equal n_ev ({n_ev})")
+            clf_arr = d_ev(*clf_arr)
+        else:
+            clf_arr = d_ev()
     else:
         clf_arr = None
     cps_arr = cached_phys_s
-    if any_impale_active and (use_imp_s_cache or rec_imp_s_cache) and not isinstance(cps_arr, ctypes.Array):
-        cps_arr = d_ev(*cps_arr) if use_imp_s_cache else d_ev()
+    if any_impale_active and (use_imp_s_cache or rec_imp_s_cache):
+        if isinstance(cps_arr, ctypes.Array):
+            if len(cps_arr) < n_ev:
+                raise ValueError(f"cached_phys_s length ({len(cps_arr)}) < n_ev ({n_ev})")
+        elif use_imp_s_cache:
+            if cps_arr is None or len(cps_arr) != n_ev:
+                raise ValueError(f"cached_phys_s length must equal n_ev ({n_ev})")
+            cps_arr = d_ev(*cps_arr)
+        else:
+            cps_arr = d_ev()
 
     hits_hi, cf_hi = hits_hi_packed
     hits_lo, cf_lo = hits_lo_packed
+    if len(hits_hi) < 4 * _HK_COUNT * 3 or len(hits_lo) < 4 * _HK_COUNT * 3:
+        raise ValueError("Packed hit table shorter than expected _HIT_TBL_ARRAY size")
+    if len(cf_hi) < _HK_COUNT or len(cf_lo) < _HK_COUNT:
+        raise ValueError("Packed cf table shorter than expected _CF_TBL_ARRAY size")
     inp = _EventPassInput(
         n_ev=n_ev,
         n_cyc=stream.n_cyc,
@@ -2053,7 +2109,7 @@ def run_event_pass_cpp(
     if any_impale_active and not use_imp_cache and imp_f is not None:
         assert abs(out.imp_f_prob_sum - 1.0) < 1e-6
 
-    n_rel = out.n_releases if pm == 0 else 0
+    n_rel = min(max(0, int(out.n_releases)), rel_cap) if pm == 0 else 0
     releases = [(stream.rel_t[i], stream.rel_swing[i], stream.rel_dmg[i]) for i in range(n_rel)]
     track_ll = track_leech_pass and (cold_leech_enabled or has_mixed_dw_ll)
     track_ml = track_leech_pass and has_mixed_dw_ml
