@@ -211,7 +211,44 @@ def measure_stage_respec(
     nxt = {str(n) for n in next_nodes}
     pt = {str(k): str(v).lower() for k, v in (prev_travel or {}).items()}
     nt = {str(k): str(v).lower() for k, v in (next_travel or {}).items()}
-    kept = prev & nxt
+
+    ws_transfers_set: set[str] = set()
+    ws_swaps_set: set[str] = set()
+    has_prev_ws = prev_ws1_nodes is not None or prev_ws2_nodes is not None
+    has_next_ws = next_ws1_nodes is not None or next_ws2_nodes is not None
+    if has_prev_ws and has_next_ws:
+        p_ws1 = {str(n) for n in (prev_ws1_nodes or ())}
+        p_ws2 = {str(n) for n in (prev_ws2_nodes or ())}
+        n_ws1 = {str(n) for n in (next_ws1_nodes or ())}
+        n_ws2 = {str(n) for n in (next_ws2_nodes or ())}
+        prev_all = prev | p_ws1 | p_ws2
+        nxt_all = nxt | n_ws1 | n_ws2
+        p_shared = prev - p_ws1 - p_ws2
+        n_shared = nxt - n_ws1 - n_ws2
+        kept = prev_all & nxt_all
+
+        def _ws_bucket(nid: str, sh: set[str], w1: set[str], w2: set[str]) -> str:
+            if nid in w1:
+                return "ws1"
+            if nid in w2:
+                return "ws2"
+            if nid in sh:
+                return "shared"
+            return "none"
+
+        for nid in kept:
+            b0 = _ws_bucket(nid, p_shared, p_ws1, p_ws2)
+            b1 = _ws_bucket(nid, n_shared, n_ws1, n_ws2)
+            if b0 != b1:
+                if {b0, b1} == {"ws1", "ws2"}:
+                    ws_swaps_set.add(nid)
+                else:
+                    ws_transfers_set.add(nid)
+    else:
+        prev_all = prev
+        nxt_all = nxt
+        kept = prev & nxt
+
     if prev_travel is not None and next_travel is not None:
         missing_next = sorted(n for n in kept if n in pt and n not in nt)
         missing_prev = sorted(n for n in kept if n in nt and n not in pt)
@@ -227,40 +264,9 @@ def measure_stage_respec(
         n_asc = {str(n) for n in (next_asc_nodes or ())}
         asc_removed = frozenset(p_asc - n_asc)
 
-    ws_transfers_set: set[str] = set()
-    ws_swaps_set: set[str] = set()
-    has_prev_ws = prev_ws1_nodes is not None or prev_ws2_nodes is not None
-    has_next_ws = next_ws1_nodes is not None or next_ws2_nodes is not None
-    if has_prev_ws and has_next_ws:
-        p_ws1 = {str(n) for n in (prev_ws1_nodes or ())}
-        p_ws2 = {str(n) for n in (prev_ws2_nodes or ())}
-        n_ws1 = {str(n) for n in (next_ws1_nodes or ())}
-        n_ws2 = {str(n) for n in (next_ws2_nodes or ())}
-        p_shared = prev - p_ws2
-        n_shared = nxt - n_ws2
-
-        def _ws_bucket(nid: str, sh: set[str], w1: set[str], w2: set[str]) -> str:
-            if nid in w1:
-                return "ws1"
-            if nid in w2:
-                return "ws2"
-            if nid in sh:
-                return "shared"
-            return "none"
-
-        retained_all = (p_shared | p_ws1 | p_ws2) & (n_shared | n_ws1 | n_ws2)
-        for nid in retained_all:
-            b0 = _ws_bucket(nid, p_shared, p_ws1, p_ws2)
-            b1 = _ws_bucket(nid, n_shared, n_ws1, n_ws2)
-            if b0 != b1:
-                if {b0, b1} == {"ws1", "ws2"}:
-                    ws_swaps_set.add(nid)
-                else:
-                    ws_transfers_set.add(nid)
-
     return RespecReport(
-        removed_nodes=frozenset(prev - nxt),
-        added_nodes=frozenset(nxt - prev),
+        removed_nodes=frozenset(prev_all - nxt_all),
+        added_nodes=frozenset(nxt_all - prev_all),
         travel_flips=flips,
         asc_removed_nodes=asc_removed,
         ws_transfer_nodes=frozenset(ws_transfers_set),

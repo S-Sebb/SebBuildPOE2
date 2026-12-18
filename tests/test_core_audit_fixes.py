@@ -289,6 +289,21 @@ def test_respec_counts_asc_and_ws_without_double_counting():
     assert res_free.respec_reports["Act 6 → Early"].respec_points == 10
     assert res_free.errors == []
 
+    # Separately supplied WS1-only / WS2-only nodes count toward removals, additions, and travel flips
+    rep_ws_union = m.measure_stage_respec(
+        prev_nodes=[f"r{i}" for i in range(10)],
+        next_nodes=[],
+        prev_travel={"w1_keep": "str"},
+        next_travel={"w1_keep": "int"},
+        prev_ws1_nodes=["w1_drop", "w1_keep"],
+        next_ws1_nodes=["w1_keep", "w1_add"],
+    )
+    assert rep_ws_union.removed_count == 11  # 10 regular + 1 WS1-only
+    assert "w1_drop" in rep_ws_union.removed_nodes
+    assert rep_ws_union.added_nodes == frozenset({"w1_add"})
+    assert rep_ws_union.travel_flips == frozenset({"w1_keep"})
+    assert rep_ws_union.combined_changed_nodes_count == 12
+
 
 def test_special_variants_fidelio_and_sorrowshroud_native_explicits():
     fidelio = inv_items.make_fidelio()
