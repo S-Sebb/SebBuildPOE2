@@ -3860,6 +3860,7 @@ def eval_v7_build(
     ambush_trial_offset: int = 0,
     _ttk_22m_only: bool = False,
     _skip_uptimes: bool = False,
+    skip_diagnostics: bool = False,
 ) -> dict | None:
     """Evaluate an Invoker Dagger build under verified PoE2 1.0 mechanics with Bossing/Clearing split."""
     vc = V7_VARIANTS[variant_key]
@@ -5541,6 +5542,14 @@ def eval_v7_build(
         if blind_chance_override is not None
         else min(1.0, agg.get("blind_chance_on_hit", 0.0) / 100.0)
     )
+    if (
+        skip_diagnostics
+        and not _skip_uptimes
+        and agg["ev_hit_recently"] == 0.0
+        and blind_on_hit == 0.0
+        and not shroud_blinds
+    ):
+        _skip_uptimes = True
     _w_crit8 = agg["inc_dmg_crit_8s"]
     _w_ech_ch = agg["inc_ele_chilled_rec"]
     _w_ech_sh = agg["inc_ele_shocked_rec"]
@@ -5561,8 +5570,8 @@ def eval_v7_build(
         has_ice_bite2=bool(sp.get("ice_bite2", False)),
         has_harness=agg.get("harness_elements", 0.0) > 0.0,
         harness_inc_per_ailment=_harness_inc_per if _harness_inc_per > 0.0 else 20.0,
-        track_echoing=(not _skip_uptimes) or _need_echoing,
-        track_crit_8s=(not _skip_uptimes) or (_w_crit8 != 0.0),
+        track_echoing=((not _skip_uptimes) and (not skip_diagnostics)) or _need_echoing,
+        track_crit_8s=((not _skip_uptimes) and (not skip_diagnostics)) or (_w_crit8 != 0.0),
         ice_bite_source_skill="shadow_assault",
     )
     if use_unbound and not empty_start:
@@ -5878,8 +5887,13 @@ def eval_v7_build(
                             ss_chakra_time += w_dt
                             ss_chakra_norm_time += w_dt
                         if not _skip_uptimes:
-                            for uk, uv in ail.integrate_uptimes(t_now, t_after_w).items():
-                                up_acc[uk] += uv
+                            if skip_diagnostics:
+                                _ag, _bl = ail.integrate_combat_uptimes(t_now, t_after_w)
+                                up_acc["agile_rec"] += _ag
+                                up_acc["blind"] += _bl
+                            else:
+                                for uk, uv in ail.integrate_uptimes(t_now, t_after_w).items():
+                                    up_acc[uk] += uv
                     if _has_mana_leech and in_ss:
                         _finish_leech_step(t_after_w, in_ecl)
                     t_now = t_after_w
@@ -5905,8 +5919,13 @@ def eval_v7_build(
                         ss_chakra_time += e_dt
                         ss_chakra_ecl_time += e_dt
                     if not _skip_uptimes:
-                        for uk, uv in ail.integrate_uptimes(t_now, t_after_e).items():
-                            up_acc[uk] += uv
+                        if skip_diagnostics:
+                            _ag, _bl = ail.integrate_combat_uptimes(t_now, t_after_e)
+                            up_acc["agile_rec"] += _ag
+                            up_acc["blind"] += _bl
+                        else:
+                            for uk, uv in ail.integrate_uptimes(t_now, t_after_e).items():
+                                up_acc[uk] += uv
                 if _has_mana_leech and in_ss:
                     _finish_leech_step(t_after_e, True)
                 t_now = t_after_e
@@ -5954,8 +5973,13 @@ def eval_v7_build(
                         else:
                             ss_chakra_norm_time += w_dt
                     if not _skip_uptimes:
-                        for uk, uv in ail.integrate_uptimes(t_now, t_after_w).items():
-                            up_acc[uk] += uv
+                        if skip_diagnostics:
+                            _ag, _bl = ail.integrate_combat_uptimes(t_now, t_after_w)
+                            up_acc["agile_rec"] += _ag
+                            up_acc["blind"] += _bl
+                        else:
+                            for uk, uv in ail.integrate_uptimes(t_now, t_after_w).items():
+                                up_acc[uk] += uv
                 if _has_mana_leech and in_ss:
                     _finish_leech_step(t_after_w, in_ecl)
                 t_now = t_after_w
@@ -5997,8 +6021,13 @@ def eval_v7_build(
                         ss_chakra_time += sh_dt
                         ss_chakra_norm_time += sh_dt
                     if not _skip_uptimes:
-                        for uk, uv in ail.integrate_uptimes(t_now, t_after_sh).items():
-                            up_acc[uk] += uv
+                        if skip_diagnostics:
+                            _ag, _bl = ail.integrate_combat_uptimes(t_now, t_after_sh)
+                            up_acc["agile_rec"] += _ag
+                            up_acc["blind"] += _bl
+                        else:
+                            for uk, uv in ail.integrate_uptimes(t_now, t_after_sh).items():
+                                up_acc[uk] += uv
                 ail.on_shroud_cast(t_now, applies_blind=shroud_blinds, hits_target=shroud_in_hit_range)
                 shroud_ambush_pending = True
                 next_shroud_t = t_after_sh + shroud_cd
@@ -6069,8 +6098,13 @@ def eval_v7_build(
                 ss_aps_sum += cur_aps * dt_step
                 ss_aps_w += dt_step
                 if not _skip_uptimes:
-                    for uk, uv in ail.integrate_uptimes(t_now, t_next).items():
-                        up_acc[uk] += uv
+                    if skip_diagnostics:
+                        _ag, _bl = ail.integrate_combat_uptimes(t_now, t_next)
+                        up_acc["agile_rec"] += _ag
+                        up_acc["blind"] += _bl
+                    else:
+                        for uk, uv in ail.integrate_uptimes(t_now, t_next).items():
+                            up_acc[uk] += uv
             if _has_mana_leech and in_ss:
                 _finish_leech_step(t_next, in_ecl)
             t_now = t_next
@@ -6434,9 +6468,14 @@ def eval_v7_build(
             ss_aps_sum += cur_aps * dt_step
             ss_aps_w += dt_step
             if not _skip_uptimes:
-                u_step = ail.integrate_uptimes(t_now, t_next)
-                for uk, uv in u_step.items():
-                    up_acc[uk] += uv
+                if skip_diagnostics:
+                    _ag, _bl = ail.integrate_combat_uptimes(t_now, t_next)
+                    up_acc["agile_rec"] += _ag
+                    up_acc["blind"] += _bl
+                else:
+                    u_step = ail.integrate_uptimes(t_now, t_next)
+                    for uk, uv in u_step.items():
+                        up_acc[uk] += uv
         if _has_mana_leech and in_ss:
             _finish_leech_step(t_next, in_ecl)
         t_now = t_next
@@ -7990,7 +8029,7 @@ def eval_v7_build(
     pack_geometry_sensitivity: dict = {}
     shroud_reset_sensitivity: dict = {}
     momentum_entry_sensitivity: dict = {}
-    if detailed:
+    if detailed and not skip_diagnostics:
         for _elbl, _edist in (("close_0m", 0.0), ("spaced_2_6m", 2.6)):
             _me_std = (
                 cl_std
@@ -8308,7 +8347,7 @@ def eval_v7_build(
         )
     if eff_herald_mode == "ice" and non_rare_shatters >= 8:
         for hp, threshold in ((1, 1), (1, 2), (2, 2), (3, 3), (4, 4)):
-            if hp == 4 and not detailed:
+            if hp == 4 and (not detailed or skip_diagnostics):
                 break
             probes = (
                 (cl_std, cl_spread)
@@ -8432,7 +8471,7 @@ def eval_v7_build(
     # Optional empty-start TTK & Lav75 stress check
     empty_ttk_22m: float | None = None
     lav75_ok: bool | None = bool(sustain_ok_exact) if lavianga_roll_pct == 75.0 else None
-    if not empty_start and not _ttk_22m_only and lavianga_roll_pct == 75.0:
+    if not empty_start and not _ttk_22m_only and not skip_diagnostics and lavianga_roll_pct == 75.0:
         r_empty = eval_v7_build(
             node_ids,
             variant_key,

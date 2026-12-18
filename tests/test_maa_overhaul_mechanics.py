@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import json
 
@@ -49,6 +50,19 @@ def test_duelist_start_overrides_apply_to_combat_and_exported_attributes():
 @pytest.fixture(scope="module")
 def maa_saved() -> dict:
     return json.loads(P.MAA_RESULTS_JSON.read_text())
+
+
+@pytest.fixture(scope="module")
+def _maa_campaign_opt_cached(maa_saved: dict) -> dict:
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+
+    tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(OPT._MAA_ASC_FULL_12), roots=["50986"])
+    return CO.optimize_campaign_acts_1_to_6(maa_saved["early"], tg=tg)
+
+
+@pytest.fixture
+def maa_campaign_opt(_maa_campaign_opt_cached: dict) -> dict:
+    return copy.deepcopy(_maa_campaign_opt_cached)
 
 
 @pytest.fixture(scope="module")
@@ -434,14 +448,11 @@ def test_diverse_arch_candidates_and_variable_socket_discovery():
     assert "conviction_pinpoint_karui_bs" in asc_modes and "malice_pinpoint_karui_bs" in asc_modes
 
 
-def test_campaign_acts_1_to_6_individual_optimizer_invariants(maa_saved):
+def test_campaign_acts_1_to_6_individual_optimizer_invariants(maa_saved, maa_campaign_opt):
     """Verify individual Acts 1-6 optimization obeys exact budgets, 0 respec incl. travel flips, Act 1 0 sockets, and A6->E <= 10."""
     from sebbuild_poe2.core import mechanics as M
-    from sebbuild_poe2.maa_sword import campaign_opt as CO
-    from sebbuild_poe2.maa_sword import optimizer as opt
 
-    tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(opt._MAA_ASC_FULL_12), roots=["50986"])
-    camp = CO.optimize_campaign_acts_1_to_6(maa_saved["early"], tg=tg)
+    camp = maa_campaign_opt
     expected_budgets = {1: 19, 2: 36, 3: 56, 4: 70, 5: 80, 6: 89}
     prev_alloc: list[str] = []
     prev_travel: dict[str, str] = {}
@@ -525,10 +536,9 @@ def test_campaign_leech_expires_and_only_the_strongest_hit_recovers():
     assert CO._simulate_usage_timeline(**emergency)["failed_casts"] == 1
 
 
-def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_saved):
+def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_saved, maa_campaign_opt):
     """Verify hard rejection (no soft penalties) on Spirit overcap, failed Mana timeline, attr gaps, and cyclic self-equip."""
     from sebbuild_poe2.maa_sword import campaign_opt as CO
-    from sebbuild_poe2.maa_sword import optimizer as opt
 
     # 1. Every campaign gear set across all 6 acts x all weapons x all gear variants is level-legal (`req_lv <= char_lv`).
     for act_i in range(1, 7):
@@ -540,8 +550,7 @@ def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_
                 for it in items:
                     assert it.req_lv <= clv, f"Act {act_i} Lv{clv} illegal {it.slot} {it.base_name} req_lv={it.req_lv}"
 
-    tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(opt._MAA_ASC_FULL_12), roots=["50986"])
-    camp = CO.optimize_campaign_acts_1_to_6(maa_saved["early"], tg=tg)
+    camp = maa_campaign_opt
     act3 = camp["acts"]["act_3"]
 
     # 2. Hard reject on Spirit overcap (Act 3 3x30 + Vitality I 10 + Precision I 10 = 110 Spirit > 103 cap even with Solar Amulet + BaseSpirit).
@@ -632,16 +641,14 @@ def test_campaign_hard_rejections_spirit_attrs_self_equip_and_mana_timeline(maa_
     assert not ok_se and reason_se.startswith("self_equip_cycle:Helm1")
 
 
-def test_campaign_export_replay_all_6_acts_zero_flips_and_zh_tw(maa_saved):
+def test_campaign_export_replay_all_6_acts_zero_flips_and_zh_tw(maa_saved, maa_campaign_opt):
     """Verify full Acts 1-6 builder sync, exact exported PoB2 9-slot gear & GGPK flasks, 0 English leaks, and 0 flips."""
     import re
 
     from sebbuild_poe2.core import mechanics as M
     from sebbuild_poe2.maa_sword import campaign_opt as CO
-    from sebbuild_poe2.maa_sword import optimizer as opt
 
-    tg = E.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=list(opt._MAA_ASC_FULL_12), roots=["50986"])
-    camp = CO.optimize_campaign_acts_1_to_6(maa_saved["early"], tg=tg)
+    camp = maa_campaign_opt
     synced = B.sync_endgame_with_monotonic_travel(
         maa_saved["early"],
         maa_saved["mid"],

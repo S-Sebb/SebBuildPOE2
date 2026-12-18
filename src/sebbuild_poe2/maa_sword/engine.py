@@ -1975,6 +1975,7 @@ def simulate_v3_build_tier(
     rageforged_no_skip: bool = False,
     hourglass_post_expiry_cd: bool = False,
     include_stress_replay: bool = False,
+    impale_max_states: int = 160,
 ) -> dict:
     tier_norm = tier.lower()
     if bp.wc_supports is not None and "Hourglass" in bp.wc_supports and "Combo Finisher II" in bp.wc_supports:
@@ -6370,7 +6371,7 @@ def simulate_v3_build_tier(
                     max_emp_charges=max_emp_charges,
                     p_tireless_keep=p_tireless_keep,
                     max_stacks=20.0,
-                    max_states=160,
+                    max_states=impale_max_states,
                     impale_magnitude_pct=imp_mag_pct,
                 )
                 imp_dmg_f = 0.0
@@ -6384,7 +6385,7 @@ def simulate_v3_build_tier(
                     max_emp_charges=max_emp_charges,
                     p_tireless_keep=p_tireless_keep,
                     max_stacks=20.0,
-                    max_states=160,
+                    max_states=impale_max_states,
                     impale_magnitude_pct=imp_mag_pct,
                     _shared_pool=(imp_f if not use_imp_cache else None),
                 )

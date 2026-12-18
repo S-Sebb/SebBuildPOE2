@@ -85,6 +85,25 @@ def main(argv: list[str] | None = None) -> int:
     p_ver = sub.add_parser("version", help="Print project version and per-build manifest versions")
     p_ver.add_argument("--json", action="store_true", help="Output version metadata as JSON")
 
+    p_search = sub.add_parser("search", help="Run resumable, cached, broad-coverage independent challenger search")
+    p_search.add_argument("build", choices=["invoker", "maa"])
+    p_search.add_argument(
+        "--stage",
+        choices=["all", "campaign", "endgame", "early", "mid", "late", "chase"],
+        default="all",
+    )
+    p_search.add_argument("--resume", action="store_true", help="Resume from existing stage checkpoints")
+    p_search.add_argument("--calibrate", action="store_true", help="Calibrate pre-screen against full sim and exit")
+    p_search.add_argument("--workers", type=int, default=None, help="Max worker processes (capped at 22)")
+    p_search.add_argument("--starts", type=int, default=26, help="Number of diverse independent starts per stage")
+    p_search.add_argument("--reps", type=int, default=2400, help="Fresh unseeded trees generated per Invoker tier")
+    p_search.add_argument("--camp-reps", type=int, default=1200, help="Fresh nested campaign trees generated")
+    p_search.add_argument("--lns-rounds", type=int, default=14, help="Branch-exchange / LNS rounds per Invoker start")
+    p_search.add_argument("--round", type=int, default=1, help="Challenger round index")
+    p_search.add_argument("--seed", type=int, default=20261218, help="Base RNG seed")
+    p_search.add_argument("--cache", type=str, default=None, help="Path to shared SQLite eval cache")
+    p_search.add_argument("--out-dir", type=str, default=None, help="Directory for checkpoints and reports")
+
     args = parser.parse_args(argv)
 
     if args.command == "compare":
@@ -103,6 +122,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "version":
         _print_versions(as_json=args.json)
         return 0
+
+    if args.command == "search":
+        from sebbuild_poe2.search.runner import run_search_cli
+
+        return run_search_cli(args)
 
     if args.command == "build":
         orig_argv = list(sys.argv)

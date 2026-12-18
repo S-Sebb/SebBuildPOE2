@@ -493,6 +493,7 @@ def test_zero_socket_jewel_opt_and_individual_campaign_stages():
             "...and Protect me from Harm",
         ],
         karui_lesson="kaom",
+        _skip_multi_path=True,
     )
     prev_set: set[str] = set()
     for s_i in range(1, 7):
