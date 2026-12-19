@@ -111,6 +111,9 @@ _ASCENDANCY_INNATE_SKILLS = frozenset(
         "Void Illusion",
         "Hollow Focus",
         "Hollow Resonance",
+        "Batwing Brume",
+        "Lightning Bolt",
+        "Blessing of Lunaris",
     }
 )
 _SPIRIT_RESERVATION_SKILLS = frozenset(
@@ -128,8 +131,15 @@ _SPIRIT_RESERVATION_SKILLS = frozenset(
         "Jagged Edge",
         "Blink",
         "Blasphemy",
+        "Cast on Elemental Ailment",
+        "Cast on Critical",
+        "Reaper's Invocation",
     }
 )
+_AUGMENT_PRICE_ALIASES: dict[str, str] = {
+    "Legacy of Trampletoe": "Aldur's Legacy",
+    "Legacy of Foxshade": "Aldur's Legacy",
+}
 
 
 @functools.lru_cache(maxsize=1)
@@ -330,19 +340,37 @@ def audit_stage_whole_build_budget(
                 _add_unk(
                     "gear_unique", it.slot, f"{it.slot}: {it.name}", "unique missing from committed market snapshot"
                 )
+            if it.name == "Temporalis":
+                uncertainty_notes.append(
+                    "Temporalis market price (699.4 Div) is a pooled-roll quote across (-2 to -1)s flat Skill CD; "
+                    "sim uses conservative median -1.50s roll."
+                )
         else:
-            _add_unk(
-                "gear_rare",
-                it.slot,
-                f"{it.slot}: Rare {it.base_name} (ilvl {it.ilvl})",
-                "rare equipment not priced in exchange/unique snapshots",
-            )
+            if it.base_name in ("Portent Amulet", "Lament Amulet", "Absent Amulet"):
+                _add_unk(
+                    "gear_rare",
+                    it.slot,
+                    f"{it.slot}: Rare {it.base_name} (ilvl {it.ilvl})",
+                    f"unpriced Chase spirit-grant base ({it.base_name}); strictly Chase-only with reduced affix cap",
+                )
+                uncertainty_notes.append(
+                    f"{it.base_name} is an unpriced Chase-only spirit-grant amulet base (no_reservation_grant=True, affix cap enforced)."
+                )
+            else:
+                _add_unk(
+                    "gear_rare",
+                    it.slot,
+                    f"{it.slot}: Rare {it.base_name} (ilvl {it.ilvl})",
+                    "rare equipment not priced in exchange/unique snapshots",
+                )
 
         for aug in it.augments:
             anm = _clean_augment_name(aug)
-            hit = prices.get(anm)
+            lookup_nm = _AUGMENT_PRICE_ALIASES.get(anm, anm)
+            hit = prices.get(lookup_nm)
             if hit is not None:
-                _add_ver("augment", f"{it.slot}: {anm}", hit[0], hit[1])
+                label = f"{it.slot}: {anm} ({lookup_nm})" if lookup_nm != anm else f"{it.slot}: {anm}"
+                _add_ver("augment", label, hit[0], hit[1])
             else:
                 _add_unk("augment", f"Augment:{it.slot}", f"{it.slot}: {anm}", "augment missing from exchange snapshot")
 
@@ -393,32 +421,46 @@ def audit_stage_whole_build_budget(
         )
 
     # 5. Exported Skills, Supports, Sockets & Quality (exact exported gem levels/qualities/links)
+    # Identify skills granted directly by Chase Portent / Lament / Absent Amulet (0 uncut gem cost).
+    item_granted_skills: set[str] = set()
+    for it in items:
+        if it.base_name == "Portent Amulet":
+            item_granted_skills.add("Blink")
+        elif it.base_name == "Lament Amulet":
+            item_granted_skills.update({"Herald of Ice", "Herald of Ash", "Herald of Thunder", "Herald of Blood"})
+        elif it.base_name == "Absent Amulet":
+            item_granted_skills.update({"Cast on Elemental Ailment", "Cast on Critical"})
+
+    _all_gm_meta = gm.load_all_gem_meta()
     gcp_total = 0
     reg_sup_count = 0
+
+    def _price_uncut_gem(gem_name: str, gem_lv: int, gem_qual: int, *, is_spirit_gem: bool, host_ctx: str = "") -> None:
+        nonlocal gcp_total
+        clamped_lv = max(1, min(gem_lv, 20))
+        uk = f"Uncut {'Spirit' if is_spirit_gem else 'Skill'} Gem (Level {clamped_lv})"
+        ctx_suf = f" in {host_ctx}" if host_ctx else ""
+        hit = prices.get(uk)
+        if hit is not None:
+            _add_ver("gem_host", f"{gem_name} (Lv{gem_lv}/{gem_qual}Q{ctx_suf} -> {uk})", hit[0], hit[1])
+        else:
+            _add_unk(
+                "gem_host", "LowLevelGem", f"{gem_name} (Lv{gem_lv}{ctx_suf})", "uncut gem level missing from snapshot"
+            )
+        if gem_lv >= 21:
+            uncertainty_notes.append(
+                f"{gem_name} is Vaal-corrupted Lv{gem_lv} (priced at Lv20 Uncut base; corruption premium unpriced)."
+            )
+        if gem_qual > 0:
+            gcp_total += (gem_qual + 4) // 5  # PoE2 1.0: +5% quality per Gemcutter's Prism
+
     for sk_name, sups, _ in sbar:
         lv = int(skill_levels.get(sk_name, 1))
         qual = int(skill_qualities.get(sk_name, 0))
-        is_asc = sk_name in _ASCENDANCY_INNATE_SKILLS
+        is_innate = sk_name in _ASCENDANCY_INNATE_SKILLS or sk_name in item_granted_skills
         is_spirit = sk_name in _SPIRIT_RESERVATION_SKILLS
-        if not is_asc:
-            if lv >= 18:
-                uk = f"Uncut {'Spirit' if is_spirit else 'Skill'} Gem (Level {min(lv, 20)})"
-                hit = prices.get(uk)
-                if hit is not None:
-                    _add_ver("gem_host", f"{sk_name} (Lv{lv}/{qual}Q -> {uk})", hit[0], hit[1])
-                else:
-                    _add_unk("gem_host", "LowLevelGem", f"{sk_name} (Lv{lv})", "uncut gem level missing from snapshot")
-                if lv >= 21:
-                    uncertainty_notes.append(
-                        f"{sk_name} is Vaal-corrupted Lv{lv} (priced at Lv20 Uncut base; corruption premium unpriced)."
-                    )
-            else:
-                _add_unk(
-                    "gem_host",
-                    "LowLevelGem",
-                    f"{sk_name} (Lv{lv})",
-                    "Lv<=17 campaign/early uncut gem not tracked in Lv18-20 exchange overview",
-                )
+        if not is_innate:
+            _price_uncut_gem(sk_name, lv, qual, is_spirit_gem=is_spirit)
 
             n_s = len(sups)
             if n_s >= 5:
@@ -431,31 +473,29 @@ def audit_stage_whole_build_budget(
                 jh = prices["Lesser Jeweller's Orb"]
                 _add_ver("gem_sockets", f"Lesser Jeweller's Orb ({sk_name}, 3 supports)", jh[0], jh[1])
 
-            if qual > 0:
-                gcp_total += (qual + 4) // 5  # PoE2 1.0: +5% quality per Gemcutter's Prism
-
         for sn in sups:
             if sk_name == "Blasphemy" and sn in gm.BLASPHEMY_SOCKETABLE_CURSES:
                 # Socketed active curse gem inside Blasphemy: price as Uncut Skill Gem (not Support Gem) + its GCPs.
-                c_lv = int(skill_levels.get(sn, 1))
-                c_qual = int(skill_qualities.get(sn, 0))
-                if c_lv >= 18:
-                    c_uk = f"Uncut Skill Gem (Level {min(c_lv, 20)})"
-                    c_hit = prices.get(c_uk)
-                    if c_hit is not None:
-                        _add_ver("gem_host", f"{sn} (Lv{c_lv}/{c_qual}Q in Blasphemy -> {c_uk})", c_hit[0], c_hit[1])
-                    else:
-                        _add_unk("gem_host", "LowLevelGem", f"{sn} (Lv{c_lv})", "uncut gem level missing from snapshot")
-                else:
-                    _add_unk(
-                        "gem_host",
-                        "LowLevelGem",
-                        f"{sn} (Lv{c_lv} in Blasphemy)",
-                        "Lv<=17 campaign/early uncut gem not tracked in Lv18-20 exchange overview",
-                    )
-                if c_qual > 0:
-                    gcp_total += (c_qual + 4) // 5
+                _price_uncut_gem(
+                    sn,
+                    int(skill_levels.get(sn, 1)),
+                    int(skill_qualities.get(sn, 0)),
+                    is_spirit_gem=False,
+                    host_ctx="Blasphemy",
+                )
                 continue
+            if sk_name in gm.TRIGGER_SPELL_META_HOSTS:
+                sn_meta = _all_gm_meta.get(sn)
+                if sn_meta is not None and gm.is_triggerable_spell_gem(sn_meta):
+                    # Socketed triggerable Spell inside CoEA/CoC/Reaper's Invocation: price as Uncut Skill Gem + GCPs!
+                    _price_uncut_gem(
+                        sn,
+                        int(skill_levels.get(sn, 1)),
+                        int(skill_qualities.get(sn, 0)),
+                        is_spirit_gem=False,
+                        host_ctx=sk_name,
+                    )
+                    continue
             if sn in lineage_prices:
                 lh = lineage_prices[sn]
                 _add_ver("gem_lineage_support", f"{sn} (on {sk_name})", lh[0], lh[1])

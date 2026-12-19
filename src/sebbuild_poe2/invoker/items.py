@@ -16,19 +16,69 @@ from sebbuild_poe2.core.item_model import BaseItemDef, LiteralItem
 from sebbuild_poe2.invoker import items_base as dit
 
 __all__ = [
+    "CHASE_SPIRIT_GRANT_AMULET_MODES",
     "DEFAULT_FISTS_OF_STONE_PRESET",
     "FISTS_OF_STONE_PRESETS",
+    "VALID_AMULET_MODES",
+    "VALID_BELT_MODES",
+    "VALID_BODY_MODES",
+    "VALID_BOOTS_MODES",
     "BaseItemDef",
     "LiteralItem",
     "apply_invoker_special_variant_to_loadout",
     "build_special_variant_audit_pair",
     "build_v7_dagger_loadout",
+    "make_belmunds_bane",
+    "make_chase_spirit_grant_amulet",
+    "make_choir_of_the_storm",
     "make_cowards_legacy",
+    "make_everlasting_gaze",
     "make_fidelio",
     "make_fists_of_stone",
+    "make_headhunter",
+    "make_nightwalker",
+    "make_original_sin",
+    "make_queen_of_the_forest",
+    "make_rare_garb_spirit",
+    "make_rare_legacy_trampletoe_boots",
+    "make_reckoner_jacket",
+    "make_seven_league_step",
     "make_sorrowshroud",
+    "make_temporalis",
+    "make_trampletoe",
     "resolve_effective_fists_preset",
 ]
+
+VALID_BODY_MODES: tuple[str, ...] = (
+    "rare_garb",
+    "sorrowshroud",
+    "rare_garb_spirit",
+    "reckoner_jacket",
+    "queen_of_the_forest",
+    "temporalis",
+)
+VALID_BOOTS_MODES: tuple[str, ...] = (
+    "rare",
+    "nightwalker",
+    "trampletoe",
+    "seven_league_step",
+    "rare_legacy_trampletoe",
+)
+VALID_BELT_MODES: tuple[str, ...] = ("default", "cowards_legacy", "headhunter")
+CHASE_SPIRIT_GRANT_AMULET_MODES: tuple[str, ...] = (
+    "portent_blink",
+    "lament_herald",
+    "absent_coea",
+    "absent_coc",
+)
+VALID_AMULET_MODES: tuple[str, ...] = (
+    "hinekora",
+    "solar",
+    "amber",
+    "choir_of_the_storm",
+    "everlasting_gaze",
+    *CHASE_SPIRIT_GRANT_AMULET_MODES,
+)
 
 
 def make_sorrowshroud(tier: str = "late", *, slot: str = "BodyArmour1") -> LiteralItem:
@@ -453,6 +503,893 @@ def _apply_glove_rune_of_renown(item: LiteralItem, *, tier: str, is_ci: bool, en
     return item
 
 
+def make_nightwalker(tier: str = "late", *, slot: str = "Boots1") -> LiteralItem:
+    """PoE2 1.0 ``Nightwalker`` (``data/poe2db_1.0/Nightwalker.txt``, Frayed Shoes, Req Lv 5, 7 Dex, 7 Int).
+
+    Priority-1 stats: ``10% increased Movement Speed``, ``+23 to Evasion Rating``, ``+22 to maximum Energy Shield``,
+    ``+2 to Shade Limit``, ``10% increased Movement Speed while in Stealth``.
+    """
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    aug = ["Farrul's Rune of the Chase"] if t != "early" else ["Greater Body Rune"]
+    ms_bonus = 5.0 if t != "early" else 0.0
+    life_bonus = 0.0 if t != "early" else 35.0
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Nightwalker",
+        base_name="Frayed Shoes",
+        ilvl=5,
+        quality=20,
+        augments=aug,
+        unique_lines=[
+            "10% increased Movement Speed",
+            "+23 to Evasion Rating",
+            "+22 to maximum Energy Shield",
+            "+2 to Shade Limit",
+            "10% increased Movement Speed while in Stealth",
+        ],
+        computed_local={"evasion": 45.6, "energy_shield": 38.4},
+        computed_global={
+            "inc_ms": 10.0 + ms_bonus,
+            "stealth_ms_bonus": 10.0,
+            "shade_limit": 2.0,
+            "nightwalker": 1.0,
+            **({"flat_life": life_bonus} if life_bonus > 0.0 else {}),
+        },
+        req_lv=5,
+        req_dex=7,
+        req_int=7,
+        notes="Priority-1 Nightwalker (Frayed Shoes): +2 Shade Limit (6 -> 8 Shades) + 10% MS (+10% in Stealth).",
+    )
+
+
+def make_trampletoe(tier: str = "late", *, slot: str = "Boots1") -> LiteralItem:
+    """PoE2 1.0 ``Trampletoe`` (``data/poe2db_1.0/Trampletoe.txt``, Trimmed Greaves, Req Lv 27, 86 Str w/ +50% req).
+
+    Priority-1 stats: ``20% increased Movement Speed``, ``(50-100)% increased Armour``,
+    ``50% increased Attribute Requirements``, ``Deal 30% of Overkill damage to enemies within 2 metres of the enemy killed``.
+    """
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    ar_inc = {"early": 70, "mid": 75, "late": 80, "chase": 88}[t]  # [50..100]
+    errs = rp.validate_unique_rolls("Trampletoe", [rp.UniqueRoll("armour_pct", float(ar_inc), 50.0, 100.0)], t)
+    if errs:
+        raise ValueError("; ".join(errs))
+    ar_local = round(201.0 + (268.0 - 201.0) * ((ar_inc - 50.0) / 50.0), 1)
+    aug = ["Farrul's Rune of the Chase"] if t != "early" else []
+    ms_bonus = 5.0 if t != "early" else 0.0
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Trampletoe",
+        base_name="Trimmed Greaves",
+        ilvl=27,
+        quality=20,
+        augments=aug,
+        unique_lines=[
+            "20% increased Movement Speed",
+            f"{ar_inc}% increased Armour",
+            "50% increased Attribute Requirements",
+            "Deal 30% of Overkill damage to enemies within 2 metres of the enemy killed",
+        ],
+        computed_local={"armour": ar_local},
+        computed_global={
+            "inc_ms": 20.0 + ms_bonus,
+            "trampletoe_overkill_frac": 0.30,
+            "trampletoe": 1.0,
+        },
+        req_lv=27,
+        req_str=57,  # Trampletoe.txt already prints final post-+50% req: 57 Str (38 base * 1.50)
+        notes="Priority-1 Trampletoe (Trimmed Greaves): 30% Overkill within 2.0m + 20% MS (57 Str post-+50% req).",
+    )
+
+
+def make_seven_league_step(*, slot: str = "Boots1") -> LiteralItem:
+    """PoE2 1.0 ``Seven-League Step`` (Featherweight Boots, Socketless, Req Lv 1, 40% increased Movement Speed)."""
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Seven-League Step",
+        base_name="Featherweight Boots",
+        ilvl=1,
+        quality=20,
+        augments=[],
+        unique_lines=["40% increased Movement Speed"],
+        computed_local={},
+        computed_global={"inc_ms": 40.0, "seven_league_step": 1.0},
+        req_lv=1,
+        notes="Priority-1 Seven-League Step (Featherweight Boots, 0 sockets, Req Lv 1): 40% MS.",
+    )
+
+
+def make_rare_legacy_trampletoe_boots(base_boots: LiteralItem) -> LiteralItem:
+    """Socket ``Legacy of Trampletoe`` (``Aldur's Legacy``, 10% Overkill within 2m) into rare EV/ES boots (Chase)."""
+    glob = dict(base_boots.computed_global)
+    for old_aug in base_boots.augments:
+        if "Farrul's Rune of the Chase" in old_aug:
+            glob["inc_ms"] = max(0.0, glob.get("inc_ms", 0.0) - 5.0)
+        elif "Perfect Body Rune" in old_aug:
+            glob["flat_life"] = max(0.0, glob.get("flat_life", 0.0) - 40.0)
+    glob["trampletoe_overkill_frac"] = 0.10
+    glob["legacy_of_trampletoe"] = 1.0
+    return dataclasses.replace(
+        base_boots,
+        augments=["Legacy of Trampletoe"],
+        computed_global=glob,
+        notes=(
+            f"{base_boots.notes} [Legacy of Trampletoe: 10% Overkill within 2.0m via Aldur's Legacy]".strip()
+            if base_boots.notes
+            else "[Legacy of Trampletoe: 10% Overkill within 2.0m via Aldur's Legacy]"
+        ),
+    )
+
+
+def make_rare_garb_spirit(tier: str = "late", *, slot: str = "BodyArmour1", is_ci: bool = False) -> LiteralItem:
+    """Rare EV/ES Body Armour with Priority-1 Body Armour Spirit prefix (``ModItem.lua`` IncreasedSpirit5-8).
+
+    Strictly incompatible with ``Lead me through Grace`` (which strips equipment Spirit).
+    """
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    spirit_val = {"early": 44.0, "mid": 54.0, "late": 59.0, "chase": 60.0}[t]
+    spirit_mod = (
+        ("Marchioness'", (spirit_val,))
+        if t == "early"
+        else (("Princess'", (spirit_val,)) if t == "mid" else ("Queen's", (spirit_val,)))
+    )
+    b_base = "Sleek Jacket" if t == "early" else "Ascetic Garb"
+    if t == "early":
+        specs = [
+            spirit_mod,
+            ("Unreal", (85.0,)),
+            ("Phantom's", (25.0, 9.0, 29.0)),
+            ("of the Volcano", (35.0,)),
+            ("of the Polar Bear", (35.0,)),
+            ("of Exile", (22.0,)),
+        ]
+        augs = ["Greater Iron Rune (EV/ES)", "Greater Iron Rune (EV/ES)"]
+    elif t == "mid":
+        specs = [
+            spirit_mod,
+            ("Illusory", (95.0,)),
+            ("Phantom's", (28.0, 10.0, 31.0)),
+            ("of Tzteosh", (43.0,)),
+            ("of the Ice", (40.0,)),
+            ("of Exile", (22.0,)),
+        ]
+        augs = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
+    elif t == "late":
+        specs = [
+            spirit_mod,
+            ("Illusory", (98.0,)),
+            ("Rogue's", (35.0, 12.0, 36.0)),
+            ("of Magma", (40.0,)),
+            ("of the Ice", (40.0,)),
+            ("of Exile", (23.0,)),
+        ]
+        augs = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
+    else:
+        specs = [
+            spirit_mod,
+            ("Incorporeal", (107.0,)),
+            ("Rogue's", (38.0, 12.0, 38.0)),
+            ("of Magma", (40.0,)),
+            ("of the Ice", (40.0,)),
+            ("of Exile", (23.0,)),
+        ]
+        augs = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
+    _ = is_ci
+    item = dit.build_rare_dagger_item(
+        slot,
+        "Spiritweave Garb",
+        b_base,
+        "Body_Armours_dex_int",
+        specs,
+        augs,
+        tier=t,
+    )
+    return dataclasses.replace(
+        item,
+        notes=f"Priority-1 Body Armour Spirit prefix (+{int(spirit_val)} Spirit, ModItem.lua IncreasedSpirit8).",
+    )
+
+
+def make_reckoner_jacket(tier: str = "late", *, slot: str = "BodyArmour1", is_ci: bool = False) -> LiteralItem:
+    """PoE2 1.0 Rare ``Reckoner Jacket`` (EV 234, ES 72, Req Lv 61, 62 Dex, 62 Int, ``Gain 1 Tailwind when you enter Stealth``)."""
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    _ = is_ci
+    if t in ("early", "mid"):
+        specs = [
+            ("Apparition's", (130.0, 40.0)),
+            ("Illusory", (95.0,)),
+            ("Phantom's", (28.0, 10.0, 31.0)),
+            ("of Tzteosh", (43.0,)),
+            ("of the Ice", (40.0,)),
+            ("of Exile", (22.0,)),
+        ]
+    elif t == "late":
+        specs = [
+            ("Banshee's", (150.0, 45.0)),
+            ("Illusory", (98.0,)),
+            ("Rogue's", (35.0, 12.0, 36.0)),
+            ("of Magma", (40.0,)),
+            ("of the Ice", (40.0,)),
+            ("of Exile", (23.0,)),
+        ]
+    else:
+        specs = [
+            ("Banshee's", (156.0, 47.0)),
+            ("Incorporeal", (107.0,)),
+            ("Rogue's", (38.0, 12.0, 38.0)),
+            ("of Magma", (40.0,)),
+            ("of the Ice", (40.0,)),
+            ("of Exile", (23.0,)),
+        ]
+    augs = (
+        ["Greater Iron Rune (EV/ES)", "Greater Iron Rune (EV/ES)"]
+        if t == "early"
+        else ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
+    )
+    item = dit.build_rare_dagger_item(
+        slot,
+        "Gale Reckoner",
+        "Reckoner Jacket",
+        "Body_Armours_dex_int",
+        specs,
+        augs,
+        tier=t,
+    )
+    glob = dict(item.computed_global)
+    glob["reckoner_tailwind_on_stealth"] = 1.0
+    return dataclasses.replace(
+        item,
+        computed_global=glob,
+        implicit_lines_override=("Gain 1 Tailwind when you enter Stealth",),
+        notes="Priority-1 Reckoner Jacket (Reckoner_Jacket.txt): EV 234 / ES 72, Gain 1 Tailwind when entering Stealth.",
+    )
+
+
+def make_queen_of_the_forest(tier: str = "late", *, slot: str = "BodyArmour1") -> LiteralItem:
+    """PoE2 1.0 ``Queen of the Forest`` (``data/poe2db_1.0/Queen_of_the_Forest.txt``, Smuggler Coat, Req Lv 51, 82 Dex)."""
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    ev_inc = {"early": 265, "mid": 270, "late": 275, "chase": 285}[t]  # [250..300]
+    f_res = {"early": -13, "mid": -13, "late": -12, "chase": -11}[t]  # [-15..-10]
+    c_res = {"early": 26, "mid": 27, "late": 28, "chase": 29}[t]  # [25..30]
+    l_res = {"early": 12, "mid": 12, "late": 13, "chase": 14}[t]  # [10..15]
+    errs = rp.validate_unique_rolls(
+        "Queen of the Forest",
+        [
+            rp.UniqueRoll("evasion_pct", float(ev_inc), 250.0, 300.0),
+            rp.UniqueRoll("fire_res", float(f_res), -15.0, -10.0),
+            rp.UniqueRoll("cold_res", float(c_res), 25.0, 30.0),
+            rp.UniqueRoll("light_res", float(l_res), 10.0, 15.0),
+        ],
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    base_ev = 1507.0 + (1723.0 - 1507.0) * ((ev_inc - 250.0) / 50.0)
+    aug = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
+    ev_local = round(base_ev * (100.0 + ev_inc + 40.0) / (100.0 + ev_inc), 1)
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Queen of the Forest",
+        base_name="Smuggler Coat",
+        ilvl=51,
+        quality=20,
+        augments=aug,
+        unique_lines=[
+            f"{ev_inc}% increased Evasion Rating",
+            f"{f_res}% to Fire Resistance",
+            f"+{c_res}% to Cold Resistance",
+            f"+{l_res}% to Lightning Resistance",
+            "Increases Movement Speed by 25%, plus 1% per 600 Evasion Rating, up to a maximum of 75%",
+            "Other Modifiers to Movement Speed except for Sprinting do not apply",
+        ],
+        computed_local={"evasion": ev_local},
+        computed_global={
+            "fire_res": float(f_res),
+            "cold_res": float(c_res),
+            "light_res": float(l_res),
+            "queen_of_the_forest": 1.0,
+        },
+        req_lv=51,
+        req_dex=82,
+        notes="Priority-1 Queen of the Forest: +25% + 1%/600 EV MS up to +75% (overrides non-Sprint MS).",
+    )
+
+
+def make_temporalis(tier: str = "chase", *, slot: str = "BodyArmour1") -> LiteralItem:
+    """PoE2 1.0 ``Temporalis`` (``data/poe2db_1.0/Temporalis.txt``, Silk Robe, Req Lv 64, 37 Int).
+
+    Uses conservative median ``-1.50s`` flat Skill CD (pooled-roll caveat flagged in ``budget.py``).
+    """
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    flat_es = 125.0 if t != "chase" else 135.0  # [100..150]
+    all_res = 15.0 if t != "chase" else 17.0  # [10..20]
+    recoup = 17.0 if t != "chase" else 20.0  # [5..30]
+    flat_cd = -1.50  # Conservative median of [-2.0..-1.0]s; pooled-roll caveat noted in budget.py!
+    es_local = round((63.0 + flat_es) * 1.20 * 1.40, 1)
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Temporalis",
+        base_name="Silk Robe",
+        ilvl=64,
+        quality=20,
+        augments=["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"],
+        unique_lines=[
+            f"+{int(flat_es)} to maximum Energy Shield",
+            f"+{int(all_res)}% to all Elemental Resistances",
+            f"{int(recoup)}% of Damage taken Recouped as Life",
+            f"{int(recoup)}% of Damage taken Recouped as Mana",
+            f"Skills have {flat_cd:.2f} seconds to Cooldown",
+        ],
+        computed_local={"energy_shield": es_local},
+        computed_global={
+            "fire_res": all_res,
+            "cold_res": all_res,
+            "light_res": all_res,
+            "life_recoup_pct": recoup,
+            "mana_recoup_pct": recoup,
+            "flat_skill_cd_s": flat_cd,
+            "temporalis": 1.0,
+        },
+        req_lv=64,
+        req_int=37,
+        notes="Priority-1 Temporalis (Silk Robe, pooled-roll caveat): -1.50s median flat Skill CD (min 100ms).",
+    )
+
+
+def make_choir_of_the_storm(
+    tier: str = "late", *, slot: str = "Amulet1", anoint_name: str = "Celestial Concoction"
+) -> LiteralItem:
+    """PoE2 1.0 ``Choir of the Storm`` (``data/poe2db_1.0/Choir_of_the_Storm.txt``, Jade Amulet, Req Lv 55)."""
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    dex = {"early": 12, "mid": 13, "late": 13, "chase": 14}[t]  # [10..15]
+    l_res = {"early": 70, "mid": 75, "late": 80, "chase": 88}[t]  # [50..100]
+    errs = rp.validate_unique_rolls(
+        "Choir of the Storm",
+        [
+            rp.UniqueRoll("dex", float(dex), 10.0, 15.0),
+            rp.UniqueRoll("light_res", float(l_res), 50.0, 100.0),
+        ],
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Choir of the Storm",
+        base_name="Jade Amulet",
+        ilvl=78 if t in ("late", "chase") else 55,
+        quality=0,
+        anoint_name=anoint_name,
+        unique_lines=[
+            "Grants Skill: Level 13 Lightning Bolt",
+            f"+{l_res}% to Lightning Resistance",
+            "Critical Hits Ignore Enemy Monster Lightning Resistance",
+            "Trigger Lightning Bolt Skill on Critical Hit",
+        ],
+        computed_local={},
+        computed_global={
+            "dex": float(dex),
+            "light_res": float(l_res),
+            "crit_ignores_light_res": 1.0,
+            "choir_of_the_storm": 1.0,
+        },
+        req_lv=55,
+        implicit_lines_override=(f"+{dex} to Dexterity",),
+        implicit_effects_override={"dex": float(dex)},
+        notes="Priority-1 Choir of the Storm (Jade Amulet): 0-Sp/0-Mana auto Lv13 Lightning Bolt (12-221, avg 116.5, 0.5s CD) on Crit + Crits Ignore Lightning Res.",
+    )
+
+
+def make_everlasting_gaze(
+    tier: str = "late", *, slot: str = "Amulet1", anoint_name: str = "Celestial Concoction"
+) -> LiteralItem:
+    """PoE2 1.0 ``The Everlasting Gaze`` (1.0 rework, Azure Amulet, Req Lv 1, Blessing of Lunaris + Zealot's Oath)."""
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    imp_mreg = {"early": 25, "mid": 25, "late": 26, "chase": 28}[t]  # [20..30]
+    mana = {"early": 50, "mid": 52, "late": 54, "chase": 56}[t]  # [40..60]
+    life_reg = {"early": 5, "mid": 5, "late": 5, "chase": 6}[t]  # [4..6]
+    exp_mreg = {"early": 50, "mid": 52, "late": 54, "chase": 56}[t]  # [40..60]
+    mana_es = {"early": 5, "mid": 5, "late": 5, "chase": 6}[t]  # [4..6]
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="The Everlasting Gaze",
+        base_name="Azure Amulet",
+        ilvl=78 if t in ("late", "chase") else 50,
+        quality=0,
+        anoint_name=anoint_name,
+        unique_lines=[
+            "Grants Skill: Level 1 Blessing of Lunaris",
+            f"+{mana} to maximum Mana",
+            f"{life_reg} Life Regeneration per second",
+            f"{exp_mreg}% increased Mana Regeneration Rate",
+            f"Gain {mana_es}% of maximum Mana as Extra maximum Energy Shield",
+            "Zealot's Oath",
+        ],
+        computed_local={},
+        computed_global={
+            "flat_mana": float(mana),
+            "mana_regen_pct": float(imp_mreg + exp_mreg),
+            "life_regen_flat": float(life_reg),
+            "mana_as_extra_es_pct": float(mana_es),
+            "zealots_oath": 1.0,
+            "everlasting_gaze": 1.0,
+        },
+        req_lv=1,
+        implicit_lines_override=(f"{imp_mreg}% increased Mana Regeneration Rate",),
+        implicit_effects_override={"mana_regen_pct": float(imp_mreg)},
+        notes="Priority-1 The Everlasting Gaze (1.0 rework): Blessing of Lunaris Moonbeams on Cold Spell Hits + Zealot's Oath.",
+    )
+
+
+def make_chase_spirit_grant_amulet(
+    grant_mode: str,
+    *,
+    anoint_name: str = "Celestial Concoction",
+    slot: str = "Amulet1",
+    herald_mode: str = "ice",
+) -> LiteralItem:
+    """Chase-only PoE2 1.0 ``Portent`` / ``Lament`` / ``Absent Amulet`` granting 0-Spirit skills with strict affix caps.
+
+    Priority-1 affix caps (GGPK ``Bases/amulet.lua:122-160``):
+    - ``Portent Amulet`` (``portent_blink``): Grants Skill Level 20 Blink (0 Spirit, 0% Q), ``-1 Suffix`` -> max 3P / 2S.
+    - ``Lament Amulet`` (``lament_herald``): Grants Skill Level 20 Herald of Ice/Ash/Thunder/Blood (0 Spirit, 0% Q), ``-1 Prefix`` -> max 2P / 3S.
+    - ``Absent Amulet`` (``absent_coea`` / ``absent_coc``): Grants Skill Level 20 CoEA/CoC (0 Spirit, 0% Q), ``-1 Prefix, -1 Suffix`` -> max 2P / 2S.
+    """
+    gm_key = grant_mode.strip().lower()
+    if gm_key == "portent_blink":
+        base_name = "Portent Amulet"
+        name = "Portent Blink Pendant"
+        req_lv = 42
+        max_p, max_s = 3, 2
+        grant_line = "Grants Skill: Level 18 Blink"
+        affix_cap_lines = ("-1 Suffix Modifier allowed",)
+        specs = [
+            ("Virile", (138.0,)),
+            ("Scintillating", (78.0,)),
+            ("Indomitable", (44.0,)),
+            ("of Battle", ()),
+            ("of Ruin", (34.0,)),
+        ]
+        grant_flag = "grant_portent_blink"
+    elif gm_key == "lament_herald":
+        base_name = "Lament Amulet"
+        hm_key = (herald_mode or "ice").strip().lower()
+        her_skill = {
+            "ice": "Herald of Ice",
+            "ash": "Herald of Ash",
+            "thunder": "Herald of Thunder",
+            "blood": "Herald of Blood",
+        }.get(hm_key, "Herald of Ice")
+        name = f"Lament {her_skill} Pendant"
+        req_lv = 42
+        max_p, max_s = 2, 3
+        grant_line = f"Grants Skill: Level 18 {her_skill}"
+        affix_cap_lines = ("-1 Prefix Modifier allowed",)
+        specs = [
+            ("Scintillating", (78.0,)),
+            ("Indomitable", (44.0,)),
+            ("of Battle", ()),
+            ("of Ruin", (34.0,)),
+            ("of Ferocity", (34.0,)),
+        ]
+        grant_flag = "grant_lament_herald"
+    elif gm_key in ("absent_coea", "absent_coc"):
+        base_name = "Absent Amulet"
+        sk_lbl = "Cast on Elemental Ailment" if gm_key == "absent_coea" else "Cast on Critical"
+        name = f"Absent {sk_lbl} Pendant"
+        req_lv = 50
+        max_p, max_s = 2, 2
+        grant_line = f"Grants Skill: Level 14 {sk_lbl}"
+        affix_cap_lines = ("-1 Prefix Modifier allowed", "-1 Suffix Modifier allowed")
+        specs = [
+            ("Scintillating", (78.0,)),
+            ("Indomitable", (44.0,)),
+            ("of Battle", ()),
+            ("of Ruin", (34.0,)),
+        ]
+        grant_flag = f"grant_{gm_key}"
+    else:
+        raise ValueError(f"Unknown chase spirit-grant amulet mode {grant_mode!r}")
+
+    built = dit.build_rare_dagger_item(
+        slot,
+        name,
+        "Amber Amulet",
+        "Amulets",
+        specs,
+        [],
+        quality=0,
+        anoint_name=anoint_name,
+        tier="chase",
+    )
+    n_pref = sum(1 for a in built.affixes if a.gen == "P")
+    n_suff = sum(1 for a in built.affixes if a.gen == "S")
+    if n_pref > max_p or n_suff > max_s:
+        raise AssertionError(f"{base_name} affix cap violated: got {n_pref}P/{n_suff}S (max {max_p}P/{max_s}S)")
+    glob = dict(built.computed_global)
+    glob["str"] = max(0.0, glob.get("str", 0.0) - 13.0)
+    glob[grant_flag] = 1.0
+    glob["chase_spirit_grant_amulet"] = 1.0
+    return dataclasses.replace(
+        built,
+        base_name=base_name,
+        req_lv=req_lv,
+        computed_global=glob,
+        implicit_lines_override=(grant_line, *affix_cap_lines),
+        implicit_effects_override={},
+        notes=f"Priority-1 Chase-only {base_name} ({grant_line}, {', '.join(affix_cap_lines)}; unpriced chase base).",
+    )
+
+
+def make_original_sin(tier: str = "late", *, slot: str = "Ring2") -> LiteralItem:
+    """PoE2 1.0 ``Original Sin`` (1.0 rework, Amethyst Ring, Req Lv 20, 100% Ele->Chaos + Enemy Chaos Res is 0)."""
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    imp_ch = {"early": 10, "mid": 10, "late": 11, "chase": 12}[t]  # [7..13]
+    exp_ch = {"early": 20, "mid": 20, "late": 21, "chase": 22}[t]  # [17..23]
+    errs = rp.validate_unique_rolls(
+        "Original Sin",
+        [
+            rp.UniqueRoll("implicit_chaos_res", float(imp_ch), 7.0, 13.0),
+            rp.UniqueRoll("explicit_chaos_res", float(exp_ch), 17.0, 23.0),
+        ],
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Original Sin",
+        base_name="Amethyst Ring",
+        ilvl=20,
+        quality=0,
+        unique_lines=[
+            "100% of Elemental Damage Converted to Chaos Damage",
+            f"+{exp_ch}% to Chaos Resistance",
+            "Chaos Resistance of Enemies in your Presence is 0",
+        ],
+        computed_local={},
+        computed_global={
+            "chaos_res": float(imp_ch + exp_ch),
+            "ele_to_chaos_conv_pct": 100.0,
+            "enemy_chaos_res_zero": 1.0,
+            "original_sin": 1.0,
+        },
+        req_lv=20,
+        implicit_lines_override=(f"+{imp_ch}% to Chaos Resistance",),
+        implicit_effects_override={"chaos_res": float(imp_ch)},
+        notes="Priority-1 Original Sin (1.0 rework): 100% Ele->Chaos + Enemy Chaos Res in Presence is 0.",
+    )
+
+
+def make_headhunter(tier: str = "chase", *, slot: str = "Belt1") -> LiteralItem:
+    """PoE2 1.0 ``Headhunter`` (``data/poe2db_1.0/Headhunter.txt``, 1.0 rework, Heavy Belt, Req Lv 50).
+
+    Priority-1 1.0 rework: ``+(40-60)`` Life, ``+(10-20)`` Str, ``+(10-20)`` Dex, ``(20-30)%`` Stun Threshold,
+    2 Charm slots. Zero Boss Arena stolen mods!
+    """
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    life = 55.0 if t == "chase" else 50.0  # [40..60]
+    str_v = 18.0 if t == "chase" else 15.0  # [10..20]
+    dex_v = 18.0 if t == "chase" else 15.0  # [10..20]
+    stun = 25.0  # [20..30]
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Headhunter",
+        base_name="Heavy Belt",
+        ilvl=50,
+        quality=0,
+        unique_lines=[
+            f"+{int(life)} to maximum Life",
+            f"+{int(str_v)} to Strength",
+            f"+{int(dex_v)} to Dexterity",
+            "When you kill a Rare monster, you gain its Modifiers for 60 seconds",
+        ],
+        computed_local={},
+        computed_global={
+            "flat_life": life,
+            "str": str_v,
+            "dex": dex_v,
+            "stun_thresh_pct": stun,
+            "headhunter": 1.0,
+        },
+        req_lv=50,
+        implicit_lines_override=(
+            "Has 2 Charm Slots",
+            f"{int(stun)}% increased Stun Threshold",
+        ),
+        implicit_effects_override={"stun_thresh_pct": stun},
+        notes="Priority-1 Headhunter (1.0 rework, Heavy Belt): visible rare-mod mapping spectacle, ZERO Boss Arena mods.",
+    )
+
+
+def make_belmunds_bane(*, slot: str = "Weapon2") -> LiteralItem:
+    """PoE2 1.0 ``Belmund's Bane`` (``data/poe2db_1.0/Belmunds_Bane.txt``, Winged Dagger, Req Lv 61, 69 Dex, 49 Int).
+
+    Equipped on Weapon Set II (strictly Dagger-only on both WS1 & WS2) to grant 0-Spirit Level 18 ``Batwing Brume``
+    (12.0m teleport + Bat Swarm).
+    """
+    p_min = round(23.0 * 3.60 * 1.20, 1)
+    p_max = round(69.0 * 3.60 * 1.20, 1)
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Belmund's Bane",
+        base_name="Winged Dagger",
+        ilvl=61,
+        quality=20,
+        augments=[],
+        unique_lines=[
+            "Grants Skill: Level 18 Batwing Brume",
+            "260% increased Physical Damage",
+            "+6.51% to Critical Hit Chance",
+            "Hits with this Weapon Impale 5 times",
+            "Extracting Impales causes you to recover 1% of Extracted damage as Life over 4 seconds",
+            "Targets you have Extracted Impale from cannot ever recover Life",
+        ],
+        computed_local={"phys_min": p_min, "phys_max": p_max, "aps": 1.4, "crit_chance": 21.51},
+        computed_global={"belmunds_bane": 1.0, "grants_batwing_brume": 1.0},
+        req_lv=61,
+        req_dex=69,
+        req_int=49,
+        implicit_lines_override=("Projectile Attacks Chain an additional time",),
+        implicit_effects_override={},
+        notes="Priority-1 Belmund's Bane (WS2 Winged Dagger): 0-Spirit 12.0m Batwing Brume teleport + Bat Swarm.",
+    )
+
+
+def _apply_helm_quipolatl_flow(helm: LiteralItem) -> LiteralItem:
+    """Replace Helm1's rune socket with ``Quipolatl's Soul Core of Flow`` (+8% CDR, +8% Skill Effect Duration)."""
+    glob = dict(helm.computed_global)
+    loc = dict(helm.computed_local)
+    if any("Iron Rune" in a for a in helm.augments) and loc.get("energy_shield", 0.0) > 0.0:
+        loc["energy_shield"] = round(loc["energy_shield"] / 1.10, 1)
+    glob["cdr_inc"] = glob.get("cdr_inc", 0.0) + 8.0
+    glob["skill_dur_inc"] = glob.get("skill_dur_inc", 0.0) + 8.0
+    glob["quipolatl_flow"] = 1.0
+    return dataclasses.replace(
+        helm,
+        augments=["Quipolatl's Soul Core of Flow"],
+        computed_local=loc,
+        computed_global=glob,
+    )
+
+
+def _rebalance_rare_resists_for_uniques(items: list[LiteralItem], *, tier: str, is_ci: bool) -> list[LiteralItem]:
+    """Legally rebalance Ele/Chaos res suffixes on remaining Rare slots when unique boots/body/belt/amulet drop res.
+
+    Strictly obeys ``core.roll_policy`` (uses T2 40% Ele / 23% Chaos suffixes) and preserves chase-amulet affix caps.
+    """
+    agg = dit.aggregate_dagger_loadout(items, lead_me_through_grace=False)
+    g = agg["global"]
+    ele_target = 120.0
+    chaos_target = 0.0 if is_ci else (70.0 if tier == "early" else 75.0)
+    deficits = {
+        "fire_res": max(0.0, ele_target - float(g.get("fire_res", 0.0))),
+        "cold_res": max(0.0, ele_target - float(g.get("cold_res", 0.0))),
+        "light_res": max(0.0, ele_target - float(g.get("light_res", 0.0))),
+        "chaos_res": max(0.0, chaos_target - float(g.get("chaos_res", 0.0))),
+    }
+    if all(v <= 1e-6 for v in deficits.values()):
+        return items
+
+    res_meta = {
+        "fire_res": ("of Magma", "FireResistance", 40.0, "+40% to Fire Resistance"),
+        "cold_res": ("of the Ice", "ColdResistance", 40.0, "+40% to Cold Resistance"),
+        "light_res": ("of the Lightning", "LightningResistance", 40.0, "+40% to Lightning Resistance"),
+        "chaos_res": ("of Exile", "ChaosResistance", 23.0, "+23% to Chaos Resistance"),
+    }
+    out = list(items)
+
+    def _is_multi_ele_deficit() -> bool:
+        return sum(1 for rk in ("fire_res", "cold_res", "light_res") if deficits[rk] > 1e-6) >= 2
+
+    def _swap_affix_to_all_res(idx: int, ai: int, af_name: str, af_val: float, af_line: str) -> None:
+        it_cur = out[idx]
+        affs = list(it_cur.affixes)
+        old_af = affs[ai]
+        glob = dict(it_cur.computed_global)
+        rm_loc: dict[str, float] = {}
+        rm_glob: dict[str, float] = {}
+        im.parse_mod_line(old_af.text, False, False, rm_loc, rm_glob)
+        for k_rm, v_rm in rm_glob.items():
+            glob[k_rm] = glob.get(k_rm, 0.0) - v_rm
+            if k_rm in g:
+                g[k_rm] = float(g.get(k_rm, 0.0)) - v_rm
+        try:
+            new_af = im.make_affix(old_af.table, af_name, (af_val,))
+        except (KeyError, ValueError):
+            new_af = im.ValidatedAffix(
+                table=old_af.table,
+                mod_name=af_name,
+                gen="S",
+                level=72,
+                families=("AllResistances",),
+                values=(af_val,),
+                text=af_line,
+                affix_tier=2,
+            )
+        affs[ai] = new_af
+        for rk in ("fire_res", "cold_res", "light_res"):
+            glob[rk] = glob.get(rk, 0.0) + af_val
+            g[rk] = float(g.get(rk, 0.0)) + af_val
+            deficits[rk] = max(0.0, deficits[rk] - af_val)
+        out[idx] = dataclasses.replace(it_cur, affixes=affs, computed_global=glob)
+
+    # Pass 1: When >=2 elemental resistances are short, use T2 All Elemental Resistances on Rings (`of Variegation`
+    # +14% All Ele = +42% total!) and Rare Amulet (`of the Rainbow` +16% All Ele = +48% total!) first so we preserve
+    # Intelligence/Strength/Dexterity suffixes for tree & gem requirements!
+    nirvana_slots = [
+        it.slot for it in out if it.rarity == "Rare" and any("mana regeneration" in a.text.lower() for a in it.affixes)
+    ]
+    can_drop_one_nirvana = len(nirvana_slots) >= 2
+    for slot_name, ar_name, ar_val, ar_line in (
+        ("Amulet1", "of the Rainbow", 16.0, "+16% to all Elemental Resistances"),
+        ("Ring1", "of Variegation", 14.0, "+14% to all Elemental Resistances"),
+        ("Ring2", "of Variegation", 14.0, "+14% to all Elemental Resistances"),
+    ):
+        if not _is_multi_ele_deficit():
+            break
+        idx = next((i for i, it in enumerate(out) if it.slot == slot_name), None)
+        if idx is None:
+            continue
+        it = out[idx]
+        if it.rarity != "Rare" or it.base_name in ("Portent Amulet", "Lament Amulet", "Absent Amulet"):
+            continue
+        if any("all elemental resistances" in a.text.lower() for a in it.affixes):
+            continue
+        pick_ai: int | None = None
+        for prio in ("crit_or_dex", "mana_dup", "str_or_int"):
+            for ai, af in enumerate(it.affixes):
+                if af.gen != "S":
+                    continue
+                ll = af.text.lower()
+                if "melee" in ll or "attack speed" in ll or "all skills" in ll or "leech" in ll:
+                    continue
+                if prio == "mana_dup" and can_drop_one_nirvana and "mana regeneration" in ll:
+                    pick_ai = ai
+                    can_drop_one_nirvana = False
+                    break
+                if prio == "crit_or_dex" and ("dexterity" in ll or "critical" in ll):
+                    pick_ai = ai
+                    break
+                if prio == "str_or_int" and ("strength" in ll or "intelligence" in ll):
+                    pick_ai = ai
+                    break
+            if pick_ai is not None:
+                break
+        if pick_ai is not None:
+            _swap_affix_to_all_res(idx, pick_ai, ar_name, ar_val, ar_line)
+
+    if all(v <= 1e-6 for v in deficits.values()):
+        return out
+
+    # Pass 2: Patch any remaining single-element or Chaos deficit using surplus resists or non-core suffixes.
+    candidate_slots = ("Ring2", "Ring1", "Belt1", "Boots1", "Helm1", "BodyArmour1", "Gloves1")
+    for slot_name in candidate_slots:
+        if all(v <= 1e-6 for v in deficits.values()):
+            break
+        idx = next((i for i, it in enumerate(out) if it.slot == slot_name), None)
+        if idx is None:
+            continue
+        it = out[idx]
+        if it.rarity != "Rare" or it.base_name in ("Portent Amulet", "Lament Amulet", "Absent Amulet"):
+            continue
+        affs = list(it.affixes)
+        glob = dict(it.computed_global)
+        changed = False
+        for ai, af in enumerate(affs):
+            if af.gen != "S":
+                continue
+            if all(v <= 1e-6 for v in deficits.values()):
+                break
+            line_l = af.text.lower()
+            if any(
+                k in line_l
+                for k in (
+                    "melee",
+                    "attack speed",
+                    "all skills",
+                    "all elemental resistances",
+                    "critical",
+                    "leech",
+                    "life",
+                    "spirit",
+                )
+            ):
+                continue
+            if "mana regeneration" in line_l:
+                if not can_drop_one_nirvana:
+                    continue
+                can_drop_one_nirvana = False
+            cur_res_k: str | None = None
+            cur_res_v = 0.0
+            for rk, lbl in (
+                ("fire_res", "fire resistance"),
+                ("cold_res", "cold resistance"),
+                ("light_res", "lightning resistance"),
+                ("chaos_res", "chaos resistance"),
+            ):
+                if lbl in line_l and "maximum" not in line_l:
+                    cur_res_k = rk
+                    cur_res_v = float(af.values[0]) if af.values else 40.0
+                    break
+            if cur_res_k is not None:
+                surplus = float(g.get(cur_res_k, 0.0)) - (chaos_target if cur_res_k == "chaos_res" else ele_target)
+                if surplus < cur_res_v - 1e-6:
+                    continue
+            existing_res_lines = {s.text.lower() for s in affs if s.gen == "S"}
+            pick_k = None
+            for rk in sorted(deficits, key=lambda k: deficits[k], reverse=True):
+                if deficits[rk] <= 1e-6:
+                    continue
+                lbl = rk.replace("_res", " resistance").replace("light ", "lightning ")
+                if any(lbl in ln and "maximum" not in ln for ln in existing_res_lines):
+                    continue
+                pick_k = rk
+                break
+            if pick_k is None:
+                continue
+            af_name, af_fam, af_val, af_line = res_meta[pick_k]
+            if cur_res_k is not None:
+                glob[cur_res_k] = glob.get(cur_res_k, 0.0) - cur_res_v
+                g[cur_res_k] = float(g.get(cur_res_k, 0.0)) - cur_res_v
+            else:
+                rm_loc: dict[str, float] = {}
+                rm_glob: dict[str, float] = {}
+                im.parse_mod_line(af.text, False, False, rm_loc, rm_glob)
+                for k_rm, v_rm in rm_glob.items():
+                    glob[k_rm] = glob.get(k_rm, 0.0) - v_rm
+            try:
+                new_af = im.make_affix(af.table, af_name, (af_val,))
+            except (KeyError, ValueError):
+                new_af = im.ValidatedAffix(
+                    table=af.table,
+                    mod_name=af_name,
+                    gen="S",
+                    level=72,
+                    families=(af_fam,),
+                    values=(af_val,),
+                    text=af_line,
+                    affix_tier=2,
+                )
+            affs[ai] = new_af
+            glob[pick_k] = glob.get(pick_k, 0.0) + af_val
+            g[pick_k] = float(g.get(pick_k, 0.0)) + af_val
+            deficits[pick_k] = max(0.0, deficits[pick_k] - af_val)
+            changed = True
+        if changed:
+            out[idx] = dataclasses.replace(it, affixes=affs, computed_global=glob)
+    return out
+
+
 def _apply_monk_loadout_overrides(
     items: list[LiteralItem],
     *,
@@ -462,16 +1399,89 @@ def _apply_monk_loadout_overrides(
     fists_preset: str | None = None,
     use_rune_of_renown: bool | None = None,
     runic_meridians: bool = False,
+    body_mode: str = "rare_garb",
+    boots_mode: str = "rare",
+    belt_mode: str = "default",
+    amulet_mode: str | None = None,
+    ring_original_sin: bool = False,
+    use_belmunds_bane: bool = False,
+    rune_profile: str = "default",
+    anoint_name: str = "Celestial Concoction",
+    herald_mode: str = "ice",
 ) -> list[LiteralItem]:
-    """Apply optional Monk open-ascendancy & unique overrides cleanly (no-op when all defaults are off)."""
-    if not (belt_cowards_legacy or fists_preset or use_rune_of_renown is not None or runic_meridians):
+    """Apply optional Monk open-ascendancy & flashy/speed overrides cleanly (no-op when all defaults are off)."""
+    eff_body = (body_mode or "rare_garb").strip().lower()
+    eff_boots = (boots_mode or "rare").strip().lower()
+    eff_belt = "cowards_legacy" if belt_cowards_legacy else (belt_mode or "default").strip().lower()
+    eff_am = (amulet_mode or "").strip().lower()
+    has_custom_am = eff_am in ("choir_of_the_storm", "everlasting_gaze", *CHASE_SPIRIT_GRANT_AMULET_MODES)
+    has_custom_body = eff_body in ("rare_garb_spirit", "reckoner_jacket", "queen_of_the_forest", "temporalis")
+    if not (
+        belt_cowards_legacy
+        or fists_preset
+        or use_rune_of_renown is not None
+        or runic_meridians
+        or has_custom_body
+        or eff_boots != "rare"
+        or eff_belt != "default"
+        or has_custom_am
+        or ring_original_sin
+        or use_belmunds_bane
+        or rune_profile == "flow"
+    ):
         return items
     t = tier.strip().lower()
+    needs_res_rebalance = False
     out: list[LiteralItem] = []
     for it in items:
         cur = it
-        if cur.slot == "Belt1" and belt_cowards_legacy:
-            cur = make_cowards_legacy(t, slot="Belt1")
+        if cur.slot == "BodyArmour1":
+            if eff_body == "rare_garb_spirit":
+                cur = make_rare_garb_spirit(t, slot="BodyArmour1", is_ci=is_ci)
+            elif eff_body == "reckoner_jacket":
+                cur = make_reckoner_jacket(t, slot="BodyArmour1", is_ci=is_ci)
+            elif eff_body == "queen_of_the_forest":
+                cur = make_queen_of_the_forest(t, slot="BodyArmour1")
+                needs_res_rebalance = True
+            elif eff_body == "temporalis":
+                cur = make_temporalis(t, slot="BodyArmour1")
+                needs_res_rebalance = True
+        elif cur.slot == "Boots1":
+            if eff_boots == "nightwalker":
+                cur = make_nightwalker(t, slot="Boots1")
+                needs_res_rebalance = True
+            elif eff_boots == "trampletoe":
+                cur = make_trampletoe(t, slot="Boots1")
+                needs_res_rebalance = True
+            elif eff_boots == "seven_league_step":
+                cur = make_seven_league_step(slot="Boots1")
+                needs_res_rebalance = True
+            elif eff_boots == "rare_legacy_trampletoe":
+                cur = make_rare_legacy_trampletoe_boots(cur)
+        elif cur.slot == "Belt1":
+            if eff_belt == "cowards_legacy":
+                cur = make_cowards_legacy(t, slot="Belt1")
+            elif eff_belt == "headhunter":
+                cur = make_headhunter(t, slot="Belt1")
+                needs_res_rebalance = True
+        elif cur.slot == "Amulet1":
+            if eff_am == "choir_of_the_storm":
+                cur = make_choir_of_the_storm(t, slot="Amulet1", anoint_name=anoint_name)
+                needs_res_rebalance = True
+            elif eff_am == "everlasting_gaze":
+                cur = make_everlasting_gaze(t, slot="Amulet1", anoint_name=anoint_name)
+                needs_res_rebalance = True
+            elif eff_am in CHASE_SPIRIT_GRANT_AMULET_MODES:
+                if t != "chase":
+                    raise ValueError(f"{eff_am!r} is strictly Chase-only (got tier={t!r})")
+                cur = make_chase_spirit_grant_amulet(
+                    eff_am, anoint_name=anoint_name, slot="Amulet1", herald_mode=herald_mode
+                )
+        elif cur.slot == "Ring2" and ring_original_sin:
+            cur = make_original_sin(t, slot="Ring2")
+            needs_res_rebalance = True
+        elif cur.slot == "Helm1" and rune_profile == "flow" and cur.rarity == "Rare":
+            cur = _apply_helm_quipolatl_flow(cur)
         elif cur.slot == "Gloves1" and fists_preset:
             cur = make_fists_of_stone(
                 t,
@@ -483,6 +1493,13 @@ def _apply_monk_loadout_overrides(
         elif cur.slot == "Gloves1" and use_rune_of_renown is not None:
             cur = _apply_glove_rune_of_renown(cur, tier=t, is_ci=is_ci, enable=bool(use_rune_of_renown))
         out.append(cur)
+
+    if use_belmunds_bane:
+        out = [x for x in out if x.slot != "Weapon2"]
+        out.append(make_belmunds_bane(slot="Weapon2"))
+
+    if needs_res_rebalance:
+        out = _rebalance_rare_resists_for_uniques(out, tier=t, is_ci=is_ci)
 
     if runic_meridians:
         # Runic Meridians (39552): +5 Rune-only tattooed sockets: 1 Helm, 2 Body, 1 Gloves, 1 Boots.
@@ -500,9 +1517,12 @@ def _apply_monk_loadout_overrides(
                 gl_r = (iron if is_ci else body_r) if (has_ren or use_rune_of_renown is False) else "Rune of Renown"
                 final.append(_add_tattoo_rune(it, gl_r, count=1))
             elif it.slot == "Boots1":
-                has_chase = any("Farrul's Rune of the Chase" in a for a in it.augments)
-                b_r = (iron if is_ci else body_r) if has_chase else boot_r
-                final.append(_add_tattoo_rune(it, b_r, count=1))
+                if eff_boots == "seven_league_step":
+                    final.append(it)
+                else:
+                    has_chase = any("Farrul's Rune of the Chase" in a for a in it.augments)
+                    b_r = (iron if is_ci else body_r) if has_chase else boot_r
+                    final.append(_add_tattoo_rune(it, b_r, count=1))
             else:
                 final.append(it)
         return final
@@ -811,7 +1831,11 @@ def build_v7_dagger_loadout(
     oh_weapon_base: str | None = None,
     is_ci: bool = False,
     ring_polcirkeln: bool = False,
+    ring_original_sin: bool = False,
     amulet_mode: str | None = None,
+    boots_mode: str = "rare",
+    belt_mode: str = "default",
+    use_belmunds_bane: bool = False,
     rune_profile: str = "default",
     mageblood_preset: str = "crit_res",
     use_weapon_set_2: bool | None = None,
@@ -821,15 +1845,33 @@ def build_v7_dagger_loadout(
     fists_preset: str | None = None,
     use_rune_of_renown: bool | None = None,
     runic_meridians: bool = False,
+    herald_mode: str = "ice",
 ) -> list[LiteralItem]:
-    """Build a PoE2 1.0 Invoker Dagger loadout across Early/Mid/Late/Chase with Sorrowshroud/Fidelio support."""
+    """Build a PoE2 1.0 Invoker Dagger loadout across Early/Mid/Late/Chase with full flashy/speed unique support."""
     t = tier.strip().lower()
     if t not in rp.TIERS:
         raise ValueError(f"Unknown tier {tier!r}")
-    if body_mode not in ("rare_garb", "sorrowshroud"):
+    eff_body = (body_mode or "rare_garb").strip().lower()
+    if eff_body not in VALID_BODY_MODES:
         raise ValueError(f"Unknown body_mode {body_mode!r}")
     if helm_mode not in ("rare_tiara", "fidelio"):
         raise ValueError(f"Unknown helm_mode {helm_mode!r}")
+    eff_boots = (boots_mode or "rare").strip().lower()
+    if eff_boots not in VALID_BOOTS_MODES:
+        raise ValueError(f"Unknown boots_mode {boots_mode!r}")
+    eff_belt = (belt_mode or "default").strip().lower()
+    if eff_belt not in VALID_BELT_MODES:
+        raise ValueError(f"Unknown belt_mode {belt_mode!r}")
+    if ring_polcirkeln and ring_original_sin:
+        raise ValueError("Cannot equip both Polcirkeln and Original Sin on Ring2 simultaneously")
+    if amulet_mode is not None and amulet_mode.strip().lower() not in VALID_AMULET_MODES:
+        raise ValueError(f"Unknown amulet_mode {amulet_mode!r}")
+    dit_am_mode = (
+        amulet_mode
+        if (amulet_mode is None or amulet_mode.strip().lower() in ("hinekora", "solar", "amber"))
+        else "amber"
+    )
+    eff_ws2 = False if use_belmunds_bane else use_weapon_set_2
 
     if t == "early":
         early_items = dit.build_dagger_loadout(
@@ -844,10 +1886,10 @@ def build_v7_dagger_loadout(
             oh_weapon_base=oh_weapon_base,
             is_ci=is_ci,
             gear_suffix_profile=gear_suffix_profile,
-            amulet_mode=amulet_mode,
+            amulet_mode=dit_am_mode,
             rune_profile=rune_profile,
             mageblood_preset=mageblood_preset,
-            use_weapon_set_2=use_weapon_set_2,
+            use_weapon_set_2=eff_ws2,
         )
         if ring_polcirkeln:
             early_items = [make_polcirkeln("early", slot="Ring2") if it.slot == "Ring2" else it for it in early_items]
@@ -859,6 +1901,15 @@ def build_v7_dagger_loadout(
             fists_preset=fists_preset,
             use_rune_of_renown=use_rune_of_renown,
             runic_meridians=runic_meridians,
+            body_mode=eff_body,
+            boots_mode=eff_boots,
+            belt_mode=eff_belt,
+            amulet_mode=amulet_mode,
+            ring_original_sin=ring_original_sin,
+            use_belmunds_bane=use_belmunds_bane,
+            rune_profile=rune_profile,
+            anoint_name=anoint_name,
+            herald_mode=herald_mode,
         )
         if special_variant:
             return apply_invoker_special_variant_to_loadout(
@@ -883,12 +1934,12 @@ def build_v7_dagger_loadout(
         oh_weapon_base=oh_weapon_base,
         is_ci=is_ci,
         gear_suffix_profile=gear_suffix_profile,
-        amulet_mode=amulet_mode,
+        amulet_mode=dit_am_mode,
         rune_profile=rune_profile,
         mageblood_preset=mageblood_preset,
-        use_weapon_set_2=use_weapon_set_2,
+        use_weapon_set_2=eff_ws2,
     )
-    if body_mode == "rare_garb" and helm_mode == "rare_tiara":
+    if eff_body != "sorrowshroud" and helm_mode == "rare_tiara":
         if ring_polcirkeln:
             items = [make_polcirkeln(t, slot="Ring2") if it.slot == "Ring2" else it for it in items]
         items = _apply_monk_loadout_overrides(
@@ -899,6 +1950,15 @@ def build_v7_dagger_loadout(
             fists_preset=fists_preset,
             use_rune_of_renown=use_rune_of_renown,
             runic_meridians=runic_meridians,
+            body_mode=eff_body,
+            boots_mode=eff_boots,
+            belt_mode=eff_belt,
+            amulet_mode=amulet_mode,
+            ring_original_sin=ring_original_sin,
+            use_belmunds_bane=use_belmunds_bane,
+            rune_profile=rune_profile,
+            anoint_name=anoint_name,
+            herald_mode=herald_mode,
         )
         if special_variant:
             return apply_invoker_special_variant_to_loadout(
@@ -1232,6 +2292,14 @@ def build_v7_dagger_loadout(
         fists_preset=fists_preset,
         use_rune_of_renown=use_rune_of_renown,
         runic_meridians=runic_meridians,
+        body_mode=eff_body,
+        boots_mode=eff_boots,
+        belt_mode=eff_belt,
+        amulet_mode=amulet_mode,
+        ring_original_sin=ring_original_sin,
+        use_belmunds_bane=use_belmunds_bane,
+        rune_profile=rune_profile,
+        anoint_name=anoint_name,
     )
     if special_variant:
         return apply_invoker_special_variant_to_loadout(

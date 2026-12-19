@@ -2766,6 +2766,36 @@ struct CampHitSlot {
     double target_ar;
 };
 
+static inline void dash_capsule_end_cpp(
+    double x0, double y0, double tx, double ty, double ext_m, double max_len_m, double& bx, double& by
+) {
+    double dx = tx - x0;
+    double dy = ty - y0;
+    double d = std::hypot(dx, dy);
+    if (d > 1e-9) {
+        double dash_len = std::min(max_len_m, d + ext_m);
+        double inv_d = dash_len / d;
+        bx = x0 + dx * inv_d;
+        by = y0 + dy * inv_d;
+    } else {
+        bx = x0;
+        by = y0 + std::min(max_len_m, ext_m);
+    }
+}
+
+static inline double point_to_segment_dist_cpp(
+    double px, double py, double ax, double ay, double bx, double by
+) {
+    double vx = bx - ax;
+    double vy = by - ay;
+    double len2 = vx * vx + vy * vy;
+    if (len2 <= 1e-12) return std::hypot(px - ax, py - ay);
+    double t = ((px - ax) * vx + (py - ay) * vy) / len2;
+    if (t < 0.0) t = 0.0;
+    else if (t > 1.0) t = 1.0;
+    return std::hypot(px - (ax + t * vx), py - (ay + t * vy));
+}
+
 struct CampEnemy {
     int32_t rarity;  // 0=white, 1=magic, 2=rare
     double max_hp;
@@ -2780,12 +2810,14 @@ struct CampEnemy {
     double freeze_buildup;
     bool frozen;
     bool chilled;
-    int32_t killed_by;  // 0=none, 1=primary, 2=shade, 3=grasp, 4=herald, 5=ee, 6=ignite
+    int32_t killed_by;  // 0=none, 1=primary, 2=shade, 3=grasp, 4=herald, 5=ee, 6=ignite, 7=extra
     double shock_prob;
     double bleed_prob;
     double blood_loss;
     bool herald_processed;
     bool chayula_herald_processed;
+    bool trampletoe_processed;
+    bool frozen_spite_processed;
     bool herald_damaged;
     bool grasp_damaged;
     double decay;
@@ -3187,6 +3219,7 @@ struct CampPackInput {
     double freeze_threshold_scale;
     double hp_scale;
     double t_travel;
+    double camp_move_mps;
     double mon_life;
     double mon_ail_thr;
     double mon_poise_thr;
@@ -3242,6 +3275,7 @@ struct CampPackInput {
     double dt_clear_nonfinal;
     double shade_dash_dt_clear;
     double r_sa_c_m;
+    double w_sa_dash_c_m;
     double cl_p_amb, cl_p_amb_ib, cl_p_phys, cl_p_phys_ib, cl_p_cold, cl_p_cold_ib, cl_p_light;
     double cl_p_norm, cl_p_norm_ib, cl_pn_phys, cl_pn_phys_ib, cl_pn_cold, cl_pn_cold_ib, cl_pn_light;
     double cl_sh_dmg, cl_sh_dmg_ib, cl_sh_cold, cl_sh_cold_ib;
@@ -3595,6 +3629,17 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                 dark_p = std::min(static_cast<double>(in->max_dark), dark_p + 10.0);
                 in_stealth_p = true;
             }
+            if (!in_stealth_p && dist_to_tgt > 1.25 && in->camp_move_mps > 1e-6) {
+                double step_dt = std::max(0.02, (dist_to_tgt - 0.90) / in->camp_move_mps);
+                adv_p(step_dt, &enemies);
+                if (enemies[ti].hp <= 1e-9) {
+                    int ti2 = find_max_hp(true, px_p, py_p);
+                    if (ti2 < 0) break;
+                    ti = ti2;
+                    dist_to_tgt = std::hypot(enemies[ti].x - px_p, enemies[ti].y - py_p);
+                }
+                for (int i = 0; i < n_tmpl; ++i) was_living[i] = (enemies[i].hp > 1e-9) ? 1 : 0;
+            }
             int alive_before = 0;
             for (int i = 0; i < n_tmpl; ++i) if (enemies[i].hp > 1e-9) ++alive_before;
 
@@ -3702,6 +3747,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                 }
                 if (alive_after == 0) break;
             } else {
+                double orig_x_p = px_p, orig_y_p = py_p;
                 px_p = enemies[ti].x; py_p = enemies[ti].y;
                 bool is_amb_p = in_stealth_p;
                 bool is_f_p = false;
@@ -3733,9 +3779,20 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                     double sh_d = ib_on ? in->cl_sh_dmg_ib : in->cl_sh_dmg;
                     double sh_c = ib_on ? in->cl_sh_cold_ib : in->cl_sh_cold;
                     in_r.clear();
-                    for (int i = 0; i < n_tmpl; ++i) {
-                        if (was_living[i] && std::hypot(enemies[i].x - px_p, enemies[i].y - py_p) <= in->r_sa_c_m + 1e-9) {
-                            in_r.push_back(i);
+                    if (is_amb_p) {
+                        double bx = 0.0, by = 0.0;
+                        dash_capsule_end_cpp(orig_x_p, orig_y_p, px_p, py_p, 1.2, 6.8, bx, by);
+                        double w_lim = in->w_sa_dash_c_m + 1e-9;
+                        for (int i = 0; i < n_tmpl; ++i) {
+                            if (was_living[i] && point_to_segment_dist_cpp(enemies[i].x, enemies[i].y, orig_x_p, orig_y_p, bx, by) <= w_lim) {
+                                in_r.push_back(i);
+                            }
+                        }
+                    } else {
+                        for (int i = 0; i < n_tmpl; ++i) {
+                            if (was_living[i] && std::hypot(enemies[i].x - px_p, enemies[i].y - py_p) <= in->r_sa_c_m + 1e-9) {
+                                in_r.push_back(i);
+                            }
                         }
                     }
                     if (in_r.empty()) in_r.push_back(ti);
@@ -3760,9 +3817,12 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                                 int sti = find_max_hp(false, 0.0, 0.0);
                                 if (sti < 0) break;
                                 double sx = enemies[sti].x, sy = enemies[sti].y;
+                                double sbx = 0.0, sby = 0.0;
+                                dash_capsule_end_cpp(px_p, py_p, sx, sy, 1.2, 6.0, sbx, sby);
+                                double w_lim = in->w_sa_dash_c_m + 1e-9;
                                 in_r.clear();
                                 for (int i = 0; i < n_tmpl; ++i) {
-                                    if (enemies[i].hp > 1e-9 && std::hypot(enemies[i].x - sx, enemies[i].y - sy) <= in->r_sa_c_m + 1e-9) {
+                                    if (enemies[i].hp > 1e-9 && point_to_segment_dist_cpp(enemies[i].x, enemies[i].y, px_p, py_p, sbx, sby) <= w_lim) {
                                         in_r.push_back(i);
                                     }
                                 }
@@ -3948,6 +4008,7 @@ struct PackClearInput {
     double clear_sa_dt_final;
     double clear_shade_dt;
     double r_sa_m;
+    double w_sa_dash_m;
     double anc_clear_mult;
     double clear_hit_amb, clear_phys_amb, clear_l_amb, clear_c_amb, clear_pc_amb;
     double clear_hit_norm, clear_phys_norm, clear_l_norm, clear_c_norm, clear_pc_norm;
@@ -3968,6 +4029,10 @@ struct PackClearInput {
     double herald_blood_base_hit, hob_blood_loss_frac, r_hob_m;
     double hoc_decay_per_hit, hoc_dmg_per_decay, r_hoc_m;
 
+    double trampletoe_overkill_frac, trampletoe_radius_m;
+    double volatile_shades_hit, volatile_shades_radius_m;
+    double frozen_spite_hit_frac, frozen_spite_radius_m;
+
     const EnemyTemplate* tmpl;
 };
 
@@ -3975,8 +4040,8 @@ struct PackClearOutput {
     double t_end;
     double eff_dur;
     double act_dur;
-    double cap_primary, cap_shade, cap_grasp, cap_herald, cap_ee;
-    double raw_primary, raw_shade, raw_grasp, raw_herald, raw_ee;
+    double cap_primary, cap_shade, cap_grasp, cap_herald, cap_ee, cap_extra;
+    double raw_primary, raw_shade, raw_grasp, raw_herald, raw_ee, raw_extra;
     double m_mana_spend;
     double m_surviving_hp_frac_sum;
     double m_remnants_collected_sum;
@@ -3996,6 +4061,9 @@ struct PackClearOutput {
     int32_t m_shroud_resets;
     int32_t m_momentum_procs;
     int32_t packs_with_secondary_damage;
+    int32_t trampletoe_procs;
+    int32_t volatile_shades_procs;
+    int32_t frozen_spite_procs;
 
     // ice_events
     int32_t freezes_before_kill;
@@ -4129,14 +4197,20 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
         }
         return std::clamp(1.0 - p_none, 0.0, 1.0);
     };
-    auto decay_shades = [&](double dt_s) {
-        if (shades_cur.empty()) return;
+    auto decay_shades_count = [&](double dt_s) -> int {
+        if (shades_cur.empty()) return 0;
+        int expired = 0;
         size_t w = 0;
         for (size_t i = 0; i < shades_cur.size(); ++i) {
             double rem = shades_cur[i].t - dt_s;
             if (rem > 1e-9) { shades_cur[w] = {rem, shades_cur[i].v}; ++w; }
+            else { ++expired; }
         }
         shades_cur.resize(w);
+        return expired;
+    };
+    auto decay_shades = [&](double dt_s) {
+        (void)decay_shades_count(dt_s);
     };
 
     std::vector<CampEnemy> enemies(n_tmpl);
@@ -4149,6 +4223,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
         double herald_before = out->cap_herald;
         double hoc_before = m_cap_herald_chayula;
         double grasp_before = out->cap_grasp;
+        double extra_before = out->cap_extra;
         double pack_start_t = t_cur;
 
         double rem_col = (in->clear_mode == 1 && prev_remnants > 0)
@@ -4173,12 +4248,14 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             e.y = tm.py * in->coord_scale;
             e.engulfed = e.grasp_exploded = e.frozen = e.chilled = false;
             e.herald_processed = e.chayula_herald_processed = false;
+            e.trampletoe_processed = e.frozen_spite_processed = false;
             e.killed_by = 0;
             e.cum_cold = e.freeze_buildup = e.shock_prob = e.bleed_prob = e.blood_loss = e.decay = e.overkill = 0.0;
             e.ignites.clear();
         }
 
         double px_cur = 0.0, py_cur = -std::max(0.0, in->entry_dist_m);
+        int pending_vol_shades = 0;
         if (!in_stealth_cl && shroud_uses_cl >= 1) {
             if (spend_m(t_cur, in->shroud_cost)) {
                 if (in->record_shared_ledgers) { ++out->paid_delta[0]; out->spend_delta[0] += in->shroud_cost; out->spend_touched |= 1u; }
@@ -4188,9 +4265,12 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 t_cur += in->clear_shroud_dt;
                 adv_m(t_cur);
                 adv_shroud_cd(in->clear_shroud_dt);
-                decay_shades(in->clear_shroud_dt);
-                if (in->clear_mode != 1 && in->shades_total > 0) {
-                    if (static_cast<int32_t>(shades_cur.size()) >= in->shades_total) shades_cur.erase(shades_cur.begin());
+                pending_vol_shades += decay_shades_count(in->clear_shroud_dt);
+                if ((in->clear_mode != 1 || in->volatile_shades_hit > 0.0) && in->shades_total > 0) {
+                    if (static_cast<int32_t>(shades_cur.size()) >= in->shades_total) {
+                        shades_cur.erase(shades_cur.begin());
+                        ++pending_vol_shades;
+                    }
                     shades_cur.push_back({in->shroud_shade_dur, t_cur});
                 }
                 in_stealth_cl = true;
@@ -4208,7 +4288,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0 && (src == 1 || src == 2 || src == 3)) {
                 e.decay += in->hoc_decay_per_hit;
             }
-            if (cold_part > 0.0 && src != 4) {
+            if (cold_part > 0.0 && src != 4 && src != 7) {
                 e.cum_cold += cold_part;
                 e.freeze_buildup += freeze_buildup_frac_cpp(cold_part, e.poise_th, frz_mult, in->freeze_dmg_scale);
                 if (!e.frozen && e.freeze_buildup >= 1.0 - 1e-9) {
@@ -4230,6 +4310,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 else if (src == 3) { out->cap_grasp += applied; out->raw_grasp += dmg; }
                 else if (src == 4) { out->cap_herald += applied; out->raw_herald += dmg; }
                 else if (src == 5) { out->cap_ee += applied; out->raw_ee += dmg; }
+                else if (src == 7) { out->cap_extra += applied; out->raw_extra += dmg; }
             }
             if (e.hp <= 1e-9) {
                 e.hp = 0.0;
@@ -4240,6 +4321,37 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             }
         };
 
+        auto trigger_vol_shades = [&](int count) {
+            if (count <= 0 || in->volatile_shades_hit <= 0.0) return;
+            for (int vi = 0; vi < count; ++vi) {
+                bool hit_any = false;
+                for (int oi = 0; oi < n_tmpl; ++oi) {
+                    auto& o = enemies[oi];
+                    if (o.hp <= 1e-9) continue;
+                    if (std::hypot(o.x - px_cur, o.y - py_cur) <= in->volatile_shades_radius_m + 1e-9) {
+                        if (!hit_any) {
+                            if (meas) ++out->volatile_shades_procs;
+                            hit_any = true;
+                        }
+                        apply_dmg(o, in->volatile_shades_hit, 7, 0.0, in->cl_frz_mult_base);
+                    }
+                }
+            }
+        };
+        if (pending_vol_shades > 0) {
+            trigger_vol_shades(pending_vol_shades);
+            pending_vol_shades = 0;
+        }
+
+        struct PendingFS {
+            double det_t;
+            double x;
+            double y;
+            double dmg;
+        };
+        std::vector<PendingFS> pending_fs;
+        pending_fs.reserve(n_tmpl);
+
         auto tick_ash = [&](double st, double en) {
             if (in->herald_mode == 2 && !in->has_wither_disint) {
                 for (int i = 0; i < n_tmpl; ++i) {
@@ -4247,6 +4359,28 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         apply_dmg(enemies[i], ignite_dmg_interval_cpp(enemies[i].ignites, st, en, comp_sum), 4, 0.0, in->cl_frz_mult_base);
                     }
                 }
+            }
+            if (!pending_fs.empty()) {
+                // Frozen_Spite.txt:48-55: 3 Ice Fragments detonate after 1.5s delay in 1.5m radius (cannot Freeze).
+                size_t keep_n = 0;
+                for (size_t fi = 0; fi < pending_fs.size(); ++fi) {
+                    const PendingFS pf = pending_fs[fi];
+                    if (pf.det_t <= en + 1e-9) {
+                        int frags_hit = 0;
+                        for (int oi = 0; oi < n_tmpl && frags_hit < 3; ++oi) {
+                            auto& o = enemies[oi];
+                            if (o.hp <= 1e-9) continue;
+                            if (std::hypot(o.x - pf.x, o.y - pf.y) <= in->frozen_spite_radius_m + 1e-9) {
+                                if (frags_hit == 0 && meas) ++out->frozen_spite_procs;
+                                ++frags_hit;
+                                apply_dmg(o, pf.dmg, 7, 0.0, in->cl_frz_mult_base);
+                            }
+                        }
+                    } else {
+                        pending_fs[keep_n++] = pf;
+                    }
+                }
+                pending_fs.resize(keep_n);
             }
         };
 
@@ -4381,6 +4515,47 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                             if (meas) m_cap_herald_chayula += out->cap_herald - before_h;
                         }
                     }
+                }
+            }
+            if (in->trampletoe_overkill_frac > 0.0) {
+                newly_dead.clear();
+                for (int i = 0; i < n_tmpl; ++i) {
+                    const auto& e = enemies[i];
+                    if (e.hp <= 1e-9 && !e.trampletoe_processed && e.overkill > 1e-9 && e.killed_by != 7) {
+                        newly_dead.push_back(i);
+                    }
+                }
+                for (int di : newly_dead) {
+                    auto& de = enemies[di];
+                    de.trampletoe_processed = true;
+                    double ok_dmg = de.overkill * in->trampletoe_overkill_frac;
+                    bool hit_any = false;
+                    for (int oi = 0; oi < n_tmpl; ++oi) {
+                        auto& o = enemies[oi];
+                        if (o.hp <= 1e-9) continue;
+                        if (std::hypot(o.x - de.x, o.y - de.y) <= in->trampletoe_radius_m + 1e-9) {
+                            if (!hit_any) {
+                                if (meas) ++out->trampletoe_procs;
+                                hit_any = true;
+                            }
+                            apply_dmg(o, ok_dmg, 7, 0.0, in->cl_frz_mult_base);
+                        }
+                    }
+                }
+            }
+            if (in->frozen_spite_hit_frac > 0.0) {
+                newly_dead.clear();
+                for (int i = 0; i < n_tmpl; ++i) {
+                    const auto& e = enemies[i];
+                    if (e.hp <= 1e-9 && !e.frozen_spite_processed && e.frozen && (e.killed_by == 1 || e.killed_by == 2 || e.killed_by == 3)) {
+                        newly_dead.push_back(i);
+                    }
+                }
+                for (int di : newly_dead) {
+                    auto& de = enemies[di];
+                    de.frozen_spite_processed = true;
+                    // Frozen_Spite.txt:51-55: schedule 3 fragments to detonate after 1.5s delay in 1.5m radius.
+                    pending_fs.push_back({now_t + 1.50, de.x, de.y, de.max_hp * in->frozen_spite_hit_frac});
                 }
             }
         };
@@ -4575,8 +4750,10 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 t_cur += strike_dt;
                 adv_shroud_cd(strike_dt);
                 dark_cur = std::min(in->max_dark, dark_cur + 3.0 * p_rc(t_cur) * strike_dt);
+                if (!shades_cur.empty()) trigger_vol_shades(decay_shades_count(strike_dt));
                 if (alive_after == 0) break;
             } else {
+                double orig_x = px_cur, orig_y = py_cur;
                 px_cur = enemies[ti].x; py_cur = enemies[ti].y;
                 bool is_amb = in_stealth_cl;
                 bool is_final = false;
@@ -4590,7 +4767,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     t_cur += strike_dt;
                     adv_shroud_cd(strike_dt);
                     dark_cur = std::min(in->max_dark, dark_cur + 3.0 * p_rc(t_cur) * strike_dt);
-                    decay_shades(strike_dt);
+                    trigger_vol_shades(decay_shades_count(strike_dt));
                     continue;
                 }
                 ++pack_swings;
@@ -4621,12 +4798,23 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     h_base -= c_base - c_base / in->conflux_ele_more;
                     c_base /= in->conflux_ele_more;
                 }
-                double r_lim = in->r_sa_m + 1e-9;
                 in_r.clear();
-                for (int i = 0; i < n_tmpl; ++i) {
-                    if (enemies[i].hp > 1e-9 && std::fabs(enemies[i].x - px_cur) <= r_lim && std::fabs(enemies[i].y - py_cur) <= r_lim
-                        && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= r_lim) {
-                        in_r.push_back(i);
+                if (is_amb) {
+                    double bx = 0.0, by = 0.0;
+                    dash_capsule_end_cpp(orig_x, orig_y, px_cur, py_cur, 1.2, 6.8, bx, by);
+                    double w_lim = in->w_sa_dash_m + 1e-9;
+                    for (int i = 0; i < n_tmpl; ++i) {
+                        if (enemies[i].hp > 1e-9 && point_to_segment_dist_cpp(enemies[i].x, enemies[i].y, orig_x, orig_y, bx, by) <= w_lim) {
+                            in_r.push_back(i);
+                        }
+                    }
+                } else {
+                    double r_lim = in->r_sa_m + 1e-9;
+                    for (int i = 0; i < n_tmpl; ++i) {
+                        if (enemies[i].hp > 1e-9 && std::fabs(enemies[i].x - px_cur) <= r_lim && std::fabs(enemies[i].y - py_cur) <= r_lim
+                            && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= r_lim) {
+                            in_r.push_back(i);
+                        }
                     }
                 }
                 if (in_r.empty()) in_r.push_back(ti);
@@ -4664,7 +4852,10 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 double echo_delay = std::min(in->shade_echo_delay_s, 0.5 * strike_dt);
                 double tick_from = t_cur;
                 if (is_final && in->shades_total > 0) {
-                    if (static_cast<int32_t>(shades_cur.size()) >= in->shades_total) shades_cur.erase(shades_cur.begin());
+                    if (static_cast<int32_t>(shades_cur.size()) >= in->shades_total) {
+                        shades_cur.erase(shades_cur.begin());
+                        trigger_vol_shades(1);
+                    }
                     shades_cur.push_back({in->shade_dur, t_cur});
                     if (find_max_hp(false, 0.0, 0.0) < 0) {
                         if (meas) ++out->m_shade_echoes_skipped_dead;
@@ -4685,9 +4876,12 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                             se.v = t_echo + in->clear_shade_dt;
                             if (meas) ++out->m_shade_echoes_fired;
                             double sx = enemies[sti].x, sy = enemies[sti].y;
+                            double sbx = 0.0, sby = 0.0;
+                            dash_capsule_end_cpp(px_cur, py_cur, sx, sy, 1.2, 6.0, sbx, sby);
+                            double w_lim = in->w_sa_dash_m + 1e-9;
                             in_r.clear();
                             for (int i = 0; i < n_tmpl; ++i) {
-                                if (enemies[i].hp > 1e-9 && std::hypot(enemies[i].x - sx, enemies[i].y - sy) <= in->r_sa_m + 1e-9) {
+                                if (enemies[i].hp > 1e-9 && point_to_segment_dist_cpp(enemies[i].x, enemies[i].y, px_cur, py_cur, sbx, sby) <= w_lim) {
                                     in_r.push_back(i);
                                 }
                             }
@@ -4719,7 +4913,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 t_cur += strike_dt;
                 adv_shroud_cd(strike_dt);
                 dark_cur = std::min(in->max_dark, dark_cur + 3.0 * p_rc(t_cur) * strike_dt);
-                decay_shades(strike_dt);
+                trigger_vol_shades(decay_shades_count(strike_dt));
                 if (alive_after == 0) break;
             }
         }
@@ -4736,7 +4930,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             if (in->ho_chayula_active && hoc_delta > 1e-9) ++out->packs_with_chayula_damage;
             bool prim_her = (in->herald_mode != 0) ? (her_delta - hoc_delta > 1e-9) : (hoc_delta > 1e-9);
             if (prim_her) ++out->packs_with_herald_damage;
-            if (her_delta > 1e-9 || out->cap_grasp > grasp_before) ++out->packs_with_secondary_damage;
+            if (her_delta > 1e-9 || out->cap_grasp > grasp_before || out->cap_extra > extra_before) ++out->packs_with_secondary_damage;
             bool any_nr_sh = false;
             for (int i = 0; i < n_tmpl; ++i) {
                 const auto& e = enemies[i];

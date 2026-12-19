@@ -65,11 +65,14 @@ def test_extract_fun_comfort_metrics_rejects_early_mid_and_avoids_herald_double_
     }
     m = fcs.extract_fun_comfort_metrics(fake_res, "chase")
     assert m.herald_active_and_verified is True
-    assert m.flashy_trigger_sources == ("elemental_expression", "grasp_of_darkness", "unbound_avatar")
-    assert m.flashy_trigger_count == 3
+    assert m.flashy_trigger_sources == ("elemental_expression", "grasp_of_darkness")
+    assert m.flashy_trigger_count == 2
+    assert "unbound_avatar" not in m.verified_flashy_visual_sources
+    assert "unbound_avatar" not in m.verified_auto_trigger_sources
+    assert "unbound_avatar" not in m.verified_other_fun_sources
     assert m.has_blink is True
     assert m.blink_cd_s == 2.5
-    assert m.has_teleport_attack is True
+    assert m.has_teleport_attack is False  # Not hardcoded True when has_active_teleport_attack is absent/False!
     assert m.auto_utility_comfort is True
     assert m.net_move_speed_pct == 85.0
     assert m.clear_coverage_score == pytest.approx(0.5)
@@ -237,3 +240,202 @@ def test_search_profile_fast_and_full_contract() -> None:
     assert sp_u["polish_recombinations"] == 1400 and sp_u["polish_start_limit"] == 160
     with pytest.raises(ValueError, match="Unknown search_profile"):
         ps.resolve_search_profile("invalid_profile")
+
+
+def test_invisible_buffs_get_zero_bce_credit_and_teleport_not_hardcoded() -> None:
+    """Unbound Avatar, Into the Breach, Archon of Chayula, Hollow Focus, and Mageblood MUST get ZERO B/C/E credit."""
+    for invisible in ("unbound_avatar", "into_the_breach", "archon_of_chayula", "hollow_focus", "mageblood"):
+        assert invisible not in fcs.NON_HERALD_FLASHY_SOURCES
+
+    fake_invisible = {
+        "tier": "chase",
+        "herald_mode": "none",
+        "clear_avg_swings_per_pack": 2.0,
+        "clear_active_buttons": 2,
+        "boss_active_buttons": 3,
+        "mageblood_preset": "chase_2charm",
+        "belt_mode": "default",
+        "flashiness_sources": [
+            "unbound_avatar",
+            "into_the_breach",
+            "archon_of_chayula",
+            "hollow_focus",
+            "mageblood",
+        ],
+        "has_active_teleport_attack": False,
+        "offense": {"sustained_boss_dps": 8_000_000, "move_speed_pct": 35.0, "shades_total": 4},
+        "clearing": {"clear_dps": 1_000_000, "clear_earned_grasp_explosions_per_pack": 0.0},
+        "defenses": {"pool": 7200, "phys_mh_static": 7700, "pob_default_total_ehp_est": 25200.0},
+        "sustain": {"rec_ecl": 300.0, "mana_cost_ecl": 255.0, "rec_norm": 300.0, "mana_cost_norm": 240.0},
+    }
+    m = fcs.extract_fun_comfort_metrics(fake_invisible, "chase")
+    assert m.verified_flashy_visual_sources == ()
+    assert m.verified_auto_trigger_sources == ()
+    assert m.verified_other_fun_sources == ()
+    assert m.has_teleport_attack is False
+    ev = fc.evaluate_fun_criteria(m)
+    assert ev["B"] is False
+    assert ev["C"] is False
+    assert ev["E"] is False
+
+
+def test_late_blink_and_herald_variant_generation_fixes() -> None:
+    """Late Blink variants must also try dropping Blasphemy, and Herald swaps must restore Magnified Area II."""
+    seed = {
+        "ascendancy": "invoker",
+        "asc_nodes": ["23587", "52448", "8143", "63713"],
+        "herald_mode": "none",
+        "use_blink": False,
+        "use_blasphemy_curse": True,
+        "blasphemy_curse": "elemental_weakness",
+        "utility_supports": {"herald_supports": []},
+        "supports_list": ["Efficiency II", "Close Combat II", "Elemental Armament II", "Crescendo II", "Ice Bite II"],
+    }
+    variants = dict(fcs._generate_comfort_variants("late", seed, "seed0"))
+
+    # 1. Blink variant exists with use_blasphemy_curse=False so Blink doesn't silently force dropping Conflux/Herald
+    blink_no_blas = [
+        v for v in variants.values() if v.get("use_blink") is True and v.get("use_blasphemy_curse") is False
+    ]
+    assert len(blink_no_blas) >= 1
+
+    # 2. Switching herald_mode from "none" -> "ice"/"ash"/"thunder"/"blood" restores ["Magnified Area II"]
+    for hm in ("ice", "ash", "thunder", "blood"):
+        patched = fcs._apply_patch(seed, {"herald_mode": hm})
+        assert patched["utility_supports"]["herald_supports"] == ["Magnified Area II"]
+
+
+def test_7criterion_canonical_tokens_and_breakdown_persistence() -> None:
+    """Verify canonical B/C/E token extraction, Temporalis fast-CD guard, and persisted criteria breakdown."""
+    fake_chase = {
+        "tier": "chase",
+        "herald_mode": "ice",
+        "clear_avg_swings_per_pack": 1.6,
+        "clear_active_buttons": 2,
+        "boss_active_buttons": 3,
+        "clear_packs_with_herald_damage": 8,
+        "clear_damaging_ice_explosions": 20,
+        "clear_freeze_margin_packs": 8,
+        "clear_2x_sustained": True,
+        "clear_2x_packs_with_herald_damage": 8,
+        "freeze_profile": {
+            "ambush": {
+                "buildup_at_lethal_damage": 1.3,
+                "hp3_threshold3": 1.2,
+                "weak_crit_buildup_at_double_threshold": 1.2,
+            }
+        },
+        "freeze_stress": {
+            "hp1_threshold1": {"sustained": True, "packs_with_non_rare_shatter": 8},
+            "hp1_threshold2": {"sustained": True, "packs_with_non_rare_shatter": 8},
+            "hp2_threshold2": {
+                "sustained": True,
+                "packs_with_non_rare_shatter": 8,
+                "packs_with_herald_damage": 8,
+                "damaging_ice_explosions": 20,
+            },
+        },
+        "flashiness_sources": [
+            "herald_ice",
+            "elemental_expression",
+            "grasp_of_darkness",
+            "coea_comet",
+            "batwing_brume",
+            "legacy_of_trampletoe",
+            "volatile_shades",
+            "nightwalker_8shades",
+        ],
+        "has_active_teleport_attack": True,
+        "attack_travel_distance_m": 7.8,
+        "use_belmunds_bane": True,
+        "belt_mode": "headhunter",
+        "body_mode": "temporalis",
+        "boots_mode": "nightwalker",
+        "use_blink": True,
+        "blink_cd_s": 1.0,
+        "blink_dist_m": 4.9,
+        "sustained_map_ms_pct": 65.0,
+        "periodic_buff_buttons": 0,
+        "clear_effective_radius_m": 3.4,
+        "monk_open_diag": {
+            "meta_trigger_mode": "coea_comet",
+            "meta_comet_triggers_s": 0.9,
+            "batwing_brume_active": True,
+            "batwing_brume_cd_s": 2.5,
+            "temporalis_active": True,
+            "temporalis_cd_reduction_s": 1.5,
+            "headhunter_active": True,
+            "trampletoe_procs": 4,
+            "volatile_shades_procs": 3,
+            "frozen_spite_procs": 5,
+            "choir_lightning_dps": 120_000.0,
+            "everlasting_gaze_moonbeams_dps": 80_000.0,
+        },
+        "offense": {"sustained_boss_dps": 12_000_000, "move_speed_pct": 40.0, "shades_total": 8},
+        "clearing": {"clear_dps": 1_500_000, "clear_earned_grasp_explosions_per_pack": 6.0},
+        "defenses": {"pool": 7500, "phys_mh_static": 8000, "pob_default_total_ehp_est": 25000.0},
+        "sustain": {"rec_ecl": 320.0, "mana_cost_ecl": 240.0, "rec_norm": 320.0, "mana_cost_norm": 220.0},
+    }
+    m = fcs.extract_fun_comfort_metrics(fake_chase, "chase")
+    assert set(m.verified_flashy_visual_sources) <= fc.ALLOWED_VISUAL_SOURCES
+    assert set(m.verified_auto_trigger_sources) <= fc.ALLOWED_AUTO_TRIGGER_SOURCES
+    assert set(m.verified_other_fun_sources) <= fc.ALLOWED_OTHER_FUN_SOURCES
+    assert "headhunter" in m.verified_other_fun_sources
+    assert "temporalis_fast_cd" in m.verified_other_fun_sources
+    assert "batwing_brume" in m.verified_other_fun_sources
+    assert "nightwalker_8shades" in m.verified_other_fun_sources
+    assert "coea_comet" in m.verified_auto_trigger_sources
+    assert m.has_teleport_attack is True
+    assert m.has_fast_travel_skill is True
+    assert m.travel_skill_distance_m == pytest.approx(12.0)
+
+    ref = fc.DamageOptimumRef(
+        stage="chase",
+        boss_dps=12_000_000.0,
+        clear_dps=1_500_000.0,
+        boss_metric="sustained_boss_dps",
+        clear_metric="clear_dps",
+        threshold_frac=0.75,
+    )
+    fmt = fcs.format_breakdown_for_json(m, ref)
+    assert fmt["criteria_met_count"] >= 5
+    assert set(fmt["criteria"].keys()) == {"A", "B", "C", "D", "E", "F", "G"}
+    assert fmt["verified_flashy_visual_sources"] == list(m.verified_flashy_visual_sources)
+    assert fmt["verified_auto_trigger_sources"] == list(m.verified_auto_trigger_sources)
+    assert fmt["verified_other_fun_sources"] == list(m.verified_other_fun_sources)
+
+
+def test_ranked_recs_filters_out_sub5_candidates_and_everlasting_gaze_gets_zero_auto_credit() -> None:
+    """PR #62 review fixes #1 & #5: _ranked_recs excludes <5/7 builds and manual Blessing of Lunaris gets 0 Criterion C credit."""
+    # 1. Manual Blessing of Lunaris (The Everlasting Gaze) gets ZERO Criterion C auto-trigger credit
+    eg_res = {
+        "tier": "late",
+        "herald_mode": "none",
+        "clear_avg_swings_per_pack": 2.0,
+        "clear_active_buttons": 2,
+        "boss_active_buttons": 4,
+        "periodic_buff_buttons": 1,
+        "everlasting_moonbeams_active": True,
+        "flashiness_sources": ["everlasting_gaze_moonbeams"],
+        "offense": {"sustained_boss_dps": 4_000_000, "move_speed_pct": 35.0, "shades_total": 4},
+        "clearing": {"clear_dps": 600_000, "clear_earned_grasp_explosions_per_pack": 0.0},
+        "defenses": {"pool": 6800, "phys_mh_static": 7000, "pob_default_total_ehp_est": 18000.0},
+        "sustain": {"rec_ecl": 250.0, "mana_cost_ecl": 200.0, "rec_norm": 250.0, "mana_cost_norm": 200.0},
+    }
+    m_eg = fcs.extract_fun_comfort_metrics(eg_res, "late")
+    assert "everlasting_gaze_moonbeams" not in m_eg.verified_auto_trigger_sources
+    assert fc.evaluate_fun_criteria(m_eg)["C"] is False
+
+    # 2. _ranked_recs in select_tier_fun_comfort MUST exclude any candidate with < 5/7 criteria (even if >=75% DPS!)
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    seed = doc["chase"]
+    _w, ev = fcs.select_tier_fun_comfort("chase", seed, pool_recs=(), incumbent_rec=seed, workers=1)
+    ref_d = ev["damage_optimum_ref"]
+    assert ev["fun_comfort_breakdown"]["passes_floor"] is True
+    assert ev["fun_comfort_breakdown"]["passes_fun_gate"] is True
+    assert ev["fun_comfort_breakdown"]["criteria_met_count"] >= fc.MIN_FUN_CRITERIA_MET
+    for ru in ev["fun_comfort_runner_ups"]["top_fun_comfort"]:
+        assert ru["passes_floor"] is True
+        assert ru["passes_fun_gate"] is True
+        assert ru["criteria_met_count"] >= fc.MIN_FUN_CRITERIA_MET
+    assert len(ev["_ranked_recs"]) <= ref_d["qualifying_candidates_count"]
