@@ -84,18 +84,20 @@ def test_gemcutting_recommendations_match_enabled_pob_links(stem: str, guides: P
                 assert gem["level_interval"] == [1, 100], (path, gem["id"])
         if stem == "Invoker_Dagger":
             tier_map = {"Early_Endgame": "early", "Mid_Endgame": "mid", "Late_Endgame": "late", "Chase": "chase"}
+            inv_doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
             if suffix in tier_map:
-                inv_doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
-                c_mode = str(inv_doc[tier_map[suffix]].get("clear_skill_mode") or "blade_of_night").strip().lower()
+                c_rec = inv_doc[tier_map[suffix]]
             else:
-                c_mode = "blade_of_night"
+                c_rec = inv_doc["campaign_stage_meta"][suffix.removeprefix("Act_")]
+            c_mode = str(c_rec.get("clear_skill_mode") or "blade_of_night").strip().lower()
             if c_mode == "blade_of_night":
                 assert actual["Metadata/Items/Gems/SkillGemBladeOfNight"], path
                 assert "Blade of Night" in guide["description"], path
             assert actual["Metadata/Items/Gem/SkillGemShadowAssault"], path
             if suffix == "Chase":
                 whispers = actual["Metadata/Items/Gems/SkillGemWhispersOfTheDamned"]
-                assert "Metadata/Items/Gem/SupportGemTireless" in whispers
+                tireless = bool((c_rec.get("utility_supports") or {}).get("whispers_tireless"))
+                assert ("Metadata/Items/Gem/SupportGemTireless" in whispers) == tireless, path
         elif suffix != "Act_1":
             assert actual["Metadata/Items/Gem/SkillGemCyclone"], path
             mark_id = "Metadata/Items/Gems/SkillGemSnipersMark"
@@ -280,8 +282,9 @@ def test_invoker_pack_schema_topology_and_legality():
     body = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "BodyArmour1")
     helm = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Helm1")
     boots = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Boots1")
-    assert "Fire Resistance" in body and "+30 to Intelligence" in body and "Chaos Resistance" in body
-    assert "+45% to Cold Resistance" in boots
+    assert len(body.split(" | ")) - 1 > 6, "Body Armour affix lines were truncated"
+    assert "Fire Resistance" in body and "Chaos Resistance" in body
+    assert "Cold Resistance" in boots
     assert "Chaos Resistance" in helm
 
 

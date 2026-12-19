@@ -49,11 +49,13 @@ def test_local_comparisons_resolve_equipped_stage_weapons():
     from sebbuild_poe2.pob_compare import _prepare, _read
 
     monk = json.loads(paths.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    # Chase opens on Weapon Set II only when its Shadow Assault is the Set-II-only Rigwald link.
+    chase_set = 2 if "Rigwald's Ferocity" in (monk["chase"].get("supports_list") or ()) else 1
     for skill, stage, expected_set in [
         ("Shadow Assault", 9, 1),
-        ("Shadow Assault", 10, 2),
+        ("Shadow Assault", 10, chase_set),
         (monk["late"]["clearing"]["clear_skill"], 9, 1),
-        (monk["chase"]["clearing"]["clear_skill"], 10, 2),
+        (monk["chase"]["clearing"]["clear_skill"], 10, chase_set),
         ("Worldcutter", 9, 2),
         ("Cyclone", 9, 1),
     ]:

@@ -2376,7 +2376,12 @@ def generate_pob2_xml(
                 travel_map={n: sd["travel_map"][n] for n in sd["reg_nodes"] if n in v10.ATTR_NODES},
                 items_by_slot=items_by_slot,
                 jewels=tuple(custom_jewels),
-                use_second_weapon_set=any(sk.weapon_sets == frozenset({2}) for sk in skills_specs),
+                # Open on Weapon Set II only when a dagger attack is bound there alone (Rigwald SA). A Set-II-only
+                # utility such as Belmund's Bane's Batwing Brume must not open PoB2 on a set the attacks skip.
+                use_second_weapon_set=any(
+                    sk.weapon_sets == frozenset({2}) and sk.name in ("Shadow Assault", "Blade of Night", "Dagger Stab")
+                    for sk in skills_specs
+                ),
             )
         )
 

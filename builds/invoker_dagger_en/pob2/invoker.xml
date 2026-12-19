@@ -410,7 +410,7 @@
       </Skill>
     </SkillSet>
   </Skills>
-  <Items activeItemSet="10" useSecondWeaponSet="true">
+  <Items activeItemSet="10" useSecondWeaponSet="false">
     <ItemSet id="1" title="Invoker Dagger Act 1 (Lv16, 19 pts)" useSecondWeaponSet="false">
       <Slot name="Weapon 1" itemId="1" />
       <Slot name="Weapon 2" itemId="2" />
@@ -1941,7 +1941,7 @@ Implicits: 0
 11% increased Damage with Daggers
 16% increased maximum Energy Shield
 </Item>
-    <ItemSet id="10" title="Invoker Dagger Chase (Lv98, 121 pts)" useSecondWeaponSet="true">
+    <ItemSet id="10" title="Invoker Dagger Chase (Lv98, 121 pts)" useSecondWeaponSet="false">
       <Slot name="Weapon 1" itemId="119" />
       <Slot name="Weapon 2" itemId="120" />
       <Slot name="Body Armour" itemId="121" />
