@@ -122,6 +122,11 @@ def _stage_level_caps(snum: int) -> dict[str, int]:
             "Echoing Strikes",
             "Shock and Awe",
             "Slicing Winds",
+            "Eviscerate",
+            "Ancestral Cry",
+            "Blasphemy",
+            "Cast on Critical",
+            "Comet",
             "Berserk",
             "Summon Squire",
             "Liberator's Chariot",
@@ -136,10 +141,79 @@ def _stage_level_caps(snum: int) -> dict[str, int]:
     return caps
 
 
-def _stage_gem_quality(snum: int, sk_name: str) -> int:
+_ITEM_GRANTED_ZERO_Q_SKILLS: frozenset[str] = frozenset(
+    {
+        "Infernal Step",
+        "Herald of the Royal Queen",
+        "Flamewalker",
+        "Lightning Bolt",
+        "Valako's Charge",
+        "Honourbound Blade",
+        "Liberator's Chariot",
+        "Summon Squire",
+    }
+)
+
+
+def _granted_no_res_skill_levels(items_or_gear: Sequence | None) -> dict[str, int]:
+    """Return `{skill_name: granted_level}` for item-granted skills (0-Spirit / fixed granted level, 0% quality).
+
+    Covers `Portent Amulet` (0-Sp Blink), `Lament Amulet` (0-Sp Herald of Blood), `Absent Amulet`
+    (0-Sp Cast on Critical), `Oro's Sacrifice` (Lv13 Infernal Step), `Atziri's Acuity` (Lv9 Herald of the
+    Royal Queen), and `Birth of Fury` (Lv15 Flamewalker).
+    """
+    out: dict[str, int] = {}
+    if not items_or_gear:
+        return out
+    for it in items_or_gear:
+        if isinstance(it, dict):
+            base = str(it.get("base") or "")
+            name = str(it.get("name") or "")
+            lines = list(it.get("lines") or ())
+            bdef = v2items.BASES.get(base)
+            if bdef and bdef.implicit_lines:
+                lines = list(bdef.implicit_lines) + lines
+        else:
+            base = str(getattr(it, "base_name", "") or "")
+            name = str(getattr(it, "name", "") or "")
+            lines = list(getattr(it, "lines", ()) or ())
+            bdef = v2items.BASES.get(base)
+            if bdef and bdef.implicit_lines:
+                lines = list(bdef.implicit_lines) + lines
+        if base == "Portent Amulet":
+            out.setdefault("Blink", 11)
+        elif base == "Lament Amulet":
+            out.setdefault("Herald of Blood", 11)
+        elif base == "Absent Amulet":
+            out.setdefault("Cast on Critical", 14)
+        if name == "Oro's Sacrifice":
+            out["Infernal Step"] = 13
+        elif name == "Atziri's Acuity":
+            out["Herald of the Royal Queen"] = 9
+        elif name == "Birth of Fury":
+            out["Flamewalker"] = 15
+        for ln in lines:
+            m = re.match(r"^Grants Skill: Level (\d+) (.+)$", str(ln).strip())
+            if m:
+                sk_g = m.group(2).strip()
+                if sk_g in (
+                    "Blink",
+                    "Herald of Blood",
+                    "Cast on Critical",
+                    "Infernal Step",
+                    "Herald of the Royal Queen",
+                    "Flamewalker",
+                ):
+                    out[sk_g] = int(m.group(1))
+    return out
+
+
+def _stage_gem_quality(snum: int, sk_name: str, *, item_granted_skills: Iterable[str] = ()) -> int:
     """Single-source-of-truth exported gem quality (shared by PoB2 XML export and economy ledger)."""
     if snum < 7:
         return 0
+    if sk_name in _ITEM_GRANTED_ZERO_Q_SKILLS or sk_name in set(item_granted_skills):
+        return 0  # Item-granted skills (e.g. Oro's Sacrifice Lv13 Infernal Step, Portent/Lament/Absent Amulet) have 0Q
     if sk_name == "Blade Conduit":
         return 0  # Lv9 Blade Conduit utility: 4.29s CD w/ CDR II (< WC cycle); 0Q saves Gemcutter's Prisms
     if snum == 8 and sk_name in ("Rending Dash", "Infernal Cry"):
@@ -156,15 +230,29 @@ _EZOMYTE_CURSE_SKILLS: frozenset[str] = frozenset({"Vulnerability", "Elemental W
 
 
 def calc_per_skill_support_reqs(
-    sbar: list[tuple[str, list[str], str]], char_lv: int, snum: int
+    sbar: list[tuple[str, list[str], str]],
+    char_lv: int,
+    snum: int,
+    *,
+    item_granted_skills: Iterable[str] = (),
 ) -> tuple[int, int, int]:
     """Delegate directly to `core.gem_meta.calc_per_skill_support_reqs`."""
     # Ezomyte_Standard.txt:46: "Socketed Curse Skills ignore Attribute Requirements."
-    eff_bar = [e for e in sbar if e[0] not in _EZOMYTE_CURSE_SKILLS]
+    # Item-granted skills (Portent/Lament/Absent Amulet, Oro's Sacrifice) have no separate active gem attr reqs,
+    # while any active spell socketed inside an item-granted Meta skill (e.g. Comet inside Cast on Critical) STILL counts!
+    skip_sk = _EZOMYTE_CURSE_SKILLS | set(item_granted_skills)
+    eff_bar: list[tuple[str, list[str], str]] = []
+    for sk, sups, note in sbar:
+        if sk not in skip_sk:
+            eff_bar.append((sk, sups, note))
+        elif sk == "Cast on Critical" and "Comet" in sups:
+            eff_bar.append(("Comet", [s for s in sups if s != "Comet"], note))
     caps = dict(_stage_level_caps(snum))
-    # Reserve lowest legal Blink level (Lv8 = 48 Int, Blink.txt:13,54-56), matching engine.py:2210,
-    # so travel planning isn't forced to 157 Int (max_legal_gem_lv still scales Blink to actual Int).
+    # Reserve lowest legal Blink/Blasphemy levels (Lv8 = 48 Int, Blink.txt:13 / Blasphemy.txt), matching engine.py,
+    # so travel planning isn't forced to 157 Int (max_legal_gem_lv still scales them to actual Int).
     caps["Blink"] = min(int(caps.get("Blink", 8)), 8)
+    caps["Blasphemy"] = min(int(caps.get("Blasphemy", 8)), 8)
+    caps["Comet"] = min(int(caps.get("Comet", 11)), 11)
     return GM.calc_per_skill_support_reqs(eff_bar, char_lv, level_caps=caps, meta=_CORE_GEM_META)
 
 
@@ -2224,9 +2312,81 @@ def _append_extra_spirit_and_knight_skills(
                 "<rgb(110, 195, 255)>{60 精魂（須兩套武器皆啟用）：}將翻滾替換為瞬移法術，大幅提升位移手感。",
             )
         )
+    if "Blasphemy" in act_sp and "Blasphemy" not in existing:
+        _bl_curse = str(
+            ((end_result or {}).get("optional_skills") or {}).get("Blasphemy", {}).get("curse")
+            or ((end_result or {}).get("manual_actions") or {}).get("rotation_flags", {}).get("blasphemy_curse")
+            or ""
+        ).strip()
+        if _bl_curse in v4.LEGAL_BLASPHEMY_CURSES:
+            # Per `Blasphemy.txt:68-115`: socket the Curse INSIDE Blasphemy's single `<Skill>` group!
+            _bl_sups = [sn for sn in (ss_map.get("Blasphemy") or ("Magnified Area II",)) if sn != _bl_curse]
+            bar.append(
+                (
+                    "Blasphemy",
+                    [_bl_curse, *_bl_sups],
+                    "<rgb(110, 195, 255)>{60 精魂（單一技能組）：}將鑲嵌於其中的詛咒自動轉化為光環，刷圖無需手動補詛咒。",
+                )
+            )
+    if "Cast on Critical" in act_sp and "Cast on Critical" not in existing:
+        # Per `Cast_on_Critical.txt:46-61`: socket `Comet` INSIDE Cast on Critical's single `<Skill>` group!
+        _coc_sups = [
+            sn
+            for sn in (ss_map.get("Cast on Critical") or ("Boundless Energy II", "Magnified Area II"))
+            if sn != "Comet"
+        ]
+        bar.append(
+            (
+                "Cast on Critical",
+                ["Comet", *_coc_sups],
+                "<rgb(110, 195, 255)>{虛無護身符（0 精魂、單一技能組）：}暴擊累積能量自動觸發鑲嵌其中的彗星轟炸。",
+            )
+        )
     if end_result is None:
         return
+    _clr_mode_b = str(end_result.get("clear_skill_mode") or "cyclone").strip().lower()
+    if _clr_mode_b == "eviscerate" and "Eviscerate" not in existing:
+        bar.append(
+            (
+                "Eviscerate",
+                list(
+                    ss_map.get("Eviscerate") or end_result.get("eviscerate_supports") or v4.DEFAULT_EVISCERATE_SUPPORTS
+                ),
+                "<green>{主要清怪技（消耗狂怒球）：}瞬移斬殺周圍敵人並擴大領域範圍至最高 12 公尺，搭配武器專精毀滅濺射清怪。",
+            )
+        )
+    elif _clr_mode_b == "infernal_step" and "Infernal Step" not in existing:
+        bar.append(
+            (
+                "Infernal Step",
+                list(
+                    ss_map.get("Infernal Step")
+                    or end_result.get("infernal_step_supports")
+                    or v4.DEFAULT_INFERNAL_STEP_SUPPORTS
+                ),
+                "<green>{套裝 I 歐羅的貢品（等級 13、0 魔力、0 精魂）：}疊滿 3 層獻祭之焰瞬移斬擊 11 次清怪，須具備火焰偷取或回復以抵消自傷。",
+            )
+        )
     rot_f_ex = (end_result.get("manual_actions") or {}).get("rotation_flags") or {}
+    if rot_f_ex.get("use_ancestral_cry") and "Ancestral Cry" not in existing:
+        bar.append(
+            (
+                "Ancestral Cry",
+                list(ss_map.get("Ancestral Cry") or ("Prolonged Duration II",)),
+                "<orange>{100 榮耀戰吼：}賦能額外打擊目標並在移動時觸發火山震波。",
+            )
+        )
+    _wb_info_b = end_result.get("warband_summary") or {}
+    if isinstance(_wb_info_b, dict) and _wb_info_b.get("active"):
+        _wb_sk_b = str(_wb_info_b.get("skill") or "")
+        if _wb_sk_b in GEM_META and _wb_sk_b not in existing:
+            bar.append(
+                (
+                    _wb_sk_b,
+                    list(ss_map.get(_wb_sk_b) or ("Elemental Armament I",)),
+                    "<orange>{戰團昇華技能（套裝 III 投擲武器）：}投擲武器觸發戰團共鳴與連鎖特效。",
+                )
+            )
     if rot_f_ex.get("use_echoing_strikes") and "Echoing Strikes" not in existing:
         bar.append(
             (
@@ -2419,11 +2579,19 @@ ZH_BASE_MAP = {
     "Vaal Greaves": "瓦爾脛甲",
     "Vaal Mitts": "瓦爾長手套",
     "Blacksteel Tower Shield": "黑鋼塔盾",
-    "Covetous Blade": "貪婪之刃",
+    "Covetous Blade": "貪婪之劍",
     "Heraldric Tower Shield": "紋章塔盾",
     "Runemastered Vampiric Longsword": "符文大師吸血長劍",
     "Vampiric Longsword": "吸血長劍",
     "Warrior Greathelm": "戰士巨盔",
+    "Tethering Bands": "解脫纏帶",
+    "Ancestral Mail": "先祖鎖甲",
+    "Warlord Cuirass": "軍閥胸甲",
+    "Portent Amulet": "惡兆護身符",
+    "Lament Amulet": "悼亡護身符",
+    "Absent Amulet": "虛無護身符",
+    "Anemic Flask": "貧血藥劑",
+    "Jade Amulet": "翠玉護身符",
 }
 ZH_UNIQUE_MAP = {
     "Against the Darkness": "力抗黑暗",
@@ -2431,28 +2599,40 @@ ZH_UNIQUE_MAP = {
     "Lavianga's Spirits": "拉維安加之泉",
     "Oro's Sacrifice": "歐羅的貢品",
     "Redblade Banner": "紅刃旗幟",
-    "Sable Edge": "黑貂之鋒",
+    "Sable Edge": "漆黑之刃",
     "Atziri's Acuity": "阿茲里的捷思",
     "Atziri's Splendour": "阿茲里的光輝",
     "Atziri's Step": "阿茲里的金履",
     "Beacon of Azis": "阿齊茲的燈塔",
     "Belly of the Beast": "巨獸之腹",
     "Berek's Grip": "貝雷克的冰與雷之曲",
+    "Berek's Respite": "貝雷克的火與雷之樂",
+    "Birth of Fury": "憤怒的誕生",
     "Blood Price": "血之代價",
+    "Choir of the Storm": "暴風之語",
     "Cloak of Flame": "烈炎之袍",
     "Constricting Command": "束縛指令",
     "Controlled Metamorphosis": "受控蛻變",
+    "Cradle of Blood": "鮮血搖籃",
+    "Edyrn's Tusks": "埃狄恩的曲牙",
     "Flesh Crucible": "血肉熔爐",
     "From Nothing": "虛空之中",
     "Hateforge": "憎恨熔爐",
+    "Headhunter": "獵首",
     "Heart of the Well": "源泉之心",
     "Hinekora's Sight": "悉妮蔻拉之眼",
+    "Lightning Coil": "雷語",
     "Mageblood": "魔血",
     "Megalomaniac": "妄想症",
+    "Meginord's Girdle": "梅吉諾德的力量泉源",
     "Prism of Belief": "信仰棱鏡",
     "Ryslatha's Coil": "瑞斯拉薩之纏",
     "Soul Tether": "靈魂羈絆",
+    "Temporalis": "時空之物",
     "The Adorned": "奢華珠寶",
+    "The Master's Reach": "主宰之觸",
+    "Trampletoe": "踐踏之鞋",
+    "Venopuncture": "脈絡針刺",
     "Zerphi's Serape": "澤菲的披肩",
 }
 ZH_KEYSTONE_MAP: dict[str, str] = {
@@ -2625,6 +2805,7 @@ ZH_PRISM_SKILL_MAP = {
     "Sniper's Mark": "狙擊者印記",
 }
 ZH_AUG_MAP = {
+    "Ancient Rune of Blades": "遠古刀刃符文",
     "Farrul's Rune of the Chase": "費爾羅的追擊符文",
     "Fenumus' Rune of Agony": "費努姆斯的苦痛符文",
     "Greater Body Rune": "高階肉體符文",
@@ -2633,17 +2814,21 @@ ZH_AUG_MAP = {
     "Idol of Sirrius": "席里斯魔偶",
     "Iron Rune (Weapon)": "鍛鐵符文",
     "Jiquani's Soul Core of Severing": "吉卡尼的斷絕靈魂核心",
+    "Legacy of Foxshade": "狐影傳承符文",
+    "Legacy of Trampletoe": "踐踏傳承符文",
     "Perfect Body Rune": "完美肉體符文",
     "Perfect Desert Rune": "完美沙漠符文",
     "Perfect Glacial Rune": "完美冰川符文",
     "Perfect Iron Rune (Armour)": "完美鍛鐵符文（護甲）",
     "Perfect Iron Rune (Weapon)": "完美鍛鐵符文",
     "Perfect Storm Rune": "完美風暴符文",
+    "Quipolatl's Soul Core of Flow": "克特帕托的流動靈魂核心",
     "Saqawal's Rune of the Sky": "薩卡瓦爾的天空符文",
     "Soul Core of Tacati": "塔卡提靈魂核心",
     "Soul Core of Ticaba": "提卡巴靈魂核心",
 }
 ZH_SLOT_RARE_NAME = {
+    "Weapon1": "稀有雙手巨劍",
     "Weapon2": "稀有雙手巨劍",
     "Offhand2": "稀有副手雙手劍",
     "Helm1": "稀有護甲頭盔",
@@ -3014,6 +3199,69 @@ def translate_mod_zh(line: str) -> str:
         (r"^Grants Skill: Level (\d+) Fangs of Agnar$", r"賦予技能：等級 \1 阿格納爾之牙"),
         (r"^Grants Skill: Level (\d+) Infernal Step$", r"賦予技能：等級 \1 煉獄步伐"),
         (r"^Grants Skill: Level (\d+) Feasting Blade$", r"賦予技能：等級 \1 饗宴之刃"),
+        (r"^Grants Skill: Level (\d+) Herald of the Royal Queen$", r"賦予技能：等級 \1 皇家女王之捷"),
+        (r"^Grants Skill: Level (\d+) Flamewalker$", r"賦予技能：等級 \1 烈焰行者"),
+        (r"^Grants Skill: Level (\d+) Lightning Bolt$", r"賦予技能：等級 \1 閃電箭"),
+        (r"^Grants Skill: Level (\d+) Untether$", r"賦予技能：等級 \1 釋放束縛"),
+        (r"^Grants Skill: Level (\d+) Valako's Charge$", r"賦予技能：等級 \1 瓦拉科的充能"),
+        (r"^Grants Skill: Level (\d+) Blink$", r"賦予技能：等級 \1 閃現"),
+        (r"^Grants Skill: Level (\d+) Herald of Blood$", r"賦予技能：等級 \1 鮮血之捷"),
+        (r"^Grants Skill: Level (\d+) Cast on Critical$", r"賦予技能：等級 \1 暴擊時施放"),
+        (r"^-1 Prefix Modifier allowed$", r"允許的前綴詞綴 -1"),
+        (r"^-1 Suffix Modifier allowed$", r"允許的後綴詞綴 -1"),
+        (r"^Vaal Pact$", r"瓦爾冥約"),
+        (
+            r"^(\d+(?:\.\d+)?)% of Physical damage dealt by your Hits causes Blood Loss$",
+            r"你的擊中造成的物理傷害的 \1% 造成失血",
+        ),
+        (r"^(\d+(?:\.\d+)?)% increased Attribute Requirements$", r"能力值需求提高 \1%"),
+        (
+            r"^Deal (\d+(?:\.\d+)?)% of Overkill damage to enemies within 2 metres of the enemy killed$",
+            r"將擊殺溢傷的 \1% 傷害施加於被擊殺敵人 2 公尺內的敵人",
+        ),
+        (r"^Bleeding Enemies you Kill with Hits Shatter$", r"你以擊中擊殺的流血敵人會粉碎"),
+        (r"^Critical Hits Ignore Enemy Monster Lightning Resistance$", r"暴擊無視敵人閃電抗性"),
+        (r"^Trigger Lightning Bolt Skill on Critical Hit$", r"暴擊時觸發閃電箭技能"),
+        (r"^Reveal Weaknesses against Rare and Unique enemies$", r"揭露稀有與傳奇敵人的弱點"),
+        (r"^Eat a Soul when you Hit an enemy with an Open Weakness$", r"擊中有暴露弱點的敵人時吞噬靈魂"),
+        (
+            r"^(\d+(?:\.\d+)?)% of damage taken from enemies with an Open Weakness Recouped as Life$",
+            r"承受有暴露弱點敵人傷害的 \1% 轉化為生命恢復",
+        ),
+        (r"^Possessed by Spirit Of The Boar$", r"受到野豬之靈附體"),
+        (r"^Cannot be Heavy Stunned while Sprinting$", r"衝刺時不會受到重度暈眩"),
+        (r"^(\d+) to (\d+) Physical Thorns damage$", r"\1 至 \2 點物理荊棘傷害"),
+        (r"^Flammability cannot be inflicted on you$", r"你不會受到易燃狀態影響"),
+        (r"^\+(\d+(?:\.\d+)?)% of Armour also applies to Fire Damage$", r"+\1% 護甲亦套用於火焰傷害"),
+        (r"^\+(\d+(?:\.\d+)?)% of Armour also applies to Elemental Damage$", r"+\1% 護甲亦套用於元素傷害"),
+        (
+            r"^(\d+(?:\.\d+)?)% of Physical damage from Hits taken as Lightning damage$",
+            r"擊中承受的 \1% 物理傷害轉為閃電傷害",
+        ),
+        (r"^(-?\d+(?:\.\d+)?)% to Lightning Resistance$", r"閃電抗性 \1%"),
+        (r"^\+(\d+)% to Fire and Lightning Resistances$", r"火焰與閃電抗性 +\1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Critical Damage Bonus while Shocked$", r"處於感電狀態時暴擊傷害加成提高 \1%"),
+        (
+            r"^Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Ignited Ground$",
+            r"可受元素地面強化的風屬性技能視為受到點燃地面強化",
+        ),
+        (r"^(\d+(?:\.\d+)?)% increased Armour and Energy Shield$", r"護甲與能量護盾提高 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Magnitude of Bleeding you inflict$", r"你造成的流血強度提高 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Flask Charges used$", r"藥劑充能消耗提高 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Flask Charges gained$", r"藥劑充能獲取提高 \1%"),
+        (r"^Gain (\d+(?:\.\d+)?) Glory per second during Life Flasks$", r"生命藥劑作用期間每秒獲得 \1 榮耀"),
+        (
+            r"^Gain (\d+(?:\.\d+)?) Rage when a Life Flask Ends if you have at least 200 Strength$",
+            r"力量達 200 以上時，生命藥劑結束時獲得 \1 層盛怒",
+        ),
+        (r"^When you kill a Rare monster, you gain its Modifiers for 60 seconds$", r"擊殺稀有怪物時獲得其詞綴 60 秒"),
+        (r"^Skills have (-?\d+(?:\.\d+)?) seconds to Cooldown$", r"技能冷卻時間 \1 秒"),
+        (r"^(\d+(?:\.\d+)?)% of Damage taken Recouped as Mana$", r"承受傷害的 \1% 轉化為魔力恢復"),
+        (r"^(\d+(?:\.\d+)?)% reduced Movement Speed Penalty while Readied$", r"蓄勢待發時移動速度懲罰減少 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Skill Effect Duration$", r"技能效果持續時間延長 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Cooldown Recovery Rate$", r"冷卻回復速度提高 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Movement Speed when on Full Life$", r"滿血時移動速度提高 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Evasion Rating when on Full Life$", r"滿血時閃避值提高 \1%"),
         (r"^Grants Skill: Raise Shield$", r"賦予技能：舉盾"),
         (
             r"^Hits with this Weapon have (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) Added Cold Damage per Player Level$",
@@ -3030,6 +3278,10 @@ def translate_mod_zh(line: str) -> str:
         ),
         (r"^Bejewelled$", r"鑲寶"),
         (r"^No Physical Damage$", r"無物理傷害"),
+        (r"^Adds (\d+) to (\d+) Fire Damage$", r"附加 \1 至 \2 火焰傷害"),
+        (r"^Adds (\d+) to (\d+) Cold Damage$", r"附加 \1 至 \2 冰冷傷害"),
+        (r"^Adds (\d+) to (\d+) Lightning Damage$", r"附加 \1 至 \2 閃電傷害"),
+        (r"^Adds (\d+) to (\d+) Chaos Damage$", r"附加 \1 至 \2 混沌傷害"),
         (r"^Hits with this Weapon always Ignite targets that are on Full Life$", r"此武器擊中滿血目標時必定點燃"),
         (
             r"^Gain (\d+(?:\.\d+)?)% of Damage as Extra Fire Damage per Sacrificial Flame$",
@@ -3066,6 +3318,7 @@ def stage_gear_notes(
     gear_list: list[dict] | None = None,
     *,
     use_laviangas: bool = False,
+    use_cradle_of_blood: bool = False,
     has_blood_magic: bool | None = None,
 ) -> list[dict]:
     has_real_gear = bool(gear_list) and any(not it["slot"].startswith("Jewel") for it in (gear_list or ()))
@@ -3115,7 +3368,9 @@ def stage_gear_notes(
         f"第 {stage_num} 章" if stage_num <= 6 else {7: "終局前期", 8: "終局中期", 9: "終局後期", 10: "頂配"}[stage_num]
     )
     slots: list[dict] = []
+    has_distinct_ws1 = "Weapon1" in by_slot
     for skey in (
+        "Weapon1",
         "Weapon2",
         "Offhand2",
         "Helm1",
@@ -3135,7 +3390,7 @@ def stage_gear_notes(
         augs = "、".join(ZH_AUG_MAP[a] for a in it["augments"]) if it["augments"] else "無"
         anoint_nm = str(it.get("anoint_name") or "").strip()
         anoint = f"\n塗油：{_translate_passive_node_name_zh(anoint_nm)}" if anoint_nm else ""
-        if skey == "Weapon2" and stage_num >= 2:
+        if skey == "Weapon2" and stage_num >= 2 and not has_distinct_ws1:
             slots.append(
                 SE.make_inventory_slot(
                     "Weapon1",
@@ -3217,7 +3472,16 @@ def stage_gear_notes(
         slots.append(
             SE.make_inventory_slot("Flask1", "<green>{生命藥劑：}終極生命藥劑（低血時立即回復，20% 品質）。", slot_x=0)
         )
-        if (not eff_bm_se) and use_laviangas:
+        if eff_bm_se and use_cradle_of_blood:
+            slots.append(
+                SE.make_inventory_slot(
+                    "Flask1",
+                    "<orange>{血源藥劑：}鮮血搖籃（貧血藥劑，20% 品質；祭血術施放前扣生命累積充能，飲用消耗全部充能獲得鮮血之井額外物理傷害 10 秒）。",
+                    slot_x=1,
+                    unique_name="Cradle of Blood",
+                )
+            )
+        elif (not eff_bm_se) and use_laviangas:
             slots.append(
                 SE.make_inventory_slot(
                     "Flask1",
@@ -3282,9 +3546,12 @@ def assert_stage_legal(
     ti: int,
     max_st: int,
     sp_cap: int,
+    *,
+    no_reservation_skills: Iterable[str] = (),
 ) -> tuple[int, tuple[int, int, int]]:
     max_sups = 2 if stage_num == 1 else (3 if stage_num in (2, 3) else (4 if stage_num <= 6 else 5))
     seen_lineage: set[str] = set()
+    no_res_set = set(no_reservation_skills)
     _sp_30 = {
         "Herald of Blood",
         "Herald of Ash",
@@ -3295,7 +3562,8 @@ def assert_stage_legal(
         "Berserk",
     }
     _sp_banner = {"War Banner", "Dread Banner", "Defiance Banner"}
-    _sp_60 = {"Blink"}
+    _sp_60 = {"Blink", "Blasphemy"}
+    _sp_100 = {"Cast on Critical"}
     _allow_empty_skills = {
         "Berserk",
         "Summon Squire",
@@ -3306,12 +3574,15 @@ def assert_stage_legal(
     for sk, sups, _ in sbar:
         assert len(sups) >= 1 or (sk in _allow_empty_skills), f"Stage {stage_num} {sk} has EMPTY support list!"
         assert len(sups) <= max_sups, f"Stage {stage_num} {sk} has {len(sups)} supports > cap {max_sups}"
-        if sk in _sp_30:
-            sp_used += 30
-        elif sk in _sp_banner:
-            sp_used += 27 if stage_num >= 7 else 30
-        elif sk in _sp_60:
-            sp_used += 60
+        if sk not in no_res_set:
+            if sk in _sp_30:
+                sp_used += 30
+            elif sk in _sp_banner:
+                sp_used += 27 if stage_num >= 7 else 30
+            elif sk in _sp_60:
+                sp_used += 60
+            elif sk in _sp_100:
+                sp_used += 100
         min_lv = _CORE_GEM_META[sk].min_level
         assert GM.GEM_REQ_LV[min_lv] <= clv, f"Stage {stage_num} {sk} min Lv{min_lv} > Lv{clv}"
         seen_cats: set[str] = set()
@@ -3330,7 +3601,7 @@ def assert_stage_legal(
                 seen_lineage.add(sn)
     assert sp_used <= sp_cap, f"Stage {stage_num} Spirit {sp_used} > {sp_cap}"
     gs, gd, gi = calc_global_support_reqs(sbar)
-    ps, pd, pi = calc_per_skill_support_reqs(sbar, clv, stage_num)
+    ps, pd, pi = calc_per_skill_support_reqs(sbar, clv, stage_num, item_granted_skills=no_res_set)
     assert ts >= max(gs, ps) and td >= max(gd, pd) and ti >= max(gi, pi), (
         f"Stage {stage_num} attr shortfall: {ts}/{td}/{ti} < global {gs}/{gd}/{gi} / per-skill {ps}/{pd}/{pi}"
     )
@@ -3577,6 +3848,17 @@ def _build_endgame_blueprint_from_raw(
         use_echoing_strikes=bool(rot_f.get("use_echoing_strikes", False)),
         use_shock_and_awe=bool(rot_f.get("use_shock_and_awe", False)),
         use_slicing_winds=bool(rot_f.get("use_slicing_winds", False)),
+        use_ancestral_cry=bool(rot_f.get("use_ancestral_cry", False)),
+        use_blasphemy=bool(rot_f.get("use_blasphemy", False)),
+        blasphemy_curse=str(rot_f.get("blasphemy_curse") or raw_t.get("blasphemy_curse") or ""),
+        use_coc_comet=bool(rot_f.get("use_coc_comet", False) or str(gs_d.get("amulet_mode", "")) == "absent_coc"),
+        use_cradle_of_blood=bool(raw_t.get("use_cradle_of_blood", gs_d.get("use_cradle_of_blood", False))),
+        clear_skill_mode=str(raw_t.get("clear_skill_mode") or "cyclone"),
+        ws1_sword_base=str(raw_t.get("ws1_sword_base") or gs_d.get("ws1_sword_base") or ""),
+        warband_choice=str(raw_t.get("warband_choice") or (ap.get("warband_choice", "none") if ap else "none")),
+        eviscerate_supports=tuple(ss.get("Eviscerate") or raw_t.get("eviscerate_supports") or ()) or None,
+        infernal_step_supports=tuple(ss.get("Infernal Step") or raw_t.get("infernal_step_supports") or ()) or None,
+        ancestral_cry_supports=tuple(ss.get("Ancestral Cry") or raw_t.get("ancestral_cry_supports") or ()) or None,
         v7_maa_supports=is_v7,
         boss_all_ws2=True,
         cc2_dist_m=1.25,
@@ -3645,6 +3927,18 @@ _MAA_SKILL_ZH = {
     "Defiance Banner": "反抗之旗",
     "Wind Dancer": "風舞者",
     "Blink": "閃現",
+    "Blasphemy": "瀆神",
+    "Cast on Critical": "暴擊時施放",
+    "Comet": "彗星",
+    "Eviscerate": "剔骨",
+    "Infernal Step": "煉獄步伐",
+    "Ancestral Cry": "先祖戰吼",
+    "Forge of the Molten One": "熔主鍛爐",
+    "Conduit of the Stormy Seas": "怒海導引",
+    "Tempest of the Snowy Peaks": "雪峰狂嵐",
+    "Sand of the Dunes": "沙丘之沙",
+    "Flamewalker": "烈焰行者",
+    "Lightning Bolt": "閃電箭",
     "Echoing Strikes": "迴響打擊",
     "Shock and Awe": "雷霆震懾",
     "Slicing Winds": "風切居合",
@@ -3680,6 +3974,16 @@ _MAA_SKILL_WS_BINDING = {
     "Defiance Banner": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Wind Dancer": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Blink": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Blasphemy": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Cast on Critical": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Comet": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Eviscerate": ("I", "<green>{【套裝 I】}", frozenset({1})),
+    "Infernal Step": ("I", "<green>{【套裝 I】}", frozenset({1})),
+    "Ancestral Cry": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Forge of the Molten One": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Conduit of the Stormy Seas": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Tempest of the Snowy Peaks": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Sand of the Dunes": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Echoing Strikes": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Shock and Awe": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Slicing Winds": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
@@ -3827,21 +4131,41 @@ def _make_pob_stage_spec(
     """Build a canonical `core.stage_export.PobStageSpec` with strict weapon-set skill flags."""
     ts, td, ti = attrs
     caps = _stage_level_caps(snum)
+    _granted_skill_lvs = _granted_no_res_skill_levels(gear_list)
     skill_specs: list[SE.PobSkillSpec] = []
     sbar_sk_set = {sk for sk, _, _ in sbar}
     for sk_name, sups, _ in sbar:
-        glv = max_legal_gem_lv(sk_name, clv, ts, td, ti, allow_corrupt_21=(snum == 10), cap_override=caps.get(sk_name))
+        if sk_name in _granted_skill_lvs:
+            glv = int(_granted_skill_lvs[sk_name])
+            gq = 0
+        else:
+            glv = max_legal_gem_lv(
+                sk_name, clv, ts, td, ti, allow_corrupt_21=(snum == 10), cap_override=caps.get(sk_name)
+            )
+            gq = _stage_gem_quality(snum, sk_name, item_granted_skills=_granted_skill_lvs.keys())
         is_en = not (snum == 3 and sk_name == "Perforate")
         ws_sets = (
             _resolve_skill_ws_binding(sk_name, end_result, snum=snum, sbar_skills=sbar_sk_set)[2]
             if snum >= 2
             else frozenset({1, 2})
         )
+        sup_lv_ov: dict[str, int] = {}
+        sup_q_ov: dict[str, int] = {}
+        if sk_name == "Blasphemy":
+            for sn in sups:
+                if sn in v4.LEGAL_BLASPHEMY_CURSES:
+                    sup_lv_ov[sn] = max_legal_gem_lv(sn, clv, ts, td, ti, cap_override=caps.get(sn))
+                    sup_q_ov[sn] = 20 if snum >= 7 else 0
+        elif sk_name == "Cast on Critical":
+            for sn in sups:
+                if sn == "Comet":
+                    sup_lv_ov[sn] = max_legal_gem_lv(sn, clv, ts, td, ti, cap_override=caps.get(sn))
+                    sup_q_ov[sn] = 20 if snum >= 7 else 0
         skill_specs.append(
             SE.PobSkillSpec(
                 name=sk_name,
                 level=glv,
-                quality=_stage_gem_quality(snum, sk_name),
+                quality=gq,
                 supports=tuple(sups),
                 enabled=is_en,
                 label=(
@@ -3853,21 +4177,29 @@ def _make_pob_stage_spec(
                 gem_id_override=GEM_META[sk_name],
                 support_level=1,
                 support_quality=0,
+                support_level_overrides=sup_lv_ov or None,
+                support_quality_overrides=sup_q_ov or None,
             )
         )
 
     items_by_slot: dict[str, str] = {}
     if gear_list is not None:
+        has_distinct_ws1_pob = any(it["slot"] == "Weapon1" for it in gear_list)
         for it in gear_list:
             if it["slot"].startswith("Jewel"):
                 continue
             pob_txt = exp3.item_summary_to_pob_text(it)
             if it.get("rarity") == "Unique":
                 v2items.assert_unique_obtainable(str(it.get("name") or ""))
-            if it["slot"] == "Weapon2":
+            if it["slot"] == "Weapon1":
                 items_by_slot["Weapon 1"] = pob_txt
-                if snum >= 2:
+            elif it["slot"] == "Weapon2":
+                if has_distinct_ws1_pob:
                     items_by_slot["Weapon 1 Swap"] = pob_txt
+                else:
+                    items_by_slot["Weapon 1"] = pob_txt
+                    if snum >= 2:
+                        items_by_slot["Weapon 1 Swap"] = pob_txt
             elif it["slot"] == "Offhand2":
                 items_by_slot["Weapon 2"] = pob_txt
                 if snum >= 2:
@@ -3910,10 +4242,23 @@ def _make_pob_stage_spec(
                 (end_result or {}).get("use_laviangas")
                 or ((end_result or {}).get("gear_spec") or {}).get("use_laviangas", False)
             )
+            eff_use_cradle = eff_bm and bool(
+                (end_result or {}).get("use_cradle_of_blood")
+                or ((end_result or {}).get("gear_spec") or {}).get("use_cradle_of_blood", False)
+            )
             items_by_slot["Flask 1"] = (
                 "Rarity: MAGIC\nSeething Ultimate Life Flask\nUltimate Life Flask\nQuality: 20\nItem Level: 75\nImplicits: 0\nInstant Recovery on Low Life"
             )
-            if eff_bm:
+            if eff_bm and eff_use_cradle:
+                items_by_slot["Flask 2"] = (
+                    "Rarity: UNIQUE\nCradle of Blood\nAnemic Flask\nQuality: 20\nItem Level: 76\nImplicits: 0\n"
+                    "No Mana Recovery\n"
+                    "Gains 3 Charges when you use a skill per 1% of maximum Life in that Skill's Upfront Cost\n"
+                    "300% increased maximum Charges\n"
+                    "Requires no charge to use\n"
+                    "Consumes all charges when used to grant Bloodwell for 10 seconds"
+                )
+            elif eff_bm:
                 items_by_slot["Flask 2"] = (
                     "Rarity: NORMAL\nUnused Mana Flask (Blood Magic)\nUltimate Mana Flask\nQuality: 0\nItem Level: 75\nImplicits: 0"
                 )
@@ -4111,7 +4456,17 @@ def _build_stage_build_doc(
             or (BLOOD_MAGIC_NODE in disc_list)
         )
     )
-    inv_slots = stage_gear_notes(snum, gear_list, use_laviangas=_er_use_lav, has_blood_magic=_er_has_bm)
+    _er_use_cradle = bool(
+        (end_result or {}).get("use_cradle_of_blood")
+        or ((end_result or {}).get("gear_spec") or {}).get("use_cradle_of_blood", False)
+    )
+    inv_slots = stage_gear_notes(
+        snum,
+        gear_list,
+        use_laviangas=_er_use_lav,
+        use_cradle_of_blood=_er_use_cradle,
+        has_blood_magic=_er_has_bm,
+    )
 
     def _assert_zh_clean(raw_s: str, ctx: str) -> None:
         plain = re.sub(r"<[^>]+>", "", raw_s)
@@ -4520,7 +4875,8 @@ def export_endgame_stage_with_jewels(
     sbar = stage_skill_bar(stage_num, sim_result)
     sp_cap = int(sim_result.get("spirit", {}).get("total", 100))
     gs_req, gd_req, gi_req = calc_global_support_reqs(sbar)
-    ps_req, pd_req, pi_req = calc_per_skill_support_reqs(sbar, clv, stage_num)
+    _pv_granted_sk = _granted_no_res_skill_levels(items).keys()
+    ps_req, pd_req, pi_req = calc_per_skill_support_reqs(sbar, clv, stage_num, item_granted_skills=_pv_granted_sk)
     need_s, need_d, need_i = (
         max(int(agg["req_str"]), gs_req, ps_req),
         max(int(agg["req_dex"]), gd_req, pd_req),
@@ -4622,7 +4978,8 @@ def export_endgame_stage_with_jewels(
             disconnected_nodes=disc_list,
             amulet_anoint=amulet_anoint,
         )
-        assert_stage_legal(stage_num, sbar, clv, ts1, td1, ti1, 99, sp_cap)
+        _pv_no_res = _granted_no_res_skill_levels(items).keys()
+        assert_stage_legal(stage_num, sbar, clv, ts1, td1, ti1, 99, sp_cap, no_reservation_skills=_pv_no_res)
         assert_gear_attrs_legal(
             stage_num,
             items,
@@ -4635,7 +4992,8 @@ def export_endgame_stage_with_jewels(
             amulet_anoint=amulet_anoint,
         )
 
-    assert_stage_legal(stage_num, sbar, clv, ts, td, ti, 99, sp_cap)
+    _pv_no_res_s2 = _granted_no_res_skill_levels(items).keys()
+    assert_stage_legal(stage_num, sbar, clv, ts, td, ti, 99, sp_cap, no_reservation_skills=_pv_no_res_s2)
     assert_gear_attrs_legal(
         stage_num,
         items,
@@ -5918,7 +6276,8 @@ def main() -> None:
                 disconnected_nodes=st_disc_list or None,
                 amulet_anoint=st_j_anoint,
             )
-            assert_stage_legal(snum, sbar, clv, ts1, td1, ti1, max_st, eff_sp_cap)
+            _st_no_res = _granted_no_res_skill_levels(stage_items_check or gear_list).keys()
+            assert_stage_legal(snum, sbar, clv, ts1, td1, ti1, max_st, eff_sp_cap, no_reservation_skills=_st_no_res)
             if stage_items_check:
                 assert_gear_attrs_legal(
                     snum,
@@ -5932,7 +6291,10 @@ def main() -> None:
                     amulet_anoint=st_j_anoint,
                 )
 
-        sp_used, sup_pool = assert_stage_legal(snum, sbar, clv, ts, td, ti, max_st, eff_sp_cap)
+        _st_no_res_s2 = _granted_no_res_skill_levels(stage_items_check or gear_list).keys()
+        sp_used, sup_pool = assert_stage_legal(
+            snum, sbar, clv, ts, td, ti, max_st, eff_sp_cap, no_reservation_skills=_st_no_res_s2
+        )
         if stage_items_check:
             assert_gear_attrs_legal(
                 snum,
@@ -6113,6 +6475,7 @@ def main() -> None:
     # Hard PoB2 TotalEHP export gate BEFORE live poe.ninja publish or writing outputs!
     want_upload = "--no-upload" not in sys.argv
     is_prod_res = pathlib.Path(V4_RES_PATH).resolve() == pathlib.Path(_P.MAA_RESULTS_JSON).resolve()
+    is_prod_out = pathlib.Path(OUT_ROOT).resolve() == pathlib.Path(_P.MAA_BUILD_ROOT).resolve()
     verified_ehp = verify_exported_pob_ehp(
         pob_xml,
         saved_all=v4_all,
@@ -6137,7 +6500,8 @@ def main() -> None:
     pob_xml = header + "</Build>" + rest
     # Persist exact synced campaign travel/metrics/evaluated_* tables, synced endgame travel maps,
     # and authoritative 10-stage progression_audit back into maa_sword_results.json so saved JSON == saved XML!
-    if is_prod_res and pathlib.Path(V4_RES_PATH).exists():
+    # Skip writing back to the committed production JSON when OUT_ROOT is redirected (e.g. offline rebuild tests).
+    if is_prod_res and is_prod_out and pathlib.Path(V4_RES_PATH).exists():
         _res_path = pathlib.Path(V4_RES_PATH)
         _disk_d = json.loads(_res_path.read_text(encoding="utf-8"))
         if isinstance(_disk_d.get("campaign_stages"), dict) and isinstance(

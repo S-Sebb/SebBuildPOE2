@@ -513,17 +513,22 @@ class MaaGearSpec:
     """
 
     helm_mode: str = "blood_price"  # "blood_price" | "rare_crit" | "rare_crit_lightning"
-    body_mode: str = "cloak_of_flame"  # "cloak_of_flame" | "rare_armour"
-    amulet_mode: str = "hinekora"  # "hinekora" | "rare_melee_spirit" | "rare_melee_crit" | "beacon_of_azis"
-    belt_mode: str = "rare_heavy"  # "rare_heavy" | "rare_heavy_armour_str" | "ryslatha" | "soul_tether" | "mageblood_speed_res" | "mageblood_crit_res" | "mageblood_crit_speed" | "mageblood_maxres_speed"
-    sword_base: str = "Greatsword"  # "Greatsword" | "Flamberge" | "Holy Longsword" | "Balanced Longsword" | "Khanda" | "Hungering Longsword" | "Lithe Blade"
+    helm_rune: str = "auto"  # "auto" | "Quipolatl's Soul Core of Flow" | "Perfect Body Rune" | "Greater Body Rune" | "Soul Core of Tacati"
+    body_mode: str = "cloak_of_flame"  # "cloak_of_flame" | "rare_armour" | "warlord_cuirass" | "edyrns_tusks" | "lightning_coil" | "temporalis"
+    amulet_mode: str = "hinekora"  # "hinekora" | "rare_melee_spirit" | "rare_melee_spirit_attr" | "rare_melee_crit" | "beacon_of_azis" | "choir_of_the_storm" | "portent_blink" | "lament_hob" | "absent_coc"
+    belt_mode: str = "rare_heavy"  # "rare_heavy" | "rare_heavy_armour_str" | "ryslatha" | "soul_tether" | "headhunter" | "meginords_girdle" | "mageblood_*"
+    sword_base: str = "Greatsword"  # "Greatsword" | "Flamberge" | "Holy Longsword" | "Balanced Longsword" | "Khanda" | "Hungering Longsword" | "Lithe Blade" | "Sable Edge" | "Oro's Sacrifice"
+    ws1_sword_base: str = ""  # Optional WS1 clear 2H Sword swap (e.g. "Oro's Sacrifice" for Infernal Step WS1 + Rare Greatsword WS2 Worldcutter)
     sword_suffixes: str = "berserk_ruin"  # "berserk_ruin" | "berserk_infamy" | "berserk_ferocity" | "infamy_ruin" | "infamy_ferocity" | "ruin_ferocity"
-    weapon_runes: str = "iron_iron"  # "iron_iron" | "saqawal_iron" | "fenumus_iron" | "jiquani_iron"
+    weapon_runes: str = "iron_iron"  # "iron_iron" | "saqawal_iron" | "fenumus_iron" | "jiquani_iron" | "ancient_iron"
+    gloves_mode: str = "rare"  # "rare" | "atziris_acuity" | "masters_reach"
     gloves_rune: str = "auto"  # "auto" | "Perfect Body Rune" | "Greater Body Rune" | "Idol of Sirrius"
     gloves_crit: bool = False  # True -> Crit Damage Bonus suffix instead of Attack Speed on Gloves
-    boots_mode: str = "armour"  # "armour" | "evasion" | "evasion_deflect" | "atziris_step"
-    boots_rune: str = "auto"  # "auto" | "Farrul's Rune of the Chase" | "Perfect Body Rune"
-    ring2_mode: str = "rare"  # "rare" | "bereks_grip"
+    boots_mode: str = (
+        "armour"  # "armour" | "evasion" | "evasion_deflect" | "atziris_step" | "trampletoe" | "birth_of_fury"
+    )
+    boots_rune: str = "auto"  # "auto" | "Farrul's Rune of the Chase" | "Perfect Body Rune" | "Legacy of Trampletoe"
+    ring2_mode: str = "rare"  # "rare" | "bereks_grip" | "venopuncture" | "bereks_respite"
     sustain_mode: str = "blood_magic"  # "blood_magic" | "mana"
     need_cm_ele_buffer: bool = False  # True -> keep +10% Ele Res headroom for Controlled Metamorphosis
     giants_blood: bool = (
@@ -534,6 +539,7 @@ class MaaGearSpec:
     )
     offhand_sword_base: str = ""  # Optional override for offhand 2H sword base (empty -> sword_base or "Greatsword")
     use_laviangas: bool = False  # True -> equip Lavianga's Spirits on Mana builds (counts as constant Mana Flask use)
+    use_cradle_of_blood: bool = False  # True -> equip Cradle of Blood Mana Flask on Blood Magic builds (Bloodwell buff)
     special_variants: tuple[dict, ...] = ()  # Drop-in hook for `core.special_variants`
 
     def to_dict(self) -> dict:
@@ -553,12 +559,310 @@ class MaaGearSpec:
     def tag(self) -> str:
         bt = f":b={self.boots_mode}" if self.boots_mode != "armour" else ""
         br = f":br={self.boots_rune}" if self.boots_rune != "auto" else ""
+        gm = f":gm={self.gloves_mode}" if self.gloves_mode != "rare" else ""
+        hr = f":hr={self.helm_rune}" if self.helm_rune != "auto" else ""
         r2 = f":r2={self.ring2_mode}" if self.ring2_mode != "rare" else ""
+        ws1 = f":ws1={self.ws1_sword_base}" if self.ws1_sword_base else ""
+        cb = ":cb=1" if self.use_cradle_of_blood else ""
         return (
-            f"{self.helm_mode}|{self.body_mode}|{self.amulet_mode}|{self.belt_mode}|"
-            f"{self.sword_base}:{self.sword_suffixes}:{self.weapon_runes}|"
-            f"g={self.gloves_rune}:gc={int(self.gloves_crit)}{bt}{br}{r2}|s={self.sustain_mode}"
+            f"{self.helm_mode}{hr}|{self.body_mode}|{self.amulet_mode}|{self.belt_mode}|"
+            f"{self.sword_base}{ws1}:{self.sword_suffixes}:{self.weapon_runes}|"
+            f"g={self.gloves_rune}{gm}:gc={int(self.gloves_crit)}{bt}{br}{r2}{cb}|s={self.sustain_mode}"
         )
+
+
+def make_atziris_acuity(tier: str) -> v2.LiteralItem:
+    """PoE2 1.0 `Atziri's Acuity` (`Atziris_Acuity.txt`: Lv9 Herald of the Royal Queen, 10% Phys Leech, Vaal Pact)."""
+    t = tier.strip().lower()
+    ar_pct = {"early": 175, "mid": 175, "late": 180, "chase": 190}[t]
+    life = {"early": 125, "mid": 125, "late": 130, "chase": 140}[t]
+    aug = "Greater Body Rune" if t in ("early", "mid", "late") else "Perfect Body Rune"
+    return v2.build_unique(
+        "Gloves1",
+        "Atziri's Acuity",
+        "Moulded Mitts",
+        65,
+        [
+            "Grants Skill: Level 9 Herald of the Royal Queen",
+            f"{ar_pct}% increased Armour",
+            f"+{life} to maximum Life",
+            "Leech 10% of Physical Attack Damage as Life",
+            "10% of Physical damage dealt by your Hits causes Blood Loss",
+            "Vaal Pact",
+        ],
+        augments=[aug],
+        quality=20,
+    )
+
+
+def make_masters_reach(tier: str) -> v2.LiteralItem:
+    """PoE2 1.0 `The Master's Reach` (`The_Masters_Reach.txt`: Reveal Weaknesses + Boss Soul Eater + Untether)."""
+    t = tier.strip().lower()
+    ar_es = {"early": 250, "mid": 250, "late": 260, "chase": 280}[t]
+    life = {"early": 100, "mid": 100, "late": 105, "chase": 115}[t]
+    iv = {"early": 20, "mid": 20, "late": 21, "chase": 23}[t]
+    rec = {"early": 90, "mid": 90, "late": 92, "chase": 96}[t]
+    aug = "Greater Body Rune" if t in ("early", "mid", "late") else "Perfect Body Rune"
+    return v2.build_unique(
+        "Gloves1",
+        "The Master's Reach",
+        "Tethering Bands",
+        65,
+        [
+            "Grants Skill: Level 15 Untether",
+            f"{ar_es}% increased Armour and Energy Shield",
+            f"+{life} to maximum Life",
+            f"+{iv} to Intelligence",
+            "Reveal Weaknesses against Rare and Unique enemies",
+            "Eat a Soul when you Hit an enemy with an Open Weakness",
+            f"{rec}% of damage taken from enemies with an Open Weakness Recouped as Life",
+        ],
+        augments=[aug],
+        quality=20,
+    )
+
+
+def make_trampletoe(tier: str, *, boots_rune: str = "auto") -> v2.LiteralItem:
+    """PoE2 1.0 `Trampletoe` (`Trampletoe.txt` 1.0.0 rework: 20% MS, 30% Overkill 2m blast, +50% attr reqs)."""
+    t = tier.strip().lower()
+    ar_pct = {"early": 75, "mid": 75, "late": 80, "chase": 90}[t]
+    aug = (
+        ("Farrul's Rune of the Chase" if t in ("late", "chase") else "Greater Body Rune")
+        if boots_rune in ("auto", "")
+        else boots_rune
+    )
+    return v2.build_unique(
+        "Boots1",
+        "Trampletoe",
+        "Trimmed Greaves",
+        65,
+        [
+            "20% increased Movement Speed",
+            f"{ar_pct}% increased Armour",
+            "50% increased Attribute Requirements",
+            "Deal 30% of Overkill damage to enemies within 2 metres of the enemy killed",
+        ],
+        augments=[aug],
+        quality=20,
+    )
+
+
+def make_birth_of_fury_1_0(tier: str, *, boots_rune: str = "auto") -> v2.LiteralItem:
+    """PoE2 1.0 `Birth of Fury` (`Birth_of_Fury.txt` 1.0.0 rework: Flamewalker trail, 20% MS, +25% AR to Fire)."""
+    t = tier.strip().lower()
+    ar = {"early": 50, "mid": 50, "late": 52, "chase": 56}[t]
+    life = {"early": 50, "mid": 50, "late": 52, "chase": 56}[t]
+    fres = {"early": 25, "mid": 25, "late": 26, "chase": 28}[t]
+    aug = (
+        ("Farrul's Rune of the Chase" if t in ("late", "chase") else "Greater Body Rune")
+        if boots_rune in ("auto", "")
+        else boots_rune
+    )
+    return v2.build_unique(
+        "Boots1",
+        "Birth of Fury",
+        "Stone Greaves",
+        65,
+        [
+            "Grants Skill: Level 9 Flamewalker",
+            "20% increased Movement Speed",
+            f"+{ar} to Armour",
+            f"+{life} to maximum Life",
+            f"+{fres}% to Fire Resistance",
+            "+25% of Armour also applies to Fire Damage",
+            "Flammability cannot be inflicted on you",
+        ],
+        augments=[aug],
+        quality=20,
+    )
+
+
+def make_venopuncture(tier: str) -> v2.LiteralItem:
+    """PoE2 1.0 `Venopuncture` (`Venopuncture.txt` 1.0.0 rework: Bleeding enemies killed with Hits Shatter)."""
+    t = tier.strip().lower()
+    pmin = 6 if t != "chase" else 7
+    pmax = 11 if t != "chase" else 12
+    str_v = {"early": 25, "mid": 25, "late": 26, "chase": 28}[t]
+    bmag = {"early": 20, "mid": 20, "late": 21, "chase": 23}[t]
+    return v2.build_unique(
+        "Ring2",
+        "Venopuncture",
+        "Iron Ring",
+        65,
+        [
+            f"Adds {pmin} to {pmax} Physical Damage to Attacks",
+            f"+{str_v} to Strength",
+            f"{bmag}% increased Magnitude of Bleeding you inflict",
+            "Bleeding Enemies you Kill with Hits Shatter",
+        ],
+        quality=0,
+        req_lv_override=36,
+    )
+
+
+def make_bereks_respite(tier: str) -> v2.LiteralItem:
+    """PoE2 1.0 `Berek's Respite` (`Bereks_Respite.txt`: Wind skills count as on Ignited Ground)."""
+    t = tier.strip().lower()
+    sd = {"early": 15, "mid": 15, "late": 16, "chase": 18}[t]
+    fl_res = {"early": 15, "mid": 15, "late": 16, "chase": 18}[t]
+    cdb = {"early": 20, "mid": 20, "late": 21, "chase": 23}[t]
+    return v2.build_unique(
+        "Ring2",
+        "Berek's Respite",
+        "Two-Stone Ring",
+        65,
+        [
+            f"+{sd} to Strength and Dexterity",
+            f"+{fl_res}% to Fire and Lightning Resistances",
+            f"{cdb}% increased Critical Damage Bonus while Shocked",
+            "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Ignited Ground",
+        ],
+        quality=0,
+        implicit_override=("+14% to Fire and Lightning Resistances",),
+        implicit_effects_override={"fire_res": 14.0, "light_res": 14.0},
+        req_lv_override=42,
+    )
+
+
+def make_choir_of_the_storm(tier: str, *, anoint_name: str = "") -> v2.LiteralItem:
+    """PoE2 1.0 `Choir of the Storm` (`Choir_of_the_Storm.txt`: auto Lightning Bolt on Crit + Crits Ignore Light Res)."""
+    t = tier.strip().lower()
+    dex = {"early": 12, "mid": 13, "late": 13, "chase": 14}[t]
+    lres = {"early": 75, "mid": 75, "late": 80, "chase": 90}[t]
+    return v2.build_unique(
+        "Amulet1",
+        "Choir of the Storm",
+        "Jade Amulet",
+        65,
+        [
+            "Grants Skill: Level 13 Lightning Bolt",
+            f"+{dex} to Dexterity",
+            f"+{lres}% to Lightning Resistance",
+            "Critical Hits Ignore Enemy Monster Lightning Resistance",
+            "Trigger Lightning Bolt Skill on Critical Hit",
+        ],
+        quality=0,
+        anoint_name=anoint_name or None,
+        req_lv_override=55,
+    )
+
+
+def make_edyrns_tusks(tier: str) -> v2.LiteralItem:
+    """PoE2 1.0 `Edyrn's Tusks` (`Edyrns_Tusks.txt` 1.0.0 rework: Spirit Of The Boar + exploding Boars)."""
+    t = tier.strip().lower()
+    ar_pct = {"early": 140, "mid": 140, "late": 144, "chase": 152}[t]
+    aug = "Greater Body Rune" if t in ("early", "mid", "late") else "Perfect Body Rune"
+    return v2.build_unique(
+        "BodyArmour1",
+        "Edyrn's Tusks",
+        "Iron Cuirass",
+        65,
+        [
+            f"{ar_pct}% increased Armour",
+            "Cannot be Heavy Stunned while Sprinting",
+            "Possessed by Spirit Of The Boar",
+            "18 to 28 Physical Thorns damage",
+        ],
+        augments=[aug, aug],
+        quality=20,
+    )
+
+
+def make_lightning_coil(tier: str) -> v2.LiteralItem:
+    """PoE2 1.0 `Lightning Coil` (`Lightning_Coil.txt`: Valako's Charge + 30-50% Phys from Hits taken as Lightning)."""
+    t = tier.strip().lower()
+    ar_ev = {"early": 100, "mid": 100, "late": 104, "chase": 112}[t]
+    life = {"early": 90, "mid": 90, "late": 92, "chase": 96}[t]
+    dex = {"early": 25, "mid": 25, "late": 26, "chase": 28}[t]
+    lres = {"early": -35, "mid": -35, "late": -34, "chase": -32}[t]
+    ptal = {"early": 40, "mid": 40, "late": 42, "chase": 46}[t]
+    aug = "Greater Body Rune" if t in ("early", "mid", "late") else "Perfect Body Rune"
+    return v2.build_unique(
+        "BodyArmour1",
+        "Lightning Coil",
+        "Ancestral Mail",
+        65,
+        [
+            "Grants Skill: Level 12 Valako's Charge",
+            f"{ar_ev}% increased Armour and Evasion",
+            f"+{life} to maximum Life",
+            f"+{dex} to Dexterity",
+            f"{lres}% to Lightning Resistance",
+            f"{ptal}% of Physical damage from Hits taken as Lightning damage",
+        ],
+        augments=[aug, aug],
+        quality=20,
+    )
+
+
+def make_meginords_girdle(tier: str) -> v2.LiteralItem:
+    """PoE2 1.0 `Meginord's Girdle` (`Meginords_Girdle.txt` 1.0.0 rework: +10 Glory/s during Life Flasks + Rage)."""
+    t = tier.strip().lower()
+    str_v = {"early": 45, "mid": 45, "late": 46, "chase": 48}[t]
+    cres = {"early": 38, "mid": 38, "late": 39, "chase": 42}[t]
+    rage = {"early": 18, "mid": 18, "late": 20, "chase": 24}[t]
+    return v2.build_unique(
+        "Belt1",
+        "Meginord's Girdle",
+        "Rawhide Belt",
+        65,
+        [
+            f"+{str_v} to Strength",
+            f"+{cres}% to Cold Resistance",
+            "50% increased Flask Charges used",
+            "100% increased Flask Charges gained",
+            "Gain 10 Glory per second during Life Flasks",
+            f"Gain {rage} Rage when a Life Flask Ends if you have at least 200 Strength",
+        ],
+        quality=0,
+        req_lv_override=40,
+    )
+
+
+def make_headhunter(tier: str = "chase") -> v2.LiteralItem:
+    """PoE2 1.0 `Headhunter` (`Headhunter.txt` 1.0.0: +40-60 Life, +10-20 Str/Dex, steal Rare mods 60s)."""
+    t = tier.strip().lower()
+    life = 56 if t == "chase" else 52
+    sd = 18 if t == "chase" else 16
+    return v2.build_unique(
+        "Belt1",
+        "Headhunter",
+        "Heavy Belt",
+        82,
+        [
+            f"+{life} to maximum Life",
+            f"+{sd} to Strength",
+            f"+{sd} to Dexterity",
+            "When you kill a Rare monster, you gain its Modifiers for 60 seconds",
+        ],
+        quality=0,
+        req_lv_override=50,
+    )
+
+
+def make_temporalis(tier: str = "chase") -> v2.LiteralItem:
+    """PoE2 1.0 `Temporalis` (`Temporalis.txt`: -2..-1s Cooldown pooled-roll midpoint -1.5s, 100ms floor)."""
+    t = tier.strip().lower()
+    es = 135 if t == "chase" else 125
+    ares = 17 if t == "chase" else 15
+    rec = 22 if t == "chase" else 18
+    aug = "Perfect Body Rune" if t == "chase" else "Greater Body Rune"
+    return v2.build_unique(
+        "BodyArmour1",
+        "Temporalis",
+        "Silk Robe",
+        82,
+        [
+            f"+{es} to maximum Energy Shield",
+            f"+{ares}% to all Elemental Resistances",
+            f"{rec}% of Damage taken Recouped as Life",
+            f"{rec}% of Damage taken Recouped as Mana",
+            "Skills have -1.5 seconds to Cooldown",
+        ],
+        augments=[aug, aug],
+        quality=20,
+        req_lv_override=64,
+    )
 
 
 def make_ryslathas_coil(tier: str) -> v2.LiteralItem:
@@ -1021,6 +1325,8 @@ def make_2h_sword_for_spec(
         augs = ["Fenumus' Rune of Agony", iron]
     elif rune_preset == "jiquani_iron" and t in ("late", "chase"):
         augs = ["Jiquani's Soul Core of Severing", iron]
+    elif rune_preset == "ancient_iron":
+        augs = ["Ancient Rune of Blades", iron]
     else:
         augs = [iron, iron]
 
@@ -1055,8 +1361,13 @@ def build_maa_architecture_items(
     items = list(build_maa_tier_items(t, use_cloak=use_cloak, use_soul_tether=(spec.belt_mode == "soul_tether")))
     by_slot = {it.slot: it for it in items if not it.slot.startswith("Jewel")}
 
-    # 1. Weapon2 (2H Sword base, suffixes, runes) & optional Offhand2 (Giant's Blood Dual 2H / 2H + Shield)
+    # 1. Weapon2 (2H Sword base, suffixes, runes), optional Weapon1 WS1 clear swap (e.g. Oro's Sacrifice),
+    # and optional Offhand2 (Giant's Blood Dual 2H / 2H + Shield)
     by_slot["Weapon2"] = make_2h_sword_for_spec(t, spec.sword_base, spec.sword_suffixes, spec.weapon_runes)
+    by_slot.pop("Weapon1", None)
+    _ws1_sw = str(spec.ws1_sword_base or "").strip()
+    if _ws1_sw and _ws1_sw != spec.sword_base:
+        by_slot["Weapon1"] = make_2h_sword_for_spec(t, _ws1_sw, spec.sword_suffixes, spec.weapon_runes, slot="Weapon1")
     by_slot.pop("Offhand2", None)
     if spec.giants_blood and spec.offhand_mode and spec.offhand_mode != "none":
         mh_limited: set[str] = set()
@@ -1094,13 +1405,25 @@ def build_maa_architecture_items(
                 used_limited_augments=mh_limited,
             )
 
-    # 2. Helmet (Blood Price vs Rare Crit/Life/Res Greathelm)
+    # 2. Helmet (Blood Price vs Rare Crit/Life/Res Greathelm; optional Quipolatl's Soul Core of Flow CDR rune)
     if spec.helm_mode == "blood_price":
-        bp_rune = "Soul Core of Tacati" if t in ("early", "mid", "late") else "Perfect Body Rune"
-        by_slot["Helm1"] = v2.make_blood_price(t, res_rune=bp_rune)
+        bp_rune = (
+            spec.helm_rune
+            if spec.helm_rune not in ("auto", "")
+            else ("Soul Core of Tacati" if t in ("early", "mid", "late") else "Perfect Body Rune")
+        )
+        if bp_rune == "Quipolatl's Soul Core of Flow":
+            bp_base = v2.make_blood_price(t, res_rune="Perfect Body Rune")
+            by_slot["Helm1"] = v2.finalize_item(dataclasses.replace(bp_base, augments=[bp_rune]))
+        else:
+            by_slot["Helm1"] = v2.make_blood_price(t, res_rune=bp_rune)
     else:
         h_base = "Fierce Greathelm" if t in ("early", "mid") else "Imperial Greathelm"
-        h_rune = "Greater Body Rune" if t in ("early", "mid", "late") else "Perfect Body Rune"
+        h_rune = (
+            spec.helm_rune
+            if spec.helm_rune not in ("auto", "")
+            else ("Greater Body Rune" if t in ("early", "mid", "late") else "Perfect Body Rune")
+        )
         if t == "early":
             h_specs = [
                 ("Virile", (132.0,)),
@@ -1137,10 +1460,17 @@ def build_maa_architecture_items(
             tier=t,
         )
 
-    # 3. Body Armour (Cloak of Flame vs Rare Abyssal Cuirass)
+    # 3. Body Armour (Cloak of Flame vs Rare Abyssal/Warlord Cuirass vs Edyrn's Tusks vs Lightning Coil vs Chase Temporalis)
     if spec.body_mode == "cloak_of_flame":
         by_slot["BodyArmour1"] = make_cloak_of_flame(t)
+    elif spec.body_mode == "edyrns_tusks":
+        by_slot["BodyArmour1"] = make_edyrns_tusks(t)
+    elif spec.body_mode == "lightning_coil":
+        by_slot["BodyArmour1"] = make_lightning_coil(t)
+    elif spec.body_mode == "temporalis" and t == "chase":
+        by_slot["BodyArmour1"] = make_temporalis(t)
     else:
+        b_base = "Warlord Cuirass" if (spec.body_mode == "warlord_cuirass" and t == "chase") else "Abyssal Cuirass"
         if t == "early":
             b_specs = [
                 ("Athlete's", (152.0,)),
@@ -1172,8 +1502,8 @@ def build_maa_architecture_items(
             b_augs = ["Soul Core of Ticaba", "Perfect Body Rune"]
         by_slot["BodyArmour1"] = v2.build_rare(
             "BodyArmour1",
-            "Citadel Cuirass",
-            "Abyssal Cuirass",
+            "Warlord's Bulwark" if b_base == "Warlord Cuirass" else "Citadel Cuirass",
+            b_base,
             "Body_Armours_str",
             b_specs,
             augments=b_augs,
@@ -1181,12 +1511,71 @@ def build_maa_architecture_items(
             tier=t,
         )
 
-    # 4. Amulet (Hinekora's Sight vs Rare +Melee/Spirit/Life/Crit vs Beacon of Azis)
+    # 4. Amulet (Hinekora vs Rare +Melee/Spirit[/AllAttr]/Crit vs Beacon vs Choir vs Chase Portent/Lament/Absent)
     if spec.amulet_mode == "hinekora":
         by_slot["Amulet1"] = im.make_hinekoras_sight(tier=t, anoint_name=anoint_name)
     elif spec.amulet_mode == "beacon_of_azis":
         by_slot["Amulet1"] = make_beacon_of_azis_tier(t, anoint_name=anoint_name)
-    elif spec.amulet_mode == "rare_melee_spirit":
+    elif spec.amulet_mode == "choir_of_the_storm":
+        by_slot["Amulet1"] = make_choir_of_the_storm(t, anoint_name=anoint_name)
+    elif spec.amulet_mode == "portent_blink" and t == "chase":
+        # Chase-only Portent Amulet (`Portent_Amulet.txt`): 0-Spirit Lv11 Blink, -1 Suffix allowed (max 3P/2S!).
+        a_specs = [
+            ("Virile", (136.0,)),
+            ("Countess'", (49.0,)),
+            ("Optimistic", (6.0,)),
+            ("of Battle", ()),
+            ("of the Universe", (20.0,)),
+        ]
+        by_slot["Amulet1"] = v2.build_rare(
+            "Amulet1",
+            "Portent Blink Pendant",
+            "Portent Amulet",
+            "Amulets",
+            a_specs,
+            quality=0,
+            anoint_name=anoint_name or None,
+            tier=t,
+        )
+    elif spec.amulet_mode == "lament_hob" and t == "chase":
+        # Chase-only Lament Amulet (`Lament_Amulet.txt`): 0-Spirit Lv11 Herald of Blood, -1 Prefix allowed (max 2P/3S!).
+        a_specs = [
+            ("Virile", (136.0,)),
+            ("Countess'", (49.0,)),
+            ("of Battle", ()),
+            ("of Ferocity", (34.0,)),
+            ("of the Universe", (20.0,)),
+        ]
+        by_slot["Amulet1"] = v2.build_rare(
+            "Amulet1",
+            "Lament Herald Pendant",
+            "Lament Amulet",
+            "Amulets",
+            a_specs,
+            quality=0,
+            anoint_name=anoint_name or None,
+            tier=t,
+        )
+    elif spec.amulet_mode == "absent_coc" and t == "chase":
+        # Chase-only Absent Amulet (`Absent_Amulet.txt`): 0-Spirit Lv14 Cast on Critical (+ Comet), -1P/-1S (max 2P/2S!).
+        a_specs = [
+            ("Virile", (136.0,)),
+            ("Countess'", (49.0,)),
+            ("of Battle", ()),
+            ("of the Universe", (20.0,)),
+        ]
+        by_slot["Amulet1"] = v2.build_rare(
+            "Amulet1",
+            "Absent Critical Pendant",
+            "Absent Amulet",
+            "Amulets",
+            a_specs,
+            quality=0,
+            anoint_name=anoint_name or None,
+            tier=t,
+        )
+    elif spec.amulet_mode in ("rare_melee_spirit", "rare_melee_spirit_attr"):
+        use_attr_suf = spec.amulet_mode == "rare_melee_spirit_attr"
         if t == "early":
             a_specs = [
                 ("Rotund", (112.0,)),
@@ -1196,24 +1585,22 @@ def build_maa_architecture_items(
                 ("of Fury", (28.0,)),
             ]
         elif t in ("mid", "late"):
-            # 1 T1 (of Battle +3 Melee) + T2 prefixes/suffixes (Virile +132 Life, Marchioness' +45 Spirit, Optimistic +6% Life, of Ferocity +33% CDB, of Variegation +14% All Res)
             a_specs = [
                 ("Virile", (134.0,)),
                 ("Marchioness'", (45.0,)),
                 ("Optimistic", (6.0,)),
                 ("of Battle", ()),
-                ("of Ferocity", (33.0,)),
+                ("of the Universe", (20.0,)) if use_attr_suf else ("of Ferocity", (33.0,)),
                 ("of Variegation", (14.0,)),
             ]
         else:
-            # Chase: 2 T1 (of Battle +3 Melee, Countess' +49 Spirit) + T2 rest
             a_specs = [
                 ("Virile", (136.0,)),
                 ("Countess'", (49.0,)),
                 ("Optimistic", (6.0,)),
                 ("of Battle", ()),
                 ("of Ferocity", (34.0,)),
-                ("of Ruin", (33.0,)),
+                ("of the Universe", (20.0,)) if use_attr_suf else ("of Ruin", (33.0,)),
             ]
         by_slot["Amulet1"] = v2.build_rare(
             "Amulet1",
@@ -1260,11 +1647,15 @@ def build_maa_architecture_items(
             tier=t,
         )
 
-    # 5. Belt (Rare Heavy vs Ryslatha's Coil vs Soul Tether vs Mageblood presets)
+    # 5. Belt (Rare Heavy vs Ryslatha's Coil vs Soul Tether vs Meginord's Girdle vs Chase Headhunter/Mageblood)
     if spec.belt_mode == "ryslatha":
         by_slot["Belt1"] = make_ryslathas_coil(t)
     elif spec.belt_mode == "soul_tether":
         by_slot["Belt1"] = make_soul_tether(t)
+    elif spec.belt_mode == "meginords_girdle":
+        by_slot["Belt1"] = make_meginords_girdle(t)
+    elif spec.belt_mode == "headhunter" and t == "chase":
+        by_slot["Belt1"] = make_headhunter(t)
     elif spec.belt_mode.startswith("mageblood_") and t == "chase":
         by_slot["Belt1"] = make_mageblood_variant(spec.belt_mode)
     else:
@@ -1283,8 +1674,6 @@ def build_maa_architecture_items(
                 ("of Exile", (23.0,)),
             ]
         elif spec.belt_mode == "rare_heavy_armour_str":
-            # T2 Belts.json prefixes/suffixes: Athlete's (Life) + Abating (ilvl70 +286 Armour) +
-            # of Magma (+40% Fire Res) + of the Titan (ilvl74 +32 Str) + of Bameth (+25% Chaos Res).
             bl_specs = [
                 ("Athlete's", (156.0,)),
                 ("Abating", (286.0,)),
@@ -1301,8 +1690,12 @@ def build_maa_architecture_items(
             ]
         by_slot["Belt1"] = v2.build_rare("Belt1", "Titan's Clasp", "Heavy Belt", "Belts", bl_specs, quality=0, tier=t)
 
-    # 6. Gloves rune & crit-vs-AS suffix
-    if t in ("mid", "late", "chase"):
+    # 6. Gloves (Rare vs Atziri's Acuity vs The Master's Reach)
+    if spec.gloves_mode == "atziris_acuity" and t in ("mid", "late", "chase"):
+        by_slot["Gloves1"] = make_atziris_acuity(t)
+    elif spec.gloves_mode == "masters_reach" and t in ("late", "chase"):
+        by_slot["Gloves1"] = make_masters_reach(t)
+    elif t in ("mid", "late", "chase"):
         glv = by_slot["Gloves1"]
         if spec.gloves_crit:
             glv = v2.make_gloves("late" if t in ("mid", "late") else "chase", crit_suffix=True)
@@ -1313,9 +1706,13 @@ def build_maa_architecture_items(
     elif spec.gloves_rune not in ("auto", ""):
         by_slot["Gloves1"] = v2.finalize_item(dataclasses.replace(by_slot["Gloves1"], augments=[spec.gloves_rune]))
 
-    # 6b. Boots base/affixes & rune (Armour vs Cinched Boots Evasion / Evasion+Deflection vs Atziri's Step)
+    # 6b. Boots (Armour vs Evasion/Deflect vs Atziri's Step vs Trampletoe vs Birth of Fury; Legacy of Trampletoe rune)
     if spec.boots_mode == "atziris_step" and t in ("mid", "late", "chase"):
         by_slot["Boots1"] = make_atziris_step(t)
+    elif spec.boots_mode == "trampletoe" and t in ("mid", "late", "chase"):
+        by_slot["Boots1"] = make_trampletoe(t, boots_rune=spec.boots_rune)
+    elif spec.boots_mode == "birth_of_fury" and t in ("mid", "late", "chase"):
+        by_slot["Boots1"] = make_birth_of_fury_1_0(t, boots_rune=spec.boots_rune)
     elif spec.boots_mode in ("evasion", "evasion_deflect") and t in ("mid", "late", "chase"):
         b_rune = (
             ("Greater Body Rune" if t in ("mid", "late") else "Perfect Body Rune")
@@ -1414,8 +1811,13 @@ def build_maa_architecture_items(
         )
 
     use_bereks_grip = spec.ring2_mode == "bereks_grip"
+    use_unique_ring2 = spec.ring2_mode in ("bereks_grip", "venopuncture", "bereks_respite")
     if use_bereks_grip:
         by_slot["Ring2"] = make_bereks_grip(t)
+    elif spec.ring2_mode == "venopuncture":
+        by_slot["Ring2"] = make_venopuncture(t)
+    elif spec.ring2_mode == "bereks_respite":
+        by_slot["Ring2"] = make_bereks_respite(t)
 
     # Check resistances of current non-jewel gear (with +15% campaign Ele Res already subtracted via target_ele=120 -> 120-45=75!)
     def _res_totals() -> tuple[float, float, float, float]:
@@ -1445,11 +1847,11 @@ def build_maa_architecture_items(
         if rf < target_ele or rc < target_ele or rl < target_ele or rch < target_chaos:
             # Compute deficits strictly from non-rebuilt slots (`base_other`) so ring bases & suffixes hit exact targets!
             r1_old, r2_old = by_slot["Ring1"], by_slot["Ring2"]
-            rebuilt_ring_slots = ("Ring1",) if use_bereks_grip else ("Ring1", "Ring2")
+            rebuilt_ring_slots = ("Ring1",) if use_unique_ring2 else ("Ring1", "Ring2")
             base_other = [it for sl, it in by_slot.items() if sl not in rebuilt_ring_slots]
             g_oth = v2.aggregate_gear(base_other, giants_blood=spec.giants_blood, weapon_attr_red_pct=20.0)["global"]
             need_ch_rings = max(0.0, target_chaos - g_oth.get("chaos_res", 0.0))
-            if use_bereks_grip:
+            if use_unique_ring2:
                 max_1suf_ch = 19.0 if t == "early" else (23.0 if t == "mid" else 25.0)
                 r1_base = "Amethyst Ring" if need_ch_rings > max_1suf_ch + 1e-6 else "Prismatic Ring"
                 r2_base = ""
@@ -1572,7 +1974,7 @@ def build_maa_architecture_items(
             used2: set[str] = set()
             t1_used1 = any(nm == "of the Remora" for nm, _ in r1_s)
             t1_used2 = False
-            while len(r1_s) < 3 or ((not use_bereks_grip) and len(r2_s) < 3):
+            while len(r1_s) < 3 or ((not use_unique_ring2) and len(r2_s) < 3):
                 if len(r1_s) < 3:
                     nm, vl, df, dc, dl, dch = _pick_res_suf(used1, allow_t1=(not t1_used1))
                     if nm == "of Bameth":
@@ -1582,7 +1984,7 @@ def build_maa_architecture_items(
                     c_def -= dc
                     l_def -= dl
                     ch_def -= dch
-                if (not use_bereks_grip) and len(r2_s) < 3:
+                if (not use_unique_ring2) and len(r2_s) < 3:
                     nm, vl, df, dc, dl, dch = _pick_res_suf(used2, allow_t1=(not t1_used2))
                     if nm == "of Bameth":
                         t1_used2 = True
@@ -1596,20 +1998,93 @@ def build_maa_architecture_items(
                 by_slot["Ring1"] = v2.build_rare(
                     "Ring1", "Bloodband", r1_base, "Rings", [*r1_p, *r1_s], quality=0, tier=t
                 )
-                if not use_bereks_grip:
+                if not use_unique_ring2:
                     by_slot["Ring2"] = v2.build_rare(
                         "Ring2", "Stormforge Band", r2_base, "Rings", [*r2_p, *r2_s], quality=0, tier=t
                     )
             except ValueError:
                 by_slot["Ring1"], by_slot["Ring2"] = r1_old, r2_old
 
-        # Step C: If still short on any Ele Res (e.g., Ryslatha's Coil or Chase crit_speed Mageblood dropped Belt Res!),
-        # swap individual armour runes — only protecting Boots1 when Farrul's Rune of the Chase was explicitly requested.
+        # Step B2: If a new unique Boots/Body/Gloves/Amulet/Ring (e.g. Trampletoe/Lightning Coil/Headhunter) still leaves
+        # Ele Res short, adapt a Rare Belt1's suffixes cleanly to cover the deficient elements (preserving exact replay of legacy loadouts!).
+        _uses_new_res_unique = bool(
+            spec.boots_mode in ("trampletoe", "birth_of_fury")
+            or spec.body_mode in ("lightning_coil", "edyrns_tusks", "temporalis")
+            or spec.gloves_mode in ("atziris_acuity", "masters_reach")
+            or spec.amulet_mode in ("choir_of_the_storm", "portent_blink", "lament_hob", "absent_coc")
+            or spec.ring2_mode in ("venopuncture", "bereks_respite")
+            or spec.belt_mode in ("headhunter", "meginords_girdle")
+        )
         rf, rc, rl, rch = _res_totals()
-        step_c_slots = (
-            ("Gloves1", "BodyArmour1", "Helm1", "Boots1")
-            if spec.boots_rune == "Farrul's Rune of the Chase"
-            else ("Gloves1", "Boots1", "BodyArmour1", "Helm1")
+        if (
+            _uses_new_res_unique
+            and (rf < target_ele or rc < target_ele or rl < target_ele or rch < target_chaos)
+            and "Belt1" in by_slot
+            and by_slot["Belt1"].rarity == "Rare"
+        ):
+            bl_old = by_slot["Belt1"]
+            bl_oth = [it for sl, it in by_slot.items() if sl != "Belt1"]
+            g_bl = v2.aggregate_gear(bl_oth, giants_blood=spec.giants_blood, weapon_attr_red_pct=20.0)["global"]
+            bf_def = target_ele - g_bl.get("fire_res", 0.0)
+            bc_def = target_ele - g_bl.get("cold_res", 0.0)
+            bl_def = target_ele - g_bl.get("light_res", 0.0)
+            bch_def = target_chaos - g_bl.get("chaos_res", 0.0)
+            bl_p = [("Athlete's", (156.0,))] if t != "early" else [("Virile", (132.0,))]
+            if spec.belt_mode == "rare_heavy_armour_str" and t != "early":
+                bl_p.append(("Abating", (286.0,)))
+            bl_s: list[tuple[str, tuple[float, ...]]] = []
+            bl_used: set[str] = set()
+            for _ in range(3):
+                if bch_def > 0.0 and "chaos" not in bl_used:
+                    bl_used.add("chaos")
+                    bl_s.append(("of Expulsion", (19.0,)) if t == "early" else ("of Exile", (23.0,)))
+                    bch_def -= 19.0 if t == "early" else 23.0
+                else:
+                    defs_e = [
+                        (bf_def, "fire", ("of the Volcano", (35.0,)) if t == "early" else ("of Magma", (40.0,))),
+                        (bc_def, "cold", ("of the Polar Bear", (35.0,)) if t == "early" else ("of the Ice", (40.0,))),
+                        (
+                            bl_def,
+                            "light",
+                            ("of the Maelstrom", (35.0,)) if t == "early" else ("of the Lightning", (40.0,)),
+                        ),
+                    ]
+                    defs_e = [x for x in defs_e if x[1] not in bl_used]
+                    defs_e.sort(key=lambda x: x[0], reverse=True)
+                    if defs_e and defs_e[0][0] > 0.0:
+                        _, ek, spec_e = defs_e[0]
+                        bl_used.add(ek)
+                        bl_s.append(spec_e)
+                        if ek == "fire":
+                            bf_def -= 35.0 if t == "early" else 40.0
+                        elif ek == "cold":
+                            bc_def -= 35.0 if t == "early" else 40.0
+                        else:
+                            bl_def -= 35.0 if t == "early" else 40.0
+                    elif "str" not in bl_used:
+                        bl_used.add("str")
+                        bl_s.append(("of the Leviathan", (29.0,)) if t == "early" else ("of the Titan", (32.0,)))
+            try:
+                by_slot["Belt1"] = v2.build_rare(
+                    "Belt1", "Titan's Clasp", "Heavy Belt", "Belts", [*bl_p, *bl_s], quality=0, tier=t
+                )
+                nf, nc, nl, nch = _res_totals()
+                if min(nf, nc, nl) < min(rf, rc, rl) and nch <= rch:
+                    by_slot["Belt1"] = bl_old
+            except ValueError:
+                by_slot["Belt1"] = bl_old
+
+        # Step C: If still short on any Ele Res (e.g., Ryslatha's Coil or Chase crit_speed Mageblood dropped Belt Res!),
+        # swap individual armour runes — protecting explicitly requested Boots/Helm runes.
+        rf, rc, rl, rch = _res_totals()
+        _protect_boots = spec.boots_rune in ("Farrul's Rune of the Chase", "Legacy of Trampletoe")
+        _protect_helm = spec.helm_rune == "Quipolatl's Soul Core of Flow"
+        step_c_slots = tuple(
+            s
+            for s in ("Gloves1", "BodyArmour1", "Helm1", "Boots1")
+            if not ((s == "Boots1" and _protect_boots) or (s == "Helm1" and _protect_helm))
+        ) + tuple(
+            s for s in ("Helm1", "Boots1") if (s == "Boots1" and _protect_boots) or (s == "Helm1" and _protect_helm)
         )
         for slot_k in step_c_slots:
             cur_it = by_slot[slot_k]
@@ -1642,6 +2117,7 @@ def build_maa_architecture_items(
 
     # Keep stable canonical slot ordering
     ordered_slots = [
+        "Weapon1",
         "Weapon2",
         "Offhand2",
         "Helm1",

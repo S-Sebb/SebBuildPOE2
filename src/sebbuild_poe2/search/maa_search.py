@@ -250,6 +250,8 @@ def _maa_sig(tier: str, row: Mapping[str, Any], impale_states: int) -> str:
         for k, v in sorted(row.items())
         if str(k).endswith("_supports") and k != "searched_supports"
     }
+    gs = row.get("gear_spec") or {}
+    rot_f = (row.get("manual_actions") or {}).get("rotation_flags") or {}
     payload = {
         "b": "maa",
         "t": tier,
@@ -263,9 +265,21 @@ def _maa_sig(tier: str, row: Mapping[str, Any], impale_states: int) -> str:
         "aid": maa_opt.v4.resolve_duelist_asc_meta(row.get("asc_nodes"), row)[0],
         "ap": str(row.get("asc_preset") or ""),
         "arch": str(row.get("arch_id") or ""),
-        "gb": bool(row.get("giants_blood", (row.get("gear_spec") or {}).get("giants_blood", False))),
+        "gb": bool(row.get("giants_blood", gs.get("giants_blood", False))),
         "wm": str(row.get("weapon_mode") or ""),
-        "lav": bool(row.get("use_laviangas", (row.get("gear_spec") or {}).get("use_laviangas", False))),
+        "lav": bool(row.get("use_laviangas", gs.get("use_laviangas", False))),
+        "cb": bool(row.get("use_cradle_of_blood", gs.get("use_cradle_of_blood", False))),
+        "csm": str(row.get("clear_skill_mode") or "cyclone").strip().lower(),
+        "ws1s": str(row.get("ws1_sword_base") or gs.get("ws1_sword_base") or ""),
+        "wb": str(row.get("warband_choice") or "").strip().lower(),
+        "blasp": bool(row.get("use_blasphemy", rot_f.get("use_blasphemy", False))),
+        "bcurse": str(row.get("blasphemy_curse") or rot_f.get("blasphemy_curse") or ""),
+        "coc": bool(
+            row.get(
+                "use_coc_comet", rot_f.get("use_coc_comet", False) or str(gs.get("amulet_mode", "")) == "absent_coc"
+            )
+        ),
+        "vfl": bool(row.get("vaal_fire_leech", rot_f.get("vaal_fire_leech", False))),
         "ks": str(row.get("knight_standard") or "none"),
         "kcm": str(row.get("knight_crusade_mode") or "boss_dmg"),
         "sq": _normalize_squire_skills(row),
@@ -279,7 +293,7 @@ def _maa_sig(tier: str, row: Mapping[str, Any], impale_states: int) -> str:
         "fy": str(row.get("formative_years") or ""),
         "ds": str(row.get("defensive_style") or ""),
         "an": str(row.get("anoint_name") or ""),
-        "gs": row.get("gear_spec") or {},
+        "gs": gs,
         "ss": row.get("searched_supports") or {},
         "es": extra_sups,
         "hr": list(maa_opt.resolve_replay_heralds(row)),
@@ -311,23 +325,47 @@ def _dim_dict(ctx: dict[str, Any], row: Mapping[str, Any]) -> dict[str, str]:
         sum(1 for v in tm.values() if v == "int"),
     )
     gs = row.get("gear_spec") or {}
+    rot_f = (row.get("manual_actions") or {}).get("rotation_flags") or {}
+    map_cr = (
+        row.get("map_charge_route")
+        or ((row.get("manual_actions") or {}).get("mapping") or {}).get("map_charge_route")
+        or rot_f.get("map_charge_route")
+        or "none"
+    )
+    use_blasp = bool(row.get("use_blasphemy", rot_f.get("use_blasphemy", False)))
+    blasp_curse = str(row.get("blasphemy_curse") or rot_f.get("blasphemy_curse") or "")
+    use_coc = bool(
+        row.get("use_coc_comet", rot_f.get("use_coc_comet", False) or str(gs.get("amulet_mode", "")) == "absent_coc")
+    )
+    use_vfl = bool(row.get("vaal_fire_leech", rot_f.get("vaal_fire_leech", False)))
     return {
         "jewel_sockets_and_choices": f"{','.join(socks)}:{','.join(jf)}",
         "attribute_travel": f"{tc[0]}/{tc[1]}/{tc[2]}",
         "weapon_set_split": f"{len(w1)}/{len(w2)}",
-        "gear_bases_affixes_runes_anoints": f"{gs.get('sword_base')}|{gs.get('weapon_runes')}|{row.get('anoint_name')}",
+        "gear_bases_affixes_runes_anoints": (
+            f"{gs.get('sword_base')}|ws1={gs.get('ws1_sword_base') or ''}|"
+            f"am={gs.get('amulet_mode')}|bt={gs.get('boots_mode')}|"
+            f"cb={int(bool(gs.get('use_cradle_of_blood')))}|"
+            f"{gs.get('weapon_runes')}|{row.get('anoint_name')}"
+        ),
         "support_links": str(
             sorted(
                 (k, tuple(v))
                 for k, v in (row.get("searched_supports") or {}).items()
-                if k in ("Cyclone", "Worldcutter", "Sniper's Mark")
+                if k in ("Cyclone", "Worldcutter", "Eviscerate", "Infernal Step", "Sniper's Mark")
             )
         ),
-        "main_secondary_skill": f"Cyc+WC|mark={((row.get('manual_actions') or {}).get('mapping') or {}).get('map_charge_route')}",
+        "main_secondary_skill": (
+            f"{row.get('clear_skill_mode') or 'cyclone'}+WC|mark={map_cr}|"
+            f"coc={int(use_coc)}|blasp={int(use_blasp)}:{blasp_curse}"
+        ),
         "herald_grasp_clear": ",".join(row.get("heralds") or ()),
         "keystones": ",".join(kss) or "none",
-        "ascendancy_paths": str(row.get("asc_preset") or ",".join(sorted(row.get("asc_nodes") or ()))),
-        "defense_type": f"{row.get('defensive_style')}|{gs.get('sustain_mode')}",
+        "ascendancy_paths": (
+            f"{row.get('asc_preset') or ','.join(sorted(row.get('asc_nodes') or ()))}|"
+            f"wb={row.get('warband_choice') or 'none'}"
+        ),
+        "defense_type": f"{row.get('defensive_style')}|{gs.get('sustain_mode')}|vfl={int(use_vfl)}",
     }
 
 
@@ -569,16 +607,49 @@ def _fresh_row(
             tpl["knight_standard"] = str(preset["knight_standard"])
         if "knight_crusade_mode" in preset:
             tpl["knight_crusade_mode"] = str(preset["knight_crusade_mode"])
+        if "warband_choice" in preset:
+            tpl["warband_choice"] = str(preset["warband_choice"])
         tpl["squire_skills"] = list(preset.get("squire_skills") or ())
     # Match sustain_mode to Blood Magic (51749) allocation so non-BM late/chase trees stay sustainable
     gs = dict(tpl.get("gear_spec") or {})
     if rng is not None and rng.random() < 0.35:
         gs["helm_mode"] = rng.choice(("blood_price", "rare_crit", "rare_crit_lightning"))
-        gs["body_mode"] = rng.choice(("cloak_of_flame", "rare_armour"))
+        gs["body_mode"] = (
+            rng.choice(
+                ("cloak_of_flame", "rare_armour", "edyrns_tusks", "lightning_coil", "warlord_cuirass", "temporalis")
+            )
+            if tier == "chase"
+            else rng.choice(("cloak_of_flame", "rare_armour", "edyrns_tusks", "lightning_coil"))
+        )
         gs["amulet_mode"] = (
-            rng.choice(("hinekora", "rare_melee_spirit", "rare_melee_crit", "beacon_of_azis"))
-            if tier != "early"
-            else rng.choice(("rare_melee_spirit", "rare_melee_crit", "hinekora"))
+            rng.choice(
+                (
+                    "hinekora",
+                    "rare_melee_spirit",
+                    "rare_melee_spirit_attr",
+                    "rare_melee_crit",
+                    "beacon_of_azis",
+                    "choir_of_the_storm",
+                    "portent_blink",
+                    "lament_hob",
+                    "absent_coc",
+                )
+            )
+            if tier == "chase"
+            else (
+                rng.choice(
+                    (
+                        "hinekora",
+                        "rare_melee_spirit",
+                        "rare_melee_spirit_attr",
+                        "rare_melee_crit",
+                        "beacon_of_azis",
+                        "choir_of_the_storm",
+                    )
+                )
+                if tier != "early"
+                else rng.choice(("rare_melee_spirit", "rare_melee_crit", "hinekora"))
+            )
         )
         gs["belt_mode"] = (
             rng.choice(
@@ -586,21 +657,42 @@ def _fresh_row(
                     "rare_heavy",
                     "ryslatha",
                     "soul_tether",
+                    "headhunter",
+                    "meginords_girdle",
                     "mageblood_speed_res",
                     "mageblood_crit_res",
                     "mageblood_crit_jade_res",
                 )
             )
             if tier == "chase"
-            else rng.choice(("rare_heavy", "rare_heavy_armour_str", "ryslatha", "soul_tether"))
+            else rng.choice(("rare_heavy", "rare_heavy_armour_str", "ryslatha", "soul_tether", "meginords_girdle"))
         )
         if tier in ("mid", "late", "chase"):
-            gs["ring2_mode"] = rng.choice(("rare", "bereks_grip"))
-            gs["boots_mode"] = rng.choice(("armour", "evasion_deflect"))
+            gs["ring2_mode"] = rng.choice(("rare", "bereks_grip", "venopuncture", "bereks_respite"))
+            gs["boots_mode"] = rng.choice(("armour", "evasion_deflect", "trampletoe", "birth_of_fury"))
+            gs["gloves_mode"] = (
+                rng.choice(("rare", "atziris_acuity", "masters_reach")) if tier in ("late", "chase") else "rare"
+            )
+        if tier in ("late", "chase"):
+            gs["use_cradle_of_blood"] = rng.random() < 0.35
+            tpl["use_cradle_of_blood"] = gs["use_cradle_of_blood"]
+            clr_m = rng.choice(("cyclone", "cyclone", "eviscerate", "infernal_step"))
+            tpl["clear_skill_mode"] = clr_m
+            if clr_m == "infernal_step":
+                gs["ws1_sword_base"] = "Oro's Sacrifice"
+                tpl["ws1_sword_base"] = "Oro's Sacrifice"
         gs["sword_base"] = rng.choice(
-            ("Greatsword", "Flamberge", "Holy Longsword", "Balanced Longsword", "Hungering Longsword", "Khanda")
+            (
+                "Greatsword",
+                "Flamberge",
+                "Holy Longsword",
+                "Balanced Longsword",
+                "Hungering Longsword",
+                "Khanda",
+                "Sable Edge",
+            )
         )
-        gs["weapon_runes"] = rng.choice(("iron_iron", "fenumus_iron", "saqawal_iron", "jiquani_iron"))
+        gs["weapon_runes"] = rng.choice(("iron_iron", "fenumus_iron", "saqawal_iron", "jiquani_iron", "ancient_iron"))
         gs["sustain_mode"] = rng.choice(("blood_magic", "mana"))
         _has_gb_node = maa_opt.v4.GIANTS_BLOOD_NODE in shared
         if tier in ("late", "chase") and _has_gb_node and rng.random() < 0.50:

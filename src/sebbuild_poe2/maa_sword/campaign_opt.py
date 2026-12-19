@@ -88,10 +88,13 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 30,
         "weapon_candidates": ("Rippled Longsword", "Vampiric Longsword", "Bastard Sword"),
         "gear_profiles": ("str_armour_mana_regen", "str_armour_leech", "hybrid_ev_leech", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.50,
-        "w_clear": 0.40,
+        "w_boss": 0.48,
+        "w_clear": 0.36,
+        "w_area": 0.45,
         "w_def": 0.04,
         "w_ms": 0.06,
+        "w_ms_pos": 0.0055,
+        "w_ms_neg": 0.0040,
         "pack_mob_hp": 145.0,
         "pack_mobs_in_radius": 3.0,
         "boss_incoming_dps": 48.0,
@@ -106,10 +109,13 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 30,
         "weapon_candidates": ("Arced Blade", "Ritual Sword", "Rippled Longsword"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.50,
-        "w_clear": 0.40,
+        "w_boss": 0.48,
+        "w_clear": 0.36,
+        "w_area": 0.45,
         "w_def": 0.04,
         "w_ms": 0.06,
+        "w_ms_pos": 0.0055,
+        "w_ms_neg": 0.0040,
         "pack_mob_hp": 420.0,
         "pack_mobs_in_radius": 3.5,
         "boss_incoming_dps": 95.0,
@@ -124,10 +130,13 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 60,
         "weapon_candidates": ("Saw Blade", "Arced Blade"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.50,
-        "w_clear": 0.40,
+        "w_boss": 0.48,
+        "w_clear": 0.36,
+        "w_area": 0.45,
         "w_def": 0.04,
         "w_ms": 0.06,
+        "w_ms_pos": 0.0055,
+        "w_ms_neg": 0.0040,
         "pack_mob_hp": 1350.0,
         "pack_mobs_in_radius": 4.0,
         "boss_incoming_dps": 185.0,
@@ -142,10 +151,13 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 60,
         "weapon_candidates": ("Claymore", "Twilight Longsword", "Saw Blade"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.50,
-        "w_clear": 0.40,
+        "w_boss": 0.48,
+        "w_clear": 0.36,
+        "w_area": 0.45,
         "w_def": 0.04,
         "w_ms": 0.06,
+        "w_ms_pos": 0.0055,
+        "w_ms_neg": 0.0040,
         "pack_mob_hp": 2650.0,
         "pack_mobs_in_radius": 4.0,
         "boss_incoming_dps": 260.0,
@@ -160,10 +172,13 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 100,
         "weapon_candidates": ("Regalia Longsword", "Montante", "Claymore"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.50,
-        "w_clear": 0.40,
+        "w_boss": 0.48,
+        "w_clear": 0.36,
+        "w_area": 0.45,
         "w_def": 0.04,
         "w_ms": 0.06,
+        "w_ms_pos": 0.0055,
+        "w_ms_neg": 0.0040,
         "pack_mob_hp": 4100.0,
         "pack_mobs_in_radius": 4.5,
         "boss_incoming_dps": 340.0,
@@ -178,10 +193,13 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 100,
         "weapon_candidates": ("Dread Longsword", "Regalia Longsword", "Montante"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.50,
-        "w_clear": 0.40,
+        "w_boss": 0.48,
+        "w_clear": 0.36,
+        "w_area": 0.45,
         "w_def": 0.04,
         "w_ms": 0.06,
+        "w_ms_pos": 0.0055,
+        "w_ms_neg": 0.0040,
         "pack_mob_hp": 5800.0,
         "pack_mobs_in_radius": 4.5,
         "boss_incoming_dps": 410.0,
@@ -2169,6 +2187,31 @@ def _campaign_passive_stats(alloc: Sequence[str], asc_nodes: Sequence[str]) -> t
     return E.parse_v3_passive_stats(alloc, E.duelist_passive_nodes(tuple(sorted(asc_nodes))))
 
 
+def _campaign_base_geom_reach(clr_sk: str, *, ready_stance: bool = False) -> float:
+    """Geometry-grounded base clearing-reach modeling factor per Duelist campaign sword skill.
+
+    Calibrated to GGPK skill shapes/footprints (`act_str.lua`):
+      - `Cyclone` (1.00): 2.2m continuous 360-degree moving circular AoE (`CyclonePlayer`).
+      - `Charged Slash` + Ready Stance (0.78): forward slash + extended ranged shockwave/chain vs
+        base `Charged Slash` (0.60) forward cone (`ChargedSlashPlayer`).
+      - `Blade Plunge` / `Earthrend` (0.75): targeted AoE slam/fissure footprint.
+      - `Sword Slash` (0.60): basic melee frontal sweep arc.
+      - `Perforate` (0.50): narrow directional thrust without wide sweeping arc.
+    """
+    sk = str(clr_sk or "").strip()
+    if sk == "Cyclone":
+        return 1.00
+    if sk == "Charged Slash":
+        return 0.78 if ready_stance else 0.60
+    if sk in ("Blade Plunge", "Earthrend"):
+        return 0.75
+    if sk == "Sword Slash":
+        return 0.60
+    if sk == "Perforate":
+        return 0.50
+    return 0.60
+
+
 def evaluate_campaign_act(
     act_num: int,
     alloc_nodes: Sequence[str],
@@ -3448,9 +3491,19 @@ def evaluate_campaign_act(
 
     sustained_inc_aoe_c = float(st["inc_aoe"] + cm["inc_aoe"])
     sustained_rad_mult_c = math.sqrt(max(0.2, 1.0 + sustained_inc_aoe_c / 100.0))
-    # Labeled sustained AoE reach coverage proxy (no Montante fake AoE; GGPK sword.lua:480 says Montante is Bejewelled)
-    aoe_bonus = sustained_rad_mult_c**0.5
-    clear_dps = (clr_single_dps + hob_bonus_dps + hoa_bonus_dps) * aoe_bonus
+    # Decouple pure clear DPS from AoE/geometry reach so Magnified Area & Mobility compete fairly
+    # without over-multiplying DPS or hard-forcing specific gems.
+    clear_dps_raw = clr_single_dps + hob_bonus_dps + hoa_bonus_dps
+    _clr_ready_stance = bool(
+        clr_sk == "Charged Slash"
+        and (
+            "Bloodied Blade" in buff_map
+            or "Sand Scour" in buff_map
+            or bool(skill_cand.get("ready_stance_chain", False))
+        )
+    )
+    base_geom_reach = _campaign_base_geom_reach(clr_sk, ready_stance=_clr_ready_stance)
+    eff_clear_reach = base_geom_reach * sustained_rad_mult_c
 
     # 9. Pack (20s) Mana/Life Timeline with Finite GGPK Flasks (Boss 25s timeline already solved above!)
     if clr_sk == "Cyclone":
@@ -3507,7 +3560,11 @@ def evaluate_campaign_act(
         return {
             "legal": pack_tl["mana_ok"] and pack_tl["life_ok"],
             "pack": pack_tl,
-            "clear": clear_dps,
+            "clear": clear_dps_raw,
+            "clear_raw": clear_dps_raw,
+            "base_geom_reach": base_geom_reach,
+            "sustained_rad_mult": sustained_rad_mult_c,
+            "eff_clear_reach": eff_clear_reach,
             "hob": hob_bonus_dps,
             "hoa": hoa_bonus_dps,
             "rage": avg_rage_clr,
@@ -3531,7 +3588,11 @@ def evaluate_campaign_act(
         )
         if "pack" not in mapping:
             return mapping
-        pack_tl, clear_dps = mapping["pack"], mapping["clear"]
+        pack_tl = mapping["pack"]
+        clear_dps_raw = float(mapping["clear_raw"])
+        base_geom_reach = float(mapping["base_geom_reach"])
+        sustained_rad_mult_c = float(mapping["sustained_rad_mult"])
+        eff_clear_reach = float(mapping["eff_clear_reach"])
         hob_bonus_dps, hoa_bonus_dps = mapping["hob"], mapping["hoa"]
         avg_rage_clr, stance_charge_detail = mapping["rage"], mapping["stance"]
         walk_ms, eff_ms = mapping["walk"], mapping["spin"]
@@ -3594,11 +3655,19 @@ def evaluate_campaign_act(
         def_score += 0.04  # Deflect first hit every 4s + Frenzy Charge
     if asc_formative:
         def_score += 0.03  # Pit Fighter / Iron Will scaling
+    w_boss = float(spec.get("w_boss", 0.48))
+    w_clear = float(spec.get("w_clear", 0.36))
+    w_area = float(spec.get("w_area", 0.45))
+    w_ms_pos = float(spec.get("w_ms_pos", 0.0055))
+    w_ms_neg = float(spec.get("w_ms_neg", 0.0040))
+    w_def = float(spec.get("w_def", 0.04))
     obj = (
-        float(spec["w_boss"]) * math.log(max(1.0, boss_dps))
-        + float(spec["w_clear"]) * math.log(max(1.0, clear_dps))
-        + float(spec["w_def"]) * def_score
-        + float(spec["w_ms"]) * (0.015 * eff_ms)
+        w_boss * math.log(max(1.0, boss_dps))
+        + w_clear * math.log(max(1.0, clear_dps_raw))
+        + w_area * math.log(max(0.1, eff_clear_reach))
+        + w_ms_pos * eff_ms
+        - w_ms_neg * max(0.0, -eff_ms)
+        + w_def * def_score
     )
     return {
         "legal": True,
@@ -3614,7 +3683,11 @@ def evaluate_campaign_act(
         "attr_reqs": {"str": req_s, "dex": req_d, "int": req_i},
         "spirit": {"used": sp_used, "total": sp_total},
         "boss_dps": round(boss_dps, 1),
-        "clear_dps": round(clear_dps, 1),
+        "clear_dps": round(clear_dps_raw * (sustained_rad_mult_c**0.5), 1),
+        "clear_dps_raw": round(clear_dps_raw, 1),
+        "base_geom_reach": round(base_geom_reach, 3),
+        "sustained_rad_mult": round(sustained_rad_mult_c, 4),
+        "eff_clear_reach": round(eff_clear_reach, 4),
         "hob_bonus_dps": round(hob_bonus_dps, 1),
         "hoa_bonus_dps": round(hoa_bonus_dps, 1),
         "wb_uptime_b": round(wb_uptime_b, 4),
