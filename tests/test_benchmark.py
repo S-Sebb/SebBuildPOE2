@@ -48,11 +48,12 @@ def test_release_spacing_excludes_initial_setup_and_skipped_cycles():
 def test_local_comparisons_resolve_equipped_stage_weapons():
     from sebbuild_poe2.pob_compare import _prepare, _read
 
+    monk = json.loads(paths.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
     for skill, stage, expected_set in [
         ("Shadow Assault", 9, 1),
         ("Shadow Assault", 10, 2),
-        ("Blade of Night", 9, 1),
-        ("Blade of Night", 10, 2),
+        (monk["late"]["clearing"]["clear_skill"], 9, 1),
+        (monk["chase"]["clearing"]["clear_skill"], 10, 2),
         ("Worldcutter", 9, 2),
         ("Cyclone", 9, 1),
     ]:
@@ -74,18 +75,18 @@ def test_public_dagger_export_opens_on_disabled_utility_set():
     from sebbuild_poe2.pob_compare import _prepare, _read
 
     root = _read(paths.INVOKER_POB_DIR / "invoker.xml")
-    xml, index, _ = _prepare(root, "Blade of Night", root.find("Config"), 9)
+    xml, index, _ = _prepare(root, "Shadow Assault", root.find("Config"), 9)
     public = ET.fromstring(xml)
     items = public.find("Items/ItemSet")
     items.set("weaponSet", "2")
     group = public.findall("Skills/SkillSet/Skill")[index - 1]
     group.attrib.update(set1="true", set2="false", set3="true")
-    assert _prepare(public, "Blade of Night", public.find("Config"), None)[2] == 1
+    assert _prepare(public, "Shadow Assault", public.find("Config"), None)[2] == 1
     items.set("weaponSet", "2")
     main = items.find("Slot[@name='Weapon 1']")
     ET.SubElement(items, "Slot", name="Weapon 1 Set 3", itemId=main.get("itemId"))
     with pytest.raises(ValueError, match="unambiguous"):
-        _prepare(public, "Blade of Night", public.find("Config"), None)
+        _prepare(public, "Shadow Assault", public.find("Config"), None)
 
 
 def test_affordable_early_fifth_link_is_eligible_when_mid_keeps_it(monkeypatch):

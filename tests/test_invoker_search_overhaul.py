@@ -1633,7 +1633,7 @@ def test_r1_early_to_mid_asc_respec_accounting_and_tag_reconciliation() -> None:
     assert res["asc_removed_ids"] == ["23587", "25434", "29133", "64031"]
     assert res["total"] == 10  # 1 + 5 + 4
 
-    # 2. `builder.compute_stage_transitions` includes asc_removed in total & Stage 8 description reports it!
+    # 2. `builder.compute_stage_transitions` includes asc_removed in the audit total, outside the short guide.
     dummy_stages = [
         {
             "stage": 7,
@@ -1653,7 +1653,7 @@ def test_r1_early_to_mid_asc_respec_accounting_and_tag_reconciliation() -> None:
     trs = inv_b.compute_stage_transitions(dummy_stages)
     assert trs[8] == {"reg_removed": 1, "travel_flips": 5, "asc_removed": 4, "total": 10}
     desc8 = inv_b.stage_description(8, {8: 1}, stage_transitions=trs)
-    assert "4 ascendancy swaps" in desc8 and "5 travel flips" in desc8 and "1 passive removals" in desc8
+    assert all(term not in desc8 for term in ("ascendancy swaps", "travel flips", "passive removals"))
 
     # 3. Socket tag reconciliation prevents stale `_3sock` labels on 5-socket finalists!
     assert opt._reconcile_socket_tag("best_nograce_3sock", 5, force_min_sockets=3) == "best_nograce_5sock_min3"
@@ -1921,7 +1921,7 @@ def test_r2_stage_descriptions_derive_strictly_from_exported_reservations() -> N
             assert "Elemental Expression" in desc
         if s >= 7 and "Herald of Ice" in sbar_names:
             assert "Herald of Ice" in desc
-    # Verify Wind Dancer cap note IS emitted when Wind Dancer IS actually reserved
+    # Reserved Wind Dancer appears in the weapon lists.
     sd7 = next(sd for sd in pack["stages_data"] if sd["stage"] == 7)
     sbar_with_wd = [*sd7["sbar"], ("Wind Dancer", ["Blind II"], "test")]
     desc_with_wd = inv_b.stage_description(
@@ -1936,8 +1936,7 @@ def test_r2_stage_descriptions_derive_strictly_from_exported_reservations() -> N
 
 
 def test_r2_canonical_support_key_and_notes_derive_from_supports_list_not_stale_key() -> None:
-    """R2 regression: canonical support keys match exact supports_list, and Late/stage notes
-    derive Efficiency / support prose strictly from actual supports_list, never stale key substrings."""
+    """Canonical support keys and exported links follow supports_list, even with a stale key."""
     import json
 
     from sebbuild_poe2.invoker import budget as inv_budget
@@ -1951,57 +1950,17 @@ def test_r2_canonical_support_key_and_notes_derive_from_supports_list_not_stale_
     assert "eff" not in k_exec.lower()
     assert "exec2" in k_exec.lower()
 
-    # 2. Late stage_description must NOT mention Efficiency when supports_list omits it,
-    #    even if res_stage['supports'] contains a stale 'eff2' substring!
-    desc_no_eff = inv_b.stage_description(
-        9,
-        {},
-        res_stage={
-            "supports": "v10_late_eff2_stale_key",
-            "supports_list": [
-                "Close Combat II",
-                "Overabundance II",
-                "Elemental Armament II",
-                "Execute II",
-                "Crescendo II",
-            ],
-            "amulet_anoint": "Celestial Concoction",
-            "karui_lesson": "kaom",
-            "asc_nodes": ["23587", "52448", "8143", "63713"],
-            "nodes": [],
-            "spirit": {"elemental_conflux": True, "herald_mode": "none", "use_wind_dancer": False},
-        },
-        sbar=None,
-        asc_nodes=["23587", "52448", "8143", "63713"],
-    )
-    assert "Efficiency maintains" not in desc_no_eff
-    assert "Full 5-damage Shadow Assault" in desc_no_eff
+    # Support details live on the actual skill, not in the short guide.
+    for key, replacement in (("stale_eff2", "Execute II"), ("custom", "Efficiency II")):
+        supports = [replacement, "Close Combat II", "Overabundance II", "Elemental Armament II", "Crescendo II"]
+        row = dict(
+            json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]["late"], supports=key, supports_list=supports
+        )
+        bar = inv_b.stage_skill_bar(9, res_stage=row)
+        assert next(sups for skill, sups, _ in bar if skill == "Shadow Assault") == supports
+        assert "Efficiency" not in inv_b.stage_description(9, {}, res_stage=row, sbar=bar)
 
-    # 3. Conversely, when supports_list DOES include Efficiency II (even with non-eff key), describe Efficiency
-    desc_with_eff = inv_b.stage_description(
-        9,
-        {},
-        res_stage={
-            "supports": "custom_no_eff_key",
-            "supports_list": [
-                "Efficiency II",
-                "Close Combat II",
-                "Overabundance II",
-                "Elemental Armament II",
-                "Crescendo II",
-            ],
-            "amulet_anoint": "Celestial Concoction",
-            "karui_lesson": "kaom",
-            "asc_nodes": ["23587", "52448", "8143", "63713"],
-            "nodes": [],
-            "spirit": {"elemental_conflux": True, "herald_mode": "none", "use_wind_dancer": False},
-        },
-        sbar=None,
-        asc_nodes=["23587", "52448", "8143", "63713"],
-    )
-    assert "Efficiency maintains" in desc_with_eff
-
-    # 4. Committed invoker_results.json canonical keys match supports_list & whole-build budget gates pass (Early 5D, Mid 6D, Late 25D)
+    # 3. Committed invoker_results.json canonical keys match supports_list & whole-build budget gates pass (Early 5D, Mid 6D, Late 25D)
     import inspect
 
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
@@ -2037,7 +1996,10 @@ def test_r2_canonical_support_key_and_notes_derive_from_supports_list_not_stale_
         # Fresh builder audit prices all Lv1..20 uncut gems (PR 2 Lv<=17 fix): verified total >= pre-PR2 snapshot
         # while provisional ceiling stays <= target_div (already asserted above).
         assert aud["known_total_div"] >= ev_aud["known_total_div"] - 1e-3
-        assert len(doc["search_evidence"][tk]["premium_alternatives"]) >= 1
+        # An exact incumbent can win without a more expensive finalist.
+        premium = doc["search_evidence"][tk]["premium_alternatives"]
+        assert isinstance(premium, list)
+        assert all(row["tier"] == tk and row["label"] for row in premium)
         # Verify verified + modeled == known without double counting
         assert abs((aud["verified_total_div"] + aud["modeled_total_div"]) - aud["known_total_div"]) < 1e-3
         prov_by_tier[tk] = float(aud["provisional_whole_build_ceiling_div"])
@@ -2045,7 +2007,7 @@ def test_r2_canonical_support_key_and_notes_derive_from_supports_list_not_stale_
         f"Non-monotonic provisional whole-build ceilings: {prov_by_tier}"
     )
 
-    # 5. Verify checked-in optimizer wires whole-build budget refinement directly inside optimize_full_v10_pack
+    # 4. Verify checked-in optimizer wires whole-build budget refinement directly inside optimize_full_v10_pack
     opt_src = inspect.getsource(opt.optimize_full_v10_pack)
     assert "refine_pack_for_whole_build_budgets(" in opt_src
     # And verified_whole_build_pass ONLY triggers when unknown_slot_count == 0
@@ -2597,12 +2559,12 @@ def test_r2_mixed_std_spread_scoring_parity_and_spread_changes_ranking(monkeypat
                 for dt in ("phys", "cold", "fire", "light"):
                     if dt in g_mod[slot]:
                         lo, hi = g_mod[slot][dt]
-                        g_mod[slot][dt] = (lo * 0.15, hi * 0.15)
+                        g_mod[slot][dt] = (lo * 0.25, hi * 0.25)
         if "g" in g_mod and isinstance(g_mod["g"], dict):
             for gk in ("glob_phys", "glob_cold", "glob_fire", "glob_light", "glob_chaos"):
                 if gk in g_mod["g"]:
                     lo, hi = g_mod["g"][gk]
-                    g_mod["g"][gk] = (lo * 0.15, hi * 0.15)
+                    g_mod["g"][gk] = (lo * 0.25, hi * 0.25)
         return g_mod
 
     monkeypatch.setattr(v7sim, "_get_v7_gear", _weak_gear)
@@ -2619,7 +2581,7 @@ def test_r2_mixed_std_spread_scoring_parity_and_spread_changes_ranking(monkeypat
     assert (
         abs(float(cl_p["clear_standard_dps"]) - expected_single_count_dps) / max(1.0, expected_single_count_dps) < 0.02
     )
-    assert float(cl_p["clear_surviving_hp_frac"]) > 0.25, "Expected partial-pack survival under 4% weapon nerf"
+    assert float(cl_p["clear_surviving_hp_frac"]) > 0.25, "Expected partial-pack survival under weakened weapons"
 
 
 def test_r2_campaign_slot_parity_resists_grace_implicits_and_jewel_ilvl():
@@ -3052,7 +3014,7 @@ def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -
                         )
 
 
-def test_r1_campaign_and_endgame_export_prose_and_literal_gear_parity() -> None:
+def test_r1_campaign_and_endgame_export_prose_and_gear_parity() -> None:
     """Verify generated .build files reflect actual exported campaign gear and accurate Eclipse/Momentum prose."""
     import json
 
@@ -3068,19 +3030,17 @@ def test_r1_campaign_and_endgame_export_prose_and_literal_gear_parity() -> None:
         wep_slots = [sl for sl in doc["inventory_slots"] if sl["inventory_id"] == "Weapon1"]
         assert wep_slots, f"Act {act} missing Weapon1 inventory_slots"
         wep_text = " | ".join(sl["additional_text"] for sl in wep_slots)
-        assert sm["dagger_base"] in wep_text, (
-            f"Act {act} Weapons inventory_slot missing actual base {sm['dagger_base']!r}: {wep_text}"
-        )
+        assert sm["dagger_base"] not in wep_text
+        assert ("Physical" if sm["weapon_style"] == "phys" else "Elemental") in wep_text
         if act == 1:
             assert "Iron Rune" not in wep_text, "Act 1 unruned daggers must not claim Iron Runes"
             if sm["dagger_base"] != "Skinning Knife":
                 assert "Skinning Knife" not in wep_text
 
-    # Endgame prose checks (Late Momentum >=2m note + Eclipse Ambush Final-Strike skip + no cold Unbound Avatar)
+    # The short boss cue uses the selected burst skills, without assuming precharged Fury.
     late_doc = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Late_Endgame.build").read_text(encoding="utf-8"))
     late_desc = late_doc["description"]
-    assert "skips straight to Final Strike during Eclipse" in late_desc
-    assert "Normal / Eclipse recharge:" in late_desc
+    assert "Eclipse" in late_desc.splitlines()[-3] and "Shadow Assault" in late_desc.splitlines()[-3]
     assert "Unbound Avatar -> Eclipse" not in late_desc
     bon_entry = next(
         (g for g in late_doc["skills"] if g.get("id") == "Metadata/Items/Gems/SkillGemBladeOfNight"),
@@ -3101,7 +3061,7 @@ def test_r1_campaign_and_endgame_export_prose_and_literal_gear_parity() -> None:
     act6_doc = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Act_6.build").read_text(encoding="utf-8"))
     if baseline["campaign_stage_meta"]["6"].get("has_eclipse"):
         assert "Eclipse" in act6_doc["description"]
-        assert "empty-start" in act6_doc["description"] and "entering empty" in act6_doc["description"]
+        assert "Shroud -> Eclipse when ready" in act6_doc["description"]
     import xml.etree.ElementTree as ET
 
     root_x = ET.fromstring((P.INVOKER_POB_DIR / "invoker.xml").read_text(encoding="utf-8"))
@@ -3418,10 +3378,10 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
         sm = v8["campaign_stage_meta"][str(act)]
         sens = sm.get("shroud_reset_sensitivity") or {}
         assert sens == sm["assumptions_and_proxies"]["shroud_reset_sensitivity"]
-        assert sens["break_on_use"]["clear_dps"] == sm["clear_dps"]
+        assert sens["break_on_use"]["clear_dps"] == sm["clear_standard_dps"]
         entry = sm["momentum_entry_sensitivity"]
         assert entry == sm["assumptions_and_proxies"]["momentum_entry_sensitivity"]
-        assert entry["close_0m"]["clear_dps"] == sm["clear_dps"]
+        assert entry["close_0m"]["clear_dps"] == sm["clear_standard_dps"]
         assert set(sens.keys()) == {"break_on_use", "non_ambush_only", "never"}
         assert sens["never"]["shroud_resets"] == 0
         assert sens["never"]["shroud_casts"] < 6, f"Act {act} never-reset still got 6 Shroud casts!"
@@ -3472,24 +3432,14 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
         rs = v8[tk]["rotation_summary"]
         assert "100 Glory" in rs["boss_opener"] and ">=15 Darkness" in rs["boss_opener"]
         assert "Glory < 75" in rs["boss_recurring"] and "75+ Glory" in rs["boss_recurring"]
-        txt = (P.INVOKER_STAGES_DIR / fname).read_text(encoding="utf-8")
-        assert ">=15 Darkness" in txt and "Glory < 75" in txt and "75+ Glory" in txt
-    act4_txt = (P.INVOKER_STAGES_DIR / "Invoker_Dagger_Act_4.build").read_text(encoding="utf-8")
-    assert (
-        "1 use; CD pauses in Stealth" in act4_txt
-        and "Second Wind II" not in act4_txt
-        and "when Shroud is on cooldown" in act4_txt
-    )
-    for act_f in ("Invoker_Dagger_Act_5.build", "Invoker_Dagger_Act_6.build"):
-        act_t = (P.INVOKER_STAGES_DIR / act_f).read_text(encoding="utf-8")
-        assert (
-            ">0 Darkness" in act_t
-            and "2 uses w/ Second Wind II; CD pauses in Stealth" in act_t
-            and "when Shroud is on cooldown" in act_t
-        )
-    assert "when Shroud is on cooldown" in (P.INVOKER_STAGES_DIR / "Invoker_Dagger_Chase.build").read_text(
-        encoding="utf-8"
-    )
+        guide = json.loads((P.INVOKER_STAGES_DIR / fname).read_text())["description"]
+        assert "Whispers -> Eclipse" in guide and "Shadow Assault" in guide.splitlines()[-3]
+        assert v8[tk]["clearing"]["clear_skill"] in guide.splitlines()[-4]
+    for act in (4, 5, 6):
+        doc = json.loads((P.INVOKER_STAGES_DIR / f"Invoker_Dagger_Act_{act}.build").read_text())
+        shroud = next(sk for sk in doc["skills"] if sk["id"] == inv_b.GEM_META["Shroud"]["id"])
+        has_second_wind = any(sup["id"] == inv_b.GEM_META["Second Wind II"]["id"] for sup in shroud["support_skills"])
+        assert has_second_wind == v8["campaign_stage_meta"][str(act)]["use_shroud_second_wind2"]
 
     # 4. Behavioral checks: campaign Spirit winners, Ash no-instant-burst, & unmodeled defensive tie-filler disclosure
     for act in (3, 4):

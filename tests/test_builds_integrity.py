@@ -123,6 +123,23 @@ def test_invoker_pack_schema_topology_and_legality():
         "Invoker_Dagger_Chase.build",
     ]
     expected_pts = [19, 35, 55, 69, 79, 88, 98, 108, 118, 121]
+    expected_asc_points = [0, 2, 4, 4, 4, 6, 8, 8, 8, 8]
+    skill_sets = ET.parse(P.INVOKER_POB_DIR / "invoker.xml").findall("./Skills/SkillSet")
+
+    def check_guide(doc: dict, filename: str, skill_set: ET.Element) -> None:
+        guide = doc["description"]
+        assert len(guide) <= 550, f"{filename}: guide too long ({len(guide)})"
+        lines = guide.splitlines()
+        assert len(lines) in (4, 5) and all(lines), filename
+        assert lines[-4].startswith("<green>{Clear:} ") and lines[-3].startswith("<orange>{Boss:} "), filename
+        for line, label, binding in zip(lines[-2:], ("I", "II"), ("set1", "set2"), strict=True):
+            active = [
+                skill.find("Gem").attrib["nameSpec"]
+                for skill in skill_set.findall("Skill")
+                if skill.get(binding) == "true" and skill.get("enabled") != "false"
+            ]
+            assert line == f"<rgb(110, 195, 255)>{{Set {label}:}} {', '.join(active)}", filename
+
     stage_canon = [
         "Act 1",
         "Act 2",
@@ -152,6 +169,13 @@ def test_invoker_pack_schema_topology_and_legality():
         doc = json.loads(fp.read_text())
         jsonschema.validate(doc, SCHEMA)
         assert doc["description"].count("{") == doc["description"].count("}")
+        check_guide(doc, fn, skill_sets[idx])
+        paid_asc = {
+            nid
+            for entry in doc["passives"]
+            if (nid := ID2NID[entry["id"]]) in asc_set and not NODES[nid].get("isAscendancyStart")
+        }
+        assert len(paid_asc) == expected_asc_points[idx], f"{fn}: unexpected ascendancy allocations {paid_asc}"
 
         cur_travel = {
             ID2NID[x["id"]]: lbl2attr[x["additional_text"]]
@@ -247,6 +271,9 @@ def test_invoker_pack_schema_topology_and_legality():
     ]
     prog_errs = val.validate_stage_progression(snaps, tree_graph=v10.TREE_GRAPH, allow_disconnected_nodes=True)
     assert not prog_errs, f"Invoker stage progression/respec violation: {prog_errs}"
+
+    summary = P.INVOKER_BUILD_ROOT / "Invoker_ShadowAssault_Eclipse_1.0.build"
+    check_guide(json.loads(summary.read_text()), summary.name, skill_sets[8])
 
     # Verify Chase Body Armour & Helmet include ALL resistance lines (no [:6] truncation!)
     chase = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Chase.build").read_text())

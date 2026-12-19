@@ -186,7 +186,7 @@ def test_eight_second_flask_passives_gate_on_lavianga() -> None:
         "amulet_anoint": base.get("amulet_anoint"),
         "weapon_base": base.get("weapon_base"),
         "weapon_style": base.get("weapon_style"),
-        "clear_skill_mode": "blade_of_night",
+        "clear_skill_mode": base["clear_skill_mode"],
         "bon_supports_override": base.get("bon_supports"),
         "asc_nodes_override": base.get("asc_nodes"),
     }

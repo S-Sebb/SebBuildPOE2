@@ -105,6 +105,8 @@ def test_invoker_cpp_bit_exact_all_10_stages_and_variants(monkeypatch: pytest.Mo
     ):
         rec = copy.deepcopy(base_early)
         rec.update(patch)
+        if rec["clear_skill_mode"] == "blade_of_night":
+            rec["bon_supports_override"] = ["Magnified Area II"]
         _set_all_flags(monkeypatch, False)
         r_py = inv_opt._eval_endgame_record_on_tmap(rec, "early", None, detailed=True, skip_diagnostics=True)
         _set_all_flags(monkeypatch, True)
