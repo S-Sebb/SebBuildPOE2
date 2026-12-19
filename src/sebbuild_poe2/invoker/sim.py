@@ -1694,6 +1694,12 @@ SA_SUPPORT_CATALOG: dict[str, dict] = {
     "Rakiata's Flow": {"cost_mult": 1.20, "more_cost": 1.00, "flag": "rakiata", "tiers": ("late", "chase")},
     "Tul's Stillness": {"cost_mult": 1.20, "more_cost": 1.00, "flag": "tul_stillness", "tiers": ("late", "chase")},
     "Rigwald's Ferocity": {"cost_mult": 1.00, "more_cost": 1.00, "flag": "rigwald2", "tiers": ("chase",)},
+    "Frozen Spite": {
+        "cost_mult": 1.00,
+        "more_cost": 1.00,
+        "flag": "frozen_spite",
+        "tiers": ("early", "mid", "late", "chase"),
+    },
 }
 
 # Support-gem category exclusivity groups verified against `data/poe2db_1.0/*.txt`
@@ -2600,12 +2606,24 @@ def resolve_endgame_skill_bar_config(
         raw_mc = (
             list(meta_comet_supports) if meta_comet_supports is not None else ["Boundless Energy II", "Spell Cascade"]
         )
+        _meta_excluded = gm.TRIGGERED_EXCLUDED_SUPPORTS | {"uhtred's constellation"}
+        for s_mc in raw_mc:
+            if str(s_mc).strip().lower() in _meta_excluded:
+                raise ValueError(
+                    f"Support {s_mc!r} is illegal on Meta/Triggered skill {meta_host_name!r} "
+                    "(GGPK excludeSkillTypes: Triggered / Instant / Meta)!"
+                )
         meta_host_sups = ["Comet", *[s for s in raw_mc if s != "Comet"][:4]]
-        # CoEA 20Q: +40% inc Res Eff (`2%/Q`); CoC 20Q: +10% inc Res Eff (`0.5%/Q`); +50% from The Soul Springs Eternal (63236).
-        _meta_q_tot = 20 + int(all_skill_quality_bonus)
-        _meta_q_eff = float(int(_meta_q_tot * (2.0 if meta_mode_norm == "coea_comet" else 0.5)))
+        # GGPK `Skills/act_int.lua:2541-2546`: CoEA +2%/Q Reservation Efficiency is `altQualityStats` (Gemling-only!).
+        # Monk CoEA normal quality grants +0.75%/Q Energy only (0% Res Eff); CoC normal quality grants +0.5%/Q Res Eff
+        # (`act_int.lua:2075-2077`, 0% if item-granted Absent Amulet per `CalcSetup.lua:2038`).
         _meta_free = (am_low == "absent_coea" and meta_mode_norm == "coea_comet") or (
             am_low == "absent_coc" and meta_mode_norm == "coc_comet"
+        )
+        _meta_q_eff = (
+            0.0
+            if (_meta_free or meta_mode_norm == "coea_comet")
+            else float(int((20 + int(all_skill_quality_bonus)) * 0.5))
         )
         spirit_skills.append(
             sc.PersistentSpiritSkill(
@@ -2632,6 +2650,8 @@ def resolve_endgame_skill_bar_config(
                 resolved_bon_sups.append("Frozen Spite")
             else:
                 resolved_bon_sups[-1] = "Frozen Spite"
+    active_clear_sups = resolved_bon_sups if eff_clear_mode == "blade_of_night" else list(sa_supports)
+    frozen_spite_socketed = "Frozen Spite" in active_clear_sups
 
     skill_entries: list[tuple[str, list[str]]] = [("Shadow Assault", list(sa_supports))]
     if eff_clear_mode == "blade_of_night":
@@ -2678,14 +2698,15 @@ def resolve_endgame_skill_bar_config(
         skill_entries.append(("Batwing Brume", ["Cooldown Recovery II"]))
     if am_low == "choir_of_the_storm":
         skill_entries.append(("Lightning Bolt", []))
-    if am_low == "everlasting_gaze":
-        skill_entries.append(("Blessing of Lunaris", []))
+    # Note: The Everlasting Gaze's item-granted `Blessing of Lunaris` is not a PoE2 skill gem in `core.gem_meta`;
+    # PoB2 grants it automatically from the equipped amulet's `Grants Skill: Level 1 Blessing of Lunaris` line.
     if use_despair and eff_blasphemy_curse_skill != "Despair":
         skill_entries.append(("Despair", []))
 
     return {
         "skill_entries": skill_entries,
         "spirit_skills": spirit_skills,
+        "frozen_spite_socketed": bool(frozen_spite_socketed),
         "shroud_eff": shroud_eff,
         "shroud_cdr": shroud_cdr,
         "shroud_resilient": shroud_resilient,
@@ -2989,7 +3010,7 @@ EE_SUPPORT_PROFILES: dict[str, dict] = {
         "green": 1,
         "blue": 2,
     },
-    # Flashy Elemental Expression chaining/nova upgrades (`Dominus' Grasp` 2x Chains, `Nova Projectiles` ring blast)
+    # Flashy Elemental Expression chaining/nova upgrades (`Dominus' Grasp` 2x Chains, `Nova Projectiles` 360° ring)
     "ee_dominus_grasp_5link": {
         "supports": (
             "Elemental Armament II",
@@ -3005,6 +3026,8 @@ EE_SUPPORT_PROFILES: dict[str, dict] = {
         "crit_more": 1.0,
         "low_life_more": 1.0,
         "rakiata": False,
+        "ee_clear_radius_mult": 1.15,
+        "ee_clear_chain_mult": 1.18,
         "cost_mult": 1.20 * 1.20 * 1.30 * 1.00 * 0.60,
         "red": 2,
         "green": 2,
@@ -3025,6 +3048,8 @@ EE_SUPPORT_PROFILES: dict[str, dict] = {
         "crit_more": 1.0,
         "low_life_more": 1.0,
         "rakiata": False,
+        "ee_clear_radius_mult": 1.35,
+        "ee_clear_chain_mult": 1.00,
         "cost_mult": 1.20 * 1.20 * 1.30 * 1.00 * 0.60,
         "red": 2,
         "green": 2,
@@ -5218,7 +5243,10 @@ def eval_v7_build(
     eff_clarity_tier = int(clarity_tier) if clarity_tier is not None else (2 if vc.get("uses_clarity2", True) else 0)
     if eff_clarity_tier not in (0, 1, 2):
         return None
-    skill_bar_cfg, sp_ledger = _eval_spirit_and_bar(uses_cloak_tier, her_decl_active, eff_clarity_tier)
+    try:
+        skill_bar_cfg, sp_ledger = _eval_spirit_and_bar(uses_cloak_tier, her_decl_active, eff_clarity_tier)
+    except ValueError:
+        return None
     if (
         not sp_ledger.is_legal
         and (not explicit_spirit_cfg)
@@ -6139,15 +6167,22 @@ def eval_v7_build(
     wither_chaos_taken_mult = (1.0 + 0.05 * wither_stacks) if has_wither_disint else 1.0
 
     # Blink travel skill (`Blink.txt:12-31,50-107`): 60 Spirit, 0 Mana, Must be active in both Weapon Sets.
+    # Portent Amulet grants Level 20 Blink at 0 Spirit and 0% quality (no INT gem-level cap, no 20Q CDR per `CalcSetup.lua:2038`).
     blink_active_lv = 0
     blink_cd_s: float | None = None
     blink_dist_m: float | None = None
+    _portent_blink_grant = str(eff_amulet or "").strip().lower() == "portent_blink"
     if use_blink:
-        if blink_level is not None:
+        if _portent_blink_grant:
+            blink_active_lv = 20
+            _, _, _b_cd, _b_dist = BLINK_LEVEL_TABLE[20]
+            _b_q_tot = 0
+        elif blink_level is not None:
             blink_active_lv = max(8, min(20, int(blink_level), util_base_lv))
             _b_rlv, _b_rint, _b_cd, _b_dist = BLINK_LEVEL_TABLE[blink_active_lv]
             if lv < _b_rlv or tot_int < _b_rint:
                 return None
+            _b_q_tot = eff_blink_q_in + fists_qual_bonus
         else:
             if util_base_lv < 8:
                 return None
@@ -6156,7 +6191,7 @@ def eval_v7_build(
                 return None
             blink_active_lv = max(8, min(20, blink_active_lv))
             _, _, _b_cd, _b_dist = BLINK_LEVEL_TABLE[blink_active_lv]
-        _b_q_tot = eff_blink_q_in + fists_qual_bonus
+            _b_q_tot = eff_blink_q_in + fists_qual_bonus
         _b_sup_cdr = 40.0 if eff_blink_sup_mode == "cdr2" else 0.0
         _b_more_cdr = 0.50 if eff_blink_sup_mode == "uhtred" else 1.0
         blink_cd_s = round(_effective_skill_cd(_b_cd, _b_q_tot * 0.5 + _b_sup_cdr, cdr_more_mult=_b_more_cdr), 3)
@@ -8501,19 +8536,21 @@ def eval_v7_build(
         hollow_resonance_dps = 0.0
 
     # Priority-1 Flashy Auto-Triggered Spells (Cast on Elemental Ailment / Cast on Critical + Comet,
-    # Choir of the Storm Lightning Bolt, The Everlasting Gaze Blessing of Lunaris Moonbeams):
+    # Choir of the Storm Lv13 Lightning Bolt) and manual Blessing of Lunaris buff (The Everlasting Gaze):
     meta_comet_triggers_s = 0.0
     meta_comet_boss_dps = 0.0
     meta_comet_clear_procs = 0.0
     meta_comet_mana_per_s = 0.0
+    _eff_am_low = str(eff_amulet or "").strip().lower()
     if eff_meta_mode in ("coea_comet", "coc_comet"):
         _mc_lv = gm.max_legal_gem_lv("Comet", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
         if _mc_lv > 0:
             _mc_lv = max(14, min(20, _mc_lv))
-            _mc_base_avg = {14: 440.0, 15: 500.0, 16: 570.0, 17: 650.0, 18: 744.0, 19: 856.0, 20: 984.0}.get(
+            # Exact GGPK `Skills/act_int.lua` / `Comet.txt:115-156` Cold Damage avg & Mana cost for Lv14-20.
+            _mc_base_avg = {14: 419.0, 15: 485.0, 16: 560.0, 17: 646.0, 18: 744.0, 19: 856.0, 20: 984.0}.get(
                 _mc_lv, 984.0
             )
-            _mc_base_mana = {14: 95.0, 15: 105.0, 16: 116.0, 17: 128.0, 18: 142.0, 19: 157.0, 20: 173.0}.get(
+            _mc_base_mana = {14: 93.0, 15: 104.0, 16: 115.0, 17: 128.0, 18: 142.0, 19: 157.0, 20: 173.0}.get(
                 _mc_lv, 173.0
             )
             _mc_sups_set = set(
@@ -8530,7 +8567,9 @@ def eval_v7_build(
                 life_conv_frac=life_conv_frac,
             )
             _energy_more = 1.35 if use_soul_springs else 1.0
-            _energy_inc = 57.0 + (15.0 if eff_meta_mode == "coea_comet" else 0.0) + (45.0 if _mc_has_be2 else 0.0)
+            # Absent Amulet grants CoEA/CoC at 0% quality (`CalcSetup.lua:2038`), so no +15% 20Q Energy on Absent CoEA.
+            _coea_q_energy = 0.0 if _eff_am_low == "absent_coea" else (15.0 if eff_meta_mode == "coea_comet" else 0.0)
+            _energy_inc = 57.0 + _coea_q_energy + (45.0 if _mc_has_be2 else 0.0)
             _energy_mult = (1.0 + _energy_inc / 100.0) * _energy_more
             if eff_meta_mode == "coea_comet":
                 # CoEA: 10 Energy/Power on Freeze + 1 Energy/Power on Shock/Ignite; 240 Max Energy for Comet (2.4s castTime).
@@ -8542,7 +8581,6 @@ def eval_v7_build(
                 )
                 _shock_e_s = (0.35 if _shock_u_boss > 0.05 else 0.0) * float(boss_enemy_power) * _energy_mult
                 _boss_e_s = (_frz_per_s * 10.0 * float(boss_enemy_power) * _energy_mult) + _shock_e_s
-                meta_comet_clear_procs = max(0.0, (10.0 * 3.0 * _energy_mult) / 240.0) if not _sa_ele_focus else 0.0
             else:
                 # CoC: 1 Energy/Power/Crit * (hit/ailment_thresh), 20% less socketed spell damage.
                 _crit_hits_s = (ss_player_swings / ss_dur) * crit_exp_norm.effective_crit_chance
@@ -8552,7 +8590,6 @@ def eval_v7_build(
                     / max(1.0, float(mon82.ailment_threshold)),
                 )
                 _boss_e_s = _crit_hits_s * float(boss_enemy_power) * _hit_ail_frac * _energy_mult
-                meta_comet_clear_procs = max(0.0, (_crit_hits_s * 2.5 * _energy_mult) / 240.0)
             _raw_trig_s = min(4.0, _boss_e_s / 240.0)
             # Throttle by actual Boss Mana headroom (works identically for both Python and C++ boss loops!)
             _base_mreg_mc = float(mana) * (mech.BASE_MANA_REGEN_PCT_PER_S / 100.0) * keystone_mana_rec_mult
@@ -8577,23 +8614,29 @@ def eval_v7_build(
             _mc_cm = 1.0 + _mc_crit * max(0.0, (100.0 + agg["crit_dmg"] + g["inc_crit_dmg"]) / 100.0)
             _mc_inc = 1.0 + (agg["inc_ele"] + agg["inc_cold"] + agg.get("inc_spell_dmg", 0.0)) / 100.0
             _mc_res = _res_mult("cold", is_crit=(_mc_crit > 0.5), rakiata_on=False, boss_ele_res=0.50)
-            _mc_more = (0.80 if eff_meta_mode == "coc_comet" else 1.0) * (0.70 * 1.55 if _mc_has_casc else 1.0)
+            # Spell Cascade (`Spell_Cascade.txt`): 30% less damage + 20% less AoE along random axis -> conservative 1.15x single-target overlap (net 0.805x).
+            _mc_more = (0.80 if eff_meta_mode == "coc_comet" else 1.0) * (0.70 * 1.15 if _mc_has_casc else 1.0)
             meta_comet_boss_dps = _mc_base_avg * _mc_inc * _mc_cm * _mc_res * _mc_more * meta_comet_triggers_s
 
     choir_bolt_dps = 0.0
     if g.get("choir_of_the_storm", 0.0) > 0.0 and crit_exp_norm.effective_crit_chance > 0.0:
-        # Choir of the Storm: 0-Spirit, 0-Mana Lightning Bolt Lv18 (23-436, avg 229.5), 0.5s CD, 10% base crit.
+        # Choir of the Storm (`Choir_of_the_Storm.txt:42`, GGPK `UniqueBreachLightningBoltPlayer`):
+        # 0-Spirit, 0-Mana Level 13 Lightning Bolt (12-221, avg 116.5), 0.5s CD, 10% base crit.
         _lb_cd = _effective_skill_cd(0.50)
         _lb_rate = min(1.0 / max(0.10, _lb_cd), (ss_player_swings / ss_dur) * crit_exp_norm.effective_crit_chance)
         _lb_crit = min(1.0, 0.10 * max(0.0, 1.0 + (agg["inc_crit"] + g["inc_crit"]) / 100.0))
         _lb_cm = 1.0 + _lb_crit * max(0.0, (100.0 + agg["crit_dmg"] + g["inc_crit_dmg"]) / 100.0)
         _lb_inc = 1.0 + (agg["inc_ele"] + agg["inc_light"] + agg.get("inc_spell_dmg", 0.0)) / 100.0
         _lb_res = _res_mult("lightning", is_crit=(_lb_crit > 0.35), rakiata_on=False, boss_ele_res=0.50)
-        choir_bolt_dps = 229.5 * _lb_inc * _lb_cm * _lb_res * _lb_rate
+        choir_bolt_dps = 116.5 * _lb_inc * _lb_cm * _lb_res * _lb_rate
 
-    # The Everlasting Gaze (1.0 rework): Blessing of Lunaris calls down Moonbeams on Cold Spell Hits (Comet / EE Cold).
+    # The Everlasting Gaze (1.0 rework, GGPK `Skills/act_str.lua:22769-22783`):
+    # Manual buff `Blessing of Lunaris` (Lv1: 30 ES cost, 20s CD, 1.0s cast time) -> Moonbeams on Cold Spell Hits
+    # during timed buff (counts as manual periodic buff button, ZERO auto-trigger Criterion C credit!).
     everlasting_moonbeams_active = bool(
-        g.get("everlasting_gaze", 0.0) > 0.0 and (meta_comet_triggers_s > 0.0 or (use_ee and ee_boss_dps > 0.0))
+        g.get("everlasting_gaze", 0.0) > 0.0
+        and es >= 30.0
+        and (meta_comet_triggers_s > 0.0 or (use_ee and ee_boss_dps > 0.0))
     )
 
     extra_asc_boss_dps = (
@@ -8883,8 +8926,8 @@ def eval_v7_build(
             * flesh_less_mults["less_ms"]
         )
     eff_ms_pct = round((eff_ms_mult - 1.0) * 100.0, 1)
-    # Sustained mapping MS (Headhunter steals rare haste mods on map clear only; ZERO Boss Arena mods!).
-    sustained_map_ms_pct = round(eff_ms_pct + (25.0 if g.get("headhunter", 0.0) > 0.0 else 0.0), 1)
+    # Zero fabricated Headhunter MS bonus (stolen rare mods are ungrounded stat-only buffs; must NOT feed Criteria F/G!).
+    sustained_map_ms_pct = eff_ms_pct
     # Vorana's Siege (`Voranas_Siege.txt:57-66, 110-113`): "Supported Skills have 35% increased Area of Effect" ->
     # strictly scoped to Shadow Assault & its Shades ONLY; NEVER leaks into global AoE (Elemental Expression / Heralds)!
     inc_aoe_global_pct = g["inc_aoe"] + agg["inc_aoe"]
@@ -8949,6 +8992,7 @@ def eval_v7_build(
         boss_ele_res=0.25,
         is_clear=True,
     )
+    ee_clear_hit *= float(ee_prof.get("ee_clear_chain_mult", 1.0))
     anc_clear_mult = 1.30 if has_anc_crescendo else 1.0
     cl_mana = sc.LeechSustainLedger(
         pool_max=float(mana),
@@ -9353,7 +9397,7 @@ def eval_v7_build(
     r_bon_amb_m = 2.15 * math.sqrt(bon_aoe_mult)
     r_bon_norm_m = 1.55 * math.sqrt(bon_aoe_mult)
     r_grasp_m = 1.80 * math.sqrt(bon_aoe_mult)
-    r_ee_m = 2.10 * math.sqrt(global_aoe_mult)
+    r_ee_m = 2.10 * math.sqrt(global_aoe_mult) * float(ee_prof.get("ee_clear_radius_mult", 1.0))
     trampletoe_overkill_frac = float(g.get("trampletoe_overkill_frac", 0.0))
     trampletoe_radius_m = 2.0
     volatile_shades_radius_m = 1.60 * math.sqrt(global_aoe_mult)
@@ -9361,17 +9405,21 @@ def eval_v7_build(
     volatile_shades_hit = (
         _eval_simple_attack_hit(2.45 if lv >= 90 else 2.20, shade_dmg_applies=True) if use_volatile_shades else 0.0
     )
-    # Frozen Spite (`Frozen_Spite.txt`: 10% of slain Frozen target's Max Life as Cold Damage).
+    # Frozen Spite (`Frozen_Spite.txt:45-55`): ONLY active when actually socketed on the active clearing skill!
+    # Fires 3 Ice Fragments after 1.5s detonation delay with 1.5m explosion radius dealing 10% slain Max Life as Cold.
+    frozen_spite_socketed = bool(skill_bar_cfg.get("frozen_spite_socketed", False))
     frozen_spite_hit_frac = (
         0.10 * _res_mult("cold", is_crit=False, rakiata_on=False, boss_ele_res=0.25, is_clear=True)
-        if use_frozen_spite
+        if frozen_spite_socketed
         else 0.0
     )
-    frozen_spite_radius_m = 2.50 * math.sqrt(global_aoe_mult)
+    frozen_spite_radius_m = 1.50 * math.sqrt(global_aoe_mult)
+    # Item-granted Herald via Lament Amulet has 0% quality (`CalcSetup.lua:2038`).
+    _herald_q_eff = 0 if _eff_am_low == "lament_herald" else (20 + fists_qual_bonus)
     # `Herald_of_Ice.txt:141-146`: 1.6m base + 0.02m per quality (+0.4m at 20Q = 2.0m).
-    r_hoi_m = (1.60 + 0.02 * float(20 + fists_qual_bonus)) * math.sqrt(herald_aoe_mult)
+    r_hoi_m = (1.60 + 0.02 * float(_herald_q_eff)) * math.sqrt(herald_aoe_mult)
     # `Herald_of_Thunder.txt:21-26`: 3 base bolts + 0.1 per quality (+2 at 20Q = 5 bolts).
-    hot_bolts_per_kill = float(3 + int((20 + fists_qual_bonus) * 0.1))
+    hot_bolts_per_kill = float(3 + int(_herald_q_eff * 0.1))
     r_hoa_m = 1.20 * math.sqrt(herald_aoe_mult)
     r_hob_m = 1.50 * math.sqrt(herald_aoe_mult)  # `Herald_of_Blood.txt:121-123`
     r_hoc_m = (2.00 + 0.02 * float(fists_qual_bonus)) * math.sqrt(
@@ -9911,17 +9959,46 @@ def eval_v7_build(
                 _trigger_vol_shades(pending_vol_shades, px_cur, py_cur)
                 pending_vol_shades = 0
 
-            def _tick_ash(start: float, end: float, _enemies=enemies) -> None:
+            pending_fs: list[tuple[float, float, float, float]] = []
+
+            def _tick_ash(
+                start: float,
+                end: float,
+                _enemies=enemies,
+                _pending_fs=pending_fs,
+                _meas: bool = meas,
+            ) -> None:
+                nonlocal m_frozen_spite_procs
                 if eff_herald_mode == "ash":
                     for e in _enemies:
                         if e["hp"] > 1e-9 and e["ignites"] and not has_wither_disint:
                             _apply_dmg(e, mech.ignite_damage_over_interval(e["ignites"], start, end), "herald")
+                if _pending_fs:
+                    # Frozen_Spite.txt:48-55: 3 Ice Fragments detonate after 1.5s delay in 1.5m radius (cannot Freeze).
+                    keep_fs: list[tuple[float, float, float, float]] = []
+                    for det_t, sx, sy, fs_dmg in _pending_fs:
+                        if det_t <= end + 1e-9:
+                            frags_hit = 0
+                            for o in _enemies:
+                                if frags_hit >= 3:
+                                    break
+                                if o["hp"] <= 1e-9:
+                                    continue
+                                if math.hypot(o["x"] - sx, o["y"] - sy) <= frozen_spite_radius_m + 1e-9:
+                                    if frags_hit == 0 and _meas:
+                                        m_frozen_spite_procs += 1
+                                    frags_hit += 1
+                                    _apply_dmg(o, fs_dmg, "extra")
+                        else:
+                            keep_fs.append((det_t, sx, sy, fs_dmg))
+                    _pending_fs[:] = keep_fs
 
             def _resolve_earned_grasps_and_heralds(
                 now_t: float,
                 *,
                 _enemies: list[dict] = enemies,
                 _meas: bool = meas,
+                _pending_fs: list[tuple[float, float, float, float]] = pending_fs,
             ) -> None:
                 """Resolve earned per-target Grasp of Darkness chains & non-self-chaining Herald death payoffs."""
                 nonlocal pack_remnants_dropped, m_earned_grasp_sum, m_grasp_overlap_hits_sum
@@ -10113,7 +10190,7 @@ def eval_v7_build(
                                     hit_any_tt = True
                                 _apply_dmg(o, ok_dmg, "extra")
 
-                # E. Frozen Spite (`10%` slain Max Life as Cold Ice Fragments on Frozen kill)
+                # E. Frozen Spite (`Frozen_Spite.txt:48-55`: schedule 3 Ice Fragments, 1.5s delay, 1.5m radius, 10% slain Max Life)
                 if frozen_spite_hit_frac > 0.0:
                     newly_dead_fs = [
                         e
@@ -10125,17 +10202,9 @@ def eval_v7_build(
                     ]
                     for dead_e in newly_dead_fs:
                         dead_e["frozen_spite_processed"] = True
-                        fs_dmg = dead_e["max_hp"] * frozen_spite_hit_frac
-                        hit_any_fs = False
-                        for o in _enemies:
-                            if o["hp"] <= 1e-9:
-                                continue
-                            if math.hypot(o["x"] - dead_e["x"], o["y"] - dead_e["y"]) <= frozen_spite_radius_m + 1e-9:
-                                if not hit_any_fs:
-                                    if _meas:
-                                        m_frozen_spite_procs += 1
-                                    hit_any_fs = True
-                                _apply_dmg(o, fs_dmg, "extra")
+                        _pending_fs.append(
+                            (now_t + 1.50, dead_e["x"], dead_e["y"], dead_e["max_hp"] * frozen_spite_hit_frac)
+                        )
 
             # 3. Swing until ALL 10 enemies are dead OR `_MAX_PACK_SWINGS` reached (ZERO post-kill swings/sustain!)
             attempts = 0
@@ -11279,9 +11348,9 @@ def eval_v7_build(
         flashiness_sources.append("volatile_shades")
     if frozen_spite_procs_tot > 0:
         flashiness_sources.append("frozen_spite")
-    if eff_meta_mode == "coea_comet" and (meta_comet_triggers_s > 0.0 or meta_comet_clear_procs > 0.0):
+    if eff_meta_mode == "coea_comet" and meta_comet_triggers_s > 0.0:
         flashiness_sources.append("coea_comet")
-    elif eff_meta_mode == "coc_comet" and (meta_comet_triggers_s > 0.0 or meta_comet_clear_procs > 0.0):
+    elif eff_meta_mode == "coc_comet" and meta_comet_triggers_s > 0.0:
         flashiness_sources.append("coc_comet")
     if choir_bolt_dps > 0.0:
         flashiness_sources.append("choir_lightning_bolt")
@@ -11340,6 +11409,7 @@ def eval_v7_build(
         + (1 if paid_casts.get("unbound_avatar", 0) > 0 else 0)
         + (1 if (use_despair_manual and despair_active_lv > 0) else 0)
         + (1 if (chayula_archon and archon_uptime > 0.0) else 0)
+        + (1 if everlasting_moonbeams_active else 0)
     )
 
     # Distinct active buttons pressed during clear & bossing (Blink replaces dodge roll; Blasphemy is passive aura).
@@ -11352,6 +11422,7 @@ def eval_v7_build(
         + (1 if paid_casts.get("unbound_avatar", 0) > 0 else 0)
         + (1 if (use_despair_manual and despair_active_lv > 0) else 0)
         + (1 if (chayula_archon and archon_uptime > 0.0) else 0)
+        + (1 if everlasting_moonbeams_active else 0)
     )
 
     monk_open_diag: dict[str, object] = {

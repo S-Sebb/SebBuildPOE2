@@ -147,7 +147,11 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
         if src in NON_HERALD_FLASHY_SOURCES:
             if src in fc.ALLOWED_VISUAL_SOURCES:
                 visual_set.add(src)
-            if src in fc.ALLOWED_AUTO_TRIGGER_SOURCES and src not in fc.MANUAL_ONLY_SKILLS:
+            if (
+                src in fc.ALLOWED_AUTO_TRIGGER_SOURCES
+                and src not in fc.MANUAL_ONLY_SKILLS
+                and src != "everlasting_gaze_moonbeams"
+            ):
                 auto_set.add(src)
 
     grasp_expl = cl.get("clear_earned_grasp_explosions_per_pack")
@@ -177,8 +181,7 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
 
     meta_mode = str(res.get("meta_trigger_mode", diag.get("meta_trigger_mode", "none")) or "none").strip().lower()
     meta_trig_s = float(res.get("meta_comet_triggers_s", diag.get("meta_comet_triggers_s", 0.0)) or 0.0)
-    meta_cl_procs = float(res.get("meta_comet_clear_procs", diag.get("meta_comet_clear_procs", 0.0)) or 0.0)
-    if meta_mode in ("coea_comet", "coc_comet") and (meta_trig_s > 0.0 or meta_cl_procs > 0.0):
+    if meta_mode in ("coea_comet", "coc_comet") and meta_trig_s > 0.0:
         visual_set.add(meta_mode)
         auto_set.add(meta_mode)
         other_fun_set.add(meta_mode)
@@ -189,9 +192,10 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
         auto_set.add("choir_lightning_bolt")
         other_fun_set.add("choir_of_the_storm")
 
+    # GGPK `Skills/act_str.lua:22769-22783`: Blessing of Lunaris requires manual activation + ES cost + timed buff
+    # (NOT passive auto-triggered Moonbeams -> ZERO Criterion C auto_set credit!).
     if bool(res.get("everlasting_moonbeams_active", diag.get("everlasting_moonbeams_active", False))):
         visual_set.add("everlasting_gaze_moonbeams")
-        auto_set.add("everlasting_gaze_moonbeams")
         other_fun_set.add("everlasting_gaze_moonbeams")
 
     batwing_on = bool(res.get("batwing_brume_active", diag.get("batwing_brume_active", False)))
@@ -1347,7 +1351,12 @@ def select_tier_fun_comfort(
 
     best_dmg_row = max(ordered_legal, key=lambda r: (r["score"], r["metrics"].boss_dps))
     all_qualifying = sorted(
-        (r for r in ordered_legal if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)),
+        (
+            r
+            for r in ordered_legal
+            if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
+            and fc.compute_fun_comfort_score(r["metrics"], ref)["passes_fun_gate"] >= 0.5
+        ),
         key=lambda r: fc.rank_fun_comfort_key(True, r["metrics"], ref),
         reverse=True,
     )
@@ -1365,9 +1374,7 @@ def select_tier_fun_comfort(
             "clear_champion": _summarize_candidate(clear_champ, ref),
             "incumbent_baseline": _summarize_candidate(inc_row, ref) if inc_row is not None else None,
             "total_legal_candidates_evaluated": len(ordered_legal),
-            "qualifying_candidates_count": sum(
-                1 for r in ordered_legal if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
-            ),
+            "qualifying_candidates_count": len(all_qualifying),
             "ascendancy_coverage": class_stats,
         },
         "fun_comfort_breakdown": format_breakdown_for_json(winner_row["metrics"], ref),

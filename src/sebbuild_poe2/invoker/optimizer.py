@@ -9879,7 +9879,9 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
         "ring_original_sin": bool(rec.get("ring_original_sin", False)),
         "use_belmunds_bane": bool(rec.get("use_belmunds_bane", False)),
         "meta_trigger_mode": str(rec.get("meta_trigger_mode") or "none"),
-        "meta_comet_supports": list(rec.get("meta_comet_supports") or ()),
+        "meta_comet_supports": (
+            None if rec.get("meta_comet_supports") is None else list(rec.get("meta_comet_supports"))
+        ),
         "use_volatile_shades": bool(rec.get("use_volatile_shades", False)),
         "use_frozen_spite": bool(rec.get("use_frozen_spite", False)),
         "lucid_flame": str(rec.get("lucid_flame") or "purple"),
@@ -12454,8 +12456,18 @@ def refine_pack_for_whole_build_budgets(
         rec = out[tk]
         tmap = final_tmaps[st_i]
         if tk in fc_evidence_by_tier:
+            from sebbuild_poe2.core import fun_comfort as _fc_step6_pre
+
             rd_chk = fc_evidence_by_tier[tk]["damage_optimum_ref"]
             frac_chk = float(rd_chk["threshold_frac"])
+            ref_chk = _fc_step6_pre.DamageOptimumRef(
+                stage=tk,
+                boss_dps=float(rd_chk["boss_dps"]),
+                clear_dps=float(rd_chk["clear_dps"]),
+                boss_metric=str(rd_chk["boss_metric"]),
+                clear_metric=str(rd_chk["clear_metric"]),
+                threshold_frac=frac_chk,
+            )
             cand_list_fc = [rec, *fc_evidence_by_tier[tk].get("_ranked_recs", ())[1:]]
             for fc_idx, fc_cand in enumerate(cand_list_fc):
                 if fc_idx > 0:
@@ -12480,6 +12492,10 @@ def refine_pack_for_whole_build_budgets(
                     or _fcs.extract_boss_dps(r_fc) < frac_chk * float(rd_chk["boss_dps"])
                     or _fcs.extract_clear_dps(r_fc) < frac_chk * float(rd_chk["clear_dps"])
                 ):
+                    continue
+                fc_m_try = _fcs.extract_fun_comfort_metrics(r_fc, tk)
+                fc_bd_try = _fc_step6_pre.compute_fun_comfort_score(fc_m_try, ref_chk)
+                if fc_bd_try["passes_fun_gate"] < 0.5:
                     continue
                 if inv_budget.WHOLE_BUILD_BUDGET_TARGETS_DIV.get(tk) is not None:
                     aud_fc = _inv_b.audit_stage_budget_from_record(tk, fc_try, travel_map=tm_try, res_stage=r_fc)
@@ -12543,7 +12559,10 @@ def refine_pack_for_whole_build_budgets(
         def _preserves_fc_floor(r_chk: dict | None, _tk: str = tk, _ref=_fc_ref_step6) -> bool:
             if _ref is None or r_chk is None:
                 return True
-            return _fc_core.passes_damage_floor(_fcs.extract_boss_dps(r_chk), _fcs.extract_clear_dps(r_chk), _ref)
+            if not _fc_core.passes_damage_floor(_fcs.extract_boss_dps(r_chk), _fcs.extract_clear_dps(r_chk), _ref):
+                return False
+            bd_chk = _fc_core.compute_fun_comfort_score(_fcs.extract_fun_comfort_metrics(r_chk, _tk), _ref)
+            return bool(bd_chk["passes_fun_gate"] >= 0.5)
 
         def _accepts_fc_upgrade(
             r_cand: dict | None, r_cur: dict, *, allow_tie: bool = False, _tk: str = tk, _ref=_fc_ref_step6
@@ -12797,6 +12816,10 @@ def refine_pack_for_whole_build_budgets(
             assert fin_bd["passes_floor"], (
                 f"Final {tk} winner fell below 75% DamageOptimumRef after settled replay/polish: "
                 f"boss_ratio={fin_bd['boss_ratio']}, clear_ratio={fin_bd['clear_ratio']}"
+            )
+            assert fin_bd["passes_fun_gate"], (
+                f"Final {tk} winner fell below >=5/7 fun-comfort gate after settled replay/polish: "
+                f"criteria_met_count={fin_bd['criteria_met_count']}/7, criteria={fin_bd['criteria']}"
             )
             ev_t["damage_optimum_ref"] = ref_d
             ev_t["fun_comfort_breakdown"] = fin_bd

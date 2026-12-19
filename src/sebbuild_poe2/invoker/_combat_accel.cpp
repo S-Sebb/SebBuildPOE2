@@ -4343,6 +4343,15 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             pending_vol_shades = 0;
         }
 
+        struct PendingFS {
+            double det_t;
+            double x;
+            double y;
+            double dmg;
+        };
+        std::vector<PendingFS> pending_fs;
+        pending_fs.reserve(n_tmpl);
+
         auto tick_ash = [&](double st, double en) {
             if (in->herald_mode == 2 && !in->has_wither_disint) {
                 for (int i = 0; i < n_tmpl; ++i) {
@@ -4350,6 +4359,28 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         apply_dmg(enemies[i], ignite_dmg_interval_cpp(enemies[i].ignites, st, en, comp_sum), 4, 0.0, in->cl_frz_mult_base);
                     }
                 }
+            }
+            if (!pending_fs.empty()) {
+                // Frozen_Spite.txt:48-55: 3 Ice Fragments detonate after 1.5s delay in 1.5m radius (cannot Freeze).
+                size_t keep_n = 0;
+                for (size_t fi = 0; fi < pending_fs.size(); ++fi) {
+                    const PendingFS pf = pending_fs[fi];
+                    if (pf.det_t <= en + 1e-9) {
+                        int frags_hit = 0;
+                        for (int oi = 0; oi < n_tmpl && frags_hit < 3; ++oi) {
+                            auto& o = enemies[oi];
+                            if (o.hp <= 1e-9) continue;
+                            if (std::hypot(o.x - pf.x, o.y - pf.y) <= in->frozen_spite_radius_m + 1e-9) {
+                                if (frags_hit == 0 && meas) ++out->frozen_spite_procs;
+                                ++frags_hit;
+                                apply_dmg(o, pf.dmg, 7, 0.0, in->cl_frz_mult_base);
+                            }
+                        }
+                    } else {
+                        pending_fs[keep_n++] = pf;
+                    }
+                }
+                pending_fs.resize(keep_n);
             }
         };
 
@@ -4523,19 +4554,8 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 for (int di : newly_dead) {
                     auto& de = enemies[di];
                     de.frozen_spite_processed = true;
-                    double fs_dmg = de.max_hp * in->frozen_spite_hit_frac;
-                    bool hit_any = false;
-                    for (int oi = 0; oi < n_tmpl; ++oi) {
-                        auto& o = enemies[oi];
-                        if (o.hp <= 1e-9) continue;
-                        if (std::hypot(o.x - de.x, o.y - de.y) <= in->frozen_spite_radius_m + 1e-9) {
-                            if (!hit_any) {
-                                if (meas) ++out->frozen_spite_procs;
-                                hit_any = true;
-                            }
-                            apply_dmg(o, fs_dmg, 7, 0.0, in->cl_frz_mult_base);
-                        }
-                    }
+                    // Frozen_Spite.txt:51-55: schedule 3 fragments to detonate after 1.5s delay in 1.5m radius.
+                    pending_fs.push_back({now_t + 1.50, de.x, de.y, de.max_hp * in->frozen_spite_hit_frac});
                 }
             }
         };

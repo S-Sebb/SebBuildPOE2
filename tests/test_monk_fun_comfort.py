@@ -403,3 +403,39 @@ def test_7criterion_canonical_tokens_and_breakdown_persistence() -> None:
     assert fmt["verified_flashy_visual_sources"] == list(m.verified_flashy_visual_sources)
     assert fmt["verified_auto_trigger_sources"] == list(m.verified_auto_trigger_sources)
     assert fmt["verified_other_fun_sources"] == list(m.verified_other_fun_sources)
+
+
+def test_ranked_recs_filters_out_sub5_candidates_and_everlasting_gaze_gets_zero_auto_credit() -> None:
+    """PR #62 review fixes #1 & #5: _ranked_recs excludes <5/7 builds and manual Blessing of Lunaris gets 0 Criterion C credit."""
+    # 1. Manual Blessing of Lunaris (The Everlasting Gaze) gets ZERO Criterion C auto-trigger credit
+    eg_res = {
+        "tier": "late",
+        "herald_mode": "none",
+        "clear_avg_swings_per_pack": 2.0,
+        "clear_active_buttons": 2,
+        "boss_active_buttons": 4,
+        "periodic_buff_buttons": 1,
+        "everlasting_moonbeams_active": True,
+        "flashiness_sources": ["everlasting_gaze_moonbeams"],
+        "offense": {"sustained_boss_dps": 4_000_000, "move_speed_pct": 35.0, "shades_total": 4},
+        "clearing": {"clear_dps": 600_000, "clear_earned_grasp_explosions_per_pack": 0.0},
+        "defenses": {"pool": 6800, "phys_mh_static": 7000, "pob_default_total_ehp_est": 18000.0},
+        "sustain": {"rec_ecl": 250.0, "mana_cost_ecl": 200.0, "rec_norm": 250.0, "mana_cost_norm": 200.0},
+    }
+    m_eg = fcs.extract_fun_comfort_metrics(eg_res, "late")
+    assert "everlasting_gaze_moonbeams" not in m_eg.verified_auto_trigger_sources
+    assert fc.evaluate_fun_criteria(m_eg)["C"] is False
+
+    # 2. _ranked_recs in select_tier_fun_comfort MUST exclude any candidate with < 5/7 criteria (even if >=75% DPS!)
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    seed = doc["chase"]
+    _w, ev = fcs.select_tier_fun_comfort("chase", seed, pool_recs=(), incumbent_rec=seed, workers=1)
+    ref_d = ev["damage_optimum_ref"]
+    assert ev["fun_comfort_breakdown"]["passes_floor"] is True
+    assert ev["fun_comfort_breakdown"]["passes_fun_gate"] is True
+    assert ev["fun_comfort_breakdown"]["criteria_met_count"] >= fc.MIN_FUN_CRITERIA_MET
+    for ru in ev["fun_comfort_runner_ups"]["top_fun_comfort"]:
+        assert ru["passes_floor"] is True
+        assert ru["passes_fun_gate"] is True
+        assert ru["criteria_met_count"] >= fc.MIN_FUN_CRITERIA_MET
+    assert len(ev["_ranked_recs"]) <= ref_d["qualifying_candidates_count"]

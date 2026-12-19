@@ -582,8 +582,8 @@ def make_trampletoe(tier: str = "late", *, slot: str = "Boots1") -> LiteralItem:
             "trampletoe": 1.0,
         },
         req_lv=27,
-        req_str=86,  # ceil(57 * 1.50) from 50% increased Attribute Requirements
-        notes="Priority-1 Trampletoe (Trimmed Greaves): 30% Overkill within 2.0m + 20% MS (+50% attr req -> 86 Str).",
+        req_str=57,  # Trampletoe.txt already prints final post-+50% req: 57 Str (38 base * 1.50)
+        notes="Priority-1 Trampletoe (Trimmed Greaves): 30% Overkill within 2.0m + 20% MS (57 Str post-+50% req).",
     )
 
 
@@ -880,7 +880,7 @@ def make_choir_of_the_storm(
         quality=0,
         anoint_name=anoint_name,
         unique_lines=[
-            "Grants Skill: Level 18 Lightning Bolt",
+            "Grants Skill: Level 13 Lightning Bolt",
             f"+{l_res}% to Lightning Resistance",
             "Critical Hits Ignore Enemy Monster Lightning Resistance",
             "Trigger Lightning Bolt Skill on Critical Hit",
@@ -895,7 +895,7 @@ def make_choir_of_the_storm(
         req_lv=55,
         implicit_lines_override=(f"+{dex} to Dexterity",),
         implicit_effects_override={"dex": float(dex)},
-        notes="Priority-1 Choir of the Storm (Jade Amulet): 0-Sp/0-Mana auto Lightning Bolt (0.5s CD) on Crit + Crits Ignore Lightning Res.",
+        notes="Priority-1 Choir of the Storm (Jade Amulet): 0-Sp/0-Mana auto Lv13 Lightning Bolt (12-221, avg 116.5, 0.5s CD) on Crit + Crits Ignore Lightning Res.",
     )
 
 
@@ -948,13 +948,14 @@ def make_chase_spirit_grant_amulet(
     *,
     anoint_name: str = "Celestial Concoction",
     slot: str = "Amulet1",
+    herald_mode: str = "ice",
 ) -> LiteralItem:
     """Chase-only PoE2 1.0 ``Portent`` / ``Lament`` / ``Absent Amulet`` granting 0-Spirit skills with strict affix caps.
 
-    Priority-1 affix caps:
-    - ``Portent Amulet`` (``portent_blink``): Grants Skill Blink (0 Spirit), ``-1 Suffix Modifier allowed`` -> max 3P / 2S.
-    - ``Lament Amulet`` (``lament_herald``): Grants Skill Herald (0 Spirit), ``-1 Prefix Modifier allowed`` -> max 2P / 3S.
-    - ``Absent Amulet`` (``absent_coea`` / ``absent_coc``): Grants Skill CoEA/CoC (0 Spirit), ``-1 Prefix, -1 Suffix`` -> max 2P / 2S.
+    Priority-1 affix caps (GGPK ``Bases/amulet.lua:122-160``):
+    - ``Portent Amulet`` (``portent_blink``): Grants Skill Level 20 Blink (0 Spirit, 0% Q), ``-1 Suffix`` -> max 3P / 2S.
+    - ``Lament Amulet`` (``lament_herald``): Grants Skill Level 20 Herald of Ice/Ash/Thunder/Blood (0 Spirit, 0% Q), ``-1 Prefix`` -> max 2P / 3S.
+    - ``Absent Amulet`` (``absent_coea`` / ``absent_coc``): Grants Skill Level 20 CoEA/CoC (0 Spirit, 0% Q), ``-1 Prefix, -1 Suffix`` -> max 2P / 2S.
     """
     gm_key = grant_mode.strip().lower()
     if gm_key == "portent_blink":
@@ -974,10 +975,17 @@ def make_chase_spirit_grant_amulet(
         grant_flag = "grant_portent_blink"
     elif gm_key == "lament_herald":
         base_name = "Lament Amulet"
-        name = "Lament Herald Pendant"
+        hm_key = (herald_mode or "ice").strip().lower()
+        her_skill = {
+            "ice": "Herald of Ice",
+            "ash": "Herald of Ash",
+            "thunder": "Herald of Thunder",
+            "blood": "Herald of Blood",
+        }.get(hm_key, "Herald of Ice")
+        name = f"Lament {her_skill} Pendant"
         req_lv = 42
         max_p, max_s = 2, 3
-        grant_line = "Grants Skill: Level 20 Herald"
+        grant_line = f"Grants Skill: Level 20 {her_skill}"
         affix_cap_lines = ("-1 Prefix Modifier allowed",)
         specs = [
             ("Scintillating", (78.0,)),
@@ -1399,6 +1407,7 @@ def _apply_monk_loadout_overrides(
     use_belmunds_bane: bool = False,
     rune_profile: str = "default",
     anoint_name: str = "Celestial Concoction",
+    herald_mode: str = "ice",
 ) -> list[LiteralItem]:
     """Apply optional Monk open-ascendancy & flashy/speed overrides cleanly (no-op when all defaults are off)."""
     eff_body = (body_mode or "rare_garb").strip().lower()
@@ -1465,7 +1474,9 @@ def _apply_monk_loadout_overrides(
             elif eff_am in CHASE_SPIRIT_GRANT_AMULET_MODES:
                 if t != "chase":
                     raise ValueError(f"{eff_am!r} is strictly Chase-only (got tier={t!r})")
-                cur = make_chase_spirit_grant_amulet(eff_am, anoint_name=anoint_name, slot="Amulet1")
+                cur = make_chase_spirit_grant_amulet(
+                    eff_am, anoint_name=anoint_name, slot="Amulet1", herald_mode=herald_mode
+                )
         elif cur.slot == "Ring2" and ring_original_sin:
             cur = make_original_sin(t, slot="Ring2")
             needs_res_rebalance = True
@@ -1834,6 +1845,7 @@ def build_v7_dagger_loadout(
     fists_preset: str | None = None,
     use_rune_of_renown: bool | None = None,
     runic_meridians: bool = False,
+    herald_mode: str = "ice",
 ) -> list[LiteralItem]:
     """Build a PoE2 1.0 Invoker Dagger loadout across Early/Mid/Late/Chase with full flashy/speed unique support."""
     t = tier.strip().lower()
@@ -1897,6 +1909,7 @@ def build_v7_dagger_loadout(
             use_belmunds_bane=use_belmunds_bane,
             rune_profile=rune_profile,
             anoint_name=anoint_name,
+            herald_mode=herald_mode,
         )
         if special_variant:
             return apply_invoker_special_variant_to_loadout(
@@ -1945,6 +1958,7 @@ def build_v7_dagger_loadout(
             use_belmunds_bane=use_belmunds_bane,
             rune_profile=rune_profile,
             anoint_name=anoint_name,
+            herald_mode=herald_mode,
         )
         if special_variant:
             return apply_invoker_special_variant_to_loadout(

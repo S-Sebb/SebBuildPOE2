@@ -289,7 +289,9 @@ def _endgame_sig(tier: str, rec: Mapping[str, Any], tmap: Mapping[str, str] | No
             "ring_original_sin": bool(kw.get("ring_original_sin", False)),
             "use_belmunds_bane": bool(kw.get("use_belmunds_bane", False)),
             "meta_trigger_mode": str(kw.get("meta_trigger_mode") or "none"),
-            "meta_comet_supports": list(kw.get("meta_comet_supports") or ()),
+            "meta_comet_supports": (
+                None if kw.get("meta_comet_supports") is None else list(kw.get("meta_comet_supports"))
+            ),
             "use_volatile_shades": bool(kw.get("use_volatile_shades", False)),
             "use_frozen_spite": bool(kw.get("use_frozen_spite", False)),
             "lucid_flame": kw.get("lucid_flame"),

@@ -593,10 +593,54 @@ def test_soul_springs_coea_comet_export_and_budget_lv17_pricing() -> None:
     assert diag["meta_trigger_mode"] == "coea_comet"
     assert diag["meta_comet_triggers_s"] > 0.0
     assert diag["meta_comet_boss_dps"] > 0.0
+    assert diag["meta_comet_clear_procs"] == 0.0  # No manufactured clear procs when unsimulated in clear loop
     assert "coea_comet" in r_coea["flashiness_sources"]
-    # Spirit reservation: 100 base with +40% (20Q) + +50% (Soul Springs Eternal) = 90% inc res eff -> floor(100/1.90) = 53
-    expected_coea_sp = mech.host_spirit_reservation(100, inc_eff=90.0)
-    assert r_coea["spirit"]["used"] >= expected_coea_sp
+    # GGPK act_int.lua:2541-2546: CoEA +2%/Q Res Eff is Gemling-ONLY altQualityStats!
+    # Monk CoEA gets +50% Meta Res Eff from The Soul Springs Eternal ONLY -> lua_round(100 / 1.50) = 67 Spirit!
+    r_no_coea = opt._eval_endgame_record_on_tmap(
+        dict(coea_rec, meta_trigger_mode="none"), "late", travel_map=late.get("travel_map"), detailed=True
+    )
+    assert r_no_coea is not None
+    expected_coea_sp = mech.host_spirit_reservation(100, inc_eff=50.0)
+    assert expected_coea_sp == 67
+    assert r_coea["spirit"]["used"] - r_no_coea["spirit"]["used"] == expected_coea_sp
+    # Cast on Critical keeps its legal +10% 20Q normal quality (`act_int.lua:2075-2077`) + 50% Soul Springs = 60% -> 62 Sp
+    r_coc = opt._eval_endgame_record_on_tmap(
+        dict(coea_rec, meta_trigger_mode="coc_comet"), "late", travel_map=late.get("travel_map"), detailed=True
+    )
+    assert r_coc is not None
+    assert r_coc["spirit"]["used"] - r_no_coea["spirit"]["used"] == mech.host_spirit_reservation(100, inc_eff=60.0)
+    # Spell Cascade conservative single-target boss overlap (0.70 * 1.15 = 0.805x < 1.0x vs no Spell Cascade)
+    r_coea_nocasc = opt._eval_endgame_record_on_tmap(
+        dict(coea_rec, meta_comet_supports=["Boundless Energy II"]),
+        "late",
+        travel_map=late.get("travel_map"),
+        detailed=True,
+    )
+    assert r_coea_nocasc is not None
+    assert diag["meta_comet_boss_dps"] < r_coea_nocasc["monk_open_diag"]["meta_comet_boss_dps"]
+
+    # GGPK other.lua:19782-19788: Uhtred's Constellation is ILLEGAL on Meta/Triggered CoEA/CoC + Comet!
+    with pytest.raises(ValueError, match="illegal on Meta/Triggered"):
+        sim.resolve_endgame_skill_bar_config(
+            "late",
+            sa_supports=late["supports_list"],
+            meta_trigger_mode="coea_comet",
+            meta_comet_supports=["Boundless Energy II", "Uhtred's Constellation"],
+            herald_mode="none",
+            use_wind_dancer=False,
+            use_ee=True,
+            ee_supports=["Mobility"],
+            use_unbound=False,
+        )
+    assert (
+        opt._eval_endgame_record_on_tmap(
+            dict(coea_rec, meta_comet_supports=["Boundless Energy II", "Uhtred's Constellation"]),
+            "late",
+            travel_map=late.get("travel_map"),
+        )
+        is None
+    )
 
     # Single <Skill> group export for CoEA + Comet + Spell Cascade
     sbar = inv_b.stage_skill_bar(9, res_stage=r_coea)
@@ -621,6 +665,21 @@ def test_soul_springs_coea_comet_export_and_budget_lv17_pricing() -> None:
         global_inc_res_eff_pct=float(r_coea["spirit"].get("global_inc_res_eff_pct", 0.0)),
     )
     assert sp_used == r_coea["spirit"]["used"]
+    # assert_stage_legal must ALSO reject Uhtred's Constellation on Cast on Elemental Ailment!
+    bad_meta_bar = [
+        (sk, ["Comet", "Uhtred's Constellation"] if sk == "Cast on Elemental Ailment" else sups, note)
+        for sk, sups, note in sbar
+    ]
+    with pytest.raises(AssertionError, match="illegal on Meta/Triggered"):
+        inv_b.assert_stage_legal(
+            9,
+            bad_meta_bar,
+            r_coea["attrs"]["str"],
+            r_coea["attrs"]["dex"],
+            r_coea["attrs"]["int"],
+            stage_meta=sm_map,
+            use_soul_springs=True,
+        )
 
     # Budget pricing: CoEA priced as Uncut Spirit Gem + Comet as Uncut Skill Gem (no double-count), AND Lv<=17 lookup works
     aud = inv_b.audit_stage_budget_from_record("late", coea_rec, res_stage=r_coea)
@@ -745,7 +804,8 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
     )
     assert r_ch_rare_belt is not None and r_ch_hh is not None
     assert r_ch_hh["offense"]["sustained_boss_dps"] <= r_ch_rare_belt["offense"]["sustained_boss_dps"]
-    assert r_ch_hh["sustained_map_ms_pct"] > r_ch_hh["offense"]["move_speed_pct"]
+    # Zero fabricated Headhunter MS bonus (stolen rare mods must NOT feed Criteria F/G!)
+    assert r_ch_hh["sustained_map_ms_pct"] == r_ch_hh["offense"]["move_speed_pct"]
     assert r_ch_hh["monk_open_diag"]["belt_mode"] == "headhunter"
     assert r_ch_hh["belt_mode"] == "headhunter"
 
@@ -890,3 +950,215 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
     assert r_mtn["monk_open_diag"]["mountain_uptime"] > 0.0
     assert r_no_mtn["monk_open_diag"]["mountain_uptime"] == 0.0
     assert r_mtn["defenses"]["pob_default_total_ehp_est"] > r_no_mtn["defenses"]["pob_default_total_ehp_est"]
+
+
+def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_ee() -> None:
+    """Regression suite for PR #62 reviewer fixes #2, #4, #5, #7, #8, #9, #11, #13."""
+    from sebbuild_poe2.invoker import items as inv_items
+
+    late = _load_tier("late")
+    chase = _load_tier("chase")
+
+    # #2: Frozen Spite MUST produce ZERO procs/damage/fun credit when NOT socketed on active clearing skill (SA)
+    sa_fs_unsock = dict(
+        chase,
+        clear_skill_mode="shadow_assault",
+        bon_supports_override=None,
+        bon_supports=[],
+        use_frozen_spite=True,
+    )
+    sa_fs_off = dict(sa_fs_unsock, use_frozen_spite=False)
+    r_unsock = opt._eval_endgame_record_on_tmap(sa_fs_unsock, "chase", travel_map=None, detailed=True)
+    r_off = opt._eval_endgame_record_on_tmap(sa_fs_off, "chase", travel_map=None, detailed=True)
+    assert r_unsock is not None and r_off is not None
+    assert r_unsock["monk_open_diag"]["frozen_spite_procs"] == 0
+    assert "frozen_spite" not in r_unsock["flashiness_sources"]
+    assert r_unsock["clearing"]["clear_dps"] == r_off["clearing"]["clear_dps"]
+
+    # #4: Legacy of Trampletoe exports cleanly via builder.format_pob_item (exact ModRunes.lua:8172-8188 text!)
+    lt_boots = next(
+        it
+        for it in inv_items.build_v7_dagger_loadout("chase", boots_mode="rare_legacy_trampletoe")
+        if it.slot == "Boots1"
+    )
+    lt_txt = inv_b.format_pob_item(lt_boots)
+    assert "{crafted}Deal 10% of Overkill damage to enemies within 2 metres of the enemy killed" in lt_txt
+
+    # #5: The Everlasting Gaze passes eval + stage_skill_bar + assert_stage_legal + XML export without crashing gem_meta
+    eg_rec = dict(
+        late,
+        amulet_mode="everlasting_gaze",
+        use_solar_amulet=False,
+        herald_mode="none",
+        use_wind_dancer=False,
+        use_blink=False,
+        use_blasphemy_curse=False,
+        extra_spirit_buff="none",
+    )
+    r_eg = opt._eval_endgame_record_on_tmap(eg_rec, "late", travel_map=None, detailed=True)
+    assert r_eg is not None
+    sbar_eg = inv_b.stage_skill_bar(9, res_stage=r_eg)
+    assert all(sk != "Blessing of Lunaris" for sk, _, _ in sbar_eg)
+    sm_eg = copy.deepcopy(inv_b.STAGE_META)
+    row_eg = list(sm_eg[9])
+    row_eg[5] = r_eg["spirit"]["avail"]
+    sm_eg[9] = tuple(row_eg)
+    inv_b.assert_stage_legal(
+        9,
+        sbar_eg,
+        r_eg["attrs"]["str"],
+        r_eg["attrs"]["dex"],
+        r_eg["attrs"]["int"],
+        stage_meta=sm_eg,
+        amulet_mode="everlasting_gaze",
+    )
+    if r_eg["monk_open_diag"]["everlasting_moonbeams_active"]:
+        assert r_eg["periodic_buff_buttons"] >= 1
+
+    # #7: Item-granted skills export at exact granted level, 0% quality, and 0 Spirit in .build notes
+    lament_ice = inv_items.make_chase_spirit_grant_amulet("lament_herald", herald_mode="ice")
+    lament_ash = inv_items.make_chase_spirit_grant_amulet("lament_herald", herald_mode="ash")
+    assert "Grants Skill: Level 20 Herald of Ice" in (lament_ice.implicit_lines_override or ())
+    assert "Grants Skill: Level 20 Herald of Ash" in (lament_ash.implicit_lines_override or ())
+    assert not any(ln == "Grants Skill: Level 20 Herald" for ln in (lament_ice.implicit_lines_override or ()))
+
+    # Portent Blink: 0% Q (no +10% 20Q CDR), Lv20, 0 Spirit in .build note
+    r_port = opt._eval_endgame_record_on_tmap(
+        dict(chase, amulet_mode="portent_blink", use_blink=True, blink_level=None, use_solar_amulet=False),
+        "chase",
+        travel_map=None,
+        detailed=True,
+    )
+    assert r_port is not None
+    assert r_port["blink_level"] == 20
+    sbar_port = inv_b.stage_skill_bar(10, res_stage=r_port)
+    blink_note = next(note for sk, _, note in sbar_port if sk == "Blink")
+    assert "0 SPIRIT" in blink_note and "PORTENT AMULET Lv20 / 0% Quality" in blink_note
+
+    # Belmund's Bane: Batwing Brume exported at exact Lv18 / 0% Q in XML & assert_stage_legal
+    ch_bb = dict(
+        chase,
+        use_belmunds_bane=True,
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Elemental Armament II",
+            "Crescendo II",
+            "Ice Bite II",
+        ],
+        supports_list=["Efficiency II", "Close Combat II", "Elemental Armament II", "Crescendo II", "Ice Bite II"],
+    )
+    r_bb = opt._eval_endgame_record_on_tmap(ch_bb, "chase", travel_map=None, detailed=True)
+    assert r_bb is not None
+    sbar_bb = inv_b.stage_skill_bar(10, res_stage=r_bb)
+    bb_note = next(note for sk, _, note in sbar_bb if sk == "Batwing Brume")
+    assert "Lv18 / 0% Quality" in bb_note
+
+    # End-to-end XML export check: Batwing Brume Lv18/0Q, Portent Blink Lv20/0Q, Lament Herald Lv20/0Q, Absent CoEA Lv20/0Q,
+    # Legacy of Trampletoe boots, and The Everlasting Gaze amulet ALL serialize cleanly to valid PoB2 XML!
+    xml_bb_port = inv_b.generate_pob2_xml(
+        stages_data=[
+            {
+                "stage": 10,
+                "name": "Chase Belmunds + Portent",
+                "fname": "chase.build",
+                "char_lv": 97,
+                "asc_nodes": list(r_bb["asc_nodes"]),
+                "reg_nodes": list(chase["nodes"]),
+                "travel_map": dict(chase["travel_map"]),
+                "sbar": [
+                    ("Batwing Brume", ["Cooldown Recovery II"], ""),
+                    ("Blink", [], ""),
+                ],
+                "attrs": (r_bb["attrs"]["str"], r_bb["attrs"]["dex"], r_bb["attrs"]["int"]),
+                "amulet_mode": "portent_blink",
+                "use_blink": True,
+                "blink_quality": 20,
+                "use_lavianga": True,
+            },
+            {
+                "stage": 10,
+                "name": "Chase Lament + Absent",
+                "fname": "chase2.build",
+                "char_lv": 97,
+                "asc_nodes": list(r_bb["asc_nodes"]),
+                "reg_nodes": list(chase["nodes"]),
+                "travel_map": dict(chase["travel_map"]),
+                "sbar": [("Herald of Ice", ["Magnified Area II"], "")],
+                "attrs": (r_bb["attrs"]["str"], r_bb["attrs"]["dex"], r_bb["attrs"]["int"]),
+                "amulet_mode": "lament_herald",
+                "use_lavianga": True,
+            },
+            {
+                "stage": 10,
+                "name": "Chase Absent CoEA",
+                "fname": "chase3.build",
+                "char_lv": 97,
+                "asc_nodes": list(r_bb["asc_nodes"]),
+                "reg_nodes": list(chase["nodes"]),
+                "travel_map": dict(chase["travel_map"]),
+                "sbar": [("Cast on Elemental Ailment", ["Comet", "Boundless Energy II"], "")],
+                "attrs": (r_bb["attrs"]["str"], r_bb["attrs"]["dex"], r_bb["attrs"]["int"]),
+                "amulet_mode": "absent_coea",
+                "use_lavianga": True,
+            },
+        ],
+        early_items=[],
+        mid_items=[],
+        late_items=[],
+        chase_items=inv_items.build_v7_dagger_loadout(
+            "chase", boots_mode="rare_legacy_trampletoe", amulet_mode="portent_blink", use_belmunds_bane=True
+        ),
+        res_chase=r_bb,
+    )
+    root_xml = ET.fromstring(xml_bb_port)
+    gems_by_name = {g.attrib["nameSpec"]: (g.attrib["level"], g.attrib["quality"]) for g in root_xml.findall(".//Gem")}
+    assert gems_by_name["Batwing Brume"] == ("18", "0")
+    assert gems_by_name["Blink"] == ("20", "0")
+    assert gems_by_name["Herald of Ice"] == ("20", "0")
+    assert gems_by_name["Cast on Elemental Ailment"] == ("20", "0")
+    assert "Deal 10% of Overkill damage to enemies within 2 metres of the enemy killed" in xml_bb_port
+
+    # #8: Choir of the Storm grants Level 13 Lightning Bolt (12-221, avg 116.5), NOT Level 18
+    choir = inv_items.make_choir_of_the_storm("late")
+    assert "Grants Skill: Level 13 Lightning Bolt" in choir.unique_lines
+    assert not any("Level 18 Lightning Bolt" in ln for ln in choir.unique_lines)
+
+    # #9: Trampletoe req_str is 57 (NOT double-multiplied 86!)
+    tt = inv_items.make_trampletoe("late")
+    assert tt.req_str == 57
+
+    # #11: Cache/dedup key MUST distinguish meta_comet_supports=None vs [] in BOTH optimizer and invoker_search
+    rec_none = dict(late, meta_trigger_mode="coea_comet", meta_comet_supports=None)
+    rec_empty = dict(late, meta_trigger_mode="coea_comet", meta_comet_supports=[])
+    assert opt._endgame_loadout_dedup_key(rec_none, "late") != opt._endgame_loadout_dedup_key(rec_empty, "late")
+    assert invoker_search._endgame_sig("late", rec_none, None, "det") != invoker_search._endgame_sig(
+        "late", rec_empty, None, "det"
+    )
+
+    # #13: Dominus' Grasp vs Nova Projectiles EE profiles produce distinct clear radius and clear hit
+    ee_base = dict(
+        late,
+        asc_nodes=["9994", "25434", "23587", "44357", "63713", "57181", "52448", "23415", "8143"],
+        asc_overrides={
+            "use_blizzard": True,
+            "use_sunder": True,
+            "use_ee": True,
+            "use_grace": True,
+            "use_unbound": False,
+        },
+        herald_mode="none",
+        use_wind_dancer=False,
+        use_blink=False,
+        use_blasphemy_curse=False,
+        extra_spirit_buff="none",
+    )
+    r_dom = opt._eval_endgame_record_on_tmap(
+        dict(ee_base, ee_support_profile="ee_dominus_grasp_5link"), "late", travel_map=None, detailed=True
+    )
+    r_nova = opt._eval_endgame_record_on_tmap(
+        dict(ee_base, ee_support_profile="ee_nova_5link"), "late", travel_map=None, detailed=True
+    )
+    assert r_dom is not None and r_nova is not None
+    assert r_nova["clearing"]["ee_clear_radius_m"] > r_dom["clearing"]["ee_clear_radius_m"]
+    assert r_dom["clearing"]["ee_clear_hit"] > r_nova["clearing"]["ee_clear_hit"]
