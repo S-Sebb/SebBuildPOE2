@@ -2273,8 +2273,17 @@ def test_r1_pack_ttk_overkill_cap_delayed_shade_echo_and_surviving_pack_honesty(
         "Vorana's Siege" if s == "Concentrated Area" else s
         for s in (chase.get("supports_list") or chase.get("sa_supports_override") or ())
     ]
+    # Use the same one-shot setup even when the published Chase switches
+    # to Trampletoe or Volatile Shades. Those secondary kills redistribute
+    # damage between hits and echoes as the weapon damage changes.
     chase_sa = dict(
         chase,
+        boots_mode="rare",
+        use_volatile_shades=False,
+        extra_spirit_buff="none",
+        herald_mode="ice",
+        utility_supports={},
+        oh_weapon_base="Crescent Dagger",
         clear_skill_mode="shadow_assault",
         bon_supports_override=None,
         bon_supports=[],
