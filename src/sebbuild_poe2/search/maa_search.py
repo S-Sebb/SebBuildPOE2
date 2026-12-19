@@ -569,16 +569,49 @@ def _fresh_row(
             tpl["knight_standard"] = str(preset["knight_standard"])
         if "knight_crusade_mode" in preset:
             tpl["knight_crusade_mode"] = str(preset["knight_crusade_mode"])
+        if "warband_choice" in preset:
+            tpl["warband_choice"] = str(preset["warband_choice"])
         tpl["squire_skills"] = list(preset.get("squire_skills") or ())
     # Match sustain_mode to Blood Magic (51749) allocation so non-BM late/chase trees stay sustainable
     gs = dict(tpl.get("gear_spec") or {})
     if rng is not None and rng.random() < 0.35:
         gs["helm_mode"] = rng.choice(("blood_price", "rare_crit", "rare_crit_lightning"))
-        gs["body_mode"] = rng.choice(("cloak_of_flame", "rare_armour"))
+        gs["body_mode"] = (
+            rng.choice(
+                ("cloak_of_flame", "rare_armour", "edyrns_tusks", "lightning_coil", "warlord_cuirass", "temporalis")
+            )
+            if tier == "chase"
+            else rng.choice(("cloak_of_flame", "rare_armour", "edyrns_tusks", "lightning_coil"))
+        )
         gs["amulet_mode"] = (
-            rng.choice(("hinekora", "rare_melee_spirit", "rare_melee_crit", "beacon_of_azis"))
-            if tier != "early"
-            else rng.choice(("rare_melee_spirit", "rare_melee_crit", "hinekora"))
+            rng.choice(
+                (
+                    "hinekora",
+                    "rare_melee_spirit",
+                    "rare_melee_spirit_attr",
+                    "rare_melee_crit",
+                    "beacon_of_azis",
+                    "choir_of_the_storm",
+                    "portent_blink",
+                    "lament_hob",
+                    "absent_coc",
+                )
+            )
+            if tier == "chase"
+            else (
+                rng.choice(
+                    (
+                        "hinekora",
+                        "rare_melee_spirit",
+                        "rare_melee_spirit_attr",
+                        "rare_melee_crit",
+                        "beacon_of_azis",
+                        "choir_of_the_storm",
+                    )
+                )
+                if tier != "early"
+                else rng.choice(("rare_melee_spirit", "rare_melee_crit", "hinekora"))
+            )
         )
         gs["belt_mode"] = (
             rng.choice(
@@ -586,21 +619,42 @@ def _fresh_row(
                     "rare_heavy",
                     "ryslatha",
                     "soul_tether",
+                    "headhunter",
+                    "meginords_girdle",
                     "mageblood_speed_res",
                     "mageblood_crit_res",
                     "mageblood_crit_jade_res",
                 )
             )
             if tier == "chase"
-            else rng.choice(("rare_heavy", "rare_heavy_armour_str", "ryslatha", "soul_tether"))
+            else rng.choice(("rare_heavy", "rare_heavy_armour_str", "ryslatha", "soul_tether", "meginords_girdle"))
         )
         if tier in ("mid", "late", "chase"):
-            gs["ring2_mode"] = rng.choice(("rare", "bereks_grip"))
-            gs["boots_mode"] = rng.choice(("armour", "evasion_deflect"))
+            gs["ring2_mode"] = rng.choice(("rare", "bereks_grip", "venopuncture", "bereks_respite"))
+            gs["boots_mode"] = rng.choice(("armour", "evasion_deflect", "trampletoe", "birth_of_fury"))
+            gs["gloves_mode"] = (
+                rng.choice(("rare", "atziris_acuity", "masters_reach")) if tier in ("late", "chase") else "rare"
+            )
+        if tier in ("late", "chase"):
+            gs["use_cradle_of_blood"] = rng.random() < 0.35
+            tpl["use_cradle_of_blood"] = gs["use_cradle_of_blood"]
+            clr_m = rng.choice(("cyclone", "cyclone", "eviscerate", "infernal_step"))
+            tpl["clear_skill_mode"] = clr_m
+            if clr_m == "infernal_step":
+                gs["ws1_sword_base"] = "Oro's Sacrifice"
+                tpl["ws1_sword_base"] = "Oro's Sacrifice"
         gs["sword_base"] = rng.choice(
-            ("Greatsword", "Flamberge", "Holy Longsword", "Balanced Longsword", "Hungering Longsword", "Khanda")
+            (
+                "Greatsword",
+                "Flamberge",
+                "Holy Longsword",
+                "Balanced Longsword",
+                "Hungering Longsword",
+                "Khanda",
+                "Sable Edge",
+            )
         )
-        gs["weapon_runes"] = rng.choice(("iron_iron", "fenumus_iron", "saqawal_iron", "jiquani_iron"))
+        gs["weapon_runes"] = rng.choice(("iron_iron", "fenumus_iron", "saqawal_iron", "jiquani_iron", "ancient_iron"))
         gs["sustain_mode"] = rng.choice(("blood_magic", "mana"))
         _has_gb_node = maa_opt.v4.GIANTS_BLOOD_NODE in shared
         if tier in ("late", "chase") and _has_gb_node and rng.random() < 0.50:

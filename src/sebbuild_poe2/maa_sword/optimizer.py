@@ -2194,6 +2194,12 @@ def build_maa_whole_build_cost_ledger(
                     "Snapshot base Mageblood median is 250.0 Div (n=329); exact 40% duplicate-magic-flask roll is unpriced."
                 )
                 exact_roll_caveats.append(entry["roll_note"])
+            elif it.name == "Temporalis":
+                entry["exact_roll_unpriced"] = True
+                entry["roll_note"] = (
+                    "Snapshot base Temporalis median is pooled across (-2..-1s) cooldown rolls; exact -1.5s+ roll is unpriced."
+                )
+                exact_roll_caveats.append(entry["roll_note"])
             verified_entries.append(entry)
         elif it.rarity.upper() == "UNIQUE" and not v4.v2_mod.is_unique_obtainable(
             it.name,
@@ -2216,6 +2222,10 @@ def build_maa_whole_build_cost_ledger(
                 }
             )
         else:
+            _unpriced_reason = "no committed market snapshot for rare/crafted affix rolls"
+            if it.base_name in ("Portent Amulet", "Lament Amulet", "Absent Amulet"):
+                _unpriced_reason = f"Chase-only special amulet base ({it.base_name}) with 0-Spirit granted skill & affix cap; base & crafted rolls unpriced."
+                exact_roll_caveats.append(_unpriced_reason)
             unknown_entries.append(
                 {
                     "category": "gear_rare_or_unpriced",
@@ -2223,7 +2233,7 @@ def build_maa_whole_build_cost_ledger(
                     "name": f"{it.name} ({it.base_name}, {it.rarity})",
                     "price_div": None,
                     "price_source": "unknown_unpriced",
-                    "reason": "no committed market snapshot for rare/crafted affix rolls",
+                    "reason": _unpriced_reason,
                 }
             )
 
@@ -2341,9 +2351,26 @@ def build_maa_whole_build_cost_ledger(
             "Berserk",
             "Combat Frenzy",
             "Blink",
+            "Blasphemy",
+            "Cast on Critical",
         }
     )
-    _ASC_GRANTED_SKILLS = frozenset({"Summon Squire", "Liberator's Chariot", "Honourbound Blade"})
+    _ASC_GRANTED_SKILLS = frozenset(
+        {
+            "Summon Squire",
+            "Liberator's Chariot",
+            "Honourbound Blade",
+            "Infernal Step",
+            "Herald of the Royal Queen",
+            "Flamewalker",
+            "Lightning Bolt",
+            "Valako's Charge",
+            "Forge of the Molten One",
+            "Conduit of the Stormy Seas",
+            "Tempest of the Snowy Peaks",
+            "Sand of the Dunes",
+        }
+    )
     prism_p = float((cur_map.get("Gemcutter's Prism") or {}).get("price_div", 0.0))
     lesser_j_p = float((cur_map.get("Lesser Jeweller's Orb") or {}).get("price_div", 0.0))
     greater_j_p = float((cur_map.get("Greater Jeweller's Orb") or {}).get("price_div", 0.0))
@@ -2424,10 +2451,41 @@ def build_maa_whole_build_cost_ledger(
         }
     )
 
-    # 6. Flasks & Charms (price Lavianga's Spirits when enabled on Mana builds; non-unique flasks/charms remain unpriced)
+    # 6. Flasks, WS1 Unique Swap & Charms (price Lavianga's Spirits, Cradle of Blood, & WS1 Oro's Sacrifice when enabled!)
     _use_lav = bool(res.get("use_laviangas") or (res.get("gear_spec") or {}).get("use_laviangas", False))
+    _use_cradle = bool(res.get("use_cradle_of_blood") or (res.get("gear_spec") or {}).get("use_cradle_of_blood", False))
+    _ws1_sw_nm = str(res.get("ws1_sword_base") or (res.get("gear_spec") or {}).get("ws1_sword_base") or "")
     _sustain_m = str((res.get("gear_spec") or {}).get("sustain_mode") or "")
     _has_bp_helm = any(it.name == "Blood Price" for it in items)
+    if _ws1_sw_nm and _ws1_sw_nm in base_uniques and not any(it.name == _ws1_sw_nm for it in items):
+        _ws1_bu = base_uniques[_ws1_sw_nm]
+        _p_ws1 = round(float(_ws1_bu["price_div"]), 4)
+        verified_breakdown["uniques_and_variants_div"] += _p_ws1
+        verified_entries.append(
+            {
+                "category": "gear_base_unique",
+                "slot": "Weapon1",
+                "name": _ws1_sw_nm,
+                "price_div": _p_ws1,
+                "listing_count": int(_ws1_bu.get("listing_count", 0)),
+                "price_source": "verified_snapshot_base_unique",
+            }
+        )
+    if _use_cradle and (_sustain_m in ("blood_magic", "passive_bm") or _has_bp_helm):
+        _cb_bu = base_uniques.get("Cradle of Blood")
+        if _cb_bu is not None:
+            _p_cb = round(float(_cb_bu["price_div"]), 4)
+            verified_breakdown["uniques_and_variants_div"] += _p_cb
+            verified_entries.append(
+                {
+                    "category": "gear_base_unique",
+                    "slot": "Flask2",
+                    "name": "Cradle of Blood",
+                    "price_div": _p_cb,
+                    "listing_count": int(_cb_bu.get("listing_count", 0)),
+                    "price_source": "verified_snapshot_base_unique",
+                }
+            )
     if _use_lav and _sustain_m not in ("blood_magic", "passive_bm") and not _has_bp_helm:
         _lav_bu = base_uniques.get("Lavianga's Spirits")
         if _lav_bu is not None:
@@ -4835,6 +4893,82 @@ _MAA_ASC_PRESETS: dict[str, dict] = {
         "defensive_style": "none",
         "formative_years": "none",
     },
+    "knight_banner_chariot_crusade_squire_smark_maraketh": {
+        "asc_id": "Duelist2",
+        "asc_name": "Knight",
+        "asc_start": "39383",
+        "nodes": ("3731", "36189", "60949", "7040", "62406", "52121", "15395", "52006"),
+        "squire_skills": ("Sniper's Mark",),
+        "knight_standard": "maraketh",
+        "knight_crusade_mode": "boss_dmg",
+        "lucky_phys": False,
+        "use_malice_impale": False,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 0.0,
+        "defensive_style": "none",
+        "formative_years": "none",
+    },
+    # MAA `Lessons in War` (`635`) Warbands (exact 8-paid-node connected paths from `62386` using `Manifold Master` `50042`!)
+    "maa_redblade_warband_malice": {
+        "asc_id": "Duelist1",
+        "asc_name": "Master at Arms",
+        "asc_start": "62386",
+        "nodes": ("34463", "50042", "8478", "49122", "42459", "635", "15479", "15234", "45394", "30726"),
+        "warband_choice": "redblade",
+        "lucky_phys": False,
+        "use_malice_impale": True,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 20.0,
+        "defensive_style": "none",
+        "formative_years": "pit_fighter",
+    },
+    "maa_brinerot_warband_malice": {
+        "asc_id": "Duelist1",
+        "asc_name": "Master at Arms",
+        "asc_start": "62386",
+        "nodes": ("34463", "50042", "8478", "49122", "42459", "635", "5252", "2349", "45394", "30726"),
+        "warband_choice": "brinerot",
+        "lucky_phys": False,
+        "use_malice_impale": True,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 20.0,
+        "defensive_style": "none",
+        "formative_years": "pit_fighter",
+    },
+    "maa_slumborn_sand_disks_karui_bs": {
+        "asc_id": "Duelist1",
+        "asc_name": "Master at Arms",
+        "asc_start": "62386",
+        "nodes": ("34463", "50042", "8478", "49122", "45394", "30726", "1276", "57008", "27144", "34566", "49874"),
+        "lucky_phys": False,
+        "use_malice_impale": True,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 15.0,
+        "asc_flat_life": 200.0,
+        "weapon_attr_red_pct": 20.0,
+        "defensive_style": "bait_and_switch",
+        "formative_years": "slumborn",
+    },
+    "maa_restraint_malice_karui": {
+        "asc_id": "Duelist1",
+        "asc_name": "Master at Arms",
+        "asc_start": "62386",
+        "nodes": ("34463", "50042", "8478", "49122", "45394", "30726", "1276", "57008", "27144", "34566", "49874"),
+        "lucky_phys": False,
+        "use_malice_impale": True,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 15.0,
+        "asc_flat_life": 200.0,
+        "weapon_attr_red_pct": 20.0,
+        "defensive_style": "restraint",
+        "formative_years": "pit_fighter",
+    },
 }
 
 
@@ -4976,6 +5110,11 @@ class MaaArchCandidate:
     use_echoing_strikes: bool = False
     use_shock_and_awe: bool = False
     use_slicing_winds: bool = False
+    use_ancestral_cry: bool = False
+    use_blasphemy: bool = False
+    use_coc_comet: bool = False
+    clear_skill_mode: str = "cyclone"
+    warband_choice: str = "none"
 
 
 def _discover_socket_plans(
@@ -5145,6 +5284,13 @@ def _build_blueprint_for_arch(tier: str, cand: MaaArchCandidate) -> v4.V3Bluepri
         use_echoing_strikes=bool(cand.use_echoing_strikes),
         use_shock_and_awe=bool(cand.use_shock_and_awe),
         use_slicing_winds=bool(cand.use_slicing_winds),
+        use_ancestral_cry=bool(cand.use_ancestral_cry),
+        use_blasphemy=bool(cand.use_blasphemy or ("blasphemy" in _sp_toks)),
+        use_coc_comet=bool(cand.use_coc_comet or cand.gear_spec.amulet_mode == "absent_coc"),
+        use_cradle_of_blood=bool(cand.gear_spec.use_cradle_of_blood),
+        clear_skill_mode=str(cand.clear_skill_mode or "cyclone"),
+        ws1_sword_base=str(cand.gear_spec.ws1_sword_base or ""),
+        warband_choice=str(cand.warband_choice if cand.warband_choice != "none" else ap.get("warband_choice", "none")),
         lucky_phys=bool(ap["lucky_phys"]),
         use_malice_impale=bool(ap["use_malice_impale"]),
         vaal_fire_leech=bool(ap["vaal_fire_leech"]),
@@ -6722,6 +6868,111 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                 ),
                 "knight_banner_chariot_crusade_squire_smark_ezomyte",
                 "hot_berserk_vit2",
+            ),
+            # Life/EHP-compliant Knight & Giant's Blood chassis (Cloak + Armour/STR belt + Body Runes) so all 5 buckets clear floors!
+            (
+                f"{t}_knight_2h_life_ehp_ezomyte_bereks",
+                "knight_2h_life_ehp_ez",
+                GS(
+                    helm_mode="rare_crit_lightning" if t == "late" else "rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res" if t == "chase" else "rare_heavy_armour_str",
+                    ring2_mode="bereks_grip",
+                    gloves_rune="Greater Body Rune" if t == "late" else "Perfect Body Rune",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Greater Body Rune" if t == "late" else "Perfect Body Rune",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                ),
+                "knight_banner_chariot_crusade_squire_smark_ezomyte",
+                "hob_berserk_vit2",
+            ),
+            (
+                f"{t}_knight_honourbound_life_ehp_bereks",
+                "knight_hb_life_ehp",
+                GS(
+                    helm_mode="rare_crit_lightning" if t == "late" else "rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res" if t == "chase" else "rare_heavy_armour_str",
+                    ring2_mode="bereks_grip",
+                    gloves_rune="Greater Body Rune" if t == "late" else "Perfect Body Rune",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Greater Body Rune" if t == "late" else "Perfect Body Rune",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                ),
+                "knight_honourbound_oathsworn_chariot_squire_smark",
+                "dfb_wb_berserk",
+            ),
+            (
+                f"{t}_maa_gb_life_ehp_dw2h_bereks",
+                "maa_gb_life_ehp",
+                GS(
+                    helm_mode="rare_crit_lightning" if t == "late" else "rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res" if t == "chase" else "rare_heavy_armour_str",
+                    ring2_mode="bereks_grip",
+                    gloves_rune="Greater Body Rune" if t == "late" else "Perfect Body Rune",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Greater Body Rune" if t == "late" else "Perfect Body Rune",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                    giants_blood=True,
+                    offhand_mode="same_2h",
+                ),
+                "malice_pinpoint_karui_bs",
+                "hob_berserk_vit2",
+            ),
+            (
+                f"{t}_knight_gb_life_ehp_dw2h_ezomyte",
+                "knight_gb_life_ehp",
+                GS(
+                    helm_mode="rare_crit_lightning" if t == "late" else "rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res" if t == "chase" else "rare_heavy_armour_str",
+                    ring2_mode="bereks_grip",
+                    gloves_rune="Greater Body Rune" if t == "late" else "Perfect Body Rune",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Greater Body Rune" if t == "late" else "Perfect Body Rune",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                    giants_blood=True,
+                    offhand_mode="same_2h",
+                ),
+                "knight_banner_chariot_crusade_squire_smark_ezomyte",
+                "hob_berserk_vit2",
+            ),
+            (
+                f"{t}_knight_2h_maraketh_bereks",
+                "knight_2h_maraketh",
+                GS(
+                    helm_mode="rare_crit_lightning" if t == "late" else "rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="mageblood_crit_jade_res" if t == "chase" else "rare_heavy_armour_str",
+                    ring2_mode="bereks_grip",
+                    gloves_rune="Greater Body Rune" if t == "late" else "Perfect Body Rune",
+                    boots_mode="evasion_deflect",
+                    boots_rune="Farrul's Rune of the Chase",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode=_gb_sustain,
+                ),
+                "knight_banner_chariot_crusade_squire_smark_maraketh",
+                "hob_berserk_vit2",
             ),
         ]
         for _aid, _fam, _gs, _ap, _sp in _gb_entries:
@@ -9036,6 +9287,7 @@ def _optimize_tier_diverse_joint(
         winner["_phase3_alt_finalist"] = alt_finalist
     if t in ("late", "chase"):
         _p3_pool_rows: list[dict] = []
+        _p3_seen_buckets: set[str] = set()
         for _rk_p3, _res_p3, _sv_p3, *_ in p3_results:
             if _rk_p3[1] != 1:
                 continue
@@ -9047,6 +9299,36 @@ def _optimize_tier_diverse_joint(
                 "limitations": list(winner["search_evidence"]["limitations"]),
             }
             _p3_pool_rows.append(_row_copy)
+            _p3_seen_buckets.add(_maa_archetype_bucket(_row_copy))
+        # Direct Phase-2 fallback seeding into Pass-2 for any open-ascendancy bucket (`knight_2h`,
+        # `knight_honourbound`, `knight_gb`, `maa_gb`) that failed Phase 3 jewel search so ALL 5 buckets compete!
+        for _x_p2 in p2_finished:
+            _r_p2_fb = _x_p2.get("res")
+            if _r_p2_fb is None:
+                continue
+            _bkt_fb = _maa_archetype_bucket(_r_p2_fb)
+            if _bkt_fb in _p3_seen_buckets:
+                continue
+            _fb_row = dict(_r_p2_fb)
+            _fb_c: MaaArchCandidate = _x_p2["cand"]
+            _fb_bp: v4.V3Blueprint = _x_p2["bp"]
+            _fb_row["gear_spec"] = _fb_c.gear_spec.to_dict()
+            _fb_row["arch_id"] = _fb_c.arch_id
+            _fb_row["asc_preset"] = _fb_c.asc_preset
+            _fb_row["karui_lesson"] = _fb_bp.karui_lesson
+            _fb_row["spirit_preset"] = str(_fb_bp.spirit_preset or "")
+            _fb_row["heralds"] = list(_fb_bp.heralds)
+            _fb_row["defensive_style"] = _fb_bp.defensive_style
+            _fb_row["formative_years"] = _fb_bp.formative_years
+            _fb_row["anoint_name"] = _x_p2.get("anoint", "")
+            _fb_row["searched_supports"] = _support_map(_fb_bp)
+            _fb_row["search_evidence"] = {
+                "objective_weights": dict(MAA_OBJECTIVE_WEIGHTS),
+                "pob_ehp_floors": dict(MAA_POB_EHP_FLOORS),
+                "limitations": list(winner["search_evidence"]["limitations"]),
+            }
+            _p3_pool_rows.append(_fb_row)
+            _p3_seen_buckets.add(_bkt_fb)
         winner["_phase3_pool"] = _p3_pool_rows
         # Compact Pass-1 legal DPS records from Phase 1/1B/2/3 (strictly budget/gate verified!).
         _p1_ref_rows: list[dict[str, object]] = []
@@ -9142,18 +9424,31 @@ def _optimize_tier_diverse_joint(
                 _be["rejected"] = int(_be["rejected"]) + 1  # type: ignore[arg-type]
                 _rr2 = "budget_exceeded" if _x_p2.get("p2_budget_ok", 1) != 1 else "p2_gate_fail"
                 _be["reasons"][_rr2] += 1  # type: ignore[index]
-        for _rk_p3, _res_p3, *_ in p3_results:
+        # Fix Phase-3 coverage reporting: iterate ALL `p3_finalists` (including failed finalists!) so failed
+        # Knight / Giant's Blood finalists are logged as `attempted += 1, rejected += 1` instead of `attempted=0`!
+        _p3_ok_by_aid = {str(_res_p3.get("arch_id") or ""): (_rk_p3, _res_p3) for _rk_p3, _res_p3, *_ in p3_results}
+        _p3_err_by_aid = {
+            str(_ev.get("label") or ""): str(_ev.get("error") or "p3_failed") for _ev in p3_evidence if _ev.get("error")
+        }
+        for _fin_p3 in p3_finalists:
+            _c_fin = _fin_p3["cand"]
+            _aid_fin = str(_c_fin.arch_id or "")
             _be = _up_cov["phase3"].setdefault(
-                _maa_archetype_bucket(_res_p3),
+                _cand_bkt(_c_fin),
                 {"attempted": 0, "accepted": 0, "rejected": 0, "reasons": Counter()},
             )
             _be["attempted"] = int(_be["attempted"]) + 1  # type: ignore[arg-type]
-            if _rk_p3[0] == 1 and _rk_p3[1] == 1:
-                _be["accepted"] = int(_be["accepted"]) + 1  # type: ignore[arg-type]
+            if _aid_fin in _p3_ok_by_aid:
+                _rk_p3, _ = _p3_ok_by_aid[_aid_fin]
+                if _rk_p3[0] == 1 and _rk_p3[1] == 1:
+                    _be["accepted"] = int(_be["accepted"]) + 1  # type: ignore[arg-type]
+                else:
+                    _be["rejected"] = int(_be["rejected"]) + 1  # type: ignore[arg-type]
+                    _rr3 = "budget_exceeded" if _rk_p3[1] != 1 else "p3_gate_fail"
+                    _be["reasons"][_rr3] += 1  # type: ignore[index]
             else:
                 _be["rejected"] = int(_be["rejected"]) + 1  # type: ignore[arg-type]
-                _rr3 = "budget_exceeded" if _rk_p3[1] != 1 else "p3_gate_fail"
-                _be["reasons"][_rr3] += 1  # type: ignore[index]
+                _be["reasons"][_p3_err_by_aid.get(_aid_fin, "p3_jewel_or_gate_fail")[:48]] += 1  # type: ignore[index]
         winner["_upstream_archetype_coverage"] = {
             _ph_nm: {
                 _bk: {
@@ -10832,6 +11127,23 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_s
         use_echoing_strikes=bool(rot_f.get("use_echoing_strikes", False)),
         use_shock_and_awe=bool(rot_f.get("use_shock_and_awe", False)),
         use_slicing_winds=bool(rot_f.get("use_slicing_winds", False)),
+        use_ancestral_cry=bool(rot_f.get("use_ancestral_cry", False)),
+        use_blasphemy=bool(rot_f.get("use_blasphemy", False)),
+        use_coc_comet=bool(rot_f.get("use_coc_comet", False) or str(gs_d.get("amulet_mode", "")) == "absent_coc"),
+        use_cradle_of_blood=bool(payload.get("use_cradle_of_blood", gs_d.get("use_cradle_of_blood", False))),
+        clear_skill_mode=str(payload.get("clear_skill_mode") or "cyclone"),
+        ws1_sword_base=str(payload.get("ws1_sword_base") or gs_d.get("ws1_sword_base") or ""),
+        warband_choice=str(
+            payload.get("warband_choice")
+            or (
+                _MAA_ASC_PRESETS[_rep_ap_key].get("warband_choice", "none")
+                if _rep_ap_key in _MAA_ASC_PRESETS
+                else "none"
+            )
+        ),
+        eviscerate_supports=tuple(ss.get("Eviscerate") or ()) or None,
+        infernal_step_supports=tuple(ss.get("Infernal Step") or ()) or None,
+        ancestral_cry_supports=tuple(ss.get("Ancestral Cry") or ()) or None,
         v7_maa_supports=(tier in ("late", "chase")),
         boss_all_ws2=True,
         clear_cyclone_ws1=bool(payload.get("clear_cyclone_ws1", False)),
@@ -12759,7 +13071,7 @@ def _maa_archetype_bucket(res: Mapping[str, object]) -> str:
 
 
 def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.FunComfortMetrics:
-    """Map measured Duelist simulator outputs into ``core.fun_comfort.FunComfortMetrics`` (zero fake/0%-uptime credits)."""
+    """Map measured Duelist simulator outputs into strict 7-criterion ``FunComfortMetrics`` (ZERO invisible-buff credit)."""
     t = str(tier).strip().lower()
     off = res.get("offense") or {}
     boss = res.get("bossing") or {}
@@ -12773,7 +13085,9 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
     dm = res.get("duelist_mechanics") or {}
     ks = res.get("knight_summary") or {}
     opt_skills = res.get("optional_skills") or {}
-    gs = res.get("gear_spec") or {}
+    flash_d = res.get("flashiness") or {}
+    clr_detail = res.get("clear_skill_detail") or {}
+    clr_mode = str(res.get("clear_skill_mode") or clr_detail.get("mode") or "cyclone").strip().lower()
     act_sp = {str(g) for g in (res.get("active_spirit_gems") or ())}  # type: ignore[union-attr]
 
     std_dps = float(boss.get("std_eff_dps_32m", (off.get("std") or {}).get("eff_dps_32m", 0.0)))
@@ -12789,17 +13103,21 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
     sa_active = bool(float(sa_info.get("uptime", 0.0)) > 0.0)
     sw_info = opt_skills.get("Slicing Winds") or {}
     sw_active = bool(float(sw_info.get("uptime", 0.0)) > 0.0)
+    ac_info = opt_skills.get("Ancestral Cry") or {}
+    ac_active = bool(ac_info.get("active"))
     dfb_info = opt_skills.get("Defiance Banner") or {}
     dfb_active = bool(dfb_info.get("active") and float(dfb_info.get("uptime", 0.0)) > 0.0)
+    cradle_active = bool((res.get("cradle_of_blood") or {}).get("active"))
 
-    # Real button counts from engine rotation metrics + active manual optional skills.
+    # Infrequent 10-20s periodic buffs go into `periodic_buff_buttons` instead of inflating every-pack `clear_active_buttons`!
     clear_btns = int(ma_map.get("ordinary_clear_button_count", ma_map.get("combat_button_count", 1)))
-    if es_active:
-        clear_btns += 1
-    if sa_active:
-        clear_btns += 1
-    if sw_active:
-        clear_btns += 1
+    periodic_btns = (
+        (1 if es_active else 0)
+        + (1 if sa_active else 0)
+        + (1 if sw_active else 0)
+        + (1 if ac_active else 0)
+        + (1 if cradle_active else 0)
+    )
 
     setup_actions = ma_boss.get("setup_actions") or ()
     setup_skill_names = {str(a.get("skill", "")) for a in setup_actions if isinstance(a, Mapping)}
@@ -12813,55 +13131,128 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
     if dfb_active and "Defiance Banner" not in setup_skill_names:
         boss_btns += 1
 
-    cyc_radius_m = float(clr.get("clear_cyc_radius_m", 0.0))
-    clear_cov = min(1.5, max(0.0, cyc_radius_m / 3.5))
+    # Verified active Herald (strictly measured clear bonus/procs > 0; zero fake credit for HoA/unshocked HoT!).
+    hob_ok = bool("Herald of Blood" in act_sp and float(clr.get("herald_of_blood_clear_bonus_pct", 0.0)) > 0.0)
+    hot_ok = bool("Herald of Thunder" in act_sp and float(clr.get("clear_shock_mult", 1.0)) > 1.0)
+    hoi_ok = bool("Herald of Ice" in act_sp and float(clr.get("herald_of_ice_clear_bonus_pct", 0.0)) > 0.0)
+    hoa_ok = bool("Herald of Ash" in act_sp and float(clr.get("herald_of_ash_clear_bonus_pct", 0.0)) > 0.0)
+    hrq_ok = bool("herald_of_the_royal_queen" in (flash_d.get("verified_visual_sources") or ()))
+    herald_verified = bool(hob_ok or hot_ok or hoi_ok or hoa_ok or hrq_ok)
 
-    # Verified active Herald (never falsely credit 0%-credit Herald of Ash or untriggerable Heralds!).
-    herald_verified = bool(
-        ("Herald of Blood" in act_sp and float(clr.get("herald_of_blood_clear_bonus_pct", 0.0)) > 0.0)
-        or ("Herald of Thunder" in act_sp and float(clr.get("clear_shock_mult", 1.0)) > 1.0)
-        or ("Herald of Ice" in act_sp and float(clr.get("herald_of_ice_clear_bonus_pct", 0.0)) > 0.0)
-        or ("Herald of Ash" in act_sp and float(clr.get("herald_of_ash_clear_bonus_pct", 0.0)) > 0.0)
+    # Canonical verified visual / auto-trigger / other-fun tokens (ZERO invisible/stat-only buffs!).
+    vis_set: set[str] = set(
+        fc.sanitize_fun_sources(flash_d.get("verified_visual_sources") or (), allowlist=fc.ALLOWED_VISUAL_SOURCES)
+    )
+    auto_set: set[str] = set(
+        fc.sanitize_fun_sources(
+            flash_d.get("verified_auto_trigger_sources") or (),
+            allowlist=fc.ALLOWED_AUTO_TRIGGER_SOURCES,
+            exclude=fc.MANUAL_ONLY_SKILLS,
+        )
+    )
+    other_set: set[str] = set(
+        fc.sanitize_fun_sources(flash_d.get("verified_other_fun_sources") or (), allowlist=fc.ALLOWED_OTHER_FUN_SOURCES)
     )
 
-    # Verified active non-herald flashy triggers (exact prompt contract).
-    flashy_sources: list[str] = []
+    if hob_ok:
+        vis_set.add("herald_blood")
+        auto_set.add("herald_blood")
+    if hot_ok:
+        vis_set.add("herald_thunder")
+        auto_set.add("herald_thunder")
+    if hoi_ok:
+        vis_set.add("herald_ice")
+        auto_set.add("herald_ice")
+    if hoa_ok:
+        vis_set.add("herald_ash")
+        auto_set.add("herald_ash")
     if es_active:
-        flashy_sources.append("Echoing Strikes")
+        vis_set.add("echoing_strikes")
     if sa_active:
-        flashy_sources.append("Shock and Awe")
+        vis_set.add("shock_and_awe")
+        auto_set.add("shock_and_awe")
     if sw_active:
-        flashy_sources.append("Slicing Winds")
+        vis_set.add("slicing_winds")
+        auto_set.add("slicing_winds")
+    if ac_active:
+        vis_set.add("ancestral_cry_volcanic")
+        auto_set.add("ancestral_cry_volcanic")
+        other_set.add("ancestral_cry_volcanic")
     if float(ks.get("honourbound_uptime", 0.0)) > 0.0 or float(ks.get("honourbound_wave_conservative_dps", 0.0)) > 0.0:
-        flashy_sources.append("Honourbound Blade")
-    if (
-        bool((opt_skills.get("Infernal Step") or {}).get("active"))
-        or str(gs.get("sword_base", "")) == "Oro's Sacrifice"
-    ):
-        flashy_sources.append("Infernal Step")
+        vis_set.add("honourbound_blade")
+        auto_set.add("honourbound_blade")
+    if bool(ks.get("has_oathsworn")) and float(ks.get("honourbound_uptime", 0.0)) > 0.0:
+        other_set.add("honourbound_shrines")
     if bool(rot_f.get("use_bloodied_blade") and boss.get("boss_cyclone_enhanced")) or (
         str(clr.get("map_stance_mode", "")) == "blood" and bool(clr.get("map_cyclone_enhanced"))
     ):
-        flashy_sources.append("Blood Stance")
-    if bool(rot_f.get("use_sand_scour") and boss.get("boss_wc_sand_enhanced")) or (
-        str(clr.get("map_stance_mode", "")) == "sand" and bool(clr.get("map_cyclone_enhanced"))
-    ):
-        flashy_sources.append("Sand Scour")
+        vis_set.add("blood_waves")
+        auto_set.add("blood_waves")
+
+    # Infernal Step & Eviscerate: require ACTUALLY ACTIVE (NEVER merely equipping Oro's Sacrifice!).
+    eviscerate_active = bool(
+        (clr_mode == "eviscerate" and clr_detail.get("active", False))
+        or bool(flash_d.get("has_eviscerate"))
+        or bool((opt_skills.get("Eviscerate") or {}).get("active"))
+    )
+    infernal_step_active = bool(
+        (clr_mode == "infernal_step" and clr_detail.get("active", False))
+        or bool(flash_d.get("has_infernal_step"))
+        or bool((opt_skills.get("Infernal Step") or {}).get("active"))
+    )
+    if eviscerate_active:
+        vis_set.add("eviscerate")
+        other_set.add("eviscerate_flicker")
+    if infernal_step_active:
+        vis_set.add("infernal_step")
+        other_set.add("infernal_step_flicker")
+
+    # Effective clear radius & screen-clear chain check (Criterion A).
+    eff_radius_m = float(
+        clr_detail.get("effective_radius_m", clr.get("clear_cyc_radius_m", 0.0))
+        if clr_mode in ("eviscerate", "infernal_step")
+        else clr.get("clear_cyc_radius_m", 0.0)
+    )
+    clear_cov = min(1.5, max(0.0, eff_radius_m / 3.5))
+    has_screen_clear_chain = bool(
+        herald_verified
+        or ("blood_waves" in vis_set)
+        or ("slicing_winds" in vis_set)
+        or ("honourbound_blade" in vis_set)
+        or ("trampletoe" in vis_set)
+        or ("legacy_of_trampletoe" in vis_set)
+        or ("venopuncture_shatter" in vis_set)
+        or ("herald_of_the_royal_queen" in vis_set)
+        or ("warband_brinerot_arc" in vis_set)
+        or (eviscerate_active and eff_radius_m >= 6.0)
+        or infernal_step_active
+    )
 
     blink_info = opt_skills.get("Blink") or {}
     has_blink = bool("Blink" in act_sp and blink_info.get("active", True))
     blink_cd_s = float(blink_info.get("cooldown_s", 4.0)) if has_blink else 4.0
+    if has_blink and bool(blink_info.get("uhtred_constellation")):
+        other_set.add("uhtred_3charge_blink")
 
-    ss_keys = set((res.get("searched_supports") or {}).keys())  # type: ignore[union-attr]
+    # Strict Criterion D: `has_teleport_attack` is ONLY True for active `eviscerate` or active `infernal_step`!
+    has_teleport_attack = bool(eviscerate_active or infernal_step_active)
+
+    # Separate Cyclone spin MS% (`attack_movement_speed_pct`) from walking/map MS% (`sustained_map_ms_pct`)!
+    atk_ms_pct = float(clr.get("clear_cyc_ms_pct", mob.get("clear_cyclone_ms_pct", mob.get("cyclone_ms_pct", 0.0))))
+    map_ms_pct = float(mob.get("clear_walk_ms_pct", mob.get("walk_ms_pct", atk_ms_pct)))
     move_inputs = {str(x) for x in (ma_map.get("movement_inputs") or ())}  # type: ignore[union-attr]
-    active_skills = (
-        ss_keys | move_inputs | {k for k, v in opt_skills.items() if isinstance(v, Mapping) and v.get("active")}
+    has_rd_move = bool("Rending Dash" in move_inputs or "Rending Dash" in (res.get("searched_supports") or {}))
+    ts = res.get("travel_skill") or {}
+    rd_cd_s = float(ts.get("rd_cd_s", mob.get("rd_cd_s", 4.0)))
+    rd_dist_m = float(ts.get("rd_distance_m", mob.get("rd_distance_m", 9.0)))
+    if has_rd_move and rd_cd_s <= 4.2:
+        other_set.add("rending_dash_cull_frenzy")
+    atk_travel_m = (
+        9.0 if has_rd_move else (6.5 if (eviscerate_active or infernal_step_active or atk_ms_pct >= 20.0) else 3.5)
     )
-    if str(gs.get("sword_base", "")) == "Oro's Sacrifice":
-        active_skills.add("Infernal Step")
-    has_teleport_attack = bool("Rending Dash" in active_skills or "Infernal Step" in active_skills)
-
-    net_ms_pct = float(clr.get("clear_cyc_ms_pct", mob.get("clear_cyclone_ms_pct", mob.get("cyclone_ms_pct", 0.0))))
+    has_fast_travel = bool((has_rd_move and rd_cd_s <= 4.2 and rd_dist_m >= 8.0) or has_blink)
+    travel_cd = blink_cd_s if has_blink else (rd_cd_s if has_rd_move else 99.0)
+    travel_dist = float(blink_info.get("distance_m", 8.0)) if has_blink else (rd_dist_m if has_rd_move else 0.0)
 
     ehp_floor = float(MAA_POB_EHP_FLOORS.get(t, 12000.0))
     est_ehp = float(defs.get("pob_total_ehp_est", 0.0))
@@ -12883,6 +13274,13 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
     squire_skills_auto = {str(s) for s in (dm.get("squire_automated_skills") or ())}  # type: ignore[union-attr]
     squire_casts_smark = bool("Sniper's Mark" in squire_skills_auto and int(dm.get("squire_smark_casts_48cyc", 0)) > 0)
     ezomyte_auto_curse = bool(ks.get("standard") == "ezomyte" and float(ks.get("banner_uptime", 0.0)) > 0.0)
+    blasphemy_auto = bool("Blasphemy" in act_sp or bool((opt_skills.get("Blasphemy") or {}).get("auto_curse")))
+
+    vis_tuple = tuple(sorted(vis_set))
+    auto_tuple = tuple(sorted(auto_set))
+    other_tuple = tuple(sorted(other_set))
+    # Backward-compatible non-herald visual list for `flashy_trigger_sources`
+    non_herald_vis = tuple(s for s in vis_tuple if s not in fc.HERALD_TOKENS)
 
     return fc.FunComfortMetrics(
         boss_dps=boss_dps,
@@ -12891,16 +13289,28 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
         boss_active_buttons=boss_btns,
         clear_coverage_score=clear_cov,
         herald_active_and_verified=herald_verified,
-        flashy_trigger_count=len(flashy_sources),
-        flashy_trigger_sources=tuple(flashy_sources),
+        flashy_trigger_count=len(non_herald_vis),
+        flashy_trigger_sources=non_herald_vis,
         has_blink=has_blink,
         blink_cd_s=blink_cd_s,
         has_teleport_attack=has_teleport_attack,
-        net_move_speed_pct=net_ms_pct,
+        net_move_speed_pct=atk_ms_pct,
         ehp_headroom_ratio=ehp_headroom,
         phys_mh_headroom_ratio=phys_mh_headroom,
         sustain_margin_norm=sustain_margin,
-        auto_utility_comfort=bool(squire_casts_smark or ezomyte_auto_curse),
+        auto_utility_comfort=bool(squire_casts_smark or ezomyte_auto_curse or blasphemy_auto),
+        clear_effective_radius_m=eff_radius_m,
+        has_screen_clear_chain=has_screen_clear_chain,
+        verified_flashy_visual_sources=vis_tuple,
+        verified_auto_trigger_sources=auto_tuple,
+        verified_other_fun_sources=other_tuple,
+        attack_movement_speed_pct=atk_ms_pct,
+        attack_travel_distance_m=atk_travel_m,
+        sustained_map_ms_pct=map_ms_pct,
+        has_fast_travel_skill=has_fast_travel,
+        travel_skill_cd_s=travel_cd,
+        travel_skill_distance_m=travel_dist,
+        periodic_buff_buttons=periodic_btns,
     )
 
 
@@ -12973,6 +13383,9 @@ def _fc_candidate_summary(
     opt_clr = max(1.0, float(ref_meta["opt_clear"]))
     defs = res.get("defenses") or {}
     clr = res.get("clearing") or {}
+    crit_map = fc.evaluate_fun_criteria(metrics)
+    crit_cnt = int(sum(1 for ok in crit_map.values() if ok))
+    passes_fun_gate = bool(crit_cnt >= fc.MIN_FUN_CRITERIA_MET)
     return {
         "label": label,
         "arch_id": str(res.get("arch_id") or ""),
@@ -12980,8 +13393,12 @@ def _fc_candidate_summary(
         "asc_name": str(res.get("asc_name") or ""),
         "giants_blood": bool(res.get("giants_blood", False)),
         "spirit_preset": str(res.get("spirit_preset") or ""),
+        "clear_skill_mode": str(res.get("clear_skill_mode") or "cyclone"),
         "hard_ok": bool(hard_ok),
         "passes_all_floors": bool(passes_all_floors),
+        "passes_fun_gate": passes_fun_gate,
+        "criteria_met_count": crit_cnt,
+        "criteria": crit_map,
         "fun_comfort_total": round(float(bd["total"]), 4),
         "std_eff_dps_32m": round(std_d, 1),
         "exp_eff_dps_32m": round(exp_d, 1),
@@ -12993,10 +13410,15 @@ def _fc_candidate_summary(
         "has_blink": metrics.has_blink,
         "herald_verified": metrics.herald_active_and_verified,
         "flashy_triggers": list(metrics.flashy_trigger_sources),
+        "verified_visual_sources": list(fc.resolve_visual_sources(metrics)),
+        "verified_auto_trigger_sources": list(fc.resolve_auto_trigger_sources(metrics)),
+        "verified_other_fun_sources": list(fc.resolve_other_fun_sources(metrics)),
         "clear_buttons": metrics.clear_active_buttons,
+        "periodic_buff_buttons": metrics.periodic_buff_buttons,
         "boss_buttons": metrics.boss_active_buttons,
         "cyc_radius_m": round(float(clr.get("clear_cyc_radius_m", 0.0)), 2),
         "cyc_ms_pct": round(metrics.net_move_speed_pct, 1),
+        "map_ms_pct": round(float(metrics.sustained_map_ms_pct or metrics.net_move_speed_pct), 1),
         "pob_ehp_est": round(float(defs.get("pob_total_ehp_est", 0.0)), 1),
         "life": round(float(defs.get("life", 0.0)), 1),
         "phys_mh": round(float(defs.get("static_phys_mh", 0.0)), 1),
@@ -13008,15 +13430,17 @@ def select_maa_fun_comfort_winner(
     candidates: Sequence[tuple[dict, bool, str]],
     ref: fc.DamageOptimumRef,
     ref_meta: Mapping[str, object],
-) -> tuple[dict, dict[str, float], dict[str, object]]:
-    """Select the deterministic Pass-2 winner enforcing ``>= threshold_frac`` on Std, Exp, min(Std,Exp), AND Clear."""
+) -> tuple[dict, dict[str, object], dict[str, object]]:
+    """Select the deterministic Pass-2 winner enforcing >= 75% Std/Exp/Clear floors AND >= 5/7 fun criteria A-G."""
     opt_std = float(ref_meta["opt_boss_std"])
     opt_exp = float(ref_meta["opt_boss_exp"])
     thr = float(ref.threshold_frac)
     fc_entries: list[tuple[tuple[int, str, dict, fc.FunComfortMetrics], bool, fc.FunComfortMetrics]] = []
     summaries: list[dict[str, object]] = []
     hard_ok_cnt = 0
-    pass_cnt = 0
+    pass_floor_cnt = 0
+    pass_fun_cnt = 0
+    pass_both_cnt = 0
 
     for idx, (res, base_hard_ok, label) in enumerate(candidates):
         metrics = extract_maa_fun_comfort_metrics(res, tier)
@@ -13025,38 +13449,58 @@ def select_maa_fun_comfort_winner(
         std_d = float(((off.get("std") or {}).get("eff_dps_32m")) or 0.0)
         exp_d = float(((off.get("exp") or {}).get("eff_dps_32m")) or 0.0)
         sep_ok = (std_d >= thr * opt_std) and (exp_d >= thr * opt_exp)
-        passes_all = bool(base_hard_ok and bd["passes_floor"] >= 0.5 and sep_ok)
+        passes_floor_all = bool(base_hard_ok and bd["passes_floor"] >= 0.5 and sep_ok)
+        passes_fun = bool(base_hard_ok and bd["passes_fun_gate"] >= 0.5)
         if base_hard_ok:
             hard_ok_cnt += 1
-        if passes_all:
-            pass_cnt += 1
+        if passes_floor_all:
+            pass_floor_cnt += 1
+        if passes_fun:
+            pass_fun_cnt += 1
+        if passes_floor_all and passes_fun:
+            pass_both_cnt += 1
         summaries.append(
-            _fc_candidate_summary(label, res, metrics, bd, ref_meta, hard_ok=base_hard_ok, passes_all_floors=passes_all)
+            _fc_candidate_summary(
+                label, res, metrics, bd, ref_meta, hard_ok=base_hard_ok, passes_all_floors=passes_floor_all
+            )
         )
         fc_entries.append(((idx, label, res, metrics), bool(base_hard_ok and sep_ok), metrics))
 
     picked = fc.select_fun_comfort_winner(fc_entries, ref)
     if picked is None:
+        fail_kind = "fun_gate(<5/7 criteria A-G)" if pass_floor_cnt > 0 else f"damage_floor(<{thr:.2f} Std/Exp/Clear)"
         raise RuntimeError(
-            f"No {tier!r} Duelist candidate passed hard_ok and separate >= {thr:.2f} Std/Exp/Clear damage floors "
-            f"(pool={len(candidates)}, hard_ok={hard_ok_cnt}, ref={ref_meta})"
+            f"No {tier!r} Duelist candidate passed {fail_kind} "
+            f"(pool={len(candidates)}, hard_ok={hard_ok_cnt}, passing_floor={pass_floor_cnt}, "
+            f"passing_fun_gate={pass_fun_cnt}, passing_both={pass_both_cnt}, ref={ref_meta})"
         )
     (_win_idx, win_label, win_res, win_metrics), win_bd = picked
-    win_bd_out = {k: round(float(v), 4) for k, v in win_bd.items()}
+    win_bd_out: dict[str, object] = {k: round(float(v), 4) for k, v in win_bd.items()}
     off_w = win_res.get("offense") or {}
     w_std = float(((off_w.get("std") or {}).get("eff_dps_32m")) or 0.0)
     w_exp = float(((off_w.get("exp") or {}).get("eff_dps_32m")) or 0.0)
     assert w_std >= thr * opt_std, f"{tier} winner std_eff_dps_32m {w_std} < {thr} * {opt_std}"
     assert w_exp >= thr * opt_exp, f"{tier} winner exp_eff_dps_32m {w_exp} < {thr} * {opt_exp}"
+    win_criteria = fc.evaluate_fun_criteria(win_metrics)
     win_bd_out["std_ratio"] = round(w_std / max(1.0, opt_std), 4)
     win_bd_out["exp_ratio"] = round(w_exp / max(1.0, opt_exp), 4)
+    win_bd_out["criteria_met_count"] = sum(1 for ok in win_criteria.values() if ok)
+    win_bd_out["criteria"] = win_criteria
+    win_bd_out["verified_visual_sources"] = list(fc.resolve_visual_sources(win_metrics))
+    win_bd_out["verified_auto_trigger_sources"] = list(fc.resolve_auto_trigger_sources(win_metrics))
+    win_bd_out["verified_other_fun_sources"] = list(fc.resolve_other_fun_sources(win_metrics))
 
     legal_sums = [s for s in summaries if s["hard_ok"]]
-    pass_sums = [s for s in summaries if s["passes_all_floors"]]
+    pass_sums = [s for s in summaries if s["passes_all_floors"] and s["passes_fun_gate"]]
     best_by_bucket: dict[str, dict[str, object]] = {}
     for s in sorted(
         legal_sums,
-        key=lambda x: (1 if x["passes_all_floors"] else 0, float(x["fun_comfort_total"]), float(x["boss_min_ratio"])),
+        key=lambda x: (
+            1 if (x["passes_all_floors"] and x["passes_fun_gate"]) else 0,
+            1 if x["passes_all_floors"] else 0,
+            float(x["fun_comfort_total"]),
+            float(x["boss_min_ratio"]),
+        ),
         reverse=True,
     ):
         bkt = str(s["bucket"])
@@ -13086,10 +13530,15 @@ def select_maa_fun_comfort_winner(
 
     metrics_dict = dataclasses.asdict(win_metrics)
     metrics_dict["flashy_trigger_sources"] = list(win_metrics.flashy_trigger_sources)
+    metrics_dict["verified_flashy_visual_sources"] = list(fc.resolve_visual_sources(win_metrics))
+    metrics_dict["verified_auto_trigger_sources"] = list(fc.resolve_auto_trigger_sources(win_metrics))
+    metrics_dict["verified_other_fun_sources"] = list(fc.resolve_other_fun_sources(win_metrics))
     summary_out: dict[str, object] = {
         "pool_total": len(candidates),
         "pool_hard_ok": hard_ok_cnt,
-        "pool_passing_floor": pass_cnt,
+        "pool_passing_floor": pass_floor_cnt,
+        "pool_passing_fun_gate": pass_fun_cnt,
+        "pool_passing_both": pass_both_cnt,
         "winner_label": win_label,
         "winner_metrics": metrics_dict,
         "runner_ups": {
@@ -13133,6 +13582,10 @@ def _worker_maa_fun_comfort_eval(args: tuple) -> tuple[int, dict | None, dict | 
             "map_stance_mode",
             "map_charge_route",
             "jewel_family_best_scores",
+            "clear_skill_mode",
+            "ws1_sword_base",
+            "use_cradle_of_blood",
+            "warband_choice",
         ):
             if mk in payload:
                 out_rec[mk] = payload[mk]
@@ -13542,6 +13995,8 @@ def _expand_and_select_late_chase_fun_comfort(
         opt_override: Mapping[str, bool] | None = None,
         gs_override: Mapping[str, object] | None = None,
         asc_preset_override: str | None = None,
+        clear_skill_mode: str | None = None,
+        ss_override: Mapping[str, Sequence[str]] | None = None,
         drop_travel: bool = False,
         preserve_exact: bool = False,
     ) -> dict:
@@ -13551,6 +14006,13 @@ def _expand_and_select_late_chase_fun_comfort(
             p["clear_cyclone_ws1"] = True
         if drop_travel:
             p.pop("travel_allocs", None)
+        if clear_skill_mode is not None:
+            p["clear_skill_mode"] = str(clear_skill_mode)
+        if ss_override:
+            ss_d = dict(p.get("searched_supports") or {})
+            for sk_k, sup_v in ss_override.items():
+                ss_d[sk_k] = list(sup_v)
+            p["searched_supports"] = ss_d
         gs_d = dict(p.get("gear_spec") or {})
         if gs_override:
             gs_d.update(gs_override)
@@ -13562,6 +14024,10 @@ def _expand_and_select_late_chase_fun_comfort(
                     for sv in sv_list
                     if not (str(sv.get("variant_id", "")) if isinstance(sv, dict) else str(sv)).startswith("hinekora_")
                 ]
+            if "use_cradle_of_blood" in gs_override:
+                p["use_cradle_of_blood"] = bool(gs_override["use_cradle_of_blood"])
+            if "ws1_sword_base" in gs_override:
+                p["ws1_sword_base"] = str(gs_override["ws1_sword_base"])
             p["gear_spec"] = gs_d
         if asc_preset_override and asc_preset_override in _MAA_ASC_PRESETS:
             ap = _MAA_ASC_PRESETS[asc_preset_override]
@@ -13575,6 +14041,7 @@ def _expand_and_select_late_chase_fun_comfort(
             p["squire_skills"] = list(ap.get("squire_skills") or ())
             p["defensive_style"] = ap.get("defensive_style", "none")
             p["formative_years"] = ap.get("formative_years", "none")
+            p["warband_choice"] = ap.get("warband_choice", "none")
         ma_d = dict(p.get("manual_actions") or {})
         rf = dict(ma_d.get("rotation_flags") or {})
         if sp_pre is not None:
@@ -13583,6 +14050,7 @@ def _expand_and_select_late_chase_fun_comfort(
             toks = set(sp_pre.lower().split("_"))
             rf["use_blink"] = "blink" in toks
             rf["use_defiance_banner"] = ("dfb" in toks) or ("defiance" in sp_pre.lower())
+            rf["use_blasphemy"] = "blasphemy" in toks
         if rot_override:
             rf.update(rot_override)
             p["map_stance_mode"] = str(rf.get("map_stance_mode", p.get("map_stance_mode", "none")))
@@ -13596,6 +14064,7 @@ def _expand_and_select_late_chase_fun_comfort(
     def _payload_sig(p: dict) -> str:
         rf = (p.get("manual_actions") or {}).get("rotation_flags") or {}
         gs_d = p.get("gear_spec") or {}
+        ss_d = p.get("searched_supports") or {}
         return json.dumps(
             {
                 "arch": p.get("arch_id"),
@@ -13607,10 +14076,23 @@ def _expand_and_select_late_chase_fun_comfort(
                 "ws1": list(p.get("weapon_set_1_nodes") or ()),
                 "ws2": list(p.get("weapon_set_2_nodes") or ()),
                 "sm": list(p.get("smark_supports") or ()),
+                "clr_mode": p.get("clear_skill_mode", "cyclone"),
+                "wb": p.get("warband_choice", "none"),
+                "cb": bool(gs_d.get("use_cradle_of_blood", False)),
+                "ws1_sw": gs_d.get("ws1_sword_base", ""),
                 "amu": gs_d.get("amulet_mode"),
+                "body": gs_d.get("body_mode"),
                 "belt": gs_d.get("belt_mode"),
+                "glv": gs_d.get("gloves_mode"),
+                "glv_r": gs_d.get("gloves_rune"),
+                "boots": gs_d.get("boots_mode"),
+                "boots_r": gs_d.get("boots_rune"),
+                "helm_r": gs_d.get("helm_rune"),
                 "r2": gs_d.get("ring2_mode"),
                 "sw": gs_d.get("sword_base"),
+                "wrunes": gs_d.get("weapon_runes"),
+                "bl_s": list(ss_d.get("Blink") or ()),
+                "cyc_s": list(ss_d.get("Cyclone") or ()),
                 "rf": {k: rf.get(k) for k in sorted(rf)},
             },
             sort_keys=True,
@@ -13683,21 +14165,263 @@ def _expand_and_select_late_chase_fun_comfort(
                     tmpl_row,
                 )
 
-        # Targeted spirit-amulet + Blink + Herald combos on refined anchors (120+ Spirit).
+        # Targeted spirit-amulet (+All Attr!) + Blink + Herald + Uhtred's Constellation + Life/STR micro-repair on refined anchors!
         if is_refined:
-            for sp_hi in ("blink_hob_berserk", "blink_hot_berserk", "blink_hob_wb", "blink_hot_wb"):
-                for r_lbl, r_kw in (_rot_variants[0], _rot_variants[1], _rot_variants[3]):
-                    _enqueue(
-                        f"{a_lbl}|amu=spirit|sp={sp_hi}|rot={r_lbl}",
-                        _make_variant_payload(
-                            a_row,
-                            sp_pre=sp_hi,
-                            rot_override=r_kw,
-                            gs_override={"amulet_mode": "rare_melee_spirit"},
-                            drop_travel=True,
+            _body_rune_fix = "Greater Body Rune" if t == "late" else "Perfect Body Rune"
+            for _amu_sp in ("rare_melee_spirit", "rare_melee_spirit_attr"):
+                for sp_hi in ("blink_hob_berserk", "blink_hot_berserk", "blink_hob_wb", "blink_hot_wb"):
+                    for r_lbl, r_kw in (_rot_variants[1], _rot_variants[3]):
+                        _enqueue(
+                            f"{a_lbl}|amu={_amu_sp}|sp={sp_hi}|rot={r_lbl}",
+                            _make_variant_payload(
+                                a_row,
+                                sp_pre=sp_hi,
+                                rot_override=r_kw,
+                                gs_override={"amulet_mode": _amu_sp},
+                                drop_travel=True,
+                            ),
+                            tmpl_row,
+                        )
+            # Blink + Life/STR micro-repair + Uhtred's Constellation (3-charge Blink) + Quipolatl CDR!
+            for _bl_sp_k in ("blink_berserk", "blink_hob", "blink_hot"):
+                _enqueue(
+                    f"{a_lbl}|sp={_bl_sp_k}|life_fix|uhtred",
+                    _make_variant_payload(
+                        a_row,
+                        sp_pre=_bl_sp_k,
+                        rot_override=_rot_variants[3][1],
+                        gs_override={
+                            "gloves_rune": _body_rune_fix,
+                            "belt_mode": "rare_heavy_armour_str"
+                            if t == "late"
+                            else (a_row.get("gear_spec") or {}).get("belt_mode", "mageblood_crit_jade_res"),
+                            "boots_rune": "Farrul's Rune of the Chase",
+                        },
+                        ss_override={"Blink": ["Uhtred's Constellation", "Cooldown Recovery II"]},
+                        drop_travel=True,
+                    ),
+                    tmpl_row,
+                )
+            # Open Late/Chase Clearing Skills: Eviscerate & WS1 Oro's Sacrifice Infernal Step competing head-to-head with Cyclone!
+            _enqueue(
+                f"{a_lbl}|clr=eviscerate|smark",
+                _make_variant_payload(
+                    a_row,
+                    clear_skill_mode="eviscerate",
+                    rot_override=_rot_variants[1][1],
+                    drop_travel=True,
+                ),
+                tmpl_row,
+            )
+            _enqueue(
+                f"{a_lbl}|clr=eviscerate|blink_hob|uhtred",
+                _make_variant_payload(
+                    a_row,
+                    clear_skill_mode="eviscerate",
+                    sp_pre="blink_hob",
+                    rot_override=_rot_variants[1][1],
+                    ss_override={"Blink": ["Uhtred's Constellation", "Cooldown Recovery II"]},
+                    drop_travel=True,
+                ),
+                tmpl_row,
+            )
+            _enqueue(
+                f"{a_lbl}|clr=infernal_step|ws1_oro_vaal",
+                _make_variant_payload(
+                    a_row,
+                    clear_skill_mode="infernal_step",
+                    asc_preset_override="malice_pinpoint_vaal_bs"
+                    if _maa_archetype_bucket(a_row).startswith("maa")
+                    else None,
+                    gs_override={"ws1_sword_base": "Oro's Sacrifice"},
+                    rot_override=_rot_variants[1][1],
+                    drop_travel=True,
+                ),
+                tmpl_row,
+            )
+            # Exhaustive Priority-1 Flashy & Speed Tech (Cradle of Blood, Trampletoe, Atziri's Acuity, Venopuncture,
+            # Choir of the Storm, Master's Reach + Sable Edge, Birth of Fury, Berek's Respite, Edyrn's Tusks, Lightning Coil,
+            # Ancestral Cry, Sevira's Devotion, Fan The Flames II, Haemocrystals, Tear, Warbands, Slumborn Sand Disks!)
+            _base_cyc_s = list(
+                (a_row.get("searched_supports") or {}).get("Cyclone")
+                or ("Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Mobility")
+            )
+            _tech_trials: list[tuple[str, dict]] = [
+                ("cradle_of_blood", {"gs_override": {"use_cradle_of_blood": True}}),
+                (
+                    "cradle_blink_hob",
+                    {
+                        "sp_pre": "blink_hob",
+                        "gs_override": {"use_cradle_of_blood": True, "gloves_rune": _body_rune_fix},
+                        "ss_override": {"Blink": ["Uhtred's Constellation", "Cooldown Recovery II"]},
+                        "drop_travel": True,
+                    },
+                ),
+                (
+                    "trampletoe",
+                    {
+                        "gs_override": {"boots_mode": "trampletoe", "boots_rune": "Farrul's Rune of the Chase"},
+                        "drop_travel": True,
+                    },
+                ),
+                (
+                    "trampletoe_blink",
+                    {
+                        "sp_pre": "blink_berserk",
+                        "gs_override": {
+                            "boots_mode": "trampletoe",
+                            "boots_rune": "Farrul's Rune of the Chase",
+                            "gloves_rune": _body_rune_fix,
+                        },
+                        "drop_travel": True,
+                    },
+                ),
+                ("atziris_acuity", {"gs_override": {"gloves_mode": "atziris_acuity"}, "drop_travel": True}),
+                ("venopuncture", {"gs_override": {"ring2_mode": "venopuncture"}, "drop_travel": True}),
+                (
+                    "choir_of_the_storm",
+                    {
+                        "gs_override": {"amulet_mode": "choir_of_the_storm"},
+                        "sp_pre": "hot_berserk_vit2",
+                        "opt_override": {"use_shock_and_awe": True},
+                        "drop_travel": True,
+                    },
+                ),
+                (
+                    "masters_reach_sable",
+                    {"gs_override": {"gloves_mode": "masters_reach", "sword_base": "Sable Edge"}, "drop_travel": True},
+                ),
+                (
+                    "birth_of_fury_ftf2",
+                    {
+                        "gs_override": {"boots_mode": "birth_of_fury"},
+                        "ss_override": {"Cyclone": [*_base_cyc_s[:4], "Fan The Flames II"]},
+                        "drop_travel": True,
+                    },
+                ),
+                (
+                    "bereks_respite_ftf2",
+                    {
+                        "gs_override": {"ring2_mode": "bereks_respite"},
+                        "ss_override": {"Cyclone": [*_base_cyc_s[:4], "Fan The Flames II"]},
+                        "drop_travel": True,
+                    },
+                ),
+                ("haemocrystals_tear", {"ss_override": {"Cyclone": [*_base_cyc_s[:3], "Haemocrystals", "Tear"]}}),
+                ("sevira_devotion", {"ss_override": {"Cyclone": [*_base_cyc_s[:4], "Sevira's Devotion"]}}),
+                ("ancestral_cry", {"opt_override": {"use_ancestral_cry": True}}),
+                ("edyrns_tusks", {"gs_override": {"body_mode": "edyrns_tusks"}, "drop_travel": True}),
+                ("lightning_coil", {"gs_override": {"body_mode": "lightning_coil"}, "drop_travel": True}),
+                ("meginords_girdle", {"gs_override": {"belt_mode": "meginords_girdle"}, "drop_travel": True}),
+                (
+                    "quipolatl_ancient",
+                    {
+                        "gs_override": {"helm_rune": "Quipolatl's Soul Core of Flow", "weapon_runes": "ancient_iron"},
+                        "sp_pre": "blink_berserk",
+                        "drop_travel": True,
+                    },
+                ),
+            ]
+            if _maa_archetype_bucket(a_row).startswith("maa"):
+                _tech_trials.extend(
+                    [
+                        (
+                            "warband_redblade",
+                            {"asc_preset_override": "maa_redblade_warband_malice", "drop_travel": True},
                         ),
-                        tmpl_row,
-                    )
+                        (
+                            "warband_brinerot",
+                            {"asc_preset_override": "maa_brinerot_warband_malice", "drop_travel": True},
+                        ),
+                        (
+                            "slumborn_sand_disks",
+                            {"asc_preset_override": "maa_slumborn_sand_disks_karui_bs", "drop_travel": True},
+                        ),
+                    ]
+                )
+            if t == "chase":
+                _tech_trials.extend(
+                    [
+                        (
+                            "headhunter_cradle",
+                            {
+                                "gs_override": {
+                                    "belt_mode": "headhunter",
+                                    "use_cradle_of_blood": True,
+                                    "boots_rune": "Legacy of Trampletoe",
+                                },
+                                "sp_pre": "blink_hob",
+                                "ss_override": {"Blink": ["Uhtred's Constellation", "Cooldown Recovery II"]},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "headhunter_trample_legacy",
+                            {
+                                "gs_override": {"belt_mode": "headhunter", "boots_rune": "Legacy of Trampletoe"},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "legacy_trampletoe_blink",
+                            {
+                                "gs_override": {"boots_rune": "Legacy of Trampletoe", "use_cradle_of_blood": True},
+                                "sp_pre": "blink_berserk",
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "temporalis_blink",
+                            {
+                                "gs_override": {"body_mode": "temporalis", "use_cradle_of_blood": True},
+                                "sp_pre": "blink_hob",
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "portent_blink_cradle",
+                            {
+                                "gs_override": {
+                                    "amulet_mode": "portent_blink",
+                                    "use_cradle_of_blood": True,
+                                    "belt_mode": "headhunter",
+                                },
+                                "sp_pre": "hob_berserk_vit2",
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "lament_hob_blink",
+                            {
+                                "gs_override": {"amulet_mode": "lament_hob", "use_cradle_of_blood": True},
+                                "sp_pre": "blink_berserk",
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "absent_coc_comet",
+                            {
+                                "gs_override": {"amulet_mode": "absent_coc", "use_cradle_of_blood": True},
+                                "sp_pre": "blink_berserk",
+                                "opt_override": {"use_coc_comet": True},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "warlord_cuirass_hh",
+                            {
+                                "gs_override": {
+                                    "body_mode": "warlord_cuirass",
+                                    "belt_mode": "headhunter",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                    ]
+                )
+            for _tlbl, _tkw in _tech_trials:
+                _enqueue(f"{a_lbl}|tech={_tlbl}", _make_variant_payload(a_row, **_tkw), tmpl_row)
             # In Chase, also test Mageblood Quicksilver/Jade/Diamond/Res variants on top anchor (and with Blink!).
             if t == "chase" and str((a_row.get("gear_spec") or {}).get("belt_mode", "")).startswith("mageblood_"):
                 for mb_m in (
@@ -13722,12 +14446,13 @@ def _expand_and_select_late_chase_fun_comfort(
                         tmpl_row,
                     )
 
-        # Targeted pure-Boss / pure-Clear checks on Knight & GB anchors (e.g., Berek's Grip parity + Sniper's Mark-only Squire).
+        # Targeted pure-Boss / pure-Clear checks on Knight & GB anchors (including Maraketh Standard!).
         if _maa_archetype_bucket(a_row).startswith("knight"):
             for k_ap in (
                 "knight_banner_chariot_crusade_squire_smark_ezomyte",
                 "knight_banner_chariot_crusade_squire_smark_kalguuran",
                 "knight_banner_chariot_crusade_squire_smark_karui",
+                "knight_banner_chariot_crusade_squire_smark_maraketh",
                 "knight_banner_chariot_crusade_surrounded_squire_smark_ezomyte",
                 "knight_honourbound_banner_chariot_squire_smark_ezomyte",
                 "knight_honourbound_oathsworn_chariot_squire_smark",
@@ -13812,6 +14537,8 @@ def _expand_and_select_late_chase_fun_comfort(
         "pool_total": fc_summary["pool_total"],
         "pool_hard_ok": fc_summary["pool_hard_ok"],
         "pool_passing_floor": fc_summary["pool_passing_floor"],
+        "pool_passing_fun_gate": fc_summary["pool_passing_fun_gate"],
+        "pool_passing_both": fc_summary["pool_passing_both"],
         "elapsed_s": round(time.time() - t0, 2),
     }
     out["search_evidence"] = se_out

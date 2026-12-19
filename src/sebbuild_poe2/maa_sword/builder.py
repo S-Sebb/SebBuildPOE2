@@ -122,6 +122,11 @@ def _stage_level_caps(snum: int) -> dict[str, int]:
             "Echoing Strikes",
             "Shock and Awe",
             "Slicing Winds",
+            "Eviscerate",
+            "Ancestral Cry",
+            "Blasphemy",
+            "Cast on Critical",
+            "Comet",
             "Berserk",
             "Summon Squire",
             "Liberator's Chariot",
@@ -2224,9 +2229,75 @@ def _append_extra_spirit_and_knight_skills(
                 "<rgb(110, 195, 255)>{60 精魂（須兩套武器皆啟用）：}將翻滾替換為瞬移法術，大幅提升位移手感。",
             )
         )
+    if "Blasphemy" in act_sp and "Blasphemy" not in existing:
+        bar.append(
+            (
+                "Blasphemy",
+                list(ss_map.get("Blasphemy") or ("Magnified Area II",)),
+                "<rgb(110, 195, 255)>{60 精魂：}自動將詛咒光環化，刷圖無需手動補詛咒。",
+            )
+        )
+    if "Cast on Critical" in act_sp and "Cast on Critical" not in existing:
+        bar.append(
+            (
+                "Cast on Critical",
+                list(ss_map.get("Cast on Critical") or ("Impetus",)),
+                "<rgb(110, 195, 255)>{虛無護身符（0 精魂）：}暴擊累積能量自動觸發彗星轟炸。",
+            )
+        )
+        if "Comet" not in existing:
+            bar.append(
+                (
+                    "Comet",
+                    list(ss_map.get("Comet") or ("Magnified Area II",)),
+                    "<rgb(110, 195, 255)>{自動觸發法術：}由暴擊時施放自動砸落冰霜彗星清怪與補傷。",
+                )
+            )
     if end_result is None:
         return
+    _clr_mode_b = str(end_result.get("clear_skill_mode") or "cyclone").strip().lower()
+    if _clr_mode_b == "eviscerate" and "Eviscerate" not in existing:
+        bar.append(
+            (
+                "Eviscerate",
+                list(
+                    ss_map.get("Eviscerate")
+                    or ("Brutality II", "Close Combat II", "Rapid Attacks II", "Heft", "Magnified Area II")
+                ),
+                "<green>{主要清怪技（消耗狂怒球）：}瞬移斬殺周圍敵人並擴大領域範圍至最高 12 公尺，搭配武器專精毀滅濺射清怪。",
+            )
+        )
+    elif _clr_mode_b == "infernal_step" and "Infernal Step" not in existing:
+        bar.append(
+            (
+                "Infernal Step",
+                list(
+                    ss_map.get("Infernal Step")
+                    or ("Fire Attunement", "Elemental Armament II", "Volcanic Eruption", "Rapid Attacks II")
+                ),
+                "<green>{套裝 I 歐羅的貢品（0 魔力、0 精魂）：}疊滿 3 層獻祭之焰瞬移斬擊 11 次清怪，須具備火焰偷取或回復以抵消自傷。",
+            )
+        )
     rot_f_ex = (end_result.get("manual_actions") or {}).get("rotation_flags") or {}
+    if rot_f_ex.get("use_ancestral_cry") and "Ancestral Cry" not in existing:
+        bar.append(
+            (
+                "Ancestral Cry",
+                list(ss_map.get("Ancestral Cry") or ("Prolonged Duration II",)),
+                "<orange>{100 榮耀戰吼：}賦能額外打擊目標並在移動時觸發火山震波。",
+            )
+        )
+    _wb_info_b = end_result.get("warband_summary") or {}
+    if isinstance(_wb_info_b, dict) and _wb_info_b.get("active"):
+        _wb_sk_b = str(_wb_info_b.get("skill") or "")
+        if _wb_sk_b in GEM_META and _wb_sk_b not in existing:
+            bar.append(
+                (
+                    _wb_sk_b,
+                    list(ss_map.get(_wb_sk_b) or ("Elemental Armament I",)),
+                    "<orange>{戰團昇華技能（套裝 III 投擲武器）：}投擲武器觸發戰團共鳴與連鎖特效。",
+                )
+            )
     if rot_f_ex.get("use_echoing_strikes") and "Echoing Strikes" not in existing:
         bar.append(
             (
@@ -2419,11 +2490,19 @@ ZH_BASE_MAP = {
     "Vaal Greaves": "瓦爾脛甲",
     "Vaal Mitts": "瓦爾長手套",
     "Blacksteel Tower Shield": "黑鋼塔盾",
-    "Covetous Blade": "貪婪之刃",
+    "Covetous Blade": "貪婪之劍",
     "Heraldric Tower Shield": "紋章塔盾",
     "Runemastered Vampiric Longsword": "符文大師吸血長劍",
     "Vampiric Longsword": "吸血長劍",
     "Warrior Greathelm": "戰士巨盔",
+    "Tethering Bands": "解脫纏帶",
+    "Ancestral Mail": "先祖鎖甲",
+    "Warlord Cuirass": "軍閥胸甲",
+    "Portent Amulet": "惡兆護身符",
+    "Lament Amulet": "悼亡護身符",
+    "Absent Amulet": "虛無護身符",
+    "Anemic Flask": "貧血藥劑",
+    "Jade Amulet": "翠玉護身符",
 }
 ZH_UNIQUE_MAP = {
     "Against the Darkness": "力抗黑暗",
@@ -2431,28 +2510,40 @@ ZH_UNIQUE_MAP = {
     "Lavianga's Spirits": "拉維安加之泉",
     "Oro's Sacrifice": "歐羅的貢品",
     "Redblade Banner": "紅刃旗幟",
-    "Sable Edge": "黑貂之鋒",
+    "Sable Edge": "漆黑之刃",
     "Atziri's Acuity": "阿茲里的捷思",
     "Atziri's Splendour": "阿茲里的光輝",
     "Atziri's Step": "阿茲里的金履",
     "Beacon of Azis": "阿齊茲的燈塔",
     "Belly of the Beast": "巨獸之腹",
     "Berek's Grip": "貝雷克的冰與雷之曲",
+    "Berek's Respite": "貝雷克的火與雷之樂",
+    "Birth of Fury": "憤怒的誕生",
     "Blood Price": "血之代價",
+    "Choir of the Storm": "暴風之語",
     "Cloak of Flame": "烈炎之袍",
     "Constricting Command": "束縛指令",
     "Controlled Metamorphosis": "受控蛻變",
+    "Cradle of Blood": "鮮血搖籃",
+    "Edyrn's Tusks": "埃狄恩的曲牙",
     "Flesh Crucible": "血肉熔爐",
     "From Nothing": "虛空之中",
     "Hateforge": "憎恨熔爐",
+    "Headhunter": "獵首",
     "Heart of the Well": "源泉之心",
     "Hinekora's Sight": "悉妮蔻拉之眼",
+    "Lightning Coil": "雷語",
     "Mageblood": "魔血",
     "Megalomaniac": "妄想症",
+    "Meginord's Girdle": "梅吉諾德的力量泉源",
     "Prism of Belief": "信仰棱鏡",
     "Ryslatha's Coil": "瑞斯拉薩之纏",
     "Soul Tether": "靈魂羈絆",
+    "Temporalis": "時空之物",
     "The Adorned": "奢華珠寶",
+    "The Master's Reach": "主宰之觸",
+    "Trampletoe": "踐踏之鞋",
+    "Venopuncture": "脈絡針刺",
     "Zerphi's Serape": "澤菲的披肩",
 }
 ZH_KEYSTONE_MAP: dict[str, str] = {
@@ -2625,6 +2716,7 @@ ZH_PRISM_SKILL_MAP = {
     "Sniper's Mark": "狙擊者印記",
 }
 ZH_AUG_MAP = {
+    "Ancient Rune of Blades": "遠古刀刃符文",
     "Farrul's Rune of the Chase": "費爾羅的追擊符文",
     "Fenumus' Rune of Agony": "費努姆斯的苦痛符文",
     "Greater Body Rune": "高階肉體符文",
@@ -2633,12 +2725,15 @@ ZH_AUG_MAP = {
     "Idol of Sirrius": "席里斯魔偶",
     "Iron Rune (Weapon)": "鍛鐵符文",
     "Jiquani's Soul Core of Severing": "吉卡尼的斷絕靈魂核心",
+    "Legacy of Foxshade": "狐影傳承符文",
+    "Legacy of Trampletoe": "踐踏傳承符文",
     "Perfect Body Rune": "完美肉體符文",
     "Perfect Desert Rune": "完美沙漠符文",
     "Perfect Glacial Rune": "完美冰川符文",
     "Perfect Iron Rune (Armour)": "完美鍛鐵符文（護甲）",
     "Perfect Iron Rune (Weapon)": "完美鍛鐵符文",
     "Perfect Storm Rune": "完美風暴符文",
+    "Quipolatl's Soul Core of Flow": "克特帕托的流動靈魂核心",
     "Saqawal's Rune of the Sky": "薩卡瓦爾的天空符文",
     "Soul Core of Tacati": "塔卡提靈魂核心",
     "Soul Core of Ticaba": "提卡巴靈魂核心",
@@ -3014,6 +3109,69 @@ def translate_mod_zh(line: str) -> str:
         (r"^Grants Skill: Level (\d+) Fangs of Agnar$", r"賦予技能：等級 \1 阿格納爾之牙"),
         (r"^Grants Skill: Level (\d+) Infernal Step$", r"賦予技能：等級 \1 煉獄步伐"),
         (r"^Grants Skill: Level (\d+) Feasting Blade$", r"賦予技能：等級 \1 饗宴之刃"),
+        (r"^Grants Skill: Level (\d+) Herald of the Royal Queen$", r"賦予技能：等級 \1 皇家女王之捷"),
+        (r"^Grants Skill: Level (\d+) Flamewalker$", r"賦予技能：等級 \1 烈焰行者"),
+        (r"^Grants Skill: Level (\d+) Lightning Bolt$", r"賦予技能：等級 \1 閃電箭"),
+        (r"^Grants Skill: Level (\d+) Untether$", r"賦予技能：等級 \1 釋放束縛"),
+        (r"^Grants Skill: Level (\d+) Valako's Charge$", r"賦予技能：等級 \1 瓦拉科的充能"),
+        (r"^Grants Skill: Level (\d+) Blink$", r"賦予技能：等級 \1 閃現"),
+        (r"^Grants Skill: Level (\d+) Herald of Blood$", r"賦予技能：等級 \1 鮮血之捷"),
+        (r"^Grants Skill: Level (\d+) Cast on Critical$", r"賦予技能：等級 \1 暴擊時施放"),
+        (r"^-1 Prefix Modifier allowed$", r"允許的前綴詞綴 -1"),
+        (r"^-1 Suffix Modifier allowed$", r"允許的後綴詞綴 -1"),
+        (r"^Vaal Pact$", r"瓦爾冥約"),
+        (
+            r"^(\d+(?:\.\d+)?)% of Physical damage dealt by your Hits causes Blood Loss$",
+            r"你的擊中造成的物理傷害的 \1% 造成失血",
+        ),
+        (r"^(\d+(?:\.\d+)?)% increased Attribute Requirements$", r"能力值需求提高 \1%"),
+        (
+            r"^Deal (\d+(?:\.\d+)?)% of Overkill damage to enemies within 2 metres of the enemy killed$",
+            r"將擊殺溢傷的 \1% 傷害施加於被擊殺敵人 2 公尺內的敵人",
+        ),
+        (r"^Bleeding Enemies you Kill with Hits Shatter$", r"你以擊中擊殺的流血敵人會粉碎"),
+        (r"^Critical Hits Ignore Enemy Monster Lightning Resistance$", r"暴擊無視敵人閃電抗性"),
+        (r"^Trigger Lightning Bolt Skill on Critical Hit$", r"暴擊時觸發閃電箭技能"),
+        (r"^Reveal Weaknesses against Rare and Unique enemies$", r"揭露稀有與傳奇敵人的弱點"),
+        (r"^Eat a Soul when you Hit an enemy with an Open Weakness$", r"擊中有暴露弱點的敵人時吞噬靈魂"),
+        (
+            r"^(\d+(?:\.\d+)?)% of damage taken from enemies with an Open Weakness Recouped as Life$",
+            r"承受有暴露弱點敵人傷害的 \1% 轉化為生命恢復",
+        ),
+        (r"^Possessed by Spirit Of The Boar$", r"受到野豬之靈附體"),
+        (r"^Cannot be Heavy Stunned while Sprinting$", r"衝刺時不會受到重度暈眩"),
+        (r"^(\d+) to (\d+) Physical Thorns damage$", r"\1 至 \2 點物理荊棘傷害"),
+        (r"^Flammability cannot be inflicted on you$", r"你不會受到易燃狀態影響"),
+        (r"^\+(\d+(?:\.\d+)?)% of Armour also applies to Fire Damage$", r"+\1% 護甲亦套用於火焰傷害"),
+        (r"^\+(\d+(?:\.\d+)?)% of Armour also applies to Elemental Damage$", r"+\1% 護甲亦套用於元素傷害"),
+        (
+            r"^(\d+(?:\.\d+)?)% of Physical damage from Hits taken as Lightning damage$",
+            r"擊中承受的 \1% 物理傷害轉為閃電傷害",
+        ),
+        (r"^(-?\d+(?:\.\d+)?)% to Lightning Resistance$", r"閃電抗性 \1%"),
+        (r"^\+(\d+)% to Fire and Lightning Resistances$", r"火焰與閃電抗性 +\1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Critical Damage Bonus while Shocked$", r"處於感電狀態時暴擊傷害加成提高 \1%"),
+        (
+            r"^Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Ignited Ground$",
+            r"可受元素地面強化的風屬性技能視為受到點燃地面強化",
+        ),
+        (r"^(\d+(?:\.\d+)?)% increased Armour and Energy Shield$", r"護甲與能量護盾提高 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Magnitude of Bleeding you inflict$", r"你造成的流血強度提高 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Flask Charges used$", r"藥劑充能消耗提高 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Flask Charges gained$", r"藥劑充能獲取提高 \1%"),
+        (r"^Gain (\d+(?:\.\d+)?) Glory per second during Life Flasks$", r"生命藥劑作用期間每秒獲得 \1 榮耀"),
+        (
+            r"^Gain (\d+(?:\.\d+)?) Rage when a Life Flask Ends if you have at least 200 Strength$",
+            r"力量達 200 以上時，生命藥劑結束時獲得 \1 層盛怒",
+        ),
+        (r"^When you kill a Rare monster, you gain its Modifiers for 60 seconds$", r"擊殺稀有怪物時獲得其詞綴 60 秒"),
+        (r"^Skills have (-?\d+(?:\.\d+)?) seconds to Cooldown$", r"技能冷卻時間 \1 秒"),
+        (r"^(\d+(?:\.\d+)?)% of Damage taken Recouped as Mana$", r"承受傷害的 \1% 轉化為魔力恢復"),
+        (r"^(\d+(?:\.\d+)?)% reduced Movement Speed Penalty while Readied$", r"蓄勢待發時移動速度懲罰減少 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Skill Effect Duration$", r"技能效果持續時間延長 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Cooldown Recovery Rate$", r"冷卻回復速度提高 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Movement Speed when on Full Life$", r"滿血時移動速度提高 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Evasion Rating when on Full Life$", r"滿血時閃避值提高 \1%"),
         (r"^Grants Skill: Raise Shield$", r"賦予技能：舉盾"),
         (
             r"^Hits with this Weapon have (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) Added Cold Damage per Player Level$",
@@ -3577,6 +3735,16 @@ def _build_endgame_blueprint_from_raw(
         use_echoing_strikes=bool(rot_f.get("use_echoing_strikes", False)),
         use_shock_and_awe=bool(rot_f.get("use_shock_and_awe", False)),
         use_slicing_winds=bool(rot_f.get("use_slicing_winds", False)),
+        use_ancestral_cry=bool(rot_f.get("use_ancestral_cry", False)),
+        use_blasphemy=bool(rot_f.get("use_blasphemy", False)),
+        use_coc_comet=bool(rot_f.get("use_coc_comet", False) or str(gs_d.get("amulet_mode", "")) == "absent_coc"),
+        use_cradle_of_blood=bool(raw_t.get("use_cradle_of_blood", gs_d.get("use_cradle_of_blood", False))),
+        clear_skill_mode=str(raw_t.get("clear_skill_mode") or "cyclone"),
+        ws1_sword_base=str(raw_t.get("ws1_sword_base") or gs_d.get("ws1_sword_base") or ""),
+        warband_choice=str(raw_t.get("warband_choice") or (ap.get("warband_choice", "none") if ap else "none")),
+        eviscerate_supports=tuple(ss.get("Eviscerate") or ()) or None,
+        infernal_step_supports=tuple(ss.get("Infernal Step") or ()) or None,
+        ancestral_cry_supports=tuple(ss.get("Ancestral Cry") or ()) or None,
         v7_maa_supports=is_v7,
         boss_all_ws2=True,
         cc2_dist_m=1.25,
@@ -3645,6 +3813,18 @@ _MAA_SKILL_ZH = {
     "Defiance Banner": "反抗之旗",
     "Wind Dancer": "風舞者",
     "Blink": "閃現",
+    "Blasphemy": "瀆神",
+    "Cast on Critical": "暴擊時施放",
+    "Comet": "彗星",
+    "Eviscerate": "剔骨",
+    "Infernal Step": "煉獄步伐",
+    "Ancestral Cry": "先祖戰吼",
+    "Forge of the Molten One": "熔主鍛爐",
+    "Conduit of the Stormy Seas": "怒海導引",
+    "Tempest of the Snowy Peaks": "雪峰狂嵐",
+    "Sand of the Dunes": "沙丘之沙",
+    "Flamewalker": "烈焰行者",
+    "Lightning Bolt": "閃電箭",
     "Echoing Strikes": "迴響打擊",
     "Shock and Awe": "雷霆震懾",
     "Slicing Winds": "風切居合",
@@ -3680,6 +3860,16 @@ _MAA_SKILL_WS_BINDING = {
     "Defiance Banner": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Wind Dancer": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Blink": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Blasphemy": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Cast on Critical": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Comet": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Eviscerate": ("I", "<green>{【套裝 I】}", frozenset({1})),
+    "Infernal Step": ("I", "<green>{【套裝 I】}", frozenset({1})),
+    "Ancestral Cry": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Forge of the Molten One": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Conduit of the Stormy Seas": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Tempest of the Snowy Peaks": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Sand of the Dunes": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Echoing Strikes": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Shock and Awe": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Slicing Winds": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
@@ -6113,6 +6303,7 @@ def main() -> None:
     # Hard PoB2 TotalEHP export gate BEFORE live poe.ninja publish or writing outputs!
     want_upload = "--no-upload" not in sys.argv
     is_prod_res = pathlib.Path(V4_RES_PATH).resolve() == pathlib.Path(_P.MAA_RESULTS_JSON).resolve()
+    is_prod_out = pathlib.Path(OUT_ROOT).resolve() == pathlib.Path(_P.MAA_BUILD_ROOT).resolve()
     verified_ehp = verify_exported_pob_ehp(
         pob_xml,
         saved_all=v4_all,
@@ -6137,7 +6328,8 @@ def main() -> None:
     pob_xml = header + "</Build>" + rest
     # Persist exact synced campaign travel/metrics/evaluated_* tables, synced endgame travel maps,
     # and authoritative 10-stage progression_audit back into maa_sword_results.json so saved JSON == saved XML!
-    if is_prod_res and pathlib.Path(V4_RES_PATH).exists():
+    # Skip writing back to the committed production JSON when OUT_ROOT is redirected (e.g. offline rebuild tests).
+    if is_prod_res and is_prod_out and pathlib.Path(V4_RES_PATH).exists():
         _res_path = pathlib.Path(V4_RES_PATH)
         _disk_d = json.loads(_res_path.read_text(encoding="utf-8"))
         if isinstance(_disk_d.get("campaign_stages"), dict) and isinstance(

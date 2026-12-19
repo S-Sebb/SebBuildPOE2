@@ -331,3 +331,293 @@ def test_knight_and_gb_candidates_have_gear_parity() -> None:
     assert any(c.use_shock_and_awe for c in cands)
     assert any(c.use_slicing_winds for c in cands)
     assert any(c.use_echoing_strikes for c in cands)
+
+
+def test_campaign_acts_1_to_6_area_geometry_and_mapping_only_propagation(saved_maa_results: dict) -> None:
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+
+    assert CO._campaign_base_geom_reach("Cyclone") == pytest.approx(1.00)
+    assert CO._campaign_base_geom_reach("Charged Slash", ready_stance=True) == pytest.approx(0.78)
+    assert CO._campaign_base_geom_reach("Blade Plunge") == pytest.approx(0.75)
+    assert CO._campaign_base_geom_reach("Earthrend") == pytest.approx(0.75)
+    assert CO._campaign_base_geom_reach("Charged Slash", ready_stance=False) == pytest.approx(0.60)
+    assert CO._campaign_base_geom_reach("Sword Slash") == pytest.approx(0.60)
+    assert CO._campaign_base_geom_reach("Perforate") == pytest.approx(0.50)
+
+    act2 = saved_maa_results["campaign_stages"]["acts"]["act_2"]
+    sk_base = copy.deepcopy(act2["skill_setup"])
+    sk_mag = copy.deepcopy(sk_base)
+    sk_nomag = copy.deepcopy(sk_base)
+    sk_mag["main_clear"] = ["Cyclone", ["Magnified Area I", "Efficiency I", "Momentum"]]
+    sk_nomag["main_clear"] = ["Cyclone", ["Brutality II", "Efficiency I", "Momentum"]]
+    ev_mag = CO.evaluate_campaign_act(
+        2,
+        act2["alloc_nodes"],
+        act2["weapon_base"],
+        act2["gear_profile"],
+        sk_mag,
+        act2["asc_nodes"],
+        travel_map_override=act2["travel_allocs"],
+        jewel_loadout=B.build_campaign_jewels(2, act2["alloc_nodes"]),
+        karui_lesson=saved_maa_results["late"]["karui_lesson"],
+    )
+    ev_nomag = CO.evaluate_campaign_act(
+        2,
+        act2["alloc_nodes"],
+        act2["weapon_base"],
+        act2["gear_profile"],
+        sk_nomag,
+        act2["asc_nodes"],
+        travel_map_override=act2["travel_allocs"],
+        jewel_loadout=B.build_campaign_jewels(2, act2["alloc_nodes"]),
+        karui_lesson=saved_maa_results["late"]["karui_lesson"],
+    )
+    assert ev_mag["legal"] and ev_nomag["legal"]
+    # Pure clear_dps_raw is decoupled from AoE reach, while Magnified Area meaningfully lifts eff_clear_reach!
+    assert ev_mag["eff_clear_reach"] > ev_nomag["eff_clear_reach"]
+    assert ev_mag["clear_dps_raw"] > 0.0
+    assert ev_mag["clear_dps"] == pytest.approx(
+        round(ev_mag["clear_dps_raw"] * (ev_mag["sustained_rad_mult"] ** 0.5), 1), abs=0.2
+    )
+
+    # Verify _mapping_only preserves eff_clear_reach when clear_nodes != alloc_nodes!
+    ev_map_only = CO.evaluate_campaign_act(
+        2,
+        act2["alloc_nodes"],
+        act2["weapon_base"],
+        act2["gear_profile"],
+        sk_mag,
+        act2["asc_nodes"],
+        travel_map_override=act2["travel_allocs"],
+        jewel_loadout=B.build_campaign_jewels(2, act2["alloc_nodes"]),
+        karui_lesson=saved_maa_results["late"]["karui_lesson"],
+        _mapping_only=True,
+    )
+    assert ev_map_only["eff_clear_reach"] == pytest.approx(ev_mag["eff_clear_reach"], rel=1e-3)
+
+
+def test_eviscerate_and_infernal_step_clearing_and_sustain_gates(saved_maa_results: dict) -> None:
+    p_late = _base_late(saved_maa_results)
+    # 1. Eviscerate with reliable pack-to-pack Frenzy sustain (Rending Dash + Sniper's Mark + Bait and Switch)
+    r_ev, _, _, _, _ = _replay("late", p_late, clear_skill_mode="eviscerate", travel_allocs=None)
+    ev_d = r_ev["clear_skill_detail"]
+    assert ev_d["mode"] == "eviscerate"
+    assert ev_d["frenzy_sustain_ok"] is True
+    assert ev_d["active"] is True
+    assert 6.0 <= ev_d["effective_radius_m"] <= 12.0
+    assert r_ev["clearing"]["clear_sustain_ok"] is True
+    m_ev = opt.extract_maa_fun_comfort_metrics(r_ev, "late")
+    assert m_ev.has_teleport_attack is True
+    assert "eviscerate" in (m_ev.verified_flashy_visual_sources or ())
+
+    # 2. Infernal Step WS1 Oro's Sacrifice: exact 3 Sacrificial Flames, 11 strikes, 1200 raw / 300 post-res self-Fire!
+    # Without Vaal Fire Leech (only Kaom/Karui), WS1 Phys Leech is strictly 0.0 -> verify self-Fire & zero Phys Leech!
+    r_is_no_fl, _, _, _, _ = _replay(
+        "late",
+        p_late,
+        clear_skill_mode="infernal_step",
+        ws1_sword_base="Oro's Sacrifice",
+        gear_spec={**p_late["gear_spec"], "ws1_sword_base": "Oro's Sacrifice"},
+        travel_allocs=None,
+    )
+    is_d0 = r_is_no_fl["clear_skill_detail"]
+    assert is_d0["mode"] == "infernal_step"
+    assert is_d0["sacrificial_flames"] == 3
+    assert is_d0["strikes_per_cast"] == 11
+    assert is_d0["self_fire_raw_per_cast"] == pytest.approx(1200.0)
+    assert is_d0["self_fire_post_res_per_cast"] == pytest.approx(300.0)
+    assert is_d0["ws1_phys_leech_s"] == 0.0
+    assert is_d0["ws1_fire_leech_s"] == 0.0
+
+    # With Vaal Artefacts Fire Leech (`malice_pinpoint_vaal_bs`), Fire Life Leech turns on!
+    vaal_ap = opt.get_duelist_asc_presets()["malice_pinpoint_vaal_bs"]
+    r_is_vaal, _, _, _, _ = _replay(
+        "late",
+        p_late,
+        clear_skill_mode="infernal_step",
+        ws1_sword_base="Oro's Sacrifice",
+        asc_preset="malice_pinpoint_vaal_bs",
+        asc_nodes=list(vaal_ap["nodes"]),
+        gear_spec={**p_late["gear_spec"], "ws1_sword_base": "Oro's Sacrifice"},
+        travel_allocs=None,
+    )
+    assert r_is_vaal["clear_skill_detail"]["ws1_fire_leech_s"] > 0.0
+    assert r_is_vaal["clear_skill_detail"]["sustain_ok"] is True
+
+
+def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(saved_maa_results: dict) -> None:
+    from sebbuild_poe2.core import fun_comfort as fc
+    from sebbuild_poe2.maa_sword import items_base as ib
+
+    p_chase = copy.deepcopy(saved_maa_results["chase"])
+    p_late = _base_late(saved_maa_results)
+
+    # 1. Cradle of Blood realistic Bloodwell charge-gain math (stat-only -> ZERO B/C/E credit!)
+    r_cb, _, _, _, _ = _replay(
+        "chase",
+        p_chase,
+        use_cradle_of_blood=True,
+        gear_spec={**p_chase["gear_spec"], "use_cradle_of_blood": True},
+    )
+    assert r_cb["cradle_of_blood"]["active"] is True
+    assert 0.0 < r_cb["cradle_of_blood"]["charges_gained_10s"] <= 200.0
+    assert r_cb["cradle_of_blood"]["bloodwell_extra_phys_pct"] >= 5.0
+    assert r_cb["bossing"]["std_eff_dps_32m"] > saved_maa_results["chase"]["bossing"]["std_eff_dps_32m"]
+    m_cb = opt.extract_maa_fun_comfort_metrics(r_cb, "chase")
+    assert "cradle_of_blood" not in fc.resolve_visual_sources(m_cb)
+    assert "cradle_of_blood" not in fc.resolve_other_fun_sources(m_cb)
+
+    # 2. Chase Headhunter: 0% fake Boss DPS credit vs base, grants Criterion E `headhunter`!
+    r_hh, _, _, _, _ = _replay(
+        "chase",
+        p_chase,
+        gear_spec={**p_chase["gear_spec"], "belt_mode": "headhunter", "ring2_mode": "rare"},
+        travel_allocs=None,
+    )
+    assert "headhunter" in r_hh["flashiness"]["verified_other_fun_sources"]
+    assert "headhunter" not in r_hh["flashiness"]["verified_visual_sources"]
+
+    # 3. Temporalis + Blink + Uhtred's Constellation + Quipolatl's Soul Core of Flow
+    r_tmp, _, it_tmp, _, _ = _replay(
+        "chase",
+        p_chase,
+        spirit_preset="blink_berserk",
+        heralds=[],
+        gear_spec={**p_chase["gear_spec"], "body_mode": "temporalis", "helm_rune": "Quipolatl's Soul Core of Flow"},
+        searched_supports={
+            **p_chase.get("searched_supports", {}),
+            "Blink": ["Uhtred's Constellation", "Cooldown Recovery II"],
+        },
+        travel_allocs=None,
+    )
+    assert r_tmp["optional_skills"]["Blink"]["stored_uses"] == 3
+    assert r_tmp["optional_skills"]["Blink"]["cooldown_s"] < 1.8
+    assert "temporalis_fast_cd" in r_tmp["flashiness"]["verified_other_fun_sources"]
+    assert "uhtred_3charge_blink" in r_tmp["flashiness"]["verified_other_fun_sources"]
+    led_tmp = opt.build_maa_whole_build_cost_ledger(
+        "chase", r_tmp, it_tmp, (), anoint_name=p_chase.get("anoint_name", "")
+    )
+    assert any("Temporalis" in c for c in led_tmp.get("exact_roll_caveats", ()))
+
+    # 4. Portent / Lament / Absent Amulet strict -1S / -1P / -1P-1S affix caps!
+    with pytest.raises(ValueError, match="illegal affix counts"):
+        ib.build_rare(
+            "Amulet1",
+            "Bad Portent",
+            "Portent Amulet",
+            "Amulets",
+            [("Virile", (136.0,)), ("of Battle", ()), ("of Ferocity", (34.0,)), ("of Ruin", (33.0,))],
+            quality=0,
+            tier="chase",
+        )
+    # Legal Portent Amulet (3P/2S) & Solar +All Attributes (`rare_melee_spirit_attr`) build cleanly!
+    it_port = iv4.build_maa_architecture_items("chase", iv4.MaaGearSpec(amulet_mode="portent_blink"))
+    assert any(it.base_name == "Portent Amulet" for it in it_port)
+    it_attr = iv4.build_maa_architecture_items("chase", iv4.MaaGearSpec(amulet_mode="rare_melee_spirit_attr"))
+    amu_attr = next(it for it in it_attr if it.slot == "Amulet1")
+    assert amu_attr.computed_global.get("str", 0.0) >= 20.0 and amu_attr.computed_global.get("int", 0.0) >= 20.0
+
+    # 5. Choir of the Storm, Trampletoe, Venopuncture, Atziri's Acuity (Vaal Pact + Royal Queen)
+    r_choir, _, _, _, _ = _replay(
+        "late",
+        p_late,
+        gear_spec={
+            **p_late["gear_spec"],
+            "amulet_mode": "choir_of_the_storm",
+            "boots_mode": "trampletoe",
+            "ring2_mode": "venopuncture",
+            "gloves_mode": "atziris_acuity",
+        },
+        travel_allocs=None,
+    )
+    vis_c = set(r_choir["flashiness"]["verified_visual_sources"])
+    assert {"choir_lightning_bolt", "trampletoe", "herald_of_the_royal_queen"} <= vis_c
+    # Clean zh-TW export check (ZERO English leakage outside I/II/III, ZERO 擴散!)
+    it_choir = iv4.build_maa_architecture_items(
+        "late",
+        iv4.MaaGearSpec(
+            amulet_mode="choir_of_the_storm",
+            boots_mode="trampletoe",
+            ring2_mode="venopuncture",
+            gloves_mode="atziris_acuity",
+        ),
+        anoint_name=p_late.get("anoint_name", ""),
+    )
+    doc_zh, _ = B.export_endgame_stage_with_jewels(9, r_choir, it_choir)
+    assert "擴散" not in json.dumps(doc_zh, ensure_ascii=False)
+    plain_zh = re.sub(r"<[^>]+>", "", doc_zh["description"])
+    assert not [w for w in re.findall(r"[A-Za-z]+", plain_zh) if w not in ("I", "II", "III")]
+
+    # 6. MAA Lessons in War Warbands (`Heat Mirage` / `Brinerot Arc`) & Restraint (`60964`) stagger mitigation!
+    rb_ap = opt.get_duelist_asc_presets()["maa_redblade_warband_malice"]
+    r_rb, _, _, _, _ = _replay(
+        "late",
+        p_late,
+        asc_preset="maa_redblade_warband_malice",
+        asc_nodes=list(rb_ap["nodes"]),
+        warband_choice="redblade",
+        travel_allocs=None,
+    )
+    assert r_rb["warband_summary"]["active"] is True
+    assert "warband_heat_mirage" in r_rb["flashiness"]["verified_visual_sources"]
+
+    br_ap = opt.get_duelist_asc_presets()["maa_brinerot_warband_malice"]
+    r_br, _, _, _, _ = _replay(
+        "late",
+        p_late,
+        asc_preset="maa_brinerot_warband_malice",
+        asc_nodes=list(br_ap["nodes"]),
+        warband_choice="brinerot",
+        travel_allocs=None,
+    )
+    assert "warband_brinerot_arc" in r_br["flashiness"]["verified_visual_sources"]
+
+    r_res, _, _, _, _ = _replay("late", p_late, defensive_style="restraint", travel_allocs=None)
+    assert r_res["combat_defenses"]["restraint_stagger_pct"] > 0.0
+    assert r_res["combat_defenses"]["combat_ehp_est"] > r_res["defenses"]["pob_total_ehp_est"]
+
+
+def test_smoke_legal_late_and_chase_pass_75pct_floor_and_5_of_7_criteria(saved_maa_results: dict) -> None:
+    from sebbuild_poe2.core import fun_comfort as fc
+
+    for tier in ("late", "chase"):
+        base = copy.deepcopy(saved_maa_results[tier])
+        r0, *_ = opt._replay_tier(tier, base, stress=False)
+        ref, ref_meta = opt.build_maa_damage_optimum_ref(tier, [opt._compact_pass1_dps_row(r0, "base")])
+        cand = copy.deepcopy(base)
+        cand.pop("travel_allocs", None)
+        if tier == "late":
+            cand.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
+                {
+                    "use_bloodied_blade": True,
+                    "use_sand_scour": True,
+                    "use_smark": True,
+                    "use_shock_and_awe": True,
+                    "map_stance_mode": "blood",
+                    "map_charge_route": "smark_rd",
+                }
+            )
+            cand["map_stance_mode"] = "blood"
+            cand["map_charge_route"] = "smark_rd"
+        else:
+            cand["clear_skill_mode"] = "eviscerate"
+            cand["use_cradle_of_blood"] = True
+            cand.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
+                {"use_smark": True, "use_shock_and_awe": True}
+            )
+            cand["gear_spec"] = {
+                **cand["gear_spec"],
+                "use_cradle_of_blood": True,
+                "boots_rune": "Legacy of Trampletoe",
+            }
+        _, rout, led, err = opt._worker_maa_fun_comfort_eval((0, tier, cand))
+        assert rout is not None and led is not None, f"{tier} failed: {err}"
+        assert opt._is_maa_fc_hard_ok(tier, rout, led, use_search_margin=False) is True
+        m = opt.extract_maa_fun_comfort_metrics(rout, tier)
+        bd = fc.compute_fun_comfort_score(m, ref)
+        assert bd["passes_floor"] >= 0.5
+        assert bd["passes_fun_gate"] >= 0.5
+        assert int(bd["criteria_met_count"]) >= 5
+        assert rout["bossing"]["std_eff_dps_32m"] >= 0.75 * float(ref_meta["opt_boss_std"])
+        assert rout["bossing"]["exp_eff_dps_32m"] >= 0.75 * float(ref_meta["opt_boss_exp"])
+        assert rout["clearing"]["clear_dps"] >= 0.75 * float(ref_meta["opt_clear"])

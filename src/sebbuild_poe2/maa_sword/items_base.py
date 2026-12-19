@@ -481,8 +481,90 @@ BASES: dict[str, BaseItemDef] = {
         implicit_lines=("Has 1 Charm Slot", "+160 to Armour"),
         implicit_effects={"global_flat_ar": 160.0},
     ),
+    # Verified Priority-1 GGPK PoE2 1.0 bases for flashy/speed uniques & special Chase bases
+    "Tethering Bands": BaseItemDef(
+        "Tethering Bands",
+        "Gloves",
+        65,
+        req_str=55,
+        req_int=55,
+        base_armour=98.0,
+        base_es=27.0,
+    ),
+    "Ancestral Mail": BaseItemDef(
+        "Ancestral Mail",
+        "Body Armours",
+        50,
+        req_str=44,
+        req_dex=44,
+        base_armour=214.0,
+        base_evasion=194.0,
+        base_ms_pen=-4.0,
+    ),
+    "Warlord Cuirass": BaseItemDef(
+        "Warlord Cuirass",
+        "Body Armours",
+        80,
+        req_str=121,
+        base_armour=496.0,
+        base_ms_pen=-5.0,
+        implicit_lines=("+25% of Armour also applies to Elemental Damage",),
+        implicit_effects={"armour_to_ele": 25.0},
+    ),
+    "Portent Amulet": BaseItemDef(
+        "Portent Amulet",
+        "Amulets",
+        42,
+        implicit_lines=("-1 Suffix Modifier allowed", "Grants Skill: Level 11 Blink"),
+        implicit_effects={"max_suffix_delta": -1.0, "free_spirit_blink": 1.0},
+    ),
+    "Lament Amulet": BaseItemDef(
+        "Lament Amulet",
+        "Amulets",
+        42,
+        implicit_lines=("-1 Prefix Modifier allowed", "Grants Skill: Level 11 Herald of Blood"),
+        implicit_effects={"max_prefix_delta": -1.0, "free_spirit_hob": 1.0},
+    ),
+    "Absent Amulet": BaseItemDef(
+        "Absent Amulet",
+        "Amulets",
+        50,
+        implicit_lines=(
+            "-1 Prefix Modifier allowed",
+            "-1 Suffix Modifier allowed",
+            "Grants Skill: Level 12 Cast on Critical",
+        ),
+        implicit_effects={"max_prefix_delta": -1.0, "max_suffix_delta": -1.0, "free_spirit_coc": 1.0},
+    ),
 }
-AUGMENTS = im.AUGMENTS
+AUGMENTS: dict[str, AugmentDef] = {
+    **im.AUGMENTS,
+    # Priority-1 GGPK ModRunes.lua (base lines ONLY — bonded lines inactive without Shaman/Fox Idol)
+    "Quipolatl's Soul Core of Flow": AugmentDef(
+        "Quipolatl's Soul Core of Flow",
+        "helmet",
+        "8% increased Skill Effect Duration; 8% increased Cooldown Recovery Rate",
+        {"inc_cdr": 8.0, "inc_skill_dur": 8.0},
+    ),
+    "Ancient Rune of Blades": AugmentDef(
+        "Ancient Rune of Blades",
+        "sword",
+        "20% reduced Movement Speed Penalty while Readied",
+        {"readied_ms_pen_red": 20.0},
+    ),
+    "Legacy of Trampletoe": AugmentDef(
+        "Legacy of Trampletoe",
+        "boots",
+        "Deal 10% of Overkill damage to enemies within 2 metres of the enemy killed",
+        {"trampletoe_overkill_pct": 10.0, "has_legacy_trampletoe": 1.0},
+    ),
+    "Legacy of Foxshade": AugmentDef(
+        "Legacy of Foxshade",
+        "body",
+        "10% increased Movement Speed when on Full Life; 100% increased Evasion Rating when on Full Life",
+        {"full_life_inc_ms": 10.0, "full_life_inc_ev": 100.0},
+    ),
+}
 load_mod_table = im.load_mod_table
 make_affix = im.make_affix
 
@@ -504,11 +586,31 @@ def build_unique(
 ) -> LiteralItem:
     if (
         base_name in im.BASES
+        and all(ak in im.AUGMENTS for ak in augments)
         and implicit_override is None
         and implicit_effects_override is None
         and req_lv_override is None
         and not any(
-            ("more maximum Physical Attack Damage" in ln or "less minimum Physical Attack Damage" in ln)
+            (
+                "more maximum Physical Attack Damage" in ln
+                or "less minimum Physical Attack Damage" in ln
+                or "Overkill damage" in ln
+                or "Attribute Requirements" in ln
+                or "Herald of the Royal Queen" in ln
+                or "Vaal Pact" in ln
+                or "Lightning Bolt" in ln
+                or "Ignore Enemy Monster Lightning Resistance" in ln
+                or "Bleeding Enemies you Kill" in ln
+                or "Spirit Of The Boar" in ln
+                or "Valako's Charge" in ln
+                or "Physical damage from Hits taken as Lightning" in ln
+                or "Glory per second during Life Flasks" in ln
+                or "Rare monster, you gain its Modifiers" in ln
+                or "seconds to Cooldown" in ln
+                or "Ignited Ground" in ln
+                or "Flamewalker" in ln
+                or "Reveal Weaknesses" in ln
+            )
             for ln in unique_lines
         )
     ):
@@ -553,6 +655,10 @@ LIMITED_1_AUGMENTS: set[str] = {
     "Rune of Renown",
     "Idol of Sirrius",
     "Fenumus' Rune of Agony",
+    "Quipolatl's Soul Core of Flow",
+    "Ancient Rune of Blades",
+    "Legacy of Trampletoe",
+    "Legacy of Foxshade",
 }
 
 
@@ -687,6 +793,120 @@ def _parse_single_line_into_effects(
     if s == "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Shocked Ground":
         glob["wind_shocked_ground"] = 1.0
         return
+    if s == "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Ignited Ground":
+        glob["wind_ignited_ground"] = 1.0
+        return
+    if s == "Grants Skill: Level 9 Herald of the Royal Queen":
+        glob["has_herald_royal_queen"] = 1.0
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Physical damage dealt by your Hits causes Blood Loss", s):
+        glob["hits_blood_loss_pct"] = glob.get("hits_blood_loss_pct", 0.0) + float(m.group(1))
+        return
+    if s == "Vaal Pact":
+        glob["has_vaal_pact"] = 1.0
+        return
+    if m := re.fullmatch(r"Deal (\d+(?:\.\d+)?)% of Overkill damage to enemies within 2 metres of the enemy killed", s):
+        glob["trampletoe_overkill_pct"] = max(glob.get("trampletoe_overkill_pct", 0.0), float(m.group(1)))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Attribute Requirements", s):
+        loc["inc_attr_req"] = loc.get("inc_attr_req", 0.0) + float(m.group(1))
+        return
+    if s == "Bleeding Enemies you Kill with Hits Shatter":
+        glob["venopuncture_shatter"] = 1.0
+        return
+    if s == "Critical Hits Ignore Enemy Monster Lightning Resistance":
+        glob["crit_ignore_light_res"] = 1.0
+        return
+    if s in ("Grants Skill: Level 13 Lightning Bolt", "Trigger Lightning Bolt Skill on Critical Hit"):
+        glob["has_choir_lightning_bolt"] = 1.0
+        return
+    if s == "Grants Skill: Level 15 Untether":
+        glob["has_untether"] = 1.0
+        return
+    if s == "Reveal Weaknesses against Rare and Unique enemies":
+        glob["has_masters_reach"] = 1.0
+        return
+    if s == "Eat a Soul when you Hit an enemy with an Open Weakness":
+        glob["has_masters_reach_souleater"] = 1.0
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of damage taken from enemies with an Open Weakness Recouped as Life", s):
+        glob["open_weakness_life_recoup"] = glob.get("open_weakness_life_recoup", 0.0) + float(m.group(1))
+        return
+    if s == "Possessed by Spirit Of The Boar":
+        glob["spirit_of_the_boar"] = 1.0
+        glob["extra_phys_all"] = glob.get("extra_phys_all", 0.0) + 20.0
+        glob["bleed_mag_inc"] = glob.get("bleed_mag_inc", 0.0) + 50.0
+        glob["boar_dr_pct"] = 8.0
+        return
+    if s in (
+        "Cannot be Heavy Stunned while Sprinting",
+        "Flammability cannot be inflicted on you",
+        "50% increased Flask Charges used",
+        "100% increased Flask Charges gained",
+    ):
+        return
+    if re.fullmatch(r"\d+ to \d+ Physical Thorns damage", s):
+        return
+    if "Contributes to Magnitude of Chill on you" in s:
+        return
+    if s == "Grants Skill: Level 12 Valako's Charge":
+        glob["has_valakos_charge"] = 1.0
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Physical damage from Hits taken as Lightning damage", s, re.IGNORECASE):
+        glob["phys_taken_as_light"] = glob.get("phys_taken_as_light", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(-?\d+(?:\.\d+)?)% to Lightning Resistance", s):
+        glob["light_res"] = glob.get("light_res", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+)% to Fire and Lightning Resistances", s):
+        v = float(m.group(1))
+        glob["fire_res"] = glob.get("fire_res", 0.0) + v
+        glob["light_res"] = glob.get("light_res", 0.0) + v
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% of Armour also applies to Fire Damage", s):
+        glob["armour_to_fire"] = glob.get("armour_to_fire", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% of Armour also applies to Elemental Damage", s):
+        glob["armour_to_ele"] = glob.get("armour_to_ele", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Gain (\d+(?:\.\d+)?) Glory per second during Life Flasks", s):
+        glob["meginord_glory_per_s"] = glob.get("meginord_glory_per_s", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Gain (\d+(?:\.\d+)?) Rage when a Life Flask Ends if you have at least 200 Strength", s):
+        glob["meginord_rage_on_flask"] = glob.get("meginord_rage_on_flask", 0.0) + float(m.group(1))
+        return
+    if s == "When you kill a Rare monster, you gain its Modifiers for 60 seconds":
+        glob["has_headhunter"] = 1.0
+        return
+    if m := re.fullmatch(r"Skills have (-?\d+(?:\.\d+)?) seconds to Cooldown", s):
+        glob["flat_cd_delta_s"] = glob.get("flat_cd_delta_s", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Damage taken Recouped as Life", s):
+        glob["life_recoup_pct"] = glob.get("life_recoup_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Damage taken Recouped as Mana", s):
+        glob["mana_recoup_pct"] = glob.get("mana_recoup_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Critical Damage Bonus while Shocked", s):
+        glob["cdb_while_shocked"] = glob.get("cdb_while_shocked", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Magnitude of Bleeding you inflict", s):
+        glob["bleed_mag_inc"] = glob.get("bleed_mag_inc", 0.0) + float(m.group(1))
+        return
+    if (m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Armour and Energy Shield", s)) and is_armour:
+        v = float(m.group(1))
+        loc["ar_pct"] = loc.get("ar_pct", 0.0) + v
+        loc["es_pct"] = loc.get("es_pct", 0.0) + v
+        return
+    if (m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Armour and Evasion", s)) and is_armour:
+        v = float(m.group(1))
+        loc["ar_pct"] = loc.get("ar_pct", 0.0) + v
+        loc["ev_pct"] = loc.get("ev_pct", 0.0) + v
+        return
+    if s in ("-1 Prefix Modifier allowed", "-1 Suffix Modifier allowed"):
+        return
+    if s.startswith("Grants Skill: Level "):
+        return
     im.parse_mod_line(s, is_weapon, is_armour, loc, glob)
 
 
@@ -699,6 +919,7 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
         _parse_single_line_into_effects is _DEFAULT_LINE_PARSER
         and item.base_name in im.BASES
         and im.BASES[item.base_name] == BASES.get(item.base_name)
+        and all(ak in im.AUGMENTS for ak in item.augments)
     ):
         # Fast path: handle MAA-only unique lines not in core.item_model.parse_mod_line cleanly.
         try:
@@ -709,17 +930,23 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
             ):
                 res.computed_local["no_phys_dmg"] = 1.0
             return res
-        except ValueError:
+        except (ValueError, KeyError):
             pass
     base = BASES[item.base_name]
     is_weapon = base.item_class in im.WEAPON_CLASSES
     is_armour = base.item_class in im.ARMOUR_CLASSES
+    imp_eff_pre = (
+        item.implicit_effects_override if item.implicit_effects_override is not None else base.implicit_effects
+    )
     if item.rarity == "Rare":
         p_cnt = sum(1 for a in item.affixes if a.gen == "P")
         s_cnt = sum(1 for a in item.affixes if a.gen == "S")
-        max_ps = 2 if base.item_class == "Jewels" else 3
-        if p_cnt > max_ps or s_cnt > max_ps:
-            raise ValueError(f"{item.name} ({item.base_name}): illegal affix counts {p_cnt}P/{s_cnt}S")
+        max_p = (2 if base.item_class == "Jewels" else 3) + int(imp_eff_pre.get("max_prefix_delta", 0.0))
+        max_s = (2 if base.item_class == "Jewels" else 3) + int(imp_eff_pre.get("max_suffix_delta", 0.0))
+        if p_cnt > max_p or s_cnt > max_s:
+            raise ValueError(
+                f"{item.name} ({item.base_name}): illegal affix counts {p_cnt}P/{s_cnt}S (cap {max_p}P/{max_s}S)"
+            )
         if base.item_class == "Jewels" and len(item.affixes) > 3:
             raise ValueError(f"Publishability rule: rare jewel {item.name} must have <= 3 mods")
         seen: set[str] = set()
@@ -831,6 +1058,11 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
                 "ms_pen": base.base_ms_pen,
             }
         )
+    if loc.get("inc_attr_req", 0.0) > 0.0:
+        req_m = 1.0 + loc["inc_attr_req"] / 100.0
+        item.req_str = math.ceil(item.req_str * req_m)
+        item.req_dex = math.ceil(item.req_dex * req_m)
+        item.req_int = math.ceil(item.req_int * req_m)
     item.computed_local = comp_loc
     item.computed_global = glob
     return item
@@ -854,6 +1086,7 @@ def build_rare(
         _parse_single_line_into_effects is _DEFAULT_LINE_PARSER
         and base_name in im.BASES
         and im.BASES[base_name] == BASES.get(base_name)
+        and all(ak in im.AUGMENTS for ak in augments)
     ):
         return im.build_rare(
             slot,
