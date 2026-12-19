@@ -308,6 +308,32 @@ def test_maa_pack_schema_zh_clean_and_legality():
         jsonschema.validate(doc, SCHEMA)
         assert doc["description"].count("{") == doc["description"].count("}")
         assert "擴散" not in raw, f"False Ruin splash claim in {fn}"
+        assert "沙盤與血池" not in raw, f"Inaccurate Slumborn Blood Pool claim in {fn}"
+
+        desc_lines = [ln for ln in doc["description"].splitlines() if ln.strip()]
+        assert len(desc_lines) >= 2, f"Missing 2-line weapon set block in {fn}"
+        assert desc_lines[-2].startswith("<rgb(110, 195, 255)>{套裝 I：}"), (
+            f"Missing minimal Set I line at end of {fn}: {desc_lines[-2:]}"
+        )
+        assert desc_lines[-1].startswith("<rgb(110, 195, 255)>{套裝 II：}"), (
+            f"Missing minimal Set II line at end of {fn}: {desc_lines[-2:]}"
+        )
+        assert "{兩套皆開：}" not in doc["description"], f"Legacy 3rd weapon-set line leaked in {fn}"
+
+        is_general_stage = fn not in ("Master_at_Arms_Sword_Late_Endgame.build", "Master_at_Arms_Sword_Chase.build")
+        if is_general_stage:
+            for slot in doc["inventory_slots"]:
+                if slot["inventory_id"] in ("Flask1", "Charm1"):
+                    continue
+                atxt = slot["additional_text"]
+                for bad_base in ("護盾頭盔", "瓦爾長手套", "巨型長手套", "鋸齒巨劍", "塔薩里奧脛甲", "波紋長劍"):
+                    assert bad_base not in atxt, f"Hyper-specific rare base {bad_base!r} in general stage {fn}: {atxt}"
+                assert not re.search(r"物理傷害提高\s*\d+%", atxt), (
+                    f"Hyper-specific rolled number in general stage {fn}: {atxt}"
+                )
+        else:
+            wep2 = next(s["additional_text"] for s in doc["inventory_slots"] if s["inventory_id"] == "Weapon2")
+            assert "符文：" in wep2 and "物理傷害提高" in wep2, f"Missing specific endgame weapon details in {fn}"
 
         plain = re.sub(r"<[^>]+>", "", doc["description"])
         leaked = [w for w in re.findall(r"[A-Za-z]+", plain) if w not in ("I", "II", "III")]

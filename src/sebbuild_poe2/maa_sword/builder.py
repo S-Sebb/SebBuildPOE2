@@ -3313,6 +3313,112 @@ def translate_mod_zh(line: str) -> str:
     raise AssertionError(f"Untranslated MAA item mod line: {s!r}")
 
 
+_GENERAL_UNIQUE_ROLE_ZH: dict[str, str] = {
+    "Blood Price": "核心啟用傳奇：提供祭血術免耗魔，並依技能生命消耗附加物理傷害與敵人生命保留；數值不強求滿頂，插槽可補混沌抗性或生命符文。",
+    "Cloak of Flame": "核心防禦傳奇：將承受的物理傷害轉為火焰傷害並補火抗，大幅提升物理生存；數值不強求滿頂，插槽補肉體符文撐生命。",
+    "Hinekora's Sight": "核心啟用傳奇：提供絕對暴擊、不會被致盲與高額命中與閃避，一次解決雙手劍命中需求；數值不強求滿頂。",
+    "Berek's Grip": "啟用傳奇：提供冰冷／閃電抗性與敏捷智慧，並讓風屬性技能視為受感電地面強化；數值不強求滿頂。",
+    "Soul Tether": "啟用傳奇：過量生命偷取轉為能量護盾強化續航；數值不強求滿頂。",
+    "Lightning Coil": "核心防禦傳奇：將承受的物理傷害轉為閃電傷害大幅減傷；數值不強求滿頂，注意補齊閃電抗性。",
+    "Belly of the Beast": "防禦傳奇：提供高額百分比最大生命；數值不強求滿頂。",
+    "Oro's Sacrifice": "啟用武器傳奇：提供高火焰點傷與煉獄步伐清怪；數值不強求滿頂。",
+    "Agnar": "啟用武器傳奇：高物理雙手劍，數值不強求滿頂。",
+    "Sable Edge": "啟用武器傳奇：高暴擊與攻速雙手劍，數值不強求滿頂。",
+    "Redblade Banner": "啟用盾牌傳奇：戰吼力量加倍，大幅提高煉獄戰吼賦能次數；數值不強求滿頂。",
+    "Atziri's Step": "防禦傳奇：高閃避與跑速鞋；數值不強求滿頂。",
+    "Birth of Fury": "啟用傳奇：提供烈焰行者點燃地面輔助清怪；數值不強求滿頂。",
+    "Constricting Command": "啟用傳奇：降低被包圍門檻以穩定觸發包圍增傷；數值不強求滿頂。",
+    "Meginord's Girdle": "過渡傳奇：補大量力量與抗性；數值不強求滿頂。",
+    "Ryslatha's Coil": "輸出傳奇：大幅提高攻擊物理傷害上限；數值不強求滿頂。",
+    "Trampletoe": "清怪傳奇：超量擊殺傷害擴散輔助清怪；數值不強求滿頂。",
+    "Headhunter": "刷圖傳奇：偷取稀有怪物詞綴大幅加速清圖；數值不強求滿頂。",
+    "Mageblood": "頂配腰帶傳奇：常駐強化魔遺效果；數值不強求滿頂。",
+}
+
+
+def _general_stage_gear_text(
+    stage_num: int,
+    skey: str,
+    it: dict,
+    tier_tag: str,
+    anoint: str,
+    *,
+    has_blood_magic: bool,
+) -> str:
+    """Concise, practical zh-TW general equipment pointers for Acts 1–6 and Early/Mid Endgame (Stages 1–8)."""
+    if it["rarity"] == "Unique":
+        name_zh = ZH_UNIQUE_MAP[it["name"]]
+        role_zh = _GENERAL_UNIQUE_ROLE_ZH.get(it["name"], "核心啟用傳奇，數值不強求滿頂。")
+        return f"<orange>{{{tier_tag}：}}{name_zh}｜{role_zh}{anoint}"
+
+    if skey == "Weapon1":
+        return f"<green>{{{tier_tag}（通用建議）：}}套裝 I 清怪雙手劍（不限基底）｜優先高物理秒傷、攻擊速度與暴擊率，插槽插鍛鐵符文。"
+    if skey == "Weapon2":
+        if stage_num == 1:
+            return "<orange>{第 1 章（通用建議）：}任一高物理秒傷雙手劍（不限基底）｜優先詞綴：百分比物理傷害、附加物理傷害、攻擊速度；插槽插鍛鐵符文。"
+        if stage_num <= 6:
+            return (
+                f"<orange>{{第 {stage_num} 章（通用建議）：}}任一高物理秒傷雙手劍（不限基底）｜"
+                "優先詞綴：百分比物理傷害、附加物理傷害、攻擊速度、暴擊率、近戰技能等級；插槽插鍛鐵符文（有高階換高階）。"
+            )
+        return (
+            f"<orange>{{{tier_tag}（通用建議）：}}高物理秒傷雙手劍（不限基底）｜"
+            "優先詞綴：百分比物理傷害、附加物理傷害、近戰技能等級、暴擊率、攻擊速度；插槽插鍛鐵符文（高階佳）。"
+        )
+    if skey == "Offhand2":
+        bdef = v2items.BASES.get(it["base"])
+        if bdef and bdef.item_class == "Shields":
+            return f"<green>{{{tier_tag}（通用建議）：}}任一高護甲／高格擋盾牌（不限基底）｜優先最大生命、元素抗性、格擋率與護甲。"
+        return (
+            f"<orange>{{{tier_tag}（通用建議）：}}任一高物理秒傷副手雙手劍（不限基底）｜"
+            "優先百分比物理傷害、附加物理傷害、攻擊速度與暴擊率，插槽插鍛鐵符文。"
+        )
+
+    if stage_num <= 6:
+        rare_camp = {
+            "Helm1": f"<green>{{第 {stage_num} 章（通用建議）：}}任一頭盔（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／閃避 ＞ 最大魔力或生命回復。",
+            "BodyArmour1": f"<green>{{第 {stage_num} 章（通用建議）：}}任一胸甲（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／閃避；有插槽可插肉體符文或抗性符文。",
+            "Gloves1": f"<green>{{第 {stage_num} 章（通用建議）：}}任一手套（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 攻擊附加物理傷害 ＞ 攻擊速度（有物理攻擊生命偷取更佳）。",
+            "Boots1": f"<green>{{第 {stage_num} 章（通用建議）：}}任一鞋子（不限基底）｜優先順序：移動速度 ＞ 最大生命 ＞ 元素抗性 ＞ 護甲／閃避。",
+            "Amulet1": (
+                f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一項鍊（不限基底）｜"
+                f"優先順序：補足技能與裝備所需力量／敏捷／智慧 ＞ 最大生命 ＞ 元素抗性 ＞ 魔力回復或最大魔力（有額外精魂或近戰技能等級更佳）。{anoint}"
+            ),
+            "Ring1": (
+                "<rgb(110, 195, 255)>{第 1 章（通用建議）：}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 攻擊附加物理傷害 ＞ 魔力回復或生命回復。"
+                if stage_num == 1
+                else f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 物理攻擊生命偷取 ＞ 攻擊附加物理傷害 ＞ 補缺屬性。"
+            ),
+            "Ring2": (
+                "<rgb(110, 195, 255)>{第 1 章（通用建議）：}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 攻擊附加物理傷害 ＞ 魔力回復或最大魔力。"
+                if stage_num == 1
+                else f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 物理攻擊魔力偷取（維持旋風斬續航）＞ 攻擊附加物理傷害。"
+            ),
+            "Belt1": f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一腰帶（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／力量／暈眩門檻（有生命回復或藥劑詞綴更佳）。",
+        }
+        return rare_camp[skey]
+
+    # Early (Stage 7) & Mid Endgame (Stage 8) general rare pointers
+    rare_em = {
+        "Helm1": f"<green>{{{tier_tag}（通用建議）：}}任一高防禦頭盔（不限基底）｜優先順序：最大生命 ＞ 元素抗性／混沌抗性 ＞ 護甲／閃避 ＞ 暴擊率；插槽補肉體或抗性符文。",
+        "BodyArmour1": f"<green>{{{tier_tag}（通用建議）：}}任一高防禦胸甲（不限基底）｜優先順序：最大生命 ＞ 元素抗性／混沌抗性 ＞ 護甲／閃避；插槽補肉體或抗性符文。",
+        "Gloves1": f"<green>{{{tier_tag}（通用建議）：}}任一手套（不限基底）｜優先順序：最大生命 ＞ 物理攻擊生命偷取 ＞ 攻擊附加物理傷害 ＞ 攻擊速度／近戰技能等級 ＞ 元素抗性與護甲；插槽補肉體或抗性符文。",
+        "Boots1": f"<green>{{{tier_tag}（通用建議）：}}任一鞋子（不限基底）｜優先順序：移動速度 ＞ 最大生命 ＞ 元素抗性／混沌抗性 ＞ 護甲／閃避；插槽補肉體或抗性符文。",
+        "Amulet1": (
+            f"<rgb(110, 195, 255)>{{{tier_tag}（通用建議）：}}任一項鍊（不限基底）｜"
+            f"優先順序：最大生命 ＞ 近戰技能等級 ＞ 補足技能所需力量／敏捷／智慧 ＞ 元素抗性。{anoint}"
+        ),
+        "Ring1": f"<rgb(110, 195, 255)>{{{tier_tag}（通用建議）：}}任一戒指（不限基底）｜優先順序：補齊元素抗性與混沌抗性 ＞ 最大生命 ＞ 攻擊附加物理傷害 ＞ 物理攻擊生命偷取（手套已有偷取可改補抗性或屬性）。",
+        "Ring2": (
+            f"<rgb(110, 195, 255)>{{{tier_tag}（通用建議）：}}任一戒指（不限基底）｜優先順序：補齊元素抗性與混沌抗性 ＞ 最大生命 ＞ 攻擊附加物理傷害 ＞ 補足缺口屬性。"
+            if has_blood_magic
+            else f"<rgb(110, 195, 255)>{{{tier_tag}（通用建議）：}}任一戒指（不限基底）｜優先順序：補齊元素抗性與混沌抗性 ＞ 最大生命 ＞ 物理攻擊魔力偷取 ＞ 攻擊附加物理傷害。"
+        ),
+        "Belt1": f"<rgb(110, 195, 255)>{{{tier_tag}（通用建議）：}}任一腰帶（不限基底）｜優先順序：最大生命 ＞ 元素抗性／混沌抗性 ＞ 力量／護甲／暈眩門檻。",
+    }
+    return rare_em[skey]
+
+
 def stage_gear_notes(
     stage_num: int,
     gear_list: list[dict] | None = None,
@@ -3323,40 +3429,64 @@ def stage_gear_notes(
 ) -> list[dict]:
     has_real_gear = bool(gear_list) and any(not it["slot"].startswith("Jewel") for it in (gear_list or ()))
     if stage_num <= 6 and not has_real_gear:
-        weps = {
-            1: "選物理秒傷最高的雙手劍（半手劍 5 等 → 吸血長劍 9 等），插鍛鐵符文。",
-            2: "選物理秒傷最高的雙手劍（祭儀長劍 23 等 → 弧形彎刀 27 等），鎖定套裝 I 與 II。",
-            3: "選物理秒傷最高的雙手劍（鋸齒大劍 37 等），鎖定套裝 I 與 II。",
-            4: "高物理秒傷雙手劍（雙手大劍 51 等），鎖定套裝 I 與 II。",
-            5: "高物理秒傷雙手劍（蒙坦特大劍 56 等），鎖定套裝 I 與 II。",
-            6: "高物理秒傷雙手劍（貪婪之劍 65 等），鎖定套裝 I 與 II。",
-        }
-        arm_note = "章節防具：優先補元素抗性、最大生命與護甲值。"
-        slots = [SE.make_inventory_slot("Weapon1", f"<orange>{{雙手劍（第 {stage_num} 章）：}}{weps[stage_num]}")]
+        wep_note = (
+            "任一高物理秒傷雙手劍（不限基底）｜優先詞綴：百分比物理傷害、附加物理傷害、攻擊速度；插槽插鍛鐵符文。"
+            if stage_num == 1
+            else "任一高物理秒傷雙手劍（不限基底）｜優先詞綴：百分比物理傷害、附加物理傷害、攻擊速度、暴擊率、近戰技能等級；插槽插鍛鐵符文（有高階換高階）。"
+        )
+        slots = [SE.make_inventory_slot("Weapon1", f"<orange>{{第 {stage_num} 章（通用建議）：}}{wep_note}")]
         if stage_num >= 2:
             slots.append(
                 SE.make_inventory_slot(
                     "Weapon2",
-                    f"<orange>{{雙手劍（鎖定套裝 I 與 II，第 {stage_num} 章）：}}同一把雙手劍鎖定套裝 I 與 II，零切武保連擊。",
+                    f"<orange>{{第 {stage_num} 章（通用建議）：}}同一把雙手劍鎖定套裝 I 與 II，零切武保連擊。",
                 )
             )
         slots.extend(
             [
-                SE.make_inventory_slot("BodyArmour1", f"<green>{{胸甲：}}{arm_note}"),
-                SE.make_inventory_slot("Helm1", f"<green>{{頭盔：}}{arm_note}"),
-                SE.make_inventory_slot("Gloves1", "<green>{手套：}攻擊附加物理點傷、攻擊速度、生命與元素抗性。"),
-                SE.make_inventory_slot("Boots1", "<green>{鞋子：}最高移動速度、生命與元素抗性。"),
-                SE.make_inventory_slot("Amulet1", "<rgb(110, 195, 255)>{項鍊：}力量／敏捷、生命、元素抗性與魔力回復。"),
                 SE.make_inventory_slot(
-                    "Ring1", "<rgb(110, 195, 255)>{戒指 1：}物理點傷、生命、元素抗性與物理攻擊生命偷取。"
+                    "BodyArmour1",
+                    f"<green>{{第 {stage_num} 章（通用建議）：}}任一胸甲（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／閃避；有插槽可插肉體符文或抗性符文。",
                 ),
-                SE.make_inventory_slot("Ring2", "<rgb(110, 195, 255)>{戒指 2：}物理攻擊魔力偷取、生命與抗性。"),
-                SE.make_inventory_slot("Belt1", "<rgb(110, 195, 255)>{腰帶：}重革腰帶搭生命與元素抗性。"),
-                SE.make_inventory_slot("Flask1", "<green>{生命藥劑：}最高階章節生命藥劑。", slot_x=0),
-                SE.make_inventory_slot("Flask1", "<rgb(110, 195, 255)>{魔力藥劑：}最高階章節魔力藥劑。", slot_x=1),
+                SE.make_inventory_slot(
+                    "Helm1",
+                    f"<green>{{第 {stage_num} 章（通用建議）：}}任一頭盔（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／閃避 ＞ 最大魔力或生命回復。",
+                ),
+                SE.make_inventory_slot(
+                    "Gloves1",
+                    f"<green>{{第 {stage_num} 章（通用建議）：}}任一手套（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 攻擊附加物理傷害 ＞ 攻擊速度（有物理攻擊生命偷取更佳）。",
+                ),
+                SE.make_inventory_slot(
+                    "Boots1",
+                    f"<green>{{第 {stage_num} 章（通用建議）：}}任一鞋子（不限基底）｜優先順序：移動速度 ＞ 最大生命 ＞ 元素抗性 ＞ 護甲／閃避。",
+                ),
+                SE.make_inventory_slot(
+                    "Amulet1",
+                    f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一項鍊（不限基底）｜優先順序：補足技能與裝備所需力量／敏捷／智慧 ＞ 最大生命 ＞ 元素抗性 ＞ 魔力回復或最大魔力（有額外精魂或近戰技能等級更佳）。",
+                ),
+                SE.make_inventory_slot(
+                    "Ring1",
+                    f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 物理攻擊生命偷取 ＞ 攻擊附加物理傷害。",
+                ),
+                SE.make_inventory_slot(
+                    "Ring2",
+                    f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 物理攻擊魔力偷取 ＞ 攻擊附加物理傷害。",
+                ),
+                SE.make_inventory_slot(
+                    "Belt1",
+                    f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一腰帶（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／力量／暈眩門檻。",
+                ),
+                SE.make_inventory_slot(
+                    "Flask1",
+                    "<green>{生命藥劑：}隨時更換當前可裝備的最高階生命藥劑（優先洗出低血立即回復）。",
+                    slot_x=0,
+                ),
+                SE.make_inventory_slot(
+                    "Flask1", "<rgb(110, 195, 255)>{魔力藥劑：}隨時更換當前可裝備的最高階魔力藥劑。", slot_x=1
+                ),
                 SE.make_inventory_slot(
                     "Charm1",
-                    "<rgb(110, 195, 255)>{護符（1 格，對應重革腰帶）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒；依章節頭目可換成岩石護符或止血護符）。",
+                    "<rgb(110, 195, 255)>{護符（1 格）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒；依章節頭目可換成岩石護符防暈或止血護符防流血）。",
                 ),
             ]
         )
@@ -3367,6 +3497,12 @@ def stage_gear_notes(
     tier_tag = (
         f"第 {stage_num} 章" if stage_num <= 6 else {7: "終局前期", 8: "終局中期", 9: "終局後期", 10: "頂配"}[stage_num]
     )
+    eff_bm_se = (
+        (stage_num >= 8 or any(str(it.get("name") or "") == "Blood Price" for it in gear_list))
+        if has_blood_magic is None
+        else bool(has_blood_magic)
+    )
+    use_general_pointers = stage_num <= 8
     slots: list[dict] = []
     has_distinct_ws1 = "Weapon1" in by_slot
     for skey in (
@@ -3387,7 +3523,6 @@ def stage_gear_notes(
             continue
         if it["rarity"] == "Unique":
             v2items.assert_unique_obtainable(it["name"])
-        augs = "、".join(ZH_AUG_MAP[a] for a in it["augments"]) if it["augments"] else "無"
         anoint_nm = str(it.get("anoint_name") or "").strip()
         anoint = f"\n塗油：{_translate_passive_node_name_zh(anoint_nm)}" if anoint_nm else ""
         if skey == "Weapon2" and stage_num >= 2 and not has_distinct_ws1:
@@ -3397,39 +3532,50 @@ def stage_gear_notes(
                     "<rgb(110, 195, 255)>{套裝 I（清怪風切突刺＋旋風斬）：}鎖定與套裝 II 同一把雙手劍，吃精確降移動懲罰與套裝 I 清怪天賦。",
                 )
             )
-        base_zh = ZH_BASE_MAP[it["base"]]
-        name_zh = (
-            ZH_UNIQUE_MAP[it["name"]]
-            if it["rarity"] == "Unique"
-            else (
-                "稀有副手盾牌"
-                if (
-                    skey == "Offhand2"
-                    and v2items.BASES.get(it["base"])
-                    and v2items.BASES[it["base"]].item_class == "Shields"
-                )
-                else ZH_SLOT_RARE_NAME[skey]
+        if use_general_pointers:
+            txt = _general_stage_gear_text(
+                stage_num,
+                skey,
+                it,
+                tier_tag,
+                anoint,
+                has_blood_magic=eff_bm_se,
             )
-        )
-        base_def = v2items.BASES.get(it["base"])
-        impl_zh = (
-            [translate_mod_zh(x) for x in base_def.implicit_lines] if (base_def and base_def.implicit_lines) else []
-        )
-        impl_prefix = ("基底詞綴：" + "；".join(impl_zh) + "\n") if impl_zh else ""
-        mods_zh = "；".join(translate_mod_zh(x) for x in it["lines"])
-        # Effective modifier lines collapse duplicate legacies. Restore the
-        # purchase quantities from make_mageblood's uncollapsed selection.
-        if it.get("name") == "Mageblood" and (match := re.search(r"Mageblood \(([^;]+);", it.get("notes") or "")):
-            picks = match[1].split(", ")
-            for line in it["lines"]:
-                if legacy := re.match(r"Mageblood Legacy \(([^)]+)\)", line):
-                    count = picks.count(legacy[1])
-                    if count > 1:
-                        translated = translate_mod_zh(line)
-                        label = "雙" if count == 2 else f"{count} 顆"
-                        mods_zh = mods_zh.replace(translated, translated.replace("魔遺（", f"魔遺（{label}", 1))
+        else:
+            augs = "、".join(ZH_AUG_MAP[a] for a in it["augments"]) if it["augments"] else "無"
+            base_zh = ZH_BASE_MAP[it["base"]]
+            name_zh = (
+                ZH_UNIQUE_MAP[it["name"]]
+                if it["rarity"] == "Unique"
+                else (
+                    "稀有副手盾牌"
+                    if (
+                        skey == "Offhand2"
+                        and v2items.BASES.get(it["base"])
+                        and v2items.BASES[it["base"]].item_class == "Shields"
+                    )
+                    else ZH_SLOT_RARE_NAME[skey]
+                )
+            )
+            base_def = v2items.BASES.get(it["base"])
+            impl_zh = (
+                [translate_mod_zh(x) for x in base_def.implicit_lines] if (base_def and base_def.implicit_lines) else []
+            )
+            impl_prefix = ("基底詞綴：" + "；".join(impl_zh) + "\n") if impl_zh else ""
+            mods_zh = "；".join(translate_mod_zh(x) for x in it["lines"])
+            # Effective modifier lines collapse duplicate legacies. Restore the
+            # purchase quantities from make_mageblood's uncollapsed selection.
+            if it.get("name") == "Mageblood" and (match := re.search(r"Mageblood \(([^;]+);", it.get("notes") or "")):
+                picks = match[1].split(", ")
+                for line in it["lines"]:
+                    if legacy := re.match(r"Mageblood Legacy \(([^)]+)\)", line):
+                        count = picks.count(legacy[1])
+                        if count > 1:
+                            translated = translate_mod_zh(line)
+                            label = "雙" if count == 2 else f"{count} 顆"
+                            mods_zh = mods_zh.replace(translated, translated.replace("魔遺（", f"魔遺（{label}", 1))
 
-        txt = f"<orange>{{{tier_tag}：}}{name_zh}（{base_zh}）｜符文：{augs}\n{impl_prefix}{mods_zh}{anoint}"
+            txt = f"<orange>{{{tier_tag}：}}{name_zh}（{base_zh}）｜符文：{augs}\n{impl_prefix}{mods_zh}{anoint}"
         if skey == "Offhand2":
             export_slot = "Weapon1" if stage_num == 1 else "Weapon2"
             slot_x_val = 1
@@ -3448,27 +3594,21 @@ def stage_gear_notes(
             )
         )
     if stage_num <= 6:
-        from sebbuild_poe2.maa_sword import campaign_opt as CO
-
-        fl_act = CO.CAMPAIGN_FLASKS_BY_ACT[stage_num]
-        lf_zh = ZH_BASE_MAP[fl_act["life"]["name"]]
-        mf_zh = ZH_BASE_MAP[fl_act["mana"]["name"]]
         slots.append(
             SE.make_inventory_slot(
                 "Flask1",
-                f"<green>{{生命藥劑：}}{lf_zh}（回復 {int(fl_act['life']['amount'])} 生命，單次頭目戰可用 {int(fl_act['life']['uses'])} 次）。",
+                "<green>{生命藥劑：}隨時更換當前可裝備的最高階生命藥劑（優先洗出低血時立即回復或加速回復）。",
                 slot_x=0,
             )
         )
         slots.append(
             SE.make_inventory_slot(
                 "Flask1",
-                f"<rgb(110, 195, 255)>{{魔力藥劑：}}{mf_zh}（回復 {int(fl_act['mana']['amount'])} 魔力，單次頭目戰可用 {int(fl_act['mana']['uses'])} 次）。",
+                "<rgb(110, 195, 255)>{魔力藥劑：}隨時更換當前可裝備的最高階魔力藥劑（維持主要技能與戰吼續航）。",
                 slot_x=1,
             )
         )
     else:
-        eff_bm_se = (stage_num >= 8) if has_blood_magic is None else bool(has_blood_magic)
         slots.append(
             SE.make_inventory_slot("Flask1", "<green>{生命藥劑：}終極生命藥劑（低血時立即回復，20% 品質）。", slot_x=0)
         )
@@ -3494,9 +3634,9 @@ def stage_gear_notes(
             slots.append(
                 SE.make_inventory_slot(
                     "Flask1",
-                    "<rgb(110, 195, 255)>{備用魔力藥劑：}終極魔力藥劑。"
-                    if stage_num == 7
-                    else "<rgb(110, 195, 255)>{魔力藥劑：}免用（血之代價祭血術）。",
+                    "<rgb(110, 195, 255)>{魔力藥劑：}免用（祭血術改以生命施放技能）。"
+                    if eff_bm_se
+                    else "<rgb(110, 195, 255)>{備用魔力藥劑：}終極魔力藥劑。",
                     slot_x=1,
                 )
             )
@@ -3520,6 +3660,13 @@ def stage_gear_notes(
                 "Charm1",
                 "<rgb(110, 195, 255)>{護符 2（魔血 2 格之二）：}岩石護符（受暈眩時觸發，免疫暈眩 3 秒；依詞綴可換止血護符）。",
                 slot_x=1,
+            )
+        )
+    elif use_general_pointers:
+        slots.append(
+            SE.make_inventory_slot(
+                "Charm1",
+                "<rgb(110, 195, 255)>{護符（1 格）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒；依頭目或地圖詞綴可換成岩石護符防暈或止血護符防流血）。",
             )
         )
     else:
@@ -3908,7 +4055,7 @@ _MAA_DEFENSIVE_STYLE_NOTES_ZH = {
     "restraint": "<green>{三昇選擇：}選擇「防禦架勢：克制」（每層盛怒將 0.5% 擊中生命損失延緩 4 秒承受，上限 50%，盛怒效果減少 30%）。",
 }
 _MAA_FORMATIVE_YEARS_NOTES_ZH = {
-    "slumborn": "<green>{二昇選擇：}選擇「沙丘之沙」（重度暈眩觸發沙盤與血池強化旋風斬）。",
+    "slumborn": "<green>{二昇選擇：}選擇「沙丘之沙」（重度暈眩觸發沙盤強化旋風斬）。",
     "blackguard": "<green>{二昇選擇：}選擇「黑衛之刃」。",
     "pit_fighter": "<green>{二昇選擇：}選擇「競技場之血」。",
 }
@@ -4434,16 +4581,22 @@ def _build_stage_build_doc(
             entry["additional_text"] = "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
         passives.append(entry)
 
-    skills, ws1_names, ws2_names, wsb_names = [], [], [], []
+    skills, ws1_only, ws2_only, wsb_names = [], [], [], []
     sbar_sk_set_doc = {sk for sk, _, _ in sbar}
     for sk, sups, note in sbar:
+        sk_zh = _MAA_SKILL_ZH[sk]
         if snum >= 2:
-            ws_code, ws_prefix, _ = _resolve_skill_ws_binding(sk, end_result, snum=snum, sbar_skills=sbar_sk_set_doc)
+            _, ws_prefix, ws_sets = _resolve_skill_ws_binding(sk, end_result, snum=snum, sbar_skills=sbar_sk_set_doc)
             note_out = ws_prefix + note
-            sk_zh = _MAA_SKILL_ZH[sk]
-            (ws1_names if ws_code == "I" else (ws2_names if ws_code == "II" else wsb_names)).append(sk_zh)
+            if ws_sets == frozenset({1}):
+                ws1_only.append(sk_zh)
+            elif ws_sets == frozenset({2}):
+                ws2_only.append(sk_zh)
+            else:
+                wsb_names.append(sk_zh)
         else:
             note_out = note
+            wsb_names.append(sk_zh)
         skills.append(
             {
                 "id": GEM_META[sk],
@@ -4453,12 +4606,13 @@ def _build_stage_build_doc(
             }
         )
 
+    ws1_all = ws1_only + wsb_names
+    ws2_all = ws2_only + wsb_names
     desc = guide_txt
-    if snum >= 2:
+    if ws1_all or ws2_all:
         desc += (
-            f"\n\n<rgb(110, 195, 255)>{{套裝 I：}}{'、'.join(ws1_names)}\n"
-            f"<rgb(110, 195, 255)>{{套裝 II：}}{'、'.join(ws2_names)}\n"
-            f"<rgb(110, 195, 255)>{{兩套皆開：}}{'、'.join(wsb_names)}"
+            f"\n\n<rgb(110, 195, 255)>{{套裝 I：}}{'、'.join(ws1_all)}\n"
+            f"<rgb(110, 195, 255)>{{套裝 II：}}{'、'.join(ws2_all)}"
         )
     SE.check_balanced_braces(desc, label=slug)
     _er_use_lav = bool(

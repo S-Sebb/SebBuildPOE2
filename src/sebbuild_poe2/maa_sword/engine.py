@@ -11246,7 +11246,7 @@ def simulate_v3_build_tier(
         if "30726" in asc_alloc_set:
             if bp.formative_years == "slumborn":
                 dyn_asc_choices["Formative Years (30726)"] = (
-                    "Slumborn Cunning (52303) — Grants Sand of the Dunes (Sand Disks + Blood Pool)"
+                    "Slumborn Cunning (52303) — Grants Sand of the Dunes (Heavy-Stun triggered Sand Disks)"
                 )
             elif bp.formative_years == "blackguard":
                 dyn_asc_choices["Formative Years (30726)"] = (
@@ -11477,7 +11477,7 @@ def simulate_v3_build_tier(
                 "mountains_favour": True,
             }
 
-    # MAA Formative Years -> Slumborn Cunning (`Sand of the Dunes` + `Blood Pool` -> Blood-Enhanced Cyclone)
+    # MAA Formative Years -> Slumborn Cunning (`Sand of the Dunes` -> Heavy-Stun triggered Sand Disks)
     _has_sand_disks = bool(is_maa and ("30726" in asc_set_init) and bp.formative_years == "slumborn")
     if _has_sand_disks:
         _clear_mult_extra *= 1.08
@@ -12008,7 +12008,7 @@ def simulate_v3_build_tier(
         _flashy_pts += 1.2
         _vis_sources.append("sandblast")
     if _has_sand_disks:
-        dyn_flashy.append("Sand of the Dunes (Heavy-Stun triggered Sand Disks + Blood Pool)")
+        dyn_flashy.append("Sand of the Dunes (Heavy-Stun triggered Sand Disks)")
         _flashy_pts += 1.4
         _vis_sources.append("sand_disks")
         _auto_sources.append("sand_disks")
