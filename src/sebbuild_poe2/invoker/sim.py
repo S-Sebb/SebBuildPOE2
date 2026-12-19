@@ -1700,6 +1700,21 @@ SA_SUPPORT_CATALOG: dict[str, dict] = {
         "flag": "frozen_spite",
         "tiers": ("early", "mid", "late", "chase"),
     },
+    # `Volatile_Shades.txt:9,13` (Shadow Assault listed under Supported Gem): Cost Multiplier 120%; ONLY Shades
+    # created by the supported Skill explode.
+    "Volatile Shades": {
+        "cost_mult": 1.20,
+        "more_cost": 1.00,
+        "flag": "volatile_shades",
+        "tiers": ("early", "mid", "late", "chase"),
+    },
+    # `Magnified_Area_II.txt:70-78`: Cost Multiplier 130%, 45% increased Area of Effect (Vorana-exclusive category).
+    "Magnified Area II": {
+        "cost_mult": 1.30,
+        "more_cost": 1.00,
+        "flag": "mag2",
+        "tiers": ("early", "mid", "late", "chase"),
+    },
 }
 
 # Support-gem category exclusivity groups verified against `data/poe2db_1.0/*.txt`
@@ -1962,6 +1977,8 @@ def build_sa_support_profile(
         "heavy_swing": False,
         "dark_torture": False,
         "tul_stillness": False,
+        "volatile_shades": False,
+        "mag2": False,
     }
     red = green = blue = 0
     allowed_tiers = {"early", "mid", "late", "chase"}
@@ -2033,6 +2050,7 @@ _SA_SUPPORT_KEY_TOKENS: dict[str, str] = {
     "Ambrosia": "ambrosia",
     "Embitter": "embitter",
     "Dialla's Desire": "dialla",
+    "Volatile Shades": "volsh",
 }
 
 
@@ -8974,7 +8992,7 @@ def eval_v7_build(
     # Vorana's Siege (`Voranas_Siege.txt:57-66, 110-113`): "Supported Skills have 35% increased Area of Effect" ->
     # strictly scoped to Shadow Assault & its Shades ONLY; NEVER leaks into global AoE (Elemental Expression / Heralds)!
     inc_aoe_global_pct = g["inc_aoe"] + agg["inc_aoe"]
-    inc_aoe_sa_pct = inc_aoe_global_pct + (35.0 if sp["vorana"] else 0.0)
+    inc_aoe_sa_pct = inc_aoe_global_pct + (35.0 if sp["vorana"] else 0.0) + (45.0 if sp.get("mag2", False) else 0.0)
     global_aoe_mult = max(0.25, 1.0 + inc_aoe_global_pct / 100.0)
     sa_aoe_mult = max(0.25, (1.0 + inc_aoe_sa_pct / 100.0) * (0.50 if _sa_conc_area else 1.0))
     sa_aoe_inc_pct = round((sa_aoe_mult - 1.0) * 100.0, 1)
@@ -9444,9 +9462,16 @@ def eval_v7_build(
     trampletoe_overkill_frac = float(g.get("trampletoe_overkill_frac", 0.0))
     trampletoe_radius_m = 2.0
     volatile_shades_radius_m = 1.60 * math.sqrt(global_aoe_mult)
-    # Volatile Shades (`Volatile_Shades.txt`: 245% AD Lv20, 1.6m AoE explosion on Shade death/eviction; Shade dmg applies).
+    # Volatile Shades (`Volatile_Shades.txt:13`): "Supports Skills which create Shades, causing them to Trigger an
+    # explosion on death" -> ONLY Shades created by the SUPPORTED skill explode, so the creator is tracked per Shade:
+    # Shroud Shades are volatile iff Volatile Shades is linked to Shroud (`use_volatile_shades`), Shadow Assault
+    # Final-Strike Shades iff it is linked to Shadow Assault (`sp["volatile_shades"]`). 245% AD Lv20, 1.6m AoE.
+    shroud_shades_volatile = bool(use_volatile_shades)
+    sa_shades_volatile = bool(sp.get("volatile_shades", False))
     volatile_shades_hit = (
-        _eval_simple_attack_hit(2.45 if lv >= 90 else 2.20, shade_dmg_applies=True) if use_volatile_shades else 0.0
+        _eval_simple_attack_hit(2.45 if lv >= 90 else 2.20, shade_dmg_applies=True)
+        if (shroud_shades_volatile or sa_shades_volatile)
+        else 0.0
     )
     # Frozen Spite (`Frozen_Spite.txt:45-55`): ONLY active when actually socketed on the active clearing skill!
     # Fires 3 Ice Fragments after 1.5s detonation delay with 1.5m explosion radius dealing 10% slain Max Life as Cold.
@@ -9649,6 +9674,8 @@ def eval_v7_build(
                 volatile_shades_radius_m=float(volatile_shades_radius_m),
                 frozen_spite_hit_frac=float(frozen_spite_hit_frac),
                 frozen_spite_radius_m=float(frozen_spite_radius_m),
+                shroud_shades_volatile=int(shroud_shades_volatile),
+                sa_shades_volatile=int(sa_shades_volatile),
                 tmpl=_pt_arr,
             )
             _pres = _inv_accel.run_pack_clear_cpp(
@@ -9706,7 +9733,11 @@ def eval_v7_build(
 
         t_cur = 0.0
         dark_cur = float(max_dark)
-        shades_cur: list[list[float]] = []  # [rem_dur_s, ready_at_t]
+        shades_cur: list[list[float]] = []  # [rem_dur_s, ready_at_t, volatile (1.0 iff creator has Volatile Shades)]
+
+        def _n_volatile(shs: list[list[float]]) -> int:
+            return sum(1 for sh in shs if sh[2] > 0.5)
+
         ee_ev_cur: list[tuple[float, float]] = []
         rec_nc: list[tuple[float, float]] = [(0.0, 0.0)]
         hot_bolts_rem = 0.0
@@ -9848,7 +9879,9 @@ def eval_v7_build(
             _adv_m(t_cur)
             _adv_shroud_cd(clear_travel_dt)
             if shades_cur:
-                shades_cur = [[s_r - clear_travel_dt, s_rd] for s_r, s_rd in shades_cur if s_r - clear_travel_dt > 1e-9]
+                shades_cur = [
+                    [s_r - clear_travel_dt, s_rd, s_v] for s_r, s_rd, s_v in shades_cur if s_r - clear_travel_dt > 1e-9
+                ]
 
             # Build fresh 10-enemy pack for this encounter
             enemies: list[dict] = [
@@ -9899,15 +9932,16 @@ def eval_v7_build(
                     _adv_shroud_cd(clear_shroud_dt)
                     if shades_cur:
                         _kept_sh = [
-                            [s_r - clear_shroud_dt, s_rd] for s_r, s_rd in shades_cur if s_r - clear_shroud_dt > 1e-9
+                            [s_r - clear_shroud_dt, s_rd, s_v]
+                            for s_r, s_rd, s_v in shades_cur
+                            if s_r - clear_shroud_dt > 1e-9
                         ]
-                        pending_vol_shades += len(shades_cur) - len(_kept_sh)
+                        pending_vol_shades += _n_volatile(shades_cur) - _n_volatile(_kept_sh)
                         shades_cur = _kept_sh
-                    if (eff_clear_mode != "blade_of_night" or volatile_shades_hit > 0.0) and shades_total > 0:
-                        if len(shades_cur) >= shades_total:
-                            shades_cur.pop(0)
+                    if (eff_clear_mode != "blade_of_night" or shroud_shades_volatile) and shades_total > 0:
+                        if len(shades_cur) >= shades_total and shades_cur.pop(0)[2] > 0.5:
                             pending_vol_shades += 1
-                        shades_cur.append([shroud_shade_dur, t_cur])
+                        shades_cur.append([shroud_shade_dur, t_cur, 1.0 if shroud_shades_volatile else 0.0])
                     in_stealth_cl = True
                 elif record_shared_ledgers:
                     failed_casts["shroud_clear"] += 1
@@ -10266,7 +10300,9 @@ def eval_v7_build(
                     _adv_shroud_cd(step_dt)
                     dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * step_dt)
                     if shades_cur:
-                        shades_cur = [[s_r - step_dt, s_rd] for s_r, s_rd in shades_cur if s_r - step_dt > 1e-9]
+                        shades_cur = [
+                            [s_r - step_dt, s_rd, s_v] for s_r, s_rd, s_v in shades_cur if s_r - step_dt > 1e-9
+                        ]
                     living = [e for e in living if e["hp"] > 1e-9]
                     if not living:
                         break
@@ -10454,8 +10490,10 @@ def eval_v7_build(
                     _adv_shroud_cd(strike_dt)
                     dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
                     if shades_cur:
-                        _kept_sh = [[s_r - strike_dt, s_rd] for s_r, s_rd in shades_cur if s_r - strike_dt > 1e-9]
-                        _exp_sh = len(shades_cur) - len(_kept_sh)
+                        _kept_sh = [
+                            [s_r - strike_dt, s_rd, s_v] for s_r, s_rd, s_v in shades_cur if s_r - strike_dt > 1e-9
+                        ]
+                        _exp_sh = _n_volatile(shades_cur) - _n_volatile(_kept_sh)
                         shades_cur = _kept_sh
                         if _exp_sh > 0:
                             _trigger_vol_shades(_exp_sh, px_cur, py_cur)
@@ -10478,8 +10516,10 @@ def eval_v7_build(
                         _adv_shroud_cd(strike_dt)
                         dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
                         if shades_cur:
-                            _kept_sh = [[s_r - strike_dt, s_rd] for s_r, s_rd in shades_cur if s_r - strike_dt > 1e-9]
-                            _exp_sh = len(shades_cur) - len(_kept_sh)
+                            _kept_sh = [
+                                [s_r - strike_dt, s_rd, s_v] for s_r, s_rd, s_v in shades_cur if s_r - strike_dt > 1e-9
+                            ]
+                            _exp_sh = _n_volatile(shades_cur) - _n_volatile(_kept_sh)
                             shades_cur = _kept_sh
                             if _exp_sh > 0:
                                 _trigger_vol_shades(_exp_sh, px_cur, py_cur)
@@ -10630,10 +10670,9 @@ def eval_v7_build(
                     echo_delay = min(_SHADE_ECHO_DELAY_S, 0.5 * strike_dt)
                     tick_from = t_cur
                     if is_final and shades_total > 0:
-                        if len(shades_cur) >= shades_total:
-                            shades_cur.pop(0)
+                        if len(shades_cur) >= shades_total and shades_cur.pop(0)[2] > 0.5:
                             _trigger_vol_shades(1, px_cur, py_cur)
-                        shades_cur.append([shade_dur, t_cur])
+                        shades_cur.append([shade_dur, t_cur, 1.0 if sa_shades_volatile else 0.0])
                         living_after_player = [e for e in enemies if e["hp"] > 1e-9]
                         if not living_after_player:
                             # Pack is already dead — ZERO Shade Dash echo damage/hits credited!
@@ -10646,7 +10685,9 @@ def eval_v7_build(
                             t_cur += strike_dt
                             _adv_shroud_cd(strike_dt)
                             dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
-                            shades_cur = [[s_r - strike_dt, s_rd] for s_r, s_rd in shades_cur if s_r - strike_dt > 1e-9]
+                            shades_cur = [
+                                [s_r - strike_dt, s_rd, s_v] for s_r, s_rd, s_v in shades_cur if s_r - strike_dt > 1e-9
+                            ]
                             break
                         # Advance to delayed echo timestamp (`t_cur + echo_delay`) and fire ready Shades on living targets
                         t_echo = t_cur + echo_delay
@@ -10694,7 +10735,9 @@ def eval_v7_build(
                             t_cur += finish_dt
                             _adv_shroud_cd(finish_dt)
                             dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * finish_dt)
-                            shades_cur = [[s_r - finish_dt, s_rd] for s_r, s_rd in shades_cur if s_r - finish_dt > 1e-9]
+                            shades_cur = [
+                                [s_r - finish_dt, s_rd, s_v] for s_r, s_rd, s_v in shades_cur if s_r - finish_dt > 1e-9
+                            ]
                             break
 
                     _tick_ash(tick_from, t_cur + strike_dt)
@@ -10705,8 +10748,10 @@ def eval_v7_build(
                     _adv_shroud_cd(strike_dt)
                     dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
                     if shades_cur:
-                        _kept_sh = [[s_r - strike_dt, s_rd] for s_r, s_rd in shades_cur if s_r - strike_dt > 1e-9]
-                        _exp_sh = len(shades_cur) - len(_kept_sh)
+                        _kept_sh = [
+                            [s_r - strike_dt, s_rd, s_v] for s_r, s_rd, s_v in shades_cur if s_r - strike_dt > 1e-9
+                        ]
+                        _exp_sh = _n_volatile(shades_cur) - _n_volatile(_kept_sh)
                         shades_cur = _kept_sh
                         if _exp_sh > 0:
                             _trigger_vol_shades(_exp_sh, px_cur, py_cur)

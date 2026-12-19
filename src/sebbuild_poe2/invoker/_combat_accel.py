@@ -1114,6 +1114,8 @@ class PackClearInput(ctypes.Structure):
         ("volatile_shades_radius_m", ctypes.c_double),
         ("frozen_spite_hit_frac", ctypes.c_double),
         ("frozen_spite_radius_m", ctypes.c_double),
+        ("shroud_shades_volatile", ctypes.c_int32),
+        ("sa_shades_volatile", ctypes.c_int32),
         ("tmpl", ctypes.POINTER(EnemyTemplate)),
     ]
 

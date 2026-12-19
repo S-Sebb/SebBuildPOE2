@@ -2,9 +2,16 @@
   "name": "Act 2 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<rgb(255, 220, 110)>{Quest / Asc:} Kabala Clan Relic / 2 ascendancy points\n<green>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Blade of Night, Shadow Assault, Shroud, Wind Dancer\n<rgb(110, 195, 255)>{Set II:} Blade of Night, Shadow Assault, Shroud, Wind Dancer",
+  "description": "<rgb(255, 220, 110)>{Quest / Asc:} Kabala Clan Relic / 2 ascendancy points\n<green>{Clear:} Shroud -> Shadow Assault\n<orange>{Boss:} Shroud -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Shroud\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Shroud",
   "ascendancy": "Monk2",
   "passives": [
+    {
+      "id": "area_attacks58",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
     {
       "id": "criticals11",
       "level_interval": [
@@ -13,14 +20,14 @@
       ]
     },
     {
-      "id": "shadow_stealth20",
+      "id": "area_attacks44",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_damage1",
+      "id": "shadow_stealth20",
       "level_interval": [
         1,
         100
@@ -39,7 +46,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity41",
@@ -63,10 +70,17 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "shadow_stealth5",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals14",
       "level_interval": [
         1,
         100
@@ -79,13 +93,6 @@
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "attack_speed30",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "attack42",
@@ -111,13 +118,6 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "attack_damage3",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals3",
       "level_interval": [
         1,
@@ -132,7 +132,7 @@
       ]
     },
     {
-      "id": "attack24",
+      "id": "area_attacks48",
       "level_interval": [
         1,
         100
@@ -151,7 +151,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity43",
@@ -162,14 +162,14 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "attack22",
+      "id": "attack_speed27",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_speed27",
+      "id": "criticals15",
       "level_interval": [
         1,
         100
@@ -190,6 +190,13 @@
       ]
     },
     {
+      "id": "area_attacks47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "shadow_monk_notable1",
       "level_interval": [
         1,
@@ -202,14 +209,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack_speed5",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "shadow_impale19",
@@ -245,7 +245,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence10",
@@ -253,7 +253,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "mana_leech2",
@@ -286,43 +286,12 @@
   ],
   "skills": [
     {
-      "id": "Metadata/Items/Gems/SkillGemBladeOfNight",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{AREA CLEAR (Act 2):} Cold Attunement + Elemental Armament II + Rapid Attacks I \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
       "id": "Metadata/Items/Gem/SkillGemShadowAssault",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL (Act 2):} Cold Attunement + Elemental Armament II + Rapid Attacks I \u2014 dedicated single-target boss & Shade Dash skill.",
+      "additional_text": "<orange>{MAIN SKILL (Act 2):} Cold Attunement + Efficiency I + Rapid Attacks I.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
@@ -332,7 +301,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
           "level_interval": [
             1,
             100
@@ -371,30 +340,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemResilientShades",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gem/SkillGemWindDancer",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{30 SPIRIT:} Up to 30% more Evasion at 3 stages.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemPin",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMaim",
           "level_interval": [
             1,
             100

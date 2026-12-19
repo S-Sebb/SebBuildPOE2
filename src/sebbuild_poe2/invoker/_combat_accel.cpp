@@ -134,6 +134,14 @@ struct TimeVal {
     double v;
 };
 
+// Shade entry: remaining duration, ready-at time, and whether its CREATOR skill is linked to Volatile Shades
+// (`Volatile_Shades.txt:13`: only Shades created by the supported Skill explode).
+struct ShadeEntry {
+    double t;
+    double v;
+    bool vol;
+};
+
 struct BleedEv {
     double ex;
     double q;
@@ -4032,6 +4040,7 @@ struct PackClearInput {
     double trampletoe_overkill_frac, trampletoe_radius_m;
     double volatile_shades_hit, volatile_shades_radius_m;
     double frozen_spite_hit_frac, frozen_spite_radius_m;
+    int32_t shroud_shades_volatile, sa_shades_volatile;
 
     const EnemyTemplate* tmpl;
 };
@@ -4151,7 +4160,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
 
     double t_cur = 0.0;
     double dark_cur = in->max_dark;
-    std::vector<TimeVal> shades_cur;
+    std::vector<ShadeEntry> shades_cur;
     std::vector<TimeVal> ee_ev_cur;
     EvQueue<TimeVal> rec_nc;
     rec_nc.push_back({0.0, 0.0});
@@ -4203,8 +4212,8 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
         size_t w = 0;
         for (size_t i = 0; i < shades_cur.size(); ++i) {
             double rem = shades_cur[i].t - dt_s;
-            if (rem > 1e-9) { shades_cur[w] = {rem, shades_cur[i].v}; ++w; }
-            else { ++expired; }
+            if (rem > 1e-9) { shades_cur[w] = {rem, shades_cur[i].v, shades_cur[i].vol}; ++w; }
+            else if (shades_cur[i].vol) { ++expired; }
         }
         shades_cur.resize(w);
         return expired;
@@ -4266,12 +4275,13 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 adv_m(t_cur);
                 adv_shroud_cd(in->clear_shroud_dt);
                 pending_vol_shades += decay_shades_count(in->clear_shroud_dt);
-                if ((in->clear_mode != 1 || in->volatile_shades_hit > 0.0) && in->shades_total > 0) {
+                if ((in->clear_mode != 1 || in->shroud_shades_volatile) && in->shades_total > 0) {
                     if (static_cast<int32_t>(shades_cur.size()) >= in->shades_total) {
+                        const bool ev_vol = shades_cur.front().vol;
                         shades_cur.erase(shades_cur.begin());
-                        ++pending_vol_shades;
+                        if (ev_vol) ++pending_vol_shades;
                     }
-                    shades_cur.push_back({in->shroud_shade_dur, t_cur});
+                    shades_cur.push_back({in->shroud_shade_dur, t_cur, in->shroud_shades_volatile != 0});
                 }
                 in_stealth_cl = true;
             } else if (in->record_shared_ledgers) {
@@ -4853,10 +4863,11 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 double tick_from = t_cur;
                 if (is_final && in->shades_total > 0) {
                     if (static_cast<int32_t>(shades_cur.size()) >= in->shades_total) {
+                        const bool ev_vol = shades_cur.front().vol;
                         shades_cur.erase(shades_cur.begin());
-                        trigger_vol_shades(1);
+                        if (ev_vol) trigger_vol_shades(1);
                     }
-                    shades_cur.push_back({in->shade_dur, t_cur});
+                    shades_cur.push_back({in->shade_dur, t_cur, in->sa_shades_volatile != 0});
                     if (find_max_hp(false, 0.0, 0.0) < 0) {
                         if (meas) ++out->m_shade_echoes_skipped_dead;
                         if (alive_before > 0) maybe_reset_shroud(is_amb, meas);

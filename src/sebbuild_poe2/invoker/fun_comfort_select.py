@@ -501,13 +501,36 @@ def _compact_eval_worker(task: dict[str, Any]) -> dict[str, Any] | None:
     mid_ceiling_div = task.get("mid_ceiling_div")
     sig = str(task["sig"])
     origin = str(task.get("origin", "pool"))
+    report_rejected = bool(task.get("report_rejected", False))
+    if task.get("tree_audit") and opt.has_attribute_node_bloat(
+        [str(n) for n in (rec.get("jewel_base_nodes") or rec.get("nodes") or ())]
+    ):
+        # Passive-swap moves are Attribute-bloat audited here (in parallel) instead of in the parent.
+        return None
+
+    def _rejected(r_rej: Mapping[str, Any], kind: str = "budget") -> dict[str, Any] | None:
+        # Raw (illegal) damage of a rejected move, so the joint ascent can pair it with a repairing move.
+        if not report_rejected:
+            return None
+        return {
+            "rejected": True,
+            "origin": origin,
+            "sig": sig,
+            "boss": extract_boss_dps(r_rej),
+            "clear": extract_clear_dps(r_rej),
+            "kind": kind,
+        }
 
     try:
         res = opt._eval_endgame_record_on_tmap(rec, tier, travel_map=None, detailed=True, skip_diagnostics=True)
     except (AssertionError, KeyError, RuntimeError, TypeError, ValueError):
         return None
-    if res is None or not opt.passes_endgame_acceptance(res, tier):
+    if res is None:
         return None
+    if not opt.passes_endgame_acceptance(res, tier):
+        sust_rej = res.get("sustain") or {}
+        mana_fail = not sust_rej.get("sustain_ok", False) or int(sust_rej.get("oom_events", 1)) != 0
+        return _rejected(res, "sustain" if mana_fail else "other")
 
     budget_prov: float | None = None
     if check_budget and tier == "late":
@@ -545,7 +568,7 @@ def _compact_eval_worker(task: dict[str, Any]) -> dict[str, Any] | None:
                         sig = opt._endgame_loadout_dedup_key(rec, tier)
                         break
         if not aud.get("passes_whole_build_budget_gate"):
-            return None
+            return _rejected(res)
         prov = aud.get("provisional_whole_build_ceiling_div")
         if prov is not None:
             budget_prov = float(prov)
@@ -600,17 +623,28 @@ def _eval_batch(
     mid_ceiling_div: float | None,
     executor: Any | None = None,
     class_stats: dict[str, dict[str, int]] | None = None,
+    rejected_out: list[dict[str, Any]] | None = None,
+    sig_out: list[tuple[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Deduplicate and evaluate a batch of ``(origin, rec)`` pairs in parallel."""
+    """Deduplicate and evaluate a batch of ``(origin, rec)`` pairs in parallel.
+
+    When ``rejected_out`` is given, raw boss/clear DPS of candidates failing acceptance/budget are appended to it.
+    When ``sig_out`` is given, ``(origin, sig)`` of EVERY candidate (incl. already-seen duplicates) is appended to it.
+    """
     from sebbuild_poe2.invoker import optimizer as opt
 
     tasks: list[dict[str, Any]] = []
     task_ascs: list[str] = []
     for origin, rec in candidates:
         sig = opt._endgame_loadout_dedup_key(rec, tier)
+        if sig_out is not None:
+            sig_out.append((origin, sig))
         if sig in seen_sigs:
             continue
         seen_sigs.add(sig)
+        tree_audit = bool(rec.get(_TREE_AUDIT_KEY))
+        if tree_audit:
+            rec = {k: v for k, v in rec.items() if k != _TREE_AUDIT_KEY}
         asc_cls = extract_ascendancy(rec)
         task_ascs.append(asc_cls)
         if class_stats is not None:
@@ -623,22 +657,30 @@ def _eval_batch(
                 "sig": sig,
                 "check_budget": check_budget,
                 "mid_ceiling_div": mid_ceiling_div,
+                "report_rejected": rejected_out is not None,
+                "tree_audit": tree_audit,
             }
         )
     if not tasks:
         return []
+    chunk = max(1, min(16, len(tasks) // 384))
     if executor is not None and len(tasks) > 1:
-        rows = list(executor.map(_compact_eval_worker, tasks, chunksize=max(1, min(4, len(tasks) // 96))))
+        rows = list(executor.map(_compact_eval_worker, tasks, chunksize=chunk))
     else:
         n_w = default_max_workers(workers)
         if n_w > 1 and len(tasks) > 1:
             with make_process_pool(min(n_w, len(tasks))) as ex:
-                rows = list(ex.map(_compact_eval_worker, tasks, chunksize=max(1, min(4, len(tasks) // 96))))
+                rows = list(ex.map(_compact_eval_worker, tasks, chunksize=chunk))
         else:
             rows = [_compact_eval_worker(t) for t in tasks]
     accepted: list[dict[str, Any]] = []
     for asc_cls, r in zip(task_ascs, rows, strict=True):
-        if r is not None:
+        if r is not None and r.get("rejected"):
+            if rejected_out is not None:
+                rejected_out.append(r)
+            if class_stats is not None:
+                class_stats[asc_cls]["rejected"] += 1
+        elif r is not None:
             accepted.append(r)
             if class_stats is not None:
                 class_stats[asc_cls]["accepted"] += 1
@@ -810,6 +852,571 @@ def _generate_damage_sweep_variants(tier: str, seed_rec: dict[str, Any], tag: st
     return out
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Joint legal damage optimizer (Pass 1b) and fun-preserving damage recovery (Pass 3).
+# Cheap (~3-5 ms) exact simulator evaluations let ``DamageOptimumRef`` be built from a real joint coordinate ascent over
+# every independently purchasable / socketable damage axis instead of a handful of hand-picked patches:
+# main-hand & off-hand dagger bases, every modeled anointable notable, Spirit reservations (incl. Elemental Conflux +
+# Her Declaration while dropping Herald / Ghost Dance / Blink and keeping Blasphemy), gear suffix / rune / amulet /
+# Mageblood profiles, boots, Shadow Assault & Blade of Night support 1-swaps (all PoE2DB-legal per
+# ``build_sa_support_profile`` / ``build_bon_support_profile``), BoN 20Q, and bounded local passive branch swaps.
+# ---------------------------------------------------------------------------------------------------------------------
+
+# Shadow Assault swap pool (each entry validated per candidate by ``v7sim.build_sa_support_profile``).
+_SA_SWAP_POOL: tuple[str, ...] = (
+    "Overabundance II",
+    "Rapid Attacks II",
+    "Magnified Area II",
+    "Close Combat II",
+    "Elemental Armament II",
+    "Elemental Focus",
+    "Elemental Confluence",
+    "Volatile Shades",
+    "Ice Bite II",
+    "Crescendo II",
+    "Ancestral Crescendo",
+    "Efficiency II",
+    "Concentrated Area",
+    "Vorana's Siege",
+    "Supercritical",
+    "Embitter",
+    "Execute III",
+    "Rigwald's Ferocity",
+    "Rakiata's Flow",
+    "Tul's Stillness",
+    "Dark Torture",
+    "Cold Attunement",
+    "Heavy Swing",
+    "Chaos Attunement",
+)
+
+_COMFORT_SA_SWAP_ADDS: frozenset[str] = frozenset(
+    {
+        "Volatile Shades",
+        "Overabundance II",
+        "Rapid Attacks II",
+        "Magnified Area II",
+        "Close Combat II",
+        "Elemental Armament II",
+        "Elemental Focus",
+    }
+)
+
+_MANA_SUPPORTS: tuple[str, ...] = ("Efficiency II", "Efficiency I")
+
+_JOINT_BOOTS_MODES: tuple[str, ...] = ("rare", "nightwalker", "trampletoe", "seven_league_step")
+
+
+def _current_sa_supports(rec: Mapping[str, Any], tier: str) -> list[str]:
+    raw = rec.get("sa_supports_override") or rec.get("supports_list")
+    if raw:
+        return [str(s) for s in raw]
+    from sebbuild_poe2.invoker import optimizer as opt
+
+    key = str(rec.get("supports") or opt.DEFAULT_SUP_BY_TIER[tier])
+    prof = v7sim.V7_SUPPORT_PROFILES.get(key)
+    if prof is not None:
+        return [str(s) for s in prof["supports"]]
+    dec = v7sim._decode_canonical_sa_support_key(key)
+    return list(dec or ())
+
+
+def _current_bon_supports(rec: Mapping[str, Any], tier: str) -> list[str]:
+    raw = rec.get("bon_supports_override") or rec.get("bon_supports")
+    if raw:
+        return [str(s) for s in raw]
+    return list(v7sim.DEFAULT_BON_SUPPORTS_BY_TIER[tier])
+
+
+def _legal_sa(sups: Sequence[str], tier: str) -> bool:
+    try:
+        v7sim.build_sa_support_profile(sups, tier=tier)
+    except (KeyError, ValueError):
+        return False
+    return True
+
+
+def _legal_bon(sups: Sequence[str], tier: str) -> bool:
+    try:
+        v7sim.build_bon_support_profile(sups, tier=tier)
+    except (KeyError, ValueError):
+        return False
+    return True
+
+
+def _sa_patch(sups: Sequence[str], tier: str) -> dict[str, Any]:
+    lst = list(sups)
+    return {
+        "sa_supports_override": lst,
+        "supports_list": list(lst),
+        "supports": v7sim.canonical_sa_support_key(lst, tier=tier),
+    }
+
+
+def _sa_swap_moves(rec: Mapping[str, Any], tier: str) -> list[tuple[str, str, dict[str, Any]]]:
+    """All PoE2DB-legal Shadow Assault 1-swaps (and 1-adds when < 5 supports) around ``rec``."""
+    cur = _current_sa_supports(rec, tier)
+    out: list[tuple[str, str, dict[str, Any]]] = []
+    seen: set[tuple[str, ...]] = {tuple(sorted(cur))}
+    trials: list[list[str]] = []
+    for i in range(len(cur)):
+        for s in _SA_SWAP_POOL:
+            if s not in cur:
+                trials.append([*cur[:i], s, *cur[i + 1 :]])
+    if len(cur) < 5:
+        trials.extend([*cur, s] for s in _SA_SWAP_POOL if s not in cur)
+    for new in trials:
+        k = tuple(sorted(new))
+        if k in seen or not _legal_sa(new, tier):
+            continue
+        seen.add(k)
+        out.append(("sa", f"sa_{'+'.join(new)}", _sa_patch(new, tier)))
+    return out
+
+
+def _bon_swap_moves(rec: Mapping[str, Any], tier: str) -> list[tuple[str, str, dict[str, Any]]]:
+    """All PoE2DB-legal Blade of Night 1-swaps / 1-adds (keeping Magnified Area II coverage) at 20 quality."""
+    cur = _current_bon_supports(rec, tier)
+    pool = tuple(v7sim.BON_SUPPORT_CATALOG)
+    out: list[tuple[str, str, dict[str, Any]]] = []
+    seen: set[tuple[str, ...]] = {tuple(sorted(cur))}
+    trials: list[list[str]] = []
+    for i in range(len(cur)):
+        for s in pool:
+            if s not in cur:
+                trials.append([*cur[:i], s, *cur[i + 1 :]])
+    if len(cur) < 5:
+        trials.extend([*cur, s] for s in pool if s not in cur)
+    for new in trials:
+        k = tuple(sorted(new))
+        if k in seen or not _legal_bon(new, tier):
+            continue
+        seen.add(k)
+        out.append(
+            (
+                "bon",
+                f"bon_{'+'.join(new)}",
+                {"bon_supports_override": list(new), "bon_supports": list(new), "bon_quality": 20},
+            )
+        )
+    return out
+
+
+def _all_modeled_anoints(tier: str, allocated_nodes: Sequence[str]) -> list[str]:
+    """Every anointable notable the simulator models (Chase) or the tier's budget-realistic anoint pool (Late)."""
+    from sebbuild_poe2.invoker import optimizer as opt
+
+    if tier != "chase":
+        return opt._anoint_candidates_for_tier(tier, allocated_nodes)
+    alloc = {str(n) for n in allocated_nodes}
+    names: set[str] = set()
+    for nid, nd in opt.v10.RAW_NODES.items():
+        if nd.get("isNotable") and nd.get("recipe") and nid not in alloc and v7sim.V7_NODE_STATS.get(nid):
+            nm = str(nd.get("name") or "")
+            if nm:
+                names.add(nm)
+    return sorted(names)
+
+
+def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:
+    """Single-axis (and Spirit-compound) moves for the joint legal damage coordinate ascent: ``(group, label, patch)``."""
+    from sebbuild_poe2.invoker import optimizer as opt
+
+    out: list[tuple[str, str, dict[str, Any]]] = []
+    heralds = opt._herald_modes_for_asc(rec.get("asc_nodes"), rec.get("asc_overrides"))
+    for wb in opt.CANDIDATE_WEAPON_BASES:
+        out.append(("weapon", f"wb_{wb}", {"weapon_base": wb}))
+    for ob in (None, *opt.CANDIDATE_WEAPON_BASES):
+        out.append(("offhand", f"oh_{ob}", {"oh_weapon_base": ob}))
+    alloc = [str(n) for n in (rec.get("nodes") or ())]
+    for an in _all_modeled_anoints(tier, alloc):
+        out.append(("anoint", f"an_{an}", {"amulet_anoint": an}))
+    for gp in opt.CANDIDATE_GEAR_SUFFIX_PROFILES:
+        out.append(("gear", f"gp_{gp}", {"gear_suffix_profile": gp}))
+    for rp_ in opt.CANDIDATE_RUNE_PROFILES:
+        out.append(("rune", f"rp_{rp_}", {"rune_profile": rp_}))
+    for am in ("amber", "solar", "hinekora"):
+        out.append(("amulet", f"am_{am}", {"amulet_mode": am}))
+    for bm in _JOINT_BOOTS_MODES:
+        out.append(("boots", f"boots_{bm}", {"boots_mode": bm}))
+    if tier == "chase":
+        for mbp in opt.CANDIDATE_MAGEBLOOD_PRESETS:
+            out.append(("mageblood", f"mb_{mbp}", {"mageblood_preset": mbp}))
+    # Spirit reservations: single toggles + compounds that free Spirit for Elemental Conflux / Her Declaration.
+    spirit: list[tuple[str, dict[str, Any]]] = [
+        *((f"buff_{b}", {"extra_spirit_buff": b}) for b in opt.CANDIDATE_SPIRIT_BUFFS),
+        *((f"herald_{hm}", {"herald_mode": hm}) for hm in heralds),
+        ("hd_on", {"use_her_decl": True}),
+        ("hd_off", {"use_her_decl": False}),
+        ("gd_on", {"use_ghost_dance": True}),
+        ("gd_off", {"use_ghost_dance": False}),
+        ("wd_on", {"use_wind_dancer": True}),
+        ("wd_off", {"use_wind_dancer": False}),
+        ("blink_off", {"use_blink": False}),
+        ("blas_off", {"use_blasphemy_curse": False, "blasphemy_curse": None}),
+        *(
+            (f"blas_{c}", {"use_blasphemy_curse": True, "blasphemy_curse": c, "blasphemy_quality": 20})
+            for c in ("elemental_weakness", "despair")
+        ),
+    ]
+    conflux_hd = {"extra_spirit_buff": "elemental_conflux", "use_her_decl": True}
+    for drop_lbl, drop in (
+        ("noh", {"herald_mode": "none"}),
+        ("noh_nogd", {"herald_mode": "none", "use_ghost_dance": False}),
+        ("noh_nogd_noblink", {"herald_mode": "none", "use_ghost_dance": False, "use_blink": False}),
+        (
+            "noh_nogd_noblink_nowd",
+            {"herald_mode": "none", "use_ghost_dance": False, "use_blink": False, "use_wind_dancer": False},
+        ),
+        ("nogd_noblink", {"use_ghost_dance": False, "use_blink": False}),
+        ("nogd_noblink_nowd", {"use_ghost_dance": False, "use_blink": False, "use_wind_dancer": False}),
+    ):
+        spirit.append((f"conf_hd_{drop_lbl}", {**conflux_hd, **drop}))
+        spirit.append((f"conf_{drop_lbl}", {"extra_spirit_buff": "elemental_conflux", **drop}))
+    out.extend(("spirit", lbl, p) for lbl, p in spirit)
+    out.append(("bonq", "bonq_20", {"bon_quality": 20}))
+    for csm in ("shadow_assault", "blade_of_night"):
+        out.append(("clear_mode", f"csm_{csm}", {"clear_skill_mode": csm, "bon_quality": 20}))
+    out.append(("vol", "vol_shroud_on", {"use_volatile_shades": True}))
+    out.append(("vol", "vol_shroud_off", {"use_volatile_shades": False}))
+    out.extend(_sa_swap_moves(rec, tier))
+    if str(rec.get("clear_skill_mode") or "shadow_assault") == "blade_of_night":
+        out.extend(_bon_swap_moves(rec, tier))
+    for patch in opt._iter_monk_open_option_patches(rec):
+        out.append(("open", f"open_{sorted(patch.items())}", dict(patch)))
+    return out
+
+
+def _tree_swap_moves(rec: Mapping[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:
+    """Legal 1-for-1 passive leaf-for-frontier swaps (connected, bloat-free, jewel sockets kept) around ``rec``."""
+    from sebbuild_poe2.invoker import optimizer as opt
+
+    v10 = opt.v10
+    base = {str(n) for n in (rec.get("jewel_base_nodes") or rec.get("nodes") or ())}
+    if not base:
+        return []
+    disc = {str(n) for n in (rec.get("disconnected_nodes") or ())}
+    full = base | {v10.START_ID}
+    out: list[tuple[str, str, dict[str, Any]]] = []
+    leaves = sorted(
+        (n for n in base if n not in v10.JEWEL_NODES and sum(1 for w in v10.ADJ.get(n, ()) if w in full) <= 1),
+        key=int,
+    )
+    for leaf in leaves:
+        rest = base - {leaf}
+        rest_full = rest | {v10.START_ID}
+        adds: set[str] = set()
+        for u in rest_full:
+            for w in v10.ADJ.get(u, ()):
+                # A newly added Attribute node is never needed for connectivity (``rest`` is already connected), so
+                # it is always dead / cycle Attribute bloat: skip it without running the full bloat scan.
+                if w in rest_full or w == leaf or w in disc or w in v10.ATTR_NODES:
+                    continue
+                nd = v10.RAW_NODES.get(w) or {}
+                if nd.get("stats") and not nd.get("ascendancyName") and w in opt._SORTED_ADJ_KEYS:
+                    adds.add(w)
+        # Attribute-bloat of each swapped tree is audited in the parallel evaluation worker (``tree_audit``).
+        for add in sorted(adds, key=int):
+            out.append((f"tree:{leaf}", f"tree_{leaf}_{add}", {"_tree_swap": (leaf, add)}))
+    return out
+
+
+_TREE_AUDIT_KEY = "_fcs_tree_audit"
+
+
+def _connected_from_root(nodes: set[str], root: str, adj: Mapping[str, Any]) -> bool:
+    """Order-free BFS: ``True`` iff every node in ``nodes`` is reachable from ``root`` inside ``nodes | {root}``."""
+    full = nodes | {root}
+    seen = {root}
+    stack = [root]
+    while stack:
+        u = stack.pop()
+        for w in adj.get(u, ()):
+            w = str(w)
+            if w in full and w not in seen:
+                seen.add(w)
+                stack.append(w)
+    return seen == full
+
+
+def _apply_joint_patch(rec: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Apply a (possibly combined) joint move; passive swaps are applied and re-validated for connectivity/bloat."""
+    from sebbuild_poe2.invoker import optimizer as opt
+
+    swaps = list(patch.get("_tree_swaps") or ())
+    if "_tree_swap" in patch:
+        swaps.append(patch["_tree_swap"])
+    plain = {k: v for k, v in patch.items() if k not in ("_tree_swap", "_tree_swaps")}
+    if swaps:
+        base = {str(n) for n in (rec.get("jewel_base_nodes") or rec.get("nodes") or ())}
+        new = set(base)
+        for rem, add in swaps:
+            if rem not in new or add in new:
+                return None
+            new.discard(rem)
+            new.add(add)
+        if len(new) != len(base):
+            return None
+        adj = opt.v10.ADJ
+        root = opt.v10.START_ID
+        if len(swaps) == 1:
+            # Connected base: removing a leaf and adding a node adjacent to the remaining tree keeps it connected.
+            rem, add = swaps[0]
+            full_old = base | {root}
+            rest_full = new - {add} | {root}
+            trivially_ok = sum(1 for w in adj.get(rem, ()) if w in full_old) <= 1 and any(
+                w in rest_full for w in adj.get(add, ())
+            )
+            if not trivially_ok and not _connected_from_root(new, root, adj):
+                return None
+        elif not _connected_from_root(new, root, adj):
+            return None
+        disc = {str(n) for n in (rec.get("disconnected_nodes") or ())}
+        plain["jewel_base_nodes"] = sorted(new, key=int)
+        plain["nodes"] = sorted(new | disc, key=int)
+    out = _apply_patch(rec, plain)
+    out.pop("travel_map", None)
+    if swaps:
+        out[_TREE_AUDIT_KEY] = True
+    return out
+
+
+def _merge_joint_patches(acc: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[str, Any]:
+    merged = {k: v for k, v in acc.items() if k != "_tree_swaps"}
+    swaps = list(acc.get("_tree_swaps") or ())
+    for k, v in patch.items():
+        if k == "_tree_swap":
+            swaps.append(v)
+        else:
+            merged[k] = v
+    if swaps:
+        merged["_tree_swaps"] = tuple(swaps)
+    return merged
+
+
+def _objective_value(row: Mapping[str, Any], objective: str, ref: fc.DamageOptimumRef | None = None) -> float:
+    m = row["metrics"]
+    if objective == "boss":
+        return float(m.boss_dps)
+    if objective == "clear":
+        return float(m.clear_dps)
+    assert ref is not None
+    if fc.compute_fun_comfort_score(m, ref)["passes_fun_gate"] < 0.5:
+        return -1.0
+    return min(float(m.boss_dps) / ref.boss_dps, float(m.clear_dps) / ref.clear_dps)
+
+
+def _joint_coordinate_ascent(
+    tier: str,
+    starts: Sequence[tuple[dict[str, Any], str]],
+    *,
+    tag: str,
+    rounds: int,
+    eval_fn: Any,
+    ref_fn: Any = None,
+    beam: int = 2,
+    max_frontier_per_objective: int = 3,
+    repair_top_k: int = 48,
+    repair_per_group: int = 16,
+    repair_partners_per_group: int = 3,
+) -> list[dict[str, Any]]:
+    """Deterministic batched joint coordinate (beam) ascent from ``starts`` = ``[(row, objective), ...]``.
+
+    Each round evaluates every legal single-axis move (incl. 1-for-1 passive leaf swaps) around every frontier record
+    in ONE parallel batch, then the greedy combinations of each frontier's top improving moves from distinct axes, and
+    advances to the best ``beam`` strictly-improving children per frontier (capped per objective). ``objective`` is
+    ``boss``, ``clear`` or ``fun`` (min damage ratio vs the live ``ref_fn()`` while keeping >= 5/7 fun criteria).
+    Moves that would raise the objective but fail acceptance / budget on their own (e.g. a stronger anoint that runs
+    out of Mana) are paired with every non-passive single-axis move of the same frontier (e.g. Efficiency II) so
+    coupled improvements are found too.
+    Returns the best row reached by every (start lineage, objective).
+    """
+
+    def _raw_obj(boss: float, clear: float, obj: str, ref_o: fc.DamageOptimumRef | None) -> float:
+        if obj == "boss":
+            return boss
+        if obj == "clear":
+            return clear
+        assert ref_o is not None
+        return min(boss / ref_o.boss_dps, clear / ref_o.clear_dps)
+
+    frontier = [(row, obj) for row, obj in starts]
+    lineage = list(range(len(frontier)))
+    final_rows: dict[tuple[int, str], dict[str, Any]] = {(i, obj): row for i, (row, obj) in enumerate(frontier)}
+    for rnd in range(rounds):
+        ref = ref_fn() if ref_fn is not None else None
+        cands: list[tuple[str, dict[str, Any]]] = []
+        meta: dict[str, tuple[int, str, dict[str, Any]]] = {}
+        front_moves: list[list[tuple[str, str, dict[str, Any]]]] = []
+        for f_idx, (f_row, _obj) in enumerate(frontier):
+            moves = [*_joint_damage_moves(tier, f_row["rec"]), *_tree_swap_moves(f_row["rec"])]
+            front_moves.append(moves)
+            for grp, lbl, patch in moves:
+                cand = _apply_joint_patch(f_row["rec"], patch)
+                if cand is None:
+                    continue
+                origin = f"{tag}:r{rnd}f{f_idx}:{lbl}"
+                meta[origin] = (f_idx, grp, patch)
+                cands.append((origin, cand))
+        rejected: list[dict[str, Any]] = []
+        rows = eval_fn(cands, rejected_out=rejected)
+        by_front: dict[int, list[tuple[float, str, str, dict[str, Any]]]] = {}
+        legal_val: dict[str, float] = {}
+        for r in rows:
+            mt = meta.get(r["origin"])
+            if mt is None:
+                continue
+            f_idx, grp, patch = mt
+            f_row, obj = frontier[f_idx]
+            legal_val[r["origin"]] = _objective_value(r, obj, ref)
+            gain = _objective_value(r, obj, ref) - _objective_value(f_row, obj, ref)
+            if gain > 0.0:
+                by_front.setdefault(f_idx, []).append((gain, r["sig"], grp, patch))
+        combo_cands: list[tuple[str, dict[str, Any]]] = []
+        for f_idx, lst in sorted(by_front.items()):
+            lst.sort(key=lambda x: (-x[0], x[1]))
+            used: set[str] = set()
+            used_adds: set[str] = set()
+            acc: dict[str, Any] = {}
+            for _, _, grp, patch in lst:
+                if grp in used:
+                    continue
+                if "_tree_swap" in patch:
+                    if patch["_tree_swap"][1] in used_adds:
+                        continue
+                    used_adds.add(patch["_tree_swap"][1])
+                used.add(grp)
+                acc = _merge_joint_patches(acc, patch)
+                if len(used) >= 2:
+                    cand = _apply_joint_patch(frontier[f_idx][0]["rec"], acc)
+                    if cand is not None:
+                        combo_cands.append((f"{tag}:r{rnd}f{f_idx}:combo{len(used)}", cand))
+                if len(used) >= 6:
+                    break
+        # Repair pairs: moves that would raise the objective but are rejected on their own are paired with every
+        # repairing move of the same frontier: Mana-starved moves (e.g. a stronger anoint that runs out of Mana) x
+        # Efficiency on Shadow Assault / Blade of Night, leech/regen gear, runes and Spirit/curse toggles; other
+        # acceptance failures (e.g. an off-hand that only fits once a Herald's Spirit is freed) x Spirit toggles.
+        # At most ``repair_per_group`` rejected moves per axis keep different axes (anoint, off-hand, ...) represented.
+        for f_idx, moves_f in enumerate(front_moves):
+            rej_sorted = sorted(
+                (
+                    (
+                        _raw_obj(float(rj["boss"]), float(rj["clear"]), frontier[f_idx][1], ref),
+                        rj["sig"],
+                        rj["origin"],
+                        str(rj.get("kind")),
+                    )
+                    for rj in rejected
+                    if rj.get("kind") in ("sustain", "other")
+                    and rj["origin"] in meta
+                    and meta[rj["origin"]][0] == f_idx
+                    and "_tree_swap" not in meta[rj["origin"]][2]
+                ),
+                key=lambda x: (-x[0], x[1], x[2]),
+            )
+            if not rej_sorted:
+                continue
+            picked_rej: list[tuple[str, str]] = []
+            per_grp: dict[str, int] = {}
+            for _v, _sg, origin_r, kind_r in rej_sorted:
+                grp_r = meta[origin_r][1]
+                if per_grp.get(grp_r, 0) >= repair_per_group:
+                    continue
+                per_grp[grp_r] = per_grp.get(grp_r, 0) + 1
+                picked_rej.append((origin_r, kind_r))
+                if len(picked_rej) >= repair_top_k:
+                    break
+            cur_sa_f = set(_current_sa_supports(frontier[f_idx][0]["rec"], tier))
+            cur_bon_f = set(_current_bon_supports(frontier[f_idx][0]["rec"], tier))
+
+            def _is_mana_move(
+                grp_p: str,
+                patch_p: Mapping[str, Any],
+                cur_sa: set[str] = cur_sa_f,
+                cur_bon: set[str] = cur_bon_f,
+            ) -> bool:
+                if grp_p in ("gear", "rune"):
+                    return True
+                if grp_p == "sa":
+                    return any(e in patch_p["sa_supports_override"] and e not in cur_sa for e in _MANA_SUPPORTS)
+                if grp_p == "bon":
+                    return any(e in patch_p["bon_supports_override"] and e not in cur_bon for e in _MANA_SUPPORTS)
+                return False
+
+            # Partners = the best LEGAL single repairing moves of this frontier (by their own objective value).
+            mana_ranked: dict[str, list[tuple[float, str, str, dict[str, Any]]]] = {}
+            spirit_ranked: list[tuple[float, str, str, dict[str, Any]]] = []
+            for grp_p, lbl_p, patch_p in moves_f:
+                v_p = legal_val.get(f"{tag}:r{rnd}f{f_idx}:{lbl_p}")
+                if v_p is None:
+                    continue
+                if grp_p == "spirit":
+                    spirit_ranked.append((v_p, lbl_p, grp_p, patch_p))
+                elif _is_mana_move(grp_p, patch_p):
+                    mana_ranked.setdefault(grp_p, []).append((v_p, lbl_p, grp_p, patch_p))
+            mana_partners = [
+                x
+                for grp_p in sorted(mana_ranked)
+                for x in sorted(mana_ranked[grp_p], key=lambda y: (-y[0], y[1]))[:repair_partners_per_group]
+            ]
+            spirit_partners = sorted(spirit_ranked, key=lambda y: (-y[0], y[1]))[: 2 * repair_partners_per_group]
+            for origin_r, kind_r in picked_rej:
+                _fi, grp_r, patch_r = meta[origin_r]
+                for _vp, lbl_p, grp_p, patch_p in mana_partners if kind_r == "sustain" else spirit_partners:
+                    if grp_p == grp_r:
+                        continue
+                    cand = _apply_joint_patch(frontier[f_idx][0]["rec"], _merge_joint_patches(patch_r, patch_p))
+                    if cand is not None:
+                        combo_cands.append((f"{origin_r}+{lbl_p}", cand))
+        combo_rows = eval_fn(combo_cands) if combo_cands else []
+        ref = ref_fn() if ref_fn is not None else ref
+        # Children: every lineage (ascent start) keeps its best strictly-improving child so a start with a different
+        # co-adapted tree is never crowded out by another start's higher early values; remaining slots go to the
+        # best other children per objective. Frontiers without any strictly-improving child are local optima of
+        # this move set (all single moves + combos + repairs were evaluated) and retire.
+        children: list[tuple[str, int, float, str, dict[str, Any]]] = []
+        for f_idx, (f_row, obj) in enumerate(frontier):
+            pref = f"{tag}:r{rnd}f{f_idx}:"
+            base_v = _objective_value(f_row, obj, ref)
+            better = sorted(
+                (
+                    (_objective_value(r, obj, ref), r["sig"], r)
+                    for r in (*rows, *combo_rows)
+                    if str(r["origin"]).startswith(pref)
+                ),
+                key=lambda x: (-x[0], x[1]),
+            )
+            better = [x for x in better if x[0] > base_v + 1e-12 * abs(base_v)]
+            if better:
+                final_rows[(lineage[f_idx], obj)] = better[0][2]
+            children.extend((obj, lineage[f_idx], v, sg, rw) for v, sg, rw in better[:beam])
+        if not children:
+            break
+        children.sort(key=lambda x: (x[0], -x[2], x[3]))
+        new_front: list[tuple[dict[str, Any], str]] = []
+        new_lineage: list[int] = []
+        kept_sigs: set[tuple[str, str]] = set()
+        per_obj: dict[str, int] = {}
+        for obj_c, lin_c, _v, sig_c, row_c in children:
+            if lin_c in new_lineage or (obj_c, sig_c) in kept_sigs:
+                continue
+            kept_sigs.add((obj_c, sig_c))
+            new_front.append((row_c, obj_c))
+            new_lineage.append(lin_c)
+            per_obj[obj_c] = per_obj.get(obj_c, 0) + 1
+        for obj_c, lin_c, _v, sig_c, row_c in children:
+            if per_obj.get(obj_c, 0) >= max_frontier_per_objective or (obj_c, sig_c) in kept_sigs:
+                continue
+            kept_sigs.add((obj_c, sig_c))
+            new_front.append((row_c, obj_c))
+            new_lineage.append(lin_c)
+            per_obj[obj_c] = per_obj.get(obj_c, 0) + 1
+        frontier = new_front
+        lineage = new_lineage
+    return [final_rows[k] for k in sorted(final_rows)]
+
+
 def _generate_comfort_variants(tier: str, seed_rec: dict[str, Any], tag: str) -> list[tuple[str, dict[str, Any]]]:
     """Generate rich, fair Comfort & Fun variants around one seed record."""
     from sebbuild_poe2.invoker import optimizer as opt
@@ -826,6 +1433,7 @@ def _generate_comfort_variants(tier: str, seed_rec: dict[str, Any], tag: str) ->
         ("no_wd", {"use_wind_dancer": False, "use_her_decl": False}),
         ("no_buff", {"extra_spirit_buff": "none"}),
         ("no_buff_wd", {"extra_spirit_buff": "none", "use_wind_dancer": False, "use_her_decl": False}),
+        ("no_clar_prec", {"clarity_tier": 0, "precision_tier": 0}),
         (
             "no_buff_clar",
             {"extra_spirit_buff": "none", "use_wind_dancer": False, "clarity_tier": 0, "precision_tier": 0},
@@ -837,13 +1445,21 @@ def _generate_comfort_variants(tier: str, seed_rec: dict[str, Any], tag: str) ->
             [
                 ("no_herald_wd", {"herald_mode": "none", "use_wind_dancer": False, "use_her_decl": False}),
                 ("no_herald_buff", {"herald_mode": "none", "extra_spirit_buff": "none"}),
+                (
+                    "no_herald_solar",
+                    {
+                        "herald_mode": "none",
+                        "extra_spirit_buff": "none",
+                        "amulet_mode": "solar",
+                        "use_wind_dancer": False,
+                    },
+                ),
             ]
         )
 
     # 1. Blink variants (bug fix: ALSO explicitly try use_blasphemy_curse=False + CDR II / Uhtred supports!)
     for s_name, s_patch in spirit_frees:
-        bsups = ("cdr2", "uhtred") if s_name in ("direct", "no_wd", "no_buff_wd") else ("cdr2",)
-        for bsup in bsups:
+        for bsup in ("cdr2", "uhtred"):
             p = {**s_patch, "use_blink": True, "blink_quality": 20, "blink_support_mode": bsup}
             out.append((f"{tag}:blink_{bsup}_{s_name}", _apply_patch(seed_rec, p)))
             # Explicitly drop Blasphemy so Blink never silently drops Conflux/Herald on Blasphemy seeds!
@@ -854,12 +1470,7 @@ def _generate_comfort_variants(tier: str, seed_rec: dict[str, Any], tag: str) ->
                         _apply_patch(seed_rec, {**p, "use_blasphemy_curse": False, "blasphemy_curse": None}),
                     )
                 )
-            if (
-                "herald_mode" not in s_patch
-                and cur_hm == "none"
-                and bsup == "cdr2"
-                and s_name in ("direct", "no_buff_wd")
-            ):
+            if "herald_mode" not in s_patch and cur_hm == "none" and bsup == "cdr2":
                 out.append(
                     (
                         f"{tag}:blink_{s_name}_h{pref_hm}",
@@ -872,7 +1483,7 @@ def _generate_comfort_variants(tier: str, seed_rec: dict[str, Any], tag: str) ->
 
     # 2. Blasphemy auto-curse variants (Despair & Elemental Weakness)
     for curse in ("elemental_weakness", "despair"):
-        for s_name, s_patch in spirit_frees[:5]:
+        for s_name, s_patch in spirit_frees[:7]:
             p = {**s_patch, "use_blasphemy_curse": True, "blasphemy_curse": curse, "blasphemy_quality": 20}
             out.append((f"{tag}:blas_{curse}_{s_name}", _apply_patch(seed_rec, p)))
 
@@ -939,20 +1550,21 @@ def _generate_comfort_variants(tier: str, seed_rec: dict[str, Any], tag: str) ->
     ]
     seed_asc = extract_ascendancy(seed_rec)
     uses_grace = opt._record_uses_grace(seed_rec)
-    if uses_grace:
-        for curse in ("elemental_weakness", "despair"):
-            for s_name, s_patch in combo_frees:
-                if s_name.startswith("no_herald") and cur_hm == "none":
-                    continue
+    for curse in ("elemental_weakness", "despair"):
+        for s_name, s_patch in combo_frees:
+            if s_name.startswith("no_herald") and cur_hm == "none":
+                continue
+            for bsup in (None, "cdr2", "uhtred"):
                 p = {
                     **s_patch,
                     "use_blink": True,
                     "blink_quality": 20,
+                    **({"blink_support_mode": bsup} if bsup else {}),
                     "use_blasphemy_curse": True,
                     "blasphemy_curse": curse,
                     "blasphemy_quality": 20,
                 }
-                out.append((f"{tag}:blink_blas_{curse}_{s_name}", _apply_patch(seed_rec, p)))
+                out.append((f"{tag}:blink_blas_{curse}_{bsup}_{s_name}", _apply_patch(seed_rec, p)))
 
     # 4. Button-reduction tweak: drop manual Despair if currently on
     if seed_rec.get("use_despair"):
@@ -1105,6 +1717,36 @@ def _generate_comfort_variants(tier: str, seed_rec: dict[str, Any], tag: str) ->
         out.append((f"{tag}:am_everlasting_ee", _apply_patch(seed_rec, {"amulet_mode": "everlasting_gaze"})))
         for ee_p in ("ee_dominus_grasp_5link", "ee_nova_5link"):
             out.append((f"{tag}:{ee_p}", _apply_patch(seed_rec, {"ee_support_profile": ee_p})))
+    # Shadow Assault support swaps on comfort/fun seeds: Volatile Shades ON Shadow Assault (its OWN Final-Strike Shades
+    # explode, `Volatile_Shades.txt:13`), Overabundance II, Rapid Attacks II, Magnified Area II, Close Combat II,
+    # Elemental Armament II, Elemental Focus (all PoE2DB-legal via `build_sa_support_profile`).
+    cur_sa = _current_sa_supports(seed_rec, tier)
+    for _grp, lbl, patch in _sa_swap_moves(seed_rec, tier):
+        new_sa = patch["sa_supports_override"]
+        added = [x for x in new_sa if x not in cur_sa]
+        if not added or added[0] not in _COMFORT_SA_SWAP_ADDS:
+            continue
+        out.append((f"{tag}:{lbl}", _apply_patch(seed_rec, patch)))
+        if added[0] == "Volatile Shades":
+            out.append(
+                (
+                    f"{tag}:{lbl}_blink",
+                    _apply_patch(
+                        seed_rec,
+                        {
+                            **patch,
+                            "clear_skill_mode": "shadow_assault",
+                            "use_blink": True,
+                            "blink_quality": 20,
+                            "blink_support_mode": "cdr2",
+                            "use_wind_dancer": False,
+                            "use_her_decl": False,
+                            "use_blasphemy_curse": False,
+                            "blasphemy_curse": None,
+                        },
+                    ),
+                )
+            )
     # Volatile Shades (on Shroud), Frozen Spite (on BoN), Quipolatl's Soul Core of Flow (Helm CDR)
     out.append((f"{tag}:vol_shades", _apply_patch(seed_rec, {"use_volatile_shades": True})))
     for bsup in ("cdr2", "uhtred"):
@@ -1850,11 +2492,17 @@ def select_tier_fun_comfort(
     incumbent_rec: dict[str, Any] | None = None,
     workers: int = 1,
     mid_ceiling_div: float | None = None,
+    prior_champion_recs: Sequence[dict[str, Any]] = (),
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Run two-phase fair ``fun_comfort`` selection for ``late`` or ``chase``.
 
     Returns ``(winning_rec, evidence_payload)`` where ``evidence_payload`` contains
     ``damage_optimum_ref``, ``fun_comfort_breakdown``, and ``fun_comfort_runner_ups``.
+
+    The search itself never starts from ``incumbent_rec`` or ``prior_champion_recs`` (the previous run's exact
+    DamageOptimumRef boss/clear champions); both are only re-evaluated and compete as extra candidates at the end.
+    Re-running with a run's own winner and champions therefore sees a subset of that run's candidate set that still
+    contains the winner and both champions, i.e. the same reference and the same winner (a fixed point).
     """
     t = str(tier).strip().lower()
     if t not in ("late", "chase"):
@@ -1866,6 +2514,9 @@ def select_tier_fun_comfort(
         asc: {"attempted": 0, "accepted": 0, "rejected": 0} for asc in MONK_ASCENDANCIES
     }
     n_pool_w = default_max_workers(workers)
+    # Raw damage of every candidate rejected by acceptance / budget (any pass), so the joint ascent can pair a
+    # previously rejected Mana-starved move with a repairing move even if an earlier pass evaluated it first.
+    rej_all: list[dict[str, Any]] = []
 
     def _build_ref(rows: Sequence[dict[str, Any]]) -> tuple[fc.DamageOptimumRef, dict[str, Any], dict[str, Any]]:
         boss_ch = max(rows, key=lambda r: (r["metrics"].boss_dps, r["score"]))
@@ -1884,12 +2535,15 @@ def select_tier_fun_comfort(
 
     pool_cm = make_process_pool(n_pool_w) if n_pool_w > 1 else nullcontext(None)
     with pool_cm as shared_ex:
-        # Step 0: Evaluate initial damage-first pool (primary + refined finalists + exact incumbent).
+        from sebbuild_poe2.invoker import optimizer as opt
+
+        # Step 0: Evaluate initial damage-first pool (primary + refined finalists). The exact incumbent (also present
+        # in the upstream refined pool) is held out of the search and only competes at the end.
+        has_inc = incumbent_rec is not None and bool(incumbent_rec.get("nodes"))
+        inc_sig = opt._endgame_loadout_dedup_key(incumbent_rec, t) if has_inc else None
         init_cands: list[tuple[str, dict[str, Any]]] = [("damage_first_primary", _apply_patch(primary_rec, {}))]
-        if incumbent_rec is not None and incumbent_rec.get("nodes"):
-            init_cands.append(("incumbent_baseline", _apply_patch(incumbent_rec, {})))
         for i, r in enumerate(pool_recs):
-            if isinstance(r, Mapping) and r.get("nodes"):
+            if isinstance(r, Mapping) and r.get("nodes") and opt._endgame_loadout_dedup_key(r, t) != inc_sig:
                 init_cands.append((f"pool_{i}", _apply_patch(r, {})))
         all_legal.extend(
             _eval_batch(
@@ -1901,17 +2555,11 @@ def select_tier_fun_comfort(
                 mid_ceiling_div=mid_ceiling_div,
                 executor=shared_ex,
                 class_stats=class_stats,
+                rejected_out=rej_all,
             )
         )
         if not all_legal:
             raise RuntimeError(f"select_tier_fun_comfort({t}): zero legal candidates in initial pool!")
-
-        inc_row = next((r for r in all_legal if r["origin"] == "incumbent_baseline"), None)
-        if inc_row is None and incumbent_rec is not None and incumbent_rec.get("nodes"):
-            from sebbuild_poe2.invoker import optimizer as opt
-
-            inc_sig = opt._endgame_loadout_dedup_key(incumbent_rec, t)
-            inc_row = next((r for r in all_legal if r["sig"] == inc_sig), None)
 
         # Ensure all 3 Monk ascendancies are represented before the Pass 1 damage sweep.
         asc_cands = _ensure_all_three_ascendancy_bases(t, all_legal[0]["rec"], all_legal)
@@ -1925,11 +2573,12 @@ def select_tier_fun_comfort(
                 mid_ceiling_div=mid_ceiling_div,
                 executor=shared_ex,
                 class_stats=class_stats,
+                rejected_out=rej_all,
             )
         )
 
         # Pass 1: Targeted pure-Boss and pure-Clear legal sweep across top diverse seeds (all 3 ascendancies).
-        p1_seeds = _pick_diverse_seeds(all_legal, max_seeds=4)
+        p1_seeds = _pick_diverse_seeds(all_legal, max_seeds=8)
         p1_cands: list[tuple[str, dict[str, Any]]] = []
         for s_idx, s_row in enumerate(p1_seeds):
             p1_cands.extend(_generate_damage_sweep_variants(t, s_row["rec"], f"p1s{s_idx}_{s_row['ascendancy'][:3]}"))
@@ -1943,11 +2592,95 @@ def select_tier_fun_comfort(
                 mid_ceiling_div=mid_ceiling_div,
                 executor=shared_ex,
                 class_stats=class_stats,
+                rejected_out=rej_all,
             )
         )
 
+        by_sig: dict[str, dict[str, Any]] = {}
+        rej_by_sig: dict[str, dict[str, Any]] = {}
+        len_indexed = [0, 0]
+
+        def _eval_into_pool(
+            cands: Sequence[tuple[str, dict[str, Any]]], rejected_out: list[dict[str, Any]] | None = None
+        ) -> list[dict[str, Any]]:
+            """Evaluate ``cands`` into the shared legal pool.
+
+            Returns the newly evaluated rows PLUS origin-relabelled aliases of every already-evaluated duplicate
+            (and of already-rejected duplicates into ``rejected_out``), so an ascent lineage still sees a move whose
+            result another lineage / an earlier pass already produced. Aliases are never added to the pool twice.
+            """
+            for r_k in all_legal[len_indexed[0] :]:
+                by_sig.setdefault(r_k["sig"], r_k)
+            len_indexed[0] = len(all_legal)
+            for rj in rej_all[len_indexed[1] :]:
+                rej_by_sig.setdefault(rj["sig"], rj)
+            rej_new: list[dict[str, Any]] = []
+            sig_pairs: list[tuple[str, str]] = []
+            rows_ev = _eval_batch(
+                t,
+                cands,
+                seen_sigs=seen_sigs,
+                workers=workers,
+                check_budget=check_budget,
+                mid_ceiling_div=mid_ceiling_div,
+                executor=shared_ex,
+                class_stats=class_stats,
+                rejected_out=rej_new,
+                sig_out=sig_pairs,
+            )
+            all_legal.extend(rows_ev)
+            for r_k in rows_ev:
+                by_sig.setdefault(r_k["sig"], r_k)
+            len_indexed[0] = len(all_legal)
+            rej_all.extend(rej_new)
+            for rj in rej_new:
+                rej_by_sig.setdefault(rj["sig"], rj)
+            len_indexed[1] = len(rej_all)
+            out_rows = list(rows_ev)
+            fresh = {r_k["origin"] for r_k in rows_ev} | {rj["origin"] for rj in rej_new}
+            for origin_k, sig_k in sig_pairs:
+                if origin_k in fresh:
+                    continue
+                if sig_k in by_sig:
+                    out_rows.append({**by_sig[sig_k], "origin": origin_k})
+                elif sig_k in rej_by_sig:
+                    rej_new.append({**rej_by_sig[sig_k], "origin": origin_k})
+            if rejected_out is not None:
+                rejected_out.extend(rej_new)
+            return out_rows
+
+        def _top_rows(objective: str, k: int) -> list[dict[str, Any]]:
+            ranked = sorted(
+                all_legal,
+                key=lambda r: (
+                    -(r["metrics"].boss_dps if objective == "boss" else r["metrics"].clear_dps),
+                    r["sig"],
+                ),
+            )
+            return ranked[:k]
+
+        # Pass 1b: Joint legal damage coordinate ascent (pure Boss AND pure Clear) over weapon/off-hand bases, every
+        # modeled anoint, Spirit reservations, gear/rune/amulet/boots/Mageblood, SA & BoN 20Q support swaps, then
+        # bounded local passive branch swaps on the champions and a final joint round on the swapped trees.
+        # The damage-first primary is always an ascent start too: its (co-adapted) tree often leads to a different,
+        # higher local optimum than the top single-axis Pass-1 variants.
+        prim_row = next((r for r in all_legal if r["origin"] == "damage_first_primary"), None)
+        jd_starts: list[tuple[dict[str, Any], str]] = []
+        jd_seen: set[tuple[str, str]] = set()
+        for r_s, o_s in (
+            *((r, "boss") for r in _top_rows("boss", 2)),
+            *((r, "clear") for r in _top_rows("clear", 2)),
+            *((prim_row, o) for o in ("boss", "clear") if prim_row is not None),
+        ):
+            if (r_s["sig"], o_s) not in jd_seen:
+                jd_seen.add((r_s["sig"], o_s))
+                jd_starts.append((r_s, o_s))
+        _joint_coordinate_ascent(
+            t, jd_starts, tag="jd", rounds=6, eval_fn=_eval_into_pool, beam=3, max_frontier_per_objective=3
+        )
+
         # Pass 2: Rich Comfort & Fun candidate sweep across top diverse seeds (all 3 ascendancies).
-        p2_seeds = _pick_diverse_seeds(all_legal, max_seeds=5)
+        p2_seeds = _pick_diverse_seeds(all_legal, max_seeds=8)
         p2_cands: list[tuple[str, dict[str, Any]]] = []
         for s_idx, s_row in enumerate(p2_seeds):
             p2_cands.extend(_generate_comfort_variants(t, s_row["rec"], f"p2s{s_idx}_{s_row['ascendancy'][:3]}"))
@@ -1961,6 +2694,7 @@ def select_tier_fun_comfort(
                 mid_ceiling_div=mid_ceiling_div,
                 executor=shared_ex,
                 class_stats=class_stats,
+                rejected_out=rej_all,
             )
         )
 
@@ -2017,18 +2751,18 @@ def select_tier_fun_comfort(
                             mid_ceiling_div=mid_ceiling_div,
                             executor=shared_ex,
                             class_stats=class_stats,
+                            rejected_out=rej_all,
                         )
                     )
 
-        # Preliminary ref to pick top-3 comfort finalists PLUS top-2 >=75% damage-floor passers for joint polish.
+        # Preliminary ref to pick top-6 comfort finalists PLUS top-3 >=75% damage-floor passers for joint polish.
         prelim_ref, _, _ = _build_ref(all_legal)
-        from sebbuild_poe2.invoker import optimizer as opt
 
         top_comfort = sorted(
             all_legal,
             key=lambda r: fc.rank_fun_comfort_key(True, r["metrics"], prelim_ref),
             reverse=True,
-        )[:3]
+        )[:6]
         seen_pol_sigs = {r["sig"] for r in top_comfort}
         top_floor_extra = sorted(
             (
@@ -2042,7 +2776,7 @@ def select_tier_fun_comfort(
                 fc.compute_fun_comfort_score(r["metrics"], prelim_ref)["total"],
             ),
             reverse=True,
-        )[:2]
+        )[:3]
         polish_seeds = [*top_comfort, *top_floor_extra]
         polish_cands: list[tuple[str, dict[str, Any]]] = []
         for c_idx, c_row in enumerate(polish_seeds):
@@ -2143,10 +2877,47 @@ def select_tier_fun_comfort(
                 mid_ceiling_div=mid_ceiling_div,
                 executor=shared_ex,
                 class_stats=class_stats,
+                rejected_out=rej_all,
             )
         )
 
-    # Final DamageOptimumRef across ALL legal candidates evaluated (Pass 1 + Pass 2 + polish).
+        # Pass 3: Fun-preserving joint damage recovery. Re-run the SAME joint ascent (incl. Shadow Assault support
+        # swaps, weapons, anoints, Spirit, gear, passive swaps) on the top >= 5/7 fun candidates, maximizing
+        # min(boss/ref_boss, clear/ref_clear) against the live reference while keeping the fun gate. Any candidate it
+        # evaluates also raises ``DamageOptimumRef`` if it beats the current pure-damage maxima.
+        def _live_ref() -> fc.DamageOptimumRef:
+            return _build_ref(all_legal)[0]
+
+        ref_p3 = _live_ref()
+        fun_rows = sorted(
+            (r for r in all_legal if fc.compute_fun_comfort_score(r["metrics"], ref_p3)["passes_fun_gate"] >= 0.5),
+            key=lambda r: (-_objective_value(r, "fun", ref_p3), r["sig"]),
+        )
+        fun_starts: list[tuple[dict[str, Any], str]] = []
+        seen_fun_asc_cm: set[tuple[str, str, bool]] = set()
+        for r in fun_rows:
+            key_f = (r["ascendancy"], r["clear_skill_mode"], bool(r["use_blink"]))
+            if key_f in seen_fun_asc_cm:
+                continue
+            seen_fun_asc_cm.add(key_f)
+            fun_starts.append((r, "fun"))
+            if len(fun_starts) >= 4:
+                break
+        if fun_starts:
+            _joint_coordinate_ascent(t, fun_starts, tag="fd", rounds=4, eval_fn=_eval_into_pool, ref_fn=_live_ref)
+
+        # Final competitors: the exact incumbent and the previous run's DamageOptimumRef champions (their full
+        # recorded inputs), so neither the published winner nor the observed reference can regress between reruns.
+        fin_cands: list[tuple[str, dict[str, Any]]] = []
+        if has_inc:
+            fin_cands.append(("incumbent_baseline", _apply_patch(incumbent_rec, {})))
+        for i, r in enumerate(prior_champion_recs):
+            if isinstance(r, Mapping) and r.get("nodes"):
+                fin_cands.append((f"prior_champion_{i}", _apply_patch(r, {})))
+        _eval_into_pool(fin_cands)
+        inc_row = by_sig.get(inc_sig) if inc_sig is not None else None
+
+    # Final DamageOptimumRef across ALL legal candidates evaluated (Pass 1 + 1b + Pass 2 + polish + Pass 3).
     # Guarantees opt_boss_dps and opt_clear_dps are strictly the true observed legal maxima.
     ref, boss_champ, clear_champ = _build_ref(all_legal)
 
@@ -2228,6 +2999,7 @@ def select_tier_fun_comfort(
             "threshold_frac": float(ref.threshold_frac),
             "boss_champion": _summarize_candidate(boss_champ, ref),
             "clear_champion": _summarize_candidate(clear_champ, ref),
+            "champion_recs": [copy.deepcopy(boss_champ["rec"]), copy.deepcopy(clear_champ["rec"])],
             "incumbent_baseline": _summarize_candidate(inc_row, ref) if inc_row is not None else None,
             "total_legal_candidates_evaluated": len(ordered_legal),
             "qualifying_candidates_count": len(all_qualifying),
@@ -2243,3 +3015,43 @@ def select_tier_fun_comfort(
     }
 
     return copy.deepcopy(winner_row["rec"]), evidence
+
+
+def _fun_comfort_child(conn: Any, kwargs: dict[str, Any]) -> None:
+    import traceback
+
+    try:
+        conn.send(("ok", select_tier_fun_comfort(**kwargs)))
+    except BaseException:  # noqa: BLE001 - re-raised in the parent with the child traceback
+        conn.send(("err", traceback.format_exc()))
+    finally:
+        conn.close()
+
+
+def select_late_and_chase_fun_comfort(
+    late_kwargs: dict[str, Any], chase_kwargs: dict[str, Any]
+) -> tuple[tuple[dict[str, Any], dict[str, Any]], tuple[dict[str, Any], dict[str, Any]]]:
+    """Run the independent Late and Chase ``select_tier_fun_comfort`` selections concurrently.
+
+    Chase runs in a forked (non-daemon) child process with its own worker pool while Late runs in the parent; both
+    are fully deterministic and share no state, so the results are identical to running them one after the other.
+    Falls back to sequential execution where ``fork`` is unavailable.
+    """
+    import multiprocessing as mp
+
+    if "fork" not in mp.get_all_start_methods():
+        return select_tier_fun_comfort(**late_kwargs), select_tier_fun_comfort(**chase_kwargs)
+    ctx = mp.get_context("fork")
+    parent_conn, child_conn = ctx.Pipe(duplex=False)
+    proc = ctx.Process(target=_fun_comfort_child, args=(child_conn, chase_kwargs), daemon=False)
+    proc.start()
+    child_conn.close()
+    try:
+        late_res = select_tier_fun_comfort(**late_kwargs)
+        status, payload = parent_conn.recv()
+    finally:
+        parent_conn.close()
+        proc.join()
+    if status != "ok":
+        raise RuntimeError(f"Chase fun_comfort selection failed in child process:\n{payload}")
+    return late_res, payload

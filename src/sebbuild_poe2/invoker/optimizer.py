@@ -521,75 +521,129 @@ def _anoint_candidates_for_tier(tier: str, allocated_nodes: Iterable[str]) -> li
     return cheap if cheap else list(CANDIDATE_AMULET_ANOINTS)
 
 
+def _scan_attribute_node_bloat(
+    nset: frozenset[str], *, early_exit: bool
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]] | bool:
+    """Linear-time Attribute bloat scan over the induced allocated subgraph (``nset`` plus Monk Start).
+
+    With ``early_exit=True`` returns ``True`` as soon as ANY dead / cycle / zero-target Attribute node is found
+    (``False`` when clean); otherwise returns the full sorted ``(dead, cycle, zero_target)`` triple.
+
+    Equivalent to the original per-candidate BFS formulation: a non-dead Attribute node is a "cycle" node iff
+    removing it keeps every allocated non-Attribute node reachable from Start, i.e. iff it is not a vertex cut
+    (Tarjan ``low[c] >= disc[v]``) separating Start from a DFS-subtree containing a non-Attribute node.
+    """
+    start = v10.START_ID
+    adj = v10.ADJ
+    attr = v10.ATTR_NODES
+    full = nset | {start}
+    nbrs: dict[str, list[str]] = {u: [w for w in adj.get(u, ()) if w in full] for u in full}
+
+    # 1. Iterative dead-end Attribute leaf peeling (unique fixpoint; a leaf stays a leaf as peeling proceeds).
+    deg = {u: len(ws) for u, ws in nbrs.items()}
+    dead: set[str] = set()
+    stack = [n for n in nset if n in attr and deg[n] <= 1]
+    if stack and early_exit:
+        return True
+    while stack:
+        n = stack.pop()
+        if n in dead:
+            continue
+        dead.add(n)
+        for w in nbrs[n]:
+            deg[w] -= 1
+            if w in attr and w != start and w not in dead and deg[w] <= 1:
+                stack.append(w)
+
+    # 3. BFS tree from Start; Attribute nodes whose rooted subtree has ZERO notables/keystones/jewel sockets.
+    parent: dict[str, str | None] = {start: None}
+    order: list[str] = [start]
+    q2 = deque([start])
+    while q2:
+        u = q2.popleft()
+        for nb in adj.get(u, ()):
+            if nb in full and nb not in parent:
+                parent[nb] = u
+                order.append(nb)
+                q2.append(nb)
+    has_target: dict[str, bool] = {}
+    for u in reversed(order):
+        nd = v10.RAW_NODES.get(u, {})
+        has_target[u] = bool(nd.get("isNotable") or nd.get("isKeystone") or nd.get("isJewelSocket")) or has_target.get(
+            u, False
+        )
+        par = parent[u]
+        if par is not None and has_target[u]:
+            has_target[par] = True
+    zero_target = [n for n in nset if n in attr and n in parent and not has_target[n]]
+    if zero_target and early_exit:
+        return True
+
+    # 2. Vertex-cut test via iterative Tarjan DFS from Start over the induced subgraph.
+    non_attr = {n for n in nset if n not in attr}
+    disc: dict[str, int] = {start: 0}
+    low: dict[str, int] = {start: 0}
+    sub_non_attr: dict[str, int] = {start: 1 if start in non_attr else 0}
+    cut_blocks_non_attr: set[str] = set()
+    it_stack: list[tuple[str, int]] = [(start, 0)]
+    dfs_parent: dict[str, str | None] = {start: None}
+    counter = 1
+    while it_stack:
+        u, idx = it_stack[-1]
+        nb_u = nbrs[u]
+        if idx < len(nb_u):
+            it_stack[-1] = (u, idx + 1)
+            w = nb_u[idx]
+            if w not in disc:
+                disc[w] = low[w] = counter
+                counter += 1
+                sub_non_attr[w] = 1 if w in non_attr else 0
+                dfs_parent[w] = u
+                it_stack.append((w, 0))
+            elif w != dfs_parent[u]:
+                low[u] = min(low[u], disc[w])
+            continue
+        it_stack.pop()
+        par = dfs_parent[u]
+        if par is not None:
+            low[par] = min(low[par], low[u])
+            sub_non_attr[par] += sub_non_attr[u]
+            if low[u] >= disc[par] and sub_non_attr[u] > 0:
+                cut_blocks_non_attr.add(par)
+    cycle: list[str] = []
+    if non_attr.issubset(disc):
+        cycle = [n for n in nset if n in attr and n not in dead and n not in cut_blocks_non_attr]
+    if early_exit:
+        return bool(cycle)
+    return (
+        tuple(sorted(dead, key=int)),
+        tuple(sorted(cycle, key=int)),
+        tuple(sorted(zero_target, key=int)),
+    )
+
+
 @functools.lru_cache(maxsize=65536)
 def _audit_attribute_node_bloat_cached(
     nset: frozenset[str],
 ) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
-    full = nset | {v10.START_ID}
     if not nset:
         return (), (), ()
+    res = _scan_attribute_node_bloat(nset, early_exit=False)
+    assert not isinstance(res, bool)
+    return res
 
-    # 1. Iterative dead-end Attribute leaf peeling
-    peeled = set(nset)
-    dead_attr: list[str] = []
-    while True:
-        cur_full = peeled | {v10.START_ID}
-        leaves = sorted(
-            (n for n in peeled if n in v10.ATTR_NODES and sum(1 for nb in v10.ADJ.get(n, ()) if nb in cur_full) <= 1),
-            key=int,
-        )
-        if not leaves:
-            break
-        dead_attr.extend(leaves)
-        peeled.difference_update(leaves)
 
-    # 2. Cycle / redundant Attribute nodes (removable while keeping every non-Attribute allocated node connected)
-    non_attr = {n for n in nset if n not in v10.ATTR_NODES}
-    cycle_attr: list[str] = []
-    for cand in sorted((n for n in nset if n in v10.ATTR_NODES and n not in dead_attr), key=int):
-        rem_nodes = full - {cand}
-        seen = {v10.START_ID}
-        q = deque([v10.START_ID])
-        while q:
-            u = q.popleft()
-            for nb in v10.ADJ.get(u, ()):
-                if nb in rem_nodes and nb not in seen:
-                    seen.add(nb)
-                    q.append(nb)
-        if non_attr.issubset(seen):
-            cycle_attr.append(cand)
+@functools.lru_cache(maxsize=131072)
+def _has_attribute_node_bloat_cached(nset: frozenset[str]) -> bool:
+    if not nset:
+        return False
+    return bool(_scan_attribute_node_bloat(nset, early_exit=True))
 
-    # 3. Attribute nodes whose rooted subtree contains ZERO notables, keystones, or jewel sockets
-    parent: dict[str, str | None] = {v10.START_ID: None}
-    children: dict[str, list[str]] = {u: [] for u in full}
-    q2 = deque([v10.START_ID])
-    while q2:
-        u = q2.popleft()
-        for nb in v10.ADJ.get(u, ()):
-            if nb in full and nb not in parent:
-                parent[nb] = u
-                children[u].append(nb)
-                q2.append(nb)
 
-    target_cache: dict[str, bool] = {}
-
-    def _has_target(u: str) -> bool:
-        if u in target_cache:
-            return target_cache[u]
-        nd = v10.RAW_NODES.get(u, {})
-        res = bool(nd.get("isNotable") or nd.get("isKeystone") or nd.get("isJewelSocket"))
-        if not res:
-            res = any(_has_target(c) for c in children.get(u, ()))
-        target_cache[u] = res
-        return res
-
-    zero_target_attr = tuple(
-        sorted(
-            (n for n in nset if n in v10.ATTR_NODES and n in parent and not _has_target(n)),
-            key=int,
-        )
-    )
-    return tuple(sorted(dead_attr, key=int)), tuple(sorted(cycle_attr, key=int)), zero_target_attr
+def has_attribute_node_bloat(nodes: Iterable[str]) -> bool:
+    """Early-exit boolean form of :func:`audit_attribute_node_bloat` (``any(audit_attribute_node_bloat(nodes))``)."""
+    nset = frozenset(str(n) for n in nodes if str(n) != v10.START_ID)
+    return _has_attribute_node_bloat_cached(nset)
 
 
 def audit_attribute_node_bloat(nodes: Iterable[str]) -> tuple[list[str], list[str], list[str]]:
@@ -1640,14 +1694,14 @@ def _trim_base_leaves_for_disconnected(
         protect_sockets_and_keystones=True,
         geom=geom,
     )
-    if res is not None and audit_attribute_node_bloat(res) == ([], [], []):
+    if res is not None and not has_attribute_node_bloat(res):
         return res
     # Retry protecting any leaf whose removal exposed a 0-notable-subtree Attribute node
     base_set = {str(n) for n in base_nodes}
     for _ in range(12):
         if res is None:
             return None
-        if audit_attribute_node_bloat(res) == ([], [], []):
+        if not has_attribute_node_bloat(res):
             return res
         removed = base_set - set(res)
         if not removed:
@@ -1664,7 +1718,7 @@ def _trim_base_leaves_for_disconnected(
             protect_sockets_and_keystones=True,
             geom=geom,
         )
-    return res if (res is not None and audit_attribute_node_bloat(res) == ([], [], [])) else None
+    return res if (res is not None and not has_attribute_node_bloat(res)) else None
 
 
 def _invoker_jewel_profile(tier: str, base_nodes: Sequence[str], geom: je.PassiveTreeGeometry) -> toh.JewelProfileSpec:
@@ -10156,6 +10210,10 @@ def _sync_endgame_record_metrics(rec: dict, r: dict, tier: str, *, travel_map: d
     }
     rec.update(r)
     rec.update(keep_meta)
+    if "bon_quality" in r:
+        # Persist the EFFECTIVE Blade of Night quality (0 unless Blade of Night is the clear skill) so a stale input
+        # quality never disagrees with the replayed record.
+        rec["bon_quality"] = int(r["bon_quality"])
     sa_sups = list(r.get("supports_list") or ())
     rec["supports_list"] = sa_sups
     rec["sa_supports_override"] = sa_sups
@@ -11641,6 +11699,48 @@ def _refine_late_for_whole_build_budget(
     return best_rec, prem
 
 
+class _ForkedCall:
+    """Run ``fn(*args, **kwargs)`` in a forked (non-daemon) child process while the parent keeps working.
+
+    The child may create its own worker pools; ``result()`` returns the pickled return value (re-raising failures with
+    the child traceback). Without ``fork`` the call simply runs lazily in-process inside ``result()``.
+    """
+
+    def __init__(self, fn: object, *args: object, **kwargs: object) -> None:
+        import multiprocessing as mp
+
+        self._fn, self._args, self._kwargs = fn, args, kwargs
+        self._proc = None
+        if "fork" in mp.get_all_start_methods():
+            ctx = mp.get_context("fork")
+            self._conn, child_conn = ctx.Pipe(duplex=False)
+            self._proc = ctx.Process(target=self._child, args=(child_conn,), daemon=False)
+            self._proc.start()
+            child_conn.close()
+
+    def _child(self, conn: object) -> None:
+        import traceback
+
+        try:
+            conn.send(("ok", self._fn(*self._args, **self._kwargs)))
+        except BaseException:  # noqa: BLE001 - re-raised in the parent with the child traceback
+            conn.send(("err", traceback.format_exc()))
+        finally:
+            conn.close()
+
+    def result(self) -> object:
+        if self._proc is None:
+            return self._fn(*self._args, **self._kwargs)
+        try:
+            status, payload = self._conn.recv()
+        finally:
+            self._conn.close()
+            self._proc.join()
+        if status != "ok":
+            raise RuntimeError(f"Forked call {getattr(self._fn, '__name__', self._fn)!r} failed:\n{payload}")
+        return payload
+
+
 def _polish_chase_winner(
     chase_rec: dict,
     *,
@@ -12272,6 +12372,15 @@ def refine_pack_for_whole_build_budgets(
     # Always run competitive Acts 1-6 campaign search around the winning Early anchor & compare vs incumbent under identical mechanics!
     new_early_base = tuple(sorted(out["early"].get("jewel_base_nodes", out["early"]["nodes"]), key=int))
     new_early_asc = tuple(sorted(out["early"].get("asc_nodes") or (), key=int))
+    # Chase polish (step 4) only reads the Chase record + Chase pools, which the campaign search and Late refinement
+    # never modify: start it now in a forked child so it overlaps them. Its inputs are snapshotted and re-checked at
+    # step 4; if they changed in the meantime the polish is simply recomputed sequentially (always lossless).
+    chase_polish_inputs = (copy.deepcopy(out["chase"]), copy.deepcopy(pools["chase"]))
+    chase_polish_call = (
+        _ForkedCall(_polish_chase_winner, chase_polish_inputs[0], geom=g, extra_candidates=chase_polish_inputs[1])
+        if (pools["chase"] or candidate_pools is not None or incumbent_nested is not None)
+        else None
+    )
     camp_res_re = optimize_campaign_stages(
         list(new_early_base),
         early_asc_nodes=list(new_early_asc),
@@ -12369,8 +12478,11 @@ def refine_pack_for_whole_build_budgets(
 
     # 4. Polish Chase across primary + diverse finalists + incumbent (with fixed 5-socket jewel search & sa_lv up to 40!)
     chase_pool_all: list[dict] = [copy.deepcopy(out["chase"]), *(copy.deepcopy(c) for c in pools["chase"])]
+    polished = chase_polish_call.result() if chase_polish_call is not None else None
     if pools["chase"] or candidate_pools is not None or incumbent_nested is not None:
-        out["chase"] = _polish_chase_winner(out["chase"], geom=g, extra_candidates=pools["chase"])
+        if polished is None or (out["chase"], pools["chase"]) != chase_polish_inputs:
+            polished = _polish_chase_winner(out["chase"], geom=g, extra_candidates=pools["chase"])
+        out["chase"] = polished
         chase_pool_all.append(copy.deepcopy(out["chase"]))
 
     prem_by_tier: dict[str, list[dict]] = {"early": early_prem, "mid": mid_prem, "late": late_prem, "chase": []}
@@ -12401,20 +12513,31 @@ def refine_pack_for_whole_build_budgets(
     )
     inc_late_fc = incumbent_nested.get("late") if isinstance(incumbent_nested, Mapping) else None
     inc_chase_fc = incumbent_nested.get("chase") if isinstance(incumbent_nested, Mapping) else None
-    out["late"], late_fc_ev = _fcs.select_tier_fun_comfort(
-        "late",
-        out["late"],
-        [*late_refined_pool, *pools["late"]],
-        incumbent_rec=inc_late_fc if isinstance(inc_late_fc, dict) else None,
-        workers=n_ref_w,
-        mid_ceiling_div=mid_ceil_fc,
-    )
-    out["chase"], chase_fc_ev = _fcs.select_tier_fun_comfort(
-        "chase",
-        out["chase"],
-        chase_pool_all,
-        incumbent_rec=inc_chase_fc if isinstance(inc_chase_fc, dict) else None,
-        workers=n_ref_w,
+
+    def _prior_fc_champions(tk_c: str) -> list[dict]:
+        se_inc = incumbent_nested.get("search_evidence") if isinstance(incumbent_nested, Mapping) else None
+        ref_inc = ((se_inc or {}).get(tk_c) or {}).get("damage_optimum_ref") or {}
+        return [copy.deepcopy(r) for r in ref_inc.get("champion_recs") or () if isinstance(r, dict)]
+
+    # Late and Chase selections are independent: run them concurrently (deterministic, identical results).
+    (out["late"], late_fc_ev), (out["chase"], chase_fc_ev) = _fcs.select_late_and_chase_fun_comfort(
+        {
+            "tier": "late",
+            "primary_rec": out["late"],
+            "pool_recs": [*late_refined_pool, *pools["late"]],
+            "incumbent_rec": inc_late_fc if isinstance(inc_late_fc, dict) else None,
+            "prior_champion_recs": _prior_fc_champions("late"),
+            "workers": n_ref_w,
+            "mid_ceiling_div": mid_ceil_fc,
+        },
+        {
+            "tier": "chase",
+            "primary_rec": out["chase"],
+            "pool_recs": chase_pool_all,
+            "incumbent_rec": inc_chase_fc if isinstance(inc_chase_fc, dict) else None,
+            "prior_champion_recs": _prior_fc_champions("chase"),
+            "workers": n_ref_w,
+        },
     )
     fc_evidence_by_tier: dict[str, dict] = {"late": late_fc_ev, "chase": chase_fc_ev}
     print(
@@ -12832,6 +12955,34 @@ def refine_pack_for_whole_build_budgets(
             sk: list(sups) for sk, sups, _ in _inv_b.stage_skill_bar(_st_num_fin, r_final)
         }
         ev_t["utility_link_audit"] = util_link_audit
+        # Exact incumbents can bypass premium refinement. Keep the best
+        # replayed alternative rejected solely by the whole-build ceiling.
+        if tk != "chase" and not prem_by_tier[tk]:
+            comparisons = [*clear_arch_comp["architectures"], clear_arch_comp["best_unbudgeted_alternative"]]
+            upgrades = [
+                row
+                for row in comparisons
+                if row
+                and row.get("valid")
+                and row["passes_hard_acceptance"]
+                and row["passes_herald_gate"]
+                and row["coverage_preserved"]
+                and not row["passes_whole_build_budget_gate"]
+                and (row["provisional_whole_build_ceiling_div"] or 0) > aud["target_whole_build_div"]
+            ]
+            if upgrades:
+                alt = max(upgrades, key=lambda row: row["score"])
+                prem_by_tier[tk].append(
+                    {
+                        **alt,
+                        "tier": tk,
+                        "label": f"{tk.title()}+ alternative: {alt['architecture']}",
+                        "supports": alt["sa_supports"],
+                        "delta_known_div": alt["delta_known_div_vs_default"],
+                        "score_delta_vs_published": alt["score_delta"],
+                        "notes": alt["rejection_reason"],
+                    }
+                )
         ev_t["premium_alternatives"] = prem_by_tier[tk]
         if tk in fc_evidence_by_tier:
             from sebbuild_poe2.core import fun_comfort as _fc_core
@@ -14911,17 +15062,17 @@ def main(
         search_profile=eff_profile,
     )
     for tk in ("early", "mid", "late", "chase"):
-        w = out["winners"][tk]
-        r = w["res"]
-        c = w["cfg"]
-        n_attr = sum(1 for n in w["nodes"] if n in v10.ATTR_NODES)
+        # Print the SETTLED nested record (what is persisted), not the pre-refinement Phase C winner config.
+        rec = out["nested"][tk]
+        nodes = list(rec.get("nodes") or ())
+        n_attr = sum(1 for n in nodes if n in v10.ATTR_NODES)
         print(
-            f"[{tk:5s}] {c['asc_key']} | {c.get('weapon_style', 'ele')}/{c['weapon_base']} | am={c.get('amulet_mode')} "
-            f"| gp={c.get('gear_suffix_profile', 'balanced')} | h={c.get('herald_mode')} | buff={c.get('buff')} "
-            f"| an={c['anoint']} | socks={r.get('jewels')} | "
-            f"Boss={r['offense']['sustained_boss_dps']:,} Clear={r['clearing']['clear_dps']:,} "
-            f"Pool={r['defenses']['pool']} (ElePen={r['defenses']['ele_mh_pinnacle_pen']}) "
-            f"Attr={n_attr}/{len(w['nodes'])} Score={w['score']:.2f}"
+            f"[{tk:5s}] {rec.get('ascendancy_key')} | {rec.get('weapon_style', 'ele')}/{rec.get('weapon_base')}"
+            f"+{rec.get('oh_weapon_base')} | am={rec.get('amulet_mode')} | gp={rec.get('gear_suffix_profile')} "
+            f"| h={rec.get('herald_mode')} | buff={rec.get('extra_spirit_buff')} | an={rec.get('amulet_anoint')} "
+            f"| clear={rec.get('clear_skill_mode')} | socks={rec.get('jewels')} | "
+            f"Boss={rec['offense']['sustained_boss_dps']:,} Clear={rec['clearing']['clear_dps']:,} "
+            f"Pool={rec['defenses']['pool']} Attr={n_attr}/{len(nodes)} Score={float(rec['score']):.4f}"
         )
 
 
