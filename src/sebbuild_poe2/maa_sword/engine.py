@@ -11551,9 +11551,10 @@ def simulate_v3_build_tier(
         if gg.get("oro_frenzy_per_s", 0.0) > 0.0:
             _ev_frenzy_gen_s += 1.0
             _ev_frenzy_sources.append("oros_sacrifice")
-        # Update mapping rotation metadata accurately for Eviscerate
+        # Update mapping rotation metadata accurately for Eviscerate (keep rotation_flags in sync for replay!)
         manual_actions_out["mapping"]["core_inputs"] = ["Eviscerate"]
         manual_actions_out["mapping"]["map_charge_route"] = _ev_eff_cr
+        manual_actions_out["rotation_flags"]["map_charge_route"] = _ev_eff_cr
         manual_actions_out["mapping"]["setup_presses_per_10s"] = round(_ev_setup_presses_10s, 2)
         manual_actions_out["mapping"]["combat_button_count"] = 1 + len(map_recurring_setups) + len(map_optional_setups)
         manual_actions_out["mapping"]["ordinary_clear_button_count"] = 1 + len(map_recurring_setups)
@@ -11623,10 +11624,31 @@ def simulate_v3_build_tier(
                 0.10 * clear_life * clear_recovery_rate,
                 _ev_clear_dps * (leech_pct / 100.0) * clr_leech_res_m * clear_leech_mult * clear_recovery_rate,
             )
-            clr_rec_s = max(clr_rec_s, clear_regen + _ev_leech_s + clear_on_hit * (_ev_tot_flickers / _ev_cycle_s))
+            clr_rec_s = clear_regen + _ev_leech_s + clear_on_hit * (_ev_tot_flickers / _ev_cycle_s)
         _ev_cost_ok = bool(clr_rec_s >= _ev_cost_s - 1e-6)
         _eviscerate_active = bool(_ev_frenzy_sustain_ok and _ev_cost_ok)
         clear_dps = _ev_clear_dps
+        # Recompute Herald of Blood / pack_clear_mult strictly from Eviscerate (zero Cyclone support leakage!)
+        _ev_hits_s = _ev_tot_flickers / max(0.35, _ev_cycle_s)
+        _ev_bleed_apply_p = 1.0 - (1.0 - clr_bleed_ch) ** max(1.0, _ev_hits_s * 0.5) if clr_bleed_ch > 0.0 else 0.0
+        _ev_bleed_dps = _ev_hit_dmg * 0.15 * clr_bleed_mag * _ev_bleed_apply_p
+        _ev_bleed_share = _ev_bleed_dps / max(1e-6, clear_dps + _ev_bleed_dps)
+        clr_blood_loss_frac = min(1.0, _ev_bleed_share + (0.20 if has_blood_of_arena else 0.0))
+        hob_pop_raw_est = max(
+            133.5, (hob_blood_loss_pct / 100.0) * clr_blood_loss_frac * float(mon_clear_lv82.base_life)
+        )
+        hob_pop_ar_dr = M.enemy_armour_reduction(float(mon_clear_lv82.armour), hob_pop_raw_est)
+        hob_clear_bonus_frac = (
+            (hob_blood_loss_pct / 100.0) * clr_blood_loss_frac * (1.0 - hob_pop_ar_dr) if hob_active else 0.0
+        )
+        pack_clear_mult = (
+            1.0
+            + hob_clear_bonus_frac * _tear_on_kill_m
+            + hoa_clear_bonus_frac
+            + _royal_queen_bonus_frac
+            + _trampletoe_bonus_frac
+            + _venopuncture_bonus_frac
+        )
         pack_clear_dps = clear_dps * pack_clear_mult
         _eff_clear_radius_m = round(_ev_radius_m, 2)
         clear_cyc_radius_m = _eff_clear_radius_m
@@ -11797,6 +11819,12 @@ def simulate_v3_build_tier(
         )
         _infernal_step_active = _is_sustain_ok
         clear_dps = _is_clear_dps
+        # Oro's Sacrifice deals NO Physical Damage -> 0 Phys Bleed / Blood Loss -> 0 Herald of Blood bonus (zero Cyclone leak!)
+        clr_blood_loss_frac = 0.0
+        hob_clear_bonus_frac = 0.0
+        pack_clear_mult = (
+            1.0 + hoa_clear_bonus_frac + _royal_queen_bonus_frac + _trampletoe_bonus_frac + _venopuncture_bonus_frac
+        )
         pack_clear_dps = clear_dps * pack_clear_mult
         # Strictly isolate Infernal Step AoE from Cyclone-only support gems (`base_char_inc_aoe + _is_inc_aoe`)!
         _eff_clear_radius_m = round(6.5 * math.sqrt(max(0.2, 1.0 + (base_char_inc_aoe + _is_inc_aoe) / 100.0)), 2)

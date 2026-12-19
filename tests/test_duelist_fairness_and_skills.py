@@ -834,6 +834,8 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
     assert r_is0["clear_skill_detail"]["repeat_rate_s"] == r_is_cyc_ra["clear_skill_detail"]["repeat_rate_s"]
     assert r_is0["clear_skill_detail"]["eff_as_mult"] == r_is_cyc_ra["clear_skill_detail"]["eff_as_mult"]
     assert r_is0["clearing"]["clear_dps"] == r_is_cyc_ra["clearing"]["clear_dps"]
+    assert r_is0["clearing"]["pack_clear_dps"] == r_is_cyc_ra["clearing"]["pack_clear_dps"]
+    assert r_is0["clearing"]["herald_of_blood_clear_bonus_pct"] == 0.0
 
     # Adding Rapid Attacks II directly to Infernal Step adds EXACTLY +0.20 (+20% increased) to eff_as_mult (NOT *1.25)!
     p_oro_self_ra = copy.deepcopy(p_oro_base)
@@ -864,6 +866,7 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
     r_ev_b, *_ = opt._replay_tier("late", p_ev_cyc_ra, stress=False)
     assert r_ev_a["clear_skill_detail"]["eff_as_mult"] == r_ev_b["clear_skill_detail"]["eff_as_mult"]
     assert r_ev_a["clearing"]["clear_dps"] == r_ev_b["clearing"]["clear_dps"]
+    assert r_ev_a["clearing"]["pack_clear_dps"] == r_ev_b["clearing"]["pack_clear_dps"]
 
     p_ev_self_ra = copy.deepcopy(p_ev_base)
     p_ev_self_ra["searched_supports"]["Eviscerate"] = ["Brutality II", "Close Combat II", "Heft", "Rapid Attacks II"]
@@ -938,7 +941,20 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
 
     assert r_ev_a["manual_actions"]["mapping"]["core_inputs"] == ["Eviscerate"]
     assert r_ev_a["manual_actions"]["mapping"]["map_charge_route"] == "smark_rd"
+    assert r_ev_a["manual_actions"]["rotation_flags"]["map_charge_route"] == "smark_rd"
     assert r_ev_a["manual_actions"]["mapping"]["setup_presses_per_10s"] > 0.0
+    # Replaying emitted manual_actions with map_stance_mode="none" MUST preserve Eviscerate's charge route!
+    p_ev_nostance = copy.deepcopy(p_ev_base)
+    p_ev_nostance["map_stance_mode"] = "none"
+    p_ev_nostance["manual_actions"]["rotation_flags"]["map_stance_mode"] = "none"
+    r_ev_ns, *_ = opt._replay_tier("late", p_ev_nostance, stress=False)
+    assert r_ev_ns["manual_actions"]["mapping"]["map_charge_route"] == "smark_rd"
+    assert r_ev_ns["manual_actions"]["rotation_flags"]["map_charge_route"] == "smark_rd"
+    p_ev_ns_rt = copy.deepcopy(p_ev_nostance)
+    p_ev_ns_rt.pop("map_charge_route", None)
+    p_ev_ns_rt["manual_actions"] = copy.deepcopy(r_ev_ns["manual_actions"])
+    r_ev_ns_rt, *_ = opt._replay_tier("late", p_ev_ns_rt, stress=False)
+    assert r_ev_ns_rt["clear_skill_detail"]["active"] is True
     assert r_is0["manual_actions"]["mapping"]["core_inputs"] == ["Infernal Step"]
 
     # 4. maa_search._dim_dict tracks all new search dimensions!
