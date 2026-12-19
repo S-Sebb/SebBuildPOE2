@@ -453,6 +453,12 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
     p_late = _base_late(saved_maa_results)
 
     # 1. Cradle of Blood realistic Bloodwell charge-gain math (stat-only -> ZERO B/C/E credit!)
+    r_no_cb, _, _, _, _ = _replay(
+        "chase",
+        p_chase,
+        use_cradle_of_blood=False,
+        gear_spec={**p_chase["gear_spec"], "use_cradle_of_blood": False},
+    )
     r_cb, _, _, _, _ = _replay(
         "chase",
         p_chase,
@@ -462,7 +468,7 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
     assert r_cb["cradle_of_blood"]["active"] is True
     assert 0.0 < r_cb["cradle_of_blood"]["charges_gained_10s"] <= 200.0
     assert r_cb["cradle_of_blood"]["bloodwell_extra_phys_pct"] >= 5.0
-    assert r_cb["bossing"]["std_eff_dps_32m"] > saved_maa_results["chase"]["bossing"]["std_eff_dps_32m"]
+    assert r_cb["bossing"]["std_eff_dps_32m"] > r_no_cb["bossing"]["std_eff_dps_32m"]
     m_cb = opt.extract_maa_fun_comfort_metrics(r_cb, "chase")
     assert "cradle_of_blood" not in fc.resolve_visual_sources(m_cb)
     assert "cradle_of_blood" not in fc.resolve_other_fun_sources(m_cb)
