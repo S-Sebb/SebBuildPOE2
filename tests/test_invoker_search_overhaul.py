@@ -1996,9 +1996,22 @@ def test_r2_canonical_support_key_and_notes_derive_from_supports_list_not_stale_
         # Fresh builder audit prices all Lv1..20 uncut gems (PR 2 Lv<=17 fix): verified total >= pre-PR2 snapshot
         # while provisional ceiling stays <= target_div (already asserted above).
         assert aud["known_total_div"] >= ev_aud["known_total_div"] - 1e-3
-        # An exact incumbent can win without a more expensive finalist.
-        premium = doc["search_evidence"][tk]["premium_alternatives"]
+        # The budget must not erase otherwise eligible premium options
+        # when the winning record came directly from an incumbent replay.
+        evidence = doc["search_evidence"][tk]
+        premium = evidence["premium_alternatives"]
         assert isinstance(premium, list)
+        comparison = evidence["clear_architecture_comparison"]
+        if any(
+            row
+            and row.get("valid")
+            and row["passes_hard_acceptance"]
+            and row["passes_herald_gate"]
+            and row["coverage_preserved"]
+            and (row["provisional_whole_build_ceiling_div"] or 0) > target_div
+            for row in [*comparison["architectures"], comparison["best_unbudgeted_alternative"]]
+        ):
+            assert len(premium) >= 1, tk
         assert all(row["tier"] == tk and row["label"] for row in premium)
         # Verify verified + modeled == known without double counting
         assert abs((aud["verified_total_div"] + aud["modeled_total_div"]) - aud["known_total_div"]) < 1e-3
@@ -2653,7 +2666,10 @@ def test_r2_campaign_slot_parity_resists_grace_implicits_and_jewel_ilvl():
         assert not missing, f"Stage {idx} ({iset.attrib.get('title')}) missing XML slots: {missing}"
         has_ws1 = "Weapon 1" in slot_map and "Weapon 2" in slot_map
         has_ws2 = "Weapon 1 Swap" in slot_map and "Weapon 2 Swap" in slot_map
-        assert has_ws1 or has_ws2, f"Stage {idx} ({iset.attrib.get('title')}) missing dual weapon slots!"
+        assert has_ws1, f"Stage {idx} ({iset.attrib.get('title')}) missing Set I daggers!"
+        if idx == 10 and has_ws2:
+            for hand in ("Weapon 1", "Weapon 2"):
+                assert slot_map[hand] == slot_map[f"{hand} Swap"]
         if idx <= 6:
             exp_lv = int(v7sim.CAMPAIGN_STAGE_CONFIG[idx]["level"])
             for sname, iid in slot_map.items():

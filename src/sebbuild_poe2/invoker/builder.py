@@ -21,6 +21,7 @@ import sys
 import xml.etree.ElementTree as ET
 from collections import deque
 from collections.abc import Mapping, Sequence
+from functools import lru_cache
 from pathlib import Path
 
 from sebbuild_poe2.core import gem_meta as gm
@@ -387,61 +388,91 @@ def compute_campaign_stage_reqs_and_gear(
     camp_gear_attrs: dict[int, tuple[int, int, int]] = {}
     cmeta = campaign_stage_meta or {}
     for s in range(1, 7):
-        char_lv = int(STAGE_META[s][2])
-        s_meta = cmeta.get(str(s)) or cmeta.get(s)
-        gem_s, gem_d, gem_i = compute_stage_gem_attr_reqs(s, stage_skill_bar(s, campaign_meta=s_meta), char_lv)
-        if s_meta and s_meta.get("dagger_base"):
-            c_items, _ = dit.build_campaign_dagger_loadout(
-                s,
-                dagger_base=s_meta.get("dagger_base"),
-                weapon_style=str(s_meta.get("weapon_style") or "ele"),
-                amulet_base=s_meta.get("amulet_base"),
-                accessory_profile=str(s_meta.get("accessory_profile") or "attr_life"),
-            )
-            use_grace = "8143" in (s_meta.get("asc_nodes") or ())
-            g_raw = dit.aggregate_campaign_loadout(c_items, lead_me_through_grace=use_grace)
-            sp_av = (
-                int(v7sim.CAMPAIGN_STAGE_CONFIG[s]["quest_spirit"])
-                + int(g_raw["equipment_spirit"])
-                + int(g_raw["grace_body_spirit"])
-            )
-            cb = v7sim.resolve_campaign_skill_bar_config(
-                s,
-                sa_supports=s_meta.get("sa_supports"),
-                bon_supports=s_meta.get("bon_supports"),
-                clear_skill_mode=str(s_meta.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
-                herald_mode=str(s_meta.get("herald_mode") or "ice"),  # type: ignore[arg-type]
-                use_wind_dancer=s_meta.get("use_wind_dancer"),
-                use_ghost_dance=bool(s_meta.get("use_ghost_dance", False)),
-                clarity_tier=int(s_meta.get("clarity_tier", 0)),
-                use_whispers=s_meta.get("has_whispers"),
-                use_eclipse=s_meta.get("has_eclipse"),
-                use_shroud_second_wind2=s_meta.get("use_shroud_second_wind2"),
-                asc_nodes=s_meta.get("asc_nodes") or (),
-                spirit_avail=max(sp_av, 200),
-            )
-            if cb is not None:
-                gem_s = max(gem_s, int(cb["gem_req_s"]))
-                gem_d = max(gem_d, int(cb["gem_req_d"]))
-                gem_i = max(gem_i, int(cb["gem_req_i"]))
-            req_s = max(gem_s, int(g_raw["req_str"]))
-            req_d = max(gem_d, int(g_raw["req_dex"]))
-            req_i = max(gem_i, int(g_raw["req_int"]))
-            for sr in g_raw["slot_attr_reqs"]:
-                if int(sr["req_str"]) > 0:
-                    req_s = max(req_s, int(sr["req_str"]) + int(sr["give_str"]))
-                if int(sr["req_dex"]) > 0:
-                    req_d = max(req_d, int(sr["req_dex"]) + int(sr["give_dex"]))
-                if int(sr["req_int"]) > 0:
-                    req_i = max(req_i, int(sr["req_int"]) + int(sr["give_int"]))
-            g = g_raw["global"]
-            camp_reqs[s] = (req_s, req_d, req_i)
-            camp_gear_attrs[s] = (round(g.get("str", 0.0)), round(g.get("dex", 0.0)), round(g.get("int", 0.0)))
-        else:
-            _, dag_s, dag_d, dag_i = CAMPAIGN_DAGGER_REQS[s]
-            camp_reqs[s] = (max(gem_s, dag_s), max(gem_d, dag_d), max(gem_i, dag_i))
-            camp_gear_attrs[s] = STAGE_META[s][6]
+        s_meta = cmeta.get(str(s)) or cmeta.get(s) or {}
+        # Snapshot the skill bar and gear inputs. The search mutates the same
+        # stage dictionaries in place and also stores large combat reports there.
+        inputs = {k: s_meta[k] for k in _CAMPAIGN_TRAVEL_FIELDS if k in s_meta}
+        camp_reqs[s], camp_gear_attrs[s] = _campaign_travel_inputs(s, json.dumps(inputs))
     return camp_reqs, camp_gear_attrs
+
+
+_CAMPAIGN_TRAVEL_FIELDS = (
+    "dagger_base",
+    "weapon_style",
+    "amulet_base",
+    "accessory_profile",
+    "asc_nodes",
+    "spirit",
+    "sa_supports",
+    "bon_supports",
+    "clear_skill_mode",
+    "herald_mode",
+    "use_wind_dancer",
+    "use_ghost_dance",
+    "clarity_tier",
+    "has_whispers",
+    "has_eclipse",
+    "use_shroud_second_wind2",
+)
+
+
+@lru_cache(maxsize=4096)
+def _campaign_travel_inputs(s: int, snapshot: str) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
+    s_meta = json.loads(snapshot)
+    char_lv = int(STAGE_META[s][2])
+    gem_s, gem_d, gem_i = compute_stage_gem_attr_reqs(s, stage_skill_bar(s, campaign_meta=s_meta), char_lv)
+    if s_meta and s_meta.get("dagger_base"):
+        c_items, _ = dit.build_campaign_dagger_loadout(
+            s,
+            dagger_base=s_meta.get("dagger_base"),
+            weapon_style=str(s_meta.get("weapon_style") or "ele"),
+            amulet_base=s_meta.get("amulet_base"),
+            accessory_profile=str(s_meta.get("accessory_profile") or "attr_life"),
+        )
+        use_grace = "8143" in (s_meta.get("asc_nodes") or ())
+        g_raw = dit.aggregate_campaign_loadout(c_items, lead_me_through_grace=use_grace)
+        sp_av = (
+            int(v7sim.CAMPAIGN_STAGE_CONFIG[s]["quest_spirit"])
+            + int(g_raw["equipment_spirit"])
+            + int(g_raw["grace_body_spirit"])
+        )
+        cb = v7sim.resolve_campaign_skill_bar_config(
+            s,
+            sa_supports=s_meta.get("sa_supports"),
+            bon_supports=s_meta.get("bon_supports"),
+            clear_skill_mode=str(s_meta.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
+            herald_mode=str(s_meta.get("herald_mode") or "ice"),  # type: ignore[arg-type]
+            use_wind_dancer=s_meta.get("use_wind_dancer"),
+            use_ghost_dance=bool(s_meta.get("use_ghost_dance", False)),
+            clarity_tier=int(s_meta.get("clarity_tier", 0)),
+            use_whispers=s_meta.get("has_whispers"),
+            use_eclipse=s_meta.get("has_eclipse"),
+            use_shroud_second_wind2=s_meta.get("use_shroud_second_wind2"),
+            asc_nodes=s_meta.get("asc_nodes") or (),
+            spirit_avail=max(sp_av, 200),
+        )
+        if cb is not None:
+            gem_s = max(gem_s, int(cb["gem_req_s"]))
+            gem_d = max(gem_d, int(cb["gem_req_d"]))
+            gem_i = max(gem_i, int(cb["gem_req_i"]))
+        req_s = max(gem_s, int(g_raw["req_str"]))
+        req_d = max(gem_d, int(g_raw["req_dex"]))
+        req_i = max(gem_i, int(g_raw["req_int"]))
+        for sr in g_raw["slot_attr_reqs"]:
+            if int(sr["req_str"]) > 0:
+                req_s = max(req_s, int(sr["req_str"]) + int(sr["give_str"]))
+            if int(sr["req_dex"]) > 0:
+                req_d = max(req_d, int(sr["req_dex"]) + int(sr["give_dex"]))
+            if int(sr["req_int"]) > 0:
+                req_i = max(req_i, int(sr["req_int"]) + int(sr["give_int"]))
+        g = g_raw["global"]
+        reqs = (req_s, req_d, req_i)
+        gear = (round(g.get("str", 0.0)), round(g.get("dex", 0.0)), round(g.get("int", 0.0)))
+    else:
+        _, dag_s, dag_d, dag_i = CAMPAIGN_DAGGER_REQS[s]
+        reqs = (max(gem_s, dag_s), max(gem_d, dag_d), max(gem_i, dag_i))
+        gear = STAGE_META[s][6]
+    return reqs, gear
 
 
 def _plan_campaign_travel(
@@ -450,6 +481,16 @@ def _plan_campaign_travel(
     stage_gear_attrs: dict[int, tuple[int, int, int]],
 ) -> dict[str, str]:
     """0-flip monotonic campaign travel plan across Acts 1-6 via ``core.progression``."""
+    inputs = tuple((tuple(stages_nodes[s]), stage_reqs[s], stage_gear_attrs[s]) for s in range(1, 7))
+    # Callers may change their map while polishing a candidate.
+    return dict(_campaign_travel_plan(inputs))
+
+
+@lru_cache(maxsize=4096)
+def _campaign_travel_plan(
+    inputs: tuple[tuple[tuple[str, ...], tuple[int, int, int], tuple[int, int, int]], ...],
+) -> tuple[tuple[str, str], ...]:
+    stages_nodes, stage_reqs, stage_gear_attrs = (dict(enumerate(column, 1)) for column in zip(*inputs, strict=True))
     stage_names = [f"Act {s}" for s in range(1, 7)]
     res = prog.plan_stage_travel_attributes(
         {f"Act {s}": stages_nodes[s] for s in range(1, 7)},
@@ -471,7 +512,14 @@ def _plan_campaign_travel(
     if res.errors:
         raise AssertionError(f"Campaign travel planning failed: {res.errors}")
     # Acts 1-6 are strictly 0-flip so Act 6's map covers every campaign travel node consistently
-    return {k: str(v) for k, v in res.travel_by_stage[stage_names[-1]].items()}
+    return tuple((k, str(v)) for k, v in res.travel_by_stage[stage_names[-1]].items())
+
+
+@lru_cache(maxsize=512)
+def _early_hit_pct(snapshot: str, travel: tuple[tuple[str, str], ...]) -> float | None:
+    """Replay each Early loadout and proposed travel assignment only once."""
+    result = opt._eval_endgame_record_on_tmap(json.loads(snapshot), "early", dict(travel), detailed=True)
+    return float(result["offense"]["hit_pct"]) if result is not None else None
 
 
 def _plan_endgame_travel_maps(
@@ -674,10 +722,9 @@ def _plan_endgame_travel_maps(
     # both 6->Early and Early->Mid 10-point respec caps and preserves Early's Int requirement.
     r7_chk = opt_by_stage[7]
     if float(r7_chk.get("precision_tier", 0)) >= 1:
-        from sebbuild_poe2.invoker import optimizer as _iopt_tm
-
-        ev7_pre = _iopt_tm._eval_endgame_record_on_tmap(r7_chk, "early", tm7, detailed=True)
-        if ev7_pre is not None and float(ev7_pre["offense"]["hit_pct"]) < 100.0:
+        snapshot = json.dumps(r7_chk)
+        hit_pct = _early_hit_pct(snapshot, tuple(tm7.items()))
+        if hit_pct is not None and hit_pct < 100.0:
             s7_attr = sorted(set(stages_nodes[7]) & v10.ATTR_NODES, key=int)
             shared_67 = (set(stages_nodes[6]) & set(stages_nodes[7])) & v10.ATTR_NODES
             shared_78 = (set(stages_nodes[7]) & set(stages_nodes[8])) & v10.ATTR_NODES
@@ -695,8 +742,7 @@ def _plan_endgame_travel_maps(
                     continue
                 if sum(1 for n in shared_78 if tm7_try.get(n) != tm8.get(n)) > max_f78:
                     continue
-                ev7_try = _iopt_tm._eval_endgame_record_on_tmap(r7_chk, "early", tm7_try, detailed=True)
-                if ev7_try is not None and float(ev7_try["offense"]["hit_pct"]) == 100.0:
+                if _early_hit_pct(snapshot, tuple(tm7_try.items())) == 100.0:
                     tm7 = tm7_try
                     break
 
@@ -2402,6 +2448,14 @@ def generate_pob2_xml(
     item_el_by_id = {el.attrib.get("id"): el for el in root_el.findall("./Items/Item")}
     for iset_el in root_el.findall("./Items/ItemSet"):
         iset_id = iset_el.attrib.get("id")
+        # Rigwald's Ferocity puts Shadow Assault on Set II. The shared
+        # skills on Set I use that same pair, so reference the existing IDs.
+        if iset_id == "10":
+            slots = {sl.attrib["name"]: sl.attrib["itemId"] for sl in iset_el.findall("Slot")}
+            hands = ("Weapon 1", "Weapon 2")
+            if all(hand not in slots and f"{hand} Swap" in slots for hand in hands):
+                for hand in hands:
+                    ET.SubElement(iset_el, "Slot", name=hand, itemId=slots[f"{hand} Swap"])
         if iset_id not in stage_lv_by_iset:
             continue
         c_lv = stage_lv_by_iset[iset_id]
@@ -2591,6 +2645,17 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
     }
 
 
+@lru_cache(maxsize=256)
+def _travel_gear(tier: str, *, custom_jewels: bool, **kwargs) -> tuple[tuple, int, tuple[int, int, int]]:
+    """Cache only the read-only loadout used by travel planning, never exported gear."""
+    items = tuple(v7it.build_v7_dagger_loadout(tier, **kwargs))
+    src = [it for it in items if not it.slot.startswith("Jewel")] if custom_jewels else items
+    a = dit.aggregate_dagger_loadout(src)
+    g = a["global"]
+    spirit = 100 + int(a["body_local_evasion"] // 20) + int(a["body_local_es"] // 8)
+    return items, spirit, (int(g.get("str", 0)), int(g.get("dex", 0)), int(g.get("int", 0)))
+
+
 def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, str]]:
     """Compute the exact 10-stage travel maps (Acts 1–6 + Early/Mid/Late/Chase) for a ``v8_2_nested`` payload.
 
@@ -2618,8 +2683,9 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
         vcfg = v7sim.V7_VARIANTS.get(vk, v7sim.V7_VARIANTS["v8_ele_honed"])
         kw = _extract_endgame_stage_kwargs(r_opt, tier_name, vcfg)
         is_early_t = tier_name == "early"
-        ilist = v7it.build_v7_dagger_loadout(
+        ilist, spirit, attrs = _travel_gear(
             tier_name,
+            custom_jewels=bool(r_opt.get("jewel_loadout")),
             body_mode=kw.get("body_mode_override") or ("rare_garb" if is_early_t else vcfg["body_mode"]),
             helm_mode="rare_tiara" if is_early_t else vcfg["helm_mode"],
             use_hinekora=(kw["amulet_mode"] == "hinekora"),
@@ -2647,16 +2713,13 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
             runic_meridians=bool(kw.get("runic_meridians", False)),
             herald_mode=str(kw.get("herald_mode") or "ice"),
         )
-        items_by_stage[st_i] = ilist
+        items_by_stage[st_i] = list(ilist)
         if r_opt.get("jewel_loadout"):
             custom_jewels_by_stage[st_i] = [v7sim.deserialize_jewel(d) for d in r_opt["jewel_loadout"]]
             disc_nodes_by_stage[st_i] = sorted((str(n) for n in r_opt.get("disconnected_nodes", ())), key=int)
-        src = [it for it in ilist if not it.slot.startswith("Jewel")] if custom_jewels_by_stage.get(st_i) else ilist
-        a = dit.aggregate_dagger_loadout(src)
-        g = a["global"]
         t_row = list(stage_meta[st_i])
-        t_row[5] = 100 + int(a["body_local_evasion"] // 20) + int(a["body_local_es"] // 8)
-        t_row[6] = (int(g.get("str", 0)), int(g.get("dex", 0)), int(g.get("int", 0)))
+        t_row[5] = spirit
+        t_row[6] = attrs
         stage_meta[st_i] = tuple(t_row)
 
     camp_reqs, camp_gear_attrs = compute_campaign_stage_reqs_and_gear(camp_stage_meta)
