@@ -1,0 +1,226 @@
+Queen of the Forest Smuggler Coat - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoEDB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Queen of the Forest
+Queen of the Forest
+Smuggler Coat
+Body Armours
+Quality: +20%
+Evasion Rating: (1507-1723)
+Base Movement Speed: -0.03
+Requires: Level 51, 82 Dex
+(250—300)% increased Evasion Rating
+(-15—-10)% to Fire Resistance
++(25—30)% to Cold Resistance
++(10—15)% to Lightning Resistance
+Increases Movement Speed by 25%, plus 1% per 600 Evasion Rating, up to a maximum of 75%
+Other Modifiers to Movement Speed except for Sprinting do not apply
+Shedding away her regal past,
+she forged a new destiny.
+Sacrificing the ephemeral joys of man,
+she embraced the eternal grasp of nature.
+Seizing her one true wish,
+she found peace at last.
+Unique Runeforging /1
+Runemastered Smuggler Coat
+Evasion Rating: 406
+Base Movement Speed: -0.03
+Runic Ward: 86
+Requires: Level 65, 103 Dex
+Runeforging: Verisium 5000, Uhtred's Crest of the Chalice 1
+Vaal Orb Corrupted Enchantment /9
+111Evasion(15—25)% increased Evasion Rating
+Item Level
+Local
+Weight
+1
+(15—25)% increased Evasion Rating Evasion
+1
+Close
+111(20—10)% reduced Attribute Requirements
+Item Level
+Local
+Weight
+1
+(20—10)% reduced Attribute Requirements
+1
+Close
+111Physical(3—5)% additional Physical Damage Reduction
+Item Level
+Global
+Weight
+1
+(3—5)% additional Physical Damage Reduction Physical
+1
+Close
+111Life(10—20)% of Damage taken Recouped as Life
+Item Level
+Global
+Weight
+1
+(10—20)% of Damage taken Recouped as Life Life
+1
+Close
+111Life Mana(10—20)% of Damage taken Recouped as Mana
+Item Level
+Global
+Weight
+1
+(10—20)% of Damage taken Recouped as Mana Life Mana
+1
+Close
+111Elemental Fire Cold Lightning Resistance+1% to all Maximum Elemental Resistances
+Item Level
+Global
+Weight
+1
++1% to all Maximum Elemental Resistances Elemental Fire Cold Lightning Resistance
+1
+Close
+111Life+(30—40) to maximum Life
+Item Level
+Global
+Weight
+1
++(30—40) to maximum Life Life
+1
+Close
+111Damage(40—50)% increased Thorns damage
+Item Level
+Global
+Weight
+1
+(40—50)% increased Thorns damage Damage
+1
+Close
+111Chaos Resistance+(13—19)% to Chaos Resistance
+Item Level
+Global
+Weight
+1
++(13—19)% to Chaos Resistance Chaos Resistance
+1
+Close
+91Total
+Version history /3
+Version
+Changes
+0.4.0d
+* Fixed a bug where Amanamu's Gaze and Queen of the Forest were preventing the movement speed modifier from sprinting, unless you had both of them.
+0.4.0
+- Queen of the Forest now Increases Movement Speed by 25%, plus 1% per 600 Evasion Rating, up to a maximum of 75%. Other Modifiers to Movement Speed except for Sprinting do not apply (previously 1% per 800 Evasion Rating, and Sprinting was not an exception). This change does not affect existing items other than to apply the cap and the constant 25% increase, but the per Evasion rating value, which value will not be changed on existing items. This value can be updated using a Divine Orb.
+0.2.0
+- The Queen of the Forest Unique Body Armour now grants 1% Movement Speed per 800 Evasion Rating (previously 500). Existing versions of this Unique can be updated with a Divine Orb. This modifier also can no longer scale with modifier effect, such as from Corruption. This change does not apply to existing versions of the item.
+The Market
+US The Market, TW The Market, CN The Market
+Acronym
+Evasion, Resistance, Modifiers, Sprinting
+Icon
+Art/2DItems/Armours/BodyArmours/Uniques/QueenOfTheForest
+Release Version
+Version 0.1.0
+BaseType
+Smuggler Coat
+(250—300)% increased Evasion Rating
+Family
+DefencesPercent
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local evasion rating +% 250 — 300 Local
+Craft Tags
+defences Evasion
+(-15—-10)% to Fire Resistance
+Family
+FireResistance
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base fire damage resistance % -15 — -10 Global
+Craft Tags
+elemental_resistance fire_resistance Elemental Fire Resistance
++(25—30)% to Cold Resistance
+Family
+ColdResistance
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base cold damage resistance % 25 — 30 Global
+Craft Tags
+cold_resistance elemental_resistance Elemental Cold Resistance
++(10—15)% to Lightning Resistance
+Family
+LightningResistance
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base lightning damage resistance % 10 — 15 Global
+Craft Tags
+elemental_resistance lightning_resistance Elemental Lightning Resistance
+Increases Movement Speed by 25%, plus 1% per 600 Evasion Rating, up to a maximum of 75%
+Other Modifiers to Movement Speed except for Sprinting do not apply
+Family
+MovementVelocity
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+movement speed is only base +1% per x evasion rating 600 — 600 Global — Unscalable Value
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

@@ -131,18 +131,23 @@ def test_separate_75pct_boss_and_clear_floors_enforced() -> None:
         net_move_speed_pct=120.0,
         auto_utility_comfort=True,
     )
-    # 80% boss, 80% clear, Blink + Blasphemy + Herald -> MUST beat bare_opt.
+    # 80% boss, 80% clear, Blink + Blasphemy + Herald + visuals + comfort (>= 5/7) -> MUST beat bare_opt.
     comfort_win = fc.FunComfortMetrics(
         boss_dps=3_200_000.0,
         clear_dps=640_000.0,
         clear_active_buttons=2,
         boss_active_buttons=3,
-        clear_coverage_score=0.5,
+        clear_coverage_score=1.0,
         herald_active_and_verified=True,
         flashy_trigger_count=2,
+        flashy_trigger_sources=("elemental_expression", "grasp_of_darkness"),
         has_blink=True,
         blink_cd_s=3.0,
         has_teleport_attack=True,
+        net_move_speed_pct=25.0,
+        ehp_headroom_ratio=1.10,
+        phys_mh_headroom_ratio=1.05,
+        sustain_margin_norm=0.60,
         auto_utility_comfort=True,
     )
     picked = fc.select_fun_comfort_winner(

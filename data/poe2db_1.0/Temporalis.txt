@@ -1,0 +1,222 @@
+Temporalis Silk Robe - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoEDB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Temporalis
+Temporalis
+Silk Robe
+Body Armours
+Quality: +20%
+Energy Shield: (196-256)
+Base Movement Speed: -0.03
+Requires: Level 64, 37 Int
++(100—150) to maximum Energy Shield
++(10—20)% to all Elemental Resistances
+(5—30)% of Damage taken Recouped as Life
+(5—30)% of Damage taken Recouped as Mana
+Skills have (-2—-1) seconds to Cooldown
+The final element the tale-women
+mastered was Time itself.
+Unique Runeforging /1
+Runemastered Silk Robe
+Energy Shield: 27
+Base Movement Speed: -0.03
+Runic Ward: 110
+Requires: Level 38, 61 Int
+Runeforging: Verisium 2500, Exceptional Verisium 1, Uhtred's Crest of the Chalice 1
+Vaal Orb Corrupted Enchantment /9
+111Energy Shield(15—25)% increased Energy Shield
+Item Level
+Local
+Weight
+1
+(15—25)% increased Energy Shield Energy Shield
+1
+Close
+111(20—10)% reduced Attribute Requirements
+Item Level
+Local
+Weight
+1
+(20—10)% reduced Attribute Requirements
+1
+Close
+111Physical(3—5)% additional Physical Damage Reduction
+Item Level
+Global
+Weight
+1
+(3—5)% additional Physical Damage Reduction Physical
+1
+Close
+111Life(10—20)% of Damage taken Recouped as Life
+Item Level
+Global
+Weight
+1
+(10—20)% of Damage taken Recouped as Life Life
+1
+Close
+111Life Mana(10—20)% of Damage taken Recouped as Mana
+Item Level
+Global
+Weight
+1
+(10—20)% of Damage taken Recouped as Mana Life Mana
+1
+Close
+111Elemental Fire Cold Lightning Resistance+1% to all Maximum Elemental Resistances
+Item Level
+Global
+Weight
+1
++1% to all Maximum Elemental Resistances Elemental Fire Cold Lightning Resistance
+1
+Close
+111Life+(30—40) to maximum Life
+Item Level
+Global
+Weight
+1
++(30—40) to maximum Life Life
+1
+Close
+111Damage(40—50)% increased Thorns damage
+Item Level
+Global
+Weight
+1
+(40—50)% increased Thorns damage Damage
+1
+Close
+111Chaos Resistance+(13—19)% to Chaos Resistance
+Item Level
+Global
+Weight
+1
++(13—19)% to Chaos Resistance Chaos Resistance
+1
+Close
+91Total
+Version history /2
+Version
+Changes
+0.2.0
+- The Temporalis Unique Body Armour now causes Skills to have -2 to -1 seconds to Cooldown (previously -4 to -2). Existing versions of this item can be updated to the new values with a Divine Orb, but why would you?
+0.1.1
+* The Temporalis Unique Body Armour can no longer reduce the cooldown of a Skill to below 100ms.
+The Market
+US The Market, TW The Market, CN The Market
+Limit
+「Zarokh, the Temporal」Dropped by
+Acronym
+Cooldown, Resistance, Damage taken, Recoup, Mana, Life, Energy
+Icon
+Art/2DItems/Armours/BodyArmours/Uniques/PilgrimsImage
+Release Version
+Version 0.1.0
+BaseType
+Silk Robe
++(100—150) to maximum Energy Shield
+Family
+BaseLocalDefences
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+80 (Effective: 64)
+Stats
+local energy shield 100 — 150 Local
+Craft Tags
+defences Energy Shield
++(10—20)% to all Elemental Resistances
+Family
+AllResistances
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base resist all elements % 10 — 20 Global
+Craft Tags
+cold_resistance elemental_resistance fire_resistance lightning_resistance Elemental Fire Cold Lightning Resistance
+(5—30)% of Damage taken Recouped as Life
+Family
+DamageTakenGainedAsLife
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+damage taken goes to life over 4 seconds % 5 — 30 Global
+Craft Tags
+resource Life
+(5—30)% of Damage taken Recouped as Mana
+Family
+PercentDamageGoesToMana
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+damage taken goes to mana % 5 — 30 Global
+Craft Tags
+resource Life Mana
+Skills have (-2—-1) seconds to Cooldown
+Family
+CooldownRecovery
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+unique cooldown modifier ms -2000 — -1000 Global
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

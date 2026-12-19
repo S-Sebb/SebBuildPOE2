@@ -1,0 +1,1280 @@
+Batwing Brume - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoEDB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Batwing Brume SkillGemBatwingBrume
+Supported By /264
+Batwing Brume
+Attack
+Melee, AoE, Sustained, Physical, Duration, Storm
+Level: (1—20)
+Cooldown Time: 4.00 s
+Attack Speed: 65% of base
+Attack Damage: (45—107)% of base
+Requires: Level (1—90)
+Requires: Daggers
+Dissolve into a swarm of bats, reappearing at target location and setting loose a Storm of bats. The Storm rapidly deals Attack damage to Enemies in it, and grants more Evasion to Allies.
+Cannot Impale
+Storm Hits enemies every 0.33 seconds
+You and Allies get (20—39)% more Evasion Rating while in Storm
+Storm radius is 2.2 metres
+Storm duration is 12 seconds
+50% more Duration if used from Stealth
+Limit 2 Storms
+active skill base travel distance [120]
+Additional Effects From Quality:
+(0—10)% increased Cooldown Recovery Rate
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Concentrated Area, Brutality I, Find Weakness
+2
+Surprise Attack, Maim, Lifetap
+3
+Magnified Area II, Close Combat I, Prolonged Duration II
+4
+Overabundance II, Cooldown Recovery II, Advancing Storm
+5
+Life Leech III, Second Wind III, Heft
+From /1
+Belmund's Bane
+Level Effect /40
+Level
+Requires Level
+Base Damage
+BatwingBrumePlayer
+You and Allies get 20% more Evasion Rating while in Storm
+1
+0
+45%
+45%
+20
+2
+3
+49%
+49%
+21
+3
+6
+54%
+54%
+22
+4
+10
+59%
+59%
+23
+5
+14
+63%
+63%
+24
+6
+18
+68%
+68%
+25
+7
+22
+72%
+72%
+26
+8
+26
+76%
+76%
+27
+9
+31
+78%
+78%
+28
+10
+36
+81%
+81%
+29
+11
+41
+84%
+84%
+30
+12
+46
+87%
+87%
+31
+13
+52
+90%
+90%
+32
+14
+58
+92%
+92%
+33
+15
+64
+95%
+95%
+34
+16
+66
+98%
+98%
+35
+17
+72
+100%
+100%
+36
+18
+78
+102%
+102%
+37
+19
+84
+105%
+105%
+38
+20
+90
+107%
+107%
+39
+21
+109%
+109%
+40
+22
+111%
+111%
+41
+23
+113%
+113%
+42
+24
+116%
+116%
+43
+25
+118%
+118%
+44
+26
+120%
+120%
+45
+27
+123%
+123%
+46
+28
+125%
+125%
+47
+29
+128%
+128%
+48
+30
+130%
+130%
+49
+31
+133%
+133%
+50
+32
+135%
+135%
+51
+33
+138%
+138%
+52
+34
+141%
+141%
+53
+35
+144%
+144%
+54
+36
+147%
+147%
+55
+37
+149%
+149%
+56
+38
+152%
+152%
+57
+39
+156%
+156%
+58
+40
+159%
+159%
+59
+Acronym
+Hit, Duration, Evasion, Hits, Limit, Stealth
+Id
+BatwingBrume
+BaseType
+Batwing Brume
+Class
+Skill Gems
+TargetTypes
+Ground
+Type
+Attack, Duration, Area, Cooldown, Movement, Storm, Hit, Limit, Sustained, Physical, Melee
+ItemType
+Metadata/Items/Gems/SkillGemBatwingBrume
+ActiveSkillsCode
+batwing_brume
+Supported By /264
+Fire Attunement
+Tier: 1
+Supports any Skill that Hits, causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Batwing Brume
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit.
+Batwing Brume
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit.
+Batwing Brume
+Knockback
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to Knock Back targets.
+Batwing Brume
+Life Leech I
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit, causing their Physical damage to Leech Life.
+Batwing Brume
+Life Leech II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit, causing their Physical damage to Leech Life.
+Batwing Brume
+Life Leech III
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit, causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Batwing Brume
+Heavy Swing
+Tier: 4 (Item Level 45)
+Supports Melee Attacks, boosting their Physical damage at the cost of Attack Speed.
+Batwing Brume
+Bloodlust
+Supports Melee Attacks that Hit, causing them to deal more damage against Bleeding targets, but preventing them from inflicting Bleeding.
+Batwing Brume
+Fire Penetration II
+Supports any Skill that Hits, making those Hits ignore the target's Fire resistance.
+Batwing Brume
+Bleed I
+Supports any Skill that Hits, giving it a chance to inflict Bleeding.
+Batwing Brume
+Bleed II
+Supports any Skill that Hits, giving it a chance to inflict Bleeding.
+Batwing Brume
+Bleed III
+Supports any Skill that Hits, causing it to inflict Bleeding.
+Batwing Brume
+Bleed IV
+Supports any Skill that Hits, causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit.
+Batwing Brume
+Immolate
+Tier: 3 (Item Level 33)
+Supports Attacks, granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Batwing Brume
+Brutality I
+Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types.
+Batwing Brume
+Brutality II
+Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types.
+Batwing Brume
+Pure Brutality
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types.
+Batwing Brume
+Rage I
+Tier: 1
+Supports Melee Attacks that Hit, causing them to grant Rage on Hit.
+Batwing Brume
+Rage II
+Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit, causing them to grant Rage on Hit.
+Batwing Brume
+Rage III
+Tier: 5 (Item Level 55)
+Supports Melee Attacks, causing them to grant Rage on Hit. Supported Skills have signficantly higher Attack speed while the user is not at maximum Rage.
+Batwing Brume
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit.
+Batwing Brume
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit.
+Batwing Brume
+Execute I
+Tier: 1
+Supports any Skill that Hits, causing it to deal more damage against targets on Low Life.
+Batwing Brume
+Execute II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to deal more damage against targets on Low Life.
+Batwing Brume
+Execute III
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to deal more damage against targets on Low Life, as well as dealing more damage while you are on Low Life.
+Batwing Brume
+Compressed Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Batwing Brume
+Compressed Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Batwing Brume
+Prolonged Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Batwing Brume
+Prolonged Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Batwing Brume
+Ignite I
+Tier: 1
+Supports any Skill that Hits, making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Batwing Brume
+Ignite II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Batwing Brume
+Ignite III
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Batwing Brume
+Searing Flame I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Batwing Brume
+Searing Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Batwing Brume
+Searing Flame III
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Batwing Brume
+Eternal Flame I
+Tier: 1
+Supports any Skill that Hits, causing its Ignites to last longer.
+Batwing Brume
+Eternal Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing its Ignites to last longer.
+Batwing Brume
+Inferno
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to refresh Ignites on Critical Hit.
+Batwing Brume
+Exploit Weakness
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour.
+Batwing Brume
+Combustion
+Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Batwing Brume
+Stun I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to build up Stun more quickly.
+Batwing Brume
+Stun II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to build up Stun more quickly.
+Batwing Brume
+Relentless Stun
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to build up Stun significantly more quickly, at the cost of damage.
+Batwing Brume
+Break Endurance
+Tier: 2 (Item Level 16)
+Supports Skills that Hit, causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour.
+Batwing Brume
+Armour Demolisher I
+Tier: 1
+Supports any Skill that Hits, causing Armour Break it inflicts to be stronger.
+Batwing Brume
+Armour Demolisher II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing Armour Break it inflicts to be stronger.
+Batwing Brume
+Rageforged I
+Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Batwing Brume
+Rageforged II
+Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Batwing Brume
+Armour Explosion
+Tier: 1
+Supports Attacks and Warcries that Hit, causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour.
+Batwing Brume
+Armour Implosion
+Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit, causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour.
+Batwing Brume
+Fire Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to inflict Exposure when it inflicts Ignite
+Batwing Brume
+Deep Cuts I
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Bleeding.
+Batwing Brume
+Deep Cuts II
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Bleeding.
+Batwing Brume
+Compound Fracture
+Tier: 3 (Item Level 33)
+Supports Skills that Hit. Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Batwing Brume
+Armour Break II
+Supports Skills that Hit, causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge.
+Batwing Brume
+Armour Break III
+Supports Skills that Hit, causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge.
+Batwing Brume
+Elemental Armament I
+Tier: 1
+Supports Attacks that Hit, causing them to deal more Elemental damage.
+Batwing Brume
+Elemental Armament II
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit, causing them to deal more Elemental damage.
+Batwing Brume
+Elemental Confluence
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit, causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit. Supported Skills cannot themselves inflict Elemental Ailments.
+Batwing Brume
+Heft
+Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits.
+Batwing Brume
+Retaliate I
+Tier: 2 (Item Level 16)
+Supports Melee Attack Skills you use yourself that Hit, causing them to deal more damage while you have Heavy Stun buildup.
+Batwing Brume
+Retaliate II
+Tier: 4 (Item Level 45)
+Supports Melee Attack Skills you use yourself that Hit, causing them to deal more damage and inflict more Stun Buildup while you have Heavy Stun buildup.
+Batwing Brume
+Rusted Spikes
+Supports Skills which deal damage with Hits. When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Batwing Brume
+Concoct I
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself which Hit. Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
+Batwing Brume
+Concoct II
+Tier: 4 (Item Level 45)
+Supports Skills you use yourself which Hit. Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
+Batwing Brume
+Clash
+Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit. Supported Skills deal more damage while you have a lower percentage of your Life remaining than the target struck, but less damage when the reverse is true.
+Batwing Brume
+Defy I
+Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit. Hit damage from Supported Skills is Lucky if you are Surrounded.
+Batwing Brume
+Defy II
+Tier: 5 (Item Level 55)
+Supports Attacks you use yourself that Hit. Hit damage from Supported Skills is Lucky if you are Surrounded.
+Batwing Brume
+Haemocrystals
+Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit. Supported Skills cannot inflict Bleeding and Trigger Haemocrystals on Hitting a Bleeding target, to launch explosive blood-filled Fragments.
+Batwing Brume
+Spar
+Supports Melee Attacks that Hit. Supported Skills are more capable of Stunning targets the closer you are to being Heavily Stunned.
+Batwing Brume
+Dauntless
+Supports any Skill that Hits. Supported Skills cannot be used unless you have been stationary for a certain duration, but deal increasingly more damage the longer you are stationary. Cannot Support Skills which have a Cooldown or an existing Usage Condition.
+Batwing Brume
+Quill Burst
+Tier: 3 (Item Level 33)
+Supports Melee Attack Skills that Hit. Supported Skills trigger Quill Burst, which deals your Thorns damage in an Area around the target struck. Quill Burst can only be triggered on Hit after you've
+Retaliated with Thorns damage. Cannot Support Skills used by Minions.
+Batwing Brume
+Rip
+Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit. Killing Blows with Supported Skills on Bleeding targets create a Blood Remnant, which can be collected to temporarily increase your Life Regeneration rate.
+Batwing Brume
+Tear
+Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit. On-Kill effects caused by Killing Blows with Supported Skills on Bleeding targets have a chance to occur twice.
+Batwing Brume
+Brink I
+Tier: 1
+Supports Melee Attacks that Hit. Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun.
+Batwing Brume
+Brink II
+Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit. Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun.
+Batwing Brume
+Incision
+Supports Attacks that Hit. Supported Skills inflict Incision on Hit, which causes targets to be increasingly more likely to be inflicted with Bleeding. All Incision is removed from a target on inflicting it with Bleeding.
+Batwing Brume
+Stoicism I
+Tier: 3 (Item Level 33)
+Supports Attacks you use yourself that Hit. Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
+Batwing Brume
+Stoicism II
+Tier: 5 (Item Level 55)
+Supports Attacks you use yourself that Hit. Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
+Batwing Brume
+Enduring Impact I
+Tier: 1
+Supports any Skill that Hits, giving it a chance to grant an Endurance Charge when causing a Heavy Stun.
+Batwing Brume
+Enduring Impact II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, giving it a chance to grant an Endurance Charge when causing a Heavy Stun.
+Batwing Brume
+Xoph's Pyre
+Supports Skills thatHit, granting extra Chaos damage and causing Chaos damage to Contribute to Ignite.
+Batwing Brume
+Uul-Netol's Embrace
+Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Break Armour.
+Batwing Brume
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Batwing Brume
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Batwing Brume
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Batwing Brume
+Amanamu's Tithe
+Supports any Skill that Hits, granting an Abyssal Monster Modifier when it Culls a target.
+Batwing Brume
+Zerphi's Infamy
+Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Batwing Brume
+Meginord's Pride
+Supports Melee Attacks you use yourself, causing them to gain a Glory requirement and build Glory when Hitting enemies. Supported Skills deal more Damage and inflict Sundered Armour on targets with Fully Broken Armour. Cannot support skills which already require Glory.
+Batwing Brume
+Vruun's Inevitability
+Supports Melee Attacks, causing them to gain Combo when you successfully Strike targets with other Melee Attacks. Supported Skills expend their Combo when used, gaining more area of effect the higher Combo they had. Cannot Support Skills which already gain Combo, or Skills used by Minions.
+Batwing Brume
+Overpowering Fury
+Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Batwing Brume
+Open Wound
+Tier: 1
+Supports Attacks that Hit, causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Batwing Brume
+Open Wound II
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit, increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Batwing Brume
+Bloodthirst
+Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit, causing them to generate Rage on Hitting a Bleeding target.
+Batwing Brume
+Gouge
+Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit, causing them to carve Flesh Chunks from targets when inflicting Bleeding.
+Batwing Brume
+Sevira's Devotion
+Supports Attacks that Hit, triggering Blood Nova from the struck enemy.
+Batwing Brume
+Breaking Pin
+Tier: 1
+Supports any Skill that Hits, causing targets Pinned by Supported Skills to also have their Armour Broken when Hit.
+Batwing Brume
+Inner Rage
+Tier: 5 (Item Level 55)
+Supports Attacks, causing them to grant Rage when Consuming Darkness.
+Batwing Brume
+Rapid Attacks I
+Tier: 1
+Supports Attacks, causing them to Attack faster.
+Batwing Brume
+Rapid Attacks II
+Tier: 4 (Item Level 45)
+Supports Attacks, causing them to Attack faster.
+Batwing Brume
+Heightened Accuracy I
+Tier: 1
+Supports Attacks that Hit, causing them to gain Accuracy.
+Batwing Brume
+Heightened Accuracy II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit, causing them to gain Accuracy, and never miss against targets on full Life.
+Batwing Brume
+Lightning Attunement
+Tier: 1
+Supports any Skill that Hits, causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Batwing Brume
+Surprise Attack
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to Blind on Hit against targets on full life.
+Batwing Brume
+Blinding Potency
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing Blind it inflicts to have increased effect.
+Batwing Brume
+Shock
+Tier: 1
+Supports any Skill that Hits, making it more likely to Shock.
+Batwing Brume
+Poison I
+Supports any Skill that Hits, giving it a chance to Poison targets.
+Batwing Brume
+Poison II
+Supports any Skill that Hits, giving it a chance to Poison targets.
+Batwing Brume
+Poison III
+Supports any Skill that Hits, giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Batwing Brume
+Maim
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit, causing them to Maim targets.
+Batwing Brume
+Lasting Shock
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock, causing its Shocks to be inflicted less often but last longer.
+Batwing Brume
+Momentum
+Tier: 2 (Item Level 16)
+Supports any damaging Skill that you use yourself, causing it to deal more damage if you move a sufficient distance while using the Skill. Teleportation does not count towards the distance travelled.
+Batwing Brume
+Close Combat I
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit, causing them to deal more damage to targets based on how close they are to you.
+Batwing Brume
+Close Combat II
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit, causing them to deal more damage to targets based on how close they are to you.
+Batwing Brume
+Second Wind I
+Tier: 2 (Item Level 16)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Batwing Brume
+Second Wind II
+Tier: 4 (Item Level 45)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown.
+Batwing Brume
+Second Wind III
+Tier: 5 (Item Level 55)
+Supports non-instant Skills you use yourself which have a Cooldown, giving them extra uses of that Cooldown and causing them to recover your Life when a Skill is used and goes on Cooldown.
+Batwing Brume
+Overamplification
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, making its Shocks more effective but reflecting them back to you as well.
+Batwing Brume
+Neural Overload
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits. Nearby targets are marked when they are Primed for Electrocution, and hitting a marked target with a Supported Skill will Electrocute them.
+Batwing Brume
+Corrosion
+Tier: 1
+Supports any Skill that Hits, causing Poison it applies to also Break target Armour. Cannot Support Skills that Consume Fully Broken Armour.
+Batwing Brume
+Bursting Plague
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions.
+Batwing Brume
+Overabundance I
+Tier: 1
+Supports Skills which have a Limit, increasing that Limit at the cost of their duration..
+Batwing Brume
+Overabundance II
+Tier: 4 (Item Level 45)
+Supports Skills which have a Limit, increasing that Limit at the cost of their duration..
+Batwing Brume
+Overabundance III
+Supports Skills which have a Limit, doubling that Limit but Cursing yourself on use. Cannot Support Persistent Skills.
+Batwing Brume
+Electrocute
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing its Lightning damage to Electrocute targets.
+Batwing Brume
+Eonyr's Thunder
+Supports any Skill that Hits, causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock. Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Batwing Brume
+Lockdown
+Supports any Skill that Hits, causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Batwing Brume
+Pin
+Tier: 1
+Supports any Skill that Hits, allowing its Physical damage to Pin targets but making it unable to Stun.
+Batwing Brume
+Pin II
+Supports any Skill that Hits, allowing its Physical damage to Pin targets but making it unable to Stun, as well as granting Critical Hit Chance against Immobilised targets.
+Batwing Brume
+Pin III
+Supports any Skill that Hits, allowing its Physical damage to Pin targets but making it unable to Stun. Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Batwing Brume
+Bounty
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing enemies it kills to grant Flask and Charm charges.
+Batwing Brume
+Bounty II
+Supports any Skill that Hits, causing enemies it kills to grant more Flask and Charm charges.
+Batwing Brume
+Mana Bounty
+Supports any Skill that Hits, causing enemies it kills to grant more Mana Flask charges.
+Batwing Brume
+Life Bounty
+Supports any Skill that Hits, causing enemies it kills to grant more Life Flask charges.
+Batwing Brume
+Life Drain
+Tier: 1
+Supports any Skill that Hits, causing you to recover Life when it Culls a target.
+Batwing Brume
+Soul Drain
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing you to recover Mana when it Culls a target.
+Batwing Brume
+Innervate
+Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Batwing Brume
+Escalating Poison
+Tier: 1
+Supports any Skill that Hits, allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons.
+Batwing Brume
+Lightning Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to inflict Exposure when it inflicts Shock.
+Batwing Brume
+Deadly Poison I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Poison.
+Batwing Brume
+Deadly Poison II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Poison.
+Batwing Brume
+Swift Affliction I
+Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Batwing Brume
+Swift Affliction II
+Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Batwing Brume
+Acute Affliction
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non-Ailment damage over time.
+Batwing Brume
+Slow Potency
+Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Batwing Brume
+Culling Strike I
+Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit, causing them to Cull Rare and Unique targets on Hit.
+Batwing Brume
+Culling Strike II
+Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit, causing them to Cull Rare and Unique targets on Hit, and increasing the threshold at which they will Cull targets.
+Batwing Brume
+Longshot I
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit, causing them to deal more damage from farther away.
+Batwing Brume
+Longshot II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit, causing them to deal more damage from farther away.
+Batwing Brume
+Break Posture
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit, causing them to Daze targets when they fully Break Armour.
+Batwing Brume
+Cooldown Recovery I
+Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover. Cannot Support the Skills of Minions.
+Batwing Brume
+Cooldown Recovery II
+Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover. Cannot Support the Skills of Minions.
+Batwing Brume
+Culmination I
+Tier: 3 (Item Level 33)
+Supports Melee Attack Skills you use yourself that Hit. Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks. Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo.
+Batwing Brume
+Culmination II
+Tier: 5 (Item Level 55)
+Supports Melee Attack Skills you use yourself that Hit. Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks. Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo.
+Batwing Brume
+Cadence
+Tier: 2 (Item Level 16)
+Supports Attacks you use yourself. Supported Skills gain more Attack speed each time you use them, but will become unusable if used too frequently in a short time frame. Sustained Skills will instead gain Attack speed periodically while being used.
+Batwing Brume
+Malady
+Supports Skills which Hit, causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Batwing Brume
+Overextend
+Supports Attacks you use yourself that Hit. Supported Skills deal more damage with Critical Hits, but Critically Hitting a target with them will Daze you for a short time.
+Batwing Brume
+Pursuit I
+Tier: 1
+Supports Melee Attacks that Hit. Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Batwing Brume
+Pursuit II
+Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit. Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Batwing Brume
+Pursuit III
+Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit. Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last two seconds, but cannot themselves deal Projectile damage.
+Batwing Brume
+Overreach
+Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Batwing Brume
+Commiserate
+Supports Skills you use or Trigger yourself which Hit. Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Batwing Brume
+Blindside
+Supports any Skill that Hits. Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind.
+Batwing Brume
+Punch Through
+Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit. Supported Skills apply Easy Target when Knocking Back targets, causing the next Projectile Attack Hit they take to deal increased damage.
+Batwing Brume
+Frenzied Riposte
+Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit, causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge. Cannot Support Skills which already Consume the Parried Debuff.
+Batwing Brume
+Impale
+Tier: 4 (Item Level 45)
+Supports Attacks that Hit, causing them to Impale on Hit, but be unable to extract Impales.
+Batwing Brume
+Admixture
+Supports any Skill that Hits. Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Batwing Brume
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges. Cannot Support Skills which require Charges to be used.
+Batwing Brume
+Frozen Spite
+Tier: 2 (Item Level 16)
+Supports Skills that Hit, causing Killing Blows on Frozen targets to Trigger Ice Fragments. Cannot Support Skills used by Minions or Totems.
+Batwing Brume
+Tul's Stillness
+Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup.
+Batwing Brume
+Rakiata's Flow
+Supports Skills that Hit, causing those Hits to treat target Elemental Resistances as inverted.
+Batwing Brume
+Rigwald's Ferocity
+Supports Attacks, granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions.
+Batwing Brume
+Atziri's Impatience
+Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover, but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions.
+Batwing Brume
+Tacati's Ire
+Supports Skills which Hit. Poison inflicted with Supported Skills deals damage faster the higher your Rage.
+Batwing Brume
+Arakaali's Lust
+Supports any Skill that Hits, causing it to deal more damage the more Poisons are on the target.
+Batwing Brume
+Sharpened Blades
+Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit and are made with Bladed weapons. When Supported Skills Dismember a target, you gain a Buff that causes you to deal extra Physical damage.
+Batwing Brume
+Blood Reave
+Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit, causing you to gain Blood-Soaked when they kill a Bleeding target but preventing them from inflicting Bleeding.
+Batwing Brume
+Wind Blades
+Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit and are made with Bladed weapons, causing them to inflict Wind Blades on Hit.
+Batwing Brume
+Blade Eruption
+Tier: 1
+Supports Melee Attacks you use yourself that Hit, causing them to Trigger Buried Blade on Hit. Does not support Skills which Trigger Buried Blades.
+Batwing Brume
+Amplification
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, making its Shocks more effective.
+Batwing Brume
+Dismember I
+Tier: 1
+Supports Attacks you use yourself that Hit, causing them to carve Flesh Chunks from targets they Dismember.
+Batwing Brume
+Dismember II
+Tier: 3 (Item Level 33)
+Supports Attacks you use yourself that Hit, causing them to carve Flesh Chunks from targets they Dismember.
+Batwing Brume
+Sitting Duck
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned.
+Batwing Brume
+Excision
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit, causing them to remove an additional Impale on Hit.
+Batwing Brume
+Dark Torture
+Tier: 5 (Item Level 55)
+Supports Melee Attacks, causing them to spend Darkness to count as Attacking from Stealth.
+Batwing Brume
+Sand and Death
+Tier: 4 (Item Level 45)
+Supports Melee Skills which Hit enemies. Grants Sand-Ingrained on Killing a Blinded enemy with a Hit from supported Skills.
+Batwing Brume
+Cold Attunement
+Tier: 1
+Supports any Skill that Hits, causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Batwing Brume
+Magnified Area I
+Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Batwing Brume
+Magnified Area II
+Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Batwing Brume
+Supercritical
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Batwing Brume
+Mana Leech
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit, causing their Physical damage to Leech Mana.
+Batwing Brume
+Oisín's Oath
+Supports any Skill that Hits, causing it to Leech Mana based on Elemental damage instead of Physical damage.
+Batwing Brume
+Chaos Attunement
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to Gain Chaos damage but cost more Mana.
+Batwing Brume
+Concentrated Area
+Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Batwing Brume
+Ice Bite I
+Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Batwing Brume
+Ice Bite II
+Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Batwing Brume
+Bhatair's Vengeance
+Supports Attacks and Warcries you use or Trigger yourself that Hit. Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Batwing Brume
+Freeze
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, making it more effective at Freezing targets.
+Batwing Brume
+Elemental Focus
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal more Elemental damage but be unable to inflict Elemental Ailments.
+Batwing Brume
+Wildfire
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, Spreading Ignites it inflicts to nearby targets after a delay.
+Batwing Brume
+Withering Touch
+Tier: 1
+Supports any Skill that Hits, giving it a chance to Wither targets on Hit.
+Batwing Brume
+Frost Nexus
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to create patches of Chilled Ground around Frozen targets.
+Batwing Brume
+Shock Siphon
+Supports any Skill that Hits, causing you to recover Energy Shield when it kills a Shocked target.
+Batwing Brume
+Shock Conduction I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, giving it a chance to also Shock nearby targets when you Shock a target.
+Batwing Brume
+Shock Conduction II
+Supports any Skill that Hits, giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched.
+Batwing Brume
+Deep Freeze
+Tier: 1
+Supports any Skill that Hits, causing Freeze it inflicts to last longer.
+Batwing Brume
+Pinpoint Critical
+Supports any Skill that Hits, causing it to Critically Hit more often but deal less damage with Critical Hits.
+Batwing Brume
+Frostfire
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite. Cannot Support Skills that Consume Freeze or Ignite.
+Batwing Brume
+Stormfire
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits. Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite.
+Batwing Brume
+Biting Frost I
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal more damage to Frozen targets but consume their Freeze. Cannot Support Skills that already Consume Freeze.
+Batwing Brume
+Biting Frost II
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to deal more damage to Frozen targets but consume their Freeze, leaving them Chilled. Cannot Support Skills that already Consume Freeze.
+Batwing Brume
+Fiery Death
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing targets it Ignites to have a chance to explode on death.
+Batwing Brume
+Mana Flare
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself that Hit, causing them to trigger a Mana Flare on Critical Hit. The Mana Flare consumes your Mana to deal Fire damage.
+Batwing Brume
+Find Weakness
+Tier: 1
+Supports any Skill that Hits, causing them to apply Critical Weakness to targets on full life.
+Batwing Brume
+Minion Pact I
+Tier: 1
+Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Batwing Brume
+Minion Pact II
+Tier: 4 (Item Level 45)
+Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Batwing Brume
+Cold Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to inflict Exposure when it inflicts Freeze.
+Batwing Brume
+Physical Mastery
+Tier: 5 (Item Level 55)
+Supports Physical Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Batwing Brume
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure.
+Batwing Brume
+Rising Tempest
+Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions.
+Batwing Brume
+Bone Shrapnel
+Tier: 2 (Item Level 16)
+Batwing Brume
+Derange
+Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non-Ailment damage over time.
+Batwing Brume
+Profanity
+Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Batwing Brume
+Pervasive Profanity
+Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Batwing Brume
+Verglas
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself which can Hit targets. Supported Skills Gain a percentage of their damage as Cold damage when you destroy Ice Crystals.
+Batwing Brume
+Embitter
+Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits, causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Batwing Brume
+Ambrosia I
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself which Hit. Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Batwing Brume
+Ambrosia II
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself which Hit. Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Batwing Brume
+Volatility
+Supports any Skill that Hits. Supported Skills grant Volatility on Critical Hit.
+Batwing Brume
+Catharsis
+Disabled, does nothing.
+Batwing Brume
+Static Shocks
+Tier: 3 (Item Level 33)
+Supports Skills which Hit. Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Batwing Brume
+Grounding Rod
+Tier: 3 (Item Level 33)
+Supports Attacks which Hit, applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted.
+Batwing Brume
+Living Lightning I
+Tier: 2 (Item Level 16)
+Supports Skills which Hit. When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions.
+Batwing Brume
+Living Lightning II
+Tier: 4 (Item Level 45)
+Supports Skills which Hit. When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions.
+Batwing Brume
+Electromagnetism
+Tier: 3 (Item Level 33)
+Supports Skills that Hit. When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Batwing Brume
+Esh's Radiance
+Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Contribute to Shock.
+Batwing Brume
+Varashta's Blessing
+Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions.
+Batwing Brume
+Morgana's Tempest
+Supports Storm Skills, increasing their Limit and causing them to move quickly from the user to the target location. Cannot Support Triggered Skills.
+Batwing Brume
+Thrill of the Kill I
+Tier: 1
+Supports any Skill you use yourself that Hits. Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage for a short time.
+Batwing Brume
+Thrill of the Kill II
+Tier: 3 (Item Level 33)
+Supports any Skill you use yourself that Hits. Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage and increased chance to Shock for a short time.
+Batwing Brume
+Coursing Current
+Tier: 1
+Supports Skills which Hit. Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Batwing Brume
+Advancing Storm
+Tier: 4 (Item Level 45)
+Supports Storm Skills, causing them to appear at the user's location and move towards the target location.
+Batwing Brume
+Brittle Armour
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits. Freezing a target with Supported Skills causes Physical damage against them to Break Armour. Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits.
+Batwing Brume
+Practical Magic
+Tier: 3 (Item Level 33)
+Supports Skills which Hit. Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Batwing Brume
+Practical Magic II
+Supports Skills which Hit. Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Batwing Brume
+Blazing Critical
+Tier: 4 (Item Level 45)
+Supports Skills you use yourself which Hit. Critical Hits with Supported Skills imbue all of your Attacks with Fire damage for a duration.
+Batwing Brume
+Elemental Penetration
+Supports any Skill that Hits, making those Hits Penetrate target Elemental resistances.
+Batwing Brume
+Pinned
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing any Pin it inflicts to last longer.
+Batwing Brume
+Reprieve
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Batwing Brume
+Growing Storm
+Tier: 4 (Item Level 45)
+Supports Storm Skills, causing them to increase in area every second.
+Batwing Brume
+Lundara's Gale
+Supports Storm Skills, causing them to Trigger Gale repeatedly for their duration, firing twisters that deal spell damage and gain extra damage from Elemental Ground Surfaces.
+Batwing Brume
+Prolonged Electrocution
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Batwing Brume
+Sevira's Malice
+Supports any Skill that Hits, causing it to Consume Freeze on the target to inflict Corrupted Blood. Cannot Support Skills that already Consume Freeze.
+Batwing Brume
+Darktongue's Reproach
+Batwing Brume
+Prototype Seventeen
+Supports non-Channelling Skills you use yourself that Hit, causing them to gain Critical Hit chance based on your Rage, but also remove all Rage upon Critically Hitting.
+Batwing Brume
+Uhtred's Rite
+Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Batwing Brume
+Uhtred's Constellation
+Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.
+Batwing Brume
+Medved's Felling
+Supports Melee Attacks you use yourself, causing them to attack faster the more Rage you have and grant Rage on Hit, but also making you lose Life based on your Rage when using them.
+Batwing Brume
+Vorana's Siege
+Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Batwing Brume
+Mórrigan's Insight
+Supports any Skill that Hits, causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze.
+Batwing Brume
+Concussive Runes
+Supports Attacks that Hit, causing a Runic Shockwave to erupt under targets they Heavy Stun. The Shockwave costs Runic Ward, and will not Trigger if you do not have enough Runic Ward.
+Batwing Brume
+Runic Extraction
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant.
+Batwing Brume
+Scouring Flame
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Batwing Brume
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

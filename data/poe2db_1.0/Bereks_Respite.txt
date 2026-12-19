@@ -1,0 +1,268 @@
+Berek's Respite Two-Stone Ring - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoEDB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Berek's Respite Unique
+Forge recipe
+Berek's Respite
+Berek's Respite
+Two-Stone Ring
+Rings
+Quality: +20%
+Requires: Level 42
++(12—16)% to Fire and Lightning Resistances
++(10—20) to Strength and Dexterity
++(10—20)% to Fire and Lightning Resistances
+(15—25)% increased Critical Damage Bonus while Shocked
+Wind Skills which can be boosted by Elemental Ground Surfaces count
+as being boosted by Ignited Ground
+"With Flame licking at his heels
+Berek berated the clouds
+Until vengeful Storm spewed forth his rains
+And Berek held on tight
+As Fire screamed and steamed
+And fled."
+- Berek and the Untamed
+Loreweave Modifiers /1
+Unique
+Modifiers
+Berek's Respite
+Wind Skills which can be boosted by Elemental Ground Surfaces count
+as being boosted by Ignited Ground
+Vaal Orb Corrupted Enchantment /12
+111Mana+(20—25) to maximum Mana
+Item Level
+Global
+Weight
+1
++(20—25) to maximum Mana Mana
+1
+Close
+111Chaos Resistance+(13—19)% to Chaos Resistance
+Item Level
+Global
+Weight
+1
++(13—19)% to Chaos Resistance Chaos Resistance
+1
+Close
+111Life(15—25)% increased Life Regeneration rate
+Item Level
+Global
+Weight
+1
+(15—25)% increased Life Regeneration rate Life
+1
+Close
+111Mana(20—30)% increased Mana Regeneration Rate
+Item Level
+Global
+Weight
+1
+(20—30)% increased Mana Regeneration Rate Mana
+1
+Close
+111Elemental Fire Cold Lightning Resistance+(5—10)% to all Elemental Resistances
+Item Level
+Global
+Weight
+1
++(5—10)% to all Elemental Resistances Elemental Fire Cold Lightning Resistance
+1
+Close
+111(10—15)% increased Rarity of Items found
+Item Level
+Global
+Weight
+1
+(10—15)% increased Rarity of Items found
+1
+Close
+111Damage(20—30)% increased Damage
+Item Level
+Global
+Weight
+1
+(20—30)% increased Damage Damage
+1
+Close
+111Speed(4—6)% increased Skill Speed
+Item Level
+Global
+Weight
+1
+(4—6)% increased Skill Speed Speed
+1
+Close
+111Damage Critical(15—20)% increased Critical Damage Bonus
+Item Level
+Global
+Weight
+1
+(15—20)% increased Critical Damage Bonus Damage Critical
+1
+Close
+111Attribute+(10—15) to Strength
+Item Level
+Global
+Weight
+1
++(10—15) to Strength Attribute
+1
+Close
+111Attribute+(10—15) to Dexterity
+Item Level
+Global
+Weight
+1
++(10—15) to Dexterity Attribute
+1
+Close
+111Attribute+(10—15) to Intelligence
+Item Level
+Global
+Weight
+1
++(10—15) to Intelligence Attribute
+1
+Close
+121Total
+Version history /1
+Version
+Changes
+0.5.0
+* New Unique item: Berek's Respite
+The Market
+US The Market, TW The Market, CN The Market
+Acronym
+Resistance, Ignite, Shock
+Icon
+Art/2DItems/Rings/Uniques/BereksRespite
+Release Version
+Runes of Aldur
+BaseType
+Two-Stone Ring
++(12—16)% to Fire and Lightning Resistances
+Family
+FireAndLightningResistance
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+fire and lightning damage resistance % 12 — 16 Global
+Craft Tags
+elemental_resistance fire_resistance lightning_resistance Elemental Fire Lightning Resistance
+Catalysts
+Xoph's Catalyst Esh's Catalyst Refined Xoph's Catalyst Refined Esh's Catalyst
++(10—20) to Strength and Dexterity
+Family
+Strength, Dexterity
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+additional strength and dexterity 10 — 20 Global
+Craft Tags
+Attribute
+Catalysts
+Adaptive Catalyst Refined Adaptive Catalyst
++(10—20)% to Fire and Lightning Resistances
+Family
+FireAndLightningResistance
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+fire and lightning damage resistance % 10 — 20 Global
+Craft Tags
+elemental_resistance fire_resistance lightning_resistance Elemental Fire Lightning Resistance
+Catalysts
+Xoph's Catalyst Esh's Catalyst Refined Xoph's Catalyst Refined Esh's Catalyst
+(15—25)% increased Critical Damage Bonus while Shocked
+Family
+CriticalDamageBonusWhileShocked
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+critical bonus +% final while shocked 15 — 25 Global
+Craft Tags
+Critical
+Wind Skills which can be boosted by Elemental Ground Surfaces count
+as being boosted by Ignited Ground
+Family
+IgnitedGroundOnWindSkills
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+53 (Effective: 42)
+Stats
+wind skills count as empowered by ignited ground 1 — 1 Global — Unscalable Value
+Craft Tags
+Elemental Fire
+Catalysts
+Xoph's Catalyst Refined Xoph's Catalyst
+Forge recipe
+Unique Item Recipe /1
+Offer
+Your Offer
+Note
+The Taming
+1x Berek's Grip
+1x Berek's Pass
+1x Berek's Respite
+Azmerian Ranges
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

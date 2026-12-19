@@ -1,0 +1,241 @@
+Choir of the Storm Jade Amulet - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoEDB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Choir of the Storm
+Choir of the Storm
+Jade Amulet
+Amulets
+Quality: +20%
+Requires: Level 55
+Grants Skill: Level 13 Lightning Bolt
++(10—15) to Dexterity
++(50—100)% to Lightning Resistance
+Critical Hits Ignore Enemy Monster Lightning Resistance
+Trigger Lightning Bolt Skill on Critical Hit
+But the fool did not bow.
+The fool stood and questioned.
+And the fool was unwritten.
+Vaal Orb Corrupted Enchantment /12
+111Life Physical AttackLeech 3% of Physical Attack Damage as Life
+Item Level
+Global
+Weight
+1
+Leech 3% of Physical Attack Damage as Life Life Physical Attack
+1
+Close
+111Mana Physical AttackLeech 2% of Physical Attack Damage as Mana
+Item Level
+Global
+Weight
+1
+Leech 2% of Physical Attack Damage as Mana Mana Physical Attack
+1
+Close
+111Elemental Fire Cold Lightning Resistance+1% to all Maximum Elemental Resistances
+Item Level
+Global
+Weight
+1
++1% to all Maximum Elemental Resistances Elemental Fire Cold Lightning Resistance
+1
+Close
+111Elemental Fire Cold Lightning Resistance+(5—10)% to all Elemental Resistances
+Item Level
+Global
+Weight
+1
++(5—10)% to all Elemental Resistances Elemental Fire Cold Lightning Resistance
+1
+Close
+111(10—15)% increased Rarity of Items found
+Item Level
+Global
+Weight
+1
+(10—15)% increased Rarity of Items found
+1
+Close
+111Gem+1 to Level of all Skills
+Item Level
+Global
+Weight
+1
++1 to Level of all Skills Gem
+1
+Close
+111Attribute+(10—15) to Strength
+Item Level
+Global
+Weight
+1
++(10—15) to Strength Attribute
+1
+Close
+111Attribute+(10—15) to Dexterity
+Item Level
+Global
+Weight
+1
++(10—15) to Dexterity Attribute
+1
+Close
+111Attribute+(10—15) to Intelligence
+Item Level
+Global
+Weight
+1
++(10—15) to Intelligence Attribute
+1
+Close
+313Life Flasks gain (0.08—0.17) charges per Second
+Mana Flasks gain (0.08—0.17) charges per Second
+Charms gain (0.08—0.17) charges per Second
+Item Level
+Global
+Weight
+1
+Life Flasks gain (0.08—0.17) charges per Second
+1
+1
+Mana Flasks gain (0.08—0.17) charges per Second
+1
+1
+Charms gain (0.08—0.17) charges per Second Charm
+1
+Close
+121Total
+Version history /5
+Version
+Changes
+0.5.4
+* The Choir of the Storm Unique Amulet now has a level requirement of 55.
+0.4.0
+- Choir of the Storm now has "50-100% to Lightning Resistance" (previously 20-30%).
+- Choir of the Storm's Lightning Bolt skill now has 5 Cooldown uses (previously 1).
+0.3.0
+- Lightning Bolt (granted by Choir of the Storm Unique Amulet): Now correctly typed as a Triggered Skill. This means it will scale off of increases and reductions to Triggered Skill Damage as well as other similar stats, and also means it will no longer be capable of generating Energy to Trigger other Skills.
+- Fixed a bug where the Lightning Bolt Skill granted by the Choir of the Storm Unique Amulet was not considered a Triggered Skill for damage modifiers.
+0.2.0
+- The Choir of the Storm Unique Amulet once again triggers Lightning Bolt (previously Greater Lightning Bolt).
+0.1.1
+* The Lightning Bolt Skill granted by the Choir of the Storm Unique Amulet has been renamed to Greater Lightning Bolt to differentiate it from the Skill granted by Staves. Triggered Greater Lightning Bolts are now unable to trigger a subsequent Greater Lightning Bolt if the first was a Critical Hit. Greater Lightning Bolt now deals roughly 3.5 times more base Lightning Damage compared to Lightning Bolt.
+The Market
+US The Market, TW The Market, CN The Market
+Limit
+「Xesht, We That Are One」Dropped by
+Acronym
+Ignore, Hit, Trigger, Resistance, Hits
+Icon
+Art/2DItems/Amulets/Uniques/ChoirOfTheStorm
+Release Version
+Version 0.1.0
+BaseType
+Jade Amulet
++(10—15) to Dexterity
+Family
+Dexterity
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+10 (Effective: 8)
+Stats
+additional dexterity 10 — 15 Global
+Craft Tags
+Attribute
+Catalysts
+Adaptive Catalyst Refined Adaptive Catalyst
++(50—100)% to Lightning Resistance
+Family
+LightningResistance
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+69 (Effective: 55)
+Stats
+base lightning damage resistance % 50 — 100 Global
+Craft Tags
+elemental_resistance lightning_resistance Elemental Lightning Resistance
+Catalysts
+Esh's Catalyst Refined Esh's Catalyst
+Critical Hits Ignore Enemy Monster Lightning Resistance
+Family
+LightningResistancePenetration
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+69 (Effective: 55)
+Stats
+critical strikes ignore lightning resistance 1 — 1 Global
+Craft Tags
+Elemental Lightning Critical
+Catalysts
+Esh's Catalyst Refined Esh's Catalyst
+Trigger Lightning Bolt Skill on Critical Hit
+Family
+GrantedSkill
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+69 (Effective: 55)
+Stats
+local display triggers level x lightning bolt on critical strike 1 — 1 Global
+Craft Tags
+skill
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

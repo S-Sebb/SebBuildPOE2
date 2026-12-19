@@ -4,15 +4,18 @@ Phase 1 (damage floor): a candidate must achieve at least ``threshold_frac`` (de
 of the same-archetype, same-budget, legal damage-first optimum **separately** for Boss DPS
 and Clear DPS.
 
-Phase 2 (fun & comfort): among qualifying (``hard_ok`` and passing both floors) candidates,
-maximize a smooth, bounded/diminishing-return composite score covering mobility/blink,
-clear feel, flashy verified triggers, button comfort, defensive headroom, sustain margin,
-and a mild log-DPS tiebreak.
+Phase 2 (strict 7-criterion fun & comfort gate): among qualifying (``hard_ok`` and passing both
+DPS floors) candidates, enforce the hard ``>= MIN_FUN_CRITERIA_MET`` (``5 / 7`` across A-G)
+fun & comfort gate — strictly excluding invisible/stat-only buffs from flashy/other-fun credit —
+and maximize a smooth, bounded/diminishing-return composite score covering mobility/blink,
+clear feel, flashy observable visuals & automatic triggers, tactile other-fun mechanics,
+button comfort, defensive headroom, sustain margin, criteria count, and a mild log-DPS tiebreak.
 """
 
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TypeVar
@@ -20,11 +23,331 @@ from typing import TypeVar
 T = TypeVar("T")
 
 MIN_DAMAGE_FLOOR_FRAC: float = 0.75
-_FLASHY_TRIGGER_WEIGHTS: tuple[float, ...] = (7.0, 6.0, 5.0, 4.0, 3.0)
+MIN_FUN_CRITERIA_MET: int = 5
+FUN_CRITERIA_KEYS: tuple[str, ...] = ("A", "B", "C", "D", "E", "F", "G")
+
+# Invisible / stat-only buffs that MUST NEVER receive Criterion B (visuals),
+# Criterion C (auto triggers), Criterion E (other fun), or flashy score credit.
+EXCLUDED_STAT_ONLY_BUFFS: frozenset[str] = frozenset(
+    {
+        "unbound_avatar",
+        "mageblood",
+        "archon_of_chayula",
+        "hollow_focus",
+        "into_the_breach",
+        "berserk",
+        "war_banner",
+        "dread_banner",
+        "defiance_banner",
+        "bannerlord",
+        "charge_regulation",
+        "attrition",
+        "elemental_conflux",
+        "wind_dancer",
+        "ghost_dance",
+        "giants_blood",
+        "cloak_of_darkness",
+        "bereks_grip",
+        "hinekoras_sight",
+        "blood_price",
+        "cloak_of_flame",
+        "eternal_rage",
+        "cradle_of_blood",
+        "original_sin",
+        "the_pandemonius",
+        "sine_aequo",
+        "pale_sovereigns_demand",
+        "abyssus",
+        "ryslathas_coil",
+        "cowards_legacy",
+        "sable_edge",
+        "meginords_girdle",
+        "daressos_defiance",
+        "onslaught",
+        "tailwind",
+        "rage",
+        "blood_stance",
+        "sand_scour",
+    }
+)
+
+# Manual-only skills that MUST NOT count as automatic triggers for Criterion C.
+MANUAL_ONLY_SKILLS: frozenset[str] = frozenset(
+    {
+        "echoing_strikes",
+        "infernal_step",
+        "eviscerate",
+        "rending_dash",
+        "blink",
+        "sandblast",
+        "worldcutter",
+        "shadow_assault",
+        "blade_of_night",
+        "batwing_brume",
+        "dreamers_path",
+        "hollow_form",
+        "liberators_chariot",
+        "reapers_invocation_burst",
+        "melting_maelstrom",
+        "tear_through_reality",
+        "perfect_draw",
+        "blade_vortex",
+        "whirling_blades",
+        "rain_of_steel",
+    }
+)
+
+# Canonical Herald tokens used to prevent double-counting a specific Herald alongside `verified_herald`.
+HERALD_TOKENS: frozenset[str] = frozenset(
+    {
+        "verified_herald",
+        "herald_ice",
+        "herald_ash",
+        "herald_thunder",
+        "herald_blood",
+        "herald_of_chayula",
+        "herald_of_the_royal_queen",
+    }
+)
+_SPECIFIC_HERALD_TOKENS: frozenset[str] = HERALD_TOKENS - {"verified_herald"}
+
+# Curated Priority-1-verified allowlist of observable flashy visual skill effects for Criterion B.
+ALLOWED_VISUAL_SOURCES: frozenset[str] = frozenset(
+    {
+        "verified_herald",
+        "herald_ice",
+        "herald_ash",
+        "herald_thunder",
+        "herald_blood",
+        "herald_of_chayula",
+        "herald_of_the_royal_queen",
+        "elemental_expression",
+        "grasp_of_darkness",
+        "void_illusion",
+        "hollow_resonance",
+        "hollow_form",
+        "volatile_shades",
+        "shade_swarm_5plus",
+        "shade_swarm_6plus",
+        "nightwalker_8shades",
+        "frozen_spite",
+        "eonyr_thunder",
+        "sevira_blood_nova",
+        "coc_comet",
+        "coea_comet",
+        "reapers_invocation_burst",
+        "choir_lightning_bolt",
+        "trampletoe",
+        "legacy_of_trampletoe",
+        "everlasting_gaze_moonbeams",
+        "midnight_zenith",
+        "batwing_brume",
+        "dreamers_path",
+        "coming_calamity_triherald",
+        "blood_waves",
+        "repeated_worldcutter",
+        "echoing_strikes",
+        "shock_and_awe",
+        "slicing_winds",
+        "honourbound_blade",
+        "infernal_step",
+        "eviscerate",
+        "liberators_chariot",
+        "sandblast",
+        "sand_disks",
+        "blade_conduit",
+        "flamewalker",
+        "venopuncture_shatter",
+        "ancestral_cry_volcanic",
+        "fan_the_flames",
+        "haemocrystals",
+        "impaling_blade",
+        "warband_heat_mirage",
+        "warband_brinerot_arc",
+        "warband_tempest",
+        "vaal_blood_field",
+        "karui_standard_slam",
+        "maraketh_standard_whirlwind",
+        "kalguuran_runemarks",
+        "edyrn_exploding_boars",
+        "valako_charge_bolts",
+        "melting_maelstrom",
+        "byrnabas_storm",
+        "gloomform_shadow_illusion",
+        "vow_of_naoma_mirages",
+        "blade_vortex",
+        "whirling_blades",
+        "rain_of_steel",
+        "tear_through_reality",
+        "perfect_draw",
+        "guillotine",
+        "fidelio_curtain_call",
+        "armour_explosion",
+    }
+)
+
+# Curated Priority-1-verified allowlist of strictly automatic (non-manual) triggers for Criterion C.
+ALLOWED_AUTO_TRIGGER_SOURCES: frozenset[str] = frozenset(
+    {
+        "verified_herald",
+        "herald_ice",
+        "herald_ash",
+        "herald_thunder",
+        "herald_blood",
+        "herald_of_chayula",
+        "herald_of_the_royal_queen",
+        "elemental_expression",
+        "grasp_of_darkness",
+        "void_illusion",
+        "hollow_resonance",
+        "volatile_shades",
+        "frozen_spite",
+        "eonyr_thunder",
+        "sevira_blood_nova",
+        "coc_comet",
+        "coea_comet",
+        "choir_lightning_bolt",
+        "trampletoe",
+        "legacy_of_trampletoe",
+        "everlasting_gaze_moonbeams",
+        "midnight_zenith",
+        "blood_waves",
+        "shock_and_awe",
+        "slicing_winds",
+        "honourbound_blade",
+        "sand_disks",
+        "blade_conduit",
+        "flamewalker",
+        "venopuncture_shatter",
+        "ancestral_cry_volcanic",
+        "fan_the_flames",
+        "haemocrystals",
+        "impaling_blade",
+        "warband_heat_mirage",
+        "warband_brinerot_arc",
+        "warband_tempest",
+        "vaal_blood_field",
+        "karui_standard_slam",
+        "maraketh_standard_whirlwind",
+        "kalguuran_runemarks",
+        "edyrn_exploding_boars",
+        "valako_charge_bolts",
+        "armour_explosion",
+        "gloomform_shadow_illusion",
+        "byrnabas_storm",
+        "coming_calamity_triherald",
+        "fidelio_curtain_call",
+    }
+)
+
+# Curated allowlist of observable/tactile fun mechanics for Criterion E (never stat-sticks).
+ALLOWED_OTHER_FUN_SOURCES: frozenset[str] = frozenset(
+    {
+        "headhunter",
+        "temporalis_fast_cd",
+        "trampletoe",
+        "legacy_of_trampletoe",
+        "choir_of_the_storm",
+        "volatile_shades",
+        "batwing_brume",
+        "coc_comet",
+        "coea_comet",
+        "reapers_invocation_burst",
+        "shade_swarm_6plus",
+        "nightwalker_8shades",
+        "infernal_step_flicker",
+        "eviscerate_flicker",
+        "dreamers_path_swap",
+        "hollow_form_clones",
+        "sand_blink_3charge",
+        "uhtred_3charge_blink",
+        "liberators_chariot",
+        "honourbound_shrines",
+        "warband_thrown_weapon",
+        "flamewalker_trail",
+        "frozen_spite_shards",
+        "rending_dash_cull_frenzy",
+        "summon_squire_active",
+        "masters_reach_souleater",
+        "venopuncture_shatter",
+        "coming_calamity_triherald",
+        "everlasting_gaze_moonbeams",
+        "royal_queen_explosions",
+        "ancestral_cry_volcanic",
+        "fan_the_flames",
+        "haemocrystals",
+        "sevira_blood_nova",
+        "eonyr_thunder_explosion",
+        "edyrn_exploding_boars",
+        "valako_charge_bolts",
+        "fidelio_curtain_call",
+        "midnight_zenith",
+        "vow_of_naoma_mirages",
+        "behead_rare_mods",
+    }
+)
+
+# Invariant: no invisible/stat-only buff may ever enter any allowlist, and no manual-only skill may enter C.
+assert EXCLUDED_STAT_ONLY_BUFFS.isdisjoint(ALLOWED_VISUAL_SOURCES)
+assert EXCLUDED_STAT_ONLY_BUFFS.isdisjoint(ALLOWED_AUTO_TRIGGER_SOURCES)
+assert EXCLUDED_STAT_ONLY_BUFFS.isdisjoint(ALLOWED_OTHER_FUN_SOURCES)
+assert MANUAL_ONLY_SKILLS.isdisjoint(ALLOWED_AUTO_TRIGGER_SOURCES)
+
+_VISUAL_SOURCE_WEIGHTS: tuple[float, ...] = (5.0, 4.5, 3.5, 2.5, 1.5)
+_AUTO_TRIGGER_WEIGHTS: tuple[float, ...] = (6.0, 5.0, 4.0, 3.0, 2.0)
+_OTHER_FUN_WEIGHTS: tuple[float, ...] = (8.0, 5.5, 3.5, 2.0)
+_NORM_SEP_RE = re.compile(r"[\s\-]+")
 
 
 def _finite_or(value: float, default: float = 0.0) -> float:
     return float(value) if math.isfinite(value) else default
+
+
+def _norm_source_key(token: str) -> str:
+    s = str(token).strip().lower().replace("'", "").replace("\u2019", "")
+    s = _NORM_SEP_RE.sub("_", s)
+    return re.sub(r"_+", "_", s).strip("_")
+
+
+def _validate_min_criteria(min_criteria: int) -> int:
+    if isinstance(min_criteria, bool) or not isinstance(min_criteria, int):
+        raise TypeError(
+            f"min_criteria must be an int in [{MIN_FUN_CRITERIA_MET}, {len(FUN_CRITERIA_KEYS)}]; got {min_criteria!r}"
+        )
+    if not (MIN_FUN_CRITERIA_MET <= min_criteria <= len(FUN_CRITERIA_KEYS)):
+        raise ValueError(
+            f"min_criteria must be in [{MIN_FUN_CRITERIA_MET}, {len(FUN_CRITERIA_KEYS)}]; got {min_criteria!r}"
+        )
+    return min_criteria
+
+
+def sanitize_fun_sources(
+    sources: Sequence[str],
+    *,
+    allowlist: frozenset[str] | None = None,
+    exclude: frozenset[str] = frozenset(),
+) -> tuple[str, ...]:
+    """Normalize, deduplicate (sorted), strip stat-only buffs, and optionally enforce an allowlist."""
+    if isinstance(sources, (str, bytes)):
+        raise TypeError(f"sources must be a sequence of token strings, not bare {type(sources).__name__!r}")
+    cleaned: set[str] = set()
+    for raw in sources:
+        if not isinstance(raw, str):
+            raise TypeError(f"source tokens must be str; got {type(raw).__name__!r}")
+        key = _norm_source_key(raw)
+        if not key or key in EXCLUDED_STAT_ONLY_BUFFS or key in exclude:
+            continue
+        if allowlist is not None and key not in allowlist:
+            continue
+        cleaned.add(key)
+    return tuple(sorted(cleaned))
+
+
+def _dedupe_generic_herald(tokens: tuple[str, ...]) -> tuple[str, ...]:
+    """Drop generic ``verified_herald`` whenever a specific Herald token is already present."""
+    if "verified_herald" in tokens and (set(tokens) & _SPECIFIC_HERALD_TOKENS):
+        return tuple(t for t in tokens if t != "verified_herald")
+    return tokens
 
 
 @dataclass(frozen=True)
@@ -70,6 +393,140 @@ class FunComfortMetrics:
     sustain_margin_norm: float = 0.0
     auto_utility_comfort: bool = False
     extra_shade_bonus: float = 0.0
+    # Extended 7-criterion (A-G) fields (backward-compatible keyword defaults).
+    clear_effective_radius_m: float = 0.0
+    has_screen_clear_chain: bool = False
+    verified_flashy_visual_sources: tuple[str, ...] | None = None
+    verified_auto_trigger_sources: tuple[str, ...] | None = None
+    verified_other_fun_sources: tuple[str, ...] = ()
+    attack_movement_speed_pct: float | None = None
+    attack_travel_distance_m: float = 0.0
+    sustained_map_ms_pct: float | None = None
+    has_fast_travel_skill: bool = False
+    travel_skill_cd_s: float = 99.0
+    travel_skill_distance_m: float = 0.0
+    periodic_buff_buttons: int = 0
+
+    def __post_init__(self) -> None:
+        for fname in ("clear_active_buttons", "boss_active_buttons", "periodic_buff_buttons"):
+            val = getattr(self, fname)
+            if isinstance(val, bool) or not isinstance(val, int):
+                raise TypeError(f"{fname} must be a non-negative int; got {val!r}")
+            if val < 0:
+                raise ValueError(f"{fname} must be >= 0; got {val!r}")
+        for fname in ("flashy_trigger_sources", "verified_other_fun_sources"):
+            if isinstance(getattr(self, fname), (str, bytes)):
+                raise TypeError(f"{fname} must be a sequence of token strings, not bare str/bytes")
+        for fname in ("verified_flashy_visual_sources", "verified_auto_trigger_sources"):
+            val = getattr(self, fname)
+            if val is not None and isinstance(val, (str, bytes)):
+                raise TypeError(f"{fname} must be None or a sequence of token strings, not bare str/bytes")
+        if self.has_blink and (not math.isfinite(self.blink_cd_s) or self.blink_cd_s <= 0.0):
+            raise ValueError(f"blink_cd_s must be finite and > 0 when has_blink=True; got {self.blink_cd_s!r}")
+        if self.has_fast_travel_skill and (not math.isfinite(self.travel_skill_cd_s) or self.travel_skill_cd_s <= 0.0):
+            raise ValueError(
+                f"travel_skill_cd_s must be finite and > 0 when has_fast_travel_skill=True; "
+                f"got {self.travel_skill_cd_s!r}"
+            )
+
+
+def resolve_visual_sources(metrics: FunComfortMetrics) -> tuple[str, ...]:
+    """Return curated, deduplicated observable visual skill effects for Criterion B (zero stat-only buffs)."""
+    if metrics.verified_flashy_visual_sources is not None:
+        base = sanitize_fun_sources(metrics.verified_flashy_visual_sources, allowlist=ALLOWED_VISUAL_SOURCES)
+        return _dedupe_generic_herald(base)
+    base = sanitize_fun_sources(metrics.flashy_trigger_sources, allowlist=ALLOWED_VISUAL_SOURCES)
+    if metrics.herald_active_and_verified and not (set(base) & HERALD_TOKENS):
+        base = tuple(sorted((*base, "verified_herald")))
+    return _dedupe_generic_herald(base)
+
+
+def resolve_auto_trigger_sources(metrics: FunComfortMetrics) -> tuple[str, ...]:
+    """Return curated, deduplicated automatic non-manual triggers for Criterion C."""
+    if metrics.verified_auto_trigger_sources is not None:
+        base = sanitize_fun_sources(
+            metrics.verified_auto_trigger_sources,
+            allowlist=ALLOWED_AUTO_TRIGGER_SOURCES,
+            exclude=MANUAL_ONLY_SKILLS,
+        )
+        return _dedupe_generic_herald(base)
+    base = sanitize_fun_sources(
+        metrics.flashy_trigger_sources,
+        allowlist=ALLOWED_AUTO_TRIGGER_SOURCES,
+        exclude=MANUAL_ONLY_SKILLS,
+    )
+    if metrics.herald_active_and_verified and not (set(base) & HERALD_TOKENS):
+        base = tuple(sorted((*base, "verified_herald")))
+    return _dedupe_generic_herald(base)
+
+
+def resolve_other_fun_sources(metrics: FunComfortMetrics) -> tuple[str, ...]:
+    """Return sanitized allowlisted tactile fun mechanics for Criterion E (zero stat-sticks)."""
+    return sanitize_fun_sources(metrics.verified_other_fun_sources, allowlist=ALLOWED_OTHER_FUN_SOURCES)
+
+
+def evaluate_fun_criteria(metrics: FunComfortMetrics) -> dict[str, bool]:
+    """Deterministically evaluate the 7 user fun & comfort criteria (A-G) with zero stat-buff loopholes."""
+    cov = _finite_or(metrics.clear_coverage_score, 0.0)
+    clear_radius_m = _finite_or(metrics.clear_effective_radius_m, 0.0)
+    clear_btns = int(metrics.clear_active_buttons)
+    boss_btns = int(metrics.boss_active_buttons)
+
+    visual_sources = resolve_visual_sources(metrics)
+    auto_trigger_sources = resolve_auto_trigger_sources(metrics)
+    other_fun_sources = resolve_other_fun_sources(metrics)
+
+    attack_ms = _finite_or(
+        metrics.net_move_speed_pct if metrics.attack_movement_speed_pct is None else metrics.attack_movement_speed_pct,
+        0.0,
+    )
+    attack_travel_m = _finite_or(metrics.attack_travel_distance_m, 0.0)
+    map_ms = _finite_or(
+        metrics.net_move_speed_pct if metrics.sustained_map_ms_pct is None else metrics.sustained_map_ms_pct,
+        0.0,
+    )
+
+    ehp_ratio = _finite_or(metrics.ehp_headroom_ratio, 0.0)
+    phys_ratio = _finite_or(metrics.phys_mh_headroom_ratio, 0.0)
+    sustain = _finite_or(metrics.sustain_margin_norm, 0.0)
+
+    blink_cd = _finite_or(metrics.blink_cd_s, 99.0)
+    travel_cd = _finite_or(metrics.travel_skill_cd_s, 99.0)
+    travel_dist = _finite_or(metrics.travel_skill_distance_m, 0.0)
+
+    crit_a = bool(
+        clear_btns <= 2
+        and cov >= 0.85
+        and (metrics.has_screen_clear_chain or metrics.herald_active_and_verified or clear_radius_m >= 4.0)
+    )
+    crit_b = len(visual_sources) >= 2
+    crit_c = len(auto_trigger_sources) >= 1
+    crit_d = bool(metrics.has_teleport_attack or (attack_ms >= 25.0 and attack_travel_m >= 5.0))
+    crit_e = len(other_fun_sources) >= 1
+    crit_f = bool(
+        ehp_ratio >= 1.05
+        and phys_ratio >= 1.0
+        and sustain >= 0.40
+        and clear_btns <= 2
+        and (boss_btns <= 4 or (boss_btns <= 5 and metrics.auto_utility_comfort))
+        and map_ms >= 15.0
+    )
+    crit_g = bool(
+        (metrics.has_blink and 0.0 < blink_cd <= 3.30)
+        or (metrics.has_blink and blink_cd > 0.0 and map_ms >= 25.0)
+        or (metrics.has_fast_travel_skill and 0.0 < travel_cd <= 4.2 and travel_dist >= 8.0 and map_ms >= 20.0)
+        or (map_ms >= 45.0)
+    )
+
+    return {
+        "A": crit_a,
+        "B": crit_b,
+        "C": crit_c,
+        "D": crit_d,
+        "E": crit_e,
+        "F": crit_f,
+        "G": crit_g,
+    }
 
 
 def passes_damage_floor(boss_dps: float, clear_dps: float, ref: DamageOptimumRef) -> bool:
@@ -87,37 +544,87 @@ def damage_ratios(boss_dps: float, clear_dps: float, ref: DamageOptimumRef) -> t
     return (boss_dps / ref.boss_dps, clear_dps / ref.clear_dps)
 
 
-def compute_fun_comfort_score(metrics: FunComfortMetrics, ref: DamageOptimumRef) -> dict[str, float]:
-    """Compute an itemized, finite fun & comfort score breakdown against ``ref``."""
+def compute_fun_comfort_score(
+    metrics: FunComfortMetrics,
+    ref: DamageOptimumRef,
+    *,
+    min_criteria: int = MIN_FUN_CRITERIA_MET,
+) -> dict[str, float]:
+    """Compute an itemized, finite fun & comfort score breakdown and 7-criterion audit against ``ref``."""
+    req_criteria = _validate_min_criteria(min_criteria)
     passes = passes_damage_floor(metrics.boss_dps, metrics.clear_dps, ref)
     boss_ratio, clear_ratio = damage_ratios(metrics.boss_dps, metrics.clear_dps, ref)
 
-    blink_cd = _finite_or(metrics.blink_cd_s, 4.0)
-    blink_pts = 18.0 * (1.0 + 0.15 * min(2.0, max(0.0, 3.5 / max(1.0, blink_cd) - 1.0))) if metrics.has_blink else 0.0
-    tp_pts = 6.0 if metrics.has_teleport_attack else 0.0
-    ms_pct = _finite_or(metrics.net_move_speed_pct, 0.0)
-    ms_pts = 12.0 * math.log1p(ms_pct / 35.0) if ms_pct >= 0.0 else -20.0 * abs(ms_pct) / 30.0
-    mobility_blink = blink_pts + tp_pts + ms_pts
+    criteria = evaluate_fun_criteria(metrics)
+    criteria_met_count = sum(1 for ok in criteria.values() if ok)
+    passes_fun_gate = criteria_met_count >= req_criteria
 
-    if metrics.clear_active_buttons <= 1:
+    visual_sources = resolve_visual_sources(metrics)
+    auto_trigger_sources = resolve_auto_trigger_sources(metrics)
+    other_fun_sources = resolve_other_fun_sources(metrics)
+
+    blink_cd = _finite_or(metrics.blink_cd_s, 4.0)
+    blink_pts = (
+        18.0 * (1.0 + 0.15 * min(2.0, max(0.0, 3.5 / max(1.0, blink_cd) - 1.0)))
+        if (metrics.has_blink and blink_cd > 0.0)
+        else 0.0
+    )
+    travel_cd = _finite_or(metrics.travel_skill_cd_s, 99.0)
+    travel_dist = _finite_or(metrics.travel_skill_distance_m, 0.0)
+    fast_travel_pts = (
+        min(12.0, 6.0 * min(1.5, travel_dist / 8.0) * min(1.5, 4.2 / max(1.5, travel_cd)))
+        if (metrics.has_fast_travel_skill and travel_dist >= 8.0 and 0.0 < travel_cd <= 4.2)
+        else 0.0
+    )
+    attack_ms = _finite_or(
+        metrics.net_move_speed_pct if metrics.attack_movement_speed_pct is None else metrics.attack_movement_speed_pct,
+        0.0,
+    )
+    attack_travel_m = _finite_or(metrics.attack_travel_distance_m, 0.0)
+    tp_pts = 6.0 if metrics.has_teleport_attack else (4.0 if (attack_ms >= 25.0 and attack_travel_m >= 5.0) else 0.0)
+    map_ms = _finite_or(
+        metrics.net_move_speed_pct if metrics.sustained_map_ms_pct is None else metrics.sustained_map_ms_pct,
+        0.0,
+    )
+    ms_pts = 12.0 * math.log1p(map_ms / 35.0) if map_ms >= 0.0 else -20.0 * abs(map_ms) / 30.0
+    mobility_blink = blink_pts + fast_travel_pts + tp_pts + ms_pts
+
+    clear_btns = int(metrics.clear_active_buttons)
+    if clear_btns <= 1:
         clear_btn_pts = 14.0
-    elif metrics.clear_active_buttons == 2:
+    elif clear_btns == 2:
         clear_btn_pts = 10.0
-    elif metrics.clear_active_buttons == 3:
+    elif clear_btns == 3:
         clear_btn_pts = 4.0
     else:
         clear_btn_pts = 0.0
     cov = _finite_or(metrics.clear_coverage_score, 0.0)
-    clear_feel = clear_btn_pts + 12.0 * min(1.5, max(0.0, cov))
+    clear_radius_m = _finite_or(metrics.clear_effective_radius_m, 0.0)
+    has_reach = bool(metrics.has_screen_clear_chain or metrics.herald_active_and_verified or clear_radius_m >= 4.0)
+    if cov <= 0.0:
+        cov_gate = 0.0
+    elif cov < 0.25 and not has_reach:
+        cov_gate = cov / 0.25
+    else:
+        cov_gate = 1.0
+    clear_btn_pts *= cov_gate
+    reach_pts = 4.0 if (has_reach and cov >= 0.50) else 0.0
+    clear_feel = clear_btn_pts + 12.0 * min(1.5, max(0.0, cov)) + reach_pts
 
-    herald_pts = 10.0 if metrics.herald_active_and_verified else 0.0
-    trig_cnt = min(len(_FLASHY_TRIGGER_WEIGHTS), max(0, int(metrics.flashy_trigger_count)))
-    trig_pts = sum(_FLASHY_TRIGGER_WEIGHTS[:trig_cnt])
+    herald_pts = 8.0 if metrics.herald_active_and_verified else 0.0
+    vis_cnt = min(len(_VISUAL_SOURCE_WEIGHTS), len(visual_sources))
+    vis_pts = sum(_VISUAL_SOURCE_WEIGHTS[:vis_cnt])
+    auto_cnt = min(len(_AUTO_TRIGGER_WEIGHTS), len(auto_trigger_sources))
+    auto_pts = sum(_AUTO_TRIGGER_WEIGHTS[:auto_cnt])
     shade = _finite_or(metrics.extra_shade_bonus, 0.0)
-    flashy_triggers = herald_pts + trig_pts + 4.0 * min(1.0, max(0.0, shade))
+    flashy_triggers = herald_pts + vis_pts + auto_pts + 4.0 * min(1.0, max(0.0, shade))
 
+    other_cnt = min(len(_OTHER_FUN_WEIGHTS), len(other_fun_sources))
+    other_fun = sum(_OTHER_FUN_WEIGHTS[:other_cnt])
+
+    periodic_pen = 0.5 * max(0, int(metrics.periodic_buff_buttons))
     boss_btn_pts = 10.0 * max(0.0, 1.0 - max(0, int(metrics.boss_active_buttons) - 2) * 0.20)
-    comfort_buttons = boss_btn_pts + (5.0 if metrics.auto_utility_comfort else 0.0)
+    comfort_buttons = max(0.0, boss_btn_pts - periodic_pen) + (5.0 if metrics.auto_utility_comfort else 0.0)
 
     ehp_ratio = _finite_or(metrics.ehp_headroom_ratio, 0.0)
     phys_ratio = _finite_or(metrics.phys_mh_headroom_ratio, 0.0)
@@ -125,6 +632,8 @@ def compute_fun_comfort_score(metrics: FunComfortMetrics, ref: DamageOptimumRef)
 
     sustain = _finite_or(metrics.sustain_margin_norm, 0.0)
     comfort_sustain = 12.0 * min(1.5, max(0.0, sustain))
+
+    criteria_bonus = 6.0 * float(criteria_met_count)
 
     if passes:
         dps_tiebreak = 6.0 * (
@@ -138,9 +647,11 @@ def compute_fun_comfort_score(metrics: FunComfortMetrics, ref: DamageOptimumRef)
         mobility_blink
         + clear_feel
         + flashy_triggers
+        + other_fun
         + comfort_buttons
         + comfort_defense
         + comfort_sustain
+        + criteria_bonus
         + dps_tiebreak
     )
 
@@ -149,13 +660,24 @@ def compute_fun_comfort_score(metrics: FunComfortMetrics, ref: DamageOptimumRef)
         "mobility_blink": mobility_blink,
         "clear_feel": clear_feel,
         "flashy_triggers": flashy_triggers,
+        "other_fun": other_fun,
         "comfort_buttons": comfort_buttons,
         "comfort_defense": comfort_defense,
         "comfort_sustain": comfort_sustain,
+        "criteria_bonus": criteria_bonus,
         "dps_tiebreak": dps_tiebreak,
         "boss_ratio": _finite_or(boss_ratio, 0.0),
         "clear_ratio": _finite_or(clear_ratio, 0.0),
         "passes_floor": 1.0 if passes else 0.0,
+        "criteria_met_count": float(criteria_met_count),
+        "passes_fun_gate": 1.0 if passes_fun_gate else 0.0,
+        "criterion_A": 1.0 if criteria["A"] else 0.0,
+        "criterion_B": 1.0 if criteria["B"] else 0.0,
+        "criterion_C": 1.0 if criteria["C"] else 0.0,
+        "criterion_D": 1.0 if criteria["D"] else 0.0,
+        "criterion_E": 1.0 if criteria["E"] else 0.0,
+        "criterion_F": 1.0 if criteria["F"] else 0.0,
+        "criterion_G": 1.0 if criteria["G"] else 0.0,
     }
 
 
@@ -165,31 +687,43 @@ def rank_fun_comfort_key(
     ref: DamageOptimumRef,
     *,
     breakdown: dict[str, float] | None = None,
-) -> tuple[bool, bool, float, float, float]:
-    """Deterministic sort key (higher is better) for two-phase fun & comfort ranking."""
-    bd = compute_fun_comfort_score(metrics, ref) if breakdown is None else breakdown
-    passes = bd["passes_floor"] >= 0.5
+    min_criteria: int = MIN_FUN_CRITERIA_MET,
+) -> tuple[bool, bool, bool, float, float, float]:
+    """Deterministic sort key (higher is better) for two-phase fun & comfort ranking.
+
+    Gate booleans (``passes_floor`` and ``passes_fun_gate``) are always computed directly from
+    ``(metrics, ref)`` so a stale or forged ``breakdown`` cannot bypass either gate.
+    """
+    req_criteria = _validate_min_criteria(min_criteria)
+    _ = breakdown  # Always recompute from (metrics, ref) so stale/forged breakdowns cannot spoof gates or total.
+    bd = compute_fun_comfort_score(metrics, ref, min_criteria=req_criteria)
+    passes_floor = bd["passes_floor"] >= 0.5
+    passes_fun_gate = bd["passes_fun_gate"] >= 0.5
+    total_key = _finite_or(float(bd["total"]), float("-inf"))
     boss_key = metrics.boss_dps if math.isfinite(metrics.boss_dps) else 0.0
     clear_key = metrics.clear_dps if math.isfinite(metrics.clear_dps) else 0.0
-    return (bool(hard_ok), passes, bd["total"], boss_key, clear_key)
+    return (bool(hard_ok), passes_floor, passes_fun_gate, total_key, boss_key, clear_key)
 
 
 def select_fun_comfort_winner(
     candidates: Sequence[tuple[T, bool, FunComfortMetrics]],
     ref: DamageOptimumRef,
+    *,
+    min_criteria: int = MIN_FUN_CRITERIA_MET,
 ) -> tuple[T, dict[str, float]] | None:
-    """Return the highest-ranked candidate with ``hard_ok=True`` and ``passes_floor=True``."""
+    """Return the highest-ranked candidate with ``hard_ok``, ``passes_floor``, and ``criteria_met_count >= min_criteria``."""
+    req_criteria = _validate_min_criteria(min_criteria)
     best_item: T | None = None
     best_breakdown: dict[str, float] | None = None
-    best_key: tuple[bool, bool, float, float, float, int] | None = None
+    best_key: tuple[bool, bool, bool, float, float, float, int] | None = None
 
     for idx, (item, hard_ok, metrics) in enumerate(candidates):
         if not hard_ok:
             continue
-        breakdown = compute_fun_comfort_score(metrics, ref)
-        if breakdown["passes_floor"] < 0.5:
+        breakdown = compute_fun_comfort_score(metrics, ref, min_criteria=req_criteria)
+        if breakdown["passes_floor"] < 0.5 or breakdown["passes_fun_gate"] < 0.5:
             continue
-        key = (*rank_fun_comfort_key(True, metrics, ref, breakdown=breakdown), -idx)
+        key = (*rank_fun_comfort_key(True, metrics, ref, breakdown=breakdown, min_criteria=req_criteria), -idx)
         if best_key is None or key > best_key:
             best_key = key
             best_item = item

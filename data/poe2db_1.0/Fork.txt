@@ -1,0 +1,2274 @@
+Fork - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Fork SupportGemFork
+Supported Gem /91
+Fork Ref /29
+Fork Acronym
+SupportGemFork
+">
+Fork
+Support
+Projectile
+Tier:
+3 (Item Level 33)
+Category
+:
+Fork
+Cost Multiplier:
+110%
+Support Requirements
+:
++5 Dex
+Supports
+Projectile
+Skills, making their
+Projectiles
+Fork
+.
+Projectiles
+from Supported Skills
+Fork
+Projectiles
+from Supported Skills deal
+30
+% less Damage after
+Forking
+terrain arrow attachment chance reduction +% [100]
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /4
+Tier
+Gems
+1
+Lightning Arrow
+,
+Charged Slash
+5
+Ember Fusillade
+,
+Cobra Lash
+7
+Whirling Blades
+13
+Eye of Winter
+From /1
+Uncut Support Gem (Level 3)
+Level Effect /1
+Acronym
+Projectile
+,
+Fork
+Id
+ForkSupport
+BaseType
+Fork
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemFork
+Version history /6
+Version
+Changes
+1.0.0
+-
+Frost Darts
+: Now has Forks 1 Additional Time (previously Forks 2 Additional Times).
+- *(NEW)* The Implicit Modifier on Forked Spear and Pronged Spear is now Final Strikes can be performed twice in succession. This does not affect existing items.
+0.5.2
+* Fixed a bug where Aldur's Legacy could not be socketed into the Runeseeker's Call Unique Runic Fork.
+0.5.0
+*
+Stag Idol
+now has a limit of 1. It now grants Projectiles have 15% chance to Fork when socketed in Helmets (previously 50% increased Thorns Critical Hit Chance). The Bonded Modifier for Helmets now grants 30% chance for an additional Projectile when Forking (previously Thorns Damage has 40% chance to ignore Enemy Armour).
+0.4.0
+- Forked Spear now has 1.55 Attacks per second (previously 1.6), and now deals 13-38 damage (previously 17-32).
+0.2.0e
+*
+Mana Tempest
+can now be used with all spells, and has been changed to cause empowered spells to split to additional targets instead of chaining or forking.
+* Fixed a bug where
+Whirlwind Lance
+just skedaddled when supported by
+Fork
+.
+0.2.0
+- Fork now causes Projectiles from Supported Skills to deal 30% less Damage after Forking (previously 50%).
+- Fork now causes Projectiles from Supported Skills to deal 30% less Damage after Forking (previously 50%).
+Supported Gem /91
+Molten Blast
+Gouge molten rock from the ground and fling it at the target. The
+Projectile
+explodes on collision, damaging enemies and scattering shrapnel in a cone behind it.
+Ancestral Cry
+Perform a
+Warcry
+using
+Glory
+gained by
+Igniting
+enemies to turn you into an embodiment of Kaom. While embodying Kaom, you
+Trigger
+Volcanic Steps while travelling,
+Melee
+Strikes
+and
+Slams
+you use are
+Ancestrally Boosted
+, and your
+Melee
+Strikes
+Trigger
+Volcanic Eruption.
+Ancestral Cry
+Volcanic Steps
+Volcanic Eruption
+Lightning Arrow
+Fire a charged arrow at the target. On hitting an enemy or wall, the arrow will fire
+Chaining
+Lightning
+beams at nearby enemies.
+Lightning Spear
+Throw a single copy of your spear. When it hits an enemy it bursts, firing secondary lightning bolt
+Projectiles
+at multiple other enemies within a large area around it. Consumes a
+Frenzy Charge
+if possible to cause the main spear to split into multiple copies on impact, each of which then bursts.
+Glacial Lance
+Throw a single
+Piercing
+lance that leaves icy fragments in its wake. The fragments
+Chill
+nearby enemies. Consumes a
+Frenzy Charge
+if possible to cause the glacial fragments created by the first
+Projectile
+to explode outwards after a short duration, peppering enemies with shrapnel.
+Spiral Volley
+Load your
+Bow
+with a volley of enchanted arrows and fire them in a circle as you spin forward, firing directly at targets if possible. Consumes
+Frenzy Charges
+to cause the arrows to deal more damage and
+Chain
+to other targets. Each target can only be
+Hit
+once.
+Detonating Arrow
+Channel
+to charge up before firing off a burning arrow. At maximum stages, the arrow will create a
+Detonating
+explosion at the end of its flight.
+Poisonburst Arrow
+Fire a virulent arrow that creates a burst of
+Poison
+on hit, affecting all enemies in an area.
+Toxic Growth
+Fire a rain of Toxic Pustules into the air. The Pustules deal damage on impact, then
+Detonate
+after a delay. They can also be
+Poisoned
+, causing them to
+Detonate
+faster and more violently.
+Stormcaller Arrow
+Fire an arrow that embeds where it lands for a short duration. At the end of the duration, a
+Lightning
+Bolt strikes the arrow, disintegrating it and damaging enemies, with a high chance to
+Shock
+.
+Shocking
+any enemy with the Bolt also applies
+Shock
+to all enemies near the impact.
+Snipe
+Channel
+to charge up your bow before releasing a powerful shot. Releasing with
+Perfect Timing
+causes the arrow to explode on impact and
+Consume
+Freeze
+on directly
+Hitting
+.
+Consuming
+Freeze
+enhances the explosion.
+Gas Arrow
+Fire a noxious arrow at the ground, creating a cloud of flammable gas that inflicts
+Necrotic Poison
+on enemies within it. The cloud will detonate if hit by a
+Detonator
+Skill, creating a fiery blast.
+Twister
+Whip up a twister with a flick of your
+Spear
+. The twister moves forward erratically,
+Blinding
+and repeatedly
+Hitting
+enemies within. If a twister touches a
+Whirlwind
+from your other skills, it Consumes the
+Whirlwind
+to create additional twisters that deal more damage. Passing over
+Elemental Ground Surfaces
+or Consuming an elemental
+Whirlwind
+will grant twisters extra damage of that element.
+Explosive Spear
+Hurl a single payload
+Spear
+that pierces through enemies and lodges in terrain where it lands. The
+Spear
+will explode at the end of its
+Detonation Time
+or if
+Detonated
+. Consumes a
+Frenzy Charge
+if you have one to explode immediately, dealing more damage in a cross-shaped area and creating
+Ignited Ground
+.
+Shockchain Arrow
+Fire a
+Lightning
+-charged arrow that homes in on enemies afflicted by
+Lightning Ailments
+. Hitting such an enemy will cause your arrow to release a damaging shockwave and
+Chain
+towards nearby targets, with those
+Chaining
+Hits
+also releasing a shockwave. After the final
+Chain
+, the arrow lodges into the ground as a Lightning Rod.
+Consumes
+Shock
+from enemies it
+Hits
+, but not
+Electrocution
+.
+Ice Shot
+Fire an icy arrow that sprays a cone of ice shards when it hits a target.
+Whirlwind Lance
+Throw a
+Spear
+with enough force to kick up a
+Whirlwind
+where it lands,
+Slowing
+enemies and
+Blinding
+them in its area of effect. Entering the
+Whirlwind
+collapses it, dealing damage and causing
+Knockback
+. Consumes a
+Frenzy Charge
+if possible to create the
+Whirlwind
+with one more than its normal maximum number of stages.
+Spear of Solaris
+Build
+Glory
+by inflicting
+Freeze
+,
+Shock
+or
+Ignite
+on enemies. When you have maximum
+Glory
+you may call forth the Azmeri goddess Solaris, jumping backwards and throwing your
+Spear
+in the air. On landing the spear deals heavy damage in an area, then calls a divine skybeam that pulses periodically and creates expanding
+Ignited Ground
+. Modifiers to number of
+Projectiles
+fired do not apply to this skill.
+Storm Lance
+Throw an electrified
+Spear
+that lodges in the ground and periodically zaps nearby enemies with
+Lightning
+bolts. If the
+Spear
+is
+Detonated
+by another Skill, it immediately unleashes a volley of bolts and expires. Consumes a
+Frenzy Charge
+if possible to fire bolts more frequently for a shorter duration, automatically Detonate at the end of its duration, and create
+Shocked Ground
+on Detonation.
+Firebolt
+Launch a fiery
+Projectile
+towards a target. The
+Projectile
+explodes on impact, damaging foes in a small area.
+Spark
+Launch a spray of sparking
+Projectiles
+that travel erratically along the ground until they hit an enemy or expire.
+Consumes
+a
+Cold
+Infusion
+if possible to fire many sparks in a circle.
+Spark
+Launch a spray of sparking
+Projectiles
+that travel erratically along the ground until they hit an enemy or expire.
+Consumes
+a
+Cold
+Infusion
+if possible to fire many sparks in a circle.
+Arc
+An arc of
+Lightning
+stretches from the caster to a targeted enemy and
+Chains
+on to other nearby enemies.
+Consumes
+a
+Lightning
+Infusion
+if possible to deal more damage and
+Chain
+further.
+Ball Lightning
+Fire a slow-moving
+Projectile
+that moves through enemies. The
+Projectile
+itself does not
+Hit
+enemies, but repeatedly discharges bolts of
+Lightning
+at nearby enemies. Consumes a
+Fire
+Infusion
+if possible to slow down over time, create
+Ignited Ground
+as it travels, and explode dealing
+Fire
+damage in an Area after it dissipates.
+Essence Drain
+Fire a
+Projectile
+that applies a powerful
+Chaos
+damage over time debuff to enemies it hits.
+Frostbolt
+Fire a slow-moving
+Piercing
+Projectile
+that is effective at
+Chilling
+enemies and explodes on colliding with terrain.
+Skeletal Sniper
+Activate to summon long-ranged,
+Reviving
+Skeletal Snipers that can fire a gas arrow on
+Command
+.
+Skeletal Sniper Minion
+Command: {0}
+Gas Arrow
+Skeletal Frost Mage
+Activate to summon
+Reviving
+Skeletal Frost Mages that can envelop your
+Minions
+in an icy shield on
+Command
+.
+Skeletal Frost Mage Minion
+Command: {0}
+Ice Bomb
+Skeletal Arsonist
+Activate to summon bomb-throwing,
+Reviving
+Skeletal Arsonists that can detonate other
+Minions
+on
+Command
+.
+Skeletal Arsonist Minion
+Command: {0}
+Explosive Demise
+Soulrend
+Fire a
+Piercing
+Projectile
+that seeks out enemies. Enemies hit are inflicted with a
+Debuff
+that deals
+Chaos
+damage over time for a short duration. Removes
+Decay
+on the enemy to do massively increased Damage
+Eye of Winter
+Fire a single Eye
+Projectile
+which does not
+Hit
+enemies. The Eye constantly releases damaging shard
+Projectiles
+in a spiral as it flies. If the Eye passes over an
+Elemental Ground Surface
+or
+Orb
+, it will take on that surface's effect causing shards to deal more damage of the corresponding
+Type
+.
+Chaos Bolt
+Fire a burst of
+Chaos
+energy at the target.
+Coiling Bolts
+Simultaneously fires a
+Physical
+Projectile
+and a
+Chaos
+Projectile
+at the target. These projectiles
+Chain
+through any number of
+Cursed
+targets.
+Bonestorm
+Channel
+to conjure a swarm of bone spikes in the air, then release to fire them at enemies and explode. Shrapnel
+Impales
+enemies
+Hit
+, causing subsequent
+Attack
+Hits
+against those targets to deal extra damage. Consumes your
+Power Charges
+to cause much larger explosions.
+Fireball
+Launch a large ball of
+Fire
+which explodes on impact. The explosion
+Consumes
+a
+Fire
+Infusion
+if possible to launch a ring of smaller firebolts.
+Freezing Shards
+Launch icy
+Projectiles
+in a sweeping arc. Multiple
+Projectiles
+can hit the same enemy.
+Ember Fusillade
+Conjure a blazing Ember that hovers above you. After a short duration, the Ember launches at an enemy, dealing
+Fire
+damage in an area on impact and prioritising the last enemy targeted. Recasting this spell resets the duration for all active Embers. Multiple Embers fired in the same Fusillade will attempt to target different enemies.
+Consumes
+a
+Lightning
+Infusion
+if possible to cause the entire Fusillade to create beams that
+Chain
+to enemies.
+Ember Fusillade
+Conjure a blazing Ember that hovers above you. After a short duration, the Ember launches at an enemy, dealing
+Fire
+damage in an area on impact and prioritising the last enemy targeted. Recasting this spell resets the duration for all active Embers. Multiple Embers fired in the same Fusillade will attempt to target different enemies.
+Consumes
+a
+Lightning
+Infusion
+if possible to cause the entire Fusillade to create beams that
+Chain
+to enemies.
+Frost Darts
+Conjures a number of icy
+Projectiles
+that launch towards the target.
+Projectiles
+that
+Hit
+a
+Chilled
+or
+Frozen
+target create chunks of ice that deal additional damage on impacting the ground.
+Consumes
+a
+Cold
+Infusion
+if possible to cause each
+Projectile
+to lodge into the enemy then explode.
+Falling Thunder
+Suffuse your
+Quarterstaff
+with electrical energy, then
+Slam
+the ground to deal damage in a large cone in front of you. Consumes your
+Power Charges
+to fire
+Lightning
+Projectiles
+forwards from the impact.
+Rolling Magma
+Shapeshift
+into a
+Wyvern
+and lob a ball of magma that deals area damage as it hits the ground. The skill
+Chains
+, bouncing forward to deal damage multiple times. Impacts on
+Molten Fissures
+or Volcanos will activate them as though they were
+Slammed
+.
+Azmerian Wolf
+Summons an ancient
+Reviving
+Azmerian Wolf that can howl, calling to spirits convening an Eternal Hunt on
+Command
+. It
+Maims
+when attacking foes, and can lunge to bite and inflict
+Bleeding
+, or howl to inspire nearby allies. Azmerian Wolf can be
+Buffed
+by Lunar Blessing.
+Azmerian Wolf
+Command: {0}
+Mist Raven
+Summons a mysterious undamageable Mist Raven that can be
+Commanded
+to dive at target location, crashing through an otherworldly mirror and damaging enemies in an area. The raven grants you a
+Frenzy Charge
+for each enemy it
+Culls
+.
+Mist Raven
+Command: {0}
+Siege Ballista
+Deploy a
+Ballista
+Totem
+that fires bolts skyward, to explode a short time after landing.
+Siege Ballista
+Artillery
+Volcano
+Uplift a volcano from the earth, damaging enemies standing on it and releasing a spray of molten
+Projectiles
+. While the volcano persists,
+Slamming
+it will cause another
+Projectile
+spray.
+Channelling
+this Skill for longer makes the initial eruption more violent, but does not affect subsequent
+Projectile
+sprays.
+Explosive Grenade
+Fire a bouncing
+Grenade
+that unleashes a devastating fiery blast when its fuse expires.
+Flash Grenade
+Fire a bouncing
+Grenade
+that unleashes a
+Blinding
+,
+Stunning
+explosion when its fuse expires.
+Gas Grenade
+Fire a bouncing
+Grenade
+that causes a burst of
+Poison
+gas when its fuse expires, damaging enemies and leaving behind a growing gas cloud that inflicts
+Necrotic Poison
+on enemies within it.
+Detonator
+skills will cause the cloud to explode in a fiery blast.
+Oil Grenade
+Fire a bouncing
+Grenade
+that bursts in a spray of
+Oil
+when the fuse expires or when it impacts an Enemy, dealing minimal damage but covering the
+ground
+and nearby enemies in
+Oil
+. Oil created this way can be
+Ignited
+by
+Detonator
+Skills or
+Ignited Ground
+.
+Voltaic Grenade
+Fire a bouncing
+Grenade
+that discharges an
+Electrocuting
+Lightning
+blast when its fuse expires, causing all
+Lightning
+Hits
+against enemies to contribute to
+Electrocution
+buildup for a duration.
+Staggering Palm
+Dash to an enemy and
+Strike
+them, instantly
+Heavily Stunning
+enemies which are
+Primed for Stun
+and performing additional dashing
+Strikes
+to other
+Primed
+targets in range if your first target was
+Stunned
+.
+Heavy Stunning
+an enemy with this Skill grants you a
+Buff
+that causes your
+Quarterstaff
+Attacks
+to also fire
+Projectiles
+for a short duration.
+Heavy Stunning
+additional enemies adds to the
+Buff
+'s duration.
+Staggering Palm
+Projectile
+Phantasmal Arrow
+Fires an arrow that embeds where it lands for a short duration. At the end of the duration, the arrow explodes in spectral flame, turning it to ashes and damaging enemies, with a high chance to
+Ignite
+.
+Igniting
+any enemy with the Explosion also applies
+Ignite
+to enemies within range.
+High Velocity Rounds
+Load your Crossbow
+with
+Piercing
+bolts that apply
+Riven Armour
+to enemies with
+Fully Broken Armour
+, causing any
+Hits
+against those enemies to deal extra damage.
+Load High Velocity Rounds
+High Velocity Rounds
+Fragmentation Rounds
+Load your Crossbow
+with
+Piercing
+bolts that fragment in flight. Bolts that hit a
+Frozen
+enemy
+Consume
+the Freeze and cause an explosion of shrapnel. Bolts that hit an
+Ice Crystal
+cause it to explode. These fragments can
+Merge
+.
+Load Fragmentation Rounds
+Fragmentation Rounds
+Armour Piercing Rounds
+Load your Crossbow
+with a clip of bolts that can be fired rapidly and
+Break enemy Armour
+. Using this Skill again
+Reloads
+the clip.
+Load Armour Piercing Rounds
+Armour Piercing Rounds
+Explosive Shot
+Load your Crossbow
+with flaming bolts that explode on impact. The explosion will cause any
+Grenades
+in its area of effect to also explode.
+Load Explosive Shot
+Explosive Shot
+Incendiary Shot
+Load your Crossbow
+with flaming bolts that fragment in flight, damaging and
+Igniting
+enemies on hit and in a small cone behind their final target. These fragments can
+Merge
+.
+Load Incendiary Shot
+Incendiary Shot
+Rapid Shot
+Load your Crossbow
+with a large clip of heated bolts.
+Heat
+builds up on your
+Crossbow
+as you fire them. Other Skills can Consume
+Heat
+for extra benefits. Using this Skill again
+Reloads
+the clip.
+Load Rapid Shot
+Rapid Shot
+Glacial Bolt
+Load your Crossbow
+with icy bolts that create two walls of
+Ice Crystals
+at the end of their flight.
+Load Glacial Bolt
+Glacial Bolt
+Permafrost Bolts
+Load your Crossbow
+with icy bolts that fragment in flight, damaging enemies on hit and in a small cone behind their final target. The icy coating on the bolts makes them extremely potent at
+Freezing
+enemies. These fragments can
+Merge
+.
+Load Permafrost Bolts
+Permafrost Bolts
+Ice Shards
+Load your Crossbow
+with a clip of icy bolts that rapidly fire at the ground, leaving a shard of ice at the impact location that arms after a duration. After arming, the ice shards explode when enemies step on them, dealing more damage the longer they have been armed, up to a maximum. Using this Skill again
+Reloads
+the clip.
+Load Ice Shards
+Ice Shards
+Plasma Blast
+Load your Crossbow
+with unstable bolts that require a lengthy charging period to fire but deal devastating damage,
+Pierce
+through enemies, and explode upon hitting terrain. Additional
+Projectiles
+are fired in a spread, unlike other
+Crossbow
+Skills.
+Load Plasma Blast
+Plasma Blast
+Shockburst Shards
+Load your Crossbow
+with charged bolts that fragment in flight, releasing damaging pulses upon
+Hitting
+an enemy affected by a
+Lightning Ailment
+. These fragments can
+Merge
+.
+Load Shockburst Shards
+Shockburst Shards
+Galvanic Rounds
+Load your Crossbow
+with a clip of charged bolts which emit
+Chaining
+Lightning
+beams when they
+Hit
+enemies. Using this Skill again
+Reloads
+the clip.
+Load Galvanic Rounds
+Galvanic Rounds
+Spear Throw
+Hurl your
+Spear
+with force. Consumes a
+Frenzy Charge
+if you have one to cause the
+Spear
+to explode at the end of its flight.
+Bow Shot
+Fire an arrow with your Bow.
+Crossbow Shot
+Fire a bolt from your crossbow.
+Crossbow Shot
+Basic Bolt
+Elemental Expression
+Create a fiery explosion, an arcing bolt of lightning, or an icy wave of projectiles. The chance for an explosion is proportional to your
+Strength
+, for a bolt proportional to your
+Dexterity
+, and for a wave proportional to your
+Intelligence
+.
+Ruzhan, the Blazing Sword
+Summon Ruzhan, an invulnerable Flame Djinn
+Minion
+, to do your bidding. Ruzhan emerges to
+Strike
+enemies with his greatsword whenever you use a damaging Skill, and casts devastating
+Fire
+Spells
+when
+Commanded
+to do so.
+Ruzhan, the Blazing Sword
+Command: {0}
+Ruzhan's Gambit
+Command: {0}
+Ruzhan's Gambit
+Ruzhan's Fury
+Command: {0}
+Ruzhan's Fury
+Kelari, the Tainted Sands
+Summon Kelari, an invulnerable Sand Djinn
+Minion
+, to do your bidding. Kelari will only act when you
+Command
+him to do so. Kelari delivers swift
+Hits
+with massive
+Critical Hit
+potential.
+Kelari, the Tainted Sands
+Command: {0}
+Ancestral Spirits
+This skill is
+Triggered
+each time you summon a
+Totem
+, summoning an Ancestral Spirit
+Minion
+to fight for you. If the Totem dies then the Ancestral Spirit triggered by it's summoning will die too.
+Oil Barrage
+Shapeshift
+into a
+Wyvern
+and spit
+Oil
+at enemies, creating
+Oil Ground
+where the
+Projectiles
+land. Consumes
+Power Charges
+if possible to instead
+Channel
+a sustained barrage of electrified
+Oil
+that does not create
+Oil Ground
+.
+Projectiles
+are fired in sequence, allowing multiple
+Projectiles
+to
+Hit
+the same target.
+Lightless Stalker
+Summons an immortal Lightless Stalker
+Minion
+which puts enemies it
+Hits
+under the Watcher's Gaze. Killing those enemies, or
+Hitting
+them if
+Rare
+or
+Unique
+, [Triggers] Foul Eye to summon a temporary
+Minions
+.
+Charged Slash
+Slash in front of you, dealing
+Shocking
+Hits
+. If used from
+Ready Stance
+, instead perform a spinning slash that creates
+Chaining
+Projectiles
+of electricity. Charges Buried Blades on
+Hit
+.
+Soaring Midnight
+Hurl your
+Shield
+as a
+Projectile
+which
+Returns
+to you at the end of its flight. While the
+Shield
+is in flight, this skill is replaced with Embrace the Fall. This skill's cooldown is skipped if you catch the
+Shield
+as it
+Returns
+, or destroy an
+Ice Crystal
+with the Embrace the Fall.
+Verisium Manifestations
+While active,
+Hitting
+with an
+Attack
+will spend
+Runic Ward
+to summon a Verisium Manifestation, a short-lived
+Temporary Minion
+that rapidly
+Attacks
+nearby enemies, ignoring commands. Enemies will not directly engage these
+Minions
+, and can pass through them.
+Fragments Of The Past
+Spend
+Runic Ward
+to create a Verisium volcano that deals damage on initial eruption and
+Triggers
+Ice Fragments
+.
+Fragments of the Past
+Ice Fragments
+Fragments Of The Past
+Spend
+Runic Ward
+to create a Verisium volcano that deals damage on initial eruption and
+Triggers
+Ice Fragments
+.
+Fragments of the Past
+Ice Fragments
+Perfect Squall
+Channel
+to charge up your bow before releasing a powerful shot. Releasing with
+Perfect Timing
+causes the arrow to transform into a roaring squall
+Projectile
+. On impact or reaching the end of its duration the Squall
+Projectile
+bursts into a set of smaller erratic squalls. If a smaller squall touches a
+Whirlwind
+from your other skills, it Consumes the
+Whirlwind
+to create additional squalls that deal more damage.  Passing over
+Elemental Ground Surfaces
+or Consuming an Elemental
+Whirlwind
+will grant squalls extra damage of that element.
+Bloodstalker
+Single out your prey and close in for the kill, entering
+Stealth
+and creating a
+Shade
+. A random nearby enemy is chosen as your Prey, and all other nearby enemies are Deathtouched, reducing their detection range. Killing your Prey heals you and
+Triggers
+a bloodsoaked dagger that
+Chains
+between Deathtouched enemies. This Skill can be used while using other Skills to interrupt them.
+Bloodstalker
+Death's Dagger
+Dominate
+Curse
+all targets in an area after a short delay, summoning any slain monsters under your control for a short duration.
+Dominate
+Dominated Minion
+Ethereal Knives
+Flip backwards and throw a fan of daggers, multiple of which can
+Hit
+the same target, damaging and
+Impaling
+them. Using this Skill from
+Stealth
+does not break
+Stealth
+or backflip, and throws spectral knives in a tighter spread. The spectral knives do not
+Hit
+targets or deal damage, but inflict powerful
+Spectral Impales
+.
+Pestilent Volley
+Jump back and throw multiple knives, which stick into their target or terrain and explode after a short delay. Knives lodged in a
+Poisoned
+enemy create a Gas Cloud in the same area,
+Spreading
+the strongest
+Poison
+affecting the enemy the knife lodged in as
+Necrotic Poison
+. The cloud will explode if hit by a
+Detonator
+Skill, creating a fiery blast.
+Whirling Blades
+Spin forward and throw a volley of knives in a spiral around you,
+Impaling
+targets
+Hit
+. Multiple knives can hit the same target. When
+Ambushing
+, throws additional knives based on the amount of
+Darkness
+expended.
+Cluster Trap
+Throw a
+Trap
+that fires a mass of small bomb
+Projectiles
+when
+Triggered
+. The bombs explode after a delay, or when
+Detonated
+. Both the Trap and the bombs
+Impale
+enemies with shrapnel when they explode.
+Cluster Trap
+Cluster Trap
+Cobra Lash
+Throw a serpentine
+Projectile
+that
+Chains
+when used from
+Stealth
+and feeds on
+Poison
+. If the
+Projectile
+Hits
+a
+Poisoned
+target, it replaces their regular
+Poison
+with
+Necrotic Poison
+based off Cobra Lash's damage.
+Dart Traps
+This skill is
+Triggered
+when your
+Hazards
+are activated, and fires
+Maiming
+and
+Poisoning
+darts in a cross pattern.
+Maligaro's Extraction
+Channel
+Maligaro's Power, extend your arm and rip the
+Impales
+from targets in front of you, pulling the shards into your grasp. Releasing the Skill fires the shards.
+Shock and Awe
+Build
+Glory
+by applying
+Shock
+. When at maximum
+Glory
+,
+Buff
+your weapons with
+Lightning
+for a duration,
+Triggering
+Charged Bolts on
+Melee
+Hit
+and gaining added
+Lightning
+damage with
+Attacks
+.
+Shock and Awe
+Charged Bolts
+Fork Ref /29
+Fork
+Projectiles
+that Fork split into two the first time they collide with an enemy and do not
+Split
+from it or
+Pierce
+it.
+Bows
+Rings
+Snakepit
+Pearl Ring
+Rings
+Requires:
+Level 32
+(7
+—
+10)
+% increased Cast Speed
+(20
+—
+30)
+% increased
+Spell
+Damage
+(10
+—
+15)
+% increased Cast Speed
+Left ring slot:
+Projectiles
+from
+Spells
+cannot
+Chain
+Left ring slot:
+Projectiles
+from
+Spells
+Fork
+Right ring slot:
+Projectiles
+from
+Spells
+Chain
++
+1
+times
+Right ring slot:
+Projectiles
+from
+Spells
+cannot
+Fork
+Projectiles
+from
+Spells
+cannot
+Pierce
+Slivertongue
+Zealot Bow
+Bows
+Requires:
+Level 39
+,
+70 Dex
+Adds
+(40
+—
+48)
+to
+(65
+—
+72)
+Physical
+Damage
++(4
+—
+6)
+% to
+Critical Hit
+Chance
+Leeches
+(5
+—
+8)
+% of
+Physical
+Damage as Life
+Leeches
+(4
+—
+7)
+% of
+Physical
+Damage as Mana
+Arrows
+Fork
+Arrows
+Pierce
+all targets after
+Forking
+Atziri's Contempt
+(100
+—
+150)
+% increased
+Elemental
+Damage with
+Attacks
++(2
+—
+4)
+% to
+Critical Hit
+Chance
+Hits
+have
+(15
+—
+30)
+% chance to treat Enemy Monster
+Elemental
+Resistance
+values as inverted
+Projectiles
+have
+(50
+—
+75)
+% chance to
+Fork
+if you've dealt a
+Melee
+Hit
+in the past eight seconds
+Stag Idol
+Stack Size:
+1 / 10
+Limited to:
+1
+Helmets
+:
+Projectiles
+have
+15
+% chance to
+Fork
+Sceptres
+:
+Allies
+in your
+Presence
+deal
+1
+to
+40
+added
+Attack
+Lightning
+Damage
+Bonded
+:
+Helmets
+: Projectiles have
+25
+% chance for an additional Projectile when
+Forking
+Sceptres
+:
+40
+% increased
+Attack
+Damage while
+Shapeshifted
+Runeforged Shortbow
+Physical
+Damage:
+44-81
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.4
+Requires:
+Level 55
+,
+97 Dex
+Projectiles have
+50
+% chance for an additional Projectile when
+Forking
+Fork
+Support
+,
+Projectile
+Tier: 3 (Item Level 33)
+Supports
+Projectile
+Skills, making their
+Projectiles
+Fork
+.
+Lightning Spear
+Attack
+,
+Projectile
+,
+AoE
+,
+Lightning
+,
+Repeatable
+Tier: 3
+Throw a single copy of your spear. When it hits an enemy it bursts, firing secondary lightning bolt
+Projectiles
+at multiple other enemies within a large area around it. Consumes a
+Frenzy Charge
+if possible to cause the main spear to split into multiple copies on impact, each of which then bursts.
+Glacial Lance
+Attack
+,
+Projectile
+,
+AoE
+,
+Cold
+,
+Duration
+,
+Repeatable
+Tier: 7
+Throw a single
+Piercing
+lance that leaves icy fragments in its wake. The fragments
+Chill
+nearby enemies. Consumes a
+Frenzy Charge
+if possible to cause the glacial fragments created by the first
+Projectile
+to explode outwards after a short duration, peppering enemies with shrapnel.
+Shield Throw
+Attack
+,
+Projectile
+Throw your
+Shield
+to
+Chain
+to nearby enemies and
+Daze
+them before returning to you. Using this Skill while
+Channelling
+Raise Shield or Parry instead causes you to dash to the target, dealing damage and applying
+Parried
+to enemies
+Hit
+if your target is
+Dazed
+. This Skill remains out for a set amount of time before
+Returning
+.
+Explosive Grenade
+Attack
+,
+Projectile
+,
+AoE
+,
+Grenade
+,
+Fire
+,
+Detonator
+Tier: 1
+Fire a bouncing
+Grenade
+that unleashes a devastating fiery blast when its fuse expires.
+Flash Grenade
+Attack
+,
+Projectile
+,
+AoE
+,
+Grenade
+Tier: 3
+Fire a bouncing
+Grenade
+that unleashes a
+Blinding
+,
+Stunning
+explosion when its fuse expires.
+Gas Grenade
+Attack
+,
+Projectile
+,
+AoE
+,
+Grenade
+,
+Fire
+,
+Chaos
+,
+Duration
+Tier: 5
+Fire a bouncing
+Grenade
+that causes a burst of
+Poison
+gas when its fuse expires, damaging enemies and leaving behind a growing gas cloud that inflicts
+Necrotic Poison
+on enemies within it.
+Detonator
+skills will cause the cloud to explode in a fiery blast.
+Oil Grenade
+Attack
+,
+Projectile
+,
+AoE
+,
+Grenade
+,
+Fire
+,
+Duration
+Tier: 9
+Fire a bouncing
+Grenade
+that bursts in a spray of
+Oil
+when the fuse expires or when it impacts an Enemy, dealing minimal damage but covering the
+ground
+and nearby enemies in
+Oil
+. Oil created this way can be
+Ignited
+by
+Detonator
+Skills or
+Ignited Ground
+.
+Voltaic Grenade
+Attack
+,
+Projectile
+,
+AoE
+,
+Grenade
+,
+Lightning
+,
+Duration
+Tier: 7
+Fire a bouncing
+Grenade
+that discharges an
+Electrocuting
+Lightning
+blast when its fuse expires, causing all
+Lightning
+Hits
+against enemies to contribute to
+Electrocution
+buildup for a duration.
+Sulphite Grenade
+Attack
+,
+Projectile
+,
+AoE
+,
+Grenade
+,
+Lightning
+,
+Duration
+Fire a bouncing
+Grenade
+that discharges a Sulphite blast when its fuse expires, dealing
+Electrocuting
+Lightning
+Damage. You and
+Allies
+in the blast area are granted the
+Sulphite Intoxication
+Buff
+.
+Grenade
+Attack
+,
+Projectile
+,
+AoE
+,
+Grenade
+,
+Physical
+,
+Duration
+Fire a bouncing
+Grenade
+that unleashes a shrapnel blast when its fuse expires.
+Cluster Grenade
+Attack
+,
+Projectile
+,
+AoE
+,
+Grenade
+,
+Fire
+Tier: 13
+Fire a bouncing
+Grenade
+that explodes when its fuse expires, throwing out a ring of mini
+Grenades
+that explode when they come to a stop.
+Sin's Lament
+Support
+,
+Lineage
+,
+Projectile
+,
+Cold
+Supports Skills which can fire
+Projectiles
+.
+Projectiles
+from Supported Skills always
+Fork
+when the initial
+Projectile
+Hits
+a
+Frozen
+target, but Supported Skills cannot build up
+Freeze
+themselves.
+Gambleshot
+Support
+,
+Projectile
+Tier: 3 (Item Level 33)
+Supports Skills which fire
+Projectiles
+that are not ground targeted.
+Projectiles
+from Supported Skills randomly
+Fork
+,
+Chain
+or
+Pierce
+.
+Soaring Midnight
+Attack
+,
+Melee
+,
+Slam
+,
+Projectile
+,
+AoE
+,
+Physical
+,
+Cold
+,
+Travel
+Hurl your
+Shield
+as a
+Projectile
+which
+Returns
+to you at the end of its flight. While the
+Shield
+is in flight, this skill is replaced with Embrace the Fall. This skill's cooldown is skipped if you catch the
+Shield
+as it
+Returns
+, or destroy an
+Ice Crystal
+with the Embrace the Fall.
+Cluster Trap
+Attack
+,
+Trigger
+,
+Trap
+,
+Projectile
+,
+AoE
+,
+Physical
+,
+Hazard
+Tier: 13
+Throw a
+Trap
+that fires a mass of small bomb
+Projectiles
+when
+Triggered
+. The bombs explode after a delay, or when
+Detonated
+. Both the Trap and the bombs
+Impale
+enemies with shrapnel when they explode.
+Explosive Retreat
+Support
+,
+Attack
+,
+Trigger
+,
+Projectile
+,
+AoE
+,
+Physical
+,
+Fire
+,
+Detonator
+Tier: 2 (Item Level 16)
+Supports Skills which can put you into
+Stealth
+, causing them to drop a
+Detonating
+bomb
+Projectile
+at your feet when they do.
+Adaptable Assault
+Liquid Emotions
+:
+Envy
+,
+Guilt
+,
+Envy
++0.4
+metres to
+Melee
+Strike
+Range if you've dealt a
+Projectile
+Attack
+Hit
+in the past eight seconds
+Projectiles
+have
+25
+% chance to
+Fork
+if you've dealt a
+Melee
+Hit
+in the past eight seconds
+Split Shot
+Liquid Emotions
+:
+Ire
+,
+Fear
+,
+Paranoia
+Projectiles have
+75
+% chance for an additional Projectile when
+Forking
+Sacrifice of Sight
+Undying Hate
+:
+Ulaman
+Projectiles
+do one of the following at random:
+•
+Fork
+an additional time
+•
+Chain
+an additional time
+•
+Chain
+from Terrain an additional time
+• Cannot collide with targets
+Boneshedder
+Projectiles have
+10
+% chance for an additional Projectile when
+Forking
+per 10 Tribute
+Chain
+Effects that Chain are redirected to another target after colliding with an enemy.
+Projectiles
+Splitting
+,
+Piercing
+or
+Forking
+take priority over Chaining.
+Projectiles have a base chaining distance of 6 metres whereas other effects have a chaining distance of 4 metres. Enemies cannot be targeted more than once in the same Chain.
+Grenade Skills
+Grenade Skills are only usable when wielding a
+Crossbow
+. They have cooldowns, but generally deliver high damage or powerful utility.
+Grenade Skills have a fuse duration and will generally not explode until the fuse has expired, so they are strongest when you aim carefully and predict enemy movements.
+Grenades cannot
+Fork
+or
+Chain
+.
+Elemental Surges
+Elemental Surges are consumed when you use a non-
+Melee
+Projectile
+Attack
+to suffuse the
+Projectiles
+fired by that
+Attack
+, causing them to trigger a Surging Blast when they reach the end of their flight.
+Your weapon can have a maximum of 6 of each type of Surge active by default. Surges last 15 seconds. Surges are specific to your current weapon, so do not affect non-weapon damage and are not carried over if you weapon swap.
+Projectiles
+which
+Split
+or
+Fork
+do not gain the benefits of Surges.
+Acronym
+">
+Fork
+Projectiles
+that Fork split into two the first time they collide with an enemy and do not
+Split
+from it or
+Pierce
+it.
+Skill Gem /13
+Lightning Spear
+Throw a single copy of your spear. When it hits an enemy it bursts, firing secondary lightning bolt
+Projectiles
+at multiple other enemies within a large area around it. Consumes a
+Frenzy Charge
+if possible to cause the main spear to split into multiple copies on impact, each of which then bursts.
+Glacial Lance
+Throw a single
+Piercing
+lance that leaves icy fragments in its wake. The fragments
+Chill
+nearby enemies. Consumes a
+Frenzy Charge
+if possible to cause the glacial fragments created by the first
+Projectile
+to explode outwards after a short duration, peppering enemies with shrapnel.
+Shield Throw
+Throw your
+Shield
+to
+Chain
+to nearby enemies and
+Daze
+them before returning to you. Using this Skill while
+Channelling
+Raise Shield or Parry instead causes you to dash to the target, dealing damage and applying
+Parried
+to enemies
+Hit
+if your target is
+Dazed
+. This Skill remains out for a set amount of time before
+Returning
+.
+Explosive Grenade
+Fire a bouncing
+Grenade
+that unleashes a devastating fiery blast when its fuse expires.
+Flash Grenade
+Fire a bouncing
+Grenade
+that unleashes a
+Blinding
+,
+Stunning
+explosion when its fuse expires.
+Gas Grenade
+Fire a bouncing
+Grenade
+that causes a burst of
+Poison
+gas when its fuse expires, damaging enemies and leaving behind a growing gas cloud that inflicts
+Necrotic Poison
+on enemies within it.
+Detonator
+skills will cause the cloud to explode in a fiery blast.
+Oil Grenade
+Fire a bouncing
+Grenade
+that bursts in a spray of
+Oil
+when the fuse expires or when it impacts an Enemy, dealing minimal damage but covering the
+ground
+and nearby enemies in
+Oil
+. Oil created this way can be
+Ignited
+by
+Detonator
+Skills or
+Ignited Ground
+.
+Voltaic Grenade
+Fire a bouncing
+Grenade
+that discharges an
+Electrocuting
+Lightning
+blast when its fuse expires, causing all
+Lightning
+Hits
+against enemies to contribute to
+Electrocution
+buildup for a duration.
+Sulphite Grenade
+Fire a bouncing
+Grenade
+that discharges a Sulphite blast when its fuse expires, dealing
+Electrocuting
+Lightning
+Damage. You and
+Allies
+in the blast area are granted the
+Sulphite Intoxication
+Buff
+.
+Grenade
+Fire a bouncing
+Grenade
+that unleashes a shrapnel blast when its fuse expires.
+Cluster Grenade
+Fire a bouncing
+Grenade
+that explodes when its fuse expires, throwing out a ring of mini
+Grenades
+that explode when they come to a stop.
+Soaring Midnight
+Hurl your
+Shield
+as a
+Projectile
+which
+Returns
+to you at the end of its flight. While the
+Shield
+is in flight, this skill is replaced with Embrace the Fall. This skill's cooldown is skipped if you catch the
+Shield
+as it
+Returns
+, or destroy an
+Ice Crystal
+with the Embrace the Fall.
+Cluster Trap
+Throw a
+Trap
+that fires a mass of small bomb
+Projectiles
+when
+Triggered
+. The bombs explode after a delay, or when
+Detonated
+. Both the Trap and the bombs
+Impale
+enemies with shrapnel when they explode.
+Support Gem /4
+Fork
+Supports
+Projectile
+Skills, making their
+Projectiles
+Fork
+.
+Sin's Lament
+Supports Skills which can fire
+Projectiles
+.
+Projectiles
+from Supported Skills always
+Fork
+when the initial
+Projectile
+Hits
+a
+Frozen
+target, but Supported Skills cannot build up
+Freeze
+themselves.
+Gambleshot
+Supports Skills which fire
+Projectiles
+that are not ground targeted.
+Projectiles
+from Supported Skills randomly
+Fork
+,
+Chain
+or
+Pierce
+.
+Explosive Retreat
+Supports Skills which can put you into
+Stealth
+, causing them to drop a
+Detonating
+bomb
+Projectile
+at your feet when they do.
+Item mods /2
+Name
+Level
+Pre/Suf
+Description
+Weight
+of the Hunt
+45
+Suffix
+Projectiles have
+(25
+—
+50)
+% chance for an additional Projectile when
+Forking
+marksman
+1
+default
+0
+of the Hunt
+75
+Suffix
+Projectiles have
+(51
+—
+100)
+% chance for an additional Projectile when
+Forking
+marksman
+1
+default
+0
+Misc mods /2
+Name
+Level
+Domain
+Pre/Suf
+Description
+Weight
+of Forking
+1
+Jewel
+Suffix
+Projectiles have
+(10
+—
+15)
+% chance for an additional Projectile when
+Forking
+dexjewel
+1
+default
+0
+of Forking
+1
+Jewel
+Suffix
+Notable Passive Skills in Radius also grant Projectiles have
+(5
+—
+7)
+% chance for an additional Projectile when
+Forking
+dex_radius_jewel
+1
+default
+0
+Item /3
+Twin Flail
+Physical
+Damage:
+8-18
+Critical Hit
+Chance:
+10%
+Attacks per Second:
+1.4
+Weapon Range:
+1.3
+Requires:
+Level 20
+,
+30 Str
+,
+14 Int
+Bifurcates Critical Hits
+Runeforged Shortbow
+Physical
+Damage:
+44-81
+Critical Hit
+Chance:
+5%
+Attacks per Second:
+1.4
+Requires:
+Level 55
+,
+97 Dex
+Projectiles have
+50
+% chance for an additional Projectile when
+Forking
+Stag Idol
+Stack Size:
+1 / 10
+Limited to:
+1
+Helmets
+:
+Projectiles
+have
+15
+% chance to
+Fork
+Sceptres
+:
+Allies
+in your
+Presence
+deal
+1
+to
+40
+added
+Attack
+Lightning
+Damage
+Bonded
+:
+Helmets
+: Projectiles have
+25
+% chance for an additional Projectile when
+Forking
+Sceptres
+:
+40
+% increased
+Attack
+Damage while
+Shapeshifted
+Unique /2
+Bows
+Rings
+Snakepit
+Pearl Ring
+Rings
+Requires:
+Level 32
+(7
+—
+10)
+% increased Cast Speed
+(20
+—
+30)
+% increased
+Spell
+Damage
+(10
+—
+15)
+% increased Cast Speed
+Left ring slot:
+Projectiles
+from
+Spells
+cannot
+Chain
+Left ring slot:
+Projectiles
+from
+Spells
+Fork
+Right ring slot:
+Projectiles
+from
+Spells
+Chain
++
+1
+times
+Right ring slot:
+Projectiles
+from
+Spells
+cannot
+Fork
+Projectiles
+from
+Spells
+cannot
+Pierce
+Slivertongue
+Zealot Bow
+Bows
+Requires:
+Level 39
+,
+70 Dex
+Adds
+(40
+—
+48)
+to
+(65
+—
+72)
+Physical
+Damage
++(4
+—
+6)
+% to
+Critical Hit
+Chance
+Leeches
+(5
+—
+8)
+% of
+Physical
+Damage as Life
+Leeches
+(4
+—
+7)
+% of
+Physical
+Damage as Mana
+Arrows
+Fork
+Arrows
+Pierce
+all targets after
+Forking
+Passive /3
+Adaptable Assault
+Liquid Emotions
+:
+Envy
+,
+Guilt
+,
+Envy
++0.4
+metres to
+Melee
+Strike
+Range if you've dealt a
+Projectile
+Attack
+Hit
+in the past eight seconds
+Projectiles
+have
+25
+% chance to
+Fork
+if you've dealt a
+Melee
+Hit
+in the past eight seconds
+Split Shot
+Liquid Emotions
+:
+Ire
+,
+Fear
+,
+Paranoia
+Projectiles have
+75
+% chance for an additional Projectile when
+Forking
+Surprise Spark
+Genesis:
+Belt
+Birthed Items have
+10
+% chance to be
+Forking Belts
+Timeless Jewel Passive /2
+Sacrifice of Sight
+Undying Hate
+:
+Ulaman
+Projectiles
+do one of the following at random:
+•
+Fork
+an additional time
+•
+Chain
+an additional time
+•
+Chain
+from Terrain an additional time
+• Cannot collide with targets
+Boneshedder
+Projectiles have
+10
+% chance for an additional Projectile when
+Forking
+per 10 Tribute
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.
