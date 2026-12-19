@@ -10952,6 +10952,7 @@ def simulate_v3_build_tier(
         )
         clr_rec_s = base_m_regen + lav_eff_s + clr_m_leech_s + mana_on_hit_flat * clr_hits_s
         clear_sustain_ok = bool(clr_rec_s >= clr_cost_s - 1e-6)
+    _boss_sustain_ok = bool(sustain_detail["sustain_ok"])
     sustain_detail["clear_sustain_ok"] = clear_sustain_ok
     sustain_detail["clear_cost_s"] = round(clr_cost_s, 1)
     sustain_detail["clear_rec_s"] = round(clr_rec_s, 1)
@@ -11625,6 +11626,12 @@ def simulate_v3_build_tier(
                 _ev_clear_dps * (leech_pct / 100.0) * clr_leech_res_m * clear_leech_mult * clear_recovery_rate,
             )
             clr_rec_s = clear_regen + _ev_leech_s + clear_on_hit * (_ev_tot_flickers / _ev_cycle_s)
+        else:
+            _ev_m_leech_s = min(
+                0.10 * max_mana * mom_rec_m,
+                _ev_clear_dps * (m_leech_pct / 100.0) * clr_leech_res_m * m_leech_amt_m * mom_rec_m,
+            )
+            clr_rec_s = base_m_regen + lav_eff_s + _ev_m_leech_s + mana_on_hit_flat * (_ev_tot_flickers / _ev_cycle_s)
         _ev_cost_ok = bool(clr_rec_s >= _ev_cost_s - 1e-6)
         _eviscerate_active = bool(_ev_frenzy_sustain_ok and _ev_cost_ok)
         clear_dps = _ev_clear_dps
@@ -11657,8 +11664,8 @@ def simulate_v3_build_tier(
         clear_sustain_ok = _eviscerate_active
         sustain_detail["clear_sustain_ok"] = clear_sustain_ok
         sustain_detail["clear_cost_s"] = round(clr_cost_s, 1)
-        if not clear_sustain_ok:
-            sustain_detail["sustain_ok"] = False
+        sustain_detail["clear_rec_s"] = round(clr_rec_s, 1)
+        sustain_detail["sustain_ok"] = bool(_boss_sustain_ok and clear_sustain_ok)
         _clear_skill_detail = {
             "mode": "eviscerate",
             "active": _eviscerate_active,
@@ -11836,8 +11843,7 @@ def simulate_v3_build_tier(
         sustain_detail["clear_sustain_ok"] = clear_sustain_ok
         sustain_detail["clear_cost_s"] = round(clr_cost_s, 1)
         sustain_detail["clear_rec_s"] = round(clr_rec_s, 1)
-        if not clear_sustain_ok:
-            sustain_detail["sustain_ok"] = False
+        sustain_detail["sustain_ok"] = bool(_boss_sustain_ok and clear_sustain_ok)
         _clear_skill_detail = {
             "mode": "infernal_step",
             "active": _infernal_step_active,
