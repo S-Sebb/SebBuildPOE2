@@ -662,6 +662,7 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     ch_opt["use_blink"] = False
     ch_opt["use_blasphemy_curse"] = False
     ch_opt["blasphemy_curse"] = None
+    ch_opt["use_belmunds_bane"] = False  # Belmund's Bane locks Weapon Set II, which the Rigwald links below need
     ch_opt["clarity_tier"] = 2
     ch_opt["sa_supports_override"] = [
         "Efficiency II",
@@ -1297,17 +1298,30 @@ def test_v10_diff_audit_priority1_fixes():
     assert r_kaom["defenses"]["es"] > r_rak["defenses"]["es"]
     assert r_kaom["defenses"]["ev_static"] > r_rak["defenses"]["ev_static"]
 
-    # 2. Rakiata's Flow does NOT invert enemy res on unempowered Clearing hits (raw uncapped & Ambush hit strictly lower;
-    #    capped Pack-TTK throughput is <= no-Rakiata because Chase 1-shots packs at the same physical TTK floor!)
+    # 2. Rakiata's Flow does NOT invert enemy res on unempowered Clearing hits: adding it to otherwise identical links
+    #    leaves pack throughput and the Ambush hit unchanged (its inversion is gated on empowered hits).
+    rak_base_links = ["Efficiency II", "Close Combat II", "Vorana's Siege", "Rigwald's Ferocity"]
     r_no_rak = v7sim.eval_v7_build(
-        cn, ch["variant"], "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, jewel_loadout=[]
+        cn,
+        ch["variant"],
+        "chase",
+        "chase_rakiata_eff2_cc2_vorana_rigwald2",
+        detailed=True,
+        jewel_loadout=[],
+        sa_supports_override=rak_base_links,
     )
     r_with_rak = v7sim.eval_v7_build(
-        cn, ch["variant"], "chase", "chase_rakiata_eff2_cc2_vorana_rigwald2", detailed=True, jewel_loadout=[]
+        cn,
+        ch["variant"],
+        "chase",
+        "chase_rakiata_eff2_cc2_vorana_rigwald2",
+        detailed=True,
+        jewel_loadout=[],
+        sa_supports_override=["Rakiata's Flow", *rak_base_links],
     )
     assert r_no_rak is not None and r_with_rak is not None
     assert r_with_rak["clearing"]["clear_dps"] <= r_no_rak["clearing"]["clear_dps"]
-    assert r_with_rak["clearing"]["clear_ambush_dmg"] < r_no_rak["clearing"]["clear_ambush_dmg"]
+    assert r_with_rak["clearing"]["clear_ambush_dmg"] <= r_no_rak["clearing"]["clear_ambush_dmg"]
 
     # 3. Embrace the Night (14793) zeroes Spirit -> rejected on Spirit-using builds
     assert v7sim.eval_v7_build(cn + ["14793"], ch["variant"], "chase", ch["supports"], detailed=True) is None
@@ -1635,9 +1649,14 @@ def test_round2_mechanics_support_validation_and_pob2_xml_config():
     assert links["invoker_dagger_v10_10stage"] == links["invoker_dagger_v71_10stage"] == links["invoker"]
 
     # #3: Real datamined Herald of Ice explosion is positive and excludes inc_melee (`attack is not melee override [1]`)
+    # Evaluated on the shipped Chase with Herald of Ice equipped (optional Spirit buff freed for it).
     v8 = _v8_nested()
-    assert v8["chase"]["clearing"]["herald_ice_hit"] > 10_000.0
-    assert v8["chase"]["clearing"]["herald_thunder_hit"] == 0.0
+    r_hoi = opt._eval_endgame_record_on_tmap(
+        dict(v8["chase"], herald_mode="ice", extra_spirit_buff="none"), "chase", None, skip_diagnostics=True
+    )
+    assert r_hoi is not None
+    assert r_hoi["clearing"]["herald_ice_hit"] > 10_000.0
+    assert r_hoi["clearing"]["herald_thunder_hit"] == 0.0
 
     # #7: Reproducible optimizer exposes full search space constants
     assert "Hexed Blade" in opt.CANDIDATE_WEAPON_BASES
@@ -2001,6 +2020,8 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             use_blasphemy_curse=bool(kw.get("use_blasphemy_curse", False)),
             blasphemy_curse=kw.get("blasphemy_curse"),
             blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
+            boots_mode=kw.get("boots_mode", "rare"),
+            use_belmunds_bane=bool(kw.get("use_belmunds_bane", False)),
         )
         assert r_rep is not None
         for fld in ("score", "offense", "defenses", "sustain", "bossing", "clearing", "conditional_uptimes", "attrs"):

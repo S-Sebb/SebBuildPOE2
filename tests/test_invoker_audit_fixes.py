@@ -195,7 +195,8 @@ def test_100c_shroud_cannot_reset_own_cooldown():
 def test_critical1_shadow_assault_freeze_profile_populated():
     """CRITICAL-1: `Shadow Assault` + `Herald of Ice` populates `freeze_profile` (no longer `{}`)."""
     rec = _load_shipped_chase()
-    sa_rec = dict(rec, clear_skill_mode="shadow_assault", herald_mode="ice")
+    # Free the optional Spirit buff so the forced Herald fits the Spirit ledger whatever the shipped Chase reserves.
+    sa_rec = dict(rec, clear_skill_mode="shadow_assault", herald_mode="ice", extra_spirit_buff="none")
     res = opt._eval_endgame_record_on_tmap(sa_rec, "chase", detailed=False, skip_diagnostics=True)
     assert res is not None
     fp = res["freeze_profile"]
@@ -293,6 +294,7 @@ def test_critical2_polcirkeln_and_herald_of_blood_eval():
         weapon_style="phys",
         herald_mode="blood",
         clear_skill_mode="blade_of_night",
+        extra_spirit_buff="none",
     )
     res_b = opt._eval_endgame_record_on_tmap(blood_rec, "chase", None, detailed=False, skip_diagnostics=True)
     assert res_b is not None

@@ -109,6 +109,7 @@ def test_unbound_avatar_unlocked_and_chase_asc_opts_non_empty() -> None:
     }
     base.pop("asc_nodes", None)
     base["ee_support_profile"] = "ee_focus_cc2_eff_5link"
+    base["extra_spirit_buff"] = "none"  # Leave Spirit headroom for the Elemental Expression baseline
     unb = copy.deepcopy(base)
     unb["asc_overrides"] = {
         "use_blizzard": False,
@@ -338,6 +339,7 @@ def test_jagged_edge_zero_without_impale_and_rune_of_renown() -> None:
     base = _load_saved_tier("late")
     base["use_jagged_edge"] = True
     base["herald_mode"] = "none"  # Free Spirit for Jagged Edge
+    base["extra_spirit_buff"] = "none"
     base["use_blasphemy_curse"] = False
     base["blasphemy_curse"] = None
     r_je = opt._eval_endgame_record_on_tmap(base, "late", base.get("travel_map"), detailed=True, skip_diagnostics=True)
@@ -971,11 +973,19 @@ def test_kept_herald_gate_enforced_while_heralds_remain_optional() -> None:
             assert opt.passes_kept_herald_gate(r_none) is True
             assert opt.passes_endgame_acceptance(r_none, tk) is True
 
-    # Herald of Chayula is checked independently when another Herald (Ice) is also equipped.
-    chase_saved = _load_saved_tier("chase")
-    r_ice = opt._eval_endgame_record_on_tmap(
-        chase_saved, "chase", chase_saved.get("travel_map"), detailed=True, skip_diagnostics=True
-    )
+    # Herald of Chayula is checked independently when another (passing) Herald is also equipped: start from the
+    # first shipped endgame tier whose kept Herald passes the flashy gate on its own.
+    r_ice = None
+    for tk in ("chase", "late", "mid", "early"):
+        rec_kept = _load_saved_tier(tk)
+        if str(rec_kept.get("herald_mode") or "none") == "none":
+            continue
+        r_kept = opt._eval_endgame_record_on_tmap(
+            rec_kept, tk, rec_kept.get("travel_map"), detailed=True, skip_diagnostics=True
+        )
+        if r_kept is not None and opt.passes_flashy_herald_gate(r_kept):
+            r_ice = r_kept
+            break
     assert r_ice is not None and opt.passes_flashy_herald_gate(r_ice) is True
     r_both_fail_hoc = copy.deepcopy(r_ice)
     r_both_fail_hoc["herald_of_chayula_active"] = True

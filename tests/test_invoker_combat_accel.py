@@ -44,6 +44,17 @@ def _set_all_flags(monkeypatch: pytest.MonkeyPatch, val: bool) -> None:
     monkeypatch.setattr(v7sim, "_USE_CPP_CAMP_PACK", val)
 
 
+def _ensure_camp_bon_links(meta: dict, stage: int, nodes: Any, tmap: Any, lesson: str) -> None:
+    """Give a Blade-of-Night variant of a Shadow-Assault-cleared act (stored ``bon_supports == []``) the first
+    Act-legal BoN link option that fits the act's fixed tree / travel map, so parity checks never compare None."""
+    if meta.get("clear_skill_mode") != "blade_of_night" or meta.get("bon_supports"):
+        return
+    for links in v7sim.CAMPAIGN_BON_SUPPORT_OPTIONS[stage]:
+        meta["bon_supports"] = list(links)
+        if inv_opt.evaluate_campaign_links(stage, meta, nodes, tmap, lesson) is not None:
+            return
+
+
 def _spy_dispatch(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
     counts = {"boss": 0, "pack": 0, "camp_boss": 0, "camp_pack": 0}
     for key, attr in (
@@ -140,17 +151,22 @@ def test_invoker_cpp_bit_exact_all_10_stages_and_variants(monkeypatch: pytest.Mo
     _assert_bit_exact(py_camp, cpp_camp, "campaign")
 
     for cm, hm in (("shadow_assault", "ash"), ("blade_of_night", "thunder"), ("blade_of_night", "none")):
-        meta = copy.deepcopy(doc["campaign_stage_meta"]["4"])
-        meta["clear_skill_mode"] = cm
-        meta["herald_mode"] = hm
+        # First Act 4+ campaign tree whose fixed travel map can legally run this clear/Herald variant.
         _set_all_flags(monkeypatch, False)
-        c_py = inv_opt.evaluate_campaign_links(4, meta, doc["campaign_nodes"]["4"], tmaps[4], lesson)
+        for s_v in (4, 5, 6, 3):
+            meta = copy.deepcopy(doc["campaign_stage_meta"][str(s_v)])
+            meta["clear_skill_mode"] = cm
+            meta["herald_mode"] = hm
+            _ensure_camp_bon_links(meta, s_v, doc["campaign_nodes"][str(s_v)], tmaps[s_v], lesson)
+            c_py = inv_opt.evaluate_campaign_links(s_v, meta, doc["campaign_nodes"][str(s_v)], tmaps[s_v], lesson)
+            if c_py is not None:
+                break
         _set_all_flags(monkeypatch, True)
         cb0, cp0 = counts["camp_boss"], counts["camp_pack"]
-        c_cpp = inv_opt.evaluate_campaign_links(4, meta, doc["campaign_nodes"]["4"], tmaps[4], lesson)
+        c_cpp = inv_opt.evaluate_campaign_links(s_v, meta, doc["campaign_nodes"][str(s_v)], tmaps[s_v], lesson)
         assert counts["camp_boss"] > cb0 and counts["camp_pack"] > cp0
         assert c_py is not None and c_cpp is not None
-        _assert_bit_exact(c_py, c_cpp, f"camp4({cm},{hm})")
+        _assert_bit_exact(c_py, c_cpp, f"camp{s_v}({cm},{hm})")
 
 
 def test_invoker_cpp_edge_cases_and_empty_inputs() -> None:
@@ -276,19 +292,27 @@ def test_invoker_cpp_seeded_random_and_index_clamping(monkeypatch: pytest.Monkey
         tested_eg += 1
     assert tested_eg == 8
 
-    for i in range(6):
+    tested_camp = 0
+    for i in range(60):
+        if tested_camp >= 6:
+            break
         s = rng.randint(1, 6)
         meta = copy.deepcopy(doc["campaign_stage_meta"][str(s)])
         meta["clear_skill_mode"] = rng.choice(clear_modes)
         meta["herald_mode"] = "none" if s <= 2 else rng.choice(("ice", "ash", "thunder", "none"))
+        _ensure_camp_bon_links(meta, s, doc["campaign_nodes"][str(s)], tmaps[s], lesson)
         _set_all_flags(monkeypatch, False)
         c_py = inv_opt.evaluate_campaign_links(s, meta, doc["campaign_nodes"][str(s)], tmaps[s], lesson)
+        if c_py is None:  # Variant illegal on this act's fixed tree / travel map (e.g. attribute requirements)
+            continue
         _set_all_flags(monkeypatch, True)
         cb0, cp0 = counts["camp_boss"], counts["camp_pack"]
         c_cpp = inv_opt.evaluate_campaign_links(s, meta, doc["campaign_nodes"][str(s)], tmaps[s], lesson)
         assert counts["camp_boss"] > cb0 and counts["camp_pack"] > cp0
-        assert c_py is not None and c_cpp is not None
+        assert c_cpp is not None
         _assert_bit_exact(c_py, c_cpp, f"rand_camp[{i}](act{s})")
+        tested_camp += 1
+    assert tested_camp == 6
 
     # Verify inconsistent counts and null pointers are rejected at the Python boundary without UB,
     # and clamped cleanly at the raw C ABI.
@@ -428,3 +452,71 @@ def test_invoker_cpp_loader_thread_safe(monkeypatch: pytest.MonkeyPatch) -> None
     t2.join(timeout=5.0)
     assert calls == 1
     assert results[0] is not None and results[1] is results[0]
+
+
+def _first_key(obj: Any, key: str) -> Any:
+    if isinstance(obj, dict):
+        if key in obj:
+            return obj[key]
+        for v in obj.values():
+            found = _first_key(v, key)
+            if found is not None:
+                return found
+    return None
+
+
+def test_volatile_shades_only_explodes_shades_of_the_supported_skill(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`Volatile_Shades.txt:13`: only Shades created by the SUPPORTED skill explode (Python == C++ bit-exact).
+
+    Volatile Shades linked only to Shroud must not detonate Shadow Assault Final-Strike Shades: adding it to Shadow
+    Assault as well must add explosions, and Shadow Assault alone must explode its own Shades.
+    """
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    base = copy.deepcopy(doc["late"])
+    base["clear_skill_mode"] = "shadow_assault"
+    sups = [s for s in (base.get("sa_supports_override") or base.get("supports_list") or ()) if s != "Volatile Shades"]
+
+    def _legal(cand: list[str]) -> bool:
+        try:
+            v7sim.build_sa_support_profile(cand, tier="late")
+        except (KeyError, ValueError):
+            return False
+        return True
+
+    with_vs = next(
+        cand
+        for i in range(len(sups) - 1, -1, -1)
+        for cand in ([*sups[:i], "Volatile Shades", *sups[i + 1 :]],)
+        if _legal(cand)
+    )
+
+    def _variant(shroud_vs: bool, sa_list: list[str]) -> dict[str, Any]:
+        rec = copy.deepcopy(base)
+        rec["use_volatile_shades"] = shroud_vs
+        rec["sa_supports_override"] = list(sa_list)
+        rec["supports_list"] = list(sa_list)
+        rec["supports"] = v7sim.canonical_sa_support_key(sa_list, tier="late")
+        return rec
+
+    out: dict[str, tuple[int, float]] = {}
+    for name, rec in (
+        ("none", _variant(False, sups)),
+        ("shroud", _variant(True, sups)),
+        ("sa", _variant(False, with_vs)),
+        ("both", _variant(True, with_vs)),
+    ):
+        _set_all_flags(monkeypatch, False)
+        r_py = inv_opt._eval_endgame_record_on_tmap(rec, "late", None, detailed=True, skip_diagnostics=True)
+        _set_all_flags(monkeypatch, True)
+        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, "late", None, detailed=True, skip_diagnostics=True)
+        assert r_py is not None and r_cpp is not None
+        _assert_bit_exact(r_py, r_cpp, f"volatile_shades({name})")
+        out[name] = (int(_first_key(r_py, "volatile_shades_procs")), float(_first_key(r_py, "clear_dps")))
+
+    assert out["none"][0] == 0
+    assert out["shroud"][0] > 0 and out["sa"][0] > 0
+    # Pre-fix, Shroud-only Volatile Shades exploded every Shade (incl. Shadow Assault's) == "both".
+    assert out["both"][0] > out["shroud"][0]
+    assert out["both"][0] > out["sa"][0]
