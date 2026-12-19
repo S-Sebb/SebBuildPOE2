@@ -1259,7 +1259,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{二昇選擇：}選擇「競技場之血」。"
+      "additional_text": "<green>{二昇選擇：}選擇「沙丘之沙」（重度暈眩觸發沙盤與血池強化旋風斬）。"
     },
     {
       "id": "AscendancyDuelist1Style1Choice2Small2",
@@ -1352,7 +1352,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。進入姿態後持續移動並引導，萌發 II 在 2 秒後達到最高加成。怪群分散時可將萌發 II 換成增幅光環 II，擴大範圍但降低持續傷害。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMobility",
@@ -1383,7 +1383,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemSevirasDevotion",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
             1,
             100
@@ -1745,7 +1745,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{頂配：}稀有項鍊（太陽護身符）｜符文：無\n基底詞綴：+13 精魂\n+136 最大生命；+49 精魂；最大生命提高 6%；所有近戰技能等級 +3；暴擊傷害加成提高 34%；+20 點全部能力值\n塗油：熟透"
+      "additional_text": "<orange>{頂配：}稀有項鍊（太陽護身符）｜符文：無\n基底詞綴：+13 精魂\n+136 最大生命；+49 精魂；最大生命提高 6%；所有近戰技能等級 +3；暴擊傷害加成提高 34%；+20 點全部能力值\n塗油：加速"
     },
     {
       "inventory_id": "Ring1",

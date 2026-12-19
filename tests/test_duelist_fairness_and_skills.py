@@ -497,7 +497,8 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
         travel_allocs=None,
     )
     assert r_tmp["optional_skills"]["Blink"]["stored_uses"] == 3
-    assert r_tmp["optional_skills"]["Blink"]["cooldown_s"] < 1.8
+    # Temporalis (-1.5s flat) + Cooldown Recovery II (+40%) + Quipolatl (+8%) + 20Q (+10%) with Uhtred x0.50 CDR -> ~3.29s!
+    assert 3.0 < r_tmp["optional_skills"]["Blink"]["cooldown_s"] < 3.6
     assert "temporalis_fast_cd" in r_tmp["flashiness"]["verified_other_fun_sources"]
     assert "uhtred_3charge_blink" in r_tmp["flashiness"]["verified_other_fun_sources"]
     led_tmp = opt.build_maa_whole_build_cost_ledger(
@@ -978,3 +979,149 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
         r_m = copy.deepcopy(p_late)
         mut(r_m)
         assert ms._dim_dict(ctx, r_m) != d_base
+
+
+def test_uhtred_constellation_blink_50pct_less_cdr_penalty(saved_maa_results: dict) -> None:
+    """GGPK Skills/other.lua:19802-19805: Uhtred's Constellation applies base_cooldown_speed_+%_final = -50 (x0.50 CDR)."""
+    p_base = copy.deepcopy(saved_maa_results["chase"])
+    p_base["spirit_preset"] = "blink_hob_berserk_vit2"
+    p_base["heralds"] = ["Herald of Blood"]
+    p_base["gear_spec"] = {**p_base["gear_spec"], "amulet_mode": "rare_melee_spirit_attr"}
+    p_base.pop("travel_allocs", None)
+    p_base.setdefault("manual_actions", {}).setdefault("rotation_flags", {})["use_blink"] = True
+
+    p_fast = copy.deepcopy(p_base)
+    p_fast["searched_supports"] = {**p_fast["searched_supports"], "Blink": ["Cooldown Recovery II"]}
+    r_fast, *_ = opt._replay_tier("chase", p_fast, stress=False)
+
+    p_uhtred = copy.deepcopy(p_base)
+    p_uhtred["searched_supports"] = {
+        **p_uhtred["searched_supports"],
+        "Blink": ["Uhtred's Constellation", "Cooldown Recovery II"],
+    }
+    r_uhtred, *_ = opt._replay_tier("chase", p_uhtred, stress=False)
+
+    cd_fast = float(r_fast["optional_skills"]["Blink"]["cooldown_s"])
+    cd_uhtred = float(r_uhtred["optional_skills"]["Blink"]["cooldown_s"])
+    assert cd_fast == pytest.approx(2.733, abs=0.01)
+    assert cd_uhtred == pytest.approx(5.467, abs=0.01)
+    assert cd_uhtred == pytest.approx(2.0 * cd_fast, rel=0.01)
+    assert r_fast["optional_skills"]["Blink"]["stored_uses"] == 1
+    assert r_uhtred["optional_skills"]["Blink"]["stored_uses"] == 3
+
+
+def test_slumborn_formative_years_exports_52303_and_zh_tw_prose(saved_maa_results: dict) -> None:
+    """GGPK TreeData/1_0/tree.lua:81861-81874: formative_years='slumborn' MUST export effectId=52303 + 沙丘之沙."""
+    import xml.etree.ElementTree as ET
+
+    from sebbuild_poe2.core import paths as P
+    from sebbuild_poe2.maa_sword import builder as B
+
+    p_slum = copy.deepcopy(saved_maa_results["late"])
+    p_slum["formative_years"] = "slumborn"
+    r_slum, _, items_slum, _, _ = opt._replay_tier("late", p_slum, stress=False)
+    r_slum["formative_years"] = "slumborn"
+    assert "52303" in str(r_slum["asc_choices"]["Formative Years (30726)"])
+
+    doc_slum, xml_slum = B.export_endgame_stage_with_jewels(9, r_slum, items_slum)
+    root = ET.fromstring(xml_slum)
+    spec = root.find(".//Tree/Spec")
+    assert spec is not None
+    assert "{30726,52303}" in spec.attrib.get("masteryEffects", "")
+    assert "{30726,49529}" not in spec.attrib.get("masteryEffects", "")
+    vo_30726 = [
+        vo.attrib.get("effectId") for vo in spec.findall(".//VariantOverride") if vo.attrib.get("nodeId") == "30726"
+    ]
+    assert vo_30726 == ["52303"]
+
+    id_30726 = B.RAW_NODES["30726"]["id"]
+    p_entry = next(p for p in doc_slum["passives"] if p["id"] == id_30726)
+    assert "沙丘之沙" in p_entry.get("additional_text", "")
+    assert "競技場之血" not in p_entry.get("additional_text", "")
+
+    # Also verify shipped XML & .build files match each tier's saved `formative_years` 1-to-1!
+    shipped_xml = ET.fromstring((P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml").read_text(encoding="utf-8"))
+    shipped_specs = shipped_xml.findall(".//Tree/Spec")
+    for idx, tier_k, fname in (
+        (8, "late", "Master_at_Arms_Sword_Late_Endgame.build"),
+        (9, "chase", "Master_at_Arms_Sword_Chase.build"),
+    ):
+        fy = str(saved_maa_results[tier_k].get("formative_years") or "pit_fighter").strip().lower()
+        expected_eff = {"blackguard": "19496", "pit_fighter": "49529", "slumborn": "52303"}[fy]
+        sp_el = shipped_specs[idx]
+        assert f"{{30726,{expected_eff}}}" in sp_el.attrib.get("masteryEffects", "")
+        vos = [
+            vo.attrib.get("effectId")
+            for vo in sp_el.findall(".//VariantOverride")
+            if vo.attrib.get("nodeId") == "30726"
+        ]
+        assert vos == [expected_eff]
+        build_doc = json.loads((P.MAA_STAGES_DIR / fname).read_text(encoding="utf-8"))
+        b_entry = next(p for p in build_doc["passives"] if p["id"] == id_30726)
+        if fy == "slumborn":
+            assert "沙丘之沙" in b_entry.get("additional_text", "")
+            assert "競技場之血" not in b_entry.get("additional_text", "")
+
+
+def test_damage_optimum_ref_includes_pure_clear_cc2_rf2_and_winners_pass_75pct(saved_maa_results: dict) -> None:
+    """DamageOptimumRef.opt_clear MUST include pure-Clear Close Combat II + Rageforged II and saved winners >= 75%."""
+    for tier_k in ("late", "chase"):
+        saved = saved_maa_results[tier_k]
+        se = saved["search_evidence"]
+        ref = se["damage_optimum_ref"]
+        bd = se["fun_comfort_breakdown"]
+
+        p_pure = copy.deepcopy(saved)
+        p_pure.pop("search_evidence", None)
+        p_pure["searched_supports"] = {
+            **p_pure["searched_supports"],
+            "Cyclone": ["Close Combat II", "Rageforged II", "Momentum", "Burgeon II", "Rage III"],
+        }
+        _, r_pure, led_pure, err = opt._worker_maa_fun_comfort_eval((0, tier_k, p_pure))
+        assert r_pure is not None and err == "", f"{tier_k} pure-clear probe failed: {err}"
+        if opt._is_maa_fc_hard_ok(tier_k, r_pure, led_pure, use_search_margin=False):
+            pure_clr = float(r_pure["clearing"]["clear_dps"])
+            assert float(ref["opt_clear"]) >= pure_clr * 0.99, (
+                f"{tier_k} DamageOptimumRef.opt_clear ({ref['opt_clear']}) under-searched pure-clear CC2+RF2 ({pure_clr})!"
+            )
+            assert float(saved["clearing"]["clear_dps"]) >= 0.75 * pure_clr, (
+                f"{tier_k} saved clear_dps ({saved['clearing']['clear_dps']}) < 75% of legal pure-clear CC2+RF2 ({pure_clr})!"
+            )
+
+        assert float(bd["std_ratio"]) >= 0.75
+        assert float(bd["exp_ratio"]) >= 0.75
+        assert float(bd["clear_ratio"]) >= 0.75
+        assert int(bd["criteria_met_count"]) >= 5
+
+
+def test_sevira_devotion_25pct_current_life_drain_and_stress_replay(saved_maa_results: dict) -> None:
+    """GGPK Skills/sup_str.lua:10644-10674: Sevira's Devotion consumes 25% of current Life every 4s."""
+    p_base = copy.deepcopy(saved_maa_results["chase"])
+    p_no_sev = copy.deepcopy(p_base)
+    p_no_sev["searched_supports"] = {
+        **p_no_sev["searched_supports"],
+        "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Mobility"],
+    }
+    p_sev = copy.deepcopy(p_base)
+    p_sev["searched_supports"] = {
+        **p_sev["searched_supports"],
+        "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Sevira's Devotion"],
+    }
+
+    r_no, *_ = opt._replay_tier("chase", p_no_sev, stress=True)
+    r_sev, *_ = opt._replay_tier("chase", p_sev, stress=True)
+
+    sd_no = r_no["offense"]["sustain_detail"]
+    sd_sev = r_sev["offense"]["sustain_detail"]
+    assert float(sd_no["sevira_life_drain_s"]) == 0.0
+    assert float(sd_sev["sevira_life_drain_s"]) > 100.0
+    assert float(sd_sev["clear_cost_s"]) > float(sd_no["clear_cost_s"]) + 100.0
+    assert float(sd_sev["realized_cost_s"]) > float(sd_no["realized_cost_s"]) + 50.0
+    assert float(sd_sev["min_life_pct_exact"]) < float(sd_no["min_life_pct_exact"]) - 1.0
+    st_no = float(
+        r_no["defenses"]["stress_diagnostics"]["active_combat_ledger_replay"]["dt_1.0s"]["min_life_after_hits"]
+    )
+    st_sev = float(
+        r_sev["defenses"]["stress_diagnostics"]["active_combat_ledger_replay"]["dt_1.0s"]["min_life_after_hits"]
+    )
+    assert st_sev < st_no - 50.0

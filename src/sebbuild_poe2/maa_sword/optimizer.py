@@ -10203,6 +10203,18 @@ def refresh_final_benchmarks(
             candidate = (*links[:idx_m], rep, *links[idx_m + 1 :])
             label = f"{rep.lower().replace(' ', '_')}_instead_of_mobility"
             cyc_frontier[label] = _eval_diag(dataclasses.replace(win_bp, cyc_supports=candidate), label)
+    if t in ("late", "chase"):
+        for _pc_lbl, _pc_sups in (
+            (
+                "pure_clear_cc2_rf2_mom_b2_r3",
+                ("Close Combat II", "Rageforged II", "Momentum", "Burgeon II", "Rage III"),
+            ),
+            (
+                "pure_clear_cc2_rf2_hs_b2_r3",
+                ("Close Combat II", "Rageforged II", "Heavy Swing", "Burgeon II", "Rage III"),
+            ),
+        ):
+            cyc_frontier[_pc_lbl] = _eval_diag(dataclasses.replace(win_bp, cyc_supports=_pc_sups), _pc_lbl)
 
     # Explicit priced & causal 4-scenario comparison of ALL map/boss Cyclone enhancement routes on the matched winner kit:
     # - No-setup 1-button baseline (rare Ring2, no BC, no map stance)
@@ -14367,38 +14379,46 @@ def _expand_and_select_late_chase_fun_comfort(
                     "blink_hot_wb",
                 ):
                     for r_lbl, r_kw in (_rot_variants[1], _rot_variants[3]):
-                        _enqueue(
-                            f"{a_lbl}|amu={_amu_sp}|sp={sp_hi}|rot={r_lbl}",
-                            _make_variant_payload(
-                                a_row,
-                                sp_pre=sp_hi,
-                                rot_override=r_kw,
-                                gs_override={"amulet_mode": _amu_sp},
-                                ss_override={"Blink": ["Uhtred's Constellation", "Cooldown Recovery II"]},
-                                drop_travel=True,
-                            ),
-                            tmpl_row,
-                        )
-            # Blink + Life/STR micro-repair + Uhtred's Constellation (3-charge Blink) + Quipolatl CDR!
+                        for _bl_lbl, _bl_sups in (
+                            ("fast1c", ["Cooldown Recovery II"]),
+                            ("uhtred3c", ["Uhtred's Constellation", "Cooldown Recovery II"]),
+                        ):
+                            _enqueue(
+                                f"{a_lbl}|amu={_amu_sp}|sp={sp_hi}|rot={r_lbl}|bl={_bl_lbl}",
+                                _make_variant_payload(
+                                    a_row,
+                                    sp_pre=sp_hi,
+                                    rot_override=r_kw,
+                                    gs_override={"amulet_mode": _amu_sp},
+                                    ss_override={"Blink": _bl_sups},
+                                    drop_travel=True,
+                                ),
+                                tmpl_row,
+                            )
+            # Blink + Life/STR micro-repair: test BOTH fast 1-charge Blink (2.733s CD) and 3-charge Uhtred Blink (5.467s CD)!
             for _bl_sp_k in ("blink_berserk", "blink_hob", "blink_hot"):
-                _enqueue(
-                    f"{a_lbl}|sp={_bl_sp_k}|life_fix|uhtred",
-                    _make_variant_payload(
-                        a_row,
-                        sp_pre=_bl_sp_k,
-                        rot_override=_rot_variants[3][1],
-                        gs_override={
-                            "gloves_rune": _body_rune_fix,
-                            "belt_mode": "rare_heavy_armour_str"
-                            if t == "late"
-                            else (a_row.get("gear_spec") or {}).get("belt_mode", "mageblood_crit_jade_res"),
-                            "boots_rune": "Farrul's Rune of the Chase",
-                        },
-                        ss_override={"Blink": ["Uhtred's Constellation", "Cooldown Recovery II"]},
-                        drop_travel=True,
-                    ),
-                    tmpl_row,
-                )
+                for _bl_lbl, _bl_sups in (
+                    ("fast1c", ["Cooldown Recovery II"]),
+                    ("uhtred3c", ["Uhtred's Constellation", "Cooldown Recovery II"]),
+                ):
+                    _enqueue(
+                        f"{a_lbl}|sp={_bl_sp_k}|life_fix|{_bl_lbl}",
+                        _make_variant_payload(
+                            a_row,
+                            sp_pre=_bl_sp_k,
+                            rot_override=_rot_variants[3][1],
+                            gs_override={
+                                "gloves_rune": _body_rune_fix,
+                                "belt_mode": "rare_heavy_armour_str"
+                                if t == "late"
+                                else (a_row.get("gear_spec") or {}).get("belt_mode", "mageblood_crit_jade_res"),
+                                "boots_rune": "Farrul's Rune of the Chase",
+                            },
+                            ss_override={"Blink": _bl_sups},
+                            drop_travel=True,
+                        ),
+                        tmpl_row,
+                    )
             # Open Late/Chase Clearing Skills: Eviscerate & WS1 Oro's Sacrifice Infernal Step competing head-to-head with Cyclone!
             _enqueue(
                 f"{a_lbl}|clr=eviscerate|smark",
@@ -14436,6 +14456,160 @@ def _expand_and_select_late_chase_fun_comfort(
                 ),
                 tmpl_row,
             )
+            # Honest pure-Clear DPS sweep (for fair `DamageOptimumRef.opt_clear`) + hybrid AoE/DPS Cyclone frontier!
+            _pure_clear_cyc_bars: tuple[tuple[str, list[str]], ...] = (
+                ("cc2_rf2_mom_b2_r3", ["Close Combat II", "Rageforged II", "Momentum", "Burgeon II", "Rage III"]),
+                ("cc2_rf2_hs_b2_r3", ["Close Combat II", "Rageforged II", "Heavy Swing", "Burgeon II", "Rage III"]),
+                ("cc2_rf2_heft_b2_r3", ["Close Combat II", "Rageforged II", "Heft", "Burgeon II", "Rage III"]),
+                (
+                    "cc2_rf2_ra2_b2_r3",
+                    ["Close Combat II", "Rageforged II", "Rapid Attacks II", "Burgeon II", "Rage III"],
+                ),
+                (
+                    "cc2_rf2_ea2_b2_r3",
+                    ["Close Combat II", "Rageforged II", "Elemental Armament II", "Burgeon II", "Rage III"],
+                ),
+                ("cc2_rf2_br2_b2_r3", ["Close Combat II", "Rageforged II", "Brutality II", "Burgeon II", "Rage III"]),
+                ("cc2_rf2_mom_hs_r3", ["Close Combat II", "Rageforged II", "Momentum", "Heavy Swing", "Rage III"]),
+            )
+            _hybrid_aoe_cyc_bars: tuple[tuple[str, list[str]], ...] = (
+                (
+                    "aoe_cc2_rf2_b2_r3",
+                    ["Magnified Area II", "Close Combat II", "Rageforged II", "Burgeon II", "Rage III"],
+                ),
+                (
+                    "aoe_rf2_mom_b2_r3",
+                    ["Magnified Area II", "Rageforged II", "Momentum", "Burgeon II", "Rage III"],
+                ),
+                (
+                    "aoe_cc2_mom_b2_r3",
+                    ["Magnified Area II", "Close Combat II", "Momentum", "Burgeon II", "Rage III"],
+                ),
+                (
+                    "aoe_rf2_b2_r3_mob",
+                    ["Magnified Area II", "Rageforged II", "Burgeon II", "Rage III", "Mobility"],
+                ),
+                (
+                    "aoe_cc2_b2_r3_mob",
+                    ["Magnified Area II", "Close Combat II", "Burgeon II", "Rage III", "Mobility"],
+                ),
+            )
+            _is_maa_bkt = _maa_archetype_bucket(a_row).startswith("maa")
+            _slum_asc = "maa_slumborn_sand_disks_karui_bs" if _is_maa_bkt else None
+            _chase_clr_gs = (
+                {"boots_rune": "Legacy of Trampletoe", "use_cradle_of_blood": True} if t == "chase" else None
+            )
+            for _cb_lbl, _cb_sups in _pure_clear_cyc_bars:
+                _enqueue(
+                    f"{a_lbl}|pure_clr={_cb_lbl}",
+                    _make_variant_payload(a_row, ss_override={"Cyclone": _cb_sups}),
+                    tmpl_row,
+                )
+                if _slum_asc is not None or _chase_clr_gs is not None:
+                    _enqueue(
+                        f"{a_lbl}|pure_clr_max={_cb_lbl}",
+                        _make_variant_payload(
+                            a_row,
+                            asc_preset_override=_slum_asc,
+                            gs_override=_chase_clr_gs,
+                            ss_override={"Cyclone": _cb_sups},
+                            drop_travel=True,
+                        ),
+                        tmpl_row,
+                    )
+            for _hb_lbl, _hb_sups in _hybrid_aoe_cyc_bars:
+                _enqueue(
+                    f"{a_lbl}|hyb_clr={_hb_lbl}",
+                    _make_variant_payload(
+                        a_row,
+                        asc_preset_override=_slum_asc,
+                        gs_override=_chase_clr_gs,
+                        ss_override={"Cyclone": _hb_sups},
+                        drop_travel=True,
+                    ),
+                    tmpl_row,
+                )
+                if _is_maa_bkt:
+                    _enqueue(
+                        f"{a_lbl}|hyb_clr_sa={_hb_lbl}",
+                        _make_variant_payload(
+                            a_row,
+                            asc_preset_override=_slum_asc,
+                            gs_override=_chase_clr_gs,
+                            ss_override={"Cyclone": _hb_sups},
+                            opt_override={"use_shock_and_awe": True},
+                            drop_travel=True,
+                        ),
+                        tmpl_row,
+                    )
+                    _enqueue(
+                        f"{a_lbl}|hyb_clr_sw={_hb_lbl}",
+                        _make_variant_payload(
+                            a_row,
+                            asc_preset_override=_slum_asc,
+                            gs_override=_chase_clr_gs,
+                            ss_override={"Cyclone": _hb_sups},
+                            opt_override={"use_slicing_winds": True},
+                            drop_travel=True,
+                        ),
+                        tmpl_row,
+                    )
+                if t == "chase":
+                    for _bl_lbl, _bl_sups in (
+                        ("fast1c", ["Cooldown Recovery II"]),
+                        ("uhtred3c", ["Uhtred's Constellation", "Cooldown Recovery II"]),
+                    ):
+                        _enqueue(
+                            f"{a_lbl}|chase_blink_hob_vit2_{_bl_lbl}|{_hb_lbl}",
+                            _make_variant_payload(
+                                a_row,
+                                asc_preset_override=_slum_asc,
+                                sp_pre="blink_hob_berserk_vit2",
+                                gs_override={
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                ss_override={"Cyclone": _hb_sups, "Blink": _bl_sups},
+                                drop_travel=True,
+                            ),
+                            tmpl_row,
+                        )
+                        _enqueue(
+                            f"{a_lbl}|chase_blink_hob_vit2_ac_{_bl_lbl}|{_hb_lbl}",
+                            _make_variant_payload(
+                                a_row,
+                                asc_preset_override=_slum_asc,
+                                sp_pre="blink_hob_berserk_vit2",
+                                gs_override={
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                ss_override={"Cyclone": _hb_sups, "Blink": _bl_sups},
+                                opt_override={"use_ancestral_cry": True},
+                                drop_travel=True,
+                            ),
+                            tmpl_row,
+                        )
+                        _enqueue(
+                            f"{a_lbl}|chase_blink_hob_vit2_sa_{_bl_lbl}|{_hb_lbl}",
+                            _make_variant_payload(
+                                a_row,
+                                asc_preset_override=_slum_asc,
+                                sp_pre="blink_hob_berserk_vit2",
+                                gs_override={
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                ss_override={"Cyclone": _hb_sups, "Blink": _bl_sups},
+                                opt_override={"use_shock_and_awe": True},
+                                drop_travel=True,
+                            ),
+                            tmpl_row,
+                        )
+
             # Exhaustive Priority-1 Flashy & Speed Tech (Cradle of Blood, Trampletoe, Atziri's Acuity, Venopuncture,
             # Choir of the Storm, Master's Reach + Sable Edge, Birth of Fury, Berek's Respite, Edyrn's Tusks, Lightning Coil,
             # Ancestral Cry, Sevira's Devotion, Fan The Flames II, Haemocrystals, Tear, Warbands, Slumborn Sand Disks!)
@@ -14607,6 +14781,42 @@ def _expand_and_select_late_chase_fun_comfort(
                             },
                         ),
                         (
+                            "cradle_legacy_slumborn_blink_hob_vit2_fast1c",
+                            {
+                                "asc_preset_override": (
+                                    "maa_slumborn_sand_disks_karui_bs"
+                                    if _maa_archetype_bucket(a_row).startswith("maa")
+                                    else None
+                                ),
+                                "sp_pre": "blink_hob_berserk_vit2",
+                                "gs_override": {
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "ss_override": {"Blink": ["Cooldown Recovery II"]},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "cradle_legacy_slumborn_blink_hob_vit2_uhtred3c",
+                            {
+                                "asc_preset_override": (
+                                    "maa_slumborn_sand_disks_karui_bs"
+                                    if _maa_archetype_bucket(a_row).startswith("maa")
+                                    else None
+                                ),
+                                "sp_pre": "blink_hob_berserk_vit2",
+                                "gs_override": {
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "ss_override": {"Blink": ["Uhtred's Constellation", "Cooldown Recovery II"]},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
                             "cradle_legacy_sevira_slumborn_blink_hob_vit2",
                             {
                                 "asc_preset_override": (
@@ -14622,7 +14832,7 @@ def _expand_and_select_late_chase_fun_comfort(
                                 },
                                 "ss_override": {
                                     "Cyclone": [*_base_cyc_s[:4], "Sevira's Devotion"],
-                                    "Blink": ["Uhtred's Constellation", "Cooldown Recovery II"],
+                                    "Blink": ["Cooldown Recovery II"],
                                 },
                                 "drop_travel": True,
                             },

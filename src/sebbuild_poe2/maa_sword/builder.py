@@ -3907,6 +3907,11 @@ _MAA_DEFENSIVE_STYLE_NOTES_ZH = {
     "abundance": "<green>{三昇選擇：}選擇「防禦架勢：豐饒」（生命偷取可溢出至最大生命 1.5 倍，滿血時偷取減少 80%）。",
     "restraint": "<green>{三昇選擇：}選擇「防禦架勢：克制」（每層盛怒將 0.5% 擊中生命損失延緩 4 秒承受，上限 50%，盛怒效果減少 30%）。",
 }
+_MAA_FORMATIVE_YEARS_NOTES_ZH = {
+    "slumborn": "<green>{二昇選擇：}選擇「沙丘之沙」（重度暈眩觸發沙盤與血池強化旋風斬）。",
+    "blackguard": "<green>{二昇選擇：}選擇「黑衛之刃」。",
+    "pit_fighter": "<green>{二昇選擇：}選擇「競技場之血」。",
+}
 _MAA_SKILL_ZH = {
     "Sword Slash": "劍刃斬",
     "Cyclone": "旋風斬",
@@ -4287,10 +4292,17 @@ def _make_pob_stage_spec(
         ws1_mastery_nid, ws2_mastery_nid, export_asc = _resolve_export_weapon_masteries(asc_nodes)
         _ds_val = str((end_result or {}).get("defensive_style") or "bait_and_switch").strip().lower()
         _ds_eff_id = {"abundance": 14514, "restraint": 60964, "bait_and_switch": 25284}.get(_ds_val, 25284)
+        _fy_val = str((end_result or {}).get("formative_years") or "pit_fighter").strip().lower()
+        _fy_eff_id = {"blackguard": 19496, "pit_fighter": 49529, "slumborn": 52303}.get(_fy_val, 49529)
         extra_me = []
         for anid, eff_id in exp3.ASC_VARIANT_EFFECTS.get("Duelist1", []):
             if str(anid) in export_asc:
-                extra_me.append((int(anid), _ds_eff_id if int(anid) == 57008 else int(eff_id)))
+                if int(anid) == 57008:
+                    extra_me.append((int(anid), _ds_eff_id))
+                elif int(anid) == 30726:
+                    extra_me.append((int(anid), _fy_eff_id))
+                else:
+                    extra_me.append((int(anid), int(eff_id)))
     ws1_full_xml = sorted(set(ws1_nodes) | ({ws1_mastery_nid} if (ws1_mastery_nid and snum >= 2) else set()), key=int)
     ws2_full_xml = sorted(set(ws2_nodes) | ({ws2_mastery_nid} if (ws2_mastery_nid and snum >= 2) else set()), key=int)
     all_nodes = sorted(set(alloc_nodes) | set(disc_list) | set(ws1_nodes) | set(export_asc), key=int)
@@ -4402,6 +4414,12 @@ def _build_stage_build_doc(
             )
         elif nid in alloc_js:
             entry["additional_text"] = "<rgb(110, 195, 255)>{珠寶插槽：}插紅寶石或傳奇珠寶。"
+        elif (
+            nid == "30726"
+            and end_result is not None
+            and str(end_result.get("formative_years") or "") in _MAA_FORMATIVE_YEARS_NOTES_ZH
+        ):
+            entry["additional_text"] = _MAA_FORMATIVE_YEARS_NOTES_ZH[str(end_result["formative_years"])]
         elif (
             nid == "57008"
             and end_result is not None
