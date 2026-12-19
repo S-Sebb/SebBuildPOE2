@@ -532,7 +532,7 @@ BASES: dict[str, BaseItemDef] = {
         implicit_lines=(
             "-1 Prefix Modifier allowed",
             "-1 Suffix Modifier allowed",
-            "Grants Skill: Level 12 Cast on Critical",
+            "Grants Skill: Level 14 Cast on Critical",
         ),
         implicit_effects={"max_prefix_delta": -1.0, "max_suffix_delta": -1.0, "free_spirit_coc": 1.0},
     ),

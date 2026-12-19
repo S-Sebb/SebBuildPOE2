@@ -1361,8 +1361,13 @@ def build_maa_architecture_items(
     items = list(build_maa_tier_items(t, use_cloak=use_cloak, use_soul_tether=(spec.belt_mode == "soul_tether")))
     by_slot = {it.slot: it for it in items if not it.slot.startswith("Jewel")}
 
-    # 1. Weapon2 (2H Sword base, suffixes, runes) & optional Offhand2 (Giant's Blood Dual 2H / 2H + Shield)
+    # 1. Weapon2 (2H Sword base, suffixes, runes), optional Weapon1 WS1 clear swap (e.g. Oro's Sacrifice),
+    # and optional Offhand2 (Giant's Blood Dual 2H / 2H + Shield)
     by_slot["Weapon2"] = make_2h_sword_for_spec(t, spec.sword_base, spec.sword_suffixes, spec.weapon_runes)
+    by_slot.pop("Weapon1", None)
+    _ws1_sw = str(spec.ws1_sword_base or "").strip()
+    if _ws1_sw and _ws1_sw != spec.sword_base:
+        by_slot["Weapon1"] = make_2h_sword_for_spec(t, _ws1_sw, spec.sword_suffixes, spec.weapon_runes, slot="Weapon1")
     by_slot.pop("Offhand2", None)
     if spec.giants_blood and spec.offhand_mode and spec.offhand_mode != "none":
         mh_limited: set[str] = set()
@@ -2112,6 +2117,7 @@ def build_maa_architecture_items(
 
     # Keep stable canonical slot ordering
     ordered_slots = [
+        "Weapon1",
         "Weapon2",
         "Offhand2",
         "Helm1",

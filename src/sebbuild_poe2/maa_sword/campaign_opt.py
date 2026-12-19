@@ -88,10 +88,13 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 30,
         "weapon_candidates": ("Rippled Longsword", "Vampiric Longsword", "Bastard Sword"),
         "gear_profiles": ("str_armour_mana_regen", "str_armour_leech", "hybrid_ev_leech", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.50,
-        "w_clear": 0.40,
+        "w_boss": 0.48,
+        "w_clear": 0.36,
+        "w_area": 0.45,
         "w_def": 0.04,
         "w_ms": 0.06,
+        "w_ms_pos": 0.0055,
+        "w_ms_neg": 0.0040,
         "pack_mob_hp": 145.0,
         "pack_mobs_in_radius": 3.0,
         "boss_incoming_dps": 48.0,
@@ -106,10 +109,13 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 30,
         "weapon_candidates": ("Arced Blade", "Ritual Sword", "Rippled Longsword"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.50,
-        "w_clear": 0.40,
+        "w_boss": 0.48,
+        "w_clear": 0.36,
+        "w_area": 0.45,
         "w_def": 0.04,
         "w_ms": 0.06,
+        "w_ms_pos": 0.0055,
+        "w_ms_neg": 0.0040,
         "pack_mob_hp": 420.0,
         "pack_mobs_in_radius": 3.5,
         "boss_incoming_dps": 95.0,
@@ -124,10 +130,13 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 60,
         "weapon_candidates": ("Saw Blade", "Arced Blade"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.50,
-        "w_clear": 0.40,
+        "w_boss": 0.48,
+        "w_clear": 0.36,
+        "w_area": 0.45,
         "w_def": 0.04,
         "w_ms": 0.06,
+        "w_ms_pos": 0.0055,
+        "w_ms_neg": 0.0040,
         "pack_mob_hp": 1350.0,
         "pack_mobs_in_radius": 4.0,
         "boss_incoming_dps": 185.0,
@@ -142,10 +151,13 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 60,
         "weapon_candidates": ("Claymore", "Twilight Longsword", "Saw Blade"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.50,
-        "w_clear": 0.40,
+        "w_boss": 0.48,
+        "w_clear": 0.36,
+        "w_area": 0.45,
         "w_def": 0.04,
         "w_ms": 0.06,
+        "w_ms_pos": 0.0055,
+        "w_ms_neg": 0.0040,
         "pack_mob_hp": 2650.0,
         "pack_mobs_in_radius": 4.0,
         "boss_incoming_dps": 260.0,
@@ -160,10 +172,13 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 100,
         "weapon_candidates": ("Regalia Longsword", "Montante", "Claymore"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.50,
-        "w_clear": 0.40,
+        "w_boss": 0.48,
+        "w_clear": 0.36,
+        "w_area": 0.45,
         "w_def": 0.04,
         "w_ms": 0.06,
+        "w_ms_pos": 0.0055,
+        "w_ms_neg": 0.0040,
         "pack_mob_hp": 4100.0,
         "pack_mobs_in_radius": 4.5,
         "boss_incoming_dps": 340.0,
@@ -178,10 +193,13 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "spirit_cap": 100,
         "weapon_candidates": ("Dread Longsword", "Regalia Longsword", "Montante"),
         "gear_profiles": ("str_armour_leech", "hybrid_ev_leech", "str_armour_mana_regen", "hybrid_ev_spirit_offense"),
-        "w_boss": 0.50,
-        "w_clear": 0.40,
+        "w_boss": 0.48,
+        "w_clear": 0.36,
+        "w_area": 0.45,
         "w_def": 0.04,
         "w_ms": 0.06,
+        "w_ms_pos": 0.0055,
+        "w_ms_neg": 0.0040,
         "pack_mob_hp": 5800.0,
         "pack_mobs_in_radius": 4.5,
         "boss_incoming_dps": 410.0,
@@ -2170,7 +2188,16 @@ def _campaign_passive_stats(alloc: Sequence[str], asc_nodes: Sequence[str]) -> t
 
 
 def _campaign_base_geom_reach(clr_sk: str, *, ready_stance: bool = False) -> float:
-    """GGPK-grounded base clearing geometry reach factor per Duelist campaign sword skill."""
+    """Geometry-grounded base clearing-reach modeling factor per Duelist campaign sword skill.
+
+    Calibrated to GGPK skill shapes/footprints (`act_str.lua`):
+      - `Cyclone` (1.00): 2.2m continuous 360-degree moving circular AoE (`CyclonePlayer`).
+      - `Charged Slash` + Ready Stance (0.78): forward slash + extended ranged shockwave/chain vs
+        base `Charged Slash` (0.60) forward cone (`ChargedSlashPlayer`).
+      - `Blade Plunge` / `Earthrend` (0.75): targeted AoE slam/fissure footprint.
+      - `Sword Slash` (0.60): basic melee frontal sweep arc.
+      - `Perforate` (0.50): narrow directional thrust without wide sweeping arc.
+    """
     sk = str(clr_sk or "").strip()
     if sk == "Cyclone":
         return 1.00
@@ -3628,13 +3655,19 @@ def evaluate_campaign_act(
         def_score += 0.04  # Deflect first hit every 4s + Frenzy Charge
     if asc_formative:
         def_score += 0.03  # Pit Fighter / Iron Will scaling
+    w_boss = float(spec.get("w_boss", 0.48))
+    w_clear = float(spec.get("w_clear", 0.36))
+    w_area = float(spec.get("w_area", 0.45))
+    w_ms_pos = float(spec.get("w_ms_pos", 0.0055))
+    w_ms_neg = float(spec.get("w_ms_neg", 0.0040))
+    w_def = float(spec.get("w_def", 0.04))
     obj = (
-        0.48 * math.log(max(1.0, boss_dps))
-        + 0.36 * math.log(max(1.0, clear_dps_raw))
-        + 0.45 * math.log(max(0.1, eff_clear_reach))
-        + 0.0055 * eff_ms
-        - 0.0040 * max(0.0, -eff_ms)
-        + 0.04 * def_score
+        w_boss * math.log(max(1.0, boss_dps))
+        + w_clear * math.log(max(1.0, clear_dps_raw))
+        + w_area * math.log(max(0.1, eff_clear_reach))
+        + w_ms_pos * eff_ms
+        - w_ms_neg * max(0.0, -eff_ms)
+        + w_def * def_score
     )
     return {
         "legal": True,

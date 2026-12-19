@@ -290,3 +290,56 @@ def test_select_winner_enforces_separate_std_exp_and_clear_floors() -> None:
     assert summary["pool_passing_floor"] == 2
     assert summary["pool_passing_fun_gate"] == 2
     assert summary["pool_passing_both"] == 1
+
+
+def test_final_polish_and_validation_strictly_reject_below_5_of_7_fun_gate() -> None:
+    """PR 3 Review Item 1: final polish AND final validation MUST reject criteria_met_count < 5 even if passes_floor == 1.0."""
+    ref_meta = {
+        "opt_boss_std": 1_000_000.0,
+        "opt_boss_exp": 1_000_000.0,
+        "opt_boss_min": 1_000_000.0,
+        "opt_clear": 400_000.0,
+        "threshold_frac": 0.75,
+    }
+    # Fails fun gate (criteria_met_count < 5) despite 100% damage floors (passes_floor == 1.0)!
+    boring_high_dps = _base_res(
+        arch_id="boring_high_dps",
+        std_dps=1_000_000.0,
+        exp_dps=1_000_000.0,
+        clear_dps=400_000.0,
+        cyc_ms_pct=-5.0,
+        active_spirit_gems=["Berserk"],
+        hob_bonus_pct=0.0,
+    )
+    boring_high_dps["search_evidence"] = {"damage_optimum_ref": dict(ref_meta)}
+    assert opt._passes_fc_polish_gate("late", boring_high_dps) is False
+    with pytest.raises(AssertionError, match="fun_comfort gate"):
+        opt.validate_final_fun_comfort_gate("late", boring_high_dps)
+
+    # Passes BOTH damage floors AND >= 5/7 fun criteria!
+    fun_ok = _base_res(
+        arch_id="fun_ok",
+        std_dps=850_000.0,
+        exp_dps=850_000.0,
+        clear_dps=340_000.0,
+        cyc_ms_pct=20.0,
+        ehp=12_800.0,
+        map_stance_mode="blood",
+        active_spirit_gems=["Blink", "Herald of Blood"],
+        optional_skills={"Blink": {"active": True, "cooldown_s": 2.5, "uhtred_constellation": True}},
+    )
+    fun_ok["mobility"]["clear_walk_ms_pct"] = 30.0
+    fun_ok["search_evidence"] = {"damage_optimum_ref": dict(ref_meta)}
+    assert opt._passes_fc_polish_gate("late", fun_ok) is True
+    bd_out = opt.validate_final_fun_comfort_gate("late", fun_ok)
+    assert bd_out is not None
+    assert int(bd_out["criteria_met_count"]) >= 5
+    assert isinstance(bd_out["criteria"], dict) and set(bd_out["criteria"].keys()) == {
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+    }

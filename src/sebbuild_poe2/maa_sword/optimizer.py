@@ -2377,21 +2377,27 @@ def build_maa_whole_build_cost_ledger(
     perfect_j_p = float((cur_map.get("Perfect Jeweller's Orb") or {}).get("price_div", 0.0))
     lineage_supports_used: list[dict] = []
     exported_skills_priced: list[dict] = []
+    _granted_skill_lvs_ledger = B._granted_no_res_skill_levels(items)
     for sk_name, sups, _ in sbar:
-        glv = B.max_legal_gem_lv(
-            sk_name,
-            clv,
-            int(attrs.get("str", 250)),
-            int(attrs.get("dex", 120)),
-            int(attrs.get("int", 60)),
-            allow_corrupt_21=(snum == 10),
-            cap_override=caps.get(sk_name),
-        )
-        gq = B._stage_gem_quality(snum, sk_name)
+        _is_item_granted_sk = (sk_name in _ASC_GRANTED_SKILLS) or (sk_name in _granted_skill_lvs_ledger)
+        if sk_name in _granted_skill_lvs_ledger:
+            glv = int(_granted_skill_lvs_ledger[sk_name])
+            gq = 0
+        else:
+            glv = B.max_legal_gem_lv(
+                sk_name,
+                clv,
+                int(attrs.get("str", 250)),
+                int(attrs.get("dex", 120)),
+                int(attrs.get("int", 60)),
+                allow_corrupt_21=(snum == 10),
+                cap_override=caps.get(sk_name),
+            )
+            gq = B._stage_gem_quality(snum, sk_name, item_granted_skills=_granted_skill_lvs_ledger.keys())
         eff_lv = min(20, glv)
         ukey = f"Uncut {'Spirit' if sk_name in _SPIRIT_GEMS else 'Skill'} Gem (Level {eff_lv})"
-        g_cost = 0.0 if sk_name in _ASC_GRANTED_SKILLS else float((uncut_map.get(ukey) or {}).get("price_div", 0.0))
-        q_cost = (gq / 5.0) * prism_p
+        g_cost = 0.0 if _is_item_granted_sk else float((uncut_map.get(ukey) or {}).get("price_div", 0.0))
+        q_cost = 0.0 if _is_item_granted_sk else ((gq / 5.0) * prism_p)
         n_sup = len(sups)
         s_cost = (
             (lesser_j_p if n_sup >= 3 else 0.0)
@@ -2505,12 +2511,16 @@ def build_maa_whole_build_cost_ledger(
         "1x Life Flask + 4x Magic Utility Flasks (Mageblood) + 3x Charms"
         if any(it.name == "Mageblood" for it in items)
         else (
-            "1x Life Flask + Lavianga's Spirits (priced above) + 3x Charms"
-            if (_use_lav and _sustain_m not in ("blood_magic", "passive_bm") and not _has_bp_helm)
+            "1x Life Flask + Cradle of Blood (priced above) + 3x Charms (Blood Magic)"
+            if (_use_cradle and (_sustain_m in ("blood_magic", "passive_bm") or _has_bp_helm))
             else (
-                "1x Life Flask + 1x Mana Flask + 3x Charms"
-                if t == "early"
-                else "1x Life Flask + 3x Charms (Blood Magic)"
+                "1x Life Flask + Lavianga's Spirits (priced above) + 3x Charms"
+                if (_use_lav and _sustain_m not in ("blood_magic", "passive_bm") and not _has_bp_helm)
+                else (
+                    "1x Life Flask + 1x Mana Flask + 3x Charms"
+                    if t == "early"
+                    else "1x Life Flask + 3x Charms (Blood Magic)"
+                )
             )
         )
     )
@@ -9712,6 +9722,13 @@ def _support_map(win_bp: v4.V3Blueprint) -> dict:
         out["Shock and Awe"] = list(win_bp.shock_and_awe_supports)
     if win_bp.use_slicing_winds and win_bp.slicing_winds_supports:
         out["Slicing Winds"] = list(win_bp.slicing_winds_supports)
+    if win_bp.use_ancestral_cry and win_bp.ancestral_cry_supports:
+        out["Ancestral Cry"] = list(win_bp.ancestral_cry_supports)
+    _clr_sm_bp = str(getattr(win_bp, "clear_skill_mode", "cyclone") or "cyclone").strip().lower()
+    if _clr_sm_bp == "eviscerate" or win_bp.eviscerate_supports:
+        out["Eviscerate"] = list(win_bp.eviscerate_supports or v4.DEFAULT_EVISCERATE_SUPPORTS)
+    if _clr_sm_bp == "infernal_step" or win_bp.infernal_step_supports:
+        out["Infernal Step"] = list(win_bp.infernal_step_supports or v4.DEFAULT_INFERNAL_STEP_SUPPORTS)
     return out
 
 
@@ -11129,6 +11146,7 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_s
         use_slicing_winds=bool(rot_f.get("use_slicing_winds", False)),
         use_ancestral_cry=bool(rot_f.get("use_ancestral_cry", False)),
         use_blasphemy=bool(rot_f.get("use_blasphemy", False)),
+        blasphemy_curse=str(rot_f.get("blasphemy_curse") or payload.get("blasphemy_curse") or ""),
         use_coc_comet=bool(rot_f.get("use_coc_comet", False) or str(gs_d.get("amulet_mode", "")) == "absent_coc"),
         use_cradle_of_blood=bool(payload.get("use_cradle_of_blood", gs_d.get("use_cradle_of_blood", False))),
         clear_skill_mode=str(payload.get("clear_skill_mode") or "cyclone"),
@@ -11141,9 +11159,9 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_s
                 else "none"
             )
         ),
-        eviscerate_supports=tuple(ss.get("Eviscerate") or ()) or None,
-        infernal_step_supports=tuple(ss.get("Infernal Step") or ()) or None,
-        ancestral_cry_supports=tuple(ss.get("Ancestral Cry") or ()) or None,
+        eviscerate_supports=tuple(ss.get("Eviscerate") or payload.get("eviscerate_supports") or ()) or None,
+        infernal_step_supports=tuple(ss.get("Infernal Step") or payload.get("infernal_step_supports") or ()) or None,
+        ancestral_cry_supports=tuple(ss.get("Ancestral Cry") or payload.get("ancestral_cry_supports") or ()) or None,
         v7_maa_supports=(tier in ("late", "chase")),
         boss_all_ws2=True,
         clear_cyclone_ws1=bool(payload.get("clear_cyclone_ws1", False)),
@@ -13274,7 +13292,13 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
     squire_skills_auto = {str(s) for s in (dm.get("squire_automated_skills") or ())}  # type: ignore[union-attr]
     squire_casts_smark = bool("Sniper's Mark" in squire_skills_auto and int(dm.get("squire_smark_casts_48cyc", 0)) > 0)
     ezomyte_auto_curse = bool(ks.get("standard") == "ezomyte" and float(ks.get("banner_uptime", 0.0)) > 0.0)
-    blasphemy_auto = bool("Blasphemy" in act_sp or bool((opt_skills.get("Blasphemy") or {}).get("auto_curse")))
+    _blasp_opt = opt_skills.get("Blasphemy") if isinstance(opt_skills.get("Blasphemy"), dict) else {}
+    blasphemy_auto = bool(
+        "Blasphemy" in act_sp
+        and bool(_blasp_opt.get("active"))
+        and bool(_blasp_opt.get("auto_curse"))
+        and str(_blasp_opt.get("curse") or "") in v4.LEGAL_BLASPHEMY_CURSES
+    )
 
     vis_tuple = tuple(sorted(vis_set))
     auto_tuple = tuple(sorted(auto_set))
@@ -13551,6 +13575,126 @@ def select_maa_fun_comfort_winner(
     return win_res, win_bd_out, summary_out
 
 
+def _passes_fc_polish_gate(tier: str, row_chk: dict) -> bool:
+    """Enforce BOTH >=75% Std/Exp/Clear damage floors AND the strict >=5/7 fun_comfort gate after polish."""
+    rm = (row_chk.get("search_evidence") or {}).get("damage_optimum_ref")
+    if not isinstance(rm, dict):
+        return True
+    thr = float(rm.get("threshold_frac", fc.MIN_DAMAGE_FLOOR_FRAC))
+    s_v = float(row_chk["offense"]["std"]["eff_dps_32m"])
+    e_v = float(row_chk["offense"]["exp"]["eff_dps_32m"])
+    c_v = float(row_chk["clearing"]["clear_dps"])
+    if not (
+        s_v >= thr * float(rm["opt_boss_std"])
+        and e_v >= thr * float(rm["opt_boss_exp"])
+        and min(s_v, e_v) >= thr * float(rm["opt_boss_min"])
+        and c_v >= thr * float(rm["opt_clear"])
+    ):
+        return False
+    m_chk = extract_maa_fun_comfort_metrics(row_chk, tier)
+    ref_obj = fc.DamageOptimumRef(
+        stage=tier,
+        boss_dps=float(rm["opt_boss_min"]),
+        clear_dps=float(rm["opt_clear"]),
+        boss_metric=str(rm.get("boss_metric", "min_std_exp_eff_dps_32m")),
+        clear_metric=str(rm.get("clear_metric", "clear_dps")),
+        threshold_frac=thr,
+    )
+    bd = fc.compute_fun_comfort_score(m_chk, ref_obj)
+    return bool(
+        bd["passes_floor"] >= 0.5
+        and bd["passes_fun_gate"] >= 0.5
+        and int(bd["criteria_met_count"]) >= fc.MIN_FUN_CRITERIA_MET
+    )
+
+
+def validate_final_fun_comfort_gate(tier: str, fc_row: dict) -> dict[str, object] | None:
+    """Re-verify final Late/Chase damage floors (>=75% Std/Exp/Clear) AND strict >=5/7 fun_comfort gate."""
+    _fc_se = fc_row.setdefault("search_evidence", {})
+    _ref_m = _fc_se.get("damage_optimum_ref")
+    if not isinstance(_ref_m, dict):
+        return None
+    _fin_m = extract_maa_fun_comfort_metrics(fc_row, tier)
+    _fin_std = float(fc_row["offense"]["std"]["eff_dps_32m"])
+    _fin_exp = float(fc_row["offense"]["exp"]["eff_dps_32m"])
+    _fin_min = min(_fin_std, _fin_exp)
+    _fin_clr = float(fc_row["clearing"]["clear_dps"])
+    _fin_lbl = f"final:{fc_row.get('arch_id', '')}|sp={fc_row.get('spirit_preset', '')}"
+    if _fin_std > float(_ref_m["opt_boss_std"]):
+        _ref_m["opt_boss_std"] = round(_fin_std, 1)
+        _ref_m["opt_boss_std_label"] = _fin_lbl
+    if _fin_exp > float(_ref_m["opt_boss_exp"]):
+        _ref_m["opt_boss_exp"] = round(_fin_exp, 1)
+        _ref_m["opt_boss_exp_label"] = _fin_lbl
+    if _fin_min > float(_ref_m["opt_boss_min"]):
+        _ref_m["opt_boss_min"] = round(_fin_min, 1)
+        _ref_m["opt_boss_min_label"] = _fin_lbl
+    if _fin_clr > float(_ref_m["opt_clear"]):
+        _ref_m["opt_clear"] = round(_fin_clr, 1)
+        _ref_m["opt_clear_label"] = _fin_lbl
+    for _bp_row in _fc_se.get("fun_comfort_benchmark_dps_probes") or ():
+        if not isinstance(_bp_row, dict):
+            continue
+        _bp_lbl = str(_bp_row.get("label") or "bench:probe")
+        _bp_s = float(_bp_row.get("std_eff_dps_32m") or 0.0)
+        _bp_e = float(_bp_row.get("exp_eff_dps_32m") or 0.0)
+        _bp_m = min(_bp_s, _bp_e) if (_bp_s > 0.0 and _bp_e > 0.0) else 0.0
+        _bp_c = float(_bp_row.get("clear_dps") or 0.0)
+        if _bp_s > float(_ref_m["opt_boss_std"]):
+            _ref_m["opt_boss_std"] = round(_bp_s, 1)
+            _ref_m["opt_boss_std_label"] = _bp_lbl
+        if _bp_e > float(_ref_m["opt_boss_exp"]):
+            _ref_m["opt_boss_exp"] = round(_bp_e, 1)
+            _ref_m["opt_boss_exp_label"] = _bp_lbl
+        if _bp_m > float(_ref_m["opt_boss_min"]):
+            _ref_m["opt_boss_min"] = round(_bp_m, 1)
+            _ref_m["opt_boss_min_label"] = _bp_lbl
+        if _bp_c > float(_ref_m["opt_clear"]):
+            _ref_m["opt_clear"] = round(_bp_c, 1)
+            _ref_m["opt_clear_label"] = _bp_lbl
+    _thr = float(_ref_m.get("threshold_frac", fc.MIN_DAMAGE_FLOOR_FRAC))
+    _ref_obj = fc.DamageOptimumRef(
+        stage=tier,
+        boss_dps=float(_ref_m["opt_boss_min"]),
+        clear_dps=float(_ref_m["opt_clear"]),
+        boss_metric=str(_ref_m.get("boss_metric", "min_std_exp_eff_dps_32m")),
+        clear_metric=str(_ref_m.get("clear_metric", "clear_dps")),
+        threshold_frac=_thr,
+    )
+    _fin_bd = fc.compute_fun_comfort_score(_fin_m, _ref_obj)
+    _fin_criteria = fc.evaluate_fun_criteria(_fin_m)
+    assert _fin_bd["passes_floor"] >= 0.5, f"Final {tier} failed fun_comfort damage floor: {_fin_bd}"
+    assert _fin_bd["passes_fun_gate"] >= 0.5 and int(_fin_bd["criteria_met_count"]) >= fc.MIN_FUN_CRITERIA_MET, (
+        f"Final {tier} failed strict >= {fc.MIN_FUN_CRITERIA_MET}/7 fun_comfort gate: "
+        f"criteria_met_count={int(_fin_bd['criteria_met_count'])}, criteria={_fin_criteria}"
+    )
+    assert _fin_std >= _thr * float(_ref_m["opt_boss_std"]), (
+        f"Final {tier} std_eff_dps_32m {_fin_std} < {_thr} * {_ref_m['opt_boss_std']}"
+    )
+    assert _fin_exp >= _thr * float(_ref_m["opt_boss_exp"]), (
+        f"Final {tier} exp_eff_dps_32m {_fin_exp} < {_thr} * {_ref_m['opt_boss_exp']}"
+    )
+    assert _fin_clr >= _thr * float(_ref_m["opt_clear"]), (
+        f"Final {tier} clear_dps {_fin_clr} < {_thr} * {_ref_m['opt_clear']}"
+    )
+    _fin_bd_out: dict[str, object] = {k: round(float(v), 4) for k, v in _fin_bd.items()}
+    _fin_bd_out["std_ratio"] = round(_fin_std / float(_ref_m["opt_boss_std"]), 4)
+    _fin_bd_out["exp_ratio"] = round(_fin_exp / float(_ref_m["opt_boss_exp"]), 4)
+    _fin_bd_out["criteria_met_count"] = sum(1 for ok in _fin_criteria.values() if ok)
+    _fin_bd_out["criteria"] = _fin_criteria
+    _fin_bd_out["verified_visual_sources"] = list(fc.resolve_visual_sources(_fin_m))
+    _fin_bd_out["verified_auto_trigger_sources"] = list(fc.resolve_auto_trigger_sources(_fin_m))
+    _fin_bd_out["verified_other_fun_sources"] = list(fc.resolve_other_fun_sources(_fin_m))
+    _fc_se["fun_comfort_breakdown"] = _fin_bd_out
+    _fm_d = dataclasses.asdict(_fin_m)
+    _fm_d["flashy_trigger_sources"] = list(_fin_m.flashy_trigger_sources)
+    _fm_d["verified_flashy_visual_sources"] = list(fc.resolve_visual_sources(_fin_m))
+    _fm_d["verified_auto_trigger_sources"] = list(fc.resolve_auto_trigger_sources(_fin_m))
+    _fm_d["verified_other_fun_sources"] = list(fc.resolve_other_fun_sources(_fin_m))
+    _fc_se["fun_comfort_metrics"] = _fm_d
+    return _fin_bd_out
+
+
 def _worker_maa_fun_comfort_eval(args: tuple) -> tuple[int, dict | None, dict | None, str]:
     """Top-level picklable worker evaluating one Pass-2 comfort/fun or Pass-1 pure-Boss/Clear candidate."""
     idx, tier, payload = args
@@ -13595,6 +13739,10 @@ def _worker_maa_fun_comfort_eval(args: tuple) -> tuple[int, dict | None, dict | 
         out_rec["bc_supports"] = list(bp_rep.bc_supports or ())
         out_rec["smark_supports"] = list(bp_rep.smark_supports or ())
         out_rec["rd_supports"] = list(bp_rep.rd_supports or ())
+        if bp_rep.clear_skill_mode == "eviscerate" or bp_rep.eviscerate_supports:
+            out_rec["eviscerate_supports"] = list(bp_rep.eviscerate_supports or v4.DEFAULT_EVISCERATE_SUPPORTS)
+        if bp_rep.clear_skill_mode == "infernal_step" or bp_rep.infernal_step_supports:
+            out_rec["infernal_step_supports"] = list(bp_rep.infernal_step_supports or v4.DEFAULT_INFERNAL_STEP_SUPPORTS)
         svs = (payload.get("gear_spec") or {}).get("special_variants") or ()
         out_rec["special_variants_adopted"] = list(svs)
         # Verify Set I (WS1) travel-attribute feasibility alongside Set II so Pass 2 never selects a variant
@@ -13607,7 +13755,8 @@ def _worker_maa_fun_comfort_eval(args: tuple) -> tuple[int, dict | None, dict | 
             clv = 95 if tier == "late" else 98
             sbar = _B.stage_skill_bar(snum, out_rec)
             gs_req, gd_req, gi_req = _B.calc_global_support_reqs(sbar)
-            ps_req, pd_req, pi_req = _B.calc_per_skill_support_reqs(sbar, clv, snum)
+            _w_granted = _B._granted_no_res_skill_levels(items).keys()
+            ps_req, pd_req, pi_req = _B.calc_per_skill_support_reqs(sbar, clv, snum, item_granted_skills=_w_granted)
             asc_l = out_rec.get("asc_nodes") or ()
             _aid, _, _ = _B._resolve_duelist_asc_meta(asc_l, out_rec)
             w_red = 0.0 if _aid == "Duelist2" else (50.0 if ("1718" in asc_l) else 20.0)
@@ -14957,27 +15106,12 @@ def main() -> None:
         "mid", res_mid, tg, protected_shared=set(res_early["alloc_nodes"]), **_rec_kw
     )
 
-    def _passes_fc_floor(row_chk: dict) -> bool:
-        rm = (row_chk.get("search_evidence") or {}).get("damage_optimum_ref")
-        if not isinstance(rm, dict):
-            return True
-        thr = float(rm.get("threshold_frac", fc.MIN_DAMAGE_FLOOR_FRAC))
-        s_v = float(row_chk["offense"]["std"]["eff_dps_32m"])
-        e_v = float(row_chk["offense"]["exp"]["eff_dps_32m"])
-        c_v = float(row_chk["clearing"]["clear_dps"])
-        return (
-            s_v >= thr * float(rm["opt_boss_std"])
-            and e_v >= thr * float(rm["opt_boss_exp"])
-            and min(s_v, e_v) >= thr * float(rm["opt_boss_min"])
-            and c_v >= thr * float(rm["opt_clear"])
-        )
-
     _res_late_pre = res_late
     _res_late_new, _ = apply_recursive_passive_search("late", res_late, tg, **_rec_kw)
-    res_late = _res_late_new if _passes_fc_floor(_res_late_new) else _res_late_pre
+    res_late = _res_late_new if _passes_fc_polish_gate("late", _res_late_new) else _res_late_pre
     _res_chase_pre = res_chase
     _res_chase_new, _ = apply_recursive_passive_search("chase", res_chase, tg, **_rec_kw)
-    res_chase = _res_chase_new if _passes_fc_floor(_res_chase_new) else _res_chase_pre
+    res_chase = _res_chase_new if _passes_fc_polish_gate("chase", _res_chase_new) else _res_chase_pre
     print(f"  [TIMING] recursive passive search done at {time.time() - t0:.1f}s", flush=True)
 
     # 2. Individual Acts 1-6 Optimization (Reverse-traced Early->Act 6->Act 1 competing vs Forward & Prior!)
@@ -15420,75 +15554,9 @@ def main() -> None:
         winners = pool.map(_refresh_after_passive_search, passive_search.TIERS, finalists)
         refreshed = dict(zip(passive_search.TIERS, winners, strict=True))
 
-    # Re-verify Late/Chase final fun_comfort breakdown and separate >= 75% Std/Exp/Clear floors after passive search.
+    # Re-verify Late/Chase final fun_comfort breakdown, separate >= 75% Std/Exp/Clear floors, AND strict >= 5/7 fun gate!
     for _fc_t in ("late", "chase"):
-        _fc_row = refreshed[_fc_t]
-        _fc_se = _fc_row.setdefault("search_evidence", {})
-        _ref_m = _fc_se.get("damage_optimum_ref")
-        if isinstance(_ref_m, dict):
-            _fin_m = extract_maa_fun_comfort_metrics(_fc_row, _fc_t)
-            _fin_std = float(_fc_row["offense"]["std"]["eff_dps_32m"])
-            _fin_exp = float(_fc_row["offense"]["exp"]["eff_dps_32m"])
-            _fin_min = min(_fin_std, _fin_exp)
-            _fin_clr = float(_fc_row["clearing"]["clear_dps"])
-            _fin_lbl = f"final:{_fc_row.get('arch_id', '')}|sp={_fc_row.get('spirit_preset', '')}"
-            if _fin_std > float(_ref_m["opt_boss_std"]):
-                _ref_m["opt_boss_std"] = round(_fin_std, 1)
-                _ref_m["opt_boss_std_label"] = _fin_lbl
-            if _fin_exp > float(_ref_m["opt_boss_exp"]):
-                _ref_m["opt_boss_exp"] = round(_fin_exp, 1)
-                _ref_m["opt_boss_exp_label"] = _fin_lbl
-            if _fin_min > float(_ref_m["opt_boss_min"]):
-                _ref_m["opt_boss_min"] = round(_fin_min, 1)
-                _ref_m["opt_boss_min_label"] = _fin_lbl
-            if _fin_clr > float(_ref_m["opt_clear"]):
-                _ref_m["opt_clear"] = round(_fin_clr, 1)
-                _ref_m["opt_clear_label"] = _fin_lbl
-            # Also incorporate any legal, within-budget benchmark probes recorded during refresh_final_benchmarks.
-            for _bp_row in _fc_se.get("fun_comfort_benchmark_dps_probes") or ():
-                if not isinstance(_bp_row, dict):
-                    continue
-                _bp_lbl = str(_bp_row.get("label") or "bench:probe")
-                _bp_s = float(_bp_row.get("std_eff_dps_32m") or 0.0)
-                _bp_e = float(_bp_row.get("exp_eff_dps_32m") or 0.0)
-                _bp_m = min(_bp_s, _bp_e) if (_bp_s > 0.0 and _bp_e > 0.0) else 0.0
-                _bp_c = float(_bp_row.get("clear_dps") or 0.0)
-                if _bp_s > float(_ref_m["opt_boss_std"]):
-                    _ref_m["opt_boss_std"] = round(_bp_s, 1)
-                    _ref_m["opt_boss_std_label"] = _bp_lbl
-                if _bp_e > float(_ref_m["opt_boss_exp"]):
-                    _ref_m["opt_boss_exp"] = round(_bp_e, 1)
-                    _ref_m["opt_boss_exp_label"] = _bp_lbl
-                if _bp_m > float(_ref_m["opt_boss_min"]):
-                    _ref_m["opt_boss_min"] = round(_bp_m, 1)
-                    _ref_m["opt_boss_min_label"] = _bp_lbl
-                if _bp_c > float(_ref_m["opt_clear"]):
-                    _ref_m["opt_clear"] = round(_bp_c, 1)
-                    _ref_m["opt_clear_label"] = _bp_lbl
-            _thr = float(_ref_m.get("threshold_frac", fc.MIN_DAMAGE_FLOOR_FRAC))
-            _ref_obj = fc.DamageOptimumRef(
-                stage=_fc_t,
-                boss_dps=float(_ref_m["opt_boss_min"]),
-                clear_dps=float(_ref_m["opt_clear"]),
-                boss_metric=str(_ref_m.get("boss_metric", "min_std_exp_eff_dps_32m")),
-                clear_metric=str(_ref_m.get("clear_metric", "clear_dps")),
-                threshold_frac=_thr,
-            )
-            _fin_bd = fc.compute_fun_comfort_score(_fin_m, _ref_obj)
-            assert _fin_bd["passes_floor"] >= 0.5, f"Final {_fc_t} failed fun_comfort damage floor: {_fin_bd}"
-            assert _fin_std >= _thr * float(_ref_m["opt_boss_std"]), (
-                f"Final {_fc_t} std_eff_dps_32m {_fin_std} < {_thr} * {_ref_m['opt_boss_std']}"
-            )
-            assert _fin_exp >= _thr * float(_ref_m["opt_boss_exp"]), (
-                f"Final {_fc_t} exp_eff_dps_32m {_fin_exp} < {_thr} * {_ref_m['opt_boss_exp']}"
-            )
-            _fin_bd_out = {k: round(float(v), 4) for k, v in _fin_bd.items()}
-            _fin_bd_out["std_ratio"] = round(_fin_std / float(_ref_m["opt_boss_std"]), 4)
-            _fin_bd_out["exp_ratio"] = round(_fin_exp / float(_ref_m["opt_boss_exp"]), 4)
-            _fc_se["fun_comfort_breakdown"] = _fin_bd_out
-            _fm_d = dataclasses.asdict(_fin_m)
-            _fm_d["flashy_trigger_sources"] = list(_fin_m.flashy_trigger_sources)
-            _fc_se["fun_comfort_metrics"] = _fm_d
+        validate_final_fun_comfort_gate(_fc_t, refreshed[_fc_t])
 
     out = {
         **refreshed,
