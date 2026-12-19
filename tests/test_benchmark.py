@@ -22,10 +22,14 @@ def test_price_extra_cyclone_socket_before_promoting_mid_candidate():
     data = json.loads(paths.MAA_RESULTS_JSON.read_text())
     ev = data["mid"]["search_evidence"]
     wider = ev["cyclone_aoe_dps_frontier"]["widest_max_aoe_ruby_blasting"]
-    assert wider["simulation_passed"]
+    # The extra sockets are priced even when the probe also fails another gate (Set I Dash-only mapping can
+    # leave the wider kit a hair short on clear sustain), so it can never be promoted on DPS alone.
     assert wider["known_subtotal_div"] > wider["known_subtotal_cap_div"]
     assert not wider["legal"]
-    assert wider["rejected_reason"] == "known_subtotal_exceeds_reserved_budget"
+    if wider["simulation_passed"]:
+        assert wider["rejected_reason"] == "known_subtotal_exceeds_reserved_budget"
+    else:
+        assert wider["rejected_reason"].startswith("clear_sustain_fail")
 
 
 def test_release_spacing_excludes_initial_setup_and_skipped_cycles():

@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 頂配",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<rgb(255, 220, 110)>{精魂 160/162：}閃現＋鮮血之捷＋狂戰。\n<green>{清怪：}風切突刺（切套裝 I） → 按住旋風斬；有狂怒球按住浴血之刃觸發血波。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 滅世天切。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、旋風斬、浴血之刃、鮮血之捷、閃現、狂戰\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼、狙擊者印記、旋風斬、浴血之刃、鮮血之捷、閃現、狂戰",
+  "description": "<rgb(255, 220, 110)>{精魂 160/162：}閃現＋鮮血之捷＋狂戰。\n<green>{清怪：}風切突刺（切套裝 I） → 按住旋風斬；有狂怒球按住浴血之刃觸發血波。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 滅世天切；後續循環補浴血之刃。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、旋風斬、浴血之刃、鮮血之捷、閃現、先祖戰吼、狂戰\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼、狙擊者印記、旋風斬、浴血之刃、鮮血之捷、閃現、先祖戰吼、狂戰",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -1259,7 +1259,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{二昇選擇：}選擇「沙丘之沙」（重度暈眩觸發沙盤強化旋風斬）。"
+      "additional_text": "<green>{二昇選擇：}選擇「沙丘之沙」（重度暈眩敵人時觸發沙盤）。"
     },
     {
       "id": "AscendancyDuelist1Style1Choice2Small2",
@@ -1650,6 +1650,23 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemAncestralCry",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{100 榮耀戰吼：}賦能額外打擊目標並在移動時觸發火山震波。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
           "level_interval": [
             1,
             100

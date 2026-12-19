@@ -1678,8 +1678,8 @@ def stage_skill_bar(
         return [
             (
                 "Worldcutter",
-                ["Combo Finisher II", "Close Combat I", "Efficiency I"],
-                "<orange>{41 等起打王終結技：}王戰與旋風斬同鎖套裝 II 不切武，8 連擊吃滿連擊終結 II。",
+                ["Brutality II", "Close Combat I", "Efficiency I"],
+                "<orange>{41 等起打王終結技：}不串連擊終結 II，貼王直接蓄滿釋放，不用等連擊。",
             ),
             (
                 "Perforate",
@@ -1689,7 +1689,7 @@ def stage_skill_bar(
             (
                 "Cyclone",
                 ["Magnified Area II", "Efficiency I", "Momentum"],
-                "<green>{主要清怪與拔穿刺：}轉 1 秒疊滿 8 連擊並抽出滅世天切穿刺。",
+                "<green>{主要清怪與拔穿刺：}按住旋轉清怪，王戰輕轉抽出滅世天切穿刺。",
             ),
             (
                 "Bloodied Blade",
@@ -1722,13 +1722,13 @@ def stage_skill_bar(
         return [
             (
                 "Worldcutter",
-                ["Burgeon II", "Combo Finisher II", "Heavy Swing", "Efficiency II"],
-                "<orange>{打王終結技（4 輔助）：}狙擊者印記 → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 滅世天切。",
+                ["Burgeon II", "Brutality II", "Heavy Swing", "Efficiency II"],
+                "<orange>{打王終結技（4 輔助）：}狙擊者印記 → 沙塵斬 → 煉獄戰吼 → 滅世天切（無連擊等待）。",
             ),
             (
                 "Cyclone",
                 ["Magnified Area II", "Efficiency II", "Momentum"],
-                "<green>{清怪與拔穿刺（兩套皆開）：}刷圖套裝 I 清怪；王戰套裝 II 不切武器疊連擊與拔穿刺。",
+                "<green>{清怪與拔穿刺（兩套皆開）：}刷圖套裝 I 清怪；王戰輕轉抽出穿刺。",
             ),
             (
                 "Bloodied Blade",
@@ -1764,8 +1764,8 @@ def stage_skill_bar(
         return [
             (
                 "Worldcutter",
-                ["Burgeon II", "Combo Finisher II", "Close Combat II", "Efficiency II"],
-                "<orange>{打王終結技（4 輔助）：}貼王施放吃滿近身戰 II。",
+                ["Burgeon II", "Brutality II", "Close Combat II", "Efficiency II"],
+                "<orange>{打王終結技（4 輔助）：}不串連擊終結 II，貼王施放吃滿近身戰 II。",
             ),
             (
                 "Cyclone",
@@ -4055,7 +4055,7 @@ _MAA_DEFENSIVE_STYLE_NOTES_ZH = {
     "restraint": "<green>{三昇選擇：}選擇「防禦架勢：克制」（每層盛怒將 0.5% 擊中生命損失延緩 4 秒承受，上限 50%，盛怒效果減少 30%）。",
 }
 _MAA_FORMATIVE_YEARS_NOTES_ZH = {
-    "slumborn": "<green>{二昇選擇：}選擇「沙丘之沙」（重度暈眩觸發沙盤強化旋風斬）。",
+    "slumborn": "<green>{二昇選擇：}選擇「沙丘之沙」（重度暈眩敵人時觸發沙盤）。",
     "blackguard": "<green>{二昇選擇：}選擇「黑衛之刃」。",
     "pit_fighter": "<green>{二昇選擇：}選擇「競技場之血」。",
 }
@@ -4730,7 +4730,12 @@ def _build_stage_guide_zh(
         elif "Charged Slash" in exported:
             clr_steps.append("充能斬")
         clr_txt = " → ".join(clr_steps)
-        if "Cyclone" in exported and {"Bloodied Blade", "Sand Scour"} & exported:
+        # Endgame only tells the player to enter stance while mapping when the clear sim actually does.
+        map_sc = (((end_r or {}).get("clearing") or {}).get("map_scenarios") or {}) if snum >= 7 else {}
+        map_stance_used = snum <= 6 or any(
+            isinstance(sc, dict) and int(sc.get("stance_entries") or 0) > 0 for sc in map_sc.values()
+        )
+        if "Cyclone" in exported and {"Bloodied Blade", "Sand Scour"} & exported and map_stance_used:
             stance = "浴血之刃觸發血波" if "Bloodied Blade" in exported else "沙塵斬召喚沙盤"
             # Campaign Mark is bound to BOTH sets for clearing; endgame Mark is the Set II boss opener.
             mark_txt = "沒球對耐打怪放狙擊者印記，" if (snum <= 6 and "Sniper's Mark" in exported) else ""
@@ -4785,8 +4790,15 @@ def _build_stage_guide_zh(
         if en in exported
     ]
     glory_txt = f"；滿榮耀放{'／'.join(glory)}" if glory else ""
+    # Endgame boss loops recast Bloodied Blade on later cycles (`manual_actions.bossing.setup_actions`).
+    bb_casts = sum(
+        int(a.get("casts_48cyc") or 0)
+        for a in (((end_r or {}).get("manual_actions") or {}).get("bossing") or {}).get("setup_actions") or ()
+        if a.get("skill") == "Bloodied Blade"
+    )
+    bb_txt = "；後續循環補浴血之刃" if (snum >= 7 and "Bloodied Blade" in exported and bb_casts > 0) else ""
     if boss_steps:
-        lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}{glory_txt}。")
+        lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}{bb_txt}{glory_txt}。")
     return "\n".join(lines)
 
 
@@ -6552,8 +6564,23 @@ def main() -> None:
             for act, nodes in camp_trees.items():
                 campaign["acts"][f"act_{act}"]["outside_early_count"] = len(set(nodes) - early_full)
             campaign["act6_to_early_node_removals"] = campaign["acts"]["act_6"]["outside_early_count"]
+            from sebbuild_poe2.maa_sword import campaign_opt as _CO_pc
+
             for path in campaign.get("path_comparison", ()):
                 if not path.get("selected"):
+                    # Unselected paths keep their search rows only while those links are still exportable.
+                    # Their trees are not saved, so rows searched with a now-banned link cannot be re-simulated.
+                    stale = any(
+                        "Combo Finisher II" in str(row.get("main_boss", ""))
+                        and _CO_pc._campaign_bans_combo_finisher(int(key.split("_")[1]), "Worldcutter")
+                        for key, row in (path.get("per_act") or {}).items()
+                    )
+                    if stale:
+                        path.update(
+                            per_act=None,
+                            mean_objective=None,
+                            superseded_reason="acts_3_6_links_searched_with_combo_finisher_ii_before_zero_wait_ban",
+                        )
                     continue
                 for key, row in path["per_act"].items():
                     act = int(key.split("_")[1])
@@ -6563,8 +6590,15 @@ def main() -> None:
                         for n in sorted(gained, key=int)
                         if synced["tg"].eff_nodes[n].get("isNotable")
                     ]
-                    metrics = campaign["acts"][key]["metrics"]
+                    act_row = campaign["acts"][key]
+                    metrics = act_row["metrics"]
                     row["skill_id"] = metrics["skill_id"]
+                    # Links and loadout can be retuned after the path search; show the settled ones.
+                    row["weapon"] = act_row.get("weapon_base", row.get("weapon"))
+                    row["profile"] = act_row.get("gear_profile", row.get("profile"))
+                    for slot in ("main_boss", "main_clear"):
+                        sk_nm, sups = act_row["skill_setup"][slot]
+                        row[slot] = f"{sk_nm} ({', '.join(sups)})"
                     for field in ("boss_dps", "clear_dps", "life", "eff_ms_pct", "objective"):
                         row[field] = metrics[field]
                 path["mean_objective"] = round(sum(r["objective"] for r in path["per_act"].values()) / 6, 5)

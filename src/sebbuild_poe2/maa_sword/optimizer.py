@@ -9971,6 +9971,95 @@ def _worker_maa_eval_diag(task: tuple) -> dict:
         return {"id": lbl, "legal": False, "rejected_reason": str(exc)}
 
 
+def _cyclone_mobility_slot_swaps(links: Sequence[str]) -> list[tuple[str, tuple[str, ...]]]:
+    """Single-slot Cyclone swaps around Mobility, shared by the final benchmark and its refinement."""
+    links = tuple(links)
+    if "Mobility" not in links:
+        return [
+            (f"mobility_instead_of_{old}", (*links[:i], "Mobility", *links[i + 1 :]))
+            for i, old in enumerate(links)
+            if old != "Magnified Area II"
+        ]
+    idx_m = links.index("Mobility")
+    return [
+        (f"{rep.lower().replace(' ', '_')}_instead_of_mobility", (*links[:idx_m], rep, *links[idx_m + 1 :]))
+        for rep in (
+            "Close Combat II",
+            "Heft",
+            "Elemental Armament II",
+            "Pure Brutality",
+            "Brutality II",
+            "Rapid Attacks II",
+            "Lightning Attunement",
+            "Rageforged II",
+            "Ancestral Call II",
+        )
+        if rep not in links
+    ]
+
+
+def refine_cyclone_mobility_slot(tier: str, winner: dict, *, max_rounds: int = 3) -> dict:
+    """Adopt a legal single-slot Cyclone swap that beats the winner before the final benchmark runs.
+
+    A preserved incumbent was linked under an older mapping model. Changing the mapping route (for example
+    endgame Set I clearing without Sniper's Mark) can leave it dominated by the same swaps the final benchmark
+    probes, so retune that slot here instead of shipping a dominated winner.
+    """
+    from sebbuild_poe2.maa_sword import builder as B
+
+    stage = {"early": 7, "mid": 8, "late": 9, "chase": 10}[tier]
+    current, _bp, items, *_ = _replay_tier(tier, winner)
+    best_obj = _compact_eval_summary(current, tier, label=tier)["obj"]
+    trials: list[dict] = []
+    for _round in range(max_rounds):
+        links = list((winner.get("searched_supports") or {}).get("Cyclone") or winner.get("cyc_supports") or ())
+        best: tuple[dict, dict] | None = None
+        for label, cand in _cyclone_mobility_slot_swaps(links):
+            rec = dict(
+                winner,
+                searched_supports={**(winner.get("searched_supports") or {}), "Cyclone": list(cand)},
+                cyc_supports=list(cand),
+            )
+            row = {"id": label, "links": list(cand), "accepted": False}
+            trials.append(row)
+            try:
+                result, trial_bp, *_ = _replay_tier(tier, rec)
+                summary = _compact_eval_summary(result, tier, label=label)
+                _price_probe(summary, result, trial_bp, tier, items, winner)
+                attrs = result["attributes"]
+                B.assert_stage_legal(
+                    stage,
+                    B.stage_skill_bar(stage, result),
+                    result["char_lv"],
+                    attrs["str"],
+                    attrs["dex"],
+                    attrs["int"],
+                    5,
+                    result["spirit"]["total"],
+                )
+                assert_survivability_floors_met(result, tier)
+            except (ValueError, AssertionError) as exc:
+                row["reason"] = str(exc)
+                continue
+            row["obj"] = summary["obj"]
+            if not (summary["legal"] and summary.get("within_known_budget_gate", True)):
+                row["reason"] = summary.get("rejected_reason") or "over_budget"
+            elif not (result["clearing"]["clear_sustain_ok"] and result["offense"]["sustain_detail"].get("sustain_ok")):
+                row["reason"] = "sustain"
+            elif summary["obj"] > best_obj + 1e-5:
+                best_obj = summary["obj"]
+                best = (rec, result)
+                row["accepted"] = True
+        if best is None:
+            break
+        rec, result = best
+        winner = dict(rec)
+        winner.update(result)
+    evidence = winner.setdefault("search_evidence", {})
+    evidence["cyclone_mobility_slot_refinement"] = trials
+    return winner
+
+
 def refresh_final_benchmarks(
     t: str, winner: dict, *, pool: concurrent.futures.ProcessPoolExecutor | None = None
 ) -> None:
@@ -10177,32 +10266,8 @@ def refresh_final_benchmarks(
         ),
     }
 
-    links = win_bp.cyc_supports or ()
-    if "Mobility" not in links:
-        for i, old in enumerate(links):
-            if old == "Magnified Area II":
-                continue
-            candidate = (*links[:i], "Mobility", *links[i + 1 :])
-            label = f"mobility_instead_of_{old}"
-            cyc_frontier[label] = _eval_diag(dataclasses.replace(win_bp, cyc_supports=candidate), label)
-    else:
-        idx_m = links.index("Mobility")
-        for rep in (
-            "Close Combat II",
-            "Heft",
-            "Elemental Armament II",
-            "Pure Brutality",
-            "Brutality II",
-            "Rapid Attacks II",
-            "Lightning Attunement",
-            "Rageforged II",
-            "Ancestral Call II",
-        ):
-            if rep in links:
-                continue
-            candidate = (*links[:idx_m], rep, *links[idx_m + 1 :])
-            label = f"{rep.lower().replace(' ', '_')}_instead_of_mobility"
-            cyc_frontier[label] = _eval_diag(dataclasses.replace(win_bp, cyc_supports=candidate), label)
+    for label, candidate in _cyclone_mobility_slot_swaps(win_bp.cyc_supports or ()):
+        cyc_frontier[label] = _eval_diag(dataclasses.replace(win_bp, cyc_supports=candidate), label)
     if t in ("late", "chase"):
         for _pc_lbl, _pc_sups in (
             (
@@ -15829,6 +15894,9 @@ def main() -> None:
                         )
         except (ValueError, RuntimeError, AssertionError, KeyError) as _exc_inc:
             print(f"  [PROG] Incumbent Acts 1-6 / Early / Mid preservation skipped: {_exc_inc}", flush=True)
+    for tier, key in (("early", "E"), ("mid", "M")):
+        synced[key] = refine_cyclone_mobility_slot(tier, synced[key])
+        pack[tier] = synced[key]
     res_early, res_mid, res_late, res_chase = synced["E"], synced["M"], synced["L"], synced["C"]
 
     # 4. Hard final acceptance gates across ALL 4 endgame tiers (floors, sustain, Spirit, Attribute hygiene!)
@@ -15994,6 +16062,9 @@ def main() -> None:
     # Re-verify Late/Chase final fun_comfort breakdown, separate >= 75% Std/Exp/Clear floors, AND strict >= 5/7 fun gate!
     for _fc_t in ("late", "chase"):
         validate_final_fun_comfort_gate(_fc_t, refreshed[_fc_t])
+    # Persist the route the simulator actually ran (endgame Set I clearing drops Set II-only Sniper's Mark).
+    for _row in refreshed.values():
+        _row["map_charge_route"] = str(_row["clearing"].get("map_charge_route") or _row.get("map_charge_route"))
 
     out = {
         **refreshed,

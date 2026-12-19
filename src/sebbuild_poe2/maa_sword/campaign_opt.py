@@ -1046,16 +1046,28 @@ def _campaign_bans_combo_finisher(act_num: int, skill_name: str) -> bool:
 
 
 def _strip_campaign_combo_finisher(act_num: int, cand: dict, max_tier: int) -> dict:
-    """Swap `Combo Finisher II` on campaign Worldcutter for the first legal zero-wait support."""
+    """Swap `Combo Finisher II` on campaign Worldcutter for the first legal zero-wait support.
+
+    If every zero-wait support is already linked or out of the Act's tier, the slot is dropped instead, so a
+    banned Act never keeps `Combo Finisher II`.
+    """
     sk, sups = cand["main_boss"]
     if not _campaign_bans_combo_finisher(act_num, sk) or "Combo Finisher II" not in sups:
         return cand
     rep = next(
-        s
-        for s in CAMPAIGN_WC_ZERO_WAIT_SUPPORTS
-        if s not in sups and (not GM.get_gem_meta(s).is_lineage) and GM.get_gem_meta(s).tier <= max_tier
+        (
+            s
+            for s in CAMPAIGN_WC_ZERO_WAIT_SUPPORTS
+            if s not in sups and (not GM.get_gem_meta(s).is_lineage) and GM.get_gem_meta(s).tier <= max_tier
+        ),
+        None,
     )
-    return dict(cand, main_boss=(sk, tuple(rep if s == "Combo Finisher II" else s for s in sups)))
+    new_sups = (
+        tuple(s for s in sups if s != "Combo Finisher II")
+        if rep is None
+        else tuple(rep if s == "Combo Finisher II" else s for s in sups)
+    )
+    return dict(cand, main_boss=(sk, new_sups))
 
 
 def _campaign_skill_candidates(act_num: int) -> list[dict]:
@@ -3975,6 +3987,8 @@ def _optimize_act_skill_links(
     spec = CAMPAIGN_STAGE_SPECS[act_num]
     char_lv = int(spec["char_lv"])
     max_tier = int(spec["max_support_tier"])
+    # Seeds can come from saved packs or older searches; never let them carry a banned Combo Finisher II.
+    base_cand = _strip_campaign_combo_finisher(act_num, base_cand, max_tier)
 
     def _is_legal_cand(cand: dict) -> bool:
         bar = _skill_cand_to_bar(cand)

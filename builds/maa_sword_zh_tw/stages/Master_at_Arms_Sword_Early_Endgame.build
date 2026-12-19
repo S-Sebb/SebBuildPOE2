@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 終局前期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<rgb(255, 220, 110)>{精魂 70/100：}鮮血之捷。\n<green>{清怪：}風切突刺（切套裝 I） → 按住旋風斬；有狂怒球按住浴血之刃觸發血波。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 滅世天切。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、旋風斬、浴血之刃、鮮血之捷\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼、狙擊者印記、旋風斬、浴血之刃、鮮血之捷",
+  "description": "<rgb(255, 220, 110)>{精魂 70/100：}鮮血之捷。\n<green>{清怪：}風切突刺（切套裝 I） → 按住旋風斬。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 滅世天切；後續循環補浴血之刃。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、旋風斬、浴血之刃、鮮血之捷\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼、狙擊者印記、旋風斬、浴血之刃、鮮血之捷",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -997,14 +997,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMomentum",
+          "id": "Metadata/Items/Gems/SupportGemMobility",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMobility",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100

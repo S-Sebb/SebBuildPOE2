@@ -2004,3 +2004,63 @@ def test_physical_sword_search_keeps_distinct_suffixes_and_legal_tier_allocation
             promoted.update(mod.mod_name for mod in high)
         expected = {"of Battle", "of Infamy", "of Ruin"} if tier == "early" else {"of War", "Flaring"}
         assert expected <= promoted
+
+
+def test_campaign_strip_combo_finisher_has_safe_default():
+    """Acts 3-6 never keep Combo Finisher II, even when every zero-wait swap is already linked."""
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+
+    full = ("Combo Finisher II", *CO.CAMPAIGN_WC_ZERO_WAIT_SUPPORTS)
+    for act in sorted(CO.CAMPAIGN_NO_COMBO_FINISHER_ACTS):
+        max_tier = int(CO.CAMPAIGN_STAGE_SPECS[act]["max_support_tier"])
+        swapped = CO._strip_campaign_combo_finisher(
+            act, {"main_boss": ("Worldcutter", ("Combo Finisher II", "Burgeon I"))}, max_tier
+        )
+        assert "Combo Finisher II" not in swapped["main_boss"][1] and len(swapped["main_boss"][1]) == 2
+        dropped = CO._strip_campaign_combo_finisher(act, {"main_boss": ("Worldcutter", full)}, max_tier)
+        assert dropped["main_boss"][1] == CO.CAMPAIGN_WC_ZERO_WAIT_SUPPORTS
+    # Endgame-style seeds outside the banned Acts are left alone.
+    keep = {"main_boss": ("Worldcutter", ("Combo Finisher II", "Burgeon I"))}
+    assert CO._strip_campaign_combo_finisher(2, keep, 2) is keep
+
+
+@pytest.mark.parametrize("act", [3, 4, 5, 6])
+def test_campaign_link_search_sanitizes_combo_finisher_seed(maa_saved, act):
+    """A Combo Finisher II seed fed into the Act 3-6 link search comes back zero-wait (no Combo build time)."""
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+    from sebbuild_poe2.maa_sword import passive_search as PS
+
+    row = maa_saved["campaign_stages"]["acts"][f"act_{act}"]
+    sk, sups = row["skill_setup"]["main_boss"]
+    assert sk == "Worldcutter"
+    seeded = dict(row["skill_setup"], main_boss=(sk, ["Combo Finisher II", *sups[1:]]))
+    lesson = str(maa_saved["early"].get("karui_lesson", "kaom"))
+    if act == 3:
+        out = PS._campaign_loadout_job(
+            (act, dict(row, skill_setup=seeded), row["weapon_base"], row["gear_profile"], lesson)
+        )
+        assert out is not None
+        _w, _p, skill, ev, _links = out
+    else:
+        skill, ev, _links = CO._optimize_act_skill_links(
+            act,
+            seeded,
+            row["alloc_nodes"],
+            row["weapon_base"],
+            row["gear_profile"],
+            row["asc_nodes"],
+            travel_map_override=row["travel_allocs"],
+            jewel_loadout=B.build_campaign_jewels(act, row["alloc_nodes"]),
+            karui_lesson=lesson,
+        )
+    assert ev["legal"] is True
+    assert "Combo Finisher II" not in skill["main_boss"][1]
+    assert ev["cyc_combo_build_time_s"] == 0.0
+
+
+def test_campaign_fallback_bars_have_no_combo_finisher():
+    """Fallback Acts 3-6 skill bars (no saved campaign row) also keep Worldcutter zero-wait."""
+    for act in range(3, 7):
+        bar = {sk: sups for sk, sups, _note in B.stage_skill_bar(act)}
+        assert "Worldcutter" in bar and "Combo Finisher II" not in bar["Worldcutter"]
+        assert all("8 連擊" not in note for _sk, _sups, note in B.stage_skill_bar(act))

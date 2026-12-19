@@ -370,6 +370,27 @@ def test_causal_map_stance_blood_and_sand_earned_charges_zero_free_and_4_scenari
 
     # 3. Sniper's Mark + Rending Dash (`smark_rd`): enhances ALL 4 scenarios including lone tough rare!
     #    Also verify real MS slowdown (net_combat_mps <= pure_spin_mps) and Blood > 1btn, Sand > 1btn!
+    #    Endgame Mark is Set II only, so the Mark route needs Set II clearing. On Set I clearing the same
+    #    blueprint runs the swap-free Rending Dash route instead (zero Mark casts, no lone-rare uptime).
+    bp_set1_mark = dataclasses.replace(
+        bp_base,
+        use_bloodied_blade=True,
+        use_smark=True,
+        smark_supports=("Cooldown Recovery II",),
+        bb_supports=("Rapid Attacks II", "Open Wound", "Heft"),
+        map_stance_mode="blood",
+        map_charge_route="smark_rd",
+    )
+    r_set1_mark = _sim(bp_set1_mark, rare_items)
+    assert r_set1_mark["clearing"]["map_charge_route"] == "rd_kill"
+    assert all(
+        sc["smark_casts"] == 0
+        for sc in r_set1_mark["clearing"]["map_scenarios"].values()
+        if isinstance(sc, dict) and "smark_casts" in sc
+    )
+    assert r_set1_mark["clearing"]["map_scenarios"]["tough_rare"]["enhanced_spin_uptime_frac"] == 0.0
+    bp_base = dataclasses.replace(bp_base, clear_cyclone_ws1=False, boss_all_ws2=True)
+    r_1btn = _sim(bp_base, rare_items)
     bp_bb_sm_rd = dataclasses.replace(
         bp_base,
         use_bloodied_blade=True,
@@ -922,13 +943,50 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
         assert m["boss_timeline_60s_stress"]["mana_ok"] is True and m["boss_timeline_60s_stress"]["life_ok"] is True
         assert m["boss_timeline_120s_stress"]["mana_ok"] is True and m["boss_timeline_120s_stress"]["life_ok"] is True
 
-    # 7. Endgame R1: Early cold-start fresh pack (0 Rage, 100% HP mob > un-raged Dash hit) MUST open with Sniper's Mark
-    #    (zero free Dash kills on cold fresh pack!), Late frontier evidence matches saved Late life (3134),
-    #    and persisted PoB2 EHP gates BOTH WS2 Worldcutter AND WS1 Cyclone bound to the exact same XML hash!
+    # 7. Endgame Sniper's Mark is Set II only (the boss opener swaps to Set II before Cyclone builds Combo for
+    #    Combo Finisher II). Set I mapping therefore earns charges from Rending Dash kills only: zero Mark casts
+    #    in every scenario, so clearing never swaps sets. Campaign Acts 2-6 keep Mark on BOTH sets (section 4).
+    #    Late frontier evidence matches saved Late life, and persisted PoB2 EHP gates BOTH WS2 Worldcutter AND
+    #    WS1 Cyclone bound to the exact same XML hash!
+    for tier, skills in zip(("early", "mid", "late", "chase"), skill_sets[6:], strict=True):
+        row = saved[tier]
+        assert row["clear_cyclone_ws1"] is True
+        assert "Combo Finisher II" in row["searched_supports"]["Worldcutter"]
+        assert row["clearing"]["map_charge_route"] == "rd_kill"
+        assert row["manual_actions"]["rotation_flags"]["map_charge_route"] == "rd_kill"
+        scenarios = row["clearing"]["map_scenarios"]
+        assert scenarios["map_charge_route"] == "rd_kill" and scenarios["eternal_mark_active"] is False
+        for name, sc in scenarios.items():
+            if isinstance(sc, dict) and "smark_casts" in sc:
+                assert sc["smark_casts"] == 0, f"{tier} {name} casts Sniper's Mark on Set I: {sc}"
+        mapping_txt = " ".join(row["manual_actions"]["mapping"].get("recurring_setup_inputs") or ())
+        mapping_txt += " ".join(row["manual_actions"]["mapping"].get("optional_setup_inputs") or ())
+        assert "Sniper's Mark" not in mapping_txt
+        # Guide parity: the clear line asks for stance only when the clear sim enters it, and the boss line
+        # recasts Bloodied Blade on later cycles exactly when the boss loop does.
+        stage_fn = {"early": "Early_Endgame", "mid": "Mid_Endgame", "late": "Late_Endgame", "chase": "Chase"}[tier]
+        desc = json.loads((_P.MAA_STAGES_DIR / f"Master_at_Arms_Sword_{stage_fn}.build").read_text(encoding="utf-8"))[
+            "description"
+        ]
+        clear_line = next(ln for ln in desc.splitlines() if "{清怪：}" in ln)
+        boss_line = next(ln for ln in desc.splitlines() if "{打王：}" in ln)
+        stance_used = any(isinstance(sc, dict) and sc.get("stance_entries", 0) > 0 for sc in scenarios.values())
+        assert ("按住浴血之刃" in clear_line) == stance_used, f"{tier} clear line/sim stance mismatch: {clear_line}"
+        assert "狙擊者印記" not in clear_line
+        bb_casts = sum(
+            a["casts_48cyc"]
+            for a in row["manual_actions"]["bossing"]["setup_actions"]
+            if a["skill"] == "Bloodied Blade"
+        )
+        assert ("後續循環補浴血之刃" in boss_line) == (bb_casts > 0), f"{tier} boss line/sim mismatch: {boss_line}"
+        mark_xml = [sk for sk in skills if sk[0].get("nameSpec") == "Sniper's Mark"]
+        assert mark_xml and all(
+            sk.attrib.get("set1") == "false" and sk.attrib.get("set2") == "true" for sk in mark_xml
+        ), f"{tier} Sniper's Mark must be Set II only"
     e_rep, _e_bp, _e_its, _e_jwls, _e_disc = O._replay_tier("early", saved["early"])
     e_cold = e_rep["clearing"]["map_scenarios"]["cold_start_pack1"]
-    assert e_cold["smark_casts"] >= 1, f"Early cold_start_pack1 skipped Sniper's Mark opener: {e_cold}"
-    assert e_cold["stance_entries"] >= 1, f"Early cold_start_pack1 failed to enter stance: {e_cold}"
+    assert e_rep["clearing"]["map_charge_route"] == "rd_kill"
+    assert e_cold["smark_casts"] == 0, f"Early cold_start_pack1 cast Set II Sniper's Mark while clearing: {e_cold}"
     l_se = saved["late"]["search_evidence"]
     assert l_se["low_button_playstyle_comparison"]["chosen_summary"]["life"] == saved["late"]["defenses"]["life"]
     assert l_se["cyclone_aoe_dps_frontier"]["chosen_widest_high_dmg"]["life"] == saved["late"]["defenses"]["life"]
@@ -1048,20 +1106,16 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
     )
     assert e_no_em["offense"]["std"]["eff_dps_32m"] > e_with_em["offense"]["std"]["eff_dps_32m"]
 
-    # Isolate the guaranteed crit on the Mark-only route. Early still needs
-    # a Mark after a partial Dash charge. Mid and Chase earn a full charge.
-    routes = saved["mid"]["search_evidence"]["enhancement_route_comparison"]
-    mark = routes["chosen_mark_only_sensitivity"]["map_scenarios"]["cold_start_pack1"]
-    assert mark["smark_casts"] == 1 and mark["rd_casts"] == 0 and mark["charges_earned"] >= 1.0
-    m_cold = saved["mid"]["clearing"]["map_scenarios"]["cold_start_pack1"]
-    e_cold = saved["early"]["clearing"]["map_scenarios"]["cold_start_pack1"]
-    assert e_cold["smark_casts"] == 1 and e_cold["rd_casts"] == 1
-    assert 1.0 < e_cold["charges_earned"] < 2.0 and e_cold["stance_entries"] == 1
-    assert m_cold["smark_casts"] == 0 and m_cold["rd_casts"] == 1
-    assert m_cold["charges_earned"] >= 1.0 and m_cold["stance_entries"] == 1
-    chase_cold = saved["chase"]["clearing"]["map_scenarios"]["cold_start_pack1"]
-    assert chase_cold["smark_casts"] == 0 and chase_cold["rd_casts"] == 1
-    assert chase_cold["charges_earned"] >= 1.0 and chase_cold["stance_entries"] == 1
+    # Endgame Set I clearing never casts the Set II-only Sniper's Mark: cold packs earn charges from Rending
+    # Dash kills alone. Mid/Late/Chase Dash kills a fresh pack and enters stance; Early's un-raged Dash cannot,
+    # and there is no Set I Mark fallback, so Early's cold pack stays plain Cyclone.
+    for t_nm in ("early", "mid", "late", "chase"):
+        cold = saved[t_nm]["clearing"]["map_scenarios"]["cold_start_pack1"]
+        assert cold["smark_casts"] == 0, f"{t_nm} cold pack cast Sniper's Mark on Set I: {cold}"
+        if t_nm == "early":
+            assert cold["stance_entries"] == 0 and cold["charges_earned"] == 0.0
+        else:
+            assert cold["rd_casts"] == 1 and cold["charges_earned"] >= 1.0 and cold["stance_entries"] == 1
     m_multi = saved["mid"]["clearing"]["map_scenarios"]["multi_pack_chain"]
     expected_p10 = round(
         (m_multi["stance_entries"] + m_multi["smark_casts"] + m_multi["bc_casts"] + m_multi["rd_casts"])
@@ -1079,25 +1133,15 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
     a2_gear = {it.slot: it for it in CO.build_campaign_gear_set(2, act2["weapon_base"], act2["gear_profile"])}
     assert any("Physical Attack Damage as Mana" in m for m in a2_gear["Ring2"].all_explicit_lines())
 
-    # 7. Isolate Mark consumption from Dash kills. A successful Dash can skip
-    #    the Mark cast entirely, masking the second-crit requirement.
+    # 7. Mark-route probes on the final kit run on Set I clearing, so they honestly fall back to the Dash-only
+    #    route (zero Mark casts) instead of crediting a Set II Mark cast that would swap weapon sets mid-clear.
     for t_nm in ("early", "mid", "late", "chase"):
-        stage = saved[t_nm]
-        routes = stage["search_evidence"]["enhancement_route_comparison"]
-        linked = "Eternal Mark" in stage["searched_supports"]["Sniper's Mark"]
-        selected = routes["chosen_with_eternal_mark" if linked else "chosen_without_eternal_mark"]
-        assert selected["mark_only_pack"] == routes["chosen_mark_only_sensitivity"]["map_scenarios"]["multi_pack_chain"]
-        assert selected["mark_only_pack"]["rd_casts"] == 0
-        assert selected["enhancement_eligible"]
-    c_erc = saved["chase"]["search_evidence"]["enhancement_route_comparison"]
-    plain = c_erc["chosen_without_eternal_mark"]["mark_only_pack"]
-    eternal = c_erc["chosen_with_eternal_mark"]["mark_only_pack"]
-    assert plain == c_erc["chosen_mark_only_sensitivity"]["map_scenarios"]["multi_pack_chain"]
-    assert plain["rd_casts"] == eternal["rd_casts"] == 0
-    assert plain["smark_casts"] > 0 and eternal["smark_casts"] > 0
-    assert plain["enhanced_spin_uptime_frac"] > eternal["enhanced_spin_uptime_frac"]
-    assert plain["effective_dps"] > eternal["effective_dps"]
-    assert not c_erc["chosen_with_eternal_mark"]["enhancement_eligible"]
+        routes = saved[t_nm]["search_evidence"]["enhancement_route_comparison"]
+        for key in ("chosen_mark_only_sensitivity", "chosen_without_eternal_mark", "chosen_with_eternal_mark"):
+            assert routes[key]["map_charge_route"] == "rd_kill", f"{t_nm} {key}: {routes[key]['map_charge_route']}"
+            assert "mark_only_pack" not in routes[key]
+        multi = routes["chosen_mark_only_sensitivity"]["map_scenarios"]["multi_pack_chain"]
+        assert multi["smark_casts"] == 0
     chase_build = (_P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Chase.build").read_text(encoding="utf-8")
     chase_desc = json.loads(chase_build)["description"]
     assert "風切突刺（切套裝 I）" in chase_desc and "按住旋風斬" in chase_desc and "按住浴血之刃" in chase_desc

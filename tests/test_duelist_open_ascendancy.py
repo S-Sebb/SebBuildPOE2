@@ -606,8 +606,11 @@ def test_cyclone_dw_mitigates_hands_independently_and_ezomyte_curse_and_cold_lee
     ]
     mh_plain = next(it for it in its_1h_plain if it.slot == "Weapon2")
     oh_plain = dataclasses.replace(mh_plain, slot="Offhand2", name="Plain OH")
+    # Empty WS1 means Set II clearing, where the Set II-only Sniper's Mark route is legal. Pin it so this check
+    # does not depend on the saved Late route (Late clears on Set I with Dash kills only).
+    bp_dw = dataclasses.replace(bp_base, giants_blood=True, use_smark=True, map_charge_route="smark_rd")
     r_c1 = eng.simulate_v3_build_tier(
-        dataclasses.replace(bp_base, giants_blood=True, weapon_mode="crit_2h"),
+        dataclasses.replace(bp_dw, weapon_mode="crit_2h"),
         "late",
         fixed_alloc_nodes=gb_alloc,
         ws2_nodes_override=[],
@@ -621,7 +624,7 @@ def test_cyclone_dw_mitigates_hands_independently_and_ezomyte_curse_and_cold_lee
         travel_allocs_override=None,
     )
     r_c2 = eng.simulate_v3_build_tier(
-        dataclasses.replace(bp_base, giants_blood=True, weapon_mode="crit_dw_2h"),
+        dataclasses.replace(bp_dw, weapon_mode="crit_dw_2h"),
         "late",
         fixed_alloc_nodes=gb_alloc,
         ws2_nodes_override=[],
@@ -635,6 +638,7 @@ def test_cyclone_dw_mitigates_hands_independently_and_ezomyte_curse_and_cold_lee
         travel_allocs_override=None,
     )
     # 0.65x AS * 2 separate hits = 1.30x (would exceed 1.30x if hands were summed before armour mitigation!)
+    assert r_c1["clearing"]["map_charge_route"] == r_c2["clearing"]["map_charge_route"] == "smark_rd"
     assert r_c2["offense"]["clear_dps"] <= r_c1["offense"]["clear_dps"] * 1.32
 
 
