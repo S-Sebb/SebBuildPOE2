@@ -3913,3 +3913,23 @@ def test_campaign_ascendancies_are_rechecked_on_exported_links():
     for stage in range(2, 7):
         prior = pack["campaign_stage_meta"][str(stage - 1)]["asc_nodes"]
         assert set(prior) <= set(pack["campaign_stage_meta"][str(stage)]["asc_nodes"])
+
+
+def test_retiming_campaign_keeps_the_evaluated_travel_assignments():
+    """Reordering Acts 3–4 can move Dexterity to different nodes and invalidate the apparent gain."""
+    import copy
+
+    from sebbuild_poe2.invoker import passive_search
+
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    before = copy.deepcopy(pack["campaign_nodes"])
+    maps = inv_b.plan_10stage_travel_maps_for_results(pack)
+    history = passive_search.retime_campaign(pack, workers=1)
+    if history[-1].get("rejected"):
+        assert pack["campaign_nodes"] == before
+    assert inv_b.plan_10stage_travel_maps_for_results(pack) == maps
+    for stage in range(1, 7):
+        row = pack["campaign_stage_meta"][str(stage)]
+        nodes = pack["campaign_nodes"][str(stage)]
+        replay = opt.replay_campaign_clear(stage, row, nodes, maps[stage], pack["early"]["karui_lesson"])
+        assert replay is not None and replay["score"] == pytest.approx(row["score"])
