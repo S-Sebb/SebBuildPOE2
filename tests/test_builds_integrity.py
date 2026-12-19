@@ -319,6 +319,27 @@ def test_maa_pack_schema_zh_clean_and_legality():
             f"Missing minimal Set II line at end of {fn}: {desc_lines[-2:]}"
         )
         assert "{兩套皆開：}" not in doc["description"], f"Legacy 3rd weapon-set line leaked in {fn}"
+        # PoE2 cuts off long built-in guides, which hid the weapon set lines at the end.
+        assert len(doc["description"]) <= 400, f"{fn} description is {len(doc['description'])} chars (> 400)"
+
+        # Combo dies on a weapon swap. Campaign Acts 3-6 Worldcutter fires with no Combo wait; wherever
+        # Worldcutter links Combo Finisher II, the whole Mark -> Cyclone -> Worldcutter opener is on Set II.
+        set1_skills = desc_lines[-2].split("：}", 1)[1].split("、")
+        set2_skills = desc_lines[-1].split("：}", 1)[1].split("、")
+        wc_sups = {
+            sup["id"]
+            for sk in doc["skills"]
+            if sk["id"] == "Metadata/Items/Gems/SkillGemWorldcutter"
+            for sup in sk["support_skills"]
+        }
+        wc_has_cf2 = "Metadata/Items/Gems/SupportGemComboFinisherTwo" in wc_sups
+        if fn.split("_")[-2] == "Act" and int(fn.split("_")[-1][0]) >= 3:
+            assert not wc_has_cf2, f"Campaign Worldcutter links Combo Finisher II in {fn}"
+        if wc_has_cf2:
+            assert "滅世天切" in set2_skills and "旋風斬" in set2_skills, f"Combo opener split across sets in {fn}"
+            assert "狙擊者印記" in set2_skills and "狙擊者印記" not in set1_skills, (
+                f"Sniper's Mark must swap to Set II before Cyclone builds Combo in {fn}"
+            )
 
         is_general_stage = fn not in ("Master_at_Arms_Sword_Late_Endgame.build", "Master_at_Arms_Sword_Chase.build")
         if is_general_stage:

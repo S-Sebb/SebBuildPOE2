@@ -500,8 +500,9 @@ def test_combat_frenzy_requires_pin_and_ancestral_call_excludes_combo_finisher()
 
 
 def test_map_stance_ws_both_binding_and_zhtw_clean_export():
-    """When map_stance_mode is active with clear_cyclone_ws1=True, stance skill & Sniper's Mark bind to BOTH
-    weapon sets (0 swaps on WS1 clear and WS2 bossing) and export cleanly in zh-TW with zero English leakage."""
+    """When map_stance_mode is active with clear_cyclone_ws1=True, the stance skill binds to BOTH weapon sets
+    (0 swaps on WS1 clear and WS2 bossing) and exports cleanly in zh-TW with zero English leakage. Sniper's Mark
+    stays Set II only: it opens the boss rotation, so the swap happens before Cyclone builds Combo."""
     late, _rep, bp, items_bg, jwls, disc = _load_late_fixture()
     bp_st = dataclasses.replace(
         bp,
@@ -539,7 +540,8 @@ def test_map_stance_ws_both_binding_and_zhtw_clean_export():
         clear_cyclone_ws1=True,
     )
     assert B._resolve_skill_ws_binding("Bloodied Blade", rec)[2] == frozenset({1, 2})
-    assert B._resolve_skill_ws_binding("Sniper's Mark", rec)[2] == frozenset({1, 2})
+    assert B._resolve_skill_ws_binding("Sniper's Mark", rec)[2] == frozenset({2})
+    assert B._resolve_skill_ws_binding("Cyclone", rec)[2] == frozenset({1, 2})
     assert B._resolve_skill_ws_binding("Worldcutter", rec)[2] == frozenset({2})
     doc, xml = B.export_endgame_stage_with_jewels(9, rec, items_bg, jewel_loadout=jwls, disconnected_nodes=disc)
     assert "浴血之刃" in doc["description"]
@@ -1097,11 +1099,8 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
     assert plain["effective_dps"] > eternal["effective_dps"]
     assert not c_erc["chosen_with_eternal_mark"]["enhancement_eligible"]
     chase_build = (_P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Chase.build").read_text(encoding="utf-8")
-    assert (
-        "純單鍵清圖可直接" in chase_build
-        and "可選位移技能風切突刺" in chase_build
-        and "多鍵進階姿態強化" in chase_build
-    )
+    chase_desc = json.loads(chase_build)["description"]
+    assert "風切突刺（切套裝 I）" in chase_desc and "按住旋風斬" in chase_desc and "按住浴血之刃" in chase_desc
 
 
 def test_mapping_rage_waits_for_hits_and_stops_accelerating_at_cap():

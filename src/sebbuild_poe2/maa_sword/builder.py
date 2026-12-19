@@ -1935,7 +1935,7 @@ def stage_skill_bar(
             )
         if use_sm_e:
             sm_note_e = (
-                "<rgb(110, 195, 255)>{印記回球（停在 12 等）：}暴擊獲狂怒球（普通 1／稀有 2／傳奇 3 顆）"
+                "<rgb(110, 195, 255)>{印記回球（停在 12 等）：}打王第一鍵，施放即切套裝 II 再疊連擊；暴擊獲狂怒球（普通 1／稀有 2／傳奇 3 顆）"
                 + ("，串「永恆印記」首次觸發不消耗印記" if "Eternal Mark" in e_smark else "")
                 + "。"
             )
@@ -2180,7 +2180,7 @@ def stage_skill_bar(
         )
     if use_sm:
         sm_note_end = (
-            "<rgb(110, 195, 255)>{印記回球（停在 12 等）：}暴擊獲高額暴傷並回球（普通 1／稀有 2／傳奇 3 顆）"
+            "<rgb(110, 195, 255)>{印記回球（停在 12 等）：}打王第一鍵，施放即切套裝 II 再疊連擊；暴擊獲高額暴傷並回球（普通 1／稀有 2／傳奇 3 顆）"
             + ("，串「永恆印記」首次觸發不消耗印記" if "Eternal Mark" in smark_sups else "")
             + "。"
         )
@@ -4156,11 +4156,17 @@ def _resolve_skill_ws_binding(
     snum: int | None = None,
     sbar_skills: set[str] | frozenset[str] | None = None,
 ) -> tuple[str, str, frozenset[int]]:
-    """Bind map-active stance & charge skills to BOTH sets when WS1 clear stance is enabled (0 swaps on WS1 & WS2)."""
+    """Bind map-active stance skills to BOTH sets when WS1 clear stance is enabled (0 swaps on WS1 & WS2).
+
+    Endgame `Sniper's Mark` stays Set II only. It opens the boss rotation, so casting it swaps to Set II before
+    Cyclone builds Combo, and Cyclone (BOTH) then stays on Set II through Sand Scour / Infernal Cry / Worldcutter.
+    A BOTH-bound Mark left the player on Set I, so the first Set II skill swapped and wiped all 8 Combo.
+    """
     base = _MAA_SKILL_WS_BINDING[sk_name]
     both_b = ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2}))
     # Campaign Acts 2-6: when mapping uses Cyclone + stance/mark, bind stance & mark to BOTH sets
-    # so WS1 Dash/Cyclone never swaps off WS1 and breaks Pinpoint!
+    # so WS1 Dash/Cyclone never swaps off WS1 and breaks Pinpoint! Campaign Worldcutter never links
+    # Combo Finisher II (`campaign_opt.CAMPAIGN_NO_COMBO_FINISHER_ACTS`), so no Combo is lost by a swap.
     if (
         snum is not None
         and 2 <= snum <= 6
@@ -4175,12 +4181,9 @@ def _resolve_skill_ws_binding(
     clr = end_result.get("clearing") or {}
     rf = (end_result.get("manual_actions") or {}).get("rotation_flags") or {}
     mst = str(clr.get("map_stance_mode") or rf.get("map_stance_mode") or end_result.get("map_stance_mode") or "none")
-    mcr = str(clr.get("map_charge_route") or rf.get("map_charge_route") or end_result.get("map_charge_route") or "none")
     if sk_name == "Bloodied Blade" and mst == "blood":
         return both_b
     if sk_name == "Sand Scour" and mst == "sand":
-        return both_b
-    if sk_name == "Sniper's Mark" and mst in ("blood", "sand") and mcr in ("smark", "smark_rd"):
         return both_b
     return base
 
@@ -4611,7 +4614,7 @@ def _build_stage_build_doc(
     desc = guide_txt
     if ws1_all or ws2_all:
         desc += (
-            f"\n\n<rgb(110, 195, 255)>{{套裝 I：}}{'、'.join(ws1_all)}\n"
+            f"\n<rgb(110, 195, 255)>{{套裝 I：}}{'、'.join(ws1_all)}\n"
             f"<rgb(110, 195, 255)>{{套裝 II：}}{'、'.join(ws2_all)}"
         )
     SE.check_balanced_braces(desc, label=slug)
@@ -4678,264 +4681,112 @@ def _build_stage_guide_zh(
     karui_act4_zh: str = "",
     mark_mapping_only: bool = False,
 ) -> str:
-    """Generate stage `.build` guide text strictly from actual exported skills, spirit reservations, gear, and causal action order."""
+    """Short in-game guide (quest/Spirit, clear, boss) built only from exported skills.
+
+    PoE2 truncates long built-in guides, which hid the weapon set lines appended after this text. Keep each
+    line to one scannable instruction; skill details live in the per-skill tooltips.
+    """
     exported = {sk for sk, _sups, _note in sbar}
     sup_by_sk = {sk: list(sups) for sk, sups, _note in sbar}
+    wc_has_cf2 = "Combo Finisher II" in sup_by_sk.get("Worldcutter", ())
     lines: list[str] = []
 
     if snum <= 6:
         quest_lines = {
-            2: "<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。",
-            3: "<rgb(255, 220, 110)>{任務選擇：}岩石之劇毒藥水（41 等換滅世天切）。",
-            4: f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}｜三抗刺青 +5%｜正義女神。",
-            5: "<rgb(255, 220, 110)>{任務選擇：}神秘藥罈（+5% 生命）｜寶石殼顱骨（+40 精魂）。",
+            2: "卡巴拉部落聖物。",
+            3: "岩石之劇毒藥水（41 等換滅世天切）。",
+            4: f"{karui_act4_zh}｜三抗刺青 +5%｜正義女神。",
+            5: "神秘藥罈（+5% 生命）｜寶石殼顱骨（+40 精魂）。",
         }
         if snum in quest_lines:
-            lines.append(quest_lines[snum])
-
-        # Clear line derived 100% strictly from exported skills (ZERO hardcoded unexported Herald/Stance skills!)
-        if snum == 1:
-            clr_parts = []
-            if "Charged Slash" in exported:
-                clr_parts.append("充能斬")
-            if "Herald of Blood" in exported:
-                clr_parts.append("鮮血之捷")
-            if "Herald of Ash" in exported:
-                clr_parts.append("灰燼之捷")
-            if clr_parts:
-                lines.append(f"<green>{{清怪：}}{'＋'.join(clr_parts)}。")
-        else:
-            clr_core = ["風切突刺移動"] if "Rending Dash" in exported else []
-            if "Cyclone" in exported:
-                clr_core.append("按住旋風斬")
-            elif "Charged Slash" in exported:
-                clr_core.append("充能斬")
-            if "Herald of Blood" in exported:
-                clr_core.append("鮮血之捷")
-            if "Herald of Ash" in exported:
-                clr_core.append("灰燼之捷")
-            stance_note = ""
-            if "Cyclone" in exported and {"Bloodied Blade", "Sand Scour"} & exported:
-                stance = "浴血之刃進血腥姿態" if "Bloodied Blade" in exported else "沙塵斬進沙戮姿態"
-                if "Sniper's Mark" in exported:
-                    stance_note = "。沒球時先對耐打的敵人施放狙擊者印記，再按住旋風斬，暴擊消耗印記即可回球，無須擊殺"
-                else:
-                    stance_note = "。風切突刺擊殺敵人可獲得狂怒球"
-                stance_note += f"。看到狂怒球再按住{stance}，接著重新按住旋風斬強化 6 秒。沒回球就繼續普通旋風斬"
-            if clr_core:
-                lines.append(f"<green>{{清怪：}}{'＋'.join(clr_core)}{stance_note}。")
-
-        # Causal boss opener derived 100% strictly from exported skills & simulated timeline!
-        # Act 1 boss simulation pays ONLY Infernal Cry -> Perforate (no unsimulated Bloodied Blade or free Charged Slash Shock!)
-        boss_steps: list[str] = []
-        if snum == 1:
-            if "Infernal Cry" in exported:
-                boss_steps.append("煉獄戰吼")
-            if "Perforate" in exported:
-                boss_steps.append("裂地刺穿")
-            elif "Charged Slash" in exported:
-                boss_steps.append("充能斬")
-        else:
-            if "Sniper's Mark" in exported and not mark_mapping_only:
-                boss_steps.append("狙擊者印記（冷開局暴擊回球）")
-            wc_has_cf2 = "Combo Finisher II" in sup_by_sk.get("Worldcutter", ())
-            if "Worldcutter" in exported and "Cyclone" in exported and wc_has_cf2:
-                boss_steps.append("旋風斬疊 8 連擊")
-            elif (
-                "Bloodied Blade" in exported
-                and "Perforate" in exported
-                and "Sniper's Mark" in exported
-                and not mark_mapping_only
-            ):
-                boss_steps.append("浴血之刃")
-            if "Worldcutter" in exported and "Sand Scour" in exported and not mark_mapping_only:
-                boss_steps.append("沙塵斬")
-            if "Infernal Cry" in exported:
-                boss_steps.append("煉獄戰吼")
-            if "Worldcutter" in exported:
-                boss_steps.append("滅世天切")
-            elif "Perforate" in exported:
-                boss_steps.append("裂地刺穿")
-            elif "Charged Slash" in exported:
-                boss_steps.append("充能斬")
-        if boss_steps:
-            lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}。")
-        glory_notes: list[str] = []
-        if "War Banner" in exported:
-            glory_notes.append("戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）")
-        if "Sandblast" in exported:
-            glory_notes.append("沙暴衝擊（滿 100 榮耀時施放）")
-        if glory_notes:
-            lines.append(f"<rgb(110, 195, 255)>{{榮耀技能：}}{'；'.join(glory_notes)}。")
-        # Disclose finite-flask 60s/120s boss sustain stress assumption cleanly
-        lines.append(
-            "<rgb(150, 210, 255)>{續航壓測說明：}本階段已通過 25 秒標準王戰、以及同組有限藥水次數的 60 秒／120 秒延長王戰續航壓力假設（屬於保守壓力測試，非遊戲硬性時限）。"
-        )
-        return "\n".join(lines)
-
-    # Endgame stages 7-10: 100% derived from actual exported skills, spirit reservations, gear, and causal opener order
-    gs = (end_r or {}).get("gear_spec") or {}
-    clr_ws1 = bool((end_r or {}).get("clear_cyclone_ws1", False))
-    has_bereks = str(gs.get("ring2_mode") or "") == "bereks_grip"
-    has_bp = str(gs.get("helm_mode") or "") == "blood_price"
-    sustain_mode = str(gs.get("sustain_mode") or "")
-
-    if snum == 7 and karui_act4_zh:
-        lines.append(
-            f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}（終局基礎全元素抗性懲罰 -60%，計入主線任務與三抗刺青 +15% 後淨值 -45%）。"
-        )
-
-    sp_zh_names = {
-        "Blink": "閃現",
-        "Herald of Blood": "鮮血之捷",
-        "Herald of Thunder": "閃電之捷",
-        "Herald of Ice": "冰霜之捷",
-        "Herald of Ash": "灰燼之捷",
-        "War Banner": "戰爭之旗",
-        "Defiance Banner": "反抗之旗",
-        "Dread Banner": "恐懼之旗",
-        "Berserk": "狂戰",
-    }
-    sp_sup_zh = {
-        "Vitality II": "活力 II",
-        "Vitality I": "活力 I",
-        "Clarity I": "清晰 I",
-        "Precision I": "精準 I",
-    }
-    sp_parts: list[str] = []
-    for sp_en, sp_zh in sp_zh_names.items():
-        if sp_en in exported:
-            extra_s = [sp_sup_zh[x] for x in sup_by_sk.get(sp_en, ()) if x in sp_sup_zh]
-            sp_parts.append(f"{sp_zh}（{'＋'.join(extra_s)}）" if extra_s else sp_zh)
-    sp_info = (end_r or {}).get("spirit") or {}
-    sp_used = sp_info.get("used")
-    sp_tot = sp_info.get("total")
-    if sp_parts:
-        sp_tag = f"（{sp_used}/{sp_tot} 精魂）" if (sp_used is not None and sp_tot is not None) else ""
-        lines.append(f"<rgb(110, 195, 255)>{{精魂配置{sp_tag}：}}{'＋'.join(sp_parts)}。")
-
-    ws_tag = "武器組 I " if clr_ws1 else ""
-    clr_info = (end_r or {}).get("clearing") or {}
-    map_stance = str(clr_info.get("map_stance_mode") or (end_r or {}).get("map_stance_mode") or "none")
-    map_cr = str(clr_info.get("map_charge_route") or (end_r or {}).get("map_charge_route") or "none")
-    if map_stance in ("blood", "sand"):
-        st_skill_zh = "浴血之刃" if map_stance == "blood" else "沙塵斬"
-        st_eff_zh = "血腥姿態血波浪（6 秒）" if map_stance == "blood" else "沙戮姿態沙盤（6 秒）"
-        smark_has_em = "Eternal Mark" in sup_by_sk.get("Sniper's Mark", ())
-        sm_cad_zh = (
-            "狙擊者印記（配永恆印記須第 2 次暴擊才消耗回球）"
-            if smark_has_em
-            else "狙擊者印記（不綁永恆印記，1 次暴擊即消耗印記立即回球）"
-        )
-        if map_cr == "smark_rd":
-            cr_zh = (
-                f"沒球時先對耐打的敵人施放{sm_cad_zh}，再按住旋風斬打出暴擊，無須擊殺。"
-                "若趕路時風切突刺已擊殺回球，可省略印記"
-            )
-        elif map_cr == "smark":
-            cr_zh = f"冷開局 0 球、接群與單隻耐打稀有怪皆由{sm_cad_zh}實得狂怒球（不依賴擊殺）"
-        elif map_cr == "combat_frenzy":
-            cr_zh = "戰鬥狂怒＋釘身被動回球"
-        else:
-            cr_zh = "風切突刺擊殺回球"
-        ele_extra_zh = ""
-        if has_bereks:
-            ele_extra_zh = "；同時貝雷克的冰與雷之曲常駐疊加感電地面 +50% 額外閃電傷害。"
-        elif "Blade Conduit" in exported:
-            ele_extra_zh = "；遇耐打原地纏鬥怪群可選用 9 等雷刃聚導疊加 3 公尺感電地面。"
-        else:
-            ele_extra_zh = "。"
-        presses_10s = float(
-            ((clr_info.get("map_scenarios") or {}).get("multi_pack_chain") or {}).get("setup_presses_per_10s")
-            or ((end_r or {}).get("manual_actions") or {}).get("mapping", {}).get("setup_presses_per_10s")
-            or 0.0
-        )
-        press_tag = (
-            f"（連續怪群每 10 秒約 {presses_10s:.2f} 次額外操作，含風切突刺／印記／姿態）" if presses_10s > 0.0 else ""
-        )
-        lines.append(
-            f"<green>{{清怪（純單鍵／可選位移／多鍵姿態強化）：}}純單鍵清圖可直接 {ws_tag}按住旋風斬（零額外按鍵、移動速度略快但傷害與覆蓋較低）；"
-            f"趕路換群可另按可選位移技能風切突刺；"
-            f"多鍵進階姿態強化：{cr_zh}。有狂怒球時按住{st_skill_zh}進姿態，再按住旋風斬觸發{st_eff_zh}。"
-            f"強化結束後，有球再重複，沒球就繼續普通旋風斬{press_tag}{ele_extra_zh}"
-        )
-    elif has_bereks:
-        lines.append(
-            f"<green>{{清怪：}}純單鍵清圖直接 {ws_tag}按住旋風斬（貝雷克的冰與雷之曲常駐提供感電地面強化，零額外按鍵）；趕路換群可另按可選位移技能風切突刺。"
-        )
-    elif "Blade Conduit" in exported:
-        lines.append(
-            f"<green>{{清怪：}}純單鍵清圖直接 {ws_tag}按住旋風斬，趕路換群可另按風切突刺。移動清圖時不必停下施放雷刃聚導。"
-            "遇到耐打、能原地纏鬥的怪群，再多按一次 9 等雷刃聚導，留在 3 公尺感電地面上強化旋風斬。"
-        )
+            lines.append(f"<rgb(255, 220, 110)>{{任務：}}{quest_lines[snum]}")
     else:
-        lines.append(f"<green>{{清怪：}}純單鍵清圖直接 {ws_tag}按住旋風斬，趕路換群可另按可選位移技能風切突刺。")
+        sp_zh_names = {
+            "Blink": "閃現",
+            "Herald of Blood": "鮮血之捷",
+            "Herald of Thunder": "閃電之捷",
+            "Herald of Ice": "冰霜之捷",
+            "Herald of Ash": "灰燼之捷",
+            "War Banner": "戰爭之旗",
+            "Defiance Banner": "反抗之旗",
+            "Dread Banner": "恐懼之旗",
+            "Berserk": "狂戰",
+        }
+        sp_parts = [zh for en, zh in sp_zh_names.items() if en in exported]
+        if sp_parts:
+            sp_info = (end_r or {}).get("spirit") or {}
+            sp_used, sp_tot = sp_info.get("used"), sp_info.get("total")
+            sp_tag = f" {sp_used}/{sp_tot}" if (sp_used is not None and sp_tot is not None) else ""
+            lines.append(f"<rgb(255, 220, 110)>{{精魂{sp_tag}：}}{'＋'.join(sp_parts)}。")
 
-    # Causal boss rotation matching engine.py (0 starting Frenzy Charges -> Sniper's Mark BEFORE Cyclone BEFORE Stance!)
+    # Clear: Set I Rending Dash -> held Cyclone (Cyclone is bound to BOTH sets, so it stays on Set I).
+    if snum == 1:
+        clr_parts = [zh for en, zh in (("Charged Slash", "充能斬"), ("Herald of Blood", "鮮血之捷")) if en in exported]
+        clr_txt = "＋".join(clr_parts)
+    else:
+        clr_steps = ["風切突刺（切套裝 I）"] if "Rending Dash" in exported else []
+        if "Cyclone" in exported:
+            clr_steps.append("按住旋風斬")
+        elif "Charged Slash" in exported:
+            clr_steps.append("充能斬")
+        clr_txt = " → ".join(clr_steps)
+        if "Cyclone" in exported and {"Bloodied Blade", "Sand Scour"} & exported:
+            stance = "浴血之刃觸發血波" if "Bloodied Blade" in exported else "沙塵斬召喚沙盤"
+            # Campaign Mark is bound to BOTH sets for clearing; endgame Mark is the Set II boss opener.
+            mark_txt = "沒球對耐打怪放狙擊者印記，" if (snum <= 6 and "Sniper's Mark" in exported) else ""
+            clr_txt += f"；{mark_txt}有狂怒球按住{stance}"
+        if snum >= 7 and "Blade Conduit" in exported:
+            clr_txt += "；耐打怪群補雷刃聚導"
+    if clr_txt:
+        lines.append(f"<green>{{清怪：}}{clr_txt}。")
+
+    # Boss: causal opener matching the simulated rotation.
     boss_steps: list[str] = []
-    if "Blade Conduit" in exported:
-        boss_steps.append("9 等雷刃聚導（製造 3 公尺感電地面）")
-    if "Sniper's Mark" in exported:
-        # Eternal_Mark.txt:55-66, Snipers_Mark.txt:321-327. Charges are
-        # granted upon consumption, one activation later with Eternal Mark.
-        boss_steps.append(
-            "狙擊者印記（冷開局先掛印記，旋風斬第 2 次暴擊消耗印記，獲得 3 顆狂怒球）"
-            if "Eternal Mark" in sup_by_sk.get("Sniper's Mark", ())
-            else "狙擊者印記（冷開局先掛印記，旋風斬暴擊回滿 3 顆狂怒球）"
+    if snum == 1:
+        if "Infernal Cry" in exported:
+            boss_steps.append("煉獄戰吼")
+        if "Perforate" in exported:
+            boss_steps.append("裂地刺穿")
+        elif "Charged Slash" in exported:
+            boss_steps.append("充能斬")
+    else:
+        if snum >= 7 and "Blade Conduit" in exported:
+            boss_steps.append("雷刃聚導")
+        if "Sniper's Mark" in exported and (snum >= 7 or not mark_mapping_only):
+            boss_steps.append("狙擊者印記（切套裝 II）" if snum >= 7 else "狙擊者印記")
+        if "Worldcutter" in exported and "Cyclone" in exported and wc_has_cf2:
+            boss_steps.append("旋風斬疊 8 連擊")
+        elif (
+            snum <= 6
+            and "Bloodied Blade" in exported
+            and "Perforate" in exported
+            and "Sniper's Mark" in exported
+            and not mark_mapping_only
+        ):
+            boss_steps.append("浴血之刃")
+        if "Worldcutter" in exported and "Sand Scour" in exported and (snum >= 7 or not mark_mapping_only):
+            boss_steps.append("沙塵斬")
+        if "Infernal Cry" in exported:
+            boss_steps.append("煉獄戰吼")
+        if "Worldcutter" in exported:
+            boss_steps.append("滅世天切" if wc_has_cf2 else "滅世天切（無連擊等待）")
+        elif "Perforate" in exported:
+            boss_steps.append("裂地刺穿")
+        elif "Charged Slash" in exported:
+            boss_steps.append("充能斬")
+    glory = [
+        zh
+        for en, zh in (
+            ("War Banner", "戰爭之旗"),
+            ("Sandblast", "沙暴衝擊"),
+            ("Defiance Banner", "反抗之旗"),
+            ("Liberator's Chariot", "解放者戰車"),
         )
-    boss_steps.append("旋風斬疊 8 連擊（武器組 II 鎖定）" if clr_ws1 else "旋風斬疊 8 連擊")
-    if "Sand Scour" in exported:
-        boss_steps.append("沙塵斬（消耗狂怒球進沙戮姿態）")
-    if "Infernal Cry" in exported:
-        boss_steps.append("煉獄戰吼（賦能滅世天切）")
-    if "Worldcutter" in exported:
-        if "Sniper's Mark" in exported:
-            boss_steps.append("每輪出刀前，若印記已消耗且冷卻完畢，補上狙擊者印記")
-        boss_steps.append("滅世天切蓄滿釋放")
-    lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}。")
-    # Explicit tradeoff disclosures: boss button cadence, first Worldcutter opener vs spin speed, and provisional budget caps
-    led_g = ((end_r or {}).get("search_evidence") or {}).get("whole_build_cost_ledger") or {}
-    trade_parts: list[str] = [
-        "王戰增益採冷開局先回球再開姿態與戰吼，雖較單純按住旋風斬多 3–4 個主動操作且首發滅世天切須先完成前置節奏，但單體實戰爆發與續航均明顯更高"
+        if en in exported
     ]
-    if led_g and led_g.get("known_subtotal_cap_div"):
-        known_sub = float(led_g.get("combined_known_subtotal_div") or 0.0)
-        ceil_tot = float(led_g.get("provisional_shopping_ceilings_total_div") or 0.0)
-        prov_tot = round(known_sub + ceil_tot, 2)
-        trade_parts.append(
-            f"已標價配件＋估價珠寶小計 {known_sub:.2f} 神聖石（小計上限 {led_g.get('known_subtotal_cap_div')} 神聖石），"
-            f"另有 {led_g.get('unpriced_component_count')} 件市價未定稀有裝備之採購上限合計 {ceil_tot:.2f} 神聖石（非實際報價，與小計合計上限 {prov_tot:.2f}／{led_g.get('whole_build_target_div')} 神聖石）"
-        )
-    lines.append(f"<rgb(150, 210, 255)>{{取捨與預算說明：}}{'；'.join(trade_parts)}。")
-    if "War Banner" in exported:
-        lines.append("起手不用等榮耀。累積滿榮耀時再插戰爭之旗。")
-    if "Sandblast" in exported:
-        lines.append("起手不用等榮耀。後續循環滿 100 榮耀時再施放沙暴衝擊。")
-    if "Bloodied Blade" in exported:
-        lines.append("後續循環有狂怒球時，先用浴血之刃進入血腥姿態，再用旋風斬。")
-    if end_r is not None:
-        _g_asc_id, _, _ = _resolve_duelist_asc_meta(end_r.get("asc_nodes"), end_r)
-        _g_gb = bool(end_r.get("giants_blood", False))
-        if _g_asc_id == "Duelist2":
-            lines.append("<rgb(255, 220, 110)>{昇華配置：}採用騎士昇華，戰旗與榮耀技能請依實際冷卻與榮耀值穿插施放。")
-        if _g_gb:
-            lines.append("<rgb(255, 220, 110)>{關鍵天賦：}啟用巨人之血，已將雙手武器力量需求與生命加成減半納入核算。")
-    if "Defiance Banner" in exported:
-        lines.append("滿 100 榮耀時可插下反抗之旗，獲得更多護甲、閃避值與移動速度。")
-    if "Blink" in exported:
-        lines.append("已啟用閃現（兩套武器皆須開啟），翻滾改為瞬移以提升機動性。")
-    if "Liberator's Chariot" in exported:
-        lines.append("滿 100 榮耀時可引導解放者戰車衝鋒並於撞擊引爆，結束後原地插下戰旗。")
-    if "Honourbound Blade" in exported:
-        lines.append("已啟用榮耀之劍（戰意上限 40，會清除盛怒），達上限後打擊將觸發正義之波。")
-
-    if snum == 8:
-        if has_bp:
-            lines.append("<rgb(255, 220, 110)>{裝備核心：}血之代價開啟祭血術，穩定維持 8 連擊滅世天切。")
-        elif sustain_mode == "passive_bm":
-            lines.append(
-                "<rgb(255, 220, 110)>{裝備核心：}天賦點出祭血術搭配稀有暴擊頭，零魔力壓力穩定維持 8 連擊滅世天切。"
-            )
+    glory_txt = f"；滿榮耀放{'／'.join(glory)}" if glory else ""
+    if boss_steps:
+        lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}{glory_txt}。")
     return "\n".join(lines)
 
 

@@ -1023,6 +1023,40 @@ def campaign_items_to_summary(items: Sequence[IB.LiteralItem]) -> list[dict]:
 # Legality-Verified Campaign Skill & Support Candidates per Act
 # ---------------------------------------------------------------------------
 
+# Campaign Acts 3-6 Worldcutter must fire without a Combo wait. Building 8 Combo
+# with campaign attack speed and hit chance was far too slow in playtesting, so
+# `Combo Finisher II` stays an endgame-only Worldcutter link.
+CAMPAIGN_NO_COMBO_FINISHER_ACTS: frozenset[int] = frozenset({3, 4, 5, 6})
+CAMPAIGN_WC_ZERO_WAIT_SUPPORTS: tuple[str, ...] = (
+    "Heavy Swing",
+    "Close Combat II",
+    "Close Combat I",
+    "Brutality II",
+    "Brutality I",
+    "Heft",
+    "Burgeon II",
+    "Burgeon I",
+    "Efficiency I",
+    "Fire Attunement",
+)
+
+
+def _campaign_bans_combo_finisher(act_num: int, skill_name: str) -> bool:
+    return act_num in CAMPAIGN_NO_COMBO_FINISHER_ACTS and skill_name == "Worldcutter"
+
+
+def _strip_campaign_combo_finisher(act_num: int, cand: dict, max_tier: int) -> dict:
+    """Swap `Combo Finisher II` on campaign Worldcutter for the first legal zero-wait support."""
+    sk, sups = cand["main_boss"]
+    if not _campaign_bans_combo_finisher(act_num, sk) or "Combo Finisher II" not in sups:
+        return cand
+    rep = next(
+        s
+        for s in CAMPAIGN_WC_ZERO_WAIT_SUPPORTS
+        if s not in sups and (not GM.get_gem_meta(s).is_lineage) and GM.get_gem_meta(s).tier <= max_tier
+    )
+    return dict(cand, main_boss=(sk, tuple(rep if s == "Combo Finisher II" else s for s in sups)))
+
 
 def _campaign_skill_candidates(act_num: int) -> list[dict]:
     """Return Priority-1 legality-verified skill/support bar candidates per Act."""
@@ -1558,9 +1592,15 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
         if "Sniper's Mark" in dict(seed["buffs"]):
             raw_cands.append(dict(mapped, id=seed["id"] + "_profusion", mark_mapping_only=False))
 
+    raw_cands = [_strip_campaign_combo_finisher(act_num, c, max_tier) for c in raw_cands]
     legal: list[dict] = []
+    seen_bars: set[tuple] = set()
     for c in raw_cands:
         bar = _skill_cand_to_bar(c)
+        bar_sig = (bool(c.get("mark_mapping_only", False)), tuple((sk, tuple(sl)) for sk, sl in bar))
+        if bar_sig in seen_bars:
+            continue
+        seen_bars.add(bar_sig)
         ok = True
         for _, slist in bar:
             for sn in slist:
@@ -4017,7 +4057,11 @@ def _optimize_act_skill_links(
     ]
     clr_pool = [s for s in clr_pool_all if (not GM.get_gem_meta(s).is_lineage) and GM.get_gem_meta(s).tier <= max_tier]
     boss_pool = [
-        s for s in boss_pool_all if (not GM.get_gem_meta(s).is_lineage) and GM.get_gem_meta(s).tier <= max_tier
+        s
+        for s in boss_pool_all
+        if (not GM.get_gem_meta(s).is_lineage)
+        and GM.get_gem_meta(s).tier <= max_tier
+        and not (s == "Combo Finisher II" and _campaign_bans_combo_finisher(act_num, base_cand["main_boss"][0]))
     ]
 
     # Coordinate-ascent 1-slot substitutions on main_clear, then main_boss (2 passes max, super fast!)

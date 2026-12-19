@@ -1899,18 +1899,28 @@ def test_campaign_herald_channel_scopes_and_event_driven_glory_timeline(maa_save
 
     a6 = maa_saved["campaign_stages"]["acts"]["act_6"]
     a6_nodes = list(a6["alloc_nodes"])
-    sk_a6 = next(c for c in CO._campaign_skill_candidates(6) if c["main_boss"][0] == "Worldcutter")
-    ev_a6 = CO.evaluate_campaign_act(
-        6,
-        a6_nodes,
-        str(a6["weapon_base"]),
-        str(a6["gear_profile"]),
-        sk_a6,
-        list(B.ASC_STAGES[6]),
+    sk_zero_wait = next(c for c in CO._campaign_skill_candidates(6) if c["main_boss"][0] == "Worldcutter")
+    assert "Combo Finisher II" not in sk_zero_wait["main_boss"][1]
+    # The simulator still models a Combo opener; campaign candidates just never offer it (too slow in playtests).
+    sk_a6 = dict(
+        sk_zero_wait, main_boss=("Worldcutter", ("Burgeon II", "Combo Finisher II", "Heavy Swing", "Efficiency II"))
     )
-    assert ev_a6["legal"] is True
+    ev_a6, ev_zero_wait = (
+        CO.evaluate_campaign_act(
+            6,
+            a6_nodes,
+            str(a6["weapon_base"]),
+            str(a6["gear_profile"]),
+            sk,
+            list(B.ASC_STAGES[6]),
+        )
+        for sk in (sk_a6, sk_zero_wait)
+    )
+    assert ev_a6["legal"] is True and ev_zero_wait["legal"] is True
     # Unified event-driven timeline: Worldcutter channel + setup pauses Glory hits -> realistic uptime strictly < 0.75!
     assert 0.25 < ev_a6["wb_uptime_b"] < 0.75
+    # Without the 8-hit Cyclone Combo spin, only Worldcutter releases earn Glory, so War Banner is up far less.
+    assert ev_zero_wait["wb_uptime_b"] < ev_a6["wb_uptime_b"]
     assert ev_a6["boss_dps"] > 0.0
     # Toggling 43088 (+40% Physical Damage while affected by Herald of Blood) MUST strictly increase Act 6 boss DPS!
     a6_without_43088 = [n for n in a6_nodes if n != "43088"]
