@@ -4325,25 +4325,30 @@ def _build_reverse_traced_campaign_trees(
                         rems = rems_p2
             assert rems, f"Reverse prune stalled at {len(cur_s)}->{target_budget} for Act {act_eval_num}"
 
-            # Analytical pre-filter to top-16 cheapest-to-lose removable branches
+            # Analytical pre-filter to top-16 cheapest-to-lose removable branches.
+            # Pure dead-end Attribute stems have zero standalone value and MUST be collapsed immediately
+            # before pruning any real passive/notable (prevents dangling 6-10 node Attribute highways in Act 1-3!).
             scored_rems: list[tuple[float, tuple[str, ...]]] = []
             for br in rems:
-                # Lower marginal value -> better to prune first!
-                ws2_bonus = -15.0 * sum(1 for n in br if (protect_early_shared and n in early_ws2))
-                val_br = (
-                    sum(
-                        opt._score_maa_passive_node(n, tg.eff_nodes, has_blood_magic=False)
-                        + (10.0 if (not forbid_sockets and tg.eff_nodes.get(n, {}).get("isJewelSocket")) else 0.0)
-                        for n in br
-                    )
-                    + ws2_bonus
-                ) / len(br)
+                if all(opt._is_attr_node(n, tg.eff_nodes) for n in br):
+                    val_br = -1000.0 - float(len(br))
+                else:
+                    # Lower marginal value -> better to prune first!
+                    ws2_bonus = -15.0 * sum(1 for n in br if (protect_early_shared and n in early_ws2))
+                    val_br = (
+                        sum(
+                            opt._score_maa_passive_node(n, tg.eff_nodes, has_blood_magic=False)
+                            + (10.0 if (not forbid_sockets and tg.eff_nodes.get(n, {}).get("isJewelSocket")) else 0.0)
+                            for n in br
+                        )
+                        + ws2_bonus
+                    ) / len(br)
                 scored_rems.append((val_br, br))
             scored_rems.sort(key=lambda kv: (kv[0], -len(kv[1]), kv[1]))
             top_rems = [br for _, br in scored_rems[:16]]
 
             best_drop = top_rems[0]
-            best_sc = (-1, -1e18)
+            best_sc = (-1, -(10**9), -1e18)
             valid_rems: list[tuple[tuple[str, ...], list[str], tuple]] = []
             for br in top_rems:
                 trial = sorted(cur_s - set(br), key=int)
@@ -4371,18 +4376,62 @@ def _build_reverse_traced_campaign_trees(
                     for _, trial, jwls_t in valid_rems
                 ]
             for (br, trial, _), ev_t in zip(valid_rems, ev_results):
+                hyg_t = opt.audit_attribute_node_hygiene(trial, tg.adj, tg.eff_nodes, root=DUELIST_ROOT)
+                dirty_t = len(hyg_t.dead_end_attrs) + len(hyg_t.redundant_attrs) + len(hyg_t.zero_notable_sub_attrs)
                 if ev_t["legal"]:
-                    sc_t = (1, ev_t["objective"])
+                    sc_t = (1, -dirty_t, ev_t["objective"])
                 else:
                     # Prefer keeping higher-value remaining nodes when early attributes aren't settled yet
                     sc_t = (
                         0,
+                        -dirty_t,
                         sum(opt._score_maa_passive_node(n, tg.eff_nodes, has_blood_magic=False) for n in trial),
                     )
                 if sc_t > best_sc:
                     best_sc = sc_t
                     best_drop = br
             cur_s -= set(best_drop)
+
+        # Ensure clean Attribute hygiene at `target_budget` while staying strictly connected and nested in `start_s`!
+        _allowed_pool = set(start_s)
+        for _ in range(12):
+            hyg = opt.audit_attribute_node_hygiene(cur_s, tg.adj, tg.eff_nodes, root=DUELIST_ROOT)
+            if hyg.is_clean:
+                break
+            bad = [
+                n
+                for n in (hyg.dead_end_attrs + hyg.redundant_attrs + hyg.zero_notable_sub_attrs)
+                if n in cur_s and (not protect_nodes or n not in protect_nodes)
+            ]
+            if not bad:
+                bad = [n for n in (hyg.dead_end_attrs + hyg.redundant_attrs + hyg.zero_notable_sub_attrs) if n in cur_s]
+            if not bad:
+                break
+            repaired = False
+            for drop in bad:
+                rem = cur_s - {drop}
+                if not _is_connected_set(rem):
+                    continue
+                cands_rep: list[tuple[float, str]] = []
+                for u in sorted(rem | {DUELIST_ROOT}, key=int):
+                    for nb in sorted(tg.adj.get(u, ()), key=int):
+                        if nb not in _allowed_pool or nb in cur_s or nb == DUELIST_ROOT:
+                            continue
+                        if opt._is_attr_node(nb, tg.eff_nodes):
+                            continue
+                        if forbid_sockets and tg.eff_nodes.get(nb, {}).get("isJewelSocket"):
+                            continue
+                        en = tg.eff_nodes.get(nb, {})
+                        if en.get("ascendancyId") or en.get("isKeystone"):
+                            continue
+                        cands_rep.append((opt._score_maa_passive_node(nb, tg.eff_nodes, has_blood_magic=False), nb))
+                if cands_rep:
+                    cands_rep.sort(key=lambda kv: (-kv[0], int(kv[1])))
+                    cur_s = rem | {cands_rep[0][1]}
+                    repaired = True
+                    break
+            if not repaired:
+                break
         return cur_s
 
     # Step 1: Start from full Early Set II (protecting early_shared over early_ws2!) and prune to Act 6 (89 pts)
@@ -4888,44 +4937,55 @@ def optimize_campaign_acts_1_to_6(
             cur_alloc |= set(best_path)
 
         alloc_now = sorted(cur_alloc, key=int)
-        # On Act 6, ensure clean Attribute hygiene by swapping any dead-end Attribute leaf (if any) without violating Act 5 subset!
-        if act_i == 6:
-            hyg = opt.audit_attribute_node_hygiene(alloc_now, tg.adj, tg.eff_nodes, root=DUELIST_ROOT)
-            if not hyg.is_clean:
-                act5_set = set(act_trees[5])
-                cur6 = set(alloc_now)
-                for _ in range(12):
-                    hyg = opt.audit_attribute_node_hygiene(cur6, tg.adj, tg.eff_nodes, root=DUELIST_ROOT)
-                    bad = [
-                        n
-                        for n in (hyg.dead_end_attrs + hyg.redundant_attrs + hyg.zero_notable_sub_attrs)
-                        if n not in act5_set
-                    ]
-                    if not bad:
-                        break
-                    drop = bad[0]
-                    rem6 = cur6 - {drop}
-                    if not opt.verify_connected(rem6, DUELIST_ROOT, tg.adj):
-                        break
-                    # Replace with highest-value non-Attribute neighbor inside early_complete (or connected)
-                    rep = None
-                    for u in sorted(rem6 | {DUELIST_ROOT}, key=int):
+        # Ensure clean Attribute hygiene on EVERY Act 1-6 by swapping any newly added dead-end/redundant Attribute
+        # node without violating the previous Act's subset (0 campaign respec!) or Act 1's 0-socket rule!
+        hyg = opt.audit_attribute_node_hygiene(alloc_now, tg.adj, tg.eff_nodes, root=DUELIST_ROOT)
+        if not hyg.is_clean:
+            prev_act_set = set(act_trees[act_i - 1]) if act_i > 1 else set()
+            cur_a = set(alloc_now)
+            for _ in range(12):
+                hyg = opt.audit_attribute_node_hygiene(cur_a, tg.adj, tg.eff_nodes, root=DUELIST_ROOT)
+                if hyg.is_clean:
+                    break
+                bad = [
+                    n
+                    for n in (hyg.dead_end_attrs + hyg.redundant_attrs + hyg.zero_notable_sub_attrs)
+                    if n in cur_a and n not in prev_act_set
+                ]
+                if not bad:
+                    break
+                repaired = False
+                for drop in bad:
+                    rem_a = cur_a - {drop}
+                    if not opt.verify_connected(rem_a, DUELIST_ROOT, tg.adj):
+                        continue
+                    cands_rep: list[tuple[int, float, str]] = []
+                    for u in sorted(rem_a | {DUELIST_ROOT}, key=int):
                         for nb in sorted(tg.adj.get(u, ()), key=int):
-                            if nb in rem6 or nb == DUELIST_ROOT or opt._is_attr_node(nb, tg.eff_nodes):
+                            if nb in cur_a or nb == DUELIST_ROOT or opt._is_attr_node(nb, tg.eff_nodes):
+                                continue
+                            if not allow_sockets and tg.eff_nodes.get(nb, {}).get("isJewelSocket"):
                                 continue
                             en = tg.eff_nodes.get(nb, {})
                             if en.get("ascendancyId") or en.get("isKeystone"):
                                 continue
-                            if len((rem6 | {nb}) - early_complete) <= outside_early_cap:
-                                rep = nb
-                                break
-                        if rep is not None:
-                            break
-                    if rep is None:
+                            if len((rem_a | {nb}) - early_complete) <= outside_early_cap:
+                                cands_rep.append(
+                                    (
+                                        1 if nb in early_complete else 0,
+                                        opt._score_maa_passive_node(nb, tg.eff_nodes, has_blood_magic=False),
+                                        nb,
+                                    )
+                                )
+                    if cands_rep:
+                        cands_rep.sort(key=lambda kv: (-kv[0], -kv[1], int(kv[2])))
+                        cur_a = rem_a | {cands_rep[0][2]}
+                        repaired = True
                         break
-                    cur6 = rem6 | {rep}
-                alloc_now = sorted(cur6, key=int)
-                cur_alloc = set(alloc_now)
+                if not repaired:
+                    break
+            alloc_now = sorted(cur_a, key=int)
+            cur_alloc = set(alloc_now)
 
         socks_now = [n for n in alloc_now if tg.eff_nodes.get(n, {}).get("isJewelSocket")]
         if act_i == 1:
@@ -5365,6 +5425,47 @@ def optimize_campaign_acts_1_to_6(
                     best_sk_s = opt_sk2
                     best_ev_s = opt_ev2
                     best_lr_s = link_rows2
+            if not best_ev_s.get("legal"):
+                # Monotonic travel settling can shift STR->DEX/INT slightly; re-check gear/weapon variants on `p_tmaps[act_i]`.
+                fb_best: tuple[float, str, str, dict, list[dict]] | None = None
+                for wb_fb in CAMPAIGN_STAGE_SPECS[act_i]["weapon_candidates"]:
+                    for gp_fb in campaign_gear_variants(act_i):
+                        for sk_fb in seed_pool:
+                            ev_fb = evaluate_campaign_act(
+                                act_i,
+                                trees_cand[act_i],
+                                wb_fb,
+                                gp_fb,
+                                sk_fb,
+                                p_asc[act_i],
+                                travel_map_override=p_tmaps[act_i],
+                                jewel_loadout=p_jewels[act_i],
+                                karui_lesson=eff_karui,
+                            )
+                            if ev_fb.get("legal"):
+                                opt_sk_fb, opt_ev_fb, lrows_fb = _optimize_act_skill_links(
+                                    act_i,
+                                    sk_fb,
+                                    trees_cand[act_i],
+                                    wb_fb,
+                                    gp_fb,
+                                    p_asc[act_i],
+                                    travel_map_override=p_tmaps[act_i],
+                                    jewel_loadout=p_jewels[act_i],
+                                    karui_lesson=eff_karui,
+                                )
+                                if opt_ev_fb.get("legal") and (
+                                    fb_best is None or float(opt_ev_fb["objective"]) > fb_best[0]
+                                ):
+                                    fb_best = (float(opt_ev_fb["objective"]), wb_fb, gp_fb, opt_sk_fb, lrows_fb)
+                if fb_best is not None:
+                    _, wb_fb, gp_fb, opt_sk_fb, lrows_fb = fb_best
+                    p_weapons[act_i] = wb_fb
+                    p_profiles[act_i] = gp_fb
+                    p_items[act_i] = build_campaign_gear_set(act_i, wb_fb, gp_fb)
+                    best_sk_s = opt_sk_fb
+                    best_lr_s = lrows_fb
+                    links_changed = True
             if best_sk_s != p_skills[act_i]:
                 p_skills[act_i] = best_sk_s
                 p_link_notes[act_i] = best_lr_s

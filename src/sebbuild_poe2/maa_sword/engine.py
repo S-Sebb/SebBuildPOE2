@@ -1317,6 +1317,8 @@ def run_wc_resource_sim(
     drain_trace: Sequence[tuple[float, float]] | None = None,
     event_cost_override: Sequence[float] | None = None,
     incoming_damage_hits: Sequence[tuple[float, float]] | None = None,
+    sevira_blood_nova_cd_s: float = 0.0,
+    sevira_trigger_events: frozenset[str] = frozenset({"cyc_hit", "wc_strike"}),
 ) -> dict:
     """Chronological resource & PoE2 1.0 single-instance Leech replay backed by `core.sustain_combat.LeechSustainLedger`.
 
@@ -1583,6 +1585,9 @@ def run_wc_resource_sim(
                 best_min_pool = float(ledger.cur)
                 t_min_pool = ht
 
+    next_sevira_t = 0.0
+    sevira_cd = float(sevira_blood_nova_cd_s) if sevira_blood_nova_cd_s > 0.0 else 0.0
+
     for ev_i, (ev_t, ev_k, ev_v, _, ev_ci) in enumerate(all_ev):
         if inc_idx < n_inc and inc_hits[inc_idx][0] <= ev_t + 1e-12:
             _apply_incoming_hits_up_to(ev_t)
@@ -1590,6 +1595,18 @@ def run_wc_resource_sim(
         if ledger.cur < best_min_pool:
             best_min_pool = float(ledger.cur)
             t_min_pool = ev_t
+        # Priority-1 GGPK `Skills/sup_str.lua:10644-10674` (`Sevira's Devotion` Blood Nova):
+        # 4s cooldown; consumes 25% of current Life on supported skill hit (`support_blood_nova_%_of_current_life_consumed = 25`).
+        if sevira_cd > 0.0 and ev_k in sevira_trigger_events and ev_t >= next_sevira_t - 1e-12:
+            sev_cost = 0.25 * max(0.0, float(ledger.cur))
+            if sev_cost > 1e-12:
+                ledger.spend(ev_t, sev_cost)
+                if ledger.cur < best_min_pool:
+                    best_min_pool = float(ledger.cur)
+                    t_min_pool = ev_t
+                if inc_hits and ev_t >= inc_hits[0][0] - 1e-12:
+                    inc_min_after_hits = min(inc_min_after_hits, float(ledger.cur))
+            next_sevira_t = ev_t + sevira_cd
         bm = ev_bm[ev_i]
         hc_m = ev_hc[ev_i]
         hit_p = max(0.0, min(1.0, float(ev_hit_p[ev_i])))
@@ -9973,6 +9990,41 @@ def simulate_v3_build_tier(
     has_vaal_pact = (gg.get("has_vaal_pact", 0.0) > 0.0) or (gg.get("vaal_pact", 0.0) > 0.0)
     silas_cb_drain_s = (0.10 * max_life) if wc_has_silas else 0.0
     berserk_drain_s = float(exp_res["_avg_berserk_drain_s"]) + silas_cb_drain_s
+    # Priority-1 GGPK `Skills/sup_str.lua:10644-10674` & `Seviras_Devotion.txt:63`:
+    # Sevira's Devotion Blood Nova (4s CD, consumes 25% of current Life) triggers on ANY supported attack hit!
+    _sevira_on_cyc = "Sevira's Devotion" in set(bp.cyc_supports or ())
+    _sevira_on_wc = "Sevira's Devotion" in set(bp.wc_supports or ())
+    _sevira_on_bb = bool(bp.use_bloodied_blade and "Sevira's Devotion" in set(bp.bb_supports or ()))
+    _sevira_on_ss = bool(bp.use_sand_scour and "Sevira's Devotion" in set(bp.ss_supports or ()))
+    _sevira_on_rd = "Sevira's Devotion" in set(bp.rd_supports or ())
+    _sevira_on_ev = bool(
+        (bp.clear_skill_mode or "").strip().lower() == "eviscerate"
+        and "Sevira's Devotion" in set(bp.eviscerate_supports or ())
+    )
+    _sevira_on_is = bool(
+        (bp.clear_skill_mode or "").strip().lower() == "infernal_step"
+        and "Sevira's Devotion" in set(bp.infernal_step_supports or ())
+    )
+    _sevira_on_boss = bool(_sevira_on_cyc or _sevira_on_wc or _sevira_on_bb or _sevira_on_ss)
+    _sevira_on_clear = bool(
+        _sevira_on_cyc
+        or (_sevira_on_bb and eff_map_stance == "blood")
+        or (_sevira_on_ss and eff_map_stance == "sand")
+        or _sevira_on_rd
+        or _sevira_on_ev
+        or _sevira_on_is
+    )
+    _has_sevira_sustain = bool(_sevira_on_boss or _sevira_on_clear)
+    _sevira_cd_s = 4.0 if _sevira_on_boss else 0.0
+    _sevira_trig_evts = frozenset(
+        [
+            *(() if not _sevira_on_cyc else ("cyc_hit", "cyc_wave")),
+            *(() if not _sevira_on_wc else ("wc_strike", "wc_sand_emp", "wc_sand_un")),
+            *(() if not _sevira_on_bb else ("bb_hit", "bb_expl")),
+            *(() if not _sevira_on_ss else ("ss_hit", "ss_disk")),
+        ]
+    )
+    _sevira_avg_drain_s = (0.25 * max_life / 4.0) if _has_sevira_sustain else 0.0
     inst_leech_frac = 1.0 if has_vaal_pact else min(1.0, max(0.0, jwl_extra.get("instant_leech_pct", 0.0) / 100.0))
     life_rec_rate_m_ws2 = 1.0 + (tst["inc_life_recovery_rate"] + gg.get("inc_life_recovery_rate", 0.0)) / 100.0
     life_rec_rate_m_ws1 = (
@@ -10053,6 +10105,8 @@ def simulate_v3_build_tier(
             recovery_rate_mult=life_rec_rate_m_ws2,
             on_hit_flat=life_on_hit_flat,
             drain_trace=exp_res["_drain_trace"],
+            sevira_blood_nova_cd_s=_sevira_cd_s,
+            sevira_trigger_events=_sevira_trig_evts,
         )
         rs_std = run_wc_resource_sim(
             _life_leech_prof(std_res),
@@ -10069,6 +10123,8 @@ def simulate_v3_build_tier(
             recovery_rate_mult=life_rec_rate_m_ws2,
             on_hit_flat=life_on_hit_flat,
             drain_trace=std_res["_drain_trace"],
+            sevira_blood_nova_cd_s=_sevira_cd_s,
+            sevira_trigger_events=_sevira_trig_evts,
         )
         recovery_s = rs["avg_regen_s"] + rs["peak_inst_leech_s"] + rs["avg_on_hit_s"]
         life_recovery_s = rs["avg_eff_regen_s"] + rs["avg_eff_leech_s"] + rs["avg_on_hit_s"]
@@ -10340,13 +10396,20 @@ def simulate_v3_build_tier(
             cost_scale=0.0 if ev_life_costs_exp is None else 1.0,
             drain_trace=exp_res["_drain_trace"],
             event_cost_override=ev_life_costs_exp,
+            sevira_blood_nova_cd_s=_sevira_cd_s,
+            sevira_trigger_events=_sevira_trig_evts,
         )
         life_recovery_s = l_regen_s + rs_life_split["peak_inst_leech_s"] + rs_life_split["avg_on_hit_s"]
         recovery_s = rs_m["avg_eff_regen_s"] + rs_m["avg_eff_leech_s"]
         exp_res["cost_per_s"] = rs_m["realized_cost_s"]
         std_res["cost_per_s"] = rs_m_std["realized_cost_s"]
         has_non_bm_life_spend = (
-            mana_to_life_split_frac > 1e-9 or uses_atalui or sb_uses_atalui or use_berserk or wc_has_silas
+            mana_to_life_split_frac > 1e-9
+            or uses_atalui
+            or sb_uses_atalui
+            or use_berserk
+            or wc_has_silas
+            or _has_sevira_sustain
         )
         sustain_ok_mana = (
             rs_m["oom_events"] == 0
@@ -10772,6 +10835,8 @@ def simulate_v3_build_tier(
                     on_hit_flat=life_on_hit_flat,
                     drain_trace=trough_prof_use["_drain_trace"],
                     incoming_damage_hits=inc_seq,
+                    sevira_blood_nova_cd_s=_sevira_cd_s,
+                    sevira_trigger_events=_sevira_trig_evts,
                 )
             else:
                 rp_sim = run_wc_resource_sim(
@@ -10793,6 +10858,8 @@ def simulate_v3_build_tier(
                     cost_scale=mana_to_life_split_frac,
                     drain_trace=trough_prof_use["_drain_trace"],
                     incoming_damage_hits=inc_seq,
+                    sevira_blood_nova_cd_s=_sevira_cd_s,
+                    sevira_trigger_events=_sevira_trig_evts,
                 )
             snaps = rp_sim.get("incoming_hits_snapshots") or []
             rec_between = round(float(snaps[1][1]) - max(0.0, float(snaps[0][2])), 1) if len(snaps) >= 2 else 0.0
@@ -10935,7 +11002,14 @@ def simulate_v3_build_tier(
         )
         clear_on_hit = gg.get("life_on_hit", 0.0) + clear_stats.get("life_on_hit", 0.0)
         clr_berserk_drain_s = (0.001 * clear_life * clr_avg_rage) if use_berserk else 0.0
-        clr_cost_s = clr_cyc_life_s * clr_eff_as_cyc + clr_bc_cost_s + clr_stance_extra_cost_s + clr_berserk_drain_s
+        clr_sevira_drain_s = (0.25 * clear_life / 4.0) if _sevira_on_clear else 0.0
+        clr_cost_s = (
+            clr_cyc_life_s * clr_eff_as_cyc
+            + clr_bc_cost_s
+            + clr_stance_extra_cost_s
+            + clr_berserk_drain_s
+            + clr_sevira_drain_s
+        )
         clr_leech_phys_dps = max(clr_spin_phys_hit * clr_hits_s, float(sc_tough["effective_phys_dps"]))
         clr_leech_s = min(
             0.10 * clear_life * clear_recovery_rate,
@@ -10951,8 +11025,12 @@ def simulate_v3_build_tier(
             clr_leech_phys_dps * (m_leech_pct / 100.0) * clr_leech_res_m * m_leech_amt_m * mom_rec_m,
         )
         clr_rec_s = base_m_regen + lav_eff_s + clr_m_leech_s + mana_on_hit_flat * clr_hits_s
-        clear_sustain_ok = bool(clr_rec_s >= clr_cost_s - 1e-6)
+        clr_sevira_drain_s = (0.25 * clear_life / 4.0) if _sevira_on_clear else 0.0
+        clear_sustain_ok = bool(
+            clr_rec_s >= clr_cost_s - 1e-6 and ((not _sevira_on_clear) or life_recovery_s >= clr_sevira_drain_s - 1e-6)
+        )
     _boss_sustain_ok = bool(sustain_detail["sustain_ok"])
+    sustain_detail["sevira_life_drain_s"] = round(_sevira_avg_drain_s, 1)
     sustain_detail["clear_sustain_ok"] = clear_sustain_ok
     sustain_detail["clear_cost_s"] = round(clr_cost_s, 1)
     sustain_detail["clear_rec_s"] = round(clr_rec_s, 1)
@@ -11166,9 +11244,18 @@ def simulate_v3_build_tier(
             dyn_asc_choices.pop("Manifold Master (50042)", None)
 
         if "30726" in asc_alloc_set:
-            dyn_asc_choices["Formative Years (30726)"] = (
-                "Pit Fighter (49529) — Grants Blood of the Arena (20% Phys Hit Damage causes Blood Loss + Leech)"
-            )
+            if bp.formative_years == "slumborn":
+                dyn_asc_choices["Formative Years (30726)"] = (
+                    "Slumborn Cunning (52303) — Grants Sand of the Dunes (Sand Disks + Blood Pool)"
+                )
+            elif bp.formative_years == "blackguard":
+                dyn_asc_choices["Formative Years (30726)"] = (
+                    "Blackguard Training (19496) — Grants Blades of the Blackguard"
+                )
+            else:
+                dyn_asc_choices["Formative Years (30726)"] = (
+                    "Pit Fighter (49529) — Grants Blood of the Arena (20% Phys Hit Damage causes Blood Loss + Leech)"
+                )
         else:
             dyn_asc_choices.pop("Formative Years (30726)", None)
 
@@ -11619,7 +11706,11 @@ def simulate_v3_build_tier(
             * (1.0 + 0.10 * min(10.0, _ev_tot_flickers * 0.6))
             * math.sqrt(max(0.2, 1.0 + (base_char_inc_aoe + _ev_inc_aoe) / 100.0)),
         )
-        _ev_cost_s = (_ev_mana / max(0.4, _ev_cycle_s)) + (clr_berserk_drain_s if has_blood_magic else 0.0)
+        _ev_cost_s = (
+            (_ev_mana / max(0.4, _ev_cycle_s))
+            + (clr_berserk_drain_s if has_blood_magic else 0.0)
+            + (clr_sevira_drain_s if has_blood_magic else 0.0)
+        )
         if has_blood_magic:
             _ev_leech_s = min(
                 0.10 * clear_life * clear_recovery_rate,
@@ -11632,7 +11723,10 @@ def simulate_v3_build_tier(
                 _ev_clear_dps * (m_leech_pct / 100.0) * clr_leech_res_m * m_leech_amt_m * mom_rec_m,
             )
             clr_rec_s = base_m_regen + lav_eff_s + _ev_m_leech_s + mana_on_hit_flat * (_ev_tot_flickers / _ev_cycle_s)
-        _ev_cost_ok = bool(clr_rec_s >= _ev_cost_s - 1e-6)
+        _ev_cost_ok = bool(
+            clr_rec_s >= _ev_cost_s - 1e-6
+            and (has_blood_magic or (not _sevira_on_clear) or life_recovery_s >= clr_sevira_drain_s - 1e-6)
+        )
         _eviscerate_active = bool(_ev_frenzy_sustain_ok and _ev_cost_ok)
         clear_dps = _ev_clear_dps
         # Recompute Herald of Blood / pack_clear_mult strictly from Eviscerate (zero Cyclone support leakage!)
@@ -11818,7 +11912,7 @@ def simulate_v3_build_tier(
         _is_ws1_rec_s = (
             _is_fire_leech_s + _is_regen_s + _is_recoup_s + _is_lok_s + life_on_hit_flat * (_is_strikes / _is_cycle_s)
         )
-        _is_ws1_drain_s = _is_self_fire_dps + (clr_berserk_drain_s if has_blood_magic else 0.0)
+        _is_ws1_drain_s = _is_self_fire_dps + (clr_berserk_drain_s if has_blood_magic else 0.0) + clr_sevira_drain_s
         _is_sustain_ok = bool(
             _has_oro_ws1_or_ws2
             and (_is_ws1_rec_s >= _is_ws1_drain_s - 1e-6)
@@ -12072,7 +12166,11 @@ def simulate_v3_build_tier(
             40.0 if "Cooldown Recovery II" in _bl_sups else (20.0 if "Cooldown Recovery I" in _bl_sups else 0.0)
         )
         _bl_cdr += _tot_inc_cdr_all
-        _bl_cd_s = max(0.10, (float(_bl_row["cd_s"]) + _flat_cd_delta_s) / max(0.5, 1.0 + _bl_cdr / 100.0))
+        # Priority-1 GGPK `Skills/other.lua:19802-19805`: `base_cooldown_speed_+%_final = -50` (x0.50 CDR rate!)
+        _bl_more_cdr = 0.50 if _bl_uhtred else 1.0
+        _bl_cd_s = max(
+            0.10, (float(_bl_row["cd_s"]) + _flat_cd_delta_s) / max(0.25, (1.0 + _bl_cdr / 100.0) * _bl_more_cdr)
+        )
         _bl_dist_m = float(_bl_row["dist_m"])  # +2.5m distance is Gemling-only altQualityStats
         _opt_skills["Blink"] = {
             "active": True,

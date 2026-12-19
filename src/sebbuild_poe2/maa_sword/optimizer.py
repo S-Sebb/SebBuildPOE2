@@ -9250,7 +9250,12 @@ def _optimize_tier_diverse_joint(
     alt_finalist: dict | None = None
     for rk_alt, res_alt, sv_alt, *_ in p3_results[1:]:
         alt_r2_mode = str((res_alt.get("gear_spec") or {}).get("ring2_mode", "rare"))
-        if alt_r2_mode != win_r2_mode and rk_alt[0] == 1 and rk_alt[1] == 1:
+        if (
+            alt_r2_mode != win_r2_mode
+            and rk_alt[0] == 1
+            and rk_alt[1] == 1
+            and meets_ehp_qualification(res_alt, t, use_search_margin=False)
+        ):
             alt_finalist = dict(res_alt)
             alt_finalist["search_evidence"] = {
                 "objective_weights": dict(MAA_OBJECTIVE_WEIGHTS),
@@ -9269,7 +9274,11 @@ def _optimize_tier_diverse_joint(
         # `refine_tier_simple_playstyle_and_aoe` which re-runs a strict budget-capped jewel search & enforces the 15D gate!
         for rk_alt, res_alt, sv_alt, *_ in p3_results[1:]:
             alt_r2_mode = str((res_alt.get("gear_spec") or {}).get("ring2_mode", "rare"))
-            if alt_r2_mode != win_r2_mode and rk_alt[0] == 1:
+            if (
+                alt_r2_mode != win_r2_mode
+                and rk_alt[0] == 1
+                and meets_ehp_qualification(res_alt, t, use_search_margin=False)
+            ):
                 alt_finalist = dict(res_alt)
                 alt_finalist["search_evidence"] = {
                     "objective_weights": dict(MAA_OBJECTIVE_WEIGHTS),
@@ -10194,6 +10203,18 @@ def refresh_final_benchmarks(
             candidate = (*links[:idx_m], rep, *links[idx_m + 1 :])
             label = f"{rep.lower().replace(' ', '_')}_instead_of_mobility"
             cyc_frontier[label] = _eval_diag(dataclasses.replace(win_bp, cyc_supports=candidate), label)
+    if t in ("late", "chase"):
+        for _pc_lbl, _pc_sups in (
+            (
+                "pure_clear_cc2_rf2_mom_b2_r3",
+                ("Close Combat II", "Rageforged II", "Momentum", "Burgeon II", "Rage III"),
+            ),
+            (
+                "pure_clear_cc2_rf2_hs_b2_r3",
+                ("Close Combat II", "Rageforged II", "Heavy Swing", "Burgeon II", "Rage III"),
+            ),
+        ):
+            cyc_frontier[_pc_lbl] = _eval_diag(dataclasses.replace(win_bp, cyc_supports=_pc_sups), _pc_lbl)
 
     # Explicit priced & causal 4-scenario comparison of ALL map/boss Cyclone enhancement routes on the matched winner kit:
     # - No-setup 1-button baseline (rare Ring2, no BC, no map stance)
@@ -11738,7 +11759,9 @@ def refine_tier_simple_playstyle_and_aoe(
         sp_ranked = sp_ranked_by_prof[p_idx]
         sp_ranked.sort(key=lambda kv: kv[0], reverse=True)
         sp_to_search = (
-            [sp_ranked[0][1]] if (sp_ranked and sp_ranked[0][0][0] == 1) else [sp_k for _, sp_k in sp_ranked[:2]]
+            [sp_ranked[0][1]]
+            if (sp_ranked and (sp_ranked[0][0][0] == 1 or len(prof_entries) > 16))
+            else [sp_k for _, sp_k in sp_ranked[:2]]
         )
         for sp_pre in sp_to_search:
             bp_try = _apply_spirit_preset_to_bp(bp_seed, sp_pre, **rot_kw)
@@ -11881,7 +11904,7 @@ def refine_tier_simple_playstyle_and_aoe(
     shortlist: list[dict] = []
     seen_pids: set[str] = set()
     for h in candidate_hits:
-        if len(shortlist) < 4:
+        if len(shortlist) < 2:
             shortlist.append(h)
             seen_pids.add(h["prof_id"])
     # Ensure at least one Blood-stance, Sand-stance, and 1-button baseline make the shortlist if legal
@@ -11924,8 +11947,8 @@ def refine_tier_simple_playstyle_and_aoe(
     for (sl_idx, gs_sfx, it_sfx), (rk_sfx0, r_sfx0) in zip(sfx_meta, sfx_outs):
         sfx_by_sl[sl_idx].append((rk_sfx0, gs_sfx, it_sfx, r_sfx0))
 
-    for sl_idx, best_prof_hit in enumerate(shortlist):
-        full_prof_id = best_prof_hit["prof_id"]
+    def _refine_shortlist_entry(sl_pair: tuple[int, dict]) -> tuple[dict, tuple[int, int, float], dict]:
+        sl_idx, best_prof_hit = sl_pair
         best_prof_rk = best_prof_hit["screen_rk"]
         # 2a. Fast weapon suffix sweep (`berserk_ruin`, `infamy_ruin`, `berserk_infamy`): direct sim first,
         #     then re-run `search_maa_supports` only if an alternative suffix beats current!
@@ -12056,6 +12079,18 @@ def refine_tier_simple_playstyle_and_aoe(
         _prof_led = build_maa_whole_build_cost_ledger(
             t, _prof_rec, best_prof_hit["items"], (), anoint_name=best_prof_hit["anoint"]
         )
+        return best_prof_hit, best_prof_rk, _prof_led
+
+    if len(shortlist) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(shortlist))) as _sl_tex:
+            sl_refined = list(_sl_tex.map(_refine_shortlist_entry, enumerate(shortlist)))
+    elif len(shortlist) == 1:
+        sl_refined = [_refine_shortlist_entry((0, shortlist[0]))]
+    else:
+        sl_refined = []
+
+    for best_prof_hit, best_prof_rk, _prof_led in sl_refined:
+        full_prof_id = best_prof_hit["prof_id"]
         _prof_bud_ok = 1 if _prof_led["within_known_budget_gate"] else 0
         _prof_enh_ok = 1 if best_prof_hit["res"]["clearing"].get("qualifies_map_and_boss_enhancement") else 0
         _prof_sel_key = (best_prof_rk[0], _prof_bud_ok, _prof_enh_ok, best_prof_rk[1], best_prof_rk[2])
@@ -12161,6 +12196,7 @@ def refine_tier_simple_playstyle_and_aoe(
                 key=int,
             )
             best_add: tuple[tuple[int, int, float], str, dict] | None = None
+            refill_cands: list[tuple[str, list[str]]] = []
             for cand_n in frontier:
                 trial_alloc = sorted(cur_set | {cand_n}, key=int)
                 if not audit_attribute_node_hygiene(trial_alloc, tg.adj, tg.eff_nodes, root=root).is_clean:
@@ -12168,24 +12204,22 @@ def refine_tier_simple_playstyle_and_aoe(
                 s1_trial = (set(trial_alloc) - set(win_ws2)) | ws1_excl
                 if not audit_attribute_node_hygiene(s1_trial, tg.adj, tg.eff_nodes, root=root).is_clean:
                     continue
-                try:
-                    r_add = v4.simulate_v3_build_tier(
-                        win_bp,
-                        t,
-                        fixed_alloc_nodes=trial_alloc,
-                        ws2_nodes_override=win_ws2,
-                        ws1_nodes_override=win_ws1,
-                        items_override=win_items,
-                        jewel_loadout=win_jwls,
-                        disconnected_nodes=win_disc,
-                        amulet_anoint=win_anoint,
-                        enforce_price_cap=False,
-                    )
-                except (ValueError, AssertionError):
-                    continue
-                rk_add = _eval_rank_key(r_add, t)
-                if rk_add >= best_rk_refill and (best_add is None or rk_add > best_add[0]):
-                    best_add = (rk_add, cand_n, r_add)
+                refill_cands.append((cand_n, trial_alloc))
+            if refill_cands:
+                refill_tasks = [
+                    (win_bp, t, trial_alloc, win_ws2, win_ws1, win_items, win_jwls, win_disc, win_anoint)
+                    for _, trial_alloc in refill_cands
+                ]
+                refill_outs = (
+                    list(pool.map(_worker_maa_sim_no_cap, refill_tasks))
+                    if len(refill_tasks) > 1
+                    else [_worker_maa_sim_no_cap(refill_tasks[0])]
+                )
+                for (cand_n, _), (rk_add, r_add) in zip(refill_cands, refill_outs):
+                    if r_add is None:
+                        continue
+                    if rk_add >= best_rk_refill and (best_add is None or rk_add > best_add[0]):
+                        best_add = (rk_add, cand_n, r_add)
             if best_add is None:
                 break
             best_rk_refill, add_nid, win_res = best_add
@@ -14197,11 +14231,12 @@ def _expand_and_select_late_chase_fun_comfort(
             p["gear_spec"] = gs_d
         if asc_preset_override and asc_preset_override in _MAA_ASC_PRESETS:
             ap = _MAA_ASC_PRESETS[asc_preset_override]
+            asc_id, asc_name, _asc_cls_id, asc_start = v4.resolve_duelist_asc_meta(ap["nodes"], ap)
             p["asc_preset"] = asc_preset_override
             p["asc_nodes"] = list(ap["nodes"])
-            p["asc_id"] = ap["asc_id"]
-            p["asc_name"] = ap["asc_name"]
-            p["asc_start"] = ap["asc_start"]
+            p["asc_id"] = asc_id
+            p["asc_name"] = asc_name
+            p["asc_start"] = asc_start
             p["knight_standard"] = ap.get("knight_standard", "none")
             p["knight_crusade_mode"] = ap.get("knight_crusade_mode", "boss_dmg")
             p["squire_skills"] = list(ap.get("squire_skills") or ())
@@ -14335,39 +14370,55 @@ def _expand_and_select_late_chase_fun_comfort(
         if is_refined:
             _body_rune_fix = "Greater Body Rune" if t == "late" else "Perfect Body Rune"
             for _amu_sp in ("rare_melee_spirit", "rare_melee_spirit_attr"):
-                for sp_hi in ("blink_hob_berserk", "blink_hot_berserk", "blink_hob_wb", "blink_hot_wb"):
+                for sp_hi in (
+                    "blink_hob_berserk",
+                    "blink_hob_berserk_vit2",
+                    "blink_hot_berserk",
+                    "blink_hot_berserk_vit2",
+                    "blink_hob_wb",
+                    "blink_hot_wb",
+                ):
                     for r_lbl, r_kw in (_rot_variants[1], _rot_variants[3]):
-                        _enqueue(
-                            f"{a_lbl}|amu={_amu_sp}|sp={sp_hi}|rot={r_lbl}",
-                            _make_variant_payload(
-                                a_row,
-                                sp_pre=sp_hi,
-                                rot_override=r_kw,
-                                gs_override={"amulet_mode": _amu_sp},
-                                drop_travel=True,
-                            ),
-                            tmpl_row,
-                        )
-            # Blink + Life/STR micro-repair + Uhtred's Constellation (3-charge Blink) + Quipolatl CDR!
+                        for _bl_lbl, _bl_sups in (
+                            ("fast1c", ["Cooldown Recovery II"]),
+                            ("uhtred3c", ["Uhtred's Constellation", "Cooldown Recovery II"]),
+                        ):
+                            _enqueue(
+                                f"{a_lbl}|amu={_amu_sp}|sp={sp_hi}|rot={r_lbl}|bl={_bl_lbl}",
+                                _make_variant_payload(
+                                    a_row,
+                                    sp_pre=sp_hi,
+                                    rot_override=r_kw,
+                                    gs_override={"amulet_mode": _amu_sp},
+                                    ss_override={"Blink": _bl_sups},
+                                    drop_travel=True,
+                                ),
+                                tmpl_row,
+                            )
+            # Blink + Life/STR micro-repair: test BOTH fast 1-charge Blink (2.733s CD) and 3-charge Uhtred Blink (5.467s CD)!
             for _bl_sp_k in ("blink_berserk", "blink_hob", "blink_hot"):
-                _enqueue(
-                    f"{a_lbl}|sp={_bl_sp_k}|life_fix|uhtred",
-                    _make_variant_payload(
-                        a_row,
-                        sp_pre=_bl_sp_k,
-                        rot_override=_rot_variants[3][1],
-                        gs_override={
-                            "gloves_rune": _body_rune_fix,
-                            "belt_mode": "rare_heavy_armour_str"
-                            if t == "late"
-                            else (a_row.get("gear_spec") or {}).get("belt_mode", "mageblood_crit_jade_res"),
-                            "boots_rune": "Farrul's Rune of the Chase",
-                        },
-                        ss_override={"Blink": ["Uhtred's Constellation", "Cooldown Recovery II"]},
-                        drop_travel=True,
-                    ),
-                    tmpl_row,
-                )
+                for _bl_lbl, _bl_sups in (
+                    ("fast1c", ["Cooldown Recovery II"]),
+                    ("uhtred3c", ["Uhtred's Constellation", "Cooldown Recovery II"]),
+                ):
+                    _enqueue(
+                        f"{a_lbl}|sp={_bl_sp_k}|life_fix|{_bl_lbl}",
+                        _make_variant_payload(
+                            a_row,
+                            sp_pre=_bl_sp_k,
+                            rot_override=_rot_variants[3][1],
+                            gs_override={
+                                "gloves_rune": _body_rune_fix,
+                                "belt_mode": "rare_heavy_armour_str"
+                                if t == "late"
+                                else (a_row.get("gear_spec") or {}).get("belt_mode", "mageblood_crit_jade_res"),
+                                "boots_rune": "Farrul's Rune of the Chase",
+                            },
+                            ss_override={"Blink": _bl_sups},
+                            drop_travel=True,
+                        ),
+                        tmpl_row,
+                    )
             # Open Late/Chase Clearing Skills: Eviscerate & WS1 Oro's Sacrifice Infernal Step competing head-to-head with Cyclone!
             _enqueue(
                 f"{a_lbl}|clr=eviscerate|smark",
@@ -14405,6 +14456,160 @@ def _expand_and_select_late_chase_fun_comfort(
                 ),
                 tmpl_row,
             )
+            # Honest pure-Clear DPS sweep (for fair `DamageOptimumRef.opt_clear`) + hybrid AoE/DPS Cyclone frontier!
+            _pure_clear_cyc_bars: tuple[tuple[str, list[str]], ...] = (
+                ("cc2_rf2_mom_b2_r3", ["Close Combat II", "Rageforged II", "Momentum", "Burgeon II", "Rage III"]),
+                ("cc2_rf2_hs_b2_r3", ["Close Combat II", "Rageforged II", "Heavy Swing", "Burgeon II", "Rage III"]),
+                ("cc2_rf2_heft_b2_r3", ["Close Combat II", "Rageforged II", "Heft", "Burgeon II", "Rage III"]),
+                (
+                    "cc2_rf2_ra2_b2_r3",
+                    ["Close Combat II", "Rageforged II", "Rapid Attacks II", "Burgeon II", "Rage III"],
+                ),
+                (
+                    "cc2_rf2_ea2_b2_r3",
+                    ["Close Combat II", "Rageforged II", "Elemental Armament II", "Burgeon II", "Rage III"],
+                ),
+                ("cc2_rf2_br2_b2_r3", ["Close Combat II", "Rageforged II", "Brutality II", "Burgeon II", "Rage III"]),
+                ("cc2_rf2_mom_hs_r3", ["Close Combat II", "Rageforged II", "Momentum", "Heavy Swing", "Rage III"]),
+            )
+            _hybrid_aoe_cyc_bars: tuple[tuple[str, list[str]], ...] = (
+                (
+                    "aoe_cc2_rf2_b2_r3",
+                    ["Magnified Area II", "Close Combat II", "Rageforged II", "Burgeon II", "Rage III"],
+                ),
+                (
+                    "aoe_rf2_mom_b2_r3",
+                    ["Magnified Area II", "Rageforged II", "Momentum", "Burgeon II", "Rage III"],
+                ),
+                (
+                    "aoe_cc2_mom_b2_r3",
+                    ["Magnified Area II", "Close Combat II", "Momentum", "Burgeon II", "Rage III"],
+                ),
+                (
+                    "aoe_rf2_b2_r3_mob",
+                    ["Magnified Area II", "Rageforged II", "Burgeon II", "Rage III", "Mobility"],
+                ),
+                (
+                    "aoe_cc2_b2_r3_mob",
+                    ["Magnified Area II", "Close Combat II", "Burgeon II", "Rage III", "Mobility"],
+                ),
+            )
+            _is_maa_bkt = _maa_archetype_bucket(a_row).startswith("maa")
+            _slum_asc = "maa_slumborn_sand_disks_karui_bs" if _is_maa_bkt else None
+            _chase_clr_gs = (
+                {"boots_rune": "Legacy of Trampletoe", "use_cradle_of_blood": True} if t == "chase" else None
+            )
+            for _cb_lbl, _cb_sups in _pure_clear_cyc_bars:
+                _enqueue(
+                    f"{a_lbl}|pure_clr={_cb_lbl}",
+                    _make_variant_payload(a_row, ss_override={"Cyclone": _cb_sups}),
+                    tmpl_row,
+                )
+                if _slum_asc is not None or _chase_clr_gs is not None:
+                    _enqueue(
+                        f"{a_lbl}|pure_clr_max={_cb_lbl}",
+                        _make_variant_payload(
+                            a_row,
+                            asc_preset_override=_slum_asc,
+                            gs_override=_chase_clr_gs,
+                            ss_override={"Cyclone": _cb_sups},
+                            drop_travel=True,
+                        ),
+                        tmpl_row,
+                    )
+            for _hb_lbl, _hb_sups in _hybrid_aoe_cyc_bars:
+                _enqueue(
+                    f"{a_lbl}|hyb_clr={_hb_lbl}",
+                    _make_variant_payload(
+                        a_row,
+                        asc_preset_override=_slum_asc,
+                        gs_override=_chase_clr_gs,
+                        ss_override={"Cyclone": _hb_sups},
+                        drop_travel=True,
+                    ),
+                    tmpl_row,
+                )
+                if _is_maa_bkt:
+                    _enqueue(
+                        f"{a_lbl}|hyb_clr_sa={_hb_lbl}",
+                        _make_variant_payload(
+                            a_row,
+                            asc_preset_override=_slum_asc,
+                            gs_override=_chase_clr_gs,
+                            ss_override={"Cyclone": _hb_sups},
+                            opt_override={"use_shock_and_awe": True},
+                            drop_travel=True,
+                        ),
+                        tmpl_row,
+                    )
+                    _enqueue(
+                        f"{a_lbl}|hyb_clr_sw={_hb_lbl}",
+                        _make_variant_payload(
+                            a_row,
+                            asc_preset_override=_slum_asc,
+                            gs_override=_chase_clr_gs,
+                            ss_override={"Cyclone": _hb_sups},
+                            opt_override={"use_slicing_winds": True},
+                            drop_travel=True,
+                        ),
+                        tmpl_row,
+                    )
+                if t == "chase":
+                    for _bl_lbl, _bl_sups in (
+                        ("fast1c", ["Cooldown Recovery II"]),
+                        ("uhtred3c", ["Uhtred's Constellation", "Cooldown Recovery II"]),
+                    ):
+                        _enqueue(
+                            f"{a_lbl}|chase_blink_hob_vit2_{_bl_lbl}|{_hb_lbl}",
+                            _make_variant_payload(
+                                a_row,
+                                asc_preset_override=_slum_asc,
+                                sp_pre="blink_hob_berserk_vit2",
+                                gs_override={
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                ss_override={"Cyclone": _hb_sups, "Blink": _bl_sups},
+                                drop_travel=True,
+                            ),
+                            tmpl_row,
+                        )
+                        _enqueue(
+                            f"{a_lbl}|chase_blink_hob_vit2_ac_{_bl_lbl}|{_hb_lbl}",
+                            _make_variant_payload(
+                                a_row,
+                                asc_preset_override=_slum_asc,
+                                sp_pre="blink_hob_berserk_vit2",
+                                gs_override={
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                ss_override={"Cyclone": _hb_sups, "Blink": _bl_sups},
+                                opt_override={"use_ancestral_cry": True},
+                                drop_travel=True,
+                            ),
+                            tmpl_row,
+                        )
+                        _enqueue(
+                            f"{a_lbl}|chase_blink_hob_vit2_sa_{_bl_lbl}|{_hb_lbl}",
+                            _make_variant_payload(
+                                a_row,
+                                asc_preset_override=_slum_asc,
+                                sp_pre="blink_hob_berserk_vit2",
+                                gs_override={
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                ss_override={"Cyclone": _hb_sups, "Blink": _bl_sups},
+                                opt_override={"use_shock_and_awe": True},
+                                drop_travel=True,
+                            ),
+                            tmpl_row,
+                        )
+
             # Exhaustive Priority-1 Flashy & Speed Tech (Cradle of Blood, Trampletoe, Atziri's Acuity, Venopuncture,
             # Choir of the Storm, Master's Reach + Sable Edge, Birth of Fury, Berek's Respite, Edyrn's Tusks, Lightning Coil,
             # Ancestral Cry, Sevira's Devotion, Fan The Flames II, Haemocrystals, Tear, Warbands, Slumborn Sand Disks!)
@@ -14503,11 +14708,177 @@ def _expand_and_select_late_chase_fun_comfort(
                             "slumborn_sand_disks",
                             {"asc_preset_override": "maa_slumborn_sand_disks_karui_bs", "drop_travel": True},
                         ),
+                        (
+                            "slumborn_sa",
+                            {
+                                "asc_preset_override": "maa_slumborn_sand_disks_karui_bs",
+                                "opt_override": {"use_shock_and_awe": True},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "slumborn_sw",
+                            {
+                                "asc_preset_override": "maa_slumborn_sand_disks_karui_bs",
+                                "opt_override": {"use_slicing_winds": True},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "slumborn_ancestral_cry",
+                            {
+                                "asc_preset_override": "maa_slumborn_sand_disks_karui_bs",
+                                "opt_override": {"use_ancestral_cry": True},
+                                "drop_travel": True,
+                            },
+                        ),
                     ]
                 )
             if t == "chase":
                 _tech_trials.extend(
                     [
+                        (
+                            "legacy_trampletoe_cradle",
+                            {
+                                "gs_override": {
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "cradle_legacy_sevira_slumborn",
+                            {
+                                "asc_preset_override": (
+                                    "maa_slumborn_sand_disks_karui_bs"
+                                    if _maa_archetype_bucket(a_row).startswith("maa")
+                                    else None
+                                ),
+                                "gs_override": {
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "ss_override": {"Cyclone": [*_base_cyc_s[:4], "Sevira's Devotion"]},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "cradle_legacy_sevira_slumborn_ac",
+                            {
+                                "asc_preset_override": (
+                                    "maa_slumborn_sand_disks_karui_bs"
+                                    if _maa_archetype_bucket(a_row).startswith("maa")
+                                    else None
+                                ),
+                                "gs_override": {
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "ss_override": {"Cyclone": [*_base_cyc_s[:4], "Sevira's Devotion"]},
+                                "opt_override": {"use_ancestral_cry": True},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "cradle_legacy_slumborn_blink_hob_vit2_fast1c",
+                            {
+                                "asc_preset_override": (
+                                    "maa_slumborn_sand_disks_karui_bs"
+                                    if _maa_archetype_bucket(a_row).startswith("maa")
+                                    else None
+                                ),
+                                "sp_pre": "blink_hob_berserk_vit2",
+                                "gs_override": {
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "ss_override": {"Blink": ["Cooldown Recovery II"]},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "cradle_legacy_slumborn_blink_hob_vit2_uhtred3c",
+                            {
+                                "asc_preset_override": (
+                                    "maa_slumborn_sand_disks_karui_bs"
+                                    if _maa_archetype_bucket(a_row).startswith("maa")
+                                    else None
+                                ),
+                                "sp_pre": "blink_hob_berserk_vit2",
+                                "gs_override": {
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "ss_override": {"Blink": ["Uhtred's Constellation", "Cooldown Recovery II"]},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "cradle_legacy_sevira_slumborn_blink_hob_vit2",
+                            {
+                                "asc_preset_override": (
+                                    "maa_slumborn_sand_disks_karui_bs"
+                                    if _maa_archetype_bucket(a_row).startswith("maa")
+                                    else None
+                                ),
+                                "sp_pre": "blink_hob_berserk_vit2",
+                                "gs_override": {
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "ss_override": {
+                                    "Cyclone": [*_base_cyc_s[:4], "Sevira's Devotion"],
+                                    "Blink": ["Cooldown Recovery II"],
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "cradle_legacy_sevira_slumborn_blink_hot_vit2",
+                            {
+                                "asc_preset_override": (
+                                    "maa_slumborn_sand_disks_karui_bs"
+                                    if _maa_archetype_bucket(a_row).startswith("maa")
+                                    else None
+                                ),
+                                "sp_pre": "blink_hot_berserk_vit2",
+                                "gs_override": {
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "ss_override": {
+                                    "Cyclone": [*_base_cyc_s[:4], "Sevira's Devotion"],
+                                    "Blink": ["Uhtred's Constellation", "Cooldown Recovery II"],
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "cradle_legacy_sevira_slumborn_portent_blink_mb",
+                            {
+                                "asc_preset_override": (
+                                    "maa_slumborn_sand_disks_karui_bs"
+                                    if _maa_archetype_bucket(a_row).startswith("maa")
+                                    else None
+                                ),
+                                "sp_pre": "hob_berserk_vit2",
+                                "gs_override": {
+                                    "amulet_mode": "portent_blink",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "ss_override": {
+                                    "Cyclone": [*_base_cyc_s[:4], "Sevira's Devotion"],
+                                    "Blink": ["Uhtred's Constellation", "Cooldown Recovery II"],
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
                         (
                             "headhunter_cradle",
                             {
@@ -14994,6 +15365,13 @@ def main() -> None:
                 _snap_file = _snap_dir / Path(_baseline_resolved).name
                 _snap_file.write_bytes(Path(_baseline_resolved).read_bytes())
                 _lane_snap_path = str(_snap_file)
+            if max_workers >= 12:
+                _w_late = max(lane_workers, round(max_workers * 0.46))
+                _w_chase = max(1, round(max_workers * 0.29))
+                _w_em = max(1, max_workers - _w_late - _w_chase)
+                lane_worker_map = {"early,mid": _w_em, "late": _w_late, "chase": _w_chase}
+            else:
+                lane_worker_map = {"early,mid": lane_workers, "late": lane_workers, "chase": lane_workers}
             lanes = [("early,mid", ["early", "mid"]), ("late", ["late"]), ("chase", ["chase"])]
             procs: list[tuple[str, subprocess.Popen]] = []
             for lane_spec, lane_ts in lanes:
@@ -15019,7 +15397,7 @@ def main() -> None:
                 env_l = dict(os.environ)
                 env_l["MAA_ONLY_TIERS"] = lane_spec
                 env_l["MAA_TIER_CACHE_DIR"] = str(lane_cache)
-                env_l["MAA_WORKERS"] = str(lane_workers)
+                env_l["MAA_WORKERS"] = str(lane_worker_map[lane_spec])
                 env_l["MAA_PARALLEL_LANES"] = "0"
                 if _lane_snap_path is not None:
                     env_l["MAA_BASELINE_JSON"] = _lane_snap_path
@@ -15319,15 +15697,21 @@ def main() -> None:
                 _inc_karui = str(inc_e.get("karui_lesson", "kaom"))
                 for _ai in range(1, 7):
                     _ar = inc_acts[f"act_{_ai}"]
+                    _clr_n = sorted(
+                        (set(inc_synced["camp_trees"][_ai]) - set(inc_synced["ws2_by_stage"].get(_ai, ())))
+                        | set(inc_synced["ws1_by_stage"].get(_ai, ())),
+                        key=int,
+                    )
                     _ev_a = CO.evaluate_campaign_act(
                         _ai,
-                        _ar["alloc_nodes"],
+                        inc_synced["camp_trees"][_ai],
                         _ar["weapon_base"],
                         _ar["gear_profile"],
                         _ar["skill_setup"],
                         _ar["asc_nodes"],
                         travel_map_override=inc_tmaps[_ai],
-                        jewel_loadout=B.build_campaign_jewels(_ai, _ar["alloc_nodes"]),
+                        clear_nodes=_clr_n,
+                        jewel_loadout=B.build_campaign_jewels(_ai, inc_synced["camp_trees"][_ai]),
                         karui_lesson=_inc_karui,
                     )
                     if not _ev_a.get("legal"):
@@ -15378,24 +15762,23 @@ def main() -> None:
             if inc_legal:
 
                 def _camp_score(acts_map: Mapping[str, dict]) -> float:
+                    """Authoritative sum of area-aware Acts 1-6 campaign objectives (`CO.evaluate_campaign_act`)."""
                     sc = 0.0
                     for _i in range(1, 7):
                         _m = (acts_map.get(f"act_{_i}") or {}).get("metrics") or {}
-                        sc += math.log(max(1.0, float(_m.get("boss_dps", 0.0)))) + 0.5 * math.log(
-                            max(1.0, float(_m.get("clear_dps", 0.0)))
-                        )
+                        sc += float(_m.get("objective", -1e9))
                     return sc
 
                 new_em_obj = _eval_rank_key(synced["E"], "early")[2] + _eval_rank_key(synced["M"], "mid")[2]
                 inc_em_obj = _eval_rank_key(inc_e, "early")[2] + _eval_rank_key(inc_m, "mid")[2]
                 new_c_sc = _camp_score((camp_res or {}).get("acts") or {})
                 inc_c_sc = _camp_score(inc_acts)
-                new_beats = (
-                    new_em_obj >= inc_em_obj - 1e-6
-                    and new_c_sc >= inc_c_sc - 1e-6
-                    and (new_em_obj > inc_em_obj + 1e-6 or new_c_sc > inc_c_sc + 1e-6)
+                inc_strictly_better_both = (
+                    inc_em_obj >= new_em_obj - 1e-6
+                    and inc_c_sc >= new_c_sc - 1e-6
+                    and (inc_em_obj > new_em_obj + 1e-6 or inc_c_sc > new_c_sc + 1e-6)
                 )
-                if not new_beats:
+                if inc_strictly_better_both:
                     synced = inc_synced
                     camp_res = inc_camp
                     joint_karui = str(inc_e.get("karui_lesson", joint_karui))
@@ -15404,9 +15787,46 @@ def main() -> None:
                     pack["campaign_stages"] = camp_res
                     print(
                         f"  [PROG] Preserved superior incumbent Acts 1-6 / Early / Mid progression "
-                        f"(EM obj inc={inc_em_obj:.4f} vs new={new_em_obj:.4f}; camp inc={inc_c_sc:.3f} vs new={new_c_sc:.3f})",
+                        f"(EM obj inc={inc_em_obj:.4f} vs new={new_em_obj:.4f}; area-aware camp inc={inc_c_sc:.3f} vs new={new_c_sc:.3f})",
                         flush=True,
                     )
+                elif inc_em_obj > new_em_obj + 1e-4 and new_c_sc > inc_c_sc + 1e-6:
+                    # Incumbent Early/Mid beats new Early/Mid, while the fresh campaign beats the old campaign
+                    # on the new area-aware objective: re-optimize Acts 1-6 anchored to incumbent Early so we
+                    # never revert to an area-blind campaign!
+                    _inc_fresh_camp = CO.optimize_campaign_acts_1_to_6(
+                        inc_e, tg=tg, prior_campaign_acts=prior_camp_acts, max_workers=max_workers
+                    )
+                    _hyb_pack = {
+                        "early": copy.deepcopy(incumbent_snapshot_raw["early"]),
+                        "mid": copy.deepcopy(incumbent_snapshot_raw["mid"]),
+                        "late": copy.deepcopy(synced["L"]),
+                        "chase": copy.deepcopy(synced["C"]),
+                        "campaign_stages": _inc_fresh_camp,
+                    }
+                    _hyb_synced = passive_search.replay_progression(_hyb_pack)
+                    _hyb_em_obj = (
+                        _eval_rank_key(_hyb_synced["E"], "early")[2] + _eval_rank_key(_hyb_synced["M"], "mid")[2]
+                    )
+                    _hyb_c_sc = _camp_score((_inc_fresh_camp or {}).get("acts") or {})
+                    if _hyb_em_obj >= new_em_obj - 1e-6 and _hyb_c_sc >= new_c_sc - 1e-6:
+                        synced = _hyb_synced
+                        camp_res = _inc_fresh_camp
+                        joint_karui = str(_hyb_synced["E"].get("karui_lesson", joint_karui))
+                        for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
+                            pack[tier] = synced[key]
+                        pack["campaign_stages"] = camp_res
+                        print(
+                            f"  [PROG] Preserved superior incumbent Early/Mid with fresh area-aware Acts 1-6 "
+                            f"(EM obj hyb={_hyb_em_obj:.4f} vs new={new_em_obj:.4f}; area-aware camp hyb={_hyb_c_sc:.3f} vs new={new_c_sc:.3f})",
+                            flush=True,
+                        )
+                    else:
+                        print(
+                            f"  [PROG] Kept new Early/Mid + area-aware Acts 1-6 over incumbent "
+                            f"(EM obj new={new_em_obj:.4f} vs inc={inc_em_obj:.4f}; area-aware camp new={new_c_sc:.3f} vs inc={inc_c_sc:.3f}, hyb={_hyb_c_sc:.3f})",
+                            flush=True,
+                        )
         except (ValueError, RuntimeError, AssertionError, KeyError) as _exc_inc:
             print(f"  [PROG] Incumbent Acts 1-6 / Early / Mid preservation skipped: {_exc_inc}", flush=True)
     res_early, res_mid, res_late, res_chase = synced["E"], synced["M"], synced["L"], synced["C"]

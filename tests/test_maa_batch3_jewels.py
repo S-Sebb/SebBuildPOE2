@@ -28,76 +28,16 @@ def maa_ctx() -> dict:
     raw = json.loads(MAA_RESULTS_JSON.read_text())
     bps = v4.get_v3_blueprints()
     maa_v6 = next(b for b in bps if b.key == "master_at_arms_blood_sand_sword")
-    bp_base = dataclasses.replace(
-        maa_v6,
-        asc_nodes=["34463", "50042", "8478", "32805", "45394", "30726", "1276", "57008", "27144", "34566", "49874"],
-        lucky_phys=False,
-        use_malice_impale=True,
-        use_her_decl=False,
-        v7_maa_supports=True,
-        boss_all_ws2=True,
-        cc2_dist_m=1.25,
-        chase_use_atalui=False,
-        karui_lesson="kaom",
-    )
     geom = je.get_default_geometry()
     out: dict = {"raw": raw, "geom": geom, "tiers": {}}
     for tier in ("early", "mid", "late", "chase"):
         d = raw[tier]
-        ss_saved = d.get("searched_supports") or {}
-        sp_pre = str(d.get("spirit_preset") or "")
-        heralds_map = {
-            "hob_wb_berserk_prec1": ("Herald of Blood",),
-            "hob_hoa_wb": ("Herald of Blood", "Herald of Ash"),
-            "hob_hoa_wb_berserk": ("Herald of Blood", "Herald of Ash"),
-            "hob_hoa_wb_berserk_prec1": ("Herald of Blood", "Herald of Ash"),
-            "hob_wb_clarity1": ("Herald of Blood",),
-            "hob_wb_berserk_clarity1": ("Herald of Blood",),
-            "hob_wb_vit1": ("Herald of Blood",),
-            "hob_wb_berserk_vit1": ("Herald of Blood",),
-            "hob_wb_berserk_vit2": ("Herald of Blood",),
-            "hob_berserk_vit2": ("Herald of Blood",),
-            "hob_berserk_prec1": ("Herald of Blood",),
-            "hob_vit2": ("Herald of Blood",),
-            "hob_clarity1_vit1": ("Herald of Blood",),
-        }
-        rot_f = (d.get("manual_actions") or {}).get("rotation_flags") or {}
-        bp = dataclasses.replace(
-            bp_base,
-            armor_mode=d["armor_mode"],
-            weapon_mode=d["weapon_mode"],
-            asc_nodes=list(d.get("asc_nodes") or bp_base.asc_nodes),
-            anoint_node=d["anoint_node"],
-            use_bloodied_blade=bool(rot_f.get("use_bloodied_blade", False)),
-            use_sand_scour=bool(rot_f.get("use_sand_scour", False)),
-            use_smark=bool(rot_f.get("use_smark", False)),
-            use_sandblast=bool(rot_f.get("use_sandblast", False)),
-            use_icry=bool(rot_f.get("use_icry", True)),
-            use_blade_conduit=bool(rot_f.get("use_blade_conduit", False)),
-            anoint_name=str(d.get("anoint_name") or ""),
-            v7_maa_supports=(tier in ("late", "chase")),
-            karui_lesson=str(d.get("karui_lesson") or "kaom"),
-            chase_use_atalui=bool(d.get("chase_use_atalui", False)),
-            clear_cyclone_ws1=bool(d.get("clear_cyclone_ws1", False)),
-            spirit_preset=sp_pre or None,
-            heralds=heralds_map.get(sp_pre, bp_base.heralds),
-            defensive_style=str(d.get("defensive_style") or bp_base.defensive_style),
-            formative_years=str(d.get("formative_years") or bp_base.formative_years),
-            wc_supports=tuple(ss_saved["Worldcutter"]) if ss_saved.get("Worldcutter") else None,
-            sb_supports=tuple(ss_saved["Sandblast"]) if ss_saved.get("Sandblast") else None,
-            berserk_supports=tuple(ss_saved.get("Berserk") or ()),
-            maim_on_herald="Maim" in (ss_saved.get("Herald of Blood") or ()),
-            bb_supports=tuple(ss_saved["Bloodied Blade"]) if ss_saved.get("Bloodied Blade") else None,
-            ss_supports=tuple(ss_saved["Sand Scour"]) if ss_saved.get("Sand Scour") else None,
-            wb_supports=tuple(ss_saved["War Banner"]) if ss_saved.get("War Banner") else None,
-            cyc_supports=tuple(ss_saved.get("Cyclone") or d.get("cyc_supports") or ()) or None,
-            icry_supports=tuple(ss_saved.get("Infernal Cry") or d.get("icry_supports") or ()) or None,
-            bc_supports=tuple(ss_saved.get("Blade Conduit") or d.get("bc_supports") or ()) or None,
-            smark_supports=tuple(ss_saved.get("Sniper's Mark") or d.get("smark_supports") or ()) or None,
-            rd_supports=tuple(ss_saved.get("Rending Dash") or d.get("rd_supports") or ()) or None,
-            map_stance_mode=str(rot_f.get("map_stance_mode") or d.get("map_stance_mode") or "none"),
-            map_charge_route=str(rot_f.get("map_charge_route") or d.get("map_charge_route") or "none"),
-            gear_profile=str(d.get("arch_id") or ""),
+        bp = maa_builder._build_endgame_blueprint_from_raw(
+            d,
+            maa_v6=maa_v6,
+            is_v7=(tier in ("late", "chase")),
+            eff_karui=str(d.get("karui_lesson") or "kaom"),
+            chase_atalui_flag=bool(d.get("chase_use_atalui", False)),
         )
         j_load_t, _ = maa_builder._deserialize_stage_jewels(d)
         j_anoint_t = maa_builder._saved_stage_anoint(d, j_load_t)

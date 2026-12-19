@@ -50,6 +50,7 @@ def test_blade_conduit_lv9_datamine_cost_interruption_and_no_melee_empower_consu
         use_sand_scour=False,
         use_smark=False,
         spirit_preset="hob_berserk_vit2",
+        formative_years="pit_fighter",
     )
     bp_bc = dataclasses.replace(
         bp_no_bc,
