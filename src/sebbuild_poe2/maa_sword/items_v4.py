@@ -1557,7 +1557,7 @@ def build_maa_architecture_items(
             tier=t,
         )
     elif spec.amulet_mode == "absent_coc" and t == "chase":
-        # Chase-only Absent Amulet (`Absent_Amulet.txt`): 0-Spirit Lv12 Cast on Critical (+ Comet), -1P/-1S (max 2P/2S!).
+        # Chase-only Absent Amulet (`Absent_Amulet.txt`): 0-Spirit Lv14 Cast on Critical (+ Comet), -1P/-1S (max 2P/2S!).
         a_specs = [
             ("Virile", (136.0,)),
             ("Countess'", (49.0,)),

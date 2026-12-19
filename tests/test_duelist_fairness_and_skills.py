@@ -804,3 +804,155 @@ def test_pr3_review_regressions_end_to_end(saved_maa_results: dict) -> None:
     assert CO.CAMPAIGN_STAGE_SPECS[3]["w_boss"] == 0.48
     assert CO.CAMPAIGN_STAGE_SPECS[3]["w_clear"] == 0.36
     assert CO.CAMPAIGN_STAGE_SPECS[3]["w_area"] == 0.45
+
+
+def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
+    """Round-2 regression tests: Rapid Attacks II isolation + +20% inc AS, single-group Meta XML, Eviscerate RD gate & mapping metadata, _dim_dict."""
+    import xml.etree.ElementTree as ET
+
+    p_late = copy.deepcopy(saved_maa_results["late"])
+    p_chase = copy.deepcopy(saved_maa_results["chase"])
+
+    # 1. Rapid Attacks II isolation (Cyclone-only Rapid Attacks II MUST NOT leak to Infernal Step or Eviscerate)
+    #    AND Rapid Attacks II grants +20% additive INCREASED AS (NOT 1.25x more)!
+    p_oro_base = copy.deepcopy(p_late)
+    p_oro_base.pop("travel_allocs", None)
+    p_oro_base["clear_skill_mode"] = "infernal_step"
+    p_oro_base["ws1_sword_base"] = "Oro's Sacrifice"
+    p_oro_base["gear_spec"] = {**p_oro_base["gear_spec"], "ws1_sword_base": "Oro's Sacrifice"}
+    p_oro_base.setdefault("searched_supports", {})["Cyclone"] = ["Brutality II", "Heft", "Magnified Area II"]
+    p_oro_base["searched_supports"]["Infernal Step"] = [
+        "Fire Attunement",
+        "Elemental Armament II",
+        "Close Combat II",
+        "Volcanic Eruption",
+    ]
+    p_oro_cyc_ra = copy.deepcopy(p_oro_base)
+    p_oro_cyc_ra["searched_supports"]["Cyclone"] = ["Brutality II", "Heft", "Magnified Area II", "Rapid Attacks II"]
+    r_is0, *_ = opt._replay_tier("late", p_oro_base, stress=False)
+    r_is_cyc_ra, *_ = opt._replay_tier("late", p_oro_cyc_ra, stress=False)
+    assert r_is0["clear_skill_detail"]["repeat_rate_s"] == r_is_cyc_ra["clear_skill_detail"]["repeat_rate_s"]
+    assert r_is0["clear_skill_detail"]["eff_as_mult"] == r_is_cyc_ra["clear_skill_detail"]["eff_as_mult"]
+    assert r_is0["clearing"]["clear_dps"] == r_is_cyc_ra["clearing"]["clear_dps"]
+
+    # Adding Rapid Attacks II directly to Infernal Step adds EXACTLY +0.20 (+20% increased) to eff_as_mult (NOT *1.25)!
+    p_oro_self_ra = copy.deepcopy(p_oro_base)
+    p_oro_self_ra["searched_supports"]["Infernal Step"] = [
+        *p_oro_base["searched_supports"]["Infernal Step"],
+        "Rapid Attacks II",
+    ]
+    r_is_self_ra, *_ = opt._replay_tier("late", p_oro_self_ra, stress=False)
+    assert (
+        abs((r_is_self_ra["clear_skill_detail"]["eff_as_mult"] - r_is0["clear_skill_detail"]["eff_as_mult"]) - 0.20)
+        < 1e-3
+    )
+
+    # Same isolation + +20% inc AS check for Eviscerate!
+    p_ev_base = copy.deepcopy(p_late)
+    p_ev_base.pop("travel_allocs", None)
+    p_ev_base["clear_skill_mode"] = "eviscerate"
+    p_ev_base["defensive_style"] = "bait_and_switch"
+    p_ev_base["map_charge_route"] = "smark_rd"
+    p_ev_base.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
+        {"map_charge_route": "smark_rd", "use_smark": True}
+    )
+    p_ev_base.setdefault("searched_supports", {})["Cyclone"] = ["Brutality II", "Heft"]
+    p_ev_base["searched_supports"]["Eviscerate"] = ["Brutality II", "Close Combat II", "Heft"]
+    p_ev_cyc_ra = copy.deepcopy(p_ev_base)
+    p_ev_cyc_ra["searched_supports"]["Cyclone"] = ["Brutality II", "Heft", "Rapid Attacks II"]
+    r_ev_a, *_ = opt._replay_tier("late", p_ev_base, stress=False)
+    r_ev_b, *_ = opt._replay_tier("late", p_ev_cyc_ra, stress=False)
+    assert r_ev_a["clear_skill_detail"]["eff_as_mult"] == r_ev_b["clear_skill_detail"]["eff_as_mult"]
+    assert r_ev_a["clearing"]["clear_dps"] == r_ev_b["clearing"]["clear_dps"]
+
+    p_ev_self_ra = copy.deepcopy(p_ev_base)
+    p_ev_self_ra["searched_supports"]["Eviscerate"] = ["Brutality II", "Close Combat II", "Heft", "Rapid Attacks II"]
+    r_ev_c, *_ = opt._replay_tier("late", p_ev_self_ra, stress=False)
+    assert (
+        abs((r_ev_c["clear_skill_detail"]["eff_as_mult"] - r_ev_a["clear_skill_detail"]["eff_as_mult"]) - 0.20) < 1e-3
+    )
+
+    # 2. Single-group XML `<Skill>` export for Meta skills (`Cast on Critical` + `Comet`, `Blasphemy` + `Vulnerability`)!
+    p_coc = copy.deepcopy(p_chase)
+    p_coc.pop("travel_allocs", None)
+    p_coc["spirit_preset"] = "hob_wb_berserk_vit2"
+    p_coc["gear_spec"] = {**p_coc["gear_spec"], "amulet_mode": "absent_coc"}
+    _, rout_coc, _, err_coc = opt._worker_maa_fun_comfort_eval((0, "chase", p_coc))
+    assert rout_coc is not None, f"absent_coc failed: {err_coc}"
+    _, _, it_coc, _, _ = opt._replay_tier("chase", p_coc, stress=False)
+    _, xml_coc = B.export_endgame_stage_with_jewels(10, rout_coc, it_coc)
+    root_coc = ET.fromstring(xml_coc)
+    coc_groups = [
+        sk
+        for sk in root_coc.findall(".//Skill")
+        if any(g.attrib.get("nameSpec") == "Cast on Critical" for g in sk.findall("Gem"))
+    ]
+    comet_groups = [
+        sk for sk in root_coc.findall(".//Skill") if any(g.attrib.get("nameSpec") == "Comet" for g in sk.findall("Gem"))
+    ]
+    assert len(coc_groups) == 1 and len(comet_groups) == 1 and coc_groups[0] is comet_groups[0]
+    coc_gems = {g.attrib["nameSpec"]: g.attrib for g in coc_groups[0].findall("Gem")}
+    assert coc_gems["Cast on Critical"]["level"] == "14" and coc_gems["Cast on Critical"]["quality"] == "0"
+    assert int(coc_gems["Comet"]["level"]) >= 11 and coc_gems["Comet"]["quality"] == "20"
+
+    p_blasp = copy.deepcopy(p_chase)
+    p_blasp.pop("travel_allocs", None)
+    p_blasp["spirit_preset"] = "hob_blasphemy_berserk"
+    p_blasp["blasphemy_curse"] = "Vulnerability"
+    p_blasp.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
+        {"use_blasphemy": True, "blasphemy_curse": "Vulnerability"}
+    )
+    _, rout_bl, _, err_bl = opt._worker_maa_fun_comfort_eval((0, "chase", p_blasp))
+    assert rout_bl is not None, f"blasphemy failed: {err_bl}"
+    assert "Blasphemy" in rout_bl["active_spirit_gems"]
+    _, _, it_bl, _, _ = opt._replay_tier("chase", p_blasp, stress=False)
+    _, xml_bl = B.export_endgame_stage_with_jewels(10, rout_bl, it_bl)
+    root_bl = ET.fromstring(xml_bl)
+    bl_groups = [
+        sk
+        for sk in root_bl.findall(".//Skill")
+        if any(g.attrib.get("nameSpec") == "Blasphemy" for g in sk.findall("Gem"))
+    ]
+    vuln_groups = [
+        sk
+        for sk in root_bl.findall(".//Skill")
+        if any(g.attrib.get("nameSpec") == "Vulnerability" for g in sk.findall("Gem"))
+    ]
+    assert len(bl_groups) == 1 and len(vuln_groups) == 1 and bl_groups[0] is vuln_groups[0]
+
+    # 3. Eviscerate `map_charge_route="none"` MUST get 0.0 Rending Dash Frenzy (even with Bait & Switch -> active=False),
+    #    AND Eviscerate / Infernal Step accurately populate `core_inputs`, `map_charge_route`, and `setup_presses_per_10s`!
+    p_ev_none = copy.deepcopy(p_ev_base)
+    p_ev_none["map_stance_mode"] = "none"
+    p_ev_none["map_charge_route"] = "none"
+    p_ev_none["manual_actions"]["rotation_flags"].update(
+        {"map_stance_mode": "none", "map_charge_route": "none", "use_smark": True}
+    )
+    r_ev_none, *_ = opt._replay_tier("late", p_ev_none, stress=False)
+    assert r_ev_none["clear_skill_detail"]["uses_rd_frenzy"] is False
+    assert "rending_dash" not in r_ev_none["clear_skill_detail"]["frenzy_sources"]
+    assert r_ev_none["clear_skill_detail"]["frenzy_gen_s"] == 0.25  # Bait & Switch only; < 0.45 -> inactive!
+    assert r_ev_none["clear_skill_detail"]["active"] is False
+    assert r_ev_none["manual_actions"]["mapping"]["core_inputs"] == ["Eviscerate"]
+    assert r_ev_none["manual_actions"]["mapping"]["map_charge_route"] == "none"
+
+    assert r_ev_a["manual_actions"]["mapping"]["core_inputs"] == ["Eviscerate"]
+    assert r_ev_a["manual_actions"]["mapping"]["map_charge_route"] == "smark_rd"
+    assert r_ev_a["manual_actions"]["mapping"]["setup_presses_per_10s"] > 0.0
+    assert r_is0["manual_actions"]["mapping"]["core_inputs"] == ["Infernal Step"]
+
+    # 4. maa_search._dim_dict tracks all new search dimensions!
+    ctx = ms._init_context(None)
+    d_base = ms._dim_dict(ctx, p_late)
+    for mut in (
+        lambda r: r.update({"warband_choice": "redblade"}),
+        lambda r: r.update({"use_blasphemy": True, "blasphemy_curse": "Vulnerability"}),
+        lambda r: r.update({"use_coc_comet": True}),
+        lambda r: r.update({"vaal_fire_leech": True}),
+        lambda r: r.update({"map_charge_route": "rd_kill"}),
+        lambda r: r.setdefault("gear_spec", {}).update({"boots_mode": "trampletoe"}),
+        lambda r: r.setdefault("gear_spec", {}).update({"amulet_mode": "choir_of_the_storm"}),
+    ):
+        r_m = copy.deepcopy(p_late)
+        mut(r_m)
+        assert ms._dim_dict(ctx, r_m) != d_base

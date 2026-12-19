@@ -2417,6 +2417,23 @@ def build_maa_whole_build_cost_ledger(
                 lp = float((lin_map.get(sn) or {}).get("price_div", 0.0))
                 sk_lin_cost += lp
                 lineage_supports_used.append({"name": sn, "skill": sk_name, "price_div": round(lp, 5)})
+            elif sn == "Comet" or sn in v4.LEGAL_BLASPHEMY_CURSES:
+                _act_lv = min(
+                    20,
+                    B.max_legal_gem_lv(
+                        sn,
+                        clv,
+                        int(attrs.get("str", 250)),
+                        int(attrs.get("dex", 120)),
+                        int(attrs.get("int", 60)),
+                        cap_override=caps.get(sn),
+                    ),
+                )
+                sup_uncut_cost += float(
+                    (uncut_map.get(f"Uncut Skill Gem (Level {_act_lv})") or {}).get("price_div", 0.0)
+                )
+                if snum >= 7:
+                    q_cost += (20.0 / 5.0) * prism_p
             else:
                 st = (B.GEM_INFO.get(sn) or {}).get("tier") or 1
                 sup_uncut_cost += float((uncut_map.get(f"Uncut Support Gem (Level {st})") or {}).get("price_div", 0.0))

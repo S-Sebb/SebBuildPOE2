@@ -11487,7 +11487,7 @@ def simulate_v3_build_tier(
         _ev_sups = set(bp.eviscerate_supports or DEFAULT_EVISCERATE_SUPPORTS)
         _ev_cost_m = 1.0
         _ev_more_dmg = 1.0
-        _ev_more_as = 1.0
+        _ev_inc_as_add = 0.0
         _ev_inc_aoe = 0.0
         for _sn in _ev_sups:
             _cm_v = GM.get_gem_meta(_sn).cost_multiplier_pct if _sn in GM.load_all_gem_meta() else None
@@ -11498,11 +11498,16 @@ def simulate_v3_build_tier(
             elif _sn == "Heft":
                 _ev_more_dmg *= 1.15
             elif _sn == "Rapid Attacks II":
-                _ev_more_as *= 1.25
+                # `data/poe2db_1.0/Rapid_Attacks_II.txt:13-14,50-54`: 20% INCREASED Attack Speed (additive, NOT more!).
+                _ev_inc_as_add += 20.0
+            elif _sn == "Rapid Attacks I":
+                _ev_inc_as_add += 15.0
             elif _sn == "Magnified Area II":
                 _ev_inc_aoe += 40.0
             elif _sn == "Magnified Area I":
                 _ev_inc_aoe += 30.0
+        # Isolate Eviscerate attack speed strictly from Cyclone-only supports (`cyc_as_sup_add`) & channeling speed!
+        _ev_eff_as = max(0.5, 1.0 + (clr_cyc_as_src + clr_killed_as_add + _ev_inc_as_add) / 100.0)
         _ev_cost_eff_div = max(
             0.5,
             1.0 + (clear_stats.get("cost_efficiency", 0.0) + clear_stats.get("attack_cost_efficiency", 0.0)) / 100.0,
@@ -11510,31 +11515,33 @@ def simulate_v3_build_tier(
         _ev_mana = (float(_ev_row["mana"]) * _ev_cost_m) / _ev_cost_eff_div
         _max_frenzy_ev = int(3 + tst.get("max_frenzy", 0.0) + gg.get("max_frenzy", 0.0))
         # Strict pack-to-pack Frenzy Charge sustain OUTSIDE Eviscerate (`cannot_gain_frenzy_charges_during_skill`):
-        # NEVER credit boss-only `bp.use_smark`! Sniper's Mark only contributes if explicitly cast during mapping
-        # (`eff_map_charge_route in ("smark_rd", "smark")`) with a non-Eviscerate crit-trigger hit + real cast time!
+        # NEVER credit boss-only `bp.use_smark` OR unconditional Rending Dash when `map_charge_route == "none"`!
         _ev_frenzy_sources: list[str] = []
         _ev_frenzy_gen_s = 0.0
-        # Conservative Rending Dash Cull/kill between packs (1.0 reliable Frenzy per cast on GGPK level-dependent CD)
-        _rd_frenzy_s = 1.0 / max(1.8, _rd_eff_cd_s)
-        _ev_frenzy_gen_s += _rd_frenzy_s
-        _ev_frenzy_sources.append("rending_dash")
         _raw_ev_cr = str(getattr(bp, "map_charge_route", "none") or "none").strip().lower()
-        _ev_uses_map_smark = bool(
-            bp.use_smark and (eff_map_charge_route in ("smark_rd", "smark") or _raw_ev_cr in ("smark_rd", "smark"))
-        )
-        _ev_smark_cast_overhead_s = 0.0
+        _ev_eff_cr = _raw_ev_cr if _raw_ev_cr != "none" else eff_map_charge_route
+        _ev_uses_rd_frenzy = bool(_ev_eff_cr in ("rd_kill", "rending_dash", "smark_rd"))
+        _ev_uses_map_smark = bool(bp.use_smark and _ev_eff_cr in ("smark", "smark_rd"))
+        _ev_setup_overhead_s = 0.0
+        _ev_setup_presses_10s = float(sc_multi["setup_presses_per_10s"])
+        if _ev_uses_rd_frenzy:
+            # Conservative Rending Dash Cull/kill between packs (1.0 reliable Frenzy per cast on GGPK level-dependent CD)
+            _rd_frenzy_s = 1.0 / max(1.8, _rd_eff_cd_s)
+            _ev_frenzy_gen_s += _rd_frenzy_s
+            _ev_setup_overhead_s += float(clr_rd_atk_t) * min(1.0, 2.2 / max(1.8, _rd_eff_cd_s))
+            _ev_setup_presses_10s += 10.0 / max(1.8, _rd_eff_cd_s)
+            _ev_frenzy_sources.append("rending_dash")
+            if not any("Rending Dash" in s for s in map_recurring_setups + map_optional_setups):
+                map_recurring_setups.append("Rending Dash (Cull/kill between packs -> Frenzy Charges)")
         if _ev_uses_map_smark:
             # Non-Eviscerate hit (Rending Dash / Cyclone starter hit) must crit to consume Sniper's Mark
             _non_ev_crit_p = min(1.0, max(0.0, float(p_crit_ws1 if use_ws1_clear else p_crit)) * 1.5)
             _ev_frenzy_gen_s += _non_ev_crit_p / max(2.0, float(clr_smark_cd))
-            _ev_smark_cast_overhead_s = float(SMARK_CAST_T) * min(1.0, 2.2 / max(2.0, float(clr_smark_cd)))
+            _ev_setup_overhead_s += float(SMARK_CAST_T) * min(1.0, 2.2 / max(2.0, float(clr_smark_cd)))
+            _ev_setup_presses_10s += 10.0 / max(2.0, float(clr_smark_cd))
             _ev_frenzy_sources.append("snipers_mark")
             if not any("Sniper's Mark" in s for s in map_recurring_setups + map_optional_setups):
                 map_recurring_setups.append("Sniper's Mark (non-Eviscerate crit -> earned Frenzy Charges)")
-                manual_actions_out["mapping"]["combat_button_count"] = (
-                    1 + len(map_recurring_setups) + len(map_optional_setups)
-                )
-                manual_actions_out["mapping"]["ordinary_clear_button_count"] = 1 + len(map_recurring_setups)
         if eff_bait_and_switch:
             _ev_frenzy_gen_s += 0.25
             _ev_frenzy_sources.append("bait_and_switch")
@@ -11544,6 +11551,13 @@ def simulate_v3_build_tier(
         if gg.get("oro_frenzy_per_s", 0.0) > 0.0:
             _ev_frenzy_gen_s += 1.0
             _ev_frenzy_sources.append("oros_sacrifice")
+        # Update mapping rotation metadata accurately for Eviscerate
+        manual_actions_out["mapping"]["core_inputs"] = ["Eviscerate"]
+        manual_actions_out["mapping"]["map_charge_route"] = _ev_eff_cr
+        manual_actions_out["mapping"]["setup_presses_per_10s"] = round(_ev_setup_presses_10s, 2)
+        manual_actions_out["mapping"]["combat_button_count"] = 1 + len(map_recurring_setups) + len(map_optional_setups)
+        manual_actions_out["mapping"]["ordinary_clear_button_count"] = 1 + len(map_recurring_setups)
+        eff_map_charge_route = _ev_eff_cr
         # Require >= 1 Frenzy Charge reliably per ~2.2s pack cycle (>= 0.45/s AND >= 2 sources or >= 0.65/s)
         _ev_frenzy_sustain_ok = bool(
             _ev_frenzy_gen_s >= 0.45 and (len(_ev_frenzy_sources) >= 2 or _ev_frenzy_gen_s >= 0.65)
@@ -11554,11 +11568,11 @@ def simulate_v3_build_tier(
         )  # 3 base + 1 at 20Q (`eviscerate_number_of_flickers_per_frenzy_charges_consumed`)
         # Conservative average extra flickers from pack kills (+2 average rather than optimistic +4)
         _ev_tot_flickers = min(10.0, float(_ev_base_flickers) + 2.0)
-        _ev_flicker_rate = min(20.0, float(agg["weapon_aps"]) * float(clr_eff_as_cyc) * _ev_more_as * 1.40 * 5.80)
+        _ev_flicker_rate = min(20.0, float(agg["weapon_aps"]) * _ev_eff_as * 1.40 * 5.80)
         _ev_cast_dur_s = max(0.35, _ev_tot_flickers / max(1.0, _ev_flicker_rate))
-        # Realistic pack-to-pack cycle includes inter-pack movement/re-acquisition + any mapping Sniper's Mark cast time
+        # Realistic pack-to-pack cycle includes inter-pack movement/re-acquisition + explicit mapping setup overhead
         _ev_cycle_s = max(
-            _ev_cast_dur_s + 0.90 + _ev_smark_cast_overhead_s,
+            _ev_cast_dur_s + 0.90 + _ev_setup_overhead_s,
             float(_ev_frenzy_used) / max(0.10, _ev_frenzy_gen_s),
         )
         _ev_avg_flicker_dmg_m = 1.0 + 0.05 * (_ev_tot_flickers - 1.0) / 2.0
@@ -11630,6 +11644,7 @@ def simulate_v3_build_tier(
             "ad_pct": float(_ev_row["ad_pct"]),
             "flickers_per_cast": round(_ev_tot_flickers, 1),
             "flicker_rate_s": round(_ev_flicker_rate, 1),
+            "eff_as_mult": round(_ev_eff_as, 4),
             "effective_radius_m": _eff_clear_radius_m,
             "melee_splash": _ev_has_splash,
             "frenzy_gen_s": round(_ev_frenzy_gen_s, 3),
@@ -11639,6 +11654,7 @@ def simulate_v3_build_tier(
             "mana_cost": round(_ev_mana, 1),
             "rd_base_cd_s": _rd_base_cd_s,
             "rd_eff_cd_s": round(_rd_eff_cd_s, 3),
+            "uses_rd_frenzy": _ev_uses_rd_frenzy,
             "uses_map_smark": _ev_uses_map_smark,
         }
     elif _clear_skill_mode == "infernal_step":
@@ -11667,7 +11683,7 @@ def simulate_v3_build_tier(
         _oro_avg_fire = _oro_base_fire + 0.5 * (gg.get("glob_fire_min", 0.0) + gg.get("glob_fire_max", 0.0))
         _is_sups = set(bp.infernal_step_supports or DEFAULT_INFERNAL_STEP_SUPPORTS)
         _is_sup_dmg = 1.0
-        _is_sup_as = 1.0
+        _is_inc_as_add = 0.0
         _is_inc_aoe = 0.0
         _is_has_volcanic = "Volcanic Eruption" in _is_sups
         for _sn in _is_sups:
@@ -11676,25 +11692,27 @@ def simulate_v3_build_tier(
             elif _sn == "Elemental Armament I":
                 _is_sup_dmg *= 1.18
             elif _sn == "Rapid Attacks II":
-                _is_sup_as *= 1.25
+                # `data/poe2db_1.0/Rapid_Attacks_II.txt:13-14,50-54`: 20% INCREASED Attack Speed (additive, NOT more!).
+                _is_inc_as_add += 20.0
+            elif _sn == "Rapid Attacks I":
+                _is_inc_as_add += 15.0
             elif _sn == "Magnified Area II":
                 _is_inc_aoe += 40.0
             elif _sn == "Magnified Area I":
                 _is_inc_aoe += 30.0
+        # Isolate Infernal Step attack speed strictly from Cyclone-only supports (`cyc_as_sup_add`) & channeling speed!
+        _is_eff_as = max(0.5, 1.0 + (clr_cyc_as_src + clr_killed_as_add + _is_inc_as_add) / 100.0)
         # GGPK `other.lua:InfernalStepPlayer`: `attackSpeedMultiplier = -51` (0.49x) applies to the whole skill,
         # and `flicker_strike_repeat_attack_speed_+%_final = +113%` (2.13x) multiplies ON TOP of 0.49x (`0.49 * 2.13`).
-        _is_first_rate = max(0.3, _oro_aps * float(clr_eff_as_cyc) * _is_sup_as * INFERNAL_STEP_LV13["base_as_mult"])
+        _is_first_rate = max(0.3, _oro_aps * _is_eff_as * INFERNAL_STEP_LV13["base_as_mult"])
         _is_first_t = 1.0 / _is_first_rate
         _is_rep_rate = min(
             18.0,
-            _oro_aps
-            * float(clr_eff_as_cyc)
-            * _is_sup_as
-            * INFERNAL_STEP_LV13["base_as_mult"]
-            * INFERNAL_STEP_LV13["repeat_as_mult"],
+            _oro_aps * _is_eff_as * INFERNAL_STEP_LV13["base_as_mult"] * INFERNAL_STEP_LV13["repeat_as_mult"],
         )
         _is_cast_dur_s = _is_first_t + (_is_strikes - 1.0) / max(0.5, _is_rep_rate)
         _is_cycle_s = max(0.85, _is_cast_dur_s + 0.25)
+        manual_actions_out["mapping"]["core_inputs"] = ["Infernal Step"]
         _is_has_splash = bool(eff_wm_ruin_out or ("750" in {str(n) for n in alloc_nodes}))
         # Volcanic Eruption (`SupportVolcanicEruptionPlayer`): 100% trigger vs Ignited enemies (Oro always ignites Full Life!).
         _is_volcanic_m = 1.45 if _is_has_volcanic else 1.0
@@ -11801,6 +11819,7 @@ def simulate_v3_build_tier(
             "sacrificial_flames": 3,
             "strikes_per_cast": int(_is_strikes),
             "repeat_rate_s": round(_is_rep_rate, 3),
+            "eff_as_mult": round(_is_eff_as, 4),
             "cast_dur_s": round(_is_cast_dur_s, 3),
             "effective_radius_m": _eff_clear_radius_m,
             "self_fire_raw_per_cast": round(_is_self_fire_raw, 1),

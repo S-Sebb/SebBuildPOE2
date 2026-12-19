@@ -238,13 +238,20 @@ def calc_per_skill_support_reqs(
 ) -> tuple[int, int, int]:
     """Delegate directly to `core.gem_meta.calc_per_skill_support_reqs`."""
     # Ezomyte_Standard.txt:46: "Socketed Curse Skills ignore Attribute Requirements."
-    # Item-granted skills (Portent/Lament/Absent Amulet, Oro's Sacrifice) have no separate active gem attr reqs.
+    # Item-granted skills (Portent/Lament/Absent Amulet, Oro's Sacrifice) have no separate active gem attr reqs,
+    # while any active spell socketed inside an item-granted Meta skill (e.g. Comet inside Cast on Critical) STILL counts!
     skip_sk = _EZOMYTE_CURSE_SKILLS | set(item_granted_skills)
-    eff_bar = [e for e in sbar if e[0] not in skip_sk]
+    eff_bar: list[tuple[str, list[str], str]] = []
+    for sk, sups, note in sbar:
+        if sk not in skip_sk:
+            eff_bar.append((sk, sups, note))
+        elif sk == "Cast on Critical" and "Comet" in sups:
+            eff_bar.append(("Comet", [s for s in sups if s != "Comet"], note))
     caps = dict(_stage_level_caps(snum))
-    # Reserve lowest legal Blink level (Lv8 = 48 Int, Blink.txt:13,54-56), matching engine.py:2210,
-    # so travel planning isn't forced to 157 Int (max_legal_gem_lv still scales Blink to actual Int).
+    # Reserve lowest legal Blink/Blasphemy levels (Lv8 = 48 Int, Blink.txt:13 / Blasphemy.txt), matching engine.py,
+    # so travel planning isn't forced to 157 Int (max_legal_gem_lv still scales them to actual Int).
     caps["Blink"] = min(int(caps.get("Blink", 8)), 8)
+    caps["Blasphemy"] = min(int(caps.get("Blasphemy", 8)), 8)
     caps["Comet"] = min(int(caps.get("Comet", 11)), 11)
     return GM.calc_per_skill_support_reqs(eff_bar, char_lv, level_caps=caps, meta=_CORE_GEM_META)
 
@@ -2312,37 +2319,29 @@ def _append_extra_spirit_and_knight_skills(
             or ""
         ).strip()
         if _bl_curse in v4.LEGAL_BLASPHEMY_CURSES:
+            # Per `Blasphemy.txt:68-115`: socket the Curse INSIDE Blasphemy's single `<Skill>` group!
+            _bl_sups = [sn for sn in (ss_map.get("Blasphemy") or ("Magnified Area II",)) if sn != _bl_curse]
             bar.append(
                 (
                     "Blasphemy",
-                    list(ss_map.get("Blasphemy") or ("Magnified Area II",)),
-                    "<rgb(110, 195, 255)>{60 精魂：}自動將鑲嵌的詛咒光環化，刷圖無需手動補詛咒。",
+                    [_bl_curse, *_bl_sups],
+                    "<rgb(110, 195, 255)>{60 精魂（單一技能組）：}將鑲嵌於其中的詛咒自動轉化為光環，刷圖無需手動補詛咒。",
                 )
             )
-            if _bl_curse not in existing:
-                bar.append(
-                    (
-                        _bl_curse,
-                        list(ss_map.get(_bl_curse) or ()),
-                        "<rgb(110, 195, 255)>{鑲嵌於瀆神：}由瀆神自動轉化為詛咒光環。",
-                    )
-                )
     if "Cast on Critical" in act_sp and "Cast on Critical" not in existing:
+        # Per `Cast_on_Critical.txt:46-61`: socket `Comet` INSIDE Cast on Critical's single `<Skill>` group!
+        _coc_sups = [
+            sn
+            for sn in (ss_map.get("Cast on Critical") or ("Boundless Energy II", "Magnified Area II"))
+            if sn != "Comet"
+        ]
         bar.append(
             (
                 "Cast on Critical",
-                list(ss_map.get("Cast on Critical") or ("Boundless Energy II",)),
-                "<rgb(110, 195, 255)>{虛無護身符（0 精魂）：}暴擊累積能量自動觸發彗星轟炸。",
+                ["Comet", *_coc_sups],
+                "<rgb(110, 195, 255)>{虛無護身符（0 精魂、單一技能組）：}暴擊累積能量自動觸發鑲嵌其中的彗星轟炸。",
             )
         )
-        if "Comet" not in existing:
-            bar.append(
-                (
-                    "Comet",
-                    list(ss_map.get("Comet") or ("Magnified Area II",)),
-                    "<rgb(110, 195, 255)>{自動觸發法術：}由暴擊時施放自動砸落冰霜彗星清怪與補傷。",
-                )
-            )
     if end_result is None:
         return
     _clr_mode_b = str(end_result.get("clear_skill_mode") or "cyclone").strip().lower()
@@ -4150,6 +4149,18 @@ def _make_pob_stage_spec(
             if snum >= 2
             else frozenset({1, 2})
         )
+        sup_lv_ov: dict[str, int] = {}
+        sup_q_ov: dict[str, int] = {}
+        if sk_name == "Blasphemy":
+            for sn in sups:
+                if sn in v4.LEGAL_BLASPHEMY_CURSES:
+                    sup_lv_ov[sn] = max_legal_gem_lv(sn, clv, ts, td, ti, cap_override=caps.get(sn))
+                    sup_q_ov[sn] = 20 if snum >= 7 else 0
+        elif sk_name == "Cast on Critical":
+            for sn in sups:
+                if sn == "Comet":
+                    sup_lv_ov[sn] = max_legal_gem_lv(sn, clv, ts, td, ti, cap_override=caps.get(sn))
+                    sup_q_ov[sn] = 20 if snum >= 7 else 0
         skill_specs.append(
             SE.PobSkillSpec(
                 name=sk_name,
@@ -4166,6 +4177,8 @@ def _make_pob_stage_spec(
                 gem_id_override=GEM_META[sk_name],
                 support_level=1,
                 support_quality=0,
+                support_level_overrides=sup_lv_ov or None,
+                support_quality_overrides=sup_q_ov or None,
             )
         )
 

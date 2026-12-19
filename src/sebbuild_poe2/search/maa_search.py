@@ -325,13 +325,27 @@ def _dim_dict(ctx: dict[str, Any], row: Mapping[str, Any]) -> dict[str, str]:
         sum(1 for v in tm.values() if v == "int"),
     )
     gs = row.get("gear_spec") or {}
+    rot_f = (row.get("manual_actions") or {}).get("rotation_flags") or {}
+    map_cr = (
+        row.get("map_charge_route")
+        or ((row.get("manual_actions") or {}).get("mapping") or {}).get("map_charge_route")
+        or rot_f.get("map_charge_route")
+        or "none"
+    )
+    use_blasp = bool(row.get("use_blasphemy", rot_f.get("use_blasphemy", False)))
+    blasp_curse = str(row.get("blasphemy_curse") or rot_f.get("blasphemy_curse") or "")
+    use_coc = bool(
+        row.get("use_coc_comet", rot_f.get("use_coc_comet", False) or str(gs.get("amulet_mode", "")) == "absent_coc")
+    )
+    use_vfl = bool(row.get("vaal_fire_leech", rot_f.get("vaal_fire_leech", False)))
     return {
         "jewel_sockets_and_choices": f"{','.join(socks)}:{','.join(jf)}",
         "attribute_travel": f"{tc[0]}/{tc[1]}/{tc[2]}",
         "weapon_set_split": f"{len(w1)}/{len(w2)}",
         "gear_bases_affixes_runes_anoints": (
             f"{gs.get('sword_base')}|ws1={gs.get('ws1_sword_base') or ''}|"
-            f"{gs.get('amulet_mode')}|cb={int(bool(gs.get('use_cradle_of_blood')))}|"
+            f"am={gs.get('amulet_mode')}|bt={gs.get('boots_mode')}|"
+            f"cb={int(bool(gs.get('use_cradle_of_blood')))}|"
             f"{gs.get('weapon_runes')}|{row.get('anoint_name')}"
         ),
         "support_links": str(
@@ -342,13 +356,16 @@ def _dim_dict(ctx: dict[str, Any], row: Mapping[str, Any]) -> dict[str, str]:
             )
         ),
         "main_secondary_skill": (
-            f"{row.get('clear_skill_mode') or 'cyclone'}+WC|"
-            f"mark={((row.get('manual_actions') or {}).get('mapping') or {}).get('map_charge_route')}"
+            f"{row.get('clear_skill_mode') or 'cyclone'}+WC|mark={map_cr}|"
+            f"coc={int(use_coc)}|blasp={int(use_blasp)}:{blasp_curse}"
         ),
         "herald_grasp_clear": ",".join(row.get("heralds") or ()),
         "keystones": ",".join(kss) or "none",
-        "ascendancy_paths": str(row.get("asc_preset") or ",".join(sorted(row.get("asc_nodes") or ()))),
-        "defense_type": f"{row.get('defensive_style')}|{gs.get('sustain_mode')}",
+        "ascendancy_paths": (
+            f"{row.get('asc_preset') or ','.join(sorted(row.get('asc_nodes') or ()))}|"
+            f"wb={row.get('warband_choice') or 'none'}"
+        ),
+        "defense_type": f"{row.get('defensive_style')}|{gs.get('sustain_mode')}|vfl={int(use_vfl)}",
     }
 
 
