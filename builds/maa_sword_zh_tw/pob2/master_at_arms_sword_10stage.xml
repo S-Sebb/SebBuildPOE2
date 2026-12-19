@@ -96,13 +96,13 @@
     <SkillSet id="3" title="萬兵之主雙手劍 第 3 章 (Lv44, 56 pts)">
       <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true">
         <Gem nameSpec="Worldcutter" gemId="Metadata/Items/Gems/SkillGemWorldcutter" level="11" quality="0" enabled="true" />
-        <Gem nameSpec="Combo Finisher II" gemId="Metadata/Items/Gems/SupportGemComboFinisherTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon I" gemId="Metadata/Items/Gem/SupportGemBurgeon" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="11" quality="0" enabled="true" />
-        <Gem nameSpec="Rage I" gemId="Metadata/Items/Gems/SupportGemRage" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
       </Skill>
@@ -146,13 +146,13 @@
       <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true">
         <Gem nameSpec="Worldcutter" gemId="Metadata/Items/Gems/SkillGemWorldcutter" level="13" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Combo Finisher II" gemId="Metadata/Items/Gems/SupportGemComboFinisherTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Close Combat I" gemId="Metadata/Items/Gems/SupportGemCloseCombat" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="13" quality="0" enabled="true" />
-        <Gem nameSpec="Rage II" gemId="Metadata/Items/Gems/SupportGemRageTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
@@ -198,13 +198,13 @@
       <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true">
         <Gem nameSpec="Worldcutter" gemId="Metadata/Items/Gems/SkillGemWorldcutter" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Combo Finisher II" gemId="Metadata/Items/Gems/SupportGemComboFinisherTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Rage II" gemId="Metadata/Items/Gems/SupportGemRageTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="14" quality="0" enabled="true" />
-        <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
@@ -255,13 +255,13 @@
       <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true">
         <Gem nameSpec="Worldcutter" gemId="Metadata/Items/Gems/SkillGemWorldcutter" level="15" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Combo Finisher II" gemId="Metadata/Items/Gems/SupportGemComboFinisherTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Rage II" gemId="Metadata/Items/Gems/SupportGemRageTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="15" quality="0" enabled="true" />
-        <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
@@ -319,8 +319,8 @@
       <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="17" quality="20" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true">
@@ -351,7 +351,7 @@
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
         <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="12" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
@@ -405,7 +405,7 @@
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
         <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="12" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
@@ -434,7 +434,7 @@
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="19" quality="20" enabled="true" />
-        <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rageforged II" gemId="Metadata/Items/Gem/SupportGemRageforgedTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
@@ -476,7 +476,7 @@
         <Gem nameSpec="Rageforged II" gemId="Metadata/Items/Gem/SupportGemRageforgedTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
         <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="12" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
@@ -545,7 +545,7 @@
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
         <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="12" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
@@ -563,6 +563,10 @@
         <Gem nameSpec="Blink" gemId="Metadata/Items/Gem/SkillGemBlink" level="8" quality="20" enabled="true" />
         <Gem nameSpec="Uhtred's Constellation" gemId="Metadata/Items/Gem/SupportGemUhtredsConstellation" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Ancestral Cry" set1="true" set2="true">
+        <Gem nameSpec="Ancestral Cry" gemId="Metadata/Items/Gem/SkillGemAncestralCry" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true">
         <Gem nameSpec="Berserk" gemId="Metadata/Items/Gem/SkillGemBerserk" level="20" quality="20" enabled="true" />

@@ -2447,6 +2447,18 @@ def _release_summary(events: list[tuple[float, float, float]]) -> dict:
     }
 
 
+def _endgame_set1_map_charge_route(route: str, clear_on_set1: bool) -> str:
+    """Drop Sniper's Mark from Set I mapping routes in endgame.
+
+    Endgame Mark is bound to Set II only (it is the boss opener that swaps to Set II before Cyclone builds
+    Combo for Combo Finisher II). Casting it while clearing on Set I would swap weapon sets, so the honest
+    swap-free Set I route earns Frenzy Charges from Rending Dash kills only.
+    """
+    if clear_on_set1 and route in ("smark", "smark_rd"):
+        return "rd_kill"
+    return route
+
+
 def simulate_v3_build_tier(
     bp: V3Blueprint,
     tier: str,
@@ -8875,6 +8887,7 @@ def simulate_v3_build_tier(
             eff_map_charge_route = _raw_cr
         if eff_map_charge_route in ("smark", "smark_rd") and not bp.use_smark:
             eff_map_charge_route = "rd_kill" if eff_map_charge_route == "smark_rd" else "none"
+        eff_map_charge_route = _endgame_set1_map_charge_route(eff_map_charge_route, use_ws1_clear)
         if eff_map_charge_route == "combat_frenzy" and (
             "Combat Frenzy" not in active_spirit_gems or "Pin" not in set(bp.cyc_supports or ())
         ):
@@ -11246,7 +11259,7 @@ def simulate_v3_build_tier(
         if "30726" in asc_alloc_set:
             if bp.formative_years == "slumborn":
                 dyn_asc_choices["Formative Years (30726)"] = (
-                    "Slumborn Cunning (52303) — Grants Sand of the Dunes (Sand Disks + Blood Pool)"
+                    "Slumborn Cunning (52303) — Grants Sand of the Dunes (Heavy-Stun triggered Sand Disks)"
                 )
             elif bp.formative_years == "blackguard":
                 dyn_asc_choices["Formative Years (30726)"] = (
@@ -11477,7 +11490,7 @@ def simulate_v3_build_tier(
                 "mountains_favour": True,
             }
 
-    # MAA Formative Years -> Slumborn Cunning (`Sand of the Dunes` + `Blood Pool` -> Blood-Enhanced Cyclone)
+    # MAA Formative Years -> Slumborn Cunning (`Sand of the Dunes` -> Heavy-Stun triggered Sand Disks)
     _has_sand_disks = bool(is_maa and ("30726" in asc_set_init) and bp.formative_years == "slumborn")
     if _has_sand_disks:
         _clear_mult_extra *= 1.08
@@ -11607,7 +11620,9 @@ def simulate_v3_build_tier(
         _ev_frenzy_sources: list[str] = []
         _ev_frenzy_gen_s = 0.0
         _raw_ev_cr = str(getattr(bp, "map_charge_route", "none") or "none").strip().lower()
-        _ev_eff_cr = _raw_ev_cr if _raw_ev_cr != "none" else eff_map_charge_route
+        _ev_eff_cr = _endgame_set1_map_charge_route(
+            _raw_ev_cr if _raw_ev_cr != "none" else eff_map_charge_route, use_ws1_clear
+        )
         _ev_uses_rd_frenzy = bool(_ev_eff_cr in ("rd_kill", "rending_dash", "smark_rd"))
         _ev_uses_map_smark = bool(bp.use_smark and _ev_eff_cr in ("smark", "smark_rd"))
         _ev_setup_overhead_s = 0.0
@@ -12008,7 +12023,7 @@ def simulate_v3_build_tier(
         _flashy_pts += 1.2
         _vis_sources.append("sandblast")
     if _has_sand_disks:
-        dyn_flashy.append("Sand of the Dunes (Heavy-Stun triggered Sand Disks + Blood Pool)")
+        dyn_flashy.append("Sand of the Dunes (Heavy-Stun triggered Sand Disks)")
         _flashy_pts += 1.4
         _vis_sources.append("sand_disks")
         _auto_sources.append("sand_disks")

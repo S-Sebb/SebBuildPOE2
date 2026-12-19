@@ -1928,9 +1928,12 @@ def _campaign_loadout_job(job):
     ids = row["alloc_nodes"]
     mapping = row.get("mapping_search", {})
     clear = sorted((set(ids) - set(mapping.get("ws2", ()))) | set(mapping.get("ws1", ())), key=int)
+    seed = campaign_opt._strip_campaign_combo_finisher(
+        stage, row["skill_setup"], int(campaign_opt.CAMPAIGN_STAGE_SPECS[stage]["max_support_tier"])
+    )
     skill, ev, links = campaign_opt._optimize_act_skill_links(
         stage,
-        row["skill_setup"],
+        seed,
         ids,
         weapon,
         profile,
