@@ -183,13 +183,14 @@ def test_select_winner_enforces_separate_std_exp_and_clear_floors() -> None:
         active_spirit_gems=["Blink", "Herald of Blood"],
         optional_skills={"Blink": {"active": True, "cooldown_s": 2.0}},
     )
-    # Candidate B: passes Std, Exp, Clear with Blink & 1-btn clear
+    # Candidate B: passes Std, Exp, Clear with Blink, EHP headroom, & 1-btn clear (>= 5/7 criteria)
     cand_fun = _base_res(
         arch_id="fun_ok",
         std_dps=780_000.0,
         exp_dps=780_000.0,
         clear_dps=320_000.0,
         cyc_ms_pct=20.0,
+        ehp=12_800.0,
         active_spirit_gems=["Blink", "Herald of Blood"],
         optional_skills={"Blink": {"active": True, "cooldown_s": 2.5}},
     )

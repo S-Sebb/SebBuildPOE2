@@ -228,34 +228,78 @@ def test_fun_comfort_floor_and_ratios() -> None:
     assert fc.damage_ratios(750.0, 400.0, ref) == pytest.approx((0.75, 0.5))
 
 
+def _qualifying_metrics(boss_dps: float = 800.0, clear_dps: float = 800.0, **kwargs: object) -> fc.FunComfortMetrics:
+    """Return a clean baseline candidate passing >= 5/7 fun criteria (A, B, C, D, F, G)."""
+    defaults: dict[str, object] = {
+        "boss_dps": boss_dps,
+        "clear_dps": clear_dps,
+        "clear_active_buttons": 1,
+        "boss_active_buttons": 3,
+        "clear_coverage_score": 1.0,
+        "herald_active_and_verified": True,
+        "flashy_trigger_count": 2,
+        "verified_flashy_visual_sources": ("herald_of_ice", "coc_comet"),
+        "verified_auto_trigger_sources": ("herald_of_ice", "coc_comet"),
+        "has_blink": True,
+        "blink_cd_s": 2.8,
+        "has_teleport_attack": True,
+        "net_move_speed_pct": 30.0,
+        "ehp_headroom_ratio": 1.15,
+        "phys_mh_headroom_ratio": 1.08,
+        "sustain_margin_norm": 0.70,
+        "auto_utility_comfort": True,
+    }
+    defaults.update(kwargs)
+    return fc.FunComfortMetrics(**defaults)  # type: ignore[arg-type]
+
+
 def test_fun_comfort_score_components_and_bounds() -> None:
     ref = fc.DamageOptimumRef("late", 1000.0, 1000.0, "boss", "clear", threshold_frac=0.75)
 
-    # At exact floor, zero bonuses, 1 clear button, 2 boss buttons, coverage 1.0
+    # At exact floor, zero bonuses, 1 clear button, 2 boss buttons, coverage 1.0, no reach -> 0/7 criteria
     bd = fc.compute_fun_comfort_score(_base_metrics(750.0, 750.0), ref)
     assert bd["passes_floor"] == 1.0
+    assert bd["passes_fun_gate"] == 0.0
+    assert bd["criteria_met_count"] == 0.0
     assert bd["dps_tiebreak"] == pytest.approx(0.0)
     assert bd["mobility_blink"] == pytest.approx(0.0)
     assert bd["clear_feel"] == pytest.approx(14.0 + 12.0)
     assert bd["flashy_triggers"] == pytest.approx(0.0)
+    assert bd["other_fun"] == pytest.approx(0.0)
     assert bd["comfort_buttons"] == pytest.approx(10.0)
     assert bd["comfort_defense"] == pytest.approx(0.0)
     assert bd["comfort_sustain"] == pytest.approx(0.0)
+    assert bd["criteria_bonus"] == pytest.approx(0.0)
     assert bd["total"] == pytest.approx(36.0)
 
-    # Clamping & diminishing returns
+    # Zero-coverage 1-button build cannot farm clear_btn_pts
+    zero_cov = fc.compute_fun_comfort_score(_base_metrics(800.0, 800.0, clear_coverage_score=0.0), ref)
+    assert zero_cov["clear_feel"] == pytest.approx(0.0)
+    tiny_cov = fc.compute_fun_comfort_score(_base_metrics(800.0, 800.0, clear_coverage_score=0.10), ref)
+    assert tiny_cov["clear_feel"] == pytest.approx(14.0 * (0.10 / 0.25) + 12.0 * 0.10)
+
+    # Clamping & diminishing returns with verified visuals, auto triggers, and allowlisted other-fun
     stacked = fc.compute_fun_comfort_score(
         _base_metrics(
             1000.0,
             1000.0,
             clear_active_buttons=5,
             boss_active_buttons=10,
-            clear_coverage_score=9.0,  # clamped to 1.5 -> 18.0
-            herald_active_and_verified=True,  # +10
-            flashy_trigger_count=99,  # capped at 5 -> 7+6+5+4+3 = 25
+            clear_coverage_score=9.0,  # clamped to 1.5 -> 18.0 (+4 reach with verified herald)
+            herald_active_and_verified=True,  # +8
+            flashy_trigger_count=99,  # ignored; relies on sanitized source tuples
+            verified_flashy_visual_sources=("v1", "v2", "v3", "v4", "v5", "v6", "v7"),  # capped at 5 -> 17.0
+            verified_auto_trigger_sources=("t1", "t2", "t3", "t4", "t5", "t6"),  # capped at 5 -> 20.0
+            verified_other_fun_sources=(
+                "headhunter",
+                "trampletoe",
+                "coc_comet",
+                "volatile_shades",
+                "temporalis_fast_cd",
+            ),  # capped at 4 -> 19.0
             extra_shade_bonus=5.0,  # clamped to 1.0 -> +4
             has_blink=True,
-            blink_cd_s=0.1,  # clamped to 1.0s -> 3.5/1 - 1 = 2.5 -> min(2.0, 2.5) = 2.0 -> 18 * 1.3 = 23.4
+            blink_cd_s=0.1,  # clamped to 1.0s -> 18 * 1.3 = 23.4
             has_teleport_attack=True,  # +6
             net_move_speed_pct=-30.0,  # -20
             ehp_headroom_ratio=2.0,  # 18 * ln(2)
@@ -266,11 +310,15 @@ def test_fun_comfort_score_components_and_bounds() -> None:
         ref,
     )
     assert stacked["mobility_blink"] == pytest.approx(23.4 + 6.0 - 20.0)
-    assert stacked["clear_feel"] == pytest.approx(0.0 + 18.0)
-    assert stacked["flashy_triggers"] == pytest.approx(10.0 + 25.0 + 4.0)
+    assert stacked["clear_feel"] == pytest.approx(0.0 + 18.0 + 4.0)
+    assert stacked["flashy_triggers"] == pytest.approx(8.0 + 17.0 + 20.0 + 4.0)
+    assert stacked["other_fun"] == pytest.approx(19.0)
     assert stacked["comfort_buttons"] == pytest.approx(0.0 + 5.0)
     assert stacked["comfort_defense"] == pytest.approx(28.0 * math.log(2.0))
     assert stacked["comfort_sustain"] == pytest.approx(18.0)
+    assert stacked["criteria_met_count"] == 5.0  # B, C, D, E, G (A & F fail due to 5 clear buttons)
+    assert stacked["passes_fun_gate"] == 1.0
+    assert stacked["criteria_bonus"] == pytest.approx(30.0)
     assert stacked["dps_tiebreak"] == pytest.approx(12.0 * math.log(1.0 / 0.75))
     assert stacked["total"] == pytest.approx(
         sum(
@@ -279,9 +327,11 @@ def test_fun_comfort_score_components_and_bounds() -> None:
                 "mobility_blink",
                 "clear_feel",
                 "flashy_triggers",
+                "other_fun",
                 "comfort_buttons",
                 "comfort_defense",
                 "comfort_sustain",
+                "criteria_bonus",
                 "dps_tiebreak",
             )
         )
@@ -301,6 +351,8 @@ def test_fun_comfort_score_components_and_bounds() -> None:
             net_move_speed_pct=math.nan,
             ehp_headroom_ratio=math.inf,
             sustain_margin_norm=math.nan,
+            blink_cd_s=math.nan,
+            travel_skill_cd_s=math.inf,
         ),
         ref,
     )
@@ -308,14 +360,286 @@ def test_fun_comfort_score_components_and_bounds() -> None:
     assert all(math.isfinite(val) for val in weird.values())
 
 
-def test_select_fun_comfort_winner_and_tiebreak() -> None:
+def test_invisible_stat_only_buffs_receive_zero_fun_credit() -> None:
+    """Invisible/stat-only buffs MUST NEVER earn Criterion B, C, E, or flashy/other-fun score."""
+    ref = fc.DamageOptimumRef("chase", 1000.0, 1000.0, "boss", "clear")
+    blocked_variants = (
+        "Unbound Avatar",
+        "unbound_avatar",
+        "Mageblood",
+        "Archon of Chayula",
+        "Hollow Focus",
+        "Into the Breach",
+        "Berserk",
+        "War Banner",
+        "Dread Banner",
+        "Defiance Banner",
+        "Bannerlord",
+        "Charge Regulation",
+        "Attrition",
+        "Elemental Conflux",
+        "Wind Dancer",
+        "Ghost Dance",
+        "Giant's Blood",
+        "Cloak of Darkness",
+        "Berek's Grip",
+        "Hinekora's Sight",
+        "Blood Price",
+        "Cloak of Flame",
+        "Eternal Rage",
+    )
+    assert fc.sanitize_fun_sources(blocked_variants) == ()
+    assert fc.sanitize_fun_sources(blocked_variants, allowlist=fc.ALLOWED_OTHER_FUN_SOURCES) == ()
+
+    stat_stick = _base_metrics(
+        1000.0,
+        1000.0,
+        herald_active_and_verified=False,
+        flashy_trigger_count=len(blocked_variants),
+        flashy_trigger_sources=blocked_variants,
+        verified_flashy_visual_sources=blocked_variants,
+        verified_auto_trigger_sources=blocked_variants,
+        verified_other_fun_sources=blocked_variants,
+    )
+    crit = fc.evaluate_fun_criteria(stat_stick)
+    assert crit["B"] is False
+    assert crit["C"] is False
+    assert crit["E"] is False
+    bd = fc.compute_fun_comfort_score(stat_stick, ref)
+    assert bd["flashy_triggers"] == 0.0
+    assert bd["other_fun"] == 0.0
+
+    # Explicitly passing only blocked visual sources does NOT fall back to flashy_trigger_sources
+    no_fallback = _base_metrics(
+        1000.0,
+        1000.0,
+        herald_active_and_verified=True,
+        flashy_trigger_sources=("elemental_expression", "grasp_of_darkness"),
+        verified_flashy_visual_sources=("Unbound Avatar", "Mageblood"),
+    )
+    assert fc.resolve_visual_sources(no_fallback) == ()
+    assert fc.evaluate_fun_criteria(no_fallback)["B"] is False
+
+
+def test_every_fun_criterion_a_through_g_boundaries_and_anti_loopholes() -> None:
+    # A: 1-2 button whole-screen clear
+    assert (
+        fc.evaluate_fun_criteria(
+            _base_metrics(clear_active_buttons=1, clear_coverage_score=0.84, has_screen_clear_chain=True)
+        )["A"]
+        is False
+    )
+    assert (
+        fc.evaluate_fun_criteria(
+            _base_metrics(clear_active_buttons=1, clear_coverage_score=1.0, clear_effective_radius_m=3.9)
+        )["A"]
+        is False
+    )
+    assert (
+        fc.evaluate_fun_criteria(
+            _base_metrics(clear_active_buttons=3, clear_coverage_score=1.0, has_screen_clear_chain=True)
+        )["A"]
+        is False
+    )
+    assert (
+        fc.evaluate_fun_criteria(
+            _base_metrics(clear_active_buttons=2, clear_coverage_score=0.85, clear_effective_radius_m=4.0)
+        )["A"]
+        is True
+    )
+    assert (
+        fc.evaluate_fun_criteria(
+            _base_metrics(clear_active_buttons=1, clear_coverage_score=0.85, has_screen_clear_chain=True)
+        )["A"]
+        is True
+    )
+    assert (
+        fc.evaluate_fun_criteria(
+            _base_metrics(clear_active_buttons=1, clear_coverage_score=0.85, herald_active_and_verified=True)
+        )["A"]
+        is True
+    )
+
+    # B: >= 2 observable visual effects
+    assert (
+        fc.evaluate_fun_criteria(_base_metrics(verified_flashy_visual_sources=("coc_comet", "Unbound Avatar")))["B"]
+        is False
+    )
+    assert (
+        fc.evaluate_fun_criteria(_base_metrics(verified_flashy_visual_sources=("coc_comet", "shade_swarm_5plus")))["B"]
+        is True
+    )
+
+    # C: >= 1 automatic (non-manual, non-stat-buff) trigger
+    manual_only = (
+        "Echoing Strikes",
+        "Infernal Step",
+        "Rending Dash",
+        "Blink",
+        "Sandblast",
+        "Worldcutter",
+        "Shadow Assault",
+        "Blade of Night",
+        "Batwing Brume",
+        "Berserk",
+    )
+    assert fc.evaluate_fun_criteria(_base_metrics(verified_auto_trigger_sources=manual_only))["C"] is False
+    assert fc.evaluate_fun_criteria(_base_metrics(flashy_trigger_sources=manual_only))["C"] is False
+    assert fc.evaluate_fun_criteria(_base_metrics(verified_auto_trigger_sources=("coc_comet",)))["C"] is True
+    assert fc.evaluate_fun_criteria(_base_metrics(herald_active_and_verified=True))["C"] is True
+
+    # D: teleport attack OR (>= 25% attack MS AND >= 5.0m attack travel)
+    assert (
+        fc.evaluate_fun_criteria(
+            _base_metrics(has_teleport_attack=False, attack_movement_speed_pct=24.9, attack_travel_distance_m=8.0)
+        )["D"]
+        is False
+    )
+    assert (
+        fc.evaluate_fun_criteria(
+            _base_metrics(has_teleport_attack=False, attack_movement_speed_pct=40.0, attack_travel_distance_m=4.9)
+        )["D"]
+        is False
+    )
+    assert (
+        fc.evaluate_fun_criteria(
+            _base_metrics(has_teleport_attack=False, attack_movement_speed_pct=25.0, attack_travel_distance_m=5.0)
+        )["D"]
+        is True
+    )
+    assert fc.evaluate_fun_criteria(_base_metrics(has_teleport_attack=True))["D"] is True
+
+    # E: strictly allowlisted tactile fun mechanics (zero stat-sticks or unverified labels)
+    assert (
+        fc.evaluate_fun_criteria(_base_metrics(verified_other_fun_sources=("mageblood", "random_stat_stick")))["E"]
+        is False
+    )
+    for allowed in (
+        "headhunter",
+        "trampletoe",
+        "choir_of_the_storm",
+        "volatile_shades",
+        "coc_comet",
+        "temporalis_fast_cd",
+    ):
+        assert fc.evaluate_fun_criteria(_base_metrics(verified_other_fun_sources=(allowed,)))["E"] is True
+
+    # F: gameplay comfort
+    comfy_f = {
+        "ehp_headroom_ratio": 1.05,
+        "phys_mh_headroom_ratio": 1.00,
+        "sustain_margin_norm": 0.40,
+        "clear_active_buttons": 2,
+        "boss_active_buttons": 4,
+        "sustained_map_ms_pct": 15.0,
+    }
+    assert fc.evaluate_fun_criteria(_base_metrics(**comfy_f))["F"] is True
+    assert fc.evaluate_fun_criteria(_base_metrics(**{**comfy_f, "ehp_headroom_ratio": 1.049}))["F"] is False
+    assert fc.evaluate_fun_criteria(_base_metrics(**{**comfy_f, "phys_mh_headroom_ratio": 0.99}))["F"] is False
+    assert fc.evaluate_fun_criteria(_base_metrics(**{**comfy_f, "sustain_margin_norm": 0.39}))["F"] is False
+    assert fc.evaluate_fun_criteria(_base_metrics(**{**comfy_f, "clear_active_buttons": 3}))["F"] is False
+    assert (
+        fc.evaluate_fun_criteria(_base_metrics(**{**comfy_f, "boss_active_buttons": 5, "auto_utility_comfort": False}))[
+            "F"
+        ]
+        is False
+    )
+    assert (
+        fc.evaluate_fun_criteria(_base_metrics(**{**comfy_f, "boss_active_buttons": 5, "auto_utility_comfort": True}))[
+            "F"
+        ]
+        is True
+    )
+    assert (
+        fc.evaluate_fun_criteria(_base_metrics(**{**comfy_f, "boss_active_buttons": 6, "auto_utility_comfort": True}))[
+            "F"
+        ]
+        is False
+    )
+    assert fc.evaluate_fun_criteria(_base_metrics(**{**comfy_f, "sustained_map_ms_pct": 14.9}))["F"] is False
+
+    # G: very fast map traversal
+    assert (
+        fc.evaluate_fun_criteria(_base_metrics(has_blink=True, blink_cd_s=4.1, sustained_map_ms_pct=10.0))["G"] is False
+    )
+    assert (
+        fc.evaluate_fun_criteria(_base_metrics(has_blink=True, blink_cd_s=3.30, sustained_map_ms_pct=0.0))["G"] is True
+    )
+    assert (
+        fc.evaluate_fun_criteria(_base_metrics(has_blink=True, blink_cd_s=4.0, sustained_map_ms_pct=25.0))["G"] is True
+    )
+    assert (
+        fc.evaluate_fun_criteria(
+            _base_metrics(
+                has_fast_travel_skill=True,
+                travel_skill_cd_s=4.2,
+                travel_skill_distance_m=8.0,
+                sustained_map_ms_pct=20.0,
+            )
+        )["G"]
+        is True
+    )
+    assert (
+        fc.evaluate_fun_criteria(
+            _base_metrics(
+                has_fast_travel_skill=True,
+                travel_skill_cd_s=4.3,
+                travel_skill_distance_m=12.0,
+                sustained_map_ms_pct=30.0,
+            )
+        )["G"]
+        is False
+    )
+    assert (
+        fc.evaluate_fun_criteria(
+            _base_metrics(
+                has_fast_travel_skill=True,
+                travel_skill_cd_s=3.5,
+                travel_skill_distance_m=7.9,
+                sustained_map_ms_pct=30.0,
+            )
+        )["G"]
+        is False
+    )
+    assert fc.evaluate_fun_criteria(_base_metrics(sustained_map_ms_pct=45.0))["G"] is True
+    assert fc.evaluate_fun_criteria(_base_metrics(sustained_map_ms_pct=44.9))["G"] is False
+
+
+def test_select_fun_comfort_winner_hard_5_of_7_gate_and_tiebreak() -> None:
     ref = fc.DamageOptimumRef("late", 1000.0, 1000.0, "boss", "clear", threshold_frac=0.75)
 
-    # Glass cannon (100% DPS, no comfort) vs comfy (80% DPS, Blink + Herald + auto utility)
-    glass = _base_metrics(1000.0, 1000.0, clear_active_buttons=4, boss_active_buttons=6)
-    comfy = _base_metrics(800.0, 800.0, has_blink=True, herald_active_and_verified=True, auto_utility_comfort=True)
-    illegal = _base_metrics(1200.0, 1200.0, has_blink=True, herald_active_and_verified=True, flashy_trigger_count=5)
-    too_weak = _base_metrics(740.0, 1200.0, has_blink=True, herald_active_and_verified=True, flashy_trigger_count=5)
+    # min_criteria cannot be bypassed below 5 or set above 7
+    for bad in (0, 4, 8):
+        with pytest.raises(ValueError, match="min_criteria"):
+            fc.compute_fun_comfort_score(_qualifying_metrics(), ref, min_criteria=bad)
+        with pytest.raises(ValueError, match="min_criteria"):
+            fc.rank_fun_comfort_key(True, _qualifying_metrics(), ref, min_criteria=bad)
+        with pytest.raises(ValueError, match="min_criteria"):
+            fc.select_fun_comfort_winner([("x", True, _qualifying_metrics())], ref, min_criteria=bad)
+    with pytest.raises(TypeError, match="min_criteria"):
+        fc.select_fun_comfort_winner([("x", True, _qualifying_metrics())], ref, min_criteria=True)  # type: ignore[arg-type]
+
+    # 4/7 candidate with huge DPS & score MUST be rejected even when alone
+    four_of_seven = _qualifying_metrics(
+        1000.0,
+        1000.0,
+        clear_coverage_score=0.5,  # fails A
+        ehp_headroom_ratio=1.0,  # fails F
+        verified_other_fun_sources=(),  # fails E -> B, C, D, G = 4/7
+    )
+    assert fc.compute_fun_comfort_score(four_of_seven, ref)["criteria_met_count"] == 4.0
+    assert fc.compute_fun_comfort_score(four_of_seven, ref)["passes_fun_gate"] == 0.0
+    assert fc.select_fun_comfort_winner([("four", True, four_of_seven)], ref) is None
+
+    # 5/7 candidate at 80% DPS beats 4/7 at 100% DPS, illegal, and below-floor candidates
+    five_of_seven = _qualifying_metrics(
+        800.0,
+        800.0,
+        ehp_headroom_ratio=1.0,  # fails F -> A, B, C, D, G = 5/7
+    )
+    assert fc.compute_fun_comfort_score(five_of_seven, ref)["criteria_met_count"] == 5.0
+    illegal = _qualifying_metrics(1200.0, 1200.0, verified_other_fun_sources=("headhunter",))
+    too_weak = _qualifying_metrics(740.0, 1200.0, verified_other_fun_sources=("headhunter",))
 
     assert fc.select_fun_comfort_winner([("illegal", False, illegal), ("weak", True, too_weak)], ref) is None
 
@@ -323,18 +647,136 @@ def test_select_fun_comfort_winner_and_tiebreak() -> None:
         [
             ("illegal", False, illegal),
             ("weak", True, too_weak),
-            ("glass", True, glass),
-            ("comfy", True, comfy),
+            ("four", True, four_of_seven),
+            ("five", True, five_of_seven),
         ],
         ref,
     )
     assert winner is not None
-    assert winner[0] == "comfy"
+    assert winner[0] == "five"
     assert winner[1]["passes_floor"] == 1.0
-    assert fc.rank_fun_comfort_key(True, comfy, ref) > fc.rank_fun_comfort_key(True, glass, ref)
+    assert winner[1]["passes_fun_gate"] == 1.0
+    assert winner[1]["criteria_met_count"] == 5.0
+    assert fc.rank_fun_comfort_key(True, five_of_seven, ref) > fc.rank_fun_comfort_key(True, four_of_seven, ref)
+
+    # Raising min_criteria to 6 rejects 5/7 and accepts 6/7
+    six_of_seven = _qualifying_metrics(800.0, 800.0)
+    assert fc.select_fun_comfort_winner([("five", True, five_of_seven)], ref, min_criteria=6) is None
+    w6 = fc.select_fun_comfort_winner([("five", True, five_of_seven), ("six", True, six_of_seven)], ref, min_criteria=6)
+    assert w6 is not None and w6[0] == "six"
 
     # Exact tie keeps earliest candidate deterministically
-    tie_a = _base_metrics(800.0, 800.0)
-    tie_b = _base_metrics(800.0, 800.0)
+    tie_a = _qualifying_metrics(800.0, 800.0)
+    tie_b = _qualifying_metrics(800.0, 800.0)
     tied = fc.select_fun_comfort_winner([("first", True, tie_a), ("second", True, tie_b)], ref)
     assert tied is not None and tied[0] == "first"
+
+
+def test_gem_meta_flashy_gems_and_trigger_meta_host_validation() -> None:
+    """Verify Priority-1 PoE2 1.0 CoC/CoEA + Comet + Frozen Spite metadata and Meta-host validation."""
+    from sebbuild_poe2.core import gem_meta as gm
+
+    coc = gm.get_gem_meta("Cast on Critical")
+    coea = gm.get_gem_meta("Cast on Elemental Ailment")
+    comet = gm.get_gem_meta("Comet")
+    fspite = gm.get_gem_meta("Frozen Spite")
+    lbolt = gm.get_gem_meta("Lightning Bolt")
+    batwing = gm.get_gem_meta("Batwing Brume")
+    vshades = gm.get_gem_meta("Volatile Shades")
+    rdash = gm.get_gem_meta("Rending Dash")
+
+    assert coc.tier == 14 and coc.min_level == 14 and coc.reservation_spirit == 100 and "Meta" in coc.tags
+    assert coea.tier == 14 and coea.min_level == 14 and coea.reservation_spirit == 100 and "Meta" in coea.tags
+    assert comet.tier == 11 and comet.min_level == 11 and comet.reservation_spirit == 0 and "Spell" in comet.tags
+    assert comet.req_at_level(11) == gm.GemLevelReq(11, 41, 0, 0, 74)
+    assert comet.req_at_level(20) == gm.GemLevelReq(20, 90, 0, 0, 157)
+    assert (
+        fspite.is_support
+        and fspite.tier == 2
+        and fspite.support_req_dex == 5
+        and fspite.categories == ("Frozen Spite",)
+    )
+    assert not lbolt.is_support and lbolt.tier is None
+    assert not batwing.is_support and "Attack" in batwing.tags
+    assert vshades.is_support and vshades.support_req_int == 5
+    assert not rdash.is_support and rdash.tier == 5 and rdash.min_level == 5
+
+    # Legal CoC + Comet + Meta & Spell supports at 100 Spirit and 170 Int
+    coc_legal = [
+        gm.SkillBarEntry(
+            "Cast on Critical",
+            ("Comet", "Concentrated Area", "Elemental Focus", "Cold Attunement"),
+            level=20,
+        )
+    ]
+    assert gm.validate_skill_bar_legality(coc_legal, char_lv=95, attrs=(50, 120, 170), total_spirit=100) == []
+
+    # Legal CoEA + Comet + Cold Mastery + Clarity I (+10 Spirit -> needs 110 Spirit total)
+    coea_legal = [
+        gm.SkillBarEntry(
+            "Cast on Elemental Ailment",
+            ("Comet", "Cold Mastery", "Clarity I"),
+            level=14,
+            support_level_overrides={"Comet": 14},
+        )
+    ]
+    assert gm.validate_skill_bar_legality(coea_legal, char_lv=80, attrs=(50, 80, 115), total_spirit=110) == []
+    errs_sp = gm.validate_skill_bar_legality(coea_legal, char_lv=80, attrs=(50, 80, 115), total_spirit=100)
+    assert any("Spirit" in e for e in errs_sp)
+
+    # 100 Spirit host reservation enforced on CoC
+    errs_coc_sp = gm.validate_skill_bar_legality(coc_legal, char_lv=95, attrs=(50, 120, 170), total_spirit=90)
+    assert any("Spirit" in e for e in errs_coc_sp)
+
+    # Incompatible support (Close Combat II is Melee-Attack-only, supporting neither CoC nor Comet) rejected
+    errs_incompat = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Cast on Critical", ("Comet", "Close Combat II"), level=14)],
+        char_lv=95,
+        attrs=(80, 80, 120),
+        total_spirit=100,
+    )
+    assert any("Close Combat II" in e and "not compatible" in e for e in errs_incompat)
+
+    # Socket budget counts socketed Spell + Supports (1 spell + 5 supports = 6 > 5 rejected)
+    too_many = [
+        gm.SkillBarEntry(
+            "Cast on Critical",
+            ("Comet", "Concentrated Area", "Elemental Focus", "Cold Attunement", "Biting Frost II", "Cold Exposure"),
+            level=20,
+        )
+    ]
+    errs_sock = gm.validate_skill_bar_legality(too_many, char_lv=95, attrs=(50, 120, 200), total_spirit=100)
+    assert any("6 socketed gems" in e and "exceeds max 5" in e for e in errs_sock)
+
+    # Socketed Comet INT and min-level validation
+    low_int = [
+        gm.SkillBarEntry(
+            "Cast on Critical",
+            ("Comet",),
+            level=14,
+            support_level_overrides={"Comet": 20},  # requires 157 Int > 110 Int
+        )
+    ]
+    errs_int = gm.validate_skill_bar_legality(low_int, char_lv=95, attrs=(50, 80, 110), total_spirit=100)
+    assert any("Comet" in e and "157" in e for e in errs_int)
+
+    below_min_lv = [
+        gm.SkillBarEntry(
+            "Cast on Critical",
+            ("Comet",),
+            level=14,
+            support_level_overrides={"Comet": 10},  # below Comet min Lv11
+        )
+    ]
+    errs_lv = gm.validate_skill_bar_legality(below_min_lv, char_lv=95, attrs=(50, 80, 160), total_spirit=100)
+    assert any("Comet" in e and "below minimum gem level" in e for e in errs_lv)
+
+    # Non-triggerable active skills (Attack, Conditional buff-spell, innate item-granted Lightning Bolt) rejected
+    for bad_skill in ("Shadow Assault", "Echoing Strikes", "Lightning Bolt"):
+        errs_bad = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Cast on Critical", (bad_skill,), level=14)],
+            char_lv=95,
+            attrs=(150, 150, 160),
+            total_spirit=100,
+        )
+        assert any("is not a Support Gem" in e for e in errs_bad), f"Expected rejection for {bad_skill}"

@@ -1,0 +1,1816 @@
+Lightning Bolt - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoEDB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Lightning Bolt SkillGemLightningBolt
+Supported By /197
+Lightning Bolt SkillGemUniqueBreachLightningBolt
+Supported By /164
+Microtransactions /3
+Lightning Bolt Monster /1
+Lightning Bolt
+Spell
+AoE, Lightning, Repeatable
+Level: (1—20)
+Cost: 0 Mana
+Cast Time: 0.85 sec
+Critical Hit Chance: 10.00%
+Requires: Level (1—90), (4—157) Int
+Call down a Shocking bolt of Lightning to strike enemies in a small area.
+Deals (3—30) to (13—565) Lightning Damage
+200% more chance to Shock
+Impact radius is 0.8 metres
+can perform skill while moving [1]
+is area damage [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+Additional Effects From Quality:
+(0—40)% more chance to Shock
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Concentrated Area, Innervate, Zenith I
+2
+Shock Conduction I, Living Lightning I, Amplification
+3
+Deliberation, Static Shocks, Electromagnetism
+4
+Rapid Casting II, Lightning Exposure, Living Lightning II
+5
+Shifting Rapid Casting, Lightning Mastery
+From /1
+Voltaic Staff
+Level Effect /40
+Level
+Requires Level
+Int
+Deals 3 to 13 Lightning Damage
+1
+0
+4
+3, 13
+2
+3
+9
+3, 19
+3
+6
+14
+4, 27
+4
+10
+21
+4, 36
+5
+14
+28
+4, 48
+6
+18
+35
+4, 61
+7
+22
+41
+4, 77
+8
+26
+48
+5, 94
+9
+31
+57
+6, 114
+10
+36
+65
+7, 137
+11
+41
+74
+9, 164
+12
+46
+82
+10, 191
+13
+52
+92
+12, 221
+14
+58
+103
+13, 254
+15
+64
+113
+15, 292
+16
+66
+116
+18, 334
+17
+72
+126
+20, 382
+18
+78
+137
+23, 436
+19
+84
+147
+26, 496
+20
+90
+157
+30, 565
+21
+34, 642
+22
+38, 730
+23
+44, 830
+24
+50, 942
+25
+56, 1070
+26
+64, 1215
+27
+73, 1380
+28
+82, 1567
+29
+94, 1781
+30
+107, 2024
+31
+121, 2302
+32
+138, 2620
+33
+157, 2983
+34
+179, 3399
+35
+204, 3876
+36
+233, 4424
+37
+266, 5053
+38
+304, 5776
+39
+348, 6610
+40
+398, 7571
+Acronym
+Shock
+Id
+LightningBolt
+BaseType
+Lightning Bolt
+Class
+Skill Gems
+TargetTypes
+Ground, Enemy, ,
+Type
+Spell, Hit, Totemable, Multicastable, Triggerable, Lightning, Unleashable, Area, AreaSpell, Cascadable, UsableWhileMoving
+ItemType
+Metadata/Items/Gems/SkillGemLightningBolt
+ActiveSkillsCode
+lightning_bolt
+Version history /7
+Version
+Changes
+1.0.0
+- Spirit Of The Stag: Players possessed by the Spirit Of The Stag have +3% to all Maximum Elemental Resistances, 10% increased Skill Speed, 5% increased Movement Speed and Gain 20% of Damage as Extra Lightning Damage. Players will also periodically summon a spiritual Stag that calls down Shocking Lightning bolts.
+- Firestorm:Now deals 37-56 Fire Damage at Gem level 11 (previously 31-47), scaling up to 133-200 Fire damage at Gem level 20 (previously 111-167). Ice Bolts now deal 32-48 Cold Damage at Gem level 11 (previously 27-40), scaling up to 114-171 Cold damage at Gem level 20 (previously 95-143), and Lightning Bolts now deal 5-101 Lightning Damage at Gem level 11 (previously 4-85), scaling up to 19-361 Lightning damage at Gem level 20 (previously 16-302). Fire Infusion grants 100% more Damage (previously increased Damage).
+0.4.0
+- Firestorm: Now deals 31 to 47 Fire Damage at Gem level 11 (previously 16 to 23), scaling to 111 to 167 Fire Damage at Gem level 20 (previously 56 to 83). Storm radius is now 3 metres (previously 2.8. Now additionally has Fire Infusion grants 100% increased Damage. Fire Infusion now grants +1.5 metres to storm radius (previously 1.8). Fire Infusion now grants 100% increased bolt frequency (previously 200%). Cold infused Ice Bolts now deal 27 to 40 Cold Damage at Gem level 11 (previously 16 to 24), scaling to 95 to 143 Cold Damage at Gem level 20 (previously 58 to 86). Lightning Infused Lightning Bolts now deal 4 to 83 Lightning Damage at Gem level 11 (previously 2 to 44), scaling to 16 to 302 Lightning Damage at Gem level 20 (previously 8 to 156).
+- Choir of the Storm's Lightning Bolt skill now has 5 Cooldown uses (previously 1).
+- Fixed a bug where fire infusion stats were not applying to Ice and Lightning Bolts of Firestorm.
+0.3.0
+- The following skills found as inherent skills on Wands and Staves now deal approximately 12% more Damage from skill level 11 onwards: Bone Blast, Chaos Bolt, Decompose, Firebolt, Freezing Shards, Lightning Bolt, Power Siphon, and Solar Orb.
+- Firestorm: Now has a base Radius of 2.8 metres (previously 5.6), and creates one bolt every 0.2 seconds (previously every 0.1 seconds). No longer consumes Ignite to create improved bolts, instead, it can now consume every type of Elemental Infusion. Fire Infusion causes the storm to double in size and create three times as many bolts. Cold and Lightning Infusions cause the storm to create additional cold and lightning bolts respectively. One of each Infusion can be consumed by a single use of the Skill. Fire Bolt damage is now 16-56 to 23-83 at Gem levels 11-20 (previously 26-96 to 39-144).
+- Lightning Bolt (granted by Choir of the Storm Unique Amulet): Now correctly typed as a Triggered Skill. This means it will scale off of increases and reductions to Triggered Skill Damage as well as other similar stats, and also means it will no longer be capable of generating Energy to Trigger other Skills.
+- Fixed a bug where the Lightning Bolt Skill granted by the Choir of the Storm Unique Amulet was not considered a Triggered Skill for damage modifiers.
+0.2.1
+* The Lightning Storms Strongbox modifier now causes fewer lightning bolts, and its lightning bolts have improved visuals effects.
+* The Lightning variant of Guiding Palm is now called Guiding Palm of the Mind. It now grants Allies in your Presence 1 to 56–70 Added Lightning Damage to Attacks (previously 1 to 10–15). It now grants 20–30 Dexterity instead of 7–13 to all Attributes. It now grants you 25% of damage as extra Lightning damage, and a permanent Guided Tempest Shrine buff that causes lightning bolts to strike the ground around you when in range of enemies.
+0.2.0g
+* Lightning Bolt's base radius is now 0.8 metres (previously 0.5 metres).
+0.2.0
+- Lightning Conduit now performs a number of extra lightning bolts if it consumes shock from an enemy. These bolts are distributed among targets in the skill's area, but can hit the same target multiple times if few enough targets were hit.
+- Lightning Bolt now has 200% more Chance to Shock (previously 100%).
+- The Choir of the Storm Unique Amulet once again triggers Lightning Bolt (previously Greater Lightning Bolt).
+0.1.1
+* The Lightning Bolt Skill granted by the Choir of the Storm Unique Amulet has been renamed to Greater Lightning Bolt to differentiate it from the Skill granted by Staves. Triggered Greater Lightning Bolts are now unable to trigger a subsequent Greater Lightning Bolt if the first was a Critical Hit. Greater Lightning Bolt now deals roughly 3.5 times more base Lightning Damage compared to Lightning Bolt.
+Supported By /197
+Fire Attunement
+Tier: 1
+Supports any Skill that Hits, causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Lightning Bolt
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit.
+Lightning Bolt
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit.
+Lightning Bolt
+Knockback
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to Knock Back targets.
+Lightning Bolt
+Fire Penetration II
+Supports any Skill that Hits, making those Hits ignore the target's Fire resistance.
+Lightning Bolt
+Bleed I
+Supports any Skill that Hits, giving it a chance to inflict Bleeding.
+Lightning Bolt
+Bleed II
+Supports any Skill that Hits, giving it a chance to inflict Bleeding.
+Lightning Bolt
+Bleed III
+Supports any Skill that Hits, causing it to inflict Bleeding.
+Lightning Bolt
+Bleed IV
+Supports any Skill that Hits, causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit.
+Lightning Bolt
+Brutality I
+Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types.
+Lightning Bolt
+Brutality II
+Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types.
+Lightning Bolt
+Pure Brutality
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types.
+Lightning Bolt
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit.
+Lightning Bolt
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit.
+Lightning Bolt
+Execute I
+Tier: 1
+Supports any Skill that Hits, causing it to deal more damage against targets on Low Life.
+Lightning Bolt
+Execute II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to deal more damage against targets on Low Life.
+Lightning Bolt
+Execute III
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to deal more damage against targets on Low Life, as well as dealing more damage while you are on Low Life.
+Lightning Bolt
+Ignite I
+Tier: 1
+Supports any Skill that Hits, making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Lightning Bolt
+Ignite II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Lightning Bolt
+Ignite III
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Lightning Bolt
+Searing Flame I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Lightning Bolt
+Searing Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Lightning Bolt
+Searing Flame III
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Lightning Bolt
+Eternal Flame I
+Tier: 1
+Supports any Skill that Hits, causing its Ignites to last longer.
+Lightning Bolt
+Eternal Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing its Ignites to last longer.
+Lightning Bolt
+Inferno
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to refresh Ignites on Critical Hit.
+Lightning Bolt
+Exploit Weakness
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour.
+Lightning Bolt
+Stun I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to build up Stun more quickly.
+Lightning Bolt
+Stun II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to build up Stun more quickly.
+Lightning Bolt
+Relentless Stun
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to build up Stun significantly more quickly, at the cost of damage.
+Lightning Bolt
+Break Endurance
+Tier: 2 (Item Level 16)
+Supports Skills that Hit, causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour.
+Lightning Bolt
+Armour Demolisher I
+Tier: 1
+Supports any Skill that Hits, causing Armour Break it inflicts to be stronger.
+Lightning Bolt
+Armour Demolisher II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing Armour Break it inflicts to be stronger.
+Lightning Bolt
+Rageforged I
+Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Lightning Bolt
+Rageforged II
+Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Lightning Bolt
+Fire Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to inflict Exposure when it inflicts Ignite
+Lightning Bolt
+Deep Cuts I
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Bleeding.
+Lightning Bolt
+Deep Cuts II
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Bleeding.
+Lightning Bolt
+Compound Fracture
+Tier: 3 (Item Level 33)
+Supports Skills that Hit. Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Lightning Bolt
+Armour Break II
+Supports Skills that Hit, causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge.
+Lightning Bolt
+Armour Break III
+Supports Skills that Hit, causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge.
+Lightning Bolt
+Heft
+Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits.
+Lightning Bolt
+Rusted Spikes
+Supports Skills which deal damage with Hits. When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Lightning Bolt
+Concoct I
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself which Hit. Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
+Lightning Bolt
+Concoct II
+Tier: 4 (Item Level 45)
+Supports Skills you use yourself which Hit. Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
+Lightning Bolt
+Dauntless
+Supports any Skill that Hits. Supported Skills cannot be used unless you have been stationary for a certain duration, but deal increasingly more damage the longer you are stationary. Cannot Support Skills which have a Cooldown or an existing Usage Condition.
+Lightning Bolt
+Enduring Impact I
+Tier: 1
+Supports any Skill that Hits, giving it a chance to grant an Endurance Charge when causing a Heavy Stun.
+Lightning Bolt
+Enduring Impact II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, giving it a chance to grant an Endurance Charge when causing a Heavy Stun.
+Lightning Bolt
+Xoph's Pyre
+Supports Skills thatHit, granting extra Chaos damage and causing Chaos damage to Contribute to Ignite.
+Lightning Bolt
+Uul-Netol's Embrace
+Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Break Armour.
+Lightning Bolt
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Lightning Bolt
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Lightning Bolt
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Lightning Bolt
+Amanamu's Tithe
+Supports any Skill that Hits, granting an Abyssal Monster Modifier when it Culls a target.
+Lightning Bolt
+Overpowering Fury
+Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Lightning Bolt
+Breaking Pin
+Tier: 1
+Supports any Skill that Hits, causing targets Pinned by Supported Skills to also have their Armour Broken when Hit.
+Lightning Bolt
+Lightning Attunement
+Tier: 1
+Supports any Skill that Hits, causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Lightning Bolt
+Surprise Attack
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to Blind on Hit against targets on full life.
+Lightning Bolt
+Blinding Potency
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing Blind it inflicts to have increased effect.
+Lightning Bolt
+Shock
+Tier: 1
+Supports any Skill that Hits, making it more likely to Shock.
+Lightning Bolt
+Poison I
+Supports any Skill that Hits, giving it a chance to Poison targets.
+Lightning Bolt
+Poison II
+Supports any Skill that Hits, giving it a chance to Poison targets.
+Lightning Bolt
+Poison III
+Supports any Skill that Hits, giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Lightning Bolt
+Lasting Shock
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock, causing its Shocks to be inflicted less often but last longer.
+Lightning Bolt
+Momentum
+Tier: 2 (Item Level 16)
+Supports any damaging Skill that you use yourself, causing it to deal more damage if you move a sufficient distance while using the Skill. Teleportation does not count towards the distance travelled.
+Lightning Bolt
+Overamplification
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, making its Shocks more effective but reflecting them back to you as well.
+Lightning Bolt
+Neural Overload
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits. Nearby targets are marked when they are Primed for Electrocution, and hitting a marked target with a Supported Skill will Electrocute them.
+Lightning Bolt
+Corrosion
+Tier: 1
+Supports any Skill that Hits, causing Poison it applies to also Break target Armour. Cannot Support Skills that Consume Fully Broken Armour.
+Lightning Bolt
+Bursting Plague
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions.
+Lightning Bolt
+Electrocute
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing its Lightning damage to Electrocute targets.
+Lightning Bolt
+Eonyr's Thunder
+Supports any Skill that Hits, causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock. Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Lightning Bolt
+Lockdown
+Supports any Skill that Hits, causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Lightning Bolt
+Mobility
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Lightning Bolt
+Pin
+Tier: 1
+Supports any Skill that Hits, allowing its Physical damage to Pin targets but making it unable to Stun.
+Lightning Bolt
+Pin II
+Supports any Skill that Hits, allowing its Physical damage to Pin targets but making it unable to Stun, as well as granting Critical Hit Chance against Immobilised targets.
+Lightning Bolt
+Pin III
+Supports any Skill that Hits, allowing its Physical damage to Pin targets but making it unable to Stun. Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Lightning Bolt
+Bounty
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing enemies it kills to grant Flask and Charm charges.
+Lightning Bolt
+Bounty II
+Supports any Skill that Hits, causing enemies it kills to grant more Flask and Charm charges.
+Lightning Bolt
+Mana Bounty
+Supports any Skill that Hits, causing enemies it kills to grant more Mana Flask charges.
+Lightning Bolt
+Life Bounty
+Supports any Skill that Hits, causing enemies it kills to grant more Life Flask charges.
+Lightning Bolt
+Life Drain
+Tier: 1
+Supports any Skill that Hits, causing you to recover Life when it Culls a target.
+Lightning Bolt
+Soul Drain
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing you to recover Mana when it Culls a target.
+Lightning Bolt
+Innervate
+Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Lightning Bolt
+Escalating Poison
+Tier: 1
+Supports any Skill that Hits, allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons.
+Lightning Bolt
+Lightning Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to inflict Exposure when it inflicts Shock.
+Lightning Bolt
+Deadly Poison I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Poison.
+Lightning Bolt
+Deadly Poison II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Poison.
+Lightning Bolt
+Swift Affliction I
+Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Lightning Bolt
+Swift Affliction II
+Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Lightning Bolt
+Acute Affliction
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non-Ailment damage over time.
+Lightning Bolt
+Slow Potency
+Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Lightning Bolt
+Malady
+Supports Skills which Hit, causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Lightning Bolt
+Commiserate
+Supports Skills you use or Trigger yourself which Hit. Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Lightning Bolt
+Blindside
+Supports any Skill that Hits. Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind.
+Lightning Bolt
+Deliberation
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Lightning Bolt
+Admixture
+Supports any Skill that Hits. Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Lightning Bolt
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges. Cannot Support Skills which require Charges to be used.
+Lightning Bolt
+Frozen Spite
+Tier: 2 (Item Level 16)
+Supports Skills that Hit, causing Killing Blows on Frozen targets to Trigger Ice Fragments. Cannot Support Skills used by Minions or Totems.
+Lightning Bolt
+Tul's Stillness
+Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup.
+Lightning Bolt
+Rakiata's Flow
+Supports Skills that Hit, causing those Hits to treat target Elemental Resistances as inverted.
+Lightning Bolt
+Tacati's Ire
+Supports Skills which Hit. Poison inflicted with Supported Skills deals damage faster the higher your Rage.
+Lightning Bolt
+Arakaali's Lust
+Supports any Skill that Hits, causing it to deal more damage the more Poisons are on the target.
+Lightning Bolt
+Amplification
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, making its Shocks more effective.
+Lightning Bolt
+Sitting Duck
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned.
+Lightning Bolt
+Cold Attunement
+Tier: 1
+Supports any Skill that Hits, causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Lightning Bolt
+Magnified Area I
+Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Lightning Bolt
+Magnified Area II
+Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Lightning Bolt
+Supercritical
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Lightning Bolt
+Oisín's Oath
+Supports any Skill that Hits, causing it to Leech Mana based on Elemental damage instead of Physical damage.
+Lightning Bolt
+Chaos Attunement
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to Gain Chaos damage but cost more Mana.
+Lightning Bolt
+Rapid Casting I
+Tier: 1
+Supports Spells, causing them to cast faster.
+Lightning Bolt
+Rapid Casting II
+Tier: 4 (Item Level 45)
+Supports Spells, causing them to cast faster.
+Lightning Bolt
+Shifting Rapid Casting
+Tier: 5 (Item Level 55)
+Supports Spells, causing them to cast faster for each different Spell you've cast in the last eight seconds.
+Lightning Bolt
+Concentrated Area
+Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Lightning Bolt
+Spell Echo
+Tier: 2 (Item Level 16)
+Supports Cascadable Spells you use yourself. Supported Spells Echo.
+Lightning Bolt
+Ice Bite I
+Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Lightning Bolt
+Ice Bite II
+Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Lightning Bolt
+Freeze
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, making it more effective at Freezing targets.
+Lightning Bolt
+Controlled Destruction
+Tier: 1
+Supports Spells that Hit, boosting their damage but preventing them from dealing Critical Hits.
+Lightning Bolt
+Elemental Focus
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal more Elemental damage but be unable to inflict Elemental Ailments.
+Lightning Bolt
+Wildfire
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, Spreading Ignites it inflicts to nearby targets after a delay.
+Lightning Bolt
+Arcane Surge
+Tier: 1
+Supports Spells you cast yourself, tracking the mana you spend to cast them. Spending enough mana grants a burst of Mana Regeneration and Cast Speed.
+Lightning Bolt
+Withering Touch
+Tier: 1
+Supports any Skill that Hits, giving it a chance to Wither targets on Hit.
+Lightning Bolt
+Expand
+Tier: 5 (Item Level 55)
+Supports Spells you cast yourself, Sealing them over time. The Seals are broken when cast, increasing area of effect. Cannot Support Channelling Skills or Skills with a Cooldown or which already gain Seals.
+Lightning Bolt
+Unleash
+Tier: 1
+Supports Repeatable Spells you cast yourself, Sealing them over time. The Seals are broken when cast, each causing the Spell to Repeat. Cannot Support Skills with a Cooldown or which already gain Seals.
+Lightning Bolt
+Zarokh's Revolt
+Supports Repeatable Spells you cast yourself, Sealing them over time and giving them a moderate Cooldown. The Seals are broken when cast, each causing the Spell to Repeat. Cannot Support Skills which already have a Cooldown or gain seals.
+Lightning Bolt
+Frost Nexus
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to create patches of Chilled Ground around Frozen targets.
+Lightning Bolt
+Shock Siphon
+Supports any Skill that Hits, causing you to recover Energy Shield when it kills a Shocked target.
+Lightning Bolt
+Shock Conduction I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, giving it a chance to also Shock nearby targets when you Shock a target.
+Lightning Bolt
+Shock Conduction II
+Supports any Skill that Hits, giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched.
+Lightning Bolt
+Deep Freeze
+Tier: 1
+Supports any Skill that Hits, causing Freeze it inflicts to last longer.
+Lightning Bolt
+Pinpoint Critical
+Supports any Skill that Hits, causing it to Critically Hit more often but deal less damage with Critical Hits.
+Lightning Bolt
+Frostfire
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite. Cannot Support Skills that Consume Freeze or Ignite.
+Lightning Bolt
+Stormfire
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits. Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite.
+Lightning Bolt
+Biting Frost I
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal more damage to Frozen targets but consume their Freeze. Cannot Support Skills that already Consume Freeze.
+Lightning Bolt
+Biting Frost II
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to deal more damage to Frozen targets but consume their Freeze, leaving them Chilled. Cannot Support Skills that already Consume Freeze.
+Lightning Bolt
+Elemental Discharge
+Tier: 3 (Item Level 33)
+Supports any Spell that Hits, causing it to Consume Elemental Ailments on hit to trigger an Elemental Discharge. Cannot Support Skills used by Minions or Skills which already Consume Elemental Ailments.
+Lightning Bolt
+Hourglass
+Tier: 1
+Supports any damaging Skill that you use yourself, causing it to deal significantly more damage but gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Lightning Bolt
+Fiery Death
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing targets it Ignites to have a chance to explode on death.
+Lightning Bolt
+Mana Flare
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself that Hit, causing them to trigger a Mana Flare on Critical Hit. The Mana Flare consumes your Mana to deal Fire damage.
+Lightning Bolt
+Find Weakness
+Tier: 1
+Supports any Skill that Hits, causing them to apply Critical Weakness to targets on full life.
+Lightning Bolt
+Minion Pact I
+Tier: 1
+Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Lightning Bolt
+Minion Pact II
+Tier: 4 (Item Level 45)
+Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Lightning Bolt
+Cold Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to inflict Exposure when it inflicts Freeze.
+Lightning Bolt
+Lightning Mastery
+Tier: 5 (Item Level 55)
+Supports Lightning Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Lightning Bolt
+Spell Cascade
+Tier: 1
+Supports Cascadable Spells, causing them to Cascade to either side of the target area, along a randomly chosen axis.
+Lightning Bolt
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure.
+Lightning Bolt
+Considered Casting
+Tier: 2 (Item Level 16)
+Supports Spell Skills that Hit and you cast yourself, boosting damage at the cost of Cast Speed.
+Lightning Bolt
+Rising Tempest
+Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions.
+Lightning Bolt
+Extraction
+Tier: 3 (Item Level 33)
+Supports Spells you cast yourself which cause Damaging Hits. Using Supported Spells will cause you to Sacrifice a portion of your Life on use, gaining extra Chaos damage in exchange.
+Lightning Bolt
+Expanse
+Tier: 1
+Supports any Skill that you use yourself, granting it significantly larger area of effect but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Lightning Bolt
+Excise
+Supports any damaging Skill that you use yourself that Hits, granting it significantly higher chance to Critically Hit, but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Lightning Bolt
+Execrate
+Supports any damaging Skill that you use yourself, granting it significantly higher chance to inflict Ailments but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Lightning Bolt
+Zenith I
+Tier: 1
+Supports Spell Skills. Supported Skills deal more damage while you are above 90% of your maximum Mana. Cannot Support Skills used by Minions.
+Lightning Bolt
+Zenith II
+Tier: 3 (Item Level 33)
+Supports Spell Skills. Supported Skills have increased Mana cost Efficiency and deal more damage while you are above 90% of your maximum Mana. Cannot Support Skills used by Minions.
+Lightning Bolt
+Bone Shrapnel
+Tier: 2 (Item Level 16)
+Lightning Bolt
+Derange
+Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non-Ailment damage over time.
+Lightning Bolt
+Profanity
+Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Lightning Bolt
+Pervasive Profanity
+Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Lightning Bolt
+Verglas
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself which can Hit targets. Supported Skills Gain a percentage of their damage as Cold damage when you destroy Ice Crystals.
+Lightning Bolt
+Embitter
+Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits, causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Lightning Bolt
+Ambrosia I
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself which Hit. Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Lightning Bolt
+Ambrosia II
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself which Hit. Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Lightning Bolt
+Volatility
+Supports any Skill that Hits. Supported Skills grant Volatility on Critical Hit.
+Lightning Bolt
+Catharsis
+Disabled, does nothing.
+Lightning Bolt
+Static Shocks
+Tier: 3 (Item Level 33)
+Supports Skills which Hit. Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Lightning Bolt
+Living Lightning I
+Tier: 2 (Item Level 16)
+Supports Skills which Hit. When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions.
+Lightning Bolt
+Living Lightning II
+Tier: 4 (Item Level 45)
+Supports Skills which Hit. When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions.
+Lightning Bolt
+Electromagnetism
+Tier: 3 (Item Level 33)
+Supports Skills that Hit. When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Lightning Bolt
+Esh's Radiance
+Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Contribute to Shock.
+Lightning Bolt
+Atziri's Call
+[DNT-UNUSED] Supports Spells you use yourself which Hit targets. On Critical Hit with Supported Spells, Trigger Atziri's Storm at the location of the nearest target.
+Lightning Bolt
+Zarokh's Refrain
+Supports Cascadable Spells you cast yourself. Supported Spells Echo thrice, but gain a Cooldown. Cannot Support Skills which already have a Cooldown.
+Lightning Bolt
+Varashta's Blessing
+Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions.
+Lightning Bolt
+Arbiter's Ignition
+Supports Fire Spells, causing you to gain Elemental Archon when Igniting with them.
+Lightning Bolt
+Thrill of the Kill I
+Tier: 1
+Supports any Skill you use yourself that Hits. Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage for a short time.
+Lightning Bolt
+Thrill of the Kill II
+Tier: 3 (Item Level 33)
+Supports any Skill you use yourself that Hits. Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage and increased chance to Shock for a short time.
+Lightning Bolt
+Coursing Current
+Tier: 1
+Supports Skills which Hit. Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Lightning Bolt
+Brittle Armour
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits. Freezing a target with Supported Skills causes Physical damage against them to Break Armour. Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits.
+Lightning Bolt
+Practical Magic
+Tier: 3 (Item Level 33)
+Supports Skills which Hit. Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Lightning Bolt
+Practical Magic II
+Supports Skills which Hit. Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Lightning Bolt
+Blazing Critical
+Tier: 4 (Item Level 45)
+Supports Skills you use yourself which Hit. Critical Hits with Supported Skills imbue all of your Attacks with Fire damage for a duration.
+Lightning Bolt
+Concussive Spells
+Tier: 4 (Item Level 45)
+Supports Spells which Hit. Supported Skills Daze on Critically Hitting with Physical damage.
+Lightning Bolt
+Elemental Penetration
+Supports any Skill that Hits, making those Hits Penetrate target Elemental resistances.
+Lightning Bolt
+Pinned
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing any Pin it inflicts to last longer.
+Lightning Bolt
+Reprieve
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Lightning Bolt
+Prolonged Electrocution
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Lightning Bolt
+Sevira's Malice
+Supports any Skill that Hits, causing it to Consume Freeze on the target to inflict Corrupted Blood. Cannot Support Skills that already Consume Freeze.
+Lightning Bolt
+Darktongue's Reproach
+Lightning Bolt
+Prototype Seventeen
+Supports non-Channelling Skills you use yourself that Hit, causing them to gain Critical Hit chance based on your Rage, but also remove all Rage upon Critically Hitting.
+Lightning Bolt
+Trickster's Shard
+Supports non-instant Spells you cast yourself. Supported Spells will Trigger Fragment Self, creating a Fractured Mimic which will cast that Spell if you get enough of them.
+Lightning Bolt
+Esh's Prowess
+Supports Lightning Skills that Hit, granting them an additional level and causing them to only roll the minimum or maximum value for Lightning damage. Does not Support Skills which do not have levels.
+Lightning Bolt
+Vorana's Siege
+Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Lightning Bolt
+Mórrigan's Insight
+Supports any Skill that Hits, causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze.
+Lightning Bolt
+Tul's Avalanche
+Supports Cascadable Spells you cast yourself, Sealing them when you Block, The Seals are broken when used, each making the Spell Echo. Cannot Support Skills with a Cooldown or which already gain Seals.
+Lightning Bolt
+Runic Extraction
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant.
+Lightning Bolt
+Scouring Flame
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Lightning Bolt
+Solerai's Spite
+Supports Spells you cast yourself which Hit. Supported Skills cannot Ignite and Consumes Ignite on Hit to create Solerai's Sun, which spreads the Consumed Ignite and follows enemies. Cannot Support Skills which already Consume Ignite, or Skills used by Minions.
+Lightning Bolt
+Lightning Bolt
+Spell
+Trigger, AoE, Lightning, Repeatable
+Level: (1—20)
+Cost: 0 Mana
+Cooldown Time: 0.50 s (5 Times)
+Cast Time: 0.85 sec
+Critical Hit Chance: 10.00%
+Requires: Level (1—90), (4—157) Int
+Call down a Shocking bolt of Lightning to strike enemies in a small area.
+Deals (3—30) to (13—565) Lightning Damage
+200% more chance to Shock
+Impact radius is 0.8 metres
+can perform skill while moving [1]
+is area damage [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+triggered on critical strike % [100]
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Shock, Spell Cascade, Zenith I
+2
+Shock Conduction I, Living Lightning I
+3
+Mobility, Cooldown Recovery I
+4
+Rapid Casting II, Lightning Exposure, Living Lightning II
+5
+Lightning Mastery
+From /2
+Choir of the Storm · Earthbound
+Level Effect /40
+Level
+Requires Level
+Int
+Deals 3 to 13 Lightning Damage
+1
+0
+4
+3, 13
+2
+3
+9
+3, 19
+3
+6
+14
+4, 27
+4
+10
+21
+4, 36
+5
+14
+28
+4, 48
+6
+18
+35
+4, 61
+7
+22
+41
+4, 77
+8
+26
+48
+5, 94
+9
+31
+57
+6, 114
+10
+36
+65
+7, 137
+11
+41
+74
+9, 164
+12
+46
+82
+10, 191
+13
+52
+92
+12, 221
+14
+58
+103
+13, 254
+15
+64
+113
+15, 292
+16
+66
+116
+18, 334
+17
+72
+126
+20, 382
+18
+78
+137
+23, 436
+19
+84
+147
+26, 496
+20
+90
+157
+30, 565
+21
+34, 642
+22
+38, 730
+23
+44, 830
+24
+50, 942
+25
+56, 1070
+26
+64, 1215
+27
+73, 1380
+28
+82, 1567
+29
+94, 1781
+30
+107, 2024
+31
+121, 2302
+32
+138, 2620
+33
+157, 2983
+34
+179, 3399
+35
+204, 3876
+36
+233, 4424
+37
+266, 5053
+38
+304, 5776
+39
+348, 6610
+40
+398, 7571
+Acronym
+Shock
+Id
+UniqueBreachLightningBolt
+BaseType
+Lightning Bolt
+Class
+Skill Gems
+TargetTypes
+Ground, Enemy, ,
+Type
+Spell, Hit, Totemable, Multicastable, Triggerable, Lightning, Unleashable, Area, AreaSpell, Cascadable, UsableWhileMoving, Cooldown, Triggerable, Triggered, InbuiltTrigger
+ItemType
+Metadata/Items/Gem/SkillGemUniqueBreachLightningBolt
+ActiveSkillsCode
+unique_breach_lightning_bolt
+Version history /7
+Version
+Changes
+1.0.0
+- Spirit Of The Stag: Players possessed by the Spirit Of The Stag have +3% to all Maximum Elemental Resistances, 10% increased Skill Speed, 5% increased Movement Speed and Gain 20% of Damage as Extra Lightning Damage. Players will also periodically summon a spiritual Stag that calls down Shocking Lightning bolts.
+- Firestorm:Now deals 37-56 Fire Damage at Gem level 11 (previously 31-47), scaling up to 133-200 Fire damage at Gem level 20 (previously 111-167). Ice Bolts now deal 32-48 Cold Damage at Gem level 11 (previously 27-40), scaling up to 114-171 Cold damage at Gem level 20 (previously 95-143), and Lightning Bolts now deal 5-101 Lightning Damage at Gem level 11 (previously 4-85), scaling up to 19-361 Lightning damage at Gem level 20 (previously 16-302). Fire Infusion grants 100% more Damage (previously increased Damage).
+0.4.0
+- Firestorm: Now deals 31 to 47 Fire Damage at Gem level 11 (previously 16 to 23), scaling to 111 to 167 Fire Damage at Gem level 20 (previously 56 to 83). Storm radius is now 3 metres (previously 2.8. Now additionally has Fire Infusion grants 100% increased Damage. Fire Infusion now grants +1.5 metres to storm radius (previously 1.8). Fire Infusion now grants 100% increased bolt frequency (previously 200%). Cold infused Ice Bolts now deal 27 to 40 Cold Damage at Gem level 11 (previously 16 to 24), scaling to 95 to 143 Cold Damage at Gem level 20 (previously 58 to 86). Lightning Infused Lightning Bolts now deal 4 to 83 Lightning Damage at Gem level 11 (previously 2 to 44), scaling to 16 to 302 Lightning Damage at Gem level 20 (previously 8 to 156).
+- Choir of the Storm's Lightning Bolt skill now has 5 Cooldown uses (previously 1).
+- Fixed a bug where fire infusion stats were not applying to Ice and Lightning Bolts of Firestorm.
+0.3.0
+- The following skills found as inherent skills on Wands and Staves now deal approximately 12% more Damage from skill level 11 onwards: Bone Blast, Chaos Bolt, Decompose, Firebolt, Freezing Shards, Lightning Bolt, Power Siphon, and Solar Orb.
+- Firestorm: Now has a base Radius of 2.8 metres (previously 5.6), and creates one bolt every 0.2 seconds (previously every 0.1 seconds). No longer consumes Ignite to create improved bolts, instead, it can now consume every type of Elemental Infusion. Fire Infusion causes the storm to double in size and create three times as many bolts. Cold and Lightning Infusions cause the storm to create additional cold and lightning bolts respectively. One of each Infusion can be consumed by a single use of the Skill. Fire Bolt damage is now 16-56 to 23-83 at Gem levels 11-20 (previously 26-96 to 39-144).
+- Lightning Bolt (granted by Choir of the Storm Unique Amulet): Now correctly typed as a Triggered Skill. This means it will scale off of increases and reductions to Triggered Skill Damage as well as other similar stats, and also means it will no longer be capable of generating Energy to Trigger other Skills.
+- Fixed a bug where the Lightning Bolt Skill granted by the Choir of the Storm Unique Amulet was not considered a Triggered Skill for damage modifiers.
+0.2.1
+* The Lightning Storms Strongbox modifier now causes fewer lightning bolts, and its lightning bolts have improved visuals effects.
+* The Lightning variant of Guiding Palm is now called Guiding Palm of the Mind. It now grants Allies in your Presence 1 to 56–70 Added Lightning Damage to Attacks (previously 1 to 10–15). It now grants 20–30 Dexterity instead of 7–13 to all Attributes. It now grants you 25% of damage as extra Lightning damage, and a permanent Guided Tempest Shrine buff that causes lightning bolts to strike the ground around you when in range of enemies.
+0.2.0g
+* Lightning Bolt's base radius is now 0.8 metres (previously 0.5 metres).
+0.2.0
+- Lightning Conduit now performs a number of extra lightning bolts if it consumes shock from an enemy. These bolts are distributed among targets in the skill's area, but can hit the same target multiple times if few enough targets were hit.
+- Lightning Bolt now has 200% more Chance to Shock (previously 100%).
+- The Choir of the Storm Unique Amulet once again triggers Lightning Bolt (previously Greater Lightning Bolt).
+0.1.1
+* The Lightning Bolt Skill granted by the Choir of the Storm Unique Amulet has been renamed to Greater Lightning Bolt to differentiate it from the Skill granted by Staves. Triggered Greater Lightning Bolts are now unable to trigger a subsequent Greater Lightning Bolt if the first was a Critical Hit. Greater Lightning Bolt now deals roughly 3.5 times more base Lightning Damage compared to Lightning Bolt.
+Supported By /164
+Fire Attunement
+Tier: 1
+Supports any Skill that Hits, causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Lightning Bolt
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit.
+Lightning Bolt
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit.
+Lightning Bolt
+Knockback
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to Knock Back targets.
+Lightning Bolt
+Fire Penetration II
+Supports any Skill that Hits, making those Hits ignore the target's Fire resistance.
+Lightning Bolt
+Bleed I
+Supports any Skill that Hits, giving it a chance to inflict Bleeding.
+Lightning Bolt
+Bleed II
+Supports any Skill that Hits, giving it a chance to inflict Bleeding.
+Lightning Bolt
+Bleed III
+Supports any Skill that Hits, causing it to inflict Bleeding.
+Lightning Bolt
+Bleed IV
+Supports any Skill that Hits, causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit.
+Lightning Bolt
+Brutality I
+Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types.
+Lightning Bolt
+Brutality II
+Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types.
+Lightning Bolt
+Pure Brutality
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types.
+Lightning Bolt
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit.
+Lightning Bolt
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit.
+Lightning Bolt
+Execute I
+Tier: 1
+Supports any Skill that Hits, causing it to deal more damage against targets on Low Life.
+Lightning Bolt
+Execute II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to deal more damage against targets on Low Life.
+Lightning Bolt
+Execute III
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to deal more damage against targets on Low Life, as well as dealing more damage while you are on Low Life.
+Lightning Bolt
+Ignite I
+Tier: 1
+Supports any Skill that Hits, making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Lightning Bolt
+Ignite II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Lightning Bolt
+Ignite III
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Lightning Bolt
+Searing Flame I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Lightning Bolt
+Searing Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Lightning Bolt
+Searing Flame III
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Lightning Bolt
+Eternal Flame I
+Tier: 1
+Supports any Skill that Hits, causing its Ignites to last longer.
+Lightning Bolt
+Eternal Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing its Ignites to last longer.
+Lightning Bolt
+Inferno
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to refresh Ignites on Critical Hit.
+Lightning Bolt
+Exploit Weakness
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour.
+Lightning Bolt
+Stun I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to build up Stun more quickly.
+Lightning Bolt
+Stun II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to build up Stun more quickly.
+Lightning Bolt
+Relentless Stun
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to build up Stun significantly more quickly, at the cost of damage.
+Lightning Bolt
+Break Endurance
+Tier: 2 (Item Level 16)
+Supports Skills that Hit, causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour.
+Lightning Bolt
+Armour Demolisher I
+Tier: 1
+Supports any Skill that Hits, causing Armour Break it inflicts to be stronger.
+Lightning Bolt
+Armour Demolisher II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing Armour Break it inflicts to be stronger.
+Lightning Bolt
+Rageforged I
+Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Lightning Bolt
+Rageforged II
+Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Lightning Bolt
+Fire Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to inflict Exposure when it inflicts Ignite
+Lightning Bolt
+Deep Cuts I
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Bleeding.
+Lightning Bolt
+Deep Cuts II
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Bleeding.
+Lightning Bolt
+Compound Fracture
+Tier: 3 (Item Level 33)
+Supports Skills that Hit. Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Lightning Bolt
+Armour Break II
+Supports Skills that Hit, causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge.
+Lightning Bolt
+Armour Break III
+Supports Skills that Hit, causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge.
+Lightning Bolt
+Heft
+Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits.
+Lightning Bolt
+Rusted Spikes
+Supports Skills which deal damage with Hits. When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Lightning Bolt
+Enduring Impact I
+Tier: 1
+Supports any Skill that Hits, giving it a chance to grant an Endurance Charge when causing a Heavy Stun.
+Lightning Bolt
+Enduring Impact II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, giving it a chance to grant an Endurance Charge when causing a Heavy Stun.
+Lightning Bolt
+Xoph's Pyre
+Supports Skills thatHit, granting extra Chaos damage and causing Chaos damage to Contribute to Ignite.
+Lightning Bolt
+Uul-Netol's Embrace
+Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Break Armour.
+Lightning Bolt
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Lightning Bolt
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Lightning Bolt
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Lightning Bolt
+Amanamu's Tithe
+Supports any Skill that Hits, granting an Abyssal Monster Modifier when it Culls a target.
+Lightning Bolt
+Overpowering Fury
+Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Lightning Bolt
+Breaking Pin
+Tier: 1
+Supports any Skill that Hits, causing targets Pinned by Supported Skills to also have their Armour Broken when Hit.
+Lightning Bolt
+Lightning Attunement
+Tier: 1
+Supports any Skill that Hits, causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Lightning Bolt
+Surprise Attack
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to Blind on Hit against targets on full life.
+Lightning Bolt
+Blinding Potency
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing Blind it inflicts to have increased effect.
+Lightning Bolt
+Shock
+Tier: 1
+Supports any Skill that Hits, making it more likely to Shock.
+Lightning Bolt
+Poison I
+Supports any Skill that Hits, giving it a chance to Poison targets.
+Lightning Bolt
+Poison II
+Supports any Skill that Hits, giving it a chance to Poison targets.
+Lightning Bolt
+Poison III
+Supports any Skill that Hits, giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Lightning Bolt
+Lasting Shock
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock, causing its Shocks to be inflicted less often but last longer.
+Lightning Bolt
+Overamplification
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, making its Shocks more effective but reflecting them back to you as well.
+Lightning Bolt
+Neural Overload
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits. Nearby targets are marked when they are Primed for Electrocution, and hitting a marked target with a Supported Skill will Electrocute them.
+Lightning Bolt
+Corrosion
+Tier: 1
+Supports any Skill that Hits, causing Poison it applies to also Break target Armour. Cannot Support Skills that Consume Fully Broken Armour.
+Lightning Bolt
+Bursting Plague
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions.
+Lightning Bolt
+Electrocute
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing its Lightning damage to Electrocute targets.
+Lightning Bolt
+Eonyr's Thunder
+Supports any Skill that Hits, causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock. Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Lightning Bolt
+Lockdown
+Supports any Skill that Hits, causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Lightning Bolt
+Mobility
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Lightning Bolt
+Pin
+Tier: 1
+Supports any Skill that Hits, allowing its Physical damage to Pin targets but making it unable to Stun.
+Lightning Bolt
+Pin II
+Supports any Skill that Hits, allowing its Physical damage to Pin targets but making it unable to Stun, as well as granting Critical Hit Chance against Immobilised targets.
+Lightning Bolt
+Pin III
+Supports any Skill that Hits, allowing its Physical damage to Pin targets but making it unable to Stun. Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Lightning Bolt
+Bounty
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing enemies it kills to grant Flask and Charm charges.
+Lightning Bolt
+Bounty II
+Supports any Skill that Hits, causing enemies it kills to grant more Flask and Charm charges.
+Lightning Bolt
+Mana Bounty
+Supports any Skill that Hits, causing enemies it kills to grant more Mana Flask charges.
+Lightning Bolt
+Life Bounty
+Supports any Skill that Hits, causing enemies it kills to grant more Life Flask charges.
+Lightning Bolt
+Life Drain
+Tier: 1
+Supports any Skill that Hits, causing you to recover Life when it Culls a target.
+Lightning Bolt
+Soul Drain
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing you to recover Mana when it Culls a target.
+Lightning Bolt
+Innervate
+Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Lightning Bolt
+Escalating Poison
+Tier: 1
+Supports any Skill that Hits, allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons.
+Lightning Bolt
+Lightning Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to inflict Exposure when it inflicts Shock.
+Lightning Bolt
+Deadly Poison I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Poison.
+Lightning Bolt
+Deadly Poison II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Poison.
+Lightning Bolt
+Swift Affliction I
+Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Lightning Bolt
+Swift Affliction II
+Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Lightning Bolt
+Acute Affliction
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non-Ailment damage over time.
+Lightning Bolt
+Slow Potency
+Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Lightning Bolt
+Cooldown Recovery I
+Tier: 3 (Item Level 33)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover. Cannot Support the Skills of Minions.
+Lightning Bolt
+Cooldown Recovery II
+Tier: 4 (Item Level 45)
+Supports Skills with Cooldowns, increasing the rate at which those Cooldowns Recover. Cannot Support the Skills of Minions.
+Lightning Bolt
+Malady
+Supports Skills which Hit, causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Lightning Bolt
+Commiserate
+Supports Skills you use or Trigger yourself which Hit. Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Lightning Bolt
+Blindside
+Supports any Skill that Hits. Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind.
+Lightning Bolt
+Deliberation
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Lightning Bolt
+Admixture
+Supports any Skill that Hits. Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Lightning Bolt
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges. Cannot Support Skills which require Charges to be used.
+Lightning Bolt
+Frozen Spite
+Tier: 2 (Item Level 16)
+Supports Skills that Hit, causing Killing Blows on Frozen targets to Trigger Ice Fragments. Cannot Support Skills used by Minions or Totems.
+Lightning Bolt
+Tul's Stillness
+Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup.
+Lightning Bolt
+Rakiata's Flow
+Supports Skills that Hit, causing those Hits to treat target Elemental Resistances as inverted.
+Lightning Bolt
+Tacati's Ire
+Supports Skills which Hit. Poison inflicted with Supported Skills deals damage faster the higher your Rage.
+Lightning Bolt
+Arakaali's Lust
+Supports any Skill that Hits, causing it to deal more damage the more Poisons are on the target.
+Lightning Bolt
+Amplification
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, making its Shocks more effective.
+Lightning Bolt
+Sitting Duck
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned.
+Lightning Bolt
+Cold Attunement
+Tier: 1
+Supports any Skill that Hits, causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Lightning Bolt
+Magnified Area I
+Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Lightning Bolt
+Magnified Area II
+Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Lightning Bolt
+Supercritical
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Lightning Bolt
+Oisín's Oath
+Supports any Skill that Hits, causing it to Leech Mana based on Elemental damage instead of Physical damage.
+Lightning Bolt
+Chaos Attunement
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to Gain Chaos damage but cost more Mana.
+Lightning Bolt
+Rapid Casting I
+Tier: 1
+Supports Spells, causing them to cast faster.
+Lightning Bolt
+Rapid Casting II
+Tier: 4 (Item Level 45)
+Supports Spells, causing them to cast faster.
+Lightning Bolt
+Shifting Rapid Casting
+Tier: 5 (Item Level 55)
+Supports Spells, causing them to cast faster for each different Spell you've cast in the last eight seconds.
+Lightning Bolt
+Concentrated Area
+Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Lightning Bolt
+Ice Bite I
+Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Lightning Bolt
+Ice Bite II
+Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Lightning Bolt
+Freeze
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, making it more effective at Freezing targets.
+Lightning Bolt
+Controlled Destruction
+Tier: 1
+Supports Spells that Hit, boosting their damage but preventing them from dealing Critical Hits.
+Lightning Bolt
+Elemental Focus
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal more Elemental damage but be unable to inflict Elemental Ailments.
+Lightning Bolt
+Wildfire
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, Spreading Ignites it inflicts to nearby targets after a delay.
+Lightning Bolt
+Withering Touch
+Tier: 1
+Supports any Skill that Hits, giving it a chance to Wither targets on Hit.
+Lightning Bolt
+Frost Nexus
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to create patches of Chilled Ground around Frozen targets.
+Lightning Bolt
+Shock Siphon
+Supports any Skill that Hits, causing you to recover Energy Shield when it kills a Shocked target.
+Lightning Bolt
+Shock Conduction I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, giving it a chance to also Shock nearby targets when you Shock a target.
+Lightning Bolt
+Shock Conduction II
+Supports any Skill that Hits, giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched.
+Lightning Bolt
+Deep Freeze
+Tier: 1
+Supports any Skill that Hits, causing Freeze it inflicts to last longer.
+Lightning Bolt
+Pinpoint Critical
+Supports any Skill that Hits, causing it to Critically Hit more often but deal less damage with Critical Hits.
+Lightning Bolt
+Frostfire
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite. Cannot Support Skills that Consume Freeze or Ignite.
+Lightning Bolt
+Stormfire
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits. Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite.
+Lightning Bolt
+Biting Frost I
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal more damage to Frozen targets but consume their Freeze. Cannot Support Skills that already Consume Freeze.
+Lightning Bolt
+Biting Frost II
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to deal more damage to Frozen targets but consume their Freeze, leaving them Chilled. Cannot Support Skills that already Consume Freeze.
+Lightning Bolt
+Elemental Discharge
+Tier: 3 (Item Level 33)
+Supports any Spell that Hits, causing it to Consume Elemental Ailments on hit to trigger an Elemental Discharge. Cannot Support Skills used by Minions or Skills which already Consume Elemental Ailments.
+Lightning Bolt
+Fiery Death
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing targets it Ignites to have a chance to explode on death.
+Lightning Bolt
+Find Weakness
+Tier: 1
+Supports any Skill that Hits, causing them to apply Critical Weakness to targets on full life.
+Lightning Bolt
+Cold Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to inflict Exposure when it inflicts Freeze.
+Lightning Bolt
+Lightning Mastery
+Tier: 5 (Item Level 55)
+Supports Lightning Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Lightning Bolt
+Spell Cascade
+Tier: 1
+Supports Cascadable Spells, causing them to Cascade to either side of the target area, along a randomly chosen axis.
+Lightning Bolt
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure.
+Lightning Bolt
+Rising Tempest
+Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions.
+Lightning Bolt
+Zenith I
+Tier: 1
+Supports Spell Skills. Supported Skills deal more damage while you are above 90% of your maximum Mana. Cannot Support Skills used by Minions.
+Lightning Bolt
+Zenith II
+Tier: 3 (Item Level 33)
+Supports Spell Skills. Supported Skills have increased Mana cost Efficiency and deal more damage while you are above 90% of your maximum Mana. Cannot Support Skills used by Minions.
+Lightning Bolt
+Bone Shrapnel
+Tier: 2 (Item Level 16)
+Lightning Bolt
+Embitter
+Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits, causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Lightning Bolt
+Static Shocks
+Tier: 3 (Item Level 33)
+Supports Skills which Hit. Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Lightning Bolt
+Living Lightning I
+Tier: 2 (Item Level 16)
+Supports Skills which Hit. When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions.
+Lightning Bolt
+Living Lightning II
+Tier: 4 (Item Level 45)
+Supports Skills which Hit. When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions.
+Lightning Bolt
+Electromagnetism
+Tier: 3 (Item Level 33)
+Supports Skills that Hit. When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Lightning Bolt
+Esh's Radiance
+Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Contribute to Shock.
+Lightning Bolt
+Varashta's Blessing
+Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions.
+Lightning Bolt
+Arbiter's Ignition
+Supports Fire Spells, causing you to gain Elemental Archon when Igniting with them.
+Lightning Bolt
+Coursing Current
+Tier: 1
+Supports Skills which Hit. Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Lightning Bolt
+Brittle Armour
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits. Freezing a target with Supported Skills causes Physical damage against them to Break Armour. Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits.
+Lightning Bolt
+Practical Magic
+Tier: 3 (Item Level 33)
+Supports Skills which Hit. Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Lightning Bolt
+Practical Magic II
+Supports Skills which Hit. Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Lightning Bolt
+Concussive Spells
+Tier: 4 (Item Level 45)
+Supports Spells which Hit. Supported Skills Daze on Critically Hitting with Physical damage.
+Lightning Bolt
+Elemental Penetration
+Supports any Skill that Hits, making those Hits Penetrate target Elemental resistances.
+Lightning Bolt
+Pinned
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing any Pin it inflicts to last longer.
+Lightning Bolt
+Prolonged Electrocution
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Lightning Bolt
+Sevira's Malice
+Supports any Skill that Hits, causing it to Consume Freeze on the target to inflict Corrupted Blood. Cannot Support Skills that already Consume Freeze.
+Lightning Bolt
+Darktongue's Reproach
+Lightning Bolt
+Uhtred's Rite
+Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. Supported Skills deal more damage during the effect of your Life Flask and have increased Mana Cost Efficiency during the effect of your Mana Flask.
+Lightning Bolt
+Esh's Prowess
+Supports Lightning Skills that Hit, granting them an additional level and causing them to only roll the minimum or maximum value for Lightning damage. Does not Support Skills which do not have levels.
+Lightning Bolt
+Vorana's Siege
+Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Lightning Bolt
+Mórrigan's Insight
+Supports any Skill that Hits, causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze.
+Lightning Bolt
+Runic Extraction
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant.
+Lightning Bolt
+Scouring Flame
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Lightning Bolt
+Microtransactions /3
+Abyssal Lightning Bolt Effect
+Lightning Bolt Skin, Abyss
+Cost: 95
+Your Lightning Bolt becomes an Abyssal Effect.
+Radiant Lightning Bolt Effect
+Lightning Bolt Skin, Radiant
+Cost: 95
+Your Lightning Bolt becomes a Radiant Effect.
+Darkshard Lightning Bolt Effect
+Lightning Bolt Skin, Darkshard
+Cost: 100
+Your Lightning Bolt becomes a Darkshard Effect.
+Lightning Bolt Monster /1
+Name
+Damage%
+Life%
+Spectre
+Hesperia, the Arcane Tempest
+175
+225
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

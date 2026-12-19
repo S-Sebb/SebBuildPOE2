@@ -248,6 +248,22 @@ BLASPHEMY_SOCKETABLE_CURSES: frozenset[str] = frozenset(
     {"Despair", "Elemental Weakness", "Enfeeble", "Temporal Chains", "Vulnerability", "Inevitable Agony"}
 )
 
+# Persistent Meta trigger hosts that socket triggerable Spell gems (GGPK act_int.lua:
+# SupportMetaCastOnCritPlayer / SupportMetaCastOnElementalAilmentPlayer require
+# SkillType.Spell + SkillType.Triggerable and exclude SkillType.InbuiltTrigger; both reserve 100 Spirit).
+TRIGGER_SPELL_META_HOSTS: frozenset[str] = frozenset({"Cast on Critical", "Cast on Elemental Ailment"})
+_NON_TRIGGERABLE_SPELL_TAGS: frozenset[str] = frozenset(
+    {"meta", "persistent", "buff", "aura", "channelling", "conditional", "trigger"}
+)
+
+
+def is_triggerable_spell_gem(gm: GemMeta) -> bool:
+    """Return True iff ``gm`` is a socketable, non-innate, triggerable PoE2 1.0 Spell gem."""
+    if gm.is_support or gm.tier is None or gm.reservation_spirit > 0:
+        return False
+    norm_tags = {t.strip().lower() for t in gm.tags}
+    return "spell" in norm_tags and not (norm_tags & _NON_TRIGGERABLE_SPELL_TAGS)
+
 
 @dataclass(frozen=True)
 class SkillBarEntry:
@@ -782,6 +798,101 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
             for lv in range(14, 22)
         },
     ),
+    GemMeta(
+        name="Cast on Critical",
+        metadata_id="Metadata/Items/Gems/SkillGemCastOnCritical",
+        all_metadata_ids=(
+            "Metadata/Items/Gems/SkillGemCastOnCritical",
+            "Metadata/Items/Gems/SkillGemCastOnCriticalStrike",
+        ),
+        is_support=False,
+        gem_class="Meta Skill Gem",
+        source_file="GGPK:Gems.lua,act_int.lua:MetaCastOnCritPlayer",
+        tier=14,
+        min_level=14,
+        req_level=58,
+        reservation_spirit=100,
+        tags=("Buff", "Persistent", "Trigger", "Meta"),
+        is_lineage=False,
+        level_table={
+            lv: GemLevelReq(
+                level=lv,
+                req_level=GEM_REQ_LV[lv],
+                req_str=0,
+                req_dex=0,
+                req_int=GEM_SINGLE_ATTR[lv],
+            )
+            for lv in range(14, 22)
+        },
+    ),
+    GemMeta(
+        name="Cast on Elemental Ailment",
+        metadata_id="Metadata/Items/Gems/SkillGemCastOnElementalAilment",
+        all_metadata_ids=("Metadata/Items/Gems/SkillGemCastOnElementalAilment",),
+        is_support=False,
+        gem_class="Meta Skill Gem",
+        source_file="GGPK:Gems.lua,act_int.lua:MetaCastOnElementalAilmentPlayer",
+        tier=14,
+        min_level=14,
+        req_level=58,
+        reservation_spirit=100,
+        tags=("Buff", "Persistent", "Trigger", "Lightning", "Cold", "Fire", "Meta"),
+        is_lineage=False,
+        level_table={
+            lv: GemLevelReq(
+                level=lv,
+                req_level=GEM_REQ_LV[lv],
+                req_str=0,
+                req_dex=0,
+                req_int=GEM_SINGLE_ATTR[lv],
+            )
+            for lv in range(14, 22)
+        },
+    ),
+    GemMeta(
+        name="Comet",
+        metadata_id="Metadata/Items/Gems/SkillGemComet",
+        all_metadata_ids=("Metadata/Items/Gems/SkillGemComet",),
+        is_support=False,
+        gem_class="Skill Gems",
+        source_file="GGPK:Gems.lua,act_int.lua:CometPlayer",
+        tier=11,
+        min_level=11,
+        req_level=41,
+        reservation_spirit=0,
+        tags=("Spell", "AoE", "Cold", "Repeatable"),
+        is_lineage=False,
+        level_table={
+            lv: GemLevelReq(
+                level=lv,
+                req_level=GEM_REQ_LV[lv],
+                req_str=0,
+                req_dex=0,
+                req_int=GEM_SINGLE_ATTR[lv],
+            )
+            for lv in range(11, 22)
+        },
+    ),
+    GemMeta(
+        name="Frozen Spite",
+        metadata_id="Metadata/Items/Gem/SupportGemFrozenSpite",
+        all_metadata_ids=(
+            "Metadata/Items/Gem/SupportGemFrozenSpite",
+            "Metadata/Items/Gems/SkillGemFrozenSpiteSupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua,sup_dex.lua:SupportFrozenSpitePlayer",
+        tier=2,
+        min_level=1,
+        req_level=None,
+        categories=("Frozen Spite",),
+        tags=("Support", "Trigger", "Projectile", "AoE", "Cold", "Fragment"),
+        is_lineage=False,
+        support_req_str=0,
+        support_req_dex=5,
+        support_req_int=0,
+    ),
 )
 
 
@@ -952,6 +1063,17 @@ def calc_per_skill_support_reqs(
         gs, gd, gi = req.req_str, req.req_dex, req.req_int
         for sn in entry.supports:
             sm = get_gem_meta(sn, meta=meta, poe2db_dir=poe2db_dir)
+            if not sm.is_support and gm.name in TRIGGER_SPELL_META_HOSTS and is_triggerable_spell_gem(sm):
+                s_lv = (
+                    int(entry.support_level_overrides[sn])
+                    if entry.support_level_overrides and sn in entry.support_level_overrides
+                    else max(sm.min_level, glv)
+                )
+                s_req = sm.req_at_level(max(sm.min_level, s_lv))
+                gs = max(gs, s_req.req_str)
+                gd = max(gd, s_req.req_dex)
+                gi = max(gi, s_req.req_int)
+                continue
             gs += sm.support_req_str
             gd += sm.support_req_dex
             gi += sm.support_req_int
@@ -1046,6 +1168,16 @@ def validate_skill_bar_legality(
         sup_specs: list[_V.SupportGemSpec] = []
         extra_spirit = 0
         blasphemy_curse_count = 0
+        meta_socketed_spells: list[GemMeta] = []
+        if gm.name in TRIGGER_SPELL_META_HOSTS:
+            for sn in entry.supports:
+                try:
+                    cand_sm = get_gem_meta(sn, meta=meta, poe2db_dir=poe2db_dir)
+                except KeyError:
+                    continue
+                if not cand_sm.is_support and is_triggerable_spell_gem(cand_sm):
+                    meta_socketed_spells.append(cand_sm)
+
         for sn in entry.supports:
             try:
                 sm = get_gem_meta(sn, meta=meta, poe2db_dir=poe2db_dir)
@@ -1081,6 +1213,34 @@ def validate_skill_bar_legality(
                             f"Skill {gm.name!r}: socketed curse {sm.name!r} requires Lv{sm.req_level} > character Lv{char_lv}"
                         )
                     continue
+                if gm.name in TRIGGER_SPELL_META_HOSTS and is_triggerable_spell_gem(sm):
+                    s_lv = (
+                        int(entry.support_level_overrides[sn])
+                        if entry.support_level_overrides and sn in entry.support_level_overrides
+                        else max(sm.min_level, resolved_lv)
+                    )
+                    if s_lv < sm.min_level:
+                        errors.append(
+                            f"Skill {gm.name!r}: socketed spell {sm.name!r} Lv{s_lv} is below minimum gem level Lv{sm.min_level}"
+                        )
+                        s_req = sm.req_at_level(sm.min_level)
+                    else:
+                        s_req = sm.req_at_level(s_lv)
+                    if char_lv is not None and s_req.req_level > char_lv:
+                        errors.append(
+                            f"Skill {gm.name!r}: socketed spell {sm.name!r} Lv{s_lv} requires Lv{s_req.req_level} > character Lv{char_lv}"
+                        )
+                    active_reqs.append(
+                        _V.ActiveGemRequirement(
+                            name=sm.name,
+                            level=s_lv,
+                            req_str=s_req.req_str,
+                            req_dex=s_req.req_dex,
+                            req_int=s_req.req_int,
+                            weapon_sets=entry.weapon_sets,
+                        )
+                    )
+                    continue
                 errors.append(f"Skill {gm.name!r}: {sn!r} is not a Support Gem")
                 continue
 
@@ -1093,11 +1253,17 @@ def validate_skill_bar_legality(
             # Diallas_Desire.txt:12 and GGPK sup_int.lua:3014-3020 allow any
             # skill with levels. Require evidence of scaling on the host.
             supports_leveled_skill = sm.name == "Dialla's Desire" and len(gm.level_table) > 1
+            norm_sm = _norm_key(sm.name)
+            compat_with_meta_spell = bool(
+                gm.name in TRIGGER_SPELL_META_HOSTS
+                and any(sp.supported_by and norm_sm in sp.supported_by for sp in meta_socketed_spells)
+            )
             if (
                 check_poe2db_compatibility
                 and gm.supported_by
                 and not supports_leveled_skill
-                and _norm_key(sm.name) not in gm.supported_by
+                and norm_sm not in gm.supported_by
+                and not compat_with_meta_spell
             ):
                 errors.append(f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table")
 
@@ -1125,6 +1291,15 @@ def validate_skill_bar_legality(
                 errors.append(
                     f"Skill {gm.name!r}: {total_blas_sockets} socketed gems "
                     f"({blasphemy_curse_count} curse(s) + {len(sup_specs)} support(s)) "
+                    f"exceeds max {max_supports_per_host}"
+                )
+
+        if gm.name in TRIGGER_SPELL_META_HOSTS and meta_socketed_spells:
+            total_meta_sockets = len(sup_specs) + len(meta_socketed_spells)
+            if total_meta_sockets > max_supports_per_host:
+                errors.append(
+                    f"Skill {gm.name!r}: {total_meta_sockets} socketed gems "
+                    f"({len(meta_socketed_spells)} spell(s) + {len(sup_specs)} support(s)) "
                     f"exceeds max {max_supports_per_host}"
                 )
 
