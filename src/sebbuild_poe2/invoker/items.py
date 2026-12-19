@@ -963,7 +963,7 @@ def make_chase_spirit_grant_amulet(
         name = "Portent Blink Pendant"
         req_lv = 42
         max_p, max_s = 3, 2
-        grant_line = "Grants Skill: Level 20 Blink"
+        grant_line = "Grants Skill: Level 18 Blink"
         affix_cap_lines = ("-1 Suffix Modifier allowed",)
         specs = [
             ("Virile", (138.0,)),
@@ -985,7 +985,7 @@ def make_chase_spirit_grant_amulet(
         name = f"Lament {her_skill} Pendant"
         req_lv = 42
         max_p, max_s = 2, 3
-        grant_line = f"Grants Skill: Level 20 {her_skill}"
+        grant_line = f"Grants Skill: Level 18 {her_skill}"
         affix_cap_lines = ("-1 Prefix Modifier allowed",)
         specs = [
             ("Scintillating", (78.0,)),
@@ -1001,7 +1001,7 @@ def make_chase_spirit_grant_amulet(
         name = f"Absent {sk_lbl} Pendant"
         req_lv = 50
         max_p, max_s = 2, 2
-        grant_line = f"Grants Skill: Level 20 {sk_lbl}"
+        grant_line = f"Grants Skill: Level 14 {sk_lbl}"
         affix_cap_lines = ("-1 Prefix Modifier allowed", "-1 Suffix Modifier allowed")
         specs = [
             ("Scintillating", (78.0,)),

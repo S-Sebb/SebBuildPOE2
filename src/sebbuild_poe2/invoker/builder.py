@@ -1239,9 +1239,9 @@ def stage_skill_bar(
     sp_coc_base = 0 if am_low_bar == "absent_coc" else 100
     soul_springs_bar = bool("63236" in res_asc or (res_stage or {}).get("use_soul_springs", False))
     ss_eff_bar = 50.0 if soul_springs_bar else 0.0
-    her_q_lbl = "LAMENT AMULET Lv20 / 0% Quality" if am_low_bar == "lament_herald" else "20% Quality"
-    hoi_q_suf = ", LAMENT AMULET Lv20 / 0% Quality" if am_low_bar == "lament_herald" else ""
-    hot_q_lbl = "LAMENT AMULET Lv20 / 0% Quality" if am_low_bar == "lament_herald" else "20% Quality = 5 bolts"
+    her_q_lbl = "LAMENT AMULET Lv18 / 0% Quality" if am_low_bar == "lament_herald" else "20% Quality"
+    hoi_q_suf = ", LAMENT AMULET Lv18 / 0% Quality" if am_low_bar == "lament_herald" else ""
+    hot_q_lbl = "LAMENT AMULET Lv18 / 0% Quality" if am_low_bar == "lament_herald" else "20% Quality = 5 bolts"
     note_by_skill: dict[str, str] = {
         "Shadow Assault": sa_note,
         "Blade of Night": (
@@ -1311,18 +1311,18 @@ def stage_skill_bar(
         "Jagged Edge": f"<orange>{{{_sp_cost(30, [])} SPIRIT:}} Grants flat Physical damage to Melee Attacks per Impale shard extracted (requires Impale source).",
         "Blink": (
             f"<rgb(110, 195, 255)>{{{_sp_cost(sp_blink_base, [])} SPIRIT "
-            f"({'PORTENT AMULET Lv20 / 0% Quality, ' if am_low_bar == 'portent_blink' else ''}0 Mana, BOTH Weapon Sets):}}</rgb> "
+            f"({'PORTENT AMULET Lv18 / 0% Quality, ' if am_low_bar == 'portent_blink' else ''}0 Mana, BOTH Weapon Sets):}}</rgb> "
             "Replaces dodge roll with a short-cooldown teleport."
         ),
         "Blasphemy": f"<rgb(180, 120, 255)>{{{_sp_cost(60, [], inc_eff_add=float(int((max(0, min(30, int((res_stage or {}).get('blasphemy_quality', 20))))) * 0.5)) + ss_eff_bar)} SPIRIT (META AURA):}}</rgb> Auto-applies socketed Curse as an aura (0 cast time, 0 Mana, reduced Curse magnitude).",
         "Cast on Elemental Ailment": (
             f"<rgb(110, 195, 255)>{{{_sp_cost(sp_coea_base, [], inc_eff_add=ss_eff_bar)} SPIRIT "
-            f"({'ABSENT AMULET Lv20 / 0% Quality, ' if am_low_bar == 'absent_coea' else ''}META TRIGGER — Comet):}}</rgb> "
+            f"({'ABSENT AMULET Lv14 / 0% Quality, ' if am_low_bar == 'absent_coea' else ''}META TRIGGER — Comet):}}</rgb> "
             "Auto-triggers socketed Comet on Freeze/Shock/Ignite Energy threshold (+15% Energy at 20Q; +50% Meta Res Eff & +35% more Energy with The Soul Springs Eternal)."
         ),
         "Cast on Critical": (
             f"<rgb(110, 195, 255)>{{{_sp_cost(sp_coc_base, [], inc_eff_add=(0.0 if am_low_bar == 'absent_coc' else 10.0) + ss_eff_bar)} SPIRIT "
-            f"({'ABSENT AMULET Lv20 / 0% Quality, ' if am_low_bar == 'absent_coc' else ''}META TRIGGER — Comet):}}</rgb> "
+            f"({'ABSENT AMULET Lv14 / 0% Quality, ' if am_low_bar == 'absent_coc' else ''}META TRIGGER — Comet):}}</rgb> "
             "Auto-triggers socketed Comet on Critical Hit Energy threshold (+10% Res Eff at 20Q; +50% Meta Res Eff & +35% more Energy with The Soul Springs Eternal)."
         ),
         "Batwing Brume": "<rgb(180, 120, 255)>{WS2 BELMUND'S BANE (Lv18 / 0% Quality, 0 SPIRIT):}</rgb> 12.0m Batwing Brume teleport + Bat Swarm on Weapon Set II Dagger.",
@@ -2180,7 +2180,7 @@ def assert_stage_legal(
         elif sk_name == "Lightning Bolt" and am_low == "choir_of_the_storm":
             glv = 13
         elif no_res_grant:
-            glv = 20
+            glv = 14 if sk_name in ("Cast on Elemental Ailment", "Cast on Critical") else 18
         else:
             cap = skill_level_cap(
                 stage, sk_name, for_attr_req=True, utility_gem_lv_cap=utility_gem_lv_cap, blink_level=blink_level
@@ -2438,7 +2438,7 @@ def generate_pob2_xml(
                 glv = 13
                 q = 0
             elif is_no_res_grant:
-                glv = 20
+                glv = 14 if sk_name in ("Cast on Elemental Ailment", "Cast on Critical") else 18
                 q = 0
             else:
                 cap = skill_level_cap(

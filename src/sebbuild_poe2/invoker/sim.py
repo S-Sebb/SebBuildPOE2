@@ -4703,11 +4703,18 @@ def eval_v7_build(
         return None
     bon_sp: dict | None = None
     if eff_clear_mode == "blade_of_night":
-        raw_bon_sups = (
+        raw_bon_sups = list(
             bon_supports_override
             if bon_supports_override is not None
             else DEFAULT_BON_SUPPORTS_BY_TIER.get(tier, DEFAULT_BON_SUPPORTS_BY_TIER["late"])
         )
+        # Mirror `resolve_endgame_skill_bar_config`'s Frozen Spite substitution BEFORE building `bon_sp`
+        # so the damage/cost/freeze profile matches the exported 5-support Blade of Night bar 1-to-1!
+        if use_frozen_spite and "Frozen Spite" not in raw_bon_sups:
+            if len(raw_bon_sups) < 5:
+                raw_bon_sups.append("Frozen Spite")
+            else:
+                raw_bon_sups[-1] = "Frozen Spite"
         try:
             bon_sp = build_bon_support_profile(raw_bon_sups, tier=tier)
         except ValueError:
@@ -5285,18 +5292,25 @@ def eval_v7_build(
     hob_min_dex = gm.GEM_DUAL_ATTR[4] if eff_herald_mode == "blood" else 0
     util_base_lv = min(gem_base_lv, int(utility_gem_lv_cap)) if utility_gem_lv_cap is not None else gem_base_lv
     blink_req_int = 0
+    _eff_am_norm = str(eff_amulet or "").strip().lower()
     if use_blink:
-        if util_base_lv < 8:
-            return None
-        if blink_level is not None:
-            _blv_req = max(8, min(20, int(blink_level), util_base_lv))
-            _b_req_lv, blink_req_int, _, _ = BLINK_LEVEL_TABLE[_blv_req]
+        if _eff_am_norm == "portent_blink":
+            # Portent Amulet grants Level 18 Blink (Lv78, 137 INT, 0Q, 0 Spirit; overrides `blink_level`).
+            _b_req_lv, blink_req_int, _, _ = BLINK_LEVEL_TABLE[18]
             if lv < _b_req_lv:
                 return None
         else:
-            if lv < 26:
+            if util_base_lv < 8:
                 return None
-            blink_req_int = 48  # Blink Lv8 minimum requirement (`Blink.txt:54-56`)
+            if blink_level is not None:
+                _blv_req = max(8, min(20, int(blink_level), util_base_lv))
+                _b_req_lv, blink_req_int, _, _ = BLINK_LEVEL_TABLE[_blv_req]
+                if lv < _b_req_lv:
+                    return None
+            else:
+                if lv < 26:
+                    return None
+                blink_req_int = 48  # Blink Lv8 minimum requirement (`Blink.txt:54-56`)
     blas_req_int = 0
     if use_blasphemy_curse:
         _min_c_gem_lv = 9 if eff_blas_curse == "despair" else 7
@@ -5310,15 +5324,30 @@ def eval_v7_build(
     curse_limit = 1 + int(agg.get("extra_curse_limit", 0.0))
     if use_despair and use_blasphemy_curse and eff_blas_curse != "despair" and curse_limit < 2:
         return None
+    lament_req_s = lament_req_d = lament_req_i = 0
+    if _eff_am_norm == "lament_herald" and skill_bar_cfg.get("herald_skill_name"):
+        _l_hm = _gm_meta.get(str(skill_bar_cfg["herald_skill_name"]))
+        if _l_hm is not None:
+            _l_req = _l_hm.req_at_level(18)
+            if lv < _l_req.req_level:
+                return None
+            lament_req_s, lament_req_d, lament_req_i = _l_req.req_str, _l_req.req_dex, _l_req.req_int
     req_s = max(
-        gear["req_str"], sup_req_s, hoa_min_str, hob_min_str, gm.GEM_DUAL_ATTR[util_base_lv] if use_attrition else 0
+        gear["req_str"],
+        sup_req_s,
+        hoa_min_str,
+        hob_min_str,
+        lament_req_s,
+        gm.GEM_DUAL_ATTR[util_base_lv] if use_attrition else 0,
     )
-    req_d = max(gear["req_dex"], gm.GEM_DUAL_ATTR[gem_base_lv], wd_dex_req, hot_min_dex, hob_min_dex, sup_req_d)
+    req_d = max(
+        gear["req_dex"], gm.GEM_DUAL_ATTR[gem_base_lv], wd_dex_req, hot_min_dex, hob_min_dex, lament_req_d, sup_req_d
+    )
     meta_req_int = 0
     if eff_meta_mode in ("coea_comet", "coc_comet"):
         if util_base_lv < 14 or lv < 58:
             return None
-        # CoEA/CoC T14 requires Int (103 at Lv14..157 at Lv20); allow legal scaling >= Lv14.
+        # CoEA/CoC T14 requires Int (103 at Lv14..157 at Lv20); Absent grants Lv14 (103 Int, zero scaling >Lv14).
         meta_req_int = 103
     req_i = max(
         gear["req_int"],
@@ -5328,6 +5357,7 @@ def eval_v7_build(
         blink_req_int,
         blas_req_int,
         meta_req_int,
+        lament_req_i,
     )
 
     base_s = v10.BASE_STR + int(agg["str"]) + int(g["str"])
@@ -6174,8 +6204,8 @@ def eval_v7_build(
     _portent_blink_grant = str(eff_amulet or "").strip().lower() == "portent_blink"
     if use_blink:
         if _portent_blink_grant:
-            blink_active_lv = 20
-            _, _, _b_cd, _b_dist = BLINK_LEVEL_TABLE[20]
+            blink_active_lv = 18
+            _, _, _b_cd, _b_dist = BLINK_LEVEL_TABLE[18]
             _b_q_tot = 0
         elif blink_level is not None:
             blink_active_lv = max(8, min(20, int(blink_level), util_base_lv))
@@ -8553,9 +8583,14 @@ def eval_v7_build(
             _mc_base_mana = {14: 93.0, 15: 104.0, 16: 115.0, 17: 128.0, 18: 142.0, 19: 157.0, 20: 173.0}.get(
                 _mc_lv, 173.0
             )
-            _mc_sups_set = set(
-                meta_comet_supports if meta_comet_supports is not None else ("Boundless Energy II", "Spell Cascade")
+            _mc_raw = (
+                list(meta_comet_supports)
+                if meta_comet_supports is not None
+                else ["Boundless Energy II", "Spell Cascade"]
             )
+            # Match `resolve_endgame_skill_bar_config` (`[:4]` non-Comet supports) 1-to-1 so omitted supports
+            # can never alter simulated Comet DPS!
+            _mc_sups_set = set([s for s in _mc_raw if s != "Comet"][:4])
             _mc_has_be2 = "Boundless Energy II" in _mc_sups_set
             _mc_has_casc = "Spell Cascade" in _mc_sups_set
             _mc_cost = _pob2_staged_mana_cost(
@@ -8567,8 +8602,16 @@ def eval_v7_build(
                 life_conv_frac=life_conv_frac,
             )
             _energy_more = 1.35 if use_soul_springs else 1.0
-            # Absent Amulet grants CoEA/CoC at 0% quality (`CalcSetup.lua:2038`), so no +15% 20Q Energy on Absent CoEA.
-            _coea_q_energy = 0.0 if _eff_am_low == "absent_coea" else (15.0 if eff_meta_mode == "coea_comet" else 0.0)
+            # Absent Amulet grants CoEA/CoC at 0% quality (`CalcSetup.lua:2038`), so no 20Q Energy on Absent CoEA.
+            _coea_q_energy = (
+                0.0
+                if _eff_am_low == "absent_coea"
+                else (
+                    float(int((20 + int(g.get("fists_all_skill_qual", 0.0))) * 0.75))
+                    if eff_meta_mode == "coea_comet"
+                    else 0.0
+                )
+            )
             _energy_inc = 57.0 + _coea_q_energy + (45.0 if _mc_has_be2 else 0.0)
             _energy_mult = (1.0 + _energy_inc / 100.0) * _energy_more
             if eff_meta_mode == "coea_comet":

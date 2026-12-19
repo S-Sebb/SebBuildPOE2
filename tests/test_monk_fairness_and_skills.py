@@ -1018,11 +1018,11 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
     # #7: Item-granted skills export at exact granted level, 0% quality, and 0 Spirit in .build notes
     lament_ice = inv_items.make_chase_spirit_grant_amulet("lament_herald", herald_mode="ice")
     lament_ash = inv_items.make_chase_spirit_grant_amulet("lament_herald", herald_mode="ash")
-    assert "Grants Skill: Level 20 Herald of Ice" in (lament_ice.implicit_lines_override or ())
-    assert "Grants Skill: Level 20 Herald of Ash" in (lament_ash.implicit_lines_override or ())
-    assert not any(ln == "Grants Skill: Level 20 Herald" for ln in (lament_ice.implicit_lines_override or ()))
+    assert "Grants Skill: Level 18 Herald of Ice" in (lament_ice.implicit_lines_override or ())
+    assert "Grants Skill: Level 18 Herald of Ash" in (lament_ash.implicit_lines_override or ())
+    assert not any(ln == "Grants Skill: Level 18 Herald" for ln in (lament_ice.implicit_lines_override or ()))
 
-    # Portent Blink: 0% Q (no +10% 20Q CDR), Lv20, 0 Spirit in .build note
+    # Portent Blink: 0% Q (no +10% 20Q CDR), Lv18 (137 INT), 0 Spirit in .build note
     r_port = opt._eval_endgame_record_on_tmap(
         dict(chase, amulet_mode="portent_blink", use_blink=True, blink_level=None, use_solar_amulet=False),
         "chase",
@@ -1030,10 +1030,10 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
         detailed=True,
     )
     assert r_port is not None
-    assert r_port["blink_level"] == 20
+    assert r_port["blink_level"] == 18
     sbar_port = inv_b.stage_skill_bar(10, res_stage=r_port)
     blink_note = next(note for sk, _, note in sbar_port if sk == "Blink")
-    assert "0 SPIRIT" in blink_note and "PORTENT AMULET Lv20 / 0% Quality" in blink_note
+    assert "0 SPIRIT" in blink_note and "PORTENT AMULET Lv18 / 0% Quality" in blink_note
 
     # Belmund's Bane: Batwing Brume exported at exact Lv18 / 0% Q in XML & assert_stage_legal
     ch_bb = dict(
@@ -1114,10 +1114,129 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
     root_xml = ET.fromstring(xml_bb_port)
     gems_by_name = {g.attrib["nameSpec"]: (g.attrib["level"], g.attrib["quality"]) for g in root_xml.findall(".//Gem")}
     assert gems_by_name["Batwing Brume"] == ("18", "0")
-    assert gems_by_name["Blink"] == ("20", "0")
-    assert gems_by_name["Herald of Ice"] == ("20", "0")
-    assert gems_by_name["Cast on Elemental Ailment"] == ("20", "0")
+    assert gems_by_name["Blink"] == ("18", "0")
+    assert gems_by_name["Herald of Ice"] == ("18", "0")
+    assert gems_by_name["Cast on Elemental Ailment"] == ("14", "0")
     assert "Deal 10% of Overkill damage to enemies within 2 metres of the enemy killed" in xml_bb_port
+
+    # Round-2 regressions:
+    # (A) Portent Blink (Lv18, 137 INT) & Absent CoEA (Lv14, 103 INT) stay consistent at 156 INT even with blink_level=20!
+    r_port_20 = opt._eval_endgame_record_on_tmap(
+        dict(chase, amulet_mode="portent_blink", use_blink=True, blink_level=20, use_solar_amulet=False),
+        "chase",
+        travel_map=None,
+        detailed=True,
+    )
+    assert r_port_20 is not None and r_port_20["blink_level"] == 18
+    inv_b.assert_stage_legal(
+        10,
+        [("Blink", [], "")],
+        r_port_20["attrs"]["str"],
+        r_port_20["attrs"]["dex"],
+        min(156, r_port_20["attrs"]["int"]),
+        amulet_mode="portent_blink",
+        blink_level=20,
+    )
+    inv_b.assert_stage_legal(
+        10,
+        [("Cast on Elemental Ailment", ["Comet", "Boundless Energy II"], "")],
+        r_bb["attrs"]["str"],
+        r_bb["attrs"]["dex"],
+        min(156, r_bb["attrs"]["int"]),
+        amulet_mode="absent_coea",
+    )
+
+    # (B) Frozen Spite replacing 5th Blade of Night support MUST rebuild bon_sp (cannot retain displaced support damage!)
+    bon_5 = ["Magnified Area II", "Close Combat II", "Efficiency II", "Ice Bite II", "Elemental Armament II"]
+    r_bon_nofs = opt._eval_endgame_record_on_tmap(
+        dict(
+            late,
+            clear_skill_mode="blade_of_night",
+            bon_supports_override=bon_5,
+            bon_supports=bon_5,
+            use_frozen_spite=False,
+        ),
+        "late",
+        travel_map=None,
+        detailed=True,
+    )
+    r_bon_fs = opt._eval_endgame_record_on_tmap(
+        dict(
+            late,
+            clear_skill_mode="blade_of_night",
+            bon_supports_override=bon_5,
+            bon_supports=bon_5,
+            use_frozen_spite=True,
+        ),
+        "late",
+        travel_map=None,
+        detailed=True,
+    )
+    r_bon_explicit = opt._eval_endgame_record_on_tmap(
+        dict(
+            late,
+            clear_skill_mode="blade_of_night",
+            bon_supports_override=[*bon_5[:4], "Frozen Spite"],
+            bon_supports=[*bon_5[:4], "Frozen Spite"],
+            use_frozen_spite=True,
+        ),
+        "late",
+        travel_map=None,
+        detailed=True,
+    )
+    assert r_bon_nofs is not None and r_bon_fs is not None and r_bon_explicit is not None
+    assert r_bon_fs["clearing"]["clear_dps"] < r_bon_nofs["clearing"]["clear_dps"]
+    assert abs(r_bon_fs["clearing"]["clear_dps"] - r_bon_explicit["clearing"]["clear_dps"]) < 1e-6
+    # Chase Freeze displacement parity: use_frozen_spite=True matches explicit Frozen Spite on acceptance & shatters!
+    ch_bon = list(chase["bon_supports"])
+    c_fs = opt._eval_endgame_record_on_tmap(dict(chase, use_frozen_spite=True), "chase", travel_map=None, detailed=True)
+    c_exp = opt._eval_endgame_record_on_tmap(
+        dict(
+            chase,
+            bon_supports_override=[*ch_bon[:4], "Frozen Spite"],
+            bon_supports=[*ch_bon[:4], "Frozen Spite"],
+            use_frozen_spite=True,
+        ),
+        "chase",
+        travel_map=None,
+        detailed=True,
+    )
+    assert c_fs is not None and c_exp is not None
+    assert opt.passes_endgame_acceptance(c_fs, "chase") == opt.passes_endgame_acceptance(c_exp, "chase")
+    assert c_fs["clear_shatters"] == c_exp["clear_shatters"]
+
+    # (C) Comet supports truncated to [:4] non-Comet supports identically in sim and export!
+    mc_4 = ["Boundless Energy II", "Cold Mastery", "Efficiency II", "Magnified Area II"]
+    mc_5 = [*mc_4, "Spell Cascade"]
+    r_mc4 = opt._eval_endgame_record_on_tmap(
+        dict(
+            chase,
+            amulet_mode="absent_coea",
+            use_solar_amulet=False,
+            meta_trigger_mode="coea_comet",
+            meta_comet_supports=mc_4,
+            use_blink=False,
+        ),
+        "chase",
+        travel_map=None,
+        detailed=True,
+    )
+    r_mc5 = opt._eval_endgame_record_on_tmap(
+        dict(
+            chase,
+            amulet_mode="absent_coea",
+            use_solar_amulet=False,
+            meta_trigger_mode="coea_comet",
+            meta_comet_supports=mc_5,
+            use_blink=False,
+        ),
+        "chase",
+        travel_map=None,
+        detailed=True,
+    )
+    assert r_mc4 is not None and r_mc5 is not None
+    assert r_mc4["monk_open_diag"]["meta_comet_boss_dps"] > 0.0
+    assert r_mc4["monk_open_diag"]["meta_comet_boss_dps"] == r_mc5["monk_open_diag"]["meta_comet_boss_dps"]
 
     # #8: Choir of the Storm grants Level 13 Lightning Bolt (12-221, avg 116.5), NOT Level 18
     choir = inv_items.make_choir_of_the_storm("late")
