@@ -1118,6 +1118,19 @@ def test_sevira_devotion_25pct_current_life_drain_and_stress_replay(saved_maa_re
     assert float(sd_sev["clear_cost_s"]) > float(sd_no["clear_cost_s"]) + 100.0
     assert float(sd_sev["realized_cost_s"]) > float(sd_no["realized_cost_s"]) + 50.0
     assert float(sd_sev["min_life_pct_exact"]) < float(sd_no["min_life_pct_exact"]) - 1.0
+
+    # Secondary attack hits (Bloodied Blade, Sand Scour, Rending Dash) MUST NOT bypass Sevira's 25% Life cost!
+    for sec_sk in ("Bloodied Blade", "Rending Dash"):
+        p_sec = copy.deepcopy(p_no_sev)
+        cur_sec = list(p_sec["searched_supports"].get(sec_sk) or [])
+        p_sec["searched_supports"] = {
+            **p_sec["searched_supports"],
+            sec_sk: [*cur_sec[: max(0, len(cur_sec) - 1)], "Sevira's Devotion"],
+        }
+        r_sec, *_ = opt._replay_tier("chase", p_sec, stress=True)
+        sd_sec = r_sec["offense"]["sustain_detail"]
+        assert float(sd_sec["sevira_life_drain_s"]) > 100.0, f"{sec_sk} bypassed sevira_life_drain_s!"
+        assert float(sd_sec["clear_cost_s"]) > float(sd_no["clear_cost_s"]) + 100.0, f"{sec_sk} bypassed clear_cost_s!"
     st_no = float(
         r_no["defenses"]["stress_diagnostics"]["active_combat_ledger_replay"]["dt_1.0s"]["min_life_after_hits"]
     )
