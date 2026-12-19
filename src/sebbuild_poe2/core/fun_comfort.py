@@ -695,10 +695,10 @@ def rank_fun_comfort_key(
     ``(metrics, ref)`` so a stale or forged ``breakdown`` cannot bypass either gate.
     """
     req_criteria = _validate_min_criteria(min_criteria)
-    bd = compute_fun_comfort_score(metrics, ref, min_criteria=req_criteria) if breakdown is None else breakdown
-    passes_floor = passes_damage_floor(metrics.boss_dps, metrics.clear_dps, ref)
-    criteria_met = sum(1 for ok in evaluate_fun_criteria(metrics).values() if ok)
-    passes_fun_gate = criteria_met >= req_criteria
+    _ = breakdown  # Always recompute from (metrics, ref) so stale/forged breakdowns cannot spoof gates or total.
+    bd = compute_fun_comfort_score(metrics, ref, min_criteria=req_criteria)
+    passes_floor = bd["passes_floor"] >= 0.5
+    passes_fun_gate = bd["passes_fun_gate"] >= 0.5
     total_key = _finite_or(float(bd["total"]), float("-inf"))
     boss_key = metrics.boss_dps if math.isfinite(metrics.boss_dps) else 0.0
     clear_key = metrics.clear_dps if math.isfinite(metrics.clear_dps) else 0.0

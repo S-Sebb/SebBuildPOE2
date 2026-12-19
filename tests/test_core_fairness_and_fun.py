@@ -1012,3 +1012,53 @@ def test_gem_meta_review_hardening_and_14_audited_gems() -> None:
         )
         == []
     )
+
+    # 6. Round-2 hardening: spirit_more_res <= 0 bypass, support_quality_overrides validation, full multi-line tags, and forged total
+    errs_more_res = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Cast on Critical", ("Comet",), level=14, spirit_more_res=0.0)],
+        char_lv=95,
+        attrs=(50, 80, 120),
+        total_spirit=0,
+    )
+    assert any("spirit_more_res" in e and "no_reservation_grant=True" in e for e in errs_more_res)
+
+    errs_bad_qual = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Cast on Critical", ("comet",), level=14, support_quality_overrides={"CoMeT": -1})],
+        char_lv=95,
+        attrs=(50, 80, 120),
+        total_spirit=100,
+    )
+    assert any("support_quality_overrides" in e for e in errs_bad_qual)
+
+    assert "Lightning" in gm.get_gem_meta("Eonyr's Thunder").tags
+    assert "Fire" in gm.get_gem_meta("Fan The Flames II").tags
+    assert "Fragment" in gm.get_gem_meta("Haemocrystals").tags
+    assert "Duration" in gm.get_gem_meta("Sevira's Devotion").tags
+    assert len(gm.get_gem_meta("Morrigan's Insight").tags) >= 2
+
+    ref = fc.DamageOptimumRef("late", boss_dps=1000.0, clear_dps=1000.0, boss_metric="b", clear_metric="c")
+    m_lo = _base_metrics(
+        boss_dps=800.0,
+        clear_dps=800.0,
+        clear_active_buttons=1,
+        clear_coverage_score=1.0,
+        herald_active_and_verified=True,
+        verified_flashy_visual_sources=("herald_ice", "coc_comet"),
+        verified_auto_trigger_sources=("herald_ice", "coc_comet"),
+        has_teleport_attack=True,
+        verified_other_fun_sources=("coc_comet",),
+    )
+    m_hi = _base_metrics(
+        boss_dps=1000.0,
+        clear_dps=1000.0,
+        clear_active_buttons=1,
+        clear_coverage_score=1.0,
+        herald_active_and_verified=True,
+        verified_flashy_visual_sources=("herald_ice", "coc_comet"),
+        verified_auto_trigger_sources=("herald_ice", "coc_comet"),
+        has_teleport_attack=True,
+        verified_other_fun_sources=("coc_comet",),
+    )
+    assert fc.rank_fun_comfort_key(True, m_hi, ref) > fc.rank_fun_comfort_key(
+        True, m_lo, ref, breakdown={"total": 99999.0, "passes_floor": 1.0, "passes_fun_gate": 1.0}
+    )

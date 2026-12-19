@@ -729,13 +729,14 @@ def _parse_header_tags(head: str, name: str) -> tuple[str, ...]:
     lines = [ln.strip() for ln in head.splitlines() if ln.strip()]
     tags: list[str] = []
     start_idx = -1
+    name_norm = _norm_key(name)
     for i, ln in enumerate(lines):
-        if ln == name and i > 10:
+        if _norm_key(ln) == name_norm and i > 10:
             start_idx = i + 1
             break
     if start_idx == -1:
         return ()
-    for ln in lines[start_idx : start_idx + 8]:
+    for ln in lines[start_idx : start_idx + 24]:
         if any(
             ln.startswith(p)
             for p in ("Tier:", "Level:", "Cost", "Category", "Requires:", "Reservation:", "Support Requirements")
@@ -1335,6 +1336,12 @@ def validate_skill_bar_legality(
             if entry.support_level_overrides
             else {}
         )
+        if entry.support_quality_overrides:
+            for qk, qv in entry.support_quality_overrides.items():
+                if isinstance(qv, bool) or not isinstance(qv, int) or not (0 <= qv <= 30):
+                    errors.append(
+                        f"Skill {gm.name!r}: invalid support_quality_overrides[{qk!r}]={qv!r} (must be int in [0, 30])"
+                    )
         meta_socketed_spells: list[GemMeta] = []
         if gm.name in TRIGGER_SPELL_META_HOSTS:
             for sn in entry.supports:
@@ -1485,6 +1492,18 @@ def validate_skill_bar_legality(
                     f"Skill {gm.name!r}: non-positive spirit_res_mult ({entry.spirit_res_mult!r}) "
                     f"requires no_reservation_grant=True (natural reservation {natural_base_sp} Spirit)"
                 )
+            if not math.isfinite(entry.spirit_more_res) or entry.spirit_more_res <= 0.0:
+                errors.append(
+                    f"Skill {gm.name!r}: non-positive spirit_more_res ({entry.spirit_more_res!r}) "
+                    f"requires no_reservation_grant=True (natural reservation {natural_base_sp} Spirit)"
+                )
+            if not math.isfinite(entry.spirit_inc_res) or (1.0 + entry.spirit_inc_res / 100.0) <= 0.0:
+                errors.append(
+                    f"Skill {gm.name!r}: spirit_inc_res ({entry.spirit_inc_res!r}) zeroes reservation and "
+                    f"requires no_reservation_grant=True (natural reservation {natural_base_sp} Spirit)"
+                )
+            if not math.isfinite(entry.spirit_more_eff) or entry.spirit_more_eff <= 0.0:
+                errors.append(f"Skill {gm.name!r}: non-positive spirit_more_eff ({entry.spirit_more_eff!r}) is invalid")
 
         if entry.no_reservation_grant:
             base_sp = 0 if entry.spirit_reservation_override is None else max(0, entry.spirit_reservation_override)
