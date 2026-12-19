@@ -2,7 +2,7 @@
   "name": "Act 5 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<rgb(255, 220, 110)>{Quest:} Cisterns Mysterious Vial (+5% Max Life) | Blighted Crypt Gemcrust Skull (+40 Spirit).\n\n<green>{Clear:} Shroud when ready -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ice. Glorious Carnage + Shroud refill Eclipse between packs.\n<orange>{Boss:} Campaign boss (empty-start / recharge): Shroud on CD (2 uses w/ Second Wind II; CD pauses in Stealth) -> Shadow Assault Ambush -> 3-strike combos (2 normal + 1 Final Strike). Eclipse burst (100 Glory and >0 Darkness; cast Shroud first if entering empty): Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse).",
+  "description": "<rgb(255, 220, 110)>{Quest / Asc:} Mysterious Vial, Gemcrust Skull\n<green>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud -> Eclipse when ready -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Blade of Night, Shadow Assault, Shroud, Eclipse, Herald of Ice, Wind Dancer, Ghost Dance\n<rgb(110, 195, 255)>{Set II:} Blade of Night, Shadow Assault, Shroud, Eclipse, Herald of Ice, Wind Dancer, Ghost Dance",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -32,7 +32,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals11",
@@ -243,7 +243,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "shadow_stealth21",
@@ -331,7 +331,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "melee15",
@@ -381,7 +381,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "criticals37",
@@ -396,7 +396,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack22",
@@ -460,7 +460,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed5",
@@ -621,7 +621,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (Act 5):} Cold Attunement + Elemental Armament II + Freeze + Close Combat II \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
+      "additional_text": "<green>{AREA CLEAR (Act 5):} Cold Attunement + Elemental Armament II + Freeze + Ice Bite II \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
@@ -645,7 +645,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "id": "Metadata/Items/Gems/SupportGemIceBiteTwo",
           "level_interval": [
             1,
             100
@@ -863,7 +863,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN HAND (Physical) (Act 5 \u2014 Parrying Dagger, ilvl 60):} 125% increased Physical Damage; Adds 16 to 29 Physical Damage; 20% increased Attack Speed | Implicit: Grants Skill: Parry."
+      "additional_text": "<orange>{MAIN HAND:} Physical Dagger with high damage, attack speed and crit."
     },
     {
       "inventory_id": "Weapon1",
@@ -873,7 +873,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{OFF HAND (Physical) (Act 5 \u2014 Parrying Dagger, ilvl 60):} 125% increased Physical Damage; Adds 16 to 29 Physical Damage; 20% increased Attack Speed | Implicit: Grants Skill: Parry."
+      "additional_text": "<orange>{OFF-HAND:} Physical Dagger with high damage, attack speed and crit."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -883,7 +883,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{BODY ARMOUR (Act 5 \u2014 Clandestine Jacket, ilvl 60):} 65% increased Evasion and Energy Shield; +84 to maximum Life; +32% to Fire Resistance; +32% to Lightning Resistance."
+      "additional_text": "<green>{BODY ARMOUR:} Evasion, Energy Shield, Life and resistances."
     },
     {
       "inventory_id": "Helm1",
@@ -893,7 +893,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{HELMET (Act 5 \u2014 Shaded Mask, ilvl 60):} 55% increased Evasion and Energy Shield; +64 to maximum Life; +28% to Cold Resistance; +28% to Fire Resistance."
+      "additional_text": "<green>{HELMET:} Energy Shield, Life, resistances and attributes."
     },
     {
       "inventory_id": "Gloves1",
@@ -903,7 +903,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{GLOVES (Act 5 \u2014 Furtive Wraps, ilvl 60):} 45% increased Evasion and Energy Shield; +50 to maximum Life; +24% to Lightning Resistance; +24% to Cold Resistance; Adds 14 to 23 Cold damage to Attacks."
+      "additional_text": "<green>{GLOVES:} Added attack damage, attack speed, Life and resistances."
     },
     {
       "inventory_id": "Boots1",
@@ -913,7 +913,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{BOOTS (Act 5 \u2014 Velour Shoes, ilvl 60):} 25% increased Movement Speed; 45% increased Evasion and Energy Shield; +52 to maximum Life; +24% to Fire Resistance; +24% to Lightning Resistance."
+      "additional_text": "<green>{BOOTS:} Movement Speed first, then Life and resistances."
     },
     {
       "inventory_id": "Amulet1",
@@ -923,7 +923,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AMULET (Act 5 \u2014 Lunar Amulet, ilvl 60):} +68 to maximum Life; +14 to Dexterity; 33% increased Mana Regeneration Rate | Implicit: +25 to maximum Energy Shield."
+      "additional_text": "<green>{AMULET:} Attributes for gems, Life and Mana regeneration."
     },
     {
       "inventory_id": "Ring1",
@@ -933,7 +933,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 1 (Act 5 \u2014 Sapphire Ring, ilvl 60):} +58 to maximum Life; Adds 14 to 23 Cold damage to Attacks; +112 to maximum Mana; 54% increased Mana Regeneration Rate; +15 to Dexterity | Implicit: +28% to Cold Resistance."
+      "additional_text": "<green>{RING 1:} Resistances, Life and added attack damage."
     },
     {
       "inventory_id": "Ring2",
@@ -943,7 +943,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 2 (Act 5 \u2014 Topaz Ring, ilvl 60):} +58 to maximum Life; Adds 14 to 23 Cold damage to Attacks; +112 to maximum Mana; 54% increased Mana Regeneration Rate | Implicit: +28% to Lightning Resistance."
+      "additional_text": "<green>{RING 2:} Fill resistance gaps and look for Mana on Kill."
     },
     {
       "inventory_id": "Belt1",
@@ -953,7 +953,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{BELT (Act 5 \u2014 Rawhide Belt, ilvl 60):} +72 to maximum Life; +32% to Fire Resistance; +32% to Cold Resistance | Implicit: Has 1 Charm Slot; 35% increased Life Recovery from Flasks."
+      "additional_text": "<green>{BELT:} Life, resistances and charm slots."
     },
     {
       "inventory_id": "Flask1",
@@ -963,7 +963,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{LIFE FLASK (Act 5):} Magic Ultimate Life Flask."
+      "additional_text": "<green>{LIFE FLASK:} Upgrade as you level. Aim for instant recovery."
     },
     {
       "inventory_id": "Flask1",
@@ -973,7 +973,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{MANA FLASK (Act 5):} Magic Ultimate Mana Flask (310 Mana over 3.0s)."
+      "additional_text": "<green>{MANA FLASK:} Upgrade as you level. Prioritize recovery."
     },
     {
       "inventory_id": "Charm1",
@@ -983,7 +983,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{CHARMS:} Thawing Charm (Freeze Immunity) + Staunching/Grounding Charm (2nd slot via Act 2 Kabala Clan Relic)."
+      "additional_text": "<green>{CHARMS:} Freeze protection first, then bleeding or shock protection."
     }
   ]
 }

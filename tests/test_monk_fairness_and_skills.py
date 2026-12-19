@@ -383,6 +383,8 @@ def test_blasphemy_despair_and_elemental_weakness_and_buttons() -> None:
     clr_base = dict(
         base_rec,
         use_despair=False,
+        clear_skill_mode="blade_of_night",
+        use_volatile_shades=False,
         bon_supports=["Magnified Area II"],
         bon_supports_override=["Magnified Area II"],
     )
@@ -726,7 +728,14 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
         gear_suffix_profile=late.get("gear_suffix_profile", "balanced"),
         rune_profile=late.get("rune_profile", "default"),
         boots_mode="nightwalker",
-        sa_supports_override=late["supports_list"],
+        # Exercise the eight-Shade combination even when the elected Late links omit Overabundance.
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Overabundance II",
+            "Elemental Armament II",
+            "Ice Bite II",
+        ],
         bon_supports_override=late["bon_supports"],
         clear_skill_mode=late["clear_skill_mode"],
     )

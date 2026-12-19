@@ -367,28 +367,29 @@ def _load_combat_accel() -> ctypes.CDLL | None:
                 digest = hashlib.sha256(_ACCEL_SRC.read_bytes() + " ".join(compile_flags).encode()).hexdigest()[:12]
                 so_path = target_dir / f"invoker_combat_accel_{digest}.so"
                 if not so_path.is_file():
-                    tmp_so = target_dir / f".tmp_ica_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
-                    env = dict(os.environ, TMPDIR=str(target_dir))
-                    try:
-                        subprocess.run(
-                            [gxx, *compile_flags, "-o", str(tmp_so), str(_ACCEL_SRC)],
-                            check=True,
-                            capture_output=True,
-                            text=True,
-                            env=env,
-                        )
-                        os.replace(tmp_so, so_path)
-                    except subprocess.CalledProcessError as exc:
-                        tmp_so.unlink(missing_ok=True)
+                    # Serialize cold builds across workers. Closing the file releases the POSIX lock.
+                    with (target_dir / f".lock_ica_{digest}").open("a+") as lock_fp:
+                        if os.name == "posix":
+                            import fcntl
+
+                            fcntl.flock(lock_fp, fcntl.LOCK_EX)
                         if not so_path.is_file():
-                            lines = (exc.stderr or "").strip().splitlines()
-                            _warn_fallback(f"g++ compile failed: {lines[-1] if lines else exc.returncode}")
-                            return None
-                    except (OSError, subprocess.SubprocessError) as exc:
-                        tmp_so.unlink(missing_ok=True)
-                        if not so_path.is_file():
-                            _warn_fallback(f"g++ invocation failed: {exc}")
-                            return None
+                            tmp_so = target_dir / f".tmp_ica_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
+                            try:
+                                subprocess.run(
+                                    [gxx, *compile_flags, "-o", str(tmp_so), str(_ACCEL_SRC)],
+                                    check=True,
+                                    capture_output=True,
+                                    text=True,
+                                    env=dict(os.environ, TMPDIR=str(target_dir)),
+                                )
+                                os.replace(tmp_so, so_path)
+                            except subprocess.CalledProcessError as exc:
+                                lines = (exc.stderr or "").strip().splitlines()
+                                _warn_fallback(f"g++ compile failed: {lines[-1] if lines else exc.returncode}")
+                                return None
+                            finally:
+                                tmp_so.unlink(missing_ok=True)
                 lib = ctypes.CDLL(str(so_path))
                 lib.inv_run_boss_loop.argtypes = [ctypes.POINTER(BossLoopInput), ctypes.POINTER(BossLoopOutput)]
                 lib.inv_run_boss_loop.restype = None

@@ -189,7 +189,15 @@ def test_saved_invoker_results_have_fun_comfort_evidence_and_no_megalomaniac() -
         assert "ascendancy_coverage" in ref
         for asc in fcs.MONK_ASCENDANCIES:
             cov = ref["ascendancy_coverage"][asc]
-            assert cov["attempted"] == cov["accepted"] + cov["rejected"]
+            assert cov["attempted"] == cov["accepted"] + cov["rejected"] > 0
+        metrics = fcs.extract_fun_comfort_metrics(nested[tier], tier)
+        assert metrics.boss_dps >= 0.75 * ref["boss_dps"]
+        assert metrics.clear_dps >= 0.75 * ref["clear_dps"]
+        assert bd["criteria"] == fc.evaluate_fun_criteria(metrics)
+        assert bd["criteria_met_count"] == sum(bd["criteria"].values()) >= 5
+        assert bd["verified_flashy_visual_sources"] == list(fc.resolve_visual_sources(metrics))
+        assert bd["verified_auto_trigger_sources"] == list(fc.resolve_auto_trigger_sources(metrics))
+        assert bd["verified_other_fun_sources"] == list(fc.resolve_other_fun_sources(metrics))
         assert bd["passes_floor"] is True
         assert bd["boss_ratio"] >= 0.75
         assert bd["clear_ratio"] >= 0.75

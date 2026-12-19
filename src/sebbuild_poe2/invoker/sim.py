@@ -12354,7 +12354,7 @@ CAMPAIGN_STAGE_CONFIG: dict[int, dict] = {
     3: {
         "level": 44,
         "budget": 55,
-        "asc_points": 2,
+        "asc_points": 4,  # 2nd Ascendancy via Act 3 Trial of Chaos
         "quest_spirit": 60,  # +30 Act 3 Ignagduk
         "sa_lv": 11,  # Max legal at Lv44 (Lv11 req Lv41; Lv12 req Lv46!)
         "n_supports": 3,
@@ -13219,7 +13219,7 @@ def eval_campaign_stage_build(
     default_asc_by_stage: dict[int, list[str]] = {
         1: [],
         2: ["9994", "25434", "23587"],
-        3: ["9994", "25434", "23587"],
+        3: ["9994", "25434", "23587", "44357", "63713"],
         4: ["9994", "25434", "23587", "44357", "63713"],
         5: ["9994", "25434", "23587", "44357", "63713"],
         6: ["9994", "25434", "23587", "44357", "63713", "17268", "7621"],

@@ -5126,14 +5126,15 @@ def optimize_campaign_stages(
         allowed = (anchor_set - excl) | {v10.START_ID}
         gcfg = _default_camp_gear(s_i)
 
-        # Step 1: Compete stage-legal Ascendancy choice at Acts 2, 4, 6 (0 asc respec across Acts 2..6!)
+        # Step 1: Compete stage-legal Ascendancy choice at Acts 2, 3, 6 (0 asc respec across Acts 2..6!)
         asc_ev: list[dict] = []
-        if s_i in (2, 4, 6):
+        if s_i in (2, 3, 6):
             cand_next_keys = [k for k in asc_branch_pairs if can_take_campaign_asc_branch(chosen_asc_keys, k)]
             valid_next: list[tuple[str, list[str]]] = []
+            max_asc_pts = int(v7sim.CAMPAIGN_STAGE_CONFIG[s_i]["asc_points"])
             for nk in cand_next_keys:
                 trial_asc = _build_asc_list([*chosen_asc_keys, nk])
-                ok_a, _ = v7sim.validate_ascendancy_tree(trial_asc, max_points=s_i)
+                ok_a, _ = v7sim.validate_ascendancy_tree(trial_asc, max_points=max_asc_pts)
                 if not ok_a:
                     continue
                 if early_asc_set:
@@ -5327,16 +5328,17 @@ def optimize_campaign_stages(
             if eligible:
                 cur = max(eligible, key=lambda ns: (_stage_obj(ns, cur_sups, best_jmod, gcfg), sorted(ns)))
 
-        # Step 4b: Re-compete legal Ascendancy branches on actual grown Act tree (Acts 2/4/6) without stale preview bias
-        if s_i in (2, 4, 6) and chosen_asc_keys:
+        # Step 4b: Re-compete legal Ascendancy branches on actual grown Act tree (Acts 2/3/6) without stale preview bias
+        if s_i in (2, 3, 6) and chosen_asc_keys:
             base_prev_keys = list(chosen_asc_keys[:-1])
             cand_re_keys = [k for k in asc_branch_pairs if can_take_campaign_asc_branch(base_prev_keys, k)]
             best_re_k = chosen_asc_keys[-1]
             best_re_sc = -1e18
             asc_ev = []
+            max_asc_pts = int(v7sim.CAMPAIGN_STAGE_CONFIG[s_i]["asc_points"])
             for nk in cand_re_keys:
                 trial_asc = _build_asc_list([*base_prev_keys, nk])
-                ok_a, _ = v7sim.validate_ascendancy_tree(trial_asc, max_points=s_i)
+                ok_a, _ = v7sim.validate_ascendancy_tree(trial_asc, max_points=max_asc_pts)
                 if not ok_a:
                     continue
                 if early_asc_set:
@@ -5976,16 +5978,17 @@ def optimize_campaign_stages(
                         jmod_cands = camp_jewel_opts if has_socks else camp_jewel_opts[:1]
                         improved_tree = True
 
-                # Re-verify Ascendancy choice at Acts 2/4/6 on the refined tree + winning gear/supports
-                if s_i in (2, 4, 6) and chosen_asc_keys:
+                # Re-verify Ascendancy choice at Acts 2/3/6 on the refined tree + winning gear/supports
+                if s_i in (2, 3, 6) and chosen_asc_keys:
                     base_prev_keys = list(chosen_asc_keys[:-1])
                     cand_re2 = [k for k in asc_branch_pairs if can_take_campaign_asc_branch(base_prev_keys, k)]
                     best_a2 = chosen_asc_keys[-1]
                     best_a2_sc = float(best_eval["score"])
                     asc_ev = []
+                    max_asc_pts = int(v7sim.CAMPAIGN_STAGE_CONFIG[s_i]["asc_points"])
                     for nk in cand_re2:
                         trial_asc = _build_asc_list([*base_prev_keys, nk])
-                        ok_a, _ = v7sim.validate_ascendancy_tree(trial_asc, max_points=s_i)
+                        ok_a, _ = v7sim.validate_ascendancy_tree(trial_asc, max_points=max_asc_pts)
                         if not ok_a:
                             continue
                         if early_asc_set:
@@ -6654,6 +6657,7 @@ def _finalize_and_select_campaign_paths(
     path_summary: list[dict] = []
     best_path_name: str | None = None
     best_path_res: dict | None = None
+    best_steady_cnt = -1
     best_total_sc = -1e18
     best_endgame_tmaps: dict[int, dict[str, str]] | None = None
     for pname, pres in candidates_paths:
@@ -6676,10 +6680,16 @@ def _finalize_and_select_campaign_paths(
                 sk = str(st_i)
                 sm = c_meta_p[sk]
                 legal_pool = v7sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[st_i]
-                # Step A: If this Act went OOM or failed attr reqs once Acts 1-6 travel nodes were locked 0-flip,
-                # repair it directly on the settled travel map over legal supports/clarity/amulet/accessory/whispers!
-                if _eval_final_act(st_i, c_nodes_int[st_i], sm, tmap_camp) is None:
-                    best_rep: tuple[float, dict, dict[str, str]] | None = None
+                # Step A: If this Act went OOM, failed 120s no-flask sustain, or failed attr reqs once Acts 1-6
+                # travel nodes were locked 0-flip, repair it directly on the settled travel map!
+                r_init_a = _eval_final_act(st_i, c_nodes_int[st_i], sm, tmap_camp)
+                if r_init_a is None or not r_init_a.get("steady_no_flask_sustain_ok"):
+                    best_rep: tuple[tuple[int, float], dict, dict[str, str]] | None = None
+                    init_rep_key = (
+                        (1 if r_init_a.get("steady_no_flask_sustain_ok") else 0, float(r_init_a["score"]))
+                        if r_init_a is not None
+                        else (-1, -1e18)
+                    )
                     eff_gem = "Efficiency I" if st_i <= 3 else "Efficiency II"
                     cur_sups_r = list(sm.get("sa_supports") or ())
                     sup_cands_r: list[list[str]] = [cur_sups_r]
@@ -6727,7 +6737,7 @@ def _finalize_and_select_campaign_paths(
                                             # Fast check on current tmap_camp first
                                             r_rep = _eval_final_act(st_i, c_nodes_int[st_i], sm_try, tmap_camp)
                                             tmap_rep = tmap_camp
-                                            if r_rep is None:
+                                            if r_rep is None or not r_rep.get("steady_no_flask_sustain_ok"):
                                                 trial_meta_r = {
                                                     k: (dict(v) if k != sk else sm_try) for k, v in c_meta_p.items()
                                                 }
@@ -6735,10 +6745,26 @@ def _finalize_and_select_campaign_paths(
                                                     tr_r, tr_g = _inv_b.compute_campaign_stage_reqs_and_gear(
                                                         trial_meta_r
                                                     )
-                                                    tmap_rep = _inv_b._plan_campaign_travel(c_nodes_int, tr_r, tr_g)
+                                                    tmap_rep_try = _inv_b._plan_campaign_travel(c_nodes_int, tr_r, tr_g)
                                                 except (AssertionError, RuntimeError, ValueError):
-                                                    continue
-                                                r_rep = _eval_final_act(st_i, c_nodes_int[st_i], sm_try, tmap_rep)
+                                                    tmap_rep_try = None
+                                                if tmap_rep_try is not None and tmap_rep_try != tmap_camp:
+                                                    r_rep_try = _eval_final_act(
+                                                        st_i, c_nodes_int[st_i], sm_try, tmap_rep_try
+                                                    )
+                                                    if r_rep_try is not None and (
+                                                        r_rep is None
+                                                        or (
+                                                            1 if r_rep_try.get("steady_no_flask_sustain_ok") else 0,
+                                                            float(r_rep_try["score"]),
+                                                        )
+                                                        > (
+                                                            1 if r_rep.get("steady_no_flask_sustain_ok") else 0,
+                                                            float(r_rep["score"]),
+                                                        )
+                                                    ):
+                                                        r_rep = r_rep_try
+                                                        tmap_rep = tmap_rep_try
                                             if r_rep is None:
                                                 continue
                                             if tmap_rep != tmap_camp:
@@ -6753,8 +6779,12 @@ def _finalize_and_select_campaign_paths(
                                                 )
                                                 if not ok_b:
                                                     continue
-                                            if best_rep is None or float(r_rep["score"]) > best_rep[0]:
-                                                best_rep = (float(r_rep["score"]), sm_try, tmap_rep)
+                                            rep_key = (
+                                                1 if r_rep.get("steady_no_flask_sustain_ok") else 0,
+                                                float(r_rep["score"]),
+                                            )
+                                            if rep_key > init_rep_key and (best_rep is None or rep_key > best_rep[0]):
+                                                best_rep = (rep_key, sm_try, tmap_rep)
                     if best_rep is not None:
                         _, sm_fixed, tmap_fixed = best_rep
                         sm.update(sm_fixed)
@@ -7168,11 +7198,15 @@ def _finalize_and_select_campaign_paths(
                     fail_reason = "early_sustain_failed_on_settled_travel_map"
         tot_respec_67 = (a6_reg_rem + a6_asc_rem + flips_67) if flips_67 is not None else (a6_reg_rem + a6_asc_rem)
         tot_sc = round(sum(per_act.values()), 4) if finalized_ok else None
+        steady_cnt = (
+            sum(1 for k in range(1, 7) if c_meta_p[str(k)].get("steady_no_flask_sustain_ok")) if finalized_ok else -1
+        )
         path_summary.append(
             {
                 "strategy": pname,
                 "finalized_ok": finalized_ok,
                 "failure_reason": fail_reason,
+                "steady_no_flask_acts_ok": steady_cnt,
                 "total_act1_to_act6_score": tot_sc,
                 "per_act_scores": per_act,
                 "single_support_swap_upgrades": swap_upgrades,
@@ -7189,7 +7223,12 @@ def _finalize_and_select_campaign_paths(
                 "legal_within_respec_budget": legal_respec,
             }
         )
-        if legal_respec and tot_sc is not None and tot_sc > best_total_sc + 1e-6:
+        if (
+            legal_respec
+            and tot_sc is not None
+            and (steady_cnt > best_steady_cnt or (steady_cnt == best_steady_cnt and tot_sc > best_total_sc + 1e-6))
+        ):
+            best_steady_cnt = steady_cnt
             best_total_sc = tot_sc
             best_path_name = pname
             best_path_res = pres
@@ -12481,10 +12520,11 @@ def refine_pack_for_whole_build_budgets(
                 else:
                     tm_try = tmap
                 fc_try = copy.deepcopy(fc_cand)
-                try:
-                    fc_try.update(_require_clear_setup(fc_try, tk, tm_try))
-                except (AssertionError, KeyError, RuntimeError, TypeError, ValueError):
-                    continue
+                if fc_try.get("clear_skill_mode") == "blade_of_night" and not fc_try.get("bon_supports"):
+                    try:
+                        fc_try.update(_require_clear_setup(fc_try, tk, tm_try))
+                    except (AssertionError, KeyError, RuntimeError, TypeError, ValueError):
+                        continue
                 r_fc = _eval_endgame_record_on_tmap(fc_try, tk, travel_map=tm_try)
                 if (
                     r_fc is None
@@ -13080,9 +13120,14 @@ def optimize_full_v10_pack(
     if not audit_rep.passed:
         raise RuntimeError(f"Whole-tree zero-value audit failed: {audit_rep.unexplained_zero_nodes[:5]}")
 
+    from sebbuild_poe2.invoker import _combat_accel as _inv_accel
     from sebbuild_poe2.invoker import builder as _inv_b
     from sebbuild_poe2.search.cache import canonical_signature
     from sebbuild_poe2.search.metrics import load_checkpoint, save_checkpoint
+
+    # Pre-compile/load the C++ combat accelerator in the parent before spawning worker pools
+    # so cold-start parallel runs do not contend on compilation or fall back to Python.
+    _inv_accel._load_combat_accel()
 
     # Fail-fast upfront validation of `retain_incumbent_path` so corrupt files don't blow up after minutes of work.
     inc_nested: dict | None = None
@@ -13513,90 +13558,143 @@ def optimize_full_v10_pack(
             match_early_asc: bool = False,
         ) -> dict | None:
             e_set = set(early_w["nodes"]) | set(early_w.get("disconnected_nodes", ()))
-            mc = dict(mid_w["cfg"])
+            mc_base = dict(mid_w["cfg"])
             if match_early_asc:
-                mc["asc_key"] = early_w["cfg"]["asc_key"]
+                mc_base["asc_key"] = early_w["cfg"]["asc_key"]
                 apply_ascendancy_to_record(
-                    mc,
+                    mc_base,
                     early_w["cfg"]["asc_key"],
                     early_w["cfg"]["asc_overrides"],
                     asc_nodes=early_w["cfg"].get("asc_nodes"),
                     ascendancy=early_w["cfg"].get("ascendancy"),
                 )
-                mc["use_grace"] = _record_uses_grace(mc)
-                mc["use_ee"] = bool(mc["asc_overrides"].get("use_ee", False))
-                mc["use_unbound"] = bool(mc["asc_overrides"].get("use_unbound", False))
-                mc["use_protect"] = bool(mc["asc_overrides"].get("use_protect", False))
-                mc["use_meditate"] = bool(mc["asc_overrides"].get("use_meditate", False))
-                mc["use_sunder"] = bool(mc["asc_overrides"].get("use_sunder", False))
+                mc_base["use_grace"] = _record_uses_grace(mc_base)
+                mc_base["use_ee"] = bool(mc_base["asc_overrides"].get("use_ee", False))
+                mc_base["use_unbound"] = bool(mc_base["asc_overrides"].get("use_unbound", False))
+                mc_base["use_protect"] = bool(mc_base["asc_overrides"].get("use_protect", False))
+                mc_base["use_meditate"] = bool(mc_base["asc_overrides"].get("use_meditate", False))
+                mc_base["use_sunder"] = bool(mc_base["asc_overrides"].get("use_sunder", False))
             seed_m = list(early_w["nodes"])
-            pool_m = build_candidate_pool(max_hops=24, top_n=_sp_cfg["mid_rebuild_pool_top_n"])[
+            pool_m_base = build_candidate_pool(max_hops=24, top_n=_sp_cfg["mid_rebuild_pool_top_n"])[
                 : _sp_cfg["mid_rebuild_pool_cap"]
             ]
+            pool_m = sorted(set(pool_m_base) | set(mid_w["nodes"]) | set(early_w["nodes"]), key=int)
 
-            def _eval_mid_respec(nset: set[str]) -> float:
-                if len(e_set - nset) > max(0, max_reg_budget):
-                    return -1e8
-                dead_a, cyc_a, zero_a = audit_attribute_node_bloat(nset)
-                if dead_a or cyc_a or zero_a:
-                    return -1e8
-                full = nset | {v10.START_ID}
-                if sum(1 for u in full for v in v10.ADJ.get(u, ()) if v in full and int(u) < int(v)) != len(full) - 1:
-                    return -1e8
-                dyn_jws_m = _dynamic_baseline_jewels("mid", nset)
-                r = _eval_cfg(sorted(nset, key=int), mc, detailed=False, jewel_loadout=dyn_jws_m)
-                if r is None:
-                    return -1e9
-                return float(r["score"]) + (0.0 if passes_hard_acceptance(r, "mid") else -2000.0)
+            # Try Mid's native gear first; if aggressive gear (e.g. Hinekora's Sight / helm_ruin)
+            # cannot clear Mid's defense pool floor within Early->Mid respec budget, fall back to
+            # defensive amulet/suffix profiles (matching Early's amulet/balanced suffixes) BEFORE jewel opt.
+            mc_candidates: list[dict] = [dict(mc_base)]
+            e_am = early_w["cfg"].get("amulet_mode")
+            e_gp = early_w["cfg"].get("gear_suffix_profile", "balanced")
+            for alt_am, alt_gp in (
+                (mc_base.get("amulet_mode"), "balanced"),
+                (e_am or "amber", e_gp),
+                ("amber", "balanced"),
+            ):
+                if (alt_am, alt_gp) == (mc_base.get("amulet_mode"), mc_base.get("gear_suffix_profile", "balanced")):
+                    continue
+                alt_mc = dict(
+                    mc_base,
+                    amulet_mode=alt_am,
+                    use_solar=(alt_am == "solar"),
+                    gear_suffix_profile=alt_gp,
+                )
+                if not any(
+                    c.get("amulet_mode") == alt_mc.get("amulet_mode")
+                    and c.get("gear_suffix_profile") == alt_mc.get("gear_suffix_profile")
+                    for c in mc_candidates
+                ):
+                    mc_candidates.append(alt_mc)
 
-            ls_m = toh.local_branch_swap_search(
-                seed_m,
-                v7sim.STAGE_BUDGETS["mid"],
-                pool_m,
-                v10.START_ID,
-                _SORTED_ADJ,
-                _eval_mid_respec,
-                node_weights=_NODE_TOTAL_WEIGHTS,
-                protected=set(),
-                max_rounds=_sp_cfg["mid_rebuild_max_rounds"],
-            )
-            m_alloc = sorted(ls_m.alloc_nodes, key=int)
-            an_m_nid = v7sim._resolve_anoint_nid(mc.get("anoint"))
-            if an_m_nid is not None and an_m_nid in set(m_alloc):
-                mc["anoint"], _ = _pick_best_non_overlapping_anoint(
-                    "mid", m_alloc, mc, jewel_loadout=_dynamic_baseline_jewels("mid", m_alloc)
+            mc = dict(mc_base)
+            m_alloc: list[str] = []
+            jopt_m: dict | None = None
+            for mc_try in mc_candidates:
+                mc = dict(mc_try)
+
+                def _eval_mid_respec(nset: set[str], _mc: dict = mc) -> float:
+                    if len(e_set - nset) > max(0, max_reg_budget):
+                        return -1e8
+                    dead_a, cyc_a, zero_a = audit_attribute_node_bloat(nset)
+                    if dead_a or cyc_a or zero_a:
+                        return -1e8
+                    full = nset | {v10.START_ID}
+                    if (
+                        sum(1 for u in full for v in v10.ADJ.get(u, ()) if v in full and int(u) < int(v))
+                        != len(full) - 1
+                    ):
+                        return -1e8
+                    dyn_jws_m = _dynamic_baseline_jewels("mid", nset)
+                    r = _eval_cfg(sorted(nset, key=int), _mc, detailed=False, jewel_loadout=dyn_jws_m)
+                    if r is None:
+                        return -1e9
+                    pool_v = float(r["defenses"]["pool"])
+                    floor_v = float(v7sim.POOL_FLOORS["mid"])
+                    ehp_v = float(r["defenses"].get("pob_default_total_ehp_est", 0.0))
+                    ehp_floor_v = float(v7sim.SIM_EHP_FLOORS["mid"])
+                    ehp_shortfall = max(0.0, ehp_floor_v - ehp_v) if ehp_floor_v > 0.0 else 0.0
+                    pen = (
+                        0.0
+                        if passes_hard_acceptance(r, "mid")
+                        else (
+                            (-2000.0 - 2.0 * max(0.0, floor_v - pool_v) - 0.5 * ehp_shortfall)
+                            + (0.0 if r["sustain"]["sustain_ok"] else -1500.0)
+                        )
+                    )
+                    return float(r["score"]) + pen
+
+                ls_m = toh.local_branch_swap_search(
+                    seed_m,
+                    v7sim.STAGE_BUDGETS["mid"],
+                    pool_m,
+                    v10.START_ID,
+                    _SORTED_ADJ,
+                    _eval_mid_respec,
+                    node_weights=_NODE_TOTAL_WEIGHTS,
+                    protected=set(),
+                    max_rounds=_sp_cfg["mid_rebuild_max_rounds"],
                 )
-            try:
-                jopt_m = optimize_invoker_jewels(
-                    "mid",
-                    m_alloc,
-                    variant_key="v8_ele_honed",
-                    sup_key=mc["sup"] if mc["sup"] in v7sim.V7_SUPPORT_PROFILES else DEFAULT_SUP_BY_TIER["mid"],
-                    amulet_anoint=mc["anoint"],
-                    karui_lesson=mc["karui"],
-                    ee_support_profile=mc.get("ee_prof"),
-                    asc_overrides=mc.get("asc_overrides"),
-                    use_solar_amulet=mc.get("use_solar"),
-                    amulet_mode=mc.get("amulet_mode"),
-                    weapon_base=mc.get("weapon_base"),
-                    weapon_style=mc.get("weapon_style", "triple_ele"),
-                    extra_spirit_buff=mc.get("buff", "none"),
-                    gear_suffix_profile=mc.get("gear_suffix_profile", "balanced"),
-                    rune_profile=mc.get("rune_profile", "default"),
-                    special_variant=mc.get("special_variant"),
-                    special_variant_removed_affix_index=mc.get("special_variant_removed_affix_index"),
-                    herald_mode=mc.get("herald_mode", "ice"),
-                    use_wind_dancer=bool(mc.get("use_wind_dancer", True)),
-                    use_ghost_dance=bool(mc.get("use_ghost_dance", True)),
-                    clarity_tier=mc.get("clarity_tier"),
-                    precision_tier=int(mc.get("precision_tier", 0)),
-                    use_her_decl=mc.get("use_her_decl"),
-                    use_cloak=mc.get("use_cloak"),
-                    utility_supports=mc.get("utility_supports"),
-                    sa_supports_override=mc.get("sa_supports_override"),
-                    protected_nodes=e_set & set(m_alloc),
-                )
-            except (RuntimeError, ValueError):
+                m_alloc = sorted(ls_m.alloc_nodes, key=int)
+                an_m_nid = v7sim._resolve_anoint_nid(mc.get("anoint"))
+                if an_m_nid is not None and an_m_nid in set(m_alloc):
+                    mc["anoint"], _ = _pick_best_non_overlapping_anoint(
+                        "mid", m_alloc, mc, jewel_loadout=_dynamic_baseline_jewels("mid", m_alloc)
+                    )
+                try:
+                    jopt_m = optimize_invoker_jewels(
+                        "mid",
+                        m_alloc,
+                        variant_key="v8_ele_honed",
+                        sup_key=mc["sup"] if mc["sup"] in v7sim.V7_SUPPORT_PROFILES else DEFAULT_SUP_BY_TIER["mid"],
+                        amulet_anoint=mc["anoint"],
+                        karui_lesson=mc["karui"],
+                        ee_support_profile=mc.get("ee_prof"),
+                        asc_overrides=mc.get("asc_overrides"),
+                        use_solar_amulet=mc.get("use_solar"),
+                        amulet_mode=mc.get("amulet_mode"),
+                        weapon_base=mc.get("weapon_base"),
+                        weapon_style=mc.get("weapon_style", "triple_ele"),
+                        extra_spirit_buff=mc.get("buff", "none"),
+                        gear_suffix_profile=mc.get("gear_suffix_profile", "balanced"),
+                        rune_profile=mc.get("rune_profile", "default"),
+                        special_variant=mc.get("special_variant"),
+                        special_variant_removed_affix_index=mc.get("special_variant_removed_affix_index"),
+                        herald_mode=mc.get("herald_mode", "ice"),
+                        use_wind_dancer=bool(mc.get("use_wind_dancer", True)),
+                        use_ghost_dance=bool(mc.get("use_ghost_dance", True)),
+                        clarity_tier=mc.get("clarity_tier"),
+                        precision_tier=int(mc.get("precision_tier", 0)),
+                        use_her_decl=mc.get("use_her_decl"),
+                        use_cloak=mc.get("use_cloak"),
+                        utility_supports=mc.get("utility_supports"),
+                        sa_supports_override=mc.get("sa_supports_override"),
+                        protected_nodes=e_set & set(m_alloc),
+                    )
+                    break
+                except (RuntimeError, ValueError):
+                    jopt_m = None
+                    continue
+            if jopt_m is None:
                 return None
             mc_sup, r_sup, sup_ev = _reoptimize_finalist_sa_supports_and_suffixes(
                 "mid",
@@ -13629,21 +13727,48 @@ def optimize_full_v10_pack(
                 r_best = r_an_m
             if not passes_endgame_acceptance(r_best, "mid"):
                 best_fb: tuple[float, dict, dict] | None = None
-                for hm_fb in ("none", "ice", "ash", "thunder", "blood"):
-                    if hm_fb == mc.get("herald_mode"):
-                        continue
-                    mc_fb = dict(mc, herald_mode=hm_fb)
-                    r_fb = _eval_cfg(
-                        jopt_m["base_nodes"],
-                        mc_fb,
-                        detailed=True,
-                        jewel_loadout=jopt_m["winning_loadout"],
-                        disconnected_nodes=jopt_m["disconnected_nodes"],
+                fb_amulets = list(
+                    dict.fromkeys([mc.get("amulet_mode"), early_w["cfg"].get("amulet_mode"), "amber", "solar"])
+                )
+                fb_gps = list(
+                    dict.fromkeys(
+                        [
+                            mc.get("gear_suffix_profile", "balanced"),
+                            "balanced",
+                            early_w["cfg"].get("gear_suffix_profile", "balanced"),
+                        ]
                     )
-                    if r_fb is not None and passes_endgame_acceptance(r_fb, "mid"):
-                        sc_fb = float(r_fb["score"])
-                        if best_fb is None or sc_fb > best_fb[0]:
-                            best_fb = (sc_fb, mc_fb, r_fb)
+                )
+                fb_heralds = list(
+                    dict.fromkeys([mc.get("herald_mode", "none"), "none", "ice", "ash", "thunder", "blood"])
+                )
+                for am_fb in fb_amulets:
+                    for gp_fb in fb_gps:
+                        for hm_fb in fb_heralds:
+                            if (
+                                am_fb == mc.get("amulet_mode")
+                                and gp_fb == mc.get("gear_suffix_profile", "balanced")
+                                and hm_fb == mc.get("herald_mode")
+                            ):
+                                continue
+                            mc_fb = dict(
+                                mc,
+                                amulet_mode=am_fb,
+                                use_solar=(am_fb == "solar"),
+                                gear_suffix_profile=gp_fb,
+                                herald_mode=hm_fb,
+                            )
+                            r_fb = _eval_cfg(
+                                jopt_m["base_nodes"],
+                                mc_fb,
+                                detailed=True,
+                                jewel_loadout=jopt_m["winning_loadout"],
+                                disconnected_nodes=jopt_m["disconnected_nodes"],
+                            )
+                            if r_fb is not None and passes_endgame_acceptance(r_fb, "mid"):
+                                sc_fb = float(r_fb["score"])
+                                if best_fb is None or sc_fb > best_fb[0]:
+                                    best_fb = (sc_fb, mc_fb, r_fb)
                 if best_fb is not None:
                     _, mc, r_best = best_fb
             if not passes_endgame_acceptance(r_best, "mid"):
