@@ -238,8 +238,8 @@ def _qualifying_metrics(boss_dps: float = 800.0, clear_dps: float = 800.0, **kwa
         "clear_coverage_score": 1.0,
         "herald_active_and_verified": True,
         "flashy_trigger_count": 2,
-        "verified_flashy_visual_sources": ("herald_of_ice", "coc_comet"),
-        "verified_auto_trigger_sources": ("herald_of_ice", "coc_comet"),
+        "verified_flashy_visual_sources": ("herald_ice", "coc_comet"),
+        "verified_auto_trigger_sources": ("herald_ice", "coc_comet"),
         "has_blink": True,
         "blink_cd_s": 2.8,
         "has_teleport_attack": True,
@@ -288,8 +288,23 @@ def test_fun_comfort_score_components_and_bounds() -> None:
             clear_coverage_score=9.0,  # clamped to 1.5 -> 18.0 (+4 reach with verified herald)
             herald_active_and_verified=True,  # +8
             flashy_trigger_count=99,  # ignored; relies on sanitized source tuples
-            verified_flashy_visual_sources=("v1", "v2", "v3", "v4", "v5", "v6", "v7"),  # capped at 5 -> 17.0
-            verified_auto_trigger_sources=("t1", "t2", "t3", "t4", "t5", "t6"),  # capped at 5 -> 20.0
+            verified_flashy_visual_sources=(
+                "herald_ice",
+                "coc_comet",
+                "elemental_expression",
+                "grasp_of_darkness",
+                "volatile_shades",
+                "trampletoe",
+                "blood_waves",
+            ),  # capped at 5 -> 17.0
+            verified_auto_trigger_sources=(
+                "herald_ice",
+                "coc_comet",
+                "elemental_expression",
+                "grasp_of_darkness",
+                "volatile_shades",
+                "trampletoe",
+            ),  # capped at 5 -> 20.0
             verified_other_fun_sources=(
                 "headhunter",
                 "trampletoe",
@@ -780,3 +795,220 @@ def test_gem_meta_flashy_gems_and_trigger_meta_host_validation() -> None:
             total_spirit=100,
         )
         assert any("is not a Support Gem" in e for e in errs_bad), f"Expected rejection for {bad_skill}"
+
+
+def test_fun_comfort_review_hardening_allowlists_sentinels_and_validation() -> None:
+    """Regression tests for PR #60 review findings (strict allowlists, bare str, Herald dedupe, sentinels, validation)."""
+    ref = fc.DamageOptimumRef("chase", 1000.0, 1000.0, "boss", "clear")
+
+    # 1. Non-allowlisted variants, stat buffs, and bare str/bytes rejected
+    with pytest.raises(TypeError, match="bare"):
+        fc.sanitize_fun_sources("Mageblood")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="bare"):
+        _base_metrics(flashy_trigger_sources="Mageblood")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="bare"):
+        _base_metrics(verified_flashy_visual_sources="coc_comet")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="bare"):
+        _base_metrics(verified_auto_trigger_sources="coc_comet")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="bare"):
+        _base_metrics(verified_other_fun_sources="headhunter")  # type: ignore[arg-type]
+
+    untrusted = (
+        "Unbound Avatar (active)",
+        "Mageblood Flask",
+        "onslaught",
+        "tailwind",
+        "rage",
+        "archon of chayula stacks",
+        "sand_scour",
+        "blood_stance",
+        "made_up_flashy_token",
+    )
+    m_untrusted = _base_metrics(
+        1000.0,
+        1000.0,
+        herald_active_and_verified=False,
+        flashy_trigger_sources=untrusted,
+        verified_flashy_visual_sources=untrusted,
+        verified_auto_trigger_sources=untrusted,
+        verified_other_fun_sources=untrusted,
+    )
+    assert fc.resolve_visual_sources(m_untrusted) == ()
+    assert fc.resolve_auto_trigger_sources(m_untrusted) == ()
+    assert fc.resolve_other_fun_sources(m_untrusted) == ()
+    crit_u = fc.evaluate_fun_criteria(m_untrusted)
+    assert crit_u["B"] is False and crit_u["C"] is False and crit_u["E"] is False
+
+    # 2. Herald double-counting prevented: ("herald_ice",) + herald_active_and_verified=True == 1 visual (NOT 2!)
+    m_herald_legacy = _base_metrics(herald_active_and_verified=True, flashy_trigger_sources=("herald_ice",))
+    assert fc.resolve_visual_sources(m_herald_legacy) == ("herald_ice",)
+    assert fc.resolve_auto_trigger_sources(m_herald_legacy) == ("herald_ice",)
+    assert fc.evaluate_fun_criteria(m_herald_legacy)["B"] is False
+
+    m_herald_explicit = _base_metrics(
+        herald_active_and_verified=True,
+        verified_flashy_visual_sources=("herald_ice", "verified_herald"),
+    )
+    assert fc.resolve_visual_sources(m_herald_explicit) == ("herald_ice",)
+    assert fc.evaluate_fun_criteria(m_herald_explicit)["B"] is False
+
+    # 3. Explicit empty tuple sentinel () means ZERO auto-triggers (never falls back to flashy_trigger_sources or herald)
+    m_explicit_empty = _base_metrics(
+        herald_active_and_verified=True,
+        flashy_trigger_sources=("blood_waves", "coc_comet"),
+        verified_auto_trigger_sources=(),
+    )
+    assert fc.resolve_auto_trigger_sources(m_explicit_empty) == ()
+    assert fc.evaluate_fun_criteria(m_explicit_empty)["C"] is False
+
+    # Legacy fallback (verified_auto_trigger_sources=None) rejects sand_scour / blood_stance / manual skills
+    m_manual_fallback = _base_metrics(
+        herald_active_and_verified=False,
+        flashy_trigger_sources=("sand_scour", "blood_stance", "echoing_strikes", "eviscerate", "batwing_brume"),
+    )
+    assert fc.resolve_auto_trigger_sources(m_manual_fallback) == ()
+    assert fc.evaluate_fun_criteria(m_manual_fallback)["C"] is False
+
+    # 4. Button count & cooldown validation
+    for bad_btn_field in ("clear_active_buttons", "boss_active_buttons", "periodic_buff_buttons"):
+        with pytest.raises(ValueError, match=bad_btn_field):
+            _base_metrics(**{bad_btn_field: -1})
+        for bad_type in (True, 1.5, math.nan, math.inf):
+            with pytest.raises(TypeError, match=bad_btn_field):
+                _base_metrics(**{bad_btn_field: bad_type})
+    for bad_cd in (0.0, -1.0, math.nan, math.inf):
+        with pytest.raises(ValueError, match="blink_cd_s"):
+            _base_metrics(has_blink=True, blink_cd_s=bad_cd)
+        with pytest.raises(ValueError, match="travel_skill_cd_s"):
+            _base_metrics(has_fast_travel_skill=True, travel_skill_cd_s=bad_cd)
+
+    # 5. Stale/forged breakdown in rank_fun_comfort_key CANNOT bypass passes_floor or passes_fun_gate
+    weak_4_of_7 = _qualifying_metrics(
+        500.0,
+        500.0,
+        clear_coverage_score=0.5,
+        ehp_headroom_ratio=1.0,
+        verified_other_fun_sources=(),
+    )
+    forged_bd = {"passes_floor": 1.0, "passes_fun_gate": 1.0, "criteria_met_count": 7.0, "total": 9999.0}
+    forged_key = fc.rank_fun_comfort_key(True, weak_4_of_7, ref, breakdown=forged_bd)
+    real_ok_key = fc.rank_fun_comfort_key(True, _qualifying_metrics(800.0, 800.0), ref)
+    assert forged_key[1] is False and forged_key[2] is False
+    assert real_ok_key > forged_key
+
+
+def test_gem_meta_review_hardening_and_14_audited_gems() -> None:
+    """Regression tests for Codex/Claude gem_meta findings + all 14 newly audited Priority-1 PoE2 1.0 gems."""
+    from sebbuild_poe2.core import gem_meta as gm
+
+    # 1. All 14 newly audited Priority-1 PoE2 1.0 gems load cleanly
+    expected_14 = (
+        ("Reaper's Invocation", False, False, 30),
+        ("Spell Cascade", True, False, 0),
+        ("Boundless Energy II", True, False, 0),
+        ("Sevira's Devotion", True, True, 0),
+        ("Dominus' Grasp", True, True, 0),
+        ("Eonyr's Thunder", True, True, 0),
+        ("Fan The Flames II", True, False, 0),
+        ("Haemocrystals", True, False, 0),
+        ("Tear", True, False, 0),
+        ("Nova Projectiles", True, False, 0),
+        ("Chain II", True, False, 0),
+        ("Fork", True, False, 0),
+        ("Atziri's Communion", True, True, 0),
+        ("Morrigan's Insight", True, True, 0),
+    )
+    for name, is_sup, is_lin, res_sp in expected_14:
+        m = gm.get_gem_meta(name)
+        assert m.is_support is is_sup, f"{name}: is_support mismatch"
+        assert m.is_lineage is is_lin, f"{name}: is_lineage mismatch"
+        assert m.reservation_spirit == res_sp, f"{name}: reservation_spirit mismatch"
+
+    # 2. Triggered-excluded supports REJECTED under Cast on Critical / CoEA / Reaper's Invocation + Comet
+    for forbidden_sup in ("Hourglass", "Reprieve", "Momentum", "Spell Echo", "Unleash"):
+        errs = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Cast on Critical", ("Comet", forbidden_sup), level=20)],
+            char_lv=95,
+            attrs=(100, 120, 200),
+            total_spirit=100,
+        )
+        assert any(forbidden_sup in e and "cannot support Triggered skills" in e for e in errs), (
+            f"Expected Triggered exclusion error for {forbidden_sup}, got {errs}"
+        )
+
+    # Legal CoC + Comet + Spell Cascade + Boundless Energy II ACCEPTED
+    assert (
+        gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Cast on Critical", ("Comet", "Spell Cascade", "Boundless Energy II"), level=20)],
+            char_lv=95,
+            attrs=(50, 100, 170),
+            total_spirit=100,
+        )
+        == []
+    )
+    # Legal Reaper's Invocation (30 Spirit) + Comet + Spell Cascade + Boundless Energy II ACCEPTED
+    assert (
+        gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Reaper's Invocation", ("Comet", "Spell Cascade", "Boundless Energy II"), level=14)],
+            char_lv=80,
+            attrs=(50, 80, 120),
+            total_spirit=30,
+        )
+        == []
+    )
+    errs_ri_sp = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Reaper's Invocation", ("Comet",), level=14)],
+        char_lv=80,
+        attrs=(50, 80, 120),
+        total_spirit=20,
+    )
+    assert any("Spirit" in e for e in errs_ri_sp)
+
+    # 3. Order-independent calc_per_skill_support_reqs for Meta hosts
+    req_ab = gm.calc_per_skill_support_reqs(
+        [gm.SkillBarEntry("Cast on Critical", ("Comet", "Cold Mastery"), level=20)],
+        char_lv=95,
+    )
+    req_ba = gm.calc_per_skill_support_reqs(
+        [gm.SkillBarEntry("Cast on Critical", ("Cold Mastery", "Comet"), level=20)],
+        char_lv=95,
+    )
+    assert req_ab == req_ba == (0, 0, 162)  # 157 Int (max(CoC20, Comet20)) + 5 Int (Cold Mastery)
+
+    # 4. Case-insensitive support_level_overrides caught for lowercase ("comet",) with {"Comet": 20}
+    errs_case_lv = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Cast on Critical", ("comet",), level=14, support_level_overrides={"Comet": 20})],
+        char_lv=58,
+        attrs=(50, 80, 110),
+        total_spirit=100,
+    )
+    assert any("Comet" in e and "Lv90" in e for e in errs_case_lv)
+    assert any("Comet" in e and "157" in e for e in errs_case_lv)
+
+    # 5. Zero-Spirit bypass blocked unless no_reservation_grant=True
+    errs_zero_ov = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Cast on Critical", ("Comet",), level=14, spirit_reservation_override=0)],
+        char_lv=95,
+        attrs=(50, 80, 120),
+        total_spirit=0,
+    )
+    assert any("no_reservation_grant=True" in e for e in errs_zero_ov)
+
+    errs_zero_mult = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Cast on Critical", ("Comet",), level=14, spirit_res_mult=0.0)],
+        char_lv=95,
+        attrs=(50, 80, 120),
+        total_spirit=0,
+    )
+    assert any("no_reservation_grant=True" in e for e in errs_zero_mult)
+
+    # Verified item grant (e.g. Absent Amulet / Portent / Atziri's Communion) with no_reservation_grant=True passes
+    assert (
+        gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Cast on Critical", ("Comet",), level=14, no_reservation_grant=True)],
+            char_lv=95,
+            attrs=(50, 80, 120),
+            total_spirit=0,
+        )
+        == []
+    )

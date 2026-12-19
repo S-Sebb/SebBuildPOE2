@@ -1,0 +1,674 @@
+Fan The Flames II - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2
+DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE
+DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Fan The Flames II SupportGemFanTheFlamesTwo
+Supported Gem /13
+SupportGemFanTheFlamesTwo
+">
+Fan The Flames II
+Support
+Spell
+,
+Attack
+,
+Trigger
+,
+AoE
+,
+Fire
+Tier:
+4 (Item Level 45)
+Category
+:
+Fan The Flames
+Support Requirements
+:
++5 Str
+Supports
+Wind
+Skills which
+Hit
+.
+Hits
+with Supported Skills against
+Ignited
+targets
+Trigger
+a fiery explosion, dealing damage to that target and targets in a cone behind them. The explosion
+Spreads
+the initial target's
+Ignite
+to other targets
+Hit
+.
+Support
+Trigger
+the
+Matching
+Fan the Flames skill when
+Hitting
+an
+Ignited
+enemy with Supported Skills
+Fan the Flames (&lt;&lt;support_context_spell&gt;&gt;)
+Level:
+(1
+—
+20)
+This Skill will copy the Level of the Gem it is Socketed in
+Cooldown Time:
+0.10 s (5 Times)
+Cast Time:
+Instant
+Critical Hit
+Chance:
+7.00%
+Causes a fiery explosion in a cone behind the target.
+Deals
+(7
+—
+196)
+to
+(11
+—
+294)
+Fire
+Damage
+Explosion radius is
+3.5
+metres
+Cannot
+Ignite
+display statset hide usage stats [1]
+is area damage [1]
+skill triggered by support which grants it [1]
+triggered fan the flames spread ignite to hit enemies [1]
+Fan the Flames (&lt;&lt;support_context_attack&gt;&gt;)
+Level:
+(1
+—
+20)
+This Skill will copy the Level of the Gem it is Socketed in
+Cooldown Time:
+0.10 s (5 Times)
+Critical Hit
+Chance:
+7.00%
+Attack Damage:
+(45
+—
+163)% of base
+Causes a fiery explosion in a cone behind the target, dealing
+Attack
+damage which is not based on your
+Weapon
+.
+(7
+—
+196)
+to
+(11
+—
+294)
+base
+Fire
+Damage
+Explosion radius is
+3.5
+metres
+Cannot
+Ignite
+attack is not melee override [1]
+display statset hide usage stats [1]
+is area damage [1]
+replace main hand unarmed attack stats with nothing type [1]
+skill triggered by support which grants it [1]
+triggered fan the flames spread ignite to hit enemies [1]
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.
+Show hidden stats
+Skill Gems /1
+Tier
+Gems
+3
+Wind Blast
+,
+Wing Blast
+,
+Concussive Trap
+Family
+Fan The Flames I
+From /1
+Uncut Support Gem (Level 4)
+Level Effect /40
+Level
+Requires Level
+Str
+Mana
+CooldownTime
+TriggeredFanTheFlamesSpellPlayerTwo
+TriggeredFanTheFlamesPlayerTwo
+Deals
+7
+to
+11
+Fire
+Damage
+7
+to
+11
+base
+Fire
+Damage
+1
+0
+0
+100%
+0
+45%
+45%
+7, 11
+7, 11
+2
+0
+49%
+49%
+12, 18
+12, 18
+3
+0
+54%
+54%
+18, 28
+18, 28
+4
+0
+60%
+60%
+25, 38
+25, 38
+5
+0
+64%
+64%
+33, 49
+33, 49
+6
+0
+70%
+70%
+41, 61
+41, 61
+7
+0
+75%
+75%
+49, 73
+49, 73
+8
+0
+80%
+80%
+57, 86
+57, 86
+9
+0
+84%
+84%
+67, 100
+67, 100
+10
+0
+89%
+89%
+76, 114
+76, 114
+11
+0
+94%
+94%
+86, 129
+86, 129
+12
+0
+100%
+100%
+97, 145
+97, 145
+13
+0
+106%
+106%
+108, 161
+108, 161
+14
+0
+112%
+112%
+119, 178
+119, 178
+15
+0
+119%
+119%
+131, 196
+131, 196
+16
+0
+127%
+127%
+143, 214
+143, 214
+17
+0
+135%
+135%
+156, 233
+156, 233
+18
+0
+143%
+143%
+169, 253
+169, 253
+19
+0
+153%
+153%
+182, 273
+182, 273
+20
+0
+163%
+163%
+196, 294
+196, 294
+21
+174%
+174%
+211, 316
+211, 316
+22
+185%
+185%
+226, 338
+226, 338
+23
+198%
+198%
+241, 361
+241, 361
+24
+211%
+211%
+257, 385
+257, 385
+25
+225%
+225%
+273, 409
+273, 409
+26
+240%
+240%
+289, 434
+289, 434
+27
+256%
+256%
+307, 460
+307, 460
+28
+273%
+273%
+324, 486
+324, 486
+29
+291%
+291%
+342, 513
+342, 513
+30
+311%
+311%
+360, 541
+360, 541
+31
+331%
+331%
+379, 569
+379, 569
+32
+353%
+353%
+399, 598
+399, 598
+33
+377%
+377%
+418, 628
+418, 628
+34
+402%
+402%
+439, 658
+439, 658
+35
+429%
+429%
+459, 689
+459, 689
+36
+457%
+457%
+480, 720
+480, 720
+37
+488%
+488%
+502, 753
+502, 753
+38
+520%
+520%
+524, 785
+524, 785
+39
+555%
+555%
+546, 819
+546, 819
+40
+592%
+592%
+569, 853
+569, 853
+Acronym
+Hit
+,
+Weapon
+,
+Trigger
+,
+Ignite
+,
+Hits
+Id
+FanTheFlamesSupportTwo
+BaseType
+Fan The Flames II
+Class
+Support Gems
+ItemType
+Metadata/Items/Gems/SupportGemFanTheFlamesTwo
+Version history /1
+Version
+Changes
+1.0.0
+- Support Gem Effects with a trigger that dealt Attack or Spell Damage are now able to be socketed into Spells and Attacks to deal Spell or Attack Damage, matching the skill it is supporting. This change affects the following existing Support Gems: Accelerated Growth, Accelerated Growth II, Catalysing Elements, Electromagnetism, Fan the Flames I, Fan the Flames II, Mana Flare, Living Lightning I, Living Lightning II, and Static Shocks.
+Supported Gem /13
+Whirling Slash
+Perform a circular slash that kicks up a
+Whirlwind
+around you,
+Slowing
+enemies and
+Blinding
+them in its area of effect. Leaving the area collapses the storm, dealing damage and causing
+Knockback
+.
+Twister
+Whip up a twister with a flick of your
+Spear
+. The twister moves forward erratically,
+Blinding
+and repeatedly
+Hitting
+enemies within. If a twister touches a
+Whirlwind
+from your other skills, it Consumes the
+Whirlwind
+to create additional twisters that deal more damage. Passing over
+Elemental Ground Surfaces
+or Consuming an elemental
+Whirlwind
+will grant twisters extra damage of that element.
+Tornado Shot
+Fire a skyward shot that whips up a Tornado where it lands, dealing
+Physical
+damage over time and
+Hindering
+enemies standing in it. Arrows, thrown
+Spears
+and
+Crossbow
+bolts fired at the Tornado are sucked into it, causing the Tornado to spit out a ring of copied
+Projectiles
+. Copied
+Projectiles
+cannot be copied again, even by further Tornados.
+Returning
+Projectiles
+cannot be copied.
+Blazing Vortex
+Fire a skyward shot that whips up a fiery Vortex where it lands, dealing
+Fire
+damage over time and
+Hindering
+enemies standing in it. Arrows, thrown
+Spears
+and
+Crossbow
+bolts fired at the Vortex are sucked into it, causing the Vortex to spit out a ring of copied
+Projectiles
+. Vortices last for a duration, or until they have copied a number of
+Projectiles
+. Copied
+Projectiles
+can be copied by other Vortices.
+Returning
+Projectiles
+cannot be copied.
+Whirlwind Lance
+Throw a
+Spear
+with enough force to kick up a
+Whirlwind
+where it lands,
+Slowing
+enemies and
+Blinding
+them in its area of effect. Entering the
+Whirlwind
+collapses it, dealing damage and causing
+Knockback
+. Consumes a
+Frenzy Charge
+if possible to create the
+Whirlwind
+with one more than its normal maximum number of stages.
+Wind Serpent's Fury
+Consume all
+Frenzy Charges
+to perform a gigantic spear thrust that
+Knocks Back
+enemies. For each
+Frenzy Charge
+consumed, a Wind Serpent follows in the spear's wake. Each Serpent also damages and
+Knocks Back
+enemies.
+Wind Blast
+Batter enemies at range by generating a gust of wind as you swing. Enemies will be
+Dazed
+and
+Knocked Back
+based on how close they are to you.
+Staggering Palm
+Dash to an enemy and
+Strike
+them, instantly
+Heavily Stunning
+enemies which are
+Primed for Stun
+and performing additional dashing
+Strikes
+to other
+Primed
+targets in range if your first target was
+Stunned
+.
+Heavy Stunning
+an enemy with this Skill grants you a
+Buff
+that causes your
+Quarterstaff
+Attacks
+to also fire
+Projectiles
+for a short duration.
+Heavy Stunning
+additional enemies adds to the
+Buff
+'s duration.
+Wing Blast
+Shapeshift
+into a
+Wyvern
+and launch yourself backwards with a powerful wingbeat that
+Knocks Back
+enemies. Enemies
+Primed
+for
+Heavy Stun
+will be stunned, release a shockwave, and have a chance to grant you a
+Power Charge
+. This skill can be used while using other skills to interrupt them.
+Cyclone
+Channel
+to spin rapidly, damaging targets around you and moving forward. Overlapping an
+Elemental Ground Surface
+takes on that
+Element
+, applying the
+Elemental Ground Surface
+'s
+Debuff
+to enemies
+Hit
+. Using this Skill from
+Blood or Sand Stances
+causes blood waves or sand disks to fly out for the first few seconds of
+Channelling
+, and spinning over
+Blood Ground
+causes it to become
+Blood-Enhanced
+.
+Arctic Cyclone
+Channel
+to spin rapidly, damaging targets around you and moving forward. Overlapping an
+Elemental Ground Surface
+takes on that
+Element
+, applying the
+Elemental Ground Surface
+'s
+Debuff
+to enemies
+Hit
+. Using this Skill from
+Blood or Sand Stances
+causes blood waves or sand disks to fly out for the first few seconds of
+Channelling
+.
+Perfect Squall
+Channel
+to charge up your bow before releasing a powerful shot. Releasing with
+Perfect Timing
+causes the arrow to transform into a roaring squall
+Projectile
+. On impact or reaching the end of its duration the Squall
+Projectile
+bursts into a set of smaller erratic squalls. If a smaller squall touches a
+Whirlwind
+from your other skills, it Consumes the
+Whirlwind
+to create additional squalls that deal more damage.  Passing over
+Elemental Ground Surfaces
+or Consuming an Elemental
+Whirlwind
+will grant squalls extra damage of that element.
+Concussive Trap
+Throw a
+Trap
+that emits a forceful blast wave when
+Triggered
+, causing significant
+Heavy Stun
+buildup.
+Frozen
+targets
+Hit
+have their icy coating shattered into an explosion,
+Ignited
+targets release a cone of embers that
+Spread
+the
+Ignite
+as
+Ignited Ground
+, and any gas clouds in the area are expanded.
+Concussive Trap
+Concussive Trap
+Edit
+Wikis Content is available under
+CC BY-NC-SA 3.0
+unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright &copy; 2014-2026 PoE2DB.
