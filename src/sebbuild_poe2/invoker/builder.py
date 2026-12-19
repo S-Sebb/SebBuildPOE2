@@ -85,6 +85,11 @@ _INVOKER_ACTIVE_SKILLS = (
     "Attrition",
     "Blink",
     "Blasphemy",
+    "Cast on Elemental Ailment",
+    "Cast on Critical",
+    "Comet",
+    "Batwing Brume",
+    "Lightning Bolt",
     "Elemental Weakness",
     "Despair",
     "Jagged Edge",
@@ -103,6 +108,9 @@ _ASC_GRANTED_SKILLS: frozenset[str] = frozenset(
         "Void Illusion",
         "Hollow Focus",
         "Hollow Resonance",
+        "Batwing Brume",
+        "Lightning Bolt",
+        "Blessing of Lunaris",
     }
 )
 # Ascendancy-granted tree skills (`Tree:*`) are forced to quality=0 in PoE2 1.0 (`Keywords.txt:1921`, PoB2 `CalcSetup.lua:2032-2039`)
@@ -117,6 +125,9 @@ _ASC_ZERO_Q_SKILLS: frozenset[str] = frozenset(
         "Void Illusion",
         "Hollow Focus",
         "Hollow Resonance",
+        "Batwing Brume",
+        "Lightning Bolt",
+        "Blessing of Lunaris",
     }
 )
 # Skills intentionally emitted without mandatory support links in the Monk endgame skill bar.
@@ -135,6 +146,11 @@ _ALLOW_EMPTY_SUPPORT_SKILLS: frozenset[str] = frozenset(
         "Elemental Weakness",
         "Blink",
         "Blasphemy",
+        "Cast on Elemental Ailment",
+        "Cast on Critical",
+        "Batwing Brume",
+        "Lightning Bolt",
+        "Blessing of Lunaris",
     }
 )
 
@@ -296,6 +312,8 @@ def skill_level_cap(
         return 4
     if for_attr_req and sk_name in ("Blink", "Blasphemy"):
         return 8
+    if for_attr_req and sk_name in ("Cast on Elemental Ailment", "Cast on Critical", "Comet"):
+        return 14
     if for_attr_req and sk_name == "Despair":
         return 9
     if for_attr_req and sk_name == "Elemental Weakness":
@@ -329,6 +347,10 @@ def compute_stage_gem_attr_reqs(
         names_to_check = [sk_name]
         if sk_name == "Blasphemy":
             names_to_check.extend(sn for sn in _sups if sn in gm.BLASPHEMY_SOCKETABLE_CURSES)
+        elif sk_name in gm.TRIGGER_SPELL_META_HOSTS:
+            names_to_check.extend(
+                sn for sn in _sups if sn in _ALL_GEM_META and gm.is_triggerable_spell_gem(_ALL_GEM_META[sn])
+            )
         for cur_name in names_to_check:
             if cur_name in _ASC_GRANTED_SKILLS or cur_name == "Dagger Stab":
                 continue
@@ -1110,9 +1132,17 @@ def stage_skill_bar(
         use_jagged_edge=bool((res_stage or {}).get("use_jagged_edge", False)),
         use_despair=bool((res_stage or {}).get("use_despair", False)),
         use_blink=bool((res_stage or {}).get("use_blink", False)),
+        blink_support_mode=str((res_stage or {}).get("blink_support_mode") or "none"),
         use_blasphemy_curse=bool((res_stage or {}).get("use_blasphemy_curse", False)),
         blasphemy_curse=(res_stage or {}).get("blasphemy_curse"),
         blasphemy_quality=int((res_stage or {}).get("blasphemy_quality", 20)),
+        use_soul_springs=bool("63236" in res_asc or (res_stage or {}).get("use_soul_springs", False)),
+        meta_trigger_mode=str((res_stage or {}).get("meta_trigger_mode") or "none"),
+        meta_comet_supports=(res_stage or {}).get("meta_comet_supports"),
+        use_volatile_shades=bool((res_stage or {}).get("use_volatile_shades", False)),
+        use_frozen_spite=bool((res_stage or {}).get("use_frozen_spite", False)),
+        use_belmunds_bane=bool((res_stage or {}).get("use_belmunds_bane", False)),
+        amulet_mode=(res_stage or {}).get("amulet_mode"),
         chayula_skills=_chayula_skills_bar,
         martial_skills=_martial_skills_bar,
     )
@@ -1271,6 +1301,11 @@ def stage_skill_bar(
         "Jagged Edge": f"<orange>{{{_sp_cost(30, [])} SPIRIT:}} Grants flat Physical damage to Melee Attacks per Impale shard extracted (requires Impale source).",
         "Blink": f"<rgb(110, 195, 255)>{{{_sp_cost(60, [])} SPIRIT (0 Mana, BOTH Weapon Sets):}}</rgb> Replaces dodge roll with a short-cooldown teleport.",
         "Blasphemy": f"<rgb(180, 120, 255)>{{{_sp_cost(60, [], inc_eff_add=float(int((max(0, min(30, int((res_stage or {}).get('blasphemy_quality', 20))))) * 0.5)))} SPIRIT (META AURA):}}</rgb> Auto-applies socketed Curse as an aura (0 cast time, 0 Mana, reduced Curse magnitude).",
+        "Cast on Elemental Ailment": "<rgb(110, 195, 255)>{META TRIGGER (Comet):}</rgb> Auto-triggers socketed Comet on Freeze/Shock/Ignite Energy threshold (50% Meta Res Eff + 35% more Energy with The Soul Springs Eternal).",
+        "Cast on Critical": "<rgb(110, 195, 255)>{META TRIGGER (Comet):}</rgb> Auto-triggers socketed Comet on Critical Hit Energy threshold.",
+        "Batwing Brume": "<rgb(180, 120, 255)>{WS2 BELMUND'S BANE (0 SPIRIT):}</rgb> 12.0m Batwing Brume teleport + Bat Swarm on Weapon Set II Dagger.",
+        "Lightning Bolt": "<rgb(110, 195, 255)>{CHOIR OF THE STORM (0 SPIRIT, 0 MANA):}</rgb> Auto-triggers Lightning Bolt on Critical Hit (0.5s CD).",
+        "Blessing of Lunaris": "<rgb(110, 195, 255)>{THE EVERLASTING GAZE (0 SPIRIT):}</rgb> Calls down Moonbeams on Cold Spell Hits + Zealot's Oath.",
         "Despair": (
             "<rgb(180, 120, 255)>{BLASPHEMY CURSE:}</rgb> Socketed inside Blasphemy; auto-applies -Chaos Resistance aura with 0 cast time."
             if bool((res_stage or {}).get("use_blasphemy_curse", False))
@@ -2038,10 +2073,14 @@ def assert_stage_legal(
     all_skill_quality_bonus: int = 0,
     global_inc_res_eff_pct: float = 0.0,
     utility_gem_lv_cap: int | None = None,
+    amulet_mode: str | None = None,
+    use_soul_springs: bool = False,
 ) -> tuple[int, tuple[int, int, int]]:
     meta_map = stage_meta if stage_meta is not None else STAGE_META
     name, _, char_lv, _, max_st, sp_cap, _ = meta_map[stage]
     max_sups_allowed = 2 if stage == 1 else (3 if stage in (2, 3) else (4 if stage <= 6 else 5))
+    am_low = (amulet_mode or "").strip().lower()
+    soul_springs_eff = 50.0 if use_soul_springs else 0.0
 
     entries: list[gm.SkillBarEntry] = []
     sp_tot = 0
@@ -2050,13 +2089,28 @@ def assert_stage_legal(
             assert len(sups) >= 1, f"{name}: {sk_name} has EMPTY support list!"
         assert len(sups) <= max_sups_allowed, f"{name}: {sk_name} has {len(sups)} supports > cap {max_sups_allowed}!"
         sm = gm.get_gem_meta(sk_name, meta=_ALL_GEM_META)
+        no_res_grant = bool(
+            (am_low == "portent_blink" and sk_name == "Blink")
+            or (
+                am_low == "lament_herald"
+                and sk_name in ("Herald of Ice", "Herald of Ash", "Herald of Thunder", "Herald of Blood")
+            )
+            or (am_low == "absent_coea" and sk_name == "Cast on Elemental Ailment")
+            or (am_low == "absent_coc" and sk_name == "Cast on Critical")
+        )
         n_blas_curses = sum(1 for sn in sups if sn in gm.BLASPHEMY_SOCKETABLE_CURSES) if sk_name == "Blasphemy" else 0
-        base_res = (60 * n_blas_curses) if sk_name == "Blasphemy" else sm.reservation_spirit
+        base_res = 0 if no_res_grant else ((60 * n_blas_curses) if sk_name == "Blasphemy" else sm.reservation_spirit)
         host_add = sum(gm.get_gem_meta(sn, meta=_ALL_GEM_META).additional_reservation_spirit for sn in sups)
         if sk_name == "Ghost Dance" and stage >= 7:
             skill_res_eff_pct = 20.0 + float(all_skill_quality_bonus)
         elif sk_name == "Blasphemy" and stage >= 7:
-            skill_res_eff_pct = float(int((max(0, min(30, int(blasphemy_quality))) + all_skill_quality_bonus) * 0.5))
+            skill_res_eff_pct = (
+                float(int((max(0, min(30, int(blasphemy_quality))) + all_skill_quality_bonus) * 0.5)) + soul_springs_eff
+            )
+        elif sk_name == "Cast on Elemental Ailment" and stage >= 7:
+            skill_res_eff_pct = float(int((20 + all_skill_quality_bonus) * 2.0)) + soul_springs_eff
+        elif sk_name == "Cast on Critical" and stage >= 7:
+            skill_res_eff_pct = float(int((20 + all_skill_quality_bonus) * 0.5)) + soul_springs_eff
         else:
             skill_res_eff_pct = 0.0
         tot_res_eff_pct = skill_res_eff_pct + float(global_inc_res_eff_pct)
@@ -2073,6 +2127,12 @@ def assert_stage_legal(
                 c_lv = max_legal_gem_lv(sn, char_lv, tot_s, tot_d, tot_i, cap_override=c_cap)
                 assert c_lv > 0, f"{name}: socketed curse {sn} in Blasphemy cannot meet Lv/Int reqs!"
                 sup_lv_overrides[sn] = c_lv
+                continue
+            if sk_name in gm.TRIGGER_SPELL_META_HOSTS and gm.is_triggerable_spell_gem(um):
+                s_cap = skill_level_cap(stage, sn, for_attr_req=False, utility_gem_lv_cap=utility_gem_lv_cap)
+                s_lv = max_legal_gem_lv(sn, char_lv, tot_s, tot_d, tot_i, cap_override=s_cap)
+                assert s_lv > 0, f"{name}: socketed spell {sn} in {sk_name} cannot meet Lv/Int reqs!"
+                sup_lv_overrides[sn] = s_lv
                 continue
             if um.tier is not None:
                 assert um.tier <= max_st, f"{name}: {sn} on {sk_name} is Tier {um.tier} > {max_st}!"
@@ -2117,6 +2177,7 @@ def assert_stage_legal(
                 spirit_reservation_override=base_res if sk_name == "Blasphemy" else None,
                 spirit_res_mult=res_mult,
                 spirit_inc_eff=tot_res_eff_pct,
+                no_reservation_grant=no_res_grant,
                 support_level_overrides=sup_lv_overrides or None,
             )
         )
@@ -2342,9 +2403,18 @@ def generate_pob2_xml(
                         c_cap = skill_level_cap(s, sn, utility_gem_lv_cap=sd.get("utility_gem_lv_cap"))
                         sup_lv_ov[sn] = max_legal_gem_lv(sn, sd["char_lv"], *sd["attrs"], cap_override=c_cap)
                         sup_q_ov[sn] = 20 if s >= 7 else 0
+            elif sk_name in gm.TRIGGER_SPELL_META_HOSTS:
+                for sn in sups:
+                    if sn in _ALL_GEM_META and gm.is_triggerable_spell_gem(_ALL_GEM_META[sn]):
+                        s_cap = skill_level_cap(s, sn, utility_gem_lv_cap=sd.get("utility_gem_lv_cap"))
+                        sup_lv_ov[sn] = max_legal_gem_lv(sn, sd["char_lv"], *sd["attrs"], cap_override=s_cap)
+                        sup_q_ov[sn] = 20 if s >= 7 else 0
             ws_bind = (
                 frozenset({2})
-                if (s == 10 and sk_name == "Shadow Assault" and "Rigwald's Ferocity" in sups)
+                if (
+                    (s == 10 and sk_name == "Shadow Assault" and "Rigwald's Ferocity" in sups)
+                    or sk_name == "Batwing Brume"
+                )
                 else frozenset({1, 2})
             )
             skills_specs.append(
@@ -2725,9 +2795,19 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
             else None
         ),
         "blink_quality": int(r_opt.get("blink_quality", 20)),
+        "blink_support_mode": str(r_opt.get("blink_support_mode") or "none"),
         "use_blasphemy_curse": bool(r_opt.get("use_blasphemy_curse", False)),
         "blasphemy_curse": r_opt.get("blasphemy_curse"),
         "blasphemy_quality": int(r_opt.get("blasphemy_quality", 20)),
+        "body_mode_override": r_opt.get("body_mode_override") or r_opt.get("body_mode"),
+        "boots_mode": str(r_opt.get("boots_mode") or "rare"),
+        "belt_mode": str(r_opt.get("belt_mode") or "default"),
+        "ring_original_sin": bool(r_opt.get("ring_original_sin", False)),
+        "use_belmunds_bane": bool(r_opt.get("use_belmunds_bane", False)),
+        "meta_trigger_mode": str(r_opt.get("meta_trigger_mode") or "none"),
+        "meta_comet_supports": r_opt.get("meta_comet_supports"),
+        "use_volatile_shades": bool(r_opt.get("use_volatile_shades", False)),
+        "use_frozen_spite": bool(r_opt.get("use_frozen_spite", False)),
         "lucid_flame": str(r_opt.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(r_opt.get("threads_of_chaos") or "none"),
         "archon_quality": int(r_opt.get("archon_quality", 20)),
@@ -2767,7 +2847,7 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
         is_early_t = tier_name == "early"
         ilist = v7it.build_v7_dagger_loadout(
             tier_name,
-            body_mode="rare_garb" if is_early_t else vcfg["body_mode"],
+            body_mode=kw.get("body_mode_override") or ("rare_garb" if is_early_t else vcfg["body_mode"]),
             helm_mode="rare_tiara" if is_early_t else vcfg["helm_mode"],
             use_hinekora=(kw["amulet_mode"] == "hinekora"),
             anoint_name=anoint_by_stage[st_i],
@@ -2777,8 +2857,12 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
             oh_weapon_base=kw.get("oh_weapon_base"),
             is_ci=bool(kw.get("is_ci", False)),
             ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
+            ring_original_sin=bool(kw.get("ring_original_sin", False)),
             gear_suffix_profile=kw["gear_suffix_profile"],
             amulet_mode=kw["amulet_mode"],
+            boots_mode=kw.get("boots_mode", "rare"),
+            belt_mode=kw.get("belt_mode", "default"),
+            use_belmunds_bane=bool(kw.get("use_belmunds_bane", False)),
             rune_profile=kw["rune_profile"],
             mageblood_preset=kw["mageblood_preset"],
             use_weapon_set_2=kw["use_weapon_set_2"],
@@ -2840,12 +2924,17 @@ def audit_stage_budget_from_record(
     anoint = rec.get("amulet_anoint")
     items = v7it.build_v7_dagger_loadout(
         t,
+        body_mode=kw.get("body_mode_override") or ("rare_garb" if t == "early" else vcfg["body_mode"]),
         use_solar_amulet=kw["use_solar_amulet"],
         amulet_mode=kw["amulet_mode"],
+        boots_mode=kw.get("boots_mode", "rare"),
+        belt_mode=kw.get("belt_mode", "default"),
+        use_belmunds_bane=bool(kw.get("use_belmunds_bane", False)),
         weapon_base=kw["weapon_base"],
         oh_weapon_base=kw.get("oh_weapon_base"),
         is_ci=bool(kw.get("is_ci", False)),
         ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
+        ring_original_sin=bool(kw.get("ring_original_sin", False)),
         weapon_style=kw["weapon_style"],
         gear_suffix_profile=kw["gear_suffix_profile"],
         rune_profile=kw["rune_profile"],
@@ -2916,9 +3005,19 @@ def audit_stage_budget_from_record(
             use_blink=bool(kw.get("use_blink", False)),
             blink_level=kw.get("blink_level"),
             blink_quality=int(kw.get("blink_quality", 20)),
+            blink_support_mode=str(kw.get("blink_support_mode") or "none"),  # type: ignore[arg-type]
             use_blasphemy_curse=bool(kw.get("use_blasphemy_curse", False)),
             blasphemy_curse=kw.get("blasphemy_curse"),
             blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
+            body_mode_override=kw.get("body_mode_override"),
+            boots_mode=str(kw.get("boots_mode") or "rare"),
+            belt_mode=str(kw.get("belt_mode") or "default"),
+            ring_original_sin=bool(kw.get("ring_original_sin", False)),
+            use_belmunds_bane=bool(kw.get("use_belmunds_bane", False)),
+            meta_trigger_mode=str(kw.get("meta_trigger_mode") or "none"),  # type: ignore[arg-type]
+            meta_comet_supports=kw.get("meta_comet_supports"),
+            use_volatile_shades=bool(kw.get("use_volatile_shades", False)),
+            use_frozen_spite=bool(kw.get("use_frozen_spite", False)),
             lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
             threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
             archon_quality=int(kw.get("archon_quality", 20)),
@@ -2951,6 +3050,13 @@ def audit_stage_budget_from_record(
                 if sn in gm.BLASPHEMY_SOCKETABLE_CURSES:
                     c_cap = skill_level_cap(st_i, sn, utility_gem_lv_cap=kw["utility_gem_lv_cap"])
                     sk_lvs[sn] = max_legal_gem_lv(sn, char_lv, *attrs, cap_override=c_cap)
+                    sk_qs[sn] = 20
+        elif sk_name in gm.TRIGGER_SPELL_META_HOSTS:
+            sk_qs[sk_name] = 20
+            for sn in _sups:
+                if sn in _ALL_GEM_META and gm.is_triggerable_spell_gem(_ALL_GEM_META[sn]):
+                    s_cap = skill_level_cap(st_i, sn, utility_gem_lv_cap=kw["utility_gem_lv_cap"])
+                    sk_lvs[sn] = max_legal_gem_lv(sn, char_lv, *attrs, cap_override=s_cap)
                     sk_qs[sn] = 20
         elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
             sk_qs[sk_name] = 0
@@ -3034,7 +3140,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
         is_early_t = tier_name == "early"
         return v7it.build_v7_dagger_loadout(
             tier_name,
-            body_mode="rare_garb" if is_early_t else vcfg["body_mode"],
+            body_mode=kw.get("body_mode_override") or ("rare_garb" if is_early_t else vcfg["body_mode"]),
             helm_mode="rare_tiara" if is_early_t else vcfg["helm_mode"],
             use_hinekora=(kw["amulet_mode"] == "hinekora"),
             anoint_name=anoint_by_stage[st_i],
@@ -3044,8 +3150,12 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             oh_weapon_base=kw.get("oh_weapon_base"),
             is_ci=bool(kw.get("is_ci", False)),
             ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
+            ring_original_sin=bool(kw.get("ring_original_sin", False)),
             gear_suffix_profile=kw["gear_suffix_profile"],
             amulet_mode=kw["amulet_mode"],
+            boots_mode=kw.get("boots_mode", "rare"),
+            belt_mode=kw.get("belt_mode", "default"),
+            use_belmunds_bane=bool(kw.get("use_belmunds_bane", False)),
             rune_profile=kw["rune_profile"],
             mageblood_preset=kw["mageblood_preset"],
             use_weapon_set_2=kw["use_weapon_set_2"],
@@ -3290,9 +3400,19 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             use_blink=bool(kw.get("use_blink", False)),
             blink_level=kw.get("blink_level"),
             blink_quality=int(kw.get("blink_quality", 20)),
+            blink_support_mode=str(kw.get("blink_support_mode") or "none"),  # type: ignore[arg-type]
             use_blasphemy_curse=bool(kw.get("use_blasphemy_curse", False)),
             blasphemy_curse=kw.get("blasphemy_curse"),
             blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
+            body_mode_override=kw.get("body_mode_override"),
+            boots_mode=str(kw.get("boots_mode") or "rare"),
+            belt_mode=str(kw.get("belt_mode") or "default"),
+            ring_original_sin=bool(kw.get("ring_original_sin", False)),
+            use_belmunds_bane=bool(kw.get("use_belmunds_bane", False)),
+            meta_trigger_mode=str(kw.get("meta_trigger_mode") or "none"),  # type: ignore[arg-type]
+            meta_comet_supports=kw.get("meta_comet_supports"),
+            use_volatile_shades=bool(kw.get("use_volatile_shades", False)),
+            use_frozen_spite=bool(kw.get("use_frozen_spite", False)),
             lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
             threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
             archon_quality=int(kw.get("archon_quality", 20)),
@@ -3443,6 +3563,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 ((res_by_stage.get(s) or {}).get("spirit") or {}).get("global_inc_res_eff_pct", 0.0)
             ),
             utility_gem_lv_cap=(res_by_stage.get(s) or {}).get("utility_gem_lv_cap"),
+            amulet_mode=(res_by_stage.get(s) or {}).get("amulet_mode"),
+            use_soul_springs=bool("63236" in asc_nodes or (res_by_stage.get(s) or {}).get("use_soul_springs", False)),
         )
         assert_no_self_equip_gaps(s, char_lv, (tot_s, tot_d, tot_i), items_list=items_by_stage.get(s))
         stages_data.append(
@@ -3519,6 +3641,13 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                     if sn in gm.BLASPHEMY_SOCKETABLE_CURSES:
                         c_cap = skill_level_cap(st_i, sn, utility_gem_lv_cap=sd_i.get("utility_gem_lv_cap"))
                         sk_levels[sn] = max_legal_gem_lv(sn, sd_i["char_lv"], *sd_i["attrs"], cap_override=c_cap)
+                        sk_quals[sn] = 20
+            elif sk_name in gm.TRIGGER_SPELL_META_HOSTS:
+                sk_quals[sk_name] = 20
+                for sn in _sups:
+                    if sn in _ALL_GEM_META and gm.is_triggerable_spell_gem(_ALL_GEM_META[sn]):
+                        s_cap = skill_level_cap(st_i, sn, utility_gem_lv_cap=sd_i.get("utility_gem_lv_cap"))
+                        sk_levels[sn] = max_legal_gem_lv(sn, sd_i["char_lv"], *sd_i["attrs"], cap_override=s_cap)
                         sk_quals[sn] = 20
             elif sk_name in _ASC_ZERO_Q_SKILLS or sk_name == "Dagger Stab":
                 sk_quals[sk_name] = 0

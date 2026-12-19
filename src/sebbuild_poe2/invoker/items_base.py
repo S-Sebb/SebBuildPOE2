@@ -449,6 +449,7 @@ VALID_RUNE_PROFILES: tuple[str, ...] = (
     "saqawal_fenumus",
     "phys_iron",
     "budget_ele",
+    "flow",
 )
 
 
@@ -1189,6 +1190,16 @@ def aggregate_dagger_loadout(
         "Sapphire Ring": "Ring",
         "Mail Belt": "Heavy Belt",
         "Fists of Stone": "Furtive Wraps",
+        "Frayed Shoes": "Quickslip Shoes",
+        "Trimmed Greaves": "Quickslip Shoes",
+        "Smuggler Coat": "Ascetic Garb",
+        "Featherweight Boots": "Quickslip Shoes",
+        "Jade Amulet": "Amber Amulet",
+        "Azure Amulet": "Amber Amulet",
+        "Portent Amulet": "Amber Amulet",
+        "Lament Amulet": "Amber Amulet",
+        "Absent Amulet": "Amber Amulet",
+        "Winged Dagger": "Honed Dagger",
     }
     core_items = [
         dataclasses.replace(it, base_name="Honed Dagger")
@@ -1203,14 +1214,19 @@ def aggregate_dagger_loadout(
 
     slot_attr_reqs: list[dict[str, int | str]] = []
     for it in items:
-        base = im.BASES.get(it.base_name)
-        if base is not None:
-            r_s, r_d, r_i = int(base.req_str), int(base.req_dex), int(base.req_int)
-        elif it.base_name in EXTRA_DAGGER_BASES:
-            eb = EXTRA_DAGGER_BASES[it.base_name]
-            r_s, r_d, r_i = 0, int(eb["req_dex"]), int(eb["req_int"])
+        if it.base_name in _base_aliases:
+            r_s, r_d, r_i = int(it.req_str), int(it.req_dex), int(it.req_int)
         else:
-            continue
+            base = im.BASES.get(it.base_name)
+            if base is not None:
+                r_s = int(it.req_str) if it.req_str else int(base.req_str)
+                r_d = int(it.req_dex) if it.req_dex else int(base.req_dex)
+                r_i = int(it.req_int) if it.req_int else int(base.req_int)
+            elif it.base_name in EXTRA_DAGGER_BASES:
+                eb = EXTRA_DAGGER_BASES[it.base_name]
+                r_s, r_d, r_i = 0, int(eb["req_dex"]), int(eb["req_int"])
+            else:
+                continue
         slot_attr_reqs.append(
             {
                 "slot": it.slot,

@@ -32,19 +32,28 @@ from sebbuild_poe2.invoker import sim as v7sim
 
 MONK_ASCENDANCIES: tuple[str, ...] = ("invoker", "acolyte_of_chayula", "martial_artist")
 
-# Verified non-herald flashy trigger sources emitted by `sim.py` (all gated on >0 uptime/dps/procs).
-# Heralds (`herald_ice`, `herald_ash`, `herald_thunder`, `herald_blood`, `herald_of_chayula`) are
-# tracked exclusively by `herald_active_and_verified` to avoid double-counting.
+# Verified non-herald observable flashy visual/triggered sources emitted by `sim.py`
+# (ZERO invisible/stat-only buffs: Unbound Avatar, Into the Breach, Archon of Chayula, Hollow Focus, Mageblood!).
 NON_HERALD_FLASHY_SOURCES: frozenset[str] = frozenset(
     {
         "elemental_expression",
-        "unbound_avatar",
         "hollow_resonance",
-        "hollow_focus",
         "void_illusion",
-        "into_the_breach",
-        "archon_of_chayula",
         "grasp_of_darkness",
+        "volatile_shades",
+        "frozen_spite",
+        "coea_comet",
+        "coc_comet",
+        "trampletoe",
+        "legacy_of_trampletoe",
+        "batwing_brume",
+        "choir_lightning_bolt",
+        "everlasting_gaze_moonbeams",
+        "eonyr_thunder",
+        "sevira_blood_nova",
+        "shade_swarm_5plus",
+        "shade_swarm_6plus",
+        "nightwalker_8shades",
     }
 )
 
@@ -120,20 +129,184 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
     herald_active_and_verified = bool((hm != "none" or hoc_on) and opt.passes_flashy_herald_gate(dict(res)))
 
     raw_sources = {str(s) for s in (res.get("flashiness_sources") or ())}
-    flashy_set = {s for s in raw_sources if s in NON_HERALD_FLASHY_SOURCES}
+    # Build verified visual, auto-trigger, and other-fun sources strictly from allowlists (ZERO stat-only buffs!).
+    visual_set: set[str] = set()
+    auto_set: set[str] = set()
+    other_fun_set: set[str] = set()
+
+    if herald_active_and_verified:
+        if hm in ("ice", "ash", "thunder", "blood"):
+            tok = f"herald_{hm}"
+            visual_set.add(tok)
+            auto_set.add(tok)
+        if hoc_on:
+            visual_set.add("herald_of_chayula")
+            auto_set.add("herald_of_chayula")
+
+    for src in raw_sources:
+        if src in NON_HERALD_FLASHY_SOURCES:
+            if src in fc.ALLOWED_VISUAL_SOURCES:
+                visual_set.add(src)
+            if src in fc.ALLOWED_AUTO_TRIGGER_SOURCES and src not in fc.MANUAL_ONLY_SKILLS:
+                auto_set.add(src)
+
     grasp_expl = cl.get("clear_earned_grasp_explosions_per_pack")
     if grasp_expl is not None and float(grasp_expl) > 0.0:
-        flashy_set.add("grasp_of_darkness")
-    flashy_sources = tuple(sorted(flashy_set))
+        visual_set.add("grasp_of_darkness")
+        auto_set.add("grasp_of_darkness")
+
+    trampletoe_procs = int(res.get("trampletoe_procs", diag.get("trampletoe_procs", 0)) or 0)
+    boots_mode = str(res.get("boots_mode", diag.get("boots_mode", "rare")) or "rare").strip().lower()
+    if trampletoe_procs > 0:
+        tt_tok = "legacy_of_trampletoe" if boots_mode == "rare_legacy_trampletoe" else "trampletoe"
+        visual_set.add(tt_tok)
+        auto_set.add(tt_tok)
+        other_fun_set.add(tt_tok)
+
+    vol_procs = int(res.get("volatile_shades_procs", diag.get("volatile_shades_procs", 0)) or 0)
+    if vol_procs > 0:
+        visual_set.add("volatile_shades")
+        auto_set.add("volatile_shades")
+        other_fun_set.add("volatile_shades")
+
+    fs_procs = int(res.get("frozen_spite_procs", diag.get("frozen_spite_procs", 0)) or 0)
+    if fs_procs > 0:
+        visual_set.add("frozen_spite")
+        auto_set.add("frozen_spite")
+        other_fun_set.add("frozen_spite_shards")
+
+    meta_mode = str(res.get("meta_trigger_mode", diag.get("meta_trigger_mode", "none")) or "none").strip().lower()
+    meta_trig_s = float(res.get("meta_comet_triggers_s", diag.get("meta_comet_triggers_s", 0.0)) or 0.0)
+    meta_cl_procs = float(res.get("meta_comet_clear_procs", diag.get("meta_comet_clear_procs", 0.0)) or 0.0)
+    if meta_mode in ("coea_comet", "coc_comet") and (meta_trig_s > 0.0 or meta_cl_procs > 0.0):
+        visual_set.add(meta_mode)
+        auto_set.add(meta_mode)
+        other_fun_set.add(meta_mode)
+
+    choir_dps = float(res.get("choir_bolt_dps", diag.get("choir_bolt_dps", 0.0)) or 0.0)
+    if choir_dps > 0.0:
+        visual_set.add("choir_lightning_bolt")
+        auto_set.add("choir_lightning_bolt")
+        other_fun_set.add("choir_of_the_storm")
+
+    if bool(res.get("everlasting_moonbeams_active", diag.get("everlasting_moonbeams_active", False))):
+        visual_set.add("everlasting_gaze_moonbeams")
+        auto_set.add("everlasting_gaze_moonbeams")
+        other_fun_set.add("everlasting_gaze_moonbeams")
+
+    batwing_on = bool(res.get("batwing_brume_active", diag.get("batwing_brume_active", False)))
+    if batwing_on:
+        visual_set.add("batwing_brume")
+        other_fun_set.add("batwing_brume")
+
+    shade_limit = int(off.get("shades_total") or res.get("shades_total") or 3)
+    if boots_mode == "nightwalker" and shade_limit >= 8:
+        visual_set.add("nightwalker_8shades")
+        other_fun_set.add("nightwalker_8shades")
+    elif shade_limit >= 6:
+        visual_set.add("shade_swarm_6plus")
+        other_fun_set.add("shade_swarm_6plus")
+    elif shade_limit >= 5 and "shade_swarm_5plus" in raw_sources:
+        visual_set.add("shade_swarm_5plus")
+
+    belt_mode = str(res.get("belt_mode", diag.get("belt_mode", "default")) or "default").strip().lower()
+    if belt_mode == "headhunter":
+        other_fun_set.add("headhunter")
 
     has_blink = bool(res.get("use_blink", False))
     blink_cd_raw = res.get("blink_cd_s")
     blink_cd_s = float(blink_cd_raw) if blink_cd_raw is not None else 4.0
+    blink_dist_raw = res.get("blink_dist_m")
+    blink_dist_m = float(blink_dist_raw) if blink_dist_raw is not None else (5.0 if has_blink else 0.0)
+    blink_sup_mode = (
+        str(res.get("blink_support_mode", diag.get("blink_support_mode", "none")) or "none").strip().lower()
+    )
+    if has_blink and blink_sup_mode == "uhtred":
+        other_fun_set.add("uhtred_3charge_blink")
+
+    body_mode = str(res.get("body_mode", diag.get("body_mode", "rare_garb")) or "rare_garb").strip().lower()
+    flat_cd_s = float(res.get("flat_skill_cd_s", 0.0) or 0.0)
+    if body_mode == "temporalis" and ((has_blink and blink_cd_s <= 1.2) or abs(flat_cd_s) >= 1.0):
+        other_fun_set.add("temporalis_fast_cd")
+
+    verified_visuals = fc.sanitize_fun_sources(sorted(visual_set), allowlist=fc.ALLOWED_VISUAL_SOURCES)
+    verified_auto = fc.sanitize_fun_sources(
+        sorted(auto_set), allowlist=fc.ALLOWED_AUTO_TRIGGER_SOURCES, exclude=fc.MANUAL_ONLY_SKILLS
+    )
+    verified_other_fun = fc.sanitize_fun_sources(sorted(other_fun_set), allowlist=fc.ALLOWED_OTHER_FUN_SOURCES)
+    # Non-herald flashy trigger sources for legacy field parity (zero invisible buffs, zero herald double-count).
+    flashy_sources = tuple(sorted(s for s in verified_visuals if s not in fc.HERALD_TOKENS))
 
     ms_raw = off.get("move_speed_pct")
     if ms_raw is None:
         ms_raw = cl.get("move_speed_pct", res.get("eff_ms_pct", 0.0))
     net_move_speed_pct = float(ms_raw)
+    sust_ms_raw = res.get("sustained_map_ms_pct", diag.get("sustained_map_ms_pct"))
+    sustained_map_ms_pct = float(sust_ms_raw) if sust_ms_raw is not None else net_move_speed_pct
+
+    # Verified active teleport/dash attack (NEVER blindly hardcoded True!).
+    if "has_active_teleport_attack" in res:
+        has_teleport_attack = bool(res["has_active_teleport_attack"])
+    elif "has_active_teleport_attack" in diag:
+        has_teleport_attack = bool(diag["has_active_teleport_attack"])
+    else:
+        csm = str(res.get("clear_skill_mode", cl.get("clear_skill_mode", "")) or "").strip().lower()
+        has_teleport_attack = bool(
+            batwing_on
+            or (clear_dps > 0.0 and csm in ("blade_of_night", "shadow_assault") and clear_active_buttons >= 2)
+        )
+
+    atk_travel_raw = res.get("attack_travel_distance_m", diag.get("attack_travel_distance_m"))
+    if atk_travel_raw is not None:
+        attack_travel_distance_m = float(atk_travel_raw)
+    else:
+        csm = str(res.get("clear_skill_mode", cl.get("clear_skill_mode", "")) or "").strip().lower()
+        attack_travel_distance_m = (
+            7.8 if (has_teleport_attack and csm == "blade_of_night") else (6.8 if has_teleport_attack else 0.0)
+        )
+
+    clear_rad_raw = res.get("clear_effective_radius_m", diag.get("clear_effective_radius_m"))
+    if clear_rad_raw is not None:
+        clear_effective_radius_m = float(clear_rad_raw)
+    else:
+        csm = str(res.get("clear_skill_mode", cl.get("clear_skill_mode", "blade_of_night")) or "blade_of_night").lower()
+        base_r = 2.15 if csm == "blade_of_night" else 1.15
+        if "grasp_of_darkness" in verified_visuals:
+            base_r = max(base_r, 3.95)
+        if herald_active_and_verified:
+            base_r = max(base_r, 4.15)
+        clear_effective_radius_m = base_r
+
+    has_screen_clear_chain = bool(
+        herald_active_and_verified
+        or bool(
+            set(verified_visuals)
+            & {
+                "grasp_of_darkness",
+                "trampletoe",
+                "legacy_of_trampletoe",
+                "volatile_shades",
+                "frozen_spite",
+                "coea_comet",
+                "coc_comet",
+                "elemental_expression",
+            }
+        )
+    )
+
+    batwing_cd_raw = res.get("batwing_brume_cd_s", diag.get("batwing_brume_cd_s"))
+    has_fast_travel_skill = bool(batwing_on or has_blink)
+    if batwing_on and batwing_cd_raw is not None:
+        travel_skill_cd_s = float(batwing_cd_raw)
+        travel_skill_distance_m = 12.0
+    elif has_blink:
+        travel_skill_cd_s = blink_cd_s
+        travel_skill_distance_m = blink_dist_m
+    else:
+        travel_skill_cd_s = 99.0
+        travel_skill_distance_m = 0.0
+
+    periodic_buff_buttons = int(res.get("periodic_buff_buttons", diag.get("periodic_buff_buttons", 0)) or 0)
 
     ehp_est = float(defs.get("pob_default_total_ehp_est") or 0.0)
     ehp_floor = float(ehp_gate.SIM_EHP_FLOORS[t])
@@ -153,7 +326,6 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
         sustain_margin_norm = 0.0
 
     auto_utility_comfort = bool(res.get("use_blasphemy_curse", False))
-    shade_limit = int(off.get("shades_total") or 3)
     extra_shade_bonus = min(1.0, max(0.0, (shade_limit - 3) / 3.0))
 
     return fc.FunComfortMetrics(
@@ -167,24 +339,46 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
         flashy_trigger_sources=flashy_sources,
         has_blink=has_blink,
         blink_cd_s=blink_cd_s,
-        has_teleport_attack=True,  # Shadow Assault / dagger stealth dashes & teleports
+        has_teleport_attack=has_teleport_attack,
         net_move_speed_pct=net_move_speed_pct,
         ehp_headroom_ratio=ehp_headroom_ratio,
         phys_mh_headroom_ratio=phys_mh_headroom_ratio,
         sustain_margin_norm=sustain_margin_norm,
         auto_utility_comfort=auto_utility_comfort,
         extra_shade_bonus=extra_shade_bonus,
+        clear_effective_radius_m=clear_effective_radius_m,
+        has_screen_clear_chain=has_screen_clear_chain,
+        verified_flashy_visual_sources=verified_visuals,
+        verified_auto_trigger_sources=verified_auto,
+        verified_other_fun_sources=verified_other_fun,
+        attack_movement_speed_pct=net_move_speed_pct,
+        attack_travel_distance_m=attack_travel_distance_m,
+        sustained_map_ms_pct=sustained_map_ms_pct,
+        has_fast_travel_skill=has_fast_travel_skill,
+        travel_skill_cd_s=travel_skill_cd_s,
+        travel_skill_distance_m=travel_skill_distance_m,
+        periodic_buff_buttons=periodic_buff_buttons,
     )
 
 
 def _apply_patch(rec: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[str, Any]:
     """Return a shallow-copied record with ``patch`` applied and dependent fields kept consistent."""
+    prev_hm = str(rec.get("herald_mode") or "none").strip().lower()
     out = dict(rec)
     out.update(patch)
     if "amulet_mode" in patch:
         is_solar = str(patch["amulet_mode"]).strip().lower() == "solar"
         out["use_solar_amulet"] = is_solar
         out["use_solar"] = is_solar
+    if "herald_mode" in patch:
+        new_hm = str(out.get("herald_mode") or "none").strip().lower()
+        us = dict(out.get("utility_supports") or {})
+        if new_hm == "none":
+            us.pop("herald_supports", None)
+        elif prev_hm == "none" or not us.get("herald_supports"):
+            # Bug fix: restoring Herald from "none" must also restore ["Magnified Area II"] on Herald!
+            us["herald_supports"] = ["Magnified Area II"]
+        out["utility_supports"] = us
     if out.get("use_blasphemy_curse"):
         # Blasphemy applies the socketed curse as a passive aura; clear manual Despair to respect 1-curse limit.
         out["use_blasphemy_curse"] = True
@@ -198,8 +392,30 @@ def _apply_patch(rec: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[str, 
     if out.get("use_blink"):
         out["use_blink"] = True
         out.setdefault("blink_quality", 20)
+        if not out.get("blink_support_mode"):
+            out["blink_support_mode"] = "cdr2"
     else:
         out["use_blink"] = False
+        out["blink_support_mode"] = "none"
+    if out.get("ring_original_sin"):
+        out["ring_polcirkeln"] = False
+    elif out.get("ring_polcirkeln"):
+        out["ring_original_sin"] = False
+    if out.get("use_belmunds_bane"):
+        # Belmund's Bane occupies WS2; replace Rigwald's Ferocity on SA if present so WS2 doesn't conflict!
+        sa_s = list(out.get("sa_supports_override") or out.get("supports_list") or ())
+        if "Rigwald's Ferocity" in sa_s:
+            repl = next(
+                (
+                    cand
+                    for cand in ("Overabundance II", "Close Combat II", "Elemental Armament II", "Rapid Attacks II")
+                    if cand not in sa_s
+                ),
+                "Rapid Attacks II",
+            )
+            sa_s = [repl if x == "Rigwald's Ferocity" else x for x in sa_s]
+            out["sa_supports_override"] = sa_s
+            out["supports_list"] = sa_s
     # Remove cached travel_map when gear/amulet/ascendancy/gems change so sim chooses optimal legal attr split.
     out.pop("travel_map", None)
     return out
@@ -343,7 +559,7 @@ def _ensure_all_three_ascendancy_bases(
 
     out: list[tuple[str, dict[str, Any]]] = []
     present = {r["ascendancy"] for r in existing_legal}
-    all_ascs = opt.get_monk_ascendancies(include_all_monk=True)
+    all_ascs = opt.get_monk_ascendancies(include_all_monk=True, include_meta_spell_branch=True)
     eval_fn = opt._make_cached_polish_eval(tier, skip_diagnostics=True)
     try:
         screened = opt.prescreen_polish_ascendancies(
@@ -474,12 +690,29 @@ def _generate_comfort_variants(tier: str, seed_rec: dict[str, Any], tag: str) ->
         ),
     ]
 
-    # 1. Blink variants
+    # 1. Blink variants (bug fix: ALSO explicitly try use_blasphemy_curse=False + CDR II / Uhtred supports!)
     for s_name, s_patch in spirit_frees:
-        p = {**s_patch, "use_blink": True, "blink_quality": 20}
-        out.append((f"{tag}:blink_{s_name}", _apply_patch(seed_rec, p)))
-        if "herald_mode" not in s_patch and cur_hm == "none":
-            out.append((f"{tag}:blink_{s_name}_h{pref_hm}", _apply_patch(seed_rec, {**p, "herald_mode": pref_hm})))
+        for bsup in ("cdr2", "uhtred"):
+            p = {**s_patch, "use_blink": True, "blink_quality": 20, "blink_support_mode": bsup}
+            out.append((f"{tag}:blink_{bsup}_{s_name}", _apply_patch(seed_rec, p)))
+            # Explicitly drop Blasphemy so Blink never silently drops Conflux/Herald on Blasphemy seeds!
+            if seed_rec.get("use_blasphemy_curse") and bsup == "cdr2":
+                out.append(
+                    (
+                        f"{tag}:blink_noblas_{s_name}",
+                        _apply_patch(seed_rec, {**p, "use_blasphemy_curse": False, "blasphemy_curse": None}),
+                    )
+                )
+            if "herald_mode" not in s_patch and cur_hm == "none" and bsup == "cdr2":
+                out.append(
+                    (
+                        f"{tag}:blink_{s_name}_h{pref_hm}",
+                        _apply_patch(
+                            seed_rec,
+                            {**p, "herald_mode": pref_hm, "use_blasphemy_curse": False, "blasphemy_curse": None},
+                        ),
+                    )
+                )
 
     # 2. Blasphemy auto-curse variants (Despair & Elemental Weakness)
     for curse in ("elemental_weakness", "despair"):
@@ -583,12 +816,193 @@ def _generate_comfort_variants(tier: str, seed_rec: dict[str, Any], tag: str) ->
             )
         )
 
-    # 6. Chase Mageblood presets (Quicksilver/Silver/Diamond/Jade/Res variants)
+    # 6. Priority-1 Flashy & Speed Tech (Late <=25D & Chase 500+D; bounded for <=6 min runtime!)
+    seed_asc = extract_ascendancy(seed_rec)
+    uses_grace = opt._record_uses_grace(seed_rec)
+    asc_nset = {str(n) for n in (seed_rec.get("asc_nodes") or ())}
+    has_ee = "52448" in asc_nset or bool((seed_rec.get("asc_overrides") or {}).get("use_ee"))
+    # High-impact Late/Chase boots: Nightwalker (+2 Shades!), Trampletoe (30% Overkill), Seven-League (+40% MS)
+    for bmode in ("nightwalker", "trampletoe", "seven_league_step"):
+        out.append((f"{tag}:boots_{bmode}", _apply_patch(seed_rec, {"boots_mode": bmode})))
+        out.append(
+            (
+                f"{tag}:boots_{bmode}_blink",
+                _apply_patch(
+                    seed_rec,
+                    {
+                        "boots_mode": bmode,
+                        "use_blink": True,
+                        "blink_support_mode": "cdr2",
+                        "use_blasphemy_curse": False,
+                        "extra_spirit_buff": "none",
+                        "use_wind_dancer": False,
+                    },
+                ),
+            )
+        )
+    # Polcirkeln Ring -> unlocks Herald of Ice Shatters on Late!
+    out.append(
+        (
+            f"{tag}:polcirkeln_hoi",
+            _apply_patch(seed_rec, {"ring_polcirkeln": True, "ring_original_sin": False, "herald_mode": "ice"}),
+        )
+    )
+    out.append(
+        (
+            f"{tag}:polcirkeln_hoi_blink",
+            _apply_patch(
+                seed_rec,
+                {
+                    "ring_polcirkeln": True,
+                    "ring_original_sin": False,
+                    "herald_mode": "ice",
+                    "use_blink": True,
+                    "blink_support_mode": "cdr2",
+                    "use_blasphemy_curse": False,
+                    "extra_spirit_buff": "none",
+                    "use_wind_dancer": False,
+                },
+            ),
+        )
+    )
+    # Body modes: Reckoner Jacket (Tailwind), Queen of the Forest (+75% MS), Rare Garb Spirit (non-Grace only!)
+    out.append((f"{tag}:body_reckoner", _apply_patch(seed_rec, {"body_mode_override": "reckoner_jacket"})))
+    out.append((f"{tag}:body_qotf", _apply_patch(seed_rec, {"body_mode_override": "queen_of_the_forest"})))
+    if not uses_grace:
+        out.append((f"{tag}:body_spirit", _apply_patch(seed_rec, {"body_mode_override": "rare_garb_spirit"})))
+        out.append(
+            (
+                f"{tag}:body_spirit_blink",
+                _apply_patch(
+                    seed_rec,
+                    {
+                        "body_mode_override": "rare_garb_spirit",
+                        "use_blink": True,
+                        "blink_support_mode": "cdr2",
+                        "use_blasphemy_curse": False,
+                        "extra_spirit_buff": "none",
+                    },
+                ),
+            )
+        )
+    # Choir of the Storm (0-Sp/0-Mana Lightning Bolt on Crit) & The Everlasting Gaze (Moonbeams on Cold Spells)
+    out.append((f"{tag}:am_choir", _apply_patch(seed_rec, {"amulet_mode": "choir_of_the_storm"})))
+    if has_ee:
+        out.append((f"{tag}:am_everlasting_ee", _apply_patch(seed_rec, {"amulet_mode": "everlasting_gaze"})))
+        for ee_p in ("ee_dominus_grasp_5link", "ee_nova_5link"):
+            out.append((f"{tag}:{ee_p}", _apply_patch(seed_rec, {"ee_support_profile": ee_p})))
+    # Volatile Shades (on Shroud), Frozen Spite (on BoN), Quipolatl's Soul Core of Flow (Helm CDR)
+    out.append((f"{tag}:vol_shades", _apply_patch(seed_rec, {"use_volatile_shades": True})))
+    out.append((f"{tag}:frozen_spite", _apply_patch(seed_rec, {"use_frozen_spite": True})))
+    out.append((f"{tag}:rune_flow", _apply_patch(seed_rec, {"rune_profile": "flow"})))
+    # Cast on Elemental Ailment / Cast on Critical + Comet (especially strong with 63236 / Solar / Spirit body!)
+    for meta_m in ("coea_comet", "coc_comet"):
+        out.append(
+            (
+                f"{tag}:meta_{meta_m}",
+                _apply_patch(
+                    seed_rec,
+                    {
+                        "meta_trigger_mode": meta_m,
+                        "extra_spirit_buff": "none",
+                        "use_wind_dancer": False,
+                        "use_blasphemy_curse": False,
+                    },
+                ),
+            )
+        )
+    # Chayula Original Sin (100% Ele->Chaos + 0 Enemy Chaos Res)
+    if seed_asc == "acolyte_of_chayula":
+        out.append(
+            (
+                f"{tag}:chayula_orig_sin",
+                _apply_patch(seed_rec, {"ring_original_sin": True, "ring_polcirkeln": False}),
+            )
+        )
+
+    # 7. Chase-only ceiling breakers (Headhunter, Belmund's Bane WS2, Temporalis, Portent/Lament/Absent, Legacy of Trampletoe, Mageblood)
     if tier == "chase":
         for mbp in opt.CANDIDATE_MAGEBLOOD_PRESETS:
             out.append((f"{tag}:mb_{mbp}", _apply_patch(seed_rec, {"mageblood_preset": mbp})))
+        # Headhunter replacing invisible Mageblood (verified Boss >=75% with zero fake Boss Arena mods!)
+        out.append((f"{tag}:hh_direct", _apply_patch(seed_rec, {"belt_mode": "headhunter"})))
+        out.append(
+            (
+                f"{tag}:hh_blink_cdr2",
+                _apply_patch(
+                    seed_rec,
+                    {
+                        "belt_mode": "headhunter",
+                        "use_blink": True,
+                        "blink_support_mode": "cdr2",
+                        "use_blasphemy_curse": False,
+                        "extra_spirit_buff": "none",
+                        "use_wind_dancer": False,
+                    },
+                ),
+            )
+        )
+        out.append(
+            (
+                f"{tag}:hh_legacy_tt",
+                _apply_patch(seed_rec, {"belt_mode": "headhunter", "boots_mode": "rare_legacy_trampletoe"}),
+            )
+        )
+        out.append((f"{tag}:boots_legacy_tt", _apply_patch(seed_rec, {"boots_mode": "rare_legacy_trampletoe"})))
+        # WS2 Belmund's Bane (0-Spirit 12.0m Batwing Brume teleport + Bat Swarm; strictly Dagger-only WS1 & WS2!)
+        out.append((f"{tag}:belmunds_bane", _apply_patch(seed_rec, {"use_belmunds_bane": True})))
+        out.append(
+            (
+                f"{tag}:belmunds_hh",
+                _apply_patch(seed_rec, {"use_belmunds_bane": True, "belt_mode": "headhunter"}),
+            )
+        )
+        # Temporalis (-1.50s median flat Skill CD -> sub-1.2s Blink!)
+        out.append(
+            (
+                f"{tag}:temporalis_blink",
+                _apply_patch(
+                    seed_rec,
+                    {
+                        "body_mode_override": "temporalis",
+                        "use_blink": True,
+                        "blink_support_mode": "cdr2",
+                        "use_blasphemy_curse": False,
+                        "extra_spirit_buff": "none",
+                        "use_wind_dancer": False,
+                    },
+                ),
+            )
+        )
+        # Chase 0-Spirit Grant Amulets (Portent / Lament / Absent with strict affix caps!)
+        out.append(
+            (
+                f"{tag}:am_portent_blink",
+                _apply_patch(
+                    seed_rec, {"amulet_mode": "portent_blink", "use_blink": True, "blink_support_mode": "cdr2"}
+                ),
+            )
+        )
+        out.append(
+            (
+                f"{tag}:am_lament_herald",
+                _apply_patch(seed_rec, {"amulet_mode": "lament_herald", "herald_mode": pref_hm}),
+            )
+        )
+        out.append(
+            (
+                f"{tag}:am_absent_coea",
+                _apply_patch(seed_rec, {"amulet_mode": "absent_coea", "meta_trigger_mode": "coea_comet"}),
+            )
+        )
+        out.append(
+            (
+                f"{tag}:am_absent_coc",
+                _apply_patch(seed_rec, {"amulet_mode": "absent_coc", "meta_trigger_mode": "coc_comet"}),
+            )
+        )
 
-    # 7. Clear skill mode & Wind Dancer & suffix comfort tweaks
+    # 8. Clear skill mode & Wind Dancer & suffix comfort tweaks
     for csm in ("blade_of_night", "shadow_assault"):
         out.append((f"{tag}:csm_{csm}", _apply_patch(seed_rec, {"clear_skill_mode": csm})))
     for gp in ("balanced", "mana_leech_ring", "helm_crit_leech", "dual_leech_regen"):
@@ -625,6 +1039,9 @@ def _summarize_candidate(row: Mapping[str, Any], ref: fc.DamageOptimumRef | None
         "clear_active_buttons": int(m.clear_active_buttons),
         "boss_active_buttons": int(m.boss_active_buttons),
         "flashy_trigger_sources": list(m.flashy_trigger_sources),
+        "verified_flashy_visual_sources": list(fc.resolve_visual_sources(m)),
+        "verified_auto_trigger_sources": list(fc.resolve_auto_trigger_sources(m)),
+        "verified_other_fun_sources": list(fc.resolve_other_fun_sources(m)),
         "budget_prov_div": round(float(row["budget_prov_div"]), 4) if row.get("budget_prov_div") is not None else None,
     }
     if bd is not None:
@@ -632,15 +1049,31 @@ def _summarize_candidate(row: Mapping[str, Any], ref: fc.DamageOptimumRef | None
         out["boss_ratio"] = round(float(bd["boss_ratio"]), 4)
         out["clear_ratio"] = round(float(bd["clear_ratio"]), 4)
         out["passes_floor"] = bool(bd["passes_floor"] >= 0.5)
+        out["criteria_met_count"] = round(float(bd["criteria_met_count"]))
+        out["passes_fun_gate"] = bool(bd["passes_fun_gate"] >= 0.5)
+        out["criteria"] = {k: bool(bd[f"criterion_{k}"] >= 0.5) for k in fc.FUN_CRITERIA_KEYS}
     return out
 
 
 def format_breakdown_for_json(metrics: fc.FunComfortMetrics, ref: fc.DamageOptimumRef) -> dict[str, Any]:
     """Return a clean JSON-serializable ``fun_comfort_breakdown`` dict matching ``core.fun_comfort``."""
     bd = fc.compute_fun_comfort_score(metrics, ref)
-    out = {k: (bool(v >= 0.5) if k == "passes_floor" else round(float(v), 4)) for k, v in bd.items()}
+    bool_keys = {"passes_floor", "passes_fun_gate", *(f"criterion_{k}" for k in fc.FUN_CRITERIA_KEYS)}
+    out: dict[str, Any] = {
+        k: (
+            bool(v >= 0.5) if k in bool_keys else (round(float(v)) if k == "criteria_met_count" else round(float(v), 4))
+        )
+        for k, v in bd.items()
+    }
+    out["criteria"] = {k: bool(bd[f"criterion_{k}"] >= 0.5) for k in fc.FUN_CRITERIA_KEYS}
+    out["verified_flashy_visual_sources"] = list(fc.resolve_visual_sources(metrics))
+    out["verified_auto_trigger_sources"] = list(fc.resolve_auto_trigger_sources(metrics))
+    out["verified_other_fun_sources"] = list(fc.resolve_other_fun_sources(metrics))
     m_dict = asdict(metrics)
     m_dict["flashy_trigger_sources"] = list(metrics.flashy_trigger_sources)
+    m_dict["verified_flashy_visual_sources"] = list(fc.resolve_visual_sources(metrics))
+    m_dict["verified_auto_trigger_sources"] = list(fc.resolve_auto_trigger_sources(metrics))
+    m_dict["verified_other_fun_sources"] = list(fc.resolve_other_fun_sources(metrics))
     m_dict["clear_coverage_score"] = round(float(metrics.clear_coverage_score), 4)
     m_dict["ehp_headroom_ratio"] = round(float(metrics.ehp_headroom_ratio), 4)
     m_dict["phys_mh_headroom_ratio"] = round(float(metrics.phys_mh_headroom_ratio), 4)
@@ -865,22 +1298,39 @@ def select_tier_fun_comfort(
     ]
     selected = fc.select_fun_comfort_winner(fc_inputs, ref)
     if selected is None:
-        top_diag = sorted(
-            ordered_legal,
-            key=lambda r: min(
-                r["metrics"].boss_dps / ref.boss_dps,
-                r["metrics"].clear_dps / ref.clear_dps,
-            ),
-            reverse=True,
-        )[:3]
+        floor_passers = [
+            r for r in ordered_legal if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
+        ]
+        if not floor_passers:
+            top_diag = sorted(
+                ordered_legal,
+                key=lambda r: min(
+                    r["metrics"].boss_dps / ref.boss_dps,
+                    r["metrics"].clear_dps / ref.clear_dps,
+                ),
+                reverse=True,
+            )[:3]
+            diag_str = "; ".join(
+                f"{r['ascendancy']} boss={r['metrics'].boss_dps:.0f} ({r['metrics'].boss_dps / ref.boss_dps:.3f}) "
+                f"clear={r['metrics'].clear_dps:.0f} ({r['metrics'].clear_dps / ref.clear_dps:.3f})"
+                for r in top_diag
+            )
+            raise RuntimeError(
+                f"select_tier_fun_comfort({t}): damage-floor failure — no legal candidate met both "
+                f"0.75*boss ({ref.boss_dps:.0f}) and 0.75*clear ({ref.clear_dps:.0f}) separately! Closest: {diag_str}"
+            )
+        scored_floor = [(r, fc.compute_fun_comfort_score(r["metrics"], ref)) for r in floor_passers]
+        scored_floor.sort(key=lambda pair: (pair[1]["criteria_met_count"], pair[1]["total"]), reverse=True)
         diag_str = "; ".join(
-            f"{r['ascendancy']} boss={r['metrics'].boss_dps:.0f} ({r['metrics'].boss_dps / ref.boss_dps:.3f}) "
-            f"clear={r['metrics'].clear_dps:.0f} ({r['metrics'].clear_dps / ref.clear_dps:.3f})"
-            for r in top_diag
+            f"{r['ascendancy']} ({r.get('origin', '')}) criteria={round(bd['criteria_met_count'])}/7 "
+            f"[{','.join(k for k in fc.FUN_CRITERIA_KEYS if bd[f'criterion_{k}'] >= 0.5)}] "
+            f"boss={bd['boss_ratio']:.3f} clear={bd['clear_ratio']:.3f}"
+            for r, bd in scored_floor[:3]
         )
         raise RuntimeError(
-            f"select_tier_fun_comfort({t}): no legal candidate met both 0.75*boss ({ref.boss_dps:.0f}) "
-            f"and 0.75*clear ({ref.clear_dps:.0f}) separately! Closest: {diag_str}"
+            f"select_tier_fun_comfort({t}): fun-gate failure (< {fc.MIN_FUN_CRITERIA_MET}/7 criteria A-G) — "
+            f"{len(floor_passers)} legal candidates met both 0.75 DPS floors, but none met >= "
+            f"{fc.MIN_FUN_CRITERIA_MET}/7 fun criteria! Closest: {diag_str}"
         )
 
     winner_row, _ = selected

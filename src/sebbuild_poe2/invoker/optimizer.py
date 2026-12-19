@@ -92,12 +92,25 @@ def enumerate_invoker_ascendancies(
 
 ENUMERATED_ASCENDANCIES: tuple[dict, ...] = tuple(enumerate_invoker_ascendancies())
 ALL_MONK_ASCENDANCIES: tuple[dict, ...] = tuple(v7sim.enumerate_all_monk_ascendancies())
+ALL_MONK_ASCENDANCIES_WITH_META: tuple[dict, ...] = tuple(
+    v7sim.enumerate_all_monk_ascendancies(include_meta_spell_branch=True)
+)
 
 
-def get_monk_ascendancies(*, include_all_monk: bool = True) -> tuple[dict, ...]:
+def get_monk_ascendancies(
+    *,
+    include_all_monk: bool = True,
+    include_meta_spell_branch: bool = False,
+) -> tuple[dict, ...]:
     """Return legal Monk ascendancy allocations honoring ``REQUIRE_EE_NO_UNBOUND`` when enabled."""
     if REQUIRE_EE_NO_UNBOUND:
         return EE_NO_UNBOUND_ASCENDANCIES
+    if include_meta_spell_branch:
+        return (
+            ALL_MONK_ASCENDANCIES_WITH_META
+            if include_all_monk
+            else tuple(enumerate_invoker_ascendancies(include_meta_spell_branch=True))
+        )
     return ALL_MONK_ASCENDANCIES if include_all_monk else ENUMERATED_ASCENDANCIES
 
 
@@ -350,6 +363,12 @@ def _iter_monk_open_option_patches(rec: Mapping[str, object], *, class_only: boo
         for flag in (False, True):
             if flag != bool(rec.get("use_despair", False)):
                 patches.append({"use_despair": flag})
+    if asc_cls == "acolyte_of_chayula":
+        for flag in (False, True):
+            if flag != bool(rec.get("ring_original_sin", False)):
+                patches.append(
+                    {"ring_original_sin": flag, "ring_polcirkeln": False if flag else rec.get("ring_polcirkeln", False)}
+                )
     if has_stonefist:
         cur_fp = v7it.resolve_effective_fists_preset(
             rec.get("fists_preset") if isinstance(rec.get("fists_preset"), str) else None,
@@ -9778,9 +9797,19 @@ def _canonical_endgame_eval_kwargs(
         "use_blink": bool(kw.get("use_blink", False)),
         "blink_level": kw.get("blink_level"),
         "blink_quality": int(kw.get("blink_quality", 20)),
+        "blink_support_mode": str(kw.get("blink_support_mode") or "none"),
         "use_blasphemy_curse": bool(kw.get("use_blasphemy_curse", False)),
         "blasphemy_curse": kw.get("blasphemy_curse"),
         "blasphemy_quality": int(kw.get("blasphemy_quality", 20)),
+        "body_mode_override": kw.get("body_mode_override"),
+        "boots_mode": str(kw.get("boots_mode") or "rare"),
+        "belt_mode": str(kw.get("belt_mode") or "default"),
+        "ring_original_sin": bool(kw.get("ring_original_sin", False)),
+        "use_belmunds_bane": bool(kw.get("use_belmunds_bane", False)),
+        "meta_trigger_mode": str(kw.get("meta_trigger_mode") or "none"),
+        "meta_comet_supports": kw.get("meta_comet_supports"),
+        "use_volatile_shades": bool(kw.get("use_volatile_shades", False)),
+        "use_frozen_spite": bool(kw.get("use_frozen_spite", False)),
         "lucid_flame": str(kw.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(kw.get("threads_of_chaos") or "none"),
         "archon_quality": int(kw.get("archon_quality", 20)),
@@ -9840,9 +9869,19 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
             int(rec["blink_level"]) if rec.get("blink_level") is not None and int(rec["blink_level"]) >= 8 else None
         ),
         "blink_quality": int(rec.get("blink_quality", 20)),
+        "blink_support_mode": str(rec.get("blink_support_mode") or "none"),
         "use_blasphemy_curse": bool(rec.get("use_blasphemy_curse", False)),
         "blasphemy_curse": rec.get("blasphemy_curse"),
         "blasphemy_quality": int(rec.get("blasphemy_quality", 20)),
+        "body_mode_override": str(rec.get("body_mode_override") or rec.get("body_mode") or ""),
+        "boots_mode": str(rec.get("boots_mode") or "rare"),
+        "belt_mode": str(rec.get("belt_mode") or "default"),
+        "ring_original_sin": bool(rec.get("ring_original_sin", False)),
+        "use_belmunds_bane": bool(rec.get("use_belmunds_bane", False)),
+        "meta_trigger_mode": str(rec.get("meta_trigger_mode") or "none"),
+        "meta_comet_supports": list(rec.get("meta_comet_supports") or ()),
+        "use_volatile_shades": bool(rec.get("use_volatile_shades", False)),
+        "use_frozen_spite": bool(rec.get("use_frozen_spite", False)),
         "lucid_flame": str(rec.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(rec.get("threads_of_chaos") or "none"),
         "archon_quality": int(rec.get("archon_quality", 20)),
@@ -10061,6 +10100,16 @@ def _sync_endgame_record_metrics(rec: dict, r: dict, tier: str, *, travel_map: d
             "clear_skill_mode",
             "bon_supports_override",
             "bon_quality",
+            "body_mode_override",
+            "boots_mode",
+            "belt_mode",
+            "ring_original_sin",
+            "use_belmunds_bane",
+            "meta_trigger_mode",
+            "meta_comet_supports",
+            "blink_support_mode",
+            "use_volatile_shades",
+            "use_frozen_spite",
         )
         if k in rec
     }

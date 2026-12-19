@@ -755,6 +755,7 @@ class CampPackInput(ctypes.Structure):
         ("freeze_threshold_scale", ctypes.c_double),
         ("hp_scale", ctypes.c_double),
         ("t_travel", ctypes.c_double),
+        ("camp_move_mps", ctypes.c_double),
         ("mon_life", ctypes.c_double),
         ("mon_ail_thr", ctypes.c_double),
         ("mon_poise_thr", ctypes.c_double),
@@ -821,6 +822,7 @@ class CampPackInput(ctypes.Structure):
         ("dt_clear_nonfinal", ctypes.c_double),
         ("shade_dash_dt_clear", ctypes.c_double),
         ("r_sa_c_m", ctypes.c_double),
+        ("w_sa_dash_c_m", ctypes.c_double),
         ("cl_p_amb", ctypes.c_double),
         ("cl_p_amb_ib", ctypes.c_double),
         ("cl_p_phys", ctypes.c_double),
@@ -1072,6 +1074,7 @@ class PackClearInput(ctypes.Structure):
         ("clear_sa_dt_final", ctypes.c_double),
         ("clear_shade_dt", ctypes.c_double),
         ("r_sa_m", ctypes.c_double),
+        ("w_sa_dash_m", ctypes.c_double),
         ("anc_clear_mult", ctypes.c_double),
         ("clear_hit_amb", ctypes.c_double),
         ("clear_phys_amb", ctypes.c_double),
@@ -1104,6 +1107,12 @@ class PackClearInput(ctypes.Structure):
         ("hoc_decay_per_hit", ctypes.c_double),
         ("hoc_dmg_per_decay", ctypes.c_double),
         ("r_hoc_m", ctypes.c_double),
+        ("trampletoe_overkill_frac", ctypes.c_double),
+        ("trampletoe_radius_m", ctypes.c_double),
+        ("volatile_shades_hit", ctypes.c_double),
+        ("volatile_shades_radius_m", ctypes.c_double),
+        ("frozen_spite_hit_frac", ctypes.c_double),
+        ("frozen_spite_radius_m", ctypes.c_double),
         ("tmpl", ctypes.POINTER(EnemyTemplate)),
     ]
 
@@ -1118,11 +1127,13 @@ class PackClearOutput(ctypes.Structure):
         ("cap_grasp", ctypes.c_double),
         ("cap_herald", ctypes.c_double),
         ("cap_ee", ctypes.c_double),
+        ("cap_extra", ctypes.c_double),
         ("raw_primary", ctypes.c_double),
         ("raw_shade", ctypes.c_double),
         ("raw_grasp", ctypes.c_double),
         ("raw_herald", ctypes.c_double),
         ("raw_ee", ctypes.c_double),
+        ("raw_extra", ctypes.c_double),
         ("m_mana_spend", ctypes.c_double),
         ("m_surviving_hp_frac_sum", ctypes.c_double),
         ("m_remnants_collected_sum", ctypes.c_double),
@@ -1142,6 +1153,9 @@ class PackClearOutput(ctypes.Structure):
         ("m_shroud_resets", ctypes.c_int32),
         ("m_momentum_procs", ctypes.c_int32),
         ("packs_with_secondary_damage", ctypes.c_int32),
+        ("trampletoe_procs", ctypes.c_int32),
+        ("volatile_shades_procs", ctypes.c_int32),
+        ("frozen_spite_procs", ctypes.c_int32),
         ("freezes_before_kill", ctypes.c_int32),
         ("freezes_on_kill", ctypes.c_int32),
         ("non_herald_shatters", ctypes.c_int32),
@@ -1234,8 +1248,8 @@ def run_pack_clear_cpp(
 
     min_pct = 100.0 * out.ml_min_pool / out.ml_pool_max
     m_sustain_ok = bool(out.ml_oom_events == 0 and out.ml_total_drain_deficit <= 1e-9 and min_pct >= 5.0)
-    cap_tot = out.cap_primary + out.cap_shade + out.cap_grasp + out.cap_herald + out.cap_ee
-    raw_tot = out.raw_primary + out.raw_shade + out.raw_grasp + out.raw_herald + out.raw_ee
+    cap_tot = out.cap_primary + out.cap_shade + out.cap_grasp + out.cap_herald + out.cap_ee + out.cap_extra
+    raw_tot = out.raw_primary + out.raw_shade + out.raw_grasp + out.raw_herald + out.raw_ee + out.raw_extra
     eff_dur = out.eff_dur
     act_dur = out.act_dur
     cleared_avg = max(0.0, min(1.0, 1.0 - out.m_surviving_hp_frac_sum / 4.0))
@@ -1285,6 +1299,10 @@ def run_pack_clear_cpp(
         "packs_with_secondary_damage": int(out.packs_with_secondary_damage),
         "cap_herald": out.cap_herald,
         "cap_ee": out.cap_ee,
+        "cap_extra": out.cap_extra,
+        "trampletoe_procs": int(out.trampletoe_procs),
+        "volatile_shades_procs": int(out.volatile_shades_procs),
+        "frozen_spite_procs": int(out.frozen_spite_procs),
         "sustain_ok": m_sustain_ok,
         "oom_events": int(out.ml_oom_events),
         "clear_dps": layout_clear_dps,
