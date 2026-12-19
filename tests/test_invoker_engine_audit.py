@@ -1034,7 +1034,7 @@ def test_r2_builder_descriptions_and_pob_notes_match_selected_ascendancy():
         # v10_ee_sunder (no 64031): MUST NOT prescribe Unbound Avatar anywhere in description or skill bar!
         assert "Unbound Avatar" not in desc_ee, f"Stage {st} EE description leaked 'Unbound Avatar': {desc_ee}"
         assert "Elemental Expression" in desc_ee
-        assert "Sunder my Enemies" in desc_ee
+        assert "63713" in r_ee["asc_nodes"]
         sbar_ee = inv_builder.stage_skill_bar(st, res_stage=r_ee)
         for sk_name, _sups, note in sbar_ee:
             assert sk_name != "Unbound Avatar"
@@ -1261,15 +1261,17 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
         assert v10.RAW_NODES[nid]["id"] in mid_passive_ids
     assert v10.RAW_NODES["64031"]["id"] not in mid_passive_ids
     assert "Unbound Avatar" not in mid_doc["description"]
-    assert "I am the Blizzard" in mid_doc["description"]
-    assert "Solar Amulet" in mid_doc["description"]
+    assert "Solar Amulet" not in mid_doc["description"]
     # Skill bar has no Unbound Avatar
     skill_ids = {s["id"] for s in mid_doc["skills"]}
     assert inv_builder.GEM_META["Unbound Avatar"]["id"] not in skill_ids
-    # Amulet1 slot exports Solar Pendant (Solar Amulet), NOT Hinekora's Sight
+    # The guide gives shopping priorities. The exact base remains in PoB.
     amulet_slots = [sl for sl in mid_doc["inventory_slots"] if sl["inventory_id"] == "Amulet1"]
     assert len(amulet_slots) == 1
-    assert "Solar Amulet" in amulet_slots[0]["additional_text"]
+    assert "Spirit" in amulet_slots[0]["additional_text"]
+    root = ET.parse(tmp_pob / "invoker.xml")
+    amulet = root.find("./Items/ItemSet[@id='8']/Slot[@name='Amulet']")
+    assert "Solar Amulet" in root.find(f"./Items/Item[@id='{amulet.attrib['itemId']}']").text
     assert "Hinekora's Sight" not in amulet_slots[0]["additional_text"]
 
 
@@ -1991,6 +1993,8 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             clear_skill_mode=kw["clear_skill_mode"],
             bon_supports_override=kw["bon_supports_override"],
             bon_quality=kw["bon_quality"],
+            use_volatile_shades=kw["use_volatile_shades"],
+            blink_support_mode=kw["blink_support_mode"],
             use_blink=bool(kw.get("use_blink", False)),
             blink_level=kw.get("blink_level"),
             blink_quality=int(kw.get("blink_quality", 20)),
@@ -1999,22 +2003,8 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
         )
         assert r_rep is not None
-        if kw["clear_skill_mode"] == "blade_of_night":
-            for fld in (
-                "score",
-                "offense",
-                "defenses",
-                "sustain",
-                "bossing",
-                "clearing",
-                "conditional_uptimes",
-                "attrs",
-            ):
-                assert rec[fld] == json.loads(json.dumps(r_rep[fld])), f"Stale persisted field {fld!r} on {tk}!"
-        else:
-            for fld in ("defenses", "sustain", "bossing", "conditional_uptimes", "attrs"):
-                assert rec[fld] == json.loads(json.dumps(r_rep[fld])), f"Stale persisted field {fld!r} on {tk}!"
-            assert r_rep["score"] > 0.0
+        for fld in ("score", "offense", "defenses", "sustain", "bossing", "clearing", "conditional_uptimes", "attrs"):
+            assert rec[fld] == json.loads(json.dumps(r_rep[fld])), f"Stale persisted field {fld!r} on {tk}!"
 
     # 3. CLI `sebbuild optimize` supports `invoker`, `maa`, and `all` with explicit `--write` and preserved defaults
     calls: list[tuple] = []

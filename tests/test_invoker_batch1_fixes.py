@@ -593,22 +593,25 @@ def test_minors_lavianga_75_act6_boots_shroud_tooltips_no_lav72_and_lunaris():
         for m in b_mods
         if any("movement" in f.lower() for f in m.get("ModFamilyList", []))
     ]
+    root = _load_invoker_xml()
+    item_text = {item.attrib["id"]: item.text for item in root.findall("./Items/Item")}
     for stage in range(1, 7):
         char_lv = bld.STAGE_META[stage][2]
         max_legal_ms = max(v for req_ilvl, v in ms_tiers if req_ilvl <= char_lv)
         doc = json.loads((P.INVOKER_STAGES_DIR / f"Invoker_Dagger_Act_{stage}.build").read_text())
         boot_txt = next(s["additional_text"] for s in doc["inventory_slots"] if s["inventory_id"] == "Boots1")
-        shown_pcts = [int(x) for x in re.findall(r"(\d+)%(?:\s+increased\s+Movement\s+Speed|\s*MS)", boot_txt)]
+        assert "Movement Speed" in boot_txt and "%" not in boot_txt
+        boots = root.find(f"./Items/ItemSet[@id='{stage}']/Slot[@name='Boots']")
+        shown_pcts = [int(x) for x in re.findall(r"(\d+)% increased Movement Speed", item_text[boots.attrib["itemId"]])]
         assert shown_pcts and max(shown_pcts) <= max_legal_ms, (
             f"Act {stage} (Lv{char_lv}) boot MS {shown_pcts} exceeds max legal {max_legal_ms}%"
         )
     act6_raw = (P.INVOKER_STAGES_DIR / "Invoker_Dagger_Act_6.build").read_text()
     assert "34-39%" not in act6_raw
     assert "35% increased Movement Speed" not in act6_raw
-    assert ("30% increased Movement Speed" in act6_raw) or ("25% increased Movement Speed" in act6_raw)
+    assert shown_pcts[0] in (25, 30)
 
     # Shroud tooltips match exported XML gem levels on Early/Mid/Late/Chase (honoring utility_gem_lv_cap!)
-    root = _load_invoker_xml()
     skillsets = root.find("Skills").findall("SkillSet")
     stage_files = [
         (7, "early", "Invoker_Dagger_Early_Endgame.build", 17),
