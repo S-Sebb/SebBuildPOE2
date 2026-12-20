@@ -1290,6 +1290,9 @@ class _EventPassInput(ctypes.Structure):
         ("rel_t", _C_DP),
         ("rel_swing", _C_DP),
         ("rel_dmg", _C_DP),
+        ("use_attrition", ctypes.c_int32),
+        ("attr_max_pct", ctypes.c_double),
+        ("attr_cull_s", ctypes.c_double),
     ]
 
 
@@ -1301,6 +1304,9 @@ class _EventPassOutput(ctypes.Structure):
         ("cum_ds", ctypes.c_double),
         ("tail_d", ctypes.c_double),
         ("tail_ds", ctypes.c_double),
+        ("tail_hit_base", ctypes.c_double),
+        ("tail_hit_base_s", ctypes.c_double),
+        ("tail_bleed_d", ctypes.c_double),
         ("ttk_v", ctypes.c_double),
         ("wc_tot", ctypes.c_double),
         ("sec_tot", ctypes.c_double),
@@ -1921,6 +1927,9 @@ def run_event_pass_cpp(
     bleed_chance_frac_ws1: float,
     bleed_chance_frac_ws2: float,
     bb_20q_bleed_more: float,
+    use_attrition: bool = False,
+    attr_max_pct: float = 0.0,
+    attr_cull_s: float = 1e18,
 ) -> dict | None:
     """Execute MAA `_run_event_pass` inside `_impale_stream_accel.cpp` with zero per-hit ctypes calls."""
     lib = _ACCEL_LIB if _ACCEL_TRIED else _load_impale_accel()
@@ -2100,6 +2109,9 @@ def run_event_pass_cpp(
         rel_t=stream.rel_t if pm == 0 else None,
         rel_swing=stream.rel_swing if pm == 0 else None,
         rel_dmg=stream.rel_dmg if pm == 0 else None,
+        use_attrition=1 if use_attrition else 0,
+        attr_max_pct=float(attr_max_pct),
+        attr_cull_s=float(attr_cull_s),
     )
     out = _EventPassOutput()
     lib.impale_run_event_pass(ctypes.byref(inp), ctypes.byref(out))
@@ -2120,6 +2132,9 @@ def run_event_pass_cpp(
         "cum_ds": out.cum_ds,
         "tail_d": out.tail_d,
         "tail_ds": out.tail_ds,
+        "tail_hit_base": out.tail_hit_base,
+        "tail_hit_base_s": out.tail_hit_base_s,
+        "tail_bleed_d": out.tail_bleed_d,
         "ttk_v": out.ttk_v,
         "wc_tot": out.wc_tot,
         "releases": releases,

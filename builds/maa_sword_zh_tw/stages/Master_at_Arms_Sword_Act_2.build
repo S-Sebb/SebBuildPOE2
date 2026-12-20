@@ -2,16 +2,9 @@
   "name": "萬兵之主雙手劍 第 2 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<rgb(255, 220, 110)>{任務：}卡巴拉部落聖物。\n<green>{清怪：}風切突刺（切套裝 I） → 按住旋風斬；沒球對耐打怪放狙擊者印記，有狂怒球按住浴血之刃觸發血波。\n<orange>{打王：}煉獄戰吼 → 裂地刺穿；滿榮耀放戰爭之旗。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、旋風斬、浴血之刃、戰爭之旗、狙擊者印記\n<rgb(110, 195, 255)>{套裝 II：}裂地刺穿、煉獄戰吼、旋風斬、浴血之刃、戰爭之旗、狙擊者印記",
+  "description": "<rgb(255, 220, 110)>{任務：}卡巴拉部落聖物。\n<green>{清怪：}風切突刺（切套裝 I） → 按住浴血之刃準備 → 充能斬。\n<orange>{打王：}鮮血狂怒換球 → 浴血之刃 → 煉獄戰吼 → 裂地刺穿；滿榮耀放戰爭之旗。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、充能斬、浴血之刃、鮮血狂怒、戰爭之旗\n<rgb(110, 195, 255)>{套裝 II：}裂地刺穿、煉獄戰吼、充能斬、浴血之刃、鮮血狂怒、戰爭之旗",
   "ascendancy": "Duelist1",
   "passives": [
-    {
-      "id": "attack_speed2_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
     {
       "id": "projectiles19",
       "level_interval": [
@@ -25,7 +18,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "projectiles7",
@@ -42,6 +35,13 @@
       ]
     },
     {
+      "id": "duelist52",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "projectiles21_",
       "level_interval": [
         1,
@@ -49,43 +49,7 @@
       ]
     },
     {
-      "id": "attack_speed14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dexterity70",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
-    },
-    {
       "id": "two_handed7",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "melee23_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack10",
       "level_interval": [
         1,
         100
@@ -113,14 +77,6 @@
       ]
     },
     {
-      "id": "dexterity66",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
-    },
-    {
       "id": "strength36",
       "level_interval": [
         1,
@@ -129,11 +85,26 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "attack7",
+      "id": "duelist93",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "duelist74",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength76",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "two_handed6",
@@ -143,14 +114,30 @@
       ]
     },
     {
-      "id": "projectiles28_",
+      "id": "strength79",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "duelist76",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "melee37_",
+      "id": "attributes18",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "projectiles28_",
       "level_interval": [
         1,
         100
@@ -172,13 +159,6 @@
       ]
     },
     {
-      "id": "melee24_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "projectiles4__",
       "level_interval": [
         1,
@@ -193,7 +173,21 @@
       ]
     },
     {
+      "id": "two_handed14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "two_handed5_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles20",
       "level_interval": [
         1,
         100
@@ -213,7 +207,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "strength50",
@@ -221,7 +215,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed20",
@@ -231,19 +225,18 @@
       ]
     },
     {
-      "id": "melee21",
+      "id": "duelist77",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity69",
+      "id": "duelist105",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      ]
     },
     {
       "id": "projectiles6__",
@@ -254,6 +247,13 @@
     },
     {
       "id": "projectiles18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed28",
       "level_interval": [
         1,
         100
@@ -317,21 +317,21 @@
       "additional_text": "<orange>{【套裝 II】}<orange>{打王主要技能：}搭配煉獄戰吼打出流血鑽擊爆發。",
       "support_skills": [
         {
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemExecute",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
           "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemRage",
           "level_interval": [
             1,
             100
@@ -340,15 +340,15 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemCyclone",
+      "id": "Metadata/Items/Gems/SkillGemChargedSlash",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{主要清怪技能：}刷圖按住旋轉清怪。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{清怪技能：}按住浴血之刃進準備姿態後施放，旋轉揮砍並射出 5 道連鎖投射物清圖。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
           "level_interval": [
             1,
             100
@@ -362,7 +362,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMomentum",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
           "level_interval": [
             1,
             100
@@ -376,7 +376,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{【套裝 I】}<green>{位移：}用來趕路，擊殺才有狂怒球，不必刻意補刀。",
+      "additional_text": "<green>{【套裝 I】}<green>{位移：}用來趕路與穿過怪群，不必刻意搶尾刀。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspiration",
@@ -386,14 +386,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "id": "Metadata/Items/Gem/SupportGemStompingGround",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMaim",
+          "id": "Metadata/Items/Gems/SupportGemPin",
           "level_interval": [
             1,
             100
@@ -438,7 +438,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{血腥姿態：}消耗狂怒球按住進入血腥姿態強化流血與旋風斬。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{準備姿態：}清怪前按住進入準備姿態銜接充能斬連鎖投射物。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempo",
@@ -464,6 +464,15 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gems/SkillGemBloodRage",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{0 精魂回球：}消耗盛怒立即換取狂怒球，打王穩定啟動姿態或風切居合。",
+      "support_skills": []
+    },
+    {
       "id": "Metadata/Items/Gem/SkillGemWarBanner",
       "level_interval": [
         1,
@@ -480,30 +489,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemSnipersMark",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{回球印記（上限 7 級）：}標記耐打的敵人，旋風斬暴擊消耗印記即可獲得狂怒球。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspiration",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemProfusion",
           "level_interval": [
             1,
             100

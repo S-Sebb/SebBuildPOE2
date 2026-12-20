@@ -1483,6 +1483,11 @@ struct EventPassInput {
     double* rel_t;
     double* rel_swing;
     double* rel_dmg;
+
+    // Attrition (`act_str.lua:AttritionPlayer`): Hit-only ramp + Unique Cull
+    int32_t use_attrition;
+    double attr_max_pct;
+    double attr_cull_s;
 };
 
 struct EventPassOutput {
@@ -1492,6 +1497,9 @@ struct EventPassOutput {
     double cum_ds;
     double tail_d;
     double tail_ds;
+    double tail_hit_base;
+    double tail_hit_base_s;
+    double tail_bleed_d;
     double ttk_v;
     double wc_tot;
     double sec_tot;
@@ -1722,7 +1730,16 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
     double cum_ds = 0.0;
     double cum_d_mid = 0.0;
     double cum_ds_mid = 0.0;
+    double cum_hit_base = 0.0;
+    double cum_hit_base_s = 0.0;
+    double cum_hit_base_mid = 0.0;
+    double cum_hit_base_s_mid = 0.0;
     double bleed_dmg_tot = 0.0;
+    double bleed_dmg_mid = 0.0;
+    const bool use_attrition = in->use_attrition != 0;
+    const double attr_max_pct = in->attr_max_pct;
+    const double attr_cull_s = in->attr_cull_s;
+    double cur_attr_hit_m = 1.0;
     double cached_bdps = 0.0;
     bool bdps_dirty = false;
     const double t_mid_s = 0.5 * in->tot_sched_t;
@@ -1754,6 +1771,9 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
             if (!mid_rec && t_to >= t_mid_s - 1e-12) {
                 cum_d_mid = cum_d;
                 cum_ds_mid = cum_ds;
+                cum_hit_base_mid = cum_hit_base;
+                cum_hit_base_s_mid = cum_hit_base_s;
+                bleed_dmg_mid = bleed_dmg_tot;
                 mid_rec = true;
             }
             t_prev = t_to;
@@ -1800,6 +1820,9 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
             if (!mid_rec && tn >= t_mid_s - 1e-12) {
                 cum_d_mid = cum_d;
                 cum_ds_mid = cum_ds;
+                cum_hit_base_mid = cum_hit_base;
+                cum_hit_base_s_mid = cum_hit_base_s;
+                bleed_dmg_mid = bleed_dmg_tot;
                 mid_rec = true;
             }
             tp = tn;
@@ -2008,8 +2031,8 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
                     in->cached_phys_s[idx_e] = phys_s;
                 }
             }
-            out_f = nonphys_ev + phys_f;
-            out_s = nonphys_ev + phys_s;
+            out_f = (nonphys_ev + phys_f) * cur_attr_hit_m;
+            out_s = (nonphys_ev + phys_s) * cur_attr_hit_m;
             return;
         }
         double tot_e_, p_e_out, tot_u_, p_u_out;
@@ -2040,7 +2063,7 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
                 in->ev_leech_mana[idx_e] = lp * mlm;
             }
         }
-        double d_no_imp = ev_mult_v * (p_e_ * tot_e_ + (1.0 - p_e_) * tot_u_);
+        double d_no_imp = ev_mult_v * (p_e_ * tot_e_ + (1.0 - p_e_) * tot_u_) * cur_attr_hit_m;
         out_f = d_no_imp;
         out_s = d_no_imp;
     };
@@ -2052,6 +2075,9 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
         const bool ev_ws1 = in->ev_ws1[idx_e] != 0;
         const int32_t raw_ci = in->ev_ci[idx_e];
         const int32_t ev_ci = (n_cyc > 0) ? std::clamp(raw_ci, 0, n_cyc - 1) : 0;
+        cur_attr_hit_m = use_attrition
+            ? (1.0 + std::min(attr_max_pct, static_cast<double>(static_cast<int64_t>(std::floor(ev_t / 2.0)))) / 100.0)
+            : 1.0;
 
         advance_bleed_to(ev_t);
 
@@ -2230,8 +2256,8 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
             interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_BC_U, p_bl, ti_frac, en_b, ph_b, hit_b);
             double tot_bc_, dummy_p;
             resolve_hit_with_armour(en_b, ph_b, hit_b, bm_ev, hc_ev, ow_phys_m, shock_m_ev, tot_bc_, dummy_p);
-            ev_dmg = tot_bc_;
-            ev_dmg_st = tot_bc_;
+            ev_dmg = tot_bc_ * cur_attr_hit_m;
+            ev_dmg_st = tot_bc_ * cur_attr_hit_m;
             sec_tot += ev_dmg;
         } else if (ev_k == EK_CYC_WAVE) {
             done_slot = 2;
@@ -2353,7 +2379,14 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
 
         cum_d += ev_dmg;
         cum_ds += ev_dmg_st;
-        if (ttk_v < 0.0 && cum_d >= in->boss_eff_hp) {
+        if (ev_dmg > 0.0) {
+            cum_hit_base += ev_dmg / cur_attr_hit_m;
+            cum_hit_base_s += ev_dmg_st / cur_attr_hit_m;
+        }
+        const double kill_hp_now = (use_attrition && ev_t >= attr_cull_s && ev_dmg > 0.0)
+            ? (0.95 * in->boss_eff_hp)
+            : in->boss_eff_hp;
+        if (ttk_v < 0.0 && cum_d >= kill_hp_now) {
             ttk_v = ev_t;
         }
     }
@@ -2362,6 +2395,9 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
     if (!mid_rec) {
         cum_d_mid = 0.5 * cum_d;
         cum_ds_mid = 0.5 * cum_ds;
+        cum_hit_base_mid = 0.5 * cum_hit_base;
+        cum_hit_base_s_mid = 0.5 * cum_hit_base_s;
+        bleed_dmg_mid = 0.5 * bleed_dmg_tot;
     }
 
     double imp_f_prob_sum = 1.0;
@@ -2374,12 +2410,16 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
         );
     }
 
+    const double tail_dt = std::max(0.01, in->tot_sched_t - t_mid_s);
     out->imp_dmg_f = imp_dmg_f;
     out->imp_dmg_s = imp_dmg_s;
     out->cum_d = cum_d;
     out->cum_ds = cum_ds;
-    out->tail_d = std::max(1.0, (cum_d - cum_d_mid) / std::max(0.01, in->tot_sched_t - t_mid_s));
-    out->tail_ds = std::max(1.0, (cum_ds - cum_ds_mid) / std::max(0.01, in->tot_sched_t - t_mid_s));
+    out->tail_d = std::max(1.0, (cum_d - cum_d_mid) / tail_dt);
+    out->tail_ds = std::max(1.0, (cum_ds - cum_ds_mid) / tail_dt);
+    out->tail_hit_base = std::max(0.0, (cum_hit_base - cum_hit_base_mid) / tail_dt);
+    out->tail_hit_base_s = std::max(0.0, (cum_hit_base_s - cum_hit_base_s_mid) / tail_dt);
+    out->tail_bleed_d = std::max(0.0, (bleed_dmg_tot - bleed_dmg_mid) / tail_dt);
     out->ttk_v = ttk_v;
     out->wc_tot = wc_tot;
     out->sec_tot = sec_tot;

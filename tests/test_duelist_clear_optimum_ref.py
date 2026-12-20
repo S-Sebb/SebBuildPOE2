@@ -93,7 +93,7 @@ def test_cyclone_polish_offers_mobility_to_rageforged_on_old_chase_bar() -> None
 
 def test_cyclone_mobility_slot_refinement_marks_one_adopted_trial_per_round() -> None:
     row = _row("early")
-    start_bar = ["Magnified Area II", "Momentum", "Mobility", "Rage III"]
+    start_bar = ["Magnified Area II", "Momentum", "Efficiency I", "Rage III"]
     row["searched_supports"] = {**row["searched_supports"], "Cyclone": list(start_bar)}
     row["cyc_supports"] = list(start_bar)
     out = opt.refine_cyclone_mobility_slot("early", row)

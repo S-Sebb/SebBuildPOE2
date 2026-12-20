@@ -1049,9 +1049,9 @@ def make_the_taming(tier: str) -> v2.LiteralItem:
 
 
 def make_the_coming_calamity(tier: str) -> v2.LiteralItem:
-    """PoE2 1.0 `The Coming Calamity` (`Heroic Armour`, `Uniques/body.lua:483`: Tri-Herald + 0% Enemy Ele Res in Presence)."""
+    """PoE2 1.0 `The Coming Calamity` (`Heroic Armour`, `poe2db.tw/us/The_Coming_Calamity`: Lv61, 62 Str/Dex, Lv14 Heralds with normal Spirit reservation + 0% Enemy Ele Res in Presence)."""
     t = tier.strip().lower()
-    her_lv = {"early": 16, "mid": 18, "late": 19, "chase": 20}[t]
+    her_lv = 14
     ban_mag = {"early": 15, "mid": 16, "late": 17, "chase": 18}[t]
     all_res = {"early": 33, "mid": 35, "late": 36, "chase": 38}[t]
     her_dmg = {"early": 65, "mid": 75, "late": 82, "chase": 90}[t]
@@ -1071,7 +1071,7 @@ def make_the_coming_calamity(tier: str) -> v2.LiteralItem:
         "BodyArmour1",
         "The Coming Calamity",
         "Heroic Armour",
-        75,
+        61,
         [
             f"Grants Skill: Level {her_lv} Herald of Ash",
             f"Grants Skill: Level {her_lv} Herald of Ice",

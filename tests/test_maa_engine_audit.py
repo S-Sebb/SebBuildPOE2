@@ -1910,10 +1910,13 @@ def test_all_10_stages_zero_non_travel_attribute_nodes_and_gear_attributes():
     assert "questAct 4Eye of HinekoraTribal Medicine" in inputs_by_name
     assert "questInterlude 2QimahSeven Pillars" not in inputs_by_name, "Must keep 0 Expedition Boons / Seven Pillars"
 
-    # Act 3 Socket Group 1 MUST be enabled Worldcutter (never disabled Perforate causing PoB2 Punch fallback!)
+    # Act 3 Socket Group 1 MUST be the enabled saved Act 3 boss skill (Cyclone or Worldcutter — never disabled Perforate!)
+    act3_expected_boss = str(saved_all["campaign_stages"]["acts"]["act_3"]["skill_setup"]["main_boss"][0])
     act3_sk = pob_root.find("./Skills/SkillSet[@id='3']/Skill")
     assert (
-        act3_sk is not None and act3_sk.attrib.get("enabled") == "true" and act3_sk.attrib.get("label") == "Worldcutter"
+        act3_sk is not None
+        and act3_sk.attrib.get("enabled") == "true"
+        and act3_sk.attrib.get("label") == act3_expected_boss
     )
 
     # Act 1-6 weapons MUST match optimized campaign_stages bases and be level-legal 2H Sword bases (never Lv73 Greatsword!)

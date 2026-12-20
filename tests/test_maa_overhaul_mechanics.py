@@ -2032,8 +2032,12 @@ def test_campaign_link_search_sanitizes_combo_finisher_seed(maa_saved, act):
 
     row = maa_saved["campaign_stages"]["acts"][f"act_{act}"]
     sk, sups = row["skill_setup"]["main_boss"]
-    assert sk == "Worldcutter"
-    seeded = dict(row["skill_setup"], main_boss=(sk, ["Combo Finisher II", *sups[1:]]))
+    assert sk in ("Worldcutter", "Cyclone")
+    wc_sups = [
+        "Combo Finisher II",
+        *(sups[1:] if sk == "Worldcutter" else ("Concentrated Area", "Burgeon I" if act == 3 else "Burgeon II")),
+    ]
+    seeded = dict(row["skill_setup"], main_boss=("Worldcutter", wc_sups[: len(sups)]))
     lesson = str(maa_saved["early"].get("karui_lesson", "kaom"))
     if act == 3:
         out = PS._campaign_loadout_job(

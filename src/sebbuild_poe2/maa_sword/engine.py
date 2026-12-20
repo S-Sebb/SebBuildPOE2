@@ -4086,19 +4086,19 @@ def simulate_v3_build_tier(
         max(gg.get("surrounded_fewer_enemies", 0.0), gg.get("fewer_enemies_surrounded", 0.0)) >= 4.0
     )
     for h in bp.heralds:
-        if (h == "Herald of Blood" and free_sp_hob) or (
-            has_coming_calamity and h in ("Herald of Ash", "Herald of Ice", "Herald of Thunder")
-        ):
+        if h == "Herald of Blood" and free_sp_hob:
             active_spirit_gems.append(h)
         else:
+            # Priority-1 `poe2db.tw/us/The_Coming_Calamity`: grants Lv14 Heralds with NORMAL Spirit reservation!
             sp_used += _lua_round(30.0 * sp_mult)
             active_spirit_gems.append(h)
     if free_sp_hob and "Herald of Blood" not in active_spirit_gems:
         active_spirit_gems.append("Herald of Blood")
-    if has_coming_calamity:
-        for _cc_h in ("Herald of Ash", "Herald of Ice", "Herald of Thunder"):
-            if _cc_h not in active_spirit_gems:
-                active_spirit_gems.append(_cc_h)
+    _cc_active_heralds = (
+        sum(1 for _cc_h in ("Herald of Ash", "Herald of Ice", "Herald of Thunder") if _cc_h in active_spirit_gems)
+        if has_coming_calamity
+        else 0
+    )
     # 0-Spirit item-granted persistent skills (`Atziri's Acuity`, `Birth of Fury`)
     has_herald_royal_queen = (
         gg.get("has_herald_royal_queen", 0.0) > 0.0 or gg.get("granted_skill_herald_of_the_royal_queen", 0.0) > 0.0
@@ -4192,6 +4192,14 @@ def simulate_v3_build_tier(
     if use_seething_metal_reserved:
         sp_used += seething_sp
         active_spirit_gems.append("Seething Metal")
+    # Attrition (`GGPK:Gems.lua:12542-12561`, `act_str.lua:AttritionPlayer`): T4/Lv10, 30 Spirit persistent buff.
+    # +1% MORE Hit damage vs Rare/Unique per 2 seconds in Presence (up to 39+lv%) + Cull at >= cull_s seconds.
+    want_attr_sp = ("attr" in sp_preset_toks) or ("attrition" in sp_preset_toks)
+    attr_sp = _lua_round(30.0 * sp_mult)
+    use_attrition = want_attr_sp and (sp_used + attr_sp <= total_spirit)
+    if use_attrition:
+        sp_used += attr_sp
+        active_spirit_gems.append("Attrition")
 
     use_precision1_on_berserk = False
     use_clarity1 = False
@@ -8058,6 +8066,11 @@ def simulate_v3_build_tier(
                 exp_d += prev_r * surv
             return exp_d
 
+        attr_lv_ep = max(4, min(20, int(other_base_lv))) if use_attrition else 0
+        attr_max_pct_ep = (39.0 + float(attr_lv_ep)) if use_attrition else 0.0
+        # GGPK `act_str.lua:AttritionPlayer`: Unique Cull at (41 - 0.5*lv) - 0.25*quality (20Q: -5s).
+        attr_cull_s_ep = max(25.0, (41.0 - 0.5 * float(attr_lv_ep)) - 5.0) if use_attrition else 1e18
+
         def _run_event_pass(
             phase_mode: str, *, track_leech_pass: bool = False, disable_ele_shock: bool = False
         ) -> dict:
@@ -8237,6 +8250,9 @@ def simulate_v3_build_tier(
                     bleed_chance_frac_ws1=bleed_chance_frac_ws1,
                     bleed_chance_frac_ws2=bleed_chance_frac_ws2,
                     bb_20q_bleed_more=bb_20q_bleed_more,
+                    use_attrition=use_attrition,
+                    attr_max_pct=attr_max_pct_ep,
+                    attr_cull_s=attr_cull_s_ep,
                 )
                 if cpp_res is not None:
                     new_cpf = cpp_res.pop("_cached_phys_f")
@@ -8267,7 +8283,9 @@ def simulate_v3_build_tier(
             ev_leech_life: list[float] = [0.0] * len(all_events) if _track_life_leech else []
             ev_leech_mana: list[float] = [0.0] * len(all_events) if _track_mana_leech else []
             cum_d = cum_ds = cum_d_mid = cum_ds_mid = 0.0
-            bleed_dmg_tot = 0.0
+            cum_hit_base = cum_hit_base_s = cum_hit_base_mid = cum_hit_base_s_mid = 0.0
+            bleed_dmg_tot = bleed_dmg_mid = 0.0
+            cur_attr_hit_m = 1.0
             # Each entry: [expiry_t, p_inflict, base_dps, p_agg] (monotonically ordered by expiry_t!)
             active_bleeds: list[list[float]] = []
             cached_bdps = 0.0
@@ -8299,7 +8317,10 @@ def simulate_v3_build_tier(
                     t_prev, \
                     mid_rec, \
                     cum_d_mid, \
-                    cum_ds_mid
+                    cum_ds_mid, \
+                    cum_hit_base_mid, \
+                    cum_hit_base_s_mid, \
+                    bleed_dmg_mid
                 if t_to <= t_prev + 1e-12:
                     t_prev = t_to
                     return
@@ -8307,6 +8328,9 @@ def simulate_v3_build_tier(
                     if not mid_rec and t_to >= t_mid_s - 1e-12:
                         cum_d_mid = cum_d
                         cum_ds_mid = cum_ds
+                        cum_hit_base_mid = cum_hit_base
+                        cum_hit_base_s_mid = cum_hit_base_s
+                        bleed_dmg_mid = bleed_dmg_tot
                         mid_rec = True
                     t_prev = t_to
                     return
@@ -8337,6 +8361,9 @@ def simulate_v3_build_tier(
                     if not mid_rec and tn >= t_mid_s - 1e-12:
                         cum_d_mid = cum_d
                         cum_ds_mid = cum_ds
+                        cum_hit_base_mid = cum_hit_base
+                        cum_hit_base_s_mid = cum_hit_base_s
+                        bleed_dmg_mid = bleed_dmg_tot
                         mid_rec = True
                     tp = tn
                 t_prev = t_to
@@ -8530,7 +8557,7 @@ def simulate_v3_build_tier(
                         imp_dmg_s += ex_s
                         if rec_imp_s_cache:
                             cached_phys_s[cur_ev_idx] = phys_s
-                    return nonphys_ev + phys_f, nonphys_ev + phys_s
+                    return (nonphys_ev + phys_f) * cur_attr_hit_m, (nonphys_ev + phys_s) * cur_attr_hit_m
                 tot_e_, p_e_out = _resolve_hit_with_armour(
                     en_e_, ph_e_, hit_e_, sc_m, hc_ev_, phys_taken_m, nonphys_taken_m
                 )
@@ -8562,7 +8589,7 @@ def simulate_v3_build_tier(
                         ev_leech_life[cur_ev_idx] = ev_leech_phys[cur_ev_idx] * _llm
                     if _track_mana_leech:
                         ev_leech_mana[cur_ev_idx] = ev_leech_phys[cur_ev_idx] * _mlm
-                d_no_imp = ev_mult_v * (p_e_ * tot_e_ + (1.0 - p_e_) * tot_u_)
+                d_no_imp = ev_mult_v * (p_e_ * tot_e_ + (1.0 - p_e_) * tot_u_) * cur_attr_hit_m
                 return d_no_imp, d_no_imp
 
             bc_ground_wins = tr.get("bc_ground_windows") or ()
@@ -8584,6 +8611,7 @@ def simulate_v3_build_tier(
 
             for idx_e, (ev_t, ev_k, ev_v, ev_ws1, ev_ci) in enumerate(all_events):
                 cur_ev_idx = idx_e
+                cur_attr_hit_m = (1.0 + min(attr_max_pct_ep, float(int(ev_t // 2.0))) / 100.0) if use_attrition else 1.0
                 _advance_bleed_to(ev_t)
 
                 if any_impale_active and (not use_imp_cache or not use_imp_s_cache):
@@ -8866,7 +8894,7 @@ def simulate_v3_build_tier(
                     en_b, ph_b, hit_b = _interp_triple(h0, hb, h0_s, hb_s, "bc_u", p_bl, ti_frac)
                     sc_bc = bm_ev
                     tot_bc_, _ = _resolve_hit_with_armour(en_b, ph_b, hit_b, sc_bc, hc_ev, ow_phys_m, shock_m_ev)
-                    ev_dmg = ev_dmg_st = tot_bc_
+                    ev_dmg = ev_dmg_st = tot_bc_ * cur_attr_hit_m
                     sec_tot += ev_dmg
                 elif ev_k == "cyc_wave":
                     done_slot = slot_cyc
@@ -9107,13 +9135,22 @@ def simulate_v3_build_tier(
 
                 cum_d += ev_dmg
                 cum_ds += ev_dmg_st
-                if ttk_v < 0.0 and cum_d >= boss_eff_hp:
+                if ev_dmg > 0.0:
+                    cum_hit_base += ev_dmg / cur_attr_hit_m
+                    cum_hit_base_s += ev_dmg_st / cur_attr_hit_m
+                kill_hp_now = (
+                    (0.95 * boss_eff_hp) if (use_attrition and ev_t >= attr_cull_s_ep and ev_dmg > 0.0) else boss_eff_hp
+                )
+                if ttk_v < 0.0 and cum_d >= kill_hp_now:
                     ttk_v = ev_t
 
             _advance_bleed_to(tot_sched_t)
             if not mid_rec:
                 cum_d_mid = 0.5 * cum_d
                 cum_ds_mid = 0.5 * cum_ds
+                cum_hit_base_mid = 0.5 * cum_hit_base
+                cum_hit_base_s_mid = 0.5 * cum_hit_base_s
+                bleed_dmg_mid = 0.5 * bleed_dmg_tot
             if any_impale_active:
                 if not use_imp_cache:
                     assert abs(sum(imp_f.states.values()) - 1.0) < 1e-6
@@ -9130,8 +9167,12 @@ def simulate_v3_build_tier(
                         cached_phys_s,
                         imp_dmg_s,
                     )
-            tail_d = max(1.0, (cum_d - cum_d_mid) / max(0.01, tot_sched_t - t_mid_s))
-            tail_ds = max(1.0, (cum_ds - cum_ds_mid) / max(0.01, tot_sched_t - t_mid_s))
+            _tail_dt = max(0.01, tot_sched_t - t_mid_s)
+            tail_d = max(1.0, (cum_d - cum_d_mid) / _tail_dt)
+            tail_ds = max(1.0, (cum_ds - cum_ds_mid) / _tail_dt)
+            tail_hit_base = max(0.0, (cum_hit_base - cum_hit_base_mid) / _tail_dt)
+            tail_hit_base_s = max(0.0, (cum_hit_base_s - cum_hit_base_s_mid) / _tail_dt)
+            tail_bleed_d = max(0.0, (bleed_dmg_tot - bleed_dmg_mid) / _tail_dt)
             return {
                 "imp_f": imp_f,
                 "imp_s": imp_s,
@@ -9141,6 +9182,9 @@ def simulate_v3_build_tier(
                 "cum_ds": cum_ds,
                 "tail_d": tail_d,
                 "tail_ds": tail_ds,
+                "tail_hit_base": tail_hit_base,
+                "tail_hit_base_s": tail_hit_base_s,
+                "tail_bleed_d": tail_bleed_d,
                 "ttk_v": ttk_v,
                 "wc_tot": wc_tot,
                 "releases": releases,
@@ -9181,16 +9225,74 @@ def simulate_v3_build_tier(
             ns_rels = pass_ns.get("releases") or ()
             no_shock_wc1 = float(ns_rels[0][2]) if ns_rels else 0.0
 
-        tail_dps_hi = pass_hi["tail_d"]
-        tail_dps_lo = pass_lo["tail_d"]
+        def _integrate_attrition_tail_ttk(
+            start_t: float,
+            start_dmg: float,
+            hit_hi: float,
+            bleed_hi: float,
+            hit_lo: float,
+            bleed_lo: float,
+        ) -> float:
+            """Exact causal piecewise integration of Hit-only Attrition ramp + Unique Cull past `tot_sched_t`."""
+            t_c = start_t
+            d_c = start_dmg
+            cull_hp = 0.95 * boss_eff_hp
+            t_cap = 2.0 * attr_max_pct_ep
+            for _ in range(500):
+                target_hp = cull_hp if t_c >= attr_cull_s_ep - 1e-9 else boss_eff_hp
+                if d_c >= target_hp:
+                    return t_c
+                in_lo = d_c >= low_life_dmg_threshold
+                h_rate = hit_lo if in_lo else hit_hi
+                b_rate = bleed_lo if in_lo else bleed_hi
+                stacks = min(attr_max_pct_ep, float(int(t_c // 2.0)))
+                rate = max(1.0, h_rate * (1.0 + stacks / 100.0) + b_rate)
+                next_bounds: list[float] = []
+                if t_c < t_cap - 1e-9:
+                    next_bounds.append(float(int(t_c // 2.0) + 1) * 2.0)
+                if t_c < attr_cull_s_ep - 1e-9:
+                    next_bounds.append(attr_cull_s_ep)
+                next_t = min(next_bounds) if next_bounds else 1e9
+                dt_seg = next_t - t_c
+                if not in_lo and d_c + rate * dt_seg >= low_life_dmg_threshold and low_life_dmg_threshold < target_hp:
+                    dt_to_ll = (low_life_dmg_threshold - d_c) / rate
+                    t_c += dt_to_ll
+                    d_c = low_life_dmg_threshold
+                    continue
+                if d_c + rate * dt_seg >= target_hp:
+                    return t_c + (target_hp - d_c) / rate
+                d_c += rate * dt_seg
+                t_c = next_t
+            return t_c
+
+        if use_attrition:
+            _attr_max_m = 1.0 + attr_max_pct_ep / 100.0
+            tail_dps_hi = max(1.0, pass_hi["tail_hit_base"] * _attr_max_m + pass_hi["tail_bleed_d"])
+            tail_dps_lo = max(1.0, pass_lo["tail_hit_base"] * _attr_max_m + pass_lo["tail_bleed_d"])
+            tail_ds_hi = max(1.0, pass_hi["tail_hit_base_s"] * _attr_max_m + pass_hi["tail_bleed_d"])
+            tail_ds_lo = max(1.0, pass_lo["tail_hit_base_s"] * _attr_max_m + pass_lo["tail_bleed_d"])
+        else:
+            tail_dps_hi = pass_hi["tail_d"]
+            tail_dps_lo = pass_lo["tail_d"]
+            tail_ds_hi = pass_hi["tail_ds"]
+            tail_ds_lo = pass_lo["tail_ds"]
         tail_dps_raw = 1.0 / (high_life_hp_share / tail_dps_hi + low_life_hp_share / tail_dps_lo)
-        tail_dps_strike_raw = 1.0 / (high_life_hp_share / pass_hi["tail_ds"] + low_life_hp_share / pass_lo["tail_ds"])
+        tail_dps_strike_raw = 1.0 / (high_life_hp_share / tail_ds_hi + low_life_hp_share / tail_ds_lo)
         low_life_time_uptime = (low_life_hp_share / tail_dps_lo) / (
             high_life_hp_share / tail_dps_hi + low_life_hp_share / tail_dps_lo
         )
         ttk_s = pass_ttk["ttk_v"]
         if ttk_s < 0.0:
-            if pass_ttk["cum_d"] < low_life_dmg_threshold:
+            if use_attrition:
+                ttk_s = _integrate_attrition_tail_ttk(
+                    tot_sched_t,
+                    pass_ttk["cum_d"],
+                    pass_hi["tail_hit_base"],
+                    pass_hi["tail_bleed_d"],
+                    pass_lo["tail_hit_base"],
+                    pass_lo["tail_bleed_d"],
+                )
+            elif pass_ttk["cum_d"] < low_life_dmg_threshold:
                 ttk_s = (
                     tot_sched_t
                     + (low_life_dmg_threshold - pass_ttk["cum_d"]) / tail_dps_hi
@@ -12520,11 +12622,12 @@ def simulate_v3_build_tier(
             2, int(manual_actions_out["bossing"].get("weapon_swaps_per_boss_fight", 0))
         )
 
-    # The Coming Calamity (`Uniques/body.lua:483`): Tri-Herald Ash+Ice+Thunder (0 Spirit) + (50-100)% inc Herald dmg
-    # + 0% Enemy Elemental Resistances in Presence (already applied inside `eval_damage_hit` via `enemies_zero_ele_res`!).
-    if has_coming_calamity:
+    # The Coming Calamity (`poe2db.tw/us/The_Coming_Calamity`): Lv14 Heralds pay NORMAL Spirit reservation;
+    # credit Herald damage scaling strictly proportional to actually reserved granted Heralds (0 if none reserved)!
+    # 0% Enemy Elemental Resistances in Presence is already applied inside `eval_damage_hit` via `enemies_zero_ele_res`.
+    if has_coming_calamity and _cc_active_heralds > 0:
         _cc_her_m = 1.0 + float(gg.get("inc_herald_dmg", 80.0)) / 100.0
-        _clear_mult_extra *= 1.0 + 0.14 * _cc_her_m
+        _clear_mult_extra *= 1.0 + 0.14 * (_cc_active_heralds / 3.0) * _cc_her_m
 
     # MAA Formative Years -> Slumborn Cunning (`52303`, `other.lua:42133-42210`, `Sand_of_the_Dunes.txt`):
     # Triggers 1 stationary 1.5m Sand Disk (58% AD @Lv20, 0.15s hit interval, 1.4s dur = 9 ticks, cannot_stun)
@@ -13832,9 +13935,9 @@ def simulate_v3_build_tier(
         _flashy_pts += 1.8
         _vis_sources.append("seething_metal")
         _auto_sources.append("seething_metal")
-    if has_coming_calamity:
-        dyn_flashy.append("The Coming Calamity (Tri-Herald Ash+Ice+Thunder + 0% Enemy Ele Res)")
-        _flashy_pts += 2.2
+    if has_coming_calamity and _cc_active_heralds > 0:
+        dyn_flashy.append(f"The Coming Calamity ({_cc_active_heralds}x Lv14 Herald + 0% Enemy Ele Res)")
+        _flashy_pts += 2.2 * (_cc_active_heralds / 3.0)
         _vis_sources.append("coming_calamity_triherald")
         _auto_sources.append("coming_calamity_triherald")
         _other_fun_sources.append("coming_calamity_triherald")

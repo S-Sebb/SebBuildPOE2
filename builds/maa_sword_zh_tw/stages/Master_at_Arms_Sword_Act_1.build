@@ -2,16 +2,9 @@
   "name": "萬兵之主雙手劍 第 1 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<green>{清怪：}充能斬。\n<orange>{打王：}煉獄戰吼 → 裂地刺穿；滿榮耀放戰爭之旗。\n<rgb(110, 195, 255)>{套裝 I：}裂地刺穿、充能斬、劍刃斬、煉獄戰吼、浴血之刃、戰爭之旗\n<rgb(110, 195, 255)>{套裝 II：}裂地刺穿、充能斬、劍刃斬、煉獄戰吼、浴血之刃、戰爭之旗",
+  "description": "<green>{清怪：}浴血之刃進準備姿態 → 充能斬連鎖清圖。\n<orange>{打王：}煉獄戰吼 → 裂地刺穿。\n<rgb(110, 195, 255)>{套裝 I：}裂地刺穿、充能斬、劍刃斬、煉獄戰吼、浴血之刃、耗損\n<rgb(110, 195, 255)>{套裝 II：}裂地刺穿、充能斬、劍刃斬、煉獄戰吼、浴血之刃、耗損",
   "ascendancy": "Duelist1",
   "passives": [
-    {
-      "id": "attack_speed2_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
     {
       "id": "projectiles19",
       "level_interval": [
@@ -20,14 +13,15 @@
       ]
     },
     {
-      "id": "projectiles7",
+      "id": "strength38",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "two_handed17",
+      "id": "projectiles7",
       "level_interval": [
         1,
         100
@@ -41,21 +35,14 @@
       ]
     },
     {
-      "id": "attack_speed14",
+      "id": "fire57",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "two_handed7",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "two_handed18",
+      "id": "fire55",
       "level_interval": [
         1,
         100
@@ -70,14 +57,22 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "two_handed6",
+      "id": "projectiles28_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "projectiles28_",
+      "id": "strength39_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "fire56",
       "level_interval": [
         1,
         100
@@ -98,11 +93,19 @@
       ]
     },
     {
-      "id": "two_handed5_",
+      "id": "projectiles20",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "strength40_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "dexterity30_",
@@ -110,14 +113,15 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "two_handed20",
+      "id": "strength50",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "projectiles6__",
@@ -152,14 +156,14 @@
       "additional_text": "<orange>{打王主要技能：}搭配煉獄戰吼打出流血鑽擊爆發。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemRage",
+          "id": "Metadata/Items/Gems/SupportGemBrutality",
           "level_interval": [
             1,
             100
@@ -173,7 +177,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{清怪技能：}直接向前揮砍清怪，不用先進入準備姿態。",
+      "additional_text": "<green>{清怪技能：}按住浴血之刃進準備姿態後施放，旋轉揮砍並射出 5 道連鎖投射物清圖。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
@@ -183,7 +187,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
+          "id": "Metadata/Items/Gems/SupportGemRage",
           "level_interval": [
             1,
             100
@@ -245,7 +249,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{預留姿態技能：}第 1 章王戰未假設消耗球或免費血波，第 2 章搭配旋風斬與風切突刺後啟用。",
+      "additional_text": "<orange>{準備姿態：}清怪前按住進入準備姿態銜接充能斬連鎖投射物。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemRage",
@@ -264,28 +268,13 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemWarBanner",
+      "id": "Metadata/Items/Gem/SkillGemAttrition",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemPersistence",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
+      "additional_text": "<orange>{30 精魂：}對稀有與傳奇敵人隨存在時間累加更多擊中傷害，長戰觸發斬殺。",
+      "support_skills": []
     }
   ],
   "inventory_slots": [
