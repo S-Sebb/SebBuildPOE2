@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 第 3 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<rgb(255, 220, 110)>{任務：}岩石之劇毒藥水。\n<green>{清怪：}風切突刺（切套裝 I） → 按住旋風斬；戰鬥狂怒釘身自動回球，有狂怒球按住浴血之刃觸發血波。\n<orange>{打王：}煉獄戰吼 → 滅世天切（無連擊等待）。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、旋風斬、浴血之刃、鮮血之捷、戰鬥狂怒、耗損\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、煉獄戰吼、旋風斬、浴血之刃、鮮血之捷、戰鬥狂怒、耗損",
+  "description": "<rgb(255, 220, 110)>{任務：}岩石之劇毒藥水。\n<rgb(255, 220, 110)>{精魂 60/60：}耗損＋戰鬥狂怒。\n<green>{清怪：}風切突刺（切套裝 I） → 按住旋風斬；旋風斬釘身回球，有狂怒球按住浴血之刃觸發血波；耐打怪補雷刃聚導。\n<orange>{打王：}雷刃聚導 → 煉獄戰吼 → 滅世天切（無連擊等待）。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、旋風斬、浴血之刃、雷刃聚導、戰鬥狂怒、耗損\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、煉獄戰吼、旋風斬、浴血之刃、雷刃聚導、戰鬥狂怒、耗損",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -57,15 +57,6 @@
       ]
     },
     {
-      "id": "attack_speed14",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
-    },
-    {
       "id": "dexterity70",
       "level_interval": [
         1,
@@ -86,7 +77,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "melee23_",
@@ -238,6 +229,15 @@
         1,
         100
       ]
+    },
+    {
+      "id": "duelist110",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
     },
     {
       "id": "strength79",
@@ -480,27 +480,19 @@
       "additional_text": "<green>{武器專精套裝 I（清怪）：}選擇「武器專精：精確」（移動使用技能移速懲罰減少 20%，冷卻回復速度提高 20%）。"
     },
     {
-      "id": "AscendancyDuelist1Style1Choice2Small1",
+      "id": "AscendancyDuelist1Style1Choice1Small2",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyDuelist1StyleSelection3",
+      "id": "AscendancyDuelist1StyleSelection1",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{四昇選擇：}選擇「文化傳承」（卡魯神器／瓦爾神器／馬拉克斯神器）。"
-    },
-    {
-      "id": "AscendancyDuelist1Style3Choice3Notable1",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{四昇文化：}卡魯神器（+200 最大生命、攻擊獲得生命消耗 15% 附加物理傷害）。"
+      "additional_text": "<green>{二昇選擇：}選擇「競技場之血」。"
     }
   ],
   "skills": [
@@ -551,14 +543,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "id": "Metadata/Items/Gems/SupportGemMomentum",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMomentum",
+          "id": "Metadata/Items/Gems/SupportGemPin",
           "level_interval": [
             1,
             100
@@ -589,7 +581,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPin",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
           "level_interval": [
             1,
             100
@@ -603,7 +595,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{打王賦能：}強化滅世天切或裂地刺穿並提供額外火焰傷害。",
+      "additional_text": "<orange>{【套裝 II】}<orange>{打王賦能：}強化滅世天切並提供額外火焰傷害。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuity",
@@ -660,29 +652,29 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemHeraldOfBlood",
+      "id": "Metadata/Items/Gems/SkillGemBladeConduit",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{感電地面：}腳下鋪設 4 秒感電地面，穩定增傷並賦予旋風斬額外閃電傷害。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "id": "Metadata/Items/Gems/SupportGemIngenuity",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPin",
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
           "level_interval": [
             1,
             100
@@ -696,7 +688,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{30 精魂：}搭配釘身輔助，清怪物理命中釘身後自動獲得狂怒球。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{30 精魂：}搭配旋風斬釘身輔助，清怪物理命中釘身後自動獲得狂怒球。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemProfusion",
@@ -713,16 +705,8 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{40 精魂：}對稀有與傳奇敵人隨存在時間累加更多擊中傷害，長戰觸發斬殺。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemPrecision",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂：}對稀有與傳奇敵人隨存在時間累加更多擊中傷害，長戰觸發斬殺。",
+      "support_skills": []
     }
   ],
   "inventory_slots": [

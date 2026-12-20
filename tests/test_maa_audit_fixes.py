@@ -254,7 +254,8 @@ def test_conditional_passives_ev_hit_rec_vile_wounds_falcon_chakra(maa_saved: di
     assert r_vw["conditional_uptimes"]["vile_wounds_parsed_pct"] == 33.0
     assert r_vw["clearing"]["clear_dps"] == r_trim["clearing"]["clear_dps"]
     if r_trim["conditional_uptimes"]["boss_bleed_uptime_exp"] > 0.0:
-        assert r_vw["bossing"]["exp_eff_dps_32m"] > r_trim["bossing"]["exp_eff_dps_32m"]
+        assert r_vw["offense"]["exp"]["steady_state_dps"] > r_trim["offense"]["exp"]["steady_state_dps"]
+        assert r_vw["bossing"]["std_eff_dps_32m"] > r_trim["bossing"]["std_eff_dps_32m"]
     r_wast = v4.simulate_v3_build_tier(
         bp_l, "late", amulet_anoint="", **{**probe_kw, "fixed_alloc_nodes": alloc_trim + ["51213"]}
     )

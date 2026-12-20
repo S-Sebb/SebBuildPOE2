@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 終局後期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋狂戰。\n<green>{清怪：}風切突刺（切套裝 I） → 按住旋風斬；有狂怒球按住浴血之刃觸發血波。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 滅世天切；後續循環補浴血之刃；滿榮耀放沙暴衝擊。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、旋風斬、浴血之刃、鮮血之捷、風切居合、狂戰\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼、沙暴衝擊、狙擊者印記、旋風斬、浴血之刃、鮮血之捷、風切居合、狂戰",
+  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋狂戰。\n<green>{清怪：}風切突刺（切套裝 I） → 按住旋風斬；有狂怒球按住浴血之刃觸發血波；餘球補風切居合。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 滅世天切；後續循環補浴血之刃；滿榮耀放沙暴衝擊。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、旋風斬、浴血之刃、鮮血之捷、風切居合、狂戰\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼、沙暴衝擊、狙擊者印記、旋風斬、浴血之刃、鮮血之捷、風切居合、狂戰",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -163,7 +163,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "rage42",
@@ -185,7 +185,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed7",
@@ -211,7 +211,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "attributes48",
@@ -237,7 +237,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "area_attacks4",
@@ -320,7 +320,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "criticals68",
@@ -352,7 +352,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "strength20",
@@ -472,7 +472,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "duelist93",
@@ -516,7 +516,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "intelligence34",
@@ -524,7 +524,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed6",
@@ -597,7 +597,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "duelist76",
@@ -851,7 +851,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "fire10",
@@ -1161,7 +1161,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "physical37",
@@ -1271,7 +1271,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{三昇選擇：}選擇「防禦架勢」（每 4 秒偏斜首次擊中並賦予狂怒球）。"
+      "additional_text": "<green>{四昇選擇：}選擇「防禦架勢」（每 4 秒偏斜首次擊中並賦予狂怒球）。"
     },
     {
       "id": "AscendancyDuelist1Style1Choice2Small1",
@@ -1286,7 +1286,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{四昇選擇：}選擇「文化傳承」（卡魯神器／瓦爾神器／馬拉克斯神器）。"
+      "additional_text": "<green>{三昇選擇：}選擇「文化傳承」（卡魯神器／瓦爾神器／馬拉克斯神器）。"
     },
     {
       "id": "AscendancyDuelist1Style3Choice3Notable1",
@@ -1294,7 +1294,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{四昇文化：}卡魯神器（+200 最大生命、攻擊獲得生命消耗 15% 附加物理傷害）。"
+      "additional_text": "<green>{三昇文化：}卡魯神器（+200 最大生命、攻擊獲得生命消耗 15% 附加物理傷害）。"
     }
   ],
   "skills": [
@@ -1349,7 +1349,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。進入姿態後持續移動並引導，萌發 II 在 2 秒後達到最高加成。怪群分散時可將萌發 II 換成增幅光環 II，擴大範圍但降低持續傷害。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。進入姿態後持續移動並引導，萌發 II 在 2 秒後達到最高加成。怪群分散時可將萌發 II 換成增幅區域 II，擴大範圍但降低持續傷害。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
@@ -1663,7 +1663,28 @@
       "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{消耗狂怒球：}強化劍類武器附加物理傷害，攻擊時釋放 4 公尺錐形風波並附加風刃。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutality",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemHeft",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
@@ -1708,7 +1729,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{終局後期：}稀有雙手巨劍（宏偉巨劍）｜符文：完美鍛鐵符文、完美鍛鐵符文\n基底詞綴：此武器近戰打擊範圍提高 25%\n物理傷害提高 164%；附加 36 至 60 點物理傷害；物理傷害提高 71%；+166 命中值；所有近戰技能等級 +5；暴擊率提高 53%；+11 最大盛怒上限"
+      "additional_text": "<orange>{終局後期：}稀有雙手巨劍（宏偉巨劍）｜符文：薩卡瓦爾的天空符文、完美鍛鐵符文\n基底詞綴：此武器近戰打擊範圍提高 25%\n物理傷害提高 164%；附加 36 至 60 點物理傷害；物理傷害提高 71%；+166 命中值；所有近戰技能等級 +5；暴擊率提高 53%；+11 最大盛怒上限"
     },
     {
       "inventory_id": "Helm1",

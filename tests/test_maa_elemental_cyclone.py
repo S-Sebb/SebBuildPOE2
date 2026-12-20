@@ -49,6 +49,7 @@ def test_blade_conduit_lv9_datamine_cost_interruption_and_no_melee_empower_consu
         use_bloodied_blade=False,
         use_sand_scour=False,
         use_smark=False,
+        use_slicing_winds=False,
         spirit_preset="hob_berserk_vit2",
         formative_years="pit_fighter",
     )
@@ -160,7 +161,9 @@ def test_bereks_grip_causal_elemental_cyclone_pricing_and_zhtw_export():
     gs_bg = dataclasses.replace(IV4.MaaGearSpec(**gs_d), ring2_mode="bereks_grip")
     items_bg = IV4.build_maa_architecture_items("late", gs_bg, anoint_name=late["anoint_name"])
 
-    bp_bg = dataclasses.replace(bp, use_blade_conduit=False, map_stance_mode="none", map_charge_route="none")
+    bp_bg = dataclasses.replace(
+        bp, use_blade_conduit=False, use_slicing_winds=False, map_stance_mode="none", map_charge_route="none"
+    )
     r_bg = E.simulate_v3_build_tier(
         bp_bg,
         "late",
@@ -345,6 +348,7 @@ def test_causal_map_stance_blood_and_sand_earned_charges_zero_free_and_4_scenari
         use_bloodied_blade=False,
         use_sand_scour=False,
         use_smark=False,
+        use_slicing_winds=False,
         map_stance_mode="none",
         map_charge_route="none",
         spirit_preset="hob_berserk_vit2",

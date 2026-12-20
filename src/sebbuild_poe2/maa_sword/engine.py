@@ -938,6 +938,12 @@ DEFAULT_FANGS_OF_AGNAR_SUPPORTS: tuple[str, ...] = (
     "Heavy Swing",
     "Rapid Attacks II",
 )
+DEFAULT_SLICING_WINDS_SUPPORTS: tuple[str, ...] = (
+    "Brutality II",
+    "Prolonged Duration II",
+    "Heft",
+    "Execute II",
+)
 
 # Complete Priority-1 PoE2 1.0 audit of ALL remaining Sword-exclusive skills (GGPK `Data/Skills/act_str.lua`, `other.lua`,
 # `Data/Gems.lua`, and `data/poe2db_1.0/*.txt`), recorded in `search_evidence.unmodeled_sword_skills_audit`.
@@ -2857,7 +2863,11 @@ def _compute_stage_attr_requirements(
         )
         entries.append(("Shock and Awe", max(13, min(20, std_gem_lv)), sa_sups))
     if bp.use_slicing_winds:
-        sw_sups = tuple(bp.slicing_winds_supports) if bp.slicing_winds_supports is not None else ("Brutality I",)
+        sw_sups = (
+            tuple(bp.slicing_winds_supports)
+            if bp.slicing_winds_supports is not None
+            else DEFAULT_SLICING_WINDS_SUPPORTS
+        )
         entries.append(("Slicing Winds", max(7, min(20, std_gem_lv)), sw_sups))
     _clr_mode_req = (bp.clear_skill_mode or "cyclone").strip().lower()
     if _clr_mode_req == "eviscerate":
@@ -12544,7 +12554,8 @@ def simulate_v3_build_tier(
         _eng_aps = max(1.0, 1.45 * (1.0 + tot_inc_as / 100.0))
         _eng_cast_s = 1.0 / _eng_aps
         _ws3_swap_s = max(0.0, float(bp.ws3_swap_overhead_s))
-        _eng_overhead_s = _eng_cast_s + _ws3_swap_s
+        # Round-trip swap overhead: WS2 -> WS3 to cast Engage, then WS3 -> WS2 to resume 2H Sword rotation.
+        _eng_overhead_s = _eng_cast_s + 2.0 * _ws3_swap_s
         _wc_casts_n = max(1, int(mc_exp.get("wc_casts", 1)))
         _wc_cadence_s = max(1.5, float(tot_t_mc) / _wc_casts_n)
         _wc_dps_share = max(0.0, min(1.0, float(exp_res.get("wc_dps_share", 50.0)) / 100.0))
@@ -14456,57 +14467,166 @@ def simulate_v3_build_tier(
             "inc_ms_pct": 30.0,
         }
     # Allocate shared remaining Frenzy to Slicing Winds first, then Echoing Strikes (zero double-counting).
+    # Model bossing and mapping Frenzy competition SEPARATELY:
+    # - `Slicing_Winds.txt:48`: consumes ALL Frenzy Charges on cast (0.75s base cast time).
+    # - In mapping with `map_stance_mode in ("blood", "sand")`, Bloodied Blade / Sand Scour consume Frenzy FIRST;
+    #   ONLY genuine mapping Frenzy surplus (`sc_multi.charges_earned - sc_multi.charges_spent >= 1.0` over the 24s
+    #   multi-pack map) can fund Slicing Winds in clear — NEVER bossing Sniper's Mark surplus!
+    # - Count Slicing Winds' periodic manual cast honestly in `manual_actions` (`setup_presses_per_10s`, button counts)
+    #   and deduct its cast-time opportunity cost from clear DPS!
     if bp.use_slicing_winds:
         _sw_lv = max(7, min(20, int(other_base_lv)))
         _sw_row = SLICING_WINDS_FULL[_sw_lv]
-        _sw_sups = set(bp.slicing_winds_supports or ("Brutality I",))
+        _sw_sups_tup = (
+            tuple(bp.slicing_winds_supports)
+            if bp.slicing_winds_supports is not None
+            else DEFAULT_SLICING_WINDS_SUPPORTS
+        )
+        _sw_sups = set(_sw_sups_tup)
         _sw_cost = float(_sw_row["mana"])
         _sw_cost_m = 1.0
+        _gm_all_sw = GM.load_all_gem_meta()
         for _sn in _sw_sups:
-            _cm = GM.get_gem_meta(_sn).cost_multiplier_pct if _sn in GM.load_all_gem_meta() else None
+            _cm = _gm_all_sw[_sn].cost_multiplier_pct if _sn in _gm_all_sw else None
             if _cm:
                 _sw_cost_m *= float(_cm) / 100.0
         _sw_cost *= _sw_cost_m
         _sw_dur_m = (
             1.35 if "Prolonged Duration II" in _sw_sups else (1.30 if "Prolonged Duration I" in _sw_sups else 1.0)
         )
+        _sw_perp_m = 0.75 if "Perpetual Charge" in _sw_sups else 1.0
+        _sw_phys_more = 1.25 if "Brutality II" in _sw_sups else (1.20 if "Brutality I" in _sw_sups else 1.0)
+        _sw_heft_m = 1.15 if "Heft" in _sw_sups else 1.0
+        _sw_conc_m = 1.30 if "Concentrated Area" in _sw_sups else 1.0
         _sw_cast_t = 0.75 / max(0.5, 1.0 + (tst.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]) / 100.0)
+
+        # 1. Bossing Slicing Winds uptime strictly from bossing Frenzy surplus (`_frenzy_rem_s`)
         if _frenzy_rem_s > 1e-6:
             _sw_charges = max(1, _max_frenzy_opt)
             _sw_dur_s = 6.0 * _sw_charges * 1.20 * _sw_dur_m  # 20Q +20% inc duration (`Slicing_Winds.txt:62`)
-            _sw_eff_charges_cost = float(_sw_charges)  # charge_skip_consume_chance is Gemling-only altQualityStats
+            _sw_eff_charges_cost = float(_sw_charges) * _sw_perp_m
             _sw_ramp_s = _sw_eff_charges_cost / _frenzy_rem_s
             _sw_cyc_s = max(_sw_dur_s, _sw_ramp_s) + _sw_cast_t
-            _sw_uptime = min(1.0, _sw_dur_s / _sw_cyc_s)
+            _sw_boss_uptime = min(1.0, _sw_dur_s / _sw_cyc_s)
             _frenzy_rem_s = max(0.0, _frenzy_rem_s - (_sw_eff_charges_cost / _sw_cyc_s))
-            _sw_cost_rate = _sw_cost / max(0.5, _sw_cyc_s)
-            _opt_boss_cost_s += _sw_cost_rate
-            _opt_clear_cost_s += _sw_cost_rate
+            _sw_boss_cost_rate = _sw_cost / max(0.5, _sw_cyc_s)
+            _opt_boss_cost_s += _sw_boss_cost_rate
             _sw_flat_p = 0.5 * (float(_sw_row["p_min"]) + float(_sw_row["p_max"])) * _sw_charges
-            _sw_wave_hit = (base_p_hit + _sw_flat_p) * (float(_sw_row["ad_pct"]) / 100.0) * hit_chance
+            _sw_wave_hit = (
+                (base_p_hit * _sw_heft_m + _sw_flat_p)
+                * (float(_sw_row["ad_pct"]) / 100.0)
+                * _sw_phys_more
+                * _sw_conc_m
+                * hit_chance
+            )
             _sw_wave_dps = (
                 _sw_wave_hit
                 * float(est_hits_s)
-                * _sw_uptime
+                * _sw_boss_uptime
                 * (1.0 + (tst["inc_phys"] + tst["inc_area_dmg"] + tst["inc_attack"]) / 100.0)
             )
+            # Honest boss cast-time opportunity cost + conservative Shockwave contribution!
+            _sw_boss_cast_frac = min(0.25, _sw_cast_t / max(0.5, _sw_cyc_s))
+            _sw_std_net = round(float(std_res["eff_dps_32m"]) * (1.0 - _sw_boss_cast_frac) + _sw_wave_dps)
+            _sw_exp_net = round(float(exp_res["eff_dps_32m"]) * (1.0 - _sw_boss_cast_frac) + _sw_wave_dps)
+            std_res = {
+                **std_res,
+                "eff_dps_32m": _sw_std_net,
+                "steady_state_dps": round(
+                    float(std_res["steady_state_dps"]) * (1.0 - _sw_boss_cast_frac) + _sw_wave_dps
+                ),
+            }
+            exp_res = {
+                **exp_res,
+                "eff_dps_32m": _sw_exp_net,
+                "steady_state_dps": round(
+                    float(exp_res["steady_state_dps"]) * (1.0 - _sw_boss_cast_frac) + _sw_wave_dps
+                ),
+            }
+            # Record manual boss setup action in `manual_actions_out`
+            _sw_boss_casts_48 = max(1, round(tot_t_mc / max(1.0, _sw_cyc_s)))
+            boss_setup_detail.append(
+                {
+                    "skill": "Slicing Winds",
+                    "role": "frenzy_wind_waves_buff",
+                    "casts_48cyc": _sw_boss_casts_48,
+                    "avg_cadence_s": round(_sw_cyc_s, 2),
+                }
+            )
+            manual_actions_out["bossing"]["setup_button_count"] = len(boss_setup_detail)
+            manual_actions_out["bossing"]["total_combat_buttons"] = 2 + len(boss_setup_detail)
         else:
             _sw_charges = 0
             _sw_dur_s = 0.0
-            _sw_uptime = 0.0
+            _sw_cyc_s = 0.0
+            _sw_boss_uptime = 0.0
+            _sw_boss_cost_rate = 0.0
             _sw_wave_dps = 0.0
+
+        # 2. Mapping Slicing Winds uptime strictly from MAPPING Frenzy surplus AFTER Bloodied Blade / Sand Scour!
+        _sw_map_elapsed = max(1.0, float(sc_multi["elapsed_s"]))
+        if eff_map_stance in ("blood", "sand") and float(sc_multi["enhanced_spin_uptime_frac"]) > 0.0:
+            _map_frenzy_surplus_24s = max(0.0, float(sc_multi["charges_earned"]) - float(sc_multi["charges_spent"]))
+        else:
+            _map_frenzy_surplus_24s = float(sc_multi["charges_earned"]) + float(bs_frenzy_per_s) * _sw_map_elapsed
+        _map_frenzy_rem_s = _map_frenzy_surplus_24s / _sw_map_elapsed
+
+        if _map_frenzy_surplus_24s >= 1.0 - 1e-9 and _map_frenzy_rem_s > 1e-6:
+            _sw_map_charges = max(1, min(_max_frenzy_opt, math.floor(_map_frenzy_surplus_24s + 1e-9)))
+            _sw_map_dur_s = 6.0 * _sw_map_charges * 1.20 * _sw_dur_m
+            _sw_map_eff_ch = float(_sw_map_charges) * _sw_perp_m
+            _sw_map_ramp_s = _sw_map_eff_ch / _map_frenzy_rem_s
+            _sw_map_cyc_s = max(_sw_map_dur_s, _sw_map_ramp_s) + _sw_cast_t
+            _sw_map_uptime = min(1.0, _sw_map_dur_s / _sw_map_cyc_s)
+            _sw_map_cost_rate = _sw_cost / max(0.5, _sw_map_cyc_s)
+            _opt_clear_cost_s += _sw_map_cost_rate
+            # Honest manual cast-time pause & periodic button press in mapping!
+            _sw_map_cast_frac = min(0.25, _sw_cast_t / max(0.5, _sw_map_cyc_s))
+            clear_dps *= 1.0 - _sw_map_cast_frac
+            pack_clear_dps = clear_dps * pack_clear_mult
+            _sw_presses_10s = 10.0 / max(1.0, _sw_map_cyc_s)
+            _map_ma = manual_actions_out["mapping"]
+            _map_ma["optional_setup_inputs"].append(
+                f"Slicing Winds (consume surplus Frenzy every ~{round(_sw_map_cyc_s, 1)}s -> 4m Wind Waves)"
+            )
+            _map_ma["combat_button_count"] = (
+                1 + len(_map_ma["recurring_setup_inputs"]) + len(_map_ma["optional_setup_inputs"])
+            )
+            _map_ma["setup_presses_per_10s"] = round(float(_map_ma["setup_presses_per_10s"]) + _sw_presses_10s, 2)
+        else:
+            _sw_map_charges = 0
+            _sw_map_dur_s = 0.0
+            _sw_map_cyc_s = 0.0
+            _sw_map_uptime = 0.0
+            _sw_map_cost_rate = 0.0
+
+        _sw_map_active = bool(_sw_map_uptime >= 0.25)
+        _sw_boss_active = bool(_sw_boss_uptime >= 0.25)
+        _sw_uptime = _sw_map_uptime if _sw_map_active else _sw_boss_uptime
         _opt_skills["Slicing Winds"] = {
-            "active": _sw_uptime > 0.0,
+            "active": bool(_sw_map_active or _sw_boss_active),
+            "map_active": _sw_map_active,
+            "boss_active": _sw_boss_active,
             "level": _sw_lv,
+            "supports": list(_sw_sups_tup),
             "cost": round(_sw_cost, 1),
             "cost_resource": "life" if has_blood_magic else "mana",
             "cast_time_s": round(_sw_cast_t, 3),
             "frenzy_consumed": _sw_charges,
+            "map_frenzy_consumed": _sw_map_charges,
+            "map_frenzy_surplus_24s": round(_map_frenzy_surplus_24s, 2),
             "duration_s": round(_sw_dur_s, 2),
+            "map_duration_s": round(_sw_map_dur_s, 2),
+            "map_cycle_s": round(_sw_map_cyc_s, 2),
             "uptime": round(_sw_uptime, 3),
+            "boss_uptime": round(_sw_boss_uptime, 3),
+            "map_uptime": round(_sw_map_uptime, 3),
+            "boss_cost_per_s": round(_sw_boss_cost_rate, 2),
+            "clear_cost_per_s": round(_sw_map_cost_rate, 2),
             "shockwave_conservative_dps": round(_sw_wave_dps, 1),
         }
-        if _sw_uptime > 0.0:
+        # Only award mapping flashy/auto-trigger credit when Slicing Winds has genuine MAPPING uptime!
+        if _sw_map_active:
             dyn_flashy.append("Slicing Winds (4m cone Shockwaves + Wind Blades)")
             _flashy_pts += 1.5
             _vis_sources.append("slicing_winds")
@@ -14528,17 +14648,28 @@ def simulate_v3_build_tier(
                 _es_cost_m *= float(_cm) / 100.0
         _es_cost *= _es_cost_m
         _es_cast_t = 0.80 / max(0.5, 1.0 + (tst.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]) / 100.0)
-        _es_consumed = min(_max_frenzy_opt, math.floor(_frenzy_rem_s * _es_cd_s))
-        _es_can_cast = _es_consumed >= 1
-        _es_afterimages = (1 + _es_consumed) if _es_can_cast else 0
         # `Keywords.txt:7827`: "Conditional Skills cannot be Echoed."
         # `Worldcutter.txt:331` is `Strike` without `Conditional` unless linked with `Combo Finisher` (`Combo_Finisher_II.txt:41`).
         # `Echoing_Strikes.txt:49,60` echoes in additional locations (`Keywords.txt:7822`: Echo deals 50% less damage);
         # retain conservative 0.0 single-target boss overlap DPS.
         _wc_has_cf = bool(wc_has_combo_finisher) or bool(_wc_sup_set_opt & {"Combo Finisher I", "Combo Finisher II"})
         _es_can_echo_wc = not _wc_has_cf
+        _es_map_elapsed = max(1.0, float(sc_multi["elapsed_s"]))
+        if eff_map_stance in ("blood", "sand") and float(sc_multi["enhanced_spin_uptime_frac"]) > 0.0:
+            _es_map_frenzy_s = (
+                max(0.0, float(sc_multi["charges_earned"]) - float(sc_multi["charges_spent"])) / _es_map_elapsed
+            )
+        else:
+            _es_map_frenzy_s = (
+                float(sc_multi["charges_earned"]) + float(bs_frenzy_per_s) * _es_map_elapsed
+            ) / _es_map_elapsed
+        _es_frenzy_src_s = _frenzy_rem_s if _es_can_echo_wc else _es_map_frenzy_s
+        _es_consumed = min(_max_frenzy_opt, math.floor(_es_frenzy_src_s * _es_cd_s))
+        _es_can_cast = _es_consumed >= 1
+        _es_afterimages = (1 + _es_consumed) if _es_can_cast else 0
         if _es_can_cast:
-            _frenzy_rem_s = max(0.0, _frenzy_rem_s - (_es_consumed / max(0.5, _es_cd_s)))
+            if _es_can_echo_wc:
+                _frenzy_rem_s = max(0.0, _frenzy_rem_s - (_es_consumed / max(0.5, _es_cd_s)))
             _es_cost_rate = _es_cost / max(0.5, _es_cd_s)
             _opt_clear_cost_s += _es_cost_rate
             if _es_can_echo_wc:
@@ -14885,7 +15016,11 @@ def simulate_v3_build_tier(
             **({"Defiance Banner": list(bp.defiance_banner_supports)} if bp.defiance_banner_supports else {}),
             **({"Echoing Strikes": list(bp.echoing_strikes_supports)} if bp.echoing_strikes_supports else {}),
             **({"Shock and Awe": list(bp.shock_and_awe_supports)} if bp.shock_and_awe_supports else {}),
-            **({"Slicing Winds": list(bp.slicing_winds_supports)} if bp.slicing_winds_supports else {}),
+            **(
+                {"Slicing Winds": list(bp.slicing_winds_supports or DEFAULT_SLICING_WINDS_SUPPORTS)}
+                if (bp.use_slicing_winds or bp.slicing_winds_supports)
+                else {}
+            ),
             **({"Seething Metal": list(bp.seething_supports)} if bp.seething_supports else {}),
             **({"Rain of Steel": list(bp.rain_of_steel_supports)} if bp.rain_of_steel_supports else {}),
             **({"Blade Plunge": list(bp.blade_plunge_supports)} if bp.blade_plunge_supports else {}),
@@ -14944,7 +15079,7 @@ def simulate_v3_build_tier(
             "has_shock_and_awe": bool(
                 bp.use_shock_and_awe and _opt_skills.get("Shock and Awe", {}).get("net_positive")
             ),
-            "has_slicing_winds": bool(bp.use_slicing_winds and _opt_skills.get("Slicing Winds", {}).get("active")),
+            "has_slicing_winds": bool(bp.use_slicing_winds and _opt_skills.get("Slicing Winds", {}).get("map_active")),
             "has_ancestral_cry": bool(bp.use_ancestral_cry and _opt_skills.get("Ancestral Cry", {}).get("active")),
             "has_eviscerate": bool(_eviscerate_active),
             "has_infernal_step": bool(_infernal_step_active),

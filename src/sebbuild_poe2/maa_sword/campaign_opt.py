@@ -146,7 +146,7 @@ CAMPAIGN_STAGE_SPECS: dict[int, dict] = {
         "act": 4,
         "char_lv": 54,
         "passive_budget": 70,
-        "asc_pts": 6,
+        "asc_pts": 4,
         "max_support_tier": 4,
         "spirit_cap": 60,
         "weapon_candidates": ("Claymore", "Twilight Longsword", "Saw Blade"),
@@ -1107,8 +1107,35 @@ _JAGGED_EDGE_TBL: dict[int, tuple[float, float]] = {
 _CAMPAIGN_NON_DASH_FRENZY_SOURCES: frozenset[str] = frozenset({"Sniper's Mark", "Combat Frenzy", "Blood Rage"})
 
 
+def verify_ascendancy_connected(asc_nodes: Sequence[str], start_nid: str = "62386") -> bool:
+    """Verify every allocated ascendancy node forms a single connected subgraph from `start_nid` within ascendancy nodes."""
+    nodes_set = {str(n) for n in asc_nodes if str(n)}
+    if not nodes_set:
+        return True
+    full_set = nodes_set | {start_nid}
+    raw = E.RAW_NODES
+    asc_only = {n for n in full_set if n == start_nid or str(raw.get(n, {}).get("id") or "").startswith("Ascendancy")}
+    if asc_only != full_set:
+        return False
+    vis: set[str] = {start_nid}
+    q: list[str] = [start_nid]
+    while q:
+        u = q.pop(0)
+        nd = raw.get(u, {})
+        for nb in (nd.get("in") or []) + (nd.get("out") or []):
+            snb = str(nb)
+            if snb in full_set and snb not in vis:
+                vis.add(snb)
+                q.append(snb)
+    return vis == full_set
+
+
 def _has_campaign_frenzy_source(skill_cand: dict, asc_nodes: Sequence[str] = ()) -> bool:
-    """True when a campaign Act 2-6 bar has a non-Dash-kill Frenzy source (or does not run stance Cyclone)."""
+    """True when a campaign Act 2-6 bar has a causal clear Frenzy source (or does not run stance Cyclone).
+
+    For Combat Frenzy + Pin, ONLY Pin on `main_clear` or `Rending Dash` qualifies — NEVER `Herald of Blood + Pin`
+    alone (which creates a circular Blood Loss deadlock when base Cyclone has 0 Bleed).
+    """
     if skill_cand["main_clear"][0] != "Cyclone":
         return True
     bmap = dict(skill_cand["buffs"])
@@ -1117,10 +1144,9 @@ def _has_campaign_frenzy_source(skill_cand: dict, asc_nodes: Sequence[str] = ())
     if "Sniper's Mark" in bmap or "Blood Rage" in bmap or "57008" in set(asc_nodes):
         return True
     if "Combat Frenzy" in bmap:
-        all_sups = set(skill_cand["main_clear"][1]) | set(skill_cand["dash"][1])
-        for _, sl in skill_cand["buffs"]:
-            all_sups.update(sl)
-        return "Pin" in all_sups
+        main_has_pin = "Pin" in set(skill_cand["main_clear"][1])
+        dash_has_pin = skill_cand["dash"][0] == "Rending Dash" and ("Pin" in set(skill_cand["dash"][1]))
+        return main_has_pin or dash_has_pin
     return False
 
 
@@ -1596,57 +1622,93 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 ],
             },
             {
-                "id": "a3_wc_conc_stoic_cyc_cf_pin_attr_hob",
+                "id": "a3_wc_conc_stoic_cyc_pin_cf_hob",
+                "main_boss": ("Worldcutter", ("Concentrated Area", "Stoicism I", "Brutality II")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency I", "Stomping Ground", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery I", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I", "Perpetual Charge")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                ],
+            },
+            {
+                "id": "a3_wc_conc_stoic_cyc_rdpin_cf_hob",
                 "main_boss": ("Worldcutter", ("Concentrated Area", "Stoicism I", "Brutality II")),
                 "main_clear": ("Cyclone", ("Mobility", "Brutality II", "Momentum")),
                 "dash": ("Rending Dash", ("Efficiency I", "Stomping Ground", "Pin")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery I", "Raging Cry", "Tireless")),
                     ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I", "Perpetual Charge")),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Pin")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
                     ("Combat Frenzy", ("Charge Profusion I",)),
-                    ("Attrition", ("Precision I",)),
                 ],
             },
             {
-                "id": "a3_wc_conc_stoic_bc_cyc_cf_pin_attr_hob",
+                "id": "a3_wc_conc_stoic_bc_cyc_pin_cf_attr",
                 "main_boss": ("Worldcutter", ("Concentrated Area", "Stoicism I", "Close Combat I")),
-                "main_clear": ("Cyclone", ("Mobility", "Stoicism I", "Momentum")),
-                "dash": ("Rending Dash", ("Efficiency I", "Stomping Ground", "Pin")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency I", "Stomping Ground", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery I", "Raging Cry", "Tireless")),
                     ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I", "Perpetual Charge")),
                     ("Blade Conduit", ("Lightning Attunement", "Cooldown Recovery I", "Efficiency I")),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Pin")),
                     ("Combat Frenzy", ("Charge Profusion I",)),
-                    ("Attrition", ("Precision I",)),
+                    ("Attrition", ()),
                 ],
             },
             {
-                "id": "a3_perforate_conc_cresc_stoic_cyc_cf_wb_hob_br",
-                "main_boss": ("Perforate", ("Concentrated Area", "Crescendo I", "Stoicism I")),
+                "id": "a3_wc_conc_stoic_bc_cyc_hob_attr",
+                "main_boss": ("Worldcutter", ("Concentrated Area", "Stoicism I", "Close Combat I")),
                 "main_clear": ("Cyclone", ("Mobility", "Brutality II", "Momentum")),
-                "dash": ("Rending Dash", ("Efficiency I", "Stomping Ground", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency I", "Stomping Ground", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery I", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I", "Perpetual Charge")),
+                    ("Blade Conduit", ("Lightning Attunement", "Cooldown Recovery I", "Efficiency I")),
+                    ("Sniper's Mark", ("Cooldown Recovery I", "Efficiency I")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
+                    ("Attrition", ()),
+                ],
+            },
+            {
+                "id": "a3_wc_conc_stoic_bc_cyc_hob_wb",
+                "main_boss": ("Worldcutter", ("Concentrated Area", "Stoicism I", "Close Combat I")),
+                "main_clear": ("Cyclone", ("Mobility", "Brutality II", "Momentum")),
+                "dash": ("Rending Dash", ("Efficiency I", "Stomping Ground", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery I", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I", "Perpetual Charge")),
+                    ("Blade Conduit", ("Lightning Attunement", "Cooldown Recovery I", "Efficiency I")),
+                    ("Sniper's Mark", ("Cooldown Recovery I", "Efficiency I")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area I")),
+                ],
+            },
+            {
+                "id": "a3_perforate_conc_cresc_stoic_cyc_pin_cf_wb_br",
+                "main_boss": ("Perforate", ("Concentrated Area", "Crescendo I", "Stoicism I")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency I", "Stomping Ground", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery I", "Raging Cry", "Tireless")),
                     ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I", "Perpetual Charge")),
                     ("Blood Rage", ()),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Pin")),
                     ("Combat Frenzy", ("Charge Profusion I",)),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area I")),
                 ],
             },
             {
-                "id": "a3_cyc_bc_boss_cf_hob_wb_br",
-                "main_boss": ("Cyclone", ("Mobility", "Stoicism I", "Momentum")),
-                "main_clear": ("Cyclone", ("Mobility", "Stoicism I", "Momentum")),
-                "dash": ("Rending Dash", ("Efficiency I", "Stomping Ground", "Pin")),
+                "id": "a3_cyc_bc_boss_cf_pin_wb_br",
+                "main_boss": ("Cyclone", ("Mobility", "Momentum", "Pin")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency I", "Stomping Ground", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery I", "Raging Cry", "Tireless")),
                     ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I", "Perpetual Charge")),
                     ("Blood Rage", ()),
                     ("Blade Conduit", ("Lightning Attunement", "Cooldown Recovery I", "Efficiency I")),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Pin")),
                     ("Combat Frenzy", ("Charge Profusion I",)),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area I")),
                 ],
@@ -1738,82 +1800,102 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 ],
             },
             {
-                "id": "a4_wc_conc_rf1_ac1_sb_cyc_cf_hob_attr_wd",
+                "id": "a4_wc_conc_rf1_ac1_sb_cyc_pin_cf_hob",
+                "main_boss": ("Worldcutter", ("Concentrated Area", "Rageforged I", "Ancestral Call I", "Burgeon II")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Efficiency II", "Perpetual Charge")),
+                    ("Sandblast", ("Concentrated Area", "Close Combat I", "Brutality II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                ],
+            },
+            {
+                "id": "a4_wc_conc_rf1_ac1_bc_sb_cyc_pin_cf_attr",
+                "main_boss": ("Worldcutter", ("Concentrated Area", "Rageforged I", "Ancestral Call I", "Burgeon II")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Efficiency II", "Perpetual Charge")),
+                    ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Sandblast", ("Concentrated Area", "Close Combat I", "Brutality II")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("Attrition", ()),
+                ],
+            },
+            {
+                "id": "a4_wc_conc_rf1_ac1_bc_sb_cyc_rdpin_cf_hob",
                 "main_boss": ("Worldcutter", ("Concentrated Area", "Rageforged I", "Ancestral Call I", "Burgeon II")),
                 "main_clear": ("Cyclone", ("Mobility", "Brutality II", "Momentum", "Burgeon II")),
                 "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground", "Pin")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
                     ("Bloodied Blade", ("Rapid Attacks II", "Efficiency II", "Perpetual Charge")),
+                    ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
                     ("Sandblast", ("Concentrated Area", "Close Combat I", "Brutality II")),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Pin")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
                     ("Combat Frenzy", ("Charge Profusion I",)),
-                    ("Attrition", ()),
-                    ("Wind Dancer", ()),
                 ],
             },
             {
-                "id": "a4_wc_conc_rf1_ac1_bc_sb_cyc_cf_hob_attr_wd",
+                "id": "a4_wc_conc_rf1_ac1_bc_sb_cyc_smark_hob_attr",
                 "main_boss": ("Worldcutter", ("Concentrated Area", "Rageforged I", "Ancestral Call I", "Burgeon II")),
-                "main_clear": ("Cyclone", ("Mobility", "Rageforged I", "Momentum", "Burgeon II")),
-                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground", "Pin")),
+                "main_clear": ("Cyclone", ("Mobility", "Brutality II", "Momentum", "Burgeon II")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
                     ("Bloodied Blade", ("Rapid Attacks II", "Efficiency II", "Perpetual Charge")),
                     ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
                     ("Sandblast", ("Concentrated Area", "Close Combat I", "Brutality II")),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Pin")),
-                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
                     ("Attrition", ()),
-                    ("Wind Dancer", ()),
                 ],
             },
             {
-                "id": "a4_wc_conc_rf1_lt_hs_sb_cyc_cf_hob_attr_je",
+                "id": "a4_wc_conc_rf1_lt_hs_sb_cyc_smark_hob_attr",
                 "main_boss": ("Worldcutter", ("Concentrated Area", "Rageforged I", "Heavy Swing", "Lifetap")),
                 "main_clear": ("Cyclone", ("Mobility", "Brutality II", "Momentum", "Burgeon II")),
-                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
                     ("Bloodied Blade", ("Rapid Attacks II", "Efficiency II", "Perpetual Charge")),
                     ("Sandblast", ("Concentrated Area", "Close Combat I", "Brutality II")),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Pin")),
-                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II")),
                     ("Attrition", ()),
-                    ("Jagged Edge", ()),
                 ],
             },
             {
-                "id": "a4_perforate_conc_cresc2_rf1_sb_cyc_cf_hob_wb_attr",
+                "id": "a4_perforate_conc_cresc2_rf1_sb_cyc_pin_cf_wb",
                 "main_boss": ("Perforate", ("Concentrated Area", "Crescendo II", "Rageforged I", "Brutality II")),
-                "main_clear": ("Cyclone", ("Mobility", "Brutality II", "Momentum", "Burgeon II")),
-                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground", "Pin")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
                     ("Bloodied Blade", ("Rapid Attacks II", "Efficiency II", "Perpetual Charge")),
                     ("Blood Rage", ()),
                     ("Sandblast", ("Concentrated Area", "Close Combat I", "Brutality II")),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Pin")),
                     ("Combat Frenzy", ("Charge Profusion I",)),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
-                    ("Attrition", ()),
                 ],
             },
             {
-                "id": "a4_cyc_bc_sb_cf_hob_wb_attr",
-                "main_boss": ("Cyclone", ("Mobility", "Burgeon II", "Momentum", "Rage II")),
-                "main_clear": ("Cyclone", ("Mobility", "Burgeon II", "Momentum", "Rage II")),
-                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground", "Pin")),
+                "id": "a4_cyc_bc_sb_cf_pin_wb",
+                "main_boss": ("Cyclone", ("Mobility", "Burgeon II", "Momentum", "Pin")),
+                "main_clear": ("Cyclone", ("Mobility", "Burgeon II", "Momentum", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
                     ("Bloodied Blade", ("Rapid Attacks II", "Efficiency II", "Perpetual Charge")),
                     ("Blood Rage", ()),
                     ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
                     ("Sandblast", ("Concentrated Area", "Close Combat I", "Brutality II")),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Pin")),
                     ("Combat Frenzy", ("Charge Profusion I",)),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
-                    ("Attrition", ()),
                 ],
             },
         ]
@@ -1916,23 +1998,36 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 ],
             },
             {
-                "id": f"a{act_num}_wc_conc_rf2_ac2_sb_cyc_cf_hob_bsk_attr_wd",
+                "id": f"a{act_num}_wc_conc_rf2_ac2_sb_cyc_pin_cf_hob_attr",
                 "main_boss": ("Worldcutter", ("Concentrated Area", "Rageforged II", "Ancestral Call II", "Burgeon II")),
-                "main_clear": ("Cyclone", ("Mobility", "Rageforged II", "Momentum", "Burgeon II")),
-                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground", "Pin")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
                     ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
                     ("Sandblast", ("Concentrated Area", "Close Combat II", "Heft")),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft", "Pin")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
                     ("Combat Frenzy", ("Charge Profusion I",)),
                     ("Attrition", ("Precision I",)),
-                    ("Berserk", ()),
-                    ("Wind Dancer", ()),
                 ],
             },
             {
-                "id": f"a{act_num}_wc_conc_rf2_ac2_bc_sb_cyc_cf_hob_bsk_attr_wd",
+                "id": f"a{act_num}_wc_conc_rf2_ac2_bc_sb_cyc_pin_cf_hob_attr",
+                "main_boss": ("Worldcutter", ("Concentrated Area", "Rageforged II", "Ancestral Call II", "Burgeon II")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
+                    ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Sandblast", ("Concentrated Area", "Close Combat II", "Heft")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("Attrition", ("Precision I",)),
+                ],
+            },
+            {
+                "id": f"a{act_num}_wc_conc_rf2_ac2_bc_sb_cyc_rdpin_cf_hob_attr",
                 "main_boss": ("Worldcutter", ("Concentrated Area", "Rageforged II", "Ancestral Call II", "Burgeon II")),
                 "main_clear": ("Cyclone", ("Mobility", "Rageforged II", "Momentum", "Burgeon II")),
                 "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground", "Pin")),
@@ -1941,47 +2036,57 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                     ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
                     ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
                     ("Sandblast", ("Concentrated Area", "Close Combat II", "Heft")),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft", "Pin")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
                     ("Combat Frenzy", ("Charge Profusion I",)),
                     ("Attrition", ("Precision I",)),
-                    ("Berserk", ()),
-                    ("Wind Dancer", ()),
                 ],
             },
             {
-                "id": f"a{act_num}_wc_conc_rf2_stoic2_lt_sb_cyc_cf_hob_bsk_attr_je",
+                "id": f"a{act_num}_wc_conc_rf2_ac2_bc_sb_cyc_smark_hob_bsk_attr",
+                "main_boss": ("Worldcutter", ("Concentrated Area", "Rageforged II", "Ancestral Call II", "Burgeon II")),
+                "main_clear": ("Cyclone", ("Mobility", "Rageforged II", "Momentum", "Burgeon II")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
+                    ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Sandblast", ("Concentrated Area", "Close Combat II", "Heft")),
+                    ("Sniper's Mark", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
+                    ("Attrition", ("Precision I",)),
+                    ("Berserk", ()),
+                ],
+            },
+            {
+                "id": f"a{act_num}_wc_conc_rf2_stoic2_lt_sb_cyc_pin_cf_hob_bsk",
                 "main_boss": ("Worldcutter", ("Concentrated Area", "Rageforged II", "Stoicism II", "Lifetap")),
-                "main_clear": ("Cyclone", ("Mobility", "Rageforged II", "Momentum", "Burgeon II")),
-                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground", "Pin")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
                     ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
                     ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
                     ("Sandblast", ("Concentrated Area", "Close Combat II", "Heft")),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft", "Pin")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
                     ("Combat Frenzy", ("Charge Profusion I",)),
-                    ("Attrition", ("Precision I",)),
-                    ("Berserk", ()),
-                    ("Jagged Edge", ()),
+                    ("Berserk", ("Precision I",)),
                 ],
             },
             {
-                "id": f"a{act_num}_wc_conc_rf2_ac2_sb_cyc_cf_hob_bsk_attr_wb",
+                "id": f"a{act_num}_wc_conc_rf2_ac2_sb_cyc_pin_cf_hob_wb",
                 "main_boss": (
                     "Worldcutter",
                     ("Concentrated Area", "Rageforged II", "Ancestral Call II", "Close Combat II"),
                 ),
-                "main_clear": ("Cyclone", ("Mobility", "Rageforged II", "Momentum", "Burgeon II")),
-                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground", "Pin")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
                     ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
                     ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
                     ("Sandblast", ("Concentrated Area", "Close Combat II", "Heft")),
-                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft", "Pin")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
                     ("Combat Frenzy", ("Charge Profusion I",)),
-                    ("Attrition", ("Precision I",)),
-                    ("Berserk", ()),
                     ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
                 ],
             },
@@ -2325,6 +2430,7 @@ def _compute_campaign_stance_clear_model(
     rd_cd_s: float = 4.5,
     rd_atk_t: float | None = None,
     has_combat_frenzy_pin: bool = False,
+    has_combat_frenzy_rd_pin: bool = False,
     combat_frenzy_cd_s: float = 7.0,
     cf_charge_profusion: bool = False,
     deflect_frenzy_rate_6s: float = 0.0,
@@ -2412,12 +2518,25 @@ def _compute_campaign_stance_clear_model(
         smark_charges_6s = 0.0
 
     # 2b. Combat Frenzy (`act_dex.lua:CombatFrenzyPlayer`, 30 Spirit) + Pin (`sup_dex.lua:SupportPinPlayer`):
-    #     Physical hits Pin pack targets -> passive 1 Frenzy Charge per CD (7.3s..6.6s) with ZERO cast pause!
-    cf_charges_6s = (
-        min(1.0, 6.0 / max(1.0, combat_frenzy_cd_s))
-        if (has_combat_frenzy_pin and hc_clr > 0.0 and unenh_pack_dps > 0.0)
-        else 0.0
-    )
+    #     - When `has_combat_frenzy_pin` (main clear skill itself links Pin): continuous Phys hits Pin pack targets
+    #       -> 1 Frenzy Charge per Combat Frenzy CD (7.3s..6.6s) with 0 extra cast pause.
+    #     - When `has_combat_frenzy_rd_pin` (ONLY Rending Dash links Pin): Dash must be actively cast on CD in the
+    #       clear rotation, gated by real Dash hit vs pack mob HP, bounded by max(combat_frenzy_cd_s, rd_cd_s),
+    #       and deducting Dash's cast time (`eff_rd_atk_t`) from `active_spin_frac`!
+    #     - NEVER credit Herald of Blood + Pin alone!
+    if has_combat_frenzy_pin and hc_clr > 0.0 and unenh_pack_dps > 0.0:
+        cf_charges_6s = min(1.0, 6.0 / max(1.0, combat_frenzy_cd_s))
+        rd_pin_cast_t_6s = 0.0
+    elif has_combat_frenzy_rd_pin and hc_clr > 0.0 and mob_hp > 0.0 and rd_hit_post > 0.0 and mobs_in_rad > 0.0:
+        eff_pin_cd = max(combat_frenzy_cd_s, max(4.1, rd_cd_s))
+        n_dash_t = min(2.5, mobs_in_rad * 0.40)
+        p_pin_one = min(1.0, hc_clr * min(1.0, rd_hit_post / max(1.0, 0.45 * mob_hp)))
+        p_pin_cast = 1.0 - (1.0 - p_pin_one) ** max(1.0, n_dash_t)
+        cf_charges_6s = min(1.0, (6.0 / eff_pin_cd) * p_pin_cast)
+        rd_pin_cast_t_6s = eff_rd_atk_t * (6.0 / max(4.1, rd_cd_s))
+    else:
+        cf_charges_6s = 0.0
+        rd_pin_cast_t_6s = 0.0
     defl_charges_6s = min(1.0, max(0.0, deflect_frenzy_rate_6s))
 
     # Three setup opportunities in the 20s pack test, starting empty. Only
@@ -2462,9 +2581,12 @@ def _compute_campaign_stance_clear_model(
     t_smark_cast = 0.50 if (has_smark and smark_charges_6s > 0.0) else 0.0
     t_rd_cast = eff_rd_atk_t if (has_rd_dash and rd_charges_6s > 0.0) else 0.0
     # Failed attempts take time too, even when no stance can be started.
-    t_setup_cycle = t_stance_hold * p_charge_ready + (t_smark_cast + t_rd_cast) * empty_sum / 3.0
+    # Active Rending Dash + Pin on CD pays its real cast time every 6s cycle!
+    t_setup_cycle = t_stance_hold * p_charge_ready + (t_smark_cast + t_rd_cast) * empty_sum / 3.0 + rd_pin_cast_t_6s
     active_spin_frac = 6.0 / (6.0 + t_setup_cycle)
-    cold_ramp_frac = 0.90 if cf_charges_6s > 0.0 else (0.85 if smark_charges_6s > 0.0 else 0.72)
+    cold_ramp_frac = (
+        (0.90 if has_combat_frenzy_pin else 0.80) if cf_charges_6s > 0.0 else (0.85 if smark_charges_6s > 0.0 else 0.72)
+    )
     up_stance = p_charge_ready * active_spin_frac * cold_ramp_frac
     mark_slow = 70.0 * (0.75 if mark_mobility else 1.0)  # Mobility.txt:44-46
     stance_ms_extra = (50.0 * t_stance_hold * p_charge_ready + mark_slow * t_smark_cast * empty_sum / 3.0) / (
@@ -2985,8 +3107,18 @@ def evaluate_campaign_act(
             }
         gem_lvs[sk] = glv
 
-    # 6. Exact Spirit cap check (campaign Spirit + gear Spirit + Consideration +10%!)
-    sp_total = math.floor((float(spec["spirit_cap"]) + gg.get("spirit", 0.0)) * (1.10 if asc_consideration else 1.0))
+    # 0. Strict Ascendancy graph connectivity check from Master at Arms start (`62386`)!
+    if asc_nodes and not verify_ascendancy_connected(asc_nodes, start_nid="62386"):
+        return {
+            "legal": False,
+            "rejected_reason": "ascendancy_disconnected",
+            "objective": -1e9,
+            "travel_map": {},
+        }
+
+    # 6. Exact Spirit cap check — strictly capped at guaranteed campaign quest Spirit (30/30/60/60/100/100)
+    #    so every campaign player can activate 100% of listed Spirit gems without hunting for a Solar Amulet!
+    sp_total = math.floor(float(spec["spirit_cap"]) * (1.10 if asc_consideration else 1.0))
     sp_used = _compute_campaign_spirit_used(sbar, sp_res_eff_pct=st.get("spirit_res_eff", 0.0))
     if sp_used > sp_total:
         return {
@@ -3086,12 +3218,11 @@ def evaluate_campaign_act(
     has_cannibal1 = any("Cannibalism I" in sl for _, sl in skill_cand["buffs"])
     has_vitality1 = any("Vitality I" in sl for _, sl in skill_cand["buffs"])
     has_herbalism1 = any("Herbalism I" in sl for _, sl in skill_cand["buffs"])
-    has_any_pin = (
-        ("Pin" in skill_cand["main_clear"][1])
-        or ("Pin" in skill_cand["dash"][1])
-        or any("Pin" in sl for _, sl in skill_cand["buffs"])
-    )
-    has_cf_pin = has_combat_frenzy and has_any_pin
+    main_clear_has_pin = "Pin" in skill_cand["main_clear"][1]
+    dash_has_pin = (skill_cand["dash"][0] == "Rending Dash") and ("Pin" in skill_cand["dash"][1])
+    has_cf_main_pin = has_combat_frenzy and main_clear_has_pin
+    has_cf_dash_pin = has_combat_frenzy and (not main_clear_has_pin) and dash_has_pin
+    has_cf_pin = has_cf_main_pin or has_cf_dash_pin
     if has_jagged_edge and (asc_malice or any("Impale" in sl for _, sl in sbar)):
         _je_shards, _je_avg_p = _JAGGED_EDGE_TBL.get(gem_lvs["Jagged Edge"], (10.0, 2.0))
         _je_bonus = 0.50 * _je_shards * _je_avg_p
@@ -3160,6 +3291,13 @@ def evaluate_campaign_act(
         return {
             "legal": False,
             "rejected_reason": "illegal_ancestral_call_with_combo_finisher",
+            "objective": -1e9,
+            "travel_map": tmap,
+        }
+    if has_combat_frenzy and not has_cf_pin:
+        return {
+            "legal": False,
+            "rejected_reason": "dead_combat_frenzy_without_pin",
             "objective": -1e9,
             "travel_map": tmap,
         }
@@ -4358,6 +4496,30 @@ def evaluate_campaign_act(
         _defl_clr_6s = (
             (min(1.0, 6.0 / max(4.0, 1.5 / max(0.08, defl_c))) * 0.65) if (asc_def_styles and defl_c > 0.0) else 0.0
         )
+        _rd_cd_c = 4.5
+        _rd_atk_t_c: float | None = None
+        _rd_hit_post_c = 0.0
+        if has_cf_dash_pin and skill_cand["dash"][0] == "Rending Dash":
+            _rd_row_c = _lookup_level(sk_tbls["Rending Dash"], gem_lvs["Rending Dash"])
+            _rd_m_c = _support_multipliers(skill_cand["dash"][1], is_boss=False)
+            _rd_cd_c = float(_rd_row_c["cooldown_s"]) / max(
+                0.5, 1.0 + (st.get("inc_cdr", 0.0) + (20.0 if asc_pinpoint else 0.0)) / 100.0
+            )
+            _rd_as_c = (1.0 + (inc_as_base + _rd_m_c["inc_as"]) / 100.0) * _rd_m_c["as_more_m"]
+            _rd_atk_t_c = 1.0 / max(0.5, w_aps * 0.90 * _rd_as_c)
+            _rd_base_c = _heft_base_hit(_rd_m_c["heft_max_phys"])
+            _rd_crit_c = _skill_crit_m(_rd_m_c)
+            _rd_phys_c = (
+                _rd_base_c
+                * (float(_rd_row_c["ad_pct"]) / 100.0)
+                * _rd_m_c["more_dmg"]
+                * _rd_m_c["more_phys_dmg"]
+                * _rd_crit_c
+                * rage_clr_m
+                * (1.0 + (non_chan_inc_phys + st["killed_recently_dmg"] * 0.6) / 100.0)
+                * (1.0 + _rd_m_c["extra_phys"] / 100.0)
+            )
+            _rd_hit_post_c = _rd_phys_c * (1.0 - M.enemy_armour_reduction(float(mon_clr.armour), _rd_phys_c))
         st_m = _compute_campaign_stance_clear_model(
             stance_speed=(1.0 + (inc_as_base + stance_mods["inc_as"]) / 100.0) * stance_mods["as_more_m"],
             mark_mobility="Mobility" in buff_map.get("Sniper's Mark", ()),
@@ -4377,7 +4539,11 @@ def evaluate_campaign_act(
             eff_as_c=eff_as_c,
             cyc_blood_pct=float(cyc_row["blood_pct"]),
             cyc_sand_pct=float(cyc_row["sand_pct"]),
-            has_combat_frenzy_pin=has_cf_pin,
+            rd_hit_post=_rd_hit_post_c,
+            rd_cd_s=_rd_cd_c,
+            rd_atk_t=_rd_atk_t_c,
+            has_combat_frenzy_pin=has_cf_main_pin,
+            has_combat_frenzy_rd_pin=has_cf_dash_pin,
             combat_frenzy_cd_s=_cf_cd_s,
             cf_charge_profusion=(has_combat_frenzy and "Charge Profusion I" in buff_map.get("Combat Frenzy", ())),
             deflect_frenzy_rate_6s=_defl_clr_6s,
@@ -4929,7 +5095,7 @@ def optimize_campaign_ascendancy_order(
     winning_skills: dict[int, dict],
     karui_lesson: str = "kaom",
 ) -> tuple[dict[int, list[str]], list[dict]]:
-    """Compare all legal Act 2 (2p) -> Act 3 (4p) -> Act 4 (6p) -> Early (8p) unlock orders on real Act loadouts."""
+    """Compare all graph-connected Act 2 (2p) -> Act 3/4 (4p) -> Act 5/6 (6p) -> Early (8p) unlock orders on real Act loadouts."""
     m_free = [n for n in early_asc_nodes if n in ("8478", "13437", "46444", "18262", "18378", "49122", "32805")]
     t_free = [n for n in early_asc_nodes if n in ("49874", "1718", "37")]
     branch_M = ["34463", "50042"] + m_free
@@ -4937,13 +5103,14 @@ def optimize_campaign_ascendancy_order(
     branch_D = ["1276", "57008"]
     branch_T = ["27144", "34566"] + t_free
 
+    # Priority-1 `tree-1.0.0.json`: `62386` (Master at Arms) connects ONLY to M (`34463->50042`),
+    # F (`45394->30726`), and L (`42459->635`). Both T (`27144->34566`) and D (`1276->57008`) connect
+    # exclusively to F (`30726`), so F MUST strictly precede both T and D!
     legal_orders: list[tuple[str, tuple[str, str, str, str]]] = [
         ("M -> F -> T -> D", ("M", "F", "T", "D")),
         ("M -> F -> D -> T", ("M", "F", "D", "T")),
-        ("M -> D -> F -> T", ("M", "D", "F", "T")),
-        ("M -> T -> F -> D", ("M", "T", "F", "D")),
-        ("M -> T -> D -> F", ("M", "T", "D", "F")),
         ("F -> M -> T -> D", ("F", "M", "T", "D")),
+        ("F -> T -> M -> D", ("F", "T", "M", "D")),
     ]
     bmap = {"M": branch_M, "F": branch_F, "D": branch_D, "T": branch_T}
 
@@ -4957,11 +5124,14 @@ def optimize_campaign_ascendancy_order(
         for idx, bk in enumerate(seq):
             acc = acc + [n for n in bmap[bk] if n not in acc]
             stages[(idx + 1) * 2] = list(acc)
+            assert verify_ascendancy_connected(stages[(idx + 1) * 2], start_nid="62386"), (
+                f"Illegal disconnected ascendancy order {label} at {(idx + 1) * 2} pts: {stages[(idx + 1) * 2]}"
+            )
         tot_sc = 0.0
         per_act: dict[str, float] = {}
         all_ok = True
         rej_reason = ""
-        for act_i, a_pts in ((2, 2), (3, 4), (4, 6), (5, 6), (6, 6)):
+        for act_i, a_pts in ((2, 2), (3, 4), (4, 4), (5, 6), (6, 6)):
             ev = evaluate_campaign_act(
                 act_i,
                 act_trees[act_i],
@@ -5344,7 +5514,7 @@ def _optimize_act_skill_links(
         "Combat Frenzy": ("Charge Profusion I",),
         "Bloodied Blade": ("Perpetual Charge",),
         "Sand Scour": ("Perpetual Charge",),
-        "Herald of Blood": ("Heft", "Pin", "Maim"),
+        "Herald of Blood": ("Heft", "Maim"),
         "Rending Dash": ("Stomping Ground", "Pin", "Brutality II", "Heft", "Maim"),
     }
     for slot in ("main_clear", "dash", *range(len(best_cand["buffs"]))):
@@ -6223,9 +6393,7 @@ def optimize_campaign_acts_1_to_6(
         best_combo: tuple[str, str, dict] | None = None
         best_sc = -1e18
         _pre_weps = spec["weapon_candidates"][:2]
-        _pre_gps = (
-            ("hybrid_ev_spirit_offense", "hybrid_ev_leech") if act_i >= 3 else ("hybrid_ev_leech", "str_armour_leech")
-        )
+        _pre_gps = ("hybrid_ev_leech", "str_armour_leech")
         combos = [(wb, gp, skc) for wb in _pre_weps for gp in _pre_gps for skc in sk_cands]
         if pool is not None and len(combos) > 1:
             ev_list = list(
@@ -6648,7 +6816,11 @@ def optimize_campaign_acts_1_to_6(
             # Joint screen across ALL legal weapons x top gear profiles x skill packages;
             # post-settling re-selection below re-tests ALL weapon x gear_profile pairs on the settled travel map!
             ranked_combos: list[tuple[float, str, str, dict]] = []
-            _pre_gps_p = ("hybrid_ev_spirit_offense", "hybrid_ev_leech") if act_i >= 3 else tuple(spec["gear_profiles"])
+            _pre_gps_p = (
+                ("hybrid_ev_leech", "str_armour_leech", "hybrid_ev_spirit_offense")
+                if act_i >= 3
+                else tuple(spec["gear_profiles"])
+            )
             act_combos = [
                 (wb, gp, skc)
                 for wb in spec["weapon_candidates"]

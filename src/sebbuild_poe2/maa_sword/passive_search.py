@@ -82,7 +82,7 @@ def _is_valid_endgame_split(
             return False
         if not optimizer.audit_attribute_node_hygiene(active, adj, raw_nodes, root=root).is_clean:
             return False
-    return True
+    return not optimizer.has_dead_ws1_leaf(shared, ws1, adj, raw_nodes, root=root)
 
 
 def _combined_transition_cost(
@@ -127,11 +127,16 @@ def _node_weights_for_mode(
         if pn is None:
             out[nid] = float(optimizer._score_maa_passive_node(nid, eff_nodes, has_blood_magic=has_bm))
             continue
-        bd = optimizer.TA.score_node_boss_clear(pn, prof)
+        bd = optimizer.TA.score_node_boss_clear(
+            pn,
+            prof,
+            has_armour_break=False,
+            active_ailments=(frozenset({"bleed"}) if mode == "ws1" else None),
+        )
         if mode == "ws1":
-            out[nid] = float(bd.clear_score * 2.0 + bd.defence_score * 0.25)
+            out[nid] = float(bd.clear_score * 2.0 + bd.defence_score * 0.25 - bd.penalty_score * 1.0)
         elif mode == "ws2":
-            out[nid] = float(bd.boss_score * 2.0 + bd.defence_score * 0.25)
+            out[nid] = float(bd.boss_score * 2.0 + bd.defence_score * 0.25 - bd.penalty_score * 0.45)
         else:
             out[nid] = float(bd.total_score)
     return out

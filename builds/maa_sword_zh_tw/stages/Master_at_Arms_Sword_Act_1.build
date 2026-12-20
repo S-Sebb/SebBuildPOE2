@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 第 1 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<green>{清怪：}浴血之刃進準備姿態 → 充能斬連鎖清圖。\n<orange>{打王：}煉獄戰吼 → 裂地刺穿。\n<rgb(110, 195, 255)>{套裝 I：}裂地刺穿、充能斬、劍刃斬、煉獄戰吼、浴血之刃、耗損\n<rgb(110, 195, 255)>{套裝 II：}裂地刺穿、充能斬、劍刃斬、煉獄戰吼、浴血之刃、耗損",
+  "description": "<rgb(255, 220, 110)>{精魂 30/30：}耗損。\n<green>{清怪：}浴血之刃進準備姿態 → 充能斬連鎖清圖。\n<orange>{打王：}煉獄戰吼 → 裂地刺穿。\n<rgb(110, 195, 255)>{套裝 I：}裂地刺穿、充能斬、劍刃斬、煉獄戰吼、浴血之刃、耗損\n<rgb(110, 195, 255)>{套裝 II：}裂地刺穿、充能斬、劍刃斬、煉獄戰吼、浴血之刃、耗損",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -225,7 +225,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{打王賦能：}強化滅世天切或裂地刺穿並提供額外火焰傷害。",
+      "additional_text": "<orange>{打王賦能：}強化裂地刺穿並提供額外火焰傷害。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemTireless",
