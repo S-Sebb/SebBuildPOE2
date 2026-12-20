@@ -883,7 +883,8 @@ def test_invoker_apocalypse_38398_reduced_damage_and_herald_base_crit():
     assert r_apoc_off["offense"]["sustained_boss_dps"] < r_base_off["offense"]["sustained_boss_dps"]
 
 
-def test_distilled_power_continuous_flask_use_only_discounts_attacks():
+def test_distilled_power_not_triggered_by_unusable_laviangas_spirits():
+    """Priority-1 `Laviangas_Spirits.txt:59` ('This Flask cannot be Used'): 4544 8s-flask line never credits."""
     from sebbuild_poe2.invoker import optimizer
 
     chase = _v8_nested()["chase"]
@@ -894,15 +895,10 @@ def test_distilled_power_continuous_flask_use_only_discounts_attacks():
             dict(chase, jewel_base_nodes=sorted(nodes, key=int), use_lavianga=active), "chase", chase["travel_map"]
         )
         assert result is not None
-        assert result["conditional_uptimes"]["distilled_power_uptime"] == float(active and allocated)
+        assert result["conditional_uptimes"]["distilled_power_uptime"] == 0.0
         return result["sustain"]
 
     for active in (False, True):
         base, node = replay(active, False), replay(active, True)
-        for key in ("sa_cost", "bon_cost", "shroud_cost", "ee_cost"):
-            if active and base[key]:
-                assert node[key] < base[key]
-            else:
-                assert node[key] == base[key]
-        for key in ("ecl_cost", "whisp_cost"):
+        for key in ("sa_cost", "bon_cost", "shroud_cost", "ee_cost", "ecl_cost", "whisp_cost"):
             assert node[key] == base[key]

@@ -2,11 +2,18 @@
   "name": "Invoker Dagger (Late Summary)",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<green>{Clear:} Shroud -> Shadow Assault\n<orange>{Boss:} Whispers -> Eclipse -> Shadow Assault (+Unbound Avatar)\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Unbound Avatar, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Blasphemy, Cast on Elemental Ailment\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Unbound Avatar, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Blasphemy, Cast on Elemental Ailment",
+  "description": "<green>{Clear:} Shroud -> Shadow Assault (Blink travel)\n<orange>{Boss:} Whispers -> Eclipse -> Shadow Assault (+Unbound Avatar)\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Unbound Avatar, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Blink, Cast on Critical\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Unbound Avatar, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Blink, Cast on Critical",
   "ascendancy": "Monk2",
   "passives": [
     {
       "id": "elemental27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals42",
       "level_interval": [
         1,
         100
@@ -65,6 +72,20 @@
       ]
     },
     {
+      "id": "cold37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning40",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "shadow_stealth20",
       "level_interval": [
         1,
@@ -72,11 +93,12 @@
       ]
     },
     {
-      "id": "criticals92",
+      "id": "intelligence79",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence9",
@@ -85,13 +107,6 @@
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "criticals47",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "attack25",
@@ -114,13 +129,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "evasion_and_energy_shield9_",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "dexterity41",
@@ -197,6 +205,13 @@
       ]
     },
     {
+      "id": "elemental46",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes41",
       "level_interval": [
         1,
@@ -257,21 +272,7 @@
       ]
     },
     {
-      "id": "attack51",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "shadow_stealth5",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals14",
       "level_interval": [
         1,
         100
@@ -367,26 +368,11 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "mana_regeneration11",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "dexterity38",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attributes40",
@@ -501,6 +487,13 @@
     },
     {
       "id": "attack24",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental44",
       "level_interval": [
         1,
         100
@@ -653,6 +646,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "attributes38",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "shadow_monk_notable1",
       "level_interval": [
         1,
@@ -667,21 +668,7 @@
       ]
     },
     {
-      "id": "attack48",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed5",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack46",
       "level_interval": [
         1,
         100
@@ -761,6 +748,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "elemental22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity6",
       "level_interval": [
         1,
@@ -825,6 +819,13 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "fire34",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence10",
@@ -1009,7 +1010,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BURST (100 Glory to cast, 5.4s window, ~20s recharge):} 3.0s grace + stepped 1s Darkness drain; ordinary 20Q grants 25% chance to retain 40% Glory (Rapid Casting II cuts cast time +20%).",
+      "additional_text": "<orange>{BOSS BURST (100 Glory to cast, 5.3s window, ~20s recharge):} 3.0s grace + stepped 1s Darkness drain; ordinary 20Q grants 25% chance to retain 40% Glory (Rapid Casting II cuts cast time +20%).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -1054,7 +1055,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv19 + 20Q = +20% Shade Life, 9s base CD):} +10 Darkness per Stealth (+15 Glory w/ Rune of Renown).",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv11 + 20Q = +20% Shade Life, 9s base CD):} +10 Darkness per Stealth (+15 Glory w/ Rune of Renown).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -1065,6 +1066,13 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemVolatileShades",
           "level_interval": [
             1,
             100
@@ -1130,10 +1138,17 @@
         1,
         100
       ],
-      "additional_text": "<orange>{86 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q; Clarity II, Warm Blooded \u2014 unmodeled leftover-Spirit defensive tie-filler, not credited in sim EHP/score).",
+      "additional_text": "<orange>{95 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q; Clarity II, Precision I, Warm Blooded \u2014 unmodeled leftover-Spirit defensive tie-filler, not credited in sim EHP/score).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemClarityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrecision",
           "level_interval": [
             1,
             100
@@ -1149,15 +1164,15 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemBlasphemy",
+      "id": "Metadata/Items/Gem/SkillGemBlink",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(180, 120, 255)>{50 SPIRIT (META AURA):}</rgb> Auto-applies socketed Curse as an aura (0 cast time, 0 Mana, reduced Curse magnitude).",
+      "additional_text": "<rgb(110, 195, 255)>{55 SPIRIT (0 Mana, BOTH Weapon Sets):}</rgb> Replaces dodge roll with a short-cooldown teleport.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gem/SkillGemElementalWeakness",
+          "id": "Metadata/Items/Gem/SupportGemUhtredsConstellation",
           "level_interval": [
             1,
             100
@@ -1166,22 +1181,15 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemCastOnElementalAilment",
+      "id": "Metadata/Items/Gems/SkillGemCastOnCritical",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{91 SPIRIT (META TRIGGER \u2014 Comet):}</rgb> Auto-triggers socketed Comet on Freeze/Shock/Ignite Energy threshold (+15% Energy at 20Q).",
+      "additional_text": "<rgb(110, 195, 255)>{83 SPIRIT (META TRIGGER \u2014 Comet):}</rgb> Auto-triggers socketed Comet on Critical Hit Energy threshold (+10% Res Eff at 20Q).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SkillGemComet",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemImpetusTwo",
           "level_interval": [
             1,
             100
@@ -1266,7 +1274,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Vesper Pendant (Amber Amulet, Req Lv8): +14 to Strength | Anoint: Locked On | +138 to maximum Life | +76 to maximum Energy Shield | 42% increased maximum Energy Shield | +3 to Level of all Melee Skills | 34% increased Critical Hit Chance | 34% increased Critical Damage Bonus"
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Vesper Pendant (Amber Amulet, Req Lv8): +14 to Strength | Anoint: Efficient Casting | +138 to maximum Life | +76 to maximum Energy Shield | 42% increased maximum Energy Shield | +3 to Level of all Melee Skills | 34% increased Critical Hit Chance | 34% increased Critical Damage Bonus"
     },
     {
       "inventory_id": "Ring1",

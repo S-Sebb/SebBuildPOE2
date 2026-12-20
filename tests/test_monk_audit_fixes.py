@@ -206,6 +206,8 @@ def test_coc_coea_energy_scales_by_gem_level() -> None:
         "use_lavianga": True,
         "precision_tier": 0,
         "clarity_tier": 2,
+        "gear_suffix_profile": "dual_leech_regen",
+        "amulet_anoint": "Celestial Concoction",
     }
     r_lv14 = inv_opt._eval_endgame_record_on_tmap(
         {**rec, **common, "utility_gem_lv_cap": 14}, "late", tmap, detailed=True, skip_diagnostics=True

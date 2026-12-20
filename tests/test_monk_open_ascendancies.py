@@ -45,6 +45,7 @@ def _chayula_base_rec(tier: str = "late", *, dominion: bool = True, despair: boo
     rec["use_blasphemy_curse"] = False
     rec["blasphemy_curse"] = None
     rec["meta_trigger_mode"] = "none"
+    rec["utility_gem_lv_cap"] = None
     rec["use_despair"] = despair
     if dominion:
         rec["amulet_anoint"] = "Dominion"
@@ -72,6 +73,7 @@ def _martial_base_rec(tier: str = "late", *, preset: str = "fists_triple_extra_o
     rec["use_blasphemy_curse"] = False
     rec["blasphemy_curse"] = None
     rec["meta_trigger_mode"] = "none"
+    rec["utility_gem_lv_cap"] = None
     rec["clarity_tier"] = 0
     rec["precision_tier"] = 0
     rec["use_her_decl"] = False
@@ -193,15 +195,17 @@ def test_eight_second_flask_passives_gate_on_lavianga() -> None:
         "bon_supports_override": base.get("bon_supports"),
         "asc_nodes_override": base.get("asc_nodes"),
     }
+    # Priority-1 `Laviangas_Spirits.txt:59` ("This Flask cannot be Used"): Lavianga's Spirits is passively active
+    # and MUST NOT satisfy "if you've used a (Mana) Flask in the past 8 seconds" passives (38895, 7163, 50912, 29875).
     r_on = sim.eval_v7_build(nodes_with_flask, use_lavianga=True, **common_kw)
     r_off = sim.eval_v7_build(nodes_with_flask, use_lavianga=False, **common_kw)
     assert r_on is not None and r_off is not None
     d_on, d_off = r_on["monk_open_diag"], r_off["monk_open_diag"]
-    assert d_on["flask_ele_atk_8s"] >= 50.0 and d_off["flask_ele_atk_8s"] == 0.0
-    assert d_on["flask_as_8s"] >= 16.0 and d_off["flask_as_8s"] == 0.0
-    assert d_on["flask_mom_8s"] >= 20.0 and d_off["flask_mom_8s"] == 0.0
-    assert r_on["defenses"]["mom_pool_static"] > r_off["defenses"]["mom_pool_static"]
-    assert r_on["offense"]["sustained_boss_dps"] > r_off["offense"]["sustained_boss_dps"]
+    assert d_on["flask_ele_atk_8s"] == 0.0 and d_off["flask_ele_atk_8s"] == 0.0
+    assert d_on["flask_as_8s"] == 0.0 and d_off["flask_as_8s"] == 0.0
+    assert d_on["flask_mom_8s"] == 0.0 and d_off["flask_mom_8s"] == 0.0
+    assert r_on["defenses"]["mom_pool_static"] == r_off["defenses"]["mom_pool_static"]
+    assert r_on["offense"]["sustained_boss_dps"] == r_off["offense"]["sustained_boss_dps"]
 
 
 def test_cowards_legacy_and_execute_iii_and_ci_vs_hybrid_despair() -> None:
@@ -481,7 +485,8 @@ def test_martial_artist_fists_runic_hollow_mountain_and_export() -> None:
     assert a_rm["verified_total_div"] > a_base["verified_total_div"] + 3.0
 
     # Way of the Mountain (51546) applies ONLY to player-used attacks & ascendancy skills, NOT Shade Dash echoes!
-    rec_base = _martial_base_rec("late")
+    # Use Chase (saturated boss Shock) so bigger player hits do not indirectly shift Shock uptime on Shade echoes.
+    rec_base = _martial_base_rec("chase")
     rec_base["asc_overrides"] = {
         "martial_stonefist": True,
         "martial_runic_meridians": True,
@@ -489,8 +494,8 @@ def test_martial_artist_fists_runic_hollow_mountain_and_export() -> None:
     }
     rec_mtn = copy.deepcopy(rec_base)
     rec_mtn["asc_overrides"]["martial_mountain"] = True
-    r_b = opt._eval_endgame_record_on_tmap(rec_base, "late", None, detailed=True, skip_diagnostics=True)
-    r_m = opt._eval_endgame_record_on_tmap(rec_mtn, "late", None, detailed=True, skip_diagnostics=True)
+    r_b = opt._eval_endgame_record_on_tmap(rec_base, "chase", None, detailed=True, skip_diagnostics=True)
+    r_m = opt._eval_endgame_record_on_tmap(rec_mtn, "chase", None, detailed=True, skip_diagnostics=True)
     assert r_b is not None and r_m is not None
     player_ratio = r_m["offense"]["player_boss_dps"] / r_b["offense"]["player_boss_dps"]
     shade_ratio = r_m["offense"]["shade_echo_boss_dps"] / r_b["offense"]["shade_echo_boss_dps"]

@@ -1163,7 +1163,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Life, Energy Shield, Crit, Mana regeneration and attributes. Anoint: Direct Approach."
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Life, Energy Shield, Crit, +Melee skills and attributes. Anoint: Direct Approach."
     },
     {
       "inventory_id": "Ring1",

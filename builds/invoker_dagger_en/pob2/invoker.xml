@@ -323,7 +323,7 @@
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Eclipse" set1="true" set2="true">
-        <Gem nameSpec="Eclipse" gemId="Metadata/Items/Gems/SkillGemEclipse" level="19" quality="20" enabled="true" />
+        <Gem nameSpec="Eclipse" gemId="Metadata/Items/Gems/SkillGemEclipse" level="13" quality="20" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Glorious Carnage" gemId="Metadata/Items/Gems/SupportGemGloriousCarnage" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Casting II" gemId="Metadata/Items/Gems/SupportGemArcaneTempoTwo" level="1" quality="0" enabled="true" />
@@ -331,32 +331,33 @@
         <Gem nameSpec="Reprieve" gemId="Metadata/Items/Gems/SupportGemReprieve" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shroud" set1="true" set2="true">
-        <Gem nameSpec="Shroud" gemId="Metadata/Items/Gems/SkillGemShroud" level="19" quality="20" enabled="true" />
+        <Gem nameSpec="Shroud" gemId="Metadata/Items/Gems/SkillGemShroud" level="11" quality="20" enabled="true" />
         <Gem nameSpec="Conceal" gemId="Metadata/Items/Gem/SupportGemConceal" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Volatile Shades" gemId="Metadata/Items/Gems/SupportGemVolatileShades" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Whispers of the Damned" set1="true" set2="true">
-        <Gem nameSpec="Whispers of the Damned" gemId="Metadata/Items/Gems/SkillGemWhispersOfTheDamned" level="19" quality="20" enabled="true" />
+        <Gem nameSpec="Whispers of the Damned" gemId="Metadata/Items/Gems/SkillGemWhispersOfTheDamned" level="11" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Chaos Mastery" gemId="Metadata/Items/Gems/SupportGemChaosMastery" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Grim Bargain" set1="true" set2="true">
-        <Gem nameSpec="Grim Bargain" gemId="Metadata/Items/Gems/SkillGemGrimBargain" level="19" quality="20" enabled="true" />
+        <Gem nameSpec="Grim Bargain" gemId="Metadata/Items/Gems/SkillGemGrimBargain" level="11" quality="20" enabled="true" />
         <Gem nameSpec="Clarity II" gemId="Metadata/Items/Gems/SupportGemClarityTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Warm Blooded" gemId="Metadata/Items/Gem/SupportGemWarmBlooded" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Blasphemy (socket Elemental Weakness)" set1="true" set2="true">
-        <Gem nameSpec="Blasphemy" gemId="Metadata/Items/Gems/SkillGemBlasphemy" level="19" quality="20" enabled="true" />
-        <Gem nameSpec="Elemental Weakness" gemId="Metadata/Items/Gem/SkillGemElementalWeakness" level="19" quality="20" enabled="true" />
+      <Skill enabled="true" mainActiveSkill="1" label="Blink" set1="true" set2="true">
+        <Gem nameSpec="Blink" gemId="Metadata/Items/Gem/SkillGemBlink" level="11" quality="20" enabled="true" />
+        <Gem nameSpec="Uhtred's Constellation" gemId="Metadata/Items/Gem/SupportGemUhtredsConstellation" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Cast on Elemental Ailment" set1="true" set2="true">
-        <Gem nameSpec="Cast on Elemental Ailment" gemId="Metadata/Items/Gems/SkillGemCastOnElementalAilment" level="19" quality="20" enabled="true" />
-        <Gem nameSpec="Comet" gemId="Metadata/Items/Gems/SkillGemComet" level="19" quality="20" enabled="true" />
-        <Gem nameSpec="Boundless Energy II" gemId="Metadata/Items/Gem/SupportGemImpetusTwo" level="1" quality="0" enabled="true" />
+      <Skill enabled="true" mainActiveSkill="1" label="Cast on Critical" set1="true" set2="true">
+        <Gem nameSpec="Cast on Critical" gemId="Metadata/Items/Gems/SkillGemCastOnCritical" level="14" quality="20" enabled="true" />
+        <Gem nameSpec="Comet" gemId="Metadata/Items/Gems/SkillGemComet" level="11" quality="20" enabled="true" />
         <Gem nameSpec="Spell Cascade" gemId="Metadata/Items/Gem/SupportGemSpellCascade" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
@@ -1852,7 +1853,7 @@ Amber Amulet
 Item Level: 75
 Implicits: 2
 +14 to Strength
-Allocates Locked On
+Allocates Efficient Casting
 +138 to maximum Life
 +76 to maximum Energy Shield
 42% increased maximum Energy Shield
@@ -2261,14 +2262,14 @@ Implicits: 0
         <AttributeOverride strNodes="" dexNodes="24958,26598,32183,33463,35696,41017" intNodes="2408,4328,8569,11604,12253,14658,16387,17088,24165,25557,31765,31950,41029,41877,46034,49996,51741,56045,57821,58329,61196" />
       </Overrides>
     </Spec>
-    <Spec title="Invoker Dagger Late Endgame (Lv95, 118 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,2254,3458,3463,4203,4328,4552,5207,7207,7353,7621,8143,8975,9046,9050,9994,10364,11604,12249,12253,12611,12761,13419,14262,14658,14715,14725,15671,15975,16387,16705,17088,17215,17248,17268,17367,17668,18314,18818,19206,20024,20820,20916,21336,21746,22613,23415,23915,24647,24958,26034,26598,27910,29306,29361,29408,29517,30555,31683,31765,31840,31888,32399,32671,32701,33463,34168,34233,34300,34324,34621,36931,37691,38541,38676,39569,40166,41017,41529,41877,42379,42736,42805,43691,43877,44223,44357,44628,45012,45609,46442,46782,48198,48773,49220,49356,49461,50635,50912,51522,51741,52533,52971,53150,53698,53938,53960,55088,55342,55611,56045,56453,56493,56776,56838,57821,58593,60239,60685,61196,61246,62984,63084,63713,64031,64213,64462" masteryEffects="{3463,14927},{4203,14927},{4328,57022},{8975,14927},{11604,57022},{12253,57022},{14262,57022},{14658,57022},{15671,57022},{16387,57022},{16705,57022},{17088,57022},{17248,57022},{21746,57022},{24647,57022},{24958,14927},{26598,14927},{29517,57022},{30555,57022},{31765,57022},{32701,57022},{33463,14927},{41017,14927},{41877,57022},{42379,57022},{42736,57022},{43691,57022},{48773,57022},{51741,57022},{53960,57022},{55342,57022},{56045,57022},{57821,57022},{60685,57022},{61196,57022}">
+    <Spec title="Invoker Dagger Late Endgame (Lv95, 118 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,630,2254,3458,3463,4203,4328,4552,5207,5257,5703,7207,7621,8143,8569,8975,9050,9994,10364,11604,12253,12611,12761,13419,14262,14658,14715,14725,15671,15975,16367,16387,16705,17088,17215,17248,17268,17367,17668,18314,19206,20820,20916,21336,21746,22613,23415,23915,24647,24958,26034,26598,27910,29306,29408,30555,31683,31765,31840,31888,32399,32671,32701,33463,34168,34233,34300,34324,34621,36931,37691,38338,38541,38676,39569,40166,41017,41529,41877,42379,42736,42805,43691,43877,44223,44357,44628,45012,45609,46442,46782,48198,48773,49046,49220,49356,50635,51522,51741,52533,52971,53150,53698,53938,53960,55088,55342,55507,55611,56045,56453,56493,56776,56838,57821,58593,60239,60685,60692,61196,61246,62984,63084,63713,64031,64213,64462" masteryEffects="{3463,14927},{4203,14927},{4328,57022},{8569,57022},{8975,14927},{11604,57022},{12253,57022},{14262,57022},{14658,57022},{15671,57022},{16387,57022},{16705,57022},{17088,57022},{17248,57022},{21746,57022},{24647,57022},{24958,14927},{26598,14927},{30555,57022},{31765,57022},{32701,57022},{33463,14927},{41017,14927},{41877,57022},{42379,57022},{42736,57022},{43691,57022},{48773,57022},{49046,57022},{51741,57022},{53960,57022},{55342,57022},{56045,57022},{57821,57022},{60685,57022},{61196,57022}">
       <Sockets>
         <Socket nodeId="22613" itemId="115" />
         <Socket nodeId="31683" itemId="116" />
         <Socket nodeId="32671" itemId="117" />
       </Sockets>
       <Overrides>
-        <AttributeOverride strNodes="" dexNodes="3463,4203,8975,24958,26598,33463,41017" intNodes="4328,11604,12253,14262,14658,15671,16387,16705,17088,17248,21746,24647,29517,30555,31765,32701,41877,42379,42736,43691,48773,51741,53960,55342,56045,57821,60685,61196" />
+        <AttributeOverride strNodes="" dexNodes="3463,4203,8975,24958,26598,33463,41017" intNodes="4328,8569,11604,12253,14262,14658,15671,16387,16705,17088,17248,21746,24647,30555,31765,32701,41877,42379,42736,43691,48773,49046,51741,53960,55342,56045,57821,60685,61196" />
       </Overrides>
     </Spec>
     <Spec title="Invoker Dagger Chase (Lv98, 121 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="630,722,1420,3215,3419,3463,4328,4552,5257,5702,5703,6772,6891,7054,7207,7621,8569,8975,9050,9994,10364,11604,11672,12611,13411,13419,13783,14725,15975,16367,16387,16460,16705,17088,17215,17248,17268,17668,19206,20024,20820,22359,22613,23587,24647,24825,24958,25434,26034,27910,28992,29133,29408,29479,29959,30695,30973,31683,31765,31888,31950,32399,32671,32683,32701,33463,33729,34136,34168,34233,34300,34324,34621,36479,36778,36931,37250,37691,38296,38541,38676,40166,41877,42379,42805,43877,44204,44223,44357,44420,44628,45712,46442,47009,47177,48030,48198,48974,49220,50469,51522,51741,52533,52971,53149,53938,53958,53960,55088,55342,55507,56045,56265,56453,56493,56838,57821,58329,60362,60505,60692,61196,61601,62436,62984,63517,63713,64031,65009,65393" masteryEffects="{722,14927},{3463,14927},{4328,57022},{5702,57022},{6772,57022},{8569,57022},{8975,14927},{11604,57022},{11672,57022},{13411,57022},{16387,57022},{16460,26297},{16705,57022},{17088,57022},{17248,57022},{24647,57022},{24825,26297},{24958,14927},{29479,57022},{31765,57022},{31950,57022},{32701,57022},{33463,14927},{34136,57022},{41877,57022},{42379,57022},{47177,57022},{50469,57022},{51741,57022},{53960,57022},{55342,57022},{56045,57022},{57821,57022},{58329,57022},{60505,57022},{61196,57022},{65009,57022}">

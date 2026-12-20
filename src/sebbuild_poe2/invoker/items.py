@@ -1094,30 +1094,30 @@ def make_eventide_petals(
 
 def _apply_dagger_legacy_winters_bite(weapon_item: LiteralItem) -> LiteralItem:
     """Socket Aldur's Legacy ``Legacy of Winter's Bite`` (Limit: 1 ``AldursLegacyLimit1``) into Weapon1."""
-    aug = list(weapon_item.augments)
-    replaced = aug[0] if aug else ""
-    if aug:
-        aug[0] = "Legacy of Winter's Bite"
+    kept_augs = list(weapon_item.augments)[1:] if weapon_item.augments else []
+    new_augs = ["Legacy of Winter's Bite", *kept_augs]
+    # Re-finalize the weapon with the replaced rune removed so local weapon damage (e.g. Greater Glacial Rune
+    # 9-15 Cold, Greater Iron Rune 18% local Physical pre-finalization, Perfect Iron Rune 25% local Physical)
+    # and global rune bonuses (e.g. Saqawal 5% extra ele) are deducted with 100% GGPK/item_model fidelity.
+    is_extra_base = weapon_item.base_name in dit.EXTRA_DAGGER_BASES
+    tmp_item = dataclasses.replace(
+        weapon_item,
+        base_name="Honed Dagger" if is_extra_base else weapon_item.base_name,
+        augments=kept_augs,
+        computed_local={},
+        computed_global={},
+    )
+    im.finalize_item(tmp_item, req_lv_override=weapon_item.req_lv)
+    cg = dict(tmp_item.computed_global)
+    if is_extra_base:
+        eb = dit.EXTRA_DAGGER_BASES[weapon_item.base_name]
+        cl = dit._recompute_extra_dagger_local(tmp_item, eb)
+        # Preserve any extra-dagger base implicit global flags (e.g. lucky_ambush).
+        for k, v in weapon_item.computed_global.items():
+            if k not in cg and k in ("lucky_ambush", "impale_electrified"):
+                cg[k] = float(v)
     else:
-        aug = ["Legacy of Winter's Bite"]
-    cg = dict(weapon_item.computed_global)
-    cl = dict(weapon_item.computed_local)
-    # Deduct the replaced rune slot's bonus so socketing Legacy of Winter's Bite honestly pays 1 weapon socket!
-    if "Saqawal" in replaced:
-        cg["extra_fire_all"] = max(0.0, float(cg.get("extra_fire_all", 0.0)) - 5.0)
-        cg["extra_cold_all"] = max(0.0, float(cg.get("extra_cold_all", 0.0)) - 5.0)
-        cg["extra_light_all"] = max(0.0, float(cg.get("extra_light_all", 0.0)) - 5.0)
-    elif "Iron Rune" in replaced:
-        cl["phys_pct"] = max(0.0, float(cl.get("phys_pct", 0.0)) - 25.0)
-    elif "Glacial Rune" in replaced:
-        cl["cold_min"] = max(0.0, float(cl.get("cold_min", 0.0)) - 13.0)
-        cl["cold_max"] = max(0.0, float(cl.get("cold_max", 0.0)) - 20.0)
-    elif "Storm Rune" in replaced:
-        cl["light_min"] = max(0.0, float(cl.get("light_min", 0.0)) - 1.0)
-        cl["light_max"] = max(0.0, float(cl.get("light_max", 0.0)) - 40.0)
-    elif "Desert Rune" in replaced:
-        cl["fire_min"] = max(0.0, float(cl.get("fire_min", 0.0)) - 13.0)
-        cl["fire_max"] = max(0.0, float(cl.get("fire_max", 0.0)) - 20.0)
+        cl = dict(tmp_item.computed_local)
     cg["legacy_winters_bite"] = 1.0
     cg["freeze_buildup_inc"] = float(cg.get("freeze_buildup_inc", 0.0)) + 40.0
     return LiteralItem(
@@ -1127,7 +1127,7 @@ def _apply_dagger_legacy_winters_bite(weapon_item: LiteralItem) -> LiteralItem:
         base_name=weapon_item.base_name,
         ilvl=weapon_item.ilvl,
         quality=weapon_item.quality,
-        augments=aug,
+        augments=new_augs,
         affixes=list(weapon_item.affixes),
         unique_lines=list(weapon_item.unique_lines),
         anoint_node=weapon_item.anoint_node,

@@ -45,7 +45,24 @@ _PARSED_TREE = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
 _NODE_SCORES: dict[str, ta.NodeScoreBreakdown] = {
     nid: ta.score_node_boss_clear(pn, tp.INVOKER_DAGGER_PROFILE) for nid, pn in _PARSED_TREE.items()
 }
-_NODE_TOTAL_WEIGHTS: dict[str, float] = {nid: sc.total_score for nid, sc in _NODE_SCORES.items()}
+_DEAD_USED_FLASK_8S_STATS: frozenset[str] = frozenset(
+    {
+        "as_used_flask_8s",
+        "inc_dmg_recent_life_flask",
+        "inc_ele_atk_used_flask_8s",
+        "mom_used_mflask_8s",
+        "attack_cost_eff_used_mflask_8s",
+        "mreg_used_mflask_8s",
+    }
+)
+_NODE_TOTAL_WEIGHTS: dict[str, float] = {
+    nid: (
+        0.0
+        if ((st_w := v7sim.V7_NODE_STATS.get(nid)) and set(st_w).issubset(_DEAD_USED_FLASK_8S_STATS))
+        else sc.total_score
+    )
+    for nid, sc in _NODE_SCORES.items()
+}
 _LOG = logging.getLogger(__name__)
 _SORTED_ADJ: prog.SortedAdj = prog.as_sorted_adj(v10.ADJ)
 _SORTED_ADJ_KEYS: frozenset[str] = frozenset(_SORTED_ADJ.keys())
@@ -295,6 +312,8 @@ def make_neutral_non_grace_loadout(rec: Mapping[str, object], *, drop_ghost_danc
     out["use_her_decl"] = False
     out["use_blink"] = False
     out["use_blasphemy_curse"] = False
+    out["meta_trigger_mode"] = "none"
+    out["meta_comet_supports"] = None
     out["clarity_tier"] = 0
     out["precision_tier"] = 0
     out["gear_suffix_profile"] = "balanced"
@@ -1214,6 +1233,8 @@ def _invoker_node_heuristic(
             pn, tp.INVOKER_DAGGER_PROFILE, weights=eff_w, lavianga_active=lavianga_active
         ).total_score
     st = v7sim.V7_NODE_STATS.get(sid)
+    if st and set(st).issubset(_DEAD_USED_FLASK_8S_STATS):
+        return 0.0
     if st:
         base += (
             80.0 * float(st.get("shade_limit", 0.0))

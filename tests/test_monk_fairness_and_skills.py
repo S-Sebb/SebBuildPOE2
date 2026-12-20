@@ -264,6 +264,7 @@ def test_blasphemy_despair_and_elemental_weakness_and_buttons() -> None:
         extra_spirit_buff="none",
         use_blink=False,
         use_blasphemy_curse=False,
+        utility_gem_lv_cap=None,
         use_despair=True,
     )
     r_man = opt._eval_endgame_record_on_tmap(base_rec, "late", detailed=True, skip_diagnostics=True)

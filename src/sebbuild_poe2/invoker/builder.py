@@ -323,8 +323,10 @@ def skill_level_cap(
         return 4
     if for_attr_req and sk_name in ("Blink", "Blasphemy"):
         return 8
-    if for_attr_req and sk_name in ("Cast on Elemental Ailment", "Cast on Critical", "Comet"):
+    if for_attr_req and sk_name in ("Cast on Elemental Ailment", "Cast on Critical"):
         return 14
+    if for_attr_req and sk_name == "Comet":
+        return 11
     if for_attr_req and sk_name == "Despair":
         return 9
     if for_attr_req and sk_name == "Elemental Weakness":
@@ -340,7 +342,11 @@ def skill_level_cap(
         return 20 if for_attr_req else 21
     base_cap = 20
     if utility_gem_lv_cap is not None and sk_name not in ("Shadow Assault", "Elemental Expression", "Unbound Avatar"):
-        return min(base_cap, int(utility_gem_lv_cap))
+        cap_v = int(utility_gem_lv_cap)
+        g_meta = _ALL_GEM_META.get(sk_name)
+        if g_meta is not None:
+            cap_v = max(int(g_meta.min_level), cap_v)
+        return min(base_cap, cap_v)
     return base_cap
 
 
@@ -1625,7 +1631,7 @@ def stage_gear_slots(
             "Gloves1": "Added attack damage, attack speed, Life and resistances.",
             "Boots1": "Movement Speed first, then Energy Shield, Life and resistances.",
             "Amulet1": (
-                "Life, Energy Shield, Crit, Mana regeneration and attributes."
+                "Life, Energy Shield, Crit, +Melee skills and attributes."
                 if _has_grace_am
                 else "Energy Shield, Spirit, Mana regeneration and attributes."
             ),

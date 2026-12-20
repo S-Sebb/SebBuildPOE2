@@ -316,6 +316,16 @@ class BossLoopInput(ctypes.Structure):
         ("impale_chaos_mit_factor", ctypes.c_double),
         ("sa_impales_per_hit", ctypes.c_int32),
         ("sa_impale_stored_1", ctypes.c_double),
+        # CoEA / CoC Meta Comet discrete boss loop fields
+        ("meta_mode_id", ctypes.c_int32),
+        ("meta_boss_power", ctypes.c_double),
+        ("meta_energy_mult", ctypes.c_double),
+        ("meta_comet_single_cost", ctypes.c_double),
+        ("meta_comet_boss_hit", ctypes.c_double),
+        ("meta_ignite_unmit_mult", ctypes.c_double),
+        ("meta_coc_crit_ratio_norm", ctypes.c_double),
+        ("meta_coc_crit_ratio_amb", ctypes.c_double),
+        ("meta_sa_can_ail", ctypes.c_int32),
     ]
 
 
@@ -390,6 +400,12 @@ class BossLoopOutput(ctypes.Structure):
         ("ss_boss_decay_detonated", ctypes.c_double),
         ("ss_impale_dark_gained", ctypes.c_double),
         ("ss_bv_avg_blades_w", ctypes.c_double),
+        # CoEA / CoC Meta Comet discrete boss outputs
+        ("ss_meta_comet_triggers", ctypes.c_int32),
+        ("ss_dmg_meta_comet", ctypes.c_double),
+        ("paid_meta_comet", ctypes.c_int32),
+        ("failed_meta_comet", ctypes.c_int32),
+        ("spend_meta_comet", ctypes.c_double),
     ]
 
 
@@ -561,6 +577,12 @@ def run_boss_loop_cpp(
             failed[k] = fv
         if mask & (1 << i):
             spend[k] = float(out.mana_spend_by_skill[i])
+    if out.paid_meta_comet:
+        paid["meta_comet"] = int(out.paid_meta_comet)
+    if out.failed_meta_comet:
+        failed["meta_comet"] = int(out.failed_meta_comet)
+    if out.spend_meta_comet > 0.0:
+        spend["meta_comet"] = float(out.spend_meta_comet)
     up_acc: defaultdict[str, float] = defaultdict(float)
     for i, k in enumerate(_UP_KEYS):
         uv = float(out.up_acc[i])
@@ -1226,6 +1248,19 @@ class PackClearInput(ctypes.Structure):
         ("coming_calamity_tri", ctypes.c_int32),
         ("midnight_zenith_hit", ctypes.c_double),
         ("midnight_zenith_r_m", ctypes.c_double),
+        # CoEA / CoC Meta Comet clear fields
+        ("meta_mode_id", ctypes.c_int32),
+        ("meta_energy_mult", ctypes.c_double),
+        ("meta_comet_single_cost", ctypes.c_double),
+        ("meta_comet_clear_hit", ctypes.c_double),
+        ("meta_comet_radius_m", ctypes.c_double),
+        ("meta_ignite_unmit_mult", ctypes.c_double),
+        ("meta_clear_crit_chance", ctypes.c_double),
+        ("meta_coc_crit_ratio", ctypes.c_double),
+        ("meta_clear_light_frac", ctypes.c_double),
+        ("meta_clear_fire_frac", ctypes.c_double),
+        ("ignite_chance_mult_c", ctypes.c_double),
+        ("ignite_chance_mult_cl", ctypes.c_double),
     ]
 
 
@@ -1309,15 +1344,7 @@ class PackClearOutput(ctypes.Structure):
         ("ml_total_recoup_effective", ctypes.c_double),
         ("ml_total_on_hit_effective", ctypes.c_double),
         ("ml_total_flask_effective", ctypes.c_double),
-        # P0/P1 Deep Skill Boss Outputs
-        ("ss_dmg_wrath", ctypes.c_double),
-        ("ss_dmg_wb", ctypes.c_double),
-        ("ss_dmg_bv", ctypes.c_double),
-        ("ss_dmg_ek_se", ctypes.c_double),
-        ("ss_wrath_procs", ctypes.c_int32),
-        ("ss_boss_decay_detonated", ctypes.c_double),
-        ("ss_impale_dark_gained", ctypes.c_double),
-        ("ss_bv_avg_blades_w", ctypes.c_double),
+        ("meta_comet_clear_procs", ctypes.c_int32),
     ]
 
 
@@ -1426,6 +1453,7 @@ def run_pack_clear_cpp(
         "trampletoe_procs": int(out.trampletoe_procs),
         "volatile_shades_procs": int(out.volatile_shades_procs),
         "frozen_spite_procs": int(out.frozen_spite_procs),
+        "meta_comet_clear_procs": int(out.meta_comet_clear_procs),
         "sustain_ok": m_sustain_ok,
         "oom_events": int(out.ml_oom_events),
         "clear_dps": layout_clear_dps,

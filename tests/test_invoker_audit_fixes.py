@@ -38,17 +38,24 @@ def _load_nested() -> dict:
 
 
 def _eval_py_and_cpp(nodes: list[str], kw: dict) -> tuple[dict, dict]:
-    """Run ``eval_v7_build`` in both C++ and Python modes and assert bit-exact parity."""
-    ca._ACCEL_ENABLED = True
+    """Run ``eval_v7_build`` in BOTH C++ and Python engines (real ``_USE_CPP_*`` flags) and assert bit-exact parity."""
+    assert ca._load_combat_accel() is not None
+    v7sim._USE_CPP_BOSS_LOOP = True
+    v7sim._USE_CPP_PACK_CLEAR = True
     r_cpp = v7sim.eval_v7_build(nodes, **kw)
-    ca._ACCEL_ENABLED = False
+    v7sim._USE_CPP_BOSS_LOOP = False
+    v7sim._USE_CPP_PACK_CLEAR = False
     try:
         r_py = v7sim.eval_v7_build(nodes, **kw)
     finally:
-        ca._ACCEL_ENABLED = True
+        v7sim._USE_CPP_BOSS_LOOP = True
+        v7sim._USE_CPP_PACK_CLEAR = True
     assert r_cpp is not None and r_py is not None
     assert r_cpp["offense"]["sustained_boss_dps"] == pytest.approx(r_py["offense"]["sustained_boss_dps"], rel=1e-9)
     assert r_cpp["clearing"]["clear_dps"] == pytest.approx(r_py["clearing"]["clear_dps"], rel=1e-9)
+    assert r_cpp["meta_comet_triggers_s"] == r_py["meta_comet_triggers_s"]
+    assert r_cpp["meta_comet_clear_procs"] == r_py["meta_comet_clear_procs"]
+    assert r_cpp["sustain"]["oom_events"] == r_py["sustain"]["oom_events"]
     return r_py, r_cpp
 
 
@@ -78,13 +85,17 @@ def test_p0_1_elemental_focus_disables_freezing_mark_and_parity() -> None:
         "accessory_profile": act3_meta.get("accessory_profile") or "attr_life",
     }
 
-    ca._ACCEL_ENABLED = True
+    assert ca._load_combat_accel() is not None
+    v7sim._USE_CPP_CAMP_BOSS = True
+    v7sim._USE_CPP_CAMP_PACK = True
     r_ef_cpp = v7sim.eval_campaign_stage_build(3, act3_nodes, boss_debuff_skill="freezing_mark", **common_kw)
-    ca._ACCEL_ENABLED = False
+    v7sim._USE_CPP_CAMP_BOSS = False
+    v7sim._USE_CPP_CAMP_PACK = False
     try:
         r_ef_py = v7sim.eval_campaign_stage_build(3, act3_nodes, boss_debuff_skill="freezing_mark", **common_kw)
     finally:
-        ca._ACCEL_ENABLED = True
+        v7sim._USE_CPP_CAMP_BOSS = True
+        v7sim._USE_CPP_CAMP_PACK = True
 
     r_no_fm = v7sim.eval_campaign_stage_build(3, act3_nodes, boss_debuff_skill="none", **common_kw)
     assert r_ef_cpp is not None and r_ef_py is not None and r_no_fm is not None
@@ -234,31 +245,60 @@ def test_p0_4_grace_never_pairs_with_solar_amulet_or_spirit_hint() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_p1_5_coc_honest_energy_mana_and_soul_springs_text() -> None:
-    """CoC Energy must NOT count Shade echoes; CoC mana must not throttle post-loop; .build text matches tree."""
+def test_p1_5_coc_and_coea_honest_energy_mana_clear_procs_and_parity() -> None:
+    """CoC uses player crit damage only; CoEA credits Shock/Ignite/Freeze without mreg-shock gate; honest live mana."""
     nested = _load_nested()
     late = dict(nested["late"])
-    coc_rec = fcs._apply_patch(
+
+    # 1. CoC Comet: real fields (`meta_comet_triggers_s`, `monk_open_diag`), player-only Energy, bit-exact parity.
+    coc_rec_lav = fcs._apply_patch(
         late,
         {
             "meta_trigger_mode": "coc_comet",
-            "use_lavianga": False,
-            "clarity_tier": 0,
+            "blasphemy_curse": None,
+            "use_blasphemy_curse": False,
+            "extra_spirit_buff": "none",
+            "use_lavianga": True,
+            "clarity_tier": 1,
             "precision_tier": 0,
         },
     )
-    nodes, kw = opt._canonical_endgame_eval_kwargs(coc_rec, "late", detailed=True)
-    res = v7sim.eval_v7_build(nodes, **kw)
-    assert res is not None
-    meta = res.get("meta_trigger") or {}
-    # Under honest player-hit-only CoC Energy, triggers/s must be strictly bounded by player crit hit Energy (< 1.5/s).
-    assert float(meta.get("boss_triggers_per_s", 0.0)) < 1.5
-    # Without Lavianga or Clarity, CoC Comet mana spikes must NOT be silently throttled away.
-    assert (
-        res["sustain"]["oom_events"] > 0
-        or not res["sustain"]["sustain_ok"]
-        or float(meta.get("boss_triggers_per_s", 0.0)) == 0.0
+    nodes_c, kw_c = opt._canonical_endgame_eval_kwargs(coc_rec_lav, "late", travel_map=None, detailed=True)
+    _py_c, res_c = _eval_py_and_cpp(nodes_c, kw_c)
+    trig_coc = float(res_c["meta_comet_triggers_s"])
+    assert trig_coc > 0.0, "CoC Comet should trigger from real player crits"
+    assert trig_coc < 1.5, f"CoC Comet trigger rate {trig_coc}/s inflated beyond player-hit-only Energy!"
+    # Without Lavianga or Clarity at Lv20 Comet (173 base Mana), CoC mana spikes must NOT be throttled away -> honest OOM!
+    coc_rec_dry = fcs._apply_patch(coc_rec_lav, {"use_lavianga": False, "clarity_tier": 0, "utility_gem_lv_cap": 20})
+    nodes_d, kw_d = opt._canonical_endgame_eval_kwargs(coc_rec_dry, "late", travel_map=None, detailed=True)
+    _py_d, res_d = _eval_py_and_cpp(nodes_d, kw_d)
+    assert res_d["sustain"]["oom_events"] > 0 and not res_d["sustain"]["sustain_ok"]
+
+    # 2. CoEA Comet: credits Shock + Ignite Energy even with ZERO mana-regen-while-shocked passives,
+    #    fires honest clear procs (`meta_comet_clear_procs > 0`) on Freezing clear, and maintains Python == C++ parity!
+    chase = dict(nested["chase"])
+    coea_rec = fcs._apply_patch(
+        chase,
+        {
+            "meta_trigger_mode": "coea_comet",
+            "extra_spirit_buff": "none",
+            "herald_mode": "none",
+            "use_ghost_dance": False,
+            "use_her_decl": False,
+            "clarity_tier": 1,
+            "precision_tier": 0,
+            "clear_skill_mode": "blade_of_night",
+            "bon_supports": ["Magnified Area II", "Embitter", "Freeze", "Rapid Attacks II", "Ice Bite II"],
+            "bon_supports_override": ["Magnified Area II", "Embitter", "Freeze", "Rapid Attacks II", "Ice Bite II"],
+            "use_belmunds_bane": False,
+            "boots_mode": "rare",
+            "weapon_style": "triple_ele",
+        },
     )
+    nodes_e, kw_e = opt._canonical_endgame_eval_kwargs(coea_rec, "chase", travel_map=None, detailed=True)
+    _py_e, res_e = _eval_py_and_cpp(nodes_e, kw_e)
+    assert float(res_e["meta_comet_triggers_s"]) > 0.0
+    assert float(res_e["meta_comet_clear_procs"]) >= 1.0
 
     # Exported .build files must NEVER mention "The Soul Springs Eternal" unless node 63236 is allocated.
     stage_build_map = {
@@ -374,3 +414,98 @@ def test_p2_8_heavy_belt_original_sin_and_keepers_clear_parity() -> None:
     nodes_k, kw_k = opt._canonical_endgame_eval_kwargs(keep_rec, "chase", detailed=True)
     _r_py_k, r_cpp_k = _eval_py_and_cpp(nodes_k, kw_k)
     assert r_cpp_k["monk_open_diag"]["stealth_blocked_by_minion"] is True
+
+
+def test_r2_lavianga_never_triggers_8s_flask_passives_and_flags_dead_node() -> None:
+    """Laviangas_Spirits.txt:59 ('This Flask cannot be Used'): Imbibed Power (50912) gets 0 AS and is flagged dead."""
+    nested = _load_nested()
+    chase = dict(nested["chase"])
+    base_nodes = list(chase.get("jewel_base_nodes") or chase["nodes"])
+    with_imb = list(dict.fromkeys([*base_nodes, "50912", "7163", "38895"]))
+    rec_imb = dict(chase, nodes=with_imb, jewel_base_nodes=with_imb, use_lavianga=True)
+    nodes, kw = opt._canonical_endgame_eval_kwargs(rec_imb, "chase", travel_map=None, detailed=True)
+    res = v7sim.eval_v7_build(nodes, **kw)
+    assert res is not None
+    assert res["monk_open_diag"]["flask_as_8s"] == 0.0
+    assert res["monk_open_diag"]["flask_ele_atk_8s"] == 0.0
+    assert res["monk_open_diag"]["flask_mom_8s"] == 0.0
+    dead = ps.find_dead_passive_nodes(rec_imb)
+    assert "50912" in dead["dead_branches"]
+    assert "7163" in dead["dead_branches"]
+    assert "38895" in dead["dead_branches"]
+
+
+def test_r2_aldurs_legacy_rune_deduction_exact_glacial_and_iron() -> None:
+    """GGPK ModRunes.lua:2935,3069: Legacy of Winter's Bite deducts exact 9-15 Cold (Glacial) & 18% Phys pre-finalization (Iron)."""
+    # 1. Greater Glacial Rune (Weapon): Adds 9 to 15 Cold Damage.
+    dag_glacial = items_base.build_rare_dagger_item(
+        "Weapon1",
+        "Test Glacial Dagger",
+        "Honed Dagger",
+        "Daggers",
+        [("Polar", (45.0, 70.0))],
+        ["Greater Glacial Rune (Weapon)"],
+        quality=20,
+        tier="early",
+    )
+    dag_glacial_wb = items._apply_dagger_legacy_winters_bite(dag_glacial)
+    assert dag_glacial.computed_local["cold_min"] - dag_glacial_wb.computed_local["cold_min"] == pytest.approx(9.0)
+    assert dag_glacial.computed_local["cold_max"] - dag_glacial_wb.computed_local["cold_max"] == pytest.approx(15.0)
+    assert dag_glacial_wb.computed_global["legacy_winters_bite"] == 1.0
+    assert dag_glacial_wb.computed_global["freeze_buildup_inc"] == pytest.approx(40.0)
+
+    # 2. Greater Iron Rune (Weapon): 18% increased Physical Damage must be deducted BEFORE weapon finalization!
+    dag_iron = items_base.build_rare_dagger_item(
+        "Weapon1",
+        "Test Iron Dagger",
+        "Honed Dagger",
+        "Daggers",
+        [("Tempered", (25.0, 44.0))],
+        ["Greater Iron Rune (Weapon)"],
+        quality=20,
+        tier="early",
+    )
+    dag_iron_wb = items._apply_dagger_legacy_winters_bite(dag_iron)
+    assert dag_iron_wb.computed_local["phys_min"] < dag_iron.computed_local["phys_min"]
+    assert dag_iron_wb.computed_local["phys_max"] < dag_iron.computed_local["phys_max"]
+    assert dag_iron_wb.computed_local["pdps"] < dag_iron.computed_local["pdps"]
+    assert dag_iron_wb.computed_local["total_dps"] < dag_iron.computed_local["total_dps"]
+
+
+def test_r2_campaign_herald_of_ash_excludes_and_zeros_elemental_focus() -> None:
+    """Campaign Herald of Ash never links Elemental Focus/Lightning/Cold Attunement and sim zeros EF Ash."""
+    for st_n in range(1, 7):
+        cfg = v7sim.resolve_campaign_skill_bar_config(
+            st_n,
+            herald_mode="ash",
+            use_wind_dancer=False,
+            use_ghost_dance=False,
+            spirit_avail=100,
+        )
+        if cfg is not None:
+            hs = set(cfg.get("herald_supports") or ())
+            assert not (hs & {"Elemental Focus", "Lightning Attunement", "Cold Attunement"})
+    assert 'elif eff_herald == "ash" and "Elemental Focus" not in _camp_her_sups:' in Path(v7sim.__file__).read_text()
+
+
+def test_r2_pair_extension_moves_no_imbibed_power_and_mid_amulet_hint() -> None:
+    """R2 Blocker #1/#2/#6: 0.0 weight for Imbibed Power, 2-node pair extensions active, Mid Amulet1 hint accurate."""
+    assert opt._invoker_node_heuristic("50912") == 0.0
+    assert opt._NODE_TOTAL_WEIGHTS["50912"] == 0.0
+    nested = _load_nested()
+    for tier in ("early", "mid", "late", "chase"):
+        assert "50912" not in set(nested[tier].get("nodes") or ()), f"{tier} allocated dead Imbibed Power (50912)!"
+    c1 = nested["search_evidence"]["late"]["damage_optimum_ref"]["champion_recs"][1]
+    pair_moves = fcs._tree_pair_extension_moves(c1, objective="clear")
+    assert len(pair_moves) > 0
+    assert all("_tree_swaps" in m[2] and len(m[2]["_tree_swaps"]) == 2 for m in pair_moves)
+
+    mid_build = json.loads((BUILDS_DIR / "stages" / "Invoker_Dagger_Mid_Endgame.build").read_text())
+    am_slot = next(
+        (sl for sl in (mid_build.get("inventory_slots") or ()) if sl.get("inventory_id") == "Amulet1"),
+        {},
+    )
+    am_hint = str(am_slot.get("additional_text") or "").lower()
+    if "8143" in {str(x) for x in (nested["mid"].get("asc_nodes") or ())}:
+        assert "spirit" not in am_hint
+        assert "mana regeneration" not in am_hint

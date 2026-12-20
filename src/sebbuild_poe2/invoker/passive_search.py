@@ -2408,6 +2408,16 @@ def refine_jewels(pack: dict, *, workers: int = 4) -> None:
 
 
 _DEAD_LEAF_ONLY_STATS: frozenset[str] = frozenset({"shade_life_inc", "shade_life_pct", "light_radius"})
+_DEAD_USED_FLASK_8S_STATS: frozenset[str] = frozenset(
+    {
+        "as_used_flask_8s",
+        "inc_dmg_recent_life_flask",
+        "inc_ele_atk_used_flask_8s",
+        "mom_used_mflask_8s",
+        "attack_cost_eff_used_mflask_8s",
+        "mreg_used_mflask_8s",
+    }
+)
 _DEAD_PROJECTILE_BRANCH: frozenset[str] = frozenset({"12078", "53771", "52361", "26107"})
 _DEAD_TRIGGERED_SPELL_BRANCH: frozenset[str] = frozenset({"22219", "47614", "3688"})
 _HALF_DEAD_LIGHTNING_SKILL_NODES: frozenset[str] = frozenset({"27875"})
@@ -2415,7 +2425,7 @@ _HALF_DEAD_POWER_CHARGE_NODES: frozenset[str] = frozenset({"40480"})
 
 
 def _is_dead_category_node(nid: str, rec: dict) -> bool:
-    """Return True if ``nid`` is a dead-category passive (Projectile/Triggered Spell/Shade Life leaf) for ``rec``."""
+    """Return True if ``nid`` is a dead-category passive (Projectile/Triggered Spell/Shade Life/used-8s-Flask) for ``rec``."""
     raw = graph.RAW_NODES.get(nid) or {}
     nm = str(raw.get("name") or "")
     has_proj = bool(
@@ -2429,13 +2439,15 @@ def _is_dead_category_node(nid: str, rec: dict) -> bool:
     if not has_meta and (nid in _DEAD_TRIGGERED_SPELL_BRANCH or "Triggered Spell" in nm):
         return True
     st = sim.V7_NODE_STATS.get(nid) or {}
-    return bool(st and set(st).issubset(_DEAD_LEAF_ONLY_STATS))
+    dead_stats = _DEAD_LEAF_ONLY_STATS | _DEAD_USED_FLASK_8S_STATS
+    return bool(st and set(st).issubset(dead_stats))
 
 
 def find_dead_passive_nodes(rec: dict) -> dict[str, list[str]]:
     """Audit ``rec``'s allocated passive tree for orphaned degree-1 dead leaves and dead/half-dead branches."""
     base = {str(n) for n in (rec.get("jewel_base_nodes") or rec.get("nodes") or ())}
     full = base | {graph.START_ID}
+    dead_stats = _DEAD_LEAF_ONLY_STATS | _DEAD_USED_FLASK_8S_STATS
     dead_leaves: list[str] = []
     for n in sorted(base, key=int):
         if n in graph.JEWEL_NODES or n == graph.START_ID:
@@ -2447,7 +2459,7 @@ def find_dead_passive_nodes(rec: dict) -> dict[str, list[str]]:
         if deg > 1:
             continue
         st = sim.V7_NODE_STATS.get(n) or {}
-        if not st or set(st).issubset(_DEAD_LEAF_ONLY_STATS) or _is_dead_category_node(n, rec):
+        if not st or set(st).issubset(dead_stats) or _is_dead_category_node(n, rec):
             dead_leaves.append(n)
 
     has_proj = bool(
@@ -2466,6 +2478,15 @@ def find_dead_passive_nodes(rec: dict) -> dict[str, list[str]]:
     if not has_light_skill:
         dead_branches.extend(sorted(base & _HALF_DEAD_LIGHTNING_SKILL_NODES, key=int))
     dead_branches.extend(sorted(base & _HALF_DEAD_POWER_CHARGE_NODES, key=int))
+    # Any allocated node whose ONLY stats require "used a (Mana/Life) Flask in the past 8 seconds"
+    # (e.g. Imbibed Power 50912, Stimulants 7163, Crystal Elixir 38895, Fortified Flask 29875) is dead
+    # under Lavianga's Spirits ("This Flask cannot be Used") and no active flask pressing.
+    for n in sorted(base, key=int):
+        if n in graph.JEWEL_NODES or n == graph.START_ID:
+            continue
+        st = sim.V7_NODE_STATS.get(n) or {}
+        if st and set(st).issubset(_DEAD_USED_FLASK_8S_STATS):
+            dead_branches.append(n)
     return {"dead_leaves": dead_leaves, "dead_branches": sorted(set(dead_branches), key=int)}
 
 
