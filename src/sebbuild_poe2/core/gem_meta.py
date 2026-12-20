@@ -246,15 +246,14 @@ class GemMeta:
 
 
 # Active Curse skill gems that may be socketed directly inside the `Blasphemy` Meta Skill Gem
-# (`Blasphemy.txt:68-78,115`: "Turn socketed Curse skills into vile Auras"; GGPK `Data/Gems.lua` Curse skills).
+# (`Blasphemy.txt:68-78,115`: "Turn socketed Curse skills into vile Auras"; droppable Uncut Curse gems in
+# GGPK `Data/Skills/act_int.lua` — excludes granted skills such as `Dominate` and `Repulsion`).
 BLASPHEMY_SOCKETABLE_CURSES: frozenset[str] = frozenset(
     {
         "Despair",
-        "Dominate",
         "Elemental Weakness",
         "Enfeeble",
         "Inevitable Agony",
-        "Repulsion",
         "Temporal Chains",
         "Vulnerability",
     }

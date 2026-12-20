@@ -532,6 +532,14 @@ def test_tree_parser_interaction_audit_16_passive_leak_fixes():
         assert pmap["8810"].utility["skill_dur_inc"] == 15.0
         assert pmap["8810"].utility["cdr_inc"] == 12.0
         assert "reduced_skill_effect_duration" not in pmap["8810"].downsides
+        # Thrown-weapon "gain added ... equal to" passives preserve element-specific keys without leaking inc_ele
+        for nid, expected_key, forbidden_key in (
+            ("15234", "added_fire_equal_to_ratio", "inc_fire"),
+            ("38214", "added_cold_equal_to_ratio", "inc_cold"),
+            ("62321", "added_light_equal_to_ratio", "inc_light"),
+        ):
+            assert pmap[nid].offence.get(expected_key) == 30.0, f"Node {nid} missing {expected_key}: {pmap[nid]}"
+            assert forbidden_key not in pmap[nid].offence, f"Node {nid} leaked {forbidden_key}: {pmap[nid]}"
 
     # Whole-tree audit remains 100% clean (zero unexplained zero-value nodes, zero unparsed lines)
     for prof in (tp.INVOKER_DAGGER_PROFILE, tp.MAA_2H_SWORD_PROFILE):
@@ -610,16 +618,26 @@ def test_gem_meta_interaction_audit_fixes():
     assert inner_rage.tier == 5
     assert gm.calc_global_support_reqs([gm.SkillBarEntry("Whirling Blades", ("Inner Rage",))]) == (5, 0, 0)
 
-    # 4. BLASPHEMY_SOCKETABLE_CURSES includes GGPK Curse skills Dominate and Repulsion
-    assert "Dominate" in gm.BLASPHEMY_SOCKETABLE_CURSES
-    assert "Repulsion" in gm.BLASPHEMY_SOCKETABLE_CURSES
-    assert {
-        "Despair",
-        "Dominate",
-        "Elemental Weakness",
-        "Enfeeble",
-        "Inevitable Agony",
-        "Repulsion",
-        "Temporal Chains",
-        "Vulnerability",
-    }.issubset(gm.BLASPHEMY_SOCKETABLE_CURSES)
+    # 4. BLASPHEMY_SOCKETABLE_CURSES includes only droppable socketable Curse gems (not granted Dominate/Repulsion)
+    assert "Dominate" not in gm.BLASPHEMY_SOCKETABLE_CURSES
+    assert "Repulsion" not in gm.BLASPHEMY_SOCKETABLE_CURSES
+    assert gm.BLASPHEMY_SOCKETABLE_CURSES == frozenset(
+        {
+            "Despair",
+            "Elemental Weakness",
+            "Enfeeble",
+            "Inevitable Agony",
+            "Temporal Chains",
+            "Vulnerability",
+        }
+    )
+    present_curses = sorted(gm.BLASPHEMY_SOCKETABLE_CURSES & set(all_meta))
+    assert {"Despair", "Elemental Weakness", "Vulnerability"}.issubset(present_curses)
+    for curse_name in present_curses:
+        errs = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Blasphemy", (curse_name,), level=14, support_level_overrides={curse_name: 14})],
+            char_lv=90,
+            attrs=v.AttributeTriple(200, 200, 200),
+            total_spirit=100,
+        )
+        assert errs == [], f"Socketable Blasphemy curse {curse_name!r} failed validation: {errs}"

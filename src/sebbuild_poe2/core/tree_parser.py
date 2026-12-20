@@ -2666,11 +2666,16 @@ def _parse_single_clause(
         elif "chaos damage over time" in sl and "per " in sl and "chaos resistance" in sl:
             k = "chaos_dot_per_capped_chaos_res"
         elif "gain added" in sl and "equal to" in sl:
-            k = (
-                "added_phys_pct_of_life_cost"
-                if ("physical" in sl and "life cost" in sl)
-                else "added_dmg_equal_to_ratio"
-            )
+            if "physical" in sl and "life cost" in sl:
+                k = "added_phys_pct_of_life_cost"
+            elif "fire" in sl:
+                k = "added_fire_equal_to_ratio"
+            elif "cold" in sl:
+                k = "added_cold_equal_to_ratio"
+            elif "lightning" in sl:
+                k = "added_light_equal_to_ratio"
+            else:
+                k = "added_dmg_equal_to_ratio"
         elif "area damage" in sl:
             k = "inc_area"
         elif "physical damage" in sl:
