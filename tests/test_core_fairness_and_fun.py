@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 
 import pytest
@@ -314,7 +315,7 @@ def test_fun_comfort_score_components_and_bounds() -> None:
             ),  # capped at 4 -> 19.0
             extra_shade_bonus=5.0,  # clamped to 1.0 -> +4
             has_blink=True,
-            blink_cd_s=0.1,  # clamped to 1.0s -> 18 * 1.3 = 23.4
+            blink_cd_s=0.1,  # clamped to 1.0s -> capped at 12.0
             has_teleport_attack=True,  # +6
             net_move_speed_pct=-30.0,  # -20
             ehp_headroom_ratio=2.0,  # 18 * ln(2)
@@ -324,7 +325,7 @@ def test_fun_comfort_score_components_and_bounds() -> None:
         ),
         ref,
     )
-    assert stacked["mobility_blink"] == pytest.approx(23.4 + 6.0 - 20.0)
+    assert stacked["mobility_blink"] == pytest.approx(12.0 + 6.0 - 20.0)
     assert stacked["clear_feel"] == pytest.approx(0.0 + 18.0 + 4.0)
     assert stacked["flashy_triggers"] == pytest.approx(8.0 + 17.0 + 20.0 + 4.0)
     assert stacked["other_fun"] == pytest.approx(19.0)
@@ -578,11 +579,20 @@ def test_every_fun_criterion_a_through_g_boundaries_and_anti_loopholes() -> None
         fc.evaluate_fun_criteria(_base_metrics(has_blink=True, blink_cd_s=4.1, sustained_map_ms_pct=10.0))["G"] is False
     )
     assert (
-        fc.evaluate_fun_criteria(_base_metrics(has_blink=True, blink_cd_s=3.30, sustained_map_ms_pct=0.0))["G"] is True
+        fc.evaluate_fun_criteria(_base_metrics(has_blink=True, blink_cd_s=3.00, sustained_map_ms_pct=0.0))["G"] is True
     )
     assert (
-        fc.evaluate_fun_criteria(_base_metrics(has_blink=True, blink_cd_s=4.0, sustained_map_ms_pct=25.0))["G"] is True
+        fc.evaluate_fun_criteria(_base_metrics(has_blink=True, blink_cd_s=3.01, sustained_map_ms_pct=0.0))["G"] is False
     )
+    assert (
+        fc.evaluate_fun_criteria(_base_metrics(has_blink=True, blink_cd_s=3.60, sustained_map_ms_pct=25.0))["G"] is True
+    )
+    assert (
+        fc.evaluate_fun_criteria(_base_metrics(has_blink=True, blink_cd_s=3.61, sustained_map_ms_pct=25.0))["G"]
+        is False
+    )
+    assert fc.evaluate_fun_criteria(_base_metrics(has_teleport_attack=True, sustained_map_ms_pct=25.0))["G"] is True
+    assert fc.evaluate_fun_criteria(_base_metrics(has_teleport_attack=True, sustained_map_ms_pct=24.9))["G"] is False
     assert (
         fc.evaluate_fun_criteria(
             _base_metrics(
@@ -1062,3 +1072,146 @@ def test_gem_meta_review_hardening_and_14_audited_gems() -> None:
     assert fc.rank_fun_comfort_key(True, m_hi, ref) > fc.rank_fun_comfort_key(
         True, m_lo, ref, breakdown={"total": 99999.0, "passes_floor": 1.0, "passes_fun_gate": 1.0}
     )
+
+
+def test_fair_blink_scoring_no_forcing() -> None:
+    """PR #74: CD-proportional Blink scoring, travel diminishing returns, Uhtred CD gate, and fair Criterion G."""
+    ref = fc.DamageOptimumRef("chase", boss_dps=1000.0, clear_dps=1000.0, boss_metric="b", clear_metric="c")
+
+    # 1. Slow 7.3s Uhtred Blink scores far below fast 1.5s Blink, does NOT earn uhtred_3charge_blink, and fails G.
+    slow_uhtred = _base_metrics(
+        900.0,
+        900.0,
+        has_blink=True,
+        blink_cd_s=7.3,
+        sustained_map_ms_pct=35.0,
+        verified_other_fun_sources=("uhtred_3charge_blink",),
+    )
+    fast_blink = _base_metrics(
+        900.0,
+        900.0,
+        has_blink=True,
+        blink_cd_s=1.5,
+        sustained_map_ms_pct=35.0,
+        verified_other_fun_sources=("uhtred_3charge_blink",),
+    )
+    bd_slow = fc.compute_fun_comfort_score(slow_uhtred, ref)
+    bd_fast = fc.compute_fun_comfort_score(fast_blink, ref)
+
+    expected_ms = 12.0 * math.log1p(35.0 / 35.0)
+    expected_slow_blink = 12.0 * (1.6 / 7.3) ** 0.70
+    assert bd_slow["mobility_blink"] == pytest.approx(expected_slow_blink + expected_ms)
+    assert bd_fast["mobility_blink"] == pytest.approx(12.0 + expected_ms)
+    assert bd_fast["mobility_blink"] - bd_slow["mobility_blink"] > 7.5
+    assert fc.resolve_other_fun_sources(slow_uhtred) == ()
+    assert bd_slow["other_fun"] == pytest.approx(0.0)
+    assert fc.evaluate_fun_criteria(slow_uhtred)["E"] is False
+    assert fc.evaluate_fun_criteria(slow_uhtred)["G"] is False
+    assert fc.resolve_other_fun_sources(fast_blink) == ("uhtred_3charge_blink",)
+    assert fc.evaluate_fun_criteria(fast_blink)["E"] is True
+    assert fc.evaluate_fun_criteria(fast_blink)["G"] is True
+
+    # Monotonicity across Blink cooldowns (1.5s <= 1.6s cap -> 2.5s -> 3.5s -> 5.5s -> 7.3s)
+    blink_scores = [
+        fc.compute_fun_comfort_score(_base_metrics(900.0, 900.0, has_blink=True, blink_cd_s=cd), ref)["mobility_blink"]
+        for cd in (1.5, 2.5, 3.5, 5.5, 7.3)
+    ]
+    assert blink_scores[0] == pytest.approx(12.0)
+    assert all(a > b for a, b in itertools.pairwise(blink_scores))
+
+    # Uhtred 3-charge gate exact boundary: <= 4.0s with Blink passes; > 4.0s or no Blink stripped
+    assert fc.resolve_other_fun_sources(
+        _base_metrics(has_blink=True, blink_cd_s=4.0, verified_other_fun_sources=("uhtred_3charge_blink",))
+    ) == ("uhtred_3charge_blink",)
+    assert (
+        fc.resolve_other_fun_sources(
+            _base_metrics(has_blink=True, blink_cd_s=4.01, verified_other_fun_sources=("uhtred_3charge_blink",))
+        )
+        == ()
+    )
+    assert (
+        fc.resolve_other_fun_sources(
+            _base_metrics(has_blink=False, blink_cd_s=2.0, verified_other_fun_sources=("uhtred_3charge_blink",))
+        )
+        == ()
+    )
+
+    # 2. Fast 3.2s Temporalis + Uhtred Blink DOES earn uhtred_3charge_blink and passes Criterion G.
+    temporalis_uhtred = _base_metrics(
+        900.0,
+        900.0,
+        has_blink=True,
+        blink_cd_s=3.2,
+        sustained_map_ms_pct=25.0,
+        verified_other_fun_sources=("temporalis_fast_cd", "uhtred_3charge_blink"),
+    )
+    assert fc.resolve_other_fun_sources(temporalis_uhtred) == ("temporalis_fast_cd", "uhtred_3charge_blink")
+    crit_tmp = fc.evaluate_fun_criteria(temporalis_uhtred)
+    assert crit_tmp["E"] is True
+    assert crit_tmp["G"] is True
+
+    # 3. Stacking Blink on top of an existing fast travel skill (Rending Dash / Batwing Brume) uses diminishing returns.
+    rd_only = _base_metrics(
+        900.0,
+        900.0,
+        has_fast_travel_skill=True,
+        travel_skill_cd_s=2.57,
+        travel_skill_distance_m=9.0,
+    )
+    blink_only = _base_metrics(900.0, 900.0, has_blink=True, blink_cd_s=5.5)
+    rd_plus_blink = _base_metrics(
+        900.0,
+        900.0,
+        has_blink=True,
+        blink_cd_s=5.5,
+        has_fast_travel_skill=True,
+        travel_skill_cd_s=2.57,
+        travel_skill_distance_m=9.0,
+    )
+    pts_rd = fc.compute_fun_comfort_score(rd_only, ref)["mobility_blink"]
+    pts_blk = fc.compute_fun_comfort_score(blink_only, ref)["mobility_blink"]
+    pts_combo = fc.compute_fun_comfort_score(rd_plus_blink, ref)["mobility_blink"]
+    assert pts_combo == pytest.approx(max(pts_rd, pts_blk) + 0.25 * min(pts_rd, pts_blk))
+    assert pts_combo < pts_rd + pts_blk
+
+    # Also verify reverse dominance: fast 1.5s Blink + slower 3.8s/8.0m travel skill
+    slow_dash = _base_metrics(
+        900.0,
+        900.0,
+        has_fast_travel_skill=True,
+        travel_skill_cd_s=3.8,
+        travel_skill_distance_m=8.0,
+    )
+    fast_blink_only = _base_metrics(900.0, 900.0, has_blink=True, blink_cd_s=1.5)
+    fast_blink_plus_dash = _base_metrics(
+        900.0,
+        900.0,
+        has_blink=True,
+        blink_cd_s=1.5,
+        has_fast_travel_skill=True,
+        travel_skill_cd_s=3.8,
+        travel_skill_distance_m=8.0,
+    )
+    pts_sd = fc.compute_fun_comfort_score(slow_dash, ref)["mobility_blink"]
+    pts_fb = fc.compute_fun_comfort_score(fast_blink_only, ref)["mobility_blink"]
+    pts_fb_combo = fc.compute_fun_comfort_score(fast_blink_plus_dash, ref)["mobility_blink"]
+    assert pts_fb > pts_sd
+    assert pts_fb_combo == pytest.approx(max(pts_fb, pts_sd) + 0.25 * min(pts_fb, pts_sd))
+
+    # 4. Teleport attack (Eviscerate / Blade of Night) + >= 25% MS passes Criterion G without forcing Blink.
+    tp_no_blink = _base_metrics(
+        900.0,
+        900.0,
+        has_blink=False,
+        has_teleport_attack=True,
+        sustained_map_ms_pct=25.0,
+    )
+    tp_too_slow = _base_metrics(
+        900.0,
+        900.0,
+        has_blink=False,
+        has_teleport_attack=True,
+        sustained_map_ms_pct=24.9,
+    )
+    assert fc.evaluate_fun_criteria(tp_no_blink)["G"] is True
+    assert fc.evaluate_fun_criteria(tp_too_slow)["G"] is False

@@ -466,7 +466,12 @@ def resolve_auto_trigger_sources(metrics: FunComfortMetrics) -> tuple[str, ...]:
 
 def resolve_other_fun_sources(metrics: FunComfortMetrics) -> tuple[str, ...]:
     """Return sanitized allowlisted tactile fun mechanics for Criterion E (zero stat-sticks)."""
-    return sanitize_fun_sources(metrics.verified_other_fun_sources, allowlist=ALLOWED_OTHER_FUN_SOURCES)
+    sources = sanitize_fun_sources(metrics.verified_other_fun_sources, allowlist=ALLOWED_OTHER_FUN_SOURCES)
+    if "uhtred_3charge_blink" in sources and not (
+        metrics.has_blink and 0.0 < _finite_or(metrics.blink_cd_s, 99.0) <= 4.0
+    ):
+        sources = tuple(s for s in sources if s != "uhtred_3charge_blink")
+    return sources
 
 
 def evaluate_fun_criteria(metrics: FunComfortMetrics) -> dict[str, bool]:
@@ -516,9 +521,10 @@ def evaluate_fun_criteria(metrics: FunComfortMetrics) -> dict[str, bool]:
         and map_ms >= 15.0
     )
     crit_g = bool(
-        (metrics.has_blink and 0.0 < blink_cd <= 3.30)
-        or (metrics.has_blink and blink_cd > 0.0 and map_ms >= 25.0)
+        (metrics.has_blink and 0.0 < blink_cd <= 3.00)
+        or (metrics.has_blink and 0.0 < blink_cd <= 3.60 and map_ms >= 25.0)
         or (metrics.has_fast_travel_skill and 0.0 < travel_cd <= 4.2 and travel_dist >= 8.0 and map_ms >= 20.0)
+        or (metrics.has_teleport_attack and map_ms >= 25.0)
         or (map_ms >= 45.0)
     )
 
@@ -568,11 +574,7 @@ def compute_fun_comfort_score(
     other_fun_sources = resolve_other_fun_sources(metrics)
 
     blink_cd = _finite_or(metrics.blink_cd_s, 4.0)
-    blink_pts = (
-        18.0 * (1.0 + 0.15 * min(2.0, max(0.0, 3.5 / max(1.0, blink_cd) - 1.0)))
-        if (metrics.has_blink and blink_cd > 0.0)
-        else 0.0
-    )
+    blink_pts = 12.0 * min(1.0, (1.6 / max(1.0, blink_cd)) ** 0.70) if (metrics.has_blink and blink_cd > 0.0) else 0.0
     travel_cd = _finite_or(metrics.travel_skill_cd_s, 99.0)
     travel_dist = _finite_or(metrics.travel_skill_distance_m, 0.0)
     fast_travel_pts = (
@@ -591,7 +593,8 @@ def compute_fun_comfort_score(
         0.0,
     )
     ms_pts = 12.0 * math.log1p(map_ms / 35.0) if map_ms >= 0.0 else -20.0 * abs(map_ms) / 30.0
-    mobility_blink = blink_pts + fast_travel_pts + tp_pts + ms_pts
+    travel_combo_pts = max(blink_pts, fast_travel_pts) + 0.25 * min(blink_pts, fast_travel_pts)
+    mobility_blink = travel_combo_pts + tp_pts + ms_pts
 
     clear_btns = int(metrics.clear_active_buttons)
     if clear_btns <= 1:

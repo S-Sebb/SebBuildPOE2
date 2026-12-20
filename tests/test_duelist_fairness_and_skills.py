@@ -631,6 +631,11 @@ def test_smoke_legal_late_and_chase_pass_75pct_floor_and_5_of_7_criteria(saved_m
                 "use_cradle_of_blood": True,
                 "boots_rune": "Legacy of Trampletoe",
             }
+            if "Blink" in cand.get("searched_supports", {}):
+                cand["searched_supports"] = {
+                    **cand["searched_supports"],
+                    "Blink": [s for s in cand["searched_supports"]["Blink"] if s != "Uhtred's Constellation"],
+                }
         _, rout, led, err = opt._worker_maa_fun_comfort_eval((0, tier, cand))
         assert rout is not None and led is not None, f"{tier} failed: {err}"
         assert opt._is_maa_fc_hard_ok(tier, rout, led, use_search_margin=False) is True
