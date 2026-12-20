@@ -10013,7 +10013,7 @@ def refine_cyclone_mobility_slot(tier: str, winner: dict, *, max_rounds: int = 3
     trials: list[dict] = []
     for _round in range(max_rounds):
         links = list((winner.get("searched_supports") or {}).get("Cyclone") or winner.get("cyc_supports") or ())
-        best: tuple[dict, dict] | None = None
+        best: tuple[dict, dict, dict] | None = None
         for label, cand in _cyclone_mobility_slot_swaps(links):
             rec = dict(
                 winner,
@@ -10048,11 +10048,12 @@ def refine_cyclone_mobility_slot(tier: str, winner: dict, *, max_rounds: int = 3
                 row["reason"] = "sustain"
             elif summary["obj"] > best_obj + 1e-5:
                 best_obj = summary["obj"]
-                best = (rec, result)
-                row["accepted"] = True
+                best = (rec, result, row)
         if best is None:
             break
-        rec, result = best
+        rec, result, best_row = best
+        # Only the single trial actually adopted this round is marked accepted (not superseded improvements).
+        best_row["accepted"] = True
         winner = dict(rec)
         winner.update(result)
     evidence = winner.setdefault("search_evidence", {})
@@ -14076,6 +14077,244 @@ def _maa_fc_rejection_reason(
     return ""
 
 
+def _make_fc_variant_payload(
+    base: dict,
+    *,
+    sp_pre: str | None = None,
+    rot_override: Mapping[str, object] | None = None,
+    opt_override: Mapping[str, bool] | None = None,
+    gs_override: Mapping[str, object] | None = None,
+    asc_preset_override: str | None = None,
+    clear_skill_mode: str | None = None,
+    ss_override: Mapping[str, Sequence[str]] | None = None,
+    drop_travel: bool = False,
+    preserve_exact: bool = False,
+    anoint_override: str | None = None,
+    prism_cyclone: tuple[str, int] | None = None,
+) -> dict:
+    """Copy ``base`` with Pass-2 comfort/fun or pure-Boss/Clear probe overrides applied.
+
+    ``prism_cyclone=(socket_nid, level)`` puts ``Prism of Belief (+level Cyclone)`` into that jewel socket, replacing
+    the existing Prism there or a standard rare jewel (``_pure_clear_prism_sockets`` picks legal sockets).
+    """
+    p = copy.deepcopy(base)
+    p.pop("search_evidence", None)
+    if not preserve_exact:
+        p["clear_cyclone_ws1"] = True
+    if drop_travel:
+        p.pop("travel_allocs", None)
+    if clear_skill_mode is not None:
+        p["clear_skill_mode"] = str(clear_skill_mode)
+    if ss_override:
+        ss_d = dict(p.get("searched_supports") or {})
+        for sk_k, sup_v in ss_override.items():
+            ss_d[sk_k] = list(sup_v)
+        p["searched_supports"] = ss_d
+    gs_d = dict(p.get("gear_spec") or {})
+    if gs_override:
+        gs_d.update(gs_override)
+        # Strip incompatible unique-only special variants when swapping the amulet away from Hinekora's Sight.
+        if "amulet_mode" in gs_override and str(gs_override["amulet_mode"]) != "hinekora":
+            sv_list = list(gs_d.get("special_variants") or ())
+            gs_d["special_variants"] = [
+                sv
+                for sv in sv_list
+                if not (str(sv.get("variant_id", "")) if isinstance(sv, dict) else str(sv)).startswith("hinekora_")
+            ]
+        if "use_cradle_of_blood" in gs_override:
+            p["use_cradle_of_blood"] = bool(gs_override["use_cradle_of_blood"])
+        if "ws1_sword_base" in gs_override:
+            p["ws1_sword_base"] = str(gs_override["ws1_sword_base"])
+        p["gear_spec"] = gs_d
+    if asc_preset_override and asc_preset_override in _MAA_ASC_PRESETS:
+        ap = _MAA_ASC_PRESETS[asc_preset_override]
+        asc_id, asc_name, _asc_cls_id, asc_start = v4.resolve_duelist_asc_meta(ap["nodes"], ap)
+        p["asc_preset"] = asc_preset_override
+        p["asc_nodes"] = list(ap["nodes"])
+        p["asc_id"] = asc_id
+        p["asc_name"] = asc_name
+        p["asc_start"] = asc_start
+        p["knight_standard"] = ap.get("knight_standard", "none")
+        p["knight_crusade_mode"] = ap.get("knight_crusade_mode", "boss_dmg")
+        p["squire_skills"] = list(ap.get("squire_skills") or ())
+        p["defensive_style"] = ap.get("defensive_style", "none")
+        p["formative_years"] = ap.get("formative_years", "none")
+        p["warband_choice"] = ap.get("warband_choice", "none")
+    if anoint_override is not None:
+        p["anoint_name"] = str(anoint_override)
+        p.pop("anoint_node", None)
+    if prism_cyclone is not None:
+        pr_sock, pr_lv = str(prism_cyclone[0]), int(prism_cyclone[1])
+        js_d = copy.deepcopy(p.get("jewel_summary") or {})
+        js_d["jewels"] = [
+            (
+                {
+                    "family": "prism_of_belief",
+                    "socket_nid": jd["socket_nid"],
+                    "skill_name": "Cyclone",
+                    "level_bonus": pr_lv,
+                    "corrupt_implicit": None,
+                }
+                if str(jd.get("socket_nid")) == pr_sock
+                else jd
+            )
+            for jd in js_d.get("jewels") or ()
+        ]
+        p["jewel_summary"] = js_d
+    ma_d = dict(p.get("manual_actions") or {})
+    rf = dict(ma_d.get("rotation_flags") or {})
+    if sp_pre is not None:
+        p["spirit_preset"] = sp_pre
+        p["heralds"] = list(_heralds_for_spirit_preset(sp_pre))
+        toks = set(sp_pre.lower().split("_"))
+        rf["use_blink"] = "blink" in toks
+        rf["use_defiance_banner"] = ("dfb" in toks) or ("defiance" in sp_pre.lower())
+        rf["use_blasphemy"] = "blasphemy" in toks
+    if rot_override:
+        rf.update(rot_override)
+        p["map_stance_mode"] = str(rf.get("map_stance_mode", p.get("map_stance_mode", "none")))
+        p["map_charge_route"] = str(rf.get("map_charge_route", p.get("map_charge_route", "none")))
+    if opt_override:
+        rf.update(opt_override)
+    ma_d["rotation_flags"] = rf
+    p["manual_actions"] = ma_d
+    return p
+
+
+# Pure-DPS Cyclone bars for the honest pure-Clear `DamageOptimumRef.opt_clear` sweep.
+_PURE_CLEAR_CYC_BARS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("cc2_rf2_mom_b2_r3", ("Close Combat II", "Rageforged II", "Momentum", "Burgeon II", "Rage III")),
+    ("cc2_rf2_hs_b2_r3", ("Close Combat II", "Rageforged II", "Heavy Swing", "Burgeon II", "Rage III")),
+    ("cc2_rf2_heft_b2_r3", ("Close Combat II", "Rageforged II", "Heft", "Burgeon II", "Rage III")),
+    ("cc2_rf2_ra2_b2_r3", ("Close Combat II", "Rageforged II", "Rapid Attacks II", "Burgeon II", "Rage III")),
+    ("cc2_rf2_ea2_b2_r3", ("Close Combat II", "Rageforged II", "Elemental Armament II", "Burgeon II", "Rage III")),
+    ("cc2_rf2_br2_b2_r3", ("Close Combat II", "Rageforged II", "Brutality II", "Burgeon II", "Rage III")),
+    ("cc2_rf2_pb_b2_r3", ("Close Combat II", "Rageforged II", "Pure Brutality", "Burgeon II", "Rage III")),
+    ("cc2_rf2_mom_hs_r3", ("Close Combat II", "Rageforged II", "Momentum", "Heavy Swing", "Rage III")),
+    ("cc2_rf2_mom_br2_r3", ("Close Combat II", "Rageforged II", "Momentum", "Brutality II", "Rage III")),
+    ("cc2_rf2_mom_b2_ra2", ("Close Combat II", "Rageforged II", "Momentum", "Burgeon II", "Rapid Attacks II")),
+)
+# Clear anoints always probed next to the anchor's own anoint (the full priced sweep runs in Pass-2 round 2).
+# Deep Trance (40166): tree-1.0.0 anointable notable already used by the Chase Megalomaniac speed rolls.
+_PURE_CLEAR_PROBE_ANOINTS: tuple[str, ...] = ("Deep Trance",)
+# Single-slot Cyclone polish pool for the top Pass-2 fun/comfort candidates.
+_CYC_POLISH_SUPPORTS: tuple[str, ...] = (
+    "Close Combat II",
+    "Rageforged II",
+    "Momentum",
+    "Burgeon II",
+    "Rage III",
+    "Brutality II",
+    "Pure Brutality",
+    "Rapid Attacks II",
+    "Heft",
+    "Heavy Swing",
+    "Elemental Armament II",
+    "Lightning Attunement",
+    "Ancestral Call II",
+    "Magnified Area II",
+    "Mobility",
+)
+_CYC_POLISH_SEEDS = 6
+
+
+def _cyc_bar_categories_ok(bar: Sequence[str]) -> bool:
+    """True when no two supports in ``bar`` share a support category (the `assert_stage_legal` rule)."""
+    from sebbuild_poe2.maa_sword import builder as B
+
+    seen: set[str] = set()
+    for sn in bar:
+        inf = B.GEM_INFO.get(sn)
+        if inf is None:
+            return False
+        for c in inf["cats"]:
+            if c in seen:
+                return False
+            seen.add(c)
+    return True
+
+
+def _pure_clear_prism_sockets(a_row: Mapping[str, object]) -> list[str]:
+    """Sockets that can hold a tier-max ``Prism of Belief (+N Cyclone)``: the existing Prism, else each rare jewel."""
+    jewels = list(((a_row.get("jewel_summary") or {}).get("jewels")) or ())  # type: ignore[union-attr]
+    prisms = [str(j["socket_nid"]) for j in jewels if j.get("family") == "prism_of_belief"]
+    if prisms:
+        return prisms[:1]
+    return [str(j["socket_nid"]) for j in jewels if j.get("family") == "standard_rare"]
+
+
+def _pure_clear_probe_variants(tier: str, a_row: Mapping[str, object]) -> list[tuple[str, dict[str, object]]]:
+    """Pure-Clear `DamageOptimumRef` probe overrides: DPS Cyclone bar x anoint x Prism (+max Cyclone).
+
+    Returns ``(label_suffix, kwargs)`` pairs for ``_make_fc_variant_payload``. Every bar is category-legal.
+    """
+    cur_anoint = str(a_row.get("anoint_name") or "")
+    anoints: list[str | None] = [None] + [a for a in _PURE_CLEAR_PROBE_ANOINTS if a != cur_anoint]
+    pr_lv = int(RP.PRISM_OF_BELIEF_MAX_LEVEL[tier])
+    prism_opts: list[str | None] = [None]
+    if str(a_row.get("clear_skill_mode") or "cyclone") == "cyclone" and pr_lv > 0:
+        prism_opts += _pure_clear_prism_sockets(a_row)
+    out: list[tuple[str, dict[str, object]]] = []
+    for cb_lbl, cb_sups in _PURE_CLEAR_CYC_BARS:
+        if not _cyc_bar_categories_ok(cb_sups):
+            continue
+        for an in anoints:
+            for pr in prism_opts:
+                lbl = cb_lbl + (f"|anoint={an}" if an else "") + (f"|prism_cyc@{pr}" if pr else "")
+                out.append(
+                    (
+                        lbl,
+                        {
+                            "ss_override": {"Cyclone": list(cb_sups)},
+                            "anoint_override": an,
+                            "prism_cyclone": (pr, pr_lv) if pr else None,
+                        },
+                    )
+                )
+    return out
+
+
+def _clear_probe_anoint_names(row: Mapping[str, object]) -> list[str]:
+    """All verified-priced anointable notables not already allocated/granted (`passive_search.refine_anoints` pool)."""
+    geom = je.get_default_geometry()
+    taken = (
+        set(row.get("alloc_nodes") or ())  # type: ignore[arg-type]
+        | set(row.get("weapon_set_1_nodes") or ())  # type: ignore[arg-type]
+        | set(row.get("disconnected_nodes") or ())  # type: ignore[arg-type]
+    )
+    excluded = {str(row.get("anoint_name") or "")}
+    js = row.get("jewel_summary")
+    if isinstance(js, Mapping):
+        excluded |= {str(n) for n in js.get("megalomaniac_granted") or ()}
+    names: list[str] = []
+    for nid, node in sorted(geom.anointable_notables.items(), key=lambda kv: int(kv[0])):
+        nm = str(node["name"])
+        try:
+            geom.resolve_anointable_notable_nid(nm)
+        except ValueError:
+            continue
+        if nid in taken or nm in excluded or nm in names:
+            continue
+        if _verified_anoint_price_div(nid)[0] is None:
+            continue
+        names.append(nm)
+    return names
+
+
+def _cyc_single_slot_polish(bar: Sequence[str]) -> list[tuple[str, list[str]]]:
+    """Every category-legal single-slot Cyclone swap from `_CYC_POLISH_SUPPORTS` (e.g. Mobility -> Rageforged II)."""
+    bar = list(bar)
+    out: list[tuple[str, list[str]]] = []
+    for i, old in enumerate(bar):
+        for rep in _CYC_POLISH_SUPPORTS:
+            if rep in bar:
+                continue
+            cand = [*bar[:i], rep, *bar[i + 1 :]]
+            if _cyc_bar_categories_ok(cand):
+                out.append((f"{old}->{rep}", cand))
+    return out
+
+
 def _expand_and_select_late_chase_fun_comfort(
     tier: str,
     seed_main: dict,
@@ -14252,80 +14491,7 @@ def _expand_and_select_late_chase_fun_comfort(
         ("es_sa", {"use_echoing_strikes": True, "use_shock_and_awe": True, "use_slicing_winds": False}),
     )
 
-    def _make_variant_payload(
-        base: dict,
-        *,
-        sp_pre: str | None = None,
-        rot_override: Mapping[str, object] | None = None,
-        opt_override: Mapping[str, bool] | None = None,
-        gs_override: Mapping[str, object] | None = None,
-        asc_preset_override: str | None = None,
-        clear_skill_mode: str | None = None,
-        ss_override: Mapping[str, Sequence[str]] | None = None,
-        drop_travel: bool = False,
-        preserve_exact: bool = False,
-    ) -> dict:
-        p = copy.deepcopy(base)
-        p.pop("search_evidence", None)
-        if not preserve_exact:
-            p["clear_cyclone_ws1"] = True
-        if drop_travel:
-            p.pop("travel_allocs", None)
-        if clear_skill_mode is not None:
-            p["clear_skill_mode"] = str(clear_skill_mode)
-        if ss_override:
-            ss_d = dict(p.get("searched_supports") or {})
-            for sk_k, sup_v in ss_override.items():
-                ss_d[sk_k] = list(sup_v)
-            p["searched_supports"] = ss_d
-        gs_d = dict(p.get("gear_spec") or {})
-        if gs_override:
-            gs_d.update(gs_override)
-            # Strip incompatible unique-only special variants when swapping the amulet away from Hinekora's Sight.
-            if "amulet_mode" in gs_override and str(gs_override["amulet_mode"]) != "hinekora":
-                sv_list = list(gs_d.get("special_variants") or ())
-                gs_d["special_variants"] = [
-                    sv
-                    for sv in sv_list
-                    if not (str(sv.get("variant_id", "")) if isinstance(sv, dict) else str(sv)).startswith("hinekora_")
-                ]
-            if "use_cradle_of_blood" in gs_override:
-                p["use_cradle_of_blood"] = bool(gs_override["use_cradle_of_blood"])
-            if "ws1_sword_base" in gs_override:
-                p["ws1_sword_base"] = str(gs_override["ws1_sword_base"])
-            p["gear_spec"] = gs_d
-        if asc_preset_override and asc_preset_override in _MAA_ASC_PRESETS:
-            ap = _MAA_ASC_PRESETS[asc_preset_override]
-            asc_id, asc_name, _asc_cls_id, asc_start = v4.resolve_duelist_asc_meta(ap["nodes"], ap)
-            p["asc_preset"] = asc_preset_override
-            p["asc_nodes"] = list(ap["nodes"])
-            p["asc_id"] = asc_id
-            p["asc_name"] = asc_name
-            p["asc_start"] = asc_start
-            p["knight_standard"] = ap.get("knight_standard", "none")
-            p["knight_crusade_mode"] = ap.get("knight_crusade_mode", "boss_dmg")
-            p["squire_skills"] = list(ap.get("squire_skills") or ())
-            p["defensive_style"] = ap.get("defensive_style", "none")
-            p["formative_years"] = ap.get("formative_years", "none")
-            p["warband_choice"] = ap.get("warband_choice", "none")
-        ma_d = dict(p.get("manual_actions") or {})
-        rf = dict(ma_d.get("rotation_flags") or {})
-        if sp_pre is not None:
-            p["spirit_preset"] = sp_pre
-            p["heralds"] = list(_heralds_for_spirit_preset(sp_pre))
-            toks = set(sp_pre.lower().split("_"))
-            rf["use_blink"] = "blink" in toks
-            rf["use_defiance_banner"] = ("dfb" in toks) or ("defiance" in sp_pre.lower())
-            rf["use_blasphemy"] = "blasphemy" in toks
-        if rot_override:
-            rf.update(rot_override)
-            p["map_stance_mode"] = str(rf.get("map_stance_mode", p.get("map_stance_mode", "none")))
-            p["map_charge_route"] = str(rf.get("map_charge_route", p.get("map_charge_route", "none")))
-        if opt_override:
-            rf.update(opt_override)
-        ma_d["rotation_flags"] = rf
-        p["manual_actions"] = ma_d
-        return p
+    _make_variant_payload = _make_fc_variant_payload
 
     def _payload_sig(p: dict) -> str:
         rf = (p.get("manual_actions") or {}).get("rotation_flags") or {}
@@ -14338,6 +14504,11 @@ def _expand_and_select_late_chase_fun_comfort(
                 "sp": p.get("spirit_preset"),
                 "h": list(p.get("heralds") or ()),
                 "anoint": p.get("anoint_name"),
+                "prism": [
+                    [jd.get("socket_nid"), jd.get("skill_name"), jd.get("level_bonus")]
+                    for jd in ((p.get("jewel_summary") or {}).get("jewels") or ())
+                    if jd.get("family") == "prism_of_belief"
+                ],
                 "alloc": list(p.get("alloc_nodes") or ()),
                 "ws1": list(p.get("weapon_set_1_nodes") or ()),
                 "ws2": list(p.get("weapon_set_2_nodes") or ()),
@@ -14522,21 +14693,6 @@ def _expand_and_select_late_chase_fun_comfort(
                 tmpl_row,
             )
             # Honest pure-Clear DPS sweep (for fair `DamageOptimumRef.opt_clear`) + hybrid AoE/DPS Cyclone frontier!
-            _pure_clear_cyc_bars: tuple[tuple[str, list[str]], ...] = (
-                ("cc2_rf2_mom_b2_r3", ["Close Combat II", "Rageforged II", "Momentum", "Burgeon II", "Rage III"]),
-                ("cc2_rf2_hs_b2_r3", ["Close Combat II", "Rageforged II", "Heavy Swing", "Burgeon II", "Rage III"]),
-                ("cc2_rf2_heft_b2_r3", ["Close Combat II", "Rageforged II", "Heft", "Burgeon II", "Rage III"]),
-                (
-                    "cc2_rf2_ra2_b2_r3",
-                    ["Close Combat II", "Rageforged II", "Rapid Attacks II", "Burgeon II", "Rage III"],
-                ),
-                (
-                    "cc2_rf2_ea2_b2_r3",
-                    ["Close Combat II", "Rageforged II", "Elemental Armament II", "Burgeon II", "Rage III"],
-                ),
-                ("cc2_rf2_br2_b2_r3", ["Close Combat II", "Rageforged II", "Brutality II", "Burgeon II", "Rage III"]),
-                ("cc2_rf2_mom_hs_r3", ["Close Combat II", "Rageforged II", "Momentum", "Heavy Swing", "Rage III"]),
-            )
             _hybrid_aoe_cyc_bars: tuple[tuple[str, list[str]], ...] = (
                 (
                     "aoe_cc2_rf2_b2_r3",
@@ -14564,12 +14720,9 @@ def _expand_and_select_late_chase_fun_comfort(
             _chase_clr_gs = (
                 {"boots_rune": "Legacy of Trampletoe", "use_cradle_of_blood": True} if t == "chase" else None
             )
-            for _cb_lbl, _cb_sups in _pure_clear_cyc_bars:
-                _enqueue(
-                    f"{a_lbl}|pure_clr={_cb_lbl}",
-                    _make_variant_payload(a_row, ss_override={"Cyclone": _cb_sups}),
-                    tmpl_row,
-                )
+            # Pure-DPS Cyclone bars x {own anoint, Deep Trance} x {own jewels, Prism of Belief +max Cyclone}.
+            for _cb_lbl, _cb_kw in _pure_clear_probe_variants(t, a_row):
+                _enqueue(f"{a_lbl}|pure_clr={_cb_lbl}", _make_variant_payload(a_row, **_cb_kw), tmpl_row)
                 if _slum_asc is not None or _chase_clr_gs is not None:
                     _enqueue(
                         f"{a_lbl}|pure_clr_max={_cb_lbl}",
@@ -14577,8 +14730,8 @@ def _expand_and_select_late_chase_fun_comfort(
                             a_row,
                             asc_preset_override=_slum_asc,
                             gs_override=_chase_clr_gs,
-                            ss_override={"Cyclone": _cb_sups},
                             drop_travel=True,
+                            **_cb_kw,
                         ),
                         tmpl_row,
                     )
@@ -15077,28 +15230,90 @@ def _expand_and_select_late_chase_fun_comfort(
         bk: {"attempted": 0, "accepted": 0, "rejected": 0, "reasons": Counter()} for bk in _MAA_ARCHETYPE_BUCKETS
     }
 
-    for idx, r_out, ledger, err_msg in eval_outs:
-        lbl, tmpl_row, bkt = task_meta[idx]
-        if bkt not in bucket_cov:
-            bucket_cov[bkt] = {"attempted": 0, "accepted": 0, "rejected": 0, "reasons": Counter()}
-        b_entry = bucket_cov[bkt]
-        b_entry["attempted"] = int(b_entry["attempted"]) + 1  # type: ignore[arg-type]
-        if r_out is None or ledger is None:
-            b_entry["rejected"] = int(b_entry["rejected"]) + 1  # type: ignore[arg-type]
-            b_entry["reasons"][_maa_fc_rejection_reason(t, None, None, err_msg, use_search_margin=False)] += 1  # type: ignore[index]
-            continue
-        ok_ref = _is_maa_fc_hard_ok(t, r_out, ledger, use_search_margin=False)
-        ok_sel = _is_maa_fc_hard_ok(t, r_out, ledger, use_search_margin=True)
-        if ok_ref:
-            b_entry["accepted"] = int(b_entry["accepted"]) + 1  # type: ignore[arg-type]
-            all_records_for_ref.append(_compact_pass1_dps_row(r_out, lbl))
-        else:
-            b_entry["rejected"] = int(b_entry["rejected"]) + 1  # type: ignore[arg-type]
-            b_entry["reasons"][_maa_fc_rejection_reason(t, r_out, ledger, "", use_search_margin=False)] += 1  # type: ignore[index]
-        fc_candidates.append((r_out, ok_sel, lbl))
-        fc_candidates_nomargin.append((r_out, ok_ref, lbl))
-        tmpl_by_label[lbl] = tmpl_row
-        ledger_by_label[lbl] = ledger
+    def _absorb(outs: Sequence[tuple[int, dict | None, dict | None, str]]) -> None:
+        for idx, r_out, ledger, err_msg in outs:
+            lbl, tmpl_row, bkt = task_meta[idx]
+            if bkt not in bucket_cov:
+                bucket_cov[bkt] = {"attempted": 0, "accepted": 0, "rejected": 0, "reasons": Counter()}
+            b_entry = bucket_cov[bkt]
+            b_entry["attempted"] = int(b_entry["attempted"]) + 1  # type: ignore[arg-type]
+            if r_out is None or ledger is None:
+                b_entry["rejected"] = int(b_entry["rejected"]) + 1  # type: ignore[arg-type]
+                b_entry["reasons"][_maa_fc_rejection_reason(t, None, None, err_msg, use_search_margin=False)] += 1  # type: ignore[index]
+                continue
+            ok_ref = _is_maa_fc_hard_ok(t, r_out, ledger, use_search_margin=False)
+            ok_sel = _is_maa_fc_hard_ok(t, r_out, ledger, use_search_margin=True)
+            if ok_ref:
+                b_entry["accepted"] = int(b_entry["accepted"]) + 1  # type: ignore[arg-type]
+                all_records_for_ref.append(_compact_pass1_dps_row(r_out, lbl))
+            else:
+                b_entry["rejected"] = int(b_entry["rejected"]) + 1  # type: ignore[arg-type]
+                b_entry["reasons"][_maa_fc_rejection_reason(t, r_out, ledger, "", use_search_margin=False)] += 1  # type: ignore[index]
+            fc_candidates.append((r_out, ok_sel, lbl))
+            fc_candidates_nomargin.append((r_out, ok_ref, lbl))
+            tmpl_by_label[lbl] = tmpl_row
+            ledger_by_label[lbl] = ledger
+
+    _absorb(eval_outs)
+
+    # Pass-2 round 2 (needs round-1 results):
+    # (a) every verified-priced anoint on the best legal pure-Clear probes, so `opt_clear` is an honest optimum
+    #     (e.g. Chase Deep Trance + Prism of Belief +3 Cyclone + Close Combat II/Rageforged II/Momentum/Burgeon II/Rage III);
+    # (b) single-slot Cyclone polish (e.g. Mobility -> Rageforged II) on the top fun-gate candidates that clear the
+    #     boss floors, so the comfort pick can also clear the strengthened clear floor.
+    payload_by_label = {task_meta[i][0]: tasks[i][2] for i in range(len(tasks))}
+    n_round1 = len(tasks)
+    # Every legal candidate counts (a pure-Clear probe identical to its anchor is deduped into `|orig`).
+    pure_ok = [
+        (float((r_c.get("clearing") or {}).get("clear_dps") or 0.0), lbl_c)
+        for r_c, ok_c, lbl_c in fc_candidates_nomargin
+        if ok_c
+    ]
+    best_pc_by_anchor: dict[str, tuple[float, str]] = {}
+    for clr_c, lbl_c in pure_ok:
+        anc = lbl_c.split("|", 1)[0]
+        best_pc_by_anchor[anc] = max(best_pc_by_anchor.get(anc, (-1.0, "")), (clr_c, lbl_c))
+    # Best-Clear legal candidate of each of the top 2 anchors (clear ties between anchors are common).
+    for _clr_c, best_pc_lbl in sorted(best_pc_by_anchor.values(), reverse=True)[:2]:
+        pc_payload = payload_by_label[best_pc_lbl]
+        for an_nm in _clear_probe_anoint_names(pc_payload):
+            _enqueue(
+                f"{best_pc_lbl}|anoint_sweep={an_nm}",
+                _make_variant_payload(pc_payload, anoint_override=an_nm),
+                tmpl_by_label[best_pc_lbl],
+            )
+    n_anoint_sweep = len(tasks) - n_round1
+    if all_records_for_ref:
+        _prov_ref, _prov_meta = build_maa_damage_optimum_ref(
+            t, all_records_for_ref, threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC
+        )
+        _thr = float(_prov_ref.threshold_frac)
+        polish_seeds: list[tuple[float, str, list[str]]] = []
+        for r_c, ok_c, lbl_c in fc_candidates_nomargin:
+            if not ok_c or str(r_c.get("clear_skill_mode") or "cyclone") != "cyclone":
+                continue
+            off_c = r_c.get("offense") or {}
+            if float(off_c["std"]["eff_dps_32m"]) < _thr * float(_prov_meta["opt_boss_std"]):
+                continue
+            if float(off_c["exp"]["eff_dps_32m"]) < _thr * float(_prov_meta["opt_boss_exp"]):
+                continue
+            bd_c = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(r_c, t), _prov_ref)
+            if bd_c["passes_fun_gate"] < 0.5:
+                continue
+            polish_seeds.append(
+                (float(bd_c["total"] - bd_c["dps_tiebreak"]), lbl_c, list(r_c.get("cyc_supports") or ()))
+            )
+        polish_seeds.sort(key=lambda x: (-x[0], x[1]))
+        for _sc, lbl_c, bar_c in polish_seeds[:_CYC_POLISH_SEEDS]:
+            for sw_lbl, sw_bar in _cyc_single_slot_polish(bar_c):
+                _enqueue(
+                    f"{lbl_c}|cyc_polish={sw_lbl}",
+                    _make_variant_payload(payload_by_label[lbl_c], ss_override={"Cyclone": sw_bar}),
+                    tmpl_by_label[lbl_c],
+                )
+    n_cyc_polish = len(tasks) - n_round1 - n_anoint_sweep
+    if len(tasks) > n_round1:
+        _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[n_round1:])))
 
     ref, ref_meta = build_maa_damage_optimum_ref(t, all_records_for_ref, threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC)
     try:
@@ -15141,6 +15356,8 @@ def _expand_and_select_late_chase_fun_comfort(
         "pool_passing_floor": fc_summary["pool_passing_floor"],
         "pool_passing_fun_gate": fc_summary["pool_passing_fun_gate"],
         "pool_passing_both": fc_summary["pool_passing_both"],
+        "round2_anoint_sweep": n_anoint_sweep,
+        "round2_cyc_polish": n_cyc_polish,
         "elapsed_s": round(time.time() - t0, 2),
     }
     out["search_evidence"] = se_out

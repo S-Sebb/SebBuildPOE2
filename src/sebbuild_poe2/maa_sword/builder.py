@@ -2108,8 +2108,8 @@ def stage_skill_bar(
             "<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。"
             + (
                 "進入姿態後持續移動並引導，萌發 II 在 2 秒後達到最高加成。怪群分散時可將萌發 II 換成增幅光環 II，擴大範圍但降低持續傷害。"
-                if {"Burgeon II", "Rapid Attacks II", "Momentum"} <= set(cyc_sups)
-                and "Magnified Area II" not in cyc_sups
+                # Burgeon II: 20% more per second Channelled, up to 40% (Burgeon_II.txt:47) -> max at 2s.
+                if {"Burgeon II", "Momentum"} <= set(cyc_sups) and "Magnified Area II" not in cyc_sups
                 else ""
             )
             if clr_ws1_end
@@ -3313,26 +3313,16 @@ def translate_mod_zh(line: str) -> str:
     raise AssertionError(f"Untranslated MAA item mod line: {s!r}")
 
 
+# Only uniques the general Acts 1–6 / Early / Mid guide actually ships, each checked against Priority-1 datamine.
+# Any other unique falls back to the neutral default line in `_general_stage_gear_text`.
 _GENERAL_UNIQUE_ROLE_ZH: dict[str, str] = {
+    # Blood_Price.txt:57-77 and 1.0.0 history (:290-295): Armour, Life, added phys from Life Cost, Presence reservation, Blood Magic.
     "Blood Price": "核心啟用傳奇：提供祭血術免耗魔，並依技能生命消耗附加物理傷害與敵人生命保留；數值不強求滿頂，插槽可補混沌抗性或生命符文。",
-    "Cloak of Flame": "核心防禦傳奇：將承受的物理傷害轉為火焰傷害並補火抗，大幅提升物理生存；數值不強求滿頂，插槽補肉體符文撐生命。",
+    # Cloak_of_Flame.txt:61-77 and 0.4.0 history (:319-320): +30-50% Fire Res, 50% of Physical Damage taken as Fire.
+    "Cloak of Flame": "核心防禦傳奇：承受的物理傷害有 50% 轉為火焰傷害並補火焰抗性，大幅提升物理生存；數值不強求滿頂，插槽補肉體符文撐生命。",
+    # Hinekoras_Sight.txt:12-31 and 1.0.0 history (:303-308): attributes, 500-1000 Accuracy/Evasion, Cannot be Blinded,
+    # Inevitable Attack Critical Hits (Keywords.txt:5660: re-roll Critical Hit chance until it succeeds).
     "Hinekora's Sight": "核心啟用傳奇：提供絕對暴擊、不會被致盲與高額命中與閃避，一次解決雙手劍命中需求；數值不強求滿頂。",
-    "Berek's Grip": "啟用傳奇：提供冰冷／閃電抗性與敏捷智慧，並讓風屬性技能視為受感電地面強化；數值不強求滿頂。",
-    "Soul Tether": "啟用傳奇：過量生命偷取轉為能量護盾強化續航；數值不強求滿頂。",
-    "Lightning Coil": "核心防禦傳奇：將承受的物理傷害轉為閃電傷害大幅減傷；數值不強求滿頂，注意補齊閃電抗性。",
-    "Belly of the Beast": "防禦傳奇：提供高額百分比最大生命；數值不強求滿頂。",
-    "Oro's Sacrifice": "啟用武器傳奇：提供高火焰點傷與煉獄步伐清怪；數值不強求滿頂。",
-    "Agnar": "啟用武器傳奇：高物理雙手劍，數值不強求滿頂。",
-    "Sable Edge": "啟用武器傳奇：高暴擊與攻速雙手劍，數值不強求滿頂。",
-    "Redblade Banner": "啟用盾牌傳奇：戰吼力量加倍，大幅提高煉獄戰吼賦能次數；數值不強求滿頂。",
-    "Atziri's Step": "防禦傳奇：高閃避與跑速鞋；數值不強求滿頂。",
-    "Birth of Fury": "啟用傳奇：提供烈焰行者點燃地面輔助清怪；數值不強求滿頂。",
-    "Constricting Command": "啟用傳奇：降低被包圍門檻以穩定觸發包圍增傷；數值不強求滿頂。",
-    "Meginord's Girdle": "過渡傳奇：補大量力量與抗性；數值不強求滿頂。",
-    "Ryslatha's Coil": "輸出傳奇：大幅提高攻擊物理傷害上限；數值不強求滿頂。",
-    "Trampletoe": "清怪傳奇：超量擊殺傷害擴散輔助清怪；數值不強求滿頂。",
-    "Headhunter": "刷圖傳奇：偷取稀有怪物詞綴大幅加速清圖；數值不強求滿頂。",
-    "Mageblood": "頂配腰帶傳奇：常駐強化魔遺效果；數值不強求滿頂。",
 }
 
 
