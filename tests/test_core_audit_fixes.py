@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import mechanics as m
 from sebbuild_poe2.core import progression as prog
 from sebbuild_poe2.core import roll_policy as rp
@@ -385,3 +386,258 @@ def test_ci_loadout_and_asymmetric_dw():
 def test_export_helpers_parses_under_python_311():
     src = (REPO_ROOT / "src" / "sebbuild_poe2" / "core" / "export_helpers.py").read_text(encoding="utf-8")
     ast.parse(src, filename="export_helpers.py", feature_version=(3, 11))
+
+
+def test_tree_parser_interaction_audit_16_passive_leak_fixes():
+    """Priority-1 verified regression tests for all 16 passive parsing leak fixes + duration consistency."""
+    inv_map = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
+    maa_map = tp.parse_tree_nodes(tp.MAA_2H_SWORD_PROFILE)
+
+    # 1. Ancestrally Boosted Attacks & Ground Surface AoE must NOT leak into unconditional inc_aoe
+    for pmap in (inv_map, maa_map):
+        ch = pmap["5410"]  # Channelled Heritage
+        assert ch.name == "Channelled Heritage"
+        assert "inc_aoe" not in ch.utility and "inc_aoe" not in ch.flat_stats
+        assert ch.utility["boosted_aoe_inc"] == 30.0
+        assert ch.unparsed_lines == ()
+
+        for nid in ("18207", "30780", "53261"):  # Ancestral Boosted Area and Damage
+            ab = pmap[nid]
+            assert "inc_aoe" not in ab.utility and "inc_aoe" not in ab.flat_stats
+            assert ab.utility["boosted_aoe_inc"] == 4.0
+            assert ab.offence["inc_dmg_boosted"] == 8.0
+            assert ab.unparsed_lines == ()
+
+        coag = pmap["9290"]  # Coagulation
+        assert coag.name == "Coagulation"
+        assert "inc_aoe" not in coag.utility and "inc_aoe" not in coag.flat_stats
+        assert coag.utility["ground_surface_aoe_more"] == 20.0
+        assert coag.unparsed_lines == ()
+
+    # 2. Growing Peril (13844): Chaos DoT per Capped Chaos Res must NOT leak into chaos_res or inc_chaos
+    for pmap in (inv_map, maa_map):
+        gp = pmap["13844"]
+        assert gp.name == "Growing Peril"
+        assert "chaos_res" not in gp.defence and "chaos_res" not in gp.flat_stats
+        assert "inc_chaos" not in gp.offence
+        assert gp.offence["chaos_dot_per_capped_chaos_res"] == 1.0
+        assert gp.unparsed_lines == ()
+
+    # 3. Crystalline Resistance (32151): 5R/5G/5B support-gated Max Ele Res must NOT leak into unconditional max res
+    for pmap in (inv_map, maa_map):
+        cr = pmap["32151"]
+        assert cr.name == "Crystalline Resistance"
+        for k in ("max_fire_res", "max_cold_res", "max_light_res"):
+            assert k not in cr.defence and k not in cr.flat_stats
+        assert cr.conditionals["max_fire_res_if_supports"] == 1.0
+        assert cr.conditionals["max_cold_res_if_supports"] == 1.0
+        assert cr.conditionals["max_light_res_if_supports"] == 1.0
+        assert cr.unparsed_lines == ()
+
+    # 4. Conditional Gain-as-Extra: Overheating Blow (42390) & Chakra of Elements (63400)
+    for pmap in (inv_map, maa_map):
+        ob = pmap["42390"]
+        assert ob.name == "Overheating Blow"
+        assert "extra_phys_fire" not in ob.offence and "extra_phys_fire" not in ob.flat_stats
+        assert ob.offence["extra_phys_fire_vs_heavy_stun"] == 25.0
+        assert ob.unparsed_lines == ()
+
+    ce_inv = inv_map["63400"]
+    assert ce_inv.name == "Chakra of Elements"
+    assert "extra_phys_light" not in ce_inv.offence and "extra_phys_cold" not in ce_inv.offence
+    assert ce_inv.offence["extra_phys_light_vs_chilled"] == 8.0
+    assert ce_inv.offence["extra_phys_cold_vs_shocked"] == 8.0
+    assert ce_inv.unparsed_lines == ()
+    assert "extra_phys_light" not in maa_map["63400"].offence
+    assert "extra_phys_cold" not in maa_map["63400"].offence
+
+    # 5. The Noble Wolf (2745): against Marked Enemies must NOT leak into unconditional ailment_mag_inc
+    for pmap in (inv_map, maa_map):
+        nw = pmap["2745"]
+        assert nw.name == "The Noble Wolf"
+        assert "ailment_mag_inc" not in nw.offence and "ailment_mag_inc" not in nw.flat_stats
+        assert nw.offence["ailment_mag_vs_marked"] == 25.0
+        assert nw.sustain["spirit_res_eff"] == 5.0
+        assert nw.attributes["dex"] == 10.0
+
+    # 6. Blessing of the Moon (48925): Skill Effect Duration per Frozen enemy must NOT leak into ailment_dur_inc or skill_dur_inc
+    bom_inv = inv_map["48925"]
+    assert bom_inv.name == "Blessing of the Moon"
+    assert "ailment_dur_inc" not in bom_inv.offence and "ailment_dur_inc" not in bom_inv.flat_stats
+    assert "skill_dur_inc" not in bom_inv.utility
+    assert bom_inv.utility["skill_dur_per_frozen_recent"] == 8.0
+    assert bom_inv.unparsed_lines == ()
+    assert "ailment_dur_inc" not in maa_map["48925"].offence
+
+    # 7. Shadow Dancing (13457): Stunned Recently ES recharge start must NOT leak into unconditional faster_es_recharge_start
+    for pmap in (inv_map, maa_map):
+        sd = pmap["13457"]
+        assert sd.name == "Shadow Dancing"
+        assert "faster_es_recharge_start" not in sd.sustain and "faster_es_recharge_start" not in sd.flat_stats
+        assert sd.conditionals["faster_es_recharge_if_stunned_recently"] == 40.0
+        assert sd.conditionals["evasion_if_hit_recently"] == 40.0
+
+    # 8. Fuel the Fight (14383): Leech Mana 10% faster must NOT sum into inc_mana_leeched (30.0, not 40.0)
+    ftf = inv_map["14383"]
+    assert ftf.name == "Fuel the Fight"
+    assert ftf.sustain["inc_mana_leeched"] == 30.0
+    assert ftf.sustain["mana_leech_speed_pct"] == 10.0
+    assert inv_sb.NODE_STATS["14383"]["inc_mana_leeched"] == 30.0
+
+    # 9. Conditional life_regen_pct leaks: In the Thick of It (35028), Desperate Times (56616), Heart Tissue (35966)
+    for pmap in (inv_map, maa_map):
+        iti = pmap["35028"]
+        assert iti.name == "In the Thick of It"
+        assert "life_regen_pct" not in iti.sustain and "life_regen_pct" not in iti.flat_stats
+        assert iti.sustain["life_regen_pct_while_surrounded"] == 2.5
+
+        dt = pmap["56616"]
+        assert dt.name == "Desperate Times"
+        assert "life_regen_pct" not in dt.sustain and "life_regen_pct" not in dt.flat_stats
+        assert dt.sustain["life_regen_pct_while_low_life"] == 1.5
+
+        ht = pmap["35966"]
+        assert ht.name == "Heart Tissue"
+        assert "life_regen_pct" not in ht.sustain and "life_regen_pct" not in ht.flat_stats
+        assert ht.sustain["life_regen_pct_if_hit_recently"] == 0.5
+        assert ht.sustain["life_recoup_pct"] == 10.0
+
+    # 10. Frantic Fighter (59208): reduced Accuracy while Surrounded must NOT leak into unconditional acc_pct or reduced_accuracy_rating
+    for pmap in (inv_map, maa_map):
+        ff = pmap["59208"]
+        assert ff.name == "Frantic Fighter"
+        assert "acc_pct" not in ff.offence and "acc_pct" not in ff.flat_stats
+        assert "reduced_accuracy_rating" not in ff.downsides
+        assert ff.downsides["reduced_accuracy_rating_while_surrounded"] == 30.0
+        assert ff.offence["inc_atk_while_surrounded"] == 100.0
+    assert "inc_acc" not in _nonzero_maa("59208")
+
+    # 11. Karui Artefacts (49874): life-cost added Phys must NOT leak into unconditional inc_phys (keep life_flat: 200.0)
+    for pmap in (inv_map, maa_map):
+        ka = pmap["49874"]
+        assert ka.name == "Karui Artefacts"
+        assert "inc_phys" not in ka.offence and "inc_phys" not in ka.flat_stats
+        assert ka.offence["added_phys_pct_of_life_cost"] == 15.0
+        assert ka.defence["life_flat"] == 200.0
+    assert _nonzero_maa("49874") == {"flat_life": 200.0}
+
+    # 12. Generic Skill Effect Duration consistency (Forthcoming 55568, Reduced Duration 14127/44690, Multitasking 8810)
+    for pmap in (inv_map, maa_map):
+        assert pmap["55568"].downsides["reduced_skill_effect_duration"] == 16.0
+        assert pmap["55568"].utility["cdr_inc"] == 10.0
+        assert "skill_dur_inc" not in pmap["55568"].utility
+        for nid in ("14127", "44690"):
+            assert pmap[nid].downsides["reduced_skill_effect_duration"] == 8.0
+            assert "skill_dur_inc" not in pmap[nid].utility
+        assert pmap["8810"].utility["skill_dur_inc"] == 15.0
+        assert pmap["8810"].utility["cdr_inc"] == 12.0
+        assert "reduced_skill_effect_duration" not in pmap["8810"].downsides
+        # Thrown-weapon "gain added ... equal to" passives preserve element-specific keys without leaking inc_ele
+        for nid, expected_key, forbidden_key in (
+            ("15234", "added_fire_equal_to_ratio", "inc_fire"),
+            ("38214", "added_cold_equal_to_ratio", "inc_cold"),
+            ("62321", "added_light_equal_to_ratio", "inc_light"),
+        ):
+            assert pmap[nid].offence.get(expected_key) == 30.0, f"Node {nid} missing {expected_key}: {pmap[nid]}"
+            assert forbidden_key not in pmap[nid].offence, f"Node {nid} leaked {forbidden_key}: {pmap[nid]}"
+
+    # Whole-tree audit remains 100% clean (zero unexplained zero-value nodes, zero unparsed lines)
+    for prof in (tp.INVOKER_DAGGER_PROFILE, tp.MAA_2H_SWORD_PROFILE):
+        rep = ta.audit_tree_zero_value(prof)
+        assert rep.passed, (
+            f"Whole-tree audit failed for {prof.name}: zeros={rep.unexplained_zero_nodes}, unparsed={rep.unparsed_line_nodes}"
+        )
+
+
+def test_gem_meta_interaction_audit_fixes():
+    """Priority-1 verified regression tests for all 4 gem_meta.py fixes."""
+    all_meta = gm.load_all_gem_meta()
+
+    # 1. Blasphemy attrs unpacking: AttributeTriple, Mapping[int, AttributeTriple], and tuple all work without TypeError/ValueError
+    blasphemy_bar = [
+        gm.SkillBarEntry("Blasphemy", ("Despair",), level=14, support_level_overrides={"Despair": 14}),
+    ]
+    assert (
+        gm.validate_skill_bar_legality(
+            blasphemy_bar,
+            char_lv=70,
+            attrs=v.AttributeTriple(20, 20, 150),
+            total_spirit=100,
+        )
+        == []
+    )
+    assert (
+        gm.validate_skill_bar_legality(
+            blasphemy_bar,
+            char_lv=70,
+            attrs={1: v.AttributeTriple(20, 20, 150), 2: v.AttributeTriple(20, 20, 150)},
+            total_spirit=100,
+        )
+        == []
+    )
+    assert (
+        gm.validate_skill_bar_legality(
+            blasphemy_bar,
+            char_lv=70,
+            attrs=(20, 20, 150),
+            total_spirit=100,
+        )
+        == []
+    )
+    # Insufficient Int on AttributeTriple or WS2 Mapping reports unmet Despair active gem requirement cleanly
+    low_triple_errs = gm.validate_skill_bar_legality(
+        blasphemy_bar,
+        char_lv=70,
+        attrs=v.AttributeTriple(20, 20, 10),
+        total_spirit=100,
+    )
+    assert any("Despair" in e and "unmet requirement" in e for e in low_triple_errs)
+
+    low_ws2_errs = gm.validate_skill_bar_legality(
+        blasphemy_bar,
+        char_lv=70,
+        attrs={1: v.AttributeTriple(20, 20, 150), 2: v.AttributeTriple(20, 20, 10)},
+        total_spirit=100,
+    )
+    assert any("Weapon Set 2" in e and "Despair" in e for e in low_ws2_errs)
+    assert not any("Weapon Set 1" in e for e in low_ws2_errs)
+
+    # 2. Reaper's Invocation supplemental ID uses singular `Metadata/Items/Gem/SkillGemReapersInvocation`
+    reaper_sup = next(g for g in gm._GGPK_SUPPLEMENTAL_GEMS if g.name == "Reaper's Invocation")
+    assert reaper_sup.metadata_id == "Metadata/Items/Gem/SkillGemReapersInvocation"
+    assert reaper_sup.all_metadata_ids == ("Metadata/Items/Gem/SkillGemReapersInvocation",)
+    assert all_meta["Reaper's Invocation"].metadata_id == "Metadata/Items/Gem/SkillGemReapersInvocation"
+
+    # 3. Inner Rage GGPK metadata fallback fills missing fields from truncated Inner_Rage.txt
+    inner_rage = all_meta["Inner Rage"]
+    assert inner_rage.is_support
+    assert inner_rage.support_req_str == 5
+    assert inner_rage.support_req_dex == 0
+    assert inner_rage.support_req_int == 0
+    assert inner_rage.cost_multiplier_pct == 110
+    assert inner_rage.tier == 5
+    assert gm.calc_global_support_reqs([gm.SkillBarEntry("Whirling Blades", ("Inner Rage",))]) == (5, 0, 0)
+
+    # 4. BLASPHEMY_SOCKETABLE_CURSES includes only droppable socketable Curse gems (not granted Dominate/Repulsion)
+    assert "Dominate" not in gm.BLASPHEMY_SOCKETABLE_CURSES
+    assert "Repulsion" not in gm.BLASPHEMY_SOCKETABLE_CURSES
+    assert gm.BLASPHEMY_SOCKETABLE_CURSES == frozenset(
+        {
+            "Despair",
+            "Elemental Weakness",
+            "Enfeeble",
+            "Inevitable Agony",
+            "Temporal Chains",
+            "Vulnerability",
+        }
+    )
+    present_curses = sorted(gm.BLASPHEMY_SOCKETABLE_CURSES & set(all_meta))
+    assert {"Despair", "Elemental Weakness", "Vulnerability"}.issubset(present_curses)
+    for curse_name in present_curses:
+        errs = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Blasphemy", (curse_name,), level=14, support_level_overrides={curse_name: 14})],
+            char_lv=90,
+            attrs=v.AttributeTriple(200, 200, 200),
+            total_spirit=100,
+        )
+        assert errs == [], f"Socketable Blasphemy curse {curse_name!r} failed validation: {errs}"
