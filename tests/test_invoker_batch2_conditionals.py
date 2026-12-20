@@ -534,12 +534,12 @@ def test_combat_alchemy_and_altered_brain_chemistry_boost_lavianga_recovery():
 
     # At 75% Lavianga roll: lav_base = 185 * 0.25 * 1.20 / 2.0 = 27.75 Mana/s
     # Combat Alchemy (+30%): +8.325 Mana/s; Altered Brain Chemistry (+40%): +11.10 Mana/s
+    # Priority-1 Laviangas_Spirits.txt:59 ("This Flask cannot be Used"): do NOT credit
+    # the unverified 1.10x "if you've used a Mana Flask in the past 8 seconds" multiplier.
     assert r_ca["sustain"]["lav_norm"] - r_base["sustain"]["lav_norm"] == pytest.approx(27.75 * 0.30, abs=0.05)
-    assert r_abc["sustain"]["lav_norm"] == pytest.approx(
-        (r_base["sustain"]["lav_norm"] + 27.75 * 0.40) * 1.10, abs=0.05
-    )
+    assert r_abc["sustain"]["lav_norm"] == pytest.approx(r_base["sustain"]["lav_norm"] + 27.75 * 0.40, abs=0.05)
     assert r_abc["sustain"]["rec_norm"] > r_ca["sustain"]["rec_norm"] > r_base["sustain"]["rec_norm"]
-    assert r_abc["conditional_uptimes"]["altered_brain_used_flask_uptime"] == 1.0
+    assert r_abc["conditional_uptimes"]["altered_brain_used_flask_uptime"] == 0.0
 
     # Early tier (zero-flask sustain): flask mana recovery adds 0.0 Mana/s
     early_nodes = list(v8["early"]["nodes"])

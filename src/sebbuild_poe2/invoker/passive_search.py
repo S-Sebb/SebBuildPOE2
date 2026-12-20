@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
@@ -265,18 +266,26 @@ def search_stage(
         granted = {rec["amulet_anoint"]}
         for jewel in rec.get("jewel_loadout", ()):
             granted.update(jewel.get("notables", ()))
+        _allow_proj_pool = bool(
+            str(rec.get("clear_skill_mode") or "").lower() == "whirling_blades"
+            or rec.get("use_wb_glory_battery")
+            or rec.get("use_ethereal_knives")
+        )
+        _allow_trig_spell_pool = str(rec.get("meta_trigger_mode") or "none").lower() != "none"
         for _ in range(4):
             for u in list(pool | {graph.START_ID}):
                 for i in graph.ADJ[u]:
                     node = graph.RAW_NODES[i]
+                    _nm_i = node.get("name", "")
                     if (
                         node.get("stats")
                         and i != graph.START_ID
                         and not node.get("isKeystone")
                         and not node.get("isMastery")
                         and not node.get("ascendancyName")
-                        and node.get("name") not in granted
-                        and "Projectile" not in node.get("name", "")
+                        and _nm_i not in granted
+                        and (_allow_proj_pool or "Projectile" not in _nm_i)
+                        and (_allow_trig_spell_pool or "Triggered Spell" not in _nm_i)
                         and (i in graph.ATTR_NODES or optimizer._invoker_node_heuristic(i) > 0)
                     ):
                         pool.add(i)
@@ -1321,15 +1330,18 @@ def refine_ascendancies(pack: dict, *, workers: int = 1, search_profile: str = "
             for asc in cand_ascs:
                 if len(asc["asc_nodes"]) != len(row["asc_nodes"]) or set(asc["asc_nodes"]) == set(row["asc_nodes"]):
                     continue
-                options.append(
-                    dict(
-                        row,
-                        ascendancy=asc.get("ascendancy"),
-                        asc_nodes=asc["asc_nodes"],
-                        ascendancy_key=asc["key"],
-                        asc_overrides=asc["asc_overrides"],
-                    )
+                _trial_asc = dict(
+                    row,
+                    ascendancy=asc.get("ascendancy"),
+                    asc_nodes=asc["asc_nodes"],
+                    ascendancy_key=asc["key"],
+                    asc_overrides=asc["asc_overrides"],
                 )
+                # Lead me through Grace (8143) disables Equipment Spirit: never carry Solar Amulet onto a Grace asc!
+                if "8143" in set(asc["asc_nodes"]) and str(_trial_asc.get("amulet_mode") or "").lower() == "solar":
+                    _trial_asc["amulet_mode"] = "amber"
+                    _trial_asc["use_solar_amulet"] = False
+                options.append(_trial_asc)
             feasible = []
             for trial in options:
                 try:
@@ -2393,3 +2405,494 @@ def refine_jewels(pack: dict, *, workers: int = 4) -> None:
                         break
                 history.append({"socket": old.socket_nid, "checked": count, "before": before, "after": after})
             pack["search_evidence"][tier]["settled_jewel_search"] = history
+
+
+_DEAD_LEAF_ONLY_STATS: frozenset[str] = frozenset({"shade_life_inc", "shade_life_pct", "light_radius"})
+_DEAD_PROJECTILE_BRANCH: frozenset[str] = frozenset({"12078", "53771", "52361", "26107"})
+_DEAD_TRIGGERED_SPELL_BRANCH: frozenset[str] = frozenset({"22219", "47614", "3688"})
+_HALF_DEAD_LIGHTNING_SKILL_NODES: frozenset[str] = frozenset({"27875"})
+_HALF_DEAD_POWER_CHARGE_NODES: frozenset[str] = frozenset({"40480"})
+
+
+def _is_dead_category_node(nid: str, rec: dict) -> bool:
+    """Return True if ``nid`` is a dead-category passive (Projectile/Triggered Spell/Shade Life leaf) for ``rec``."""
+    raw = graph.RAW_NODES.get(nid) or {}
+    nm = str(raw.get("name") or "")
+    has_proj = bool(
+        str(rec.get("clear_skill_mode") or "").lower() == "whirling_blades"
+        or rec.get("use_wb_glory_battery")
+        or rec.get("use_ethereal_knives")
+    )
+    has_meta = str(rec.get("meta_trigger_mode") or "none").lower() != "none"
+    if not has_proj and (nid in _DEAD_PROJECTILE_BRANCH or "Projectile" in nm):
+        return True
+    if not has_meta and (nid in _DEAD_TRIGGERED_SPELL_BRANCH or "Triggered Spell" in nm):
+        return True
+    st = sim.V7_NODE_STATS.get(nid) or {}
+    return bool(st and set(st).issubset(_DEAD_LEAF_ONLY_STATS))
+
+
+def find_dead_passive_nodes(rec: dict) -> dict[str, list[str]]:
+    """Audit ``rec``'s allocated passive tree for orphaned degree-1 dead leaves and dead/half-dead branches."""
+    base = {str(n) for n in (rec.get("jewel_base_nodes") or rec.get("nodes") or ())}
+    full = base | {graph.START_ID}
+    dead_leaves: list[str] = []
+    for n in sorted(base, key=int):
+        if n in graph.JEWEL_NODES or n == graph.START_ID:
+            continue
+        raw = graph.RAW_NODES.get(n) or {}
+        if raw.get("isKeystone") or raw.get("ascendancyName"):
+            continue
+        deg = sum(1 for nb in graph.ADJ.get(n, ()) if nb in full)
+        if deg > 1:
+            continue
+        st = sim.V7_NODE_STATS.get(n) or {}
+        if not st or set(st).issubset(_DEAD_LEAF_ONLY_STATS) or _is_dead_category_node(n, rec):
+            dead_leaves.append(n)
+
+    has_proj = bool(
+        str(rec.get("clear_skill_mode") or "").lower() == "whirling_blades"
+        or rec.get("use_wb_glory_battery")
+        or rec.get("use_ethereal_knives")
+    )
+    has_meta = str(rec.get("meta_trigger_mode") or "none").lower() != "none"
+    has_light_skill = str(rec.get("herald_mode") or "none").lower() == "thunder"
+
+    dead_branches: list[str] = []
+    if not has_proj:
+        dead_branches.extend(sorted(base & _DEAD_PROJECTILE_BRANCH, key=int))
+    if not has_meta:
+        dead_branches.extend(sorted(base & _DEAD_TRIGGERED_SPELL_BRANCH, key=int))
+    if not has_light_skill:
+        dead_branches.extend(sorted(base & _HALF_DEAD_LIGHTNING_SKILL_NODES, key=int))
+    dead_branches.extend(sorted(base & _HALF_DEAD_POWER_CHARGE_NODES, key=int))
+    return {"dead_leaves": dead_leaves, "dead_branches": sorted(set(dead_branches), key=int)}
+
+
+def _shortest_non_dead_path_to_socket(
+    start_set: set[str], target_socket: str, rec: dict, forbidden: set[str]
+) -> list[str] | None:
+    """BFS shortest connected path from ``start_set`` to ``target_socket`` avoiding dead/forbidden nodes."""
+    from collections import deque
+
+    q: deque[tuple[str, list[str]]] = deque((u, []) for u in sorted(start_set, key=int))
+    seen = set(start_set)
+    while q:
+        u, path = q.popleft()
+        if len(path) >= 8:
+            continue
+        for nb in sorted(graph.ADJ.get(u, ()), key=int):
+            if nb in seen or nb in forbidden or nb == graph.START_ID:
+                continue
+            nd = graph.RAW_NODES.get(nb) or {}
+            if nd.get("ascendancyName") or nd.get("isKeystone") or nd.get("isMastery"):
+                continue
+            if nb != target_socket and _is_dead_category_node(nb, rec):
+                continue
+            nxt = [*path, nb]
+            if nb == target_socket:
+                return nxt
+            seen.add(nb)
+            q.append((nb, nxt))
+    return None
+
+
+def prune_dead_passive_nodes(
+    pack: dict,
+    *,
+    workers: int = 4,
+    tiers: tuple[str, ...] = ("early", "mid", "late", "chase"),
+    fc_refs: dict[str, object] | None = None,
+) -> dict[str, dict]:
+    """Deterministically prune orphaned dead leaves and audit/replace dead passive branches across endgame stages.
+
+    Preserves connectivity, travel maps, Act6->Early / Early->Mid <= 10 respec caps, whole-build budget caps,
+    endgame acceptance, and (when ``fc_refs`` is given for Late/Chase) both >= 75% DamageOptimumRef and >= 5/7 fun.
+    """
+    from sebbuild_poe2.core import fun_comfort as fc
+    from sebbuild_poe2.invoker import fun_comfort_select as fcs
+
+    report: dict[str, dict] = {}
+    for tier in tiers:
+        stage = 7 + TIERS.index(tier)
+        row = pack[tier]
+        maps = builder.plan_10stage_travel_maps_for_results(pack)
+        cur_res = optimizer._eval_endgame_record_on_tmap(row, tier, maps[stage], detailed=True)
+        if cur_res is None:
+            continue
+
+        ref_obj = (fc_refs or {}).get(tier)
+
+        def _candidate_ok(
+            trial: dict,
+            stage_i: int = stage,
+            tier_k: str = tier,
+            *,
+            need_tmap_replan: bool = True,
+            detailed_eval: bool = False,
+            _maps: dict = maps,
+            _ref_obj: object = ref_obj,
+        ) -> tuple[dict, dict, dict] | None:
+            if need_tmap_replan:
+                try:
+                    planned = builder.plan_10stage_travel_maps_for_results({**pack, tier_k: trial})
+                except (AssertionError, ValueError, RuntimeError):
+                    return None
+            else:
+                planned = _maps
+            if stage_i <= 8:
+                transitions = [
+                    dict(
+                        pack["campaign_stage_meta"]["6"],
+                        stage=6,
+                        reg_nodes=pack["campaign_nodes"]["6"],
+                        travel_map=planned[6],
+                    )
+                ]
+                for st in (7, 8):
+                    rec_t = trial if stage_i == st else pack[TIERS[st - 7]]
+                    transitions.append(
+                        dict(rec_t, stage=st, reg_nodes=rec_t["jewel_base_nodes"], travel_map=planned[st])
+                    )
+                if any(ch["total"] > 10 for ch in builder.compute_stage_transitions(transitions).values()):
+                    return None
+            res_t = optimizer._eval_endgame_record_on_tmap(trial, tier_k, planned[stage_i], detailed=detailed_eval)
+            if res_t is None or not optimizer.passes_endgame_acceptance(res_t, tier_k):
+                return None
+            if tier_k != "chase":
+                aud_t = builder.audit_stage_budget_from_record(
+                    tier_k, trial, travel_map=planned[stage_i], res_stage=res_t
+                )
+                if not aud_t["passes_whole_build_budget_gate"]:
+                    return None
+            if _ref_obj is not None and tier_k in ("late", "chase"):
+                met_t = fcs.extract_fun_comfort_metrics(res_t, tier_k)
+                if not fc.passes_damage_floor(met_t.boss_dps, met_t.clear_dps, _ref_obj):
+                    return None
+                if fc.compute_fun_comfort_score(met_t, _ref_obj)["passes_fun_gate"] < 0.5:
+                    return None
+            return trial, res_t, planned
+
+        def _active_frontier_adds(base_set: set[str], rec_c: dict, disc_set: set[str]) -> list[str]:
+            full_c = base_set | {graph.START_ID}
+            granted = {str(rec_c.get("amulet_anoint") or "")}
+            for jw in rec_c.get("jewel_loadout") or ():
+                if isinstance(jw, dict):
+                    granted.update(str(x) for x in (jw.get("notables") or ()))
+            cands: set[str] = set()
+            for u in full_c:
+                for nb in graph.ADJ.get(u, ()):
+                    if nb in full_c or nb in disc_set or nb in graph.ATTR_NODES or nb in graph.JEWEL_NODES:
+                        continue
+                    nd = graph.RAW_NODES.get(nb) or {}
+                    if (
+                        not nd.get("stats")
+                        or nd.get("isKeystone")
+                        or nd.get("isMastery")
+                        or nd.get("ascendancyName")
+                        or str(nd.get("name") or "") in granted
+                        or _is_dead_category_node(nb, rec_c)
+                    ):
+                        continue
+                    cands.add(nb)
+            return sorted(cands, key=lambda nid_c: (-optimizer._invoker_node_heuristic(nid_c), int(nid_c)))
+
+        removed_all: list[str] = []
+        added_all: list[str] = []
+        clean_branch_alts: list[dict] = []
+
+        # Step A: Eliminate ALL orphaned degree-1 dead leaves (e.g. [31840] Shade Life on Chase!)
+        for _ in range(12):
+            audit_d = find_dead_passive_nodes(row)
+            if not audit_d["dead_leaves"]:
+                break
+            leaf = audit_d["dead_leaves"][0]
+            base = set(row["jewel_base_nodes"])
+            disc = set(row.get("disconnected_nodes") or ())
+            rest = base - {leaf}
+            adds = _active_frontier_adds(rest, row, disc)[:16]
+            best_swap: tuple[float, dict, dict, dict, str] | None = None
+            for add in adds[:8]:
+                new_base = sorted(rest | {add}, key=int)
+                trial = dict(row, jewel_base_nodes=new_base, nodes=sorted(set(new_base) | disc, key=int))
+                need_replan = (
+                    leaf in graph.ATTR_NODES
+                    or add in graph.ATTR_NODES
+                    or any(graph.NODE_STATS.get(x, {}).get(k) for x in (leaf, add) for k in ("str", "dex", "int"))
+                )
+                chk = _candidate_ok(trial, need_tmap_replan=need_replan, detailed_eval=(ref_obj is not None))
+                if chk is None:
+                    continue
+                t_ok, r_ok, p_ok = chk
+                sc_ok = float(r_ok["score"])
+                if best_swap is None or sc_ok > best_swap[0]:
+                    best_swap = (sc_ok, t_ok, r_ok, p_ok, add)
+            if best_swap is None:
+                break
+            _, row, cur_res, maps, chosen_add = best_swap
+            cur_res = optimizer._eval_endgame_record_on_tmap(row, tier, maps[stage], detailed=True) or cur_res
+            optimizer._sync_endgame_record_metrics(row, cur_res, tier, travel_map=maps[stage])
+            pack[tier] = row
+            removed_all.append(leaf)
+            added_all.append(chosen_add)
+
+        # Step B: Audit & replace dead/half-dead branches (Triggered Spell on zero-Meta, Projectile on zero-Proj,
+        # half-dead General Electric / Harmonic Generator) when an alternative active connected path wins or ties!
+        audit_b = find_dead_passive_nodes(row)
+        branch_groups: list[set[str]] = []
+        base_b = set(row["jewel_base_nodes"])
+        if set(audit_b["dead_branches"]) & _DEAD_TRIGGERED_SPELL_BRANCH:
+            branch_groups.append(base_b & _DEAD_TRIGGERED_SPELL_BRANCH)
+        if set(audit_b["dead_branches"]) & _DEAD_PROJECTILE_BRANCH:
+            # Include any jewel socket (e.g. 15438) that becomes disconnected when removing the Projectile branch!
+            proj_rem = set(base_b & _DEAD_PROJECTILE_BRANCH)
+            rem_after = base_b - proj_rem
+            conn_after = optimizer.connected_from_start(rem_after)
+            branch_groups.append(base_b - conn_after)
+        for single_dead in sorted(
+            (set(audit_b["dead_branches"]) & (_HALF_DEAD_LIGHTNING_SKILL_NODES | _HALF_DEAD_POWER_CHARGE_NODES)),
+            key=int,
+        ):
+            rem_s = base_b - {single_dead}
+            conn_s = optimizer.connected_from_start(rem_s)
+            branch_groups.append(base_b - conn_s)
+
+        for rem_grp in branch_groups:
+            base_cur = set(row["jewel_base_nodes"])
+            disc_cur = set(row.get("disconnected_nodes") or ())
+            rem_actual = rem_grp & base_cur
+            if not rem_actual:
+                continue
+            rest = base_cur - rem_actual
+            # Also peel any newly-orphaned non-jewel dead leaves (e.g. Shock Effect travel nodes to Harmonic Generator)
+            while True:
+                full_r = rest | {graph.START_ID}
+                peel = [
+                    n
+                    for n in sorted(rest, key=int)
+                    if n not in graph.JEWEL_NODES
+                    and n != graph.START_ID
+                    and sum(1 for nb in graph.ADJ.get(n, ()) if nb in full_r) <= 1
+                    and (
+                        n in graph.ATTR_NODES or not (sim.V7_NODE_STATS.get(n) or {}) or _is_dead_category_node(n, row)
+                    )
+                ]
+                if not peel:
+                    break
+                rest -= set(peel)
+                rem_actual |= set(peel)
+            if not rest or not rest.issubset(optimizer.connected_from_start(rest)):
+                continue
+            dropped_sockets = sorted(rem_actual & graph.JEWEL_NODES, key=int)
+            jws_cur = copy.deepcopy(list(row.get("jewel_loadout") or ()))
+
+            def _peel_weak_leaves(
+                node_set: set[str],
+                count: int,
+                protected: set[str],
+                *,
+                avoid_defensive: bool = True,
+                avoid_speed: bool = False,
+            ) -> set[str] | None:
+                cur_p = set(node_set)
+                for _ in range(count):
+                    full_p = cur_p | {graph.START_ID}
+                    cands_p = [
+                        n
+                        for n in cur_p
+                        if n not in protected
+                        and n not in graph.JEWEL_NODES
+                        and n != graph.START_ID
+                        and not (graph.RAW_NODES.get(n) or {}).get("isKeystone")
+                        and not (graph.RAW_NODES.get(n) or {}).get("ascendancyName")
+                        and sum(1 for nb in graph.ADJ.get(n, ()) if nb in full_p) <= 1
+                    ]
+                    if not cands_p:
+                        return None
+                    if avoid_defensive:
+                        non_def = [
+                            n
+                            for n in cands_p
+                            if not any(
+                                k in (sim.V7_NODE_STATS.get(n) or {})
+                                for k in (
+                                    "es_pct",
+                                    "life_pct",
+                                    "evasion_pct",
+                                    "spectral_ward",
+                                    "es_flat",
+                                    "life_flat",
+                                    "es_inc",
+                                    "life_inc",
+                                    "flat_es",
+                                    "flat_life",
+                                    "ev_es_inc",
+                                )
+                            )
+                        ]
+                        if non_def:
+                            cands_p = non_def
+                    if avoid_speed:
+                        non_spd = [
+                            n
+                            for n in cands_p
+                            if not any(
+                                k in (sim.V7_NODE_STATS.get(n) or {})
+                                for k in ("attack_speed", "move_speed", "move_speed_stealth")
+                            )
+                        ]
+                        if non_spd:
+                            cands_p = non_spd
+                    worst = min(cands_p, key=lambda n: (optimizer._invoker_node_heuristic(n), int(n)))
+                    cur_p.remove(worst)
+                return cur_p
+
+            # Build candidate (new_set, new_jws) replacements. If a single jewel socket was dropped on a
+            # dead branch (e.g. [15438] behind the Projectile chain), test EVERY non-dead open socket within
+            # +2 points (peeling up to 2 lowest-heuristic degree-1 leaves, preferring non-defensive peels so
+            # ES/pool gates stay intact) so pure-DPS routes like [53779] / [25809] / [6230] / [22613] are all evaluated!
+            cand_replacements: list[tuple[set[str], list[dict]]] = []
+            if not dropped_sockets:
+                cand_replacements.append((set(rest), list(jws_cur)))
+            elif len(dropped_sockets) == 1:
+                d_sock = dropped_sockets[0]
+                open_socks = sorted(
+                    (s for s in graph.JEWEL_NODES if s not in rest and s not in rem_actual),
+                    key=int,
+                )
+                sock_paths: list[list[str]] = []
+                for osock in open_socks:
+                    p_s = _shortest_non_dead_path_to_socket(rest | {graph.START_ID}, osock, row, rem_actual)
+                    if p_s is not None and len(rest) + len(p_s) <= len(base_cur) + 2:
+                        sock_paths.append(p_s)
+                sock_paths.sort(key=lambda p: (len(p), int(p[-1])))
+                seen_ns: set[frozenset[str]] = set()
+                for p_s in sock_paths[:8]:
+                    ns0 = set(rest) | set(p_s)
+                    peel_variants: list[set[str]] = []
+                    if len(ns0) <= len(base_cur):
+                        peel_variants.append(ns0)
+                    else:
+                        over = len(ns0) - len(base_cur)
+                        for avoid_def, avoid_spd in ((True, True), (True, False), (False, False)):
+                            peeled = _peel_weak_leaves(
+                                ns0, over, set(p_s), avoid_defensive=avoid_def, avoid_speed=avoid_spd
+                            )
+                            if peeled is not None:
+                                peel_variants.append(peeled)
+                    for ns in peel_variants:
+                        key_ns = frozenset(ns)
+                        if key_ns in seen_ns:
+                            continue
+                        seen_ns.add(key_ns)
+                        nj = copy.deepcopy(jws_cur)
+                        for jw_d in nj:
+                            if isinstance(jw_d, dict) and str(jw_d.get("socket_nid")) == d_sock:
+                                jw_d["socket_nid"] = p_s[-1]
+                        cand_replacements.append((ns, nj))
+            else:
+                new_set = set(rest)
+                new_jws = copy.deepcopy(jws_cur)
+                socket_ok = True
+                for d_sock in dropped_sockets:
+                    open_socks = sorted(
+                        (s for s in graph.JEWEL_NODES if s not in new_set and s not in rem_actual),
+                        key=int,
+                    )
+                    best_path: list[str] | None = None
+                    for osock in open_socks:
+                        p_s = _shortest_non_dead_path_to_socket(new_set | {graph.START_ID}, osock, row, rem_actual)
+                        if (
+                            p_s is not None
+                            and len(new_set) + len(p_s) <= len(base_cur) + 2
+                            and (best_path is None or len(p_s) < len(best_path))
+                        ):
+                            best_path = p_s
+                    if best_path is None:
+                        socket_ok = False
+                        break
+                    new_set.update(best_path)
+                    if len(new_set) > len(base_cur):
+                        peeled = _peel_weak_leaves(new_set, len(new_set) - len(base_cur), set(best_path))
+                        if peeled is None:
+                            socket_ok = False
+                            break
+                        new_set = peeled
+                    new_sock = best_path[-1]
+                    for jw_d in new_jws:
+                        if isinstance(jw_d, dict) and str(jw_d.get("socket_nid")) == d_sock:
+                            jw_d["socket_nid"] = new_sock
+                if socket_ok:
+                    cand_replacements.append((new_set, new_jws))
+
+            best_b: tuple[float, set[str], dict, dict, dict] | None = None
+            all_valid_b: list[tuple[float, dict, dict, dict]] = []
+            for ns_cand, nj_cand in cand_replacements:
+                ns_fill = set(ns_cand)
+                need_k = len(base_cur) - len(ns_fill)
+                if need_k < 0:
+                    continue
+                for _ in range(need_k):
+                    adds_k = _active_frontier_adds(ns_fill, row, disc_cur)
+                    if not adds_k:
+                        break
+                    ns_fill.add(adds_k[0])
+                if len(ns_fill) != len(base_cur) or not ns_fill.issubset(optimizer.connected_from_start(ns_fill)):
+                    continue
+                new_base_s = sorted(ns_fill, key=int)
+                trial_b = dict(
+                    row,
+                    jewel_base_nodes=new_base_s,
+                    nodes=sorted(set(new_base_s) | disc_cur, key=int),
+                    jewel_loadout=nj_cand,
+                )
+                chk_b = _candidate_ok(trial_b, detailed_eval=True)
+                if chk_b is None:
+                    continue
+                t_ok, r_ok, p_ok = chk_b
+                sc_ok = float(r_ok["score"])
+                all_valid_b.append((sc_ok, t_ok, r_ok, p_ok))
+                if best_b is None or sc_ok > best_b[0]:
+                    best_b = (sc_ok, ns_fill, t_ok, r_ok, p_ok)
+            if all_valid_b:
+                # Keep top-2 distinct clean socket relocations: highest overall score (Boss-leaning) + highest clear DPS
+                # (Clear/Reservation-leaning like [6230] The Noble Wolf) so fun_comfort gets both corners without bloat.
+                by_sc = sorted(all_valid_b, key=lambda x: x[0], reverse=True)
+                by_clr = sorted(all_valid_b, key=lambda x: float(x[2]["clearing"]["clear_dps"]), reverse=True)
+                seen_sock_sigs: set[tuple[str, ...]] = set()
+                for _sc_a, t_a, r_a, p_a in (by_sc[0], by_clr[0], *by_sc[1:3]):
+                    s_sig = tuple(
+                        sorted(
+                            str(j.get("socket_nid")) for j in (t_a.get("jewel_loadout") or ()) if isinstance(j, dict)
+                        )
+                    )
+                    if s_sig in seen_sock_sigs:
+                        continue
+                    seen_sock_sigs.add(s_sig)
+                    alt_copy = copy.deepcopy(t_a)
+                    optimizer._sync_endgame_record_metrics(alt_copy, r_a, tier, travel_map=p_a[stage])
+                    clean_branch_alts.append(alt_copy)
+                    if len(clean_branch_alts) >= 3:
+                        break
+            if best_b is None:
+                continue
+            sc_b, new_set_b, t_ok, r_ok, p_ok = best_b
+            # Accept clean non-dead branch when it beats or matches incumbent (within 1% score tolerance
+            # only if eliminating completely empty dead travel nodes like Triggered Spell / Projectile Damage!).
+            has_zero_stat_dead = any(not (sim.V7_NODE_STATS.get(x) or {}) for x in rem_actual)
+            tol = 0.01 * abs(float(cur_res["score"])) if has_zero_stat_dead else 0.0
+            if sc_b >= float(cur_res["score"]) - tol:
+                removed_all.extend(sorted(base_cur - new_set_b, key=int))
+                added_all.extend(sorted(new_set_b - base_cur, key=int))
+                row, cur_res, maps = t_ok, r_ok, p_ok
+                optimizer._sync_endgame_record_metrics(row, cur_res, tier, travel_map=maps[stage])
+                pack[tier] = row
+
+        ev_entry = {
+            "removed": sorted(set(removed_all), key=int),
+            "added": sorted(set(added_all), key=int),
+            "remaining_audit": find_dead_passive_nodes(row),
+        }
+        pack["search_evidence"].setdefault(tier, {})["dead_node_prune"] = ev_entry
+        report[tier] = {**ev_entry, "clean_branch_alternatives": clean_branch_alts}
+    return report

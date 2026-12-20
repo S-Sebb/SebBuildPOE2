@@ -2,7 +2,7 @@
   "name": "Act 1 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<green>{Clear:} Dagger Stab until Lv6, then Shroud -> Blade of Night\n<orange>{Boss:} Shroud -> Shadow Assault at Lv14\n<rgb(110, 195, 255)>{Set I:} Dagger Stab, Blade of Night, Shadow Assault, Ethereal Knives, Shroud, Jagged Edge\n<rgb(110, 195, 255)>{Set II:} Dagger Stab, Blade of Night, Shadow Assault, Ethereal Knives, Shroud, Jagged Edge",
+  "description": "<green>{Clear:} Dagger Stab until Lv6, then Shroud -> Blade of Night\n<orange>{Boss:} Shroud -> Ethereal Knives -> Shadow Assault at Lv14\n<rgb(110, 195, 255)>{Set I:} Dagger Stab, Blade of Night, Shadow Assault, Ethereal Knives, Shroud, Jagged Edge\n<rgb(110, 195, 255)>{Set II:} Dagger Stab, Blade of Night, Shadow Assault, Ethereal Knives, Shroud, Jagged Edge",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -39,7 +39,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -132,7 +132,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence10",
@@ -140,7 +140,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     }
   ],
   "skills": [

@@ -2,7 +2,7 @@
   "name": "Act 6 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<rgb(255, 220, 110)>{Quest / Asc:} 6 ascendancy points\n<green>{Clear:} Shroud -> Shadow Assault\n<orange>{Boss:} Shroud -> Eclipse when ready -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Shroud, Freezing Mark, Eclipse, Wind Dancer, Ghost Dance\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Shroud, Freezing Mark, Eclipse, Wind Dancer, Ghost Dance",
+  "description": "<rgb(255, 220, 110)>{Quest / Asc:} 6 ascendancy points\n<green>{Clear:} Shroud -> Shadow Assault\n<orange>{Boss:} Freezing Mark -> Shroud -> Eclipse when ready -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Shroud, Freezing Mark, Eclipse, Grim Bargain, Wind Dancer\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Shroud, Freezing Mark, Eclipse, Grim Bargain, Wind Dancer",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -98,7 +98,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity41",
@@ -110,6 +110,13 @@
     },
     {
       "id": "elemental32",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee16",
       "level_interval": [
         1,
         100
@@ -136,7 +143,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -226,7 +233,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack42",
@@ -556,13 +563,6 @@
       ]
     },
     {
-      "id": "elemental22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "shadow_stealth39",
       "level_interval": [
         1,
@@ -575,7 +575,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack27",
@@ -613,7 +613,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "elemental26",
@@ -833,6 +833,15 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gems/SkillGemGrimBargain",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{60 SPIRIT (Lv26+):} Regenerates 3 Darkness/s on Crit Recently & boosts Darkness potency (fuels Eclipse Glory).",
+      "support_skills": []
+    },
+    {
       "id": "Metadata/Items/Gem/SkillGemWindDancer",
       "level_interval": [
         1,
@@ -856,23 +865,6 @@
         },
         {
           "id": "Metadata/Items/Gem/SupportGemCullingStrikeTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemGhostDance",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{30 SPIRIT:} Recovers ES based on Evasion when Hit.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
           "level_interval": [
             1,
             100

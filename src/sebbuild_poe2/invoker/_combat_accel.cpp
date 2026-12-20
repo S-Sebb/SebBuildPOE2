@@ -4819,6 +4819,15 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             } else if (in->record_shared_ledgers) {
                 ++out->failed_delta[0];
             }
+        } else if (in->stealth_blocked_by_minion && in->clear_mode != 2) {
+            const double close_dt = (in->stealth_blocked_by_minion >= 2)
+                ? in->clear_shroud_dt
+                : (3.0 / in->player_base_move_mps);
+            dark_cur = std::min(in->max_dark, dark_cur + 3.0 * p_rc(t_cur) * close_dt);
+            t_cur += close_dt;
+            adv_m(t_cur);
+            adv_shroud_cd(close_dt);
+            decay_shades_into(close_dt, pending_vol_shades);
         }
 
         int pack_remnants_dropped = 0, pack_swings = 0, combo_step = 0;

@@ -1333,7 +1333,7 @@ def stage_skill_bar(
             "to pre-load Blade Vortex extraction and bonus Chaos damage."
         ),
         "Shadow Extraction": (
-            "<green>{ENGULFED SHADE GENERATOR:}</green> Extracts Impales to apply Engulfed and spawn Shades without spending Shroud CD."
+            "<green>{ENGULFED SHADE GENERATOR:}</green> Consumes Engulfed in Darkness on hit to manifest a backstabbing Shade without spending Shroud CD."
         ),
         "Unbound Avatar": f"<orange>{{ASCENDANCY BURST (0% Quality, {unb_dur_stage:.2f}s dur):}} Pop once Unbound Fury is charged (ideally into Eclipse) for +50% more Ele Damage on ALL Shade Dashes!",
         "Elemental Expression": f"<orange>{{TRIGGERED ATTACK (Ascendancy Tree Grant — {ee_q_show}% Quality, 0.25s base CD):}} Triggers Fiery Explosion / Arcing Bolt / Icy Wave on Melee Critical Hits using full 5-type weapon + global flat damage.",
@@ -1404,12 +1404,16 @@ def stage_skill_bar(
         "Cast on Elemental Ailment": (
             f"<rgb(110, 195, 255)>{{{_sp_cost(sp_coea_base, [], inc_eff_add=ss_eff_bar)} SPIRIT "
             f"({'ABSENT AMULET Lv14 / 0% Quality, ' if am_low_bar == 'absent_coea' else ''}META TRIGGER — Comet):}}</rgb> "
-            "Auto-triggers socketed Comet on Freeze/Shock/Ignite Energy threshold (+15% Energy at 20Q; +50% Meta Res Eff & +35% more Energy with The Soul Springs Eternal)."
+            "Auto-triggers socketed Comet on Freeze/Shock/Ignite Energy threshold (+15% Energy at 20Q"
+            + ("; +50% Meta Res Eff & +35% more Energy with The Soul Springs Eternal" if soul_springs_bar else "")
+            + ")."
         ),
         "Cast on Critical": (
             f"<rgb(110, 195, 255)>{{{_sp_cost(sp_coc_base, [], inc_eff_add=(0.0 if am_low_bar == 'absent_coc' else 10.0) + ss_eff_bar)} SPIRIT "
             f"({'ABSENT AMULET Lv14 / 0% Quality, ' if am_low_bar == 'absent_coc' else ''}META TRIGGER — Comet):}}</rgb> "
-            "Auto-triggers socketed Comet on Critical Hit Energy threshold (+10% Res Eff at 20Q; +50% Meta Res Eff & +35% more Energy with The Soul Springs Eternal)."
+            "Auto-triggers socketed Comet on Critical Hit Energy threshold (+10% Res Eff at 20Q"
+            + ("; +50% Meta Res Eff & +35% more Energy with The Soul Springs Eternal" if soul_springs_bar else "")
+            + ")."
         ),
         "Batwing Brume": "<rgb(180, 120, 255)>{WS2 BELMUND'S BANE (Lv18 / 0% Quality, 0 SPIRIT):}</rgb> 12.0m Batwing Brume teleport + Bat Swarm on Weapon Set II Dagger.",
         "Lightning Bolt": "<rgb(110, 195, 255)>{CHOIR OF THE STORM (Lv13 / 0% Quality, 0 SPIRIT, 0 MANA):}</rgb> Auto-triggers Level 13 Lightning Bolt on Critical Hit (0.5s CD).",
@@ -1485,34 +1489,64 @@ def stage_description(
     if stage == 1:
         opener = "Dagger Stab until Lv6, then Shroud"
 
-    boss = ["Whispers" if "Whispers of the Damned" in names else "Shroud"]
+    clear_line = f"{opener} -> {clear}"
+    if "Batwing Brume" in names:
+        clear_line += " (Batwing Brume travel)"
+    elif "Blink" in names:
+        clear_line += " (Blink travel)"
+
+    boss: list[str] = []
+    # Mention socketed manual Marks / Curses (excluding Blasphemy auto-aura curses)
+    _blasphemy_on = "Blasphemy" in names
+    for _deb_nm in ("Freezing Mark", "Sniper's Mark", "Elemental Weakness", "Despair"):
+        if _deb_nm in names and not (_blasphemy_on and _deb_nm in ("Elemental Weakness", "Despair")):
+            boss.append(_deb_nm)
+    boss.append("Whispers" if "Whispers of the Damned" in names else "Shroud")
+    if "Ethereal Knives" in names:
+        boss.append("Ethereal Knives")
     if "Eclipse" in names:
         boss.append("Eclipse when ready" if stage <= 6 else "Eclipse")
     boss.append("Shadow Assault" if stage != 1 else "Shadow Assault at Lv14")
+    boss_extras: list[str] = []
+    if "Whirling Blades" in names and clear != "Whirling Blades":
+        boss_extras.append("Whirling Blades")
+    if "Shadow Extraction" in names:
+        boss_extras.append("Shadow Extraction")
+    if "Blade Vortex" in names:
+        boss_extras.append("Blade Vortex")
+    if "Unbound Avatar" in names:
+        boss_extras.append("Unbound Avatar")
     boss_line = " -> ".join(boss)
+    if boss_extras:
+        boss_line += f" (+{', '.join(boss_extras)})"
     if sets.get("Shadow Assault") == {2}:
         mh, oh = _resolve_weapon_bases(res_stage)
         boss_line = f"Lock {_format_weapon_pair(mh, oh)} to II. {boss_line}"
 
-    lines = [f"<green>{{Clear:}} {opener} -> {clear}", f"<orange>{{Boss:}} {boss_line}"]
-    for number, label in ((1, "I"), (2, "II")):
-        active = ", ".join(name for name, bindings in sets.items() if number in bindings)
-        lines.append(f"<rgb(110, 195, 255)>{{Set {label}:}} {active or 'None'}")
+    def _assemble_guide(cl_txt: str, bs_txt: str) -> str:
+        ls = [f"<green>{{Clear:}} {cl_txt}", f"<orange>{{Boss:}} {bs_txt}"]
+        for number, label in ((1, "I"), (2, "II")):
+            active = ", ".join(name for name, bindings in sets.items() if number in bindings)
+            ls.append(f"<rgb(110, 195, 255)>{{Set {label}:}} {active or 'None'}")
+        lesson = "Rakiata's Lesson" if karui_lesson == "rakiata" else "Kaom's Lesson"
+        quest = {
+            2: "Kabala Clan Relic",
+            3: "Venom Draught of Clarity",
+            4: f"{lesson}, Karui Tattoos, Goddess of Justice",
+            5: "Mysterious Vial, Gemcrust Skull",
+        }.get(stage)
+        if stage in (2, 3, 6):
+            nodes = set(asc_nodes) if asc_nodes is not None else _resolve_stage_asc_set(stage, campaign_meta)
+            points = sum(not v10.RAW_NODES[n].get("isAscendancyStart") for n in nodes)
+            quest = " / ".join(filter(None, (quest, f"{points} ascendancy points")))
+        if quest:
+            ls.insert(0, f"<rgb(255, 220, 110)>{{Quest / Asc:}} {quest}")
+        return "\n".join(ls)
 
-    lesson = "Rakiata's Lesson" if karui_lesson == "rakiata" else "Kaom's Lesson"
-    quest = {
-        2: "Kabala Clan Relic",
-        3: "Venom Draught of Clarity",
-        4: f"{lesson}, Karui Tattoos, Goddess of Justice",
-        5: "Mysterious Vial, Gemcrust Skull",
-    }.get(stage)
-    if stage in (2, 3, 6):
-        nodes = set(asc_nodes) if asc_nodes is not None else _resolve_stage_asc_set(stage, campaign_meta)
-        points = sum(not v10.RAW_NODES[n].get("isAscendancyStart") for n in nodes)
-        quest = " / ".join(filter(None, (quest, f"{points} ascendancy points")))
-    if quest:
-        lines.insert(0, f"<rgb(255, 220, 110)>{{Quest / Asc:}} {quest}")
-    guide = "\n".join(lines)
+    guide = _assemble_guide(clear_line, boss_line)
+    if len(guide) > 550:
+        # Compact travel suffix first if needed while preserving all active boss skills and Set I/II bindings
+        guide = _assemble_guide(f"{opener} -> {clear}", boss_line)
     if len(guide) > 550:
         raise ValueError(f"Stage {stage} guide exceeds 550 characters ({len(guide)})")
     return guide
@@ -1578,6 +1612,9 @@ def stage_gear_slots(
         weapon = "Physical" if (res_stage or {}).get("weapon_style") == "phys" else "Elemental"
         dagger = f"High-crit {weapon} Dagger with added damage and attack speed."
         ring = "Cap resistances, then add attack damage, Life and Mana regeneration."
+        _has_grace_am = "8143" in {str(n) for n in ((res_stage or {}).get("asc_nodes") or ())} or bool(
+            (res_stage or {}).get("use_grace")
+        )
         hints = {
             "Weapon1": dagger,
             "Offhand1": dagger,
@@ -1587,7 +1624,11 @@ def stage_gear_slots(
             "Helm1": "Energy Shield, Life, resistances and attributes.",
             "Gloves1": "Added attack damage, attack speed, Life and resistances.",
             "Boots1": "Movement Speed first, then Energy Shield, Life and resistances.",
-            "Amulet1": "Energy Shield, Spirit, Mana regeneration and attributes.",
+            "Amulet1": (
+                "Life, Energy Shield, Crit, Mana regeneration and attributes."
+                if _has_grace_am
+                else "Energy Shield, Spirit, Mana regeneration and attributes."
+            ),
             "Ring1": ring,
             "Ring2": ring,
             "Belt1": "Life, resistances and charm slots.",
@@ -1619,7 +1660,7 @@ def stage_gear_slots(
             if it.name == "Mageblood" and (match := re.search(r"Mageblood \(([^;]+);", it.notes or "")):
                 lines.append(f"Four Legacies to buy: {match[1]}")
             lines.extend(it.all_explicit_lines())
-            req_lv_show = it.req_lv
+            req_lv_show = max(it.req_lv, 50) if it.base_name == "Heavy Belt" else it.req_lv
             txt = f"<rgb(110, 195, 255)>{{{slot_lbl}:}} {it.name} ({it.base_name}, Req Lv{req_lv_show}): " + " | ".join(
                 lines
             )

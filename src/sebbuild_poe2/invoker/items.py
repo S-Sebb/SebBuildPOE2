@@ -1095,15 +1095,31 @@ def make_eventide_petals(
 def _apply_dagger_legacy_winters_bite(weapon_item: LiteralItem) -> LiteralItem:
     """Socket Aldur's Legacy ``Legacy of Winter's Bite`` (Limit: 1 ``AldursLegacyLimit1``) into Weapon1."""
     aug = list(weapon_item.augments)
+    replaced = aug[0] if aug else ""
     if aug:
         aug[0] = "Legacy of Winter's Bite"
     else:
         aug = ["Legacy of Winter's Bite"]
     cg = dict(weapon_item.computed_global)
+    cl = dict(weapon_item.computed_local)
+    # Deduct the replaced rune slot's bonus so socketing Legacy of Winter's Bite honestly pays 1 weapon socket!
+    if "Saqawal" in replaced:
+        cg["extra_fire_all"] = max(0.0, float(cg.get("extra_fire_all", 0.0)) - 5.0)
+        cg["extra_cold_all"] = max(0.0, float(cg.get("extra_cold_all", 0.0)) - 5.0)
+        cg["extra_light_all"] = max(0.0, float(cg.get("extra_light_all", 0.0)) - 5.0)
+    elif "Iron Rune" in replaced:
+        cl["phys_pct"] = max(0.0, float(cl.get("phys_pct", 0.0)) - 25.0)
+    elif "Glacial Rune" in replaced:
+        cl["cold_min"] = max(0.0, float(cl.get("cold_min", 0.0)) - 13.0)
+        cl["cold_max"] = max(0.0, float(cl.get("cold_max", 0.0)) - 20.0)
+    elif "Storm Rune" in replaced:
+        cl["light_min"] = max(0.0, float(cl.get("light_min", 0.0)) - 1.0)
+        cl["light_max"] = max(0.0, float(cl.get("light_max", 0.0)) - 40.0)
+    elif "Desert Rune" in replaced:
+        cl["fire_min"] = max(0.0, float(cl.get("fire_min", 0.0)) - 13.0)
+        cl["fire_max"] = max(0.0, float(cl.get("fire_max", 0.0)) - 20.0)
     cg["legacy_winters_bite"] = 1.0
     cg["freeze_buildup_inc"] = float(cg.get("freeze_buildup_inc", 0.0)) + 40.0
-    cl = dict(weapon_item.computed_local)
-    # Replacing 1 weapon elemental/iron rune conservatively removes 1 slot's local flat/pct bonus via item_model if rare.
     return LiteralItem(
         slot=weapon_item.slot,
         rarity=weapon_item.rarity,
@@ -1331,8 +1347,8 @@ def make_original_sin(tier: str = "late", *, slot: str = "Ring2") -> LiteralItem
     t = tier.strip().lower()
     if t not in rp.TIERS:
         raise ValueError(f"Unknown tier {tier!r}")
-    imp_ch = {"early": 10, "mid": 10, "late": 11, "chase": 12}[t]  # [7..13]
-    exp_ch = {"early": 20, "mid": 20, "late": 21, "chase": 22}[t]  # [17..23]
+    imp_ch = {"early": 10, "mid": 10, "late": 11, "chase": 11}[t]  # [7..13] (11 = 0.667 <= 0.80 chase cap)
+    exp_ch = {"early": 20, "mid": 20, "late": 21, "chase": 21}[t]  # [17..23] (21 = 0.667 <= 0.80 chase cap)
     errs = rp.validate_unique_rolls(
         "Original Sin",
         [
@@ -1907,7 +1923,21 @@ def _apply_variant_to_single_item(
     """Apply ``variant`` onto ``item`` via ``core.special_variants.apply_special_variant``, handling EXTRA_DAGGER_BASES."""
     orig_base = item.base_name
     is_extra_dag = orig_base in dit.EXTRA_DAGGER_BASES
+    had_lwb = "Legacy of Winter's Bite" in (item.augments or ())
+    had_ltt = "Legacy of Trampletoe" in (item.augments or ())
     work = dataclasses.replace(item, base_name="Honed Dagger") if is_extra_dag else item
+    if had_lwb or had_ltt:
+        # Temporarily replace Aldur's Legacy custom augment names with standard placeholders for core.item_model validation,
+        # then restore the Aldur's Legacy augment onto the finalized variant item below.
+        clean_augs = [
+            (
+                "Saqawal's Rune of the Sky"
+                if a == "Legacy of Winter's Bite"
+                else ("Farrul's Rune of the Chase" if a == "Legacy of Trampletoe" else a)
+            )
+            for a in (work.augments or ())
+        ]
+        work = dataclasses.replace(work, augments=clean_augs)
 
     if variant.mechanism == "orb_of_sacrifice":
         pred_id = _PREDECESSOR_VARIANT_FOR_SACRIFICE.get(variant.variant_id)
@@ -1925,6 +1955,10 @@ def _apply_variant_to_single_item(
     if is_extra_dag:
         out = dataclasses.replace(out, base_name=orig_base)
         dit._recompute_extra_dagger_local(out, dit.EXTRA_DAGGER_BASES[orig_base])
+    if had_lwb:
+        out = _apply_dagger_legacy_winters_bite(out)
+    elif had_ltt:
+        out = make_rare_legacy_trampletoe_boots(out)
     return out
 
 

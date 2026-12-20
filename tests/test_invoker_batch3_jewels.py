@@ -591,6 +591,7 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
     assert res_sp_chase is not None
     assert res_sp_chase["spirit"]["avail"] == int(res_base["spirit"]["avail"] * 0.80)
     late_nodes = list(_v8_nested()["late"]["nodes"])
+    fc_sp_heavy = je.FleshCrucibleJewel("Resolute Technique", "less_spirit", 35.0, "31683")
     assert (
         v7sim.eval_v7_build(
             late_nodes,
@@ -598,7 +599,7 @@ def test_flesh_crucible_applies_keystone_and_multiplicative_less_penalties(chase
             "late",
             "v8_late_cc2_vorana_ea2_rapid2_ib2",
             detailed=True,
-            jewel_loadout=[fc_sp],
+            jewel_loadout=[fc_sp_heavy],
         )
         is None
     )

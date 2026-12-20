@@ -2149,10 +2149,11 @@ def test_blade_of_night_clear_mechanics_conc_area_gate_and_export_parity(monkeyp
     chase_bon = dict(
         chase,
         clear_skill_mode="blade_of_night",
-        bon_supports_override=["Magnified Area II"],
+        bon_supports_override=["Magnified Area II", "Efficiency II", "Elemental Armament II"],
         bon_quality=20,
         sa_supports_override=conc_sups,
         supports_list=conc_sups,
+        use_shadow_extraction=False,
     )
     r_bon = opt._eval_endgame_record_on_tmap(chase_bon, "chase", travel_map=None)
     assert r_bon is not None
@@ -2605,12 +2606,12 @@ def test_r2_mixed_std_spread_scoring_parity_and_spread_changes_ranking(monkeypat
                 for dt in ("phys", "cold", "fire", "light"):
                     if dt in g_mod[slot]:
                         lo, hi = g_mod[slot][dt]
-                        g_mod[slot][dt] = (lo * 0.25, hi * 0.25)
+                        g_mod[slot][dt] = (lo * 0.40, hi * 0.40)
         if "g" in g_mod and isinstance(g_mod["g"], dict):
             for gk in ("glob_phys", "glob_cold", "glob_fire", "glob_light", "glob_chaos"):
                 if gk in g_mod["g"]:
                     lo, hi = g_mod["g"][gk]
-                    g_mod["g"][gk] = (lo * 0.25, hi * 0.25)
+                    g_mod["g"][gk] = (lo * 0.40, hi * 0.40)
         return g_mod
 
     monkeypatch.setattr(v7sim, "_get_v7_gear", _weak_gear)
@@ -3380,8 +3381,15 @@ def test_invoker_campaign_herald_bon_as_and_spirit_polish_regressions() -> None:
             sa_supports=a4_meta.get("sa_supports"),
             bon_supports=a4_meta.get("bon_supports") or None,
             clear_skill_mode="blade_of_night",
-            travel_map=a4_meta.get("travel_map"),
+            travel_map=None,
             herald_mode="ice",
+            use_wind_dancer=False,
+            use_ghost_dance=False,
+            use_grim_bargain=False,
+            weapon_style=a4_meta.get("weapon_style") or "ele",
+            dagger_base=a4_meta.get("dagger_base"),
+            amulet_base=a4_meta.get("amulet_base"),
+            accessory_profile=a4_meta.get("accessory_profile") or "attr_life",
         )
         if r_a4 is not None and r_a4["clear_packs_failed"] == 0:
             break

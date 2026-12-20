@@ -73,7 +73,7 @@ def build_rare_dagger_item(
     """Construct and validate a rare Invoker item via ``core.item_model.build_rare``."""
     anoint_node = _resolve_anoint_node(anoint_name)
     enforce_tier = tier if im.BASES[base_name].item_class != "Jewels" else None
-    return im.build_rare(
+    it = im.build_rare(
         slot=slot,
         name=name,
         base_name=base_name,
@@ -85,6 +85,10 @@ def build_rare_dagger_item(
         anoint_name=anoint_name,
         tier=enforce_tier,
     )
+    # Priority-1 GGPK `Data/Bases/belt.lua:87-94`: Heavy Belt requires Level 50.
+    if base_name == "Heavy Belt" and it.req_lv < 50:
+        it = dataclasses.replace(it, req_lv=50)
+    return it
 
 
 # Priority-1 GGPK dagger bases (`Data/Bases/dagger.lua`) not registered in core.item_model.BASES
@@ -940,11 +944,11 @@ def build_dagger_loadout(
         if is_mid and not eff_solar:
             am_specs = [
                 am_p1,
-                ("Dazzling", (66.0,)),  # T3 ES
-                ("Dauntless", (36.0,)),  # T3 %ES
+                ("Scintillating", (76.0,)),  # T2 ES (matches Mid Solar tier; zero dead Spirit under Grace!)
+                ("Indomitable", (42.0,)),  # T2 %ES
                 ("of Dueling", ()),  # T2 +2 Melee
-                ("of Ruin", (32.0,)),  # T2 Crit
-                ("of Ferocity", (32.0,)),  # T2 CritDmg
+                ("of Ruin", (34.0,)),  # T2 Crit
+                ("of Ferocity", (34.0,)),  # T2 CritDmg
             ]
         elif not is_chase:
             am_specs = [

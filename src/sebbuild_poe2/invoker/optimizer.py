@@ -5912,6 +5912,35 @@ def optimize_campaign_stages(
                         _meta_extra_cands.append(
                             {**best_gcfg, "clear_skill_mode": "shadow_assault", "herald_mode": hm_sa}
                         )
+                        if hm_sa == "none":
+                            # Utilize freed 30+ Spirit cleanly instead of leaving Act 2/6 at 0/30 or 60/100 Spirit!
+                            _meta_extra_cands.append(
+                                {
+                                    **best_gcfg,
+                                    "clear_skill_mode": "shadow_assault",
+                                    "herald_mode": "none",
+                                    "use_wind_dancer": True,
+                                }
+                            )
+                            _meta_extra_cands.append(
+                                {
+                                    **best_gcfg,
+                                    "clear_skill_mode": "shadow_assault",
+                                    "herald_mode": "none",
+                                    "use_ghost_dance": True,
+                                }
+                            )
+                            _meta_extra_cands.append(
+                                {
+                                    **best_gcfg,
+                                    "clear_skill_mode": "shadow_assault",
+                                    "herald_mode": "none",
+                                    "use_ethereal_knives": True,
+                                    "use_jagged_edge": True,
+                                    "use_wind_dancer": False,
+                                    "use_ghost_dance": False,
+                                }
+                            )
                     for hm_wb in (
                         ("chayula", "ice", "none") if camp_asc_class == "acolyte_of_chayula" else ("ice", "none")
                     ):
@@ -5943,10 +5972,16 @@ def optimize_campaign_stages(
                 if s_i >= 3 and best_gcfg.get("dagger_base") == "Obsidian Dagger":
                     _meta_extra_cands.append({**best_gcfg, "herald_mode": "blood"})
                 # Shadow Extraction, Debuffs, Blade Vortex & Grim Bargain (run full probe on pass 0; keep on pass 1)
+                _cur_has_ef = "Elemental Focus" in cur_sups
+                _cur_has_ee = "52448" in set(cur_asc)
                 if c_pass == 0:
                     if s_i >= 2:
                         _meta_extra_cands.append({**best_gcfg, "use_shadow_extraction": True})
                         for _deb in ("elemental_weakness", "freezing_mark", "snipers_mark"):
+                            # Priority-1 `Elemental_Focus.txt:59-60`: never pair Freezing Mark with Elemental Focus
+                            # when no other active boss skill can Freeze!
+                            if _deb == "freezing_mark" and _cur_has_ef and not _cur_has_ee:
+                                continue
                             _meta_extra_cands.append({**best_gcfg, "boss_debuff_skill": _deb})
                     if s_i >= 3:
                         _meta_extra_cands.append({**best_gcfg, "use_blade_vortex": True})
@@ -5977,17 +6012,23 @@ def optimize_campaign_stages(
                                     else best_gcfg["herald_mode"],
                                 }
                             )
-                # Elemental Conflux & Cloak of Darkness (Act 5+, 100 Quest Spirit!)
+                # Elemental Conflux, Cloak of Darkness, & Grim Bargain + Wind Dancer/Ghost Dance (Act 5+, 100 Quest Spirit!)
                 if s_i >= 5:
-                    for _ec_f, _cod_f, _gb_f in ((True, False, False), (False, True, False), (False, False, True)):
+                    for _ec_f, _cod_f, _gb_f, _wd_56, _gd_56 in (
+                        (True, False, False, False, False),
+                        (False, True, False, False, False),
+                        (False, False, True, False, False),
+                        (False, False, True, True, False),
+                        (False, False, True, False, True),
+                    ):
                         _meta_extra_cands.append(
                             {
                                 **best_gcfg,
                                 "use_elemental_conflux": _ec_f,
                                 "use_cloak_of_darkness": _cod_f,
                                 "use_grim_bargain": _gb_f,
-                                "use_wind_dancer": False,
-                                "use_ghost_dance": False,
+                                "use_wind_dancer": _wd_56,
+                                "use_ghost_dance": _gd_56,
                                 "herald_mode": "chayula" if camp_asc_class == "acolyte_of_chayula" else "none",
                                 "clarity_tier": min(1, int(best_gcfg.get("clarity_tier", 0))),
                             }
@@ -6025,59 +6066,93 @@ def optimize_campaign_stages(
 
             # 5c. Stage-legal SA supports x 1-mod campaign jewels
             _base_5c = dict(best_gcfg)
-            _prefetch_camp_batch(
-                [
-                    (_base_5c, cand_sups, jmod, settled_nodes, cur_asc, cur_bon_sups)
-                    for cand_sups in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i]
-                    for jmod in jmod_cands
-                ]
-            )
+            _has_ee_5c = "52448" in set(cur_asc)
+            _5c_tasks: list[tuple] = []
             for cand_sups in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i]:
+                _gc_5c = _base_5c
+                if (
+                    "Elemental Focus" in cand_sups
+                    and _base_5c.get("boss_debuff_skill") == "freezing_mark"
+                    and not _has_ee_5c
+                ):
+                    # Never pair Elemental Focus with Freezing Mark when no other active skill can Freeze!
+                    _gc_5c = {**_base_5c, "boss_debuff_skill": "none"}
                 for jmod in jmod_cands:
-                    r_c = _eval_camp(best_gcfg, cand_sups, jmod, settled_nodes, cur_asc, cur_bon_sups)
+                    _5c_tasks.append((_gc_5c, cand_sups, jmod, settled_nodes, cur_asc, cur_bon_sups))
+            _prefetch_camp_batch(_5c_tasks)
+            for _gc_5c, cand_sups, jmod, _, _, _ in _5c_tasks:
+                r_c = _eval_camp(_gc_5c, cand_sups, jmod, settled_nodes, cur_asc, cur_bon_sups)
+                if c_pass == 1:
+                    total_eval += 1
+                if r_c is None:
                     if c_pass == 1:
-                        total_eval += 1
-                    if r_c is None:
-                        if c_pass == 1:
-                            rej_reasons["attr_or_spirit_illegal"] += 1
-                        continue
-                    if r_c.get("_zero_flip_fail"):
-                        if c_pass == 1:
-                            rej_reasons["zero_flip_travel_shortfall"] += 1
-                        continue
-                    if not r_c["sustain_ok"]:
-                        if c_pass == 1:
-                            rej_reasons["oom"] += 1
-                            sup_ev.append(
-                                {
-                                    "sa_supports": list(cand_sups),
-                                    "jewel_mod": f"{jmod[0]}:{jmod[1]}" if has_socks else "none",
-                                    "status": "rejected_oom",
-                                    "oom": r_c["oom_events"],
-                                    "score": r_c["score"],
-                                }
-                            )
-                        continue
+                        rej_reasons["attr_or_spirit_illegal"] += 1
+                    continue
+                if r_c.get("_zero_flip_fail"):
                     if c_pass == 1:
-                        pass_cnt += 1
+                        rej_reasons["zero_flip_travel_shortfall"] += 1
+                    continue
+                if not r_c["sustain_ok"]:
+                    if c_pass == 1:
+                        rej_reasons["oom"] += 1
                         sup_ev.append(
                             {
                                 "sa_supports": list(cand_sups),
                                 "jewel_mod": f"{jmod[0]}:{jmod[1]}" if has_socks else "none",
-                                "status": "passing",
+                                "status": "rejected_oom",
+                                "oom": r_c["oom_events"],
                                 "score": r_c["score"],
-                                "boss_dps": r_c["boss_dps"],
-                                "clear_dps": r_c["clear_dps"],
-                                "pool": r_c["pool"],
                             }
                         )
-                    if best_eval is None or (
-                        (1 if r_c.get("steady_no_flask_sustain_ok") else 0, float(r_c["score"]))
-                        > (1 if best_eval.get("steady_no_flask_sustain_ok") else 0, float(best_eval["score"]))
+                    continue
+                if c_pass == 1:
+                    pass_cnt += 1
+                    sup_ev.append(
+                        {
+                            "sa_supports": list(cand_sups),
+                            "jewel_mod": f"{jmod[0]}:{jmod[1]}" if has_socks else "none",
+                            "status": "passing",
+                            "score": r_c["score"],
+                            "boss_dps": r_c["boss_dps"],
+                            "clear_dps": r_c["clear_dps"],
+                            "pool": r_c["pool"],
+                        }
+                    )
+                if best_eval is None or (
+                    (1 if r_c.get("steady_no_flask_sustain_ok") else 0, float(r_c["score"]))
+                    > (1 if best_eval.get("steady_no_flask_sustain_ok") else 0, float(best_eval["score"]))
+                ):
+                    best_eval = r_c
+                    best_gcfg = dict(_gc_5c)
+                    cur_sups = cand_sups
+                    best_jmod = jmod
+            # Guard: if best_gcfg still has >= 30 unused Spirit on any Act, test legal Spirit utilization fillers!
+            if best_eval is not None and int(best_eval["spirit"]["avail"]) - int(best_eval["spirit"]["used"]) >= 30:
+                _sp_fillers: list[dict] = [
+                    {**best_gcfg, "use_wind_dancer": True},
+                    {**best_gcfg, "use_ghost_dance": True},
+                    {**best_gcfg, "use_ethereal_knives": True, "use_jagged_edge": True},
+                ]
+                if s_i >= 5 and not best_gcfg.get("use_grim_bargain"):
+                    _sp_fillers.extend(
+                        [
+                            {**best_gcfg, "use_grim_bargain": True, "use_wind_dancer": True, "use_ghost_dance": False},
+                            {**best_gcfg, "use_grim_bargain": True, "use_wind_dancer": False, "use_ghost_dance": True},
+                        ]
+                    )
+                for _gc_f in _sp_fillers:
+                    _r_f = _eval_camp(_gc_f, cur_sups, best_jmod, settled_nodes, cur_asc, cur_bon_sups)
+                    if (
+                        _r_f is not None
+                        and not _r_f.get("_zero_flip_fail")
+                        and _r_f["sustain_ok"]
+                        and (1 if _r_f.get("steady_no_flask_sustain_ok") else 0)
+                        >= (1 if best_eval.get("steady_no_flask_sustain_ok") else 0)
+                        and float(_r_f["score"]) >= float(best_eval["score"]) - 0.05
+                        and int(_r_f["spirit"]["used"]) > int(best_eval["spirit"]["used"])
                     ):
-                        best_eval = r_c
-                        cur_sups = cand_sups
-                        best_jmod = jmod
+                        best_eval = _r_f
+                        best_gcfg = _gc_f
 
             # 5c-ii. Stage-legal Blade of Night clear supports (independent from SA boss supports!)
             _base_5cii = dict(best_gcfg)
@@ -7388,6 +7463,68 @@ def _finalize_and_select_campaign_paths(
                 finalized_ok = False
                 fail_reason = f"final_travel_plan_failed: {exc}"
 
+        # Clean Spirit-utilization polish for ALL finalized paths (incl. incumbent replay):
+        # ensure Act 2 utilizes its 30 quest Spirit and Act 6 keeps Grim Bargain if strictly better on settled travel.
+        if finalized_ok:
+            _sp_probes: dict[int, list[dict[str, object]]] = {
+                2: [
+                    {
+                        "use_ethereal_knives": True,
+                        "use_jagged_edge": True,
+                        "use_wind_dancer": False,
+                        "use_ghost_dance": False,
+                    },
+                    {"use_wind_dancer": True, "use_ghost_dance": False, "use_jagged_edge": False},
+                    {"use_ghost_dance": True, "use_wind_dancer": False, "use_jagged_edge": False},
+                ],
+                6: [
+                    {"use_grim_bargain": True, "use_wind_dancer": True, "use_ghost_dance": False},
+                    {"use_grim_bargain": True, "use_wind_dancer": False, "use_ghost_dance": True},
+                ],
+            }
+            _sp_changed = False
+            for _sp_act, _sp_patches in _sp_probes.items():
+                _sk = str(_sp_act)
+                _sm = c_meta_p[_sk]
+                _cur_r = _eval_final_act(_sp_act, c_nodes_int[_sp_act], _sm, tmap_camp)
+                if _cur_r is None:
+                    continue
+                _best_sp: tuple[float, dict[str, object], dict[str, str]] | None = None
+                for _pt in _sp_patches:
+                    _tr_sm = {**_sm, **_pt}
+                    _tr_meta = {k: (dict(v) if k != _sk else _tr_sm) for k, v in c_meta_p.items()}
+                    try:
+                        _tr_reqs, _tr_gattrs = _inv_b.compute_campaign_stage_reqs_and_gear(_tr_meta)
+                        _tr_tm = _inv_b._plan_campaign_travel(c_nodes_int, _tr_reqs, _tr_gattrs)
+                    except (AssertionError, RuntimeError, ValueError):
+                        continue
+                    if _tr_tm != tmap_camp:
+                        _, _, _, _ok_tr = _resolve_endgame_transitions(
+                            pres["campaign_nodes"], pres["campaign_jewels"], _tr_meta, _tr_tm
+                        )
+                        if not _ok_tr:
+                            continue
+                    _tr_r = _eval_final_act(_sp_act, c_nodes_int[_sp_act], _tr_sm, _tr_tm)
+                    if _tr_r is None:
+                        continue
+                    if _cur_r.get("steady_no_flask_sustain_ok") and not _tr_r.get("steady_no_flask_sustain_ok"):
+                        continue
+                    if float(_tr_r["score"]) > float(_cur_r["score"]) + 1e-4 and (
+                        _best_sp is None or float(_tr_r["score"]) > _best_sp[0]
+                    ):
+                        _best_sp = (float(_tr_r["score"]), _pt, _tr_tm)
+                if _best_sp is not None:
+                    _sm.update(_best_sp[1])
+                    tmap_camp = _best_sp[2]
+                    _sp_changed = True
+            if _sp_changed:
+                try:
+                    fin_reqs, fin_gattrs = _inv_b.compute_campaign_stage_reqs_and_gear(c_meta_p)
+                    tmap_camp = _inv_b._plan_campaign_travel(c_nodes_int, fin_reqs, fin_gattrs)
+                except (AssertionError, RuntimeError, ValueError) as exc:
+                    finalized_ok = False
+                    fail_reason = f"spirit_polish_travel_plan_failed: {exc}"
+
         per_act: dict[str, float] = {}
         if finalized_ok:
             for st_i in range(1, 7):
@@ -8019,6 +8156,36 @@ def _build_diverse_arch_seeds(
                     "is_ci": False,
                 }
             )
+            chayula_dreamer_asc = next(
+                (
+                    a
+                    for a in all_monk
+                    if a.get("ascendancy") == "acolyte_of_chayula"
+                    and {"34817", "50098", "52395", "34567"} <= set(a.get("asc_nodes") or ())
+                ),
+                None,
+            )
+            if chayula_dreamer_asc is not None and tk in ("early", "mid"):
+                tasks.append(
+                    {
+                        "tier": tk,
+                        "seed_key": "seed_chayula_dreamer_hybrid",
+                        "arch_cfg": {
+                            **base_ele,
+                            "ascendancy": "acolyte_of_chayula",
+                            "asc_nodes": list(chayula_dreamer_asc.get("asc_nodes") or ()),
+                            "asc_overrides": dict(chayula_dreamer_asc["asc_overrides"]),
+                            "amulet_mode": "solar",
+                            "use_solar": True,
+                            "herald_mode": "none",
+                            "weapon_style": "triple_ele",
+                            "weapon_base": "Hexed Blade",
+                            "ee_prof": None,
+                        },
+                        "target_sockets": 2,
+                        "is_ci": False,
+                    }
+                )
         if martial_seed_asc is not None:
             tasks.extend(
                 [
@@ -9018,6 +9185,17 @@ def polish_stage_utility_and_herald_links(
                 {"herald_supports": h_sups},
                 prefer_on_tie=True,
                 compare_herald_hit=True,
+            )
+    elif h_mode == "ash":
+        # Priority-1 `Herald_of_Ash.txt`: unscalable Fire Overkill ignite only; never leave Lightning/Cold Attunement
+        # or Elemental Focus (which halve or zero Fire ignite!) attached from a prior Herald mode.
+        _cur_ash_sups = list((cur_rec.get("utility_supports") or {}).get("herald_supports") or ())
+        if any(s in ("Lightning Attunement", "Cold Attunement", "Elemental Focus") for s in _cur_ash_sups):
+            _try_upgrade(
+                "hoa_strip_invalid_attunement",
+                "Herald of Ash",
+                {"herald_supports": ["Magnified Area II"]},
+                prefer_on_tie=True,
             )
 
     # 9. Leftover Spirit: test defensive persistent buff supports (unmodeled in sim EHP/score; disclosed tie-fillers only)
@@ -10859,7 +11037,20 @@ def _refine_mid_for_whole_build_budget(
             best_score = sc
             best_rec, best_res, best_aud = trial, r_try, aud_try
         # Also sweep amulet_mode x Spirit/Herald/Wind Dancer on Mid under 6 Div gate
-        for am_opt in ("solar", "amber", "hinekora"):
+        # Skip Solar Amulet whenever Lead me through Grace (8143) disables Equipment Spirit!
+        _mid_uses_grace = _record_uses_grace(best_rec)
+        _mid_am_opts = ("amber", "hinekora") if _mid_uses_grace else ("solar", "amber", "hinekora")
+        if _mid_uses_grace and str(best_rec.get("amulet_mode") or "").strip().lower() == "solar":
+            trial_ng = copy.deepcopy(best_rec)
+            trial_ng["amulet_mode"] = "amber"
+            trial_ng["use_solar_amulet"] = False
+            r_ng = _eval_endgame_record_on_tmap(trial_ng, "mid", detailed=False)
+            if r_ng is not None and passes_endgame_acceptance(r_ng, "mid"):
+                aud_ng = _inv_b.audit_stage_budget_from_record("mid", trial_ng, res_stage=r_ng)
+                if aud_ng["passes_whole_build_budget_gate"]:
+                    best_score = _endgame_rank_key(r_ng, "mid")[2]
+                    best_rec, best_res, best_aud = trial_ng, r_ng, aud_ng
+        for am_opt in _mid_am_opts:
             for buff_opt in ("none", "attrition", "elemental_conflux"):
                 for hm_opt in _herald_modes_for_asc(best_rec.get("asc_nodes"), best_rec.get("asc_overrides")):
                     for wd_opt in (True, False):
@@ -10867,6 +11058,13 @@ def _refine_mid_for_whole_build_budget(
                         trial["amulet_mode"] = am_opt
                         trial["use_solar_amulet"] = am_opt == "solar"
                         trial["extra_spirit_buff"] = buff_opt
+                        if hm_opt != trial.get("herald_mode"):
+                            _tus = dict(trial.get("utility_supports") or {})
+                            if hm_opt in ("ash", "blood"):
+                                _tus["herald_supports"] = ["Magnified Area II"]
+                            else:
+                                _tus.pop("herald_supports", None)
+                            trial["utility_supports"] = _tus
                         trial["herald_mode"] = hm_opt
                         trial["use_wind_dancer"] = wd_opt
                         r_try = _eval_endgame_record_on_tmap(trial, "mid", detailed=False)
@@ -11279,7 +11477,8 @@ def _refine_early_for_whole_build_budget(
             rep_sups_e.insert(0, list(best_rec["supports_list"]))
         top_arch_e: list[tuple[float, str, dict, list[str] | None, str | None, str, str, str]] = []
         for ak_e, aov_e, an_e, ac_e in early_asc_cands:
-            for am_e in ("amber", "solar"):
+            _e_uses_grace = ("8143" in {str(x) for x in (an_e or ())}) if an_e else bool((aov_e or {}).get("use_grace"))
+            for am_e in ("amber",) if _e_uses_grace else ("amber", "solar"):
                 for buff_e in ("none", "attrition", "elemental_conflux"):
                     for hm_e in _herald_modes_for_asc(an_e, aov_e):
                         arch_best_sc = -1e9
@@ -12747,11 +12946,14 @@ def refine_pack_for_whole_build_budgets(
         if not any("Pre-budget" in str(x.get("label", "")) for x in prem_by_tier[tk]) and prev_pre_alts[tk]:
             prem_by_tier[tk].extend(prev_pre_alts[tk])
 
-    from sebbuild_poe2.invoker.passive_search import refine_trees, resolve_search_profile
+    from sebbuild_poe2.invoker.passive_search import prune_dead_passive_nodes, refine_trees, resolve_search_profile
 
     sp_name, _ = resolve_search_profile(search_profile)
     _t_rt = time.time()
     refine_trees(out, workers=n_ref_w, search_profile=sp_name)
+    pre_prune_rep = prune_dead_passive_nodes(
+        out, workers=n_ref_w, tiers=("early", "mid", "late", "chase"), fc_refs=None
+    )
     print(
         f"PROGRESS 3.5/4 refine_trees done ({time.time() - _t_rt:.1f}s); running Late/Chase fun_comfort...", flush=True
     )
@@ -12781,7 +12983,11 @@ def refine_pack_for_whole_build_budgets(
         {
             "tier": "late",
             "primary_rec": out["late"],
-            "pool_recs": [*late_refined_pool, *pools["late"]],
+            "pool_recs": [
+                *(pre_prune_rep.get("late", {}).get("clean_branch_alternatives") or ()),
+                *late_refined_pool,
+                *pools["late"],
+            ],
             "incumbent_rec": inc_late_fc if isinstance(inc_late_fc, dict) else None,
             "prior_champion_recs": _prior_fc_champions("late"),
             "workers": n_ref_w,
@@ -12790,7 +12996,10 @@ def refine_pack_for_whole_build_budgets(
         {
             "tier": "chase",
             "primary_rec": out["chase"],
-            "pool_recs": chase_pool_all,
+            "pool_recs": [
+                *(pre_prune_rep.get("chase", {}).get("clean_branch_alternatives") or ()),
+                *chase_pool_all,
+            ],
             "incumbent_rec": inc_chase_fc if isinstance(inc_chase_fc, dict) else None,
             "prior_champion_recs": _prior_fc_champions("chase"),
             "workers": n_ref_w,
@@ -12802,6 +13011,22 @@ def refine_pack_for_whole_build_budgets(
         f"legal, chase={chase_fc_ev['damage_optimum_ref']['total_legal_candidates_evaluated']} legal",
         flush=True,
     )
+    # 4c. Deterministic dead-leaf & dead-branch passive audit/pruning on Late & Chase
+    # (Early & Mid were already pruned right after refine_trees; this preserves >=75% DamageOptimumRef and >=5/7 fun!).
+    from sebbuild_poe2.core import fun_comfort as _fc_core
+
+    _fc_ref_objs = {
+        tk_r: _fc_core.DamageOptimumRef(
+            stage=tk_r,
+            boss_dps=float(fc_evidence_by_tier[tk_r]["damage_optimum_ref"]["boss_dps"]),
+            clear_dps=float(fc_evidence_by_tier[tk_r]["damage_optimum_ref"]["clear_dps"]),
+            boss_metric=str(fc_evidence_by_tier[tk_r]["damage_optimum_ref"].get("boss_metric", "sustained_boss_dps")),
+            clear_metric=str(fc_evidence_by_tier[tk_r]["damage_optimum_ref"].get("clear_metric", "clear_dps")),
+            threshold_frac=float(fc_evidence_by_tier[tk_r]["damage_optimum_ref"].get("threshold_frac", 0.75)),
+        )
+        for tk_r in ("late", "chase")
+    }
+    prune_dead_passive_nodes(out, workers=n_ref_w, tiers=("late", "chase"), fc_refs=_fc_ref_objs)
 
     # 5. Re-plan exact 10-stage travel maps so attribute flips are synchronized across Act 1..Chase
     final_tmaps = _inv_b.plan_10stage_travel_maps_for_results(out)
