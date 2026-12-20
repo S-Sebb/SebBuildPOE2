@@ -2,9 +2,16 @@
   "name": "Act 1 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<green>{Clear (Lv6+ Blade of Night):} Shroud when ready (Lv1, Stealth; resets on non-Shroud kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown).\n<orange>{Boss (Lv14+ Shadow Assault):} Shroud (Lv1) -> Shadow Assault Ambush (3-strike combos (2 normal + 1 Final Strike)); use 0-Mana Dagger Stab if low on Mana.\n\n<rgb(110, 195, 255)>{Early Act 1 Unlock Progression:} Level with Dagger Stab (Lv1-5 fallback) -> switch to Blade of Night for clearing at Lv6 (Tier 3 Uncut Skill Gem) -> add Shadow Assault at Lv14 for bosses. Check vendors for Mana on Kill.",
+  "description": "<green>{Clear:} Dagger Stab until Lv6, then Shroud -> Blade of Night\n<orange>{Boss:} Shroud -> Shadow Assault at Lv14\n<rgb(110, 195, 255)>{Set I:} Dagger Stab, Blade of Night, Shadow Assault, Ethereal Knives, Shroud, Jagged Edge\n<rgb(110, 195, 255)>{Set II:} Dagger Stab, Blade of Night, Shadow Assault, Ethereal Knives, Shroud, Jagged Edge",
   "ascendancy": "Monk2",
   "passives": [
+    {
+      "id": "area_attacks58",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
     {
       "id": "criticals11",
       "level_interval": [
@@ -13,7 +20,7 @@
       ]
     },
     {
-      "id": "attack_damage1",
+      "id": "area_attacks44",
       "level_interval": [
         1,
         100
@@ -32,7 +39,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence7",
@@ -40,10 +47,10 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "attack_speed30",
+      "id": "criticals14",
       "level_interval": [
         1,
         100
@@ -57,13 +64,6 @@
       ]
     },
     {
-      "id": "attack_damage3",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals3",
       "level_interval": [
         1,
@@ -71,7 +71,7 @@
       ]
     },
     {
-      "id": "attack45",
+      "id": "area_attacks48",
       "level_interval": [
         1,
         100
@@ -85,13 +85,6 @@
       ]
     },
     {
-      "id": "attack22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed27",
       "level_interval": [
         1,
@@ -99,14 +92,21 @@
       ]
     },
     {
-      "id": "shadow_monk_notable1",
+      "id": "criticals15",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_speed5",
+      "id": "area_attacks47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_monk_notable1",
       "level_interval": [
         1,
         100
@@ -140,7 +140,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     }
   ],
   "skills": [
@@ -217,6 +217,30 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gems/SkillGemEtherealKnives",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{STEALTH SPECTRAL IMPALE (Lv1+):} Cast inside Stealth without breaking Stealth; extracted Spectral Impales explode for 60% Chaos AoE.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
       "id": "Metadata/Items/Gems/SkillGemShroud",
       "level_interval": [
         1,
@@ -241,21 +265,13 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemWindDancer",
+      "id": "Metadata/Items/Gems/SkillGemJaggedEdge",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{30 SPIRIT:} Up to 30% more Evasion at 3 stages.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemPin",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
+      "additional_text": "<green>{30 SPIRIT (Lv10+):} Extracting Impales grants flat Melee Physical shards.",
+      "support_skills": []
     }
   ],
   "inventory_slots": [
@@ -267,7 +283,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN HAND (Physical) (Act 1 \u2014 Simple Dagger, ilvl 16):} 55% increased Physical Damage; Adds 5 to 9 Physical Damage; 8% increased Attack Speed. Optional pre-Lv14 progression: Glass Shanks (Lv1) -> Crone Knife (Lv5) -> Simple Dagger (Lv10)."
+      "additional_text": "<orange>{MAIN HAND:} Physical Dagger with high damage, attack speed and crit."
     },
     {
       "inventory_id": "Weapon1",
@@ -277,7 +293,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{OFF HAND (Physical) (Act 1 \u2014 Simple Dagger, ilvl 16):} 55% increased Physical Damage; Adds 5 to 9 Physical Damage; 8% increased Attack Speed."
+      "additional_text": "<orange>{OFF-HAND:} Physical Dagger with high damage, attack speed and crit."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -287,7 +303,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{BODY ARMOUR (Act 1 \u2014 Waxed Jacket, ilvl 16):} 25% increased Evasion and Energy Shield; +28 to maximum Life; +12% to Fire Resistance; +12% to Lightning Resistance."
+      "additional_text": "<green>{BODY ARMOUR:} Evasion, Energy Shield, Life and resistances."
     },
     {
       "inventory_id": "Helm1",
@@ -297,7 +313,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{HELMET (Act 1 \u2014 Face Mask, ilvl 16):} 20% increased Evasion and Energy Shield; +22 to maximum Life; +10% to Cold Resistance; +10% to Fire Resistance."
+      "additional_text": "<green>{HELMET:} Energy Shield, Life, resistances and attributes."
     },
     {
       "inventory_id": "Gloves1",
@@ -307,7 +323,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{GLOVES (Act 1 \u2014 Gauze Wraps, ilvl 16):} 15% increased Evasion and Energy Shield; +18 to maximum Life; +8% to Lightning Resistance; +8% to Cold Resistance; Adds 5 to 10 Cold damage to Attacks."
+      "additional_text": "<green>{GLOVES:} Added attack damage, attack speed, Life and resistances."
     },
     {
       "inventory_id": "Boots1",
@@ -317,7 +333,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{BOOTS (Act 1 \u2014 Frayed Shoes, ilvl 16):} 10% increased Movement Speed; 15% increased Evasion and Energy Shield; +18 to maximum Life; +8% to Fire Resistance; +8% to Lightning Resistance."
+      "additional_text": "<green>{BOOTS:} Movement Speed first, then Life and resistances."
     },
     {
       "inventory_id": "Amulet1",
@@ -327,7 +343,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AMULET (Act 1 \u2014 Amber Amulet, ilvl 16):} +24 to maximum Life; +5 to Dexterity; 10% increased Mana Regeneration Rate; +30 to maximum Mana | Implicit: +14 to Strength."
+      "additional_text": "<green>{AMULET:} Attributes for gems, Life and Mana regeneration."
     },
     {
       "inventory_id": "Ring1",
@@ -337,7 +353,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 1 (Act 1 \u2014 Sapphire Ring, ilvl 16):} +26 to maximum Life; Adds 5 to 10 Cold damage to Attacks; +28 to maximum Mana; 16% increased Mana Regeneration Rate | Implicit: +20% to Cold Resistance."
+      "additional_text": "<green>{RING 1:} Resistances, Life and added attack damage."
     },
     {
       "inventory_id": "Ring2",
@@ -347,7 +363,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 2 (Act 1 \u2014 Topaz Ring, ilvl 16):} +26 to maximum Life; Adds 5 to 10 Cold damage to Attacks; +28 to maximum Mana; 16% increased Mana Regeneration Rate | Implicit: +20% to Lightning Resistance."
+      "additional_text": "<green>{RING 2:} Fill resistance gaps and look for Mana on Kill."
     },
     {
       "inventory_id": "Belt1",
@@ -357,7 +373,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{BELT (Act 1 \u2014 Rawhide Belt, ilvl 16):} +32 to maximum Life; +14% to Fire Resistance; +14% to Cold Resistance | Implicit: Has 1 Charm Slot; 35% increased Life Recovery from Flasks."
+      "additional_text": "<green>{BELT:} Life, resistances and charm slots."
     },
     {
       "inventory_id": "Flask1",
@@ -367,7 +383,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{LIFE FLASK (Act 1):} Magic Grand Life Flask."
+      "additional_text": "<green>{LIFE FLASK:} Upgrade as you level. Aim for instant recovery."
     },
     {
       "inventory_id": "Flask1",
@@ -377,7 +393,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{MANA FLASK (Act 1):} Magic Grand Mana Flask (110 Mana over 2.5s)."
+      "additional_text": "<green>{MANA FLASK:} Upgrade as you level. Prioritize recovery."
     },
     {
       "inventory_id": "Charm1",
@@ -387,7 +403,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{CHARM:} Thawing Charm (Freeze Immunity); Act 2 Kabala Clan Relic adds a 2nd Charm slot."
+      "additional_text": "<green>{CHARMS:} Freeze protection first, then bleeding or shock protection."
     }
   ]
 }

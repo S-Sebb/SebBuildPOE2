@@ -44,7 +44,17 @@ def test_invoker_chase_stage_prose_and_lunaris_freeze_note_for_offhand_crescent(
     pack = json.loads((REPO_ROOT / "data" / "results" / "invoker_results.json").read_text(encoding="utf-8"))[
         "v8_2_nested"
     ]
-    chase = dict(pack["chase"], weapon_base="Hexed Blade", oh_weapon_base="Crescent Dagger", weapon_style="phys")
+    # Rigwald's Ferocity binds Shadow Assault to Weapon Set II, which is when the guide names the locked pair.
+    rig_links = ["Elemental Armament II", "Overabundance II", "Ice Bite II", "Concentrated Area", "Rigwald's Ferocity"]
+    chase = dict(
+        pack["chase"],
+        weapon_base="Hexed Blade",
+        oh_weapon_base="Crescent Dagger",
+        weapon_style="phys",
+        use_belmunds_bane=False,
+        supports_list=rig_links,
+        sa_supports_override=rig_links,
+    )
     desc = inv_b.stage_description(
         10,
         {10: 0},

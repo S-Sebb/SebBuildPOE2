@@ -1684,73 +1684,15 @@ def test_invoker_results_json_matches_fresh_post_jewel_eval():
             for p in doc["passives"]
             if p.get("additional_text") in lbl2attr
         }
-        jws = [v7sim.deserialize_jewel(d) for d in saved["jewel_loadout"]]
-        base = saved.get("jewel_base_nodes", saved["nodes"])
-        disc = saved.get("disconnected_nodes", [])
-        vcfg = v7sim.V7_VARIANTS.get(saved["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
-        kw = inv_builder._extract_endgame_stage_kwargs(saved, tier_k, vcfg)
-        fresh = v7sim.eval_v7_build(
-            base,
-            saved["variant"],
-            tier_k,
-            saved["supports"],
-            detailed=True,
-            lavianga_roll_pct=75.0,
-            enforce_pool_floor=True,
-            travel_map=tmap,
-            jewel_loadout=jws,
-            disconnected_nodes=disc,
-            amulet_anoint=saved.get("amulet_anoint", "Celestial Concoction"),
-            karui_lesson=saved.get("karui_lesson", "rakiata"),
-            asc_overrides=saved.get("asc_overrides"),
-            use_solar_amulet=kw["use_solar_amulet"],
-            ee_support_profile=saved.get("ee_support_profile"),
-            ee_quality=int(saved.get("ee_quality", 20)),
-            weapon_base=kw["weapon_base"],
-            oh_weapon_base=kw.get("oh_weapon_base"),
-            extra_spirit_buff=kw["extra_spirit_buff"],
-            gear_suffix_profile=kw["gear_suffix_profile"],
-            sa_supports_override=kw["sa_supports_override"],
-            utility_supports=kw["utility_supports"],
-            herald_mode=kw["herald_mode"],
-            use_wind_dancer=kw["use_wind_dancer"],
-            use_ghost_dance=kw["use_ghost_dance"],
-            clarity_tier=kw["clarity_tier"],
-            precision_tier=kw["precision_tier"],
-            use_her_decl=kw["use_her_decl"],
-            use_cloak=kw["use_cloak"],
-            weapon_style=kw["weapon_style"],
-            amulet_mode=kw["amulet_mode"],
-            rune_profile=kw["rune_profile"],
-            mageblood_preset=kw["mageblood_preset"],
-            special_variant=kw["special_variant"],
-            special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
-            use_lavianga=kw["use_lavianga"],
-            utility_gem_lv_cap=kw["utility_gem_lv_cap"],
-            clear_skill_mode=kw["clear_skill_mode"],
-            bon_supports_override=kw["bon_supports_override"],
-            bon_quality=kw["bon_quality"],
-            use_blink=bool(kw.get("use_blink", False)),
-            blink_level=kw.get("blink_level"),
-            blink_quality=int(kw.get("blink_quality", 20)),
-            use_blasphemy_curse=bool(kw.get("use_blasphemy_curse", False)),
-            blasphemy_curse=kw.get("blasphemy_curse"),
-            blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
-        )
+        fresh = opt._eval_endgame_record_on_tmap(saved, tier_k, travel_map=tmap, detailed=True)
         assert fresh is not None, f"{tier_k} fresh eval failed hard acceptance!"
         assert saved["defenses"] == fresh["defenses"]
         assert saved["sustain"] == fresh["sustain"]
         assert saved["res"] == fresh["res"]
         assert saved["attrs"] == json.loads(json.dumps(fresh["attrs"]))
-        if kw["clear_skill_mode"] == "blade_of_night":
-            assert saved["score"] == pytest.approx(fresh["score"], abs=1e-6)
-            assert saved["jewel_eval_score"] == pytest.approx(fresh["score"], abs=1e-6)
-            assert saved["offense"] == fresh["offense"]
-        else:
-            # Shadow Assault directional capsule geometry upgraded in PR 2 (PR 4 regenerates invoker_results.json);
-            # verify boss DPS matches and fresh score is strictly valid & positive.
-            assert saved["offense"]["sustained_boss_dps"] == fresh["offense"]["sustained_boss_dps"]
-            assert fresh["score"] > 0.0
+        assert saved["score"] == pytest.approx(fresh["score"], abs=1e-6)
+        assert saved["jewel_eval_score"] == pytest.approx(fresh["score"], abs=1e-6)
+        assert saved["offense"] == fresh["offense"]
 
 
 def test_pob2_jewel_radius_header_precedes_implicits():

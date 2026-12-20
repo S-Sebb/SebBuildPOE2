@@ -2,7 +2,7 @@
   "name": "Mid - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala | Act 3 Clarity | Act 4 Kaom + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on non-Shroud kill when out of uses outside Stealth) -> Blade of Night (Ambush swathe from Stealth + Grasp of Darkness; open with normal Blade of Night when Shroud is on cooldown) + Herald of Ash + Elemental Expression + Elemental Conflux. Finish surviving rares with Shadow Assault.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv85 Mid Endgame (Early -> Mid: 2 passive removals + 3 travel flips + 2 ascendancy swaps). Ascendancy: I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression) + Lead me through Grace; equip Magic Gargantuan Mana Flask (0-OOM budget sustain) + Direct Approach + Solar Amulet + Rune of Renown.",
+  "description": "<green>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Whispers -> Eclipse -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Blade of Night, Elemental Expression, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Herald of Ash, Ghost Dance, Elemental Conflux\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Blade of Night, Elemental Expression, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Herald of Ash, Ghost Dance, Elemental Conflux",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -39,7 +39,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "triggers18",
@@ -133,7 +133,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity41",
@@ -185,7 +185,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -193,7 +193,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "melee38",
@@ -442,7 +442,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack45",
@@ -499,7 +499,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attributes68",
@@ -522,7 +522,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack22",
@@ -1195,7 +1195,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} Tempest Fang (Hexed Blade, Req Lv67): Augments: Saqawal's Rune of the Sky | Adds 72 to 114 Fire Damage | Adds 5 to 174 Lightning Damage | Adds 62 to 94 Cold Damage | +2 to Level of all Melee Skills | 22% increased Attack Speed | 51% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} High-crit Elemental Dagger with added damage and attack speed."
     },
     {
       "inventory_id": "Weapon1",
@@ -1205,7 +1205,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} Glacier Edge (Hexed Blade, Req Lv67): Augments: Fenumus' Rune of Agony | Adds 72 to 114 Fire Damage | Adds 5 to 174 Lightning Damage | Adds 62 to 94 Cold Damage | +2 to Level of all Melee Skills | 22% increased Attack Speed | 51% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} High-crit Elemental Dagger with added damage and attack speed."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1215,7 +1215,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} Eclipse Garb (Assassin Garb, Req Lv73): Augments: Greater Iron Rune (EV/ES), Greater Iron Rune (EV/ES) | +130 to Evasion Rating | +40 to maximum Energy Shield | 95% increased Evasion and Energy Shield | +28 to Evasion Rating | +10 to maximum Energy Shield | 31% increased Evasion and Energy Shield | +43% to Fire Resistance | +40% to Cold Resistance | +22% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} High Evasion and Energy Shield, Life and resistances."
     },
     {
       "inventory_id": "Helm1",
@@ -1225,7 +1225,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Shadow Crown (Ancestral Tiara, Req Lv80): Augments: Greater Iron Rune (EV/ES) | +58 to maximum Energy Shield | 88% increased Energy Shield | +154 to maximum Life | 32% increased Critical Hit Chance | +40% to Lightning Resistance | +22% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Energy Shield, Life, resistances and attributes."
     },
     {
       "inventory_id": "Gloves1",
@@ -1235,7 +1235,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Gloves:} Nightfall Wraps (Secured Wraps, Req Lv80): Augments: Rune of Renown | Adds 13 to 22 Physical Damage to Attacks | 88% increased Evasion and Energy Shield | +134 to maximum Life | +2 to Level of all Melee Skills | 13% increased Attack Speed | 28% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Gloves:} Added attack damage, attack speed, Life and resistances."
     },
     {
       "inventory_id": "Boots1",
@@ -1245,7 +1245,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Boots:} Phantom Stride (Daggerfoot Shoes, Req Lv80): Augments: Farrul's Rune of the Chase | 30% increased Movement Speed | 88% increased Evasion and Energy Shield | +134 to maximum Life | +40% to Fire Resistance | +43% to Cold Resistance | +40% to Lightning Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Boots:} Movement Speed first, then Energy Shield, Life and resistances."
     },
     {
       "inventory_id": "Amulet1",
@@ -1255,7 +1255,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Solar Pendant (Solar Amulet, Req Lv30): +13 to Spirit | Anoint: Direct Approach | +48 to Spirit | +76 to maximum Energy Shield | 42% increased maximum Energy Shield | +2 to Level of all Melee Skills | 34% increased Critical Hit Chance | 34% increased Critical Damage Bonus"
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Energy Shield, Spirit, Mana regeneration and attributes. Anoint: Direct Approach."
     },
     {
       "inventory_id": "Ring1",
@@ -1265,7 +1265,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Gale Loop (Prismatic Ring, Req Lv64): +9% to all Elemental Resistances | Adds 13 to 22 Physical Damage to Attacks | +114 to maximum Life | +138 to maximum Mana | 62% increased Mana Regeneration Rate | +30 to Intelligence | +30 to Dexterity"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Cap resistances, then add attack damage, Life and Mana regeneration."
     },
     {
       "inventory_id": "Ring2",
@@ -1275,7 +1275,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Void Band (Amethyst Ring, Req Lv40): +11% to Chaos Resistance | Adds 13 to 22 Physical Damage to Attacks | +114 to maximum Life | +138 to maximum Mana | 62% increased Mana Regeneration Rate | +40% to Cold Resistance | +22% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Cap resistances, then add attack damage, Life and Mana regeneration."
     },
     {
       "inventory_id": "Belt1",
@@ -1285,7 +1285,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Belt:} Mid Shadow Sash (Heavy Belt, Req Lv8): 25% increased Stun Threshold | Has 1 Charm Slot | +154 to maximum Life | +33 to Strength | +40% to Fire Resistance | +43% to Lightning Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Belt:} Life, resistances and charm slots."
     },
     {
       "inventory_id": "Flask1",
@@ -1295,7 +1295,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{LIFE FLASK:} Ultimate Life Flask (Instant Recovery on Low Life)."
+      "additional_text": "<green>{LIFE FLASK:} Instant recovery on low Life."
     },
     {
       "inventory_id": "Flask1",
@@ -1305,7 +1305,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{BACKUP MANA FLASK:} Gargantuan Mana Flask for emergencies. Mana regeneration comes from Ring 1 + Ring 2 + Clarity II + Act 3 Clarity."
+      "additional_text": "<green>{MANA FLASK:} Keep a Mana Flask for emergencies."
     },
     {
       "inventory_id": "Charm1",
@@ -1315,7 +1315,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{CHARM:} Thawing Charm + Staunching/Grounding Charm (Act 2 Kabala Clan Relic +1 slot & +30% charges)."
+      "additional_text": "<green>{CHARMS:} Freeze, bleeding and shock protection."
     }
   ]
 }

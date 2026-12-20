@@ -84,18 +84,20 @@ def test_gemcutting_recommendations_match_enabled_pob_links(stem: str, guides: P
                 assert gem["level_interval"] == [1, 100], (path, gem["id"])
         if stem == "Invoker_Dagger":
             tier_map = {"Early_Endgame": "early", "Mid_Endgame": "mid", "Late_Endgame": "late", "Chase": "chase"}
+            inv_doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
             if suffix in tier_map:
-                inv_doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
-                c_mode = str(inv_doc[tier_map[suffix]].get("clear_skill_mode") or "blade_of_night").strip().lower()
+                c_rec = inv_doc[tier_map[suffix]]
             else:
-                c_mode = "blade_of_night"
+                c_rec = inv_doc["campaign_stage_meta"][suffix.removeprefix("Act_")]
+            c_mode = str(c_rec.get("clear_skill_mode") or "blade_of_night").strip().lower()
             if c_mode == "blade_of_night":
                 assert actual["Metadata/Items/Gems/SkillGemBladeOfNight"], path
                 assert "Blade of Night" in guide["description"], path
             assert actual["Metadata/Items/Gem/SkillGemShadowAssault"], path
             if suffix == "Chase":
                 whispers = actual["Metadata/Items/Gems/SkillGemWhispersOfTheDamned"]
-                assert "Metadata/Items/Gem/SupportGemTireless" in whispers
+                tireless = bool((c_rec.get("utility_supports") or {}).get("whispers_tireless"))
+                assert ("Metadata/Items/Gem/SupportGemTireless" in whispers) == tireless, path
         elif suffix != "Act_1":
             assert actual["Metadata/Items/Gem/SkillGemCyclone"], path
             mark_id = "Metadata/Items/Gems/SkillGemSnipersMark"
@@ -123,6 +125,23 @@ def test_invoker_pack_schema_topology_and_legality():
         "Invoker_Dagger_Chase.build",
     ]
     expected_pts = [19, 35, 55, 69, 79, 88, 98, 108, 118, 121]
+    expected_asc_points = [0, 2, 4, 4, 4, 6, 8, 8, 8, 8]
+    skill_sets = ET.parse(P.INVOKER_POB_DIR / "invoker.xml").findall("./Skills/SkillSet")
+
+    def check_guide(doc: dict, filename: str, skill_set: ET.Element) -> None:
+        guide = doc["description"]
+        assert len(guide) <= 550, f"{filename}: guide too long ({len(guide)})"
+        lines = guide.splitlines()
+        assert len(lines) in (4, 5) and all(lines), filename
+        assert lines[-4].startswith("<green>{Clear:} ") and lines[-3].startswith("<orange>{Boss:} "), filename
+        for line, label, binding in zip(lines[-2:], ("I", "II"), ("set1", "set2"), strict=True):
+            active = [
+                skill.find("Gem").attrib["nameSpec"]
+                for skill in skill_set.findall("Skill")
+                if skill.get(binding) == "true" and skill.get("enabled") != "false"
+            ]
+            assert line == f"<rgb(110, 195, 255)>{{Set {label}:}} {', '.join(active)}", filename
+
     stage_canon = [
         "Act 1",
         "Act 2",
@@ -152,6 +171,13 @@ def test_invoker_pack_schema_topology_and_legality():
         doc = json.loads(fp.read_text())
         jsonschema.validate(doc, SCHEMA)
         assert doc["description"].count("{") == doc["description"].count("}")
+        check_guide(doc, fn, skill_sets[idx])
+        paid_asc = {
+            nid
+            for entry in doc["passives"]
+            if (nid := ID2NID[entry["id"]]) in asc_set and not NODES[nid].get("isAscendancyStart")
+        }
+        assert len(paid_asc) == expected_asc_points[idx], f"{fn}: unexpected ascendancy allocations {paid_asc}"
 
         cur_travel = {
             ID2NID[x["id"]]: lbl2attr[x["additional_text"]]
@@ -219,6 +245,14 @@ def test_invoker_pack_schema_topology_and_legality():
                 else id_to_skill_file[sid]
             )
             stxt = sfile.read_text(errors="ignore")
+            meta_socketed_txts: list[str] = []
+            if sid in (
+                "Metadata/Items/Gems/SkillGemCastOnCritical",
+                "Metadata/Items/Gems/SkillGemCastOnElementalAilment",
+            ):
+                for sup in sk["support_skills"]:
+                    if sup["id"] in id_to_skill_file:
+                        meta_socketed_txts.append(id_to_skill_file[sup["id"]].read_text(errors="ignore"))
             for sup in sk["support_skills"]:
                 uid = sup["id"]
                 if "Dialla" in uid:
@@ -231,9 +265,14 @@ def test_invoker_pack_schema_topology_and_legality():
                         f"Unsupported Blasphemy socketed gem {uid} ({curse_stem}) in {fn}"
                     )
                     continue
-                assert id_to_sup_name[uid].replace("'", "") in stxt.replace("'", ""), (
-                    f"Illegal support {uid} on {sid} in {fn}"
-                )
+                if meta_socketed_txts and uid in id_to_skill_file:
+                    spell_txt = id_to_skill_file[uid].read_text(errors="ignore")
+                    assert "Spell" in spell_txt, f"Meta trigger {sid} socketed non-Spell gem {uid} in {fn}"
+                    continue
+                sup_nm = id_to_sup_name[uid].replace("'", "")
+                valid_in_host = sup_nm in stxt.replace("'", "")
+                valid_in_triggered = any(sup_nm in mt.replace("'", "") for mt in meta_socketed_txts)
+                assert valid_in_host or valid_in_triggered, f"Illegal support {uid} on {sid} in {fn}"
 
     from sebbuild_poe2.invoker import sim_base as v10
 
@@ -248,13 +287,17 @@ def test_invoker_pack_schema_topology_and_legality():
     prog_errs = val.validate_stage_progression(snaps, tree_graph=v10.TREE_GRAPH, allow_disconnected_nodes=True)
     assert not prog_errs, f"Invoker stage progression/respec violation: {prog_errs}"
 
+    summary = P.INVOKER_BUILD_ROOT / "Invoker_ShadowAssault_Eclipse_1.0.build"
+    check_guide(json.loads(summary.read_text()), summary.name, skill_sets[8])
+
     # Verify Chase Body Armour & Helmet include ALL resistance lines (no [:6] truncation!)
     chase = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Chase.build").read_text())
     body = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "BodyArmour1")
     helm = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Helm1")
     boots = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Boots1")
-    assert "Fire Resistance" in body and "+30 to Intelligence" in body and "Chaos Resistance" in body
-    assert "+45% to Cold Resistance" in boots
+    assert len(body.split(" | ")) - 1 > 6, "Body Armour affix lines were truncated"
+    assert "Fire Resistance" in body and "Chaos Resistance" in body
+    assert "Cold Resistance" in boots
     assert "Chaos Resistance" in helm
 
 

@@ -662,6 +662,7 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     ch_opt["use_blink"] = False
     ch_opt["use_blasphemy_curse"] = False
     ch_opt["blasphemy_curse"] = None
+    ch_opt["use_belmunds_bane"] = False  # Belmund's Bane locks Weapon Set II, which the Rigwald links below need
     ch_opt["clarity_tier"] = 2
     ch_opt["sa_supports_override"] = [
         "Efficiency II",
@@ -1034,7 +1035,7 @@ def test_r2_builder_descriptions_and_pob_notes_match_selected_ascendancy():
         # v10_ee_sunder (no 64031): MUST NOT prescribe Unbound Avatar anywhere in description or skill bar!
         assert "Unbound Avatar" not in desc_ee, f"Stage {st} EE description leaked 'Unbound Avatar': {desc_ee}"
         assert "Elemental Expression" in desc_ee
-        assert "Sunder my Enemies" in desc_ee
+        assert "63713" in r_ee["asc_nodes"]
         sbar_ee = inv_builder.stage_skill_bar(st, res_stage=r_ee)
         for sk_name, _sups, note in sbar_ee:
             assert sk_name != "Unbound Avatar"
@@ -1261,15 +1262,17 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
         assert v10.RAW_NODES[nid]["id"] in mid_passive_ids
     assert v10.RAW_NODES["64031"]["id"] not in mid_passive_ids
     assert "Unbound Avatar" not in mid_doc["description"]
-    assert "I am the Blizzard" in mid_doc["description"]
-    assert "Solar Amulet" in mid_doc["description"]
+    assert "Solar Amulet" not in mid_doc["description"]
     # Skill bar has no Unbound Avatar
     skill_ids = {s["id"] for s in mid_doc["skills"]}
     assert inv_builder.GEM_META["Unbound Avatar"]["id"] not in skill_ids
-    # Amulet1 slot exports Solar Pendant (Solar Amulet), NOT Hinekora's Sight
+    # The guide gives shopping priorities. The exact base remains in PoB.
     amulet_slots = [sl for sl in mid_doc["inventory_slots"] if sl["inventory_id"] == "Amulet1"]
     assert len(amulet_slots) == 1
-    assert "Solar Amulet" in amulet_slots[0]["additional_text"]
+    assert "Spirit" in amulet_slots[0]["additional_text"]
+    root = ET.parse(tmp_pob / "invoker.xml")
+    amulet = root.find("./Items/ItemSet[@id='8']/Slot[@name='Amulet']")
+    assert "Solar Amulet" in root.find(f"./Items/Item[@id='{amulet.attrib['itemId']}']").text
     assert "Hinekora's Sight" not in amulet_slots[0]["additional_text"]
 
 
@@ -1295,17 +1298,30 @@ def test_v10_diff_audit_priority1_fixes():
     assert r_kaom["defenses"]["es"] > r_rak["defenses"]["es"]
     assert r_kaom["defenses"]["ev_static"] > r_rak["defenses"]["ev_static"]
 
-    # 2. Rakiata's Flow does NOT invert enemy res on unempowered Clearing hits (raw uncapped & Ambush hit strictly lower;
-    #    capped Pack-TTK throughput is <= no-Rakiata because Chase 1-shots packs at the same physical TTK floor!)
+    # 2. Rakiata's Flow does NOT invert enemy res on unempowered Clearing hits: adding it to otherwise identical links
+    #    leaves pack throughput and the Ambush hit unchanged (its inversion is gated on empowered hits).
+    rak_base_links = ["Efficiency II", "Close Combat II", "Vorana's Siege", "Rigwald's Ferocity"]
     r_no_rak = v7sim.eval_v7_build(
-        cn, ch["variant"], "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True, jewel_loadout=[]
+        cn,
+        ch["variant"],
+        "chase",
+        "chase_rakiata_eff2_cc2_vorana_rigwald2",
+        detailed=True,
+        jewel_loadout=[],
+        sa_supports_override=rak_base_links,
     )
     r_with_rak = v7sim.eval_v7_build(
-        cn, ch["variant"], "chase", "chase_rakiata_eff2_cc2_vorana_rigwald2", detailed=True, jewel_loadout=[]
+        cn,
+        ch["variant"],
+        "chase",
+        "chase_rakiata_eff2_cc2_vorana_rigwald2",
+        detailed=True,
+        jewel_loadout=[],
+        sa_supports_override=["Rakiata's Flow", *rak_base_links],
     )
     assert r_no_rak is not None and r_with_rak is not None
     assert r_with_rak["clearing"]["clear_dps"] <= r_no_rak["clearing"]["clear_dps"]
-    assert r_with_rak["clearing"]["clear_ambush_dmg"] < r_no_rak["clearing"]["clear_ambush_dmg"]
+    assert r_with_rak["clearing"]["clear_ambush_dmg"] <= r_no_rak["clearing"]["clear_ambush_dmg"]
 
     # 3. Embrace the Night (14793) zeroes Spirit -> rejected on Spirit-using builds
     assert v7sim.eval_v7_build(cn + ["14793"], ch["variant"], "chase", ch["supports"], detailed=True) is None
@@ -1633,9 +1649,14 @@ def test_round2_mechanics_support_validation_and_pob2_xml_config():
     assert links["invoker_dagger_v10_10stage"] == links["invoker_dagger_v71_10stage"] == links["invoker"]
 
     # #3: Real datamined Herald of Ice explosion is positive and excludes inc_melee (`attack is not melee override [1]`)
+    # Evaluated on the shipped Chase with Herald of Ice equipped (optional Spirit buff freed for it).
     v8 = _v8_nested()
-    assert v8["chase"]["clearing"]["herald_ice_hit"] > 10_000.0
-    assert v8["chase"]["clearing"]["herald_thunder_hit"] == 0.0
+    r_hoi = opt._eval_endgame_record_on_tmap(
+        dict(v8["chase"], herald_mode="ice", extra_spirit_buff="none"), "chase", None, skip_diagnostics=True
+    )
+    assert r_hoi is not None
+    assert r_hoi["clearing"]["herald_ice_hit"] > 10_000.0
+    assert r_hoi["clearing"]["herald_thunder_hit"] == 0.0
 
     # #7: Reproducible optimizer exposes full search space constants
     assert "Hexed Blade" in opt.CANDIDATE_WEAPON_BASES
@@ -1645,8 +1666,9 @@ def test_round2_mechanics_support_validation_and_pob2_xml_config():
     # #1, #2, #4, #9 behavioral checks on Chase:
     ch = v8["chase"]
     cn = list(ch["nodes"])
-    # Event-driven Darkness/Glory Eclipse uptime is realistic (~20-40%, not constant Conceal regen inflation)
-    assert 15.0 <= ch["offense"]["ecl_uptime_pct"] <= 45.0
+    # Event-driven Darkness/Glory Eclipse uptime (~20-45% standard, up to ~85% with Perma-Eclipse WB Glory battery)
+    _ecl_hi = 85.0 if ch.get("use_wb_glory_battery") else 45.0
+    assert 15.0 <= ch["offense"]["ecl_uptime_pct"] <= _ecl_hi
     # Close Combat II 1.15x midpoint on Shade/Clear vs 1.30x player melee: removing CC2 lowers boss & clear cleanly
     r_cc2 = v7sim.eval_v7_build(
         cn,
@@ -1991,30 +2013,32 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             clear_skill_mode=kw["clear_skill_mode"],
             bon_supports_override=kw["bon_supports_override"],
             bon_quality=kw["bon_quality"],
+            use_volatile_shades=kw["use_volatile_shades"],
+            blink_support_mode=kw["blink_support_mode"],
             use_blink=bool(kw.get("use_blink", False)),
             blink_level=kw.get("blink_level"),
             blink_quality=int(kw.get("blink_quality", 20)),
             use_blasphemy_curse=bool(kw.get("use_blasphemy_curse", False)),
             blasphemy_curse=kw.get("blasphemy_curse"),
             blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
+            body_mode_override=kw.get("body_mode_override"),
+            helm_mode_override=kw.get("helm_mode_override"),
+            boots_mode=kw.get("boots_mode", "rare"),
+            belt_mode=str(kw.get("belt_mode") or "default"),
+            use_belmunds_bane=bool(kw.get("use_belmunds_bane", False)),
+            meta_trigger_mode=kw.get("meta_trigger_mode", "none"),
+            meta_comet_supports=kw.get("meta_comet_supports"),
+            boss_skill_mode=str(kw.get("boss_skill_mode") or "shadow_assault"),
+            use_wb_glory_battery=bool(kw.get("use_wb_glory_battery", False)),
+            use_blade_vortex=bool(kw.get("use_blade_vortex", False)),
+            use_hoc_decay_support=bool(kw.get("use_hoc_decay_support", True)),
+            use_ethereal_knives=bool(kw.get("use_ethereal_knives", False)),
+            use_shadow_extraction=bool(kw.get("use_shadow_extraction", False)),
+            use_hollow_form=bool(kw.get("use_hollow_form", False)),
         )
         assert r_rep is not None
-        if kw["clear_skill_mode"] == "blade_of_night":
-            for fld in (
-                "score",
-                "offense",
-                "defenses",
-                "sustain",
-                "bossing",
-                "clearing",
-                "conditional_uptimes",
-                "attrs",
-            ):
-                assert rec[fld] == json.loads(json.dumps(r_rep[fld])), f"Stale persisted field {fld!r} on {tk}!"
-        else:
-            for fld in ("defenses", "sustain", "bossing", "conditional_uptimes", "attrs"):
-                assert rec[fld] == json.loads(json.dumps(r_rep[fld])), f"Stale persisted field {fld!r} on {tk}!"
-            assert r_rep["score"] > 0.0
+        for fld in ("score", "offense", "defenses", "sustain", "bossing", "clearing", "conditional_uptimes", "attrs"):
+            assert rec[fld] == json.loads(json.dumps(r_rep[fld])), f"Stale persisted field {fld!r} on {tk}!"
 
     # 3. CLI `sebbuild optimize` supports `invoker`, `maa`, and `all` with explicit `--write` and preserved defaults
     calls: list[tuple] = []

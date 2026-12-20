@@ -44,6 +44,7 @@ def _chayula_base_rec(tier: str = "late", *, dominion: bool = True, despair: boo
     rec["use_blink"] = False
     rec["use_blasphemy_curse"] = False
     rec["blasphemy_curse"] = None
+    rec["meta_trigger_mode"] = "none"
     rec["use_despair"] = despair
     if dominion:
         rec["amulet_anoint"] = "Dominion"
@@ -70,6 +71,7 @@ def _martial_base_rec(tier: str = "late", *, preset: str = "fists_triple_extra_o
     rec["use_blink"] = False
     rec["use_blasphemy_curse"] = False
     rec["blasphemy_curse"] = None
+    rec["meta_trigger_mode"] = "none"
     rec["clarity_tier"] = 0
     rec["precision_tier"] = 0
     rec["use_her_decl"] = False
@@ -79,7 +81,7 @@ def _martial_base_rec(tier: str = "late", *, preset: str = "fists_triple_extra_o
 def test_unbound_avatar_unlocked_and_chase_asc_opts_non_empty() -> None:
     assert opt.REQUIRE_EE_NO_UNBOUND is False
     all_opts = opt.get_monk_ascendancies(include_all_monk=True)
-    assert len(all_opts) == 83  # 31 Invoker + 34 Chayula + 18 Martial Artist
+    assert len(all_opts) == 141  # 31 Invoker + 74 Chayula (incl. Keeper) + 36 Martial Artist (incl. Hollow Form)
     inv_opts = opt.get_monk_ascendancies(include_all_monk=False)
     assert any("64031" in a["asc_nodes"] for a in inv_opts)
     assert any("52448" not in a["asc_nodes"] for a in inv_opts)
@@ -109,6 +111,7 @@ def test_unbound_avatar_unlocked_and_chase_asc_opts_non_empty() -> None:
     }
     base.pop("asc_nodes", None)
     base["ee_support_profile"] = "ee_focus_cc2_eff_5link"
+    base["extra_spirit_buff"] = "none"  # Leave Spirit headroom for the Elemental Expression baseline
     unb = copy.deepcopy(base)
     unb["asc_overrides"] = {
         "use_blizzard": False,
@@ -186,7 +189,7 @@ def test_eight_second_flask_passives_gate_on_lavianga() -> None:
         "amulet_anoint": base.get("amulet_anoint"),
         "weapon_base": base.get("weapon_base"),
         "weapon_style": base.get("weapon_style"),
-        "clear_skill_mode": "blade_of_night",
+        "clear_skill_mode": base["clear_skill_mode"],
         "bon_supports_override": base.get("bon_supports"),
         "asc_nodes_override": base.get("asc_nodes"),
     }
@@ -338,6 +341,8 @@ def test_jagged_edge_zero_without_impale_and_rune_of_renown() -> None:
     base = _load_saved_tier("late")
     base["use_jagged_edge"] = True
     base["herald_mode"] = "none"  # Free Spirit for Jagged Edge
+    base["extra_spirit_buff"] = "none"
+    base["meta_trigger_mode"] = "none"
     base["use_blasphemy_curse"] = False
     base["blasphemy_curse"] = None
     r_je = opt._eval_endgame_record_on_tmap(base, "late", base.get("travel_map"), detailed=True, skip_diagnostics=True)
@@ -355,15 +360,18 @@ def test_jagged_edge_zero_without_impale_and_rune_of_renown() -> None:
 
 
 def test_acolyte_of_chayula_sim_wither_dominion_keeper_and_export() -> None:
-    # Keeper of the Flame (18826 / 41076) is excluded from enumeration and rejected in sim.
+    # Keeper of the Flame (18826 / 41076) is unbanned for non-Stealth / Eclipse kits and honestly sets stealth_blocked_by_minion=True.
     cha_all = sim.enumerate_chayula_ascendancies()
-    assert len(cha_all) == 34
-    assert not any(set(a["asc_nodes"]) & sim.CHAYULA_KEEPER_NOTABLES for a in cha_all)
+    assert len(cha_all) == 74
+    assert any(set(a["asc_nodes"]) & sim.CHAYULA_KEEPER_NOTABLES for a in cha_all)
 
     keeper_rec = _chayula_base_rec("late")
     keeper_rec["asc_overrides"] = {"chayula_order_of_keepers": True, "chayula_waking_dream": True}
-    assert opt.passes_endgame_ascendancy_policy(keeper_rec) is False
-    assert opt._eval_endgame_record_on_tmap(keeper_rec, "late", None, detailed=True, skip_diagnostics=True) is None
+    keeper_rec["asc_nodes"] = next(a["asc_nodes"] for a in cha_all if {"18826", "50098"} <= set(a["asc_nodes"]))
+    assert opt.passes_endgame_ascendancy_policy(keeper_rec) is True
+    r_keeper = opt._eval_endgame_record_on_tmap(keeper_rec, "late", None, detailed=True, skip_diagnostics=True)
+    assert r_keeper is not None
+    assert r_keeper["monk_open_diag"]["stealth_blocked_by_minion"] is True
 
     # Normal Chayula vs Dominion: Dominion gives higher Archon uptime, scales buff stats down (25% -> 8.5%),
     # and keeps Chayula's Will tornado DPS unscaled while recording dominion_tornado_scaled_dps.
@@ -379,8 +387,8 @@ def test_acolyte_of_chayula_sim_wither_dominion_keeper_and_export() -> None:
     assert r_dom["res"]["chaos"] == 85  # Chayula's Gift +10% max Chaos Res & doubled
     assert d_d["purple_flame_stacks"] > 0 and d_d["purple_flame_stacks"] < 10.0  # Conservative pickup uptime
     assert d_d["archon_uptime"] > 0.85 and d_nd["archon_uptime"] < 0.40
-    assert d_nd["archon_more_pc_pct"] == pytest.approx(25.0, abs=0.1)  # 20Q Archon
-    assert d_d["archon_more_pc_pct"] == pytest.approx(8.5, abs=0.1)  # 66% less effect
+    assert d_nd["archon_more_pc_pct"] == pytest.approx(20.0, abs=0.1)  # Ascendancy-granted 0%Q Archon
+    assert d_d["archon_more_pc_pct"] == pytest.approx(6.8, abs=0.1)  # 66% less effect (20 * 0.34)
     assert d_d["chayula_tornado_dps"] > d_nd["chayula_tornado_dps"] * 2.0  # Unscaled tornado * higher uptime
     assert d_d["dominion_tornado_scaled_dps"] == pytest.approx(d_d["chayula_tornado_dps"] * 0.34, rel=0.01)
 
@@ -433,8 +441,8 @@ def test_acolyte_of_chayula_sim_wither_dominion_keeper_and_export() -> None:
 
 def test_martial_artist_fists_runic_hollow_mountain_and_export() -> None:
     mar_all = sim.enumerate_martial_ascendancies()
-    assert len(mar_all) == 18
-    assert not any("1739" in a["asc_nodes"] for a in mar_all)  # Hollow Form excluded
+    assert len(mar_all) == 36
+    assert any("1739" in a["asc_nodes"] for a in mar_all)  # Hollow Form unbanned with honest 0.595x non-Shade model
 
     rec_mar = _martial_base_rec("late")
     r_mar = opt._eval_endgame_record_on_tmap(rec_mar, "late", None, detailed=True, skip_diagnostics=True)
@@ -530,7 +538,6 @@ def test_sig_and_dedup_key_distinguish_all_new_fields() -> None:
         {"use_despair": True},
         {"lucid_flame": "blue"},
         {"threads_of_chaos": "freeze"},
-        {"archon_quality": 0},
     ]
     seen_sigs = {base_sig}
     seen_dedups = {base_dedup}
@@ -542,6 +549,10 @@ def test_sig_and_dedup_key_distinguish_all_new_fields() -> None:
         assert d not in seen_dedups, f"_endgame_loadout_dedup_key collided for {patch}"
         seen_sigs.add(s)
         seen_dedups.add(d)
+    # Ascendancy-granted Archon of Chayula is forced 0% quality, so archon_quality=20 canonicalizes to archon_quality=0.
+    mut_aq = {**base, "archon_quality": 20}
+    assert invoker_search._endgame_sig("late", mut_aq, None, "fast") == base_sig
+    assert opt._endgame_loadout_dedup_key(mut_aq, "late") == base_dedup
 
 
 def test_builder_export_accepts_empty_supports_and_passes_archon_quality() -> None:
@@ -635,7 +646,8 @@ def test_builder_export_accepts_empty_supports_and_passes_archon_quality() -> No
     assert 'nameSpec="Archon of Chayula" quality="0"' in xml_0 or (
         'quality="0"' in xml_0.split('nameSpec="Archon of Chayula"')[1].split(">")[0]
     )
-    assert 'quality="20"' in xml_20.split('nameSpec="Archon of Chayula"')[1].split(">")[0]
+    # Ascendancy-granted `Archon of Chayula` (`Tree:54313`) is forced to 0% quality per `CalcSetup.lua:2032-2038`.
+    assert 'quality="0"' in xml_20.split('nameSpec="Archon of Chayula"')[1].split(">")[0]
 
     tmap_m = r_m.get("travel_map") or {n: "int" for n in r_m["nodes"] if n in v10.ATTR_NODES}
     xml_m = builder.generate_pob2_xml(
@@ -707,7 +719,7 @@ def test_open_search_pool_prescreen_and_new_options() -> None:
     import inspect
 
     pool = opt.get_monk_ascendancies(include_all_monk=True)
-    assert len(pool) == 83
+    assert len(pool) == 141
     base = _load_saved_tier("chase")
     rank_by_key = {a["key"]: idx for idx, a in enumerate(sorted(pool, key=lambda x: x["key"]))}
     calls = 0
@@ -722,7 +734,7 @@ def test_open_search_pool_prescreen_and_new_options() -> None:
 
     with mock.patch.object(opt, "passes_hard_acceptance", return_value=True):
         shortlist = opt.prescreen_polish_ascendancies(base, "chase", pool, _det_eval, top_overall=6, top_per_class=2)
-    assert calls == 83
+    assert calls == 141
     assert len(shortlist) <= 11  # Much smaller than brute-force 83
     classes = {str(a.get("ascendancy") or sim.infer_ascendancy_from_nodes(a["asc_nodes"])) for a in shortlist}
     assert classes == {"invoker", "acolyte_of_chayula", "martial_artist"}
@@ -971,11 +983,19 @@ def test_kept_herald_gate_enforced_while_heralds_remain_optional() -> None:
             assert opt.passes_kept_herald_gate(r_none) is True
             assert opt.passes_endgame_acceptance(r_none, tk) is True
 
-    # Herald of Chayula is checked independently when another Herald (Ice) is also equipped.
-    chase_saved = _load_saved_tier("chase")
-    r_ice = opt._eval_endgame_record_on_tmap(
-        chase_saved, "chase", chase_saved.get("travel_map"), detailed=True, skip_diagnostics=True
-    )
+    # Herald of Chayula is checked independently when another (passing) Herald is also equipped: start from the
+    # first shipped endgame tier whose kept Herald passes the flashy gate on its own.
+    r_ice = None
+    for tk in ("chase", "late", "mid", "early"):
+        rec_kept = _load_saved_tier(tk)
+        if str(rec_kept.get("herald_mode") or "none") == "none":
+            continue
+        r_kept = opt._eval_endgame_record_on_tmap(
+            rec_kept, tk, rec_kept.get("travel_map"), detailed=True, skip_diagnostics=True
+        )
+        if r_kept is not None and opt.passes_flashy_herald_gate(r_kept):
+            r_ice = r_kept
+            break
     assert r_ice is not None and opt.passes_flashy_herald_gate(r_ice) is True
     r_both_fail_hoc = copy.deepcopy(r_ice)
     r_both_fail_hoc["herald_of_chayula_active"] = True

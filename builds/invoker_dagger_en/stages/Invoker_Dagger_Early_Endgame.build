@@ -2,18 +2,11 @@
   "name": "Early - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<rgb(255, 220, 110)>{Quest:} Act 2 Kabala Relic | Act 3 Clarity | Act 4 Kaom's Lesson + 3x Resistance Tattoos (-45% net Ele Res, zero Expedition Boons) + 30% Mana Flask.\n\n<green>{Clear:} Shroud when ready (Travel dash, resets on non-Shroud kill when out of uses outside Stealth) -> Shadow Assault (Ambush from Stealth; normal combo when Shroud is on cooldown) + Elemental Expression + Elemental Conflux.\n<orange>{Boss:} Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): Whispers of the Damned -> Eclipse -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse; Melee Crits trigger Elemental Expression on CD). Normal / Eclipse recharge: 3-strike combos (save Whispers for the Eclipse window); cast Shroud on CD while Glory < 75 (or when Darkness is within 2 of cap) \u2014 hold Shroud at 75+ Glory so you do not spend Darkness right before reaching 100 Glory (preserving >=15 Darkness for Eclipse).\n\n<rgb(110, 195, 255)>{Note:} Lv75 Early Endgame (Act 6 -> Early: 10 passive removals). Ascendancy: I am the Blizzard (+15% Extra Cold) + I am the Thunder (+15% Extra Lightning) + Sunder my Enemies + ...and Scatter Them to the Winds (Elemental Expression). Anoint: Ancient Aegis.",
+  "description": "<green>{Clear:} Shroud -> Shadow Assault\n<orange>{Boss:} Whispers -> Eclipse -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Elemental Expression, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Ghost Dance, Elemental Conflux\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Elemental Expression, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Ghost Dance, Elemental Conflux",
   "ascendancy": "Monk2",
   "passives": [
     {
       "id": "elemental27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals42",
       "level_interval": [
         1,
         100
@@ -32,7 +25,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals11",
@@ -93,6 +86,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "evasion_and_energy_shield20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed25",
       "level_interval": [
         1,
@@ -105,7 +105,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity41",
@@ -123,7 +123,7 @@
       ]
     },
     {
-      "id": "criticals43_",
+      "id": "evasion_and_energy_shield18",
       "level_interval": [
         1,
         100
@@ -138,13 +138,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "attack_speed46",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield27",
       "level_interval": [
         1,
@@ -157,7 +150,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -165,7 +158,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "melee38",
@@ -204,6 +197,13 @@
     },
     {
       "id": "evasion_and_energy_shield26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental41_",
       "level_interval": [
         1,
         100
@@ -367,13 +367,6 @@
       ]
     },
     {
-      "id": "attack_speed37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "mana_regeneration17",
       "level_interval": [
         1,
@@ -400,7 +393,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "melee15",
@@ -457,7 +450,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attributes68",
@@ -468,19 +461,12 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "criticals37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity43",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack22",
@@ -573,7 +559,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed5",
@@ -588,7 +574,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "shadow_impale19",
@@ -613,6 +599,13 @@
     },
     {
       "id": "criticals12",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental22",
       "level_interval": [
         1,
         100
@@ -678,12 +671,19 @@
       ]
     },
     {
+      "id": "fire34",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence10",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "elemental26",
@@ -846,14 +846,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "id": "Metadata/Items/Gems/SupportGemSupercritical",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemSupercritical",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
@@ -944,6 +944,13 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemDeatheater",
           "level_interval": [
             1,
             100
@@ -1056,7 +1063,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} Starter Spark Dagger (Hexed Blade, Req Lv67): Augments: Greater Glacial Rune (Weapon) | Adds 52 to 82 Fire Damage | Adds 4 to 130 Lightning Damage | Adds 45 to 70 Cold Damage | +2 to Level of all Melee Skills | 12% increased Attack Speed | 42% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} High-crit Elemental Dagger with added damage and attack speed."
     },
     {
       "inventory_id": "Weapon1",
@@ -1066,7 +1073,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} Starter Frost Dagger (Hexed Blade, Req Lv67): Augments: Greater Glacial Rune (Weapon) | Adds 52 to 82 Fire Damage | Adds 4 to 130 Lightning Damage | Adds 45 to 70 Cold Damage | +2 to Level of all Melee Skills | 12% increased Attack Speed | 42% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} High-crit Elemental Dagger with added damage and attack speed."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1076,7 +1083,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} Starter Assassin Garb (Assassin Garb, Req Lv73): Augments: Greater Iron Rune (EV/ES), Greater Iron Rune (EV/ES) | +105 to Evasion Rating | +33 to maximum Energy Shield | 85% increased Evasion and Energy Shield | +25 to Evasion Rating | +9 to maximum Energy Shield | 29% increased Evasion and Energy Shield | +35% to Fire Resistance | +35% to Cold Resistance | +22% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} High Evasion and Energy Shield, Life and resistances."
     },
     {
       "inventory_id": "Helm1",
@@ -1086,7 +1093,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Starter Tiara (Kamasan Tiara, Req Lv75): Augments: Greater Iron Rune (EV/ES) | +46 to maximum Energy Shield | 88% increased Energy Shield | +132 to maximum Life | 22% increased Critical Hit Chance | +35% to Lightning Resistance | +19% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Energy Shield, Life, resistances and attributes."
     },
     {
       "inventory_id": "Gloves1",
@@ -1096,7 +1103,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Gloves:} Starter Wraps (War Wraps, Req Lv65): Augments: Greater Body Rune | Adds 10 to 17 Physical Damage to Attacks | 75% increased Evasion and Energy Shield | +114 to maximum Life | +1 to Level of all Melee Skills | 10% increased Attack Speed | 22% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Gloves:} Added attack damage, attack speed, Life and resistances."
     },
     {
       "inventory_id": "Boots1",
@@ -1106,7 +1113,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Boots:} Starter Shoes (Quickslip Shoes, Req Lv75): Augments: Greater Body Rune | 30% increased Movement Speed | 75% increased Evasion and Energy Shield | +114 to maximum Life | +35% to Fire Resistance | +35% to Cold Resistance | +35% to Lightning Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Boots:} Movement Speed first, then Energy Shield, Life and resistances."
     },
     {
       "inventory_id": "Amulet1",
@@ -1116,7 +1123,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Starter Solar Pendant (Solar Amulet, Req Lv30): +13 to Spirit | Anoint: Ancient Aegis | +40 to Spirit | +66 to maximum Energy Shield | 36% increased maximum Energy Shield | +2 to Level of all Melee Skills | +13% to all Elemental Resistances | 49% increased Mana Regeneration Rate"
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Energy Shield, Spirit, Mana regeneration and attributes. Anoint: Direct Approach."
     },
     {
       "inventory_id": "Ring1",
@@ -1126,7 +1133,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Gale Loop (Prismatic Ring, Req Lv64): +9% to all Elemental Resistances | Adds 10 to 18 Physical Damage to Attacks | +92 to maximum Life | +149 to maximum Mana | 49% increased Mana Regeneration Rate | +27 to Intelligence | +29 to Dexterity"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Cap resistances, then add attack damage, Life and Mana regeneration."
     },
     {
       "inventory_id": "Ring2",
@@ -1136,7 +1143,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Void Band (Amethyst Ring, Req Lv40): +11% to Chaos Resistance | Adds 10 to 18 Physical Damage to Attacks | +92 to maximum Life | +149 to maximum Mana | 58% increased Mana Regeneration Rate | +35% to Cold Resistance | +19% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Cap resistances, then add attack damage, Life and Mana regeneration."
     },
     {
       "inventory_id": "Belt1",
@@ -1146,7 +1153,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Belt:} Starter Heavy Belt (Heavy Belt, Req Lv8): 25% increased Stun Threshold | Has 1 Charm Slot | +134 to maximum Life | +89 to maximum Mana | +25 to Strength | +40% to Fire Resistance | +35% to Lightning Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Belt:} Life, resistances and charm slots."
     },
     {
       "inventory_id": "Flask1",
@@ -1156,7 +1163,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{LIFE FLASK:} Ultimate Life Flask (Instant Recovery on Low Life)."
+      "additional_text": "<green>{LIFE FLASK:} Instant recovery on low Life."
     },
     {
       "inventory_id": "Flask1",
@@ -1166,7 +1173,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{BACKUP MANA FLASK:} Gargantuan Mana Flask for emergencies. Mana regeneration comes from Amulet + Ring 1 + Ring 2 + Act 3 Clarity."
+      "additional_text": "<green>{MANA FLASK:} Keep a Mana Flask for emergencies."
     },
     {
       "inventory_id": "Charm1",
@@ -1176,7 +1183,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{CHARM:} Thawing Charm + Staunching/Grounding Charm (Act 2 Kabala Clan Relic +1 slot & +30% charges)."
+      "additional_text": "<green>{CHARMS:} Freeze, bleeding and shock protection."
     }
   ]
 }

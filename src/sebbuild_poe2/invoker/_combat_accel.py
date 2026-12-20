@@ -182,6 +182,8 @@ class BossLoopInput(ctypes.Structure):
         ("shroud_rapid_attacks", ctypes.c_int32),
         ("shroud_blinds", ctypes.c_int32),
         ("shroud_in_hit_range", ctypes.c_int32),
+        ("shroud_volatile_hit", ctypes.c_double),
+        ("sa_volatile_hit", ctypes.c_double),
         ("use_despair", ctypes.c_int32),
         ("despair_active_lv", ctypes.c_int32),
         ("despair_cost", ctypes.c_double),
@@ -253,6 +255,11 @@ class BossLoopInput(ctypes.Structure):
         ("ee_mf_c", ctypes.c_double),
         ("ee_mf_l", ctypes.c_double),
         ("ee_mf_ch", ctypes.c_double),
+        ("ee_mf_p_emp", ctypes.c_double),
+        ("ee_mf_f_emp", ctypes.c_double),
+        ("ee_mf_c_emp", ctypes.c_double),
+        ("ee_mf_l_emp", ctypes.c_double),
+        ("ee_mf_ch_emp", ctypes.c_double),
         ("ee_unmit_f", ctypes.c_double),
         ("ee_cr_hm", ctypes.c_double),
         ("ee_cr_sf", ctypes.c_double),
@@ -266,6 +273,49 @@ class BossLoopInput(ctypes.Structure):
         ("sa_slots", ctypes.POINTER(SaSlot)),
         ("ee_branches", ctypes.POINTER(EeBranch)),
         ("ee_branches_emp", ctypes.POINTER(EeBranch)),
+        # P0/P1 Deep Skills & Ascendancy Extensions
+        ("boss_skill_mode", ctypes.c_int32),
+        ("stealth_blocked_by_minion", ctypes.c_int32),
+        ("use_wb_glory_battery", ctypes.c_int32),
+        ("use_blade_vortex", ctypes.c_int32),
+        ("use_ethereal_knives", ctypes.c_int32),
+        ("use_shadow_extraction", ctypes.c_int32),
+        ("use_hollow_form", ctypes.c_int32),
+        ("fidelio_curtain_call", ctypes.c_int32),
+        ("gloomform_presence_blind", ctypes.c_int32),
+        ("ho_chayula_active", ctypes.c_int32),
+        ("hoc_decay_per_hit", ctypes.c_double),
+        ("hoc_dmg_per_decay_boss", ctypes.c_double),
+        ("wrath_cycle_s", ctypes.c_double),
+        ("bon_boss_dt", ctypes.c_double),
+        ("bon_boss_cost", ctypes.c_double),
+        ("bon_boss_hit", ctypes.c_double),
+        ("wb_boss_dt", ctypes.c_double),
+        ("wb_boss_cost", ctypes.c_double),
+        ("wb_boss_hits_norm", ctypes.c_int32),
+        ("wb_boss_hits_amb", ctypes.c_int32),
+        ("wb_boss_hit_1", ctypes.c_double),
+        ("wb_impale_stored_1", ctypes.c_double),
+        ("wb_impales_per_hit", ctypes.c_int32),
+        ("bv_extract_dt", ctypes.c_double),
+        ("bv_extract_mana", ctypes.c_double),
+        ("bv_max_hits_boss", ctypes.c_double),
+        ("bv_extract_hit", ctypes.c_double),
+        ("bv_blade_hit", ctypes.c_double),
+        ("bv_blade_hit_spectral", ctypes.c_double),
+        ("ek_dt", ctypes.c_double),
+        ("ek_cost", ctypes.c_double),
+        ("ek_boss_hits", ctypes.c_int32),
+        ("ek_spectral_stored_1", ctypes.c_double),
+        ("se_dt", ctypes.c_double),
+        ("se_cost", ctypes.c_double),
+        ("se_spin_hit", ctypes.c_double),
+        ("se_backstab_hit", ctypes.c_double),
+        ("se_grasp_hit", ctypes.c_double),
+        ("impale_phys_mit_factor", ctypes.c_double),
+        ("impale_chaos_mit_factor", ctypes.c_double),
+        ("sa_impales_per_hit", ctypes.c_int32),
+        ("sa_impale_stored_1", ctypes.c_double),
     ]
 
 
@@ -281,6 +331,8 @@ class BossLoopOutput(ctypes.Structure):
         ("ss_dmg_ecl", ctypes.c_double),
         ("ss_dmg_norm", ctypes.c_double),
         ("ss_dmg_ee", ctypes.c_double),
+        ("ss_dmg_vol_shades", ctypes.c_double),
+        ("ss_vol_shades_procs", ctypes.c_int32),
         ("ss_player_swings", ctypes.c_int32),
         ("ss_final_strikes", ctypes.c_int32),
         ("ss_shade_dash_echoes", ctypes.c_int32),
@@ -329,6 +381,15 @@ class BossLoopOutput(ctypes.Structure):
         ("ml_total_recoup_effective", ctypes.c_double),
         ("ml_total_on_hit_effective", ctypes.c_double),
         ("ml_total_flask_effective", ctypes.c_double),
+        # P0/P1 Deep Skill Boss Outputs
+        ("ss_dmg_wrath", ctypes.c_double),
+        ("ss_dmg_wb", ctypes.c_double),
+        ("ss_dmg_bv", ctypes.c_double),
+        ("ss_dmg_ek_se", ctypes.c_double),
+        ("ss_wrath_procs", ctypes.c_int32),
+        ("ss_boss_decay_detonated", ctypes.c_double),
+        ("ss_impale_dark_gained", ctypes.c_double),
+        ("ss_bv_avg_blades_w", ctypes.c_double),
     ]
 
 
@@ -367,28 +428,29 @@ def _load_combat_accel() -> ctypes.CDLL | None:
                 digest = hashlib.sha256(_ACCEL_SRC.read_bytes() + " ".join(compile_flags).encode()).hexdigest()[:12]
                 so_path = target_dir / f"invoker_combat_accel_{digest}.so"
                 if not so_path.is_file():
-                    tmp_so = target_dir / f".tmp_ica_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
-                    env = dict(os.environ, TMPDIR=str(target_dir))
-                    try:
-                        subprocess.run(
-                            [gxx, *compile_flags, "-o", str(tmp_so), str(_ACCEL_SRC)],
-                            check=True,
-                            capture_output=True,
-                            text=True,
-                            env=env,
-                        )
-                        os.replace(tmp_so, so_path)
-                    except subprocess.CalledProcessError as exc:
-                        tmp_so.unlink(missing_ok=True)
+                    # Serialize cold builds across workers. Closing the file releases the POSIX lock.
+                    with (target_dir / f".lock_ica_{digest}").open("a+") as lock_fp:
+                        if os.name == "posix":
+                            import fcntl
+
+                            fcntl.flock(lock_fp, fcntl.LOCK_EX)
                         if not so_path.is_file():
-                            lines = (exc.stderr or "").strip().splitlines()
-                            _warn_fallback(f"g++ compile failed: {lines[-1] if lines else exc.returncode}")
-                            return None
-                    except (OSError, subprocess.SubprocessError) as exc:
-                        tmp_so.unlink(missing_ok=True)
-                        if not so_path.is_file():
-                            _warn_fallback(f"g++ invocation failed: {exc}")
-                            return None
+                            tmp_so = target_dir / f".tmp_ica_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
+                            try:
+                                subprocess.run(
+                                    [gxx, *compile_flags, "-o", str(tmp_so), str(_ACCEL_SRC)],
+                                    check=True,
+                                    capture_output=True,
+                                    text=True,
+                                    env=dict(os.environ, TMPDIR=str(target_dir)),
+                                )
+                                os.replace(tmp_so, so_path)
+                            except subprocess.CalledProcessError as exc:
+                                lines = (exc.stderr or "").strip().splitlines()
+                                _warn_fallback(f"g++ compile failed: {lines[-1] if lines else exc.returncode}")
+                                return None
+                            finally:
+                                tmp_so.unlink(missing_ok=True)
                 lib = ctypes.CDLL(str(so_path))
                 lib.inv_run_boss_loop.argtypes = [ctypes.POINTER(BossLoopInput), ctypes.POINTER(BossLoopOutput)]
                 lib.inv_run_boss_loop.restype = None
@@ -553,7 +615,19 @@ _CAMP_BOSS_KEYS: tuple[str, ...] = (
     "shroud",
     "shadow_assault",
     "elemental_expression",
+    "ethereal_knives",
+    "elemental_weakness",
+    "despair",
+    "freezing_mark",
+    "snipers_mark",
 )
+_CAMP_DEBUFF_MAP: dict[str, int] = {
+    "none": -1,
+    "elemental_weakness": 7,
+    "despair": 8,
+    "freezing_mark": 9,
+    "snipers_mark": 10,
+}
 _CAMP_PACK_KEYS: tuple[str, ...] = (
     "shroud_clear",
     "blade_of_night_clear",
@@ -609,6 +683,7 @@ class CampHitSlot(ctypes.Structure):
         ("cr_w", ctypes.c_double),
         ("cr_m", ctypes.c_double),
         ("ce_dmg_mult", ctypes.c_double),
+        ("chaos_mit", ctypes.c_double),
         ("target_ar", ctypes.c_double),
     ]
 
@@ -696,6 +771,24 @@ class CampBossInput(ctypes.Structure):
         ("ee_dmg", ctypes.c_double * 2),
         ("shade_dmg", ctypes.c_double * 4),
         ("p_slots", ctypes.POINTER(CampHitSlot)),
+        ("has_ek", ctypes.c_int32),
+        ("ek_cost", ctypes.c_double),
+        ("ek_dt_boss", ctypes.c_double),
+        ("ek_impales_per_cast", ctypes.c_int32),
+        ("ek_spec_impale_extract_dmg", ctypes.c_double),
+        ("sa_ext_per_hit", ctypes.c_int32),
+        ("shade_ext_per_hit", ctypes.c_int32),
+        ("je_max_shards", ctypes.c_int32),
+        ("je_sa_dmg_per_shard", ctypes.c_double),
+        ("je_sh_dmg_per_shard", ctypes.c_double),
+        ("has_gb", ctypes.c_int32),
+        ("gb_dark_pot", ctypes.c_double),
+        ("ambush_cb_frac", ctypes.c_double),
+        ("debuff_idx", ctypes.c_int32),
+        ("debuff_cast_cost", ctypes.c_double),
+        ("debuff_cast_dt", ctypes.c_double),
+        ("debuff_recast_s", ctypes.c_double),
+        ("fm_frz_more", ctypes.c_double),
     ]
 
 
@@ -707,8 +800,8 @@ class CampBossOutput(ctypes.Structure):
         ("min_mana_pct", ctypes.c_double),
         ("oom", ctypes.c_int32),
         ("oom_60s", ctypes.c_int32),
-        ("paid", ctypes.c_int32 * 6),
-        ("failed", ctypes.c_int32 * 6),
+        ("paid", ctypes.c_int32 * 11),
+        ("failed", ctypes.c_int32 * 11),
         ("spend_tot", ctypes.c_double),
         ("rec_tot", ctypes.c_double),
         ("leech_tot", ctypes.c_double),
@@ -1109,11 +1202,30 @@ class PackClearInput(ctypes.Structure):
         ("r_hoc_m", ctypes.c_double),
         ("trampletoe_overkill_frac", ctypes.c_double),
         ("trampletoe_radius_m", ctypes.c_double),
-        ("volatile_shades_hit", ctypes.c_double),
+        ("shroud_volatile_hit", ctypes.c_double),
+        ("sa_volatile_hit", ctypes.c_double),
         ("volatile_shades_radius_m", ctypes.c_double),
         ("frozen_spite_hit_frac", ctypes.c_double),
         ("frozen_spite_radius_m", ctypes.c_double),
+        ("shroud_shades_volatile", ctypes.c_int32),
+        ("sa_shades_volatile", ctypes.c_int32),
         ("tmpl", ctypes.POINTER(EnemyTemplate)),
+        # P0/P1 Deep Skill & Public-Meta Clear Extensions
+        ("stealth_blocked_by_minion", ctypes.c_int32),
+        ("wb_clear_cost", ctypes.c_double),
+        ("wb_clear_dt", ctypes.c_double),
+        ("wb_clear_n_proj_norm", ctypes.c_int32),
+        ("wb_clear_n_proj_amb", ctypes.c_int32),
+        ("wb_clear_hit_1", ctypes.c_double),
+        ("r_wb_m", ctypes.c_double),
+        ("use_blade_vortex", ctypes.c_int32),
+        ("bv_clear_hit_1", ctypes.c_double),
+        ("r_bv_m", ctypes.c_double),
+        ("hoc_wrath_clear_dt", ctypes.c_double),
+        ("necrolyte_decay_spread", ctypes.c_double),
+        ("coming_calamity_tri", ctypes.c_int32),
+        ("midnight_zenith_hit", ctypes.c_double),
+        ("midnight_zenith_r_m", ctypes.c_double),
     ]
 
 
@@ -1128,6 +1240,7 @@ class PackClearOutput(ctypes.Structure):
         ("cap_herald", ctypes.c_double),
         ("cap_ee", ctypes.c_double),
         ("cap_extra", ctypes.c_double),
+        ("cap_vol_shades", ctypes.c_double),
         ("raw_primary", ctypes.c_double),
         ("raw_shade", ctypes.c_double),
         ("raw_grasp", ctypes.c_double),
@@ -1196,6 +1309,15 @@ class PackClearOutput(ctypes.Structure):
         ("ml_total_recoup_effective", ctypes.c_double),
         ("ml_total_on_hit_effective", ctypes.c_double),
         ("ml_total_flask_effective", ctypes.c_double),
+        # P0/P1 Deep Skill Boss Outputs
+        ("ss_dmg_wrath", ctypes.c_double),
+        ("ss_dmg_wb", ctypes.c_double),
+        ("ss_dmg_bv", ctypes.c_double),
+        ("ss_dmg_ek_se", ctypes.c_double),
+        ("ss_wrath_procs", ctypes.c_int32),
+        ("ss_boss_decay_detonated", ctypes.c_double),
+        ("ss_impale_dark_gained", ctypes.c_double),
+        ("ss_bv_avg_blades_w", ctypes.c_double),
     ]
 
 
@@ -1300,6 +1422,7 @@ def run_pack_clear_cpp(
         "cap_herald": out.cap_herald,
         "cap_ee": out.cap_ee,
         "cap_extra": out.cap_extra,
+        "cap_vol_shades": out.cap_vol_shades,
         "trampletoe_procs": int(out.trampletoe_procs),
         "volatile_shades_procs": int(out.volatile_shades_procs),
         "frozen_spite_procs": int(out.frozen_spite_procs),

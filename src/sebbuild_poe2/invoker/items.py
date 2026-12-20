@@ -31,10 +31,13 @@ __all__ = [
     "make_belmunds_bane",
     "make_chase_spirit_grant_amulet",
     "make_choir_of_the_storm",
+    "make_coming_calamity",
     "make_cowards_legacy",
+    "make_eventide_petals",
     "make_everlasting_gaze",
     "make_fidelio",
     "make_fists_of_stone",
+    "make_gloomform",
     "make_headhunter",
     "make_nightwalker",
     "make_original_sin",
@@ -49,6 +52,75 @@ __all__ = [
     "resolve_effective_fists_preset",
 ]
 
+# Register Priority-1 PoE2 1.0 base types for new Monk meta uniques (`Heroic Armour`, `Waxed Jacket`, `Veridical Chain`)
+# into `core.item_model.BASES` without touching `core/` (0 diff in `core/`).
+im.BASES.setdefault(
+    "Heroic Armour",
+    BaseItemDef(
+        base_name="Heroic Armour",
+        item_class="Body Armours",
+        req_lv=61,
+        req_str=62,
+        req_dex=62,
+        req_int=0,
+        base_armour=257.0,
+        base_evasion=234.0,
+        base_es=0.0,
+        base_block=0.0,
+        base_ms_pen=-4.0,
+        phys_min=0.0,
+        phys_max=0.0,
+        base_crit=0.0,
+        base_aps=0.0,
+        implicit_lines=(),
+        implicit_effects={},
+    ),
+)
+im.BASES.setdefault(
+    "Waxed Jacket",
+    BaseItemDef(
+        base_name="Waxed Jacket",
+        item_class="Body Armours",
+        req_lv=11,
+        req_str=0,
+        req_dex=13,
+        req_int=13,
+        base_armour=0.0,
+        base_evasion=53.0,
+        base_es=25.0,
+        base_block=0.0,
+        base_ms_pen=-3.0,
+        phys_min=0.0,
+        phys_max=0.0,
+        base_crit=0.0,
+        base_aps=0.0,
+        implicit_lines=(),
+        implicit_effects={},
+    ),
+)
+im.BASES.setdefault(
+    "Veridical Chain",
+    BaseItemDef(
+        base_name="Veridical Chain",
+        item_class="Amulets",
+        req_lv=18,
+        req_str=0,
+        req_dex=0,
+        req_int=0,
+        base_armour=0.0,
+        base_evasion=0.0,
+        base_es=0.0,
+        base_block=0.0,
+        base_ms_pen=0.0,
+        phys_min=0.0,
+        phys_max=0.0,
+        base_crit=0.0,
+        base_aps=0.0,
+        implicit_lines=(),
+        implicit_effects={},
+    ),
+)
+
 VALID_BODY_MODES: tuple[str, ...] = (
     "rare_garb",
     "sorrowshroud",
@@ -56,6 +128,8 @@ VALID_BODY_MODES: tuple[str, ...] = (
     "reckoner_jacket",
     "queen_of_the_forest",
     "temporalis",
+    "coming_calamity",
+    "gloomform",
 )
 VALID_BOOTS_MODES: tuple[str, ...] = (
     "rare",
@@ -77,6 +151,7 @@ VALID_AMULET_MODES: tuple[str, ...] = (
     "amber",
     "choir_of_the_storm",
     "everlasting_gaze",
+    "eventide_petals",
     *CHASE_SPIRIT_GRANT_AMULET_MODES,
 )
 
@@ -530,7 +605,7 @@ def make_nightwalker(tier: str = "late", *, slot: str = "Boots1") -> LiteralItem
             "+2 to Shade Limit",
             "10% increased Movement Speed while in Stealth",
         ],
-        computed_local={"evasion": 45.6, "energy_shield": 38.4},
+        computed_local={"evasion": 45.6, "es": 38.4},
         computed_global={
             "inc_ms": 10.0 + ms_bonus,
             "stealth_ms_bonus": 10.0,
@@ -836,7 +911,7 @@ def make_temporalis(tier: str = "chase", *, slot: str = "BodyArmour1") -> Litera
             f"{int(recoup)}% of Damage taken Recouped as Mana",
             f"Skills have {flat_cd:.2f} seconds to Cooldown",
         ],
-        computed_local={"energy_shield": es_local},
+        computed_local={"es": es_local},
         computed_global={
             "fire_res": all_res,
             "cold_res": all_res,
@@ -849,6 +924,214 @@ def make_temporalis(tier: str = "chase", *, slot: str = "BodyArmour1") -> Litera
         req_lv=64,
         req_int=37,
         notes="Priority-1 Temporalis (Silk Robe, pooled-roll caveat): -1.50s median flat Skill CD (min 100ms).",
+    )
+
+
+def make_coming_calamity(tier: str = "late", *, slot: str = "BodyArmour1") -> LiteralItem:
+    """PoE2 1.0 ``The Coming Calamity`` (live ``poe2db.tw/us/The_Coming_Calamity``, Heroic Armour, Req Lv 61, 62 Str/Dex).
+
+    Grants Level 14 Herald of Ash, Level 14 Herald of Ice, and Level 14 Herald of Thunder with normal
+    30-Spirit reservation (PoE2 1.0 has NO 'Herald Skills have no Reservation' line), plus
+    'Enemies in your Presence have no Elemental Resistances'.
+    """
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    all_res = {"early": 33, "mid": 34, "late": 36, "chase": 38}[t]  # [30..40]
+    herald_inc = {"early": 65, "mid": 70, "late": 75, "chase": 90}[t]  # [50..100]
+    errs = rp.validate_unique_rolls(
+        "The Coming Calamity",
+        [
+            rp.UniqueRoll("all_ele_res", float(all_res), 30.0, 40.0),
+            rp.UniqueRoll("herald_inc_dmg", float(herald_inc), 50.0, 100.0),
+        ],
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    # Heroic Armour base: Armour=257, Evasion=234, MovementPenalty=0.04 (20Q + 2x Perfect Iron Rune -> +40% local AR/EV).
+    ar_local = round(257.0 * 1.20 * 1.40, 1)
+    ev_local = round(234.0 * 1.20 * 1.40, 1)
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="The Coming Calamity",
+        base_name="Heroic Armour",
+        ilvl=61,
+        quality=20,
+        augments=["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"],
+        implicit_lines_override=[
+            "Grants Skill: Level 14 Herald of Ash",
+            "Grants Skill: Level 14 Herald of Ice",
+            "Grants Skill: Level 14 Herald of Thunder",
+            "Banner Skills have 16% increased Aura Magnitudes",
+        ],
+        unique_lines=[
+            f"+{all_res}% to all Elemental Resistances",
+            f"Herald Skills deal {herald_inc}% increased Damage",
+            "Enemies in your Presence have no Elemental Resistances",
+        ],
+        computed_local={"armour": ar_local, "evasion": ev_local},
+        computed_global={
+            "fire_res": float(all_res),
+            "cold_res": float(all_res),
+            "light_res": float(all_res),
+            "herald_inc_dmg": float(herald_inc),
+            "coming_calamity": 1.0,
+            "ms_pen": -4.0,
+        },
+        req_lv=61,
+        req_str=62,
+        req_dex=62,
+        notes="Priority-1 The Coming Calamity (live poe2db.tw): Grants Lv14 Ash/Ice/Thunder (normal 30 Spirit each) + 0% Enemy Ele Res in Presence.",
+    )
+
+
+def make_gloomform(tier: str = "late", *, slot: str = "BodyArmour1") -> LiteralItem:
+    """PoE2 1.0 reworked ``Gloomform`` (``data/poe2db_1.0/Gloomform.txt:60-65``, Waxed Jacket, 1.0.0 rework)."""
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    ev_es_inc = {"early": 115, "mid": 120, "late": 125, "chase": 140}[t]  # [100..150]
+    dex_v = {"early": 13, "mid": 14, "late": 15, "chase": 18}[t]  # [10..20]
+    f_res = {"early": 13, "mid": 14, "late": 15, "chase": 18}[t]  # [10..20]
+    errs = rp.validate_unique_rolls(
+        "Gloomform",
+        [
+            rp.UniqueRoll("ev_es_pct", float(ev_es_inc), 100.0, 150.0),
+            rp.UniqueRoll("dex", float(dex_v), 10.0, 20.0),
+            rp.UniqueRoll("fire_res", float(f_res), 10.0, 20.0),
+        ],
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    # Waxed Jacket base: Evasion=53, EnergyShield=25, MovementPenalty=0.03 (+20Q + 2x Perfect Iron Rune +40%).
+    mult_loc = 1.20 * (1.0 + (ev_es_inc + 40.0) / 100.0)
+    ev_local = round(53.0 * mult_loc, 1)
+    es_local = round(25.0 * mult_loc, 1)
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Gloomform",
+        base_name="Waxed Jacket",
+        ilvl=11,
+        quality=20,
+        augments=["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"],
+        unique_lines=[
+            f"{ev_es_inc}% increased Evasion and Energy Shield",
+            f"+{dex_v} to Dexterity",
+            f"+{f_res}% to Fire Resistance",
+            "20% reduced Light Radius",
+            "Enemies in your Presence are Blinded",
+            "Double Evasion Rating while Sprinting",
+            "Grants Skill: Level 20 Shadow Illusion",
+        ],
+        computed_local={"evasion": ev_local, "es": es_local},
+        computed_global={
+            "dex": float(dex_v),
+            "fire_res": float(f_res),
+            "gloomform_presence_blind": 1.0,
+            "gloomform_shadow_illusion": 1.0,
+            "ms_pen": -3.0,
+        },
+        req_lv=11,
+        req_dex=13,
+        req_int=13,
+        notes="Priority-1 1.0.0 reworked Gloomform: Presence Blind + Double Sprint EV + Shadow Illusion.",
+    )
+
+
+def make_eventide_petals(
+    tier: str = "late", *, slot: str = "Amulet1", anoint_name: str = "Celestial Concoction"
+) -> LiteralItem:
+    """PoE2 1.0 ``Eventide Petals`` (live ``poe2db.tw/us/Eventide_Petals``, Veridical Chain, Req Lv 55)."""
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    ward_v = {"early": 33, "mid": 34, "late": 35, "chase": 38}[t]  # [30..40]
+    crit_inc = {"early": 36, "mid": 38, "late": 40, "chase": 46}[t]  # [30..50]
+    int_v = {"early": 28, "mid": 29, "late": 30, "chase": 33}[t]  # [25..35]
+    errs = rp.validate_unique_rolls(
+        "Eventide Petals",
+        [
+            rp.UniqueRoll("runic_ward", float(ward_v), 30.0, 40.0),
+            rp.UniqueRoll("crit_chance_pct", float(crit_inc), 30.0, 50.0),
+            rp.UniqueRoll("int", float(int_v), 25.0, 35.0),
+        ],
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Eventide Petals",
+        base_name="Veridical Chain",
+        ilvl=55,
+        quality=0,
+        implicit_lines_override=[
+            "Grants Skill: Level 20 Midnight Zenith",
+            f"+{ward_v} to maximum Runic Ward",
+        ],
+        unique_lines=[
+            f"{crit_inc}% increased Critical Hit Chance",
+            f"+{int_v} to Intelligence",
+            f"{crit_inc}% increased Light Radius",
+            "Ice Crystals have 0% reduced maximum Life per 5% Cold Resistance you have",
+        ],
+        anoint_name=anoint_name,
+        computed_global={
+            "runic_ward": float(ward_v),
+            "inc_crit": float(crit_inc),
+            "int": float(int_v),
+            "eventide_petals": 1.0,
+        },
+        req_lv=55,
+        notes="Priority-1 Eventide Petals (Veridical Chain): Grants Lv20 Midnight Zenith auto-Ice Crystals on Crit.",
+    )
+
+
+def _apply_dagger_legacy_winters_bite(weapon_item: LiteralItem) -> LiteralItem:
+    """Socket Aldur's Legacy ``Legacy of Winter's Bite`` (Limit: 1 ``AldursLegacyLimit1``) into Weapon1."""
+    aug = list(weapon_item.augments)
+    if aug:
+        aug[0] = "Legacy of Winter's Bite"
+    else:
+        aug = ["Legacy of Winter's Bite"]
+    cg = dict(weapon_item.computed_global)
+    cg["legacy_winters_bite"] = 1.0
+    cg["freeze_buildup_inc"] = float(cg.get("freeze_buildup_inc", 0.0)) + 40.0
+    cl = dict(weapon_item.computed_local)
+    # Replacing 1 weapon elemental/iron rune conservatively removes 1 slot's local flat/pct bonus via item_model if rare.
+    return LiteralItem(
+        slot=weapon_item.slot,
+        rarity=weapon_item.rarity,
+        name=weapon_item.name,
+        base_name=weapon_item.base_name,
+        ilvl=weapon_item.ilvl,
+        quality=weapon_item.quality,
+        augments=aug,
+        affixes=list(weapon_item.affixes),
+        unique_lines=list(weapon_item.unique_lines),
+        anoint_node=weapon_item.anoint_node,
+        anoint_name=weapon_item.anoint_name,
+        implicit_lines_override=list(weapon_item.implicit_lines_override)
+        if weapon_item.implicit_lines_override is not None
+        else None,
+        implicit_effects_override=dict(weapon_item.implicit_effects_override)
+        if weapon_item.implicit_effects_override is not None
+        else None,
+        computed_local=cl,
+        computed_global=cg,
+        req_lv=weapon_item.req_lv,
+        req_str=weapon_item.req_str,
+        req_dex=weapon_item.req_dex,
+        req_int=weapon_item.req_int,
+        notes=(
+            (weapon_item.notes + " | " if weapon_item.notes else "")
+            + "Socketed Legacy of Winter's Bite (Limit: 1 AldursLegacyLimit1: Cold counts as Phys for Impale, +40% Freeze Buildup)."
+        ),
     )
 
 
@@ -1029,7 +1312,7 @@ def make_chase_spirit_grant_amulet(
     if n_pref > max_p or n_suff > max_s:
         raise AssertionError(f"{base_name} affix cap violated: got {n_pref}P/{n_suff}S (max {max_p}P/{max_s}S)")
     glob = dict(built.computed_global)
-    glob["str"] = max(0.0, glob.get("str", 0.0) - 13.0)
+    glob["str"] = max(0.0, glob.get("str", 0.0) - 14.0)
     glob[grant_flag] = 1.0
     glob["chase_spirit_grant_amulet"] = 1.0
     return dataclasses.replace(
@@ -1167,15 +1450,16 @@ def make_belmunds_bane(*, slot: str = "Weapon2") -> LiteralItem:
 
 def _apply_helm_quipolatl_flow(helm: LiteralItem) -> LiteralItem:
     """Replace Helm1's rune socket with ``Quipolatl's Soul Core of Flow`` (+8% CDR, +8% Skill Effect Duration)."""
-    glob = dict(helm.computed_global)
-    loc = dict(helm.computed_local)
-    if any("Iron Rune" in a for a in helm.augments) and loc.get("energy_shield", 0.0) > 0.0:
-        loc["energy_shield"] = round(loc["energy_shield"] / 1.10, 1)
+    # Strip replaced armour runes via `item_model.finalize_item` so local ES/EV/AR drops by the exact
+    # additive local % bonus of the removed Iron Rune rather than leaving stale local ES untouched.
+    stripped = im.finalize_item(dataclasses.replace(helm, augments=[]))
+    glob = dict(stripped.computed_global)
+    loc = dict(stripped.computed_local)
     glob["cdr_inc"] = glob.get("cdr_inc", 0.0) + 8.0
     glob["skill_dur_inc"] = glob.get("skill_dur_inc", 0.0) + 8.0
     glob["quipolatl_flow"] = 1.0
     return dataclasses.replace(
-        helm,
+        stripped,
         augments=["Quipolatl's Soul Core of Flow"],
         computed_local=loc,
         computed_global=glob,
@@ -1414,8 +1698,20 @@ def _apply_monk_loadout_overrides(
     eff_boots = (boots_mode or "rare").strip().lower()
     eff_belt = "cowards_legacy" if belt_cowards_legacy else (belt_mode or "default").strip().lower()
     eff_am = (amulet_mode or "").strip().lower()
-    has_custom_am = eff_am in ("choir_of_the_storm", "everlasting_gaze", *CHASE_SPIRIT_GRANT_AMULET_MODES)
-    has_custom_body = eff_body in ("rare_garb_spirit", "reckoner_jacket", "queen_of_the_forest", "temporalis")
+    has_custom_am = eff_am in (
+        "choir_of_the_storm",
+        "everlasting_gaze",
+        "eventide_petals",
+        *CHASE_SPIRIT_GRANT_AMULET_MODES,
+    )
+    has_custom_body = eff_body in (
+        "rare_garb_spirit",
+        "reckoner_jacket",
+        "queen_of_the_forest",
+        "temporalis",
+        "coming_calamity",
+        "gloomform",
+    )
     if not (
         belt_cowards_legacy
         or fists_preset
@@ -1427,9 +1723,13 @@ def _apply_monk_loadout_overrides(
         or has_custom_am
         or ring_original_sin
         or use_belmunds_bane
-        or rune_profile == "flow"
+        or rune_profile in ("flow", "legacy_winters_bite")
     ):
         return items
+    if rune_profile == "legacy_winters_bite" and eff_boots == "rare_legacy_trampletoe":
+        raise ValueError(
+            "AldursLegacyLimit1 conflict: cannot socket both Legacy of Winter's Bite and Legacy of Trampletoe"
+        )
     t = tier.strip().lower()
     needs_res_rebalance = False
     out: list[LiteralItem] = []
@@ -1446,6 +1746,14 @@ def _apply_monk_loadout_overrides(
             elif eff_body == "temporalis":
                 cur = make_temporalis(t, slot="BodyArmour1")
                 needs_res_rebalance = True
+            elif eff_body == "coming_calamity":
+                cur = make_coming_calamity(t, slot="BodyArmour1")
+                needs_res_rebalance = True
+            elif eff_body == "gloomform":
+                cur = make_gloomform(t, slot="BodyArmour1")
+                needs_res_rebalance = True
+        elif cur.slot in ("Weapon1", "Weapon2") and rune_profile == "legacy_winters_bite":
+            cur = _apply_dagger_legacy_winters_bite(cur)
         elif cur.slot == "Boots1":
             if eff_boots == "nightwalker":
                 cur = make_nightwalker(t, slot="Boots1")
@@ -1470,6 +1778,9 @@ def _apply_monk_loadout_overrides(
                 needs_res_rebalance = True
             elif eff_am == "everlasting_gaze":
                 cur = make_everlasting_gaze(t, slot="Amulet1", anoint_name=anoint_name)
+                needs_res_rebalance = True
+            elif eff_am == "eventide_petals":
+                cur = make_eventide_petals(t, slot="Amulet1", anoint_name=anoint_name)
                 needs_res_rebalance = True
             elif eff_am in CHASE_SPIRIT_GRANT_AMULET_MODES:
                 if t != "chase":
@@ -1871,6 +2182,7 @@ def build_v7_dagger_loadout(
         if (amulet_mode is None or amulet_mode.strip().lower() in ("hinekora", "solar", "amber"))
         else "amber"
     )
+    dit_rune_profile = "default" if rune_profile == "legacy_winters_bite" else rune_profile
     eff_ws2 = False if use_belmunds_bane else use_weapon_set_2
 
     if t == "early":
@@ -1887,7 +2199,7 @@ def build_v7_dagger_loadout(
             is_ci=is_ci,
             gear_suffix_profile=gear_suffix_profile,
             amulet_mode=dit_am_mode,
-            rune_profile=rune_profile,
+            rune_profile=dit_rune_profile,
             mageblood_preset=mageblood_preset,
             use_weapon_set_2=eff_ws2,
         )
@@ -1935,7 +2247,7 @@ def build_v7_dagger_loadout(
         is_ci=is_ci,
         gear_suffix_profile=gear_suffix_profile,
         amulet_mode=dit_am_mode,
-        rune_profile=rune_profile,
+        rune_profile=dit_rune_profile,
         mageblood_preset=mageblood_preset,
         use_weapon_set_2=eff_ws2,
     )

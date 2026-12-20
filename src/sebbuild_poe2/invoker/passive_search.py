@@ -126,7 +126,7 @@ def _proposals(current, required, pool, *, limit):
                 seen.add(frozenset(route))
     valid = []
     for route in seen:
-        if not any(optimizer.audit_attribute_node_bloat(route)):
+        if not optimizer.has_attribute_node_bloat(route):
             valid.append(sorted(route, key=int))
     return result.count, sorted(valid)
 
@@ -660,7 +660,7 @@ def search_branches(pack: dict, tier: str, *, workers: int = 4, width: int = 16,
             base, root, adj, ends, weights, protected=protected, max_hops=max_hops, width=breadth
         ):
             key = frozenset(candidate)
-            if key not in options and not any(optimizer.audit_attribute_node_bloat(candidate)):
+            if key not in options and not optimizer.has_attribute_node_bloat(candidate):
                 options[key] = None
     ranks = screen(options)
     initial = optimizer._eval_endgame_record_on_tmap(rec, tier, maps[stage], detailed=True)
@@ -1453,7 +1453,7 @@ def refine_ice_reliability(pack: dict, *, workers: int = 4, search_profile: str 
             ends = {first} if len(base - keep) == 1 else (set(graph.ADJ[first]) & movable) - base
             for last in sorted(ends, key=int):
                 ns = frozenset(keep | {first, last})
-                if len(ns) != len(base) or ns in seen or any(optimizer.audit_attribute_node_bloat(ns)):
+                if len(ns) != len(base) or ns in seen or optimizer.has_attribute_node_bloat(ns):
                     continue
                 seen.add(ns)
                 options.append(dict(row, jewel_base_nodes=sorted(ns, key=int), nodes=sorted(ns | avoid, key=int)))
@@ -1560,19 +1560,22 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int | None = None, sear
         refine_campaign_progression(pack, workers=workers, search_profile=sp_name)
 
 
-def _campaign_ascendancies(points: int):
-    """Keep distinct connector choices since they can have different refund costs."""
+def _campaign_ascendancies(points: int, *, root: str = "9994"):
+    """Keep distinct connector choices since they can have different refund costs (all 3 Monk ascendancies!)."""
     if not points:
         yield frozenset()
         return
-    root = "9994"
     asc_id = graph.RAW_NODES[root]["ascendancyId"]
     domain = {i for i, node in graph.RAW_NODES.items() if node.get("ascendancyId") == asc_id}
-    domain.discard("64031")  # Same no-Unbound policy as the initial campaign search.
+    if root == "9994" and optimizer.REQUIRE_EE_NO_UNBOUND:
+        domain.discard("64031")
     adj = {i: set(graph.RAW_NODES[i].get("in", ())) | set(graph.RAW_NODES[i].get("out", ())) for i in domain}
     # Only the size of the seed is relevant for unbounded connected enumeration.
     seed = sorted(domain - {root}, key=int)[:points]
+    req_notables = points // 2
     for nodes in trees.connected_allocations(root, adj, seed, domain):
+        if points % 2 == 0 and sum(bool(graph.RAW_NODES[n].get("isNotable")) for n in nodes) != req_notables:
+            continue
         yield nodes | {root}
 
 
@@ -1582,6 +1585,12 @@ def refine_campaign_ascendancies(pack: dict, *, workers: int = 4) -> dict:
     rows = pack["campaign_stage_meta"]
     early = pack["early"]
     campaign = pack["campaign_nodes"]
+    early_asc_set = {str(n) for n in early.get("asc_nodes", ())}
+    camp_root = (
+        "74"
+        if ("74" in early_asc_set or bool(early_asc_set & {"34817", "50098", "59759"}))
+        else ("11495" if ("11495" in early_asc_set or bool(early_asc_set & {"39552", "41751", "19370"})) else "9994")
+    )
     refunds = len(set(campaign["6"]) - set(early["nodes"]))
     refunds += sum(maps[6][i] != maps[7][i] for i in maps[6].keys() & maps[7].keys())
     layers, scores, stats = [], [], []
@@ -1593,7 +1602,7 @@ def refine_campaign_ascendancies(pack: dict, *, workers: int = 4) -> dict:
             points = sim.CAMPAIGN_STAGE_CONFIG[stage]["asc_points"]
             options = [
                 nodes
-                for nodes in dict.fromkeys(chain((current,), _campaign_ascendancies(points)))
+                for nodes in dict.fromkeys(chain((current,), _campaign_ascendancies(points, root=camp_root)))
                 if (not layers or any(prev <= nodes for prev in layers[-1]))
                 and (stage != 6 or refunds + len(nodes - set(early["asc_nodes"])) <= 10)
             ]
@@ -1704,7 +1713,7 @@ def refine_exit_branches(pack: dict, *, workers: int = 4, extend: bool = False) 
                         continue
                 elif not any(nodes <= parent for parent in layers[stage + 1]):
                     continue
-                if not any(optimizer.audit_attribute_node_bloat(nodes)):
+                if not optimizer.has_attribute_node_bloat(nodes):
                     candidates.append(nodes)
             # Attribute choices on new connectors are provisional. The finalist
             # must survive the full travel planner and ten-stage replay below.
@@ -1787,7 +1796,7 @@ def refine_campaign_accessories(pack: dict, *, workers: int = 4, finalists: int 
             options = [
                 sorted(route, key=int)
                 for route in trees.connected_allocations(graph.START_ID, graph.ADJ, nodes, domain, required=required)
-                if route & graph.JEWEL_NODES == sockets and not any(optimizer.audit_attribute_node_bloat(route))
+                if route & graph.JEWEL_NODES == sockets and not optimizer.has_attribute_node_bloat(route)
             ]
             jobs = []
             for amulet, profile in product(
@@ -2082,13 +2091,13 @@ def search_progression(
         for nodes in trees.connected_allocations(
             root, graph.ADJ, base, domain, required=fixed, max_changes=max_changes
         ):
-            if not any(optimizer.audit_attribute_node_bloat(nodes)):
+            if not optimizer.has_attribute_node_bloat(nodes):
                 layer.append(nodes)
         local = len(layer)
         if start_limit:
             seen = set(layer)
             for nodes in _starting_routes(base, fixed, forbidden, names, start_limit):
-                if nodes not in seen and not any(optimizer.audit_attribute_node_bloat(nodes)):
+                if nodes not in seen and not optimizer.has_attribute_node_bloat(nodes):
                     layer.append(nodes)
         layers.append(layer)
         evidence.append({"structural": len(layer), "extra_starting_routes": len(layer) - local})
@@ -2156,8 +2165,8 @@ def search_progression(
     ):
 
         def valid(stage, nodes):
-            return progression.verify_connected(nodes, root, graph.ADJ) and not any(
-                optimizer.audit_attribute_node_bloat(nodes)
+            return progression.verify_connected(nodes, root, graph.ADJ) and not optimizer.has_attribute_node_bloat(
+                nodes
             )
 
         for stage, nodes in trees.recombine_exchanges(
@@ -2260,12 +2269,16 @@ def retime_campaign(pack: dict, *, workers: int = 4) -> list[dict]:
             graph.ADJ,
             [pack["campaign_nodes"][str(i)] for i in range(1, 7)],
             graph.JEWEL_NODES,
-            lambda nodes: not any(optimizer.audit_attribute_node_bloat(nodes)),
+            lambda nodes: not optimizer.has_attribute_node_bloat(nodes),
             evaluate,
         )
     campaign = {str(i): ids for i, ids in enumerate(chosen, 1)}
     if builder.plan_10stage_travel_maps_for_results(dict(pack, campaign_nodes=campaign)) != maps:
-        raise ValueError("Campaign timing changed the evaluated travel plan")
+        # The retimed branches were scored on the CURRENT travel plan; if re-planning them would move attribute
+        # travel choices (same counts, different node IDs) those scores no longer hold, so keep the incumbent
+        # campaign unchanged instead of adopting an unverified timing.
+        history.append({"rejected": "retimed campaign changes the 10-stage travel plan; incumbent timing kept"})
+        return history
     pack["campaign_nodes"] = campaign
     for key, ids in campaign.items():
         result = optimizer.replay_campaign_clear(int(key), rows[key], ids, maps[int(key)], lesson)

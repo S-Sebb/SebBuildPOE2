@@ -189,7 +189,15 @@ def test_saved_invoker_results_have_fun_comfort_evidence_and_no_megalomaniac() -
         assert "ascendancy_coverage" in ref
         for asc in fcs.MONK_ASCENDANCIES:
             cov = ref["ascendancy_coverage"][asc]
-            assert cov["attempted"] == cov["accepted"] + cov["rejected"]
+            assert cov["attempted"] == cov["accepted"] + cov["rejected"] > 0
+        metrics = fcs.extract_fun_comfort_metrics(nested[tier], tier)
+        assert metrics.boss_dps >= 0.75 * ref["boss_dps"]
+        assert metrics.clear_dps >= 0.75 * ref["clear_dps"]
+        assert bd["criteria"] == fc.evaluate_fun_criteria(metrics)
+        assert bd["criteria_met_count"] == sum(bd["criteria"].values()) >= 5
+        assert bd["verified_flashy_visual_sources"] == list(fc.resolve_visual_sources(metrics))
+        assert bd["verified_auto_trigger_sources"] == list(fc.resolve_auto_trigger_sources(metrics))
+        assert bd["verified_other_fun_sources"] == list(fc.resolve_other_fun_sources(metrics))
         assert bd["passes_floor"] is True
         assert bd["boss_ratio"] >= 0.75
         assert bd["clear_ratio"] >= 0.75
@@ -429,7 +437,8 @@ def test_ranked_recs_filters_out_sub5_candidates_and_everlasting_gaze_gets_zero_
     # 2. _ranked_recs in select_tier_fun_comfort MUST exclude any candidate with < 5/7 criteria (even if >=75% DPS!)
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
     seed = doc["chase"]
-    _w, ev = fcs.select_tier_fun_comfort("chase", seed, pool_recs=(), incumbent_rec=seed, workers=1)
+    # The full Chase search is ~6 CPU-minutes; a 16-process pool keeps this end-to-end check fast under xdist.
+    _w, ev = fcs.select_tier_fun_comfort("chase", seed, pool_recs=(), incumbent_rec=seed, workers=16)
     ref_d = ev["damage_optimum_ref"]
     assert ev["fun_comfort_breakdown"]["passes_floor"] is True
     assert ev["fun_comfort_breakdown"]["passes_fun_gate"] is True

@@ -187,7 +187,7 @@ def test_phase_a_seeds_and_pure_phys_supports_and_amber() -> None:
 
 def test_blink_spirit_level_cd_dist_budget_and_legality() -> None:
     late = _load_tier("late")
-    # Drop extra buffs so 60 Spirit for Blink fits cleanly on Late Grace Invoker.
+    # Drop extra buffs so 60 Spirit for Blink fits cleanly on Late Grace Invoker; plain Blink (no CDR/Uhtred support).
     base_rec = dict(
         late,
         herald_mode="none",
@@ -196,6 +196,7 @@ def test_blink_spirit_level_cd_dist_budget_and_legality() -> None:
         extra_spirit_buff="none",
         use_blink=False,
         use_blasphemy_curse=False,
+        blink_support_mode="none",
     )
     r_no = opt._eval_endgame_record_on_tmap(base_rec, "late", detailed=True, skip_diagnostics=True)
     assert r_no is not None
@@ -383,6 +384,8 @@ def test_blasphemy_despair_and_elemental_weakness_and_buttons() -> None:
     clr_base = dict(
         base_rec,
         use_despair=False,
+        clear_skill_mode="blade_of_night",
+        use_volatile_shades=False,
         bon_supports=["Magnified Area II"],
         bon_supports_override=["Magnified Area II"],
     )
@@ -438,7 +441,7 @@ def test_campaign_realistic_pack_spacing_and_sa_capsule_vs_bon_swathe_cpp_parity
             a4_nodes,
             asc_nodes=a4_meta.get("asc_nodes"),
             sa_supports=a4_meta.get("sa_supports"),
-            bon_supports=a4_meta.get("bon_supports"),
+            bon_supports=a4_meta.get("bon_supports") or None,  # SA-cleared acts store [] -> Act default BoN links
             clear_skill_mode=mode,
             travel_map=a4_meta.get("travel_map"),
             herald_mode=a4_meta.get("herald_mode", "ash"),
@@ -452,7 +455,7 @@ def test_campaign_realistic_pack_spacing_and_sa_capsule_vs_bon_swathe_cpp_parity
             a4_nodes,
             asc_nodes=a4_meta.get("asc_nodes"),
             sa_supports=a4_meta.get("sa_supports"),
-            bon_supports=a4_meta.get("bon_supports"),
+            bon_supports=a4_meta.get("bon_supports") or None,  # SA-cleared acts store [] -> Act default BoN links
             clear_skill_mode=mode,
             travel_map=a4_meta.get("travel_map"),
             herald_mode=a4_meta.get("herald_mode", "ash"),
@@ -501,7 +504,7 @@ def test_campaign_realistic_pack_spacing_and_sa_capsule_vs_bon_swathe_cpp_parity
         a4_nodes,
         asc_nodes=a4_meta.get("asc_nodes"),
         sa_supports=a4_meta.get("sa_supports"),
-        bon_supports=a4_meta.get("bon_supports"),
+        bon_supports=a4_meta.get("bon_supports") or None,  # SA-cleared acts store [] -> Act default BoN links
         clear_skill_mode="shadow_assault",
         travel_map=a4_meta.get("travel_map"),
         herald_mode=a4_meta.get("herald_mode", "ash"),
@@ -566,19 +569,19 @@ def test_soul_springs_coea_comet_export_and_budget_lv17_pricing() -> None:
     assert len(opt.enumerate_invoker_ascendancies(include_meta_spell_branch=True)) == 56
 
     late = _load_tier("late")
-    # Build an Invoker with Grace (8143) + The Soul Springs Eternal (63236) + Sunder (52448) + EE (63713)
+    # Build an Invoker with Grace + The Soul Springs Eternal (63236) + Sunder + Unbound (no EE mana drain)
+    ss_asc = next(
+        a
+        for a in opt.get_monk_ascendancies(include_all_monk=False, include_meta_spell_branch=True)
+        if a["asc_overrides"].get("use_soul_springs")
+        and a["asc_overrides"].get("use_grace")
+        and a["asc_overrides"].get("use_sunder")
+        and not a["asc_overrides"].get("use_ee")
+    )
     coea_rec = dict(
         late,
-        asc_nodes=["9994", "23415", "8143", "13065", "63236", "44357", "63713", "57181", "52448"],
-        asc_overrides={
-            "use_blizzard": False,
-            "use_thunder": False,
-            "use_grace": True,
-            "use_soul_springs": True,
-            "use_sunder": True,
-            "use_ee": True,
-            "use_unbound": False,
-        },
+        asc_nodes=list(ss_asc["asc_nodes"]),
+        asc_overrides=dict(ss_asc["asc_overrides"]),
         meta_trigger_mode="coea_comet",
         herald_mode="none",
         use_wind_dancer=False,
@@ -586,6 +589,10 @@ def test_soul_springs_coea_comet_export_and_budget_lv17_pricing() -> None:
         use_blink=False,
         use_blasphemy_curse=False,
         extra_spirit_buff="none",
+        clarity_tier=2,
+        precision_tier=0,
+        # Comet triggers are throttled by boss Mana headroom; Lavianga's Spirits guarantees some on any Late tree.
+        use_lavianga=True,
     )
     r_coea = opt._eval_endgame_record_on_tmap(coea_rec, "late", travel_map=late.get("travel_map"), detailed=True)
     assert r_coea is not None
@@ -711,7 +718,9 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
     from sebbuild_poe2.invoker import items as inv_items
 
     late = _load_tier("late")
-    chase = _load_tier("chase")
+    # These checks swap in Spirit-granting/-costing Chase items & skills: free the optional Spirit buff the shipped
+    # Chase may reserve so every variant fits the Spirit ledger.
+    chase = dict(_load_tier("chase"), extra_spirit_buff="none")
 
     # 1. Nightwalker: +2 Shade Limit -> 8 Shades (honestly reflects Lv5 Frayed Shoes ES trade-off vs rare boots)
     r_nw = sim.eval_v7_build(
@@ -726,7 +735,14 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
         gear_suffix_profile=late.get("gear_suffix_profile", "balanced"),
         rune_profile=late.get("rune_profile", "default"),
         boots_mode="nightwalker",
-        sa_supports_override=late["supports_list"],
+        # Exercise the eight-Shade combination even when the elected Late links omit Overabundance.
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Overabundance II",
+            "Elemental Armament II",
+            "Ice Bite II",
+        ],
         bon_supports_override=late["bon_supports"],
         clear_skill_mode=late["clear_skill_mode"],
     )
@@ -933,6 +949,7 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
         use_blasphemy_curse=False,
         blasphemy_curse=None,
         extra_spirit_buff="none",
+        meta_trigger_mode="none",
     )
     r_mtn = opt._eval_endgame_record_on_tmap(
         dict(mar_base, asc_nodes=mar_with_mtn["asc_nodes"], asc_overrides=mar_with_mtn["asc_overrides"]),
@@ -957,7 +974,9 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
     from sebbuild_poe2.invoker import items as inv_items
 
     late = _load_tier("late")
-    chase = _load_tier("chase")
+    # These checks swap in Spirit-granting/-costing Chase items & skills: free the optional Spirit buff the shipped
+    # Chase may reserve so every variant fits the Spirit ledger.
+    chase = dict(_load_tier("chase"), extra_spirit_buff="none")
 
     # #2: Frozen Spite MUST produce ZERO procs/damage/fun credit when NOT socketed on active clearing skill (SA)
     sa_fs_unsock = dict(
