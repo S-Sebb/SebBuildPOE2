@@ -1277,7 +1277,7 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
             {
                 "id": "a1_charged_boss_conc_wb",
                 "ready_stance_chain": True,
-                "main_boss": ("Charged Slash", ("Concentrated Area", "Lightning Attunement")),
+                "main_boss": ("Charged Slash", ("Lightning Attunement", "Elemental Armament I")),
                 "main_clear": ("Charged Slash", ("Lightning Attunement", "Elemental Armament I")),
                 "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 "buffs": [
@@ -1289,7 +1289,7 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
             {
                 "id": "a1_charged_boss_conc_attr",
                 "main_boss": ("Charged Slash", ("Concentrated Area", "Lightning Attunement")),
-                "main_clear": ("Charged Slash", ("Lightning Attunement", "Elemental Armament I")),
+                "main_clear": ("Charged Slash", ("Concentrated Area", "Lightning Attunement")),
                 "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Tireless", "Efficiency I")),
@@ -2493,6 +2493,88 @@ def _compute_campaign_stance_clear_model(
         "stance_ms_extra": stance_ms_extra,
         "extra_wave_ad_per_spin": extra_wave_ad_per_spin,
     }
+
+
+def _simulate_clear_rage_timeline(
+    *,
+    clr_is_chan: bool,
+    rageforged_tier: float,
+    clr_rage_hit: float,
+    hc_clr: float,
+    rage_max: float,
+    hit_iv_base: float,
+    hit_iv_r3: float,
+    t_sim: float = 18.0,
+    chan_restart_s: float = 3.0,
+) -> tuple[float, float, float]:
+    """Return ``(avg_rage_clr, frac_below_max_c, clr_rf_mult)`` from a discrete-event clear timeline.
+
+    Channel-start events (every ``chan_restart_s`` for channelling skills) are strictly separated from
+    landed-hit events so Rage is awarded ONLY when an actual hit lands (never prematurely at a channel
+    restart), and Rageforged I/II spends 10 Rage strictly on skill use / fresh channel start.
+    """
+    if clr_rage_hit <= 0.0 or hc_clr <= 0.0 or rage_max <= 0.0 or t_sim <= 0.0:
+        return 0.0, 1.0, 1.0
+    rf_pat = (True, False, False, True, False, False, True, False, False, False)
+    has_rf = rageforged_tier > 0.5
+    t_rc = 0.0
+    r_c_v = 0.0
+    r_c_area = 0.0
+    t_below_max = 0.0
+    t_rf_active = 0.0
+    next_rage_icd_t = 0.0
+    cur_rf_on = False
+    rf_clr_idx = 0
+
+    def _spend_rf_on_use() -> None:
+        nonlocal r_c_v, cur_rf_on, rf_clr_idx
+        if not has_rf:
+            cur_rf_on = False
+            return
+        if r_c_v >= 10.0 - 1e-9:
+            cur_rf_on = True
+            skip_rf = (rageforged_tier >= 1.5) and rf_pat[rf_clr_idx % 10]
+            rf_clr_idx += 1
+            if not skip_rf:
+                r_c_v = max(0.0, r_c_v - 10.0)
+        else:
+            cur_rf_on = False
+
+    def _cur_hit_iv() -> float:
+        return hit_iv_r3 if (r_c_v < rage_max - 1e-6) else hit_iv_base
+
+    # Initial skill use at t=0.0 (starts with 0 Rage -> Rageforged cannot proc at t=0.0).
+    _spend_rf_on_use()
+    next_hit_t = _cur_hit_iv()
+    next_chan_start_t = chan_restart_s if (clr_is_chan and has_rf) else float("inf")
+
+    while t_rc < t_sim - 1e-9:
+        next_ev_t = min(next_hit_t, next_chan_start_t, t_sim)
+        dt_ev = next_ev_t - t_rc
+        if dt_ev > 0.0:
+            bmr_c = r_c_v < rage_max - 1e-6
+            r_c_area += r_c_v * dt_ev
+            if bmr_c:
+                t_below_max += dt_ev
+            if cur_rf_on:
+                t_rf_active += dt_ev
+            t_rc = next_ev_t
+        if t_rc >= t_sim - 1e-9:
+            break
+        hit_landed = abs(t_rc - next_hit_t) <= 1e-9
+        chan_restarted = abs(t_rc - next_chan_start_t) <= 1e-9
+        if hit_landed:
+            if t_rc >= next_rage_icd_t - 1e-9:
+                r_c_v = min(rage_max, r_c_v + clr_rage_hit * hc_clr)
+                next_rage_icd_t = t_rc + 0.50
+            if not clr_is_chan:
+                _spend_rf_on_use()
+            next_hit_t = t_rc + _cur_hit_iv()
+        if chan_restarted:
+            _spend_rf_on_use()
+            next_chan_start_t += chan_restart_s
+
+    return r_c_area / t_sim, t_below_max / t_sim, 1.0 + 0.35 * (t_rf_active / t_sim)
 
 
 def _compute_campaign_spirit_used(sbar: Sequence[tuple[str, list[str]]], sp_res_eff_pct: float = 0.0) -> int:
@@ -4180,56 +4262,20 @@ def evaluate_campaign_act(
         return w_aps * as_v
 
     # Causal clear Rage + Rageforged I/II spend timeline (0 starting Rage; GGPK `sup_str.lua:6162-6227`:
-    # spends 10 Rage on each skill use — fresh channel start every 3.0s for Cyclone, or every attack for
-    # non-channel skills — with Tier II's deterministic 30% skip chance).
-    _t_clr_sim = 18.0
-    _clr_rf_tier = cm["rageforged_tier"]
-    _rf_clr_pat = (True, False, False, True, False, False, True, False, False, False)
-    if clr_rage_hit > 0.0 and hc_clr > 0.0:
-        t_rc = 0.0
-        r_c_v = 0.0
-        r_c_area = 0.0
-        t_below_max = 0.0
-        t_rf_active = 0.0
-        next_rage_icd_t = 0.0
-        next_chan_start_t = 0.0
-        cur_rf_on = False
-        rf_clr_idx = 0
-        while t_rc < _t_clr_sim - 1e-9:
-            if _clr_rf_tier > 0.5:
-                _trigger_use = (not clr_is_chan) or (t_rc >= next_chan_start_t - 1e-9)
-                if _trigger_use:
-                    if clr_is_chan:
-                        next_chan_start_t = t_rc + 3.0
-                    if r_c_v >= 10.0 - 1e-9:
-                        cur_rf_on = True
-                        _skip_rf_c = (_clr_rf_tier >= 1.5) and _rf_clr_pat[rf_clr_idx % 10]
-                        rf_clr_idx += 1
-                        if not _skip_rf_c:
-                            r_c_v = max(0.0, r_c_v - 10.0)
-                    else:
-                        cur_rf_on = False
-            bmr_c = r_c_v < float(rage_max) - 1e-6
-            hit_iv_c = 1.0 / max(0.25, _clr_rate_for_as(eff_as_c_r3 if bmr_c else eff_as_c_base))
-            dt_ev = min(hit_iv_c, _t_clr_sim - t_rc)
-            if clr_is_chan and _clr_rf_tier > 0.5 and t_rc + dt_ev > next_chan_start_t + 1e-9:
-                dt_ev = max(1e-6, next_chan_start_t - t_rc)
-            r_c_area += r_c_v * dt_ev
-            if bmr_c:
-                t_below_max += dt_ev
-            if cur_rf_on:
-                t_rf_active += dt_ev
-            t_rc += dt_ev
-            if t_rc < _t_clr_sim - 1e-9 and t_rc >= next_rage_icd_t - 1e-9:
-                r_c_v = min(float(rage_max), r_c_v + clr_rage_hit * hc_clr)
-                next_rage_icd_t = t_rc + 0.50
-        avg_rage_clr = r_c_area / _t_clr_sim
-        frac_below_max_c = t_below_max / _t_clr_sim
-        _clr_rf_m = 1.0 + 0.35 * (t_rf_active / _t_clr_sim)
-    else:
-        avg_rage_clr = 0.0
-        frac_below_max_c = 1.0
-        _clr_rf_m = 1.0
+    # separates channel-start events from landed-hit events so Rage is only credited when actual hits land).
+    _hit_iv_base_c = 1.0 / max(0.25, _clr_rate_for_as(eff_as_c_base))
+    _hit_iv_r3_c = 1.0 / max(0.25, _clr_rate_for_as(eff_as_c_r3))
+    avg_rage_clr, frac_below_max_c, _clr_rf_m = _simulate_clear_rage_timeline(
+        clr_is_chan=clr_is_chan,
+        rageforged_tier=cm["rageforged_tier"],
+        clr_rage_hit=clr_rage_hit,
+        hc_clr=hc_clr,
+        rage_max=float(rage_max),
+        hit_iv_base=_hit_iv_base_c,
+        hit_iv_r3=_hit_iv_r3_c,
+        t_sim=18.0,
+        chan_restart_s=3.0,
+    )
     eff_as_c = eff_as_c_base + (eff_as_c_r3 - eff_as_c_base) * frac_below_max_c
     rage_clr_m = 1.0 + (avg_rage_clr * rage_eff_mult) / 100.0
     bsk_clr_drain_s = (0.001 * max_life * avg_rage_clr) if (has_bsk and avg_rage_clr > 0.0) else 0.0
@@ -4468,10 +4514,43 @@ def evaluate_campaign_act(
     clr_single_dps = clr_hit_post * hc_clr * rate_c
     clr_phys_dps = clr_phys_hit_post * hc_clr * rate_c
     # Slicing Winds clear bonus (ONLY when a real mapping Frenzy generator exists!)
+    # Strictly isolated to Slicing Winds' own linked supports & non-channel scaling (`Slicing_Winds.txt:503-506`).
     if has_slicing_winds and (has_cf_pin or has_smark or asc_def_styles):
         _sw_c_row = _lookup_level(E.SLICING_WINDS_FULL, gem_lvs["Slicing Winds"])
-        _sw_c_phys = base_hit_c * (_sw_c_row["ad_pct"] / 100.0) * clr_phys_m * crit_m_c * rage_clr_m
-        _sw_c_hit = _sw_c_phys * (1.0 - M.enemy_armour_reduction(float(mon_clr.armour), _sw_c_phys))
+        _sw_c_m = _support_multipliers(buff_map["Slicing Winds"], is_boss=False)
+        _sw_c_base = _heft_base_hit(_sw_c_m["heft_max_phys"])
+        _sw_c_crit_m = _skill_crit_m(_sw_c_m)
+        _sw_c_inc_ele = non_chan_inc_ele + st["killed_recently_dmg"] * 0.6
+        _sw_c_inc_phys = non_chan_inc_phys + st["killed_recently_dmg"] * 0.6
+        _sw_c_common = (
+            _sw_c_base
+            * (_sw_c_row["ad_pct"] / 100.0)
+            * _sw_c_m["more_dmg"]
+            * _sw_c_m["more_area_dmg"]
+            * _sw_c_crit_m
+            * rage_clr_m
+        )
+        _sw_c_phys = (
+            _sw_c_common
+            * (1.0 + _sw_c_inc_phys / 100.0)
+            * (1.0 + _sw_c_m["extra_phys"] / 100.0)
+            * _sw_c_m["more_phys_dmg"]
+        )
+        _sw_c_hit = (
+            _sw_c_phys * (1.0 - M.enemy_armour_reduction(float(mon_clr.armour), _sw_c_phys))
+            + _sw_c_common
+            * (1.0 + _sw_c_inc_ele / 100.0)
+            * (_sw_c_m["extra_fire"] / 100.0)
+            * _sw_c_m["more_ele_dmg"]
+            * _sw_c_m["fire_more_m"]
+            * (1.0 - mon_clr.fire_res)
+            + _sw_c_common
+            * (1.0 + _sw_c_inc_ele / 100.0)
+            * (_sw_c_m["extra_light"] / 100.0)
+            * _sw_c_m["more_ele_dmg"]
+            * _sw_c_m["light_more_m"]
+            * (1.0 - mon_clr.lightning_res)
+        )
         clr_single_dps += (_sw_c_hit * hc_clr * min(rate_c, 2.5) + 0.15 * clr_phys_dps) * 0.50
     # Sandblast passive 3.0m Glory Sand Disk on fast-hitting Cyclone clear (~35% pack uptime)
     if has_sandblast and clr_sk == "Cyclone" and rate_c >= 3.0:

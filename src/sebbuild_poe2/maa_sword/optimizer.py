@@ -17648,6 +17648,7 @@ def main() -> None:
 
                     if _camp_acts_sig(_inc_fresh_camp) == _camp_acts_sig(inc_pack.get("campaign_stages")):
                         _hyb_synced = inc_synced
+                        _hyb_camp = inc_camp
                     else:
                         _hyb_pack = {
                             "early": copy.deepcopy(inc_pack["early"]),
@@ -17657,6 +17658,7 @@ def main() -> None:
                             "campaign_stages": _inc_fresh_camp,
                         }
                         _hyb_synced = passive_search.replay_progression(_hyb_pack)
+                        _hyb_camp = _inc_fresh_camp
                     _hyb_tm = _hyb_synced["travel_maps_by_stage"]
                     _hyb_rep_a6e = B.measure_complete_stage_respec(
                         _hyb_synced["camp_trees"][6],
@@ -17710,7 +17712,7 @@ def main() -> None:
                     _hyb_em_obj = (
                         _eval_rank_key(_hyb_synced["E"], "early")[2] + _eval_rank_key(_hyb_synced["M"], "mid")[2]
                     )
-                    _hyb_c_sc = _camp_score((_inc_fresh_camp or {}).get("acts") or {})
+                    _hyb_c_sc = _camp_score((_hyb_camp or {}).get("acts") or {})
                     if (
                         _hyb_comb_a6e <= 10
                         and _hyb_comb_em <= 10
@@ -17718,7 +17720,7 @@ def main() -> None:
                         and _hyb_c_sc >= max(new_c_sc, inc_c_sc) - 1e-6
                     ):
                         synced = _hyb_synced
-                        camp_res = _inc_fresh_camp
+                        camp_res = _hyb_camp
                         joint_karui = str(_hyb_synced["E"].get("karui_lesson", joint_karui))
                         for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
                             pack[tier] = synced[key]

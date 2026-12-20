@@ -6966,11 +6966,11 @@
         "blade_conduit_lv9_icry": {
           "id": "enhance_blade_conduit_lv9_icry",
           "legal": false,
-          "obj": 15.06654,
+          "obj": 15.06673,
           "std_ttk": 238620,
-          "std_steady": 267267,
+          "std_steady": 267654,
           "exp_ttk": 232214,
-          "exp_steady": 260179,
+          "exp_steady": 260372,
           "clear_dps": 27146,
           "pack_clear_dps": 27838,
           "multi_pack_dps": 27146.0,
@@ -9532,11 +9532,11 @@
         "blood_stance_plus_blade_conduit": {
           "id": "enhance_blood_stance_plus_bc",
           "legal": true,
-          "obj": 15.21345,
-          "std_ttk": 273967,
-          "std_steady": 319764,
+          "obj": 15.21416,
+          "std_ttk": 274311,
+          "std_steady": 320198,
           "exp_ttk": 265347,
-          "exp_steady": 312194,
+          "exp_steady": 312411,
           "clear_dps": 27146,
           "pack_clear_dps": 27838,
           "multi_pack_dps": 27146.0,
@@ -9695,7 +9695,7 @@
             "eternal_mark_active": false
           },
           "no_shock_sensitivity": {
-            "std_eff_dps_32m_no_shock": 225730,
+            "std_eff_dps_32m_no_shock": 226406,
             "exp_eff_dps_32m_no_shock": 218030,
             "wc1_std_no_shock": 540021,
             "clear_dps_unshocked": 25470,
@@ -9827,11 +9827,11 @@
         "sand_stance_plus_blade_conduit": {
           "id": "enhance_sand_stance_plus_bc",
           "legal": true,
-          "obj": 15.56283,
+          "obj": 15.5752,
           "std_ttk": 386641,
-          "std_steady": 503378,
-          "exp_ttk": 363700,
-          "exp_steady": 483467,
+          "std_steady": 504440,
+          "exp_ttk": 374211,
+          "exp_steady": 483998,
           "clear_dps": 27146,
           "pack_clear_dps": 27838,
           "multi_pack_dps": 27146.0,
@@ -9990,7 +9990,7 @@
             "eternal_mark_active": false
           },
           "no_shock_sensitivity": {
-            "std_eff_dps_32m_no_shock": 299674,
+            "std_eff_dps_32m_no_shock": 300853,
             "exp_eff_dps_32m_no_shock": 288214,
             "wc1_std_no_shock": 582657,
             "clear_dps_unshocked": 25470,
@@ -43326,7 +43326,7 @@
         },
         "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-18 exchange and 2026-12-16 special-variant snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
       },
-      "focused_refinement_elapsed_s": 24.74,
+      "focused_refinement_elapsed_s": 24.47,
       "utility_link_trials_stance": "blood",
       "utility_link_trials": [
         {
@@ -51758,7 +51758,7 @@
         "round2_anoint_sweep": 1866,
         "round2_cyc_polish": 266,
         "round3_ws1_clear": 200,
-        "elapsed_s": 162.7
+        "elapsed_s": 153.2
       },
       "final_anoints": {
         "checked": 147,
@@ -65908,7 +65908,7 @@
         },
         "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-18 exchange and 2026-12-16 special-variant snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
       },
-      "focused_refinement_elapsed_s": 19.96,
+      "focused_refinement_elapsed_s": 20.1,
       "utility_link_trials_stance": "sand",
       "utility_link_trials": [
         {
@@ -74434,7 +74434,7 @@
         "round2_anoint_sweep": 1865,
         "round2_cyc_polish": 286,
         "round3_ws1_clear": 274,
-        "elapsed_s": 141.76
+        "elapsed_s": 139.82
       },
       "final_anoints": {
         "checked": 935,
@@ -75470,7 +75470,7 @@
           {
             "skill_id": "a1_charged_boss_conc_wb",
             "legal": false,
-            "main_boss": "Charged Slash (Concentrated Area, Lightning Attunement)",
+            "main_boss": "Charged Slash (Lightning Attunement, Elemental Armament I)",
             "main_clear": "Charged Slash (Lightning Attunement, Elemental Armament I)",
             "boss_dps": null,
             "clear_dps": null,
@@ -75479,14 +75479,14 @@
             "eff_ms_pct": null,
             "spirit": null,
             "objective": null,
-            "rejected_reason": "attr_gap:have=61/31/7,need=38/22/10",
-            "status": "attr_gap:have=61/31/7,need=38/22/10"
+            "rejected_reason": "failed_boss_mana_cast_120s_stress(failed=751/896,flasks=7/7)",
+            "status": "failed_boss_mana_cast_120s_stress(failed=751/896,flasks=7/7)"
           },
           {
             "skill_id": "a1_charged_boss_conc_attr",
             "legal": false,
             "main_boss": "Charged Slash (Concentrated Area, Lightning Attunement)",
-            "main_clear": "Charged Slash (Lightning Attunement, Elemental Armament I)",
+            "main_clear": "Charged Slash (Concentrated Area, Lightning Attunement)",
             "boss_dps": null,
             "clear_dps": null,
             "hob_bonus_dps": null,
@@ -75494,8 +75494,8 @@
             "eff_ms_pct": null,
             "spirit": null,
             "objective": null,
-            "rejected_reason": "duplicate_active_skill_divergent_supports",
-            "status": "duplicate_active_skill_divergent_supports"
+            "rejected_reason": "failed_boss_mana_cast_120s_stress(failed=291/450,flasks=7/7)",
+            "status": "failed_boss_mana_cast_120s_stress(failed=291/450,flasks=7/7)"
           },
           {
             "skill_id": "a1_blade_plunge_conc_ready_cs_wb",
@@ -83593,6 +83593,18 @@
             ]
           }
         }
+      },
+      {
+        "path_id": "prior_campaign",
+        "legal": false,
+        "selected": false,
+        "mean_objective": null,
+        "act6_to_early_respec_est": null,
+        "act6_to_early_respec_actual": null,
+        "act6_to_early_ws_moves": null,
+        "act6_to_early_combined": null,
+        "rejected_reason": "act6_to_early_removals_too_high(comp=9,s2=10)",
+        "per_act": null
       }
     ],
     "asc_stages": {
@@ -84018,7 +84030,7 @@
       "near_tie_ehp_cap": 0.003
     },
     "max_workers": 48,
-    "elapsed_seconds": 352.5
+    "elapsed_seconds": 344.3
   },
   "pob2_verified_ehp": {
     "late": 12403.627243560073,

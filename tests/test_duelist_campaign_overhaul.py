@@ -197,6 +197,25 @@ def test_r1_blockers_rageforged_clear_spend_attrition_hit_only_and_skill_isolati
     assert ev_rf1_0r["avg_rage_clear"] == 0.0
     assert abs(ev_rf1_0r["clear_dps"] - ev_0r_base["clear_dps"]) < 1e-6, "0-Rage clear must get 0% Rageforged credit!"
 
+    # R2 Codex #2: Channel-start events (t=3.000s) MUST NOT award premature Rage before a scheduled hit (t=3.015s)!
+    avg_r_sep, _, rf_m_sep = CO._simulate_clear_rage_timeline(
+        clr_is_chan=True,
+        rageforged_tier=1.0,
+        clr_rage_hit=5.0,
+        hc_clr=1.0,
+        rage_max=30.0,
+        hit_iv_base=1.5075,
+        hit_iv_r3=1.5075,
+        t_sim=6.0,
+        chan_restart_s=3.0,
+    )
+    # Hits land strictly at 1.5075s (5 Rage), 3.015s (10 Rage), 4.5225s (15 Rage); at t=3.000s Rage is still 5 < 10!
+    assert abs(rf_m_sep - 1.0) < 1e-9, (
+        f"Channel restart at 3.000s must not trigger Rageforged before 3.015s hit: {rf_m_sep}"
+    )
+    expected_avg_r = (5.0 * 1.5075 + 10.0 * 1.5075 + 15.0 * (6.0 - 4.5225)) / 6.0
+    assert abs(avg_r_sep - expected_avg_r) < 1e-6, (avg_r_sep, expected_avg_r)
+
     # R1 Blocker #3 (Endgame): Attrition is Hit-only (Bleed DoT untouched!) & `32M / eff_dps_32m == ttk_s`!
     e_attr = copy.deepcopy(saved["early"])
     e_no_attr = copy.deepcopy(saved["early"])
@@ -300,6 +319,49 @@ def test_r1_blockers_rageforged_clear_spend_attrition_hit_only_and_skill_isolati
         )
         assert ev_bc_heft["legal"] and ev_bc_plain["legal"]
         assert ev_bc_heft["boss_dps"] > ev_bc_plain["boss_dps"], "Blade Conduit must use its own linked Heft support!"
+
+    # R2 Codex #1: Slicing Winds clear wave MUST use its own linked supports (e.g. Heft) & non-channel scaling!
+    sk5_sw_base_buffs = [b for b in sk5_base["buffs"] if b[0] != "Slicing Winds"]
+    sk5_sw_heft = dict(
+        sk5_base,
+        buffs=[*sk5_sw_base_buffs, ("Slicing Winds", ("Heft", "Perpetual Charge"))],
+    )
+    sk5_sw_plain = dict(
+        sk5_base,
+        buffs=[*sk5_sw_base_buffs, ("Slicing Winds", ("Perpetual Charge",))],
+    )
+    ev_sw_heft = CO.evaluate_campaign_act(
+        5,
+        act5["alloc_nodes"],
+        act5["weapon_base"],
+        act5["gear_profile"],
+        sk5_sw_heft,
+        act5["asc_nodes"],
+        travel_map_override=act5["travel_allocs"],
+        jewel_loadout=jwls5,
+        karui_lesson=karui,
+    )
+    ev_sw_plain = CO.evaluate_campaign_act(
+        5,
+        act5["alloc_nodes"],
+        act5["weapon_base"],
+        act5["gear_profile"],
+        sk5_sw_plain,
+        act5["asc_nodes"],
+        travel_map_override=act5["travel_allocs"],
+        jewel_loadout=jwls5,
+        karui_lesson=karui,
+    )
+    assert ev_sw_heft["legal"] and ev_sw_plain["legal"]
+    assert ev_sw_heft["clear_dps"] > ev_sw_plain["clear_dps"], (
+        "Heft on Slicing Winds must increase Slicing Winds clear wave DPS!"
+    )
+
+    # Claude nit: Zero campaign skill candidates across Acts 1-6 may have divergent supports on the same boss/clear skill.
+    for act_i in range(1, 7):
+        for cand in CO._campaign_skill_candidates(act_i):
+            if cand["main_boss"][0] == cand["main_clear"][0]:
+                assert tuple(cand["main_boss"][1]) == tuple(cand["main_clear"][1]), (act_i, cand["id"])
 
 
 def test_campaign_mechanics_blade_conduit_perforate_combat_frenzy_lifetap():
