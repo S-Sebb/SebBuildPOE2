@@ -11160,7 +11160,9 @@ def resolve_replay_heralds(payload: Mapping[str, object]) -> tuple[str, ...]:
     return ("Herald of Blood",)
 
 
-def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_states: int = 160):
+def _replay_tier(
+    tier: str, payload: dict, *, stress: bool = False, impale_max_states: int = 160, marginal_probe: bool = False
+):
     from sebbuild_poe2.maa_sword import builder as B
 
     anoint = str(payload.get("anoint_name") or "")
@@ -11307,6 +11309,7 @@ def _replay_tier(tier: str, payload: dict, *, stress: bool = False, impale_max_s
         enforce_price_cap=bool(jwls),
         travel_allocs_override=payload.get("travel_allocs"),
         include_stress_replay=stress,
+        _allow_disconnected_probe=marginal_probe,
     )
     return r_chk, bp_rep, items, jwls, disc
 
@@ -13865,6 +13868,7 @@ def _worker_maa_fun_comfort_eval(args: tuple) -> tuple[int, dict | None, dict | 
         # Verify Set I (WS1) travel-attribute feasibility alongside Set II so Pass 2 never selects a variant
         # that passes Set II while failing `sync_endgame_with_monotonic_travel` on Set I (e.g. Blink + Spirit amulet).
         ws1_nodes = list(out_rec.get("weapon_set_1_nodes") or ())
+        ws1_tm: dict[str, str] | None = None
         if ws1_nodes:
             from sebbuild_poe2.maa_sword import builder as _B
 
@@ -14006,7 +14010,10 @@ def _worker_maa_fun_comfort_eval(args: tuple) -> tuple[int, dict | None, dict | 
                 )
                 if min(s1, s2) < ns or min(d1, d2) < nd or min(i1, i2) < ni:
                     return idx, None, None, f"ws1 attr shortfall {s1}/{d1}/{i1} vs {ns}/{nd}/{ni}"
+            ws1_tm = tm
         ledger = build_maa_whole_build_cost_ledger(tier, out_rec, items, svs, anoint_name=anoint)
+        # Private search field (popped by the Pass-2 absorber): conservative Set I PoB2 TotalEHP estimate.
+        out_rec["_ws1_ehp_search_est"] = _ws1_ehp_search_est(tier, payload, out_rec, travel_allocs=ws1_tm)
         return idx, out_rec, ledger, ""
     except (ValueError, RuntimeError, AssertionError, KeyError) as exc:
         return idx, None, None, str(exc)
@@ -14091,11 +14098,13 @@ def _make_fc_variant_payload(
     preserve_exact: bool = False,
     anoint_override: str | None = None,
     prism_cyclone: tuple[str, int] | None = None,
+    jewel_override: Mapping[str, Mapping[str, object]] | None = None,
 ) -> dict:
     """Copy ``base`` with Pass-2 comfort/fun or pure-Boss/Clear probe overrides applied.
 
     ``prism_cyclone=(socket_nid, level)`` puts ``Prism of Belief (+level Cyclone)`` into that jewel socket, replacing
     the existing Prism there or a standard rare jewel (``_pure_clear_prism_sockets`` picks legal sockets).
+    ``jewel_override`` maps socket ids to serialized jewels (e.g. `_offensive_emerald_jewel`) placed there.
     """
     p = copy.deepcopy(base)
     p.pop("search_evidence", None)
@@ -14158,6 +14167,15 @@ def _make_fc_variant_payload(
                 if str(jd.get("socket_nid")) == pr_sock
                 else jd
             )
+            for jd in js_d.get("jewels") or ()
+        ]
+        p["jewel_summary"] = js_d
+    if jewel_override:
+        js_d = copy.deepcopy(p.get("jewel_summary") or {})
+        js_d["jewels"] = [
+            copy.deepcopy(jewel_override[str(jd.get("socket_nid"))])
+            if str(jd.get("socket_nid")) in jewel_override
+            else jd
             for jd in js_d.get("jewels") or ()
         ]
         p["jewel_summary"] = js_d
@@ -14313,6 +14331,472 @@ def _cyc_single_slot_polish(bar: Sequence[str]) -> list[tuple[str, list[str]]]:
             if _cyc_bar_categories_ok(cand):
                 out.append((f"{old}->{rep}", cand))
     return out
+
+
+# Offensive Emerald rare-jewel templates (`data/poe2db_1.0/mods_json/Emerald.json`: inc_attack 8-12 prefix,
+# inc_as 2-4 suffix, inc_crit_dmg 12-18 suffix) rolled with `TOH.realistic_roll_value` like every other rare template.
+_OFFENSIVE_EMERALD_TEMPLATES: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
+    ("em_as_cd", (("inc_as", "suffix"), ("inc_crit_dmg", "suffix"))),
+    ("em_atk_as_cd", (("inc_attack", "prefix"), ("inc_as", "suffix"), ("inc_crit_dmg", "suffix"))),
+)
+# Set I (WS1) clear ascent: Set I nodes never touch Set II Worldcutter bossing, so they are free clear DPS.
+_WS1_ASCENT_MAX_ROUNDS = 7
+_WS1_ASCENT_EXACT_PER_ROUND = 96
+_WS1_ASCENT_MAX_HOPS = 3
+_WS1_COMFORT_SEEDS = 6
+_WS1_PROTECT_WEIGHT = 1e12
+
+
+def _offensive_emerald_jewel(tier: str, socket_nid: str, specs: Sequence[tuple[str, str]]) -> dict[str, object]:
+    """Serialized standard rare Emerald (same schema as `jewel_summary.jewels`) at realistic tier rolls."""
+    pool = je.load_standard_rare_jewel_pool()
+    mods: list[dict[str, object]] = []
+    for sk, at in specs:
+        sp = pool["Emerald"][je.canonical_rare_jewel_stat_key(sk)]
+        val = float(TOH.realistic_roll_value(sp.min_val, sp.max_val, tier, step=1.0))
+        mods.append(
+            {
+                "stat_key": sk,
+                "value": val,
+                "affix_type": at,
+                "roll_quality": v4.compute_rare_mod_roll_quality("Emerald", sk, val),
+            }
+        )
+    return {
+        "family": "standard_rare",
+        "socket_nid": str(socket_nid),
+        "base_type": "Emerald",
+        "mods": mods,
+        "has_liquid_contempt_fracture": False,
+        "corrupt_implicit": None,
+    }
+
+
+def _clear_gear_variants(tier: str, row: Mapping[str, object]) -> list[tuple[str, dict[str, object]]]:
+    """Clear-DPS gear overrides: {own, Saqawal} rune x {own, no Shock and Awe} x {own, offensive Emerald} rares."""
+    rare_socks = [
+        str(j["socket_nid"])
+        for j in (((row.get("jewel_summary") or {}).get("jewels")) or ())  # type: ignore[union-attr]
+        if j.get("family") == "standard_rare"
+    ]
+    jewel_opts: list[tuple[str, dict[str, dict[str, object]] | None]] = [("", None)]
+    if rare_socks:
+        for em_lbl, em_specs in _OFFENSIVE_EMERALD_TEMPLATES:
+            jewel_opts.append((em_lbl, {s: _offensive_emerald_jewel(tier, s, em_specs) for s in rare_socks}))
+    cur_rune = str((row.get("gear_spec") or {}).get("weapon_runes") or "")  # type: ignore[union-attr]
+    rune_opts: list[str | None] = [None] + (["saqawal_iron"] if cur_rune != "saqawal_iron" else [])
+    rf = ((row.get("manual_actions") or {}).get("rotation_flags")) or {}  # type: ignore[union-attr]
+    sa_opts: list[bool] = [False] + ([True] if rf.get("use_shock_and_awe") else [])
+    out: list[tuple[str, dict[str, object]]] = []
+    for rn in rune_opts:
+        for sa_off in sa_opts:
+            for jl, jo in jewel_opts:
+                lbl = "|".join(x for x in (f"rune={rn}" if rn else "", "no_sa" if sa_off else "", jl) if x)
+                kw: dict[str, object] = {"preserve_exact": True}
+                if rn:
+                    kw["gs_override"] = {"weapon_runes": rn}
+                if sa_off:
+                    kw["opt_override"] = {"use_shock_and_awe": False}
+                if jo:
+                    kw["jewel_override"] = jo
+                out.append((lbl or "own", kw))
+    return out
+
+
+def _ws1_mapping_ehp_proxy(res: Mapping[str, object]) -> float:
+    """Set I (WS1) PoB2 TotalEHP life-ratio proxy (`_eval_endgame_passive_candidate.mapping_ehp_est`)."""
+    d = res.get("defenses") or {}
+    c = res.get("clearing") or {}
+    life = float(d.get("life") or 0.0)  # type: ignore[union-attr]
+    return float(d.get("pob_total_ehp_est") or 0.0) * float(c.get("clear_life") or life) / max(1.0, life)  # type: ignore[union-attr]
+
+
+# The life-ratio proxy ignores Set I armour/evasion/resistance nodes (e.g. Late dropping `46475` 12% increased Armour
+# and Evasion cost ~240 live WS1 EHP at an unchanged proxy). Near the floor, re-simulate Set I as the active tree.
+# On Late that mirrored estimate overestimated live PoB2 v0.26.0 WS1 TotalEHP by ~100 (12,318 vs 12,217 and
+# 12,072 vs 11,975), so it keeps the same 200 EHP margin as `passive_search._mapping_ehp_qualified`.
+_WS1_EHP_PROXY_SAFE_MARGIN = 1500.0
+_WS1_EHP_MIRROR_MARGIN = 200.0
+
+
+def _ws1_mirror_ehp_est(
+    tier: str,
+    payload: Mapping[str, object],
+    res: Mapping[str, object] | None = None,
+    *,
+    travel_allocs: Mapping[str, str] | None = None,
+) -> float | None:
+    """PoB2 TotalEHP search estimate with Set I (shared + Set I nodes) as the active passive tree."""
+    from sebbuild_poe2.maa_sword import builder as B
+
+    src = res if (res is not None and res.get("alloc_nodes")) else payload
+    ws2 = {str(n) for n in src["weapon_set_2_nodes"]}  # type: ignore[union-attr]
+    ws1 = {str(n) for n in src["weapon_set_1_nodes"]}  # type: ignore[union-attr]
+    shared = {str(n) for n in src["alloc_nodes"]} - ws2  # type: ignore[union-attr]
+    base_tm = travel_allocs or (res.get("travel_allocs") if res is not None else None) or payload.get("travel_allocs")
+    tm: dict[str, str] | None = None
+    if isinstance(base_tm, Mapping) and base_tm:
+        tm = {str(k): str(v) for k, v in base_tm.items()}
+        for k, v in ((res.get("ws1_travel_allocs") if res is not None else None) or {}).items():  # type: ignore[union-attr]
+            tm.setdefault(str(k), str(v))
+        for n in ws1:
+            if _is_attr_node(n, B.RAW_NODES):
+                tm.setdefault(n, "str")  # engine default for Set I travel attributes
+    mirrored = dict(
+        payload,
+        alloc_nodes=sorted(shared | ws1, key=int),
+        weapon_set_2_nodes=sorted(ws1, key=int),
+        weapon_set_1_nodes=sorted(ws2, key=int),
+        travel_allocs=tm,
+    )
+    try:
+        r = _replay_tier(tier, mirrored, impale_max_states=16, marginal_probe=True)[0]
+    except AssertionError:
+        if tm is None:
+            return None
+        try:
+            r = _replay_tier(tier, dict(mirrored, travel_allocs=None), impale_max_states=16, marginal_probe=True)[0]
+        except (AssertionError, ValueError, KeyError, RuntimeError):
+            return None
+    except (ValueError, KeyError, RuntimeError):
+        return None
+    return float(r["defenses"].get("pob_total_ehp_est", 0.0))
+
+
+def _ws1_ehp_search_est(
+    tier: str,
+    payload: Mapping[str, object],
+    res: Mapping[str, object],
+    *,
+    travel_allocs: Mapping[str, str] | None = None,
+) -> tuple[float, float]:
+    """Set I PoB2 TotalEHP search estimates ``(selection, reference)``.
+
+    Far above the floor both are the life-ratio proxy. Near it the mirrored estimate is used: ``selection`` keeps the
+    200 EHP margin (a shipped pick must pass live PoB2), ``reference`` drops it so `DamageOptimumRef` never excludes a
+    build that could still be legal.
+    """
+    proxy = _ws1_mapping_ehp_proxy(res)
+    floor = float(MAA_POB_EHP_FLOORS.get(tier, 0.0))
+    if floor <= 0.0 or proxy >= floor + _WS1_EHP_PROXY_SAFE_MARGIN:
+        return proxy, proxy
+    mirror = _ws1_mirror_ehp_est(tier, payload, res, travel_allocs=travel_allocs)
+    if mirror is None:
+        return 0.0, 0.0
+    return min(proxy, mirror - _WS1_EHP_MIRROR_MARGIN), mirror
+
+
+def _worker_ws1_marginal_clear(args: tuple) -> tuple[str, float | None, bool]:
+    """Picklable worker: raw clear DPS of a (possibly oversized/disconnected) Set I probe for marginal node values.
+
+    Probes only rank exchanges (every accepted Set I tree is replayed exactly), so they skip the legality checks and
+    cap the Set II impale state space (clear DPS does not depend on it).
+    """
+    key, tier, payload = args
+    try:
+        r = _replay_tier(tier, payload, impale_max_states=16, marginal_probe=True)[0]
+    except (AssertionError, ValueError, KeyError, RuntimeError):
+        return key, None, False
+    attrs = r.get("attributes") or {}
+    legal = bool(
+        (r["offense"].get("sustain_detail") or {}).get("sustain_ok", False)
+        and r["clearing"].get("clear_sustain_ok", False)
+        and all(attrs.get(k, 0) >= attrs.get("req_" + k, 0) for k in ("str", "dex", "int"))
+        and float(r["spirit"]["used"]) <= float(r["spirit"]["total"])
+    )
+    if legal and key[0] == "-":
+        # Only removals can lower Set I defences (an added node never removes life/armour/evasion).
+        legal = meets_pob_ehp_threshold(tier, _ws1_ehp_search_est(tier, payload, r)[0])
+    return key, float(r["clearing"]["clear_dps"]), legal
+
+
+def _ws1_ascent_domain(row: Mapping[str, object], tg: v4.TreeGraph, *, max_hops: int) -> set[str]:
+    """Allowed non-shared, non-Set-II nodes within ``max_hops`` of the Set I tree (same filter as passive_search)."""
+    from sebbuild_poe2.maa_sword import builder as B
+    from sebbuild_poe2.maa_sword import passive_search as PS
+
+    ws2 = {str(n) for n in row["weapon_set_2_nodes"]}  # type: ignore[union-attr]
+    shared = {str(n) for n in row["alloc_nodes"]} - ws2  # type: ignore[union-attr]
+    ws1 = {str(n) for n in row["weapon_set_1_nodes"]}  # type: ignore[union-attr]
+    root = B.DUELIST_ROOT
+    occupied = shared | ws1 | ws2 | {str(n) for n in row.get("disconnected_nodes") or ()}  # type: ignore[union-attr]
+    excluded = PS._excluded_notable_names(dict(row))
+    dist = {u: 0 for u in shared | ws1 | {root}}
+    frontier = sorted(dist, key=int)
+    out: set[str] = set()
+    for d_i in range(max_hops):
+        nxt: list[str] = []
+        for u in frontier:
+            for nb in sorted(tg.adj.get(u, ()), key=int):
+                if nb in dist or nb in occupied:
+                    continue
+                if not PS._allowed_target_node(
+                    nb,
+                    root,
+                    tg.eff_nodes,
+                    B.RAW_NODES,
+                    forbidden=occupied,
+                    allow_keystones=True,
+                    allow_empty_sockets=False,
+                    excluded_names=excluded,
+                ):
+                    continue
+                dist[nb] = d_i + 1
+                nxt.append(nb)
+                out.add(nb)
+        frontier = nxt
+    return out
+
+
+def _ws1_ascent_proposals(
+    row: Mapping[str, object], tg: v4.TreeGraph, weights: Mapping[str, float], *, max_hops: int, limit: int
+) -> list[tuple[float, frozenset[str]]]:
+    """Legal same-size Set I exchanges (1-node, branch, DP, cluster) ranked by additive simulated clear marginals."""
+    from sebbuild_poe2.maa_sword import builder as B
+    from sebbuild_poe2.maa_sword import passive_search as PS
+
+    ws2 = {str(n) for n in row["weapon_set_2_nodes"]}  # type: ignore[union-attr]
+    shared = {str(n) for n in row["alloc_nodes"]} - ws2  # type: ignore[union-attr]
+    ws1 = {str(n) for n in row["weapon_set_1_nodes"]}  # type: ignore[union-attr]
+    cur_m = shared | ws1
+    root = B.DUELIST_ROOT
+    # Shared (protected) nodes and unprobed nodes carry zero marginal; every tree node needs a weight entry.
+    w_full = {n: float(weights.get(n, 0.0)) for n in tg.eff_nodes}
+    props, _cnt = PS._multi_node_proposals(
+        cur_m,
+        root,
+        tg,
+        B.RAW_NODES,
+        protected=shared,
+        forbidden=ws2,
+        weights=w_full,
+        max_hops=max_hops,
+        excluded_names=PS._excluded_notable_names(dict(row)),
+        cluster_max_size=10,
+        cluster_limit=200,
+        dp_slack=8,
+        dp_limit=64,
+        dp_frontier_cap=40,
+    )
+    gains: dict[frozenset[str], float] = {}
+    for cand in props:
+        w1 = frozenset(cand - shared)
+        if w1 in gains or len(w1) != len(ws1) or (w1 & ws2):
+            continue
+        gain = sum(float(weights.get(n, 0.0)) for n in w1 - ws1) - sum(float(weights.get(n, 0.0)) for n in ws1 - w1)
+        if gain > 0.0:
+            gains[w1] = gain
+    # Shared + Set II are untouched, so only the Set I half of `_is_valid_endgame_split` needs re-checking
+    # (lazily, best-ranked first: the connectivity/attribute-hygiene audit dominates proposal cost).
+    out: list[tuple[float, frozenset[str]]] = []
+    for g, w1 in sorted(((g, w1) for w1, g in gains.items()), key=lambda x: (-x[0], sorted(x[1], key=int))):
+        active = shared | w1
+        if (
+            verify_connected(active, root, tg.adj)
+            and audit_attribute_node_hygiene(active, tg.adj, B.RAW_NODES, root=root).is_clean
+        ):
+            out.append((g, w1))
+            if len(out) >= limit:
+                break
+    return out
+
+
+def _ws1_clear_round(
+    t: str,
+    tg: v4.TreeGraph,
+    pool: concurrent.futures.ProcessPoolExecutor,
+    *,
+    res_by_label: Mapping[str, tuple[dict, bool]],
+    payload_of: Mapping[str, dict],
+    tmpl_by_label: Mapping[str, dict],
+    all_records_for_ref: Sequence[Mapping[str, object]],
+    fc_candidates_nomargin: Sequence[tuple[dict, bool, str]],
+    enqueue,
+    run_new_tasks,
+    n_tasks,
+    make_variant,
+) -> dict[str, object]:
+    """Pass-2 round 3: Set I (WS1) clear ascent + offensive Emerald / Saqawal / Shock-and-Awe clear gear.
+
+    1. Pure Clear: the best legal clear candidate gets every `_clear_gear_variants` override, then a deterministic
+       Set I local ascent (shared + Set II fixed). Each round simulates every single-node Set I marginal, ranks legal
+       same-size exchanges (1-node, branch, DP, cluster) by those marginals, and replays the top ones exactly.
+       Every replayed candidate joins the `DamageOptimumRef` pool, so `opt_clear` includes the Set I optimum.
+    2. Comfort: the ascent trajectory (AoE -> damage Set I trees) is transplanted, with the clear gear, onto the top
+       fun-gate candidates that clear both boss floors, so selection can trade clear DPS against AoE comfort.
+    """
+
+    def _run(items: Sequence[tuple[str, dict, dict]]) -> list[str]:
+        start = n_tasks()
+        lbls = [enqueue(lb, pl, tr) for lb, pl, tr in items]
+        if n_tasks() > start:
+            run_new_tasks(start)
+        return lbls
+
+    def _ok_clear(lbl: str) -> float | None:
+        got = res_by_label.get(lbl)
+        if got is None or not got[1]:
+            return None
+        return float((got[0].get("clearing") or {}).get("clear_dps") or 0.0)
+
+    def _best(lbls: Iterable[str]) -> tuple[float, str] | None:
+        return max(((c, lb) for lb in lbls if (c := _ok_clear(lb)) is not None), default=None)
+
+    ev: dict[str, object] = {"probes": 0, "exact": 0, "rounds": 0, "trajectory": []}
+    seed = _best(res_by_label)
+    if seed is None:
+        return ev
+    # Provisional (pre-ascent) comfort winner: always a comfort seed so the incumbent pick gets the clear upgrades.
+    pre_ref, pre_meta = build_maa_damage_optimum_ref(t, all_records_for_ref, threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC)
+    try:
+        pre_winner: str | None = str(
+            select_maa_fun_comfort_winner(t, list(fc_candidates_nomargin), pre_ref, pre_meta)[2]["winner_label"]
+        )
+    except RuntimeError:
+        pre_winner = None
+    seed_lbl = seed[1]
+    seed_p = payload_of[seed_lbl]
+    gear_lbls = _run(
+        [
+            (f"{seed_lbl}|clr_gear={g_lbl}", make_variant(seed_p, **g_kw), tmpl_by_label[seed_lbl])
+            for g_lbl, g_kw in _clear_gear_variants(t, seed_p)
+        ]
+    )
+    best = _best([seed_lbl, *gear_lbls])
+    assert best is not None
+    asc_clear, asc_lbl = best
+    asc_p = payload_of[asc_lbl]
+    ev.update(seed_label=seed_lbl, seed_clear=seed[0], gear_label=asc_lbl, gear_clear=asc_clear)
+    traj: list[tuple[frozenset[str], float, str]] = [(frozenset(asc_p["weapon_set_1_nodes"]), asc_clear, asc_lbl)]
+    # Each round re-simulates every single-node clear marginal against the current tree (removal loss for Set I
+    # nodes, addition gain for the frontier) so the additive exchange ranking never goes stale.
+    t_probe = t_exact = 0.0
+    for rnd in range(_WS1_ASCENT_MAX_ROUNDS):
+        cur = {str(n) for n in asc_p["weapon_set_1_nodes"]}
+        dom = _ws1_ascent_domain(asc_p, tg, max_hops=_WS1_ASCENT_MAX_HOPS)
+        probe_base = dict(asc_p)
+        if not probe_base.get("travel_allocs"):
+            probe_base["travel_allocs"] = res_by_label[asc_lbl][0].get("travel_allocs")
+        probes = [
+            (f"-{n}", t, dict(probe_base, weapon_set_1_nodes=sorted(cur - {n}, key=int))) for n in sorted(cur, key=int)
+        ]
+        # Frontier nodes without any parsed clear/offence stat (pure bridges, defences) keep zero marginal unprobed.
+        probes += [
+            (f"+{n}", t, dict(probe_base, weapon_set_1_nodes=sorted(cur | {n}, key=int)))
+            for n in sorted(dom, key=int)
+            if _is_attr_node(n, v4.RAW_NODES) or _score_maa_passive_node_breakdown(n).clear_score > 0.0
+        ]
+        t_p0 = time.time()
+        weights: dict[str, float] = {}
+        for key, clr, legal in pool.map(_worker_ws1_marginal_clear, probes, chunksize=4):
+            if key[0] == "-":
+                # A node whose lone removal breaks sustain/attributes/Set I EHP is protected (never cut).
+                weights[key[1:]] = (asc_clear - clr) if (clr is not None and legal) else _WS1_PROTECT_WEIGHT
+            else:
+                weights[key[1:]] = (clr - asc_clear) if (clr is not None and legal) else 0.0
+        t_probe += time.time() - t_p0
+        ev["probes"] = int(ev["probes"]) + len(probes)  # type: ignore[arg-type]
+        props = _ws1_ascent_proposals(
+            asc_p, tg, weights, max_hops=_WS1_ASCENT_MAX_HOPS, limit=_WS1_ASCENT_EXACT_PER_ROUND
+        )
+        if not props:
+            break
+        t_e0 = time.time()
+        lbls = _run(
+            [
+                (
+                    f"{traj[0][2]}|ws1_asc{rnd}#{i}",
+                    dict(asc_p, weapon_set_1_nodes=sorted(w1, key=int)),
+                    tmpl_by_label[asc_lbl],
+                )
+                for i, (_g, w1) in enumerate(props)
+            ]
+        )
+        t_exact += time.time() - t_e0
+        ev["exact"] = int(ev["exact"]) + len(props)  # type: ignore[arg-type]
+        ev["rounds"] = rnd + 1
+        best = _best(lbls)
+        if best is None or best[0] <= asc_clear * (1.0 + 1e-6):
+            break
+        asc_clear, asc_lbl = best
+        asc_p = payload_of[asc_lbl]
+        traj.append((frozenset(asc_p["weapon_set_1_nodes"]), asc_clear, asc_lbl))
+    print(
+        f"  [{t.upper():5s}] WS1 clear ascent {ev['gear_clear']:,.0f} -> {asc_clear:,.0f} in {ev['rounds']} rounds "
+        f"(probes={ev['probes']} {t_probe:.1f}s, exact={ev['exact']} {t_exact:.1f}s)",
+        flush=True,
+    )
+    ev["trajectory"] = [
+        {
+            "label": lb,
+            "clear_dps": round(c, 1),
+            "removed": sorted(traj[0][0] - w1, key=int),
+            "added": sorted(w1 - traj[0][0], key=int),
+        }
+        for w1, c, lb in traj
+    ]
+
+    # Comfort: transplant the Set I trajectory + clear gear onto the top boss-floor fun-gate candidates.
+    prov_ref, prov_meta = build_maa_damage_optimum_ref(t, all_records_for_ref, threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC)
+    thr = float(prov_ref.threshold_frac)
+    seeds: list[tuple[float, str]] = []
+    for r_c, ok_c, lbl_c in fc_candidates_nomargin:
+        if not ok_c:
+            continue
+        off_c = r_c.get("offense") or {}
+        if float(off_c["std"]["eff_dps_32m"]) < thr * float(prov_meta["opt_boss_std"]):
+            continue
+        if float(off_c["exp"]["eff_dps_32m"]) < thr * float(prov_meta["opt_boss_exp"]):
+            continue
+        bd_c = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(r_c, t), prov_ref)
+        if bd_c["passes_fun_gate"] >= 0.5:
+            seeds.append((float(bd_c["total"] - bd_c["dps_tiebreak"]), lbl_c))
+    seeds.sort(key=lambda x: (-x[0], x[1]))
+    if pre_winner is not None:
+        seeds.insert(0, (math.inf, pre_winner))
+    from sebbuild_poe2.maa_sword import builder as B
+    from sebbuild_poe2.maa_sword import passive_search as PS
+
+    items: list[tuple[str, dict, dict]] = []
+    used_seeds: list[str] = []
+    seen_families: set[str] = set()
+    for _sc, lbl_c in seeds:
+        if len(used_seeds) >= _WS1_COMFORT_SEEDS:
+            break
+        # One seed per family: single-slot Cyclone polishes of one candidate share everything else.
+        family = re.sub(r"\|cyc_polish=[^|]*", "", lbl_c)
+        if family in seen_families:
+            continue
+        seen_families.add(family)
+        s_p = payload_of[lbl_c]
+        ws2 = {str(n) for n in s_p["weapon_set_2_nodes"]}
+        shared = {str(n) for n in s_p["alloc_nodes"]} - ws2
+        own_ws1 = frozenset(str(n) for n in s_p["weapon_set_1_nodes"])
+        tr_sets = [
+            (i, w1)
+            for i, (w1, _c, _lb) in enumerate(traj)
+            if w1 != own_ws1 and PS._is_valid_endgame_split(shared, set(w1), ws2, B.DUELIST_ROOT, tg.adj, B.RAW_NODES)
+        ]
+        gear = [(g_lbl, g_kw) for g_lbl, g_kw in _clear_gear_variants(t, s_p) if "no_sa" not in g_lbl]
+        if not tr_sets and len(gear) <= 1:
+            continue
+        used_seeds.append(lbl_c)
+        for g_lbl, g_kw in gear:
+            g_p = make_variant(s_p, **g_kw)
+            if g_lbl != "own":
+                items.append((f"{lbl_c}|clr_gear={g_lbl}", g_p, tmpl_by_label[lbl_c]))
+            for i, w1 in tr_sets:
+                items.append(
+                    (
+                        f"{lbl_c}|clr_gear={g_lbl}|ws1_traj{i}",
+                        dict(g_p, weapon_set_1_nodes=sorted(w1, key=int)),
+                        tmpl_by_label[lbl_c],
+                    )
+                )
+    _run(items)
+    ev["comfort_seeds"] = used_seeds
+    ev["comfort_trials"] = len(items)
+    return ev
 
 
 def _expand_and_select_late_chase_fun_comfort(
@@ -14509,6 +14993,15 @@ def _expand_and_select_late_chase_fun_comfort(
                     for jd in ((p.get("jewel_summary") or {}).get("jewels") or ())
                     if jd.get("family") == "prism_of_belief"
                 ],
+                "rare_jw": [
+                    [
+                        jd.get("socket_nid"),
+                        jd.get("base_type"),
+                        [[m.get("stat_key"), m.get("value")] for m in jd["mods"]],
+                    ]
+                    for jd in ((p.get("jewel_summary") or {}).get("jewels") or ())
+                    if jd.get("family") == "standard_rare"
+                ],
                 "alloc": list(p.get("alloc_nodes") or ()),
                 "ws1": list(p.get("weapon_set_1_nodes") or ()),
                 "ws2": list(p.get("weapon_set_2_nodes") or ()),
@@ -14537,16 +15030,20 @@ def _expand_and_select_late_chase_fun_comfort(
 
     tasks: list[tuple[int, str, dict]] = []
     task_meta: list[tuple[str, dict, str]] = []  # (label, template_refined_row, bucket)
-    seen_sigs: set[str] = set()
+    label_by_sig: dict[str, str] = {}
+    payload_of: dict[str, dict] = {}
 
-    def _enqueue(lbl: str, payload: dict, tmpl_row: dict) -> None:
+    def _enqueue(lbl: str, payload: dict, tmpl_row: dict) -> str:
+        """Queue a unique payload; return the label it is evaluated under (an earlier duplicate's label if seen)."""
         sig = _payload_sig(payload)
-        if sig in seen_sigs:
-            return
-        seen_sigs.add(sig)
+        if sig in label_by_sig:
+            return label_by_sig[sig]
+        label_by_sig[sig] = lbl
+        payload_of[lbl] = payload
         idx = len(tasks)
         tasks.append((idx, t, payload))
         task_meta.append((lbl, tmpl_row, _maa_archetype_bucket(payload)))
+        return lbl
 
     for a_idx, (a_lbl, a_row, tmpl_row) in enumerate(anchors):
         cur_sp = str(a_row.get("spirit_preset") or "hob_berserk_vit2")
@@ -15226,6 +15723,7 @@ def _expand_and_select_late_chase_fun_comfort(
     fc_candidates_nomargin: list[tuple[dict, bool, str]] = []
     tmpl_by_label: dict[str, dict] = {}
     ledger_by_label: dict[str, dict] = {}
+    res_by_label: dict[str, tuple[dict, bool]] = {}
     bucket_cov: dict[str, dict[str, object]] = {
         bk: {"attempted": 0, "accepted": 0, "rejected": 0, "reasons": Counter()} for bk in _MAA_ARCHETYPE_BUCKETS
     }
@@ -15241,8 +15739,14 @@ def _expand_and_select_late_chase_fun_comfort(
                 b_entry["rejected"] = int(b_entry["rejected"]) + 1  # type: ignore[arg-type]
                 b_entry["reasons"][_maa_fc_rejection_reason(t, None, None, err_msg, use_search_margin=False)] += 1  # type: ignore[index]
                 continue
-            ok_ref = _is_maa_fc_hard_ok(t, r_out, ledger, use_search_margin=False)
-            ok_sel = _is_maa_fc_hard_ok(t, r_out, ledger, use_search_margin=True)
+            # Set I (WS1) must also clear the PoB2 TotalEHP floor (`_ws1_ehp_search_est`): with the search margin for
+            # selection, without it for `DamageOptimumRef` eligibility.
+            ws1_sel_est, ws1_ref_est = r_out.pop("_ws1_ehp_search_est", (0.0, 0.0))
+            ok_ws1_sel = meets_pob_ehp_threshold(t, float(ws1_sel_est))
+            ok_ref = meets_pob_ehp_threshold(t, float(ws1_ref_est)) and _is_maa_fc_hard_ok(
+                t, r_out, ledger, use_search_margin=False
+            )
+            ok_sel = ok_ws1_sel and _is_maa_fc_hard_ok(t, r_out, ledger, use_search_margin=True)
             if ok_ref:
                 b_entry["accepted"] = int(b_entry["accepted"]) + 1  # type: ignore[arg-type]
                 all_records_for_ref.append(_compact_pass1_dps_row(r_out, lbl))
@@ -15253,6 +15757,7 @@ def _expand_and_select_late_chase_fun_comfort(
             fc_candidates_nomargin.append((r_out, ok_ref, lbl))
             tmpl_by_label[lbl] = tmpl_row
             ledger_by_label[lbl] = ledger
+            res_by_label[lbl] = (r_out, ok_ref)
 
     _absorb(eval_outs)
 
@@ -15314,6 +15819,22 @@ def _expand_and_select_late_chase_fun_comfort(
     n_cyc_polish = len(tasks) - n_round1 - n_anoint_sweep
     if len(tasks) > n_round1:
         _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[n_round1:])))
+    n_round2 = len(tasks)
+    ws1_ascent_ev = _ws1_clear_round(
+        t,
+        tg,
+        pool,
+        res_by_label=res_by_label,
+        payload_of=payload_of,
+        tmpl_by_label=tmpl_by_label,
+        all_records_for_ref=all_records_for_ref,
+        fc_candidates_nomargin=fc_candidates_nomargin,
+        enqueue=_enqueue,
+        run_new_tasks=lambda start: _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[start:]))),
+        n_tasks=lambda: len(tasks),
+        make_variant=_make_variant_payload,
+    )
+    n_round3 = len(tasks) - n_round2
 
     ref, ref_meta = build_maa_damage_optimum_ref(t, all_records_for_ref, threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC)
     try:
@@ -15342,6 +15863,7 @@ def _expand_and_select_late_chase_fun_comfort(
     se_out["whole_build_cost_ledger"] = win_ledger
     se_out["damage_optimum_ref"] = ref_meta
     se_out["fun_comfort_breakdown"] = win_bd
+    se_out["ws1_clear_ascent"] = ws1_ascent_ev
     se_out["fun_comfort_metrics"] = fc_summary["winner_metrics"]
     se_out["fun_comfort_runner_ups"] = fc_summary["runner_ups"]
     se_out["fun_comfort_archetype_coverage"] = (
@@ -15358,6 +15880,7 @@ def _expand_and_select_late_chase_fun_comfort(
         "pool_passing_both": fc_summary["pool_passing_both"],
         "round2_anoint_sweep": n_anoint_sweep,
         "round2_cyc_polish": n_cyc_polish,
+        "round3_ws1_clear": n_round3,
         "elapsed_s": round(time.time() - t0, 2),
     }
     out["search_evidence"] = se_out

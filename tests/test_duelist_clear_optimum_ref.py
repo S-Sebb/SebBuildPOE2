@@ -14,6 +14,9 @@ from sebbuild_poe2.maa_sword import optimizer as opt
 PURE_CLEAR_BAR = ["Close Combat II", "Rageforged II", "Momentum", "Burgeon II", "Rage III"]
 # Codex R2: Deep Trance (40166) + Prism of Belief (+3 Cyclone) + PURE_CLEAR_BAR on the shipped Chase kit.
 CHASE_DT_PRISM_CLEAR_DPS = 1_451_753.0
+# Codex R3: Set-I-optimized pure-Clear builds with offensive Emeralds (passing sustain, export, live PoB2 EHP).
+LATE_R3_WS1_CLEAR_DPS = 782_123.0
+CHASE_R3_WS1_CLEAR_DPS = 1_721_747.0
 
 
 @cache
@@ -105,3 +108,58 @@ def test_cyclone_mobility_slot_refinement_marks_one_adopted_trial_per_round() ->
         pos += len(block)
     assert adopted >= 1
     assert out["searched_supports"]["Cyclone"] == bar
+
+
+@pytest.mark.parametrize(
+    ("tier", "min_opt_clear"),
+    [
+        ("late", LATE_R3_WS1_CLEAR_DPS),
+        ("chase", CHASE_R3_WS1_CLEAR_DPS),
+    ],
+)
+def test_saved_late_chase_refs_and_floors_cover_r3_ws1_emerald_clear_builds(tier: str, min_opt_clear: float) -> None:
+    row = _row(tier)
+    se = row["search_evidence"]
+    ref = se["damage_optimum_ref"]
+    thr = float(ref["threshold_frac"])
+    assert thr == pytest.approx(0.75)
+    assert float(ref["opt_clear"]) >= min_opt_clear
+    assert float(row["clearing"]["clear_dps"]) >= thr * max(float(ref["opt_clear"]), min_opt_clear)
+    assert float(row["offense"]["std"]["eff_dps_32m"]) >= thr * float(ref["opt_boss_std"])
+    assert float(row["offense"]["exp"]["eff_dps_32m"]) >= thr * float(ref["opt_boss_exp"])
+    assert se["fun_comfort_breakdown"]["criteria_met_count"] >= 5
+    assert se["whole_build_cost_ledger"]["within_known_budget_gate"]
+    ascent = se["ws1_clear_ascent"]
+    assert ascent["rounds"] >= 1
+    assert ascent["trajectory"][-1]["clear_dps"] >= min_opt_clear
+
+
+def test_clear_gear_variants_and_drop_travel_ws1_ehp_estimate() -> None:
+    late_row = _row("late")
+    late_vars = dict(opt._clear_gear_variants("late", late_row))
+    assert "rune=saqawal_iron|no_sa|em_as_cd" in late_vars
+    em_late = late_vars["rune=saqawal_iron|no_sa|em_as_cd"]["jewel_override"]
+    assert all(j["base_type"] == "Emerald" for j in em_late.values())
+    assert all(
+        {(m["stat_key"], m["value"]) for m in j["mods"]} == {("inc_as", 3.0), ("inc_crit_dmg", 16.0)}
+        for j in em_late.values()
+    )
+
+    chase_row = _row("chase")
+    chase_vars = dict(opt._clear_gear_variants("chase", chase_row))
+    assert "em_atk_as_cd" in chase_vars
+    em_chase = chase_vars["em_atk_as_cd"]["jewel_override"]
+    assert all(
+        {(m["stat_key"], m["value"]) for m in j["mods"]}
+        == {("inc_attack", 11.0), ("inc_as", 3.0), ("inc_crit_dmg", 16.0)}
+        for j in em_chase.values()
+    )
+
+    # Regression: drop_travel=True variants (e.g. Late War Banner boss reference) must not fail Set I mirror EHP.
+    wb_payload = opt._make_fc_variant_payload(late_row, sp_pre="wb_berserk_vit2", drop_travel=True)
+    _idx, res, ledger, err = opt._worker_maa_fun_comfort_eval((0, "late", wb_payload))
+    assert res is not None, err
+    ws1_sel, ws1_ref = res.pop("_ws1_ehp_search_est")
+    assert opt.meets_pob_ehp_threshold("late", ws1_ref)
+    assert opt.meets_pob_ehp_threshold("late", ws1_sel)
+    assert opt._is_maa_fc_hard_ok("late", res, ledger, use_search_margin=False)
