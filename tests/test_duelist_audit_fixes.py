@@ -124,6 +124,11 @@ def test_h1_slumborn_no_free_108_mult_and_pit_fighter_enables_hob(saved_maa_resu
     assert float(r_pf["clearing"]["herald_of_blood_clear_bonus_pct"]) > float(
         r_slum["clearing"]["herald_of_blood_clear_bonus_pct"]
     )
+    # Slumborn Sand Disk boss DPS applies `_sd_boss_dps_std` to Std (50% res) and `_sd_boss_dps_exp` to Exp (75% res),
+    # so on a build with elemental gain (e.g. Heart of the Well), Std delta strictly exceeds Exp delta!
+    std_delta = float(r_slum["bossing"]["std_eff_dps_32m"]) - float(r_bg["bossing"]["std_eff_dps_32m"])
+    exp_delta = float(r_slum["bossing"]["exp_eff_dps_32m"]) - float(r_bg["bossing"]["exp_eff_dps_32m"])
+    assert std_delta > exp_delta > 0.0, f"Expected Slumborn Std delta ({std_delta}) > Exp delta ({exp_delta}) > 0"
 
 
 def test_h2_cradle_of_blood_additive_extra_phys_zero_cyclone_upfront_and_xml_parity(saved_maa_results: dict) -> None:
@@ -208,6 +213,74 @@ def test_m1_shock_and_awe_bursty_weave_glory_and_cast_time_cost(saved_maa_result
     # Cast-time opportunity cost (~0.65s every cycle) > 1.5% -> net negative on Physical Brutality II bossing!
     assert float(sa["cast_time_opportunity_cost_pct"]) > 1.5
     assert float(r_sa["bossing"]["exp_eff_dps_32m"]) < float(r_off["bossing"]["exp_eff_dps_32m"])
+    # Added Attack Lightning damage applies to ordinary Attacks (not only Charged Bolts!), and clear resource cadence
+    # uses the faster clear cast cycle (`clear_cost_per_s > boss_cost_per_s`)!
+    assert float(sa["added_light_attacks_boss_std_dps"]) > 0.0
+    assert float(sa["added_light_attacks_boss_exp_dps"]) > 0.0
+    assert float(sa["added_light_attacks_clear_dps"]) > 0.0
+    assert float(sa["clear_cost_per_s"]) > float(sa["boss_cost_per_s"]) > 0.0
+    # Clear optional skill cost uses clear cadence (not boss cadence) when Shock and Awe is the only optional cost skill
+    p_sa_only = copy.deepcopy(p_sa)
+    p_sa_only["manual_actions"]["rotation_flags"]["use_slicing_winds"] = False
+    p_sa_only["use_slicing_winds"] = False
+    r_sa_only, *_ = opt._replay_tier("late", p_sa_only, stress=False)
+    sa_only = r_sa_only["optional_skills"]["Shock and Awe"]
+    sd_only = r_sa_only["offense"]["sustain_detail"]
+    assert float(sd_only["clear_optional_skills_cost_s"]) == pytest.approx(float(sa_only["clear_cost_per_s"]), abs=0.02)
+    assert float(sd_only["boss_optional_skills_cost_s"]) == pytest.approx(float(sa_only["boss_cost_per_s"]), abs=0.02)
+
+
+def test_m1_shock_and_awe_added_lightning_ordinary_attacks_with_bolts_isolated_to_zero(
+    saved_maa_results: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M1 follow-up: Shock and Awe added Lightning boosts ordinary Attacks even when Charged Bolts AD% is zeroed."""
+    p_sa = copy.deepcopy(saved_maa_results["late"])
+    p_sa.pop("travel_allocs", None)
+    p_sa.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
+        {"use_shock_and_awe": True, "use_slicing_winds": False}
+    )
+    p_sa["use_shock_and_awe"] = True
+    p_sa["use_slicing_winds"] = False
+
+    # Isolate Charged Bolts to 0% AD while keeping added Attack Lightning intact vs zeroing both!
+    zero_bolts = {lv: {**row, "ad_pct": 0.0} for lv, row in E.SHOCK_AND_AWE_FULL.items()}
+    zero_all = {lv: {**row, "ad_pct": 0.0, "l_min": 0.0, "l_max": 0.0} for lv, row in E.SHOCK_AND_AWE_FULL.items()}
+
+    monkeypatch.setattr(E, "SHOCK_AND_AWE_FULL", zero_bolts)
+    r_added_only, *_ = opt._replay_tier("late", p_sa, stress=False)
+    sa_added = r_added_only["optional_skills"]["Shock and Awe"]
+    assert float(sa_added["charged_bolts_conservative_dps"]) == 0.0
+    assert float(sa_added["added_light_attacks_boss_exp_dps"]) > 0.0
+    assert float(sa_added["added_light_attacks_clear_dps"]) > 0.0
+
+    monkeypatch.setattr(E, "SHOCK_AND_AWE_FULL", zero_all)
+    r_zero_all, *_ = opt._replay_tier("late", p_sa, stress=False)
+    assert float(r_added_only["bossing"]["exp_eff_dps_32m"]) > float(r_zero_all["bossing"]["exp_eff_dps_32m"])
+    assert float(r_added_only["offense"]["clear_dps"]) > float(r_zero_all["offense"]["clear_dps"])
+
+    # Respects Brutality II (50% less Elemental) vs non-Brutality II on Worldcutter
+    monkeypatch.setattr(E, "SHOCK_AND_AWE_FULL", zero_bolts)
+    p_brut = copy.deepcopy(p_sa)
+    p_brut["searched_supports"]["Worldcutter"] = [
+        "Combo Finisher II",
+        "Burgeon II",
+        "Brutality II",
+        "Close Combat II",
+        "Heft",
+    ]
+    p_nobrut = copy.deepcopy(p_sa)
+    p_nobrut["searched_supports"]["Worldcutter"] = [
+        "Combo Finisher II",
+        "Burgeon II",
+        "Close Combat II",
+        "Heft",
+        "Heavy Swing",
+    ]
+    r_brut, *_ = opt._replay_tier("late", p_brut, stress=False)
+    r_nobrut, *_ = opt._replay_tier("late", p_nobrut, stress=False)
+    assert float(r_brut["optional_skills"]["Shock and Awe"]["added_light_attacks_boss_exp_dps"]) < float(
+        r_nobrut["optional_skills"]["Shock and Awe"]["added_light_attacks_boss_exp_dps"]
+    )
 
 
 def test_m3_and_l1_to_l4_mechanics_and_telemetry_alignment() -> None:

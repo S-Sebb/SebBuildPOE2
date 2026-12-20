@@ -11669,7 +11669,6 @@ def simulate_v3_build_tier(
         _sd_boss_triggers_s = min(0.10, 1.5 / _boss_ttk_ref)
         _sd_boss_dps_std = _sd_boss_hit_std * _sd_ticks * _sd_boss_triggers_s
         _sd_boss_dps_exp = _sd_boss_hit_exp * _sd_ticks * _sd_boss_triggers_s
-        _boss_add_dps += _sd_boss_dps_exp
 
     # Absent Amulet 0-Spirit Cast on Critical + Comet (Chase!)
     _coc_comet_dps = 0.0
@@ -11710,16 +11709,18 @@ def simulate_v3_build_tier(
         # Meginord's Girdle (+10 Glory/s during Life Flasks): strictly stat-only, ZERO B/C/E credit!
         _boss_mult_extra *= 1.03
 
-    if _boss_mult_extra != 1.0 or _boss_add_dps > 0.0:
+    if _boss_mult_extra != 1.0 or _boss_add_dps > 0.0 or _sd_boss_dps_std > 0.0 or _sd_boss_dps_exp > 0.0:
+        _tot_add_std = _boss_add_dps + _sd_boss_dps_std
+        _tot_add_exp = _boss_add_dps + _sd_boss_dps_exp
         std_res = {
             **std_res,
-            "eff_dps_32m": round(float(std_res["eff_dps_32m"]) * _boss_mult_extra + _boss_add_dps),
-            "steady_state_dps": round(float(std_res["steady_state_dps"]) * _boss_mult_extra + _boss_add_dps),
+            "eff_dps_32m": round(float(std_res["eff_dps_32m"]) * _boss_mult_extra + _tot_add_std),
+            "steady_state_dps": round(float(std_res["steady_state_dps"]) * _boss_mult_extra + _tot_add_std),
         }
         exp_res = {
             **exp_res,
-            "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) * _boss_mult_extra + _boss_add_dps),
-            "steady_state_dps": round(float(exp_res["steady_state_dps"]) * _boss_mult_extra + _boss_add_dps),
+            "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) * _boss_mult_extra + _tot_add_exp),
+            "steady_state_dps": round(float(exp_res["steady_state_dps"]) * _boss_mult_extra + _tot_add_exp),
         }
     if _clear_mult_extra != 1.0 or _clear_add_dps > 0.0:
         clear_dps = clear_dps * _clear_mult_extra + _clear_add_dps
@@ -12905,19 +12906,33 @@ def simulate_v3_build_tier(
 
         _sa_ramp_s = 0.0
         _sa_cyc_s = 0.0
+        _sa_clr_cyc_s = 0.0
+        _sa_boss_cost_rate = 0.0
+        _sa_clr_cost_rate = 0.0
         _sa_cast_opp_pen_pct = 0.0
         _sa_net_boss_exp_delta = 0.0
         _sa_net_clear_dps_delta = 0.0
+        _sa_atk_light_std_dps = 0.0
+        _sa_atk_light_exp_dps = 0.0
+        _sa_atk_light_clr_dps = 0.0
         if _sa_glory_s > 1e-6:
             _sa_ramp_s = 50.0 / _sa_glory_s
             _sa_cyc_s = _sa_ramp_s + _sa_cast_t + _sa_dur_s
             _sa_uptime = _sa_dur_s / _sa_cyc_s
-            _sa_cost_rate = _sa_cost / max(0.5, _sa_cyc_s)
-            _opt_boss_cost_s += _sa_cost_rate
-            _opt_clear_cost_s += _sa_cost_rate
-            # Cast-time opportunity cost (~0.65s cast every _sa_cyc_s) vs honest Lightning-res-mitigated Charged Bolts!
+            _sa_clr_cyc_s = 5.0 + _sa_cast_t + _sa_dur_s
+            _sa_clr_uptime = _sa_dur_s / _sa_clr_cyc_s
+            # Boss uses boss weave cadence; clear uses faster pack Shock cadence (`_sa_clr_cyc_s`)!
+            _sa_boss_cost_rate = _sa_cost / max(0.5, _sa_cyc_s)
+            _sa_clr_cost_rate = _sa_cost / max(0.5, _sa_clr_cyc_s)
+            _opt_boss_cost_s += _sa_boss_cost_rate
+            _opt_clear_cost_s += _sa_clr_cost_rate
+            # Cast-time opportunity cost (~0.65s cast every _sa_cyc_s) vs honest Lightning-res-mitigated
+            # Charged Bolts AND Shock and Awe's added Attack Lightning damage on ordinary Attacks
+            # (`Shock_and_Awe.txt:49-53`: Buff grants (1-2) to (28-47) added Attack Lightning damage)!
             _sa_cast_opp_frac = _sa_cast_t / max(1.0, _sa_cyc_s)
             _sa_cast_opp_pen_pct = _sa_cast_opp_frac * 100.0
+            _sa_wc_rate_s = float(mc_exp.get("wc_casts", 0)) / max(1.0, float(tot_t_mc))
+            _sa_cyc_hits_s = (_avg_cyc_hits_saved * float(mc_exp.get("cyc_weaves", 48))) / max(1.0, float(tot_t_mc))
             _sa_boss_melee_hits_s = min(
                 10.0,
                 (
@@ -12935,6 +12950,8 @@ def simulate_v3_build_tier(
             _sa_crit_ign = gg.get("crit_ignores_ele_res", 0.0) > 0.0
             _sa_res_std = 1.0 if _sa_crit_ign else 0.50
             _sa_res_exp = 1.0 if _sa_crit_ign else 0.25
+            _sa_wc_res_std = 1.50 if uses_rakiata_wc else _sa_res_std
+            _sa_wc_res_exp = 1.75 if uses_rakiata_wc else _sa_res_exp
             _sa_bolt_raw = (
                 (base_p_hit + _sa_avg_flat_l)
                 * (float(_sa_row["ad_pct"]) / 100.0)
@@ -12946,30 +12963,82 @@ def simulate_v3_build_tier(
             _sa_bolt_dps_std = _sa_bolt_raw * _sa_boss_melee_hits_s * _sa_uptime * _sa_res_std
             _sa_bolt_dps_exp = _sa_bolt_raw * _sa_boss_melee_hits_s * _sa_uptime * _sa_res_exp
             _sa_bolt_dps = _sa_bolt_dps_exp
+
+            # Uptime-weighted added Attack Lightning damage on ordinary boss Attacks (Worldcutter + Cyclone),
+            # respecting Brutality II (0.50x ele), Pure Brutality (0.0x ele), Rakiata's Flow, and enemy Lightning Res!
+            _sa_boss_inc_l = 1.0 + (inc_common + tst["inc_light"] + tst["inc_ele"] + asc_small["inc_ele"]) / 100.0
+            _sa_boss_rage_m = 1.0 + M.effective_rage(float(exp_res.get("avg_rage", 0.0)), rage_eff) / 100.0
+            _sa_wc_ad_s = (
+                (
+                    WC_FULL[wc_lv]["strike_pct"] * wc_stage_mult
+                    + (8.0 * WC_FULL[wc_lv]["sand_pct"] * wc_stage_mult * wc_sand_cov_m if bp.use_sand_scour else 0.0)
+                )
+                / 100.0
+                * _sa_wc_rate_s
+            )
+            _sa_wc_ele_m = (
+                0.0
+                if wc_no_ele_chaos
+                else (wc_sup_no_combo * (1.50 if wc_has_combo_finisher else 1.0) * wc_ele_more * wc_cold_light_more)
+            )
+            _sa_cyc_ad_s = (CYC_FULL[cyc_lv]["cyc_pct"] / 100.0) * _sa_cyc_hits_s
+            _sa_cyc_ele_m = 0.0 if cyc_no_ele_chaos else (cyc_ele_more_sup * cyc_cold_light_more * cyc_fire_light_more)
+            _sa_atk_common = _sa_avg_flat_l * hit_chance * crit_mult * _sa_boss_inc_l * _sa_boss_rage_m * _sa_uptime
+            _sa_atk_light_std_dps = _sa_atk_common * (
+                _sa_wc_ad_s * _sa_wc_ele_m * _sa_wc_res_std + _sa_cyc_ad_s * _sa_cyc_ele_m * _sa_res_std
+            )
+            _sa_atk_light_exp_dps = _sa_atk_common * (
+                _sa_wc_ad_s * _sa_wc_ele_m * _sa_wc_res_exp + _sa_cyc_ad_s * _sa_cyc_ele_m * _sa_res_exp
+            )
+
             _std_before_sa = float(std_res["eff_dps_32m"])
             _exp_before_sa = float(exp_res["eff_dps_32m"])
+            _sa_add_std = _sa_bolt_dps_std + _sa_atk_light_std_dps
+            _sa_add_exp = _sa_bolt_dps_exp + _sa_atk_light_exp_dps
             std_res = {
                 **std_res,
-                "eff_dps_32m": round(_std_before_sa * (1.0 - _sa_cast_opp_frac) + _sa_bolt_dps_std),
-                "steady_state_dps": round(
-                    float(std_res["steady_state_dps"]) * (1.0 - _sa_cast_opp_frac) + _sa_bolt_dps_std
-                ),
+                "eff_dps_32m": round(_std_before_sa * (1.0 - _sa_cast_opp_frac) + _sa_add_std),
+                "steady_state_dps": round(float(std_res["steady_state_dps"]) * (1.0 - _sa_cast_opp_frac) + _sa_add_std),
             }
             exp_res = {
                 **exp_res,
-                "eff_dps_32m": round(_exp_before_sa * (1.0 - _sa_cast_opp_frac) + _sa_bolt_dps_exp),
-                "steady_state_dps": round(
-                    float(exp_res["steady_state_dps"]) * (1.0 - _sa_cast_opp_frac) + _sa_bolt_dps_exp
-                ),
+                "eff_dps_32m": round(_exp_before_sa * (1.0 - _sa_cast_opp_frac) + _sa_add_exp),
+                "steady_state_dps": round(float(exp_res["steady_state_dps"]) * (1.0 - _sa_cast_opp_frac) + _sa_add_exp),
             }
             _sa_net_boss_exp_delta = float(exp_res["eff_dps_32m"]) - _exp_before_sa
-            # Clear cast-time opportunity cost vs clear Charged Bolts (pack Shock ramp ~10 Glory/s -> ~5s ramp + 13s dur)
-            _sa_clr_cyc_s = 5.0 + _sa_cast_t + _sa_dur_s
-            _sa_clr_uptime = _sa_dur_s / _sa_clr_cyc_s
+
+            # Clear cast-time opportunity cost vs clear Charged Bolts + added Attack Lightning on clear Attacks
             _sa_clr_cast_opp = _sa_cast_t / _sa_clr_cyc_s
             _sa_clr_bolt_dps = _sa_bolt_raw * min(10.0, float(clr_hits_s)) * _sa_clr_uptime
+            _sa_clr_inc_l = (
+                1.0 + (inc_clear_common + clr_ms_st["inc_light"] + clr_ms_st["inc_ele"] + asc_small["inc_ele"]) / 100.0
+            )
+            if _clear_skill_mode == "cyclone":
+                _sa_atk_light_clr_dps = (
+                    _sa_avg_flat_l
+                    * (CYC_FULL[cyc_lv]["cyc_pct"] / 100.0)
+                    * float(clr_hits_s)
+                    * clr_more_unit
+                    * _sa_cyc_ele_m
+                    * hit_chance_clear
+                    * crit_mult_clear
+                    * _sa_clr_inc_l
+                    * float(clr_rage_more)
+                    * _sa_clr_uptime
+                )
+            elif _clear_skill_mode == "eviscerate" and _eviscerate_active:
+                _sa_atk_light_clr_dps = (
+                    _sa_avg_flat_l
+                    * (float(_clear_skill_detail.get("ad_pct", 100.0)) / 100.0)
+                    * float(_clear_skill_detail.get("flicker_rate_s", 1.0))
+                    * hit_chance
+                    * crit_mult
+                    * _sa_clr_inc_l
+                    * float(clr_rage_more)
+                    * _sa_clr_uptime
+                )
             _clr_before_sa = float(clear_dps)
-            clear_dps = _clr_before_sa * (1.0 - _sa_clr_cast_opp) + _sa_clr_bolt_dps
+            clear_dps = _clr_before_sa * (1.0 - _sa_clr_cast_opp) + _sa_clr_bolt_dps + _sa_atk_light_clr_dps
             pack_clear_dps = clear_dps * pack_clear_mult
             _sa_net_clear_dps_delta = float(clear_dps) - _clr_before_sa
         else:
@@ -12983,6 +13052,8 @@ def simulate_v3_build_tier(
             "cost": round(_sa_cost, 1),
             "cost_resource": "life" if has_blood_magic else "mana",
             "cast_time_s": round(_sa_cast_t, 3),
+            "boss_cost_per_s": round(_sa_boss_cost_rate, 2),
+            "clear_cost_per_s": round(_sa_clr_cost_rate, 2),
             "glory_req": 50,
             "weave_glory_per_s": round(_sa_glory_s, 2),
             "ramp_s": round(_sa_ramp_s, 2),
@@ -12992,6 +13063,9 @@ def simulate_v3_build_tier(
             "added_light_min": float(_sa_row["l_min"]),
             "added_light_max": float(_sa_row["l_max"]),
             "charged_bolts_conservative_dps": round(_sa_bolt_dps, 1),
+            "added_light_attacks_boss_std_dps": round(_sa_atk_light_std_dps, 1),
+            "added_light_attacks_boss_exp_dps": round(_sa_atk_light_exp_dps, 1),
+            "added_light_attacks_clear_dps": round(_sa_atk_light_clr_dps, 1),
             "net_boss_exp_dps_delta": round(_sa_net_boss_exp_delta, 1),
             "net_clear_dps_delta": round(_sa_net_clear_dps_delta, 1),
         }
