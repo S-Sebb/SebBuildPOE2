@@ -131,6 +131,11 @@ def _stage_level_caps(snum: int) -> dict[str, int]:
             "Summon Squire",
             "Liberator's Chariot",
             "Honourbound Blade",
+            "Seething Metal",
+            "Rain of Steel",
+            "Blade Plunge",
+            "Gladiator's Prowess",
+            "Engage",
             "Vulnerability",
             "Elemental Weakness",
         ):
@@ -144,6 +149,7 @@ def _stage_level_caps(snum: int) -> dict[str, int]:
 _ITEM_GRANTED_ZERO_Q_SKILLS: frozenset[str] = frozenset(
     {
         "Infernal Step",
+        "Fangs of Agnar",
         "Herald of the Royal Queen",
         "Flamewalker",
         "Lightning Bolt",
@@ -188,6 +194,8 @@ def _granted_no_res_skill_levels(items_or_gear: Sequence | None) -> dict[str, in
             out.setdefault("Cast on Critical", 14)
         if name == "Oro's Sacrifice":
             out["Infernal Step"] = 13
+        elif name == "Agnar":
+            out.setdefault("Fangs of Agnar", 15)
         elif name == "Atziri's Acuity":
             out["Herald of the Royal Queen"] = 9
         elif name == "Birth of Fury":
@@ -201,6 +209,7 @@ def _granted_no_res_skill_levels(items_or_gear: Sequence | None) -> dict[str, in
                     "Herald of Blood",
                     "Cast on Critical",
                     "Infernal Step",
+                    "Fangs of Agnar",
                     "Herald of the Royal Queen",
                     "Flamewalker",
                 ):
@@ -2312,6 +2321,14 @@ def _append_extra_spirit_and_knight_skills(
                 "<rgb(110, 195, 255)>{60 精魂（須兩套武器皆啟用）：}將翻滾替換為瞬移法術，大幅提升位移手感。",
             )
         )
+    if "Seething Metal" in act_sp and "Seething Metal" not in existing:
+        bar.append(
+            (
+                "Seething Metal",
+                list(ss_map.get("Seething Metal") or v4.DEFAULT_SEETHING_SUPPORTS),
+                "<rgb(110, 195, 255)>{30 精魂（浮空飛劍）：}液化鄰近埋地劍刃為浮空劍並於備戰姿態施放技能時齊射投射物。",
+            )
+        )
     if "Blasphemy" in act_sp and "Blasphemy" not in existing:
         _bl_curse = str(
             ((end_result or {}).get("optional_skills") or {}).get("Blasphemy", {}).get("curse")
@@ -2367,7 +2384,67 @@ def _append_extra_spirit_and_knight_skills(
                 "<green>{套裝 I 歐羅的貢品（等級 13、0 魔力、0 精魂）：}疊滿 3 層獻祭之焰瞬移斬擊 11 次清怪，須具備火焰偷取或回復以抵消自傷。",
             )
         )
+    elif _clr_mode_b == "blade_plunge" and "Blade Plunge" not in existing:
+        bar.append(
+            (
+                "Blade Plunge",
+                list(
+                    ss_map.get("Blade Plunge")
+                    or end_result.get("blade_plunge_supports")
+                    or v4.DEFAULT_BLADE_PLUNGE_SUPPORTS
+                ),
+                "<green>{套裝 I 引導裂隙清怪：}刺地裂出 4 道埋地劍刃並引導充能引爆（+150% 更多爆炸傷害），可同時供給沸騰之鐵。",
+            )
+        )
+    elif _clr_mode_b == "rain_of_steel" and "Rain of Steel" not in existing:
+        bar.append(
+            (
+                "Rain of Steel",
+                list(
+                    ss_map.get("Rain of Steel")
+                    or end_result.get("rain_of_steel_supports")
+                    or v4.DEFAULT_RAIN_OF_STEEL_SUPPORTS
+                ),
+                "<green>{40 榮耀劍雨清怪：}降下 19 把飛劍並於地面生成大量埋地劍刃。",
+            )
+        )
+    elif _clr_mode_b == "fangs_of_agnar" and "Fangs of Agnar" not in existing:
+        bar.append(
+            (
+                "Fangs of Agnar",
+                list(
+                    ss_map.get("Fangs of Agnar")
+                    or end_result.get("fangs_of_agnar_supports")
+                    or v4.DEFAULT_FANGS_OF_AGNAR_SUPPORTS
+                ),
+                "<green>{阿格納爾傳奇雙手劍技能（0 魔力）：}雙側揮砍構築冰晶牆後猛擊引爆 5 公尺冰霜範圍並透過冰冷偷取回復生命。",
+            )
+        )
     rot_f_ex = (end_result.get("manual_actions") or {}).get("rotation_flags") or {}
+    if rot_f_ex.get("use_rain_of_steel") and "Rain of Steel" not in existing:
+        bar.append(
+            (
+                "Rain of Steel",
+                list(ss_map.get("Rain of Steel") or v4.DEFAULT_RAIN_OF_STEEL_SUPPORTS),
+                "<orange>{40 榮耀爆發與劍刃供給：}重擊暈眩或騎士被動累積榮耀後降下 19 把劍雨並生成埋地劍刃。",
+            )
+        )
+    if rot_f_ex.get("use_gladiators_prowess") and "Gladiator's Prowess" not in existing:
+        bar.append(
+            (
+                "Gladiator's Prowess",
+                list(ss_map.get("Gladiator's Prowess") or ()),
+                "<green>{雙持雙劍專用（消耗 1 狂怒球）：}單次施放同時進入鮮血與沙塵雙姿態。",
+            )
+        )
+    if rot_f_ex.get("use_ws3_greentusk") and "Engage" not in existing:
+        bar.append(
+            (
+                "Engage",
+                list(ss_map.get("Engage") or ("Charge Profusion I",)),
+                "<green>{套裝 III 雙持綠牙（器藝大師第 3 套武器）：}施放交鋒立即附加招架（+50% 更多攻擊受傷）並瞬間獲得 3 顆狂怒球。",
+            )
+        )
     if rot_f_ex.get("use_ancestral_cry") and "Ancestral Cry" not in existing:
         bar.append(
             (
@@ -2434,7 +2511,7 @@ def _append_extra_spirit_and_knight_skills(
             (
                 "Liberator's Chariot",
                 list(ss_map.get("Liberator's Chariot") or ("Brutality I",)),
-                "<orange>{0 精魂（昇華技能，100 榮耀）：}駕馭解放者戰車衝鋒並於撞擊引爆，衝鋒期間提供戰旗光環並於結束時插下。",
+                "<orange>{0 精魂（昇華技能，100 榮耀；串連達瑞索的熱情減半為 50 榮耀）：}駕馭解放者戰車衝鋒並於撞擊引爆，衝鋒期間提供戰旗光環並於結束時插下。",
             )
         )
     if "39210" in asc_set_b and "Honourbound Blade" not in existing:
@@ -2545,6 +2622,7 @@ ZH_BASE_MAP = {
     "Sapphire Ring": "藍玉戒指",
     "Saw Blade": "鋸齒巨劍",
     "Scale Mail": "鱗甲",
+    "Secured Leggings": "防護護腿",
     "Sentinel Greathelm": "哨兵巨盔",
     "Serrated Longsword": "鋸刃長劍",
     "Shielded Helm": "護盾頭盔",
@@ -2583,6 +2661,7 @@ ZH_BASE_MAP = {
     "Heraldric Tower Shield": "紋章塔盾",
     "Runemastered Vampiric Longsword": "符文大師吸血長劍",
     "Vampiric Longsword": "吸血長劍",
+    "Viper Cap": "毒蛇帽",
     "Warrior Greathelm": "戰士巨盔",
     "Tethering Bands": "解脫纏帶",
     "Ancestral Mail": "先祖鎖甲",
@@ -2617,6 +2696,7 @@ ZH_UNIQUE_MAP = {
     "Edyrn's Tusks": "埃狄恩的曲牙",
     "Flesh Crucible": "血肉熔爐",
     "From Nothing": "虛空之中",
+    "Greentusk": "綠牙",
     "Hateforge": "憎恨熔爐",
     "Headhunter": "獵首",
     "Heart of the Well": "源泉之心",
@@ -2629,7 +2709,10 @@ ZH_UNIQUE_MAP = {
     "Ryslatha's Coil": "瑞斯拉薩之纏",
     "Soul Tether": "靈魂羈絆",
     "Temporalis": "時空之物",
+    "The Taming": "馴服",
+    "Wake of Destruction": "毀滅之跡",
     "The Adorned": "奢華珠寶",
+    "The Coming Calamity": "降臨災厄",
     "The Master's Reach": "主宰之觸",
     "Trampletoe": "踐踏之鞋",
     "Venopuncture": "脈絡針刺",
@@ -2830,6 +2913,7 @@ ZH_AUG_MAP = {
 ZH_SLOT_RARE_NAME = {
     "Weapon1": "稀有雙手巨劍",
     "Weapon2": "稀有雙手巨劍",
+    "Weapon3": "稀有套裝 III 投擲雙手劍",
     "Offhand2": "稀有副手雙手劍",
     "Helm1": "稀有護甲頭盔",
     "BodyArmour1": "稀有護甲胸甲",
@@ -3834,6 +3918,8 @@ _SLOT_MAP_POB = {
     "Offhand2": "Weapon 2 Swap",
     "Weapon1": "Weapon 1",
     "Offhand1": "Weapon 2",
+    "Weapon3": "Weapon 1 Set 3",
+    "Offhand3": "Weapon 2 Set 3",
     "BodyArmour1": "Body Armour",
     "Helm1": "Helmet",
     "Gloves1": "Gloves",
@@ -3986,6 +4072,15 @@ def _build_endgame_blueprint_from_raw(
         use_shock_and_awe=bool(rot_f.get("use_shock_and_awe", False)),
         use_slicing_winds=bool(rot_f.get("use_slicing_winds", False)),
         use_ancestral_cry=bool(rot_f.get("use_ancestral_cry", False)),
+        use_seething_metal=bool(
+            rot_f.get("use_seething_metal", False)
+            or ("Seething Metal" in (raw_t.get("active_spirit_gems") or ()))
+            or ("seething" in str(raw_t.get("spirit_preset") or "").lower().split("_"))
+        ),
+        use_rain_of_steel=bool(rot_f.get("use_rain_of_steel", False)),
+        use_gladiators_prowess=bool(rot_f.get("use_gladiators_prowess", False)),
+        use_ws3_greentusk=bool(rot_f.get("use_ws3_greentusk", False) or gs_d.get("use_ws3_greentusk", False)),
+        chariot_supports=tuple(ss.get("Liberator's Chariot") or raw_t.get("chariot_supports") or ()) or None,
         use_blasphemy=bool(rot_f.get("use_blasphemy", False)),
         blasphemy_curse=str(rot_f.get("blasphemy_curse") or raw_t.get("blasphemy_curse") or ""),
         use_coc_comet=bool(rot_f.get("use_coc_comet", False) or str(gs_d.get("amulet_mode", "")) == "absent_coc"),
@@ -3995,6 +4090,10 @@ def _build_endgame_blueprint_from_raw(
         warband_choice=str(raw_t.get("warband_choice") or (ap.get("warband_choice", "none") if ap else "none")),
         eviscerate_supports=tuple(ss.get("Eviscerate") or raw_t.get("eviscerate_supports") or ()) or None,
         infernal_step_supports=tuple(ss.get("Infernal Step") or raw_t.get("infernal_step_supports") or ()) or None,
+        seething_supports=tuple(ss.get("Seething Metal") or raw_t.get("seething_supports") or ()) or None,
+        rain_of_steel_supports=tuple(ss.get("Rain of Steel") or raw_t.get("rain_of_steel_supports") or ()) or None,
+        blade_plunge_supports=tuple(ss.get("Blade Plunge") or raw_t.get("blade_plunge_supports") or ()) or None,
+        fangs_of_agnar_supports=tuple(ss.get("Fangs of Agnar") or raw_t.get("fangs_of_agnar_supports") or ()) or None,
         ancestral_cry_supports=tuple(ss.get("Ancestral Cry") or raw_t.get("ancestral_cry_supports") or ()) or None,
         v7_maa_supports=is_v7,
         boss_all_ws2=True,
@@ -4074,6 +4173,12 @@ _MAA_SKILL_ZH = {
     "Comet": "彗星",
     "Eviscerate": "剔骨",
     "Infernal Step": "煉獄步伐",
+    "Seething Metal": "沸騰之鐵",
+    "Rain of Steel": "鋼鐵之雨",
+    "Blade Plunge": "貫地劍刃",
+    "Fangs of Agnar": "阿格納爾之牙",
+    "Gladiator's Prowess": "衛士之威",
+    "Engage": "交鋒",
     "Ancestral Cry": "先祖戰吼",
     "Forge of the Molten One": "熔主鍛爐",
     "Conduit of the Stormy Seas": "怒海導引",
@@ -4121,10 +4226,16 @@ _MAA_SKILL_WS_BINDING = {
     "Comet": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Eviscerate": ("I", "<green>{【套裝 I】}", frozenset({1})),
     "Infernal Step": ("I", "<green>{【套裝 I】}", frozenset({1})),
+    "Seething Metal": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Rain of Steel": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Blade Plunge": ("I", "<green>{【套裝 I】}", frozenset({1})),
+    "Fangs of Agnar": ("I", "<green>{【套裝 I】}", frozenset({1})),
+    "Gladiator's Prowess": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Engage": ("III", "<rgb(110, 195, 255)>{【套裝 III】}", frozenset({3})),
     "Ancestral Cry": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
-    "Forge of the Molten One": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
-    "Conduit of the Stormy Seas": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
-    "Tempest of the Snowy Peaks": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Forge of the Molten One": ("III", "<rgb(110, 195, 255)>{【套裝 III】}", frozenset({3})),
+    "Conduit of the Stormy Seas": ("III", "<rgb(110, 195, 255)>{【套裝 III】}", frozenset({3})),
+    "Tempest of the Snowy Peaks": ("III", "<rgb(110, 195, 255)>{【套裝 III】}", frozenset({3})),
     "Sand of the Dunes": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Echoing Strikes": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Shock and Awe": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
@@ -4351,6 +4462,19 @@ def _make_pob_stage_spec(
                     items_by_slot["Weapon 2 Swap"] = pob_txt
             else:
                 items_by_slot[_SLOT_MAP_POB[it["slot"]]] = pob_txt
+    if snum >= 9 and (
+        bool(((end_result or {}).get("gear_spec") or {}).get("use_ws3_greentusk"))
+        or bool((((end_result or {}).get("manual_actions") or {}).get("rotation_flags") or {}).get("use_ws3_greentusk"))
+    ):
+        _gt_pob_txt = (
+            "Rarity: UNIQUE\nGreentusk\nSanctuary Sword\nItem Level: 82\nImplicits: 2\n"
+            "Grants Skill: Parry\nParried Debuff lasts for an additional +1 second\n"
+            "Engage applies Parried on Hit while in Off-hand\n"
+            "Hits do not remove the Parried Debuff while in your Main Hand\n"
+            "All Hits count as Consuming the Parried Debuff while in your Main Hand"
+        )
+        items_by_slot["Weapon 1 Set 3"] = _gt_pob_txt
+        items_by_slot["Weapon 2 Set 3"] = _gt_pob_txt
     if include_flasks:
         if snum <= 6:
             from sebbuild_poe2.maa_sword import campaign_opt as CO
@@ -5071,6 +5195,11 @@ def export_endgame_stage_with_jewels(
         has_blood_magic=has_bm_pv,
         end_result=sim_result,
     )
+    _pv_num_ws = (
+        3
+        if (any(3 in sk.weapon_sets for sk in stage_spec.skills) or "Weapon 1 Set 3" in stage_spec.items_by_slot)
+        else 2
+    )
     pob_xml = _inject_pob2_campaign_config(
         SE.build_pob2_xml_with_weapon_sets(
             [stage_spec],
@@ -5078,6 +5207,7 @@ def export_endgame_stage_with_jewels(
             ascend_class_name=_pv_asc_name,
             resistance_penalty=-60,
             gem_meta_map=_CORE_GEM_META,
+            num_weapon_sets=_pv_num_ws,
             validate=True,
         ),
         karui_lesson=str(sim_result.get("karui_lesson") or "kaom"),
@@ -6422,6 +6552,12 @@ def main() -> None:
     Cd, Co = C["defenses"], C["offense"]
     C_res = [int(x) for x in Cd["res"].split("/")]
     _, _all_asc_name, _ = _resolve_duelist_asc_meta(C.get("asc_nodes") or (), C)
+    _all_num_ws = (
+        3
+        if any(3 in sk.weapon_sets for st in pob_stage_specs for sk in st.skills)
+        or any("Weapon 1 Set 3" in st.items_by_slot for st in pob_stage_specs)
+        else 2
+    )
     pob_xml = SE.build_pob2_xml_with_weapon_sets(
         pob_stage_specs,
         class_name="Duelist",
@@ -6449,6 +6585,7 @@ def main() -> None:
         active_stage_index=10,
         resistance_penalty=-60,
         gem_meta_map=_CORE_GEM_META,
+        num_weapon_sets=_all_num_ws,
         validate=True,
     )
     # Deduplicate weapon-locked 2H sword: in PoE2 1.0, Weapon 1 & Weapon 1 Swap lock the SAME single 2H sword

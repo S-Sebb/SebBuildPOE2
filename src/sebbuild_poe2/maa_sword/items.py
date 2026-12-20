@@ -79,14 +79,16 @@ def build_rare_v3(
 
 
 def make_agnar(tier: str, char_lv: int, *, slot: str = "Weapon2", augments: list[str] | None = None) -> LiteralItem:
-    """PoE2 1.0 `Agnar` (Vampiric Longsword) with roll-policy-compliant rolls."""
+    """PoE2 1.0 `Agnar` (Vampiric Longsword) with roll-policy-compliant rolls (`Agnar.txt`, `Unique_Two_Hand_Swords.txt:47-57`)."""
     t = tier.strip().lower()
+    # Priority-1 `Unique_Two_Hand_Swords.txt:56` specifies fixed `Grants Skill: Level 15 Fangs of Agnar`.
+    granted_lv = 15
     if t in ("early", "mid"):
-        c_lo, c_hi, cdb, leech, immob = 2.0, 5.0, 12.0, 9.0, 65.0
+        c_lo, c_hi, crit_add, cdb, leech, immob = 2.0, 5.0, 5.0, 12.0, 9.0, 65.0
     elif t == "late":
-        c_lo, c_hi, cdb, leech, immob = 3.0, 6.0, 15.0, 10.0, 85.0
+        c_lo, c_hi, crit_add, cdb, leech, immob = 3.0, 6.0, 6.0, 15.0, 10.0, 85.0
     else:
-        c_lo, c_hi, cdb, leech, immob = 3.5, 6.5, 18.0, 11.0, 90.0
+        c_lo, c_hi, crit_add, cdb, leech, immob = 3.5, 6.5, 7.0, 18.0, 11.0, 90.0
     eff_augs = (
         list(augments)
         if augments is not None
@@ -109,16 +111,19 @@ def make_agnar(tier: str, char_lv: int, *, slot: str = "Weapon2", augments: list
             quality=20,
             affixes=[],
             unique_lines=[
-                "Grants Skill: Level 3 Fangs of Agnar",
+                f"Grants Skill: Level {granted_lv} Fangs of Agnar",
                 f"Hits with this Weapon have {c_lo:.1f} to {c_hi:.1f} Added Cold Damage per Player Level",
-                "+5% to Critical Hit Chance",
+                f"+{crit_add:.0f}% to Critical Hit Chance",
                 f"+{cdb:.0f}% to Critical Damage Bonus",
                 "Hits with this Weapon Penetrate 50% Cold Resistance against Frozen Enemies",
                 f"{immob:.0f}% increased Immobilisation Buildup",
                 "Life Leech recovers based on your Cold damage as well as Physical damage",
             ],
             augments=eff_augs,
-            notes=f"At Lv{char_lv}: Adds {c_lo * char_lv:.0f}-{c_hi * char_lv:.0f} Cold per hit + 10% base Crit.",
+            notes=(
+                f"At Lv{char_lv}: Adds {c_lo * char_lv:.0f}-{c_hi * char_lv:.0f} Cold per hit "
+                f"+ {5.0 + crit_add:.0f}% base Crit + Lv{granted_lv} Fangs of Agnar."
+            ),
         )
     )
     cold_lo, cold_hi = round(c_lo * char_lv, 1), round(c_hi * char_lv, 1)

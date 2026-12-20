@@ -637,14 +637,440 @@ def parse_gladiators_prowess_mana() -> dict[int, float]:
     return tbl
 
 
+def parse_rain_of_steel_table() -> dict[int, dict[str, float]]:
+    """Parse Priority-1 `data/poe2db_1.0/Rain_of_Steel.txt` (`act_str.lua:RainOfSteelPlayer`)."""
+    lines = [ln.strip() for ln in (DUEL_DIR / "Rain_of_Steel.txt").read_text().splitlines() if ln.strip()]
+    idx = next(i for i, ln in enumerate(lines) if ln.startswith("Level Effect"))
+    tbl: dict[int, dict[str, float]] = {}
+    i = idx + 10
+    while i + 5 < len(lines):
+        if not lines[i].isdigit():
+            i += 1
+            continue
+        lv = int(lines[i])
+        if lv < 13 or lv > 40:
+            break
+        if (
+            i + 8 < len(lines)
+            and lines[i + 4].replace(".", "", 1).isdigit()
+            and lines[i + 5].endswith("%")
+            and lines[i + 7].endswith("%")
+        ):
+            tbl[lv] = {
+                "mana": float(lines[i + 4]),
+                "ad_pct": float(lines[i + 5].rstrip("%")),
+                "eruption_pct": float(lines[i + 7].rstrip("%")),
+            }
+            i += 9
+        elif (
+            i + 5 < len(lines)
+            and lines[i + 1].replace(".", "", 1).isdigit()
+            and lines[i + 2].endswith("%")
+            and lines[i + 4].endswith("%")
+        ):
+            tbl[lv] = {
+                "mana": float(lines[i + 1]),
+                "ad_pct": float(lines[i + 2].rstrip("%")),
+                "eruption_pct": float(lines[i + 4].rstrip("%")),
+            }
+            i += 6
+        else:
+            break
+    assert 13 in tbl and 20 in tbl and 25 in tbl, f"Rain of Steel parse fail: {sorted(tbl)}"
+    return tbl
+
+
+def parse_blade_plunge_table() -> dict[int, dict[str, float]]:
+    """Parse Priority-1 `data/poe2db_1.0/Blade_Plunge.txt` (`act_str.lua:BladePlungePlayer`)."""
+    lines = [ln.strip() for ln in (DUEL_DIR / "Blade_Plunge.txt").read_text().splitlines() if ln.strip()]
+    idx = next(i for i, ln in enumerate(lines) if ln.startswith("Level Effect"))
+    tbl: dict[int, dict[str, float]] = {}
+    i = idx + 14
+    while i + 9 < len(lines):
+        if not lines[i].isdigit():
+            i += 1
+            continue
+        lv = int(lines[i])
+        if lv < 5 or lv > 40:
+            break
+        if (
+            i + 12 < len(lines)
+            and lines[i + 4].replace(".", "", 1).isdigit()
+            and lines[i + 5].endswith("%")
+            and lines[i + 7].endswith("%")
+            and lines[i + 10].endswith("%")
+        ):
+            tbl[lv] = {
+                "mana_s": float(lines[i + 4]),
+                "ad_pct": float(lines[i + 5].rstrip("%")),
+                "exp_pct": float(lines[i + 7].rstrip("%")),
+                "sand_pct": float(lines[i + 9].rstrip("%")),
+                "eruption_pct": float(lines[i + 10].rstrip("%")),
+                "blood_dps": float(lines[i + 12]),
+            }
+            i += 13
+        elif (
+            i + 9 < len(lines)
+            and lines[i + 1].replace(".", "", 1).isdigit()
+            and lines[i + 2].endswith("%")
+            and lines[i + 4].endswith("%")
+            and lines[i + 7].endswith("%")
+        ):
+            tbl[lv] = {
+                "mana_s": float(lines[i + 1]),
+                "ad_pct": float(lines[i + 2].rstrip("%")),
+                "exp_pct": float(lines[i + 4].rstrip("%")),
+                "sand_pct": float(lines[i + 6].rstrip("%")),
+                "eruption_pct": float(lines[i + 7].rstrip("%")),
+                "blood_dps": float(lines[i + 9]),
+            }
+            i += 10
+        else:
+            break
+    assert 5 in tbl and 20 in tbl and 25 in tbl, f"Blade Plunge parse fail: {sorted(tbl)}"
+    return tbl
+
+
+def parse_fangs_of_agnar_table() -> dict[int, dict[str, float]]:
+    """Parse Priority-1 `data/poe2db_1.0/Fangs_of_Agnar.txt` (`act_str.lua:FangsOfAgnarDividePlayer`)."""
+    lines = [ln.strip() for ln in (DUEL_DIR / "Fangs_of_Agnar.txt").read_text().splitlines() if ln.strip()]
+    idx = next(i for i, ln in enumerate(lines) if ln.startswith("Level Effect"))
+    tbl: dict[int, dict[str, float]] = {}
+    i = idx + 10
+    while i + 5 < len(lines):
+        if not lines[i].isdigit():
+            i += 1
+            continue
+        lv = int(lines[i])
+        if lv < 1 or lv > 40:
+            break
+        if (
+            i + 8 < len(lines)
+            and lines[i + 4].endswith("%")
+            and lines[i + 6].endswith("%")
+            and lines[i + 7].endswith("%")
+        ):
+            tbl[lv] = {
+                "slam_pct": float(lines[i + 4].rstrip("%")),
+                "crystal_pct": float(lines[i + 6].rstrip("%")),
+                "swing_pct": float(lines[i + 7].rstrip("%")),
+            }
+            i += 9
+        elif (
+            i + 5 < len(lines)
+            and lines[i + 1].endswith("%")
+            and lines[i + 3].endswith("%")
+            and lines[i + 4].endswith("%")
+        ):
+            tbl[lv] = {
+                "slam_pct": float(lines[i + 1].rstrip("%")),
+                "crystal_pct": float(lines[i + 3].rstrip("%")),
+                "swing_pct": float(lines[i + 4].rstrip("%")),
+            }
+            i += 6
+        else:
+            break
+    assert 1 in tbl and 15 in tbl and 20 in tbl, f"Fangs of Agnar parse fail: {sorted(tbl)}"
+    return tbl
+
+
+def parse_warband_tables() -> tuple[dict[int, dict[str, float]], dict[int, dict[str, float]], dict[int, float]]:
+    """Parse Priority-1 Warband skill tables: Redblade (`Forge_of_the_Molten_One.txt`),
+    Brinerot (`Conduit_of_the_Stormy_Seas.txt`), and Mutewind (`Tempest_of_the_Snowy_Peaks.txt`)."""
+    # 1. Redblade: Level | Requires Level | Mana | Flare | Eruption
+    rl = [ln.strip() for ln in (DUEL_DIR / "Forge_of_the_Molten_One.txt").read_text().splitlines() if ln.strip()]
+    ri = next(i for i, ln in enumerate(rl) if ln.startswith("Level Effect")) + 6
+    red_tbl: dict[int, dict[str, float]] = {}
+    while ri + 3 < len(rl):
+        if not rl[ri].isdigit():
+            ri += 1
+            continue
+        lv = int(rl[ri])
+        if lv < 1 or lv > 40:
+            break
+        if ri + 4 < len(rl) and rl[ri + 2].replace(".", "", 1).isdigit() and rl[ri + 3].endswith("%"):
+            red_tbl[lv] = {
+                "mana": float(rl[ri + 2]),
+                "flare_pct": float(rl[ri + 3].rstrip("%")),
+                "eruption_pct": float(rl[ri + 4].rstrip("%")),
+            }
+            ri += 5
+        elif rl[ri + 1].replace(".", "", 1).isdigit() and rl[ri + 2].endswith("%"):
+            red_tbl[lv] = {
+                "mana": float(rl[ri + 1]),
+                "flare_pct": float(rl[ri + 2].rstrip("%")),
+                "eruption_pct": float(rl[ri + 3].rstrip("%")),
+            }
+            ri += 4
+        else:
+            break
+    # 2. Brinerot: Level | Requires Level | BrinerotLivingLightningZapPlayer | BrinerotArcingLightningPlayer
+    bl = [ln.strip() for ln in (DUEL_DIR / "Conduit_of_the_Stormy_Seas.txt").read_text().splitlines() if ln.strip()]
+    bi = next(i for i, ln in enumerate(bl) if ln.startswith("Level Effect")) + 5
+    bri_tbl: dict[int, dict[str, float]] = {}
+    while bi + 2 < len(bl):
+        if not bl[bi].isdigit():
+            bi += 1
+            continue
+        lv = int(bl[bi])
+        if lv < 1 or lv > 40:
+            break
+        if bi + 3 < len(bl) and bl[bi + 2].endswith("%") and bl[bi + 3].endswith("%"):
+            bri_tbl[lv] = {
+                "bolt_pct": float(bl[bi + 2].rstrip("%")),
+                "arc_pct": float(bl[bi + 3].rstrip("%")),
+            }
+            bi += 4
+        elif bl[bi + 1].endswith("%") and bl[bi + 2].endswith("%"):
+            bri_tbl[lv] = {
+                "bolt_pct": float(bl[bi + 1].rstrip("%")),
+                "arc_pct": float(bl[bi + 2].rstrip("%")),
+            }
+            bi += 3
+        else:
+            break
+    # 3. Mutewind: Level | Requires Level | MutewindTempestSnowballPlayer
+    ml = [ln.strip() for ln in (DUEL_DIR / "Tempest_of_the_Snowy_Peaks.txt").read_text().splitlines() if ln.strip()]
+    mi = next(i for i, ln in enumerate(ml) if ln.startswith("Level Effect")) + 4
+    mut_tbl: dict[int, float] = {}
+    while mi + 1 < len(ml):
+        if not ml[mi].isdigit():
+            mi += 1
+            continue
+        lv = int(ml[mi])
+        if lv < 1 or lv > 40:
+            break
+        if mi + 2 < len(ml) and ml[mi + 2].endswith("%"):
+            mut_tbl[lv] = float(ml[mi + 2].rstrip("%"))
+            mi += 3
+        elif ml[mi + 1].endswith("%"):
+            mut_tbl[lv] = float(ml[mi + 1].rstrip("%"))
+            mi += 2
+        else:
+            break
+    assert 20 in red_tbl and 20 in bri_tbl and 20 in mut_tbl, (
+        f"Warband parse fail: red={20 in red_tbl}, bri={20 in bri_tbl}, mut={20 in mut_tbl}"
+    )
+    return red_tbl, bri_tbl, mut_tbl
+
+
 WC_FULL = parse_worldcutter_full()
 CYC_FULL = parse_cyclone_full()
 SANDBLAST_TBL = parse_sandblast_table()
 SEETHING_TBL = parse_seething_metal_table()
+RAIN_OF_STEEL_FULL = parse_rain_of_steel_table()
+BLADE_PLUNGE_FULL = parse_blade_plunge_table()
+FANGS_OF_AGNAR_FULL = parse_fangs_of_agnar_table()
+WARBAND_REDBLADE_TBL, WARBAND_BRINEROT_TBL, WARBAND_MUTEWIND_TBL = parse_warband_tables()
 SAND_SCOUR_MANA, SAND_SCOUR_ATK_PCT, SAND_SCOUR_DISK_PCT = parse_sand_scour_tables()
+# Exact Priority-1 GGPK `act_str.lua:24296-24340:EngagePlayer` base Mana cost by skill level (Lv1–40).
+ENGAGE_MANA_BY_LV: dict[int, float] = {
+    1: 10.0,
+    2: 11.0,
+    3: 13.0,
+    4: 15.0,
+    5: 17.0,
+    6: 19.0,
+    7: 21.0,
+    8: 24.0,
+    9: 26.0,
+    10: 29.0,
+    11: 32.0,
+    12: 35.0,
+    13: 38.0,
+    14: 42.0,
+    15: 46.0,
+    16: 50.0,
+    17: 54.0,
+    18: 59.0,
+    19: 63.0,
+    20: 69.0,
+    21: 74.0,
+    22: 80.0,
+    23: 86.0,
+    24: 93.0,
+    25: 99.0,
+    26: 107.0,
+    27: 115.0,
+    28: 123.0,
+    29: 132.0,
+    30: 141.0,
+    31: 151.0,
+    32: 161.0,
+    33: 172.0,
+    34: 184.0,
+    35: 196.0,
+    36: 209.0,
+    37: 223.0,
+    38: 237.0,
+    39: 253.0,
+    40: 269.0,
+}
 BLOODIED_BLADE_MANA, BLOODIED_BLADE_STRIKE_PCT, BLOODIED_BLADE_EXPL_PCT = parse_bloodied_blade_tables()
 GLADIATORS_PROWESS_MANA = parse_gladiators_prowess_mana()
 ICRY_TBL = v2sim.ICRY_TBL
+
+DEFAULT_SEETHING_SUPPORTS: tuple[str, ...] = (
+    "Multishot II",
+    "Cooldown Recovery II",
+    "Brutality II",
+    "Heft",
+    "Pinpoint Critical",
+)
+DEFAULT_RAIN_OF_STEEL_SUPPORTS: tuple[str, ...] = (
+    "Brutality II",
+    "Magnified Area II",
+    "Close Combat II",
+    "Heft",
+    "Pinpoint Critical",
+)
+DEFAULT_BLADE_PLUNGE_SUPPORTS: tuple[str, ...] = (
+    "Brutality II",
+    "Magnified Area II",
+    "Close Combat II",
+    "Heavy Swing",
+    "Rapid Attacks II",
+)
+DEFAULT_FANGS_OF_AGNAR_SUPPORTS: tuple[str, ...] = (
+    "Elemental Armament II",
+    "Close Combat II",
+    "Magnified Area II",
+    "Heavy Swing",
+    "Rapid Attacks II",
+)
+
+# Complete Priority-1 PoE2 1.0 audit of ALL remaining Sword-exclusive skills (GGPK `Data/Skills/act_str.lua`, `other.lua`,
+# `Data/Gems.lua`, and `data/poe2db_1.0/*.txt`), recorded in `search_evidence.unmodeled_sword_skills_audit`.
+UNMODELED_SWORD_SKILLS_AUDIT: dict[str, dict[str, object]] = {
+    "Seething Metal": {
+        "source": "data/poe2db_1.0/Seething_Metal.txt; act_str.lua:SeethingMetalReservationPlayer/SeethingMetalProjectilePlayer",
+        "weapon_req": "1H/2H Sword",
+        "cost": "30 Spirit (persistent), 0 Mana",
+        "lv20_stats": "327% AD Projectile/Area (NOT Melee); 9+2(20Q)=11 max floating swords; liquefies 1 Buried Blade / 2.0s (scales with CDR, +30% CDR at 20Q); +1 proj -> 50% Surpassing chance for extra sword (Multishot II = 2x swords @ 0.75x = 1.50x net)",
+        "modeled_and_searched": True,
+        "verdict": "Modeled honestly in engine.py & searched competitively in Mid/Late/Chase. Requires an active Buried Blade generator (Blade Eruption support / Blade Plunge / Rain of Steel / Fangs of Agnar + Blackguard) AND Ready Stance firing; 0 DPS & 0 flashy credit without both.",
+    },
+    "Rain of Steel": {
+        "source": "data/poe2db_1.0/Rain_of_Steel.txt; act_str.lua:RainOfSteelPlayer",
+        "weapon_req": "1H/2H Sword",
+        "cost": "73 Mana + 40 Glory (200% MP on Heavy Stun + Knight Lead the Crusade passive Glory)",
+        "lv20_stats": "362% AD, 50% base AS (-50%), 15+4(20Q)=19 projectiles across 9m x 3m storm triggering Buried Blades (78% AD eruption, limit 15)",
+        "modeled_and_searched": True,
+        "verdict": "Modeled honestly in engine.py as both supplemental Glory burst/Buried Blade feeder (`use_rain_of_steel`) and standalone `clear_skill_mode='rain_of_steel'`. Glory-gated cadence makes standalone clear slower than Cyclone, while supplemental RoS feeds Seething Metal.",
+    },
+    "Blade Plunge": {
+        "source": "data/poe2db_1.0/Blade_Plunge.txt; act_str.lua:BladePlungePlayer",
+        "weapon_req": "2H Sword",
+        "cost": "53.45 Mana/s (channelled)",
+        "lv20_stats": "94% AD plunge, 90% AS, 3+1(20Q)=4 fissures triggering Buried Blades (78% AD) + primed explosions (120% x 2.5 = 300% AD, 1.8m radius) + Blood Ground (536.9 Phys/s) / Sand Disks (43% AD/0.15s)",
+        "modeled_and_searched": True,
+        "verdict": "Modeled honestly in engine.py & searched competitively (`clear_skill_mode='blade_plunge'`, incl. + Seething Metal). Stationary 2-attack primed channel imposes heavy clear movement penalty vs moving Cyclone.",
+    },
+    "Fangs of Agnar": {
+        "source": "data/poe2db_1.0/Fangs_of_Agnar.txt; data/poe2db_1.0/Agnar.txt; act_str.lua:FangsOfAgnarDividePlayer",
+        "weapon_req": "2H Sword (Unique `Agnar` granted skill, Lv15-18 by ilvl)",
+        "cost": "0 Mana (item-granted), 0 Spirit",
+        "lv20_stats": "Slam 612% AD (Lv17=492%, Lv18=528%, 70% Phys->Cold, 5m) + 2x Swings 234% (50% Cold) + Ice Crystal explosions 102% (100% Cold, 5m); Agnar adds (2-4) to (5-7) Cold/char_lv + (5-8)% base Crit + 50% Cold Pen vs Frozen + Cold Life Leech",
+        "modeled_and_searched": True,
+        "verdict": "Modeled honestly in engine.py & items.py & searched competitively both as WS1 Agnar clear + WS2 Rare Greatsword Worldcutter AND full Agnar Cold + Rakiata's Flow (+ Mutewind).",
+    },
+    "Arctic Cyclone": {
+        "source": "data/poe2db_1.0/Two_Hand_Swords.txt:57-65; Gems.lua:SkillGemArcticCyclone (Tier=0); act_str.lua:ArcticCyclonePlayer",
+        "weapon_req": "2H Sword (Unique `Shiversting` Bastard Sword ONLY, Req Lv5)",
+        "cost": "0 Mana (item-granted Level 2 on Shiversting)",
+        "lv20_stats": "56% AD, 330% AS (attackSpeedMultiplier=230) — identical scaling to normal Cyclone, locked to Lv5 Shiversting (12-22 base Phys + 15-20 to 30-40 Cold = ~70 weapon DPS vs 1000+ DPS endgame rare Greatsword; Legacy of Shiversting rune grants Cannot be Frozen / bonded 20% Extra Cold, NOT Arctic Cyclone)",
+        "modeled_and_searched": False,
+        "verdict": "Strictly dominated in endgame by regular Cyclone on rare 2H Greatsword (>10x weapon DPS, identical 56% AD / 330% AS skill curve).",
+    },
+    "Gladiator's Prowess": {
+        "source": "data/poe2db_1.0/Gladiators_Prowess.txt; act_str.lua:GladiatorsProwessPlayer (`SkillType.DualWieldOnly`)",
+        "weapon_req": "Dual Swords ONLY (`DualWieldOnly` — illegal on single 2H Sword; legal only on DW 1H or Giant's Blood DW 2H)",
+        "cost": "62 Mana @Lv20 (+ 1 Frenzy Charge to enter Blood + Sand Stance simultaneously)",
+        "lv20_stats": "156% AD Strike + 245% AD Blood Explosion + Sand Disks; consumes 1 Frenzy Charge to enter BOTH Blood and Sand Stance in 1 cast",
+        "modeled_and_searched": True,
+        "verdict": "Illegal on single 2H Sword (`DualWieldOnly`). Modeled honestly for Giant's Blood DW 2H builds (`use_gladiators_prowess`), saving 1 stance cast & 1 Frenzy Charge per dual-stance setup vs Bloodied Blade + Sand Scour, but Giant's Blood 3x attribute tax & DW 2H penalties still trail single 2H Greatsword.",
+    },
+    "Eviscerate": {
+        "source": "data/poe2db_1.0/Eviscerate.txt; act_str.lua:EvisceratePlayer",
+        "weapon_req": "1H/2H Sword",
+        "cost": "85 Mana + >=1 Frenzy Charge (`cannot_gain_frenzy_charges_during_skill`)",
+        "lv20_stats": "265% AD, 140% AS + 480% more AS flickering (50ms cap = 20/s), 3+1(20Q)=4 Strikes/Frenzy, 6m-12m zone",
+        "modeled_and_searched": True,
+        "verdict": "Fully modeled & searched competitively (`clear_skill_mode='eviscerate'`) with strict pack-to-pack Frenzy Charge sustain.",
+    },
+    "Infernal Step": {
+        "source": "data/poe2db_1.0/Infernal_Step.txt; Oros_Sacrifice.txt; other.lua:InfernalStepPlayer",
+        "weapon_req": "2H Sword (Unique `Oro's Sacrifice` granted Lv13, 0 Phys Damage)",
+        "cost": "0 Mana + 400 raw Fire self-damage per Sacrificial Flame (1,200 raw @3 stacks)",
+        "lv20_stats": "Lv13: 149% AD, 49% base AS (-51%), 2+3*3=11 teleport Strikes @ 0.49*2.13=1.044x AS, +45% more dmg, +36% Extra Fire",
+        "modeled_and_searched": True,
+        "verdict": "Fully modeled & searched competitively (`clear_skill_mode='infernal_step'`) via WS1 Oro's Sacrifice + Vaal Artefacts Fire Leech sustain.",
+    },
+    "Blade Conduit": {
+        "source": "data/poe2db_1.0/Blade_Conduit.txt; act_str.lua:BladeConduitPlayer",
+        "weapon_req": "1H/2H Sword",
+        "cost": "124 Mana @Lv20 (48 @Lv9), 6.00s CD",
+        "lv20_stats": "374% AD, 65% AS, 100% Phys->Lightning Nova, 3m Shocked Ground for 4.0s",
+        "modeled_and_searched": True,
+        "verdict": "Already modeled (`use_blade_conduit`); strictly dominated as a Shocked Ground source by Berek's Grip (permanent 100% moving uptime, 0 casts, 0 downtime).",
+    },
+    "Echoing Strikes": {
+        "source": "data/poe2db_1.0/Echoing_Strikes.txt; act_str.lua:EchoingStrikesPlayer",
+        "weapon_req": "1H/2H Sword",
+        "cost": "78 Mana + all Frenzy Charges, 9.00s CD, 0.80s cast",
+        "lv20_stats": "Empowers next Strike with 1+N afterimages (cannot repeat conditional/Combo Finisher II Worldcutter); competes with Stance Frenzy budget",
+        "modeled_and_searched": True,
+        "verdict": "Already modeled & searched (`use_echoing_strikes`).",
+    },
+    "Haemorrhage": {
+        "source": "data/poe2db_1.0/Haemorrhage.txt; act_str.lua:HaemorrhagePlayer",
+        "weapon_req": "1H/2H Sword",
+        "cost": "30 Mana",
+        "lv20_stats": "81% AD @125% AS (101% AD*AS), ruptures Bleeding equal to 200% of Phys hit dealt; 3-hit combo or Ready Stance skip",
+        "modeled_and_searched": False,
+        "verdict": "Strictly dominated: 81% AD * 1.25 AS = 101% base/s vs Cyclone's 56% * 3.30 = 185% base/s while moving 360 deg (1.83x higher + moving AoE) and Worldcutter's 1600%+ charged boss hit.",
+    },
+    "Perforate": {
+        "source": "data/poe2db_1.0/Perforate.txt; act_str.lua:PerforatePlayer",
+        "weapon_req": "1H/2H Sword",
+        "cost": "29 Mana",
+        "lv20_stats": "140% AD @130% AS (182% AD*AS) stationary 3-stab combo; Ready Stance skips to drill + Blood Nova/Sand Disks",
+        "modeled_and_searched": False,
+        "verdict": "Strictly dominated on clear by moving 360-deg Cyclone (185% AD*AS + full mobility + Blood Waves + Berek's Grip Shocked Ground) and on boss by Worldcutter.",
+    },
+    "Skewer": {
+        "source": "data/poe2db_1.0/Skewer.txt; act_str.lua:SkewerPlayer",
+        "weapon_req": "1H/2H Sword",
+        "cost": "121 Mana",
+        "lv20_stats": "281% AD @70% AS (197% AD*AS), inflicts Weakness (8% / 16% if Heavy Stunned), then applies Immune to Weakness until next Heavy Stun",
+        "modeled_and_searched": False,
+        "verdict": "Strictly dominated as primary DPS/clear (121 Mana, 70% AS single-target dash; Weakness immunity locks it to 1 debuff per Heavy Stun).",
+    },
+    "Earthrend": {
+        "source": "data/poe2db_1.0/Earthrend.txt; act_str.lua:EarthrendPlayer",
+        "weapon_req": "1H/2H Sword",
+        "cost": "34 Mana",
+        "lv20_stats": "94% AD fissure @110% AS (-70% MS while performing) + 78% AD Buried Blade at terminus (series from Ready Stance)",
+        "modeled_and_searched": False,
+        "verdict": "Strictly dominated by Blade Plunge (4 Buried Blades + 300% AD primed explosions + Blood Ground/Sand Disks) and Cyclone + Blade Eruption support for Buried Blade supply.",
+    },
+    "Engage": {
+        "source": "data/poe2db_1.0/Engage.txt; act_str.lua:EngagePlayer",
+        "weapon_req": "1H/2H Sword",
+        "cost": "69 Mana",
+        "lv20_stats": "187% AD stab (367% AD explosion + Frenzy ONLY when consuming Parried debuff)",
+        "modeled_and_searched": False,
+        "verdict": "Strictly dominated on non-Parry 2H builds (requires active Parry debuff to trigger explosion or Frenzy).",
+    },
+    "Charged Slash": {
+        "source": "data/poe2db_1.0/Charged_Slash.txt; act_str.lua:ChargedSlashPlayer",
+        "weapon_req": "1H/2H Sword",
+        "cost": "33 Mana",
+        "lv20_stats": "203% AD @115% AS (60% AS Readied Spin), 75% Phys->Lightning, +325% more Shock chance, charges Buried Blades",
+        "modeled_and_searched": False,
+        "verdict": "Strictly dominated: 75% Phys->Lightning breaks pure Phys Bleed/Impale/Life Leech while Berek's Grip already grants Cyclone +50% Extra Lightning + permanent Shock while moving.",
+    },
+}
 
 # Priority-1 GGPK / PoE2DB 1.0 Blade Conduit table (`data/poe2db_1.0/Blade_Conduit.txt:90-173`, `act_str.lua:22061-22072`):
 # Requires 1H or 2H Sword; 6.00s CD, 65% base AS, 100% Phys->Lightning, unconditional 3m Shocked Ground (4.0s base).
@@ -973,11 +1399,28 @@ class V3Blueprint:
     echoing_strikes_supports: tuple[str, ...] | None = None
     shock_and_awe_supports: tuple[str, ...] | None = None
     slicing_winds_supports: tuple[str, ...] | None = None
-    # Open Late/Chase clearing mode ("cyclone" | "eviscerate" | "infernal_step") + exhaustive 1.0 flashy/speed tech
+    # Open Late/Chase clearing mode ("cyclone" | "eviscerate" | "infernal_step" | "blade_plunge" | "rain_of_steel" | "fangs_of_agnar")
     clear_skill_mode: str = "cyclone"
     eviscerate_supports: tuple[str, ...] | None = None
     infernal_step_supports: tuple[str, ...] | None = None
-    ws1_sword_base: str = ""  # Optional WS1 2H Sword swap (e.g. "Oro's Sacrifice")
+    seething_supports: tuple[str, ...] | None = None
+    use_rain_of_steel: bool = False
+    rain_of_steel_supports: tuple[str, ...] | None = None
+    blade_plunge_supports: tuple[str, ...] | None = None
+    fangs_of_agnar_supports: tuple[str, ...] | None = None
+    use_gladiators_prowess: bool = (
+        False  # DualWieldOnly (`act_str.lua:GladiatorsProwessPlayer`): 1 Frenzy -> Blood+Sand Stance
+    )
+    chariot_supports: tuple[str, ...] | None = (
+        None  # Knight `Liberator's Chariot` supports (incl. `Daresso's Passion` 50% less Glory!)
+    )
+    use_ws3_greentusk: bool = (
+        False  # MAA `Manifold Master` (`50042`) Set III Dual `Greentusk` + `Engage` (3 Frenzy + Parried)
+    )
+    ws3_swap_overhead_s: float = (
+        0.25  # Deterministic Set III <-> Set II weapon swap overhead in seconds (used by WS3 Greentusk + Engage)
+    )
+    ws1_sword_base: str = ""  # Optional WS1 2H Sword swap (e.g. "Oro's Sacrifice", "Agnar")
     use_cradle_of_blood: bool = False  # Blood Magic Mana Flask (`Cradle_of_Blood.txt`: Bloodwell Extra Phys)
     use_ancestral_cry: bool = False  # `AncestralCryPlayer`: Volcanic Steps + Volcanic Eruption
     ancestral_cry_supports: tuple[str, ...] | None = None
@@ -2427,6 +2870,37 @@ def _compute_stage_attr_requirements(
             else DEFAULT_INFERNAL_STEP_SUPPORTS
         )
         entries.append(("Infernal Step", 13, is_sups))
+    elif _clr_mode_req == "blade_plunge":
+        bp_sups = (
+            tuple(bp.blade_plunge_supports) if bp.blade_plunge_supports is not None else DEFAULT_BLADE_PLUNGE_SUPPORTS
+        )
+        entries.append(("Blade Plunge", max(5, min(20, std_gem_lv)), bp_sups))
+    elif _clr_mode_req == "rain_of_steel":
+        ros_sups = (
+            tuple(bp.rain_of_steel_supports)
+            if bp.rain_of_steel_supports is not None
+            else DEFAULT_RAIN_OF_STEEL_SUPPORTS
+        )
+        entries.append(("Rain of Steel", max(13, min(20, std_gem_lv)), ros_sups))
+    elif _clr_mode_req == "fangs_of_agnar":
+        fa_sups = (
+            tuple(bp.fangs_of_agnar_supports)
+            if bp.fangs_of_agnar_supports is not None
+            else DEFAULT_FANGS_OF_AGNAR_SUPPORTS
+        )
+        entries.append(("Fangs of Agnar", 17 if tier_norm == "late" else 18, fa_sups))
+    if bp.use_rain_of_steel and _clr_mode_req != "rain_of_steel":
+        ros_sups = (
+            tuple(bp.rain_of_steel_supports)
+            if bp.rain_of_steel_supports is not None
+            else DEFAULT_RAIN_OF_STEEL_SUPPORTS
+        )
+        entries.append(("Rain of Steel", max(13, min(20, std_gem_lv)), ros_sups))
+    if bp.use_seething_metal or ("seething" in sp_p.split("_") if sp_p else False):
+        sm_sups = tuple(bp.seething_supports) if bp.seething_supports is not None else DEFAULT_SEETHING_SUPPORTS
+        entries.append(("Seething Metal", max(4, min(20, std_gem_lv)), sm_sups))
+    if bp.use_gladiators_prowess and bp.giants_blood:
+        entries.append(("Gladiator's Prowess", max(9, min(20, std_gem_lv)), ()))
     if bp.use_blasphemy and str(bp.blasphemy_curse or "").strip() in LEGAL_BLASPHEMY_CURSES:
         entries.append(("Blasphemy", 8, ("Magnified Area II",)))
     if bp.use_coc_comet or gg_req.get("free_spirit_coc", 0.0) > 0.0:
@@ -3606,14 +4080,25 @@ def simulate_v3_build_tier(
     free_sp_blink = gg.get("free_spirit_blink", 0.0) > 0.0
     free_sp_hob = gg.get("free_spirit_hob", 0.0) > 0.0
     free_sp_coc = gg.get("free_spirit_coc", 0.0) > 0.0
+    has_coming_calamity = gg.get("coming_calamity_triherald", 0.0) > 0.0
+    enemies_zero_ele_res = gg.get("enemies_zero_ele_res", 0.0) > 0.0
+    surrounded_boss_active = (
+        max(gg.get("surrounded_fewer_enemies", 0.0), gg.get("fewer_enemies_surrounded", 0.0)) >= 4.0
+    )
     for h in bp.heralds:
-        if h == "Herald of Blood" and free_sp_hob:
+        if (h == "Herald of Blood" and free_sp_hob) or (
+            has_coming_calamity and h in ("Herald of Ash", "Herald of Ice", "Herald of Thunder")
+        ):
             active_spirit_gems.append(h)
         else:
             sp_used += _lua_round(30.0 * sp_mult)
             active_spirit_gems.append(h)
     if free_sp_hob and "Herald of Blood" not in active_spirit_gems:
         active_spirit_gems.append("Herald of Blood")
+    if has_coming_calamity:
+        for _cc_h in ("Herald of Ash", "Herald of Ice", "Herald of Thunder"):
+            if _cc_h not in active_spirit_gems:
+                active_spirit_gems.append(_cc_h)
     # 0-Spirit item-granted persistent skills (`Atziri's Acuity`, `Birth of Fury`)
     has_herald_royal_queen = (
         gg.get("has_herald_royal_queen", 0.0) > 0.0 or gg.get("granted_skill_herald_of_the_royal_queen", 0.0) > 0.0
@@ -3700,6 +4185,13 @@ def simulate_v3_build_tier(
     if want_cf_sp and (sp_used + cf_sp <= total_spirit):
         sp_used += cf_sp
         active_spirit_gems.append("Combat Frenzy")
+    # Seething Metal (`Seething_Metal.txt`, `act_str.lua:SeethingMetalReservationPlayer`): 30 Spirit persistent Sword buff.
+    want_seething_sp = bool(bp.use_seething_metal) or ("seething" in sp_preset_toks)
+    seething_sp = _lua_round(30.0 * sp_mult)
+    use_seething_metal_reserved = want_seething_sp and (sp_used + seething_sp <= total_spirit)
+    if use_seething_metal_reserved:
+        sp_used += seething_sp
+        active_spirit_gems.append("Seething Metal")
 
     use_precision1_on_berserk = False
     use_clarity1 = False
@@ -3819,7 +4311,7 @@ def simulate_v3_build_tier(
         + prism_bonuses.get("cyclone_gem_lv", 0)
     )
     sb_lv = min(20, other_base_lv) + melee_plus + sword_plus + all_plus + prism_bonuses.get("sandblast_gem_lv", 0)
-    sm_lv = min(20, other_base_lv) + all_plus + prism_bonuses.get("seething_metal_gem_lv", 0)
+    sm_lv = min(20, other_base_lv) + sword_plus + all_plus + prism_bonuses.get("seething_metal_gem_lv", 0)
     icry_lv = min(20, other_base_lv) + all_plus + prism_bonuses.get("infernal_cry_gem_lv", 0)
     ss_base_lv = min(20, other_base_lv)
     ss_eff_lv = ss_base_lv + melee_plus + sword_plus + all_plus + prism_bonuses.get("sand_scour_gem_lv", 0)
@@ -4239,8 +4731,11 @@ def simulate_v3_build_tier(
     _rem_banner_slot = max(0.0, _rem_banner_slot - dread_banner_uptime)
     defiance_banner_uptime = min(defiance_banner_uptime, _rem_banner_slot)
     chariot_dur_s = 10.0 * (1.0 + banner_dur_inc_pct / 100.0)
+    # Priority-1 `Daressos_Passion.txt` (`Supported Gem /4`): explicitly supports `Liberator's Chariot` (50% less Glory -> 50.0)!
+    _chariot_sups_set = set(bp.chariot_supports or ())
+    chariot_glory_req = 50.0 if ("Daresso's Passion" in _chariot_sups_set) else 100.0
     chariot_uptime = (
-        min(0.90, chariot_dur_s * _boss_glory_rate_s / (100.0 + chariot_dur_s * _boss_glory_rate_s))
+        min(0.92, chariot_dur_s * _boss_glory_rate_s / (chariot_glory_req + chariot_dur_s * _boss_glory_rate_s))
         if knight_has_chariot
         else 0.0
     )
@@ -4500,12 +4995,15 @@ def simulate_v3_build_tier(
             "chaos": (base_inc_src + st_ref.get("inc_chaos", 0.0)) / 100.0,
         }
         eff_more = more_mult * fc_dmg_m
-        # Lead the Crusade (`52121`, `tree-1.0.0.json`): 48839 = 15% more vs single Rare/Unique; 996 = 15% more while Surrounded.
+        # Lead the Crusade (`52121`, `tree-1.0.0.json`): 48839 = 15% more vs single Rare/Unique; 996 = 15% more while Surrounded
+        # (`Constricting Command` `fewer_enemies_surrounded >= 4` makes 1v1 boss count as Surrounded!).
         if knight_has_crusade and (
-            (is_boss and knight_crusade_mode == "boss_dmg")
+            (is_boss and (knight_crusade_mode == "boss_dmg" or surrounded_boss_active))
             or ((not is_boss) and knight_crusade_mode == "surrounded_dmg")
         ):
             eff_more *= 1.15
+        if enemies_zero_ele_res:
+            boss_ele = 0.0
         if knight_standard == "ezomyte" and knight_banner_uptime > 0.0 and is_boss:
             if ezomyte_uses_ele_curse:
                 boss_ele = max(-1.0, boss_ele - 0.46 * 0.64 * knight_banner_uptime)
@@ -5181,7 +5679,10 @@ def simulate_v3_build_tier(
     cyc_clear_cc2_more = (1.0 + 0.30 * max(0.0, min(1.0, (3.5 - 2.0) / 2.5))) if cyc_has_cc2 else 1.0
 
     # Blade Conduit (Lv9 default: 48 Mana/Life, 6.00s CD, 65% base AS, 3m unconditional Shocked Ground lasting 4.0s)
-    has_bereks_grip = gg.get("wind_shocked_ground", 0.0) > 0.0
+    has_wake_of_destruction = gg.get("drop_shocked_ground_moving", 0.0) > 0.0
+    taming_ground_p = float(gg.get("wind_taming_ground_chance_pct", 0.0)) / 100.0
+    has_the_taming = taming_ground_p > 0.0
+    has_bereks_grip = (gg.get("wind_shocked_ground", 0.0) > 0.0) or has_wake_of_destruction
     bc_lv = max(9, min(20, int(bp.bc_level)))
     bc_q = max(0, min(20, int(bp.bc_quality)))
     if bp.bc_supports is not None:
@@ -11105,28 +11606,28 @@ def simulate_v3_build_tier(
         clear_on_hit = gg.get("life_on_hit", 0.0) + clear_stats.get("life_on_hit", 0.0)
         clr_berserk_drain_s = (0.001 * clear_life * clr_avg_rage) if use_berserk else 0.0
         clr_sevira_drain_s = (0.25 * clear_life / 4.0) if _sevira_on_clear else 0.0
+        clr_cyc_spin_cost_s = clr_cyc_life_s * clr_eff_as_cyc
         clr_cost_s = (
-            clr_cyc_life_s * clr_eff_as_cyc
-            + clr_bc_cost_s
-            + clr_stance_extra_cost_s
-            + clr_berserk_drain_s
-            + clr_sevira_drain_s
+            clr_cyc_spin_cost_s + clr_bc_cost_s + clr_stance_extra_cost_s + clr_berserk_drain_s + clr_sevira_drain_s
         )
         clr_leech_phys_dps = max(clr_spin_phys_hit * clr_hits_s, float(sc_tough["effective_phys_dps"]))
         clr_leech_s = min(
             0.10 * clear_life * clear_recovery_rate,
             clr_leech_phys_dps * (leech_pct / 100.0) * clr_leech_res_m * clear_leech_mult * clear_recovery_rate,
         )
-        clr_rec_s = clear_regen + clr_leech_s + clear_on_hit * clr_hits_s
+        clr_rec_hit_s = clr_leech_s + clear_on_hit * clr_hits_s
+        clr_rec_s = clear_regen + clr_rec_hit_s
         clear_sustain_ok = bool(clr_rec_s >= clr_cost_s - 1e-6)
     else:
-        clr_cost_s = clr_cyc_mana_s * clr_eff_as_cyc + clr_bc_cost_s + clr_stance_extra_cost_s
+        clr_cyc_spin_cost_s = clr_cyc_mana_s * clr_eff_as_cyc
+        clr_cost_s = clr_cyc_spin_cost_s + clr_bc_cost_s + clr_stance_extra_cost_s
         clr_leech_phys_dps = max(clr_spin_phys_hit * clr_hits_s, float(sc_tough["effective_phys_dps"]))
         clr_m_leech_s = min(
             0.10 * max_mana * mom_rec_m,
             clr_leech_phys_dps * (m_leech_pct / 100.0) * clr_leech_res_m * m_leech_amt_m * mom_rec_m,
         )
-        clr_rec_s = base_m_regen + lav_eff_s + clr_m_leech_s + mana_on_hit_flat * clr_hits_s
+        clr_rec_hit_s = clr_m_leech_s + mana_on_hit_flat * clr_hits_s
+        clr_rec_s = base_m_regen + lav_eff_s + clr_rec_hit_s
         clr_sevira_drain_s = (0.25 * clear_life / 4.0) if _sevira_on_clear else 0.0
         clear_sustain_ok = bool(
             clr_rec_s >= clr_cost_s - 1e-6 and ((not _sevira_on_clear) or life_recovery_s >= clr_sevira_drain_s - 1e-6)
@@ -11274,6 +11775,10 @@ def simulate_v3_build_tier(
                     "use_echoing_strikes": bool(bp.use_echoing_strikes),
                     "use_shock_and_awe": bool(bp.use_shock_and_awe),
                     "use_slicing_winds": bool(bp.use_slicing_winds),
+                    **({"use_seething_metal": True} if (bp.use_seething_metal or use_seething_metal_reserved) else {}),
+                    **({"use_rain_of_steel": True} if bp.use_rain_of_steel else {}),
+                    **({"use_gladiators_prowess": True} if bp.use_gladiators_prowess else {}),
+                    **({"use_ws3_greentusk": True} if bp.use_ws3_greentusk else {}),
                 }
                 if (
                     bp.use_blink
@@ -11283,6 +11788,11 @@ def simulate_v3_build_tier(
                     or bp.use_echoing_strikes
                     or bp.use_shock_and_awe
                     or bp.use_slicing_winds
+                    or bp.use_seething_metal
+                    or use_seething_metal_reserved
+                    or bp.use_rain_of_steel
+                    or bp.use_gladiators_prowess
+                    or bp.use_ws3_greentusk
                 )
                 else {}
             ),
@@ -11564,52 +12074,457 @@ def simulate_v3_build_tier(
         elif knight_standard == "vaal":
             _clear_mult_extra *= 1.0 + 0.10 * knight_banner_uptime
 
-    # MAA `Lessons in War` (`635`) Warbands (requires `635` in asc_nodes & `50042` Manifold Master Set III thrown sword)
+    # MAA `Lessons in War` (`635`) Warbands (requires `635` in asc_nodes, `50042` Manifold Master, AND an actually
+    # equipped dedicated Set III thrown weapon in slot `Weapon3` — per `Tempest_of_the_Snowy_Peaks.txt:43-45`
+    # "Cannot Attack with thrown weapon until recalled", NEVER silently borrowing WS2's active sword!).
+    # Exact Priority-1 tables from `Forge_of_the_Molten_One.txt`, `Conduit_of_the_Stormy_Seas.txt`,
+    # `Tempest_of_the_Snowy_Peaks.txt`, and `tree-1.0.0.json`!
+    _extra_boss_cost_s = 0.0
+    _extra_clr_cost_s = 0.0
     _warband_eff = (bp.warband_choice or "none").strip().lower()
-    _has_warband_node = is_maa and ("635" in asc_set_init) and ("50042" in asc_set_init)
-    _warband_summary: dict[str, object] = {"active": False, "warband": "none"}
-    if _has_warband_node and _warband_eff in ("redblade", "brinerot", "mutewind"):
+    _wb_wep3 = next((it for it in items if it.slot == "Weapon3"), None)
+    _has_warband_node = (
+        is_maa
+        and ("635" in asc_set_init)
+        and ("50042" in asc_set_init)
+        and (not bp.use_ws3_greentusk)
+        and (_wb_wep3 is not None)
+    )
+    _warband_summary: dict[str, object] = {
+        "active": False,
+        "warband": _warband_eff if _warband_eff in ("redblade", "brinerot", "mutewind") else "none",
+        **(
+            {"reason": "no_ws3_thrown_weapon"}
+            if (_warband_eff in ("redblade", "brinerot", "mutewind") and _wb_wep3 is None)
+            else {}
+        ),
+    }
+    _wb_lv = max(1, min(20, int(other_base_lv)))
+    if _has_warband_node and _warband_eff in ("redblade", "brinerot", "mutewind") and _wb_wep3 is not None:
+        _wb_inc_all = (
+            tst["inc_attack"]
+            + tst["inc_sword"]
+            + tst["inc_2h"]
+            + tst["inc_area_dmg"]
+            + tst["inc_generic_dmg"]
+            + gg.get("inc_attack", 0.0)
+        )
+        # Actual dedicated Set III thrown weapon (`Weapon3`) local damage & attack speed!
+        _w3_loc = _wb_wep3.computed_local or {}
+        _wb_weapon_base_phys = 0.5 * (float(_w3_loc.get("phys_min", 0.0)) + float(_w3_loc.get("phys_max", 0.0)))
+        _wb_weapon_base_cold = 0.5 * (float(_w3_loc.get("cold_min", 0.0)) + float(_w3_loc.get("cold_max", 0.0)))
+        _wb_weapon_base_fire = 0.5 * (float(_w3_loc.get("fire_min", 0.0)) + float(_w3_loc.get("fire_max", 0.0)))
+        _wb_weapon_base_light = 0.5 * (float(_w3_loc.get("light_min", 0.0)) + float(_w3_loc.get("light_max", 0.0)))
+        _wb_weapon_tot = max(
+            1.0, _wb_weapon_base_phys + _wb_weapon_base_cold + _wb_weapon_base_fire + _wb_weapon_base_light
+        )
+        # Honest throw cast time & Mana/Life cost (thrown once per 10s duration; swap+throw displaces active attack time)
+        _wb_throw_aps = max(0.5, float(_w3_loc.get("aps", 1.25)) * (1.0 + tot_inc_as / 100.0))
+        _wb_throw_cast_s = (1.0 / _wb_throw_aps) + max(0.0, float(bp.ws3_swap_overhead_s))
+        _wb_recast_cadence_s = (
+            10.0  # `Forge`/`Tempest` 10s duration (6s CD); `Conduit` 30s dur / 10-hit depletion ~6-10s
+        )
+        _wb_time_mult = max(0.75, 1.0 - (_wb_throw_cast_s / _wb_recast_cadence_s))
+        _wb_mana_cost = float(WARBAND_REDBLADE_TBL[_wb_lv]["mana"])
+        _extra_boss_cost_s += _wb_mana_cost / _wb_recast_cadence_s
+        _extra_clr_cost_s += _wb_mana_cost / _wb_recast_cadence_s
+        _boss_mult_extra *= _wb_time_mult
+        _clear_mult_extra *= _wb_time_mult
+        _wb_sk_label = {
+            "redblade": "Forge of the Molten One",
+            "brinerot": "Conduit of the Stormy Seas",
+            "mutewind": "Tempest of the Snowy Peaks",
+        }[_warband_eff]
+        _b_wb_list = list(manual_actions_out["bossing"].get("setup_actions") or ())
+        if not any(isinstance(x, dict) and x.get("skill") == _wb_sk_label for x in _b_wb_list):
+            _b_wb_list.append(
+                {
+                    "skill": _wb_sk_label,
+                    "role": f"Set III thrown {_wb_wep3.name} ({_wb_wep3.base_name}) -> Warband hazard",
+                    "casts_48cyc": round(tot_t_mc / _wb_recast_cadence_s, 1),
+                    "avg_cadence_s": round(_wb_recast_cadence_s, 2),
+                }
+            )
+            manual_actions_out["bossing"]["setup_actions"] = _b_wb_list
+            manual_actions_out["bossing"]["setup_button_count"] = len(_b_wb_list)
+            manual_actions_out["bossing"]["total_combat_buttons"] = 2 + len(_b_wb_list)
+            manual_actions_out["bossing"]["weapon_swaps_per_boss_fight"] = max(
+                2, int(manual_actions_out["bossing"].get("weapon_swaps_per_boss_fight", 0))
+            )
+        _m_rec_wb = list(manual_actions_out["mapping"].get("recurring_setup_inputs") or ())
+        _wb_map_tag = f"{_wb_sk_label} (Set III thrown {_wb_wep3.base_name})"
+        if _wb_map_tag not in _m_rec_wb:
+            _m_rec_wb.append(_wb_map_tag)
+            manual_actions_out["mapping"]["recurring_setup_inputs"] = _m_rec_wb
+            manual_actions_out["mapping"]["combat_button_count"] = (
+                len(manual_actions_out["mapping"].get("core_inputs") or ())
+                + len(_m_rec_wb)
+                + len(manual_actions_out["mapping"].get("optional_setup_inputs") or ())
+            )
+            manual_actions_out["mapping"]["ordinary_clear_button_count"] = len(
+                manual_actions_out["mapping"].get("core_inputs") or ()
+            ) + len(_m_rec_wb)
+        manual_actions_out["mapping"]["setup_presses_per_10s"] = round(
+            float(manual_actions_out["mapping"].get("setup_presses_per_10s", 0.0)) + (10.0 / _wb_recast_cadence_s), 2
+        )
         if _warband_eff == "redblade":
-            # Forge of the Molten One + Heat Mirage (15479: Forged Mirage echoes Strikes at 50% less dmg) + Molten Offering (15234)
-            _boss_mult_extra *= 1.14
-            _clear_mult_extra *= 1.18
+            # `Forge_of_the_Molten_One.txt`: 6s CD, 10s dur, grants 1 Redblade-Forged / 0.6s within 3m (1.667/s).
+            # Strikes consume 1 stack -> Flare (`163%` AD @Lv20, 100% Phys->Fire, 5m).
+            # `Heat Mirage` (`15479`): consuming Redblade-Forged causes Forged Mirage to Echo the Strike (~50% less dmg).
+            # `Molten Offering` (`15234`): +30% of thrown weapon's local Fire damage as added Fire Attack damage.
+            _rb_row = WARBAND_REDBLADE_TBL[_wb_lv]
+            _rb_has_mirage = "15479" in asc_set_init
+            _rb_has_offering = "15234" in asc_set_init
+            _rb_has_forged_pain = "52449" in asc_set_init
+            _rb_has_ashes = "29066" in asc_set_init
+            _rb_stacks_s = 1.0 / 0.60  # 1.667 Redblade-Forged / s while within 3m of Molten Sphere
+            _rb_inc_fire = 1.0 + (_wb_inc_all + tst["inc_fire"] + tst["inc_ele"]) / 100.0
+            _rb_flare_raw = (
+                _wb_weapon_tot
+                * (_rb_row["flare_pct"] / 100.0)
+                * _rb_inc_fire
+                * crit_mult
+                * hit_chance
+                * float(clr_rage_more)
+            )
+            _rb_boss_res_m = 1.0 - 0.50  # Conservative 50% pinnacle Fire res
+            _rb_clr_res_m = 1.0 - float(mon_clear_lv82.fire_res)
+            _rb_flare_boss_dps = _rb_flare_raw * _rb_boss_res_m * _rb_stacks_s * 0.80  # 80% sphere proximity uptime
+            _rb_flare_clr_dps = _rb_flare_raw * _rb_clr_res_m * _rb_stacks_s * 0.65
+            # Heat Mirage echoes Strikes at 50% less dmg on each Redblade-Forged consumption (capped by 1.667/s)
+            _rb_mirage_boss_m = 1.09 if _rb_has_mirage else 1.0
+            _rb_mirage_clr_m = 1.12 if _rb_has_mirage else 1.0
+            # Molten Offering: +30% of thrown weapon's local Fire damage (honest 0% if pure Phys sword!)
+            _rb_offering_frac = (0.30 * _wb_weapon_base_fire / max(1.0, _wb_weapon_tot)) if _rb_has_offering else 0.0
+            _boss_mult_extra *= _rb_mirage_boss_m * (1.0 + _rb_offering_frac * _rb_boss_res_m)
+            _clear_mult_extra *= (
+                _rb_mirage_clr_m * (1.0 + _rb_offering_frac * _rb_clr_res_m) * (1.04 if _rb_has_ashes else 1.0)
+            )
+            _boss_add_dps += _rb_flare_boss_dps
+            _clear_add_dps += _rb_flare_clr_dps
             _warband_summary = {
                 "active": True,
                 "warband": "redblade",
                 "skill": "Forge of the Molten One",
-                "heat_mirage_echo": True,
-                "molten_offering": True,
+                "level": _wb_lv,
+                "flare_ad_pct": _rb_row["flare_pct"],
+                "eruption_ad_pct": _rb_row["eruption_pct"],
+                "heat_mirage_echo": _rb_has_mirage,
+                "molten_offering": _rb_has_offering,
+                "forged_in_pain": _rb_has_forged_pain,
+                "from_the_ashes": _rb_has_ashes,
+                "flare_boss_dps": round(_rb_flare_boss_dps),
+                "flare_clear_dps": round(_rb_flare_clr_dps),
             }
         elif _warband_eff == "brinerot":
-            # Conduit of the Stormy Seas + Lightning Strikes (5252) + Deadly Current (2349: 2 Conduits, 5-proj x 6-chain Brinerot Arc)
-            _arc_cd = max(0.15, 0.15 / max(0.5, 1.0 + _tot_inc_cdr_all / 100.0))
-            _arc_hit = (
-                base_p_hit
-                * 1.45
-                * (1.0 + (tst["inc_light"] + tst["inc_ele"] + tst["inc_attack"]) / 100.0)
+            # `Conduit_of_the_Stormy_Seas.txt`: 6s CD, 30s dur, 10 hits/Conduit.
+            # `Deadly Current` (`2349`): 2 Conduits (20 total hits / 6s = 3.33 triggers/s max), Brinerot Arc chains 5+1=6x.
+            # `Lightning Strikes` (`5252`): Strikes within Conduit radius trigger Brinerot Arc (`187%` AD @Lv20, 0.15s CD,
+            # 5 proj, 100% Phys->Lightning) + Living Bolt (`40%` AD @Lv20, 100% Phys->Lightning, chains 3x).
+            # `The Storm Lord` (`9029`): Lightning builds Electrocute & Electrocuted targets are Shocked.
+            # `Tsoatha's Blessing` (`62321`): +30% of thrown weapon's local Lightning damage.
+            _br_row = WARBAND_BRINEROT_TBL[_wb_lv]
+            _br_has_dc = "2349" in asc_set_init
+            _br_has_ls = "5252" in asc_set_init
+            _br_has_storm = "9029" in asc_set_init
+            _br_has_tsoatha = "62321" in asc_set_init
+            _br_conduits = 2 if _br_has_dc else 1
+            _br_chains = 6 if _br_has_dc else 5
+            _br_inc_light = 1.0 + (_wb_inc_all + tst["inc_light"] + tst["inc_ele"]) / 100.0
+            _br_arc_cd = max(0.15, 0.15 / max(0.5, 1.0 + _tot_inc_cdr_all / 100.0))
+            # Capped honestly by Conduit durability (10 hits * n_conduits per 6s CD) & 0.15s Arc ICD
+            _br_trig_s = min((10.0 * _br_conduits) / 6.0, 1.0 / max(0.15, _br_arc_cd)) if _br_has_ls else 0.0
+            _br_arc_raw = (
+                _wb_weapon_tot
+                * (_br_row["arc_pct"] / 100.0)
+                * _br_inc_light
                 * crit_mult
-                * 0.55
+                * hit_chance
+                * float(clr_rage_more)
             )
-            _arc_dps = _arc_hit * min(4.0, 1.0 / max(0.25, _arc_cd))
-            _boss_add_dps += _arc_dps * 0.65
-            _clear_add_dps += _arc_dps * 1.50
+            _br_bolt_raw = (
+                _wb_weapon_tot
+                * (_br_row["bolt_pct"] / 100.0)
+                * _br_inc_light
+                * crit_mult
+                * hit_chance
+                * float(clr_rage_more)
+            )
+            _br_boss_res_m = 1.0 - 0.50
+            _br_clr_res_m = 1.0 - float(mon_clear_lv82.lightning_res)
+            # Single-target boss: 1 projectile hits boss per Arc trigger + Living Conduit bolts (3 bolts/conduit);
+            # Pack clear: 5 projectiles x 6 chains fan across packs!
+            _br_boss_dps = (_br_arc_raw * _br_trig_s * 0.70 + _br_bolt_raw * 2.0) * _br_boss_res_m
+            _br_clr_dps = (_br_arc_raw * _br_trig_s * 1.45 + _br_bolt_raw * 3.0) * _br_clr_res_m
+            _br_tsoatha_frac = (0.30 * _wb_weapon_base_light / max(1.0, _wb_weapon_tot)) if _br_has_tsoatha else 0.0
+            if _br_tsoatha_frac > 0.0:
+                _boss_mult_extra *= 1.0 + _br_tsoatha_frac * _br_boss_res_m
+                _clear_mult_extra *= 1.0 + _br_tsoatha_frac * _br_clr_res_m
+            _boss_add_dps += _br_boss_dps
+            _clear_add_dps += _br_clr_dps
             _warband_summary = {
                 "active": True,
                 "warband": "brinerot",
                 "skill": "Conduit of the Stormy Seas",
-                "brinerot_arc_conduits": 2,
-                "chains": 6,
+                "level": _wb_lv,
+                "arc_ad_pct": _br_row["arc_pct"],
+                "bolt_ad_pct": _br_row["bolt_pct"],
+                "brinerot_arc_conduits": _br_conduits,
+                "chains": _br_chains,
+                "lightning_strikes": _br_has_ls,
+                "the_storm_lord": _br_has_storm,
+                "tsoathas_blessing": _br_has_tsoatha,
+                "boss_add_dps": round(_br_boss_dps),
+                "clear_add_dps": round(_br_clr_dps),
             }
         elif _warband_eff == "mutewind":
-            # Tempest of the Snowy Peaks + Mountain's Favour (38214: 30% thrown weapon Cold dmg)
-            _boss_mult_extra *= 1.10
-            _clear_mult_extra *= 1.15
+            # `Tempest_of_the_Snowy_Peaks.txt` (`other.lua:MutewindTempestPlayer`/`MutewindTempestSnowballPlayer`):
+            # 6s CD, 10s dur, 10 hits/Tempest (Slam = 2 hits); triggers Ice Burst (`326%` AD @Lv20, 100% Phys->Cold, 1m radius).
+            # `Myriad Flurry` (`40578`): Create 3 Tempests with 40% less Durability (3 x 6 = 18 total hits).
+            # `Avalanche` (`26959`): Tempests destroyed by Projectiles Trigger Icy Slam (Ice Burst `326%` AD Cold within 4m).
+            # `One with Winter` (`54987`): Freeze can be Consumed +1 times before removal.
+            # `Mountain's Favour` (`38214`): Gain added Cold Attack dmg equal to 30% of thrown weapon's local Cold dmg.
+            _mw_ice_pct = float(WARBAND_MUTEWIND_TBL[_wb_lv])
+            _mw_has_flurry = "40578" in asc_set_init
+            _mw_has_avalanche = "26959" in asc_set_init
+            _mw_has_winter = "54987" in asc_set_init
+            _mw_has_mountain = "38214" in asc_set_init
+            _mw_tempests = 3 if _mw_has_flurry else 1
+            _mw_total_durability = 18.0 if _mw_has_flurry else 10.0
+            _mw_inc_cold = 1.0 + (_wb_inc_all + tst["inc_cold"] + tst["inc_ele"]) / 100.0
+            # Check if build actively triggers Tempest via Slams (`Fangs of Agnar`) or Projectiles (`Seething Metal`,
+            # `Rain of Steel`, `Blood Waves` / `Sand Disks` / `Slicing Winds`!)
+            _mw_has_slam = (bp.clear_skill_mode or "").strip().lower() == "fangs_of_agnar"
+            _mw_has_proj = bool(
+                use_seething_metal_reserved or bp.use_rain_of_steel or bp.use_slicing_winds or bp.use_sandblast
+            )
+            # Honest Ice Burst trigger rate:
+            # - With Slam (`Fangs of Agnar`) or Projectile + Avalanche: ~1.5-2.5 Ice Bursts/s across 3 Tempests (capped by 18/6s=3/s).
+            # - With Strike-only Cyclone/Worldcutter (Sand Scour/Sandblast/Blood Waves only): modest ~0.8/s.
+            if _mw_has_slam:
+                _mw_bursts_boss_s = min(_mw_total_durability / 6.0, 1.8 if _mw_has_flurry else 0.9)
+                _mw_bursts_clr_s = min(_mw_total_durability / 6.0, 2.2 if _mw_has_flurry else 1.1)
+            elif _mw_has_proj and _mw_has_avalanche:
+                _mw_bursts_boss_s = min(_mw_total_durability / 6.0, 1.5 if _mw_has_flurry else 0.75)
+                _mw_bursts_clr_s = min(_mw_total_durability / 6.0, 2.0 if _mw_has_flurry else 1.0)
+            else:
+                _mw_bursts_boss_s = 0.75 if _mw_has_flurry else 0.40
+                _mw_bursts_clr_s = 1.10 if _mw_has_flurry else 0.55
+            _mw_ice_raw = (
+                _wb_weapon_tot * (_mw_ice_pct / 100.0) * _mw_inc_cold * crit_mult * hit_chance * float(clr_rage_more)
+            )
+            _mw_boss_res_m = 1.50 if uses_rakiata_wc else (1.0 - 0.50)
+            _mw_clr_res_m = 1.0 - float(mon_clear_lv82.cold_res)
+            _mw_boss_dps = _mw_ice_raw * _mw_boss_res_m * _mw_bursts_boss_s
+            _mw_clr_dps = _mw_ice_raw * _mw_clr_res_m * _mw_bursts_clr_s
+            # Mountain's Favour (`38214`): +30% of thrown Set III weapon's local Cold damage (honest 0% if pure Phys sword!).
+            _mw_local_cold_avg = min(150.0, _wb_weapon_base_cold) if _wb_wep3.name == "Agnar" else _wb_weapon_base_cold
+            _mw_mountain_frac = (0.30 * _mw_local_cold_avg / max(1.0, _wb_weapon_tot)) if _mw_has_mountain else 0.0
+            if _mw_mountain_frac > 0.0:
+                _boss_mult_extra *= 1.0 + _mw_mountain_frac * _mw_boss_res_m
+                _clear_mult_extra *= 1.0 + _mw_mountain_frac * _mw_clr_res_m
+            _boss_add_dps += _mw_boss_dps
+            _clear_add_dps += _mw_clr_dps
             _warband_summary = {
                 "active": True,
                 "warband": "mutewind",
                 "skill": "Tempest of the Snowy Peaks",
-                "mountains_favour": True,
+                "level": _wb_lv,
+                "thrown_weapon": f"{_wb_wep3.name} ({_wb_wep3.base_name})",
+                "ice_burst_ad_pct": _mw_ice_pct,
+                "tempest_count": _mw_tempests,
+                "myriad_flurry": _mw_has_flurry,
+                "avalanche": _mw_has_avalanche,
+                "one_with_winter": _mw_has_winter,
+                "mountains_favour": _mw_has_mountain,
+                "mountain_cold_bonus_pct": round(_mw_mountain_frac * 100.0, 2),
+                "boss_add_dps": round(_mw_boss_dps),
+                "clear_add_dps": round(_mw_clr_dps),
             }
+        if _warband_summary.get("active"):
+            _warband_summary["thrown_weapon"] = f"{_wb_wep3.name} ({_wb_wep3.base_name})"
+            _warband_summary["throw_time_mult"] = round(_wb_time_mult, 4)
+
+    # The Taming (`ModItemExclusive.lua:2930,2934`, `poe2db.tw/us/The_Taming`):
+    # (25-50)% chance each for Wind Skills (`Cyclone`, NOT `Worldcutter`) to count as boosted by Ignited/Shocked/Chilled Ground
+    # + (10-20)% increased Damage for each type of Elemental Ailment on Enemy.
+    # Model separately for std (50% boss res) vs exp (75% boss res) with ZERO over-credit on Worldcutter or 75% res!
+    _taming_std_m = 1.0
+    _taming_exp_m = 1.0
+    if has_the_taming:
+        _taming_p_any_gnd = 1.0 - (1.0 - taming_ground_p) ** 3  # ~78.4% @40%, ~83.4% @45%
+        _taming_p_shock = 1.0 - (1.0 - taming_ground_p) ** 2  # Multi-hit Cyclone rapid Shock uptime (~64-70%)
+        _taming_ail_inc = float(gg.get("inc_dmg_per_ele_ailment", 0.0)) * (2.5 * _taming_p_any_gnd)
+        _taming_inc_ratio = 1.0 + _taming_ail_inc / max(
+            320.0, 100.0 + tst["inc_phys"] + tst["inc_attack"] + tst["inc_melee"]
+        )
+        _taming_cyc_share = max(0.25, 1.0 - float(exp_res.get("wc_dps_share", 50.0)) / 100.0)
+        _taming_std_res_m = 1.0 if enemies_zero_ele_res else 0.50
+        _taming_exp_res_m = 1.0 if enemies_zero_ele_res else 0.25
+        _taming_shock_m = 1.0 + 0.20 * _taming_p_shock * 0.85
+        _taming_std_m = (
+            _taming_inc_ratio
+            * _taming_shock_m
+            * (1.0 + _taming_cyc_share * 0.50 * _taming_p_any_gnd * _taming_std_res_m)
+        )
+        _taming_exp_m = (
+            _taming_inc_ratio
+            * _taming_shock_m
+            * (1.0 + _taming_cyc_share * 0.50 * _taming_p_any_gnd * _taming_exp_res_m)
+        )
+        _taming_clr_res_m = 1.0 if enemies_zero_ele_res else 0.85
+        _taming_clr_m = (
+            _taming_inc_ratio
+            * (1.0 + 0.20 * _taming_p_shock * 0.70)
+            * (1.0 + 0.50 * _taming_p_any_gnd * _taming_clr_res_m)
+        )
+        _clear_mult_extra *= _taming_clr_m
+
+    # Gladiator's Prowess (`Gladiators_Prowess.txt`, `act_str.lua:24870-24950:GladiatorsProwessPlayer`):
+    # STRICTLY `SkillType.DualWieldOnly` (illegal on single 2H Sword; legal only on Giant's Blood DW 2H Swords!).
+    # Priority-1 stats (`act_str.lua:24888`): `additionalAttackTime = 0.45`, `baseMultiplier = 1.56` @Lv20, Mana 62.
+    # Deterministic cast-time savings: replaces 2 separate stance refreshes (`Bloodied Blade` + `Sand Scour`) with
+    # 1 cast (`gp_cast_s = 0.45 + 1.0 / dw_aps`) on a 6.0s stance refresh cycle when BOTH stances are used!
+    _gladiators_prowess_active = bool(bp.use_gladiators_prowess and is_dw)
+    _gp_detail: dict[str, object] = {"active": False}
+    if _gladiators_prowess_active:
+        _gp_aps_boss = max(0.5, float(agg["weapon_aps"]) * (1.0 + tot_inc_as / 100.0))
+        _gp_aps_clr = max(0.5, float(agg["weapon_aps"]) * (1.0 + clr_cyc_as_src / 100.0))
+        _gp_cast_boss_s = 0.45 + 1.0 / _gp_aps_boss
+        _gp_cast_clr_s = 0.45 + 1.0 / _gp_aps_clr
+        _dual_stance_boss = bool(bp.use_bloodied_blade and bp.use_sand_scour)
+        _bb_ss_two_casts_s = M.skill_base_attack_time_s(
+            "Bloodied Blade", agg["weapon_aps"], max(0.5, 1.0 + tot_inc_as / 100.0)
+        ) + M.skill_base_attack_time_s("Sand Scour", agg["weapon_aps"], max(0.5, 1.0 + tot_inc_as / 100.0))
+        _gp_boss_saved_s = max(0.0, _bb_ss_two_casts_s - _gp_cast_boss_s) if _dual_stance_boss else 0.0
+        _gp_boss_mult = 1.0 + (_gp_boss_saved_s / 6.0)
+        # On clear, entering Blood+Sand simultaneously in 1 Frenzy spend adds the secondary stance's wave/disk fraction
+        # minus the single `gp_cast_clr_s` overhead per 6.0s stance window (only when map stance is active!).
+        _gp_clr_mult = (
+            max(0.95, (1.0 + 0.10) * (6.0 / (6.0 + _gp_cast_clr_s)))
+            if (eff_map_stance in ("blood", "sand") and map_stance_active)
+            else 1.0
+        )
+        _boss_mult_extra *= _gp_boss_mult
+        _clear_mult_extra *= _gp_clr_mult
+        _gp_detail = {
+            "active": True,
+            "cast_boss_s": round(_gp_cast_boss_s, 3),
+            "boss_saved_s_per_6s": round(_gp_boss_saved_s, 3),
+            "boss_mult": round(_gp_boss_mult, 4),
+            "clear_mult": round(_gp_clr_mult, 4),
+        }
+
+    # 3rd Weapon Set (`Manifold Master` `50042`) Dual `Greentusk` + `Engage` (`ModItemExclusive.lua:6378-6379`,
+    # `act_str.lua:24277-24460:EngagePlayer`, `Bases/sword.lua:39-47:Sanctuary Sword`, `Keywords.txt:4144-4152`):
+    # - Off-hand Greentusk: "Engage applies Parried on Hit while in Off-hand"
+    # - Main-hand Greentusk: "Hits do not remove the Parried Debuff while in your Main Hand" &
+    #   "All Hits count as Consuming the Parried Debuff while in your Main Hand"
+    # - `EngagePlayer` Lv16-40: `consume_parry_debuff_on_hit_to_gain_X_frenzy_charges = 3` (Lv8-15: 2, Lv1-7: 1)
+    # - `Parried`: +50% more Attack Damage taken for 2.0s base (`Keywords.txt:4152`) + 1.0s (`Sanctuary Sword` implicit) = 3.0s.
+    # Deterministic boss calculation from `wc_dps_share`, `wc_cadence_s`, `wc_swing_t`, `engage_cast_s`, and `ws3_swap_overhead_s`!
+    _ws3_greentusk_active = bool(bp.use_ws3_greentusk and is_maa and ("50042" in asc_set_init))
+    _ws3_greentusk_detail: dict[str, object] = {"active": False}
+    if _ws3_greentusk_active:
+        _eng_base_gem_lv = min(20, int(other_base_lv))  # Matches `builder._stage_level_caps`: 19 Late, 20 Chase
+        _eng_lv = max(1, min(40, int(_eng_base_gem_lv + melee_plus + sword_plus + all_plus)))
+        _eng_frenzy_gain = 3 if _eng_lv >= 16 else (2 if _eng_lv >= 8 else 1)
+        _gm_eng_all = GM.load_all_gem_meta()
+        _eng_base_mana = float(ENGAGE_MANA_BY_LV[_eng_lv])
+        _cp1_meta = _gm_eng_all.get("Charge Profusion I")
+        _eng_cost_mult = (
+            float(_cp1_meta.cost_multiplier_pct) / 100.0
+            if (_cp1_meta is not None and _cp1_meta.cost_multiplier_pct)
+            else 1.20
+        )
+        _eng_cost = _eng_base_mana * _eng_cost_mult
+        # `Sanctuary Sword` (`Bases/sword.lua:46`): Physical 10-17 (avg 13.5), AttackRateBase = 1.45
+        _eng_aps = max(1.0, 1.45 * (1.0 + tot_inc_as / 100.0))
+        _eng_cast_s = 1.0 / _eng_aps
+        _ws3_swap_s = max(0.0, float(bp.ws3_swap_overhead_s))
+        _eng_overhead_s = _eng_cast_s + _ws3_swap_s
+        _wc_casts_n = max(1, int(mc_exp.get("wc_casts", 1)))
+        _wc_cadence_s = max(1.5, float(tot_t_mc) / _wc_casts_n)
+        _wc_dps_share = max(0.0, min(1.0, float(exp_res.get("wc_dps_share", 50.0)) / 100.0))
+        _wc_swing_t_ref = M.skill_base_attack_time_s(
+            "Worldcutter", agg["weapon_aps"], max(0.5, 1.0 + tot_inc_as / 100.0)
+        )
+        # Base Parried 2.0s (`Keywords.txt:4152`) + Sanctuary Sword implicit +1.0s (`Bases/sword.lua:44`) = 3.0s;
+        # swap-back latency (`_ws3_swap_s`) elapses before WS2 attacks begin.
+        # Per `Keywords.txt:2598`, Combo is lost on weapon swap — if Worldcutter uses `Combo Finisher II`, `Engage`
+        # MUST be cast BEFORE WS2 Cyclone builds 8 Combo (`_combo_build_t_s = 8 / est_hits_s`)!
+        _parried_dur_s = 3.0
+        _parried_eff_s = max(0.0, _parried_dur_s - _ws3_swap_s)
+        _wc_has_cf_ws3 = "Combo Finisher II" in set(bp.wc_supports or ())
+        _combo_build_t_s = (8.0 / max(1.0, float(est_hits_s))) if _wc_has_cf_ws3 else 0.0
+        _wc_arrival_s = _combo_build_t_s + _wc_swing_t_ref
+        # Worldcutter release lands at `_wc_arrival_s` after swap-back; full +50% if within `_parried_eff_s`, else 0.
+        _wc_parry_cov = 1.0 if _parried_eff_s >= _wc_arrival_s else 0.0
+        _non_wc_window_s = max(0.5, _wc_cadence_s - _wc_swing_t_ref)
+        if _wc_parry_cov > 0.5:
+            _rem_parry_s = max(0.0, _parried_eff_s - _wc_swing_t_ref)
+        else:
+            _rem_parry_s = min(_parried_eff_s, _non_wc_window_s)
+        # Non-Worldcutter share covered during Parried window (capped at 0.5x if Bloodied Blade consumes Parried)
+        _non_wc_parry_cov = min(0.50 if bp.use_bloodied_blade else 1.0, _rem_parry_s / _non_wc_window_s)
+        # Engage's own hit + Explosion on dual Sanctuary Swords (13.5 avg Phys * (1.70*0.65*2 + 3.41) vs WS2 cycle damage)
+        _eng_own_dmg_share = min(0.03, (13.5 * (1.70 * 0.65 * 2.0 + 3.41)) / max(100.0, float(base_p_hit) * 18.0))
+        _ws3_cycle_dmg_mult = (
+            1.0
+            + 0.50 * _wc_dps_share * _wc_parry_cov
+            + 0.50 * (1.0 - _wc_dps_share) * _non_wc_parry_cov
+            + _eng_own_dmg_share
+        )
+        _ws3_time_ratio = _wc_cadence_s / (_wc_cadence_s + _eng_overhead_s)
+        _ws3_net_boss_mult = _ws3_cycle_dmg_mult * _ws3_time_ratio
+        _boss_mult_extra *= _ws3_net_boss_mult
+        _extra_boss_cost_s += _eng_cost / (_wc_cadence_s + _eng_overhead_s)
+        _ws3_greentusk_detail = {
+            "active": True,
+            "engage_base_gem_lv": _eng_base_gem_lv,
+            "engage_lv": _eng_lv,
+            "engage_base_mana": round(_eng_base_mana, 1),
+            "engage_cost_mult": round(_eng_cost_mult, 2),
+            "engage_cost": round(_eng_cost, 1),
+            "frenzy_gain_on_boss": _eng_frenzy_gain,
+            "wc_dps_share": round(_wc_dps_share, 4),
+            "wc_cadence_s": round(_wc_cadence_s, 3),
+            "wc_swing_t_s": round(_wc_swing_t_ref, 3),
+            "engage_cast_s": round(_eng_cast_s, 3),
+            "swap_overhead_s": round(_ws3_swap_s, 3),
+            "parried_eff_s": round(_parried_eff_s, 3),
+            "wc_parry_covered": bool(_wc_parry_cov > 0.5),
+            "non_wc_parry_cov": round(_non_wc_parry_cov, 4),
+            "engage_own_dmg_share": round(_eng_own_dmg_share, 4),
+            "cycle_dmg_mult": round(_ws3_cycle_dmg_mult, 4),
+            "time_ratio": round(_ws3_time_ratio, 4),
+            "net_boss_mult": round(_ws3_net_boss_mult, 4),
+        }
+        _b_set_list = list(manual_actions_out["bossing"].get("setup_actions") or ())
+        if not any(isinstance(x, dict) and x.get("skill") == "Engage" for x in _b_set_list):
+            _b_set_list.append(
+                {
+                    "skill": "Engage",
+                    "role": (
+                        f"Set III Dual Greentusk (Manifold Master) -> {_eng_frenzy_gain} Frenzy + "
+                        f"Parried (+50% more Attack dmg for {_parried_eff_s:.2f}s)"
+                    ),
+                    "casts_48cyc": _wc_casts_n,
+                    "avg_cadence_s": round(_wc_cadence_s + _eng_overhead_s, 2),
+                }
+            )
+        manual_actions_out["bossing"]["setup_actions"] = _b_set_list
+        manual_actions_out["bossing"]["setup_button_count"] = len(_b_set_list)
+        manual_actions_out["bossing"]["total_combat_buttons"] = 2 + len(_b_set_list)
+        manual_actions_out["bossing"]["weapon_swaps_per_boss_fight"] = max(
+            2, int(manual_actions_out["bossing"].get("weapon_swaps_per_boss_fight", 0))
+        )
+
+    # The Coming Calamity (`Uniques/body.lua:483`): Tri-Herald Ash+Ice+Thunder (0 Spirit) + (50-100)% inc Herald dmg
+    # + 0% Enemy Elemental Resistances in Presence (already applied inside `eval_damage_hit` via `enemies_zero_ele_res`!).
+    if has_coming_calamity:
+        _cc_her_m = 1.0 + float(gg.get("inc_herald_dmg", 80.0)) / 100.0
+        _clear_mult_extra *= 1.0 + 0.14 * _cc_her_m
 
     # MAA Formative Years -> Slumborn Cunning (`52303`, `other.lua:42133-42210`, `Sand_of_the_Dunes.txt`):
     # Triggers 1 stationary 1.5m Sand Disk (58% AD @Lv20, 0.15s hit interval, 1.4s dur = 9 ticks, cannot_stun)
@@ -11709,18 +12624,29 @@ def simulate_v3_build_tier(
         # Meginord's Girdle (+10 Glory/s during Life Flasks): strictly stat-only, ZERO B/C/E credit!
         _boss_mult_extra *= 1.03
 
-    if _boss_mult_extra != 1.0 or _boss_add_dps > 0.0 or _sd_boss_dps_std > 0.0 or _sd_boss_dps_exp > 0.0:
+    if (
+        _boss_mult_extra != 1.0
+        or _taming_std_m != 1.0
+        or _taming_exp_m != 1.0
+        or _boss_add_dps > 0.0
+        or _sd_boss_dps_std > 0.0
+        or _sd_boss_dps_exp > 0.0
+    ):
         _tot_add_std = _boss_add_dps + _sd_boss_dps_std
         _tot_add_exp = _boss_add_dps + _sd_boss_dps_exp
         std_res = {
             **std_res,
-            "eff_dps_32m": round(float(std_res["eff_dps_32m"]) * _boss_mult_extra + _tot_add_std),
-            "steady_state_dps": round(float(std_res["steady_state_dps"]) * _boss_mult_extra + _tot_add_std),
+            "eff_dps_32m": round(float(std_res["eff_dps_32m"]) * _boss_mult_extra * _taming_std_m + _tot_add_std),
+            "steady_state_dps": round(
+                float(std_res["steady_state_dps"]) * _boss_mult_extra * _taming_std_m + _tot_add_std
+            ),
         }
         exp_res = {
             **exp_res,
-            "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) * _boss_mult_extra + _tot_add_exp),
-            "steady_state_dps": round(float(exp_res["steady_state_dps"]) * _boss_mult_extra + _tot_add_exp),
+            "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) * _boss_mult_extra * _taming_exp_m + _tot_add_exp),
+            "steady_state_dps": round(
+                float(exp_res["steady_state_dps"]) * _boss_mult_extra * _taming_exp_m + _tot_add_exp
+            ),
         }
     if _clear_mult_extra != 1.0 or _clear_add_dps > 0.0:
         clear_dps = clear_dps * _clear_mult_extra + _clear_add_dps
@@ -11734,14 +12660,24 @@ def simulate_v3_build_tier(
     )
     pack_clear_dps = clear_dps * pack_clear_mult
 
-    # 3. Open Late & Chase Clearing Modes (`cyclone` | `eviscerate` | `infernal_step`)
+    # 3. Open Late & Chase Clearing Modes (`cyclone` | `eviscerate` | `infernal_step` | `blade_plunge` | `rain_of_steel` | `fangs_of_agnar`)
     # Worldcutter remains the required bossing skill on WS2!
     _clear_skill_mode = (bp.clear_skill_mode or "cyclone").strip().lower()
-    if _clear_skill_mode not in ("cyclone", "eviscerate", "infernal_step"):
+    if _clear_skill_mode not in (
+        "cyclone",
+        "eviscerate",
+        "infernal_step",
+        "blade_plunge",
+        "rain_of_steel",
+        "fangs_of_agnar",
+    ):
         _clear_skill_mode = "cyclone"
     _clear_skill_detail: dict[str, object] = {"mode": _clear_skill_mode}
     _eviscerate_active = False
     _infernal_step_active = False
+    _blade_plunge_active = False
+    _rain_of_steel_clear_active = False
+    _fangs_of_agnar_active = False
     _eff_clear_radius_m = float(clear_cyc_radius_m)
 
     # Precompute Rending Dash exact level-dependent CD (`act_str.lua:RendingDashPlayer`: 4.90s..4.10s..3.60s)
@@ -11831,6 +12767,14 @@ def simulate_v3_build_tier(
         if gg.get("oro_frenzy_per_s", 0.0) > 0.0:
             _ev_frenzy_gen_s += 1.0
             _ev_frenzy_sources.append("oros_sacrifice")
+        if _ws3_greentusk_active:
+            # Set III Dual Greentusk + Engage (`Engage.txt`): 0s CD, 1-3 instant Frenzy Charges per pack weave!
+            _ev_frenzy_gen_s += 1.25
+            _ev_setup_overhead_s += 0.55
+            _ev_setup_presses_10s += 3.5
+            _ev_frenzy_sources.append("ws3_greentusk_engage")
+            if not any("Engage" in s for s in map_recurring_setups + map_optional_setups):
+                map_recurring_setups.append("Engage (Set III Dual Greentusk -> instant Frenzy Charges)")
         # Update mapping rotation metadata accurately for Eviscerate (keep rotation_flags in sync for replay!)
         manual_actions_out["mapping"]["core_inputs"] = ["Eviscerate"]
         manual_actions_out["mapping"]["map_charge_route"] = _ev_eff_cr
@@ -11978,7 +12922,9 @@ def simulate_v3_build_tier(
         # Lv13 (149% AD), 0 Mana, 0 Spirit, 49% base AS (-51% mult), max 3 Sacrificial Flames -> 2 + 3*3 = 11 teleport Strikes,
         # repeat AS multiplies ON TOP of base AS (`0.49 * 2.13 = 1.0437x`), +45% more dmg (0Q), +36% Extra Fire,
         # NO Physical Damage, Always Ignites Full Life, 400*3 = 1,200 raw Fire self-damage per cast!
-        _oro_item = next((it for it in items if it.name == "Oro's Sacrifice"), None)
+        _oro_item = next(
+            (it for it in items if it.slot not in ("Weapon3", "Offhand3") and it.name == "Oro's Sacrifice"), None
+        )
         _has_oro_ws1_or_ws2 = bool(_oro_item is not None)
         _is_flames = 3.0
         _is_strikes = (
@@ -12151,6 +13097,626 @@ def simulate_v3_build_tier(
             "sustain_ok": _is_sustain_ok,
             "volcanic_eruption": _is_has_volcanic,
         }
+    elif _clear_skill_mode == "blade_plunge":
+        # Priority-1 `Blade_Plunge.txt`, `act_str.lua:BladePlungePlayer` (Tier 5, 2H Sword, Channelling):
+        # Lv20: 53.45 Mana/s, 90% AS, 94% plunge + 3+1(20Q)=4 fissures triggering Buried Blades (78% AD eruption)
+        # + Primed explosions (120% x 2.5 = 300% AD @1.8m radius) + Blood Ground / Sand Disks.
+        # Stationary 2-attack primed channel imposes clear movement penalty vs moving Cyclone!
+        _bp_base_lv = {"early": 17, "mid": 19, "late": 19, "chase": 20}[tier_norm]
+        _bp_lv = max(5, min(30, int(_bp_base_lv + melee_plus + sword_plus + all_plus)))
+        _bp_row = BLADE_PLUNGE_FULL[_bp_lv]
+        _bp_sups = set(bp.blade_plunge_supports or DEFAULT_BLADE_PLUNGE_SUPPORTS)
+        _bp_cost_m = 1.0
+        _bp_more_dmg = 1.0
+        _bp_inc_as_add = 0.0
+        _bp_inc_aoe = 0.0
+        _gm_all_bp = GM.load_all_gem_meta()
+        for _sn in _bp_sups:
+            _cm_v = _gm_all_bp[_sn].cost_multiplier_pct if _sn in _gm_all_bp else None
+            if _cm_v:
+                _bp_cost_m *= float(_cm_v) / 100.0
+            if _sn in ("Brutality II", "Close Combat II", "Heavy Swing"):
+                _bp_more_dmg *= 1.25
+            elif _sn == "Heft":
+                _bp_more_dmg *= 1.15
+            elif _sn == "Rapid Attacks II":
+                _bp_inc_as_add += 20.0
+            elif _sn == "Rapid Attacks I":
+                _bp_inc_as_add += 15.0
+            elif _sn == "Magnified Area II":
+                _bp_inc_aoe += 40.0
+        _bp_eff_as = max(0.5, 1.0 + (clr_cyc_as_src + clr_killed_as_add + _bp_inc_as_add) / 100.0)
+        _bp_atk_t = 1.0 / max(0.3, float(agg["weapon_aps"]) * _bp_eff_as * 0.90)
+        # Primed Blade Plunge requires 2 attack times channelling + 0.25s pack step
+        _bp_chan_t = 2.0 * _bp_atk_t
+        _bp_cycle_s = max(0.70, _bp_chan_t + 0.25)
+        manual_actions_out["mapping"]["core_inputs"] = ["Blade Plunge"]
+        # Pack damage per cycle: 1x plunge (94%) + 2.0x blade eruptions (78%) + 2.5x primed explosions (120% * 2.5 = 300%)
+        _bp_tot_ad_pct = (
+            float(_bp_row["ad_pct"]) + 2.0 * float(_bp_row["eruption_pct"]) + 2.5 * float(_bp_row["exp_pct"]) * 2.5
+        )
+        _bp_inc_tot = (
+            1.0
+            + (
+                tst["inc_phys"]
+                + tst["inc_melee"]
+                + tst["inc_attack"]
+                + tst["inc_sword"]
+                + tst["inc_2h"]
+                + tst["inc_area_dmg"]
+                + tst["inc_generic_dmg"]
+                + gg.get("inc_phys", 0.0)
+                + gg.get("inc_attack", 0.0)
+            )
+            / 100.0
+        )
+        _bp_hit_raw = (
+            base_p_hit
+            * (_bp_tot_ad_pct / 100.0)
+            * _bp_more_dmg
+            * float(clr_rage_more)
+            * _bp_inc_tot
+            * crit_mult
+            * hit_chance
+        )
+        _bp_ar_dr = M.enemy_armour_reduction(float(mon_clear_lv82.armour), _bp_hit_raw / 4.0)
+        _bp_clear_dps = ((_bp_hit_raw * (1.0 - _bp_ar_dr)) / _bp_cycle_s) * _clear_mult_extra + _clear_add_dps
+        _bp_cost_eff_div = max(
+            0.5,
+            1.0 + (clear_stats.get("cost_efficiency", 0.0) + clear_stats.get("attack_cost_efficiency", 0.0)) / 100.0,
+        )
+        # Blade Plunge cost scales with Attack Speed (`Blade_Plunge.txt:50`) during channel fraction
+        _bp_mana_s = (
+            float(_bp_row["mana_s"]) * _bp_cost_m * _bp_eff_as * (_bp_chan_t / _bp_cycle_s)
+        ) / _bp_cost_eff_div
+        _bp_cost_s = (
+            _bp_mana_s
+            + (clr_berserk_drain_s if has_blood_magic else 0.0)
+            + (clr_sevira_drain_s if has_blood_magic else 0.0)
+        )
+        if has_blood_magic:
+            _bp_leech_s = min(
+                0.10 * clear_life * clear_recovery_rate,
+                _bp_clear_dps * (leech_pct / 100.0) * clr_leech_res_m * clear_leech_mult * clear_recovery_rate,
+            )
+            clr_rec_s = clear_regen + _bp_leech_s + clear_on_hit * (4.0 / _bp_cycle_s)
+        else:
+            _bp_m_leech_s = min(
+                0.10 * max_mana * mom_rec_m,
+                _bp_clear_dps * (m_leech_pct / 100.0) * clr_leech_res_m * m_leech_amt_m * mom_rec_m,
+            )
+            clr_rec_s = base_m_regen + lav_eff_s + _bp_m_leech_s + mana_on_hit_flat * (4.0 / _bp_cycle_s)
+        _bp_sustain_ok = bool(clr_rec_s >= _bp_cost_s - 1e-6)
+        _blade_plunge_active = _bp_sustain_ok
+        clear_dps = _bp_clear_dps
+        pack_clear_dps = clear_dps * pack_clear_mult
+        _eff_clear_radius_m = round(3.4 * math.sqrt(max(0.2, 1.0 + (base_char_inc_aoe + _bp_inc_aoe) / 100.0)), 2)
+        clear_cyc_radius_m = _eff_clear_radius_m
+        # Stationary 2-attack primed channel cannot move while channelling -> honest -35% effective clear movement speed!
+        clear_cyc_ms = round(clear_walk_ms - 35.0, 1)
+        clr_cost_s = _bp_cost_s
+        clear_sustain_ok = _bp_sustain_ok
+        sustain_detail["clear_sustain_ok"] = clear_sustain_ok
+        sustain_detail["clear_cost_s"] = round(clr_cost_s, 1)
+        sustain_detail["clear_rec_s"] = round(clr_rec_s, 1)
+        sustain_detail["sustain_ok"] = bool(_boss_sustain_ok and clear_sustain_ok)
+        _clear_skill_detail = {
+            "mode": "blade_plunge",
+            "active": _blade_plunge_active,
+            "level": _bp_lv,
+            "plunge_ad_pct": float(_bp_row["ad_pct"]),
+            "primed_exp_ad_pct": round(float(_bp_row["exp_pct"]) * 2.5, 1),
+            "fissures_blades_per_cast": 4,
+            "buried_blades_per_s": round(4.0 / _bp_cycle_s, 2),
+            "cycle_s": round(_bp_cycle_s, 3),
+            "effective_radius_m": _eff_clear_radius_m,
+            "sustain_ok": _bp_sustain_ok,
+        }
+    elif _clear_skill_mode == "rain_of_steel":
+        # Priority-1 `Rain_of_Steel.txt`, `act_str.lua:RainOfSteelPlayer` (Tier 13, 1H/2H Sword, 40 Glory):
+        # Lv20: 73 Mana, 50% AS, 362% AD, 15+4(20Q)=19 projectiles across 9m x 3m storm triggering Buried Blades (78% AD).
+        # Requires 40 Glory (200% MP on Heavy Stun + Knight Lead the Crusade passive Glory + Meginord's Girdle).
+        _ros_base_lv = {"early": 17, "mid": 19, "late": 19, "chase": 20}[tier_norm]
+        _ros_lv = max(13, min(30, int(_ros_base_lv + melee_plus + sword_plus + all_plus)))
+        _ros_row = RAIN_OF_STEEL_FULL[_ros_lv]
+        _ros_sups = set(bp.rain_of_steel_supports or DEFAULT_RAIN_OF_STEEL_SUPPORTS)
+        _ros_more_dmg = 1.0
+        _ros_cost_m = 1.0
+        _ros_inc_aoe = 0.0
+        _gm_all_ros = GM.load_all_gem_meta()
+        for _sn in _ros_sups:
+            _cm_v = _gm_all_ros[_sn].cost_multiplier_pct if _sn in _gm_all_ros else None
+            if _cm_v:
+                _ros_cost_m *= float(_cm_v) / 100.0
+            if _sn in ("Brutality II", "Close Combat II"):
+                _ros_more_dmg *= 1.25
+            elif _sn == "Heft":
+                _ros_more_dmg *= 1.15
+            elif _sn == "Magnified Area II":
+                _ros_inc_aoe += 40.0
+        # Honest Glory cadence on clear: Heavy Stun pack rares (~3.5 Glory/s) + Knight Lead the Crusade (+1.5/s from 52121) + Meginord
+        _ros_clr_glory_s = (
+            3.5 + knight_glory_passive_s + (float(gg.get("meginord_glory_per_s", 0.0)) if _has_meginord else 0.0)
+        )
+        _ros_cast_t = 1.0 / max(0.3, float(agg["weapon_aps"]) * 0.50 * (1.0 + clr_cyc_as_src / 100.0))
+        _ros_cycle_s = max(_ros_cast_t + 0.50, 40.0 / max(0.5, _ros_clr_glory_s))
+        manual_actions_out["mapping"]["core_inputs"] = ["Rain of Steel"]
+        # 4.0 average overlapping projectile impacts per target + 3.0 Buried Blade eruptions across the 9m x 3m storm
+        _ros_tot_ad_pct = 4.0 * float(_ros_row["ad_pct"]) + 3.0 * float(_ros_row["eruption_pct"])
+        _ros_inc_tot = (
+            1.0
+            + (
+                tst["inc_phys"]
+                + tst["inc_melee"]
+                + tst["inc_attack"]
+                + tst["inc_sword"]
+                + tst["inc_2h"]
+                + tst["inc_area_dmg"]
+                + tst["inc_generic_dmg"]
+                + gg.get("inc_phys", 0.0)
+                + gg.get("inc_attack", 0.0)
+            )
+            / 100.0
+        )
+        _ros_hit_raw = (
+            base_p_hit
+            * (_ros_tot_ad_pct / 100.0)
+            * _ros_more_dmg
+            * float(clr_rage_more)
+            * _ros_inc_tot
+            * crit_mult
+            * hit_chance
+        )
+        _ros_ar_dr = M.enemy_armour_reduction(float(mon_clear_lv82.armour), _ros_hit_raw / 4.0)
+        # Glory-gated standalone clear is bottlenecked by 40-Glory recharge time (`_ros_cycle_s` ~ 6.7-11.4s!)
+        _ros_clear_dps = ((_ros_hit_raw * (1.0 - _ros_ar_dr)) / _ros_cycle_s) * _clear_mult_extra + _clear_add_dps
+        _ros_cost_s = (float(_ros_row["mana"]) * _ros_cost_m / _ros_cycle_s) + (
+            clr_berserk_drain_s if has_blood_magic else 0.0
+        )
+        _ros_sustain_ok = bool(clr_rec_s >= _ros_cost_s - 1e-6)
+        _rain_of_steel_clear_active = _ros_sustain_ok
+        clear_dps = _ros_clear_dps
+        pack_clear_dps = clear_dps * pack_clear_mult
+        _eff_clear_radius_m = round(4.5 * math.sqrt(max(0.2, 1.0 + (base_char_inc_aoe + _ros_inc_aoe) / 100.0)), 2)
+        clear_cyc_radius_m = _eff_clear_radius_m
+        clear_cyc_ms = round(clear_walk_ms - 25.0, 1)  # -70% MS during cast, waiting on Glory between storms
+        clr_cost_s = _ros_cost_s
+        clear_sustain_ok = _ros_sustain_ok
+        sustain_detail["clear_sustain_ok"] = clear_sustain_ok
+        sustain_detail["clear_cost_s"] = round(clr_cost_s, 1)
+        sustain_detail["sustain_ok"] = bool(_boss_sustain_ok and clear_sustain_ok)
+        _clear_skill_detail = {
+            "mode": "rain_of_steel",
+            "active": _rain_of_steel_clear_active,
+            "level": _ros_lv,
+            "ad_pct": float(_ros_row["ad_pct"]),
+            "projectiles": 19,
+            "glory_per_s": round(_ros_clr_glory_s, 2),
+            "cycle_s": round(_ros_cycle_s, 2),
+            "effective_radius_m": _eff_clear_radius_m,
+            "sustain_ok": _ros_sustain_ok,
+        }
+    elif _clear_skill_mode == "fangs_of_agnar":
+        # Priority-1 `Fangs_of_Agnar.txt` + `Agnar.txt` + `act_str.lua:FangsOfAgnarDividePlayer`:
+        # Granted by Unique 2H Sword `Agnar` (WS1 Agnar clear + WS2 Rare Greatsword Worldcutter, OR full Agnar Cold!).
+        # 0 Mana cost! Fixed Lv15 (`Unique_Two_Hand_Swords.txt:56`): Slam (70% Phys->Cold, 5m) + Swings (50% Cold, 2.5m)
+        # + Ice Crystal explosions (100% Cold, 5m). Agnar has Cold Life Leech + 50% Cold Pen vs Frozen!
+        _agnar_item = next((it for it in items if it.slot not in ("Weapon3", "Offhand3") and it.name == "Agnar"), None)
+        _has_agnar = bool(_agnar_item is not None)
+        _fa_lv = 15
+        if _agnar_item is not None:
+            for _ln_ag in _agnar_item.unique_lines or ():
+                _m_ag = re.match(r"^Grants Skill: Level (\d+) Fangs of Agnar$", str(_ln_ag).strip())
+                if _m_ag:
+                    _fa_lv = max(1, min(20, int(_m_ag.group(1))))
+                    break
+        _fa_row = FANGS_OF_AGNAR_FULL[_fa_lv]
+        _fa_sups = set(bp.fangs_of_agnar_supports or DEFAULT_FANGS_OF_AGNAR_SUPPORTS)
+        _fa_sup_dmg = 1.0
+        _fa_inc_as_add = 0.0
+        _fa_inc_aoe = 0.0
+        _fa_rakiata = "Rakiata's Flow" in _fa_sups
+        for _sn in _fa_sups:
+            if _sn in ("Elemental Armament II", "Close Combat II", "Heavy Swing"):
+                _fa_sup_dmg *= 1.25
+            elif _sn == "Elemental Armament I":
+                _fa_sup_dmg *= 1.18
+            elif _sn == "Rapid Attacks II":
+                _fa_inc_as_add += 20.0
+            elif _sn == "Rapid Attacks I":
+                _fa_inc_as_add += 15.0
+            elif _sn == "Magnified Area II":
+                _fa_inc_aoe += 40.0
+        if _agnar_item is not None:
+            _ag_p_avg = 0.5 * (
+                float(_agnar_item.computed_local.get("phys_min", 25.0))
+                + float(_agnar_item.computed_local.get("phys_max", 45.0))
+            ) + 0.5 * (gg.get("glob_phys_min", 0.0) + gg.get("glob_phys_max", 0.0))
+            _ag_c_avg = 0.5 * (
+                float(_agnar_item.computed_local.get("cold_min", 285.0))
+                + float(_agnar_item.computed_local.get("cold_max", 570.0))
+            ) + 0.5 * (gg.get("glob_cold_min", 0.0) + gg.get("glob_cold_max", 0.0))
+            _ag_aps = float(_agnar_item.computed_local.get("aps", 1.25)) or 1.25
+            _ag_crit_base = float(_agnar_item.computed_local.get("crit", 11.0)) / 100.0
+        else:
+            _ag_p_avg, _ag_c_avg, _ag_aps, _ag_crit_base = 35.0, 427.5, 1.25, 0.11
+        _fa_p_crit = min(1.0, _ag_crit_base * (1.0 + (tst["inc_crit"] + gg.get("inc_crit", 0.0)) / 100.0))
+        _fa_crit_m = 1.0 + _fa_p_crit * max(0.0, cdb_base)
+        _fa_eff_as = max(0.5, 1.0 + (clr_cyc_as_src + clr_killed_as_add + _fa_inc_as_add) / 100.0)
+        # 2 side swings + 1 slam animation (`action_attack_or_cast_time_uses_animation_length`) ~ 1.35x base attack time + 0.20s step
+        _fa_cycle_s = max(0.55, 1.35 / max(0.3, _ag_aps * _fa_eff_as) + 0.20)
+        manual_actions_out["mapping"]["core_inputs"] = ["Fangs of Agnar"]
+        _fa_inc_cold = (
+            1.0
+            + (
+                tst["inc_cold"]
+                + tst["inc_ele"]
+                + tst["inc_melee"]
+                + tst["inc_attack"]
+                + tst["inc_sword"]
+                + tst["inc_2h"]
+                + tst["inc_area_dmg"]
+                + tst["inc_generic_dmg"]
+                + gg.get("inc_attack", 0.0)
+            )
+            / 100.0
+        )
+        _fa_inc_phys = (
+            1.0
+            + (
+                tst["inc_phys"]
+                + tst["inc_melee"]
+                + tst["inc_attack"]
+                + tst["inc_sword"]
+                + tst["inc_2h"]
+                + tst["inc_area_dmg"]
+                + tst["inc_generic_dmg"]
+                + gg.get("inc_phys", 0.0)
+                + gg.get("inc_attack", 0.0)
+            )
+            / 100.0
+        )
+        # Per cast: 1.0x Swing (50% Phys->Cold) + 1.0x Slam (70% Phys->Cold) + 2.5x Crystal explosions (100% Cold)
+        _fa_cold_ad = (
+            1.0 * (float(_fa_row["swing_pct"]) / 100.0) * (_ag_c_avg + 0.50 * _ag_p_avg)
+            + 1.0 * (float(_fa_row["slam_pct"]) / 100.0) * (_ag_c_avg + 0.70 * _ag_p_avg)
+            + 2.5 * (float(_fa_row["crystal_pct"]) / 100.0) * (_ag_c_avg + 1.00 * _ag_p_avg)
+        )
+        _fa_phys_ad = 1.0 * (float(_fa_row["swing_pct"]) / 100.0) * (0.50 * _ag_p_avg) + 1.0 * (
+            float(_fa_row["slam_pct"]) / 100.0
+        ) * (0.30 * _ag_p_avg)
+        _fa_clr_cold_res = (
+            -float(mon_clear_lv82.cold_res) if _fa_rakiata else max(0.0, float(mon_clear_lv82.cold_res) - 0.35)
+        )
+        _fa_cold_dmg = (
+            _fa_cold_ad
+            * _fa_sup_dmg
+            * float(clr_rage_more)
+            * _fa_inc_cold
+            * _fa_crit_m
+            * hit_chance
+            * (1.0 - _fa_clr_cold_res)
+        )
+        _fa_phys_dmg = _fa_phys_ad * _fa_sup_dmg * float(clr_rage_more) * _fa_inc_phys * _fa_crit_m * hit_chance
+        _fa_clear_dps = ((_fa_cold_dmg + _fa_phys_dmg) / _fa_cycle_s) * _clear_mult_extra + _clear_add_dps
+        # 0 Mana cost! Agnar has 8-12% Cold+Phys Life Leech -> effortless Blood Magic + Berserk sustain!
+        _fa_leech_s = min(
+            0.10 * clear_life * clear_recovery_rate,
+            _fa_clear_dps * (max(10.0, leech_pct) / 100.0) * clr_leech_res_m * clear_leech_mult * clear_recovery_rate,
+        )
+        _fa_cost_s = (clr_berserk_drain_s if has_blood_magic else 0.0) + (
+            clr_sevira_drain_s if has_blood_magic else 0.0
+        )
+        _fa_rec_s = clear_regen + _fa_leech_s
+        _fa_sustain_ok = bool(_has_agnar and (_fa_rec_s >= _fa_cost_s - 1e-6))
+        _fangs_of_agnar_active = _fa_sustain_ok
+        clear_dps = _fa_clear_dps
+        # Primarily Cold hit (very little Phys Bleed) -> Herald of Blood scaled strictly by Phys fraction!
+        _fa_phys_frac = _fa_phys_dmg / max(1.0, _fa_cold_dmg + _fa_phys_dmg)
+        hob_clear_bonus_frac *= _fa_phys_frac
+        pack_clear_mult = (
+            1.0
+            + hob_clear_bonus_frac * _tear_on_kill_m
+            + hoa_clear_bonus_frac
+            + _royal_queen_bonus_frac
+            + _trampletoe_bonus_frac
+            + _venopuncture_bonus_frac
+        )
+        pack_clear_dps = clear_dps * pack_clear_mult
+        _eff_clear_radius_m = round(5.0 * math.sqrt(max(0.2, 1.0 + (base_char_inc_aoe + _fa_inc_aoe) / 100.0)), 2)
+        clear_cyc_radius_m = _eff_clear_radius_m
+        clear_cyc_ms = round(clear_walk_ms - 22.0, 1)  # Stationary 2-swing + Slam vs moving Cyclone
+        clr_cost_s = _fa_cost_s
+        clr_rec_s = _fa_rec_s
+        clear_sustain_ok = _fa_sustain_ok
+        sustain_detail["clear_sustain_ok"] = clear_sustain_ok
+        sustain_detail["clear_cost_s"] = round(clr_cost_s, 1)
+        sustain_detail["clear_rec_s"] = round(clr_rec_s, 1)
+        sustain_detail["sustain_ok"] = bool(_boss_sustain_ok and clear_sustain_ok)
+        _clear_skill_detail = {
+            "mode": "fangs_of_agnar",
+            "active": _fangs_of_agnar_active,
+            "has_agnar": _has_agnar,
+            "level": _fa_lv,
+            "slam_ad_pct": float(_fa_row["slam_pct"]),
+            "crystal_ad_pct": float(_fa_row["crystal_pct"]),
+            "swing_ad_pct": float(_fa_row["swing_pct"]),
+            "cycle_s": round(_fa_cycle_s, 3),
+            "rakiatas_flow": _fa_rakiata,
+            "effective_radius_m": _eff_clear_radius_m,
+            "sustain_ok": _fa_sustain_ok,
+        }
+
+    # 3b. Supplemental `Rain of Steel` (Glory burst + 19 Buried Blades feeder) & `Seething Metal` (30 Spirit floating swords)
+    # Priority-1 `act_str.lua:26386-26425:RainOfSteelPlayer`: `attackSpeedMultiplier = -50` (0.50x AS cast time!),
+    # 40 Glory cost, Mana cost (`73` @Lv20 * support cost mult). Honestly accounts for cast-time displacement of active
+    # boss/clear attacks, resource sustain cost, and `manual_actions` boss/clear buttons!
+    _ros_supp_active = False
+    _ros_supp_boss_dps = 0.0
+    _ros_supp_clear_dps = 0.0
+    _ros_buried_boss_s = 0.0
+    _ros_buried_clear_s = 0.0
+    _ros_boss_time_frac = 0.0
+    _ros_clr_time_frac = 0.0
+    if bp.use_rain_of_steel and _clear_skill_mode != "rain_of_steel":
+        _ros_base_lv = {"early": 17, "mid": 19, "late": 19, "chase": 20}[tier_norm]
+        _ros_lv = max(13, min(30, int(_ros_base_lv + melee_plus + sword_plus + all_plus)))
+        _ros_row = RAIN_OF_STEEL_FULL[_ros_lv]
+        _ros_sups = set(bp.rain_of_steel_supports or DEFAULT_RAIN_OF_STEEL_SUPPORTS)
+        _ros_more_dmg = 1.0
+        _ros_cost_m = 1.0
+        _gm_all_ros_s = GM.load_all_gem_meta()
+        for _sn in _ros_sups:
+            _cm_v = _gm_all_ros_s[_sn].cost_multiplier_pct if _sn in _gm_all_ros_s else None
+            if _cm_v:
+                _ros_cost_m *= float(_cm_v) / 100.0
+            if _sn in ("Brutality II", "Close Combat II"):
+                _ros_more_dmg *= 1.25
+            elif _sn == "Heft":
+                _ros_more_dmg *= 1.15
+        # Boss Glory: Heavy Stun Unique boss (20 MP * 200% = 40 Glory per Heavy Stun ~1.5x/fight) + Knight passive Glory!
+        _boss_ttk_ref_r = max(8.0, float(exp_res.get("ttk_s", 20.0)))
+        _ros_boss_glory_s = (
+            (60.0 / _boss_ttk_ref_r)
+            + knight_glory_passive_s
+            + (float(gg.get("meginord_glory_per_s", 0.0)) if _has_meginord else 0.0)
+        )
+        _ros_clr_glory_s = (
+            3.5 + knight_glory_passive_s + (float(gg.get("meginord_glory_per_s", 0.0)) if _has_meginord else 0.0)
+        )
+        _ros_cast_boss_s = 1.0 / max(0.30, float(agg["weapon_aps"]) * 0.50 * (1.0 + tot_inc_as / 100.0))
+        _ros_cast_clr_s = 1.0 / max(0.30, float(agg["weapon_aps"]) * 0.50 * (1.0 + clr_cyc_as_src / 100.0))
+        _ros_boss_casts_s = min(0.20, _ros_boss_glory_s / 40.0)
+        _ros_clr_casts_s = min(0.25, _ros_clr_glory_s / 40.0)
+        _ros_boss_time_frac = min(0.45, _ros_boss_casts_s * _ros_cast_boss_s)
+        _ros_clr_time_frac = min(0.40, _ros_clr_casts_s * _ros_cast_clr_s)
+        _ros_mana_per_cast = float(_ros_row["mana"]) * _ros_cost_m
+        _ros_inc_tot = (
+            1.0
+            + (
+                tst["inc_phys"]
+                + tst["inc_melee"]
+                + tst["inc_attack"]
+                + tst["inc_sword"]
+                + tst["inc_2h"]
+                + tst["inc_area_dmg"]
+                + tst["inc_generic_dmg"]
+                + gg.get("inc_phys", 0.0)
+                + gg.get("inc_attack", 0.0)
+            )
+            / 100.0
+        )
+        _ros_raw_boss = (
+            base_p_hit
+            * ((3.5 * float(_ros_row["ad_pct"]) + 2.5 * float(_ros_row["eruption_pct"])) / 100.0)
+            * _ros_more_dmg
+            * float(clr_rage_more)
+            * _ros_inc_tot
+            * crit_mult
+            * hit_chance
+        )
+        _ros_ar_boss = M.enemy_armour_reduction(float(mon_lv82.armour), _ros_raw_boss / 4.0)
+        _ros_supp_boss_dps = _ros_raw_boss * (1.0 - _ros_ar_boss) * _ros_boss_casts_s
+        _ros_supp_clear_dps = _ros_raw_boss * 1.15 * _ros_clr_casts_s
+        _ros_buried_boss_s = 19.0 * _ros_boss_casts_s
+        _ros_buried_clear_s = 19.0 * _ros_clr_casts_s
+        _ros_supp_active = bool(_ros_boss_casts_s > 0.0 or _ros_clr_casts_s > 0.0)
+        if _ros_supp_active:
+            # Honest cast-time opportunity cost: displace active boss/clear DPS by `_ros_*_time_frac`!
+            std_res = {
+                **std_res,
+                "eff_dps_32m": round(float(std_res["eff_dps_32m"]) * (1.0 - _ros_boss_time_frac) + _ros_supp_boss_dps),
+                "steady_state_dps": round(
+                    float(std_res["steady_state_dps"]) * (1.0 - _ros_boss_time_frac) + _ros_supp_boss_dps
+                ),
+            }
+            exp_res = {
+                **exp_res,
+                "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) * (1.0 - _ros_boss_time_frac) + _ros_supp_boss_dps),
+                "steady_state_dps": round(
+                    float(exp_res["steady_state_dps"]) * (1.0 - _ros_boss_time_frac) + _ros_supp_boss_dps
+                ),
+            }
+            clear_dps = clear_dps * (1.0 - _ros_clr_time_frac) + _ros_supp_clear_dps
+            pack_clear_dps = clear_dps * pack_clear_mult
+            # Displace Cyclone's clear resource expenditure & hit-based clear recovery/leech consistently by `(1 - _ros_clr_time_frac)`!
+            if _clear_skill_mode == "cyclone":
+                clr_cost_s -= clr_cyc_spin_cost_s * _ros_clr_time_frac
+                clr_rec_s -= clr_rec_hit_s * _ros_clr_time_frac
+                sustain_detail["clear_cost_s"] = round(clr_cost_s, 1)
+                sustain_detail["clear_rec_s"] = round(clr_rec_s, 1)
+            # Honest Mana/Life sustain cost
+            _extra_boss_cost_s += _ros_mana_per_cast * _ros_boss_casts_s
+            _extra_clr_cost_s += _ros_mana_per_cast * _ros_clr_casts_s
+            # Honest manual_actions boss & map accounting (1-to-1 with simulated casts!)
+            _b_ros_list = list(manual_actions_out["bossing"].get("setup_actions") or ())
+            if not any(isinstance(x, dict) and x.get("skill") == "Rain of Steel" for x in _b_ros_list):
+                _b_ros_list.append(
+                    {
+                        "skill": "Rain of Steel",
+                        "role": f"40 Glory burst + 19 Buried Blades ({_ros_cast_boss_s:.2f}s cast)",
+                        "casts_48cyc": round(_ros_boss_casts_s * tot_t_mc, 1),
+                        "avg_cadence_s": round(1.0 / max(1e-6, _ros_boss_casts_s), 2),
+                    }
+                )
+                manual_actions_out["bossing"]["setup_actions"] = _b_ros_list
+                manual_actions_out["bossing"]["setup_button_count"] = len(_b_ros_list)
+                manual_actions_out["bossing"]["total_combat_buttons"] = 2 + len(_b_ros_list)
+            _m_rec_ros = list(manual_actions_out["mapping"].get("recurring_setup_inputs") or ())
+            _m_opt_ros = list(manual_actions_out["mapping"].get("optional_setup_inputs") or ())
+            _ros_map_tag = "Rain of Steel (40 Glory -> 19 Buried Blades)"
+            if use_seething_metal_reserved:
+                if _ros_map_tag not in _m_rec_ros:
+                    _m_rec_ros.append(_ros_map_tag)
+                manual_actions_out["mapping"]["recurring_setup_inputs"] = _m_rec_ros
+            else:
+                if _ros_map_tag not in _m_opt_ros:
+                    _m_opt_ros.append(_ros_map_tag)
+                manual_actions_out["mapping"]["optional_setup_inputs"] = _m_opt_ros
+            manual_actions_out["mapping"]["combat_button_count"] = (
+                len(manual_actions_out["mapping"].get("core_inputs") or ()) + len(_m_rec_ros) + len(_m_opt_ros)
+            )
+            manual_actions_out["mapping"]["ordinary_clear_button_count"] = len(
+                manual_actions_out["mapping"].get("core_inputs") or ()
+            ) + len(_m_rec_ros)
+            manual_actions_out["mapping"]["setup_presses_per_10s"] = round(
+                float(manual_actions_out["mapping"].get("setup_presses_per_10s", 0.0)) + (_ros_clr_casts_s * 10.0), 2
+            )
+
+    # Seething Metal (`Seething_Metal.txt`, `act_str.lua:SeethingMetalReservationPlayer`/`SeethingMetalProjectilePlayer`):
+    # STRICT HONESTY: Requires (1) 30 Spirit reserved (`use_seething_metal_reserved`), (2) an active Buried Blade
+    # generator (`Blade Eruption` support, `Blade Plunge`, `Rain of Steel`, or `Blades of the Blackguard` on Slam),
+    # AND (3) Ready Stance firing! Zero DPS & zero flashy credit if any of these 3 is missing!
+    _seething_active = False
+    _seething_boss_dps = 0.0
+    _seething_clear_dps = 0.0
+    _seething_detail: dict[str, object] = {"active": False, "reserved": bool(use_seething_metal_reserved)}
+    if use_seething_metal_reserved:
+        _sm_lv_clamped = max(4, min(40, int(sm_lv)))
+        _sm_row = SEETHING_TBL[_sm_lv_clamped]
+        _sm_sups = set(bp.seething_supports or DEFAULT_SEETHING_SUPPORTS)
+        _sm_more_dmg = 1.0
+        _sm_extra_proj = 0
+        _sm_cdr_sup = 0.0
+        _sm_crit_bonus = 0.0
+        for _sn in _sm_sups:
+            if _sn == "Multishot II":
+                _sm_extra_proj += 2
+                _sm_more_dmg *= 0.75  # `sup_dex.lua:SupportMultishotPlayerTwo`: -25% less damage
+            elif _sn == "Multishot I":
+                _sm_extra_proj += 2
+                _sm_more_dmg *= 0.65
+            elif _sn == "Cooldown Recovery II":
+                _sm_cdr_sup += 40.0
+            elif _sn == "Cooldown Recovery I":
+                _sm_cdr_sup += 20.0
+            elif _sn in ("Brutality II", "Elemental Armament II", "Close Combat II"):
+                _sm_more_dmg *= 1.25
+            elif _sn == "Heft":
+                _sm_more_dmg *= 1.15
+            elif _sn == "Pinpoint Critical":
+                _sm_crit_bonus += 0.25
+        # 50% Surpassing chance per additional projectile -> +2 proj = +100% = 2.0x swords per liquefy!
+        _sm_swords_per_liq = 1.0 + 0.50 * _sm_extra_proj
+        _sm_cdr_tot = 30.0 + _tot_inc_cdr_all + _sm_cdr_sup  # 20Q grants +30% CDR (`Seething_Metal.txt:54`)
+        _sm_liq_rate_s = (1.0 + _sm_cdr_tot / 100.0) / 2.0  # Base 1 liquefy / 2.0s
+        # Check real Buried Blade supply rates (boss & clear)
+        _cyc_has_blade_erup = "Blade Eruption" in set(bp.cyc_supports or ())
+        _wc_has_blade_erup = "Blade Eruption" in set(bp.wc_supports or ())
+        _has_blackguard_slam = bool(
+            is_maa and ("30726" in asc_set_init) and bp.formative_years == "blackguard" and _fangs_of_agnar_active
+        )
+        _bb_gen_boss_s = _ros_buried_boss_s
+        _bb_gen_clr_s = _ros_buried_clear_s
+        _bb_sources: list[str] = []
+        if _ros_buried_boss_s > 0.0 or _ros_buried_clear_s > 0.0:
+            _bb_sources.append("rain_of_steel")
+        if _blade_plunge_active:
+            _bb_gen_clr_s += float(_clear_skill_detail.get("buried_blades_per_s", 3.0))
+            _bb_sources.append("blade_plunge")
+        if _rain_of_steel_clear_active:
+            _bb_gen_clr_s += 19.0 / max(1.0, float(_clear_skill_detail.get("cycle_s", 8.0)))
+            _bb_sources.append("rain_of_steel_clear")
+        if _cyc_has_blade_erup:
+            # `SupportBladeEruptionPlayer`: 5% chance on hit, 150ms min interval (max 6.67/s)
+            _bb_gen_boss_s += min(6.67, max(0.0, float(est_hits_s)) * 0.05)
+            _bb_gen_clr_s += min(6.67, max(0.0, float(est_hits_s)) * 4.0 * 0.05)  # ~4 pack targets hit simultaneously
+            _bb_sources.append("blade_eruption_cyclone")
+        if _wc_has_blade_erup:
+            _bb_gen_boss_s += 0.05 * (float(mc_exp.get("wc_casts", 0)) / max(1.0, float(tot_t_mc)))
+            _bb_sources.append("blade_eruption_worldcutter")
+        if _has_blackguard_slam:
+            _bb_gen_clr_s += 1.0 / max(0.5, float(_clear_skill_detail.get("cycle_s", 1.0)))
+            _bb_sources.append("blades_of_the_blackguard")
+        # STRICT Ready Stance firing gate (`Seething_Metal.txt:84-88`: "Using a Skill from Ready Stance fires the
+        # accumulated swords at targets in front of you"). Requires an actual Ready Stance transition independently
+        # of Buried Blade generation (Blade Plunge / Rain of Steel alone do NOT satisfy the firing gate!).
+        _sm_boss_ready_ok = bool(bp.use_bloodied_blade or bp.use_sand_scour or _gladiators_prowess_active)
+        _sm_clr_ready_ok = bool(
+            (eff_map_stance in ("blood", "sand") and map_stance_active) or _gladiators_prowess_active
+        )
+        _sm_boss_swords_s = (min(_bb_gen_boss_s, _sm_liq_rate_s) * _sm_swords_per_liq) if _sm_boss_ready_ok else 0.0
+        _sm_clr_swords_s = (min(_bb_gen_clr_s, _sm_liq_rate_s) * _sm_swords_per_liq) if _sm_clr_ready_ok else 0.0
+        # SeethingMetalProjectilePlayer is Projectile + Area + Attack + Sword (EXCLUDES `inc_melee`!)
+        _sm_inc_tot = (
+            1.0
+            + (
+                tst["inc_phys"]
+                + tst["inc_attack"]
+                + tst["inc_sword"]
+                + tst["inc_2h"]
+                + tst["inc_area_dmg"]
+                + tst.get("inc_proj", 0.0)
+                + tst["inc_generic_dmg"]
+                + gg.get("inc_phys", 0.0)
+                + gg.get("inc_attack", 0.0)
+            )
+            / 100.0
+        )
+        _sm_crit_m = 1.0 + min(1.0, p_crit * (1.0 + _sm_crit_bonus)) * max(0.0, cdb_base)
+        _sm_hit_raw = (
+            base_p_hit
+            * (float(_sm_row["proj_pct"]) / 100.0)
+            * _sm_more_dmg
+            * float(clr_rage_more)
+            * _sm_inc_tot
+            * _sm_crit_m
+            * hit_chance
+        )
+        _sm_ar_boss = M.enemy_armour_reduction(float(mon_lv82.armour), _sm_hit_raw)
+        _sm_ar_clr = M.enemy_armour_reduction(float(mon_clear_lv82.armour), _sm_hit_raw)
+        _seething_boss_dps = _sm_hit_raw * (1.0 - _sm_ar_boss) * _sm_boss_swords_s
+        _seething_clear_dps = _sm_hit_raw * (1.0 - _sm_ar_clr) * _sm_clr_swords_s
+        _seething_active = bool(_seething_boss_dps > 0.0 or _seething_clear_dps > 0.0)
+        if _seething_boss_dps > 0.0:
+            std_res = {
+                **std_res,
+                "eff_dps_32m": round(float(std_res["eff_dps_32m"]) + _seething_boss_dps),
+                "steady_state_dps": round(float(std_res["steady_state_dps"]) + _seething_boss_dps),
+            }
+            exp_res = {
+                **exp_res,
+                "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) + _seething_boss_dps),
+                "steady_state_dps": round(float(exp_res["steady_state_dps"]) + _seething_boss_dps),
+            }
+        if _seething_clear_dps > 0.0:
+            clear_dps += _seething_clear_dps
+            pack_clear_dps = clear_dps * pack_clear_mult
+        _seething_detail = {
+            "active": _seething_active,
+            "reserved": True,
+            "spirit": seething_sp,
+            "level": _sm_lv_clamped,
+            "proj_ad_pct": float(_sm_row["proj_pct"]),
+            "max_swords": int(_sm_row["max_swords"]) + 2,
+            "swords_per_liquefy": round(_sm_swords_per_liq, 2),
+            "liquefy_rate_s": round(_sm_liq_rate_s, 3),
+            "buried_blade_sources": _bb_sources,
+            "boss_swords_s": round(_sm_boss_swords_s, 3),
+            "clear_swords_s": round(_sm_clr_swords_s, 3),
+            "boss_dps": round(_seething_boss_dps),
+            "clear_dps": round(_seething_clear_dps),
+        }
 
     # Mapping Heavy Stun Sand Disks (`Sand of the Dunes`): evaluate AFTER clear-mode resolution
     # strictly from the active clear skill's DPS so Cyclone stats NEVER leak into Eviscerate/Infernal Step!
@@ -12249,6 +13815,31 @@ def simulate_v3_build_tier(
         _flashy_pts += 2.2
         _vis_sources.append("infernal_step")
         _other_fun_sources.append("infernal_step_flicker")
+    if _blade_plunge_active:
+        dyn_flashy.append("Blade Plunge (4 fissures + primed Buried Blade explosions)")
+        _flashy_pts += 1.8
+        _vis_sources.append("blade_plunge")
+    if _rain_of_steel_clear_active or _ros_supp_active:
+        dyn_flashy.append("Rain of Steel (19-sword hailstorm + Buried Blades)")
+        _flashy_pts += 1.8
+        _vis_sources.append("rain_of_steel")
+    if _fangs_of_agnar_active:
+        dyn_flashy.append("Fangs of Agnar (Ice Crystal walls + 5m Cold Slam shatter)")
+        _flashy_pts += 2.0
+        _vis_sources.append("fangs_of_agnar")
+    if _seething_active:
+        dyn_flashy.append("Seething Metal (liquefied floating swords firing from Ready Stance)")
+        _flashy_pts += 1.8
+        _vis_sources.append("seething_metal")
+        _auto_sources.append("seething_metal")
+    if has_coming_calamity:
+        dyn_flashy.append("The Coming Calamity (Tri-Herald Ash+Ice+Thunder + 0% Enemy Ele Res)")
+        _flashy_pts += 2.2
+        _vis_sources.append("coming_calamity_triherald")
+        _auto_sources.append("coming_calamity_triherald")
+        _other_fun_sources.append("coming_calamity_triherald")
+    if _ws3_greentusk_active:
+        _other_fun_sources.append("ws3_greentusk_engage")
     if _has_trampletoe:
         dyn_flashy.append("Trampletoe (30% Overkill 2m chain explosions)")
         _flashy_pts += 1.8
@@ -12340,8 +13931,8 @@ def simulate_v3_build_tier(
 
     # Optional flashy / mobility skill calculations (exact Priority-1 datamine stats; 0 cost/effect when disabled)
     _opt_skills: dict[str, dict[str, object]] = {}
-    _opt_boss_cost_s = 0.0
-    _opt_clear_cost_s = 0.0
+    _opt_boss_cost_s = _extra_boss_cost_s
+    _opt_clear_cost_s = _extra_clr_cost_s
     _wc_sup_set_opt = set(bp.wc_supports or ())
     _max_frenzy_opt = int(3 + tst.get("max_frenzy", 0.0) + gg.get("max_frenzy", 0.0))
     # Use actual simulated Sniper's Mark casts (player + Squire) over `tot_t_mc` instead of raw cooldown
@@ -12439,7 +14030,7 @@ def simulate_v3_build_tier(
             _ac_boss_ignite_glory_s = (min(4.0, 20.0 * _icry_ignite_p * _wc_rate_s) if _wc_has_fire_hit else 0.0) + (
                 1.5 if _cyc_has_fire_hit else 0.0
             )
-        _ac_boss_glory_s = _ac_boss_ignite_glory_s + _ac_meginord_g
+        _ac_boss_glory_s = _ac_boss_ignite_glory_s + _ac_meginord_g + knight_glory_passive_s
 
         # Clear Ignite Glory rate (0.0 on pure Physical Cyclone with no Fire damage!)
         _clr_has_fire_hit = bool(
@@ -12465,7 +14056,7 @@ def simulate_v3_build_tier(
             _ac_clear_ignite_glory_s = 3.0 * (0.5 if cyc_has_brut2 else 1.0)
         else:
             _ac_clear_ignite_glory_s = 0.0
-        _ac_clear_glory_s = _ac_clear_ignite_glory_s + _ac_meginord_g
+        _ac_clear_glory_s = _ac_clear_ignite_glory_s + _ac_meginord_g + knight_glory_passive_s
 
         _ac_boss_cyc_s = (_ac_dur_s + _ac_cast_t + 100.0 / _ac_boss_glory_s) if _ac_boss_glory_s > 1e-6 else 0.0
         _ac_clear_cyc_s = (_ac_dur_s + _ac_cast_t + 100.0 / _ac_clear_glory_s) if _ac_clear_glory_s > 1e-6 else 0.0
@@ -12903,6 +14494,9 @@ def simulate_v3_build_tier(
             _sa_glory_s = 0.0
         if _has_meginord and _sa_glory_s > 0.0:
             _sa_glory_s += float(gg.get("meginord_glory_per_s", 0.0))
+        if knight_glory_passive_s > 0.0:
+            # Priority-1 `Knight.txt:61,65,142`: "Skills which require Glory generate 1/3 Glory every 2 seconds"
+            _sa_glory_s += knight_glory_passive_s
 
         _sa_ramp_s = 0.0
         _sa_cyc_s = 0.0
@@ -13189,6 +14783,11 @@ def simulate_v3_build_tier(
             **({"Echoing Strikes": list(bp.echoing_strikes_supports)} if bp.echoing_strikes_supports else {}),
             **({"Shock and Awe": list(bp.shock_and_awe_supports)} if bp.shock_and_awe_supports else {}),
             **({"Slicing Winds": list(bp.slicing_winds_supports)} if bp.slicing_winds_supports else {}),
+            **({"Seething Metal": list(bp.seething_supports)} if bp.seething_supports else {}),
+            **({"Rain of Steel": list(bp.rain_of_steel_supports)} if bp.rain_of_steel_supports else {}),
+            **({"Blade Plunge": list(bp.blade_plunge_supports)} if bp.blade_plunge_supports else {}),
+            **({"Fangs of Agnar": list(bp.fangs_of_agnar_supports)} if bp.fangs_of_agnar_supports else {}),
+            **({"Liberator's Chariot": list(bp.chariot_supports)} if bp.chariot_supports else {}),
         },
         "defensive_style": bp.defensive_style,
         "formative_years": bp.formative_years,
@@ -13210,6 +14809,18 @@ def simulate_v3_build_tier(
         "flashy_score": dyn_flashy_score,
         "clear_skill_mode": _clear_skill_mode,
         "clear_skill_detail": _clear_skill_detail,
+        "seething_metal": _seething_detail,
+        "rain_of_steel": {
+            "active": bool(_ros_supp_active or _rain_of_steel_clear_active),
+            "supplemental": bool(_ros_supp_active),
+            "boss_dps": round(_ros_supp_boss_dps),
+            "clear_dps": round(_ros_supp_clear_dps),
+            "boss_time_frac": round(_ros_boss_time_frac, 4),
+            "clear_time_frac": round(_ros_clr_time_frac, 4),
+        },
+        "gladiators_prowess_active": _gladiators_prowess_active,
+        "gladiators_prowess": _gp_detail,
+        "ws3_greentusk": _ws3_greentusk_detail,
         "cradle_of_blood": _cradle_detail,
         "warband_summary": _warband_summary,
         "flashiness": {
@@ -13234,6 +14845,10 @@ def simulate_v3_build_tier(
             "has_ancestral_cry": bool(bp.use_ancestral_cry and _opt_skills.get("Ancestral Cry", {}).get("active")),
             "has_eviscerate": bool(_eviscerate_active),
             "has_infernal_step": bool(_infernal_step_active),
+            "has_blade_plunge": bool(_blade_plunge_active),
+            "has_rain_of_steel": bool(_rain_of_steel_clear_active or _ros_supp_active),
+            "has_fangs_of_agnar": bool(_fangs_of_agnar_active),
+            "has_seething_metal": bool(_seething_active),
             "verified_visual_sources": sorted(set(_vis_sources)),
             "verified_auto_trigger_sources": sorted(set(_auto_sources)),
             "verified_other_fun_sources": sorted(set(_other_fun_sources)),

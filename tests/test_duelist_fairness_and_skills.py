@@ -557,12 +557,14 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
 
     # 6. MAA Lessons in War Warbands (`Heat Mirage` / `Brinerot Arc`) & Restraint (`60964`) stagger mitigation!
     rb_ap = opt.get_duelist_asc_presets()["maa_redblade_warband_malice"]
+    wb_gs = {**p_late["gear_spec"], "ws3_warband_sword_base": "Greatsword"}
     r_rb, _, _, _, _ = _replay(
         "late",
         p_late,
         asc_preset="maa_redblade_warband_malice",
         asc_nodes=list(rb_ap["nodes"]),
         warband_choice="redblade",
+        gear_spec=wb_gs,
         travel_allocs=None,
     )
     assert r_rb["warband_summary"]["active"] is True
@@ -575,6 +577,7 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
         asc_preset="maa_brinerot_warband_malice",
         asc_nodes=list(br_ap["nodes"]),
         warband_choice="brinerot",
+        gear_spec=wb_gs,
         travel_allocs=None,
     )
     assert "warband_brinerot_arc" in r_br["flashiness"]["verified_visual_sources"]

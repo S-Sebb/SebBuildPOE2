@@ -178,6 +178,9 @@ ALLOWED_VISUAL_SOURCES: frozenset[str] = frozenset(
         "blade_vortex",
         "whirling_blades",
         "rain_of_steel",
+        "seething_metal",
+        "blade_plunge",
+        "fangs_of_agnar",
         "tear_through_reality",
         "perfect_draw",
         "guillotine",
@@ -237,6 +240,7 @@ ALLOWED_AUTO_TRIGGER_SOURCES: frozenset[str] = frozenset(
         "byrnabas_storm",
         "coming_calamity_triherald",
         "fidelio_curtain_call",
+        "seething_metal",
     }
 )
 
