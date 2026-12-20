@@ -540,6 +540,9 @@ class MaaGearSpec:
     offhand_sword_base: str = ""  # Optional override for offhand 2H sword base (empty -> sword_base or "Greatsword")
     use_laviangas: bool = False  # True -> equip Lavianga's Spirits on Mana builds (counts as constant Mana Flask use)
     use_cradle_of_blood: bool = False  # True -> equip Cradle of Blood Mana Flask on Blood Magic builds (Bloodwell buff)
+    use_ws3_greentusk: bool = (
+        False  # True -> MAA Manifold Master (`50042`) Set III Dual Greentusk + Engage (3 Frenzy + Parried)
+    )
     special_variants: tuple[dict, ...] = ()  # Drop-in hook for `core.special_variants`
 
     def to_dict(self) -> dict:
@@ -564,10 +567,11 @@ class MaaGearSpec:
         r2 = f":r2={self.ring2_mode}" if self.ring2_mode != "rare" else ""
         ws1 = f":ws1={self.ws1_sword_base}" if self.ws1_sword_base else ""
         cb = ":cb=1" if self.use_cradle_of_blood else ""
+        gt = ":ws3gt=1" if self.use_ws3_greentusk else ""
         return (
             f"{self.helm_mode}{hr}|{self.body_mode}|{self.amulet_mode}|{self.belt_mode}|"
             f"{self.sword_base}{ws1}:{self.sword_suffixes}:{self.weapon_runes}|"
-            f"g={self.gloves_rune}{gm}:gc={int(self.gloves_crit)}{bt}{br}{r2}{cb}|s={self.sustain_mode}"
+            f"g={self.gloves_rune}{gm}:gc={int(self.gloves_crit)}{bt}{br}{r2}{cb}{gt}|s={self.sustain_mode}"
         )
 
 
@@ -1004,6 +1008,159 @@ def make_bereks_grip(tier: str) -> v2.LiteralItem:
     )
 
 
+def make_the_taming(tier: str) -> v2.LiteralItem:
+    """PoE2 1.0 `The Taming` (`Prismatic Ring`, `ModItemExclusive.lua:2930,2934`, `poe2db.tw/us/The_Taming`)."""
+    t = tier.strip().lower()
+    imp_all = {"early": 8, "mid": 8, "late": 9, "chase": 9}[t]
+    exp_all = {"early": 13, "mid": 14, "late": 16, "chase": 18}[t]
+    dmg_ail = {"early": 13, "mid": 14, "late": 16, "chase": 18}[t]
+    gnd_ch = {"early": 32, "mid": 36, "late": 40, "chase": 45}[t]
+    errs = rp.validate_unique_rolls(
+        "The Taming",
+        (
+            rp.UniqueRoll("implicit_all_ele_res", float(imp_all), 7.0, 10.0),
+            rp.UniqueRoll("all_ele_res", float(exp_all), 10.0, 20.0),
+            rp.UniqueRoll("inc_dmg_per_ele_ailment", float(dmg_ail), 10.0, 20.0),
+            rp.UniqueRoll("wind_ele_ground_chance", float(gnd_ch), 25.0, 50.0),
+        ),
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    return v2.build_unique(
+        "Ring2",
+        "The Taming",
+        "Prismatic Ring",
+        75,
+        [
+            f"+{exp_all}% to all Elemental Resistances",
+            f"{dmg_ail}% increased Damage for each type of Elemental Ailment on Enemy",
+            "Wind Skills which can be boosted by Elemental Ground Surfaces have:",
+            f"{gnd_ch}% chance to count as being boosted by Ignited Ground",
+            f"{gnd_ch}% chance to count as being boosted by Shocked Ground",
+            f"{gnd_ch}% chance to count as being boosted by Chilled Ground",
+        ],
+        quality=0,
+        implicit_override=[f"+{imp_all}% to all Elemental Resistances"],
+        implicit_effects_override={"fire_res": float(imp_all), "cold_res": float(imp_all), "light_res": float(imp_all)},
+    )
+
+
+def make_the_coming_calamity(tier: str) -> v2.LiteralItem:
+    """PoE2 1.0 `The Coming Calamity` (`Heroic Armour`, `Uniques/body.lua:483`: Tri-Herald + 0% Enemy Ele Res in Presence)."""
+    t = tier.strip().lower()
+    her_lv = {"early": 16, "mid": 18, "late": 19, "chase": 20}[t]
+    ban_mag = {"early": 15, "mid": 16, "late": 17, "chase": 18}[t]
+    all_res = {"early": 33, "mid": 35, "late": 36, "chase": 38}[t]
+    her_dmg = {"early": 65, "mid": 75, "late": 82, "chase": 90}[t]
+    errs = rp.validate_unique_rolls(
+        "The Coming Calamity",
+        (
+            rp.UniqueRoll("banner_aura_mag", float(ban_mag), 12.0, 20.0),
+            rp.UniqueRoll("all_ele_res", float(all_res), 30.0, 40.0),
+            rp.UniqueRoll("herald_dmg", float(her_dmg), 50.0, 100.0),
+        ),
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    aug = "Greater Body Rune" if t in ("early", "mid") else "Perfect Body Rune"
+    return v2.build_unique(
+        "BodyArmour1",
+        "The Coming Calamity",
+        "Heroic Armour",
+        75,
+        [
+            f"Grants Skill: Level {her_lv} Herald of Ash",
+            f"Grants Skill: Level {her_lv} Herald of Ice",
+            f"Grants Skill: Level {her_lv} Herald of Thunder",
+            f"+{all_res}% to all Elemental Resistances",
+            f"Herald Skills deal {her_dmg}% increased Damage",
+            "Enemies in your Presence have no Elemental Resistances",
+        ],
+        augments=[aug, aug],
+        quality=20,
+        implicit_override=[f"Banner Skills have {ban_mag}% increased Aura Magnitudes"],
+        implicit_effects_override={"inc_banner_aura_mag": float(ban_mag)},
+    )
+
+
+def make_constricting_command(tier: str, *, helm_rune: str = "auto") -> v2.LiteralItem:
+    """PoE2 1.0 `Constricting Command` (`Viper Cap`, `Constricting_Command.txt`, `ModItemExclusive.lua:UniqueLessEnemiesToBeSurrounded1`)."""
+    t = tier.strip().lower()
+    life = {"early": 96, "mid": 100, "late": 106, "chase": 112}[t]
+    all_attr = {"early": 12, "mid": 12, "late": 13, "chase": 14}[t]
+    regen = {"early": 9, "mid": 10, "late": 10, "chase": 11}[t]
+    fewer = {"early": 3, "mid": 3, "late": 3, "chase": 3}[t]
+    errs = rp.validate_unique_rolls(
+        "Constricting Command",
+        (
+            rp.UniqueRoll("max_life", float(life), 80.0, 120.0),
+            rp.UniqueRoll("all_attr", float(all_attr), 10.0, 15.0),
+            rp.UniqueRoll("life_regen", float(regen), 8.0, 12.0),
+            rp.UniqueRoll("fewer_surrounded", float(fewer), 2.0, 4.0),
+        ),
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    aug = (
+        ("Greater Body Rune" if t in ("early", "mid", "late") else "Perfect Body Rune")
+        if helm_rune in ("auto", "")
+        else helm_rune
+    )
+    return v2.build_unique(
+        "Helm1",
+        "Constricting Command",
+        "Viper Cap",
+        75,
+        [
+            f"+{life} to maximum Life",
+            f"+{all_attr} to all Attributes",
+            f"{regen} Life Regeneration per second",
+            f"Require {fewer} fewer enemies to be Surrounded",
+        ],
+        augments=[aug],
+        quality=20,
+    )
+
+
+def make_wake_of_destruction(tier: str, *, boots_rune: str = "auto") -> v2.LiteralItem:
+    """PoE2 1.0 `Wake of Destruction` (`Secured Leggings`, `ModItemExclusive.lua:1896`, `poe2db.tw/us/Wake_of_Destruction`)."""
+    t = tier.strip().lower()
+    inc_ar_es = {"early": 40, "mid": 44, "late": 48, "chase": 54}[t]
+    l_max = {"early": 36, "mid": 40, "late": 42, "chase": 46}[t]
+    errs = rp.validate_unique_rolls(
+        "Wake of Destruction",
+        (
+            rp.UniqueRoll("inc_ar_es", float(inc_ar_es), 30.0, 60.0),
+            rp.UniqueRoll("add_light_max", float(l_max), 30.0, 50.0),
+        ),
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    aug = (
+        ("Greater Body Rune" if t in ("early", "mid", "late") else "Perfect Body Rune")
+        if boots_rune in ("auto", "")
+        else boots_rune
+    )
+    return v2.build_unique(
+        "Boots1",
+        "Wake of Destruction",
+        "Secured Leggings",
+        75,
+        [
+            "10% increased Movement Speed",
+            f"{inc_ar_es}% increased Armour and Energy Shield",
+            f"Adds 1 to {l_max} Lightning damage to Attacks",
+            "Drop Shocked Ground while moving, lasting 8 seconds",
+        ],
+        augments=[aug],
+        quality=20,
+    )
+
+
 def make_mageblood_variant(preset: str) -> v2.LiteralItem:
     """Chase `Mageblood` presets strictly enforcing `<= 40%` duplicate effect & `<= 2` Charm Slots via `core.item_model`."""
     from sebbuild_poe2.core import item_model as _im
@@ -1405,8 +1562,10 @@ def build_maa_architecture_items(
                 used_limited_augments=mh_limited,
             )
 
-    # 2. Helmet (Blood Price vs Rare Crit/Life/Res Greathelm; optional Quipolatl's Soul Core of Flow CDR rune)
-    if spec.helm_mode == "blood_price":
+    # 2. Helmet (Blood Price vs Constricting Command vs Rare Crit/Life/Res Greathelm)
+    if spec.helm_mode == "constricting_command":
+        by_slot["Helm1"] = make_constricting_command(t, helm_rune=spec.helm_rune)
+    elif spec.helm_mode == "blood_price":
         bp_rune = (
             spec.helm_rune
             if spec.helm_rune not in ("auto", "")
@@ -1460,9 +1619,11 @@ def build_maa_architecture_items(
             tier=t,
         )
 
-    # 3. Body Armour (Cloak of Flame vs Rare Abyssal/Warlord Cuirass vs Edyrn's Tusks vs Lightning Coil vs Chase Temporalis)
+    # 3. Body Armour (Cloak of Flame vs The Coming Calamity vs Rare Abyssal/Warlord Cuirass vs Edyrn's Tusks vs Lightning Coil vs Chase Temporalis)
     if spec.body_mode == "cloak_of_flame":
         by_slot["BodyArmour1"] = make_cloak_of_flame(t)
+    elif spec.body_mode == "coming_calamity":
+        by_slot["BodyArmour1"] = make_the_coming_calamity(t)
     elif spec.body_mode == "edyrns_tusks":
         by_slot["BodyArmour1"] = make_edyrns_tusks(t)
     elif spec.body_mode == "lightning_coil":
@@ -1706,13 +1867,15 @@ def build_maa_architecture_items(
     elif spec.gloves_rune not in ("auto", ""):
         by_slot["Gloves1"] = v2.finalize_item(dataclasses.replace(by_slot["Gloves1"], augments=[spec.gloves_rune]))
 
-    # 6b. Boots (Armour vs Evasion/Deflect vs Atziri's Step vs Trampletoe vs Birth of Fury; Legacy of Trampletoe rune)
+    # 6b. Boots (Armour vs Evasion/Deflect vs Atziri's Step vs Trampletoe vs Birth of Fury vs Wake of Destruction)
     if spec.boots_mode == "atziris_step" and t in ("mid", "late", "chase"):
         by_slot["Boots1"] = make_atziris_step(t)
     elif spec.boots_mode == "trampletoe" and t in ("mid", "late", "chase"):
         by_slot["Boots1"] = make_trampletoe(t, boots_rune=spec.boots_rune)
     elif spec.boots_mode == "birth_of_fury" and t in ("mid", "late", "chase"):
         by_slot["Boots1"] = make_birth_of_fury_1_0(t, boots_rune=spec.boots_rune)
+    elif spec.boots_mode == "wake_of_destruction" and t in ("mid", "late", "chase"):
+        by_slot["Boots1"] = make_wake_of_destruction(t, boots_rune=spec.boots_rune)
     elif spec.boots_mode in ("evasion", "evasion_deflect") and t in ("mid", "late", "chase"):
         b_rune = (
             ("Greater Body Rune" if t in ("mid", "late") else "Perfect Body Rune")
@@ -1811,9 +1974,11 @@ def build_maa_architecture_items(
         )
 
     use_bereks_grip = spec.ring2_mode == "bereks_grip"
-    use_unique_ring2 = spec.ring2_mode in ("bereks_grip", "venopuncture", "bereks_respite")
+    use_unique_ring2 = spec.ring2_mode in ("bereks_grip", "the_taming", "venopuncture", "bereks_respite")
     if use_bereks_grip:
         by_slot["Ring2"] = make_bereks_grip(t)
+    elif spec.ring2_mode == "the_taming":
+        by_slot["Ring2"] = make_the_taming(t)
     elif spec.ring2_mode == "venopuncture":
         by_slot["Ring2"] = make_venopuncture(t)
     elif spec.ring2_mode == "bereks_respite":
@@ -1911,7 +2076,7 @@ def build_maa_architecture_items(
                 if spec.sword_base != "Hungering Longsword" and g_oth.get("phys_life_leech", 0.0) < leech_floor:
                     r1_s.append(("of the Locust", (6.9,)) if t != "chase" else ("of the Remora", (7.8,)))
             else:
-                if use_bereks_grip:
+                if use_unique_ring2:
                     r1_s.append(("of the Parched", (5.6,)))
                 else:
                     r2_s.append(("of the Parched", (5.6,)))

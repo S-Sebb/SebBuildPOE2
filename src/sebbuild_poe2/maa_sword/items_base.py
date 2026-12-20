@@ -113,6 +113,27 @@ BASES: dict[str, BaseItemDef] = {
         implicit_lines=("+14% to Cold and Lightning Resistances",),
         implicit_effects={"cold_res": 14.0, "light_res": 14.0},
     ),
+    # Verified Priority-1 PoE2 1.0 Boots base (`Data/Bases/boots.lua`: Secured Leggings, Wake of Destruction)
+    "Secured Leggings": BaseItemDef(
+        "Secured Leggings",
+        "Boots",
+        16,
+        14,
+        0,
+        14,
+        base_armour=41.0,
+        base_es=15.0,
+    ),
+    # Verified Priority-1 PoE2 1.0 Helmet base (`Data/Bases/helmet.lua`)
+    "Viper Cap": BaseItemDef(
+        "Viper Cap",
+        "Helmets",
+        38,
+        0,
+        54,
+        0,
+        base_evasion=179.0,
+    ),
     "Claymore": BaseItemDef(
         "Claymore",
         "Two Hand Swords",
@@ -795,6 +816,39 @@ def _parse_single_line_into_effects(
         return
     if s == "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Ignited Ground":
         glob["wind_ignited_ground"] = 1.0
+        return
+    if s == "Wind Skills which can be boosted by Elemental Ground Surfaces have:":
+        return
+    if m := re.fullmatch(
+        r"(\d+(?:\.\d+)?)% chance to count as being boosted by (?:Ignited|Shocked|Chilled) Ground",
+        s,
+    ):
+        glob["wind_taming_ground_chance_pct"] = max(glob.get("wind_taming_ground_chance_pct", 0.0), float(m.group(1)))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Damage for each type of Elemental Ailment on Enemy", s):
+        glob["inc_dmg_per_ele_ailment"] = glob.get("inc_dmg_per_ele_ailment", 0.0) + float(m.group(1))
+        return
+    if s == "Drop Shocked Ground while moving, lasting 8 seconds":
+        glob["drop_shocked_ground_moving"] = 1.0
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Armour and Energy Shield", s):
+        loc["inc_armour"] = loc.get("inc_armour", 0.0) + float(m.group(1))
+        loc["inc_es"] = loc.get("inc_es", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Banner Skills have (\d+(?:\.\d+)?)% increased Aura Magnitudes", s):
+        glob["inc_banner_aura_mag"] = glob.get("inc_banner_aura_mag", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Herald Skills deal (\d+(?:\.\d+)?)% increased Damage", s):
+        glob["inc_herald_dmg"] = glob.get("inc_herald_dmg", 0.0) + float(m.group(1))
+        return
+    if s == "Enemies in your Presence have no Elemental Resistances":
+        glob["enemies_zero_ele_res"] = 1.0
+        return
+    if re.fullmatch(r"Grants Skill: Level \d+ Herald of (?:Ash|Ice|Thunder)", s):
+        glob["coming_calamity_triherald"] = 1.0
+        return
+    if m := re.fullmatch(r"Require (\d+(?:\.\d+)?) fewer enemies to be Surrounded", s):
+        glob["surrounded_fewer_enemies"] = max(glob.get("surrounded_fewer_enemies", 0.0), float(m.group(1)))
         return
     if s == "Grants Skill: Level 9 Herald of the Royal Queen":
         glob["has_herald_royal_queen"] = 1.0

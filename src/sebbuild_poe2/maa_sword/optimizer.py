@@ -16,7 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
@@ -2372,6 +2372,7 @@ def build_maa_whole_build_cost_ledger(
             "Blink",
             "Blasphemy",
             "Cast on Critical",
+            "Seething Metal",
         }
     )
     _ASC_GRANTED_SKILLS = frozenset(
@@ -2380,6 +2381,7 @@ def build_maa_whole_build_cost_ledger(
             "Liberator's Chariot",
             "Honourbound Blade",
             "Infernal Step",
+            "Fangs of Agnar",
             "Herald of the Royal Queen",
             "Flamewalker",
             "Lightning Bolt",
@@ -2496,9 +2498,27 @@ def build_maa_whole_build_cost_ledger(
     # 6. Flasks, WS1 Unique Swap & Charms (price Lavianga's Spirits, Cradle of Blood, & WS1 Oro's Sacrifice when enabled!)
     _use_lav = bool(res.get("use_laviangas") or (res.get("gear_spec") or {}).get("use_laviangas", False))
     _use_cradle = bool(res.get("use_cradle_of_blood") or (res.get("gear_spec") or {}).get("use_cradle_of_blood", False))
+    _use_ws3_gt = bool(
+        (res.get("gear_spec") or {}).get("use_ws3_greentusk", False)
+        or ((res.get("manual_actions") or {}).get("rotation_flags") or {}).get("use_ws3_greentusk", False)
+    )
     _ws1_sw_nm = str(res.get("ws1_sword_base") or (res.get("gear_spec") or {}).get("ws1_sword_base") or "")
     _sustain_m = str((res.get("gear_spec") or {}).get("sustain_mode") or "")
     _has_bp_helm = any(it.name == "Blood Price" for it in items)
+    if _use_ws3_gt and "Greentusk" in base_uniques:
+        _gt_bu = base_uniques["Greentusk"]
+        _p_gt = round(2.0 * float(_gt_bu["price_div"]), 4)
+        verified_breakdown["uniques_and_variants_div"] += _p_gt
+        verified_entries.append(
+            {
+                "category": "gear_base_unique",
+                "slot": "Weapon3_Dual",
+                "name": "2x Greentusk",
+                "price_div": _p_gt,
+                "listing_count": int(_gt_bu.get("listing_count", 0)),
+                "price_source": "verified_snapshot_base_unique",
+            }
+        )
     if _ws1_sw_nm and _ws1_sw_nm in base_uniques and not any(it.name == _ws1_sw_nm for it in items):
         _ws1_bu = base_uniques[_ws1_sw_nm]
         _p_ws1 = round(float(_ws1_bu["price_div"]), 4)
@@ -4987,6 +5007,36 @@ _MAA_ASC_PRESETS: dict[str, dict] = {
         "defensive_style": "none",
         "formative_years": "pit_fighter",
     },
+    "maa_mutewind_warband_malice": {
+        "asc_id": "Duelist1",
+        "asc_name": "Master at Arms",
+        "asc_start": "62386",
+        "nodes": ("34463", "50042", "8478", "49122", "42459", "635", "40578", "26959", "45394", "30726"),
+        "warband_choice": "mutewind",
+        "lucky_phys": False,
+        "use_malice_impale": True,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 20.0,
+        "defensive_style": "none",
+        "formative_years": "pit_fighter",
+    },
+    "maa_mutewind_warband_mountain": {
+        "asc_id": "Duelist1",
+        "asc_name": "Master at Arms",
+        "asc_start": "62386",
+        "nodes": ("34463", "50042", "8478", "49122", "42459", "635", "40578", "38214", "45394", "30726"),
+        "warband_choice": "mutewind",
+        "lucky_phys": False,
+        "use_malice_impale": True,
+        "vaal_fire_leech": False,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
+        "weapon_attr_red_pct": 20.0,
+        "defensive_style": "none",
+        "formative_years": "pit_fighter",
+    },
     "maa_slumborn_sand_disks_karui_bs": {
         "asc_id": "Duelist1",
         "asc_name": "Master at Arms",
@@ -5069,6 +5119,8 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "hot_berserk_vit2",
         "dfb_wb_berserk",
         "wd_wb_berserk_prec1",
+        "seething_hob_berserk",
+        "seething_hob_vit2",
     ),
     "late": (
         "hob_wb_berserk_prec1",
@@ -11270,6 +11322,14 @@ def _replay_tier(
         use_shock_and_awe=bool(rot_f.get("use_shock_and_awe", False)),
         use_slicing_winds=bool(rot_f.get("use_slicing_winds", False)),
         use_ancestral_cry=bool(rot_f.get("use_ancestral_cry", False)),
+        use_seething_metal=bool(
+            rot_f.get("use_seething_metal", False)
+            or ("Seething Metal" in (payload.get("active_spirit_gems") or ()))
+            or ("seething" in str(payload.get("spirit_preset") or "").lower().split("_"))
+        ),
+        use_rain_of_steel=bool(rot_f.get("use_rain_of_steel", False)),
+        use_gladiators_prowess=bool(rot_f.get("use_gladiators_prowess", False)),
+        use_ws3_greentusk=bool(rot_f.get("use_ws3_greentusk", False) or gs_d.get("use_ws3_greentusk", False)),
         use_blasphemy=bool(rot_f.get("use_blasphemy", False)),
         blasphemy_curse=str(rot_f.get("blasphemy_curse") or payload.get("blasphemy_curse") or ""),
         use_coc_comet=bool(rot_f.get("use_coc_comet", False) or str(gs_d.get("amulet_mode", "")) == "absent_coc"),
@@ -11286,6 +11346,11 @@ def _replay_tier(
         ),
         eviscerate_supports=tuple(ss.get("Eviscerate") or payload.get("eviscerate_supports") or ()) or None,
         infernal_step_supports=tuple(ss.get("Infernal Step") or payload.get("infernal_step_supports") or ()) or None,
+        seething_supports=tuple(ss.get("Seething Metal") or payload.get("seething_supports") or ()) or None,
+        rain_of_steel_supports=tuple(ss.get("Rain of Steel") or payload.get("rain_of_steel_supports") or ()) or None,
+        blade_plunge_supports=tuple(ss.get("Blade Plunge") or payload.get("blade_plunge_supports") or ()) or None,
+        fangs_of_agnar_supports=tuple(ss.get("Fangs of Agnar") or payload.get("fangs_of_agnar_supports") or ()) or None,
+        chariot_supports=tuple(ss.get("Liberator's Chariot") or payload.get("chariot_supports") or ()) or None,
         ancestral_cry_supports=tuple(ss.get("Ancestral Cry") or payload.get("ancestral_cry_supports") or ()) or None,
         v7_maa_supports=(tier in ("late", "chase")),
         boss_all_ws2=True,
@@ -14211,6 +14276,9 @@ def _make_fc_variant_payload(
         rf["use_blink"] = "blink" in toks
         rf["use_defiance_banner"] = ("dfb" in toks) or ("defiance" in sp_pre.lower())
         rf["use_blasphemy"] = "blasphemy" in toks
+        rf["use_seething_metal"] = "seething" in toks
+    if gs_override and "use_ws3_greentusk" in gs_override:
+        rf["use_ws3_greentusk"] = bool(gs_override["use_ws3_greentusk"])
     if rot_override:
         rf.update(rot_override)
         p["map_stance_mode"] = str(rf.get("map_stance_mode", p.get("map_stance_mode", "none")))
@@ -15100,6 +15168,7 @@ def _expand_and_select_late_chase_fun_comfort(
                 "clr_mode": p.get("clear_skill_mode", "cyclone"),
                 "wb": p.get("warband_choice", "none"),
                 "cb": bool(gs_d.get("use_cradle_of_blood", False)),
+                "ws3gt": bool(gs_d.get("use_ws3_greentusk", False)),
                 "ws1_sw": gs_d.get("ws1_sword_base", ""),
                 "amu": gs_d.get("amulet_mode"),
                 "body": gs_d.get("body_mode"),
@@ -15108,12 +15177,16 @@ def _expand_and_select_late_chase_fun_comfort(
                 "glv_r": gs_d.get("gloves_rune"),
                 "boots": gs_d.get("boots_mode"),
                 "boots_r": gs_d.get("boots_rune"),
+                "helm": gs_d.get("helm_mode"),
                 "helm_r": gs_d.get("helm_rune"),
                 "r2": gs_d.get("ring2_mode"),
                 "sw": gs_d.get("sword_base"),
                 "wrunes": gs_d.get("weapon_runes"),
                 "bl_s": list(ss_d.get("Blink") or ()),
                 "cyc_s": list(ss_d.get("Cyclone") or ()),
+                "ch_s": list(ss_d.get("Liberator's Chariot") or ()),
+                "sm_s": list(ss_d.get("Seething Metal") or ()),
+                "fa_s": list(ss_d.get("Fangs of Agnar") or ()),
                 "rf": {k: rf.get(k) for k in sorted(rf)},
             },
             sort_keys=True,
@@ -15505,15 +15578,188 @@ def _expand_and_select_late_chase_fun_comfort(
                 ),
             ]
             if _maa_archetype_bucket(a_row).startswith("maa"):
+                _gbr_wb = "Greater Body Rune" if t == "late" else "Perfect Body Rune"
+                _wb_chase_gs = {
+                    "gloves_rune": _gbr_wb,
+                    "boots_rune": _gbr_wb,
+                    "helm_rune": _gbr_wb,
+                    "belt_mode": "mageblood_crit_jade_res" if t == "chase" else "rare_heavy_armour_str",
+                }
                 _tech_trials.extend(
                     [
                         (
                             "warband_redblade",
-                            {"asc_preset_override": "maa_redblade_warband_malice", "drop_travel": True},
+                            {
+                                "asc_preset_override": "maa_redblade_warband_malice",
+                                "gs_override": _wb_chase_gs,
+                                "drop_travel": True,
+                            },
                         ),
                         (
                             "warband_brinerot",
-                            {"asc_preset_override": "maa_brinerot_warband_malice", "drop_travel": True},
+                            {
+                                "asc_preset_override": "maa_brinerot_warband_malice",
+                                "gs_override": _wb_chase_gs,
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "warband_mutewind",
+                            {
+                                "asc_preset_override": "maa_mutewind_warband_malice",
+                                "gs_override": _wb_chase_gs,
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "warband_mutewind_mountain",
+                            {
+                                "asc_preset_override": "maa_mutewind_warband_mountain",
+                                "gs_override": _wb_chase_gs,
+                                "drop_travel": True,
+                            },
+                        ),
+                        # Remaining Sword Skills & Public PoE2 1.0 Meta Tech (Seething Metal, Rain of Steel, Blade Plunge,
+                        # Fangs of Agnar, Set III Dual Greentusk + Engage, The Taming, Wake of Destruction, Coming Calamity)
+                        (
+                            "seething_ros_spirit",
+                            {
+                                "sp_pre": "seething_hob_berserk_vit2",
+                                "gs_override": {"amulet_mode": "rare_melee_spirit_attr"},
+                                "opt_override": {"use_rain_of_steel": True},
+                                "drop_travel": True,
+                            },
+                        ),
+                        *(
+                            [
+                                (
+                                    "blink_seething_ros_spirit",
+                                    {
+                                        "sp_pre": "blink_seething_hob_berserk",
+                                        "gs_override": {"amulet_mode": "rare_melee_spirit_attr"},
+                                        "opt_override": {"use_rain_of_steel": True},
+                                        "drop_travel": True,
+                                    },
+                                ),
+                                (
+                                    "blink_seething_ros_vit2",
+                                    {
+                                        "sp_pre": "blink_seething_hob_vit2",
+                                        "gs_override": {"amulet_mode": "rare_melee_spirit_attr"},
+                                        "opt_override": {"use_rain_of_steel": True},
+                                        "drop_travel": True,
+                                    },
+                                ),
+                                (
+                                    "blink_seething_be_spirit",
+                                    {
+                                        "sp_pre": "blink_seething_hob_berserk",
+                                        "gs_override": {"amulet_mode": "rare_melee_spirit_attr"},
+                                        "ss_override": {"Cyclone": [*_base_cyc_s[:4], "Blade Eruption"]},
+                                        "drop_travel": True,
+                                    },
+                                ),
+                            ]
+                            if t == "chase"
+                            else []
+                        ),
+                        (
+                            "seething_blade_eruption_spirit",
+                            {
+                                "sp_pre": "seething_hob_berserk_vit2",
+                                "gs_override": {"amulet_mode": "rare_melee_spirit_attr"},
+                                "ss_override": {"Cyclone": [*_base_cyc_s[:4], "Blade Eruption"]},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "seething_blade_plunge_spirit",
+                            {
+                                "clear_skill_mode": "blade_plunge",
+                                "sp_pre": "seething_hob_berserk_vit2",
+                                "gs_override": {"amulet_mode": "rare_melee_spirit_attr"},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "rain_of_steel_supp",
+                            {"opt_override": {"use_rain_of_steel": True}, "drop_travel": True},
+                        ),
+                        (
+                            "rain_of_steel_clear",
+                            {"clear_skill_mode": "rain_of_steel", "drop_travel": True},
+                        ),
+                        (
+                            "blade_plunge_clear",
+                            {"clear_skill_mode": "blade_plunge", "drop_travel": True},
+                        ),
+                        (
+                            "fangs_of_agnar_ws1",
+                            {
+                                "clear_skill_mode": "fangs_of_agnar",
+                                "gs_override": {"ws1_sword_base": "Agnar"},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "fangs_of_agnar_full_mutewind",
+                            {
+                                "clear_skill_mode": "fangs_of_agnar",
+                                "asc_preset_override": "maa_mutewind_warband_mountain",
+                                "gs_override": {**_wb_chase_gs, "sword_base": "Agnar"},
+                                "ss_override": {
+                                    "Fangs of Agnar": [
+                                        "Elemental Armament II",
+                                        "Close Combat II",
+                                        "Magnified Area II",
+                                        "Heavy Swing",
+                                        "Rakiata's Flow",
+                                    ]
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "ws3_greentusk_cyclone",
+                            {
+                                "gs_override": {"use_ws3_greentusk": True},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "ws3_greentusk_eviscerate",
+                            {
+                                "clear_skill_mode": "eviscerate",
+                                "gs_override": {"use_ws3_greentusk": True},
+                                "rot_override": _rot_variants[1][1],
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "the_taming_ring2",
+                            {
+                                "gs_override": {"ring2_mode": "the_taming"},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "wake_of_destruction_boots",
+                            {
+                                "gs_override": {"boots_mode": "wake_of_destruction", "ring2_mode": "rare"},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "coming_calamity_body",
+                            {
+                                "gs_override": {
+                                    "body_mode": "coming_calamity",
+                                    "gloves_rune": _gbr_wb,
+                                    "boots_rune": _gbr_wb,
+                                    "belt_mode": "rare_heavy_armour_str" if t == "late" else "mageblood_crit_jade_res",
+                                },
+                                "drop_travel": True,
+                            },
                         ),
                         (
                             "pit_fighter_blood_arena",
@@ -15856,13 +16102,22 @@ def _expand_and_select_late_chase_fun_comfort(
                         tmpl_row,
                     )
 
-        # Targeted pure-Boss / pure-Clear checks on Knight & GB anchors (including Maraketh Standard!).
+        # Targeted pure-Boss / pure-Clear checks on Knight & GB anchors (including Maraketh Standard, Daresso's Passion
+        # on Liberator's Chariot, and bespoke Life/EHP-repaired trees so Knight & ALL 3 Warbands compete on a level field!).
         if _maa_archetype_bucket(a_row).startswith("knight"):
+            _gbr_k = "Greater Body Rune" if t == "late" else "Perfect Body Rune"
+            _k_life_gs = {
+                "amulet_mode": "rare_melee_spirit_attr",
+                "gloves_rune": _gbr_k,
+                "boots_rune": _gbr_k,
+                "belt_mode": "rare_heavy_armour_str" if t == "late" else "mageblood_crit_jade_res",
+            }
             for k_ap in (
                 "knight_banner_chariot_crusade_squire_smark_ezomyte",
                 "knight_banner_chariot_crusade_squire_smark_kalguuran",
                 "knight_banner_chariot_crusade_squire_smark_karui",
                 "knight_banner_chariot_crusade_squire_smark_maraketh",
+                "knight_banner_chariot_crusade_squire_smark_vaal",
                 "knight_banner_chariot_crusade_surrounded_squire_smark_ezomyte",
                 "knight_honourbound_banner_chariot_squire_smark_ezomyte",
                 "knight_honourbound_oathsworn_chariot_squire_smark",
@@ -15873,6 +16128,392 @@ def _expand_and_select_late_chase_fun_comfort(
                         _make_variant_payload(a_row, asc_preset_override=k_ap, rot_override=_rot_variants[3][1]),
                         tmpl_row,
                     )
+                _k_sp = "hob_dfb_vit2" if "honourbound" in k_ap else "hob_berserk_vit2"
+                _k_ch_s = (
+                    ["Daresso's Passion", "Brutality I"]
+                    if (t == "chase" or "honourbound" not in k_ap)
+                    else ["Brutality I"]
+                )
+                _enqueue(
+                    f"{a_lbl}|knight_rep={k_ap}",
+                    _make_variant_payload(
+                        a_row,
+                        asc_preset_override=k_ap,
+                        sp_pre=_k_sp,
+                        gs_override=_k_life_gs,
+                        ss_override={"Liberator's Chariot": _k_ch_s},
+                        rot_override=_rot_variants[3][1],
+                        drop_travel=True,
+                    ),
+                    tmpl_row,
+                )
+
+        # Giant's Blood DW 2H: test Gladiator's Prowess (`DualWieldOnly`, 1 Frenzy -> Blood + Sand Stance simultaneously!)
+        if _maa_archetype_bucket(a_row).endswith("_gb"):
+            _enqueue(
+                f"{a_lbl}|tech=gladiators_prowess_dw",
+                _make_variant_payload(a_row, opt_override={"use_gladiators_prowess": True}),
+                tmpl_row,
+            )
+
+    # Bespoke Life/EHP/Sustain Tree Repair for Knight (`Duelist2`) & ALL 3 MAA Warbands (`Redblade`, `Brinerot`, `Mutewind`)
+    # built cleanly from the top refined anchor using `TreeGraph` so Knight & Warbands are NEVER starved by MAA's Karui +200 Life!
+    if anchors:
+        _top_lbl, _top_row, _top_tmpl = anchors[0]
+        _tg_rep = v4.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=(), roots=[str(_top_row["root_node"])])
+
+        def _shortest_path_rep(start_set: set[str], target_nid: str) -> list[str] | None:
+            if target_nid in start_set:
+                return []
+            if target_nid not in _tg_rep.adj:
+                return None
+            q_r: deque[str] = deque([target_nid])
+            par_r: dict[str, str | None] = {target_nid: None}
+            while q_r:
+                u_r = q_r.popleft()
+                if u_r in start_set:
+                    path_r: list[str] = []
+                    cur_r = par_r[u_r]
+                    while cur_r is not None:
+                        path_r.append(cur_r)
+                        cur_r = par_r[cur_r]
+                    return path_r
+                for v_r in _tg_rep.adj.get(u_r, ()):
+                    if v_r not in par_r:
+                        par_r[v_r] = u_r
+                        q_r.append(v_r)
+            return None
+
+        def _build_repaired_tree(
+            base_r: dict, target_pts: int, want_notables: Sequence[str]
+        ) -> tuple[list[str], list[str]]:
+            alloc_r = [str(n) for n in base_r["alloc_nodes"]]
+            disc_r = {str(n) for n in (base_r.get("disconnected_nodes") or ())}
+            ws1_r = {str(n) for n in (base_r.get("weapon_set_1_nodes") or ())}
+            ws2_r = [str(n) for n in (base_r.get("weapon_set_2_nodes") or ())]
+            jewels_r = {str(n) for n in (base_r.get("alloc_jewel_sockets") or ())}
+            root_r = str(base_r["root_node"])
+            pool_r = list(
+                dict.fromkeys(
+                    [n for n in alloc_r if n not in ws1_r and n not in disc_r] + [n for n in ws2_r if n not in disc_r]
+                )
+            )
+            s_pool_r = set(pool_r) | {root_r}
+            seen_r = {root_r}
+            q_bfs = [root_r]
+            while q_bfs:
+                u_b = q_bfs.pop()
+                for v_b in _tg_rep.adj.get(u_b, ()):
+                    if v_b in s_pool_r and v_b not in seen_r:
+                        seen_r.add(v_b)
+                        q_bfs.append(v_b)
+            keep_r = [n for n in pool_r if n in seen_r and n != root_r]
+            keep_disc_r = [n for n in alloc_r if n in disc_r and n not in ws1_r and n not in set(ws2_r)]
+            keep_set_r = set(keep_r)
+            added_r: set[str] = set()
+            for tgt_n in want_notables:
+                path_n = _shortest_path_rep(keep_set_r | {root_r}, tgt_n)
+                if path_n and len(path_n) <= 7:
+                    for pn_i in path_n:
+                        if pn_i not in keep_set_r and pn_i != root_r:
+                            keep_r.append(pn_i)
+                            keep_set_r.add(pn_i)
+                            added_r.add(pn_i)
+            keystones_r = {nid for nid, nd in _tg_rep.eff_nodes.items() if nd.get("isKeystone")}
+            prot_r = {root_r} | jewels_r | added_r | keystones_r | set(_tg_rep.adj.get(root_r, ()))
+            need_len_r = target_pts - len(keep_disc_r)
+            while len(keep_r) > need_len_r:
+                ks_r = set(keep_r) | {root_r}
+                rem_ok = False
+                for nid_r in reversed(keep_r):
+                    if nid_r in prot_r:
+                        continue
+                    if sum(1 for nb_r in _tg_rep.adj.get(nid_r, ()) if nb_r in ks_r) == 1:
+                        keep_r.remove(nid_r)
+                        rem_ok = True
+                        break
+                if not rem_ok:
+                    break
+            return keep_r + keep_disc_r, keep_disc_r
+
+        _base_pts = int(_top_row.get("point_budget") or (119 if t == "late" else 122))
+        _k_alloc_rep, _k_disc_rep = _build_repaired_tree(
+            _top_row, _base_pts - 1, ("53853", "35743", "44836", "62237", "47316", "7721")
+        )
+        _k_alloc_light, _k_disc_light = _build_repaired_tree(_top_row, _base_pts - 1, ("47316", "7721", "53853"))
+        _wb_alloc_rep, _wb_disc_rep = _build_repaired_tree(
+            _top_row, _base_pts, ("53853", "35743", "44836", "62237", "47316", "7721")
+        )
+        _gbr_r = "Greater Body Rune" if t == "late" else "Perfect Body Rune"
+        _gs_k_rare = {
+            "amulet_mode": "rare_melee_spirit_attr",
+            "gloves_rune": _gbr_r,
+            "boots_rune": _gbr_r,
+            "belt_mode": "rare_heavy_armour_str" if t == "late" else "mageblood_crit_jade_res",
+        }
+        _gs_k_hin = {
+            "gloves_rune": _gbr_r,
+            "boots_rune": _gbr_r,
+            "belt_mode": "rare_heavy_armour_str" if t == "late" else "mageblood_crit_jade_res",
+        }
+        _gs_k_rare_late = {**_gs_k_rare, **({"ring2_mode": "rare"} if t == "late" else {})}
+        # Enqueue bespoke repaired Knight variants (all Standards + Honourbound + Daresso's Passion Chariot + Glory skills!)
+        for _klbl, _kap, _ka, _kd, _kgs, _ksp, _kss, _kopt in (
+            (
+                "ez_daresso_rareamu",
+                "knight_banner_chariot_crusade_squire_smark_ezomyte",
+                _k_alloc_rep,
+                _k_disc_rep,
+                _gs_k_rare,
+                "hob_berserk_vit2",
+                {"Liberator's Chariot": ["Daresso's Passion", "Brutality I"]},
+                None,
+            ),
+            (
+                "ka_daresso_rareamu",
+                "knight_banner_chariot_crusade_squire_smark_kalguuran",
+                _k_alloc_rep,
+                _k_disc_rep,
+                _gs_k_rare,
+                "hob_berserk_vit2",
+                {"Liberator's Chariot": ["Daresso's Passion", "Brutality I"]},
+                None,
+            ),
+            (
+                "karui_daresso_rareamu",
+                "knight_banner_chariot_crusade_squire_smark_karui",
+                _k_alloc_rep,
+                _k_disc_rep,
+                _gs_k_rare,
+                "hob_berserk_vit2",
+                {"Liberator's Chariot": ["Daresso's Passion", "Brutality I"]},
+                None,
+            ),
+            (
+                "maraketh_daresso_rareamu",
+                "knight_banner_chariot_crusade_squire_smark_maraketh",
+                _k_alloc_rep,
+                _k_disc_rep,
+                _gs_k_rare,
+                "hob_berserk_vit2",
+                {"Liberator's Chariot": ["Daresso's Passion", "Brutality I"]},
+                None,
+            ),
+            (
+                "vaal_daresso_rareamu",
+                "knight_banner_chariot_crusade_squire_smark_vaal",
+                _k_alloc_rep,
+                _k_disc_rep,
+                _gs_k_rare,
+                "hob_berserk_vit2",
+                {"Liberator's Chariot": ["Daresso's Passion", "Brutality I"]},
+                None,
+            ),
+            (
+                "ez_daresso_glory_sa",
+                "knight_banner_chariot_crusade_squire_smark_ezomyte",
+                _k_alloc_rep,
+                _k_disc_rep,
+                _gs_k_rare,
+                "hob_berserk_vit2",
+                {"Liberator's Chariot": ["Daresso's Passion", "Brutality I"]},
+                {"use_shock_and_awe": True},
+            ),
+            (
+                "ez_daresso_glory_ros",
+                "knight_banner_chariot_crusade_squire_smark_ezomyte",
+                _k_alloc_rep,
+                _k_disc_rep,
+                _gs_k_rare,
+                "hob_berserk_vit2",
+                {"Liberator's Chariot": ["Daresso's Passion", "Brutality I"]},
+                {"use_rain_of_steel": True},
+            ),
+            (
+                "ez_daresso_hinekora",
+                "knight_banner_chariot_crusade_squire_smark_ezomyte",
+                _k_alloc_light,
+                _k_disc_light,
+                _gs_k_hin,
+                "hob_berserk_vit2",
+                {"Liberator's Chariot": ["Daresso's Passion", "Brutality I"]},
+                None,
+            ),
+            (
+                "maraketh_daresso_hinekora",
+                "knight_banner_chariot_crusade_squire_smark_maraketh",
+                _k_alloc_light,
+                _k_disc_light,
+                _gs_k_hin,
+                "hob_berserk_vit2",
+                {"Liberator's Chariot": ["Daresso's Passion", "Brutality I"]},
+                None,
+            ),
+            (
+                "hb_oathsworn_rep",
+                "knight_honourbound_oathsworn_chariot_squire_smark",
+                _k_alloc_rep,
+                _k_disc_rep,
+                _gs_k_rare_late,
+                "hob_berserk_vit2" if t == "late" else "hob_dfb_vit2",
+                {"Liberator's Chariot": ["Brutality I"] if t == "late" else ["Daresso's Passion", "Brutality I"]},
+                None,
+            ),
+            (
+                "hb_ezomyte_rep",
+                "knight_honourbound_banner_chariot_squire_smark_ezomyte",
+                _k_alloc_rep,
+                _k_disc_rep,
+                _gs_k_rare_late,
+                "hob_berserk_vit2" if t == "late" else "hob_dfb_vit2",
+                {"Liberator's Chariot": ["Brutality I"] if t == "late" else ["Daresso's Passion", "Brutality I"]},
+                None,
+            ),
+        ):
+            _pk = _make_variant_payload(
+                _top_row,
+                asc_preset_override=_kap,
+                sp_pre=_ksp,
+                gs_override=_kgs,
+                ss_override=_kss,
+                opt_override=_kopt,
+                rot_override=_rot_variants[3][1],
+                drop_travel=True,
+            )
+            _pk["alloc_nodes"] = list(_ka)
+            _pk["disconnected_nodes"] = list(_kd)
+            _pk["weapon_set_1_nodes"] = []
+            _pk["weapon_set_2_nodes"] = []
+            _enqueue(f"{_top_lbl}|bespoke_knight={_klbl}", _pk, _top_tmpl)
+        # Enqueue bespoke Life/EHP-repaired Warbands (Redblade, Brinerot, Mutewind) so ALL 3 pass Late & Chase gates!
+        for _wblbl, _wbap in (
+            ("redblade_rep", "maa_redblade_warband_malice"),
+            ("brinerot_rep", "maa_brinerot_warband_malice"),
+            ("mutewind_rep", "maa_mutewind_warband_malice"),
+            ("mutewind_mtn_rep", "maa_mutewind_warband_mountain"),
+        ):
+            _pwb = _make_variant_payload(
+                _top_row,
+                asc_preset_override=_wbap,
+                sp_pre="hob_berserk_vit2",
+                gs_override=_gs_k_rare,
+                rot_override=_rot_variants[3][1],
+                drop_travel=True,
+            )
+            _pwb["alloc_nodes"] = list(_wb_alloc_rep)
+            _pwb["disconnected_nodes"] = list(_wb_disc_rep)
+            _pwb["weapon_set_1_nodes"] = []
+            _pwb["weapon_set_2_nodes"] = []
+            _enqueue(f"{_top_lbl}|bespoke_warband={_wblbl}", _pwb, _top_tmpl)
+        # Also enqueue Late budget-friendly Seething Metal + Rain of Steel / Blade Plunge / Fangs of Agnar / Greentusk
+        # on the repaired Rare-Amulet tree (saves Hinekora's + rune cost so every skill passes Late's 15d known cap!).
+        _late_4sup_sm = ["Multishot II", "Brutality II", "Cooldown Recovery II", "Heft"]
+        _late_4sup_ros = ["Close Combat II", "Brutality II", "Magnified Area II", "Heavy Swing"]
+        _late_4sup_bp = ["Close Combat II", "Brutality II", "Magnified Area II", "Heavy Swing"]
+        _late_4sup_foa = ["Elemental Armament II", "Close Combat II", "Magnified Area II", "Heavy Swing"]
+        for _sklbl, _skkw in (
+            (
+                "seething_ros_budget",
+                {
+                    "sp_pre": "seething_hob_berserk_vit2",
+                    "gs_override": _gs_k_rare_late,
+                    "opt_override": {"use_rain_of_steel": True},
+                    "ss_override": {"Seething Metal": _late_4sup_sm, "Rain of Steel": _late_4sup_ros}
+                    if t == "late"
+                    else None,
+                    "drop_travel": True,
+                },
+            ),
+            (
+                "seething_be_budget",
+                {
+                    "sp_pre": "seething_hob_berserk_vit2",
+                    "gs_override": _gs_k_rare_late,
+                    "ss_override": {
+                        "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Blade Eruption"],
+                        **({"Seething Metal": _late_4sup_sm} if t == "late" else {}),
+                    },
+                    "drop_travel": True,
+                },
+            ),
+            (
+                "rain_of_steel_supp_budget",
+                {
+                    "gs_override": _gs_k_rare_late,
+                    "opt_override": {"use_rain_of_steel": True},
+                    "ss_override": {"Rain of Steel": _late_4sup_ros} if t == "late" else None,
+                    "drop_travel": True,
+                },
+            ),
+            (
+                "blade_plunge_budget",
+                {
+                    "clear_skill_mode": "blade_plunge",
+                    "gs_override": _gs_k_rare_late,
+                    "ss_override": {"Blade Plunge": _late_4sup_bp} if t == "late" else None,
+                    "drop_travel": True,
+                },
+            ),
+            (
+                "rain_of_steel_clear_budget",
+                {
+                    "clear_skill_mode": "rain_of_steel",
+                    "gs_override": _gs_k_rare_late,
+                    "ss_override": {"Rain of Steel": _late_4sup_ros} if t == "late" else None,
+                    "drop_travel": True,
+                },
+            ),
+            (
+                "fangs_agnar_ws1_budget",
+                {
+                    "clear_skill_mode": "fangs_of_agnar",
+                    "gs_override": {
+                        **_gs_k_rare_late,
+                        "ws1_sword_base": "Agnar",
+                        **({"weapon_runes": "iron_iron"} if t == "late" else {}),
+                    },
+                    "ss_override": {"Fangs of Agnar": _late_4sup_foa} if t == "late" else None,
+                    "drop_travel": True,
+                },
+            ),
+            (
+                "infernal_step_budget",
+                {
+                    "clear_skill_mode": "infernal_step",
+                    "asc_preset_override": "malice_pinpoint_vaal_bs",
+                    "gs_override": {**_gs_k_rare_late, "ws1_sword_base": "Oro's Sacrifice"},
+                    "drop_travel": True,
+                },
+            ),
+            (
+                "ws3_greentusk_budget",
+                {"gs_override": {**_gs_k_rare_late, "use_ws3_greentusk": True}, "drop_travel": True},
+            ),
+            (
+                "ws3_greentusk_eviscerate_budget",
+                {
+                    "clear_skill_mode": "eviscerate",
+                    "gs_override": {**_gs_k_rare_late, "use_ws3_greentusk": True},
+                    "rot_override": _rot_variants[1][1],
+                    "drop_travel": True,
+                },
+            ),
+            ("the_taming_budget", {"gs_override": {**_gs_k_rare, "ring2_mode": "the_taming"}, "drop_travel": True}),
+            (
+                "wake_destruction_budget",
+                {"gs_override": {**_gs_k_rare_late, "boots_mode": "wake_of_destruction"}, "drop_travel": True},
+            ),
+            (
+                "coming_calamity_budget",
+                {"gs_override": {**_gs_k_rare_late, "body_mode": "coming_calamity"}, "drop_travel": True},
+            ),
+        ):
+            _psk = _make_variant_payload(_top_row, **_skkw)
+            _psk["alloc_nodes"] = list(_wb_alloc_rep)
+            _psk["disconnected_nodes"] = list(_wb_disc_rep)
+            _psk["weapon_set_1_nodes"] = []
+            _psk["weapon_set_2_nodes"] = []
+            _enqueue(f"{_top_lbl}|bespoke_skill={_sklbl}", _psk, _top_tmpl)
 
     eval_outs = list(pool.map(_worker_maa_fun_comfort_eval, tasks)) if tasks else []
 
@@ -16029,6 +16670,84 @@ def _expand_and_select_late_chase_fun_comfort(
         if isinstance(upstream_arch_cov, dict)
         else {"pass2": archetype_coverage_out}
     )
+
+    # Build structured head-to-head comparison across ALL deep-audited ascendancies, Warbands, Sword skills & meta uniques!
+    def _deep_cat_matches(r_c: dict, lbl_c: str) -> list[str]:
+        cats: list[str] = []
+        bkt_c = _maa_archetype_bucket(r_c)
+        if bkt_c == "knight_2h":
+            cats.append("knight_2h")
+        elif bkt_c == "knight_honourbound":
+            cats.append("knight_honourbound")
+        wb_c = str((r_c.get("warband_summary") or {}).get("warband") or "none").lower()
+        if wb_c in ("redblade", "brinerot", "mutewind"):
+            cats.append(f"warband_{wb_c}")
+        if (r_c.get("seething_metal") or {}).get("active") or "Seething Metal" in (r_c.get("active_spirit_gems") or ()):
+            cats.append("seething_metal")
+        if (r_c.get("rain_of_steel") or {}).get("active") or str(r_c.get("clear_skill_mode") or "") == "rain_of_steel":
+            cats.append("rain_of_steel")
+        clr_m = str(r_c.get("clear_skill_mode") or "cyclone").lower()
+        if clr_m in ("blade_plunge", "fangs_of_agnar", "eviscerate", "infernal_step"):
+            cats.append(clr_m)
+        gs_c = r_c.get("gear_spec") or {}
+        if gs_c.get("use_ws3_greentusk") or ((r_c.get("manual_actions") or {}).get("rotation_flags") or {}).get(
+            "use_ws3_greentusk"
+        ):
+            cats.append("ws3_greentusk")
+        if str(gs_c.get("ring2_mode") or "") == "the_taming":
+            cats.append("the_taming")
+        if str(gs_c.get("boots_mode") or "") == "wake_of_destruction":
+            cats.append("wake_of_destruction")
+        if str(gs_c.get("body_mode") or "") == "coming_calamity":
+            cats.append("coming_calamity")
+        return cats
+
+    _h2h_best: dict[str, tuple[tuple[int, int, int, float, float], dict[str, object]]] = {}
+    for r_c, ok_c, lbl_c in fc_candidates_nomargin:
+        cats_c = _deep_cat_matches(r_c, lbl_c)
+        if not cats_c:
+            continue
+        bd_c = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(r_c, t), ref)
+        b_c = r_c.get("bossing") or {}
+        c_c = r_c.get("clearing") or {}
+        d_c = r_c.get("defenses") or {}
+        led_c = ledger_by_label.get(lbl_c) or {}
+        pf_c = bd_c.get("passes_floor", 0.0) >= 0.5
+        fg_c = bd_c.get("passes_fun_gate", 0.0) >= 0.5
+        rk_c = (
+            1 if ok_c else 0,
+            1 if (ok_c and pf_c and fg_c) else 0,
+            1 if (ok_c and pf_c) else 0,
+            float(bd_c.get("total", 0.0))
+            if (ok_c and pf_c)
+            else (float(b_c.get("std_eff_dps_32m", 0.0)) + float(c_c.get("clear_dps", 0.0))),
+            float(b_c.get("std_eff_dps_32m", 0.0)) + float(c_c.get("clear_dps", 0.0)),
+        )
+        rec_c = {
+            "label": lbl_c,
+            "hard_ok": bool(ok_c),
+            "passes_floor": bool(pf_c),
+            "asc_name": str(r_c.get("asc_name") or ""),
+            "asc_preset": str(r_c.get("asc_preset") or ""),
+            "clear_skill_mode": str(r_c.get("clear_skill_mode") or "cyclone"),
+            "boss_std_dps": round(float(b_c.get("std_eff_dps_32m", 0.0))),
+            "boss_exp_dps": round(float(b_c.get("exp_eff_dps_32m", 0.0))),
+            "clear_dps": round(float(c_c.get("clear_dps", 0.0))),
+            "boss_ratio": round(float(bd_c.get("boss_ratio", 0.0)), 3),
+            "clear_ratio": round(float(bd_c.get("clear_ratio", 0.0)), 3),
+            "fun_criteria_met": int(bd_c.get("criteria_met_count", 0)),
+            "fun_score": round(float(bd_c.get("total", 0.0)), 2),
+            "life": round(float(d_c.get("life", 0.0))),
+            "pob_ehp_est": round(float(d_c.get("pob_total_ehp_est", 0.0))),
+            "verified_div": round(float(led_c.get("combined_known_subtotal_div", 0.0)), 2),
+        }
+        for cat_k in cats_c:
+            prev = _h2h_best.get(cat_k)
+            if prev is None or rk_c > prev[0]:
+                _h2h_best[cat_k] = (rk_c, rec_c)
+
+    se_out["unmodeled_sword_skills_audit"] = v4.UNMODELED_SWORD_SKILLS_AUDIT
+    se_out["deep_audit_head_to_head"] = {k: v[1] for k, v in sorted(_h2h_best.items())}
     se_out["fun_comfort_selection_meta"] = {
         "winner_label": win_label,
         "pool_total": fc_summary["pool_total"],
