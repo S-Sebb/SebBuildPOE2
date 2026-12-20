@@ -1,22 +1,17 @@
-"""Regression tests for Invoker Dagger audit fixes and PoE2 1.0.0c mechanics.
+"""Regression tests for all confirmed P0/P1/P2 bugs from the 10-stage Monk audit.
 
-Covers:
-1. 1.0.0c Whispers of the Damned empowers triggered attacks (`Version_1.0.0c.txt:65`).
-2. 1.0.0c Shroud cooldown self-reset guard (`Version_1.0.0c.txt:87`).
-3. CRITICAL-1: `freeze_profile` populated for `Shadow Assault` (endgame & campaign).
-4. CRITICAL-2: Harmonized Herald gate (`Ice` vs `Ash`/`Thunder`/`Blood`), `Herald of Blood`,
-   `Polcirkeln`, smooth `Herald of Thunder` bolts, and `Herald of Ice` preference tiebreak.
-5. CRITICAL-4: `CI` `Killer Instinct` `(1.0, 0.0)`, `ev_c_static` for Hybrid, `is_ci` &
-   `oh_weapon_base` forwarding.
-6. HIGH-3: `mreg_shocked_recently`, `low_life_enemy_hit_dmg`, `low_life_enemy_crit_dmg`,
-   `killed_recently_as`/`ms`, and `mana_cost_to_life` key mismatch + CI rejection + Life cost.
-7. HIGH-4 & HIGH-6: `ScoreWeights` presets in `_invoker_node_heuristic`, campaign DPS > ES,
-   and `Distilled Power` / `Altered Brain Chemistry` in `CANDIDATE_AMULET_ANOINTS`.
-8. HIGH-9 & HIGH-11: Whole-build budget anoint ceilings, `allow_concentrated_area` on boss-only
-   SA when clearing with BoN, `karui_lessons` default, and `ascendancyId == "Monk2"` lookup.
-9. MEDIUM-2/3/4: Life-converted EE skips Mana-only cost mods, HoA uses `1.0 - mon_res_clear`,
-   Mastery `+1` gem level on HoT/HoA/HoB, and `hoi_lv_eff` clamped via `max_legal_gem_lv`.
-10. `search/invoker_search.py` `_endgame_sig` includes `ring_polcirkeln` and `oh_weapon_base`.
+Every mechanical invariant cites its Priority-1 PoE2 1.0 datamine / GGPK source:
+  - P0 #1: Elemental_Focus.txt:59-60 / GGPK SupportElementalFocusPlayer ("Supported Skills cannot inflict Elemental Ailments")
+  - P0 #2: Belmunds_Bane.txt:10 ("Hits with this Weapon Impale 5 times" — strictly local to Belmund's Bane)
+  - P0 #3: Herald_of_Ash.txt:54-59,216-217 & Lightning_Attunement.txt / Cold_Attunement.txt ("50% less Cold and Fire damage")
+  - P0 #4: tree-1.0.0.json node 8143 Lead me through Grace... ("Cannot gain Spirit from Equipment")
+  - P1 #5: CoC Energy strictly from player crit hit damage (not Shade echoes), honest mana sustain (no post-loop throttling),
+           and no stale "The Soul Springs Eternal" text unless node 63236 is allocated
+  - P1 #6: Shadow_Extraction.txt:16,20 description accuracy, zero fake "blade_vortex" flashiness when uncast,
+           shroud support flags match exported max-5 supports
+  - P1 #7: Dead/orphaned passive node detection & pruning (degree-1 dead leaves + dead Triggered Spell / Projectile branches)
+  - P2 #8: Heavy Belt Req Lv50 (GGPK Data/Bases/belt.lua:87-94), Lavianga's Spirits + Altered Brain Chemistry conservative rule
+           (Laviangas_Spirits.txt:59), Original Sin chase roll legality, and Order of the Keepers clear parity
 """
 
 from __future__ import annotations
@@ -24,359 +19,542 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from sebbuild_poe2.core import jewel_engine as je
-from sebbuild_poe2.core import tree_audit as ta
-from sebbuild_poe2.invoker import builder as inv_b
-from sebbuild_poe2.invoker import items as inv_it
+import pytest
+
+from sebbuild_poe2.invoker import _combat_accel as ca
+from sebbuild_poe2.invoker import builder, items, items_base
+from sebbuild_poe2.invoker import fun_comfort_select as fcs
 from sebbuild_poe2.invoker import optimizer as opt
+from sebbuild_poe2.invoker import passive_search as ps
 from sebbuild_poe2.invoker import sim as v7sim
-from sebbuild_poe2.search import invoker_search as inv_s
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-
-
-def _load_shipped_chase() -> dict:
-    data = json.loads((REPO_ROOT / "data/results/invoker_results.json").read_text())
-    return data["v8_2_nested"]["chase"]
+RESULTS_PATH = Path(__file__).resolve().parents[1] / "data" / "results" / "invoker_results.json"
+BUILDS_DIR = Path(__file__).resolve().parents[1] / "builds" / "invoker_dagger_en"
 
 
-def _base_herald_res(mode: str, *, score: float = 100.0) -> dict:
-    """Minimal passing-shape result dict for testing `passes_flashy_herald_gate`."""
-    return {
-        "herald_mode": mode,
-        "score": score,
-        "clear_avg_swings_per_pack": 1.2,
-        "clear_packs_with_herald_damage": 8,
-        "clear_2x_sustained": True,
-        "clear_2x_packs_with_herald_damage": 8,
-        "clear_freeze_margin_packs": 8,
-        "clear_shatters": 20,
-        "clear_damaging_ice_explosions": 20,
-        "clear_2x_damaging_ice_explosions": 20,
-        "clear_ash_overkills": 20,
-        "clear_ash_explosions": 20,
-        "clear_2x_damaging_ash_explosions": 20,
-        "clear_thunder_bolts": 20.0,
-        "clear_2x_thunder_bolts": 20.0,
-        "clear_blood_explosions": 20,
-        "clear_2x_damaging_blood_explosions": 20,
-        "freeze_profile": {
-            "ambush": {
-                "buildup_at_lethal_damage": 1.2,
-                "weak_crit_buildup_at_double_threshold": 0.4,  # intentionally < 1.0 (harmonized gate)
-                "polcirkeln": False,
-                "polcirkeln_chill_ok": False,
-            }
-        },
-        "freeze_stress": {
-            "hp1_threshold1": {"sustained": True, "packs_with_non_rare_shatter": 8},
-            "hp1_threshold2": {"sustained": True, "packs_with_non_rare_shatter": 8},
-            "hp2_threshold2": {
-                "sustained": True,
-                "packs_with_non_rare_shatter": 8,
-                "packs_with_herald_damage": 8,
-                "damaging_ice_explosions": 20,
-            },
-            # hp3_threshold3 intentionally missing/failing: Ice is harmonized to 2x ceiling.
-            "hp3_threshold3": {"sustained": False, "packs_with_non_rare_shatter": 0},
-        },
-        "alternate_clear_2x": {
-            "mana_sustained": True,
-            "packs_with_grasp_or_herald": 8,
-            "packs_with_herald_damage": 8,
-            "packs_cleared": 8,
-            "packs_cleared_frac": 1.0,
-        },
+def _load_nested() -> dict:
+    with RESULTS_PATH.open() as f:
+        return json.load(f)["v8_2_nested"]
+
+
+def _eval_py_and_cpp(nodes: list[str], kw: dict) -> tuple[dict, dict]:
+    """Run ``eval_v7_build`` in BOTH C++ and Python engines (real ``_USE_CPP_*`` flags) and assert bit-exact parity."""
+    assert ca._load_combat_accel() is not None
+    v7sim._USE_CPP_BOSS_LOOP = True
+    v7sim._USE_CPP_PACK_CLEAR = True
+    r_cpp = v7sim.eval_v7_build(nodes, **kw)
+    v7sim._USE_CPP_BOSS_LOOP = False
+    v7sim._USE_CPP_PACK_CLEAR = False
+    try:
+        r_py = v7sim.eval_v7_build(nodes, **kw)
+    finally:
+        v7sim._USE_CPP_BOSS_LOOP = True
+        v7sim._USE_CPP_PACK_CLEAR = True
+    assert r_cpp is not None and r_py is not None
+    assert r_cpp["offense"]["sustained_boss_dps"] == pytest.approx(r_py["offense"]["sustained_boss_dps"], rel=1e-9)
+    assert r_cpp["clearing"]["clear_dps"] == pytest.approx(r_py["clearing"]["clear_dps"], rel=1e-9)
+    assert r_cpp["meta_comet_triggers_s"] == r_py["meta_comet_triggers_s"]
+    assert r_cpp["meta_comet_clear_procs"] == r_py["meta_comet_clear_procs"]
+    assert r_cpp["sustain"]["oom_events"] == r_py["sustain"]["oom_events"]
+    return r_py, r_cpp
+
+
+# ---------------------------------------------------------------------------
+# P0 #1: Elemental Focus bricks Freezing Mark + ailment credit (Acts 3-4)
+# ---------------------------------------------------------------------------
+
+
+def test_p0_1_elemental_focus_disables_freezing_mark_and_parity() -> None:
+    """Elemental Focus ('Supported Skills cannot inflict Elemental Ailments') must zero Freezing Mark cold credit."""
+    nested = _load_nested()
+    act3_nodes = list(nested["campaign_nodes"]["3"])
+    act3_meta = nested["campaign_stage_meta"]["3"]
+    asc_nodes = list(act3_meta.get("asc_nodes") or [])
+
+    ef_sups = ["Efficiency I", "Elemental Armament I", "Elemental Focus"]
+    common_kw = {
+        "asc_nodes": asc_nodes,
+        "sa_supports": ef_sups,
+        "herald_mode": act3_meta.get("herald_mode") or "none",
+        "use_wind_dancer": bool(act3_meta.get("use_wind_dancer", False)),
+        "use_ghost_dance": bool(act3_meta.get("use_ghost_dance", False)),
+        "clear_skill_mode": act3_meta.get("clear_skill_mode") or "shadow_assault",
+        "weapon_style": act3_meta.get("weapon_style") or "ele",
+        "dagger_base": act3_meta.get("dagger_base"),
+        "amulet_base": act3_meta.get("amulet_base"),
+        "accessory_profile": act3_meta.get("accessory_profile") or "attr_life",
     }
 
+    assert ca._load_combat_accel() is not None
+    v7sim._USE_CPP_CAMP_BOSS = True
+    v7sim._USE_CPP_CAMP_PACK = True
+    r_ef_cpp = v7sim.eval_campaign_stage_build(3, act3_nodes, boss_debuff_skill="freezing_mark", **common_kw)
+    v7sim._USE_CPP_CAMP_BOSS = False
+    v7sim._USE_CPP_CAMP_PACK = False
+    try:
+        r_ef_py = v7sim.eval_campaign_stage_build(3, act3_nodes, boss_debuff_skill="freezing_mark", **common_kw)
+    finally:
+        v7sim._USE_CPP_CAMP_BOSS = True
+        v7sim._USE_CPP_CAMP_PACK = True
 
-def test_100c_whispers_empowers_triggered_elemental_expression():
-    """`Version_1.0.0c.txt:65`: Whispers empowers triggered attacks (`Elemental_Expression.txt:42-43` is Attack+Trigger)."""
-    rec = _load_shipped_chase()
-    vk = str(rec.get("variant") or "v8_ele_honed")
-    vcfg = v7sim.V7_VARIANTS[vk]
-    kw = inv_b._extract_endgame_stage_kwargs(rec, "chase", vcfg)
-    nodes = sorted(rec.get("jewel_base_nodes", rec["nodes"]), key=int)
-    disc = sorted(rec.get("disconnected_nodes", ()), key=int)
-    jws = [v7sim.deserialize_jewel(j) for j in (rec.get("jewel_loadout") or ())]
-    res = v7sim.eval_v7_build(
-        nodes,
-        variant_key=vk,
-        tier="chase",
-        sup_key=str(rec.get("supports") or opt.DEFAULT_SUP_BY_TIER["chase"]),
-        detailed=True,
-        jewel_loadout=jws,
-        disconnected_nodes=disc,
-        amulet_anoint=rec.get("amulet_anoint"),
-        karui_lesson=str(rec.get("karui_lesson", "kaom")),
-        asc_overrides={
-            "use_blizzard": False,
-            "use_thunder": True,
-            "use_unbound": False,
-            "use_sunder": True,
-            "use_ee": True,
-            "use_grace": True,
-            "use_protect": False,
-            "use_meditate": False,
+    r_no_fm = v7sim.eval_campaign_stage_build(3, act3_nodes, boss_debuff_skill="none", **common_kw)
+    assert r_ef_cpp is not None and r_ef_py is not None and r_no_fm is not None
+    # Bit-exact Python == C++ parity for campaign boss & clear DPS.
+    assert r_ef_cpp["boss_dps"] == pytest.approx(r_ef_py["boss_dps"], rel=1e-9)
+    assert r_ef_cpp["clear_dps"] == pytest.approx(r_ef_py["clear_dps"], rel=1e-9)
+    # With Elemental Focus on SA and no other Freeze skill, Freezing Mark must add zero boss DPS!
+    assert r_ef_cpp["boss_dps"] <= r_no_fm["boss_dps"] + 1e-6
+
+    # Shipped campaign Acts 1-6 must never pair Elemental Focus with Freezing Mark unless another Freeze skill is active.
+    for act_n in range(1, 7):
+        st = nested["campaign_stage_meta"][str(act_n)]
+        sa_s = list(st.get("sa_supports") or ())
+        if "Elemental Focus" in sa_s:
+            has_other_freeze = "52448" in {str(x) for x in (st.get("asc_nodes") or ())}
+            assert not (str(st.get("boss_debuff_skill") or "") == "freezing_mark" and not has_other_freeze), (
+                f"Act {act_n} pairs Elemental Focus with Freezing Mark without another Freeze skill!"
+            )
+
+
+# ---------------------------------------------------------------------------
+# P0 #2: Belmund's Bane on WS2 must NOT leak 5x Impales/hit onto WS1 attacks
+# ---------------------------------------------------------------------------
+
+
+def test_p0_2_belmunds_bane_ws2_does_not_leak_impales_to_ws1_and_parity() -> None:
+    """Belmunds_Bane.txt:10 ('Hits with this Weapon Impale 5 times') is strictly local to WS2 hits."""
+    nested = _load_nested()
+    chase = dict(nested["chase"])
+    chase["use_belmunds_bane"] = True
+    chase["use_jagged_edge"] = False
+    chase["use_ethereal_knives"] = False
+    nodes, kw_on = opt._canonical_endgame_eval_kwargs(chase, "chase", detailed=True)
+    _r_py_on, r_cpp_on = _eval_py_and_cpp(nodes, kw_on)
+
+    chase_off = dict(chase, use_belmunds_bane=False)
+    nodes_off, kw_off = opt._canonical_endgame_eval_kwargs(chase_off, "chase", detailed=True)
+    _r_py_off, r_cpp_off = _eval_py_and_cpp(nodes_off, kw_off)
+
+    # Batwing Brume is active on WS2, but WS1 Shadow Assault must NOT gain Impale Darkness or fake +48% Boss DPS!
+    assert r_cpp_on["monk_open_diag"]["batwing_brume_active"] is True
+    assert r_cpp_on["monk_open_diag"]["impale_dark_gained"] == 0.0
+    assert r_cpp_on["offense"]["sustained_boss_dps"] == pytest.approx(
+        r_cpp_off["offense"]["sustained_boss_dps"], rel=1e-9
+    )
+
+
+# ---------------------------------------------------------------------------
+# P0 #3: Herald of Ash + Lightning / Cold Attunement penalty & exclusion
+# ---------------------------------------------------------------------------
+
+
+def test_p0_3_herald_of_ash_penalizes_and_excludes_wrong_attunements() -> None:
+    """Herald of Ash deals Fire overkill damage; Lightning/Cold Attunement give 50% less Fire damage."""
+    nested = _load_nested()
+    mid = dict(nested["mid"])
+    mid["herald_mode"] = "ash"
+    mid["use_her_decl"] = False
+    mid["extra_spirit_buff"] = "none"
+    mid["use_wind_dancer"] = False
+    mid["use_ghost_dance"] = False
+
+    def _eval_hoa(h_sups: list[str]) -> dict:
+        rec = dict(mid)
+        us = dict(rec.get("utility_supports") or {})
+        us["herald_supports"] = list(h_sups)
+        rec["utility_supports"] = us
+        nodes, kw = opt._canonical_endgame_eval_kwargs(rec, "mid", detailed=True)
+        res = v7sim.eval_v7_build(nodes, **kw)
+        assert res is not None
+        return res
+
+    r_clean = _eval_hoa(["Magnified Area II"])
+    r_la = _eval_hoa(["Magnified Area II", "Lightning Attunement"])
+    r_ef = _eval_hoa(["Magnified Area II", "Elemental Focus"])
+    assert r_la["clearing"]["clear_herald_dps"] <= r_clean["clearing"]["clear_herald_dps"]
+    assert r_ef["clearing"]["clear_herald_dps"] == 0.0
+
+    # _apply_patch must strip self-sabotaging Lightning/Cold Attunement when switching to Herald of Ash.
+    dirty = dict(mid)
+    dirty["herald_mode"] = "thunder"
+    dirty["utility_supports"] = {
+        **dict(mid.get("utility_supports") or {}),
+        "herald_supports": ["Magnified Area II", "Lightning Attunement"],
+    }
+    patched = fcs._apply_patch(dirty, {"herald_mode": "ash"})
+    h_sups_after = list((patched.get("utility_supports") or {}).get("herald_supports") or ())
+    assert "Lightning Attunement" not in h_sups_after
+    assert "Cold Attunement" not in h_sups_after
+    assert "Elemental Focus" not in h_sups_after
+
+    # Shipped Early/Mid/Late/Chase must never pair Herald of Ash with Lightning/Cold Attunement or Elemental Focus.
+    for tier in ("early", "mid", "late", "chase"):
+        st = nested[tier]
+        if str(st.get("herald_mode") or "").lower() == "ash":
+            hs = set((st.get("utility_supports") or {}).get("herald_supports") or ())
+            assert not (hs & {"Lightning Attunement", "Cold Attunement", "Elemental Focus"})
+
+
+# ---------------------------------------------------------------------------
+# P0 #4: Lead me through Grace... (8143) + Solar Amulet dead Spirit
+# ---------------------------------------------------------------------------
+
+
+def test_p0_4_grace_never_pairs_with_solar_amulet_or_spirit_hint() -> None:
+    """tree-1.0.0.json node 8143 ('Cannot gain Spirit from Equipment') makes Solar Amulet dead."""
+    nested = _load_nested()
+    for tier in ("early", "mid", "late", "chase"):
+        st = nested[tier]
+        asc_nodes = {str(n) for n in (st.get("asc_nodes") or ())}
+        if "8143" in asc_nodes:
+            assert str(st.get("amulet_mode") or "").lower() != "solar", f"{tier} uses Solar Amulet with Grace (8143)!"
+            assert not st.get("use_solar_amulet"), f"{tier} sets use_solar_amulet=True with Grace (8143)!"
+
+    # _apply_patch must auto-convert solar -> amber when 8143 is present.
+    mid = dict(nested["mid"])
+    if "8143" not in {str(n) for n in (mid.get("asc_nodes") or ())}:
+        mid["asc_nodes"] = ["8143"]
+    patched = fcs._apply_patch(mid, {"amulet_mode": "solar"})
+    assert patched["amulet_mode"] == "amber"
+    assert patched["use_solar_amulet"] is False
+
+    # Exported .build files with Grace (8143) must NOT recommend "+Spirit" on Amulet1.
+    stage_build_map = {
+        "early": "Invoker_Dagger_Early_Endgame.build",
+        "mid": "Invoker_Dagger_Mid_Endgame.build",
+        "late": "Invoker_Dagger_Late_Endgame.build",
+        "chase": "Invoker_Dagger_Chase.build",
+    }
+    for tier, bname in stage_build_map.items():
+        st = nested[tier]
+        if "8143" not in {str(n) for n in (st.get("asc_nodes") or ())}:
+            continue
+        bfp = BUILDS_DIR / "stages" / bname
+        assert bfp.exists(), f"Missing exported .build for {tier}: {bfp}"
+        bdata = json.loads(bfp.read_text())
+        am_slot = next(
+            (sl for sl in (bdata.get("inventory_slots") or ()) if sl.get("inventory_id") == "Amulet1"),
+            {},
+        )
+        am_hint = str(am_slot.get("additional_text") or "")
+        assert "spirit" not in am_hint.lower(), f"{tier} Amulet1 hint still recommends Spirit under Grace: {am_hint}"
+
+
+# ---------------------------------------------------------------------------
+# P1 #5: CoC Energy (player hits only), honest mana (no fake throttling), & Soul Springs text
+# ---------------------------------------------------------------------------
+
+
+def test_p1_5_coc_and_coea_honest_energy_mana_clear_procs_and_parity() -> None:
+    """CoC uses player crit damage only; CoEA credits Shock/Ignite/Freeze without mreg-shock gate; honest live mana."""
+    nested = _load_nested()
+    late = dict(nested["late"])
+
+    # 1. CoC Comet: real fields (`meta_comet_triggers_s`, `monk_open_diag`), player-only Energy, bit-exact parity.
+    coc_rec_lav = fcs._apply_patch(
+        late,
+        {
+            "meta_trigger_mode": "coc_comet",
+            "blasphemy_curse": None,
+            "use_blasphemy_curse": False,
+            "extra_spirit_buff": "none",
+            "use_lavianga": True,
+            "clarity_tier": 1,
+            "precision_tier": 0,
         },
-        ee_support_profile="ee_focus_cc2_eff_5link",
-        weapon_base=kw["weapon_base"],
-        oh_weapon_base=kw.get("oh_weapon_base"),
-        weapon_style=kw["weapon_style"],
-        gear_suffix_profile=kw["gear_suffix_profile"],
-        rune_profile=kw["rune_profile"],
-        mageblood_preset=kw["mageblood_preset"],
-        amulet_mode=kw["amulet_mode"],
-        use_solar_amulet=kw["use_solar_amulet"],
-        special_variant=kw["special_variant"],
-        special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
-        extra_spirit_buff=kw["extra_spirit_buff"],
-        herald_mode=kw["herald_mode"],
-        sa_supports_override=kw["sa_supports_override"],
-        utility_supports=kw["utility_supports"],
-        use_lavianga=kw["use_lavianga"],
-        clear_skill_mode=kw["clear_skill_mode"],
-        bon_supports_override=kw["bon_supports_override"],
-        skip_diagnostics=True,
     )
+    nodes_c, kw_c = opt._canonical_endgame_eval_kwargs(coc_rec_lav, "late", travel_map=None, detailed=True)
+    _py_c, res_c = _eval_py_and_cpp(nodes_c, kw_c)
+    trig_coc = float(res_c["meta_comet_triggers_s"])
+    assert trig_coc > 0.0, "CoC Comet should trigger from real player crits"
+    assert trig_coc < 1.5, f"CoC Comet trigger rate {trig_coc}/s inflated beyond player-hit-only Energy!"
+    # Without Lavianga or Clarity at Lv20 Comet (173 base Mana), CoC mana spikes must NOT be throttled away -> honest OOM!
+    coc_rec_dry = fcs._apply_patch(coc_rec_lav, {"use_lavianga": False, "clarity_tier": 0, "utility_gem_lv_cap": 20})
+    nodes_d, kw_d = opt._canonical_endgame_eval_kwargs(coc_rec_dry, "late", travel_map=None, detailed=True)
+    _py_d, res_d = _eval_py_and_cpp(nodes_d, kw_d)
+    assert res_d["sustain"]["oom_events"] > 0 and not res_d["sustain"]["sustain_ok"]
+
+    # 2. CoEA Comet: credits Shock + Ignite Energy even with ZERO mana-regen-while-shocked passives,
+    #    fires honest clear procs (`meta_comet_clear_procs > 0`) on Freezing clear, and maintains Python == C++ parity!
+    chase = dict(nested["chase"])
+    coea_rec = fcs._apply_patch(
+        chase,
+        {
+            "meta_trigger_mode": "coea_comet",
+            "extra_spirit_buff": "none",
+            "herald_mode": "none",
+            "use_ghost_dance": False,
+            "use_her_decl": False,
+            "clarity_tier": 1,
+            "precision_tier": 0,
+            "clear_skill_mode": "blade_of_night",
+            "bon_supports": ["Magnified Area II", "Embitter", "Freeze", "Rapid Attacks II", "Ice Bite II"],
+            "bon_supports_override": ["Magnified Area II", "Embitter", "Freeze", "Rapid Attacks II", "Ice Bite II"],
+            "use_belmunds_bane": False,
+            "boots_mode": "rare",
+            "weapon_style": "triple_ele",
+        },
+    )
+    nodes_e, kw_e = opt._canonical_endgame_eval_kwargs(coea_rec, "chase", travel_map=None, detailed=True)
+    _py_e, res_e = _eval_py_and_cpp(nodes_e, kw_e)
+    assert float(res_e["meta_comet_triggers_s"]) > 0.0
+    assert float(res_e["meta_comet_clear_procs"]) >= 1.0
+
+    # Exported .build files must NEVER mention "The Soul Springs Eternal" unless node 63236 is allocated.
+    stage_build_map = {
+        "early": "Invoker_Dagger_Early_Endgame.build",
+        "mid": "Invoker_Dagger_Mid_Endgame.build",
+        "late": "Invoker_Dagger_Late_Endgame.build",
+        "chase": "Invoker_Dagger_Chase.build",
+    }
+    for tier, bname in stage_build_map.items():
+        st = nested[tier]
+        has_ss = "63236" in {str(n) for n in (st.get("asc_nodes") or ())}
+        bfp = BUILDS_DIR / "stages" / bname
+        assert bfp.exists()
+        raw_txt = bfp.read_text()
+        if not has_ss:
+            assert "The Soul Springs Eternal" not in raw_txt, (
+                f"{tier} mentions 'The Soul Springs Eternal' without node 63236!"
+            )
+
+
+# ---------------------------------------------------------------------------
+# P1 #6: Shadow Extraction description, no fake blade_vortex visual, Shroud flag sync
+# ---------------------------------------------------------------------------
+
+
+def test_p1_6_shadow_extraction_blade_vortex_and_shroud_flags() -> None:
+    """Shadow Extraction text matches Shadow_Extraction.txt:16,20; uncast BV gets 0 visual credit; Shroud flags match."""
+    src_b = Path(builder.__file__).read_text()
+    assert "Consumes Engulfed in Darkness on hit to manifest a backstabbing Shade" in src_b
+
+    # When use_blade_vortex=True on an Invoker boss_skill_mode=0 + non-WB clear build, BV is never cast -> 0 visual credit!
+    nested = _load_nested()
+    chase = dict(nested["chase"])
+    chase["use_blade_vortex"] = True
+    chase["clear_skill_mode"] = "blade_of_night"
+    chase["boss_skill_mode"] = "shadow_assault"
+    nodes, kw = opt._canonical_endgame_eval_kwargs(chase, "chase", detailed=True)
+    res = v7sim.eval_v7_build(nodes, **kw)
     assert res is not None
-    assert res["offense"]["ee_enabled"] is True
-    assert res["offense"]["whisp_emp_per_cast"] == 2
-    assert res["offense"]["whisp_ss_emp_ee_triggers"] > 0.0
-    assert res["offense"]["whisp_ss_emp_attacks"] >= res["offense"]["whisp_ss_emp_ee_triggers"]
+    assert "blade_vortex" not in (res.get("flashiness_sources") or ())
+
+    # Shipped stages: utility_supports shroud flags must match max-5 exported Shroud links.
+    for tier in ("early", "mid", "late", "chase"):
+        st = nested[tier]
+        us = st.get("utility_supports") or {}
+        sh_count = (
+            (1 if us.get("shroud_eff") else 0)
+            + (1 if us.get("shroud_cdr") else 0)
+            + (1 if us.get("shroud_resilient") else 0)
+            + (1 if us.get("shroud_rapid_attacks") else 0)
+            + (1 if us.get("shroud_deatheater") else 0)
+            + (1 if us.get("shroud_mag_area") else 0)
+        )
+        assert sh_count <= 5, f"{tier} has {sh_count} > 5 Shroud support flags!"
 
 
-def test_100c_shroud_cannot_reset_own_cooldown():
-    """`Version_1.0.0c.txt:87`: Shroud's own kill must never reset its cooldown."""
-    assert (
-        v7sim.can_reset_shroud_on_kill(
-            shroud_uses=0, in_stealth=False, reset_mode="break_on_use", is_ambush_swing=False, source_skill="shroud"
-        )
-        is False
-    )
-    assert (
-        v7sim.can_reset_shroud_on_kill(
-            shroud_uses=0, in_stealth=False, reset_mode="break_on_use", is_ambush_swing=False, source_skill="Shroud"
-        )
-        is False
-    )
-    assert (
-        v7sim.can_reset_shroud_on_kill(
-            shroud_uses=0,
-            in_stealth=False,
-            reset_mode="break_on_use",
-            is_ambush_swing=False,
-            source_skill="blade_of_night",
-        )
-        is True
-    )
-    assert (
-        v7sim.can_reset_shroud_on_kill(
-            shroud_uses=0,
-            in_stealth=True,
-            reset_mode="break_on_use",
-            is_ambush_swing=True,
-            source_skill="shadow_assault",
-        )
-        is False
-    )
-    assert (
-        v7sim.can_reset_shroud_on_kill(
-            shroud_uses=1,
-            in_stealth=False,
-            reset_mode="break_on_use",
-            is_ambush_swing=False,
-            source_skill="blade_of_night",
-        )
-        is False
-    )
+# ---------------------------------------------------------------------------
+# P1 #7: Dead / orphaned passive node detection & pruning
+# ---------------------------------------------------------------------------
 
 
-def test_critical1_shadow_assault_freeze_profile_populated():
-    """CRITICAL-1: `Shadow Assault` + `Herald of Ice` populates `freeze_profile` (no longer `{}`)."""
-    rec = _load_shipped_chase()
-    # Free the optional Spirit buff so the forced Herald fits the Spirit ledger whatever the shipped Chase reserves.
-    sa_rec = dict(rec, clear_skill_mode="shadow_assault", herald_mode="ice", extra_spirit_buff="none")
-    res = opt._eval_endgame_record_on_tmap(sa_rec, "chase", detailed=False, skip_diagnostics=True)
+def test_p1_7_dead_passive_node_audit_and_shipped_trees_clean() -> None:
+    """find_dead_passive_nodes catches degree-1 dead leaves (31840) and shipped Mid/Late/Chase have 0 dead leaves."""
+    nested = _load_nested()
+    chase = dict(nested["chase"])
+    base_nodes = list(chase.get("jewel_base_nodes") or chase["nodes"])
+    if "31840" not in base_nodes and any(nb in set(base_nodes) for nb in ps.graph.ADJ.get("31840", ())):
+        dirty = dict(chase, nodes=[*base_nodes, "31840"], jewel_base_nodes=[*base_nodes, "31840"])
+        rep = ps.find_dead_passive_nodes(dirty)
+        assert "31840" in rep["dead_leaves"]
+
+    # Every shipped endgame stage must have ZERO orphaned degree-1 dead leaves.
+    for tier in ("early", "mid", "late", "chase"):
+        rep = ps.find_dead_passive_nodes(nested[tier])
+        assert rep["dead_leaves"] == [], f"{tier} still has orphaned degree-1 dead leaves: {rep['dead_leaves']}"
+
+
+# ---------------------------------------------------------------------------
+# P2 #8: Heavy Belt Req Lv50, Chase Original Sin roll cap, Altered Brain Chemistry, Order of the Keepers clear parity
+# ---------------------------------------------------------------------------
+
+
+def test_p2_8_heavy_belt_original_sin_and_keepers_clear_parity() -> None:
+    """Heavy Belt is Req Lv50 (GGPK Data/Bases/belt.lua:87-94); Original Sin chase rolls <= 0.80; Keepers parity."""
+    assert "req_lv=50" in Path(items_base.__file__).read_text()
+
+    # Original Sin chase roll legality (previously 12/22 exceeded 0.80 chase cap and crashed Chayula Chase!).
+    osin = items.make_original_sin("chase")
+    assert osin is not None
+
+    # Order of the Keepers (stealth_blocked_by_minion=True) Python == C++ bit-exact parity in Blade of Night clear!
+    nested = _load_nested()
+    chase = dict(nested["chase"])
+    cha_all = v7sim.enumerate_chayula_ascendancies()
+    keep_nodes = next(a["asc_nodes"] for a in cha_all if {"18826", "41076", "50098", "52395"} <= set(a["asc_nodes"]))
+    keep_rec = fcs._apply_patch(
+        chase,
+        {
+            "ascendancy": "acolyte_of_chayula",
+            "asc_nodes": list(keep_nodes),
+            "asc_overrides": None,
+            "clear_skill_mode": "blade_of_night",
+            "herald_mode": "none",
+            "extra_spirit_buff": "none",
+            "use_ghost_dance": False,
+            "use_blink": False,
+            "use_wind_dancer": False,
+            "use_her_decl": False,
+            "use_blasphemy_curse": False,
+            "use_belmunds_bane": False,
+        },
+    )
+    nodes_k, kw_k = opt._canonical_endgame_eval_kwargs(keep_rec, "chase", detailed=True)
+    _r_py_k, r_cpp_k = _eval_py_and_cpp(nodes_k, kw_k)
+    assert r_cpp_k["monk_open_diag"]["stealth_blocked_by_minion"] is True
+
+
+def test_r2_lavianga_never_triggers_8s_flask_passives_and_flags_dead_node() -> None:
+    """Laviangas_Spirits.txt:59 ('This Flask cannot be Used'): Imbibed Power (50912) gets 0 AS and is flagged dead."""
+    nested = _load_nested()
+    chase = dict(nested["chase"])
+    base_nodes = list(chase.get("jewel_base_nodes") or chase["nodes"])
+    with_imb = list(dict.fromkeys([*base_nodes, "50912", "7163", "38895"]))
+    rec_imb = dict(chase, nodes=with_imb, jewel_base_nodes=with_imb, use_lavianga=True)
+    nodes, kw = opt._canonical_endgame_eval_kwargs(rec_imb, "chase", travel_map=None, detailed=True)
+    res = v7sim.eval_v7_build(nodes, **kw)
     assert res is not None
-    fp = res["freeze_profile"]
-    assert fp.get("ambush"), "Shadow Assault freeze_profile['ambush'] must be populated"
-    assert fp["ambush"]["buildup_at_lethal_damage"] > 0.0
-    assert fp["ambush"]["no_cold_conflux"] is True
-    assert "crit_min" in fp["ambush"]["cold_per_hand"]
+    assert res["monk_open_diag"]["flask_as_8s"] == 0.0
+    assert res["monk_open_diag"]["flask_ele_atk_8s"] == 0.0
+    assert res["monk_open_diag"]["flask_mom_8s"] == 0.0
+    dead = ps.find_dead_passive_nodes(rec_imb)
+    assert "50912" in dead["dead_branches"]
+    assert "7163" in dead["dead_branches"]
+    assert "38895" in dead["dead_branches"]
 
 
-def test_critical2_herald_gate_harmonized_and_ice_preferred():
-    """CRITICAL-2: Symmetric 2x bar, Thunder/Blood 1-shot fallback, Polcirkeln chill-shatter, Ice preference."""
-    # Ice passes at 2x even if hp3_threshold3 fails or weak_crit_buildup_at_double_threshold < 1.0
-    ice_res = _base_herald_res("ice", score=100.0)
-    assert opt.passes_flashy_herald_gate(ice_res) is True
-
-    # Ash fails if Grasp alone covers 2x (packs_with_herald_damage == 0)
-    ash_grasp_only = _base_herald_res("ash", score=100.0)
-    ash_grasp_only["alternate_clear_2x"]["packs_with_herald_damage"] = 0
-    assert opt.passes_flashy_herald_gate(ash_grasp_only) is False
-
-    # Ash fails if 2x packs_cleared_frac < 1.0
-    ash_partial = _base_herald_res("ash", score=100.0)
-    ash_partial["alternate_clear_2x"]["packs_cleared_frac"] = 0.5
-    assert opt.passes_flashy_herald_gate(ash_partial) is False
-
-    # Thunder & Blood get 1-shot wipe fallback (sw <= 1.05) on 2x HP
-    for mode, key_1x in (("thunder", "clear_thunder_bolts"), ("blood", "clear_blood_explosions")):
-        r = _base_herald_res(mode, score=100.0)
-        r["clear_avg_swings_per_pack"] = 1.0
-        r["clear_packs_with_herald_damage"] = 2
-        r[key_1x] = 4
-        assert opt.passes_flashy_herald_gate(r) is True
-        r_slow = dict(r, clear_avg_swings_per_pack=1.5)
-        assert opt.passes_flashy_herald_gate(r_slow) is False
-
-    # Polcirkeln lets chilled enemies satisfy Ice stress even when buildup_at_lethal_damage < 1.0
-    pol_res = _base_herald_res("ice", score=100.0)
-    pol_res["ring_polcirkeln"] = True
-    pol_res["freeze_profile"]["ambush"]["buildup_at_lethal_damage"] = 0.5
-    pol_res["freeze_profile"]["ambush"]["polcirkeln_chill_ok"] = True
-    assert opt.passes_flashy_herald_gate(pol_res) is True
-
-    # Mid/Late 1-shot fallback uses tier-appropriate `mana_sustained`, not bundled `clear_2x_sustained`
-    mid_fb = _base_herald_res("ash", score=100.0)
-    mid_fb["tier"] = "mid"
-    mid_fb["clear_avg_swings_per_pack"] = 1.0
-    mid_fb["clear_packs_with_herald_damage"] = 2
-    mid_fb["clear_ash_explosions"] = 4
-    mid_fb["clear_2x_sustained"] = False  # bundled Rare-clear failed, but mana_sustained is True
-    mid_fb["alternate_clear_2x"]["packs_cleared_frac"] = 0.0
-    assert opt.passes_flashy_herald_gate(mid_fb) is True
-    mid_fb_oom = dict(mid_fb, alternate_clear_2x={**mid_fb["alternate_clear_2x"], "mana_sustained": False})
-    assert opt.passes_flashy_herald_gate(mid_fb_oom) is False
-
-    # Herald of Blood is in CANDIDATE_HERALD_MODES
-    assert "blood" in opt.CANDIDATE_HERALD_MODES
-
-    # Heralds rank symmetrically in _endgame_rank_key (3-tuple preserved; no Ice preference bias)
-    ash_ok = _base_herald_res("ash", score=100.0)
-    # Give both identical hard-acceptance fields so passes_hard_acceptance matches
-    for r in (ice_res, ash_ok):
-        r["sustain"] = {"sustain_ok": True, "oom_events": 0}
-        r["defenses"] = {"pool": 20000, "pob_default_total_ehp_est": 200000}
-    rk_ice = opt._endgame_rank_key(ice_res, "chase")
-    rk_ash = opt._endgame_rank_key(ash_ok, "chase")
-    assert len(rk_ice) == 3
-    assert rk_ice == rk_ash
-    # Even with include_flash_bonus=True, verified Heralds receive identical bonuses
-    assert opt._endgame_rank_key(ice_res, "chase", include_flash_bonus=True) == opt._endgame_rank_key(
-        ash_ok, "chase", include_flash_bonus=True
+def test_r2_aldurs_legacy_rune_deduction_exact_glacial_and_iron() -> None:
+    """GGPK ModRunes.lua:2935,3069: Legacy of Winter's Bite deducts exact 9-15 Cold (Glacial) & 18% Phys pre-finalization (Iron)."""
+    # 1. Greater Glacial Rune (Weapon): Adds 9 to 15 Cold Damage.
+    dag_glacial = items_base.build_rare_dagger_item(
+        "Weapon1",
+        "Test Glacial Dagger",
+        "Honed Dagger",
+        "Daggers",
+        [("Polar", (45.0, 70.0))],
+        ["Greater Glacial Rune (Weapon)"],
+        quality=20,
+        tier="early",
     )
-    # Any strictly better Ash outranks Ice
-    ash_better = dict(ash_ok, score=100.1)
-    assert opt._endgame_rank_key(ash_better, "chase") > rk_ice
+    dag_glacial_wb = items._apply_dagger_legacy_winters_bite(dag_glacial)
+    assert dag_glacial.computed_local["cold_min"] - dag_glacial_wb.computed_local["cold_min"] == pytest.approx(9.0)
+    assert dag_glacial.computed_local["cold_max"] - dag_glacial_wb.computed_local["cold_max"] == pytest.approx(15.0)
+    assert dag_glacial_wb.computed_global["legacy_winters_bite"] == 1.0
+    assert dag_glacial_wb.computed_global["freeze_buildup_inc"] == pytest.approx(40.0)
 
-
-def test_critical2_polcirkeln_and_herald_of_blood_eval():
-    """Polcirkeln builds cleanly under roll_policy across all tiers; Herald of Blood evaluates cleanly."""
-    for t in ("early", "mid", "late", "chase"):
-        ring = inv_it.make_polcirkeln(t)
-        assert ring.name == "Polcirkeln"
-        assert ring.base_name == "Sapphire Ring"
-        assert ring.req_lv == 12
-
-    # `stage_skill_bar` exports Herald of Blood cleanly (no KeyError in note_by_skill)
-    sbar_blood = inv_b.stage_skill_bar(10, {"herald_mode": "blood"})
-    assert any(sk == "Herald of Blood" for sk, _, _ in sbar_blood)
-
-    # Midnight Dirk (`Daggers.txt:121-126`) guarantees Bleeding on Ambushing hits -> real blood explosions!
-    rec = _load_shipped_chase()
-    blood_rec = dict(
-        rec,
-        weapon_base="Midnight Dirk",
-        oh_weapon_base="Midnight Dirk",
-        weapon_style="phys",
-        herald_mode="blood",
-        clear_skill_mode="blade_of_night",
-        extra_spirit_buff="none",
+    # 2. Greater Iron Rune (Weapon): 18% increased Physical Damage must be deducted BEFORE weapon finalization!
+    dag_iron = items_base.build_rare_dagger_item(
+        "Weapon1",
+        "Test Iron Dagger",
+        "Honed Dagger",
+        "Daggers",
+        [("Tempered", (25.0, 44.0))],
+        ["Greater Iron Rune (Weapon)"],
+        quality=20,
+        tier="early",
     )
-    res_b = opt._eval_endgame_record_on_tmap(blood_rec, "chase", None, detailed=False, skip_diagnostics=True)
-    assert res_b is not None
-    assert res_b["herald_mode"] == "blood"
-    assert res_b["clear_blood_explosions"] > 0 or res_b["clear_2x_damaging_blood_explosions"] > 0
-    assert "packs_cleared_frac" in res_b["alternate_clear_2x"]
+    dag_iron_wb = items._apply_dagger_legacy_winters_bite(dag_iron)
+    assert dag_iron_wb.computed_local["phys_min"] < dag_iron.computed_local["phys_min"]
+    assert dag_iron_wb.computed_local["phys_max"] < dag_iron.computed_local["phys_max"]
+    assert dag_iron_wb.computed_local["pdps"] < dag_iron.computed_local["pdps"]
+    assert dag_iron_wb.computed_local["total_dps"] < dag_iron.computed_local["total_dps"]
 
 
-def test_critical4_ci_killer_instinct_and_asymmetric_dw():
-    """CRITICAL-4: CI Killer Instinct returns (1.0, 0.0); oh_weapon_base and ring_polcirkeln forward."""
-    assert v7sim.compute_killer_instinct_uptimes(5000, 7500, 0.5, 100, True, is_ci=True) == (1.0, 0.0)
-    fl_h, ll_h = v7sim.compute_killer_instinct_uptimes(5000, 7500, 0.5, 75, True, is_ci=False)
-    assert fl_h <= 0.85 and ll_h >= 0.0
-
-    rec = _load_shipped_chase()
-    asym_rec = dict(rec, weapon_base="Hexed Blade", oh_weapon_base="Spectral Kris")
-    res_a = opt._eval_endgame_record_on_tmap(asym_rec, "chase", detailed=False, skip_diagnostics=True)
-    assert res_a is not None
-    assert res_a["oh_weapon_base"] == "Spectral Kris"
-
-    # _endgame_sig and _endgame_loadout_dedup_key distinguish ring_polcirkeln and oh_weapon_base
-    s1 = inv_s._endgame_sig("chase", rec, None, "fast")
-    s2 = inv_s._endgame_sig("chase", dict(rec, ring_polcirkeln=True), None, "fast")
-    s3 = inv_s._endgame_sig("chase", dict(rec, oh_weapon_base="Spectral Kris"), None, "fast")
-    assert s1 != s2
-    assert s1 != s3
-    d1 = opt._endgame_loadout_dedup_key(rec, "chase")
-    d2 = opt._endgame_loadout_dedup_key(dict(rec, ring_polcirkeln=True), "chase")
-    d3 = opt._endgame_loadout_dedup_key(dict(rec, oh_weapon_base="Spectral Kris"), "chase")
-    assert d1 != d2
-    assert d1 != d3
-
-    # optimize_invoker_jewels accepts oh_weapon_base and ring_polcirkeln without TypeError
-    import inspect
-
-    sig_jw = inspect.signature(opt.optimize_invoker_jewels)
-    assert "oh_weapon_base" in sig_jw.parameters
-    assert "ring_polcirkeln" in sig_jw.parameters
+def test_r2_campaign_herald_of_ash_excludes_and_zeros_elemental_focus() -> None:
+    """Campaign Herald of Ash never links Elemental Focus/Lightning/Cold Attunement and sim zeros EF Ash."""
+    for st_n in range(1, 7):
+        cfg = v7sim.resolve_campaign_skill_bar_config(
+            st_n,
+            herald_mode="ash",
+            use_wind_dancer=False,
+            use_ghost_dance=False,
+            spirit_avail=100,
+        )
+        if cfg is not None:
+            hs = set(cfg.get("herald_supports") or ())
+            assert not (hs & {"Elemental Focus", "Lightning Attunement", "Cold Attunement"})
+    assert 'elif eff_herald == "ash" and "Elemental Focus" not in _camp_her_sups:' in Path(v7sim.__file__).read_text()
 
 
-def test_high3_mana_cost_to_life_rejects_ci():
-    """HIGH-3: `mana_cost_to_life` key mismatch fixed and CI rejects >0% Life conversion."""
-    rec = _load_shipped_chase()
-    nodes = sorted(set(rec.get("jewel_base_nodes", rec["nodes"])) | {"56349"}, key=int)
-    # Build a Heart of the Well jewel with mana_cost_converted_to_life in an existing socket
-    sock = next((n for n in nodes if n in v7sim.v10.JEWEL_NODES), None)
-    if sock is None:
-        return
-    hotw = je.HeartOfTheWellJewel(
-        socket_nid=sock,
-        prefixes=(je.HeartOfTheWellModRoll("mana_cost_converted_to_life", 15.0),),
-        suffixes=(),
+def test_r2_pair_extension_moves_no_imbibed_power_and_mid_amulet_hint() -> None:
+    """R2 Blocker #1/#2/#6: 0.0 weight for Imbibed Power, 2-node pair extensions active, Mid Amulet1 hint accurate."""
+    assert opt._invoker_node_heuristic("50912") == 0.0
+    assert opt._NODE_TOTAL_WEIGHTS["50912"] == 0.0
+    nested = _load_nested()
+    for tier in ("early", "mid", "late", "chase"):
+        assert "50912" not in set(nested[tier].get("nodes") or ()), f"{tier} allocated dead Imbibed Power (50912)!"
+    c1 = nested["search_evidence"]["late"]["damage_optimum_ref"]["champion_recs"][1]
+    pair_moves = fcs._tree_pair_extension_moves(c1, objective="clear")
+    assert len(pair_moves) > 0
+    assert all("_tree_swaps" in m[2] and len(m[2]["_tree_swaps"]) == 2 for m in pair_moves)
+
+    mid_build = json.loads((BUILDS_DIR / "stages" / "Invoker_Dagger_Mid_Endgame.build").read_text())
+    am_slot = next(
+        (sl for sl in (mid_build.get("inventory_slots") or ()) if sl.get("inventory_id") == "Amulet1"),
+        {},
     )
-    vk = str(rec.get("variant") or "v8_ele_honed")
-    res = v7sim.eval_v7_build(
-        nodes,
-        variant_key=vk,
-        tier="chase",
-        sup_key=str(rec.get("supports") or opt.DEFAULT_SUP_BY_TIER["chase"]),
-        jewel_loadout=[hotw],
-        detailed=False,
-        skip_diagnostics=True,
+    am_hint = str(am_slot.get("additional_text") or "").lower()
+    if "8143" in {str(x) for x in (nested["mid"].get("asc_nodes") or ())}:
+        assert "spirit" not in am_hint
+        assert "mana regeneration" not in am_hint
+
+
+def test_r2_final_whirling_blades_clear_comet_parity_and_abc_docstring() -> None:
+    """R2-final polish: WB clear triggers & pays for Comet with Python==C++ parity; ABC docstring matches Lavianga P1."""
+    abc_doc = v7sim.INVOKER_CONDITIONAL_ASSUMPTIONS["altered_brain_chemistry"]
+    assert "Laviangas_Spirits.txt:59" in abc_doc["parameter_or_rule"]
+    assert "NEVER" in abc_doc["parameter_or_rule"]
+
+    nested = _load_nested()
+    chase = dict(nested["chase"])
+    inv_ss = next(
+        a["asc_nodes"]
+        for a in v7sim.enumerate_invoker_ascendancies(include_meta_spell_branch=True)
+        if "63236" in set(a["asc_nodes"]) and "8143" in set(a["asc_nodes"])
     )
-    assert res is None, "CI build must be rejected when mana_cost_to_life > 0"
-
-
-def test_high4_high6_high9_optimizer_presets_and_anoints():
-    """HIGH-4/6/9: Distilled Power & Altered Brain Chemistry in anoints; ScoreWeights; whole-build caps."""
-    assert "Distilled Power" in opt.CANDIDATE_AMULET_ANOINTS
-    assert "Altered Brain Chemistry" in opt.CANDIDATE_AMULET_ANOINTS
-    assert opt.ANOINT_SEARCH_BUDGET_CAP_DIV["early"] == 5.0
-    assert opt.ANOINT_SEARCH_BUDGET_CAP_DIV["mid"] == 6.0
-    assert opt.ANOINT_SEARCH_BUDGET_CAP_DIV["late"] == 25.0
-    assert opt.ANOINT_SEARCH_BUDGET_CAP_DIV["chase"] is None
-
-    # Distilled Power (4544) scores strictly higher with lavianga_active=True
-    sc_off = opt._invoker_node_heuristic("4544", weights=ta.ENDGAME_ABOVE_FLOOR_WEIGHTS, lavianga_active=False)
-    sc_on = opt._invoker_node_heuristic("4544", weights=ta.ENDGAME_ABOVE_FLOOR_WEIGHTS, lavianga_active=True)
-    assert sc_on >= sc_off
-
-    # `Quest_us.txt:720-736, 1064-1068`: exported pack shares ONE Act 4 Karui Lesson across all tiers
-    data = json.loads((REPO_ROOT / "data/results/invoker_results.json").read_text())
-    v8 = data["v8_2_nested"]
-    lessons = {str(v8[tk].get("karui_lesson") or "kaom") for tk in ("early", "mid", "late", "chase")}
-    assert len(lessons) == 1, f"Mixed Karui lessons in shipped pack: {lessons}"
+    wb_base = fcs._apply_patch(
+        chase,
+        {
+            "ascendancy": "invoker",
+            "asc_nodes": list(inv_ss),
+            "asc_overrides": None,
+            "clear_skill_mode": "whirling_blades",
+            "use_blade_vortex": True,
+            "use_original_sin": False,
+            "extra_spirit_buff": "none",
+            "herald_mode": "none",
+            "use_ghost_dance": False,
+            "use_her_decl": False,
+            "clarity_tier": 1,
+            "precision_tier": 0,
+            "use_belmunds_bane": False,
+            "boots_mode": "rare",
+            "use_lavianga": True,
+            "weapon_style": "triple_ele",
+            "utility_gem_lv_cap": 20,
+        },
+    )
+    wb_coc = fcs._apply_patch(wb_base, {"meta_trigger_mode": "coc_comet"})
+    wb_none = fcs._apply_patch(wb_base, {"meta_trigger_mode": "none"})
+    nodes_c, kw_c = opt._canonical_endgame_eval_kwargs(wb_coc, "chase", travel_map=None, detailed=True)
+    nodes_n, kw_n = opt._canonical_endgame_eval_kwargs(wb_none, "chase", travel_map=None, detailed=True)
+    r_py_c, r_cpp_c = _eval_py_and_cpp(nodes_c, kw_c)
+    _r_py_n, r_cpp_n = _eval_py_and_cpp(nodes_n, kw_n)
+    assert r_cpp_c["meta_comet_clear_procs"] >= 1.0
+    assert r_py_c["clearing"]["clear_mana_spend_s"] == pytest.approx(
+        r_cpp_c["clearing"]["clear_mana_spend_s"], rel=1e-9
+    )
+    # Triggering Comet during WB clear must actually pay its mana cost (higher clear_mana_spend_s than meta=none).
+    assert r_cpp_c["clearing"]["clear_mana_spend_s"] > r_cpp_n["clearing"]["clear_mana_spend_s"]

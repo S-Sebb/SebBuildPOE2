@@ -534,12 +534,12 @@ def test_combat_alchemy_and_altered_brain_chemistry_boost_lavianga_recovery():
 
     # At 75% Lavianga roll: lav_base = 185 * 0.25 * 1.20 / 2.0 = 27.75 Mana/s
     # Combat Alchemy (+30%): +8.325 Mana/s; Altered Brain Chemistry (+40%): +11.10 Mana/s
+    # Priority-1 Laviangas_Spirits.txt:59 ("This Flask cannot be Used"): do NOT credit
+    # the unverified 1.10x "if you've used a Mana Flask in the past 8 seconds" multiplier.
     assert r_ca["sustain"]["lav_norm"] - r_base["sustain"]["lav_norm"] == pytest.approx(27.75 * 0.30, abs=0.05)
-    assert r_abc["sustain"]["lav_norm"] == pytest.approx(
-        (r_base["sustain"]["lav_norm"] + 27.75 * 0.40) * 1.10, abs=0.05
-    )
+    assert r_abc["sustain"]["lav_norm"] == pytest.approx(r_base["sustain"]["lav_norm"] + 27.75 * 0.40, abs=0.05)
     assert r_abc["sustain"]["rec_norm"] > r_ca["sustain"]["rec_norm"] > r_base["sustain"]["rec_norm"]
-    assert r_abc["conditional_uptimes"]["altered_brain_used_flask_uptime"] == 1.0
+    assert r_abc["conditional_uptimes"]["altered_brain_used_flask_uptime"] == 0.0
 
     # Early tier (zero-flask sustain): flask mana recovery adds 0.0 Mana/s
     early_nodes = list(v8["early"]["nodes"])
@@ -883,7 +883,8 @@ def test_invoker_apocalypse_38398_reduced_damage_and_herald_base_crit():
     assert r_apoc_off["offense"]["sustained_boss_dps"] < r_base_off["offense"]["sustained_boss_dps"]
 
 
-def test_distilled_power_continuous_flask_use_only_discounts_attacks():
+def test_distilled_power_not_triggered_by_unusable_laviangas_spirits():
+    """Priority-1 `Laviangas_Spirits.txt:59` ('This Flask cannot be Used'): 4544 8s-flask line never credits."""
     from sebbuild_poe2.invoker import optimizer
 
     chase = _v8_nested()["chase"]
@@ -894,15 +895,10 @@ def test_distilled_power_continuous_flask_use_only_discounts_attacks():
             dict(chase, jewel_base_nodes=sorted(nodes, key=int), use_lavianga=active), "chase", chase["travel_map"]
         )
         assert result is not None
-        assert result["conditional_uptimes"]["distilled_power_uptime"] == float(active and allocated)
+        assert result["conditional_uptimes"]["distilled_power_uptime"] == 0.0
         return result["sustain"]
 
     for active in (False, True):
         base, node = replay(active, False), replay(active, True)
-        for key in ("sa_cost", "bon_cost", "shroud_cost", "ee_cost"):
-            if active and base[key]:
-                assert node[key] < base[key]
-            else:
-                assert node[key] == base[key]
-        for key in ("ecl_cost", "whisp_cost"):
+        for key in ("sa_cost", "bon_cost", "shroud_cost", "ee_cost", "ecl_cost", "whisp_cost"):
             assert node[key] == base[key]

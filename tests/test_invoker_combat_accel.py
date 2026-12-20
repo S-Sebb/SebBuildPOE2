@@ -157,6 +157,10 @@ def test_invoker_cpp_bit_exact_all_10_stages_and_variants(monkeypatch: pytest.Mo
             meta = copy.deepcopy(doc["campaign_stage_meta"][str(s_v)])
             meta["clear_skill_mode"] = cm
             meta["herald_mode"] = hm
+            if hm != "none":
+                meta["use_wind_dancer"] = False
+                meta["use_ghost_dance"] = False
+                meta["use_grim_bargain"] = False
             _ensure_camp_bon_links(meta, s_v, doc["campaign_nodes"][str(s_v)], tmaps[s_v], lesson)
             c_py = inv_opt.evaluate_campaign_links(s_v, meta, doc["campaign_nodes"][str(s_v)], tmaps[s_v], lesson)
             if c_py is not None:

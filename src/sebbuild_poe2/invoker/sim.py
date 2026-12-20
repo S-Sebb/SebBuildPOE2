@@ -2868,11 +2868,11 @@ def resolve_endgame_skill_bar_config(
         "spirit_skills": spirit_skills,
         "frozen_spite_socketed": bool(frozen_spite_socketed),
         "shroud_eff": shroud_eff,
-        "shroud_cdr": shroud_cdr,
-        "shroud_resilient": shroud_resilient,
-        "shroud_rapid_attacks": shroud_rapid_attacks,
-        "shroud_deatheater": shroud_deatheater,
-        "shroud_mag_area": shroud_mag_area,
+        "shroud_cdr": "Cooldown Recovery II" in shroud_sups,
+        "shroud_resilient": "Resilient Shades II" in shroud_sups,
+        "shroud_rapid_attacks": "Rapid Attacks II" in shroud_sups,
+        "shroud_deatheater": "Deatheater" in shroud_sups,
+        "shroud_mag_area": "Magnified Area II" in shroud_sups,
         "eclipse_eff": eclipse_eff,
         "eclipse_rapid_cast": eclipse_rapid_cast,
         "eclipse_mobility": eclipse_mobility,
@@ -3391,7 +3391,11 @@ def _norm_v7_gear(
     g = dict(raw["global"])
     if any(it.slot == "Weapon2" and it.computed_global.get("grants_batwing_brume", 0.0) > 0.0 for it in its):
         g["grants_batwing_brume"] = 1.0
-        g["belmunds_bane"] = 1.0
+        # Priority-1 `Belmunds_Bane.txt:10`: "Hits with this Weapon Impale 5 times" is strictly LOCAL
+        # to hits made with Belmund's Bane itself. When Belmund's Bane is only on Weapon Set II (for Batwing Brume),
+        # WS1 attacks (Shadow Assault, Blade of Night, Whirling Blades, Blade Vortex) MUST NOT receive 5x Impales/hit!
+        if not any(it.slot in ("Weapon1", "Offhand1") and it.name == "Belmund's Bane" for it in its):
+            g["belmunds_bane"] = 0.0
     w_aps = float(raw["weapon_aps"])
     w_crit = float(raw["weapon_crit"])
     req_str = int(raw["req_str"])
@@ -3878,9 +3882,9 @@ INVOKER_CONDITIONAL_ASSUMPTIONS: dict[str, dict[str, object]] = {
             "40% increased Mana Recovery from Flasks",
             "10% increased Mana Recovery Rate if you've used a Mana Flask in the past 8 seconds",
         ],
-        "model": "Always adds +40% Mana Recovery from Flasks. The +10% recovery rate requires recent use.",
-        "parameter_or_rule": "Lavianga's Spirits keeps the shared eight-second condition with Distilled Power active.",
-        "rationale": "The always-drinking flask counts as continuous use while equipped.",
+        "model": "Always adds +40% Mana Recovery from Flasks. The +10% recovery rate requires actively using a Mana Flask in the past 8 seconds.",
+        "parameter_or_rule": "Per Laviangas_Spirits.txt:59 ('This Flask cannot be Used'), Lavianga's Spirits NEVER satisfies the 'used a Mana Flask in the past 8 seconds' condition; only the unconditional +40% Mana Recovery from Flasks applies.",
+        "rationale": "Lavianga's Spirits constantly applies its Mana Flask effect without being Used, so recent-use 8s flask modifiers stay inactive under Lavianga's Spirits.",
     },
     "shattering": {
         "notables": ["Shattering (48658)"],
@@ -5981,7 +5985,7 @@ def eval_v7_build(
     )
     meta_req_int = 0
     if eff_meta_mode in ("coea_comet", "coc_comet"):
-        if util_base_lv < 14 or lv < 58:
+        if gem_base_lv < 14 or lv < 58:
             return None
         # CoEA/CoC T14 requires Int (103 at Lv14..157 at Lv20); Absent grants Lv14 (103 Int, zero scaling >Lv14).
         meta_req_int = 103
@@ -5989,7 +5993,7 @@ def eval_v7_build(
         gear["req_int"],
         gm.GEM_DUAL_ATTR[gem_base_lv],
         sup_req_i,
-        gm.GEM_SINGLE_ATTR[util_base_lv] if use_ele_conflux_buff else 0,
+        gm.GEM_SINGLE_ATTR[max(14, util_base_lv)] if use_ele_conflux_buff else 0,
         blink_req_int,
         blas_req_int,
         meta_req_int,
@@ -6055,9 +6059,11 @@ def eval_v7_build(
     if tot_str < req_s or tot_dex < req_d or tot_int < req_i:
         return None
 
-    # Lavianga's Spirits satisfies 8s-trigger mana/generic flask passives (in-game verified by user).
+    # Priority-1 `Laviangas_Spirits.txt:59` ("This Flask cannot be Used"): Lavianga's Spirits is passively active
+    # and NEVER counts as having "used a Flask in the past 8 seconds" for Imbibed Power (50912), Stimulants (7163),
+    # Crystal Elixir (38895), Fortified Flask (29875), Distilled Power (4544), or Altered Brain Chemistry (48974).
     eff_use_lavianga = (not is_early) if use_lavianga is None else bool(use_lavianga)
-    recent_mana_flask = eff_use_lavianga
+    recent_mana_flask = False
     player_low_life = bool(g.get("always_low_life", 0.0) > 0.0)
     # Coward's Legacy (1.0.0 rework): "You are Cursed with Despair" (Despair.txt Lv20 = -49% Chaos Res, conservative).
     # Chaos Inoculation is immune to Chaos damage so the Despair penalty does not hurt CI EHP.
@@ -6268,7 +6274,7 @@ def eval_v7_build(
     all_gem_lv = int(g.get("all_gem_lv", 0))
     strike_lv = g.get("strike_gem_lv", 0)
     chase_core_base = 21 if is_chase else gem_base_lv
-    util_core_base = 21 if is_chase else util_base_lv
+    util_core_base = 21 if is_chase else max(13, util_base_lv)
     sa_lv = min(
         40,
         chase_core_base
@@ -6492,10 +6498,9 @@ def eval_v7_build(
     # Eldritch Battery `Mana Costs are Doubled` (2.0x moreType), and Conceal 1.20x cost multiplier on Shroud!
     has_celestial = bool(agg.get("celestial_concoction", 0.0) > 0.0 or amulet_anoint == "Celestial Concoction")
     cost_eff_pct = agg["mana_cost_eff"] + agg.get("cost_efficiency", 0.0) + g.get("cost_efficiency", 0.0)
-    # `eff_use_lavianga` & `recent_mana_flask` resolved earlier before defenses/AS so 8s-flask passives apply everywhere.
-    # Laviangas_Spirits.txt:59,80-94 specifies "local flask always drinking".
-    # Player-confirmed continuous use satisfies both eight-second conditions (4544, 48974).
-    recent_mana_flask = eff_use_lavianga
+    # Priority-1 `Laviangas_Spirits.txt:59` ("This Flask cannot be Used"): Lavianga's Spirits NEVER triggers
+    # "if you've used a (Mana) Flask in the past 8 seconds" passives (`4544`, `48974`, `50912`, `7163`, `38895`, `29875`).
+    recent_mana_flask = False
     attack_eff_pct = cost_eff_pct + (agg["attack_cost_eff_used_mflask_8s"] if recent_mana_flask else 0.0)
     cost_inc_pct = agg["mana_cost_inc"]
     eb_mana_more = 2.0 if has_eb_ks else 1.0
@@ -6641,9 +6646,11 @@ def eval_v7_build(
     ee_atalui_extra_phys = min(0.40, 0.02 * float(int(ee_life_cost // 20.0))) if ee_mana_to_life else 0.0
 
     # Mana regeneration & Lavianga's Spirits rate (includes Act 3 Clarity +25% Mana Regen & Act 4 Goddess +30% Mana Flask!)
+    # Priority-1 `Laviangas_Spirits.txt:59`: "This Flask cannot be Used but applies its Effect constantly".
+    # Be conservative on Altered Brain Chemistry (48974)'s "10% increased Mana Recovery Rate if you've used a Mana
+    # Flask in the past 8 seconds" line: only credit its unconditional "+40% increased Mana Recovery from Flasks"
+    # line (NOT the unverified 1.10x global rate multiplier) so Late/Chase sustain is 100% bulletproof in-game.
     keystone_mana_rec_mult = 0.50 if has_mom_ks else 1.0
-    if recent_mana_flask:
-        keystone_mana_rec_mult *= 1.0 + agg["mreg_used_mflask_8s"] / 100.0
     clarity_mreg_bonus = 50.0 if eff_clarity_tier == 2 else (30.0 if eff_clarity_tier == 1 else 0.0)
     tot_mreg_pct_base = g["mreg"] + agg["mana_regen_pct"] + float(camp_rew.inc_mana_regen_pct) + clarity_mreg_bonus
     tot_mreg_pct = tot_mreg_pct_base + agg["mreg_not_low_mana"]
@@ -8555,6 +8562,120 @@ def eval_v7_build(
     ss_whisp_casts = 0
     ss_whisp_emp_attacks = 0.0
     ss_whisp_emp_ee_triggers = 0.0
+    ss_meta_comet_triggers = 0
+    ss_dmg_meta_comet = 0.0
+
+    # Precompute CoEA / CoC Meta Comet parameters BEFORE the boss & clear loops so Energy accumulation,
+    # discrete Comet triggers, and Comet mana deductions run live inside both Python and C++ loops!
+    _eff_am_low = str(eff_amulet or "").strip().lower()
+    _meta_mode_id = 0
+    _meta_energy_mult = 1.0
+    meta_comet_single_cost = 0.0
+    _meta_comet_boss_hit = 0.0
+    _meta_comet_clear_hit = 0.0
+    _meta_comet_radius_m = 2.80
+    _meta_ignite_unmit_mult = max(0.1, 1.0 + agg.get("ignite_mag", 0.0) / 100.0) * max(
+        0.1, 1.0 + agg.get("ignite_dur", 0.0) / 100.0
+    )
+    _meta_coc_crit_ratio_norm = (
+        (1.0 + (cdb_uncond + sa_cdb_bonus) / 100.0) / max(1.0, crit_exp_norm.damage_multiplier)
+        if crit_exp_norm.effective_crit_chance > 0.0
+        else 1.0
+    )
+    _meta_coc_crit_ratio_amb = (
+        (1.0 + (cdb_amb + sa_cdb_bonus) / 100.0) / max(1.0, crit_exp_amb.damage_multiplier)
+        if crit_exp_amb.effective_crit_chance > 0.0
+        else 1.0
+    )
+    if eff_meta_mode in ("coea_comet", "coc_comet"):
+        _mc_lv = gm.max_legal_gem_lv("Comet", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
+        if _mc_lv > 0:
+            _mc_lv = max(11, min(20, _mc_lv))
+            # Exact GGPK `Skills/act_int.lua` / `Comet.txt:98-156` Cold Damage avg & Mana cost for Lv11-20.
+            _mc_base_avg = {
+                11: 265.0,
+                12: 310.0,
+                13: 361.0,
+                14: 419.0,
+                15: 485.0,
+                16: 560.0,
+                17: 646.0,
+                18: 744.0,
+                19: 856.0,
+                20: 984.0,
+            }.get(_mc_lv, 984.0)
+            _mc_base_mana = {
+                11: 67.0,
+                12: 75.0,
+                13: 84.0,
+                14: 93.0,
+                15: 104.0,
+                16: 115.0,
+                17: 128.0,
+                18: 142.0,
+                19: 157.0,
+                20: 173.0,
+            }.get(_mc_lv, 173.0)
+            _meta_mode_id = 1 if eff_meta_mode == "coea_comet" else 2
+            _mc_raw = (
+                list(meta_comet_supports)
+                if meta_comet_supports is not None
+                else ["Boundless Energy II", "Spell Cascade"]
+            )
+            _mc_sups_set = set([s for s in _mc_raw if s != "Comet"][:4])
+            _mc_has_be2 = "Boundless Energy II" in _mc_sups_set
+            _mc_has_casc = "Spell Cascade" in _mc_sups_set
+            meta_comet_single_cost = float(
+                _pob2_staged_mana_cost(
+                    _mc_base_mana,
+                    1.15 if _mc_has_be2 else 1.0,
+                    inc_pct=cost_inc_pct,
+                    more_type_mult=eb_mana_more,
+                    cost_eff_pct=cost_eff_pct,
+                    life_conv_frac=life_conv_frac,
+                )
+            )
+            _energy_more = 1.35 if use_soul_springs else 1.0
+            _meta_sk_name = "Cast on Elemental Ailment" if eff_meta_mode == "coea_comet" else "Cast on Critical"
+            _meta_cap = max(14, int(util_base_lv)) if util_base_lv is not None else None
+            _meta_lv = (
+                14
+                if _eff_am_low in ("absent_coea", "absent_coc")
+                else max(
+                    14,
+                    gm.max_legal_gem_lv(_meta_sk_name, lv, tot_str, tot_dex, tot_int, cap_override=_meta_cap),
+                )
+            )
+            # GGPK `Skills/act_int.lua`: `energy_generated_+% = 3 * (level - 1)`; CoEA 20Q = +15% (0% on Absent Amulet).
+            _meta_lv_energy = 3.0 * max(0, _meta_lv - 1)
+            _coea_q_energy = (
+                0.0
+                if _eff_am_low == "absent_coea"
+                else (
+                    float(int((20 + int(g.get("fists_all_skill_qual", 0.0))) * 0.75))
+                    if eff_meta_mode == "coea_comet"
+                    else 0.0
+                )
+            )
+            _meta_energy_mult = (1.0 + (_meta_lv_energy + _coea_q_energy + (45.0 if _mc_has_be2 else 0.0)) / 100.0) * (
+                _energy_more
+            )
+            _mc_crit = min(1.0, 0.13 * max(0.0, 1.0 + (agg["crit_chance_inc"] + g["inc_crit"]) / 100.0))
+            _mc_cm = 1.0 + _mc_crit * max(0.0, (100.0 + agg["crit_multi"] + g["inc_crit_dmg"]) / 100.0)
+            _mc_inc = 1.0 + (agg["inc_ele"] + agg["inc_cold"] + agg.get("inc_spell_dmg", 0.0)) / 100.0
+            _mc_res_boss = _res_mult("cold", is_crit=(_mc_crit > 0.5), rakiata_on=False, boss_ele_res=0.50)
+            _mc_res_clear = _res_mult(
+                "cold", is_crit=(_mc_crit > 0.5), rakiata_on=False, boss_ele_res=0.25, is_clear=True
+            )
+            # Spell Cascade (`Spell_Cascade.txt`): 30% less dmg + 20% less AoE -> conservative 1.15x overlap (net 0.805x).
+            _mc_more = (0.80 if eff_meta_mode == "coc_comet" else 1.0) * (0.70 * 1.15 if _mc_has_casc else 1.0)
+            _meta_comet_boss_hit = _mc_base_avg * _mc_inc * _mc_cm * _mc_res_boss * _mc_more
+            _meta_comet_clear_hit = _mc_base_avg * _mc_inc * _mc_cm * _mc_res_clear * _mc_more
+            _meta_comet_radius_m = (
+                2.80
+                * math.sqrt(max(0.25, 1.0 + (g["inc_aoe"] + agg["inc_aoe"]) / 100.0))
+                * (0.80 if _mc_has_casc else 1.0)
+            )
 
     cum_dmg_from_0 = 0.0
     ttk_5m: float | None = None
@@ -8964,6 +9085,15 @@ def eval_v7_build(
             impale_chaos_mit_factor=float(_impale_chaos_mit_boss),
             sa_impales_per_hit=int(_sa_impales_per_hit),
             sa_impale_stored_1=float(_sa_impale_stored_1),
+            meta_mode_id=int(_meta_mode_id),
+            meta_boss_power=float(boss_enemy_power),
+            meta_energy_mult=float(_meta_energy_mult),
+            meta_comet_single_cost=float(meta_comet_single_cost),
+            meta_comet_boss_hit=float(_meta_comet_boss_hit),
+            meta_ignite_unmit_mult=float(_meta_ignite_unmit_mult),
+            meta_coc_crit_ratio_norm=float(_meta_coc_crit_ratio_norm),
+            meta_coc_crit_ratio_amb=float(_meta_coc_crit_ratio_amb),
+            meta_sa_can_ail=1 if _sa_can_ailment else 0,
         )
         _cpp_ret = _inv_accel.run_boss_loop_cpp(_binp)
         if _cpp_ret is not None:
@@ -8981,6 +9111,8 @@ def eval_v7_build(
             ss_dmg_vol_shades = _bo.ss_dmg_vol_shades
             ss_vol_shades_procs = int(_bo.ss_vol_shades_procs)
             ss_dmg_wrath = _bo.ss_dmg_wrath
+            ss_meta_comet_triggers = int(_bo.ss_meta_comet_triggers)
+            ss_dmg_meta_comet = float(_bo.ss_dmg_meta_comet)
             ss_dmg_wb = _bo.ss_dmg_wb
             ss_dmg_bv = _bo.ss_dmg_bv
             ss_dmg_ek_se = _bo.ss_dmg_ek_se
@@ -9021,6 +9153,56 @@ def eval_v7_build(
             mana_ledger.total_leech_effective = _bo.ml_total_leech_effective
             _cpp_sustain_rep = _inv_accel.build_sustain_report(_bo, min_pool_pct_gate=5.0)
             t_now = sim_dur
+
+    meta_energy = 0.0
+
+    def _add_boss_meta_energy(
+        n_h: int,
+        tot_d: float,
+        l_d: float,
+        f_d_pre: float,
+        p_cr: float,
+        cr_ratio: float,
+        can_sh: bool,
+        can_ig: bool,
+        did_player_freeze: bool,
+        unb_on_now: bool,
+        prev_flam: float,
+    ) -> None:
+        nonlocal meta_energy
+        if _meta_mode_id == 0 or n_h <= 0 or tot_d <= 0.0:
+            return
+        ail_th = ail.ailment_threshold
+        bp = float(boss_enemy_power)
+        em = _meta_energy_mult
+        if _meta_mode_id == 1:
+            if did_player_freeze:
+                meta_energy += 10.0 * bp * em
+            dn = float(n_h)
+            per_tot = tot_d / dn
+            per_l = per_tot if unb_on_now else (l_d / dn if l_d > 0.0 else 0.0)
+            if can_sh and per_l > 0.0 and ail_th > 0.0:
+                p_sh_1 = min(1.0, sc._SHOCK_CHANCE_MULT * (per_l / ail_th) * ail.shock_chance_mult)
+                meta_energy += (dn * p_sh_1) * bp * em
+            per_f = per_tot if unb_on_now else (f_d_pre / dn if f_d_pre > 0.0 else 0.0)
+            if can_ig and per_f > 0.0 and ail_th > 0.0:
+                flam_1 = sc._IGNITE_CHANCE_MULT * (per_f / ail_th) * ail.ignite_chance_mult
+                sum_p_ig = 0.0
+                if flam_1 > 0.0:
+                    cf = prev_flam
+                    if cf >= 1.0:
+                        sum_p_ig = dn
+                    else:
+                        for _ in range(n_h):
+                            cf += flam_1
+                            sum_p_ig += min(1.0, cf)
+                ign_e = min(bp * (per_f * _meta_ignite_unmit_mult) / ail_th, bp)
+                meta_energy += sum_p_ig * ign_e * em
+        elif _meta_mode_id == 2 and p_cr > 0.0 and ail_th > 0.0:
+            dn = float(n_h)
+            per_cr = (tot_d / dn) * cr_ratio
+            cr_e = min(bp * per_cr / ail_th, bp)
+            meta_energy += (dn * p_cr) * cr_e * em
 
     strike_idx = 0
     while t_now < sim_dur - 1e-9:
@@ -9784,6 +9966,11 @@ def eval_v7_build(
 
         # Feed player & Shade hits into AilmentTracker (pre-mitigation Fire `p_f_pre`/`s_f_pre` for Flammability!) & per-hit Mana Leech
         if n_player_hits > 0 and p_tot > 0.0:
+            _prev_frz = ail.freeze_count
+            _prev_flam = 0.0
+            if _meta_mode_id == 1:
+                ail._prune(t_now)
+                _prev_flam = ail._flam_sum
             _ail_on_hit_pos(
                 t_now,
                 n_player_hits,
@@ -9802,6 +9989,22 @@ def eval_v7_build(
             if _sa_tul_stillness and not unb_on and p_ch > 0.0:
                 _ail_on_hit_pos(
                     t_now, n_player_hits, p_ch, p_ch, 0.0, 0.0, 0.0, _tul_freeze_flags, False, in_ss, 0.0, None, False
+                )
+            if _meta_mode_id != 0:
+                _did_frz = (ail.freeze_count > _prev_frz) and ail.frozen_by_player
+                _cr_rat = _meta_coc_crit_ratio_amb if is_amb else _meta_coc_crit_ratio_norm
+                _add_boss_meta_energy(
+                    n_player_hits,
+                    p_tot,
+                    p_l + _toc_l * p_ch,
+                    p_f_pre + _toc_f * p_ch,
+                    eff_hit_now * p_crit,
+                    _cr_rat,
+                    _sa_can_ailment,
+                    _sa_can_ailment,
+                    _did_frz,
+                    unb_on,
+                    _prev_flam,
                 )
         if n_shade_hits > 0 and shades_tot > 0.0:
             _ail_on_hit_pos(
@@ -9926,15 +10129,29 @@ def eval_v7_build(
                         if ee_life_cost > 0.0 and in_ss:
                             ss_ee_life_spend += p_ee_trig * ee_life_cost
                         if not _ee_no_ailments:
+                            _ec_d = p_ee_trig * ee_c * ee_more_eff
+                            _ef_d = p_ee_trig * ee_f_pre * ee_more_eff
+                            _el_d = p_ee_trig * ee_l * ee_more_eff
+                            _prev_frz_ee = ail.freeze_count
+                            _prev_flam_ee = 0.0
+                            if _meta_mode_id == 1:
+                                ail._prune(t_now)
+                                _prev_flam_ee = ail._flam_sum
                             ail.on_elemental_expression_hit(
                                 t_now,
-                                cold_dmg=p_ee_trig * ee_c * ee_more_eff,
-                                fire_dmg=p_ee_trig * ee_f_pre * ee_more_eff,
-                                light_dmg=p_ee_trig * ee_l * ee_more_eff,
+                                cold_dmg=_ec_d,
+                                fire_dmg=_ef_d,
+                                light_dmg=_el_d,
                                 unb_on=unb_on,
                                 in_steady=in_ss,
                                 p_hit_crit=p_ee_trig * ee_pc,
                             )
+                            if _meta_mode_id == 1:
+                                _etot_d = max(0.0, _ec_d) + max(0.0, _ef_d) + max(0.0, _el_d)
+                                _did_frz_ee = (ail.freeze_count > _prev_frz_ee) and ail.frozen_by_player
+                                _add_boss_meta_energy(
+                                    1, _etot_d, _el_d, _ef_d, 0.0, 1.0, True, True, _did_frz_ee, unb_on, _prev_flam_ee
+                                )
                     else:
                         failed_casts["elemental_expression"] += 1
             else:
@@ -9942,7 +10159,37 @@ def eval_v7_build(
                 mana_ledger.oom_events += 1
                 mana_ledger.min_pool = min(mana_ledger.min_pool, mana_ledger.cur)
 
-        step_dmg = p_tot + shades_tot + ee_step_dmg
+        meta_step_dmg = 0.0
+        if _meta_mode_id != 0 and meta_energy >= 240.0 - 1e-9 and _meta_comet_boss_hit > 0.0:
+            _ledger_advance(t_now)
+            if meta_comet_single_cost <= 0.0 or mana_ledger.cur >= meta_comet_single_cost - 1e-9:
+                _mc_paid = True
+                if meta_comet_single_cost > 0.0:
+                    _mc_paid = _ledger_spend(t_now, meta_comet_single_cost)
+                    if _mc_paid:
+                        mana_spend_by_skill["meta_comet"] += meta_comet_single_cost
+                        if in_ss:
+                            if in_ecl:
+                                ss_mana_spend_ecl += meta_comet_single_cost
+                            else:
+                                ss_mana_spend_norm += meta_comet_single_cost
+                if _mc_paid:
+                    meta_energy = 0.0
+                    paid_casts["meta_comet"] += 1
+                    meta_step_dmg = _meta_comet_boss_hit * extra_more_now
+                    if in_ss:
+                        ss_meta_comet_triggers += 1
+                        ss_dmg_meta_comet += meta_step_dmg
+                else:
+                    failed_casts["meta_comet"] += 1
+                    meta_energy = 240.0
+            else:
+                failed_casts["meta_comet"] += 1
+                mana_ledger.oom_events += 1
+                mana_ledger.min_pool = min(mana_ledger.min_pool, mana_ledger.cur)
+                meta_energy = 240.0
+
+        step_dmg = p_tot + shades_tot + ee_step_dmg + meta_step_dmg
         if ho_chayula_active and hoc_decay_per_hit > 0.0:
             boss_decay_cur += float(n_player_hits + n_shade_hits) * hoc_decay_per_hit
         if impale_stacks:
@@ -10079,111 +10326,11 @@ def eval_v7_build(
 
     # Priority-1 Flashy Auto-Triggered Spells (Cast on Elemental Ailment / Cast on Critical + Comet,
     # Choir of the Storm Lv13 Lightning Bolt) and manual Blessing of Lunaris buff (The Everlasting Gaze):
-    meta_comet_triggers_s = 0.0
-    meta_comet_boss_dps = 0.0
+    # Meta Comet triggers, DPS, and discrete mana deductions were already simulated live inside the boss loop!
+    meta_comet_triggers_s = float(ss_meta_comet_triggers) / ss_dur if _meta_mode_id != 0 else 0.0
+    meta_comet_boss_dps = ss_dmg_meta_comet / ss_dur if _meta_mode_id != 0 else 0.0
     meta_comet_clear_procs = 0.0
-    meta_comet_mana_per_s = 0.0
-    _eff_am_low = str(eff_amulet or "").strip().lower()
-    if eff_meta_mode in ("coea_comet", "coc_comet"):
-        _mc_lv = gm.max_legal_gem_lv("Comet", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
-        if _mc_lv > 0:
-            _mc_lv = max(14, min(20, _mc_lv))
-            # Exact GGPK `Skills/act_int.lua` / `Comet.txt:115-156` Cold Damage avg & Mana cost for Lv14-20.
-            _mc_base_avg = {14: 419.0, 15: 485.0, 16: 560.0, 17: 646.0, 18: 744.0, 19: 856.0, 20: 984.0}.get(
-                _mc_lv, 984.0
-            )
-            _mc_base_mana = {14: 93.0, 15: 104.0, 16: 115.0, 17: 128.0, 18: 142.0, 19: 157.0, 20: 173.0}.get(
-                _mc_lv, 173.0
-            )
-            _mc_raw = (
-                list(meta_comet_supports)
-                if meta_comet_supports is not None
-                else ["Boundless Energy II", "Spell Cascade"]
-            )
-            # Match `resolve_endgame_skill_bar_config` (`[:4]` non-Comet supports) 1-to-1 so omitted supports
-            # can never alter simulated Comet DPS!
-            _mc_sups_set = set([s for s in _mc_raw if s != "Comet"][:4])
-            _mc_has_be2 = "Boundless Energy II" in _mc_sups_set
-            _mc_has_casc = "Spell Cascade" in _mc_sups_set
-            _mc_cost = _pob2_staged_mana_cost(
-                _mc_base_mana,
-                1.15 if _mc_has_be2 else 1.0,
-                inc_pct=cost_inc_pct,
-                more_type_mult=eb_mana_more,
-                cost_eff_pct=cost_eff_pct,
-                life_conv_frac=life_conv_frac,
-            )
-            _energy_more = 1.35 if use_soul_springs else 1.0
-            # Absent Amulet grants Level 14 CoEA/CoC at 0% quality (`CalcSetup.lua:2038`), so no 20Q Energy on Absent CoEA.
-            _meta_sk_name = "Cast on Elemental Ailment" if eff_meta_mode == "coea_comet" else "Cast on Critical"
-            _meta_lv = (
-                14
-                if _eff_am_low in ("absent_coea", "absent_coc")
-                else max(
-                    1,
-                    gm.max_legal_gem_lv(_meta_sk_name, lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv),
-                )
-            )
-            # GGPK `Skills/act_int.lua` (both `MetaCastOnCriticalPlayer` & `MetaCastOnElementalAilmentPlayer`):
-            # `energy_generated_+% = 3 * (level - 1)` -> Lv14=39%, Lv17=48%, Lv19=54%, Lv20=57%.
-            _meta_lv_energy = 3.0 * max(0, _meta_lv - 1)
-            _coea_q_energy = (
-                0.0
-                if _eff_am_low == "absent_coea"
-                else (
-                    float(int((20 + int(g.get("fists_all_skill_qual", 0.0))) * 0.75))
-                    if eff_meta_mode == "coea_comet"
-                    else 0.0
-                )
-            )
-            _energy_inc = _meta_lv_energy + _coea_q_energy + (45.0 if _mc_has_be2 else 0.0)
-            _energy_mult = (1.0 + _energy_inc / 100.0) * _energy_more
-            if eff_meta_mode == "coea_comet":
-                # CoEA: 10 Energy/Power on Freeze + 1 Energy/Power on Shock/Ignite; 240 Max Energy for Comet (2.4s castTime).
-                _frz_per_s = float(ail.ss_freezes) / ss_dur
-                _shock_u_boss = (
-                    (up_acc.get("shock", 0.0) / ss_dur)
-                    if up_acc.get("shock", 0.0) > 0.0
-                    else float(ail.echoing_probs(sim_dur)[1])
-                )
-                _shock_e_s = (0.35 if _shock_u_boss > 0.05 else 0.0) * float(boss_enemy_power) * _energy_mult
-                _boss_e_s = (_frz_per_s * 10.0 * float(boss_enemy_power) * _energy_mult) + _shock_e_s
-            else:
-                # CoC: 1 Energy/Power/Crit * (hit/ailment_thresh), 20% less socketed spell damage.
-                _crit_hits_s = (ss_player_swings / ss_dur) * crit_exp_norm.effective_crit_chance
-                _hit_ail_frac = min(
-                    1.0,
-                    (sustained_boss_dps / max(1.0, ss_player_swings / ss_dur))
-                    / max(1.0, float(mon82.ailment_threshold)),
-                )
-                _boss_e_s = _crit_hits_s * float(boss_enemy_power) * _hit_ail_frac * _energy_mult
-            _raw_trig_s = min(4.0, _boss_e_s / 240.0)
-            # Throttle by actual Boss Mana headroom (works identically for both Python and C++ boss loops!)
-            _base_mreg_mc = float(mana) * (mech.BASE_MANA_REGEN_PCT_PER_S / 100.0) * keystone_mana_rec_mult
-            _lav_mc = sc.compute_laviangas_spirits_rate(
-                lav_base_mps,
-                flask_recovery_inc_pct=flask_rec_inc_tot,
-                mana_regen_inc_pct=tot_mreg_pct_base,
-                has_celestial_concoction=has_celestial,
-                recovery_rate_mult=keystone_mana_rec_mult,
-            )
-            _boss_rec_tot_s = (
-                _base_mreg_mc * max(0.1, 1.0 + tot_mreg_pct_base / 100.0)
-                + _lav_mc
-                + (ss_leech[0] + ss_leech[1]) / max(1e-6, ss_dur)
-            )
-            _boss_spend_tot_s = (ss_mana_spend_ecl + ss_mana_spend_norm) / max(1e-6, ss_dur)
-            _mana_headroom_s = max(0.0, _boss_rec_tot_s - _boss_spend_tot_s)
-            _max_sust_trig_s = _mana_headroom_s / max(1.0, _mc_cost)
-            meta_comet_triggers_s = min(_raw_trig_s, _max_sust_trig_s)
-            meta_comet_mana_per_s = meta_comet_triggers_s * _mc_cost
-            _mc_crit = min(1.0, 0.13 * max(0.0, 1.0 + (agg["crit_chance_inc"] + g["inc_crit"]) / 100.0))
-            _mc_cm = 1.0 + _mc_crit * max(0.0, (100.0 + agg["crit_multi"] + g["inc_crit_dmg"]) / 100.0)
-            _mc_inc = 1.0 + (agg["inc_ele"] + agg["inc_cold"] + agg.get("inc_spell_dmg", 0.0)) / 100.0
-            _mc_res = _res_mult("cold", is_crit=(_mc_crit > 0.5), rakiata_on=False, boss_ele_res=0.50)
-            # Spell Cascade (`Spell_Cascade.txt`): 30% less damage + 20% less AoE along random axis -> conservative 1.15x single-target overlap (net 0.805x).
-            _mc_more = (0.80 if eff_meta_mode == "coc_comet" else 1.0) * (0.70 * 1.15 if _mc_has_casc else 1.0)
-            meta_comet_boss_dps = _mc_base_avg * _mc_inc * _mc_cm * _mc_res * _mc_more * meta_comet_triggers_s
+    meta_comet_mana_per_s = meta_comet_triggers_s * meta_comet_single_cost
 
     choir_bolt_dps = 0.0
     if g.get("choir_of_the_storm", 0.0) > 0.0 and crit_exp_norm.effective_crit_chance > 0.0:
@@ -10220,7 +10367,6 @@ def eval_v7_build(
         + void_illusion_dps
         + hollow_focus_dps
         + hollow_resonance_dps
-        + meta_comet_boss_dps
         + choir_bolt_dps
         + _mz_boss_dps
     )
@@ -10546,7 +10692,7 @@ def eval_v7_build(
     clear_hit_amb, _, _, clear_l_amb, clear_phys_amb, clear_pc_amb, _, _ = _compute_sa_hit_pos(
         True, False, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, has_anc_crescendo
     )
-    clear_hit_norm, _, _, clear_l_norm, clear_phys_norm, clear_pc_norm, _, _ = _compute_sa_hit_pos(
+    clear_hit_norm, _, _, clear_l_norm, clear_phys_norm, clear_pc_norm, _, clear_f_pre_norm = _compute_sa_hit_pos(
         False, False, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, False
     )
     clear_shade_hit, clear_shade_c, _, _, _, _, _, _ = _compute_sa_hit_pos(
@@ -10946,8 +11092,16 @@ def eval_v7_build(
                 _sa_can_ailment,
             )
     _hoa_q_add = 0.0 if _coming_calamity_on else float(int((20 + fists_qual_bonus) * 0.25))
+    # Priority-1 `Herald_of_Ash.txt:54-59, 216-217`: Herald of Ash deals no Hit damage and Ignites as unscalable
+    # Fire Overkill damage. `Lightning Attunement` (50% less Cold and Fire) and `Cold Attunement` (50% less Fire
+    # and Lightning) halve Fire Overkill ignite base; `Elemental Focus` prevents Ignites altogether (0.0).
+    _hoa_sup_mult = (
+        (0.0 if "Elemental Focus" in her_sups_set else (her_less_non_light * her_less_non_cold))
+        if eff_herald_mode == "ash"
+        else 1.0
+    )
     hoa_overkill_frac_cl = (
-        min(0.49 + _hoa_q_add / 100.0, (29.0 + float(hoa_lv) + _hoa_q_add) / 100.0)
+        min(0.49 + _hoa_q_add / 100.0, (29.0 + float(hoa_lv) + _hoa_q_add) / 100.0) * _hoa_sup_mult
         if (eff_herald_mode == "ash" or _coming_calamity_on)
         else 0.0
     )
@@ -11183,7 +11337,7 @@ def eval_v7_build(
                 shroud_shades_volatile=int(shroud_shades_volatile),
                 sa_shades_volatile=int(sa_shades_volatile),
                 tmpl=_pt_arr,
-                stealth_blocked_by_minion=1 if stealth_blocked_by_minion else 0,
+                stealth_blocked_by_minion=(2 if chayula_shared_teachings else 1) if stealth_blocked_by_minion else 0,
                 wb_clear_cost=float(_wb_cost),
                 wb_clear_dt=float(_wb_boss_dt),
                 wb_clear_n_proj_norm=int(_wb_n_proj_norm),
@@ -11198,6 +11352,18 @@ def eval_v7_build(
                 coming_calamity_tri=1 if _coming_calamity_on else 0,
                 midnight_zenith_hit=float(_mz_hit_clear),
                 midnight_zenith_r_m=float(mz_clear_r_m),
+                meta_mode_id=int(_meta_mode_id),
+                meta_energy_mult=float(_meta_energy_mult),
+                meta_comet_single_cost=float(meta_comet_single_cost),
+                meta_comet_clear_hit=float(_meta_comet_clear_hit),
+                meta_comet_radius_m=float(_meta_comet_radius_m),
+                meta_ignite_unmit_mult=float(_meta_ignite_unmit_mult),
+                meta_clear_crit_chance=float(clear_hit_chance * clear_pc_norm),
+                meta_coc_crit_ratio=float(_meta_coc_crit_ratio_norm),
+                meta_clear_light_frac=float(clear_l_norm / max(1e-9, clear_hit_norm)),
+                meta_clear_fire_frac=float(clear_f_pre_norm / max(1e-9, clear_hit_norm)),
+                ignite_chance_mult_c=float(sc._IGNITE_CHANCE_MULT),
+                ignite_chance_mult_cl=float(ail.ignite_chance_mult),
             )
             _pres = _inv_accel.run_pack_clear_cpp(
                 _pinp,
@@ -11337,6 +11503,12 @@ def eval_v7_build(
         m_trampletoe_procs = 0
         m_volatile_shades_procs = 0
         m_frozen_spite_procs = 0
+        m_meta_comet_clear_procs = 0
+        clear_meta_energy = 0.0
+        _meta_clear_light_frac = float(clear_l_norm / max(1e-9, clear_hit_norm))
+        _meta_clear_fire_frac = float(clear_f_pre_norm / max(1e-9, clear_hit_norm))
+        _meta_clear_crit_ch = float(clear_hit_chance * clear_pc_norm)
+        _cl_shock_chance_mult_meta = max(0.1, 1.0 + agg["shock_chance_inc"] / 100.0)
         m_eff_time = 0.0
         m_actual_time = 0.0
         m_mana_spend = 0.0
@@ -11478,6 +11650,17 @@ def eval_v7_build(
                     in_stealth_cl = True
                 elif record_shared_ledgers:
                     failed_casts["shroud_clear"] += 1
+            elif stealth_blocked_by_minion and eff_clear_mode != "whirling_blades":
+                # Without Stealth Shroud dash (`Order of the Keepers` minion breaks Stealth), closing into pack melee
+                # takes either Dreamer's Path dash animation (`Shared Teachings`, 1.0s CD) or walking the 3.0m gap.
+                _close_dt = clear_shroud_dt if chayula_shared_teachings else (3.0 / _PLAYER_BASE_MOVE_MPS)
+                dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * _close_dt)
+                t_cur += _close_dt
+                _adv_m(t_cur)
+                _adv_shroud_cd(_close_dt)
+                if shades_cur:
+                    shades_cur, _exp_v = _decay_vol(shades_cur, _close_dt)
+                    pending_vol_shades.extend(_exp_v)
 
             pack_remnants_dropped = 0
             pack_swings = 0
@@ -11495,12 +11678,14 @@ def eval_v7_build(
                 """Apply capped damage to a living enemy; returns True if enemy died on this hit."""
                 nonlocal m_cap_primary, m_cap_shade, m_cap_grasp, m_cap_herald, m_cap_ee, m_cap_extra
                 nonlocal m_raw_primary, m_raw_shade, m_raw_grasp, m_raw_herald, m_raw_ee, m_raw_extra
+                nonlocal clear_meta_energy
                 if dmg <= 0.0 or e["hp"] <= 1e-9:
                     return False
                 applied = min(e["hp"], dmg)
                 e["hp"] -= applied
                 if ho_chayula_active and hoc_decay_per_hit > 0.0 and src in ("primary", "shade", "grasp"):
                     e["decay"] += hoc_decay_per_hit
+                was_frozen = bool(e["frozen"])
                 if cold_part > 0.0 and src not in ("herald", "extra"):
                     e["cum_cold"] += cold_part
                     e["freeze_buildup"] += mech.freeze_buildup_fraction(
@@ -11518,6 +11703,28 @@ def eval_v7_build(
                         )
                         if _cm > 0.0:
                             e["chilled"] = True
+                if _meta_mode_id != 0 and src in ("primary", "ee"):
+                    _e_pow = 5.0 if e["rarity"] == "rare" else (2.0 if e["rarity"] == "magic" else 1.0)
+                    _can_ail_cl = (
+                        True
+                        if src == "ee"
+                        else (bon_can_ail if eff_clear_mode == "blade_of_night" else _sa_can_ailment)
+                    )
+                    if _meta_mode_id == 1:
+                        if not was_frozen and e["frozen"]:
+                            clear_meta_energy += 10.0 * _e_pow * _meta_energy_mult
+                        if _can_ail_cl and _meta_clear_light_frac > 0.0 and e["ail_th"] > 0.0:
+                            _l_h = dmg * _meta_clear_light_frac
+                            _p_sh = mech.shock_chance(_l_h, e["ail_th"], _cl_shock_chance_mult_meta)
+                            clear_meta_energy += _p_sh * _e_pow * _meta_energy_mult
+                        if _can_ail_cl and _meta_clear_fire_frac > 0.0 and e["ail_th"] > 0.0:
+                            _f_h = dmg * _meta_clear_fire_frac
+                            _p_ig = min(1.0, sc._IGNITE_CHANCE_MULT * (_f_h / e["ail_th"]) * ail.ignite_chance_mult)
+                            _ign_e = min(_e_pow * (_f_h * _meta_ignite_unmit_mult) / e["ail_th"], _e_pow)
+                            clear_meta_energy += _p_ig * _ign_e * _meta_energy_mult
+                    elif _meta_mode_id == 2 and e["ail_th"] > 0.0 and _meta_clear_crit_ch > 0.0:
+                        _cr_e = min(_e_pow * (dmg * _meta_coc_crit_ratio_norm) / e["ail_th"], _e_pow)
+                        clear_meta_energy += _meta_clear_crit_ch * _cr_e * _meta_energy_mult
                 if _meas:
                     if src == "primary":
                         m_cap_primary += applied
@@ -11829,6 +12036,36 @@ def eval_v7_build(
                             (now_t + 1.50, dead_e["x"], dead_e["y"], dead_e["max_hp"] * frozen_spite_hit_frac)
                         )
 
+            def _try_trigger_clear_comet(
+                now_t: float,
+                px_now: float,
+                py_now: float,
+                _enemies=enemies,
+                _meas: bool = meas,
+            ) -> None:
+                nonlocal clear_meta_energy, m_meta_comet_clear_procs, m_mana_spend
+                if _meta_mode_id != 0 and clear_meta_energy >= 240.0 - 1e-9 and _meta_comet_clear_hit > 0.0:
+                    _alive_mc = [o for o in _enemies if o["hp"] > 1e-9]
+                    if not _alive_mc:
+                        clear_meta_energy = 240.0
+                        return
+                    if _spend_m(now_t, meta_comet_single_cost):
+                        clear_meta_energy = 0.0
+                        if _meas:
+                            m_meta_comet_clear_procs += 1
+                            m_mana_spend += meta_comet_single_cost
+                        _ctgt = min(_alive_mc, key=lambda o: math.hypot(o["x"] - px_now, o["y"] - py_now))
+                        _cx, _cy = _ctgt["x"], _ctgt["y"]
+                        for _o in _enemies:
+                            if (
+                                _o["hp"] > 1e-9
+                                and math.hypot(_o["x"] - _cx, _o["y"] - _cy) <= _meta_comet_radius_m + 1e-9
+                            ):
+                                _apply_dmg(_o, _meta_comet_clear_hit, "extra")
+                        _resolve_earned_grasps_and_heralds(now_t)
+                    else:
+                        clear_meta_energy = 240.0
+
             # 3. Swing until ALL 10 enemies are dead OR `_MAX_PACK_SWINGS` reached (ZERO post-kill swings/sustain!)
             attempts = 0
             while attempts < _MAX_PACK_SWINGS:
@@ -11916,6 +12153,7 @@ def eval_v7_build(
                             if e["hp"] > 1e-9 and math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= mz_clear_r_m + 1e-9:
                                 _apply_dmg(e, _mz_hit_clear, "extra")
                     _resolve_earned_grasps_and_heralds(t_cur)
+                    _try_trigger_clear_comet(t_cur, px_cur, py_cur)
                     if ho_chayula_active and hoc_dmg_per_decay > 0.0:
                         n_dec = sum(1 for e in enemies if e["hp"] > 1e-9 and e["decay"] > 1e-9)
                         if n_dec >= 2:
@@ -12128,6 +12366,7 @@ def eval_v7_build(
                             m_ledger.min_pool = min(m_ledger.min_pool, m_ledger.cur)
 
                     _resolve_earned_grasps_and_heralds(t_cur)
+                    _try_trigger_clear_comet(t_cur, px_cur, py_cur)
                     _tick_ash(t_cur, t_cur + strike_dt)
                     alive_after_sw = sum(1 for e in enemies if e["hp"] > 1e-9)
                     if alive_after_sw < alive_before_sw:
@@ -12303,6 +12542,7 @@ def eval_v7_build(
                             m_ledger.min_pool = min(m_ledger.min_pool, m_ledger.cur)
 
                     _resolve_earned_grasps_and_heralds(t_cur)
+                    _try_trigger_clear_comet(t_cur, px_cur, py_cur)
 
                     # Spawn Shade on Final Strike; delayed Shade Dash echo fires ONLY if living enemies remain after player hit!
                     echo_delay = min(_SHADE_ECHO_DELAY_S, 0.5 * strike_dt)
@@ -12478,6 +12718,7 @@ def eval_v7_build(
             "trampletoe_procs": m_trampletoe_procs,
             "volatile_shades_procs": m_volatile_shades_procs,
             "frozen_spite_procs": m_frozen_spite_procs,
+            "meta_comet_clear_procs": m_meta_comet_clear_procs,
             "sustain_ok": m_sustain_ok,
             "oom_events": int(m_ledger.oom_events),
             "clear_dps": layout_clear_dps,
@@ -12774,12 +13015,10 @@ def eval_v7_build(
         recovery_rate_mult=keystone_mana_rec_mult,
     )
     base_mana_reg = float(mana) * (mech.BASE_MANA_REGEN_PCT_PER_S / 100.0) * keystone_mana_rec_mult
-    mana_cost_ecl = (
-        ss_mana_spend_ecl / max(1e-6, ss_time_ecl) if ss_time_ecl > 0.0 else sa_cost * avg_aps
-    ) + meta_comet_mana_per_s
-    mana_cost_norm = (
-        ss_mana_spend_norm / max(1e-6, ss_time_norm) if ss_time_norm > 0.0 else sa_cost * avg_aps
-    ) + meta_comet_mana_per_s
+    # Meta Comet triggers already deducted mana live inside the boss combat ledger (`ss_mana_spend_ecl/norm`),
+    # so we do NOT double-add `meta_comet_mana_per_s` here!
+    mana_cost_ecl = ss_mana_spend_ecl / max(1e-6, ss_time_ecl) if ss_time_ecl > 0.0 else sa_cost * avg_aps
+    mana_cost_norm = ss_mana_spend_norm / max(1e-6, ss_time_norm) if ss_time_norm > 0.0 else sa_cost * avg_aps
     leech_mps = mana_ledger.total_leech_effective / max(1e-6, sim_dur)
     norm_leech_mps = ss_leech[0] / max(1e-6, ss_time_norm)
     eclipse_leech_mps = ss_leech[1] / max(1e-6, ss_time_ecl)
@@ -12812,6 +13051,7 @@ def eval_v7_build(
     life_sustain_ok = (total_life_cost_s <= 0.0) or (
         not is_ci and total_life_cost_s <= passive_life_rec_s + 0.02 * float(life)
     )
+    # Meta Comet discrete triggers and mana spikes are accounted live inside `mana_ledger` (both boss & clear).
     boss_oom_events = sustain_rep.oom_events
     clear_oom_events = int(cl_mana.oom_events) + int(cl_spread["oom_events"])
     oom_events = boss_oom_events + clear_oom_events
@@ -13053,6 +13293,9 @@ def eval_v7_build(
     # Verified flashiness sources: STRICTLY observable visual/triggered effects with measured >0 procs/damage
     # (ZERO invisible/stat-only buffs: Unbound Avatar, Into the Breach, Archon of Chayula, Hollow Focus, Mageblood!).
     trampletoe_procs_tot = int(cl_std.get("trampletoe_procs", 0)) + int(cl_spread.get("trampletoe_procs", 0))
+    meta_comet_clear_procs = float(
+        int(cl_std.get("meta_comet_clear_procs", 0)) + int(cl_spread.get("meta_comet_clear_procs", 0))
+    )
     volatile_shades_std_procs = int(cl_std.get("volatile_shades_procs", 0))
     volatile_shades_spread_procs = int(cl_spread.get("volatile_shades_procs", 0))
     volatile_shades_procs_tot = volatile_shades_std_procs + volatile_shades_spread_procs
@@ -13088,7 +13331,13 @@ def eval_v7_build(
         flashiness_sources.append("coming_calamity_triherald")
     if eff_clear_mode == "whirling_blades" and clear_dps > 0.0:
         flashiness_sources.append("whirling_blades")
-    if eff_use_blade_vortex and (ss_dmg_bv > 0.0 or clear_dps > 0.0):
+    # ONLY credit Blade Vortex in flashiness & clear AoE when Blade Vortex is actually cast in boss or clear
+    # (never just because `use_blade_vortex` is toggled on while `boss_skill_mode == 0` / non-WB clear never casts it!).
+    _bv_clear_active = bool(
+        eff_use_blade_vortex and eff_clear_mode == "whirling_blades" and _bv_blade_hit_clear > 0.0 and clear_dps > 0.0
+    )
+    _bv_actually_active = bool(eff_use_blade_vortex and (ss_dmg_bv > 0.0 or _bv_clear_active))
+    if _bv_actually_active:
         flashiness_sources.append("blade_vortex")
     if _fidelio_on:
         flashiness_sources.append("fidelio_curtain_call")
@@ -13136,7 +13385,7 @@ def eval_v7_build(
         else (r_bon_amb_m if eff_clear_mode == "blade_of_night" else r_sa_m)
     )
     clear_effective_radius_m = _base_clear_rad
-    if eff_use_blade_vortex:
+    if _bv_clear_active:
         clear_effective_radius_m = max(clear_effective_radius_m, r_bv_m)
     if eff_clear_mode == "blade_of_night" and float(cl_std.get("earned_grasp_explosions_per_pack", 0.0)) > 0.0:
         clear_effective_radius_m = max(clear_effective_radius_m, r_bon_amb_m + r_grasp_m)
@@ -13154,7 +13403,7 @@ def eval_v7_build(
     if trampletoe_procs_tot > 0:
         clear_effective_radius_m = max(clear_effective_radius_m, _base_clear_rad + trampletoe_radius_m)
     if meta_comet_clear_procs > 0.0:
-        clear_effective_radius_m = max(clear_effective_radius_m, 2.80 * math.sqrt(global_aoe_mult))
+        clear_effective_radius_m = max(clear_effective_radius_m, _meta_comet_radius_m)
     if use_ee and paid_casts.get("elemental_expression_clear", 0) > 0:
         clear_effective_radius_m = max(clear_effective_radius_m, r_ee_m)
     clear_effective_radius_m = round(clear_effective_radius_m, 3)
@@ -14058,7 +14307,7 @@ def eval_v7_build(
             "mana_cost_norm": round(mana_cost_norm, 1),
             "rec_ecl": round(mana_rec_ecl, 1),
             "rec_norm": round(mana_rec_norm, 1),
-            "min_mana_pct": round(sustain_rep.min_pct_exact, 1),
+            "min_mana_pct": round((100.0 * float(sustain_rep.min_pool) / float(mana)) if mana > 0 else 0.0, 1),
             "clear_min_mana_pct": round(clear_sustain_rep.min_pct_exact, 1),
             "clear_sustain_ok": clear_sustain_ok,
             "sustain_ok": sustain_ok_exact,
@@ -14089,7 +14338,7 @@ def eval_v7_build(
             "falcon_as_pct": round(falcon_as_pct, 2),
             "mom_pct": round(mom_pct_eff, 1),
             "flask_mana_rec_inc": round(agg["flask_mana_rec_inc"], 1),
-            "altered_brain_used_flask_uptime": float(recent_mana_flask and agg["mreg_used_mflask_8s"] > 0),
+            "altered_brain_used_flask_uptime": 0.0,
             "distilled_power_uptime": float(attack_eff_pct > cost_eff_pct),
         },
         "notables": sorted(
@@ -16001,7 +16250,11 @@ def eval_campaign_stage_build(
         0.20 if use_chayula_shared else 0.0
     )
     # Campaign Freezing Mark extra Cold when active on boss
-    camp_fm_extra_cold = 0.15 if eff_debuff == "freezing_mark" else 0.0
+    # Priority-1 `Elemental_Focus.txt:59-60` + `Freezing_Mark.txt`: Freezing Mark only activates its +15% Extra Cold
+    # buff when the Marked target is Frozen. When Shadow Assault has Elemental Focus ("cannot inflict Elemental
+    # Ailments") and no other active boss skill can Freeze, Freezing Mark cannot proc -> 0.0 extra Cold!
+    _camp_can_freeze_boss = (not has_ele_focus) or bool(use_ee)
+    camp_fm_extra_cold = 0.15 if (eff_debuff == "freezing_mark" and _camp_can_freeze_boss) else 0.0
 
     # Split timeline dispatch: stat-only new mechanics (Jagged Edge, Elemental Conflux, Cloak of Darkness,
     # Mail Breaker, Brutality/Heft/Execute III/Lightning Attunement/Ancestral Crescendo/Martial Adept/Master)
@@ -16919,7 +17172,7 @@ def eval_campaign_stage_build(
                 debuff_recast_s=float(debuff_recast_s),
                 fm_frz_more=(
                     1.0 + _CAMP_FREEZING_MARK_FRZ_MORE.get(max(7, min(15, sa_lv)), 0.30)
-                    if eff_debuff == "freezing_mark"
+                    if (eff_debuff == "freezing_mark" and _camp_can_freeze_boss)
                     else 1.0
                 ),
             )
@@ -17323,7 +17576,7 @@ def eval_campaign_stage_build(
                     # `Lunaris_Boosted.txt:54-56`: +100% increased Freeze Buildup on Moon Dagger player Ambush hits ONLY
                     _fm_frz_b = (
                         1.0 + _CAMP_FREEZING_MARK_FRZ_MORE.get(max(7, min(15, sa_lv)), 0.30)
-                        if eff_debuff == "freezing_mark"
+                        if (eff_debuff == "freezing_mark" and _camp_can_freeze_boss)
                         else 1.0
                     )
                     ail_b.freeze_buildup_mult = (
@@ -17921,7 +18174,11 @@ def eval_campaign_stage_build(
         hoa_lv_real = gm.max_legal_gem_lv("Herald of Ash", lv, tot_str, tot_dex, tot_int, cap_override=20)
         if hoa_lv_real >= 4:
             # Priority-1 `Herald_of_Ash.txt:58` Level Effect: Lv4=33%, Lv5=34%, ..., Lv20=49% -> (29 + lv)%
-            camp_hoa_overkill_frac = (29.0 + float(min(20, hoa_lv_real))) / 100.0
+            # Apply 50% less Fire damage from Lightning Attunement / Cold Attunement if socketed on Herald of Ash.
+            _camp_hoa_less = (0.50 if "Lightning Attunement" in _camp_her_sups else 1.0) * (
+                0.50 if "Cold Attunement" in _camp_her_sups else 1.0
+            )
+            camp_hoa_overkill_frac = ((29.0 + float(min(20, hoa_lv_real))) / 100.0) * _camp_hoa_less
     # Herald of Blood (`Herald_of_Blood.txt`: 15% of enemy max life as Physical AoE in 1.8m on Bleeding enemy kill)
     camp_hob_life_frac = 0.0
     if eff_herald == "blood":

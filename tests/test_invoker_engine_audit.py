@@ -663,6 +663,9 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     ch_opt["use_blasphemy_curse"] = False
     ch_opt["blasphemy_curse"] = None
     ch_opt["use_belmunds_bane"] = False  # Belmund's Bane locks Weapon Set II, which the Rigwald links below need
+    ch_opt["use_shadow_extraction"] = False
+    ch_opt["gear_suffix_profile"] = "dual_leech_regen"
+    ch_opt["amulet_anoint"] = "Celestial Concoction"
     ch_opt["clarity_tier"] = 2
     ch_opt["sa_supports_override"] = [
         "Efficiency II",
@@ -1225,13 +1228,14 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     raw = json.loads(inv_builder.RES_JSON.read_text())
     tsgp = next(a for a in v7sim.enumerate_invoker_ascendancies() if a["key"] == "asc_blizzard_ee_grace_sunder")
 
-    # Mutate Mid stage in tmp RES_JSON to an enumerated winner under base variant v8_ele_honed + Solar Amulet
+    # Mutate Mid stage in tmp RES_JSON to an enumerated Grace+EE winner under base variant v8_ele_honed + Amber Amulet
     mid_opt = raw["v8_2_nested"]["mid"]
     mid_opt["variant"] = "v8_ele_honed"
     mid_opt["ascendancy_key"] = tsgp["key"]
     mid_opt["asc_nodes"] = list(tsgp["asc_nodes"])
-    mid_opt["use_solar_amulet"] = True
-    mid_opt["amulet_mode"] = "solar"
+    mid_opt["use_solar_amulet"] = False
+    mid_opt["amulet_mode"] = "amber"
+    mid_opt["gear_suffix_profile"] = "dual_leech_regen"
     mid_opt["asc_overrides"] = tsgp["asc_overrides"]
 
     tmp_res = tmp_path / "res.json"
@@ -1266,13 +1270,18 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     # Skill bar has no Unbound Avatar
     skill_ids = {s["id"] for s in mid_doc["skills"]}
     assert inv_builder.GEM_META["Unbound Avatar"]["id"] not in skill_ids
-    # The guide gives shopping priorities. The exact base remains in PoB.
+    # The guide gives shopping priorities: Grace (8143) omits Spirit on Mid, while non-Grace Solar Early includes Spirit.
     amulet_slots = [sl for sl in mid_doc["inventory_slots"] if sl["inventory_id"] == "Amulet1"]
     assert len(amulet_slots) == 1
-    assert "Spirit" in amulet_slots[0]["additional_text"]
+    assert "Spirit" not in amulet_slots[0]["additional_text"]
+    early_doc = json.loads((tmp_stages / "Invoker_Dagger_Early_Endgame.build").read_text())
+    early_am = [sl for sl in early_doc["inventory_slots"] if sl["inventory_id"] == "Amulet1"]
+    assert len(early_am) == 1 and "Spirit" in early_am[0]["additional_text"]
     root = ET.parse(tmp_pob / "invoker.xml")
-    amulet = root.find("./Items/ItemSet[@id='8']/Slot[@name='Amulet']")
-    assert "Solar Amulet" in root.find(f"./Items/Item[@id='{amulet.attrib['itemId']}']").text
+    amulet_mid = root.find("./Items/ItemSet[@id='8']/Slot[@name='Amulet']")
+    assert "Amber Amulet" in root.find(f"./Items/Item[@id='{amulet_mid.attrib['itemId']}']").text
+    amulet_early = root.find("./Items/ItemSet[@id='7']/Slot[@name='Amulet']")
+    assert "Solar Amulet" in root.find(f"./Items/Item[@id='{amulet_early.attrib['itemId']}']").text
     assert "Hinekora's Sight" not in amulet_slots[0]["additional_text"]
 
 
@@ -2035,6 +2044,7 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             use_ethereal_knives=bool(kw.get("use_ethereal_knives", False)),
             use_shadow_extraction=bool(kw.get("use_shadow_extraction", False)),
             use_hollow_form=bool(kw.get("use_hollow_form", False)),
+            use_rune_of_renown=kw.get("use_rune_of_renown"),
         )
         assert r_rep is not None
         for fld in ("score", "offense", "defenses", "sustain", "bossing", "clearing", "conditional_uptimes", "attrs"):

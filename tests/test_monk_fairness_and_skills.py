@@ -215,7 +215,8 @@ def test_blink_spirit_level_cd_dist_budget_and_legality() -> None:
     assert r_b8 is not None
     assert r_b8["use_blink"] is True
     assert r_b8["blink_level"] == 8
-    assert r_b8["spirit"]["used"] - r_no["spirit"]["used"] == 60
+    exp_blink_sp = mech.host_spirit_reservation(60, inc_eff=float(r_no["spirit"].get("global_inc_res_eff_pct", 0.0)))
+    assert r_b8["spirit"]["used"] - r_no["spirit"]["used"] == exp_blink_sp
     assert r_b8["blink_dist_m"] == pytest.approx(4.3, abs=0.01)
     assert 3.0 < r_b8["blink_cd_s"] <= 3.8
 
@@ -263,6 +264,7 @@ def test_blasphemy_despair_and_elemental_weakness_and_buttons() -> None:
         extra_spirit_buff="none",
         use_blink=False,
         use_blasphemy_curse=False,
+        utility_gem_lv_cap=None,
         use_despair=True,
     )
     r_man = opt._eval_endgame_record_on_tmap(base_rec, "late", detailed=True, skip_diagnostics=True)
@@ -280,8 +282,10 @@ def test_blasphemy_despair_and_elemental_weakness_and_buttons() -> None:
     assert r_bd["monk_open_diag"]["despair_uptime"] == 1.0
     assert r_bd["boss_active_buttons"] == r_man["boss_active_buttons"] - 1
     assert r_bd["clear_active_buttons"] >= 1
-    # Spirit cost: 60 base with +10% inc res eff at 20Q
-    exp_blas_sp = mech.host_spirit_reservation(60, inc_eff=10.0)
+    # Spirit cost: 60 base with +10% inc res eff at 20Q plus any allocated global tree Spirit Reservation Efficiency
+    exp_blas_sp = mech.host_spirit_reservation(
+        60, inc_eff=10.0 + float(r_man["spirit"].get("global_inc_res_eff_pct", 0.0))
+    )
     assert r_bd["spirit"]["used"] - r_man["spirit"]["used"] == exp_blas_sp
     # Blasphemy less-magnitude penalty reduces enemy Chaos res pen below manual Despair (at 100% uptime vs 41% less mag + 20% inc mag)
     assert (
@@ -608,15 +612,18 @@ def test_soul_springs_coea_comet_export_and_budget_lv17_pricing() -> None:
         dict(coea_rec, meta_trigger_mode="none"), "late", travel_map=late.get("travel_map"), detailed=True
     )
     assert r_no_coea is not None
-    expected_coea_sp = mech.host_spirit_reservation(100, inc_eff=50.0)
-    assert expected_coea_sp == 67
+    expected_coea_sp = mech.host_spirit_reservation(
+        100, inc_eff=50.0 + float(r_no_coea["spirit"].get("global_inc_res_eff_pct", 0.0))
+    )
     assert r_coea["spirit"]["used"] - r_no_coea["spirit"]["used"] == expected_coea_sp
     # Cast on Critical keeps its legal +10% 20Q normal quality (`act_int.lua:2075-2077`) + 50% Soul Springs = 60% -> 62 Sp
     r_coc = opt._eval_endgame_record_on_tmap(
         dict(coea_rec, meta_trigger_mode="coc_comet"), "late", travel_map=late.get("travel_map"), detailed=True
     )
     assert r_coc is not None
-    assert r_coc["spirit"]["used"] - r_no_coea["spirit"]["used"] == mech.host_spirit_reservation(100, inc_eff=60.0)
+    assert r_coc["spirit"]["used"] - r_no_coea["spirit"]["used"] == mech.host_spirit_reservation(
+        100, inc_eff=60.0 + float(r_no_coea["spirit"].get("global_inc_res_eff_pct", 0.0))
+    )
     # Spell Cascade conservative single-target boss overlap (0.70 * 1.15 = 0.805x < 1.0x vs no Spell Cascade)
     r_coea_nocasc = opt._eval_endgame_record_on_tmap(
         dict(coea_rec, meta_comet_supports=["Boundless Energy II"]),

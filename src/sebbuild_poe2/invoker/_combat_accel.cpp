@@ -1645,6 +1645,17 @@ struct BossLoopInput {
     double impale_chaos_mit_factor;
     int32_t sa_impales_per_hit;
     double sa_impale_stored_1;
+
+    // CoEA / CoC Meta Comet discrete boss loop fields
+    int32_t meta_mode_id;
+    double meta_boss_power;
+    double meta_energy_mult;
+    double meta_comet_single_cost;
+    double meta_comet_boss_hit;
+    double meta_ignite_unmit_mult;
+    double meta_coc_crit_ratio_norm;
+    double meta_coc_crit_ratio_amb;
+    int32_t meta_sa_can_ail;
 };
 
 struct BossLoopOutput {
@@ -1722,6 +1733,13 @@ struct BossLoopOutput {
     double ss_boss_decay_detonated;
     double ss_impale_dark_gained;
     double ss_bv_avg_blades_w;
+
+    // CoEA / CoC Meta Comet discrete boss outputs
+    int32_t ss_meta_comet_triggers;
+    double ss_dmg_meta_comet;
+    int32_t paid_meta_comet;
+    int32_t failed_meta_comet;
+    double spend_meta_comet;
 };
 
 void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
@@ -2001,6 +2019,52 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
     };
 
     double ss_leech[2] = {0.0, 0.0};
+    double meta_energy = 0.0;
+    auto add_boss_meta_energy = [&](int n_h, double tot_d, double l_d, double f_d_pre, double p_cr, double cr_ratio,
+                                    bool can_sh, bool can_ig, bool did_player_freeze, bool unb_on_now, double prev_flam) {
+        if (in->meta_mode_id == 0 || n_h <= 0 || tot_d <= 0.0) return;
+        const double ail_th = in->ailment_threshold;
+        const double bp = in->meta_boss_power;
+        const double em = in->meta_energy_mult;
+        if (in->meta_mode_id == 1) {
+            if (did_player_freeze) {
+                meta_energy += 10.0 * bp * em;
+            }
+            const double dn = static_cast<double>(n_h);
+            const double per_tot = tot_d / dn;
+            const double per_l = unb_on_now ? per_tot : (l_d > 0.0 ? l_d / dn : 0.0);
+            if (can_sh && per_l > 0.0 && ail_th > 0.0) {
+                double p_sh_1 = in->shock_chance_mult_c * (per_l / ail_th) * in->shock_chance_mult;
+                if (p_sh_1 > 1.0) p_sh_1 = 1.0;
+                meta_energy += (dn * p_sh_1) * bp * em;
+            }
+            const double per_f = unb_on_now ? per_tot : (f_d_pre > 0.0 ? f_d_pre / dn : 0.0);
+            if (can_ig && per_f > 0.0 && ail_th > 0.0) {
+                const double flam_1 = in->ignite_chance_mult_c * (per_f / ail_th) * ail.ignite_chance_mult;
+                double sum_p_ig = 0.0;
+                if (flam_1 > 0.0) {
+                    double cf = prev_flam;
+                    if (cf >= 1.0) {
+                        sum_p_ig = dn;
+                    } else {
+                        for (int k = 0; k < n_h; ++k) {
+                            cf += flam_1;
+                            sum_p_ig += (cf < 1.0) ? cf : 1.0;
+                        }
+                    }
+                }
+                const double ign_e = std::min(bp * (per_f * in->meta_ignite_unmit_mult) / ail_th, bp);
+                meta_energy += sum_p_ig * ign_e * em;
+            }
+        } else if (in->meta_mode_id == 2) {
+            if (p_cr > 0.0 && ail_th > 0.0) {
+                const double dn = static_cast<double>(n_h);
+                const double per_cr = (tot_d / dn) * cr_ratio;
+                const double cr_e = std::min(bp * per_cr / ail_th, bp);
+                meta_energy += (dn * p_cr) * cr_e * em;
+            }
+        }
+    };
     auto finish_leech_step = [&](double end_time, bool eclipse) {
         double before = ml.total_leech_effective;
         ledger_advance(end_time);
@@ -2850,10 +2914,26 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
         }
 
         if (n_player_hits > 0 && p_tot > 0.0) {
+            int32_t _prev_frz = ail.freeze_count;
+            double _prev_flam = 0.0;
+            if (in->meta_mode_id == 1) {
+                ail.prune(t_now);
+                _prev_flam = ail.flam_sum;
+            }
             ail.on_hit_group_pos(t_now, n_player_hits, p_tot, p_c + in->toc_c * p_ch, p_f_pre + in->toc_f * p_ch, p_l + in->toc_l * p_ch, 0.0,
                                  player_flags, unb_on, in_ss, p_crit, -1.0, false, -2);
             if (in->sa_tul_stillness && !unb_on && p_ch > 0.0) {
                 ail.on_hit_group_pos(t_now, n_player_hits, p_ch, p_ch, 0.0, 0.0, 0.0, tul_flags, false, in_ss, 0.0, -1.0, false, -2);
+            }
+            if (in->meta_mode_id != 0) {
+                bool _did_frz = (ail.freeze_count > _prev_frz) && ail.frozen_by_player;
+                double _cr_rat = is_amb ? in->meta_coc_crit_ratio_amb : in->meta_coc_crit_ratio_norm;
+                add_boss_meta_energy(
+                    n_player_hits, p_tot, p_l + in->toc_l * p_ch, p_f_pre + in->toc_f * p_ch,
+                    eff_hit_now * p_crit, _cr_rat,
+                    in->meta_sa_can_ail != 0, in->meta_sa_can_ail != 0,
+                    _did_frz, unb_on, _prev_flam
+                );
             }
         }
         if (n_shade_hits > 0 && shades_tot > 0.0) {
@@ -2944,7 +3024,17 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
                             double ef_d = p_ee_trig * ee_f_pre * ee_more_eff;
                             double el_d = p_ee_trig * ee_l * ee_more_eff;
                             double etot_d = std::max(0.0, ec_d) + std::max(0.0, ef_d) + std::max(0.0, el_d);
+                            int32_t _prev_frz_ee = ail.freeze_count;
+                            double _prev_flam_ee = 0.0;
+                            if (in->meta_mode_id == 1) {
+                                ail.prune(t_now);
+                                _prev_flam_ee = ail.flam_sum;
+                            }
                             ail.on_hit_group_pos(t_now, 1, etot_d, ec_d, ef_d, el_d, 0.0, ee_flags, unb_on, in_ss, p_ee_trig * ee_pc, -1.0, false, -2);
+                            if (in->meta_mode_id == 1) {
+                                bool _did_frz_ee = (ail.freeze_count > _prev_frz_ee) && ail.frozen_by_player;
+                                add_boss_meta_energy(1, etot_d, el_d, ef_d, 0.0, 1.0, true, true, _did_frz_ee, unb_on, _prev_flam_ee);
+                            }
                         }
                     } else {
                         ++out->failed_casts[6];
@@ -2957,7 +3047,42 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
             }
         }
 
-        double step_dmg = p_tot + shades_tot + ee_step_dmg;
+        double meta_step_dmg = 0.0;
+        if (in->meta_mode_id != 0 && meta_energy >= 240.0 - 1e-9 && in->meta_comet_boss_hit > 0.0) {
+            ledger_advance(t_now);
+            if (in->meta_comet_single_cost <= 0.0 || ml.cur >= in->meta_comet_single_cost - 1e-9) {
+                bool mc_paid = true;
+                if (in->meta_comet_single_cost > 0.0) {
+                    mc_paid = ledger_spend(t_now, in->meta_comet_single_cost);
+                    if (mc_paid) {
+                        out->spend_meta_comet += in->meta_comet_single_cost;
+                        if (in_ss) {
+                            if (in_ecl) out->ss_mana_spend_ecl += in->meta_comet_single_cost;
+                            else out->ss_mana_spend_norm += in->meta_comet_single_cost;
+                        }
+                    }
+                }
+                if (mc_paid) {
+                    meta_energy = 0.0;
+                    ++out->paid_meta_comet;
+                    meta_step_dmg = in->meta_comet_boss_hit * extra_more_now;
+                    if (in_ss) {
+                        ++out->ss_meta_comet_triggers;
+                        out->ss_dmg_meta_comet += meta_step_dmg;
+                    }
+                } else {
+                    ++out->failed_meta_comet;
+                    meta_energy = 240.0;
+                }
+            } else {
+                ++out->failed_meta_comet;
+                ++ml.oom_events;
+                if (ml.cur < ml.min_pool) ml.min_pool = ml.cur;
+                meta_energy = 240.0;
+            }
+        }
+
+        double step_dmg = p_tot + shades_tot + ee_step_dmg + meta_step_dmg;
         if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0) {
             boss_decay_cur += static_cast<double>(n_player_hits + n_shade_hits) * in->hoc_decay_per_hit;
         }
@@ -4571,6 +4696,20 @@ struct PackClearInput {
     int32_t coming_calamity_tri;
     double midnight_zenith_hit;
     double midnight_zenith_r_m;
+
+    // CoEA / CoC Meta Comet clear fields
+    int32_t meta_mode_id;
+    double meta_energy_mult;
+    double meta_comet_single_cost;
+    double meta_comet_clear_hit;
+    double meta_comet_radius_m;
+    double meta_ignite_unmit_mult;
+    double meta_clear_crit_chance;
+    double meta_coc_crit_ratio;
+    double meta_clear_light_frac;
+    double meta_clear_fire_frac;
+    double ignite_chance_mult_c;
+    double ignite_chance_mult_cl;
 };
 
 struct PackClearOutput {
@@ -4639,6 +4778,7 @@ struct PackClearOutput {
     double ml_total_spent, ml_total_drain_deficit, ml_total_regen_effective;
     double ml_total_leech_effective, ml_total_instant_leech, ml_total_recoup_effective;
     double ml_total_on_hit_effective, ml_total_flask_effective;
+    int32_t meta_comet_clear_procs;
 };
 
 void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
@@ -4698,6 +4838,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
     int shroud_uses_cl = in->shroud_max_uses_cl;
     double shroud_rech_cl = 0.0;
     bool in_stealth_cl = false;
+    double clear_meta_energy = 0.0;
     double m_cap_herald_chayula = 0.0;
     double ambush_dmg_sample = 0.0;
     double ambush_dark_sample = in->dark_more;
@@ -4819,6 +4960,15 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             } else if (in->record_shared_ledgers) {
                 ++out->failed_delta[0];
             }
+        } else if (in->stealth_blocked_by_minion && in->clear_mode != 2) {
+            const double close_dt = (in->stealth_blocked_by_minion >= 2)
+                ? in->clear_shroud_dt
+                : (3.0 / in->player_base_move_mps);
+            dark_cur = std::min(in->max_dark, dark_cur + 3.0 * p_rc(t_cur) * close_dt);
+            t_cur += close_dt;
+            adv_m(t_cur);
+            adv_shroud_cd(close_dt);
+            decay_shades_into(close_dt, pending_vol_shades);
         }
 
         int pack_remnants_dropped = 0, pack_swings = 0, combo_step = 0;
@@ -4830,6 +4980,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0 && (src == 1 || src == 2 || src == 3)) {
                 e.decay += in->hoc_decay_per_hit;
             }
+            bool was_frozen = e.frozen;
             if (cold_part > 0.0 && src != 4 && src != 7) {
                 e.cum_cold += cold_part;
                 e.freeze_buildup += freeze_buildup_frac_cpp(cold_part, e.poise_th, frz_mult, in->freeze_dmg_scale);
@@ -4844,6 +4995,29 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     if (chill_mag_cpp(cold_part, e.ail_th * in->freeze_threshold_scale, in->chill_mag_mult, in->chill_eff_frac, in->chill_min_mag) > 0.0) {
                         e.chilled = true;
                     }
+                }
+            }
+            if (in->meta_mode_id != 0 && (src == 1 || src == 5)) {
+                const double e_pow = (e.rarity == 2) ? 5.0 : ((e.rarity == 1) ? 2.0 : 1.0);
+                const bool can_ail_cl = (src == 5) ? true : ((in->clear_mode == 1) ? (in->bon_can_ail != 0) : (in->sa_can_ailment != 0));
+                if (in->meta_mode_id == 1) {
+                    if (!was_frozen && e.frozen) {
+                        clear_meta_energy += 10.0 * e_pow * in->meta_energy_mult;
+                    }
+                    if (can_ail_cl && in->meta_clear_light_frac > 0.0 && e.ail_th > 0.0) {
+                        const double l_h = dmg * in->meta_clear_light_frac;
+                        const double p_sh = shock_chance_cpp(l_h, e.ail_th, in->shock_chance_mult, in->shock_chance_mult_c);
+                        clear_meta_energy += p_sh * e_pow * in->meta_energy_mult;
+                    }
+                    if (can_ail_cl && in->meta_clear_fire_frac > 0.0 && e.ail_th > 0.0) {
+                        const double f_h = dmg * in->meta_clear_fire_frac;
+                        const double p_ig = std::min(1.0, in->ignite_chance_mult_c * (f_h / e.ail_th) * in->ignite_chance_mult_cl);
+                        const double ign_e = std::min(e_pow * (f_h * in->meta_ignite_unmit_mult) / e.ail_th, e_pow);
+                        clear_meta_energy += p_ig * ign_e * in->meta_energy_mult;
+                    }
+                } else if (in->meta_mode_id == 2 && e.ail_th > 0.0 && in->meta_clear_crit_chance > 0.0) {
+                    const double cr_e = std::min(e_pow * (dmg * in->meta_coc_crit_ratio) / e.ail_th, e_pow);
+                    clear_meta_energy += in->meta_clear_crit_chance * cr_e * in->meta_energy_mult;
                 }
             }
             if (meas) {
@@ -5201,6 +5375,39 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             }
         };
 
+        auto try_trigger_clear_comet = [&](double now_t) {
+            if (in->meta_mode_id != 0 && clear_meta_energy >= 240.0 - 1e-9 && in->meta_comet_clear_hit > 0.0) {
+                int cti = -1;
+                double best_d = 1e18;
+                for (int i = 0; i < n_tmpl; ++i) {
+                    if (enemies[i].hp > 1e-9) {
+                        double dd = std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur);
+                        if (dd < best_d) { best_d = dd; cti = i; }
+                    }
+                }
+                if (cti < 0) {
+                    clear_meta_energy = 240.0;
+                    return;
+                }
+                if (spend_m(now_t, in->meta_comet_single_cost)) {
+                    clear_meta_energy = 0.0;
+                    if (meas) {
+                        ++out->meta_comet_clear_procs;
+                        out->m_mana_spend += in->meta_comet_single_cost;
+                    }
+                    double cx = enemies[cti].x, cy = enemies[cti].y;
+                    for (int oi = 0; oi < n_tmpl; ++oi) {
+                        if (enemies[oi].hp > 1e-9 && std::hypot(enemies[oi].x - cx, enemies[oi].y - cy) <= in->meta_comet_radius_m + 1e-9) {
+                            apply_dmg(enemies[oi], in->meta_comet_clear_hit, 7, 0.0, in->cl_frz_mult_base);
+                        }
+                    }
+                    resolve_gh(now_t);
+                } else {
+                    clear_meta_energy = 240.0;
+                }
+            }
+        };
+
         int attempts = 0;
         while (attempts < in->max_pack_swings) {
             int ti = find_max_hp(true, px_cur, py_cur);
@@ -5280,6 +5487,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     }
                 }
                 resolve_gh(t_cur);
+                try_trigger_clear_comet(t_cur);
                 if (in->ho_chayula_active && in->hoc_dmg_per_decay > 0.0) {
                     int n_dec = 0;
                     for (int i = 0; i < n_tmpl; ++i) if (enemies[i].hp > 1e-9 && enemies[i].decay > 1e-9) ++n_dec;
@@ -5404,6 +5612,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 rec_nc.push_back({t_cur, pow_small_int(1.0 - in->clear_hit_chance * p_sw_pc, n_hits)});
                 fire_ee(p_sw_pc, n_hits);
                 resolve_gh(t_cur);
+                try_trigger_clear_comet(t_cur);
                 tick_ash(t_cur, t_cur + strike_dt);
                 int alive_after = 0;
                 for (int i = 0; i < n_tmpl; ++i) if (enemies[i].hp > 1e-9) ++alive_after;
@@ -5509,6 +5718,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 rec_nc.push_back({t_cur, pow_small_int(1.0 - in->clear_hit_chance * p_sw_pc, n_hits)});
                 fire_ee(p_sw_pc, n_hits);
                 resolve_gh(t_cur);
+                try_trigger_clear_comet(t_cur);
 
                 double echo_delay = std::min(in->shade_echo_delay_s, 0.5 * strike_dt);
                 double tick_from = t_cur;

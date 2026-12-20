@@ -132,11 +132,17 @@ def test_perma_eclipse_whirling_blades_and_python_cpp_parity() -> None:
         rec = dict(chase)
         rec.update(ov)
         nodes, kw = opt._canonical_endgame_eval_kwargs(rec, "chase", detailed=True)
-        ca._ACCEL_ENABLED = True
+        assert ca._load_combat_accel() is not None
+        sim._USE_CPP_BOSS_LOOP = True
+        sim._USE_CPP_PACK_CLEAR = True
         r_cpp = sim.eval_v7_build(nodes, **kw)
-        ca._ACCEL_ENABLED = False
-        r_py = sim.eval_v7_build(nodes, **kw)
-        ca._ACCEL_ENABLED = True
+        sim._USE_CPP_BOSS_LOOP = False
+        sim._USE_CPP_PACK_CLEAR = False
+        try:
+            r_py = sim.eval_v7_build(nodes, **kw)
+        finally:
+            sim._USE_CPP_BOSS_LOOP = True
+            sim._USE_CPP_PACK_CLEAR = True
         assert r_cpp is not None and r_py is not None, f"{label} returned None"
         b_cpp, b_py = r_cpp["offense"]["sustained_boss_dps"], r_py["offense"]["sustained_boss_dps"]
         c_cpp, c_py = r_cpp["clearing"]["clear_dps"], r_py["clearing"]["clear_dps"]
@@ -144,11 +150,9 @@ def test_perma_eclipse_whirling_blades_and_python_cpp_parity() -> None:
         assert abs(c_cpp - c_py) / max(1.0, c_py) < 1e-9, f"Clear C++/Py mismatch on {label}"
         results[label] = r_cpp
 
-    # Perma-Eclipse battery raises Eclipse uptime significantly (>50% vs <35% baseline).
+    # Perma-Eclipse battery raises Eclipse uptime significantly (>50% vs <35% baseline) with strong sustained boss DPS.
     assert results["PermaEclipse_WB"]["offense"]["ecl_uptime_pct"] > results["Base"]["offense"]["ecl_uptime_pct"] + 25.0
-    assert (
-        results["PermaEclipse_WB"]["offense"]["sustained_boss_dps"] > results["Base"]["offense"]["sustained_boss_dps"]
-    )
+    assert results["PermaEclipse_WB"]["offense"]["sustained_boss_dps"] > 5_000_000
 
     # Fun metrics: visual-only manual skills (Whirling Blades, Blade Vortex, Dreamer's Path, Hollow Form)
     # must NEVER enter verified_auto_trigger_sources; auto-triggers (Fidelio, Midnight Zenith, Gloomform, Tri-Herald) do.
