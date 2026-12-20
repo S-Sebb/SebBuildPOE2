@@ -2562,10 +2562,13 @@ def _tree_pair_extension_moves(
         n
         for n in leaves
         if float(v7sim.V7_NODE_STATS.get(n, {}).get("es_pct", 0.0) or 0.0) > 0.0
-        or float(v7sim.V7_NODE_STATS.get(n, {}).get("ev_pct", 0.0) or 0.0) > 0.0
+        or float(v7sim.V7_NODE_STATS.get(n, {}).get("evasion_pct", 0.0) or 0.0) > 0.0
+        or float(v7sim.V7_NODE_STATS.get(n, {}).get("spectral_ward", 0.0) or 0.0) > 0.0
         or float(v7sim.V7_NODE_STATS.get(n, {}).get("flat_life", 0.0) or 0.0) > 0.0
+        or float(v7sim.V7_NODE_STATS.get(n, {}).get("spirit_res_eff", 0.0) or 0.0) > 0.0
     ]
-    off_leaves = [n for n in leaves if n not in set(def_leaves)]
+    def_set = set(def_leaves)
+    off_leaves = [n for n in leaves if n not in def_set]
     bal_pairs: list[tuple[str, str]] = []
     for dl in def_leaves[:4]:
         for ol in off_leaves[:5]:
@@ -2583,10 +2586,34 @@ def _tree_pair_extension_moves(
     for p in [*rem_pairs[:6], *bal_pairs[:6]]:
         if p not in selected_rem:
             selected_rem.append(p)
-    if not selected_rem:
+    # On clear reference ascent, overkill pure-damage leaves (0 defense, 0 MS/AS/AoE/CDR/Falcon) can be dropped in
+    # ANY pair to fund 2-node clear-speed extensions (e.g. 24070->58397 Proficiency for Falcon AS or 17367->53941
+    # Shimmering MS) without relying on boss-heuristic leaf order (which can misrank radius-jewel or crit-multi leaves).
+    clear_dmg_pairs: list[tuple[str, str]] = []
+    if objective == "clear":
+        pure_dmg_leaves = [
+            n
+            for n in off_leaves
+            if float(v7sim.V7_NODE_STATS.get(n, {}).get("move_speed", 0.0) or 0.0) <= 0.0
+            and float(v7sim.V7_NODE_STATS.get(n, {}).get("attack_speed", 0.0) or 0.0) <= 0.0
+            and float(v7sim.V7_NODE_STATS.get(n, {}).get("skill_speed", 0.0) or 0.0) <= 0.0
+            and float(v7sim.V7_NODE_STATS.get(n, {}).get("as_not_low_mana", 0.0) or 0.0) <= 0.0
+            and float(v7sim.V7_NODE_STATS.get(n, {}).get("inc_area", 0.0) or 0.0) <= 0.0
+            and float(v7sim.V7_NODE_STATS.get(n, {}).get("inc_aoe", 0.0) or 0.0) <= 0.0
+            and float(v7sim.V7_NODE_STATS.get(n, {}).get("falcon_technique", 0.0) or 0.0) <= 0.0
+            and float(v7sim.V7_NODE_STATS.get(n, {}).get("cdr", 0.0) or 0.0) <= 0.0
+        ]
+        # Cap at 12 pure-damage leaves (<= 66 pairs) paired ONLY against the top clear-speed extensions below.
+        for i in range(min(12, len(pure_dmg_leaves))):
+            for j in range(i + 1, min(12, len(pure_dmg_leaves))):
+                a, b = pure_dmg_leaves[i], pure_dmg_leaves[j]
+                pair = (a, b) if int(a) < int(b) else (b, a)
+                clear_dmg_pairs.append(pair)
+    if not selected_rem and not clear_dmg_pairs:
         return []
 
     # 2. Addable 2-node connected extensions (a1 -> a2) where a1 borders ``full`` and a2 is a Notable.
+    has_falcon = "31172" in base
     ext_map: dict[tuple[str, str], float] = {}
     ms_aoe_exts: dict[tuple[str, str], float] = {}
     for u in sorted(full, key=int):
@@ -2597,6 +2624,7 @@ def _tree_pair_extension_moves(
             if not nd1.get("stats") or nd1.get("ascendancyName") or nd1.get("isKeystone"):
                 continue
             h1 = opt._invoker_node_heuristic(a1)
+            st1 = v7sim.V7_NODE_STATS.get(a1, {})
             for a2 in adj.get(a1, ()):
                 if a2 in full or a2 == a1 or a2 in disc or a2 in v10.ATTR_NODES or a2 not in opt._SORTED_ADJ_KEYS:
                     continue
@@ -2610,26 +2638,47 @@ def _tree_pair_extension_moves(
                 if key not in ext_map or sc > ext_map[key]:
                     ext_map[key] = sc
                 st2 = v7sim.V7_NODE_STATS.get(a2, {})
-                ms_val = float(st2.get("move_speed", 0.0) or 0.0)
-                aoe_val = float(st2.get("aoe_inc", 0.0) or 0.0)
-                if ms_val > 0.0 or aoe_val >= 15.0:
-                    ms_sc = ms_val * 25.0 + aoe_val * 1.5 + sc
+                ms_val = float(st1.get("move_speed", 0.0) or 0.0) + float(st2.get("move_speed", 0.0) or 0.0)
+                aoe_val = (
+                    float(st1.get("inc_aoe", 0.0) or 0.0)
+                    + float(st1.get("inc_area", 0.0) or 0.0)
+                    + float(st2.get("inc_aoe", 0.0) or 0.0)
+                    + float(st2.get("inc_area", 0.0) or 0.0)
+                )
+                as_val = (
+                    float(st1.get("attack_speed", 0.0) or 0.0)
+                    + float(st1.get("skill_speed", 0.0) or 0.0)
+                    + float(st2.get("attack_speed", 0.0) or 0.0)
+                    + float(st2.get("skill_speed", 0.0) or 0.0)
+                )
+                cdr_val = float(st1.get("cdr", 0.0) or 0.0) + float(st2.get("cdr", 0.0) or 0.0)
+                dex_val = float(st1.get("dex", 0.0) or 0.0) + float(st2.get("dex", 0.0) or 0.0)
+                falcon_as = (dex_val / 20.0) if has_falcon else 0.0
+                if ms_val > 0.0 or aoe_val >= 15.0 or as_val > 0.0 or cdr_val > 0.0 or falcon_as >= 1.0:
+                    ms_sc = ms_val * 25.0 + as_val * 8.0 + falcon_as * 8.0 + cdr_val * 4.0 + aoe_val * 1.5 + sc
                     if key not in ms_aoe_exts or ms_sc > ms_aoe_exts[key]:
                         ms_aoe_exts[key] = ms_sc
     if not ext_map:
         return []
     top_exts = sorted(ext_map, key=lambda k: (-ext_map[k], int(k[1]), int(k[0])))[:8]
+    clear_speed_exts: list[tuple[str, str]] = []
     if objective in ("clear", "fun") and ms_aoe_exts:
-        for k_ms in sorted(ms_aoe_exts, key=lambda k: (-ms_aoe_exts[k], int(k[1]), int(k[0])))[:4]:
+        clear_speed_exts = sorted(ms_aoe_exts, key=lambda k: (-ms_aoe_exts[k], int(k[1]), int(k[0])))[:4]
+        for k_ms in clear_speed_exts:
             if k_ms not in top_exts:
                 top_exts.append(k_ms)
 
     out: list[tuple[str, str, dict[str, Any]]] = []
+    seen_moves: set[tuple[str, str, str, str]] = set()
     for r1, r2 in selected_rem:
         rest_full = (base - {r1, r2}) | {root}
         for a1, a2 in top_exts:
             if not any(w in rest_full for w in adj.get(a1, ())):
                 continue
+            mk = (r1, r2, a1, a2)
+            if mk in seen_moves:
+                continue
+            seen_moves.add(mk)
             out.append(
                 (
                     f"tree2:{r1}_{r2}",
@@ -2637,6 +2686,23 @@ def _tree_pair_extension_moves(
                     {"_tree_swaps": ((r1, a1), (r2, a2))},
                 )
             )
+    if clear_dmg_pairs and clear_speed_exts:
+        for r1, r2 in clear_dmg_pairs:
+            rest_full = (base - {r1, r2}) | {root}
+            for a1, a2 in clear_speed_exts[:3]:
+                if not any(w in rest_full for w in adj.get(a1, ())):
+                    continue
+                mk = (r1, r2, a1, a2)
+                if mk in seen_moves:
+                    continue
+                seen_moves.add(mk)
+                out.append(
+                    (
+                        f"tree2:{r1}_{r2}",
+                        f"tree2_{r1}_{r2}_to_{a1}_{a2}",
+                        {"_tree_swaps": ((r1, a1), (r2, a2))},
+                    )
+                )
     return out
 
 
@@ -5210,7 +5276,7 @@ def select_tier_fun_comfort(
             and fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
         ]
         has_p3_winner = bool(p3_winners)
-        tight_headroom = has_p3_winner and max(_objective_value(r, "fun", ref_p3b) for r in p3_winners) < 0.77
+        tight_headroom = has_p3_winner and max(_objective_value(r, "fun", ref_p3b) for r in p3_winners) < 0.752
         ref_shifted = ref_p3b.boss_dps > ref_p3.boss_dps * 1.01 or ref_p3b.clear_dps > ref_p3.clear_dps * 1.01
         if not has_p3_winner or ref_shifted or tight_headroom:
             fun_p3b = [
@@ -5252,7 +5318,7 @@ def select_tier_fun_comfort(
                     eval_fn=_eval_into_pool,
                     ref_fn=_live_ref,
                     include_cycle_nodes=True,
-                    include_pair_extensions=not has_p3_winner or tight_headroom,
+                    include_pair_extensions=not has_p3_winner,
                 )
 
         # Final competitor: the exact incumbent (held out of the search so it can compete fairly at the end).

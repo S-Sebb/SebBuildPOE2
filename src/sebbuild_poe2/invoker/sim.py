@@ -3882,9 +3882,9 @@ INVOKER_CONDITIONAL_ASSUMPTIONS: dict[str, dict[str, object]] = {
             "40% increased Mana Recovery from Flasks",
             "10% increased Mana Recovery Rate if you've used a Mana Flask in the past 8 seconds",
         ],
-        "model": "Always adds +40% Mana Recovery from Flasks. The +10% recovery rate requires recent use.",
-        "parameter_or_rule": "Lavianga's Spirits keeps the shared eight-second condition with Distilled Power active.",
-        "rationale": "The always-drinking flask counts as continuous use while equipped.",
+        "model": "Always adds +40% Mana Recovery from Flasks. The +10% recovery rate requires actively using a Mana Flask in the past 8 seconds.",
+        "parameter_or_rule": "Per Laviangas_Spirits.txt:59 ('This Flask cannot be Used'), Lavianga's Spirits NEVER satisfies the 'used a Mana Flask in the past 8 seconds' condition; only the unconditional +40% Mana Recovery from Flasks applies.",
+        "rationale": "Lavianga's Spirits constantly applies its Mana Flask effect without being Used, so recent-use 8s flask modifiers stay inactive under Lavianga's Spirits.",
     },
     "shattering": {
         "notables": ["Shattering (48658)"],
@@ -12036,6 +12036,36 @@ def eval_v7_build(
                             (now_t + 1.50, dead_e["x"], dead_e["y"], dead_e["max_hp"] * frozen_spite_hit_frac)
                         )
 
+            def _try_trigger_clear_comet(
+                now_t: float,
+                px_now: float,
+                py_now: float,
+                _enemies=enemies,
+                _meas: bool = meas,
+            ) -> None:
+                nonlocal clear_meta_energy, m_meta_comet_clear_procs, m_mana_spend
+                if _meta_mode_id != 0 and clear_meta_energy >= 240.0 - 1e-9 and _meta_comet_clear_hit > 0.0:
+                    _alive_mc = [o for o in _enemies if o["hp"] > 1e-9]
+                    if not _alive_mc:
+                        clear_meta_energy = 240.0
+                        return
+                    if _spend_m(now_t, meta_comet_single_cost):
+                        clear_meta_energy = 0.0
+                        if _meas:
+                            m_meta_comet_clear_procs += 1
+                            m_mana_spend += meta_comet_single_cost
+                        _ctgt = min(_alive_mc, key=lambda o: math.hypot(o["x"] - px_now, o["y"] - py_now))
+                        _cx, _cy = _ctgt["x"], _ctgt["y"]
+                        for _o in _enemies:
+                            if (
+                                _o["hp"] > 1e-9
+                                and math.hypot(_o["x"] - _cx, _o["y"] - _cy) <= _meta_comet_radius_m + 1e-9
+                            ):
+                                _apply_dmg(_o, _meta_comet_clear_hit, "extra")
+                        _resolve_earned_grasps_and_heralds(now_t)
+                    else:
+                        clear_meta_energy = 240.0
+
             # 3. Swing until ALL 10 enemies are dead OR `_MAX_PACK_SWINGS` reached (ZERO post-kill swings/sustain!)
             attempts = 0
             while attempts < _MAX_PACK_SWINGS:
@@ -12123,6 +12153,7 @@ def eval_v7_build(
                             if e["hp"] > 1e-9 and math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= mz_clear_r_m + 1e-9:
                                 _apply_dmg(e, _mz_hit_clear, "extra")
                     _resolve_earned_grasps_and_heralds(t_cur)
+                    _try_trigger_clear_comet(t_cur, px_cur, py_cur)
                     if ho_chayula_active and hoc_dmg_per_decay > 0.0:
                         n_dec = sum(1 for e in enemies if e["hp"] > 1e-9 and e["decay"] > 1e-9)
                         if n_dec >= 2:
@@ -12335,25 +12366,7 @@ def eval_v7_build(
                             m_ledger.min_pool = min(m_ledger.min_pool, m_ledger.cur)
 
                     _resolve_earned_grasps_and_heralds(t_cur)
-                    if _meta_mode_id != 0 and clear_meta_energy >= 240.0 - 1e-9 and _meta_comet_clear_hit > 0.0:
-                        _alive_mc = [o for o in enemies if o["hp"] > 1e-9]
-                        if _spend_m(t_cur, meta_comet_single_cost):
-                            clear_meta_energy = 0.0
-                            if meas:
-                                m_meta_comet_clear_procs += 1
-                                m_mana_spend += meta_comet_single_cost
-                            if _alive_mc:
-                                _ctgt = min(_alive_mc, key=lambda o: math.hypot(o["x"] - px_cur, o["y"] - py_cur))
-                                _cx, _cy = _ctgt["x"], _ctgt["y"]
-                                for _o in enemies:
-                                    if (
-                                        _o["hp"] > 1e-9
-                                        and math.hypot(_o["x"] - _cx, _o["y"] - _cy) <= _meta_comet_radius_m + 1e-9
-                                    ):
-                                        _apply_dmg(_o, _meta_comet_clear_hit, "extra")
-                                _resolve_earned_grasps_and_heralds(t_cur)
-                        else:
-                            clear_meta_energy = 240.0
+                    _try_trigger_clear_comet(t_cur, px_cur, py_cur)
                     _tick_ash(t_cur, t_cur + strike_dt)
                     alive_after_sw = sum(1 for e in enemies if e["hp"] > 1e-9)
                     if alive_after_sw < alive_before_sw:
@@ -12529,25 +12542,7 @@ def eval_v7_build(
                             m_ledger.min_pool = min(m_ledger.min_pool, m_ledger.cur)
 
                     _resolve_earned_grasps_and_heralds(t_cur)
-                    if _meta_mode_id != 0 and clear_meta_energy >= 240.0 - 1e-9 and _meta_comet_clear_hit > 0.0:
-                        _alive_mc = [o for o in enemies if o["hp"] > 1e-9]
-                        if _spend_m(t_cur, meta_comet_single_cost):
-                            clear_meta_energy = 0.0
-                            if meas:
-                                m_meta_comet_clear_procs += 1
-                                m_mana_spend += meta_comet_single_cost
-                            if _alive_mc:
-                                _ctgt = min(_alive_mc, key=lambda o: math.hypot(o["x"] - px_cur, o["y"] - py_cur))
-                                _cx, _cy = _ctgt["x"], _ctgt["y"]
-                                for _o in enemies:
-                                    if (
-                                        _o["hp"] > 1e-9
-                                        and math.hypot(_o["x"] - _cx, _o["y"] - _cy) <= _meta_comet_radius_m + 1e-9
-                                    ):
-                                        _apply_dmg(_o, _meta_comet_clear_hit, "extra")
-                                _resolve_earned_grasps_and_heralds(t_cur)
-                        else:
-                            clear_meta_energy = 240.0
+                    _try_trigger_clear_comet(t_cur, px_cur, py_cur)
 
                     # Spawn Shade on Final Strike; delayed Shade Dash echo fires ONLY if living enemies remain after player hit!
                     echo_delay = min(_SHADE_ECHO_DELAY_S, 0.5 * strike_dt)

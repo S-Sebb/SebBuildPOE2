@@ -509,3 +509,52 @@ def test_r2_pair_extension_moves_no_imbibed_power_and_mid_amulet_hint() -> None:
     if "8143" in {str(x) for x in (nested["mid"].get("asc_nodes") or ())}:
         assert "spirit" not in am_hint
         assert "mana regeneration" not in am_hint
+
+
+def test_r2_final_whirling_blades_clear_comet_parity_and_abc_docstring() -> None:
+    """R2-final polish: WB clear triggers & pays for Comet with Python==C++ parity; ABC docstring matches Lavianga P1."""
+    abc_doc = v7sim.INVOKER_CONDITIONAL_ASSUMPTIONS["altered_brain_chemistry"]
+    assert "Laviangas_Spirits.txt:59" in abc_doc["parameter_or_rule"]
+    assert "NEVER" in abc_doc["parameter_or_rule"]
+
+    nested = _load_nested()
+    chase = dict(nested["chase"])
+    inv_ss = next(
+        a["asc_nodes"]
+        for a in v7sim.enumerate_invoker_ascendancies(include_meta_spell_branch=True)
+        if "63236" in set(a["asc_nodes"]) and "8143" in set(a["asc_nodes"])
+    )
+    wb_base = fcs._apply_patch(
+        chase,
+        {
+            "ascendancy": "invoker",
+            "asc_nodes": list(inv_ss),
+            "asc_overrides": None,
+            "clear_skill_mode": "whirling_blades",
+            "use_blade_vortex": True,
+            "use_original_sin": False,
+            "extra_spirit_buff": "none",
+            "herald_mode": "none",
+            "use_ghost_dance": False,
+            "use_her_decl": False,
+            "clarity_tier": 1,
+            "precision_tier": 0,
+            "use_belmunds_bane": False,
+            "boots_mode": "rare",
+            "use_lavianga": True,
+            "weapon_style": "triple_ele",
+            "utility_gem_lv_cap": 20,
+        },
+    )
+    wb_coc = fcs._apply_patch(wb_base, {"meta_trigger_mode": "coc_comet"})
+    wb_none = fcs._apply_patch(wb_base, {"meta_trigger_mode": "none"})
+    nodes_c, kw_c = opt._canonical_endgame_eval_kwargs(wb_coc, "chase", travel_map=None, detailed=True)
+    nodes_n, kw_n = opt._canonical_endgame_eval_kwargs(wb_none, "chase", travel_map=None, detailed=True)
+    r_py_c, r_cpp_c = _eval_py_and_cpp(nodes_c, kw_c)
+    _r_py_n, r_cpp_n = _eval_py_and_cpp(nodes_n, kw_n)
+    assert r_cpp_c["meta_comet_clear_procs"] >= 1.0
+    assert r_py_c["clearing"]["clear_mana_spend_s"] == pytest.approx(
+        r_cpp_c["clearing"]["clear_mana_spend_s"], rel=1e-9
+    )
+    # Triggering Comet during WB clear must actually pay its mana cost (higher clear_mana_spend_s than meta=none).
+    assert r_cpp_c["clearing"]["clear_mana_spend_s"] > r_cpp_n["clearing"]["clear_mana_spend_s"]

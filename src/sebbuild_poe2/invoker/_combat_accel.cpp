@@ -5375,6 +5375,39 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             }
         };
 
+        auto try_trigger_clear_comet = [&](double now_t) {
+            if (in->meta_mode_id != 0 && clear_meta_energy >= 240.0 - 1e-9 && in->meta_comet_clear_hit > 0.0) {
+                int cti = -1;
+                double best_d = 1e18;
+                for (int i = 0; i < n_tmpl; ++i) {
+                    if (enemies[i].hp > 1e-9) {
+                        double dd = std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur);
+                        if (dd < best_d) { best_d = dd; cti = i; }
+                    }
+                }
+                if (cti < 0) {
+                    clear_meta_energy = 240.0;
+                    return;
+                }
+                if (spend_m(now_t, in->meta_comet_single_cost)) {
+                    clear_meta_energy = 0.0;
+                    if (meas) {
+                        ++out->meta_comet_clear_procs;
+                        out->m_mana_spend += in->meta_comet_single_cost;
+                    }
+                    double cx = enemies[cti].x, cy = enemies[cti].y;
+                    for (int oi = 0; oi < n_tmpl; ++oi) {
+                        if (enemies[oi].hp > 1e-9 && std::hypot(enemies[oi].x - cx, enemies[oi].y - cy) <= in->meta_comet_radius_m + 1e-9) {
+                            apply_dmg(enemies[oi], in->meta_comet_clear_hit, 7, 0.0, in->cl_frz_mult_base);
+                        }
+                    }
+                    resolve_gh(now_t);
+                } else {
+                    clear_meta_energy = 240.0;
+                }
+            }
+        };
+
         int attempts = 0;
         while (attempts < in->max_pack_swings) {
             int ti = find_max_hp(true, px_cur, py_cur);
@@ -5454,6 +5487,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     }
                 }
                 resolve_gh(t_cur);
+                try_trigger_clear_comet(t_cur);
                 if (in->ho_chayula_active && in->hoc_dmg_per_decay > 0.0) {
                     int n_dec = 0;
                     for (int i = 0; i < n_tmpl; ++i) if (enemies[i].hp > 1e-9 && enemies[i].decay > 1e-9) ++n_dec;
@@ -5578,34 +5612,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 rec_nc.push_back({t_cur, pow_small_int(1.0 - in->clear_hit_chance * p_sw_pc, n_hits)});
                 fire_ee(p_sw_pc, n_hits);
                 resolve_gh(t_cur);
-                if (in->meta_mode_id != 0 && clear_meta_energy >= 240.0 - 1e-9 && in->meta_comet_clear_hit > 0.0) {
-                    int cti = -1;
-                    double best_d = 1e18;
-                    for (int i = 0; i < n_tmpl; ++i) {
-                        if (enemies[i].hp > 1e-9) {
-                            double dd = std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur);
-                            if (dd < best_d) { best_d = dd; cti = i; }
-                        }
-                    }
-                    if (spend_m(t_cur, in->meta_comet_single_cost)) {
-                        clear_meta_energy = 0.0;
-                        if (meas) {
-                            ++out->meta_comet_clear_procs;
-                            out->m_mana_spend += in->meta_comet_single_cost;
-                        }
-                        if (cti >= 0) {
-                            double cx = enemies[cti].x, cy = enemies[cti].y;
-                            for (int oi = 0; oi < n_tmpl; ++oi) {
-                                if (enemies[oi].hp > 1e-9 && std::hypot(enemies[oi].x - cx, enemies[oi].y - cy) <= in->meta_comet_radius_m + 1e-9) {
-                                    apply_dmg(enemies[oi], in->meta_comet_clear_hit, 7, 0.0, in->cl_frz_mult_base);
-                                }
-                            }
-                            resolve_gh(t_cur);
-                        }
-                    } else {
-                        clear_meta_energy = 240.0;
-                    }
-                }
+                try_trigger_clear_comet(t_cur);
                 tick_ash(t_cur, t_cur + strike_dt);
                 int alive_after = 0;
                 for (int i = 0; i < n_tmpl; ++i) if (enemies[i].hp > 1e-9) ++alive_after;
@@ -5711,34 +5718,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 rec_nc.push_back({t_cur, pow_small_int(1.0 - in->clear_hit_chance * p_sw_pc, n_hits)});
                 fire_ee(p_sw_pc, n_hits);
                 resolve_gh(t_cur);
-                if (in->meta_mode_id != 0 && clear_meta_energy >= 240.0 - 1e-9 && in->meta_comet_clear_hit > 0.0) {
-                    int cti = -1;
-                    double best_d = 1e18;
-                    for (int i = 0; i < n_tmpl; ++i) {
-                        if (enemies[i].hp > 1e-9) {
-                            double dd = std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur);
-                            if (dd < best_d) { best_d = dd; cti = i; }
-                        }
-                    }
-                    if (spend_m(t_cur, in->meta_comet_single_cost)) {
-                        clear_meta_energy = 0.0;
-                        if (meas) {
-                            ++out->meta_comet_clear_procs;
-                            out->m_mana_spend += in->meta_comet_single_cost;
-                        }
-                        if (cti >= 0) {
-                            double cx = enemies[cti].x, cy = enemies[cti].y;
-                            for (int oi = 0; oi < n_tmpl; ++oi) {
-                                if (enemies[oi].hp > 1e-9 && std::hypot(enemies[oi].x - cx, enemies[oi].y - cy) <= in->meta_comet_radius_m + 1e-9) {
-                                    apply_dmg(enemies[oi], in->meta_comet_clear_hit, 7, 0.0, in->cl_frz_mult_base);
-                                }
-                            }
-                            resolve_gh(t_cur);
-                        }
-                    } else {
-                        clear_meta_energy = 240.0;
-                    }
-                }
+                try_trigger_clear_comet(t_cur);
 
                 double echo_delay = std::min(in->shade_echo_delay_s, 0.5 * strike_dt);
                 double tick_from = t_cur;
