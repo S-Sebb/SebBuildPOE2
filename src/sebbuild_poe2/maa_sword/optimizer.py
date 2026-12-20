@@ -2617,6 +2617,7 @@ def build_maa_whole_build_cost_ledger(
                 w_sl = {
                     "Weapon2": 0.34,
                     "Weapon1": 0.34,
+                    "Weapon3": 0.25,
                     "Offhand2": 0.14 if _oh2_is_shield else 0.34,
                     "Offhand1": 0.34,
                     "Gloves1": 0.11,
@@ -15169,6 +15170,7 @@ def _expand_and_select_late_chase_fun_comfort(
                 "wb": p.get("warband_choice", "none"),
                 "cb": bool(gs_d.get("use_cradle_of_blood", False)),
                 "ws3gt": bool(gs_d.get("use_ws3_greentusk", False)),
+                "ws3_wb": gs_d.get("ws3_warband_sword_base", ""),
                 "ws1_sw": gs_d.get("ws1_sword_base", ""),
                 "amu": gs_d.get("amulet_mode"),
                 "body": gs_d.get("body_mode"),
@@ -15397,6 +15399,99 @@ def _expand_and_select_late_chase_fun_comfort(
                         ),
                         tmpl_row,
                     )
+            # Combined pure-clear + Seething Metal + Rain of Steel + WS3 Greentusk probes for BOTH
+            # `DamageOptimumRef` AND the fun-comfort candidate pool (guarantees >=75% of the true combined optimum!).
+            if _is_maa_bkt and a_idx == 0:
+                _pr_lv_c = int(RP.PRISM_OF_BELIEF_MAX_LEVEL[t])
+                _pr_socks_c = _pure_clear_prism_sockets(a_row)
+                _pr_cyc_arg = (_pr_socks_c[0], _pr_lv_c) if (_pr_socks_c and _pr_lv_c > 0) else None
+                _top_clr_bars = [
+                    (lbl_b, list(sups_b))
+                    for lbl_b, sups_b in _PURE_CLEAR_CYC_BARS[:2]
+                    if _cyc_bar_categories_ok(sups_b)
+                ]
+                for _cb_l, _cb_s in _top_clr_bars:
+                    _base_gs_c = dict(_chase_clr_gs or {})
+                    # 1. Combined Seething Metal + Rain of Steel + Deep Trance + Prism + Pure-Clear Cyclone
+                    _enqueue(
+                        f"{a_lbl}|comb_seething_ros={_cb_l}",
+                        _make_variant_payload(
+                            a_row,
+                            asc_preset_override=_slum_asc,
+                            sp_pre="seething_hob_berserk_vit2",
+                            gs_override={**_base_gs_c, "amulet_mode": "rare_melee_spirit_attr"},
+                            ss_override={"Cyclone": _cb_s},
+                            anoint_override="Deep Trance",
+                            prism_cyclone=_pr_cyc_arg,
+                            opt_override={"use_rain_of_steel": True},
+                            drop_travel=True,
+                        ),
+                        tmpl_row,
+                    )
+                    # 2. Combined Seething Metal + Rain of Steel + WS3 Greentusk + Deep Trance + Prism
+                    _enqueue(
+                        f"{a_lbl}|comb_seething_ros_ws3gt={_cb_l}",
+                        _make_variant_payload(
+                            a_row,
+                            asc_preset_override=_slum_asc,
+                            sp_pre="seething_hob_berserk_vit2",
+                            gs_override={
+                                **_base_gs_c,
+                                "amulet_mode": "rare_melee_spirit_attr",
+                                "use_ws3_greentusk": True,
+                            },
+                            ss_override={"Cyclone": _cb_s},
+                            anoint_override="Deep Trance",
+                            prism_cyclone=_pr_cyc_arg,
+                            opt_override={"use_rain_of_steel": True},
+                            drop_travel=True,
+                        ),
+                        tmpl_row,
+                    )
+                    # 3. Combined WS3 Greentusk + Deep Trance + Prism + Pure-Clear Cyclone (and with Blink in Chase!)
+                    _enqueue(
+                        f"{a_lbl}|comb_ws3gt={_cb_l}",
+                        _make_variant_payload(
+                            a_row,
+                            asc_preset_override=_slum_asc,
+                            gs_override={**_base_gs_c, "use_ws3_greentusk": True},
+                            ss_override={"Cyclone": _cb_s},
+                            anoint_override="Deep Trance",
+                            prism_cyclone=_pr_cyc_arg,
+                            drop_travel=True,
+                        ),
+                        tmpl_row,
+                    )
+                    if t == "chase":
+                        # 4. Chase Blink + Trampletoe + Deep Trance + Prism + Pure-Clear Cyclone (+ optional WS3 / RoS)
+                        for _bl_tag, _bl_extra_gs, _bl_extra_opt in (
+                            ("blink_prism", {}, None),
+                            ("blink_prism_ws3gt", {"use_ws3_greentusk": True}, None),
+                            ("blink_prism_ros", {}, {"use_rain_of_steel": True}),
+                            ("blink_prism_ws3gt_ros", {"use_ws3_greentusk": True}, {"use_rain_of_steel": True}),
+                        ):
+                            _enqueue(
+                                f"{a_lbl}|comb_{_bl_tag}={_cb_l}",
+                                _make_variant_payload(
+                                    a_row,
+                                    asc_preset_override=_slum_asc,
+                                    sp_pre="blink_hob_berserk_vit2",
+                                    gs_override={
+                                        **_base_gs_c,
+                                        "amulet_mode": "rare_melee_spirit_attr",
+                                        **_bl_extra_gs,
+                                    },
+                                    ss_override={
+                                        "Cyclone": _cb_s,
+                                        "Blink": ["Uhtred's Constellation", "Cooldown Recovery II"],
+                                    },
+                                    anoint_override="Deep Trance",
+                                    prism_cyclone=_pr_cyc_arg,
+                                    opt_override=_bl_extra_opt,
+                                    drop_travel=True,
+                                ),
+                                tmpl_row,
+                            )
             for _hb_lbl, _hb_sups in _hybrid_aoe_cyc_bars:
                 # Fair competition: evaluate BOTH Pit Fighter (`Blood of the Arena 49529`, asc_preset_override=None)
                 # AND Slumborn Cunning (`Sand of the Dunes 52303`, _slum_asc) on hybrid clear & Chase Blink packages!
@@ -15584,6 +15679,7 @@ def _expand_and_select_late_chase_fun_comfort(
                     "boots_rune": _gbr_wb,
                     "helm_rune": _gbr_wb,
                     "belt_mode": "mageblood_crit_jade_res" if t == "chase" else "rare_heavy_armour_str",
+                    "ws3_warband_sword_base": "Greatsword",
                 }
                 _tech_trials.extend(
                     [
@@ -15706,7 +15802,11 @@ def _expand_and_select_late_chase_fun_comfort(
                             {
                                 "clear_skill_mode": "fangs_of_agnar",
                                 "asc_preset_override": "maa_mutewind_warband_mountain",
-                                "gs_override": {**_wb_chase_gs, "sword_base": "Agnar"},
+                                "gs_override": {
+                                    **_wb_chase_gs,
+                                    "sword_base": "Agnar",
+                                    "ws3_warband_sword_base": "Agnar",
+                                },
                                 "ss_override": {
                                     "Fangs of Agnar": [
                                         "Elemental Armament II",
@@ -16385,7 +16485,7 @@ def _expand_and_select_late_chase_fun_comfort(
             _pk["weapon_set_1_nodes"] = []
             _pk["weapon_set_2_nodes"] = []
             _enqueue(f"{_top_lbl}|bespoke_knight={_klbl}", _pk, _top_tmpl)
-        # Enqueue bespoke Life/EHP-repaired Warbands (Redblade, Brinerot, Mutewind) so ALL 3 pass Late & Chase gates!
+        # Enqueue bespoke Life/EHP-repaired Warbands (Redblade, Brinerot, Mutewind) with dedicated Set III thrown sword!
         for _wblbl, _wbap in (
             ("redblade_rep", "maa_redblade_warband_malice"),
             ("brinerot_rep", "maa_brinerot_warband_malice"),
@@ -16396,7 +16496,7 @@ def _expand_and_select_late_chase_fun_comfort(
                 _top_row,
                 asc_preset_override=_wbap,
                 sp_pre="hob_berserk_vit2",
-                gs_override=_gs_k_rare,
+                gs_override={**_gs_k_rare_late, "ws3_warband_sword_base": "Greatsword"},
                 rot_override=_rot_variants[3][1],
                 drop_travel=True,
             )

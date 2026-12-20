@@ -81,12 +81,14 @@ def build_rare_v3(
 def make_agnar(tier: str, char_lv: int, *, slot: str = "Weapon2", augments: list[str] | None = None) -> LiteralItem:
     """PoE2 1.0 `Agnar` (Vampiric Longsword) with roll-policy-compliant rolls (`Agnar.txt`, `Unique_Two_Hand_Swords.txt:47-57`)."""
     t = tier.strip().lower()
+    # Priority-1 `Unique_Two_Hand_Swords.txt:56` specifies fixed `Grants Skill: Level 15 Fangs of Agnar`.
+    granted_lv = 15
     if t in ("early", "mid"):
-        c_lo, c_hi, crit_add, cdb, leech, immob, granted_lv = 2.0, 5.0, 5.0, 12.0, 9.0, 65.0, 15
+        c_lo, c_hi, crit_add, cdb, leech, immob = 2.0, 5.0, 5.0, 12.0, 9.0, 65.0
     elif t == "late":
-        c_lo, c_hi, crit_add, cdb, leech, immob, granted_lv = 3.0, 6.0, 6.0, 15.0, 10.0, 85.0, 17
+        c_lo, c_hi, crit_add, cdb, leech, immob = 3.0, 6.0, 6.0, 15.0, 10.0, 85.0
     else:
-        c_lo, c_hi, crit_add, cdb, leech, immob, granted_lv = 3.5, 6.5, 7.0, 18.0, 11.0, 90.0, 18
+        c_lo, c_hi, crit_add, cdb, leech, immob = 3.5, 6.5, 7.0, 18.0, 11.0, 90.0
     eff_augs = (
         list(augments)
         if augments is not None

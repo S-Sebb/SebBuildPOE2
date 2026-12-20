@@ -543,6 +543,7 @@ class MaaGearSpec:
     use_ws3_greentusk: bool = (
         False  # True -> MAA Manifold Master (`50042`) Set III Dual Greentusk + Engage (3 Frenzy + Parried)
     )
+    ws3_warband_sword_base: str = ""  # Dedicated Set III thrown sword for MAA Warband (`Forge`/`Conduit`/`Tempest`; e.g. "Greatsword", "Agnar", "Oro's Sacrifice")
     special_variants: tuple[dict, ...] = ()  # Drop-in hook for `core.special_variants`
 
     def to_dict(self) -> dict:
@@ -568,10 +569,11 @@ class MaaGearSpec:
         ws1 = f":ws1={self.ws1_sword_base}" if self.ws1_sword_base else ""
         cb = ":cb=1" if self.use_cradle_of_blood else ""
         gt = ":ws3gt=1" if self.use_ws3_greentusk else ""
+        wb3 = f":ws3wb={self.ws3_warband_sword_base}" if self.ws3_warband_sword_base else ""
         return (
             f"{self.helm_mode}{hr}|{self.body_mode}|{self.amulet_mode}|{self.belt_mode}|"
             f"{self.sword_base}{ws1}:{self.sword_suffixes}:{self.weapon_runes}|"
-            f"g={self.gloves_rune}{gm}:gc={int(self.gloves_crit)}{bt}{br}{r2}{cb}{gt}|s={self.sustain_mode}"
+            f"g={self.gloves_rune}{gm}:gc={int(self.gloves_crit)}{bt}{br}{r2}{cb}{gt}{wb3}|s={self.sustain_mode}"
         )
 
 
@@ -1525,6 +1527,13 @@ def build_maa_architecture_items(
     _ws1_sw = str(spec.ws1_sword_base or "").strip()
     if _ws1_sw and _ws1_sw != spec.sword_base:
         by_slot["Weapon1"] = make_2h_sword_for_spec(t, _ws1_sw, spec.sword_suffixes, spec.weapon_runes, slot="Weapon1")
+    by_slot.pop("Weapon3", None)
+    _ws3_wb = str(spec.ws3_warband_sword_base or "").strip()
+    if _ws3_wb and not spec.use_ws3_greentusk:
+        # Dedicated Set III thrown sword for MAA Warband (`Tempest_of_the_Snowy_Peaks.txt:43`:
+        # "Cannot Attack with thrown weapon until recalled"). Uses clean iron runes (no Limited-1 collision).
+        _ws3_runes = "iron_iron"
+        by_slot["Weapon3"] = make_2h_sword_for_spec(t, _ws3_wb, spec.sword_suffixes, _ws3_runes, slot="Weapon3")
     by_slot.pop("Offhand2", None)
     if spec.giants_blood and spec.offhand_mode and spec.offhand_mode != "none":
         mh_limited: set[str] = set()
@@ -2285,6 +2294,7 @@ def build_maa_architecture_items(
         "Weapon1",
         "Weapon2",
         "Offhand2",
+        "Weapon3",
         "Helm1",
         "BodyArmour1",
         "Gloves1",

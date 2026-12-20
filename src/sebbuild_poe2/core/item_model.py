@@ -1988,6 +1988,8 @@ def aggregate_loadout(
                 wsets = frozenset({1})
             elif it.slot in ("Weapon2", "Offhand2"):
                 wsets = frozenset({2})
+            elif it.slot in ("Weapon3", "Offhand3"):
+                wsets = frozenset({3})
             else:
                 wsets = frozenset({1, 2})
             sock_ov = int(it.computed_global.get("augment_socket_override", 0.0))
@@ -2030,7 +2032,7 @@ def aggregate_loadout(
     by_slot = {it.slot: it for it in items}
     mh = by_slot.get(mh_pref) or by_slot.get(mh_alt)
     oh = by_slot.get(oh_pref) if mh_pref in by_slot else by_slot.get(oh_alt)
-    inactive_slots = {mh_alt, oh_alt} if mh_pref in by_slot else set()
+    inactive_slots = ({mh_alt, oh_alt} if mh_pref in by_slot else set()) | {"Weapon3", "Offhand3"}
 
     active_items = [it for it in items if it.slot not in inactive_slots]
     is_dw = bool(

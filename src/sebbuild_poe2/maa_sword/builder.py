@@ -195,7 +195,7 @@ def _granted_no_res_skill_levels(items_or_gear: Sequence | None) -> dict[str, in
         if name == "Oro's Sacrifice":
             out["Infernal Step"] = 13
         elif name == "Agnar":
-            out.setdefault("Fangs of Agnar", 17)
+            out.setdefault("Fangs of Agnar", 15)
         elif name == "Atziri's Acuity":
             out["Herald of the Royal Queen"] = 9
         elif name == "Birth of Fury":
@@ -2913,6 +2913,7 @@ ZH_AUG_MAP = {
 ZH_SLOT_RARE_NAME = {
     "Weapon1": "稀有雙手巨劍",
     "Weapon2": "稀有雙手巨劍",
+    "Weapon3": "稀有套裝 III 投擲雙手劍",
     "Offhand2": "稀有副手雙手劍",
     "Helm1": "稀有護甲頭盔",
     "BodyArmour1": "稀有護甲胸甲",
@@ -3917,6 +3918,8 @@ _SLOT_MAP_POB = {
     "Offhand2": "Weapon 2 Swap",
     "Weapon1": "Weapon 1",
     "Offhand1": "Weapon 2",
+    "Weapon3": "Weapon 1 Set 3",
+    "Offhand3": "Weapon 2 Set 3",
     "BodyArmour1": "Body Armour",
     "Helm1": "Helmet",
     "Gloves1": "Gloves",
@@ -4228,11 +4231,11 @@ _MAA_SKILL_WS_BINDING = {
     "Blade Plunge": ("I", "<green>{【套裝 I】}", frozenset({1})),
     "Fangs of Agnar": ("I", "<green>{【套裝 I】}", frozenset({1})),
     "Gladiator's Prowess": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
-    "Engage": ("BOTH", "<rgb(110, 195, 255)>{【套裝 III】}", frozenset({1, 2})),
+    "Engage": ("III", "<rgb(110, 195, 255)>{【套裝 III】}", frozenset({3})),
     "Ancestral Cry": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
-    "Forge of the Molten One": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
-    "Conduit of the Stormy Seas": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
-    "Tempest of the Snowy Peaks": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Forge of the Molten One": ("III", "<rgb(110, 195, 255)>{【套裝 III】}", frozenset({3})),
+    "Conduit of the Stormy Seas": ("III", "<rgb(110, 195, 255)>{【套裝 III】}", frozenset({3})),
+    "Tempest of the Snowy Peaks": ("III", "<rgb(110, 195, 255)>{【套裝 III】}", frozenset({3})),
     "Sand of the Dunes": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Echoing Strikes": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Shock and Awe": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
@@ -5192,6 +5195,11 @@ def export_endgame_stage_with_jewels(
         has_blood_magic=has_bm_pv,
         end_result=sim_result,
     )
+    _pv_num_ws = (
+        3
+        if (any(3 in sk.weapon_sets for sk in stage_spec.skills) or "Weapon 1 Set 3" in stage_spec.items_by_slot)
+        else 2
+    )
     pob_xml = _inject_pob2_campaign_config(
         SE.build_pob2_xml_with_weapon_sets(
             [stage_spec],
@@ -5199,6 +5207,7 @@ def export_endgame_stage_with_jewels(
             ascend_class_name=_pv_asc_name,
             resistance_penalty=-60,
             gem_meta_map=_CORE_GEM_META,
+            num_weapon_sets=_pv_num_ws,
             validate=True,
         ),
         karui_lesson=str(sim_result.get("karui_lesson") or "kaom"),
@@ -6543,6 +6552,12 @@ def main() -> None:
     Cd, Co = C["defenses"], C["offense"]
     C_res = [int(x) for x in Cd["res"].split("/")]
     _, _all_asc_name, _ = _resolve_duelist_asc_meta(C.get("asc_nodes") or (), C)
+    _all_num_ws = (
+        3
+        if any(3 in sk.weapon_sets for st in pob_stage_specs for sk in st.skills)
+        or any("Weapon 1 Set 3" in st.items_by_slot for st in pob_stage_specs)
+        else 2
+    )
     pob_xml = SE.build_pob2_xml_with_weapon_sets(
         pob_stage_specs,
         class_name="Duelist",
@@ -6570,6 +6585,7 @@ def main() -> None:
         active_stage_index=10,
         resistance_penalty=-60,
         gem_meta_map=_CORE_GEM_META,
+        num_weapon_sets=_all_num_ws,
         validate=True,
     )
     # Deduplicate weapon-locked 2H sword: in PoE2 1.0, Weapon 1 & Weapon 1 Swap lock the SAME single 2H sword

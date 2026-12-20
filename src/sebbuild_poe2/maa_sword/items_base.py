@@ -1874,6 +1874,8 @@ def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_a
     # Preserve strict Limited-to-1 augment uniqueness check across all equipped slots.
     seen_limited: dict[str, str] = {}
     for it in items:
+        if it.slot in ("Weapon3", "Offhand3"):
+            continue
         for ak in it.augments or []:
             aname = AUGMENTS[ak].name if ak in AUGMENTS else ak
             if ak in LIMITED_1_AUGMENTS or aname in LIMITED_1_AUGMENTS:
@@ -1904,7 +1906,7 @@ def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_a
         by_slot_m = {it.slot: it for it in items}
         mh_m = by_slot_m.get("Weapon2") or by_slot_m.get("Weapon1")
         oh_m = by_slot_m.get("Offhand2") if "Weapon2" in by_slot_m else by_slot_m.get("Offhand1")
-        inactive_m = {"Weapon1", "Offhand1"} if "Weapon2" in by_slot_m else set()
+        inactive_m = ({"Weapon1", "Offhand1"} if "Weapon2" in by_slot_m else set()) | {"Weapon3", "Offhand3"}
         active_items_m = [it for it in items if it.slot not in inactive_m]
         active_weps_m = [
             w for w in (mh_m, oh_m) if w is not None and BASES[w.base_name].item_class in im.WEAPON_CLASSES
@@ -1950,7 +1952,7 @@ def aggregate_gear(items: list[LiteralItem], giants_blood: bool = True, weapon_a
     by_slot = {it.slot: it for it in items}
     mh = by_slot.get("Weapon2") or by_slot.get("Weapon1")
     oh = by_slot.get("Offhand2") if "Weapon2" in by_slot else by_slot.get("Offhand1")
-    inactive_slots = {"Weapon1", "Offhand1"} if "Weapon2" in by_slot else set()
+    inactive_slots = ({"Weapon1", "Offhand1"} if "Weapon2" in by_slot else set()) | {"Weapon3", "Offhand3"}
     active_items = [it for it in items if it.slot not in inactive_slots]
     is_dw = bool(
         mh is not None

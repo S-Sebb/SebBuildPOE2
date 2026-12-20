@@ -1374,6 +1374,9 @@ class V3Blueprint:
     use_ws3_greentusk: bool = (
         False  # MAA `Manifold Master` (`50042`) Set III Dual `Greentusk` + `Engage` (3 Frenzy + Parried)
     )
+    ws3_swap_overhead_s: float = (
+        0.25  # Deterministic Set III <-> Set II weapon swap overhead in seconds (used by WS3 Greentusk + Engage)
+    )
     ws1_sword_base: str = ""  # Optional WS1 2H Sword swap (e.g. "Oro's Sacrifice", "Agnar")
     use_cradle_of_blood: bool = False  # Blood Magic Mana Flask (`Cradle_of_Blood.txt`: Bloodwell Extra Phys)
     use_ancestral_cry: bool = False  # `AncestralCryPlayer`: Volcanic Steps + Volcanic Eruption
@@ -12028,14 +12031,33 @@ def simulate_v3_build_tier(
         elif knight_standard == "vaal":
             _clear_mult_extra *= 1.0 + 0.10 * knight_banner_uptime
 
-    # MAA `Lessons in War` (`635`) Warbands (requires `635` in asc_nodes & `50042` Manifold Master Set III thrown sword)
+    # MAA `Lessons in War` (`635`) Warbands (requires `635` in asc_nodes, `50042` Manifold Master, AND an actually
+    # equipped dedicated Set III thrown weapon in slot `Weapon3` — per `Tempest_of_the_Snowy_Peaks.txt:43-45`
+    # "Cannot Attack with thrown weapon until recalled", NEVER silently borrowing WS2's active sword!).
     # Exact Priority-1 tables from `Forge_of_the_Molten_One.txt`, `Conduit_of_the_Stormy_Seas.txt`,
     # `Tempest_of_the_Snowy_Peaks.txt`, and `tree-1.0.0.json`!
+    _extra_boss_cost_s = 0.0
+    _extra_clr_cost_s = 0.0
     _warband_eff = (bp.warband_choice or "none").strip().lower()
-    _has_warband_node = is_maa and ("635" in asc_set_init) and ("50042" in asc_set_init)
-    _warband_summary: dict[str, object] = {"active": False, "warband": "none"}
+    _wb_wep3 = next((it for it in items if it.slot == "Weapon3"), None)
+    _has_warband_node = (
+        is_maa
+        and ("635" in asc_set_init)
+        and ("50042" in asc_set_init)
+        and (not bp.use_ws3_greentusk)
+        and (_wb_wep3 is not None)
+    )
+    _warband_summary: dict[str, object] = {
+        "active": False,
+        "warband": _warband_eff if _warband_eff in ("redblade", "brinerot", "mutewind") else "none",
+        **(
+            {"reason": "no_ws3_thrown_weapon"}
+            if (_warband_eff in ("redblade", "brinerot", "mutewind") and _wb_wep3 is None)
+            else {}
+        ),
+    }
     _wb_lv = max(1, min(20, int(other_base_lv)))
-    if _has_warband_node and _warband_eff in ("redblade", "brinerot", "mutewind"):
+    if _has_warband_node and _warband_eff in ("redblade", "brinerot", "mutewind") and _wb_wep3 is not None:
         _wb_inc_all = (
             tst["inc_attack"]
             + tst["inc_sword"]
@@ -12044,14 +12066,48 @@ def simulate_v3_build_tier(
             + tst["inc_generic_dmg"]
             + gg.get("inc_attack", 0.0)
         )
-        # Thrown Set III weapon base (same tier sword as Weapon2; e.g. Agnar/Oro if equipped, else rare Greatsword)
-        _wb_weapon_base_phys = float(base_p_hit)
-        _wb_weapon_base_cold = 0.5 * (float(comb_c_min) + float(comb_c_max))
-        _wb_weapon_base_fire = 0.5 * (float(comb_f_min) + float(comb_f_max))
-        _wb_weapon_base_light = 0.5 * (float(comb_l_min) + float(comb_l_max))
+        # Actual dedicated Set III thrown weapon (`Weapon3`) local damage & attack speed!
+        _w3_loc = _wb_wep3.computed_local or {}
+        _wb_weapon_base_phys = 0.5 * (float(_w3_loc.get("phys_min", 0.0)) + float(_w3_loc.get("phys_max", 0.0)))
+        _wb_weapon_base_cold = 0.5 * (float(_w3_loc.get("cold_min", 0.0)) + float(_w3_loc.get("cold_max", 0.0)))
+        _wb_weapon_base_fire = 0.5 * (float(_w3_loc.get("fire_min", 0.0)) + float(_w3_loc.get("fire_max", 0.0)))
+        _wb_weapon_base_light = 0.5 * (float(_w3_loc.get("light_min", 0.0)) + float(_w3_loc.get("light_max", 0.0)))
         _wb_weapon_tot = max(
             1.0, _wb_weapon_base_phys + _wb_weapon_base_cold + _wb_weapon_base_fire + _wb_weapon_base_light
         )
+        # Honest throw cast time & Mana/Life cost (thrown once per 10s duration; swap+throw displaces active attack time)
+        _wb_throw_aps = max(0.5, float(_w3_loc.get("aps", 1.25)) * (1.0 + tot_inc_as / 100.0))
+        _wb_throw_cast_s = (1.0 / _wb_throw_aps) + max(0.0, float(bp.ws3_swap_overhead_s))
+        _wb_recast_cadence_s = (
+            10.0  # `Forge`/`Tempest` 10s duration (6s CD); `Conduit` 30s dur / 10-hit depletion ~6-10s
+        )
+        _wb_time_mult = max(0.75, 1.0 - (_wb_throw_cast_s / _wb_recast_cadence_s))
+        _wb_mana_cost = float(WARBAND_REDBLADE_TBL[_wb_lv]["mana"])
+        _extra_boss_cost_s += _wb_mana_cost / _wb_recast_cadence_s
+        _extra_clr_cost_s += _wb_mana_cost / _wb_recast_cadence_s
+        _boss_mult_extra *= _wb_time_mult
+        _clear_mult_extra *= _wb_time_mult
+        _wb_sk_label = {
+            "redblade": "Forge of the Molten One",
+            "brinerot": "Conduit of the Stormy Seas",
+            "mutewind": "Tempest of the Snowy Peaks",
+        }[_warband_eff]
+        _b_wb_list = list(manual_actions_out["bossing"].get("setup_actions") or ())
+        if not any(isinstance(x, dict) and x.get("skill") == _wb_sk_label for x in _b_wb_list):
+            _b_wb_list.append(
+                {
+                    "skill": _wb_sk_label,
+                    "role": f"Set III thrown {_wb_wep3.name} ({_wb_wep3.base_name}) -> Warband hazard",
+                    "casts_48cyc": round(tot_t_mc / _wb_recast_cadence_s, 1),
+                    "avg_cadence_s": round(_wb_recast_cadence_s, 2),
+                }
+            )
+            manual_actions_out["bossing"]["setup_actions"] = _b_wb_list
+            manual_actions_out["bossing"]["setup_button_count"] = len(_b_wb_list)
+            manual_actions_out["bossing"]["total_combat_buttons"] = 2 + len(_b_wb_list)
+            manual_actions_out["bossing"]["weapon_swaps_per_boss_fight"] = max(
+                2, int(manual_actions_out["bossing"].get("weapon_swaps_per_boss_fight", 0))
+            )
         if _warband_eff == "redblade":
             # `Forge_of_the_Molten_One.txt`: 6s CD, 10s dur, grants 1 Redblade-Forged / 0.6s within 3m (1.667/s).
             # Strikes consume 1 stack -> Flare (`163%` AD @Lv20, 100% Phys->Fire, 5m).
@@ -12202,13 +12258,8 @@ def simulate_v3_build_tier(
             _mw_clr_res_m = 1.0 - float(mon_clear_lv82.cold_res)
             _mw_boss_dps = _mw_ice_raw * _mw_boss_res_m * _mw_bursts_boss_s
             _mw_clr_dps = _mw_ice_raw * _mw_clr_res_m * _mw_bursts_clr_s
-            # Mountain's Favour (`38214`): +30% of thrown weapon's local Cold damage (honest 0% if pure Phys sword!
-            # Note: Agnar's "Hits with this Weapon have Added Cold per Player Level" is a conditional hit mod, NOT base
-            # local weapon Cold — only base/local weapon Cold like Agnar's cold roll or rare Cold sword counts conservatively;
-            # on Agnar we credit 30% of local Cold only when `comb_c_max > 0`, capped conservatively at 120 avg local Cold!).
-            _mw_local_cold_avg = (
-                min(150.0, _wb_weapon_base_cold) if any(it.name == "Agnar" for it in items) else _wb_weapon_base_cold
-            )
+            # Mountain's Favour (`38214`): +30% of thrown Set III weapon's local Cold damage (honest 0% if pure Phys sword!).
+            _mw_local_cold_avg = min(150.0, _wb_weapon_base_cold) if _wb_wep3.name == "Agnar" else _wb_weapon_base_cold
             _mw_mountain_frac = (0.30 * _mw_local_cold_avg / max(1.0, _wb_weapon_tot)) if _mw_has_mountain else 0.0
             if _mw_mountain_frac > 0.0:
                 _boss_mult_extra *= 1.0 + _mw_mountain_frac * _mw_boss_res_m
@@ -12220,6 +12271,7 @@ def simulate_v3_build_tier(
                 "warband": "mutewind",
                 "skill": "Tempest of the Snowy Peaks",
                 "level": _wb_lv,
+                "thrown_weapon": f"{_wb_wep3.name} ({_wb_wep3.base_name})",
                 "ice_burst_ad_pct": _mw_ice_pct,
                 "tempest_count": _mw_tempests,
                 "myriad_flurry": _mw_has_flurry,
@@ -12230,6 +12282,9 @@ def simulate_v3_build_tier(
                 "boss_add_dps": round(_mw_boss_dps),
                 "clear_add_dps": round(_mw_clr_dps),
             }
+        if _warband_summary.get("active"):
+            _warband_summary["thrown_weapon"] = f"{_wb_wep3.name} ({_wb_wep3.base_name})"
+            _warband_summary["throw_time_mult"] = round(_wb_time_mult, 4)
 
     # The Taming (`ModItemExclusive.lua:2930,2934`, `poe2db.tw/us/The_Taming`):
     # (25-50)% chance each for Wind Skills (`Cyclone`, NOT `Worldcutter`) to count as boosted by Ignited/Shocked/Chilled Ground
@@ -12266,32 +12321,125 @@ def simulate_v3_build_tier(
         )
         _clear_mult_extra *= _taming_clr_m
 
-    # Gladiator's Prowess (`Gladiators_Prowess.txt`, `act_str.lua:GladiatorsProwessPlayer`):
+    # Gladiator's Prowess (`Gladiators_Prowess.txt`, `act_str.lua:24870-24950:GladiatorsProwessPlayer`):
     # STRICTLY `SkillType.DualWieldOnly` (illegal on single 2H Sword; legal only on Giant's Blood DW 2H Swords!).
-    # Spends 1 Frenzy Charge in 1 cast to enter BOTH Blood & Sand Stance simultaneously, cutting dual-stance setup
-    # casts & Frenzy spend in half (~+6% boss uptime, +5% clear stance uptime on DW builds).
+    # Priority-1 stats (`act_str.lua:24888`): `additionalAttackTime = 0.45`, `baseMultiplier = 1.56` @Lv20, Mana 62.
+    # Deterministic cast-time savings: replaces 2 separate stance refreshes (`Bloodied Blade` + `Sand Scour`) with
+    # 1 cast (`gp_cast_s = 0.45 + 1.0 / dw_aps`) on a 6.0s stance refresh cycle when BOTH stances are used!
     _gladiators_prowess_active = bool(bp.use_gladiators_prowess and is_dw)
+    _gp_detail: dict[str, object] = {"active": False}
     if _gladiators_prowess_active:
-        _boss_mult_extra *= 1.06
-        _clear_mult_extra *= 1.05
+        _gp_aps_boss = max(0.5, float(agg["weapon_aps"]) * (1.0 + tot_inc_as / 100.0))
+        _gp_aps_clr = max(0.5, float(agg["weapon_aps"]) * (1.0 + clr_cyc_as_src / 100.0))
+        _gp_cast_boss_s = 0.45 + 1.0 / _gp_aps_boss
+        _gp_cast_clr_s = 0.45 + 1.0 / _gp_aps_clr
+        _dual_stance_boss = bool(bp.use_bloodied_blade and bp.use_sand_scour)
+        _bb_ss_two_casts_s = M.skill_base_attack_time_s(
+            "Bloodied Blade", agg["weapon_aps"], max(0.5, 1.0 + tot_inc_as / 100.0)
+        ) + M.skill_base_attack_time_s("Sand Scour", agg["weapon_aps"], max(0.5, 1.0 + tot_inc_as / 100.0))
+        _gp_boss_saved_s = max(0.0, _bb_ss_two_casts_s - _gp_cast_boss_s) if _dual_stance_boss else 0.0
+        _gp_boss_mult = 1.0 + (_gp_boss_saved_s / 6.0)
+        # On clear, entering Blood+Sand simultaneously in 1 Frenzy spend adds the secondary stance's wave/disk fraction
+        # minus the single `gp_cast_clr_s` overhead per 6.0s stance window (only when map stance is active!).
+        _gp_clr_mult = (
+            max(0.95, (1.0 + 0.10) * (6.0 / (6.0 + _gp_cast_clr_s)))
+            if (eff_map_stance in ("blood", "sand") and map_stance_active)
+            else 1.0
+        )
+        _boss_mult_extra *= _gp_boss_mult
+        _clear_mult_extra *= _gp_clr_mult
+        _gp_detail = {
+            "active": True,
+            "cast_boss_s": round(_gp_cast_boss_s, 3),
+            "boss_saved_s_per_6s": round(_gp_boss_saved_s, 3),
+            "boss_mult": round(_gp_boss_mult, 4),
+            "clear_mult": round(_gp_clr_mult, 4),
+        }
 
-    # 3rd Weapon Set (`Manifold Master` `50042`) Dual `Greentusk` + `Engage` (`ModItemExclusive.lua:GreentuskUnique`,
-    # `Engage.txt:consume parry debuff on hit to gain X frenzy charges [1,3]`, `Keywords.txt:4142`: Parried = +50% more Attack dmg).
-    # Off-hand Greentusk applies Parried on Engage hit; Main Hand counts as Consuming Parried without removing it -> instant
-    # 3 Frenzy Charges on Boss (1-3 on maps) + leaves Parried on boss for the FIRST WS2 Worldcutter hit (swap back to WS2
-    # removes Main Hand Greentusk so the first WS2 hit consumes & removes Parried!). Honest net boss gain accounts for
-    # 0.65s weapon-swap + Engage cast overhead (~+8% net boss DPS on Worldcutter release, +1 recurring boss button).
+    # 3rd Weapon Set (`Manifold Master` `50042`) Dual `Greentusk` + `Engage` (`ModItemExclusive.lua:6378-6379`,
+    # `act_str.lua:24277-24460:EngagePlayer`, `Bases/sword.lua:39-47:Sanctuary Sword`, `Keywords.txt:4144-4152`):
+    # - Off-hand Greentusk: "Engage applies Parried on Hit while in Off-hand"
+    # - Main-hand Greentusk: "Hits do not remove the Parried Debuff while in your Main Hand" &
+    #   "All Hits count as Consuming the Parried Debuff while in your Main Hand"
+    # - `EngagePlayer` Lv16-40: `consume_parry_debuff_on_hit_to_gain_X_frenzy_charges = 3` (Lv8-15: 2, Lv1-7: 1)
+    # - `Parried`: +50% more Attack Damage taken for 2.0s base (`Keywords.txt:4152`) + 1.0s (`Sanctuary Sword` implicit) = 3.0s.
+    # Deterministic boss calculation from `wc_dps_share`, `wc_cadence_s`, `wc_swing_t`, `engage_cast_s`, and `ws3_swap_overhead_s`!
     _ws3_greentusk_active = bool(bp.use_ws3_greentusk and is_maa and ("50042" in asc_set_init))
+    _ws3_greentusk_detail: dict[str, object] = {"active": False}
     if _ws3_greentusk_active:
-        _boss_mult_extra *= 1.08
+        _eng_lv = max(1, min(40, int(min(20, other_base_lv) + melee_plus + sword_plus + all_plus)))
+        _eng_frenzy_gain = 3 if _eng_lv >= 16 else (2 if _eng_lv >= 8 else 1)
+        _eng_base_mana = 45.0 if _eng_lv >= 19 else (38.0 if _eng_lv >= 16 else 26.0)
+        _eng_cost = _eng_base_mana * 1.30  # `Charge Profusion I` 130% cost multiplier
+        # `Sanctuary Sword` (`Bases/sword.lua:46`): Physical 10-17 (avg 13.5), AttackRateBase = 1.45
+        _eng_aps = max(1.0, 1.45 * (1.0 + tot_inc_as / 100.0))
+        _eng_cast_s = 1.0 / _eng_aps
+        _ws3_swap_s = max(0.0, float(bp.ws3_swap_overhead_s))
+        _eng_overhead_s = _eng_cast_s + _ws3_swap_s
+        _wc_casts_n = max(1, int(mc_exp.get("wc_casts", 1)))
+        _wc_cadence_s = max(1.5, float(tot_t_mc) / _wc_casts_n)
+        _wc_dps_share = max(0.0, min(1.0, float(exp_res.get("wc_dps_share", 50.0)) / 100.0))
+        _wc_swing_t_ref = M.skill_base_attack_time_s(
+            "Worldcutter", agg["weapon_aps"], max(0.5, 1.0 + tot_inc_as / 100.0)
+        )
+        # Base Parried 2.0s (`Keywords.txt:4152`) + Sanctuary Sword implicit +1.0s (`Bases/sword.lua:44`) = 3.0s;
+        # swap-back latency (`_ws3_swap_s`) elapses before WS2 attacks begin.
+        # Per `Keywords.txt:2598`, Combo is lost on weapon swap — if Worldcutter uses `Combo Finisher II`, `Engage`
+        # MUST be cast BEFORE WS2 Cyclone builds 8 Combo (`_combo_build_t_s = 8 / est_hits_s`)!
+        _parried_dur_s = 3.0
+        _parried_eff_s = max(0.0, _parried_dur_s - _ws3_swap_s)
+        _wc_has_cf_ws3 = "Combo Finisher II" in set(bp.wc_supports or ())
+        _combo_build_t_s = (8.0 / max(1.0, float(est_hits_s))) if _wc_has_cf_ws3 else 0.0
+        _wc_arrival_s = _combo_build_t_s + _wc_swing_t_ref
+        # Worldcutter release lands at `_wc_arrival_s` after swap-back; full +50% if within `_parried_eff_s`, else 0.
+        _wc_parry_cov = 1.0 if _parried_eff_s >= _wc_arrival_s else 0.0
+        _non_wc_window_s = max(0.5, _wc_cadence_s - _wc_swing_t_ref)
+        if _wc_parry_cov > 0.5:
+            _rem_parry_s = max(0.0, _parried_eff_s - _wc_swing_t_ref)
+        else:
+            _rem_parry_s = min(_parried_eff_s, _non_wc_window_s)
+        # Non-Worldcutter share covered during Parried window (capped at 0.5x if Bloodied Blade consumes Parried)
+        _non_wc_parry_cov = min(0.50 if bp.use_bloodied_blade else 1.0, _rem_parry_s / _non_wc_window_s)
+        # Engage's own hit + Explosion on dual Sanctuary Swords (13.5 avg Phys * (1.70*0.65*2 + 3.41) vs WS2 cycle damage)
+        _eng_own_dmg_share = min(0.03, (13.5 * (1.70 * 0.65 * 2.0 + 3.41)) / max(100.0, float(base_p_hit) * 18.0))
+        _ws3_cycle_dmg_mult = (
+            1.0
+            + 0.50 * _wc_dps_share * _wc_parry_cov
+            + 0.50 * (1.0 - _wc_dps_share) * _non_wc_parry_cov
+            + _eng_own_dmg_share
+        )
+        _ws3_time_ratio = _wc_cadence_s / (_wc_cadence_s + _eng_overhead_s)
+        _ws3_net_boss_mult = _ws3_cycle_dmg_mult * _ws3_time_ratio
+        _boss_mult_extra *= _ws3_net_boss_mult
+        _extra_boss_cost_s += _eng_cost / (_wc_cadence_s + _eng_overhead_s)
+        _ws3_greentusk_detail = {
+            "active": True,
+            "engage_lv": _eng_lv,
+            "frenzy_gain_on_boss": _eng_frenzy_gain,
+            "wc_dps_share": round(_wc_dps_share, 4),
+            "wc_cadence_s": round(_wc_cadence_s, 3),
+            "wc_swing_t_s": round(_wc_swing_t_ref, 3),
+            "engage_cast_s": round(_eng_cast_s, 3),
+            "swap_overhead_s": round(_ws3_swap_s, 3),
+            "parried_eff_s": round(_parried_eff_s, 3),
+            "wc_parry_covered": bool(_wc_parry_cov > 0.5),
+            "non_wc_parry_cov": round(_non_wc_parry_cov, 4),
+            "engage_own_dmg_share": round(_eng_own_dmg_share, 4),
+            "cycle_dmg_mult": round(_ws3_cycle_dmg_mult, 4),
+            "time_ratio": round(_ws3_time_ratio, 4),
+            "net_boss_mult": round(_ws3_net_boss_mult, 4),
+        }
         _b_set_list = list(manual_actions_out["bossing"].get("setup_actions") or ())
         if not any(isinstance(x, dict) and x.get("skill") == "Engage" for x in _b_set_list):
             _b_set_list.append(
                 {
                     "skill": "Engage",
-                    "role": "Set III Dual Greentusk (Manifold Master) -> 3 Frenzy + Parried (+50% more Attack dmg taken)",
-                    "casts_48cyc": int(mc_exp.get("wc_casts", 0)),
-                    "avg_cadence_s": round(tot_t_mc / max(1, int(mc_exp.get("wc_casts", 1))), 2),
+                    "role": (
+                        f"Set III Dual Greentusk (Manifold Master) -> {_eng_frenzy_gain} Frenzy + "
+                        f"Parried (+50% more Attack dmg for {_parried_eff_s:.2f}s)"
+                    ),
+                    "casts_48cyc": _wc_casts_n,
+                    "avg_cadence_s": round(_wc_cadence_s + _eng_overhead_s, 2),
                 }
             )
         manual_actions_out["bossing"]["setup_actions"] = _b_set_list
@@ -13013,7 +13161,7 @@ def simulate_v3_build_tier(
                 _ros_more_dmg *= 1.15
             elif _sn == "Magnified Area II":
                 _ros_inc_aoe += 40.0
-        # Honest Glory cadence on clear: Heavy Stun pack rares (~3.5 Glory/s) + Knight Lead the Crusade (+2.5/s) + Meginord
+        # Honest Glory cadence on clear: Heavy Stun pack rares (~3.5 Glory/s) + Knight Lead the Crusade (+1.5/s from 52121) + Meginord
         _ros_clr_glory_s = (
             3.5 + knight_glory_passive_s + (float(gg.get("meginord_glory_per_s", 0.0)) if _has_meginord else 0.0)
         )
@@ -13227,18 +13375,28 @@ def simulate_v3_build_tier(
         }
 
     # 3b. Supplemental `Rain of Steel` (Glory burst + 19 Buried Blades feeder) & `Seething Metal` (30 Spirit floating swords)
+    # Priority-1 `act_str.lua:26386-26425:RainOfSteelPlayer`: `attackSpeedMultiplier = -50` (0.50x AS cast time!),
+    # 40 Glory cost, Mana cost (`73` @Lv20 * support cost mult). Honestly accounts for cast-time displacement of active
+    # boss/clear attacks, resource sustain cost, and `manual_actions` boss/clear buttons!
     _ros_supp_active = False
     _ros_supp_boss_dps = 0.0
     _ros_supp_clear_dps = 0.0
     _ros_buried_boss_s = 0.0
     _ros_buried_clear_s = 0.0
+    _ros_boss_time_frac = 0.0
+    _ros_clr_time_frac = 0.0
     if bp.use_rain_of_steel and _clear_skill_mode != "rain_of_steel":
         _ros_base_lv = {"early": 17, "mid": 19, "late": 19, "chase": 20}[tier_norm]
         _ros_lv = max(13, min(30, int(_ros_base_lv + melee_plus + sword_plus + all_plus)))
         _ros_row = RAIN_OF_STEEL_FULL[_ros_lv]
         _ros_sups = set(bp.rain_of_steel_supports or DEFAULT_RAIN_OF_STEEL_SUPPORTS)
         _ros_more_dmg = 1.0
+        _ros_cost_m = 1.0
+        _gm_all_ros_s = GM.load_all_gem_meta()
         for _sn in _ros_sups:
+            _cm_v = _gm_all_ros_s[_sn].cost_multiplier_pct if _sn in _gm_all_ros_s else None
+            if _cm_v:
+                _ros_cost_m *= float(_cm_v) / 100.0
             if _sn in ("Brutality II", "Close Combat II"):
                 _ros_more_dmg *= 1.25
             elif _sn == "Heft":
@@ -13253,8 +13411,13 @@ def simulate_v3_build_tier(
         _ros_clr_glory_s = (
             3.5 + knight_glory_passive_s + (float(gg.get("meginord_glory_per_s", 0.0)) if _has_meginord else 0.0)
         )
+        _ros_cast_boss_s = 1.0 / max(0.30, float(agg["weapon_aps"]) * 0.50 * (1.0 + tot_inc_as / 100.0))
+        _ros_cast_clr_s = 1.0 / max(0.30, float(agg["weapon_aps"]) * 0.50 * (1.0 + clr_cyc_as_src / 100.0))
         _ros_boss_casts_s = min(0.20, _ros_boss_glory_s / 40.0)
         _ros_clr_casts_s = min(0.25, _ros_clr_glory_s / 40.0)
+        _ros_boss_time_frac = min(0.45, _ros_boss_casts_s * _ros_cast_boss_s)
+        _ros_clr_time_frac = min(0.40, _ros_clr_casts_s * _ros_cast_clr_s)
+        _ros_mana_per_cast = float(_ros_row["mana"]) * _ros_cost_m
         _ros_inc_tot = (
             1.0
             + (
@@ -13286,18 +13449,57 @@ def simulate_v3_build_tier(
         _ros_buried_clear_s = 19.0 * _ros_clr_casts_s
         _ros_supp_active = bool(_ros_boss_casts_s > 0.0 or _ros_clr_casts_s > 0.0)
         if _ros_supp_active:
+            # Honest cast-time opportunity cost: displace active boss/clear DPS by `_ros_*_time_frac`!
             std_res = {
                 **std_res,
-                "eff_dps_32m": round(float(std_res["eff_dps_32m"]) + _ros_supp_boss_dps),
-                "steady_state_dps": round(float(std_res["steady_state_dps"]) + _ros_supp_boss_dps),
+                "eff_dps_32m": round(float(std_res["eff_dps_32m"]) * (1.0 - _ros_boss_time_frac) + _ros_supp_boss_dps),
+                "steady_state_dps": round(
+                    float(std_res["steady_state_dps"]) * (1.0 - _ros_boss_time_frac) + _ros_supp_boss_dps
+                ),
             }
             exp_res = {
                 **exp_res,
-                "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) + _ros_supp_boss_dps),
-                "steady_state_dps": round(float(exp_res["steady_state_dps"]) + _ros_supp_boss_dps),
+                "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) * (1.0 - _ros_boss_time_frac) + _ros_supp_boss_dps),
+                "steady_state_dps": round(
+                    float(exp_res["steady_state_dps"]) * (1.0 - _ros_boss_time_frac) + _ros_supp_boss_dps
+                ),
             }
-            clear_dps += _ros_supp_clear_dps
+            clear_dps = clear_dps * (1.0 - _ros_clr_time_frac) + _ros_supp_clear_dps
             pack_clear_dps = clear_dps * pack_clear_mult
+            # Honest Mana/Life sustain cost
+            _extra_boss_cost_s += _ros_mana_per_cast * _ros_boss_casts_s
+            _extra_clr_cost_s += _ros_mana_per_cast * _ros_clr_casts_s
+            # Honest manual_actions boss & map accounting (1-to-1 with simulated casts!)
+            _b_ros_list = list(manual_actions_out["bossing"].get("setup_actions") or ())
+            if not any(isinstance(x, dict) and x.get("skill") == "Rain of Steel" for x in _b_ros_list):
+                _b_ros_list.append(
+                    {
+                        "skill": "Rain of Steel",
+                        "role": f"40 Glory burst + 19 Buried Blades ({_ros_cast_boss_s:.2f}s cast)",
+                        "casts_48cyc": round(_ros_boss_casts_s * tot_t_mc, 1),
+                        "avg_cadence_s": round(1.0 / max(1e-6, _ros_boss_casts_s), 2),
+                    }
+                )
+                manual_actions_out["bossing"]["setup_actions"] = _b_ros_list
+                manual_actions_out["bossing"]["setup_button_count"] = len(_b_ros_list)
+                manual_actions_out["bossing"]["total_combat_buttons"] = 2 + len(_b_ros_list)
+            _m_rec_ros = list(manual_actions_out["mapping"].get("recurring_setup_inputs") or ())
+            _m_opt_ros = list(manual_actions_out["mapping"].get("optional_setup_inputs") or ())
+            _ros_map_tag = "Rain of Steel (40 Glory -> 19 Buried Blades)"
+            if use_seething_metal_reserved:
+                if _ros_map_tag not in _m_rec_ros:
+                    _m_rec_ros.append(_ros_map_tag)
+                manual_actions_out["mapping"]["recurring_setup_inputs"] = _m_rec_ros
+            else:
+                if _ros_map_tag not in _m_opt_ros:
+                    _m_opt_ros.append(_ros_map_tag)
+                manual_actions_out["mapping"]["optional_setup_inputs"] = _m_opt_ros
+            manual_actions_out["mapping"]["combat_button_count"] = (
+                len(manual_actions_out["mapping"].get("core_inputs") or ()) + len(_m_rec_ros) + len(_m_opt_ros)
+            )
+            manual_actions_out["mapping"]["ordinary_clear_button_count"] = len(
+                manual_actions_out["mapping"].get("core_inputs") or ()
+            ) + len(_m_rec_ros)
 
     # Seething Metal (`Seething_Metal.txt`, `act_str.lua:SeethingMetalReservationPlayer`/`SeethingMetalProjectilePlayer`):
     # STRICT HONESTY: Requires (1) 30 Spirit reserved (`use_seething_metal_reserved`), (2) an active Buried Blade
@@ -13364,12 +13566,12 @@ def simulate_v3_build_tier(
         if _has_blackguard_slam:
             _bb_gen_clr_s += 1.0 / max(0.5, float(_clear_skill_detail.get("cycle_s", 1.0)))
             _bb_sources.append("blades_of_the_blackguard")
-        # Ready Stance firing gate!
-        _sm_boss_ready_ok = bool(bp.use_bloodied_blade or bp.use_sand_scour)
+        # STRICT Ready Stance firing gate (`Seething_Metal.txt:84-88`: "Using a Skill from Ready Stance fires the
+        # accumulated swords at targets in front of you"). Requires an actual Ready Stance transition independently
+        # of Buried Blade generation (Blade Plunge / Rain of Steel alone do NOT satisfy the firing gate!).
+        _sm_boss_ready_ok = bool(bp.use_bloodied_blade or bp.use_sand_scour or _gladiators_prowess_active)
         _sm_clr_ready_ok = bool(
-            (eff_map_stance in ("blood", "sand") and map_stance_active)
-            or _blade_plunge_active
-            or _rain_of_steel_clear_active
+            (eff_map_stance in ("blood", "sand") and map_stance_active) or _gladiators_prowess_active
         )
         _sm_boss_swords_s = (min(_bb_gen_boss_s, _sm_liq_rate_s) * _sm_swords_per_liq) if _sm_boss_ready_ok else 0.0
         _sm_clr_swords_s = (min(_bb_gen_clr_s, _sm_liq_rate_s) * _sm_swords_per_liq) if _sm_clr_ready_ok else 0.0
@@ -13535,17 +13737,14 @@ def simulate_v3_build_tier(
         dyn_flashy.append("Blade Plunge (4 fissures + primed Buried Blade explosions)")
         _flashy_pts += 1.8
         _vis_sources.append("blade_plunge")
-        _auto_sources.append("buried_blades")
     if _rain_of_steel_clear_active or _ros_supp_active:
         dyn_flashy.append("Rain of Steel (19-sword hailstorm + Buried Blades)")
         _flashy_pts += 1.8
         _vis_sources.append("rain_of_steel")
-        _auto_sources.append("buried_blades")
     if _fangs_of_agnar_active:
         dyn_flashy.append("Fangs of Agnar (Ice Crystal walls + 5m Cold Slam shatter)")
         _flashy_pts += 2.0
         _vis_sources.append("fangs_of_agnar")
-        _auto_sources.append("ice_crystal_shatter")
     if _seething_active:
         dyn_flashy.append("Seething Metal (liquefied floating swords firing from Ready Stance)")
         _flashy_pts += 1.8
@@ -13650,8 +13849,8 @@ def simulate_v3_build_tier(
 
     # Optional flashy / mobility skill calculations (exact Priority-1 datamine stats; 0 cost/effect when disabled)
     _opt_skills: dict[str, dict[str, object]] = {}
-    _opt_boss_cost_s = 0.0
-    _opt_clear_cost_s = 0.0
+    _opt_boss_cost_s = _extra_boss_cost_s
+    _opt_clear_cost_s = _extra_clr_cost_s
     _wc_sup_set_opt = set(bp.wc_supports or ())
     _max_frenzy_opt = int(3 + tst.get("max_frenzy", 0.0) + gg.get("max_frenzy", 0.0))
     # Use actual simulated Sniper's Mark casts (player + Squire) over `tot_t_mc` instead of raw cooldown
@@ -14534,8 +14733,12 @@ def simulate_v3_build_tier(
             "supplemental": bool(_ros_supp_active),
             "boss_dps": round(_ros_supp_boss_dps),
             "clear_dps": round(_ros_supp_clear_dps),
+            "boss_time_frac": round(_ros_boss_time_frac, 4),
+            "clear_time_frac": round(_ros_clr_time_frac, 4),
         },
         "gladiators_prowess_active": _gladiators_prowess_active,
+        "gladiators_prowess": _gp_detail,
+        "ws3_greentusk": _ws3_greentusk_detail,
         "cradle_of_blood": _cradle_detail,
         "warband_summary": _warband_summary,
         "flashiness": {
