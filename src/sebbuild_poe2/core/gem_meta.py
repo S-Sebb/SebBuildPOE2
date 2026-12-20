@@ -12,7 +12,7 @@ import math
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from sebbuild_poe2.core import paths as _P
@@ -246,9 +246,18 @@ class GemMeta:
 
 
 # Active Curse skill gems that may be socketed directly inside the `Blasphemy` Meta Skill Gem
-# (`Blasphemy.txt:68-78,115`: "Turn socketed Curse skills into vile Auras").
+# (`Blasphemy.txt:68-78,115`: "Turn socketed Curse skills into vile Auras"; GGPK `Data/Gems.lua` Curse skills).
 BLASPHEMY_SOCKETABLE_CURSES: frozenset[str] = frozenset(
-    {"Despair", "Elemental Weakness", "Enfeeble", "Temporal Chains", "Vulnerability", "Inevitable Agony"}
+    {
+        "Despair",
+        "Dominate",
+        "Elemental Weakness",
+        "Enfeeble",
+        "Inevitable Agony",
+        "Repulsion",
+        "Temporal Chains",
+        "Vulnerability",
+    }
 )
 
 # Persistent Meta trigger hosts that socket triggerable Spell gems (GGPK act_int.lua:
@@ -995,8 +1004,8 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
     ),
     GemMeta(
         name="Reaper's Invocation",
-        metadata_id="Metadata/Items/Gems/SkillGemReapersInvocation",
-        all_metadata_ids=("Metadata/Items/Gems/SkillGemReapersInvocation",),
+        metadata_id="Metadata/Items/Gem/SkillGemReapersInvocation",
+        all_metadata_ids=("Metadata/Items/Gem/SkillGemReapersInvocation",),
         is_support=False,
         gem_class="Meta Skill Gem",
         source_file="GGPK:Gems.lua,act_int.lua:MetaReapersInvocationPlayer",
@@ -1046,6 +1055,27 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         support_req_dex=5,
         support_req_int=0,
     ),
+    GemMeta(
+        name="Inner Rage",
+        metadata_id="Metadata/Items/Gems/SupportGemInnerRage",
+        all_metadata_ids=(
+            "Metadata/Items/Gems/SupportGemInnerRage",
+            "Metadata/Items/Gems/SkillGemDeathsFurySupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:26546-26561,sup_str.lua:10327-10356",
+        tier=5,
+        min_level=1,
+        req_level=None,
+        cost_multiplier_pct=110,
+        categories=("Inner Rage",),
+        tags=("Support",),
+        is_lineage=False,
+        support_req_str=5,
+        support_req_dex=0,
+        support_req_int=0,
+    ),
 )
 
 
@@ -1063,7 +1093,29 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
         if prev is None or (prev.source_file in _DEPRIORITIZED_DUMPS and entry.source_file not in _DEPRIORITIZED_DUMPS):
             out[entry.name] = entry
     for extra in _GGPK_SUPPLEMENTAL_GEMS:
-        out.setdefault(extra.name, extra)
+        prev = out.get(extra.name)
+        if prev is None:
+            out[extra.name] = extra
+        elif prev.is_support and extra.is_support:
+            missing_reqs = (
+                prev.support_req_str == 0
+                and prev.support_req_dex == 0
+                and prev.support_req_int == 0
+                and (extra.support_req_str > 0 or extra.support_req_dex > 0 or extra.support_req_int > 0)
+            )
+            if prev.tier is None or prev.cost_multiplier_pct is None or missing_reqs:
+                out[extra.name] = replace(
+                    prev,
+                    tier=prev.tier if prev.tier is not None else extra.tier,
+                    cost_multiplier_pct=(
+                        prev.cost_multiplier_pct if prev.cost_multiplier_pct is not None else extra.cost_multiplier_pct
+                    ),
+                    support_req_str=prev.support_req_str if not missing_reqs else extra.support_req_str,
+                    support_req_dex=prev.support_req_dex if not missing_reqs else extra.support_req_dex,
+                    support_req_int=prev.support_req_int if not missing_reqs else extra.support_req_int,
+                    categories=prev.categories or extra.categories,
+                    tags=prev.tags or extra.tags,
+                )
     return out
 
 
@@ -1366,19 +1418,28 @@ def validate_skill_bar_legality(
                     blasphemy_curse_count += 1
                     ov_c_lv = norm_lv_ov.get(_norm_key(sn), norm_lv_ov.get(_norm_key(sm.name)))
                     c_lv = ov_c_lv if ov_c_lv is not None else (sm.min_level or 1)
-                    c_req = sm.level_table.get(min(20, c_lv)) if sm.level_table else None
-                    if c_req is not None:
+                    if sm.level_table:
+                        if c_lv < sm.min_level:
+                            errors.append(
+                                f"Skill {gm.name!r}: socketed curse {sm.name!r} Lv{c_lv} is below minimum gem level Lv{sm.min_level}"
+                            )
+                            c_req = sm.req_at_level(sm.min_level)
+                        else:
+                            c_req = sm.req_at_level(c_lv)
                         if char_lv is not None and c_req.req_level > char_lv:
                             errors.append(
                                 f"Skill {gm.name!r}: socketed curse {sm.name!r} Lv{c_lv} requires Lv{c_req.req_level} > character Lv{char_lv}"
                             )
-                        if attrs is not None:
-                            a_s, a_d, a_i = attrs
-                            if a_s < c_req.req_str or a_d < c_req.req_dex or a_i < c_req.req_int:
-                                errors.append(
-                                    f"Skill {gm.name!r}: socketed curse {sm.name!r} Lv{c_lv} requires "
-                                    f"{c_req.req_str}/{c_req.req_dex}/{c_req.req_int} > {a_s}/{a_d}/{a_i}"
-                                )
+                        active_reqs.append(
+                            _V.ActiveGemRequirement(
+                                name=sm.name,
+                                level=c_lv,
+                                req_str=c_req.req_str,
+                                req_dex=c_req.req_dex,
+                                req_int=c_req.req_int,
+                                weapon_sets=entry.weapon_sets,
+                            )
+                        )
                     elif char_lv is not None and sm.req_level is not None and sm.req_level > char_lv:
                         errors.append(
                             f"Skill {gm.name!r}: socketed curse {sm.name!r} requires Lv{sm.req_level} > character Lv{char_lv}"
