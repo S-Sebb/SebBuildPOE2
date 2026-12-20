@@ -4390,6 +4390,7 @@ def _make_pob_stage_spec(
             eff_use_cradle = eff_bm and bool(
                 (end_result or {}).get("use_cradle_of_blood")
                 or ((end_result or {}).get("gear_spec") or {}).get("use_cradle_of_blood", False)
+                or ((end_result or {}).get("cradle_of_blood") or {}).get("active", False)
             )
             items_by_slot["Flask 1"] = (
                 "Rarity: MAGIC\nSeething Ultimate Life Flask\nUltimate Life Flask\nQuality: 20\nItem Level: 75\nImplicits: 0\nInstant Recovery on Low Life"
@@ -4398,10 +4399,10 @@ def _make_pob_stage_spec(
                 items_by_slot["Flask 2"] = (
                     "Rarity: UNIQUE\nCradle of Blood\nAnemic Flask\nQuality: 20\nItem Level: 76\nImplicits: 0\n"
                     "No Mana Recovery\n"
-                    "Gains 3 Charges when you use a skill per 1% of maximum Life in that Skill's Upfront Cost\n"
+                    f"Gains {v4.CRADLE_CHARGES_PER_LIFE_PCT} Charges when you use a skill per 1% of maximum Life in that Skill's Upfront Cost\n"
                     "300% increased maximum Charges\n"
                     "Requires no charge to use\n"
-                    "Consumes all charges when used to grant Bloodwell for 10 seconds"
+                    f"Consumes all charges when used to grant Bloodwell for {int(v4.CRADLE_DURATION_S)} seconds"
                 )
             elif eff_bm:
                 items_by_slot["Flask 2"] = (
@@ -4624,6 +4625,7 @@ def _build_stage_build_doc(
     _er_use_cradle = bool(
         (end_result or {}).get("use_cradle_of_blood")
         or ((end_result or {}).get("gear_spec") or {}).get("use_cradle_of_blood", False)
+        or ((end_result or {}).get("cradle_of_blood") or {}).get("active", False)
     )
     inv_slots = stage_gear_notes(
         snum,
@@ -4776,6 +4778,8 @@ def _build_stage_guide_zh(
             ("Sandblast", "沙暴衝擊"),
             ("Defiance Banner", "反抗之旗"),
             ("Liberator's Chariot", "解放者戰車"),
+            ("Shock and Awe", "雷霆震懾"),
+            ("Ancestral Cry", "先祖戰吼"),
         )
         if en in exported
     ]
@@ -5527,6 +5531,19 @@ def sync_endgame_with_monotonic_travel(
             )
             act_d["travel_allocs"] = tmap_act
             act_d["metrics"] = {k: v for k, v in re_ev.items() if k != "travel_map"}
+            _socks_act = sorted(
+                (str(n) for n in camp_trees[act_i] if tg.eff_nodes.get(str(n), {}).get("isJewelSocket")),
+                key=int,
+            )
+            act_d["jewel_decision"] = {
+                "allocated_sockets": _socks_act,
+                "jewel_count": len(_socks_act),
+                "note": (
+                    "Act 1 strictly 0 jewel sockets (roll_policy)."
+                    if act_i == 1
+                    else f"Evaluated real 1-mod StandardRareJewel (`build_campaign_jewels`) vs passives; allocated {len(_socks_act)} socket(s)."
+                ),
+            }
             # Refresh evaluated_* tables on the EXACT exported monotonic travel map so JSON parity holds 100%!
             spec_c = CO.CAMPAIGN_STAGE_SPECS[act_i]
             w_rows_s: list[dict] = []

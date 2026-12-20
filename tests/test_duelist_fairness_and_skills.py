@@ -599,11 +599,14 @@ def test_smoke_legal_late_and_chase_pass_75pct_floor_and_5_of_7_criteria(saved_m
                     "use_bloodied_blade": True,
                     "use_sand_scour": True,
                     "use_smark": True,
-                    "use_shock_and_awe": True,
+                    "use_slicing_winds": True,
+                    "use_shock_and_awe": False,
                     "map_stance_mode": "blood",
                     "map_charge_route": "smark_rd",
                 }
             )
+            cand["use_slicing_winds"] = True
+            cand["use_shock_and_awe"] = False
             cand["map_stance_mode"] = "blood"
             cand["map_charge_route"] = "smark_rd"
         else:

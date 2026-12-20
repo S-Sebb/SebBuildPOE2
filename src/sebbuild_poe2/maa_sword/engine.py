@@ -734,6 +734,49 @@ SHOCK_AND_AWE_FULL: dict[int, dict[str, float]] = {
     20: {"mana": 65.0, "ad_pct": 94.0, "l_min": 2.0, "l_max": 47.0},
 }
 
+# Priority-1 Cradle of Blood (`Cradle_of_Blood.txt:30-50`, `Keywords.txt:5678-5685`, `Misc.lua:230`):
+# Integer roll (2-5) aligned identically to exported PoB2 XML (`Gains 3 Charges ...`, 300% inc max = 200, 10s Bloodwell).
+CRADLE_CHARGES_PER_LIFE_PCT: int = 3
+CRADLE_MAX_CHARGES: float = 200.0
+CRADLE_DURATION_S: float = 10.0
+
+# Priority-1 GGPK `act_str.lua:43-50` & `Ancestral_Cry.txt:49-56`: Ancestral Cry Mana cost by level (13-20), 8.0s base dur.
+ANCESTRAL_CRY_COST_BY_LV: dict[int, float] = {
+    13: 29.0,
+    14: 31.0,
+    15: 33.0,
+    16: 35.0,
+    17: 37.0,
+    18: 39.0,
+    19: 41.0,
+    20: 44.0,
+}
+
+# Priority-1 GGPK `other.lua:42143-42162` & `Sand_of_the_Dunes.txt`: Sand Disk Attack Damage % by level (1-20).
+# Triggered ONLY on Heavy Stun, 1 stationary 1.5m disk, 0.15s hit interval, 1.4s base dur, cannot_stun.
+SAND_OF_THE_DUNES_AD_PCT: dict[int, float] = {
+    1: 20.0,
+    2: 22.0,
+    3: 24.0,
+    4: 26.0,
+    5: 28.0,
+    6: 30.0,
+    7: 33.0,
+    8: 34.0,
+    9: 36.0,
+    10: 38.0,
+    11: 39.0,
+    12: 41.0,
+    13: 43.0,
+    14: 45.0,
+    15: 47.0,
+    16: 49.0,
+    17: 51.0,
+    18: 53.0,
+    19: 56.0,
+    20: 58.0,
+}
+
 # Priority-1 PoE2DB 1.0 Slicing Winds table (`data/poe2db_1.0/Slicing_Winds.txt:44-68, 101-198`):
 # Requires 1H/2H Sword and >= 1 Frenzy Charge; 0.75s cast time; 6s dur per Frenzy consumed (20Q +20% inc dur, 10% keep).
 # Shockwave on Sword Attacks: 4m cone, is area damage, attack is not melee override, hits inflict 1 Wind Blades.
@@ -4341,6 +4384,8 @@ def simulate_v3_build_tier(
         fire_light_more_mult: float = 1.0,
         fire_cold_more_mult: float = 1.0,
         phys_to_light_conv: float = 0.0,
+        phys_to_fire_conv: float = 0.0,
+        bloodwell_extra_phys_pct: float = 0.0,
         no_ele_chaos: bool = False,
         extra_inc_cdb: float = 0.0,
         crit_chance_more_mult: float = 1.0,
@@ -4402,7 +4447,7 @@ def simulate_v3_build_tier(
             else None
         )
         gain_from_all = {
-            "physical": extra_phys_bonus / 100.0,
+            "physical": (extra_phys_bonus + bloodwell_extra_phys_pct) / 100.0,
             "cold": (ex_cold_base + extra_cold_bonus) / 100.0,
             "fire": (ex_fire_base + extra_fire_bonus + (icry_extra_fire if is_empowered else 0.0)) / 100.0,
             "lightning": (ex_light_base + extra_light_bonus) / 100.0,
@@ -4479,7 +4524,12 @@ def simulate_v3_build_tier(
         rys_max_m = 1.0 + gg.get("ryslatha_more_max_phys", 0.0) / 100.0
         rys_min_m = max(0.05, 1.0 - gg.get("ryslatha_less_min_phys", 0.0) / 100.0)
         p_max_m = (1.30 if heft_max_phys else 1.0) * rys_max_m
-        skill_conv_map = {"physical": {"lightning": phys_to_light_conv}} if phys_to_light_conv > 1e-9 else None
+        _phys_conv_map: dict[str, float] = {}
+        if phys_to_light_conv > 1e-9:
+            _phys_conv_map["lightning"] = phys_to_light_conv
+        if phys_to_fire_conv > 1e-9:
+            _phys_conv_map["fire"] = phys_to_fire_conv
+        skill_conv_map = {"physical": _phys_conv_map} if _phys_conv_map else None
         pipe = M.resolve_damage_pipeline(
             base_min_map,
             base_max_map,
@@ -6170,9 +6220,11 @@ def simulate_v3_build_tier(
                     wc_burg_now = 1.0
                     t_rel = t_cur_s
                 _try_cast_glory_skills(ci)
-                cyc_mom_ci = (min(wt_i, t_2m) * 1.0 + max(0.0, wt_i - t_2m) * 1.40) / max(0.01, wt_i)
+                cyc_mom_ci = (
+                    ((min(wt_i, t_2m) * 1.0 + max(0.0, wt_i - t_2m) * 1.40) / max(0.01, wt_i)) if cyc_has_mom else 1.0
+                )
                 cyc_burg_ci = (
-                    1.0 if is_maa_early_real else (1.0 + (0.10 * wt_i if wt_i <= 2.0 else (0.40 * wt_i - 0.40) / wt_i))
+                    (1.0 + (0.10 * wt_i if wt_i <= 2.0 else (0.40 * wt_i - 0.40) / wt_i)) if cyc_has_burg else 1.0
                 )
                 cyc_recs.append(
                     {
@@ -6773,6 +6825,27 @@ def simulate_v3_build_tier(
         avg_rg_full = tr["avg_rage"]
         has_timed_inc = any(abs(x) > 1e-9 for x in ev_timed_inc)
 
+        # Priority-1 Cradle of Blood (`Cradle_of_Blood.txt:30-50`, `Keywords.txt:5678-5685`, `Misc.lua:230`):
+        # Only skills with an UPFRONT Life cost generate charges (`act_str.lua:23720`: Cyclone has 0 upfront cost!).
+        # Inject `bloodwell_extra_phys_pct` ADDITIVELY into `Gain as Extra Physical` inside `eval_damage_hit`.
+        _bw_boss_upfront_life_s = 0.0
+        _bw_boss_charges_10s = 0.0
+        _bw_boss_extra_phys_pct = 0.0
+        if bp.use_cradle_of_blood and (has_blood_magic or mana_to_life_split_frac > 0.0):
+            _tot_upfront_boss_life = (
+                wc_life_cost * float(tr.get("wc_casts", 0))
+                + icry_life_cost * float(tr.get("icry_casts", 0))
+                + smark_life_cost * float(tr.get("smark_casts", 0))
+                + bb_life_cost * float(tr.get("bb_casts", 0))
+                + ss_life_cost * float(tr.get("ss_casts", 0))
+                + sb_life_cost * float(tr.get("sb_casts", 0))
+                + bc_life_cost * float(tr.get("bc_casts", 0))
+            )
+            _bw_boss_upfront_life_s = _tot_upfront_boss_life / max(1.0, float(tot_sched_t))
+            _bw_boss_life_pct_10s = (_bw_boss_upfront_life_s * CRADLE_DURATION_S / max(1.0, max_life)) * 100.0
+            _bw_boss_charges_10s = min(CRADLE_MAX_CHARGES, _bw_boss_life_pct_10s * CRADLE_CHARGES_PER_LIFE_PCT)
+            _bw_boss_extra_phys_pct = float(math.floor(_bw_boss_charges_10s / 10.0))
+
         def _build_phase_unit_hits(enemy_low_life: bool, enemy_bleed_frac: float, extra_inc_val: float = 0.0) -> dict:
             _cf_map: dict[str, float] = {}
 
@@ -6780,6 +6853,8 @@ def simulate_v3_build_tier(
                 kw.setdefault("boss_chaos", boss_chaos)
                 kw.setdefault("extra_inc_dmg", extra_inc_val)
                 kw.setdefault("fully_broken_armour", bp.enemy_fully_broken_armour)
+                if _bw_boss_extra_phys_pct > 0.0:
+                    kw.setdefault("bloodwell_extra_phys_pct", _bw_boss_extra_phys_pct)
                 kw["defer_armour"] = True
                 res_eh = eval_damage_hit(*a, **kw)
                 if cold_leech_enabled and _cf_key:
@@ -8765,6 +8840,18 @@ def simulate_v3_build_tier(
             "_wc_mana_cost": wc_mana_cost,
             "_icry_full_cost": icry_full_cost,
             "_smark_cost": smark_full_cost,
+            "_bw_boss_upfront_life_s": _bw_boss_upfront_life_s,
+            "_bw_boss_charges_10s": _bw_boss_charges_10s,
+            "_bw_boss_extra_phys_pct": _bw_boss_extra_phys_pct,
+            "_avg_weave_dt_s": (
+                sum(float(c["dt"]) for c in cycle_records) / max(1, len(cycle_records)) if cycle_records else 4.5
+            ),
+            "_avg_cyc_wt_s": (
+                sum(float(c["wt"]) for c in cycle_records) / max(1, len(cycle_records)) if cycle_records else 1.1
+            ),
+            "_avg_cyc_hits": (
+                sum(float(c["cyc_hits"]) for c in cycle_records) / max(1, len(cycle_records)) if cycle_records else 5.0
+            ),
             "_icry_casts": tr["icry_casts"],
             "_smark_casts": tr["smark_casts"],
             "_manual_counts": {
@@ -9371,6 +9458,7 @@ def simulate_v3_build_tier(
         next_cf_t = 0.0
         next_ac_t = 0.0
         cyc_chan_t = 0.0  # continuous Cyclone channel duration (resets on stance/mark/BC/dash!)
+        cur_chan_rf2_m = 1.0  # per-channel Rageforged II activation state (reset on every fresh channel start!)
 
         tot_dmg = 0.0
         tot_phys_dmg = 0.0
@@ -9608,15 +9696,14 @@ def simulate_v3_build_tier(
             # Check Rageforged II & Ancestral Call II on fresh Cyclone channel start
             is_fresh = cyc_chan_t <= 1e-9
             if is_fresh and cyc_has_rageforged:
-                rf2_m_now, rage_m = _rf2_clear_mult(rage_m, spend_now=True)
-                if rf2_m_now > 1.0:
+                cur_chan_rf2_m, rage_m = _rf2_clear_mult(rage_m, spend_now=True)
+                if cur_chan_rf2_m > 1.0:
                     rf2_ok_weaves += 1
                 else:
                     rf2_fail_weaves += 1
-            elif cyc_has_rageforged:
-                rf2_m_now = 1.35 if rf2_ok_weaves > rf2_fail_weaves else 1.0
-            else:
-                rf2_m_now = 1.0
+            elif not cyc_has_rageforged:
+                cur_chan_rf2_m = 1.0
+            rf2_m_now = cur_chan_rf2_m
 
             ac_boosted_now = False
             if cyc_ac_interval_s > 0.0 and is_fresh and t_s >= next_ac_t - 1e-9:
@@ -9979,7 +10066,7 @@ def simulate_v3_build_tier(
     # Blood-Enhanced Cyclone Waves innately inflict Bleeding on hit (`Cyclone.txt:94`) -> boosts bleed probability!
     clr_bleed_apply_spin = 1.0 - (1.0 - clr_bleed_ch) ** max(1.0, clr_hits_s * 0.5) if clr_bleed_ch > 0.0 else 0.0
     clr_bleed_apply_p = min(1.0, clr_bleed_apply_spin + (1.0 - clr_bleed_apply_spin) * _bw_bleed_frac_multi)
-    clr_bleed_dps = clr_best_phys_hit * 0.15 * clr_bleed_mag * clr_bleed_apply_p
+    clr_bleed_dps = clr_best_phys_hit * M.BLEED_BASE_DPS_FRAC * clr_bleed_mag * clr_bleed_apply_p
     clr_bleed_share = clr_bleed_dps / max(1e-6, clear_dps + clr_bleed_dps)
     has_blood_of_arena = (
         (bp.asc_id == "Duelist1") and ("30726" in bp.asc_nodes) and (bp.formative_years == "pit_fighter")
@@ -10828,7 +10915,9 @@ def simulate_v3_build_tier(
         # Exact chronological LeechSustainLedger replay injecting 2x3000 raw Phys landed hits at t_trough & t_trough+dt
         # using the EXACT SAME pool/leech/regen/skill-cost/Berserk ledger (ZERO double-counting leech, ZERO flasks, ZERO assumed full Rage!)
         replay_out: dict[str, object] = {}
-        t_anchor = max(0.5, min(float(trough_prof_use["_tot_sched_t"]) - 2.0, t_trough_use))
+        # Anchor at `t_trough_use + 1e-4` so the first incoming hit lands immediately AFTER the trough-causing
+        # spend / Sevira Blood Nova drain at `t_trough_use`, never right before it!
+        t_anchor = max(0.5, min(float(trough_prof_use["_tot_sched_t"]) - 2.0, t_trough_use + 1e-4))
         for dt_s in (1.0, 1.5):
             inc_seq = ((t_anchor, taken_3k), (t_anchor + dt_s, taken_3k))
             if has_blood_magic:
@@ -11101,6 +11190,12 @@ def simulate_v3_build_tier(
     _cb_wc_cost_saved = float(exp_res.get("_wc_life_cost", 0.0) or exp_res.get("_wc_cost", 0.0))
     _cb_icry_cost_saved = float(exp_res.get("_icry_full_cost", 0.0))
     _cb_smark_cost_saved = float(exp_res.get("_smark_cost", 0.0))
+    _bw_boss_upfront_life_s_saved = float(exp_res.get("_bw_boss_upfront_life_s", 0.0))
+    _bw_boss_charges_10s_saved = float(exp_res.get("_bw_boss_charges_10s", 0.0))
+    _bw_boss_extra_phys_pct_saved = float(exp_res.get("_bw_boss_extra_phys_pct", 0.0))
+    _avg_weave_dt_saved = float(exp_res.get("_avg_weave_dt_s", 4.5))
+    _avg_cyc_wt_saved = float(exp_res.get("_avg_cyc_wt_s", 1.1))
+    _avg_cyc_hits_saved = float(exp_res.get("_avg_cyc_hits", 5.0))
     icry_max_emp_charges_out = int(exp_res.get("_max_emp_charges", 2))
     tot_t_mc = max(0.01, float(mc_exp.get("tot_t", 1.0)))
     boss_setup_detail: list[dict[str, object]] = []
@@ -11333,53 +11428,79 @@ def simulate_v3_build_tier(
     _has_sevira_devotion = bool("Sevira's Devotion" in (_cyc_sup_set_all | _wc_sup_set_all))
     _has_tear_sup = bool("Tear" in _cyc_sup_set_all and clr_bleed_apply_p > 0.05)
 
-    # 1. `Cradle of Blood` (`Cradle_of_Blood.txt` + `Keywords.txt:Bloodwell`):
+    # 1. `Cradle of Blood` (`Cradle_of_Blood.txt:30-50` + `Keywords.txt:5678-5685` + `Misc.lua:230`):
     # Strictly stat-only DPS buff on upfront-Life-cost builds (ZERO B/C/E fun credit!).
-    # Base 50 max charges * (1 + 300% median) = 200 max; 3.5 median charges per 1% max Life upfront cost; 10s dur.
-    _cradle_detail: dict[str, object] = {
-        "active": False,
-        "upfront_life_cost_s": 0.0,
-        "charges_gained_10s": 0.0,
-        "bloodwell_extra_phys_pct": 0.0,
-    }
+    # Boss Bloodwell (`_bw_boss_extra_phys_pct_saved`) is ALREADY injected ADDITIVELY into `Gain as Extra Physical`
+    # inside `eval_damage_hit` during `eval_profile` (NOT a post-hoc multiplicative DPS boost!).
+    # Clear Bloodwell uses ONLY actual mapping upfront-cost skills (`act_str.lua:23720`: Cyclone has 0 upfront cost!),
+    # with integer roll `CRADLE_CHARGES_PER_LIFE_PCT = 3` aligned identically to exported PoB2 XML.
+    _bw_clear_upfront_life_s = 0.0
+    _bw_clear_charges_10s = 0.0
+    _bw_clear_extra_phys_pct = 0.0
     if bp.use_cradle_of_blood and (has_blood_magic or mana_to_life_split_frac > 0.0):
-        _wc_u_c = _cb_wc_cost_saved * float(mc_exp.get("wc_casts", 0))
-        _ic_u_c = _cb_icry_cost_saved * float(mc_exp.get("icry_casts", 0))
-        _sm_u_c = _cb_smark_cost_saved * float(mc_exp.get("smark_casts", 0))
-        _oth_u_c = (
-            0.5
-            * _cb_icry_cost_saved
-            * float(
-                mc_exp.get("bb_casts", 0)
-                + mc_exp.get("ss_casts", 0)
-                + mc_exp.get("sb_casts", 0)
-                + mc_exp.get("wb_casts", 0)
-            )
+        _sc_clr_ref = (
+            sc_multi
+            if (eff_map_stance in ("blood", "sand") and float(sc_multi["enhanced_spin_uptime_frac"]) > 0.0)
+            else sc_no_setup_multi
         )
-        _scale_bm = 1.0 if has_blood_magic else float(mana_to_life_split_frac)
-        _upfront_life_s = (_wc_u_c + (_ic_u_c + _sm_u_c + _oth_u_c) * _scale_bm) / max(1.0, float(tot_t_mc))
-        _life_pct_10s = (_upfront_life_s * 10.0 / max(1.0, max_life)) * 100.0
-        _charges_10s = min(200.0, _life_pct_10s * 3.5)
-        _bw_extra_phys_pct = float(math.floor(_charges_10s / 10.0))
-        _cradle_detail = {
-            "active": _bw_extra_phys_pct > 0.0,
-            "upfront_life_cost_s": round(_upfront_life_s, 1),
-            "charges_gained_10s": round(_charges_10s, 1),
-            "bloodwell_extra_phys_pct": _bw_extra_phys_pct,
-        }
-        if _bw_extra_phys_pct > 0.0:
-            _cb_mult = 1.0 + (_bw_extra_phys_pct / 100.0) * 0.85
-            std_res = {
-                **std_res,
-                "eff_dps_32m": round(float(std_res["eff_dps_32m"]) * _cb_mult),
-                "steady_state_dps": round(float(std_res["steady_state_dps"]) * _cb_mult),
-            }
-            exp_res = {
-                **exp_res,
-                "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) * _cb_mult),
-                "steady_state_dps": round(float(exp_res["steady_state_dps"]) * _cb_mult),
-            }
-            clear_dps *= 1.0 + (_bw_extra_phys_pct / 100.0) * 0.70
+        _stance_l_c_clr = _bb_l_c if eff_map_stance == "blood" else (_ss_l_c if eff_map_stance == "sand" else 0.0)
+        _clr_upfront_tot_life = (
+            _stance_l_c_clr * float(_sc_clr_ref.get("stance_entries", 0))
+            + _sm_l_c * float(_sc_clr_ref.get("smark_casts", 0))
+            + _rd_l_c * float(_sc_clr_ref.get("rd_casts", 0))
+            + _bc_l_c * float(_sc_clr_ref.get("bc_casts", 0))
+        )
+        _bw_clear_upfront_life_s = _clr_upfront_tot_life / max(1.0, float(_sc_clr_ref.get("elapsed_s", 24.0)))
+        _bw_clr_life_pct_10s = (_bw_clear_upfront_life_s * CRADLE_DURATION_S / max(1.0, clear_life)) * 100.0
+        _bw_clear_charges_10s = min(CRADLE_MAX_CHARGES, _bw_clr_life_pct_10s * CRADLE_CHARGES_PER_LIFE_PCT)
+        _bw_clear_extra_phys_pct = float(math.floor(_bw_clear_charges_10s / 10.0))
+        if _bw_clear_extra_phys_pct > 0.0:
+            # Apply clear Bloodwell ADDITIVELY into `Gain as Extra Physical` via `eval_damage_hit`!
+            _u_clr_no_bw, _u_clr_no_bw_p = _eval_clr_cyc_hit(
+                CYC_FULL[cyc_lv]["cyc_pct"],
+                with_ele=(clr_has_bereks or clr_use_bc),
+                mult=clr_more_unit,
+                return_split=True,
+            )
+            _u_clr_with_bw, _u_clr_with_bw_p = eval_damage_hit(
+                CYC_FULL[cyc_lv]["cyc_pct"],
+                clr_more_unit,
+                float(mon_clear_lv82.armour),
+                0.0,
+                False,
+                False,
+                added_bp_phys=clr_added_bp,
+                is_boss=False,
+                use_ws1=use_ws1_clear,
+                extra_phys_bonus=cyc_extra_phys_sup,
+                bloodwell_extra_phys_pct=_bw_clear_extra_phys_pct,
+                phys_more_mult=cyc_phys_more_sup,
+                ele_more_mult=cyc_ele_more_sup,
+                heft_max_phys=clr_cyc_has_heft,
+                return_split=True,
+                clear_killed_dmg_add=clr_killed_dmg_add,
+                is_channelling=True,
+                hit_chance_override=hit_chance_clear,
+                extra_fire_bonus=cyc_extra_fire_sup,
+                extra_cold_bonus=cyc_extra_cold_sup,
+                extra_light_bonus=cyc_extra_light_sup + (50.0 if (clr_has_bereks or clr_use_bc) else 0.0),
+                cold_light_more_mult=cyc_cold_light_more,
+                fire_light_more_mult=cyc_fire_light_more,
+                fire_cold_more_mult=cyc_fire_cold_more,
+                no_ele_chaos=cyc_no_ele_chaos,
+            )
+            _clr_bw_ratio = _u_clr_with_bw / max(1e-6, _u_clr_no_bw)
+            clear_dps *= _clr_bw_ratio
+    _cradle_detail: dict[str, object] = {
+        "active": (_bw_boss_extra_phys_pct_saved > 0.0) or (_bw_clear_extra_phys_pct > 0.0),
+        "charges_per_life_pct_roll": CRADLE_CHARGES_PER_LIFE_PCT,
+        "upfront_life_cost_s": round(_bw_boss_upfront_life_s_saved, 1),
+        "charges_gained_10s": round(_bw_boss_charges_10s_saved, 1),
+        "bloodwell_extra_phys_pct": _bw_boss_extra_phys_pct_saved,
+        "clear_upfront_life_cost_s": round(_bw_clear_upfront_life_s, 1),
+        "clear_charges_gained_10s": round(_bw_clear_charges_10s, 1),
+        "clear_bloodwell_extra_phys_pct": _bw_clear_extra_phys_pct,
+    }
 
     # 2. Additional Priority-1 Boss & Clear Tech (`Choir of the Storm`, `The Master's Reach`, `Edyrn's Tusks`,
     #    `Lessons in War` Warbands, `Bannerlord` 20Q Extra Dmg + Hazards, `Liberator's Chariot`, `Oathsworn`,
@@ -11490,10 +11611,64 @@ def simulate_v3_build_tier(
                 "mountains_favour": True,
             }
 
-    # MAA Formative Years -> Slumborn Cunning (`Sand of the Dunes` -> Heavy-Stun triggered Sand Disks)
+    # MAA Formative Years -> Slumborn Cunning (`52303`, `other.lua:42133-42210`, `Sand_of_the_Dunes.txt`):
+    # Triggers 1 stationary 1.5m Sand Disk (58% AD @Lv20, 0.15s hit interval, 1.4s dur = 9 ticks, cannot_stun)
+    # ONLY when you Heavy Stun a target! Negligible on 1-shot map packs; only meaningful on high-HP rares/bosses
+    # where Heavy Stun actually occurs (NO unmodeled unconditional 1.08x clear multiplier!).
     _has_sand_disks = bool(is_maa and ("30726" in asc_set_init) and bp.formative_years == "slumborn")
+    _sd_clear_triggers_s = 0.0
+    _sd_boss_triggers_s = 0.0
+    _sd_clear_dps = 0.0
+    _sd_boss_dps_std = 0.0
+    _sd_boss_dps_exp = 0.0
     if _has_sand_disks:
-        _clear_mult_extra *= 1.08
+        _sd_lv = max(1, min(20, int(other_base_lv)))
+        _sd_ad_pct = SAND_OF_THE_DUNES_AD_PCT[_sd_lv]
+        _sd_ticks = 9.0  # 1.4s / 0.15s = 9 ticks (`other.lua:42191-42193`)
+        _sd_boss_hit_std = float(
+            eval_damage_hit(
+                _sd_ad_pct,
+                1.0,
+                float(mon_lv82.armour),
+                0.50,
+                False,
+                False,
+                is_boss=True,
+                bloodwell_extra_phys_pct=_bw_boss_extra_phys_pct_saved,
+            )
+        )
+        _sd_boss_hit_exp = float(
+            eval_damage_hit(
+                _sd_ad_pct,
+                1.0,
+                float(mon_lv82.armour),
+                0.75,
+                False,
+                False,
+                is_boss=True,
+                bloodwell_extra_phys_pct=_bw_boss_extra_phys_pct_saved,
+            )
+        )
+        _sd_clr_hit = float(
+            eval_damage_hit(
+                _sd_ad_pct,
+                1.0,
+                float(mon_clear_lv82.armour),
+                0.0,
+                False,
+                False,
+                is_boss=False,
+                use_ws1=use_ws1_clear,
+                bloodwell_extra_phys_pct=_bw_clear_extra_phys_pct,
+                clear_killed_dmg_add=clr_killed_dmg_add,
+                hit_chance_override=hit_chance_clear,
+            )
+        )
+        # Pinnacle boss: escalating Heavy Stun threshold -> ~1.5 Heavy Stuns across a 32M fight (~100% overlap while boss is stunned).
+        _boss_ttk_ref = max(6.0, float(exp_res.get("ttk_s", 20.0)))
+        _sd_boss_triggers_s = min(0.10, 1.5 / _boss_ttk_ref)
+        _sd_boss_dps_std = _sd_boss_hit_std * _sd_ticks * _sd_boss_triggers_s
+        _sd_boss_dps_exp = _sd_boss_hit_exp * _sd_ticks * _sd_boss_triggers_s
 
     # Absent Amulet 0-Spirit Cast on Critical + Comet (Chase!)
     _coc_comet_dps = 0.0
@@ -11534,16 +11709,18 @@ def simulate_v3_build_tier(
         # Meginord's Girdle (+10 Glory/s during Life Flasks): strictly stat-only, ZERO B/C/E credit!
         _boss_mult_extra *= 1.03
 
-    if _boss_mult_extra != 1.0 or _boss_add_dps > 0.0:
+    if _boss_mult_extra != 1.0 or _boss_add_dps > 0.0 or _sd_boss_dps_std > 0.0 or _sd_boss_dps_exp > 0.0:
+        _tot_add_std = _boss_add_dps + _sd_boss_dps_std
+        _tot_add_exp = _boss_add_dps + _sd_boss_dps_exp
         std_res = {
             **std_res,
-            "eff_dps_32m": round(float(std_res["eff_dps_32m"]) * _boss_mult_extra + _boss_add_dps),
-            "steady_state_dps": round(float(std_res["steady_state_dps"]) * _boss_mult_extra + _boss_add_dps),
+            "eff_dps_32m": round(float(std_res["eff_dps_32m"]) * _boss_mult_extra + _tot_add_std),
+            "steady_state_dps": round(float(std_res["steady_state_dps"]) * _boss_mult_extra + _tot_add_std),
         }
         exp_res = {
             **exp_res,
-            "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) * _boss_mult_extra + _boss_add_dps),
-            "steady_state_dps": round(float(exp_res["steady_state_dps"]) * _boss_mult_extra + _boss_add_dps),
+            "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) * _boss_mult_extra + _tot_add_exp),
+            "steady_state_dps": round(float(exp_res["steady_state_dps"]) * _boss_mult_extra + _tot_add_exp),
         }
     if _clear_mult_extra != 1.0 or _clear_add_dps > 0.0:
         clear_dps = clear_dps * _clear_mult_extra + _clear_add_dps
@@ -11747,7 +11924,7 @@ def simulate_v3_build_tier(
         # Recompute Herald of Blood / pack_clear_mult strictly from Eviscerate (zero Cyclone support leakage!)
         _ev_hits_s = _ev_tot_flickers / max(0.35, _ev_cycle_s)
         _ev_bleed_apply_p = 1.0 - (1.0 - clr_bleed_ch) ** max(1.0, _ev_hits_s * 0.5) if clr_bleed_ch > 0.0 else 0.0
-        _ev_bleed_dps = _ev_hit_dmg * 0.15 * clr_bleed_mag * _ev_bleed_apply_p
+        _ev_bleed_dps = _ev_hit_dmg * M.BLEED_BASE_DPS_FRAC * clr_bleed_mag * _ev_bleed_apply_p
         _ev_bleed_share = _ev_bleed_dps / max(1e-6, clear_dps + _ev_bleed_dps)
         clr_blood_loss_frac = min(1.0, _ev_bleed_share + (0.20 if has_blood_of_arena else 0.0))
         hob_pop_raw_est = max(
@@ -11975,6 +12152,15 @@ def simulate_v3_build_tier(
             "volcanic_eruption": _is_has_volcanic,
         }
 
+    # Mapping Heavy Stun Sand Disks (`Sand of the Dunes`): evaluate AFTER clear-mode resolution
+    # strictly from the active clear skill's DPS so Cyclone stats NEVER leak into Eviscerate/Infernal Step!
+    if _has_sand_disks:
+        _clr_mob_ttk_s = float(mon_clear_lv82.base_life) / max(1.0, float(clear_dps))
+        _sd_clear_triggers_s = 0.08 if _clr_mob_ttk_s < 0.15 else min(0.45, 0.08 + 0.60 * min(0.60, _clr_mob_ttk_s))
+        _sd_clear_dps = _sd_clr_hit * _sd_ticks * 0.35 * _sd_clear_triggers_s
+        clear_dps += _sd_clear_dps
+        pack_clear_dps = clear_dps * pack_clear_mult
+
     # --- Verified observable flashy visuals, auto-triggers, and other-fun sources (ZERO invisible buffs!) ---
     dyn_flashy: list[str] = []
     _flashy_pts = 0.0
@@ -12022,9 +12208,9 @@ def simulate_v3_build_tier(
         dyn_flashy.append("Sandblast (orbiting Sandstorm Disk)")
         _flashy_pts += 1.2
         _vis_sources.append("sandblast")
-    if _has_sand_disks:
+    if _has_sand_disks and _sd_clear_triggers_s >= 0.35:
         dyn_flashy.append("Sand of the Dunes (Heavy-Stun triggered Sand Disks)")
-        _flashy_pts += 1.4
+        _flashy_pts += 1.0
         _vis_sources.append("sand_disks")
         _auto_sources.append("sand_disks")
     if knight_has_chariot:
@@ -12202,27 +12388,360 @@ def simulate_v3_build_tier(
         if _bl_uhtred:
             _other_fun_sources.append("uhtred_3charge_blink")
     if bp.use_ancestral_cry:
+        # Priority-1 GGPK `act_str.lua:9-156` & `Ancestral_Cry.txt:49-56`:
+        # - Base dur 8.0s * (1.35 Prolonged Duration II / 1.30 PD I); base cost by level * support cost mult.
+        # - Requires 100 Glory; generates 100% Monster Power as Glory ONLY when you Ignite a target (NOT hardcoded 8.0/s!).
+        # - Converts 100% of Physical Damage to Fire on Boosted Melee Strikes (`Worldcutter`, `Cyclone`,
+        #   `Bloodied Blade`, `Sand Scour` ALL have `SkillType.Strike`!).
+        # - Without Fire Leech (`eff_vaal_artefacts`), 100% Phys->Fire zeroes Physical Life/Mana Leech for the entire
+        #   10.8s window (bricking Blood Magic + Berserk sustain!), zeroes `Malice` Impale storage & Bleed,
+        #   and triggers `Brutality II`'s `50% less Elemental` (or `Pure Brutality`'s 0x Elemental!).
         _ac_lv = max(13, min(20, int(other_base_lv)))
-        _ac_dur_s = 8.0
-        _ac_glory_s = 8.0 + (float(gg.get("meginord_glory_per_s", 0.0)) if _has_meginord else 0.0)
-        _ac_ramp_s = 100.0 / max(1.0, _ac_glory_s)
-        _ac_uptime = _ac_dur_s / (_ac_dur_s + _ac_ramp_s)
-        _ac_cost = 44.0
-        _ac_cost_s = _ac_cost / max(1.0, _ac_dur_s + _ac_ramp_s)
-        _opt_clear_cost_s += _ac_cost_s
+        _ac_sups = set(bp.ancestral_cry_supports or ("Prolonged Duration II",))
+        _gm_all_ac = GM.load_all_gem_meta()
+        _ac_cost_m = 1.0
+        for _sn in _ac_sups:
+            _cm = _gm_all_ac[_sn].cost_multiplier_pct if _sn in _gm_all_ac else None
+            if _cm:
+                _ac_cost_m *= float(_cm) / 100.0
+        _ac_cost = ANCESTRAL_CRY_COST_BY_LV.get(_ac_lv, 44.0) * _ac_cost_m
+        _ac_dur_m = (
+            1.35 if "Prolonged Duration II" in _ac_sups else (1.30 if "Prolonged Duration I" in _ac_sups else 1.0)
+        )
+        _ac_dur_s = 8.0 * _ac_dur_m
+        _ac_cast_t = 0.80 / max(0.5, 1.0 + (tst.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]) / 100.0)
+        _ac_meginord_g = float(gg.get("meginord_glory_per_s", 0.0)) if _has_meginord else 0.0
+
+        # Boss Ignite Glory rate (Unique boss MP = 20, 5s base Ignite dur, 0% if no Fire damage on hits!)
+        _wc_has_fire_hit = (not wc_no_ele_chaos) and (
+            aof_active
+            or bp.use_icry
+            or comb_f_max > 0.0
+            or ex_fire_base > 0.0
+            or wc_extra_fire_sup > 0.0
+            or tst["extra_fire_from_phys"] > 0.0
+        )
+        _cyc_has_fire_hit = (not cyc_no_ele_chaos) and (
+            aof_active
+            or comb_f_max > 0.0
+            or ex_fire_base > 0.0
+            or cyc_extra_fire_sup > 0.0
+            or tst["extra_fire_from_phys"] > 0.0
+        )
+        _ac_boss_ignite_glory_s = 0.0
+        if aof_active:
+            _ac_boss_ignite_glory_s = 4.0  # Continuous Fire hits re-igniting MP=20 Unique boss (~every 5s)
+        elif _wc_has_fire_hit or _cyc_has_fire_hit:
+            # Physical build with Infernal Cry / small flat Fire: single empowered WC per ~4.5s weave;
+            # Brutality II halves Fire hit (50% less Elemental) -> low Flammability buildup vs 32M pinnacle boss.
+            _icry_ignite_p = 0.25 if ("Brutality II" in wc_s) else 0.55
+            _wc_rate_s = float(mc_exp.get("wc_casts", 0)) / max(1.0, float(tot_t_mc))
+            _ac_boss_ignite_glory_s = (min(4.0, 20.0 * _icry_ignite_p * _wc_rate_s) if _wc_has_fire_hit else 0.0) + (
+                1.5 if _cyc_has_fire_hit else 0.0
+            )
+        _ac_boss_glory_s = _ac_boss_ignite_glory_s + _ac_meginord_g
+
+        # Clear Ignite Glory rate (0.0 on pure Physical Cyclone with no Fire damage!)
+        _clr_has_fire_hit = bool(
+            _infernal_step_active
+            or aof_active
+            or has_flamewalker
+            or _has_bereks_respite
+            or (
+                (not cyc_no_ele_chaos)
+                and (
+                    comb_f_max > 0.0
+                    or ex_fire_base > 0.0
+                    or cyc_extra_fire_sup > 0.0
+                    or tst["extra_fire_from_phys"] > 0.0
+                )
+            )
+        )
+        if _infernal_step_active or aof_active:
+            _ac_clear_ignite_glory_s = 12.0
+        elif has_flamewalker or _has_bereks_respite:
+            _ac_clear_ignite_glory_s = 6.0 * (0.5 if cyc_has_brut2 else 1.0)
+        elif _clr_has_fire_hit:
+            _ac_clear_ignite_glory_s = 3.0 * (0.5 if cyc_has_brut2 else 1.0)
+        else:
+            _ac_clear_ignite_glory_s = 0.0
+        _ac_clear_glory_s = _ac_clear_ignite_glory_s + _ac_meginord_g
+
+        _ac_boss_cyc_s = (_ac_dur_s + _ac_cast_t + 100.0 / _ac_boss_glory_s) if _ac_boss_glory_s > 1e-6 else 0.0
+        _ac_clear_cyc_s = (_ac_dur_s + _ac_cast_t + 100.0 / _ac_clear_glory_s) if _ac_clear_glory_s > 1e-6 else 0.0
+        _ac_boss_uptime = (_ac_dur_s / _ac_boss_cyc_s) if _ac_boss_cyc_s > 0.0 else 0.0
+        _ac_clear_uptime = (_ac_dur_s / _ac_clear_cyc_s) if _ac_clear_cyc_s > 0.0 else 0.0
+        _ac_uptime = max(_ac_boss_uptime, _ac_clear_uptime)
+
+        _ac_boss_cost_s = (_ac_cost / _ac_boss_cyc_s) if _ac_boss_cyc_s > 0.0 else 0.0
+        _ac_clear_cost_s = (_ac_cost / _ac_clear_cyc_s) if _ac_clear_cyc_s > 0.0 else 0.0
+        _opt_boss_cost_s += _ac_boss_cost_s
+        _opt_clear_cost_s += _ac_clear_cost_s
+
+        # Model exact 100% Phys->Fire conversion impact on Worldcutter & Cyclone during Ancestral Cry!
+        _ac_boss_exp_mult = 1.0
+        _ac_boss_std_mult = 1.0
+        _ac_clear_dmg_mult = 1.0
+        _ac_bricks_boss_sustain = False
+        _ac_bricks_clear_sustain = False
+
+        if _ac_boss_uptime > 0.0:
+            _ac_wc_added_bp = _cb_wc_cost_saved * clr_bp_karui_pct if has_blood_magic else 0.0
+            _ac_wc_atalui_p = (
+                min(40.0, 2.0 * math.floor(_cb_wc_cost_saved / 20.0))
+                if (uses_atalui and has_blood_magic and _cb_wc_cost_saved > 0.0)
+                else 0.0
+            )
+            _wc_norm_std = float(
+                eval_damage_hit(
+                    WC_FULL[wc_lv]["strike_pct"] * wc_stage_mult,
+                    wc_sup_no_combo,
+                    float(mon_lv82.armour),
+                    0.50,
+                    uses_rakiata_wc,
+                    bp.use_icry,
+                    added_bp_phys=_ac_wc_added_bp,
+                    is_boss=True,
+                    extra_phys_bonus=_ac_wc_atalui_p + wc_extra_phys_sup,
+                    bloodwell_extra_phys_pct=_bw_boss_extra_phys_pct_saved,
+                    phys_more_mult=wc_phys_more,
+                    ele_more_mult=wc_ele_more,
+                    heft_max_phys=wc_has_heft,
+                    is_channelling=True,
+                    extra_fire_bonus=wc_extra_fire_sup,
+                    cold_light_more_mult=wc_cold_light_more,
+                    no_ele_chaos=wc_no_ele_chaos,
+                    extra_inc_cdb=wc_extra_inc_cdb,
+                    crit_chance_more_mult=wc_crit_chance_more,
+                )
+            )
+            _wc_conv_std = float(
+                eval_damage_hit(
+                    WC_FULL[wc_lv]["strike_pct"] * wc_stage_mult,
+                    wc_sup_no_combo * 1.30,  # Ancestral Boost: +30% more dmg (`Misc.lua:191`)
+                    float(mon_lv82.armour),
+                    0.50,
+                    uses_rakiata_wc,
+                    bp.use_icry,
+                    added_bp_phys=_ac_wc_added_bp,
+                    is_boss=True,
+                    extra_phys_bonus=_ac_wc_atalui_p + wc_extra_phys_sup,
+                    bloodwell_extra_phys_pct=_bw_boss_extra_phys_pct_saved,
+                    phys_more_mult=wc_phys_more,
+                    ele_more_mult=wc_ele_more,
+                    heft_max_phys=wc_has_heft,
+                    is_channelling=True,
+                    extra_fire_bonus=wc_extra_fire_sup,
+                    cold_light_more_mult=wc_cold_light_more,
+                    phys_to_fire_conv=1.0,
+                    no_ele_chaos=wc_no_ele_chaos,
+                    extra_inc_cdb=wc_extra_inc_cdb,
+                    crit_chance_more_mult=wc_crit_chance_more,
+                )
+            )
+            _wc_norm_exp = float(
+                eval_damage_hit(
+                    WC_FULL[wc_lv]["strike_pct"] * wc_stage_mult,
+                    wc_sup_no_combo,
+                    float(mon_lv82.armour),
+                    0.75,
+                    uses_rakiata_wc,
+                    bp.use_icry,
+                    added_bp_phys=_ac_wc_added_bp,
+                    is_boss=True,
+                    extra_phys_bonus=_ac_wc_atalui_p + wc_extra_phys_sup,
+                    bloodwell_extra_phys_pct=_bw_boss_extra_phys_pct_saved,
+                    phys_more_mult=wc_phys_more,
+                    ele_more_mult=wc_ele_more,
+                    heft_max_phys=wc_has_heft,
+                    is_channelling=True,
+                    extra_fire_bonus=wc_extra_fire_sup,
+                    cold_light_more_mult=wc_cold_light_more,
+                    no_ele_chaos=wc_no_ele_chaos,
+                    extra_inc_cdb=wc_extra_inc_cdb,
+                    crit_chance_more_mult=wc_crit_chance_more,
+                )
+            )
+            _wc_conv_exp = float(
+                eval_damage_hit(
+                    WC_FULL[wc_lv]["strike_pct"] * wc_stage_mult,
+                    wc_sup_no_combo * 1.30,
+                    float(mon_lv82.armour),
+                    0.75,
+                    uses_rakiata_wc,
+                    bp.use_icry,
+                    added_bp_phys=_ac_wc_added_bp,
+                    is_boss=True,
+                    extra_phys_bonus=_ac_wc_atalui_p + wc_extra_phys_sup,
+                    bloodwell_extra_phys_pct=_bw_boss_extra_phys_pct_saved,
+                    phys_more_mult=wc_phys_more,
+                    ele_more_mult=wc_ele_more,
+                    heft_max_phys=wc_has_heft,
+                    is_channelling=True,
+                    extra_fire_bonus=wc_extra_fire_sup,
+                    cold_light_more_mult=wc_cold_light_more,
+                    phys_to_fire_conv=1.0,
+                    no_ele_chaos=wc_no_ele_chaos,
+                    extra_inc_cdb=wc_extra_inc_cdb,
+                    crit_chance_more_mult=wc_crit_chance_more,
+                )
+            )
+            # During Ancestral Cry, 0 Physical Hit Damage -> 0 Impale storage & 0 Bleed!
+            _imp_sh_exp = float((exp_res.get("impale_diag") or {}).get("impale_dps_share_pct", 0.0)) / 100.0
+            _bld_sh_exp = float(exp_res.get("bleed_dps", 0.0)) / max(1.0, float(exp_res.get("steady_state_dps", 1.0)))
+            _phys_proc_keep = max(0.0, 1.0 - _imp_sh_exp - _bld_sh_exp)
+            _wc_ratio_std = (_wc_conv_std / max(1.0, _wc_norm_std)) * _phys_proc_keep
+            _wc_ratio_exp = (_wc_conv_exp / max(1.0, _wc_norm_exp)) * _phys_proc_keep
+            _ac_cast_pen = 1.0 - (_ac_cast_t / max(1.0, _ac_boss_cyc_s))
+            _ac_boss_std_mult = ((1.0 - _ac_boss_uptime) + _ac_boss_uptime * _wc_ratio_std) * _ac_cast_pen
+            _ac_boss_exp_mult = ((1.0 - _ac_boss_uptime) + _ac_boss_uptime * _wc_ratio_exp) * _ac_cast_pen
+            # Sustain check without Fire Leech (`not eff_vaal_artefacts`): Physical Leech drops to 0 for the full 10.8s window!
+            if not eff_vaal_artefacts:
+                _boss_phys_leech_s = float(sustain_detail.get("avg_eff_leech_s", 0.0)) + float(
+                    sustain_detail.get("avg_instant_leech_s", 0.0)
+                )
+                _boss_non_leech_rec_s = max(0.0, float(recovery_s) - _boss_phys_leech_s)
+                _boss_win_drain_s = (
+                    float(exp_res["cost_per_s"])
+                    + _ac_boss_cost_s
+                    + (berserk_drain_s if has_blood_magic else 0.0)
+                    + (_sevira_avg_drain_s if has_blood_magic else 0.0)
+                )
+                _boss_win_deficit = max(0.0, _boss_win_drain_s - _boss_non_leech_rec_s) * _ac_dur_s
+                _boss_avg_rec_ac = _boss_non_leech_rec_s + _boss_phys_leech_s * (1.0 - _ac_boss_uptime)
+                if (has_blood_magic and _boss_win_deficit > 0.35 * max_life) or (
+                    _boss_avg_rec_ac < _boss_win_drain_s - 1e-6
+                ):
+                    _ac_bricks_boss_sustain = True
+
+            # Volcanic Eruption (0.40s CD, 211% AD Fire, 100% Phys->Fire, 1 proj hitting boss):
+            # NEVER award positive DPS upside from a self-bricking skill!
+            _ve_hit_std = float(
+                eval_damage_hit(
+                    211.0, 1.0, float(mon_lv82.armour), 0.50, False, False, is_boss=True, phys_to_fire_conv=1.0
+                )
+            )
+            _ve_hit_exp = float(
+                eval_damage_hit(
+                    211.0, 1.0, float(mon_lv82.armour), 0.75, False, False, is_boss=True, phys_to_fire_conv=1.0
+                )
+            )
+            _ve_rate_s = min(2.5, float(est_hits_s))
+            _eff_ac_std_m = min(1.0, _ac_boss_std_mult) if _ac_bricks_boss_sustain else _ac_boss_std_mult
+            _eff_ac_exp_m = min(1.0, _ac_boss_exp_mult) if _ac_bricks_boss_sustain else _ac_boss_exp_mult
+            _eff_ve_std = 0.0 if _ac_bricks_boss_sustain else (_ve_hit_std * _ve_rate_s * _ac_boss_uptime)
+            _eff_ve_exp = 0.0 if _ac_bricks_boss_sustain else (_ve_hit_exp * _ve_rate_s * _ac_boss_uptime)
+            std_res = {
+                **std_res,
+                "eff_dps_32m": round(float(std_res["eff_dps_32m"]) * _eff_ac_std_m + _eff_ve_std),
+                "steady_state_dps": round(float(std_res["steady_state_dps"]) * _eff_ac_std_m + _eff_ve_std),
+            }
+            exp_res = {
+                **exp_res,
+                "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) * _eff_ac_exp_m + _eff_ve_exp),
+                "steady_state_dps": round(float(exp_res["steady_state_dps"]) * _eff_ac_exp_m + _eff_ve_exp),
+            }
+
+        if _ac_clear_uptime > 0.0:
+            _cyc_norm_c = float(
+                eval_damage_hit(
+                    CYC_FULL[cyc_lv]["cyc_pct"],
+                    clr_more_unit,
+                    float(mon_clear_lv82.armour),
+                    0.0,
+                    False,
+                    False,
+                    added_bp_phys=clr_added_bp,
+                    is_boss=False,
+                    use_ws1=use_ws1_clear,
+                    extra_phys_bonus=cyc_extra_phys_sup,
+                    bloodwell_extra_phys_pct=_bw_clear_extra_phys_pct,
+                    phys_more_mult=cyc_phys_more_sup,
+                    ele_more_mult=cyc_ele_more_sup,
+                    heft_max_phys=clr_cyc_has_heft,
+                    clear_killed_dmg_add=clr_killed_dmg_add,
+                    is_channelling=True,
+                    hit_chance_override=hit_chance_clear,
+                    no_ele_chaos=cyc_no_ele_chaos,
+                )
+            )
+            _cyc_conv_c = float(
+                eval_damage_hit(
+                    CYC_FULL[cyc_lv]["cyc_pct"],
+                    clr_more_unit * 1.30,
+                    float(mon_clear_lv82.armour),
+                    0.0,
+                    False,
+                    False,
+                    added_bp_phys=clr_added_bp,
+                    is_boss=False,
+                    use_ws1=use_ws1_clear,
+                    extra_phys_bonus=cyc_extra_phys_sup,
+                    bloodwell_extra_phys_pct=_bw_clear_extra_phys_pct,
+                    phys_more_mult=cyc_phys_more_sup,
+                    ele_more_mult=cyc_ele_more_sup,
+                    heft_max_phys=clr_cyc_has_heft,
+                    clear_killed_dmg_add=clr_killed_dmg_add,
+                    is_channelling=True,
+                    hit_chance_override=hit_chance_clear,
+                    phys_to_fire_conv=1.0,
+                    no_ele_chaos=cyc_no_ele_chaos,
+                )
+            )
+            if not eff_vaal_artefacts:
+                _clr_non_leech_rec_s = (
+                    (clear_regen + clear_on_hit * clr_hits_s)
+                    if has_blood_magic
+                    else (base_m_regen + lav_eff_s + mana_on_hit_flat * clr_hits_s)
+                )
+                _clr_phys_leech_val = max(0.0, clr_rec_s - _clr_non_leech_rec_s)
+                _clr_win_drain_s = clr_cost_s + _ac_clear_cost_s
+                _clr_win_deficit = max(0.0, _clr_win_drain_s - _clr_non_leech_rec_s) * _ac_dur_s
+                _clr_avg_rec_ac = _clr_non_leech_rec_s + _clr_phys_leech_val * (1.0 - _ac_clear_uptime)
+                if (has_blood_magic and _clr_win_deficit > 0.35 * clear_life) or (
+                    _clr_avg_rec_ac < _clr_win_drain_s - 1e-6
+                ):
+                    _ac_bricks_clear_sustain = True
+            _ac_clear_dmg_mult = (1.0 - _ac_clear_uptime) + _ac_clear_uptime * (_cyc_conv_c / max(1.0, _cyc_norm_c))
+            if _ac_bricks_clear_sustain:
+                _ac_clear_dmg_mult = min(1.0, _ac_clear_dmg_mult)
+            clear_dps *= _ac_clear_dmg_mult
+            pack_clear_dps = clear_dps * pack_clear_mult
+
+        if _ac_bricks_boss_sustain:
+            sustain_detail["boss_sustain_ok"] = False
+            sustain_detail["sustain_ok"] = False
+            sustain_detail["ancestral_cry_bricks_phys_leech"] = True
+        if _ac_bricks_clear_sustain:
+            clear_sustain_ok = False
+            sustain_detail["clear_sustain_ok"] = False
+            sustain_detail["sustain_ok"] = False
+            sustain_detail["ancestral_cry_bricks_phys_leech"] = True
+
+        _ac_usable = bool(_ac_uptime >= 0.05 and (not _ac_bricks_boss_sustain) and (not _ac_bricks_clear_sustain))
         _opt_skills["Ancestral Cry"] = {
-            "active": True,
+            "active": _ac_usable,
             "level": _ac_lv,
-            "cost": _ac_cost,
-            "duration_s": _ac_dur_s,
+            "supports": sorted(_ac_sups),
+            "cost": round(_ac_cost, 1),
+            "duration_s": round(_ac_dur_s, 2),
+            "boss_ignite_glory_s": round(_ac_boss_ignite_glory_s, 2),
+            "clear_ignite_glory_s": round(_ac_clear_ignite_glory_s, 2),
+            "boss_uptime": round(_ac_boss_uptime, 3),
+            "clear_uptime": round(_ac_clear_uptime, 3),
             "uptime": round(_ac_uptime, 3),
-            "volcanic_steps": True,
+            "phys_to_fire_conv_pct": 100,
+            "has_fire_leech": bool(eff_vaal_artefacts),
+            "bricks_sustain": bool(_ac_bricks_boss_sustain or _ac_bricks_clear_sustain),
+            "boss_exp_mult": round(_ac_boss_exp_mult, 4),
+            "volcanic_steps": _ac_usable,
         }
-        dyn_flashy.append("Ancestral Cry (Volcanic Steps shockwaves + extra Strike targets)")
-        _flashy_pts += 1.5
-        _vis_sources.append("ancestral_cry_volcanic")
-        _auto_sources.append("ancestral_cry_volcanic")
-        _other_fun_sources.append("ancestral_cry_volcanic")
+        if _ac_usable:
+            dyn_flashy.append("Ancestral Cry (Volcanic Steps shockwaves + extra Strike targets)")
+            _flashy_pts += 1.5
+            _vis_sources.append("ancestral_cry_volcanic")
+            _auto_sources.append("ancestral_cry_volcanic")
+            _other_fun_sources.append("ancestral_cry_volcanic")
     if use_blasphemy:
         _opt_skills["Blasphemy"] = {
             "active": True,
@@ -12353,8 +12872,9 @@ def simulate_v3_build_tier(
         _sa_sups = set(bp.shock_and_awe_supports or ("Elemental Armament I",))
         _sa_cost = float(_sa_row["mana"])
         _sa_cost_m = 1.0
+        _gm_all_sa = GM.load_all_gem_meta()
         for _sn in _sa_sups:
-            _cm = GM.get_gem_meta(_sn).cost_multiplier_pct if _sn in GM.load_all_gem_meta() else None
+            _cm = _gm_all_sa[_sn].cost_multiplier_pct if _sn in _gm_all_sa else None
             if _cm:
                 _sa_cost_m *= float(_cm) / 100.0
         _sa_cost *= _sa_cost_m
@@ -12363,48 +12883,193 @@ def simulate_v3_build_tier(
         )
         _sa_dur_s = 13.0 * _sa_dur_m  # 10s base + 3s at 20Q (`Shock_and_Awe.txt:54,62`)
         _sa_cast_t = 0.75 / max(0.5, 1.0 + (tst.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]) / 100.0)
-        # Derive actual Shock application rate (`Cyclone.txt:52` elemental hits or 8s base Shock duration per `Misc.lua:98`),
-        # capped by `Keywords.txt:4443` (0.5s Glory ICD per skill per monster) and `Shock_and_Awe.txt:52,63` (5.1 Glory/Shock at 20Q).
-        _shock_rate_s = (
-            float(est_hits_s) * float(boss_cyc_ele_frac_exp) * float(hit_chance)
-            if (has_bereks_grip or bp.use_blade_conduit) and boss_cyc_ele_frac_exp > 0.0
-            else (float(boss_shock_uptime_exp) / 8.0 if boss_shock_uptime_exp > 0.05 else 0.0)
-        )
-        if _shock_rate_s > 1e-6:
-            _sa_glory_step_s = max(0.50, 1.0 / _shock_rate_s)
-            _sa_glory_s = 5.0 / _sa_glory_step_s  # +0.1 Glory/Shock is Gemling-only altQualityStats
-            _sa_ramp_s = 50.0 / max(1e-6, _sa_glory_s)
+        # Priority-1 bursty Cyclone weave Glory cadence (`Keywords.txt:4443`: 0.50s Glory ICD per skill per monster;
+        # `Keywords.txt:4444`: cannot gain Glory while active; `Shock_and_Awe.txt:52`: 5 Glory per Shock).
+        # Cyclone only spins for `wt` (~1.1s) inside each `dt` (~4.5s) weave separated by non-Shock Worldcutter/Sand Scour/
+        # Infernal Cry -> ~2-3 Glory ticks per ~4.5s rotation, NOT continuous uniform hits every 0.50s!
+        _sa_weave_dt = max(1.0, _avg_weave_dt_saved)
+        _sa_cyc_shock_wt = max(0.0, _avg_cyc_wt_saved) * float(boss_cyc_ele_frac_exp)
+        _sa_cyc_shock_hits = max(0.0, _avg_cyc_hits_saved) * float(boss_cyc_ele_frac_exp) * float(hit_chance)
+        if (has_bereks_grip or bp.use_blade_conduit) and _sa_cyc_shock_wt > 1e-6 and _sa_cyc_shock_hits > 1e-6:
+            _hit_dt_cyc = _sa_cyc_shock_wt / max(1.0, _sa_cyc_shock_hits)
+            _sa_ticks_per_weave = min(
+                _sa_cyc_shock_hits,
+                1.0 + math.floor(max(0.0, _sa_cyc_shock_wt - _hit_dt_cyc) / 0.50),
+            )
+            _sa_glory_s = (5.0 * _sa_ticks_per_weave) / _sa_weave_dt
+        elif boss_shock_uptime_exp > 0.05:
+            _sa_glory_s = 5.0 * (float(boss_shock_uptime_exp) / 8.0)
+        else:
+            _sa_glory_s = 0.0
+        if _has_meginord and _sa_glory_s > 0.0:
+            _sa_glory_s += float(gg.get("meginord_glory_per_s", 0.0))
+
+        _sa_ramp_s = 0.0
+        _sa_cyc_s = 0.0
+        _sa_clr_cyc_s = 0.0
+        _sa_boss_cost_rate = 0.0
+        _sa_clr_cost_rate = 0.0
+        _sa_cast_opp_pen_pct = 0.0
+        _sa_net_boss_exp_delta = 0.0
+        _sa_net_clear_dps_delta = 0.0
+        _sa_atk_light_std_dps = 0.0
+        _sa_atk_light_exp_dps = 0.0
+        _sa_atk_light_clr_dps = 0.0
+        if _sa_glory_s > 1e-6:
+            _sa_ramp_s = 50.0 / _sa_glory_s
             _sa_cyc_s = _sa_ramp_s + _sa_cast_t + _sa_dur_s
             _sa_uptime = _sa_dur_s / _sa_cyc_s
-            _sa_cost_rate = _sa_cost / max(0.5, _sa_cyc_s)
-            _opt_boss_cost_s += _sa_cost_rate
-            _opt_clear_cost_s += _sa_cost_rate
-            _sa_procs_s = min(10.0, float(est_hits_s))
+            _sa_clr_cyc_s = 5.0 + _sa_cast_t + _sa_dur_s
+            _sa_clr_uptime = _sa_dur_s / _sa_clr_cyc_s
+            # Boss uses boss weave cadence; clear uses faster pack Shock cadence (`_sa_clr_cyc_s`)!
+            _sa_boss_cost_rate = _sa_cost / max(0.5, _sa_cyc_s)
+            _sa_clr_cost_rate = _sa_cost / max(0.5, _sa_clr_cyc_s)
+            _opt_boss_cost_s += _sa_boss_cost_rate
+            _opt_clear_cost_s += _sa_clr_cost_rate
+            # Cast-time opportunity cost (~0.65s cast every _sa_cyc_s) vs honest Lightning-res-mitigated
+            # Charged Bolts AND Shock and Awe's added Attack Lightning damage on ordinary Attacks
+            # (`Shock_and_Awe.txt:49-53`: Buff grants (1-2) to (28-47) added Attack Lightning damage)!
+            _sa_cast_opp_frac = _sa_cast_t / max(1.0, _sa_cyc_s)
+            _sa_cast_opp_pen_pct = _sa_cast_opp_frac * 100.0
+            _sa_wc_rate_s = float(mc_exp.get("wc_casts", 0)) / max(1.0, float(tot_t_mc))
+            _sa_cyc_hits_s = (_avg_cyc_hits_saved * float(mc_exp.get("cyc_weaves", 48))) / max(1.0, float(tot_t_mc))
+            _sa_boss_melee_hits_s = min(
+                10.0,
+                (
+                    float(mc_exp.get("wc_casts", 0))
+                    + float(mc_exp.get("bb_casts", 0))
+                    + float(mc_exp.get("ss_casts", 0))
+                    + _avg_cyc_hits_saved * float(mc_exp.get("cyc_weaves", 48))
+                )
+                / max(1.0, float(tot_t_mc)),
+            )
             _sa_avg_flat_l = 0.5 * (float(_sa_row["l_min"]) + float(_sa_row["l_max"]))
-            _sa_bolt_hit = (base_p_hit + _sa_avg_flat_l) * (float(_sa_row["ad_pct"]) / 100.0) * hit_chance
-            _sa_bolt_dps = (
-                _sa_bolt_hit
-                * _sa_procs_s
-                * _sa_uptime
+            _sa_ele_more = (
+                1.25 if "Elemental Armament II" in _sa_sups else (1.20 if "Elemental Armament I" in _sa_sups else 1.0)
+            )
+            _sa_crit_ign = gg.get("crit_ignores_ele_res", 0.0) > 0.0
+            _sa_res_std = 1.0 if _sa_crit_ign else 0.50
+            _sa_res_exp = 1.0 if _sa_crit_ign else 0.25
+            _sa_wc_res_std = 1.50 if uses_rakiata_wc else _sa_res_std
+            _sa_wc_res_exp = 1.75 if uses_rakiata_wc else _sa_res_exp
+            _sa_bolt_raw = (
+                (base_p_hit + _sa_avg_flat_l)
+                * (float(_sa_row["ad_pct"]) / 100.0)
+                * hit_chance
+                * crit_mult
+                * _sa_ele_more
                 * (1.0 + (tst["inc_light"] + tst["inc_ele"] + tst["inc_attack"]) / 100.0)
             )
+            _sa_bolt_dps_std = _sa_bolt_raw * _sa_boss_melee_hits_s * _sa_uptime * _sa_res_std
+            _sa_bolt_dps_exp = _sa_bolt_raw * _sa_boss_melee_hits_s * _sa_uptime * _sa_res_exp
+            _sa_bolt_dps = _sa_bolt_dps_exp
+
+            # Uptime-weighted added Attack Lightning damage on ordinary boss Attacks (Worldcutter + Cyclone),
+            # respecting Brutality II (0.50x ele), Pure Brutality (0.0x ele), Rakiata's Flow, and enemy Lightning Res!
+            _sa_boss_inc_l = 1.0 + (inc_common + tst["inc_light"] + tst["inc_ele"] + asc_small["inc_ele"]) / 100.0
+            _sa_boss_rage_m = 1.0 + M.effective_rage(float(exp_res.get("avg_rage", 0.0)), rage_eff) / 100.0
+            _sa_wc_ad_s = (
+                (
+                    WC_FULL[wc_lv]["strike_pct"] * wc_stage_mult
+                    + (8.0 * WC_FULL[wc_lv]["sand_pct"] * wc_stage_mult * wc_sand_cov_m if bp.use_sand_scour else 0.0)
+                )
+                / 100.0
+                * _sa_wc_rate_s
+            )
+            _sa_wc_ele_m = (
+                0.0
+                if wc_no_ele_chaos
+                else (wc_sup_no_combo * (1.50 if wc_has_combo_finisher else 1.0) * wc_ele_more * wc_cold_light_more)
+            )
+            _sa_cyc_ad_s = (CYC_FULL[cyc_lv]["cyc_pct"] / 100.0) * _sa_cyc_hits_s
+            _sa_cyc_ele_m = 0.0 if cyc_no_ele_chaos else (cyc_ele_more_sup * cyc_cold_light_more * cyc_fire_light_more)
+            _sa_atk_common = _sa_avg_flat_l * hit_chance * crit_mult * _sa_boss_inc_l * _sa_boss_rage_m * _sa_uptime
+            _sa_atk_light_std_dps = _sa_atk_common * (
+                _sa_wc_ad_s * _sa_wc_ele_m * _sa_wc_res_std + _sa_cyc_ad_s * _sa_cyc_ele_m * _sa_res_std
+            )
+            _sa_atk_light_exp_dps = _sa_atk_common * (
+                _sa_wc_ad_s * _sa_wc_ele_m * _sa_wc_res_exp + _sa_cyc_ad_s * _sa_cyc_ele_m * _sa_res_exp
+            )
+
+            _std_before_sa = float(std_res["eff_dps_32m"])
+            _exp_before_sa = float(exp_res["eff_dps_32m"])
+            _sa_add_std = _sa_bolt_dps_std + _sa_atk_light_std_dps
+            _sa_add_exp = _sa_bolt_dps_exp + _sa_atk_light_exp_dps
+            std_res = {
+                **std_res,
+                "eff_dps_32m": round(_std_before_sa * (1.0 - _sa_cast_opp_frac) + _sa_add_std),
+                "steady_state_dps": round(float(std_res["steady_state_dps"]) * (1.0 - _sa_cast_opp_frac) + _sa_add_std),
+            }
+            exp_res = {
+                **exp_res,
+                "eff_dps_32m": round(_exp_before_sa * (1.0 - _sa_cast_opp_frac) + _sa_add_exp),
+                "steady_state_dps": round(float(exp_res["steady_state_dps"]) * (1.0 - _sa_cast_opp_frac) + _sa_add_exp),
+            }
+            _sa_net_boss_exp_delta = float(exp_res["eff_dps_32m"]) - _exp_before_sa
+
+            # Clear cast-time opportunity cost vs clear Charged Bolts + added Attack Lightning on clear Attacks
+            _sa_clr_cast_opp = _sa_cast_t / _sa_clr_cyc_s
+            _sa_clr_bolt_dps = _sa_bolt_raw * min(10.0, float(clr_hits_s)) * _sa_clr_uptime
+            _sa_clr_inc_l = (
+                1.0 + (inc_clear_common + clr_ms_st["inc_light"] + clr_ms_st["inc_ele"] + asc_small["inc_ele"]) / 100.0
+            )
+            if _clear_skill_mode == "cyclone":
+                _sa_atk_light_clr_dps = (
+                    _sa_avg_flat_l
+                    * (CYC_FULL[cyc_lv]["cyc_pct"] / 100.0)
+                    * float(clr_hits_s)
+                    * clr_more_unit
+                    * _sa_cyc_ele_m
+                    * hit_chance_clear
+                    * crit_mult_clear
+                    * _sa_clr_inc_l
+                    * float(clr_rage_more)
+                    * _sa_clr_uptime
+                )
+            elif _clear_skill_mode == "eviscerate" and _eviscerate_active:
+                _sa_atk_light_clr_dps = (
+                    _sa_avg_flat_l
+                    * (float(_clear_skill_detail.get("ad_pct", 100.0)) / 100.0)
+                    * float(_clear_skill_detail.get("flicker_rate_s", 1.0))
+                    * hit_chance
+                    * crit_mult
+                    * _sa_clr_inc_l
+                    * float(clr_rage_more)
+                    * _sa_clr_uptime
+                )
+            _clr_before_sa = float(clear_dps)
+            clear_dps = _clr_before_sa * (1.0 - _sa_clr_cast_opp) + _sa_clr_bolt_dps + _sa_atk_light_clr_dps
+            pack_clear_dps = clear_dps * pack_clear_mult
+            _sa_net_clear_dps_delta = float(clear_dps) - _clr_before_sa
         else:
             _sa_uptime = 0.0
             _sa_bolt_dps = 0.0
+        _sa_net_positive = bool(_sa_uptime > 0.0 and (_sa_net_boss_exp_delta > 0.0 or _sa_net_clear_dps_delta > 0.0))
         _opt_skills["Shock and Awe"] = {
             "active": _sa_uptime > 0.0,
+            "net_positive": _sa_net_positive,
             "level": _sa_lv,
             "cost": round(_sa_cost, 1),
             "cost_resource": "life" if has_blood_magic else "mana",
             "cast_time_s": round(_sa_cast_t, 3),
+            "boss_cost_per_s": round(_sa_boss_cost_rate, 2),
+            "clear_cost_per_s": round(_sa_clr_cost_rate, 2),
             "glory_req": 50,
+            "weave_glory_per_s": round(_sa_glory_s, 2),
+            "ramp_s": round(_sa_ramp_s, 2),
+            "cast_time_opportunity_cost_pct": round(_sa_cast_opp_pen_pct, 2),
             "duration_s": round(_sa_dur_s, 2),
             "uptime": round(_sa_uptime, 3),
             "added_light_min": float(_sa_row["l_min"]),
             "added_light_max": float(_sa_row["l_max"]),
             "charged_bolts_conservative_dps": round(_sa_bolt_dps, 1),
+            "added_light_attacks_boss_std_dps": round(_sa_atk_light_std_dps, 1),
+            "added_light_attacks_boss_exp_dps": round(_sa_atk_light_exp_dps, 1),
+            "added_light_attacks_clear_dps": round(_sa_atk_light_clr_dps, 1),
+            "net_boss_exp_dps_delta": round(_sa_net_boss_exp_delta, 1),
+            "net_clear_dps_delta": round(_sa_net_clear_dps_delta, 1),
         }
-        if _sa_uptime > 0.0:
+        if _sa_net_positive:
             dyn_flashy.append("Shock and Awe (Charged Bolts triggered on Melee Hit)")
             _flashy_pts += 1.6
             _vis_sources.append("shock_and_awe")
@@ -12562,9 +13227,11 @@ def simulate_v3_build_tier(
             "has_echoing_strikes": bool(
                 bp.use_echoing_strikes and _opt_skills.get("Echoing Strikes", {}).get("active")
             ),
-            "has_shock_and_awe": bool(bp.use_shock_and_awe and _opt_skills.get("Shock and Awe", {}).get("active")),
+            "has_shock_and_awe": bool(
+                bp.use_shock_and_awe and _opt_skills.get("Shock and Awe", {}).get("net_positive")
+            ),
             "has_slicing_winds": bool(bp.use_slicing_winds and _opt_skills.get("Slicing Winds", {}).get("active")),
-            "has_ancestral_cry": bool(bp.use_ancestral_cry),
+            "has_ancestral_cry": bool(bp.use_ancestral_cry and _opt_skills.get("Ancestral Cry", {}).get("active")),
             "has_eviscerate": bool(_eviscerate_active),
             "has_infernal_step": bool(_infernal_step_active),
             "verified_visual_sources": sorted(set(_vis_sources)),
