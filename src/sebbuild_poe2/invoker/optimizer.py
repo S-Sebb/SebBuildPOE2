@@ -404,17 +404,14 @@ def passes_endgame_ascendancy_policy(rec_or_res: dict | None) -> bool:
     """Return True iff an endgame record/result satisfies the active Monk ascendancy policy.
 
     When ``REQUIRE_EE_NO_UNBOUND`` is False (default), accepts all legal Monk ascendancies
-    (Invoker, Acolyte of Chayula, Martial Artist) while excluding stealth-breaking Keeper of the Flame.
+    (Invoker, Acolyte of Chayula including Order of the Keepers / Shared Teachings, and Martial Artist
+    including Hollow Form). Stealth incompatibility for Keeper of the Flame is modeled honestly in sim.py.
     When ``REQUIRE_EE_NO_UNBOUND`` is True, requires Invoker Elemental Expression + Sunder and excludes 64031.
     """
     if rec_or_res is None:
         return False
     asc_ov = rec_or_res.get("asc_overrides") or {}
     asc_nodes = {str(n) for n in (rec_or_res.get("asc_nodes") or ())}
-    if asc_nodes & v7sim.CHAYULA_KEEPER_NOTABLES:
-        return False
-    if asc_ov.get("chayula_order_of_keepers") or asc_ov.get("chayula_shared_teachings"):
-        return False
     if not REQUIRE_EE_NO_UNBOUND:
         if asc_nodes:
             ok, _ = v7sim.validate_ascendancy_tree(sorted(asc_nodes, key=int), max_points=8)
@@ -468,6 +465,7 @@ CANDIDATE_RUNE_PROFILES: tuple[str, ...] = (
     "life_runes",
     "saqawal_fenumus",
     "phys_iron",
+    "legacy_winters_bite",
 )
 CANDIDATE_HERALD_MODES: tuple[str, ...] = ("ice", "thunder", "ash", "blood", "none")
 CANDIDATE_MAGEBLOOD_PRESETS: tuple[str, ...] = ("crit_res", "speed_res", "crit_speed", "ev_es")
@@ -9905,6 +9903,7 @@ def _canonical_endgame_eval_kwargs(
         "blasphemy_curse": kw.get("blasphemy_curse"),
         "blasphemy_quality": int(kw.get("blasphemy_quality", 20)),
         "body_mode_override": kw.get("body_mode_override"),
+        "helm_mode_override": kw.get("helm_mode_override"),
         "boots_mode": str(kw.get("boots_mode") or "rare"),
         "belt_mode": str(kw.get("belt_mode") or "default"),
         "ring_original_sin": bool(kw.get("ring_original_sin", False)),
@@ -9916,6 +9915,13 @@ def _canonical_endgame_eval_kwargs(
         "lucid_flame": str(kw.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(kw.get("threads_of_chaos") or "none"),
         "archon_quality": 0,
+        "boss_skill_mode": str(kw.get("boss_skill_mode") or "shadow_assault"),
+        "use_wb_glory_battery": bool(kw.get("use_wb_glory_battery", False)),
+        "use_blade_vortex": bool(kw.get("use_blade_vortex", False)),
+        "use_hoc_decay_support": bool(kw.get("use_hoc_decay_support", True)),
+        "use_ethereal_knives": bool(kw.get("use_ethereal_knives", False)),
+        "use_shadow_extraction": bool(kw.get("use_shadow_extraction", False)),
+        "use_hollow_form": bool(kw.get("use_hollow_form", False)),
     }
 
 
@@ -9977,6 +9983,7 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
         "blasphemy_curse": rec.get("blasphemy_curse"),
         "blasphemy_quality": int(rec.get("blasphemy_quality", 20)),
         "body_mode_override": str(rec.get("body_mode_override") or rec.get("body_mode") or ""),
+        "helm_mode_override": str(rec.get("helm_mode_override") or rec.get("helm_mode") or ""),
         "boots_mode": str(rec.get("boots_mode") or "rare"),
         "belt_mode": str(rec.get("belt_mode") or "default"),
         "ring_original_sin": bool(rec.get("ring_original_sin", False)),
@@ -9990,6 +9997,13 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
         "lucid_flame": str(rec.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(rec.get("threads_of_chaos") or "none"),
         "archon_quality": 0,
+        "boss_skill_mode": str(rec.get("boss_skill_mode") or "shadow_assault"),
+        "use_wb_glory_battery": bool(rec.get("use_wb_glory_battery", False)),
+        "use_blade_vortex": bool(rec.get("use_blade_vortex", False)),
+        "use_hoc_decay_support": bool(rec.get("use_hoc_decay_support", True)),
+        "use_ethereal_knives": bool(rec.get("use_ethereal_knives", False)),
+        "use_shadow_extraction": bool(rec.get("use_shadow_extraction", False)),
+        "use_hollow_form": bool(rec.get("use_hollow_form", False)),
         "amulet_mode": str(rec.get("amulet_mode") or ""),
         "use_solar_amulet": bool(rec.get("use_solar_amulet", False)),
         "amulet_anoint": rec.get("amulet_anoint"),
@@ -13025,6 +13039,8 @@ def refine_pack_for_whole_build_budgets(
             ev_t["damage_optimum_ref"] = ref_d
             ev_t["fun_comfort_breakdown"] = fin_bd
             ev_t["fun_comfort_runner_ups"] = fc_ev["fun_comfort_runner_ups"]
+            if "deep_skills_head_to_head" in fc_ev:
+                ev_t["deep_skills_head_to_head"] = fc_ev["deep_skills_head_to_head"]
             if (
                 tk == "chase"
                 and "freeze_route_trials" in ev_t

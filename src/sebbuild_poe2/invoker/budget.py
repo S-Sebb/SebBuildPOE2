@@ -107,13 +107,20 @@ _ASCENDANCY_INNATE_SKILLS = frozenset(
         "Unbound Avatar",
         "Into the Breach",
         "Herald of Chayula",
+        "Dreamer's Wrath",
         "Archon of Chayula",
         "Void Illusion",
+        "Keeper of the Flame",
+        "Dreamer's Path",
         "Hollow Focus",
         "Hollow Resonance",
+        "Hollow Form",
         "Batwing Brume",
         "Lightning Bolt",
         "Blessing of Lunaris",
+        "Curtain Call",
+        "Midnight Zenith",
+        "Shadow Illusion",
     }
 )
 _SPIRIT_RESERVATION_SKILLS = frozenset(
@@ -139,6 +146,7 @@ _SPIRIT_RESERVATION_SKILLS = frozenset(
 _AUGMENT_PRICE_ALIASES: dict[str, str] = {
     "Legacy of Trampletoe": "Aldur's Legacy",
     "Legacy of Foxshade": "Aldur's Legacy",
+    "Legacy of Winter's Bite": "Aldur's Legacy",
 }
 
 

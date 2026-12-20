@@ -2,11 +2,18 @@
   "name": "Late - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<green>{Clear:} Shroud -> Shadow Assault\n<orange>{Boss:} Whispers -> Eclipse -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Unbound Avatar, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Elemental Conflux, Cast on Critical\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Unbound Avatar, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Elemental Conflux, Cast on Critical",
+  "description": "<green>{Clear:} Shroud -> Shadow Assault\n<orange>{Boss:} Whispers -> Eclipse -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Unbound Avatar, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Blink, Cast on Critical\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Unbound Avatar, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Blink, Cast on Critical",
   "ascendancy": "Monk2",
   "passives": [
     {
       "id": "elemental27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals42",
       "level_interval": [
         1,
         100
@@ -158,6 +165,20 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
+      "id": "criticals43_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee16",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes27",
       "level_interval": [
         1,
@@ -186,7 +207,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed\n1% increased Movement Speed"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed\n16% increased Damage with Hits against Rare and Unique Enemies\n16% increased Critical Damage Bonus"
     },
     {
       "id": "attributes34",
@@ -308,13 +329,6 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "attack_speed30",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield5",
       "level_interval": [
         1,
@@ -345,13 +359,6 @@
     },
     {
       "id": "attack42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "ailments47",
       "level_interval": [
         1,
         100
@@ -391,7 +398,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed\n1% increased Movement Speed"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n16% increased Damage with Hits against Rare and Unique Enemies\n16% increased Critical Damage Bonus"
     },
     {
       "id": "dexterity7",
@@ -429,6 +436,13 @@
         100
       ],
       "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n11% increased Damage with Daggers\n16% increased maximum Energy Shield\n16% increased Critical Damage Bonus"
+    },
+    {
+      "id": "cold39__",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attributes75",
@@ -584,20 +598,6 @@
       ]
     },
     {
-      "id": "ailments46",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals48",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "shadow_impale18",
       "level_interval": [
         1,
@@ -670,14 +670,14 @@
       ]
     },
     {
-      "id": "accuracy30",
+      "id": "cold29",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "ailments48",
+      "id": "accuracy30",
       "level_interval": [
         1,
         100
@@ -692,13 +692,6 @@
     },
     {
       "id": "attack43",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield15",
       "level_interval": [
         1,
         100
@@ -823,6 +816,13 @@
     },
     {
       "id": "elemental26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals28",
       "level_interval": [
         1,
         100
@@ -1124,10 +1124,17 @@
         1,
         100
       ],
-      "additional_text": "<orange>{80 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q; Clarity II).",
+      "additional_text": "<orange>{80 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q; Clarity I, Precision I).",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemClarityTwo",
+          "id": "Metadata/Items/Gems/SupportGemClarity",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrecision",
           "level_interval": [
             1,
             100
@@ -1136,22 +1143,15 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemElementalConflux",
+      "id": "Metadata/Items/Gem/SkillGemBlink",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{60 SPIRIT (20% Quality, Cold Mastery, Prolonged Duration II):} +63-72% more damage with a randomly cycling Element (+21-24% expected Ele multiplier).",
+      "additional_text": "<rgb(110, 195, 255)>{60 SPIRIT (0 Mana, BOTH Weapon Sets):}</rgb> Replaces dodge roll with a short-cooldown teleport.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemColdMastery",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
           "level_interval": [
             1,
             100
@@ -1260,7 +1260,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Vesper Pendant (Amber Amulet, Req Lv8): +14 to Strength | Anoint: Acceleration | +138 to maximum Life | +76 to maximum Energy Shield | 42% increased maximum Energy Shield | +3 to Level of all Melee Skills | 34% increased Critical Hit Chance | 34% increased Critical Damage Bonus"
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Vesper Pendant (Amber Amulet, Req Lv8): +14 to Strength | Anoint: Direct Approach | +138 to maximum Life | +76 to maximum Energy Shield | 42% increased maximum Energy Shield | +3 to Level of all Melee Skills | 34% increased Critical Hit Chance | 34% increased Critical Damage Bonus"
     },
     {
       "inventory_id": "Ring1",
@@ -1310,7 +1310,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{AUTOMATIC MANA FLASK:} Lavianga's Spirits (20% Quality) \u2014 constant passive Mana regeneration sustained with Clarity II, Act 4 Goddess of Justice (+30% Flask Mana Recovery).",
+      "additional_text": "<orange>{AUTOMATIC MANA FLASK:} Lavianga's Spirits (20% Quality) \u2014 constant passive Mana regeneration sustained with Clarity I, Act 4 Goddess of Justice (+30% Flask Mana Recovery).",
       "unique_name": "Lavianga's Spirits"
     },
     {

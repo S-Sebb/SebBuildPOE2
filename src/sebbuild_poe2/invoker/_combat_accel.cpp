@@ -1592,6 +1592,7 @@ struct BossLoopInput {
     double ee_enemy_ar;
     double ee_p_c;
     double ee_mf_p, ee_mf_f, ee_mf_c, ee_mf_l, ee_mf_ch;
+    double ee_mf_p_emp, ee_mf_f_emp, ee_mf_c_emp, ee_mf_l_emp, ee_mf_ch_emp;
     double ee_unmit_f, ee_cr_hm, ee_cr_sf;
     double agg_inc_phys, agg_inc_fire_all, agg_inc_cold_all, agg_inc_light_all, agg_inc_chaos;
     int32_t n_ee_branches;
@@ -1600,6 +1601,50 @@ struct BossLoopInput {
     const SaSlot* sa_slots;       // length 128
     const EeBranch* ee_branches;  // length n_ee_branches (<= 3)
     const EeBranch* ee_branches_emp;  // length n_ee_branches_emp (<= 3)
+
+    // P0/P1 Deep Skills & Ascendancy Extensions
+    int32_t boss_skill_mode;          // 0=shadow_assault, 1=chayula_decay_bv_wb
+    int32_t stealth_blocked_by_minion;
+    int32_t use_wb_glory_battery;
+    int32_t use_blade_vortex;
+    int32_t use_ethereal_knives;
+    int32_t use_shadow_extraction;
+    int32_t use_hollow_form;
+    int32_t fidelio_curtain_call;
+    int32_t gloomform_presence_blind;
+    int32_t ho_chayula_active;
+    double hoc_decay_per_hit;
+    double hoc_dmg_per_decay_boss;
+    double wrath_cycle_s;
+    double bon_boss_dt;
+    double bon_boss_cost;
+    double bon_boss_hit;
+    double wb_boss_dt;
+    double wb_boss_cost;
+    int32_t wb_boss_hits_norm;
+    int32_t wb_boss_hits_amb;
+    double wb_boss_hit_1;
+    double wb_impale_stored_1;
+    int32_t wb_impales_per_hit;
+    double bv_extract_dt;
+    double bv_extract_mana;
+    double bv_max_hits_boss;
+    double bv_extract_hit;
+    double bv_blade_hit;
+    double bv_blade_hit_spectral;
+    double ek_dt;
+    double ek_cost;
+    int32_t ek_boss_hits;
+    double ek_spectral_stored_1;
+    double se_dt;
+    double se_cost;
+    double se_spin_hit;
+    double se_backstab_hit;
+    double se_grasp_hit;
+    double impale_phys_mit_factor;
+    double impale_chaos_mit_factor;
+    int32_t sa_impales_per_hit;
+    double sa_impale_stored_1;
 };
 
 struct BossLoopOutput {
@@ -1667,6 +1712,16 @@ struct BossLoopOutput {
     double ml_total_recoup_effective;
     double ml_total_on_hit_effective;
     double ml_total_flask_effective;
+
+    // P0/P1 Deep Skill Boss Outputs
+    double ss_dmg_wrath;
+    double ss_dmg_wb;
+    double ss_dmg_bv;
+    double ss_dmg_ek_se;
+    int32_t ss_wrath_procs;
+    double ss_boss_decay_detonated;
+    double ss_impale_dark_gained;
+    double ss_bv_avg_blades_w;
 };
 
 void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
@@ -1742,7 +1797,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
     const HitSourceFlagsCpp ee_flags = {true, true, true, true, false, true, true, true, false, 1};
 
     SaSlotCache sa_cache[128];
-    EeCacheEntry ee_cache[4];
+    EeCacheEntry ee_cache[8];
 
     auto compute_sa_hit = [&](
         bool is_ambush, bool is_shade, bool unb_on, bool ice_bite_on,
@@ -1833,11 +1888,16 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
     ) {
         if (!in->use_ee) { o_tot = o_c = o_f = o_l = o_pc = o_f_pre = 0.0; return; }
         bool eff_emp = whisp_emp && (in->n_ee_branches_emp > 0) && (in->ee_branches_emp != nullptr);
-        int idx = (unb_on ? 2 : 0) | (eff_emp ? 1 : 0);
+        int idx = (unb_on ? 4 : 0) | (eff_emp ? 2 : 0) | (whisp_emp ? 1 : 0);
         EeCacheEntry& ec = ee_cache[idx];
         if (!ec.valid || ec.last_inc != cond_inc_add || ec.last_ele != cond_ele_add) {
             double ee_ele_more = in->ee_more_ele_base * (unb_on ? in->unbound_more_ele : 1.0);
             double ee_g_more = in->ee_g_more_boss;
+            double mf_p = whisp_emp ? in->ee_mf_p_emp : in->ee_mf_p;
+            double mf_f = whisp_emp ? in->ee_mf_f_emp : in->ee_mf_f;
+            double mf_c = whisp_emp ? in->ee_mf_c_emp : in->ee_mf_c;
+            double mf_l = whisp_emp ? in->ee_mf_l_emp : in->ee_mf_l;
+            double mf_ch = whisp_emp ? in->ee_mf_ch_emp : in->ee_mf_ch;
             double s_p = 0.0, s_f = 0.0, s_f_unmit = 0.0, s_c = 0.0, s_l = 0.0, s_ch = 0.0;
             const EeBranch* brs = eff_emp ? in->ee_branches_emp : in->ee_branches;
             int nbr = brs ? std::clamp(eff_emp ? in->n_ee_branches_emp : in->n_ee_branches, 0, 3) : 0;
@@ -1854,7 +1914,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
                         double avg_p = (std::floor(br.r_min[0] * sc_p + 0.5) + std::floor(br.r_max[0] * sc_p + 0.5)) * 0.5;
                         double pm_nc = 1.0 - enemy_armour_red_cpp(in->ee_enemy_ar, std::max(1.0, avg_p));
                         double pm_cr = 1.0 - enemy_armour_red_cpp(in->ee_enemy_ar, std::max(1.0, avg_p * in->ee_cr_hm));
-                        s_p += br.weight * avg_p * in->ee_mf_p * ((1.0 - in->ee_cr_sf) * pm_nc + in->ee_cr_sf * pm_cr);
+                        s_p += br.weight * avg_p * mf_p * ((1.0 - in->ee_cr_sf) * pm_nc + in->ee_cr_sf * pm_cr);
                     }
                 }
                 if (br.r_min[1] != 0.0 || br.r_max[1] != 0.0) {
@@ -1862,7 +1922,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
                     if (inc_f > 0.0) {
                         double sc_f = inc_f * g_ele;
                         double raw_f = (std::floor(br.r_min[1] * sc_f + 0.5) + std::floor(br.r_max[1] * sc_f + 0.5)) * 0.5;
-                        s_f += br.weight * raw_f * in->ee_mf_f;
+                        s_f += br.weight * raw_f * mf_f;
                         s_f_unmit += br.weight * raw_f * in->ee_unmit_f;
                     }
                 }
@@ -1870,21 +1930,21 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
                     double inc_co = 1.0 + (inc_c + in->agg_inc_cold_all + cond_ele_add) / 100.0;
                     if (inc_co > 0.0) {
                         double sc_co = inc_co * g_ele;
-                        s_c += br.weight * ((std::floor(br.r_min[2] * sc_co + 0.5) + std::floor(br.r_max[2] * sc_co + 0.5)) * 0.5) * in->ee_mf_c;
+                        s_c += br.weight * ((std::floor(br.r_min[2] * sc_co + 0.5) + std::floor(br.r_max[2] * sc_co + 0.5)) * 0.5) * mf_c;
                     }
                 }
                 if (!in->has_aof_ks && (br.r_min[3] != 0.0 || br.r_max[3] != 0.0)) {
                     double inc_l = 1.0 + (inc_c + in->agg_inc_light_all + cond_ele_add) / 100.0;
                     if (inc_l > 0.0) {
                         double sc_l = inc_l * g_ele;
-                        s_l += br.weight * ((std::floor(br.r_min[3] * sc_l + 0.5) + std::floor(br.r_max[3] * sc_l + 0.5)) * 0.5) * in->ee_mf_l;
+                        s_l += br.weight * ((std::floor(br.r_min[3] * sc_l + 0.5) + std::floor(br.r_max[3] * sc_l + 0.5)) * 0.5) * mf_l;
                     }
                 }
                 if (!in->has_aof_ks && (br.r_min[4] != 0.0 || br.r_max[4] != 0.0)) {
                     double inc_ch = 1.0 + (inc_c + in->agg_inc_chaos) / 100.0;
                     if (inc_ch > 0.0) {
                         double sc_ch = inc_ch * g_m;
-                        s_ch += br.weight * ((std::floor(br.r_min[4] * sc_ch + 0.5) + std::floor(br.r_max[4] * sc_ch + 0.5)) * 0.5) * in->ee_mf_ch;
+                        s_ch += br.weight * ((std::floor(br.r_min[4] * sc_ch + 0.5) + std::floor(br.r_max[4] * sc_ch + 0.5)) * 0.5) * mf_ch;
                     }
                 }
             }
@@ -2084,6 +2144,154 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
     ee_cd_events.reserve(16);
     bool shroud_ambush_pending = false;
 
+    // P0/P1 Deep Skill State (Impale pool, Engulfed in Darkness, Blade Vortex, Dreamer's Wrath, Fidelio)
+    double boss_engulfed_until_t = -1.0;
+    int32_t boss_engulfed_consumes_rem = 0;
+    double impale_stored[20] = {};
+    int32_t impale_spec[20] = {};
+    int32_t impale_n = 0;
+    double imp_dark_win_t = 0.0;
+    double imp_dark_win_used = 0.0;
+    double boss_decay_cur = 0.0;
+    double next_wrath_t = in->wrath_cycle_s > 0.0 ? in->wrath_cycle_s : 3.0;
+    double bv_blades = 0.0;
+    double bv_dur_total = 0.0;
+    double bv_spectral_blades = 0.0;
+    double bv_last_created_t = -1e9;
+    double next_fidelio_t = 0.0;
+
+    auto push_impales = [&](double t_ev, int32_t k, double stored_1, int32_t is_spec, bool in_ss_now) {
+        if (k <= 0) return;
+        if (stored_1 > 0.0) {
+            int32_t add_k = std::min(k, 20);
+            for (int32_t ii = 0; ii < add_k; ++ii) {
+                if (impale_n < 20) {
+                    impale_stored[impale_n] = stored_1;
+                    impale_spec[impale_n] = is_spec;
+                    ++impale_n;
+                } else {
+                    int32_t min_i = 0;
+                    for (int32_t j = 1; j < 20; ++j) {
+                        if (impale_stored[j] < impale_stored[min_i]) min_i = j;
+                    }
+                    if (stored_1 > impale_stored[min_i]) {
+                        impale_stored[min_i] = stored_1;
+                        impale_spec[min_i] = is_spec;
+                    }
+                }
+            }
+        }
+        // Keywords.txt:7448-7449, Misc.lua:216-217: Impaling an Engulfed target grants 1 Darkness up to 50/s!
+        if (t_ev < boss_engulfed_until_t - 1e-9) {
+            if (t_ev >= imp_dark_win_t + 1.0 - 1e-9) {
+                imp_dark_win_t = t_ev;
+                imp_dark_win_used = 0.0;
+            }
+            double gain = std::min(static_cast<double>(k), std::max(0.0, 50.0 - imp_dark_win_used));
+            if (gain > 0.0) {
+                imp_dark_win_used += gain;
+                if (in_ecl) {
+                    dark_cur = std::min(in->max_dark, dark_cur + gain * 0.20);
+                    if (in_ss_now) out->ss_impale_dark_gained += gain * 0.20;
+                } else {
+                    dark_cur = std::min(in->max_dark, dark_cur + gain);
+                    glory_cur = std::min(100.0, glory_cur + gain * in->glory_gen_mult);
+                    if (in_ss_now) out->ss_impale_dark_gained += gain;
+                }
+            }
+        }
+    };
+
+    auto pop_impales = [&](int32_t max_n, double tm_now, double em_now, int32_t& out_spec_n) -> double {
+        out_spec_n = 0;
+        if (impale_n <= 0 || max_n <= 0) return 0.0;
+        double tot = 0.0;
+        int32_t cnt = std::min(max_n, impale_n);
+        for (int32_t c = 0; c < cnt; ++c) {
+            int32_t best_i = 0;
+            for (int32_t j = 1; j < impale_n; ++j) {
+                if (impale_stored[j] > impale_stored[best_i]) best_i = j;
+            }
+            double sv = impale_stored[best_i];
+            int32_t sp_f = impale_spec[best_i];
+            impale_stored[best_i] = impale_stored[impale_n - 1];
+            impale_spec[best_i] = impale_spec[impale_n - 1];
+            --impale_n;
+            if (sp_f) {
+                ++out_spec_n;
+                tot += 1.60 * sv * in->impale_chaos_mit_factor * tm_now * em_now;
+            } else {
+                tot += sv * in->impale_phys_mit_factor * tm_now * em_now;
+            }
+        }
+        return tot;
+    };
+
+    auto tick_bv = [&](double dt_s, bool in_ss_now, double tm_now, double em_now) -> double {
+        if (!in->use_blade_vortex || bv_blades <= 1e-9 || dt_s <= 0.0) return 0.0;
+        if (t_now - bv_last_created_t > 30.0) {
+            bv_blades = 0.0; bv_dur_total = 0.0; bv_spectral_blades = 0.0;
+            return 0.0;
+        }
+        double hits = 1.50 * bv_blades * dt_s;
+        double spec_frac = std::clamp(bv_spectral_blades / std::max(1e-9, bv_blades), 0.0, 1.0);
+        double hit1 = (1.0 - spec_frac) * in->bv_blade_hit + spec_frac * in->bv_blade_hit_spectral;
+        double dmg = hits * hit1 * tm_now * em_now;
+        if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0) {
+            boss_decay_cur += hits * in->hoc_decay_per_hit;
+        }
+        bv_dur_total = std::max(0.0, bv_dur_total - hits);
+        double old_b = bv_blades;
+        bv_blades = std::min(bv_blades, bv_dur_total / std::max(1.0, in->bv_max_hits_boss));
+        if (old_b > 1e-9) bv_spectral_blades *= (bv_blades / old_b);
+        if (in_ss_now) {
+            out->ss_bv_avg_blades_w += bv_blades * dt_s;
+        }
+        return dmg;
+    };
+
+    auto record_extra_step = [&](double dt_s, double dmg_tot, double dmg_wb, double dmg_bv, double dmg_wrath, double dmg_ek_se, bool in_ss_now, double cost_paid, bool not_low_m) {
+        out->cum_dmg_from_0 += dmg_tot;
+        if (out->ttk_5m < 0.0 && out->cum_dmg_from_0 >= in->scenario_hp_arbiter) {
+            out->ttk_5m = round2_py(t_now + dt_s);
+        }
+        if (out->ttk_22m < 0.0 && out->cum_dmg_from_0 >= in->scenario_hp_uber) {
+            out->ttk_22m = round2_py(t_now + dt_s);
+        }
+        if (!in->empty_start && in_ecl && ecl_cycle_count == 1) {
+            out->opener_ecl_dmg += dmg_tot;
+            out->opener_ecl_t += dt_s;
+        }
+        double t_next = t_now + dt_s;
+        advance_shades(dt_s, in_ecl);
+        advance_dark_and_glory(dt_s);
+        if (in_ss_now) {
+            out->ss_dmg_tot += dmg_tot;
+            out->ss_dmg_player += dmg_tot;
+            out->ss_dmg_wb += dmg_wb;
+            out->ss_dmg_bv += dmg_bv;
+            out->ss_dmg_wrath += dmg_wrath;
+            out->ss_dmg_ek_se += dmg_ek_se;
+            if (in_ecl) {
+                out->ss_dmg_ecl += dmg_tot;
+                out->ss_dmg_player_ecl += dmg_tot;
+                out->ss_time_ecl += dt_s;
+                out->ss_mana_spend_ecl += cost_paid;
+                if (not_low_m) out->ss_chakra_ecl_time += dt_s;
+            } else {
+                out->ss_dmg_norm += dmg_tot;
+                out->ss_dmg_player_norm += dmg_tot;
+                out->ss_time_norm += dt_s;
+                out->ss_mana_spend_norm += cost_paid;
+                if (not_low_m) out->ss_chakra_norm_time += dt_s;
+            }
+            if (not_low_m) out->ss_chakra_time += dt_s;
+            if (!skip_uptimes) ail.add_uptimes(t_now, t_next, skip_diag, out->up_acc);
+        }
+        if (has_mana_leech && in_ss_now) finish_leech_step(t_next, in_ecl);
+        t_now = t_next;
+    };
+
     auto pause_cd_if_stealth = [&](double dt_s) {
         if (shroud_ambush_pending && dt_s > 0.0) {
             next_shroud_t += dt_s;
@@ -2197,7 +2405,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
             }
         }
 
-        if (!in_ecl && t_now >= next_shroud_t - 1e-9 && (glory_cur < 75.0 || dark_cur >= in->max_dark - 2.0)) {
+        if (!in->stealth_blocked_by_minion && !in_ecl && t_now >= next_shroud_t - 1e-9 && (glory_cur < 75.0 || dark_cur >= in->max_dark - 2.0)) {
             ledger_advance(t_now);
             bool sh_not_low = ml.cur > mana_low_thresh;
             if (ledger_spend(t_now, in->shroud_cost)) {
@@ -2270,6 +2478,175 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
         if (in->chayula_grasp_of_void && t_now >= void_ill_next_t - 1e-9 && static_cast<int32_t>(active_shades.size()) < in->shades_total) {
             spawn_shade(in->inf_shades ? 999.0 : 2.0, t_now, 0.0);
             void_ill_next_t = t_now + std::max(6.0, in->void_ill_cd);
+        }
+
+        if (in->fidelio_curtain_call && t_now >= next_fidelio_t - 1e-9) {
+            if (static_cast<int32_t>(active_shades.size()) < in->shades_total) {
+                spawn_shade(in->inf_shades ? 999.0 : in->shade_dur, t_now, 0.0);
+            }
+            ail.on_shroud_cast(t_now, true, true);
+            next_fidelio_t = t_now + 2.5;
+        }
+        if (in->gloomform_presence_blind) {
+            ail.on_shroud_cast(t_now, true, true);
+        }
+
+        // Dreamer's Wrath living-boss Decay detonation (`HeraldOfChayulaActivePlayer`, `other.lua:27643-27780`: 0.50s / as_mult, 0 Mana).
+        if (in->ho_chayula_active && in->hoc_dmg_per_decay_boss > 0.0 && boss_decay_cur > 1e-9 && t_now >= next_wrath_t - 1e-9) {
+            ledger_advance(t_now);
+            bool wr_not_low = ml.cur > mana_low_thresh;
+            double wr_as = std::max(0.2, 1.0 + (in->inc_as_base + (wr_not_low ? in->as_not_low_mana : 0.0)) * 0.01);
+            double wr_dt = std::min(0.50 / wr_as, sim_dur - t_now);
+            double wr_tm = 1.0;
+            {
+                double h_dummy = 0.0, e_dummy = 0.0;
+                ail.prune(t_now);
+                ail.taken_and_harness(t_now, wr_tm, h_dummy, e_dummy);
+                if (in->her_decl_active && t_now < her_decl_until - 1e-9) wr_tm += 0.10;
+            }
+            double wr_em = 1.0;
+            if (in->use_attrition) {
+                double at_s = (in_ss && out->ttk_22m >= 0.0) ? std::min(in->attrition_max_pct, 0.5 * std::max(2.0, out->ttk_22m)) : std::min(in->attrition_max_pct, std::max(0.0, t_now));
+                wr_em *= 1.0 + at_s / 100.0;
+            }
+            double wr_dmg = boss_decay_cur * in->hoc_dmg_per_decay_boss * wr_tm * wr_em;
+            double bv_d = tick_bv(wr_dt, in_ss, wr_tm, wr_em);
+            if (in_ss) {
+                ++out->ss_wrath_procs;
+                out->ss_boss_decay_detonated += boss_decay_cur;
+            }
+            boss_decay_cur = 0.0;
+            next_wrath_t = t_now + wr_dt + (in->wrath_cycle_s > 0.0 ? in->wrath_cycle_s : 3.0);
+            record_extra_step(wr_dt, wr_dmg + bv_d, 0.0, bv_d, wr_dmg, 0.0, in_ss, 0.0, wr_not_low);
+            if (in->ttk_22m_only && out->ttk_22m >= 0.0) break;
+            continue;
+        }
+
+        // Perma-Eclipse Glory Battery (Blade of Night -> Whirling Blades Impale-on-Engulfed Darkness 50/s)
+        // OR Acolyte of Decay primary boss rotation (`boss_skill_mode == 1`: BoN + EK + WB + Blade Vortex + Dreamer's Wrath)
+        bool run_battery = (in->boss_skill_mode == 0 && in->use_wb_glory_battery && !in_ecl && glory_cur < 100.0 - 1e-9);
+        if (in->boss_skill_mode == 1 || run_battery) {
+            ledger_advance(t_now);
+            bool ex_not_low = ml.cur > mana_low_thresh;
+            double ex_tm = 1.0;
+            {
+                double h_dummy = 0.0, e_dummy = 0.0;
+                ail.prune(t_now);
+                ail.taken_and_harness(t_now, ex_tm, h_dummy, e_dummy);
+                if (in->her_decl_active && t_now < her_decl_until - 1e-9) ex_tm += 0.10;
+            }
+            double ex_em = 1.0;
+            if (in->use_attrition) {
+                double at_s = (in_ss && out->ttk_22m >= 0.0) ? std::min(in->attrition_max_pct, 0.5 * std::max(2.0, out->ttk_22m)) : std::min(in->attrition_max_pct, std::max(0.0, t_now));
+                ex_em *= 1.0 + at_s / 100.0;
+            }
+            if (t_now >= boss_engulfed_until_t - 0.5) {
+                double dt_s = std::min(in->bon_boss_dt, sim_dur - t_now);
+                double paid_c = 0.0;
+                double d_hit = 0.0;
+                if (ledger_spend(t_now, in->bon_boss_cost)) {
+                    paid_c = in->bon_boss_cost;
+                    d_hit = in->bon_boss_hit * ex_tm * ex_em;
+                    boss_engulfed_until_t = t_now + dt_s + 6.0;
+                    boss_engulfed_consumes_rem = 3;
+                    ail.on_shroud_cast(t_now, true, true);
+                    if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0) boss_decay_cur += in->hoc_decay_per_hit;
+                    if (in->sa_impales_per_hit > 0) push_impales(t_now, in->sa_impales_per_hit, in->sa_impale_stored_1, 0, in_ss);
+                    if (d_hit > 0.0) {
+                        ail.on_hit_group_pos(t_now, 1, d_hit, d_hit * 0.35, d_hit * 0.15, d_hit * 0.35, 0.0, player_flags, false, in_ss, 0.5, -1.0, false, -2);
+                    }
+                }
+                double bv_d = tick_bv(dt_s, in_ss, ex_tm, ex_em);
+                record_extra_step(dt_s, d_hit + bv_d, d_hit, bv_d, 0.0, 0.0, in_ss, paid_c, ex_not_low);
+                if (in->ttk_22m_only && out->ttk_22m >= 0.0) break;
+                continue;
+            } else if (in->boss_skill_mode == 1 && in->use_ethereal_knives && shroud_ambush_pending && impale_n < 12) {
+                double dt_s = std::min(in->ek_dt, sim_dur - t_now);
+                double paid_c = 0.0;
+                if (ledger_spend(t_now, in->ek_cost)) {
+                    paid_c = in->ek_cost;
+                    push_impales(t_now, in->ek_boss_hits, in->ek_spectral_stored_1, 1, in_ss);
+                    if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0) boss_decay_cur += static_cast<double>(in->ek_boss_hits) * in->hoc_decay_per_hit;
+                }
+                double bv_d = tick_bv(dt_s, in_ss, ex_tm, ex_em);
+                record_extra_step(dt_s, bv_d, 0.0, bv_d, 0.0, 0.0, in_ss, paid_c, ex_not_low);
+                if (in->ttk_22m_only && out->ttk_22m >= 0.0) break;
+                continue;
+            } else if (in->boss_skill_mode == 1 && impale_n >= 2 && bv_blades < 49.0 && !(!in_ecl && glory_cur < 100.0 - 1e-9)) {
+                double dt_s = std::min(in->bv_extract_dt, sim_dur - t_now);
+                double paid_c = 0.0;
+                double d_ext = 0.0;
+                if (ledger_spend(t_now, in->bv_extract_mana)) {
+                    paid_c = in->bv_extract_mana;
+                    int32_t n_spec = 0;
+                    double imp_d = pop_impales(2, ex_tm, ex_em, n_spec);
+                    d_ext = in->bv_extract_hit * ex_tm * ex_em + imp_d;
+                    if (bv_blades < 50.0) {
+                        double add_b = std::min(1.0, 50.0 - bv_blades);
+                        bv_blades += add_b;
+                        bv_dur_total = std::min(50.0 * in->bv_max_hits_boss, bv_dur_total + add_b * in->bv_max_hits_boss);
+                        if (n_spec > 0) bv_spectral_blades = std::min(bv_blades, bv_spectral_blades + add_b);
+                    }
+                    bv_last_created_t = t_now;
+                    if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0) boss_decay_cur += in->hoc_decay_per_hit;
+                }
+                double bv_d = tick_bv(dt_s, in_ss, ex_tm, ex_em);
+                record_extra_step(dt_s, d_ext + bv_d, 0.0, d_ext + bv_d, 0.0, 0.0, in_ss, paid_c, ex_not_low);
+                if (in->ttk_22m_only && out->ttk_22m >= 0.0) break;
+                continue;
+            } else {
+                double dt_s = std::min(in->wb_boss_dt, sim_dur - t_now);
+                double paid_c = 0.0;
+                double d_wb = 0.0;
+                bool wb_amb = in_ecl || shroud_ambush_pending;
+                double amb_m = 1.0;
+                if (ledger_spend(t_now, in->wb_boss_cost)) {
+                    paid_c = in->wb_boss_cost;
+                    if (!in_ecl && shroud_ambush_pending) {
+                        double exp_d = dark_cur;
+                        dark_cur = 0.0;
+                        shroud_ambush_pending = false;
+                        if (in->her_decl_active) her_decl_until = t_now + 4.0;
+                        amb_m = 1.0 + 0.02 * (exp_d * dark_eff_factor) * dark_tort_dmg_scale;
+                    } else if (in_ecl) {
+                        amb_m = in->dark_more;
+                    }
+                    int32_t wb_hits = wb_amb ? in->wb_boss_hits_amb : in->wb_boss_hits_norm;
+                    d_wb = static_cast<double>(wb_hits) * in->wb_boss_hit_1 * amb_m * ex_tm * ex_em;
+                    push_impales(t_now, wb_hits * in->wb_impales_per_hit, in->wb_impale_stored_1, 0, in_ss);
+                    if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0) {
+                        boss_decay_cur += static_cast<double>(wb_hits) * in->hoc_decay_per_hit;
+                    }
+                    if (d_wb > 0.0) {
+                        ail.on_hit_group_pos(t_now, wb_hits, d_wb, d_wb * 0.35, d_wb * 0.15, d_wb * 0.35, 0.0, player_flags, false, in_ss, 0.5, -1.0, false, -2);
+                    }
+                }
+                double bv_d = tick_bv(dt_s, in_ss, ex_tm, ex_em);
+                record_extra_step(dt_s, d_wb + bv_d, d_wb, bv_d, 0.0, 0.0, in_ss, paid_c, ex_not_low);
+                if (in->ttk_22m_only && out->ttk_22m >= 0.0) break;
+                continue;
+            }
+        }
+
+        if (in->boss_skill_mode == 0 && in->use_shadow_extraction && boss_engulfed_consumes_rem > 0 && t_now < boss_engulfed_until_t - 1e-9 && static_cast<int32_t>(active_shades.size()) < in->shades_total) {
+            ledger_advance(t_now);
+            bool se_not_low = ml.cur > mana_low_thresh;
+            double dt_s = std::min(in->se_dt, sim_dur - t_now);
+            if (ledger_spend(t_now, in->se_cost)) {
+                --boss_engulfed_consumes_rem;
+                double se_d = in->se_spin_hit + in->se_backstab_hit + in->se_grasp_hit;
+                spawn_shade(in->inf_shades ? 999.0 : in->shade_dur, t_now + dt_s, 0.0);
+                if (in_ecl) dark_cur = std::min(in->max_dark, dark_cur + 3.0 * 0.20);
+                else {
+                    dark_cur = std::min(in->max_dark, dark_cur + 3.0);
+                    glory_cur = std::min(100.0, glory_cur + 3.0 * in->glory_gen_mult);
+                }
+                if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0) boss_decay_cur += 5.0 * in->hoc_decay_per_hit;
+                double bv_d = tick_bv(dt_s, in_ss, 1.0, 1.0);
+                record_extra_step(dt_s, se_d + bv_d, 0.0, bv_d, 0.0, se_d, in_ss, in->se_cost, se_not_low);
+                if (in->ttk_22m_only && out->ttk_22m >= 0.0) break;
+                continue;
+            }
         }
 
         if (ail.use_unbound && in_ecl && t_now >= unb_active_until - 1e-9 && t_now >= unb_cd_ready_t - 1e-9 && ail.unb_fury >= 100.0 - 1e-9) {
@@ -2447,7 +2824,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
         }
 
         int n_shades_act = 0;
-        if (is_final_strike) {
+        if (is_final_strike && !in->use_hollow_form) {
             spawn_shade(in->shade_dur, t_now, in->sa_volatile_hit);
             for (auto& se : active_shades) {
                 if (se.v <= t_now + 1e-9) {
@@ -2581,6 +2958,24 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
         }
 
         double step_dmg = p_tot + shades_tot + ee_step_dmg;
+        if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0) {
+            boss_decay_cur += static_cast<double>(n_player_hits + n_shade_hits) * in->hoc_decay_per_hit;
+        }
+        if (impale_n > 0) {
+            int32_t _sp_dummy = 0;
+            double imp_d_sa = pop_impales(n_player_hits, taken_m, extra_more_now, _sp_dummy);
+            p_tot += imp_d_sa;
+            step_dmg += imp_d_sa;
+        }
+        if (in->sa_impales_per_hit > 0) {
+            push_impales(t_now, n_player_hits * in->sa_impales_per_hit, in->sa_impale_stored_1, 0, in_ss);
+        }
+        if (in->use_blade_vortex) {
+            double bv_d_sa = tick_bv(dt_step, in_ss, taken_m, extra_more_now);
+            p_tot += bv_d_sa;
+            step_dmg += bv_d_sa;
+            if (in_ss) out->ss_dmg_bv += bv_d_sa;
+        }
         out->cum_dmg_from_0 += step_dmg;
         if (out->ttk_5m < 0.0 && out->cum_dmg_from_0 >= in->scenario_hp_arbiter) {
             out->ttk_5m = round2_py(t_now + dt_step);
@@ -4072,6 +4467,23 @@ struct PackClearInput {
     int32_t shroud_shades_volatile, sa_shades_volatile;
 
     const EnemyTemplate* tmpl;
+
+    // P0/P1 Deep Skill & Public-Meta Clear Extensions
+    int32_t stealth_blocked_by_minion;
+    double wb_clear_cost;
+    double wb_clear_dt;
+    int32_t wb_clear_n_proj_norm;
+    int32_t wb_clear_n_proj_amb;
+    double wb_clear_hit_1;
+    double r_wb_m;
+    int32_t use_blade_vortex;
+    double bv_clear_hit_1;
+    double r_bv_m;
+    double hoc_wrath_clear_dt;
+    double necrolyte_decay_spread;
+    int32_t coming_calamity_tri;
+    double midnight_zenith_hit;
+    double midnight_zenith_r_m;
 };
 
 struct PackClearOutput {
@@ -4297,7 +4709,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
 
         double px_cur = 0.0, py_cur = -std::max(0.0, in->entry_dist_m);
         std::vector<double> pending_vol_shades;
-        if (!in_stealth_cl && shroud_uses_cl >= 1) {
+        if (!in->stealth_blocked_by_minion && !in_stealth_cl && shroud_uses_cl >= 1) {
             if (spend_m(t_cur, in->shroud_cost)) {
                 if (in->record_shared_ledgers) { ++out->paid_delta[0]; out->spend_delta[0] += in->shroud_cost; out->spend_touched |= 1u; }
                 if (meas) { out->m_mana_spend += in->shroud_cost; ++out->m_shroud_casts; }
@@ -4479,7 +4891,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     }
                 }
             }
-            if (in->herald_mode != 0) {
+            if (in->herald_mode != 0 || in->coming_calamity_tri) {
                 newly_dead.clear();
                 for (int i = 0; i < n_tmpl; ++i) {
                     const auto& e = enemies[i];
@@ -4488,7 +4900,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 for (int di : newly_dead) {
                     auto& de = enemies[di];
                     de.herald_processed = true;
-                    if (in->herald_mode == 1 && in->herald_ice_hit > 0.0) {
+                    if ((in->herald_mode == 1 || in->coming_calamity_tri) && in->herald_ice_hit > 0.0) {
                         if (de.frozen || (in->ring_polcirkeln && de.chilled)) {
                             bool hit_any = false;
                             for (int oi = 0; oi < n_tmpl; ++oi) {
@@ -4503,7 +4915,8 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                                 }
                             }
                         }
-                    } else if (in->herald_mode == 2 && in->hoa_overkill_frac_cl > 0.0 && de.overkill >= 0.20 * de.max_hp - 1e-9) {
+                    }
+                    if ((in->herald_mode == 2 || in->coming_calamity_tri) && in->hoa_overkill_frac_cl > 0.0 && de.overkill >= 0.20 * de.max_hp - 1e-9) {
                         if (meas) ++out->ash_overkills;
                         double fire_base = de.overkill * in->hoa_overkill_frac_cl * in->fire_res_mult_clear;
                         bool hit_any = false;
@@ -4518,10 +4931,12 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                                 o.ignites.push_back({now_t, fire_base});
                             }
                         }
-                    } else if (in->herald_mode == 3 && de.shock_prob > 0.0) {
+                    }
+                    if ((in->herald_mode == 3 || in->coming_calamity_tri) && de.shock_prob > 0.0) {
                         double nb = in->hot_bolts_per_kill * de.shock_prob;
                         if (nb > hot_bolts_rem) hot_bolts_rem = nb;
-                    } else if (in->herald_mode == 4 && de.bleed_prob > 0.0 && in->herald_blood_base_hit > 0.0) {
+                    }
+                    if (in->herald_mode == 4 && de.bleed_prob > 0.0 && in->herald_blood_base_hit > 0.0) {
                         double hb_dmg = in->herald_blood_base_hit * de.bleed_prob + in->hob_blood_loss_frac * de.blood_loss;
                         bool hit_any = false;
                         for (int oi = 0; oi < n_tmpl; ++oi) {
@@ -4552,6 +4967,16 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     if (de.decay <= 1e-9) continue;
                     double cd = de.decay;
                     de.decay = 0.0;
+                    if (in->necrolyte_decay_spread > 0.0) {
+                        int best_n = -1;
+                        double best_d = 3.0 + 1e-9;
+                        for (int oi = 0; oi < n_tmpl; ++oi) {
+                            if (enemies[oi].hp <= 1e-9) continue;
+                            double d = std::hypot(enemies[oi].x - de.x, enemies[oi].y - de.y);
+                            if (d <= best_d) { best_d = d; best_n = oi; }
+                        }
+                        if (best_n >= 0) enemies[best_n].decay += cd * in->necrolyte_decay_spread;
+                    }
                     double hd = cd * in->hoc_dmg_per_decay;
                     if (meas) { ++out->chayula_explosions; out->chayula_decay_consumed += cd; }
                     bool hit_any = false;
@@ -4709,7 +5134,103 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             int alive_before = 0;
             for (int i = 0; i < n_tmpl; ++i) if (enemies[i].hp > 1e-9) ++alive_before;
 
-            if (in->clear_mode == 1 && in->bon_present) {
+            if (in->clear_mode == 2) {
+                bool is_amb = in_stealth_cl;
+                px_cur = enemies[ti].x; py_cur = enemies[ti].y;
+                double strike_dt = in->wb_clear_dt;
+                if (!spend_m(t_cur, in->wb_clear_cost)) {
+                    if (in->record_shared_ledgers) ++out->failed_delta[2];
+                    tick_ash(t_cur, t_cur + strike_dt);
+                    t_cur += strike_dt;
+                    adv_shroud_cd(strike_dt);
+                    dark_cur = std::min(in->max_dark, dark_cur + 3.0 * p_rc(t_cur) * strike_dt);
+                    continue;
+                }
+                ++pack_swings;
+                if (in->record_shared_ledgers) { ++out->paid_delta[2]; out->spend_delta[2] += in->wb_clear_cost; out->spend_touched |= 4u; }
+                if (meas) out->m_mana_spend += in->wb_clear_cost;
+                in_stealth_cl = false;
+                double amb_dm = 1.0;
+                if (is_amb) {
+                    amb_dm = 1.0 + 0.02 * (dark_cur * in->dark_eff_factor);
+                    if (meas && amb_dm < least_ambush_mult) least_ambush_mult = amb_dm;
+                    dark_cur = 0.0;
+                }
+                int n_proj = is_amb ? in->wb_clear_n_proj_amb : in->wb_clear_n_proj_norm;
+                int in_rad = 0;
+                for (int i = 0; i < n_tmpl; ++i) {
+                    if (enemies[i].hp > 1e-9 && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_wb_m + 1e-9) ++in_rad;
+                }
+                double hits_per_mob = std::min(6.0, std::max(1.0, static_cast<double>(n_proj) / std::max(1, in_rad)));
+                double h_tot = hits_per_mob * in->wb_clear_hit_1 * amb_dm;
+                if (pack_i == 2 && is_amb) { ambush_dmg_sample = h_tot; ambush_dark_sample = amb_dm; }
+                for (int i = 0; i < n_tmpl; ++i) {
+                    if (enemies[i].hp <= 1e-9) continue;
+                    if (std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_wb_m + 1e-9) {
+                        if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0 && hits_per_mob > 1.0) {
+                            enemies[i].decay += (hits_per_mob - 1.0) * in->hoc_decay_per_hit;
+                        }
+                        apply_dmg(enemies[i], h_tot, 1, 0.0, in->cl_frz_mult_base);
+                    }
+                }
+                if (in->use_blade_vortex && in->bv_clear_hit_1 > 0.0) {
+                    double bv_hits = 1.50 * 20.0 * strike_dt;
+                    for (int i = 0; i < n_tmpl; ++i) {
+                        if (enemies[i].hp <= 1e-9) continue;
+                        if (std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_bv_m + 1e-9) {
+                            if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0) {
+                                enemies[i].decay += bv_hits * in->hoc_decay_per_hit;
+                            }
+                            apply_dmg(enemies[i], bv_hits * in->bv_clear_hit_1, 1, 0.0, in->cl_frz_mult_base);
+                        }
+                    }
+                }
+                if (in->midnight_zenith_hit > 0.0) {
+                    for (int i = 0; i < n_tmpl; ++i) {
+                        if (enemies[i].hp > 1e-9 && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->midnight_zenith_r_m + 1e-9) {
+                            apply_dmg(enemies[i], in->midnight_zenith_hit, 7, 0.0, in->cl_frz_mult_base);
+                        }
+                    }
+                }
+                resolve_gh(t_cur);
+                if (in->ho_chayula_active && in->hoc_dmg_per_decay > 0.0) {
+                    int n_dec = 0;
+                    for (int i = 0; i < n_tmpl; ++i) if (enemies[i].hp > 1e-9 && enemies[i].decay > 1e-9) ++n_dec;
+                    if (n_dec >= 2) {
+                        t_cur += in->hoc_wrath_clear_dt;
+                        adv_m(t_cur);
+                        int chain_cnt = 0;
+                        for (int i = 0; i < n_tmpl && chain_cnt < 20; ++i) {
+                            if (enemies[i].hp <= 1e-9 || enemies[i].decay <= 1e-9) continue;
+                            double cd = enemies[i].decay;
+                            enemies[i].decay = 0.0;
+                            double hd = cd * in->hoc_dmg_per_decay;
+                            ++chain_cnt;
+                            if (meas) { ++out->chayula_explosions; out->chayula_decay_consumed += cd; }
+                            bool hit_any = false;
+                            for (int oi = 0; oi < n_tmpl; ++oi) {
+                                if (enemies[oi].hp <= 1e-9) continue;
+                                if (std::hypot(enemies[oi].x - enemies[i].x, enemies[oi].y - enemies[i].y) <= in->r_hoc_m + 1e-9) {
+                                    if (meas) {
+                                        ++out->chayula_hits;
+                                        if (!hit_any) { ++out->damaging_chayula_explosions; hit_any = true; }
+                                    }
+                                    double before_h = out->cap_herald;
+                                    apply_dmg(enemies[oi], hd, 4, 0.0, in->cl_frz_mult_base);
+                                    if (meas) m_cap_herald_chayula += out->cap_herald - before_h;
+                                }
+                            }
+                        }
+                    }
+                }
+                tick_ash(t_cur, t_cur + strike_dt);
+                t_cur += strike_dt;
+                adv_m(t_cur);
+                adv_shroud_cd(strike_dt);
+                dark_cur = std::min(in->max_dark, dark_cur + 3.0 * p_rc(t_cur) * strike_dt);
+                decay_and_trigger(strike_dt);
+                continue;
+            } else if (in->clear_mode == 1 && in->bon_present) {
                 bool is_amb = in_stealth_cl;
                 double bon_dash = is_amb ? std::min(7.8, std::max(0.0, dist_to_tgt - 0.4)) : 0.0;
                 px_cur = enemies[ti].x; py_cur = enemies[ti].y;

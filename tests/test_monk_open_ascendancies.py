@@ -81,7 +81,7 @@ def _martial_base_rec(tier: str = "late", *, preset: str = "fists_triple_extra_o
 def test_unbound_avatar_unlocked_and_chase_asc_opts_non_empty() -> None:
     assert opt.REQUIRE_EE_NO_UNBOUND is False
     all_opts = opt.get_monk_ascendancies(include_all_monk=True)
-    assert len(all_opts) == 83  # 31 Invoker + 34 Chayula + 18 Martial Artist
+    assert len(all_opts) == 141  # 31 Invoker + 74 Chayula (incl. Keeper) + 36 Martial Artist (incl. Hollow Form)
     inv_opts = opt.get_monk_ascendancies(include_all_monk=False)
     assert any("64031" in a["asc_nodes"] for a in inv_opts)
     assert any("52448" not in a["asc_nodes"] for a in inv_opts)
@@ -342,6 +342,7 @@ def test_jagged_edge_zero_without_impale_and_rune_of_renown() -> None:
     base["use_jagged_edge"] = True
     base["herald_mode"] = "none"  # Free Spirit for Jagged Edge
     base["extra_spirit_buff"] = "none"
+    base["meta_trigger_mode"] = "none"
     base["use_blasphemy_curse"] = False
     base["blasphemy_curse"] = None
     r_je = opt._eval_endgame_record_on_tmap(base, "late", base.get("travel_map"), detailed=True, skip_diagnostics=True)
@@ -359,15 +360,18 @@ def test_jagged_edge_zero_without_impale_and_rune_of_renown() -> None:
 
 
 def test_acolyte_of_chayula_sim_wither_dominion_keeper_and_export() -> None:
-    # Keeper of the Flame (18826 / 41076) is excluded from enumeration and rejected in sim.
+    # Keeper of the Flame (18826 / 41076) is unbanned for non-Stealth / Eclipse kits and honestly sets stealth_blocked_by_minion=True.
     cha_all = sim.enumerate_chayula_ascendancies()
-    assert len(cha_all) == 34
-    assert not any(set(a["asc_nodes"]) & sim.CHAYULA_KEEPER_NOTABLES for a in cha_all)
+    assert len(cha_all) == 74
+    assert any(set(a["asc_nodes"]) & sim.CHAYULA_KEEPER_NOTABLES for a in cha_all)
 
     keeper_rec = _chayula_base_rec("late")
     keeper_rec["asc_overrides"] = {"chayula_order_of_keepers": True, "chayula_waking_dream": True}
-    assert opt.passes_endgame_ascendancy_policy(keeper_rec) is False
-    assert opt._eval_endgame_record_on_tmap(keeper_rec, "late", None, detailed=True, skip_diagnostics=True) is None
+    keeper_rec["asc_nodes"] = next(a["asc_nodes"] for a in cha_all if {"18826", "50098"} <= set(a["asc_nodes"]))
+    assert opt.passes_endgame_ascendancy_policy(keeper_rec) is True
+    r_keeper = opt._eval_endgame_record_on_tmap(keeper_rec, "late", None, detailed=True, skip_diagnostics=True)
+    assert r_keeper is not None
+    assert r_keeper["monk_open_diag"]["stealth_blocked_by_minion"] is True
 
     # Normal Chayula vs Dominion: Dominion gives higher Archon uptime, scales buff stats down (25% -> 8.5%),
     # and keeps Chayula's Will tornado DPS unscaled while recording dominion_tornado_scaled_dps.
@@ -437,8 +441,8 @@ def test_acolyte_of_chayula_sim_wither_dominion_keeper_and_export() -> None:
 
 def test_martial_artist_fists_runic_hollow_mountain_and_export() -> None:
     mar_all = sim.enumerate_martial_ascendancies()
-    assert len(mar_all) == 18
-    assert not any("1739" in a["asc_nodes"] for a in mar_all)  # Hollow Form excluded
+    assert len(mar_all) == 36
+    assert any("1739" in a["asc_nodes"] for a in mar_all)  # Hollow Form unbanned with honest 0.595x non-Shade model
 
     rec_mar = _martial_base_rec("late")
     r_mar = opt._eval_endgame_record_on_tmap(rec_mar, "late", None, detailed=True, skip_diagnostics=True)
@@ -715,7 +719,7 @@ def test_open_search_pool_prescreen_and_new_options() -> None:
     import inspect
 
     pool = opt.get_monk_ascendancies(include_all_monk=True)
-    assert len(pool) == 83
+    assert len(pool) == 141
     base = _load_saved_tier("chase")
     rank_by_key = {a["key"]: idx for idx, a in enumerate(sorted(pool, key=lambda x: x["key"]))}
     calls = 0
@@ -730,7 +734,7 @@ def test_open_search_pool_prescreen_and_new_options() -> None:
 
     with mock.patch.object(opt, "passes_hard_acceptance", return_value=True):
         shortlist = opt.prescreen_polish_ascendancies(base, "chase", pool, _det_eval, top_overall=6, top_per_class=2)
-    assert calls == 83
+    assert calls == 141
     assert len(shortlist) <= 11  # Much smaller than brute-force 83
     classes = {str(a.get("ascendancy") or sim.infer_ascendancy_from_nodes(a["asc_nodes"])) for a in shortlist}
     assert classes == {"invoker", "acolyte_of_chayula", "martial_artist"}

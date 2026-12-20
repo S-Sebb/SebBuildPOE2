@@ -67,7 +67,10 @@ _INVOKER_ACTIVE_SKILLS = (
     "Dagger Stab",
     "Shadow Assault",
     "Blade of Night",
+    "Whirling Blades",
+    "Blade Vortex",
     "Ethereal Knives",
+    "Shadow Extraction",
     "Shroud",
     "Whispers of the Damned",
     "Eclipse",
@@ -1168,6 +1171,16 @@ def stage_skill_bar(
         amulet_mode=(res_stage or {}).get("amulet_mode"),
         chayula_skills=_chayula_skills_bar,
         martial_skills=_martial_skills_bar,
+        coming_calamity=str((res_stage or {}).get("body_mode_override") or (res_stage or {}).get("body_mode") or "")
+        .strip()
+        .lower()
+        == "coming_calamity",
+        boss_skill_mode=str((res_stage or {}).get("boss_skill_mode") or "shadow_assault"),
+        use_wb_glory_battery=bool((res_stage or {}).get("use_wb_glory_battery", False)),
+        use_blade_vortex=bool((res_stage or {}).get("use_blade_vortex", False)),
+        use_ethereal_knives=bool((res_stage or {}).get("use_ethereal_knives", False)),
+        use_shadow_extraction=bool((res_stage or {}).get("use_shadow_extraction", False)),
+        player_low_life=bool((res_stage or {}).get("belt_cowards_legacy", False)),
     )
 
     global_res_eff = float(res_spirit.get("global_inc_res_eff_pct", 0.0))
@@ -1271,6 +1284,21 @@ def stage_skill_bar(
             f"<green>{{AREA CLEAR ({len(bar_cfg['bon_sups'])} Supports, {bon_q_show}% Quality):}} "
             f"Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); "
             f"zero weapon or gem swaps.{bon_mom_note}{freeze_note}"
+        ),
+        "Whirling Blades": (
+            "<green>{360-DEGREE DASH & IMPALE ENGINE:}</green> 6.0m spin-dash firing knives (+200% more Impale Magnitude); "
+            "sweeps packs and rapidly fuels Perma-Eclipse Glory on Engulfed bosses."
+        ),
+        "Blade Vortex": (
+            "<rgb(180, 120, 255)>{ORBITING BLADE AURA (30s):}</rgb> Consumes Impales (Excision +100% dmg) into up to 50 "
+            "orbiting blades that continuously hit nearby enemies & stack Herald of Chayula Decay."
+        ),
+        "Ethereal Knives": (
+            "<rgb(180, 120, 255)>{STEALTH SPECTRAL IMPALE:}</rgb> Fires Spectral Impales from Stealth without breaking Stealth "
+            "to pre-load Blade Vortex extraction and bonus Chaos damage."
+        ),
+        "Shadow Extraction": (
+            "<green>{ENGULFED SHADE GENERATOR:}</green> Extracts Impales to apply Engulfed and spawn Shades without spending Shroud CD."
         ),
         "Unbound Avatar": f"<orange>{{ASCENDANCY BURST (0% Quality, {unb_dur_stage:.2f}s dur):}} Pop once Unbound Fury is charged (ideally into Eclipse) for +50% more Ele Damage on ALL Shade Dashes!",
         "Elemental Expression": f"<orange>{{TRIGGERED ATTACK (Ascendancy Tree Grant — {ee_q_show}% Quality, 0.25s base CD):}} Triggers Fiery Explosion / Arcing Bolt / Icy Wave on Melee Critical Hits using full 5-type weapon + global flat damage.",
@@ -1377,7 +1405,15 @@ def _skill_weapon_sets(
 ) -> frozenset[int]:
     if sk_name == "Batwing Brume":
         return frozenset({2})
-    if "Batwing Brume" in sbar_names and sk_name in ("Shadow Assault", "Blade of Night", "Dagger Stab"):
+    if "Batwing Brume" in sbar_names and sk_name in (
+        "Shadow Assault",
+        "Blade of Night",
+        "Whirling Blades",
+        "Blade Vortex",
+        "Ethereal Knives",
+        "Shadow Extraction",
+        "Dagger Stab",
+    ):
         return frozenset({1})
     if stage == 10 and sk_name == "Shadow Assault" and "Rigwald's Ferocity" in sups:
         return frozenset({2})
@@ -1401,7 +1437,13 @@ def stage_description(
     skills = {name: supports for name, supports, _ in sbar}
     names = set(skills)
     sets = {name: _skill_weapon_sets(stage, name, supports, names) for name, supports in skills.items()}
-    clear = "Blade of Night" if "Blade of Night" in names else "Shadow Assault"
+    _clear_m_desc = str((res_stage or {}).get("clear_skill_mode") or "").strip().lower()
+    if _clear_m_desc == "whirling_blades" and "Whirling Blades" in names:
+        clear = "Whirling Blades"
+    elif "Blade of Night" in names and _clear_m_desc in ("", "blade_of_night"):
+        clear = "Blade of Night"
+    else:
+        clear = "Shadow Assault"
     opener = "Shroud"
     if "Momentum" in skills.get(clear, ()):
         opener += " (leave 2m)"
@@ -2634,6 +2676,7 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "blasphemy_curse": r_opt.get("blasphemy_curse"),
         "blasphemy_quality": int(r_opt.get("blasphemy_quality", 20)),
         "body_mode_override": r_opt.get("body_mode_override") or r_opt.get("body_mode"),
+        "helm_mode_override": r_opt.get("helm_mode_override") or r_opt.get("helm_mode"),
         "boots_mode": str(r_opt.get("boots_mode") or "rare"),
         "belt_mode": str(r_opt.get("belt_mode") or "default"),
         "ring_original_sin": bool(r_opt.get("ring_original_sin", False)),
@@ -2645,6 +2688,13 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "lucid_flame": str(r_opt.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(r_opt.get("threads_of_chaos") or "none"),
         "archon_quality": 0,
+        "boss_skill_mode": str(r_opt.get("boss_skill_mode") or "shadow_assault"),
+        "use_wb_glory_battery": bool(r_opt.get("use_wb_glory_battery", False)),
+        "use_blade_vortex": bool(r_opt.get("use_blade_vortex", False)),
+        "use_hoc_decay_support": bool(r_opt.get("use_hoc_decay_support", True)),
+        "use_ethereal_knives": bool(r_opt.get("use_ethereal_knives", False)),
+        "use_shadow_extraction": bool(r_opt.get("use_shadow_extraction", False)),
+        "use_hollow_form": bool(r_opt.get("use_hollow_form", False)),
         "runic_meridians": bool(
             "39552" in {str(n) for n in (r_opt.get("asc_nodes") or ())}
             or (r_opt.get("asc_overrides") or {}).get("martial_runic_meridians")
@@ -2694,7 +2744,7 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
             tier_name,
             custom_jewels=bool(r_opt.get("jewel_loadout")),
             body_mode=kw.get("body_mode_override") or ("rare_garb" if is_early_t else vcfg["body_mode"]),
-            helm_mode="rare_tiara" if is_early_t else vcfg["helm_mode"],
+            helm_mode=kw.get("helm_mode_override") or ("rare_tiara" if is_early_t else vcfg["helm_mode"]),
             use_hinekora=(kw["amulet_mode"] == "hinekora"),
             anoint_name=anoint_by_stage[st_i],
             weapon_style=kw["weapon_style"],
@@ -2769,6 +2819,7 @@ def audit_stage_budget_from_record(
     items = v7it.build_v7_dagger_loadout(
         t,
         body_mode=kw.get("body_mode_override") or ("rare_garb" if t == "early" else vcfg["body_mode"]),
+        helm_mode=kw.get("helm_mode_override") or ("rare_tiara" if t == "early" else vcfg["helm_mode"]),
         use_solar_amulet=kw["use_solar_amulet"],
         amulet_mode=kw["amulet_mode"],
         boots_mode=kw.get("boots_mode", "rare"),
@@ -2855,6 +2906,7 @@ def audit_stage_budget_from_record(
             blasphemy_curse=kw.get("blasphemy_curse"),
             blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
             body_mode_override=kw.get("body_mode_override"),
+            helm_mode_override=kw.get("helm_mode_override"),
             boots_mode=str(kw.get("boots_mode") or "rare"),
             belt_mode=str(kw.get("belt_mode") or "default"),
             ring_original_sin=bool(kw.get("ring_original_sin", False)),
@@ -2866,6 +2918,13 @@ def audit_stage_budget_from_record(
             lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
             threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
             archon_quality=0,
+            boss_skill_mode=str(kw.get("boss_skill_mode") or "shadow_assault"),
+            use_wb_glory_battery=bool(kw.get("use_wb_glory_battery", False)),
+            use_blade_vortex=bool(kw.get("use_blade_vortex", False)),
+            use_hoc_decay_support=bool(kw.get("use_hoc_decay_support", True)),
+            use_ethereal_knives=bool(kw.get("use_ethereal_knives", False)),
+            use_shadow_extraction=bool(kw.get("use_shadow_extraction", False)),
+            use_hollow_form=bool(kw.get("use_hollow_form", False)),
         )
     sbar = stage_skill_bar(st_i, res_stage=r_ev)
     attrs_d = (r_ev or {}).get("attrs") or {}
@@ -2884,7 +2943,7 @@ def audit_stage_budget_from_record(
         if sk_name == "Elemental Expression":
             sk_qs[sk_name] = 0
         elif sk_name == "Blade of Night":
-            sk_qs[sk_name] = int(kw["bon_quality"])
+            sk_qs[sk_name] = int(kw["bon_quality"]) if kw["clear_skill_mode"] == "blade_of_night" else 0
         elif sk_name == "Archon of Chayula":
             sk_qs[sk_name] = 0
         elif sk_name == "Blink":
@@ -2986,7 +3045,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
         return v7it.build_v7_dagger_loadout(
             tier_name,
             body_mode=kw.get("body_mode_override") or ("rare_garb" if is_early_t else vcfg["body_mode"]),
-            helm_mode="rare_tiara" if is_early_t else vcfg["helm_mode"],
+            helm_mode=kw.get("helm_mode_override") or ("rare_tiara" if is_early_t else vcfg["helm_mode"]),
             use_hinekora=(kw["amulet_mode"] == "hinekora"),
             anoint_name=anoint_by_stage[st_i],
             weapon_style=kw["weapon_style"],
@@ -3251,6 +3310,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             blasphemy_curse=kw.get("blasphemy_curse"),
             blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
             body_mode_override=kw.get("body_mode_override"),
+            helm_mode_override=kw.get("helm_mode_override"),
             boots_mode=str(kw.get("boots_mode") or "rare"),
             belt_mode=str(kw.get("belt_mode") or "default"),
             ring_original_sin=bool(kw.get("ring_original_sin", False)),
@@ -3262,6 +3322,13 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
             threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
             archon_quality=0,
+            boss_skill_mode=str(kw.get("boss_skill_mode") or "shadow_assault"),
+            use_wb_glory_battery=bool(kw.get("use_wb_glory_battery", False)),
+            use_blade_vortex=bool(kw.get("use_blade_vortex", False)),
+            use_hoc_decay_support=bool(kw.get("use_hoc_decay_support", True)),
+            use_ethereal_knives=bool(kw.get("use_ethereal_knives", False)),
+            use_shadow_extraction=bool(kw.get("use_shadow_extraction", False)),
+            use_hollow_form=bool(kw.get("use_hollow_form", False)),
         )
         assert_endgame_defense_floor(tier_k, rr)
         if not opt.passes_endgame_ascendancy_policy(rr):
@@ -3375,6 +3442,10 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             skill == "Blade of Night" and supports for skill, supports, _ in sbar
         ):
             raise ValueError(f"{name}: missing supported Blade of Night clear skill")
+        if stage_clear_mode == "whirling_blades" and not any(
+            skill == "Whirling Blades" and supports for skill, supports, _ in sbar
+        ):
+            raise ValueError(f"{name}: missing supported Whirling Blades clear skill")
         tot_s, tot_d, tot_i = calc_stage_attrs(
             reg_nodes,
             tmap,

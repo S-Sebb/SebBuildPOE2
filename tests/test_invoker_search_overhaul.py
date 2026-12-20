@@ -2128,6 +2128,7 @@ def test_blade_of_night_clear_mechanics_conc_area_gate_and_export_parity(monkeyp
     chase_sa = dict(
         chase,
         clear_skill_mode="shadow_assault",
+        use_wb_glory_battery=False,
         bon_supports_override=None,
         bon_supports=[],
         bon_quality=0,
@@ -2303,6 +2304,7 @@ def test_r1_pack_ttk_overkill_cap_delayed_shade_echo_and_surviving_pack_honesty(
         utility_supports={},
         oh_weapon_base="Crescent Dagger",
         clear_skill_mode="shadow_assault",
+        use_wb_glory_battery=False,
         bon_supports_override=None,
         bon_supports=[],
         bon_quality=0,
@@ -2572,6 +2574,7 @@ def test_r2_mixed_std_spread_scoring_parity_and_spread_changes_ranking(monkeypat
     rec_sa = dict(
         late,
         clear_skill_mode="shadow_assault",
+        use_wb_glory_battery=False,
         bon_supports_override=None,
         bon_supports=[],
         bon_quality=0,

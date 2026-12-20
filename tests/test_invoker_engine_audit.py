@@ -1666,8 +1666,9 @@ def test_round2_mechanics_support_validation_and_pob2_xml_config():
     # #1, #2, #4, #9 behavioral checks on Chase:
     ch = v8["chase"]
     cn = list(ch["nodes"])
-    # Event-driven Darkness/Glory Eclipse uptime is realistic (~20-40%, not constant Conceal regen inflation)
-    assert 15.0 <= ch["offense"]["ecl_uptime_pct"] <= 45.0
+    # Event-driven Darkness/Glory Eclipse uptime (~20-45% standard, up to ~85% with Perma-Eclipse WB Glory battery)
+    _ecl_hi = 85.0 if ch.get("use_wb_glory_battery") else 45.0
+    assert 15.0 <= ch["offense"]["ecl_uptime_pct"] <= _ecl_hi
     # Close Combat II 1.15x midpoint on Shade/Clear vs 1.30x player melee: removing CC2 lowers boss & clear cleanly
     r_cc2 = v7sim.eval_v7_build(
         cn,
@@ -2020,10 +2021,20 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             use_blasphemy_curse=bool(kw.get("use_blasphemy_curse", False)),
             blasphemy_curse=kw.get("blasphemy_curse"),
             blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
+            body_mode_override=kw.get("body_mode_override"),
+            helm_mode_override=kw.get("helm_mode_override"),
             boots_mode=kw.get("boots_mode", "rare"),
+            belt_mode=str(kw.get("belt_mode") or "default"),
             use_belmunds_bane=bool(kw.get("use_belmunds_bane", False)),
             meta_trigger_mode=kw.get("meta_trigger_mode", "none"),
             meta_comet_supports=kw.get("meta_comet_supports"),
+            boss_skill_mode=str(kw.get("boss_skill_mode") or "shadow_assault"),
+            use_wb_glory_battery=bool(kw.get("use_wb_glory_battery", False)),
+            use_blade_vortex=bool(kw.get("use_blade_vortex", False)),
+            use_hoc_decay_support=bool(kw.get("use_hoc_decay_support", True)),
+            use_ethereal_knives=bool(kw.get("use_ethereal_knives", False)),
+            use_shadow_extraction=bool(kw.get("use_shadow_extraction", False)),
+            use_hollow_form=bool(kw.get("use_hollow_form", False)),
         )
         assert r_rep is not None
         for fld in ("score", "offense", "defenses", "sustain", "bossing", "clearing", "conditional_uptimes", "attrs"):

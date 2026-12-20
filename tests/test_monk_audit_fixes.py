@@ -307,37 +307,54 @@ def test_cooldowns_routed_through_effective_skill_cd() -> None:
 
 
 def test_ee_rakiata_profile_applies_resistance_inversion(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fix #9: ee_rakiata_5link inverts boss elemental resistance on Elemental Expression hits."""
+    """R3 Blocker #1: Rakiata's Flow inverts boss Ele Res on EMPOWERED EE hits only, NOT unempowered EE hits."""
     rec, tmap = _load_stage_rec("late")
     ascs = {a["key"]: a for a in inv_opt.get_monk_ascendancies(include_all_monk=True)}
     ee_spec = ascs["asc_blizzard_ee_grace_sunder"]
-    nodes, kw = inv_opt._canonical_endgame_eval_kwargs(
-        {
-            **rec,
-            "ascendancy": "invoker",
-            "ascendancy_key": ee_spec["key"],
-            "asc_nodes": list(ee_spec["asc_nodes"]),
-            "asc_overrides": {**ee_spec["asc_overrides"], "use_sunder": False},
-            "use_blink": False,
-            "use_blasphemy_curse": False,
-            "blasphemy_curse": None,
-            "extra_spirit_buff": "none",
-            "herald_mode": "none",
-            "use_wind_dancer": False,
-            "use_ghost_dance": False,
-        },
+    base_kw_rec = {
+        **rec,
+        "ascendancy": "invoker",
+        "ascendancy_key": ee_spec["key"],
+        "asc_nodes": list(ee_spec["asc_nodes"]),
+        "asc_overrides": {**ee_spec["asc_overrides"], "use_sunder": False},
+        "use_blink": False,
+        "use_blasphemy_curse": False,
+        "blasphemy_curse": None,
+        "extra_spirit_buff": "none",
+        "herald_mode": "none",
+        "use_wind_dancer": False,
+        "use_ghost_dance": False,
+    }
+    nodes, kw_base = inv_opt._canonical_endgame_eval_kwargs(
+        base_kw_rec,
         "late",
         travel_map=tmap,
         detailed=True,
         skip_diagnostics=True,
     )
-    r_rak = v7sim.eval_v7_build(nodes, **{**kw, "ee_support_profile": "ee_rakiata_5link"})
-    # Compare against the identical profile with rakiata=False to isolate resistance inversion directly.
+    kw_emp = {**kw_base, "boss_enemy_power": 20}
+    kw_unemp = {**kw_base, "boss_enemy_power": 0}
+    # 1. Empowered EE (Whispers active): Rakiata's Flow strictly raises ee_boss_dps (Python AND C++ parity!).
+    r_emp_rak = v7sim.eval_v7_build(nodes, **{**kw_emp, "ee_support_profile": "ee_rakiata_5link"})
+    # 2. Unempowered EE (no Whispers): Rakiata's Flow MUST NOT invert resistance!
+    r_unemp_rak = v7sim.eval_v7_build(nodes, **{**kw_unemp, "ee_support_profile": "ee_rakiata_5link"})
+    monkeypatch.setenv("SEBBUILD_NO_INVOKER_ACCEL", "1")
+    monkeypatch.setattr(v7sim._inv_accel, "_ACCEL_TRIED", False)
+    monkeypatch.setattr(v7sim._inv_accel, "_ACCEL_LIB", None)
+    r_emp_rak_py = v7sim.eval_v7_build(nodes, **{**kw_emp, "ee_support_profile": "ee_rakiata_5link"})
+    r_unemp_rak_py = v7sim.eval_v7_build(nodes, **{**kw_unemp, "ee_support_profile": "ee_rakiata_5link"})
+
     prof_no_rak = {**v7sim.EE_SUPPORT_PROFILES["ee_rakiata_5link"], "rakiata": False}
     monkeypatch.setitem(v7sim.EE_SUPPORT_PROFILES, "ee_rakiata_5link", prof_no_rak)
-    r_no_rak = v7sim.eval_v7_build(nodes, **{**kw, "ee_support_profile": "ee_rakiata_5link"})
-    assert r_rak is not None and r_no_rak is not None
-    assert r_rak["offense"]["ee_boss_dps"] > r_no_rak["offense"]["ee_boss_dps"] > 0.0
+    r_emp_no_rak = v7sim.eval_v7_build(nodes, **{**kw_emp, "ee_support_profile": "ee_rakiata_5link"})
+    r_unemp_no_rak = v7sim.eval_v7_build(nodes, **{**kw_unemp, "ee_support_profile": "ee_rakiata_5link"})
+
+    assert r_emp_rak is not None and r_emp_no_rak is not None and r_emp_rak_py is not None
+    assert r_unemp_rak is not None and r_unemp_no_rak is not None and r_unemp_rak_py is not None
+    assert r_emp_rak["offense"]["ee_boss_dps"] > r_emp_no_rak["offense"]["ee_boss_dps"] > 0.0
+    assert r_unemp_rak["offense"]["ee_boss_dps"] == pytest.approx(r_unemp_no_rak["offense"]["ee_boss_dps"], rel=1e-9)
+    assert r_emp_rak["offense"]["ee_boss_dps"] == pytest.approx(r_emp_rak_py["offense"]["ee_boss_dps"], rel=1e-9)
+    assert r_unemp_rak["offense"]["ee_boss_dps"] == pytest.approx(r_unemp_rak_py["offense"]["ee_boss_dps"], rel=1e-9)
 
 
 def test_herald_embitter_converts_extra_damage_to_cold() -> None:
