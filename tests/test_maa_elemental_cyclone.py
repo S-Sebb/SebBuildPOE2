@@ -891,13 +891,14 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
             continue
         equipped = {sk[0].get("nameSpec") for sk in sks_xml}
         assert equipped & {"Bloodied Blade", "Sand Scour"}, f"Act {act_i} has no stance skill"
-        assert "Sniper's Mark" in equipped, f"Act {act_i} requires Dash kills"
+        assert equipped & {"Sniper's Mark", "Combat Frenzy"}, f"Act {act_i} requires Dash kills"
         act = saved["campaign_stages"]["acts"][f"act_{act_i}"]
         detail = act["metrics"]["stance_charge_detail"]
         assert detail["rd_charges_6s"] == detail["exp_rd_kills_per_cast"] == 0.0
-        assert 0 < detail["smark_charges_6s"] <= detail["p_charge_ready"] <= 1
+        non_dash_charges = float(detail.get("smark_charges_6s", 0.0)) + float(detail.get("cf_charges_6s", 0.0))
+        assert 0 < non_dash_charges <= detail["p_charge_ready"] <= 1.0001
         assert 0 < detail["up_stance"] < detail["p_charge_ready"]
-        if act["skill_setup"].get("mark_mapping_only"):
+        if act["skill_setup"].get("mark_mapping_only") and "Sniper's Mark" in equipped:
             # Removing a mapping-only Mark must not change any boss cast or damage.
             skill = act["skill_setup"]
             no_mark = dict(skill, buffs=[pair for pair in skill["buffs"] if pair[0] != "Sniper's Mark"])
@@ -917,7 +918,7 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
             assert replay["boss_timeline_120s_stress"] == act["metrics"]["boss_timeline_120s_stress"]
         for sk in sks_xml:
             names = {g.attrib.get("nameSpec") for g in sk.findall("Gem")}
-            if names & {"Bloodied Blade", "Sand Scour", "Sniper's Mark"}:
+            if names & {"Bloodied Blade", "Sand Scour", "Sniper's Mark", "Combat Frenzy"}:
                 assert sk.attrib.get("set1") == "true" and sk.attrib.get("set2") == "true", (
                     f"Act {act_i} mapping skill {names} not bound to BOTH weapon sets: {sk.attrib}"
                 )
@@ -925,7 +926,10 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
     # 5. Act 1 guide must match simulated timeline (no unsimulated Bloodied Blade opener or free Charged Slash Shock!)
     a1_doc = json.loads((_P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Act_1.build").read_text(encoding="utf-8"))
     a1_desc = str(a1_doc.get("description") or "")
-    assert "上感電" not in a1_desc and "按住浴血之刃" not in a1_desc
+    a1_ready_chain = bool(saved["campaign_stages"]["acts"]["act_1"]["skill_setup"].get("ready_stance_chain"))
+    assert "上感電" not in a1_desc
+    if not a1_ready_chain:
+        assert "按住浴血之刃" not in a1_desc
 
     # 6. Selected path in path_comparison matches final settled acts metrics & progression_audit verbatim!
     sel_pc = next(pc for pc in saved["campaign_stages"]["path_comparison"] if pc.get("selected"))

@@ -2077,4 +2077,4 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
     att_meta = gm.get_gem_meta("Attrition")
     assert att_meta.metadata_id == "Metadata/Items/Gem/SkillGemAttrition"
     assert att_meta.reservation_spirit == 30
-    assert att_meta.attr_profile == (14, "dual", "dual", "none")
+    assert att_meta.attr_profile == (4, "dual", "dual", "none")

@@ -5092,6 +5092,7 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "hob_wb_vit1",
         "hob_berserk_prec1",
         "hob_berserk_vit2",
+        "hob_attr_vit2",
         "hob_vit2",
         "hob_hoa_wb",
         "hob_wb_berserk_clarity1",
@@ -5107,6 +5108,7 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "hob_wb_vit1",
         "hob_berserk_vit2",
         "hob_berserk_prec1",
+        "hob_attr_berserk_prec1",
         "hob_vit2",
         "hob_hoa_wb",
         "hob_hoa_wb_berserk",
@@ -5128,6 +5130,7 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "hob_wb_vit1",
         "hob_berserk_vit2",
         "hob_berserk_prec1",
+        "hob_attr_berserk_prec1",
         "hob_vit2",
         "hob_hoa_wb",
         "hob_hoa_wb_berserk",
@@ -5159,6 +5162,7 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "hob_wb_vit1",
         "hob_berserk_vit2",
         "hob_berserk_prec1",
+        "hob_attr_berserk_prec1",
         "hob_vit2",
         "hob_hoa_wb",
         "hob_hoa_wb_berserk",
@@ -8733,7 +8737,7 @@ def _optimize_tier_diverse_joint(
             # 2b. Full legality-verified support search (with sustaining Spirit preset fallback if Phase 1B
             #     Spirit preset lacks Vitality/Clarity for this family's sustain mode!)
             _p2_sp_fallbacks = (
-                (bp_p2.spirit_preset, "hob_wb_vit1", "hob_berserk_vit2", "hob_vit2", "vit2")
+                (bp_p2.spirit_preset, "hob_wb_vit1", "hob_berserk_vit2", "hob_attr_vit2", "hob_vit2", "vit2")
                 if c_p2.gear_spec.sustain_mode in ("blood_magic", "passive_bm")
                 else (bp_p2.spirit_preset, "hob_wb_clarity1", "hob_clarity1_vit1", "hob_wb_vit1", "clarity1_vit1")
             )
@@ -10381,7 +10385,7 @@ def refresh_final_benchmarks(
     )
     sp_no_wb = (
         (
-            "hob_vit2"
+            "hob_attr_vit2"
             if (
                 t == "early"
                 and "vit2" in str(win_bp.spirit_preset or "")
@@ -11617,9 +11621,9 @@ def refine_tier_simple_playstyle_and_aoe(
     _seed_sp = str(bp_seed.spirit_preset or "").strip()
     _seed_sp_has_wb = "wb" in set(_seed_sp.lower().split("_"))
     _sp_no_wb_base = (
-        ("hob_berserk_prec1", "hob_vit2", "hob_clarity1_vit1")
+        ("hob_berserk_prec1", "hob_attr_vit2", "hob_vit2", "hob_clarity1_vit1")
         if not has_bm
-        else ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2")
+        else ("hob_berserk_vit2", "hob_attr_vit2", "hob_berserk_prec1", "hob_vit2")
     )
     _sp_wb_base = (
         ("hob_wb_berserk_prec1", "hob_wb_vit1", "hob_wb_clarity1")
@@ -14994,6 +14998,7 @@ def _expand_and_select_late_chase_fun_comfort(
         "blink_hot",
         "hob_wb_berserk_vit2",
         "hob_wb_berserk_prec1",
+        "hob_attr_vit2",
         "hob_vit2",
         "wb_berserk_vit2",
         "berserk_vit2",
@@ -17335,7 +17340,11 @@ def main() -> None:
         print(f"  [CAMP] Resumed MAA campaign checkpoint from {_camp_ckpt_path}", flush=True)
     else:
         camp_res = CO.optimize_campaign_acts_1_to_6(
-            _early_for_camp, tg=tg, prior_campaign_acts=prior_camp_acts, max_workers=max_workers
+            _early_for_camp,
+            tg=tg,
+            prior_campaign_acts=prior_camp_acts,
+            all_endgame_results={"early": _early_for_camp, "mid": res_mid, "late": res_late, "chase": res_chase},
+            max_workers=max_workers,
         )
         if _camp_ckpt_path is not None:
             _save_ckpt(_camp_ckpt_path, {"camp_res": camp_res}, run_config_digest=_camp_digest)
@@ -17470,6 +17479,25 @@ def main() -> None:
                         if len(_rep_ss) < len(_inc_ss_l) and _cand_s not in _rep_ss:
                             _rep_ss.append(_cand_s)
                     _inc_r["searched_supports"]["Sand Scour"] = _rep_ss
+            # Upgrade incumbent Early from 70/100 Spirit `hob_vit2` to 100/100 `hob_attr_vit2` (Attrition T4/Lv10, 30 Sp!)
+            # whenever legal and strictly higher Early objective (zero downside, zero respec!).
+            _inc_e0 = inc_pack["early"]
+            if str(_inc_e0.get("spirit_preset") or "") == "hob_vit2":
+                try:
+                    _p_ea = _make_fc_variant_payload(_inc_e0, sp_pre="hob_attr_vit2", drop_travel=True)
+                    _r_ea, _, _, _, _ = _replay_tier("early", _p_ea)
+                    _p_e0 = _make_fc_variant_payload(_inc_e0, drop_travel=True)
+                    _r_e0, _, _, _, _ = _replay_tier("early", _p_e0)
+                    if (
+                        meets_survivability_floors(_r_ea, "early")
+                        and _r_ea["offense"]["sustain_detail"].get("sustain_ok", False)
+                        and _r_ea["clearing"]["clear_sustain_ok"]
+                        and float(_r_ea["spirit"]["used"]) <= float(_r_ea["spirit"]["total"])
+                        and _eval_rank_key(_r_ea, "early")[2] > _eval_rank_key(_r_e0, "early")[2] + 1e-6
+                    ):
+                        _inc_e0["spirit_preset"] = "hob_attr_vit2"
+                except (ValueError, RuntimeError, KeyError):
+                    pass
             inc_synced = passive_search.replay_progression(inc_pack)
             inc_e, inc_m = inc_synced["E"], inc_synced["M"]
             inc_camp = inc_pack["campaign_stages"]
@@ -17580,38 +17608,90 @@ def main() -> None:
                     and inc_c_sc >= new_c_sc - 1e-6
                     and (inc_em_obj > new_em_obj + 1e-6 or inc_c_sc > new_c_sc + 1e-6)
                 )
-                if inc_strictly_better_both:
-                    synced = inc_synced
-                    camp_res = inc_camp
-                    joint_karui = str(inc_e.get("karui_lesson", joint_karui))
-                    for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
-                        pack[tier] = synced[key]
-                    pack["campaign_stages"] = camp_res
-                    print(
-                        f"  [PROG] Preserved superior incumbent Acts 1-6 / Early / Mid progression "
-                        f"(EM obj inc={inc_em_obj:.4f} vs new={new_em_obj:.4f}; area-aware camp inc={inc_c_sc:.3f} vs new={new_c_sc:.3f})",
-                        flush=True,
-                    )
-                elif inc_em_obj > new_em_obj + 1e-4 and new_c_sc > inc_c_sc + 1e-6:
-                    # Incumbent Early/Mid beats new Early/Mid, while the fresh campaign beats the old campaign
-                    # on the new area-aware objective: re-optimize Acts 1-6 anchored to incumbent Early so we
-                    # never revert to an area-blind campaign!
+                if inc_em_obj >= new_em_obj - 1e-6:
+                    # Whenever incumbent Early/Mid ties or beats new Early/Mid, ALWAYS also test fresh
+                    # area-aware campaign optimization anchored to incumbent Early so a stale pre-overhaul
+                    # campaign pack never suppresses newer campaign skill/Spirit/support upgrades!
                     _inc_fresh_camp = CO.optimize_campaign_acts_1_to_6(
-                        inc_e, tg=tg, prior_campaign_acts=prior_camp_acts, max_workers=max_workers
+                        inc_e,
+                        tg=tg,
+                        prior_campaign_acts=prior_camp_acts,
+                        all_endgame_results={
+                            "early": inc_pack["early"],
+                            "mid": inc_pack["mid"],
+                            "late": synced["L"],
+                            "chase": synced["C"],
+                        },
+                        max_workers=max_workers,
                     )
                     _hyb_pack = {
-                        "early": copy.deepcopy(incumbent_snapshot_raw["early"]),
-                        "mid": copy.deepcopy(incumbent_snapshot_raw["mid"]),
+                        "early": copy.deepcopy(inc_pack["early"]),
+                        "mid": copy.deepcopy(inc_pack["mid"]),
                         "late": copy.deepcopy(synced["L"]),
                         "chase": copy.deepcopy(synced["C"]),
                         "campaign_stages": _inc_fresh_camp,
                     }
                     _hyb_synced = passive_search.replay_progression(_hyb_pack)
+                    _hyb_tm = _hyb_synced["travel_maps_by_stage"]
+                    _hyb_rep_a6e = B.measure_complete_stage_respec(
+                        _hyb_synced["camp_trees"][6],
+                        _hyb_synced["E"]["alloc_nodes"],
+                        prev_ws1=_hyb_synced["ws1_by_stage"].get(6, ()),
+                        next_ws1=_hyb_synced["E"]["weapon_set_1_nodes"],
+                        next_disc=_hyb_synced["E"].get("disconnected_nodes") or (),
+                        prev_asc=(_hyb_synced.get("camp_asc_stages") or B.ASC_STAGES)[6],
+                        next_asc=list(_hyb_synced["E"].get("asc_nodes") or ()),
+                        prev_travel=_hyb_tm[6],
+                        next_travel=_hyb_tm[7],
+                    )
+                    _hyb_ws_a6e = _audit_ws_reassignments(
+                        _hyb_synced["camp_trees"][6],
+                        _hyb_synced["ws1_by_stage"].get(6, ()),
+                        _hyb_synced["ws2_by_stage"].get(6, ()),
+                        _hyb_synced["E"]["alloc_nodes"],
+                        _hyb_synced["E"]["weapon_set_1_nodes"],
+                        _hyb_synced["E"]["weapon_set_2_nodes"],
+                    )
+                    _hyb_comb_a6e = len(
+                        set(_hyb_rep_a6e.removed_nodes)
+                        | set(_hyb_rep_a6e.travel_flips)
+                        | {m["node"] for m in _hyb_ws_a6e["ws_reassignments"]}
+                    )
+                    _hyb_rep_em = B.measure_complete_stage_respec(
+                        _hyb_synced["E"]["alloc_nodes"],
+                        _hyb_synced["M"]["alloc_nodes"],
+                        prev_ws1=_hyb_synced["E"]["weapon_set_1_nodes"],
+                        next_ws1=_hyb_synced["M"]["weapon_set_1_nodes"],
+                        prev_disc=_hyb_synced["E"].get("disconnected_nodes") or (),
+                        next_disc=_hyb_synced["M"].get("disconnected_nodes") or (),
+                        prev_asc=list(_hyb_synced["E"].get("asc_nodes") or ()),
+                        next_asc=list(_hyb_synced["M"].get("asc_nodes") or ()),
+                        prev_travel=_hyb_tm[7],
+                        next_travel=_hyb_tm[8],
+                    )
+                    _hyb_ws_em = _audit_ws_reassignments(
+                        _hyb_synced["E"]["alloc_nodes"],
+                        _hyb_synced["E"]["weapon_set_1_nodes"],
+                        _hyb_synced["E"]["weapon_set_2_nodes"],
+                        _hyb_synced["M"]["alloc_nodes"],
+                        _hyb_synced["M"]["weapon_set_1_nodes"],
+                        _hyb_synced["M"]["weapon_set_2_nodes"],
+                    )
+                    _hyb_comb_em = len(
+                        set(_hyb_rep_em.removed_nodes)
+                        | set(_hyb_rep_em.travel_flips)
+                        | {m["node"] for m in _hyb_ws_em["ws_reassignments"]}
+                    )
                     _hyb_em_obj = (
                         _eval_rank_key(_hyb_synced["E"], "early")[2] + _eval_rank_key(_hyb_synced["M"], "mid")[2]
                     )
                     _hyb_c_sc = _camp_score((_inc_fresh_camp or {}).get("acts") or {})
-                    if _hyb_em_obj >= new_em_obj - 1e-6 and _hyb_c_sc >= new_c_sc - 1e-6:
+                    if (
+                        _hyb_comb_a6e <= 10
+                        and _hyb_comb_em <= 10
+                        and _hyb_em_obj >= new_em_obj - 1e-6
+                        and _hyb_c_sc >= max(new_c_sc, inc_c_sc) - 1e-6
+                    ):
                         synced = _hyb_synced
                         camp_res = _inc_fresh_camp
                         joint_karui = str(_hyb_synced["E"].get("karui_lesson", joint_karui))
@@ -17620,7 +17700,19 @@ def main() -> None:
                         pack["campaign_stages"] = camp_res
                         print(
                             f"  [PROG] Preserved superior incumbent Early/Mid with fresh area-aware Acts 1-6 "
-                            f"(EM obj hyb={_hyb_em_obj:.4f} vs new={new_em_obj:.4f}; area-aware camp hyb={_hyb_c_sc:.3f} vs new={new_c_sc:.3f})",
+                            f"(EM obj hyb={_hyb_em_obj:.4f} vs new={new_em_obj:.4f}; area-aware camp hyb={_hyb_c_sc:.3f} vs inc={inc_c_sc:.3f}, new={new_c_sc:.3f})",
+                            flush=True,
+                        )
+                    elif inc_strictly_better_both:
+                        synced = inc_synced
+                        camp_res = inc_camp
+                        joint_karui = str(inc_e.get("karui_lesson", joint_karui))
+                        for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
+                            pack[tier] = synced[key]
+                        pack["campaign_stages"] = camp_res
+                        print(
+                            f"  [PROG] Preserved superior incumbent Acts 1-6 / Early / Mid progression "
+                            f"(EM obj inc={inc_em_obj:.4f} vs new={new_em_obj:.4f}; area-aware camp inc={inc_c_sc:.3f} vs new={new_c_sc:.3f})",
                             flush=True,
                         )
                     else:

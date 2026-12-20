@@ -56,6 +56,12 @@ def _load_poe2db_maps() -> tuple[dict[str, str], dict[str, Path]]:
                 id_to_sup_name[mid] = nm
             else:
                 id_to_skill_file[mid] = fp
+    from sebbuild_poe2.core import gem_meta as _gm
+
+    for _meta in _gm._GGPK_SUPPLEMENTAL_GEMS:
+        if _meta.is_support:
+            for _mid in _meta.all_metadata_ids:
+                id_to_sup_name.setdefault(_mid, _meta.name)
     return id_to_sup_name, id_to_skill_file
 
 
@@ -97,10 +103,22 @@ def test_gemcutting_recommendations_match_enabled_pob_links(stem: str, guides: P
                 whispers = actual["Metadata/Items/Gems/SkillGemWhispersOfTheDamned"]
                 assert "Metadata/Items/Gem/SupportGemTireless" in whispers
         elif suffix != "Act_1":
-            assert actual["Metadata/Items/Gem/SkillGemCyclone"], path
+            has_cyc = "Metadata/Items/Gem/SkillGemCyclone" in actual
+            has_cs = (
+                "Metadata/Items/Gems/SkillGemChargedSlash" in actual
+                or "Metadata/Items/Gem/SkillGemChargedSlash" in actual
+            )
+            if suffix == "Act_2":
+                assert has_cyc or has_cs, path
+            else:
+                assert has_cyc, path
             mark_id = "Metadata/Items/Gems/SkillGemSnipersMark"
-            assert actual[mark_id], path
-            if suffix.startswith("Act_"):
+            cf_ids = ("Metadata/Items/Gems/SkillGemCombatFrenzy", "Metadata/Items/Gem/SkillGemCombatFrenzy")
+            has_mark = mark_id in actual
+            has_cf = any(cid in actual for cid in cf_ids)
+            if has_cyc:
+                assert has_mark or has_cf, path
+            if suffix.startswith("Act_") and has_mark:
                 level = next(g[0].attrib["level"] for g in groups if g[0].get("gemId") == mark_id)
                 mark = next(g for g in guide["skills"] if g["id"] == mark_id)
                 assert f"上限 {level} 級" in mark["additional_text"], path
@@ -360,8 +378,29 @@ def test_maa_pack_schema_zh_clean_and_legality():
         leaked = [w for w in re.findall(r"[A-Za-z]+", plain) if w not in ("I", "II", "III")]
         assert not leaked, f"English leakage in {fn} description: {leaked}"
 
+        _ggpk_persistent_util_sups = {
+            "Precision I",
+            "Precision II",
+            "Clarity I",
+            "Vitality I",
+            "Vitality II",
+            "Cannibalism I",
+            "Herbalism I",
+        }
         for sk in doc["skills"]:
             sid = sk["id"]
+            if sid in ("Metadata/Items/Gem/SkillGemAttrition", "Metadata/Items/Gems/SkillGemAttrition"):
+                for sup in sk["support_skills"]:
+                    sup_nm = id_to_sup_name[sup["id"]]
+                    assert sup_nm in _ggpk_persistent_util_sups, f"Illegal support {sup['id']} on {sid} in {fn}"
+                continue
+            if sid in ("Metadata/Items/Gems/SkillGemBloodRage", "Metadata/Items/Gem/SkillGemBloodRage"):
+                assert not sk["support_skills"] or all(
+                    id_to_sup_name[s["id"]]
+                    in {"Prolonged Duration I", "Prolonged Duration II", "Efficiency I", "Efficiency II"}
+                    for s in sk["support_skills"]
+                ), f"Illegal support on {sid} in {fn}"
+                continue
             if sid == "Metadata/Items/Gem/SkillGemPlayerDefault2HSword":
                 sfile = P.POE2DB_DIR / "Sword_Slash.txt"
             else:

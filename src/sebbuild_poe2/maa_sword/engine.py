@@ -4086,19 +4086,19 @@ def simulate_v3_build_tier(
         max(gg.get("surrounded_fewer_enemies", 0.0), gg.get("fewer_enemies_surrounded", 0.0)) >= 4.0
     )
     for h in bp.heralds:
-        if (h == "Herald of Blood" and free_sp_hob) or (
-            has_coming_calamity and h in ("Herald of Ash", "Herald of Ice", "Herald of Thunder")
-        ):
+        if h == "Herald of Blood" and free_sp_hob:
             active_spirit_gems.append(h)
         else:
+            # Priority-1 `poe2db.tw/us/The_Coming_Calamity`: grants Lv14 Heralds with NORMAL Spirit reservation!
             sp_used += _lua_round(30.0 * sp_mult)
             active_spirit_gems.append(h)
     if free_sp_hob and "Herald of Blood" not in active_spirit_gems:
         active_spirit_gems.append("Herald of Blood")
-    if has_coming_calamity:
-        for _cc_h in ("Herald of Ash", "Herald of Ice", "Herald of Thunder"):
-            if _cc_h not in active_spirit_gems:
-                active_spirit_gems.append(_cc_h)
+    _cc_active_heralds = (
+        sum(1 for _cc_h in ("Herald of Ash", "Herald of Ice", "Herald of Thunder") if _cc_h in active_spirit_gems)
+        if has_coming_calamity
+        else 0
+    )
     # 0-Spirit item-granted persistent skills (`Atziri's Acuity`, `Birth of Fury`)
     has_herald_royal_queen = (
         gg.get("has_herald_royal_queen", 0.0) > 0.0 or gg.get("granted_skill_herald_of_the_royal_queen", 0.0) > 0.0
@@ -4192,6 +4192,14 @@ def simulate_v3_build_tier(
     if use_seething_metal_reserved:
         sp_used += seething_sp
         active_spirit_gems.append("Seething Metal")
+    # Attrition (`GGPK:Gems.lua:12542-12561`, `act_str.lua:AttritionPlayer`): T4/Lv10, 30 Spirit persistent buff.
+    # +1% MORE Hit damage vs Rare/Unique per 2 seconds in Presence (up to 39+lv%) + Cull at >= cull_s seconds.
+    want_attr_sp = ("attr" in sp_preset_toks) or ("attrition" in sp_preset_toks)
+    attr_sp = _lua_round(30.0 * sp_mult)
+    use_attrition = want_attr_sp and (sp_used + attr_sp <= total_spirit)
+    if use_attrition:
+        sp_used += attr_sp
+        active_spirit_gems.append("Attrition")
 
     use_precision1_on_berserk = False
     use_clarity1 = False
@@ -12520,11 +12528,12 @@ def simulate_v3_build_tier(
             2, int(manual_actions_out["bossing"].get("weapon_swaps_per_boss_fight", 0))
         )
 
-    # The Coming Calamity (`Uniques/body.lua:483`): Tri-Herald Ash+Ice+Thunder (0 Spirit) + (50-100)% inc Herald dmg
-    # + 0% Enemy Elemental Resistances in Presence (already applied inside `eval_damage_hit` via `enemies_zero_ele_res`!).
-    if has_coming_calamity:
+    # The Coming Calamity (`poe2db.tw/us/The_Coming_Calamity`): Lv14 Heralds pay NORMAL Spirit reservation;
+    # credit Herald damage scaling strictly proportional to actually reserved granted Heralds (0 if none reserved)!
+    # 0% Enemy Elemental Resistances in Presence is already applied inside `eval_damage_hit` via `enemies_zero_ele_res`.
+    if has_coming_calamity and _cc_active_heralds > 0:
         _cc_her_m = 1.0 + float(gg.get("inc_herald_dmg", 80.0)) / 100.0
-        _clear_mult_extra *= 1.0 + 0.14 * _cc_her_m
+        _clear_mult_extra *= 1.0 + 0.14 * (_cc_active_heralds / 3.0) * _cc_her_m
 
     # MAA Formative Years -> Slumborn Cunning (`52303`, `other.lua:42133-42210`, `Sand_of_the_Dunes.txt`):
     # Triggers 1 stationary 1.5m Sand Disk (58% AD @Lv20, 0.15s hit interval, 1.4s dur = 9 ticks, cannot_stun)
@@ -12624,10 +12633,37 @@ def simulate_v3_build_tier(
         # Meginord's Girdle (+10 Glory/s during Life Flasks): strictly stat-only, ZERO B/C/E credit!
         _boss_mult_extra *= 1.03
 
+    # Attrition (`act_str.lua:AttritionPlayer`, `attrition.lua`): +1% MORE Hit dmg vs Rare/Unique per 2s in Presence
+    # up to (39 + lv)% + Unique Culling Strike (5% HP) after cull_s seconds (20Q: -5s). Zero clear credit!
+    _attr_std_m = 1.0
+    _attr_exp_m = 1.0
+    if use_attrition:
+        _attr_lv = max(4, min(20, int(other_base_lv)))
+        _attr_max_pct = 39.0 + float(_attr_lv)
+        _attr_t_cap = 2.0 * _attr_max_pct
+        _attr_cull_s = max(25.0, (41.0 - 0.5 * float(_attr_lv)) - 5.0)
+
+        def _attr_mult_for_res(res_d: dict) -> float:
+            _dps_r = max(1.0, float(res_d.get("eff_dps_32m", 1.0)))
+            _ttk_r = max(2.0, float(res_d.get("ttk_s") or (32_000_000.0 / _dps_r)))
+            if _ttk_r <= _attr_t_cap:
+                _avg_pct = 0.25 * _ttk_r
+            else:
+                _avg_pct = (0.5 * _attr_max_pct * _attr_t_cap + _attr_max_pct * (_ttk_r - _attr_t_cap)) / _ttk_r
+            _m_a = 1.0 + _avg_pct / 100.0
+            if _ttk_r >= _attr_cull_s:
+                _m_a *= 1.0 / 0.95
+            return _m_a
+
+        _attr_std_m = _attr_mult_for_res(std_res)
+        _attr_exp_m = _attr_mult_for_res(exp_res)
+
     if (
         _boss_mult_extra != 1.0
         or _taming_std_m != 1.0
         or _taming_exp_m != 1.0
+        or _attr_std_m != 1.0
+        or _attr_exp_m != 1.0
         or _boss_add_dps > 0.0
         or _sd_boss_dps_std > 0.0
         or _sd_boss_dps_exp > 0.0
@@ -12636,16 +12672,20 @@ def simulate_v3_build_tier(
         _tot_add_exp = _boss_add_dps + _sd_boss_dps_exp
         std_res = {
             **std_res,
-            "eff_dps_32m": round(float(std_res["eff_dps_32m"]) * _boss_mult_extra * _taming_std_m + _tot_add_std),
+            "eff_dps_32m": round(
+                float(std_res["eff_dps_32m"]) * _boss_mult_extra * _taming_std_m * _attr_std_m + _tot_add_std
+            ),
             "steady_state_dps": round(
-                float(std_res["steady_state_dps"]) * _boss_mult_extra * _taming_std_m + _tot_add_std
+                float(std_res["steady_state_dps"]) * _boss_mult_extra * _taming_std_m * _attr_std_m + _tot_add_std
             ),
         }
         exp_res = {
             **exp_res,
-            "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) * _boss_mult_extra * _taming_exp_m + _tot_add_exp),
+            "eff_dps_32m": round(
+                float(exp_res["eff_dps_32m"]) * _boss_mult_extra * _taming_exp_m * _attr_exp_m + _tot_add_exp
+            ),
             "steady_state_dps": round(
-                float(exp_res["steady_state_dps"]) * _boss_mult_extra * _taming_exp_m + _tot_add_exp
+                float(exp_res["steady_state_dps"]) * _boss_mult_extra * _taming_exp_m * _attr_exp_m + _tot_add_exp
             ),
         }
     if _clear_mult_extra != 1.0 or _clear_add_dps > 0.0:
@@ -13832,9 +13872,9 @@ def simulate_v3_build_tier(
         _flashy_pts += 1.8
         _vis_sources.append("seething_metal")
         _auto_sources.append("seething_metal")
-    if has_coming_calamity:
-        dyn_flashy.append("The Coming Calamity (Tri-Herald Ash+Ice+Thunder + 0% Enemy Ele Res)")
-        _flashy_pts += 2.2
+    if has_coming_calamity and _cc_active_heralds > 0:
+        dyn_flashy.append(f"The Coming Calamity ({_cc_active_heralds}x Lv14 Herald + 0% Enemy Ele Res)")
+        _flashy_pts += 2.2 * (_cc_active_heralds / 3.0)
         _vis_sources.append("coming_calamity_triherald")
         _auto_sources.append("coming_calamity_triherald")
         _other_fun_sources.append("coming_calamity_triherald")

@@ -98,6 +98,10 @@ def _stage_level_caps(snum: int) -> dict[str, int]:
         "Sniper's Mark": {2: 7, 3: 7, 4: 8, 5: 8, 6: 8}.get(snum, 12),
         "Blade Conduit": 9,
     }
+    if snum <= 6:
+        caps["Combat Frenzy"] = 8
+        caps["Wind Dancer"] = {1: 4, 2: 6, 3: 8, 4: 9, 5: 10, 6: 10}.get(snum, 10)
+        caps["Jagged Edge"] = {1: 4, 2: 5, 3: 6, 4: 7, 5: 8, 6: 8}.get(snum, 8)
     if snum == 2:
         caps["Infernal Cry"] = 7
     if snum == 9:
@@ -118,6 +122,10 @@ def _stage_level_caps(snum: int) -> dict[str, int]:
             "Dread Banner",
             "Defiance Banner",
             "Wind Dancer",
+            "Attrition",
+            "Blood Rage",
+            "Jagged Edge",
+            "Charge Regulation",
             "Blink",
             "Echoing Strikes",
             "Shock and Awe",
@@ -1061,13 +1069,26 @@ def plan_per_stage_travel_maps(
         if j_disc:
             stage_disc[lbl] = [str(n) for n in j_disc]
 
-    # Compute exact per-transition respec limits for PR.plan_stage_travel_attributes subtracting WS1-only removals!
+    # Compute exact per-transition respec limits for PR.plan_stage_travel_attributes subtracting WS1-only removals
+    # and WS bucket reassignments (`shared <-> ws1/ws2`) so travel flips NEVER push combined respec over `lim`!
+    def _ws_bucket_moves(s_a: int, s_b: int) -> set[str]:
+        w1_a, w2_a = ws1_by_snum[s_a], ws2_by_snum[s_a]
+        w1_b, w2_b = ws1_by_snum[s_b], ws2_by_snum[s_b]
+        bk_a = {n: ("ws1" if n in w1_a else ("ws2" if n in w2_a else "shared")) for n in full_nodes_by_snum[s_a]}
+        bk_b = {n: ("ws1" if n in w1_b else ("ws2" if n in w2_b else "shared")) for n in full_nodes_by_snum[s_b]}
+        return {n for n in (set(bk_a) & set(bk_b)) if bk_a[n] != bk_b[n]}
+
     snums = [row[0] for row in stage_inputs]
     pr_respec_limits: dict[str, int | None] = {}
+    ws_moves_by_trans: dict[tuple[int, int], set[str]] = {}
+    base_non_flip_cost: dict[tuple[int, int], int] = {}
     for idx in range(len(snums) - 1):
         s_a, s_b = snums[idx], snums[idx + 1]
         trans = M.stage_transition_name(_STAGE_LABEL_BY_NUM[s_a], _STAGE_LABEL_BY_NUM[s_b])
         lim = M.STAGE_RESPEC_LIMITS[trans]
+        ws_mv = _ws_bucket_moves(s_a, s_b)
+        ws_moves_by_trans[(s_a, s_b)] = ws_mv
+        base_non_flip_cost[(s_a, s_b)] = len((full_nodes_by_snum[s_a] - full_nodes_by_snum[s_b]) | ws_mv)
         if lim is None:
             pr_respec_limits[trans] = None
         else:
@@ -1086,7 +1107,8 @@ def plan_per_stage_travel_maps(
             }
             pr_rem = len(pr_a - pr_b)
             ws1_extra_rem = max(0, total_rem - pr_rem)
-            pr_respec_limits[trans] = max(0, lim - ws1_extra_rem)
+            ws_extra_mv = len(ws_mv - (full_a - full_b))
+            pr_respec_limits[trans] = max(0, lim - ws1_extra_rem - ws_extra_mv)
 
     res_plan = PR.plan_stage_travel_attributes(
         stage_nodes,
@@ -1146,6 +1168,10 @@ def plan_per_stage_travel_maps(
             )
             if rep.respec_points > lim:
                 return False
+            if base_non_flip_cost[(s_a, s_b)] <= lim:
+                combined_cost = len(set(rep.removed_nodes) | set(rep.travel_flips) | ws_moves_by_trans[(s_a, s_b)])
+                if combined_cost > lim:
+                    return False
             # Also enforce the exact respec cap on Set II (`alloc_nodes`) so `VAL.validate_stage_progression` passes!
             s2_a = input_by_snum[s_a][1]
             s2_b = input_by_snum[s_b][1]
@@ -1572,35 +1598,58 @@ def stage_skill_bar(
         if "Infernal Cry" in _c_by_sk:
             _c_wc_parts.append("煉獄戰吼")
         _c_wc_note = (
-            f"<orange>{{打王終結技：}}{' → '.join(_c_wc_parts)}後蓄滿釋放。"
+            f"<orange>{{打王終結技：}}{' → '.join(_c_wc_parts)}後施放爆發。"
             if _c_wc_parts
-            else "<orange>{打王終結技：}直接蓄滿釋放爆發。"
+            else "<orange>{打王終結技：}無需疊連擊，直接施放爆發。"
         )
         _c_cyc_note = (
             "<green>{清怪與疊連擊／拔穿刺：}刷圖按住清怪，王戰疊滿 8 連擊並抽出穿刺。"
             if _c_wc_cf2
             else "<green>{主要清怪技能：}刷圖按住旋轉清怪。"
         )
+        _c_ready_cs = bool(ss.get("ready_stance_chain", False))
         berserk_res = 30 + sum(GEM_INFO[sn]["add_res"] for sn in _c_by_sk.get("Berserk", ()))
+        attr_res = 30 + sum(GEM_INFO[sn]["add_res"] for sn in _c_by_sk.get("Attrition", ()))
+        wd_res = 30 + sum(GEM_INFO[sn]["add_res"] for sn in _c_by_sk.get("Wind Dancer", ()))
+        je_res = 30 + sum(GEM_INFO[sn]["add_res"] for sn in _c_by_sk.get("Jagged Edge", ()))
+        cf_res = 30 + sum(GEM_INFO[sn]["add_res"] for sn in _c_by_sk.get("Combat Frenzy", ()))
+        cr_res = 30 + sum(GEM_INFO[sn]["add_res"] for sn in _c_by_sk.get("Charge Regulation", ()))
         note_map = {
             "Worldcutter": _c_wc_note,
             "Perforate": "<orange>{打王主要技能：}搭配煉獄戰吼打出流血鑽擊爆發。",
+            "Blade Plunge": "<orange>{埋劍爆發：}插入地面生成裂縫並引爆充能埋劍。",
             "Cyclone": _c_cyc_note,
-            "Charged Slash": "<green>{清怪技能：}直接向前揮砍清怪，不用先進入準備姿態。",
+            "Charged Slash": (
+                "<green>{清怪技能：}按住浴血之刃進準備姿態後施放，旋轉揮砍並射出 5 道連鎖投射物清圖。"
+                if _c_ready_cs
+                else "<green>{清怪技能：}直接向前揮砍清怪，無需先進入準備姿態。"
+            ),
             "Sword Slash": "<orange>{0 魔力普攻：}空檔或低魔時穩定補刀。",
-            "Rending Dash": "<green>{位移：}用來趕路，擊殺才有狂怒球，不必刻意補刀。",
+            "Rending Dash": "<green>{位移：}用來趕路與穿過怪群，不必刻意搶尾刀。",
             "Bloodied Blade": (
                 "<orange>{血腥姿態：}消耗狂怒球按住進入血腥姿態強化流血與旋風斬。"
                 if "Cyclone" in _c_by_sk
-                else "<orange>{預留姿態技能：}第 1 章王戰未假設消耗球或免費血波，第 2 章搭配旋風斬與風切突刺後啟用。"
+                else (
+                    "<orange>{準備姿態：}清怪前按住進入準備姿態銜接充能斬連鎖投射物。"
+                    if _c_ready_cs
+                    else "<orange>{預留姿態技能：}第 1 章王戰未假設消耗球或免費血波，第 2 章搭配旋風斬後啟用。"
+                )
             ),
             "Sand Scour": "<rgb(110, 195, 255)>{沙戮姿態：}消耗狂怒球施放召喚沙盤。",
+            "Blood Rage": "<orange>{0 精魂回球：}消耗盛怒立即換取狂怒球，打王穩定啟動姿態或風切居合。",
+            "Blade Conduit": "<rgb(110, 195, 255)>{感電地面：}腳下鋪設 4 秒感電地面，穩定增傷並賦予旋風斬額外閃電傷害。",
+            "Slicing Winds": "<rgb(110, 195, 255)>{風刃增益：}消耗狂怒球使劍類攻擊附帶風波與風刃爆發。",
             "Infernal Cry": "<orange>{打王賦能：}強化滅世天切或裂地刺穿並提供額外火焰傷害。",
             "Sandblast": "<orange>{100 榮耀技能：}滿榮耀召喚環繞沙盤持續輸出。",
             "Sniper's Mark": (
                 f"<rgb(110, 195, 255)>{{回球印記（上限 {mark_cap} 級）：}}"
                 "標記耐打的敵人，旋風斬暴擊消耗印記即可獲得狂怒球。"
             ),
+            "Combat Frenzy": f"<rgb(110, 195, 255)>{{{cf_res} 精魂：}}搭配釘身輔助，清怪物理命中釘身後自動獲得狂怒球。",
+            "Attrition": f"<orange>{{{attr_res} 精魂：}}對稀有與傳奇敵人隨存在時間累加更多擊中傷害，長戰觸發斬殺。",
+            "Wind Dancer": f"<rgb(110, 195, 255)>{{{wd_res} 精魂：}}常駐疊層提高閃避值，受擊時反擊周圍敵人。",
+            "Jagged Edge": f"<orange>{{{je_res} 精魂：}}抽出穿刺時覆蓋武器碎片，提供近戰額外物理基礎傷害。",
+            "Charge Regulation": f"<rgb(110, 195, 255)>{{{cr_res} 精魂：}}週期消耗狂怒球獲得大幅技能速度加成。",
             "Herald of Blood": "<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
             "Herald of Ash": "<orange>{30 精魂：}擊殺溢傷引爆點燃周圍怪群加速清圖。",
             "War Banner": "<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
@@ -2297,6 +2346,14 @@ def _append_extra_spirit_and_knight_skills(
                 "<rgb(110, 195, 255)>{30 精魂：}疊層提高閃避值，遭近戰擊中時消耗層數反擊。",
             )
         )
+    if "Attrition" in act_sp and "Attrition" not in existing:
+        bar.append(
+            (
+                "Attrition",
+                list(ss_map.get("Attrition") or ()),
+                "<orange>{30 精魂：}對稀有與傳奇敵人隨存在時間累加更多擊中傷害，長戰觸發斬殺。",
+            )
+        )
     if "Herald of Ice" in act_sp and "Herald of Ice" not in existing:
         bar.append(
             (
@@ -2571,6 +2628,7 @@ ZH_BASE_MAP = {
     "Fierce Greathelm": "兇猛巨盔",
     "Flamberge": "焰形巨劍",
     "Flexile Sabatons": "柔韌戰靴",
+    "Flourished Longsword": "華飾長劍",
     "Full Wyrmscale": "龍鱗戰甲",
     "Gallant Helm": "英勇頭盔",
     "Gargantuan Life Flask": "巨大生命藥劑",
@@ -3781,12 +3839,22 @@ def assert_stage_legal(
         "Wind Dancer",
         "Combat Frenzy",
         "Berserk",
+        "Attrition",
+        "Jagged Edge",
+        "Charge Regulation",
+        "Seething Metal",
     }
     _sp_banner = {"War Banner", "Dread Banner", "Defiance Banner"}
     _sp_60 = {"Blink", "Blasphemy"}
     _sp_100 = {"Cast on Critical"}
     _allow_empty_skills = {
         "Berserk",
+        "Attrition",
+        "Blood Rage",
+        "Jagged Edge",
+        "Charge Regulation",
+        "Wind Dancer",
+        "Herald of Ash",
         "Summon Squire",
         "Vulnerability",
         "Elemental Weakness",
@@ -4193,6 +4261,10 @@ _MAA_SKILL_ZH = {
     "Sniper's Mark": "狙擊者印記",
     "Blade Conduit": "雷刃聚導",
     "Combat Frenzy": "戰鬥狂怒",
+    "Attrition": "耗損",
+    "Blood Rage": "鮮血狂怒",
+    "Jagged Edge": "鋸齒刀鋒",
+    "Charge Regulation": "充能調節",
     "Summon Squire": "召喚侍從",
     "Liberator's Chariot": "解放者戰車",
     "Honourbound Blade": "榮耀之劍",
@@ -4242,6 +4314,10 @@ _MAA_SKILL_WS_BINDING = {
     "Slicing Winds": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Berserk": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Combat Frenzy": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Attrition": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Blood Rage": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Jagged Edge": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
+    "Charge Regulation": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Summon Squire": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Liberator's Chariot": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
     "Honourbound Blade": ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2})),
@@ -4265,15 +4341,20 @@ def _resolve_skill_ws_binding(
     """
     base = _MAA_SKILL_WS_BINDING[sk_name]
     both_b = ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2}))
-    # Campaign Acts 2-6: when mapping uses Cyclone + stance/mark, bind stance & mark to BOTH sets
-    # so WS1 Dash/Cyclone never swaps off WS1 and breaks Pinpoint! Campaign Worldcutter never links
-    # Combo Finisher II (`campaign_opt.CAMPAIGN_NO_COMBO_FINISHER_ACTS`), so no Combo is lost by a swap.
+    # Campaign Acts 2-6: when mapping uses Cyclone or Charged Slash + stance/mark, bind clear & stance/mark
+    # to BOTH sets so WS1 Dash/clear never swaps off WS1! Campaign Worldcutter never links Combo Finisher II.
     if (
         snum is not None
         and 2 <= snum <= 6
         and sbar_skills
-        and "Cyclone" in sbar_skills
-        and sk_name in ("Bloodied Blade", "Sand Scour", "Sniper's Mark")
+        and (
+            ("Cyclone" in sbar_skills and sk_name in ("Bloodied Blade", "Sand Scour", "Sniper's Mark"))
+            or (
+                "Cyclone" not in sbar_skills
+                and "Charged Slash" in sbar_skills
+                and sk_name in ("Charged Slash", "Bloodied Blade")
+            )
+        )
         and sk_name in sbar_skills
     ):
         return both_b
@@ -4796,6 +4877,7 @@ def _build_stage_guide_zh(
     *,
     karui_act4_zh: str = "",
     mark_mapping_only: bool = False,
+    ready_stance_chain: bool = False,
 ) -> str:
     """Short in-game guide (quest/Spirit, clear, boss) built only from exported skills.
 
@@ -4810,7 +4892,7 @@ def _build_stage_guide_zh(
     if snum <= 6:
         quest_lines = {
             2: "卡巴拉部落聖物。",
-            3: "岩石之劇毒藥水（41 等換滅世天切）。",
+            3: "岩石之劇毒藥水。",
             4: f"{karui_act4_zh}｜三抗刺青 +5%｜正義女神。",
             5: "神秘藥罈（+5% 生命）｜寶石殼顱骨（+40 精魂）。",
         }
@@ -4823,6 +4905,11 @@ def _build_stage_guide_zh(
             "Herald of Thunder": "閃電之捷",
             "Herald of Ice": "冰霜之捷",
             "Herald of Ash": "灰燼之捷",
+            "Attrition": "耗損",
+            "Combat Frenzy": "戰鬥狂怒",
+            "Wind Dancer": "風之舞者",
+            "Jagged Edge": "鋸齒刀鋒",
+            "Charge Regulation": "充能調節",
             "War Banner": "戰爭之旗",
             "Defiance Banner": "反抗之旗",
             "Dread Banner": "恐懼之旗",
@@ -4837,14 +4924,21 @@ def _build_stage_guide_zh(
 
     # Clear: Set I Rending Dash -> held Cyclone (Cyclone is bound to BOTH sets, so it stays on Set I).
     if snum == 1:
-        clr_parts = [zh for en, zh in (("Charged Slash", "充能斬"), ("Herald of Blood", "鮮血之捷")) if en in exported]
-        clr_txt = "＋".join(clr_parts)
+        if ready_stance_chain and "Bloodied Blade" in exported and "Charged Slash" in exported:
+            clr_txt = "浴血之刃進準備姿態 → 充能斬連鎖清圖"
+        else:
+            clr_parts = [
+                zh for en, zh in (("Charged Slash", "充能斬"), ("Herald of Blood", "鮮血之捷")) if en in exported
+            ]
+            clr_txt = "＋".join(clr_parts)
     else:
         clr_steps = ["風切突刺（切套裝 I）"] if "Rending Dash" in exported else []
         if "Cyclone" in exported:
             clr_steps.append("按住旋風斬")
         elif "Charged Slash" in exported:
-            clr_steps.append("充能斬")
+            clr_steps.append(
+                "按住浴血之刃準備 → 充能斬" if (ready_stance_chain and "Bloodied Blade" in exported) else "充能斬"
+            )
         clr_txt = " → ".join(clr_steps)
         # Endgame only tells the player to enter stance while mapping when the clear sim actually does.
         map_sc = (((end_r or {}).get("clearing") or {}).get("map_scenarios") or {}) if snum >= 7 else {}
@@ -4852,12 +4946,17 @@ def _build_stage_guide_zh(
             isinstance(sc, dict) and int(sc.get("stance_entries") or 0) > 0 for sc in map_sc.values()
         )
         if "Cyclone" in exported and {"Bloodied Blade", "Sand Scour"} & exported and map_stance_used:
-            stance = "浴血之刃觸發血波" if "Bloodied Blade" in exported else "沙塵斬召喚沙盤"
-            # Campaign Mark is bound to BOTH sets for clearing; endgame Mark is the Set II boss opener.
-            mark_txt = "沒球對耐打怪放狙擊者印記，" if (snum <= 6 and "Sniper's Mark" in exported) else ""
-            clr_txt += f"；{mark_txt}有狂怒球按住{stance}"
-        if snum >= 7 and "Blade Conduit" in exported:
-            clr_txt += "；耐打怪群補雷刃聚導"
+            stance = "按住浴血之刃觸發血波" if "Bloodied Blade" in exported else "按住沙塵斬召喚沙盤"
+            # Campaign Mark/Combat Frenzy generates Frenzy on packs; endgame Mark is the Set II boss opener.
+            if snum <= 6 and "Combat Frenzy" in exported:
+                mark_txt = "戰鬥狂怒釘身自動回球，"
+            elif snum <= 6 and "Sniper's Mark" in exported:
+                mark_txt = "沒球對耐打怪放狙擊者印記，"
+            else:
+                mark_txt = ""
+            clr_txt += f"；{mark_txt}有狂怒球{stance}"
+        if "Blade Conduit" in exported and (snum >= 7 or snum >= 3):
+            clr_txt += "；耐打怪補雷刃聚導"
     if clr_txt:
         lines.append(f"<green>{{清怪：}}{clr_txt}。")
 
@@ -4868,11 +4967,15 @@ def _build_stage_guide_zh(
             boss_steps.append("煉獄戰吼")
         if "Perforate" in exported:
             boss_steps.append("裂地刺穿")
+        elif "Blade Plunge" in exported:
+            boss_steps.append("貫地劍刃")
         elif "Charged Slash" in exported:
             boss_steps.append("充能斬")
     else:
-        if snum >= 7 and "Blade Conduit" in exported:
+        if "Blade Conduit" in exported and (snum >= 7 or snum >= 3):
             boss_steps.append("雷刃聚導")
+        if snum <= 6 and "Blood Rage" in exported:
+            boss_steps.append("鮮血狂怒換球")
         if "Sniper's Mark" in exported and (snum >= 7 or not mark_mapping_only):
             boss_steps.append("狙擊者印記（切套裝 II）" if snum >= 7 else "狙擊者印記")
         if "Worldcutter" in exported and "Cyclone" in exported and wc_has_cf2:
@@ -4881,8 +4984,7 @@ def _build_stage_guide_zh(
             snum <= 6
             and "Bloodied Blade" in exported
             and "Perforate" in exported
-            and "Sniper's Mark" in exported
-            and not mark_mapping_only
+            and ("Blood Rage" in exported or ("Sniper's Mark" in exported and not mark_mapping_only))
         ):
             boss_steps.append("浴血之刃")
         if "Worldcutter" in exported and "Sand Scour" in exported and (snum >= 7 or not mark_mapping_only):
@@ -4893,6 +4995,8 @@ def _build_stage_guide_zh(
             boss_steps.append("滅世天切" if wc_has_cf2 else "滅世天切（無連擊等待）")
         elif "Perforate" in exported:
             boss_steps.append("裂地刺穿")
+        elif "Cyclone" in exported:
+            boss_steps.append("按住旋風斬")
         elif "Charged Slash" in exported:
             boss_steps.append("充能斬")
     glory = [
@@ -5632,6 +5736,7 @@ def sync_endgame_with_monotonic_travel(
             sk_cand = {
                 "id": sk_s["id"],
                 "mark_mapping_only": sk_s.get("mark_mapping_only", False),
+                "ready_stance_chain": sk_s.get("ready_stance_chain", False),
                 "main_boss": (sk_s["main_boss"][0], tuple(sk_s["main_boss"][1])),
                 "main_clear": (sk_s["main_clear"][0], tuple(sk_s["main_clear"][1])),
                 "dash": (sk_s["dash"][0], tuple(sk_s["dash"][1])),
@@ -5770,8 +5875,12 @@ def sync_endgame_with_monotonic_travel(
                     karui_lesson=eff_karui,
                 )
                 reason = ev_ss.get("rejected_reason", "")
-                if not reason and act_i >= 2 and not any(name == "Sniper's Mark" for name, _ in skc_s["buffs"]):
-                    reason = "missing_mapping_mark"
+                if (
+                    not reason
+                    and act_i >= 2
+                    and not CO._has_campaign_frenzy_source(skc_s, list(act_d.get("asc_nodes") or ()))
+                ):
+                    reason = "missing_frenzy_source"
                 s_rows_s.append(
                     {
                         "skill_id": skc_s["id"],
@@ -6521,6 +6630,7 @@ def main() -> None:
                     end_r,
                     karui_act4_zh=karui_act4_zh,
                     mark_mapping_only=bool((camp_stage_d or {}).get("skill_setup", {}).get("mark_mapping_only")),
+                    ready_stance_chain=bool((camp_stage_d or {}).get("skill_setup", {}).get("ready_stance_chain")),
                 ),
                 "attrs": (ts, td, ti),
                 "sp_used": sp_used,
