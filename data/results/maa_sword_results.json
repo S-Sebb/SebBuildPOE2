@@ -43298,7 +43298,7 @@
         },
         "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-18 exchange and 2026-12-16 special-variant snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
       },
-      "focused_refinement_elapsed_s": 28.71,
+      "focused_refinement_elapsed_s": 25.61,
       "utility_link_trials_stance": "blood",
       "utility_link_trials": [
         {
@@ -51660,7 +51660,7 @@
           "boss_ratio": 0.448,
           "clear_ratio": 0.404,
           "fun_criteria_met": 4,
-          "fun_score": 129.0,
+          "fun_score": 123.0,
           "life": 3478,
           "pob_ehp_est": 13107,
           "verified_div": 12.38
@@ -51678,7 +51678,7 @@
           "boss_ratio": 0.448,
           "clear_ratio": 0.364,
           "fun_criteria_met": 4,
-          "fun_score": 129.0,
+          "fun_score": 123.0,
           "life": 3478,
           "pob_ehp_est": 13107,
           "verified_div": 12.38
@@ -51696,7 +51696,7 @@
           "boss_ratio": 0.48,
           "clear_ratio": 0.352,
           "fun_criteria_met": 4,
-          "fun_score": 129.0,
+          "fun_score": 123.0,
           "life": 3478,
           "pob_ehp_est": 13107,
           "verified_div": 12.38
@@ -51730,7 +51730,7 @@
         "round2_anoint_sweep": 1866,
         "round2_cyc_polish": 266,
         "round3_ws1_clear": 200,
-        "elapsed_s": 165.66
+        "elapsed_s": 161.14
       },
       "final_anoints": {
         "checked": 147,
@@ -65880,7 +65880,7 @@
         },
         "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-18 exchange and 2026-12-16 special-variant snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
       },
-      "focused_refinement_elapsed_s": 20.31,
+      "focused_refinement_elapsed_s": 20.34,
       "utility_link_trials_stance": "sand",
       "utility_link_trials": [
         {
@@ -74336,7 +74336,7 @@
           "boss_ratio": 0.56,
           "clear_ratio": 0.461,
           "fun_criteria_met": 4,
-          "fun_score": 137.36,
+          "fun_score": 131.36,
           "life": 3284,
           "pob_ehp_est": 22210,
           "verified_div": 591.08
@@ -74354,7 +74354,7 @@
           "boss_ratio": 0.576,
           "clear_ratio": 0.438,
           "fun_criteria_met": 4,
-          "fun_score": 137.36,
+          "fun_score": 131.36,
           "life": 3284,
           "pob_ehp_est": 22210,
           "verified_div": 591.08
@@ -74372,7 +74372,7 @@
           "boss_ratio": 0.605,
           "clear_ratio": 0.459,
           "fun_criteria_met": 4,
-          "fun_score": 137.36,
+          "fun_score": 131.36,
           "life": 3284,
           "pob_ehp_est": 22210,
           "verified_div": 591.08
@@ -74401,12 +74401,12 @@
         "pool_total": 3118,
         "pool_hard_ok": 845,
         "pool_passing_floor": 38,
-        "pool_passing_fun_gate": 578,
+        "pool_passing_fun_gate": 577,
         "pool_passing_both": 31,
         "round2_anoint_sweep": 1865,
         "round2_cyc_polish": 286,
         "round3_ws1_clear": 274,
-        "elapsed_s": 140.85
+        "elapsed_s": 139.84
       },
       "final_anoints": {
         "checked": 935,
@@ -83320,7 +83320,7 @@
       "near_tie_ehp_cap": 0.003
     },
     "max_workers": 48,
-    "elapsed_seconds": 344.8
+    "elapsed_seconds": 356.8
   },
   "pob2_verified_ehp": {
     "late": 12403.627243560073,

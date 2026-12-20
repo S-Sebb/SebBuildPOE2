@@ -863,6 +863,49 @@ BLADE_PLUNGE_FULL = parse_blade_plunge_table()
 FANGS_OF_AGNAR_FULL = parse_fangs_of_agnar_table()
 WARBAND_REDBLADE_TBL, WARBAND_BRINEROT_TBL, WARBAND_MUTEWIND_TBL = parse_warband_tables()
 SAND_SCOUR_MANA, SAND_SCOUR_ATK_PCT, SAND_SCOUR_DISK_PCT = parse_sand_scour_tables()
+# Exact Priority-1 GGPK `act_str.lua:24296-24340:EngagePlayer` base Mana cost by skill level (Lv1–40).
+ENGAGE_MANA_BY_LV: dict[int, float] = {
+    1: 10.0,
+    2: 11.0,
+    3: 13.0,
+    4: 15.0,
+    5: 17.0,
+    6: 19.0,
+    7: 21.0,
+    8: 24.0,
+    9: 26.0,
+    10: 29.0,
+    11: 32.0,
+    12: 35.0,
+    13: 38.0,
+    14: 42.0,
+    15: 46.0,
+    16: 50.0,
+    17: 54.0,
+    18: 59.0,
+    19: 63.0,
+    20: 69.0,
+    21: 74.0,
+    22: 80.0,
+    23: 86.0,
+    24: 93.0,
+    25: 99.0,
+    26: 107.0,
+    27: 115.0,
+    28: 123.0,
+    29: 132.0,
+    30: 141.0,
+    31: 151.0,
+    32: 161.0,
+    33: 172.0,
+    34: 184.0,
+    35: 196.0,
+    36: 209.0,
+    37: 223.0,
+    38: 237.0,
+    39: 253.0,
+    40: 269.0,
+}
 BLOODIED_BLADE_MANA, BLOODIED_BLADE_STRIKE_PCT, BLOODIED_BLADE_EXPL_PCT = parse_bloodied_blade_tables()
 GLADIATORS_PROWESS_MANA = parse_gladiators_prowess_mana()
 ICRY_TBL = v2sim.ICRY_TBL
@@ -11563,28 +11606,28 @@ def simulate_v3_build_tier(
         clear_on_hit = gg.get("life_on_hit", 0.0) + clear_stats.get("life_on_hit", 0.0)
         clr_berserk_drain_s = (0.001 * clear_life * clr_avg_rage) if use_berserk else 0.0
         clr_sevira_drain_s = (0.25 * clear_life / 4.0) if _sevira_on_clear else 0.0
+        clr_cyc_spin_cost_s = clr_cyc_life_s * clr_eff_as_cyc
         clr_cost_s = (
-            clr_cyc_life_s * clr_eff_as_cyc
-            + clr_bc_cost_s
-            + clr_stance_extra_cost_s
-            + clr_berserk_drain_s
-            + clr_sevira_drain_s
+            clr_cyc_spin_cost_s + clr_bc_cost_s + clr_stance_extra_cost_s + clr_berserk_drain_s + clr_sevira_drain_s
         )
         clr_leech_phys_dps = max(clr_spin_phys_hit * clr_hits_s, float(sc_tough["effective_phys_dps"]))
         clr_leech_s = min(
             0.10 * clear_life * clear_recovery_rate,
             clr_leech_phys_dps * (leech_pct / 100.0) * clr_leech_res_m * clear_leech_mult * clear_recovery_rate,
         )
-        clr_rec_s = clear_regen + clr_leech_s + clear_on_hit * clr_hits_s
+        clr_rec_hit_s = clr_leech_s + clear_on_hit * clr_hits_s
+        clr_rec_s = clear_regen + clr_rec_hit_s
         clear_sustain_ok = bool(clr_rec_s >= clr_cost_s - 1e-6)
     else:
-        clr_cost_s = clr_cyc_mana_s * clr_eff_as_cyc + clr_bc_cost_s + clr_stance_extra_cost_s
+        clr_cyc_spin_cost_s = clr_cyc_mana_s * clr_eff_as_cyc
+        clr_cost_s = clr_cyc_spin_cost_s + clr_bc_cost_s + clr_stance_extra_cost_s
         clr_leech_phys_dps = max(clr_spin_phys_hit * clr_hits_s, float(sc_tough["effective_phys_dps"]))
         clr_m_leech_s = min(
             0.10 * max_mana * mom_rec_m,
             clr_leech_phys_dps * (m_leech_pct / 100.0) * clr_leech_res_m * m_leech_amt_m * mom_rec_m,
         )
-        clr_rec_s = base_m_regen + lav_eff_s + clr_m_leech_s + mana_on_hit_flat * clr_hits_s
+        clr_rec_hit_s = clr_m_leech_s + mana_on_hit_flat * clr_hits_s
+        clr_rec_s = base_m_regen + lav_eff_s + clr_rec_hit_s
         clr_sevira_drain_s = (0.25 * clear_life / 4.0) if _sevira_on_clear else 0.0
         clear_sustain_ok = bool(
             clr_rec_s >= clr_cost_s - 1e-6 and ((not _sevira_on_clear) or life_recovery_s >= clr_sevira_drain_s - 1e-6)
@@ -12108,6 +12151,22 @@ def simulate_v3_build_tier(
             manual_actions_out["bossing"]["weapon_swaps_per_boss_fight"] = max(
                 2, int(manual_actions_out["bossing"].get("weapon_swaps_per_boss_fight", 0))
             )
+        _m_rec_wb = list(manual_actions_out["mapping"].get("recurring_setup_inputs") or ())
+        _wb_map_tag = f"{_wb_sk_label} (Set III thrown {_wb_wep3.base_name})"
+        if _wb_map_tag not in _m_rec_wb:
+            _m_rec_wb.append(_wb_map_tag)
+            manual_actions_out["mapping"]["recurring_setup_inputs"] = _m_rec_wb
+            manual_actions_out["mapping"]["combat_button_count"] = (
+                len(manual_actions_out["mapping"].get("core_inputs") or ())
+                + len(_m_rec_wb)
+                + len(manual_actions_out["mapping"].get("optional_setup_inputs") or ())
+            )
+            manual_actions_out["mapping"]["ordinary_clear_button_count"] = len(
+                manual_actions_out["mapping"].get("core_inputs") or ()
+            ) + len(_m_rec_wb)
+        manual_actions_out["mapping"]["setup_presses_per_10s"] = round(
+            float(manual_actions_out["mapping"].get("setup_presses_per_10s", 0.0)) + (10.0 / _wb_recast_cadence_s), 2
+        )
         if _warband_eff == "redblade":
             # `Forge_of_the_Molten_One.txt`: 6s CD, 10s dur, grants 1 Redblade-Forged / 0.6s within 3m (1.667/s).
             # Strikes consume 1 stack -> Flare (`163%` AD @Lv20, 100% Phys->Fire, 5m).
@@ -12367,10 +12426,18 @@ def simulate_v3_build_tier(
     _ws3_greentusk_active = bool(bp.use_ws3_greentusk and is_maa and ("50042" in asc_set_init))
     _ws3_greentusk_detail: dict[str, object] = {"active": False}
     if _ws3_greentusk_active:
-        _eng_lv = max(1, min(40, int(min(20, other_base_lv) + melee_plus + sword_plus + all_plus)))
+        _eng_base_gem_lv = min(20, int(other_base_lv))  # Matches `builder._stage_level_caps`: 19 Late, 20 Chase
+        _eng_lv = max(1, min(40, int(_eng_base_gem_lv + melee_plus + sword_plus + all_plus)))
         _eng_frenzy_gain = 3 if _eng_lv >= 16 else (2 if _eng_lv >= 8 else 1)
-        _eng_base_mana = 45.0 if _eng_lv >= 19 else (38.0 if _eng_lv >= 16 else 26.0)
-        _eng_cost = _eng_base_mana * 1.30  # `Charge Profusion I` 130% cost multiplier
+        _gm_eng_all = GM.load_all_gem_meta()
+        _eng_base_mana = float(ENGAGE_MANA_BY_LV[_eng_lv])
+        _cp1_meta = _gm_eng_all.get("Charge Profusion I")
+        _eng_cost_mult = (
+            float(_cp1_meta.cost_multiplier_pct) / 100.0
+            if (_cp1_meta is not None and _cp1_meta.cost_multiplier_pct)
+            else 1.20
+        )
+        _eng_cost = _eng_base_mana * _eng_cost_mult
         # `Sanctuary Sword` (`Bases/sword.lua:46`): Physical 10-17 (avg 13.5), AttackRateBase = 1.45
         _eng_aps = max(1.0, 1.45 * (1.0 + tot_inc_as / 100.0))
         _eng_cast_s = 1.0 / _eng_aps
@@ -12414,7 +12481,11 @@ def simulate_v3_build_tier(
         _extra_boss_cost_s += _eng_cost / (_wc_cadence_s + _eng_overhead_s)
         _ws3_greentusk_detail = {
             "active": True,
+            "engage_base_gem_lv": _eng_base_gem_lv,
             "engage_lv": _eng_lv,
+            "engage_base_mana": round(_eng_base_mana, 1),
+            "engage_cost_mult": round(_eng_cost_mult, 2),
+            "engage_cost": round(_eng_cost, 1),
             "frenzy_gain_on_boss": _eng_frenzy_gain,
             "wc_dps_share": round(_wc_dps_share, 4),
             "wc_cadence_s": round(_wc_cadence_s, 3),
@@ -12851,7 +12922,9 @@ def simulate_v3_build_tier(
         # Lv13 (149% AD), 0 Mana, 0 Spirit, 49% base AS (-51% mult), max 3 Sacrificial Flames -> 2 + 3*3 = 11 teleport Strikes,
         # repeat AS multiplies ON TOP of base AS (`0.49 * 2.13 = 1.0437x`), +45% more dmg (0Q), +36% Extra Fire,
         # NO Physical Damage, Always Ignites Full Life, 400*3 = 1,200 raw Fire self-damage per cast!
-        _oro_item = next((it for it in items if it.name == "Oro's Sacrifice"), None)
+        _oro_item = next(
+            (it for it in items if it.slot not in ("Weapon3", "Offhand3") and it.name == "Oro's Sacrifice"), None
+        )
         _has_oro_ws1_or_ws2 = bool(_oro_item is not None)
         _is_flames = 3.0
         _is_strikes = (
@@ -13226,11 +13299,11 @@ def simulate_v3_build_tier(
     elif _clear_skill_mode == "fangs_of_agnar":
         # Priority-1 `Fangs_of_Agnar.txt` + `Agnar.txt` + `act_str.lua:FangsOfAgnarDividePlayer`:
         # Granted by Unique 2H Sword `Agnar` (WS1 Agnar clear + WS2 Rare Greatsword Worldcutter, OR full Agnar Cold!).
-        # 0 Mana cost! Lv17 (Late)/Lv18 (Chase): Slam 492/528% (70% Phys->Cold, 5m) + Swings 197/212% (50% Cold, 2.5m)
-        # + Ice Crystal explosions 82/88% (100% Cold, 5m). Agnar has Cold Life Leech + 50% Cold Pen vs Frozen!
-        _agnar_item = next((it for it in items if it.name == "Agnar"), None)
+        # 0 Mana cost! Fixed Lv15 (`Unique_Two_Hand_Swords.txt:56`): Slam (70% Phys->Cold, 5m) + Swings (50% Cold, 2.5m)
+        # + Ice Crystal explosions (100% Cold, 5m). Agnar has Cold Life Leech + 50% Cold Pen vs Frozen!
+        _agnar_item = next((it for it in items if it.slot not in ("Weapon3", "Offhand3") and it.name == "Agnar"), None)
         _has_agnar = bool(_agnar_item is not None)
-        _fa_lv = 17 if tier_norm == "late" else (18 if tier_norm == "chase" else 15)
+        _fa_lv = 15
         if _agnar_item is not None:
             for _ln_ag in _agnar_item.unique_lines or ():
                 _m_ag = re.match(r"^Grants Skill: Level (\d+) Fangs of Agnar$", str(_ln_ag).strip())
@@ -13466,6 +13539,12 @@ def simulate_v3_build_tier(
             }
             clear_dps = clear_dps * (1.0 - _ros_clr_time_frac) + _ros_supp_clear_dps
             pack_clear_dps = clear_dps * pack_clear_mult
+            # Displace Cyclone's clear resource expenditure & hit-based clear recovery/leech consistently by `(1 - _ros_clr_time_frac)`!
+            if _clear_skill_mode == "cyclone":
+                clr_cost_s -= clr_cyc_spin_cost_s * _ros_clr_time_frac
+                clr_rec_s -= clr_rec_hit_s * _ros_clr_time_frac
+                sustain_detail["clear_cost_s"] = round(clr_cost_s, 1)
+                sustain_detail["clear_rec_s"] = round(clr_rec_s, 1)
             # Honest Mana/Life sustain cost
             _extra_boss_cost_s += _ros_mana_per_cast * _ros_boss_casts_s
             _extra_clr_cost_s += _ros_mana_per_cast * _ros_clr_casts_s
@@ -13500,6 +13579,9 @@ def simulate_v3_build_tier(
             manual_actions_out["mapping"]["ordinary_clear_button_count"] = len(
                 manual_actions_out["mapping"].get("core_inputs") or ()
             ) + len(_m_rec_ros)
+            manual_actions_out["mapping"]["setup_presses_per_10s"] = round(
+                float(manual_actions_out["mapping"].get("setup_presses_per_10s", 0.0)) + (_ros_clr_casts_s * 10.0), 2
+            )
 
     # Seething Metal (`Seething_Metal.txt`, `act_str.lua:SeethingMetalReservationPlayer`/`SeethingMetalProjectilePlayer`):
     # STRICT HONESTY: Requires (1) 30 Spirit reserved (`use_seething_metal_reserved`), (2) an active Buried Blade

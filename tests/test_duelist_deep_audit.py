@@ -139,9 +139,10 @@ def test_seething_metal_strict_buried_blade_and_ready_stance_gates() -> None:
 
 
 def test_rain_of_steel_honest_cast_time_sustain_and_manual_actions() -> None:
-    """Supplemental Rain of Steel must apply 0.50x AS cast-time displacement, sustain cost, and manual_actions parity."""
+    """Supplemental Rain of Steel must apply 0.50x AS cast-time displacement, displaced Cyclone clear cost/leech, and setup_presses_per_10s."""
     d = _load_results()
     chase = d["chase"]
+    res_base, _, _, _, _ = opt._replay_tier("chase", chase)
     p_ros = opt._make_fc_variant_payload(chase, opt_override={"use_rain_of_steel": True}, drop_travel=True)
     res_ros, _, _, _, _ = opt._replay_tier("chase", p_ros)
     ros = res_ros["rain_of_steel"]
@@ -149,6 +150,12 @@ def test_rain_of_steel_honest_cast_time_sustain_and_manual_actions() -> None:
     assert ros["supplemental"] is True
     assert ros["boss_time_frac"] > 0.0
     assert ros["clear_time_frac"] > 0.0
+    # Displaced Cyclone hit-based clear recovery must decrease consistently by (1 - clear_time_frac)!
+    assert res_ros["offense"]["sustain_detail"]["clear_rec_s"] < res_base["offense"]["sustain_detail"]["clear_rec_s"]
+    assert (
+        res_ros["manual_actions"]["mapping"]["setup_presses_per_10s"]
+        > res_base["manual_actions"]["mapping"]["setup_presses_per_10s"]
+    )
     assert any(
         isinstance(a, dict) and a.get("skill") == "Rain of Steel"
         for a in res_ros["manual_actions"]["bossing"]["setup_actions"]
@@ -167,6 +174,10 @@ def test_ws3_greentusk_deterministic_swap_sensitivity_and_daresso_chariot() -> N
     ws3_fast = res_gt["ws3_greentusk"]
     assert ws3_fast["active"] is True
     assert ws3_fast["frenzy_gain_on_boss"] == 3
+    assert ws3_fast["engage_base_gem_lv"] == 20
+    assert ws3_fast["engage_base_mana"] == v4.ENGAGE_MANA_BY_LV[ws3_fast["engage_lv"]]
+    assert ws3_fast["engage_cost_mult"] == 1.2
+    assert ws3_fast["engage_cost"] == round(ws3_fast["engage_base_mana"] * 1.2, 1)
     assert ws3_fast["wc_dps_share"] > 0.0
     assert ws3_fast["wc_cadence_s"] > 0.0
     assert res_gt["manual_actions"]["bossing"]["weapon_swaps_per_boss_fight"] >= 2
@@ -264,10 +275,22 @@ def test_all_three_warbands_require_ws3_weapon_and_export_cleanly() -> None:
         "maa_mutewind_warband_malice": ("mutewind", "Tempest of the Snowy Peaks"),
     }
     # Without dedicated Weapon3 -> strictly inactive (zero thrown-weapon bonus!)
+    res_base_wb, _, _, _, _ = opt._replay_tier("chase", chase)
     p_no_w3 = opt._make_fc_variant_payload(chase, asc_preset_override="maa_mutewind_warband_malice", drop_travel=True)
     res_no_w3, _, _, _, _ = opt._replay_tier("chase", p_no_w3)
     assert res_no_w3["warband_summary"]["active"] is False
     assert res_no_w3["warband_summary"].get("reason") == "no_ws3_thrown_weapon"
+
+    # Defensive Set III isolation: Agnar equipped ONLY in Weapon3 must NOT unlock WS1 Fangs of Agnar!
+    p_w3_agnar_only = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="fangs_of_agnar",
+        asc_preset_override="maa_mutewind_warband_mountain",
+        gs_override={"ws3_warband_sword_base": "Agnar"},
+        drop_travel=True,
+    )
+    res_w3_ag, _, _, _, _ = opt._replay_tier("chase", p_w3_agnar_only)
+    assert res_w3_ag["clear_skill_detail"]["has_agnar"] is False
 
     for preset, (wb_key, sk_name) in expected.items():
         p_wb = opt._make_fc_variant_payload(
@@ -281,6 +304,9 @@ def test_all_three_warbands_require_ws3_weapon_and_export_cleanly() -> None:
         assert ws["active"] is True
         assert ws["warband"] == wb_key
         assert ws["skill"] == sk_name
+        assert res_wb["manual_actions"]["mapping"]["setup_presses_per_10s"] >= (
+            res_base_wb["manual_actions"]["mapping"]["setup_presses_per_10s"] + 1.0 - 1e-6
+        )
         assert any(it.slot == "Weapon3" for it in it_wb)
         led = opt.build_maa_whole_build_cost_ledger(
             "chase", res_wb, it_wb, (), anoint_name=chase.get("anoint_name", "")
