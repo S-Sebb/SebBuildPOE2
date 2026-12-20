@@ -616,7 +616,18 @@ _CAMP_BOSS_KEYS: tuple[str, ...] = (
     "shadow_assault",
     "elemental_expression",
     "ethereal_knives",
+    "elemental_weakness",
+    "despair",
+    "freezing_mark",
+    "snipers_mark",
 )
+_CAMP_DEBUFF_MAP: dict[str, int] = {
+    "none": -1,
+    "elemental_weakness": 7,
+    "despair": 8,
+    "freezing_mark": 9,
+    "snipers_mark": 10,
+}
 _CAMP_PACK_KEYS: tuple[str, ...] = (
     "shroud_clear",
     "blade_of_night_clear",
@@ -672,6 +683,7 @@ class CampHitSlot(ctypes.Structure):
         ("cr_w", ctypes.c_double),
         ("cr_m", ctypes.c_double),
         ("ce_dmg_mult", ctypes.c_double),
+        ("chaos_mit", ctypes.c_double),
         ("target_ar", ctypes.c_double),
     ]
 
@@ -762,8 +774,21 @@ class CampBossInput(ctypes.Structure):
         ("has_ek", ctypes.c_int32),
         ("ek_cost", ctypes.c_double),
         ("ek_dt_boss", ctypes.c_double),
-        ("ek_stealth_burst_boss", ctypes.c_double),
+        ("ek_impales_per_cast", ctypes.c_int32),
+        ("ek_spec_impale_extract_dmg", ctypes.c_double),
+        ("sa_ext_per_hit", ctypes.c_int32),
+        ("shade_ext_per_hit", ctypes.c_int32),
+        ("je_max_shards", ctypes.c_int32),
+        ("je_sa_dmg_per_shard", ctypes.c_double),
+        ("je_sh_dmg_per_shard", ctypes.c_double),
+        ("has_gb", ctypes.c_int32),
+        ("gb_dark_pot", ctypes.c_double),
         ("ambush_cb_frac", ctypes.c_double),
+        ("debuff_idx", ctypes.c_int32),
+        ("debuff_cast_cost", ctypes.c_double),
+        ("debuff_cast_dt", ctypes.c_double),
+        ("debuff_recast_s", ctypes.c_double),
+        ("fm_frz_more", ctypes.c_double),
     ]
 
 
@@ -775,8 +800,8 @@ class CampBossOutput(ctypes.Structure):
         ("min_mana_pct", ctypes.c_double),
         ("oom", ctypes.c_int32),
         ("oom_60s", ctypes.c_int32),
-        ("paid", ctypes.c_int32 * 7),
-        ("failed", ctypes.c_int32 * 7),
+        ("paid", ctypes.c_int32 * 11),
+        ("failed", ctypes.c_int32 * 11),
         ("spend_tot", ctypes.c_double),
         ("rec_tot", ctypes.c_double),
         ("leech_tot", ctypes.c_double),

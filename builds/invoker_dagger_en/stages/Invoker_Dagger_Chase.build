@@ -210,7 +210,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity15",
@@ -573,7 +573,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attributes25",
@@ -1073,7 +1073,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(180, 120, 255)>{ORBITING BLADE AURA (30s):}</rgb> Consumes Impales (Excision +100% dmg) into up to 50 orbiting blades that continuously hit nearby enemies & stack Herald of Chayula Decay.",
+      "additional_text": "<rgb(180, 120, 255)>{ORBITING BLADE AURA (30s):}</rgb> Consumes Impales (Excision +100% dmg) into up to 50 orbiting blades that continuously hit nearby enemies.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemExcision",

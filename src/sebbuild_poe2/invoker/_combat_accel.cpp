@@ -3195,6 +3195,7 @@ struct CampHitSlot {
     double cr_w;
     double cr_m;
     double ce_dmg_mult;
+    double chaos_mit;
     double target_ar;
 };
 
@@ -3266,11 +3267,11 @@ struct EnemyTemplate {
 };
 
 inline void eval_camp_hit_slot(
-    const CampHitSlot& sl, int dark_stacks, bool is_ambush, int max_dark,
+    const CampHitSlot& sl, int dark_stacks, bool is_ambush, int max_dark, double gb_dark_pot,
     double& tot, double& p_land, double& c_land, double& l_land
 ) noexcept {
     int eff_dark = is_ambush ? std::min(max_dark, std::max(0, dark_stacks)) : 0;
-    double dark_m = is_ambush ? (1.0 + 0.02 * static_cast<double>(eff_dark)) : 1.0;
+    double dark_m = is_ambush ? (1.0 + 0.02 * static_cast<double>(eff_dark) * gb_dark_pot) : 1.0;
     tot = p_land = c_land = l_land = 0.0;
     if (sl.has_dt[0]) {
         double d_nc = sl.d_nc_pre_dark[0] * dark_m;
@@ -3292,7 +3293,7 @@ inline void eval_camp_hit_slot(
     }
     if (sl.has_dt[4]) {
         double d_nc = sl.d_nc_pre_dark[4] * dark_m;
-        tot += sl.hit_ch * d_nc * sl.ce_dmg_mult;
+        tot += sl.hit_ch * d_nc * sl.ce_dmg_mult * sl.chaos_mit;
     }
 }
 
@@ -3370,8 +3371,21 @@ struct CampBossInput {
     int32_t has_ek;
     double ek_cost;
     double ek_dt_boss;
-    double ek_stealth_burst_boss;
+    int32_t ek_impales_per_cast;
+    double ek_spec_impale_extract_dmg;
+    int32_t sa_ext_per_hit;
+    int32_t shade_ext_per_hit;
+    int32_t je_max_shards;
+    double je_sa_dmg_per_shard;
+    double je_sh_dmg_per_shard;
+    int32_t has_gb;
+    double gb_dark_pot;
     double ambush_cb_frac;
+    int32_t debuff_idx;  // -1=none, 7=elemental_weakness, 8=despair, 9=freezing_mark, 10=snipers_mark
+    double debuff_cast_cost;
+    double debuff_cast_dt;
+    double debuff_recast_s;
+    double fm_frz_more;
 };
 
 struct CampBossOutput {
@@ -3381,8 +3395,8 @@ struct CampBossOutput {
     double min_mana_pct;
     int32_t oom;
     int32_t oom_60s;
-    int32_t paid[7];   // eclipse, unbound_avatar, whispers, shroud, shadow_assault, elemental_expression, ethereal_knives
-    int32_t failed[7];
+    int32_t paid[11];   // eclipse, unbound_avatar, whispers, shroud, shadow_assault, elemental_expression, ethereal_knives, elemental_weakness, despair, freezing_mark, snipers_mark
+    int32_t failed[11];
     double spend_tot;
     double rec_tot;
     double leech_tot;
@@ -3432,7 +3446,24 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
     double glory_b = in->prebuilt_opener ? 100.0 : 0.0;
     bool shroud_amb_pending = false;
     bool ek_done_this_stealth = false;
+    int32_t boss_spec_impales = 0;
+    int32_t je_shards = 0;
+    double je_expire_t = -1.0;
+    double debuff_ready_t = 0.0;
+    double crit_recently_until = -1.0;
     double whisp_emp = 0.0;
+
+    auto extract_spec_impales = [&](double now_t, int32_t n_extract_slots) {
+        if (boss_spec_impales <= 0 || n_extract_slots <= 0) return;
+        int32_t n_ext = std::min(boss_spec_impales, n_extract_slots);
+        boss_spec_impales -= n_ext;
+        b_dmg += static_cast<double>(n_ext) * in->ek_spec_impale_extract_dmg;
+        if (in->je_max_shards > 0) {
+            int32_t cur_sh = (now_t <= je_expire_t + 1e-9) ? je_shards : 0;
+            je_shards = std::min(in->je_max_shards, cur_sh + n_ext);
+            je_expire_t = now_t + 8.0;
+        }
+    };
     int c_idx = 0;
 
     auto spawn_sh = [&](double now_t, bool from_sa) {
@@ -3476,8 +3507,15 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
             }
             active_shades.resize(w);
         }
+        double gb_regen_s = (in->has_gb && t_b <= crit_recently_until + 1e-9) ? 3.0 : 0.0;
+        if (gb_regen_s > 0.0 && !in_ecl) {
+            double new_db = std::min(static_cast<double>(in->max_dark), dark_b + gb_regen_s * dt_s);
+            double act_dg = std::max(0.0, new_db - dark_b);
+            dark_b = new_db;
+            glory_b = std::min(100.0, glory_b + act_dg);
+        }
         if (in_ecl) {
-            advance_eclipse_stepped(dark_b, ecl_act_t, in_ecl, dt_s, static_cast<double>(in->max_dark), 0.0, 3.0, in->ecl_drain_base_s);
+            advance_eclipse_stepped(dark_b, ecl_act_t, in_ecl, dt_s, static_cast<double>(in->max_dark), gb_regen_s * 0.20, 3.0, in->ecl_drain_base_s);
         }
         t_b += dt_s;
     };
@@ -3527,6 +3565,22 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
             }
         }
 
+        if (in->debuff_idx >= 7 && in->debuff_idx < 11 && t_b >= debuff_ready_t - 1e-9) {
+            if (m_cur >= in->debuff_cast_cost) {
+                m_cur -= in->debuff_cast_cost;
+                if (m_cur < min_m) min_m = m_cur;
+                b_spend += in->debuff_cast_cost;
+                ++out->paid[in->debuff_idx];
+                adv_time(std::min(in->debuff_cast_dt, boss_T - t_b));
+                debuff_ready_t = t_b + in->debuff_recast_s;
+                if (t_b >= boss_T - 1e-9) break;
+            } else {
+                ++b_oom;
+                ++out->failed[in->debuff_idx];
+                debuff_ready_t = t_b + 1.5;
+            }
+        }
+
         if (try_cast_eclipse() && t_b >= boss_T - 1e-9) break;
 
         if (!in_ecl && !shroud_amb_pending && shroud_uses >= 1) {
@@ -3558,7 +3612,7 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
             b_spend += in->ek_cost;
             ++out->paid[6];
             ek_done_this_stealth = true;
-            b_dmg += in->ek_stealth_burst_boss;
+            boss_spec_impales = std::min(20, boss_spec_impales + in->ek_impales_per_cast);
             adv_time(std::min(in->ek_dt_boss, boss_T - t_b));
             if (t_b >= boss_T - 1e-9) break;
         }
@@ -3588,13 +3642,21 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
             bool ib_on_b = in->has_ib2 && !in->has_ele_focus && t_b < ail.ice_bite_until_t - 1e-9;
             int pmask = (ambush_now ? 8 : 0) | (unb_on ? 4 : 0) | (whisp_on ? 2 : 0) | (ib_on_b ? 1 : 0);
             double p1_dmg, p1_phys, p1_cold, p1_light;
-            eval_camp_hit_slot(in->p_slots[pmask], exp_dark, ambush_now, in->max_dark, p1_dmg, p1_phys, p1_cold, p1_light);
+            eval_camp_hit_slot(in->p_slots[pmask], exp_dark, ambush_now, in->max_dark, in->gb_dark_pot, p1_dmg, p1_phys, p1_cold, p1_light);
             b_dmg += static_cast<double>(n_hits) * p1_dmg;
+            if (in->je_max_shards > 0 && je_shards > 0 && t_b <= je_expire_t + 1e-9) {
+                double je_dm = ambush_now ? (1.0 + 0.02 * static_cast<double>(std::min(in->max_dark, std::max(0, exp_dark))) * in->gb_dark_pot) : 1.0;
+                b_dmg += static_cast<double>(n_hits) * static_cast<double>(je_shards) * in->je_sa_dmg_per_shard * je_dm;
+            }
+            extract_spec_impales(t_b, n_hits * in->sa_ext_per_hit);
             if (ambush_now && in->ambush_cb_frac > 0.0) {
                 b_dmg += p1_dmg * in->ambush_cb_frac * 0.65;
             }
+            if (in->ce_boss_eff_crit > 0.0) {
+                crit_recently_until = std::max(crit_recently_until, t_b + 4.0);
+            }
             if (p1_dmg > 0.0) {
-                ail.freeze_buildup_mult = in->camp_frz_mult + ((in->has_lunaris && ambush_now) ? 1.0 : 0.0);
+                ail.freeze_buildup_mult = (in->camp_frz_mult + ((in->has_lunaris && ambush_now) ? 1.0 : 0.0)) * in->fm_frz_more;
                 ail.on_hit_group_pos(
                     t_b, n_hits, static_cast<double>(n_hits) * p1_dmg,
                     static_cast<double>(n_hits) * p1_cold, 0.0, static_cast<double>(n_hits) * p1_light, 0.0,
@@ -3612,6 +3674,10 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
                 if (n_sh_act > 0) {
                     int smask = (unb_on ? 2 : 0) | (ib_on_b ? 1 : 0);
                     b_dmg += static_cast<double>(2 * n_sh_act) * in->shade_dmg[smask];
+                    if (in->je_max_shards > 0 && je_shards > 0 && t_b <= je_expire_t + 1e-9) {
+                        b_dmg += static_cast<double>(2 * n_sh_act) * static_cast<double>(je_shards) * in->je_sh_dmg_per_shard;
+                    }
+                    extract_spec_impales(t_b, (2 * n_sh_act) * in->shade_ext_per_hit);
                 }
             }
             if (in->use_ee && t_b >= ee_ready) {

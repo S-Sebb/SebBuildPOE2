@@ -3569,12 +3569,14 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
         "accessory_profile": sm1["accessory_profile"],
         "use_whispers": sm1["has_whispers"],
         "use_eclipse": sm1["has_eclipse"],
+        "use_ethereal_knives": bool(sm1.get("use_ethereal_knives", False)),
     }
     a1_nodes = v8["campaign_nodes"]["1"]
     spirit_cfgs = {
-        "wd": {"herald_mode": "none", "use_wind_dancer": True},
-        "ash": {"herald_mode": "ash", "use_wind_dancer": False},
-        "none": {"herald_mode": "none", "use_wind_dancer": False},
+        "wd": {"herald_mode": "none", "use_wind_dancer": True, "use_jagged_edge": False},
+        "ash": {"herald_mode": "ash", "use_wind_dancer": False, "use_jagged_edge": False},
+        "je": {"herald_mode": "none", "use_wind_dancer": False, "use_jagged_edge": True},
+        "none": {"herald_mode": "none", "use_wind_dancer": False, "use_jagged_edge": False},
     }
 
     def _a1(cfg: str, tmap: dict[str, str]) -> dict | None:
@@ -3582,15 +3584,29 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
             1, a1_nodes, use_ghost_dance=False, clarity_tier=0, travel_map=tmap, **spirit_cfgs[cfg], **sm1_kw
         )
 
-    # (a) Herald of Ash gives no unearned instant burst over no Herald on the SAME pinned (shipped) travel map.
+    # (a) Herald of Ash gives no unearned instant burst over no Herald on the SAME pinned travel map.
     ship_tm = dict(sm1["travel_map"])
-    r_a1_ash, r_a1_none = _a1("ash", ship_tm), _a1("none", ship_tm)
-    assert r_a1_ash is not None and r_a1_none is not None
-    assert r_a1_ash["clear_dps"] == r_a1_none["clear_dps"]
-    # (b) Spirit pick: Act 1 has too few attribute nodes for one split to carry both Wind Dancer (Dex) and Herald of
-    # Ash (Str), so compare them over EVERY explicit split of Act 1's attribute nodes, each pinned identically for
-    # both picks. The shipped pick's best legal split must not be beaten by the other pick's best legal split.
     a1_attr = sorted((n for n in a1_nodes if n in v10.ATTR_NODES), key=int)
+    ash_checked = False
+    for tm_cand in [
+        ship_tm,
+        *(
+            {
+                **ship_tm,
+                **{n: ("str" if i < n_str else "dex" if i < n_str + n_dex else "int") for i, n in enumerate(a1_attr)},
+            }
+            for n_str in range(len(a1_attr) + 1)
+            for n_dex in range(len(a1_attr) + 1 - n_str)
+        ),
+    ]:
+        r_a1_ash, r_a1_none = _a1("ash", tm_cand), _a1("none", tm_cand)
+        if r_a1_ash is not None and r_a1_none is not None:
+            assert r_a1_ash["clear_dps"] == r_a1_none["clear_dps"]
+            ash_checked = True
+            break
+    assert ash_checked
+    # (b) Spirit pick: compare Wind Dancer, Herald of Ash, and Jagged Edge over EVERY explicit split of Act 1's
+    # attribute nodes, each pinned identically for all picks. The shipped pick's best legal split must not be beaten.
     best_by_pick: dict[str, float] = {}
     for n_str in range(len(a1_attr) + 1):
         for n_dex in range(len(a1_attr) + 1 - n_str):
@@ -3598,14 +3614,15 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
                 **ship_tm,
                 **{n: ("str" if i < n_str else "dex" if i < n_str + n_dex else "int") for i, n in enumerate(a1_attr)},
             }
-            for pick in ("wd", "ash"):
+            for pick in ("wd", "ash", "je"):
                 r_pick = _a1(pick, tm_split)
                 if r_pick is not None:
                     best_by_pick[pick] = max(best_by_pick.get(pick, float("-inf")), float(r_pick["score"]))
-    shipped_pick = "wd" if sm1.get("use_wind_dancer") else "ash"
-    other_pick = "ash" if shipped_pick == "wd" else "wd"
+    shipped_pick = "je" if sm1.get("use_jagged_edge") else ("wd" if sm1.get("use_wind_dancer") else "ash")
     assert shipped_pick in best_by_pick and _a1(shipped_pick, ship_tm) is not None
-    assert best_by_pick[shipped_pick] >= best_by_pick.get(other_pick, float("-inf"))
+    for other_pick in ("wd", "ash", "je"):
+        if other_pick != shipped_pick:
+            assert best_by_pick[shipped_pick] >= best_by_pick.get(other_pick, float("-inf"))
     # Campaign Acts 1-6 & Endgame: any kept flashy Herald MUST pass its measured trigger gate (no dead Heralds).
     for act in range(1, 7):
         sm = v8["campaign_stage_meta"][str(act)]

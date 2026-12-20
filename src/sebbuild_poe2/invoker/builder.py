@@ -1321,7 +1321,12 @@ def stage_skill_bar(
         ),
         "Blade Vortex": (
             "<rgb(180, 120, 255)>{ORBITING BLADE AURA (30s):}</rgb> Consumes Impales (Excision +100% dmg) into up to 50 "
-            "orbiting blades that continuously hit nearby enemies & stack Herald of Chayula Decay."
+            "orbiting blades that continuously hit nearby enemies"
+            + (
+                " & stack Herald of Chayula Decay."
+                if any(sk == "Herald of Chayula" for sk, _ in bar_cfg["skill_entries"])
+                else "."
+            )
         ),
         "Ethereal Knives": (
             "<rgb(180, 120, 255)>{STEALTH SPECTRAL IMPALE:}</rgb> Fires Spectral Impales from Stealth without breaking Stealth "

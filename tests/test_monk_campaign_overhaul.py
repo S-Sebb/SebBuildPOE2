@@ -190,3 +190,116 @@ def test_campaign_spirit_gems_debuffs_and_five_dagger_implicits() -> None:
     assert bar_a1 is not None
     assert bar_a1["spirit_used"] == 30
     assert {n for n, _, _, _ in bar_a1["skill_entries"]} >= {"Ethereal Knives", "Jagged Edge"}
+
+
+def test_r5_fixes_isolated_skill_supports_stealth_ek_extraction_and_bv_tooltip() -> None:
+    cnodes = _load_campaign_nodes()
+
+    # 1. Codex #1: Swapping Shadow Assault's Heft -> Efficiency II MUST NOT change Ethereal Knives damage input!
+    r_heft = sim.eval_campaign_stage_build(
+        6,
+        cnodes["6"],
+        dagger_base="Cinquedea",
+        weapon_style="phys",
+        sa_supports=("Heft", "Rapid Attacks II", "Chaos Attunement", "Execute II"),
+        herald_mode="none",
+        clear_skill_mode="shadow_assault",
+        use_ethereal_knives=True,
+        use_jagged_edge=True,
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+    )
+    r_eff = sim.eval_campaign_stage_build(
+        6,
+        cnodes["6"],
+        dagger_base="Cinquedea",
+        weapon_style="phys",
+        sa_supports=("Efficiency II", "Rapid Attacks II", "Chaos Attunement", "Execute II"),
+        herald_mode="none",
+        clear_skill_mode="shadow_assault",
+        use_ethereal_knives=True,
+        use_jagged_edge=True,
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+    )
+    assert r_heft is not None and r_eff is not None
+    assert r_heft["ek_spec_impale_extract_dmg"] > 0.0
+    assert r_heft["ek_spec_impale_extract_dmg"] == r_eff["ek_spec_impale_extract_dmg"]
+
+    # 2. Codex #2: Stealth EK + Jagged Edge exact C++ == Python parity & zero phantom Act 1 clear DPS leakage!
+    sim._USE_CPP_CAMP_BOSS = True
+    r_cpp = sim.eval_campaign_stage_build(
+        6,
+        cnodes["6"],
+        dagger_base="Cinquedea",
+        weapon_style="phys",
+        sa_supports=("Heft", "Rapid Attacks II", "Chaos Attunement", "Execute II"),
+        herald_mode="none",
+        clear_skill_mode="shadow_assault",
+        use_ethereal_knives=True,
+        use_jagged_edge=True,
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+    )
+    sim._USE_CPP_CAMP_BOSS = False
+    r_py = sim.eval_campaign_stage_build(
+        6,
+        cnodes["6"],
+        dagger_base="Cinquedea",
+        weapon_style="phys",
+        sa_supports=("Heft", "Rapid Attacks II", "Chaos Attunement", "Execute II"),
+        herald_mode="none",
+        clear_skill_mode="shadow_assault",
+        use_ethereal_knives=True,
+        use_jagged_edge=True,
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+    )
+    sim._USE_CPP_CAMP_BOSS = True
+    assert r_cpp is not None and r_py is not None
+    assert r_cpp["boss_dps"] == r_py["boss_dps"]
+    assert r_cpp["boss_dps_120s"] == r_py["boss_dps_120s"]
+    assert r_cpp["paid_casts"]["ethereal_knives"] == r_py["paid_casts"]["ethereal_knives"]
+
+    # Act 1 clear has ZERO EK casts -> toggling use_ethereal_knives must leave Act 1 clear_dps completely unchanged!
+    a1_ek = sim.eval_campaign_stage_build(
+        1,
+        cnodes["1"],
+        sa_supports=("Cold Attunement", "Efficiency I"),
+        bon_supports=("Magnified Area I", "Efficiency I"),
+        herald_mode="none",
+        clear_skill_mode="blade_of_night",
+        use_ethereal_knives=True,
+        use_jagged_edge=True,
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+    )
+    a1_no_ek = sim.eval_campaign_stage_build(
+        1,
+        cnodes["1"],
+        sa_supports=("Cold Attunement", "Efficiency I"),
+        bon_supports=("Magnified Area I", "Efficiency I"),
+        herald_mode="none",
+        clear_skill_mode="blade_of_night",
+        use_ethereal_knives=False,
+        use_jagged_edge=True,
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+    )
+    assert a1_ek is not None and a1_no_ek is not None
+    assert a1_ek["clear_dps"] == a1_no_ek["clear_dps"]
+
+    # 3. Claude nit: Endgame Blade Vortex tooltip only mentions Herald of Chayula Decay when HoC is on the bar!
+    data = json.loads(RESULTS_JSON.read_text(encoding="utf-8"))
+    chase_inv = dict(data["v8_2_nested"]["chase"])
+    chase_inv["use_blade_vortex"] = True
+    sbar_inv = builder.stage_skill_bar(10, res_stage=chase_inv)
+    bv_note_inv = next(note for sk, _, note in sbar_inv if sk == "Blade Vortex")
+    assert "Herald of Chayula" not in bv_note_inv
+
+    cha_all = sim.enumerate_chayula_ascendancies()
+    cha_nodes = next(t["asc_nodes"] for t in cha_all if {"34817", "59759", "18826", "41076"} <= set(t["asc_nodes"]))
+    chase_cha = dict(chase_inv, ascendancy="Acolyte of Chayula", asc_nodes=list(cha_nodes), asc_overrides=None)
+    sbar_cha = builder.stage_skill_bar(10, res_stage=chase_cha)
+    bv_note_cha = next(note for sk, _, note in sbar_cha if sk == "Blade Vortex")
+    assert "Herald of Chayula Decay" in bv_note_cha
