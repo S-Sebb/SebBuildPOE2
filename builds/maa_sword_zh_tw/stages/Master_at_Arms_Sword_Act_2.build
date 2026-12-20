@@ -324,7 +324,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SkillGemExecuteSupport",
+          "id": "Metadata/Items/Gems/SupportGemExecute",
           "level_interval": [
             1,
             100
@@ -355,14 +355,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
+          "id": "Metadata/Items/Gems/SupportGemRage",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
           "level_interval": [
             1,
             100
@@ -386,7 +386,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SkillGemStompingGroundSupport",
+          "id": "Metadata/Items/Gem/SupportGemStompingGround",
           "level_interval": [
             1,
             100

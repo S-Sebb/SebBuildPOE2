@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 
 from sebbuild_poe2.core import gem_meta as GM
@@ -9,16 +10,19 @@ from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.maa_sword import builder as B
 from sebbuild_poe2.maa_sword import campaign_opt as CO
 from sebbuild_poe2.maa_sword import items_v4 as IV4
+from sebbuild_poe2.maa_sword import optimizer as O
 
 
 def test_priority1_attrition_and_blood_rage_and_ggpk_supports():
-    """Priority-1 GGPK `Gems.lua` / `act_str.lua` / `sup_*.lua` metadata must match PoE2 1.0 exactly."""
+    """Priority-1 GGPK `Gems.lua` / `act_str.lua` / `sup_*.lua` metadata, exact gameIds, aliases, & tags."""
     att = GM.get_gem_meta("Attrition")
     assert att.tier == 4
     assert att.min_level == 4
     assert att.req_level == 10
     assert att.reservation_spirit == 30
     assert att.attr_profile == (4, "dual", "dual", "none")
+    assert att.metadata_id == "Metadata/Items/Gem/SkillGemAttrition"
+    assert "Metadata/Items/Gems/SkillGemAttrition" in att.all_metadata_ids
     assert att.req_at_level(4).req_str > 0 and att.req_at_level(10).req_str > 0 and att.req_at_level(20).req_str > 0
 
     br = GM.get_gem_meta("Blood Rage")
@@ -29,16 +33,25 @@ def test_priority1_attrition_and_blood_rage_and_ggpk_supports():
     assert br.attr_profile == (7, "dual", "dual", "none")
     assert br.metadata_id == "Metadata/Items/Gems/SkillGemBloodRage"
 
-    for sup_name, expected_tier in (
-        ("Stoicism I", 3),
-        ("Rageforged I", 4),
-        ("Execute I", 1),
-        ("Lifetap", 2),
-        ("Stomping Ground", 1),
-    ):
+    expected_ggpk_sups = (
+        ("Stoicism I", 3, "Metadata/Items/Gem/SupportGemStoicism", "Metadata/Items/Gems/SkillGemStoicismSupport"),
+        ("Rageforged I", 4, "Metadata/Items/Gem/SupportGemRageforged", "Metadata/Items/Gems/SkillGemRageforgedSupport"),
+        ("Execute I", 1, "Metadata/Items/Gems/SupportGemExecute", "Metadata/Items/Gems/SkillGemExecuteSupport"),
+        ("Lifetap", 2, "Metadata/Items/Gems/SupportGemLifetap", "Metadata/Items/Gems/SkillGemBloodMagicSupport"),
+        (
+            "Stomping Ground",
+            1,
+            "Metadata/Items/Gem/SupportGemStompingGround",
+            "Metadata/Items/Gems/SkillGemStompingGroundSupport",
+        ),
+    )
+    for sup_name, expected_tier, expected_game_id, expected_pob_alias in expected_ggpk_sups:
         sm = GM.get_gem_meta(sup_name)
         assert sm.is_support
         assert sm.tier == expected_tier, (sup_name, sm.tier)
+        assert sm.metadata_id == expected_game_id, (sup_name, sm.metadata_id)
+        assert expected_pob_alias in sm.all_metadata_ids, (sup_name, sm.all_metadata_ids)
+    assert GM.get_gem_meta("Stomping Ground").tags == ("Attack", "Trigger", "AoE")
 
 
 def test_priority1_the_coming_calamity_lv14_and_normal_spirit():
@@ -54,15 +67,19 @@ def test_priority1_the_coming_calamity_lv14_and_normal_spirit():
 
 
 def test_campaign_support_multipliers_and_legality_gates():
-    """Verify Priority-1 T1-T5 support math and hard legality guards (no Ancestral Call on Channel/Combo Finisher)."""
+    """Verify Priority-1 T1-T5 support math, Stoicism temporal discount, & shared-skill / Ancestral Call gates."""
     m_conc = CO._support_multipliers(("Concentrated Area",), is_boss=True)
     assert abs(m_conc["more_area_dmg"] - 1.30) < 1e-9
     assert abs(m_conc["cost_m"] - 1.0) < 1e-9
 
-    m_sto1 = CO._support_multipliers(("Stoicism I",), is_boss=True)
-    m_sto2 = CO._support_multipliers(("Stoicism II",), is_boss=True)
-    assert abs(m_sto1["more_dmg"] - 1.16) < 1e-9 and abs(m_sto1["cost_m"] - 1.0) < 1e-9
-    assert abs(m_sto2["more_dmg"] - 1.20) < 1e-9 and abs(m_sto2["cost_m"] - 1.0) < 1e-9
+    # Stoicism I/II (`sup_str.lua:7505-7568`): ramps 4%/5% per s up to 30%, reset on Dodge/Travel; clear discounted vs boss
+    m_sto1_b = CO._support_multipliers(("Stoicism I",), is_boss=True)
+    m_sto1_c = CO._support_multipliers(("Stoicism I",), is_boss=False)
+    m_sto2_b = CO._support_multipliers(("Stoicism II",), is_boss=True)
+    m_sto2_c = CO._support_multipliers(("Stoicism II",), is_boss=False)
+    assert abs(m_sto1_b["more_dmg"] - 1.16) < 1e-9 and m_sto1_c["more_dmg"] < m_sto1_b["more_dmg"]
+    assert abs(m_sto2_b["more_dmg"] - 1.20) < 1e-9 and m_sto2_c["more_dmg"] < m_sto2_b["more_dmg"]
+    assert abs(m_sto1_b["cost_m"] - 1.0) < 1e-9 and abs(m_sto2_b["cost_m"] - 1.0) < 1e-9
 
     m_rf = CO._support_multipliers(("Rageforged II",), is_boss=True)
     assert m_rf["rageforged_tier"] == 2.0 and abs(m_rf["cost_m"] - 1.0) < 1e-9
@@ -73,8 +90,10 @@ def test_campaign_support_multipliers_and_legality_gates():
     m_sg = CO._support_multipliers(("Stomping Ground",), is_boss=False)
     assert m_sg["has_stomping_ground"] == 1.0
 
-    # Priority-1: Ancestral Call cannot support Worldcutter with Combo Finisher II (HasUsageCondition).
     saved = json.loads(P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+    karui = saved["late"]["karui_lesson"]
+
+    # Priority-1: Ancestral Call cannot support Worldcutter with Combo Finisher II (HasUsageCondition).
     act5 = saved["campaign_stages"]["acts"]["act_5"]
     illegal_wc = dict(act5["skill_setup"])
     illegal_wc["main_boss"] = ("Worldcutter", ("Combo Finisher II", "Ancestral Call II", "Burgeon II", "Brutality II"))
@@ -87,14 +106,204 @@ def test_campaign_support_multipliers_and_legality_gates():
         act5["asc_nodes"],
         travel_map_override=act5["travel_allocs"],
         jewel_loadout=B.build_campaign_jewels(5, act5["alloc_nodes"]),
-        karui_lesson=saved["late"]["karui_lesson"],
+        karui_lesson=karui,
     )
     assert not ev_bad["legal"]
     assert ev_bad["rejected_reason"] == "illegal_ancestral_call_with_combo_finisher"
 
+    # R1 Blocker #1: Shared active skill (boss == clear == Cyclone) with divergent supports MUST be rejected!
+    act3 = saved["campaign_stages"]["acts"]["act_3"]
+    div_cyc = dict(
+        act3["skill_setup"],
+        main_boss=("Cyclone", ("Concentrated Area", "Close Combat I", "Rage I")),
+        main_clear=("Cyclone", ("Mobility", "Momentum", "Brutality II")),
+    )
+    ev_div = CO.evaluate_campaign_act(
+        3,
+        act3["alloc_nodes"],
+        act3["weapon_base"],
+        act3["gear_profile"],
+        div_cyc,
+        act3["asc_nodes"],
+        travel_map_override=act3["travel_allocs"],
+        jewel_loadout=B.build_campaign_jewels(3, act3["alloc_nodes"]),
+        karui_lesson=karui,
+    )
+    assert not ev_div["legal"]
+    assert ev_div["rejected_reason"] == "duplicate_active_skill_divergent_supports"
+
+
+def test_r1_blockers_rageforged_clear_spend_attrition_hit_only_and_skill_isolation():
+    """Regression tests for R1 Blockers #2 (Rageforged clear spend), #3 (Attrition hit-only & ttk_s), #4 (skill isolation)."""
+    saved = json.loads(P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
+    karui = saved["late"]["karui_lesson"]
+
+    # R1 Blocker #2: Rageforged I/II on clear MUST spend Rage causally (reducing avg_rage_clr) and give 0% bonus at 0 Rage!
+    act5 = saved["campaign_stages"]["acts"]["act_5"]
+    sk5_base = copy.deepcopy(act5["skill_setup"])
+    sk5_no_rf = dict(sk5_base, main_clear=("Cyclone", ("Rage III", "Mobility", "Momentum", "Burgeon II")))
+    sk5_rf1 = dict(sk5_base, main_clear=("Cyclone", ("Rage III", "Mobility", "Momentum", "Rageforged I")))
+    sk5_rf1_no_rage = dict(sk5_base, main_clear=("Cyclone", ("Brutality II", "Mobility", "Momentum", "Rageforged I")))
+    sk5_no_rf_no_rage = dict(
+        sk5_base, main_clear=("Cyclone", ("Brutality II", "Mobility", "Momentum", "Efficiency II"))
+    )
+    jwls5 = B.build_campaign_jewels(5, act5["alloc_nodes"])
+    ev_no_rf = CO.evaluate_campaign_act(
+        5,
+        act5["alloc_nodes"],
+        act5["weapon_base"],
+        act5["gear_profile"],
+        sk5_no_rf,
+        act5["asc_nodes"],
+        travel_map_override=act5["travel_allocs"],
+        jewel_loadout=jwls5,
+        karui_lesson=karui,
+    )
+    ev_rf1 = CO.evaluate_campaign_act(
+        5,
+        act5["alloc_nodes"],
+        act5["weapon_base"],
+        act5["gear_profile"],
+        sk5_rf1,
+        act5["asc_nodes"],
+        travel_map_override=act5["travel_allocs"],
+        jewel_loadout=jwls5,
+        karui_lesson=karui,
+    )
+    ev_rf1_0r = CO.evaluate_campaign_act(
+        5,
+        act5["alloc_nodes"],
+        act5["weapon_base"],
+        act5["gear_profile"],
+        sk5_rf1_no_rage,
+        act5["asc_nodes"],
+        travel_map_override=act5["travel_allocs"],
+        jewel_loadout=jwls5,
+        karui_lesson=karui,
+    )
+    ev_0r_base = CO.evaluate_campaign_act(
+        5,
+        act5["alloc_nodes"],
+        act5["weapon_base"],
+        act5["gear_profile"],
+        sk5_no_rf_no_rage,
+        act5["asc_nodes"],
+        travel_map_override=act5["travel_allocs"],
+        jewel_loadout=jwls5,
+        karui_lesson=karui,
+    )
+    assert ev_no_rf["legal"] and ev_rf1["legal"] and ev_rf1_0r["legal"] and ev_0r_base["legal"]
+    assert ev_rf1["avg_rage_clear"] < ev_no_rf["avg_rage_clear"], "Rageforged I clear must causally spend Rage!"
+    assert ev_rf1_0r["avg_rage_clear"] == 0.0
+    assert abs(ev_rf1_0r["clear_dps"] - ev_0r_base["clear_dps"]) < 1e-6, "0-Rage clear must get 0% Rageforged credit!"
+
+    # R1 Blocker #3 (Endgame): Attrition is Hit-only (Bleed DoT untouched!) & `32M / eff_dps_32m == ttk_s`!
+    e_attr = copy.deepcopy(saved["early"])
+    e_no_attr = copy.deepcopy(saved["early"])
+    e_no_attr["spirit_preset"] = "hob_vit2"
+    r_attr, *_ = O._replay_tier("early", e_attr)
+    r_no_attr, *_ = O._replay_tier("early", e_no_attr)
+    for prof in ("std", "exp"):
+        ba = r_attr["offense"][prof]
+        bn = r_no_attr["offense"][prof]
+        assert abs(32_000_000.0 / float(ba["eff_dps_32m"]) - float(ba["ttk_s"])) < 0.15, (
+            prof,
+            ba["eff_dps_32m"],
+            ba["ttk_s"],
+        )
+        assert ba["eff_dps_32m"] > bn["eff_dps_32m"] * 1.15
+        # Attrition scales Hits only (never Bleed DoT); small <=1% bleed delta is solely from hitting low-life earlier.
+        assert abs(float(ba["bleed_dps"]) / max(1.0, float(bn["bleed_dps"])) - 1.0) < 0.01, (
+            prof,
+            ba["bleed_dps"],
+            bn["bleed_dps"],
+        )
+
+    # R1 Blocker #4: Sandblast & Blade Conduit compute crit/base damage from their OWN linked supports
+    # (never inheriting boss skill supports or boss Channelling scaling).
+    if any(b[0] == "Sandblast" for b in sk5_base["buffs"]):
+        sk5_sb_crit = dict(
+            sk5_base,
+            buffs=[
+                ("Sandblast", ("Concentrated Area", "Close Combat II", "Supercritical")) if b[0] == "Sandblast" else b
+                for b in sk5_base["buffs"]
+            ],
+        )
+        sk5_sb_eff = dict(
+            sk5_base,
+            buffs=[
+                ("Sandblast", ("Concentrated Area", "Close Combat II", "Efficiency II")) if b[0] == "Sandblast" else b
+                for b in sk5_base["buffs"]
+            ],
+        )
+        ev_sb_crit = CO.evaluate_campaign_act(
+            5,
+            act5["alloc_nodes"],
+            act5["weapon_base"],
+            act5["gear_profile"],
+            sk5_sb_crit,
+            act5["asc_nodes"],
+            travel_map_override=act5["travel_allocs"],
+            jewel_loadout=jwls5,
+            karui_lesson=karui,
+        )
+        ev_sb_eff = CO.evaluate_campaign_act(
+            5,
+            act5["alloc_nodes"],
+            act5["weapon_base"],
+            act5["gear_profile"],
+            sk5_sb_eff,
+            act5["asc_nodes"],
+            travel_map_override=act5["travel_allocs"],
+            jewel_loadout=jwls5,
+            karui_lesson=karui,
+        )
+        assert ev_sb_crit["legal"] and ev_sb_eff["legal"]
+        assert ev_sb_crit["boss_dps"] != ev_sb_eff["boss_dps"], "Sandblast must use its own linked crit supports!"
+
+    if any(b[0] == "Blade Conduit" for b in sk5_base["buffs"]):
+        sk5_bc_heft = dict(
+            sk5_base,
+            buffs=[
+                ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II", "Heft")) if b[0] == "Blade Conduit" else b
+                for b in sk5_base["buffs"]
+            ],
+        )
+        sk5_bc_plain = dict(
+            sk5_base,
+            buffs=[
+                ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")) if b[0] == "Blade Conduit" else b
+                for b in sk5_base["buffs"]
+            ],
+        )
+        ev_bc_heft = CO.evaluate_campaign_act(
+            5,
+            act5["alloc_nodes"],
+            act5["weapon_base"],
+            act5["gear_profile"],
+            sk5_bc_heft,
+            act5["asc_nodes"],
+            travel_map_override=act5["travel_allocs"],
+            jewel_loadout=jwls5,
+            karui_lesson=karui,
+        )
+        ev_bc_plain = CO.evaluate_campaign_act(
+            5,
+            act5["alloc_nodes"],
+            act5["weapon_base"],
+            act5["gear_profile"],
+            sk5_bc_plain,
+            act5["asc_nodes"],
+            travel_map_override=act5["travel_allocs"],
+            jewel_loadout=jwls5,
+            karui_lesson=karui,
+        )
+        assert ev_bc_heft["legal"] and ev_bc_plain["legal"]
+        assert ev_bc_heft["boss_dps"] > ev_bc_plain["boss_dps"], "Blade Conduit must use its own linked Heft support!"
+
 
 def test_campaign_mechanics_blade_conduit_perforate_combat_frenzy_lifetap():
-    """Verify Blade Conduit, Perforate+Crescendo, Combat Frenzy+Pin, and Lifetap+Karui Artefacts behave causally."""
+    """Verify Blade Conduit, Perforate+Conc Area, and Combat Frenzy+Pin cooldown mechanics behave causally."""
     saved = json.loads(P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
     karui = saved["late"]["karui_lesson"]
 
@@ -132,38 +341,8 @@ def test_campaign_mechanics_blade_conduit_perforate_combat_frenzy_lifetap():
     assert ev_base["legal"] and ev_conc["legal"]
     assert ev_conc["boss_dps"] > ev_base["boss_dps"]
 
-    # 2. Act 3 Blade Conduit increases boss DPS on Cyclone (unconditional Shocked Ground -> Shock + 50% Extra Lightning)
-    act3 = saved["campaign_stages"]["acts"]["act_3"]
-    sk3 = act3["skill_setup"]
-    if any(b[0] == "Blade Conduit" for b in sk3["buffs"]):
-        sk3_no_bc = dict(sk3, buffs=[b for b in sk3["buffs"] if b[0] != "Blade Conduit"])
-        ev3_bc = CO.evaluate_campaign_act(
-            3,
-            act3["alloc_nodes"],
-            act3["weapon_base"],
-            act3["gear_profile"],
-            sk3,
-            act3["asc_nodes"],
-            travel_map_override=act3["travel_allocs"],
-            jewel_loadout=B.build_campaign_jewels(3, act3["alloc_nodes"]),
-            karui_lesson=karui,
-        )
-        ev3_no = CO.evaluate_campaign_act(
-            3,
-            act3["alloc_nodes"],
-            act3["weapon_base"],
-            act3["gear_profile"],
-            sk3_no_bc,
-            act3["asc_nodes"],
-            travel_map_override=act3["travel_allocs"],
-            jewel_loadout=B.build_campaign_jewels(3, act3["alloc_nodes"]),
-            karui_lesson=karui,
-        )
-        assert ev3_bc["legal"] and ev3_no["legal"]
-        assert ev3_bc["boss_dps"] > ev3_no["boss_dps"]
-
-    # 3. Combat Frenzy + Pin generates mapping Frenzy Charges with ZERO Sniper's Mark cast pause!
-    st_cf = CO._compute_campaign_stance_clear_model(
+    # 2. Combat Frenzy + Pin generates mapping Frenzy Charges with ZERO Sniper's Mark pause & scales with CD!
+    st_cf_fast = CO._compute_campaign_stance_clear_model(
         active_stance="blood",
         has_rd_dash=False,
         has_smark=False,
@@ -180,11 +359,32 @@ def test_campaign_mechanics_blade_conduit_perforate_combat_frenzy_lifetap():
         cyc_blood_pct=150.0,
         cyc_sand_pct=80.0,
         has_combat_frenzy_pin=True,
+        combat_frenzy_cd_s=5.5,
         cf_charge_profusion=True,
     )
-    assert st_cf["cf_charges_6s"] > 0.0
-    assert st_cf["smark_charges_6s"] == 0.0
-    assert st_cf["up_stance"] > 0.0
+    st_cf_slow = CO._compute_campaign_stance_clear_model(
+        active_stance="blood",
+        has_rd_dash=False,
+        has_smark=False,
+        has_eternal_mark=False,
+        has_perp_charge=True,
+        unenh_pack_dps=3000.0,
+        mob_hp=800.0,
+        mobs_in_rad=6.0,
+        rate_c=4.0,
+        hc_clr=0.95,
+        p_crit_c=0.10,
+        w_aps=1.3,
+        eff_as_c=1.2,
+        cyc_blood_pct=150.0,
+        cyc_sand_pct=80.0,
+        has_combat_frenzy_pin=True,
+        combat_frenzy_cd_s=7.5,
+        cf_charge_profusion=False,
+    )
+    assert st_cf_fast["cf_charges_6s"] > st_cf_slow["cf_charges_6s"] > 0.0
+    assert st_cf_fast["smark_charges_6s"] == 0.0
+    assert st_cf_fast["up_stance"] > 0.0
 
 
 def test_saved_duelist_campaign_spirit_weapon_and_export_invariants():
@@ -192,7 +392,6 @@ def test_saved_duelist_campaign_spirit_weapon_and_export_invariants():
     saved = json.loads(P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
     acts = saved["campaign_stages"]["acts"]
 
-    # Spirit utilization & zero dead-weight 0%-uptime War Banner across Acts 1-6
     for act_i in range(1, 7):
         act = acts[f"act_{act_i}"]
         m = act["metrics"]
@@ -200,18 +399,15 @@ def test_saved_duelist_campaign_spirit_weapon_and_export_invariants():
         sp = m["spirit"]
         assert sp["used"] <= sp["total"], (act_i, sp)
         if act_i >= 3:
-            # Acts 3-6 must actively spend >= 75% of available Spirit (fixing old 53-62 Spirit waste!)
             assert sp["used"] >= 0.75 * sp["total"], (act_i, sp)
         if any(b[0] == "War Banner" for b in sk["buffs"]):
             assert float(m.get("wb_uptime_b", 0.0)) >= 0.05, (act_i, m.get("wb_uptime_b"))
-        # Zero Combo Finisher II on campaign Worldcutter
+        if sk["main_boss"][0] == sk["main_clear"][0]:
+            assert tuple(sk["main_boss"][1]) == tuple(sk["main_clear"][1]), (act_i, sk["main_boss"], sk["main_clear"])
         if sk["main_boss"][0] == "Worldcutter":
             assert "Combo Finisher II" not in sk["main_boss"][1], (act_i, sk["main_boss"])
 
-    # Act 6 post-settling weapon selection picks the highest-scoring legal 2H sword (NOT dominated Regalia Longsword)
     assert acts["act_6"]["weapon_base"] in ("Dread Longsword", "Montante")
-
-    # Early endgame utilizes Attrition (100/100 Spirit) with strict progression invariants
     assert "attr" in str(saved["early"].get("spirit_preset") or "")
     pa = saved["progression_audit"]
     for i in range(1, 6):
@@ -219,7 +415,6 @@ def test_saved_duelist_campaign_spirit_weapon_and_export_invariants():
     assert pa["Act 6 → Early"]["combined_changed_nodes_count"] <= 10
     assert pa["Early → Mid"]["combined_changed_nodes_count"] <= 10
 
-    # Export parity: concise <= 400 char zh-TW descriptions, clean 2-line Set I / Set II, no 3-stage hold reminder
     for stage_path in sorted(P.MAA_STAGES_DIR.glob("Master_at_Arms_Sword_*.build")):
         doc = json.loads(stage_path.read_text(encoding="utf-8"))
         desc = str(doc["description"])

@@ -885,7 +885,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
+          "id": "Metadata/Items/Gems/SupportGemMobility",
           "level_interval": [
             1,
             100
@@ -899,7 +899,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMobility",
+          "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
           "level_interval": [
             1,
             100
@@ -930,7 +930,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SkillGemStompingGroundSupport",
+          "id": "Metadata/Items/Gem/SupportGemStompingGround",
           "level_interval": [
             1,
             100

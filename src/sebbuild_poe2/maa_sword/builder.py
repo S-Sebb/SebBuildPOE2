@@ -1580,7 +1580,6 @@ def stage_skill_bar(
     """Level-legal, Support-Tier-legal, Spirit-legal, Attribute-legal skill bars across all 10 MAA stages."""
     if stage_num <= 6 and isinstance(campaign_stage, dict) and campaign_stage.get("skill_setup"):
         ss = campaign_stage["skill_setup"]
-        seen_sk: set[str] = set()
         out_c: list[tuple[str, list[str], str]] = []
         entries: list[tuple[str, list[str]]] = [
             (str(ss["main_boss"][0]), list(ss["main_boss"][1])),
@@ -1655,10 +1654,14 @@ def stage_skill_bar(
             "War Banner": "<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
             "Berserk": f"<orange>{{{berserk_res} 精魂：}}強化盛怒效果（需注意每秒 0.1%/盛怒生命流失）。",
         }
+        seen_sk: dict[str, list[str]] = {}
         for sk_nm, sup_l in entries:
             if sk_nm in seen_sk:
+                assert seen_sk[sk_nm] == sup_l, (
+                    f"Stage {stage_num} duplicate skill {sk_nm} has divergent supports: {seen_sk[sk_nm]} vs {sup_l}"
+                )
                 continue
-            seen_sk.add(sk_nm)
+            seen_sk[sk_nm] = list(sup_l)
             out_c.append((sk_nm, sup_l, note_map.get(sk_nm, "<orange>{章節核心技能。}")))
         return out_c
     if stage_num == 1:

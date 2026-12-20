@@ -5108,7 +5108,6 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "hob_wb_vit1",
         "hob_berserk_vit2",
         "hob_berserk_prec1",
-        "hob_attr_berserk_prec1",
         "hob_vit2",
         "hob_hoa_wb",
         "hob_hoa_wb_berserk",
@@ -5130,7 +5129,6 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "hob_wb_vit1",
         "hob_berserk_vit2",
         "hob_berserk_prec1",
-        "hob_attr_berserk_prec1",
         "hob_vit2",
         "hob_hoa_wb",
         "hob_hoa_wb_berserk",
@@ -5162,7 +5160,6 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "hob_wb_vit1",
         "hob_berserk_vit2",
         "hob_berserk_prec1",
-        "hob_attr_berserk_prec1",
         "hob_vit2",
         "hob_hoa_wb",
         "hob_hoa_wb_berserk",
@@ -8737,7 +8734,11 @@ def _optimize_tier_diverse_joint(
             # 2b. Full legality-verified support search (with sustaining Spirit preset fallback if Phase 1B
             #     Spirit preset lacks Vitality/Clarity for this family's sustain mode!)
             _p2_sp_fallbacks = (
-                (bp_p2.spirit_preset, "hob_wb_vit1", "hob_berserk_vit2", "hob_attr_vit2", "hob_vit2", "vit2")
+                (
+                    (bp_p2.spirit_preset, "hob_wb_vit1", "hob_berserk_vit2", "hob_attr_vit2", "hob_vit2", "vit2")
+                    if t == "early"
+                    else (bp_p2.spirit_preset, "hob_wb_vit1", "hob_berserk_vit2", "hob_vit2", "vit2")
+                )
                 if c_p2.gear_spec.sustain_mode in ("blood_magic", "passive_bm")
                 else (bp_p2.spirit_preset, "hob_wb_clarity1", "hob_clarity1_vit1", "hob_wb_vit1", "clarity1_vit1")
             )
@@ -11621,9 +11622,17 @@ def refine_tier_simple_playstyle_and_aoe(
     _seed_sp = str(bp_seed.spirit_preset or "").strip()
     _seed_sp_has_wb = "wb" in set(_seed_sp.lower().split("_"))
     _sp_no_wb_base = (
-        ("hob_berserk_prec1", "hob_attr_vit2", "hob_vit2", "hob_clarity1_vit1")
+        (
+            ("hob_berserk_prec1", "hob_attr_vit2", "hob_vit2", "hob_clarity1_vit1")
+            if tier == "early"
+            else ("hob_berserk_prec1", "hob_vit2", "hob_clarity1_vit1")
+        )
         if not has_bm
-        else ("hob_berserk_vit2", "hob_attr_vit2", "hob_berserk_prec1", "hob_vit2")
+        else (
+            ("hob_berserk_vit2", "hob_attr_vit2", "hob_berserk_prec1", "hob_vit2")
+            if tier == "early"
+            else ("hob_berserk_vit2", "hob_berserk_prec1", "hob_vit2")
+        )
     )
     _sp_wb_base = (
         ("hob_wb_berserk_prec1", "hob_wb_vit1", "hob_wb_clarity1")
@@ -14998,7 +15007,6 @@ def _expand_and_select_late_chase_fun_comfort(
         "blink_hot",
         "hob_wb_berserk_vit2",
         "hob_wb_berserk_prec1",
-        "hob_attr_vit2",
         "hob_vit2",
         "wb_berserk_vit2",
         "berserk_vit2",
@@ -17624,14 +17632,31 @@ def main() -> None:
                         },
                         max_workers=max_workers,
                     )
-                    _hyb_pack = {
-                        "early": copy.deepcopy(inc_pack["early"]),
-                        "mid": copy.deepcopy(inc_pack["mid"]),
-                        "late": copy.deepcopy(synced["L"]),
-                        "chase": copy.deepcopy(synced["C"]),
-                        "campaign_stages": _inc_fresh_camp,
-                    }
-                    _hyb_synced = passive_search.replay_progression(_hyb_pack)
+
+                    def _camp_acts_sig(cs_d: dict | None) -> tuple:
+                        acts_d = (cs_d or {}).get("acts") or {}
+                        return tuple(
+                            (
+                                tuple(acts_d.get(f"act_{i}", {}).get("alloc_nodes") or ()),
+                                acts_d.get(f"act_{i}", {}).get("weapon_base"),
+                                acts_d.get(f"act_{i}", {}).get("gear_profile"),
+                                acts_d.get(f"act_{i}", {}).get("skill_setup"),
+                                tuple(acts_d.get(f"act_{i}", {}).get("asc_nodes") or ()),
+                            )
+                            for i in range(1, 7)
+                        )
+
+                    if _camp_acts_sig(_inc_fresh_camp) == _camp_acts_sig(inc_pack.get("campaign_stages")):
+                        _hyb_synced = inc_synced
+                    else:
+                        _hyb_pack = {
+                            "early": copy.deepcopy(inc_pack["early"]),
+                            "mid": copy.deepcopy(inc_pack["mid"]),
+                            "late": copy.deepcopy(synced["L"]),
+                            "chase": copy.deepcopy(synced["C"]),
+                            "campaign_stages": _inc_fresh_camp,
+                        }
+                        _hyb_synced = passive_search.replay_progression(_hyb_pack)
                     _hyb_tm = _hyb_synced["travel_maps_by_stage"]
                     _hyb_rep_a6e = B.measure_complete_stage_respec(
                         _hyb_synced["camp_trees"][6],
