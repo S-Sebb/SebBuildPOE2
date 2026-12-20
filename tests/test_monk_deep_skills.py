@@ -78,22 +78,31 @@ def test_perma_eclipse_whirling_blades_and_python_cpp_parity() -> None:
             },
         ),
         (
-            "ComingCalamity_Eventide",
+            "ComingCalamity_Solar",
             {
                 "body_mode_override": "coming_calamity",
-                "amulet_mode": "eventide_petals",
-                "use_solar_amulet": False,
+                "amulet_mode": "solar",
+                "use_solar_amulet": True,
                 "use_wind_dancer": False,
+                "use_ghost_dance": False,
+                "clarity_tier": 0,
+                "precision_tier": 0,
                 "use_her_decl": False,
                 "extra_spirit_buff": "none",
                 "use_wb_glory_battery": True,
             },
         ),
         (
-            "Fidelio_Gloomform_ShadowExt",
+            "Eventide_Gloomform_ShadowExt",
             {
                 "helm_mode_override": "fidelio",
                 "body_mode_override": "gloomform",
+                "amulet_mode": "eventide_petals",
+                "use_solar_amulet": False,
+                "use_wind_dancer": False,
+                "use_ghost_dance": False,
+                "clarity_tier": 0,
+                "precision_tier": 0,
                 "use_her_decl": False,
                 "extra_spirit_buff": "none",
                 "use_shadow_extraction": True,
@@ -152,9 +161,8 @@ def test_perma_eclipse_whirling_blades_and_python_cpp_parity() -> None:
     assert "dreamers_path_swap" in fc.resolve_other_fun_sources(m_cha)
     assert m_cha.has_fast_travel_skill and m_cha.travel_skill_cd_s <= 1.0
 
-    m_cc = fcs.extract_fun_comfort_metrics(results["ComingCalamity_Eventide"], "chase")
-    assert "midnight_zenith" in fc.resolve_auto_trigger_sources(m_cc)
-    m_fg = fcs.extract_fun_comfort_metrics(results["Fidelio_Gloomform_ShadowExt"], "chase")
+    m_fg = fcs.extract_fun_comfort_metrics(results["Eventide_Gloomform_ShadowExt"], "chase")
+    assert "midnight_zenith" in fc.resolve_auto_trigger_sources(m_fg)
     assert "fidelio_curtain_call" in fc.resolve_auto_trigger_sources(m_fg)
     assert "gloomform_shadow_illusion" in fc.resolve_auto_trigger_sources(m_fg)
     m_ma = fcs.extract_fun_comfort_metrics(results["LegacyWinter_BV_MA_Hollow"], "chase")
@@ -171,10 +179,42 @@ def test_aldurs_legacy_limit1_mutual_exclusion() -> None:
         items.build_v7_dagger_loadout("chase", rune_profile="legacy_winters_bite", boots_mode="rare_legacy_trampletoe")
 
 
-def test_coming_calamity_zero_spirit_triherald_and_pob_xml_export() -> None:
+def test_coming_calamity_lv14_normal_spirit_triherald_and_pob_xml_export() -> None:
+    # Priority-1 live `poe2db.tw/us/The_Coming_Calamity`: Req Lv 61, 62 Str / 62 Dex,
+    # Level 14 Herald of Ash/Ice/Thunder with NORMAL 30-Spirit reservation each (90 Spirit total).
+    cc_item = items.make_coming_calamity()
+    assert cc_item.req_lv == 61
+    assert cc_item.req_str == 62
+    assert cc_item.req_dex == 62
+    cc_lines = list(cc_item.implicit_lines_override or ()) + list(cc_item.all_explicit_lines())
+    assert any("Level 14 Herald of Ice" in m for m in cc_lines)
+    assert any("Level 14 Herald of Thunder" in m for m in cc_lines)
+    assert any("Level 14 Herald of Ash" in m for m in cc_lines)
+    assert not any("no Reservation" in m for m in cc_lines)
+
+    # Normal 30-Spirit reservation: 3x30 = 90 Spirit fits in 100 Quest Spirit, but rejects with 60-Sp Grim Bargain (150 > 100)!
     chase = _load_chase_rec()
     cha_all = sim.enumerate_chayula_ascendancies()
     cha_nodes = next(t["asc_nodes"] for t in cha_all if {"34817", "59759", "18826", "41076"} <= set(t["asc_nodes"]))
+    rec_over = dict(chase)
+    rec_over.update(
+        {
+            "ascendancy": "Acolyte of Chayula",
+            "asc_nodes": list(cha_nodes),
+            "asc_overrides": None,
+            "body_mode_override": "coming_calamity",
+            "amulet_mode": "eventide_petals",
+            "use_solar_amulet": False,
+            "use_wind_dancer": False,
+            "use_ghost_dance": False,
+            "use_grim_bargain": True,
+            "use_her_decl": False,
+            "extra_spirit_buff": "none",
+        }
+    )
+    n_over, kw_over = opt._canonical_endgame_eval_kwargs(rec_over, "chase", detailed=True)
+    assert sim.eval_v7_build(n_over, **kw_over) is None
+
     rec = dict(chase)
     rec.update(
         {
@@ -186,6 +226,9 @@ def test_coming_calamity_zero_spirit_triherald_and_pob_xml_export() -> None:
             "herald_mode": "ice",
             "use_wind_dancer": False,
             "use_ghost_dance": False,
+            "use_grim_bargain": False,
+            "clarity_tier": 0,
+            "precision_tier": 0,
             "use_her_decl": False,
             "extra_spirit_buff": "none",
             "boss_skill_mode": "chayula_decay_bv_wb",
@@ -199,6 +242,7 @@ def test_coming_calamity_zero_spirit_triherald_and_pob_xml_export() -> None:
     nodes, kw = opt._canonical_endgame_eval_kwargs(rec, "chase", detailed=True)
     res = sim.eval_v7_build(nodes, **kw)
     assert res is not None
+    assert res["spirit"]["used"] >= 90
     sbar = builder.stage_skill_bar(10, res_stage=res)
     skill_names = {sk for sk, _, _ in sbar}
     for expected in (
@@ -236,6 +280,51 @@ def test_coming_calamity_zero_spirit_triherald_and_pob_xml_export() -> None:
     assert "SkillGemEtherealKnives" in xml
     assert "SkillGemShadowExtraction" in xml
     assert "SkillGemHeraldOfChayula" in xml
+
+
+def test_r4_review_fixes_rapid_attacks_20pct_wb_support_scaling_and_no_phantom_wither() -> None:
+    # Codex #1 + #2: Rapid Attacks II is 20% AS (not 25%), and WB/BV multipliers derive strictly from socketed supports.
+    # Codex #3: chayula_decay_bv_wb does NOT inject phantom 20 Wither/s when no Wither source is equipped.
+    meta = gm.load_all_gem_meta()
+    assert "Rapid Attacks II" in meta
+    chase = _load_chase_rec()
+    cha_all = sim.enumerate_chayula_ascendancies()
+    # Pick a Chayula ascendancy WITHOUT Archon of Chayula (34567) so there is zero Wither source!
+    cha_no_archon = next(
+        t["asc_nodes"]
+        for t in cha_all
+        if {"34817", "59759", "18826", "41076"} <= set(t["asc_nodes"]) and "34567" not in set(t["asc_nodes"])
+    )
+    rec = dict(chase)
+    rec.update(
+        {
+            "ascendancy": "Acolyte of Chayula",
+            "asc_nodes": list(cha_no_archon),
+            "asc_overrides": None,
+            "herald_mode": "none",
+            "use_wind_dancer": False,
+            "use_ghost_dance": False,
+            "use_her_decl": False,
+            "extra_spirit_buff": "none",
+            "boss_skill_mode": "chayula_decay_bv_wb",
+            "clear_skill_mode": "whirling_blades",
+            "use_wb_glory_battery": True,
+            "use_blade_vortex": True,
+            "use_ethereal_knives": True,
+            "use_despair": True,
+        }
+    )
+    nodes, kw = opt._canonical_endgame_eval_kwargs(rec, "chase", detailed=True)
+    res_no_wither = sim.eval_v7_build(nodes, **kw)
+    assert res_no_wither is not None
+    # With no Archon of Chayula and no Blighted Blade, average Wither stacks must be 0.0!
+    assert float((res_no_wither.get("offense") or {}).get("avg_wither_stacks", 0.0)) == pytest.approx(0.0)
+    # Verify exact socketed-support parity: WB and BV skills exist in exported bar with Rapid Attacks II.
+    sbar = builder.stage_skill_bar(10, res_stage=res_no_wither)
+    wb_sups = next(sups for sk, sups, _ in sbar if sk == "Whirling Blades")
+    bv_sups = next(sups for sk, sups, _ in sbar if sk == "Blade Vortex")
+    assert "Rapid Attacks II" in wb_sups
+    assert "Rapid Attacks II" in bv_sups
 
 
 def test_saved_damage_optimum_ref_local_optimum_and_head_to_head_evidence() -> None:

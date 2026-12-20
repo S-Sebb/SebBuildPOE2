@@ -1560,19 +1560,22 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int | None = None, sear
         refine_campaign_progression(pack, workers=workers, search_profile=sp_name)
 
 
-def _campaign_ascendancies(points: int):
-    """Keep distinct connector choices since they can have different refund costs."""
+def _campaign_ascendancies(points: int, *, root: str = "9994"):
+    """Keep distinct connector choices since they can have different refund costs (all 3 Monk ascendancies!)."""
     if not points:
         yield frozenset()
         return
-    root = "9994"
     asc_id = graph.RAW_NODES[root]["ascendancyId"]
     domain = {i for i, node in graph.RAW_NODES.items() if node.get("ascendancyId") == asc_id}
-    domain.discard("64031")  # Same no-Unbound policy as the initial campaign search.
+    if root == "9994" and optimizer.REQUIRE_EE_NO_UNBOUND:
+        domain.discard("64031")
     adj = {i: set(graph.RAW_NODES[i].get("in", ())) | set(graph.RAW_NODES[i].get("out", ())) for i in domain}
     # Only the size of the seed is relevant for unbounded connected enumeration.
     seed = sorted(domain - {root}, key=int)[:points]
+    req_notables = points // 2
     for nodes in trees.connected_allocations(root, adj, seed, domain):
+        if points % 2 == 0 and sum(bool(graph.RAW_NODES[n].get("isNotable")) for n in nodes) != req_notables:
+            continue
         yield nodes | {root}
 
 
@@ -1582,6 +1585,12 @@ def refine_campaign_ascendancies(pack: dict, *, workers: int = 4) -> dict:
     rows = pack["campaign_stage_meta"]
     early = pack["early"]
     campaign = pack["campaign_nodes"]
+    early_asc_set = {str(n) for n in early.get("asc_nodes", ())}
+    camp_root = (
+        "74"
+        if ("74" in early_asc_set or bool(early_asc_set & {"34817", "50098", "59759"}))
+        else ("11495" if ("11495" in early_asc_set or bool(early_asc_set & {"39552", "41751", "19370"})) else "9994")
+    )
     refunds = len(set(campaign["6"]) - set(early["nodes"]))
     refunds += sum(maps[6][i] != maps[7][i] for i in maps[6].keys() & maps[7].keys())
     layers, scores, stats = [], [], []
@@ -1593,7 +1602,7 @@ def refine_campaign_ascendancies(pack: dict, *, workers: int = 4) -> dict:
             points = sim.CAMPAIGN_STAGE_CONFIG[stage]["asc_points"]
             options = [
                 nodes
-                for nodes in dict.fromkeys(chain((current,), _campaign_ascendancies(points)))
+                for nodes in dict.fromkeys(chain((current,), _campaign_ascendancies(points, root=camp_root)))
                 if (not layers or any(prev <= nodes for prev in layers[-1]))
                 and (stage != 6 or refunds + len(nodes - set(early["asc_nodes"])) <= 10)
             ]

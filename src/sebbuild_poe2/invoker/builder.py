@@ -96,6 +96,8 @@ _INVOKER_ACTIVE_SKILLS = (
     "Lightning Bolt",
     "Elemental Weakness",
     "Despair",
+    "Freezing Mark",
+    "Sniper's Mark",
     "Jagged Edge",
 )
 GEM_ATTR_PROFILE: dict[str, tuple[int, str, str, str]] = {
@@ -147,8 +149,12 @@ _ALLOW_EMPTY_SUPPORT_SKILLS: frozenset[str] = frozenset(
         "Hollow Focus",
         "Hollow Resonance",
         "Jagged Edge",
+        "Elemental Conflux",
+        "Cloak of Darkness",
         "Despair",
         "Elemental Weakness",
+        "Freezing Mark",
+        "Sniper's Mark",
         "Blink",
         "Blasphemy",
         "Cast on Elemental Ailment",
@@ -417,6 +423,14 @@ _CAMPAIGN_TRAVEL_FIELDS = (
     "has_whispers",
     "has_eclipse",
     "use_shroud_second_wind2",
+    "use_ethereal_knives",
+    "use_blade_vortex",
+    "use_shadow_extraction",
+    "use_grim_bargain",
+    "use_elemental_conflux",
+    "use_cloak_of_darkness",
+    "use_jagged_edge",
+    "boss_debuff_skill",
 )
 
 
@@ -452,6 +466,14 @@ def _campaign_travel_inputs(s: int, snapshot: str) -> tuple[tuple[int, int, int]
             use_whispers=s_meta.get("has_whispers"),
             use_eclipse=s_meta.get("has_eclipse"),
             use_shroud_second_wind2=s_meta.get("use_shroud_second_wind2"),
+            use_ethereal_knives=bool(s_meta.get("use_ethereal_knives", False)),
+            use_blade_vortex=bool(s_meta.get("use_blade_vortex", False)),
+            use_shadow_extraction=bool(s_meta.get("use_shadow_extraction", False)),
+            use_grim_bargain=bool(s_meta.get("use_grim_bargain", False)),
+            use_elemental_conflux=bool(s_meta.get("use_elemental_conflux", False)),
+            use_cloak_of_darkness=bool(s_meta.get("use_cloak_of_darkness", False)),
+            use_jagged_edge=bool(s_meta.get("use_jagged_edge", False)),
+            boss_debuff_skill=str(s_meta.get("boss_debuff_skill") or "none"),  # type: ignore[arg-type]
             asc_nodes=s_meta.get("asc_nodes") or (),
             spirit_avail=max(sp_av, 200),
         )
@@ -855,6 +877,14 @@ def stage_skill_bar(
             use_whispers=campaign_meta.get("has_whispers"),
             use_eclipse=campaign_meta.get("has_eclipse"),
             use_shroud_second_wind2=campaign_meta.get("use_shroud_second_wind2"),
+            use_ethereal_knives=bool(campaign_meta.get("use_ethereal_knives", False)),
+            use_blade_vortex=bool(campaign_meta.get("use_blade_vortex", False)),
+            use_shadow_extraction=bool(campaign_meta.get("use_shadow_extraction", False)),
+            use_grim_bargain=bool(campaign_meta.get("use_grim_bargain", False)),
+            use_elemental_conflux=bool(campaign_meta.get("use_elemental_conflux", False)),
+            use_cloak_of_darkness=bool(campaign_meta.get("use_cloak_of_darkness", False)),
+            use_jagged_edge=bool(campaign_meta.get("use_jagged_edge", False)),
+            boss_debuff_skill=str(campaign_meta.get("boss_debuff_skill") or "none"),  # type: ignore[arg-type]
             asc_nodes=campaign_meta.get("asc_nodes") or (),
             spirit_avail=max(sp_av, 200),
         )
@@ -1437,7 +1467,7 @@ def stage_description(
     skills = {name: supports for name, supports, _ in sbar}
     names = set(skills)
     sets = {name: _skill_weapon_sets(stage, name, supports, names) for name, supports in skills.items()}
-    _clear_m_desc = str((res_stage or {}).get("clear_skill_mode") or "").strip().lower()
+    _clear_m_desc = str((campaign_meta or res_stage or {}).get("clear_skill_mode") or "").strip().lower()
     if _clear_m_desc == "whirling_blades" and "Whirling Blades" in names:
         clear = "Whirling Blades"
     elif "Blade of Night" in names and _clear_m_desc in ("", "blade_of_night"):
@@ -1478,8 +1508,8 @@ def stage_description(
     if quest:
         lines.insert(0, f"<rgb(255, 220, 110)>{{Quest / Asc:}} {quest}")
     guide = "\n".join(lines)
-    if len(guide) > 520:
-        raise ValueError(f"Stage {stage} guide exceeds 520 characters ({len(guide)})")
+    if len(guide) > 550:
+        raise ValueError(f"Stage {stage} guide exceeds 550 characters ({len(guide)})")
     return guide
 
 
@@ -2232,6 +2262,15 @@ def generate_pob2_xml(
                 q = 0
             elif sk_name == "Lightning Bolt" and sd_am_low == "choir_of_the_storm":
                 glv = 13
+                q = 0
+            elif str(
+                sd.get("body_mode_override") or sd.get("body_mode") or ""
+            ).strip().lower() == "coming_calamity" and sk_name in (
+                "Herald of Ice",
+                "Herald of Thunder",
+                "Herald of Ash",
+            ):
+                glv = 14
                 q = 0
             elif is_no_res_grant:
                 glv = 14 if sk_name in ("Cast on Elemental Ailment", "Cast on Critical") else 18

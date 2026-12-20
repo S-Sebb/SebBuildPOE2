@@ -2965,6 +2965,7 @@ def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -
             use_eclipse=sm["has_eclipse"],
             use_shroud_second_wind2=sm.get("use_shroud_second_wind2"),
             enforce_sustain=True,
+            **opt._campaign_extra_skill_kwargs(sm),
         )
         assert r_saved is not None, f"Saved Act {act} winner failed 120s durable sustain qualification!"
         assert r_saved["boss_oom_events"] == 0 and r_saved["clear_oom_events"] == 0
@@ -3005,6 +3006,7 @@ def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -
                     use_eclipse=sm["has_eclipse"],
                     use_shroud_second_wind2=sm.get("use_shroud_second_wind2"),
                     enforce_sustain=True,
+                    **opt._campaign_extra_skill_kwargs(sm),
                 )
                 if (
                     r_tr is not None
@@ -3054,6 +3056,7 @@ def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -
                             use_eclipse=smo["has_eclipse"],
                             use_shroud_second_wind2=smo.get("use_shroud_second_wind2"),
                             enforce_sustain=True,
+                            **opt._campaign_extra_skill_kwargs(smo),
                         )
                         if ro is None or not ro.get("steady_no_flask_sustain_ok"):
                             all_ok_try = False
@@ -3947,6 +3950,7 @@ def test_campaign_ring_search_recovers_sustain_and_improves_mana_floor():
         bon_supports=list(links),
         clear_skill_mode="blade_of_night",
         use_wind_dancer=True,
+        use_jagged_edge=False,
         dagger_base="Engraved Knife",
     )
     travel = inv_b.plan_10stage_travel_maps_for_results(pack)[2]

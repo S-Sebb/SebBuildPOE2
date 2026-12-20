@@ -3367,6 +3367,11 @@ struct CampBossInput {
     double ee_dmg[2];      // [unb_on]
     double shade_dmg[4];   // [(unb_on << 1) | ib_on]
     const CampHitSlot* p_slots;  // 16: (is_amb << 3) | (unb << 2) | (whisp << 1) | ib
+    int32_t has_ek;
+    double ek_cost;
+    double ek_dt_boss;
+    double ek_stealth_burst_boss;
+    double ambush_cb_frac;
 };
 
 struct CampBossOutput {
@@ -3376,8 +3381,8 @@ struct CampBossOutput {
     double min_mana_pct;
     int32_t oom;
     int32_t oom_60s;
-    int32_t paid[6];   // eclipse, unbound_avatar, whispers, shroud, shadow_assault, elemental_expression
-    int32_t failed[6];
+    int32_t paid[7];   // eclipse, unbound_avatar, whispers, shroud, shadow_assault, elemental_expression, ethereal_knives
+    int32_t failed[7];
     double spend_tot;
     double rec_tot;
     double leech_tot;
@@ -3426,6 +3431,7 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
     double dark_b = in->prebuilt_opener ? static_cast<double>(in->max_dark) : 0.0;
     double glory_b = in->prebuilt_opener ? 100.0 : 0.0;
     bool shroud_amb_pending = false;
+    bool ek_done_this_stealth = false;
     double whisp_emp = 0.0;
     int c_idx = 0;
 
@@ -3537,12 +3543,24 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
                 dark_b = new_d;
                 glory_b = std::min(100.0, glory_b + act_g);
                 shroud_amb_pending = true;
+                ek_done_this_stealth = false;
                 if (t_b >= boss_T - 1e-9) break;
                 if (try_cast_eclipse() && t_b >= boss_T - 1e-9) break;
             } else {
                 ++b_oom;
                 ++out->failed[3];
             }
+        }
+
+        if (in->has_ek && shroud_amb_pending && !ek_done_this_stealth && m_cur >= in->ek_cost) {
+            m_cur -= in->ek_cost;
+            if (m_cur < min_m) min_m = m_cur;
+            b_spend += in->ek_cost;
+            ++out->paid[6];
+            ek_done_this_stealth = true;
+            b_dmg += in->ek_stealth_burst_boss;
+            adv_time(std::min(in->ek_dt_boss, boss_T - t_b));
+            if (t_b >= boss_T - 1e-9) break;
         }
 
         bool ambush_now = in_ecl || shroud_amb_pending;
@@ -3572,6 +3590,9 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
             double p1_dmg, p1_phys, p1_cold, p1_light;
             eval_camp_hit_slot(in->p_slots[pmask], exp_dark, ambush_now, in->max_dark, p1_dmg, p1_phys, p1_cold, p1_light);
             b_dmg += static_cast<double>(n_hits) * p1_dmg;
+            if (ambush_now && in->ambush_cb_frac > 0.0) {
+                b_dmg += p1_dmg * in->ambush_cb_frac * 0.65;
+            }
             if (p1_dmg > 0.0) {
                 ail.freeze_buildup_mult = in->camp_frz_mult + ((in->has_lunaris && ambush_now) ? 1.0 : 0.0);
                 ail.on_hit_group_pos(

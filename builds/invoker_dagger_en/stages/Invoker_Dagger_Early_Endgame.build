@@ -123,13 +123,6 @@
       ]
     },
     {
-      "id": "criticals43_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield18",
       "level_interval": [
         1,
@@ -143,13 +136,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack_speed46",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "evasion_and_energy_shield27",
@@ -172,7 +158,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "melee38",
@@ -211,6 +197,13 @@
     },
     {
       "id": "evasion_and_energy_shield26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental41_",
       "level_interval": [
         1,
         100
@@ -304,7 +297,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "shadow_stealth21",
@@ -468,19 +461,12 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "criticals37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity43",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack22",
@@ -573,7 +559,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed5",
@@ -613,6 +599,13 @@
     },
     {
       "id": "criticals12",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental22",
       "level_interval": [
         1,
         100
@@ -672,6 +665,13 @@
     },
     {
       "id": "evasion_and_energy_shield32",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "fire34",
       "level_interval": [
         1,
         100
@@ -846,14 +846,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
+          "id": "Metadata/Items/Gems/SupportGemSupercritical",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemSupercritical",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100

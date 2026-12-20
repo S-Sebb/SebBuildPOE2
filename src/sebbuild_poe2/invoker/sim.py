@@ -2614,7 +2614,8 @@ def resolve_endgame_skill_bar_config(
     soul_springs_meta_res_eff = 50.0 if use_soul_springs else 0.0
 
     if coming_calamity:
-        # The_Coming_Calamity.txt: "Herald Skills have no Reservation" — run all 3 elemental Heralds at 0 Spirit!
+        # Live `poe2db.tw/us/The_Coming_Calamity`: Grants Lv14 Herald of Ice, Thunder, and Ash with NORMAL 30-Spirit
+        # reservation each (PoE2 1.0 has NO 'Herald Skills have no Reservation' line!).
         for _cc_h in ("Herald of Ice", "Herald of Thunder", "Herald of Ash"):
             _cc_sups = (
                 herald_sups
@@ -2629,7 +2630,10 @@ def resolve_endgame_skill_bar_config(
                     )
                 )
             )
-            spirit_skills.append(sc.PersistentSpiritSkill(_cc_h, 0.0, extra_spirit=_host_extra_spirit(_cc_sups)))
+            _cc_base_sp = 0.0 if (am_low == "lament_herald" and _cc_h == herald_skill_name) else 30.0
+            spirit_skills.append(
+                sc.PersistentSpiritSkill(_cc_h, _cc_base_sp, extra_spirit=_host_extra_spirit(_cc_sups))
+            )
     elif herald_skill_name is not None:
         herald_base_sp = 0.0 if am_low == "lament_herald" else 30.0
         spirit_skills.append(
@@ -6829,12 +6833,11 @@ def eval_v7_build(
         _arch_wither_ch = 0.0
 
     # Withered stack steady-state (max 10, 4s duration, 5% inc Chaos Hit Damage Taken each with Withering Disintegration).
+    # Only count Wither from genuinely active/equipped sources (Archon of Chayula or Blighted Blade; never phantom supports).
     _est_boss_aps = max(1.0, mh["aps"] * 1.1 * (1.0 + (inc_as_base + as_sup_inc) / 100.0))
     _est_total_hits_s = _est_boss_aps * (1.5 + 0.4 * shades_total)
-    _wither_rate_s = (
-        archon_uptime * _arch_wither_ch * _est_total_hits_s
-        + (0.50 * _est_boss_aps * 0.55 if has_blighted_blade else 0.0)
-        + (20.0 if eff_boss_mode == "chayula_decay_bv_wb" else 0.0)  # Withering Touch on BV/WB rapid hits
+    _wither_rate_s = archon_uptime * _arch_wither_ch * _est_total_hits_s + (
+        0.50 * _est_boss_aps * 0.55 if has_blighted_blade else 0.0
     )
     wither_stacks = min(10.0, _wither_rate_s * 4.0)
     wither_chaos_taken_mult = (1.0 + 0.05 * wither_stacks) if has_wither_disint else 1.0
@@ -7007,7 +7010,8 @@ def eval_v7_build(
             _res_mult_cache[ck] = val
             return val
         if g.get("coming_calamity", 0.0) > 0.0:
-            # Priority-1 `Uniques/body.lua:495`: "Enemies in your Presence have no Elemental Resistances"
+            # Priority-1 live `poe2db.tw/us/The_Coming_Calamity`:
+            # "Enemies in your Presence have no Elemental Resistances"
             # Overrides enemy Elemental Resistances to 0% for ALL hits across all 3 Monk ascendancies!
             val = 1.0
             _res_mult_cache[ck] = val
@@ -8037,18 +8041,28 @@ def eval_v7_build(
 
     # 3. Whirling Blades (`WhirlingBladesPlayer`, `act_int.lua:32085-32210`):
     #    additionalAttackTime=0.60, 200% more Impale Mag (3.0x), N_proj = floor((20+floor(0.25*Q)+amb_dark)*1.35 DW).
+    #    All attack-speed, hit-damage, and Impale multipliers are derived STRICTLY from socketed `Whirling Blades` supports
+    #    (`Rapid Attacks II` = +20% AS per `Rapid_Attacks_II.txt:54` & `sup_dex.lua:4653`; zero phantom multipliers!).
+    _wb_socketed_sups = next((list(s_l) for s_n, s_l in skill_bar_cfg["skill_entries"] if s_n == "Whirling Blades"), [])
+    _wb_sups_set = set(_wb_socketed_sups)
     _wb_lv = max(1, min(35, gem_base_lv + all_gem_lv))
     _wb_q = 20 + fists_qual_bonus
     _wb_ad = WHIRLING_BLADES_AD_TABLE[_wb_lv]
-    _wb_as_mult = max(0.2, 1.0 + (inc_as_base + 25.0) / 100.0)  # Rapid Attacks II
+    _wb_ra_as = 20.0 if "Rapid Attacks II" in _wb_sups_set else (15.0 if "Rapid Attacks I" in _wb_sups_set else 0.0)
+    _wb_as_mult = max(0.2, 1.0 + (inc_as_base + _wb_ra_as) / 100.0)
     _wb_boss_dt = (1.0 / max(0.5, mh["aps"]) + 0.60) / _wb_as_mult
     _wb_base_mana = WHIRLING_BLADES_MANA_TABLE[_wb_lv]
-    _wb_has_eff2 = eff_clear_mode == "whirling_blades" or eff_boss_mode == "chayula_decay_bv_wb"
+    _wb_has_eff2 = "Efficiency II" in _wb_sups_set
+    _wb_cost_mult_prod = (
+        (1.20 if "Close Combat II" in _wb_sups_set else 1.0)
+        * (1.20 if "Elemental Armament II" in _wb_sups_set else 1.0)
+        * (1.20 if "Ice Bite II" in _wb_sups_set else 1.0)
+    )
     _wb_cost = max(
         1.0,
         _pob2_staged_mana_cost(
             _wb_base_mana,
-            1.35 if _wb_has_eff2 else 1.0,
+            _wb_cost_mult_prod,
             inc_pct=cost_inc_pct,
             more_type_mult=eb_mana_more,
             more_cost_mult=0.60 if _wb_has_eff2 else 1.0,
@@ -8061,53 +8075,76 @@ def eval_v7_build(
     _wb_boss_hits_norm = min(_wb_n_proj_norm, max(4, round(0.20 * _wb_n_proj_norm)))
     _wb_boss_hits_amb = min(_wb_n_proj_amb, max(4, round(0.20 * _wb_n_proj_amb)))
     _wb_needed = bool(eff_use_wb_battery or eff_clear_mode == "whirling_blades")
+    # Support-derived multipliers ONLY (Close Combat II +25% boss / +15% clear close-range; Ele Arm II +25% Ele share;
+    # zero multiplier when socketed only with Rapid Attacks II!).
+    _wb_tot_base_dmg = sum(0.5 * (base_min_map[dt] + base_max_map[dt]) for dt in mech.DAMAGE_TYPES)
+    _wb_ele_base_share = sum(0.5 * (base_min_map[dt] + base_max_map[dt]) for dt in ("fire", "cold", "lightning")) / max(
+        1e-9, _wb_tot_base_dmg
+    )
+    _wb_cc_boss = 1.25 if "Close Combat II" in _wb_sups_set else 1.0
+    _wb_cc_clear = 1.15 if "Close Combat II" in _wb_sups_set else 1.0
+    _wb_ea_mult = (1.0 + 0.25 * _wb_ele_base_share) if "Elemental Armament II" in _wb_sups_set else 1.0
+    _wb_sup_more_boss = _wb_cc_boss * _wb_ea_mult
+    _wb_sup_more_clear = _wb_cc_clear * _wb_ea_mult
+    _wb_impale_more = _wb_cc_boss * (
+        1.25 if ("Elemental Armament II" in _wb_sups_set and _legacy_winters_bite_on) else 1.0
+    )
     _wb_hit_boss_1 = (
-        _eval_simple_attack_hit(_wb_ad * 1.30 * 1.25 * 1.25, extra_inc=_vol_boss_inc + agg.get("inc_proj", 0.0))
+        _eval_simple_attack_hit(_wb_ad * _wb_sup_more_boss, extra_inc=_vol_boss_inc + agg.get("inc_proj", 0.0))
         if _wb_needed
         else 0.0
     )
     _wb_hit_clear_1 = (
-        _eval_simple_attack_hit(_wb_ad * 1.30 * 1.25 * 1.25, extra_inc=agg.get("inc_proj", 0.0))
+        _eval_simple_attack_hit(_wb_ad * _wb_sup_more_clear, extra_inc=agg.get("inc_proj", 0.0))
         if eff_clear_mode == "whirling_blades"
         else 0.0
     )
     _wb_impale_stored_1 = (
-        0.30 * (1.0 + _impale_mag_inc / 100.0) * 3.0 * _premit_impale_base(_wb_ad * 1.35, _vol_boss_inc)
+        0.30 * (1.0 + _impale_mag_inc / 100.0) * 3.0 * _premit_impale_base(_wb_ad * _wb_impale_more, _vol_boss_inc)
     )
     _wb_impales_per_hit = 5 if _belmunds_on else 1
 
     # 4. Blade Vortex (`BladeVortexPlayer`, `act_int.lua:24415-24722`):
     #    200% base AS x 1.30 DW = 260% extraction rate; max 50 blades; 1.50 rev/s; 8+2Q hits/blade Boss (div 0.35 Clear);
     #    Excision extracts 2 Impales -> +100% more blade dmg (2.0x); Spectral Impale -> +50% Gain as Extra Chaos!
+    #    All support scaling derived strictly from socketed Blade Vortex supports (`Rapid Attacks II` = +20% AS!).
+    _bv_socketed_sups = next((list(s_l) for s_n, s_l in skill_bar_cfg["skill_entries"] if s_n == "Blade Vortex"), [])
+    _bv_sups_set = set(_bv_socketed_sups)
     _bv_lv = max(1, min(35, gem_base_lv + all_gem_lv))
     _bv_q = 20 + fists_qual_bonus
     _bv_ad = BLADE_VORTEX_AD_TABLE[_bv_lv]
     _bv_max_hits_boss = BLADE_VORTEX_MAX_HITS_TABLE[_bv_lv] + float(int(0.10 * _bv_q))
-    _bv_extract_as = max(0.5, mh["aps"] * 2.0 * 1.30 * max(0.2, 1.0 + (inc_as_base + 25.0) / 100.0))
+    _bv_ra_as = 20.0 if "Rapid Attacks II" in _bv_sups_set else (15.0 if "Rapid Attacks I" in _bv_sups_set else 0.0)
+    _bv_extract_as = max(0.5, mh["aps"] * 2.0 * 1.30 * max(0.2, 1.0 + (inc_as_base + _bv_ra_as) / 100.0))
     _bv_extract_dt = 1.0 / _bv_extract_as
     _bv_mana_per_s = max(
         1.0,
         _pob2_staged_mana_cost(
             BLADE_VORTEX_MANA_S_TABLE[_bv_lv],
-            1.35,
+            (1.20 if "Concentrated Area" in _bv_sups_set else 1.0) * (1.20 if "Excision" in _bv_sups_set else 1.0),
             inc_pct=cost_inc_pct,
             more_type_mult=eb_mana_more,
-            more_cost_mult=0.60,
+            more_cost_mult=0.60 if "Efficiency II" in _bv_sups_set else 1.0,
             cost_eff_pct=attack_eff_pct,
             life_conv_frac=life_conv_frac,
         ),
     )
     _bv_extract_mana = _bv_mana_per_s * _bv_extract_dt
-    _bv_sup_more = 1.30 * 1.30  # Concentrated Area + Brutality/Chaos/Rigwald
+    _bv_sup_more = (1.30 if "Concentrated Area" in _bv_sups_set else 1.0) * (
+        1.0 + (0.20 * _impale_chaos_mit_boss if "Chaos Attunement" in _bv_sups_set else 0.0)
+    )
+    _bv_excision_mult = 2.0 if "Excision" in _bv_sups_set else 1.0
     _bv_extract_hit = (
         _eval_simple_attack_hit(_bv_ad * _bv_sup_more, extra_inc=_vol_boss_inc + agg["inc_area"])
         if eff_use_blade_vortex
         else 0.0
     )
-    _bv_blade_hit_boss = _bv_extract_hit * 2.0  # Excision extracts 2 Impales -> +100% more blade damage!
+    _bv_blade_hit_boss = _bv_extract_hit * _bv_excision_mult
     _bv_blade_hit_spectral = _bv_blade_hit_boss * (1.0 + 0.50 * _impale_chaos_mit_boss)
     _bv_blade_hit_clear = (
-        _eval_simple_attack_hit(_bv_ad * _bv_sup_more, extra_inc=agg["inc_area"]) * 2.0 if eff_use_blade_vortex else 0.0
+        _eval_simple_attack_hit(_bv_ad * _bv_sup_more, extra_inc=agg["inc_area"]) * _bv_excision_mult
+        if eff_use_blade_vortex
+        else 0.0
     )
 
     # 5. Blade of Night Boss Enabler (applies Engulfed in Darkness 6.0s / 3 consumes + Blind for Perma-Eclipse & Decay!)
@@ -10346,7 +10383,7 @@ def eval_v7_build(
             26: 4.47,
         }
         hoi_base_lv = (
-            20
+            14
             if _coming_calamity_on
             else gm.max_legal_gem_lv("Herald of Ice", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
         )
@@ -10379,7 +10416,7 @@ def eval_v7_build(
             24: 1.65,
         }
         hot_lv = (
-            20
+            14
             if _coming_calamity_on
             else gm.max_legal_gem_lv("Herald of Thunder", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
         )
@@ -10389,7 +10426,7 @@ def eval_v7_build(
         herald_thunder_hit = round(_compute_herald_attack_hit(_hot_ad_table.get(hot_lv_eff, 0.70), "lightning"), 1)
     if eff_herald_mode == "ash" or _coming_calamity_on:
         hoa_lv = (
-            20
+            14
             if _coming_calamity_on
             else gm.max_legal_gem_lv("Herald of Ash", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
         )
@@ -10908,7 +10945,7 @@ def eval_v7_build(
                 _sa_rolls,
                 _sa_can_ailment,
             )
-    _hoa_q_add = float(int((20 + fists_qual_bonus) * 0.25))
+    _hoa_q_add = 0.0 if _coming_calamity_on else float(int((20 + fists_qual_bonus) * 0.25))
     hoa_overkill_frac_cl = (
         min(0.49 + _hoa_q_add / 100.0, (29.0 + float(hoa_lv) + _hoa_q_add) / 100.0)
         if (eff_herald_mode == "ash" or _coming_calamity_on)
@@ -14193,11 +14230,99 @@ _CAMP_WHISPERS_EXTRA_CHAOS_PCT: dict[int, float] = {
 }  # `Whispers_of_the_Damned.txt:59-135`
 _CAMP_ECLIPSE_MANA: dict[int, float] = {13: 65.0, 14: 71.0, 15: 77.0}
 _CAMP_ECLIPSE_DRAIN_BASE: dict[int, float] = {13: 8.0, 14: 7.9, 15: 7.8}  # `Eclipse.txt:65,71,77`
+# Priority-1 GGPK `Data/Skills/act_int.lua` & `act_dex.lua` campaign tables for Marks, Spirit gems, and Buffs:
+_CAMP_FREEZING_MARK_MANA: dict[int, float] = {
+    7: 33.0,
+    8: 36.0,
+    9: 39.0,
+    10: 42.0,
+    11: 46.0,
+    12: 49.0,
+    13: 52.0,
+    14: 56.0,
+    15: 59.0,
+}
+_CAMP_FREEZING_MARK_FRZ_MORE: dict[int, float] = {
+    7: 0.28,
+    8: 0.29,
+    9: 0.29,
+    10: 0.30,
+    11: 0.30,
+    12: 0.31,
+    13: 0.31,
+    14: 0.32,
+    15: 0.32,
+}
+_CAMP_SNIPERS_MARK_MANA: dict[int, float] = {
+    7: 33.0,
+    8: 36.0,
+    9: 39.0,
+    10: 42.0,
+    11: 46.0,
+    12: 49.0,
+    13: 52.0,
+    14: 56.0,
+    15: 59.0,
+}
+_CAMP_SNIPERS_MARK_CRIT_MULTI: dict[int, float] = {
+    7: 38.0,
+    8: 41.0,
+    9: 44.0,
+    10: 47.0,
+    11: 50.0,
+    12: 53.0,
+    13: 56.0,
+    14: 59.0,
+    15: 62.0,
+}
+_CAMP_JAGGED_EDGE_SHARDS: dict[int, int] = {
+    4: 5,
+    5: 6,
+    6: 7,
+    7: 8,
+    8: 9,
+    9: 10,
+    10: 11,
+    11: 12,
+    12: 13,
+    13: 14,
+    14: 15,
+    15: 16,
+}
+_CAMP_JAGGED_EDGE_PHYS: dict[int, tuple[float, float]] = {
+    4: (1.0, 2.0),
+    5: (1.0, 2.0),
+    6: (1.0, 2.0),
+    7: (1.0, 2.0),
+    8: (1.0, 3.0),
+    9: (1.0, 3.0),
+    10: (1.0, 3.0),
+    11: (1.0, 3.0),
+    12: (2.0, 3.0),
+    13: (2.0, 3.0),
+    14: (2.0, 3.0),
+    15: (2.0, 3.0),
+}
+_CAMP_ELE_CONFLUX_MORE_PCT: dict[int, float] = {14: 53.0, 15: 54.0}
+_CAMP_CLOAK_DARKNESS_GUARD: dict[int, float] = {14: 10.0, 15: 12.0}
+_CAMP_GRIM_BARGAIN_DARK_POTENCY: dict[int, float] = {
+    8: 10.0,
+    9: 11.0,
+    10: 12.0,
+    11: 13.0,
+    12: 14.0,
+    13: 15.0,
+    14: 16.0,
+    15: 17.0,
+}
 
 # Full Tier-legal Shadow Assault support pool per Act for independent single-support swap probing
 CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
     1: (
         "Cold Attunement",
+        "Lightning Attunement",
+        "Brutality I",
+        "Volatile Shades",
         "Elemental Armament I",
         "Rapid Attacks I",
         "Crescendo I",
@@ -14206,6 +14331,9 @@ CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
     ),
     2: (
         "Cold Attunement",
+        "Lightning Attunement",
+        "Brutality II",
+        "Volatile Shades",
         "Elemental Armament II",
         "Rapid Attacks I",
         "Crescendo I",
@@ -14215,6 +14343,10 @@ CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
     ),
     3: (
         "Cold Attunement",
+        "Lightning Attunement",
+        "Brutality II",
+        "Volatile Shades",
+        "Excision",
         "Elemental Armament II",
         "Close Combat I",
         "Elemental Focus",
@@ -14229,6 +14361,10 @@ CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
     ),
     4: (
         "Cold Attunement",
+        "Lightning Attunement",
+        "Brutality II",
+        "Volatile Shades",
+        "Excision",
         "Elemental Armament II",
         "Close Combat I",
         "Elemental Focus",
@@ -14246,6 +14382,13 @@ CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
     ),
     5: (
         "Cold Attunement",
+        "Lightning Attunement",
+        "Brutality II",
+        "Heft",
+        "Volatile Shades",
+        "Excision",
+        "Execute III",
+        "Ancestral Crescendo",
         "Elemental Armament II",
         "Close Combat II",
         "Elemental Focus",
@@ -14263,6 +14406,13 @@ CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
     ),
     6: (
         "Cold Attunement",
+        "Lightning Attunement",
+        "Brutality II",
+        "Heft",
+        "Volatile Shades",
+        "Excision",
+        "Execute III",
+        "Ancestral Crescendo",
         "Elemental Armament II",
         "Close Combat II",
         "Elemental Focus",
@@ -14395,6 +14545,8 @@ CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Efficiency I",
         "Rapid Attacks I",
         "Cold Attunement",
+        "Lightning Attunement",
+        "Brutality I",
         "Elemental Armament I",
     ),
     2: (
@@ -14402,6 +14554,8 @@ CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Efficiency I",
         "Rapid Attacks I",
         "Cold Attunement",
+        "Lightning Attunement",
+        "Brutality II",
         "Elemental Armament II",
         "Momentum",
         "Freeze",
@@ -14412,6 +14566,9 @@ CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Efficiency I",
         "Rapid Attacks I",
         "Cold Attunement",
+        "Lightning Attunement",
+        "Brutality II",
+        "Excision",
         "Elemental Armament II",
         "Momentum",
         "Freeze",
@@ -14426,6 +14583,9 @@ CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Efficiency II",
         "Rapid Attacks II",
         "Cold Attunement",
+        "Lightning Attunement",
+        "Brutality II",
+        "Excision",
         "Elemental Armament II",
         "Momentum",
         "Freeze",
@@ -14442,6 +14602,11 @@ CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Efficiency II",
         "Rapid Attacks II",
         "Cold Attunement",
+        "Lightning Attunement",
+        "Brutality II",
+        "Heft",
+        "Excision",
+        "Execute III",
         "Elemental Armament II",
         "Momentum",
         "Freeze",
@@ -14458,6 +14623,11 @@ CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Efficiency II",
         "Rapid Attacks II",
         "Cold Attunement",
+        "Lightning Attunement",
+        "Brutality II",
+        "Heft",
+        "Excision",
+        "Execute III",
         "Elemental Armament II",
         "Momentum",
         "Freeze",
@@ -14596,7 +14766,7 @@ def resolve_campaign_skill_bar_config(
     *,
     sa_supports: Sequence[str] | None = None,
     bon_supports: Sequence[str] | None = None,
-    clear_skill_mode: Literal["blade_of_night", "shadow_assault"] = "blade_of_night",
+    clear_skill_mode: Literal["blade_of_night", "shadow_assault", "whirling_blades"] = "blade_of_night",
     herald_mode: Literal["ice", "thunder", "ash", "blood", "chayula", "none"] = "ice",
     use_wind_dancer: bool | None = None,
     use_ghost_dance: bool = False,
@@ -14604,6 +14774,14 @@ def resolve_campaign_skill_bar_config(
     use_whispers: bool | None = None,
     use_eclipse: bool | None = None,
     use_shroud_second_wind2: bool | None = None,
+    use_ethereal_knives: bool = False,
+    use_blade_vortex: bool = False,
+    use_shadow_extraction: bool = False,
+    use_grim_bargain: bool = False,
+    use_elemental_conflux: bool = False,
+    use_cloak_of_darkness: bool = False,
+    use_jagged_edge: bool = False,
+    boss_debuff_skill: Literal["none", "snipers_mark", "freezing_mark", "elemental_weakness", "despair"] = "none",
     asc_nodes: Sequence[str] = (),
     spirit_avail: int = 30,
 ) -> dict | None:
@@ -14611,7 +14789,7 @@ def resolve_campaign_skill_bar_config(
     if stage_num not in CAMPAIGN_STAGE_CONFIG:
         return None
     eff_clear_mode = (clear_skill_mode or "blade_of_night").strip().lower()
-    if eff_clear_mode not in ("blade_of_night", "shadow_assault"):
+    if eff_clear_mode not in ("blade_of_night", "shadow_assault", "whirling_blades"):
         return None
     cfg = CAMPAIGN_STAGE_CONFIG[stage_num]
     lv = int(cfg["level"])
@@ -14619,23 +14797,57 @@ def resolve_campaign_skill_bar_config(
     bon_lv = sa_lv
     n_sa_sups = int(cfg["n_supports"])
     meta = gm.load_all_gem_meta()
+    asc_set = {str(n) for n in (asc_nodes or ())}
 
     # Exact Priority-1 unlock checks:
-    # - Blade of Night: Tier 3 Uncut Skill Gem, req_lv=6 (`Blade_of_Night.txt:57-83, 224-242`; Act 1 Lv1-5 fallback: Dagger Stab)
-    # - Shadow Assault: req_lv=14 (Act 1+)
-    # - Shroud: req_lv=1 (Act 1+)
-    # - Whispers of the Damned: req_lv=14 (Act 1+; default active Act 2+)
-    # - Eclipse: req_lv=52, min_level=13 (Act 4 Lv54+ legal; default active Act 5+)
-    # - Herald of Ice/Thunder/Ash, Wind Dancer, Ghost Dance: req_lv=10 (Act 1+)
+    # - Ethereal Knives: Tier 1, req_lv=1 (Act 1+)
+    # - Blade of Night: Tier 3, req_lv=6 (Act 1 Lv6+; Lv1-5 fallback: Dagger Stab)
+    # - Shadow Assault / Whispers of the Damned: Tier 5, req_lv=14 (Act 1+)
+    # - Whirling Blades / Shadow Extraction / Marks / Elemental Weakness: Tier 7, req_lv=22 (Act 2+)
+    # - Grim Bargain: Tier 8 Spirit, req_lv=26, 60 Spirit (Act 2+)
+    # - Despair: Tier 9, req_lv=31 (Act 3+)
+    # - Blade Vortex: Tier 11, req_lv=41 (Act 3+)
+    # - Eclipse: Tier 13, req_lv=52 (Act 4+)
+    # - Elemental Conflux / Cloak of Darkness: Tier 14 Spirit, req_lv=58, 60 Spirit (Act 5+)
+    # - Herald of Ice/Thunder/Ash/Blood, Jagged Edge, Wind Dancer, Ghost Dance: Tier 4 Spirit, req_lv=10, 30 Spirit (Act 1+)
     if eff_clear_mode == "blade_of_night" and lv < 6:
         return None
+    if eff_clear_mode == "whirling_blades" and lv < 22:
+        return None
+    eff_ek = bool(use_ethereal_knives)
+    eff_bv = bool(use_blade_vortex)
+    if eff_bv and lv < 41:
+        return None
+    eff_se = bool(use_shadow_extraction)
+    if eff_se and lv < 22:
+        return None
+    eff_gb = bool(use_grim_bargain)
+    if eff_gb and lv < 26:
+        return None
+    eff_ec = bool(use_elemental_conflux)
+    if eff_ec and lv < 58:
+        return None
+    eff_cod = bool(use_cloak_of_darkness)
+    if eff_cod and lv < 58:
+        return None
+    eff_je = bool(use_jagged_edge)
+    if eff_je and lv < 10:
+        return None
+    eff_debuff = (boss_debuff_skill or "none").strip().lower()
+    if eff_debuff not in ("none", "snipers_mark", "freezing_mark", "elemental_weakness", "despair"):
+        return None
+    if eff_debuff in ("snipers_mark", "freezing_mark", "elemental_weakness") and lv < 22:
+        return None
+    if eff_debuff == "despair" and lv < 31:
+        return None
+
     eff_whispers = (stage_num >= 2) if use_whispers is None else bool(use_whispers)
     eff_eclipse = (stage_num >= 5) if use_eclipse is None else bool(use_eclipse)
     if eff_eclipse and lv < 52:
         return None  # Guard: Eclipse requires Lv52 (Tier 13) -> illegal in Acts 1-3!
 
     eff_herald = herald_mode if herald_mode in ("ice", "thunder", "ash", "blood", "chayula", "none") else "ice"
-    if eff_herald == "chayula" and "34817" not in {str(n) for n in (asc_nodes or ())}:
+    if eff_herald == "chayula" and "34817" not in asc_set:
         return None  # `Herald_of_Chayula.txt:311`: requires Herald of the Dreamer (node 34817).
     eff_wd = (stage_num in (3, 4)) if use_wind_dancer is None else bool(use_wind_dancer)
     eff_gd = bool(use_ghost_dance)
@@ -14645,12 +14857,20 @@ def resolve_campaign_skill_bar_config(
     if eff_cl == 2 and stage_num < 4:
         return None  # Clarity II is Tier 4 support (Act 4+)
 
-    # Spirit budget accounting (30 Spirit per persistent skill; Herald of Chayula is 0 Spirit; 10 Clarity I, 20 Clarity II)
-    n_spirit_hosts = (1 if eff_herald not in ("none", "chayula") else 0) + (1 if eff_wd else 0) + (1 if eff_gd else 0)
-    has_persistent_host = (eff_herald != "none") or eff_wd or eff_gd
+    # Spirit budget accounting (30 Spirit per standard Herald/WD/GD/JE; 60 Spirit per GB/EC/CoD; 0 Spirit for HoC; 10/20 Clarity)
+    n_sp30 = (
+        (1 if eff_herald not in ("none", "chayula") else 0)
+        + (1 if eff_wd else 0)
+        + (1 if eff_gd else 0)
+        + (1 if eff_je else 0)
+    )
+    n_sp60 = (1 if eff_gb else 0) + (1 if eff_ec else 0) + (1 if eff_cod else 0)
+    has_persistent_host = (
+        (eff_herald != "none") or ("34817" in asc_set) or eff_wd or eff_gd or eff_je or eff_gb or eff_ec or eff_cod
+    )
     if eff_cl > 0 and not has_persistent_host:
         return None  # Clarity MUST be hosted on an active persistent Spirit skill
-    spirit_used = 30 * n_spirit_hosts + (10 if eff_cl == 1 else (20 if eff_cl == 2 else 0))
+    spirit_used = 30 * n_sp30 + 60 * n_sp60 + (10 if eff_cl == 1 else (20 if eff_cl == 2 else 0))
     if spirit_used > int(spirit_avail):
         return None
 
@@ -14737,6 +14957,7 @@ def resolve_campaign_skill_bar_config(
                 "<orange>{LV1-5 FALLBACK & 0-MANA FILLER (Lv1+):} Use before Blade of Night unlocks at Lv6 (Tier 3 Uncut Gem), and hold on stragglers/bosses if saving Mana.",
             )
         )
+    is_chayula_bar = "34817" in asc_set or "74" in asc_set
     if eff_clear_mode == "blade_of_night":
         bon_mom_hint = (
             " Finish Shroud >=2m of Blade of Night dash travel away so Momentum (+40% more) activates (Shroud travel does not count)."
@@ -14765,6 +14986,31 @@ def resolve_campaign_skill_bar_config(
                 f"<orange>{{{sa_hdr}:}} {' + '.join(sups)} — dedicated single-target boss & Shade Dash skill.",
             )
         )
+    elif eff_clear_mode == "whirling_blades":
+        wb_sups: list[str] = [
+            "Rapid Attacks II" if stage_num >= 4 else "Rapid Attacks I",
+            eff_sup,
+        ]
+        if stage_num >= 3 and len(wb_sups) < max_act_sups:
+            wb_sups.append("Fork")
+        if len(wb_sups) < max_act_sups:
+            wb_sups.append("Chaos Attunement" if (is_chayula_bar and stage_num >= 3) else "Elemental Armament II")
+        entries.append(
+            (
+                "Whirling Blades",
+                wb_sups[:max_act_sups],
+                max(7, sa_lv),
+                f"<green>{{AREA CLEAR & IMPALE ENGINE (Act {stage_num}):}} {' + '.join(wb_sups[:max_act_sups])} — 6m dash firing 27+ shotgunning spiral knives (200% more Impale Magnitude).",
+            )
+        )
+        entries.append(
+            (
+                "Shadow Assault",
+                list(sups),
+                sa_lv,
+                f"<orange>{{BOSS SKILL (Act {stage_num}):}} {' + '.join(sups)} — dedicated single-target boss & Shade Dash skill.",
+            )
+        )
     else:
         entries.append(
             (
@@ -14772,6 +15018,52 @@ def resolve_campaign_skill_bar_config(
                 list(sups),
                 sa_lv,
                 f"<orange>{{MAIN SKILL (Act {stage_num}):}} {' + '.join(sups)}.",
+            )
+        )
+    if eff_ek:
+        ek_sups: list[str] = ["Rapid Attacks II" if stage_num >= 4 else "Rapid Attacks I", eff_sup]
+        if stage_num >= 3 and len(ek_sups) < max_act_sups:
+            ek_sups.append("Fork")
+        if stage_num >= 4 and len(ek_sups) < max_act_sups:
+            ek_sups.append("Chaos Attunement" if is_chayula_bar else "Cold Attunement")
+        entries.append(
+            (
+                "Ethereal Knives",
+                ek_sups[:max_act_sups],
+                sa_lv,
+                "<orange>{STEALTH SPECTRAL IMPALE (Lv1+):} Cast inside Stealth without breaking Stealth; extracted Spectral Impales explode for 60% Chaos AoE.",
+            )
+        )
+    if eff_bv:
+        bv_sups: list[str] = [
+            "Excision",
+            "Rapid Attacks II" if stage_num >= 4 else "Rapid Attacks I",
+            eff_sup,
+        ]
+        if stage_num >= 4 and len(bv_sups) < max_act_sups:
+            bv_sups.append("Chaos Attunement" if is_chayula_bar else "Elemental Armament II")
+        entries.append(
+            (
+                "Blade Vortex",
+                bv_sups[:max_act_sups],
+                max(11, sa_lv),
+                f"<green>{{ORBITING IMPALE EXTRACTOR (Lv41+):}} {' + '.join(bv_sups[:max_act_sups])} — extracts Impales into orbiting blades (2.0x w/ Excision, 3.0x w/ Cinquedea).",
+            )
+        )
+    if eff_se:
+        se_sups: list[str] = [
+            "Rapid Attacks II" if stage_num >= 4 else "Rapid Attacks I",
+            eff_sup,
+            "Elemental Armament II",
+        ]
+        if stage_num >= 4 and len(se_sups) < max_act_sups:
+            se_sups.append("Close Combat II" if stage_num >= 5 else "Close Combat I")
+        entries.append(
+            (
+                "Shadow Extraction",
+                se_sups[:max_act_sups],
+                max(7, sa_lv),
+                "<orange>{ENGULFED SHADE GENERATOR (Lv22+):} Consumes Engulfed in Darkness for Shade Backstabs + Darkness Remnants.",
             )
         )
     entries.append(
@@ -14791,6 +15083,31 @@ def resolve_campaign_skill_bar_config(
                 "<orange>{BOSS BUFF:} Cast inside Stealth before Shadow Assault for Extra Chaos damage on Empowered strikes.",
             )
         )
+    if eff_debuff != "none":
+        _deb_map = {
+            "snipers_mark": (
+                "Sniper's Mark",
+                max(7, sa_lv),
+                "<orange>{BOSS MARK (Lv22+):} Next Crit consumes Mark for extra Crit Multi + Frenzy Charge.",
+            ),
+            "freezing_mark": (
+                "Freezing Mark",
+                max(7, sa_lv),
+                "<orange>{BOSS MARK (Lv22+):} More Freeze Buildup; Freezing grants +30% Extra Cold for 10s.",
+            ),
+            "elemental_weakness": (
+                "Elemental Weakness",
+                max(7, sa_lv),
+                "<orange>{BOSS CURSE (Lv22+):} Lowers Boss Elemental Resistances.",
+            ),
+            "despair": (
+                "Despair",
+                max(9, sa_lv),
+                "<orange>{BOSS CURSE (Lv31+):} Lowers Boss Chaos Resistance for Chaos/Decay builds.",
+            ),
+        }
+        _d_name, _d_lv, _d_note = _deb_map[eff_debuff]
+        entries.append((_d_name, [eff_sup], _d_lv, _d_note))
     if eff_eclipse:
         entries.append(
             (
@@ -14816,7 +15133,8 @@ def resolve_campaign_skill_bar_config(
         h_sups: list[str] = [mag_sup]
         reserve_for_cl = 1 if (cl_name and not clarity_attached) else 0
         h_cap = max(1, max_act_sups - reserve_for_cl)
-        # Priority-1 `Herald_of_Ash.txt:54,58-59`: unscalable Fire ignite only; `Herald_of_Blood.txt`: Physical only.
+        # Priority-1 `Herald_of_Ash.txt:54,58-59`: unscalable Fire ignite only; `Herald_of_Blood.txt`: Physical only;
+        # `Herald_of_Chayula.txt`: Chaos explosion (14% base crit) — NEVER illegal Decay support!
         if eff_herald in ("ice", "thunder"):
             if stage_num >= 2 and len(h_sups) < h_cap:
                 h_sups.append("Elemental Armament II")
@@ -14831,8 +15149,15 @@ def resolve_campaign_skill_bar_config(
         elif eff_herald == "blood":
             if stage_num >= 2 and len(h_sups) < h_cap:
                 h_sups.append("Brutality II")
-            if stage_num >= 3 and len(h_sups) < h_cap:
+            if stage_num >= 5 and len(h_sups) < h_cap:
                 h_sups.append("Heft")
+        elif eff_herald == "chayula":
+            if stage_num >= 3 and len(h_sups) < h_cap:
+                h_sups.append("Chaos Attunement")
+            if stage_num >= 5 and len(h_sups) < h_cap:
+                h_sups.append("Chaos Mastery")
+            if stage_num >= 4 and len(h_sups) < h_cap:
+                h_sups.append("Execute II")
         if cl_name and not clarity_attached and len(h_sups) < max_act_sups:
             h_sups.append(cl_name)
             clarity_attached = True
@@ -14844,10 +15169,81 @@ def resolve_campaign_skill_bar_config(
             "thunder": "Conditional Lightning bolts after Shocked-enemy Attack kill (no gain if enemies die unshocked)",
             "ash": "Conditional Fire Ignite on >=20% max-life Overkill by non-Herald Attack (no instant hit damage)",
             "blood": "Conditional Physical AoE explosion on Bleeding-enemy kill (no gain if enemies die without Bleeding)",
-            "chayula": "Ascendancy Herald: Attack hits inflict Decay; killing blows chain Chaos explosions",
+            "chayula": "Ascendancy Herald: Attack hits inflict Decay; Dreamer's Wrath & kills chain 14%-crit Chaos explosions",
         }[eff_herald]
         _h_sp_lbl = "0 SPIRIT" if eff_herald == "chayula" else "30 SPIRIT"
         entries.append((h_name, h_sups, h_lv, f"<green>{{{_h_sp_lbl}:}} {_h_cond}."))
+    elif "34817" in asc_set:
+        # Herald of the Dreamer grants 0-Spirit Herald of Chayula even when pairing a 30-Spirit Herald or no other Herald
+        hoc_sups: list[str] = [mag_sup]
+        reserve_for_cl_c = 1 if (cl_name and not clarity_attached) else 0
+        c_cap = max(1, max_act_sups - reserve_for_cl_c)
+        if stage_num >= 3 and len(hoc_sups) < c_cap:
+            hoc_sups.append("Chaos Attunement")
+        if stage_num >= 5 and len(hoc_sups) < c_cap:
+            hoc_sups.append("Chaos Mastery")
+        if stage_num >= 4 and len(hoc_sups) < c_cap:
+            hoc_sups.append("Execute II")
+        if cl_name and not clarity_attached and len(hoc_sups) < max_act_sups:
+            hoc_sups.append(cl_name)
+            clarity_attached = True
+        herald_sups_out = list(hoc_sups)
+        entries.append(
+            (
+                "Herald of Chayula",
+                hoc_sups,
+                min(sa_lv, 15),
+                "<green>{0 SPIRIT:} Ascendancy Herald: Attack hits inflict Decay; Dreamer's Wrath & kills chain 14%-crit Chaos explosions.",
+            )
+        )
+    if eff_gb:
+        gb_sups = [cl_name] if (cl_name and not clarity_attached) else []
+        if gb_sups:
+            clarity_attached = True
+        entries.append(
+            (
+                "Grim Bargain",
+                gb_sups,
+                max(8, min(sa_lv, 15)),
+                "<green>{60 SPIRIT (Lv26+):} Regenerates 3 Darkness/s on Crit Recently & boosts Darkness potency (fuels Eclipse Glory).",
+            )
+        )
+    if eff_ec:
+        ec_sups = [cl_name] if (cl_name and not clarity_attached) else []
+        if ec_sups:
+            clarity_attached = True
+        entries.append(
+            (
+                "Elemental Conflux",
+                ec_sups,
+                max(14, min(sa_lv, 15)),
+                "<green>{60 SPIRIT (Lv58+):} Cycling 53-54% more damage with the active Element.",
+            )
+        )
+    if eff_cod:
+        cod_sups = [cl_name] if (cl_name and not clarity_attached) else []
+        if cod_sups:
+            clarity_attached = True
+        entries.append(
+            (
+                "Cloak of Darkness",
+                cod_sups,
+                max(14, min(sa_lv, 15)),
+                "<green>{60 SPIRIT (Lv58+):} Converts consumed Darkness into 10-12 Guard per Darkness (4s duration).",
+            )
+        )
+    if eff_je:
+        je_sups = [cl_name] if (cl_name and not clarity_attached) else []
+        if je_sups:
+            clarity_attached = True
+        entries.append(
+            (
+                "Jagged Edge",
+                je_sups,
+                max(4, min(sa_lv, 15)),
+                "<green>{30 SPIRIT (Lv10+):} Extracting Impales grants flat Melee Physical shards.",
+            )
+        )
     if eff_wd:
         wd_sups = ["Pin"]
         reserve_for_cl_w = 1 if (cl_name and not clarity_attached) else 0
@@ -14878,11 +15274,11 @@ def resolve_campaign_skill_bar_config(
             ("Ghost Dance", gd_sups, min(12, sa_lv), "<green>{30 SPIRIT:} Recovers ES based on Evasion when Hit.")
         )
 
-    use_unbound = "64031" in asc_nodes
-    use_ee = "52448" in asc_nodes
+    use_unbound = "64031" in asc_set
+    use_ee = "52448" in asc_set
     if use_unbound:
         u_sups = ["Cooldown Recovery I"] if stage_num <= 3 else ["Cooldown Recovery II"]
-        entries.append(("Unbound Avatar", u_sups, sa_lv, "<orange>{ASCENDANCY BURST:} +40% more Elemental Damage."))
+        entries.append(("Unbound Avatar", u_sups, sa_lv, "<orange>{ASCENDANCY BURST:} +50% more Elemental Damage."))
     if use_ee:
         ee_sups = (
             ["Elemental Armament II", "Elemental Focus", eff_sup]
@@ -14897,6 +15293,46 @@ def resolve_campaign_skill_bar_config(
                 "<orange>{ASCENDANCY TRIGGER:} Triggered on Melee Crit (0.25s CD).",
             )
         )
+    if "50098" in asc_set:
+        entries.append(
+            (
+                "Into the Breach",
+                [],
+                sa_lv,
+                "<rgb(180, 120, 255)>{ASCENDANCY (0 SPIRIT):} Spawns Flames of Chayula remnants.",
+            )
+        )
+    if "34567" in asc_set:
+        entries.append(
+            (
+                "Archon of Chayula",
+                [],
+                sa_lv,
+                "<rgb(180, 120, 255)>{ASCENDANCY BURST (100 Glory):} +20% more Phys/Chaos + Wither + Chayula's Will.",
+            )
+        )
+    if "19370" in asc_set:
+        entries.append(
+            (
+                "Hollow Focus",
+                [],
+                sa_lv,
+                "<orange>{ASCENDANCY (0 SPIRIT):} Spawns ethereal bells that shatter in guaranteed-crit AoE.",
+            )
+        )
+    if "17356" in asc_set:
+        entries.append(
+            (
+                "Hollow Resonance",
+                [],
+                sa_lv,
+                "<orange>{ASCENDANCY (0 SPIRIT):} Crits trigger back-bell shockwaves (0.50s CD).",
+            )
+        )
+
+    # Keep campaign skill bar concise enough for the in-game <= 550-char guide (`{Set I:}` / `{Set II:}` list every skill)
+    if sum(len(sk_name) + 2 for sk_name, *_ in entries) * 2 + 180 > 550:
+        return None
 
     # Compute exact gem & support attribute requirements across the entire exported bar
     req_s = req_d = req_i = 0
@@ -14936,6 +15372,14 @@ def resolve_campaign_skill_bar_config(
         "has_whispers": eff_whispers,
         "has_eclipse": eff_eclipse,
         "use_shroud_second_wind2": eff_shroud_sw2,
+        "use_ethereal_knives": eff_ek,
+        "use_blade_vortex": eff_bv,
+        "use_shadow_extraction": eff_se,
+        "use_grim_bargain": eff_gb,
+        "use_elemental_conflux": eff_ec,
+        "use_cloak_of_darkness": eff_cod,
+        "use_jagged_edge": eff_je,
+        "boss_debuff_skill": eff_debuff,
         "use_unbound": use_unbound,
         "use_ee": use_ee,
         "shroud_supports": shroud_sups,
@@ -14957,7 +15401,7 @@ def eval_campaign_stage_build(
     asc_nodes: Sequence[str] | None = None,
     sa_supports: Sequence[str] | None = None,
     bon_supports: Sequence[str] | None = None,
-    clear_skill_mode: Literal["blade_of_night", "shadow_assault"] = "blade_of_night",
+    clear_skill_mode: Literal["blade_of_night", "shadow_assault", "whirling_blades"] = "blade_of_night",
     travel_map: Mapping[str, str] | None = None,
     karui_lesson: Literal["rakiata", "kaom"] = "kaom",
     campaign_jewel_mod: tuple[str, float] = ("es_pct", 15.0),
@@ -14972,6 +15416,14 @@ def eval_campaign_stage_build(
     use_whispers: bool | None = None,
     use_eclipse: bool | None = None,
     use_shroud_second_wind2: bool | None = None,
+    use_ethereal_knives: bool = False,
+    use_blade_vortex: bool = False,
+    use_shadow_extraction: bool = False,
+    use_grim_bargain: bool = False,
+    use_elemental_conflux: bool = False,
+    use_cloak_of_darkness: bool = False,
+    use_jagged_edge: bool = False,
+    boss_debuff_skill: Literal["none", "snipers_mark", "freezing_mark", "elemental_weakness", "despair"] = "none",
     shroud_reset_mode: Literal["break_on_use", "non_ambush_only", "never"] = "break_on_use",
     bon_entry_dist_m: float = 0.0,
     enforce_sustain: bool = False,
@@ -15010,12 +15462,20 @@ def eval_campaign_stage_build(
     elif int(cfg["asc_points"]) == 0:
         eff_asc = []
 
-    use_sunder = "63713" in eff_asc
-    use_unbound = "64031" in eff_asc
-    use_ee = "52448" in eff_asc
-    use_grace = "8143" in eff_asc
-    use_protect = "65173" in eff_asc
-    use_meditate = "12876" in eff_asc
+    eff_asc_set = {str(n) for n in eff_asc}
+    use_sunder = "63713" in eff_asc_set
+    use_unbound = "64031" in eff_asc_set
+    use_ee = "52448" in eff_asc_set
+    use_grace = "8143" in eff_asc_set
+    use_protect = "65173" in eff_asc_set
+    use_meditate = "12876" in eff_asc_set
+    use_chayula_waking = "50098" in eff_asc_set
+    use_chayula_lucid = "52395" in eff_asc_set
+    use_chayula_archon = "34567" in eff_asc_set
+    use_chayula_sap = "25781" in eff_asc_set
+    use_chayula_shared = "41076" in eff_asc_set
+    use_ma_adept = "41751" in eff_asc_set
+    use_ma_master = "61586" in eff_asc_set
 
     # 1. Build REAL exportable campaign LiteralItem gear & aggregate exact stats
     camp_items, gear_meta = dit.build_campaign_dagger_loadout(
@@ -15045,6 +15505,14 @@ def eval_campaign_stage_build(
         use_whispers=use_whispers,
         use_eclipse=use_eclipse,
         use_shroud_second_wind2=use_shroud_second_wind2,
+        use_ethereal_knives=use_ethereal_knives,
+        use_blade_vortex=use_blade_vortex,
+        use_shadow_extraction=use_shadow_extraction,
+        use_grim_bargain=use_grim_bargain,
+        use_elemental_conflux=use_elemental_conflux,
+        use_cloak_of_darkness=use_cloak_of_darkness,
+        use_jagged_edge=use_jagged_edge,
+        boss_debuff_skill=boss_debuff_skill,
         asc_nodes=eff_asc,
         spirit_avail=spirit_avail,
     )
@@ -15064,6 +15532,14 @@ def eval_campaign_stage_build(
     has_whispers = bool(bar_cfg["has_whispers"])
     has_eclipse = bool(bar_cfg["has_eclipse"])
     has_shroud_sw2 = bool(bar_cfg["use_shroud_second_wind2"])
+    has_ek = bool(bar_cfg.get("use_ethereal_knives", False))
+    has_bv = bool(bar_cfg.get("use_blade_vortex", False))
+    has_se = bool(bar_cfg.get("use_shadow_extraction", False))
+    has_gb = bool(bar_cfg.get("use_grim_bargain", False))
+    has_ec = bool(bar_cfg.get("use_elemental_conflux", False))
+    has_cod = bool(bar_cfg.get("use_cloak_of_darkness", False))
+    has_je = bool(bar_cfg.get("use_jagged_edge", False))
+    eff_debuff = str(bar_cfg.get("boss_debuff_skill") or "none")
 
     # 3. Aggregate passive + ascendancy + Act 2–6 1-mod campaign jewels
     agg: dict[str, float] = defaultdict(float)
@@ -15170,10 +15646,16 @@ def eval_campaign_stage_build(
     has_ea1 = "Elemental Armament I" in sup_set
     has_ele_focus = "Elemental Focus" in sup_set
     has_cold_att = "Cold Attunement" in sup_set
+    has_light_att = "Lightning Attunement" in sup_set
+    has_brut1 = "Brutality I" in sup_set
+    has_brut2 = "Brutality II" in sup_set
+    has_pure_brut = "Pure Brutality" in sup_set
+    has_heft = "Heft" in sup_set
     has_ib2 = "Ice Bite II" in sup_set
     has_over2 = "Overabundance II" in sup_set
     has_cresc2 = "Crescendo II" in sup_set
     has_cresc1 = "Crescendo I" in sup_set
+    has_anc_cresc = "Ancestral Crescendo" in sup_set
     has_cresc_any = has_cresc2 or has_cresc1
     has_rapid2 = "Rapid Attacks II" in sup_set
     has_rapid1 = "Rapid Attacks I" in sup_set
@@ -15183,6 +15665,11 @@ def eval_campaign_stage_build(
     has_mag1 = "Magnified Area I" in sup_set
     has_mag2 = "Magnified Area II" in sup_set
     has_exec2 = "Execute II" in sup_set
+    has_exec3 = "Execute III" in sup_set
+    has_biting2 = "Biting Frost II" in sup_set
+    has_sa_impale = "Impale" in sup_set
+    has_sa_excision = "Excision" in sup_set
+    has_vol_shades = "Volatile Shades" in sup_set
     has_supercrit = "Supercritical" in sup_set
     has_embitter = "Embitter" in sup_set
 
@@ -15190,11 +15677,17 @@ def eval_campaign_stage_build(
     sup_cost_m = (
         (1.20 if (has_cc2 or has_cc1) else 1.0)
         * (1.20 if (has_ea2 or has_ea1) else 1.0)
-        * (1.20 if has_cresc_any else 1.0)
+        * (1.20 if (has_cresc_any or has_anc_cresc) else 1.0)
         # `Heavy_Swing.txt` / GGPK `sup_str.lua:4498-4528`: no manaMultiplier (100%)
         * (1.20 if has_chaos_att else 1.0)
+        * (1.20 if (has_brut1 or has_brut2 or has_pure_brut) else 1.0)
+        * (1.20 if has_heft else 1.0)
+        * (1.20 if has_sa_impale else 1.0)
+        * (1.10 if has_sa_excision else 1.0)
+        * (1.20 if has_vol_shades else 1.0)
+        * (1.20 if has_biting2 else 1.0)
         * (1.30 if (has_mag1 or has_mag2) else 1.0)  # `Magnified_Area_I/II.txt:70-71`: 130% Cost Multiplier
-        * (1.10 if has_exec2 else 1.0)
+        * (1.10 if (has_exec2 or has_exec3) else 1.0)
     )
     sa_more_cost = 0.60 if has_eff2 else (0.70 if has_eff1 else 1.0)
     cost_eff_tot = agg["mana_cost_eff"] + agg.get("cost_efficiency", 0.0)
@@ -15330,16 +15823,35 @@ def eval_campaign_stage_build(
         0.5, float(g_raw["weapon_aps"]) * max(0.2, 1.0 + as_inc_clear / 100.0) * (0.90 if has_heavy else 1.0) * 0.90
     )
 
-    # Weapon average base damage (MH+OH average + global flat ele/phys from rings/gloves)
+    # Campaign dagger implicits from `items_base.py` (all 5 newly wired Priority-1 implicits!)
+    has_ambush_bleed = g.get("ambush_bleed", 0.0) > 0.0
+    ambush_cb_frac = g.get("ambush_corrupted_blood_pct", 0.0) / 100.0
+    ambush_ar_break = g.get("ambush_armour_break", 0.0)
+    has_electrified_impales = g.get("electrified_impales", 0.0) > 0.0
+    extra_impale_extract = round(g.get("extra_impale_extract", 0.0))
+    # Jagged Edge (30 Spirit, Tier 4): flat Melee Physical shards ONLY when an Impale source exists!
+    camp_has_impale_src = (
+        has_ek or (eff_clear_mode == "whirling_blades") or has_sa_impale or ("Impale" in set(bon_sups))
+    )
+    je_min_add = je_max_add = 0.0
+    if has_je and camp_has_impale_src:
+        _je_lv = max(4, min(15, sa_lv))
+        _je_sh = float(_CAMP_JAGGED_EDGE_SHARDS.get(_je_lv, 6))
+        _je_lo, _je_hi = _CAMP_JAGGED_EDGE_PHYS.get(_je_lv, (1.0, 2.0))
+        _je_fill = 0.80 if (has_bv or extra_impale_extract > 0 or has_sa_excision) else 0.55
+        je_min_add = _je_sh * _je_lo * _je_fill
+        je_max_add = _je_sh * _je_hi * _je_fill
+
+    # Weapon average base damage (MH+OH average + global flat ele/phys from rings/gloves + Jagged Edge shards)
     base_min = {
-        "physical": 0.5 * (mh["phys_min"] + oh["phys_min"]) + g.get("flat_phys_min", 0.0),
+        "physical": 0.5 * (mh["phys_min"] + oh["phys_min"]) + g.get("flat_phys_min", 0.0) + je_min_add,
         "cold": 0.5 * (mh["cold_min"] + oh["cold_min"]) + g.get("flat_cold_min", 0.0),
         "fire": 0.5 * (mh["fire_min"] + oh["fire_min"]) + g.get("flat_fire_min", 0.0),
         "lightning": 0.5 * (mh["light_min"] + oh["light_min"]) + g.get("flat_light_min", 0.0),
         "chaos": 0.0,
     }
     base_max = {
-        "physical": 0.5 * (mh["phys_max"] + oh["phys_max"]) + g.get("flat_phys_max", 0.0),
+        "physical": 0.5 * (mh["phys_max"] + oh["phys_max"]) + g.get("flat_phys_max", 0.0) + je_max_add,
         "cold": 0.5 * (mh["cold_max"] + oh["cold_max"]) + g.get("flat_cold_max", 0.0),
         "fire": 0.5 * (mh["fire_max"] + oh["fire_max"]) + g.get("flat_fire_max", 0.0),
         "lightning": 0.5 * (mh["light_max"] + oh["light_max"]) + g.get("flat_light_max", 0.0),
@@ -15349,12 +15861,29 @@ def eval_campaign_stage_build(
     has_lucky_amb = bool(g_raw["has_lucky_ambush"])
     sa_ad = float(v10.SA_STRIKE_AD.get(sa_lv, 0.90))
     sh_ad = float(v10.SA_DASH_AD.get(sa_lv, 2.00))
+    # Elemental Conflux (Tier 14 Spirit, Lv58+): 1/3 uptime on each element -> expected (1 + pct/300) more Ele dmg!
+    ec_ele_more = 1.0 + (_CAMP_ELE_CONFLUX_MORE_PCT.get(max(14, min(15, sa_lv)), 53.0) / 300.0) if has_ec else 1.0
+    # Martial Adept / Master combo finisher + Archon of Chayula (+20% more Phys & Chaos at conservative 30% uptime)
+    ma_finisher_more = (1.10 if use_ma_adept else 1.0) * (1.15 if use_ma_master else 1.0)
+    archon_pc_more = 1.06 if use_chayula_archon else 1.0  # 20% more * 30% realistic campaign Glory uptime
+    # Grim Bargain Darkness potency (`Grim_Bargain.txt:15`): skills count as consuming (10-17)% increased Darkness
+    gb_dark_pot = 1.0 + (_CAMP_GRIM_BARGAIN_DARK_POTENCY.get(max(8, min(15, sa_lv)), 13.0) / 100.0) if has_gb else 1.0
     # Priority-1: Elemental Armament I/II = 20%/25% more Ele; Elemental Focus = 25% more Ele (no SA Ele Ailments);
-    # Close Combat I/II = 20%/25% more Attack Damage within 1m; Execute II = 50% more vs Low Life (<=35% HP -> 1.1321x Boss TTK).
-    ele_more_base = (1.25 if has_ea2 else (1.20 if has_ea1 else 1.0)) * (1.25 if has_ele_focus else 1.0)
-    cc_more = 1.25 if has_cc2 else (1.20 if has_cc1 else 1.0)
-    phys_more = 1.35 if has_heavy else 1.0
-    exec2_boss_ttk_mult = (1.0 / (0.65 + 0.35 / 1.50)) if has_exec2 else 1.0
+    # Close Combat I/II = 20%/25% more Attack Damage within 1m; Execute II/III = 50%/30% more vs Low Life;
+    # Brutality I/II = 50% less Ele; Pure Brutality = +30% more Phys, 0 Ele/Chaos.
+    ele_more_base = (
+        (1.25 if has_ea2 else (1.20 if has_ea1 else 1.0))
+        * (1.25 if has_ele_focus else 1.0)
+        * ec_ele_more
+        * (0.50 if (has_brut1 or has_brut2) else 1.0)
+        * (0.0 if has_pure_brut else 1.0)
+    )
+    cc_more = (1.25 if has_cc2 else (1.20 if has_cc1 else 1.0)) * ma_finisher_more * (1.12 if has_anc_cresc else 1.0)
+    phys_more = (1.35 if has_heavy else 1.0) * (1.30 if has_pure_brut else 1.0) * archon_pc_more
+    chaos_more_sa = (0.0 if has_pure_brut else 1.0) * archon_pc_more
+    exec2_boss_ttk_mult = (
+        (1.0 / (0.65 + 0.35 / 1.50)) if has_exec2 else ((1.0 / (0.65 + 0.35 / 1.30)) if has_exec3 else 1.0)
+    )
     # #28 parity: generic damage (incl. Apocalypse -30% reduced Damage), while-any-Herald damage,
     # and specific Herald bonuses gated strictly to the actual active Herald on the campaign skill bar!
     camp_has_herald = eff_herald != "none"
@@ -15390,6 +15919,117 @@ def eval_campaign_stage_build(
 
     max_dark = 30 + int(agg["max_darkness"]) + round(g.get("max_darkness", 0.0))
     shades_lim = 3 + int(agg["shade_limit"]) + (1 if has_over2 else 0)
+
+    # Boss Chaos Resistance & Campaign Curse/Mark modifiers (applied cleanly in boss timeline!)
+    mon_chaos_res_boss = 0.0
+    mon_chaos_res_clear = 0.0
+    ew_boss_res_pen = 0.0
+    despair_boss_res_pen = 0.0
+    debuff_cast_cost = 0.0
+    debuff_cast_dt = 0.0
+    debuff_recast_s = 8.0
+    if eff_debuff == "elemental_weakness":
+        _ew_lv = max(7, min(15, sa_lv))
+        _ew_m, _ew_dur, _ew_pen, _ = ELEMENTAL_WEAKNESS_LEVEL_TABLE[_ew_lv]
+        ew_boss_res_pen = _ew_pen * CURSE_RARITY_MULT["unique"]
+        debuff_cast_cost = max(
+            1.0,
+            _pob2_staged_mana_cost(
+                _ew_m,
+                1.0,
+                inc_pct=agg["mana_cost_inc"],
+                more_cost_mult=(0.60 if stage_num >= 4 else 0.70),
+                cost_eff_pct=cost_eff_tot,
+            ),
+        )
+        debuff_cast_dt = 0.70 / max(0.2, 1.0 + (agg["cast_speed"] + agg["skill_speed"]) / 100.0)
+        debuff_recast_s = max(6.0, _ew_dur * 0.90)
+    elif eff_debuff == "despair":
+        _dp_lv = max(9, min(15, sa_lv))
+        _dp_m, _dp_dur, _dp_pen, _ = DESPAIR_LEVEL_TABLE[_dp_lv]
+        despair_boss_res_pen = _dp_pen * CURSE_RARITY_MULT["unique"]
+        debuff_cast_cost = max(
+            1.0,
+            _pob2_staged_mana_cost(
+                _dp_m,
+                1.0,
+                inc_pct=agg["mana_cost_inc"],
+                more_cost_mult=(0.60 if stage_num >= 4 else 0.70),
+                cost_eff_pct=cost_eff_tot,
+            ),
+        )
+        debuff_cast_dt = 0.70 / max(0.2, 1.0 + (agg["cast_speed"] + agg["skill_speed"]) / 100.0)
+        debuff_recast_s = max(6.0, _dp_dur * 0.90)
+    elif eff_debuff == "freezing_mark":
+        _fm_lv = max(7, min(15, sa_lv))
+        debuff_cast_cost = max(
+            1.0,
+            _pob2_staged_mana_cost(
+                _CAMP_FREEZING_MARK_MANA.get(_fm_lv, 46.0),
+                1.0,
+                inc_pct=agg["mana_cost_inc"],
+                more_cost_mult=(0.60 if stage_num >= 4 else 0.70),
+                cost_eff_pct=cost_eff_tot,
+            ),
+        )
+        debuff_cast_dt = 0.50 / max(0.2, 1.0 + (agg["cast_speed"] + agg["skill_speed"]) / 100.0)
+        debuff_recast_s = 8.0
+    elif eff_debuff == "snipers_mark":
+        _sm_lv = max(7, min(15, sa_lv))
+        debuff_cast_cost = max(
+            1.0,
+            _pob2_staged_mana_cost(
+                _CAMP_SNIPERS_MARK_MANA.get(_sm_lv, 46.0),
+                1.0,
+                inc_pct=agg["mana_cost_inc"],
+                more_cost_mult=(0.60 if stage_num >= 4 else 0.70),
+                cost_eff_pct=cost_eff_tot,
+            ),
+        )
+        debuff_cast_dt = 0.50 / max(0.2, 1.0 + (agg["cast_speed"] + agg["skill_speed"]) / 100.0)
+        debuff_recast_s = 6.5
+
+    # Boss effective Ele Res (with Elemental Weakness) & Chaos Res (with Despair) & Armour (with Mail Breaker)
+    mon_res_boss_eff = mon_res_boss - ew_boss_res_pen
+    mon_chaos_res_boss_eff = mon_chaos_res_boss - despair_boss_res_pen
+    mon_ar_boss_eff = max(0.0, mon_ar - ambush_ar_break)
+    # Sniper's Mark: expected crit multi amortized across strikes during 6.5s CD
+    _sm_extra_cm = (
+        (_CAMP_SNIPERS_MARK_CRIT_MULTI.get(max(7, min(15, sa_lv)), 50.0) / max(1.0, aps_boss * 6.5))
+        if eff_debuff == "snipers_mark"
+        else 0.0
+    )
+    # Chayula Waking Dream (+Lucid Dreaming 1.5x remnant effect) & Shared Teachings (+20% Extra Chaos)
+    camp_chayula_extra_chaos = (0.14 * (1.50 if use_chayula_lucid else 1.0) if use_chayula_waking else 0.0) + (
+        0.20 if use_chayula_shared else 0.0
+    )
+    # Campaign Freezing Mark extra Cold when active on boss
+    camp_fm_extra_cold = 0.15 if eff_debuff == "freezing_mark" else 0.0
+
+    # Split timeline dispatch: stat-only new mechanics (Jagged Edge, Elemental Conflux, Cloak of Darkness,
+    # Mail Breaker, Brutality/Heft/Execute III/Lightning Attunement/Ancestral Crescendo/Martial Adept/Master)
+    # run on the blazing-fast C++ campaign timelines; only timeline-event mechanics route to Python!
+    _camp_needs_py_boss = bool(
+        has_bv
+        or has_se
+        or has_gb
+        or eff_debuff != "none"
+        or ("34817" in eff_asc_set)
+        or eff_herald == "chayula"
+        or use_chayula_sap
+        or (
+            eff_clear_mode == "whirling_blades"
+            and (eff_herald == "chayula" or ("34817" in eff_asc_set) or has_bv or has_eclipse)
+        )
+    )
+    _camp_needs_py_pack = bool(
+        eff_clear_mode == "whirling_blades"
+        or eff_herald == "blood"
+        or eff_herald == "chayula"
+        or ("34817" in eff_asc_set)
+        or has_bv
+        or has_gb
+    )
 
     _single_hit_cache: dict[tuple[object, ...], tuple[float, float, float, float]] = {}
     _pipe_cache: dict[tuple[bool, bool, bool, bool], mech.DamagePipelineResult] = {}
@@ -15440,23 +16080,33 @@ def eval_campaign_stage_build(
         if pipe is None:
             b_min = dict(base_min)
             b_max = dict(base_max)
+            if has_heft:
+                b_max["physical"] = b_max["physical"] * 1.30
             # Priority-1 `Daggers.txt:40-45`, `Lunaris_Boosted.txt:49-56` (Moon Dagger):
             # Lunaris Boosted player Ambush Strikes convert 100% Physical to Cold (+100% increased Freeze Buildup); NEVER Shades!
             conv_map = {"physical": {"cold": 1.0}} if pk[0] else None
             # Ice Bite II (`Ice_Bite_II.txt:65-89, 127-135`): conditional 30% Extra Cold ONLY while Ice Bite buff is active
             # (6.0s on non-Unique freeze, 9.0s = +50% more duration on Unique freeze; NEVER unconditional!).
             gfa_c = {
-                "cold": (agg["extra_cold"] / 100.0 + (0.25 if has_cold_att else 0.0) + (0.30 if eff_ib else 0.0)),
-                "lightning": agg["extra_light"] / 100.0,
+                "physical": (0.30 if has_brut2 else (0.25 if has_brut1 else 0.0)),
+                "cold": (
+                    agg["extra_cold"] / 100.0
+                    + (0.25 if has_cold_att else 0.0)
+                    + (0.30 if eff_ib else 0.0)
+                    + (camp_fm_extra_cold if apply_exec_boss else 0.0)
+                ),
+                "lightning": agg["extra_light"] / 100.0 + (0.25 if has_light_att else 0.0),
                 "fire": agg["extra_fire"] / 100.0,
                 "chaos": (
                     agg["extra_chaos"] / 100.0
+                    + camp_chayula_extra_chaos
                     + (0.20 if has_chaos_att else 0.0)
                     + ((whisp_extra_ch / 100.0) if eff_whisp else 0.0)
                 ),
             }
             if has_embitter:
                 gfa_c = {
+                    "physical": gfa_c["physical"],
                     "cold": gfa_c["cold"] + gfa_c["lightning"] + gfa_c["fire"] + gfa_c["chaos"],
                     "lightning": 0.0,
                     "fire": 0.0,
@@ -15471,7 +16121,7 @@ def eval_campaign_stage_build(
                 round_endpoints=False,
             )
             _pipe_cache[pk] = pipe
-        dark_m = (1.0 + 0.02 * min(max_dark, max(0, dark_stacks))) if is_ambush else 1.0
+        dark_m = (1.0 + 0.02 * min(max_dark, max(0, dark_stacks)) * gb_dark_pot) if is_ambush else 1.0
         # PoE2 1.0 Unbound Avatar (`Unbound_Avatar.txt:284-287`): 50% more Elemental Damage while Unbound!
         unb_m = 1.50 if unb_on else 1.0
         conc_m = 1.30 if has_conc_area else 1.0
@@ -15480,7 +16130,9 @@ def eval_campaign_stage_build(
         p_c = ce.effective_crit_chance
         nc_w = max(0.0, 1.0 - p_c)
         cr_w = max(0.0, p_c)
-        cr_m = 1.0 + cdb_sa
+        cr_m = 1.0 + cdb_sa + (_sm_extra_cm / 100.0 if apply_exec_boss else 0.0)
+        chaos_res_t = mon_chaos_res_boss_eff if apply_exec_boss else mon_chaos_res_clear
+        chaos_mit = 1.0 - chaos_res_t
 
         # mods_json/Emerald.json, Slaying: increased hit damage against rare/unique enemies.
         hit_inc = inc_atk + (agg["inc_hit_boss"] if apply_exec_boss else 0.0)
@@ -15505,18 +16157,24 @@ def eval_campaign_stage_build(
                 dmg = hit_ch * (nc_w * d_nc * rm_nc + cr_w * d_cr * rm_cr)
                 p_land += dmg
             elif dt_k == "chaos":
+                if chaos_more_sa <= 0.0:
+                    continue
                 inc_t = max(0.0, 1.0 + (hit_inc + agg["inc_chaos"]) / 100.0)
-                d_nc = avg_v * inc_t * ad_mult * cc_m * dark_m
-                dmg = hit_ch * d_nc * ce.damage_multiplier
+                d_nc = avg_v * inc_t * ad_mult * cc_m * chaos_more_sa * dark_m
+                dmg = hit_ch * d_nc * (nc_w + cr_w * cr_m) * chaos_mit
             else:
+                if ele_more_base <= 0.0:
+                    continue
                 el_key = {"cold": "inc_cold", "fire": "inc_fire", "lightning": "inc_light"}[dt_k]
                 her_el_bonus = {"cold": camp_hoi_cold, "fire": camp_hoa_fire, "lightning": camp_hot_light}[dt_k]
                 inc_t = max(0.0, 1.0 + (hit_inc + agg["inc_ele"] + agg[el_key] + her_el_bonus) / 100.0)
-                ca_pen = 0.50 if (has_cold_att and dt_k in ("fire", "lightning")) else 1.0
+                ca_pen = (0.50 if (has_cold_att and dt_k in ("fire", "lightning")) else 1.0) * (
+                    0.50 if (has_light_att and dt_k in ("cold", "fire")) else 1.0
+                )
                 d_nc = avg_v * inc_t * ad_mult * cc_m * ele_more_base * unb_m * ca_pen * dark_m
                 d_cr = d_nc * cr_m
                 rm_nc = 1.0 - mech.effective_penetration_res(mon_res, agg.get("pen_ele", 0.0) / 100.0)
-                res_cr = 0.0 if use_sunder else mon_res
+                res_cr = 0.0 if (use_sunder and mon_res > 0.0) else mon_res
                 rm_cr = 1.0 - mech.effective_penetration_res(res_cr, agg.get("pen_ele", 0.0) / 100.0)
                 dmg = hit_ch * (nc_w * d_nc * rm_nc + cr_w * d_cr * rm_cr)
                 if dt_k == "cold":
@@ -15655,6 +16313,277 @@ def eval_campaign_stage_build(
         m_new = min(float(mana), m_c + rec_gain)
         return m_new, f_end, f_uses, rec_gain, l_gain
 
+    # Precompute campaign Herald of Chayula (14.0% base crit!), Whirling Blades, Blade Vortex, Ethereal Knives, Shadow Extraction!
+    ho_chayula_active = (eff_herald == "chayula") or ("34817" in eff_asc_set)
+    _camp_her_sups_pre = set(camp_herald_sups)
+    hoc_decay_per_hit = 0.0
+    camp_hoc_dmg_per_decay = 0.0
+    camp_hoc_dmg_per_decay_boss = 0.0
+    if ho_chayula_active:
+        _hoc_lv_base = gm.max_legal_gem_lv("Herald of Chayula", lv, tot_str, tot_dex, tot_int, cap_override=20)
+        hoc_lv_c = min(25, _hoc_lv_base + (1 if "Chaos Mastery" in _camp_her_sups_pre else 0))
+        hoc_decay_per_hit = HERALD_OF_CHAYULA_DECAY_TABLE[max(1, min(25, hoc_lv_c))] * (
+            1.0 + agg.get("inc_decay", 0.0) / 100.0
+        )
+        _hoc_inc_c = max(
+            0.0,
+            1.0
+            + (
+                agg["inc_attack"]
+                + agg["inc_area"]
+                + agg["herald_inc_dmg"]
+                + agg.get("inc_generic_dmg", 0.0)
+                + agg.get("inc_chaos", 0.0)
+            )
+            / 100.0,
+        )
+        # Priority-1 `Skills/other.lua:27599` (live PoB2 v0.26.0 verified): 14.0% base crit (NOT 7.0%!)
+        _hoc_crit_c = min(
+            1.0,
+            ((HERALD_OF_CHAYULA_EXPLOSION_BASE_CRIT + agg.get("herald_crit_chance", 0.0)) / 100.0)
+            * max(0.0, 1.0 + agg.get("crit_chance_inc", 0.0) / 100.0),
+        )
+        _hoc_cm_c = 1.0 + _hoc_crit_c * max(0.0, (100.0 + agg.get("crit_multi", 0.0)) / 100.0)
+        _hoc_sup_more = (1.20 if "Chaos Attunement" in _camp_her_sups_pre else 1.0) * archon_pc_more
+        _hoc_exec_boss = (1.0 / (0.65 + 0.35 / 1.50)) if "Execute II" in _camp_her_sups_pre else 1.0
+        camp_hoc_dmg_per_decay = _hoc_inc_c * _hoc_cm_c * _hoc_sup_more * (1.0 - mon_chaos_res_clear)
+        camp_hoc_dmg_per_decay_boss = (
+            _hoc_inc_c * _hoc_cm_c * _hoc_sup_more * _hoc_exec_boss * (1.0 - mon_chaos_res_boss_eff)
+        )
+
+    # Precompute campaign Whirling Blades, Blade Vortex, Ethereal Knives, Shadow Extraction hit & cost parameters
+    _camp_skill_sups_map = {sk_n: set(sk_s) for sk_n, sk_s, _, _ in bar_cfg["skill_entries"]}
+    wb_cost_c = 0.0
+    wb_dt_boss_c = 0.70
+    wb_dt_clear_c = 0.70
+    wb_hit_boss_c = 0.0
+    wb_hit_clear_c = 0.0
+    wb_n_proj_base = int(20 * 1.35)
+    wb_has_fork_c = False
+    if eff_clear_mode == "whirling_blades":
+        _wb_sups = _camp_skill_sups_map.get("Whirling Blades", set())
+        wb_has_fork_c = "Fork" in _wb_sups
+        _wb_lv = max(7, min(15, sa_lv))
+        _wb_cost_m = (
+            (1.10 if wb_has_fork_c else 1.0)
+            * (1.20 if "Chaos Attunement" in _wb_sups else 1.0)
+            * (1.20 if "Elemental Armament II" in _wb_sups else 1.0)
+        )
+        _wb_eff_m = 0.60 if "Efficiency II" in _wb_sups else (0.70 if "Efficiency I" in _wb_sups else 1.0)
+        wb_cost_c = max(
+            1.0,
+            _pob2_staged_mana_cost(
+                WHIRLING_BLADES_MANA_TABLE[_wb_lv],
+                _wb_cost_m,
+                inc_pct=agg["mana_cost_inc"],
+                more_cost_mult=_wb_eff_m,
+                cost_eff_pct=cost_eff_tot,
+            ),
+        )
+        _wb_rap = 20.0 if "Rapid Attacks II" in _wb_sups else (15.0 if "Rapid Attacks I" in _wb_sups else 0.0)
+        wb_dt_boss_c = (1.0 / max(0.5, float(g_raw["weapon_aps"])) + 0.60) / max(
+            0.2, 1.0 + (as_inc_base_clear + agg["attack_speed_boss"] + _wb_rap) / 100.0
+        )
+        wb_dt_clear_c = (1.0 / max(0.5, float(g_raw["weapon_aps"])) + 0.60) / max(
+            0.2, 1.0 + (as_inc_base_clear + _wb_rap) / 100.0
+        )
+        _wb_ad = WHIRLING_BLADES_AD_TABLE[_wb_lv]
+        _wb_sup_m = (1.20 if "Chaos Attunement" in _wb_sups else 1.0) * (
+            1.15 if "Elemental Armament II" in _wb_sups else 1.0
+        )
+        wb_hit_boss_c = (
+            _compute_single_hit(
+                ad_mult=_wb_ad,
+                is_ambush=False,
+                is_player=True,
+                unb_on=False,
+                whisp_on=False,
+                dark_stacks=0,
+                hit_ch=hit_ch_boss,
+                ce=ce_ee_boss,
+                mon_res=mon_res_boss_eff,
+                target_ar=mon_ar_boss_eff,
+                apply_cc=False,
+                apply_exec_boss=True,
+            )[0]
+            * _wb_sup_m
+        )
+        wb_hit_clear_c = (
+            _compute_single_hit(
+                ad_mult=_wb_ad,
+                is_ambush=False,
+                is_player=True,
+                unb_on=False,
+                whisp_on=False,
+                dark_stacks=0,
+                hit_ch=hit_ch_clear,
+                ce=ce_ee_clear,
+                mon_res=mon_res_clear,
+                target_ar=mon_ar * 0.75,
+                apply_cc=False,
+            )[0]
+            * _wb_sup_m
+        )
+
+    bv_cost_s_c = 0.0
+    bv_hit_boss_c = 0.0
+    bv_hit_clear_c = 0.0
+    bv_blades_per_s = 0.0
+    bv_max_hits_boss = 6.0
+    if has_bv:
+        _bv_sups = _camp_skill_sups_map.get("Blade Vortex", set())
+        _bv_lv = max(11, min(15, sa_lv))
+        _bv_cost_m = (
+            (1.10 if "Excision" in _bv_sups else 1.0)
+            * (1.20 if "Chaos Attunement" in _bv_sups else 1.0)
+            * (1.20 if "Elemental Armament II" in _bv_sups else 1.0)
+        )
+        _bv_eff_m = 0.60 if "Efficiency II" in _bv_sups else (0.70 if "Efficiency I" in _bv_sups else 1.0)
+        bv_cost_s_c = max(
+            1.0,
+            _pob2_staged_mana_cost(
+                BLADE_VORTEX_MANA_S_TABLE[_bv_lv],
+                _bv_cost_m,
+                inc_pct=agg["mana_cost_inc"],
+                more_cost_mult=_bv_eff_m,
+                cost_eff_pct=cost_eff_tot,
+            ),
+        )
+        _bv_rap = 20.0 if "Rapid Attacks II" in _bv_sups else (15.0 if "Rapid Attacks I" in _bv_sups else 0.0)
+        bv_blades_per_s = (
+            float(g_raw["weapon_aps"]) * 2.0 * 1.30 * max(0.2, 1.0 + (as_inc_base_clear + _bv_rap) / 100.0)
+        )
+        bv_max_hits_boss = BLADE_VORTEX_MAX_HITS_TABLE[_bv_lv]
+        _bv_extra_imp = (1 if "Excision" in _bv_sups else 0) + extra_impale_extract
+        _bv_imp_more = 1.0 + float(_bv_extra_imp)  # +100% more blade damage per extra Impale extracted!
+        _bv_special_more = (1.50 if has_ek else 1.0) * (1.35 if has_electrified_impales else 1.0)
+        _bv_ad = BLADE_VORTEX_AD_TABLE[_bv_lv] * _bv_imp_more * _bv_special_more
+        bv_hit_boss_c = _compute_single_hit(
+            ad_mult=_bv_ad,
+            is_ambush=False,
+            is_player=True,
+            unb_on=False,
+            whisp_on=False,
+            dark_stacks=0,
+            hit_ch=hit_ch_boss,
+            ce=ce_ee_boss,
+            mon_res=mon_res_boss_eff,
+            target_ar=mon_ar_boss_eff,
+            apply_cc=False,
+            apply_exec_boss=True,
+        )[0]
+        bv_hit_clear_c = _compute_single_hit(
+            ad_mult=_bv_ad,
+            is_ambush=False,
+            is_player=True,
+            unb_on=False,
+            whisp_on=False,
+            dark_stacks=0,
+            hit_ch=hit_ch_clear,
+            ce=ce_ee_clear,
+            mon_res=mon_res_clear,
+            target_ar=mon_ar * 0.75,
+            apply_cc=False,
+        )[0]
+
+    ek_cost_c = 0.0
+    ek_dt_boss_c = 0.65
+    ek_stealth_burst_boss = 0.0
+    ek_impales_per_cast = 0
+    if has_ek:
+        _ek_sups = _camp_skill_sups_map.get("Ethereal Knives", set())
+        _ek_lv = max(1, min(15, sa_lv))
+        _ek_eff_m = 0.60 if "Efficiency II" in _ek_sups else (0.70 if "Efficiency I" in _ek_sups else 1.0)
+        _ek_cost_m = (1.10 if "Fork" in _ek_sups else 1.0) * (1.20 if "Chaos Attunement" in _ek_sups else 1.0)
+        ek_cost_c = max(
+            1.0,
+            _pob2_staged_mana_cost(
+                ETHEREAL_KNIVES_MANA_TABLE[_ek_lv],
+                _ek_cost_m,
+                inc_pct=agg["mana_cost_inc"],
+                more_cost_mult=_ek_eff_m,
+                cost_eff_pct=cost_eff_tot,
+            ),
+        )
+        _ek_rap = 20.0 if "Rapid Attacks II" in _ek_sups else (15.0 if "Rapid Attacks I" in _ek_sups else 0.0)
+        ek_dt_boss_c = 1.0 / max(
+            0.5,
+            float(g_raw["weapon_aps"])
+            * 0.75
+            * max(0.2, 1.0 + (as_inc_base_clear + agg["attack_speed_boss"] + _ek_rap) / 100.0),
+        )
+        ek_impales_per_cast = max(3, int(ETHEREAL_KNIVES_PROJ_TABLE[_ek_lv] * 1.35 * 0.35))
+        _ek_1h = _compute_single_hit(
+            ad_mult=ETHEREAL_KNIVES_STEALTH_AD_TABLE[_ek_lv],
+            is_ambush=False,
+            is_player=True,
+            unb_on=False,
+            whisp_on=False,
+            dark_stacks=0,
+            hit_ch=hit_ch_boss,
+            ce=ce_ee_boss,
+            mon_res=mon_res_boss_eff,
+            target_ar=mon_ar_boss_eff,
+            apply_cc=False,
+            apply_exec_boss=True,
+        )[0]
+        # Stealth EK hits load Spectral Impales (0.30 stored + 0.60 Chaos AoE extraction payoff!)
+        ek_stealth_burst_boss = float(ek_impales_per_cast) * _ek_1h * 0.90
+
+    se_cost_c = 0.0
+    se_dt_boss_c = 0.85
+    se_combo_dmg_boss = 0.0
+    if has_se:
+        _se_sups = _camp_skill_sups_map.get("Shadow Extraction", set())
+        _se_lv = max(7, min(15, sa_lv))
+        _se_eff_m = 0.60 if "Efficiency II" in _se_sups else (0.70 if "Efficiency I" in _se_sups else 1.0)
+        se_cost_c = max(
+            1.0,
+            _pob2_staged_mana_cost(
+                SHADOW_EXTRACTION_MANA_TABLE[_se_lv],
+                1.20,
+                inc_pct=agg["mana_cost_inc"],
+                more_cost_mult=_se_eff_m,
+                cost_eff_pct=cost_eff_tot,
+            ),
+        )
+        _se_rap = 20.0 if "Rapid Attacks II" in _se_sups else (15.0 if "Rapid Attacks I" in _se_sups else 0.0)
+        se_dt_boss_c = 1.0 / max(
+            0.5,
+            float(g_raw["weapon_aps"])
+            * 0.55
+            * max(0.2, 1.0 + (as_inc_base_clear + agg["attack_speed_boss"] + _se_rap) / 100.0),
+        )
+        _se_p = _compute_single_hit(
+            ad_mult=SHADOW_EXTRACTION_AD_TABLE[_se_lv],
+            is_ambush=False,
+            is_player=True,
+            unb_on=False,
+            whisp_on=False,
+            dark_stacks=0,
+            hit_ch=hit_ch_boss,
+            ce=ce_ee_boss,
+            mon_res=mon_res_boss_eff,
+            target_ar=mon_ar_boss_eff,
+            apply_cc=True,
+            apply_exec_boss=True,
+        )[0]
+        _se_sh = _compute_single_hit(
+            ad_mult=SHADOW_EXTRACTION_BACKSTAB_AD_TABLE[_se_lv] * 1.30,
+            is_ambush=False,
+            is_player=False,
+            unb_on=False,
+            whisp_on=False,
+            dark_stacks=0,
+            hit_ch=hit_ch_boss,
+            ce=ce_ee_boss,
+            mon_res=mon_res_boss_eff,
+            target_ar=mon_ar_boss_eff,
+            apply_cc=False,
+            apply_exec_boss=True,
+        )[0]
+        se_combo_dmg_boss = 3.0 * _se_p + _se_sh
+
     _camp_boss_cpp_prep: tuple | None = None
 
     def _run_camp_boss_timeline(
@@ -15664,7 +16593,7 @@ def eval_campaign_stage_build(
         flask_cap: int = flask_max_uses,
     ) -> dict:
         nonlocal _camp_boss_cpp_prep
-        if _USE_CPP_CAMP_BOSS and (_inv_accel._load_combat_accel() is not None):
+        if _USE_CPP_CAMP_BOSS and (not _camp_needs_py_boss) and (_inv_accel._load_combat_accel() is not None):
             if _camp_boss_cpp_prep is None:
                 _ps = _inv_accel.CAMP_HIT_SLOT_ARRAY()
                 _conc_m = 1.30 if has_conc_area else 1.0
@@ -15674,9 +16603,10 @@ def eval_campaign_stage_build(
                 _cr_w = max(0.0, _p_c)
                 _cr_m = 1.0 + cdb_sa
                 _hit_inc = inc_atk + agg["inc_hit_boss"]
-                _rm_nc_e = 1.0 - mech.effective_penetration_res(mon_res_boss, agg.get("pen_ele", 0.0) / 100.0)
+                _rm_nc_e = 1.0 - mech.effective_penetration_res(mon_res_boss_eff, agg.get("pen_ele", 0.0) / 100.0)
                 _rm_cr_e = 1.0 - mech.effective_penetration_res(
-                    0.0 if use_sunder else mon_res_boss, agg.get("pen_ele", 0.0) / 100.0
+                    0.0 if (use_sunder and mon_res_boss_eff > 0.0) else mon_res_boss_eff,
+                    agg.get("pen_ele", 0.0) / 100.0,
                 )
                 for _amb in (False, True):
                     for _unb in (False, True) if use_unbound else (False,):
@@ -15694,8 +16624,8 @@ def eval_campaign_stage_build(
                                         dark_stacks=0,
                                         hit_ch=hit_ch_boss,
                                         ce=ce_boss,
-                                        mon_res=mon_res_boss,
-                                        target_ar=mon_ar,
+                                        mon_res=mon_res_boss_eff,
+                                        target_ar=mon_ar_boss_eff,
                                         ice_bite_on=_ib,
                                         apply_exec_boss=True,
                                     )
@@ -15709,7 +16639,7 @@ def eval_campaign_stage_build(
                                 _sl.cr_w = _cr_w
                                 _sl.cr_m = _cr_m
                                 _sl.ce_dmg_mult = ce_boss.damage_multiplier
-                                _sl.target_ar = mon_ar
+                                _sl.target_ar = mon_ar_boss_eff
                                 for _di, _dt_k in enumerate(mech.DAMAGE_TYPES):
                                     _lo = _pipe.post_conversion_min[_dt_k] + _pipe.gained_min[_dt_k]
                                     _hi = _pipe.post_conversion_max[_dt_k] + _pipe.gained_max[_dt_k]
@@ -15726,7 +16656,7 @@ def eval_campaign_stage_build(
                                         _sl.d_nc_pre_dark[0] = _avg_v * _inc_t * sa_ad * _cc_m_p * phys_more
                                     elif _dt_k == "chaos":
                                         _inc_t = max(0.0, 1.0 + (_hit_inc + agg["inc_chaos"]) / 100.0)
-                                        _sl.d_nc_pre_dark[4] = _avg_v * _inc_t * sa_ad * _cc_m_p
+                                        _sl.d_nc_pre_dark[4] = _avg_v * _inc_t * sa_ad * _cc_m_p * chaos_more_sa
                                     else:
                                         _ek = {"cold": "inc_cold", "fire": "inc_fire", "lightning": "inc_light"}[_dt_k]
                                         _hb = {
@@ -15735,7 +16665,9 @@ def eval_campaign_stage_build(
                                             "lightning": camp_hot_light,
                                         }[_dt_k]
                                         _inc_t = max(0.0, 1.0 + (_hit_inc + agg["inc_ele"] + agg[_ek] + _hb) / 100.0)
-                                        _cp = 0.50 if (has_cold_att and _dt_k in ("fire", "lightning")) else 1.0
+                                        _cp = (0.50 if (has_cold_att and _dt_k in ("fire", "lightning")) else 1.0) * (
+                                            0.50 if (has_light_att and _dt_k in ("cold", "fire")) else 1.0
+                                        )
                                         _sl.d_nc_pre_dark[_di] = (
                                             _avg_v * _inc_t * sa_ad * _cc_m_p * ele_more_base * _unb_m * _cp
                                         )
@@ -15753,8 +16685,8 @@ def eval_campaign_stage_build(
                             dark_stacks=0,
                             hit_ch=hit_ch_boss,
                             ce=ce_boss,
-                            mon_res=mon_res_boss,
-                            target_ar=mon_ar,
+                            mon_res=mon_res_boss_eff,
+                            target_ar=mon_ar_boss_eff,
                             apply_cc=False,
                             ice_bite_on=_ib,
                             apply_exec_boss=True,
@@ -15763,7 +16695,7 @@ def eval_campaign_stage_build(
                 if use_ee:
                     for _unb in (False, True) if use_unbound else (False,):
                         _ed[1 if _unb else 0] = _compute_ee_hit(
-                            boss=True, unb_on=_unb, hit_ch=hit_ch_boss, ce=ce_ee_boss, mon_res=mon_res_boss
+                            boss=True, unb_on=_unb, hit_ch=hit_ch_boss, ce=ce_ee_boss, mon_res=mon_res_boss_eff
                         )
                 _lrm = max(1.0 - mech.monster_leech_resistance(lv), 0.0)
                 _camp_boss_cpp_prep = (_ps, _sd, _ed, _lrm)
@@ -15825,6 +16757,11 @@ def eval_campaign_stage_build(
                 ee_dmg=(ctypes.c_double * 2)(_ed[0], _ed[1]),
                 shade_dmg=(ctypes.c_double * 4)(_sd[0], _sd[1], _sd[2], _sd[3]),
                 p_slots=_ps,
+                has_ek=1 if has_ek else 0,
+                ek_cost=float(ek_cost_c),
+                ek_dt_boss=float(ek_dt_boss_c),
+                ek_stealth_burst_boss=float(ek_stealth_burst_boss),
+                ambush_cb_frac=float(ambush_cb_frac),
             )
             _cbres = _inv_accel.run_camp_boss_cpp(_cbinp)
             if _cbres is not None:
@@ -15872,6 +16809,20 @@ def eval_campaign_stage_build(
         shroud_amb_pending = False
         whisp_emp = 0.0
         c_idx = 0
+        boss_decay_cur = 0.0
+        wrath_ready_t = 2.8
+        debuff_ready_t = 0.0
+        bv_ready_t = 0.0
+        bv_blades_active: list[list[float]] = []  # [rem_hits, next_tick_t]
+        wb_boss_ready_t = 0.0
+        se_ready_t = 0.0
+        ek_done_this_stealth = False
+        boss_engulfed_rem = 0
+        boss_impales_cur = 0
+        crit_recently_until = -1.0
+        wrath_dt_s = 0.50 / max(0.3, 1.0 + (as_inc_base_clear + agg["attack_speed_boss"]) / 100.0)
+        # Sap of Nightmares (`25781`): Chaos damage leeches Mana (modeled alongside physical leech!)
+        eff_leech_chaos_frac = 0.04 if use_chayula_sap else 0.0
 
         def _spawn_sh(now_t: float, *, from_sa: bool) -> None:
             active_shades_b.append([shade_dur_sa_s if from_sa else shade_dur_shroud_s, now_t])
@@ -15881,7 +16832,8 @@ def eval_campaign_stage_build(
 
         def _adv_time(dt_s: float) -> None:
             nonlocal t_b, m_cur, min_m, fl_end, fl_uses, b_rec, b_leech
-            nonlocal shroud_uses, shroud_rech_t, dark_b, ecl_act_t, in_ecl
+            nonlocal shroud_uses, shroud_rech_t, dark_b, glory_b, ecl_act_t, in_ecl
+            nonlocal b_dmg, boss_decay_cur
             if dt_s <= 0.0:
                 return
             m_cur, fl_end, fl_uses, r_g, l_g = _adv_mana(
@@ -15906,6 +16858,13 @@ def eval_campaign_stage_build(
                     if sh_e[0] > 1e-9:
                         keep_sh.append(sh_e)
                 active_shades_b[:] = keep_sh
+            # Grim Bargain Darkness regen (+3.0/s when Crit Recently -> fuels Eclipse Glory outside Eclipse!)
+            _gb_regen_s = 3.0 if (has_gb and t_b <= crit_recently_until + 1e-9) else 0.0
+            if _gb_regen_s > 0.0 and not in_ecl:
+                _new_db = min(float(max_dark), dark_b + _gb_regen_s * dt_s)
+                _act_dg = max(0.0, _new_db - dark_b)
+                dark_b = _new_db
+                glory_b = min(100.0, glory_b + _act_dg)
             # Advance Eclipse stepped Darkness drain (`Eclipse.txt:21-22`)
             if in_ecl:
                 dark_b, ecl_act_t, in_ecl = advance_eclipse_stepped_darkness(
@@ -15913,10 +16872,27 @@ def eval_campaign_stage_build(
                     ecl_act_t,
                     dt_s,
                     max_dark=float(max_dark),
-                    dark_regen_in_ecl_s=0.0,
+                    dark_regen_in_ecl_s=_gb_regen_s * 0.20,
                     grace_s=3.0,
                     base_drain_s=ecl_drain_base_s,
                 )
+            # Advance orbiting Blade Vortex hits (1.50 rev/s = 0.667s per hit per active blade; inflicts HoC Decay!)
+            if bv_blades_active and bv_hit_boss_c > 0.0:
+                end_t = t_b + dt_s
+                keep_bv: list[list[float]] = []
+                for bl in bv_blades_active:
+                    while bl[0] > 0.0 and bl[1] <= end_t + 1e-9:
+                        b_dmg += bv_hit_boss_c
+                        if ho_chayula_active and hoc_decay_per_hit > 0.0:
+                            boss_decay_cur += hoc_decay_per_hit
+                        bl[0] -= 1.0
+                        bl[1] += 1.0 / 1.50
+                    if bl[0] > 0.0:
+                        keep_bv.append(bl)
+                bv_blades_active[:] = keep_bv
+            # Natural Decay expiry over 8s window on living boss
+            if boss_decay_cur > 0.0:
+                boss_decay_cur *= math.exp(-dt_s / 8.0)
             t_b += dt_s
 
         def _try_cast_eclipse() -> bool:
@@ -15964,6 +16940,22 @@ def eval_campaign_stage_build(
                     b_failed["whispers"] += 1
                     whisp_ready = t_b + 1.0
 
+            # 2b) Cast Campaign Boss Debuff (Elemental Weakness / Despair / Freezing Mark / Sniper's Mark)
+            if eff_debuff != "none" and t_b >= debuff_ready_t - 1e-9:
+                if m_cur >= debuff_cast_cost:
+                    m_cur -= debuff_cast_cost
+                    min_m = min(min_m, m_cur)
+                    b_spend += debuff_cast_cost
+                    b_paid[eff_debuff] += 1
+                    _adv_time(min(debuff_cast_dt, boss_T - t_b))
+                    debuff_ready_t = t_b + debuff_recast_s
+                    if t_b >= boss_T - 1e-9:
+                        break
+                else:
+                    b_oom += 1
+                    b_failed[eff_debuff] += 1
+                    debuff_ready_t = t_b + 1.5
+
             # 3) Cast Eclipse when 100 Glory and Darkness > 0 are already available (0.75s Cast Time!)
             if _try_cast_eclipse() and t_b >= boss_T - 1e-9:
                 break
@@ -15984,6 +16976,7 @@ def eval_campaign_stage_build(
                     dark_b = new_d
                     glory_b = min(100.0, glory_b + actual_gain)
                     shroud_amb_pending = True
+                    ek_done_this_stealth = False
                     if t_b >= boss_T - 1e-9:
                         break
                     # Allow Eclipse to fire immediately after Shroud earns 100th Glory + Darkness, before SA empties Darkness!
@@ -15992,6 +16985,111 @@ def eval_campaign_stage_build(
                 else:
                     b_oom += 1
                     b_failed["shroud"] += 1
+
+            # 4b) Stealth Ethereal Knives opener (does NOT break Stealth; loads Spectral Impales!)
+            if has_ek and shroud_amb_pending and (not ek_done_this_stealth) and m_cur >= ek_cost_c:
+                m_cur -= ek_cost_c
+                min_m = min(min_m, m_cur)
+                b_spend += ek_cost_c
+                b_paid["ethereal_knives"] += 1
+                ek_done_this_stealth = True
+                boss_impales_cur = min(20, boss_impales_cur + ek_impales_per_cast)
+                b_dmg += ek_stealth_burst_boss
+                if ho_chayula_active and hoc_decay_per_hit > 0.0:
+                    boss_decay_cur += float(ek_impales_per_cast) * hoc_decay_per_hit
+                crit_recently_until = max(crit_recently_until, t_b + 4.0)
+                _adv_time(min(ek_dt_boss_c, boss_T - t_b))
+                if t_b >= boss_T - 1e-9:
+                    break
+
+            # 4c) Chayula Dreamer's Wrath (0 Mana living-boss Decay detonation every ~2.8s!)
+            if ho_chayula_active and boss_decay_cur >= 2.0 * hoc_decay_per_hit and t_b >= wrath_ready_t - 1e-9:
+                b_dmg += boss_decay_cur * camp_hoc_dmg_per_decay_boss
+                boss_decay_cur = 0.0
+                b_paid["dreamers_wrath"] += 1
+                _adv_time(min(wrath_dt_s, boss_T - t_b))
+                wrath_ready_t = t_b + 2.8
+                if t_b >= boss_T - 1e-9:
+                    break
+
+            # 4d) Whirling Blades boss Impale/Decay/Glory weave (when WB is on bar + Chayula or BV or Eclipse!)
+            if (
+                eff_clear_mode == "whirling_blades"
+                and (ho_chayula_active or has_bv or has_eclipse)
+                and (not shroud_amb_pending)
+                and t_b >= wb_boss_ready_t - 1e-9
+                and m_cur >= wb_cost_c
+            ):
+                m_cur -= wb_cost_c
+                min_m = min(min_m, m_cur)
+                b_spend += wb_cost_c
+                b_paid["whirling_blades_boss"] += 1
+                _wb_n_hits = max(4, int((wb_n_proj_base + (int(max_dark) if in_ecl else 0)) * 0.20))
+                b_dmg += float(_wb_n_hits) * wb_hit_boss_c
+                boss_impales_cur = min(20, boss_impales_cur + _wb_n_hits)
+                if ho_chayula_active and hoc_decay_per_hit > 0.0:
+                    boss_decay_cur += float(_wb_n_hits) * hoc_decay_per_hit
+                if boss_engulfed_rem > 0:
+                    _eg_gain = 50.0 * wb_dt_boss_c
+                    if in_ecl:
+                        dark_b = min(float(max_dark), dark_b + _eg_gain * 0.20)
+                    else:
+                        _nd_wb = min(float(max_dark), dark_b + _eg_gain)
+                        glory_b = min(100.0, glory_b + max(0.0, _nd_wb - dark_b))
+                        dark_b = _nd_wb
+                crit_recently_until = max(crit_recently_until, t_b + 4.0)
+                _adv_time(min(wb_dt_boss_c, boss_T - t_b))
+                wb_boss_ready_t = t_b + 2.2
+                if t_b >= boss_T - 1e-9:
+                    break
+
+            # 4e) Blade Vortex brief channel pulse (extracts Impales into orbiting blades!)
+            if has_bv and (not shroud_amb_pending) and t_b >= bv_ready_t - 1e-9 and len(bv_blades_active) < 12:
+                _bv_pulse_dt = 0.50
+                _bv_pulse_cost = bv_cost_s_c * _bv_pulse_dt
+                if m_cur >= _bv_pulse_cost:
+                    m_cur -= _bv_pulse_cost
+                    min_m = min(min_m, m_cur)
+                    b_spend += _bv_pulse_cost
+                    b_paid["blade_vortex"] += 1
+                    _n_new_bl = max(1, min(10, int(bv_blades_per_s * _bv_pulse_dt)))
+                    for _bi in range(_n_new_bl):
+                        if len(bv_blades_active) < 50:
+                            bv_blades_active.append([bv_max_hits_boss, t_b + 0.15 + 0.05 * _bi])
+                    boss_impales_cur = max(0, boss_impales_cur - _n_new_bl)
+                    crit_recently_until = max(crit_recently_until, t_b + 4.0)
+                    _adv_time(min(_bv_pulse_dt, boss_T - t_b))
+                    bv_ready_t = t_b + 3.5
+                    if t_b >= boss_T - 1e-9:
+                        break
+
+            # 4f) Shadow Extraction (consumes Engulfed for 3 DW hits + Shade Backstab + Shade + 3 Darkness Remnants!)
+            if (
+                has_se
+                and (not shroud_amb_pending)
+                and boss_engulfed_rem > 0
+                and t_b >= se_ready_t - 1e-9
+                and m_cur >= se_cost_c
+            ):
+                m_cur -= se_cost_c
+                min_m = min(min_m, m_cur)
+                b_spend += se_cost_c
+                b_paid["shadow_extraction"] += 1
+                boss_engulfed_rem -= 1
+                b_dmg += se_combo_dmg_boss
+                if ho_chayula_active and hoc_decay_per_hit > 0.0:
+                    boss_decay_cur += 4.0 * hoc_decay_per_hit
+                _spawn_sh(t_b, from_sa=False)
+                _rem_d = 3.0 * (1.50 if use_chayula_lucid else 1.0)
+                if not in_ecl:
+                    _nd_se = min(float(max_dark), dark_b + _rem_d)
+                    glory_b = min(100.0, glory_b + max(0.0, _nd_se - dark_b))
+                    dark_b = _nd_se
+                crit_recently_until = max(crit_recently_until, t_b + 4.0)
+                _adv_time(min(se_dt_boss_c, boss_T - t_b))
+                se_ready_t = t_b + 4.0
+                if t_b >= boss_T - 1e-9:
+                    break
 
             # 5) Cast Shadow Assault (`sa_combo_step`: Ambush skips straight to Final Strike!)
             ambush_now = in_ecl or shroud_amb_pending
@@ -16027,15 +17125,31 @@ def eval_campaign_stage_build(
                     dark_stacks=exp_dark,
                     hit_ch=hit_ch_boss,
                     ce=ce_boss,
-                    mon_res=mon_res_boss,
-                    target_ar=mon_ar,
+                    mon_res=mon_res_boss_eff,
+                    target_ar=mon_ar_boss_eff,
                     ice_bite_on=ib_on_b,
                     apply_exec_boss=True,
                 )
                 b_dmg += n_hits * p1_dmg
-                if p1_dmg > 0.0:
+                if ambush_now:
+                    boss_engulfed_rem = 3
+                    if ambush_cb_frac > 0.0:
+                        # Bloodletting Dagger: Corrupted Blood DoT equal to 29% of Ambush damage dealt
+                        b_dmg += p1_dmg * ambush_cb_frac * 0.65
+                if ho_chayula_active and hoc_decay_per_hit > 0.0:
+                    boss_decay_cur += float(n_hits) * hoc_decay_per_hit
+                if ce_boss.effective_crit_chance > 0.0:
+                    crit_recently_until = max(crit_recently_until, t_b + 4.0)
+                if p1_dmg > 0.0 and (use_unbound or (has_ib2 and not has_ele_focus)):
                     # `Lunaris_Boosted.txt:54-56`: +100% increased Freeze Buildup on Moon Dagger player Ambush hits ONLY
-                    ail_b.freeze_buildup_mult = camp_frz_mult + (1.0 if (has_lunaris and ambush_now) else 0.0)
+                    _fm_frz_b = (
+                        1.0 + _CAMP_FREEZING_MARK_FRZ_MORE.get(max(7, min(15, sa_lv)), 0.30)
+                        if eff_debuff == "freezing_mark"
+                        else 1.0
+                    )
+                    ail_b.freeze_buildup_mult = (
+                        camp_frz_mult + (1.0 if (has_lunaris and ambush_now) else 0.0)
+                    ) * _fm_frz_b
                     ail_b._on_hit_group_pos(
                         t_b,
                         n_hits,
@@ -16054,6 +17168,8 @@ def eval_campaign_stage_build(
                     )
                     ail_b.freeze_buildup_mult = camp_frz_mult
                 _camp_leech(l_insts, t_b, p1_dmg, p1_phys, hit_ch_boss)
+                if eff_leech_chaos_frac > 0.0 and p1_dmg > 0.0:
+                    l_insts.append((t_b + 1.0, p1_dmg * 0.25 * eff_leech_chaos_frac))
                 # Final Strike creates a new SA-sourced Shade (40% less dur w/ Overabundance II) & repeats ready Shades (`Shadow_Assault.txt:16,40-43`)!
                 if is_final_b:
                     _spawn_sh(t_b, from_sa=True)
@@ -16072,13 +17188,15 @@ def eval_campaign_stage_build(
                             dark_stacks=0,
                             hit_ch=hit_ch_boss,
                             ce=ce_boss,
-                            mon_res=mon_res_boss,
-                            target_ar=mon_ar,
+                            mon_res=mon_res_boss_eff,
+                            target_ar=mon_ar_boss_eff,
                             apply_cc=False,
                             ice_bite_on=ib_on_b,
                             apply_exec_boss=True,
                         )
                         b_dmg += (2 * n_sh_act) * s1_dmg
+                        if ho_chayula_active and hoc_decay_per_hit > 0.0:
+                            boss_decay_cur += float(2 * n_sh_act) * hoc_decay_per_hit
                 # Paid Elemental Expression trigger on Melee Crit (0.25s CD)
                 if use_ee and t_b >= ee_ready:
                     p_any_crit = 1.0 - (1.0 - ce_boss.effective_crit_chance) ** n_hits
@@ -16090,7 +17208,7 @@ def eval_campaign_stage_build(
                             b_spend += exp_ee_cost
                             b_paid["elemental_expression"] += 1
                             b_dmg += p_any_crit * _compute_ee_hit(
-                                boss=True, unb_on=unb_on, hit_ch=hit_ch_boss, ce=ce_ee_boss, mon_res=mon_res_boss
+                                boss=True, unb_on=unb_on, hit_ch=hit_ch_boss, ce=ce_ee_boss, mon_res=mon_res_boss_eff
                             )
                             ee_ready = t_b + ee_cd_s
                         else:
@@ -16188,6 +17306,12 @@ def eval_campaign_stage_build(
     bon_has_ele_focus = "Elemental Focus" in bon_sup_set
     bon_has_cold_att = "Cold Attunement" in bon_sup_set
     bon_has_light_att = "Lightning Attunement" in bon_sup_set
+    bon_has_brut1 = "Brutality I" in bon_sup_set
+    bon_has_brut2 = "Brutality II" in bon_sup_set
+    bon_has_pure_brut = "Pure Brutality" in bon_sup_set
+    bon_has_heft = "Heft" in bon_sup_set
+    bon_has_exec3 = "Execute III" in bon_sup_set
+    bon_has_biting2 = "Biting Frost II" in bon_sup_set
     bon_has_freeze = "Freeze" in bon_sup_set
     cold_rolls = {}
     bon_frz_more_c = 1.50 if bon_has_freeze else 1.0
@@ -16201,7 +17325,7 @@ def eval_campaign_stage_build(
     bon_has_exec2 = "Execute II" in bon_sup_set
     bon_has_embitter = "Embitter" in bon_sup_set
     bon_has_momentum = "Momentum" in bon_sup_set
-    bon_can_ail = not bon_has_ele_focus
+    bon_can_ail = (not bon_has_ele_focus) and (not bon_has_biting2)
 
     bon_cost = 0.0
     bon_dt_amb_c = dt_clear_final
@@ -16224,10 +17348,13 @@ def eval_campaign_stage_build(
             * (1.20 if (bon_has_ea2 or bon_has_ea1) else 1.0)
             # `Heavy_Swing.txt` / GGPK `sup_str.lua:4498-4528`: no manaMultiplier (100%)
             * (1.20 if bon_has_chaos_att else 1.0)
+            * (1.20 if (bon_has_brut1 or bon_has_brut2 or bon_has_pure_brut) else 1.0)
+            * (1.20 if bon_has_heft else 1.0)
+            * (1.20 if bon_has_biting2 else 1.0)
             * (1.20 if bon_has_momentum else 1.0)
             * (1.30 if (bon_has_mag1 or bon_has_mag2) else 1.0)
             * (1.20 if bon_has_freeze else 1.0)
-            * (1.10 if bon_has_exec2 else 1.0)
+            * (1.10 if (bon_has_exec2 or bon_has_exec3) else 1.0)
         )
         bon_more_cost = 0.60 if bon_has_eff2 else (0.70 if bon_has_eff1 else 1.0)
         bon_cost = max(
@@ -16261,10 +17388,16 @@ def eval_campaign_stage_build(
 
         bon_ad_c = float(v10.BON_AD.get(bon_lv, v10.BON_AD[max(v10.BON_AD)]))
         grasp_ad_c = float(v10.GRASP_AD.get(bon_lv, v10.GRASP_AD[max(v10.GRASP_AD)]))
-        bon_ele_more = (1.25 if bon_has_ea2 else (1.20 if bon_has_ea1 else 1.0)) * (1.25 if bon_has_ele_focus else 1.0)
+        bon_ele_more = (
+            (1.25 if bon_has_ea2 else (1.20 if bon_has_ea1 else 1.0))
+            * (1.25 if bon_has_ele_focus else 1.0)
+            * ec_ele_more
+            * (0.50 if (bon_has_brut1 or bon_has_brut2) else 1.0)
+            * (0.0 if bon_has_pure_brut else 1.0)
+        )
         # Conservative area average matching endgame `sim.py:6732` (`Close_Combat_I/II.txt`: 20%/30% <=1m, 0% >=3.5m)
-        bon_cc_more = 1.15 if bon_has_cc2 else (1.10 if bon_has_cc1 else 1.0)
-        bon_phys_more = 1.35 if bon_has_heavy else 1.0
+        bon_cc_more = (1.15 if bon_has_cc2 else (1.10 if bon_has_cc1 else 1.0)) * ma_finisher_more
+        bon_phys_more = (1.35 if bon_has_heavy else 1.0) * (1.30 if bon_has_pure_brut else 1.0) * archon_pc_more
         inc_grasp_base = (
             agg["inc_attack"] + agg["inc_dagger"] + agg["inc_area"] + camp_inc_generic + camp_inc_while_herald
         )
@@ -16281,21 +17414,26 @@ def eval_campaign_stage_build(
             eff_ib = bool(bon_has_ib2 and ice_bite_on)
             lun_conv = bool(is_ambush and (not is_grasp) and has_lunaris)
             gfa_b = {
+                "physical": (0.30 if bon_has_brut2 else (0.25 if bon_has_brut1 else 0.0)),
                 "cold": (agg["extra_cold"] / 100.0 + (0.25 if bon_has_cold_att else 0.0) + (0.30 if eff_ib else 0.0)),
                 "lightning": agg["extra_light"] / 100.0 + (0.25 if bon_has_light_att else 0.0),
                 "fire": agg["extra_fire"] / 100.0,
-                "chaos": agg["extra_chaos"] / 100.0 + (0.20 if bon_has_chaos_att else 0.0),
+                "chaos": agg["extra_chaos"] / 100.0 + camp_chayula_extra_chaos + (0.20 if bon_has_chaos_att else 0.0),
             }
             if bon_has_embitter:
                 gfa_b = {
+                    "physical": gfa_b["physical"],
                     "cold": gfa_b["cold"] + gfa_b["lightning"] + gfa_b["fire"] + gfa_b["chaos"],
                     "lightning": 0.0,
                     "fire": 0.0,
                     "chaos": 0.0,
                 }
+            _b_max_b = dict(base_max)
+            if bon_has_heft:
+                _b_max_b["physical"] = _b_max_b["physical"] * 1.30
             b_pipe = mech.resolve_damage_pipeline(
                 dict(base_min),
-                dict(base_max),
+                _b_max_b,
                 skill_conv={"physical": {"cold": 1.0}} if lun_conv else None,
                 gain_from_all=gfa_b,
                 round_endpoints=False,
@@ -16602,27 +17740,15 @@ def eval_campaign_stage_build(
         if hoa_lv_real >= 4:
             # Priority-1 `Herald_of_Ash.txt:58` Level Effect: Lv4=33%, Lv5=34%, ..., Lv20=49% -> (29 + lv)%
             camp_hoa_overkill_frac = (29.0 + float(min(20, hoa_lv_real))) / 100.0
-    ho_chayula_active = "34817" in {str(n) for n in eff_asc}
-    hoc_decay_per_hit = 0.0
-    camp_hoc_dmg_per_decay = 0.0
-    if ho_chayula_active:
-        hoc_lv_c = gm.max_legal_gem_lv("Herald of Chayula", lv, tot_str, tot_dex, tot_int, cap_override=20)
-        hoc_decay_per_hit = HERALD_OF_CHAYULA_DECAY_TABLE[max(1, min(25, hoc_lv_c))]
-        _hoc_inc_c = max(
-            0.0,
-            1.0
-            + (
-                agg["inc_attack"]
-                + agg["inc_area"]
-                + agg["herald_inc_dmg"]
-                + agg.get("inc_generic_dmg", 0.0)
-                + agg.get("inc_chaos", 0.0)
-            )
-            / 100.0,
+    # Herald of Blood (`Herald_of_Blood.txt`: 15% of enemy max life as Physical AoE in 1.8m on Bleeding enemy kill)
+    camp_hob_life_frac = 0.0
+    if eff_herald == "blood":
+        _hob_inc = max(
+            0.0, 1.0 + (agg["inc_phys"] + agg["inc_area"] + agg["herald_inc_dmg"] + camp_inc_generic) / 100.0
         )
-        _hoc_crit_c = min(1.0, (7.0 / 100.0) * max(0.0, 1.0 + agg.get("crit_chance_inc", 0.0) / 100.0))
-        _hoc_cm_c = 1.0 + _hoc_crit_c * max(0.0, (100.0 + agg.get("crit_multi", 0.0)) / 100.0)
-        camp_hoc_dmg_per_decay = _hoc_inc_c * _hoc_cm_c
+        _hob_sup = (1.30 if "Brutality II" in _camp_her_sups else 1.0) * (1.15 if "Heft" in _camp_her_sups else 1.0)
+        camp_hob_life_frac = 0.15 * _hob_inc * _hob_sup
+    r_hob_c_m = 1.80 * math.sqrt(her_aoe_c_mult)
 
     cl_ee_hit = _compute_ee_hit(unb_on=False, hit_ch=hit_ch_clear, ce=ce_ee_clear, mon_res=mon_res_clear)
 
@@ -16660,7 +17786,7 @@ def eval_campaign_stage_build(
         freeze_threshold_scale: float = 1.0,
         hp_scale: float = 1.0,
     ) -> dict:
-        if _USE_CPP_CAMP_PACK and (_inv_accel._load_combat_accel() is not None):
+        if _USE_CPP_CAMP_PACK and (not _camp_needs_py_pack) and (_inv_accel._load_combat_accel() is not None):
             _ct_arr, _ct_n = _inv_accel.pack_enemy_template(pack_template)
             _cpinp = _inv_accel.CampPackInput(
                 n_tmpl=_ct_n,
@@ -17068,34 +18194,53 @@ def eval_campaign_stage_build(
                                     o["ignites"].append((now_t, fire_base))
                         elif eff_herald == "thunder" and dead_e["shock_prob"] > 0.0:
                             hot_bolts_p = max(hot_bolts_p, round(3.0 * dead_e["shock_prob"]))
+                        elif eff_herald == "blood" and camp_hob_life_frac > 0.0 and dead_e["bleed_prob"] > 0.0:
+                            herald_ev_p["blood_explosions"] += 1
+                            _hob_dmg = dead_e["max_hp"] * camp_hob_life_frac * dead_e["bleed_prob"]
+                            hit_any_bl_c = False
+                            for o in _enemies:
+                                if o["hp"] <= 1e-9:
+                                    continue
+                                if math.hypot(o["x"] - dead_e["x"], o["y"] - dead_e["y"]) <= r_hob_c_m + 1e-9:
+                                    herald_ev_p["blood_hits"] += 1
+                                    if not hit_any_bl_c:
+                                        herald_ev_p["damaging_blood_explosions"] += 1
+                                        hit_any_bl_c = True
+                                    _apply_camp_dmg(o, _hob_dmg, "herald")
 
                 if ho_chayula_active and camp_hoc_dmg_per_decay > 0.0:
-                    newly_dead_hoc_c = [
-                        e
-                        for e in _enemies
-                        if e["hp"] <= 1e-9
-                        and not e["chayula_herald_processed"]
-                        and e["killed_by"] in ("primary", "shade", "grasp")
-                    ]
-                    for dead_e in newly_dead_hoc_c:
-                        dead_e["chayula_herald_processed"] = True
-                        consumed_c = float(dead_e["decay"])
-                        if consumed_c <= 1e-9:
-                            continue
-                        dead_e["decay"] = 0.0
-                        herald_ev_p["chayula_explosions"] += 1
-                        herald_ev_p["chayula_decay_consumed"] += consumed_c
-                        _hoc_dmg_c = consumed_c * camp_hoc_dmg_per_decay
-                        hit_any_hoc_c = False
-                        for o in _enemies:
-                            if o["hp"] <= 1e-9:
+                    # 20-chain Herald of Chayula + Dreamer's Wrath proliferation (`Herald_of_Chayula.txt:100-119`)
+                    _hoc_chains = 0
+                    while _hoc_chains < 20:
+                        newly_dead_hoc_c = [
+                            e
+                            for e in _enemies
+                            if e["hp"] <= 1e-9 and not e["chayula_herald_processed"] and float(e["decay"]) > 1e-9
+                        ]
+                        if not newly_dead_hoc_c:
+                            break
+                        for dead_e in newly_dead_hoc_c:
+                            if _hoc_chains >= 20:
+                                break
+                            dead_e["chayula_herald_processed"] = True
+                            consumed_c = float(dead_e["decay"])
+                            if consumed_c <= 1e-9:
                                 continue
-                            if math.hypot(o["x"] - dead_e["x"], o["y"] - dead_e["y"]) <= r_hoc_c_m + 1e-9:
-                                herald_ev_p["chayula_hits"] += 1
-                                if not hit_any_hoc_c:
-                                    herald_ev_p["damaging_chayula_explosions"] += 1
-                                    hit_any_hoc_c = True
-                                _apply_camp_dmg(o, _hoc_dmg_c, "herald")
+                            dead_e["decay"] = 0.0
+                            _hoc_chains += 1
+                            herald_ev_p["chayula_explosions"] += 1
+                            herald_ev_p["chayula_decay_consumed"] += consumed_c
+                            _hoc_dmg_c = consumed_c * camp_hoc_dmg_per_decay
+                            hit_any_hoc_c = False
+                            for o in _enemies:
+                                if o["hp"] <= 1e-9:
+                                    continue
+                                if math.hypot(o["x"] - dead_e["x"], o["y"] - dead_e["y"]) <= r_hoc_c_m + 1e-9:
+                                    herald_ev_p["chayula_hits"] += 1
+                                    if not hit_any_hoc_c:
+                                        herald_ev_p["damaging_chayula_explosions"] += 1
+                                        hit_any_hoc_c = True
+                                    _apply_camp_dmg(o, _hoc_dmg_c, "herald")
 
             c_idx_p = 0
             px_p, py_p = 0.0, -max(0.0, float(entry_dist_m))
@@ -17176,6 +18321,8 @@ def eval_campaign_stage_build(
                         strongest_hit = 0.0
                         for e in in_r:
                             e["engulfed"] = True
+                            if is_amb_p and has_ambush_bleed:
+                                e["bleed_prob"] = 1.0
                             for _ in range(n_h_p):
                                 if e["hp"] <= 1e-9:
                                     break
@@ -17244,6 +18391,70 @@ def eval_campaign_stage_build(
                         shroud_resets_p += 1
                     if alive_after_sw == 0:
                         break
+                elif eff_clear_mode == "whirling_blades":
+                    is_amb_p = in_stealth_p
+                    px_p, py_p = tgt["x"], tgt["y"]
+                    dt_sw = wb_dt_clear_c
+                    if m_p >= wb_cost_c:
+                        m_p -= wb_cost_c
+                        min_m_p = min(min_m_p, m_p)
+                        spend_p += wb_cost_c
+                        paid_p["whirling_blades_clear"] += 1
+                        in_stealth_p = False
+                        _wb_dark_m = (1.0 + 0.02 * dark_p * gb_dark_pot) if is_amb_p else 1.0
+                        _wb_n_h = 4 if is_amb_p else 3
+                        if is_amb_p:
+                            dark_p = 0.0
+                        _wb_rad = (2.95 if wb_has_fork_c else 2.60) * math.sqrt(global_aoe_c_mult)
+                        in_r = [e for e in living if math.hypot(e["x"] - px_p, e["y"] - py_p) <= _wb_rad + 1e-9]
+                        if not in_r:
+                            in_r = [tgt]
+                        for e in in_r:
+                            if is_amb_p and has_ambush_bleed:
+                                e["bleed_prob"] = 1.0
+                            for _ in range(_wb_n_h):
+                                if e["hp"] <= 1e-9:
+                                    break
+                                _apply_camp_dmg(e, wb_hit_clear_c * _wb_dark_m, "primary")
+                        if has_bv and bv_hit_clear_c > 0.0:
+                            # Orbiting Blade Vortex blades shred nearby pack targets & add Decay!
+                            for e in in_r:
+                                if e["hp"] > 1e-9:
+                                    _apply_camp_dmg(e, bv_hit_clear_c * 3.0, "primary")
+                        _resolve_camp_grasps_and_heralds(t_p)
+                        # Chayula Dreamer's Wrath living-target pack detonation if tough mob still alive with stacked Decay!
+                        if ho_chayula_active and camp_hoc_dmg_per_decay > 0.0:
+                            _liv_dec = [e for e in enemies if e["hp"] > 1e-9 and e["decay"] >= 3.0 * hoc_decay_per_hit]
+                            if _liv_dec and len(_liv_dec) <= 2:
+                                _src_w = max(_liv_dec, key=lambda x: x["decay"])
+                                _det_d = float(_src_w["decay"]) * camp_hoc_dmg_per_decay
+                                _src_w["decay"] = 0.0
+                                herald_ev_p["chayula_explosions"] += 1
+                                for o in enemies:
+                                    if (
+                                        o["hp"] > 1e-9
+                                        and math.hypot(o["x"] - _src_w["x"], o["y"] - _src_w["y"]) <= r_hoc_c_m + 1e-9
+                                    ):
+                                        herald_ev_p["chayula_hits"] += 1
+                                        _apply_camp_dmg(o, _det_d, "herald")
+                                _resolve_camp_grasps_and_heralds(t_p)
+                    else:
+                        oom_p += 1
+                        failed_p["whirling_blades_clear"] += 1
+                    _adv_p(dt_sw, enemies)
+                    alive_after_sw = sum(1 for e in enemies if e["hp"] > 1e-9)
+                    if alive_after_sw < alive_before_sw and can_reset_shroud_on_kill(
+                        shroud_uses=shroud_uses_p,
+                        in_stealth=in_stealth_p,
+                        reset_mode=reset_mode,
+                        is_ambush_swing=is_amb_p,
+                        source_skill="whirling_blades",
+                    ):
+                        shroud_uses_p = 1
+                        shroud_rech_p = 0.0
+                        shroud_resets_p += 1
+                    if alive_after_sw == 0:
+                        break
                 else:
                     orig_x_p, orig_y_p = px_p, py_p
                     px_p, py_p = tgt["x"], tgt["y"]
@@ -17287,6 +18498,8 @@ def eval_campaign_stage_build(
                             in_r = [tgt]
                         sw_frz_m = camp_frz_mult + (1.0 if (is_amb_p and has_lunaris) else 0.0)
                         for e in in_r:
+                            if is_amb_p and has_ambush_bleed:
+                                e["bleed_prob"] = 1.0
                             for _ in range(n_h_p):
                                 if e["hp"] <= 1e-9:
                                     break
@@ -17463,7 +18676,7 @@ def eval_campaign_stage_build(
             if hp == 1 and threshold == 2:
                 margin_packs = stats["packs_with_non_rare_shatter"]
     double_pack = {}
-    if eff_herald in ("ash", "thunder", "chayula"):
+    if eff_herald in ("ash", "thunder", "blood", "chayula"):
         probe = _run_camp_pack_sim(_CAMP_TOUGH_PACK_TEMPLATE, 4, 60, hp_scale=2, freeze_threshold_scale=2)
         double_pack = dict(
             probe["herald_events"],
@@ -17492,9 +18705,14 @@ def eval_campaign_stage_build(
     if enforce_sustain and not sustain_ok:
         return None
 
-    # 10. Campaign Multi-Objective Score (60s normal benchmark Boss DPS, Clear Speed, Life+ES+EV+GD Survivability, Durable Sustain)
+    # 10. Campaign Multi-Objective Score (60s normal benchmark Boss DPS, Clear Speed, Life+ES+EV+GD+Cloak Survivability, Durable Sustain)
+    cod_guard = (
+        float(_CAMP_CLOAK_DARKNESS_GUARD.get(max(14, min(15, sa_lv)), 10.0)) * min(float(max_dark), 20.0) * 0.50
+        if has_cod
+        else 0.0
+    )
     pool = life + es
-    eff_pool = (float(life + overflow_es) + gd_bonus) * (1.0 + 0.35 * ev_chance)
+    eff_pool = (float(life + overflow_es) + gd_bonus + cod_guard) * (1.0 + 0.35 * ev_chance)
     dps_ref = max(100.0, 200.0 * (1.11**lv))
     clear_ref = max(60.0, 0.35 * dps_ref)
     pool_ref = max(200.0, 150.0 + 28.0 * lv)
@@ -17648,6 +18866,14 @@ def eval_campaign_stage_build(
         "has_whispers": has_whispers,
         "has_eclipse": has_eclipse,
         "use_shroud_second_wind2": has_shroud_sw2,
+        "use_ethereal_knives": has_ek,
+        "use_blade_vortex": has_bv,
+        "use_shadow_extraction": has_se,
+        "use_grim_bargain": has_gb,
+        "use_elemental_conflux": has_ec,
+        "use_cloak_of_darkness": has_cod,
+        "use_jagged_edge": has_je,
+        "boss_debuff_skill": eff_debuff,
         "jewels": n_jewel,
         "attrs": {"str": tot_str, "dex": tot_dex, "int": tot_int, "req_s": req_s, "req_d": req_d, "req_i": req_i},
         "nodes": sorted(all_nodes, key=int),

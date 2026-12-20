@@ -2,7 +2,7 @@
   "name": "Act 5 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<rgb(255, 220, 110)>{Quest / Asc:} Mysterious Vial, Gemcrust Skull\n<green>{Clear:} Shroud -> Shadow Assault\n<orange>{Boss:} Shroud -> Eclipse when ready -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Shroud, Eclipse, Wind Dancer, Ghost Dance\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Shroud, Eclipse, Wind Dancer, Ghost Dance",
+  "description": "<rgb(255, 220, 110)>{Quest / Asc:} Mysterious Vial, Gemcrust Skull\n<green>{Clear:} Shroud -> Shadow Assault\n<orange>{Boss:} Shroud -> Eclipse when ready -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Ethereal Knives, Shroud, Eclipse, Jagged Edge, Wind Dancer\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Ethereal Knives, Shroud, Eclipse, Jagged Edge, Wind Dancer",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -14,13 +14,6 @@
     },
     {
       "id": "area_attacks58",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "physical1",
       "level_interval": [
         1,
         100
@@ -182,6 +175,13 @@
       ]
     },
     {
+      "id": "criticals23",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes56",
       "level_interval": [
         1,
@@ -235,19 +235,12 @@
       ]
     },
     {
-      "id": "physical5",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity7",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "shadow_stealth21",
@@ -273,6 +266,13 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
+      "id": "attack_speed11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes75",
       "level_interval": [
         1,
@@ -296,13 +296,6 @@
     },
     {
       "id": "shadow_stealth19",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "physical2",
       "level_interval": [
         1,
         100
@@ -352,13 +345,6 @@
       ]
     },
     {
-      "id": "physical32__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed36",
       "level_interval": [
         1,
@@ -382,7 +368,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "physical30",
+      "id": "criticals37",
       "level_interval": [
         1,
         100
@@ -512,6 +498,13 @@
       ]
     },
     {
+      "id": "shadow_stealth39",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity6",
       "level_interval": [
         1,
@@ -539,7 +532,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence77",
@@ -573,6 +566,13 @@
     },
     {
       "id": "elemental16",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_impale23_",
       "level_interval": [
         1,
         100
@@ -628,8 +628,15 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Act 5):} Cold Attunement + Rapid Attacks II + Execute II + Chaos Attunement.",
+      "additional_text": "<orange>{MAIN SKILL (Act 5):} Heft + Cold Attunement + Rapid Attacks II + Chaos Attunement.",
       "support_skills": [
+        {
+          "id": "Metadata/Items/Gem/SupportGemHeft",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
@@ -645,14 +652,45 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
+          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemEtherealKnives",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{STEALTH SPECTRAL IMPALE (Lv1+):} Cast inside Stealth without breaking Stealth; extracted Spectral Impales explode for 60% Chaos AoE.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
+          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemFork",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100
@@ -690,7 +728,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemDeatheater",
+          "id": "Metadata/Items/Gems/SupportGemSecondWindTwo",
           "level_interval": [
             1,
             100
@@ -737,6 +775,23 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gems/SkillGemJaggedEdge",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{30 SPIRIT (Lv10+):} Extracting Impales grants flat Melee Physical shards.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemClarityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
       "id": "Metadata/Items/Gem/SkillGemWindDancer",
       "level_interval": [
         1,
@@ -760,23 +815,6 @@
         },
         {
           "id": "Metadata/Items/Gem/SupportGemCullingStrikeTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemGhostDance",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{30 SPIRIT:} Recovers ES based on Evasion when Hit.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
           "level_interval": [
             1,
             100

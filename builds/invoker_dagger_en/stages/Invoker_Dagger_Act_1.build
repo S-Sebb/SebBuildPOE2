@@ -2,25 +2,11 @@
   "name": "Act 1 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<green>{Clear:} Dagger Stab until Lv6, then Shroud -> Blade of Night\n<orange>{Boss:} Shroud -> Shadow Assault at Lv14\n<rgb(110, 195, 255)>{Set I:} Dagger Stab, Blade of Night, Shadow Assault, Shroud, Herald of Ash\n<rgb(110, 195, 255)>{Set II:} Dagger Stab, Blade of Night, Shadow Assault, Shroud, Herald of Ash",
+  "description": "<green>{Clear:} Dagger Stab until Lv6, then Shroud -> Blade of Night\n<orange>{Boss:} Shroud -> Shadow Assault at Lv14\n<rgb(110, 195, 255)>{Set I:} Dagger Stab, Blade of Night, Shadow Assault, Ethereal Knives, Shroud, Jagged Edge\n<rgb(110, 195, 255)>{Set II:} Dagger Stab, Blade of Night, Shadow Assault, Ethereal Knives, Shroud, Jagged Edge",
   "ascendancy": "Monk2",
   "passives": [
     {
-      "id": "area_attacks58",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks44",
       "level_interval": [
         1,
         100
@@ -71,7 +57,14 @@
       ]
     },
     {
-      "id": "area_attacks48",
+      "id": "attack45",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack24",
       "level_interval": [
         1,
         100
@@ -79,6 +72,13 @@
     },
     {
       "id": "attack41__",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack22",
       "level_interval": [
         1,
         100
@@ -93,13 +93,6 @@
     },
     {
       "id": "criticals15",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks47",
       "level_interval": [
         1,
         100
@@ -133,6 +126,13 @@
         100
       ],
       "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "attack27",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence10",
@@ -174,7 +174,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (Lv6+ unlock; Lv1-5 fallback: Dagger Stab):} Cold Attunement + Rapid Attacks I \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
+      "additional_text": "<green>{AREA CLEAR (Lv6+ unlock; Lv1-5 fallback: Dagger Stab):} Cold Attunement + Elemental Armament I \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
@@ -184,7 +184,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
           "level_interval": [
             1,
             100
@@ -202,6 +202,30 @@
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemEtherealKnives",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{STEALTH SPECTRAL IMPALE (Lv1+):} Cast inside Stealth without breaking Stealth; extracted Spectral Impales explode for 60% Chaos AoE.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
           "level_interval": [
             1,
             100
@@ -241,21 +265,13 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
+      "id": "Metadata/Items/Gems/SkillGemJaggedEdge",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{30 SPIRIT:} Conditional Fire Ignite on >=20% max-life Overkill by non-Herald Attack (no instant hit damage).",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
+      "additional_text": "<green>{30 SPIRIT (Lv10+):} Extracting Impales grants flat Melee Physical shards.",
+      "support_skills": []
     }
   ],
   "inventory_slots": [

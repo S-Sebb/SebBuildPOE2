@@ -615,6 +615,7 @@ _CAMP_BOSS_KEYS: tuple[str, ...] = (
     "shroud",
     "shadow_assault",
     "elemental_expression",
+    "ethereal_knives",
 )
 _CAMP_PACK_KEYS: tuple[str, ...] = (
     "shroud_clear",
@@ -758,6 +759,11 @@ class CampBossInput(ctypes.Structure):
         ("ee_dmg", ctypes.c_double * 2),
         ("shade_dmg", ctypes.c_double * 4),
         ("p_slots", ctypes.POINTER(CampHitSlot)),
+        ("has_ek", ctypes.c_int32),
+        ("ek_cost", ctypes.c_double),
+        ("ek_dt_boss", ctypes.c_double),
+        ("ek_stealth_burst_boss", ctypes.c_double),
+        ("ambush_cb_frac", ctypes.c_double),
     ]
 
 
@@ -769,8 +775,8 @@ class CampBossOutput(ctypes.Structure):
         ("min_mana_pct", ctypes.c_double),
         ("oom", ctypes.c_int32),
         ("oom_60s", ctypes.c_int32),
-        ("paid", ctypes.c_int32 * 6),
-        ("failed", ctypes.c_int32 * 6),
+        ("paid", ctypes.c_int32 * 7),
+        ("failed", ctypes.c_int32 * 7),
         ("spend_tot", ctypes.c_double),
         ("rec_tot", ctypes.c_double),
         ("leech_tot", ctypes.c_double),

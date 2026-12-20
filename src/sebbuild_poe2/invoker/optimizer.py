@@ -126,36 +126,125 @@ CAMPAIGN_ASC_BRANCH_PAIRS: dict[str, tuple[str, str]] = {
     "grace": ("23415", "8143"),
     "protect": ("16100", "65173"),
     "meditate": ("27686", "12876"),
+    "soul_springs": ("13065", "63236"),
+}
+
+# All 3 Monk Ascendancies (`data/reference/tree-1.0.0.json` Monk1/Monk2/Monk3) for consistent Act 2..6 -> Endgame progression!
+CAMPAIGN_ASC_BRANCH_PAIRS_BY_CLASS: dict[str, dict[str, tuple[str, str]]] = {
+    "invoker": CAMPAIGN_ASC_BRANCH_PAIRS,
+    "acolyte_of_chayula": {
+        "herald_dreamer": ("32771", "34817"),
+        "chayula_gift": ("24475", "59759"),
+        "archon": ("60251", "34567"),
+        "waking_dream": ("1347", "50098"),
+        "lucid_dreaming": ("11771", "52395"),
+        "threads_chaos": ("47344", "3781"),
+        "sap_nightmares": ("36788", "25781"),
+        "grasp_void": ("25885", "31116"),
+        "order_keepers": ("17923", "18826"),
+        "shared_teachings": ("25779", "41076"),
+    },
+    "martial_artist": {
+        "runic_meridians": ("20437", "39552"),
+        "martial_adept": ("53280", "41751"),
+        "martial_master": ("65228", "61586"),
+        "hollow_focus": ("34081", "19370"),
+        "hollow_resonance": ("57449", "17356"),
+        "way_mountain": ("37604", "51546"),
+        "way_stonefist": ("52295", "39595"),
+        "hollow_form": ("36643", "1739"),
+    },
+}
+
+_CAMPAIGN_ASC_ROOT_BY_CLASS: dict[str, str] = {
+    "invoker": "9994",
+    "acolyte_of_chayula": "74",
+    "martial_artist": "11495",
 }
 
 
-def can_take_campaign_asc_branch(chosen_keys: Sequence[str], next_key: str) -> bool:
-    """Return True if ``next_key`` is directly attachable after ``chosen_keys`` without generating disconnected Unbound trees."""
-    if next_key in chosen_keys or next_key not in CAMPAIGN_ASC_BRANCH_PAIRS:
+def campaign_asc_class_from_nodes(asc_nodes: Iterable[str] | None) -> str:
+    """Infer Monk ascendancy class (`invoker` / `acolyte_of_chayula` / `martial_artist`) from allocated ascendancy nodes."""
+    s = {str(n) for n in (asc_nodes or ())}
+    if "74" in s or bool(s & {"34817", "50098", "59759", "34567", "25781", "31116", "18826"}):
+        return "acolyte_of_chayula"
+    if "11495" in s or bool(s & {"39552", "41751", "61586", "19370", "17356", "51546", "39595", "1739"}):
+        return "martial_artist"
+    return "invoker"
+
+
+def can_take_campaign_asc_branch(chosen_keys: Sequence[str], next_key: str, *, ascendancy: str = "invoker") -> bool:
+    """Return True if ``next_key`` is directly attachable after ``chosen_keys`` for ``ascendancy``."""
+    pairs = CAMPAIGN_ASC_BRANCH_PAIRS_BY_CLASS.get(ascendancy, CAMPAIGN_ASC_BRANCH_PAIRS)
+    if next_key in chosen_keys or next_key not in pairs:
         return False
-    if next_key == "unbound":
-        chosen_set = set(chosen_keys)
-        return ("blizzard" in chosen_set) or ("thunder" in chosen_set)
+    chosen_set = set(chosen_keys)
+    if ascendancy == "invoker":
+        if next_key == "unbound":
+            return ("blizzard" in chosen_set) or ("thunder" in chosen_set)
+        if next_key == "ee":
+            return "sunder" in chosen_set
+        if next_key == "protect":
+            return "grace" in chosen_set
+    elif ascendancy == "acolyte_of_chayula":
+        if next_key == "archon":
+            return ("herald_dreamer" in chosen_set) or ("chayula_gift" in chosen_set)
+        if next_key in ("lucid_dreaming", "threads_chaos"):
+            return "waking_dream" in chosen_set
+        if next_key == "shared_teachings":
+            return "order_keepers" in chosen_set
+    elif ascendancy == "martial_artist":
+        if next_key == "martial_master":
+            return "martial_adept" in chosen_set
+        if next_key == "hollow_resonance":
+            return "hollow_focus" in chosen_set
     return True
 
 
-def build_campaign_asc_list(keys: Sequence[str]) -> list[str]:
-    """Build the ordered campaign Invoker ascendancy node list without flipping earlier Unbound connectors.
-
-    Evaluates ``keys`` chronologically so that if ``unbound`` was taken after ``thunder`` (connecting via ``55611``),
-    subsequently adding ``blizzard`` keeps ``55611`` instead of silently respeccing to ``29133``.
-    """
+def build_campaign_asc_list(keys: Sequence[str], *, ascendancy: str = "invoker") -> list[str]:
+    """Build the ordered campaign Monk ascendancy node list without flipping earlier connectors."""
     if not keys:
         return []
+    pairs = CAMPAIGN_ASC_BRANCH_PAIRS_BY_CLASS.get(ascendancy, CAMPAIGN_ASC_BRANCH_PAIRS)
+    root = _CAMPAIGN_ASC_ROOT_BY_CLASS.get(ascendancy, "9994")
     seen: set[str] = set()
-    out_a = ["9994"]
+    out_a = [root]
     for k in keys:
-        if k == "unbound" and "thunder" in seen and "blizzard" not in seen:
+        if ascendancy == "invoker" and k == "unbound" and "thunder" in seen and "blizzard" not in seen:
             out_a.extend(("55611", "64031"))
         else:
-            out_a.extend(CAMPAIGN_ASC_BRANCH_PAIRS[k])
+            out_a.extend(pairs[k])
         seen.add(k)
     return sorted(set(out_a), key=int)
+
+
+def _campaign_extra_skill_kwargs(rec: Mapping[str, object] | None) -> dict[str, object]:
+    """Extract the 8 Priority-1 campaign skill/spirit/debuff fields from a campaign record or gear cfg."""
+    r = rec or {}
+    return {
+        "use_ethereal_knives": bool(r.get("use_ethereal_knives", False)),
+        "use_blade_vortex": bool(r.get("use_blade_vortex", False)),
+        "use_shadow_extraction": bool(r.get("use_shadow_extraction", False)),
+        "use_grim_bargain": bool(r.get("use_grim_bargain", False)),
+        "use_elemental_conflux": bool(r.get("use_elemental_conflux", False)),
+        "use_cloak_of_darkness": bool(r.get("use_cloak_of_darkness", False)),
+        "use_jagged_edge": bool(r.get("use_jagged_edge", False)),
+        "boss_debuff_skill": str(r.get("boss_debuff_skill") or "none"),
+    }
+
+
+def _campaign_extra_skill_tuple(rec: Mapping[str, object] | None) -> tuple:
+    kw = _campaign_extra_skill_kwargs(rec)
+    return (
+        kw["use_ethereal_knives"],
+        kw["use_blade_vortex"],
+        kw["use_shadow_extraction"],
+        kw["use_grim_bargain"],
+        kw["use_elemental_conflux"],
+        kw["use_cloak_of_darkness"],
+        kw["use_jagged_edge"],
+        kw["boss_debuff_skill"],
+    )
 
 
 def apply_ascendancy_to_record(
@@ -1077,6 +1166,7 @@ def evaluate_campaign_links(stage, rec, nodes, tmap, lesson, *, enforce_sustain:
         clear_skill_mode=str(rec.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
         campaign_jewel_mod=campaign_jewel_stat(rec),
         enforce_sustain=enforce_sustain,
+        **_campaign_extra_skill_kwargs(rec),  # type: ignore[arg-type]
     )
 
 
@@ -1125,7 +1215,12 @@ def _invoker_node_heuristic(
         ).total_score
     st = v7sim.V7_NODE_STATS.get(sid)
     if st:
-        base += 80.0 * float(st.get("shade_limit", 0.0)) + 6.0 * float(st.get("max_darkness", 0.0))
+        base += (
+            80.0 * float(st.get("shade_limit", 0.0))
+            + 6.0 * float(st.get("max_darkness", 0.0))
+            + 2.5 * float(st.get("inc_decay", 0.0))
+            + 0.4 * float(st.get("inc_chaos", 0.0))
+        )
     return base
 
 
@@ -4742,6 +4837,7 @@ def _worker_eval_camp_stage(task: tuple) -> dict | None:
         use_whispers,
         use_eclipse,
         use_shroud_second_wind2,
+        extra_skill_kw,
     ) = task
     return v7sim.eval_campaign_stage_build(
         stage_idx,
@@ -4764,6 +4860,7 @@ def _worker_eval_camp_stage(task: tuple) -> dict | None:
         use_eclipse=use_eclipse,
         use_shroud_second_wind2=use_shroud_second_wind2,
         enforce_sustain=False,
+        **(extra_skill_kw or {}),
     )
 
 
@@ -4823,10 +4920,12 @@ def optimize_campaign_stages(
     anchor_set = set(anchor)
     anchor_full = anchor_set | {v10.START_ID}
     early_asc_set = {str(n) for n in (early_asc_nodes or ())}
+    camp_asc_class = campaign_asc_class_from_nodes(early_asc_set)
 
-    # Legal 2-pt -> 4-pt -> 6-pt Invoker Ascendancy chains (0 asc respec across Acts 2..6!).
-    asc_branch_pairs = CAMPAIGN_ASC_BRANCH_PAIRS
-    _build_asc_list = build_campaign_asc_list
+    # Legal 2-pt -> 4-pt -> 6-pt Monk Ascendancy chains across all 3 Monk classes (0 asc respec across Acts 2..6!).
+    asc_branch_pairs = CAMPAIGN_ASC_BRANCH_PAIRS_BY_CLASS[camp_asc_class]
+    _build_asc_list = functools.partial(build_campaign_asc_list, ascendancy=camp_asc_class)
+    _can_take_asc = functools.partial(can_take_campaign_asc_branch, ascendancy=camp_asc_class)
 
     camp_jewel_opts = tuple(
         campaign_jewel_option(base, key)
@@ -4868,6 +4967,7 @@ def optimize_campaign_stages(
             gear_cfg["use_whispers"],
             gear_cfg["use_eclipse"],
             gear_cfg.get("use_shroud_second_wind2"),
+            _campaign_extra_skill_tuple(gear_cfg),
             tuple(asc_l),
             tuple(bon_sups) if bon_sups is not None else None,
         )
@@ -4901,6 +5001,7 @@ def optimize_campaign_stages(
             use_shroud_second_wind2=gear_cfg.get("use_shroud_second_wind2"),
             asc_nodes=asc_l,
             spirit_avail=sp_av,
+            **_campaign_extra_skill_kwargs(gear_cfg),  # type: ignore[arg-type]
         )
         gem_s = int(b_cfg["gem_req_s"]) if b_cfg else 0
         gem_d = int(b_cfg["gem_req_d"]) if b_cfg else 0
@@ -4998,6 +5099,14 @@ def optimize_campaign_stages(
             "use_eclipse": s_i >= 5,
             "use_shroud_second_wind2": s_i >= 4,
             "clear_skill_mode": "blade_of_night",
+            "use_ethereal_knives": False,
+            "use_blade_vortex": False,
+            "use_shadow_extraction": False,
+            "use_grim_bargain": False,
+            "use_elemental_conflux": False,
+            "use_cloak_of_darkness": False,
+            "use_jagged_edge": False,
+            "boss_debuff_skill": "none",
         }
 
     def _spirit_bar_candidates(s_i: int) -> list[dict]:
@@ -5007,7 +5116,10 @@ def optimize_campaign_stages(
         ec_opts = (False, True) if s_i >= 4 else (False,)
         sw2_opts = (False, True) if s_i >= 4 else (False,)
         cl_opts = (0, 1) if s_i <= 3 else (0, 1, 2)
-        for h_m in ("ice", "thunder", "ash", "none"):
+        h_modes: list[str] = ["ice", "thunder", "ash", "none"]
+        if camp_asc_class == "acolyte_of_chayula" and s_i >= 2:
+            h_modes.insert(0, "chayula")
+        for h_m in h_modes:
             for wd_f in (False, True):
                 for gd_f in (False, True):
                     if h_m == "none" and not wd_f and not gd_f:
@@ -5179,7 +5291,7 @@ def optimize_campaign_stages(
         # Step 1: Compete stage-legal Ascendancy choice at Acts 2, 3, 6 (0 asc respec across Acts 2..6!)
         asc_ev: list[dict] = []
         if s_i in (2, 3, 6):
-            cand_next_keys = [k for k in asc_branch_pairs if can_take_campaign_asc_branch(chosen_asc_keys, k)]
+            cand_next_keys = [k for k in asc_branch_pairs if _can_take_asc(chosen_asc_keys, k)]
             valid_next: list[tuple[str, list[str]]] = []
             max_asc_pts = int(v7sim.CAMPAIGN_STAGE_CONFIG[s_i]["asc_points"])
             for nk in cand_next_keys:
@@ -5273,6 +5385,7 @@ def optimize_campaign_stages(
                 clarity_tier=gc_use["clarity_tier"],
                 use_whispers=gc_use["use_whispers"],
                 use_eclipse=gc_use["use_eclipse"],
+                **_campaign_extra_skill_kwargs(gc_use),  # type: ignore[arg-type]
             )
             if r is None:
                 return -1000.0 + sum(_invoker_node_heuristic(x) for x in nset) * 0.05
@@ -5381,7 +5494,7 @@ def optimize_campaign_stages(
         # Step 4b: Re-compete legal Ascendancy branches on actual grown Act tree (Acts 2/3/6) without stale preview bias
         if s_i in (2, 3, 6) and chosen_asc_keys:
             base_prev_keys = list(chosen_asc_keys[:-1])
-            cand_re_keys = [k for k in asc_branch_pairs if can_take_campaign_asc_branch(base_prev_keys, k)]
+            cand_re_keys = [k for k in asc_branch_pairs if _can_take_asc(base_prev_keys, k)]
             best_re_k = chosen_asc_keys[-1]
             best_re_sc = -1e18
             asc_ev = []
@@ -5484,6 +5597,7 @@ def optimize_campaign_stages(
                 gc["use_eclipse"],
                 gc.get("use_shroud_second_wind2"),
                 str(gc.get("clear_skill_mode") or "blade_of_night"),
+                _campaign_extra_skill_tuple(gc),
                 tuple(sups_c),
                 jm_c[3],
                 jm_c[4],
@@ -5542,6 +5656,7 @@ def optimize_campaign_stages(
                         gc["use_whispers"],
                         gc["use_eclipse"],
                         gc.get("use_shroud_second_wind2"),
+                        _campaign_extra_skill_kwargs(gc),
                     )
                 )
             if len(to_run_tasks) <= 1:
@@ -5599,6 +5714,7 @@ def optimize_campaign_stages(
                 use_eclipse=gc["use_eclipse"],
                 use_shroud_second_wind2=gc.get("use_shroud_second_wind2"),
                 enforce_sustain=False,
+                **_campaign_extra_skill_kwargs(gc),  # type: ignore[arg-type]
             )
             if len(_cache) < 32768:
                 _cache[ck] = res_s
@@ -5780,20 +5896,115 @@ def optimize_campaign_stages(
                     best_eval = r_c
                     best_gcfg = gc_try
 
-            # CRITICAL-1: Allow Shadow Assault (Req Lv 14, Shadow_Assault.txt:14) to compete in Acts 2-6
-            # against the winning Blade of Night spirit/gear preset (fast 4-herald check).
-            if s_i >= 2 and c_pass == 1 and best_eval is not None:
-                for hm_sa in ("ice", "ash", "thunder", "blood", "none"):
-                    gc_sa = {**best_gcfg, "clear_skill_mode": "shadow_assault", "herald_mode": hm_sa}
-                    r_sa = _eval_camp(gc_sa, cur_sups, best_jmod, settled_nodes, cur_asc, cur_bon_sups)
-                    if r_sa is None or r_sa.get("_zero_flip_fail") or not r_sa["sustain_ok"]:
+            # CRITICAL-1 + Campaign Meta Overhaul (Phase 5b-ii):
+            # Compete Shadow Assault / Whirling Blades clear modes + Priority-1 campaign active skills
+            # (Ethereal Knives, Blade Vortex, Shadow Extraction), Spirit gems (Grim Bargain, Elemental Conflux,
+            # Cloak of Darkness, Jagged Edge), and Boss Debuffs (Elemental Weakness, Despair, Marks) in parallel!
+            if best_eval is not None:
+                _meta_extra_cands: list[dict] = []
+                if s_i >= 2 and c_pass == 1:
+                    _hm_sa_list = (
+                        ["chayula", "ice", "ash", "thunder", "none"]
+                        if camp_asc_class == "acolyte_of_chayula"
+                        else ["ice", "ash", "thunder", "none"]
+                    )
+                    for hm_sa in _hm_sa_list:
+                        _meta_extra_cands.append(
+                            {**best_gcfg, "clear_skill_mode": "shadow_assault", "herald_mode": hm_sa}
+                        )
+                    for hm_wb in (
+                        ("chayula", "ice", "none") if camp_asc_class == "acolyte_of_chayula" else ("ice", "none")
+                    ):
+                        _meta_extra_cands.append(
+                            {**best_gcfg, "clear_skill_mode": "whirling_blades", "herald_mode": hm_wb}
+                        )
+                # Ethereal Knives (Act 1+) & Jagged Edge (30 Sp, Act 1+ when Impale source active)
+                _meta_extra_cands.append({**best_gcfg, "use_ethereal_knives": True})
+                if s_i >= 1:
+                    _meta_extra_cands.append(
+                        {
+                            **best_gcfg,
+                            "use_ethereal_knives": True,
+                            "use_jagged_edge": True,
+                            "herald_mode": "none",
+                            "use_wind_dancer": False,
+                            "use_ghost_dance": False,
+                        }
+                    )
+                    _meta_extra_cands.append(
+                        {
+                            **best_gcfg,
+                            "use_ethereal_knives": True,
+                            "use_jagged_edge": True,
+                            "use_wind_dancer": False,
+                            "use_ghost_dance": False,
+                        }
+                    )
+                if s_i >= 3 and best_gcfg.get("dagger_base") == "Obsidian Dagger":
+                    _meta_extra_cands.append({**best_gcfg, "herald_mode": "blood"})
+                # Shadow Extraction, Debuffs, Blade Vortex & Grim Bargain (run full probe on pass 0; keep on pass 1)
+                if c_pass == 0:
+                    if s_i >= 2:
+                        _meta_extra_cands.append({**best_gcfg, "use_shadow_extraction": True})
+                        for _deb in ("elemental_weakness", "freezing_mark", "snipers_mark"):
+                            _meta_extra_cands.append({**best_gcfg, "boss_debuff_skill": _deb})
+                    if s_i >= 3:
+                        _meta_extra_cands.append({**best_gcfg, "use_blade_vortex": True})
+                        _meta_extra_cands.append(
+                            {**best_gcfg, "use_blade_vortex": True, "clear_skill_mode": "whirling_blades"}
+                        )
+                        if camp_asc_class == "acolyte_of_chayula":
+                            _meta_extra_cands.append({**best_gcfg, "boss_debuff_skill": "despair"})
+                        _meta_extra_cands.append(
+                            {
+                                **best_gcfg,
+                                "use_grim_bargain": True,
+                                "use_wind_dancer": False,
+                                "use_ghost_dance": False,
+                                "herald_mode": "chayula" if camp_asc_class == "acolyte_of_chayula" else "none",
+                            }
+                        )
+                        if s_i >= 4:
+                            _meta_extra_cands.append(
+                                {
+                                    **best_gcfg,
+                                    "use_grim_bargain": True,
+                                    "use_eclipse": True,
+                                    "use_wind_dancer": False,
+                                    "use_ghost_dance": False,
+                                    "herald_mode": "chayula"
+                                    if camp_asc_class == "acolyte_of_chayula"
+                                    else best_gcfg["herald_mode"],
+                                }
+                            )
+                # Elemental Conflux & Cloak of Darkness (Act 5+, 100 Quest Spirit!)
+                if s_i >= 5:
+                    for _ec_f, _cod_f, _gb_f in ((True, False, False), (False, True, False), (False, False, True)):
+                        _meta_extra_cands.append(
+                            {
+                                **best_gcfg,
+                                "use_elemental_conflux": _ec_f,
+                                "use_cloak_of_darkness": _cod_f,
+                                "use_grim_bargain": _gb_f,
+                                "use_wind_dancer": False,
+                                "use_ghost_dance": False,
+                                "herald_mode": "chayula" if camp_asc_class == "acolyte_of_chayula" else "none",
+                                "clarity_tier": min(1, int(best_gcfg.get("clarity_tier", 0))),
+                            }
+                        )
+                _prefetch_camp_batch(
+                    [(gc_x, cur_sups, best_jmod, settled_nodes, cur_asc, cur_bon_sups) for gc_x in _meta_extra_cands]
+                )
+                for gc_x in _meta_extra_cands:
+                    r_x = _eval_camp(gc_x, cur_sups, best_jmod, settled_nodes, cur_asc, cur_bon_sups)
+                    if r_x is None or r_x.get("_zero_flip_fail") or not r_x["sustain_ok"]:
                         continue
-                    rk_sa = (
-                        1 if r_sa.get("steady_no_flask_sustain_ok") else 0,
-                        1 if passes_campaign_kept_herald_gate(r_sa) else 0,
+                    rk_x = (
+                        1 if r_x.get("steady_no_flask_sustain_ok") else 0,
+                        1 if passes_campaign_kept_herald_gate(r_x) else 0,
                         round(
-                            float(r_sa["score"])
-                            + (0.5 if passes_campaign_flashy_herald_gate(r_sa, require_herald=True) else 0.0),
+                            float(r_x["score"])
+                            + (0.5 if passes_campaign_flashy_herald_gate(r_x, require_herald=True) else 0.0),
                             6,
                         ),
                         0,
@@ -5808,9 +6019,9 @@ def optimize_campaign_stages(
                         ),
                         0,
                     )
-                    if rk_sa > rk_cur:
-                        best_eval = r_sa
-                        best_gcfg = gc_sa
+                    if rk_x > rk_cur:
+                        best_eval = r_x
+                        best_gcfg = gc_x
 
             # 5c. Stage-legal SA supports x 1-mod campaign jewels
             _base_5c = dict(best_gcfg)
@@ -5999,6 +6210,7 @@ def optimize_campaign_stages(
                                 use_eclipse=best_gcfg["use_eclipse"],
                                 use_shroud_second_wind2=best_gcfg.get("use_shroud_second_wind2"),
                                 enforce_sustain=True,
+                                **_campaign_extra_skill_kwargs(best_gcfg),  # type: ignore[arg-type]
                             )
                             if r_sw is None or (
                                 best_eval.get("steady_no_flask_sustain_ok")
@@ -6031,7 +6243,7 @@ def optimize_campaign_stages(
                 # Re-verify Ascendancy choice at Acts 2/3/6 on the refined tree + winning gear/supports
                 if s_i in (2, 3, 6) and chosen_asc_keys:
                     base_prev_keys = list(chosen_asc_keys[:-1])
-                    cand_re2 = [k for k in asc_branch_pairs if can_take_campaign_asc_branch(base_prev_keys, k)]
+                    cand_re2 = [k for k in asc_branch_pairs if _can_take_asc(base_prev_keys, k)]
                     best_a2 = chosen_asc_keys[-1]
                     best_a2_sc = float(best_eval["score"])
                     asc_ev = []
@@ -6069,6 +6281,7 @@ def optimize_campaign_stages(
                             use_whispers=best_gcfg["use_whispers"],
                             use_eclipse=best_gcfg["use_eclipse"],
                             enforce_sustain=False,
+                            **_campaign_extra_skill_kwargs(best_gcfg),  # type: ignore[arg-type]
                         )
                         if r_a2 is None:
                             asc_ev.append({"branch": nk, "status": "rejected", "reason": "attr_or_spirit_illegal"})
@@ -6181,6 +6394,14 @@ def optimize_campaign_stages(
             "has_whispers": best_eval["has_whispers"],
             "has_eclipse": best_eval["has_eclipse"],
             "use_shroud_second_wind2": best_eval["use_shroud_second_wind2"],
+            "use_ethereal_knives": bool(best_eval.get("use_ethereal_knives", False)),
+            "use_blade_vortex": bool(best_eval.get("use_blade_vortex", False)),
+            "use_shadow_extraction": bool(best_eval.get("use_shadow_extraction", False)),
+            "use_grim_bargain": bool(best_eval.get("use_grim_bargain", False)),
+            "use_elemental_conflux": bool(best_eval.get("use_elemental_conflux", False)),
+            "use_cloak_of_darkness": bool(best_eval.get("use_cloak_of_darkness", False)),
+            "use_jagged_edge": bool(best_eval.get("use_jagged_edge", False)),
+            "boss_debuff_skill": str(best_eval.get("boss_debuff_skill") or "none"),
             "jewel_mod": f"{best_jmod[0]}:{best_jmod[1]}" if socks_s and s_i >= 2 else "none",
             "jewel_mod_stat": [best_jmod[3], best_jmod[4]] if socks_s and s_i >= 2 else None,
             "assumptions_and_proxies": best_eval["assumptions_and_proxies"],
@@ -6274,6 +6495,7 @@ def optimize_campaign_stages(
                     use_eclipse=_rm.get("has_eclipse"),
                     enforce_sustain=False,
                     _allow_over_budget_preview=(len(sub) > _bgt),
+                    **_campaign_extra_skill_kwargs(_rm),  # type: ignore[arg-type]
                 )
                 if r_sub is None:
                     return (0, -1e9 + sum(_invoker_node_heuristic(x) for x in sub) * 0.05)
@@ -6329,6 +6551,7 @@ def optimize_campaign_stages(
                         "use_whispers": rm.get("has_whispers"),
                         "use_eclipse": rm.get("has_eclipse"),
                         "enforce_sustain": False,
+                        **_campaign_extra_skill_kwargs(rm),
                     }
                     peel_tasks = [
                         (st_i, sorted(sub, key=int), {**peel_kw_base, "_allow_over_budget_preview": (len(sub) > bgt)})
@@ -6598,6 +6821,7 @@ def _finalize_and_select_campaign_paths(
             uwh,
             uec,
             usw2,
+            _campaign_extra_skill_tuple(sm),
         )
         kw = {
             "asc_nodes": asc_v,
@@ -6619,6 +6843,7 @@ def _finalize_and_select_campaign_paths(
             "use_eclipse": uec,
             "use_shroud_second_wind2": usw2,
             "enforce_sustain": True,
+            **_campaign_extra_skill_kwargs(sm),
         }
         return key, (st_i, list(nodes_i), kw)
 
@@ -7197,6 +7422,14 @@ def _finalize_and_select_campaign_paths(
                         "clear_tough_pack_oom": rc.get("clear_tough_pack_oom"),
                         "clear_tough_pack_failed": rc.get("clear_tough_pack_failed"),
                         "use_shroud_second_wind2": rc.get("use_shroud_second_wind2"),
+                        "use_ethereal_knives": bool(rc.get("use_ethereal_knives", False)),
+                        "use_blade_vortex": bool(rc.get("use_blade_vortex", False)),
+                        "use_shadow_extraction": bool(rc.get("use_shadow_extraction", False)),
+                        "use_grim_bargain": bool(rc.get("use_grim_bargain", False)),
+                        "use_elemental_conflux": bool(rc.get("use_elemental_conflux", False)),
+                        "use_cloak_of_darkness": bool(rc.get("use_cloak_of_darkness", False)),
+                        "use_jagged_edge": bool(rc.get("use_jagged_edge", False)),
+                        "boss_debuff_skill": str(rc.get("boss_debuff_skill") or "none"),
                         "assumptions_and_proxies": rc.get("assumptions_and_proxies"),
                         "pool": rc["pool"],
                         "life": rc["life"],

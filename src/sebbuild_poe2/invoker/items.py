@@ -59,9 +59,9 @@ im.BASES.setdefault(
     BaseItemDef(
         base_name="Heroic Armour",
         item_class="Body Armours",
-        req_lv=65,
-        req_str=57,
-        req_dex=57,
+        req_lv=61,
+        req_str=62,
+        req_dex=62,
         req_int=0,
         base_armour=257.0,
         base_evasion=234.0,
@@ -928,7 +928,12 @@ def make_temporalis(tier: str = "chase", *, slot: str = "BodyArmour1") -> Litera
 
 
 def make_coming_calamity(tier: str = "late", *, slot: str = "BodyArmour1") -> LiteralItem:
-    """PoE2 1.0 ``The Coming Calamity`` (``Data/Uniques/body.lua:483-496``, Heroic Armour, Req Lv 65, 57 Str/Dex)."""
+    """PoE2 1.0 ``The Coming Calamity`` (live ``poe2db.tw/us/The_Coming_Calamity``, Heroic Armour, Req Lv 61, 62 Str/Dex).
+
+    Grants Level 14 Herald of Ash, Level 14 Herald of Ice, and Level 14 Herald of Thunder with normal
+    30-Spirit reservation (PoE2 1.0 has NO 'Herald Skills have no Reservation' line), plus
+    'Enemies in your Presence have no Elemental Resistances'.
+    """
     t = tier.strip().lower()
     if t not in rp.TIERS:
         raise ValueError(f"Unknown tier {tier!r}")
@@ -952,13 +957,13 @@ def make_coming_calamity(tier: str = "late", *, slot: str = "BodyArmour1") -> Li
         rarity="Unique",
         name="The Coming Calamity",
         base_name="Heroic Armour",
-        ilvl=65,
+        ilvl=61,
         quality=20,
         augments=["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"],
         implicit_lines_override=[
-            "Grants Skill: Level 20 Herald of Ash",
-            "Grants Skill: Level 20 Herald of Ice",
-            "Grants Skill: Level 20 Herald of Thunder",
+            "Grants Skill: Level 14 Herald of Ash",
+            "Grants Skill: Level 14 Herald of Ice",
+            "Grants Skill: Level 14 Herald of Thunder",
             "Banner Skills have 16% increased Aura Magnitudes",
         ],
         unique_lines=[
@@ -975,10 +980,10 @@ def make_coming_calamity(tier: str = "late", *, slot: str = "BodyArmour1") -> Li
             "coming_calamity": 1.0,
             "ms_pen": -4.0,
         },
-        req_lv=65,
-        req_str=57,
-        req_dex=57,
-        notes="Priority-1 The Coming Calamity: Grants Lv20 Ash/Ice/Thunder + 0% Enemy Ele Res in Presence.",
+        req_lv=61,
+        req_str=62,
+        req_dex=62,
+        notes="Priority-1 The Coming Calamity (live poe2db.tw): Grants Lv14 Ash/Ice/Thunder (normal 30 Spirit each) + 0% Enemy Ele Res in Presence.",
     )
 
 
@@ -1040,7 +1045,7 @@ def make_gloomform(tier: str = "late", *, slot: str = "BodyArmour1") -> LiteralI
 def make_eventide_petals(
     tier: str = "late", *, slot: str = "Amulet1", anoint_name: str = "Celestial Concoction"
 ) -> LiteralItem:
-    """PoE2 1.0 ``Eventide Petals`` (``Data/Uniques/amulet.lua:97-108``, Veridical Chain, Req Lv 55)."""
+    """PoE2 1.0 ``Eventide Petals`` (live ``poe2db.tw/us/Eventide_Petals``, Veridical Chain, Req Lv 55)."""
     t = tier.strip().lower()
     if t not in rp.TIERS:
         raise ValueError(f"Unknown tier {tier!r}")

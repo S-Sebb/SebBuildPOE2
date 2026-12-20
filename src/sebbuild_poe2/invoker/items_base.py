@@ -1388,7 +1388,7 @@ CAMPAIGN_DAGGER_BASES: dict[str, dict] = {
         "crit": 16.0,
         "aps": 1.80,
         "implicits": ("Ambushing Hits with this weapon inflict Bleeding",),
-        "global_imp": {},
+        "global_imp": {"ambush_bleed": 1.0},
     },
     "Bloodletting Dagger": {
         "req_lv": 39,
@@ -1403,7 +1403,7 @@ CAMPAIGN_DAGGER_BASES: dict[str, dict] = {
         "crit": 15.0,
         "aps": 1.70,
         "implicits": ("Ambushing Hits with this Weapon inflict Corrupted Blood on Hit equal to 29% of Damage dealt",),
-        "global_imp": {},
+        "global_imp": {"ambush_corrupted_blood_pct": 29.0},
     },
     "Mail Breaker": {
         "req_lv": 45,
@@ -1418,7 +1418,7 @@ CAMPAIGN_DAGGER_BASES: dict[str, dict] = {
         "crit": 15.0,
         "aps": 1.80,
         "implicits": ("Ambushing Hits with this weapon Break 450 Armour",),
-        "global_imp": {},
+        "global_imp": {"ambush_armour_break": 450.0},
     },
     "Phantom Kris": {
         "req_lv": 49,
@@ -1463,7 +1463,7 @@ CAMPAIGN_DAGGER_BASES: dict[str, dict] = {
         "crit": 15.0,
         "aps": 1.70,
         "implicits": ("Impales inflicted with this Weapon are Electrified",),
-        "global_imp": {},
+        "global_imp": {"electrified_impales": 1.0},
     },
     "Cinquedea": {
         "req_lv": 61,
@@ -1478,7 +1478,7 @@ CAMPAIGN_DAGGER_BASES: dict[str, dict] = {
         "crit": 15.0,
         "aps": 1.75,
         "implicits": ("Extracts an additional Impale on Hit",),
-        "global_imp": {},
+        "global_imp": {"extra_impale_extract": 1.0},
     },
 }
 
