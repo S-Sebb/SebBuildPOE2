@@ -245,6 +245,14 @@ def test_invoker_pack_schema_topology_and_legality():
                 else id_to_skill_file[sid]
             )
             stxt = sfile.read_text(errors="ignore")
+            meta_socketed_txts: list[str] = []
+            if sid in (
+                "Metadata/Items/Gems/SkillGemCastOnCritical",
+                "Metadata/Items/Gems/SkillGemCastOnElementalAilment",
+            ):
+                for sup in sk["support_skills"]:
+                    if sup["id"] in id_to_skill_file:
+                        meta_socketed_txts.append(id_to_skill_file[sup["id"]].read_text(errors="ignore"))
             for sup in sk["support_skills"]:
                 uid = sup["id"]
                 if "Dialla" in uid:
@@ -257,9 +265,14 @@ def test_invoker_pack_schema_topology_and_legality():
                         f"Unsupported Blasphemy socketed gem {uid} ({curse_stem}) in {fn}"
                     )
                     continue
-                assert id_to_sup_name[uid].replace("'", "") in stxt.replace("'", ""), (
-                    f"Illegal support {uid} on {sid} in {fn}"
-                )
+                if meta_socketed_txts and uid in id_to_skill_file:
+                    spell_txt = id_to_skill_file[uid].read_text(errors="ignore")
+                    assert "Spell" in spell_txt, f"Meta trigger {sid} socketed non-Spell gem {uid} in {fn}"
+                    continue
+                sup_nm = id_to_sup_name[uid].replace("'", "")
+                valid_in_host = sup_nm in stxt.replace("'", "")
+                valid_in_triggered = any(sup_nm in mt.replace("'", "") for mt in meta_socketed_txts)
+                assert valid_in_host or valid_in_triggered, f"Illegal support {uid} on {sid} in {fn}"
 
     from sebbuild_poe2.invoker import sim_base as v10
 

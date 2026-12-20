@@ -569,19 +569,19 @@ def test_soul_springs_coea_comet_export_and_budget_lv17_pricing() -> None:
     assert len(opt.enumerate_invoker_ascendancies(include_meta_spell_branch=True)) == 56
 
     late = _load_tier("late")
-    # Build an Invoker with Grace (8143) + The Soul Springs Eternal (63236) + Sunder (52448) + EE (63713)
+    # Build an Invoker with Grace + The Soul Springs Eternal (63236) + Sunder + Unbound (no EE mana drain)
+    ss_asc = next(
+        a
+        for a in opt.get_monk_ascendancies(include_all_monk=False, include_meta_spell_branch=True)
+        if a["asc_overrides"].get("use_soul_springs")
+        and a["asc_overrides"].get("use_grace")
+        and a["asc_overrides"].get("use_sunder")
+        and not a["asc_overrides"].get("use_ee")
+    )
     coea_rec = dict(
         late,
-        asc_nodes=["9994", "23415", "8143", "13065", "63236", "44357", "63713", "57181", "52448"],
-        asc_overrides={
-            "use_blizzard": False,
-            "use_thunder": False,
-            "use_grace": True,
-            "use_soul_springs": True,
-            "use_sunder": True,
-            "use_ee": True,
-            "use_unbound": False,
-        },
+        asc_nodes=list(ss_asc["asc_nodes"]),
+        asc_overrides=dict(ss_asc["asc_overrides"]),
         meta_trigger_mode="coea_comet",
         herald_mode="none",
         use_wind_dancer=False,
@@ -589,6 +589,8 @@ def test_soul_springs_coea_comet_export_and_budget_lv17_pricing() -> None:
         use_blink=False,
         use_blasphemy_curse=False,
         extra_spirit_buff="none",
+        clarity_tier=2,
+        precision_tier=0,
         # Comet triggers are throttled by boss Mana headroom; Lavianga's Spirits guarantees some on any Late tree.
         use_lavianga=True,
     )
@@ -947,6 +949,7 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
         use_blasphemy_curse=False,
         blasphemy_curse=None,
         extra_spirit_buff="none",
+        meta_trigger_mode="none",
     )
     r_mtn = opt._eval_endgame_record_on_tmap(
         dict(mar_base, asc_nodes=mar_with_mtn["asc_nodes"], asc_overrides=mar_with_mtn["asc_overrides"]),

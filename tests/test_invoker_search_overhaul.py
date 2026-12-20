@@ -2053,12 +2053,30 @@ def test_direct_player_vs_shade_echo_attribution_and_no_double_counting():
         p_dps = int(boss["player_dps"])
         sh_dps = int(boss["shade_echo_dps"])
         ee_dps = int(boss["ee_boss_dps"])
+        vol_dps = int(boss.get("volatile_shades_boss_dps", 0))
+        meta_dps = round(float((r.get("monk_open_diag") or {}).get("meta_comet_boss_dps", 0.0)))
+        choir_dps = round(float((r.get("monk_open_diag") or {}).get("choir_bolt_dps", 0.0)))
         assert p_dps == int(off["player_boss_dps"])
         assert sh_dps == int(off["shade_echo_boss_dps"])
-        # Exact partition identity within integer rounding tolerance (<= 3 DPS)
-        assert abs((p_dps + sh_dps + ee_dps) - sust) <= 3, (tk, p_dps, sh_dps, ee_dps, sust)
+        assert vol_dps == int(off.get("volatile_shades_boss_dps", 0))
+        # Exact partition identity within integer rounding tolerance (<= 4 DPS)
+        assert abs((p_dps + sh_dps + ee_dps + vol_dps + meta_dps + choir_dps) - sust) <= 4, (
+            tk,
+            p_dps,
+            sh_dps,
+            ee_dps,
+            vol_dps,
+            meta_dps,
+            choir_dps,
+            sust,
+        )
         # Share percentages sum to ~100%
-        share_sum = float(boss["player_share_pct"]) + float(boss["shade_echo_share_pct"]) + float(boss["ee_share_pct"])
+        share_sum = (
+            float(boss["player_share_pct"])
+            + float(boss["shade_echo_share_pct"])
+            + float(boss["ee_share_pct"])
+            + float(boss.get("volatile_shades_share_pct", 0.0))
+        )
         assert abs(share_sum - 100.0) <= 0.25, (tk, share_sum)
         # Shade Dash echoes are a real measured contribution (> 50% of sustained Boss DPS on Dual Dagger)
         assert sh_dps > p_dps > 0
@@ -3385,11 +3403,16 @@ def test_invoker_campaign_herald_bon_as_and_spirit_polish_regressions() -> None:
         in sim_src
     )
 
-    # 5. Endgame Spirit polish: Precision I on all 4 stages (100% hit), Clarity II on Mid, accurate audit text
+    # 5. Endgame Spirit polish: Precision I when Spirit allows (Meta triggers like CoC Comet reserve 91+ Spirit),
+    # Clarity II on Mid, accurate audit text.
     for tk in ("early", "mid", "late", "chase"):
         rec = v8[tk]
-        assert int(rec.get("precision_tier", 0)) == 1, f"{tk} expected precision_tier=1"
-        assert float(rec["offense"]["hit_pct"]) == 100.0, f"{tk} expected 100.0% boss hit chance"
+        has_meta = str(rec.get("meta_trigger_mode") or "none") != "none"
+        if not has_meta:
+            assert int(rec.get("precision_tier", 0)) == 1, f"{tk} expected precision_tier=1"
+            assert float(rec["offense"]["hit_pct"]) == 100.0, f"{tk} expected 100.0% boss hit chance"
+        else:
+            assert float(rec["offense"]["hit_pct"]) >= 95.0, f"{tk} hit chance too low"
         sp = rec["spirit"]
         free_sp = int(sp["avail"]) - int(sp["used"])
         assert free_sp >= 0
@@ -3529,13 +3552,11 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
         assert r_wd_gd["score"] > r_wd_ice["score"]
         dead_herald_compared += 1
     assert dead_herald_compared >= 1
-    # Act 1: on one identical attribute-sufficient travel map the shipped Spirit pick (Wind Dancer vs Herald of Ash)
-    # is not beaten by the other, and Ash gives no unearned instant burst over none.
+    # Act 1: every comparison runs on one explicit, identical travel map (no automatic per-build attribute split).
     sm1_kw = {
         "asc_nodes": sm1.get("asc_nodes"),
         "sa_supports": sm1["sa_supports"],
         "bon_supports": sm1["bon_supports"],
-        "travel_map": None,
         "dagger_base": sm1["dagger_base"],
         "weapon_style": sm1["weapon_style"],
         "amulet_base": sm1["amulet_base"],
@@ -3543,36 +3564,42 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
         "use_whispers": sm1["has_whispers"],
         "use_eclipse": sm1["has_eclipse"],
     }
-    r_a1_wd = v7sim.eval_campaign_stage_build(
-        1,
-        v8["campaign_nodes"]["1"],
-        herald_mode="none",
-        use_wind_dancer=True,
-        use_ghost_dance=False,
-        clarity_tier=0,
-        **sm1_kw,
-    )
-    r_a1_ash = v7sim.eval_campaign_stage_build(
-        1,
-        v8["campaign_nodes"]["1"],
-        herald_mode="ash",
-        use_wind_dancer=False,
-        use_ghost_dance=False,
-        clarity_tier=0,
-        **sm1_kw,
-    )
-    r_a1_none = v7sim.eval_campaign_stage_build(
-        1,
-        v8["campaign_nodes"]["1"],
-        herald_mode="none",
-        use_wind_dancer=False,
-        use_ghost_dance=False,
-        clarity_tier=0,
-        **sm1_kw,
-    )
-    assert r_a1_wd is not None and r_a1_ash is not None and r_a1_none is not None
-    shipped_a1, other_a1 = (r_a1_wd, r_a1_ash) if sm1.get("use_wind_dancer") else (r_a1_ash, r_a1_wd)
-    assert shipped_a1["score"] >= other_a1["score"] and r_a1_ash["clear_dps"] == r_a1_none["clear_dps"]
+    a1_nodes = v8["campaign_nodes"]["1"]
+    spirit_cfgs = {
+        "wd": {"herald_mode": "none", "use_wind_dancer": True},
+        "ash": {"herald_mode": "ash", "use_wind_dancer": False},
+        "none": {"herald_mode": "none", "use_wind_dancer": False},
+    }
+
+    def _a1(cfg: str, tmap: dict[str, str]) -> dict | None:
+        return v7sim.eval_campaign_stage_build(
+            1, a1_nodes, use_ghost_dance=False, clarity_tier=0, travel_map=tmap, **spirit_cfgs[cfg], **sm1_kw
+        )
+
+    # (a) Herald of Ash gives no unearned instant burst over no Herald on the SAME pinned (shipped) travel map.
+    ship_tm = dict(sm1["travel_map"])
+    r_a1_ash, r_a1_none = _a1("ash", ship_tm), _a1("none", ship_tm)
+    assert r_a1_ash is not None and r_a1_none is not None
+    assert r_a1_ash["clear_dps"] == r_a1_none["clear_dps"]
+    # (b) Spirit pick: Act 1 has too few attribute nodes for one split to carry both Wind Dancer (Dex) and Herald of
+    # Ash (Str), so compare them over EVERY explicit split of Act 1's attribute nodes, each pinned identically for
+    # both picks. The shipped pick's best legal split must not be beaten by the other pick's best legal split.
+    a1_attr = sorted((n for n in a1_nodes if n in v10.ATTR_NODES), key=int)
+    best_by_pick: dict[str, float] = {}
+    for n_str in range(len(a1_attr) + 1):
+        for n_dex in range(len(a1_attr) + 1 - n_str):
+            tm_split = {
+                **ship_tm,
+                **{n: ("str" if i < n_str else "dex" if i < n_str + n_dex else "int") for i, n in enumerate(a1_attr)},
+            }
+            for pick in ("wd", "ash"):
+                r_pick = _a1(pick, tm_split)
+                if r_pick is not None:
+                    best_by_pick[pick] = max(best_by_pick.get(pick, float("-inf")), float(r_pick["score"]))
+    shipped_pick = "wd" if sm1.get("use_wind_dancer") else "ash"
+    other_pick = "ash" if shipped_pick == "wd" else "wd"
+    assert shipped_pick in best_by_pick and _a1(shipped_pick, ship_tm) is not None
+    assert best_by_pick[shipped_pick] >= best_by_pick.get(other_pick, float("-inf"))
     # Campaign Acts 1-6 & Endgame: any kept flashy Herald MUST pass its measured trigger gate (no dead Heralds).
     for act in range(1, 7):
         sm = v8["campaign_stage_meta"][str(act)]
@@ -3692,6 +3719,36 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
     for row in r_ice_ef["clearing"]["ice_events_4packs"].values():
         assert row["freezes_before_kill"] == 0 and row["non_herald_shatters"] == 0
     assert r_ice_ef["clearing"]["clear_herald_dps"] == 0
+    # 3x HP/poise stress on a real Herald of Ice Chase build (main's published physical Chase winner, Embitter +
+    # Freeze on Blade of Night): the Embitter bar still clears packs with live Herald of Ice explosions and no OOM,
+    # while the same bar with Elemental Focus deals zero Herald damage.
+    hoi_fx = json.loads((P.REPO_ROOT / "tests" / "fixtures" / "monk_chase_herald_ice_embitter.json").read_text())
+    hoi_fx.pop("_source")
+    assert hoi_fx["herald_mode"] == "ice" and "Embitter" in hoi_fx["bon_supports"]
+    hoi_ef_links = ["Elemental Focus" if s_ == "Embitter" else s_ for s_ in hoi_fx["bon_supports"]]
+    from sebbuild_poe2.core import mechanics as _mech
+
+    orig_life = _mech.MONSTER_LIFE_TABLE
+    orig_poise = _mech.MONSTER_POISE_THRESHOLD_TABLE
+    try:
+        _mech.MONSTER_LIFE_TABLE = tuple(x * 3 for x in orig_life)
+        _mech.MONSTER_POISE_THRESHOLD_TABLE = tuple(x * 3 for x in orig_poise)
+        r_hoi_3x = opt._eval_endgame_record_on_tmap(hoi_fx, "chase", travel_map=hoi_fx["travel_map"], detailed=True)
+        r_hoi_ef_3x = opt._eval_endgame_record_on_tmap(
+            {**hoi_fx, "bon_supports": hoi_ef_links, "bon_supports_override": hoi_ef_links},
+            "chase",
+            travel_map=hoi_fx["travel_map"],
+            detailed=True,
+        )
+    finally:
+        _mech.MONSTER_LIFE_TABLE = orig_life
+        _mech.MONSTER_POISE_THRESHOLD_TABLE = orig_poise
+    assert r_hoi_3x is not None and r_hoi_ef_3x is not None
+    assert r_hoi_3x["sustain"]["oom_events"] == 0
+    assert r_hoi_3x["clearing"]["clear_packs_cleared_frac"] >= 0.7
+    assert r_hoi_3x["clearing"]["clear_herald_dps"] > 0
+    assert sum(row["damaging_ice_explosions"] for row in r_hoi_3x["clearing"]["ice_events_4packs"].values()) > 0
+    assert r_hoi_ef_3x["clearing"]["clear_herald_dps"] == 0
 
     # 2. Campaign Acts 1-6: Heavy Swing has 100% cost multiplier (matches Rapid Attacks II 100%, not 120%)
     sm4 = v8["campaign_stage_meta"]["4"]

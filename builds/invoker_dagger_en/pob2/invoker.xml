@@ -1,8 +1,8 @@
 <PathOfBuilding2>
   <Build level="98" targetVersion="0_1" className="Monk" ascendClassName="Invoker" mainSocketGroup="1" viewMode="TREE">
-    <PlayerStat stat="TotalDPS" value="9775552" />
+    <PlayerStat stat="TotalDPS" value="9784007" />
     <PlayerStat stat="CombinedDPS" value="14200974" />
-    <PlayerStat stat="FullDPS" value="9775552" />
+    <PlayerStat stat="FullDPS" value="9784007" />
     <PlayerStat stat="Life" value="1951" />
     <PlayerStat stat="EnergyShield" value="5239" />
     <PlayerStat stat="Mana" value="1091" />
@@ -296,7 +296,7 @@
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Embitter" gemId="Metadata/Items/Gem/SupportGemEmbitter" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Elemental Armament II" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Ice Bite II" gemId="Metadata/Items/Gems/SupportGemIceBiteTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="1" quality="0" enabled="true" />
@@ -330,21 +330,18 @@
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Grim Bargain" set1="true" set2="true">
         <Gem nameSpec="Grim Bargain" gemId="Metadata/Items/Gems/SkillGemGrimBargain" level="19" quality="20" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Ghost Dance" set1="true" set2="true">
-        <Gem nameSpec="Ghost Dance" gemId="Metadata/Items/Gems/SkillGemGhostDance" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Clarity II" gemId="Metadata/Items/Gems/SupportGemClarityTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Elemental Conflux" set1="true" set2="true">
         <Gem nameSpec="Elemental Conflux" gemId="Metadata/Items/Gem/SkillGemElementalConflux" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Cold Mastery" gemId="Metadata/Items/Gems/SupportGemColdMastery" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Blink" set1="true" set2="true">
-        <Gem nameSpec="Blink" gemId="Metadata/Items/Gem/SkillGemBlink" level="19" quality="20" enabled="true" />
-        <Gem nameSpec="Uhtred's Constellation" gemId="Metadata/Items/Gem/SupportGemUhtredsConstellation" level="1" quality="0" enabled="true" />
+      <Skill enabled="true" mainActiveSkill="1" label="Cast on Critical" set1="true" set2="true">
+        <Gem nameSpec="Cast on Critical" gemId="Metadata/Items/Gems/SkillGemCastOnCritical" level="19" quality="20" enabled="true" />
+        <Gem nameSpec="Comet" gemId="Metadata/Items/Gems/SkillGemComet" level="19" quality="20" enabled="true" />
+        <Gem nameSpec="Boundless Energy II" gemId="Metadata/Items/Gem/SupportGemImpetusTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Spell Cascade" gemId="Metadata/Items/Gem/SupportGemSpellCascade" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="10" title="Invoker Dagger Chase (Lv98, 121 pts)">
@@ -1790,9 +1787,9 @@ Sockets: S
 Item Level: 80
 Implicits: 0
 +60 to maximum Energy Shield
-96% increased Energy Shield
+90% increased Energy Shield
 +156 to maximum Life
-29% increased Critical Hit Chance
+33% increased Critical Hit Chance
 +40% to Lightning Resistance
 +23% to Chaos Resistance
 {crafted}18% increased Armour, Evasion and Energy Shield
@@ -1836,7 +1833,7 @@ Amber Amulet
 Item Level: 75
 Implicits: 2
 +14 to Strength
-Allocates Deep Trance
+Allocates Acceleration
 +138 to maximum Life
 +76 to maximum Energy Shield
 42% increased maximum Energy Shield
@@ -1895,31 +1892,32 @@ Implicits: 0
 Instant Recovery on Low Life
 </Item>
     <Item id="114">
-Rarity: MAGIC
-Starter Gargantuan Mana Flask
+Rarity: UNIQUE
+Lavianga's Spirits
 Gargantuan Mana Flask
 Quality: 20
 Item Level: 75
 Implicits: 0
+75% reduced Amount Recovered
+Cannot be Used, but applies its Effect constantly
 </Item>
     <Item id="115">
 Rarity: RARE
-Rare Sapphire
-Sapphire
+Rare Emerald
+Emerald
 Item Level: 80
 Implicits: 0
-16% increased Critical Damage Bonus
-16% increased maximum Energy Shield
+3% increased Attack Speed
+1% increased Movement Speed
 </Item>
     <Item id="116">
 Rarity: RARE
-Rare Sapphire
-Sapphire
+Rare Emerald
+Emerald
 Item Level: 80
 Implicits: 0
-16% increased Critical Damage Bonus
-11% increased Damage with Daggers
-16% increased maximum Energy Shield
+3% increased Attack Speed
+1% increased Movement Speed
 </Item>
     <Item id="117">
 Rarity: RARE
@@ -1927,9 +1925,9 @@ Rare Sapphire
 Sapphire
 Item Level: 80
 Implicits: 0
-16% increased Critical Damage Bonus
 11% increased Damage with Daggers
 16% increased maximum Energy Shield
+16% increased Critical Damage Bonus
 </Item>
     <Item id="118">
 Rarity: RARE
@@ -1937,9 +1935,9 @@ Rare Sapphire
 Sapphire
 Item Level: 80
 Implicits: 0
-16% increased Critical Damage Bonus
 11% increased Damage with Daggers
 16% increased maximum Energy Shield
+16% increased Critical Damage Bonus
 </Item>
     <ItemSet id="10" title="Invoker Dagger Chase (Lv98, 121 pts)" useSecondWeaponSet="false">
       <Slot name="Weapon 1" itemId="119" />
@@ -2252,7 +2250,7 @@ Implicits: 0
         <AttributeOverride strNodes="11604" dexNodes="24958,26598,31765,32183,33463,41017" intNodes="2408,4328,8569,12253,14658,16387,17088,24165,25557,31950,35696,41029,41877,46034,49996,51741,56045,57821,58329,61196" />
       </Overrides>
     </Spec>
-    <Spec title="Invoker Dagger Late Endgame (Lv95, 118 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,1953,2408,3458,4552,5207,5702,7207,7604,7621,8143,8560,8975,9050,9994,10364,11604,12078,12253,12611,13411,13419,14262,14658,14725,15438,15671,15975,16387,16705,17088,17215,17248,17268,17372,17668,18314,19206,20024,23415,23905,23915,24647,24958,25971,26034,26107,26598,27875,27910,28859,29306,29408,31273,31683,31765,31840,31888,32123,32671,32683,33463,34168,34233,34300,34324,34621,34814,35696,35985,36931,37691,38296,38541,38676,39569,40068,40480,41017,41529,41877,42379,42805,44223,44357,45012,45382,45609,46442,48198,48773,48974,49220,49356,50635,51741,52361,52533,53150,53265,53771,53938,53958,53960,54176,54678,55088,55342,55463,55611,56045,56453,56761,56776,56838,57821,58593,60239,61196,61246,62984,63084,63517,63713,64031,64213,64462" masteryEffects="{2408,57022},{5702,14927},{8975,14927},{11604,57022},{12253,57022},{13411,57022},{14262,57022},{14658,57022},{15671,57022},{16387,57022},{16705,57022},{17088,57022},{17248,57022},{24647,57022},{24958,14927},{26598,14927},{31765,14927},{33463,14927},{35696,57022},{41017,14927},{41877,57022},{42379,57022},{48773,57022},{51741,57022},{53960,57022},{55342,57022},{56045,57022},{57821,57022},{61196,57022}">
+    <Spec title="Invoker Dagger Late Endgame (Lv95, 118 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="144,1953,2408,3458,4552,5207,5702,7207,7353,7604,8143,8560,9046,9050,9994,10364,11604,12078,12249,12253,12611,12761,13411,14262,14658,14725,15438,15671,15975,16387,16705,17088,17215,17248,17367,17372,17668,18314,19206,21336,23415,23587,23905,24647,24958,25434,25971,26034,26107,26598,27875,27910,28859,29133,29306,29361,29408,31273,31683,31765,31840,31888,32123,32671,33463,34168,34233,34300,34324,34621,34814,35696,35985,36931,37691,38296,38541,38676,39569,40480,41017,41877,42379,42805,44357,45012,45382,45609,46442,48198,48773,48974,49220,49356,50635,51741,52361,52533,53150,53265,53771,53938,53941,53958,53960,54176,54678,55088,55342,55463,56045,56453,56761,56776,56838,57821,58593,60239,61196,61246,62984,63084,63517,63713,64031,64213,64462" masteryEffects="{2408,57022},{5702,14927},{11604,57022},{12253,57022},{13411,14927},{14262,57022},{14658,57022},{15671,57022},{16387,57022},{16705,57022},{17088,57022},{17248,57022},{24647,57022},{24958,14927},{26598,14927},{31765,14927},{33463,14927},{35696,57022},{41017,14927},{41877,57022},{42379,57022},{48773,57022},{51741,57022},{53960,57022},{55342,57022},{56045,57022},{57821,57022},{61196,57022}">
       <Sockets>
         <Socket nodeId="15438" itemId="115" />
         <Socket nodeId="31683" itemId="116" />
@@ -2260,10 +2258,10 @@ Implicits: 0
         <Socket nodeId="38296" itemId="118" />
       </Sockets>
       <Overrides>
-        <AttributeOverride strNodes="" dexNodes="5702,8975,24958,26598,31765,33463,41017" intNodes="2408,11604,12253,13411,14262,14658,15671,16387,16705,17088,17248,24647,35696,41877,42379,48773,51741,53960,55342,56045,57821,61196" />
+        <AttributeOverride strNodes="" dexNodes="5702,13411,24958,26598,31765,33463,41017" intNodes="2408,11604,12253,14262,14658,15671,16387,16705,17088,17248,24647,35696,41877,42379,48773,51741,53960,55342,56045,57821,61196" />
       </Overrides>
     </Spec>
-    <Spec title="Invoker Dagger Chase (Lv98, 121 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="630,722,1420,3215,3463,4328,4552,5207,5257,5702,5703,6772,6891,7054,7207,7621,8569,8975,9050,9994,10364,11604,11672,12611,13411,13419,13783,14715,14725,15975,16367,16387,16460,16705,17088,17215,17248,17268,17668,19206,20024,20820,22359,22613,23587,24647,24825,24958,25434,26034,27910,28992,29133,29306,29408,29479,29959,30695,31683,31765,31840,31888,31950,32399,32671,32683,32701,33463,33729,34136,34168,34233,34300,34324,34621,36931,37250,37691,38296,38541,38676,40166,41877,42379,42805,43877,44204,44223,44357,44420,44628,45712,46442,47009,47177,48030,48198,48974,49220,50469,51522,51741,52533,52971,53149,53938,53958,53960,55088,55342,55507,56045,56265,56453,56493,56838,57821,58329,60362,60505,60692,61196,61601,62436,62984,63084,63517,63713,64031,65009" masteryEffects="{722,57022},{3463,57022},{4328,57022},{5702,14927},{6772,57022},{8569,57022},{8975,14927},{11604,57022},{11672,57022},{13411,57022},{16387,57022},{16460,57022},{16705,57022},{17088,57022},{17248,57022},{24647,57022},{24825,26297},{24958,14927},{29479,26297},{31765,14927},{31950,57022},{32701,57022},{33463,14927},{34136,57022},{41877,57022},{42379,57022},{47177,57022},{50469,57022},{51741,57022},{53960,57022},{55342,57022},{56045,57022},{57821,57022},{58329,57022},{60505,57022},{61196,57022},{65009,57022}">
+    <Spec title="Invoker Dagger Chase (Lv98, 121 pts)" treeVersion="1_0" classId="10" ascendClassId="2" nodes="630,722,1420,3215,3463,4328,4552,5207,5257,5702,5703,6772,6891,7054,7207,7621,8569,8975,9050,9994,10364,11604,11672,12611,13411,13419,13783,14715,14725,15975,16367,16387,16460,16705,17088,17215,17248,17268,17668,19206,20024,20820,22359,22613,23587,24647,24825,24958,25434,26034,27910,28992,29133,29306,29408,29479,29959,30695,31683,31765,31840,31888,31950,32399,32671,32683,32701,33463,33729,34136,34168,34233,34300,34324,34621,36931,37250,37691,38296,38541,38676,40166,41877,42379,42805,43877,44204,44223,44357,44420,44628,45712,46442,47009,47177,48030,48198,48974,49220,50469,51522,51741,52533,52971,53149,53938,53958,53960,55088,55342,55507,56045,56265,56453,56493,56838,57821,58329,60362,60505,60692,61196,61601,62436,62984,63084,63517,63713,64031,65009" masteryEffects="{722,57022},{3463,57022},{4328,57022},{5702,14927},{6772,57022},{8569,57022},{8975,57022},{11604,57022},{11672,57022},{13411,14927},{16387,57022},{16460,57022},{16705,57022},{17088,57022},{17248,57022},{24647,57022},{24825,26297},{24958,14927},{29479,26297},{31765,14927},{31950,57022},{32701,57022},{33463,14927},{34136,57022},{41877,57022},{42379,57022},{47177,57022},{50469,57022},{51741,57022},{53960,57022},{55342,57022},{56045,57022},{57821,57022},{58329,57022},{60505,57022},{61196,57022},{65009,57022}">
       <Sockets>
         <Socket nodeId="22613" itemId="132" />
         <Socket nodeId="31683" itemId="133" />
@@ -2271,7 +2269,7 @@ Implicits: 0
         <Socket nodeId="38296" itemId="135" />
       </Sockets>
       <Overrides>
-        <AttributeOverride strNodes="24825,29479" dexNodes="5702,8975,24958,31765,33463" intNodes="722,3463,4328,6772,8569,11604,11672,13411,16387,16460,16705,17088,17248,24647,31950,32701,34136,41877,42379,47177,50469,51741,53960,55342,56045,57821,58329,60505,61196,65009" />
+        <AttributeOverride strNodes="24825,29479" dexNodes="5702,13411,24958,31765,33463" intNodes="722,3463,4328,6772,8569,8975,11604,11672,16387,16460,16705,17088,17248,24647,31950,32701,34136,41877,42379,47177,50469,51741,53960,55342,56045,57821,58329,60505,61196,65009" />
       </Overrides>
     </Spec>
   </Tree>

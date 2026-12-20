@@ -21,11 +21,15 @@ separately).
 from __future__ import annotations
 
 import copy
+import functools
+import itertools
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from typing import Any
 
 from sebbuild_poe2.core import fun_comfort as fc
+from sebbuild_poe2.core import jewel_engine as je
+from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.core.parallel import default_max_workers, make_process_pool
 from sebbuild_poe2.invoker import ehp_gate
 from sebbuild_poe2.invoker import sim as v7sim
@@ -144,6 +148,9 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
             auto_set.add("herald_of_chayula")
 
     for src in raw_sources:
+        if src == "volatile_shades":
+            # Gated below by measured on-pack proc count (`VOLATILE_SHADES_MIN_CLEAR_PROCS`).
+            continue
         if src in NON_HERALD_FLASHY_SOURCES:
             if src in fc.ALLOWED_VISUAL_SOURCES:
                 visual_set.add(src)
@@ -168,7 +175,17 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
         other_fun_set.add(tt_tok)
 
     vol_procs = int(res.get("volatile_shades_procs", diag.get("volatile_shades_procs", 0)) or 0)
-    if vol_procs > 0:
+    vol_std_procs = int(res.get("volatile_shades_std_procs", diag.get("volatile_shades_std_procs", 0)) or 0)
+    vol_spread_procs = int(res.get("volatile_shades_spread_procs", diag.get("volatile_shades_spread_procs", 0)) or 0)
+    vol_clear_share = float(
+        res.get("volatile_shades_clear_share_pct", diag.get("volatile_shades_clear_share_pct", 0.0)) or 0.0
+    )
+    if (
+        vol_procs >= v7sim.VOLATILE_SHADES_MIN_CLEAR_PROCS
+        and vol_std_procs >= 1
+        and vol_spread_procs >= 1
+        and vol_clear_share >= v7sim.VOLATILE_SHADES_MIN_CLEAR_SHARE_PCT
+    ):
         visual_set.add("volatile_shades")
         auto_set.add("volatile_shades")
         other_fun_set.add("volatile_shades")
@@ -452,9 +469,9 @@ def _trim_late_budget_step(rec: dict[str, Any]) -> dict[str, Any] | None:
         out = dict(rec, bon_quality=0)
         out.pop("travel_map", None)
         return out
-    # 2. Downgrade one 3+ mod standard_rare jewel by dropping 1 non-ES/non-Life mod (~1.03D saved, pool intact!).
+    # 2. Downgrade one 3+ mod standard_rare jewel by dropping 1 non-ES/non-Life/non-MS mod (~1.03D saved).
     jws = list(rec.get("jewel_loadout") or ())
-    _def_keys = {"inc_es", "inc_life", "inc_evasion", "max_es", "max_life", "all_res", "chaos_res"}
+    _def_keys = {"inc_es", "inc_life", "inc_evasion", "max_es", "max_life", "all_res", "chaos_res", "inc_ms"}
     best_idx = -1
     best_mod_idx = -1
     best_len = 2
@@ -827,6 +844,41 @@ def _generate_damage_sweep_variants(tier: str, seed_rec: dict[str, Any], tag: st
                 ),
             )
         )
+    # Also seed Shadow Assault + Volatile Shades + Overabundance II + AoE Sapphire jewels (with & without Blasphemy)
+    # so Pass 1b's clear ascent always reaches the AoE-scaled Volatile Shades clear optimum regardless of seed jewels.
+    aoe_tmpl = next(
+        (
+            (b, m)
+            for b, m in _jewel_templates(tier)
+            if b == "Sapphire" and {k for k, _a, _v in m} == {"inc_aoe", "inc_crit_dmg", "inc_es"}
+        ),
+        None,
+    )
+    sa_vol_bar = ["Efficiency II", "Volatile Shades", "Ice Bite II", "Concentrated Area", "Overabundance II"]
+    if aoe_tmpl is not None and _legal_sa(sa_vol_bar, tier):
+        for v_lbl, v_extra in (
+            ("dmg_sa_vol_aoe", {}),
+            (
+                "dmg_sa_vol_aoe_ew",
+                {"use_blasphemy_curse": True, "blasphemy_curse": "elemental_weakness", "blasphemy_quality": 20},
+            ),
+        ):
+            vc = _apply_joint_patch(
+                raw_base,
+                {
+                    "clear_skill_mode": "shadow_assault",
+                    "use_volatile_shades": True,
+                    "herald_mode": "none",
+                    "extra_spirit_buff": "elemental_conflux",
+                    "use_wind_dancer": False,
+                    "sa_supports_override": list(sa_vol_bar),
+                    "supports_list": list(sa_vol_bar),
+                    _JEWEL_TEMPLATE_KEY: aoe_tmpl,
+                    **v_extra,
+                },
+            )
+            if vc is not None:
+                out.append((f"{tag}:{v_lbl}", vc))
     for patch in opt._iter_monk_open_option_patches(seed_rec):
         out.append((f"{tag}:dmg_open", _apply_patch(seed_rec, patch)))
     if tier == "chase":
@@ -905,6 +957,188 @@ _COMFORT_SA_SWAP_ADDS: frozenset[str] = frozenset(
 _MANA_SUPPORTS: tuple[str, ...] = ("Efficiency II", "Efficiency I")
 
 _JOINT_BOOTS_MODES: tuple[str, ...] = ("rare", "nightwalker", "trampletoe", "seven_league_step")
+
+
+# Standard rare jewel axis of the joint ascent over every PoE2DB-legal publishable 3-mod rare (<= 2 prefixes, <= 2
+# suffixes, distinct mod families; `jewel_engine.validate_standard_rare_jewel_publishability`) on Sapphire / Emerald /
+# Ruby built from the rare-jewel stat keys the simulator models (`sim._JEWEL_STAT_TO_AGG`), each rolled at the tier's
+# roll-policy-realistic value (`tree_opt_helpers.realistic_roll_value`). A move re-rolls EVERY standard rare socket of
+# the record to one template, so jewel base + mods are optimized jointly with anoint / passive / support moves. Moves
+# are the coordinate neighbours of the record's current jewels (one mod swapped on the same base, or a base switch
+# keeping every mod that is legal on the new base), so successive ascent rounds walk the whole template space.
+_JEWEL_MOVE_BASES: tuple[str, ...] = ("Sapphire", "Emerald", "Ruby")
+_JEWEL_MOVE_KEYS: frozenset[str] = frozenset(
+    {
+        "inc_attack",
+        "inc_melee",
+        "inc_dagger",
+        "inc_ele",
+        "inc_cold",
+        "inc_light",
+        "inc_fire",
+        "inc_phys",
+        "inc_chaos",
+        "inc_ambush",
+        "inc_dmg_vs_rare_unique",
+        "inc_aoe",
+        "inc_es",
+        "inc_evasion",
+        "inc_crit_dmg",
+        "inc_as",
+        "mana_regen_pct",
+        "mom_pct",
+        "cdr",
+        "inc_ms",
+        "shade_duration",
+    }
+)
+_JEWEL_TEMPLATE_KEY = "_jewel_template"
+# Strictly dominated single-type prefixes on each base (identical [8, 12] roll range to broader prefixes on the same
+# base that cover every damage type/skill they buff, with a broader/stronger 2nd prefix available on the same base):
+# - Sapphire: `inc_cold` [8,12] <= `inc_ele` [8,12] (and `inc_dagger` [9,12] covers all dagger attacks)
+# - Emerald:  `inc_light` [8,12] <= `inc_ele` [8,12] (and `inc_attack` [8,12] covers all attacks)
+# - Ruby:     `inc_fire` [8,12] <= `inc_ele` [8,12], `inc_phys` [8,12] <= `inc_attack`/`inc_melee` [8,12]
+_JEWEL_DOMINATED_KEYS: dict[str, frozenset[str]] = {
+    "Sapphire": frozenset({"inc_cold"}),
+    "Emerald": frozenset({"inc_light"}),
+    "Ruby": frozenset({"inc_fire", "inc_phys"}),
+}
+
+
+@functools.lru_cache(maxsize=8)
+def _jewel_templates(tier: str) -> tuple[tuple[str, tuple[tuple[str, str, float], ...]], ...]:
+    """All undominated legal 3-mod standard rare templates ``(base, ((stat_key, affix_type, value), ...))``."""
+    t = tier.strip().lower()
+    pool = je.load_standard_rare_jewel_pool()
+    out: list[tuple[str, tuple[tuple[str, str, float], ...]]] = []
+    for base in _JEWEL_MOVE_BASES:
+        dominated = _JEWEL_DOMINATED_KEYS.get(base, frozenset())
+        specs = sorted(
+            (spec for key, spec in pool.get(base, {}).items() if key in _JEWEL_MOVE_KEYS and key not in dominated),
+            key=lambda sp: sp.stat_key,
+        )
+        for combo in itertools.combinations(specs, 3):
+            n_pre = sum(1 for sp in combo if sp.affix_type == "prefix")
+            if n_pre not in (1, 2) or len({sp.mod_family for sp in combo}) != 3:
+                continue
+            mods = tuple(
+                (sp.stat_key, sp.affix_type, toh.realistic_roll_value(sp.min_val, sp.max_val, t)) for sp in combo
+            )
+            if je.validate_standard_rare_jewel_publishability(_template_jewel(base, mods, "0")):
+                continue
+            out.append((base, mods))
+    return tuple(out)
+
+
+def _template_jewel(base: str, mods: Sequence[tuple[str, str, float]], socket_nid: str) -> je.StandardRareJewel:
+    return je.recompute_standard_rare_jewel(
+        je.StandardRareJewel(
+            base_type=base,
+            socket_nid=str(socket_nid),
+            mods=tuple(
+                je.RareJewelMod(k, float(v), a, roll_quality=je.compute_rare_mod_roll_quality(base, k, float(v)))
+                for k, a, v in mods
+            ),
+        )
+    )
+
+
+def _jewel_template_label(base: str, mods: Sequence[tuple[str, str, float]]) -> str:
+    return f"jw_{base}_" + "_".join(f"{k}{v:g}" for k, _a, v in mods)
+
+
+def _apply_jewel_template(
+    loadout: Sequence[Mapping[str, Any]],
+    base: str,
+    mods: Sequence[tuple[str, str, float]],
+    socket_nid: str | None = None,
+) -> list[dict[str, Any]] | None:
+    """Re-roll every (or only ``socket_nid``'s) standard rare jewel of a serialized loadout to the template.
+
+    Returns ``None`` if nothing changes.
+    """
+    out: list[dict[str, Any]] = []
+    changed = False
+    for jw in loadout:
+        if (
+            isinstance(jw, Mapping)
+            and jw.get("family") == "standard_rare"
+            and (socket_nid is None or str(jw.get("socket_nid")) == socket_nid)
+        ):
+            new = v7sim.serialize_jewel(_template_jewel(base, mods, str(jw.get("socket_nid"))))
+            changed = changed or new != dict(jw)
+            out.append(new)
+        else:
+            out.append(copy.deepcopy(dict(jw)))
+    return out if changed else None
+
+
+def _jewel_key(jw: Mapping[str, Any]) -> tuple[str, frozenset[str]]:
+    return str(jw.get("base_type")), frozenset(str(m.get("stat_key")) for m in jw.get("mods") or ())
+
+
+def _jewel_neighbours(
+    tier: str,
+    currents: Sequence[tuple[str, frozenset[str]]],
+    pool: Mapping[str, Mapping[str, Any]],
+    *,
+    narrow: bool = False,
+) -> list[tuple[str, tuple[tuple[str, str, float], ...]]]:
+    """Templates that are coordinate neighbours of any of ``currents`` (see ``_jewel_moves``).
+
+    ``narrow`` neighbours share at least two mods with the current jewel on any base.
+    """
+    out: list[tuple[str, tuple[tuple[str, str, float], ...]]] = []
+    for base, mods in _jewel_templates(tier):
+        keys = {k for k, _a, _v in mods}
+        for cur_base, cur_keys in currents:
+            if base == cur_base or narrow:
+                hit = len(keys & cur_keys) >= min(2, len(cur_keys))
+            else:
+                hit = {k for k in cur_keys if k in pool.get(base, {})} <= keys
+            if hit:
+                out.append((base, mods))
+                break
+    return out
+
+
+def _jewel_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:
+    """Joint-ascent jewel axes: coordinate neighbour templates of the record's standard rare jewels.
+
+    Neighbours of a jewel ``(base, keys)``: every template on the same base sharing two of its mods, every template on
+    another base containing all of its mods that are legal there, and the jewel's own template. Group ``jewel``
+    re-rolls every standard rare socket to one template (uniform loadouts); group ``jewel:<socket>`` re-rolls a single
+    socket to a neighbour of its own jewel or to another socket's jewel, so mixed loadouts (e.g. AoE + crit) are
+    reachable and per-socket moves on different sockets combine in one ascent step. Per-socket neighbours are narrow
+    (templates sharing two mods with the socket's jewel on any base).
+    """
+    pool = je.load_standard_rare_jewel_pool()
+    rares = [j for j in rec.get("jewel_loadout") or () if isinstance(j, Mapping) and j.get("family") == "standard_rare"]
+    if not rares:
+        return []
+    currents = sorted({_jewel_key(j) for j in rares}, key=lambda c: (c[0], sorted(c[1])))
+    out: list[tuple[str, str, dict[str, Any]]] = [
+        ("jewel", _jewel_template_label(base, mods), {_JEWEL_TEMPLATE_KEY: (base, mods)})
+        for base, mods in _jewel_neighbours(tier, currents, pool)
+    ]
+    if len(rares) < 2:
+        return out
+    templates = {(b, frozenset(k for k, _a, _v in m)): (b, m) for b, m in _jewel_templates(tier)}
+    for jw in sorted(rares, key=lambda j: int(str(j.get("socket_nid")))):
+        sid = str(jw.get("socket_nid"))
+        own = _jewel_key(jw)
+        cands = list(_jewel_neighbours(tier, [own], pool, narrow=True))
+        for other in currents:
+            if other != own and other in templates:
+                cands.append(templates[other])
+        seen: set[str] = set()
+        for base, mods in cands:
+            lbl = _jewel_template_label(base, mods)
+            if lbl in seen:
+                continue
+            seen.add(lbl)
+            out.append((f"jewel:{sid}", f"{lbl}@{sid}", {f"{_JEWEL_TEMPLATE_KEY}@{sid}": (base, mods)}))
+    return out
 
 
 def _current_sa_supports(rec: Mapping[str, Any], tier: str) -> list[str]:
@@ -1003,18 +1237,25 @@ def _bon_swap_moves(rec: Mapping[str, Any], tier: str) -> list[tuple[str, str, d
 
 
 def _all_modeled_anoints(tier: str, allocated_nodes: Sequence[str]) -> list[str]:
-    """Every anointable notable the simulator models (Chase) or the tier's budget-realistic anoint pool (Late)."""
+    """Every anointable notable the simulator models (Chase: all; Late: all verified <= 8D, since base gear/gems >= 17D)."""
+    from sebbuild_poe2.invoker import budget as inv_budget
     from sebbuild_poe2.invoker import optimizer as opt
 
-    if tier != "chase":
+    if tier not in ("late", "chase"):
         return opt._anoint_candidates_for_tier(tier, allocated_nodes)
     alloc = {str(n) for n in allocated_nodes}
+    cap_div = 8.0 if tier == "late" else None
     names: set[str] = set()
     for nid, nd in opt.v10.RAW_NODES.items():
         if nd.get("isNotable") and nd.get("recipe") and nid not in alloc and v7sim.V7_NODE_STATS.get(nid):
             nm = str(nd.get("name") or "")
-            if nm:
-                names.add(nm)
+            if not nm:
+                continue
+            if cap_div is not None:
+                c_div, _ = inv_budget.verified_anoint_cost_div(nm)
+                if c_div is None or c_div > cap_div + 1e-9:
+                    continue
+            names.add(nm)
     return sorted(names)
 
 
@@ -1052,10 +1293,35 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
         ("gd_off", {"use_ghost_dance": False}),
         ("wd_on", {"use_wind_dancer": True}),
         ("wd_off", {"use_wind_dancer": False}),
+        ("cl1_pr1", {"clarity_tier": 1, "precision_tier": 1}),
+        ("cl2_pr0", {"clarity_tier": 2, "precision_tier": 0}),
         ("blink_off", {"use_blink": False}),
+        (
+            "blink_noblas",
+            {
+                "use_blasphemy_curse": False,
+                "blasphemy_curse": None,
+                "use_blink": True,
+                "blink_quality": 20,
+                "blink_support_mode": "cdr2",
+            },
+        ),
         ("blas_off", {"use_blasphemy_curse": False, "blasphemy_curse": None}),
         *(
             (f"blas_{c}", {"use_blasphemy_curse": True, "blasphemy_curse": c, "blasphemy_quality": 20})
+            for c in ("elemental_weakness", "despair")
+        ),
+        *(
+            (
+                f"blas_{c}_noblink",
+                {
+                    "use_blink": False,
+                    "blink_support_mode": "none",
+                    "use_blasphemy_curse": True,
+                    "blasphemy_curse": c,
+                    "blasphemy_quality": 20,
+                },
+            )
             for c in ("elemental_weakness", "despair")
         ),
     ]
@@ -1084,6 +1350,7 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
         out.extend(_bon_swap_moves(rec, tier))
     for patch in opt._iter_monk_open_option_patches(rec):
         out.append(("open", f"open_{sorted(patch.items())}", dict(patch)))
+    out.extend(_jewel_moves(tier, rec))
     return out
 
 
@@ -1146,7 +1413,21 @@ def _apply_joint_patch(rec: Mapping[str, Any], patch: Mapping[str, Any]) -> dict
     swaps = list(patch.get("_tree_swaps") or ())
     if "_tree_swap" in patch:
         swaps.append(patch["_tree_swap"])
-    plain = {k: v for k, v in patch.items() if k not in ("_tree_swap", "_tree_swaps")}
+    jw_keys = sorted(k for k in patch if k.startswith(_JEWEL_TEMPLATE_KEY))
+    plain = {k: v for k, v in patch.items() if k not in ("_tree_swap", "_tree_swaps") and k not in jw_keys}
+    if jw_keys:
+        # Uniform template first, then per-socket ones (``_jewel_template@<socket>``) in socket order.
+        new_jws: list[dict[str, Any]] | None = list(rec.get("jewel_loadout") or ())
+        any_change = False
+        for jk in jw_keys:
+            jw_base, jw_mods = patch[jk]
+            sock = jk.split("@", 1)[1] if "@" in jk else None
+            nxt = _apply_jewel_template(new_jws or (), jw_base, jw_mods, sock)
+            if nxt is not None:
+                new_jws, any_change = nxt, True
+        if not any_change:
+            return None
+        plain["jewel_loadout"] = new_jws
     if swaps:
         base = {str(n) for n in (rec.get("jewel_base_nodes") or rec.get("nodes") or ())}
         new = set(base)
@@ -2239,6 +2520,7 @@ def _repair_unique_gear_worker(task: dict[str, Any]) -> tuple[str, dict[str, Any
     rec = dict(task["rec"])
     max_rounds = int(task.get("max_rounds", 2))
     force_polish = bool(task.get("force_polish", False))
+    preserve_ms_floor = float(task.get("preserve_ms_floor") or 0.0)
     v10 = opt.v10
 
     eval_fast = opt._make_cached_polish_eval(tier, skip_diagnostics=True)
@@ -2260,6 +2542,8 @@ def _repair_unique_gear_worker(task: dict[str, Any]) -> tuple[str, dict[str, Any
     bud = len(base_nodes)
     disc_set = set(disc_nodes)
     prot = {n for n in base_nodes if n in v10.JEWEL_NODES}
+    if preserve_ms_floor > 0.0:
+        prot |= {n for n in base_nodes if float(v7sim.V7_NODE_STATS.get(n, {}).get("move_speed", 0.0) or 0.0) > 0.0}
     # Compact bounded neighborhood around the seed tree (all 1-hop neighbors + top-40 2-hop ES/DPS nodes)
     # so each parallel repair worker completes in ~2-3s instead of ~15s.
     base_set = set(base_nodes)
@@ -2308,7 +2592,15 @@ def _repair_unique_gear_worker(task: dict[str, Any]) -> tuple[str, dict[str, Any
                 + (0.0 if r["sustain"]["sustain_ok"] else -1500.0)
             )
         )
-        return float(r["score"]) + pen
+        ms_pen = 0.0
+        if preserve_ms_floor > 0.0:
+            ms_now = float(
+                (r.get("offense") or {}).get("move_speed_pct", (r.get("clearing") or {}).get("move_speed_pct", 0.0))
+                or 0.0
+            )
+            if ms_now < preserve_ms_floor - 1e-9:
+                ms_pen = -5000.0 - 200.0 * (preserve_ms_floor - ms_now)
+        return float(r["score"]) + pen + ms_pen
 
     try:
         ls = toh.local_branch_swap_search(
@@ -2422,52 +2714,279 @@ def _generate_unique_gear_repair_tasks(
                     },
                 )
             )
-            # Late <=25D: Grace + CoC/CoEA + Comet + Blink with force_polish so excess Amber ES pool converts to Boss DPS!
+            # Late <=25D: Grace + CoC/CoEA + Comet + Blink (+ Lavianga mana sustain & Uhtred 3-charge Blink)
+            # with force_polish so non-Volatile-Shades flashy Comet builds compete cleanly on Late!
             if s_row["ascendancy"] == "invoker":
                 _ascs = {
                     a["key"]: a
                     for a in opt.get_monk_ascendancies(include_all_monk=True, include_meta_spell_branch=True)
                 }
-                _bg = _ascs.get("asc_blizzard_grace_sunder_unbound")
-                if _bg is not None:
-                    # Without Elemental Conflux, Embitter loses its Extra Damage conversion; swap to Close Combat II!
-                    _sa_base = list(s_rec.get("sa_supports_override") or s_rec.get("supports_list") or ())
-                    _sa_clean = (
-                        [
-                            ("Close Combat II" if x == "Embitter" and "Close Combat II" not in _sa_base else x)
-                            for x in _sa_base
+                _sa_base = _current_sa_supports(s_rec, tier)
+                _sa_ea2 = [
+                    ("Elemental Armament II" if x == "Embitter" and "Elemental Armament II" not in _sa_base else x)
+                    for x in _sa_base
+                ]
+                if not _legal_sa(_sa_ea2, tier):
+                    _sa_ea2 = [
+                        "Efficiency II",
+                        "Elemental Armament II",
+                        "Ice Bite II",
+                        "Rapid Attacks II",
+                        "Concentrated Area",
+                    ]
+                _sa_ea2_ra2 = list(_sa_ea2)
+                if "Rapid Attacks II" not in _sa_ea2_ra2 and len(_sa_ea2_ra2) == 5:
+                    for _drop in (
+                        "Embitter",
+                        "Execute II",
+                        "Close Combat II",
+                        "Overabundance II",
+                        "Ambush",
+                        "Elemental Focus",
+                    ):
+                        if _drop in _sa_ea2_ra2:
+                            _cand_sa = [("Rapid Attacks II" if x == _drop else x) for x in _sa_ea2_ra2]
+                            if _legal_sa(_cand_sa, tier):
+                                _sa_ea2_ra2 = _cand_sa
+                                break
+                _meta_ascs = [
+                    ("gt", _ascs.get("asc_grace_sunder_thunder_unbound")),
+                    ("bg", _ascs.get("asc_blizzard_grace_sunder_unbound")),
+                ]
+
+                def _ms_speed_tree_and_jewels(
+                    base_rec: Mapping[str, Any], *, anoint: str, extra_es_nodes: int
+                ) -> dict[str, Any] | None:
+                    v10 = opt.v10
+                    base_nodes = {str(n) for n in (base_rec.get("jewel_base_nodes") or base_rec.get("nodes") or ())}
+                    if not base_nodes:
+                        return None
+                    disc = {str(n) for n in (base_rec.get("disconnected_nodes") or ())}
+                    working = set(base_nodes)
+                    working_full = working | {v10.START_ID}
+                    add_nodes: list[str] = []
+
+                    def _tree_ms(nset: set[str]) -> float:
+                        return sum(float(v7sim.V7_NODE_STATS.get(n, {}).get("move_speed", 0.0) or 0.0) for n in nset)
+
+                    # Reach >=10% tree MS (35% boots+Farrul + 3% Acceleration + 2% 2x Emerald + 10% tree = 50% -> 45.5% eff MS).
+                    for _ms_target in ("Step Like Mist", "Shimmering", "Kite Runner", "Escape Velocity"):
+                        if _tree_ms(working) >= 10.0 - 1e-9:
+                            break
+                        t_nid = next(
+                            (
+                                str(k)
+                                for k, nd in v10.RAW_NODES.items()
+                                if nd.get("name") == _ms_target and not nd.get("ascendancyName")
+                            ),
+                            None,
+                        )
+                        if not t_nid or t_nid in working:
+                            continue
+                        q: list[tuple[str, list[str]]] = [(n, [n]) for n in sorted(working_full, key=int)]
+                        vis = set(working_full)
+                        t_path: list[str] | None = None
+                        head = 0
+                        while head < len(q):
+                            cur, path = q[head]
+                            head += 1
+                            if cur == t_nid:
+                                t_path = path[1:]
+                                break
+                            if len(path) >= 5:
+                                continue
+                            for nb in v10.ADJ.get(cur, ()):
+                                if nb in vis or nb in disc:
+                                    continue
+                                nd = v10.RAW_NODES.get(nb) or {}
+                                if nd.get("ascendancyName") or nd.get("isMastery") or nd.get("isKeystone"):
+                                    continue
+                                vis.add(nb)
+                                q.append((nb, [*path, nb]))
+                        if t_path:
+                            for n in t_path:
+                                if n not in working:
+                                    add_nodes.append(n)
+                                    working.add(n)
+                                    working_full.add(n)
+                    if _tree_ms(working) < 10.0 - 1e-9:
+                        return None
+                    # Optional 1-step adjacent >=12% ES small nodes when swapping away from an ES anoint.
+                    for _ in range(extra_es_nodes):
+                        es_cands = []
+                        for u in sorted(working_full, key=int):
+                            for nb in v10.ADJ.get(u, ()):
+                                if nb in working_full or nb in disc or nb in v10.ATTR_NODES:
+                                    continue
+                                nd = v10.RAW_NODES.get(nb) or {}
+                                if nd.get("ascendancyName") or nd.get("isMastery") or nd.get("isKeystone"):
+                                    continue
+                                es_v = float(v7sim.V7_NODE_STATS.get(nb, {}).get("es_pct", 0.0) or 0.0)
+                                if es_v >= 12.0:
+                                    es_cands.append((-es_v, int(nb), nb))
+                        if not es_cands:
+                            break
+                        es_cands.sort()
+                        pick = es_cands[0][2]
+                        add_nodes.append(pick)
+                        working.add(pick)
+                        working_full.add(pick)
+                    protected = set(add_nodes) | set(v10.JEWEL_NODES) | {v10.START_ID}
+                    for _ in range(len(add_nodes)):
+                        leaves = [
+                            n
+                            for n in sorted(working, key=int)
+                            if n not in protected
+                            and sum(1 for nb in v10.ADJ.get(n, ()) if nb in working_full) <= 1
+                            and not v7sim.V7_NODE_STATS.get(n, {}).get("es_pct")
+                            and not v7sim.V7_NODE_STATS.get(n, {}).get("move_speed")
+                            and "Shade" not in str((v10.RAW_NODES.get(n) or {}).get("stats", ""))
                         ]
-                        if _sa_base
-                        else None
+                        if not leaves:
+                            return None
+                        leaves.sort(
+                            key=lambda n: (
+                                1 if (v10.RAW_NODES.get(n) or {}).get("isNotable") else 0,
+                                len((v10.RAW_NODES.get(n) or {}).get("stats", ())),
+                                int(n),
+                            )
+                        )
+                        drop_n = leaves[0]
+                        working.remove(drop_n)
+                        working_full.remove(drop_n)
+                    jwl = copy.deepcopy(list(base_rec.get("jewel_loadout") or ()))
+                    std_idx = [
+                        i for i, j in enumerate(jwl) if isinstance(j, Mapping) and j.get("family") == "standard_rare"
+                    ]
+                    if len(std_idx) < 2:
+                        return None
+                    em_as_ms = (("inc_as", "suffix", 3.0), ("inc_ms", "suffix", 1.0))
+                    sap_es_cd_dag = (
+                        ("inc_dagger", "prefix", 11.0),
+                        ("inc_es", "prefix", 16.0),
+                        ("inc_crit_dmg", "suffix", 16.0),
                     )
+                    for j_pos in std_idx[:2]:
+                        jwl[j_pos] = v7sim.serialize_jewel(
+                            _template_jewel("Emerald", em_as_ms, str(jwl[j_pos].get("socket_nid")))
+                        )
+                    for j_pos in std_idx[2:]:
+                        jwl[j_pos] = v7sim.serialize_jewel(
+                            _template_jewel("Sapphire", sap_es_cd_dag, str(jwl[j_pos].get("socket_nid")))
+                        )
+                    ordered = sorted(working, key=int)
+                    return {
+                        "nodes": ordered,
+                        "jewel_base_nodes": ordered,
+                        "amulet_anoint": anoint,
+                        "jewel_loadout": jwl,
+                    }
+
+                for _a_lbl, _a_spec in _meta_ascs:
+                    if _a_spec is None:
+                        continue
                     for _mm, _cl in (("coc_comet", 2), ("coea_comet", 1)):
-                        _meta_patch: dict[str, Any] = {
-                            "ascendancy_key": _bg["key"],
-                            "asc_nodes": list(_bg["asc_nodes"]),
-                            "asc_overrides": dict(_bg["asc_overrides"]),
-                            "amulet_mode": "amber",
-                            "gear_suffix_profile": "helm_crit",
-                            "meta_trigger_mode": _mm,
+                        _bsups = ("uhtred", "cdr2") if _mm == "coc_comet" else ("uhtred",)
+                        for _bsup in _bsups:
+                            _meta_patch: dict[str, Any] = {
+                                "ascendancy_key": _a_spec["key"],
+                                "asc_nodes": list(_a_spec["asc_nodes"]),
+                                "asc_overrides": dict(_a_spec["asc_overrides"]),
+                                "amulet_mode": "amber",
+                                "gear_suffix_profile": "helm_ruin",
+                                "meta_trigger_mode": _mm,
+                                "herald_mode": "none",
+                                "extra_spirit_buff": "none",
+                                "use_blink": True,
+                                "blink_quality": 20,
+                                "blink_support_mode": _bsup,
+                                "use_volatile_shades": False,
+                                "use_ghost_dance": False,
+                                "use_blasphemy_curse": False,
+                                "blasphemy_curse": None,
+                                "use_wind_dancer": False,
+                                "use_her_decl": False,
+                                "use_cloak": False,
+                                "use_lavianga": True,
+                                "precision_tier": 0,
+                                "clarity_tier": _cl,
+                            }
+                            _meta_patch.update(_sa_patch(_sa_ea2_ra2, tier))
+                            tasks.append(
+                                {
+                                    "tier": tier,
+                                    "origin": f"{tag}:{_a_lbl}_{_mm}_{_bsup}_lav",
+                                    "rec": _apply_patch(s_rec, _meta_patch),
+                                    "max_rounds": max_rounds,
+                                    "force_polish": True,
+                                }
+                            )
+                # Late <=25D: CoC Comet + Elemental Conflux + Lavianga + >=45% MS speed-clear (0 Volatile Shades)
+                # and CoC Comet + Blasphemy Elemental Weakness + Lavianga across Grace+Thunder & Blizzard+Grace.
+                _ms_accel_patch = _ms_speed_tree_and_jewels(s_rec, anoint="Acceleration", extra_es_nodes=2)
+                for _a_lbl, _a_spec in _meta_ascs:
+                    if _a_spec is None:
+                        continue
+                    _base_coc_conflux: dict[str, Any] = {
+                        "ascendancy_key": _a_spec["key"],
+                        "asc_nodes": list(_a_spec["asc_nodes"]),
+                        "asc_overrides": dict(_a_spec["asc_overrides"]),
+                        "amulet_mode": "amber",
+                        "boots_mode": "rare",
+                        "body_mode_override": "rare_garb",
+                        "belt_mode": "default",
+                        "gear_suffix_profile": "helm_ruin",
+                        "rune_profile": "budget_ele",
+                        "meta_trigger_mode": "coc_comet",
+                        "herald_mode": "none",
+                        "extra_spirit_buff": "elemental_conflux",
+                        "use_blink": False,
+                        "use_volatile_shades": False,
+                        "use_ghost_dance": False,
+                        "use_blasphemy_curse": False,
+                        "blasphemy_curse": None,
+                        "use_wind_dancer": False,
+                        "use_her_decl": False,
+                        "use_cloak": False,
+                        "use_lavianga": True,
+                        "bon_quality": 0,
+                        "precision_tier": 0,
+                        "clarity_tier": 2,
+                    }
+                    _base_coc_conflux.update(_sa_patch(_sa_ea2_ra2, tier))
+                    if _ms_accel_patch is not None:
+                        for _w_lbl, _mh, _oh in (
+                            ("hexhex", "Hexed Blade", "Hexed Blade"),
+                            ("honhex", "Honed Dagger", "Hexed Blade"),
+                        ):
+                            _p_ms = {
+                                **_base_coc_conflux,
+                                **_ms_accel_patch,
+                                "weapon_base": _mh,
+                                "oh_weapon_base": _oh,
+                            }
+                            tasks.append(
+                                {
+                                    "tier": tier,
+                                    "origin": f"{tag}:{_a_lbl}_coc_conflux_accel_{_w_lbl}",
+                                    "rec": _apply_patch(s_rec, _p_ms),
+                                    "max_rounds": max_rounds,
+                                    "force_polish": True,
+                                    "preserve_ms_floor": 45.0,
+                                }
+                            )
+                    if _a_lbl == "gt":
+                        _p_blasp = {
+                            **_base_coc_conflux,
                             "extra_spirit_buff": "none",
-                            "use_blink": True,
-                            "blink_quality": 20,
-                            "blink_support_mode": "cdr2",
-                            "use_ghost_dance": False,
-                            "use_blasphemy_curse": False,
-                            "use_wind_dancer": False,
-                            "use_her_decl": False,
-                            "use_cloak": False,
-                            "precision_tier": 0,
-                            "clarity_tier": _cl,
+                            "use_blasphemy_curse": True,
+                            "blasphemy_curse": "elemental_weakness",
                         }
-                        if _sa_clean is not None:
-                            _meta_patch["sa_supports_override"] = _sa_clean
-                            _meta_patch["supports_list"] = _sa_clean
                         tasks.append(
                             {
                                 "tier": tier,
-                                "origin": f"{tag}:bg_{_mm}_blink",
-                                "rec": _apply_patch(s_rec, _meta_patch),
+                                "origin": f"{tag}:gt_coc_blasp_ew",
+                                "rec": _apply_patch(s_rec, _p_blasp),
                                 "max_rounds": max_rounds,
                                 "force_polish": True,
                             }
@@ -2654,6 +3173,7 @@ def select_tier_fun_comfort(
                 all_legal,
                 key=lambda r: (
                     -(r["metrics"].boss_dps if objective == "boss" else r["metrics"].clear_dps),
+                    -(r["metrics"].clear_dps if objective == "boss" else r["metrics"].boss_dps),
                     r["sig"],
                 ),
             )
@@ -2756,7 +3276,23 @@ def select_tier_fun_comfort(
                     )
 
         # Preliminary ref to pick top-6 comfort finalists PLUS top-3 >=75% damage-floor passers for joint polish.
-        prelim_ref, _, _ = _build_ref(all_legal)
+        prelim_ref, prelim_boss_ch, prelim_clear_ch = _build_ref(all_legal)
+        # Jewel templates of the current pure-damage champions, transplanted onto every polish seed.
+        champ_jewel_templates = sorted(
+            {
+                (
+                    str(j["base_type"]),
+                    tuple(
+                        sorted(
+                            (str(m["stat_key"]), str(m["affix_type"]), float(m["value"])) for m in j.get("mods") or ()
+                        )
+                    ),
+                )
+                for ch_row in (prelim_boss_ch, prelim_clear_ch)
+                for j in ch_row["rec"].get("jewel_loadout") or ()
+                if isinstance(j, Mapping) and j.get("family") == "standard_rare"
+            }
+        )
 
         top_comfort = sorted(
             all_legal,
@@ -2835,6 +3371,10 @@ def select_tier_fun_comfort(
                 polish_cands.append((f"pol{c_idx}:fs", _apply_patch(crec, {"use_frozen_spite": True})))
             for opt_patch in opt._iter_monk_open_option_patches(crec):
                 polish_cands.append((f"pol{c_idx}:open", _apply_patch(crec, opt_patch)))
+            for jw_base, jw_mods in champ_jewel_templates:
+                jw_cand = _apply_joint_patch(crec, {_JEWEL_TEMPLATE_KEY: (jw_base, jw_mods)})
+                if jw_cand is not None:
+                    polish_cands.append((f"pol{c_idx}:{_jewel_template_label(jw_base, jw_mods)}", jw_cand))
             if t == "chase":
                 polish_cands.append((f"pol{c_idx}:belm", _apply_patch(crec, {"use_belmunds_bane": True})))
                 polish_cands.append(
@@ -2881,6 +3421,15 @@ def select_tier_fun_comfort(
             )
         )
 
+        # Evaluate prior run's pure-damage champions BEFORE Pass 3 so Pass 3 and Pass 3b always optimize against
+        # the true observed DamageOptimumRef (the exact incumbent remains held out until the final competition).
+        prior_champ_cands: list[tuple[str, dict[str, Any]]] = []
+        for i, r in enumerate(prior_champion_recs):
+            if isinstance(r, Mapping) and r.get("nodes"):
+                prior_champ_cands.append((f"prior_champion_{i}", _apply_patch(r, {})))
+        if prior_champ_cands:
+            _eval_into_pool(prior_champ_cands)
+
         # Pass 3: Fun-preserving joint damage recovery. Re-run the SAME joint ascent (incl. Shadow Assault support
         # swaps, weapons, anoints, Spirit, gear, passive swaps) on the top >= 5/7 fun candidates, maximizing
         # min(boss/ref_boss, clear/ref_clear) against the live reference while keeping the fun gate. Any candidate it
@@ -2888,33 +3437,115 @@ def select_tier_fun_comfort(
         def _live_ref() -> fc.DamageOptimumRef:
             return _build_ref(all_legal)[0]
 
+        def _fun_arch_key(row: Mapping[str, Any]) -> tuple[str, str, bool, str, str, bool, str]:
+            rec_r = row["rec"]
+            return (
+                str(row["ascendancy"]),
+                str(row["clear_skill_mode"]),
+                bool(row["use_blink"]),
+                str(rec_r.get("meta_trigger_mode") or "none"),
+                str(row["herald_mode"]),
+                bool(rec_r.get("use_volatile_shades", False)),
+                str(rec_r.get("boots_mode") or "rare"),
+            )
+
         ref_p3 = _live_ref()
         fun_rows = sorted(
             (r for r in all_legal if fc.compute_fun_comfort_score(r["metrics"], ref_p3)["passes_fun_gate"] >= 0.5),
             key=lambda r: (-_objective_value(r, "fun", ref_p3), r["sig"]),
         )
         fun_starts: list[tuple[dict[str, Any], str]] = []
-        seen_fun_asc_cm: set[tuple[str, str, bool]] = set()
+        seen_fun_sigs: set[str] = set()
+        seen_fun_arch: set[tuple[str, str, bool, str, str, bool, str]] = set()
+        # Seed Pareto corners (highest-boss fun build already >=75% clear, highest-clear fun build already >=75% boss)
+        # alongside top diverse flashy-archetype balanced fun builds so neither corner nor flashy archetype is starved.
+        for corner_pool, corner_key in (
+            (
+                [r for r in fun_rows if r["metrics"].clear_dps >= ref_p3.threshold_frac * ref_p3.clear_dps],
+                lambda r: (-float(r["metrics"].boss_dps), r["sig"]),
+            ),
+            (
+                [r for r in fun_rows if r["metrics"].boss_dps >= ref_p3.threshold_frac * ref_p3.boss_dps],
+                lambda r: (-float(r["metrics"].clear_dps), r["sig"]),
+            ),
+        ):
+            if corner_pool:
+                best_c = min(corner_pool, key=corner_key)
+                if best_c["sig"] not in seen_fun_sigs:
+                    seen_fun_sigs.add(best_c["sig"])
+                    seen_fun_arch.add(_fun_arch_key(best_c))
+                    fun_starts.append((best_c, "fun"))
         for r in fun_rows:
-            key_f = (r["ascendancy"], r["clear_skill_mode"], bool(r["use_blink"]))
-            if key_f in seen_fun_asc_cm:
+            if r["sig"] in seen_fun_sigs:
                 continue
-            seen_fun_asc_cm.add(key_f)
+            key_f = _fun_arch_key(r)
+            if key_f in seen_fun_arch:
+                continue
+            seen_fun_sigs.add(r["sig"])
+            seen_fun_arch.add(key_f)
             fun_starts.append((r, "fun"))
-            if len(fun_starts) >= 4:
+            if len(fun_starts) >= 5:
                 break
         if fun_starts:
             _joint_coordinate_ascent(t, fun_starts, tag="fd", rounds=4, eval_fn=_eval_into_pool, ref_fn=_live_ref)
 
-        # Final competitors: the exact incumbent and the previous run's DamageOptimumRef champions (their full
-        # recorded inputs), so neither the published winner nor the observed reference can regress between reruns.
+        # Pass 3b: Pareto-corner recovery when Pass 3 shifted DamageOptimumRef (e.g. a late-round clear/boss
+        # breakthrough raised the 75% floor) or no >= 5/7 fun candidate clears both floors yet. Seeds the balanced
+        # leader plus the best >= 5/7 fun candidates already above the clear floor (needs boss) and boss floor (needs
+        # clear) so a late-round champion gets full joint rounds to recover its lagging dimension.
+        ref_p3b = _live_ref()
+        has_p3_winner = any(
+            fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_p3b)
+            and fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
+            for r in all_legal
+        )
+        ref_shifted = ref_p3b.boss_dps > ref_p3.boss_dps * 1.01 or ref_p3b.clear_dps > ref_p3.clear_dps * 1.01
+        if not has_p3_winner or ref_shifted:
+            fun_p3b = [
+                r for r in all_legal if fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
+            ]
+            rec_starts: list[tuple[dict[str, Any], str]] = []
+            seen_rec_sigs: set[str] = set()
+
+            def _add_rec_start(row: dict[str, Any] | None) -> None:
+                if row is not None and row["sig"] not in seen_rec_sigs and len(rec_starts) < 5:
+                    seen_rec_sigs.add(row["sig"])
+                    rec_starts.append((row, "fun"))
+
+            if fun_p3b:
+                _add_rec_start(
+                    min(
+                        fun_p3b,
+                        key=lambda r: (-_objective_value(r, "fun", ref_p3b), r["sig"]),
+                    )
+                )
+                clear_floor_p3b = ref_p3b.threshold_frac * ref_p3b.clear_dps
+                boss_floor_p3b = ref_p3b.threshold_frac * ref_p3b.boss_dps
+                clear_ok = [r for r in fun_p3b if r["metrics"].clear_dps >= clear_floor_p3b]
+                if clear_ok:
+                    _add_rec_start(min(clear_ok, key=lambda r: (-float(r["metrics"].boss_dps), r["sig"])))
+                boss_ok = [r for r in fun_p3b if r["metrics"].boss_dps >= boss_floor_p3b]
+                if boss_ok:
+                    _add_rec_start(min(boss_ok, key=lambda r: (-float(r["metrics"].clear_dps), r["sig"])))
+                for r in sorted(fun_p3b, key=lambda r: (-_objective_value(r, "fun", ref_p3b), r["sig"])):
+                    _add_rec_start(r)
+            if rec_starts:
+                _joint_coordinate_ascent(
+                    t,
+                    rec_starts,
+                    tag="fd2",
+                    rounds=5,
+                    beam=3 if not has_p3_winner else 2,
+                    eval_fn=_eval_into_pool,
+                    ref_fn=_live_ref,
+                )
+
+        # Final competitor: the exact incumbent (held out of the search so it can compete fairly at the end).
         fin_cands: list[tuple[str, dict[str, Any]]] = []
         if has_inc:
             fin_cands.append(("incumbent_baseline", _apply_patch(incumbent_rec, {})))
-        for i, r in enumerate(prior_champion_recs):
-            if isinstance(r, Mapping) and r.get("nodes"):
-                fin_cands.append((f"prior_champion_{i}", _apply_patch(r, {})))
-        _eval_into_pool(fin_cands)
+        if fin_cands:
+            _eval_into_pool(fin_cands)
         inc_row = by_sig.get(inc_sig) if inc_sig is not None else None
 
     # Final DamageOptimumRef across ALL legal candidates evaluated (Pass 1 + 1b + Pass 2 + polish + Pass 3).
@@ -3049,6 +3680,11 @@ def select_late_and_chase_fun_comfort(
     try:
         late_res = select_tier_fun_comfort(**late_kwargs)
         status, payload = parent_conn.recv()
+    except BaseException:
+        # The forked child inherited the pipe's read end, so it would block forever writing its (large) result once
+        # the parent stops reading: stop it so the Late error surfaces instead of hanging in ``join``.
+        proc.terminate()
+        raise
     finally:
         parent_conn.close()
         proc.join()

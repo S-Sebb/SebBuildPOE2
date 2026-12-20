@@ -2022,6 +2022,8 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             blasphemy_quality=int(kw.get("blasphemy_quality", 20)),
             boots_mode=kw.get("boots_mode", "rare"),
             use_belmunds_bane=bool(kw.get("use_belmunds_bane", False)),
+            meta_trigger_mode=kw.get("meta_trigger_mode", "none"),
+            meta_comet_supports=kw.get("meta_comet_supports"),
         )
         assert r_rep is not None
         for fld in ("score", "offense", "defenses", "sustain", "bossing", "clearing", "conditional_uptimes", "attrs"):

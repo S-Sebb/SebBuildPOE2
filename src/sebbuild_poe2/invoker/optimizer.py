@@ -387,11 +387,9 @@ def _iter_monk_open_option_patches(rec: Mapping[str, object], *, class_only: boo
         for tc in MONK_OPEN_THREADS_OF_CHAOS:
             if tc != cur_tc:
                 patches.append({"threads_of_chaos": tc})
-    if has_archon:
-        cur_aq = int(rec.get("archon_quality", 20))
-        for aq in (0, 20):
-            if aq != cur_aq:
-                patches.append({"archon_quality": aq})
+    # Ascendancy-granted `Archon of Chayula` is forced 0% quality per `CalcSetup.lua:2032-2038`.
+    if has_archon and int(rec.get("archon_quality", 0)) != 0:
+        patches.append({"archon_quality": 0})
     return patches
 
 
@@ -2427,7 +2425,7 @@ def _cfg_eval_kwargs(
         "blasphemy_quality": int(cfg.get("blasphemy_quality", 20)),
         "lucid_flame": str(cfg.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(cfg.get("threads_of_chaos") or "none"),
-        "archon_quality": int(cfg.get("archon_quality", 20)),
+        "archon_quality": 0,
         "use_solar_amulet": (am_mode == "solar"),
         "amulet_mode": am_mode,
         "weapon_base": cfg.get("weapon_base"),
@@ -9163,9 +9161,15 @@ def evaluate_stage_clear_architecture_comparison(
             "player_dps": int(boss.get("player_dps", off.get("player_boss_dps", 0))),
             "shade_echo_dps": int(boss.get("shade_echo_dps", off.get("shade_echo_boss_dps", 0))),
             "ee_boss_dps": int(boss.get("ee_boss_dps", off.get("ee_boss_dps", 0))),
+            "volatile_shades_boss_dps": int(
+                boss.get("volatile_shades_boss_dps", off.get("volatile_shades_boss_dps", 0))
+            ),
             "player_share_pct": float(boss.get("player_share_pct", off.get("player_share_pct", 0.0))),
             "shade_echo_share_pct": float(boss.get("shade_echo_share_pct", off.get("shade_echo_share_pct", 0.0))),
             "ee_share_pct": float(boss.get("ee_share_pct", off.get("ee_share_pct", 0.0))),
+            "volatile_shades_share_pct": float(
+                boss.get("volatile_shades_share_pct", off.get("volatile_shades_share_pct", 0.0))
+            ),
             "clear_dps": int(cl["clear_dps"]),
             "clear_standard_dps": int(cl.get("clear_standard_dps", cl["clear_dps"])),
             "clear_spread_dps": int(cl.get("clear_spread_dps", cl["clear_dps"])),
@@ -9782,11 +9786,17 @@ def evaluate_stage_clear_architecture_comparison(
             "player_dps": int(def_boss.get("player_dps", r_def["offense"].get("player_boss_dps", 0))),
             "shade_echo_dps": int(def_boss.get("shade_echo_dps", r_def["offense"].get("shade_echo_boss_dps", 0))),
             "ee_boss_dps": int(def_boss.get("ee_boss_dps", r_def["offense"].get("ee_boss_dps", 0))),
+            "volatile_shades_boss_dps": int(
+                def_boss.get("volatile_shades_boss_dps", r_def["offense"].get("volatile_shades_boss_dps", 0))
+            ),
             "player_share_pct": float(def_boss.get("player_share_pct", r_def["offense"].get("player_share_pct", 0.0))),
             "shade_echo_share_pct": float(
                 def_boss.get("shade_echo_share_pct", r_def["offense"].get("shade_echo_share_pct", 0.0))
             ),
             "ee_share_pct": float(def_boss.get("ee_share_pct", r_def["offense"].get("ee_share_pct", 0.0))),
+            "volatile_shades_share_pct": float(
+                def_boss.get("volatile_shades_share_pct", r_def["offense"].get("volatile_shades_share_pct", 0.0))
+            ),
             "avg_active_shades": float(def_boss.get("avg_active_shades", 0.0)),
             "avg_shades_per_final_strike": float(def_boss.get("avg_shades_per_final_strike", 0.0)),
         },
@@ -9905,7 +9915,7 @@ def _canonical_endgame_eval_kwargs(
         "use_frozen_spite": bool(kw.get("use_frozen_spite", False)),
         "lucid_flame": str(kw.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(kw.get("threads_of_chaos") or "none"),
-        "archon_quality": int(kw.get("archon_quality", 20)),
+        "archon_quality": 0,
     }
 
 
@@ -9979,7 +9989,7 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
         "use_frozen_spite": bool(rec.get("use_frozen_spite", False)),
         "lucid_flame": str(rec.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(rec.get("threads_of_chaos") or "none"),
-        "archon_quality": int(rec.get("archon_quality", 20)),
+        "archon_quality": 0,
         "amulet_mode": str(rec.get("amulet_mode") or ""),
         "use_solar_amulet": bool(rec.get("use_solar_amulet", False)),
         "amulet_anoint": rec.get("amulet_anoint"),

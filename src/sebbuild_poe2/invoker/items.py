@@ -530,7 +530,7 @@ def make_nightwalker(tier: str = "late", *, slot: str = "Boots1") -> LiteralItem
             "+2 to Shade Limit",
             "10% increased Movement Speed while in Stealth",
         ],
-        computed_local={"evasion": 45.6, "energy_shield": 38.4},
+        computed_local={"evasion": 45.6, "es": 38.4},
         computed_global={
             "inc_ms": 10.0 + ms_bonus,
             "stealth_ms_bonus": 10.0,
@@ -836,7 +836,7 @@ def make_temporalis(tier: str = "chase", *, slot: str = "BodyArmour1") -> Litera
             f"{int(recoup)}% of Damage taken Recouped as Mana",
             f"Skills have {flat_cd:.2f} seconds to Cooldown",
         ],
-        computed_local={"energy_shield": es_local},
+        computed_local={"es": es_local},
         computed_global={
             "fire_res": all_res,
             "cold_res": all_res,
@@ -1029,7 +1029,7 @@ def make_chase_spirit_grant_amulet(
     if n_pref > max_p or n_suff > max_s:
         raise AssertionError(f"{base_name} affix cap violated: got {n_pref}P/{n_suff}S (max {max_p}P/{max_s}S)")
     glob = dict(built.computed_global)
-    glob["str"] = max(0.0, glob.get("str", 0.0) - 13.0)
+    glob["str"] = max(0.0, glob.get("str", 0.0) - 14.0)
     glob[grant_flag] = 1.0
     glob["chase_spirit_grant_amulet"] = 1.0
     return dataclasses.replace(
@@ -1167,15 +1167,16 @@ def make_belmunds_bane(*, slot: str = "Weapon2") -> LiteralItem:
 
 def _apply_helm_quipolatl_flow(helm: LiteralItem) -> LiteralItem:
     """Replace Helm1's rune socket with ``Quipolatl's Soul Core of Flow`` (+8% CDR, +8% Skill Effect Duration)."""
-    glob = dict(helm.computed_global)
-    loc = dict(helm.computed_local)
-    if any("Iron Rune" in a for a in helm.augments) and loc.get("energy_shield", 0.0) > 0.0:
-        loc["energy_shield"] = round(loc["energy_shield"] / 1.10, 1)
+    # Strip replaced armour runes via `item_model.finalize_item` so local ES/EV/AR drops by the exact
+    # additive local % bonus of the removed Iron Rune rather than leaving stale local ES untouched.
+    stripped = im.finalize_item(dataclasses.replace(helm, augments=[]))
+    glob = dict(stripped.computed_global)
+    loc = dict(stripped.computed_local)
     glob["cdr_inc"] = glob.get("cdr_inc", 0.0) + 8.0
     glob["skill_dur_inc"] = glob.get("skill_dur_inc", 0.0) + 8.0
     glob["quipolatl_flow"] = 1.0
     return dataclasses.replace(
-        helm,
+        stripped,
         augments=["Quipolatl's Soul Core of Flow"],
         computed_local=loc,
         computed_global=glob,

@@ -134,12 +134,16 @@ struct TimeVal {
     double v;
 };
 
-// Shade entry: remaining duration, ready-at time, and whether its CREATOR skill is linked to Volatile Shades
-// (`Volatile_Shades.txt:13`: only Shades created by the supported Skill explode).
+// Shade entry: remaining duration, ready-at time, its Volatile Shades explosion hit (0.0 unless its CREATOR skill
+// is linked to Volatile Shades; `Volatile_Shades.txt:13,18-20`: only Shades created by the supported Skill explode,
+// and the explosion copies the creator skill gem's level), and whether the Shade is physically at the current pack
+// (`Shroud.txt:48-51` spawns Shades at your previous location and carried-over Shades stay at Pack N-1 until a Final
+// Strike's Shade Dash teleports them onto Pack N per `Shadow_Assault.txt:16`).
 struct ShadeEntry {
     double t;
     double v;
-    bool vol;
+    double vol_hit;
+    bool at_pack = true;
 };
 
 struct BleedEv {
@@ -1509,6 +1513,8 @@ struct BossLoopInput {
     int32_t shroud_rapid_attacks;
     int32_t shroud_blinds;
     int32_t shroud_in_hit_range;
+    double shroud_volatile_hit;  // Volatile Shades boss explosion hit for Shroud Shades (0.0 if unsupported)
+    double sa_volatile_hit;      // ... for Shadow Assault Final-Strike Shades (0.0 if unsupported)
 
     int32_t use_despair;
     int32_t despair_active_lv;
@@ -1607,6 +1613,8 @@ struct BossLoopOutput {
     double ss_dmg_ecl;
     double ss_dmg_norm;
     double ss_dmg_ee;
+    double ss_dmg_vol_shades;
+    int32_t ss_vol_shades_procs;
     int32_t ss_player_swings;
     int32_t ss_final_strikes;
     int32_t ss_shade_dash_echoes;
@@ -1952,8 +1960,10 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
     EvQueue<TimeVal> recent_no_crit;
     if (!in->empty_start) recent_no_crit.push_back({0.0, 0.0});
     double her_decl_until = in->her_decl_active ? 4.0 : -1.0;
-    std::vector<TimeVal> active_shades;
+    std::vector<ShadeEntry> active_shades;  // [rem_dur_s, ready_at_t, vol_hit_boss]
     active_shades.reserve(8);
+    // Live boss multiplier for Volatile Shades explosions (taken x Attrition x Blind accuracy) of the latest step.
+    double vol_dyn_m = 1.0;
     double void_ill_next_t = 0.0;
     double despair_expires_t = -1.0;
     const double hr_max_uses = 3.0;
@@ -1996,25 +2006,43 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
         }
     };
 
+    // Volatile Shades (`Volatile_Shades.txt:13`): an expiring/evicted Shade of a supported creator explodes on the boss.
+    auto volatile_shade_explodes = [&](double vol_hit) {
+        if (vol_hit <= 0.0) return;
+        double vol_dmg = vol_hit * vol_dyn_m;
+        out->cum_dmg_from_0 += vol_dmg;
+        if (t_now >= in->steady_start - 1e-9) {
+            out->ss_dmg_tot += vol_dmg;
+            out->ss_dmg_vol_shades += vol_dmg;
+            ++out->ss_vol_shades_procs;
+            if (in_ecl) out->ss_dmg_ecl += vol_dmg;
+            else out->ss_dmg_norm += vol_dmg;
+        }
+    };
+
     auto advance_shades = [&](double dt_s, bool frozen_dur) {
         if (active_shades.empty() || frozen_dur || in->inf_shades) return;
         size_t w = 0;
         for (size_t i = 0; i < active_shades.size(); ++i) {
             double rem = active_shades[i].t - dt_s;
             if (rem > 1e-9) {
-                active_shades[w] = {rem, active_shades[i].v};
+                active_shades[w] = {rem, active_shades[i].v, active_shades[i].vol_hit};
                 ++w;
+            } else {
+                volatile_shade_explodes(active_shades[i].vol_hit);
             }
         }
         active_shades.resize(w);
     };
 
-    auto spawn_shade = [&](double dur_s, double now_t) {
+    auto spawn_shade = [&](double dur_s, double now_t, double vol_hit) {
         if (in->shades_total <= 0) return;
         if (static_cast<int32_t>(active_shades.size()) >= in->shades_total) {
+            double evicted = active_shades.front().vol_hit;
             active_shades.erase(active_shades.begin());
+            volatile_shade_explodes(evicted);
         }
-        active_shades.push_back({dur_s, now_t});
+        active_shades.push_back({dur_s, now_t, vol_hit});
     };
 
     auto rec_spend = [&](int sk, double amt) {
@@ -2181,7 +2209,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
                 double t_after_sh = t_now + sh_dt;
                 pause_cd_if_stealth(sh_dt);
                 advance_shades(sh_dt, false);
-                spawn_shade(in->shroud_shade_dur, t_after_sh);
+                spawn_shade(in->shroud_shade_dur, t_after_sh, in->shroud_volatile_hit);
                 double new_dark_sh = std::min(in->max_dark, dark_cur + 10.0);
                 double act_dark_sh = std::max(0.0, new_dark_sh - dark_cur);
                 dark_cur = new_dark_sh;
@@ -2240,7 +2268,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
         }
 
         if (in->chayula_grasp_of_void && t_now >= void_ill_next_t - 1e-9 && static_cast<int32_t>(active_shades.size()) < in->shades_total) {
-            spawn_shade(in->inf_shades ? 999.0 : 2.0, t_now);
+            spawn_shade(in->inf_shades ? 999.0 : 2.0, t_now, 0.0);
             void_ill_next_t = t_now + std::max(6.0, in->void_ill_cd);
         }
 
@@ -2343,6 +2371,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
         }
         double sa_confl_mult = (in->sa_ele_confl && exp_ail_cnt > 0.0) ? (1.0 + 0.05 * exp_ail_cnt) : 1.0;
         double blind_acc_mult = 1.0 + p_blind_now * (in->blind_hit_ratio - 1.0);
+        vol_dyn_m = taken_m * extra_more_now * blind_acc_mult;
         double exec2_m = in_ss ? in->sa_execute2_ss_mult
                                : ((in->sa_execute2 && out->cum_dmg_from_0 >= 0.65 * in->scenario_hp_uber) ? 1.50 : 1.0);
         double exec3_m = in_ss ? in->sa_execute3_ss_mult
@@ -2419,7 +2448,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
 
         int n_shades_act = 0;
         if (is_final_strike) {
-            spawn_shade(in->shade_dur, t_now);
+            spawn_shade(in->shade_dur, t_now, in->sa_volatile_hit);
             for (auto& se : active_shades) {
                 if (se.v <= t_now + 1e-9) {
                     ++n_shades_act;
@@ -4038,7 +4067,7 @@ struct PackClearInput {
     double hoc_decay_per_hit, hoc_dmg_per_decay, r_hoc_m;
 
     double trampletoe_overkill_frac, trampletoe_radius_m;
-    double volatile_shades_hit, volatile_shades_radius_m;
+    double shroud_volatile_hit, sa_volatile_hit, volatile_shades_radius_m;
     double frozen_spite_hit_frac, frozen_spite_radius_m;
     int32_t shroud_shades_volatile, sa_shades_volatile;
 
@@ -4049,7 +4078,7 @@ struct PackClearOutput {
     double t_end;
     double eff_dur;
     double act_dur;
-    double cap_primary, cap_shade, cap_grasp, cap_herald, cap_ee, cap_extra;
+    double cap_primary, cap_shade, cap_grasp, cap_herald, cap_ee, cap_extra, cap_vol_shades;
     double raw_primary, raw_shade, raw_grasp, raw_herald, raw_ee, raw_extra;
     double m_mana_spend;
     double m_surviving_hp_frac_sum;
@@ -4206,20 +4235,21 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
         }
         return std::clamp(1.0 - p_none, 0.0, 1.0);
     };
-    auto decay_shades_count = [&](double dt_s) -> int {
-        if (shades_cur.empty()) return 0;
-        int expired = 0;
+    // Decays Shades by `dt_s`, appending explosion hits of expired on-pack volatile Shades (in list order) to `expired`.
+    auto decay_shades_into = [&](double dt_s, std::vector<double>& expired) {
+        if (shades_cur.empty()) return;
         size_t w = 0;
         for (size_t i = 0; i < shades_cur.size(); ++i) {
             double rem = shades_cur[i].t - dt_s;
-            if (rem > 1e-9) { shades_cur[w] = {rem, shades_cur[i].v, shades_cur[i].vol}; ++w; }
-            else if (shades_cur[i].vol) { ++expired; }
+            if (rem > 1e-9) { shades_cur[w] = {rem, shades_cur[i].v, shades_cur[i].vol_hit, shades_cur[i].at_pack}; ++w; }
+            else if (shades_cur[i].vol_hit > 0.0 && shades_cur[i].at_pack) { expired.push_back(shades_cur[i].vol_hit); }
         }
         shades_cur.resize(w);
-        return expired;
     };
+    std::vector<double> vol_scratch;
     auto decay_shades = [&](double dt_s) {
-        (void)decay_shades_count(dt_s);
+        vol_scratch.clear();
+        decay_shades_into(dt_s, vol_scratch);
     };
 
     std::vector<CampEnemy> enemies(n_tmpl);
@@ -4244,6 +4274,8 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
         adv_m(t_cur);
         adv_shroud_cd(in->clear_travel_dt);
         decay_shades(in->clear_travel_dt);
+        // Carried-over Shades remain at Pack N-1 until a Final Strike's Shade Dash teleports them onto Pack N.
+        for (auto& se : shades_cur) se.at_pack = false;
 
         for (int i = 0; i < n_tmpl; ++i) {
             const auto& tm = in->tmpl[i];
@@ -4264,7 +4296,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
         }
 
         double px_cur = 0.0, py_cur = -std::max(0.0, in->entry_dist_m);
-        int pending_vol_shades = 0;
+        std::vector<double> pending_vol_shades;
         if (!in_stealth_cl && shroud_uses_cl >= 1) {
             if (spend_m(t_cur, in->shroud_cost)) {
                 if (in->record_shared_ledgers) { ++out->paid_delta[0]; out->spend_delta[0] += in->shroud_cost; out->spend_touched |= 1u; }
@@ -4274,14 +4306,15 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 t_cur += in->clear_shroud_dt;
                 adv_m(t_cur);
                 adv_shroud_cd(in->clear_shroud_dt);
-                pending_vol_shades += decay_shades_count(in->clear_shroud_dt);
+                decay_shades_into(in->clear_shroud_dt, pending_vol_shades);
                 if ((in->clear_mode != 1 || in->shroud_shades_volatile) && in->shades_total > 0) {
                     if (static_cast<int32_t>(shades_cur.size()) >= in->shades_total) {
-                        const bool ev_vol = shades_cur.front().vol;
+                        const auto ev = shades_cur.front();
                         shades_cur.erase(shades_cur.begin());
-                        if (ev_vol) ++pending_vol_shades;
+                        if (ev.vol_hit > 0.0 && ev.at_pack) pending_vol_shades.push_back(ev.vol_hit);
                     }
-                    shades_cur.push_back({in->shroud_shade_dur, t_cur, in->shroud_shades_volatile != 0});
+                    // `Shroud.txt:48-51`: Shroud creates the Shade at your previous location (off-pack, `at_pack = false`).
+                    shades_cur.push_back({in->shroud_shade_dur, t_cur, in->shroud_shades_volatile ? in->shroud_volatile_hit : 0.0, false});
                 }
                 in_stealth_cl = true;
             } else if (in->record_shared_ledgers) {
@@ -4331,9 +4364,9 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             }
         };
 
-        auto trigger_vol_shades = [&](int count) {
-            if (count <= 0 || in->volatile_shades_hit <= 0.0) return;
-            for (int vi = 0; vi < count; ++vi) {
+        auto trigger_vol_shade = [&](double v_hit) {
+            if (v_hit <= 0.0) return;
+            {
                 bool hit_any = false;
                 for (int oi = 0; oi < n_tmpl; ++oi) {
                     auto& o = enemies[oi];
@@ -4343,14 +4376,24 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                             if (meas) ++out->volatile_shades_procs;
                             hit_any = true;
                         }
-                        apply_dmg(o, in->volatile_shades_hit, 7, 0.0, in->cl_frz_mult_base);
+                        double before_hp = o.hp;
+                        apply_dmg(o, v_hit, 7, 0.0, in->cl_frz_mult_base);
+                        if (meas) out->cap_vol_shades += (before_hp - o.hp);
                     }
                 }
             }
         };
-        if (pending_vol_shades > 0) {
+        auto trigger_vol_shades = [&](const std::vector<double>& hits) {
+            for (double v_hit : hits) trigger_vol_shade(v_hit);
+        };
+        auto decay_and_trigger = [&](double dt_s) {
+            vol_scratch.clear();
+            decay_shades_into(dt_s, vol_scratch);
+            trigger_vol_shades(vol_scratch);
+        };
+        if (!pending_vol_shades.empty()) {
             trigger_vol_shades(pending_vol_shades);
-            pending_vol_shades = 0;
+            pending_vol_shades.clear();
         }
 
         struct PendingFS {
@@ -4760,7 +4803,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 t_cur += strike_dt;
                 adv_shroud_cd(strike_dt);
                 dark_cur = std::min(in->max_dark, dark_cur + 3.0 * p_rc(t_cur) * strike_dt);
-                if (!shades_cur.empty()) trigger_vol_shades(decay_shades_count(strike_dt));
+                if (!shades_cur.empty()) decay_and_trigger(strike_dt);
                 if (alive_after == 0) break;
             } else {
                 double orig_x = px_cur, orig_y = py_cur;
@@ -4777,7 +4820,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     t_cur += strike_dt;
                     adv_shroud_cd(strike_dt);
                     dark_cur = std::min(in->max_dark, dark_cur + 3.0 * p_rc(t_cur) * strike_dt);
-                    trigger_vol_shades(decay_shades_count(strike_dt));
+                    decay_and_trigger(strike_dt);
                     continue;
                 }
                 ++pack_swings;
@@ -4863,11 +4906,12 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 double tick_from = t_cur;
                 if (is_final && in->shades_total > 0) {
                     if (static_cast<int32_t>(shades_cur.size()) >= in->shades_total) {
-                        const bool ev_vol = shades_cur.front().vol;
+                        const auto ev = shades_cur.front();
                         shades_cur.erase(shades_cur.begin());
-                        if (ev_vol) trigger_vol_shades(1);
+                        if (ev.vol_hit > 0.0 && ev.at_pack) trigger_vol_shade(ev.vol_hit);
                     }
-                    shades_cur.push_back({in->shade_dur, t_cur, in->sa_shades_volatile != 0});
+                    // Final Strike creates a new Shade right on Pack N (`at_pack = true`).
+                    shades_cur.push_back({in->shade_dur, t_cur, in->sa_shades_volatile ? in->sa_volatile_hit : 0.0, true});
                     if (find_max_hp(false, 0.0, 0.0) < 0) {
                         if (meas) ++out->m_shade_echoes_skipped_dead;
                         if (alive_before > 0) maybe_reset_shroud(is_amb, meas);
@@ -4885,6 +4929,8 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                             int sti = find_max_hp(false, 0.0, 0.0);
                             if (sti < 0) break;
                             se.v = t_echo + in->clear_shade_dt;
+                            // `Shadow_Assault.txt:16`: Shade Dash teleports the Shade onto Pack N (`at_pack = true`).
+                            se.at_pack = true;
                             if (meas) ++out->m_shade_echoes_fired;
                             double sx = enemies[sti].x, sy = enemies[sti].y;
                             double sbx = 0.0, sby = 0.0;
@@ -4924,7 +4970,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 t_cur += strike_dt;
                 adv_shroud_cd(strike_dt);
                 dark_cur = std::min(in->max_dark, dark_cur + 3.0 * p_rc(t_cur) * strike_dt);
-                trigger_vol_shades(decay_shades_count(strike_dt));
+                decay_and_trigger(strike_dt);
                 if (alive_after == 0) break;
             }
         }

@@ -118,9 +118,19 @@ for _nid, _n in v10.EFF_NODES.items():
     if _nid not in v10.VALID:
         continue
     _st = dict(v10.NODE_STATS[_nid])
-    _joined = " | ".join(v10.clean_stat(r).lower() for r in _n.get("stats", ()))
+    _clean_lines = [v10.clean_stat(r).lower() for r in _n.get("stats", ())]
+    _joined = " | ".join(_clean_lines)
     if "while you have a totem" in _joined:
         _st = {}
+    if _st.get("inc_aoe", 0.0) > 0.0 and not any(
+        "area of effect" in ln
+        and "ancestrally boosted" not in ln
+        and "ground surface" not in ln
+        and "presence" not in ln
+        and "companion" not in ln
+        for ln in _clean_lines
+    ):
+        _st.pop("inc_aoe", None)
     if "penetrate" in _joined:
         V7_PEN_NODES.add(_nid)
     if _n.get("name") == "Harness the Elements":
@@ -1579,6 +1589,29 @@ V7_SUPPORT_PROFILES: dict[str, dict] = {
 # `PoB2 Data/Skills/sup_*.lua`). Note: Rage-generating supports (`Rage I-III`, `Inner Rage`) are
 # intentionally excluded because PoE2 1.0 `Keywords.txt` specifies "Rage and Darkness fight for control
 # of your emotions" — gaining Rage empties Darkness and breaks Eclipse/Ambush scaling.
+# Volatile Shades explosion Attack Damage (% of base) by level (`data/poe2db_1.0/Volatile_Shades.txt:20,37-118`,
+# live `poe2db.tw/us/Volatile_Shades`): "This Skill will copy the Level of the Gem it is Socketed in" -> each
+# explosion uses the level of the Shade's CREATOR skill gem (Shroud vs Shadow Assault).
+VOLATILE_SHADES_AD_PCT: dict[int, int] = {
+    1: 60, 2: 66, 3: 73, 4: 80, 5: 87, 6: 94, 7: 102, 8: 109, 9: 116, 10: 123,
+    11: 131, 12: 140, 13: 149, 14: 160, 15: 171, 16: 183, 17: 197, 18: 211, 19: 227, 20: 245,
+    21: 264, 22: 284, 23: 306, 24: 330, 25: 355, 26: 383, 27: 413, 28: 444, 29: 479, 30: 516,
+    31: 556, 32: 599, 33: 645, 34: 695, 35: 748, 36: 806, 37: 869, 38: 936, 39: 1008, 40: 1086,
+}  # fmt: skip
+
+
+def volatile_shades_ad_mult(creator_gem_lv: int) -> float:
+    """Volatile Shades explosion Attack Damage multiplier for a Shade created by a Lv`creator_gem_lv` skill gem."""
+    return VOLATILE_SHADES_AD_PCT[max(1, min(40, int(creator_gem_lv)))] / 100.0
+
+
+# Minimum measured on-pack Volatile Shades explosions across the 8 measured standard+spread packs (>= 0.5/pack),
+# requiring procs on BOTH standard and spread layouts AND >= 8% of measured capped clear damage, before Volatile
+# Shades earns fun-comfort visual/auto-trigger credit (blocks off-pack expirations and low-impact ~3.5% chip procs).
+VOLATILE_SHADES_MIN_CLEAR_PROCS: int = 4
+VOLATILE_SHADES_MIN_CLEAR_SHARE_PCT: float = 8.0
+
+
 SA_SUPPORT_CATALOG: dict[str, dict] = {
     "Efficiency II": {"cost_mult": 1.00, "more_cost": 0.60, "flag": "eff2", "tiers": ("early", "mid", "late", "chase")},
     "Efficiency I": {"cost_mult": 1.00, "more_cost": 0.70, "flag": "eff1", "tiers": ("early", "mid", "late", "chase")},
@@ -1901,6 +1934,7 @@ def build_bon_support_profile(
         "execute2": False,
         "execute3": False,
         "vorana": False,
+        "frozen_spite": False,
     }
     allowed_tiers = {"early", "mid", "late", "chase"}
     for sn in sups:
@@ -4709,7 +4743,7 @@ def eval_v7_build(
     blasphemy_quality: int = 20,
     lucid_flame: Literal["purple", "blue", "red"] = "purple",
     threads_of_chaos: Literal["none", "ignite", "freeze", "shock", "unravelling"] = "none",
-    archon_quality: int = 20,
+    archon_quality: int = 0,
     _ttk_22m_only: bool = False,
     _skip_uptimes: bool = False,
     skip_diagnostics: bool = False,
@@ -4872,7 +4906,9 @@ def eval_v7_build(
 
     eff_fists_preset: str | None = v7it.resolve_effective_fists_preset(fists_preset, has_stonefist=martial_stonefist)
     eff_runic_meridians = bool(martial_runic_meridians)
-    eff_archon_q = max(0, min(30, int(archon_quality)))
+    # PoE2 1.0 `Keywords.txt:1921` & PoB2 `Modules/CalcSetup.lua:2032-2038`: Ascendancy-granted skills
+    # (`Archon of Chayula` via `Tree:54313`) are forced to 0% quality (cannot receive Gemcutter's Prisms).
+    eff_archon_q = 0
 
     use_custom_jewels = jewel_loadout is not None
     w_style = str(weapon_style) if weapon_style is not None else str(vc.get("weapon_style", "phys"))
@@ -5726,12 +5762,17 @@ def eval_v7_build(
             "shade_duration_+%", 20
         )
     )
+    skill_dur_inc_tot = agg.get("skill_dur_inc", 0.0) + float(g.get("skill_dur_inc", 0.0))
     shade_dur = (
         999.0
         if g["infinite_shades"]
-        else 6.0 * (1.0 + (sa_q_shade_dur + agg["shade_dur_inc"]) / 100.0) * (0.60 if has_overabundance2 else 1.0)
+        else 6.0
+        * (1.0 + (sa_q_shade_dur + agg["shade_dur_inc"] + skill_dur_inc_tot) / 100.0)
+        * (0.60 if has_overabundance2 else 1.0)
     )
-    shroud_shade_dur = 999.0 if g["infinite_shades"] else 6.0 * (1.0 + agg["shade_dur_inc"] / 100.0)
+    shroud_shade_dur = (
+        999.0 if g["infinite_shades"] else 6.0 * (1.0 + (agg["shade_dur_inc"] + skill_dur_inc_tot) / 100.0)
+    )
 
     # Eclipse reference duration/recharge (P0-2/Part B #2: Do NOT convert discrete Conceal +10 Darkness into
     # permanent regen! Real Darkness regen, recent-crit Grim Bargain gating, discrete Conceal +10 Darkness on
@@ -5777,7 +5818,7 @@ def eval_v7_build(
     unb_base_dur = 8.0 + 0.1 * (unb_lv - 1)
     unb_dur = unb_base_dur * (1.35 if skill_bar_cfg["unbound_dur"] else 1.0) if use_unbound else 0.0
     unb_cdr_bonus = 40.0 if skill_bar_cfg["unbound_cdr"] else 0.0
-    unb_cd_s = mech.server_tick_cooldown(12.0 / max(0.2, 1.0 + (agg["cdr_inc"] + unb_cdr_bonus) / 100.0))
+    unb_cd_s = _effective_skill_cd(12.0, unb_cdr_bonus)
 
     # Accuracy & Hit chance vs Lv82 Pinnacle boss (`core.mechanics`), plus Blind (-20% enemy evasion) & Clear Lv82 map monster (941 EV)
     mon82 = mech.monster_stats(82, "pinnacle")
@@ -5982,7 +6023,7 @@ def eval_v7_build(
         ),
     )
     whisp_cdr_bonus = 40.0 if skill_bar_cfg["whispers_cdr"] else 0.0
-    whisp_cd_s = mech.server_tick_cooldown(6.0 / max(0.2, 1.0 + (whisp_cdr_bonus + agg["cdr_inc"]) / 100.0))
+    whisp_cd_s = _effective_skill_cd(6.0, whisp_cdr_bonus)
     whisp_charge_step = 0.75 if skill_bar_cfg["whispers_tireless"] else 1.0
     whisp_cast_mode = str(skill_bar_cfg["whispers_cast_mode"])
     if sp.get("rakiata", False) and (not utility_supports or "whispers_cast_mode" not in utility_supports):
@@ -6083,7 +6124,6 @@ def eval_v7_build(
     hoi_active = eff_herald_mode == "ice"
     hot_active = eff_herald_mode == "thunder"
     hoa_active = eff_herald_mode == "ash"
-    hob_active = eff_herald_mode == "blood"
     ho_chayula_active = bool(chayula_herald_of_dreamer)
     has_active_herald = (eff_herald_mode != "none") or ho_chayula_active
     inc_triggered_rec = (
@@ -6467,8 +6507,8 @@ def eval_v7_build(
     _mountain_player_more = 1.0 + 0.15 * mountain_uptime
     # 8s-flask passive Crystal Elixir (38895): +50% inc Elemental Damage with Attack Skills when recent_mana_flask.
     flask_ele_atk_8s = agg.get("inc_ele_atk_used_flask_8s", 0.0) if recent_mana_flask else 0.0
-    # `Herald_of_Blood.txt:150-157` (20Q / 1.0.0 version history): Buff grants 20% increased Physical damage.
-    _agg_inc_phys = agg["inc_phys"] + (20.0 if hob_active else 0.0)
+    # `HeraldOfBloodPlayer` (`act_str.lua:7491`): +20% inc Physical damage is Gemling-only `altQualityStats`!
+    _agg_inc_phys = agg["inc_phys"]
     _agg_inc_cold_all = (
         agg["inc_ele"] + agg["inc_cold"] + flask_ele_atk_8s + (agg["hoi_inc_cold"] if hoi_active else 0.0)
     )
@@ -6853,8 +6893,7 @@ def eval_v7_build(
     # `whisp_emp_charges` in the boss loop; `Grasp of Darkness` [`Blade_of_Night.txt:127-160`, Attack/Trigger] and
     # Heralds [`Herald_of_Ice.txt:68-69`, `Herald_of_Thunder.txt:12-13`, `Herald_of_Ash.txt:44-45`,
     # `Herald_of_Blood.txt:46-47`, all Attack-tagged] are pack-clear only where Whispers is not cast).
-    # `Rakiata's Flow` is not socketed on EE, so `_ee_rakiata` remains False.
-    _ee_rakiata = False
+    _ee_rakiata = bool(ee_prof.get("rakiata", False))
     _ee_gain_from_all = {
         "cold": extra_cold_global,
         "lightning": extra_light_global,
@@ -7183,6 +7222,97 @@ def eval_v7_build(
             return False
         return _raw_ledger_spend(t_s, c)
 
+    def _eval_simple_attack_hit(
+        ad_mult: float,
+        *,
+        phys_to_chaos: float = 0.0,
+        always_crit: bool = False,
+        shade_dmg_applies: bool = False,
+        mountain_applies: bool = False,
+        extra_inc: float = 0.0,
+    ) -> float:
+        _gfa = {
+            **({"physical": extra_phys_base} if extra_phys_base > 0.0 else {}),
+            "cold": extra_cold_global,
+            "lightning": extra_light_global,
+            "fire": extra_fire_base,
+            "chaos": extra_chaos_base,
+        }
+        _sconv = {"physical": {"chaos": phys_to_chaos}} if phys_to_chaos > 0.0 else None
+        _pipe = mech.resolve_damage_pipeline(
+            base_min_map,
+            base_max_map,
+            skill_conv=_sconv,
+            global_conv=_sa_global_conv,
+            gain_from_type=_gft_unfrozen,
+            gain_from_all=_gfa,
+            round_endpoints=False,
+        )
+        _inc_common = inc_atk_base + (_agg_shade_dmg_inc if shade_dmg_applies else 0.0) + extra_inc
+        _inc_by_dt = {
+            "physical": 1.0 + (_inc_common + _agg_inc_phys) / 100.0,
+            "fire": 1.0 + (_inc_common + _agg_inc_fire_all) / 100.0,
+            "cold": 1.0 + (_inc_common + _agg_inc_cold_all) / 100.0,
+            "lightning": 1.0 + (_inc_common + _agg_inc_light_all) / 100.0,
+            "chaos": 1.0 + (_inc_common + _agg_inc_chaos) / 100.0,
+        }
+        _cm_m = (1.0 + cdb_uncond / 100.0) if (always_crit and not has_rt_ks) else crit_exp_norm.damage_multiplier
+        _g_m = ad_mult * flesh_less_mults["less_damage"] * (_mountain_player_more if mountain_applies else 1.0)
+        _tot = 0.0
+        for _dt in mech.DAMAGE_TYPES:
+            _avg = 0.5 * (
+                _pipe.post_conversion_min[_dt]
+                + _pipe.gained_min[_dt]
+                + _pipe.post_conversion_max[_dt]
+                + _pipe.gained_max[_dt]
+            )
+            if _avg <= 0.0:
+                continue
+            _dt_more = archon_avg_more_pc if _dt in ("physical", "chaos") else _conflux_ele_more
+            _raw = _avg * max(0.0, _inc_by_dt[_dt]) * _g_m * _dt_more
+            if _dt == "physical":
+                _mit = 1.0 - mech.enemy_armour_reduction(mon82.armour, max(1.0, _raw))
+            else:
+                _mit = _res_mult(_dt, is_crit=always_crit or (crit_0 > 0.5), rakiata_on=False, boss_ele_res=0.50)
+            _tot += _raw * _cm_m * hit_chance * _mit
+        return _tot
+
+    # Volatile Shades (`Volatile_Shades.txt:13`): "Supports Skills which create Shades, causing them to Trigger an
+    # explosion on death" -> ONLY Shades created by the SUPPORTED skill explode, so the creator is tracked per Shade:
+    # Shroud Shades are volatile iff Volatile Shades is linked to Shroud (`use_volatile_shades`), Shadow Assault
+    # Final-Strike Shades iff it is linked to Shadow Assault (`sp["volatile_shades"]`). 1.6m AoE. The explosion copies
+    # the CREATOR skill gem's level (`Volatile_Shades.txt:18-20`), so Shroud Shades explode at `shroud_lv` and Shadow
+    # Assault Shades at `sa_lv` (e.g. Lv30 -> 516%, Lv31 -> 556%); each Shade stores its own explosion hit.
+    shroud_shades_volatile = bool(use_volatile_shades)
+    sa_shades_volatile = bool(sp.get("volatile_shades", False))
+    shroud_volatile_pct = float(VOLATILE_SHADES_AD_PCT[max(1, min(40, int(shroud_lv)))])
+    sa_volatile_pct = float(VOLATILE_SHADES_AD_PCT[max(1, min(40, int(sa_lv)))])
+    shroud_volatile_hit = (
+        _eval_simple_attack_hit(shroud_volatile_pct / 100.0, shade_dmg_applies=True) if shroud_shades_volatile else 0.0
+    )
+    sa_volatile_hit = (
+        _eval_simple_attack_hit(sa_volatile_pct / 100.0, shade_dmg_applies=True) if sa_shades_volatile else 0.0
+    )
+    # The SAME creator-tracked explosion hits apply in the boss loop: each Shade carries its own hit, an expiring or
+    # evicted volatile Shade explodes next to the boss (1.6m AoE in melee range), and Chayula's Void Illusion Shades
+    # (created by neither Shroud nor Shadow Assault) carry 0.0. `TriggeredVolatileShadesExplosionPlayer`
+    # (`sup_int.lua:12040-12130`): Attack/Area/Physical Hit, "Modifiers to Shade damage apply to explosion damage";
+    # it is NOT Shadow Assault, so Shadow Assault's other damage supports never apply. Boss armour/res/curses/crit
+    # and the static boss-conditional increases every boss hit gets (`inc_hit_boss` vs Rare/Unique, Ki full/low-life
+    # uptime) are evaluated here; the boss loop scales each explosion by the live enemy-damage-taken
+    # (Shock/Her Declaration), Attrition and Blind-accuracy state of the latest Shadow Assault step.
+    _vol_boss_inc = agg["inc_hit_boss"] + ki_inc
+    shroud_volatile_boss_hit = (
+        _eval_simple_attack_hit(shroud_volatile_pct / 100.0, shade_dmg_applies=True, extra_inc=_vol_boss_inc)
+        if shroud_shades_volatile
+        else 0.0
+    )
+    sa_volatile_boss_hit = (
+        _eval_simple_attack_hit(sa_volatile_pct / 100.0, shade_dmg_applies=True, extra_inc=_vol_boss_inc)
+        if sa_shades_volatile
+        else 0.0
+    )
+
     # Unified Event-Driven Darkness & Glory Ledger (Part B #2) + Per-Shade 90% AS Readiness (Part B #1):
     # - `dark_cur` is shared across Grim Bargain (3/s ONLY if crit within past 4.0s; 80% less during Eclipse),
     #   discrete Conceal (+10 Darkness on Shroud cast outside Eclipse), Shroud Ambush (empties `dark_cur` and
@@ -7190,7 +7320,8 @@ def eval_v7_build(
     #   and Eclipse drain (`ecl_grace_20q` grace + accelerating `ecl_drain_base_20q` until `dark_cur <= 0`).
     # - `glory_cur` accumulates 100% of Darkness gained outside Eclipse (× `glory_gen_mult` for Rune of Renown)
     #   plus Glorious Anticipation (`0.5/s`); Eclipse triggers ONLY when `glory_cur >= 100` (with 1-in-4 40% retention).
-    # - `active_shades` stores `[rem_dur_s, ready_at_t]` so every Shade obeys Shade Dash's real 90% attack time!
+    # - `active_shades` stores `[rem_dur_s, ready_at_t, vol_hit_boss]` so every Shade obeys Shade Dash's real 90%
+    #   attack time and explodes (Volatile Shades) with its OWN creator's level-scaled hit on expiry/eviction!
     t_now = 0.0
     whisp_emp_charges = 0.0
     next_whisp_ready = 0.0
@@ -7208,13 +7339,13 @@ def eval_v7_build(
     recent_no_crit: list[tuple[float, float]] = [(0.0, 0.0)] if not empty_start else []
     # Her Declaration (`Her_Declaration.txt:14`): Enemies entering your Presence are Intimidated for 4s (t=0 approach + Stealth exit)
     her_decl_until = 4.0 if her_decl_active else -1.0
-    active_shades: list[list[float]] = []  # [rem_dur_s, ready_at_t]
+    active_shades: list[list[float]] = []  # [rem_dur_s, ready_at_t, vol_hit_boss]
     _void_ill_next_t = 0.0
-    _void_ill_cd = mech.server_tick_cooldown(4.0 / max(0.2, 1.0 + agg["cdr_inc"] / 100.0))
+    _void_ill_cd = _effective_skill_cd(4.0)
     despair_expires_t = -1.0
     # Hollow Resonance (`Hollow_Resonance.txt:9`, PoB2 `Data/Skills/other.lua:9210`): 0.50s CD, 3 stored uses, on crit.
     _hr_active = bool(martial_hollow_resonance and not has_rt_ks)
-    _hr_cd_s = mech.server_tick_cooldown(0.50 / max(0.2, 1.0 + agg["cdr_inc"] / 100.0)) if _hr_active else 0.50
+    _hr_cd_s = _effective_skill_cd(0.50) if _hr_active else 0.50
     _hr_max_uses = 3.0
     _hr_charges = _hr_max_uses if not empty_start else 0.0
     _hr_last_t = 0.0
@@ -7303,6 +7434,11 @@ def eval_v7_build(
     ss_dmg_ecl = 0.0
     ss_dmg_norm = 0.0
     ss_dmg_ee = 0.0
+    ss_dmg_vol_shades = 0.0
+    ss_vol_shades_procs = 0
+    # Live boss multiplier for Volatile Shades explosions (enemy dmg taken x Attrition x Blind accuracy), refreshed
+    # every Shadow Assault step; 1.0 before the first step.
+    _vol_dyn_m = 1.0
     ss_player_swings = 0
     ss_final_strikes = 0
     ss_shade_dash_echoes = 0
@@ -7401,6 +7537,22 @@ def eval_v7_build(
     )
     _blind_hit_ratio = hit_chance_blinded / max(1e-9, hit_chance)
 
+    def _volatile_shade_explodes(vol_hit: float) -> None:
+        # Volatile Shades: an expiring/evicted Shade of a supported creator explodes on the boss (`Volatile_Shades.txt:13`).
+        nonlocal cum_dmg_from_0, ss_dmg_tot, ss_dmg_vol_shades, ss_vol_shades_procs, ss_dmg_ecl, ss_dmg_norm
+        if vol_hit <= 0.0:
+            return
+        vol_dmg = vol_hit * _vol_dyn_m
+        cum_dmg_from_0 += vol_dmg
+        if t_now >= steady_start - 1e-9:
+            ss_dmg_tot += vol_dmg
+            ss_dmg_vol_shades += vol_dmg
+            ss_vol_shades_procs += 1
+            if in_ecl:
+                ss_dmg_ecl += vol_dmg
+            else:
+                ss_dmg_norm += vol_dmg
+
     def _advance_shades(dt_s: float, frozen_dur: bool) -> None:
         if not active_shades or frozen_dur or _inf_shades:
             return
@@ -7411,14 +7563,14 @@ def eval_v7_build(
                 active_shades[i][0] = rem_s
                 i += 1
             else:
-                active_shades.pop(i)
+                _volatile_shade_explodes(active_shades.pop(i)[2])
 
-    def _spawn_shade(dur_s: float, now_t: float) -> None:
+    def _spawn_shade(dur_s: float, now_t: float, vol_hit: float) -> None:
         if shades_total <= 0:
             return
         if len(active_shades) >= shades_total:
-            active_shades.pop(0)
-        active_shades.append([dur_s, now_t])
+            _volatile_shade_explodes(active_shades.pop(0)[2])
+        active_shades.append([dur_s, now_t, vol_hit])
 
     def _pause_cooldowns_if_stealth(dt_s: float) -> None:
         nonlocal next_shroud_t, next_whisp_ready, unb_cd_ready_t
@@ -7575,6 +7727,8 @@ def eval_v7_build(
             shroud_rapid_attacks=1 if skill_bar_cfg["shroud_rapid_attacks"] else 0,
             shroud_blinds=1 if shroud_blinds else 0,
             shroud_in_hit_range=1 if shroud_in_hit_range else 0,
+            shroud_volatile_hit=float(shroud_volatile_boss_hit),
+            sa_volatile_hit=float(sa_volatile_boss_hit),
             use_despair=1 if use_despair_manual else 0,
             despair_active_lv=int(despair_active_lv),
             despair_cost=float(despair_cost),
@@ -7675,6 +7829,8 @@ def eval_v7_build(
             ss_dmg_ecl = _bo.ss_dmg_ecl
             ss_dmg_norm = _bo.ss_dmg_norm
             ss_dmg_ee = _bo.ss_dmg_ee
+            ss_dmg_vol_shades = _bo.ss_dmg_vol_shades
+            ss_vol_shades_procs = int(_bo.ss_vol_shades_procs)
             ss_player_swings = int(_bo.ss_player_swings)
             ss_final_strikes = int(_bo.ss_final_strikes)
             ss_shade_dash_echoes = int(_bo.ss_shade_dash_echoes)
@@ -7858,7 +8014,7 @@ def eval_v7_build(
                 t_after_sh = t_now + sh_dt
                 _pause_cooldowns_if_stealth(sh_dt)
                 _advance_shades(sh_dt, False)
-                _spawn_shade(shroud_shade_dur, t_after_sh)
+                _spawn_shade(shroud_shade_dur, t_after_sh, shroud_volatile_boss_hit)
                 # Discrete Conceal +10 Darkness on Stealth entry (`Conceal.txt:10-13`) -> conservative actual gain feeds Glory!
                 new_dark_sh = min(float(max_dark), dark_cur + 10.0)
                 actual_dark_sh = max(0.0, new_dark_sh - dark_cur)
@@ -7937,7 +8093,7 @@ def eval_v7_build(
         # Void Illusion (`Void_Illusion.txt:12`, Grasp of the Void 31116): dodge roll spawns a real Shade
         # (2s dur, 1 Life, 4s CD, 3 uses), subject to normal Shade limit and paused during Eclipse.
         if chayula_grasp_of_void and t_now >= _void_ill_next_t - 1e-9 and len(active_shades) < shades_total:
-            _spawn_shade(999.0 if _inf_shades else 2.0, t_now)
+            _spawn_shade(999.0 if _inf_shades else 2.0, t_now, 0.0)
             _void_ill_next_t = t_now + max(6.0, _void_ill_cd)
 
         # Check Unbound Avatar activation synced with Eclipse & obeying real 12s/CDR cooldown (`Unbound_Avatar.txt:78-79`)!
@@ -8071,6 +8227,7 @@ def eval_v7_build(
         sa_confl_mult = (1.0 + 0.05 * exp_ail_cnt) if (_sa_ele_confl and exp_ail_cnt > 0.0) else 1.0
         # Blind (-20% enemy evasion) increases effective hit chance during boss Blind windows!
         blind_acc_mult = 1.0 + p_blind_now * (_blind_hit_ratio - 1.0)
+        _vol_dyn_m = taken_m * extra_more_now * blind_acc_mult
         exec2_m = (
             _sa_execute2_ss_mult
             if in_ss
@@ -8212,7 +8369,7 @@ def eval_v7_build(
         # Part B #1 (P0): Every Final Strike spawns 1 new Shade AND triggers Shade Dash ONLY on Shades whose
         # per-Shade `ready_at` timestamp has completed their 90%-speed Shade Dash (`Shadow_Assault.txt:40-43`)!
         if is_final_strike:
-            _spawn_shade(shade_dur, t_now)
+            _spawn_shade(shade_dur, t_now, sa_volatile_boss_hit)
             n_shades_act = 0
             for sh_entry in active_shades:
                 if sh_entry[1] <= t_now + 1e-9:
@@ -8487,62 +8644,9 @@ def eval_v7_build(
     player_nonecl_dps = ss_dmg_player_norm / max(1e-6, ss_time_norm) if ss_time_norm > 0.0 else player_boss_dps
     shade_echo_nonecl_dps = ss_dmg_shades_norm / max(1e-6, ss_time_norm) if ss_time_norm > 0.0 else shade_echo_boss_dps
     ee_boss_dps = ss_dmg_ee / ss_dur
+    volatile_shades_boss_dps = ss_dmg_vol_shades / ss_dur
 
     # Additional Monk ascendancy triggered attack DPS (Acolyte of Chayula & Martial Artist):
-    def _eval_simple_attack_hit(
-        ad_mult: float,
-        *,
-        phys_to_chaos: float = 0.0,
-        always_crit: bool = False,
-        shade_dmg_applies: bool = False,
-        mountain_applies: bool = False,
-    ) -> float:
-        _gfa = {
-            **({"physical": extra_phys_base} if extra_phys_base > 0.0 else {}),
-            "cold": extra_cold_global,
-            "lightning": extra_light_global,
-            "fire": extra_fire_base,
-            "chaos": extra_chaos_base,
-        }
-        _sconv = {"physical": {"chaos": phys_to_chaos}} if phys_to_chaos > 0.0 else None
-        _pipe = mech.resolve_damage_pipeline(
-            base_min_map,
-            base_max_map,
-            skill_conv=_sconv,
-            global_conv=_sa_global_conv,
-            gain_from_type=_gft_unfrozen,
-            gain_from_all=_gfa,
-            round_endpoints=False,
-        )
-        _inc_common = inc_atk_base + (_agg_shade_dmg_inc if shade_dmg_applies else 0.0)
-        _inc_by_dt = {
-            "physical": 1.0 + (_inc_common + _agg_inc_phys) / 100.0,
-            "fire": 1.0 + (_inc_common + _agg_inc_fire_all) / 100.0,
-            "cold": 1.0 + (_inc_common + _agg_inc_cold_all) / 100.0,
-            "lightning": 1.0 + (_inc_common + _agg_inc_light_all) / 100.0,
-            "chaos": 1.0 + (_inc_common + _agg_inc_chaos) / 100.0,
-        }
-        _cm_m = (1.0 + cdb_uncond / 100.0) if (always_crit and not has_rt_ks) else crit_exp_norm.damage_multiplier
-        _g_m = ad_mult * flesh_less_mults["less_damage"] * (_mountain_player_more if mountain_applies else 1.0)
-        _tot = 0.0
-        for _dt in mech.DAMAGE_TYPES:
-            _avg = 0.5 * (
-                _pipe.post_conversion_min[_dt]
-                + _pipe.gained_min[_dt]
-                + _pipe.post_conversion_max[_dt]
-                + _pipe.gained_max[_dt]
-            )
-            if _avg <= 0.0:
-                continue
-            _dt_more = archon_avg_more_pc if _dt in ("physical", "chaos") else _conflux_ele_more
-            _raw = _avg * max(0.0, _inc_by_dt[_dt]) * _g_m * _dt_more
-            if _dt == "physical":
-                _mit = 1.0 - mech.enemy_armour_reduction(mon82.armour, max(1.0, _raw))
-            else:
-                _mit = _res_mult(_dt, is_crit=always_crit or (crit_0 > 0.5), rakiata_on=False, boss_ele_res=0.50)
-            _tot += _raw * _cm_m * hit_chance * _mit
-        return _tot
-
     # Chayula's Will tornado (`Archon_of_Chayula.txt`: secondary triggered skill every 3s while Archon active,
     # 8s dur, 5 hits/s, 163% base Lv20, 70% Phys->Chaos; UNSCALED by Dominion's 66% less Archon Buff effect!).
     if chayula_archon and archon_uptime > 0.0:
@@ -8563,12 +8667,13 @@ def eval_v7_build(
     else:
         void_illusion_dps = 0.0
 
-    # Hollow Focus (`Hollow_Focus.txt`: 237% base Lv20 shockwave every 2.05s, always Crits, scales with CDR).
+    # Hollow Focus (`Hollow_Focus.txt`: 237% base Lv20 shockwave every 2.05s, always Crits, scales with CDR & flat CD).
     if martial_hollow_focus:
         _hf_ad = 2.37 if lv >= 90 else (2.25 if lv >= 84 else (2.03 if lv >= 72 else 1.80))
         _hf_int = 2.05 if lv >= 90 else (2.10 if lv >= 84 else (2.20 if lv >= 72 else 2.30))
         _hf_hit = _eval_simple_attack_hit(_hf_ad, always_crit=True, mountain_applies=True)
-        hollow_focus_dps = _hf_hit * max(0.2, 1.0 + agg["cdr_inc"] / 100.0) / _hf_int
+        _hf_cd_s = _effective_skill_cd(_hf_int)
+        hollow_focus_dps = _hf_hit / max(0.10, _hf_cd_s)
     else:
         hollow_focus_dps = 0.0
 
@@ -8620,7 +8725,19 @@ def eval_v7_build(
                 life_conv_frac=life_conv_frac,
             )
             _energy_more = 1.35 if use_soul_springs else 1.0
-            # Absent Amulet grants CoEA/CoC at 0% quality (`CalcSetup.lua:2038`), so no 20Q Energy on Absent CoEA.
+            # Absent Amulet grants Level 14 CoEA/CoC at 0% quality (`CalcSetup.lua:2038`), so no 20Q Energy on Absent CoEA.
+            _meta_sk_name = "Cast on Elemental Ailment" if eff_meta_mode == "coea_comet" else "Cast on Critical"
+            _meta_lv = (
+                14
+                if _eff_am_low in ("absent_coea", "absent_coc")
+                else max(
+                    1,
+                    gm.max_legal_gem_lv(_meta_sk_name, lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv),
+                )
+            )
+            # GGPK `Skills/act_int.lua` (both `MetaCastOnCriticalPlayer` & `MetaCastOnElementalAilmentPlayer`):
+            # `energy_generated_+% = 3 * (level - 1)` -> Lv14=39%, Lv17=48%, Lv19=54%, Lv20=57%.
+            _meta_lv_energy = 3.0 * max(0, _meta_lv - 1)
             _coea_q_energy = (
                 0.0
                 if _eff_am_low == "absent_coea"
@@ -8630,7 +8747,7 @@ def eval_v7_build(
                     else 0.0
                 )
             )
-            _energy_inc = 57.0 + _coea_q_energy + (45.0 if _mc_has_be2 else 0.0)
+            _energy_inc = _meta_lv_energy + _coea_q_energy + (45.0 if _mc_has_be2 else 0.0)
             _energy_mult = (1.0 + _energy_inc / 100.0) * _energy_more
             if eff_meta_mode == "coea_comet":
                 # CoEA: 10 Energy/Power on Freeze + 1 Energy/Power on Shock/Ignite; 240 Max Energy for Comet (2.4s castTime).
@@ -8671,8 +8788,8 @@ def eval_v7_build(
             _max_sust_trig_s = _mana_headroom_s / max(1.0, _mc_cost)
             meta_comet_triggers_s = min(_raw_trig_s, _max_sust_trig_s)
             meta_comet_mana_per_s = meta_comet_triggers_s * _mc_cost
-            _mc_crit = min(1.0, 0.13 * max(0.0, 1.0 + (agg["inc_crit"] + g["inc_crit"]) / 100.0))
-            _mc_cm = 1.0 + _mc_crit * max(0.0, (100.0 + agg["crit_dmg"] + g["inc_crit_dmg"]) / 100.0)
+            _mc_crit = min(1.0, 0.13 * max(0.0, 1.0 + (agg["crit_chance_inc"] + g["inc_crit"]) / 100.0))
+            _mc_cm = 1.0 + _mc_crit * max(0.0, (100.0 + agg["crit_multi"] + g["inc_crit_dmg"]) / 100.0)
             _mc_inc = 1.0 + (agg["inc_ele"] + agg["inc_cold"] + agg.get("inc_spell_dmg", 0.0)) / 100.0
             _mc_res = _res_mult("cold", is_crit=(_mc_crit > 0.5), rakiata_on=False, boss_ele_res=0.50)
             # Spell Cascade (`Spell_Cascade.txt`): 30% less damage + 20% less AoE along random axis -> conservative 1.15x single-target overlap (net 0.805x).
@@ -8685,19 +8802,17 @@ def eval_v7_build(
         # 0-Spirit, 0-Mana Level 13 Lightning Bolt (12-221, avg 116.5), 0.5s CD, 10% base crit.
         _lb_cd = _effective_skill_cd(0.50)
         _lb_rate = min(1.0 / max(0.10, _lb_cd), (ss_player_swings / ss_dur) * crit_exp_norm.effective_crit_chance)
-        _lb_crit = min(1.0, 0.10 * max(0.0, 1.0 + (agg["inc_crit"] + g["inc_crit"]) / 100.0))
-        _lb_cm = 1.0 + _lb_crit * max(0.0, (100.0 + agg["crit_dmg"] + g["inc_crit_dmg"]) / 100.0)
+        _lb_crit = min(1.0, 0.10 * max(0.0, 1.0 + (agg["crit_chance_inc"] + g["inc_crit"]) / 100.0))
+        _lb_cm = 1.0 + _lb_crit * max(0.0, (100.0 + agg["crit_multi"] + g["inc_crit_dmg"]) / 100.0)
         _lb_inc = 1.0 + (agg["inc_ele"] + agg["inc_light"] + agg.get("inc_spell_dmg", 0.0)) / 100.0
         _lb_res = _res_mult("lightning", is_crit=(_lb_crit > 0.35), rakiata_on=False, boss_ele_res=0.50)
         choir_bolt_dps = 116.5 * _lb_inc * _lb_cm * _lb_res * _lb_rate
 
     # The Everlasting Gaze (1.0 rework, GGPK `Skills/act_str.lua:22769-22783`):
-    # Manual buff `Blessing of Lunaris` (Lv1: 30 ES cost, 20s CD, 1.0s cast time) -> Moonbeams on Cold Spell Hits
-    # during timed buff (counts as manual periodic buff button, ZERO auto-trigger Criterion C credit!).
+    # Manual buff `Blessing of Lunaris` (Lv1: 30 ES cost, 20s CD, 1.0s cast time) -> Moonbeams strictly on Cold Spell
+    # Hits (`Elemental Expression` is an Attack, NOT a Cold Spell, so it never triggers Moonbeams).
     everlasting_moonbeams_active = bool(
-        g.get("everlasting_gaze", 0.0) > 0.0
-        and es >= 30.0
-        and (meta_comet_triggers_s > 0.0 or (use_ee and ee_boss_dps > 0.0))
+        g.get("everlasting_gaze", 0.0) > 0.0 and es >= 30.0 and meta_comet_triggers_s > 0.0
     )
 
     extra_asc_boss_dps = (
@@ -8719,6 +8834,7 @@ def eval_v7_build(
     player_share_pct = round(100.0 * ss_dmg_player / max(1e-9, ss_dmg_tot), 2)
     shade_echo_share_pct = round(100.0 * ss_dmg_shades / max(1e-9, ss_dmg_tot), 2)
     ee_share_pct = round(100.0 * ss_dmg_ee / max(1e-9, ss_dmg_tot), 2)
+    volatile_shades_share_pct = round(100.0 * ss_dmg_vol_shades / max(1e-9, ss_dmg_tot), 2)
     avg_active_shades = round(ss_active_shades_w / ss_dur, 2)
     avg_shades_per_final_strike = round(ss_shade_dash_echoes / max(1, ss_final_strikes), 2)
     opener_ecl_burst_dps = opener_ecl_dmg / max(1e-6, opener_ecl_t) if opener_ecl_t > 0.0 else ecl_burst_dps
@@ -8782,19 +8898,33 @@ def eval_v7_build(
     her_less_non_light = 0.50 if "Lightning Attunement" in her_sups_set else 1.0
     hoi_ele_more = her_ele_arm_m * her_ele_focus_m * _conflux_ele_more
 
+    her_embitter = "Embitter" in her_sups_set
+
     def _compute_herald_attack_hit(ad_mult: float, target_el: str) -> float:
+        h_gft = _gft_unfrozen
+        h_gfa = {
+            "cold": extra_cold_global + her_cold_att,
+            "lightning": extra_light_global + her_light_att,
+            "fire": extra_fire_base,
+            "chaos": extra_chaos_base + her_chaos_att,
+        }
+        if her_embitter:
+            # Exact PoB2 `CalcOffence.lua:4305-4309` (`DamageGainIsOnlyCold`): all extra gains become Extra Cold!
+            h_gfa = {
+                "cold": h_gfa["cold"] + h_gfa["lightning"] + h_gfa["fire"] + h_gfa["chaos"],
+                "lightning": 0.0,
+                "fire": 0.0,
+                "chaos": 0.0,
+            }
+            if h_gft:
+                h_gft = {src_t: {"cold": sum(dst_map.values())} for src_t, dst_map in h_gft.items()}
         h_pipe = mech.resolve_damage_pipeline(
             base_min_map,
             base_max_map,
             skill_conv={"physical": {target_el: 1.0}},
             global_conv=_sa_global_conv,
-            gain_from_type=_gft_unfrozen,
-            gain_from_all={
-                "cold": extra_cold_global + her_cold_att,
-                "lightning": extra_light_global + her_light_att,
-                "fire": extra_fire_base,
-                "chaos": extra_chaos_base + her_chaos_att,
-            },
+            gain_from_type=h_gft,
+            gain_from_all=h_gfa,
             round_endpoints=False,
         )
         tot_h = 0.0
@@ -9462,17 +9592,6 @@ def eval_v7_build(
     trampletoe_overkill_frac = float(g.get("trampletoe_overkill_frac", 0.0))
     trampletoe_radius_m = 2.0
     volatile_shades_radius_m = 1.60 * math.sqrt(global_aoe_mult)
-    # Volatile Shades (`Volatile_Shades.txt:13`): "Supports Skills which create Shades, causing them to Trigger an
-    # explosion on death" -> ONLY Shades created by the SUPPORTED skill explode, so the creator is tracked per Shade:
-    # Shroud Shades are volatile iff Volatile Shades is linked to Shroud (`use_volatile_shades`), Shadow Assault
-    # Final-Strike Shades iff it is linked to Shadow Assault (`sp["volatile_shades"]`). 245% AD Lv20, 1.6m AoE.
-    shroud_shades_volatile = bool(use_volatile_shades)
-    sa_shades_volatile = bool(sp.get("volatile_shades", False))
-    volatile_shades_hit = (
-        _eval_simple_attack_hit(2.45 if lv >= 90 else 2.20, shade_dmg_applies=True)
-        if (shroud_shades_volatile or sa_shades_volatile)
-        else 0.0
-    )
     # Frozen Spite (`Frozen_Spite.txt:45-55`): ONLY active when actually socketed on the active clearing skill!
     # Fires 3 Ice Fragments after 1.5s detonation delay with 1.5m explosion radius dealing 10% slain Max Life as Cold.
     frozen_spite_socketed = bool(skill_bar_cfg.get("frozen_spite_socketed", False))
@@ -9670,7 +9789,8 @@ def eval_v7_build(
                 r_hoc_m=float(r_hoc_m),
                 trampletoe_overkill_frac=float(trampletoe_overkill_frac),
                 trampletoe_radius_m=float(trampletoe_radius_m),
-                volatile_shades_hit=float(volatile_shades_hit),
+                shroud_volatile_hit=float(shroud_volatile_hit),
+                sa_volatile_hit=float(sa_volatile_hit),
                 volatile_shades_radius_m=float(volatile_shades_radius_m),
                 frozen_spite_hit_frac=float(frozen_spite_hit_frac),
                 frozen_spite_radius_m=float(frozen_spite_radius_m),
@@ -9733,10 +9853,20 @@ def eval_v7_build(
 
         t_cur = 0.0
         dark_cur = float(max_dark)
-        shades_cur: list[list[float]] = []  # [rem_dur_s, ready_at_t, volatile (1.0 iff creator has Volatile Shades)]
+        # [rem_dur_s, ready_at_t, volatile explosion hit (0.0 iff creator lacks Volatile Shades), at_pack (1.0 iff on Pack N)]
+        # `Shroud.txt:48-51` creates Shades at your previous location (`at_pack = 0.0`); carried-over Shades from
+        # Pack N-1 also start `at_pack = 0.0` until `Shadow Assault` Final Strike's Shade Dash teleports them onto Pack N.
+        shades_cur: list[list[float]] = []
 
-        def _n_volatile(shs: list[list[float]]) -> int:
-            return sum(1 for sh in shs if sh[2] > 0.5)
+        def _decay_vol(shs: list[list[float]], dt_s: float) -> tuple[list[list[float]], list[float]]:
+            kept: list[list[float]] = []
+            expired: list[float] = []
+            for s_r, s_rd, s_v, s_at in shs:
+                if s_r - dt_s > 1e-9:
+                    kept.append([s_r - dt_s, s_rd, s_v, s_at])
+                elif s_v > 0.0 and s_at > 0.5:
+                    expired.append(s_v)
+            return kept, expired
 
         ee_ev_cur: list[tuple[float, float]] = []
         rec_nc: list[tuple[float, float]] = [(0.0, 0.0)]
@@ -9796,6 +9926,7 @@ def eval_v7_build(
         m_cap_herald_chayula = 0.0
         m_cap_ee = 0.0
         m_cap_extra = 0.0
+        m_cap_vol_shades = 0.0
         m_raw_primary = 0.0
         m_raw_shade = 0.0
         m_raw_grasp = 0.0
@@ -9879,8 +10010,11 @@ def eval_v7_build(
             _adv_m(t_cur)
             _adv_shroud_cd(clear_travel_dt)
             if shades_cur:
+                # Carried-over Shades remain at Pack N-1 (`at_pack = 0.0`) until a Final Strike teleports them to Pack N.
                 shades_cur = [
-                    [s_r - clear_travel_dt, s_rd, s_v] for s_r, s_rd, s_v in shades_cur if s_r - clear_travel_dt > 1e-9
+                    [s_r - clear_travel_dt, s_rd, s_v, 0.0]
+                    for s_r, s_rd, s_v, _s_at in shades_cur
+                    if s_r - clear_travel_dt > 1e-9
                 ]
 
             # Build fresh 10-enemy pack for this encounter
@@ -9916,7 +10050,7 @@ def eval_v7_build(
 
             # 2. Shroud dash into pack entry point `(0, -entry_dist_m)` (ONLY when ready & not in Stealth!)
             px_cur, py_cur = 0.0, -max(0.0, float(entry_dist_m))
-            pending_vol_shades = 0
+            pending_vol_shades: list[float] = []
             if not in_stealth_cl and shroud_uses_cl >= 1:
                 if _spend_m(t_cur, shroud_cost):
                     if record_shared_ledgers:
@@ -9931,17 +10065,15 @@ def eval_v7_build(
                     _adv_m(t_cur)
                     _adv_shroud_cd(clear_shroud_dt)
                     if shades_cur:
-                        _kept_sh = [
-                            [s_r - clear_shroud_dt, s_rd, s_v]
-                            for s_r, s_rd, s_v in shades_cur
-                            if s_r - clear_shroud_dt > 1e-9
-                        ]
-                        pending_vol_shades += _n_volatile(shades_cur) - _n_volatile(_kept_sh)
-                        shades_cur = _kept_sh
+                        shades_cur, _exp_v = _decay_vol(shades_cur, clear_shroud_dt)
+                        pending_vol_shades.extend(_exp_v)
                     if (eff_clear_mode != "blade_of_night" or shroud_shades_volatile) and shades_total > 0:
-                        if len(shades_cur) >= shades_total and shades_cur.pop(0)[2] > 0.5:
-                            pending_vol_shades += 1
-                        shades_cur.append([shroud_shade_dur, t_cur, 1.0 if shroud_shades_volatile else 0.0])
+                        if len(shades_cur) >= shades_total:
+                            _ev = shades_cur.pop(0)
+                            if _ev[2] > 0.0 and _ev[3] > 0.5:
+                                pending_vol_shades.append(_ev[2])
+                        # `Shroud.txt:48-51`: Shroud creates the Shade at your previous location (off-pack, `at_pack = 0.0`).
+                        shades_cur.append([shroud_shade_dur, t_cur, shroud_volatile_hit, 0.0])
                     in_stealth_cl = True
                 elif record_shared_ledgers:
                     failed_casts["shroud_clear"] += 1
@@ -10015,12 +10147,12 @@ def eval_v7_build(
                 return False
 
             def _trigger_vol_shades(
-                count: int, cx: float, cy: float, _enemies: list[dict] = enemies, _meas: bool = meas
+                hits: list[float], cx: float, cy: float, _enemies: list[dict] = enemies, _meas: bool = meas
             ) -> None:
-                nonlocal m_volatile_shades_procs
-                if count <= 0 or volatile_shades_hit <= 0.0:
-                    return
-                for _ in range(count):
+                nonlocal m_volatile_shades_procs, m_cap_vol_shades
+                for v_hit in hits:
+                    if v_hit <= 0.0:
+                        continue
                     hit_any = False
                     for o in _enemies:
                         if o["hp"] <= 1e-9:
@@ -10030,11 +10162,14 @@ def eval_v7_build(
                                 if _meas:
                                     m_volatile_shades_procs += 1
                                 hit_any = True
-                            _apply_dmg(o, volatile_shades_hit, "extra")
+                            before_hp = o["hp"]
+                            _apply_dmg(o, v_hit, "extra")
+                            if _meas:
+                                m_cap_vol_shades += before_hp - o["hp"]
 
-            if pending_vol_shades > 0:
+            if pending_vol_shades:
                 _trigger_vol_shades(pending_vol_shades, px_cur, py_cur)
-                pending_vol_shades = 0
+                pending_vol_shades = []
 
             pending_fs: list[tuple[float, float, float, float]] = []
 
@@ -10301,7 +10436,9 @@ def eval_v7_build(
                     dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * step_dt)
                     if shades_cur:
                         shades_cur = [
-                            [s_r - step_dt, s_rd, s_v] for s_r, s_rd, s_v in shades_cur if s_r - step_dt > 1e-9
+                            [s_r - step_dt, s_rd, s_v, s_at]
+                            for s_r, s_rd, s_v, s_at in shades_cur
+                            if s_r - step_dt > 1e-9
                         ]
                     living = [e for e in living if e["hp"] > 1e-9]
                     if not living:
@@ -10490,13 +10627,9 @@ def eval_v7_build(
                     _adv_shroud_cd(strike_dt)
                     dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
                     if shades_cur:
-                        _kept_sh = [
-                            [s_r - strike_dt, s_rd, s_v] for s_r, s_rd, s_v in shades_cur if s_r - strike_dt > 1e-9
-                        ]
-                        _exp_sh = _n_volatile(shades_cur) - _n_volatile(_kept_sh)
-                        shades_cur = _kept_sh
-                        if _exp_sh > 0:
-                            _trigger_vol_shades(_exp_sh, px_cur, py_cur)
+                        shades_cur, _exp_v = _decay_vol(shades_cur, strike_dt)
+                        if _exp_v:
+                            _trigger_vol_shades(_exp_v, px_cur, py_cur)
                     if alive_after_sw == 0:
                         break
                 else:
@@ -10516,13 +10649,9 @@ def eval_v7_build(
                         _adv_shroud_cd(strike_dt)
                         dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
                         if shades_cur:
-                            _kept_sh = [
-                                [s_r - strike_dt, s_rd, s_v] for s_r, s_rd, s_v in shades_cur if s_r - strike_dt > 1e-9
-                            ]
-                            _exp_sh = _n_volatile(shades_cur) - _n_volatile(_kept_sh)
-                            shades_cur = _kept_sh
-                            if _exp_sh > 0:
-                                _trigger_vol_shades(_exp_sh, px_cur, py_cur)
+                            shades_cur, _exp_v = _decay_vol(shades_cur, strike_dt)
+                            if _exp_v:
+                                _trigger_vol_shades(_exp_v, px_cur, py_cur)
                         continue
                     pack_swings += 1
                     if record_shared_ledgers:
@@ -10670,9 +10799,12 @@ def eval_v7_build(
                     echo_delay = min(_SHADE_ECHO_DELAY_S, 0.5 * strike_dt)
                     tick_from = t_cur
                     if is_final and shades_total > 0:
-                        if len(shades_cur) >= shades_total and shades_cur.pop(0)[2] > 0.5:
-                            _trigger_vol_shades(1, px_cur, py_cur)
-                        shades_cur.append([shade_dur, t_cur, 1.0 if sa_shades_volatile else 0.0])
+                        if len(shades_cur) >= shades_total:
+                            _ev = shades_cur.pop(0)
+                            if _ev[2] > 0.0 and _ev[3] > 0.5:
+                                _trigger_vol_shades([_ev[2]], px_cur, py_cur)
+                        # Final Strike creates a new Shade right on Pack N (`at_pack = 1.0`).
+                        shades_cur.append([shade_dur, t_cur, sa_volatile_hit, 1.0])
                         living_after_player = [e for e in enemies if e["hp"] > 1e-9]
                         if not living_after_player:
                             # Pack is already dead — ZERO Shade Dash echo damage/hits credited!
@@ -10686,7 +10818,9 @@ def eval_v7_build(
                             _adv_shroud_cd(strike_dt)
                             dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
                             shades_cur = [
-                                [s_r - strike_dt, s_rd, s_v] for s_r, s_rd, s_v in shades_cur if s_r - strike_dt > 1e-9
+                                [s_r - strike_dt, s_rd, s_v, s_at]
+                                for s_r, s_rd, s_v, s_at in shades_cur
+                                if s_r - strike_dt > 1e-9
                             ]
                             break
                         # Advance to delayed echo timestamp (`t_cur + echo_delay`) and fire ready Shades on living targets
@@ -10699,6 +10833,8 @@ def eval_v7_build(
                             if not living_sh:
                                 break
                             sh_e[1] = t_echo + clear_shade_dt
+                            # `Shadow_Assault.txt:16`: Shade Dash teleports the Shade onto Pack N (`at_pack = 1.0`).
+                            sh_e[3] = 1.0
                             if meas:
                                 m_shade_echoes_fired += 1
                             sh_tgt = max(living_sh, key=lambda e: e["hp"])
@@ -10736,7 +10872,9 @@ def eval_v7_build(
                             _adv_shroud_cd(finish_dt)
                             dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * finish_dt)
                             shades_cur = [
-                                [s_r - finish_dt, s_rd, s_v] for s_r, s_rd, s_v in shades_cur if s_r - finish_dt > 1e-9
+                                [s_r - finish_dt, s_rd, s_v, s_at]
+                                for s_r, s_rd, s_v, s_at in shades_cur
+                                if s_r - finish_dt > 1e-9
                             ]
                             break
 
@@ -10748,13 +10886,9 @@ def eval_v7_build(
                     _adv_shroud_cd(strike_dt)
                     dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * strike_dt)
                     if shades_cur:
-                        _kept_sh = [
-                            [s_r - strike_dt, s_rd, s_v] for s_r, s_rd, s_v in shades_cur if s_r - strike_dt > 1e-9
-                        ]
-                        _exp_sh = _n_volatile(shades_cur) - _n_volatile(_kept_sh)
-                        shades_cur = _kept_sh
-                        if _exp_sh > 0:
-                            _trigger_vol_shades(_exp_sh, px_cur, py_cur)
+                        shades_cur, _exp_v = _decay_vol(shades_cur, strike_dt)
+                        if _exp_v:
+                            _trigger_vol_shades(_exp_v, px_cur, py_cur)
                     if alive_after_sw == 0:
                         break
 
@@ -10831,6 +10965,7 @@ def eval_v7_build(
             "cap_herald": m_cap_herald,
             "cap_ee": m_cap_ee,
             "cap_extra": m_cap_extra,
+            "cap_vol_shades": m_cap_vol_shades,
             "trampletoe_procs": m_trampletoe_procs,
             "volatile_shades_procs": m_volatile_shades_procs,
             "frozen_spite_procs": m_frozen_spite_procs,
@@ -11406,8 +11541,17 @@ def eval_v7_build(
     # Verified flashiness sources: STRICTLY observable visual/triggered effects with measured >0 procs/damage
     # (ZERO invisible/stat-only buffs: Unbound Avatar, Into the Breach, Archon of Chayula, Hollow Focus, Mageblood!).
     trampletoe_procs_tot = int(cl_std.get("trampletoe_procs", 0)) + int(cl_spread.get("trampletoe_procs", 0))
-    volatile_shades_procs_tot = int(cl_std.get("volatile_shades_procs", 0)) + int(
-        cl_spread.get("volatile_shades_procs", 0)
+    volatile_shades_std_procs = int(cl_std.get("volatile_shades_procs", 0))
+    volatile_shades_spread_procs = int(cl_spread.get("volatile_shades_procs", 0))
+    volatile_shades_procs_tot = volatile_shades_std_procs + volatile_shades_spread_procs
+    _vol_cap_dmg = float(cl_std.get("cap_vol_shades", 0.0)) + float(cl_spread.get("cap_vol_shades", 0.0))
+    _clear_cap_tot = float(cl_std.get("cap_tot", 0.0)) + float(cl_spread.get("cap_tot", 0.0))
+    volatile_shades_clear_share_pct = round(100.0 * _vol_cap_dmg / max(1.0, _clear_cap_tot), 2)
+    volatile_shades_flashy_verified = bool(
+        volatile_shades_procs_tot >= VOLATILE_SHADES_MIN_CLEAR_PROCS
+        and volatile_shades_std_procs >= 1
+        and volatile_shades_spread_procs >= 1
+        and volatile_shades_clear_share_pct >= VOLATILE_SHADES_MIN_CLEAR_SHARE_PCT
     )
     frozen_spite_procs_tot = int(cl_std.get("frozen_spite_procs", 0)) + int(cl_spread.get("frozen_spite_procs", 0))
     flashiness_sources: list[str] = []
@@ -11432,7 +11576,7 @@ def eval_v7_build(
         flashiness_sources.append("grasp_of_darkness")
     if trampletoe_procs_tot > 0:
         flashiness_sources.append("legacy_of_trampletoe" if g.get("legacy_of_trampletoe", 0.0) > 0.0 else "trampletoe")
-    if volatile_shades_procs_tot > 0:
+    if volatile_shades_flashy_verified:
         flashiness_sources.append("volatile_shades")
     if frozen_spite_procs_tot > 0:
         flashiness_sources.append("frozen_spite")
@@ -11584,6 +11728,16 @@ def eval_v7_build(
         "batwing_brume_cd_s": batwing_brume_cd_s,
         "trampletoe_procs": int(trampletoe_procs_tot),
         "volatile_shades_procs": int(volatile_shades_procs_tot),
+        "volatile_shades_std_procs": int(volatile_shades_std_procs),
+        "volatile_shades_spread_procs": int(volatile_shades_spread_procs),
+        "volatile_shades_clear_share_pct": float(volatile_shades_clear_share_pct),
+        "volatile_shades_creator_levels": {"shroud": int(shroud_lv), "shadow_assault": int(sa_lv)},
+        "shroud_volatile_pct": shroud_volatile_pct if shroud_shades_volatile else 0.0,
+        "sa_volatile_pct": sa_volatile_pct if sa_shades_volatile else 0.0,
+        "shroud_volatile_hit": round(shroud_volatile_hit, 1),
+        "sa_volatile_hit": round(sa_volatile_hit, 1),
+        "shroud_volatile_boss_hit": round(shroud_volatile_boss_hit, 1),
+        "sa_volatile_boss_hit": round(sa_volatile_boss_hit, 1),
         "frozen_spite_procs": int(frozen_spite_procs_tot),
         "body_mode": eff_body_mode,
         "boots_mode": eff_boots_mode,
@@ -11624,6 +11778,9 @@ def eval_v7_build(
             "use_soul_springs": bool(use_soul_springs),
             "trampletoe_procs": int(trampletoe_procs_tot),
             "volatile_shades_procs": int(volatile_shades_procs_tot),
+            "volatile_shades_std_procs": int(volatile_shades_std_procs),
+            "volatile_shades_spread_procs": int(volatile_shades_spread_procs),
+            "volatile_shades_clear_share_pct": float(volatile_shades_clear_share_pct),
             "frozen_spite_procs": int(frozen_spite_procs_tot),
             "meta_comet_triggers_s": round(meta_comet_triggers_s, 3),
             "meta_comet_clear_procs": round(meta_comet_clear_procs, 2),
@@ -11868,6 +12025,9 @@ def eval_v7_build(
         "use_soul_springs": bool(use_soul_springs),
         "trampletoe_procs": int(trampletoe_procs_tot),
         "volatile_shades_procs": int(volatile_shades_procs_tot),
+        "volatile_shades_std_procs": int(volatile_shades_std_procs),
+        "volatile_shades_spread_procs": int(volatile_shades_spread_procs),
+        "volatile_shades_clear_share_pct": float(volatile_shades_clear_share_pct),
         "frozen_spite_procs": int(frozen_spite_procs_tot),
         "meta_comet_triggers_s": round(meta_comet_triggers_s, 3),
         "meta_comet_clear_procs": round(meta_comet_clear_procs, 2),
@@ -12075,9 +12235,11 @@ def eval_v7_build(
             "sustained_boss_dps": int(mech.lua_round(sustained_boss_dps)),
             "player_boss_dps": int(mech.lua_round(player_boss_dps)),
             "shade_echo_boss_dps": int(mech.lua_round(shade_echo_boss_dps)),
+            "volatile_shades_boss_dps": int(mech.lua_round(volatile_shades_boss_dps)),
             "player_share_pct": player_share_pct,
             "shade_echo_share_pct": shade_echo_share_pct,
             "ee_share_pct": ee_share_pct,
+            "volatile_shades_share_pct": volatile_shades_share_pct,
             "clear_uncond_dps": int(mech.lua_round(clear_dps)),
             "ttk_arbiter_5m": ttk_5m,
             "ttk_uber_22m": ttk_22m,
@@ -12092,9 +12254,12 @@ def eval_v7_build(
             "player_dps": int(mech.lua_round(player_boss_dps)),
             "shade_echo_dps": int(mech.lua_round(shade_echo_boss_dps)),
             "ee_boss_dps": int(mech.lua_round(ee_boss_dps)),
+            "volatile_shades_boss_dps": int(mech.lua_round(volatile_shades_boss_dps)),
+            "boss_volatile_shades_procs": int(ss_vol_shades_procs),
             "player_share_pct": player_share_pct,
             "shade_echo_share_pct": shade_echo_share_pct,
             "ee_share_pct": ee_share_pct,
+            "volatile_shades_share_pct": volatile_shades_share_pct,
             "ecl_burst_dps": int(mech.lua_round(ecl_burst_dps)),
             "player_ecl_dps": int(mech.lua_round(player_ecl_dps)),
             "shade_echo_ecl_dps": int(mech.lua_round(shade_echo_ecl_dps)),
@@ -14887,8 +15052,8 @@ def eval_campaign_stage_build(
             )
             / 100.0,
         )
-        _hoc_crit_c = min(1.0, (7.0 / 100.0) * max(0.0, 1.0 + agg.get("inc_crit", 0.0) / 100.0))
-        _hoc_cm_c = 1.0 + _hoc_crit_c * max(0.0, (100.0 + agg.get("crit_dmg", 0.0)) / 100.0)
+        _hoc_crit_c = min(1.0, (7.0 / 100.0) * max(0.0, 1.0 + agg.get("crit_chance_inc", 0.0) / 100.0))
+        _hoc_cm_c = 1.0 + _hoc_crit_c * max(0.0, (100.0 + agg.get("crit_multi", 0.0)) / 100.0)
         camp_hoc_dmg_per_decay = _hoc_inc_c * _hoc_cm_c
 
     cl_ee_hit = _compute_ee_hit(unb_on=False, hit_ch=hit_ch_clear, ce=ce_ee_clear, mon_res=mon_res_clear)

@@ -114,14 +114,15 @@ _ASC_GRANTED_SKILLS: frozenset[str] = frozenset(
         "Blessing of Lunaris",
     }
 )
-# Ascendancy-granted tree skills (`Tree:*`) are forced to quality=0 in PoE2 1.0 (`Keywords.txt:1921`, PoB2 `CalcSetup.lua:2032-2039`)
-# except Archon of Chayula (when archon_quality > 0 via 20Q skill quality per Archon_of_Chayula.txt).
+# Ascendancy-granted tree skills (`Tree:*`) are forced to quality=0 in PoE2 1.0 (`Keywords.txt:1921`, PoB2 `CalcSetup.lua:2032-2039`,
+# `validators.py:661`), including `Archon of Chayula` (`Tree:54313`).
 _ASC_ZERO_Q_SKILLS: frozenset[str] = frozenset(
     {
         "Unbound Avatar",
         "Meditate",
         "Elemental Expression",
         "Into the Breach",
+        "Archon of Chayula",
         "Herald of Chayula",
         "Void Illusion",
         "Hollow Focus",
@@ -1838,7 +1839,7 @@ def assert_stage_legal(
     stage_meta: dict[int, tuple] | None = None,
     ee_quality: int = 0,
     bon_quality: int = 20,
-    archon_quality: int = 20,
+    archon_quality: int = 0,
     blink_level: int | None = None,
     blink_quality: int = 20,
     blasphemy_quality: int = 20,
@@ -1953,8 +1954,9 @@ def assert_stage_legal(
             assert 0 <= q <= 20, f"{name}: Blade of Night quality {q} outside [0, 20]!"
             is_asc_zero_q = False
         elif sk_name == "Archon of Chayula" and stage >= 7:
-            q = max(0, min(30, int(archon_quality)))
-            is_asc_zero_q = False
+            # Ascendancy-granted skill (`Tree:54313`): forced 0% quality per `CalcSetup.lua:2032-2038` & `validators.py:661`.
+            q = 0
+            is_asc_zero_q = True
         elif sk_name == "Blink" and stage >= 7:
             q = max(0, min(30, int(blink_quality)))
             is_asc_zero_q = False
@@ -2205,7 +2207,7 @@ def generate_pob2_xml(
                 elif sk_name == "Blade of Night" and s >= 7:
                     q = int(sd.get("bon_quality", 20))
                 elif sk_name == "Archon of Chayula" and s >= 7:
-                    q = max(0, min(30, int(sd.get("archon_quality", 20))))
+                    q = 0
                 elif sk_name == "Blink" and s >= 7:
                     q = max(0, min(30, int(sd.get("blink_quality", 20))))
                 elif sk_name == "Blasphemy" and s >= 7:
@@ -2642,7 +2644,7 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "use_frozen_spite": bool(r_opt.get("use_frozen_spite", False)),
         "lucid_flame": str(r_opt.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(r_opt.get("threads_of_chaos") or "none"),
-        "archon_quality": int(r_opt.get("archon_quality", 20)),
+        "archon_quality": 0,
         "runic_meridians": bool(
             "39552" in {str(n) for n in (r_opt.get("asc_nodes") or ())}
             or (r_opt.get("asc_overrides") or {}).get("martial_runic_meridians")
@@ -2863,7 +2865,7 @@ def audit_stage_budget_from_record(
             use_frozen_spite=bool(kw.get("use_frozen_spite", False)),
             lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
             threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
-            archon_quality=int(kw.get("archon_quality", 20)),
+            archon_quality=0,
         )
     sbar = stage_skill_bar(st_i, res_stage=r_ev)
     attrs_d = (r_ev or {}).get("attrs") or {}
@@ -2884,7 +2886,7 @@ def audit_stage_budget_from_record(
         elif sk_name == "Blade of Night":
             sk_qs[sk_name] = int(kw["bon_quality"])
         elif sk_name == "Archon of Chayula":
-            sk_qs[sk_name] = max(0, min(30, int(kw.get("archon_quality", 20))))
+            sk_qs[sk_name] = 0
         elif sk_name == "Blink":
             sk_qs[sk_name] = max(0, min(30, int(kw.get("blink_quality", 20))))
         elif sk_name == "Blasphemy":
@@ -3259,7 +3261,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             use_frozen_spite=bool(kw.get("use_frozen_spite", False)),
             lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
             threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
-            archon_quality=int(kw.get("archon_quality", 20)),
+            archon_quality=0,
         )
         assert_endgame_defense_floor(tier_k, rr)
         if not opt.passes_endgame_ascendancy_policy(rr):
@@ -3391,7 +3393,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             stage_meta=stage_meta,
             ee_quality=ee_q_stage,
             bon_quality=int((res_by_stage.get(s) or {}).get("bon_quality", 20)),
-            archon_quality=int((res_by_stage.get(s) or {}).get("archon_quality", 20)),
+            archon_quality=0,
             blink_level=(
                 int((res_by_stage.get(s) or {})["blink_level"])
                 if (res_by_stage.get(s) or {}).get("blink_level") is not None
@@ -3425,7 +3427,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 "sbar": sbar,
                 "ee_quality": ee_q_stage,
                 "bon_quality": int((res_by_stage.get(s) or {}).get("bon_quality", 20)),
-                "archon_quality": int((res_by_stage.get(s) or {}).get("archon_quality", 20)),
+                "archon_quality": 0,
                 "use_blink": bool((res_by_stage.get(s) or {}).get("use_blink", False)),
                 "blink_level": (
                     int((res_by_stage.get(s) or {})["blink_level"])
@@ -3477,7 +3479,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             elif sk_name == "Blade of Night":
                 sk_quals[sk_name] = int(sd_i.get("bon_quality", 20))
             elif sk_name == "Archon of Chayula":
-                sk_quals[sk_name] = max(0, min(30, int(sd_i.get("archon_quality", 20))))
+                sk_quals[sk_name] = 0
             elif sk_name == "Blink":
                 sk_quals[sk_name] = max(0, min(30, int(sd_i.get("blink_quality", 20))))
             elif sk_name == "Blasphemy":

@@ -44,6 +44,7 @@ def _chayula_base_rec(tier: str = "late", *, dominion: bool = True, despair: boo
     rec["use_blink"] = False
     rec["use_blasphemy_curse"] = False
     rec["blasphemy_curse"] = None
+    rec["meta_trigger_mode"] = "none"
     rec["use_despair"] = despair
     if dominion:
         rec["amulet_anoint"] = "Dominion"
@@ -70,6 +71,7 @@ def _martial_base_rec(tier: str = "late", *, preset: str = "fists_triple_extra_o
     rec["use_blink"] = False
     rec["use_blasphemy_curse"] = False
     rec["blasphemy_curse"] = None
+    rec["meta_trigger_mode"] = "none"
     rec["clarity_tier"] = 0
     rec["precision_tier"] = 0
     rec["use_her_decl"] = False
@@ -381,8 +383,8 @@ def test_acolyte_of_chayula_sim_wither_dominion_keeper_and_export() -> None:
     assert r_dom["res"]["chaos"] == 85  # Chayula's Gift +10% max Chaos Res & doubled
     assert d_d["purple_flame_stacks"] > 0 and d_d["purple_flame_stacks"] < 10.0  # Conservative pickup uptime
     assert d_d["archon_uptime"] > 0.85 and d_nd["archon_uptime"] < 0.40
-    assert d_nd["archon_more_pc_pct"] == pytest.approx(25.0, abs=0.1)  # 20Q Archon
-    assert d_d["archon_more_pc_pct"] == pytest.approx(8.5, abs=0.1)  # 66% less effect
+    assert d_nd["archon_more_pc_pct"] == pytest.approx(20.0, abs=0.1)  # Ascendancy-granted 0%Q Archon
+    assert d_d["archon_more_pc_pct"] == pytest.approx(6.8, abs=0.1)  # 66% less effect (20 * 0.34)
     assert d_d["chayula_tornado_dps"] > d_nd["chayula_tornado_dps"] * 2.0  # Unscaled tornado * higher uptime
     assert d_d["dominion_tornado_scaled_dps"] == pytest.approx(d_d["chayula_tornado_dps"] * 0.34, rel=0.01)
 
@@ -532,7 +534,6 @@ def test_sig_and_dedup_key_distinguish_all_new_fields() -> None:
         {"use_despair": True},
         {"lucid_flame": "blue"},
         {"threads_of_chaos": "freeze"},
-        {"archon_quality": 0},
     ]
     seen_sigs = {base_sig}
     seen_dedups = {base_dedup}
@@ -544,6 +545,10 @@ def test_sig_and_dedup_key_distinguish_all_new_fields() -> None:
         assert d not in seen_dedups, f"_endgame_loadout_dedup_key collided for {patch}"
         seen_sigs.add(s)
         seen_dedups.add(d)
+    # Ascendancy-granted Archon of Chayula is forced 0% quality, so archon_quality=20 canonicalizes to archon_quality=0.
+    mut_aq = {**base, "archon_quality": 20}
+    assert invoker_search._endgame_sig("late", mut_aq, None, "fast") == base_sig
+    assert opt._endgame_loadout_dedup_key(mut_aq, "late") == base_dedup
 
 
 def test_builder_export_accepts_empty_supports_and_passes_archon_quality() -> None:
@@ -637,7 +642,8 @@ def test_builder_export_accepts_empty_supports_and_passes_archon_quality() -> No
     assert 'nameSpec="Archon of Chayula" quality="0"' in xml_0 or (
         'quality="0"' in xml_0.split('nameSpec="Archon of Chayula"')[1].split(">")[0]
     )
-    assert 'quality="20"' in xml_20.split('nameSpec="Archon of Chayula"')[1].split(">")[0]
+    # Ascendancy-granted `Archon of Chayula` (`Tree:54313`) is forced to 0% quality per `CalcSetup.lua:2032-2038`.
+    assert 'quality="0"' in xml_20.split('nameSpec="Archon of Chayula"')[1].split(">")[0]
 
     tmap_m = r_m.get("travel_map") or {n: "int" for n in r_m["nodes"] if n in v10.ATTR_NODES}
     xml_m = builder.generate_pob2_xml(

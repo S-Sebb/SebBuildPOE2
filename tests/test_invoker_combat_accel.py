@@ -500,23 +500,202 @@ def test_volatile_shades_only_explodes_shades_of_the_supported_skill(monkeypatch
         rec["supports"] = v7sim.canonical_sa_support_key(sa_list, tier="late")
         return rec
 
+    def _run(rec: dict[str, Any], tag: str) -> dict[str, Any]:
+        _set_all_flags(monkeypatch, False)
+        r_py = inv_opt._eval_endgame_record_on_tmap(rec, "late", None, detailed=True, skip_diagnostics=True)
+        _set_all_flags(monkeypatch, True)
+        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, "late", None, detailed=True, skip_diagnostics=True)
+        assert r_py is not None and r_cpp is not None
+        _assert_bit_exact(r_py, r_cpp, f"volatile_shades({tag})")
+        return r_py
+
+    _hit_keys = {
+        "shroud_volatile_hit",
+        "sa_volatile_hit",
+        "shroud_volatile_boss_hit",
+        "sa_volatile_boss_hit",
+        "shroud_volatile_pct",
+        "sa_volatile_pct",
+    }
+
+    def _strip(o: Any) -> Any:
+        if isinstance(o, dict):
+            return {k: _strip(v) for k, v in o.items() if k not in _hit_keys}
+        if isinstance(o, (list, tuple)):
+            return [_strip(v) for v in o]
+        return o
+
     out: dict[str, tuple[int, float]] = {}
+    res: dict[str, dict[str, Any]] = {}
     for name, rec in (
         ("none", _variant(False, sups)),
         ("shroud", _variant(True, sups)),
         ("sa", _variant(False, with_vs)),
         ("both", _variant(True, with_vs)),
     ):
-        _set_all_flags(monkeypatch, False)
-        r_py = inv_opt._eval_endgame_record_on_tmap(rec, "late", None, detailed=True, skip_diagnostics=True)
-        _set_all_flags(monkeypatch, True)
-        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, "late", None, detailed=True, skip_diagnostics=True)
-        assert r_py is not None and r_cpp is not None
-        _assert_bit_exact(r_py, r_cpp, f"volatile_shades({name})")
-        out[name] = (int(_first_key(r_py, "volatile_shades_procs")), float(_first_key(r_py, "clear_dps")))
+        res[name] = _run(rec, name)
+        out[name] = (int(_first_key(res[name], "volatile_shades_procs")), float(_first_key(res[name], "clear_dps")))
 
+    # Off-pack spatial rule (`Shroud.txt:48-51`, `Shadow_Assault.txt:16`): Shades left behind at Pack N-1 or created by
+    # Shroud at your previous location stay off-pack (`at_pack = False`) and do NOT detonate on Pack N (0 procs on fast
+    # Chase packs, and on Late any low-share <1% Shroud chip stays below `VOLATILE_SHADES_MIN_CLEAR_SHARE_PCT` and earns
+    # 0 fun-comfort credit).
     assert out["none"][0] == 0
-    assert out["shroud"][0] > 0 and out["sa"][0] > 0
-    # Pre-fix, Shroud-only Volatile Shades exploded every Shade (incl. Shadow Assault's) == "both".
-    assert out["both"][0] > out["shroud"][0]
-    assert out["both"][0] > out["sa"][0]
+    assert float(res["shroud"].get("volatile_shades_clear_share_pct", 0.0)) < v7sim.VOLATILE_SHADES_MIN_CLEAR_SHARE_PCT
+    assert "volatile_shades" not in (res["shroud"].get("flashiness_sources") or ())
+    chase_rec = copy.deepcopy(doc["chase"])
+    chase_rec["clear_skill_mode"] = "shadow_assault"
+    chase_rec["use_volatile_shades"] = True
+    _set_all_flags(monkeypatch, False)
+    r_ch_py = inv_opt._eval_endgame_record_on_tmap(chase_rec, "chase", None, detailed=True, skip_diagnostics=True)
+    _set_all_flags(monkeypatch, True)
+    r_ch_cpp = inv_opt._eval_endgame_record_on_tmap(chase_rec, "chase", None, detailed=True, skip_diagnostics=True)
+    assert r_ch_py is not None and r_ch_cpp is not None
+    _assert_bit_exact(r_ch_py, r_ch_cpp, "volatile_shades(chase_offpack)")
+    assert int(_first_key(r_ch_py, "volatile_shades_procs")) == 0
+
+    # Fun-comfort gate: fewer than `VOLATILE_SHADES_MIN_CLEAR_PROCS` measured on-pack explosions earns zero visual /
+    # auto-trigger / other-fun credit, even if the raw tag is injected.
+    from sebbuild_poe2.invoker import fun_comfort_select as fcs
+
+    low_vol = copy.deepcopy(res["shroud"])
+    low_vol["volatile_shades_procs"] = v7sim.VOLATILE_SHADES_MIN_CLEAR_PROCS - 1
+    if isinstance(low_vol.get("monk_open_diag"), dict):
+        low_vol["monk_open_diag"]["volatile_shades_procs"] = v7sim.VOLATILE_SHADES_MIN_CLEAR_PROCS - 1
+    low_vol["flashiness_sources"] = [*list(low_vol.get("flashiness_sources") or ()), "volatile_shades"]
+    m_low = fcs.extract_fun_comfort_metrics(low_vol, "late")
+    assert "volatile_shades" not in m_low.verified_flashy_visual_sources
+    assert "volatile_shades" not in m_low.verified_auto_trigger_sources
+    assert "volatile_shades" not in m_low.verified_other_fun_sources
+
+    # `Volatile_Shades.txt:18-20,67-71`: the explosion copies the CREATOR gem's level (Lv20 245%, Lv30 516%, Lv31 556%).
+    assert v7sim.VOLATILE_SHADES_AD_PCT[20] == 245
+    assert v7sim.VOLATILE_SHADES_AD_PCT[30] == 516
+    assert v7sim.VOLATILE_SHADES_AD_PCT[31] == 556
+    lvls = _first_key(res["both"], "volatile_shades_creator_levels")
+    shroud_lv, sa_lv = int(lvls["shroud"]), int(lvls["shadow_assault"])
+    assert shroud_lv != sa_lv, "fixture must give Shroud and Shadow Assault distinct gem levels"
+    both = res["both"]
+    assert float(_first_key(both, "shroud_volatile_pct")) == float(v7sim.VOLATILE_SHADES_AD_PCT[shroud_lv])
+    assert float(_first_key(both, "sa_volatile_pct")) == float(v7sim.VOLATILE_SHADES_AD_PCT[sa_lv])
+    sh_hit, sa_hit = float(_first_key(both, "shroud_volatile_hit")), float(_first_key(both, "sa_volatile_hit"))
+    assert sh_hit > 0.0 and sa_hit > 0.0
+    # Distinct creator levels -> distinct explosion magnitudes, ordered by level (table is strictly increasing).
+    assert (sh_hit < sa_hit) == (shroud_lv < sa_lv) and sh_hit != sa_hit
+    # Unsupported creators carry no explosion hit.
+    assert float(_first_key(res["shroud"], "sa_volatile_hit")) == 0.0
+    assert float(_first_key(res["sa"], "shroud_volatile_hit")) == 0.0
+
+    # Boss loop parity with the clear loop: the SAME per-creator Shade queue explodes on the boss when a volatile Shade
+    # expires or is evicted, adding real boss DPS (previously Volatile Shades was a dead support on the boss).
+    boss = {
+        k: (int(_first_key(r, "boss_volatile_shades_procs")), int(_first_key(r, "volatile_shades_boss_dps")))
+        for k, r in res.items()
+    }
+    assert boss["none"] == (0, 0)
+    for k in ("shroud", "sa", "both"):
+        assert boss[k][0] > 0 and boss[k][1] > 0, f"{k}: Volatile Shades dealt no boss damage"
+    assert boss["both"][0] > max(boss["shroud"][0], boss["sa"][0])
+    assert boss["both"][1] > max(boss["shroud"][1], boss["sa"][1])
+
+    # Multi-Final-Strike tanky packs (10x HP with Overabundance II shorter Shade duration so both Shroud and SA
+    # Shades expire/evict after Shade Dash teleports them onto Pack N, `at_pack = True`, Python == C++ bit-exact).
+    # Blade of Night never teleports Shroud's off-pack Shade onto Pack N, so it still gets 0 clear procs even at 10x HP.
+    from sebbuild_poe2.core import mechanics as _mech
+
+    oa_sups = [
+        "Efficiency II",
+        "Elemental Armament II",
+        "Ice Bite II",
+        "Overabundance II",
+        "Concentrated Area",
+    ]
+    oa_with_vs = [
+        "Efficiency II",
+        "Elemental Armament II",
+        "Ice Bite II",
+        "Overabundance II",
+        "Volatile Shades",
+    ]
+    with monkeypatch.context() as mp_hp:
+        mp_hp.setattr(_mech, "MONSTER_LIFE_TABLE", tuple(x * 10 for x in _mech.MONSTER_LIFE_TABLE))
+        res_10x = {
+            name: _run(rec, f"10x_{name}")
+            for name, rec in (
+                ("none", _variant(False, oa_sups)),
+                ("shroud", _variant(True, oa_sups)),
+                ("sa", _variant(False, oa_with_vs)),
+                ("both", _variant(True, oa_with_vs)),
+            )
+        }
+        p10 = {k: int(_first_key(r, "volatile_shades_procs")) for k, r in res_10x.items()}
+        assert p10["none"] == 0
+        assert p10["shroud"] > 0 and p10["sa"] > 0
+        assert p10["both"] > p10["shroud"]
+        assert _strip(res_10x["both"]) != _strip(res_10x["sa"])
+
+        bon_shroud = _variant(True, sups)
+        bon_shroud["clear_skill_mode"] = "blade_of_night"
+        bon_shroud["bon_supports_override"] = [
+            "Magnified Area II",
+            "Elemental Armament II",
+            "Close Combat II",
+            "Rapid Attacks II",
+            "Efficiency II",
+        ]
+        bon_shroud["bon_supports"] = list(bon_shroud["bon_supports_override"])
+        r_bon_10x = _run(bon_shroud, "10x_bon_shroud_offpack")
+        assert int(_first_key(r_bon_10x, "volatile_shades_procs")) == 0
+
+        # Each Shade explodes with ITS creator's multiplier: inflating only the OTHER creator's level row leaves the
+        # combat result bit-identical, while inflating the supported creator's row changes BOTH clear & boss combat.
+        def _inflated(rec_name: str, lv_key: int) -> dict[str, Any]:
+            rec = {"shroud": _variant(True, oa_sups), "sa": _variant(False, oa_with_vs)}[rec_name]
+            with monkeypatch.context() as mp:
+                mp.setitem(v7sim.VOLATILE_SHADES_AD_PCT, lv_key, 50 * v7sim.VOLATILE_SHADES_AD_PCT[lv_key])
+                return _run(rec, f"10x_{rec_name}@lv{lv_key}x50")
+
+        for rec_name, own_lv, other_lv in (("shroud", shroud_lv, sa_lv), ("sa", sa_lv, shroud_lv)):
+            _assert_bit_exact(
+                _inflated(rec_name, other_lv), res_10x[rec_name], f"{rec_name}: other-creator row inflated"
+            )
+            r_own = _inflated(rec_name, own_lv)
+            own_key = "shroud_volatile_hit" if rec_name == "shroud" else "sa_volatile_hit"
+            assert float(_first_key(r_own, own_key)) > float(_first_key(res_10x[rec_name], own_key))
+            assert _strip(r_own) != _strip(res_10x[rec_name]), (
+                f"{rec_name}: own-creator explosion level did not reach combat"
+            )
+            assert int(_first_key(r_own, "volatile_shades_boss_dps")) > int(
+                _first_key(res_10x[rec_name], "volatile_shades_boss_dps")
+            ), f"{rec_name}: own-creator explosion level did not reach the boss loop"
+
+    # Chayula `Void Illusion` Shades (created by neither Shroud nor Shadow Assault) always carry 0.0 volatile hit
+    # in the boss loop, matching Python == C++ bit-for-bit both with and without Shroud Volatile Shades.
+    chayula_asc = next(
+        a
+        for a in inv_opt.get_monk_ascendancies(include_all_monk=True)
+        if (a.get("asc_overrides") or {}).get("chayula_grasp_of_void")
+    )
+    chay_rec = _variant(False, sups)
+    chay_rec.update(
+        {
+            "ascendancy_key": chayula_asc["key"],
+            "asc_nodes": list(chayula_asc["asc_nodes"]),
+            "asc_overrides": dict(chayula_asc["asc_overrides"]),
+            "use_unbound": False,
+            "extra_spirit_buff": "none",
+            "use_blink": False,
+            "herald_mode": "none",
+            "use_ghost_dance": False,
+            "use_wind_dancer": False,
+            "use_her_decl": False,
+            "use_blasphemy_curse": False,
+            "meta_trigger_mode": "none",
+        }
+    )
+    r_chay_none = _run(chay_rec, "chayula_void_illusion_no_vol")
+    assert int(_first_key(r_chay_none, "boss_volatile_shades_procs")) == 0
+    assert int(_first_key(r_chay_none, "volatile_shades_boss_dps")) == 0
+    r_chay_shroud = _run({**chay_rec, "use_volatile_shades": True}, "chayula_void_illusion_shroud_vol")
+    assert int(_first_key(r_chay_shroud, "boss_volatile_shades_procs")) > 0
+    assert int(_first_key(r_chay_shroud, "volatile_shades_boss_dps")) > 0
