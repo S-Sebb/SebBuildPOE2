@@ -947,16 +947,18 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
     assert r_ev_none["manual_actions"]["mapping"]["map_charge_route"] == "none"
 
     assert r_ev_a["manual_actions"]["mapping"]["core_inputs"] == ["Eviscerate"]
-    assert r_ev_a["manual_actions"]["mapping"]["map_charge_route"] == "smark_rd"
-    assert r_ev_a["manual_actions"]["rotation_flags"]["map_charge_route"] == "smark_rd"
+    # Late clears on Set I and endgame Sniper's Mark is Set II only, so a requested `smark_rd` runs as `rd_kill`.
+    assert r_ev_a["manual_actions"]["mapping"]["map_charge_route"] == "rd_kill"
+    assert r_ev_a["manual_actions"]["rotation_flags"]["map_charge_route"] == "rd_kill"
+    assert "snipers_mark" not in r_ev_a["clear_skill_detail"]["frenzy_sources"]
     assert r_ev_a["manual_actions"]["mapping"]["setup_presses_per_10s"] > 0.0
     # Replaying emitted manual_actions with map_stance_mode="none" MUST preserve Eviscerate's charge route!
     p_ev_nostance = copy.deepcopy(p_ev_base)
     p_ev_nostance["map_stance_mode"] = "none"
     p_ev_nostance["manual_actions"]["rotation_flags"]["map_stance_mode"] = "none"
     r_ev_ns, *_ = opt._replay_tier("late", p_ev_nostance, stress=False)
-    assert r_ev_ns["manual_actions"]["mapping"]["map_charge_route"] == "smark_rd"
-    assert r_ev_ns["manual_actions"]["rotation_flags"]["map_charge_route"] == "smark_rd"
+    assert r_ev_ns["manual_actions"]["mapping"]["map_charge_route"] == "rd_kill"
+    assert r_ev_ns["manual_actions"]["rotation_flags"]["map_charge_route"] == "rd_kill"
     p_ev_ns_rt = copy.deepcopy(p_ev_nostance)
     p_ev_ns_rt.pop("map_charge_route", None)
     p_ev_ns_rt["manual_actions"] = copy.deepcopy(r_ev_ns["manual_actions"])
@@ -972,7 +974,9 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
         lambda r: r.update({"use_blasphemy": True, "blasphemy_curse": "Vulnerability"}),
         lambda r: r.update({"use_coc_comet": True}),
         lambda r: r.update({"vaal_fire_leech": True}),
-        lambda r: r.update({"map_charge_route": "rd_kill"}),
+        lambda r: r.update(
+            {"map_charge_route": "combat_frenzy" if r.get("map_charge_route") == "rd_kill" else "rd_kill"}
+        ),
         lambda r: r.setdefault("gear_spec", {}).update({"boots_mode": "trampletoe"}),
         lambda r: r.setdefault("gear_spec", {}).update({"amulet_mode": "choir_of_the_storm"}),
     ):

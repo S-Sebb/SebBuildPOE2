@@ -1678,8 +1678,8 @@ def stage_skill_bar(
         return [
             (
                 "Worldcutter",
-                ["Combo Finisher II", "Close Combat I", "Efficiency I"],
-                "<orange>{41 等起打王終結技：}王戰與旋風斬同鎖套裝 II 不切武，8 連擊吃滿連擊終結 II。",
+                ["Brutality II", "Close Combat I", "Efficiency I"],
+                "<orange>{41 等起打王終結技：}不串連擊終結 II，貼王直接蓄滿釋放，不用等連擊。",
             ),
             (
                 "Perforate",
@@ -1689,7 +1689,7 @@ def stage_skill_bar(
             (
                 "Cyclone",
                 ["Magnified Area II", "Efficiency I", "Momentum"],
-                "<green>{主要清怪與拔穿刺：}轉 1 秒疊滿 8 連擊並抽出滅世天切穿刺。",
+                "<green>{主要清怪與拔穿刺：}按住旋轉清怪，王戰輕轉抽出滅世天切穿刺。",
             ),
             (
                 "Bloodied Blade",
@@ -1722,13 +1722,13 @@ def stage_skill_bar(
         return [
             (
                 "Worldcutter",
-                ["Burgeon II", "Combo Finisher II", "Heavy Swing", "Efficiency II"],
-                "<orange>{打王終結技（4 輔助）：}狙擊者印記 → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 滅世天切。",
+                ["Burgeon II", "Brutality II", "Heavy Swing", "Efficiency II"],
+                "<orange>{打王終結技（4 輔助）：}狙擊者印記 → 沙塵斬 → 煉獄戰吼 → 滅世天切（無連擊等待）。",
             ),
             (
                 "Cyclone",
                 ["Magnified Area II", "Efficiency II", "Momentum"],
-                "<green>{清怪與拔穿刺（兩套皆開）：}刷圖套裝 I 清怪；王戰套裝 II 不切武器疊連擊與拔穿刺。",
+                "<green>{清怪與拔穿刺（兩套皆開）：}刷圖套裝 I 清怪；王戰輕轉抽出穿刺。",
             ),
             (
                 "Bloodied Blade",
@@ -1764,8 +1764,8 @@ def stage_skill_bar(
         return [
             (
                 "Worldcutter",
-                ["Burgeon II", "Combo Finisher II", "Close Combat II", "Efficiency II"],
-                "<orange>{打王終結技（4 輔助）：}貼王施放吃滿近身戰 II。",
+                ["Burgeon II", "Brutality II", "Close Combat II", "Efficiency II"],
+                "<orange>{打王終結技（4 輔助）：}不串連擊終結 II，貼王施放吃滿近身戰 II。",
             ),
             (
                 "Cyclone",
@@ -1935,7 +1935,7 @@ def stage_skill_bar(
             )
         if use_sm_e:
             sm_note_e = (
-                "<rgb(110, 195, 255)>{印記回球（停在 12 等）：}暴擊獲狂怒球（普通 1／稀有 2／傳奇 3 顆）"
+                "<rgb(110, 195, 255)>{印記回球（停在 12 等）：}打王第一鍵，施放即切套裝 II 再疊連擊；暴擊獲狂怒球（普通 1／稀有 2／傳奇 3 顆）"
                 + ("，串「永恆印記」首次觸發不消耗印記" if "Eternal Mark" in e_smark else "")
                 + "。"
             )
@@ -2108,8 +2108,8 @@ def stage_skill_bar(
             "<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。"
             + (
                 "進入姿態後持續移動並引導，萌發 II 在 2 秒後達到最高加成。怪群分散時可將萌發 II 換成增幅光環 II，擴大範圍但降低持續傷害。"
-                if {"Burgeon II", "Rapid Attacks II", "Momentum"} <= set(cyc_sups)
-                and "Magnified Area II" not in cyc_sups
+                # Burgeon II: 20% more per second Channelled, up to 40% (Burgeon_II.txt:47) -> max at 2s.
+                if {"Burgeon II", "Momentum"} <= set(cyc_sups) and "Magnified Area II" not in cyc_sups
                 else ""
             )
             if clr_ws1_end
@@ -2180,7 +2180,7 @@ def stage_skill_bar(
         )
     if use_sm:
         sm_note_end = (
-            "<rgb(110, 195, 255)>{印記回球（停在 12 等）：}暴擊獲高額暴傷並回球（普通 1／稀有 2／傳奇 3 顆）"
+            "<rgb(110, 195, 255)>{印記回球（停在 12 等）：}打王第一鍵，施放即切套裝 II 再疊連擊；暴擊獲高額暴傷並回球（普通 1／稀有 2／傳奇 3 顆）"
             + ("，串「永恆印記」首次觸發不消耗印記" if "Eternal Mark" in smark_sups else "")
             + "。"
         )
@@ -3313,6 +3313,102 @@ def translate_mod_zh(line: str) -> str:
     raise AssertionError(f"Untranslated MAA item mod line: {s!r}")
 
 
+# Only uniques the general Acts 1–6 / Early / Mid guide actually ships, each checked against Priority-1 datamine.
+# Any other unique falls back to the neutral default line in `_general_stage_gear_text`.
+_GENERAL_UNIQUE_ROLE_ZH: dict[str, str] = {
+    # Blood_Price.txt:57-77 and 1.0.0 history (:290-295): Armour, Life, added phys from Life Cost, Presence reservation, Blood Magic.
+    "Blood Price": "核心啟用傳奇：提供祭血術免耗魔，並依技能生命消耗附加物理傷害與敵人生命保留；數值不強求滿頂，插槽可補混沌抗性或生命符文。",
+    # Cloak_of_Flame.txt:61-77 and 0.4.0 history (:319-320): +30-50% Fire Res, 50% of Physical Damage taken as Fire.
+    "Cloak of Flame": "核心防禦傳奇：承受的物理傷害有 50% 轉為火焰傷害並補火焰抗性，大幅提升物理生存；數值不強求滿頂，插槽補肉體符文撐生命。",
+    # Hinekoras_Sight.txt:12-31 and 1.0.0 history (:303-308): attributes, 500-1000 Accuracy/Evasion, Cannot be Blinded,
+    # Inevitable Attack Critical Hits (Keywords.txt:5660: re-roll Critical Hit chance until it succeeds).
+    "Hinekora's Sight": "核心啟用傳奇：提供絕對暴擊、不會被致盲與高額命中與閃避，一次解決雙手劍命中需求；數值不強求滿頂。",
+}
+
+
+def _general_stage_gear_text(
+    stage_num: int,
+    skey: str,
+    it: dict,
+    tier_tag: str,
+    anoint: str,
+    *,
+    has_blood_magic: bool,
+) -> str:
+    """Concise, practical zh-TW general equipment pointers for Acts 1–6 and Early/Mid Endgame (Stages 1–8)."""
+    if it["rarity"] == "Unique":
+        name_zh = ZH_UNIQUE_MAP[it["name"]]
+        role_zh = _GENERAL_UNIQUE_ROLE_ZH.get(it["name"], "核心啟用傳奇，數值不強求滿頂。")
+        return f"<orange>{{{tier_tag}：}}{name_zh}｜{role_zh}{anoint}"
+
+    if skey == "Weapon1":
+        return f"<green>{{{tier_tag}（通用建議）：}}套裝 I 清怪雙手劍（不限基底）｜優先高物理秒傷、攻擊速度與暴擊率，插槽插鍛鐵符文。"
+    if skey == "Weapon2":
+        if stage_num == 1:
+            return "<orange>{第 1 章（通用建議）：}任一高物理秒傷雙手劍（不限基底）｜優先詞綴：百分比物理傷害、附加物理傷害、攻擊速度；插槽插鍛鐵符文。"
+        if stage_num <= 6:
+            return (
+                f"<orange>{{第 {stage_num} 章（通用建議）：}}任一高物理秒傷雙手劍（不限基底）｜"
+                "優先詞綴：百分比物理傷害、附加物理傷害、攻擊速度、暴擊率、近戰技能等級；插槽插鍛鐵符文（有高階換高階）。"
+            )
+        return (
+            f"<orange>{{{tier_tag}（通用建議）：}}高物理秒傷雙手劍（不限基底）｜"
+            "優先詞綴：百分比物理傷害、附加物理傷害、近戰技能等級、暴擊率、攻擊速度；插槽插鍛鐵符文（高階佳）。"
+        )
+    if skey == "Offhand2":
+        bdef = v2items.BASES.get(it["base"])
+        if bdef and bdef.item_class == "Shields":
+            return f"<green>{{{tier_tag}（通用建議）：}}任一高護甲／高格擋盾牌（不限基底）｜優先最大生命、元素抗性、格擋率與護甲。"
+        return (
+            f"<orange>{{{tier_tag}（通用建議）：}}任一高物理秒傷副手雙手劍（不限基底）｜"
+            "優先百分比物理傷害、附加物理傷害、攻擊速度與暴擊率，插槽插鍛鐵符文。"
+        )
+
+    if stage_num <= 6:
+        rare_camp = {
+            "Helm1": f"<green>{{第 {stage_num} 章（通用建議）：}}任一頭盔（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／閃避 ＞ 最大魔力或生命回復。",
+            "BodyArmour1": f"<green>{{第 {stage_num} 章（通用建議）：}}任一胸甲（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／閃避；有插槽可插肉體符文或抗性符文。",
+            "Gloves1": f"<green>{{第 {stage_num} 章（通用建議）：}}任一手套（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 攻擊附加物理傷害 ＞ 攻擊速度（有物理攻擊生命偷取更佳）。",
+            "Boots1": f"<green>{{第 {stage_num} 章（通用建議）：}}任一鞋子（不限基底）｜優先順序：移動速度 ＞ 最大生命 ＞ 元素抗性 ＞ 護甲／閃避。",
+            "Amulet1": (
+                f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一項鍊（不限基底）｜"
+                f"優先順序：補足技能與裝備所需力量／敏捷／智慧 ＞ 最大生命 ＞ 元素抗性 ＞ 魔力回復或最大魔力（有額外精魂或近戰技能等級更佳）。{anoint}"
+            ),
+            "Ring1": (
+                "<rgb(110, 195, 255)>{第 1 章（通用建議）：}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 攻擊附加物理傷害 ＞ 魔力回復或生命回復。"
+                if stage_num == 1
+                else f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 物理攻擊生命偷取 ＞ 攻擊附加物理傷害 ＞ 補缺屬性。"
+            ),
+            "Ring2": (
+                "<rgb(110, 195, 255)>{第 1 章（通用建議）：}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 攻擊附加物理傷害 ＞ 魔力回復或最大魔力。"
+                if stage_num == 1
+                else f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 物理攻擊魔力偷取（維持旋風斬續航）＞ 攻擊附加物理傷害。"
+            ),
+            "Belt1": f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一腰帶（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／力量／暈眩門檻（有生命回復或藥劑詞綴更佳）。",
+        }
+        return rare_camp[skey]
+
+    # Early (Stage 7) & Mid Endgame (Stage 8) general rare pointers
+    rare_em = {
+        "Helm1": f"<green>{{{tier_tag}（通用建議）：}}任一高防禦頭盔（不限基底）｜優先順序：最大生命 ＞ 元素抗性／混沌抗性 ＞ 護甲／閃避 ＞ 暴擊率；插槽補肉體或抗性符文。",
+        "BodyArmour1": f"<green>{{{tier_tag}（通用建議）：}}任一高防禦胸甲（不限基底）｜優先順序：最大生命 ＞ 元素抗性／混沌抗性 ＞ 護甲／閃避；插槽補肉體或抗性符文。",
+        "Gloves1": f"<green>{{{tier_tag}（通用建議）：}}任一手套（不限基底）｜優先順序：最大生命 ＞ 物理攻擊生命偷取 ＞ 攻擊附加物理傷害 ＞ 攻擊速度／近戰技能等級 ＞ 元素抗性與護甲；插槽補肉體或抗性符文。",
+        "Boots1": f"<green>{{{tier_tag}（通用建議）：}}任一鞋子（不限基底）｜優先順序：移動速度 ＞ 最大生命 ＞ 元素抗性／混沌抗性 ＞ 護甲／閃避；插槽補肉體或抗性符文。",
+        "Amulet1": (
+            f"<rgb(110, 195, 255)>{{{tier_tag}（通用建議）：}}任一項鍊（不限基底）｜"
+            f"優先順序：最大生命 ＞ 近戰技能等級 ＞ 補足技能所需力量／敏捷／智慧 ＞ 元素抗性。{anoint}"
+        ),
+        "Ring1": f"<rgb(110, 195, 255)>{{{tier_tag}（通用建議）：}}任一戒指（不限基底）｜優先順序：補齊元素抗性與混沌抗性 ＞ 最大生命 ＞ 攻擊附加物理傷害 ＞ 物理攻擊生命偷取（手套已有偷取可改補抗性或屬性）。",
+        "Ring2": (
+            f"<rgb(110, 195, 255)>{{{tier_tag}（通用建議）：}}任一戒指（不限基底）｜優先順序：補齊元素抗性與混沌抗性 ＞ 最大生命 ＞ 攻擊附加物理傷害 ＞ 補足缺口屬性。"
+            if has_blood_magic
+            else f"<rgb(110, 195, 255)>{{{tier_tag}（通用建議）：}}任一戒指（不限基底）｜優先順序：補齊元素抗性與混沌抗性 ＞ 最大生命 ＞ 物理攻擊魔力偷取 ＞ 攻擊附加物理傷害。"
+        ),
+        "Belt1": f"<rgb(110, 195, 255)>{{{tier_tag}（通用建議）：}}任一腰帶（不限基底）｜優先順序：最大生命 ＞ 元素抗性／混沌抗性 ＞ 力量／護甲／暈眩門檻。",
+    }
+    return rare_em[skey]
+
+
 def stage_gear_notes(
     stage_num: int,
     gear_list: list[dict] | None = None,
@@ -3323,40 +3419,64 @@ def stage_gear_notes(
 ) -> list[dict]:
     has_real_gear = bool(gear_list) and any(not it["slot"].startswith("Jewel") for it in (gear_list or ()))
     if stage_num <= 6 and not has_real_gear:
-        weps = {
-            1: "選物理秒傷最高的雙手劍（半手劍 5 等 → 吸血長劍 9 等），插鍛鐵符文。",
-            2: "選物理秒傷最高的雙手劍（祭儀長劍 23 等 → 弧形彎刀 27 等），鎖定套裝 I 與 II。",
-            3: "選物理秒傷最高的雙手劍（鋸齒大劍 37 等），鎖定套裝 I 與 II。",
-            4: "高物理秒傷雙手劍（雙手大劍 51 等），鎖定套裝 I 與 II。",
-            5: "高物理秒傷雙手劍（蒙坦特大劍 56 等），鎖定套裝 I 與 II。",
-            6: "高物理秒傷雙手劍（貪婪之劍 65 等），鎖定套裝 I 與 II。",
-        }
-        arm_note = "章節防具：優先補元素抗性、最大生命與護甲值。"
-        slots = [SE.make_inventory_slot("Weapon1", f"<orange>{{雙手劍（第 {stage_num} 章）：}}{weps[stage_num]}")]
+        wep_note = (
+            "任一高物理秒傷雙手劍（不限基底）｜優先詞綴：百分比物理傷害、附加物理傷害、攻擊速度；插槽插鍛鐵符文。"
+            if stage_num == 1
+            else "任一高物理秒傷雙手劍（不限基底）｜優先詞綴：百分比物理傷害、附加物理傷害、攻擊速度、暴擊率、近戰技能等級；插槽插鍛鐵符文（有高階換高階）。"
+        )
+        slots = [SE.make_inventory_slot("Weapon1", f"<orange>{{第 {stage_num} 章（通用建議）：}}{wep_note}")]
         if stage_num >= 2:
             slots.append(
                 SE.make_inventory_slot(
                     "Weapon2",
-                    f"<orange>{{雙手劍（鎖定套裝 I 與 II，第 {stage_num} 章）：}}同一把雙手劍鎖定套裝 I 與 II，零切武保連擊。",
+                    f"<orange>{{第 {stage_num} 章（通用建議）：}}同一把雙手劍鎖定套裝 I 與 II，零切武保連擊。",
                 )
             )
         slots.extend(
             [
-                SE.make_inventory_slot("BodyArmour1", f"<green>{{胸甲：}}{arm_note}"),
-                SE.make_inventory_slot("Helm1", f"<green>{{頭盔：}}{arm_note}"),
-                SE.make_inventory_slot("Gloves1", "<green>{手套：}攻擊附加物理點傷、攻擊速度、生命與元素抗性。"),
-                SE.make_inventory_slot("Boots1", "<green>{鞋子：}最高移動速度、生命與元素抗性。"),
-                SE.make_inventory_slot("Amulet1", "<rgb(110, 195, 255)>{項鍊：}力量／敏捷、生命、元素抗性與魔力回復。"),
                 SE.make_inventory_slot(
-                    "Ring1", "<rgb(110, 195, 255)>{戒指 1：}物理點傷、生命、元素抗性與物理攻擊生命偷取。"
+                    "BodyArmour1",
+                    f"<green>{{第 {stage_num} 章（通用建議）：}}任一胸甲（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／閃避；有插槽可插肉體符文或抗性符文。",
                 ),
-                SE.make_inventory_slot("Ring2", "<rgb(110, 195, 255)>{戒指 2：}物理攻擊魔力偷取、生命與抗性。"),
-                SE.make_inventory_slot("Belt1", "<rgb(110, 195, 255)>{腰帶：}重革腰帶搭生命與元素抗性。"),
-                SE.make_inventory_slot("Flask1", "<green>{生命藥劑：}最高階章節生命藥劑。", slot_x=0),
-                SE.make_inventory_slot("Flask1", "<rgb(110, 195, 255)>{魔力藥劑：}最高階章節魔力藥劑。", slot_x=1),
+                SE.make_inventory_slot(
+                    "Helm1",
+                    f"<green>{{第 {stage_num} 章（通用建議）：}}任一頭盔（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／閃避 ＞ 最大魔力或生命回復。",
+                ),
+                SE.make_inventory_slot(
+                    "Gloves1",
+                    f"<green>{{第 {stage_num} 章（通用建議）：}}任一手套（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 攻擊附加物理傷害 ＞ 攻擊速度（有物理攻擊生命偷取更佳）。",
+                ),
+                SE.make_inventory_slot(
+                    "Boots1",
+                    f"<green>{{第 {stage_num} 章（通用建議）：}}任一鞋子（不限基底）｜優先順序：移動速度 ＞ 最大生命 ＞ 元素抗性 ＞ 護甲／閃避。",
+                ),
+                SE.make_inventory_slot(
+                    "Amulet1",
+                    f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一項鍊（不限基底）｜優先順序：補足技能與裝備所需力量／敏捷／智慧 ＞ 最大生命 ＞ 元素抗性 ＞ 魔力回復或最大魔力（有額外精魂或近戰技能等級更佳）。",
+                ),
+                SE.make_inventory_slot(
+                    "Ring1",
+                    f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 物理攻擊生命偷取 ＞ 攻擊附加物理傷害。",
+                ),
+                SE.make_inventory_slot(
+                    "Ring2",
+                    f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 物理攻擊魔力偷取 ＞ 攻擊附加物理傷害。",
+                ),
+                SE.make_inventory_slot(
+                    "Belt1",
+                    f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一腰帶（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／力量／暈眩門檻。",
+                ),
+                SE.make_inventory_slot(
+                    "Flask1",
+                    "<green>{生命藥劑：}隨時更換當前可裝備的最高階生命藥劑（優先洗出低血立即回復）。",
+                    slot_x=0,
+                ),
+                SE.make_inventory_slot(
+                    "Flask1", "<rgb(110, 195, 255)>{魔力藥劑：}隨時更換當前可裝備的最高階魔力藥劑。", slot_x=1
+                ),
                 SE.make_inventory_slot(
                     "Charm1",
-                    "<rgb(110, 195, 255)>{護符（1 格，對應重革腰帶）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒；依章節頭目可換成岩石護符或止血護符）。",
+                    "<rgb(110, 195, 255)>{護符（1 格）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒；依章節頭目可換成岩石護符防暈或止血護符防流血）。",
                 ),
             ]
         )
@@ -3367,6 +3487,12 @@ def stage_gear_notes(
     tier_tag = (
         f"第 {stage_num} 章" if stage_num <= 6 else {7: "終局前期", 8: "終局中期", 9: "終局後期", 10: "頂配"}[stage_num]
     )
+    eff_bm_se = (
+        (stage_num >= 8 or any(str(it.get("name") or "") == "Blood Price" for it in gear_list))
+        if has_blood_magic is None
+        else bool(has_blood_magic)
+    )
+    use_general_pointers = stage_num <= 8
     slots: list[dict] = []
     has_distinct_ws1 = "Weapon1" in by_slot
     for skey in (
@@ -3387,7 +3513,6 @@ def stage_gear_notes(
             continue
         if it["rarity"] == "Unique":
             v2items.assert_unique_obtainable(it["name"])
-        augs = "、".join(ZH_AUG_MAP[a] for a in it["augments"]) if it["augments"] else "無"
         anoint_nm = str(it.get("anoint_name") or "").strip()
         anoint = f"\n塗油：{_translate_passive_node_name_zh(anoint_nm)}" if anoint_nm else ""
         if skey == "Weapon2" and stage_num >= 2 and not has_distinct_ws1:
@@ -3397,39 +3522,50 @@ def stage_gear_notes(
                     "<rgb(110, 195, 255)>{套裝 I（清怪風切突刺＋旋風斬）：}鎖定與套裝 II 同一把雙手劍，吃精確降移動懲罰與套裝 I 清怪天賦。",
                 )
             )
-        base_zh = ZH_BASE_MAP[it["base"]]
-        name_zh = (
-            ZH_UNIQUE_MAP[it["name"]]
-            if it["rarity"] == "Unique"
-            else (
-                "稀有副手盾牌"
-                if (
-                    skey == "Offhand2"
-                    and v2items.BASES.get(it["base"])
-                    and v2items.BASES[it["base"]].item_class == "Shields"
-                )
-                else ZH_SLOT_RARE_NAME[skey]
+        if use_general_pointers:
+            txt = _general_stage_gear_text(
+                stage_num,
+                skey,
+                it,
+                tier_tag,
+                anoint,
+                has_blood_magic=eff_bm_se,
             )
-        )
-        base_def = v2items.BASES.get(it["base"])
-        impl_zh = (
-            [translate_mod_zh(x) for x in base_def.implicit_lines] if (base_def and base_def.implicit_lines) else []
-        )
-        impl_prefix = ("基底詞綴：" + "；".join(impl_zh) + "\n") if impl_zh else ""
-        mods_zh = "；".join(translate_mod_zh(x) for x in it["lines"])
-        # Effective modifier lines collapse duplicate legacies. Restore the
-        # purchase quantities from make_mageblood's uncollapsed selection.
-        if it.get("name") == "Mageblood" and (match := re.search(r"Mageblood \(([^;]+);", it.get("notes") or "")):
-            picks = match[1].split(", ")
-            for line in it["lines"]:
-                if legacy := re.match(r"Mageblood Legacy \(([^)]+)\)", line):
-                    count = picks.count(legacy[1])
-                    if count > 1:
-                        translated = translate_mod_zh(line)
-                        label = "雙" if count == 2 else f"{count} 顆"
-                        mods_zh = mods_zh.replace(translated, translated.replace("魔遺（", f"魔遺（{label}", 1))
+        else:
+            augs = "、".join(ZH_AUG_MAP[a] for a in it["augments"]) if it["augments"] else "無"
+            base_zh = ZH_BASE_MAP[it["base"]]
+            name_zh = (
+                ZH_UNIQUE_MAP[it["name"]]
+                if it["rarity"] == "Unique"
+                else (
+                    "稀有副手盾牌"
+                    if (
+                        skey == "Offhand2"
+                        and v2items.BASES.get(it["base"])
+                        and v2items.BASES[it["base"]].item_class == "Shields"
+                    )
+                    else ZH_SLOT_RARE_NAME[skey]
+                )
+            )
+            base_def = v2items.BASES.get(it["base"])
+            impl_zh = (
+                [translate_mod_zh(x) for x in base_def.implicit_lines] if (base_def and base_def.implicit_lines) else []
+            )
+            impl_prefix = ("基底詞綴：" + "；".join(impl_zh) + "\n") if impl_zh else ""
+            mods_zh = "；".join(translate_mod_zh(x) for x in it["lines"])
+            # Effective modifier lines collapse duplicate legacies. Restore the
+            # purchase quantities from make_mageblood's uncollapsed selection.
+            if it.get("name") == "Mageblood" and (match := re.search(r"Mageblood \(([^;]+);", it.get("notes") or "")):
+                picks = match[1].split(", ")
+                for line in it["lines"]:
+                    if legacy := re.match(r"Mageblood Legacy \(([^)]+)\)", line):
+                        count = picks.count(legacy[1])
+                        if count > 1:
+                            translated = translate_mod_zh(line)
+                            label = "雙" if count == 2 else f"{count} 顆"
+                            mods_zh = mods_zh.replace(translated, translated.replace("魔遺（", f"魔遺（{label}", 1))
 
-        txt = f"<orange>{{{tier_tag}：}}{name_zh}（{base_zh}）｜符文：{augs}\n{impl_prefix}{mods_zh}{anoint}"
+            txt = f"<orange>{{{tier_tag}：}}{name_zh}（{base_zh}）｜符文：{augs}\n{impl_prefix}{mods_zh}{anoint}"
         if skey == "Offhand2":
             export_slot = "Weapon1" if stage_num == 1 else "Weapon2"
             slot_x_val = 1
@@ -3448,27 +3584,21 @@ def stage_gear_notes(
             )
         )
     if stage_num <= 6:
-        from sebbuild_poe2.maa_sword import campaign_opt as CO
-
-        fl_act = CO.CAMPAIGN_FLASKS_BY_ACT[stage_num]
-        lf_zh = ZH_BASE_MAP[fl_act["life"]["name"]]
-        mf_zh = ZH_BASE_MAP[fl_act["mana"]["name"]]
         slots.append(
             SE.make_inventory_slot(
                 "Flask1",
-                f"<green>{{生命藥劑：}}{lf_zh}（回復 {int(fl_act['life']['amount'])} 生命，單次頭目戰可用 {int(fl_act['life']['uses'])} 次）。",
+                "<green>{生命藥劑：}隨時更換當前可裝備的最高階生命藥劑（優先洗出低血時立即回復或加速回復）。",
                 slot_x=0,
             )
         )
         slots.append(
             SE.make_inventory_slot(
                 "Flask1",
-                f"<rgb(110, 195, 255)>{{魔力藥劑：}}{mf_zh}（回復 {int(fl_act['mana']['amount'])} 魔力，單次頭目戰可用 {int(fl_act['mana']['uses'])} 次）。",
+                "<rgb(110, 195, 255)>{魔力藥劑：}隨時更換當前可裝備的最高階魔力藥劑（維持主要技能與戰吼續航）。",
                 slot_x=1,
             )
         )
     else:
-        eff_bm_se = (stage_num >= 8) if has_blood_magic is None else bool(has_blood_magic)
         slots.append(
             SE.make_inventory_slot("Flask1", "<green>{生命藥劑：}終極生命藥劑（低血時立即回復，20% 品質）。", slot_x=0)
         )
@@ -3494,9 +3624,9 @@ def stage_gear_notes(
             slots.append(
                 SE.make_inventory_slot(
                     "Flask1",
-                    "<rgb(110, 195, 255)>{備用魔力藥劑：}終極魔力藥劑。"
-                    if stage_num == 7
-                    else "<rgb(110, 195, 255)>{魔力藥劑：}免用（血之代價祭血術）。",
+                    "<rgb(110, 195, 255)>{魔力藥劑：}免用（祭血術改以生命施放技能）。"
+                    if eff_bm_se
+                    else "<rgb(110, 195, 255)>{備用魔力藥劑：}終極魔力藥劑。",
                     slot_x=1,
                 )
             )
@@ -3520,6 +3650,13 @@ def stage_gear_notes(
                 "Charm1",
                 "<rgb(110, 195, 255)>{護符 2（魔血 2 格之二）：}岩石護符（受暈眩時觸發，免疫暈眩 3 秒；依詞綴可換止血護符）。",
                 slot_x=1,
+            )
+        )
+    elif use_general_pointers:
+        slots.append(
+            SE.make_inventory_slot(
+                "Charm1",
+                "<rgb(110, 195, 255)>{護符（1 格）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒；依頭目或地圖詞綴可換成岩石護符防暈或止血護符防流血）。",
             )
         )
     else:
@@ -3908,7 +4045,7 @@ _MAA_DEFENSIVE_STYLE_NOTES_ZH = {
     "restraint": "<green>{三昇選擇：}選擇「防禦架勢：克制」（每層盛怒將 0.5% 擊中生命損失延緩 4 秒承受，上限 50%，盛怒效果減少 30%）。",
 }
 _MAA_FORMATIVE_YEARS_NOTES_ZH = {
-    "slumborn": "<green>{二昇選擇：}選擇「沙丘之沙」（重度暈眩觸發沙盤與血池強化旋風斬）。",
+    "slumborn": "<green>{二昇選擇：}選擇「沙丘之沙」（重度暈眩敵人時觸發沙盤）。",
     "blackguard": "<green>{二昇選擇：}選擇「黑衛之刃」。",
     "pit_fighter": "<green>{二昇選擇：}選擇「競技場之血」。",
 }
@@ -4009,11 +4146,17 @@ def _resolve_skill_ws_binding(
     snum: int | None = None,
     sbar_skills: set[str] | frozenset[str] | None = None,
 ) -> tuple[str, str, frozenset[int]]:
-    """Bind map-active stance & charge skills to BOTH sets when WS1 clear stance is enabled (0 swaps on WS1 & WS2)."""
+    """Bind map-active stance skills to BOTH sets when WS1 clear stance is enabled (0 swaps on WS1 & WS2).
+
+    Endgame `Sniper's Mark` stays Set II only. It opens the boss rotation, so casting it swaps to Set II before
+    Cyclone builds Combo, and Cyclone (BOTH) then stays on Set II through Sand Scour / Infernal Cry / Worldcutter.
+    A BOTH-bound Mark left the player on Set I, so the first Set II skill swapped and wiped all 8 Combo.
+    """
     base = _MAA_SKILL_WS_BINDING[sk_name]
     both_b = ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2}))
     # Campaign Acts 2-6: when mapping uses Cyclone + stance/mark, bind stance & mark to BOTH sets
-    # so WS1 Dash/Cyclone never swaps off WS1 and breaks Pinpoint!
+    # so WS1 Dash/Cyclone never swaps off WS1 and breaks Pinpoint! Campaign Worldcutter never links
+    # Combo Finisher II (`campaign_opt.CAMPAIGN_NO_COMBO_FINISHER_ACTS`), so no Combo is lost by a swap.
     if (
         snum is not None
         and 2 <= snum <= 6
@@ -4028,12 +4171,9 @@ def _resolve_skill_ws_binding(
     clr = end_result.get("clearing") or {}
     rf = (end_result.get("manual_actions") or {}).get("rotation_flags") or {}
     mst = str(clr.get("map_stance_mode") or rf.get("map_stance_mode") or end_result.get("map_stance_mode") or "none")
-    mcr = str(clr.get("map_charge_route") or rf.get("map_charge_route") or end_result.get("map_charge_route") or "none")
     if sk_name == "Bloodied Blade" and mst == "blood":
         return both_b
     if sk_name == "Sand Scour" and mst == "sand":
-        return both_b
-    if sk_name == "Sniper's Mark" and mst in ("blood", "sand") and mcr in ("smark", "smark_rd"):
         return both_b
     return base
 
@@ -4434,16 +4574,22 @@ def _build_stage_build_doc(
             entry["additional_text"] = "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
         passives.append(entry)
 
-    skills, ws1_names, ws2_names, wsb_names = [], [], [], []
+    skills, ws1_only, ws2_only, wsb_names = [], [], [], []
     sbar_sk_set_doc = {sk for sk, _, _ in sbar}
     for sk, sups, note in sbar:
+        sk_zh = _MAA_SKILL_ZH[sk]
         if snum >= 2:
-            ws_code, ws_prefix, _ = _resolve_skill_ws_binding(sk, end_result, snum=snum, sbar_skills=sbar_sk_set_doc)
+            _, ws_prefix, ws_sets = _resolve_skill_ws_binding(sk, end_result, snum=snum, sbar_skills=sbar_sk_set_doc)
             note_out = ws_prefix + note
-            sk_zh = _MAA_SKILL_ZH[sk]
-            (ws1_names if ws_code == "I" else (ws2_names if ws_code == "II" else wsb_names)).append(sk_zh)
+            if ws_sets == frozenset({1}):
+                ws1_only.append(sk_zh)
+            elif ws_sets == frozenset({2}):
+                ws2_only.append(sk_zh)
+            else:
+                wsb_names.append(sk_zh)
         else:
             note_out = note
+            wsb_names.append(sk_zh)
         skills.append(
             {
                 "id": GEM_META[sk],
@@ -4453,12 +4599,13 @@ def _build_stage_build_doc(
             }
         )
 
+    ws1_all = ws1_only + wsb_names
+    ws2_all = ws2_only + wsb_names
     desc = guide_txt
-    if snum >= 2:
+    if ws1_all or ws2_all:
         desc += (
-            f"\n\n<rgb(110, 195, 255)>{{套裝 I：}}{'、'.join(ws1_names)}\n"
-            f"<rgb(110, 195, 255)>{{套裝 II：}}{'、'.join(ws2_names)}\n"
-            f"<rgb(110, 195, 255)>{{兩套皆開：}}{'、'.join(wsb_names)}"
+            f"\n<rgb(110, 195, 255)>{{套裝 I：}}{'、'.join(ws1_all)}\n"
+            f"<rgb(110, 195, 255)>{{套裝 II：}}{'、'.join(ws2_all)}"
         )
     SE.check_balanced_braces(desc, label=slug)
     _er_use_lav = bool(
@@ -4524,264 +4671,124 @@ def _build_stage_guide_zh(
     karui_act4_zh: str = "",
     mark_mapping_only: bool = False,
 ) -> str:
-    """Generate stage `.build` guide text strictly from actual exported skills, spirit reservations, gear, and causal action order."""
+    """Short in-game guide (quest/Spirit, clear, boss) built only from exported skills.
+
+    PoE2 truncates long built-in guides, which hid the weapon set lines appended after this text. Keep each
+    line to one scannable instruction; skill details live in the per-skill tooltips.
+    """
     exported = {sk for sk, _sups, _note in sbar}
     sup_by_sk = {sk: list(sups) for sk, sups, _note in sbar}
+    wc_has_cf2 = "Combo Finisher II" in sup_by_sk.get("Worldcutter", ())
     lines: list[str] = []
 
     if snum <= 6:
         quest_lines = {
-            2: "<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。",
-            3: "<rgb(255, 220, 110)>{任務選擇：}岩石之劇毒藥水（41 等換滅世天切）。",
-            4: f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}｜三抗刺青 +5%｜正義女神。",
-            5: "<rgb(255, 220, 110)>{任務選擇：}神秘藥罈（+5% 生命）｜寶石殼顱骨（+40 精魂）。",
+            2: "卡巴拉部落聖物。",
+            3: "岩石之劇毒藥水（41 等換滅世天切）。",
+            4: f"{karui_act4_zh}｜三抗刺青 +5%｜正義女神。",
+            5: "神秘藥罈（+5% 生命）｜寶石殼顱骨（+40 精魂）。",
         }
         if snum in quest_lines:
-            lines.append(quest_lines[snum])
-
-        # Clear line derived 100% strictly from exported skills (ZERO hardcoded unexported Herald/Stance skills!)
-        if snum == 1:
-            clr_parts = []
-            if "Charged Slash" in exported:
-                clr_parts.append("充能斬")
-            if "Herald of Blood" in exported:
-                clr_parts.append("鮮血之捷")
-            if "Herald of Ash" in exported:
-                clr_parts.append("灰燼之捷")
-            if clr_parts:
-                lines.append(f"<green>{{清怪：}}{'＋'.join(clr_parts)}。")
-        else:
-            clr_core = ["風切突刺移動"] if "Rending Dash" in exported else []
-            if "Cyclone" in exported:
-                clr_core.append("按住旋風斬")
-            elif "Charged Slash" in exported:
-                clr_core.append("充能斬")
-            if "Herald of Blood" in exported:
-                clr_core.append("鮮血之捷")
-            if "Herald of Ash" in exported:
-                clr_core.append("灰燼之捷")
-            stance_note = ""
-            if "Cyclone" in exported and {"Bloodied Blade", "Sand Scour"} & exported:
-                stance = "浴血之刃進血腥姿態" if "Bloodied Blade" in exported else "沙塵斬進沙戮姿態"
-                if "Sniper's Mark" in exported:
-                    stance_note = "。沒球時先對耐打的敵人施放狙擊者印記，再按住旋風斬，暴擊消耗印記即可回球，無須擊殺"
-                else:
-                    stance_note = "。風切突刺擊殺敵人可獲得狂怒球"
-                stance_note += f"。看到狂怒球再按住{stance}，接著重新按住旋風斬強化 6 秒。沒回球就繼續普通旋風斬"
-            if clr_core:
-                lines.append(f"<green>{{清怪：}}{'＋'.join(clr_core)}{stance_note}。")
-
-        # Causal boss opener derived 100% strictly from exported skills & simulated timeline!
-        # Act 1 boss simulation pays ONLY Infernal Cry -> Perforate (no unsimulated Bloodied Blade or free Charged Slash Shock!)
-        boss_steps: list[str] = []
-        if snum == 1:
-            if "Infernal Cry" in exported:
-                boss_steps.append("煉獄戰吼")
-            if "Perforate" in exported:
-                boss_steps.append("裂地刺穿")
-            elif "Charged Slash" in exported:
-                boss_steps.append("充能斬")
-        else:
-            if "Sniper's Mark" in exported and not mark_mapping_only:
-                boss_steps.append("狙擊者印記（冷開局暴擊回球）")
-            wc_has_cf2 = "Combo Finisher II" in sup_by_sk.get("Worldcutter", ())
-            if "Worldcutter" in exported and "Cyclone" in exported and wc_has_cf2:
-                boss_steps.append("旋風斬疊 8 連擊")
-            elif (
-                "Bloodied Blade" in exported
-                and "Perforate" in exported
-                and "Sniper's Mark" in exported
-                and not mark_mapping_only
-            ):
-                boss_steps.append("浴血之刃")
-            if "Worldcutter" in exported and "Sand Scour" in exported and not mark_mapping_only:
-                boss_steps.append("沙塵斬")
-            if "Infernal Cry" in exported:
-                boss_steps.append("煉獄戰吼")
-            if "Worldcutter" in exported:
-                boss_steps.append("滅世天切")
-            elif "Perforate" in exported:
-                boss_steps.append("裂地刺穿")
-            elif "Charged Slash" in exported:
-                boss_steps.append("充能斬")
-        if boss_steps:
-            lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}。")
-        glory_notes: list[str] = []
-        if "War Banner" in exported:
-            glory_notes.append("戰爭之旗（滿 100 榮耀時再插旗，起手不用等榮耀）")
-        if "Sandblast" in exported:
-            glory_notes.append("沙暴衝擊（滿 100 榮耀時施放）")
-        if glory_notes:
-            lines.append(f"<rgb(110, 195, 255)>{{榮耀技能：}}{'；'.join(glory_notes)}。")
-        # Disclose finite-flask 60s/120s boss sustain stress assumption cleanly
-        lines.append(
-            "<rgb(150, 210, 255)>{續航壓測說明：}本階段已通過 25 秒標準王戰、以及同組有限藥水次數的 60 秒／120 秒延長王戰續航壓力假設（屬於保守壓力測試，非遊戲硬性時限）。"
-        )
-        return "\n".join(lines)
-
-    # Endgame stages 7-10: 100% derived from actual exported skills, spirit reservations, gear, and causal opener order
-    gs = (end_r or {}).get("gear_spec") or {}
-    clr_ws1 = bool((end_r or {}).get("clear_cyclone_ws1", False))
-    has_bereks = str(gs.get("ring2_mode") or "") == "bereks_grip"
-    has_bp = str(gs.get("helm_mode") or "") == "blood_price"
-    sustain_mode = str(gs.get("sustain_mode") or "")
-
-    if snum == 7 and karui_act4_zh:
-        lines.append(
-            f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}（終局基礎全元素抗性懲罰 -60%，計入主線任務與三抗刺青 +15% 後淨值 -45%）。"
-        )
-
-    sp_zh_names = {
-        "Blink": "閃現",
-        "Herald of Blood": "鮮血之捷",
-        "Herald of Thunder": "閃電之捷",
-        "Herald of Ice": "冰霜之捷",
-        "Herald of Ash": "灰燼之捷",
-        "War Banner": "戰爭之旗",
-        "Defiance Banner": "反抗之旗",
-        "Dread Banner": "恐懼之旗",
-        "Berserk": "狂戰",
-    }
-    sp_sup_zh = {
-        "Vitality II": "活力 II",
-        "Vitality I": "活力 I",
-        "Clarity I": "清晰 I",
-        "Precision I": "精準 I",
-    }
-    sp_parts: list[str] = []
-    for sp_en, sp_zh in sp_zh_names.items():
-        if sp_en in exported:
-            extra_s = [sp_sup_zh[x] for x in sup_by_sk.get(sp_en, ()) if x in sp_sup_zh]
-            sp_parts.append(f"{sp_zh}（{'＋'.join(extra_s)}）" if extra_s else sp_zh)
-    sp_info = (end_r or {}).get("spirit") or {}
-    sp_used = sp_info.get("used")
-    sp_tot = sp_info.get("total")
-    if sp_parts:
-        sp_tag = f"（{sp_used}/{sp_tot} 精魂）" if (sp_used is not None and sp_tot is not None) else ""
-        lines.append(f"<rgb(110, 195, 255)>{{精魂配置{sp_tag}：}}{'＋'.join(sp_parts)}。")
-
-    ws_tag = "武器組 I " if clr_ws1 else ""
-    clr_info = (end_r or {}).get("clearing") or {}
-    map_stance = str(clr_info.get("map_stance_mode") or (end_r or {}).get("map_stance_mode") or "none")
-    map_cr = str(clr_info.get("map_charge_route") or (end_r or {}).get("map_charge_route") or "none")
-    if map_stance in ("blood", "sand"):
-        st_skill_zh = "浴血之刃" if map_stance == "blood" else "沙塵斬"
-        st_eff_zh = "血腥姿態血波浪（6 秒）" if map_stance == "blood" else "沙戮姿態沙盤（6 秒）"
-        smark_has_em = "Eternal Mark" in sup_by_sk.get("Sniper's Mark", ())
-        sm_cad_zh = (
-            "狙擊者印記（配永恆印記須第 2 次暴擊才消耗回球）"
-            if smark_has_em
-            else "狙擊者印記（不綁永恆印記，1 次暴擊即消耗印記立即回球）"
-        )
-        if map_cr == "smark_rd":
-            cr_zh = (
-                f"沒球時先對耐打的敵人施放{sm_cad_zh}，再按住旋風斬打出暴擊，無須擊殺。"
-                "若趕路時風切突刺已擊殺回球，可省略印記"
-            )
-        elif map_cr == "smark":
-            cr_zh = f"冷開局 0 球、接群與單隻耐打稀有怪皆由{sm_cad_zh}實得狂怒球（不依賴擊殺）"
-        elif map_cr == "combat_frenzy":
-            cr_zh = "戰鬥狂怒＋釘身被動回球"
-        else:
-            cr_zh = "風切突刺擊殺回球"
-        ele_extra_zh = ""
-        if has_bereks:
-            ele_extra_zh = "；同時貝雷克的冰與雷之曲常駐疊加感電地面 +50% 額外閃電傷害。"
-        elif "Blade Conduit" in exported:
-            ele_extra_zh = "；遇耐打原地纏鬥怪群可選用 9 等雷刃聚導疊加 3 公尺感電地面。"
-        else:
-            ele_extra_zh = "。"
-        presses_10s = float(
-            ((clr_info.get("map_scenarios") or {}).get("multi_pack_chain") or {}).get("setup_presses_per_10s")
-            or ((end_r or {}).get("manual_actions") or {}).get("mapping", {}).get("setup_presses_per_10s")
-            or 0.0
-        )
-        press_tag = (
-            f"（連續怪群每 10 秒約 {presses_10s:.2f} 次額外操作，含風切突刺／印記／姿態）" if presses_10s > 0.0 else ""
-        )
-        lines.append(
-            f"<green>{{清怪（純單鍵／可選位移／多鍵姿態強化）：}}純單鍵清圖可直接 {ws_tag}按住旋風斬（零額外按鍵、移動速度略快但傷害與覆蓋較低）；"
-            f"趕路換群可另按可選位移技能風切突刺；"
-            f"多鍵進階姿態強化：{cr_zh}。有狂怒球時按住{st_skill_zh}進姿態，再按住旋風斬觸發{st_eff_zh}。"
-            f"強化結束後，有球再重複，沒球就繼續普通旋風斬{press_tag}{ele_extra_zh}"
-        )
-    elif has_bereks:
-        lines.append(
-            f"<green>{{清怪：}}純單鍵清圖直接 {ws_tag}按住旋風斬（貝雷克的冰與雷之曲常駐提供感電地面強化，零額外按鍵）；趕路換群可另按可選位移技能風切突刺。"
-        )
-    elif "Blade Conduit" in exported:
-        lines.append(
-            f"<green>{{清怪：}}純單鍵清圖直接 {ws_tag}按住旋風斬，趕路換群可另按風切突刺。移動清圖時不必停下施放雷刃聚導。"
-            "遇到耐打、能原地纏鬥的怪群，再多按一次 9 等雷刃聚導，留在 3 公尺感電地面上強化旋風斬。"
-        )
+            lines.append(f"<rgb(255, 220, 110)>{{任務：}}{quest_lines[snum]}")
     else:
-        lines.append(f"<green>{{清怪：}}純單鍵清圖直接 {ws_tag}按住旋風斬，趕路換群可另按可選位移技能風切突刺。")
+        sp_zh_names = {
+            "Blink": "閃現",
+            "Herald of Blood": "鮮血之捷",
+            "Herald of Thunder": "閃電之捷",
+            "Herald of Ice": "冰霜之捷",
+            "Herald of Ash": "灰燼之捷",
+            "War Banner": "戰爭之旗",
+            "Defiance Banner": "反抗之旗",
+            "Dread Banner": "恐懼之旗",
+            "Berserk": "狂戰",
+        }
+        sp_parts = [zh for en, zh in sp_zh_names.items() if en in exported]
+        if sp_parts:
+            sp_info = (end_r or {}).get("spirit") or {}
+            sp_used, sp_tot = sp_info.get("used"), sp_info.get("total")
+            sp_tag = f" {sp_used}/{sp_tot}" if (sp_used is not None and sp_tot is not None) else ""
+            lines.append(f"<rgb(255, 220, 110)>{{精魂{sp_tag}：}}{'＋'.join(sp_parts)}。")
 
-    # Causal boss rotation matching engine.py (0 starting Frenzy Charges -> Sniper's Mark BEFORE Cyclone BEFORE Stance!)
+    # Clear: Set I Rending Dash -> held Cyclone (Cyclone is bound to BOTH sets, so it stays on Set I).
+    if snum == 1:
+        clr_parts = [zh for en, zh in (("Charged Slash", "充能斬"), ("Herald of Blood", "鮮血之捷")) if en in exported]
+        clr_txt = "＋".join(clr_parts)
+    else:
+        clr_steps = ["風切突刺（切套裝 I）"] if "Rending Dash" in exported else []
+        if "Cyclone" in exported:
+            clr_steps.append("按住旋風斬")
+        elif "Charged Slash" in exported:
+            clr_steps.append("充能斬")
+        clr_txt = " → ".join(clr_steps)
+        # Endgame only tells the player to enter stance while mapping when the clear sim actually does.
+        map_sc = (((end_r or {}).get("clearing") or {}).get("map_scenarios") or {}) if snum >= 7 else {}
+        map_stance_used = snum <= 6 or any(
+            isinstance(sc, dict) and int(sc.get("stance_entries") or 0) > 0 for sc in map_sc.values()
+        )
+        if "Cyclone" in exported and {"Bloodied Blade", "Sand Scour"} & exported and map_stance_used:
+            stance = "浴血之刃觸發血波" if "Bloodied Blade" in exported else "沙塵斬召喚沙盤"
+            # Campaign Mark is bound to BOTH sets for clearing; endgame Mark is the Set II boss opener.
+            mark_txt = "沒球對耐打怪放狙擊者印記，" if (snum <= 6 and "Sniper's Mark" in exported) else ""
+            clr_txt += f"；{mark_txt}有狂怒球按住{stance}"
+        if snum >= 7 and "Blade Conduit" in exported:
+            clr_txt += "；耐打怪群補雷刃聚導"
+    if clr_txt:
+        lines.append(f"<green>{{清怪：}}{clr_txt}。")
+
+    # Boss: causal opener matching the simulated rotation.
     boss_steps: list[str] = []
-    if "Blade Conduit" in exported:
-        boss_steps.append("9 等雷刃聚導（製造 3 公尺感電地面）")
-    if "Sniper's Mark" in exported:
-        # Eternal_Mark.txt:55-66, Snipers_Mark.txt:321-327. Charges are
-        # granted upon consumption, one activation later with Eternal Mark.
-        boss_steps.append(
-            "狙擊者印記（冷開局先掛印記，旋風斬第 2 次暴擊消耗印記，獲得 3 顆狂怒球）"
-            if "Eternal Mark" in sup_by_sk.get("Sniper's Mark", ())
-            else "狙擊者印記（冷開局先掛印記，旋風斬暴擊回滿 3 顆狂怒球）"
+    if snum == 1:
+        if "Infernal Cry" in exported:
+            boss_steps.append("煉獄戰吼")
+        if "Perforate" in exported:
+            boss_steps.append("裂地刺穿")
+        elif "Charged Slash" in exported:
+            boss_steps.append("充能斬")
+    else:
+        if snum >= 7 and "Blade Conduit" in exported:
+            boss_steps.append("雷刃聚導")
+        if "Sniper's Mark" in exported and (snum >= 7 or not mark_mapping_only):
+            boss_steps.append("狙擊者印記（切套裝 II）" if snum >= 7 else "狙擊者印記")
+        if "Worldcutter" in exported and "Cyclone" in exported and wc_has_cf2:
+            boss_steps.append("旋風斬疊 8 連擊")
+        elif (
+            snum <= 6
+            and "Bloodied Blade" in exported
+            and "Perforate" in exported
+            and "Sniper's Mark" in exported
+            and not mark_mapping_only
+        ):
+            boss_steps.append("浴血之刃")
+        if "Worldcutter" in exported and "Sand Scour" in exported and (snum >= 7 or not mark_mapping_only):
+            boss_steps.append("沙塵斬")
+        if "Infernal Cry" in exported:
+            boss_steps.append("煉獄戰吼")
+        if "Worldcutter" in exported:
+            boss_steps.append("滅世天切" if wc_has_cf2 else "滅世天切（無連擊等待）")
+        elif "Perforate" in exported:
+            boss_steps.append("裂地刺穿")
+        elif "Charged Slash" in exported:
+            boss_steps.append("充能斬")
+    glory = [
+        zh
+        for en, zh in (
+            ("War Banner", "戰爭之旗"),
+            ("Sandblast", "沙暴衝擊"),
+            ("Defiance Banner", "反抗之旗"),
+            ("Liberator's Chariot", "解放者戰車"),
         )
-    boss_steps.append("旋風斬疊 8 連擊（武器組 II 鎖定）" if clr_ws1 else "旋風斬疊 8 連擊")
-    if "Sand Scour" in exported:
-        boss_steps.append("沙塵斬（消耗狂怒球進沙戮姿態）")
-    if "Infernal Cry" in exported:
-        boss_steps.append("煉獄戰吼（賦能滅世天切）")
-    if "Worldcutter" in exported:
-        if "Sniper's Mark" in exported:
-            boss_steps.append("每輪出刀前，若印記已消耗且冷卻完畢，補上狙擊者印記")
-        boss_steps.append("滅世天切蓄滿釋放")
-    lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}。")
-    # Explicit tradeoff disclosures: boss button cadence, first Worldcutter opener vs spin speed, and provisional budget caps
-    led_g = ((end_r or {}).get("search_evidence") or {}).get("whole_build_cost_ledger") or {}
-    trade_parts: list[str] = [
-        "王戰增益採冷開局先回球再開姿態與戰吼，雖較單純按住旋風斬多 3–4 個主動操作且首發滅世天切須先完成前置節奏，但單體實戰爆發與續航均明顯更高"
+        if en in exported
     ]
-    if led_g and led_g.get("known_subtotal_cap_div"):
-        known_sub = float(led_g.get("combined_known_subtotal_div") or 0.0)
-        ceil_tot = float(led_g.get("provisional_shopping_ceilings_total_div") or 0.0)
-        prov_tot = round(known_sub + ceil_tot, 2)
-        trade_parts.append(
-            f"已標價配件＋估價珠寶小計 {known_sub:.2f} 神聖石（小計上限 {led_g.get('known_subtotal_cap_div')} 神聖石），"
-            f"另有 {led_g.get('unpriced_component_count')} 件市價未定稀有裝備之採購上限合計 {ceil_tot:.2f} 神聖石（非實際報價，與小計合計上限 {prov_tot:.2f}／{led_g.get('whole_build_target_div')} 神聖石）"
-        )
-    lines.append(f"<rgb(150, 210, 255)>{{取捨與預算說明：}}{'；'.join(trade_parts)}。")
-    if "War Banner" in exported:
-        lines.append("起手不用等榮耀。累積滿榮耀時再插戰爭之旗。")
-    if "Sandblast" in exported:
-        lines.append("起手不用等榮耀。後續循環滿 100 榮耀時再施放沙暴衝擊。")
-    if "Bloodied Blade" in exported:
-        lines.append("後續循環有狂怒球時，先用浴血之刃進入血腥姿態，再用旋風斬。")
-    if end_r is not None:
-        _g_asc_id, _, _ = _resolve_duelist_asc_meta(end_r.get("asc_nodes"), end_r)
-        _g_gb = bool(end_r.get("giants_blood", False))
-        if _g_asc_id == "Duelist2":
-            lines.append("<rgb(255, 220, 110)>{昇華配置：}採用騎士昇華，戰旗與榮耀技能請依實際冷卻與榮耀值穿插施放。")
-        if _g_gb:
-            lines.append("<rgb(255, 220, 110)>{關鍵天賦：}啟用巨人之血，已將雙手武器力量需求與生命加成減半納入核算。")
-    if "Defiance Banner" in exported:
-        lines.append("滿 100 榮耀時可插下反抗之旗，獲得更多護甲、閃避值與移動速度。")
-    if "Blink" in exported:
-        lines.append("已啟用閃現（兩套武器皆須開啟），翻滾改為瞬移以提升機動性。")
-    if "Liberator's Chariot" in exported:
-        lines.append("滿 100 榮耀時可引導解放者戰車衝鋒並於撞擊引爆，結束後原地插下戰旗。")
-    if "Honourbound Blade" in exported:
-        lines.append("已啟用榮耀之劍（戰意上限 40，會清除盛怒），達上限後打擊將觸發正義之波。")
-
-    if snum == 8:
-        if has_bp:
-            lines.append("<rgb(255, 220, 110)>{裝備核心：}血之代價開啟祭血術，穩定維持 8 連擊滅世天切。")
-        elif sustain_mode == "passive_bm":
-            lines.append(
-                "<rgb(255, 220, 110)>{裝備核心：}天賦點出祭血術搭配稀有暴擊頭，零魔力壓力穩定維持 8 連擊滅世天切。"
-            )
+    glory_txt = f"；滿榮耀放{'／'.join(glory)}" if glory else ""
+    # Endgame boss loops recast Bloodied Blade on later cycles (`manual_actions.bossing.setup_actions`).
+    bb_casts = sum(
+        int(a.get("casts_48cyc") or 0)
+        for a in (((end_r or {}).get("manual_actions") or {}).get("bossing") or {}).get("setup_actions") or ()
+        if a.get("skill") == "Bloodied Blade"
+    )
+    bb_txt = "；後續循環補浴血之刃" if (snum >= 7 and "Bloodied Blade" in exported and bb_casts > 0) else ""
+    if boss_steps:
+        lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}{bb_txt}{glory_txt}。")
     return "\n".join(lines)
 
 
@@ -6547,8 +6554,23 @@ def main() -> None:
             for act, nodes in camp_trees.items():
                 campaign["acts"][f"act_{act}"]["outside_early_count"] = len(set(nodes) - early_full)
             campaign["act6_to_early_node_removals"] = campaign["acts"]["act_6"]["outside_early_count"]
+            from sebbuild_poe2.maa_sword import campaign_opt as _CO_pc
+
             for path in campaign.get("path_comparison", ()):
                 if not path.get("selected"):
+                    # Unselected paths keep their search rows only while those links are still exportable.
+                    # Their trees are not saved, so rows searched with a now-banned link cannot be re-simulated.
+                    stale = any(
+                        "Combo Finisher II" in str(row.get("main_boss", ""))
+                        and _CO_pc._campaign_bans_combo_finisher(int(key.split("_")[1]), "Worldcutter")
+                        for key, row in (path.get("per_act") or {}).items()
+                    )
+                    if stale:
+                        path.update(
+                            per_act=None,
+                            mean_objective=None,
+                            superseded_reason="acts_3_6_links_searched_with_combo_finisher_ii_before_zero_wait_ban",
+                        )
                     continue
                 for key, row in path["per_act"].items():
                     act = int(key.split("_")[1])
@@ -6558,8 +6580,15 @@ def main() -> None:
                         for n in sorted(gained, key=int)
                         if synced["tg"].eff_nodes[n].get("isNotable")
                     ]
-                    metrics = campaign["acts"][key]["metrics"]
+                    act_row = campaign["acts"][key]
+                    metrics = act_row["metrics"]
                     row["skill_id"] = metrics["skill_id"]
+                    # Links and loadout can be retuned after the path search; show the settled ones.
+                    row["weapon"] = act_row.get("weapon_base", row.get("weapon"))
+                    row["profile"] = act_row.get("gear_profile", row.get("profile"))
+                    for slot in ("main_boss", "main_clear"):
+                        sk_nm, sups = act_row["skill_setup"][slot]
+                        row[slot] = f"{sk_nm} ({', '.join(sups)})"
                     for field in ("boss_dps", "clear_dps", "life", "eff_ms_pct", "objective"):
                         row[field] = metrics[field]
                 path["mean_objective"] = round(sum(r["objective"] for r in path["per_act"].values()) / 6, 5)

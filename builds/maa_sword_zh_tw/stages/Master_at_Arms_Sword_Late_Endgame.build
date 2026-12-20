@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 終局後期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<rgb(110, 195, 255)>{精魂配置（100/100 精魂）：}鮮血之捷＋狂戰（活力 II）。\n<green>{清怪（純單鍵／可選位移／多鍵姿態強化）：}純單鍵清圖可直接 武器組 I 按住旋風斬（零額外按鍵、移動速度略快但傷害與覆蓋較低）；趕路換群可另按可選位移技能風切突刺；多鍵進階姿態強化：沒球時先對耐打的敵人施放狙擊者印記（不綁永恆印記，1 次暴擊即消耗印記立即回球），再按住旋風斬打出暴擊，無須擊殺。若趕路時風切突刺已擊殺回球，可省略印記。有狂怒球時按住浴血之刃進姿態，再按住旋風斬觸發血腥姿態血波浪（6 秒）。強化結束後，有球再重複，沒球就繼續普通旋風斬（連續怪群每 10 秒約 2.50 次額外操作，含風切突刺／印記／姿態）；同時貝雷克的冰與雷之曲常駐疊加感電地面 +50% 額外閃電傷害。\n<orange>{打王：}狙擊者印記（冷開局先掛印記，旋風斬暴擊回滿 3 顆狂怒球） → 旋風斬疊 8 連擊（武器組 II 鎖定） → 沙塵斬（消耗狂怒球進沙戮姿態） → 煉獄戰吼（賦能滅世天切） → 每輪出刀前，若印記已消耗且冷卻完畢，補上狙擊者印記 → 滅世天切蓄滿釋放。\n<rgb(150, 210, 255)>{取捨與預算說明：}王戰增益採冷開局先回球再開姿態與戰吼，雖較單純按住旋風斬多 3–4 個主動操作且首發滅世天切須先完成前置節奏，但單體實戰爆發與續航均明顯更高；已標價配件＋估價珠寶小計 14.98 神聖石（小計上限 15.0 神聖石），另有 7 件市價未定稀有裝備之採購上限合計 9.97 神聖石（非實際報價，與小計合計上限 24.95／25.0 神聖石）。\n起手不用等榮耀。後續循環滿 100 榮耀時再施放沙暴衝擊。\n後續循環有狂怒球時，先用浴血之刃進入血腥姿態，再用旋風斬。\n\n<rgb(110, 195, 255)>{套裝 I：}風切突刺\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼、沙暴衝擊\n<rgb(110, 195, 255)>{兩套皆開：}旋風斬、浴血之刃、狙擊者印記、鮮血之捷、雷霆震懾、狂戰",
+  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋狂戰。\n<green>{清怪：}風切突刺（切套裝 I） → 按住旋風斬；有狂怒球按住浴血之刃觸發血波。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 滅世天切；後續循環補浴血之刃；滿榮耀放沙暴衝擊。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、旋風斬、浴血之刃、鮮血之捷、雷霆震懾、狂戰\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼、沙暴衝擊、狙擊者印記、旋風斬、浴血之刃、鮮血之捷、雷霆震懾、狂戰",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -72,6 +72,15 @@
       ]
     },
     {
+      "id": "fire38",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+    },
+    {
       "id": "templar_druid_notable1",
       "level_interval": [
         1,
@@ -108,15 +117,6 @@
       ],
       "weapon_set": 2,
       "additional_text": "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
-    },
-    {
-      "id": "area_attacks1",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
     },
     {
       "id": "attack_speed54",
@@ -158,15 +158,6 @@
       ]
     },
     {
-      "id": "area_of_effect23",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
-    },
-    {
       "id": "strength41",
       "level_interval": [
         1,
@@ -206,7 +197,7 @@
       "additional_text": "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
     },
     {
-      "id": "area_attacks27",
+      "id": "melee12",
       "level_interval": [
         1,
         100
@@ -247,15 +238,6 @@
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "area_of_effect1",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
     },
     {
       "id": "area_attacks4",
@@ -312,7 +294,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{珠寶：}稀有紅寶石珠寶（紅寶石）\n暴擊傷害加成提高 16%\n賦能攻擊傷害提高 16%"
+      "additional_text": "<green>{珠寶：}稀有綠寶石珠寶（綠寶石）\n攻擊速度提高 3%\n暴擊傷害加成提高 16%"
     },
     {
       "id": "slams4",
@@ -390,12 +372,21 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
+      "id": "attack_speed4",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+    },
+    {
       "id": "jewel_slot1995",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{珠寶：}稀有紅寶石珠寶（紅寶石）\n暴擊傷害加成提高 16%\n賦能攻擊傷害提高 16%"
+      "additional_text": "<green>{珠寶：}稀有綠寶石珠寶（綠寶石）\n攻擊速度提高 3%\n暴擊傷害加成提高 16%"
     },
     {
       "id": "strength102",
@@ -451,6 +442,15 @@
       ]
     },
     {
+      "id": "attack_speed33",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+    },
+    {
       "id": "strength19",
       "level_interval": [
         1,
@@ -465,15 +465,6 @@
         100
       ],
       "additional_text": "選擇智慧（+5 智慧）"
-    },
-    {
-      "id": "area_attacks5_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
     },
     {
       "id": "strength48",
@@ -520,30 +511,12 @@
       ]
     },
     {
-      "id": "area_attacks2",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
-    },
-    {
       "id": "strength76",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "area_attacks26",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
     },
     {
       "id": "intelligence34",
@@ -764,6 +737,15 @@
       "additional_text": "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
     },
     {
+      "id": "melee55",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+    },
+    {
       "id": "armour22",
       "level_interval": [
         1,
@@ -872,6 +854,15 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
+      "id": "fire10",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+    },
+    {
       "id": "passive_keystone_blood_magic",
       "level_interval": [
         1,
@@ -926,15 +917,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "area_attacks13",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
     },
     {
       "id": "strength58",
@@ -1020,6 +1002,15 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
+      "id": "fire16",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+    },
+    {
       "id": "duelist77",
       "level_interval": [
         1,
@@ -1056,6 +1047,15 @@
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "melee54",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
     },
     {
       "id": "duelist105",
@@ -1256,7 +1256,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{二昇選擇：}選擇「沙丘之沙」（重度暈眩觸發沙盤與血池強化旋風斬）。"
+      "additional_text": "<green>{二昇選擇：}選擇「沙丘之沙」（重度暈眩敵人時觸發沙盤）。"
     },
     {
       "id": "AscendancyDuelist1Style1Choice2Small2",
@@ -1349,10 +1349,10 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。進入姿態後持續移動並引導，萌發 II 在 2 秒後達到最高加成。怪群分散時可將萌發 II 換成增幅光環 II，擴大範圍但降低持續傷害。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
@@ -1591,7 +1591,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{印記回球（停在 12 等）：}暴擊獲高額暴傷並回球（普通 1／稀有 2／傳奇 3 顆）。",
+      "additional_text": "<orange>{【套裝 II】}<rgb(110, 195, 255)>{印記回球（停在 12 等）：}打王第一鍵，施放即切套裝 II 再疊連擊；暴擊獲高額暴傷並回球（普通 1／稀有 2／傳奇 3 顆）。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
@@ -1811,7 +1811,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{魔力藥劑：}免用（血之代價祭血術）。"
+      "additional_text": "<rgb(110, 195, 255)>{魔力藥劑：}免用（祭血術改以生命施放技能）。"
     },
     {
       "inventory_id": "Charm1",
