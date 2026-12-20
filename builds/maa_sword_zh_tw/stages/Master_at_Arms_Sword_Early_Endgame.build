@@ -59,7 +59,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "area_attacks44",
@@ -120,7 +120,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "projectiles21_",
@@ -207,7 +207,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "intelligence7",
@@ -274,7 +274,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "evasion_and_energy_shield26",
@@ -297,7 +297,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "two_handed18",
@@ -394,7 +394,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "bleed36",
@@ -416,7 +416,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "duelist74",
@@ -464,7 +464,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "dexterity8",
@@ -472,7 +472,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "criticals3",
@@ -555,7 +555,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "projectiles28_",
@@ -694,7 +694,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "two_handed20",
@@ -803,7 +803,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "jewel_slot1960",
@@ -916,7 +916,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{三昇選擇：}選擇「防禦架勢」（每 4 秒偏斜首次擊中並賦予狂怒球）。"
+      "additional_text": "<green>{四昇選擇：}選擇「防禦架勢」（每 4 秒偏斜首次擊中並賦予狂怒球）。"
     },
     {
       "id": "AscendancyDuelist1Style1Choice2Small1",
@@ -931,7 +931,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{四昇選擇：}選擇「文化傳承」（卡魯神器／瓦爾神器／馬拉克斯神器）。"
+      "additional_text": "<green>{三昇選擇：}選擇「文化傳承」（卡魯神器／瓦爾神器／馬拉克斯神器）。"
     },
     {
       "id": "AscendancyDuelist1Style3Choice3Notable1",
@@ -939,7 +939,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{四昇文化：}卡魯神器（+200 最大生命、攻擊獲得生命消耗 15% 附加物理傷害）。"
+      "additional_text": "<green>{三昇文化：}卡魯神器（+200 最大生命、攻擊獲得生命消耗 15% 附加物理傷害）。"
     }
   ],
   "skills": [

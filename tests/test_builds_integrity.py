@@ -595,3 +595,44 @@ def test_every_exported_attribute_connects_a_target_on_each_active_weapon_set():
                 for i in active:
                     if nodes[i].get("isGenericAttribute") or nodes[i].get("name") == "Attribute":
                         assert i in connected and targets - reachable(i), (prefix, label, weapon, i)
+
+
+def test_all_20_xml_stages_ascendancy_graph_connected():
+    """Global invariant: EVERY ascendancy node across ALL 20 XML stages (Monk & Duelist) must form a single
+    connected subgraph rooted at its class's `isAscendancyStart` node strictly within ascendancy nodes."""
+    asc_set = {
+        nid
+        for nid, nd in NODES.items()
+        if str(nd.get("id") or "").startswith("Ascendancy") or bool(nd.get("isAscendancyStart"))
+    }
+    labels = [*(f"Act_{i}" for i in range(1, 7)), "Early_Endgame", "Mid_Endgame", "Late_Endgame", "Chase"]
+    total_checked = 0
+    for xml_path in (
+        P.INVOKER_POB_DIR / "invoker.xml",
+        P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml",
+    ):
+        specs = ET.parse(xml_path).findall("Tree/Spec")
+        assert len(specs) == 10, f"Expected 10 Tree/Spec stages in {xml_path}, got {len(specs)}"
+        for label, spec in zip(labels, specs, strict=True):
+            total_checked += 1
+            allocated = {n for n in (spec.get("nodes") or "").split(",") if n}
+            asc_alloc = allocated & asc_set
+            if not asc_alloc:
+                continue
+            starts = [n for n in asc_alloc if NODES[n].get("isAscendancyStart")]
+            assert len(starts) == 1, f"{xml_path.name} {label}: expected 1 isAscendancyStart, got {starts}"
+            start = starts[0]
+            vis: set[str] = {start}
+            q: deque[str] = deque([start])
+            while q:
+                u = q.popleft()
+                for v in ADJ[u]:
+                    if v in asc_alloc and v not in vis:
+                        vis.add(v)
+                        q.append(v)
+            disconnected = sorted(asc_alloc - vis, key=int)
+            assert not disconnected, (
+                f"{xml_path.name} {label}: disconnected ascendancy node(s) {disconnected} "
+                f"from start {start} ({NODES[start].get('name')})"
+            )
+    assert total_checked == 20

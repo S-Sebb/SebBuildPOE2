@@ -143,6 +143,8 @@ class ScoreWeights:
     attribute_weight: float = 0.50
     downside_weight: float = 0.45
     lavianga_active: bool = False
+    has_armour_break: bool | None = None
+    active_ailments: frozenset[str] | None = None
 
 
 DEFAULT_SCORE_WEIGHTS: ScoreWeights = ScoreWeights()
@@ -678,6 +680,7 @@ _DOWNSIDE_KEY_WEIGHT: dict[str, float] = {
     "less_spirit": 0.85,
     "mana_cost_inc": 0.65,
     "life_cost_inc": 0.65,
+    "reduced_armour_evasion_and_energy_shield": 2.2,
 }
 
 
@@ -710,12 +713,63 @@ def _sum_weighted(bucket: Mapping[str, float], table: Mapping[str, float], defau
     return sum(abs(float(val)) * table.get(k, default_w) for k, val in bucket.items())
 
 
+_ARMOUR_BREAK_OFFENCE_KEYS: frozenset[str] = frozenset(
+    {
+        "armour_break_inc",
+        "maim_on_full_armour_break",
+        "broken_armour_no_enemy_regen",
+        "broken_armour_ele_taken",
+    }
+)
+_ARMOUR_BREAK_UTILITY_KEYS: frozenset[str] = frozenset({"armour_break_dur_inc"})
+
+
+def _ailment_cond_line_active(
+    raw_line: str,
+    profile: BuildArchetypeProfile,
+    active_ailments: frozenset[str] | None,
+) -> bool:
+    """Return True iff the ailment required by an `inc_dmg_with_ailment_cond` stat line is inflicted by the build."""
+    sl = raw_line.lower()
+    if active_ailments is not None:
+        ails = {a.lower() for a in active_ailments}
+        has_ignite = bool(ails & {"ignite", "ignited", "burning", "burn"})
+        has_bleed = bool(ails & {"bleed", "bleeding"})
+        has_shock = bool(ails & {"shock", "shocked"})
+        has_cold = bool(ails & {"chill", "chilled", "freeze", "frozen"})
+        has_poison = bool(ails & {"poison", "poisoned"})
+    else:
+        has_ignite = bool(profile.uses_ignite)
+        has_bleed = bool(profile.uses_bleed)
+        has_shock = bool(profile.uses_shock)
+        has_cold = bool(profile.uses_freeze_chill)
+        has_poison = bool(profile.uses_poison)
+
+    if "burning" in sl or "ignited" in sl or "ignite" in sl:
+        return has_ignite
+    if "bleeding" in sl or "bleed" in sl:
+        return has_bleed
+    if "shocked" in sl or "shock" in sl:
+        return has_shock
+    if "frozen" in sl or "freeze" in sl or "chilled" in sl or "chill" in sl:
+        return has_cold
+    if "poisoned" in sl or "poison" in sl:
+        return has_poison
+    if "elemental ailment" in sl:
+        return has_ignite or has_shock or has_cold
+    if "ailment" in sl:
+        return has_ignite or has_bleed or has_shock or has_cold or has_poison
+    return True
+
+
 def score_node_boss_clear(
     parsed_node: ParsedNodeStats,
     profile: BuildArchetypeProfile,
     weights: ScoreWeights | None = None,
     *,
     lavianga_active: bool | None = None,
+    has_armour_break: bool | None = None,
+    active_ailments: frozenset[str] | None = None,
 ) -> NodeScoreBreakdown:
     """Compute a clean deterministic Bossing vs. Clearing + Defence/Sustain/Utility score strictly from parsed stats.
 
@@ -724,13 +778,38 @@ def score_node_boss_clear(
     * Shared offence (`parsed_node.offence`) contributes to BOTH `boss_score` and `clear_score`.
     * AoE (`utility["inc_aoe"]`) is stored ONCE in `utility` (never doubled in aggregation) and derives clearing
       scenario value cleanly during scoring.
+    * `armour_break_inc` (and related Armour Break keys) score `0.0` when `has_armour_break=False` (or
+      `not profile.uses_armour_break`).
+    * `inc_dmg_with_ailment_cond` (e.g. Burning enemies `51369`/`56061`) scores `0.0` when the build does not
+      inflict that ailment (`active_ailments` or `profile`).
     * NO artificial `±1e-4` clamp and NO flat `+12.0 * count` conditional flag padding!
     """
     w = weights if weights is not None else DEFAULT_SCORE_WEIGHTS
     if not parsed_node.has_relevant_stats:
         return NodeScoreBreakdown(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
-    shared_off = _sum_weighted(parsed_node.offence, _OFFENCE_KEY_WEIGHT)
+    eff_ab_raw = w.has_armour_break if has_armour_break is None else bool(has_armour_break)
+    eff_armour_break = bool(profile.uses_armour_break) if eff_ab_raw is None else bool(eff_ab_raw)
+    eff_ailments = w.active_ailments if active_ailments is None else active_ailments
+
+    off_bucket: dict[str, float] = dict(parsed_node.offence)
+    if not eff_armour_break:
+        for _abk in _ARMOUR_BREAK_OFFENCE_KEYS:
+            off_bucket.pop(_abk, None)
+    if "inc_dmg_with_ailment_cond" in off_bucket:
+        ail_lines = [pl for pl in parsed_node.parsed_lines if pl.key == "inc_dmg_with_ailment_cond"]
+        if ail_lines:
+            active_val = sum(
+                abs(float(pl.value))
+                for pl in ail_lines
+                if _ailment_cond_line_active(pl.raw_line, profile, eff_ailments)
+            )
+            if active_val > 0.0:
+                off_bucket["inc_dmg_with_ailment_cond"] = active_val
+            else:
+                off_bucket.pop("inc_dmg_with_ailment_cond", None)
+
+    shared_off = _sum_weighted(off_bucket, _OFFENCE_KEY_WEIGHT)
     shared_off += _sum_weighted(parsed_node.conditionals, _CONDITIONAL_OFFENCE_KEY_WEIGHT, default_w=0.0)
     boss_only = _sum_weighted(parsed_node.boss, _BOSS_KEY_WEIGHT)
     clear_only = _sum_weighted(parsed_node.clear, _CLEAR_KEY_WEIGHT)
@@ -757,7 +836,11 @@ def score_node_boss_clear(
         }
     sustain_score = _sum_weighted(parsed_node.sustain, sustain_table)
     sustain_score += _sum_weighted(parsed_node.conditionals, _CONDITIONAL_SUSTAIN_KEY_WEIGHT, default_w=0.0)
-    utility_score = _sum_weighted(parsed_node.utility, _UTILITY_KEY_WEIGHT)
+    util_bucket: dict[str, float] = dict(parsed_node.utility)
+    if not eff_armour_break:
+        for _abuk in _ARMOUR_BREAK_UTILITY_KEYS:
+            util_bucket.pop(_abuk, None)
+    utility_score = _sum_weighted(util_bucket, _UTILITY_KEY_WEIGHT)
     utility_score += _sum_weighted(parsed_node.conditionals, _CONDITIONAL_UTILITY_KEY_WEIGHT, default_w=0.0)
     attr_score = _sum_weighted(parsed_node.attributes, _ATTR_KEY_WEIGHT)
     utility_score += attr_score * w.attribute_weight

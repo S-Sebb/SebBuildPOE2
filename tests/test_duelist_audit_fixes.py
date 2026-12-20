@@ -223,6 +223,8 @@ def test_m1_shock_and_awe_bursty_weave_glory_and_cast_time_cost(saved_maa_result
     p_sa_only = copy.deepcopy(p_sa)
     p_sa_only["manual_actions"]["rotation_flags"]["use_slicing_winds"] = False
     p_sa_only["use_slicing_winds"] = False
+    p_sa_only["manual_actions"]["rotation_flags"]["use_echoing_strikes"] = False
+    p_sa_only["use_echoing_strikes"] = False
     r_sa_only, *_ = opt._replay_tier("late", p_sa_only, stress=False)
     sa_only = r_sa_only["optional_skills"]["Shock and Awe"]
     sd_only = r_sa_only["offense"]["sustain_detail"]
@@ -325,3 +327,416 @@ def test_saved_results_clean_after_reopt(saved_maa_results: dict) -> None:
         if ac_opt is not None:
             assert ac_opt.get("bricks_sustain") is False, f"{tier} has bricked Ancestral Cry!"
             assert ac_opt.get("active") is True
+
+
+# ---------------------------------------------------------------------------
+# PR #71 Exhaustive 10-Stage Duelist Audit Regression Tests (P0 #1 .. P2 #8)
+# ---------------------------------------------------------------------------
+
+
+def test_p0_1_ascendancy_graph_connectivity_and_p1_2_trial_timing_and_labels(saved_maa_results: dict) -> None:
+    """P0 #1 & P1 #2: Every Duelist stage ascendancy tree is graph-connected from 62386, Act 4 has 4 pts (not 6),
+    and `{一昇/二昇/三昇/四昇}` labels dynamically match actual allocation order (never inverted)."""
+    # 1. verify_ascendancy_connected rejects disconnected M -> T (missing 45394 -> 30726) and accepts connected orders
+    bad_act3 = ["62386", "34463", "50042", "8478", "49122", "27144", "34566", "49874"]
+    bad_m_d = ["62386", "34463", "50042", "8478", "49122", "1276", "57008"]
+    good_m_f = ["62386", "34463", "50042", "8478", "49122", "45394", "30726"]
+    good_m_f_t = [*good_m_f, "27144", "34566", "49874"]
+    assert CO.verify_ascendancy_connected(bad_act3) is False
+    assert CO.verify_ascendancy_connected(bad_m_d) is False
+    assert CO.verify_ascendancy_connected(good_m_f) is True
+    assert CO.verify_ascendancy_connected(good_m_f_t) is True
+
+    # 2. Campaign stage trial timing is strictly {1:0, 2:2, 3:4, 4:4, 5:6, 6:6}
+    assert {a: CO.CAMPAIGN_STAGE_SPECS[a]["asc_pts"] for a in range(1, 7)} == {1: 0, 2: 2, 3: 4, 4: 4, 5: 6, 6: 6}
+
+    # 3. evaluate_campaign_act hard-rejects disconnected ascendancy trees
+    act3 = saved_maa_results["campaign_stages"]["acts"]["act_3"]
+    ev_bad = CO.evaluate_campaign_act(
+        3,
+        act3["alloc_nodes"],
+        act3["weapon_base"],
+        act3["gear_profile"],
+        act3["skill_setup"],
+        bad_act3,
+        travel_map_override=act3["travel_allocs"],
+    )
+    assert not ev_bad["legal"] and ev_bad["rejected_reason"] == "ascendancy_disconnected"
+
+    # 4. Dynamic `{一昇/二昇/三昇/四昇}` labels match M->F->T->D vs M->F->D->T without inversion
+    m_f_t_d = {
+        0: [],
+        2: ["62386", "34463", "50042", "8478", "49122"],
+        4: ["62386", "34463", "50042", "8478", "49122", "45394", "30726"],
+        6: ["62386", "34463", "50042", "8478", "49122", "45394", "30726", "27144", "34566", "49874"],
+        8: ["62386", "34463", "50042", "8478", "49122", "45394", "30726", "27144", "34566", "49874", "1276", "57008"],
+    }
+    assert "{二昇選擇：}" in (B._format_maa_asc_note_zh("30726", camp_asc_stages=m_f_t_d) or "")
+    assert "{三昇選擇：}" in (B._format_maa_asc_note_zh("34566", camp_asc_stages=m_f_t_d) or "")
+    assert "{三昇文化：}" in (B._format_maa_asc_note_zh("49874", camp_asc_stages=m_f_t_d) or "")
+    assert "{四昇選擇：}" in (B._format_maa_asc_note_zh("57008", camp_asc_stages=m_f_t_d) or "")
+
+    # 5. Saved campaign Acts 1-6 obey {0, 2, 4, 4, 6, 6} paid ascendancy points & 100% graph connectivity
+    expected_pts = {1: 0, 2: 2, 3: 4, 4: 4, 5: 6, 6: 6}
+    for act_i in range(1, 7):
+        ad = saved_maa_results["campaign_stages"]["acts"][f"act_{act_i}"]
+        assert ad["asc_pts"] == expected_pts[act_i]
+        assert CO.verify_ascendancy_connected(ad["asc_nodes"]), f"Act {act_i} disconnected asc: {ad['asc_nodes']}"
+
+
+def test_p1_3_combat_frenzy_pin_no_hob_circular_or_free_dash_inflation(saved_maa_results: dict) -> None:
+    """P1 #3: Combat Frenzy + Pin grants 0 charges if Pin is ONLY on Herald of Blood; Rending Dash + Pin pays real cast
+    time & hit-gated cadence instead of free 100% CD-capped charges."""
+    # 1. Herald of Blood + Pin alone MUST NOT qualify as a Frenzy source or grant cf_charges_6s!
+    hob_only_pin = {
+        "id": "test_hob_pin_only",
+        "main_boss": ("Worldcutter", ("Concentrated Area", "Stoicism I", "Brutality II")),
+        "main_clear": ("Cyclone", ("Mobility", "Brutality II", "Momentum")),
+        "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+        "buffs": [
+            ("Infernal Cry", ("Cooldown Recovery I", "Efficiency I")),
+            ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I")),
+            ("Herald of Blood", ("Magnified Area II", "Pin")),
+            ("Combat Frenzy", ("Charge Profusion I",)),
+        ],
+    }
+    assert CO._has_campaign_frenzy_source(hob_only_pin, []) is False
+    act3 = saved_maa_results["campaign_stages"]["acts"]["act_3"]
+    ev_hob_pin = CO.evaluate_campaign_act(
+        3,
+        act3["alloc_nodes"],
+        act3["weapon_base"],
+        act3["gear_profile"],
+        hob_only_pin,
+        act3["asc_nodes"],
+        travel_map_override=act3["travel_allocs"],
+    )
+    assert not ev_hob_pin["legal"] and ev_hob_pin["rejected_reason"] == "dead_combat_frenzy_without_pin"
+    for act_i in range(1, 7):
+        sk_a = saved_maa_results["campaign_stages"]["acts"][f"act_{act_i}"]["skill_setup"]
+        if any(b[0] == "Combat Frenzy" for b in sk_a.get("buffs", ())):
+            assert ("Pin" in sk_a["main_clear"][1]) or (
+                sk_a["dash"][0] == "Rending Dash" and "Pin" in sk_a["dash"][1]
+            ), f"Act {act_i} runs Combat Frenzy without Pin on main_clear or Rending Dash: {sk_a}"
+
+    # 2. Direct stance clear model: Rending Dash + Pin deducts cast time (`active_spin_frac` lower than main-skill Pin)
+    #    and returns 0.0 when rd_hit_post == 0!
+    st_main = CO._compute_campaign_stance_clear_model(
+        active_stance="blood",
+        has_rd_dash=False,
+        has_smark=False,
+        has_eternal_mark=False,
+        has_perp_charge=True,
+        unenh_pack_dps=3000.0,
+        mob_hp=1200.0,
+        mobs_in_rad=4.0,
+        rate_c=4.0,
+        hc_clr=0.95,
+        p_crit_c=0.10,
+        w_aps=1.3,
+        eff_as_c=1.2,
+        cyc_blood_pct=150.0,
+        cyc_sand_pct=80.0,
+        has_combat_frenzy_pin=True,
+        has_combat_frenzy_rd_pin=False,
+        combat_frenzy_cd_s=6.5,
+    )
+    st_rd_zero = CO._compute_campaign_stance_clear_model(
+        active_stance="blood",
+        has_rd_dash=False,
+        has_smark=False,
+        has_eternal_mark=False,
+        has_perp_charge=True,
+        unenh_pack_dps=3000.0,
+        mob_hp=1200.0,
+        mobs_in_rad=4.0,
+        rate_c=4.0,
+        hc_clr=0.95,
+        p_crit_c=0.10,
+        w_aps=1.3,
+        eff_as_c=1.2,
+        cyc_blood_pct=150.0,
+        cyc_sand_pct=80.0,
+        rd_hit_post=0.0,
+        rd_cd_s=4.5,
+        has_combat_frenzy_pin=False,
+        has_combat_frenzy_rd_pin=True,
+        combat_frenzy_cd_s=6.5,
+    )
+    st_rd_real = CO._compute_campaign_stance_clear_model(
+        active_stance="blood",
+        has_rd_dash=False,
+        has_smark=False,
+        has_eternal_mark=False,
+        has_perp_charge=True,
+        unenh_pack_dps=3000.0,
+        mob_hp=1200.0,
+        mobs_in_rad=4.0,
+        rate_c=4.0,
+        hc_clr=0.95,
+        p_crit_c=0.10,
+        w_aps=1.3,
+        eff_as_c=1.2,
+        cyc_blood_pct=150.0,
+        cyc_sand_pct=80.0,
+        rd_hit_post=600.0,
+        rd_cd_s=4.5,
+        rd_atk_t=0.60,
+        has_combat_frenzy_pin=False,
+        has_combat_frenzy_rd_pin=True,
+        combat_frenzy_cd_s=6.5,
+    )
+    assert st_rd_zero["cf_charges_6s"] == 0.0 and st_rd_zero["up_stance"] == 0.0
+    assert st_rd_real["cf_charges_6s"] > 0.0
+    assert st_rd_real["t_setup_cycle_s"] > st_main["t_setup_cycle_s"]
+    assert st_rd_real["active_spin_frac"] < st_main["active_spin_frac"]
+
+
+def test_p1_4_campaign_spirit_capped_at_guaranteed_quest_spirit(saved_maa_results: dict) -> None:
+    """P1 #4: Acts 1-6 strictly cap Spirit at guaranteed quest Spirit (30/30/60/60/100/100), never hidden Solar Amulet."""
+    expected_caps = {1: 30, 2: 30, 3: 60, 4: 60, 5: 100, 6: 100}
+    act3 = saved_maa_results["campaign_stages"]["acts"]["act_3"]
+    # 70 Spirit (HoB 30 + War Banner 30 + Precision I 10) MUST be hard-rejected in Act 3 even on hybrid_ev_spirit_offense!
+    sk_70 = {
+        "id": "a3_70_spirit_over_60_quest",
+        "main_boss": ("Worldcutter", ("Concentrated Area", "Heavy Swing", "Efficiency I")),
+        "main_clear": ("Cyclone", ("Magnified Area II", "Efficiency I", "Momentum")),
+        "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
+        "buffs": [
+            ("Infernal Cry", ("Cooldown Recovery I", "Efficiency I")),
+            ("Herald of Blood", ("Magnified Area II", "Brutality II", "Precision I")),
+            ("War Banner", ("Prolonged Duration II", "Magnified Area I")),
+        ],
+    }
+    ev_70 = CO.evaluate_campaign_act(
+        3,
+        act3["alloc_nodes"],
+        act3["weapon_base"],
+        "hybrid_ev_spirit_offense",
+        sk_70,
+        act3["asc_nodes"],
+        travel_map_override=act3["travel_allocs"],
+    )
+    assert not ev_70["legal"] and ev_70["rejected_reason"] == "spirit_overcap:70/60"
+
+    # Saved Acts 1-6 all stay within guaranteed quest Spirit cap
+    for act_i, cap in expected_caps.items():
+        ad = saved_maa_results["campaign_stages"]["acts"][f"act_{act_i}"]
+        sp_d = (ad.get("metrics") or {}).get("spirit") or {}
+        sp_used = int(sp_d.get("used", 0))
+        sp_tot = int(sp_d.get("total", cap))
+        assert sp_tot == cap, f"Act {act_i} spirit_total={sp_tot} != quest cap {cap}"
+        assert sp_used <= cap, f"Act {act_i} spirit_used={sp_used} > quest cap {cap}"
+
+
+def test_p1_5_slicing_winds_honest_mapping_frenzy_and_full_links(saved_maa_results: dict) -> None:
+    """P1 #5: Slicing Winds checks mapping Frenzy surplus separately from bossing, counts manual casts in manual_actions,
+    and optimizes full legal support links instead of 1-link Brutality I."""
+    p_chase = _clean_chase_base(saved_maa_results)
+    p_chase["manual_actions"]["rotation_flags"]["use_slicing_winds"] = True
+    p_chase["use_slicing_winds"] = True
+    p_chase.get("searched_supports", {}).pop("Slicing Winds", None)
+    r_sw, *_ = opt._replay_tier("chase", p_chase, stress=False)
+
+    sw_opt = (r_sw.get("optional_skills") or {}).get("Slicing Winds")
+    assert sw_opt is not None
+    # Never falls back to 1-link Brutality I!
+    assert len(sw_opt["supports"]) >= 4 and sw_opt["supports"] != ["Brutality I"]
+    assert r_sw["searched_supports"]["Slicing Winds"] == sw_opt["supports"]
+    # Mapping Frenzy surplus is tracked explicitly; if < 1.0 charge in 24s, map_active MUST be False and 0 visual credit!
+    if float(sw_opt["map_frenzy_surplus_24s"]) < 1.0:
+        assert sw_opt["map_active"] is False
+        assert sw_opt["map_uptime"] == 0.0
+        assert "slicing_winds" not in r_sw["flashiness"]["verified_visual_sources"]
+        assert "slicing_winds" not in r_sw["flashiness"]["verified_auto_trigger_sources"]
+    else:
+        assert sw_opt["map_active"] is True
+        assert any("Slicing Winds" in x for x in r_sw["manual_actions"]["mapping"]["optional_setup_inputs"])
+
+    # Bossing Slicing Winds cast is accounted for in manual_actions.bossing.setup_actions when boss_active!
+    if sw_opt["boss_active"]:
+        assert any(a.get("skill") == "Slicing Winds" for a in r_sw["manual_actions"]["bossing"]["setup_actions"])
+
+
+def test_p1_6_and_p2_7_8_guide_text_typo_dead_leaves_and_tree_audit() -> None:
+    """P1 #6 & P2 #7-#8: No unequipped skill mentions in .build guides, no '增幅光環 II' typo, no dead WS1 leaves
+    (19802/9046), and tree_audit zeros armour_break_inc / uninflicted ailment conditionals."""
+    from sebbuild_poe2.core import tree_audit as TA
+    from sebbuild_poe2.core import tree_parser as TP
+
+    # 1. tree_audit dead-node scoring fixes
+    pmap = TP.parse_tree_nodes(TP.MAA_2H_SWORD_PROFILE)
+    assert TA.score_node_boss_clear(pmap["19802"], TP.MAA_2H_SWORD_PROFILE, has_armour_break=False).total_score == 0.0
+    assert (
+        TA.score_node_boss_clear(
+            pmap["51369"], TP.MAA_2H_SWORD_PROFILE, active_ailments=frozenset({"bleed"})
+        ).total_score
+        == 0.0
+    )
+    assert (
+        TA.score_node_boss_clear(
+            pmap["56061"], TP.MAA_2H_SWORD_PROFILE, active_ailments=frozenset({"bleed"})
+        ).total_score
+        == 0.0
+    )
+
+    # 2. All 10 exported .build files: no typo, no unequipped Cyclone/Slicing Winds/Worldcutter mentions, no dead WS1 leaves
+    stage_dir = REPO_ROOT / "builds" / "maa_sword_zh_tw" / "stages"
+    nodes = E.RAW_NODES
+    id2nid = {v["id"]: k for k, v in nodes.items() if k.isdigit() and "id" in v}
+    adj: dict[str, set[str]] = {}
+    for k, v in nodes.items():
+        if not k.isdigit():
+            continue
+        for nb in (v.get("in") or []) + (v.get("out") or []):
+            snb = str(nb)
+            if snb in nodes:
+                adj.setdefault(k, set()).add(snb)
+                adj.setdefault(snb, set()).add(k)
+
+    for fp in sorted(stage_dir.glob("*.build")):
+        raw = fp.read_text(encoding="utf-8")
+        assert "增幅光環 II" not in raw, f"Typo '增幅光環 II' leaked in {fp.name}"
+        doc = json.loads(raw)
+        eq_ids = {sk["id"] for sk in doc["skills"]}
+        has_cyc = "Metadata/Items/Gem/SkillGemCyclone" in eq_ids
+        has_sw = "Metadata/Items/Gems/SkillGemSlicingWinds" in eq_ids
+        has_wc = "Metadata/Items/Gems/SkillGemWorldcutter" in eq_ids
+        # Check all tooltips & description for unequipped skill mentions
+        all_texts = (
+            [doc["description"]]
+            + [s.get("additional_text", "") for s in doc["skills"]]
+            + [s.get("additional_text", "") for s in doc["inventory_slots"]]
+            + [p.get("additional_text", "") for p in doc["passives"]]
+        )
+        joined = "\n".join(all_texts)
+        if not has_cyc:
+            assert "旋風斬" not in joined, f"{fp.name} mentions unequipped 旋風斬"
+        if not has_sw:
+            assert "風切居合" not in joined, f"{fp.name} mentions unequipped 風切居合"
+        else:
+            assert "風切居合" in doc["description"], f"{fp.name} equips 風切居合 but omits it from description"
+        if not has_wc:
+            assert "滅世天切" not in joined, f"{fp.name} mentions unequipped 滅世天切"
+
+        # No dead degree-1 WS1 leaves (`19802` Critical Armour Break or `9046` -10% AR/EV/ES)!
+        ws1_nids = {
+            id2nid[p["id"]]
+            for p in doc["passives"]
+            if p.get("weapon_set") == 1 and not str(nodes[id2nid[p["id"]]].get("id", "")).startswith("Ascendancy")
+        }
+        s1_all = {
+            id2nid[p["id"]]
+            for p in doc["passives"]
+            if p.get("weapon_set") != 2 and not str(nodes[id2nid[p["id"]]].get("id", "")).startswith("Ascendancy")
+        } | {"50986"}
+        for dead_nid in ("19802", "9046"):
+            if dead_nid in ws1_nids:
+                deg = sum(1 for nb in adj.get(dead_nid, ()) if nb in s1_all)
+                assert deg > 1, f"{fp.name} has dead degree-1 WS1 leaf {dead_nid} ({nodes[dead_nid].get('name')})"
+
+
+def test_pr70_review_fixes_zero_travel_flips_zero_camp_xml_spirit_and_slicing_winds_greentusk(
+    saved_maa_results: dict,
+) -> None:
+    """PR #70 review regressions:
+    1. Strictly 0 travel flips across every stage transition (Act 1->6, Act 6->Early, Early->Mid).
+    2. Strictly 0 gear Spirit (no Solar Amulet / +N to Spirit) on Acts 1-6 exported PoB2 XML items.
+    3. Slicing Winds models Priority-1 Brutality II (+30% Extra Phys, 50% less Ele), Pure Brutality (30% more Phys,
+       0 Ele/Chaos), and Execute II (+50% more hit dmg vs Low Life <=35%) honestly.
+    4. Greentusk + Slicing Winds BOTH appear in manual_actions['bossing']['setup_actions'] (7 actions / 9 buttons).
+    """
+    import xml.etree.ElementTree as ET
+
+    # 1. Zero travel flips across all audited transitions
+    prog = saved_maa_results["progression_audit"]
+    for key in (
+        "Act 1 → Act 2",
+        "Act 2 → Act 3",
+        "Act 3 → Act 4",
+        "Act 4 → Act 5",
+        "Act 5 → Act 6",
+        "Act 6 → Early",
+        "Early → Mid",
+    ):
+        assert prog[key]["travel_flips"] == 0, f"{key} had non-zero travel_flips: {prog[key]}"
+
+    # 2. Zero gear Spirit on Acts 1-6 exported PoB2 XML items
+    xml_path = REPO_ROOT / "builds" / "maa_sword_zh_tw" / "pob2" / "master_at_arms_sword_10stage.xml"
+    root = ET.fromstring(xml_path.read_text(encoding="utf-8"))
+    items_by_id = {el.attrib["id"]: (el.text or "") for el in root.findall("./Items/Item")}
+    item_sets = root.findall("./Items/ItemSet")
+    assert len(item_sets) == 10
+    for act_i in range(1, 7):
+        iset = item_sets[act_i - 1]
+        for slot_el in iset.findall("Slot"):
+            iid = slot_el.attrib.get("itemId", "0")
+            if iid == "0" or iid not in items_by_id:
+                continue
+            txt = items_by_id[iid]
+            assert "Solar Amulet" not in txt, f"Act {act_i} XML {slot_el.attrib.get('name')} equips Solar Amulet!"
+            assert "to Spirit" not in txt, f"Act {act_i} XML {slot_el.attrib.get('name')} leaks gear Spirit:\n{txt}"
+
+    # 3. Priority-1 Brutality II (+30% Extra Phys, 50% less Ele), Pure Brutality, and Execute II on Slicing Winds
+    late = copy.deepcopy(saved_maa_results["late"])
+    p_no_heft_sw = opt._make_fc_variant_payload(
+        late,
+        opt_override={"use_slicing_winds": True},
+        ss_override={"Slicing Winds": ["Prolonged Duration II"]},
+    )
+    p_base_sw = opt._make_fc_variant_payload(
+        late,
+        opt_override={"use_slicing_winds": True},
+        ss_override={"Slicing Winds": ["Prolonged Duration II", "Heft"]},
+    )
+    p_brut2_sw = opt._make_fc_variant_payload(
+        late,
+        opt_override={"use_slicing_winds": True},
+        ss_override={"Slicing Winds": ["Brutality II", "Prolonged Duration II", "Heft"]},
+    )
+    p_exec2_sw = opt._make_fc_variant_payload(
+        late,
+        opt_override={"use_slicing_winds": True},
+        ss_override={"Slicing Winds": ["Brutality II", "Prolonged Duration II", "Heft", "Execute II"]},
+    )
+    p_pure_sw = opt._make_fc_variant_payload(
+        late,
+        opt_override={"use_slicing_winds": True},
+        ss_override={"Slicing Winds": ["Pure Brutality", "Prolonged Duration II", "Heft"]},
+    )
+    r_no_heft_sw, *_ = opt._replay_tier("late", p_no_heft_sw, stress=False)
+    r_base_sw, *_ = opt._replay_tier("late", p_base_sw, stress=False)
+    r_brut2_sw, *_ = opt._replay_tier("late", p_brut2_sw, stress=False)
+    r_exec2_sw, *_ = opt._replay_tier("late", p_exec2_sw, stress=False)
+    r_pure_sw, *_ = opt._replay_tier("late", p_pure_sw, stress=False)
+    sw_nh = r_no_heft_sw["optional_skills"]["Slicing Winds"]
+    sw_b0 = r_base_sw["optional_skills"]["Slicing Winds"]
+    sw_b2 = r_brut2_sw["optional_skills"]["Slicing Winds"]
+    sw_ex = r_exec2_sw["optional_skills"]["Slicing Winds"]
+    sw_pb = r_pure_sw["optional_skills"]["Slicing Winds"]
+    # Priority-1 `Heft.txt:60-66`: +30% more Maximum Physical Hit Damage strictly exceeds flat 1.15x when p_max > p_min!
+    assert sw_b0["shockwave_conservative_dps"] > sw_nh["shockwave_conservative_dps"] * 1.18
+    assert sw_b2["extra_phys_pct"] == pytest.approx(30.0)
+    assert sw_b2["ele_more_mult"] == pytest.approx(0.50)
+    assert sw_b2["shockwave_conservative_dps"] > sw_b0["shockwave_conservative_dps"] * 1.15
+    assert sw_ex["execute_boss_mult"] == pytest.approx(1.0 / (0.65 + 0.35 / 1.50), rel=1e-3)
+    assert sw_ex["shockwave_conservative_dps"] == pytest.approx(
+        sw_b2["shockwave_conservative_dps"] * (1.0 / (0.65 + 0.35 / 1.50)), rel=1e-2
+    )
+    assert sw_pb["extra_phys_pct"] == pytest.approx(0.0)
+    assert sw_pb["ele_more_mult"] == pytest.approx(0.0)
+
+    # 4. Greentusk + Slicing Winds BOTH recorded in manual_actions['bossing']['setup_actions'] (7 actions / 9 buttons)
+    p_gt_sw = opt._make_fc_variant_payload(
+        late,
+        gs_override={"use_ws3_greentusk": True},
+        opt_override={"use_slicing_winds": True},
+        drop_travel=True,
+    )
+    r_gt_sw, *_ = opt._replay_tier("late", p_gt_sw, stress=False)
+    boss_ma = r_gt_sw["manual_actions"]["bossing"]
+    setup_names = [a["skill"] for a in boss_ma["setup_actions"]]
+    assert "Engage" in setup_names and "Slicing Winds" in setup_names, setup_names
+    assert len(boss_ma["setup_actions"]) == 7, setup_names
+    assert boss_ma["setup_button_count"] == 7
+    assert boss_ma["total_combat_buttons"] == 9

@@ -598,7 +598,8 @@ def test_cyclone_dw_mitigates_hands_independently_and_ezomyte_curse_and_cold_lee
                 "cdps": 0.0,
                 "total_dps": 62.5,
             },
-            computed_global={k: v for k, v in it.computed_global.items() if k != "melee_gem_lv"},
+            computed_global={},
+            augments=[],
         )
         if it.slot == "Weapon2"
         else it

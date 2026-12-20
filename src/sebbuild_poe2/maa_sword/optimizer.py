@@ -51,16 +51,35 @@ def _maa_tree_parsed(has_blood_magic: bool) -> tuple[TP.BuildArchetypeProfile, d
     return prof, parsed
 
 
-def _score_maa_passive_node_breakdown(nid: str, *, has_blood_magic: bool = True) -> TA.NodeScoreBreakdown:
+@functools.lru_cache(maxsize=8192)
+def _score_maa_passive_node_breakdown(
+    nid: str,
+    *,
+    has_blood_magic: bool = True,
+    has_armour_break: bool = False,
+    active_ailments: frozenset[str] | None = None,
+) -> TA.NodeScoreBreakdown:
     """Whole-tree zero-value-audited Bossing vs. Clearing score via `core.tree_audit.score_node_boss_clear`."""
     prof, parsed_map = _maa_tree_parsed(has_blood_magic)
     pnode = parsed_map.get(str(nid))
     if pnode is None:
         return TA.NodeScoreBreakdown(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    return TA.score_node_boss_clear(pnode, prof)
+    return TA.score_node_boss_clear(
+        pnode,
+        prof,
+        has_armour_break=has_armour_break,
+        active_ailments=active_ailments,
+    )
 
 
-def _score_maa_passive_node(nid: str, eff_nodes: dict[str, dict], *, has_blood_magic: bool = True) -> float:
+def _score_maa_passive_node(
+    nid: str,
+    eff_nodes: dict[str, dict],
+    *,
+    has_blood_magic: bool = True,
+    has_armour_break: bool = False,
+    active_ailments: frozenset[str] | None = None,
+) -> float:
     """Boss+Clear analytical MAA Sword passive utility score backed by `core.tree_audit` (0 unexplained zeros!)."""
     if str(nid) not in eff_nodes:
         return -1e9
@@ -72,7 +91,61 @@ def _score_maa_passive_node(nid: str, eff_nodes: dict[str, dict], *, has_blood_m
         rel = TA.classify_node_relevance(pnode, prof, node_id=str(nid))
         if rel.status == "architectural_miss":
             return -1e6
-    return TA.score_node_boss_clear(pnode, prof).total_score
+    return _score_maa_passive_node_breakdown(
+        str(nid),
+        has_blood_magic=has_blood_magic,
+        has_armour_break=has_armour_break,
+        active_ailments=active_ailments,
+    ).total_score
+
+
+_WS1_DEAD_LEAF_IDS: frozenset[str] = frozenset({"9046"})
+
+
+@functools.lru_cache(maxsize=8)
+def _dead_ws1_leaf_nodes(has_blood_magic: bool, has_armour_break: bool) -> frozenset[str]:
+    """Precomputed set of passive node IDs that are zero-value or defensive-penalty leaves when at degree <= 1 in WS1."""
+    _, parsed_map = _maa_tree_parsed(has_blood_magic)
+    dead: set[str] = set(_WS1_DEAD_LEAF_IDS)
+    ail = frozenset({"bleed"})
+    for nid, pnode in parsed_map.items():
+        if pnode.kind in ("empty", "jewel_socket", "keystone", "travel"):
+            continue
+        bd = _score_maa_passive_node_breakdown(
+            nid,
+            has_blood_magic=has_blood_magic,
+            has_armour_break=has_armour_break,
+            active_ailments=ail,
+        )
+        if bd.clear_score <= 0.0 and bd.defence_score <= 0.0 and bd.utility_score <= 0.0 and bd.sustain_score <= 0.0:
+            dead.add(nid)
+    return frozenset(dead)
+
+
+def has_dead_ws1_leaf(
+    shared: Iterable[str],
+    ws1: Iterable[str],
+    adj: dict[str, set[str]] | dict[str, list[str]],
+    eff_nodes: dict[str, dict],
+    *,
+    root: str = "50986",
+    has_armour_break: bool = False,
+    has_blood_magic: bool = True,
+) -> bool:
+    """Return True if any degree-1 leaf of `ws1` is zero-value (e.g. `19802` with 0 Armour Break) or a
+    defensive-penalty small leaf (`9046`: +20% Crit Dmg / -10% Armour, EV & ES)."""
+    ws1_set = {str(n) for n in ws1}
+    if not ws1_set:
+        return False
+    dead_set = _dead_ws1_leaf_nodes(has_blood_magic, has_armour_break)
+    cand_dead = ws1_set & dead_set
+    if not cand_dead:
+        return False
+    active = {str(n) for n in shared} | ws1_set | {root}
+    for u in cand_dead:
+        if sum(1 for nb in adj.get(u, ()) if nb in active) <= 1:
+            return True
+    return False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1721,6 +1794,71 @@ def search_maa_supports(
         out_map["Blade Conduit"] = best_bc
     if bp.use_smark:
         out_map["Sniper's Mark"] = best_smark
+    if bp.use_slicing_winds:
+        sw_cands: list[tuple[str, ...]] = [
+            ("Brutality II", "Prolonged Duration II", "Heft", "Magnified Area II", "Perpetual Charge"),
+            ("Brutality II", "Prolonged Duration II", "Heft", "Perpetual Charge"),
+            ("Brutality II", "Prolonged Duration II", "Heft", "Magnified Area II"),
+            ("Brutality II", "Prolonged Duration II", "Heft", "Execute II"),
+            ("Brutality II", "Prolonged Duration II", "Heft", "Efficiency II"),
+        ]
+        best_sw = tuple(bp.slicing_winds_supports or v4.DEFAULT_SLICING_WINDS_SUPPORTS)
+        best_sw_sc = -1e18
+        for sw_s in sw_cands:
+            sw_bar_try = [
+                ("Worldcutter", list(best_wc)),
+                ("Cyclone", list(best_cyc)),
+                ("Slicing Winds", list(sw_s)),
+            ]
+            if GM.validate_skill_bar_legality(sw_bar_try, char_lv=char_lv, max_lineage_count=1):
+                continue
+            bp_sw = dataclasses.replace(
+                bp,
+                wc_supports=best_wc,
+                sb_supports=best_sb,
+                bb_supports=best_bb,
+                ss_supports=best_ss,
+                wb_supports=best_wb,
+                cyc_supports=best_cyc,
+                icry_supports=best_icry,
+                bc_supports=(best_bc if bp.use_blade_conduit else bp.bc_supports),
+                smark_supports=(best_smark if bp.use_smark else bp.smark_supports),
+                rd_supports=best_rd,
+                slicing_winds_supports=sw_s,
+                chase_use_atalui=("Atalui's Bloodletting" in best_wc),
+            )
+            try:
+                r_sw = v4.simulate_v3_build_tier(
+                    bp_sw,
+                    t,
+                    fixed_alloc_nodes=alloc_nodes,
+                    travel_allocs_override=travel_allocs,
+                    ws2_nodes_override=ws2_nodes,
+                    ws1_nodes_override=ws1_nodes,
+                    items_override=items_override,
+                    jewel_loadout=jewel_loadout,
+                    disconnected_nodes=disconnected_nodes,
+                    amulet_anoint=amulet_anoint,
+                    enforce_price_cap=False,
+                )
+            except (ValueError, AssertionError):
+                continue
+            if not r_sw["offense"]["sustain_detail"].get("sustain_ok", False):
+                continue
+            if r_sw["spirit"]["used"] > r_sw["spirit"]["total"]:
+                continue
+            sw_info_r = (r_sw.get("optional_skills") or {}).get("Slicing Winds") or {}
+            sc_sw = (
+                _maa_loadout_objective(r_sw)
+                + 0.02 * float(sw_info_r.get("map_uptime", 0.0))
+                + 0.005 * len(sw_s)
+                + (0.01 if "Magnified Area II" in sw_s else 0.0)
+            )
+            if sc_sw > best_sw_sc:
+                best_sw_sc = sc_sw
+                best_sw = sw_s
+                best_res = r_sw
+        out_map["Slicing Winds"] = best_sw
     return out_map, best_res
 
 
@@ -9823,8 +9961,8 @@ def _support_map(win_bp: v4.V3Blueprint) -> dict:
         out["Echoing Strikes"] = list(win_bp.echoing_strikes_supports)
     if win_bp.use_shock_and_awe and win_bp.shock_and_awe_supports:
         out["Shock and Awe"] = list(win_bp.shock_and_awe_supports)
-    if win_bp.use_slicing_winds and win_bp.slicing_winds_supports:
-        out["Slicing Winds"] = list(win_bp.slicing_winds_supports)
+    if win_bp.use_slicing_winds:
+        out["Slicing Winds"] = list(win_bp.slicing_winds_supports or v4.DEFAULT_SLICING_WINDS_SUPPORTS)
     if win_bp.use_ancestral_cry and win_bp.ancestral_cry_supports:
         out["Ancestral Cry"] = list(win_bp.ancestral_cry_supports)
     _clr_sm_bp = str(getattr(win_bp, "clear_skill_mode", "cyclone") or "cyclone").strip().lower()
@@ -12892,7 +13030,7 @@ def optimize_endgame_passive_tree_recursive(
                 return False
             if not audit_attribute_node_hygiene(active, tg.adj, effective_nodes, root=root).is_clean:
                 return False
-        return True
+        return not has_dead_ws1_leaf(sh, s1, tg.adj, effective_nodes, root=root, has_blood_magic=has_bm)
 
     def _run_batch(pool, jobs: list[tuple[str, str, list[str], list[str], dict]]) -> list[tuple[tuple, dict | None]]:
         if not jobs:
@@ -13107,6 +13245,9 @@ def optimize_endgame_passive_tree_recursive(
             # In recovery mode, run in small chunks sorted by shortest swap size so we exit immediately on first legal fix!
             if recovering:
                 jobs.sort(key=lambda j: (len(j[3]), j[3]))
+            cur_has_dead_ws1 = has_dead_ws1_leaf(
+                shared, ws1, tg.adj, effective_nodes, root=root, has_blood_magic=has_bm
+            )
             best_job = None
             best_eval = cur_eval
             for job, ev in _run_batch(pool, jobs):
@@ -13115,7 +13256,11 @@ def optimize_endgame_passive_tree_recursive(
                     continue
                 if ev["legal"]:
                     legal_simulated_count += 1
-                    if not (best_eval and best_eval["legal"]) or ev["rank_score"] > best_eval["rank_score"] + 1e-6:
+                    if (
+                        not (best_eval and best_eval["legal"])
+                        or (cur_has_dead_ws1 and best_job is None)
+                        or ev["rank_score"] > best_eval["rank_score"] + 1e-6
+                    ):
                         best_job = job
                         best_eval = ev
                 elif recovering and (
@@ -13342,7 +13487,10 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
     sa_active = bool(float(sa_info.get("uptime", 0.0)) > 0.0)
     sa_flashy_ok = bool(sa_active and sa_info.get("net_positive", True))
     sw_info = opt_skills.get("Slicing Winds") or {}
-    sw_active = bool(float(sw_info.get("uptime", 0.0)) > 0.0)
+    sw_active = bool(sw_info.get("map_active", float(sw_info.get("uptime", 0.0)) > 0.0))
+    sw_boss_active = bool(
+        sw_info.get("boss_active", float(sw_info.get("boss_uptime", sw_info.get("uptime", 0.0))) > 0.0)
+    )
     ac_info = opt_skills.get("Ancestral Cry") or {}
     ac_active = bool(ac_info.get("active"))
     dfb_info = opt_skills.get("Defiance Banner") or {}
@@ -13350,11 +13498,12 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
     cradle_active = bool((res.get("cradle_of_blood") or {}).get("active"))
 
     # Infrequent 10-20s periodic buffs go into `periodic_buff_buttons` instead of inflating every-pack `clear_active_buttons`!
+    sw_in_map_rec = any("Slicing Winds" in str(x) for x in (ma_map.get("recurring_setup_inputs") or ()))
     clear_btns = int(ma_map.get("ordinary_clear_button_count", ma_map.get("combat_button_count", 1)))
     periodic_btns = (
         (1 if es_active else 0)
         + (1 if sa_active else 0)
-        + (1 if sw_active else 0)
+        + (1 if (sw_active and not sw_in_map_rec) else 0)
         + (1 if ac_active else 0)
         + (1 if cradle_active else 0)
     )
@@ -13366,7 +13515,7 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
         boss_btns += 1
     if sa_active and "Shock and Awe" not in setup_skill_names:
         boss_btns += 1
-    if sw_active and "Slicing Winds" not in setup_skill_names:
+    if sw_boss_active and "Slicing Winds" not in setup_skill_names:
         boss_btns += 1
     if dfb_active and "Defiance Banner" not in setup_skill_names:
         boss_btns += 1
@@ -13798,7 +13947,14 @@ def select_maa_fun_comfort_winner(
 
 
 def _passes_fc_polish_gate(tier: str, row_chk: dict) -> bool:
-    """Enforce BOTH >=75% Std/Exp/Clear damage floors AND the strict >=5/7 fun_comfort gate after polish."""
+    """Enforce BOTH >=75% Std/Exp/Clear damage floors, WS1/WS2 EHP floors, AND strict >=5/7 fun_comfort gate after polish."""
+    if tier in MAA_POB_EHP_FLOORS:
+        if not meets_ehp_qualification(row_chk, tier, use_search_margin=True):
+            return False
+        if row_chk.get("alloc_nodes") and row_chk.get("weapon_set_2_nodes") is not None:
+            ws1_sel_chk, _ = _ws1_ehp_search_est(tier, row_chk, row_chk)
+            if not meets_pob_ehp_threshold(tier, float(ws1_sel_chk)):
+                return False
     rm = (row_chk.get("search_evidence") or {}).get("damage_optimum_ref")
     if not isinstance(rm, dict):
         return True
@@ -14611,7 +14767,9 @@ def _worker_ws1_marginal_clear(args: tuple) -> tuple[str, float | None, bool]:
     )
     if legal and key[0] == "-":
         # Only removals can lower Set I defences (an added node never removes life/armour/evasion).
-        legal = meets_pob_ehp_threshold(tier, _ws1_ehp_search_est(tier, payload, r)[0])
+        # Match `res_by_label` (`ok_ref`) using the reference WS1 EHP estimate so a pure-clear seed between
+        # `floor` and `floor + _WS1_EHP_MIRROR_MARGIN` never stalls at 0 ascent rounds.
+        legal = meets_pob_ehp_threshold(tier, _ws1_ehp_search_est(tier, payload, r)[1])
     return key, float(r["clearing"]["clear_dps"]), legal
 
 
@@ -14880,7 +15038,16 @@ def _ws1_clear_round(
         tr_sets = [
             (i, w1)
             for i, (w1, _c, _lb) in enumerate(traj)
-            if w1 != own_ws1 and PS._is_valid_endgame_split(shared, set(w1), ws2, B.DUELIST_ROOT, tg.adj, B.RAW_NODES)
+            if w1 != own_ws1
+            and PS._is_valid_endgame_split(
+                shared,
+                set(w1),
+                ws2,
+                B.DUELIST_ROOT,
+                tg.adj,
+                B.RAW_NODES,
+                has_blood_magic=((s_p.get("gear_spec") or {}).get("sustain_mode") != "mana"),
+            )
         ]
         gear = [(g_lbl, g_kw) for g_lbl, g_kw in _clear_gear_variants(t, s_p) if "no_sa" not in g_lbl]
         if not tr_sets and len(gear) <= 1:
@@ -15238,6 +15405,17 @@ def _expand_and_select_late_chase_fun_comfort(
                 _make_variant_payload(a_row, sp_pre=sp_k, drop_travel=(sp_k != cur_sp)),
                 tmpl_row,
             )
+        if is_refined and str((a_row.get("gear_spec") or {}).get("weapon_runes") or "") != "iron_iron":
+            _enqueue(
+                f"{a_lbl}|sp=wb_berserk_vit2|rune=iron_iron",
+                _make_variant_payload(
+                    a_row,
+                    sp_pre="wb_berserk_vit2",
+                    gs_override={"weapon_runes": "iron_iron"},
+                    drop_travel=(cur_sp != "wb_berserk_vit2"),
+                ),
+                tmpl_row,
+            )
 
         # Rotation sweep (1-btn clear vs dual-stance boss vs blood/sand stance) on top anchors (and pure-Boss/Clear checks!).
         for r_lbl, r_kw in _rot_variants:
@@ -15398,8 +15576,28 @@ def _expand_and_select_late_chase_fun_comfort(
                 {"boots_rune": "Legacy of Trampletoe", "use_cradle_of_blood": True} if t == "chase" else None
             )
             # Pure-DPS Cyclone bars x {own anoint, Deep Trance} x {own jewels, Prism of Belief +max Cyclone}.
+            _a_rf_pc = (a_row.get("manual_actions") or {}).get("rotation_flags") or {}
+            _a_has_opt_skill = bool(
+                _a_rf_pc.get("use_slicing_winds")
+                or _a_rf_pc.get("use_echoing_strikes")
+                or _a_rf_pc.get("use_shock_and_awe")
+            )
             for _cb_lbl, _cb_kw in _pure_clear_probe_variants(t, a_row):
                 _enqueue(f"{a_lbl}|pure_clr={_cb_lbl}", _make_variant_payload(a_row, **_cb_kw), tmpl_row)
+                if _a_has_opt_skill:
+                    _enqueue(
+                        f"{a_lbl}|pure_clr_noopt={_cb_lbl}",
+                        _make_variant_payload(
+                            a_row,
+                            opt_override={
+                                "use_slicing_winds": False,
+                                "use_echoing_strikes": False,
+                                "use_shock_and_awe": False,
+                            },
+                            **_cb_kw,
+                        ),
+                        tmpl_row,
+                    )
                 if _slum_asc is not None or _chase_clr_gs is not None:
                     _enqueue(
                         f"{a_lbl}|pure_clr_max={_cb_lbl}",
@@ -15407,6 +15605,11 @@ def _expand_and_select_late_chase_fun_comfort(
                             a_row,
                             asc_preset_override=_slum_asc,
                             gs_override=_chase_clr_gs,
+                            opt_override={
+                                "use_slicing_winds": False,
+                                "use_echoing_strikes": False,
+                                "use_shock_and_awe": False,
+                            },
                             drop_travel=True,
                             **_cb_kw,
                         ),
@@ -16770,6 +16973,32 @@ def _expand_and_select_late_chase_fun_comfort(
     win_ledger = ledger_by_label[win_label]
 
     out = dict(win_res)
+    # Never leave a dead/uncastable optional skill (active=False) on the skill bar due to a tie-break!
+    _out_rf = (out.get("manual_actions") or {}).get("rotation_flags") or {}
+    _out_opt = out.get("optional_skills") or {}
+    _dead_opt_flags: dict[str, bool] = {}
+    for _ok_name, _ok_flag in (
+        ("Echoing Strikes", "use_echoing_strikes"),
+        ("Slicing Winds", "use_slicing_winds"),
+        ("Shock and Awe", "use_shock_and_awe"),
+        ("Ancestral Cry", "use_ancestral_cry"),
+    ):
+        if _out_rf.get(_ok_flag) and not bool((_out_opt.get(_ok_name) or {}).get("active", False)):
+            _dead_opt_flags[_ok_flag] = False
+    if _dead_opt_flags:
+        _clean_p = copy.deepcopy(out)
+        _clean_p.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(_dead_opt_flags)
+        for _fk, _fv in _dead_opt_flags.items():
+            _clean_p[_fk] = _fv
+        for _ok_name, _ok_flag in (
+            ("Echoing Strikes", "use_echoing_strikes"),
+            ("Slicing Winds", "use_slicing_winds"),
+        ):
+            if _ok_flag in _dead_opt_flags and isinstance(_clean_p.get("searched_supports"), dict):
+                _clean_p["searched_supports"].pop(_ok_name, None)
+        _clean_p.pop("travel_allocs", None)
+        _clean_res, *_ = _replay_tier(t, _clean_p, stress=False)
+        out = {**out, **_clean_res}
     out["pob_ehp_est"] = float(out["defenses"].get("pob_total_ehp_est", 0.0))
     se_out = dict(win_tmpl.get("search_evidence") or {})
     se_out["whole_build_cost_ledger"] = win_ledger
@@ -17161,9 +17390,9 @@ def main() -> None:
                 _snap_file.write_bytes(Path(_baseline_resolved).read_bytes())
                 _lane_snap_path = str(_snap_file)
             if max_workers >= 12:
-                _w_late = max(lane_workers, round(max_workers * 0.46))
-                _w_chase = max(1, round(max_workers * 0.29))
-                _w_em = max(1, max_workers - _w_late - _w_chase)
+                _w_chase = max(lane_workers, round(max_workers * 0.52))
+                _w_late = max(1, round(max_workers * 0.31))
+                _w_em = max(1, max_workers - _w_chase - _w_late)
                 lane_worker_map = {"early,mid": _w_em, "late": _w_late, "chase": _w_chase}
             else:
                 lane_worker_map = {"early,mid": lane_workers, "late": lane_workers, "chase": lane_workers}
@@ -17473,7 +17702,7 @@ def main() -> None:
                 "chase": copy.deepcopy(synced["C"]),
                 "campaign_stages": copy.deepcopy(incumbent_snapshot_raw["campaign_stages"]),
             }
-            # Strip dead Open Wound from 0%-bleed Sand Scour on incumbent Early/Mid before authoritative replay!
+            # Strip dead Open Wound from 0%-bleed Sand Scour & prune any dead WS1 leaves (19802/9046) on incumbent Early/Mid!
             for _inc_t in ("early", "mid"):
                 _inc_r = inc_pack[_inc_t]
                 _inc_ss_l = (_inc_r.get("searched_supports") or {}).get("Sand Scour")
@@ -17487,6 +17716,66 @@ def main() -> None:
                         if len(_rep_ss) < len(_inc_ss_l) and _cand_s not in _rep_ss:
                             _rep_ss.append(_cand_s)
                     _inc_r["searched_supports"]["Sand Scour"] = _rep_ss
+                _inc_sh = set(_inc_r.get("alloc_nodes") or ()) - set(_inc_r.get("weapon_set_2_nodes") or ())
+                _inc_w1 = set(_inc_r.get("weapon_set_1_nodes") or ())
+                if has_dead_ws1_leaf(_inc_sh, _inc_w1, tg.adj, tg.eff_nodes, has_blood_magic=(_inc_t != "early")):
+                    _inc_r_fixed, _ = apply_recursive_passive_search(
+                        _inc_t,
+                        _inc_r,
+                        tg,
+                        modes=("ws1",),
+                        max_iters=3,
+                        workers=max_workers,
+                    )
+                    inc_pack[_inc_t] = _inc_r_fixed
+            # Re-optimize incumbent campaign_stages freshly if stale (disconnected asc, Act 4 != 4 pts, Spirit > quest cap, or A6->E travel flips)!
+            _inc_camp_acts = (inc_pack.get("campaign_stages") or {}).get("acts") or {}
+            _inc_a6e_flips = int(
+                ((incumbent_snapshot_raw.get("progression_audit") or {}).get("Act 6 → Early") or {}).get(
+                    "travel_flips", 0
+                )
+            )
+            _inc_camp_stale = (
+                len(_inc_camp_acts) != 6
+                or _inc_a6e_flips > 0
+                or any(
+                    (
+                        int(_inc_camp_acts.get(f"act_{_ai}", {}).get("asc_pts", -1))
+                        != int(CO.CAMPAIGN_STAGE_SPECS[_ai]["asc_pts"])
+                    )
+                    or not CO.verify_ascendancy_connected(_inc_camp_acts.get(f"act_{_ai}", {}).get("asc_nodes") or ())
+                    or int(
+                        ((_inc_camp_acts.get(f"act_{_ai}", {}).get("metrics") or {}).get("spirit") or {}).get(
+                            "used", 999
+                        )
+                    )
+                    > int(CO.CAMPAIGN_STAGE_SPECS[_ai]["spirit_cap"])
+                    or (
+                        any(
+                            b[0] == "Combat Frenzy"
+                            for b in (
+                                (_inc_camp_acts.get(f"act_{_ai}", {}).get("skill_setup") or {}).get("buffs") or ()
+                            )
+                        )
+                        and not CO._has_campaign_frenzy_source(
+                            _inc_camp_acts.get(f"act_{_ai}", {}).get("skill_setup") or {}, ()
+                        )
+                    )
+                    for _ai in range(1, 7)
+                )
+            )
+            if _inc_camp_stale:
+                inc_pack["campaign_stages"] = CO.optimize_campaign_acts_1_to_6(
+                    inc_pack["early"],
+                    tg=tg,
+                    all_endgame_results={
+                        "early": inc_pack["early"],
+                        "mid": inc_pack["mid"],
+                        "late": inc_pack["late"],
+                        "chase": inc_pack["chase"],
+                    },
+                    max_workers=max_workers,
+                )
             # Upgrade incumbent Early from 70/100 Spirit `hob_vit2` to 100/100 `hob_attr_vit2` (Attrition T4/Lv10, 30 Sp!)
             # whenever legal and strictly higher Early objective (zero downside, zero respec!).
             _inc_e0 = inc_pack["early"]
@@ -17771,7 +18060,7 @@ def main() -> None:
     tmaps = synced["travel_maps_by_stage"]
     prog_audit: dict[str, dict] = {}
     camp_asc_by_act = synced.get("camp_asc_stages") or B.ASC_STAGES
-    _asc_pts_by_act = {1: 0, 2: 2, 3: 4, 4: 6, 5: 6, 6: 6}
+    _asc_pts_by_act = {1: 0, 2: 2, 3: 4, 4: 4, 5: 6, 6: 6}
 
     def _asc_diff(prev_a: Iterable[str], next_a: Iterable[str]) -> dict:
         pa = {str(n) for n in prev_a} - {"62386", "39383"}
@@ -17821,7 +18110,7 @@ def main() -> None:
             | set(asc_d["asc_removed"])
             | {m["node"] for m in ws_aud["ws_reassignments"]}
         )
-        prog_audit[f"Act {a_prev} -> Act {a_next}"] = {
+        prog_audit[f"Act {a_prev} → Act {a_next}"] = {
             "respec_points": rep_c.respec_points,
             "removed": len(rep_c.removed_nodes),
             "travel_flips": len(rep_c.travel_flips),
@@ -17860,7 +18149,7 @@ def main() -> None:
         | set(asc_a6_e["asc_removed"])
         | {m["node"] for m in ws_a6_e["ws_reassignments"]}
     )
-    prog_audit["Act 6 -> Early"] = {
+    prog_audit["Act 6 → Early"] = {
         "respec_points": rep_a6_e.respec_points,
         "removed": len(rep_a6_e.removed_nodes),
         "travel_flips": len(rep_a6_e.travel_flips),
@@ -17897,7 +18186,7 @@ def main() -> None:
         | set(asc_e_m["asc_removed"])
         | {m["node"] for m in ws_e_m["ws_reassignments"]}
     )
-    prog_audit["Early -> Mid"] = {
+    prog_audit["Early → Mid"] = {
         "respec_points": rep_e_m.respec_points,
         "removed": len(rep_e_m.removed_nodes),
         "travel_flips": len(rep_e_m.travel_flips),

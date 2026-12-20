@@ -140,6 +140,8 @@ def test_clear_gear_variants_and_drop_travel_ws1_ehp_estimate() -> None:
     # Explicitly verify the `no_sa` drop-Shock-and-Awe variant when Shock and Awe is enabled on Late.
     late_row_sa = copy.deepcopy(late_row)
     late_row_sa.setdefault("manual_actions", {}).setdefault("rotation_flags", {})["use_shock_and_awe"] = True
+    if isinstance(late_row_sa.get("gear_spec"), dict):
+        late_row_sa["gear_spec"]["weapon_runes"] = "iron_iron"
     late_vars = dict(opt._clear_gear_variants("late", late_row_sa))
     assert "rune=saqawal_iron|no_sa|em_as_cd" in late_vars
     em_late = late_vars["rune=saqawal_iron|no_sa|em_as_cd"]["jewel_override"]

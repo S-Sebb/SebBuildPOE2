@@ -821,8 +821,15 @@ def _plan_campaign_weapon_sets(
     ws2_end = sorted({str(n) for n in early_ws2}, key=int)
     ws2_end_set = set(ws2_end)
 
-    def _camp_s1_ok(node_set: set[str]) -> bool:
-        return v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean
+    def _camp_s1_ok(node_set: set[str], ws1_part: set[str] | None = None) -> bool:
+        if not v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean:
+            return False
+        return not (
+            ws1_part
+            and v4r.has_dead_ws1_leaf(
+                node_set - ws1_part, ws1_part, tg.adj, RAW_NODES, root=DUELIST_ROOT, has_blood_magic=False
+            )
+        )
 
     def _camp_s2_ok(node_set: set[str]) -> bool:
         return v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean
@@ -837,10 +844,13 @@ def _plan_campaign_weapon_sets(
                     q.append(nb)
         return len(vis - {DUELIST_ROOT}) == len(node_set - {DUELIST_ROOT})
 
-    def _connected_ws1_prefix(base_set: set[str], ws1_full_pool: list[str], k_want: int) -> list[str]:
+    def _connected_ws1_prefix(
+        base_set: set[str], ws1_full_pool: list[str], k_want: int, *, prev_ws1_set: set[str] | None = None
+    ) -> list[str]:
         if k_want <= 0 or not ws1_full_pool:
             return []
         pool_set = set(ws1_full_pool)
+        prev_w = set(prev_ws1_set or ())
         picked: list[str] = []
         vis = set(base_set)
         q = sorted(base_set, key=int)
@@ -851,7 +861,21 @@ def _plan_campaign_weapon_sets(
                     picked.append(nb)
                     q.append(nb)
                     if len(picked) == k_want:
-                        return sorted(picked, key=int)
+                        cand_w1 = prev_w | set(picked)
+                        if _camp_s1_ok(base_set | set(picked), cand_w1):
+                            return sorted(picked, key=int)
+                        break
+            if len(picked) == k_want:
+                break
+        # If BFS prefix hit a dead WS1 leaf (e.g. `19802` Critical Armour Break with 0 Armour Break),
+        # search connected `k_want`-node subsets inside `ws1_full_pool` that have zero dead leaves!
+        sh_only = base_set - prev_w
+        for nodes in TOH.connected_allocations(
+            DUELIST_ROOT, tg.adj, base_set | set(picked[:k_want]), base_set | pool_set, required=base_set
+        ):
+            extra = nodes - base_set
+            if len(extra) == k_want and _camp_s1_ok(sh_only | prev_w | extra, prev_w | extra):
+                return sorted(extra, key=int)
         return sorted(picked, key=int)
 
     ws1_by_stage: dict[int, list[str]] = {}
@@ -919,7 +943,10 @@ def _plan_campaign_weapon_sets(
                 w1_try = sorted(prev_ws1, key=int)
             else:
                 extra = _connected_ws1_prefix(
-                    sh_try | prev_ws1, [n for n in ws1_end if n not in prev_ws1], k_try - len(prev_ws1)
+                    sh_try | prev_ws1,
+                    [n for n in ws1_end if n not in prev_ws1],
+                    k_try - len(prev_ws1),
+                    prev_ws1_set=prev_ws1,
                 )
                 w1_try = sorted(prev_ws1 | set(extra), key=int)
             if (
@@ -927,7 +954,7 @@ def _plan_campaign_weapon_sets(
                 and prev_ws1.issubset(set(w1_try))
                 and prev_ws2.issubset(set(w2_try))
                 and _camp_s2_ok(sh_try)
-                and _camp_s1_ok(sh_try | set(w1_try))
+                and _camp_s1_ok(sh_try | set(w1_try), set(w1_try))
             ):
                 chosen_ws1, chosen_ws2 = w1_try, w2_try
                 break
@@ -974,6 +1001,7 @@ def optimize_campaign_mapping(trees, acts, early, tg, ws1, ws2, maps, lesson):
             if (
                 branch & set(trees[stage])
                 or not v4r.audit_attribute_node_hygiene(nodes, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean
+                or v4r.has_dead_ws1_leaf(shared, branch, tg.adj, RAW_NODES, root=DUELIST_ROOT, has_blood_magic=False)
             ):
                 continue
             trial = co.evaluate_campaign_act(
@@ -1210,6 +1238,114 @@ def plan_per_stage_travel_maps(
                 maps_by_snum = trial
                 break
 
+    # 1b. Repair any Act 1-6 Set I or Set II attribute shortfall uniformly across all campaign acts (strictly 0 flips!).
+    if camp_snums:
+        camp_ws1_union = {n for s in camp_snums for n in ws1_by_snum[s]}
+        for _ in range(24):
+            bad_s = next((s for s in camp_snums if not _stage_sets_legal(s, maps_by_snum[s])), None)
+            if bad_s is None:
+                break
+            cur_m = maps_by_snum[bad_s]
+            _, alloc_b, req_s, req_d, req_i, gs, gd, gi = input_by_snum[bad_s]
+            j_load, j_disc, j_anoint = extras.get(bad_s, (None, None, None))
+            w1_b, w2_b = ws1_by_snum[bad_s], ws2_by_snum[bad_s]
+            _, s2, d2, i2 = eval_stage_attrs(
+                alloc_b, cur_m, gs, gd, gi, jewel_loadout=j_load, disconnected_nodes=j_disc, amulet_anoint=j_anoint
+            )
+            if w1_b:
+                ws1_full_b = sorted((set(alloc_b) - w2_b) | w1_b, key=int)
+                _, s1, d1, i1 = eval_stage_attrs(
+                    ws1_full_b,
+                    cur_m,
+                    gs,
+                    gd,
+                    gi,
+                    jewel_loadout=j_load,
+                    disconnected_nodes=j_disc,
+                    amulet_anoint=j_anoint,
+                )
+            else:
+                s1, d1, i1 = s2, d2, i2
+            sh_map = {
+                "str": max(0, req_s - min(s1, s2)),
+                "dex": max(0, req_d - min(d1, d2)),
+                "int": max(0, req_i - min(i1, i2)),
+            }
+            need_a = max(sh_map, key=lambda a: (sh_map[a], 1 if a == "str" else 0))
+            if sh_map[need_a] <= 0:
+                break
+
+            # Compute minimum surplus of each attribute across all campaign acts containing candidate node `k`.
+            def _camp_min_surplus(k_nid: str, attr_k: str, maps_cur: dict[int, dict[str, str]] = maps_by_snum) -> int:
+                ms = 10**9
+                for s_i in camp_snums:
+                    if k_nid not in maps_cur[s_i]:
+                        continue
+                    _, an_i, rs_i, rd_i, ri_i, gs_i, gd_i, gi_i = input_by_snum[s_i]
+                    jl_i, jd_i, ja_i = extras.get(s_i, (None, None, None))
+                    w1_i, w2_i = ws1_by_snum[s_i], ws2_by_snum[s_i]
+                    _, ts_i, td_i, ti_i = eval_stage_attrs(
+                        an_i,
+                        maps_cur[s_i],
+                        gs_i,
+                        gd_i,
+                        gi_i,
+                        jewel_loadout=jl_i,
+                        disconnected_nodes=jd_i,
+                        amulet_anoint=ja_i,
+                    )
+                    vals_i = {"str": ts_i - rs_i, "dex": td_i - rd_i, "int": ti_i - ri_i}
+                    if w1_i:
+                        w1f = sorted((set(an_i) - w2_i) | w1_i, key=int)
+                        _, s1_i, d1_i, i1_i = eval_stage_attrs(
+                            w1f,
+                            maps_cur[s_i],
+                            gs_i,
+                            gd_i,
+                            gi_i,
+                            jewel_loadout=jl_i,
+                            disconnected_nodes=jd_i,
+                            amulet_anoint=ja_i,
+                        )
+                        vals_i = {
+                            "str": min(vals_i["str"], s1_i - rs_i),
+                            "dex": min(vals_i["dex"], d1_i - rd_i),
+                            "int": min(vals_i["int"], i1_i - ri_i),
+                        }
+                    ms = min(ms, vals_i[attr_k])
+                return ms
+
+            donor_pool = [
+                k
+                for k in sorted(cur_m, key=int)
+                if cur_m[k] != need_a
+                and (
+                    (k not in camp_ws2_union and k not in camp_ws1_union)
+                    or (k in w1_b and min(s1, d1, i1) < min(s2, d2, i2))
+                )
+            ]
+            donor_pool.sort(key=lambda k: (_camp_min_surplus(k, cur_m[k]), -int(k)), reverse=True)
+            progressed_c = False
+            for k in donor_pool:
+                if _camp_min_surplus(k, cur_m[k]) < 5:
+                    continue
+                trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                for s_i in camp_snums:
+                    if k in trial[s_i]:
+                        trial[s_i][k] = need_a
+                # Also align Stage 7 (Early) if flipping `k` stays within respec limit or keeps Early legal
+                if 7 in trial and k in trial[7] and trial[7][k] != need_a and not _transitions_legal(trial):
+                    trial_e = {s: dict(m) for s, m in trial.items()}
+                    trial_e[7][k] = need_a
+                    if _stage_sets_legal(7, trial_e[7]) and _transitions_legal(trial_e):
+                        trial = trial_e
+                if _transitions_legal(trial):
+                    maps_by_snum = trial
+                    progressed_c = True
+                    break
+            if not progressed_c:
+                break
+
     # 2b. Eliminate unnecessary Early (stage 7) travel flips that are immediately undone at Mid (stage 8)
     # whenever keeping the Act 6 == Mid attribute on Early remains 100% legal on both weapon sets!
     if 6 in maps_by_snum and 7 in maps_by_snum and 8 in maps_by_snum:
@@ -1358,6 +1494,66 @@ def plan_per_stage_travel_maps(
                 and all(_stage_sets_legal(i, trial[i]) for i in snums)
             ):
                 maps_by_snum = trial
+                break
+
+    # 3. Eliminate unnecessary Act 6 -> Early (stage 6 -> 7) travel flips while keeping Acts 1-6 strictly 0-flip
+    #    and preserving Early -> Mid 0-flip legality (first resolve symmetric swaps like dex<->int, then single nodes).
+    if 6 in maps_by_snum and 7 in maps_by_snum and camp_snums:
+        for _ in range(16):
+            t6, t7 = maps_by_snum[6], maps_by_snum[7]
+            flips = [k for k in sorted(set(t6) & set(t7), key=int) if t6[k] != t7[k]]
+            if not flips:
+                break
+            progressed_align = False
+            # 3a. Symmetric swap pair (a, b): t6[a] == t7[b] and t6[b] == t7[a] -> align uniformly across Acts 1-6.
+            for idx_a, ka in enumerate(flips):
+                for kb in flips[idx_a + 1 :]:
+                    if t6[ka] == t7[kb] and t6[kb] == t7[ka]:
+                        trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                        for s_i in camp_snums:
+                            if ka in trial[s_i]:
+                                trial[s_i][ka] = t7[ka]
+                            if kb in trial[s_i]:
+                                trial[s_i][kb] = t7[kb]
+                        if _transitions_legal(trial) and all(_stage_sets_legal(s_i, trial[s_i]) for s_i in camp_snums):
+                            maps_by_snum = trial
+                            progressed_align = True
+                            break
+                        # Fallback: swap on Early (and Mid if matching) to match Act 6.
+                        trial2 = {s: dict(m) for s, m in maps_by_snum.items()}
+                        if ka in trial2[7] and kb in trial2[7]:
+                            trial2[7][ka], trial2[7][kb] = t6[ka], t6[kb]
+                            if 8 in trial2 and trial2[8].get(ka) == t7[ka] and trial2[8].get(kb) == t7[kb]:
+                                trial2[8][ka], trial2[8][kb] = t6[ka], t6[kb]
+                            chk_s = [s for s in (7, 8) if s in trial2]
+                            if _transitions_legal(trial2) and all(_stage_sets_legal(s_i, trial2[s_i]) for s_i in chk_s):
+                                maps_by_snum = trial2
+                                progressed_align = True
+                                break
+                if progressed_align:
+                    break
+            if progressed_align:
+                continue
+            # 3b. Single remaining flip: try aligning uniformly across Acts 1-6 to Early, else Early(+Mid) to Act 6.
+            for k in flips:
+                trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                for s_i in camp_snums:
+                    if k in trial[s_i]:
+                        trial[s_i][k] = t7[k]
+                if _transitions_legal(trial) and all(_stage_sets_legal(s_i, trial[s_i]) for s_i in camp_snums):
+                    maps_by_snum = trial
+                    progressed_align = True
+                    break
+                trial2 = {s: dict(m) for s, m in maps_by_snum.items()}
+                trial2[7][k] = t6[k]
+                if 8 in trial2 and trial2[8].get(k) == t7[k]:
+                    trial2[8][k] = t6[k]
+                chk_s = [s for s in (7, 8) if s in trial2]
+                if _transitions_legal(trial2) and all(_stage_sets_legal(s_i, trial2[s_i]) for s_i in chk_s):
+                    maps_by_snum = trial2
+                    progressed_align = True
+                    break
+            if not progressed_align:
                 break
 
     # Hard verification: EVERY stage satisfies Set I & Set II reqs AND EVERY transition obeys STAGE_RESPEC_LIMITS!
@@ -1613,6 +1809,18 @@ def stage_skill_bar(
         je_res = 30 + sum(GEM_INFO[sn]["add_res"] for sn in _c_by_sk.get("Jagged Edge", ()))
         cf_res = 30 + sum(GEM_INFO[sn]["add_res"] for sn in _c_by_sk.get("Combat Frenzy", ()))
         cr_res = 30 + sum(GEM_INFO[sn]["add_res"] for sn in _c_by_sk.get("Charge Regulation", ()))
+        _c_boss_zh = (
+            "滅世天切"
+            if "Worldcutter" in _c_by_sk
+            else (
+                "裂地刺穿" if "Perforate" in _c_by_sk else ("充能斬" if "Charged Slash" in _c_by_sk else "主要打王攻擊")
+            )
+        )
+        _c_cf_pin_src = (
+            "旋風斬"
+            if "Pin" in _c_by_sk.get("Cyclone", ())
+            else ("風切突刺" if "Pin" in _c_by_sk.get("Rending Dash", ()) else "主要物理技能")
+        )
         note_map = {
             "Worldcutter": _c_wc_note,
             "Perforate": "<orange>{打王主要技能：}搭配煉獄戰吼打出流血鑽擊爆發。",
@@ -1624,27 +1832,47 @@ def stage_skill_bar(
                 else "<green>{清怪技能：}直接向前揮砍清怪，無需先進入準備姿態。"
             ),
             "Sword Slash": "<orange>{0 魔力普攻：}空檔或低魔時穩定補刀。",
-            "Rending Dash": "<green>{位移：}用來趕路與穿過怪群，不必刻意搶尾刀。",
+            "Rending Dash": (
+                "<green>{位移與釘身回球：}冷卻好即穿怪觸發釘身與戰鬥狂怒回球。"
+                if (
+                    "Combat Frenzy" in _c_by_sk
+                    and "Pin" in _c_by_sk.get("Rending Dash", ())
+                    and "Pin" not in _c_by_sk.get("Cyclone", ())
+                )
+                else "<green>{位移：}用來趕路與穿過怪群，不必刻意搶尾刀。"
+            ),
             "Bloodied Blade": (
                 "<orange>{血腥姿態：}消耗狂怒球按住進入血腥姿態強化流血與旋風斬。"
                 if "Cyclone" in _c_by_sk
                 else (
                     "<orange>{準備姿態：}清怪前按住進入準備姿態銜接充能斬連鎖投射物。"
                     if _c_ready_cs
-                    else "<orange>{預留姿態技能：}第 1 章王戰未假設消耗球或免費血波，第 2 章搭配旋風斬後啟用。"
+                    else "<orange>{準備姿態技能：}第 1 章王戰未假設消耗球或免費血波，視情況補準備姿態。"
                 )
             ),
             "Sand Scour": "<rgb(110, 195, 255)>{沙戮姿態：}消耗狂怒球施放召喚沙盤。",
-            "Blood Rage": "<orange>{0 精魂回球：}消耗盛怒立即換取狂怒球，打王穩定啟動姿態或風切居合。",
-            "Blade Conduit": "<rgb(110, 195, 255)>{感電地面：}腳下鋪設 4 秒感電地面，穩定增傷並賦予旋風斬額外閃電傷害。",
+            "Blood Rage": (
+                "<orange>{0 精魂回球：}消耗盛怒立即換取狂怒球，打王穩定啟動姿態或風切居合。"
+                if "Slicing Winds" in _c_by_sk
+                else "<orange>{0 精魂回球：}消耗盛怒立即換取狂怒球，打王穩定啟動姿態。"
+            ),
+            "Blade Conduit": (
+                "<rgb(110, 195, 255)>{感電地面：}腳下鋪設 4 秒感電地面，穩定增傷並賦予旋風斬額外閃電傷害。"
+                if "Cyclone" in _c_by_sk
+                else "<rgb(110, 195, 255)>{感電地面：}腳下鋪設 4 秒感電地面穩定增傷。"
+            ),
             "Slicing Winds": "<rgb(110, 195, 255)>{風刃增益：}消耗狂怒球使劍類攻擊附帶風波與風刃爆發。",
-            "Infernal Cry": "<orange>{打王賦能：}強化滅世天切或裂地刺穿並提供額外火焰傷害。",
+            "Infernal Cry": f"<orange>{{打王賦能：}}強化{_c_boss_zh}並提供額外火焰傷害。",
             "Sandblast": "<orange>{100 榮耀技能：}滿榮耀召喚環繞沙盤持續輸出。",
             "Sniper's Mark": (
                 f"<rgb(110, 195, 255)>{{回球印記（上限 {mark_cap} 級）：}}"
-                "標記耐打的敵人，旋風斬暴擊消耗印記即可獲得狂怒球。"
+                + (
+                    "標記耐打的敵人，旋風斬暴擊消耗印記即可獲得狂怒球。"
+                    if "Cyclone" in _c_by_sk
+                    else "標記耐打的敵人，暴擊消耗印記即可獲得狂怒球。"
+                )
             ),
-            "Combat Frenzy": f"<rgb(110, 195, 255)>{{{cf_res} 精魂：}}搭配釘身輔助，清怪物理命中釘身後自動獲得狂怒球。",
+            "Combat Frenzy": f"<rgb(110, 195, 255)>{{{cf_res} 精魂：}}搭配{_c_cf_pin_src}釘身輔助，清怪物理命中釘身後自動獲得狂怒球。",
             "Attrition": f"<orange>{{{attr_res} 精魂：}}對稀有與傳奇敵人隨存在時間累加更多擊中傷害，長戰觸發斬殺。",
             "Wind Dancer": f"<rgb(110, 195, 255)>{{{wd_res} 精魂：}}常駐疊層提高閃避值，受擊時反擊周圍敵人。",
             "Jagged Edge": f"<orange>{{{je_res} 精魂：}}抽出穿刺時覆蓋武器碎片，提供近戰額外物理基礎傷害。",
@@ -2168,7 +2396,7 @@ def stage_skill_bar(
             cyc_sups,
             "<green>{兩套皆開（套裝 I 清怪／套裝 II 疊連擊拔穿刺）：}刷圖按住旋風斬吃套裝 I「武器專精：精確」（-20% 移動施放懲罰）與清怪範圍／移速天賦；王戰鎖套裝 II 零切武疊連擊與拔穿刺。"
             + (
-                "進入姿態後持續移動並引導，萌發 II 在 2 秒後達到最高加成。怪群分散時可將萌發 II 換成增幅光環 II，擴大範圍但降低持續傷害。"
+                "進入姿態後持續移動並引導，萌發 II 在 2 秒後達到最高加成。怪群分散時可將萌發 II 換成增幅區域 II，擴大範圍但降低持續傷害。"
                 # Burgeon II: 20% more per second Channelled, up to 40% (Burgeon_II.txt:47) -> max at 2s.
                 if {"Burgeon II", "Momentum"} <= set(cyc_sups) and "Magnified Area II" not in cyc_sups
                 else ""
@@ -2544,7 +2772,7 @@ def _append_extra_spirit_and_knight_skills(
         bar.append(
             (
                 "Slicing Winds",
-                list(ss_map.get("Slicing Winds") or ("Brutality I",)),
+                list(ss_map.get("Slicing Winds") or v4.DEFAULT_SLICING_WINDS_SUPPORTS),
                 "<green>{消耗狂怒球：}強化劍類武器附加物理傷害，攻擊時釋放 4 公尺錐形風波並附加風刃。",
             )
         )
@@ -3479,6 +3707,7 @@ def _general_stage_gear_text(
     anoint: str,
     *,
     has_blood_magic: bool,
+    equipped_skills: frozenset[str] | None = None,
 ) -> str:
     """Concise, practical zh-TW general equipment pointers for Acts 1–6 and Early/Mid Endgame (Stages 1–8)."""
     if it["rarity"] == "Unique":
@@ -3527,7 +3756,11 @@ def _general_stage_gear_text(
             "Ring2": (
                 "<rgb(110, 195, 255)>{第 1 章（通用建議）：}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 攻擊附加物理傷害 ＞ 魔力回復或最大魔力。"
                 if stage_num == 1
-                else f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 物理攻擊魔力偷取（維持旋風斬續航）＞ 攻擊附加物理傷害。"
+                else (
+                    f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 物理攻擊魔力偷取（維持"
+                    + ("旋風斬" if (equipped_skills is None or "Cyclone" in equipped_skills) else "清怪")
+                    + "續航）＞ 攻擊附加物理傷害。"
+                )
             ),
             "Belt1": f"<rgb(110, 195, 255)>{{第 {stage_num} 章（通用建議）：}}任一腰帶（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／力量／暈眩門檻（有生命回復或藥劑詞綴更佳）。",
         }
@@ -3561,6 +3794,7 @@ def stage_gear_notes(
     use_laviangas: bool = False,
     use_cradle_of_blood: bool = False,
     has_blood_magic: bool | None = None,
+    equipped_skills: frozenset[str] | None = None,
 ) -> list[dict]:
     has_real_gear = bool(gear_list) and any(not it["slot"].startswith("Jewel") for it in (gear_list or ()))
     if stage_num <= 6 and not has_real_gear:
@@ -3661,10 +3895,15 @@ def stage_gear_notes(
         anoint_nm = str(it.get("anoint_name") or "").strip()
         anoint = f"\n塗油：{_translate_passive_node_name_zh(anoint_nm)}" if anoint_nm else ""
         if skey == "Weapon2" and stage_num >= 2 and not has_distinct_ws1:
+            _ws1_clr_lbl = (
+                "風切突刺＋旋風斬"
+                if (equipped_skills is None or "Cyclone" in equipped_skills)
+                else ("風切突刺＋充能斬" if "Rending Dash" in equipped_skills else "充能斬")
+            )
             slots.append(
                 SE.make_inventory_slot(
                     "Weapon1",
-                    "<rgb(110, 195, 255)>{套裝 I（清怪風切突刺＋旋風斬）：}鎖定與套裝 II 同一把雙手劍，吃精確降移動懲罰與套裝 I 清怪天賦。",
+                    f"<rgb(110, 195, 255)>{{套裝 I（清怪{_ws1_clr_lbl}）：}}鎖定與套裝 II 同一把雙手劍，吃精確降移動懲罰與套裝 I 清怪天賦。",
                 )
             )
         if use_general_pointers:
@@ -3675,6 +3914,7 @@ def stage_gear_notes(
                 tier_tag,
                 anoint,
                 has_blood_magic=eff_bm_se,
+                equipped_skills=equipped_skills,
             )
         else:
             augs = "、".join(ZH_AUG_MAP[a] for a in it["augments"]) if it["augments"] else "無"
@@ -4704,6 +4944,61 @@ def _bind_jewels_to_sockets(jewels: list[dict], alloc_js: list[str]) -> list[tup
     return bound
 
 
+_MAA_ASC_TRIAL_ZH = {2: "一昇", 4: "二昇", 6: "三昇", 8: "四昇"}
+
+
+def _resolve_asc_trial_label_zh(
+    nid: str,
+    camp_asc_stages: Mapping[int, Sequence[str]] | None,
+    default_pts: int,
+) -> str:
+    """Return dynamic zh-TW trial label (`一昇`/`二昇`/`三昇`/`四昇`) matching actual ascendancy unlock order."""
+    stages_map = camp_asc_stages or ASC_STAGES
+    for pts in (2, 4, 6, 8):
+        if str(nid) in {str(x) for x in (stages_map.get(pts) or ())}:
+            return _MAA_ASC_TRIAL_ZH[pts]
+    return _MAA_ASC_TRIAL_ZH.get(default_pts, "四昇")
+
+
+def _format_maa_asc_note_zh(
+    nid: str,
+    *,
+    end_result: Mapping[str, object] | None = None,
+    camp_asc_stages: Mapping[int, Sequence[str]] | None = None,
+) -> str | None:
+    """Format Master at Arms ascendancy choice note with dynamic trial rank (`一昇`/`二昇`/`三昇`/`四昇`)."""
+    snid = str(nid)
+    if snid == "30726":
+        tr = _resolve_asc_trial_label_zh("30726", camp_asc_stages, 4)
+        fy = str((end_result or {}).get("formative_years") or "")
+        body = {
+            "slumborn": "選擇「沙丘之沙」（重度暈眩敵人時觸發沙盤）。",
+            "blackguard": "選擇「黑衛之刃」。",
+            "pit_fighter": "選擇「競技場之血」。",
+        }.get(fy, "選擇「競技場之血」。")
+        return f"<green>{{{tr}選擇：}}{body}"
+    if snid == "57008":
+        tr = _resolve_asc_trial_label_zh("57008", camp_asc_stages, 6)
+        ds = str((end_result or {}).get("defensive_style") or "")
+        body = {
+            "abundance": "選擇「防禦架勢：豐饒」（生命偷取可溢出至最大生命 1.5 倍，滿血時偷取減少 80%）。",
+            "restraint": "選擇「防禦架勢：克制」（每層盛怒將 0.5% 擊中生命損失延緩 4 秒承受，上限 50%，盛怒效果減少 30%）。",
+        }.get(ds, "選擇「防禦架勢」（每 4 秒偏斜首次擊中並賦予狂怒球）。")
+        return f"<green>{{{tr}選擇：}}{body}"
+    if snid == "34566":
+        tr = _resolve_asc_trial_label_zh("34566", camp_asc_stages, 8)
+        return f"<green>{{{tr}選擇：}}選擇「文化傳承」（卡魯神器／瓦爾神器／馬拉克斯神器）。"
+    if snid in ("49874", "1718", "37"):
+        tr = _resolve_asc_trial_label_zh("34566", camp_asc_stages, 8)
+        cul_body = {
+            "49874": "卡魯神器（+200 最大生命、攻擊獲得生命消耗 15% 附加物理傷害）。",
+            "1718": "瓦爾神器（10% 機率加重流血、武器能力值需求降低 30%、火焰傷害亦可生命偷取）。",
+            "37": "馬拉克斯神器（+15% 力量、沙盤附加風刃）。",
+        }[snid]
+        return f"<green>{{{tr}文化：}}{cul_body}"
+    return _MAA_ASC_CHOICE_NOTES_ZH.get(snid)
+
+
 def _build_stage_build_doc(
     *,
     snum: int,
@@ -4720,11 +5015,13 @@ def _build_stage_build_doc(
     guide_txt: str,
     pob_url: str,
     end_result: dict | None = None,
+    camp_asc_stages: Mapping[int, Sequence[str]] | None = None,
 ) -> dict:
     disc_set, ws1_set, ws2_set = set(disc_list), set(ws1_nodes), set(ws2_nodes)
     jewels = [it for it in gear_list if it["slot"].startswith("Jewel")] if gear_list else []
     alloc_js = [n for n in alloc_nodes if RAW_NODES[n].get("isJewelSocket")]
     js_map = {nid: jw for jw, nid in _bind_jewels_to_sockets(jewels, alloc_js)}
+    sbar_sk_set_doc = frozenset(sk for sk, _, _ in sbar)
 
     ws1_m_nid, ws2_m_nid, export_asc = _resolve_export_weapon_masteries(asc_nodes)
     passives: list[dict] = []
@@ -4764,27 +5061,17 @@ def _build_stage_build_doc(
         elif nid in alloc_js:
             entry["additional_text"] = "<rgb(110, 195, 255)>{珠寶插槽：}插紅寶石或傳奇珠寶。"
         elif (
-            nid == "30726"
-            and end_result is not None
-            and str(end_result.get("formative_years") or "") in _MAA_FORMATIVE_YEARS_NOTES_ZH
-        ):
-            entry["additional_text"] = _MAA_FORMATIVE_YEARS_NOTES_ZH[str(end_result["formative_years"])]
-        elif (
-            nid == "57008"
-            and end_result is not None
-            and str(end_result.get("defensive_style") or "") in _MAA_DEFENSIVE_STYLE_NOTES_ZH
-        ):
-            entry["additional_text"] = _MAA_DEFENSIVE_STYLE_NOTES_ZH[str(end_result["defensive_style"])]
-        elif nid in _MAA_ASC_CHOICE_NOTES_ZH:
-            entry["additional_text"] = _MAA_ASC_CHOICE_NOTES_ZH[nid]
+            _asc_txt := _format_maa_asc_note_zh(nid, end_result=end_result, camp_asc_stages=camp_asc_stages)
+        ) is not None:
+            entry["additional_text"] = _asc_txt
         elif nid in ws1_set:
-            entry["additional_text"] = "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+            _ws1_sk_zh = "風切突刺與旋風斬" if "Cyclone" in sbar_sk_set_doc else "風切突刺與充能斬"
+            entry["additional_text"] = f"<green>{{武器套裝 I 天賦（{_ws1_sk_zh}清怪）：}}使用武器套裝 I 天賦點數配置。"
         elif nid in ws2_set:
             entry["additional_text"] = "<orange>{武器套裝 II 天賦（王戰爆發與戰吼）：}使用武器套裝 II 天賦點數配置。"
         passives.append(entry)
 
     skills, ws1_only, ws2_only, wsb_names = [], [], [], []
-    sbar_sk_set_doc = {sk for sk, _, _ in sbar}
     for sk, sups, note in sbar:
         sk_zh = _MAA_SKILL_ZH[sk]
         if snum >= 2:
@@ -4841,6 +5128,7 @@ def _build_stage_build_doc(
         use_laviangas=_er_use_lav,
         use_cradle_of_blood=_er_use_cradle,
         has_blood_magic=_er_has_bm,
+        equipped_skills=sbar_sk_set_doc,
     )
 
     def _assert_zh_clean(raw_s: str, ctx: str) -> None:
@@ -4881,6 +5169,8 @@ def _build_stage_guide_zh(
     karui_act4_zh: str = "",
     mark_mapping_only: bool = False,
     ready_stance_chain: bool = False,
+    sp_used: int | None = None,
+    sp_cap: int | None = None,
 ) -> str:
     """Short in-game guide (quest/Spirit, clear, boss) built only from exported skills.
 
@@ -4892,6 +5182,24 @@ def _build_stage_guide_zh(
     wc_has_cf2 = "Combo Finisher II" in sup_by_sk.get("Worldcutter", ())
     lines: list[str] = []
 
+    sp_zh_names = {
+        "Blink": "閃現",
+        "Herald of Blood": "鮮血之捷",
+        "Herald of Thunder": "閃電之捷",
+        "Herald of Ice": "冰霜之捷",
+        "Herald of Ash": "灰燼之捷",
+        "Attrition": "耗損",
+        "Combat Frenzy": "戰鬥狂怒",
+        "Wind Dancer": "風之舞者",
+        "Jagged Edge": "鋸齒刀鋒",
+        "Charge Regulation": "充能調節",
+        "War Banner": "戰爭之旗",
+        "Defiance Banner": "反抗之旗",
+        "Dread Banner": "恐懼之旗",
+        "Berserk": "狂戰",
+    }
+    sp_parts = [zh for en, zh in sp_zh_names.items() if en in exported]
+
     if snum <= 6:
         quest_lines = {
             2: "卡巴拉部落聖物。",
@@ -4901,28 +5209,13 @@ def _build_stage_guide_zh(
         }
         if snum in quest_lines:
             lines.append(f"<rgb(255, 220, 110)>{{任務：}}{quest_lines[snum]}")
+        if sp_parts and sp_used is not None and sp_cap is not None:
+            lines.append(f"<rgb(255, 220, 110)>{{精魂 {sp_used}/{sp_cap}：}}{'＋'.join(sp_parts)}。")
     else:
-        sp_zh_names = {
-            "Blink": "閃現",
-            "Herald of Blood": "鮮血之捷",
-            "Herald of Thunder": "閃電之捷",
-            "Herald of Ice": "冰霜之捷",
-            "Herald of Ash": "灰燼之捷",
-            "Attrition": "耗損",
-            "Combat Frenzy": "戰鬥狂怒",
-            "Wind Dancer": "風之舞者",
-            "Jagged Edge": "鋸齒刀鋒",
-            "Charge Regulation": "充能調節",
-            "War Banner": "戰爭之旗",
-            "Defiance Banner": "反抗之旗",
-            "Dread Banner": "恐懼之旗",
-            "Berserk": "狂戰",
-        }
-        sp_parts = [zh for en, zh in sp_zh_names.items() if en in exported]
         if sp_parts:
             sp_info = (end_r or {}).get("spirit") or {}
-            sp_used, sp_tot = sp_info.get("used"), sp_info.get("total")
-            sp_tag = f" {sp_used}/{sp_tot}" if (sp_used is not None and sp_tot is not None) else ""
+            sp_u, sp_t = sp_info.get("used", sp_used), sp_info.get("total", sp_cap)
+            sp_tag = f" {sp_u}/{sp_t}" if (sp_u is not None and sp_t is not None) else ""
             lines.append(f"<rgb(255, 220, 110)>{{精魂{sp_tag}：}}{'＋'.join(sp_parts)}。")
 
     # Clear: Set I Rending Dash -> held Cyclone (Cyclone is bound to BOTH sets, so it stays on Set I).
@@ -4952,12 +5245,23 @@ def _build_stage_guide_zh(
             stance = "按住浴血之刃觸發血波" if "Bloodied Blade" in exported else "按住沙塵斬召喚沙盤"
             # Campaign Mark/Combat Frenzy generates Frenzy on packs; endgame Mark is the Set II boss opener.
             if snum <= 6 and "Combat Frenzy" in exported:
-                mark_txt = "戰鬥狂怒釘身自動回球，"
+                if "Pin" in sup_by_sk.get("Cyclone", ()):
+                    mark_txt = "旋風斬釘身回球，"
+                elif "Pin" in sup_by_sk.get("Rending Dash", ()):
+                    mark_txt = "風切突刺釘身回球，"
+                else:
+                    mark_txt = ""
             elif snum <= 6 and "Sniper's Mark" in exported:
                 mark_txt = "沒球對耐打怪放狙擊者印記，"
             else:
                 mark_txt = ""
             clr_txt += f"；{mark_txt}有狂怒球{stance}"
+        _sw_opt_g = ((end_r or {}).get("optional_skills") or {}).get("Slicing Winds") or {}
+        _sw_map_g = snum <= 6 or bool(_sw_opt_g.get("map_active", False))
+        if "Slicing Winds" in exported and _sw_map_g:
+            clr_txt += "；餘球補風切居合"
+        if "Echoing Strikes" in exported:
+            clr_txt += "；餘球補迴響打擊"
         if "Blade Conduit" in exported and (snum >= 7 or snum >= 3):
             clr_txt += "；耐打怪補雷刃聚導"
     if clr_txt:
@@ -5022,8 +5326,14 @@ def _build_stage_guide_zh(
         if a.get("skill") == "Bloodied Blade"
     )
     bb_txt = "；後續循環補浴血之刃" if (snum >= 7 and "Bloodied Blade" in exported and bb_casts > 0) else ""
+    _sw_boss_only_g = (
+        snum >= 7
+        and "Slicing Winds" in exported
+        and not bool((((end_r or {}).get("optional_skills") or {}).get("Slicing Winds") or {}).get("map_active", False))
+    )
+    sw_boss_txt = "；餘球補風切居合" if _sw_boss_only_g else ""
     if boss_steps:
-        lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}{bb_txt}{glory_txt}。")
+        lines.append(f"<orange>{{打王：}}{' → '.join(boss_steps)}{bb_txt}{sw_boss_txt}{glory_txt}。")
     return "\n".join(lines)
 
 
@@ -5593,7 +5903,7 @@ def sync_endgame_with_monotonic_travel(
                     int(c_agg["req_int"]),
                 )
                 base_sp_q = {1: 30, 2: 30, 3: 60, 4: 60, 5: 100, 6: 100}[act_i]
-                camp_spirit_caps[act_i] = int(base_sp_q + round(float(cg.get("spirit", 0.0))))
+                camp_spirit_caps[act_i] = int(base_sp_q)
             elif wb and wb in v2items.BASES:
                 bd_w = v2items.BASES[wb]
                 w_mult = 1.0 - w_red_c / 100.0
@@ -5684,7 +5994,7 @@ def sync_endgame_with_monotonic_travel(
                 raise ValueError(f"Stage {stage} weapon set {weapon} has unfinished or redundant travel: {report}")
 
     bonus_asc_by_stage: dict[str, int] = {}
-    _camp_asc_pts_map = {1: 0, 2: 2, 3: 4, 4: 6, 5: 6, 6: 6}
+    _camp_asc_pts_map = {1: 0, 2: 2, 3: 4, 4: 4, 5: 6, 6: 6}
     for act_i in range(1, 7):
         _act_d = camp_acts_meta.get(act_i) or {}
         _asc_n_c = _act_d.get("asc_nodes") or ASC_STAGES[_camp_asc_pts_map[act_i]]
@@ -6376,7 +6686,7 @@ def main() -> None:
             "Master_at_Arms_Sword_Act_4",
             54,
             70,
-            6,
+            4,
             4,
             60,
             camp_trees[4],
@@ -6634,6 +6944,8 @@ def main() -> None:
                     karui_act4_zh=karui_act4_zh,
                     mark_mapping_only=bool((camp_stage_d or {}).get("skill_setup", {}).get("mark_mapping_only")),
                     ready_stance_chain=bool((camp_stage_d or {}).get("skill_setup", {}).get("ready_stance_chain")),
+                    sp_used=sp_used,
+                    sp_cap=eff_sp_cap,
                 ),
                 "attrs": (ts, td, ti),
                 "sp_used": sp_used,
@@ -6958,6 +7270,7 @@ def main() -> None:
             guide_txt=sd["guide_txt"],
             pob_url=pending_pob_url,
             end_result=sd.get("end_result"),
+            camp_asc_stages=camp_asc_stages,
         )
         rendered_docs.append((f"{sd['slug']}.build", doc))
 

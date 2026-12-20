@@ -69,6 +69,7 @@ def _is_valid_endgame_split(
     raw_nodes: dict[str, dict],
     *,
     max_ws: int = MAX_WS_POINTS,
+    has_blood_magic: bool = True,
 ) -> bool:
     if len(ws1) != len(ws2) or len(ws1) > max_ws:
         return False
@@ -82,7 +83,7 @@ def _is_valid_endgame_split(
             return False
         if not optimizer.audit_attribute_node_hygiene(active, adj, raw_nodes, root=root).is_clean:
             return False
-    return True
+    return not optimizer.has_dead_ws1_leaf(shared, ws1, adj, raw_nodes, root=root, has_blood_magic=has_blood_magic)
 
 
 def _combined_transition_cost(
@@ -127,11 +128,16 @@ def _node_weights_for_mode(
         if pn is None:
             out[nid] = float(optimizer._score_maa_passive_node(nid, eff_nodes, has_blood_magic=has_bm))
             continue
-        bd = optimizer.TA.score_node_boss_clear(pn, prof)
+        bd = optimizer.TA.score_node_boss_clear(
+            pn,
+            prof,
+            has_armour_break=False,
+            active_ailments=(frozenset({"bleed"}) if mode == "ws1" else None),
+        )
         if mode == "ws1":
-            out[nid] = float(bd.clear_score * 2.0 + bd.defence_score * 0.25)
+            out[nid] = float(bd.clear_score * 2.0 + bd.defence_score * 0.25 - bd.penalty_score * 1.0)
         elif mode == "ws2":
-            out[nid] = float(bd.boss_score * 2.0 + bd.defence_score * 0.25)
+            out[nid] = float(bd.boss_score * 2.0 + bd.defence_score * 0.25 - bd.penalty_score * 0.45)
         else:
             out[nid] = float(bd.total_score)
     return out
@@ -502,7 +508,7 @@ def _generate_ws_resize_candidates(
         if any((raw_nodes.get(n) or {}).get("name") in excluded_names for n in w1):
             return
         sh = alloc - w2
-        if not _is_valid_endgame_split(sh, w1, w2, root, adj, raw_nodes, max_ws=max_ws):
+        if not _is_valid_endgame_split(sh, w1, w2, root, adj, raw_nodes, max_ws=max_ws, has_blood_magic=has_bm):
             return
         sig = (frozenset(sh), frozenset(w1), frozenset(w2))
         if sig not in seen:
@@ -839,7 +845,9 @@ def search_endgame_stage_broad(
                         continue
                     for a, b in _share_defensive_paths(sh, w1, w2, tg, root, has_bm=has_bm, width=4):
                         alt = (sh | (w2 - b), a, b)
-                        if alt not in seen and _is_valid_endgame_split(*alt, root, tg.adj, raw_nodes, max_ws=max_ws):
+                        if alt not in seen and _is_valid_endgame_split(
+                            *alt, root, tg.adj, raw_nodes, max_ws=max_ws, has_blood_magic=has_bm
+                        ):
                             seen.add(alt)
                             splits.append(alt)
             gen_counts["ws_resize"] += len(splits)
@@ -888,7 +896,9 @@ def search_endgame_stage_broad(
                 fs = (frozenset(sh_s), frozenset(w1_s), frozenset(w2_s))
                 if fs in seen_batch:
                     return False
-                if not _is_valid_endgame_split(sh_s, w1_s, w2_s, root, tg.adj, raw_nodes, max_ws=max_ws):
+                if not _is_valid_endgame_split(
+                    sh_s, w1_s, w2_s, root, tg.adj, raw_nodes, max_ws=max_ws, has_blood_magic=has_bm
+                ):
                     return False
                 seen_batch.add(fs)
                 tm = _complete_travel_map(sh_s | w2_s, cur_tmap, eff)
@@ -1400,7 +1410,10 @@ def search_progression(
             row = rows[stage]
             s1 = set(w1.get(stage, ())) if stage <= 6 else set(row["weapon_set_1_nodes"])
             s2 = set(w2.get(stage, ())) if stage <= 6 else set(row["weapon_set_2_nodes"])
-            return _is_valid_endgame_split(set(nodes) - s2, s1, s2, root, tg.adj, builder.RAW_NODES)
+            has_bm_s = stage >= 8 and (row.get("gear_spec") or {}).get("sustain_mode") != "mana"
+            return _is_valid_endgame_split(
+                set(nodes) - s2, s1, s2, root, tg.adj, builder.RAW_NODES, has_blood_magic=has_bm_s
+            )
 
         for stage, nodes in trees.recombine_exchanges(
             layers, scores, masks, valid, per_stage=recombinations, seed=recombination_seed
@@ -1635,7 +1648,14 @@ def polish_progression(
                     )
                     grown_sh.add(front[0])
                 if len(grown_sh | grown_w2) == m_budget and _is_valid_endgame_split(
-                    grown_sh, grown_w1, grown_w2, root, tg.adj, builder.RAW_NODES, max_ws=max_ws
+                    grown_sh,
+                    grown_w1,
+                    grown_w2,
+                    root,
+                    tg.adj,
+                    builder.RAW_NODES,
+                    max_ws=max_ws,
+                    has_blood_magic=(pack["mid"].get("gear_spec") or {}).get("sustain_mode") != "mana",
                 ):
                     mid_seed = dict(
                         pack["mid"],
@@ -2075,6 +2095,7 @@ def _weapon_swaps(row, tg):
     shared = set(row["alloc_nodes"]) - w2
     locked = shared | w1 | w2 | set(row.get("disconnected_nodes", ()))
     excluded = _excluded_notable_names(row)
+    has_bm = (row.get("gear_spec") or {}).get("sustain_mode") != "mana"
     for group, current in enumerate((w1, w2), 1):
         frontier = set().union(*(tg.adj[i] for i in shared | current | {root})) - locked
         for add in sorted(frontier, key=int):
@@ -2094,7 +2115,7 @@ def _weapon_swaps(row, tg):
                     continue
                 replacement = current - {drop} | {add}
                 x, y = (replacement, w2) if group == 1 else (w1, replacement)
-                if not _is_valid_endgame_split(shared, x, y, root, tg.adj, builder.RAW_NODES):
+                if not _is_valid_endgame_split(shared, x, y, root, tg.adj, builder.RAW_NODES, has_blood_magic=has_bm):
                     continue
                 yield (
                     group,
@@ -2167,7 +2188,7 @@ def _weapon_branch_swaps(row, tg, *, width=32, depth=6):
             for cut, add in chain(product(cuts[:1], adds), product(cuts[1:], adds[:1])):
                 swap = current - cut | add
                 x, y = (swap, w2) if group == 1 else (w1, swap)
-                if not _is_valid_endgame_split(shared, x, y, root, adj, builder.RAW_NODES):
+                if not _is_valid_endgame_split(shared, x, y, root, adj, builder.RAW_NODES, has_blood_magic=has_bm):
                     continue
                 yield (
                     group,
@@ -2496,7 +2517,9 @@ def retime_campaign(pack: dict, *, workers: int = 4, both_sets: bool = False) ->
             if both_sets:
                 ws1, ws2 = set(mapping.get(stage, ())), set(boss.get(stage, ()))
                 eligible = [
-                    _is_valid_endgame_split(set(ids) - ws2, ws1, ws2, root, tg.adj, builder.RAW_NODES)
+                    _is_valid_endgame_split(
+                        set(ids) - ws2, ws1, ws2, root, tg.adj, builder.RAW_NODES, has_blood_magic=False
+                    )
                     for ids in choices
                 ]
                 jobs = [

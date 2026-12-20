@@ -49,6 +49,7 @@ def test_blade_conduit_lv9_datamine_cost_interruption_and_no_melee_empower_consu
         use_bloodied_blade=False,
         use_sand_scour=False,
         use_smark=False,
+        use_slicing_winds=False,
         spirit_preset="hob_berserk_vit2",
         formative_years="pit_fighter",
     )
@@ -160,7 +161,9 @@ def test_bereks_grip_causal_elemental_cyclone_pricing_and_zhtw_export():
     gs_bg = dataclasses.replace(IV4.MaaGearSpec(**gs_d), ring2_mode="bereks_grip")
     items_bg = IV4.build_maa_architecture_items("late", gs_bg, anoint_name=late["anoint_name"])
 
-    bp_bg = dataclasses.replace(bp, use_blade_conduit=False, map_stance_mode="none", map_charge_route="none")
+    bp_bg = dataclasses.replace(
+        bp, use_blade_conduit=False, use_slicing_winds=False, map_stance_mode="none", map_charge_route="none"
+    )
     r_bg = E.simulate_v3_build_tier(
         bp_bg,
         "late",
@@ -345,6 +348,7 @@ def test_causal_map_stance_blood_and_sand_earned_charges_zero_free_and_4_scenari
         use_bloodied_blade=False,
         use_sand_scour=False,
         use_smark=False,
+        use_slicing_winds=False,
         map_stance_mode="none",
         map_charge_route="none",
         spirit_preset="hob_berserk_vit2",
@@ -592,12 +596,24 @@ def test_campaign_gear_affix_families_and_momentum_2m_ramp():
             assert any("% increased" in ln and ("Armour" in ln or "Evasion" in ln) for ln in b_lines), (
                 f"Act {act} {gp_lbl} BodyArmour1 silently dropped DefencesPercent: {b_lines}"
             )
-        # Act 3+ hybrid_ev_spirit_offense Solar Amulet MUST roll explicit `+N to Spirit` (`BaseSpirit` family)
-        if act >= 3:
-            am_lines = list(its_hyb["Amulet1"].all_explicit_lines())
-            assert any("to Spirit" in ln for ln in am_lines), (
-                f"Act {act} Solar Amulet silently dropped BaseSpirit: {am_lines}"
+        # Acts 1-6 campaign amulets must NEVER roll hidden gear Spirit (Solar Amulet / BaseSpirit), keeping
+        # campaign Spirit strictly equal to guaranteed quest Spirit (30/30/60/60/100/100).
+        for gp_lbl, its in (("str_armour_leech", its_str), ("hybrid_ev_spirit_offense", its_hyb)):
+            am_it = its["Amulet1"]
+            assert am_it.base_name != "Solar Amulet", f"Act {act} {gp_lbl} must not equip Solar Amulet"
+            assert float(am_it.computed_global.get("spirit", 0.0)) == 0.0, (
+                f"Act {act} {gp_lbl} Amulet1 leaked gear Spirit: {am_it.all_explicit_lines()}"
             )
+    # Still verify `BaseSpirit` family resolves cleanly on an explicit endgame Solar Amulet!
+    solar_spec = CO._pick_legal_campaign_affix(
+        "Amulets",
+        max_lv=80,
+        gen="P",
+        families=("BaseSpirit",),
+        must_contain="to Spirit",
+        tier_step_down=0,
+    )
+    assert solar_spec is not None and solar_spec[0]
 
     # Momentum must return `has_momentum == 1.0` on moving Cyclone clear (applied with exact 2.0m travel ramp,
     # NOT flat unconditional 1.40x in `_support_multipliers`!)

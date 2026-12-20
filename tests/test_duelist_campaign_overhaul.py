@@ -141,11 +141,14 @@ def test_r1_blockers_rageforged_clear_spend_attrition_hit_only_and_skill_isolati
     # R1 Blocker #2: Rageforged I/II on clear MUST spend Rage causally (reducing avg_rage_clr) and give 0% bonus at 0 Rage!
     act5 = saved["campaign_stages"]["acts"]["act_5"]
     sk5_base = copy.deepcopy(act5["skill_setup"])
-    sk5_no_rf = dict(sk5_base, main_clear=("Cyclone", ("Rage III", "Mobility", "Momentum", "Burgeon II")))
-    sk5_rf1 = dict(sk5_base, main_clear=("Cyclone", ("Rage III", "Mobility", "Momentum", "Rageforged I")))
-    sk5_rf1_no_rage = dict(sk5_base, main_clear=("Cyclone", ("Brutality II", "Mobility", "Momentum", "Rageforged I")))
+    sk5_base_rf = dict(sk5_base, buffs=[b for b in sk5_base["buffs"] if b[0] != "Combat Frenzy"])
+    sk5_no_rf = dict(sk5_base_rf, main_clear=("Cyclone", ("Rage III", "Mobility", "Momentum", "Burgeon II")))
+    sk5_rf1 = dict(sk5_base_rf, main_clear=("Cyclone", ("Rage III", "Mobility", "Momentum", "Rageforged I")))
+    sk5_rf1_no_rage = dict(
+        sk5_base_rf, main_clear=("Cyclone", ("Brutality II", "Mobility", "Momentum", "Rageforged I"))
+    )
     sk5_no_rf_no_rage = dict(
-        sk5_base, main_clear=("Cyclone", ("Brutality II", "Mobility", "Momentum", "Efficiency II"))
+        sk5_base_rf, main_clear=("Cyclone", ("Brutality II", "Mobility", "Momentum", "Efficiency II"))
     )
     jwls5 = B.build_campaign_jewels(5, act5["alloc_nodes"])
     ev_no_rf = CO.evaluate_campaign_act(
