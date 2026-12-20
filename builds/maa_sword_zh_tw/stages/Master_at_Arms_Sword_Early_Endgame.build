@@ -1073,13 +1073,6 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemOpenWound",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemPerpetualCharge",
           "level_interval": [
             1,
@@ -1088,6 +1081,13 @@
         },
         {
           "id": "Metadata/Items/Gem/SupportGemHeft",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
           "level_interval": [
             1,
             100

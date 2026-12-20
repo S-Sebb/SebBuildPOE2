@@ -1831,6 +1831,19 @@ def polish_progression(
                 broad_changes.append({"stage": ak, "added": sorted(new_set - old), "removed": sorted(old - new_set)})
                 acts[ak]["alloc_nodes"] = sorted(new_set, key=int)
                 acts[ak]["travel_allocs"] = _complete_travel_map(new_set, acts[ak].get("travel_allocs"), tg.eff_nodes)
+                _socks_ak = sorted(
+                    (str(n) for n in new_set if tg.eff_nodes.get(str(n), {}).get("isJewelSocket")),
+                    key=int,
+                )
+                acts[ak]["jewel_decision"] = {
+                    "allocated_sockets": _socks_ak,
+                    "jewel_count": len(_socks_ak),
+                    "note": (
+                        "Act 1 strictly 0 jewel sockets (roll_policy)."
+                        if s == 1
+                        else f"Evaluated real 1-mod StandardRareJewel (`build_campaign_jewels`) vs passives; allocated {len(_socks_ak)} socket(s)."
+                    ),
+                }
         for ti, tier in enumerate(TIERS):
             row = pack[tier]
             _, sh, w1, w2, tm = chosen_eg[ti]
@@ -2399,7 +2412,9 @@ def refine_mark(tier: str, row: dict) -> None:
     """Recheck Mark consumption after the tree changes crit chance and attack speed."""
     skill = "Sniper's Mark"
     links = row["searched_supports"].get(skill, ())
-    if not links or row["manual_actions"]["mapping"]["map_charge_route"] != "smark_rd":
+    if not links or (
+        row.get("map_charge_route") != "smark_rd" and row["manual_actions"]["mapping"]["map_charge_route"] != "smark_rd"
+    ):
         return
     # Eternal_Mark.txt:48-67 and Snipers_Mark.txt:321-327. Test both charge
     # routes, since a successful Dash can hide the delayed Mark consumption.

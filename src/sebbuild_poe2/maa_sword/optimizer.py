@@ -857,9 +857,13 @@ def search_maa_supports(
         it.computed_global.get("wind_shocked_ground", 0.0) > 0.0 for it in (items_override or ())
     )
     wants_impale_sup = bool(bp.lucky_phys and (not bp.use_malice_impale))
+    _ss_tree_bleed = float(v4.parse_v3_passive_stats(list(alloc_nodes), v4.RAW_NODES)[0].get("bleed_chance", 0.0))
+    _ss_gear_bleed = sum(float(it.computed_global.get("bleed_chance", 0.0)) for it in (items_override or ()))
+    has_ss_bleed_chance = (_ss_tree_bleed + _ss_gear_bleed + float(bp.bleed_chance_pct)) > 0.0
 
     # 1. Bloodied Blade, Sand Scour, Sniper's Mark, & Rending Dash support candidates
-    #    (Open Wound +15% Phys taken; Perpetual Charge 25% skip consume; Eternal Mark delays Consumption to 2nd crit!)
+    #    (Bloodied Blade has innate Bleed so Open Wound +15% Phys taken works; Sand Scour `act_str.lua:26844`
+    #     has NO innate Bleed, so only offer Open Wound on Sand Scour when the build actually has >0% bleed chance!)
     if not has_bm:
         bb_cands = [
             ("Rapid Attacks II", "Efficiency II"),
@@ -871,10 +875,17 @@ def search_maa_supports(
         ss_cands = [
             ("Rapid Attacks II", "Efficiency II"),
             ("Rapid Attacks II", "Perpetual Charge", "Efficiency II"),
-            ("Rapid Attacks II", "Open Wound", "Efficiency II"),
-            ("Rapid Attacks II", "Open Wound", "Perpetual Charge", "Efficiency II"),
+            ("Rapid Attacks II", "Heft", "Efficiency II"),
+            ("Rapid Attacks II", "Brutality II", "Efficiency II"),
             ("Rapid Attacks II", "Fire Attunement", "Efficiency II"),
         ]
+        if has_ss_bleed_chance:
+            ss_cands.extend(
+                [
+                    ("Rapid Attacks II", "Open Wound", "Efficiency II"),
+                    ("Rapid Attacks II", "Open Wound", "Perpetual Charge", "Efficiency II"),
+                ]
+            )
         smark_cands: list[tuple[str, ...]] = (
             [
                 ("Cooldown Recovery II", "Efficiency II"),
@@ -901,10 +912,18 @@ def search_maa_supports(
         ss_cands = [
             ("Rapid Attacks II", "Heft"),
             ("Rapid Attacks II", "Perpetual Charge", "Heft"),
-            ("Rapid Attacks II", "Open Wound", "Heft"),
-            ("Rapid Attacks II", "Open Wound", "Perpetual Charge", "Heft"),
+            ("Rapid Attacks II", "Brutality II", "Heft"),
+            ("Rapid Attacks II", "Brutality II", "Perpetual Charge", "Heft"),
+            ("Rapid Attacks II", "Efficiency II", "Perpetual Charge", "Heft"),
             ("Rapid Attacks II", "Fire Attunement", "Heft"),
         ]
+        if has_ss_bleed_chance:
+            ss_cands.extend(
+                [
+                    ("Rapid Attacks II", "Open Wound", "Heft"),
+                    ("Rapid Attacks II", "Open Wound", "Perpetual Charge", "Heft"),
+                ]
+            )
         smark_cands = (
             [
                 ("Cooldown Recovery II",),
@@ -12605,6 +12624,9 @@ def refine_tier_simple_playstyle_and_aoe(
     se_new["focused_refinement_elapsed_s"] = round(time.time() - t0, 2)
     out["search_evidence"] = se_new
     refine_utility_links(t, out)
+    from sebbuild_poe2.maa_sword import passive_search as _ps_mark
+
+    _ps_mark.refine_mark(t, out)
     refresh_final_benchmarks(t, out, pool=pool)
 
     win_res = out
@@ -13239,6 +13261,7 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
     es_boss_active = bool(es_active and es_info.get("can_echo_worldcutter"))
     sa_info = opt_skills.get("Shock and Awe") or {}
     sa_active = bool(float(sa_info.get("uptime", 0.0)) > 0.0)
+    sa_flashy_ok = bool(sa_active and sa_info.get("net_positive", True))
     sw_info = opt_skills.get("Slicing Winds") or {}
     sw_active = bool(float(sw_info.get("uptime", 0.0)) > 0.0)
     ac_info = opt_skills.get("Ancestral Cry") or {}
@@ -13306,7 +13329,7 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
         auto_set.add("herald_ash")
     if es_active:
         vis_set.add("echoing_strikes")
-    if sa_active:
+    if sa_flashy_ok:
         vis_set.add("shock_and_awe")
         auto_set.add("shock_and_awe")
     if sw_active:
@@ -14836,7 +14859,27 @@ def _expand_and_select_late_chase_fun_comfort(
             ):
                 inc_se[_sek] = copy.deepcopy(_sev)
         inc_tmpl["search_evidence"] = inc_se
-        anchors.append((f"refined_incumbent:{incumbent_raw.get('arch_id', '')}", incumbent_raw, inc_tmpl))
+        inc_anchor_row = copy.deepcopy(incumbent_raw)
+        # Never let a stale pre-fix bricked optional skill (e.g. Ancestral Cry without Fire Leech)
+        # poison every Pass-2 mutation spawned from the incumbent anchor!
+        _inc_rf = (inc_anchor_row.get("manual_actions") or {}).get("rotation_flags")
+        for _opt_k in ("use_ancestral_cry", "use_shock_and_awe"):
+            if inc_anchor_row.get(_opt_k) or (isinstance(_inc_rf, dict) and _inc_rf.get(_opt_k)):
+                inc_anchor_row[_opt_k] = False
+                if isinstance(_inc_rf, dict):
+                    _inc_rf[_opt_k] = False
+        _inc_ss = (inc_anchor_row.get("searched_supports") or {}).get("Sand Scour")
+        if (
+            isinstance(_inc_ss, list)
+            and "Open Wound" in _inc_ss
+            and float(inc_anchor_row.get("bleed_chance_pct", 0.0)) <= 0.0
+        ):
+            _clean_ss = [s for s in _inc_ss if s != "Open Wound"]
+            for _rep_s in ("Perpetual Charge", "Efficiency II", "Brutality II", "Heft"):
+                if len(_clean_ss) < len(_inc_ss) and _rep_s not in _clean_ss:
+                    _clean_ss.append(_rep_s)
+            inc_anchor_row["searched_supports"]["Sand Scour"] = _clean_ss
+        anchors.append((f"refined_incumbent:{inc_anchor_row.get('arch_id', '')}", inc_anchor_row, inc_tmpl))
     anchors.append((f"refined_main:{ref_main.get('arch_id', '')}", ref_main, ref_main))
     seen_anchor_ids = {str(ref_main.get("arch_id") or "")}
 
@@ -14967,12 +15010,60 @@ def _expand_and_select_late_chase_fun_comfort(
         ),
     )
     _opt_skill_combos: tuple[tuple[str, dict[str, bool]], ...] = (
-        ("base", {"use_echoing_strikes": False, "use_shock_and_awe": False, "use_slicing_winds": False}),
-        ("sa", {"use_echoing_strikes": False, "use_shock_and_awe": True, "use_slicing_winds": False}),
-        ("sw", {"use_echoing_strikes": False, "use_shock_and_awe": False, "use_slicing_winds": True}),
-        ("es", {"use_echoing_strikes": True, "use_shock_and_awe": False, "use_slicing_winds": False}),
-        ("sa_sw", {"use_echoing_strikes": False, "use_shock_and_awe": True, "use_slicing_winds": True}),
-        ("es_sa", {"use_echoing_strikes": True, "use_shock_and_awe": True, "use_slicing_winds": False}),
+        (
+            "base",
+            {
+                "use_echoing_strikes": False,
+                "use_shock_and_awe": False,
+                "use_slicing_winds": False,
+                "use_ancestral_cry": False,
+            },
+        ),
+        (
+            "sa",
+            {
+                "use_echoing_strikes": False,
+                "use_shock_and_awe": True,
+                "use_slicing_winds": False,
+                "use_ancestral_cry": False,
+            },
+        ),
+        (
+            "sw",
+            {
+                "use_echoing_strikes": False,
+                "use_shock_and_awe": False,
+                "use_slicing_winds": True,
+                "use_ancestral_cry": False,
+            },
+        ),
+        (
+            "es",
+            {
+                "use_echoing_strikes": True,
+                "use_shock_and_awe": False,
+                "use_slicing_winds": False,
+                "use_ancestral_cry": False,
+            },
+        ),
+        (
+            "sa_sw",
+            {
+                "use_echoing_strikes": False,
+                "use_shock_and_awe": True,
+                "use_slicing_winds": True,
+                "use_ancestral_cry": False,
+            },
+        ),
+        (
+            "es_sa",
+            {
+                "use_echoing_strikes": True,
+                "use_shock_and_awe": True,
+                "use_slicing_winds": False,
+                "use_ancestral_cry": False,
+            },
+        ),
     )
 
     _make_variant_payload = _make_fc_variant_payload
@@ -15214,6 +15305,7 @@ def _expand_and_select_late_chase_fun_comfort(
             )
             _is_maa_bkt = _maa_archetype_bucket(a_row).startswith("maa")
             _slum_asc = "maa_slumborn_sand_disks_karui_bs" if _is_maa_bkt else None
+            _pf_asc = "malice_pinpoint_karui_bs" if _is_maa_bkt else None
             _chase_clr_gs = (
                 {"boots_rune": "Legacy of Trampletoe", "use_cradle_of_blood": True} if t == "chase" else None
             )
@@ -15233,97 +15325,101 @@ def _expand_and_select_late_chase_fun_comfort(
                         tmpl_row,
                     )
             for _hb_lbl, _hb_sups in _hybrid_aoe_cyc_bars:
-                _enqueue(
-                    f"{a_lbl}|hyb_clr={_hb_lbl}",
-                    _make_variant_payload(
-                        a_row,
-                        asc_preset_override=_slum_asc,
-                        gs_override=_chase_clr_gs,
-                        ss_override={"Cyclone": _hb_sups},
-                        drop_travel=True,
-                    ),
-                    tmpl_row,
-                )
-                if _is_maa_bkt:
+                # Fair competition: evaluate BOTH Pit Fighter (`Blood of the Arena 49529`, asc_preset_override=None)
+                # AND Slumborn Cunning (`Sand of the Dunes 52303`, _slum_asc) on hybrid clear & Chase Blink packages!
+                _asc_arms = (("_pf", _pf_asc), ("_slum", _slum_asc)) if _is_maa_bkt else (("", None),)
+                for _asc_tag, _asc_ov in _asc_arms:
                     _enqueue(
-                        f"{a_lbl}|hyb_clr_sa={_hb_lbl}",
+                        f"{a_lbl}|hyb_clr{_asc_tag}={_hb_lbl}",
                         _make_variant_payload(
                             a_row,
-                            asc_preset_override=_slum_asc,
+                            asc_preset_override=_asc_ov,
                             gs_override=_chase_clr_gs,
                             ss_override={"Cyclone": _hb_sups},
-                            opt_override={"use_shock_and_awe": True},
                             drop_travel=True,
                         ),
                         tmpl_row,
                     )
-                    _enqueue(
-                        f"{a_lbl}|hyb_clr_sw={_hb_lbl}",
-                        _make_variant_payload(
-                            a_row,
-                            asc_preset_override=_slum_asc,
-                            gs_override=_chase_clr_gs,
-                            ss_override={"Cyclone": _hb_sups},
-                            opt_override={"use_slicing_winds": True},
-                            drop_travel=True,
-                        ),
-                        tmpl_row,
-                    )
-                if t == "chase":
-                    for _bl_lbl, _bl_sups in (
-                        ("fast1c", ["Cooldown Recovery II"]),
-                        ("uhtred3c", ["Uhtred's Constellation", "Cooldown Recovery II"]),
-                    ):
+                    if _is_maa_bkt:
                         _enqueue(
-                            f"{a_lbl}|chase_blink_hob_vit2_{_bl_lbl}|{_hb_lbl}",
+                            f"{a_lbl}|hyb_clr_sa{_asc_tag}={_hb_lbl}",
                             _make_variant_payload(
                                 a_row,
-                                asc_preset_override=_slum_asc,
-                                sp_pre="blink_hob_berserk_vit2",
-                                gs_override={
-                                    "amulet_mode": "rare_melee_spirit_attr",
-                                    "boots_rune": "Legacy of Trampletoe",
-                                    "use_cradle_of_blood": True,
-                                },
-                                ss_override={"Cyclone": _hb_sups, "Blink": _bl_sups},
-                                drop_travel=True,
-                            ),
-                            tmpl_row,
-                        )
-                        _enqueue(
-                            f"{a_lbl}|chase_blink_hob_vit2_ac_{_bl_lbl}|{_hb_lbl}",
-                            _make_variant_payload(
-                                a_row,
-                                asc_preset_override=_slum_asc,
-                                sp_pre="blink_hob_berserk_vit2",
-                                gs_override={
-                                    "amulet_mode": "rare_melee_spirit_attr",
-                                    "boots_rune": "Legacy of Trampletoe",
-                                    "use_cradle_of_blood": True,
-                                },
-                                ss_override={"Cyclone": _hb_sups, "Blink": _bl_sups},
-                                opt_override={"use_ancestral_cry": True},
-                                drop_travel=True,
-                            ),
-                            tmpl_row,
-                        )
-                        _enqueue(
-                            f"{a_lbl}|chase_blink_hob_vit2_sa_{_bl_lbl}|{_hb_lbl}",
-                            _make_variant_payload(
-                                a_row,
-                                asc_preset_override=_slum_asc,
-                                sp_pre="blink_hob_berserk_vit2",
-                                gs_override={
-                                    "amulet_mode": "rare_melee_spirit_attr",
-                                    "boots_rune": "Legacy of Trampletoe",
-                                    "use_cradle_of_blood": True,
-                                },
-                                ss_override={"Cyclone": _hb_sups, "Blink": _bl_sups},
+                                asc_preset_override=_asc_ov,
+                                gs_override=_chase_clr_gs,
+                                ss_override={"Cyclone": _hb_sups},
                                 opt_override={"use_shock_and_awe": True},
                                 drop_travel=True,
                             ),
                             tmpl_row,
                         )
+                        _enqueue(
+                            f"{a_lbl}|hyb_clr_sw{_asc_tag}={_hb_lbl}",
+                            _make_variant_payload(
+                                a_row,
+                                asc_preset_override=_asc_ov,
+                                gs_override=_chase_clr_gs,
+                                ss_override={"Cyclone": _hb_sups},
+                                opt_override={"use_slicing_winds": True},
+                                drop_travel=True,
+                            ),
+                            tmpl_row,
+                        )
+                    if t == "chase":
+                        for _bl_lbl, _bl_sups in (
+                            ("fast1c", ["Cooldown Recovery II"]),
+                            ("uhtred3c", ["Uhtred's Constellation", "Cooldown Recovery II"]),
+                        ):
+                            _enqueue(
+                                f"{a_lbl}|chase_blink_hob_vit2{_asc_tag}_{_bl_lbl}|{_hb_lbl}",
+                                _make_variant_payload(
+                                    a_row,
+                                    asc_preset_override=_asc_ov,
+                                    sp_pre="blink_hob_berserk_vit2",
+                                    gs_override={
+                                        "amulet_mode": "rare_melee_spirit_attr",
+                                        "boots_rune": "Legacy of Trampletoe",
+                                        "use_cradle_of_blood": True,
+                                    },
+                                    ss_override={"Cyclone": _hb_sups, "Blink": _bl_sups},
+                                    drop_travel=True,
+                                ),
+                                tmpl_row,
+                            )
+                            _enqueue(
+                                f"{a_lbl}|chase_blink_hob_vit2_ac{_asc_tag}_{_bl_lbl}|{_hb_lbl}",
+                                _make_variant_payload(
+                                    a_row,
+                                    asc_preset_override=_asc_ov,
+                                    sp_pre="blink_hob_berserk_vit2",
+                                    gs_override={
+                                        "amulet_mode": "rare_melee_spirit_attr",
+                                        "boots_rune": "Legacy of Trampletoe",
+                                        "use_cradle_of_blood": True,
+                                    },
+                                    ss_override={"Cyclone": _hb_sups, "Blink": _bl_sups},
+                                    opt_override={"use_ancestral_cry": True},
+                                    drop_travel=True,
+                                ),
+                                tmpl_row,
+                            )
+                            _enqueue(
+                                f"{a_lbl}|chase_blink_hob_vit2_sa{_asc_tag}_{_bl_lbl}|{_hb_lbl}",
+                                _make_variant_payload(
+                                    a_row,
+                                    asc_preset_override=_asc_ov,
+                                    sp_pre="blink_hob_berserk_vit2",
+                                    gs_override={
+                                        "amulet_mode": "rare_melee_spirit_attr",
+                                        "boots_rune": "Legacy of Trampletoe",
+                                        "use_cradle_of_blood": True,
+                                    },
+                                    ss_override={"Cyclone": _hb_sups, "Blink": _bl_sups},
+                                    opt_override={"use_shock_and_awe": True},
+                                    drop_travel=True,
+                                ),
+                                tmpl_row,
+                            )
 
             # Exhaustive Priority-1 Flashy & Speed Tech (Cradle of Blood, Trampletoe, Atziri's Acuity, Venopuncture,
             # Choir of the Storm, Master's Reach + Sable Edge, Birth of Fury, Berek's Respite, Edyrn's Tusks, Lightning Coil,
@@ -15420,6 +15516,26 @@ def _expand_and_select_late_chase_fun_comfort(
                             {"asc_preset_override": "maa_brinerot_warband_malice", "drop_travel": True},
                         ),
                         (
+                            "pit_fighter_blood_arena",
+                            {"asc_preset_override": "malice_pinpoint_karui_bs", "drop_travel": True},
+                        ),
+                        (
+                            "pit_fighter_sw",
+                            {
+                                "asc_preset_override": "malice_pinpoint_karui_bs",
+                                "opt_override": {"use_slicing_winds": True},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "pit_fighter_sa_sw",
+                            {
+                                "asc_preset_override": "malice_pinpoint_karui_bs",
+                                "opt_override": {"use_shock_and_awe": True, "use_slicing_winds": True},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
                             "slumborn_sand_disks",
                             {"asc_preset_override": "maa_slumborn_sand_disks_karui_bs", "drop_travel": True},
                         ),
@@ -15458,6 +15574,48 @@ def _expand_and_select_late_chase_fun_comfort(
                                 "gs_override": {
                                     "boots_rune": "Legacy of Trampletoe",
                                     "use_cradle_of_blood": True,
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "cradle_legacy_blink_hob_vit2_fast1c",
+                            {
+                                "sp_pre": "blink_hob_berserk_vit2",
+                                "gs_override": {
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "ss_override": {"Blink": ["Cooldown Recovery II"]},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "cradle_legacy_blink_hob_vit2_uhtred3c",
+                            {
+                                "sp_pre": "blink_hob_berserk_vit2",
+                                "gs_override": {
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "ss_override": {"Blink": ["Uhtred's Constellation", "Cooldown Recovery II"]},
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "cradle_legacy_sevira_blink_hob_vit2",
+                            {
+                                "sp_pre": "blink_hob_berserk_vit2",
+                                "gs_override": {
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "ss_override": {
+                                    "Cyclone": [*_base_cyc_s[:4], "Sevira's Devotion"],
+                                    "Blink": ["Cooldown Recovery II"],
                                 },
                                 "drop_travel": True,
                             },
@@ -16479,6 +16637,20 @@ def main() -> None:
                 "chase": copy.deepcopy(synced["C"]),
                 "campaign_stages": copy.deepcopy(incumbent_snapshot_raw["campaign_stages"]),
             }
+            # Strip dead Open Wound from 0%-bleed Sand Scour on incumbent Early/Mid before authoritative replay!
+            for _inc_t in ("early", "mid"):
+                _inc_r = inc_pack[_inc_t]
+                _inc_ss_l = (_inc_r.get("searched_supports") or {}).get("Sand Scour")
+                if (
+                    isinstance(_inc_ss_l, list)
+                    and "Open Wound" in _inc_ss_l
+                    and float(_inc_r.get("bleed_chance_pct", 0.0)) <= 0.0
+                ):
+                    _rep_ss = [s for s in _inc_ss_l if s != "Open Wound"]
+                    for _cand_s in ("Efficiency II", "Brutality II", "Perpetual Charge", "Heft"):
+                        if len(_rep_ss) < len(_inc_ss_l) and _cand_s not in _rep_ss:
+                            _rep_ss.append(_cand_s)
+                    _inc_r["searched_supports"]["Sand Scour"] = _rep_ss
             inc_synced = passive_search.replay_progression(inc_pack)
             inc_e, inc_m = inc_synced["E"], inc_synced["M"]
             inc_camp = inc_pack["campaign_stages"]
@@ -16494,6 +16666,12 @@ def main() -> None:
                 ):
                     inc_legal = False
                 if float(_ir["spirit"]["used"]) > float(_ir["spirit"]["total"]):
+                    inc_legal = False
+                # Reject stale incumbents carrying dead Open Wound on 0%-bleed Sand Scour!
+                if (
+                    "Open Wound" in ((_ir.get("searched_supports") or {}).get("Sand Scour") or ())
+                    and float(_ir.get("bleed_chance_pct", 0.0)) <= 0.0
+                ):
                     inc_legal = False
                 _iled = (_ir.get("search_evidence") or {}).get("whole_build_cost_ledger") or {}
                 if _iled and not _iled.get("within_known_budget_gate", False):

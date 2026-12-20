@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 終局後期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋狂戰。\n<green>{清怪：}風切突刺（切套裝 I） → 按住旋風斬；有狂怒球按住浴血之刃觸發血波。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 滅世天切；後續循環補浴血之刃；滿榮耀放沙暴衝擊。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、旋風斬、浴血之刃、鮮血之捷、雷霆震懾、狂戰\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼、沙暴衝擊、狙擊者印記、旋風斬、浴血之刃、鮮血之捷、雷霆震懾、狂戰",
+  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋狂戰。\n<green>{清怪：}風切突刺（切套裝 I） → 按住旋風斬；有狂怒球按住浴血之刃觸發血波。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 滅世天切；後續循環補浴血之刃；滿榮耀放沙暴衝擊。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、旋風斬、浴血之刃、鮮血之捷、風切居合、狂戰\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼、沙暴衝擊、狙擊者印記、旋風斬、浴血之刃、鮮血之捷、風切居合、狂戰",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -1439,17 +1439,10 @@
         1,
         100
       ],
-      "additional_text": "<orange>{【套裝 II】}<rgb(110, 195, 255)>{沙戮姿態（3 個沙盤，20% 品質 +30% 暈眩）：}滅世天切蓄力前施放；延長沙暴衝擊。",
+      "additional_text": "<orange>{【套裝 II】}<rgb(110, 195, 255)>{沙戮姿態（3 個沙盤，20% 品質 +30% 暈眩）：}滅世天切蓄力前施放；串「永續充能」25% 機率不消耗狂怒球；延長沙暴衝擊。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemOpenWound",
           "level_interval": [
             1,
             100
@@ -1464,6 +1457,13 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPerpetualCharge",
           "level_interval": [
             1,
             100
@@ -1655,15 +1655,15 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemShockAndAwe",
+      "id": "Metadata/Items/Gems/SkillGemSlicingWinds",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{50 榮耀（感電累積）：}強化武器附加閃電傷害，近戰擊中時觸發連鎖蓄能雷彈。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{消耗狂怒球：}強化劍類武器附加物理傷害，攻擊時釋放 4 公尺錐形風波並附加風刃。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
+          "id": "Metadata/Items/Gems/SupportGemBrutality",
           "level_interval": [
             1,
             100

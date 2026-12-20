@@ -14,9 +14,10 @@ from sebbuild_poe2.maa_sword import optimizer as opt
 PURE_CLEAR_BAR = ["Close Combat II", "Rageforged II", "Momentum", "Burgeon II", "Rage III"]
 # Codex R2: Deep Trance (40166) + Prism of Belief (+3 Cyclone) + PURE_CLEAR_BAR on the shipped Chase kit.
 CHASE_DT_PRISM_CLEAR_DPS = 1_451_753.0
-# Codex R3: Set-I-optimized pure-Clear builds with offensive Emeralds (passing sustain, export, live PoB2 EHP).
+# Codex R3: Set-I-optimized pure-Clear builds with offensive Emeralds (passing sustain, export, live PoB2 EHP),
+# updated after Priority-1 H1 (Slumborn Heavy Stun, no free 1.08x) & H2 (Cradle additive Extra Phys, 0 Cyclone upfront).
 LATE_R3_WS1_CLEAR_DPS = 782_123.0
-CHASE_R3_WS1_CLEAR_DPS = 1_721_747.0
+CHASE_R3_WS1_CLEAR_DPS = 1_617_781.0
 
 
 @cache
@@ -136,7 +137,10 @@ def test_saved_late_chase_refs_and_floors_cover_r3_ws1_emerald_clear_builds(tier
 
 def test_clear_gear_variants_and_drop_travel_ws1_ehp_estimate() -> None:
     late_row = _row("late")
-    late_vars = dict(opt._clear_gear_variants("late", late_row))
+    # Explicitly verify the `no_sa` drop-Shock-and-Awe variant when Shock and Awe is enabled on Late.
+    late_row_sa = copy.deepcopy(late_row)
+    late_row_sa.setdefault("manual_actions", {}).setdefault("rotation_flags", {})["use_shock_and_awe"] = True
+    late_vars = dict(opt._clear_gear_variants("late", late_row_sa))
     assert "rune=saqawal_iron|no_sa|em_as_cd" in late_vars
     em_late = late_vars["rune=saqawal_iron|no_sa|em_as_cd"]["jewel_override"]
     assert all(j["base_type"] == "Emerald" for j in em_late.values())

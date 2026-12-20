@@ -1676,7 +1676,7 @@ def _support_multipliers(
     - `Brutality I / II`: `+25%` / `+30%` Extra Physical + `50% less` Elemental dmg (`0.50x`), `manaMult=20`.
     - `Heft`: `+30%` more **maximum** Physical damage only (`heft_max_phys=1.0`), `manaMult=20`.
     - `Efficiency I / II`: `30%` / `40%` less cost (`0.70x` / `0.60x`), `manaMult=0`.
-    - `Supercritical`: `+75` flat base Crit Damage Bonus (before `% inc`), `20% less` Crit Chance (`0.80x`), `manaMult=0`.
+    - `Supercritical`: `+75%` increased Critical Damage Bonus (additive with `% inc` CDB), `20% less` Crit Chance (`0.80x`), `manaMult=0`.
     - `Close Combat I / II`: `20%` / `30%` more Attack dmg scaled by distance (`1.25m` boss -> `5/6` of max = `16.7%`/`25%`), `manaMult=20`.
     - `Elemental Armament I`: `20% more` Elemental Attack damage ONLY (0% Phys!), `manaMult=20`.
     - `Magnified Area I / II`: `+35%`/`+45%` AoE, `manaMult=30` (`1.30x`).
@@ -1693,7 +1693,7 @@ def _support_multipliers(
     heft_max_phys = 0.0
     inc_as = 0.0
     as_more_m = 1.0
-    flat_cdb = 0.0
+    inc_cdb = 0.0
     crit_ch_m = 1.0
     ms_pen_m = 1.0
     cost_m = 1.0
@@ -1755,7 +1755,7 @@ def _support_multipliers(
             more_ele_dmg *= 1.20
             cost_m *= 1.20
         elif sn == "Supercritical":
-            flat_cdb += 75.0
+            inc_cdb += 75.0
             crit_ch_m *= 1.0 if is_inev_crit else 0.80
         elif sn == "Momentum":
             # Priority-1 `Momentum.txt:57-62`: 40% more dmg ONLY after moving >=2.0m during a single use!
@@ -1809,7 +1809,7 @@ def _support_multipliers(
         "heft_max_phys": heft_max_phys,
         "inc_as": inc_as,
         "as_more_m": as_more_m,
-        "flat_cdb": flat_cdb,
+        "inc_cdb": inc_cdb,
         "crit_ch_m": crit_ch_m,
         "ms_pen_m": ms_pen_m,
         "cost_m": cost_m * eff_cost_m,
@@ -2552,7 +2552,7 @@ def evaluate_campaign_act(
     p_crit_b = min(1.0, (w_crit / 100.0) * (1.0 + st["inc_crit"] / 100.0) * bm["crit_ch_m"])
     # Snipers_Mark.txt:87-106 applies only to the activating crit. Do
     # not spread that bonus over the entire fight or the mapping-only bar.
-    cdb_b = (100.0 + st["flat_crit_dmg"] + bm["flat_cdb"]) * (1.0 + st["inc_crit_dmg"] / 100.0) / 100.0
+    cdb_b = (100.0 + st["flat_crit_dmg"]) * (1.0 + (st["inc_crit_dmg"] + bm["inc_cdb"]) / 100.0) / 100.0
     p_crit_c = min(1.0, (w_crit / 100.0) * (1.0 + st["inc_crit"] / 100.0) * cm["crit_ch_m"])
     crit_m_b = 1.0 + p_crit_b * cdb_b
 
@@ -3275,7 +3275,7 @@ def evaluate_campaign_act(
 
     # Pack Clear Skill — 100% Priority-1 datamined AD%, APS, Exact Herald/Channel Scopes & Conservative Triggered Heralds!
     base_hit_c = _heft_base_hit(cm["heft_max_phys"])
-    cdb_c = (100.0 + st["flat_crit_dmg"] + cm["flat_cdb"]) * (1.0 + st["inc_crit_dmg"] / 100.0) / 100.0
+    cdb_c = (100.0 + st["flat_crit_dmg"]) * (1.0 + (st["inc_crit_dmg"] + cm["inc_cdb"]) / 100.0) / 100.0
     crit_m_c = 1.0 + p_crit_c * cdb_c
     # Causal clear Rage over a 6.0s pack clear window starting at 0.0 Rage (`Keywords.txt:555-561`, `Rage_III.txt:45-47,82`):
     # Triggered strictly on ACTUAL landed clear hits separated by >= 0.50s ICD (never fake 0.50s ticks on slow attacks!),
@@ -3527,7 +3527,7 @@ def evaluate_campaign_act(
         p_bleed_hit = 1.0 - (1.0 - bleed_ch_c) ** max(1.0, rate_c * 0.5) if bleed_ch_c > 0.0 else 0.0
         p_blood_loss_kill = min(1.0, p_bleed_hit + (0.35 * c_phys_share if has_bota_camp else 0.0))
         if p_blood_loss_kill > 0.0:
-            bleed_dps_c = clr_phys_hit_post * 0.15 * p_bleed_hit
+            bleed_dps_c = clr_phys_hit_post * M.BLEED_BASE_DPS_FRAC * p_bleed_hit
             blood_loss_frac_c = min(
                 1.0,
                 (bleed_dps_c / max(1e-6, clr_single_dps + bleed_dps_c))
