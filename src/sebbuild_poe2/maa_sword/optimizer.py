@@ -15038,7 +15038,16 @@ def _ws1_clear_round(
         tr_sets = [
             (i, w1)
             for i, (w1, _c, _lb) in enumerate(traj)
-            if w1 != own_ws1 and PS._is_valid_endgame_split(shared, set(w1), ws2, B.DUELIST_ROOT, tg.adj, B.RAW_NODES)
+            if w1 != own_ws1
+            and PS._is_valid_endgame_split(
+                shared,
+                set(w1),
+                ws2,
+                B.DUELIST_ROOT,
+                tg.adj,
+                B.RAW_NODES,
+                has_blood_magic=((s_p.get("gear_spec") or {}).get("sustain_mode") != "mana"),
+            )
         ]
         gear = [(g_lbl, g_kw) for g_lbl, g_kw in _clear_gear_variants(t, s_p) if "no_sa" not in g_lbl]
         if not tr_sets and len(gear) <= 1:
@@ -17719,28 +17728,41 @@ def main() -> None:
                         workers=max_workers,
                     )
                     inc_pack[_inc_t] = _inc_r_fixed
-            # Re-optimize incumbent campaign_stages freshly if stale (disconnected asc, Act 4 != 4 pts, or Spirit > quest cap)!
+            # Re-optimize incumbent campaign_stages freshly if stale (disconnected asc, Act 4 != 4 pts, Spirit > quest cap, or A6->E travel flips)!
             _inc_camp_acts = (inc_pack.get("campaign_stages") or {}).get("acts") or {}
-            _inc_camp_stale = len(_inc_camp_acts) != 6 or any(
-                (
-                    int(_inc_camp_acts.get(f"act_{_ai}", {}).get("asc_pts", -1))
-                    != int(CO.CAMPAIGN_STAGE_SPECS[_ai]["asc_pts"])
+            _inc_a6e_flips = int(
+                ((incumbent_snapshot_raw.get("progression_audit") or {}).get("Act 6 → Early") or {}).get(
+                    "travel_flips", 0
                 )
-                or not CO.verify_ascendancy_connected(_inc_camp_acts.get(f"act_{_ai}", {}).get("asc_nodes") or ())
-                or int(
-                    ((_inc_camp_acts.get(f"act_{_ai}", {}).get("metrics") or {}).get("spirit") or {}).get("used", 999)
-                )
-                > int(CO.CAMPAIGN_STAGE_SPECS[_ai]["spirit_cap"])
-                or (
-                    any(
-                        b[0] == "Combat Frenzy"
-                        for b in ((_inc_camp_acts.get(f"act_{_ai}", {}).get("skill_setup") or {}).get("buffs") or ())
+            )
+            _inc_camp_stale = (
+                len(_inc_camp_acts) != 6
+                or _inc_a6e_flips > 0
+                or any(
+                    (
+                        int(_inc_camp_acts.get(f"act_{_ai}", {}).get("asc_pts", -1))
+                        != int(CO.CAMPAIGN_STAGE_SPECS[_ai]["asc_pts"])
                     )
-                    and not CO._has_campaign_frenzy_source(
-                        _inc_camp_acts.get(f"act_{_ai}", {}).get("skill_setup") or {}, ()
+                    or not CO.verify_ascendancy_connected(_inc_camp_acts.get(f"act_{_ai}", {}).get("asc_nodes") or ())
+                    or int(
+                        ((_inc_camp_acts.get(f"act_{_ai}", {}).get("metrics") or {}).get("spirit") or {}).get(
+                            "used", 999
+                        )
                     )
+                    > int(CO.CAMPAIGN_STAGE_SPECS[_ai]["spirit_cap"])
+                    or (
+                        any(
+                            b[0] == "Combat Frenzy"
+                            for b in (
+                                (_inc_camp_acts.get(f"act_{_ai}", {}).get("skill_setup") or {}).get("buffs") or ()
+                            )
+                        )
+                        and not CO._has_campaign_frenzy_source(
+                            _inc_camp_acts.get(f"act_{_ai}", {}).get("skill_setup") or {}, ()
+                        )
+                    )
+                    for _ai in range(1, 7)
                 )
-                for _ai in range(1, 7)
             )
             if _inc_camp_stale:
                 inc_pack["campaign_stages"] = CO.optimize_campaign_acts_1_to_6(

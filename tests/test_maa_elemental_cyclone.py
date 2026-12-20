@@ -596,12 +596,24 @@ def test_campaign_gear_affix_families_and_momentum_2m_ramp():
             assert any("% increased" in ln and ("Armour" in ln or "Evasion" in ln) for ln in b_lines), (
                 f"Act {act} {gp_lbl} BodyArmour1 silently dropped DefencesPercent: {b_lines}"
             )
-        # Act 3+ hybrid_ev_spirit_offense Solar Amulet MUST roll explicit `+N to Spirit` (`BaseSpirit` family)
-        if act >= 3:
-            am_lines = list(its_hyb["Amulet1"].all_explicit_lines())
-            assert any("to Spirit" in ln for ln in am_lines), (
-                f"Act {act} Solar Amulet silently dropped BaseSpirit: {am_lines}"
+        # Acts 1-6 campaign amulets must NEVER roll hidden gear Spirit (Solar Amulet / BaseSpirit), keeping
+        # campaign Spirit strictly equal to guaranteed quest Spirit (30/30/60/60/100/100).
+        for gp_lbl, its in (("str_armour_leech", its_str), ("hybrid_ev_spirit_offense", its_hyb)):
+            am_it = its["Amulet1"]
+            assert am_it.base_name != "Solar Amulet", f"Act {act} {gp_lbl} must not equip Solar Amulet"
+            assert float(am_it.computed_global.get("spirit", 0.0)) == 0.0, (
+                f"Act {act} {gp_lbl} Amulet1 leaked gear Spirit: {am_it.all_explicit_lines()}"
             )
+    # Still verify `BaseSpirit` family resolves cleanly on an explicit endgame Solar Amulet!
+    solar_spec = CO._pick_legal_campaign_affix(
+        "Amulets",
+        max_lv=80,
+        gen="P",
+        families=("BaseSpirit",),
+        must_contain="to Spirit",
+        tier_step_down=0,
+    )
+    assert solar_spec is not None and solar_spec[0]
 
     # Momentum must return `has_momentum == 1.0` on moving Cyclone clear (applied with exact 2.0m travel ramp,
     # NOT flat unconditional 1.40x in `_support_multipliers`!)

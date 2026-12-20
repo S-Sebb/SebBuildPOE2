@@ -771,7 +771,9 @@ def build_campaign_gear_set(
             {"gen": "S", "families": ("Dexterity",), "must_contain": "to Dexterity", "tier_step_down": arm_step},
         ]
     elif gear_profile == "hybrid_ev_spirit_offense" and act_num >= 3:
-        am_base = "Solar Amulet"
+        # Never equip hidden gear Spirit (Solar Amulet / BaseSpirit) in Acts 1-6: campaign Spirit stays strictly
+        # equal to guaranteed quest Spirit (30/30/60/60/100/100) in both simulation and exported PoB2 XML!
+        am_base = "Stellar Amulet"
         am_queries = [
             {
                 "gen": "P",
@@ -780,7 +782,12 @@ def build_campaign_gear_set(
                 "exclude_contain": "%",
                 "tier_step_down": arm_step,
             },
-            {"gen": "P", "families": ("BaseSpirit",), "must_contain": "to Spirit", "tier_step_down": arm_step},
+            {
+                "gen": "P",
+                "families": ("PhysicalDamage",),
+                "must_contain": "Physical Damage to Attacks",
+                "tier_step_down": arm_step,
+            },
             {
                 "gen": "S",
                 "families": ("AllAttributes",),

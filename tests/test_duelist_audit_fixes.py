@@ -634,3 +634,100 @@ def test_p1_6_and_p2_7_8_guide_text_typo_dead_leaves_and_tree_audit() -> None:
             if dead_nid in ws1_nids:
                 deg = sum(1 for nb in adj.get(dead_nid, ()) if nb in s1_all)
                 assert deg > 1, f"{fp.name} has dead degree-1 WS1 leaf {dead_nid} ({nodes[dead_nid].get('name')})"
+
+
+def test_pr70_review_fixes_zero_travel_flips_zero_camp_xml_spirit_and_slicing_winds_greentusk(
+    saved_maa_results: dict,
+) -> None:
+    """PR #70 review regressions:
+    1. Strictly 0 travel flips across every stage transition (Act 1->6, Act 6->Early, Early->Mid).
+    2. Strictly 0 gear Spirit (no Solar Amulet / +N to Spirit) on Acts 1-6 exported PoB2 XML items.
+    3. Slicing Winds models Priority-1 Brutality II (+30% Extra Phys, 50% less Ele), Pure Brutality (30% more Phys,
+       0 Ele/Chaos), and Execute II (+50% more hit dmg vs Low Life <=35%) honestly.
+    4. Greentusk + Slicing Winds BOTH appear in manual_actions['bossing']['setup_actions'] (7 actions / 9 buttons).
+    """
+    import xml.etree.ElementTree as ET
+
+    # 1. Zero travel flips across all audited transitions
+    prog = saved_maa_results["progression_audit"]
+    for key in (
+        "Act 1 → Act 2",
+        "Act 2 → Act 3",
+        "Act 3 → Act 4",
+        "Act 4 → Act 5",
+        "Act 5 → Act 6",
+        "Act 6 → Early",
+        "Early → Mid",
+    ):
+        assert prog[key]["travel_flips"] == 0, f"{key} had non-zero travel_flips: {prog[key]}"
+
+    # 2. Zero gear Spirit on Acts 1-6 exported PoB2 XML items
+    xml_path = REPO_ROOT / "builds" / "maa_sword_zh_tw" / "pob2" / "master_at_arms_sword_10stage.xml"
+    root = ET.fromstring(xml_path.read_text(encoding="utf-8"))
+    items_by_id = {el.attrib["id"]: (el.text or "") for el in root.findall("./Items/Item")}
+    item_sets = root.findall("./Items/ItemSet")
+    assert len(item_sets) == 10
+    for act_i in range(1, 7):
+        iset = item_sets[act_i - 1]
+        for slot_el in iset.findall("Slot"):
+            iid = slot_el.attrib.get("itemId", "0")
+            if iid == "0" or iid not in items_by_id:
+                continue
+            txt = items_by_id[iid]
+            assert "Solar Amulet" not in txt, f"Act {act_i} XML {slot_el.attrib.get('name')} equips Solar Amulet!"
+            assert "to Spirit" not in txt, f"Act {act_i} XML {slot_el.attrib.get('name')} leaks gear Spirit:\n{txt}"
+
+    # 3. Priority-1 Brutality II (+30% Extra Phys, 50% less Ele), Pure Brutality, and Execute II on Slicing Winds
+    late = copy.deepcopy(saved_maa_results["late"])
+    p_base_sw = opt._make_fc_variant_payload(
+        late,
+        opt_override={"use_slicing_winds": True},
+        ss_override={"Slicing Winds": ["Prolonged Duration II", "Heft"]},
+    )
+    p_brut2_sw = opt._make_fc_variant_payload(
+        late,
+        opt_override={"use_slicing_winds": True},
+        ss_override={"Slicing Winds": ["Brutality II", "Prolonged Duration II", "Heft"]},
+    )
+    p_exec2_sw = opt._make_fc_variant_payload(
+        late,
+        opt_override={"use_slicing_winds": True},
+        ss_override={"Slicing Winds": ["Brutality II", "Prolonged Duration II", "Heft", "Execute II"]},
+    )
+    p_pure_sw = opt._make_fc_variant_payload(
+        late,
+        opt_override={"use_slicing_winds": True},
+        ss_override={"Slicing Winds": ["Pure Brutality", "Prolonged Duration II", "Heft"]},
+    )
+    r_base_sw, *_ = opt._replay_tier("late", p_base_sw, stress=False)
+    r_brut2_sw, *_ = opt._replay_tier("late", p_brut2_sw, stress=False)
+    r_exec2_sw, *_ = opt._replay_tier("late", p_exec2_sw, stress=False)
+    r_pure_sw, *_ = opt._replay_tier("late", p_pure_sw, stress=False)
+    sw_b0 = r_base_sw["optional_skills"]["Slicing Winds"]
+    sw_b2 = r_brut2_sw["optional_skills"]["Slicing Winds"]
+    sw_ex = r_exec2_sw["optional_skills"]["Slicing Winds"]
+    sw_pb = r_pure_sw["optional_skills"]["Slicing Winds"]
+    assert sw_b2["extra_phys_pct"] == pytest.approx(30.0)
+    assert sw_b2["ele_more_mult"] == pytest.approx(0.50)
+    assert sw_b2["shockwave_conservative_dps"] > sw_b0["shockwave_conservative_dps"] * 1.15
+    assert sw_ex["execute_boss_mult"] == pytest.approx(1.0 / (0.65 + 0.35 / 1.50), rel=1e-3)
+    assert sw_ex["shockwave_conservative_dps"] == pytest.approx(
+        sw_b2["shockwave_conservative_dps"] * (1.0 / (0.65 + 0.35 / 1.50)), rel=1e-2
+    )
+    assert sw_pb["extra_phys_pct"] == pytest.approx(0.0)
+    assert sw_pb["ele_more_mult"] == pytest.approx(0.0)
+
+    # 4. Greentusk + Slicing Winds BOTH recorded in manual_actions['bossing']['setup_actions'] (7 actions / 9 buttons)
+    p_gt_sw = opt._make_fc_variant_payload(
+        late,
+        gs_override={"use_ws3_greentusk": True},
+        opt_override={"use_slicing_winds": True},
+        drop_travel=True,
+    )
+    r_gt_sw, *_ = opt._replay_tier("late", p_gt_sw, stress=False)
+    boss_ma = r_gt_sw["manual_actions"]["bossing"]
+    setup_names = [a["skill"] for a in boss_ma["setup_actions"]]
+    assert "Engage" in setup_names and "Slicing Winds" in setup_names, setup_names
+    assert len(boss_ma["setup_actions"]) == 7, setup_names
+    assert boss_ma["setup_button_count"] == 7
+    assert boss_ma["total_combat_buttons"] == 9

@@ -1496,6 +1496,66 @@ def plan_per_stage_travel_maps(
                 maps_by_snum = trial
                 break
 
+    # 3. Eliminate unnecessary Act 6 -> Early (stage 6 -> 7) travel flips while keeping Acts 1-6 strictly 0-flip
+    #    and preserving Early -> Mid 0-flip legality (first resolve symmetric swaps like dex<->int, then single nodes).
+    if 6 in maps_by_snum and 7 in maps_by_snum and camp_snums:
+        for _ in range(16):
+            t6, t7 = maps_by_snum[6], maps_by_snum[7]
+            flips = [k for k in sorted(set(t6) & set(t7), key=int) if t6[k] != t7[k]]
+            if not flips:
+                break
+            progressed_align = False
+            # 3a. Symmetric swap pair (a, b): t6[a] == t7[b] and t6[b] == t7[a] -> align uniformly across Acts 1-6.
+            for idx_a, ka in enumerate(flips):
+                for kb in flips[idx_a + 1 :]:
+                    if t6[ka] == t7[kb] and t6[kb] == t7[ka]:
+                        trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                        for s_i in camp_snums:
+                            if ka in trial[s_i]:
+                                trial[s_i][ka] = t7[ka]
+                            if kb in trial[s_i]:
+                                trial[s_i][kb] = t7[kb]
+                        if _transitions_legal(trial) and all(_stage_sets_legal(s_i, trial[s_i]) for s_i in camp_snums):
+                            maps_by_snum = trial
+                            progressed_align = True
+                            break
+                        # Fallback: swap on Early (and Mid if matching) to match Act 6.
+                        trial2 = {s: dict(m) for s, m in maps_by_snum.items()}
+                        if ka in trial2[7] and kb in trial2[7]:
+                            trial2[7][ka], trial2[7][kb] = t6[ka], t6[kb]
+                            if 8 in trial2 and trial2[8].get(ka) == t7[ka] and trial2[8].get(kb) == t7[kb]:
+                                trial2[8][ka], trial2[8][kb] = t6[ka], t6[kb]
+                            chk_s = [s for s in (7, 8) if s in trial2]
+                            if _transitions_legal(trial2) and all(_stage_sets_legal(s_i, trial2[s_i]) for s_i in chk_s):
+                                maps_by_snum = trial2
+                                progressed_align = True
+                                break
+                if progressed_align:
+                    break
+            if progressed_align:
+                continue
+            # 3b. Single remaining flip: try aligning uniformly across Acts 1-6 to Early, else Early(+Mid) to Act 6.
+            for k in flips:
+                trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                for s_i in camp_snums:
+                    if k in trial[s_i]:
+                        trial[s_i][k] = t7[k]
+                if _transitions_legal(trial) and all(_stage_sets_legal(s_i, trial[s_i]) for s_i in camp_snums):
+                    maps_by_snum = trial
+                    progressed_align = True
+                    break
+                trial2 = {s: dict(m) for s, m in maps_by_snum.items()}
+                trial2[7][k] = t6[k]
+                if 8 in trial2 and trial2[8].get(k) == t7[k]:
+                    trial2[8][k] = t6[k]
+                chk_s = [s for s in (7, 8) if s in trial2]
+                if _transitions_legal(trial2) and all(_stage_sets_legal(s_i, trial2[s_i]) for s_i in chk_s):
+                    maps_by_snum = trial2
+                    progressed_align = True
+                    break
+            if not progressed_align:
+                break
+
     # Hard verification: EVERY stage satisfies Set I & Set II reqs AND EVERY transition obeys STAGE_RESPEC_LIMITS!
     for snum in snums:
         _, alloc_nodes, req_s, req_d, req_i, gs, gd, gi = input_by_snum[snum]

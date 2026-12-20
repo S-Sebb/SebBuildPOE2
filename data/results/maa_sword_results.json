@@ -164,43 +164,43 @@
     "travel_allocs": {
       "2582": "str",
       "5702": "str",
-      "6772": "str",
+      "6772": "dex",
       "7628": "dex",
       "11604": "str",
-      "12253": "str",
+      "12253": "dex",
       "13411": "dex",
       "14262": "str",
       "14340": "str",
       "14658": "dex",
       "15671": "str",
-      "16460": "int",
+      "16460": "str",
       "17088": "str",
       "18882": "str",
-      "21280": "str",
+      "21280": "dex",
       "24647": "str",
-      "24825": "dex",
+      "24825": "int",
       "26598": "dex",
       "26786": "str",
       "27705": "str",
       "28050": "str",
       "28370": "dex",
-      "29479": "dex",
-      "30047": "dex",
+      "29479": "int",
+      "30047": "str",
       "31903": "str",
-      "32701": "int",
-      "34136": "dex",
+      "32701": "dex",
+      "34136": "int",
       "35265": "str",
       "37258": "str",
-      "41017": "int",
+      "41017": "str",
       "41646": "str",
       "48670": "str",
       "48773": "str",
       "49657": "str",
       "50469": "str",
-      "51299": "dex",
+      "51299": "str",
       "56045": "str",
       "58109": "str",
-      "60505": "str",
+      "60505": "dex",
       "63526": "str"
     },
     "anoint_node": null,
@@ -14555,43 +14555,43 @@
     "travel_allocs": {
       "2582": "str",
       "5702": "str",
-      "6772": "str",
+      "6772": "dex",
       "7628": "dex",
       "11604": "str",
-      "12253": "str",
+      "12253": "dex",
       "13411": "dex",
       "14262": "str",
       "14340": "str",
       "14658": "dex",
       "15671": "str",
-      "16460": "int",
+      "16460": "str",
       "17088": "str",
       "18882": "str",
-      "21280": "str",
+      "21280": "dex",
       "24647": "str",
-      "24825": "dex",
+      "24825": "int",
       "26598": "dex",
       "26786": "str",
       "27705": "str",
       "28050": "str",
       "28370": "dex",
-      "29479": "dex",
-      "30047": "dex",
+      "29479": "int",
+      "30047": "str",
       "31903": "str",
-      "32701": "int",
-      "34136": "dex",
+      "32701": "dex",
+      "34136": "int",
       "35265": "str",
       "37258": "str",
-      "41017": "int",
+      "41017": "str",
       "41646": "str",
       "48670": "str",
       "48773": "str",
       "49657": "str",
       "50469": "str",
-      "51299": "dex",
+      "51299": "str",
       "56045": "str",
       "58109": "str",
-      "60505": "str",
+      "60505": "dex",
       "63526": "str"
     },
     "anoint_node": "36931",
@@ -31165,19 +31165,19 @@
     "point_budget": 119,
     "travel_allocs": {
       "7628": "str",
-      "13241": "dex",
-      "14654": "dex",
-      "16725": "dex",
+      "13241": "str",
+      "14654": "str",
+      "16725": "str",
       "16845": "str",
-      "17468": "dex",
-      "18448": "str",
+      "17468": "str",
+      "18448": "dex",
       "20874": "str",
       "22558": "dex",
       "22616": "str",
-      "22928": "dex",
-      "27373": "int",
+      "22928": "str",
+      "27373": "str",
       "28370": "str",
-      "28982": "str",
+      "28982": "int",
       "30141": "dex",
       "31903": "dex",
       "32194": "dex",
@@ -31185,15 +31185,15 @@
       "36629": "str",
       "37258": "str",
       "38323": "str",
-      "41646": "str",
-      "47263": "str",
-      "48670": "str",
+      "41646": "dex",
+      "47263": "dex",
+      "48670": "dex",
       "49657": "str",
       "51052": "str",
-      "51299": "str",
-      "51921": "str",
+      "51299": "dex",
+      "51921": "dex",
       "52298": "str",
-      "53405": "dex",
+      "53405": "str",
       "54811": "str",
       "55933": "str",
       "57703": "str",
@@ -31401,7 +31401,11 @@
         "map_uptime": 0.884,
         "boss_cost_per_s": 3.89,
         "clear_cost_per_s": 5.28,
-        "shockwave_conservative_dps": 11745.6
+        "extra_phys_pct": 30.0,
+        "ele_more_mult": 0.5,
+        "execute_boss_mult": 1.1321,
+        "wave_radius_m": 4.65,
+        "shockwave_conservative_dps": 14165.0
       }
     },
     "attributes": {
@@ -31415,8 +31419,8 @@
     "offense": {
       "std": {
         "raw_dps": 1429139,
-        "eff_dps_32m": 1413763,
-        "steady_state_dps": 1709743,
+        "eff_dps_32m": 1416183,
+        "steady_state_dps": 1712162,
         "steady_state_dps_high_life": 1731681,
         "steady_state_dps_low_life": 1731681,
         "steady_state_dps_strike_only_impale": 1612646,
@@ -31468,8 +31472,8 @@
       },
       "exp": {
         "raw_dps": 1352444,
-        "eff_dps_32m": 1338590,
-        "steady_state_dps": 1641211,
+        "eff_dps_32m": 1341009,
+        "steady_state_dps": 1643631,
         "steady_state_dps_high_life": 1661775,
         "steady_state_dps_low_life": 1661775,
         "steady_state_dps_strike_only_impale": 1542740,
@@ -31614,9 +31618,9 @@
       }
     },
     "bossing": {
-      "std_eff_dps_32m": 1413763,
-      "exp_eff_dps_32m": 1338590,
-      "exp_steady_state_dps": 1641211,
+      "std_eff_dps_32m": 1416183,
+      "exp_eff_dps_32m": 1341009,
+      "exp_steady_state_dps": 1643631,
       "exp_ttk_s": 23.66,
       "wc_dps_exp": 815409,
       "wc_dps_share": 49.7,
@@ -32476,11 +32480,11 @@
       "incumbent_on_corrected_engine": {
         "id": "incumbent_late",
         "legal": true,
-        "obj": 17.29291,
-        "std_ttk": 1413763,
-        "std_steady": 1709743,
-        "exp_ttk": 1338590,
-        "exp_steady": 1641211,
+        "obj": 17.29462,
+        "std_ttk": 1416183,
+        "std_steady": 1712162,
+        "exp_ttk": 1341009,
+        "exp_steady": 1643631,
         "clear_dps": 675720,
         "pack_clear_dps": 679474,
         "multi_pack_dps": 694562.0,
@@ -32619,11 +32623,11 @@
         "simple_adapted_old_tree": {
           "id": "simple_adapted_old_tree_late",
           "legal": false,
-          "obj": 16.63062,
-          "std_ttk": 798905,
-          "std_steady": 835039,
-          "exp_ttk": 726974,
-          "exp_steady": 791969,
+          "obj": 16.63376,
+          "std_ttk": 801325,
+          "std_steady": 837458,
+          "exp_ttk": 729394,
+          "exp_steady": 794388,
           "clear_dps": 272610,
           "pack_clear_dps": 272610,
           "multi_pack_dps": 277018.0,
@@ -34099,11 +34103,11 @@
         {
           "id": "late_maa_slicing_winds_smark",
           "legal": false,
-          "obj": 13.62163,
-          "std_ttk": 489673,
-          "std_steady": 505285,
-          "exp_ttk": 455508,
-          "exp_steady": 457157,
+          "obj": 13.62867,
+          "std_ttk": 493013,
+          "std_steady": 508626,
+          "exp_ttk": 458849,
+          "exp_steady": 460498,
           "clear_dps": 181013,
           "pack_clear_dps": 183034,
           "multi_pack_dps": 185027.0,
@@ -40509,11 +40513,11 @@
         "chosen_summary": {
           "id": "chosen:blood_rd_kill",
           "legal": true,
-          "obj": 17.29291,
-          "std_ttk": 1413763,
-          "std_steady": 1709743,
-          "exp_ttk": 1338590,
-          "exp_steady": 1641211,
+          "obj": 17.29462,
+          "std_ttk": 1416183,
+          "std_steady": 1712162,
+          "exp_ttk": 1341009,
+          "exp_steady": 1643631,
           "clear_dps": 675720,
           "pack_clear_dps": 679474,
           "multi_pack_dps": 694562.0,
@@ -42366,11 +42370,11 @@
         "pure_2btn_baseline": {
           "id": "simple_2btn_0setup",
           "legal": true,
-          "obj": 16.28524,
-          "std_ttk": 565973,
-          "std_steady": 611165,
-          "exp_ttk": 565914,
-          "exp_steady": 592872,
+          "obj": 16.28947,
+          "std_ttk": 568392,
+          "std_steady": 613584,
+          "exp_ttk": 568334,
+          "exp_steady": 595291,
           "clear_dps": 232105,
           "pack_clear_dps": 232105,
           "multi_pack_dps": 235615.0,
@@ -42640,11 +42644,11 @@
         "higher_upkeep_8btn_on_winning_kit": {
           "id": "higher_upkeep_8btn_same_kit",
           "legal": true,
-          "obj": 17.29291,
-          "std_ttk": 1413763,
-          "std_steady": 1709743,
-          "exp_ttk": 1338590,
-          "exp_steady": 1641211,
+          "obj": 17.29462,
+          "std_ttk": 1416183,
+          "std_steady": 1712162,
+          "exp_ttk": 1341009,
+          "exp_steady": 1643631,
           "clear_dps": 675720,
           "pack_clear_dps": 679474,
           "multi_pack_dps": 694562.0,
@@ -43321,7 +43325,7 @@
         },
         "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-18 exchange and 2026-12-16 special-variant snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
       },
-      "focused_refinement_elapsed_s": 14.82,
+      "focused_refinement_elapsed_s": 18.45,
       "utility_link_trials_stance": "sand",
       "utility_link_trials": [
         {
@@ -43622,11 +43626,11 @@
         "winner_summary": {
           "id": "winner",
           "legal": true,
-          "obj": 17.29291,
-          "std_ttk": 1413763,
-          "std_steady": 1709743,
-          "exp_ttk": 1338590,
-          "exp_steady": 1641211,
+          "obj": 17.29462,
+          "std_ttk": 1416183,
+          "std_steady": 1712162,
+          "exp_ttk": 1341009,
+          "exp_steady": 1643631,
           "clear_dps": 675720,
           "pack_clear_dps": 679474,
           "multi_pack_dps": 694562.0,
@@ -43683,11 +43687,11 @@
           {
             "id": "dec16_wc_6_thefat_ac2_brut_burg_hs_rf2",
             "legal": true,
-            "obj": 17.04456,
-            "std_ttk": 1132675,
-            "std_steady": 1306428,
-            "exp_ttk": 1089325,
-            "exp_steady": 1251841,
+            "obj": 17.04669,
+            "std_ttk": 1135094,
+            "std_steady": 1308848,
+            "exp_ttk": 1091744,
+            "exp_steady": 1254261,
             "clear_dps": 675720,
             "pack_clear_dps": 679474,
             "multi_pack_dps": 694562.0,
@@ -43794,11 +43798,11 @@
           {
             "id": "legal_wc_burg_hg_heft_hs_rf2",
             "legal": true,
-            "obj": 16.94138,
-            "std_ttk": 1034254,
-            "std_steady": 1087763,
-            "exp_ttk": 964217,
-            "exp_steady": 1020285,
+            "obj": 16.94378,
+            "std_ttk": 1036673,
+            "std_steady": 1090182,
+            "exp_ttk": 966636,
+            "exp_steady": 1022704,
             "clear_dps": 675720,
             "pack_clear_dps": 679474,
             "multi_pack_dps": 694562.0,
@@ -43902,11 +43906,11 @@
           "rageforged_no_skip_always_spend_10": {
             "id": "winner_rf2_no_skip_stress",
             "legal": true,
-            "obj": 17.28769,
-            "std_ttk": 1409396,
-            "std_steady": 1705123,
-            "exp_ttk": 1330231,
-            "exp_steady": 1636915,
+            "obj": 17.2894,
+            "std_ttk": 1411815,
+            "std_steady": 1707542,
+            "exp_ttk": 1332651,
+            "exp_steady": 1639335,
             "clear_dps": 672697,
             "pack_clear_dps": 676427,
             "multi_pack_dps": 691448.0,
@@ -44008,11 +44012,11 @@
           "hourglass_post_expiry_cooldown": {
             "id": "winner_hg_post_expiry_stress",
             "legal": true,
-            "obj": 17.29374,
-            "std_ttk": 1413763,
-            "std_steady": 1729061,
-            "exp_ttk": 1338590,
-            "exp_steady": 1647153,
+            "obj": 17.29545,
+            "std_ttk": 1416183,
+            "std_steady": 1731481,
+            "exp_ttk": 1341009,
+            "exp_steady": 1649573,
             "clear_dps": 675720,
             "pack_clear_dps": 679474,
             "multi_pack_dps": 694562.0,
@@ -44119,8 +44123,8 @@
           "id": "winner",
           "legal_static_floors": true,
           "meets_pob_ehp_floor": true,
-          "std_ttk": 1413763,
-          "exp_ttk": 1338590,
+          "std_ttk": 1416183,
+          "exp_ttk": 1341009,
           "clear_dps": 679474,
           "delta_std_pct": 0.0,
           "delta_exp_pct": 0.0,
@@ -44165,8 +44169,8 @@
             "id": "body_rare_armour",
             "legal_static_floors": false,
             "meets_pob_ehp_floor": false,
-            "std_ttk": 1409401,
-            "exp_ttk": 1332045,
+            "std_ttk": 1411820,
+            "exp_ttk": 1334465,
             "clear_dps": 679131,
             "delta_std_pct": -0.31,
             "delta_exp_pct": -0.49,
@@ -44214,8 +44218,8 @@
             "id": "boots_cinched_evasion_deflect",
             "legal_static_floors": false,
             "meets_pob_ehp_floor": true,
-            "std_ttk": 1409401,
-            "exp_ttk": 1332045,
+            "std_ttk": 1411820,
+            "exp_ttk": 1334465,
             "clear_dps": 678847,
             "delta_std_pct": -0.31,
             "delta_exp_pct": -0.49,
@@ -44263,8 +44267,8 @@
             "id": "lesson_rakiata",
             "legal_static_floors": false,
             "meets_pob_ehp_floor": true,
-            "std_ttk": 1413763,
-            "exp_ttk": 1338590,
+            "std_ttk": 1416183,
+            "exp_ttk": 1341009,
             "clear_dps": 679474,
             "delta_std_pct": 0.0,
             "delta_exp_pct": 0.0,
@@ -44307,12 +44311,12 @@
             "id": "spirit_vitality2_drop_hoa",
             "legal_static_floors": false,
             "meets_pob_ehp_floor": true,
-            "std_ttk": 1587934,
-            "exp_ttk": 1564449,
+            "std_ttk": 1590354,
+            "exp_ttk": 1566869,
             "clear_dps": 679474,
-            "delta_std_pct": 12.32,
-            "delta_exp_pct": 16.87,
-            "delta_boss_avg_pct": 14.6,
+            "delta_std_pct": 12.3,
+            "delta_exp_pct": 16.84,
+            "delta_boss_avg_pct": 14.57,
             "delta_clear_pct": 0.0,
             "life": 3059,
             "es": 168,
@@ -44352,12 +44356,12 @@
             "id": "spirit_drop_berserk_no_drain",
             "legal_static_floors": false,
             "meets_pob_ehp_floor": true,
-            "std_ttk": 1587934,
-            "exp_ttk": 1564449,
+            "std_ttk": 1590354,
+            "exp_ttk": 1566869,
             "clear_dps": 679474,
-            "delta_std_pct": 12.32,
-            "delta_exp_pct": 16.87,
-            "delta_boss_avg_pct": 14.6,
+            "delta_std_pct": 12.3,
+            "delta_exp_pct": 16.84,
+            "delta_boss_avg_pct": 14.57,
             "delta_clear_pct": 0.0,
             "life": 3059,
             "es": 168,
@@ -44397,12 +44401,12 @@
             "id": "helm_rare_crit_mana_100pct_life_trough",
             "legal_static_floors": false,
             "meets_pob_ehp_floor": true,
-            "std_ttk": 1587934,
-            "exp_ttk": 1564449,
+            "std_ttk": 1590354,
+            "exp_ttk": 1566869,
             "clear_dps": 679474,
-            "delta_std_pct": 12.32,
-            "delta_exp_pct": 16.87,
-            "delta_boss_avg_pct": 14.6,
+            "delta_std_pct": 12.3,
+            "delta_exp_pct": 16.84,
+            "delta_boss_avg_pct": 14.57,
             "delta_clear_pct": 0.0,
             "life": 3059,
             "es": 168,
@@ -44442,12 +44446,12 @@
             "id": "anoint_unnatural_resilience",
             "legal_static_floors": true,
             "meets_pob_ehp_floor": true,
-            "std_ttk": 1254039,
-            "exp_ttk": 1182628,
+            "std_ttk": 1256458,
+            "exp_ttk": 1185047,
             "clear_dps": 679474,
-            "delta_std_pct": -11.3,
-            "delta_exp_pct": -11.65,
-            "delta_boss_avg_pct": -11.47,
+            "delta_std_pct": -11.28,
+            "delta_exp_pct": -11.63,
+            "delta_boss_avg_pct": -11.45,
             "delta_clear_pct": 0.0,
             "life": 3059,
             "es": 168,
@@ -44487,12 +44491,12 @@
             "id": "anoint_heavy_armour",
             "legal_static_floors": true,
             "meets_pob_ehp_floor": true,
-            "std_ttk": 1254039,
-            "exp_ttk": 1182628,
+            "std_ttk": 1256458,
+            "exp_ttk": 1185047,
             "clear_dps": 679474,
-            "delta_std_pct": -11.3,
-            "delta_exp_pct": -11.65,
-            "delta_boss_avg_pct": -11.47,
+            "delta_std_pct": -11.28,
+            "delta_exp_pct": -11.63,
+            "delta_boss_avg_pct": -11.45,
             "delta_clear_pct": 0.0,
             "life": 3059,
             "es": 168,
@@ -44537,12 +44541,12 @@
             "id": "anoint_hale_heart",
             "legal_static_floors": true,
             "meets_pob_ehp_floor": true,
-            "std_ttk": 1254039,
-            "exp_ttk": 1182628,
+            "std_ttk": 1256458,
+            "exp_ttk": 1185047,
             "clear_dps": 679474,
-            "delta_std_pct": -11.3,
-            "delta_exp_pct": -11.65,
-            "delta_boss_avg_pct": -11.47,
+            "delta_std_pct": -11.28,
+            "delta_exp_pct": -11.63,
+            "delta_boss_avg_pct": -11.45,
             "delta_clear_pct": 0.0,
             "life": 3059,
             "es": 168,
@@ -44582,12 +44586,12 @@
             "id": "anoint_chakra_of_life",
             "legal_static_floors": true,
             "meets_pob_ehp_floor": true,
-            "std_ttk": 1254039,
-            "exp_ttk": 1182628,
+            "std_ttk": 1256458,
+            "exp_ttk": 1185047,
             "clear_dps": 679474,
-            "delta_std_pct": -11.3,
-            "delta_exp_pct": -11.65,
-            "delta_boss_avg_pct": -11.47,
+            "delta_std_pct": -11.28,
+            "delta_exp_pct": -11.63,
+            "delta_boss_avg_pct": -11.45,
             "delta_clear_pct": 0.0,
             "life": 3144,
             "es": 168,
@@ -44632,11 +44636,11 @@
         "chosen_summary": {
           "id": "enhance_chosen_winner",
           "legal": true,
-          "obj": 17.29291,
-          "std_ttk": 1413763,
-          "std_steady": 1709743,
-          "exp_ttk": 1338590,
-          "exp_steady": 1641211,
+          "obj": 17.29462,
+          "std_ttk": 1416183,
+          "std_steady": 1712162,
+          "exp_ttk": 1341009,
+          "exp_steady": 1643631,
           "clear_dps": 675720,
           "pack_clear_dps": 679474,
           "multi_pack_dps": 694562.0,
@@ -44681,11 +44685,11 @@
         "bereks_grip_1btn_0extra": {
           "id": "enhance_bereks_grip_1btn",
           "legal": true,
-          "obj": 17.24922,
-          "std_ttk": 1413763,
-          "std_steady": 1709743,
-          "exp_ttk": 1338590,
-          "exp_steady": 1641211,
+          "obj": 17.25093,
+          "std_ttk": 1416183,
+          "std_steady": 1712162,
+          "exp_ttk": 1341009,
+          "exp_steady": 1643631,
           "clear_dps": 272610,
           "pack_clear_dps": 272610,
           "multi_pack_dps": 277018.0,
@@ -45016,11 +45020,11 @@
         "blood_stance_plus_bereks": {
           "id": "enhance_blood_stance_plus_bereks",
           "legal": true,
-          "obj": 17.29291,
-          "std_ttk": 1413763,
-          "std_steady": 1709743,
-          "exp_ttk": 1338590,
-          "exp_steady": 1641211,
+          "obj": 17.29462,
+          "std_ttk": 1416183,
+          "std_steady": 1712162,
+          "exp_ttk": 1341009,
+          "exp_steady": 1643631,
           "clear_dps": 675720,
           "pack_clear_dps": 679474,
           "multi_pack_dps": 694562.0,
@@ -45329,11 +45333,11 @@
         "sand_stance_plus_bereks": {
           "id": "enhance_sand_stance_plus_bereks",
           "legal": true,
-          "obj": 17.26055,
-          "std_ttk": 1413763,
-          "std_steady": 1709743,
-          "exp_ttk": 1338590,
-          "exp_steady": 1641211,
+          "obj": 17.26226,
+          "std_ttk": 1416183,
+          "std_steady": 1712162,
+          "exp_ttk": 1341009,
+          "exp_steady": 1643631,
           "clear_dps": 542273,
           "pack_clear_dps": 542273,
           "multi_pack_dps": 562549.0,
@@ -45642,11 +45646,11 @@
         "chosen_mark_only_sensitivity": {
           "id": "enhance_chosen_mark_only_sensitivity",
           "legal": true,
-          "obj": 17.29291,
-          "std_ttk": 1413763,
-          "std_steady": 1709743,
-          "exp_ttk": 1338590,
-          "exp_steady": 1641211,
+          "obj": 17.29462,
+          "std_ttk": 1416183,
+          "std_steady": 1712162,
+          "exp_ttk": 1341009,
+          "exp_steady": 1643631,
           "clear_dps": 675720,
           "pack_clear_dps": 679474,
           "multi_pack_dps": 694562.0,
@@ -45955,11 +45959,11 @@
         "chosen_without_eternal_mark": {
           "id": "enhance_chosen_without_eternal_mark",
           "legal": true,
-          "obj": 17.29291,
-          "std_ttk": 1413763,
-          "std_steady": 1709743,
-          "exp_ttk": 1338590,
-          "exp_steady": 1641211,
+          "obj": 17.29462,
+          "std_ttk": 1416183,
+          "std_steady": 1712162,
+          "exp_ttk": 1341009,
+          "exp_steady": 1643631,
           "clear_dps": 675720,
           "pack_clear_dps": 679474,
           "multi_pack_dps": 694562.0,
@@ -46268,11 +46272,11 @@
         "chosen_with_eternal_mark": {
           "id": "enhance_chosen_with_eternal_mark",
           "legal": true,
-          "obj": 17.29022,
-          "std_ttk": 1413763,
-          "std_steady": 1682536,
-          "exp_ttk": 1338590,
-          "exp_steady": 1611637,
+          "obj": 17.29194,
+          "std_ttk": 1416183,
+          "std_steady": 1684955,
+          "exp_ttk": 1341009,
+          "exp_steady": 1614056,
           "clear_dps": 675720,
           "pack_clear_dps": 679474,
           "multi_pack_dps": 694562.0,
@@ -46616,11 +46620,11 @@
         "chosen_widest_high_dmg": {
           "id": "chosen_winner",
           "legal": true,
-          "obj": 17.29291,
-          "std_ttk": 1413763,
-          "std_steady": 1709743,
-          "exp_ttk": 1338590,
-          "exp_steady": 1641211,
+          "obj": 17.29462,
+          "std_ttk": 1416183,
+          "std_steady": 1712162,
+          "exp_ttk": 1341009,
+          "exp_steady": 1643631,
           "clear_dps": 675720,
           "pack_clear_dps": 679474,
           "multi_pack_dps": 694562.0,
@@ -46659,11 +46663,11 @@
         "max_dps_lower_aoe_no_magnified": {
           "id": "max_dps_no_magnified_area",
           "legal": true,
-          "obj": 17.19426,
-          "std_ttk": 1381949,
-          "std_steady": 1667940,
-          "exp_ttk": 1305777,
-          "exp_steady": 1620686,
+          "obj": 17.19601,
+          "std_ttk": 1384368,
+          "std_steady": 1670360,
+          "exp_ttk": 1308196,
+          "exp_steady": 1623106,
           "clear_dps": 412508,
           "pack_clear_dps": 416854,
           "multi_pack_dps": 423373.0,
@@ -46879,11 +46883,11 @@
         "widest_max_aoe_ruby_blasting": {
           "id": "widest_ruby_blasting",
           "legal": false,
-          "obj": 17.30869,
-          "std_ttk": 1371425,
-          "std_steady": 1646718,
-          "exp_ttk": 1293827,
-          "exp_steady": 1583924,
+          "obj": 17.31039,
+          "std_ttk": 1373739,
+          "std_steady": 1649032,
+          "exp_ttk": 1296140,
+          "exp_steady": 1586237,
           "clear_dps": 536558,
           "pack_clear_dps": 539395,
           "multi_pack_dps": 551183.0,
@@ -47099,11 +47103,11 @@
         "dec16_cyc_1_analog_vorana": {
           "id": "dec16_cyc_1_analog_vorana",
           "legal": false,
-          "obj": 16.93583,
-          "std_ttk": 1077086,
-          "std_steady": 1208913,
-          "exp_ttk": 1006300,
-          "exp_steady": 1168942,
+          "obj": 16.93811,
+          "std_ttk": 1079506,
+          "std_steady": 1211333,
+          "exp_ttk": 1008719,
+          "exp_steady": 1171361,
           "clear_dps": 332272,
           "pack_clear_dps": 334597,
           "multi_pack_dps": 340706.0,
@@ -47319,11 +47323,11 @@
         "dec16_cyc_2_orthrus_brut_rage3": {
           "id": "dec16_cyc_2_orthrus_brut_rage3",
           "legal": true,
-          "obj": 17.2444,
-          "std_ttk": 1400042,
-          "std_steady": 1684319,
-          "exp_ttk": 1323769,
-          "exp_steady": 1628900,
+          "obj": 17.24613,
+          "std_ttk": 1402462,
+          "std_steady": 1686739,
+          "exp_ttk": 1326188,
+          "exp_steady": 1631320,
           "clear_dps": 522511,
           "pack_clear_dps": 526510,
           "multi_pack_dps": 536710.0,
@@ -47539,11 +47543,11 @@
         "dec16_cyc_3_spinspin_rf2_rapid2": {
           "id": "dec16_cyc_3_spinspin_rf2_rapid2",
           "legal": true,
-          "obj": 16.91703,
-          "std_ttk": 1109983,
-          "std_steady": 1262869,
-          "exp_ttk": 992652,
-          "exp_steady": 1204624,
+          "obj": 16.91928,
+          "std_ttk": 1112402,
+          "std_steady": 1265288,
+          "exp_ttk": 995072,
+          "exp_steady": 1207044,
           "clear_dps": 389700,
           "pack_clear_dps": 391152,
           "multi_pack_dps": 399874.0,
@@ -47759,11 +47763,11 @@
         "dec16_cyc_6_thefat_ac2_brut_rapid2": {
           "id": "dec16_cyc_6_thefat_ac2_brut_rapid2",
           "legal": true,
-          "obj": 16.88581,
-          "std_ttk": 1121670,
-          "std_steady": 1261675,
-          "exp_ttk": 1015394,
-          "exp_steady": 1210451,
+          "obj": 16.88803,
+          "std_ttk": 1124089,
+          "std_steady": 1264095,
+          "exp_ttk": 1017813,
+          "exp_steady": 1212871,
           "clear_dps": 294643,
           "pack_clear_dps": 296201,
           "multi_pack_dps": 301936.0,
@@ -47987,11 +47991,11 @@
         "dec16_cyc_agg_aoe_ac2_hybrid": {
           "id": "dec16_cyc_agg_aoe_ac2_hybrid",
           "legal": true,
-          "obj": 16.91539,
-          "std_ttk": 1036422,
-          "std_steady": 1181835,
-          "exp_ttk": 940236,
-          "exp_steady": 1135942,
+          "obj": 16.91779,
+          "std_ttk": 1038841,
+          "std_steady": 1184254,
+          "exp_ttk": 942655,
+          "exp_steady": 1138362,
           "clear_dps": 365834,
           "pack_clear_dps": 367346,
           "multi_pack_dps": 375285.0,
@@ -48215,11 +48219,11 @@
         "dec16_cyc_agg_aoe_rf2_hybrid": {
           "id": "dec16_cyc_agg_aoe_rf2_hybrid",
           "legal": true,
-          "obj": 16.90552,
-          "std_ttk": 1029262,
-          "std_steady": 1182220,
-          "exp_ttk": 940236,
-          "exp_steady": 1135730,
+          "obj": 16.90792,
+          "std_ttk": 1031681,
+          "std_steady": 1184640,
+          "exp_ttk": 942655,
+          "exp_steady": 1138149,
           "clear_dps": 348824,
           "pack_clear_dps": 350368,
           "multi_pack_dps": 357759.0,
@@ -48435,11 +48439,11 @@
         "previous_d29df5a_incumbent": {
           "id": "incumbent_late",
           "legal": true,
-          "obj": 17.29291,
-          "std_ttk": 1413763,
-          "std_steady": 1709743,
-          "exp_ttk": 1338590,
-          "exp_steady": 1641211,
+          "obj": 17.29462,
+          "std_ttk": 1416183,
+          "std_steady": 1712162,
+          "exp_ttk": 1341009,
+          "exp_steady": 1643631,
           "clear_dps": 675720,
           "pack_clear_dps": 679474,
           "multi_pack_dps": 694562.0,
@@ -48578,11 +48582,11 @@
           "simple_adapted_old_tree": {
             "id": "simple_adapted_old_tree_late",
             "legal": false,
-            "obj": 16.63062,
-            "std_ttk": 798905,
-            "std_steady": 835039,
-            "exp_ttk": 726974,
-            "exp_steady": 791969,
+            "obj": 16.63376,
+            "std_ttk": 801325,
+            "std_steady": 837458,
+            "exp_ttk": 729394,
+            "exp_steady": 794388,
             "clear_dps": 272610,
             "pack_clear_dps": 272610,
             "multi_pack_dps": 277018.0,
@@ -48696,11 +48700,11 @@
         "mobility_instead_of_Close Combat II": {
           "id": "mobility_instead_of_Close Combat II",
           "legal": true,
-          "obj": 17.2978,
-          "std_ttk": 1374814,
-          "std_steady": 1668712,
-          "exp_ttk": 1245640,
-          "exp_steady": 1604761,
+          "obj": 17.2996,
+          "std_ttk": 1377233,
+          "std_steady": 1671132,
+          "exp_ttk": 1248059,
+          "exp_steady": 1607181,
           "clear_dps": 580333,
           "pack_clear_dps": 583487,
           "multi_pack_dps": 596285.0,
@@ -48917,11 +48921,11 @@
         "mobility_instead_of_Rageforged II": {
           "id": "mobility_instead_of_Rageforged II",
           "legal": true,
-          "obj": 17.29935,
-          "std_ttk": 1383767,
-          "std_steady": 1668443,
-          "exp_ttk": 1259489,
-          "exp_steady": 1604891,
+          "obj": 17.30113,
+          "std_ttk": 1386187,
+          "std_steady": 1670863,
+          "exp_ttk": 1261908,
+          "exp_steady": 1607311,
           "clear_dps": 548875,
           "pack_clear_dps": 551547,
           "multi_pack_dps": 563873.0,
@@ -49138,11 +49142,11 @@
         "mobility_instead_of_Momentum": {
           "id": "mobility_instead_of_Momentum",
           "legal": true,
-          "obj": 17.27627,
-          "std_ttk": 1374811,
-          "std_steady": 1669270,
-          "exp_ttk": 1244787,
-          "exp_steady": 1605236,
+          "obj": 17.27806,
+          "std_ttk": 1377230,
+          "std_steady": 1671689,
+          "exp_ttk": 1247206,
+          "exp_steady": 1607655,
           "clear_dps": 508661,
           "pack_clear_dps": 511359,
           "multi_pack_dps": 522440.0,
@@ -49358,11 +49362,11 @@
         "mobility_instead_of_Burgeon II": {
           "id": "mobility_instead_of_Burgeon II",
           "legal": true,
-          "obj": 17.29642,
-          "std_ttk": 1392842,
-          "std_steady": 1681003,
-          "exp_ttk": 1274546,
-          "exp_steady": 1615481,
+          "obj": 17.29819,
+          "std_ttk": 1395262,
+          "std_steady": 1683422,
+          "exp_ttk": 1276965,
+          "exp_steady": 1617900,
           "clear_dps": 520452,
           "pack_clear_dps": 523218,
           "multi_pack_dps": 534589.0,
@@ -49579,11 +49583,11 @@
         "mobility_instead_of_Rage III": {
           "id": "mobility_instead_of_Rage III",
           "legal": true,
-          "obj": 16.90918,
-          "std_ttk": 1026511,
-          "std_steady": 1181979,
-          "exp_ttk": 940236,
-          "exp_steady": 1135520,
+          "obj": 16.91158,
+          "std_ttk": 1028930,
+          "std_steady": 1184399,
+          "exp_ttk": 942655,
+          "exp_steady": 1137939,
           "clear_dps": 348739,
           "pack_clear_dps": 350283,
           "multi_pack_dps": 357672.0,
@@ -49799,11 +49803,11 @@
         "pure_clear_cc2_rf2_mom_b2_r3": {
           "id": "pure_clear_cc2_rf2_mom_b2_r3",
           "legal": true,
-          "obj": 17.29291,
-          "std_ttk": 1413763,
-          "std_steady": 1709743,
-          "exp_ttk": 1338590,
-          "exp_steady": 1641211,
+          "obj": 17.29462,
+          "std_ttk": 1416183,
+          "std_steady": 1712162,
+          "exp_ttk": 1341009,
+          "exp_steady": 1643631,
           "clear_dps": 675720,
           "pack_clear_dps": 679474,
           "multi_pack_dps": 694562.0,
@@ -50019,11 +50023,11 @@
         "pure_clear_cc2_rf2_hs_b2_r3": {
           "id": "pure_clear_cc2_rf2_hs_b2_r3",
           "legal": true,
-          "obj": 17.20067,
-          "std_ttk": 1374811,
-          "std_steady": 1669270,
-          "exp_ttk": 1244787,
-          "exp_steady": 1605236,
+          "obj": 17.20246,
+          "std_ttk": 1377230,
+          "std_steady": 1671689,
+          "exp_ttk": 1247206,
+          "exp_steady": 1607655,
           "clear_dps": 508661,
           "pack_clear_dps": 511359,
           "multi_pack_dps": 522440.0,
@@ -50257,9 +50261,9 @@
         "final_metrics": {
           "legal": true,
           "deficit": 0.0,
-          "rank_score": 17.292910910717673,
-          "objective": 17.292910910717673,
-          "boss_dps": 1413763,
+          "rank_score": 17.294621660122147,
+          "objective": 17.294621660122147,
+          "boss_dps": 1416183,
           "clear_dps": 675720,
           "life": 3059.0,
           "ehp": 12493.7,
@@ -50270,9 +50274,9 @@
         "before_progression": {
           "legal": true,
           "deficit": 0.0,
-          "rank_score": 17.292910910717673,
-          "objective": 17.292910910717673,
-          "boss_dps": 1413763,
+          "rank_score": 17.294621660122147,
+          "objective": 17.294621660122147,
+          "boss_dps": 1416183,
           "clear_dps": 675720,
           "life": 3059.0,
           "ehp": 12493.7,
@@ -50300,18 +50304,18 @@
         "boss_metric": "min_std_exp_eff_dps_32m",
         "clear_metric": "clear_dps",
         "threshold_frac": 0.75,
-        "opt_boss_std": 1600452.0,
+        "opt_boss_std": 1602647.0,
         "opt_boss_std_label": "refined_incumbent:late_cloak_rarehelm_hinekora_pbm_heavy_bereks_ev_fast|sp=wb_berserk_vit2|rune=iron_iron",
-        "opt_boss_exp": 1581707.0,
+        "opt_boss_exp": 1583901.0,
         "opt_boss_exp_label": "refined_incumbent:late_cloak_rarehelm_hinekora_pbm_heavy_bereks_ev_fast|sp=wb_berserk_vit2|rune=iron_iron",
-        "opt_boss_min": 1581707.0,
+        "opt_boss_min": 1583901.0,
         "opt_boss_min_label": "refined_incumbent:late_cloak_rarehelm_hinekora_pbm_heavy_bereks_ev_fast|sp=wb_berserk_vit2|rune=iron_iron",
         "opt_clear": 841065.0,
         "opt_clear_label": "refined_incumbent:late_cloak_rarehelm_hinekora_pbm_heavy_bereks_ev_fast|pure_clr_noopt=cc2_rf2_mom_b2_r3|anoint=Deep Trance|anoint_sweep=Grace of the Ancestors|ws1_asc2#0",
-        "pool_size": 1080
+        "pool_size": 1079
       },
       "fun_comfort_breakdown": {
-        "total": 126.2643,
+        "total": 126.2668,
         "mobility_blink": 15.0722,
         "clear_feel": 24.6971,
         "flashy_triggers": 38.5,
@@ -50320,8 +50324,8 @@
         "comfort_defense": 0.8414,
         "comfort_sustain": 8.016,
         "criteria_bonus": 30.0,
-        "dps_tiebreak": 1.1375,
-        "boss_ratio": 0.8463,
+        "dps_tiebreak": 1.14,
+        "boss_ratio": 0.8466,
         "clear_ratio": 0.8034,
         "passes_floor": 1.0,
         "criteria_met_count": 5,
@@ -50333,8 +50337,8 @@
         "criterion_E": 1.0,
         "criterion_F": 0.0,
         "criterion_G": 1.0,
-        "std_ratio": 0.8834,
-        "exp_ratio": 0.8463,
+        "std_ratio": 0.8837,
+        "exp_ratio": 0.8466,
         "criteria": {
           "A": true,
           "B": true,
@@ -50453,16 +50457,16 @@
         "gear_clear": 743131.0,
         "comfort_seeds": [
           "refined_incumbent:late_cloak_rarehelm_hinekora_pbm_heavy_bereks_ev_fast|orig",
-          "refined_main:late_cloak_bp_hinekora_heavy_vit2_evboots|hyb_clr_sa_pf=aoe_cc2_b2_r3_mob",
           "refined_main:late_cloak_bp_hinekora_heavy_vit2_evboots|hyb_clr_sa_pf=aoe_cc2_mom_b2_r3",
           "refined_main:late_cloak_bp_hinekora_heavy_vit2_evboots|hyb_clr_sa_slum=aoe_cc2_b2_r3_mob",
           "refined_main:late_cloak_bp_hinekora_heavy_vit2_evboots|hyb_clr_sa_slum=aoe_cc2_mom_b2_r3",
-          "refined_main:late_cloak_bp_hinekora_heavy_vit2_evboots|hyb_clr_sw_pf=aoe_cc2_b2_r3_mob"
+          "refined_main:late_cloak_bp_hinekora_heavy_vit2_evboots|hyb_clr_sw_pf=aoe_cc2_b2_r3_mob",
+          "refined_main:late_cloak_bp_hinekora_heavy_vit2_evboots|hyb_clr_sw_pf=aoe_cc2_mom_b2_r3"
         ],
         "comfort_trials": 36
       },
       "fun_comfort_metrics": {
-        "boss_dps": 1338590.0,
+        "boss_dps": 1341009.0,
         "clear_dps": 675720.0,
         "clear_active_buttons": 2,
         "boss_active_buttons": 8,
@@ -50529,13 +50533,13 @@
             "F": false,
             "G": true
           },
-          "fun_comfort_total": 112.9844,
-          "std_eff_dps_32m": 1585656.0,
-          "exp_eff_dps_32m": 1564449.0,
+          "fun_comfort_total": 112.9853,
+          "std_eff_dps_32m": 1588075.0,
+          "exp_eff_dps_32m": 1566869.0,
           "clear_dps": 675720.0,
-          "std_ratio": 0.9908,
-          "exp_ratio": 0.9891,
-          "boss_min_ratio": 0.9891,
+          "std_ratio": 0.9909,
+          "exp_ratio": 0.9892,
+          "boss_min_ratio": 0.9892,
           "clear_ratio": 0.8034,
           "has_blink": false,
           "herald_verified": false,
@@ -50587,13 +50591,13 @@
             "F": false,
             "G": true
           },
-          "fun_comfort_total": 126.2643,
-          "std_eff_dps_32m": 1413763.0,
-          "exp_eff_dps_32m": 1338590.0,
+          "fun_comfort_total": 126.2668,
+          "std_eff_dps_32m": 1416183.0,
+          "exp_eff_dps_32m": 1341009.0,
           "clear_dps": 675720.0,
-          "std_ratio": 0.8834,
-          "exp_ratio": 0.8463,
-          "boss_min_ratio": 0.8463,
+          "std_ratio": 0.8837,
+          "exp_ratio": 0.8466,
+          "boss_min_ratio": 0.8466,
           "clear_ratio": 0.8034,
           "has_blink": false,
           "herald_verified": true,
@@ -50648,13 +50652,13 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 126.2643,
-            "std_eff_dps_32m": 1413763.0,
-            "exp_eff_dps_32m": 1338590.0,
+            "fun_comfort_total": 126.2668,
+            "std_eff_dps_32m": 1416183.0,
+            "exp_eff_dps_32m": 1341009.0,
             "clear_dps": 675720.0,
-            "std_ratio": 0.8834,
-            "exp_ratio": 0.8463,
-            "boss_min_ratio": 0.8463,
+            "std_ratio": 0.8837,
+            "exp_ratio": 0.8466,
+            "boss_min_ratio": 0.8466,
             "clear_ratio": 0.8034,
             "has_blink": false,
             "herald_verified": true,
@@ -50709,12 +50713,12 @@
               "G": true
             },
             "fun_comfort_total": 145.6149,
-            "std_eff_dps_32m": 394822.0,
-            "exp_eff_dps_32m": 389960.0,
+            "std_eff_dps_32m": 396858.0,
+            "exp_eff_dps_32m": 391997.0,
             "clear_dps": 147908.0,
-            "std_ratio": 0.2467,
-            "exp_ratio": 0.2465,
-            "boss_min_ratio": 0.2465,
+            "std_ratio": 0.2476,
+            "exp_ratio": 0.2475,
+            "boss_min_ratio": 0.2475,
             "clear_ratio": 0.1759,
             "has_blink": false,
             "herald_verified": true,
@@ -50775,13 +50779,13 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 126.2643,
-            "std_eff_dps_32m": 1413763.0,
-            "exp_eff_dps_32m": 1338590.0,
+            "fun_comfort_total": 126.2668,
+            "std_eff_dps_32m": 1416183.0,
+            "exp_eff_dps_32m": 1341009.0,
             "clear_dps": 675720.0,
-            "std_ratio": 0.8834,
-            "exp_ratio": 0.8463,
-            "boss_min_ratio": 0.8463,
+            "std_ratio": 0.8837,
+            "exp_ratio": 0.8466,
+            "boss_min_ratio": 0.8466,
             "clear_ratio": 0.8034,
             "has_blink": false,
             "herald_verified": true,
@@ -50835,13 +50839,13 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 126.2643,
-            "std_eff_dps_32m": 1413763.0,
-            "exp_eff_dps_32m": 1338590.0,
+            "fun_comfort_total": 126.2668,
+            "std_eff_dps_32m": 1416183.0,
+            "exp_eff_dps_32m": 1341009.0,
             "clear_dps": 675720.0,
-            "std_ratio": 0.8834,
-            "exp_ratio": 0.8463,
-            "boss_min_ratio": 0.8463,
+            "std_ratio": 0.8837,
+            "exp_ratio": 0.8466,
+            "boss_min_ratio": 0.8466,
             "clear_ratio": 0.8034,
             "has_blink": false,
             "herald_verified": true,
@@ -50895,13 +50899,13 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 126.2643,
-            "std_eff_dps_32m": 1413763.0,
-            "exp_eff_dps_32m": 1338590.0,
+            "fun_comfort_total": 126.2668,
+            "std_eff_dps_32m": 1416183.0,
+            "exp_eff_dps_32m": 1341009.0,
             "clear_dps": 675720.0,
-            "std_ratio": 0.8834,
-            "exp_ratio": 0.8463,
-            "boss_min_ratio": 0.8463,
+            "std_ratio": 0.8837,
+            "exp_ratio": 0.8466,
+            "boss_min_ratio": 0.8466,
             "clear_ratio": 0.8034,
             "has_blink": false,
             "herald_verified": true,
@@ -50955,13 +50959,13 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 126.2643,
-            "std_eff_dps_32m": 1413763.0,
-            "exp_eff_dps_32m": 1338590.0,
+            "fun_comfort_total": 126.2668,
+            "std_eff_dps_32m": 1416183.0,
+            "exp_eff_dps_32m": 1341009.0,
             "clear_dps": 675720.0,
-            "std_ratio": 0.8834,
-            "exp_ratio": 0.8463,
-            "boss_min_ratio": 0.8463,
+            "std_ratio": 0.8837,
+            "exp_ratio": 0.8466,
+            "boss_min_ratio": 0.8466,
             "clear_ratio": 0.8034,
             "has_blink": false,
             "herald_verified": true,
@@ -51015,13 +51019,13 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 126.2643,
-            "std_eff_dps_32m": 1413763.0,
-            "exp_eff_dps_32m": 1338590.0,
+            "fun_comfort_total": 126.2668,
+            "std_eff_dps_32m": 1416183.0,
+            "exp_eff_dps_32m": 1341009.0,
             "clear_dps": 675720.0,
-            "std_ratio": 0.8834,
-            "exp_ratio": 0.8463,
-            "boss_min_ratio": 0.8463,
+            "std_ratio": 0.8837,
+            "exp_ratio": 0.8466,
+            "boss_min_ratio": 0.8466,
             "clear_ratio": 0.8034,
             "has_blink": false,
             "herald_verified": true,
@@ -51075,13 +51079,13 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 126.2334,
-            "std_eff_dps_32m": 1409884.0,
-            "exp_eff_dps_32m": 1334853.0,
+            "fun_comfort_total": 126.2359,
+            "std_eff_dps_32m": 1412304.0,
+            "exp_eff_dps_32m": 1337272.0,
             "clear_dps": 674131.0,
-            "std_ratio": 0.8809,
-            "exp_ratio": 0.8439,
-            "boss_min_ratio": 0.8439,
+            "std_ratio": 0.8812,
+            "exp_ratio": 0.8443,
+            "boss_min_ratio": 0.8443,
             "clear_ratio": 0.8015,
             "has_blink": false,
             "herald_verified": true,
@@ -51135,13 +51139,13 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 126.1701,
-            "std_eff_dps_32m": 1391723.0,
-            "exp_eff_dps_32m": 1317732.0,
+            "fun_comfort_total": 126.1727,
+            "std_eff_dps_32m": 1394142.0,
+            "exp_eff_dps_32m": 1320152.0,
             "clear_dps": 675720.0,
-            "std_ratio": 0.8696,
-            "exp_ratio": 0.8331,
-            "boss_min_ratio": 0.8331,
+            "std_ratio": 0.8699,
+            "exp_ratio": 0.8335,
+            "boss_min_ratio": 0.8335,
             "clear_ratio": 0.8034,
             "has_blink": false,
             "herald_verified": true,
@@ -51195,13 +51199,13 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 126.1232,
-            "std_eff_dps_32m": 1390322.0,
-            "exp_eff_dps_32m": 1315526.0,
+            "fun_comfort_total": 126.1257,
+            "std_eff_dps_32m": 1392698.0,
+            "exp_eff_dps_32m": 1317901.0,
             "clear_dps": 671586.0,
-            "std_ratio": 0.8687,
-            "exp_ratio": 0.8317,
-            "boss_min_ratio": 0.8317,
+            "std_ratio": 0.869,
+            "exp_ratio": 0.8321,
+            "boss_min_ratio": 0.8321,
             "clear_ratio": 0.7985,
             "has_blink": false,
             "herald_verified": true,
@@ -51239,8 +51243,8 @@
       "fun_comfort_archetype_coverage": {
         "pass2": {
           "maa_2h": {
-            "attempted": 2988,
-            "accepted": 1060,
+            "attempted": 2987,
+            "accepted": 1059,
             "rejected": 1928,
             "top_rejection_reasons": {
               "attr_shortfall": 1015,
@@ -51546,8 +51550,8 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_slumborn_sand_disks_karui_bs",
           "clear_skill_mode": "blade_plunge",
-          "boss_std_dps": 847488,
-          "boss_exp_dps": 769821,
+          "boss_std_dps": 849624,
+          "boss_exp_dps": 771956,
           "clear_dps": 189013,
           "boss_ratio": 0.487,
           "clear_ratio": 0.225,
@@ -51564,10 +51568,10 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_slumborn_sand_disks_karui_bs",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 1488843,
-          "boss_exp_dps": 1488843,
+          "boss_std_dps": 1491262,
+          "boss_exp_dps": 1491262,
           "clear_dps": 674920,
-          "boss_ratio": 0.941,
+          "boss_ratio": 0.942,
           "clear_ratio": 0.802,
           "fun_criteria_met": 5,
           "fun_score": 125.33,
@@ -51582,8 +51586,8 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_slumborn_sand_disks_karui_bs",
           "clear_skill_mode": "eviscerate",
-          "boss_std_dps": 833288,
-          "boss_exp_dps": 756939,
+          "boss_std_dps": 835424,
+          "boss_exp_dps": 759075,
           "clear_dps": 207834,
           "boss_ratio": 0.479,
           "clear_ratio": 0.247,
@@ -51600,10 +51604,10 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_slumborn_sand_disks_karui_bs",
           "clear_skill_mode": "fangs_of_agnar",
-          "boss_std_dps": 1413763,
-          "boss_exp_dps": 1338590,
+          "boss_std_dps": 1416183,
+          "boss_exp_dps": 1341009,
           "clear_dps": 161929,
-          "boss_ratio": 0.846,
+          "boss_ratio": 0.847,
           "clear_ratio": 0.193,
           "fun_criteria_met": 5,
           "fun_score": 133.93,
@@ -51618,10 +51622,10 @@
           "asc_name": "Master at Arms",
           "asc_preset": "malice_pinpoint_vaal_bs",
           "clear_skill_mode": "infernal_step",
-          "boss_std_dps": 825444,
-          "boss_exp_dps": 768580,
+          "boss_std_dps": 827580,
+          "boss_exp_dps": 770716,
           "clear_dps": 48930,
-          "boss_ratio": 0.486,
+          "boss_ratio": 0.487,
           "clear_ratio": 0.058,
           "fun_criteria_met": 6,
           "fun_score": 140.55,
@@ -51636,10 +51640,10 @@
           "asc_name": "Knight",
           "asc_preset": "knight_banner_chariot_crusade_squire_smark_maraketh",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 936782,
-          "boss_exp_dps": 825634,
+          "boss_std_dps": 938772,
+          "boss_exp_dps": 827624,
           "clear_dps": 479584,
-          "boss_ratio": 0.522,
+          "boss_ratio": 0.523,
           "clear_ratio": 0.57,
           "fun_criteria_met": 4,
           "fun_score": 139.35,
@@ -51654,10 +51658,10 @@
           "asc_name": "Knight",
           "asc_preset": "knight_honourbound_banner_chariot_squire_smark_ezomyte",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 413675,
-          "boss_exp_dps": 392827,
+          "boss_std_dps": 415711,
+          "boss_exp_dps": 394863,
           "clear_dps": 148120,
-          "boss_ratio": 0.248,
+          "boss_ratio": 0.249,
           "clear_ratio": 0.176,
           "fun_criteria_met": 4,
           "fun_score": 142.64,
@@ -51672,8 +51676,8 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_slumborn_sand_disks_karui_bs",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 857522,
-          "boss_exp_dps": 784134,
+          "boss_std_dps": 859657,
+          "boss_exp_dps": 786270,
           "clear_dps": 346833,
           "boss_ratio": 0.496,
           "clear_ratio": 0.412,
@@ -51690,8 +51694,8 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_slumborn_sand_disks_karui_bs",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 857522,
-          "boss_exp_dps": 784134,
+          "boss_std_dps": 859657,
+          "boss_exp_dps": 786270,
           "clear_dps": 346833,
           "boss_ratio": 0.496,
           "clear_ratio": 0.412,
@@ -51708,10 +51712,10 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_slumborn_sand_disks_karui_bs",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 1061272,
-          "boss_exp_dps": 963492,
+          "boss_std_dps": 1063360,
+          "boss_exp_dps": 965579,
           "clear_dps": 447501,
-          "boss_ratio": 0.609,
+          "boss_ratio": 0.61,
           "clear_ratio": 0.532,
           "fun_criteria_met": 4,
           "fun_score": 120.18,
@@ -51726,8 +51730,8 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_slumborn_sand_disks_karui_bs",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 1458422,
-          "boss_exp_dps": 1393439,
+          "boss_std_dps": 1460897,
+          "boss_exp_dps": 1395915,
           "clear_dps": 704859,
           "boss_ratio": 0.881,
           "clear_ratio": 0.838,
@@ -51744,10 +51748,10 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_brinerot_warband_malice",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 713512,
-          "boss_exp_dps": 699311,
+          "boss_std_dps": 715647,
+          "boss_exp_dps": 701447,
           "clear_dps": 335796,
-          "boss_ratio": 0.442,
+          "boss_ratio": 0.443,
           "clear_ratio": 0.399,
           "fun_criteria_met": 4,
           "fun_score": 123.0,
@@ -51762,10 +51766,10 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_mutewind_warband_malice",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 712107,
-          "boss_exp_dps": 697907,
+          "boss_std_dps": 714243,
+          "boss_exp_dps": 700043,
           "clear_dps": 304575,
-          "boss_ratio": 0.441,
+          "boss_ratio": 0.442,
           "clear_ratio": 0.362,
           "fun_criteria_met": 4,
           "fun_score": 123.0,
@@ -51780,8 +51784,8 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_redblade_warband_malice",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 763030,
-          "boss_exp_dps": 747553,
+          "boss_std_dps": 765166,
+          "boss_exp_dps": 749689,
           "clear_dps": 297351,
           "boss_ratio": 0.473,
           "clear_ratio": 0.354,
@@ -51798,8 +51802,8 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_slumborn_sand_disks_karui_bs",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 1391723,
-          "boss_exp_dps": 1317732,
+          "boss_std_dps": 1394142,
+          "boss_exp_dps": 1320152,
           "clear_dps": 675720,
           "boss_ratio": 0.833,
           "clear_ratio": 0.803,
@@ -51812,15 +51816,15 @@
       },
       "fun_comfort_selection_meta": {
         "winner_label": "refined_incumbent:late_cloak_rarehelm_hinekora_pbm_heavy_bereks_ev_fast|orig",
-        "pool_total": 2015,
-        "pool_hard_ok": 921,
+        "pool_total": 2014,
+        "pool_hard_ok": 920,
         "pool_passing_floor": 449,
-        "pool_passing_fun_gate": 908,
+        "pool_passing_fun_gate": 907,
         "pool_passing_both": 449,
         "round2_anoint_sweep": 1865,
-        "round2_cyc_polish": 289,
+        "round2_cyc_polish": 288,
         "round3_ws1_clear": 176,
-        "elapsed_s": 94.71
+        "elapsed_s": 97.81
       },
       "final_anoints": {
         "checked": 323,
@@ -51833,9 +51837,9 @@
         "before": {
           "legal": true,
           "deficit": 0.0,
-          "rank_score": 17.292910910717673,
-          "objective": 17.292910910717673,
-          "boss_dps": 1413763,
+          "rank_score": 17.294621660122147,
+          "objective": 17.294621660122147,
+          "boss_dps": 1416183,
           "clear_dps": 675720,
           "life": 3059.0,
           "ehp": 12493.7,
@@ -51846,9 +51850,9 @@
         "after": {
           "legal": true,
           "deficit": 0.0,
-          "rank_score": 17.292910910717673,
-          "objective": 17.292910910717673,
-          "boss_dps": 1413763,
+          "rank_score": 17.294621660122147,
+          "objective": 17.294621660122147,
+          "boss_dps": 1416183,
           "clear_dps": 675720,
           "life": 3059.0,
           "ehp": 12493.7,
@@ -52222,24 +52226,24 @@
     "points_spent": 122,
     "point_budget": 122,
     "travel_allocs": {
-      "6015": "dex",
+      "6015": "str",
       "7628": "str",
       "8406": "str",
-      "13241": "dex",
-      "14340": "dex",
-      "14654": "dex",
+      "13241": "str",
+      "14340": "str",
+      "14654": "str",
       "16484": "dex",
-      "16725": "dex",
+      "16725": "str",
       "16845": "str",
-      "18448": "str",
+      "18448": "dex",
       "18923": "dex",
       "20874": "str",
       "22616": "str",
-      "22928": "dex",
+      "22928": "str",
       "26786": "dex",
-      "27373": "int",
+      "27373": "str",
       "28370": "str",
-      "28982": "str",
+      "28982": "int",
       "30141": "dex",
       "31903": "dex",
       "35265": "str",
@@ -52247,15 +52251,15 @@
       "36629": "str",
       "37258": "str",
       "38323": "str",
-      "41646": "str",
+      "41646": "dex",
       "42250": "str",
-      "47263": "str",
+      "47263": "dex",
       "48305": "str",
       "48631": "str",
-      "48670": "str",
+      "48670": "dex",
       "49657": "str",
-      "51299": "str",
-      "51921": "str",
+      "51299": "dex",
+      "51921": "dex",
       "52298": "str",
       "54811": "str",
       "57703": "str",
@@ -54069,11 +54073,11 @@
         {
           "id": "chase_maa_slicing_winds_smark",
           "legal": false,
-          "obj": 16.10304,
-          "std_ttk": 709508,
-          "std_steady": 747995,
-          "exp_ttk": 646401,
-          "exp_steady": 679537,
+          "obj": 16.10785,
+          "std_ttk": 712794,
+          "std_steady": 751281,
+          "exp_ttk": 649687,
+          "exp_steady": 682823,
           "clear_dps": 263717,
           "pack_clear_dps": 266637,
           "multi_pack_dps": 270500.0,
@@ -65941,7 +65945,7 @@
         },
         "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-18 exchange and 2026-12-16 special-variant snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
       },
-      "focused_refinement_elapsed_s": 30.71,
+      "focused_refinement_elapsed_s": 34.82,
       "utility_link_trials_stance": "blood",
       "utility_link_trials": [
         {
@@ -74430,7 +74434,7 @@
         "round2_anoint_sweep": 1867,
         "round2_cyc_polish": 267,
         "round3_ws1_clear": 274,
-        "elapsed_s": 136.22
+        "elapsed_s": 152.96
       },
       "final_anoints": {
         "checked": 935,
@@ -74626,7 +74630,7 @@
           "41646": "str",
           "48670": "str",
           "49657": "str",
-          "51299": "dex",
+          "51299": "str",
           "63526": "str"
         },
         "weapon_base": "Rippled Longsword",
@@ -74939,8 +74943,8 @@
             "Attrition": 5
           },
           "attrs": {
-            "str": 61,
-            "dex": 31,
+            "str": 66,
+            "dex": 26,
             "int": 7
           },
           "attr_reqs": {
@@ -74963,12 +74967,12 @@
           "wb_uptime_b": 0.0,
           "boss_period_s": 1.328,
           "cyc_combo_build_time_s": 0.0,
-          "life": 550,
+          "life": 560,
           "mana": 174,
           "armour": 154,
           "evasion": 133,
-          "phys_mh": 567,
-          "ele_mh": 764,
+          "phys_mh": 577,
+          "ele_mh": 778,
           "res": "36/63/28/0",
           "ele_res": 28,
           "walk_ms_pct": 10.4,
@@ -74983,7 +74987,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 2,
             "min_mana": 118.7,
-            "min_life": 411.8,
+            "min_life": 419.2,
             "wb_casts": 0,
             "wb_uptime": 0.0
           },
@@ -74998,7 +75002,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 5,
             "min_mana": 107.8,
-            "min_life": 411.8
+            "min_life": 419.2
           },
           "boss_timeline_120s_stress": {
             "duration_s": 120.0,
@@ -75011,7 +75015,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 7,
             "min_mana": 107.8,
-            "min_life": 11.4
+            "min_life": 40.0
           },
           "avg_rage_boss_25s": 0.0,
           "avg_rage_clear": 24.48,
@@ -75024,7 +75028,7 @@
             "mana_flask_uses_max": 11,
             "life_flask_uses_spent": 0,
             "min_mana": 102.5,
-            "min_life": 430.0
+            "min_life": 440.0
           },
           "stance_charge_detail": {
             "rd_charges_6s": 0.0,
@@ -75036,7 +75040,7 @@
             "up_stance": 0.0,
             "exp_rd_kills_per_cast": 0.0
           },
-          "objective": 5.56294
+          "objective": 5.56366
         },
         "jewel_decision": {
           "allocated_sockets": [],
@@ -75050,7 +75054,7 @@
             "pdps": 108.0,
             "boss_dps": 649.1,
             "clear_dps": 545.4,
-            "objective": 5.56294,
+            "objective": 5.56366,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -75060,7 +75064,7 @@
             "pdps": 87.2,
             "boss_dps": 521.8,
             "clear_dps": 439.0,
-            "objective": 5.38004,
+            "objective": 5.38076,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75070,7 +75074,7 @@
             "pdps": 79.4,
             "boss_dps": 481.3,
             "clear_dps": 405.2,
-            "objective": 5.31239,
+            "objective": 5.31311,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -75081,11 +75085,11 @@
             "legal": true,
             "boss_dps": 649.1,
             "clear_dps": 545.4,
-            "life": 550,
-            "phys_mh": 567,
-            "ele_mh": 764,
+            "life": 560,
+            "phys_mh": 577,
+            "ele_mh": 778,
             "eff_ms_pct": 3.3,
-            "objective": 5.56294,
+            "objective": 5.56366,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -75094,11 +75098,11 @@
             "legal": true,
             "boss_dps": 678.3,
             "clear_dps": 569.9,
-            "life": 550,
-            "phys_mh": 567,
-            "ele_mh": 764,
+            "life": 560,
+            "phys_mh": 577,
+            "ele_mh": 778,
             "eff_ms_pct": 3.3,
-            "objective": 5.59986,
+            "objective": 5.60058,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75107,11 +75111,11 @@
             "legal": true,
             "boss_dps": 678.3,
             "clear_dps": 569.9,
-            "life": 550,
-            "phys_mh": 567,
-            "ele_mh": 764,
+            "life": 560,
+            "phys_mh": 577,
+            "ele_mh": 778,
             "eff_ms_pct": 3.3,
-            "objective": 5.59986,
+            "objective": 5.60058,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75120,11 +75124,11 @@
             "legal": true,
             "boss_dps": 678.3,
             "clear_dps": 569.9,
-            "life": 550,
-            "phys_mh": 567,
-            "ele_mh": 764,
+            "life": 560,
+            "phys_mh": 577,
+            "ele_mh": 778,
             "eff_ms_pct": 3.3,
-            "objective": 5.59986,
+            "objective": 5.60058,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75133,11 +75137,11 @@
             "legal": true,
             "boss_dps": 678.3,
             "clear_dps": 569.9,
-            "life": 550,
-            "phys_mh": 567,
-            "ele_mh": 764,
+            "life": 560,
+            "phys_mh": 577,
+            "ele_mh": 778,
             "eff_ms_pct": 3.3,
-            "objective": 5.59986,
+            "objective": 5.60058,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75146,11 +75150,11 @@
             "legal": true,
             "boss_dps": 649.1,
             "clear_dps": 545.4,
-            "life": 550,
-            "phys_mh": 567,
-            "ele_mh": 764,
+            "life": 560,
+            "phys_mh": 577,
+            "ele_mh": 778,
             "eff_ms_pct": 3.3,
-            "objective": 5.56294,
+            "objective": 5.56366,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75159,11 +75163,11 @@
             "legal": true,
             "boss_dps": 649.1,
             "clear_dps": 545.4,
-            "life": 550,
-            "phys_mh": 567,
-            "ele_mh": 764,
+            "life": 560,
+            "phys_mh": 577,
+            "ele_mh": 778,
             "eff_ms_pct": 3.3,
-            "objective": 5.56294,
+            "objective": 5.56366,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75172,11 +75176,11 @@
             "legal": true,
             "boss_dps": 649.1,
             "clear_dps": 545.4,
-            "life": 550,
-            "phys_mh": 567,
-            "ele_mh": 764,
+            "life": 560,
+            "phys_mh": 577,
+            "ele_mh": 778,
             "eff_ms_pct": 3.3,
-            "objective": 5.56294,
+            "objective": 5.56366,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75190,8 +75194,8 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "attr_gap:have=36/38/7,need=38/22/5",
-            "status": "attr_gap:have=36/38/7,need=38/22/5"
+            "rejected_reason": "failed_life_sustain(boss25_min=382.0,boss60_min=382.0,boss120_min=-485.9,pack_min=382.4)",
+            "status": "failed_life_sustain(boss25_min=382.0,boss60_min=382.0,boss120_min=-485.9,pack_min=382.4)"
           },
           {
             "gear_profile": "str_armour_mana_regen+regen",
@@ -75203,8 +75207,8 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "attr_gap:have=36/38/7,need=38/22/5",
-            "status": "attr_gap:have=36/38/7,need=38/22/5"
+            "rejected_reason": "failed_life_sustain(boss25_min=382.2,boss60_min=382.2,boss120_min=-266.3,pack_min=389.0)",
+            "status": "failed_life_sustain(boss25_min=382.2,boss60_min=382.2,boss120_min=-266.3,pack_min=389.0)"
           },
           {
             "gear_profile": "str_armour_mana_regen+phys",
@@ -75216,8 +75220,8 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "attr_gap:have=36/38/7,need=38/22/5",
-            "status": "attr_gap:have=36/38/7,need=38/22/5"
+            "rejected_reason": "failed_life_sustain(boss25_min=382.0,boss60_min=382.0,boss120_min=-485.9,pack_min=382.4)",
+            "status": "failed_life_sustain(boss25_min=382.0,boss60_min=382.0,boss120_min=-485.9,pack_min=382.4)"
           },
           {
             "gear_profile": "str_armour_mana_regen+phys+regen",
@@ -75229,8 +75233,8 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "attr_gap:have=36/38/7,need=38/22/5",
-            "status": "attr_gap:have=36/38/7,need=38/22/5"
+            "rejected_reason": "failed_life_sustain(boss25_min=382.2,boss60_min=382.2,boss120_min=-266.3,pack_min=389.0)",
+            "status": "failed_life_sustain(boss25_min=382.2,boss60_min=382.2,boss120_min=-266.3,pack_min=389.0)"
           },
           {
             "gear_profile": "str_armour_leech",
@@ -75242,8 +75246,8 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "failed_life_sustain(boss25_min=412.0,boss60_min=412.0,boss120_min=-375.8,pack_min=411.6)",
-            "status": "failed_life_sustain(boss25_min=412.0,boss60_min=412.0,boss120_min=-375.8,pack_min=411.6)"
+            "rejected_reason": "failed_life_sustain(boss25_min=419.8,boss60_min=419.8,boss120_min=-350.2,pack_min=419.5)",
+            "status": "failed_life_sustain(boss25_min=419.8,boss60_min=419.8,boss120_min=-350.2,pack_min=419.5)"
           },
           {
             "gear_profile": "str_armour_leech+regen",
@@ -75255,8 +75259,8 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "failed_life_sustain(boss25_min=412.4,boss60_min=412.4,boss120_min=-157.6,pack_min=429.0)",
-            "status": "failed_life_sustain(boss25_min=412.4,boss60_min=412.4,boss120_min=-157.6,pack_min=429.0)"
+            "rejected_reason": "failed_life_sustain(boss25_min=419.5,boss60_min=419.5,boss120_min=-126.9,pack_min=439.0)",
+            "status": "failed_life_sustain(boss25_min=419.5,boss60_min=419.5,boss120_min=-126.9,pack_min=439.0)"
           },
           {
             "gear_profile": "str_armour_leech+phys",
@@ -75268,8 +75272,8 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "failed_life_sustain(boss25_min=412.0,boss60_min=412.0,boss120_min=-375.8,pack_min=411.6)",
-            "status": "failed_life_sustain(boss25_min=412.0,boss60_min=412.0,boss120_min=-375.8,pack_min=411.6)"
+            "rejected_reason": "failed_life_sustain(boss25_min=419.8,boss60_min=419.8,boss120_min=-350.2,pack_min=419.5)",
+            "status": "failed_life_sustain(boss25_min=419.8,boss60_min=419.8,boss120_min=-350.2,pack_min=419.5)"
           },
           {
             "gear_profile": "str_armour_leech+phys+regen",
@@ -75281,8 +75285,8 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "failed_life_sustain(boss25_min=412.4,boss60_min=412.4,boss120_min=-157.6,pack_min=429.0)",
-            "status": "failed_life_sustain(boss25_min=412.4,boss60_min=412.4,boss120_min=-157.6,pack_min=429.0)"
+            "rejected_reason": "failed_life_sustain(boss25_min=419.5,boss60_min=419.5,boss120_min=-126.9,pack_min=439.0)",
+            "status": "failed_life_sustain(boss25_min=419.5,boss60_min=419.5,boss120_min=-126.9,pack_min=439.0)"
           }
         ],
         "evaluated_skills": [
@@ -75300,7 +75304,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 5.56294,
+            "objective": 5.56366,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -75318,7 +75322,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 5.54064,
+            "objective": 5.54136,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75336,7 +75340,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 5.40191,
+            "objective": 5.40263,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75354,7 +75358,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 5.38249,
+            "objective": 5.38321,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75372,7 +75376,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 5.38138,
+            "objective": 5.3821,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75390,7 +75394,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 5.34095,
+            "objective": 5.34168,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75408,7 +75412,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 5.30178,
+            "objective": 5.30251,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75426,7 +75430,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 5.28275,
+            "objective": 5.28347,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75444,7 +75448,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 4.93845,
+            "objective": 4.93917,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -75460,8 +75464,8 @@
             "eff_ms_pct": null,
             "spirit": null,
             "objective": null,
-            "rejected_reason": "attr_gap:have=61/31/7,need=38/22/15",
-            "status": "attr_gap:have=61/31/7,need=38/22/15"
+            "rejected_reason": "attr_gap:have=66/26/7,need=38/22/15",
+            "status": "attr_gap:have=66/26/7,need=38/22/15"
           },
           {
             "skill_id": "a1_charged_boss_conc_wb",
@@ -75505,8 +75509,8 @@
             "eff_ms_pct": null,
             "spirit": null,
             "objective": null,
-            "rejected_reason": "attr_gap:have=61/31/7,need=38/22/10",
-            "status": "attr_gap:have=61/31/7,need=38/22/10"
+            "rejected_reason": "attr_gap:have=66/26/7,need=38/22/10",
+            "status": "attr_gap:have=66/26/7,need=38/22/10"
           }
         ],
         "evaluated_independent_link_upgrades": [
@@ -75763,7 +75767,7 @@
           "41646": "str",
           "48670": "str",
           "49657": "str",
-          "51299": "dex",
+          "51299": "str",
           "63526": "str"
         },
         "weapon_base": "Arced Blade",
@@ -76087,8 +76091,8 @@
             "War Banner": 8
           },
           "attrs": {
-            "str": 76,
-            "dex": 46,
+            "str": 81,
+            "dex": 41,
             "int": 22
           },
           "attr_reqs": {
@@ -76111,12 +76115,12 @@
           "wb_uptime_b": 0.396,
           "boss_period_s": 1.253,
           "cyc_combo_build_time_s": 0.0,
-          "life": 804,
+          "life": 814,
           "mana": 232,
           "armour": 294,
           "evasion": 264,
-          "phys_mh": 829,
-          "ele_mh": 1411,
+          "phys_mh": 839,
+          "ele_mh": 1428,
           "res": "46/68/43/0",
           "ele_res": 43,
           "walk_ms_pct": 10.4,
@@ -76131,7 +76135,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 196.0,
-            "min_life": 731.7,
+            "min_life": 741.7,
             "wb_casts": 1,
             "wb_uptime": 0.396
           },
@@ -76146,7 +76150,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 196.0,
-            "min_life": 731.7
+            "min_life": 741.7
           },
           "boss_timeline_120s_stress": {
             "duration_s": 120.0,
@@ -76159,7 +76163,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 196.0,
-            "min_life": 731.7
+            "min_life": 741.7
           },
           "avg_rage_boss_25s": 10.79,
           "avg_rage_clear": 24.98,
@@ -76172,7 +76176,7 @@
             "mana_flask_uses_max": 11,
             "life_flask_uses_spent": 0,
             "min_mana": 122.1,
-            "min_life": 629.2
+            "min_life": 639.2
           },
           "stance_charge_detail": {
             "rd_charges_6s": 0.0,
@@ -76184,7 +76188,7 @@
             "up_stance": 0.0,
             "exp_rd_kills_per_cast": 0.0
           },
-          "objective": 6.6646
+          "objective": 6.6651
         },
         "jewel_decision": {
           "allocated_sockets": [],
@@ -76198,7 +76202,7 @@
             "pdps": 155.7,
             "boss_dps": 2509.5,
             "clear_dps": 1775.6,
-            "objective": 6.6646,
+            "objective": 6.6651,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -76208,7 +76212,7 @@
             "pdps": 130.9,
             "boss_dps": 2189.0,
             "clear_dps": 1533.2,
-            "objective": 6.54855,
+            "objective": 6.54904,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76218,7 +76222,7 @@
             "pdps": 111.0,
             "boss_dps": 1989.9,
             "clear_dps": 1363.5,
-            "objective": 6.45935,
+            "objective": 6.45985,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -76229,11 +76233,11 @@
             "legal": true,
             "boss_dps": 2509.5,
             "clear_dps": 1775.6,
-            "life": 804,
-            "phys_mh": 829,
-            "ele_mh": 1411,
+            "life": 814,
+            "phys_mh": 839,
+            "ele_mh": 1428,
             "eff_ms_pct": 2.8,
-            "objective": 6.6646,
+            "objective": 6.6651,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -76242,11 +76246,11 @@
             "legal": true,
             "boss_dps": 2595.7,
             "clear_dps": 1836.4,
-            "life": 804,
-            "phys_mh": 829,
-            "ele_mh": 1411,
+            "life": 814,
+            "phys_mh": 839,
+            "ele_mh": 1428,
             "eff_ms_pct": 2.8,
-            "objective": 6.69295,
+            "objective": 6.69345,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76255,11 +76259,11 @@
             "legal": true,
             "boss_dps": 2595.7,
             "clear_dps": 1836.4,
-            "life": 804,
-            "phys_mh": 829,
-            "ele_mh": 1411,
+            "life": 814,
+            "phys_mh": 839,
+            "ele_mh": 1428,
             "eff_ms_pct": 2.8,
-            "objective": 6.69295,
+            "objective": 6.69345,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76268,11 +76272,11 @@
             "legal": true,
             "boss_dps": 2595.7,
             "clear_dps": 1836.4,
-            "life": 804,
-            "phys_mh": 829,
-            "ele_mh": 1411,
+            "life": 814,
+            "phys_mh": 839,
+            "ele_mh": 1428,
             "eff_ms_pct": 2.8,
-            "objective": 6.69295,
+            "objective": 6.69345,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76281,11 +76285,11 @@
             "legal": true,
             "boss_dps": 2595.7,
             "clear_dps": 1836.4,
-            "life": 804,
-            "phys_mh": 829,
-            "ele_mh": 1411,
+            "life": 814,
+            "phys_mh": 839,
+            "ele_mh": 1428,
             "eff_ms_pct": 2.8,
-            "objective": 6.69295,
+            "objective": 6.69345,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76294,11 +76298,11 @@
             "legal": true,
             "boss_dps": 2595.7,
             "clear_dps": 1836.4,
-            "life": 804,
-            "phys_mh": 865,
-            "ele_mh": 1411,
+            "life": 814,
+            "phys_mh": 875,
+            "ele_mh": 1428,
             "eff_ms_pct": 1.7,
-            "objective": 6.68241,
+            "objective": 6.6829,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76307,11 +76311,11 @@
             "legal": true,
             "boss_dps": 2595.7,
             "clear_dps": 1836.4,
-            "life": 804,
-            "phys_mh": 865,
-            "ele_mh": 1411,
+            "life": 814,
+            "phys_mh": 875,
+            "ele_mh": 1428,
             "eff_ms_pct": 1.7,
-            "objective": 6.68241,
+            "objective": 6.6829,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76320,11 +76324,11 @@
             "legal": true,
             "boss_dps": 2509.5,
             "clear_dps": 1775.6,
-            "life": 804,
-            "phys_mh": 829,
-            "ele_mh": 1411,
+            "life": 814,
+            "phys_mh": 839,
+            "ele_mh": 1428,
             "eff_ms_pct": 2.8,
-            "objective": 6.6646,
+            "objective": 6.6651,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76333,11 +76337,11 @@
             "legal": true,
             "boss_dps": 2509.5,
             "clear_dps": 1775.6,
-            "life": 804,
-            "phys_mh": 829,
-            "ele_mh": 1411,
+            "life": 814,
+            "phys_mh": 839,
+            "ele_mh": 1428,
             "eff_ms_pct": 2.8,
-            "objective": 6.6646,
+            "objective": 6.6651,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76346,11 +76350,11 @@
             "legal": true,
             "boss_dps": 2509.5,
             "clear_dps": 1775.6,
-            "life": 804,
-            "phys_mh": 829,
-            "ele_mh": 1411,
+            "life": 814,
+            "phys_mh": 839,
+            "ele_mh": 1428,
             "eff_ms_pct": 2.8,
-            "objective": 6.6646,
+            "objective": 6.6651,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76359,11 +76363,11 @@
             "legal": true,
             "boss_dps": 2509.5,
             "clear_dps": 1775.6,
-            "life": 804,
-            "phys_mh": 865,
-            "ele_mh": 1411,
+            "life": 814,
+            "phys_mh": 875,
+            "ele_mh": 1428,
             "eff_ms_pct": 1.7,
-            "objective": 6.65406,
+            "objective": 6.65455,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76372,11 +76376,11 @@
             "legal": true,
             "boss_dps": 2509.5,
             "clear_dps": 1775.6,
-            "life": 804,
-            "phys_mh": 865,
-            "ele_mh": 1411,
+            "life": 814,
+            "phys_mh": 875,
+            "ele_mh": 1428,
             "eff_ms_pct": 1.7,
-            "objective": 6.65406,
+            "objective": 6.65455,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76390,8 +76394,8 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "attr_gap:have=61/42/7,need=56/33/15",
-            "status": "attr_gap:have=61/42/7,need=56/33/15"
+            "rejected_reason": "attr_gap:have=66/37/7,need=56/33/15",
+            "status": "attr_gap:have=66/37/7,need=56/33/15"
           },
           {
             "gear_profile": "str_armour_mana_regen+mana",
@@ -76403,8 +76407,8 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "attr_gap:have=61/42/7,need=56/33/15",
-            "status": "attr_gap:have=61/42/7,need=56/33/15"
+            "rejected_reason": "attr_gap:have=66/37/7,need=56/33/15",
+            "status": "attr_gap:have=66/37/7,need=56/33/15"
           },
           {
             "gear_profile": "str_armour_mana_regen+phys",
@@ -76416,8 +76420,8 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "attr_gap:have=61/42/7,need=56/33/15",
-            "status": "attr_gap:have=61/42/7,need=56/33/15"
+            "rejected_reason": "attr_gap:have=66/37/7,need=56/33/15",
+            "status": "attr_gap:have=66/37/7,need=56/33/15"
           },
           {
             "gear_profile": "str_armour_mana_regen+phys+mana",
@@ -76429,8 +76433,8 @@
             "ele_mh": null,
             "eff_ms_pct": null,
             "objective": null,
-            "rejected_reason": "attr_gap:have=61/42/7,need=56/33/15",
-            "status": "attr_gap:have=61/42/7,need=56/33/15"
+            "rejected_reason": "attr_gap:have=66/37/7,need=56/33/15",
+            "status": "attr_gap:have=66/37/7,need=56/33/15"
           }
         ],
         "evaluated_skills": [
@@ -76448,7 +76452,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 6.6646,
+            "objective": 6.6651,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -76466,7 +76470,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 6.42509,
+            "objective": 6.42558,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -76484,7 +76488,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 6.42253,
+            "objective": 6.42303,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76502,7 +76506,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 6.41645,
+            "objective": 6.41695,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -76520,79 +76524,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 6.41256,
-            "rejected_reason": "",
-            "status": "rejected_dominated"
-          },
-          {
-            "skill_id": "a2_perforate_conc_cresc_cyc_attr_br_map_mark",
-            "legal": true,
-            "main_boss": "Perforate (Concentrated Area, Crescendo I, Brutality II)",
-            "main_clear": "Cyclone (Brutality II, Rage I, Momentum)",
-            "boss_dps": 2132.9,
-            "clear_dps": 1679.8,
-            "hob_bonus_dps": 0.0,
-            "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -32.0,
-            "spirit": {
-              "used": 30,
-              "total": 30
-            },
-            "objective": 6.35914,
-            "rejected_reason": "",
-            "status": "rejected_dominated"
-          },
-          {
-            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb_rcry_tireless_effcry_map_mark",
-            "legal": true,
-            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Rage I)",
-            "main_clear": "Cyclone (Brutality II, Rage I, Momentum)",
-            "boss_dps": 2192.4,
-            "clear_dps": 1613.5,
-            "hob_bonus_dps": 0.0,
-            "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -32.0,
-            "spirit": {
-              "used": 30,
-              "total": 30
-            },
-            "objective": 6.35806,
-            "rejected_reason": "",
-            "status": "rejected_dominated"
-          },
-          {
-            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb_effcry_map_mark",
-            "legal": true,
-            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Rage I)",
-            "main_clear": "Cyclone (Brutality II, Rage I, Momentum)",
-            "boss_dps": 2153.3,
-            "clear_dps": 1613.5,
-            "hob_bonus_dps": 0.0,
-            "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -32.0,
-            "spirit": {
-              "used": 30,
-              "total": 30
-            },
-            "objective": 6.34943,
-            "rejected_reason": "",
-            "status": "rejected_dominated"
-          },
-          {
-            "skill_id": "a2_perforate_conc_cresc_cyc_wb_br_map_mark",
-            "legal": true,
-            "main_boss": "Perforate (Concentrated Area, Crescendo I, Brutality II)",
-            "main_clear": "Cyclone (Brutality II, Rage I, Momentum)",
-            "boss_dps": 2089.1,
-            "clear_dps": 1679.8,
-            "hob_bonus_dps": 0.0,
-            "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -32.0,
-            "spirit": {
-              "used": 30,
-              "total": 30
-            },
-            "objective": 6.34917,
+            "objective": 6.41305,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76610,27 +76542,9 @@
               "used": 30,
               "total": 30
             },
-            "objective": 6.34065,
+            "objective": 6.34114,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
-          },
-          {
-            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_hob_effcry_map_mark",
-            "legal": true,
-            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Rage I)",
-            "main_clear": "Cyclone (Brutality II, Rage I, Momentum)",
-            "boss_dps": 1838.7,
-            "clear_dps": 1613.5,
-            "hob_bonus_dps": 0.0,
-            "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -32.0,
-            "spirit": {
-              "used": 30,
-              "total": 30
-            },
-            "objective": 6.27362,
-            "rejected_reason": "",
-            "status": "rejected_dominated"
           },
           {
             "skill_id": "a2_simple_perforate_cyc_mag1_wb",
@@ -76646,7 +76560,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 6.22436,
+            "objective": 6.22486,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76664,7 +76578,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 6.22391,
+            "objective": 6.2244,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -76682,45 +76596,9 @@
               "used": 30,
               "total": 30
             },
-            "objective": 6.22391,
+            "objective": 6.2244,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
-          },
-          {
-            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb_map_mark",
-            "legal": true,
-            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
-            "main_clear": "Cyclone (Burgeon I, Efficiency I, Momentum)",
-            "boss_dps": 1904.3,
-            "clear_dps": 1149.4,
-            "hob_bonus_dps": 0.0,
-            "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -32.4,
-            "spirit": {
-              "used": 30,
-              "total": 30
-            },
-            "objective": 6.16435,
-            "rejected_reason": "",
-            "status": "rejected_dominated"
-          },
-          {
-            "skill_id": "a2_stance_bb_perforate_eff_cyc_eff_wb_effcry_map_mark",
-            "legal": true,
-            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
-            "main_clear": "Cyclone (Burgeon I, Efficiency I, Momentum)",
-            "boss_dps": 1904.3,
-            "clear_dps": 1149.4,
-            "hob_bonus_dps": 0.0,
-            "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -32.4,
-            "spirit": {
-              "used": 30,
-              "total": 30
-            },
-            "objective": 6.16435,
-            "rejected_reason": "",
-            "status": "rejected_dominated"
           },
           {
             "skill_id": "a2_simple_perforate_cyc_mag1_hob",
@@ -76736,7 +76614,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 6.15117,
+            "objective": 6.15166,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76754,7 +76632,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 6.15117,
+            "objective": 6.15166,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -76772,7 +76650,7 @@
               "used": 30,
               "total": 30
             },
-            "objective": 6.15071,
+            "objective": 6.15121,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -76790,45 +76668,9 @@
               "used": 30,
               "total": 30
             },
-            "objective": 6.15071,
+            "objective": 6.15121,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
-          },
-          {
-            "skill_id": "a2_stance_bb_perforate_cyc_mag1_mom_hob_map_mark",
-            "legal": true,
-            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
-            "main_clear": "Cyclone (Magnified Area I, Efficiency I, Momentum)",
-            "boss_dps": 1635.0,
-            "clear_dps": 1066.7,
-            "hob_bonus_dps": 0.0,
-            "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -32.6,
-            "spirit": {
-              "used": 30,
-              "total": 30
-            },
-            "objective": 6.09518,
-            "rejected_reason": "",
-            "status": "rejected_dominated"
-          },
-          {
-            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_hob_map_mark",
-            "legal": true,
-            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
-            "main_clear": "Cyclone (Burgeon I, Efficiency I, Momentum)",
-            "boss_dps": 1635.0,
-            "clear_dps": 1149.4,
-            "hob_bonus_dps": 0.0,
-            "hoa_bonus_dps": 0.0,
-            "eff_ms_pct": -32.4,
-            "spirit": {
-              "used": 30,
-              "total": 30
-            },
-            "objective": 6.09116,
-            "rejected_reason": "",
-            "status": "rejected_dominated"
           },
           {
             "skill_id": "a2_perforate_conc_cresc_cyc_cf_pin_br",
@@ -76842,8 +76684,8 @@
             "eff_ms_pct": null,
             "spirit": null,
             "objective": null,
-            "rejected_reason": "attr_gap:have=76/46/22,need=56/53/15",
-            "status": "attr_gap:have=76/46/22,need=56/53/15"
+            "rejected_reason": "attr_gap:have=81/41/22,need=56/53/15",
+            "status": "attr_gap:have=81/41/22,need=56/53/15"
           },
           {
             "skill_id": "a2_perforate_conc_cresc_ready_cs_wb_br",
@@ -76857,8 +76699,8 @@
             "eff_ms_pct": null,
             "spirit": null,
             "objective": null,
-            "rejected_reason": "attr_gap:have=76/46/22,need=56/33/25",
-            "status": "attr_gap:have=76/46/22,need=56/33/25"
+            "rejected_reason": "attr_gap:have=81/41/22,need=56/33/25",
+            "status": "attr_gap:have=81/41/22,need=56/33/25"
           },
           {
             "skill_id": "a2_perforate_conc_cyc_sw_cf_pin_br",
@@ -76872,8 +76714,143 @@
             "eff_ms_pct": null,
             "spirit": null,
             "objective": null,
-            "rejected_reason": "attr_gap:have=76/46/22,need=56/53/10",
-            "status": "attr_gap:have=76/46/22,need=56/53/10"
+            "rejected_reason": "attr_gap:have=81/41/22,need=56/53/10",
+            "status": "attr_gap:have=81/41/22,need=56/53/10"
+          },
+          {
+            "skill_id": "a2_stance_bb_perforate_cyc_mag1_mom_hob_map_mark",
+            "legal": false,
+            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
+            "main_clear": "Cyclone (Magnified Area I, Efficiency I, Momentum)",
+            "boss_dps": null,
+            "clear_dps": null,
+            "hob_bonus_dps": null,
+            "hoa_bonus_dps": null,
+            "eff_ms_pct": null,
+            "spirit": null,
+            "objective": null,
+            "rejected_reason": "attr_gap:have=81/41/22,need=51/46/10",
+            "status": "attr_gap:have=81/41/22,need=51/46/10"
+          },
+          {
+            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_hob_map_mark",
+            "legal": false,
+            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
+            "main_clear": "Cyclone (Burgeon I, Efficiency I, Momentum)",
+            "boss_dps": null,
+            "clear_dps": null,
+            "hob_bonus_dps": null,
+            "hoa_bonus_dps": null,
+            "eff_ms_pct": null,
+            "spirit": null,
+            "objective": null,
+            "rejected_reason": "attr_gap:have=81/41/22,need=51/46/10",
+            "status": "attr_gap:have=81/41/22,need=51/46/10"
+          },
+          {
+            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb_map_mark",
+            "legal": false,
+            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
+            "main_clear": "Cyclone (Burgeon I, Efficiency I, Momentum)",
+            "boss_dps": null,
+            "clear_dps": null,
+            "hob_bonus_dps": null,
+            "hoa_bonus_dps": null,
+            "eff_ms_pct": null,
+            "spirit": null,
+            "objective": null,
+            "rejected_reason": "attr_gap:have=81/41/22,need=51/46/10",
+            "status": "attr_gap:have=81/41/22,need=51/46/10"
+          },
+          {
+            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb_effcry_map_mark",
+            "legal": false,
+            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Rage I)",
+            "main_clear": "Cyclone (Brutality II, Rage I, Momentum)",
+            "boss_dps": null,
+            "clear_dps": null,
+            "hob_bonus_dps": null,
+            "hoa_bonus_dps": null,
+            "eff_ms_pct": null,
+            "spirit": null,
+            "objective": null,
+            "rejected_reason": "attr_gap:have=81/41/22,need=51/46/5",
+            "status": "attr_gap:have=81/41/22,need=51/46/5"
+          },
+          {
+            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_wb_rcry_tireless_effcry_map_mark",
+            "legal": false,
+            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Rage I)",
+            "main_clear": "Cyclone (Brutality II, Rage I, Momentum)",
+            "boss_dps": null,
+            "clear_dps": null,
+            "hob_bonus_dps": null,
+            "hoa_bonus_dps": null,
+            "eff_ms_pct": null,
+            "spirit": null,
+            "objective": null,
+            "rejected_reason": "attr_gap:have=81/41/22,need=56/46/5",
+            "status": "attr_gap:have=81/41/22,need=56/46/5"
+          },
+          {
+            "skill_id": "a2_stance_bb_perforate_cyc_burg1_mom_hob_effcry_map_mark",
+            "legal": false,
+            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Rage I)",
+            "main_clear": "Cyclone (Brutality II, Rage I, Momentum)",
+            "boss_dps": null,
+            "clear_dps": null,
+            "hob_bonus_dps": null,
+            "hoa_bonus_dps": null,
+            "eff_ms_pct": null,
+            "spirit": null,
+            "objective": null,
+            "rejected_reason": "attr_gap:have=81/41/22,need=51/46/5",
+            "status": "attr_gap:have=81/41/22,need=51/46/5"
+          },
+          {
+            "skill_id": "a2_stance_bb_perforate_eff_cyc_eff_wb_effcry_map_mark",
+            "legal": false,
+            "main_boss": "Perforate (Brutality II, Rapid Attacks I, Efficiency I)",
+            "main_clear": "Cyclone (Burgeon I, Efficiency I, Momentum)",
+            "boss_dps": null,
+            "clear_dps": null,
+            "hob_bonus_dps": null,
+            "hoa_bonus_dps": null,
+            "eff_ms_pct": null,
+            "spirit": null,
+            "objective": null,
+            "rejected_reason": "attr_gap:have=81/41/22,need=56/46/10",
+            "status": "attr_gap:have=81/41/22,need=56/46/10"
+          },
+          {
+            "skill_id": "a2_perforate_conc_cresc_cyc_wb_br_map_mark",
+            "legal": false,
+            "main_boss": "Perforate (Concentrated Area, Crescendo I, Brutality II)",
+            "main_clear": "Cyclone (Brutality II, Rage I, Momentum)",
+            "boss_dps": null,
+            "clear_dps": null,
+            "hob_bonus_dps": null,
+            "hoa_bonus_dps": null,
+            "eff_ms_pct": null,
+            "spirit": null,
+            "objective": null,
+            "rejected_reason": "attr_gap:have=81/41/22,need=56/46/20",
+            "status": "attr_gap:have=81/41/22,need=56/46/20"
+          },
+          {
+            "skill_id": "a2_perforate_conc_cresc_cyc_attr_br_map_mark",
+            "legal": false,
+            "main_boss": "Perforate (Concentrated Area, Crescendo I, Brutality II)",
+            "main_clear": "Cyclone (Brutality II, Rage I, Momentum)",
+            "boss_dps": null,
+            "clear_dps": null,
+            "hob_bonus_dps": null,
+            "hoa_bonus_dps": null,
+            "eff_ms_pct": null,
+            "spirit": null,
+            "objective": null,
+            "rejected_reason": "attr_gap:have=81/41/22,need=56/46/15",
+            "status": "attr_gap:have=81/41/22,need=56/46/15"
           }
         ],
         "evaluated_independent_link_upgrades": [
@@ -77176,25 +77153,25 @@
           "63526"
         ],
         "travel_allocs": {
-          "6772": "str",
+          "6772": "dex",
           "7628": "dex",
           "14340": "str",
-          "16460": "dex",
+          "16460": "str",
           "18882": "str",
-          "21280": "str",
+          "21280": "dex",
           "26786": "str",
           "28050": "str",
           "28370": "dex",
-          "30047": "dex",
+          "30047": "str",
           "31903": "str",
           "35265": "str",
           "37258": "str",
           "41646": "str",
           "48670": "str",
           "49657": "str",
-          "51299": "dex",
+          "51299": "str",
           "58109": "str",
-          "60505": "str",
+          "60505": "dex",
           "63526": "str"
         },
         "weapon_base": "Saw Blade",
@@ -77360,19 +77337,18 @@
           {
             "slot": "Amulet1",
             "rarity": "Rare",
-            "name": "Act 3 Solar Amulet",
-            "base": "Solar Amulet",
+            "name": "Act 3 Stellar Amulet",
+            "base": "Stellar Amulet",
             "ilvl": 44,
             "quality": 0,
             "augments": [],
             "lines": [
               "+90 to maximum Life",
-              "+40 to Spirit",
               "+15 to all Attributes",
               "+10% to all Elemental Resistances"
             ],
             "local": {},
-            "req_lv": 30,
+            "req_lv": 24,
             "req_str": 0,
             "req_dex": 0,
             "req_int": 0
@@ -77522,9 +77498,9 @@
             "Attrition": 11
           },
           "attrs": {
-            "str": 116,
-            "dex": 66,
-            "int": 22
+            "str": 122,
+            "dex": 72,
+            "int": 28
           },
           "attr_reqs": {
             "str": 84,
@@ -77546,12 +77522,12 @@
           "wb_uptime_b": 0.0,
           "boss_period_s": 2.099,
           "cyc_combo_build_time_s": 0.0,
-          "life": 1516,
+          "life": 1528,
           "mana": 279,
           "armour": 719,
           "evasion": 486,
-          "phys_mh": 1579,
-          "ele_mh": 4890,
+          "phys_mh": 1592,
+          "ele_mh": 4929,
           "res": "75/69/75/0",
           "ele_res": 69,
           "walk_ms_pct": 15.2,
@@ -77566,7 +77542,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 151.8,
-            "min_life": 1228.9,
+            "min_life": 1240.9,
             "wb_casts": 0,
             "wb_uptime": 0.0
           },
@@ -77581,7 +77557,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 38.2,
-            "min_life": 1228.9
+            "min_life": 1240.9
           },
           "boss_timeline_120s_stress": {
             "duration_s": 120.0,
@@ -77594,7 +77570,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 38.2,
-            "min_life": 1228.9
+            "min_life": 1240.9
           },
           "avg_rage_boss_25s": 10.8,
           "avg_rage_clear": 0.0,
@@ -77607,7 +77583,7 @@
             "mana_flask_uses_max": 11,
             "life_flask_uses_spent": 1,
             "min_mana": 164.0,
-            "min_life": 1134.6
+            "min_life": 1139.0
           },
           "stance_charge_detail": {
             "rd_charges_6s": 0.0,
@@ -77619,7 +77595,7 @@
             "up_stance": 0.6802,
             "exp_rd_kills_per_cast": 0.0
           },
-          "objective": 7.32659
+          "objective": 7.32691
         },
         "jewel_decision": {
           "allocated_sockets": [
@@ -77635,7 +77611,7 @@
             "pdps": 233.0,
             "boss_dps": 6405.5,
             "clear_dps": 3780.0,
-            "objective": 7.32659,
+            "objective": 7.32691,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -77645,7 +77621,7 @@
             "pdps": 217.2,
             "boss_dps": 5780.6,
             "clear_dps": 3486.6,
-            "objective": 7.24975,
+            "objective": 7.25007,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -77655,7 +77631,7 @@
             "pdps": 202.1,
             "boss_dps": 5057.5,
             "clear_dps": 3180.7,
-            "objective": 7.15526,
+            "objective": 7.15557,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -77666,11 +77642,11 @@
             "legal": true,
             "boss_dps": 6405.5,
             "clear_dps": 3780.0,
-            "life": 1516,
-            "phys_mh": 1579,
-            "ele_mh": 4890,
+            "life": 1528,
+            "phys_mh": 1592,
+            "ele_mh": 4929,
             "eff_ms_pct": -19.7,
-            "objective": 7.32659,
+            "objective": 7.32691,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -77679,11 +77655,11 @@
             "legal": true,
             "boss_dps": 6660.9,
             "clear_dps": 3941.2,
-            "life": 1516,
-            "phys_mh": 1579,
-            "ele_mh": 4890,
+            "life": 1528,
+            "phys_mh": 1592,
+            "ele_mh": 4929,
             "eff_ms_pct": -19.7,
-            "objective": 7.36039,
+            "objective": 7.36071,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -77692,11 +77668,11 @@
             "legal": true,
             "boss_dps": 6405.5,
             "clear_dps": 3780.0,
-            "life": 1516,
-            "phys_mh": 1579,
-            "ele_mh": 4890,
+            "life": 1528,
+            "phys_mh": 1592,
+            "ele_mh": 4929,
             "eff_ms_pct": -19.7,
-            "objective": 7.32659,
+            "objective": 7.32691,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -77885,7 +77861,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.32659,
+            "objective": 7.32691,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -77903,7 +77879,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.30404,
+            "objective": 7.30436,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -77921,7 +77897,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.30176,
+            "objective": 7.30208,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -77939,7 +77915,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.30176,
+            "objective": 7.30208,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -77957,7 +77933,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.29369,
+            "objective": 7.294,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -77975,7 +77951,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.29369,
+            "objective": 7.294,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -77993,7 +77969,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.28195,
+            "objective": 7.28227,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -78011,7 +77987,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.27387,
+            "objective": 7.27419,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -78029,7 +78005,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.25574,
+            "objective": 7.25606,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -78047,7 +78023,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.23584,
+            "objective": 7.23615,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -78065,7 +78041,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.06407,
+            "objective": 7.06438,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -78083,7 +78059,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.01186,
+            "objective": 7.01218,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -78101,7 +78077,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 6.98957,
+            "objective": 6.98988,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -78119,7 +78095,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 6.96278,
+            "objective": 6.9631,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -78137,7 +78113,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 6.96094,
+            "objective": 6.96125,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -78155,7 +78131,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 6.94868,
+            "objective": 6.94899,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -78173,7 +78149,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 6.92639,
+            "objective": 6.9267,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -78209,7 +78185,7 @@
             "boss_dps": 6405.5,
             "clear_dps": 3934.6,
             "eff_ms_pct": -19.6,
-            "objective": 7.34308
+            "objective": 7.34365
           },
           {
             "slot": "boss[1]->Burgeon I",
@@ -78226,7 +78202,7 @@
             "boss_dps": 6367.4,
             "clear_dps": 3934.6,
             "eff_ms_pct": -19.6,
-            "objective": 7.34022
+            "objective": 7.34079
           },
           {
             "slot": "boss[2]->Stoicism I",
@@ -78243,7 +78219,7 @@
             "boss_dps": 6331.9,
             "clear_dps": 3934.6,
             "eff_ms_pct": -19.6,
-            "objective": 7.33754
+            "objective": 7.33811
           },
           {
             "slot": "boss[2]->Rage I",
@@ -78260,7 +78236,7 @@
             "boss_dps": 6291.8,
             "clear_dps": 3934.6,
             "eff_ms_pct": -19.6,
-            "objective": 7.33448
+            "objective": 7.33505
           },
           {
             "slot": "boss[1]->Brutality II",
@@ -78277,7 +78253,7 @@
             "boss_dps": 6182.4,
             "clear_dps": 3934.6,
             "eff_ms_pct": -19.6,
-            "objective": 7.32607
+            "objective": 7.32664
           },
           {
             "slot": "boss[2]->Brutality I",
@@ -78294,7 +78270,7 @@
             "boss_dps": 6181.6,
             "clear_dps": 3934.6,
             "eff_ms_pct": -19.6,
-            "objective": 7.32601
+            "objective": 7.32658
           },
           {
             "slot": "clear[0]->Rage I",
@@ -78311,7 +78287,7 @@
             "boss_dps": 6111.5,
             "clear_dps": 4999.8,
             "eff_ms_pct": -28.8,
-            "objective": 7.31923
+            "objective": 7.3198
           },
           {
             "slot": "boss[1]->Rage I",
@@ -78328,7 +78304,7 @@
             "boss_dps": 6073.2,
             "clear_dps": 3934.6,
             "eff_ms_pct": -19.6,
-            "objective": 7.31752
+            "objective": 7.31808
           },
           {
             "slot": "boss[2]->Execute I",
@@ -78345,7 +78321,7 @@
             "boss_dps": 6072.1,
             "clear_dps": 3934.6,
             "eff_ms_pct": -19.6,
-            "objective": 7.31743
+            "objective": 7.31799
           },
           {
             "slot": "boss[2]->Fire Attunement",
@@ -78362,7 +78338,7 @@
             "boss_dps": 6041.2,
             "clear_dps": 3934.6,
             "eff_ms_pct": -19.6,
-            "objective": 7.31497
+            "objective": 7.31554
           },
           {
             "slot": "boss[1]->Brutality I",
@@ -78379,7 +78355,7 @@
             "boss_dps": 5966.6,
             "clear_dps": 3934.6,
             "eff_ms_pct": -19.6,
-            "objective": 7.30901
+            "objective": 7.30958
           },
           {
             "slot": "clear[0]->Lightning Attunement",
@@ -78396,7 +78372,7 @@
             "boss_dps": 6111.5,
             "clear_dps": 4856.1,
             "eff_ms_pct": -28.8,
-            "objective": 7.30873
+            "objective": 7.3093
           }
         ],
         "outside_early_count": 0,
@@ -78513,35 +78489,35 @@
           "64462"
         ],
         "travel_allocs": {
-          "6772": "str",
+          "6772": "dex",
           "7628": "dex",
-          "12253": "str",
+          "12253": "dex",
           "13411": "dex",
           "14340": "str",
           "14658": "dex",
-          "16460": "dex",
+          "16460": "str",
           "18882": "str",
-          "21280": "str",
-          "24825": "dex",
-          "26598": "int",
+          "21280": "dex",
+          "24825": "int",
+          "26598": "dex",
           "26786": "str",
           "28050": "str",
           "28370": "dex",
-          "29479": "dex",
-          "30047": "dex",
+          "29479": "int",
+          "30047": "str",
           "31903": "str",
-          "32701": "int",
-          "34136": "dex",
+          "32701": "dex",
+          "34136": "int",
           "35265": "str",
           "37258": "str",
-          "41017": "int",
+          "41017": "str",
           "41646": "str",
           "48670": "str",
           "49657": "str",
           "50469": "str",
-          "51299": "dex",
+          "51299": "str",
           "58109": "str",
-          "60505": "str",
+          "60505": "dex",
           "63526": "str"
         },
         "weapon_base": "Claymore",
@@ -78709,19 +78685,18 @@
           {
             "slot": "Amulet1",
             "rarity": "Rare",
-            "name": "Act 4 Solar Amulet",
-            "base": "Solar Amulet",
+            "name": "Act 4 Stellar Amulet",
+            "base": "Stellar Amulet",
             "ilvl": 54,
             "quality": 0,
             "augments": [],
             "lines": [
               "+130 to maximum Life",
-              "+49 to Spirit",
               "+15 to all Attributes",
               "+13% to all Elemental Resistances"
             ],
             "local": {},
-            "req_lv": 30,
+            "req_lv": 24,
             "req_str": 0,
             "req_dex": 0,
             "req_int": 0
@@ -78883,9 +78858,9 @@
             "Attrition": 13
           },
           "attrs": {
-            "str": 126,
-            "dex": 96,
-            "int": 42
+            "str": 132,
+            "dex": 102,
+            "int": 48
           },
           "attr_reqs": {
             "str": 102,
@@ -78907,12 +78882,12 @@
           "wb_uptime_b": 0.0,
           "boss_period_s": 2.099,
           "cyc_combo_build_time_s": 0.0,
-          "life": 2051,
+          "life": 2063,
           "mana": 361,
           "armour": 1072,
           "evasion": 980,
-          "phys_mh": 2159,
-          "ele_mh": 8204,
+          "phys_mh": 2172,
+          "ele_mh": 8252,
           "res": "75/75/75/0",
           "ele_res": 75,
           "walk_ms_pct": 23.8,
@@ -78927,7 +78902,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 146.5,
-            "min_life": 1654.2,
+            "min_life": 1666.2,
             "wb_casts": 0,
             "wb_uptime": 0.0
           },
@@ -78942,7 +78917,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 98.6,
-            "min_life": 1654.2
+            "min_life": 1666.2
           },
           "boss_timeline_120s_stress": {
             "duration_s": 120.0,
@@ -78955,7 +78930,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 98.6,
-            "min_life": 1654.2
+            "min_life": 1666.2
           },
           "avg_rage_boss_25s": 10.61,
           "avg_rage_clear": 0.0,
@@ -78968,7 +78943,7 @@
             "mana_flask_uses_max": 11,
             "life_flask_uses_spent": 1,
             "min_mana": 174.7,
-            "min_life": 1535.4
+            "min_life": 1539.6
           },
           "stance_charge_detail": {
             "rd_charges_6s": 0.0,
@@ -78980,7 +78955,7 @@
             "up_stance": 0.6854,
             "exp_rd_kills_per_cast": 0.0
           },
-          "objective": 8.21941
+          "objective": 8.21964
         },
         "jewel_decision": {
           "allocated_sockets": [
@@ -78996,7 +78971,7 @@
             "pdps": 381.4,
             "boss_dps": 16315.4,
             "clear_dps": 10502.5,
-            "objective": 8.21941,
+            "objective": 8.21964,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -79006,7 +78981,7 @@
             "pdps": 352.5,
             "boss_dps": 14065.7,
             "clear_dps": 9573.6,
-            "objective": 8.11627,
+            "objective": 8.1165,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79016,7 +78991,7 @@
             "pdps": 305.2,
             "boss_dps": 13262.4,
             "clear_dps": 8567.9,
-            "objective": 8.04511,
+            "objective": 8.04534,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -79027,11 +79002,11 @@
             "legal": true,
             "boss_dps": 16315.4,
             "clear_dps": 10502.5,
-            "life": 2051,
-            "phys_mh": 2159,
-            "ele_mh": 8204,
+            "life": 2063,
+            "phys_mh": 2172,
+            "ele_mh": 8252,
             "eff_ms_pct": -13.3,
-            "objective": 8.21941,
+            "objective": 8.21964,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -79040,11 +79015,11 @@
             "legal": true,
             "boss_dps": 16978.8,
             "clear_dps": 10955.4,
-            "life": 2051,
-            "phys_mh": 2159,
-            "ele_mh": 8204,
+            "life": 2063,
+            "phys_mh": 2172,
+            "ele_mh": 8252,
             "eff_ms_pct": -13.3,
-            "objective": 8.25374,
+            "objective": 8.25397,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79079,11 +79054,11 @@
             "legal": true,
             "boss_dps": 16315.4,
             "clear_dps": 10502.5,
-            "life": 2051,
-            "phys_mh": 2159,
-            "ele_mh": 8204,
+            "life": 2063,
+            "phys_mh": 2172,
+            "ele_mh": 8252,
             "eff_ms_pct": -13.3,
-            "objective": 8.21941,
+            "objective": 8.21964,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79246,7 +79221,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 8.21941,
+            "objective": 8.21964,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -79264,7 +79239,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 8.10981,
+            "objective": 8.11004,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79282,7 +79257,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 8.09331,
+            "objective": 8.09355,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79300,7 +79275,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 8.09331,
+            "objective": 8.09355,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79318,7 +79293,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 8.09254,
+            "objective": 8.09278,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79336,7 +79311,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 8.0737,
+            "objective": 8.07393,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79354,7 +79329,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 8.04413,
+            "objective": 8.04437,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79372,7 +79347,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.96434,
+            "objective": 7.96458,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79390,7 +79365,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.96434,
+            "objective": 7.96458,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79408,7 +79383,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.95466,
+            "objective": 7.95489,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79426,7 +79401,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.94475,
+            "objective": 7.94498,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79444,7 +79419,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.93424,
+            "objective": 7.93447,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79462,7 +79437,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.78571,
+            "objective": 7.78594,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79480,7 +79455,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.74434,
+            "objective": 7.74457,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79498,7 +79473,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.74116,
+            "objective": 7.74139,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79516,7 +79491,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.74116,
+            "objective": 7.74139,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79534,7 +79509,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.74099,
+            "objective": 7.74122,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79552,7 +79527,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.73625,
+            "objective": 7.73649,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79570,7 +79545,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.71718,
+            "objective": 7.71741,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79588,7 +79563,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.71277,
+            "objective": 7.713,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79606,7 +79581,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.71277,
+            "objective": 7.713,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79624,7 +79599,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.70751,
+            "objective": 7.70774,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79642,7 +79617,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.68797,
+            "objective": 7.6882,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79660,7 +79635,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.66341,
+            "objective": 7.66364,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -79678,7 +79653,7 @@
               "used": 60,
               "total": 60
             },
-            "objective": 7.63861,
+            "objective": 7.63885,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -79701,7 +79676,7 @@
             "boss_dps": 16315.4,
             "clear_dps": 10859.7,
             "eff_ms_pct": -13.1,
-            "objective": 8.23463
+            "objective": 8.23502
           },
           {
             "slot": "Rending Dash + Maim",
@@ -79720,7 +79695,7 @@
             "boss_dps": 16315.4,
             "clear_dps": 10859.7,
             "eff_ms_pct": -13.1,
-            "objective": 8.23463
+            "objective": 8.23502
           },
           {
             "slot": "Infernal Cry + Mobility",
@@ -79739,7 +79714,7 @@
             "boss_dps": 16315.4,
             "clear_dps": 10859.7,
             "eff_ms_pct": -13.1,
-            "objective": 8.23463
+            "objective": 8.23502
           },
           {
             "slot": "boss[2]->Rage II",
@@ -79758,7 +79733,7 @@
             "boss_dps": 16205.6,
             "clear_dps": 10859.7,
             "eff_ms_pct": -13.1,
-            "objective": 8.23138
+            "objective": 8.23178
           },
           {
             "slot": "boss[2]->Brutality II",
@@ -79777,7 +79752,7 @@
             "boss_dps": 16184.5,
             "clear_dps": 10859.7,
             "eff_ms_pct": -13.1,
-            "objective": 8.23076
+            "objective": 8.23115
           },
           {
             "slot": "boss[2]->Rage I",
@@ -79796,7 +79771,7 @@
             "boss_dps": 16121.2,
             "clear_dps": 10859.7,
             "eff_ms_pct": -13.1,
-            "objective": 8.22888
+            "objective": 8.22927
           },
           {
             "slot": "boss[2]->Execute II",
@@ -79815,7 +79790,7 @@
             "boss_dps": 15956.1,
             "clear_dps": 10859.7,
             "eff_ms_pct": -13.1,
-            "objective": 8.22394
+            "objective": 8.22433
           },
           {
             "slot": "boss[2]->Rapid Attacks I",
@@ -79834,7 +79809,7 @@
             "boss_dps": 15820.1,
             "clear_dps": 10859.7,
             "eff_ms_pct": -13.1,
-            "objective": 8.21983
+            "objective": 8.22022
           },
           {
             "slot": "boss[2]->Rapid Attacks II",
@@ -79853,7 +79828,7 @@
             "boss_dps": 15807.8,
             "clear_dps": 10859.7,
             "eff_ms_pct": -13.1,
-            "objective": 8.21946
+            "objective": 8.21985
           },
           {
             "slot": "boss[2]->Execute I",
@@ -79872,7 +79847,7 @@
             "boss_dps": 15686.3,
             "clear_dps": 10859.7,
             "eff_ms_pct": -13.1,
-            "objective": 8.21575
+            "objective": 8.21615
           },
           {
             "slot": "boss[2]->Brutality I",
@@ -79891,7 +79866,7 @@
             "boss_dps": 15661.9,
             "clear_dps": 10859.7,
             "eff_ms_pct": -13.1,
-            "objective": 8.215
+            "objective": 8.2154
           },
           {
             "slot": "boss[2]->Fire Attunement",
@@ -79910,7 +79885,7 @@
             "boss_dps": 15497.9,
             "clear_dps": 10859.7,
             "eff_ms_pct": -13.1,
-            "objective": 8.20995
+            "objective": 8.21035
           }
         ],
         "outside_early_count": 0,
@@ -80041,39 +80016,39 @@
         ],
         "travel_allocs": {
           "2582": "str",
-          "6772": "str",
+          "6772": "dex",
           "7628": "dex",
-          "12253": "str",
+          "12253": "dex",
           "13411": "dex",
           "14262": "str",
           "14340": "str",
           "14658": "dex",
           "15671": "str",
-          "16460": "dex",
+          "16460": "str",
           "18882": "str",
-          "21280": "str",
-          "24825": "dex",
-          "26598": "int",
+          "21280": "dex",
+          "24825": "int",
+          "26598": "dex",
           "26786": "str",
           "27705": "str",
           "28050": "str",
           "28370": "dex",
-          "29479": "dex",
-          "30047": "dex",
+          "29479": "int",
+          "30047": "str",
           "31903": "str",
-          "32701": "int",
-          "34136": "dex",
+          "32701": "dex",
+          "34136": "int",
           "35265": "str",
           "37258": "str",
-          "41017": "int",
+          "41017": "str",
           "41646": "str",
           "48670": "str",
           "48773": "str",
           "49657": "str",
           "50469": "str",
-          "51299": "dex",
+          "51299": "str",
           "58109": "str",
-          "60505": "str",
+          "60505": "dex",
           "63526": "str"
         },
         "weapon_base": "Montante",
@@ -80242,19 +80217,18 @@
           {
             "slot": "Amulet1",
             "rarity": "Rare",
-            "name": "Act 5 Solar Amulet",
-            "base": "Solar Amulet",
+            "name": "Act 5 Stellar Amulet",
+            "base": "Stellar Amulet",
             "ilvl": 60,
             "quality": 0,
             "augments": [],
             "lines": [
               "+150 to maximum Life",
-              "+49 to Spirit",
               "+18 to all Attributes",
               "+13% to all Elemental Resistances"
             ],
             "local": {},
-            "req_lv": 30,
+            "req_lv": 24,
             "req_str": 0,
             "req_dex": 0,
             "req_int": 0
@@ -80428,9 +80402,9 @@
             "Attrition": 14
           },
           "attrs": {
-            "str": 154,
-            "dex": 99,
-            "int": 45
+            "str": 160,
+            "dex": 105,
+            "int": 51
           },
           "attr_reqs": {
             "str": 113,
@@ -80452,12 +80426,12 @@
           "wb_uptime_b": 0.0,
           "boss_period_s": 2.279,
           "cyc_combo_build_time_s": 0.0,
-          "life": 2624,
+          "life": 2637,
           "mana": 404,
           "armour": 1152,
           "evasion": 1144,
-          "phys_mh": 2733,
-          "ele_mh": 10496,
+          "phys_mh": 2746,
+          "ele_mh": 10546,
           "res": "75/75/75/0",
           "ele_res": 75,
           "walk_ms_pct": 23.8,
@@ -80472,7 +80446,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 158.6,
-            "min_life": 2074.1,
+            "min_life": 2086.7,
             "wb_casts": 0,
             "wb_uptime": 0.0
           },
@@ -80487,7 +80461,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 121.4,
-            "min_life": 2074.1
+            "min_life": 2086.7
           },
           "boss_timeline_120s_stress": {
             "duration_s": 120.0,
@@ -80500,7 +80474,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 121.4,
-            "min_life": 2074.1
+            "min_life": 2086.7
           },
           "avg_rage_boss_25s": 10.14,
           "avg_rage_clear": 0.0,
@@ -80513,7 +80487,7 @@
             "mana_flask_uses_max": 11,
             "life_flask_uses_spent": 1,
             "min_mana": 182.6,
-            "min_life": 1963.8
+            "min_life": 1976.4
           },
           "stance_charge_detail": {
             "rd_charges_6s": 0.0,
@@ -80525,7 +80499,7 @@
             "up_stance": 0.6865,
             "exp_rd_kills_per_cast": 0.0
           },
-          "objective": 8.69018
+          "objective": 8.69037
         },
         "jewel_decision": {
           "allocated_sockets": [
@@ -80541,7 +80515,7 @@
             "pdps": 480.8,
             "boss_dps": 28035.5,
             "clear_dps": 18338.9,
-            "objective": 8.69018,
+            "objective": 8.69037,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -80551,7 +80525,7 @@
             "pdps": 522.7,
             "boss_dps": 27163.0,
             "clear_dps": 18635.0,
-            "objective": 8.68358,
+            "objective": 8.68377,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -80561,7 +80535,7 @@
             "pdps": 482.9,
             "boss_dps": 27382.9,
             "clear_dps": 17490.9,
-            "objective": 8.66329,
+            "objective": 8.66349,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -80572,11 +80546,11 @@
             "legal": true,
             "boss_dps": 28035.5,
             "clear_dps": 18338.9,
-            "life": 2624,
-            "phys_mh": 2733,
-            "ele_mh": 10496,
+            "life": 2637,
+            "phys_mh": 2746,
+            "ele_mh": 10546,
             "eff_ms_pct": -13.2,
-            "objective": 8.69018,
+            "objective": 8.69037,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -80585,11 +80559,11 @@
             "legal": true,
             "boss_dps": 29047.0,
             "clear_dps": 19028.9,
-            "life": 2624,
-            "phys_mh": 2733,
-            "ele_mh": 10496,
+            "life": 2637,
+            "phys_mh": 2746,
+            "ele_mh": 10546,
             "eff_ms_pct": -13.2,
-            "objective": 8.72049,
+            "objective": 8.72068,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -80624,11 +80598,11 @@
             "legal": true,
             "boss_dps": 28035.5,
             "clear_dps": 18338.9,
-            "life": 2624,
-            "phys_mh": 2733,
-            "ele_mh": 10496,
+            "life": 2637,
+            "phys_mh": 2746,
+            "ele_mh": 10546,
             "eff_ms_pct": -13.2,
-            "objective": 8.69018,
+            "objective": 8.69037,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -80791,7 +80765,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.69018,
+            "objective": 8.69037,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -80809,7 +80783,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.54854,
+            "objective": 8.54873,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -80827,7 +80801,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.4983,
+            "objective": 8.49849,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -80845,7 +80819,7 @@
               "used": 90,
               "total": 100
             },
-            "objective": 8.49816,
+            "objective": 8.49835,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -80863,7 +80837,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.4915,
+            "objective": 8.49169,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -80881,7 +80855,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.48886,
+            "objective": 8.48905,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -80899,7 +80873,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.48886,
+            "objective": 8.48905,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -80917,7 +80891,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.48471,
+            "objective": 8.4849,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -80935,7 +80909,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.46889,
+            "objective": 8.46908,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -80953,7 +80927,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.365,
+            "objective": 8.36519,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -80971,7 +80945,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.365,
+            "objective": 8.36519,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -80989,7 +80963,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.365,
+            "objective": 8.36519,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -81007,7 +80981,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.34048,
+            "objective": 8.34067,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81025,7 +80999,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.32996,
+            "objective": 8.33015,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81043,7 +81017,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.30393,
+            "objective": 8.30412,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81061,7 +81035,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.30393,
+            "objective": 8.30412,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -81079,7 +81053,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.30393,
+            "objective": 8.30412,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -81097,7 +81071,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.29328,
+            "objective": 8.29348,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81115,7 +81089,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.28085,
+            "objective": 8.28104,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81133,7 +81107,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.26874,
+            "objective": 8.26893,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81151,7 +81125,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.26874,
+            "objective": 8.26893,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -81169,7 +81143,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.26874,
+            "objective": 8.26893,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -81187,7 +81161,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.26363,
+            "objective": 8.26382,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81205,7 +81179,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.26363,
+            "objective": 8.26382,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81223,7 +81197,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.25857,
+            "objective": 8.25876,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81241,7 +81215,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.25857,
+            "objective": 8.25876,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -81259,7 +81233,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.25857,
+            "objective": 8.25876,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -81277,7 +81251,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.25685,
+            "objective": 8.25705,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81295,7 +81269,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.25685,
+            "objective": 8.25705,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -81313,7 +81287,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.25685,
+            "objective": 8.25705,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -81331,7 +81305,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.25569,
+            "objective": 8.25588,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81349,7 +81323,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.25569,
+            "objective": 8.25588,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81367,7 +81341,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.25285,
+            "objective": 8.25304,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81385,7 +81359,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.24526,
+            "objective": 8.24546,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81403,7 +81377,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.24262,
+            "objective": 8.24281,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81421,7 +81395,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.24225,
+            "objective": 8.24244,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81439,7 +81413,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.241,
+            "objective": 8.24119,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81457,7 +81431,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.23732,
+            "objective": 8.23751,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81475,7 +81449,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.23463,
+            "objective": 8.23482,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81493,7 +81467,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.2304,
+            "objective": 8.23059,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81511,7 +81485,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.22749,
+            "objective": 8.22769,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81529,7 +81503,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.19058,
+            "objective": 8.19077,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -81547,7 +81521,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.16974,
+            "objective": 8.16993,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -81570,7 +81544,7 @@
             "boss_dps": 28035.5,
             "clear_dps": 18752.9,
             "eff_ms_pct": -13.1,
-            "objective": 8.70018
+            "objective": 8.70052
           },
           {
             "slot": "Rending Dash + Maim",
@@ -81589,7 +81563,7 @@
             "boss_dps": 28035.5,
             "clear_dps": 18752.9,
             "eff_ms_pct": -13.1,
-            "objective": 8.70018
+            "objective": 8.70052
           },
           {
             "slot": "Infernal Cry + Mobility",
@@ -81608,7 +81582,7 @@
             "boss_dps": 28035.5,
             "clear_dps": 18752.9,
             "eff_ms_pct": -13.1,
-            "objective": 8.70018
+            "objective": 8.70052
           },
           {
             "slot": "Herald of Blood + Maim",
@@ -81627,7 +81601,7 @@
             "boss_dps": 28035.5,
             "clear_dps": 18752.9,
             "eff_ms_pct": -13.1,
-            "objective": 8.70018
+            "objective": 8.70052
           },
           {
             "slot": "boss[2]->Brutality II",
@@ -81646,7 +81620,7 @@
             "boss_dps": 27895.6,
             "clear_dps": 18752.9,
             "eff_ms_pct": -13.1,
-            "objective": 8.69778
+            "objective": 8.69812
           },
           {
             "slot": "boss[2]->Pure Brutality",
@@ -81665,7 +81639,7 @@
             "boss_dps": 27155.2,
             "clear_dps": 18752.9,
             "eff_ms_pct": -13.1,
-            "objective": 8.68487
+            "objective": 8.68521
           },
           {
             "slot": "boss[2]->Stoicism II",
@@ -81684,7 +81658,7 @@
             "boss_dps": 26990.7,
             "clear_dps": 18752.9,
             "eff_ms_pct": -13.1,
-            "objective": 8.68195
+            "objective": 8.68229
           },
           {
             "slot": "boss[2]->Brutality I",
@@ -81703,7 +81677,7 @@
             "boss_dps": 26924.9,
             "clear_dps": 18752.9,
             "eff_ms_pct": -13.1,
-            "objective": 8.68078
+            "objective": 8.68112
           },
           {
             "slot": "boss[2]->Heft",
@@ -81722,7 +81696,7 @@
             "boss_dps": 26653.8,
             "clear_dps": 18752.9,
             "eff_ms_pct": -13.1,
-            "objective": 8.67592
+            "objective": 8.67626
           },
           {
             "slot": "boss[2]->Rageforged II",
@@ -81741,7 +81715,7 @@
             "boss_dps": 26351.8,
             "clear_dps": 18752.9,
             "eff_ms_pct": -13.1,
-            "objective": 8.67045
+            "objective": 8.67079
           },
           {
             "slot": "boss[2]->Close Combat I",
@@ -81760,7 +81734,7 @@
             "boss_dps": 26294.2,
             "clear_dps": 18752.9,
             "eff_ms_pct": -13.1,
-            "objective": 8.6694
+            "objective": 8.66974
           },
           {
             "slot": "boss[2]->Rage III",
@@ -81779,7 +81753,7 @@
             "boss_dps": 26230.6,
             "clear_dps": 18752.9,
             "eff_ms_pct": -13.1,
-            "objective": 8.66824
+            "objective": 8.66858
           }
         ],
         "outside_early_count": 0,
@@ -81921,39 +81895,39 @@
         ],
         "travel_allocs": {
           "2582": "str",
-          "6772": "str",
+          "6772": "dex",
           "7628": "dex",
-          "12253": "str",
+          "12253": "dex",
           "13411": "dex",
           "14262": "str",
           "14340": "str",
           "14658": "dex",
           "15671": "str",
-          "16460": "dex",
+          "16460": "str",
           "18882": "str",
-          "21280": "str",
-          "24825": "dex",
-          "26598": "int",
+          "21280": "dex",
+          "24825": "int",
+          "26598": "dex",
           "26786": "str",
           "27705": "str",
           "28050": "str",
           "28370": "dex",
-          "29479": "dex",
-          "30047": "dex",
+          "29479": "int",
+          "30047": "str",
           "31903": "str",
-          "32701": "int",
-          "34136": "dex",
+          "32701": "dex",
+          "34136": "int",
           "35265": "str",
           "37258": "str",
-          "41017": "int",
+          "41017": "str",
           "41646": "str",
           "48670": "str",
           "48773": "str",
           "49657": "str",
           "50469": "str",
-          "51299": "dex",
+          "51299": "str",
           "58109": "str",
-          "60505": "str",
+          "60505": "dex",
           "63526": "str"
         },
         "weapon_base": "Montante",
@@ -82122,19 +82096,18 @@
           {
             "slot": "Amulet1",
             "rarity": "Rare",
-            "name": "Act 6 Solar Amulet",
-            "base": "Solar Amulet",
+            "name": "Act 6 Stellar Amulet",
+            "base": "Stellar Amulet",
             "ilvl": 60,
             "quality": 0,
             "augments": [],
             "lines": [
               "+150 to maximum Life",
-              "+49 to Spirit",
               "+18 to all Attributes",
               "+13% to all Elemental Resistances"
             ],
             "local": {},
-            "req_lv": 30,
+            "req_lv": 24,
             "req_str": 0,
             "req_dex": 0,
             "req_int": 0
@@ -82308,9 +82281,9 @@
             "Attrition": 15
           },
           "attrs": {
-            "str": 154,
-            "dex": 104,
-            "int": 50
+            "str": 160,
+            "dex": 110,
+            "int": 56
           },
           "attr_reqs": {
             "str": 123,
@@ -82332,12 +82305,12 @@
           "wb_uptime_b": 0.0,
           "boss_period_s": 1.932,
           "cyc_combo_build_time_s": 0.0,
-          "life": 2750,
+          "life": 2763,
           "mana": 449,
           "armour": 1280,
           "evasion": 1564,
-          "phys_mh": 2865,
-          "ele_mh": 11000,
+          "phys_mh": 2878,
+          "ele_mh": 11050,
           "res": "75/75/75/0",
           "ele_res": 75,
           "walk_ms_pct": 28.6,
@@ -82352,7 +82325,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 206.1,
-            "min_life": 2187.2,
+            "min_life": 2199.8,
             "wb_casts": 0,
             "wb_uptime": 0.0
           },
@@ -82367,7 +82340,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 128.4,
-            "min_life": 2187.2
+            "min_life": 2199.8
           },
           "boss_timeline_120s_stress": {
             "duration_s": 120.0,
@@ -82380,7 +82353,7 @@
             "mana_flask_uses_max": 7,
             "life_flask_uses_spent": 0,
             "min_mana": 83.4,
-            "min_life": 2187.2
+            "min_life": 2199.8
           },
           "avg_rage_boss_25s": 10.8,
           "avg_rage_clear": 0.0,
@@ -82393,7 +82366,7 @@
             "mana_flask_uses_max": 11,
             "life_flask_uses_spent": 1,
             "min_mana": 263.5,
-            "min_life": 2053.0
+            "min_life": 2065.6
           },
           "stance_charge_detail": {
             "rd_charges_6s": 0.0,
@@ -82405,7 +82378,7 @@
             "up_stance": 0.691,
             "exp_rd_kills_per_cast": 0.0
           },
-          "objective": 9.00621
+          "objective": 9.00639
         },
         "jewel_decision": {
           "allocated_sockets": [
@@ -82421,7 +82394,7 @@
             "pdps": 522.9,
             "boss_dps": 39894.4,
             "clear_dps": 24803.0,
-            "objective": 9.00621,
+            "objective": 9.00639,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -82431,7 +82404,7 @@
             "pdps": 543.6,
             "boss_dps": 38424.1,
             "clear_dps": 25734.1,
-            "objective": 9.00284,
+            "objective": 9.00302,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82441,7 +82414,7 @@
             "pdps": 568.4,
             "boss_dps": 38537.7,
             "clear_dps": 24934.9,
-            "objective": 8.99418,
+            "objective": 8.99436,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -82452,11 +82425,11 @@
             "legal": true,
             "boss_dps": 39894.4,
             "clear_dps": 24803.0,
-            "life": 2750,
-            "phys_mh": 2865,
-            "ele_mh": 11000,
+            "life": 2763,
+            "phys_mh": 2878,
+            "ele_mh": 11050,
             "eff_ms_pct": -9.5,
-            "objective": 9.00621,
+            "objective": 9.00639,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -82465,11 +82438,11 @@
             "legal": true,
             "boss_dps": 41650.5,
             "clear_dps": 25945.0,
-            "life": 2750,
-            "phys_mh": 2865,
-            "ele_mh": 11000,
+            "life": 2763,
+            "phys_mh": 2878,
+            "ele_mh": 11050,
             "eff_ms_pct": -9.5,
-            "objective": 9.04309,
+            "objective": 9.04328,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82504,11 +82477,11 @@
             "legal": true,
             "boss_dps": 39894.4,
             "clear_dps": 24803.0,
-            "life": 2750,
-            "phys_mh": 2865,
-            "ele_mh": 11000,
+            "life": 2763,
+            "phys_mh": 2878,
+            "ele_mh": 11050,
             "eff_ms_pct": -9.5,
-            "objective": 9.00621,
+            "objective": 9.00639,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82671,7 +82644,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 9.00621,
+            "objective": 9.00639,
             "rejected_reason": "",
             "status": "selected"
           },
@@ -82689,7 +82662,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.88545,
+            "objective": 8.88563,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82707,7 +82680,7 @@
               "used": 90,
               "total": 100
             },
-            "objective": 8.8446,
+            "objective": 8.84478,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82725,7 +82698,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.83033,
+            "objective": 8.83051,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82743,7 +82716,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.82222,
+            "objective": 8.8224,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82761,7 +82734,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.82194,
+            "objective": 8.82212,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82779,7 +82752,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.82194,
+            "objective": 8.82212,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82797,7 +82770,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.80137,
+            "objective": 8.80155,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82815,7 +82788,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.80093,
+            "objective": 8.80111,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82833,7 +82806,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.65895,
+            "objective": 8.65913,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82851,7 +82824,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.65895,
+            "objective": 8.65913,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -82869,7 +82842,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.65895,
+            "objective": 8.65913,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -82887,7 +82860,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.64025,
+            "objective": 8.64043,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82905,7 +82878,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.61865,
+            "objective": 8.61884,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82923,7 +82896,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.59925,
+            "objective": 8.59943,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82941,7 +82914,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.59925,
+            "objective": 8.59943,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -82959,7 +82932,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.59925,
+            "objective": 8.59943,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -82977,7 +82950,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.59624,
+            "objective": 8.59642,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -82995,7 +82968,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.59624,
+            "objective": 8.59642,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83013,7 +82986,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.59534,
+            "objective": 8.59552,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83031,7 +83004,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.5855,
+            "objective": 8.58569,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83049,7 +83022,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.5855,
+            "objective": 8.58569,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -83067,7 +83040,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.5855,
+            "objective": 8.58569,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -83085,7 +83058,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.57734,
+            "objective": 8.57752,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83103,7 +83076,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.57429,
+            "objective": 8.57447,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83121,7 +83094,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.57136,
+            "objective": 8.57154,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83139,7 +83112,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.57136,
+            "objective": 8.57154,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -83157,7 +83130,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.57136,
+            "objective": 8.57154,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -83175,7 +83148,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.56994,
+            "objective": 8.57012,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83193,7 +83166,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.56496,
+            "objective": 8.56514,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83211,7 +83184,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.56496,
+            "objective": 8.56514,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83229,7 +83202,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.5619,
+            "objective": 8.56208,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83247,7 +83220,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.56179,
+            "objective": 8.56197,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83265,7 +83238,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.56179,
+            "objective": 8.56197,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -83283,7 +83256,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.56179,
+            "objective": 8.56197,
             "rejected_reason": "missing_frenzy_source",
             "status": "missing_frenzy_source"
           },
@@ -83301,7 +83274,7 @@
               "used": 100,
               "total": 100
             },
-            "objective": 8.55321,
+            "objective": 8.55339,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83319,7 +83292,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.54669,
+            "objective": 8.54687,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83337,7 +83310,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.54297,
+            "objective": 8.54315,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83355,7 +83328,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.54174,
+            "objective": 8.54192,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83373,7 +83346,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.53743,
+            "objective": 8.53761,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83391,7 +83364,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.52492,
+            "objective": 8.5251,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83409,7 +83382,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.49998,
+            "objective": 8.50016,
             "rejected_reason": "",
             "status": "rejected_dominated"
           },
@@ -83427,7 +83400,7 @@
               "used": 60,
               "total": 100
             },
-            "objective": 8.47869,
+            "objective": 8.47887,
             "rejected_reason": "",
             "status": "rejected_dominated"
           }
@@ -83450,7 +83423,7 @@
             "boss_dps": 39894.4,
             "clear_dps": 23164.6,
             "eff_ms_pct": -9.6,
-            "objective": 8.98176
+            "objective": 8.98209
           },
           {
             "slot": "Rending Dash + Maim",
@@ -83469,7 +83442,7 @@
             "boss_dps": 39894.4,
             "clear_dps": 23164.6,
             "eff_ms_pct": -9.6,
-            "objective": 8.98176
+            "objective": 8.98209
           },
           {
             "slot": "Infernal Cry + Mobility",
@@ -83488,7 +83461,7 @@
             "boss_dps": 39894.4,
             "clear_dps": 23164.6,
             "eff_ms_pct": -9.6,
-            "objective": 8.98176
+            "objective": 8.98209
           },
           {
             "slot": "Herald of Blood + Maim",
@@ -83507,7 +83480,7 @@
             "boss_dps": 39894.4,
             "clear_dps": 23164.6,
             "eff_ms_pct": -9.6,
-            "objective": 8.98176
+            "objective": 8.98209
           },
           {
             "slot": "boss[2]->Heft",
@@ -83526,7 +83499,7 @@
             "boss_dps": 39388.5,
             "clear_dps": 23164.6,
             "eff_ms_pct": -9.6,
-            "objective": 8.97564
+            "objective": 8.97596
           },
           {
             "slot": "boss[2]->Rage II",
@@ -83545,7 +83518,7 @@
             "boss_dps": 38930.5,
             "clear_dps": 23164.6,
             "eff_ms_pct": -9.6,
-            "objective": 8.97002
+            "objective": 8.97035
           },
           {
             "slot": "boss[2]->Rage III",
@@ -83564,7 +83537,7 @@
             "boss_dps": 38814.2,
             "clear_dps": 23164.6,
             "eff_ms_pct": -9.6,
-            "objective": 8.96859
+            "objective": 8.96891
           },
           {
             "slot": "boss[2]->Rage I",
@@ -83583,7 +83556,7 @@
             "boss_dps": 38753.4,
             "clear_dps": 23164.6,
             "eff_ms_pct": -9.6,
-            "objective": 8.96783
+            "objective": 8.96816
           },
           {
             "slot": "boss[2]->Stoicism I",
@@ -83602,7 +83575,7 @@
             "boss_dps": 38659.0,
             "clear_dps": 23164.6,
             "eff_ms_pct": -9.6,
-            "objective": 8.96666
+            "objective": 8.96699
           },
           {
             "slot": "boss[2]->Rageforged II",
@@ -83621,7 +83594,7 @@
             "boss_dps": 38099.1,
             "clear_dps": 23164.6,
             "eff_ms_pct": -9.6,
-            "objective": 8.95966
+            "objective": 8.95999
           },
           {
             "slot": "boss[2]->Brutality II",
@@ -83640,7 +83613,7 @@
             "boss_dps": 37799.6,
             "clear_dps": 23164.6,
             "eff_ms_pct": -9.6,
-            "objective": 8.95587
+            "objective": 8.9562
           },
           {
             "slot": "boss[2]->Execute II",
@@ -83659,7 +83632,7 @@
             "boss_dps": 37796.6,
             "clear_dps": 23164.6,
             "eff_ms_pct": -9.6,
-            "objective": 8.95583
+            "objective": 8.95616
           }
         ],
         "outside_early_count": 0,
@@ -83708,11 +83681,11 @@
         "path_id": "ranked_subtrees_dp",
         "legal": true,
         "selected": true,
-        "mean_objective": 7.57832,
+        "mean_objective": 7.57868,
         "act6_to_early_respec_est": 0,
-        "act6_to_early_respec_actual": 2,
+        "act6_to_early_respec_actual": 0,
         "act6_to_early_ws_moves": 1,
-        "act6_to_early_combined": 3,
+        "act6_to_early_combined": 1,
         "rejected_reason": "",
         "per_act": {
           "act_1": {
@@ -83723,9 +83696,9 @@
             "main_clear": "Charged Slash (Lightning Attunement, Rage I)",
             "boss_dps": 649.1,
             "clear_dps": 545.4,
-            "life": 550,
+            "life": 560,
             "eff_ms_pct": 3.3,
-            "objective": 5.56294,
+            "objective": 5.56366,
             "added_notables": [
               "Blazing Arms",
               "Guts and Glory"
@@ -83739,9 +83712,9 @@
             "main_clear": "Charged Slash (Lightning Attunement, Rage I, Elemental Armament I)",
             "boss_dps": 2509.5,
             "clear_dps": 1775.6,
-            "life": 804,
+            "life": 814,
             "eff_ms_pct": 2.8,
-            "objective": 6.6646,
+            "objective": 6.6651,
             "added_notables": [
               "Greatsword",
               "Overwhelm",
@@ -83756,9 +83729,9 @@
             "main_clear": "Cyclone (Mobility, Momentum, Pin)",
             "boss_dps": 6405.5,
             "clear_dps": 3780.0,
-            "life": 1516,
+            "life": 1528,
             "eff_ms_pct": -19.7,
-            "objective": 7.32659,
+            "objective": 7.32691,
             "added_notables": [
               "Honed Instincts",
               "Staggering Wounds"
@@ -83772,9 +83745,9 @@
             "main_clear": "Cyclone (Mobility, Momentum, Burgeon II, Pin)",
             "boss_dps": 16315.4,
             "clear_dps": 10502.5,
-            "life": 2051,
+            "life": 2063,
             "eff_ms_pct": -13.3,
-            "objective": 8.21941,
+            "objective": 8.21964,
             "added_notables": [
               "Step Like Mist",
               "Honed Blade"
@@ -83788,9 +83761,9 @@
             "main_clear": "Cyclone (Mobility, Momentum, Burgeon II, Pin)",
             "boss_dps": 28035.5,
             "clear_dps": 18338.9,
-            "life": 2624,
+            "life": 2637,
             "eff_ms_pct": -13.2,
-            "objective": 8.69018,
+            "objective": 8.69037,
             "added_notables": [
               "Agonising Calamity"
             ]
@@ -83803,9 +83776,9 @@
             "main_clear": "Cyclone (Mobility, Momentum, Burgeon II, Pin)",
             "boss_dps": 39894.4,
             "clear_dps": 24803.0,
-            "life": 2750,
+            "life": 2763,
             "eff_ms_pct": -9.5,
-            "objective": 9.00621,
+            "objective": 9.00639,
             "added_notables": [
               "Crashing Wave",
               "Frenetic",
@@ -83820,7 +83793,7 @@
         "path_id": "ranked_subtrees_dp_shared",
         "legal": true,
         "selected": false,
-        "mean_objective": 7.57283,
+        "mean_objective": 7.57294,
         "act6_to_early_respec_est": 0,
         "act6_to_early_respec_actual": 0,
         "act6_to_early_ws_moves": 0,
@@ -83868,9 +83841,9 @@
             "main_clear": "Cyclone (Mobility, Momentum, Pin)",
             "boss_dps": 5811.2,
             "clear_dps": 3626.1,
-            "life": 1526,
+            "life": 1528,
             "eff_ms_pct": -16.8,
-            "objective": 7.29439,
+            "objective": 7.29444,
             "added_notables": [
               "Honed Instincts",
               "Step Like Mist",
@@ -83886,9 +83859,9 @@
             "main_clear": "Cyclone (Mobility, Momentum, Burgeon II, Pin)",
             "boss_dps": 17401.8,
             "clear_dps": 10734.1,
-            "life": 2051,
+            "life": 2063,
             "eff_ms_pct": -13.1,
-            "objective": 8.26194,
+            "objective": 8.26217,
             "added_notables": [
               "Honed Blade"
             ]
@@ -83901,9 +83874,9 @@
             "main_clear": "Cyclone (Mobility, Momentum, Burgeon II, Pin)",
             "boss_dps": 28044.5,
             "clear_dps": 18697.1,
-            "life": 2624,
+            "life": 2637,
             "eff_ms_pct": -13.1,
-            "objective": 8.69933,
+            "objective": 8.69952,
             "added_notables": [
               "Agonising Calamity",
               "Staggering Wounds"
@@ -83917,9 +83890,9 @@
             "main_clear": "Cyclone (Mobility, Momentum, Burgeon II, Pin)",
             "boss_dps": 36524.9,
             "clear_dps": 23124.3,
-            "life": 2802,
+            "life": 2815,
             "eff_ms_pct": -9.6,
-            "objective": 8.95258,
+            "objective": 8.95276,
             "added_notables": [
               "Dizzying Sweep"
             ]
@@ -84235,10 +84208,10 @@
       "refund_rule_uncertainty": "Priority-1 datamines (data/poe2db_1.0/) do not document gold refund costs for reassigning an already-allocated node between shared/ws1/ws2; reported separately from removals and travel flips."
     },
     "Act 6 → Early": {
-      "respec_points": 2,
+      "respec_points": 0,
       "removed": 0,
-      "travel_flips": 2,
-      "combined_changed_nodes_count": 3,
+      "travel_flips": 0,
+      "combined_changed_nodes_count": 1,
       "asc_removed": [],
       "asc_added": [
         "1276",
@@ -84331,12 +84304,12 @@
       "near_tie_ehp_cap": 0.003
     },
     "max_workers": 48,
-    "elapsed_seconds": 338.1
+    "elapsed_seconds": 365.2
   },
   "pob2_verified_ehp": {
     "late": 12403.627243560073,
     "chase": 18258.109057161444,
-    "gameplay_sha256": "71dfbb2bbf6eeea58a576de9298c0c707afe9814ff07b2a782132e8bb4ef8df2",
+    "gameplay_sha256": "8db710fcbe849e7190a0e0f88cbd12e85609e7fd0c0a0b0073f16613f46157d7",
     "pob2_version": "0.26.0",
     "config": "default Average luck (EHPUnluckyWorstOf=1), Pinnacle Boss (both WS2 Worldcutter & WS1 Cyclone gated)",
     "late_ws1_cyclone": 12216.773337467665,

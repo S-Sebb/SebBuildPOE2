@@ -14495,9 +14495,29 @@ def simulate_v3_build_tier(
             1.35 if "Prolonged Duration II" in _sw_sups else (1.30 if "Prolonged Duration I" in _sw_sups else 1.0)
         )
         _sw_perp_m = 0.75 if "Perpetual Charge" in _sw_sups else 1.0
-        _sw_phys_more = 1.25 if "Brutality II" in _sw_sups else (1.20 if "Brutality I" in _sw_sups else 1.0)
+        # Priority-1 `Brutality_I.txt:14-15` (+25% Extra Phys, 50% less Ele), `Brutality_II.txt:14-15,51-53` (1.0.0:
+        # +30% Extra Phys additive with Bloodwell/global extra phys, 50% less Ele), `Pure_Brutality.txt:49-69`
+        # (30% more Phys, 0 Ele/Chaos), `Execute_II.txt:41-47` (+50% more hit dmg vs Low Life <=35%), `Heft.txt:60-66`
+        # (+30% more max Phys hit -> 1.15x avg), `Magnified_Area_II.txt` (+45% inc AoE).
+        _sw_extra_phys_pct = 30.0 if "Brutality II" in _sw_sups else (25.0 if "Brutality I" in _sw_sups else 0.0)
+        _sw_phys_more = 1.30 if "Pure Brutality" in _sw_sups else 1.0
+        _sw_ele_more = (
+            0.0
+            if "Pure Brutality" in _sw_sups
+            else (0.50 if ("Brutality II" in _sw_sups or "Brutality I" in _sw_sups) else 1.0)
+        )
+        _sw_chaos_more = 0.0 if "Pure Brutality" in _sw_sups else 1.0
+        _sw_exec_boss_m = (
+            (1.0 / (0.65 + 0.35 / 1.50))
+            if "Execute II" in _sw_sups
+            else ((1.0 / (0.65 + 0.35 / 1.40)) if "Execute I" in _sw_sups else 1.0)
+        )
         _sw_heft_m = 1.15 if "Heft" in _sw_sups else 1.0
         _sw_conc_m = 1.30 if "Concentrated Area" in _sw_sups else 1.0
+        _sw_inc_aoe = float(tst.get("inc_aoe", 0.0)) + (
+            45.0 if "Magnified Area II" in _sw_sups else (30.0 if "Magnified Area I" in _sw_sups else 0.0)
+        )
+        _sw_wave_radius_m = round(4.0 * math.sqrt(max(0.25, 1.0 + _sw_inc_aoe / 100.0)), 2)
         _sw_cast_t = 0.75 / max(0.5, 1.0 + (tst.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]) / 100.0)
 
         # 1. Bossing Slicing Winds uptime strictly from bossing Frenzy surplus (`_frenzy_rem_s`)
@@ -14512,19 +14532,30 @@ def simulate_v3_build_tier(
             _sw_boss_cost_rate = _sw_cost / max(0.5, _sw_cyc_s)
             _opt_boss_cost_s += _sw_boss_cost_rate
             _sw_flat_p = 0.5 * (float(_sw_row["p_min"]) + float(_sw_row["p_max"])) * _sw_charges
-            _sw_wave_hit = (
-                (base_p_hit * _sw_heft_m + _sw_flat_p)
-                * (float(_sw_row["ad_pct"]) / 100.0)
+            _sw_base_phys = (base_p_hit * _sw_heft_m + _sw_flat_p) * (float(_sw_row["ad_pct"]) / 100.0)
+            _sw_phys_part = (
+                _sw_base_phys
+                * (1.0 + (_sw_extra_phys_pct + _bw_boss_extra_phys_pct_saved) / 100.0)
                 * _sw_phys_more
-                * _sw_conc_m
-                * hit_chance
-            )
-            _sw_wave_dps = (
-                _sw_wave_hit
-                * float(est_hits_s)
-                * _sw_boss_uptime
                 * (1.0 + (tst["inc_phys"] + tst["inc_area_dmg"] + tst["inc_attack"]) / 100.0)
             )
+            _sw_ele_extra_frac = (ex_fire_base + ex_cold_base + ex_light_base) / 100.0
+            _sw_ele_part = (
+                _sw_base_phys
+                * _sw_ele_extra_frac
+                * _sw_ele_more
+                * (1.0 + (tst.get("inc_ele", 0.0) + tst["inc_area_dmg"] + tst["inc_attack"]) / 100.0)
+                * (1.0 - 0.50)  # conservative 50% pinnacle elemental resist before pen/exposure
+            )
+            _sw_chaos_part = (
+                _sw_base_phys
+                * (ex_chaos_base / 100.0)
+                * _sw_chaos_more
+                * (1.0 + (tst["inc_area_dmg"] + tst["inc_attack"]) / 100.0)
+                * (1.0 - 0.30)
+            )
+            _sw_wave_hit = (_sw_phys_part + _sw_ele_part + _sw_chaos_part) * _sw_conc_m * _sw_exec_boss_m * hit_chance
+            _sw_wave_dps = _sw_wave_hit * float(est_hits_s) * _sw_boss_uptime
             # Honest boss cast-time opportunity cost + conservative Shockwave contribution!
             _sw_boss_cast_frac = min(0.25, _sw_cast_t / max(0.5, _sw_cyc_s))
             _sw_std_net = round(float(std_res["eff_dps_32m"]) * (1.0 - _sw_boss_cast_frac) + _sw_wave_dps)
@@ -14543,18 +14574,21 @@ def simulate_v3_build_tier(
                     float(exp_res["steady_state_dps"]) * (1.0 - _sw_boss_cast_frac) + _sw_wave_dps
                 ),
             }
-            # Record manual boss setup action in `manual_actions_out`
+            # Record manual boss setup action onto the live `manual_actions_out` list (preserves WS3 Greentusk Engage!)
             _sw_boss_casts_48 = max(1, round(tot_t_mc / max(1.0, _sw_cyc_s)))
-            boss_setup_detail.append(
-                {
-                    "skill": "Slicing Winds",
-                    "role": "frenzy_wind_waves_buff",
-                    "casts_48cyc": _sw_boss_casts_48,
-                    "avg_cadence_s": round(_sw_cyc_s, 2),
-                }
-            )
-            manual_actions_out["bossing"]["setup_button_count"] = len(boss_setup_detail)
-            manual_actions_out["bossing"]["total_combat_buttons"] = 2 + len(boss_setup_detail)
+            _sw_b_set = list(manual_actions_out["bossing"].get("setup_actions") or ())
+            if not any(isinstance(x, dict) and x.get("skill") == "Slicing Winds" for x in _sw_b_set):
+                _sw_b_set.append(
+                    {
+                        "skill": "Slicing Winds",
+                        "role": "frenzy_wind_waves_buff",
+                        "casts_48cyc": _sw_boss_casts_48,
+                        "avg_cadence_s": round(_sw_cyc_s, 2),
+                    }
+                )
+            manual_actions_out["bossing"]["setup_actions"] = _sw_b_set
+            manual_actions_out["bossing"]["setup_button_count"] = len(_sw_b_set)
+            manual_actions_out["bossing"]["total_combat_buttons"] = 2 + len(_sw_b_set)
         else:
             _sw_charges = 0
             _sw_dur_s = 0.0
@@ -14623,6 +14657,10 @@ def simulate_v3_build_tier(
             "map_uptime": round(_sw_map_uptime, 3),
             "boss_cost_per_s": round(_sw_boss_cost_rate, 2),
             "clear_cost_per_s": round(_sw_map_cost_rate, 2),
+            "extra_phys_pct": round(_sw_extra_phys_pct, 1),
+            "ele_more_mult": round(_sw_ele_more, 2),
+            "execute_boss_mult": round(_sw_exec_boss_m, 4),
+            "wave_radius_m": _sw_wave_radius_m,
             "shockwave_conservative_dps": round(_sw_wave_dps, 1),
         }
         # Only award mapping flashy/auto-trigger credit when Slicing Winds has genuine MAPPING uptime!
