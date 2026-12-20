@@ -14498,7 +14498,7 @@ def simulate_v3_build_tier(
         # Priority-1 `Brutality_I.txt:14-15` (+25% Extra Phys, 50% less Ele), `Brutality_II.txt:14-15,51-53` (1.0.0:
         # +30% Extra Phys additive with Bloodwell/global extra phys, 50% less Ele), `Pure_Brutality.txt:49-69`
         # (30% more Phys, 0 Ele/Chaos), `Execute_II.txt:41-47` (+50% more hit dmg vs Low Life <=35%), `Heft.txt:60-66`
-        # (+30% more max Phys hit -> 1.15x avg), `Magnified_Area_II.txt` (+45% inc AoE).
+        # (+30% more Maximum Physical Hit Damage applied to max endpoint only), `Magnified_Area_I/II.txt` (+35%/+45%).
         _sw_extra_phys_pct = 30.0 if "Brutality II" in _sw_sups else (25.0 if "Brutality I" in _sw_sups else 0.0)
         _sw_phys_more = 1.30 if "Pure Brutality" in _sw_sups else 1.0
         _sw_ele_more = (
@@ -14512,10 +14512,10 @@ def simulate_v3_build_tier(
             if "Execute II" in _sw_sups
             else ((1.0 / (0.65 + 0.35 / 1.40)) if "Execute I" in _sw_sups else 1.0)
         )
-        _sw_heft_m = 1.15 if "Heft" in _sw_sups else 1.0
+        _sw_heft_max_m = 1.30 if "Heft" in _sw_sups else 1.0
         _sw_conc_m = 1.30 if "Concentrated Area" in _sw_sups else 1.0
         _sw_inc_aoe = float(tst.get("inc_aoe", 0.0)) + (
-            45.0 if "Magnified Area II" in _sw_sups else (30.0 if "Magnified Area I" in _sw_sups else 0.0)
+            45.0 if "Magnified Area II" in _sw_sups else (35.0 if "Magnified Area I" in _sw_sups else 0.0)
         )
         _sw_wave_radius_m = round(4.0 * math.sqrt(max(0.25, 1.0 + _sw_inc_aoe / 100.0)), 2)
         _sw_cast_t = 0.75 / max(0.5, 1.0 + (tst.get("inc_skill_speed", 0.0) + asc_small["inc_skill_speed"]) / 100.0)
@@ -14531,8 +14531,14 @@ def simulate_v3_build_tier(
             _frenzy_rem_s = max(0.0, _frenzy_rem_s - (_sw_eff_charges_cost / _sw_cyc_s))
             _sw_boss_cost_rate = _sw_cost / max(0.5, _sw_cyc_s)
             _opt_boss_cost_s += _sw_boss_cost_rate
-            _sw_flat_p = 0.5 * (float(_sw_row["p_min"]) + float(_sw_row["p_max"])) * _sw_charges
-            _sw_base_phys = (base_p_hit * _sw_heft_m + _sw_flat_p) * (float(_sw_row["ad_pct"]) / 100.0)
+            _sw_p_min_tot = float(comb_p_min) + float(_sw_row["p_min"]) * _sw_charges
+            _sw_p_max_tot = (float(comb_p_max) + float(_sw_row["p_max"]) * _sw_charges) * _sw_heft_max_m
+            _sw_expected_p = (
+                M.lucky_range_expected(_sw_p_min_tot, _sw_p_max_tot)
+                if eff_lucky_phys
+                else 0.5 * (_sw_p_min_tot + _sw_p_max_tot)
+            )
+            _sw_base_phys = _sw_expected_p * (float(_sw_row["ad_pct"]) / 100.0)
             _sw_phys_part = (
                 _sw_base_phys
                 * (1.0 + (_sw_extra_phys_pct + _bw_boss_extra_phys_pct_saved) / 100.0)

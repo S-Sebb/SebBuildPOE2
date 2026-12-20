@@ -679,6 +679,11 @@ def test_pr70_review_fixes_zero_travel_flips_zero_camp_xml_spirit_and_slicing_wi
 
     # 3. Priority-1 Brutality II (+30% Extra Phys, 50% less Ele), Pure Brutality, and Execute II on Slicing Winds
     late = copy.deepcopy(saved_maa_results["late"])
+    p_no_heft_sw = opt._make_fc_variant_payload(
+        late,
+        opt_override={"use_slicing_winds": True},
+        ss_override={"Slicing Winds": ["Prolonged Duration II"]},
+    )
     p_base_sw = opt._make_fc_variant_payload(
         late,
         opt_override={"use_slicing_winds": True},
@@ -699,14 +704,18 @@ def test_pr70_review_fixes_zero_travel_flips_zero_camp_xml_spirit_and_slicing_wi
         opt_override={"use_slicing_winds": True},
         ss_override={"Slicing Winds": ["Pure Brutality", "Prolonged Duration II", "Heft"]},
     )
+    r_no_heft_sw, *_ = opt._replay_tier("late", p_no_heft_sw, stress=False)
     r_base_sw, *_ = opt._replay_tier("late", p_base_sw, stress=False)
     r_brut2_sw, *_ = opt._replay_tier("late", p_brut2_sw, stress=False)
     r_exec2_sw, *_ = opt._replay_tier("late", p_exec2_sw, stress=False)
     r_pure_sw, *_ = opt._replay_tier("late", p_pure_sw, stress=False)
+    sw_nh = r_no_heft_sw["optional_skills"]["Slicing Winds"]
     sw_b0 = r_base_sw["optional_skills"]["Slicing Winds"]
     sw_b2 = r_brut2_sw["optional_skills"]["Slicing Winds"]
     sw_ex = r_exec2_sw["optional_skills"]["Slicing Winds"]
     sw_pb = r_pure_sw["optional_skills"]["Slicing Winds"]
+    # Priority-1 `Heft.txt:60-66`: +30% more Maximum Physical Hit Damage strictly exceeds flat 1.15x when p_max > p_min!
+    assert sw_b0["shockwave_conservative_dps"] > sw_nh["shockwave_conservative_dps"] * 1.18
     assert sw_b2["extra_phys_pct"] == pytest.approx(30.0)
     assert sw_b2["ele_more_mult"] == pytest.approx(0.50)
     assert sw_b2["shockwave_conservative_dps"] > sw_b0["shockwave_conservative_dps"] * 1.15
