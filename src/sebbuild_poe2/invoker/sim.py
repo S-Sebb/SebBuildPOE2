@@ -1814,6 +1814,25 @@ SA_SUPPORT_CATALOG: dict[str, dict] = {
         "flag": "mag2",
         "tiers": ("early", "mid", "late", "chase"),
     },
+    # Priority-1 GGPK `Gems.lua:637-653`, `sup_int.lua:7442-7471` (`Oisin's Oath`, Lineage Limit: 1, +5 Int, Req Lv 65):
+    # Mana Leech recovers based on Elemental damage instead of Physical damage (requires real % leech source; zero free leech).
+    # Absent from committed 2026-12-18 market snapshot -> strictly Chase-only (never priced 0.0D on Late!).
+    "Oisin's Oath": {
+        "cost_mult": 1.00,
+        "more_cost": 1.00,
+        "flag": "oisins_oath",
+        "tiers": ("chase",),
+    },
+    # Priority-1 GGPK `Gems.lua:21498-21516`, `other.lua:2998-3040`, `Breachlords_Rift.txt` (`Breachlord's Rift`,
+    # Lineage Limit: 1, 0/0/0 attr, Req Lv 65, family `ArmourBreak`): Breaks 50% Armour on Freeze/Electrocute;
+    # Fully Broken Armour (+25% for 15.0s per `Keywords.txt:1763-1771`, `Misc.lua:199`) also applies to Cold & Lightning Hits.
+    # Verified 3.82 Div in `economy_snapshot_2026_12_18.json` -> legal on Late & Chase.
+    "Breachlord's Rift": {
+        "cost_mult": 1.00,
+        "more_cost": 1.00,
+        "flag": "breachlords_rift",
+        "tiers": ("late", "chase"),
+    },
 }
 
 # Support-gem category exclusivity groups verified against `data/poe2db_1.0/*.txt`
@@ -1938,6 +1957,18 @@ BON_SUPPORT_CATALOG: dict[str, dict] = {
         "flag": "execute2",
         "tiers": ("early", "mid", "late", "chase"),
     },
+    "Oisin's Oath": {
+        "cost_mult": 1.00,
+        "more_cost": 1.00,
+        "flag": "oisins_oath",
+        "tiers": ("chase",),
+    },
+    "Breachlord's Rift": {
+        "cost_mult": 1.00,
+        "more_cost": 1.00,
+        "flag": "breachlords_rift",
+        "tiers": ("late", "chase"),
+    },
     "Execute III": {
         "cost_mult": 1.10,
         "more_cost": 1.00,
@@ -2007,8 +2038,11 @@ def build_bon_support_profile(
         "execute3": False,
         "vorana": False,
         "frozen_spite": False,
+        "oisins_oath": False,
+        "breachlords_rift": False,
     }
     allowed_tiers = {"early", "mid", "late", "chase"}
+    seen_fams: set[str] = set()
     for sn in sups:
         spec = BON_SUPPORT_CATALOG.get(sn)
         if spec is None:
@@ -2017,7 +2051,14 @@ def build_bon_support_profile(
         if m is None or not m.is_support:
             raise ValueError(f"{sn!r} is not a valid PoE2DB support gem")
         if sn not in bon_txt:
-            raise ValueError(f"{sn!r} is not in Blade_of_Night.txt Supported By table")
+            leg_errs = gm.validate_skill_bar_legality([("Blade of Night", [sn], "")])
+            if leg_errs:
+                raise ValueError(f"{sn!r} is not compatible with Blade of Night: {'; '.join(leg_errs)}")
+        for fam in gm.SUPPORT_GEM_FAMILIES.get(gm._norm_key(sn), ()):
+            fk = fam.strip().lower()
+            if fk in seen_fams:
+                raise ValueError(f"Duplicate support family {fam!r} via {sn!r}")
+            seen_fams.add(fk)
         if m.categories:
             for cat in m.categories:
                 cat_k = cat.strip().lower()
@@ -2085,9 +2126,12 @@ def build_sa_support_profile(
         "tul_stillness": False,
         "volatile_shades": False,
         "mag2": False,
+        "oisins_oath": False,
+        "breachlords_rift": False,
     }
     red = green = blue = 0
     allowed_tiers = {"early", "mid", "late", "chase"}
+    seen_fams: set[str] = set()
     for sn in sups:
         spec = SA_SUPPORT_CATALOG.get(sn)
         if spec is None:
@@ -2096,7 +2140,14 @@ def build_sa_support_profile(
         if m is None or not m.is_support:
             raise ValueError(f"{sn!r} is not a valid PoE2DB support gem")
         if sn not in sa_txt:
-            raise ValueError(f"{sn!r} is not in Shadow_Assault.txt Supported By table")
+            leg_errs = gm.validate_skill_bar_legality([("Shadow Assault", [sn], "")])
+            if leg_errs:
+                raise ValueError(f"{sn!r} is not compatible with Shadow Assault: {'; '.join(leg_errs)}")
+        for fam in gm.SUPPORT_GEM_FAMILIES.get(gm._norm_key(sn), ()):
+            fk = fam.strip().lower()
+            if fk in seen_fams:
+                raise ValueError(f"Duplicate support family {fam!r} via {sn!r}")
+            seen_fams.add(fk)
         if m.categories:
             for cat in m.categories:
                 cat_k = cat.strip().lower()
@@ -2157,6 +2208,8 @@ _SA_SUPPORT_KEY_TOKENS: dict[str, str] = {
     "Embitter": "embitter",
     "Dialla's Desire": "dialla",
     "Volatile Shades": "volsh",
+    "Oisin's Oath": "oisin",
+    "Breachlord's Rift": "breachrift",
 }
 
 
@@ -3447,6 +3500,7 @@ def _norm_v7_gear(
     is_ci: bool = False,
     ring_polcirkeln: bool = False,
     ring_original_sin: bool = False,
+    ring_blackflame: bool = False,
     gear_suffix_profile: str = "balanced",
     amulet_mode: str | None = None,
     boots_mode: str = "rare",
@@ -3478,6 +3532,7 @@ def _norm_v7_gear(
         is_ci=is_ci,
         ring_polcirkeln=ring_polcirkeln,
         ring_original_sin=ring_original_sin,
+        ring_blackflame=ring_blackflame,
         gear_suffix_profile=gear_suffix_profile,
         amulet_mode=eff_am,
         boots_mode=boots_mode,
@@ -3667,6 +3722,12 @@ def _norm_v7_gear(
             "ele_to_chaos_conv_pct": float(g.get("ele_to_chaos_conv_pct", 0.0)),
             "enemy_chaos_res_zero": float(g.get("enemy_chaos_res_zero", 0.0)),
             "original_sin": float(g.get("original_sin", 0.0)),
+            "blackflame": float(g.get("blackflame", 0.0)),
+            "ignite_mag_inc": float(g.get("ignite_mag_inc", 0.0)),
+            "reduced_ignite_dur": float(g.get("reduced_ignite_dur", 0.0)),
+            "ignite_deals_chaos": float(g.get("ignite_deals_chaos", 0.0)),
+            "wither_fire_hit_taken": float(g.get("wither_fire_hit_taken", 0.0)),
+            "wither_no_expire_ignited": float(g.get("wither_no_expire_ignited", 0.0)),
             "headhunter": float(g.get("headhunter", 0.0)),
             "belmunds_bane": float(g.get("belmunds_bane", 0.0)),
             "grants_batwing_brume": float(g.get("grants_batwing_brume", 0.0)),
@@ -3732,6 +3793,7 @@ def _get_v7_gear(
     is_ci: bool = False,
     ring_polcirkeln: bool = False,
     ring_original_sin: bool = False,
+    ring_blackflame: bool = False,
     gear_suffix_profile: str = "balanced",
     amulet_mode: str | None = None,
     boots_mode: str = "rare",
@@ -3766,6 +3828,7 @@ def _get_v7_gear(
         and not is_ci
         and not ring_polcirkeln
         and not ring_original_sin
+        and not ring_blackflame
         and eff_boots == "rare"
         and eff_belt == "default"
         and not use_belmunds_bane
@@ -3790,6 +3853,7 @@ def _get_v7_gear(
         bool(is_ci),
         bool(ring_polcirkeln),
         bool(ring_original_sin),
+        bool(ring_blackflame),
         eff_boots,
         eff_belt,
         bool(use_belmunds_bane),
@@ -3816,6 +3880,7 @@ def _get_v7_gear(
             is_ci=is_ci,
             ring_polcirkeln=ring_polcirkeln,
             ring_original_sin=ring_original_sin,
+            ring_blackflame=ring_blackflame,
             gear_suffix_profile=gprof,
             amulet_mode=eff_am,
             boots_mode=eff_boots,
@@ -5320,6 +5385,50 @@ def _freeze_profile(
     }
 
 
+def eval_active_ignites_step(
+    active_ignites: list[tuple[float, float, float]],
+    t_start: float,
+    dt_s: float,
+) -> tuple[float, float]:
+    """Exact piecewise-constant strongest-only Ignite coverage & base DoT energy over ``[t_start, t_start + dt_s]``.
+
+    Prunes expired Ignites (``exp_t <= t_start + 1e-9``) in place and integrates across exact sorted expiry
+    breakpoints so overlapping Ignites (e.g. expiring at ``0.4s`` and ``0.6s`` within a ``1.0s`` step) yield
+    deterministic coverage ``min(dt_s, max_ignite_rem)`` (``0.60s``, NEVER an inflated independent-probability product).
+    Returns ``(ignited_dt, ign_energy)``.
+    """
+    if active_ignites:
+        active_ignites[:] = [x for x in active_ignites if x[0] > t_start + 1e-9]
+    if not active_ignites or dt_s <= 0.0:
+        return 0.0, 0.0
+    t_end = t_start + dt_s
+    cuts = [t_start, t_end]
+    for exp_t, _b_dps, _p_w in active_ignites:
+        if t_start + 1e-9 < exp_t < t_end - 1e-9:
+            cuts.append(exp_t)
+    cuts.sort()
+    ignited_dt = 0.0
+    ign_energy = 0.0
+    prev_t = cuts[0]
+    for next_t in cuts[1:]:
+        sub_dt = next_t - prev_t
+        if sub_dt <= 1e-9:
+            continue
+        rem_p = 1.0
+        sub_dps = 0.0
+        for exp_t, b_dps, p_w in active_ignites:
+            if exp_t < next_t - 1e-9:
+                continue
+            sub_dps += rem_p * p_w * b_dps
+            rem_p *= 1.0 - p_w
+            if rem_p <= 1e-9:
+                break
+        ignited_dt += (1.0 - rem_p) * sub_dt
+        ign_energy += sub_dps * sub_dt
+        prev_t = next_t
+    return ignited_dt, ign_energy
+
+
 def eval_v7_build(
     node_ids: Sequence[str],
     variant_key: str,
@@ -5372,6 +5481,7 @@ def eval_v7_build(
     boots_mode: str = "rare",
     belt_mode: str = "default",
     ring_original_sin: bool = False,
+    ring_blackflame: bool = False,
     use_belmunds_bane: bool = False,
     meta_trigger_mode: Literal["none", "coea_comet", "coc_comet"] = "none",
     meta_comet_supports: Sequence[str] | None = None,
@@ -5627,7 +5737,7 @@ def eval_v7_build(
         return None
     if use_belmunds_bane and (not is_chase or sp.get("rigwald2", False)):
         return None  # Belmund's Bane occupies WS2; conflicts with Rigwald's Ferocity WS2 lock!
-    if ring_polcirkeln and ring_original_sin:
+    if sum(bool(x) for x in (ring_polcirkeln, ring_original_sin, ring_blackflame)) > 1:
         return None
     if eff_amulet in v7it.CHASE_SPIRIT_GRANT_AMULET_MODES and not is_chase:
         return None
@@ -5650,6 +5760,7 @@ def eval_v7_build(
             is_ci=("56349" in {str(n) for n in node_ids} or "56349" in {str(n) for n in (disconnected_nodes or ())}),
             ring_polcirkeln=ring_polcirkeln,
             ring_original_sin=ring_original_sin,
+            ring_blackflame=ring_blackflame,
             gear_suffix_profile=gear_suffix_profile,
             amulet_mode=eff_amulet,
             boots_mode=eff_boots_mode,
@@ -5831,6 +5942,8 @@ def eval_v7_build(
                 oh_weapon_base=oh_weapon_base,
                 is_ci=is_ci,
                 ring_polcirkeln=ring_polcirkeln,
+                ring_original_sin=ring_original_sin,
+                ring_blackflame=ring_blackflame,
                 gear_suffix_profile=gear_suffix_profile,
                 amulet_mode=eff_amulet,
                 rune_profile=rune_profile,
@@ -5854,6 +5967,11 @@ def eval_v7_build(
     all_nodes_set = set(all_nodes)
     # Withering Disintegration (59451): Withered also increases Chaos Hit Damage Taken; You deal no Damage over Time.
     has_wither_disint = "Withering Disintegration" in active_keystones or "59451" in all_nodes_set
+    # Strict mutual exclusion: Blackflame (Chaos Ignite + Wither non-expiration on Ignited enemies) is strictly
+    # incompatible with Withering Disintegration (59451: "You deal no Damage over Time").
+    _ring_blackflame_on = bool(ring_blackflame or g.get("blackflame", 0.0) > 0.0)
+    if _ring_blackflame_on and has_wither_disint:
+        return None
     # Dominion (26214): 66% less effect of Archon Buffs on you; no recovery period.
     has_dominion = (
         "26214" in all_nodes_set
@@ -6036,8 +6154,18 @@ def eval_v7_build(
     gem_base_lv = 17 if is_early else (19 if tier == "mid" else 20)
     _gm_meta = gm.load_all_gem_meta()
     _all_sups: list[str] = []
+    _seen_lineage: set[str] = set()
     for _sk_n, _sk_sups in skill_bar_cfg["skill_entries"]:
         _all_sups.extend(_sk_sups)
+        for _sn in _sk_sups:
+            _sm = _gm_meta.get(_sn)
+            if _sm is not None and _sm.is_lineage:
+                if _sm.req_level is not None and lv < int(_sm.req_level):
+                    return None
+                _lk = gm._norm_key(_sn)
+                if _lk in _seen_lineage:
+                    return None
+                _seen_lineage.add(_lk)
     sup_req_s = sum(_gm_meta[sn].support_req_str for sn in _all_sups if sn in _gm_meta)
     sup_req_d = sum(_gm_meta[sn].support_req_dex for sn in _all_sups if sn in _gm_meta)
     sup_req_i = sum(_gm_meta[sn].support_req_int for sn in _all_sups if sn in _gm_meta)
@@ -6990,6 +7118,8 @@ def eval_v7_build(
     # base duration 6.0s (+50ms per 1% quality -> 7.0s at 20Q), scaled by Prolonged Duration II (1.35x) & skill_dur_inc.
     wp_active_lv = 0
     wp_wither_stacks = 0.0
+    _wp_freq_s = 0.0
+    _wp_dur_s = 0.0
     if use_withering_presence:
         if util_base_lv < 4:
             return None
@@ -7309,6 +7439,8 @@ def eval_v7_build(
         else min(1.0, max(0.0, (agg.get("bleed_chance", 0.0) + agg.get("bleed_chance_pct", 0.0)) / 100.0))
     )
     _sa_has_ib2 = bool(sp.get("ice_bite2", False))
+    _sa_oisins_oath = bool(sp.get("oisins_oath", False))
+    _sa_breachlords_rift = bool(sp.get("breachlords_rift", False))
     _sa_rakiata_on = bool(sp["rakiata"])
     _sa_ele_focus = bool(sp.get("ele_focus", False))
     _sa_ele_confl = bool(sp.get("ele_confluence", False))
@@ -7491,6 +7623,10 @@ def eval_v7_build(
         is_frozen: bool = False,
         extra_more_mult: float = 1.0,
         is_anc_boosted: bool = False,
+        light_taken_add: float = 0.0,
+        fire_taken_add: float = 0.0,
+        phys_taken_add: float = 0.0,
+        armour_broken_frac: float = 0.0,
     ) -> tuple[float, float, float, float, float, float, float, float]:
         ib_eff = ice_bite_on and _sa_has_ib2
         whisp_eff = whisp_empowered and (not is_shade)
@@ -7564,7 +7700,7 @@ def eval_v7_build(
             _sa_state_cache[sk] = slot
 
         if slot[0] == cond_inc_add and slot[1] == cond_ele_add:
-            avg_p, out_p, out_f, out_f_unmit, out_c, out_l, out_ch, p_crit = slot[2]
+            avg_p, out_p, out_p_fb, out_f, out_f_unmit, out_c, out_l, out_ch, p_crit = slot[2]
         else:
             (
                 _,
@@ -7606,11 +7742,13 @@ def eval_v7_build(
             if p_min == 0.0 and p_max == 0.0:
                 avg_p = 0.0
                 out_p = 0.0
+                out_p_fb = 0.0
             else:
                 inc_p = 1.0 + (ib_p + cond_inc_add) / 100.0
                 if inc_p <= 0.0:
                     avg_p = 0.0
                     out_p = 0.0
+                    out_p_fb = 0.0
                 else:
                     g_phys = g_more * (1.35 if _sa_heavy_swing else 1.0) * archon_avg_more_pc
                     avg_p = int(p_min * inc_p * g_phys + 0.5) * w_min + int(p_max * inc_p * g_phys + 0.5) * w_max
@@ -7618,7 +7756,8 @@ def eval_v7_build(
                     phys_mit_nc = 1.0 - mech.enemy_armour_reduction(enemy_ar, max(1.0, avg_p))
                     phys_mit_cr = 1.0 - mech.enemy_armour_reduction(enemy_ar, max(1.0, avg_p * cr_hm))
                     eff_phys_mit = (1.0 - cr_sf) * phys_mit_nc + cr_sf * phys_mit_cr
-                    out_p = avg_p * mf_p * eff_phys_mit
+                    out_p_fb = avg_p * mf_p
+                    out_p = out_p_fb * eff_phys_mit
 
             if f_min == 0.0 and f_max == 0.0:
                 out_f = 0.0
@@ -7665,16 +7804,27 @@ def eval_v7_build(
 
             slot[0] = cond_inc_add
             slot[1] = cond_ele_add
-            slot[2] = (avg_p, out_p, out_f, out_f_unmit, out_c, out_l, out_ch, p_crit)
+            slot[2] = (avg_p, out_p, out_p_fb, out_f, out_f_unmit, out_c, out_l, out_ch, p_crit)
 
         tm = taken_mult * extra_more_mult
-        o_p = out_p * tm
-        o_f = out_f * tm
+        if armour_broken_frac >= 1.0 - 1e-9:
+            o_p = out_p_fb * ((taken_mult + phys_taken_add) * extra_more_mult)
+        elif armour_broken_frac > 0.0 and out_p_fb > 0.0:
+            _ar_cur = slot[28] * (1.0 - armour_broken_frac)
+            _cr_hm_s = slot[30]
+            _cr_sf_s = slot[31]
+            _pm_nc_p = 1.0 - mech.enemy_armour_reduction(_ar_cur, max(1.0, avg_p))
+            _pm_cr_p = 1.0 - mech.enemy_armour_reduction(_ar_cur, max(1.0, avg_p * _cr_hm_s))
+            _p_part = out_p_fb * ((1.0 - _cr_sf_s) * _pm_nc_p + _cr_sf_s * _pm_cr_p)
+            o_p = _p_part * ((taken_mult + phys_taken_add) * extra_more_mult) if phys_taken_add != 0.0 else _p_part * tm
+        else:
+            o_p = out_p * ((taken_mult + phys_taken_add) * extra_more_mult) if phys_taken_add != 0.0 else out_p * tm
+        o_f = out_f * ((taken_mult + fire_taken_add) * extra_more_mult) if fire_taken_add != 0.0 else out_f * tm
         o_f_unmit = (
             out_f_unmit * extra_more_mult
         )  # Pre-mitigation Fire for Flammability (`core.mechanics.flammability_gain`)!
         o_c = out_c * ((taken_mult + cold_taken_add) * extra_more_mult)
-        o_l = out_l * tm
+        o_l = out_l * ((taken_mult + light_taken_add) * extra_more_mult) if light_taken_add != 0.0 else out_l * tm
         o_ch = out_ch * tm
         # Return (total, cold, fire_mit, light, phys_post_mit, p_crit, chaos, fire_pre_mit)
         return o_p + o_f + o_c + o_l + o_ch, o_c, o_f, o_l, o_p, p_crit, o_ch, o_f_unmit
@@ -7865,6 +8015,10 @@ def eval_v7_build(
         boss_ele_res: float = 0.50,
         is_clear: bool = False,
         whisp_empowered: bool = False,
+        light_taken_add: float = 0.0,
+        fire_taken_add: float = 0.0,
+        phys_taken_add: float = 0.0,
+        armour_broken_frac: float = 0.0,
     ) -> tuple[float, float, float, float, float, float]:
         """Expected damage of ONE Elemental Expression trigger (weighted Str Fire / Int Cold / Dex Light)."""
         if not use_ee:
@@ -7884,7 +8038,8 @@ def eval_v7_build(
                 is_clear, boss_ele_res, empowered=rak_emp
             )
             ee_enemy_ar = clear_mon_armour if is_clear else mon82.armour
-            s_p = s_f = s_f_unmit = s_c = s_l = s_ch = 0.0
+            s_p = s_p_fb = s_f = s_f_unmit = s_c = s_l = s_ch = 0.0
+            p_br_list: list[tuple[float, float]] = []
             for weight, ad_mult, base_inc_c, ranges in _ee_base_branches_emp if eff_emp else _ee_base_branches:
                 inc_c = base_inc_c + cond_inc_add
                 g_m = ad_mult * ee_g_more
@@ -7899,7 +8054,10 @@ def eval_v7_build(
                         ee_avg_p = (_floor(p_min * sc_p + 0.5) + _floor(p_max * sc_p + 0.5)) * 0.5
                         pm_nc = 1.0 - mech.enemy_armour_reduction(ee_enemy_ar, max(1.0, ee_avg_p))
                         pm_cr = 1.0 - mech.enemy_armour_reduction(ee_enemy_ar, max(1.0, ee_avg_p * ee_cr_hm))
-                        s_p += weight * ee_avg_p * mf_p * ((1.0 - ee_cr_sf) * pm_nc + ee_cr_sf * pm_cr)
+                        wmf_p = weight * ee_avg_p * mf_p
+                        p_br_list.append((ee_avg_p, wmf_p))
+                        s_p_fb += wmf_p
+                        s_p += wmf_p * ((1.0 - ee_cr_sf) * pm_nc + ee_cr_sf * pm_cr)
                 if f_min != 0.0 or f_max != 0.0:
                     inc_f = 1.0 + (inc_c + _agg_inc_fire_all + cond_ele_add) / 100.0
                     if inc_f > 0.0:
@@ -7923,14 +8081,38 @@ def eval_v7_build(
                         sc_ch = inc_ch * g_m
                         s_ch += weight * ((_floor(ch_min * sc_ch + 0.5) + _floor(ch_max * sc_ch + 0.5)) * 0.5) * mf_ch
 
-            entry = (s_p, s_f, s_f_unmit, s_c, s_l, s_ch, p_c)
+            entry = (
+                s_p,
+                s_p_fb,
+                s_f,
+                s_f_unmit,
+                s_c,
+                s_l,
+                s_ch,
+                p_c,
+                tuple(p_br_list),
+                ee_enemy_ar,
+                ee_cr_hm,
+                ee_cr_sf,
+            )
             _ee_unscaled_cache[uk] = entry
 
-        s_p, s_f, s_f_unmit, s_c, s_l, s_ch, p_c = entry
-        tot_p = s_p * taken_mult
-        tot_f = s_f * taken_mult
+        s_p, s_p_fb, s_f, s_f_unmit, s_c, s_l, s_ch, p_c, p_br_t, ee_ar_c, ee_chm_c, ee_csf_c = entry
+        if armour_broken_frac >= 1.0 - 1e-9:
+            tot_p = s_p_fb * (taken_mult + phys_taken_add)
+        elif armour_broken_frac > 0.0 and p_br_t:
+            _ee_rem_ar = ee_ar_c * (1.0 - armour_broken_frac)
+            _s_p_part = 0.0
+            for _ap_b, _wmf_b in p_br_t:
+                _pm_nc_b = 1.0 - mech.enemy_armour_reduction(_ee_rem_ar, max(1.0, _ap_b))
+                _pm_cr_b = 1.0 - mech.enemy_armour_reduction(_ee_rem_ar, max(1.0, _ap_b * ee_chm_c))
+                _s_p_part += _wmf_b * ((1.0 - ee_csf_c) * _pm_nc_b + ee_csf_c * _pm_cr_b)
+            tot_p = _s_p_part * (taken_mult + phys_taken_add) if phys_taken_add != 0.0 else _s_p_part * taken_mult
+        else:
+            tot_p = s_p * (taken_mult + phys_taken_add) if phys_taken_add != 0.0 else s_p * taken_mult
+        tot_f = s_f * (taken_mult + fire_taken_add) if fire_taken_add != 0.0 else s_f * taken_mult
         tot_c = s_c * (taken_mult + cold_taken_add)
-        tot_l = s_l * taken_mult
+        tot_l = s_l * (taken_mult + light_taken_add) if light_taken_add != 0.0 else s_l * taken_mult
         tot_ch = s_ch * taken_mult
         return tot_p + tot_f + tot_c + tot_l + tot_ch, tot_c, tot_f, tot_l, p_c, s_f_unmit
 
@@ -8207,6 +8389,7 @@ def eval_v7_build(
     hoc_decay_per_hit = 0.0
     hoc_dmg_per_decay = 0.0
     hoc_dmg_per_decay_boss = 0.0
+    _hoc_rm_boss = 1.0
     hoc_necrolyte_spread = float(agg.get("necrolyte_decay_spread", 0.0))
     _hoc_inc_decay_pct = float(agg.get("inc_decay", 0.0))
     _hoc_chaos_mastery_lv = 1 if (use_hoc_decay_support and ho_chayula_active) else 0
@@ -8660,6 +8843,159 @@ def eval_v7_build(
     ss_boss_decay_detonated = 0.0
     ss_impale_dark_gained = 0.0
     ss_bv_avg_blades_w = 0.0
+    ss_dmg_ignite = 0.0
+    ss_fb_time = 0.0
+    ss_ab_procs = 0
+    ss_fb_procs = 0
+    ss_wither_stacks_w = 0.0
+    ss_ignite_time_w = 0.0
+    ab_frac = 0.0
+    ab_until_t = -1.0
+    fb_until_t = -1.0
+    fb_ele_cl = False
+    _toc = (threads_of_chaos or "none").strip().lower() if chayula_threads_of_chaos else "none"
+    _toc_c = 1.0 if _toc == "freeze" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
+    _toc_f = 1.0 if _toc == "ignite" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
+    _toc_l = 1.0 if _toc == "shock" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
+    _ignite_dot_on = (not has_wither_disint) and (_ring_blackflame_on or _toc_f > 0.0)
+    _eff_ignite_dur_s = 5.0 * max(
+        0.10,
+        1.0
+        + (agg.get("ignite_dur_inc", 0.0) + agg.get("ailment_dur_inc", 0.0) - g.get("reduced_ignite_dur", 0.0)) / 100.0,
+    )
+    _ignite_mag_mult = max(0.10, 1.0 + (agg.get("ignite_mag_inc", 0.0) + g.get("ignite_mag_inc", 0.0)) / 100.0)
+    _rm_ch_boss_dot = _res_mult("chaos", is_crit=False, rakiata_on=False, boss_ele_res=0.50, is_clear=False)
+    _ew_pen_boss_dot = (
+        ew_base_pen_unscaled * CURSE_RARITY_MULT["unique"] if (ew_max_enemy_lv == 0 or 82 <= ew_max_enemy_lv) else 0.0
+    )
+    _ignite_res_mult = _rm_ch_boss_dot if _ring_blackflame_on else (1.0 - (0.50 - _ew_pen_boss_dot))
+    _active_ignites: list[tuple[float, float, float]] = []
+    _wither_q: list[list[float]] = []
+    _wp_timer = 0.0
+    _cur_wither_stacks = 0.0
+
+    def _on_rift_proc(now_t: float, in_ss_flag: bool) -> None:
+        nonlocal ab_frac, ab_until_t, fb_until_t, fb_ele_cl, ss_ab_procs, ss_fb_procs
+        if now_t < fb_until_t - 1e-9:
+            return
+        if ab_frac > 0.0 and now_t >= ab_until_t - 1e-9:
+            ab_frac = 0.0
+        ab_frac += 0.50
+        if in_ss_flag:
+            ss_ab_procs += 1
+        if ab_frac >= 1.0 - 1e-9:
+            ab_frac = 0.0
+            ab_until_t = -1.0
+            fb_until_t = now_t + mech.FULLY_BROKEN_ARMOUR_DURATION_S
+            fb_ele_cl = True
+            if in_ss_flag:
+                ss_fb_procs += 1
+        else:
+            ab_until_t = now_t + mech.FULLY_BROKEN_ARMOUR_DURATION_S
+
+    def _push_ignite_dot(now_t: float, n_h: int, contrib_landed_1: float, hit_prob: float, prev_flam: float) -> None:
+        if not _ignite_dot_on or n_h <= 0 or contrib_landed_1 <= 0.0 or hit_prob <= 1e-9:
+            return
+        ail_th = ail.ailment_threshold
+        if ail_th <= 0.0:
+            return
+        flam_1 = sc._IGNITE_CHANCE_MULT * (contrib_landed_1 * hit_prob / ail_th) * ail.ignite_chance_mult
+        if flam_1 <= 0.0:
+            return
+        cf = prev_flam
+        q_no = 1.0
+        for _ in range(n_h):
+            cf += flam_1
+            p_k = min(1.0, cf) * hit_prob
+            q_no *= 1.0 - p_k
+        p_inf = 1.0 - q_no
+        if p_inf <= 1e-9:
+            return
+        b_dps = 0.20 * contrib_landed_1 * _ignite_mag_mult
+        exp_t = now_t + _eff_ignite_dur_s
+        kept: list[tuple[float, float, float]] = []
+        for et, bd, pw in _active_ignites:
+            if et <= now_t + 1e-9:
+                continue
+            if p_inf >= 0.999 and et <= exp_t + 1e-9 and bd <= b_dps + 1e-9:
+                continue
+            kept.append((et, bd, pw))
+        kept.append((exp_t, b_dps, p_inf))
+        kept.sort(key=lambda x: x[1], reverse=True)
+        if len(kept) > 16:
+            del kept[16:]
+        _active_ignites[:] = kept
+
+    def _advance_boss_dot_and_fb(t_start: float, dt_s: float, in_ss_flag: bool) -> None:
+        nonlocal ss_fb_time, ss_dmg_ignite, ss_wither_stacks_w, ss_ignite_time_w
+        nonlocal _wp_timer, _cur_wither_stacks, cum_dmg_from_0, ttk_5m, ttk_22m
+        nonlocal ss_dmg_tot, ss_dmg_ecl, ss_dmg_norm, opener_ecl_dmg
+        if dt_s <= 0.0:
+            return
+        t_end = t_start + dt_s
+        if in_ss_flag and fb_until_t > t_start + 1e-9:
+            ss_fb_time += max(0.0, min(t_end, fb_until_t) - t_start)
+        if not _ignite_dot_on:
+            return
+        # 1. Evaluate strongest-only active Ignite over exact piecewise expiry sub-intervals of [t_start, t_end]
+        ignited_dt, ign_energy = eval_active_ignites_step(_active_ignites, t_start, dt_s)
+        # 2. Compute Ignite DoT damage with dynamic Wither (+5%/stack DoT taken) + Shock + Her Declaration
+        if ign_energy > 0.0:
+            _ail_prune(t_start)
+            tm_dot, _, _ = _ail_taken_harness(t_start)
+            if her_decl_active and t_start < her_decl_until - 1e-9:
+                tm_dot += 0.10
+            dot_tm = tm_dot + 0.05 * _cur_wither_stacks
+            ign_dmg = ign_energy * _ignite_res_mult * dot_tm
+            if ign_dmg > 0.0:
+                cum_dmg_from_0 += ign_dmg
+                if ttk_5m is None and cum_dmg_from_0 >= mech.SCENARIO_HP_ARBITER_T3:
+                    ttk_5m = round(t_end, 2)
+                if ttk_22m is None and cum_dmg_from_0 >= mech.SCENARIO_HP_UBER:
+                    ttk_22m = round(t_end, 2)
+                if not empty_start and in_ecl and ecl_cycle_count == 1:
+                    opener_ecl_dmg += ign_dmg
+                if in_ss_flag:
+                    ss_dmg_ignite += ign_dmg
+                    ss_dmg_tot += ign_dmg
+                    if in_ecl:
+                        ss_dmg_ecl += ign_dmg
+                    else:
+                        ss_dmg_norm += ign_dmg
+        if in_ss_flag:
+            ss_wither_stacks_w += _cur_wither_stacks * dt_s
+            ss_ignite_time_w += ignited_dt
+        # 3. Advance Withered stack queue: Blackflame pauses Wither expiration strictly during ignited_dt!
+        decay_dt = max(0.0, dt_s - ignited_dt) if _ring_blackflame_on else dt_s
+        if _wither_q and decay_dt > 0.0:
+            nwq: list[list[float]] = []
+            for rem_d, amt in _wither_q:
+                nd = rem_d - decay_dt
+                if nd > 1e-9:
+                    nwq.append([nd, amt])
+            _wither_q[:] = nwq
+        if _wp_freq_s > 0.0:
+            _wp_timer += dt_s
+            while _wp_timer >= _wp_freq_s - 1e-9:
+                _wp_timer -= _wp_freq_s
+                _wither_q.append([_wp_dur_s, 1.0])
+        if _wither_rate_s > 0.0:
+            _wither_q.append([4.0, _wither_rate_s * dt_s])
+        if _wither_q:
+            _wither_q.sort(key=lambda x: x[0], reverse=True)
+            tot_w = 0.0
+            trimmed: list[list[float]] = []
+            for entry_w in _wither_q:
+                if tot_w >= 10.0 - 1e-9:
+                    break
+                take_w = min(entry_w[1], 10.0 - tot_w)
+                trimmed.append([entry_w[0], take_w])
+                tot_w += take_w
+            _wither_q[:] = trimmed
+            _cur_wither_stacks = min(10.0, tot_w)
+        else:
+            _cur_wither_stacks = 0.0
+
     boss_engulfed_until_t = -1.0
     boss_engulfed_consumes_rem = 0
     impale_stacks: list[tuple[float, int]] = []
@@ -8770,6 +9106,7 @@ def eval_v7_build(
         t_next = t_now + dt_s
         _advance_shades(dt_s, in_ecl)
         _advance_dark_and_glory(dt_s)
+        _advance_boss_dot_and_fb(t_now, dt_s, in_ss_now)
         if in_ss_now:
             ss_dmg_tot += dmg_tot
             ss_dmg_player += dmg_tot
@@ -9073,11 +9410,6 @@ def eval_v7_build(
         _ledger_advance(end_time)
         ss_leech[int(eclipse)] += mana_ledger.total_leech_effective - before
 
-    _toc = (threads_of_chaos or "none").strip().lower() if chayula_threads_of_chaos else "none"
-    _toc_c = 1.0 if _toc == "freeze" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
-    _toc_f = 1.0 if _toc == "ignite" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
-    _toc_l = 1.0 if _toc == "shock" else (1.0 / 3.0 if _toc == "unravelling" else 0.0)
-
     _cpp_sustain_rep: sc.SustainLedgerReport | None = None
     if _use_cpp_boss:
         _slot_rows: list[tuple[int, list]] = []
@@ -9360,6 +9692,20 @@ def eval_v7_build(
             meta_coc_crit_ratio_norm=float(_meta_coc_crit_ratio_norm),
             meta_coc_crit_ratio_amb=float(_meta_coc_crit_ratio_amb),
             meta_sa_can_ail=1 if _sa_can_ailment else 0,
+            sa_oisins_oath=1 if _sa_oisins_oath else 0,
+            sa_breachlords_rift=1 if _sa_breachlords_rift else 0,
+            fully_broken_dur_s=float(mech.FULLY_BROKEN_ARMOUR_DURATION_S),
+            fully_broken_taken_inc=float(mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC),
+            ring_blackflame=1 if _ring_blackflame_on else 0,
+            ignite_dot_on=1 if _ignite_dot_on else 0,
+            eff_ignite_dur_s=float(_eff_ignite_dur_s),
+            ignite_mag_mult=float(_ignite_mag_mult),
+            ignite_res_mult=float(_ignite_res_mult),
+            rm_ch_boss_dot=float(_rm_ch_boss_dot),
+            hoc_rm_boss=float(_hoc_rm_boss),
+            wp_freq_s=float(_wp_freq_s),
+            wp_dur_s=float(_wp_dur_s),
+            wither_rate_s=float(_wither_rate_s),
         )
         _cpp_ret = _inv_accel.run_boss_loop_cpp(_binp)
         if _cpp_ret is not None:
@@ -9386,6 +9732,12 @@ def eval_v7_build(
             ss_boss_decay_detonated = _bo.ss_boss_decay_detonated
             ss_impale_dark_gained = _bo.ss_impale_dark_gained
             ss_bv_avg_blades_w = _bo.ss_bv_avg_blades_w
+            ss_dmg_ignite = float(_bo.ss_dmg_ignite)
+            ss_fb_time = float(_bo.ss_fb_time)
+            ss_ab_procs = int(_bo.ss_ab_procs)
+            ss_fb_procs = int(_bo.ss_fb_procs)
+            ss_wither_stacks_w = float(_bo.ss_wither_stacks_w)
+            ss_ignite_time_w = float(_bo.ss_ignite_time_w)
             ss_player_swings = int(_bo.ss_player_swings)
             ss_final_strikes = int(_bo.ss_final_strikes)
             ss_shade_dash_echoes = int(_bo.ss_shade_dash_echoes)
@@ -9488,6 +9840,7 @@ def eval_v7_build(
                     next_whisp_ready = t_after_w + whisp_cd_s
                     _advance_shades(w_dt, False)
                     _advance_dark_and_glory(w_dt)
+                    _advance_boss_dot_and_fb(t_now, w_dt, in_ss)
                     if in_ss:
                         ss_mana_spend_norm += whisp_cost
                         ss_time_norm += w_dt
@@ -9521,6 +9874,7 @@ def eval_v7_build(
                 _pause_cooldowns_if_stealth(e_dt)
                 _advance_shades(e_dt, False)
                 _advance_dark_and_glory(e_dt)
+                _advance_boss_dot_and_fb(t_now, e_dt, in_ss)
                 if in_ss:
                     ss_mana_spend_ecl += ecl_cost
                     ss_time_ecl += e_dt
@@ -9570,6 +9924,7 @@ def eval_v7_build(
                 next_whisp_ready = t_after_w + whisp_cd_s
                 _advance_shades(w_dt, in_ecl)
                 _advance_dark_and_glory(w_dt)
+                _advance_boss_dot_and_fb(t_now, w_dt, in_ss)
                 if in_ss:
                     if in_ecl:
                         ss_mana_spend_ecl += whisp_cost
@@ -9631,6 +9986,7 @@ def eval_v7_build(
                 dark_cur = new_dark_sh
                 glory_cur = min(100.0, glory_cur + actual_dark_sh * glory_gen_mult)
                 _advance_dark_and_glory(sh_dt)
+                _advance_boss_dot_and_fb(t_now, sh_dt, in_ss)
                 if in_ss:
                     ss_mana_spend_norm += shroud_cost
                     ss_time_norm += sh_dt
@@ -9669,6 +10025,7 @@ def eval_v7_build(
                 _pause_cooldowns_if_stealth(d_dt)
                 _advance_shades(d_dt, in_ecl)
                 _advance_dark_and_glory(d_dt)
+                _advance_boss_dot_and_fb(t_now, d_dt, in_ss)
                 despair_expires_t = t_after_d + DESPAIR_APPLY_DELAY_S + despair_dur_s
                 if in_ss:
                     if in_ecl:
@@ -9738,6 +10095,26 @@ def eval_v7_build(
                 )
                 wr_em *= 1.0 + _at_s / 100.0
             wr_dmg = boss_decay_cur * hoc_dmg_per_decay_boss * wr_tm * wr_em
+            if _ignite_dot_on and _toc_f > 0.0 and wr_dmg > 0.0:
+                _ail_prune(t_now)
+                _prev_flam_wr = ail._flam_sum
+                _wr_pre_ch = wr_dmg / max(1e-9, wr_tm * _hoc_rm_boss)
+                _ail_on_hit_pos(
+                    t_now,
+                    1,
+                    wr_dmg,
+                    0.0,
+                    _toc_f * _wr_pre_ch,
+                    0.0,
+                    0.0,
+                    _player_flags,
+                    False,
+                    in_ss,
+                    0.0,
+                    None,
+                    False,
+                )
+                _push_ignite_dot(t_now, 1, _toc_f * _wr_pre_ch, 1.0, _prev_flam_wr)
             bv_d = _tick_boss_bv(wr_dt, in_ss, wr_tm, wr_em)
             if in_ss:
                 ss_wrath_procs += 1
@@ -9967,6 +10344,7 @@ def eval_v7_build(
             _pause_cooldowns_if_stealth(dt_step)
             _advance_shades(dt_step, in_ecl)
             _advance_dark_and_glory(dt_step)
+            _advance_boss_dot_and_fb(t_now, dt_step, in_ss)
             if in_ss:
                 if in_ecl:
                     ss_time_ecl += dt_step
@@ -10023,6 +10401,16 @@ def eval_v7_build(
         if her_decl_active and t_now < her_decl_until - 1e-9:
             taken_m += 0.10
         cold_t_add = ail.cold_taken_add(t_now) if _need_cold_taken else 0.0
+        is_fully_broken_now = t_now < fb_until_t - 1e-9
+        cur_ab_frac = (
+            1.0 if is_fully_broken_now else (ab_frac if (ab_frac > 0.0 and t_now < ab_until_t - 1e-9) else 0.0)
+        )
+        fb_phys_add = mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC if is_fully_broken_now else 0.0
+        fb_cl_add = mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC if (is_fully_broken_now and fb_ele_cl) else 0.0
+        if fb_cl_add != 0.0:
+            cold_t_add += fb_cl_add
+        light_t_add = fb_cl_add
+        fire_t_add = (0.05 * _cur_wither_stacks) if _ring_blackflame_on else 0.0
         cond_inc_add = _cond_inc_static + h_generic_add
         if _w_crit8 != 0.0:
             cond_inc_add += ail.p_crit_8s(t_now) * _w_crit8
@@ -10103,6 +10491,10 @@ def eval_v7_build(
                 is_boss_frozen,
                 extra_more_eff * amb_dark_ratio,
                 is_anc_boost_now,
+                light_t_add,
+                fire_t_add,
+                fb_phys_add,
+                cur_ab_frac,
             )
         elif emp_prob <= 1e-9:
             p1_tot, p1_c, p1_f, p1_l, p1_phys, p_crit, p1_ch, p1_f_pre = _compute_sa_hit_pos(
@@ -10120,6 +10512,10 @@ def eval_v7_build(
                 is_boss_frozen,
                 extra_more_eff * amb_dark_ratio,
                 is_anc_boost_now,
+                light_t_add,
+                fire_t_add,
+                fb_phys_add,
+                cur_ab_frac,
             )
         else:
             e_t, e_c, e_f, e_l, e_p, e_pc, e_ch, e_fp = _compute_sa_hit_pos(
@@ -10137,6 +10533,10 @@ def eval_v7_build(
                 is_boss_frozen,
                 extra_more_eff * amb_dark_ratio,
                 is_anc_boost_now,
+                light_t_add,
+                fire_t_add,
+                fb_phys_add,
+                cur_ab_frac,
             )
             n_t, n_c, n_f, n_l, n_p, n_pc, n_ch, n_fp = _compute_sa_hit_pos(
                 is_amb,
@@ -10153,6 +10553,10 @@ def eval_v7_build(
                 is_boss_frozen,
                 extra_more_eff * amb_dark_ratio,
                 is_anc_boost_now,
+                light_t_add,
+                fire_t_add,
+                fb_phys_add,
+                cur_ab_frac,
             )
             w_n = 1.0 - emp_prob
             p1_tot = emp_prob * e_t + w_n * n_t
@@ -10216,6 +10620,10 @@ def eval_v7_build(
                 is_boss_frozen,
                 extra_more_eff,
                 False,
+                light_t_add,
+                fire_t_add,
+                fb_phys_add,
+                cur_ab_frac,
             )
             n_shade_hits = 2 * n_shades_act
             shades_tot = n_shade_hits * s1_tot
@@ -10234,15 +10642,16 @@ def eval_v7_build(
         if n_player_hits > 0 and p_tot > 0.0:
             _prev_frz = ail.freeze_count
             _prev_flam = 0.0
-            if _meta_mode_id == 1:
+            if _meta_mode_id == 1 or _ignite_dot_on:
                 ail._prune(t_now)
                 _prev_flam = ail._flam_sum
+            _p_ch_pre = (p_ch / max(1e-9, taken_m * _rm_ch_boss_dot)) if (_ignite_dot_on and _toc_f > 0.0) else p_ch
             _ail_on_hit_pos(
                 t_now,
                 n_player_hits,
                 p_tot,
                 p_c + _toc_c * p_ch,
-                p_f_pre + _toc_f * p_ch,
+                p_f_pre + _toc_f * _p_ch_pre,
                 p_l + _toc_l * p_ch,
                 0.0,
                 _player_flags,
@@ -10256,6 +10665,13 @@ def eval_v7_build(
                 _ail_on_hit_pos(
                     t_now, n_player_hits, p_ch, p_ch, 0.0, 0.0, 0.0, _tul_freeze_flags, False, in_ss, 0.0, None, False
                 )
+            if _sa_breachlords_rift and ail.freeze_count > _prev_frz:
+                _on_rift_proc(t_now, in_ss)
+            if _ignite_dot_on and _sa_can_ailment and eff_hit_now > 1e-9:
+                _p1_ch_pre = (p1_ch / max(1e-9, taken_m * _rm_ch_boss_dot)) if _toc_f > 0.0 else 0.0
+                _p1_contrib_landed = (p1_f_pre + _toc_f * _p1_ch_pre) / eff_hit_now
+                if _p1_contrib_landed > 0.0:
+                    _push_ignite_dot(t_now, n_player_hits, _p1_contrib_landed, eff_hit_now, _prev_flam)
             if _meta_mode_id != 0:
                 _did_frz = (ail.freeze_count > _prev_frz) and ail.frozen_by_player
                 _cr_rat = _meta_coc_crit_ratio_amb if is_amb else _meta_coc_crit_ratio_norm
@@ -10263,7 +10679,7 @@ def eval_v7_build(
                     n_player_hits,
                     p_tot,
                     p_l + _toc_l * p_ch,
-                    p_f_pre + _toc_f * p_ch,
+                    p_f_pre + _toc_f * _p_ch_pre,
                     eff_hit_now * p_crit,
                     _cr_rat,
                     _sa_can_ailment,
@@ -10273,12 +10689,18 @@ def eval_v7_build(
                     _prev_flam,
                 )
         if n_shade_hits > 0 and shades_tot > 0.0:
+            _prev_frz_sh = ail.freeze_count
+            _prev_flam_sh = 0.0
+            if _ignite_dot_on:
+                ail._prune(t_now)
+                _prev_flam_sh = ail._flam_sum
+            _s_ch_pre = (s_ch / max(1e-9, taken_m * _rm_ch_boss_dot)) if (_ignite_dot_on and _toc_f > 0.0) else s_ch
             _ail_on_hit_pos(
                 t_now,
                 n_shade_hits,
                 shades_tot,
                 s_c + _toc_c * s_ch,
-                s_f_pre + _toc_f * s_ch,
+                s_f_pre + _toc_f * _s_ch_pre,
                 s_l + _toc_l * s_ch,
                 0.0,
                 _shade_flags,
@@ -10304,8 +10726,17 @@ def eval_v7_build(
                     None,
                     False,
                 )
-        # Per-hit physical (+ Chaos with Sap of Nightmares 25781!) Mana Leech with post-mitigation landed hit damage.
-        _leech_elig_1 = p1_phys + (p1_ch if chayula_sap_of_nightmares else 0.0)
+            if _sa_breachlords_rift and ail.freeze_count > _prev_frz_sh:
+                _on_rift_proc(t_now, in_ss)
+            if _ignite_dot_on and _sa_can_ailment and eff_hit_now > 1e-9:
+                _s1_ch_pre = (_s_ch_pre / float(n_shade_hits)) if _toc_f > 0.0 else 0.0
+                _s1_contrib_landed = ((s_f_pre / float(n_shade_hits)) + _toc_f * _s1_ch_pre) / eff_hit_now
+                if _s1_contrib_landed > 0.0:
+                    _push_ignite_dot(t_now, n_shade_hits, _s1_contrib_landed, eff_hit_now, _prev_flam_sh)
+        # Per-hit Mana Leech: Physical by default, OR Elemental instead of Physical with `Oisin's Oath`
+        # (+ Chaos with `Sap of Nightmares` 25781). Zero free leech: strictly requires `leech_frac > 0.0`!
+        _leech_base_1 = (p1_f + p1_c + p1_l) if _sa_oisins_oath else p1_phys
+        _leech_elig_1 = _leech_base_1 + (p1_ch if chayula_sap_of_nightmares else 0.0)
         if _has_mana_leech and _leech_elig_1 > 0.0 and eff_hit_now > 1e-9:
             landed_tot_1 = p1_tot / eff_hit_now
             landed_elig_1 = _leech_elig_1 / eff_hit_now
@@ -10356,6 +10787,10 @@ def eval_v7_build(
                                 taken_mult=taken_m,
                                 cold_taken_add=cold_t_add,
                                 whisp_empowered=True,
+                                light_taken_add=light_t_add,
+                                fire_taken_add=fire_t_add,
+                                phys_taken_add=fb_phys_add,
+                                armour_broken_frac=cur_ab_frac,
                             )
                         elif ee_emp_prob <= 1e-9:
                             ee_tot, ee_c, _ee_f, ee_l, ee_pc, ee_f_pre = _compute_ee_trigger_hit(
@@ -10365,6 +10800,10 @@ def eval_v7_build(
                                 taken_mult=taken_m,
                                 cold_taken_add=cold_t_add,
                                 whisp_empowered=False,
+                                light_taken_add=light_t_add,
+                                fire_taken_add=fire_t_add,
+                                phys_taken_add=fb_phys_add,
+                                armour_broken_frac=cur_ab_frac,
                             )
                         else:
                             _e0 = _compute_ee_trigger_hit(
@@ -10374,6 +10813,10 @@ def eval_v7_build(
                                 taken_mult=taken_m,
                                 cold_taken_add=cold_t_add,
                                 whisp_empowered=False,
+                                light_taken_add=light_t_add,
+                                fire_taken_add=fire_t_add,
+                                phys_taken_add=fb_phys_add,
+                                armour_broken_frac=cur_ab_frac,
                             )
                             _e1 = _compute_ee_trigger_hit(
                                 unb_on=unb_on,
@@ -10382,6 +10825,10 @@ def eval_v7_build(
                                 taken_mult=taken_m,
                                 cold_taken_add=cold_t_add,
                                 whisp_empowered=True,
+                                light_taken_add=light_t_add,
+                                fire_taken_add=fire_t_add,
+                                phys_taken_add=fb_phys_add,
+                                armour_broken_frac=cur_ab_frac,
                             )
                             _ew0 = 1.0 - ee_emp_prob
                             ee_tot = _ew0 * _e0[0] + ee_emp_prob * _e1[0]
@@ -10484,6 +10931,9 @@ def eval_v7_build(
         t_next = t_now + dt_step
         _advance_shades(dt_step, in_ecl)
         _advance_dark_and_glory(dt_step)
+        _advance_boss_dot_and_fb(t_now, dt_step, in_ss)
+        if _ttk_22m_only and ttk_22m is not None:
+            break
         if in_ss:
             ss_dmg_tot += step_dmg
             ss_dmg_player += p_tot
@@ -10980,14 +11430,75 @@ def eval_v7_build(
     _clear_ms_kr = agg.get("killed_recently_ms", 0.0)
     _eff_ms_mult_clear = eff_ms_mult * (1.0 + _clear_ms_kr / max(100.0, 100.0 + g["inc_ms"] + agg["move_speed"]))
     clear_travel_dt = (0.28 if eff_clear_mode == "whirling_blades" else 0.45) / max(0.5, _eff_ms_mult_clear)
-    clear_hit_amb, _, _, clear_l_amb, clear_phys_amb, clear_pc_amb, _, _ = _compute_sa_hit_pos(
+    clear_hit_amb, clear_c_amb_raw, clear_f_amb, clear_l_amb, clear_phys_amb, clear_pc_amb, _, _ = _compute_sa_hit_pos(
         True, False, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, has_anc_crescendo
     )
-    clear_hit_norm, _, _, clear_l_norm, clear_phys_norm, clear_pc_norm, _, clear_f_pre_norm = _compute_sa_hit_pos(
-        False, False, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, False
+    (
+        clear_hit_norm,
+        clear_c_norm_raw,
+        clear_f_norm,
+        clear_l_norm,
+        clear_phys_norm,
+        clear_pc_norm,
+        _,
+        clear_f_pre_norm,
+    ) = _compute_sa_hit_pos(False, False, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, False)
+    clear_ele_amb = clear_f_amb + clear_c_amb_raw + clear_l_amb
+    clear_ele_norm = clear_f_norm + clear_c_norm_raw + clear_l_norm
+    _, _, _, _, clear_phys_amb_half, _, _, _ = _compute_sa_hit_pos(
+        True,
+        False,
+        False,
+        False,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.25,
+        False,
+        True,
+        False,
+        1.0,
+        has_anc_crescendo,
+        0.0,
+        0.0,
+        0.0,
+        0.5,
     )
-    clear_shade_hit, clear_shade_c, _, _, _, _, _, _ = _compute_sa_hit_pos(
+    _, _, _, _, clear_phys_amb_unmit, _, _, _ = _compute_sa_hit_pos(
+        True,
+        False,
+        False,
+        False,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.25,
+        False,
+        True,
+        False,
+        1.0,
+        has_anc_crescendo,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+    )
+    _, _, _, _, clear_phys_norm_half, _, _, _ = _compute_sa_hit_pos(
+        False, False, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, False, 0.0, 0.0, 0.0, 0.5
+    )
+    _, _, _, _, clear_phys_norm_unmit, _, _, _ = _compute_sa_hit_pos(
+        False, False, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, False, 0.0, 0.0, 0.0, 1.0
+    )
+    clear_shade_hit, clear_shade_c, _, clear_shade_l, clear_shade_phys, _, _, _ = _compute_sa_hit_pos(
         False, True, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, False
+    )
+    _, _, _, _, clear_shade_phys_half, _, _, _ = _compute_sa_hit_pos(
+        False, True, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, False, 0.0, 0.0, 0.0, 0.5
+    )
+    _, _, _, _, clear_shade_phys_unmit, _, _, _ = _compute_sa_hit_pos(
+        False, True, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, False, 0.0, 0.0, 0.0, 1.0
     )
     ee_clear_hit, _, _, _, _, _ = _compute_ee_trigger_hit(
         unb_on=False,
@@ -11106,6 +11617,10 @@ def eval_v7_build(
     bon_amb_1w_base = 0.0
     bon_amb_l_base = 0.0
     bon_amb_p_base = 0.0
+    bon_amb_p_half_base = 0.0
+    bon_amb_p_unmit_base = 0.0
+    bon_amb_ele_base = 0.0
+    bon_amb_ele_ib_base = 0.0
     bon_amb_c_base = 0.0
     bon_pc_amb = clear_pc_amb
     bon_amb_1w_nc_base = 0.0
@@ -11113,6 +11628,10 @@ def eval_v7_build(
     bon_norm_1 = 0.0
     bon_norm_l = 0.0
     bon_norm_p = 0.0
+    bon_norm_p_half = 0.0
+    bon_norm_p_unmit = 0.0
+    bon_norm_ele = 0.0
+    bon_norm_ele_ib = 0.0
     bon_norm_c = 0.0
     bon_pc_norm = clear_pc_norm
     bon_amb_1w_ib_base = 0.0
@@ -11127,6 +11646,8 @@ def eval_v7_build(
     bon_has_execute2 = False
     bon_has_execute3 = False
     bon_has_momentum = False
+    bon_has_oisins_oath = False
+    bon_has_breachlords_rift = False
     bon_frz_more = 1.0
     cold_rolls = {}
     freeze_profile = {}
@@ -11160,6 +11681,8 @@ def eval_v7_build(
         bon_has_ice_bite2 = bool(bon_sp["ice_bite2"])
         bon_has_execute2 = bool(bon_sp["execute2"])
         bon_has_execute3 = bool(bon_sp.get("execute3", False))
+        bon_has_oisins_oath = bool(bon_sp.get("oisins_oath", False))
+        bon_has_breachlords_rift = bool(bon_sp.get("breachlords_rift", False))
         bon_q_chaos = float(bon_q_eff + fists_qual_bonus) / 100.0
         bon_ce_norm = (
             mech.CritExpectation(0.0, 1.0, 1.0, 0)
@@ -11183,8 +11706,8 @@ def eval_v7_build(
             is_grasp: bool,
             extra_more: float = 1.0,
             ice_bite_active: bool = False,
-        ) -> tuple[float, float, float, float, float, float, float]:
-            """Return ``(total_hit, light_hit, phys_hit, cold_hit, p_crit, nc_land, cr_land)`` for Lv82 clear pack."""
+        ) -> tuple[float, float, float, float, float, float, float, float, float, float]:
+            """Return ``(total_hit, light_hit, phys_hit, cold_hit, p_crit, nc_land, cr_land, ele_hit, phys_half, phys_unmit)`` for Lv82 clear pack."""
             lun_conv = is_ambush and _sa_has_lunaris and (not is_grasp)
             ib_extra_cold = 0.30 if (ice_bite_active and bon_has_ice_bite2) else 0.0
             gfa_b = {
@@ -11238,6 +11761,9 @@ def eval_v7_build(
             light_h = 0.0
             cold_h = 0.0
             phys_h = 0.0
+            phys_half_h = 0.0
+            phys_unmit_h = 0.0
+            ele_h = 0.0
             for dt_k in mech.DAMAGE_TYPES:
                 d_lo = (
                     0.0
@@ -11275,10 +11801,14 @@ def eval_v7_build(
                 raw_d = base_avg * inc_t * m_t
                 if dt_k == "physical":
                     rm = 1.0 - mech.enemy_armour_reduction(clear_mon_armour, max(1.0, raw_d))
+                    rm_half = 1.0 - mech.enemy_armour_reduction(0.5 * clear_mon_armour, max(1.0, raw_d))
                     d_nc_land = raw_d * rm
                     d_cr_land = raw_d * (1.0 + cdm_b) * rm
-                    d_out = raw_d * cm_b * clear_hit_chance * rm
+                    d_unmit = raw_d * cm_b * clear_hit_chance
+                    d_out = d_unmit * rm
                     phys_h += d_out
+                    phys_half_h += d_unmit * rm_half
+                    phys_unmit_h += d_unmit
                 else:
                     rm_nc = _res_mult(dt_k, is_crit=False, rakiata_on=False, boss_ele_res=0.25, is_clear=True)
                     rm_cr = _res_mult(dt_k, is_crit=True, rakiata_on=False, boss_ele_res=0.25, is_clear=True)
@@ -11286,6 +11816,8 @@ def eval_v7_build(
                     d_cr_land = raw_d * (1.0 + cdm_b) * rm_cr
                     eff_rm = (nc_sh * rm_nc + cr_sh * rm_cr) / max(1e-9, cm_b) if pc_b > 0.0 else rm_nc
                     d_out = raw_d * cm_b * clear_hit_chance * eff_rm
+                    if dt_k in ("fire", "cold", "lightning"):
+                        ele_h += d_out
                     if dt_k == "lightning":
                         light_h += d_out
                     elif dt_k == "cold":
@@ -11299,7 +11831,7 @@ def eval_v7_build(
                 tot_nc += d_nc_land
                 tot_cr += d_cr_land
                 tot_h += d_out
-            return tot_h, light_h, phys_h, cold_h, pc_b, tot_nc, tot_cr
+            return tot_h, light_h, phys_h, cold_h, pc_b, tot_nc, tot_cr, ele_h, phys_half_h, phys_unmit_h
 
         (
             bon_amb_1w_base,
@@ -11309,6 +11841,9 @@ def eval_v7_build(
             bon_pc_amb,
             bon_amb_1w_nc_base,
             bon_amb_1w_cr_base,
+            bon_amb_ele_base,
+            bon_amb_p_half_base,
+            bon_amb_p_unmit_base,
         ) = _compute_bon_or_grasp_hit(bon_ad * 0.65, is_ambush=True, is_grasp=False, extra_more=1.0)
         (
             bon_norm_1,
@@ -11318,23 +11853,28 @@ def eval_v7_build(
             bon_pc_norm,
             _,
             _,
+            bon_norm_ele,
+            bon_norm_p_half,
+            bon_norm_p_unmit,
         ) = _compute_bon_or_grasp_hit(bon_ad, is_ambush=False, is_grasp=False, extra_more=1.0)
-        cl_grasp_hit_val, _, _, cl_grasp_cold_val, _, _, _ = _compute_bon_or_grasp_hit(
+        cl_grasp_hit_val, _, _, cl_grasp_cold_val, _, _, _, _, _, _ = _compute_bon_or_grasp_hit(
             grasp_ad, is_ambush=False, is_grasp=True, extra_more=1.0
         )
         if bon_has_ice_bite2:
-            bon_amb_1w_ib_base, _, _, bon_amb_c_ib_base, _, _, _ = _compute_bon_or_grasp_hit(
+            bon_amb_1w_ib_base, _, _, bon_amb_c_ib_base, _, _, _, bon_amb_ele_ib_base, _, _ = _compute_bon_or_grasp_hit(
                 bon_ad * 0.65, is_ambush=True, is_grasp=False, extra_more=1.0, ice_bite_active=True
             )
-            bon_norm_1_ib, _, _, bon_norm_c_ib, _, _, _ = _compute_bon_or_grasp_hit(
+            bon_norm_1_ib, _, _, bon_norm_c_ib, _, _, _, bon_norm_ele_ib, _, _ = _compute_bon_or_grasp_hit(
                 bon_ad, is_ambush=False, is_grasp=False, extra_more=1.0, ice_bite_active=True
             )
-            cl_grasp_hit_ib_val, _, _, cl_grasp_cold_ib_val, _, _, _ = _compute_bon_or_grasp_hit(
+            cl_grasp_hit_ib_val, _, _, cl_grasp_cold_ib_val, _, _, _, _, _, _ = _compute_bon_or_grasp_hit(
                 grasp_ad, is_ambush=False, is_grasp=True, extra_more=1.0, ice_bite_active=True
             )
         else:
             bon_amb_1w_ib_base, bon_amb_c_ib_base = bon_amb_1w_base, bon_amb_c_base
+            bon_amb_ele_ib_base = bon_amb_ele_base
             bon_norm_1_ib, bon_norm_c_ib = bon_norm_1, bon_norm_c
+            bon_norm_ele_ib = bon_norm_ele
             cl_grasp_hit_ib_val = cl_grasp_hit_val
             cl_grasp_cold_ib_val = cl_grasp_cold_val
         if eff_herald_mode == "ice":
@@ -11678,6 +12218,30 @@ def eval_v7_build(
                 r_bv_ext_m=float(r_bv_ext_m),
                 bv_impales_per_blade=int(_bv_impales_per_blade),
                 wb_impales_per_hit=int(_wb_impales_per_hit_clear),
+                sa_oisins_oath=1 if _sa_oisins_oath else 0,
+                bon_oisins_oath=1 if bon_has_oisins_oath else 0,
+                sa_breachlords_rift=1 if _sa_breachlords_rift else 0,
+                bon_breachlords_rift=1 if bon_has_breachlords_rift else 0,
+                fully_broken_dur_s=float(mech.FULLY_BROKEN_ARMOUR_DURATION_S),
+                fully_broken_taken_inc=float(mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC),
+                clear_ele_amb=float(clear_ele_amb),
+                clear_ele_norm=float(clear_ele_norm),
+                bon_amb_ele_base=float(bon_amb_ele_base),
+                bon_amb_ele_ib_base=float(bon_amb_ele_ib_base),
+                bon_norm_ele=float(bon_norm_ele),
+                bon_norm_ele_ib=float(bon_norm_ele_ib),
+                bon_amb_p_half_base=float(bon_amb_p_half_base),
+                bon_amb_p_unmit_base=float(bon_amb_p_unmit_base),
+                bon_norm_p_half=float(bon_norm_p_half),
+                bon_norm_p_unmit=float(bon_norm_p_unmit),
+                clear_phys_amb_half=float(clear_phys_amb_half),
+                clear_phys_amb_unmit=float(clear_phys_amb_unmit),
+                clear_phys_norm_half=float(clear_phys_norm_half),
+                clear_phys_norm_unmit=float(clear_phys_norm_unmit),
+                clear_shade_phys=float(clear_shade_phys),
+                clear_shade_phys_half=float(clear_shade_phys_half),
+                clear_shade_phys_unmit=float(clear_shade_phys_unmit),
+                clear_shade_l=float(clear_shade_l),
             )
             _pres = _inv_accel.run_pack_clear_cpp(
                 _pinp,
@@ -11937,6 +12501,10 @@ def eval_v7_build(
                     "overkill": 0.0,
                     "impales": 0,
                     "ignites": [],
+                    "armour_broken_frac": 0.0,
+                    "armour_break_until_t": -1.0,
+                    "fully_broken_cl": False,
+                    "fully_broken_until_t": -1.0,
                 }
                 for rar, hp_m, ail_m, px, py in template
             ]
@@ -11994,6 +12562,7 @@ def eval_v7_build(
                 *,
                 frz_mult: float = cl_frz_mult_base,
                 _meas: bool = meas,
+                now_t: float = -1.0,
             ) -> bool:
                 """Apply capped damage to a living enemy; returns True if enemy died on this hit."""
                 nonlocal m_cap_primary, m_cap_shade, m_cap_grasp, m_cap_herald, m_cap_ee, m_cap_extra
@@ -12015,6 +12584,30 @@ def eval_v7_build(
                         if _meas:
                             ice_events["freezes_before_kill" if e["hp"] > 1e-9 else "freezes_on_kill"] += 1
                         e["frozen"] = True
+                        _clear_has_rift = (
+                            bon_has_breachlords_rift
+                            if eff_clear_mode == "blade_of_night"
+                            else (_sa_breachlords_rift if eff_clear_mode == "shadow_assault" else False)
+                        )
+                        if _clear_has_rift and src in ("primary", "shade"):
+                            _t_ev = max(0.0, now_t)
+                            _e_fb_now = e["fully_broken_cl"] and (_t_ev < e["fully_broken_until_t"] - 1e-9)
+                            if not _e_fb_now:
+                                if e["fully_broken_cl"]:
+                                    e["fully_broken_cl"] = False
+                                    e["fully_broken_until_t"] = -1.0
+                                if e["armour_broken_frac"] > 0.0 and _t_ev >= e["armour_break_until_t"] - 1e-9:
+                                    e["armour_broken_frac"] = 0.0
+                                    e["armour_break_until_t"] = -1.0
+                                _rar_ab_m = 3.0 if e["rarity"] == "white" else (2.0 if e["rarity"] == "magic" else 1.0)
+                                e["armour_broken_frac"] += 0.50 * _rar_ab_m
+                                if e["armour_broken_frac"] >= 1.0 - 1e-9:
+                                    e["armour_broken_frac"] = 0.0
+                                    e["armour_break_until_t"] = -1.0
+                                    e["fully_broken_cl"] = True
+                                    e["fully_broken_until_t"] = _t_ev + mech.FULLY_BROKEN_ARMOUR_DURATION_S
+                                else:
+                                    e["armour_break_until_t"] = _t_ev + mech.FULLY_BROKEN_ARMOUR_DURATION_S
                     if ring_polcirkeln and not e["chilled"]:
                         _cm = mech.chill_magnitude(
                             cold_part,
@@ -12617,6 +13210,9 @@ def eval_v7_build(
                         h_base = (bon_amb_1w_ib_base if ib_on else bon_amb_1w_base) * amb_dm
                         c_base = (bon_amb_c_ib_base if ib_on else bon_amb_c_base) * amb_dm
                         p_base = bon_amb_p_base * amb_dm
+                        p_half = bon_amb_p_half_base * amb_dm
+                        p_unmit = bon_amb_p_unmit_base * amb_dm
+                        ele_base = (bon_amb_ele_ib_base if ib_on else bon_amb_ele_base) * amb_dm
                         l_base = bon_amb_l_base * amb_dm
                         p_sw_pc = bon_pc_amb
                         hit_rad = r_bon_amb_m
@@ -12628,6 +13224,9 @@ def eval_v7_build(
                         h_base = bon_norm_1_ib if ib_on else bon_norm_1
                         c_base = bon_norm_c_ib if ib_on else bon_norm_c
                         p_base = bon_norm_p
+                        p_half = bon_norm_p_half
+                        p_unmit = bon_norm_p_unmit
+                        ele_base = bon_norm_ele_ib if ib_on else bon_norm_ele
                         l_base = bon_norm_l
                         p_sw_pc = bon_pc_norm
                         hit_rad = r_bon_norm_m
@@ -12668,26 +13267,60 @@ def eval_v7_build(
                             execute = 1.50 if bon_has_execute2 and e["hp"] <= 0.35 * e["max_hp"] + 1e-9 else _b_ex3
                             # Execute II.txt:45-46 applies before the leech cap. The second
                             # hand only generates a hit if its target survived the first.
-                            if _has_mana_leech and p_base > 0.0 and clear_hit_chance > 1e-9:
+                            _e_fb_act = e["fully_broken_cl"] and (t_cur < e["fully_broken_until_t"] - 1e-9)
+                            _e_ab_act = (
+                                1.0
+                                if _e_fb_act
+                                else (
+                                    e["armour_broken_frac"]
+                                    if (e["armour_broken_frac"] > 0.0 and t_cur < e["armour_break_until_t"] - 1e-9)
+                                    else 0.0
+                                )
+                            )
+                            _p_eff_b = p_unmit if _e_fb_act else (p_half if _e_ab_act > 0.0 else p_base)
+                            _p_delta_b = (_p_eff_b - p_base) if (_e_fb_act or _e_ab_act > 0.0) else 0.0
+                            _bon_fb_bonus = (
+                                mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC * (cold + l_base + _p_eff_b)
+                                if _e_fb_act
+                                else 0.0
+                            )
+                            _bon_hit_eff = (hit + _p_delta_b + _bon_fb_bonus) * execute
+                            _bon_leech_base = ele_base if bon_has_oisins_oath else _p_eff_b
+                            if _has_mana_leech and _bon_leech_base > 0.0 and clear_hit_chance > 1e-9:
+                                _bon_l_elig = (
+                                    (_bon_leech_base + mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC * (cold + l_base))
+                                    if (bon_has_oisins_oath and _e_fb_act)
+                                    else (
+                                        (_bon_leech_base * (1.0 + mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC))
+                                        if (not bon_has_oisins_oath and _e_fb_act)
+                                        else _bon_leech_base
+                                    )
+                                )
                                 m_ledger.on_hit(
                                     t_cur,
-                                    total_hit=hit * execute / clear_hit_chance,
-                                    eligible_hit=p_base * execute / clear_hit_chance,
+                                    total_hit=_bon_hit_eff / clear_hit_chance,
+                                    eligible_hit=_bon_l_elig * execute / clear_hit_chance,
                                     leech_pct_override=leech_frac * clear_hit_chance,
                                 )
                             _apply_dmg(
                                 e,
-                                hit * execute,
+                                _bon_hit_eff,
                                 "primary",
-                                cold_part=cold * execute if bon_can_ail else 0.0,
+                                cold_part=(
+                                    (cold * (1.0 + mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC) if _e_fb_act else cold)
+                                    * execute
+                                    if bon_can_ail
+                                    else 0.0
+                                ),
                                 frz_mult=sw_frz_mult,
+                                now_t=t_cur,
                             )
                             if bon_can_ail and l_base > 0.0:
                                 p_sh = mech.shock_chance(
                                     l_base, e["ail_th"], max(0.1, 1.0 + agg["shock_chance_inc"] / 100.0)
                                 )
                                 e["shock_prob"] = 1.0 - (1.0 - e["shock_prob"]) * (1.0 - p_sh)
-                            if eff_herald_mode == "blood" and not has_wither_disint and p_base > 0.0:
+                            if eff_herald_mode == "blood" and not has_wither_disint and _p_eff_b > 0.0:
                                 # `Daggers.txt:121-126`: Midnight Dirk guarantees Bleeding on Ambushing hits with that weapon.
                                 _amb_bl = (
                                     (0.5 * float(_ambush_bleed_hands)) if (is_amb and _ambush_bleed_hands > 0) else 0.0
@@ -12695,7 +13328,12 @@ def eval_v7_build(
                                 _bl_ch = min(1.0, max(_base_bleed_chance, _amb_bl))
                                 if _bl_ch > 0.0:
                                     e["bleed_prob"] = 1.0 - (1.0 - e["bleed_prob"]) * (1.0 - _bl_ch)
-                                    e["blood_loss"] += p_base * execute * 0.15 * _bl_ch
+                                    _p_bl_b = (
+                                        _p_eff_b * (1.0 + mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC)
+                                        if _e_fb_act
+                                        else _p_eff_b
+                                    )
+                                    e["blood_loss"] += _p_bl_b * execute * 0.15 * _bl_ch
                             if bon_can_ail and bon_has_ice_bite2 and e["frozen"]:
                                 ib_until_t = max(ib_until_t, t_cur + 6.0)
                     # Herald of Thunder bolts hit currently-living target ONLY
@@ -12804,6 +13442,9 @@ def eval_v7_build(
                         dark_cur = 0.0
                         h_base = clear_hit_amb * amb_ratio * anc_clear_mult
                         p_base = clear_phys_amb * amb_ratio * anc_clear_mult
+                        p_half_sa = clear_phys_amb_half * amb_ratio * anc_clear_mult
+                        p_unmit_sa = clear_phys_amb_unmit * amb_ratio * anc_clear_mult
+                        ele_base_sa = clear_ele_amb * amb_ratio * anc_clear_mult
                         l_base = clear_l_amb * amb_ratio * anc_clear_mult
                         c_base = clear_c_amb * amb_ratio * anc_clear_mult
                         p_sw_pc = clear_pc_amb
@@ -12813,6 +13454,9 @@ def eval_v7_build(
                         f_m = anc_clear_mult if is_final else 1.0
                         h_base = clear_hit_norm * f_m
                         p_base = clear_phys_norm * f_m
+                        p_half_sa = clear_phys_norm_half * f_m
+                        p_unmit_sa = clear_phys_norm_unmit * f_m
+                        ele_base_sa = clear_ele_norm * f_m
                         l_base = clear_l_norm * f_m
                         c_base = clear_c_norm * f_m
                         p_sw_pc = clear_pc_norm
@@ -12839,15 +13483,16 @@ def eval_v7_build(
                         ]
                     if not in_range:
                         in_range = [tgt]
-                    if _has_mana_leech and p_base > 0.0 and clear_hit_chance > 1e-9:
+                    _sa_cl_leech_base = ele_base_sa if _sa_oisins_oath else p_base
+                    if _has_mana_leech and _sa_cl_leech_base > 0.0 and clear_hit_chance > 1e-9:
                         cl_landed_tot = h_base / clear_hit_chance
-                        cl_landed_phys = p_base / clear_hit_chance
+                        cl_landed_elig = _sa_cl_leech_base / clear_hit_chance
                         cl_eff_lp = leech_frac * clear_hit_chance
                         for _ in range(n_hits):
                             m_ledger.on_hit(
                                 t_cur,
                                 total_hit=cl_landed_tot,
-                                eligible_hit=cl_landed_phys,
+                                eligible_hit=cl_landed_elig,
                                 leech_pct_override=cl_eff_lp,
                             )
                     sa_frz_mult = cl_frz_mult_base + (1.0 if (is_amb and _sa_has_lunaris) else 0.0)
@@ -12856,17 +13501,39 @@ def eval_v7_build(
                         for _ in range(n_hits):
                             if e["hp"] <= 1e-9:
                                 break
+                            _e_fb_act = e["fully_broken_cl"] and (t_cur < e["fully_broken_until_t"] - 1e-9)
+                            _e_ab_act = (
+                                1.0
+                                if _e_fb_act
+                                else (
+                                    e["armour_broken_frac"]
+                                    if (e["armour_broken_frac"] > 0.0 and t_cur < e["armour_break_until_t"] - 1e-9)
+                                    else 0.0
+                                )
+                            )
+                            _p_eff_s = p_unmit_sa if _e_fb_act else (p_half_sa if _e_ab_act > 0.0 else p_base)
+                            _p_delta_s = (_p_eff_s - p_base) if (_e_fb_act or _e_ab_act > 0.0) else 0.0
+                            _sa_fb_b = (
+                                mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC * (c_base + l_base + _p_eff_s)
+                                if _e_fb_act
+                                else 0.0
+                            )
                             _apply_dmg(
                                 e,
-                                h_base,
+                                h_base + _p_delta_s + _sa_fb_b,
                                 "primary",
-                                cold_part=c_base if _sa_can_ailment else 0.0,
+                                cold_part=(
+                                    (c_base * (1.0 + mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC) if _e_fb_act else c_base)
+                                    if _sa_can_ailment
+                                    else 0.0
+                                ),
                                 frz_mult=sa_frz_mult,
+                                now_t=t_cur,
                             )
                             if _sa_can_ailment and l_base > 0.0:
                                 p_sh = mech.shock_chance(l_base, e["ail_th"], _cl_shock_chance_mult)
                                 e["shock_prob"] = 1.0 - (1.0 - e["shock_prob"]) * (1.0 - p_sh)
-                            if eff_herald_mode == "blood" and not has_wither_disint and p_base > 0.0:
+                            if eff_herald_mode == "blood" and not has_wither_disint and _p_eff_s > 0.0:
                                 # `Daggers.txt:121-126`: Midnight Dirk guarantees Bleeding on Ambushing hits with that weapon.
                                 _amb_bl = (
                                     (0.5 * float(_ambush_bleed_hands)) if (is_amb and _ambush_bleed_hands > 0) else 0.0
@@ -12874,7 +13541,12 @@ def eval_v7_build(
                                 _bl_ch = min(1.0, max(_base_bleed_chance, _amb_bl))
                                 if _bl_ch > 0.0:
                                     e["bleed_prob"] = 1.0 - (1.0 - e["bleed_prob"]) * (1.0 - _bl_ch)
-                                    e["blood_loss"] += p_base * 0.15 * _bl_ch
+                                    _p_bl_s = (
+                                        _p_eff_s * (1.0 + mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC)
+                                        if _e_fb_act
+                                        else _p_eff_s
+                                    )
+                                    e["blood_loss"] += _p_bl_s * 0.15 * _bl_ch
                     if eff_herald_mode == "thunder" and hot_bolts_rem > 1e-9 and herald_thunder_hit > 0.0:
                         alive_hot = [e for e in enemies if e["hp"] > 1e-9]
                         if alive_hot:
@@ -12992,12 +13664,48 @@ def eval_v7_build(
                                 for _ in range(2):
                                     if e["hp"] <= 1e-9:
                                         break
+                                    _e_fb_sh = e["fully_broken_cl"] and (t_echo < e["fully_broken_until_t"] - 1e-9)
+                                    _e_ab_sh = (
+                                        1.0
+                                        if _e_fb_sh
+                                        else (
+                                            e["armour_broken_frac"]
+                                            if (
+                                                e["armour_broken_frac"] > 0.0
+                                                and t_echo < e["armour_break_until_t"] - 1e-9
+                                            )
+                                            else 0.0
+                                        )
+                                    )
+                                    _sh_p_eff = (
+                                        clear_shade_phys_unmit
+                                        if _e_fb_sh
+                                        else (clear_shade_phys_half if _e_ab_sh > 0.0 else clear_shade_phys)
+                                    )
+                                    _sh_p_delta = (
+                                        (_sh_p_eff - clear_shade_phys) if (_e_fb_sh or _e_ab_sh > 0.0) else 0.0
+                                    )
+                                    _sh_fb_b = (
+                                        mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC
+                                        * (clear_shade_c + clear_shade_l + _sh_p_eff)
+                                        if _e_fb_sh
+                                        else 0.0
+                                    )
                                     _apply_dmg(
                                         e,
-                                        clear_shade_hit,
+                                        clear_shade_hit + _sh_p_delta + _sh_fb_b,
                                         "shade",
-                                        cold_part=clear_shade_c if _sa_can_ailment else 0.0,
+                                        cold_part=(
+                                            (
+                                                clear_shade_c * (1.0 + mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC)
+                                                if _e_fb_sh
+                                                else clear_shade_c
+                                            )
+                                            if _sa_can_ailment
+                                            else 0.0
+                                        ),
                                         frz_mult=cl_frz_mult_base,
+                                        now_t=t_echo,
                                     )
                         _resolve_earned_grasps_and_heralds(t_echo)
                         if not any(e["hp"] > 1e-9 for e in enemies):
@@ -13989,7 +14697,18 @@ def eval_v7_build(
         "wither_stacks": round(wither_stacks, 2),
         "wither_chaos_taken_mult": round(wither_chaos_taken_mult, 4),
         "withering_disintegration": bool(has_wither_disint),
-        "dot_dps": 0.0 if has_wither_disint else None,
+        "blackflame_active": bool(_ring_blackflame_on),
+        "ignite_boss_dps": round(ss_dmg_ignite / ss_dur, 1),
+        "blackflame_wither_avg_stacks": round(ss_wither_stacks_w / ss_dur, 2) if _ignite_dot_on else 0.0,
+        "blackflame_ignite_uptime_pct": round(100.0 * ss_ignite_time_w / ss_dur, 2) if _ignite_dot_on else 0.0,
+        "breachlord_fully_broken_uptime_pct": round(100.0 * ss_fb_time / ss_dur, 2),
+        "breachlord_armour_breaks": int(ss_ab_procs),
+        "breachlord_full_breaks": int(ss_fb_procs),
+        "sa_oisins_oath": bool(_sa_oisins_oath),
+        "sa_breachlords_rift": bool(_sa_breachlords_rift),
+        "bon_oisins_oath": bool(bon_has_oisins_oath),
+        "bon_breachlords_rift": bool(bon_has_breachlords_rift),
+        "dot_dps": 0.0 if has_wither_disint else round(ss_dmg_ignite / ss_dur, 1),
         "has_dominion": bool(has_dominion),
         "archon_quality": eff_archon_q,
         "archon_uptime": round(archon_uptime, 4),
@@ -14132,6 +14851,7 @@ def eval_v7_build(
             "use_hollow_form": bool(eff_hollow_form),
             "belt_mode": eff_belt_mode,
             "ring_original_sin": bool(ring_original_sin),
+            "ring_blackflame": bool(_ring_blackflame_on),
             "use_belmunds_bane": bool(use_belmunds_bane),
             "meta_trigger_mode": eff_meta_mode,
             "use_volatile_shades": bool(use_volatile_shades),
@@ -14260,6 +14980,7 @@ def eval_v7_build(
             boots_mode=boots_mode,
             belt_mode=belt_mode,
             ring_original_sin=ring_original_sin,
+            ring_blackflame=ring_blackflame,
             use_belmunds_bane=use_belmunds_bane,
             meta_trigger_mode=meta_trigger_mode,
             meta_comet_supports=meta_comet_supports,
@@ -14410,6 +15131,7 @@ def eval_v7_build(
         "use_hollow_form": bool(eff_hollow_form),
         "belt_mode": eff_belt_mode,
         "ring_original_sin": bool(ring_original_sin),
+        "ring_blackflame": bool(_ring_blackflame_on),
         "use_belmunds_bane": bool(use_belmunds_bane),
         "meta_trigger_mode": eff_meta_mode,
         "meta_comet_supports": list(meta_comet_supports) if meta_comet_supports is not None else None,
@@ -19140,6 +19862,10 @@ def eval_campaign_stage_build(
                     "overkill": 0.0,
                     "impales": 0,
                     "ignites": [],
+                    "armour_broken_frac": 0.0,
+                    "armour_break_until_t": -1.0,
+                    "fully_broken_cl": False,
+                    "fully_broken_until_t": -1.0,
                 }
                 for rar, hp_m, ail_m, px, py in pack_template
             ]

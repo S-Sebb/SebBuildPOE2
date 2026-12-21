@@ -10874,7 +10874,18 @@
         "wither_stacks": 0.0,
         "wither_chaos_taken_mult": 1.0,
         "withering_disintegration": false,
-        "dot_dps": null,
+        "blackflame_active": false,
+        "ignite_boss_dps": 0.0,
+        "blackflame_wither_avg_stacks": 0.0,
+        "blackflame_ignite_uptime_pct": 0.0,
+        "breachlord_fully_broken_uptime_pct": 0.0,
+        "breachlord_armour_breaks": 0,
+        "breachlord_full_breaks": 0,
+        "sa_oisins_oath": false,
+        "sa_breachlords_rift": false,
+        "bon_oisins_oath": false,
+        "bon_breachlords_rift": false,
+        "dot_dps": 0.0,
         "has_dominion": false,
         "archon_quality": 0,
         "archon_uptime": 0.0,
@@ -11022,6 +11033,7 @@
       "use_hollow_form": false,
       "belt_mode": "default",
       "ring_original_sin": false,
+      "ring_blackflame": false,
       "use_belmunds_bane": false,
       "meta_trigger_mode": "none",
       "meta_comet_supports": null,
@@ -12116,7 +12128,18 @@
         "wither_stacks": 0.0,
         "wither_chaos_taken_mult": 1.0,
         "withering_disintegration": false,
-        "dot_dps": null,
+        "blackflame_active": false,
+        "ignite_boss_dps": 0.0,
+        "blackflame_wither_avg_stacks": 0.0,
+        "blackflame_ignite_uptime_pct": 0.0,
+        "breachlord_fully_broken_uptime_pct": 0.0,
+        "breachlord_armour_breaks": 0,
+        "breachlord_full_breaks": 0,
+        "sa_oisins_oath": false,
+        "sa_breachlords_rift": false,
+        "bon_oisins_oath": false,
+        "bon_breachlords_rift": false,
+        "dot_dps": 0.0,
         "has_dominion": false,
         "archon_quality": 0,
         "archon_uptime": 0.0,
@@ -12264,6 +12287,7 @@
       "use_hollow_form": false,
       "belt_mode": "default",
       "ring_original_sin": false,
+      "ring_blackflame": false,
       "use_belmunds_bane": false,
       "meta_trigger_mode": "none",
       "meta_comet_supports": null,
@@ -13399,6 +13423,7 @@
       "use_hollow_form": false,
       "belt_mode": "default",
       "ring_original_sin": false,
+      "ring_blackflame": false,
       "use_belmunds_bane": false,
       "meta_trigger_mode": "none",
       "meta_comet_supports": null,
@@ -13910,7 +13935,18 @@
         "wither_stacks": 0.0,
         "wither_chaos_taken_mult": 1.0,
         "withering_disintegration": false,
-        "dot_dps": null,
+        "blackflame_active": false,
+        "ignite_boss_dps": 0.0,
+        "blackflame_wither_avg_stacks": 0.0,
+        "blackflame_ignite_uptime_pct": 0.0,
+        "breachlord_fully_broken_uptime_pct": 0.0,
+        "breachlord_armour_breaks": 0,
+        "breachlord_full_breaks": 0,
+        "sa_oisins_oath": false,
+        "sa_breachlords_rift": false,
+        "bon_oisins_oath": false,
+        "bon_breachlords_rift": false,
+        "dot_dps": 0.0,
         "has_dominion": false,
         "archon_quality": 0,
         "archon_uptime": 0.0,
@@ -14755,6 +14791,7 @@
       "use_hollow_form": false,
       "belt_mode": "default",
       "ring_original_sin": false,
+      "ring_blackflame": false,
       "use_belmunds_bane": true,
       "meta_trigger_mode": "none",
       "meta_comet_supports": null,
@@ -15242,7 +15279,18 @@
         "wither_stacks": 0.0,
         "wither_chaos_taken_mult": 1.0,
         "withering_disintegration": false,
-        "dot_dps": null,
+        "blackflame_active": false,
+        "ignite_boss_dps": 0.0,
+        "blackflame_wither_avg_stacks": 0.0,
+        "blackflame_ignite_uptime_pct": 0.0,
+        "breachlord_fully_broken_uptime_pct": 0.0,
+        "breachlord_armour_breaks": 0,
+        "breachlord_full_breaks": 0,
+        "sa_oisins_oath": false,
+        "sa_breachlords_rift": false,
+        "bon_oisins_oath": false,
+        "bon_breachlords_rift": false,
+        "dot_dps": 0.0,
         "has_dominion": false,
         "archon_quality": 0,
         "archon_uptime": 0.0,
@@ -16655,11 +16703,11 @@
         "mana_link_search": {
           "profiles": {
             "flat_ele_dmg": {
-              "tried": 37,
-              "passed_on_input_map": 19,
-              "without_efficiency": 11,
-              "without_boss_efficiency": 11,
-              "without_clear_efficiency": 19,
+              "tried": 45,
+              "passed_on_input_map": 26,
+              "without_efficiency": 17,
+              "without_boss_efficiency": 17,
+              "without_clear_efficiency": 26,
               "best_score_on_input_map": 218.7731
             }
           },
@@ -16689,14 +16737,14 @@
           },
           "groups_by_profile": {
             "flat_ele_dmg": {
-              "sa_supports": 37,
+              "sa_supports": 44,
               "bon_supports": 21
             }
           },
           "best_score_on_input_map": {
             "flat_ele_dmg": 225.1666
           },
-          "pairs_before_attribute_and_combat_checks": 777,
+          "pairs_before_attribute_and_combat_checks": 924,
           "finalist_pairs_replayed": 25,
           "qualified_on_input_map": 21,
           "before": 225.1666,
@@ -17510,27 +17558,27 @@
         "mana_link_search": {
           "profiles": {
             "flat_ele_dmg": {
-              "tried": 121,
-              "passed_on_input_map": 52,
-              "without_efficiency": 17,
-              "without_boss_efficiency": 17,
-              "without_clear_efficiency": 52,
+              "tried": 165,
+              "passed_on_input_map": 77,
+              "without_efficiency": 34,
+              "without_boss_efficiency": 34,
+              "without_clear_efficiency": 77,
               "best_score_on_input_map": 200.6467
             },
             "flat_ele_dmg+leech": {
-              "tried": 121,
-              "passed_on_input_map": 76,
-              "without_efficiency": 41,
-              "without_boss_efficiency": 41,
-              "without_clear_efficiency": 76,
+              "tried": 165,
+              "passed_on_input_map": 111,
+              "without_efficiency": 68,
+              "without_boss_efficiency": 68,
+              "without_clear_efficiency": 111,
               "best_score_on_input_map": 200.6467
             },
             "flat_ele_dmg+double_leech": {
-              "tried": 121,
-              "passed_on_input_map": 98,
-              "without_efficiency": 63,
-              "without_boss_efficiency": 63,
-              "without_clear_efficiency": 98,
+              "tried": 165,
+              "passed_on_input_map": 133,
+              "without_efficiency": 90,
+              "without_boss_efficiency": 90,
+              "without_clear_efficiency": 133,
               "best_score_on_input_map": 200.6467
             }
           },
@@ -17563,26 +17611,26 @@
           },
           "groups_by_profile": {
             "flat_ele_dmg+double_leech": {
-              "sa_supports": 121,
+              "sa_supports": 156,
               "bon_supports": 120
             },
             "flat_ele_dmg": {
-              "sa_supports": 121,
+              "sa_supports": 156,
               "bon_supports": 120
             },
             "flat_ele_dmg+leech": {
-              "sa_supports": 121,
+              "sa_supports": 156,
               "bon_supports": 120
             }
           },
           "best_score_on_input_map": {
             "flat_ele_dmg+double_leech": 210.2351,
-            "flat_ele_dmg": 187.1646,
+            "flat_ele_dmg": 199.8212,
             "flat_ele_dmg+leech": 210.2351
           },
-          "pairs_before_attribute_and_combat_checks": 43560,
-          "finalist_pairs_replayed": 180,
-          "qualified_on_input_map": 132,
+          "pairs_before_attribute_and_combat_checks": 56160,
+          "finalist_pairs_replayed": 207,
+          "qualified_on_input_map": 159,
           "before": 210.2351,
           "after": 210.2351,
           "profile": "flat_ele_dmg+double_leech",
@@ -18411,27 +18459,27 @@
         "mana_link_search": {
           "profiles": {
             "flat_ele_dmg": {
-              "tried": 561,
-              "passed_on_input_map": 561,
-              "without_efficiency": 456,
-              "without_boss_efficiency": 456,
-              "without_clear_efficiency": 561,
+              "tried": 680,
+              "passed_on_input_map": 665,
+              "without_efficiency": 546,
+              "without_boss_efficiency": 546,
+              "without_clear_efficiency": 665,
               "best_score_on_input_map": 127.7499
             },
             "flat_ele_dmg+leech": {
-              "tried": 561,
-              "passed_on_input_map": 539,
-              "without_efficiency": 434,
-              "without_boss_efficiency": 434,
-              "without_clear_efficiency": 539,
+              "tried": 680,
+              "passed_on_input_map": 643,
+              "without_efficiency": 524,
+              "without_boss_efficiency": 524,
+              "without_clear_efficiency": 643,
               "best_score_on_input_map": 127.7499
             },
             "flat_ele_dmg+double_leech": {
-              "tried": 561,
-              "passed_on_input_map": 528,
-              "without_efficiency": 423,
-              "without_boss_efficiency": 423,
-              "without_clear_efficiency": 528,
+              "tried": 680,
+              "passed_on_input_map": 632,
+              "without_efficiency": 513,
+              "without_boss_efficiency": 513,
+              "without_clear_efficiency": 632,
               "best_score_on_input_map": 127.7499
             }
           },
@@ -18465,15 +18513,15 @@
           },
           "groups_by_profile": {
             "flat_ele_dmg": {
-              "sa_supports": 561,
+              "sa_supports": 665,
               "bon_supports": 455
             },
             "flat_ele_dmg+leech": {
-              "sa_supports": 561,
+              "sa_supports": 665,
               "bon_supports": 455
             },
             "flat_ele_dmg+double_leech": {
-              "sa_supports": 561,
+              "sa_supports": 665,
               "bon_supports": 455
             }
           },
@@ -18482,7 +18530,7 @@
             "flat_ele_dmg+leech": 131.4664,
             "flat_ele_dmg+double_leech": 131.4664
           },
-          "pairs_before_attribute_and_combat_checks": 765765,
+          "pairs_before_attribute_and_combat_checks": 907725,
           "finalist_pairs_replayed": 240,
           "qualified_on_input_map": 240,
           "before": 130.9421,
@@ -19318,28 +19366,28 @@
         "mana_link_search": {
           "profiles": {
             "flat_ele_dmg": {
-              "tried": 3877,
-              "passed_on_input_map": 2146,
-              "without_efficiency": 1782,
-              "without_boss_efficiency": 1782,
-              "without_clear_efficiency": 2146,
+              "tried": 4845,
+              "passed_on_input_map": 2781,
+              "without_efficiency": 2339,
+              "without_boss_efficiency": 2339,
+              "without_clear_efficiency": 2781,
               "best_score_on_input_map": 112.5263
             },
             "flat_ele_dmg+leech": {
-              "tried": 3877,
-              "passed_on_input_map": 1470,
-              "without_efficiency": 1106,
-              "without_boss_efficiency": 1106,
-              "without_clear_efficiency": 1470,
+              "tried": 4845,
+              "passed_on_input_map": 1984,
+              "without_efficiency": 1542,
+              "without_boss_efficiency": 1542,
+              "without_clear_efficiency": 1984,
               "best_score_on_input_map": 112.5263
             },
             "flat_ele_dmg+double_leech": {
-              "tried": 3877,
-              "passed_on_input_map": 741,
-              "without_efficiency": 385,
-              "without_boss_efficiency": 385,
-              "without_clear_efficiency": 741,
-              "best_score_on_input_map": 96.3848
+              "tried": 4845,
+              "passed_on_input_map": 1092,
+              "without_efficiency": 658,
+              "without_boss_efficiency": 658,
+              "without_clear_efficiency": 1092,
+              "best_score_on_input_map": 108.1523
             }
           },
           "selected": "flat_ele_dmg",
@@ -19372,26 +19420,26 @@
           },
           "groups_by_profile": {
             "flat_ele_dmg": {
-              "sa_supports": 3877,
+              "sa_supports": 4692,
               "bon_supports": 2380
             },
             "flat_ele_dmg+leech": {
-              "sa_supports": 3877,
+              "sa_supports": 4692,
               "bon_supports": 2380
             },
             "flat_ele_dmg+double_leech": {
-              "sa_supports": 3877,
+              "sa_supports": 4692,
               "bon_supports": 2380
             }
           },
           "best_score_on_input_map": {
             "flat_ele_dmg": 114.6999,
-            "flat_ele_dmg+leech": 102.2314,
-            "flat_ele_dmg+double_leech": 100.4299
+            "flat_ele_dmg+leech": 112.009,
+            "flat_ele_dmg+double_leech": 106.6458
           },
-          "pairs_before_attribute_and_combat_checks": 27681780,
-          "finalist_pairs_replayed": 408,
-          "qualified_on_input_map": 298,
+          "pairs_before_attribute_and_combat_checks": 33500880,
+          "finalist_pairs_replayed": 420,
+          "qualified_on_input_map": 309,
           "before": 114.6999,
           "after": 114.6999,
           "profile": "flat_ele_dmg",
@@ -20180,27 +20228,27 @@
         "mana_link_search": {
           "profiles": {
             "flat_ele_dmg": {
-              "tried": 7316,
-              "passed_on_input_map": 6462,
-              "without_efficiency": 5396,
-              "without_boss_efficiency": 5396,
-              "without_clear_efficiency": 6462,
+              "tried": 8855,
+              "passed_on_input_map": 7723,
+              "without_efficiency": 6483,
+              "without_boss_efficiency": 6483,
+              "without_clear_efficiency": 7723,
               "best_score_on_input_map": 111.1497
             },
             "flat_ele_dmg+leech": {
-              "tried": 7316,
-              "passed_on_input_map": 6338,
-              "without_efficiency": 5272,
-              "without_boss_efficiency": 5272,
-              "without_clear_efficiency": 6338,
+              "tried": 8855,
+              "passed_on_input_map": 7599,
+              "without_efficiency": 6359,
+              "without_boss_efficiency": 6359,
+              "without_clear_efficiency": 7599,
               "best_score_on_input_map": 111.1497
             },
             "flat_ele_dmg+double_leech": {
-              "tried": 7316,
-              "passed_on_input_map": 5367,
-              "without_efficiency": 4301,
-              "without_boss_efficiency": 4301,
-              "without_clear_efficiency": 5367,
+              "tried": 8855,
+              "passed_on_input_map": 6595,
+              "without_efficiency": 5355,
+              "without_boss_efficiency": 5355,
+              "without_clear_efficiency": 6595,
               "best_score_on_input_map": 111.1497
             }
           },
@@ -20236,15 +20284,15 @@
           },
           "groups_by_profile": {
             "flat_ele_dmg": {
-              "sa_supports": 6937,
+              "sa_supports": 8228,
               "bon_supports": 3740
             },
             "flat_ele_dmg+leech": {
-              "sa_supports": 6937,
+              "sa_supports": 8228,
               "bon_supports": 3740
             },
             "flat_ele_dmg+double_leech": {
-              "sa_supports": 6937,
+              "sa_supports": 8228,
               "bon_supports": 3740
             }
           },
@@ -20253,7 +20301,7 @@
             "flat_ele_dmg+leech": 116.7578,
             "flat_ele_dmg+double_leech": 116.7578
           },
-          "pairs_before_attribute_and_combat_checks": 77833140,
+          "pairs_before_attribute_and_combat_checks": 92318160,
           "finalist_pairs_replayed": 588,
           "qualified_on_input_map": 465,
           "before": 116.7578,
@@ -21123,27 +21171,27 @@
         "mana_link_search": {
           "profiles": {
             "flat_ele_dmg": {
-              "tried": 7316,
-              "passed_on_input_map": 6912,
-              "without_efficiency": 5636,
-              "without_boss_efficiency": 5636,
-              "without_clear_efficiency": 6912,
+              "tried": 8855,
+              "passed_on_input_map": 8203,
+              "without_efficiency": 6739,
+              "without_boss_efficiency": 6739,
+              "without_clear_efficiency": 8203,
               "best_score_on_input_map": 86.9258
             },
             "flat_ele_dmg+leech": {
-              "tried": 7316,
-              "passed_on_input_map": 6897,
-              "without_efficiency": 5621,
-              "without_boss_efficiency": 5621,
-              "without_clear_efficiency": 6897,
+              "tried": 8855,
+              "passed_on_input_map": 8188,
+              "without_efficiency": 6724,
+              "without_boss_efficiency": 6724,
+              "without_clear_efficiency": 8188,
               "best_score_on_input_map": 86.9258
             },
             "flat_ele_dmg+double_leech": {
-              "tried": 7316,
-              "passed_on_input_map": 6554,
-              "without_efficiency": 5278,
-              "without_boss_efficiency": 5278,
-              "without_clear_efficiency": 6554,
+              "tried": 8855,
+              "passed_on_input_map": 7845,
+              "without_efficiency": 6381,
+              "without_boss_efficiency": 6381,
+              "without_clear_efficiency": 7845,
               "best_score_on_input_map": 86.9258
             }
           },
@@ -21179,15 +21227,15 @@
           },
           "groups_by_profile": {
             "flat_ele_dmg": {
-              "sa_supports": 6937,
+              "sa_supports": 8228,
               "bon_supports": 3740
             },
             "flat_ele_dmg+leech": {
-              "sa_supports": 6937,
+              "sa_supports": 8228,
               "bon_supports": 3740
             },
             "flat_ele_dmg+double_leech": {
-              "sa_supports": 6937,
+              "sa_supports": 8228,
               "bon_supports": 3740
             }
           },
@@ -21196,7 +21244,7 @@
             "flat_ele_dmg+leech": 89.5854,
             "flat_ele_dmg+double_leech": 89.5854
           },
-          "pairs_before_attribute_and_combat_checks": 77833140,
+          "pairs_before_attribute_and_combat_checks": 92318160,
           "finalist_pairs_replayed": 675,
           "qualified_on_input_map": 570,
           "before": 89.5854,
@@ -28129,8 +28177,8 @@
           ]
         },
         "post_jewel_support_reopt": {
-          "candidates_screened": 142,
-          "pairs_full_verified": 26,
+          "candidates_screened": 147,
+          "pairs_full_verified": 27,
           "winner_source": "current",
           "winner_supports": [
             "Close Combat II",
@@ -30054,7 +30102,7 @@
         },
         "limitations": "Bounded deterministic coordinate + local branch-swap search (max 64 round-robin generated SA support combos per style incl. Concentrated Area & Embitter + post-jewel/pre-freeze benchmark & 1-swap co-optimization, 9 endgame dagger bases, 7 suffix/leech/regen profiles, 6 rune profiles, 17 anoints, 9 jewel families); special-currency & Vaal unique variants integrated via core.special_variants using committed 2026-12-16 market snapshot only (0 live price queries; unmodeled mechanics & Winter's Bite Impale/Mana Remnants isolated separately).",
         "freeze_loadouts": {
-          "screened": 4696,
+          "screened": 5592,
           "screen_passed": 0,
           "detailed_replays": 0,
           "adopted": false,
@@ -30119,7 +30167,7 @@
         "mana_link_search": {
           "profiles": {
             "helm_ruin": {
-              "tried": 560,
+              "tried": 630,
               "passed_on_input_map": 1,
               "without_efficiency": 0,
               "without_boss_efficiency": 0,
@@ -30138,7 +30186,7 @@
               "best_score_on_input_map": 492.3376
             },
             "helm_ruin+leech": {
-              "tried": 560,
+              "tried": 630,
               "passed_on_input_map": 0,
               "without_efficiency": 0,
               "without_boss_efficiency": 0,
@@ -30156,10 +30204,10 @@
               }
             },
             "helm_ruin+glove_leech": {
-              "tried": 560,
-              "passed_on_input_map": 5,
+              "tried": 630,
+              "passed_on_input_map": 6,
               "without_efficiency": 0,
-              "without_boss_efficiency": 1,
+              "without_boss_efficiency": 2,
               "without_clear_efficiency": 0,
               "same_links": {
                 "accepted": true,
@@ -30175,7 +30223,7 @@
               "best_score_on_input_map": 472.3139
             },
             "helm_ruin+double_leech": {
-              "tried": 560,
+              "tried": 630,
               "passed_on_input_map": 0,
               "without_efficiency": 0,
               "without_boss_efficiency": 0,
@@ -30253,8 +30301,8 @@
           "selected": "asc_grace_sunder_thunder_unbound"
         },
         "settled_boss_links": {
-          "replayed": 52506,
-          "passed_on_input_map": 9938,
+          "replayed": 65588,
+          "passed_on_input_map": 12714,
           "before": 500.8641,
           "after": 500.8641,
           "supports": [
@@ -32122,6 +32170,7 @@
               "use_hollow_form": false,
               "belt_mode": "default",
               "ring_original_sin": false,
+              "ring_blackflame": false,
               "use_belmunds_bane": false,
               "meta_trigger_mode": "none",
               "meta_comet_supports": null,
@@ -32683,6 +32732,7 @@
               "use_hollow_form": false,
               "belt_mode": "default",
               "ring_original_sin": true,
+              "ring_blackflame": false,
               "use_belmunds_bane": false,
               "meta_trigger_mode": "none",
               "meta_comet_supports": null,
@@ -33165,23 +33215,23 @@
             }
           ],
           "incumbent_baseline": null,
-          "total_legal_candidates_evaluated": 61516,
+          "total_legal_candidates_evaluated": 61632,
           "qualifying_candidates_count": 2963,
           "ascendancy_coverage": {
             "invoker": {
-              "attempted": 64362,
-              "accepted": 42503,
-              "rejected": 21859
+              "attempted": 64505,
+              "accepted": 42603,
+              "rejected": 21902
             },
             "acolyte_of_chayula": {
-              "attempted": 25704,
-              "accepted": 16426,
-              "rejected": 9278
+              "attempted": 25755,
+              "accepted": 16434,
+              "rejected": 9321
             },
             "martial_artist": {
-              "attempted": 4093,
-              "accepted": 2587,
-              "rejected": 1506
+              "attempted": 4104,
+              "accepted": 2595,
+              "rejected": 1509
             }
           }
         },
@@ -35376,7 +35426,7 @@
           ]
         },
         "post_jewel_support_reopt": {
-          "candidates_screened": 142,
+          "candidates_screened": 152,
           "pairs_full_verified": 28,
           "winner_source": "oneswap:Close Combat II->Overabundance II",
           "winner_supports": [
@@ -37746,7 +37796,7 @@
         },
         "limitations": "Bounded deterministic coordinate + local branch-swap search (max 64 round-robin generated SA support combos per style incl. Concentrated Area & Embitter + post-jewel/pre-freeze benchmark & 1-swap co-optimization, 9 endgame dagger bases, 7 suffix/leech/regen profiles, 6 rune profiles, 17 anoints, 9 jewel families); special-currency & Vaal unique variants integrated via core.special_variants using committed 2026-12-16 market snapshot only (0 live price queries; unmodeled mechanics & Winter's Bite Impale/Mana Remnants isolated separately).",
         "freeze_loadouts": {
-          "screened": 2088,
+          "screened": 3002,
           "screen_passed": 0,
           "detailed_replays": 0,
           "adopted": false,
@@ -37791,7 +37841,7 @@
         "mana_link_search": {
           "profiles": {
             "helm_ruin": {
-              "tried": 4480,
+              "tried": 5632,
               "passed_on_input_map": 52,
               "without_efficiency": 0,
               "without_boss_efficiency": 0,
@@ -37810,11 +37860,11 @@
               "best_score_on_input_map": 627.7442
             },
             "helm_ruin+leech": {
-              "tried": 4480,
-              "passed_on_input_map": 25,
+              "tried": 5632,
+              "passed_on_input_map": 45,
               "without_efficiency": 0,
-              "without_boss_efficiency": 0,
-              "without_clear_efficiency": 0,
+              "without_boss_efficiency": 13,
+              "without_clear_efficiency": 7,
               "same_links": {
                 "accepted": true,
                 "leech_pct_frac": 0.067,
@@ -37829,11 +37879,11 @@
               "best_score_on_input_map": 627.7442
             },
             "helm_ruin+glove_leech": {
-              "tried": 4480,
-              "passed_on_input_map": 89,
-              "without_efficiency": 0,
-              "without_boss_efficiency": 32,
-              "without_clear_efficiency": 0,
+              "tried": 5632,
+              "passed_on_input_map": 157,
+              "without_efficiency": 14,
+              "without_boss_efficiency": 78,
+              "without_clear_efficiency": 36,
               "same_links": {
                 "accepted": true,
                 "leech_pct_frac": 0.078,
@@ -37845,14 +37895,14 @@
                 "min_mana_pct": 87.3,
                 "clear_min_mana_pct": 74.9
               },
-              "best_score_on_input_map": 607.0254
+              "best_score_on_input_map": 607.4003
             },
             "helm_ruin+double_leech": {
-              "tried": 4480,
-              "passed_on_input_map": 11,
+              "tried": 5632,
+              "passed_on_input_map": 30,
               "without_efficiency": 0,
-              "without_boss_efficiency": 0,
-              "without_clear_efficiency": 0,
+              "without_boss_efficiency": 8,
+              "without_clear_efficiency": 11,
               "same_links": {
                 "accepted": false,
                 "leech_pct_frac": 0.134,
@@ -37909,8 +37959,8 @@
           "selected": "asc_ee_grace_sunder_thunder"
         },
         "settled_boss_links": {
-          "replayed": 63447,
-          "passed_on_input_map": 14147,
+          "replayed": 96620,
+          "passed_on_input_map": 22140,
           "before": 628.0384,
           "after": 631.5158,
           "supports": [
@@ -39557,6 +39607,7 @@
               "use_hollow_form": false,
               "belt_mode": "default",
               "ring_original_sin": false,
+              "ring_blackflame": false,
               "use_belmunds_bane": false,
               "meta_trigger_mode": "none",
               "meta_comet_supports": null,
@@ -40069,6 +40120,7 @@
               "use_hollow_form": false,
               "belt_mode": "default",
               "ring_original_sin": false,
+              "ring_blackflame": false,
               "use_belmunds_bane": false,
               "meta_trigger_mode": "none",
               "meta_comet_supports": null,
@@ -40533,23 +40585,23 @@
             }
           ],
           "incumbent_baseline": null,
-          "total_legal_candidates_evaluated": 39492,
-          "qualifying_candidates_count": 14460,
+          "total_legal_candidates_evaluated": 39603,
+          "qualifying_candidates_count": 14510,
           "ascendancy_coverage": {
             "invoker": {
-              "attempted": 39065,
-              "accepted": 17193,
-              "rejected": 21872
+              "attempted": 39155,
+              "accepted": 17235,
+              "rejected": 21920
             },
             "acolyte_of_chayula": {
-              "attempted": 31211,
-              "accepted": 20160,
-              "rejected": 11051
+              "attempted": 31293,
+              "accepted": 20223,
+              "rejected": 11070
             },
             "martial_artist": {
-              "attempted": 4403,
-              "accepted": 2139,
-              "rejected": 2264
+              "attempted": 4417,
+              "accepted": 2145,
+              "rejected": 2272
             }
           }
         },
@@ -43206,11 +43258,11 @@
         "mana_link_search": {
           "profiles": {
             "flat_ele_dmg": {
-              "tried": 37,
-              "passed_on_input_map": 19,
-              "without_efficiency": 11,
-              "without_boss_efficiency": 11,
-              "without_clear_efficiency": 19,
+              "tried": 45,
+              "passed_on_input_map": 26,
+              "without_efficiency": 17,
+              "without_boss_efficiency": 17,
+              "without_clear_efficiency": 26,
               "best_score_on_input_map": 218.7731
             }
           },
@@ -43240,14 +43292,14 @@
           },
           "groups_by_profile": {
             "flat_ele_dmg": {
-              "sa_supports": 37,
+              "sa_supports": 44,
               "bon_supports": 21
             }
           },
           "best_score_on_input_map": {
             "flat_ele_dmg": 225.1666
           },
-          "pairs_before_attribute_and_combat_checks": 777,
+          "pairs_before_attribute_and_combat_checks": 924,
           "finalist_pairs_replayed": 25,
           "qualified_on_input_map": 21,
           "before": 225.1666,
@@ -44061,27 +44113,27 @@
         "mana_link_search": {
           "profiles": {
             "flat_ele_dmg": {
-              "tried": 121,
-              "passed_on_input_map": 52,
-              "without_efficiency": 17,
-              "without_boss_efficiency": 17,
-              "without_clear_efficiency": 52,
+              "tried": 165,
+              "passed_on_input_map": 77,
+              "without_efficiency": 34,
+              "without_boss_efficiency": 34,
+              "without_clear_efficiency": 77,
               "best_score_on_input_map": 200.6467
             },
             "flat_ele_dmg+leech": {
-              "tried": 121,
-              "passed_on_input_map": 76,
-              "without_efficiency": 41,
-              "without_boss_efficiency": 41,
-              "without_clear_efficiency": 76,
+              "tried": 165,
+              "passed_on_input_map": 111,
+              "without_efficiency": 68,
+              "without_boss_efficiency": 68,
+              "without_clear_efficiency": 111,
               "best_score_on_input_map": 200.6467
             },
             "flat_ele_dmg+double_leech": {
-              "tried": 121,
-              "passed_on_input_map": 98,
-              "without_efficiency": 63,
-              "without_boss_efficiency": 63,
-              "without_clear_efficiency": 98,
+              "tried": 165,
+              "passed_on_input_map": 133,
+              "without_efficiency": 90,
+              "without_boss_efficiency": 90,
+              "without_clear_efficiency": 133,
               "best_score_on_input_map": 200.6467
             }
           },
@@ -44114,26 +44166,26 @@
           },
           "groups_by_profile": {
             "flat_ele_dmg+double_leech": {
-              "sa_supports": 121,
+              "sa_supports": 156,
               "bon_supports": 120
             },
             "flat_ele_dmg": {
-              "sa_supports": 121,
+              "sa_supports": 156,
               "bon_supports": 120
             },
             "flat_ele_dmg+leech": {
-              "sa_supports": 121,
+              "sa_supports": 156,
               "bon_supports": 120
             }
           },
           "best_score_on_input_map": {
             "flat_ele_dmg+double_leech": 210.2351,
-            "flat_ele_dmg": 187.1646,
+            "flat_ele_dmg": 199.8212,
             "flat_ele_dmg+leech": 210.2351
           },
-          "pairs_before_attribute_and_combat_checks": 43560,
-          "finalist_pairs_replayed": 180,
-          "qualified_on_input_map": 132,
+          "pairs_before_attribute_and_combat_checks": 56160,
+          "finalist_pairs_replayed": 207,
+          "qualified_on_input_map": 159,
           "before": 210.2351,
           "after": 210.2351,
           "profile": "flat_ele_dmg+double_leech",
@@ -44962,27 +45014,27 @@
         "mana_link_search": {
           "profiles": {
             "flat_ele_dmg": {
-              "tried": 561,
-              "passed_on_input_map": 561,
-              "without_efficiency": 456,
-              "without_boss_efficiency": 456,
-              "without_clear_efficiency": 561,
+              "tried": 680,
+              "passed_on_input_map": 665,
+              "without_efficiency": 546,
+              "without_boss_efficiency": 546,
+              "without_clear_efficiency": 665,
               "best_score_on_input_map": 127.7499
             },
             "flat_ele_dmg+leech": {
-              "tried": 561,
-              "passed_on_input_map": 539,
-              "without_efficiency": 434,
-              "without_boss_efficiency": 434,
-              "without_clear_efficiency": 539,
+              "tried": 680,
+              "passed_on_input_map": 643,
+              "without_efficiency": 524,
+              "without_boss_efficiency": 524,
+              "without_clear_efficiency": 643,
               "best_score_on_input_map": 127.7499
             },
             "flat_ele_dmg+double_leech": {
-              "tried": 561,
-              "passed_on_input_map": 528,
-              "without_efficiency": 423,
-              "without_boss_efficiency": 423,
-              "without_clear_efficiency": 528,
+              "tried": 680,
+              "passed_on_input_map": 632,
+              "without_efficiency": 513,
+              "without_boss_efficiency": 513,
+              "without_clear_efficiency": 632,
               "best_score_on_input_map": 127.7499
             }
           },
@@ -45016,15 +45068,15 @@
           },
           "groups_by_profile": {
             "flat_ele_dmg": {
-              "sa_supports": 561,
+              "sa_supports": 665,
               "bon_supports": 455
             },
             "flat_ele_dmg+leech": {
-              "sa_supports": 561,
+              "sa_supports": 665,
               "bon_supports": 455
             },
             "flat_ele_dmg+double_leech": {
-              "sa_supports": 561,
+              "sa_supports": 665,
               "bon_supports": 455
             }
           },
@@ -45033,7 +45085,7 @@
             "flat_ele_dmg+leech": 131.4664,
             "flat_ele_dmg+double_leech": 131.4664
           },
-          "pairs_before_attribute_and_combat_checks": 765765,
+          "pairs_before_attribute_and_combat_checks": 907725,
           "finalist_pairs_replayed": 240,
           "qualified_on_input_map": 240,
           "before": 130.9421,
@@ -45869,28 +45921,28 @@
         "mana_link_search": {
           "profiles": {
             "flat_ele_dmg": {
-              "tried": 3877,
-              "passed_on_input_map": 2146,
-              "without_efficiency": 1782,
-              "without_boss_efficiency": 1782,
-              "without_clear_efficiency": 2146,
+              "tried": 4845,
+              "passed_on_input_map": 2781,
+              "without_efficiency": 2339,
+              "without_boss_efficiency": 2339,
+              "without_clear_efficiency": 2781,
               "best_score_on_input_map": 112.5263
             },
             "flat_ele_dmg+leech": {
-              "tried": 3877,
-              "passed_on_input_map": 1470,
-              "without_efficiency": 1106,
-              "without_boss_efficiency": 1106,
-              "without_clear_efficiency": 1470,
+              "tried": 4845,
+              "passed_on_input_map": 1984,
+              "without_efficiency": 1542,
+              "without_boss_efficiency": 1542,
+              "without_clear_efficiency": 1984,
               "best_score_on_input_map": 112.5263
             },
             "flat_ele_dmg+double_leech": {
-              "tried": 3877,
-              "passed_on_input_map": 741,
-              "without_efficiency": 385,
-              "without_boss_efficiency": 385,
-              "without_clear_efficiency": 741,
-              "best_score_on_input_map": 96.3848
+              "tried": 4845,
+              "passed_on_input_map": 1092,
+              "without_efficiency": 658,
+              "without_boss_efficiency": 658,
+              "without_clear_efficiency": 1092,
+              "best_score_on_input_map": 108.1523
             }
           },
           "selected": "flat_ele_dmg",
@@ -45923,26 +45975,26 @@
           },
           "groups_by_profile": {
             "flat_ele_dmg": {
-              "sa_supports": 3877,
+              "sa_supports": 4692,
               "bon_supports": 2380
             },
             "flat_ele_dmg+leech": {
-              "sa_supports": 3877,
+              "sa_supports": 4692,
               "bon_supports": 2380
             },
             "flat_ele_dmg+double_leech": {
-              "sa_supports": 3877,
+              "sa_supports": 4692,
               "bon_supports": 2380
             }
           },
           "best_score_on_input_map": {
             "flat_ele_dmg": 114.6999,
-            "flat_ele_dmg+leech": 102.2314,
-            "flat_ele_dmg+double_leech": 100.4299
+            "flat_ele_dmg+leech": 112.009,
+            "flat_ele_dmg+double_leech": 106.6458
           },
-          "pairs_before_attribute_and_combat_checks": 27681780,
-          "finalist_pairs_replayed": 408,
-          "qualified_on_input_map": 298,
+          "pairs_before_attribute_and_combat_checks": 33500880,
+          "finalist_pairs_replayed": 420,
+          "qualified_on_input_map": 309,
           "before": 114.6999,
           "after": 114.6999,
           "profile": "flat_ele_dmg",
@@ -46731,27 +46783,27 @@
         "mana_link_search": {
           "profiles": {
             "flat_ele_dmg": {
-              "tried": 7316,
-              "passed_on_input_map": 6462,
-              "without_efficiency": 5396,
-              "without_boss_efficiency": 5396,
-              "without_clear_efficiency": 6462,
+              "tried": 8855,
+              "passed_on_input_map": 7723,
+              "without_efficiency": 6483,
+              "without_boss_efficiency": 6483,
+              "without_clear_efficiency": 7723,
               "best_score_on_input_map": 111.1497
             },
             "flat_ele_dmg+leech": {
-              "tried": 7316,
-              "passed_on_input_map": 6338,
-              "without_efficiency": 5272,
-              "without_boss_efficiency": 5272,
-              "without_clear_efficiency": 6338,
+              "tried": 8855,
+              "passed_on_input_map": 7599,
+              "without_efficiency": 6359,
+              "without_boss_efficiency": 6359,
+              "without_clear_efficiency": 7599,
               "best_score_on_input_map": 111.1497
             },
             "flat_ele_dmg+double_leech": {
-              "tried": 7316,
-              "passed_on_input_map": 5367,
-              "without_efficiency": 4301,
-              "without_boss_efficiency": 4301,
-              "without_clear_efficiency": 5367,
+              "tried": 8855,
+              "passed_on_input_map": 6595,
+              "without_efficiency": 5355,
+              "without_boss_efficiency": 5355,
+              "without_clear_efficiency": 6595,
               "best_score_on_input_map": 111.1497
             }
           },
@@ -46787,15 +46839,15 @@
           },
           "groups_by_profile": {
             "flat_ele_dmg": {
-              "sa_supports": 6937,
+              "sa_supports": 8228,
               "bon_supports": 3740
             },
             "flat_ele_dmg+leech": {
-              "sa_supports": 6937,
+              "sa_supports": 8228,
               "bon_supports": 3740
             },
             "flat_ele_dmg+double_leech": {
-              "sa_supports": 6937,
+              "sa_supports": 8228,
               "bon_supports": 3740
             }
           },
@@ -46804,7 +46856,7 @@
             "flat_ele_dmg+leech": 116.7578,
             "flat_ele_dmg+double_leech": 116.7578
           },
-          "pairs_before_attribute_and_combat_checks": 77833140,
+          "pairs_before_attribute_and_combat_checks": 92318160,
           "finalist_pairs_replayed": 588,
           "qualified_on_input_map": 465,
           "before": 116.7578,
@@ -47674,27 +47726,27 @@
         "mana_link_search": {
           "profiles": {
             "flat_ele_dmg": {
-              "tried": 7316,
-              "passed_on_input_map": 6912,
-              "without_efficiency": 5636,
-              "without_boss_efficiency": 5636,
-              "without_clear_efficiency": 6912,
+              "tried": 8855,
+              "passed_on_input_map": 8203,
+              "without_efficiency": 6739,
+              "without_boss_efficiency": 6739,
+              "without_clear_efficiency": 8203,
               "best_score_on_input_map": 86.9258
             },
             "flat_ele_dmg+leech": {
-              "tried": 7316,
-              "passed_on_input_map": 6897,
-              "without_efficiency": 5621,
-              "without_boss_efficiency": 5621,
-              "without_clear_efficiency": 6897,
+              "tried": 8855,
+              "passed_on_input_map": 8188,
+              "without_efficiency": 6724,
+              "without_boss_efficiency": 6724,
+              "without_clear_efficiency": 8188,
               "best_score_on_input_map": 86.9258
             },
             "flat_ele_dmg+double_leech": {
-              "tried": 7316,
-              "passed_on_input_map": 6554,
-              "without_efficiency": 5278,
-              "without_boss_efficiency": 5278,
-              "without_clear_efficiency": 6554,
+              "tried": 8855,
+              "passed_on_input_map": 7845,
+              "without_efficiency": 6381,
+              "without_boss_efficiency": 6381,
+              "without_clear_efficiency": 7845,
               "best_score_on_input_map": 86.9258
             }
           },
@@ -47730,15 +47782,15 @@
           },
           "groups_by_profile": {
             "flat_ele_dmg": {
-              "sa_supports": 6937,
+              "sa_supports": 8228,
               "bon_supports": 3740
             },
             "flat_ele_dmg+leech": {
-              "sa_supports": 6937,
+              "sa_supports": 8228,
               "bon_supports": 3740
             },
             "flat_ele_dmg+double_leech": {
-              "sa_supports": 6937,
+              "sa_supports": 8228,
               "bon_supports": 3740
             }
           },
@@ -47747,7 +47799,7 @@
             "flat_ele_dmg+leech": 89.5854,
             "flat_ele_dmg+double_leech": 89.5854
           },
-          "pairs_before_attribute_and_combat_checks": 77833140,
+          "pairs_before_attribute_and_combat_checks": 92318160,
           "finalist_pairs_replayed": 675,
           "qualified_on_input_map": 570,
           "before": 89.5854,

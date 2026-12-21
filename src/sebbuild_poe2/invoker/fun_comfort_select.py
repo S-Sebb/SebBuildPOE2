@@ -518,12 +518,17 @@ def _apply_patch(rec: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[str, 
     if out.get("ring_original_sin"):
         # Original Sin sets enemy Chaos Resistance in Presence to 0% -> Despair has ZERO effect and wastes mana/time!
         out["ring_polcirkeln"] = False
+        out["ring_blackflame"] = False
         out["use_despair"] = False
         if out.get("use_blasphemy_curse") and str(out.get("blasphemy_curse") or "").strip().lower() == "despair":
             out["use_blasphemy_curse"] = False
             out["blasphemy_curse"] = None
+    elif out.get("ring_blackflame"):
+        out["ring_original_sin"] = False
+        out["ring_polcirkeln"] = False
     elif out.get("ring_polcirkeln"):
         out["ring_original_sin"] = False
+        out["ring_blackflame"] = False
     if _out_asc_nodes:
         if "50098" not in _out_asc_nodes:
             out.pop("itb_supports", None)
@@ -931,7 +936,9 @@ def _build_chayula_decay_tree(base_rec: Mapping[str, Any]) -> list[str] | None:
     return ordered
 
 
-def _build_chayula_chaos_tree(base_rec: Mapping[str, Any], *, hybrid_ele: bool = False) -> list[str] | None:
+def _build_chayula_chaos_tree(
+    base_rec: Mapping[str, Any], *, hybrid_ele: bool = False, allow_withering_disint: bool = True
+) -> list[str] | None:
     """Build a connected, bloat-free Chaos-Hit / Wither / Crit / ES tree for Acolyte of Chayula.
 
     Routes cleanly to `Withering Disintegration` (`59451`: Withered grants +5% inc Chaos Hit Damage Taken per stack,
@@ -952,9 +959,10 @@ def _build_chayula_chaos_tree(base_rec: Mapping[str, Any], *, hybrid_ele: bool =
     added: list[str] = []
 
     chaos_targets = (
-        ("59451", "56063", "52191", "52245", "2138")
+        (("59451",) if allow_withering_disint else ()) + ("56063", "52191", "52245", "2138")
         if hybrid_ele
-        else ("59451", "56063", "52191", "52245", "2138", "34473", "55149", "3492")
+        else (("59451",) if allow_withering_disint else ())
+        + ("56063", "52191", "52245", "2138", "34473", "55149", "3492")
     )
     max_add = 18 if hybrid_ele else 26
     for t_nid in chaos_targets:
@@ -1174,6 +1182,7 @@ def _generate_deep_skill_archetype_seeds(
                 "herald_mode": "ash" if _inv_uses_grace else "none",
                 "use_despair": False,
                 "ring_original_sin": False,
+                "ring_blackflame": False,
                 "use_withering_presence": False,
                 "withering_presence_prolonged": False,
                 "itb_supports": [],
@@ -1204,6 +1213,54 @@ def _generate_deep_skill_archetype_seeds(
             )
         )
     inv_primary = inv_seed_bases[0][1] if inv_seed_bases else base_rec
+    # Lineage support head-to-head seeds: Breachlord's Rift (Late & Chase, Cold Freeze without Elemental Focus)
+    # and Oisin's Oath (Chase-only Elemental Mana Leech paired with real % mana leech gear, zero free leech!).
+    if tier in ("late", "chase"):
+        _br_sa = [
+            "Breachlord's Rift",
+            "Efficiency II",
+            "Concentrated Area",
+            "Elemental Armament II",
+            "Overabundance II",
+        ]
+        out.append(
+            (
+                "p0_invoker_breachlords_rift_sa",
+                _apply_patch(
+                    inv_primary,
+                    {
+                        "sa_supports_override": list(_br_sa),
+                        "supports_list": list(_br_sa),
+                        "supports": v7sim.canonical_sa_support_key(_br_sa, tier=tier),
+                    },
+                ),
+            )
+        )
+    if tier == "chase":
+        _oi_sa = ["Oisin's Oath", "Close Combat II", "Concentrated Area", "Elemental Armament II", "Overabundance II"]
+        _oi_bon = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Rapid Attacks II", "Efficiency II"]
+        for _oi_lbl, _oi_gp, _oi_lav in (
+            ("oisin_ring_nolav", "mana_leech_ring", False),
+            ("oisin_glove_nolav", "mana_leech_gloves", False),
+            ("oisin_dual_nolav", "dual_leech_regen", False),
+        ):
+            out.append(
+                (
+                    f"p0_invoker_{_oi_lbl}",
+                    _apply_patch(
+                        inv_primary,
+                        {
+                            "gear_suffix_profile": _oi_gp,
+                            "use_lavianga": _oi_lav,
+                            "sa_supports_override": list(_oi_sa),
+                            "supports_list": list(_oi_sa),
+                            "supports": v7sim.canonical_sa_support_key(_oi_sa, tier=tier),
+                            "bon_supports_override": list(_oi_bon),
+                            "bon_supports": list(_oi_bon),
+                        },
+                    ),
+                )
+            )
     out.append(
         (
             "p0_invoker_perma_eclipse_bon",
@@ -1236,6 +1293,7 @@ def _generate_deep_skill_archetype_seeds(
     decay_tree = _build_chayula_decay_tree(base_rec)
     chaos_tree = _build_chayula_chaos_tree(base_rec, hybrid_ele=False)
     hybrid_wither_tree = _build_chayula_chaos_tree(base_rec, hybrid_ele=True)
+    blackflame_tree = _build_chayula_chaos_tree(base_rec, hybrid_ele=True, allow_withering_disint=False)
     _itb_res_sups = ["Abundant Remnants II", "Harmonic Remnants II", "Remnant Resonance"]
     _itb_pot_sups = ["Abundant Remnants II", "Harmonic Remnants II", "Remnant Potency"]
     _arch_chaos_sups = [
@@ -1291,6 +1349,7 @@ def _generate_deep_skill_archetype_seeds(
         ("dreamer_breach_lucid_archon", {"34817", "50098", "52395", "34567"}),
         ("gift_breach_lucid_archon", {"59759", "50098", "52395", "34567"}),
         ("dreamer_breach_lucid_threads", {"34817", "50098", "52395", "3781"}),
+        ("archon_breach_lucid_threads", {"34567", "50098", "52395", "3781"}),
         ("sap_breach_lucid_threads", {"25781", "50098", "52395", "3781"}),
         ("dreamer_sap_breach_lucid", {"34817", "25781", "50098", "52395"}),
         ("decay_keeper_shared", {"34817", "59759", "18826", "41076"}),
@@ -1368,6 +1427,9 @@ def _generate_deep_skill_archetype_seeds(
             {"nodes": hybrid_wither_tree, "jewel_base_nodes": hybrid_wither_tree}
             if hybrid_wither_tree is not None
             else {}
+        )
+        bf_tree_patch = (
+            {"nodes": blackflame_tree, "jewel_base_nodes": blackflame_tree} if blackflame_tree is not None else {}
         )
         _has_itb_c = "50098" in req_nots
         _has_arch_c = "34567" in req_nots
@@ -1520,6 +1582,51 @@ def _generate_deep_skill_archetype_seeds(
                     ),
                 )
             )
+        # 2b2. Weaving Fire (63530) + Blackflame Chaos-Ignite + Wither non-expiration Chayula
+        #      (strictly mutually exclusive with Withering Disintegration 59451; pays Ring2 opportunity cost!)
+        if _has_toc_c and "34817" in req_nots:
+            for _bf_tag, _bf_ws, _bf_sa, _bf_bon, _bf_buff in (
+                ("bf_phys_wp", "phys", _cha_phys_sa, _cha_phys_bon, "none"),
+                ("bf_chaos_wp", "triple_ele", _cha_chaos_sa, _cha_chaos_bon, "attrition"),
+            ):
+                out.append(
+                    (
+                        f"p0_chayula_{c_lbl}_{_bf_tag}",
+                        _apply_patch(
+                            c_base,
+                            {
+                                **bf_tree_patch,
+                                **_itb_p_pot,
+                                **_arch_p_wt,
+                                "weapon_style": _bf_ws,
+                                "amulet_mode": "solar",
+                                "amulet_anoint": _anoint_chaos_c,
+                                "ring_original_sin": False,
+                                "ring_blackflame": True,
+                                "ring_polcirkeln": False,
+                                "threads_of_chaos": "ignite",
+                                "herald_mode": "none",
+                                "extra_spirit_buff": _bf_buff,
+                                "use_withering_presence": True,
+                                "withering_presence_prolonged": True,
+                                "use_ghost_dance": False,
+                                "use_wind_dancer": False,
+                                "use_her_decl": False,
+                                "boss_skill_mode": "shadow_assault",
+                                "clear_skill_mode": "blade_of_night",
+                                "use_wb_glory_battery": False,
+                                "use_blade_vortex": False,
+                                "use_despair": True,
+                                "use_belmunds_bane": False,
+                                "sa_supports_override": list(_bf_sa),
+                                "supports_list": list(_bf_sa),
+                                "supports": v7sim.canonical_sa_support_key(_bf_sa, tier=tier),
+                                "bon_supports_override": list(_bf_bon),
+                                "bon_supports": list(_bf_bon),
+                            },
+                        ),
+                    )
+                )
         # 2c. Core Acolyte of Decay rotation: WB + Blade Vortex + EK + Dreamer's Wrath + Despair (only on 34817)
         if "34817" in req_nots:
             out.append(
@@ -2262,6 +2369,8 @@ _SA_SWAP_POOL: tuple[str, ...] = (
     "Heavy Swing",
     "Chaos Attunement",
     "Withering Touch",
+    "Oisin's Oath",
+    "Breachlord's Rift",
 )
 
 _COMFORT_SA_SWAP_ADDS: frozenset[str] = frozenset(
@@ -2276,7 +2385,7 @@ _COMFORT_SA_SWAP_ADDS: frozenset[str] = frozenset(
     }
 )
 
-_MANA_SUPPORTS: tuple[str, ...] = ("Efficiency II", "Efficiency I")
+_MANA_SUPPORTS: tuple[str, ...] = ("Efficiency II", "Efficiency I", "Oisin's Oath")
 
 _JOINT_BOOTS_MODES: tuple[str, ...] = ("rare", "nightwalker", "trampletoe", "seven_league_step")
 
@@ -2564,6 +2673,11 @@ def _sa_patch(sups: Sequence[str], tier: str) -> dict[str, Any]:
 def _sa_swap_moves(rec: Mapping[str, Any], tier: str) -> list[tuple[str, str, dict[str, Any]]]:
     """All PoE2DB-legal Shadow Assault 1-swaps (and 1-adds when < 5 supports) around ``rec``."""
     cur = _current_sa_supports(rec, tier)
+    _gp_leech = str(rec.get("gear_suffix_profile") or "balanced") in (
+        "mana_leech_ring",
+        "mana_leech_gloves",
+        "dual_leech_regen",
+    )
     out: list[tuple[str, str, dict[str, Any]]] = []
     seen: set[tuple[str, ...]] = {tuple(sorted(cur))}
     trials: list[list[str]] = []
@@ -2574,6 +2688,10 @@ def _sa_swap_moves(rec: Mapping[str, Any], tier: str) -> list[tuple[str, str, di
     if len(cur) < 5:
         trials.extend([*cur, s] for s in _SA_SWAP_POOL if s not in cur)
     for new in trials:
+        if "Breachlord's Rift" in new and ("Elemental Focus" in new or "Elemental Confluence" in new):
+            continue  # Provably 0 Freeze/Electrocute -> 0 Armour Break!
+        if "Oisin's Oath" in new and not _gp_leech:
+            continue  # Provably 0.0 leech without a % mana leech source (joint oisin_sustain handles pairing)!
         k = tuple(sorted(new))
         if k in seen or not _legal_sa(new, tier):
             continue
@@ -2585,6 +2703,11 @@ def _sa_swap_moves(rec: Mapping[str, Any], tier: str) -> list[tuple[str, str, di
 def _bon_swap_moves(rec: Mapping[str, Any], tier: str) -> list[tuple[str, str, dict[str, Any]]]:
     """All PoE2DB-legal Blade of Night 1-swaps / 1-adds (keeping Magnified Area II coverage) at 20 quality."""
     cur = _current_bon_supports(rec, tier)
+    _gp_leech = str(rec.get("gear_suffix_profile") or "balanced") in (
+        "mana_leech_ring",
+        "mana_leech_gloves",
+        "dual_leech_regen",
+    )
     pool = tuple(v7sim.BON_SUPPORT_CATALOG)
     out: list[tuple[str, str, dict[str, Any]]] = []
     seen: set[tuple[str, ...]] = {tuple(sorted(cur))}
@@ -2596,6 +2719,10 @@ def _bon_swap_moves(rec: Mapping[str, Any], tier: str) -> list[tuple[str, str, d
     if len(cur) < 5:
         trials.extend([*cur, s] for s in pool if s not in cur)
     for new in trials:
+        if "Breachlord's Rift" in new and ("Elemental Focus" in new or "Elemental Confluence" in new):
+            continue
+        if "Oisin's Oath" in new and not _gp_leech:
+            continue
         k = tuple(sorted(new))
         if k in seen or not _legal_bon(new, tier):
             continue
@@ -2853,6 +2980,24 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
         )
         out.append(("chayula_osin", "osin_off_desp", {"ring_original_sin": False, "use_despair": True}))
         out.append(("chayula_osin", "osin_off", {"ring_original_sin": False, "use_despair": False}))
+        _rec_nodes_c = {str(n) for n in (rec.get("jewel_base_nodes") or rec.get("nodes") or ())}
+        if "59451" not in _rec_nodes_c:
+            out.append(
+                (
+                    "chayula_blackflame",
+                    "bf_ignite_wp",
+                    {
+                        "ring_blackflame": True,
+                        "ring_original_sin": False,
+                        "ring_polcirkeln": False,
+                        "threads_of_chaos": "ignite",
+                        "use_withering_presence": True,
+                        "withering_presence_prolonged": True,
+                        "use_despair": True,
+                    },
+                )
+            )
+            out.append(("chayula_blackflame", "bf_off", {"ring_blackflame": False}))
         # Withering Presence (30 Spirit) + optional Prolonged Duration II
         out.append(
             (
@@ -3004,6 +3149,34 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
                 )
             )
     out.extend(_sa_swap_moves(rec, tier))
+    if tier == "chase":
+        _cur_sa_o = _current_sa_supports(rec, tier)
+        _eff_idx = next((i for i, s in enumerate(_cur_sa_o) if s in ("Efficiency II", "Efficiency I")), None)
+        if _eff_idx is not None and "Oisin's Oath" not in _cur_sa_o:
+            _sa_oisin = list(_cur_sa_o)
+            _sa_oisin[_eff_idx] = "Oisin's Oath"
+            out.append(
+                (
+                    "oisin_sustain",
+                    "oisin_sa_ring_lav",
+                    {
+                        "sa_supports_override": list(_sa_oisin),
+                        "gear_suffix_profile": "mana_leech_ring",
+                        "use_lavianga": True,
+                    },
+                )
+            )
+            out.append(
+                (
+                    "oisin_sustain",
+                    "oisin_sa_dual_nolav",
+                    {
+                        "sa_supports_override": list(_sa_oisin),
+                        "gear_suffix_profile": "dual_leech_regen",
+                        "use_lavianga": False,
+                    },
+                )
+            )
     if str(rec.get("clear_skill_mode") or "shadow_assault") == "blade_of_night":
         out.extend(_bon_swap_moves(rec, tier))
     if str(rec.get("meta_trigger_mode") or "none").lower() in ("coea_comet", "coc_comet"):

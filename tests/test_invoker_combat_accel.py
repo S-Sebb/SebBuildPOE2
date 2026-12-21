@@ -707,3 +707,376 @@ def test_volatile_shades_only_explodes_shades_of_the_supported_skill(monkeypatch
     r_chay_shroud = _run({**chay_rec, "use_volatile_shades": True}, "chayula_void_illusion_shroud_vol")
     assert int(_first_key(r_chay_shroud, "boss_volatile_shades_procs")) > 0
     assert int(_first_key(r_chay_shroud, "volatile_shades_boss_dps")) > 0
+
+
+def test_oisins_oath_honest_elemental_leech_and_cpp_parity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Oisin's Oath obeys zero-free-leech, Elemental-only replacement, Pinnacle 93.16% leech res, 40k cap, and bit-exact C++ parity."""
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
+    base_chase = copy.deepcopy(doc["chase"])
+
+    def _run_both(rec: dict[str, Any], label: str) -> dict[str, Any]:
+        _set_all_flags(monkeypatch, False)
+        r_py = inv_opt._eval_endgame_record_on_tmap(rec, "chase", tmaps[10], detailed=True, skip_diagnostics=False)
+        _set_all_flags(monkeypatch, True)
+        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, "chase", tmaps[10], detailed=True, skip_diagnostics=False)
+        assert r_py is not None and r_cpp is not None, f"{label}: eval returned None"
+        _assert_bit_exact(r_py, r_cpp, label)
+        return r_py
+
+    # 1. Zero leech source (`balanced` suffix = 0% leech) -> Oisin's Oath grants ZERO leech!
+    sa_oisin = ["Oisin's Oath", "Elemental Armament II", "Close Combat II", "Concentrated Area", "Overabundance II"]
+    r_zero = _run_both(
+        {
+            **base_chase,
+            "supports_list": list(sa_oisin),
+            "sa_supports_override": list(sa_oisin),
+            "gear_suffix_profile": "balanced",
+            "use_lavianga": True,
+        },
+        "oisin_zero_leech_source",
+    )
+    assert r_zero["sustain"]["boss_leech_mps"] == 0.0
+    assert r_zero["sustain"]["clear_leech_mps"] == 0.0
+    assert r_zero["monk_open_diag"]["sa_oisins_oath"] is True
+
+    # 2. Real % Physical Attack Damage Leeched as Mana (`mana_leech_ring`) ->
+    # Oisin's Oath replaces Physical hit base with Elemental hit base (dramatically higher leech, never double-counted)
+    # and respects Lv82 Pinnacle leech res, 40k source cap, and clear-on-Full-Mana.
+    sa_plain = ["Efficiency II", "Elemental Armament II", "Close Combat II", "Concentrated Area", "Overabundance II"]
+    r_phys_leech = _run_both(
+        {
+            **base_chase,
+            "supports_list": list(sa_plain),
+            "sa_supports_override": list(sa_plain),
+            "gear_suffix_profile": "mana_leech_ring",
+            "use_lavianga": False,
+        },
+        "phys_only_leech_ring",
+    )
+    r_ele_leech = _run_both(
+        {
+            **base_chase,
+            "supports_list": list(sa_oisin),
+            "sa_supports_override": list(sa_oisin),
+            "gear_suffix_profile": "mana_leech_ring",
+            "use_lavianga": False,
+        },
+        "oisin_sa_ele_leech_ring",
+    )
+    assert r_ele_leech["sustain"]["boss_leech_mps"] > r_phys_leech["sustain"]["boss_leech_mps"] * 3.0
+    assert r_ele_leech["sustain"]["boss_leech_mps"] > 50.0
+    # 3. Oisin's Oath on Blade of Night also lifts clear leech and stays bit-exact Python == C++.
+    bon_oisin = [
+        "Magnified Area II",
+        "Elemental Armament II",
+        "Close Combat II",
+        "Oisin's Oath",
+        "Rapid Attacks II",
+    ]
+    r_bon_oisin = _run_both(
+        {
+            **base_chase,
+            "clear_skill_mode": "blade_of_night",
+            "supports_list": list(sa_plain),
+            "sa_supports_override": list(sa_plain),
+            "bon_supports": list(bon_oisin),
+            "bon_supports_override": list(bon_oisin),
+            "gear_suffix_profile": "mana_leech_ring",
+            "use_lavianga": False,
+        },
+        "oisin_bon_ele_leech_ring",
+    )
+    assert r_bon_oisin["monk_open_diag"]["bon_oisins_oath"] is True
+    assert r_bon_oisin["sustain"]["clear_leech_mps"] > 20.0
+
+
+def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Breachlord's Rift tracks real 50%->100% Armour Break on Freeze/Electrocute, respects Elemental Focus, and matches C++ bit-exact."""
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
+    base_late = copy.deepcopy(doc["late"])
+
+    def _run_both(rec: dict[str, Any], label: str) -> dict[str, Any]:
+        _set_all_flags(monkeypatch, False)
+        r_py = inv_opt._eval_endgame_record_on_tmap(rec, "late", tmaps[9], detailed=True, skip_diagnostics=False)
+        _set_all_flags(monkeypatch, True)
+        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, "late", tmaps[9], detailed=True, skip_diagnostics=False)
+        assert r_py is not None and r_cpp is not None, f"{label}: eval returned None"
+        _assert_bit_exact(r_py, r_cpp, label)
+        return r_py
+
+    # 1. With Elemental Focus on SA: SA cannot Freeze/Electrocute -> 0 Armour Breaks, 0% Fully Broken uptime!
+    sa_br_ef = [
+        "Efficiency II",
+        "Breachlord's Rift",
+        "Elemental Focus",
+        "Concentrated Area",
+        "Overabundance II",
+    ]
+    r_ef = _run_both(
+        {
+            **base_late,
+            "supports_list": list(sa_br_ef),
+            "sa_supports_override": list(sa_br_ef),
+        },
+        "breachlord_elemental_focus_zero",
+    )
+    d_ef = r_ef["monk_open_diag"]
+    assert d_ef["sa_breachlords_rift"] is True
+    assert d_ef["breachlord_armour_breaks"] == 0
+    assert d_ef["breachlord_full_breaks"] == 0
+    assert d_ef["breachlord_fully_broken_uptime_pct"] == 0.0
+
+    # 2. Cold-capable SA with Breachlord's Rift -> dynamic 50% -> 100% Fully Broken Armour (NOT 100% permanent!).
+    sa_br_cold = [
+        "Efficiency II",
+        "Breachlord's Rift",
+        "Ice Bite II",
+        "Concentrated Area",
+        "Overabundance II",
+    ]
+    r_cold = _run_both(
+        {
+            **base_late,
+            "supports_list": list(sa_br_cold),
+            "sa_supports_override": list(sa_br_cold),
+        },
+        "breachlord_cold_dynamic",
+    )
+    d_cold = r_cold["monk_open_diag"]
+    assert d_cold["sa_breachlords_rift"] is True
+    assert d_cold["breachlord_armour_breaks"] >= 2
+    assert 1 <= d_cold["breachlord_full_breaks"] <= d_cold["breachlord_armour_breaks"] // 2
+    assert 0.0 < d_cold["breachlord_fully_broken_uptime_pct"] < 100.0
+
+    # 3. Direct 1-Freeze vs 2+-Freeze verification (both Python and C++ bit-exact!):
+    # Scaling Pinnacle poise threshold via MONSTER_LIFE_TABLE so exactly 1 Freeze lands in the steady window
+    # breaks 50% Armour -> 0 full breaks, 0.0% Fully Broken uptime (NO +25% Cold/Light hit taken yet!).
+    # Lowering threshold so 2+ Freezes land completes Fully Broken Armour (+25% Cold/Light hit taken for 15.0s).
+    from sebbuild_poe2.core import mechanics as _mech
+
+    with monkeypatch.context() as mp_1f:
+        mp_1f.setattr(
+            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 160 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
+        )
+        r_1f = _run_both(
+            {
+                **base_late,
+                "supports_list": list(sa_br_cold),
+                "sa_supports_override": list(sa_br_cold),
+            },
+            "breachlord_single_freeze_50pct_only",
+        )
+        d_1f = r_1f["monk_open_diag"]
+        assert d_1f["breachlord_armour_breaks"] == 1
+        assert d_1f["breachlord_full_breaks"] == 0
+        assert d_1f["breachlord_fully_broken_uptime_pct"] == 0.0
+
+    with monkeypatch.context() as mp_2f:
+        mp_2f.setattr(_mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 2 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE))
+        r_2f = _run_both(
+            {
+                **base_late,
+                "supports_list": list(sa_br_cold),
+                "sa_supports_override": list(sa_br_cold),
+            },
+            "breachlord_two_freezes_full_break",
+        )
+        d_2f = r_2f["monk_open_diag"]
+        assert d_2f["breachlord_armour_breaks"] >= 2
+        assert d_2f["breachlord_full_breaks"] >= 1
+        assert d_2f["breachlord_fully_broken_uptime_pct"] > 0.0
+
+
+def test_weaving_fire_blackflame_chaos_ignite_wither_and_cpp_parity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Weaving Fire (63530) + Blackflame drives Chaos Ignite, pauses Wither expiry while Ignited, and matches C++ bit-exact."""
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    base_chase = copy.deepcopy(doc["chase"])
+    cha_asc = next(
+        a
+        for a in inv_opt.get_monk_ascendancies(include_all_monk=True)
+        if a.get("ascendancy") == "acolyte_of_chayula" and {"34817", "50098", "52395", "3781"} <= set(a["asc_nodes"])
+    )
+    # Remove Withering Disintegration (59451) if present and include Weaving Fire (63530) via threads_of_chaos="ignite".
+    nodes_no_wd = [n for n in base_chase["nodes"] if str(n) != "59451"]
+
+    def _run_both(rec: dict[str, Any], label: str) -> dict[str, Any]:
+        _set_all_flags(monkeypatch, False)
+        r_py = inv_opt._eval_endgame_record_on_tmap(rec, "chase", None, detailed=True, skip_diagnostics=False)
+        _set_all_flags(monkeypatch, True)
+        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, "chase", None, detailed=True, skip_diagnostics=False)
+        assert r_py is not None and r_cpp is not None, f"{label}: eval returned None"
+        _assert_bit_exact(r_py, r_cpp, label)
+        return r_py
+
+    cha_sa = [
+        "Efficiency II",
+        "Chaos Attunement",
+        "Close Combat II",
+        "Concentrated Area",
+        "Overabundance II",
+    ]
+    cha_base = {
+        **base_chase,
+        "nodes": nodes_no_wd,
+        "jewel_base_nodes": list(nodes_no_wd),
+        "ascendancy": "acolyte_of_chayula",
+        "ascendancy_key": cha_asc["key"],
+        "asc_nodes": list(cha_asc["asc_nodes"]),
+        "asc_overrides": dict(cha_asc["asc_overrides"]),
+        "supports_list": list(cha_sa),
+        "sa_supports_override": list(cha_sa),
+        "threads_of_chaos": "ignite",
+        "ring_original_sin": False,
+        "ring_polcirkeln": False,
+        "use_withering_presence": True,
+        "withering_presence_prolonged": False,
+        "use_despair": True,
+        "use_unbound": False,
+        "use_her_decl": False,
+        "use_cloak": False,
+        "clarity_tier": 0,
+        "precision_tier": 0,
+        "use_blasphemy_curse": False,
+        "meta_trigger_mode": "none",
+        "herald_mode": "none",
+        "use_wind_dancer": False,
+        "use_ghost_dance": False,
+        "use_blink": False,
+        "extra_spirit_buff": "none",
+        "boots_mode": "rare",
+    }
+    r_no_bf = _run_both({**cha_base, "ring_blackflame": False}, "chayula_weaving_fire_no_blackflame")
+    r_bf = _run_both({**cha_base, "ring_blackflame": True}, "chayula_weaving_fire_blackflame")
+    d_no_bf = r_no_bf["monk_open_diag"]
+    d_bf = r_bf["monk_open_diag"]
+    assert d_bf["blackflame_active"] is True
+    assert d_no_bf["blackflame_active"] is False
+    assert d_bf["ignite_boss_dps"] > 0.0
+    assert d_bf["blackflame_ignite_uptime_pct"] > 50.0
+    # Blackflame pauses Wither expiration on Ignited enemies -> strictly higher Wither stack uptime than 4.0s bare WP!
+    assert d_bf["blackflame_wither_avg_stacks"] > 5.0
+    assert d_bf["ignite_boss_dps"] > d_no_bf["ignite_boss_dps"]
+
+
+def test_breachlords_rift_partial_armour_reduction_and_clear_expiry_cpp_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Partial 50% Armour Break reduces phys DR before full break (boss & clear), unmitigates phys before +25%, and expires cleanly."""
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+
+    from sebbuild_poe2.core import mechanics as _mech
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
+    base_late = copy.deepcopy(doc["late"])
+
+    def _run_both(rec: dict[str, Any], label: str) -> dict[str, Any]:
+        _set_all_flags(monkeypatch, False)
+        r_py = inv_opt._eval_endgame_record_on_tmap(rec, "late", tmaps[9], detailed=True, skip_diagnostics=False)
+        _set_all_flags(monkeypatch, True)
+        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, "late", tmaps[9], detailed=True, skip_diagnostics=False)
+        assert r_py is not None and r_cpp is not None, f"{label}: eval returned None"
+        _assert_bit_exact(r_py, r_cpp, label)
+        return r_py
+
+    sa_br_phys = ["Efficiency II", "Breachlord's Rift", "Ice Bite II", "Concentrated Area", "Overabundance II"]
+    bon_br_phys = ["Magnified Area II", "Breachlord's Rift", "Close Combat II", "Rapid Attacks II", "Efficiency II"]
+    phys_rec_sa = {
+        **base_late,
+        "weapon_style": "phys",
+        "clear_skill_mode": "shadow_assault",
+        "supports_list": list(sa_br_phys),
+        "sa_supports_override": list(sa_br_phys),
+    }
+    phys_rec_bon = {
+        **base_late,
+        "weapon_style": "phys",
+        "clear_skill_mode": "blade_of_night",
+        "bon_supports": list(bon_br_phys),
+        "bon_supports_override": list(bon_br_phys),
+    }
+
+    # 1. Boss 50% partial Armour Break reduces physical Armour mitigation BEFORE full break (0 full breaks!).
+    # High Armour + high poise so exactly 1 Freeze lands -> 50% partial Armour Break only (no +25% FBA bonus).
+    with monkeypatch.context() as mp_boss:
+        mp_boss.setattr(_mech, "MONSTER_ARMOUR_TABLE", tuple(x * 20 for x in _mech.MONSTER_ARMOUR_TABLE))
+        mp_boss.setattr(
+            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 160 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
+        )
+        mp_boss.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 0.0)
+        r_boss_0s = _run_both(phys_rec_sa, "boss_partial_ab_dur0")
+        mp_boss.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 60.0)
+        r_boss_60s = _run_both(phys_rec_sa, "boss_partial_ab_dur60")
+        assert r_boss_60s["monk_open_diag"]["breachlord_armour_breaks"] == 1
+        assert r_boss_60s["monk_open_diag"]["breachlord_full_breaks"] == 0
+        assert r_boss_60s["monk_open_diag"]["breachlord_fully_broken_uptime_pct"] == 0.0
+        assert r_boss_60s["offense"]["sustained_boss_dps"] > r_boss_0s["offense"]["sustained_boss_dps"]
+
+    # 2. Clear mode (both Blade of Night & Shadow Assault):
+    # - Physical Armour mitigation is genuinely reduced/removed BEFORE +25% FBA (even with FBA taken_inc = 0.0!).
+    # - Per-enemy break state expires cleanly after FULLY_BROKEN_ARMOUR_DURATION_S (2s < 15s < 100s on high-HP pack).
+    for mode_lbl, rec_cl in (("bon", phys_rec_bon), ("sa", phys_rec_sa)):
+        with monkeypatch.context() as mp_cl:
+            mp_cl.setattr(_mech, "MONSTER_LIFE_TABLE", tuple(x * 50 for x in _mech.MONSTER_LIFE_TABLE))
+            mp_cl.setattr(_mech, "MONSTER_ARMOUR_TABLE", tuple(x * 20 for x in _mech.MONSTER_ARMOUR_TABLE))
+            mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC", 0.0)
+            mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 0.0)
+            r_no_ar_red = _run_both(rec_cl, f"clear_{mode_lbl}_ar_unmit_0s")
+            mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 15.0)
+            r_ar_red_15s = _run_both(rec_cl, f"clear_{mode_lbl}_ar_unmit_15s")
+            assert r_ar_red_15s["clearing"]["clear_dps"] > r_no_ar_red["clearing"]["clear_dps"]
+
+            mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC", 0.25)
+            mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 1.5)
+            r_exp_short = _run_both(rec_cl, f"clear_{mode_lbl}_expiry_1p5s")
+            mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 15.0)
+            r_exp_mid = _run_both(rec_cl, f"clear_{mode_lbl}_expiry_15s")
+            mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 120.0)
+            r_exp_long = _run_both(rec_cl, f"clear_{mode_lbl}_expiry_120s")
+            assert r_exp_short["clearing"]["clear_dps"] < r_exp_mid["clearing"]["clear_dps"]
+            assert r_exp_mid["clearing"]["clear_dps"] <= r_exp_long["clearing"]["clear_dps"]
+
+
+def test_blackflame_overlapping_ignites_exact_coverage_and_wither_expiry_cpp_parity() -> None:
+    """Overlapping active Ignites (0.4s & 0.6s within 1.0s) give exact 0.60s Ignited time and expire a 0.35s Wither stack."""
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+
+    # 1. Exact deterministic overlap: Ignites expiring at 0.4s (200 dps) and 0.6s (100 dps) inside a 1.0s step.
+    igs_det = [(0.4, 200.0, 1.0), (0.6, 100.0, 1.0)]
+    py_dt, py_en = v7sim.eval_active_ignites_step(list(igs_det), 0.0, 1.0)
+    cpp_res = ca.eval_active_ignites_step_cpp(list(igs_det), 0.0, 1.0)
+    assert cpp_res is not None
+    cpp_dt, cpp_en = cpp_res
+    _assert_bit_exact((py_dt, py_en), (cpp_dt, cpp_en), "blackflame_overlap_deterministic")
+    assert py_dt == pytest.approx(0.60, abs=1e-12)
+    assert py_en == pytest.approx(200.0 * 0.4 + 100.0 * 0.2, abs=1e-12)
+
+    # Un-ignited remainder is 1.0 - 0.60 = 0.40s -> a Wither stack with 0.35s remaining MUST expire cleanly!
+    decay_dt = max(0.0, 1.0 - py_dt)
+    assert decay_dt == pytest.approx(0.40, abs=1e-12)
+    wither_q = [[0.35, 1.0], [0.55, 1.0]]
+    wither_after = [[rem - decay_dt, amt] for rem, amt in wither_q if rem - decay_dt > 1e-9]
+    assert len(wither_after) == 1
+    assert wither_after[0][0] == pytest.approx(0.15, abs=1e-12)
+
+    # 2. Probabilistic overlap: p_w = 0.5 on both -> [0, 0.4] has p=0.75, [0.4, 0.6] has p=0.50, [0.6, 1.0] has p=0.0.
+    igs_prob = [(0.4, 200.0, 0.5), (0.6, 100.0, 0.5)]
+    py_dt_p, py_en_p = v7sim.eval_active_ignites_step(list(igs_prob), 0.0, 1.0)
+    cpp_res_p = ca.eval_active_ignites_step_cpp(list(igs_prob), 0.0, 1.0)
+    assert cpp_res_p is not None
+    _assert_bit_exact((py_dt_p, py_en_p), cpp_res_p, "blackflame_overlap_probabilistic")
+    assert py_dt_p == pytest.approx(0.75 * 0.4 + 0.50 * 0.2, abs=1e-12)
+    assert py_en_p == pytest.approx((0.5 * 200.0 + 0.25 * 100.0) * 0.4 + (0.5 * 100.0) * 0.2, abs=1e-12)

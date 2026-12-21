@@ -1385,6 +1385,71 @@ def make_original_sin(tier: str = "late", *, slot: str = "Ring2") -> LiteralItem
     )
 
 
+def make_blackflame(tier: str = "late", *, slot: str = "Ring2") -> LiteralItem:
+    """PoE2 1.0 ``Blackflame`` (1.0.0 rework, Amethyst Ring, Req Lv 20, Chaos Ignite + Wither non-expiration).
+
+    Priority-1 verified against ``data/poe2db_1.0/Withered.txt`` and PoB2 ``Data/Uniques/ring.lua:50-64``:
+    - Implicit: ``+(7-13)%`` Chaos Resistance (mid-roll ``+10%``)
+    - Explicit: ``(15-30)%`` Mana Regeneration Rate (mid-roll ``22%``), ``Ignite you inflict deals Chaos Damage
+      instead of Fire Damage``, ``(80-100)%`` increased Ignite Magnitude (mid-roll ``90%``), ``(60-75)%`` reduced
+      Ignite Duration on Enemies (mid-roll ``68%`` -> ``1.60s`` from PoE2 1.0 ``5.0s`` base Ignite duration),
+      ``Withered you inflict also increases Fire Hit Damage Taken``, ``Withered does not expire on Enemies Ignited by you``.
+    """
+    t = tier.strip().lower()
+    if t not in rp.TIERS:
+        raise ValueError(f"Unknown tier {tier!r}")
+    imp_ch = 10  # [7..13] -> pos 0.50 <= 0.55 early cap
+    mreg = 22  # [15..30] -> pos 0.467 <= 0.55 early cap
+    ign_mag = 90  # [80..100] -> pos 0.50 <= 0.55 early cap
+    red_dur = 68  # [60..75] (lower is better) -> pos (75-68)/15 = 0.467 <= 0.55 early cap
+    errs = rp.validate_unique_rolls(
+        "Blackflame",
+        [
+            rp.UniqueRoll("implicit_chaos_res", float(imp_ch), 7.0, 13.0),
+            rp.UniqueRoll("mana_regen_pct", float(mreg), 15.0, 30.0),
+            rp.UniqueRoll("ignite_mag_inc", float(ign_mag), 80.0, 100.0),
+            rp.UniqueRoll("reduced_ignite_dur", float(red_dur), 60.0, 75.0, higher_is_better=False),
+        ],
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Blackflame",
+        base_name="Amethyst Ring",
+        ilvl=20,
+        quality=0,
+        unique_lines=[
+            "Ignite you inflict deals Chaos Damage instead of Fire Damage",
+            f"{mreg}% increased Mana Regeneration Rate",
+            f"{ign_mag}% increased Ignite Magnitude",
+            f"{red_dur}% reduced Ignite Duration on Enemies",
+            "Withered you inflict also increases Fire Hit Damage Taken",
+            "Withered does not expire on Enemies Ignited by you",
+        ],
+        computed_local={},
+        computed_global={
+            "chaos_res": float(imp_ch),
+            "mana_regen_pct": float(mreg),
+            "ignite_mag_inc": float(ign_mag),
+            "reduced_ignite_dur": float(red_dur),
+            "blackflame": 1.0,
+            "ignite_deals_chaos": 1.0,
+            "wither_fire_hit_taken": 1.0,
+            "wither_no_expire_ignited": 1.0,
+        },
+        req_lv=20,
+        implicit_lines_override=(f"+{imp_ch}% to Chaos Resistance",),
+        implicit_effects_override={"chaos_res": float(imp_ch)},
+        notes=(
+            "Priority-1 Blackflame (1.0.0 rework, Withered.txt): Chaos Ignite, +90% Ignite Mag, "
+            "68% reduced Ignite Dur (1.60s), Withered also increases Fire Hit Taken & does not expire on Ignited enemies."
+        ),
+    )
+
+
 def make_headhunter(tier: str = "chase", *, slot: str = "Belt1") -> LiteralItem:
     """PoE2 1.0 ``Headhunter`` (``data/poe2db_1.0/Headhunter.txt``, 1.0 rework, Heavy Belt, Req Lv 50).
 
@@ -1704,6 +1769,7 @@ def _apply_monk_loadout_overrides(
     belt_mode: str = "default",
     amulet_mode: str | None = None,
     ring_original_sin: bool = False,
+    ring_blackflame: bool = False,
     use_belmunds_bane: bool = False,
     rune_profile: str = "default",
     anoint_name: str = "Celestial Concoction",
@@ -1738,6 +1804,7 @@ def _apply_monk_loadout_overrides(
         or eff_belt != "default"
         or has_custom_am
         or ring_original_sin
+        or ring_blackflame
         or use_belmunds_bane
         or rune_profile in ("flow", "legacy_winters_bite")
     ):
@@ -1806,6 +1873,9 @@ def _apply_monk_loadout_overrides(
                 )
         elif cur.slot == "Ring2" and ring_original_sin:
             cur = make_original_sin(t, slot="Ring2")
+            needs_res_rebalance = True
+        elif cur.slot == "Ring2" and ring_blackflame:
+            cur = make_blackflame(t, slot="Ring2")
             needs_res_rebalance = True
         elif cur.slot == "Helm1" and rune_profile == "flow" and cur.rarity == "Rare":
             cur = _apply_helm_quipolatl_flow(cur)
@@ -2177,6 +2247,7 @@ def build_v7_dagger_loadout(
     is_ci: bool = False,
     ring_polcirkeln: bool = False,
     ring_original_sin: bool = False,
+    ring_blackflame: bool = False,
     amulet_mode: str | None = None,
     boots_mode: str = "rare",
     belt_mode: str = "default",
@@ -2207,8 +2278,10 @@ def build_v7_dagger_loadout(
     eff_belt = (belt_mode or "default").strip().lower()
     if eff_belt not in VALID_BELT_MODES:
         raise ValueError(f"Unknown belt_mode {belt_mode!r}")
-    if ring_polcirkeln and ring_original_sin:
-        raise ValueError("Cannot equip both Polcirkeln and Original Sin on Ring2 simultaneously")
+    if sum(bool(x) for x in (ring_polcirkeln, ring_original_sin, ring_blackflame)) > 1:
+        raise ValueError(
+            "Cannot equip multiple unique Ring2 items simultaneously (Polcirkeln / Original Sin / Blackflame)"
+        )
     if amulet_mode is not None and amulet_mode.strip().lower() not in VALID_AMULET_MODES:
         raise ValueError(f"Unknown amulet_mode {amulet_mode!r}")
     dit_am_mode = (
@@ -2252,6 +2325,7 @@ def build_v7_dagger_loadout(
             belt_mode=eff_belt,
             amulet_mode=amulet_mode,
             ring_original_sin=ring_original_sin,
+            ring_blackflame=ring_blackflame,
             use_belmunds_bane=use_belmunds_bane,
             rune_profile=rune_profile,
             anoint_name=anoint_name,
@@ -2301,6 +2375,7 @@ def build_v7_dagger_loadout(
             belt_mode=eff_belt,
             amulet_mode=amulet_mode,
             ring_original_sin=ring_original_sin,
+            ring_blackflame=ring_blackflame,
             use_belmunds_bane=use_belmunds_bane,
             rune_profile=rune_profile,
             anoint_name=anoint_name,
@@ -2643,6 +2718,7 @@ def build_v7_dagger_loadout(
         belt_mode=eff_belt,
         amulet_mode=amulet_mode,
         ring_original_sin=ring_original_sin,
+        ring_blackflame=ring_blackflame,
         use_belmunds_bane=use_belmunds_bane,
         rune_profile=rune_profile,
         anoint_name=anoint_name,
