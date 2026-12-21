@@ -6,14 +6,14 @@
   "ascendancy": "Monk3",
   "passives": [
     {
-      "id": "area_attacks58",
+      "id": "physical1",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "area_attacks44",
+      "id": "shadow_stealth20",
       "level_interval": [
         1,
         100
@@ -25,7 +25,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed25",
@@ -40,7 +40,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed46",
@@ -55,7 +55,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -63,7 +63,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence4",
@@ -71,14 +71,22 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "area_attacks51",
+      "id": "shadow_stealth5",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "dexterity44",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed30",
@@ -95,11 +103,19 @@
       ]
     },
     {
-      "id": "mana_regeneration11",
+      "id": "physical5",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "attributes75",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed37",
@@ -109,14 +125,7 @@
       ]
     },
     {
-      "id": "lightning41",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning42",
+      "id": "physical2",
       "level_interval": [
         1,
         100
@@ -130,18 +139,26 @@
       ]
     },
     {
-      "id": "attack24",
+      "id": "attack41__",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack41__",
+      "id": "physical32__",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "dexterity43",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack22",
@@ -151,7 +168,7 @@
       ]
     },
     {
-      "id": "attack_speed27",
+      "id": "shadow_impale18",
       "level_interval": [
         1,
         100
@@ -177,7 +194,14 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "shadow_impale19",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "chaos6",
@@ -202,13 +226,6 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "criticals12",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "intelligence3",
       "level_interval": [
         1,
@@ -217,26 +234,12 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "area_attacks52",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity6",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "attack27",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "chaos8",

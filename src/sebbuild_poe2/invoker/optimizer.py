@@ -485,7 +485,7 @@ def _iter_monk_open_option_patches(rec: Mapping[str, object], *, class_only: boo
                     }
                 )
         if ("50098" in asc_nodes) if asc_nodes else bool(asc_ov.get("chayula_waking_dream")):
-            itb_best = ["Abundant Remnants II", "Harmonic Remnants II", "Remnant Resonance"]
+            itb_best = ["Abundant Remnants II", "Harmonic Remnants II", "Remnant Potency"]
             if list(rec.get("itb_supports") or ()) != itb_best:
                 patches.append({"itb_supports": itb_best})
         if has_archon:

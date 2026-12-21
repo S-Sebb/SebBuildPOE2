@@ -106,6 +106,11 @@ def test_unbound_avatar_unlocked_and_chase_asc_opts_non_empty() -> None:
     base["itb_supports"] = []
     base["archon_supports"] = []
     base["use_withering_presence"] = False
+    # Ensure Shadow Assault can inflict Elemental Ailments so Unbound Avatar actually charges Unbound Fury!
+    _sa_unb = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Concentrated Area", "Overabundance II"]
+    base["sa_supports_override"] = list(_sa_unb)
+    base["supports_list"] = list(_sa_unb)
+    base.pop("travel_map", None)
     base["asc_overrides"] = {
         "use_blizzard": False,
         "use_thunder": True,
@@ -131,10 +136,8 @@ def test_unbound_avatar_unlocked_and_chase_asc_opts_non_empty() -> None:
         "use_meditate": False,
     }
     unb.pop("asc_nodes", None)
-    r_base = opt._eval_endgame_record_on_tmap(
-        base, "chase", base.get("travel_map"), detailed=True, skip_diagnostics=True
-    )
-    r_unb = opt._eval_endgame_record_on_tmap(unb, "chase", base.get("travel_map"), detailed=True, skip_diagnostics=True)
+    r_base = opt._eval_endgame_record_on_tmap(base, "chase", None, detailed=True, skip_diagnostics=True)
+    r_unb = opt._eval_endgame_record_on_tmap(unb, "chase", None, detailed=True, skip_diagnostics=True)
     assert r_base is not None and r_unb is not None
     assert "64031" in r_unb["asc_nodes"]
     assert r_unb["offense"]["sustained_boss_dps"] > r_base["offense"]["sustained_boss_dps"]

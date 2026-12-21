@@ -40,14 +40,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "energy_shield35",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attributes76",
@@ -59,6 +52,13 @@
     },
     {
       "id": "monkchakra1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning44",
       "level_interval": [
         1,
         100
@@ -113,7 +113,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed25",
@@ -159,7 +159,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence66",
@@ -190,14 +190,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "evasion_and_energy_shield16",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "melee38",
@@ -208,6 +201,13 @@
     },
     {
       "id": "monkchakra3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield36",
       "level_interval": [
         1,
         100
@@ -229,6 +229,13 @@
     },
     {
       "id": "area_attacks51",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield26",
       "level_interval": [
         1,
         100
@@ -337,19 +344,12 @@
       "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n15% increased Critical Damage Bonus"
     },
     {
-      "id": "area_attacks55",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes75",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals3",
@@ -444,12 +444,26 @@
       ]
     },
     {
+      "id": "lightning_penetration7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "jewel_slot2001",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n15% increased Critical Damage Bonus"
+    },
+    {
+      "id": "criticals17",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack41__",
@@ -467,19 +481,12 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "physical32__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes26",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "physical30",
@@ -494,14 +501,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "decay4",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attributes25",
@@ -548,13 +548,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "energy_shield12",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "mana_flasks10",
       "level_interval": [
         1,
@@ -574,7 +567,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack_speed5",
@@ -589,7 +582,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "chaos33_",
@@ -627,13 +620,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield15",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "mana_flasks8",
       "level_interval": [
         1,
@@ -646,7 +632,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "chaos21",
@@ -668,14 +654,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "area_attacks45__",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "area_attacks52",
@@ -690,7 +669,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack27",
@@ -744,6 +723,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "evasion_and_energy_shield30",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "chaos23",
       "level_interval": [
         1,
@@ -752,6 +738,13 @@
     },
     {
       "id": "chaos35",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield32",
       "level_interval": [
         1,
         100
@@ -771,10 +764,17 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "energy_shield16",
+      "id": "criticals28",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield35_",
       "level_interval": [
         1,
         100
@@ -868,13 +868,6 @@
       "additional_text": "<orange>{BOSS SKILL (4 Supports):} Triple-Ele Hexed Blades (17.5% base crit). Use Blade of Night for packs.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
@@ -889,7 +882,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100

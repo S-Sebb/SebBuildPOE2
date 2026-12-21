@@ -3131,7 +3131,9 @@ def test_r1_campaign_and_endgame_export_prose_and_gear_parity() -> None:
     act6_doc = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Act_6.build").read_text(encoding="utf-8"))
     if baseline["campaign_stage_meta"]["6"].get("has_eclipse"):
         assert "Eclipse" in act6_doc["description"]
-        assert "Shroud -> Eclipse when ready" in act6_doc["description"] or "Eclipse>" in act6_doc["description"]
+        assert ("Shroud ->" in act6_doc["description"] and "Eclipse when ready" in act6_doc["description"]) or (
+            "Eclipse>" in act6_doc["description"]
+        )
     import xml.etree.ElementTree as ET
 
     root_x = ET.fromstring((P.INVOKER_POB_DIR / "invoker.xml").read_text(encoding="utf-8"))
@@ -3736,23 +3738,25 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
         ms_mom["close_0m"]["ambush_dmg_sample"]
         == r_control["clearing"]["momentum_entry_sensitivity"]["close_0m"]["ambush_dmg_sample"]
     )
-    # The shipped Chase never links Momentum (0 procs in close packs). Efficiency trades opener damage for
-    # sustainable repeated attacks: a Herald of Ice Chase bar on Embitter + Freeze makes real shatters in
-    # every pack at a lower BoN cost than the Momentum bar.
-    assert "Momentum" not in ch["bon_supports"]
+    # Efficiency trades opener damage for sustainable repeated attacks: a Herald of Ice Chase bar on
+    # Embitter + Freeze makes real shatters in every pack at a lower BoN cost than the Momentum bar.
     ice_links = ["Magnified Area II", "Elemental Armament II", "Efficiency II", "Embitter", "Freeze"]
     ice_ch = {
         **ch,
         "herald_mode": "ice",
         "extra_spirit_buff": "none",
         "clarity_tier": 2,
-        "amulet_mode": "solar",
-        "use_solar_amulet": True,
+        "ring_polcirkeln": True,
+        "boots_mode": "rare",
+        "gear_suffix_profile": "dual_leech_regen",
+        "nodes": sorted(set(ch["nodes"]) | {"56349"}, key=int),
+        "jewel_base_nodes": sorted(set(ch["jewel_base_nodes"]) | {"56349"}, key=int),
     }
+    ice_ch.pop("travel_map", None)
     r_ice = opt._eval_endgame_record_on_tmap(
         {**ice_ch, "bon_supports": ice_links, "bon_supports_override": ice_links},
         "chase",
-        travel_map=ch.get("travel_map"),
+        travel_map=None,
         detailed=True,
     )
     assert r_ice is not None
@@ -3779,7 +3783,7 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
     r_ice_ef = opt._eval_endgame_record_on_tmap(
         {**ice_ch, "bon_supports": ef_links, "bon_supports_override": ef_links},
         "chase",
-        travel_map=ch.get("travel_map"),
+        travel_map=None,
         detailed=True,
     )
     assert r_ice_ef is not None

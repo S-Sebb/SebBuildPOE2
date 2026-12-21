@@ -1627,16 +1627,32 @@ def test_builder_main_end_to_end_with_disconnected_from_nothing_node(tmp_path, m
     chase_base_trimmed = opt._trim_base_leaves_for_disconnected(chase_nodes, 1, protected)
     assert chase_base_trimmed is not None and len(chase_base_trimmed) == len(chase_nodes) - 1
 
-    # Keep the remaining jewel slots unchanged.
-    fn_sock = actual_chase_socks[0]
+    # Replace the jewel with lowest ES/Grace-Spirit impact (so swapping to FromNothing preserves Chase's 7000 pool & Spirit).
     chase = nested["chase"]
+
+    def _jewel_es(j_dict: dict) -> float:
+        es_mods = sum(float(m.get("value", 0.0)) for m in (j_dict.get("mods") or ()) if m.get("stat_key") == "inc_es")
+        es_pref = sum(
+            float(p.get("value", 0.0))
+            for p in (j_dict.get("prefixes") or ())
+            if p.get("mod_key") in ("es_body_armour", "inc_es")
+        )
+        return es_mods + es_pref
+
+    fn_sock = min(
+        actual_chase_socks,
+        key=lambda sn: (_jewel_es(next((j for j in chase["jewel_loadout"] if j["socket_nid"] == sn), {})), int(sn)),
+    )
     fn = je.FromNothingJewel(keystone_name="Withering Disintegration", socket_nid=fn_sock)
     chase["jewel_loadout"] = [
         v7sim.serialize_jewel(fn) if j["socket_nid"] == fn_sock else j for j in chase["jewel_loadout"]
     ]
     chase["jewel_base_nodes"] = chase_base_trimmed
     chase["disconnected_nodes"] = ["62230"]
+    chase["nodes"] = sorted(set(chase_base_trimmed) | {"62230"}, key=int)
     chase["use_lavianga"] = True
+    chase.pop("travel_map", None)
+    nested.pop("settled_endgame_travel_maps", None)
 
     custom_res_json = tmp_path / "invoker_v7_results.json"
     custom_res_json.write_text(json.dumps(v8_copy, indent=2) + "\n")

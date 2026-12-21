@@ -6870,17 +6870,28 @@ def eval_v7_build(
     _itb_sup_eff = (
         0.40 if "Remnant Resonance" in _itb_sups_set else (0.25 if "Remnant Potency" in _itb_sups_set else 0.0)
     )
+    # Priority-1 GGPK `sup_str.lua:6530-6531`: `Remnant Resonance` imposes a 5000ms (5.0s) pickup delay
+    # (`remnant_delay_X_ms = 5000`), discounting cold-start/moving-boss uptime (~0.80x) and fast map-clear
+    # pickup uptime (~0.25x, since packs die in <2.5s while moving forward), whereas `Remnant Potency` has 0ms delay!
+    _itb_has_resonance_delay = "Remnant Resonance" in _itb_sups_set
+    _itb_delay_boss_mult = 0.80 if _itb_has_resonance_delay else 1.0
+    _itb_delay_clear_mult = 0.25 if _itb_has_resonance_delay else 1.0
     if chayula_waking_dream:
         _itb_interval = 1.21 if lv >= 90 else (1.22 if lv >= 84 else (1.24 if lv >= 72 else 1.26))
         _itb_inc_eff = 0.50 if lv >= 90 else (0.47 if lv >= 84 else (0.42 if lv >= 72 else 0.36))
         _itb_eff_mult = 1.0 + _itb_inc_eff + (0.50 if chayula_lucid_dreaming else 0.0) + _itb_sup_eff
         _eff_lucid = (lucid_flame or "purple").strip().lower()
         _purple_share = (1.0 if _eff_lucid == "purple" else 0.0) if chayula_lucid_dreaming else (1.0 / 3.0)
-        purple_flame_stacks = min(10.0, (8.0 / _itb_interval) * _itb_spawn_mult * _purple_share * _itb_pickup_frac)
+        _purple_raw_stacks = (8.0 / _itb_interval) * _itb_spawn_mult * _purple_share * _itb_pickup_frac
+        purple_flame_stacks = min(10.0, _purple_raw_stacks * _itb_delay_boss_mult)
+        purple_flame_stacks_clear = min(10.0, _purple_raw_stacks * _itb_delay_clear_mult)
         purple_extra_chaos = purple_flame_stacks * 0.07 * _itb_eff_mult
+        purple_extra_chaos_clear = purple_flame_stacks_clear * 0.07 * _itb_eff_mult
     else:
         purple_flame_stacks = 0.0
+        purple_flame_stacks_clear = 0.0
         purple_extra_chaos = 0.0
+        purple_extra_chaos_clear = 0.0
 
     extra_phys_base = g.get("extra_phys_all", 0.0) / 100.0
     extra_cold_global = (agg["extra_cold"] + g.get("extra_cold_all", 0.0)) / 100.0
@@ -6893,6 +6904,11 @@ def eval_v7_build(
     flame_training_extra_chaos = 0.20 if chayula_shared_teachings else 0.0
     extra_chaos_base = (
         (agg["extra_chaos"] + g.get("extra_chaos_all", 0.0)) / 100.0 + purple_extra_chaos + flame_training_extra_chaos
+    )
+    extra_chaos_clear_base = (
+        (agg["extra_chaos"] + g.get("extra_chaos_all", 0.0)) / 100.0
+        + purple_extra_chaos_clear
+        + flame_training_extra_chaos
     )
     _sa_tul_stillness = bool(sp.get("tul_stillness", False))
     _sa_heavy_swing = bool(sp.get("heavy_swing", False))
@@ -7257,10 +7273,10 @@ def eval_v7_build(
     conflux_more_single = (((39.0 + float(conflux_lv)) / 100.0) + _conflux_q_more) if use_ele_conflux_buff else 0.0
     # Randomly picks Fire, Cold, or Lightning each cycle (equal 1/3 probability -> expected 1 + conflux_more/3 per element!)
     _conflux_ele_more = 1.0 + conflux_more_single / 3.0
-    attrition_max_pct = {17: 56.0, 19: 58.0, 20: 59.0}.get(gem_base_lv, 59.0) if use_attrition else 0.0
+    attrition_max_pct = {17: 56.0, 19: 58.0, 20: 59.0}.get(util_base_lv, 59.0) if use_attrition else 0.0
     # Attrition quality (`act_str.lua:1194-1196`): -0.25 stacks per quality -> 20Q = -5 stacks (32-5=27s Lv17, 31-5=26s Lv19/20).
     _attr_q_red = int((20 + fists_qual_bonus) * 0.25)
-    attrition_cull_s = max(1.0, float((32 if gem_base_lv <= 17 else 31) - _attr_q_red)) if use_attrition else 1e9
+    attrition_cull_s = max(1.0, float((32 if util_base_lv <= 17 else 31) - _attr_q_red)) if use_attrition else 1e9
 
     # Precomputed constants & memoized pipeline stages for Shadow Assault (exact parity with resolve_damage_pipeline)
     if has_aof_ks:
@@ -7348,21 +7364,28 @@ def eval_v7_build(
     _more_max_light_mult = 1.0 + agg.get("more_max_light_dmg", 0.0) / 100.0
     _floor = math.floor
 
-    _sa_base_pipe_cache: dict[tuple[bool, bool, bool, bool, bool, bool], tuple[tuple[float, float], ...]] = {}
+    _sa_base_pipe_cache: dict[tuple[bool, bool, bool, bool, bool, bool, bool], tuple[tuple[float, float], ...]] = {}
     _sa_mit_cache: dict[
         tuple[bool, bool, float, bool], tuple[float, float, float, float, float, float, float, float, float]
     ] = {}
     _sa_state_cache: dict[tuple[bool, bool, bool, bool, bool, bool, float, bool, bool], list] = {}
 
     def _get_sa_base_ranges(
-        lunaris_conv: bool, ib_eff: bool, whisp_eff: bool, emp_eff: bool, is_frozen: bool, spectral: bool
+        lunaris_conv: bool,
+        ib_eff: bool,
+        whisp_eff: bool,
+        emp_eff: bool,
+        is_frozen: bool,
+        spectral: bool,
+        is_clear: bool = False,
     ) -> tuple[tuple[float, float], ...]:
         frz_k = is_frozen and _has_frozen_gft
-        bk = (lunaris_conv, ib_eff, whisp_eff, emp_eff, frz_k, spectral)
+        bk = (lunaris_conv, ib_eff, whisp_eff, emp_eff, frz_k, spectral, is_clear)
         cached = _sa_base_pipe_cache.get(bk)
         if cached is not None:
             return cached
         gft_use = _gft_sa_frozen if frz_k else _gft_sa_unfrozen
+        _ex_ch_sa = extra_chaos_clear_base if is_clear else extra_chaos_base
         gfa_use = {
             **({"physical": extra_phys_base} if extra_phys_base > 0.0 else {}),
             "cold": extra_cold_global
@@ -7371,7 +7394,7 @@ def eval_v7_build(
             + (emp_extra_cold if emp_eff else 0.0),
             "lightning": extra_light_global + (emp_extra_light if emp_eff else 0.0),
             "fire": extra_fire_base + (emp_extra_fire if emp_eff else 0.0),
-            "chaos": extra_chaos_base + sa_extra_chaos_local + (whisp_extra_ch if whisp_eff else 0.0),
+            "chaos": _ex_ch_sa + sa_extra_chaos_local + (whisp_extra_ch if whisp_eff else 0.0),
         }
         if _sa_embitter:
             # Exact PoB2 `CalcOffence.lua:4305-4309` (`DamageGainIsOnlyCold`): all non-Cold extra gains become Extra Cold!
@@ -7478,7 +7501,7 @@ def eval_v7_build(
         if slot is None:
             lunaris_conv = is_ambush and _sa_has_lunaris and (not is_shade)
             (p_min, p_max), (f_min, f_max), (c_min, c_max), (l_min, l_max), (ch_min, ch_max) = _get_sa_base_ranges(
-                lunaris_conv, ib_eff, whisp_eff, emp_eff, frz_eff, is_shade and _spectral_shades
+                lunaris_conv, ib_eff, whisp_eff, emp_eff, frz_eff, is_shade and _spectral_shades, is_clear=is_clear
             )
             p_crit, mf_p, mf_f, mf_c, mf_l, mf_ch, unmit_f, cr_hm, cr_sf = _get_sa_mit(
                 is_ambush, is_clear, boss_ele_res, is_empowered=emp_eff
@@ -8069,13 +8092,14 @@ def eval_v7_build(
         more_ele_mult: float = 1.0,
         crit_chance_more: float = 1.0,
         crit_multi_add: float = 0.0,
+        is_clear: bool = False,
     ) -> float:
         _gfa = {
             **({"physical": extra_phys_base} if extra_phys_base > 0.0 else {}),
             "cold": extra_cold_global,
             "lightning": extra_light_global,
             "fire": extra_fire_base,
-            "chaos": extra_chaos_base + extra_chaos_add,
+            "chaos": (extra_chaos_clear_base if is_clear else extra_chaos_base) + extra_chaos_add,
         }
         _sconv = {"physical": {"chaos": phys_to_chaos}} if phys_to_chaos > 0.0 else None
         _pipe = mech.resolve_damage_pipeline(
@@ -8231,10 +8255,11 @@ def eval_v7_build(
         _hoc_inc_boss = max(0.0, _hoc_inc + (agg["inc_hit_boss"] + ki_inc) / 100.0)
         # Concentrated Area: 1.30x Area; Chaos Attunement: +20% Gain as Extra Chaos;
         # Execute III when player_low_life (1.30 * harmonic) else Execute II (harmonic boss avg).
-        _hoc_extra_ch_mult = 1.0 + extra_chaos_base + 0.20
-        _hoc_sup_more_cl = 1.30 * _hoc_extra_ch_mult
+        _hoc_extra_ch_mult_cl = 1.0 + extra_chaos_clear_base + 0.20
+        _hoc_extra_ch_mult_boss = 1.0 + extra_chaos_base + 0.20
+        _hoc_sup_more_cl = 1.30 * _hoc_extra_ch_mult_cl
         _hoc_exec_boss = (1.30 * (1.0 / (0.65 + 0.35 / 1.30))) if player_low_life else (1.0 / (0.65 + 0.35 / 1.50))
-        _hoc_sup_more_boss = _hoc_sup_more_cl * _hoc_exec_boss
+        _hoc_sup_more_boss = 1.30 * _hoc_extra_ch_mult_boss * _hoc_exec_boss
         _hoc_rm_cl = _res_mult("chaos", is_crit=False, rakiata_on=False, boss_ele_res=0.0, is_clear=True)
         _hoc_rm_boss = _res_mult("chaos", is_crit=False, rakiata_on=False, boss_ele_res=0.0, is_clear=False)
         hoc_dmg_per_decay = (
@@ -8286,7 +8311,7 @@ def eval_v7_build(
     #    (`Rapid Attacks II` = +20% AS per `Rapid_Attacks_II.txt:54` & `sup_dex.lua:4653`; zero phantom multipliers!).
     _wb_socketed_sups = next((list(s_l) for s_n, s_l in skill_bar_cfg["skill_entries"] if s_n == "Whirling Blades"), [])
     _wb_sups_set = set(_wb_socketed_sups)
-    _wb_lv = max(1, min(35, gem_base_lv + all_gem_lv))
+    _wb_lv = max(1, min(35, util_base_lv + all_gem_lv))
     _wb_q = 20 + fists_qual_bonus
     _wb_ad = WHIRLING_BLADES_AD_TABLE[_wb_lv]
     _wb_ra_as = 20.0 if "Rapid Attacks II" in _wb_sups_set else (15.0 if "Rapid Attacks I" in _wb_sups_set else 0.0)
@@ -8294,10 +8319,10 @@ def eval_v7_build(
     _wb_boss_dt = (1.0 / max(0.5, mh["aps"]) + 0.60) / _wb_as_mult
     _wb_base_mana = WHIRLING_BLADES_MANA_TABLE[_wb_lv]
     _wb_has_eff2 = "Efficiency II" in _wb_sups_set
-    _wb_cost_mult_prod = (
-        (1.20 if "Close Combat II" in _wb_sups_set else 1.0)
-        * (1.20 if "Elemental Armament II" in _wb_sups_set else 1.0)
-        * (1.20 if "Ice Bite II" in _wb_sups_set else 1.0)
+    # Exact GGPK mana multipliers: Close Combat II (`sup_dex.lua:1345`: 1.20), Elemental Armament II (`sup_str.lua:3173`: 1.20);
+    # Ice Bite II (`sup_int.lua:5724`) and Rapid Attacks II (`sup_dex.lua:4643`) have NO manaMultiplier (1.0x).
+    _wb_cost_mult_prod = (1.20 if "Close Combat II" in _wb_sups_set else 1.0) * (
+        1.20 if "Elemental Armament II" in _wb_sups_set else 1.0
     )
     _wb_cost = max(
         1.0,
@@ -8336,7 +8361,7 @@ def eval_v7_build(
         else 0.0
     )
     _wb_hit_clear_1 = (
-        _eval_simple_attack_hit(_wb_ad * _wb_sup_more_clear, extra_inc=agg.get("inc_proj", 0.0))
+        _eval_simple_attack_hit(_wb_ad * _wb_sup_more_clear, extra_inc=agg.get("inc_proj", 0.0), is_clear=True)
         if eff_clear_mode == "whirling_blades"
         else 0.0
     )
@@ -8351,18 +8376,20 @@ def eval_v7_build(
     #    All support scaling derived strictly from socketed Blade Vortex supports (`Rapid Attacks II` = +20% AS!).
     _bv_socketed_sups = next((list(s_l) for s_n, s_l in skill_bar_cfg["skill_entries"] if s_n == "Blade Vortex"), [])
     _bv_sups_set = set(_bv_socketed_sups)
-    _bv_lv = max(1, min(35, gem_base_lv + all_gem_lv))
+    _bv_lv = max(1, min(35, util_base_lv + all_gem_lv))
     _bv_q = 20 + fists_qual_bonus
     _bv_ad = BLADE_VORTEX_AD_TABLE[_bv_lv]
     _bv_max_hits_boss = BLADE_VORTEX_MAX_HITS_TABLE[_bv_lv] + float(int(0.10 * _bv_q))
     _bv_ra_as = 20.0 if "Rapid Attacks II" in _bv_sups_set else (15.0 if "Rapid Attacks I" in _bv_sups_set else 0.0)
     _bv_extract_as = max(0.5, mh["aps"] * 2.0 * 1.30 * max(0.2, 1.0 + (inc_as_base + _bv_ra_as) / 100.0))
     _bv_extract_dt = 1.0 / _bv_extract_as
+    # Exact GGPK mana multipliers: Chaos Attunement (`sup_int.lua:1707`: 1.20), Excision (`sup_dex.lua:6822`: 1.10);
+    # Concentrated Area (`sup_int.lua:2039`) and Rapid Attacks II (`sup_dex.lua:4643`) have NO manaMultiplier (1.0x).
     _bv_mana_per_s = max(
         1.0,
         _pob2_staged_mana_cost(
             BLADE_VORTEX_MANA_S_TABLE[_bv_lv],
-            (1.20 if "Concentrated Area" in _bv_sups_set else 1.0) * (1.20 if "Excision" in _bv_sups_set else 1.0),
+            (1.20 if "Chaos Attunement" in _bv_sups_set else 1.0) * (1.10 if "Excision" in _bv_sups_set else 1.0),
             inc_pct=cost_inc_pct,
             more_type_mult=eb_mana_more,
             more_cost_mult=0.60 if "Efficiency II" in _bv_sups_set else 1.0,
@@ -8383,13 +8410,13 @@ def eval_v7_build(
     _bv_blade_hit_boss = _bv_extract_hit * _bv_excision_mult
     _bv_blade_hit_spectral = _bv_blade_hit_boss * (1.0 + 0.50 * _impale_chaos_mit_boss)
     _bv_blade_hit_clear = (
-        _eval_simple_attack_hit(_bv_ad * _bv_sup_more, extra_inc=agg["inc_area"]) * _bv_excision_mult
+        _eval_simple_attack_hit(_bv_ad * _bv_sup_more, extra_inc=agg["inc_area"], is_clear=True) * _bv_excision_mult
         if eff_use_blade_vortex
         else 0.0
     )
 
     # 5. Blade of Night Boss Enabler (applies Engulfed in Darkness 6.0s / 3 consumes + Blind for Perma-Eclipse & Decay!)
-    _bon_boss_lv = max(1, min(35, gem_base_lv + g["melee_lv"] + all_gem_lv))
+    _bon_boss_lv = max(1, min(35, util_base_lv + g["melee_lv"] + all_gem_lv))
     _bon_boss_ad = float(v10.BON_NORM_AD.get(_bon_boss_lv, 1.72)) if hasattr(v10, "BON_NORM_AD") else 1.72
     _bon_boss_dt = 1.0 / max(0.5, mh["aps"] * max(0.2, 1.0 + inc_as_base / 100.0))
     _bon_boss_cost = (
@@ -8415,7 +8442,7 @@ def eval_v7_build(
     )
 
     # 6. Ethereal Knives (`EtherealKnivesPlayer`) & Shadow Extraction (`ShadowExtractionPlayer`) optional rotation skills
-    _ek_lv = max(1, min(35, gem_base_lv + all_gem_lv))
+    _ek_lv = max(1, min(35, util_base_lv + all_gem_lv))
     _ek_dt = 1.0 / max(0.5, mh["aps"] * 0.75 * max(0.2, 1.0 + inc_as_base / 100.0))
     _ek_cost = max(
         1.0,
@@ -8437,7 +8464,7 @@ def eval_v7_build(
         * _premit_impale_base(ETHEREAL_KNIVES_STEALTH_AD_TABLE[_ek_lv], _vol_boss_inc)
     )
 
-    _se_lv = max(1, min(35, gem_base_lv + g["melee_lv"] + all_gem_lv))
+    _se_lv = max(1, min(35, util_base_lv + g["melee_lv"] + all_gem_lv))
     _se_dt = 1.0 / max(0.5, mh["aps"] * 0.55 * max(0.2, 1.0 + inc_as_base / 100.0))
     _se_cost = max(
         1.0,
@@ -10713,7 +10740,7 @@ def eval_v7_build(
             "cold": extra_cold_global + her_cold_att,
             "lightning": extra_light_global + her_light_att,
             "fire": extra_fire_base,
-            "chaos": extra_chaos_base + her_chaos_att,
+            "chaos": extra_chaos_clear_base + her_chaos_att,
         }
         if her_embitter:
             # Exact PoB2 `CalcOffence.lua:4305-4309` (`DamageGainIsOnlyCold`): all extra gains become Extra Cold!
@@ -10790,7 +10817,7 @@ def eval_v7_build(
         hoi_base_lv = (
             14
             if _coming_calamity_on
-            else gm.max_legal_gem_lv("Herald of Ice", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
+            else gm.max_legal_gem_lv("Herald of Ice", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
         )
         if hoi_base_lv <= 0:
             return None
@@ -10823,7 +10850,7 @@ def eval_v7_build(
         hot_lv = (
             14
             if _coming_calamity_on
-            else gm.max_legal_gem_lv("Herald of Thunder", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
+            else gm.max_legal_gem_lv("Herald of Thunder", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
         )
         if hot_lv <= 0:
             return None
@@ -10833,7 +10860,7 @@ def eval_v7_build(
         hoa_lv = (
             14
             if _coming_calamity_on
-            else gm.max_legal_gem_lv("Herald of Ash", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
+            else gm.max_legal_gem_lv("Herald of Ash", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
         )
         if hoa_lv <= 0:
             return None
@@ -10864,7 +10891,7 @@ def eval_v7_build(
             23: (131.0, 196.0),
             24: (139.0, 209.0),
         }
-        hob_lv = gm.max_legal_gem_lv("Herald of Blood", lv, tot_str, tot_dex, tot_int, cap_override=gem_base_lv)
+        hob_lv = gm.max_legal_gem_lv("Herald of Blood", lv, tot_str, tot_dex, tot_int, cap_override=util_base_lv)
         if hob_lv <= 0:
             return None
         hob_lv_eff = min(24, hob_lv + all_gem_lv + (1 if "Physical Mastery" in her_sups_set else 0))
@@ -11008,6 +11035,9 @@ def eval_v7_build(
     cl_frz_mult_base = max(0.1, 1.0 + (agg["freeze_buildup_inc"] + g.get("freeze_buildup_inc", 0.0)) / 100.0)
     r_wb_m = 4.20 * math.sqrt(global_aoe_mult)
     r_bv_m = 1.50 + 0.70 * math.sqrt(global_aoe_mult)
+    r_bv_ext_m = 6.0 * math.sqrt(global_aoe_mult)
+    _bv_impales_per_blade = 2 if "Excision" in _bv_sups_set else 1
+    _wb_impales_per_hit_clear = _wb_impales_per_hit if _wb_impale_stored_1 > 0.0 else 0
     hoc_wrath_clear_dt = 0.50 / max(0.2, 1.0 + clear_as_own / 100.0)
     mz_clear_r_m = 2.20 * math.sqrt(global_aoe_mult)
     cl_mon_life = float(mech.MONSTER_LIFE_TABLE[81])
@@ -11156,7 +11186,7 @@ def eval_v7_build(
                 "cold": extra_cold_global + bon_cold_att + ib_extra_cold,
                 "lightning": extra_light_global + bon_light_att,
                 "fire": extra_fire_base,
-                "chaos": extra_chaos_base + bon_chaos_att + (0.0 if is_grasp else bon_q_chaos),
+                "chaos": extra_chaos_clear_base + bon_chaos_att + (0.0 if is_grasp else bon_q_chaos),
             }
             gft_b = _gft_unfrozen
             if bon_embitter:
@@ -11637,6 +11667,12 @@ def eval_v7_build(
                 meta_clear_fire_frac=float(clear_f_pre_norm / max(1e-9, clear_hit_norm)),
                 ignite_chance_mult_c=float(sc._IGNITE_CHANCE_MULT),
                 ignite_chance_mult_cl=float(ail.ignite_chance_mult),
+                bv_extract_dt=float(_bv_extract_dt),
+                bv_mana_per_s=float(_bv_mana_per_s),
+                bv_max_hits=float(_bv_max_hits_boss),
+                r_bv_ext_m=float(r_bv_ext_m),
+                bv_impales_per_blade=int(_bv_impales_per_blade),
+                wb_impales_per_hit=int(_wb_impales_per_hit_clear),
             )
             _pres = _inv_accel.run_pack_clear_cpp(
                 _pinp,
@@ -11697,6 +11733,8 @@ def eval_v7_build(
         # `Shroud.txt:48-51` creates Shades at your previous location (`at_pack = 0.0`); carried-over Shades from
         # Pack N-1 also start `at_pack = 0.0` until `Shadow Assault` Final Strike's Shade Dash teleports them onto Pack N.
         shades_cur: list[list[float]] = []
+        bv_blades_dur: list[float] = []
+        bv_last_created_t = -1e9
 
         def _decay_vol(shs: list[list[float]], dt_s: float) -> tuple[list[list[float]], list[float]]:
             kept: list[list[float]] = []
@@ -11778,6 +11816,8 @@ def eval_v7_build(
         m_frozen_spite_procs = 0
         m_meta_comet_clear_procs = 0
         m_cap_meta_comet = 0.0
+        m_bv_blades_created = 0
+        m_cap_bv_clear = 0.0
         clear_meta_energy = 0.0
         _meta_clear_light_frac = float(clear_l_norm / max(1e-9, clear_hit_norm))
         _meta_clear_fire_frac = float(clear_f_pre_norm / max(1e-9, clear_hit_norm))
@@ -11890,6 +11930,7 @@ def eval_v7_build(
                     "frozen_spite_processed": False,
                     "decay": 0.0,
                     "overkill": 0.0,
+                    "impales": 0,
                     "ignites": [],
                 }
                 for rar, hp_m, ail_m, px, py in template
@@ -12405,6 +12446,7 @@ def eval_v7_build(
                         if e["hp"] > 1e-9 and math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= r_wb_m + 1e-9
                     )
                     hits_per_mob = min(6.0, max(1.0, float(n_proj) / max(1, in_rad)))
+                    wb_hits_int = math.floor(hits_per_mob + 1e-9)
                     h_tot = hits_per_mob * _wb_hit_clear_1 * amb_dm
                     if pack_i == 2 and is_amb:
                         ambush_dmg_sample = h_tot
@@ -12413,18 +12455,30 @@ def eval_v7_build(
                         if e["hp"] <= 1e-9:
                             continue
                         if math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= r_wb_m + 1e-9:
+                            if _wb_impales_per_hit_clear > 0:
+                                e["impales"] = min(20, e["impales"] + wb_hits_int * _wb_impales_per_hit_clear)
                             if ho_chayula_active and hoc_decay_per_hit > 0.0 and hits_per_mob > 1.0:
                                 e["decay"] += (hits_per_mob - 1.0) * hoc_decay_per_hit
                             _apply_dmg(e, h_tot, "primary")
                     if eff_use_blade_vortex and _bv_blade_hit_clear > 0.0:
-                        bv_hits = 1.50 * 20.0 * strike_dt
-                        for e in enemies:
-                            if e["hp"] <= 1e-9:
-                                continue
-                            if math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= r_bv_m + 1e-9:
-                                if ho_chayula_active and hoc_decay_per_hit > 0.0:
-                                    e["decay"] += bv_hits * hoc_decay_per_hit
-                                _apply_dmg(e, bv_hits * _bv_blade_hit_clear, "primary")
+                        if bv_blades_dur and (t_cur - bv_last_created_t) >= 30.0 - 1e-9:
+                            bv_blades_dur.clear()
+                        if bv_blades_dur:
+                            bv_hits = 1.50 * float(len(bv_blades_dur)) * strike_dt
+                            wear_per_blade = 0.0
+                            for e in enemies:
+                                if e["hp"] <= 1e-9:
+                                    continue
+                                if math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= r_bv_m + 1e-9:
+                                    if ho_chayula_active and hoc_decay_per_hit > 0.0:
+                                        e["decay"] += bv_hits * hoc_decay_per_hit
+                                    before_hp_bv = e["hp"]
+                                    _apply_dmg(e, bv_hits * _bv_blade_hit_clear, "primary")
+                                    if meas:
+                                        m_cap_bv_clear += before_hp_bv - e["hp"]
+                                    wear_per_blade += 1.50 * strike_dt * (1.0 if e["rarity"] == "rare" else 0.35)
+                            if wear_per_blade > 0.0:
+                                bv_blades_dur = [d - wear_per_blade for d in bv_blades_dur if d - wear_per_blade > 1e-9]
                     if _mz_hit_clear > 0.0:
                         for e in enemies:
                             if e["hp"] > 1e-9 and math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= mz_clear_r_m + 1e-9:
@@ -12471,6 +12525,53 @@ def eval_v7_build(
                     if shades_cur:
                         shades_cur, _exp_v = _decay_vol(shades_cur, strike_dt)
                         _trigger_vol_shades(_exp_v, px_cur, py_cur)
+                    # Paid Blade Vortex channeling pulse: extracts real Impales from living enemies or corpses
+                    # within `r_bv_ext_m` (6m * sqrt(AoE), `Blade_Vortex.txt:19,26`), paying real time & mana.
+                    if (
+                        eff_use_blade_vortex
+                        and _bv_blade_hit_clear > 0.0
+                        and _bv_extract_dt > 0.0
+                        and _bv_impales_per_blade > 0
+                        and len(bv_blades_dur) < 12
+                    ):
+                        avail_imp = sum(
+                            e["impales"]
+                            for e in enemies
+                            if e["impales"] > 0 and math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= r_bv_ext_m + 1e-9
+                        )
+                        max_from_imp = avail_imp // _bv_impales_per_blade
+                        max_from_cap = min(50, 12) - len(bv_blades_dur)
+                        max_chan = max(1, math.floor(0.35 / _bv_extract_dt + 1e-9))
+                        n_chan = min(max_from_imp, max_from_cap, max_chan)
+                        if n_chan > 0:
+                            pulse_dt = float(n_chan) * _bv_extract_dt
+                            pulse_cost = _bv_mana_per_s * pulse_dt
+                            if _spend_m(t_cur, pulse_cost):
+                                rem_imp = n_chan * _bv_impales_per_blade
+                                for e in enemies:
+                                    if rem_imp <= 0:
+                                        break
+                                    if (
+                                        e["impales"] > 0
+                                        and math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= r_bv_ext_m + 1e-9
+                                    ):
+                                        take = min(rem_imp, e["impales"])
+                                        e["impales"] -= take
+                                        rem_imp -= take
+                                for _ in range(n_chan):
+                                    bv_blades_dur.append(_bv_max_hits_boss)
+                                bv_last_created_t = t_cur
+                                if meas:
+                                    m_bv_blades_created += n_chan
+                                    m_mana_spend += pulse_cost
+                                _tick_ash(t_cur, t_cur + pulse_dt)
+                                t_cur += pulse_dt
+                                _adv_m(t_cur)
+                                _adv_shroud_cd(pulse_dt)
+                                dark_cur = min(float(max_dark), dark_cur + 3.0 * _p_rc(t_cur) * pulse_dt)
+                                if shades_cur:
+                                    shades_cur, _exp_v = _decay_vol(shades_cur, pulse_dt)
+                                    _trigger_vol_shades(_exp_v, px_cur, py_cur)
                     continue
                 elif eff_clear_mode == "blade_of_night" and bon_sp is not None:
                     is_amb = in_stealth_cl
@@ -13002,6 +13103,8 @@ def eval_v7_build(
             "frozen_spite_procs": m_frozen_spite_procs,
             "meta_comet_clear_procs": m_meta_comet_clear_procs,
             "cap_meta_comet": m_cap_meta_comet,
+            "bv_blades_created": m_bv_blades_created,
+            "cap_bv_clear": m_cap_bv_clear,
             "sustain_ok": m_sustain_ok,
             "oom_events": int(m_ledger.oom_events),
             "clear_dps": layout_clear_dps,
@@ -13712,10 +13815,28 @@ def eval_v7_build(
         flashiness_sources.append("coming_calamity_triherald")
     if eff_clear_mode == "whirling_blades" and clear_dps > 0.0:
         flashiness_sources.append("whirling_blades")
-    # ONLY credit Blade Vortex in flashiness & clear AoE when Blade Vortex is actually cast in boss or clear
-    # (never just because `use_blade_vortex` is toggled on while `boss_skill_mode == 0` / non-WB clear never casts it!).
+    # ONLY credit Blade Vortex in flashiness & clear AoE when Blade Vortex actually creates blades and deals
+    # meaningful damage (boss > 0 OR clear blades created > 0 with >= 5% clear damage share; zero credit for phantom BV!).
+    bv_clear_blades_created = (
+        int(cl_std.get("bv_blades_created", 0))
+        + int(cl_spread.get("bv_blades_created", 0))
+        + int(cl_scattered.get("bv_blades_created", 0))
+    )
+    bv_clear_share_pct = round(
+        100.0
+        * (
+            _W_STD * (float(cl_std.get("cap_bv_clear", 0.0)) / max(1e-9, float(cl_std["cap_tot"])))
+            + _W_SPR * (float(cl_spread.get("cap_bv_clear", 0.0)) / max(1e-9, float(cl_spread["cap_tot"])))
+            + _W_SCAT * (float(cl_scattered.get("cap_bv_clear", 0.0)) / max(1e-9, float(cl_scattered["cap_tot"])))
+        ),
+        2,
+    )
     _bv_clear_active = bool(
-        eff_use_blade_vortex and eff_clear_mode == "whirling_blades" and _bv_blade_hit_clear > 0.0 and clear_dps > 0.0
+        eff_use_blade_vortex
+        and eff_clear_mode == "whirling_blades"
+        and bv_clear_blades_created > 0
+        and bv_clear_share_pct >= 5.0
+        and clear_dps > 0.0
     )
     _bv_actually_active = bool(eff_use_blade_vortex and (ss_dmg_bv > 0.0 or _bv_clear_active))
     if _bv_actually_active:
@@ -13850,6 +13971,7 @@ def eval_v7_build(
         "jagged_edge_shards": int(jagged_edge_shards),
         "purple_flame_stacks": round(purple_flame_stacks, 2),
         "purple_extra_chaos_pct": round(purple_extra_chaos * 100.0, 1),
+        "purple_extra_chaos_clear_pct": round(purple_extra_chaos_clear * 100.0, 1),
         "pickup_frac": _itb_pickup_frac if chayula_waking_dream else 0.0,
         "itb_supports": list(skill_bar_cfg.get("itb_sups") or ()),
         "archon_supports": list(skill_bar_cfg.get("archon_sups") or ()),
@@ -13907,6 +14029,8 @@ def eval_v7_build(
         "wrath_boss_dps": round(ss_dmg_wrath / ss_dur, 1),
         "wb_boss_dps": round(ss_dmg_wb / ss_dur, 1),
         "bv_boss_dps": round(ss_dmg_bv / ss_dur, 1),
+        "bv_clear_blades_created": int(bv_clear_blades_created),
+        "bv_clear_share_pct": float(bv_clear_share_pct),
         "ek_se_boss_dps": round(ss_dmg_ek_se / ss_dur, 1),
         "boss_wrath_procs": int(ss_wrath_procs),
         "boss_decay_detonated": round(ss_boss_decay_detonated, 1),
@@ -14672,7 +14796,14 @@ def eval_v7_build(
                 )
                 + ") -> Blade of Night (Ambush wide swathe + Grasp of Darkness explosions + Darkness Remnants)"
                 if eff_clear_mode == "blade_of_night"
-                else "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)"
+                else (
+                    "Shroud (Stealth + Conceal Darkness) -> Whirling Blades (360-deg Ambush dagger fan"
+                    + (" + paid Blade Vortex Impale extraction" if _bv_clear_active else "")
+                    + (" + Herald of Chayula Decay explosions" if ho_chayula_active else "")
+                    + ")"
+                    if eff_clear_mode == "whirling_blades"
+                    else "Shroud (Stealth + Conceal Darkness) -> Shadow Assault (Ambush Final Strike + Shade Dash echoes)"
+                )
             ),
             "boss_opener": (
                 "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): "
@@ -17889,26 +18020,30 @@ def eval_campaign_stage_build(
                 if t_b >= boss_T - 1e-9:
                     break
 
-            # 4e) Blade Vortex brief channel pulse (extracts Impales into orbiting blades!)
+            # 4e) Blade Vortex brief channel pulse (extracts real Impales into orbiting blades; never creates free blades!)
             if has_bv and (not shroud_amb_pending) and t_b >= bv_ready_t - 1e-9 and len(bv_blades_active) < 12:
-                _bv_pulse_dt = 0.50
-                _bv_pulse_cost = bv_cost_s_c * _bv_pulse_dt
-                if m_cur >= _bv_pulse_cost:
-                    m_cur -= _bv_pulse_cost
-                    min_m = min(min_m, m_cur)
-                    b_spend += _bv_pulse_cost
-                    b_paid["blade_vortex"] += 1
-                    _n_new_bl = max(1, min(10, int(bv_blades_per_s * _bv_pulse_dt)))
-                    for _bi in range(_n_new_bl):
-                        if len(bv_blades_active) < 50:
-                            bv_blades_active.append([bv_max_hits_boss, t_b + 0.15 + 0.05 * _bi])
-                    _extract_spec_impales(t_b, _n_new_bl * (1 + extra_impale_extract))
-                    boss_impales_cur = max(0, boss_impales_cur - _n_new_bl)
-                    crit_recently_until = max(crit_recently_until, t_b + 4.0)
-                    _adv_time(min(_bv_pulse_dt, boss_T - t_b))
-                    bv_ready_t = t_b + 3.5
-                    if t_b >= boss_T - 1e-9:
-                        break
+                _imp_per_bl = 1 + extra_impale_extract
+                _max_from_imp = (boss_impales_cur // _imp_per_bl) if _imp_per_bl > 0 else 0
+                _max_from_cap = 50 - len(bv_blades_active)
+                _n_new_bl = min(10, int(bv_blades_per_s * 0.50), _max_from_imp, _max_from_cap)
+                if _n_new_bl >= 1:
+                    _bv_pulse_dt = min(0.50, float(_n_new_bl) / max(1e-6, bv_blades_per_s))
+                    _bv_pulse_cost = bv_cost_s_c * _bv_pulse_dt
+                    if m_cur >= _bv_pulse_cost:
+                        m_cur -= _bv_pulse_cost
+                        min_m = min(min_m, m_cur)
+                        b_spend += _bv_pulse_cost
+                        b_paid["blade_vortex"] += 1
+                        for _bi in range(_n_new_bl):
+                            if len(bv_blades_active) < 50:
+                                bv_blades_active.append([bv_max_hits_boss, t_b + 0.15 + 0.05 * _bi])
+                        _extract_spec_impales(t_b, _n_new_bl * _imp_per_bl)
+                        boss_impales_cur = max(0, boss_impales_cur - _n_new_bl * _imp_per_bl)
+                        crit_recently_until = max(crit_recently_until, t_b + 4.0)
+                        _adv_time(min(_bv_pulse_dt, boss_T - t_b))
+                        bv_ready_t = t_b + 3.5
+                        if t_b >= boss_T - 1e-9:
+                            break
 
             # 4f) Shadow Extraction (consumes Engulfed for 3 DW hits + Shade Backstab + Shade + 3 Darkness Remnants!)
             if (
@@ -18907,6 +19042,7 @@ def eval_campaign_stage_build(
                     "frozen_spite_processed": False,
                     "decay": 0.0,
                     "overkill": 0.0,
+                    "impales": 0,
                     "ignites": [],
                 }
                 for rar, hp_m, ail_m, px, py in pack_template

@@ -6,6 +6,13 @@
   "ascendancy": "Monk3",
   "passives": [
     {
+      "id": "criticals42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "area_attacks58",
       "level_interval": [
         1,
@@ -40,7 +47,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "energy_shield35",
@@ -98,14 +105,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "energy_shield37",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed25",
@@ -139,7 +139,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "energy_shield10_",
+      "id": "criticals43_",
       "level_interval": [
         1,
         100
@@ -158,7 +158,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence66",
@@ -189,14 +189,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "evasion_and_energy_shield16",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "melee38",
@@ -221,6 +214,13 @@
     },
     {
       "id": "area_attacks51",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield26",
       "level_interval": [
         1,
         100
@@ -320,7 +320,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals3",
@@ -438,19 +438,12 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "physical32__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes26",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "physical30",
@@ -465,7 +458,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "decay4",
@@ -545,7 +538,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack_speed5",
@@ -560,7 +553,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "shadow_impale19",
@@ -704,6 +697,13 @@
     },
     {
       "id": "energy_shield16",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield35_",
       "level_interval": [
         1,
         100

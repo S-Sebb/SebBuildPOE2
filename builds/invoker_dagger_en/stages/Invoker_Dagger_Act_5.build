@@ -25,7 +25,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "monkchakra1",
@@ -68,7 +68,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed25",
@@ -83,7 +83,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity41",
@@ -106,7 +106,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence66",
@@ -122,7 +122,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "monkchakra2_",
@@ -137,7 +137,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "melee38",
@@ -238,7 +238,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n15% increased Damage with Hits against Rare and Unique Enemies"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n10% increased Attack Damage"
     },
     {
       "id": "attributes75",
@@ -246,7 +246,14 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "attack_damage3",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack_speed37",
@@ -332,7 +339,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n15% increased Damage with Hits against Rare and Unique Enemies"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n10% increased Attack Damage"
     },
     {
       "id": "criticals17",
@@ -361,7 +368,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "physical30",
@@ -376,7 +383,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attributes25",
@@ -388,13 +395,6 @@
     },
     {
       "id": "attack22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed27",
       "level_interval": [
         1,
         100
@@ -434,7 +434,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack_speed5",
@@ -449,7 +449,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "shadow_impale19",
@@ -624,10 +624,10 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Act 5):} Heft + Crescendo II + Heavy Swing + Brutality II.",
+      "additional_text": "<orange>{MAIN SKILL (Act 5):} Heavy Swing + Crescendo II + Overabundance II + Brutality II.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gem/SupportGemHeft",
+          "id": "Metadata/Items/Gems/SupportGemHeavySwing",
           "level_interval": [
             1,
             100
@@ -641,7 +641,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemHeavySwing",
+          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
           "level_interval": [
             1,
             100

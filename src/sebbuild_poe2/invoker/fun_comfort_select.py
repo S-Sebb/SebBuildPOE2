@@ -1396,7 +1396,7 @@ def _generate_deep_skill_archetype_seeds(
         ]
         for _csm_p, _p_tag in (
             ("blade_of_night", "phys_bon_desp"),
-            ("whirling_blades", "phys_wb_desp"),
+            ("whirling_blades", "phys_wb_nod"),
         ):
             out.append(
                 (
@@ -1404,7 +1404,7 @@ def _generate_deep_skill_archetype_seeds(
                     _apply_patch(
                         c_base,
                         {
-                            **_itb_p_res,
+                            **_itb_p_pot,
                             **_arch_p_ch,
                             **_toc_p,
                             "weapon_style": "phys",
@@ -1422,7 +1422,7 @@ def _generate_deep_skill_archetype_seeds(
                             "clear_skill_mode": _csm_p,
                             "use_wb_glory_battery": False,
                             "use_blade_vortex": (_csm_p == "whirling_blades"),
-                            "use_despair": True,
+                            "use_despair": (_csm_p != "whirling_blades"),
                             "use_belmunds_bane": False,
                             "sa_supports_override": list(_cha_phys_sa),
                             "supports_list": list(_cha_phys_sa),
@@ -1446,7 +1446,7 @@ def _generate_deep_skill_archetype_seeds(
                         c_base,
                         {
                             **_tp_c,
-                            **_itb_p_res,
+                            **_itb_p_pot,
                             **_arch_p_hyb,
                             **_toc_p,
                             "amulet_mode": "solar",
@@ -1477,9 +1477,9 @@ def _generate_deep_skill_archetype_seeds(
         # 2b. Pure-Chaos Original Sin Chayula (NEVER pair with Despair! Drops Ele-only nodes & Elemental Conflux,
         #     runs Withering Disintegration 59451 + Withering Presence + supported Into the Breach + supported Archon!)
         for _tag_o, _sa_o, _buff_o, _wp_o, _blink_o, _itb_o, _arch_o in (
-            ("osin_wp_attr", _cha_chaos_sa, "attrition", True, False, _itb_p_res, _arch_p_wt),
-            ("osin_wp_exec", _cha_chaos_sa_nodrain, "attrition", True, False, _itb_p_res, _arch_p_ch),
-            ("osin_wt_attr", _cha_chaos_sa_wt, "attrition", False, False, _itb_p_res, _arch_p_ch),
+            ("osin_wp_attr", _cha_chaos_sa, "attrition", True, False, _itb_p_pot, _arch_p_wt),
+            ("osin_wp_exec", _cha_chaos_sa_nodrain, "attrition", True, False, _itb_p_pot, _arch_p_ch),
+            ("osin_wt_attr", _cha_chaos_sa_wt, "attrition", False, False, _itb_p_pot, _arch_p_ch),
             ("osin_blink_wp", _cha_chaos_sa, "none", True, True, _itb_p_pot, _arch_p_wt),
         ):
             out.append(
@@ -2639,10 +2639,17 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
 
     out: list[tuple[str, str, dict[str, Any]]] = []
     heralds = opt._herald_modes_for_asc(rec.get("asc_nodes"), rec.get("asc_overrides"))
+    _cur_wb = rec.get("weapon_base")
+    _cur_oh = rec.get("oh_weapon_base")
     for wb in opt.CANDIDATE_WEAPON_BASES:
-        out.append(("weapon", f"wb_{wb}", {"weapon_base": wb}))
+        if wb != _cur_wb:
+            out.append(("weapon", f"wb_{wb}", {"weapon_base": wb}))
+    for wb in ("Hexed Blade", "Honed Dagger", "Spectral Kris"):
+        if wb in opt.CANDIDATE_WEAPON_BASES and (wb != _cur_wb or wb != _cur_oh):
+            out.append(("weapon_pair", f"wb_pair_{wb}", {"weapon_base": wb, "oh_weapon_base": wb}))
     for ob in (None, *opt.CANDIDATE_WEAPON_BASES):
-        out.append(("offhand", f"oh_{ob}", {"oh_weapon_base": ob}))
+        if ob != _cur_oh:
+            out.append(("offhand", f"oh_{ob}", {"oh_weapon_base": ob}))
     alloc = [str(n) for n in (rec.get("nodes") or ())]
     for an in _all_modeled_anoints(tier, alloc):
         out.append(("anoint", f"an_{an}", {"amulet_anoint": an}))

@@ -2,7 +2,7 @@
   "name": "Act 6 - Acolyte of Chayula Dagger",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<rgb(255, 220, 110)>{Asc:} 6 asc\n<green>{Clear:} Shroud>Shadow Assault\n<orange>{Boss:} Shroud>EK>Eclipse>Shadow Assault (+Blade Vortex)\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Ethereal Knives, Blade Vortex, Shroud, Eclipse, Herald of Chayula, Jagged Edge, Wind Dancer, Ghost Dance, Into the Breach, Archon of Chayula\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Ethereal Knives, Blade Vortex, Shroud, Eclipse, Herald of Chayula, Jagged Edge, Wind Dancer, Ghost Dance, Into the Breach, Archon of Chayula",
+  "description": "<rgb(255, 220, 110)>{Quest / Asc:} 6 ascendancy points\n<green>{Clear:} Shroud -> Shadow Assault\n<orange>{Boss:} Shroud -> Ethereal Knives -> Eclipse when ready -> Shadow Assault (+Blade Vortex)\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Ethereal Knives, Blade Vortex, Shroud, Eclipse, Herald of Chayula, Jagged Edge, Wind Dancer, Ghost Dance, Into the Breach\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Ethereal Knives, Blade Vortex, Shroud, Eclipse, Herald of Chayula, Jagged Edge, Wind Dancer, Ghost Dance, Into the Breach",
   "ascendancy": "Monk3",
   "passives": [
     {
@@ -25,7 +25,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "energy_shield35",
@@ -83,7 +83,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed25",
@@ -98,7 +98,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence84",
@@ -129,7 +129,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence66",
@@ -145,7 +145,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "monkchakra2_",
@@ -160,7 +160,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "melee38",
@@ -277,7 +277,14 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "attack_damage3",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack_speed37",
@@ -392,7 +399,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "physical30",
@@ -407,7 +414,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "decay4",
@@ -426,13 +433,6 @@
     },
     {
       "id": "attack22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed27",
       "level_interval": [
         1,
         100
@@ -487,7 +487,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack_speed5",
@@ -502,7 +502,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "shadow_impale19",
@@ -664,14 +664,14 @@
       ]
     },
     {
-      "id": "AscendancyMonk3Small9",
+      "id": "AscendancyMonk3Small6",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk3Notable10",
+      "id": "AscendancyMonk3Small9",
       "level_interval": [
         1,
         100
@@ -692,7 +692,7 @@
       ]
     },
     {
-      "id": "AscendancyMonk3Small10",
+      "id": "AscendancyMonk3Notable6_Choice",
       "level_interval": [
         1,
         100
@@ -706,10 +706,10 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Act 6):} Heft + Crescendo II + Overabundance II + Brutality II.",
+      "additional_text": "<orange>{MAIN SKILL (Act 6):} Brutality II + Crescendo II + Overabundance II + Heavy Swing.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gem/SupportGemHeft",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100
@@ -730,7 +730,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "id": "Metadata/Items/Gems/SupportGemHeavySwing",
           "level_interval": [
             1,
             100
@@ -992,15 +992,6 @@
         100
       ],
       "additional_text": "<rgb(180, 120, 255)>{ASCENDANCY (0 SPIRIT):} Spawns Flames of Chayula remnants.",
-      "support_skills": []
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemArchonOfChayula",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(180, 120, 255)>{ASCENDANCY BURST (100 Glory):} +20% more Phys/Chaos + Wither + Chayula's Will.",
       "support_skills": []
     }
   ],

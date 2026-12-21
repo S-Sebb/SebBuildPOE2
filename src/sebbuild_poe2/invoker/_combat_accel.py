@@ -1274,6 +1274,13 @@ class PackClearInput(ctypes.Structure):
         ("meta_clear_fire_frac", ctypes.c_double),
         ("ignite_chance_mult_c", ctypes.c_double),
         ("ignite_chance_mult_cl", ctypes.c_double),
+        # Honest paid Blade Vortex clear channeling & Impale extraction parameters
+        ("bv_extract_dt", ctypes.c_double),
+        ("bv_mana_per_s", ctypes.c_double),
+        ("bv_max_hits", ctypes.c_double),
+        ("r_bv_ext_m", ctypes.c_double),
+        ("bv_impales_per_blade", ctypes.c_int32),
+        ("wb_impales_per_hit", ctypes.c_int32),
     ]
 
 
@@ -1359,6 +1366,8 @@ class PackClearOutput(ctypes.Structure):
         ("ml_total_flask_effective", ctypes.c_double),
         ("meta_comet_clear_procs", ctypes.c_int32),
         ("cap_meta_comet", ctypes.c_double),
+        ("bv_blades_created", ctypes.c_int32),
+        ("cap_bv_clear", ctypes.c_double),
     ]
 
 
@@ -1469,6 +1478,8 @@ def run_pack_clear_cpp(
         "frozen_spite_procs": int(out.frozen_spite_procs),
         "meta_comet_clear_procs": int(out.meta_comet_clear_procs),
         "cap_meta_comet": out.cap_meta_comet,
+        "bv_blades_created": int(out.bv_blades_created),
+        "cap_bv_clear": out.cap_bv_clear,
         "sustain_ok": m_sustain_ok,
         "oom_events": int(out.ml_oom_events),
         "clear_dps": layout_clear_dps,

@@ -80,6 +80,15 @@ def test_perma_eclipse_whirling_blades_and_python_cpp_parity() -> None:
         (
             "ComingCalamity_Solar",
             {
+                "ascendancy": "invoker",
+                "asc_nodes": list(
+                    next(
+                        t["asc_nodes"]
+                        for t in sim.enumerate_invoker_ascendancies()
+                        if "8143" not in set(t["asc_nodes"])
+                    )
+                ),
+                "asc_overrides": None,
                 "body_mode_override": "coming_calamity",
                 "amulet_mode": "solar",
                 "use_solar_amulet": True,
@@ -131,6 +140,8 @@ def test_perma_eclipse_whirling_blades_and_python_cpp_parity() -> None:
     for label, ov in cases:
         rec = dict(chase)
         rec.update(ov)
+        if label != "Base":
+            rec.pop("travel_map", None)
         nodes, kw = opt._canonical_endgame_eval_kwargs(rec, "chase", detailed=True)
         assert ca._load_combat_accel() is not None
         sim._USE_CPP_BOSS_LOOP = True

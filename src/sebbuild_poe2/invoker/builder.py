@@ -345,7 +345,7 @@ def skill_level_cap(
         # Lv21 corrupted gem keeps Lv20 attribute requirements (`GEM_DUAL_ATTR[21] == 86`)
         return 20 if for_attr_req else 21
     base_cap = 20
-    if utility_gem_lv_cap is not None and sk_name not in ("Shadow Assault", "Elemental Expression", "Unbound Avatar"):
+    if utility_gem_lv_cap is not None and sk_name != "Shadow Assault" and sk_name not in _ASC_GRANTED_SKILLS:
         cap_v = int(utility_gem_lv_cap)
         g_meta = _ALL_GEM_META.get(sk_name)
         if g_meta is not None:
@@ -639,6 +639,7 @@ def _plan_endgame_travel_maps(
         hard_floors: tuple[int, int, int] | None = None,
         max_flips: int | None = None,
         keep_floors: tuple[int, int, int] | None = None,
+        allow_optional_flips: bool = True,
     ) -> dict[str, str]:
         s_attr = sorted([n for n in stages_nodes[s_idx] if n in v10.ATTR_NODES], key=int)
         t_s, t_d, t_i = target_floors
@@ -695,30 +696,32 @@ def _plan_endgame_travel_maps(
             cnt[need_k] += 1
 
         # Convert surplus str/dex travel nodes into int (for Mana/ES) within transition respec budget
-        kfl = {"str": 0, "dex": 0, "int": 0} if max_flips is None else {"str": k_s, "dex": k_d, "int": k_i}
-        for sur_k in ("str", "dex"):
-            while cnt[sur_k] > kfl[sur_k]:
-                if max_flips is not None and _flips_used() >= max_flips:
-                    break
-                cand_n = next((n for n in reversed(s_attr) if tm[n] == sur_k), None)
-                if cand_n is None:
-                    break
-                tm_try = dict(tm)
-                tm_try[cand_n] = "int"
-                ts2, td2, ti2 = calc_stage_attrs(
-                    stages_nodes[s_idx],
-                    tm_try,
-                    stage_meta[s_idx][6],
-                    asc_nodes=asc_by_stage[s_idx],
-                    custom_jewels=custom_jewels_by_stage.get(s_idx),
-                    disconnected_nodes=disc_nodes_by_stage.get(s_idx),
-                    amulet_anoint=an_map.get(s_idx, "Celestial Concoction"),
-                )
-                if ts2 < req_s or td2 < req_d or ti2 < req_i:
-                    break
-                tm[cand_n] = "int"
-                cnt[sur_k] -= 1
-                cnt["int"] += 1
+        # (skipped on low-respec Act 6->Early and Early->Mid transitions to preserve 0 unnecessary travel flips!)
+        if allow_optional_flips:
+            kfl = {"str": 0, "dex": 0, "int": 0} if max_flips is None else {"str": k_s, "dex": k_d, "int": k_i}
+            for sur_k in ("str", "dex"):
+                while cnt[sur_k] > kfl[sur_k]:
+                    if max_flips is not None and _flips_used() >= max_flips:
+                        break
+                    cand_n = next((n for n in reversed(s_attr) if tm[n] == sur_k), None)
+                    if cand_n is None:
+                        break
+                    tm_try = dict(tm)
+                    tm_try[cand_n] = "int"
+                    ts2, td2, ti2 = calc_stage_attrs(
+                        stages_nodes[s_idx],
+                        tm_try,
+                        stage_meta[s_idx][6],
+                        asc_nodes=asc_by_stage[s_idx],
+                        custom_jewels=custom_jewels_by_stage.get(s_idx),
+                        disconnected_nodes=disc_nodes_by_stage.get(s_idx),
+                        amulet_anoint=an_map.get(s_idx, "Celestial Concoction"),
+                    )
+                    if ts2 < req_s or td2 < req_d or ti2 < req_i:
+                        break
+                    tm[cand_n] = "int"
+                    cnt[sur_k] -= 1
+                    cnt["int"] += 1
         return tm
 
     def _all_n(s_i: int) -> set[str]:
@@ -742,6 +745,7 @@ def _plan_endgame_travel_maps(
         hard_floors=endgame_needs[7],
         max_flips=max(0, 10 - rem_6_7 - asc_rem_6_7),
         keep_floors=s7_look,
+        allow_optional_flips=False,
     )
     tm8 = _fill_and_balance(
         8,
@@ -749,6 +753,7 @@ def _plan_endgame_travel_maps(
         endgame_needs[8],
         hard_floors=endgame_needs[8],
         max_flips=max(0, 10 - rem_7_8 - asc_rem_7_8),
+        allow_optional_flips=False,
     )
     # Stages 9 & 10 (Mid -> Late, Late -> Chase): unlimited respec, optimize strictly on each stage's own nodes
     tm9 = _fill_and_balance(9, tm8, endgame_needs[9], hard_floors=endgame_needs[9], max_flips=None)
@@ -1528,7 +1533,16 @@ def stage_description(
     if "Shadow Extraction" in names:
         boss_extras.append("Shadow Extraction")
     if "Blade Vortex" in names:
-        boss_extras.append("Blade Vortex")
+        _bv_used_on_boss = False
+        if stage <= 6 and campaign_meta is not None:
+            _bv_used_on_boss = int((campaign_meta.get("paid_casts") or {}).get("blade_vortex", 0) or 0) > 0
+        elif res_stage is not None:
+            _bv_diag_dps = float(
+                (res_stage.get("monk_open_diag") or {}).get("bv_boss_dps", res_stage.get("bv_boss_dps", 0.0)) or 0.0
+            )
+            _bv_used_on_boss = _bv_diag_dps > 0.0
+        if _bv_used_on_boss:
+            boss_extras.append("Blade Vortex")
     if "Unbound Avatar" in names:
         boss_extras.append("Unbound Avatar")
     boss_line = " -> ".join(boss)

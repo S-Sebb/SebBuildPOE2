@@ -126,8 +126,27 @@ def test_fix1_shadow_assault_locked_shade_dash_and_wide_scattered_honest_penalty
     and Python/C++ match bit-for-bit.
     """
     chase = _load_tier("chase")
-    bon_rec = fcs._apply_patch(
+    # Disable Trampletoe overkill explosions & Elemental Expression so we isolate pure narrow-line SA vs wide BoN!
+    _base_no_splash = fcs._apply_patch(
         chase,
+        {
+            "boots_mode": "rare",
+            "ascendancy": "invoker",
+            "asc_nodes": None,
+            "asc_overrides": {
+                "use_blizzard": False,
+                "use_thunder": True,
+                "use_unbound": True,
+                "use_sunder": True,
+                "use_ee": False,
+                "use_grace": True,
+                "use_protect": False,
+                "use_meditate": False,
+            },
+        },
+    )
+    bon_rec = fcs._apply_patch(
+        _base_no_splash,
         {
             "clear_skill_mode": "blade_of_night",
             "bon_supports_override": [
@@ -147,7 +166,7 @@ def test_fix1_shadow_assault_locked_shade_dash_and_wide_scattered_honest_penalty
         },
     )
     sa_conc_rec = fcs._apply_patch(
-        chase,
+        _base_no_splash,
         {
             "clear_skill_mode": "shadow_assault",
             "sa_supports_override": [
@@ -370,7 +389,7 @@ def test_fix3_chayula_itb_remnants_wither_archon_osin_parity_and_export() -> Non
     assert d_bare["withering_disintegration"] is True
     assert d_bare["dot_dps"] == 0.0
 
-    itb_sups = ["Abundant Remnants II", "Harmonic Remnants II", "Remnant Resonance"]
+    itb_sups = ["Abundant Remnants II", "Harmonic Remnants II", "Remnant Potency"]
     arch_sups = ["Prolonged Duration II", "Concentrated Area", "Chaos Attunement", "Close Combat II", "Withering Touch"]
     full_cha = fcs._apply_patch(
         base_cha,
@@ -461,3 +480,322 @@ def test_blink_not_double_counted_in_fast_travel_skill() -> None:
     assert m.has_fast_travel_skill is False
     assert m.travel_skill_cd_s == pytest.approx(99.0)
     assert m.travel_skill_distance_m == pytest.approx(0.0)
+
+
+def test_r1_blade_vortex_honest_paid_channeling_and_impale_extraction_parity() -> None:
+    """R1 Blocker #1: Blade Vortex requires paid channeling & real Impale extraction in BOTH endgame clear and
+    campaign bosses, with bit-exact Python==C++ parity and zero phantom flashiness when inactive.
+    """
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    late = dict(pack["late"])
+
+    # 1. Endgame WB+BV clear with real Physical Impales: creates paid blades, deals honest share, Py==C++ bit-exact!
+    wb_bv_rec = fcs._apply_patch(
+        late,
+        {
+            "clear_skill_mode": "whirling_blades",
+            "use_blade_vortex": True,
+            "weapon_style": "phys",
+            "use_wind_dancer": False,
+        },
+    )
+    nodes_w, kw_w = opt._canonical_endgame_eval_kwargs(wb_bv_rec, "late", detailed=True, skip_diagnostics=True)
+    assert ca._load_combat_accel() is not None
+    sim._USE_CPP_PACK_CLEAR = False
+    sim._USE_CPP_BOSS_LOOP = False
+    try:
+        r_py = sim.eval_v7_build(nodes_w, **kw_w)
+    finally:
+        sim._USE_CPP_PACK_CLEAR = True
+        sim._USE_CPP_BOSS_LOOP = True
+    r_cpp = sim.eval_v7_build(nodes_w, **kw_w)
+    assert r_py is not None and r_cpp is not None
+    _assert_bit_exact(r_py, r_cpp, "r1_wb_bv_clear")
+    assert r_cpp["monk_open_diag"]["bv_clear_blades_created"] == r_py["monk_open_diag"]["bv_clear_blades_created"]
+    assert r_cpp["monk_open_diag"]["bv_clear_blades_created"] > 0
+    assert r_cpp["monk_open_diag"]["bv_clear_share_pct"] == r_py["monk_open_diag"]["bv_clear_share_pct"]
+    assert 0.0 < r_cpp["monk_open_diag"]["bv_clear_share_pct"] < 80.0
+
+    # 2. Direct PackClearInput with wb_impales_per_hit=0 -> ZERO blades created, ZERO BV clear damage!
+    pt_arr, pt_n = ca.pack_enemy_template(
+        (
+            ("rare", 12.0, 4.0, 0.0, 0.0),
+            ("magic", 2.5, 2.0, -0.95, 0.55),
+            ("white", 1.0, 1.0, 0.0, -1.05),
+        )
+    )
+    inp_no_imp = ca.PackClearInput(
+        n_tmpl=pt_n,
+        tmpl_cap=len(pt_arr),
+        max_pack_swings=20,
+        clear_mode=2,
+        herald_mode=0,
+        reset_mode=0,
+        record_shared_ledgers=0,
+        ho_chayula_active=0,
+        ring_polcirkeln=0,
+        has_wither_disint=0,
+        compensated_sum=1,
+        coord_scale=1.0,
+        entry_dist_m=2.6,
+        hp_scale=1.0,
+        freeze_threshold_scale=1.0,
+        pack_total_hp=15.5 * 30000.0,
+        cl_mon_life=30000.0,
+        cl_ail_th=30000.0,
+        cl_poise_th=30000.0,
+        melee_reach_m=1.4,
+        player_base_move_mps=5.0,
+        shade_echo_delay_s=0.06,
+        remnant_max_collect=2.0,
+        remnant_pickup_rate=0.5,
+        clear_travel_dt=0.3,
+        clear_shroud_dt=0.3,
+        freeze_dmg_scale=1.0,
+        chill_eff_frac=0.5,
+        chill_min_mag=0.05,
+        shock_chance_mult_c=1.0,
+        leech_hit_cap=1e9,
+        leech_res_mod=0.5,
+        base_mana_regen_pct_per_s=0.04,
+        chill_mag_mult=1.0,
+        shock_chance_mult=1.0,
+        cl_frz_mult_base=1.0,
+        conflux_ele_more=1.0,
+        fire_res_mult_clear=1.0,
+        clear_hit_chance=1.0,
+        mana_max=1000.0,
+        mreg_not_low_extra=0.0,
+        regen_mult_high=1.0,
+        regen_mult_low=1.0,
+        flask_rate_high=50.0,
+        flask_rate_low=50.0,
+        lav_base_mps=50.0,
+        flask_rec_inc_tot=0.0,
+        tot_mreg_pct=0.0,
+        keystone_mana_rec_mult=1.0,
+        leech_frac=0.0,
+        leech_amount_mult=1.0,
+        instant_leech_frac=0.0,
+        has_celestial=0,
+        max_dark=30.0,
+        dark_eff_factor=1.0,
+        dark_more=1.6,
+        dark_tort_dmg_scale=1.0,
+        shades_total=0,
+        shade_dur=6.0,
+        shroud_shade_dur=6.0,
+        shroud_max_uses_cl=1,
+        shroud_cd=4.0,
+        shroud_cost=20.0,
+        wb_clear_cost=20.0,
+        wb_clear_dt=0.5,
+        wb_clear_n_proj_norm=20,
+        wb_clear_n_proj_amb=30,
+        wb_clear_hit_1=5000.0,
+        r_wb_m=4.5,
+        use_blade_vortex=1,
+        bv_clear_hit_1=20000.0,
+        r_bv_m=2.5,
+        bv_extract_dt=0.12,
+        bv_mana_per_s=40.0,
+        bv_max_hits=8.0,
+        r_bv_ext_m=6.0,
+        bv_impales_per_blade=1,
+        wb_impales_per_hit=0,
+        tmpl=pt_arr,
+    )
+    res_no_imp = ca.run_pack_clear_cpp(
+        inp_no_imp,
+        ho_chayula_active=False,
+        pack_total_hp=15.5 * 30000.0,
+        hp_scale=1.0,
+        cl_mana=None,
+        paid_casts=None,
+        failed_casts=None,
+        mana_spend_by_skill=None,
+        tmpl_arr=pt_arr,
+    )
+    assert res_no_imp is not None
+    assert res_no_imp["bv_blades_created"] == 0
+    assert res_no_imp["cap_bv_clear"] == 0.0
+
+    # 3. Campaign boss: Blade Vortex MUST cast 0 times without Impales, and >0 times with EK Impales (Py==C++ exact!)
+    c6 = dict(pack["campaign_stage_meta"]["6"])
+    nodes6 = pack["campaign_nodes"]["6"]
+    tmap6 = c6["travel_map"]
+    lesson = pack["early"]["karui_lesson"]
+    c6_no_imp = dict(c6, use_blade_vortex=True, use_ethereal_knives=False, clear_skill_mode="shadow_assault")
+    c6_with_imp = dict(c6, use_blade_vortex=True, use_ethereal_knives=True, clear_skill_mode="shadow_assault")
+    for lbl, cfg, expect_casts in (("no_imp", c6_no_imp, False), ("with_ek", c6_with_imp, True)):
+        sim._USE_CPP_CAMP_BOSS = True
+        rc = opt.replay_campaign_clear(6, cfg, nodes6, tmap6, lesson)
+        sim._USE_CPP_CAMP_BOSS = False
+        try:
+            rp = opt.replay_campaign_clear(6, cfg, nodes6, tmap6, lesson)
+        finally:
+            sim._USE_CPP_CAMP_BOSS = True
+        assert rc is not None and rp is not None, lbl
+        assert rc["boss_dps"] == rp["boss_dps"], lbl
+        assert rc["paid_casts"] == rp["paid_casts"], lbl
+        bv_c = rc["paid_casts"].get("blade_vortex", 0)
+        assert (bv_c > 0) is expect_casts, f"{lbl}: unexpected blade_vortex casts={bv_c}"
+
+
+def test_r1_late_sim_vs_xml_gem_level_parity() -> None:
+    """R1 Blocker #2: Exported Late XML skill levels match sim.py integer gem levels 100% identically
+    (utility gems respect `utility_gem_lv_cap`; ascendancy-granted skills use exact GGPK character-level breakpoints).
+    """
+    import xml.etree.ElementTree as ET
+
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    late = pack["late"]
+    util_cap = late.get("utility_gem_lv_cap")
+    util_base_lv = min(20, int(util_cap)) if util_cap is not None else 20
+
+    # Ascendancy-granted skills MUST NOT be capped by `utility_gem_lv_cap` at Lv95 (GGPK fromTree -> Lv20)!
+    for asc_sk in (
+        "Into the Breach",
+        "Herald of Chayula",
+        "Archon of Chayula",
+        "Elemental Expression",
+        "Unbound Avatar",
+    ):
+        assert builder.skill_level_cap(9, asc_sk, utility_gem_lv_cap=19) == 20
+    # Normal uncut utility gems MUST honor `utility_gem_lv_cap=19`!
+    for norm_sk in ("Whirling Blades", "Blade Vortex", "Blade of Night", "Shroud", "Elemental Conflux", "Attrition"):
+        assert builder.skill_level_cap(9, norm_sk, utility_gem_lv_cap=19) == 19
+    assert builder.skill_level_cap(9, "Shadow Assault", utility_gem_lv_cap=19) == 20
+
+    # Verify exported Late XML SkillSet matches exact expected integer levels
+    root_x = ET.fromstring((P.INVOKER_POB_DIR / "invoker.xml").read_text(encoding="utf-8"))
+    late_ss = root_x.findall("./Skills/SkillSet")[8]
+    xml_lvs = {
+        g.attrib["nameSpec"]: int(g.attrib["level"])
+        for g in late_ss.findall(".//Gem")
+        if g.attrib.get("nameSpec") and not g.attrib.get("skillId", "").startswith("Support")
+    }
+    assert xml_lvs.get("Shadow Assault") == 20
+    for asc_sk in (
+        "Into the Breach",
+        "Herald of Chayula",
+        "Archon of Chayula",
+        "Unbound Avatar",
+        "Elemental Expression",
+    ):
+        if asc_sk in xml_lvs:
+            assert xml_lvs[asc_sk] == 20, f"Late XML {asc_sk} should be Lv20, got {xml_lvs[asc_sk]}"
+    for norm_sk in ("Whirling Blades", "Blade Vortex", "Blade of Night", "Shroud", "Attrition", "Elemental Conflux"):
+        if norm_sk in xml_lvs:
+            assert xml_lvs[norm_sk] == util_base_lv, (
+                f"Late XML {norm_sk} should be Lv{util_base_lv}, got {xml_lvs[norm_sk]}"
+            )
+
+
+def test_r1_remnant_resonance_5s_delay_and_ggpk_support_mana_multipliers() -> None:
+    """R1 Polishes #4 & #5: Remnant Resonance's 5s pickup delay discounts boss & clear Purple Flames vs zero-delay
+    Remnant Potency; Whirling Blades & Blade Vortex support mana multipliers match exact GGPK values.
+    """
+    late = _load_tier("late")
+    all_ascs = opt.get_monk_ascendancies(include_all_monk=True)
+    cha_asc = next(
+        a
+        for a in all_ascs
+        if a.get("ascendancy") == "acolyte_of_chayula" and {"34817", "50098", "52395"} <= set(a["asc_nodes"])
+    )
+    base_cha = fcs._apply_patch(
+        late,
+        {
+            "ascendancy": "acolyte_of_chayula",
+            "ascendancy_key": cha_asc["key"],
+            "asc_nodes": list(cha_asc["asc_nodes"]),
+            "asc_overrides": dict(cha_asc["asc_overrides"]),
+            "amulet_mode": "solar",
+            "extra_spirit_buff": "none",
+            "herald_mode": "none",
+            "use_wind_dancer": False,
+            "use_ghost_dance": False,
+            "use_her_decl": False,
+            "use_blink": False,
+            "use_blasphemy_curse": False,
+            "meta_trigger_mode": "none",
+            "use_lavianga": True,
+        },
+    )
+    r_pot = opt._eval_endgame_record_on_tmap(
+        fcs._apply_patch(
+            base_cha, {"itb_supports": ["Abundant Remnants II", "Harmonic Remnants II", "Remnant Potency"]}
+        ),
+        "late",
+        detailed=True,
+        skip_diagnostics=True,
+    )
+    r_res = opt._eval_endgame_record_on_tmap(
+        fcs._apply_patch(
+            base_cha, {"itb_supports": ["Abundant Remnants II", "Harmonic Remnants II", "Remnant Resonance"]}
+        ),
+        "late",
+        detailed=True,
+        skip_diagnostics=True,
+    )
+    assert r_pot is not None and r_res is not None
+    d_pot, d_res = r_pot["monk_open_diag"], r_res["monk_open_diag"]
+    # 5s delay reduces effective Remnant Resonance uptime (boss 0.80x, clear 0.25x) below 0ms-delay Remnant Potency!
+    assert d_pot["purple_extra_chaos_pct"] > d_res["purple_extra_chaos_pct"]
+    assert d_pot["purple_extra_chaos_clear_pct"] > d_res["purple_extra_chaos_clear_pct"] * 2.5
+    assert d_res["purple_extra_chaos_clear_pct"] < d_res["purple_extra_chaos_pct"] * 0.40
+
+    # Verify exact GGPK mana multipliers in sim.py source (Ice Bite II 1.0x, Conc Area 1.0x, Excision 1.10x, Chaos Att 1.20x)
+    from pathlib import Path
+
+    sim_src = Path(sim.__file__).read_text(encoding="utf-8")
+    assert '(1.20 if "Ice Bite II" in _wb_sups_set else 1.0)' not in sim_src
+    assert '(1.20 if "Concentrated Area" in _bv_sups_set else 1.0)' not in sim_src
+    assert (
+        '(1.20 if "Chaos Attunement" in _bv_sups_set else 1.0) * (1.10 if "Excision" in _bv_sups_set else 1.0)'
+        in sim_src
+    )
+
+
+def test_r1_zero_travel_flips_act1_to_mid() -> None:
+    """R1 Blocker #3: Zero attribute travel flips across Act 1->6, Act 6->Early, and Early->Mid."""
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    audit = pack.get("_transition_respec_audit") or {}
+    assert audit["act6_to_early"]["travel_flips"] == 0
+    assert audit["early_to_mid"]["travel_flips"] == 0
+
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    for st in range(2, 9):
+        old, new = maps[st - 1], maps[st]
+        shared = old.keys() & new.keys()
+        flips = sum(1 for n in shared if old[n] != new[n])
+        assert flips == 0, f"Stage {st - 1}->{st} had {flips} travel flips"
+
+
+def test_r1_late_guide_and_mapping_loop_accuracy() -> None:
+    """R1 Polish #6: Late .build guide never claims Blade Vortex on bosses when bv_boss_dps == 0,
+    and rotation_summary.mapping_loop matches the actual shipped clear skill (never stale Shadow Assault).
+    """
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    late = pack["late"]
+    r_late = opt._eval_endgame_record_on_tmap(late, "late", travel_map=late.get("travel_map"), detailed=True)
+    assert r_late is not None
+    csm = str(r_late["clear_skill_mode"])
+    mloop = str(r_late["rotation_summary"]["mapping_loop"])
+    if csm == "whirling_blades":
+        assert "Whirling Blades" in mloop and "Shadow Assault" not in mloop
+    elif csm == "blade_of_night":
+        assert "Blade of Night" in mloop and "Shadow Assault" not in mloop
+
+    late_doc = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Late_Endgame.build").read_text(encoding="utf-8"))
+    desc = late_doc["description"]
+    boss_line = next(ln for ln in desc.splitlines() if "{Boss:}" in ln)
+    clear_line = next(ln for ln in desc.splitlines() if "{Clear:}" in ln)
+    if float((r_late.get("monk_open_diag") or {}).get("bv_boss_dps", 0.0) or 0.0) <= 0.0:
+        assert "Blade Vortex" not in boss_line, (
+            f"Late Boss guide must not claim Blade Vortex when bv_boss_dps==0: {boss_line}"
+        )
+    if csm == "whirling_blades":
+        assert "Whirling Blades" in clear_line
+    elif csm == "blade_of_night":
+        assert "Blade of Night" in clear_line
