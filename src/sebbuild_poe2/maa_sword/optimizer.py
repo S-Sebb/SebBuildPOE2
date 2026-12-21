@@ -14780,6 +14780,7 @@ def _make_fc_variant_payload(
     drop_travel: bool = False,
     preserve_exact: bool = False,
     fit_skill_slots: bool = False,
+    clear_benchmark: bool = False,
     anoint_override: str | None = None,
     prism_cyclone: tuple[str, int] | None = None,
     jewel_override: Mapping[str, Mapping[str, object]] | None = None,
@@ -14941,8 +14942,11 @@ def _make_fc_variant_payload(
                 sks.add("Gladiator's Prowess")
             return len(sks)
 
-        _prune_seq = (
-            (
+        _max_slots = GM.BASE_SKILL_GEM_SLOTS + (1 if str(gs_d.get("ring2_mode") or "") == "unset_ring" else 0)
+        if clear_benchmark:
+            # Clear-benchmark candidates prune boss-only skills (Infernal Cry, Sniper's Mark, Sand Scour)
+            # BEFORE clear skills (Rending Dash, Eviscerate, Blood Rage) so 9-slot Clear references keep Rending Dash!
+            _prune_seq: tuple[str, ...] = (
                 "use_seething_metal",
                 "use_slicing_winds",
                 "use_echoing_strikes",
@@ -14952,29 +14956,47 @@ def _make_fc_variant_payload(
                 "use_bloodied_blade",
                 "use_sandblast",
                 "use_blade_conduit",
-                *(("use_rending_dash",) if rf.get("use_ws3_greentusk", False) else ()),
+                "use_icry",
+                "use_smark",
                 "use_sand_scour",
                 "use_blood_rage",
+                "use_rending_dash",
             )
-            if _clr_p == "eviscerate"
-            else (
-                "use_seething_metal",
-                "use_slicing_winds",
-                "use_echoing_strikes",
-                "use_shock_and_awe",
-                "use_ancestral_cry",
-                "use_rain_of_steel",
-                "use_blood_rage",
-                "use_bloodied_blade",
-                "use_sandblast",
-                "use_blade_conduit",
-                "use_sand_scour",
+        else:
+            _prune_seq = (
+                (
+                    "use_seething_metal",
+                    "use_slicing_winds",
+                    "use_echoing_strikes",
+                    "use_shock_and_awe",
+                    "use_ancestral_cry",
+                    "use_rain_of_steel",
+                    "use_bloodied_blade",
+                    "use_sandblast",
+                    "use_blade_conduit",
+                    *(("use_rending_dash",) if rf.get("use_ws3_greentusk", False) else ()),
+                    "use_sand_scour",
+                    "use_blood_rage",
+                )
+                if _clr_p == "eviscerate"
+                else (
+                    "use_seething_metal",
+                    "use_slicing_winds",
+                    "use_echoing_strikes",
+                    "use_shock_and_awe",
+                    "use_ancestral_cry",
+                    "use_rain_of_steel",
+                    "use_blood_rage",
+                    "use_bloodied_blade",
+                    "use_sandblast",
+                    "use_blade_conduit",
+                    "use_sand_scour",
+                )
             )
-        )
-        # First drop non-explicitly-requested optional skills, then any remaining auxiliary skills if still > 9
+        # First drop non-explicitly-requested optional skills, then any remaining auxiliary skills if still > cap
         for _pass_idx in (0, 1):
             for _pf in _prune_seq:
-                if _count_payload_slots() <= GM.BASE_SKILL_GEM_SLOTS:
+                if _count_payload_slots() <= _max_slots:
                     break
                 if _pass_idx == 0 and _pf in _explicit_keep:
                     continue
@@ -16995,6 +17017,78 @@ def _expand_and_select_late_chase_fun_comfort(
                                 "clear_skill_mode": "eviscerate",
                                 "gs_override": {"use_ws3_greentusk": True},
                                 "rot_override": _rot_variants[1][1],
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "ws3_greentusk_eviscerate_clear_ref",
+                            {
+                                "clear_skill_mode": "eviscerate",
+                                "asc_preset_override": "malice_ruin_karui_bs",
+                                "gs_override": {"use_ws3_greentusk": True},
+                                "rot_override": {
+                                    "use_icry": False,
+                                    "use_rending_dash": True,
+                                    "map_charge_route": "rd_kill",
+                                },
+                                "ss_override": {
+                                    "Eviscerate": [
+                                        "Heavy Swing",
+                                        "Close Combat II",
+                                        "Brutality II",
+                                        "Perpetual Charge",
+                                        "Rage III",
+                                    ]
+                                },
+                                "clear_benchmark": True,
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "unset_ring_ev_br_pc",
+                            {
+                                "clear_skill_mode": "eviscerate",
+                                "asc_preset_override": "malice_ruin_karui_bs",
+                                "gs_override": {
+                                    "ring2_mode": "unset_ring",
+                                    "use_ws3_greentusk": False,
+                                    **({"gloves_rune": "Perfect Body Rune"} if t == "chase" else {}),
+                                },
+                                "opt_override": {"use_blood_rage": True},
+                                "ss_override": {
+                                    "Eviscerate": [
+                                        "Heavy Swing",
+                                        "Close Combat II",
+                                        "Brutality II",
+                                        "Perpetual Charge",
+                                        "Rage III",
+                                    ],
+                                    "Blood Rage": [],
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "unset_ring_ev_br_rfbr",
+                            {
+                                "clear_skill_mode": "eviscerate",
+                                "asc_preset_override": "malice_ruin_karui_bs",
+                                "gs_override": {
+                                    "ring2_mode": "unset_ring",
+                                    "use_ws3_greentusk": False,
+                                    **({"gloves_rune": "Perfect Body Rune"} if t == "chase" else {}),
+                                },
+                                "opt_override": {"use_blood_rage": True},
+                                "ss_override": {
+                                    "Eviscerate": [
+                                        "Heavy Swing",
+                                        "Close Combat II",
+                                        "Rageforged II",
+                                        "Brutality II",
+                                        "Rage III",
+                                    ],
+                                    "Blood Rage": [],
+                                },
                                 "drop_travel": True,
                             },
                         ),

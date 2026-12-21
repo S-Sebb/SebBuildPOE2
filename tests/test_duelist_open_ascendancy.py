@@ -1176,7 +1176,8 @@ def test_r2_exporter_parity_spirit_knight_flasks_defensive_style(saved_maa_resul
     )
     sbar_db = B.stage_skill_bar(9, r_db)
     assert "Dread Banner" in {sk for sk, _, _ in sbar_db}
-    sp_used, _ = B.assert_stage_legal(9, sbar_db, 95, 400, 300, 200, 99, 100)
+    unset_db = sum(1 for it in (r_db.get("gear_summary") or ()) if str(it.get("base") or "") == "Unset Ring")
+    sp_used, _ = B.assert_stage_legal(9, sbar_db, 95, 400, 300, 200, 99, 100, extra_skill_slots=unset_db)
     assert sp_used <= 100
 
     # Wind Dancer, Herald of Ice, Herald of Thunder are emitted when active

@@ -781,10 +781,11 @@ def test_pr3_review_regressions_end_to_end(saved_maa_results: dict) -> None:
             "special_variants": (),
         }
         p_am.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
-            {"use_slicing_winds": False, "use_blink": False}
+            {"use_slicing_winds": False, "use_blink": False, "use_blood_rage": False}
         )
         p_am["use_slicing_winds"] = False
         p_am["use_blink"] = False
+        p_am["use_blood_rage"] = False
         p_am["weapon_set_1_nodes"] = []
         p_am["weapon_set_2_nodes"] = []
         _, rout_am, _, err_am = opt._worker_maa_fun_comfort_eval((0, "chase", p_am))
@@ -975,10 +976,11 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
         "special_variants": (),
     }
     p_coc.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
-        {"use_slicing_winds": False, "use_blink": False}
+        {"use_slicing_winds": False, "use_blink": False, "use_blood_rage": False}
     )
     p_coc["use_slicing_winds"] = False
     p_coc["use_blink"] = False
+    p_coc["use_blood_rage"] = False
     p_coc["weapon_set_1_nodes"] = []
     p_coc["weapon_set_2_nodes"] = []
     _, rout_coc, _, err_coc = opt._worker_maa_fun_comfort_eval((0, "chase", p_coc))

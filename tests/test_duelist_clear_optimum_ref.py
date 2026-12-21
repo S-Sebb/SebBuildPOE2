@@ -193,3 +193,42 @@ def test_clear_gear_variants_and_drop_travel_ws1_ehp_estimate() -> None:
     assert opt.meets_pob_ehp_threshold("late", ws1_ref)
     assert opt.meets_pob_ehp_threshold("late", ws1_sel)
     assert opt._is_maa_fc_hard_ok("late", res, ledger, use_search_margin=False)
+
+
+@pytest.mark.parametrize("tier", ["late", "chase"])
+def test_clear_ref_covers_9slot_ws3_greentusk_no_icry_eviscerate_challenger(tier: str) -> None:
+    """PR #83 R2: Clear ref must include 9-slot ws3_greentusk + use_icry=False (keeping Rending Dash!) + EV 5L + em_as_cd."""
+    row = _row(tier)
+    ev_pc_bar = ["Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Rage III"]
+    jewel_ov = None
+    if tier == "late":
+        em_vars = dict(opt._clear_gear_variants("late", row))
+        jewel_ov = em_vars.get("em_as_cd", {}).get("jewel_override")
+    p_chal = opt._make_fc_variant_payload(
+        row,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": True, "ring2_mode": "rare"},
+        rot_override={"use_icry": False, "use_rending_dash": True, "map_charge_route": "rd_kill"},
+        opt_override={"use_blood_rage": False},
+        ss_override={"Eviscerate": ev_pc_bar},
+        jewel_override=jewel_ov,
+        clear_benchmark=True,
+        fit_skill_slots=True,
+        drop_travel=True,
+    )
+    _idx, res, ledger, err = opt._worker_maa_fun_comfort_eval((0, tier, p_chal))
+    assert res is not None, err
+    assert opt._is_maa_fc_hard_ok(tier, res, ledger, use_search_margin=False), (
+        f"{tier} 9-slot ws3_greentusk+no_icry Clear challenger failed hard_ok"
+    )
+    assert res["skill_gem_slots"]["used"] <= 9 and res["skill_gem_slots"]["legal"] is True
+    assert "Rending Dash" in res["skill_gem_slots"]["socketed"]
+    chal_clr = float(res["clearing"]["clear_dps"])
+    ref = row["search_evidence"]["damage_optimum_ref"]
+    assert float(ref["opt_clear"]) >= chal_clr - 1.0, (
+        f"{tier} opt_clear ({ref['opt_clear']:,.0f}) missed 9-slot ws3_gt+no_icry challenger ({chal_clr:,.0f})"
+    )
+    assert float(row["clearing"]["clear_dps"]) >= 0.75 * max(float(ref["opt_clear"]), chal_clr), (
+        f"{tier} winner clear ({row['clearing']['clear_dps']:,.0f}) < 75% of 9-slot challenger ({chal_clr:,.0f})"
+    )

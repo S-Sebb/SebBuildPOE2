@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 終局後期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋狂戰\n<rgb(255, 220, 110)>{塗油：}連續攻擊｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{套裝 I 清怪：}風切突刺斬殺補球→剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}印記→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{狂戰注意：}盛怒每秒扣血，請保持偷取",
+  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋狂戰\n<rgb(255, 220, 110)>{塗油：}連續攻擊｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{套裝 I 清怪：}風切突刺＋鮮血狂怒補球→剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}印記→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{狂戰注意：}盛怒每秒扣血，請保持偷取",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -328,7 +328,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{珠寶：}稀有紅寶石珠寶（紅寶石）\n範圍效果提高 5%\n+1 最大盛怒上限"
+      "additional_text": "<green>{珠寶：}稀有綠寶石珠寶（綠寶石）\n攻擊速度提高 3%\n暴擊傷害加成提高 16%"
     },
     {
       "id": "ranged25",
@@ -704,7 +704,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{珠寶：}稀有紅寶石珠寶（紅寶石）\n範圍效果提高 5%\n+1 最大盛怒上限"
+      "additional_text": "<green>{珠寶：}稀有綠寶石珠寶（綠寶石）\n攻擊速度提高 3%\n暴擊傷害加成提高 16%"
     },
     {
       "id": "armour_break37",
@@ -1543,14 +1543,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "id": "Metadata/Items/Gems/SupportGemPerpetualCharge",
           "level_interval": [
             1,
             100
@@ -1566,12 +1566,21 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gems/SkillGemBloodRage",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】}<rgb(255, 105, 105)>{移動中補球（0 精魂、免切武）：}跑圖時消耗盛怒換狂怒球，流暢銜接剔骨連斬。",
+      "support_skills": []
+    },
+    {
       "id": "Metadata/Items/Gem/SkillGemBerserk",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{30 精魂：}47 層盛怒提供 +68% 盛怒效果。<orange>{注意：}每層盛怒每秒流失 0.1% 生命。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{30 精魂：}45 層盛怒提供 +68% 盛怒效果。<orange>{注意：}每層盛怒每秒流失 0.1% 生命。",
       "support_skills": []
     }
   ],
@@ -1667,7 +1676,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 220, 110)>{終局後期：}稀有戒指 2（三相戒指）\n基底詞綴：+9% 全部元素抗性\n攻擊附加 14 至 24 點物理傷害；+116 最大生命；+14% 全部元素抗性；+40% 冰冷抗性；+44% 閃電抗性"
+      "additional_text": "<rgb(255, 220, 110)>{終局後期：}稀有潛能之戒（+1 技能格）（潛能之戒）\n基底詞綴：賦予 1 個額外技能槽\n攻擊附加 14 至 24 點物理傷害；+116 最大生命；+14% 全部元素抗性；+40% 冰冷抗性；+44% 閃電抗性"
     },
     {
       "inventory_id": "Belt1",

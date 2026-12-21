@@ -3223,6 +3223,7 @@ ZH_BASE_MAP = {
     "Titan Mitts": "泰坦手套",
     "Topaz Ring": "黃玉戒指",
     "Totemic Greaves": "圖騰脛甲",
+    "Unset Ring": "潛能之戒",
     "Transcendent Life Flask": "超凡生命藥劑",
     "Transcendent Mana Flask": "超凡魔力藥劑",
     "Tribal Mask": "部落面具",
@@ -3527,6 +3528,8 @@ ZH_SLOT_RARE_NAME = {
 
 def _rare_slot_display_name_zh(skey: str, base_name: str) -> str:
     """Defence-accurate zh-TW rare item display name (e.g. `Cinched Boots` -> `稀有閃避鞋子`, NEVER `稀有護甲鞋子`!)."""
+    if base_name == "Unset Ring":
+        return "稀有潛能之戒（+1 技能格）"
     bdef = v2items.BASES.get(base_name)
     if bdef is not None:
         if skey == "Offhand2" and bdef.item_class == "Shields":
@@ -3608,6 +3611,7 @@ def translate_mod_zh(line: str) -> str:
         "Vaal Pact": "瓦爾冥約",
         "Life Leech is Instant": "生命偷取立即生效",
         "Sanctified": "已祝聖",
+        "Grants 1 additional Skill Slot": "賦予 1 個額外技能槽",
         "Lose all Rage on reaching Maximum Rage": "達到最大盛怒時失去所有盛怒",
     }
     if s in exact:
@@ -5989,7 +5993,19 @@ def export_endgame_stage_with_jewels(
             amulet_anoint=amulet_anoint,
         )
         _pv_no_res = _granted_no_res_skill_levels(items).keys()
-        assert_stage_legal(stage_num, sbar, clv, ts1, td1, ti1, 99, sp_cap, no_reservation_skills=_pv_no_res)
+        _pv_unset = sum(1 for it in items if str(getattr(it, "base_name", "") or "").strip().lower() == "unset ring")
+        assert_stage_legal(
+            stage_num,
+            sbar,
+            clv,
+            ts1,
+            td1,
+            ti1,
+            99,
+            sp_cap,
+            no_reservation_skills=_pv_no_res,
+            extra_skill_slots=_pv_unset,
+        )
         assert_gear_attrs_legal(
             stage_num,
             items,
@@ -6003,7 +6019,19 @@ def export_endgame_stage_with_jewels(
         )
 
     _pv_no_res_s2 = _granted_no_res_skill_levels(items).keys()
-    assert_stage_legal(stage_num, sbar, clv, ts, td, ti, 99, sp_cap, no_reservation_skills=_pv_no_res_s2)
+    _pv_unset_s2 = sum(1 for it in items if str(getattr(it, "base_name", "") or "").strip().lower() == "unset ring")
+    assert_stage_legal(
+        stage_num,
+        sbar,
+        clv,
+        ts,
+        td,
+        ti,
+        99,
+        sp_cap,
+        no_reservation_skills=_pv_no_res_s2,
+        extra_skill_slots=_pv_unset_s2,
+    )
     assert_gear_attrs_legal(
         stage_num,
         items,
@@ -7318,7 +7346,24 @@ def main() -> None:
                 amulet_anoint=st_j_anoint,
             )
             _st_no_res = _granted_no_res_skill_levels(stage_items_check or gear_list).keys()
-            assert_stage_legal(snum, sbar, clv, ts1, td1, ti1, max_st, eff_sp_cap, no_reservation_skills=_st_no_res)
+            _st_unset = sum(
+                1
+                for it in (stage_items_check or gear_list)
+                if str((it.get("base") if isinstance(it, dict) else getattr(it, "base_name", "")) or "").strip().lower()
+                == "unset ring"
+            )
+            assert_stage_legal(
+                snum,
+                sbar,
+                clv,
+                ts1,
+                td1,
+                ti1,
+                max_st,
+                eff_sp_cap,
+                no_reservation_skills=_st_no_res,
+                extra_skill_slots=_st_unset,
+            )
             if stage_items_check:
                 assert_gear_attrs_legal(
                     snum,
@@ -7333,8 +7378,23 @@ def main() -> None:
                 )
 
         _st_no_res_s2 = _granted_no_res_skill_levels(stage_items_check or gear_list).keys()
+        _st_unset_s2 = sum(
+            1
+            for it in (stage_items_check or gear_list)
+            if str((it.get("base") if isinstance(it, dict) else getattr(it, "base_name", "")) or "").strip().lower()
+            == "unset ring"
+        )
         sp_used, sup_pool = assert_stage_legal(
-            snum, sbar, clv, ts, td, ti, max_st, eff_sp_cap, no_reservation_skills=_st_no_res_s2
+            snum,
+            sbar,
+            clv,
+            ts,
+            td,
+            ti,
+            max_st,
+            eff_sp_cap,
+            no_reservation_skills=_st_no_res_s2,
+            extra_skill_slots=_st_unset_s2,
         )
         if stage_items_check:
             assert_gear_attrs_legal(
@@ -7431,7 +7491,7 @@ def main() -> None:
         else 2
     )
     pob_notes_lines = [
-        f"流亡黯道 2 1.0｜萬兵之主雙手劍 v{build_ver} 十階段完整攻略（全 10 階段 <= 9 技能寶石格）",
+        f"流亡黯道 2 1.0｜萬兵之主雙手劍 v{build_ver} 十階段完整攻略（全 10 階段嚴守 9＋潛能之戒技能格上限）",
         "================================================================",
         "【武器套裝配置原則】",
         "- 套裝 I（紅色）：刷圖清怪專用，搭配清怪武器專精（精確／毀滅）與套裝 I 範圍／移速天賦。",

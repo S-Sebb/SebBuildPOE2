@@ -16,6 +16,30 @@ from sebbuild_poe2.maa_sword import items_base as v2
 
 OUT_JSON = _P.RESULTS_DIR / "maa_study.json"
 
+# Register Priority-1 PoE2 1.0 `Unset Ring` (`Data/Bases/ring.lua:94-100`: Req Lv 44, +1 Skill Slot, 0% implicit res)
+v2.BASES.setdefault(
+    "Unset Ring",
+    v2.BaseItemDef(
+        base_name="Unset Ring",
+        item_class="Rings",
+        req_lv=44,
+        req_str=0,
+        req_dex=0,
+        req_int=0,
+        base_armour=0.0,
+        base_evasion=0.0,
+        base_es=0.0,
+        base_block=0.0,
+        base_ms_pen=0.0,
+        phys_min=0.0,
+        phys_max=0.0,
+        base_crit=0.0,
+        base_aps=0.0,
+        implicit_lines=("Grants 1 additional Skill Slot",),
+        implicit_effects={},
+    ),
+)
+
 
 def exact_phys_max_hit(pool: float, armour: float, phys_as_fire_pct: float, fire_res_pct: float) -> float:
     """Delegate exact PoE2 1.0 shifted Physical Max Hit directly to `core.mechanics.shifted_max_hit`."""
@@ -1996,6 +2020,7 @@ def build_maa_architecture_items(
         )
 
     use_bereks_grip = spec.ring2_mode == "bereks_grip"
+    use_unset_ring2 = spec.ring2_mode == "unset_ring" and t in ("late", "chase")
     use_unique_ring2 = spec.ring2_mode in ("bereks_grip", "the_taming", "venopuncture", "bereks_respite")
     if use_bereks_grip:
         by_slot["Ring2"] = make_bereks_grip(t)
@@ -2005,6 +2030,22 @@ def build_maa_architecture_items(
         by_slot["Ring2"] = make_venopuncture(t)
     elif spec.ring2_mode == "bereks_respite":
         by_slot["Ring2"] = make_bereks_respite(t)
+    elif use_unset_ring2:
+        # Rare Unset Ring (`Data/Bases/ring.lua:94-100`): +1 Skill Gem Slot, paying the REAL lost ring base
+        # implicit (e.g. Prismatic Ring +9% all Ele Res or Amethyst Ring +11% Chaos Res) while keeping the
+        # ring's explicit affixes intact (Step B below still enforces 75/75/75/75 res legally).
+        r2_cur = by_slot["Ring2"]
+        old_bdef = v2.BASES.get(r2_cur.base_name)
+        new_cg = dict(r2_cur.computed_global)
+        if old_bdef is not None:
+            for eff_k, eff_v in old_bdef.implicit_effects.items():
+                new_cg[eff_k] = new_cg.get(eff_k, 0.0) - float(eff_v)
+        by_slot["Ring2"] = dataclasses.replace(
+            r2_cur,
+            base_name="Unset Ring",
+            computed_global=new_cg,
+            notes="PoE2 1.0 Unset Ring (Data/Bases/ring.lua:94-100): Grants 1 additional Skill Slot (0% implicit res).",
+        )
 
     # Check resistances of current non-jewel gear (with +15% campaign Ele Res already subtracted via target_ele=120 -> 120-45=75!)
     def _res_totals() -> tuple[float, float, float, float]:
@@ -2042,6 +2083,10 @@ def build_maa_architecture_items(
                 max_1suf_ch = 19.0 if t == "early" else (23.0 if t == "mid" else 25.0)
                 r1_base = "Amethyst Ring" if need_ch_rings > max_1suf_ch + 1e-6 else "Prismatic Ring"
                 r2_base = ""
+            elif use_unset_ring2:
+                max_2suf_ch = 38.0 if t == "early" else (46.0 if t == "mid" else 50.0)
+                r1_base = "Amethyst Ring" if need_ch_rings > max_2suf_ch + 1e-6 else "Prismatic Ring"
+                r2_base = "Unset Ring"
             else:
                 max_2suf_ch = 38.0 if t == "early" else (46.0 if t == "mid" else 50.0)
                 r1_base = "Amethyst Ring" if need_ch_rings > max_2suf_ch + 1e-6 else "Prismatic Ring"

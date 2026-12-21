@@ -391,6 +391,7 @@ def test_eviscerate_shared_frenzy_budget_generator_bm_cost_and_ws3_engage_level(
         asc_preset_override="malice_ruin_karui_bs",
         gs_override={"use_ws3_greentusk": False},
         opt_override={"use_slicing_winds": True, "use_blood_rage": False},
+        ss_override={"Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"]},
         drop_travel=True,
     )
     r_late_sw, *_ = opt._replay_tier("late", p_late_sw, impale_max_states=32)
@@ -593,6 +594,7 @@ def test_echoing_strikes_gets_zero_frenzy_and_inactive_when_eviscerate_surplus_i
         asc_preset_override="malice_ruin_karui_bs",
         gs_override={"use_ws3_greentusk": False},
         opt_override={"use_echoing_strikes": True, "use_blood_rage": False},
+        ss_override={"Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"]},
         drop_travel=True,
     )
     r_es, *_ = opt._replay_tier("late", p_es, impale_max_states=32)
@@ -952,8 +954,22 @@ def test_p0_1_all_10_duelist_stages_strictly_respect_9_skill_gem_slots(saved_maa
         assert int(slot_info["used"]) <= int(slot_info["max"]), f"{tier}: {slot_info}"
 
     xml_path = P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"
-    errs = V.validate_pob_xml_export(xml_path, max_skill_slots=GM.BASE_SKILL_GEM_SLOTS)
-    assert not errs, f"PoB2 XML exceeded <=9 Skill Gem Slots: {errs}"
+    import xml.etree.ElementTree as _ET
+
+    _root = _ET.fromstring(xml_path.read_text(encoding="utf-8"))
+    _items = {str(it.attrib.get("id", "")): (it.text or "") for it in _root.findall("./Items/Item")}
+    _caps: dict[str, int] = {}
+    for _iset in _root.findall("./Items/ItemSet"):
+        _sid = str(_iset.attrib.get("id", ""))
+        _unset_n = sum(
+            1
+            for _sl in _iset.findall("Slot")
+            if _sl.attrib.get("name", "").startswith("Ring ")
+            and "Unset Ring" in _items.get(str(_sl.attrib.get("itemId", "")), "")
+        )
+        _caps[_sid] = GM.BASE_SKILL_GEM_SLOTS + _unset_n
+    errs = V.validate_pob_xml_export(xml_path, max_skill_slots=_caps)
+    assert not errs, f"PoB2 XML exceeded <=9 (+Unset Ring) Skill Gem Slots: {errs}"
 
 
 def test_p0_2_strict_weapon_set_mastery_isolation_no_ruin_leak_to_ws2(saved_maa_results: dict) -> None:

@@ -415,11 +415,28 @@ def test_maa_pack_schema_zh_clean_and_legality():
     def _wrapped_lines(txt: str, width: int = 50) -> int:
         return sum(1 if _vis_cols(ln) == 0 else ((_vis_cols(ln) + width - 1) // width) for ln in txt.splitlines())
 
-    # Hard PoE2 1.0 <= 9 (+ Unset Ring) Skill Gem Slots gate across ALL 10 exported PoB2 SkillSets!
+    # Hard PoE2 1.0 <= 9 (+ equipped Unset Ring) Skill Gem Slots gate across ALL 10 exported PoB2 SkillSets!
     maa_xml_path = P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"
     assert maa_xml_path.is_file(), f"Missing {maa_xml_path}"
-    xml_slot_errs = val.validate_pob_xml_export(maa_xml_path, max_skill_slots=GM.BASE_SKILL_GEM_SLOTS)
-    assert not xml_slot_errs, f"Duelist PoB2 XML failed <=9 Skill Gem Slots validation: {xml_slot_errs}"
+    import xml.etree.ElementTree as _ET
+
+    _maa_root = _ET.fromstring(maa_xml_path.read_text(encoding="utf-8"))
+    _item_by_id = {str(it.attrib.get("id", "")): (it.text or "") for it in _maa_root.findall("./Items/Item")}
+    _slot_caps: dict[str, int] = {}
+    for _iset in _maa_root.findall("./Items/ItemSet"):
+        _sid = str(_iset.attrib.get("id", ""))
+        _unset_n = sum(
+            1
+            for _sl in _iset.findall("Slot")
+            if _sl.attrib.get("name", "").startswith("Ring ")
+            and "Unset Ring" in _item_by_id.get(str(_sl.attrib.get("itemId", "")), "")
+        )
+        # Campaign Acts 1-6 + Early/Mid keep 0 Unset Rings (strict <= 9); Late/Chase allow <= 9 + equipped Unset Rings
+        if _sid.isdigit() and int(_sid) <= 8:
+            assert _unset_n == 0, f"Stage {_sid} unexpectedly equips Unset Ring"
+        _slot_caps[_sid] = GM.BASE_SKILL_GEM_SLOTS + _unset_n
+    xml_slot_errs = val.validate_pob_xml_export(maa_xml_path, max_skill_slots=_slot_caps)
+    assert not xml_slot_errs, f"Duelist PoB2 XML failed <=9 (+Unset Ring) Skill Gem Slots validation: {xml_slot_errs}"
 
     for fn in stages:
         fp = P.MAA_STAGES_DIR / fn
