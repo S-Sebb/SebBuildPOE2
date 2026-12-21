@@ -967,3 +967,116 @@ def test_weaving_fire_blackflame_chaos_ignite_wither_and_cpp_parity(monkeypatch:
     # Blackflame pauses Wither expiration on Ignited enemies -> strictly higher Wither stack uptime than 4.0s bare WP!
     assert d_bf["blackflame_wither_avg_stacks"] > 5.0
     assert d_bf["ignite_boss_dps"] > d_no_bf["ignite_boss_dps"]
+
+
+def test_breachlords_rift_partial_armour_reduction_and_clear_expiry_cpp_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Partial 50% Armour Break reduces phys DR before full break (boss & clear), unmitigates phys before +25%, and expires cleanly."""
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+
+    from sebbuild_poe2.core import mechanics as _mech
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
+    base_late = copy.deepcopy(doc["late"])
+
+    def _run_both(rec: dict[str, Any], label: str) -> dict[str, Any]:
+        _set_all_flags(monkeypatch, False)
+        r_py = inv_opt._eval_endgame_record_on_tmap(rec, "late", tmaps[9], detailed=True, skip_diagnostics=False)
+        _set_all_flags(monkeypatch, True)
+        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, "late", tmaps[9], detailed=True, skip_diagnostics=False)
+        assert r_py is not None and r_cpp is not None, f"{label}: eval returned None"
+        _assert_bit_exact(r_py, r_cpp, label)
+        return r_py
+
+    sa_br_phys = ["Efficiency II", "Breachlord's Rift", "Ice Bite II", "Concentrated Area", "Overabundance II"]
+    bon_br_phys = ["Magnified Area II", "Breachlord's Rift", "Close Combat II", "Rapid Attacks II", "Efficiency II"]
+    phys_rec_sa = {
+        **base_late,
+        "weapon_style": "phys",
+        "clear_skill_mode": "shadow_assault",
+        "supports_list": list(sa_br_phys),
+        "sa_supports_override": list(sa_br_phys),
+    }
+    phys_rec_bon = {
+        **base_late,
+        "weapon_style": "phys",
+        "clear_skill_mode": "blade_of_night",
+        "bon_supports": list(bon_br_phys),
+        "bon_supports_override": list(bon_br_phys),
+    }
+
+    # 1. Boss 50% partial Armour Break reduces physical Armour mitigation BEFORE full break (0 full breaks!).
+    # High Armour + high poise so exactly 1 Freeze lands -> 50% partial Armour Break only (no +25% FBA bonus).
+    with monkeypatch.context() as mp_boss:
+        mp_boss.setattr(_mech, "MONSTER_ARMOUR_TABLE", tuple(x * 20 for x in _mech.MONSTER_ARMOUR_TABLE))
+        mp_boss.setattr(
+            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 160 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
+        )
+        mp_boss.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 0.0)
+        r_boss_0s = _run_both(phys_rec_sa, "boss_partial_ab_dur0")
+        mp_boss.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 60.0)
+        r_boss_60s = _run_both(phys_rec_sa, "boss_partial_ab_dur60")
+        assert r_boss_60s["monk_open_diag"]["breachlord_armour_breaks"] == 1
+        assert r_boss_60s["monk_open_diag"]["breachlord_full_breaks"] == 0
+        assert r_boss_60s["monk_open_diag"]["breachlord_fully_broken_uptime_pct"] == 0.0
+        assert r_boss_60s["offense"]["sustained_boss_dps"] > r_boss_0s["offense"]["sustained_boss_dps"]
+
+    # 2. Clear mode (both Blade of Night & Shadow Assault):
+    # - Physical Armour mitigation is genuinely reduced/removed BEFORE +25% FBA (even with FBA taken_inc = 0.0!).
+    # - Per-enemy break state expires cleanly after FULLY_BROKEN_ARMOUR_DURATION_S (2s < 15s < 100s on high-HP pack).
+    for mode_lbl, rec_cl in (("bon", phys_rec_bon), ("sa", phys_rec_sa)):
+        with monkeypatch.context() as mp_cl:
+            mp_cl.setattr(_mech, "MONSTER_LIFE_TABLE", tuple(x * 50 for x in _mech.MONSTER_LIFE_TABLE))
+            mp_cl.setattr(_mech, "MONSTER_ARMOUR_TABLE", tuple(x * 20 for x in _mech.MONSTER_ARMOUR_TABLE))
+            mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC", 0.0)
+            mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 0.0)
+            r_no_ar_red = _run_both(rec_cl, f"clear_{mode_lbl}_ar_unmit_0s")
+            mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 15.0)
+            r_ar_red_15s = _run_both(rec_cl, f"clear_{mode_lbl}_ar_unmit_15s")
+            assert r_ar_red_15s["clearing"]["clear_dps"] > r_no_ar_red["clearing"]["clear_dps"]
+
+            mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC", 0.25)
+            mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 1.5)
+            r_exp_short = _run_both(rec_cl, f"clear_{mode_lbl}_expiry_1p5s")
+            mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 15.0)
+            r_exp_mid = _run_both(rec_cl, f"clear_{mode_lbl}_expiry_15s")
+            mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 120.0)
+            r_exp_long = _run_both(rec_cl, f"clear_{mode_lbl}_expiry_120s")
+            assert r_exp_short["clearing"]["clear_dps"] < r_exp_mid["clearing"]["clear_dps"]
+            assert r_exp_mid["clearing"]["clear_dps"] <= r_exp_long["clearing"]["clear_dps"]
+
+
+def test_blackflame_overlapping_ignites_exact_coverage_and_wither_expiry_cpp_parity() -> None:
+    """Overlapping active Ignites (0.4s & 0.6s within 1.0s) give exact 0.60s Ignited time and expire a 0.35s Wither stack."""
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+
+    # 1. Exact deterministic overlap: Ignites expiring at 0.4s (200 dps) and 0.6s (100 dps) inside a 1.0s step.
+    igs_det = [(0.4, 200.0, 1.0), (0.6, 100.0, 1.0)]
+    py_dt, py_en = v7sim.eval_active_ignites_step(list(igs_det), 0.0, 1.0)
+    cpp_res = ca.eval_active_ignites_step_cpp(list(igs_det), 0.0, 1.0)
+    assert cpp_res is not None
+    cpp_dt, cpp_en = cpp_res
+    _assert_bit_exact((py_dt, py_en), (cpp_dt, cpp_en), "blackflame_overlap_deterministic")
+    assert py_dt == pytest.approx(0.60, abs=1e-12)
+    assert py_en == pytest.approx(200.0 * 0.4 + 100.0 * 0.2, abs=1e-12)
+
+    # Un-ignited remainder is 1.0 - 0.60 = 0.40s -> a Wither stack with 0.35s remaining MUST expire cleanly!
+    decay_dt = max(0.0, 1.0 - py_dt)
+    assert decay_dt == pytest.approx(0.40, abs=1e-12)
+    wither_q = [[0.35, 1.0], [0.55, 1.0]]
+    wither_after = [[rem - decay_dt, amt] for rem, amt in wither_q if rem - decay_dt > 1e-9]
+    assert len(wither_after) == 1
+    assert wither_after[0][0] == pytest.approx(0.15, abs=1e-12)
+
+    # 2. Probabilistic overlap: p_w = 0.5 on both -> [0, 0.4] has p=0.75, [0.4, 0.6] has p=0.50, [0.6, 1.0] has p=0.0.
+    igs_prob = [(0.4, 200.0, 0.5), (0.6, 100.0, 0.5)]
+    py_dt_p, py_en_p = v7sim.eval_active_ignites_step(list(igs_prob), 0.0, 1.0)
+    cpp_res_p = ca.eval_active_ignites_step_cpp(list(igs_prob), 0.0, 1.0)
+    assert cpp_res_p is not None
+    _assert_bit_exact((py_dt_p, py_en_p), cpp_res_p, "blackflame_overlap_probabilistic")
+    assert py_dt_p == pytest.approx(0.75 * 0.4 + 0.50 * 0.2, abs=1e-12)
+    assert py_en_p == pytest.approx((0.5 * 200.0 + 0.25 * 100.0) * 0.4 + (0.5 * 100.0) * 0.2, abs=1e-12)
