@@ -1456,3 +1456,242 @@ def test_oisin_zerphi_uruk_breachlord_lineage_gem_meta_and_legality() -> None:
             assert any(sup_name in e and "not compatible per GGPK skill type rules" in e for e in errs_supp), (
                 f"Expected GGPK type-rule rejection for {sup_name} on {supp_sk}, got {errs_supp}"
             )
+
+
+def test_poe2_9_skill_gem_slot_budget_and_granted_free_skills() -> None:
+    """Priority-1 PoE2 1.0 base 9 Skill Gem Slots limit (CalcSetup.lua:1026, CalcPerform.lua:3946)."""
+    from sebbuild_poe2.core import gem_meta as gm
+
+    assert gm.BASE_SKILL_GEM_SLOTS == 9
+    assert gm.count_socketed_skill_gem_slots is gm.count_skill_gem_slots
+
+    # 1. Granted free skills (Ascendancy, weapon/item-granted, default attacks, explicit PoB source)
+    ascendancy_free = (
+        "Unbound Avatar",
+        "Elemental Expression",
+        "Meditate",
+        "Into the Breach",
+        "Herald of Chayula",
+        "Void Illusion",
+        "Archon of Chayula",
+        "Keeper of the Flame",
+        "Dreamer's Path",
+        "Forge of the Molten One",
+        "Tempest of the Snowy Peaks",
+        "Conduit of the Stormy Seas",
+        "Blades of the Blackguard",
+        "Blood of the Arena",
+        "Sand of the Dunes",
+    )
+    for sk in ascendancy_free:
+        assert gm.is_granted_free_skill(sk) is True, f"Expected Ascendancy skill {sk!r} to be free"
+
+    for item_sk in ("Batwing Brume", "Dagger Stab", "Sword Slash", "Lightning Bolt", "Parry"):
+        assert gm.is_granted_free_skill(item_sk) is True, f"Expected item/weapon skill {item_sk!r} to be free"
+
+    # Regular Skill / Spirit / Meta gems consume 1 slot unless explicitly granted via source="Item:..."/"Tree:..."
+    regular_9 = [
+        "Shadow Assault",
+        "Blade of Night",
+        "Eclipse",
+        "Shroud",
+        "Whispers of the Damned",
+        "Grim Bargain",
+        "Ghost Dance",
+        "Wind Dancer",
+        "Elemental Conflux",
+    ]
+    for sk in (*regular_9, "Blasphemy", "Cast on Critical", "Worldcutter", "Cyclone", "Spark"):
+        assert gm.is_granted_free_skill(sk) is False, f"Expected regular gem {sk!r} to consume a slot"
+
+    assert gm.is_granted_free_skill("Spark", source="Item:1:Weapon 1") is True
+    assert gm.is_granted_free_skill("Ghost Dance", source="Item:5:Amulet") is True
+    assert gm.is_granted_free_skill("Worldcutter", source="Tree:12345") is True
+    assert gm.is_granted_free_skill("Heft") is False  # Support gem is never a granted free active skill
+
+    # 2. 9 regular gems -> valid; 10 regular gems -> rejected (used=10 > allowed=9); +1 Unset Ring -> valid
+    assert gm.validate_skill_gem_slot_budget(regular_9) == []
+    used9, sock9, free9 = gm.count_skill_gem_slots(regular_9)
+    assert used9 == 9 and len(sock9) == 9 and free9 == []
+
+    regular_10 = [*regular_9, "Attrition"]
+    errs_10 = gm.validate_skill_gem_slot_budget(regular_10)
+    assert len(errs_10) == 1
+    assert "used=10" in errs_10[0] and "allowed=9" in errs_10[0]
+
+    # 10 regular gems with 1 Unset Ring (extra_skill_slots=1) -> valid; 11 -> rejected
+    assert gm.validate_skill_gem_slot_budget(regular_10, extra_skill_slots=1) == []
+    regular_11 = [*regular_10, "Combat Frenzy"]
+    errs_11_ring = gm.validate_skill_gem_slot_budget(regular_11, extra_skill_slots=1)
+    assert any("used=11" in e and "allowed=10" in e for e in errs_11_ring)
+    # Gemling Legionnaire Augmented Flesh (+2 Skill Slots) allows 11 regular gems
+    assert gm.validate_skill_gem_slot_budget(regular_11, extra_skill_slots=2) == []
+
+    # 3. 8 regular gems + Unbound Avatar + Elemental Expression + Batwing Brume (11 total, 8 gem-bar) -> valid!
+    invoker_11_total = [
+        gm.SkillBarEntry("Shadow Assault", level=20),
+        gm.SkillBarEntry("Blade of Night", level=20),
+        gm.SkillBarEntry("Eclipse", level=20),
+        gm.SkillBarEntry("Shroud", level=20),
+        gm.SkillBarEntry("Whispers of the Damned", level=20),
+        gm.SkillBarEntry("Grim Bargain", level=20),
+        gm.SkillBarEntry("Ghost Dance", level=20),
+        gm.SkillBarEntry("Blasphemy", ("Elemental Weakness",), level=19),  # Meta host + child curse = 1 slot!
+        gm.SkillBarEntry("Unbound Avatar", level=20, quality=0, is_ascendancy_granted=True),
+        gm.SkillBarEntry("Elemental Expression", level=20, quality=0),
+        gm.SkillBarEntry("Batwing Brume", level=20),
+    ]
+    used_inv, sock_inv, free_inv = gm.count_skill_gem_slots(invoker_11_total)
+    assert used_inv == 8
+    assert len(sock_inv) == 8
+    assert free_inv == ["Unbound Avatar", "Elemental Expression", "Batwing Brume"]
+    assert gm.validate_skill_gem_slot_budget(invoker_11_total) == []
+    assert (
+        gm.validate_skill_bar_legality(
+            invoker_11_total,
+            char_lv=95,
+            attrs=(120, 180, 180),
+            total_spirit=200,
+            max_skill_slots=gm.BASE_SKILL_GEM_SLOTS,
+        )
+        == []
+    )
+
+    # 4. 12 Duelist regular gems (Worldcutter .. Blood Rage) -> rejected (used=12 > allowed=9)!
+    duelist_12_gems = [
+        gm.SkillBarEntry("Worldcutter", level=20),
+        gm.SkillBarEntry("Cyclone", level=20),
+        gm.SkillBarEntry("Bloodied Blade", level=20),
+        gm.SkillBarEntry("Sand Scour", level=20),
+        gm.SkillBarEntry("Rending Dash", level=20),
+        gm.SkillBarEntry("Infernal Cry", level=20),
+        gm.SkillBarEntry("Sandblast", level=20),
+        gm.SkillBarEntry("Sniper's Mark", level=20),
+        gm.SkillBarEntry("Herald of Blood", level=20),
+        gm.SkillBarEntry("War Banner", level=20),
+        gm.SkillBarEntry("Eviscerate", level=20),
+        gm.SkillBarEntry("Blood Rage", level=20),
+    ]
+    used_d12, sock_d12, free_d12 = gm.count_skill_gem_slots(duelist_12_gems)
+    assert used_d12 == 12 and len(sock_d12) == 12 and free_d12 == []
+    errs_d12 = gm.validate_skill_gem_slot_budget(duelist_12_gems)
+    assert any("used=12" in e and "allowed=9" in e for e in errs_d12)
+
+    # validate_skill_bar_legality enforces when max_skill_slots is passed, and stays opt-in when omitted
+    errs_d12_bar = gm.validate_skill_bar_legality(
+        duelist_12_gems,
+        char_lv=95,
+        attrs=(200, 200, 100),
+        total_spirit=100,
+        max_skill_slots=gm.BASE_SKILL_GEM_SLOTS,
+    )
+    assert any("used=12" in e and "allowed=9" in e for e in errs_d12_bar)
+    assert (
+        gm.validate_skill_bar_legality(
+            duelist_12_gems,
+            char_lv=95,
+            attrs=(200, 200, 100),
+            total_spirit=100,
+        )
+        == []
+    )
+
+    # 5. Disabled skills do not consume slots; weapon-set-split skills STILL share the 9 global slots
+    ws_split_10 = [
+        gm.SkillBarEntry(name, level=20, weapon_sets=frozenset({1 if i < 5 else 2}))
+        for i, name in enumerate(regular_10)
+    ]
+    assert gm.count_skill_gem_slots(ws_split_10)[0] == 10
+    assert gm.validate_skill_gem_slot_budget(ws_split_10) != []
+
+    disabled_extra = [*regular_9, gm.SkillBarEntry("Attrition", level=20, enabled=False)]
+    assert gm.count_skill_gem_slots(disabled_extra)[0] == 9
+    assert gm.validate_skill_gem_slot_budget(disabled_extra) == []
+
+    # 6. Defensive argument validation
+    with pytest.raises(TypeError, match="bare"):
+        gm.count_skill_gem_slots("Worldcutter")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="extra_skill_slots"):
+        gm.validate_skill_gem_slot_budget(regular_9, extra_skill_slots=-1)
+    with pytest.raises(ValueError, match="extra_skill_slots"):
+        gm.validate_skill_gem_slot_budget(regular_9, extra_skill_slots=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="not both"):
+        gm.validate_skill_gem_slot_budget(regular_9, max_skill_slots=9, extra_skill_slots=1)
+
+    # 7. PoB2 XML export opt-in max_skill_slots check (Blasphemy+Curse=1, granted=0, source="Item:..."=0)
+    xml_ok = """<PathOfBuilding2><Skills><SkillSet id="1" title="Late">
+        <Skill enabled="true"><Gem nameSpec="Shadow Assault" enabled="true" /></Skill>
+        <Skill enabled="true"><Gem nameSpec="Blade of Night" enabled="true" /></Skill>
+        <Skill enabled="true"><Gem nameSpec="Eclipse" enabled="true" /></Skill>
+        <Skill enabled="true"><Gem nameSpec="Shroud" enabled="true" /></Skill>
+        <Skill enabled="true"><Gem nameSpec="Whispers of the Damned" enabled="true" /></Skill>
+        <Skill enabled="true"><Gem nameSpec="Grim Bargain" enabled="true" /></Skill>
+        <Skill enabled="true"><Gem nameSpec="Ghost Dance" enabled="true" /></Skill>
+        <Skill enabled="true"><Gem nameSpec="Wind Dancer" enabled="true" /></Skill>
+        <Skill enabled="true">
+            <Gem nameSpec="Blasphemy" enabled="true" />
+            <Gem nameSpec="Elemental Weakness" enabled="true" />
+        </Skill>
+        <Skill enabled="true"><Gem nameSpec="Unbound Avatar" enabled="true" /></Skill>
+        <Skill enabled="true"><Gem nameSpec="Elemental Expression" enabled="true" /></Skill>
+        <Skill enabled="true"><Gem nameSpec="Batwing Brume" enabled="true" /></Skill>
+        <Skill enabled="true" source="Item:5:Amulet"><Gem nameSpec="Elemental Conflux" enabled="true" /></Skill>
+        <Skill enabled="false"><Gem nameSpec="Attrition" enabled="true" /></Skill>
+    </SkillSet></Skills></PathOfBuilding2>"""
+    assert v.validate_pob_xml_export(xml_ok, max_skill_slots=gm.BASE_SKILL_GEM_SLOTS) == []
+
+    xml_over = xml_ok.replace(
+        '<Skill enabled="false"><Gem nameSpec="Attrition" enabled="true" /></Skill>',
+        '<Skill enabled="true"><Gem nameSpec="Attrition" enabled="true" /></Skill>',
+    )
+    errs_xml = v.validate_pob_xml_export(xml_over, max_skill_slots=gm.BASE_SKILL_GEM_SLOTS)
+    assert any("SkillSet 'Late'" in e and "used=10" in e and "allowed=9" in e for e in errs_xml)
+    assert v.validate_pob_xml_export(xml_over, max_skill_slots={"Late": 10}) == []
+    assert v.validate_pob_xml_export(xml_over) == []  # opt-in when omitted
+
+    # 8. Review regression checks: empty/label-only, removed, support-only, ID-only <Gem>, and dict bool strings
+    # 8a. Empty label-only <Skill>, removed <Skill>, and support-only <Skill> (disabled Spark + enabled support) -> 0 slots
+    xml_zero_slot_groups = xml_ok.replace(
+        "</SkillSet>",
+        """
+        <Skill enabled="true" label="Notes" />
+        <Skill enabled="true" removed="true"><Gem nameSpec="Attrition" enabled="true" /></Skill>
+        <Skill enabled="true">
+            <Gem nameSpec="Spark" enabled="false" />
+            <Gem nameSpec="Heightened Accuracy I" enabled="true" />
+        </Skill>
+        <Skill enabled="true">
+            <Gem skillId="SupportHeightenedAccuracyPlayer" enabled="true" />
+        </Skill>
+        </SkillSet>""",
+    )
+    assert v.validate_pob_xml_export(xml_zero_slot_groups, max_skill_slots=gm.BASE_SKILL_GEM_SLOTS) == []
+
+    # 8b. ID-only enabled non-support <Gem skillId="SparkPlayer"/> consumes 1 slot (pushes 9 -> 10 -> rejected!)
+    xml_id_only_over = xml_ok.replace(
+        "</SkillSet>",
+        """<Skill enabled="true"><Gem skillId="SparkPlayer" enabled="true" /></Skill></SkillSet>""",
+    )
+    errs_id_only = v.validate_pob_xml_export(xml_id_only_over, max_skill_slots=gm.BASE_SKILL_GEM_SLOTS)
+    assert any("SkillSet 'Late'" in e and "used=10" in e and "allowed=9" in e for e in errs_id_only)
+
+    # ID-only granted-free skill (UnboundAvatarPlayer) still consumes 0 slots
+    xml_id_only_free = xml_ok.replace(
+        "</SkillSet>",
+        """<Skill enabled="true"><Gem skillId="UnboundAvatarPlayer" enabled="true" /></Skill></SkillSet>""",
+    )
+    assert v.validate_pob_xml_export(xml_id_only_free, max_skill_slots=gm.BASE_SKILL_GEM_SLOTS) == []
+
+    # 8c. Dict string boolean parsing in _unpack_slot_entry ("false"/"0"/"no" -> False, never bool("false") == True)
+    dict_with_str_false = [
+        *regular_9,
+        {"name": "Attrition", "enabled": "false"},
+        {"name": "Combat Frenzy", "enabled": "0"},
+        {"name": "War Banner", "enabled": "no"},
+    ]
+    assert gm.count_skill_gem_slots(dict_with_str_false)[0] == 9
+    assert gm.validate_skill_gem_slot_budget(dict_with_str_false) == []
+
+    dict_asc_str_false = [*regular_9, {"name": "Attrition", "enabled": "true", "is_ascendancy_granted": "false"}]
+    assert gm.count_skill_gem_slots(dict_asc_str_false)[0] == 10
+    assert gm.validate_skill_gem_slot_budget(dict_asc_str_false) != []
