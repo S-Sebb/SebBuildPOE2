@@ -8623,18 +8623,21 @@ def simulate_v3_build_tier(
                         if track_leech_pass and cached_leech_f:
                             ev_leech_phys[cur_ev_idx] = cached_leech_f[cur_ev_idx]
                             if cold_leech_enabled:
-                                _inv_hce_i = 1.0 / max(1e-6, ev_mult_v * hc_eff_)
                                 _cold_ev_i = nonphys_ev * (p_e_ * _cf_e + (1.0 - p_e_) * _cf_u)
-                                _t_1_i = (phys_f + nonphys_ev) * _inv_hce_i
-                                _elig_1_i = (phys_f + _cold_ev_i) * _inv_hce_i
-                                _c_life_i = (
-                                    _elig_1_i
-                                    if _t_1_i <= leech_cap_v
-                                    else (leech_cap_v * _elig_1_i / _t_1_i)
-                                    if _t_1_i > 1e-9
-                                    else 0.0
-                                )
-                                ev_leech_life[cur_ev_idx] = ev_mult_v * hc_eff_ * _c_life_i * _llm
+                                if _cold_ev_i <= 1e-12:
+                                    ev_leech_life[cur_ev_idx] = ev_leech_phys[cur_ev_idx] * _llm
+                                else:
+                                    _inv_hce_i = 1.0 / max(1e-6, ev_mult_v * hc_eff_)
+                                    _t_1_i = (phys_f + nonphys_ev) * _inv_hce_i
+                                    _elig_1_i = (phys_f + _cold_ev_i) * _inv_hce_i
+                                    _c_life_i = (
+                                        _elig_1_i
+                                        if _t_1_i <= leech_cap_v
+                                        else (leech_cap_v * _elig_1_i / _t_1_i)
+                                        if _t_1_i > 1e-9
+                                        else 0.0
+                                    )
+                                    ev_leech_life[cur_ev_idx] = ev_mult_v * hc_eff_ * _c_life_i * _llm
                             elif has_mixed_dw_ll:
                                 ev_leech_life[cur_ev_idx] = cached_leech_f[cur_ev_idx] * _llm
                             if _track_mana_leech:
@@ -8666,18 +8669,21 @@ def simulate_v3_build_tier(
                         if track_leech_pass:
                             ev_leech_phys[cur_ev_idx] = imp_f.last_capped_phys
                             if cold_leech_enabled:
-                                _inv_hce_i = 1.0 / max(1e-6, ev_mult_v * hc_eff_)
                                 _cold_ev_i = nonphys_ev * (p_e_ * _cf_e + (1.0 - p_e_) * _cf_u)
-                                _t_1_i = (phys_f + nonphys_ev) * _inv_hce_i
-                                _elig_1_i = (phys_f + _cold_ev_i) * _inv_hce_i
-                                _c_life_i = (
-                                    _elig_1_i
-                                    if _t_1_i <= leech_cap_v
-                                    else (leech_cap_v * _elig_1_i / _t_1_i)
-                                    if _t_1_i > 1e-9
-                                    else 0.0
-                                )
-                                ev_leech_life[cur_ev_idx] = ev_mult_v * hc_eff_ * _c_life_i * _llm
+                                if _cold_ev_i <= 1e-12:
+                                    ev_leech_life[cur_ev_idx] = ev_leech_phys[cur_ev_idx] * _llm
+                                else:
+                                    _inv_hce_i = 1.0 / max(1e-6, ev_mult_v * hc_eff_)
+                                    _t_1_i = (phys_f + nonphys_ev) * _inv_hce_i
+                                    _elig_1_i = (phys_f + _cold_ev_i) * _inv_hce_i
+                                    _c_life_i = (
+                                        _elig_1_i
+                                        if _t_1_i <= leech_cap_v
+                                        else (leech_cap_v * _elig_1_i / _t_1_i)
+                                        if _t_1_i > 1e-9
+                                        else 0.0
+                                    )
+                                    ev_leech_life[cur_ev_idx] = ev_mult_v * hc_eff_ * _c_life_i * _llm
                             elif has_mixed_dw_ll:
                                 ev_leech_life[cur_ev_idx] = imp_f.last_capped_phys * _llm
                             if _track_mana_leech:
@@ -15026,7 +15032,8 @@ def simulate_v3_build_tier(
                     _ac_bricks_boss_sustain = True
 
             # Volcanic Eruption (0.40s CD, 211% AD Fire, 100% Phys->Fire, 1 proj hitting boss):
-            # NEVER award positive DPS upside from a self-bricking skill!
+            # Defer applying boss DPS until clear sustain brick check also runs so a self-bricking skill
+            # NEVER awards positive DPS upside anywhere!
             _ve_hit_std = float(
                 eval_damage_hit(
                     211.0, 1.0, float(mon_lv82.armour), 0.50, False, False, is_boss=True, phys_to_fire_conv=1.0
@@ -15038,21 +15045,12 @@ def simulate_v3_build_tier(
                 )
             )
             _ve_rate_s = min(2.5, float(est_hits_s))
-            _eff_ac_std_m = min(1.0, _ac_boss_std_mult) if _ac_bricks_boss_sustain else _ac_boss_std_mult
-            _eff_ac_exp_m = min(1.0, _ac_boss_exp_mult) if _ac_bricks_boss_sustain else _ac_boss_exp_mult
-            _eff_ve_std = 0.0 if _ac_bricks_boss_sustain else (_ve_hit_std * _ve_rate_s * _ac_boss_uptime)
-            _eff_ve_exp = 0.0 if _ac_bricks_boss_sustain else (_ve_hit_exp * _ve_rate_s * _ac_boss_uptime)
-            std_res = {
-                **std_res,
-                "eff_dps_32m": round(float(std_res["eff_dps_32m"]) * _eff_ac_std_m + _eff_ve_std),
-                "steady_state_dps": round(float(std_res["steady_state_dps"]) * _eff_ac_std_m + _eff_ve_std),
-            }
-            exp_res = {
-                **exp_res,
-                "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) * _eff_ac_exp_m + _eff_ve_exp),
-                "steady_state_dps": round(float(exp_res["steady_state_dps"]) * _eff_ac_exp_m + _eff_ve_exp),
-            }
+        else:
+            _ve_hit_std = 0.0
+            _ve_hit_exp = 0.0
+            _ve_rate_s = 0.0
 
+        _ac_clear_dmg_mult = 1.0
         if _ac_clear_uptime > 0.0:
             _cyc_norm_c = float(
                 eval_damage_hit(
@@ -15114,7 +15112,25 @@ def simulate_v3_build_tier(
                 ):
                     _ac_bricks_clear_sustain = True
             _ac_clear_dmg_mult = (1.0 - _ac_clear_uptime) + _ac_clear_uptime * (_cyc_conv_c / max(1.0, _cyc_norm_c))
-            if _ac_bricks_clear_sustain:
+
+        _ac_bricks_any = _ac_bricks_boss_sustain or _ac_bricks_clear_sustain
+        if _ac_boss_uptime > 0.0:
+            _eff_ac_std_m = min(1.0, _ac_boss_std_mult) if _ac_bricks_any else _ac_boss_std_mult
+            _eff_ac_exp_m = min(1.0, _ac_boss_exp_mult) if _ac_bricks_any else _ac_boss_exp_mult
+            _eff_ve_std = 0.0 if _ac_bricks_any else (_ve_hit_std * _ve_rate_s * _ac_boss_uptime)
+            _eff_ve_exp = 0.0 if _ac_bricks_any else (_ve_hit_exp * _ve_rate_s * _ac_boss_uptime)
+            std_res = {
+                **std_res,
+                "eff_dps_32m": round(float(std_res["eff_dps_32m"]) * _eff_ac_std_m + _eff_ve_std),
+                "steady_state_dps": round(float(std_res["steady_state_dps"]) * _eff_ac_std_m + _eff_ve_std),
+            }
+            exp_res = {
+                **exp_res,
+                "eff_dps_32m": round(float(exp_res["eff_dps_32m"]) * _eff_ac_exp_m + _eff_ve_exp),
+                "steady_state_dps": round(float(exp_res["steady_state_dps"]) * _eff_ac_exp_m + _eff_ve_exp),
+            }
+        if _ac_clear_uptime > 0.0:
+            if _ac_bricks_any:
                 _ac_clear_dmg_mult = min(1.0, _ac_clear_dmg_mult)
             clear_dps *= _ac_clear_dmg_mult
             pack_clear_dps = clear_dps * pack_clear_mult

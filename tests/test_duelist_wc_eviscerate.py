@@ -861,3 +861,30 @@ def test_blood_rage_uses_exact_exported_gem_level_cd_and_life_cost(saved_maa_res
     assert det_c["blood_rage_lv"] == 20
     assert det_c["blood_rage_base_cd_s"] == pytest.approx(8.0, abs=1e-6)
     assert det_c["blood_rage_life_cost"] == pytest.approx(33.0, abs=1e-6)
+
+
+# ---------------------------------------------------------------------------
+# PR #75 — Chase keeps 0-CD Dodge Roll (no short Lv8 Blink over Rending Dash + Eviscerate)
+# ---------------------------------------------------------------------------
+
+
+def test_chase_keeps_dodge_roll_and_drops_short_lv8_blink_over_rending_dash_eviscerate(
+    saved_maa_results: dict,
+) -> None:
+    """PR #75: Chase must not waste 60 Spirit & 0-CD Dodge Roll on a short Lv8 Blink over Rending Dash + Eviscerate."""
+    ch = saved_maa_results["chase"]
+    assert ch.get("clear_skill_mode") == "eviscerate"
+    assert "Blink" not in (ch.get("active_spirit_gems") or ())
+    assert not bool(((ch.get("optional_skills") or {}).get("Blink") or {}).get("active", False))
+    assert not bool(((ch.get("manual_actions") or {}).get("rotation_flags") or {}).get("use_blink", False))
+    assert "blink" not in str(ch.get("spirit_preset") or "").lower()
+
+    fc_bd = ch["search_evidence"]["fun_comfort_breakdown"]
+    assert float(fc_bd["std_ratio"]) >= 0.75
+    assert float(fc_bd["exp_ratio"]) >= 0.75
+    assert float(fc_bd["clear_ratio"]) >= 0.75
+    assert int(fc_bd["criteria_met_count"]) >= 5
+
+    chase_build = (P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Chase.build").read_text(encoding="utf-8")
+    assert "閃現" not in chase_build
+    assert "SkillGemBlink" not in chase_build

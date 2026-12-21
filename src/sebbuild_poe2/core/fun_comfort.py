@@ -593,7 +593,11 @@ def compute_fun_comfort_score(
         0.0,
     )
     ms_pts = 12.0 * math.log1p(map_ms / 35.0) if map_ms >= 0.0 else -20.0 * abs(map_ms) / 30.0
-    travel_combo_pts = max(blink_pts, fast_travel_pts) + 0.25 * min(blink_pts, fast_travel_pts)
+    travel_combo_pts = (
+        max(blink_pts, fast_travel_pts) + 0.25 * min(blink_pts, fast_travel_pts)
+        if (metrics.has_blink and 0.0 < blink_cd <= 1.80)
+        else max(blink_pts, fast_travel_pts)
+    )
     mobility_blink = travel_combo_pts + tp_pts + ms_pts
 
     clear_btns = int(metrics.clear_active_buttons)
