@@ -1,89 +1,73 @@
-# Path of Exile 2 build design principles
+# Path of Exile 2 Build Design Principles
 
 SebBuildPOE2 `v0.1.0` · Path of Exile 2 `1.0`
 
-**Choose the strongest build a player can consistently use.** First check the requested playstyle, stage legality, budget, sustain and survival. Among qualifying builds, compare sustained boss damage, pack coverage and movement. Prefer extra durability when it costs little performance or materially improves survival against a specific threat.
+**Choose the strongest build a player can consistently use.** First check the requested archetype, stage legality, budget, sustain, and survival. Among qualifying builds, apply the two-phase fun & comfort contract (`>= 75%` of damage-first boss and clear refs separately, `>= 5 / 7` fun criteria) to balance sustained boss damage, pack coverage, movement, and real gameplay feel.
 
-## 1. Preserve the playstyle
+## 1. Preserve the Playstyle
 
-| Build | Required gameplay | What to check |
+| Build | Core Gameplay Identity | What to Verify |
 | --- | --- | --- |
-| [Invoker Dagger](../builds/invoker_dagger_en/PRINCIPLES.md) | Use daggers and Shadow Assault with actual Shroud stealth. | Show where the player enters and exits stealth. Track Eclipse separately. |
-| [Master at Arms Sword](../builds/maa_sword_zh_tw/PRINCIPLES.md) | Use a two-handed sword with Cyclone and Worldcutter on Master at Arms. | Show the Cyclone clearing loop and how the player builds Combo and releases Worldcutter. |
+| [Invoker Dagger](../builds/invoker_dagger_en/PRINCIPLES.md) | Coherent Invoker (`Monk2`) daggers across all 10 stages: wide `Blade of Night` + `Grasp of Darkness` clearing and `Shadow Assault` + `Eclipse` bossing with real `Shroud` stealth. | Show `Shroud → Blade of Night` clear geometry across 3 pack layouts and `Whispers → Eclipse → Shadow Assault` boss cadence. |
+| [Master at Arms Sword](../builds/maa_sword_zh_tw/PRINCIPLES.md) | Coherent Master at Arms (`Duelist1`) 2H sword across all 10 stages: `Perforate` → stun-safe `Worldcutter` bossing; `Cyclone` (Acts 3–Mid) → teleporting `Eviscerate` (`12.0m` WS1 `Ruin` Melee Splash, Late & Chase) clearing. | Verify `Worldcutter` channel timing/Light Stun safety, `Cyclone` weighted combat MS, and `Eviscerate` Frenzy/Rage sustain without weapon-swap clutter. |
 
-Use legal leveling substitutes until the required skills and ascendancy become available. Explore other classes or weapons only when the build brief leaves those choices open.
+Use legal leveling substitutes until required skills and ascendancy nodes unlock. Keep one coherent ascendancy across Acts 2–Chase rather than forcing mid-pack Trial redos unless a build brief explicitly asks for an ascendancy swap.
 
-- **Keep mapping simple.** Describe the repeated inputs for clearing, the boss opener and recurring boss actions separately. Count manual refreshes, flasks, stance changes and weapon swaps. Distinguish automatic triggers and persistent reservations from buttons the player presses. Favor a short core loop and a light one- or two-button opener. Show the performance of the simple rotation before crediting optional setup.
-- **Protect clear coverage.** Compare Shadow Assault's effective area and Cyclone's radius on the actual clearing set. Prefer coverage-preserving supports such as Magnified Area or Vorana's Siege where legal. Check [support categories](../src/sebbuild_poe2/core/support_families.py) before combining them. Test Concentrated Area against a wider alternative on the same gear. Consider missed targets in packs and against moving bosses before choosing it as the default.
-- **Maximize Cyclone's sustained radius while keeping damage competitive.** Compare the widest viable setup with the highest-damage setup at each tier. Report main spin radius, sustained Cyclone DPS, Worldcutter boss DPS and movement speed together. Separate temporary on-kill bonuses and secondary effects from normal reach. Benchmark damage against strong public Cyclone builds at comparable cost when their mechanics can be reproduced. Otherwise, use the previous build and the strongest legal alternatives and label the public comparison inconclusive.
-- **Count coverage once.** If pack damage already accounts for reach, avoid penalizing the same area reduction again in the score. Apply a support's effect only to affected skills. Label assumptions about pack density or hit frequency and show how they affect the choice.
-- **Measure movement in combat.** Report net walking speed and speed while clearing, including equipment penalties, skill slowdowns and realistic buff uptime. Include travel between packs. Identify any result that requires changing gear or gems between mapping and bossing.
+- **Keep mapping simple.** Report repeated clearing inputs, boss opener, and recurring boss inputs separately. Distinguish automatic triggers and persistent Spirit reservations from manual presses.
+- **Count coverage once & measure movement in combat.** Evaluate pack clear over realistic multi-geometry packs (Standard / Spread / Wide-Scattered) rather than tight single-point dummies. For channel-while-moving skills like `Cyclone`, weight sustained map movement speed (`0.70 * spin_ms + 0.30 * walk_ms`) instead of crediting boot walking speed alone.
 
-## 2. Qualify survival and sustain
+## 2. Caution Points & Playability Principles
 
-Run [`assert_pob_ehp(xml_text)`](../src/sebbuild_poe2/core/pob_ehp.py) on the final ten-stage XML using headless PoB2 **v0.26.0**, default **Average** luck and **Pinnacle** boss settings. Compare the live, unrounded `TotalEHP` for each selected loadout.
+1. **Do not force `Blink`:** Never sacrifice `60` Spirit and PoE2's **0-CD Dodge Roll** for a slow or short-distance `Blink` when the build already has fast travel or teleporting skills (`Shadow Assault` / `Blade of Night`, `Rending Dash`, `Eviscerate`). Only stack `Blink` alongside another travel skill when `Blink` is genuinely snappy (`<= 1.80s` CD).
+2. **Keep Frenzy and resource generation fast and comfortable:** Avoid frequent close-range weapon-swap loops during ordinary map clearing. When pack Frenzy generation relies on killing/culling (`Rending Dash`), pair it with a zero-swap, non-kill backup (`Blood Rage` usable while moving + `Bait and Switch`) for high-DR or heavily delirious maps.
+3. **Protect primary clear AoE and boss channel safety:** Never socket `Concentrated Area` on your primary clearing skill (`Blade of Night`, `Cyclone`, `Eviscerate`). On long channeled boss finishers (`Worldcutter` ~`1.86–2.02s`), verify moving-boss AoE coverage and `Light Stun` interrupt probability rather than chasing paper DPS with `Concentrated Area` or fragile Stun Threshold.
+4. **Gate flashy/meta trigger credit on real measured impact:** Meta triggers (`CoC`/`CoEA Comet`, `Volatile Shades`, etc.) earn **zero** visual, trigger, or fun credit unless they pass strict measured impact thresholds (`>= 5%` boss DPS share OR `>= 4` clear procs with `>= 5%` clear share for Comet; `>= 4` procs across standard+spread and `>= 8%` clear share for Volatile Shades)—zero unscaled spell gimmicks.
+5. **Verify gameplay feel across all 20 stages:** Never ship 2-link clear downgrades, mid-pack ascendancy Trial redos, or needless travel-attribute flips (`0` flips across all 9 MAA transitions; `0` flips `Act 1 → Mid` on Invoker).
 
-| Stage | Required Total EHP |
+## 3. Qualify Survival and Sustain
+
+Run [`assert_pob_ehp(xml_text)`](../src/sebbuild_poe2/core/pob_ehp.py) on the final 10-stage XML using headless PoB2 **`v0.26.0`**, default **Average** luck (`EHPUnluckyWorstOf=1`), and **Pinnacle** boss settings (`resistancePenalty=-60`, native quest inputs only).
+
+| Stage | Required Live Unrounded `TotalEHP` |
 | --- | --- |
-| Early and Mid | No additional numerical floor. Keep existing stage safeguards. |
-| Late (stage 9) | At least 12,000 |
-| Chase (stage 10) | Strictly above 15,000. Exactly 15,000 fails. |
+| Early and Mid | No additional numerical floor; keep tier pool/max-hit safeguards. |
+| Late (Stage 9) | At least `12,000` (inclusive) |
+| Chase (Stage 10) | Strictly above `15,000` (exactly `15,000` fails) |
 
-Use estimates to screen candidates. A stored XML stat or an estimate cannot qualify a release. Offline replay may reuse a successful live measurement only when the gameplay inputs match the verified export. Recheck live after gameplay changes.
+- **Check landed hits separately:** Report static Physical, Elemental, and Chaos Max Hits at `0%` avoidance and `0` temporary buffers (`Guard`, `Overflow`, `Wind Dancer`). Check resource troughs after skill costs and drains.
+- **Simulate the complete rotation:** Track Mana/Life, Rage, Glory, Frenzy, leech limits (`40K` cap, single active instance, Lv82 Pinnacle leech resistance), and finite flask charges causally across consecutive packs and sustained boss fights. Reject OOM casts and self-kills.
+- **Earn conditional damage:** Every ailment, Freeze, Combo, Rage, or overkill bonus must be generated causally in the timeline; zero credit for untracked conditionals.
 
-- **Check landed hits separately.** Preserve build-specific minimum pools and maximum-hit requirements. Report physical, elemental and chaos maximum hits without avoidance or temporary protection. Check the low point after skill costs and drains. Flag dangerous repeated hits or unavoidable attacks even when average EHP is high.
-- **Simulate the complete rotation.** Track resource balances over consecutive packs and sustained boss fights. Include triggered and channelling costs, drains, recovery timing, leech limits, finite flask charges and actual opportunities for kills. Check affordability before each action. Reject missed casts from insufficient resources and self-kills. Report remaining headroom.
-- **Earn conditional damage.** Account for setup time, cooldowns, thresholds and expiration. A freeze buff needs a freeze, a finisher needs its Combo, and an overkill effect needs enough overkill. When a trigger rate is uncertain, compare against a conservative case without the benefit. Avoid spending extra points on surplus sustain once the rotation is reliable.
+## 4. Plan All Ten Stages
 
-## 3. Plan all ten stages
+Optimize every act with legal gear, skill bars, quest rewards, passives, and flasks, then recheck each stage on the exact exported choices via [`core/progression.py`](../src/sebbuild_poe2/core/progression.py).
 
-Optimize each act with its own legal gear, skill bar, quest rewards, passives and flasks. Favor useful early damage without sacrificing survival or sustain. Recheck each stage with the exact choices exported for that stage.
-
-| Transition | Respec allowance |
+| Transition | Respec Allowance |
 | --- | --- |
-| Act 1 through Act 6 | Zero at every step |
-| Act 6 → Early and Early → Mid | At most 10 points for each transition |
-| Mid → Late and Late → Chase | No project cap |
+| `Act 1 → Act 6` | Strictly `0` at every step (`0` removals, `0` travel flips) |
+| `Act 6 → Early` and `Early → Mid` | At most `10` total respec points (`removals + travel flips`) |
+| `Mid → Late` and `Late → Chase` | No project cap |
 
-Count regular and ascendancy removals and changes to travel attributes. Audit transfers between shared and weapon-specific allocations separately. Until their refund cost is verified, plan for zero transfers during the acts and check the capped transitions conservatively with transfers included. Avoid counting the same changed node twice.
+Apply class `overridePairs` from [`tree-1.0.0.json`](../data/reference/tree-1.0.0.json) before routing. Check connectivity on every active weapon set, jewel-enabled disconnected node costs, zero self-equipping attribute chains, global support attribute caps, resistance penalties, and host-grouped Spirit reservations.
 
-Use [stage budgets and progression checks](../src/sebbuild_poe2/core/progression.py). Apply class overrides from the [passive tree](../data/reference/tree-1.0.0.json) before routing. Check connectivity on each active weapon set, including the eligibility and point cost of jewel-enabled disconnected nodes. Exclude invalid mastery allocations. Verify that gear can be equipped without circular attribute dependencies, then check all item, gem and support requirements, resistance penalties and host-grouped Spirit reservations.
+## 5. Price the Gear a Player Will Equip
 
-## 4. Price the gear a player will equip
+Published Mid and Late builds target **`6 Div`** and **`25 Div`** respectively for the **entire loadout** (both weapon sets, armour, jewellery, jewels, augments, anoints, gems, quality, flasks, charms, and Lineage supports). Always separate **exchange-verified prices**, **modeled jewel estimates**, and **unverified per-slot rare ceilings**, and flag provisional totals honestly.
 
-The published Mid and Late builds target **6 Div and 25 Div respectively for the entire loadout**. Count each required purchase once, including both weapon sets, armour, jewellery, jewels, augments, anoints, skill and support gems, flasks and charms. Include the full purchase cost of items carried over from earlier stages. Show incremental upgrade costs separately.
-
-Jewel and item limits apply within the stage total. For example, spending 5.48 Div on Late jewels leaves 19.52 Div for everything else. Keep more expensive alternatives out of the default loadout and show their extra cost and performance separately.
-
-Report market observations, modeled estimates and unpriced slots separately. If prices are missing or the estimated range crosses the target, flag the uncertainty and look for cheaper substitutes before claiming the build fits.
-
-| Tier | Gear target | Gem and jewel guidance |
+| Tier | Target Budget | Gear, Gem & Jewel Guidance |
 | --- | --- | --- |
-| Early, level 75 | Self-found or cheap bases, mostly T3/T4 rolls | Level 17 gems, no Lineage supports, up to two desired mods per rare jewel |
-| Mid, level 85 | Up to 6 Div total, mostly T2/T3 rolls | Level 19 gems, no Lineage supports, up to three desired mods per rare jewel |
-| Late, level 95 | Up to 25 Div total, realistic T2/T3 rolls | Level 20 base gems, affordable Lineage supports, up to three desired mods per rare jewel |
-| Chase, level 98 | 500+ Div, selective high-tier rolls | Price corrupted level 21 gems, premium supports and exceptional items individually |
+| Early (`Lv75`) | Self-found / `<= 5 Div` | Mostly T3/T4 rolls; `Lv17` gems, `0` Lineage supports, `<= 2`-mod rare jewels |
+| Mid (`Lv85`) | `<= 6 Div` total | Mostly T2/T3 rolls; `Lv19` gems, `0` Lineage supports, `<= 3`-mod rare jewels |
+| Late (`Lv95`) | `<= 25 Div` total | Realistic T2/T3 rolls; `Lv20` base gems, affordable Lineage supports, `<= 3`-mod rares |
+| Chase (`Lv98`) | `500+ Div` | Selective high-tier rolls, `Lv21` corrupted gems, premium supports, chase uniques/jewels |
 
-- Use the same literal items for simulation and export. Verify base and affix levels, prefix and suffix limits, sockets, augment restrictions and [roll realism](../src/sebbuild_poe2/core/roll_policy.py). Fill legal sockets with useful, affordable augments. Avoid perfect items and placeholder item levels.
-- Compare different jewel counts, including zero, against the passives spent reaching sockets. Act 1 uses no jewels. From Act 2 through Act 6, use standard rare jewels with at most one desired mod. Check the [per-jewel and combined limits](../src/sebbuild_poe2/core/jewel_engine.py) and compare unique and Time-Lost jewels against realistic rares.
-- For [special variants](../src/sebbuild_poe2/core/special_variants.py), distinguish the purchase price from the incremental cost of replacing an item. Record the market date, sample size and minimum useful roll. A pooled price may include rolls that fail the build's requirements. Price the usable outcome and account for lost modifiers.
-- Keep unpriced, overbudget and unsupported alternatives separate from verified upgrades. An affordable item still has to pass the build's gameplay and survival checks.
+Use identical literal items for simulation and export, enforcing [`core/roll_policy.py`](../src/sebbuild_poe2/core/roll_policy.py), [`core/jewel_engine.py`](../src/sebbuild_poe2/core/jewel_engine.py), and [`core/special_variants.py`](../src/sebbuild_poe2/core/special_variants.py). Act 1 uses `0` jewels; Acts 2–6 allow 1-desired-mod rare jewels on allocated sockets.
 
-## 5. Search efficiently and challenge the winner
+## 6. Search, Verify & Export
 
-1. Screen cheap legality and budget failures first. Explore distinct trees, gear, ascendancy choices, support groups and jewel layouts. Use deterministic tie-breaking and evaluate finalists with the complete rotation.
-2. Preserve the best qualifying candidate through each refinement. Deduplicate equivalent loadouts and replace duplicate finalists with distinct alternatives. Reuse results only when the relevant code, data, search settings and preceding stage choices still match.
-3. Recheck supports, anoints, jewels and gear on the final tree. Include any better legal benchmark candidate in selection. After progression repairs, rerun affected stages and verify that the exported build still earns its reported score.
-4. Compare the previous release and the new build under the same mechanics, budgets and encounter settings. Report standard boss, high-resistance Expedition and pack results separately using the [shared assumptions](ASSUMPTIONS.md). Distinguish sustained rotation DPS, burst, pack damage and PoB sheet DPS. Label any reconstructed baseline.
-5. For public comparisons, preserve defining items, skills and interactions while matching budgets. Check active sets, attributes, Spirit, configuration and unparsed modifiers. A support swap or identical-gear test isolates one question. It cannot establish a ranking of complete builds. Disclose missing mechanics and the source population.
-
-## 6. Verify mechanics and exports
-
-Keep formulas and legality checks in [shared code](../src/sebbuild_poe2/core/) and tests. Consult the [datamine index](DATAMINE_INDEX.md), skill and item stat blocks, and version histories first. Resolve incomplete records against current PoE2DB or extracted game tables. Use official notes and upstream PoB2 calculations for remaining runtime questions. Record assumptions and uncertainty alongside the affected comparison.
-
-Before publication, verify the following on the exact revision being shared.
-
-- **Simulation parity.** Check damage types, conversion, accuracy, critical strikes, costs and reservations against the exported loadout. Isolate player, weapon-set, skill and conditional modifiers. Investigate material differences with PoB2 and disclose unsupported effects.
-- **PoB2 import.** Load all ten stages. Verify the active tree, gear, skills, config, quest choices, travel attributes, weapon sets and jewel bindings. Export intrinsic gem levels and quality, exact metadata paths and executable augment modifiers. Check that PoB2 recognizes the intended effects.
-- **Solved Exile.** Validate every `.build` against the [schema](../data/reference/poe2-build.schema.json), including `oneOf`, weapon slots and stage intervals. Preserve key affixes and legal support links. Use official names in the pack's language and concise rotation, gearing and progression notes. Omit internal identifiers and basic UI tutorials.
-- **Reproduction.** Confirm an offline rebuild reproduces the published artifacts. Verify that the poe.ninja share decodes to the committed PoB2 XML. Deliver the share, local `.xml` and `.pob2.txt` files, and Solved Exile `.build` files.
+1. **Challenge the winner honestly:** Screen cheap legality/budget failures first, deduplicate equivalent loadouts, and evaluate finalists under the full discrete-event rotation and two-phase [`core/fun_comfort.py`](../src/sebbuild_poe2/core/fun_comfort.py) contract. Report standard boss, high-resistance Expedition boss, and pack clear separately using [ASSUMPTIONS.md](ASSUMPTIONS.md).
+2. **Verify mechanics from Priority-1 datamines:** Consult [DATAMINE_INDEX.md](DATAMINE_INDEX.md), local PoE2DB stat blocks + `1.0.0+` version histories, and GGPK tables before official patch notes or PoB2 calculation scripts.
+3. **Verify exports before sharing:**
+   - **PoB2 XML:** Load all 10 stages in PoB2 `v0.26.0`, verify trees, gear, skills, quest choices, travel attributes, weapon sets, jewel bindings, and live `TotalEHP`.
+   - **Solved Exile `.build`:** Validate all 10 files against [`poe2-build.schema.json`](../data/reference/poe2-build.schema.json) with official localized names, legal support links, and concise play/progression notes.
+   - **Offline reproduction vs. publishing:** Confirm `sebbuild build all --no-upload` reproduces local `.xml`, `.pob2.txt`, and `.build` artifacts deterministically; run an explicit publish (`sebbuild build <target>`) whenever `pob2/pob_links.json` needs fresh `poe.ninja` URLs.

@@ -1,49 +1,59 @@
-# PoE2 1.0.0 Local Datamine & Reusable Tooling Index
+# PoE2 1.0 Local Datamine & Reference Data Index
 
-> **SebBuildPOE2 Project Version:** `v0.1.0` · **Target Game:** Path of Exile 2 `1.0`
+> **SebBuildPOE2 Project Version:** `v0.1.0` · **Target Game:** Path of Exile 2 `1.0` · **Inventory Audited Against:** `origin/main @ f466ac6`
 
-All verbatim 1.0.0 GGPK datamines, passive tree JSONs, patch notes, `.build` validation schema, and deterministic theorycrafting/export scripts archived here for reuse in future PoE2 1.0 builds.
-
----
-
-## 1. Core Documentation
-- [BUILD_PRINCIPLES.md](file:///home/s_sebb/Chats/poe2-1.0-reference/BUILD_PRINCIPLES.md) — Concise, archetype-agnostic PoE2 1.0.0 build-design handbook (playability & mana sustain, budget/item/ilvl realism, damage/crit/defense/Spirit formulas, monster benchmarks, universal 1.0 uniques/augments, and tree/PoB2/`.build` audit checklist).
-- [poe2-1.0-builds/README.md](file:///home/s_sebb/Chats/poe2-1.0-builds/README.md) — The 5-build Dagger / Shroud / Eclipse pack (Late + 500+ Div Realistic Chase, live `poe.ninja` links, local PoB2 `.xml`/`.pob2.txt`, and 5 Solved Exile `.build` files).
+Index of all verbatim Path of Exile 2 `1.0` datamines, passive tree JSONs, patch notes, mod-pool tables, `.build` schema, audited result snapshots, and shared Python tooling in this repository.
 
 ---
 
-## 2. Pulled 1.0.0 Datamine Data (`data/`)
-
-### Passive Trees, Patch Notes & Schema
-- [tree-1.0.0.json](file:///home/s_sebb/Chats/poe2-1.0-reference/data/tree-1.0.0.json) (`5.1 MB`) — Full 1.0.0 passive tree with `nodes`, `groups`, `classes`, `overridePairs`, `skillOverrides`, and all 1.0 Ascendancies (Shadow/Assassin/Infiltrator, Duelist/Master at Arms/Knight, etc.).
-- [poe2db_tree_1.0_us.json](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_tree_1.0_us.json) (`5.3 MB`) — PoE2DB 1.0.0 node-hash-to-string-ID mapping (used to generate `.build` passive IDs and verify PoE2DB binary URLs).
-- [Version_1.0.0.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/patch_notes/Version_1.0.0.txt) (`812 KB`) — Complete verbatim Path of Exile 2 **1.0.0** patch notes (reworked uniques, gem changes, Dagger/Armour affix changes, Atlas/Pinnacle updates).
-- [poe2-build.schema.json](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2-build.schema.json) (`8.8 KB`) — Community Draft 2020-12 JSON schema for validating official PoE2 in-game `.build` files.
-
-### Key Verbatim PoE2DB 1.0.0 Pages (`data/poe2db_1.0/` — 151 `.txt` files + 16 `mods_json/` JSON tables)
-- **Raw Mod-Pool JSON Tables (`data/poe2db_1.0/mods_json/` — 16 files):**
-  - Verbatim PoE2DB 1.0.0 prefix/suffix/ilvl/tier tables for `Daggers`, `Amulets`, `Rings`, `Belts`, `Helmets_int`, `Body_Armours_{dex,dex_int,str_dex}`, `Gloves_{dex,dex_int,str_dex}`, `Boots_{dex,dex_int,str_dex}`, `Emerald`, and `Sapphire` — used directly to audit mod-slot legality and minimum `Item Level:`.
-- **Weapons, Armour, Jewelry & Augments:**
-  - [Daggers.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Daggers.txt) & [Daggers_mods_verified.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Daggers_mods_verified.txt) — All 1.0 Dagger bases (`Crescent Dagger`, `Spectral Kris`) + T1/T2 Phys/Crit/AS/ilvl craft math
-  - [Body_Armours.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Body_Armours.txt), [Helmets.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Helmets.txt), [Gloves.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Gloves.txt), [Boots.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Boots.txt), [Rings.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Rings.txt), [Belts.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Belts.txt) — All Lv80 endgame Armour & Jewelry bases
-  - [Rune.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Rune.txt), [Soul_Core.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Soul_Core.txt), [Idol.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Idol.txt), [Ancient_Augment.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Ancient_Augment.txt) — Complete 1.0 Augments (`Perfect Iron/Body/Ward Runes`, `Jiquani's Soul Core of Severing`, `Saqawal's Rune of the Sky`, `Fenumus' Rune of Agony`, `Idol of Sirrius`, `Idol of Egrin`, `Farrul's Rune of the Chase`, `Soul Core of Ticaba/Jiquani/Tacati`, `Quipolatl's Thesis`, `Carved Tenacity`)
-- **Unique Mana Flasks & Jewels:**
-  - [Laviangas_Spirits.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Laviangas_Spirits.txt) (constant hands-free Mana Flask, `+33.3 Mana/s` at 20%Q/70% roll), [Melting_Maelstrom.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Melting_Maelstrom.txt) (1-tap enduring `9–10.5s` Mana Flask), [Uhtreds_Chalice.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Uhtreds_Chalice.txt)
-  - [Prism_of_Belief.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Prism_of_Belief.txt) (`+1–3` skill levels Diamond Jewel), [Controlled_Metamorphosis.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Controlled_Metamorphosis.txt) (ring allocation unique Diamond Jewel)
-- **Clear Tech & Freeze / Herald Mechanics:**
-  - [Herald_of_Ice.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Herald_of_Ice.txt), [Armour_Explosion.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Armour_Explosion.txt), [Polcirkeln.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Polcirkeln.txt), [Freeze.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Freeze.txt), [Cold_Exposure.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Cold_Exposure.txt), [Embitter.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Embitter.txt)
-- **Chase & Reworked Uniques / Keywords:**
-  - [Mageblood.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Mageblood.txt) & [Mages_Legacy.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Mages_Legacy.txt) — Complete 1.0 `Mageblood` + all 15 `Mage's Legacy` modifiers
-  - [Mings_Heart.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Mings_Heart.txt), [Inevitable_Critical_Hits.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Inevitable_Critical_Hits.txt), [Blood_Boil.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Blood_Boil.txt), [Lunaris_Boosted.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Lunaris_Boosted.txt), [Critical_Weakness.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Critical_Weakness.txt), [Curse.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Curse.txt)
-- **Shadow & Core Skills / Supports (verbatim `BaseItemTypes` IDs + level tables):**
-  - Skills: [Shadow_Assault.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Shadow_Assault.txt), [Shroud.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Shroud.txt), [Eclipse.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Eclipse.txt), [Whispers_of_the_Damned.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Whispers_of_the_Damned.txt), [Grim_Bargain.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Grim_Bargain.txt), [Cloak_of_Darkness.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Cloak_of_Darkness.txt), [Viper_Strike.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Viper_Strike.txt), [Whirling_Blades.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Whirling_Blades.txt), [Despair.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Despair.txt)
-  - Supports: [Voranas_Siege.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Voranas_Siege.txt), [Magnified_Area_I.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Magnified_Area_I.txt), [Magnified_Area_II.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Magnified_Area_II.txt), [Olroths_Conviction.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Olroths_Conviction.txt), [Rakiatas_Flow.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Rakiatas_Flow.txt), [Diallas_Desire.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Diallas_Desire.txt), [Her_Declaration.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Her_Declaration.txt), [Pursuit_III.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Pursuit_III.txt), [Close_Combat_II.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Close_Combat_II.txt), [Cooldown_Recovery_II.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Cooldown_Recovery_II.txt), [Elemental_Focus.txt](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/Elemental_Focus.txt), plus 100+ additional gems/supports/uniques in [data/poe2db_1.0/](file:///home/s_sebb/Chats/poe2-1.0-reference/data/poe2db_1.0/).
+## 1. Project & Build Documentation
+- [README.md](../README.md) — Project overview, 10-stage build summary (`invoker_dagger_en` + `maa_sword_zh_tw`), CLI usage, and offline/`poe.ninja` publishing note.
+- [BUILD_PRINCIPLES.md](BUILD_PRINCIPLES.md) — Global PoE2 1.0 build design, playability caution points, live PoB2 `v0.26.0` EHP floors, 10-stage progression, and budget standards.
+- [ASSUMPTIONS.md](ASSUMPTIONS.md) — Global modeling assumptions registry (`fun_comfort`, 3-geometry clear packs, `Light Stun`, `Blade Vortex`, `Eviscerate` Rage/Frenzy budget, monster/leech baselines, and provisional budget disclosures).
+- [Invoker Dagger PRINCIPLES.md](../builds/invoker_dagger_en/PRINCIPLES.md) — `invoker_dagger_en` (`v10.0.0`, `en`) 10-stage build notes, ascendancy comparisons, and caution points.
+- [Master at Arms Sword PRINCIPLES.md](../builds/maa_sword_zh_tw/PRINCIPLES.md) — `maa_sword_zh_tw` (`v9.0.0`, `zh-TW`) 10-stage build notes, clear-skill comparisons, and caution points.
 
 ---
 
-## 3. Reusable Deterministic Python Tools (`tools/`)
-- [poe2_items_1_0.py](file:///home/s_sebb/Chats/poe2-1.0-reference/tools/poe2_items_1_0.py) — Single-source literal 1.0.0 item engine (enforces `<=3P/<=3S` prefix/suffix legality, minimum `ilvl 76–82`, exact tree+gear Str/Dex/Int allocation, `-40%` campaign penalty & `75%` Ele Res cap derivation, `Lavianga's Spirits` default Flask 2, `Prism of Belief` + realistic 3-mod jewels).
-- [poe2_v9_sim.py](file:///home/s_sebb/Chats/poe2-1.0-reference/tools/poe2_v9_sim.py) — Deterministic Steiner tree router (class-override aware, zero mastery), strict actor/scope/condition passive stat parser, PoB2 exact 5-type damage + EHP + Spirit + EE probability-state + timeline-coupled Mana Sustain simulator.
-- [export_v9_builds.py](file:///home/s_sebb/Chats/poe2-1.0-reference/tools/export_v9_builds.py) — Official `.build` generator with full recursive Draft 2020-12 schema validation, legal level-by-level passive schedule builder, and PoE2DB binary URL encoder/decoder.
-- [upload_pob2_1_0.py](file:///home/s_sebb/Chats/poe2-1.0-reference/tools/upload_pob2_1_0.py) — PoB2 `v0.25.0` (`treeVersion="1_0"`) 5-spec / 2-item-set XML builder (binds Late Rare jewels in Spec #4 and `Prism of Belief +2` + Chase jewels in Spec #5, emits exact derived resistances & intrinsic gem levels) and `poe.ninja/poe2/pob/` uploader.
-- [pob_links.json](file:///home/s_sebb/Chats/poe2-1.0-reference/tools/pob_links.json) — Current verified live `poe.ninja` URLs for all 5 builds.
+## 2. Reference Trees, Patch Notes & Schema (`data/reference/`)
+- [tree-1.0.0.json](../data/reference/tree-1.0.0.json) (`5.1 MB`) — Full PoE2 `1.0.0` passive tree with coordinates, `nodes`, `groups`, `classes`, `overridePairs`, `skillOverrides`, and all 1.0 Ascendancies (`Monk` / `Invoker` / `Acolyte of Chayula` / `Martial Artist`, `Duelist` / `Master at Arms` / `Knight`, etc.).
+- [poe2db_tree_1.0_us.json](../data/reference/poe2db_tree_1.0_us.json) (`5.3 MB`) — PoE2DB `1.0.0` node-hash-to-string-ID mapping used to generate `.build` passive IDs and verify PoE2DB binary tree URLs.
+- [poe2-build.schema.json](../data/reference/poe2-build.schema.json) (`8.6 KB`) — Draft 2020-12 JSON schema for validating official PoE2 in-game `.build` files.
+- **Official PoE2 `1.0` Patch Notes (`data/reference/patch_notes/` — 3 files):**
+  - [Version_1.0.0.txt](../data/reference/patch_notes/Version_1.0.0.txt) (`1.0.0` release notes)
+  - [Version_1.0.0b.txt](../data/reference/patch_notes/Version_1.0.0b.txt) (`1.0.0b` hotfix/patch notes)
+  - [Version_1.0.0c.txt](../data/reference/patch_notes/Version_1.0.0c.txt) (`1.0.0c` patch notes)
+
+---
+
+## 3. Verbatim PoE2DB 1.0 Dumps (`data/poe2db_1.0/`)
+
+Inventory at `main @ f466ac6`: **`522` `.txt` datamine pages** + **`2` JSON market/currency tables** + **`33` raw mod-pool JSON tables** in `data/poe2db_1.0/mods_json/`.
+
+- **Raw Mod-Pool JSON Tables (`data/poe2db_1.0/mods_json/` — 33 files):**
+  - Weapons & Jewelry: `Daggers.json`, `One_Hand_Swords.json`, `Two_Hand_Swords.json`, `Amulets.json`, `Rings.json`, `Belts.json`.
+  - Armour: `Body_Armours_{dex,dex_int,str,str_dex,str_int}.json`, `Helmets_{int,str,str_dex}.json`, `Gloves_{dex,dex_int,str,str_dex}.json`, `Boots_{dex,dex_int,str,str_dex}.json`.
+  - Jewels: `Ruby.json`, `Emerald.json`, `Sapphire.json`, plus base + desecrated `Time-Lost_{Diamond,Emerald,Ruby,Sapphire}.json` and `Time-Lost_*_desecrated.json`.
+- **Market & Special Currency Tables (`data/poe2db_1.0/` — 2 JSON files):**
+  - [special_currencies_1.0.json](../data/poe2db_1.0/special_currencies_1.0.json) — PoE2 1.0 special currency / Vaal / desecration metadata.
+  - [special_variant_market_2026-12-16.json](../data/poe2db_1.0/special_variant_market_2026-12-16.json) — Dated special-variant market price snapshot.
+- **Selected High-Traffic `.txt` Reference Pages (`data/poe2db_1.0/` — 522 files total):**
+  - **Core Mechanics & Keywords:** [Keywords.txt](../data/poe2db_1.0/Keywords.txt) (`Light Stun`, `Leech`, `Glory`, `Low Life`, `Overflow`, `Shade`, `Small Passive`), [Rage.txt](../data/poe2db_1.0/Rage.txt).
+  - **Bases & Augments:** [Daggers.txt](../data/poe2db_1.0/Daggers.txt), [Two_Hand_Swords.txt](../data/poe2db_1.0/Two_Hand_Swords.txt), [Body_Armours.txt](../data/poe2db_1.0/Body_Armours.txt), [Helmets.txt](../data/poe2db_1.0/Helmets.txt), [Gloves.txt](../data/poe2db_1.0/Gloves.txt), [Boots.txt](../data/poe2db_1.0/Boots.txt), [Rings.txt](../data/poe2db_1.0/Rings.txt), [Belts.txt](../data/poe2db_1.0/Belts.txt), [Rune.txt](../data/poe2db_1.0/Rune.txt), [Soul_Core.txt](../data/poe2db_1.0/Soul_Core.txt), [Idol.txt](../data/poe2db_1.0/Idol.txt), [Ancient_Augment.txt](../data/poe2db_1.0/Ancient_Augment.txt).
+  - **Key Uniques & Jewels:** [Laviangas_Spirits.txt](../data/poe2db_1.0/Laviangas_Spirits.txt), [Hinekoras_Sight.txt](../data/poe2db_1.0/Hinekoras_Sight.txt), [Blood_Price.txt](../data/poe2db_1.0/Blood_Price.txt), [Cloak_of_Flame.txt](../data/poe2db_1.0/Cloak_of_Flame.txt), [Mageblood.txt](../data/poe2db_1.0/Mageblood.txt), [Prism_of_Belief.txt](../data/poe2db_1.0/Prism_of_Belief.txt), [Controlled_Metamorphosis.txt](../data/poe2db_1.0/Controlled_Metamorphosis.txt).
+  - **Monk / Dagger Skills:** [Shadow_Assault.txt](../data/poe2db_1.0/Shadow_Assault.txt), [Blade_of_Night.txt](../data/poe2db_1.0/Blade_of_Night.txt), [Shroud.txt](../data/poe2db_1.0/Shroud.txt), [Eclipse.txt](../data/poe2db_1.0/Eclipse.txt), [Grim_Bargain.txt](../data/poe2db_1.0/Grim_Bargain.txt).
+  - **Duelist / Sword Skills:** [Worldcutter.txt](../data/poe2db_1.0/Worldcutter.txt), [Cyclone.txt](../data/poe2db_1.0/Cyclone.txt), [Eviscerate.txt](../data/poe2db_1.0/Eviscerate.txt), [Rending_Dash.txt](../data/poe2db_1.0/Rending_Dash.txt), [Bloodied_Blade.txt](../data/poe2db_1.0/Bloodied_Blade.txt), [Perforate.txt](../data/poe2db_1.0/Perforate.txt), [Seething_Metal.txt](../data/poe2db_1.0/Seething_Metal.txt), [Herald_of_Blood.txt](../data/poe2db_1.0/Herald_of_Blood.txt). *(Note: `Blood Rage` level/CD/Life tables come directly from GGPK `act_str.lua:23023-23060`.)*
+
+---
+
+## 4. Audited Optimizer Results (`data/results/`)
+- [invoker_results.json](../data/results/invoker_results.json) — Full 10-stage Invoker Dagger optimization snapshot (`v8_2_nested`), ascendancy head-to-head evidence, whole-build budget ledgers, and live PoB2 `v0.26.0` EHP verification (`pob_ehp_verification`).
+- [maa_sword_results.json](../data/results/maa_sword_results.json) — Full 10-stage Master at Arms Sword optimization snapshot (`early`–`chase`, `campaign_stages`, `progression_audit`, `deep_audit_head_to_head`, whole-build budget ledgers, and `pob2_verified_ehp`).
+- [maa_sword_v3_baseline.json](../data/results/maa_sword_v3_baseline.json) — Historical baseline reference for regression comparisons.
+
+---
+
+## 5. Core Python Modules (`src/sebbuild_poe2/`)
+- [`core/`](../src/sebbuild_poe2/core/) — Shared `mechanics.py`, `fun_comfort.py`, `pob_ehp.py`, `progression.py`, `jewel_engine.py`, `tree_graph.py`, `roll_policy.py`, `special_variants.py`, `support_families.py`, and `validators.py`.
+- [`invoker/`](../src/sebbuild_poe2/invoker/) — Invoker Dagger discrete-event simulator (`sim.py`), item/jewel definitions, multi-stage optimizer (`optimizer.py`), and 10-stage `.build`/PoB2 XML exporter (`builder.py`).
+- [`maa_sword/`](../src/sebbuild_poe2/maa_sword/) — Master at Arms Sword 48-cycle engine (`engine.py`), item/jewel definitions, multi-stage optimizer (`optimizer.py`), and 10-stage official `zh-TW` `.build`/PoB2 XML exporter (`builder.py`).
