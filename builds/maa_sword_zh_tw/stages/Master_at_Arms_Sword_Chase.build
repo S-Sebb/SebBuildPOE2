@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 頂配",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<rgb(255, 220, 110)>{精魂 130/162：}鮮血之捷＋沸騰之鐵＋耗損。\n<green>{清怪：}風切突刺（切套裝 I）斬殺＋跑圖開鮮血狂怒補球 → 剔骨瞬移連斬（近戰濺射）；餘球補風切居合。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 趁王硬直／安全空檔放滅世天切；後續循環補浴血之刃；滿榮耀放沙暴衝擊。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、剔骨、鮮血狂怒、旋風斬、鮮血之捷、耗損、沸騰之鐵、風切居合\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、浴血之刃、沙塵斬、煉獄戰吼、沙暴衝擊、狙擊者印記、旋風斬、鮮血之捷、耗損、沸騰之鐵、風切居合",
+  "description": "<rgb(255, 220, 110)>{精魂 157/162：}鮮血之捷＋沸騰之鐵＋耗損＋戰爭之旗。\n<green>{清怪：}風切突刺（切套裝 I）斬殺＋跑圖開鮮血狂怒補球 → 剔骨瞬移連斬（近戰濺射）；餘球補風切居合。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 趁王硬直／安全空檔放滅世天切；後續循環補浴血之刃；滿榮耀放戰爭之旗／沙暴衝擊。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、剔骨、鮮血狂怒、旋風斬、鮮血之捷、戰爭之旗、耗損、沸騰之鐵、風切居合\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、浴血之刃、沙塵斬、煉獄戰吼、沙暴衝擊、狙擊者印記、旋風斬、鮮血之捷、戰爭之旗、耗損、沸騰之鐵、風切居合",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -652,7 +652,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "attributes65",
@@ -668,7 +668,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "strength40_",
@@ -684,7 +684,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "strength50",
@@ -1356,6 +1356,30 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemVitalityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemWarBanner",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
           "level_interval": [
             1,
             100

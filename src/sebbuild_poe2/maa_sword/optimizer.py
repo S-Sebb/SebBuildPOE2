@@ -15571,6 +15571,7 @@ def _expand_and_select_late_chase_fun_comfort(
                 "ev_s": list(ss_d.get("Eviscerate") or ()),
                 "is_s": list(ss_d.get("Infernal Step") or ()),
                 "wc_s": list(ss_d.get("Worldcutter") or ()),
+                "sb_s": list(ss_d.get("Sandblast") or ()),
                 "ch_s": list(ss_d.get("Liberator's Chariot") or ()),
                 "sm_s": list(ss_d.get("Seething Metal") or ()),
                 "fa_s": list(ss_d.get("Fangs of Agnar") or ()),
@@ -17638,19 +17639,26 @@ def _expand_and_select_late_chase_fun_comfort(
         # (Zerphi's Infamy & Uruk's Smelting) on top fun_comfort and boss-DPS seeds so
         # refined_incumbent and top Eviscerate/Cyclone finalists compete honestly with the
         # full Lineage pool (respecting Limit: 1 Lineage uniqueness & Late budget caps!).
-        _lin_fc_seeds: list[tuple[int, float, str]] = []
+        _lin_fc_seeds: list[tuple[int, int, float, str]] = []
         _lin_boss_seeds: list[tuple[float, str]] = []
         for r_c, ok_c, lbl_c in fc_candidates_nomargin:
             if not ok_c:
                 continue
             off_c = r_c.get("offense") or {}
             bd_c = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(r_c, t), _prov_ref)
-            _lin_fc_seeds.append((1 if bd_c["passes_fun_gate"] >= 0.5 else 0, float(bd_c["total"]), lbl_c))
+            _lin_fc_seeds.append(
+                (
+                    1 if bd_c["passes_floor"] >= 0.5 else 0,
+                    1 if bd_c["passes_fun_gate"] >= 0.5 else 0,
+                    float(bd_c["total"]),
+                    lbl_c,
+                )
+            )
             _lin_boss_seeds.append((float(off_c["std"]["eff_dps_32m"]) + float(off_c["exp"]["eff_dps_32m"]), lbl_c))
-        _lin_fc_seeds.sort(key=lambda x: (-x[0], -x[1], x[2]))
+        _lin_fc_seeds.sort(key=lambda x: (-x[0], -x[1], -x[2], x[3]))
         _lin_boss_seeds.sort(key=lambda x: (-x[0], x[1]))
         _lin_seed_labels: list[str] = []
-        for _lbl_cand in [x[2] for x in _lin_fc_seeds[:4]] + [x[1] for x in _lin_boss_seeds[:2]]:
+        for _lbl_cand in [x[3] for x in _lin_fc_seeds[:6]] + [x[1] for x in _lin_boss_seeds[:2]]:
             if _lbl_cand not in _lin_seed_labels:
                 _lin_seed_labels.append(_lbl_cand)
         for lbl_lin in _lin_seed_labels:
@@ -17659,7 +17667,9 @@ def _expand_and_select_late_chase_fun_comfort(
             used_lin_by_skill = {sk: set(sups) for sk, sups in ss_lin.items() if isinstance(sups, list)}
             rf_lin = (p_lin.get("manual_actions") or {}).get("rotation_flags") or {}
             use_sb_lin = bool(rf_lin.get("use_sandblast", True))
-            for lin_gem, lin_tag in (("Zerphi's Infamy", "zerphi"), ("Uruk's Smelting", "uruk")):
+            has_ab_src = float(p_lin.get("armour_break_phys_pct", 0.0)) > 0.0
+            lin_cands = (("Zerphi's Infamy", "zerphi"),) + ((("Uruk's Smelting", "uruk"),) if has_ab_src else ())
+            for lin_gem, lin_tag in lin_cands:
                 # Respect Limit: 1 Lineage across the whole build — skip if already socketed on another skill.
                 owners = [sk for sk, sups in used_lin_by_skill.items() if lin_gem in sups]
                 target_skills = ["Worldcutter"] + (["Sandblast"] if use_sb_lin else [])

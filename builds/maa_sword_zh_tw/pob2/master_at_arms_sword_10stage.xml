@@ -1,18 +1,18 @@
 <PathOfBuilding2>
   <Build level="98" targetVersion="0_1" className="Duelist" ascendClassName="Master at Arms" mainSocketGroup="1" viewMode="TREE">
-    <PlayerStat stat="TotalDPS" value="3351368" />
-    <PlayerStat stat="CombinedDPS" value="3351368" />
-    <PlayerStat stat="FullDPS" value="3351368" />
-    <PlayerStat stat="Life" value="3135" />
+    <PlayerStat stat="TotalDPS" value="3443763" />
+    <PlayerStat stat="CombinedDPS" value="3443763" />
+    <PlayerStat stat="FullDPS" value="3443763" />
+    <PlayerStat stat="Life" value="3124" />
     <PlayerStat stat="EnergyShield" value="172" />
     <PlayerStat stat="Evasion" value="10205" />
     <PlayerStat stat="Armour" value="4323" />
-    <PlayerStat stat="TotalEHP" value="23605" />
-    <PlayerStat stat="PhysicalMaximumHitTaken" value="5904" />
-    <PlayerStat stat="FireMaximumHitTaken" value="13226" />
-    <PlayerStat stat="ColdMaximumHitTaken" value="13226" />
-    <PlayerStat stat="LightningMaximumHitTaken" value="13226" />
-    <PlayerStat stat="ChaosMaximumHitTaken" value="12883" />
+    <PlayerStat stat="TotalEHP" value="23528" />
+    <PlayerStat stat="PhysicalMaximumHitTaken" value="5885" />
+    <PlayerStat stat="FireMaximumHitTaken" value="13182" />
+    <PlayerStat stat="ColdMaximumHitTaken" value="13182" />
+    <PlayerStat stat="LightningMaximumHitTaken" value="13182" />
+    <PlayerStat stat="ChaosMaximumHitTaken" value="12839" />
     <PlayerStat stat="FireResist" value="75" />
     <PlayerStat stat="ColdResist" value="75" />
     <PlayerStat stat="LightningResist" value="75" />
@@ -567,6 +567,11 @@
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Maim" gemId="Metadata/Items/Gems/SupportGemMaim" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Vitality II" gemId="Metadata/Items/Gems/SupportGemVitalityTwo" level="1" quality="0" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+        <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Attrition" set1="true" set2="true">
         <Gem nameSpec="Attrition" gemId="Metadata/Items/Gem/SkillGemAttrition" level="20" quality="20" enabled="true" />
@@ -2304,7 +2309,7 @@ Limited to: 1
         <AttributeOverride strNodes="2864,13279,28370,31903,35265,37258,37612,41646,48670,51299,58295,58814" dexNodes="2847,4527,7628,14654,16168,16845,22975,23307,25374,28510,52298,53589,54818,55802,63114" intNodes="10100,45969,47263,54099,59945" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,244,1221,1276,2847,2864,3436,3999,4577,5710,6015,6529,6898,7628,7668,7721,8406,8478,9020,9164,9583,9737,10048,11410,11753,13279,13708,14091,14205,14654,14997,16168,18448,18465,19011,19598,19802,20008,20397,20645,21716,21755,21762,21982,22616,23993,24813,25374,25513,25753,25990,27144,27726,28175,28304,28370,28510,29997,30141,30636,30704,30726,31903,32416,32561,32562,32805,34061,34463,34566,35265,35426,35743,36170,36522,36602,37084,37258,37612,37767,38323,40097,41210,41646,42961,42981,43461,43578,45363,45394,45969,47263,47316,47371,47856,48305,48631,48635,48670,49657,49874,50042,51299,51749,51825,52442,53443,53589,53853,54099,54232,54254,54818,55802,56910,57008,57292,58109,58295,58528,58814,58815,59281,59480,59767,59915,61487,62237,62386,63209,63526,63679,63731,64284" masteryEffects="{2847,14927},{2864,26297},{6015,26297},{7628,14927},{8406,26297},{13279,26297},{14654,14927},{16168,14927},{18448,26297},{21755,26297},{21762,26297},{22616,26297},{25374,14927},{28175,26297},{28304,26297},{28370,26297},{28510,14927},{30141,26297},{31903,26297},{35265,26297},{35426,14927},{37258,26297},{37612,26297},{38323,26297},{41646,26297},{45969,57022},{47263,57022},{48305,26297},{48631,26297},{48635,14927},{48670,26297},{49657,26297},{51299,26297},{53589,14927},{54099,57022},{54232,26297},{54818,14927},{55802,14927},{58109,26297},{58295,26297},{58814,26297},{63526,26297},{30726,49529},{57008,25284}">
+    <Spec title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,244,1221,1276,2847,2864,3436,3999,4577,5710,6015,6529,6898,7628,7668,7721,8406,8478,9020,9164,9583,9737,10048,11410,11753,13279,13708,14091,14205,14654,14997,16168,18448,18465,19011,19598,19802,20008,20397,20645,21716,21755,21762,21982,22616,23993,24813,25374,25513,25753,25990,27144,27726,28175,28304,28370,28510,29997,30141,30636,30704,30726,31903,32416,32561,32562,32805,34061,34463,34566,35265,35426,35743,36170,36522,36602,37084,37258,37612,37767,38323,40097,41210,41646,42961,42981,43461,43578,45363,45394,45969,47263,47316,47371,47856,48305,48631,48635,48670,49657,49874,50042,51299,51749,51825,52442,53443,53589,53853,54099,54232,54254,54818,55802,56910,57008,57292,58109,58295,58528,58814,58815,59281,59480,59767,59915,61487,62237,62386,63209,63526,63679,63731,64284" masteryEffects="{2847,14927},{2864,26297},{6015,26297},{7628,14927},{8406,26297},{13279,26297},{14654,14927},{16168,14927},{18448,26297},{21755,26297},{21762,26297},{22616,26297},{25374,14927},{28175,26297},{28304,26297},{28370,26297},{28510,14927},{30141,26297},{31903,26297},{35265,26297},{35426,14927},{37258,26297},{37612,26297},{38323,26297},{41646,26297},{45969,57022},{47263,57022},{48305,14927},{48631,26297},{48635,26297},{48670,26297},{49657,57022},{51299,26297},{53589,14927},{54099,57022},{54232,26297},{54818,14927},{55802,14927},{58109,26297},{58295,26297},{58814,26297},{63526,26297},{30726,49529},{57008,25284}">
       <Sockets>
         <Socket nodeId="11753" itemId="129" />
         <Socket nodeId="19598" itemId="130" />
@@ -2315,7 +2320,7 @@ Limited to: 1
       <Overrides>
         <VariantOverride nodeId="30726" effectId="49529" />
         <VariantOverride nodeId="57008" effectId="25284" />
-        <AttributeOverride strNodes="2864,6015,8406,13279,18448,21755,21762,22616,28175,28304,28370,30141,31903,35265,37258,37612,38323,41646,48305,48631,48670,49657,51299,54232,58109,58295,58814,63526" dexNodes="2847,7628,14654,16168,25374,28510,35426,48635,53589,54818,55802" intNodes="45969,47263,54099" />
+        <AttributeOverride strNodes="2864,6015,8406,13279,18448,21755,21762,22616,28175,28304,28370,30141,31903,35265,37258,37612,38323,41646,48631,48635,48670,51299,54232,58109,58295,58814,63526" dexNodes="2847,7628,14654,16168,25374,28510,35426,48305,53589,54818,55802" intNodes="45969,47263,49657,54099" />
       </Overrides>
     </Spec>
   </Tree>

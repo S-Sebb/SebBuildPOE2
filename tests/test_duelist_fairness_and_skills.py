@@ -1284,6 +1284,17 @@ def test_uruks_smelting_dynamic_armour_break_ramp_and_exclusions(saved_maa_resul
     assert u0["full_breaks_to_ttk"] == 0
     assert r_u0["offense"]["std"]["eff_dps_32m"] <= base["offense"]["std"]["eff_dps_32m"]
 
+    # 1b. Partial Armour Break BEFORE reaching Fully Broken Armour (`Keywords.txt:1755-1764, 1793-1799`):
+    # Tiny Armour Break (`0.015%` of Phys -> < 5k Armour broken over 32M HP, never reaching 8,063 FBA!)
+    # still reduces remaining enemy Armour continuously and strictly raises Physical hit DPS!
+    r_partial = _sim(dataclasses.replace(bp0, armour_break_phys_pct=0.015))
+    u_part = r_partial["offense"]["std"]["uruk_smelting"]
+    assert u_part["dynamic_ab_active"] is True
+    assert u_part["full_breaks_to_ttk"] == 0
+    assert u_part["fba_uptime_to_ttk"] == 0.0
+    assert 0.0 < u_part["avg_remaining_armour_to_ttk"] < 8063.0
+    assert r_partial["offense"]["std"]["steady_state_dps"] > base["offense"]["std"]["steady_state_dps"]
+
     # 2. Real Armour Break WITHOUT Exploit Weakness -> respects 15s Fully Broken Armour lock (never instant +20%!)
     r_u10 = _sim(dataclasses.replace(bp0, cyc_supports=cyc_u, armour_break_phys_pct=10.0))
     u10 = r_u10["offense"]["std"]["uruk_smelting"]
@@ -1377,17 +1388,51 @@ def test_zerphis_infamy_glory_cadence_other_life_and_pricing(saved_maa_results: 
     assert r_own_life["offense"]["std"]["wc_dps"] == 0
 
     # 3. Late Blood Magic (<1,000 other-skill Life in base weave) -> positive opener & cycle Glory wait + bigger AoE
+    # AND exact time-integrated Cyclone channeling Life spend (`sum(cyc_life) == channel_s * cyc_life_s`,
+    # strictly invariant to weapon APS / Attack Speed / 3.30) AND 1.20s Sandstorm wind-wall Glory lockout!
     r_bm_z = _sim_late(dataclasses.replace(bp_late, wc_supports=wc_z))
     z_bm = r_bm_z["offense"]["std"]["zerphi_infamy"]
     assert z_bm["wc_zerphi_casts"] == 48
     assert z_bm["wc_zerphi_opener_extra_wait_s"] > 0.5
     assert z_bm["wc_zerphi_mean_extra_wait_s"] > 0.5
     assert z_bm["wc_zerphi_mean_other_life_per_cycle"] >= 1000.0
+    assert z_bm["wc_linger_lockout_s"] == pytest.approx(1.20, abs=1e-6)
+    assert z_bm["wc_zerphi_lockout_blocked_life"] > 5000.0
+    assert z_bm["cyc_zerphi_life_tot"] == pytest.approx(z_bm["cyc_zerphi_chan_s_tot"] * z_bm["cyc_life_s"], rel=1e-5)
     assert r_bm_z["bossing"]["wc_aoe_radius_mult"] > base_late["bossing"]["wc_aoe_radius_mult"] + 0.10
     assert (
         r_bm_z["offense"]["std"]["worldcutter_release"]["first_expected_damage"]
         > base_late["offense"]["std"]["worldcutter_release"]["first_expected_damage"]
     )
+
+    # 3b. Time-integrated Cyclone Life spend MUST stay invariant to weapon APS (faster hits != higher Life/s!)
+    items_fast_aps = [
+        dataclasses.replace(
+            it,
+            computed_global={**it.computed_global, "inc_as": float(it.computed_global.get("inc_as", 0.0)) + 40.0},
+        )
+        if it.slot == "Weapon 1"
+        else it
+        for it in items_late
+    ]
+    r_bm_z_fast = _sim_late(dataclasses.replace(bp_late, wc_supports=wc_z), items=items_fast_aps)
+    z_fast = r_bm_z_fast["offense"]["std"]["zerphi_infamy"]
+    assert z_fast["cyc_life_s"] == pytest.approx(z_bm["cyc_life_s"], rel=1e-6)
+    assert z_fast["cyc_zerphi_life_tot"] == pytest.approx(
+        z_fast["cyc_zerphi_chan_s_tot"] * z_fast["cyc_life_s"], rel=1e-5
+    )
+
+    # 3c. Disabling Sand Scour removes Worldcutter's 1.20s Sandstorm wind wall -> wc_linger_lockout_s == 0.0 & 0 blocked
+    r_bm_z_noss = _sim_late(dataclasses.replace(bp_late, wc_supports=wc_z, use_sand_scour=False))
+    z_noss = r_bm_z_noss["offense"]["std"]["zerphi_infamy"]
+    assert z_noss["wc_linger_lockout_s"] == 0.0
+    assert z_noss["wc_zerphi_lockout_blocked_life"] == 0.0
+
+    # 3d. Cyclone + Zerphi's Infamy: self-channel lockout (`Keywords.txt:4444`) blocks Cyclone from gaining Glory
+    # while channeling AND fails Cyclone clear sustain / cuts boss weaves when Cyclone cannot earn 50 Glory!
+    cyc_z = (*bp_late.cyc_supports[:4], "Zerphi's Infamy")
+    r_cyc_z = _sim_late(dataclasses.replace(bp_late, cyc_supports=cyc_z))
+    assert r_cyc_z["offense"]["std"]["zerphi_infamy"]["cyc_zerphi_blocked_cycles"] >= 1
 
     # 4. Eviscerate clear + Zerphi's Infamy: extended cycle_s waiting on 1,000 other-skill Life -> brutal clear drop
     ev_z = ("Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Zerphi's Infamy")
