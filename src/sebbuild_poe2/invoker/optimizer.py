@@ -12776,6 +12776,9 @@ def refine_pack_for_whole_build_budgets(
     early_nodes_init = list(out["early"].get("jewel_base_nodes", out["early"]["nodes"]))
     early_asc_init = list(out["early"].get("asc_nodes") or ())
     early_cls_init = v7sim.infer_ascendancy_from_nodes(early_asc_init, out["early"].get("asc_overrides"))
+    late_cls_init = v7sim.infer_ascendancy_from_nodes(out["late"].get("asc_nodes"), out["late"].get("asc_overrides"))
+    chase_cls_init = v7sim.infer_ascendancy_from_nodes(out["chase"].get("asc_nodes"), out["chase"].get("asc_overrides"))
+    target_prog_cls = chase_cls_init if late_cls_init == chase_cls_init else early_cls_init
     mid_cands_raw: list[dict] = [out["mid"], *pools["mid"]]
     if (
         v7sim.infer_ascendancy_from_nodes(out["mid"].get("asc_nodes"), out["mid"].get("asc_overrides"))
@@ -12795,6 +12798,13 @@ def refine_pack_for_whole_build_budgets(
         _mid_same_cls["extra_spirit_buff"] = out["early"].get("extra_spirit_buff", "none")
         _mid_same_cls["herald_mode"] = out["early"].get("herald_mode", "none")
         mid_cands_raw.append(_mid_same_cls)
+    _mid_target_cands = [
+        m_c
+        for m_c in mid_cands_raw
+        if v7sim.infer_ascendancy_from_nodes(m_c.get("asc_nodes"), m_c.get("asc_overrides")) == target_prog_cls
+    ]
+    if _mid_target_cands:
+        mid_cands_raw = _mid_target_cands
     for m_idx, m_cand in enumerate(mid_cands_raw):
         sig_m = _endgame_loadout_dedup_key(m_cand, "mid")
         if sig_m in seen_mid_sig:
@@ -12866,8 +12876,12 @@ def refine_pack_for_whole_build_budgets(
             inc_m_base = set(inc_m_rec.get("jewel_base_nodes", inc_m_rec["nodes"]))
             inc_e_asc = set(inc_e_rec.get("asc_nodes") or ())
             inc_m_asc = set(inc_m_rec.get("asc_nodes") or ())
+            inc_e_cls = v7sim.infer_ascendancy_from_nodes(inc_e_asc, inc_e_rec.get("asc_overrides"))
+            inc_m_cls = v7sim.infer_ascendancy_from_nodes(inc_m_asc, inc_m_rec.get("asc_overrides"))
             if (
-                len(inc_e_base - inc_m_base) + len(inc_e_asc - inc_m_asc) <= 10
+                inc_e_cls == target_prog_cls
+                and inc_m_cls == target_prog_cls
+                and len(inc_e_base - inc_m_base) + len(inc_e_asc - inc_m_asc) <= 10
                 and inc_e_aud["passes_whole_build_budget_gate"]
                 and inc_m_aud["passes_whole_build_budget_gate"]
                 and float(inc_e_aud["provisional_whole_build_ceiling_div"] or 0.0)
@@ -12881,16 +12895,25 @@ def refine_pack_for_whole_build_budgets(
                     [],
                 )
 
+    _has_target_em_cls = any(
+        v7sim.infer_ascendancy_from_nodes(m_r.get("asc_nodes"), m_r.get("asc_overrides")) == target_prog_cls
+        for _, m_r, _ in mid_refined_cands
+    ) and any(
+        v7sim.infer_ascendancy_from_nodes(e_c.get("asc_nodes"), e_c.get("asc_overrides")) == target_prog_cls
+        for e_c in dedup_early
+    )
     em_tasks: list[dict] = []
     for m_list_i, (_, m_ref, _m_prem) in enumerate(mid_refined_cands):
         m_base = set(m_ref.get("jewel_base_nodes", m_ref["nodes"]))
         m_asc = set(m_ref.get("asc_nodes") or ())
         m_cls = v7sim.infer_ascendancy_from_nodes(m_asc, m_ref.get("asc_overrides"))
+        if _has_target_em_cls and m_cls != target_prog_cls:
+            continue
         for e_cand in dedup_early:
             e_base = set(e_cand.get("jewel_base_nodes", e_cand["nodes"]))
             e_asc = set(e_cand.get("asc_nodes") or ())
             e_cls = v7sim.infer_ascendancy_from_nodes(e_asc, e_cand.get("asc_overrides"))
-            # Early -> Mid MUST stay on the same Monk ascendancy class (no ascendancy-class flip mid-progression).
+            # Early -> Mid MUST stay on the same coherent Monk ascendancy class (no ascendancy-class flip mid-progression).
             if e_cls != m_cls:
                 continue
             if len(e_base - m_base) + len(e_asc - m_asc) > 10:
@@ -14294,6 +14317,31 @@ def optimize_full_v10_pack(
             if not ok_rows:
                 raise RuntimeError(f"No passing finalist for tier {tk}: {leaderboard[tk]}")
             winners[tk] = ok_rows[0]
+
+        # Coherent single-ascendancy progression across Acts 2-6 -> Early -> Mid -> Late -> Chase:
+        # Late & Chase compete all 3 Monk ascendancies freely; align Early & Mid's progression anchor
+        # to the winning endgame ascendancy class so players never do an 8-point ascendancy class respec
+        # + Trial redo at Mid -> Late.
+        def _row_asc_cls(row: dict) -> str:
+            c_r = row.get("cfg") or {}
+            r_r = row.get("res") or {}
+            return v7sim.infer_ascendancy_from_nodes(
+                c_r.get("asc_nodes") or r_r.get("asc_nodes"),
+                c_r.get("asc_overrides") or r_r.get("asc_overrides"),
+            )
+
+        _late_cls_pc = _row_asc_cls(winners["late"])
+        _chase_cls_pc = _row_asc_cls(winners["chase"])
+        _prog_target_cls = _chase_cls_pc if _late_cls_pc == _chase_cls_pc else _row_asc_cls(winners["mid"])
+        for _tk_p in ("early", "mid"):
+            if _row_asc_cls(winners[_tk_p]) != _prog_target_cls:
+                _same_cls_rows = sorted(
+                    (r for r in leaderboard[_tk_p] if "error" not in r and _row_asc_cls(r) == _prog_target_cls),
+                    key=lambda x: (_endgame_rank_key(x.get("res"), _tk_p)[:2], float(x["score"])),
+                    reverse=True,
+                )
+                if _same_cls_rows:
+                    winners[_tk_p] = _same_cls_rows[0]
 
         # Enforce Early -> Mid <= 10 total respec points (reg_removed + travel_flips + asc_removed <= 10!)
         def _rebuild_mid_respec_legal(

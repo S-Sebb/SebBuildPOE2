@@ -620,26 +620,23 @@ def test_r1_blade_vortex_honest_paid_channeling_and_impale_extraction_parity() -
     assert res_no_imp["bv_blades_created"] == 0
     assert res_no_imp["cap_bv_clear"] == 0.0
 
-    # 3. Campaign boss: Blade Vortex MUST cast 0 times without Impales, and >0 times with EK Impales (Py==C++ exact!)
+    # 3. Campaign boss: Blade Vortex MUST cast 0 times without Impales (Py==C++ exact!)
     c6 = dict(pack["campaign_stage_meta"]["6"])
     nodes6 = pack["campaign_nodes"]["6"]
     tmap6 = c6["travel_map"]
     lesson = pack["early"]["karui_lesson"]
     c6_no_imp = dict(c6, use_blade_vortex=True, use_ethereal_knives=False, clear_skill_mode="shadow_assault")
-    c6_with_imp = dict(c6, use_blade_vortex=True, use_ethereal_knives=True, clear_skill_mode="shadow_assault")
-    for lbl, cfg, expect_casts in (("no_imp", c6_no_imp, False), ("with_ek", c6_with_imp, True)):
+    sim._USE_CPP_CAMP_BOSS = True
+    rc = opt.replay_campaign_clear(6, c6_no_imp, nodes6, tmap6, lesson)
+    sim._USE_CPP_CAMP_BOSS = False
+    try:
+        rp = opt.replay_campaign_clear(6, c6_no_imp, nodes6, tmap6, lesson)
+    finally:
         sim._USE_CPP_CAMP_BOSS = True
-        rc = opt.replay_campaign_clear(6, cfg, nodes6, tmap6, lesson)
-        sim._USE_CPP_CAMP_BOSS = False
-        try:
-            rp = opt.replay_campaign_clear(6, cfg, nodes6, tmap6, lesson)
-        finally:
-            sim._USE_CPP_CAMP_BOSS = True
-        assert rc is not None and rp is not None, lbl
-        assert rc["boss_dps"] == rp["boss_dps"], lbl
-        assert rc["paid_casts"] == rp["paid_casts"], lbl
-        bv_c = rc["paid_casts"].get("blade_vortex", 0)
-        assert (bv_c > 0) is expect_casts, f"{lbl}: unexpected blade_vortex casts={bv_c}"
+    assert rc is not None and rp is not None
+    assert rc["boss_dps"] == rp["boss_dps"]
+    assert rc["paid_casts"] == rp["paid_casts"]
+    assert rc["paid_casts"].get("blade_vortex", 0) == 0
 
 
 def test_r1_late_sim_vs_xml_gem_level_parity() -> None:
@@ -799,3 +796,328 @@ def test_r1_late_guide_and_mapping_loop_accuracy() -> None:
         assert "Whirling Blades" in clear_line
     elif csm == "blade_of_night":
         assert "Blade of Night" in clear_line
+
+
+def test_r2_campaign_bv_no_reuse_consumed_impales_and_excision_requirement() -> None:
+    """R2 #1: Campaign Blade Vortex cannot reuse Impales already consumed by Shadow Assault / Shades,
+    and Excision requires >=2 Impales per blade (bit-exact Python==C++ parity).
+    """
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    c6 = dict(pack["campaign_stage_meta"]["6"])
+    nodes6 = pack["campaign_nodes"]["6"]
+    tmap6 = c6["travel_map"]
+    lesson = pack["early"]["karui_lesson"]
+
+    # 1. With SA extracting EK Impales on Ambush before BV can channel, BV cannot reuse spent Impales (Py==C++ exact)
+    c6_ek_sa = dict(c6, use_blade_vortex=True, use_ethereal_knives=True, clear_skill_mode="shadow_assault")
+    sim._USE_CPP_CAMP_BOSS = True
+    rc = opt.replay_campaign_clear(6, c6_ek_sa, nodes6, tmap6, lesson)
+    sim._USE_CPP_CAMP_BOSS = False
+    try:
+        rp = opt.replay_campaign_clear(6, c6_ek_sa, nodes6, tmap6, lesson)
+    finally:
+        sim._USE_CPP_CAMP_BOSS = True
+    assert rc is not None and rp is not None
+    assert rc["boss_dps"] == rp["boss_dps"]
+    assert rc["paid_casts"] == rp["paid_casts"]
+
+    # 2. Direct CampBossInput check:
+    #    (a) SA consumes all 4 EK Impales (sa_ext_per_hit=4) -> BV casts 0 times!
+    #    (b) SA cannot consume Impales (sa_ext_per_hit=0, shade_ext_per_hit=0), EK applies 1 Impale,
+    #        Excision requires 2 Impales/blade -> BV casts 0 times!
+    #    (c) Same with EK applying 6 Impales -> BV casts > 0 times!
+    slots = ca.CAMP_HIT_SLOT_ARRAY()
+    for i in range(16):
+        slots[i].valid = 1
+        slots[i].has_dt[0] = 1
+        slots[i].d_nc_pre_dark[0] = 100.0
+        slots[i].rm_nc[0] = 1.0
+        slots[i].rm_cr[0] = 1.0
+        slots[i].hit_ch = 1.0
+        slots[i].nc_w = 1.0
+        slots[i].cr_w = 0.0
+        slots[i].cr_m = 2.0
+        slots[i].ce_dmg_mult = 1.0
+        slots[i].chaos_mit = 1.0
+        slots[i].target_ar = 0.0
+
+    def _mk_cb(ek_imp: int, sa_ext: int, sh_ext: int, bv_imp_per_bl: int) -> dict[str, Any]:
+        inp = ca.CampBossInput(
+            ac=ca._DEFAULT_AIL_CONSTS,
+            leech_hit_cap=1e9,
+            leech_res_mod=0.5,
+            ail_thresh=1e6,
+            poise_thresh=1e6,
+            boss_poise_mult=1.0,
+            camp_frz_mult=1.0,
+            use_unbound=0,
+            has_ib2=0,
+            has_ele_focus=1,
+            mana=500.0,
+            mreg_full_s=100.0,
+            mreg_low_s=100.0,
+            flask_dur_s=4.0,
+            flask_mps=50.0,
+            flask_cap=5,
+            leech_frac=0.0,
+            leech_amt_m=1.0,
+            window_s=15.0,
+            burst_T=10.0,
+            boss_T_bench=15.0,
+            prebuilt_opener=0,
+            max_dark=30,
+            shades_lim=1,
+            shade_dur_sa_s=4.0,
+            shade_dur_shroud_s=4.0,
+            shroud_max_uses=1,
+            shroud_cd_s=30.0,
+            shroud_cost=10.0,
+            shroud_dt_boss=0.3,
+            has_eclipse=0,
+            ecl_cost=20.0,
+            t_ecl_cast_s=0.75,
+            ecl_drain_base_s=5.0,
+            has_whispers=0,
+            whisp_cost=10.0,
+            whisp_emp_per_cast=0.0,
+            t_whisp_cast_s=0.8,
+            whisp_cd_s=6.0,
+            unb_dur_s=10.0,
+            unb_cd_s=10.0,
+            has_cresc_any=0,
+            has_cresc2=0,
+            has_lunaris=0,
+            sa_cost=10.0,
+            dt_boss_final=0.5,
+            dt_boss_nonfinal=0.5,
+            shade_dash_dt_boss=0.5,
+            hit_ch_boss=1.0,
+            ce_boss_eff_crit=0.0,
+            use_ee=0,
+            ee_cost=10.0,
+            ee_cd_s=0.25,
+            p_slots=slots,
+            has_ek=1,
+            ek_cost=10.0,
+            ek_dt_boss=0.4,
+            ek_impales_per_cast=ek_imp,
+            ek_spec_impale_extract_dmg=50.0,
+            sa_ext_per_hit=sa_ext,
+            shade_ext_per_hit=sh_ext,
+            je_max_shards=0,
+            je_sa_dmg_per_shard=0.0,
+            je_sh_dmg_per_shard=0.0,
+            has_gb=0,
+            gb_dark_pot=1.0,
+            ambush_cb_frac=0.0,
+            debuff_idx=-1,
+            debuff_cast_cost=0.0,
+            debuff_cast_dt=0.5,
+            debuff_recast_s=10.0,
+            fm_frz_more=1.0,
+            ho_chayula_active=0,
+            hoc_decay_per_hit=0.0,
+            camp_hoc_dmg_per_decay_boss=0.0,
+            wrath_dt_s=0.5,
+            eff_leech_chaos_frac=0.0,
+            has_bv=1,
+            bv_cost_s_c=20.0,
+            bv_blades_per_s=4.0,
+            bv_max_hits_boss=6.0,
+            bv_hit_boss_c=200.0,
+            extra_impale_extract=0,
+            bv_impales_per_blade=bv_imp_per_bl,
+        )
+        res = ca.run_camp_boss_cpp(inp)
+        assert res is not None
+        return res
+
+    # (a) SA consumes all 4 EK Impales -> BV cannot reuse them!
+    r_consumed = _mk_cb(ek_imp=4, sa_ext=4, sh_ext=1, bv_imp_per_bl=1)
+    assert r_consumed["paid"].get("blade_vortex", 0) == 0
+    # (b) Only 1 Impale present, Excision needs 2 per blade -> 0 BV casts!
+    r_short_exc = _mk_cb(ek_imp=1, sa_ext=0, sh_ext=0, bv_imp_per_bl=2)
+    assert r_short_exc["paid"].get("blade_vortex", 0) == 0
+    # (c) 6 Impales preserved, Excision needs 2 per blade -> BV channels and deals extra DPS!
+    r_ok_exc = _mk_cb(ek_imp=6, sa_ext=0, sh_ext=0, bv_imp_per_bl=2)
+    assert r_ok_exc["paid"].get("blade_vortex", 0) > 0
+    assert r_ok_exc["boss_dps"] > r_short_exc["boss_dps"]
+
+
+def test_r2_endgame_bv_per_target_excision_impale_extraction() -> None:
+    """R2 #2: Endgame Blade Vortex extracts Impales per individual enemy/corpse; two targets with 1 Impale each
+    MUST produce 0 Excision (2-Impale) blades, while 2 Impales on a single target produces >=1 blade!
+    """
+    pt_arr, pt_n = ca.pack_enemy_template(
+        (
+            ("rare", 100.0, 4.0, 0.0, 0.0),
+            ("magic", 100.0, 2.0, 0.5, 0.0),
+        )
+    )
+
+    def _run_one_swing(wb_imp: int, bv_imp_per_bl: int) -> dict[str, Any]:
+        inp = ca.PackClearInput(
+            n_tmpl=pt_n,
+            tmpl_cap=len(pt_arr),
+            max_pack_swings=1,
+            clear_mode=2,
+            herald_mode=0,
+            reset_mode=0,
+            record_shared_ledgers=0,
+            ho_chayula_active=0,
+            ring_polcirkeln=0,
+            has_wither_disint=0,
+            compensated_sum=1,
+            coord_scale=1.0,
+            entry_dist_m=1.0,
+            hp_scale=1.0,
+            freeze_threshold_scale=1.0,
+            pack_total_hp=200.0 * 30000.0,
+            cl_mon_life=30000.0,
+            cl_ail_th=30000.0,
+            cl_poise_th=30000.0,
+            melee_reach_m=1.4,
+            player_base_move_mps=5.0,
+            shade_echo_delay_s=0.06,
+            remnant_max_collect=2.0,
+            remnant_pickup_rate=0.5,
+            clear_travel_dt=0.3,
+            clear_shroud_dt=0.3,
+            freeze_dmg_scale=1.0,
+            chill_eff_frac=0.5,
+            chill_min_mag=0.05,
+            shock_chance_mult_c=1.0,
+            leech_hit_cap=1e9,
+            leech_res_mod=0.5,
+            base_mana_regen_pct_per_s=0.04,
+            chill_mag_mult=1.0,
+            shock_chance_mult=1.0,
+            cl_frz_mult_base=1.0,
+            conflux_ele_more=1.0,
+            fire_res_mult_clear=1.0,
+            clear_hit_chance=1.0,
+            mana_max=1000.0,
+            mreg_not_low_extra=0.0,
+            regen_mult_high=1.0,
+            regen_mult_low=1.0,
+            flask_rate_high=50.0,
+            flask_rate_low=50.0,
+            lav_base_mps=50.0,
+            flask_rec_inc_tot=0.0,
+            tot_mreg_pct=0.0,
+            keystone_mana_rec_mult=1.0,
+            leech_frac=0.0,
+            leech_amount_mult=1.0,
+            instant_leech_frac=0.0,
+            has_celestial=0,
+            max_dark=30.0,
+            dark_eff_factor=1.0,
+            dark_more=1.6,
+            dark_tort_dmg_scale=1.0,
+            shades_total=0,
+            shade_dur=6.0,
+            shroud_shade_dur=6.0,
+            shroud_max_uses_cl=0,
+            shroud_cd=4.0,
+            shroud_cost=20.0,
+            wb_clear_cost=10.0,
+            wb_clear_dt=0.5,
+            wb_clear_n_proj_norm=1,
+            wb_clear_n_proj_amb=1,
+            wb_clear_hit_1=100.0,
+            r_wb_m=5.0,
+            use_blade_vortex=1,
+            bv_clear_hit_1=5000.0,
+            r_bv_m=3.0,
+            bv_extract_dt=0.10,
+            bv_mana_per_s=20.0,
+            bv_max_hits=8.0,
+            r_bv_ext_m=6.0,
+            bv_impales_per_blade=bv_imp_per_bl,
+            wb_impales_per_hit=wb_imp,
+            tmpl=pt_arr,
+        )
+        res = ca.run_pack_clear_cpp(
+            inp,
+            ho_chayula_active=False,
+            pack_total_hp=200.0 * 30000.0,
+            hp_scale=1.0,
+            cl_mana=None,
+            paid_casts=None,
+            failed_casts=None,
+            mana_spend_by_skill=None,
+            tmpl_arr=pt_arr,
+        )
+        assert res is not None
+        return res
+
+    # Two targets with 1 Impale each (total 2 pooled) MUST produce 0 Excision blades (2 required per single target)!
+    r_split = _run_one_swing(wb_imp=1, bv_imp_per_bl=2)
+    assert r_split["bv_blades_created"] == 0
+    assert r_split["cap_bv_clear"] == 0.0
+    # Same setup with 2 Impales per target produces 2 blades/pack x 4 packs = 8 blades!
+    r_per_tgt = _run_one_swing(wb_imp=2, bv_imp_per_bl=2)
+    assert r_per_tgt["bv_blades_created"] == 8
+
+
+def test_r2_blade_vortex_channel_mana_scales_with_attack_speed() -> None:
+    """R2 #3: Per GGPK `act_int.lua:24498` (`attack_speed_modifiers_apply_to_over_time_cost`),
+    Blade Vortex channel mana/sec scales with Attack Speed modifiers in both endgame and campaign.
+    """
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    late = dict(pack["late"])
+    base_bv = fcs._apply_patch(
+        late,
+        {
+            "clear_skill_mode": "whirling_blades",
+            "use_blade_vortex": True,
+            "use_wind_dancer": False,
+            "amulet_anoint": "Crushing Verdict",  # -5% Attack Speed
+        },
+    )
+    fast_bv = fcs._apply_patch(
+        base_bv,
+        {
+            "amulet_anoint": "Blurred Motion",  # +5% Attack Speed (+10% net swing)
+        },
+    )
+    r_base = opt._eval_endgame_record_on_tmap(base_bv, "late", travel_map=late.get("travel_map"), detailed=True)
+    r_fast = opt._eval_endgame_record_on_tmap(fast_bv, "late", travel_map=late.get("travel_map"), detailed=True)
+    assert r_base is not None and r_fast is not None
+    m_base = float(r_base["monk_open_diag"]["bv_mana_per_s"])
+    m_fast = float(r_fast["monk_open_diag"]["bv_mana_per_s"])
+    assert m_base > 10.0
+    assert m_fast > m_base * 1.05, f"Rapid Attacks II must raise BV Mana/s: base={m_base}, fast={m_fast}"
+
+    # Campaign Act 6: higher Attack Speed (Emerald:inc_as jewel mod vs none) increases bv_cost_s
+    c6 = dict(pack["campaign_stage_meta"]["6"])
+    nodes6 = pack["campaign_nodes"]["6"]
+    tmap6 = c6["travel_map"]
+    lesson = pack["early"]["karui_lesson"]
+    rc_slow = opt.evaluate_campaign_links(
+        6, dict(c6, use_blade_vortex=True, jewel_mod="none"), nodes6, tmap6, lesson, enforce_sustain=False
+    )
+    rc_fast = opt.evaluate_campaign_links(
+        6, dict(c6, use_blade_vortex=True, jewel_mod="Emerald:inc_as"), nodes6, tmap6, lesson, enforce_sustain=False
+    )
+    assert rc_slow is not None and rc_fast is not None
+    assert rc_fast["bv_cost_s"] > rc_slow["bv_cost_s"] * 1.02
+
+
+def test_r2_coherent_single_ascendancy_all_stages_zero_flips() -> None:
+    """R2 Blocker #1: All 9 ascended stages (Acts 2-6, Early, Mid, Late, Chase) share the single coherent
+    winning ascendancy (Invoker, Monk2) with zero travel flips through Mid.
+    """
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    for tier in ("early", "mid", "late", "chase"):
+        rec = pack[tier]
+        cls = sim.infer_ascendancy_from_nodes(rec.get("asc_nodes"), rec.get("asc_overrides"))
+        assert cls == "invoker", f"{tier} ascendancy={cls}, expected coherent invoker"
+    for act in range(2, 7):
+        cm = pack["campaign_stage_meta"][str(act)]
+        cls = sim.infer_ascendancy_from_nodes(cm.get("asc_nodes"), cm.get("asc_overrides"))
+        assert cls == "invoker", f"Act {act} ascendancy={cls}, expected coherent invoker"
+
+    audit = pack.get("_transition_respec_audit") or {}
+    assert audit["act6_to_early"]["travel_flips"] == 0
+    assert audit["early_to_mid"]["travel_flips"] == 0

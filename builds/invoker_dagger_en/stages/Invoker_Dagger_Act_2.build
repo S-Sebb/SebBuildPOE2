@@ -1,17 +1,10 @@
 {
-  "name": "Act 2 - Acolyte of Chayula Dagger",
-  "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
+  "name": "Act 2 - Invoker Dagger",
+  "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<rgb(255, 220, 110)>{Quest / Asc:} Kabala Clan Relic / 2 ascendancy points\n<green>{Clear:} Shroud -> Shadow Assault\n<orange>{Boss:} Shroud -> Ethereal Knives -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Ethereal Knives, Shroud, Herald of Chayula, Jagged Edge\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Ethereal Knives, Shroud, Herald of Chayula, Jagged Edge",
-  "ascendancy": "Monk3",
+  "description": "<rgb(255, 220, 110)>{Quest / Asc:} Kabala Clan Relic / 2 ascendancy points\n<green>{Clear:} Shroud -> Shadow Assault\n<orange>{Boss:} Elemental Weakness -> Shroud -> Ethereal Knives -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Ethereal Knives, Shroud, Elemental Weakness, Jagged Edge\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Ethereal Knives, Shroud, Elemental Weakness, Jagged Edge",
+  "ascendancy": "Monk2",
   "passives": [
-    {
-      "id": "physical1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
     {
       "id": "shadow_stealth20",
       "level_interval": [
@@ -40,7 +33,15 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "dexterity41",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed46",
@@ -71,7 +72,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "shadow_stealth5",
@@ -103,11 +104,12 @@
       ]
     },
     {
-      "id": "physical5",
+      "id": "attributes22_",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attributes75",
@@ -115,24 +117,17 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack_speed37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "physical2",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack45",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack24",
       "level_interval": [
         1,
         100
@@ -146,11 +141,12 @@
       ]
     },
     {
-      "id": "physical32__",
+      "id": "attributes26",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity43",
@@ -162,6 +158,13 @@
     },
     {
       "id": "attack22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack18",
       "level_interval": [
         1,
         100
@@ -182,19 +185,19 @@
       ]
     },
     {
+      "id": "attributes35",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "attack_speed5",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "intelligence25",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "shadow_impale19",
@@ -204,7 +207,7 @@
       ]
     },
     {
-      "id": "chaos6",
+      "id": "accuracy30",
       "level_interval": [
         1,
         100
@@ -223,7 +226,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence3",
@@ -231,7 +234,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity6",
@@ -239,17 +242,10 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "chaos8",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "chaos35",
+      "id": "attack27",
       "level_interval": [
         1,
         100
@@ -261,24 +257,31 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "AscendancyMonk3Start",
+      "id": "mana_leech2",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk3Small9",
+      "id": "AscendancyMonk2Start",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk3Notable9",
+      "id": "AscendancyMonk2Notable4",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "AscendancyMonk2Small4",
       "level_interval": [
         1,
         100
@@ -292,10 +295,10 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Act 2):} Brutality II + Rapid Attacks I + Crescendo I.",
+      "additional_text": "<orange>{MAIN SKILL (Act 2):} Cold Attunement + Rapid Attacks I + Elemental Armament II.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100
@@ -309,7 +312,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemCrescendo",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
           "level_interval": [
             1,
             100
@@ -373,15 +376,15 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemHeraldOfChayula",
+      "id": "Metadata/Items/Gem/SkillGemElementalWeakness",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{0 SPIRIT:} Ascendancy Herald: Attack hits inflict Decay; Dreamer's Wrath & kills chain 14%-crit Chaos explosions.",
+      "additional_text": "<orange>{BOSS CURSE (Lv22+):} Lowers Boss Elemental Resistances.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
           "level_interval": [
             1,
             100

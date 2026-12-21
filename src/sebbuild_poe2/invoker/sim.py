@@ -8381,7 +8381,11 @@ def eval_v7_build(
     _bv_ad = BLADE_VORTEX_AD_TABLE[_bv_lv]
     _bv_max_hits_boss = BLADE_VORTEX_MAX_HITS_TABLE[_bv_lv] + float(int(0.10 * _bv_q))
     _bv_ra_as = 20.0 if "Rapid Attacks II" in _bv_sups_set else (15.0 if "Rapid Attacks I" in _bv_sups_set else 0.0)
-    _bv_extract_as = max(0.5, mh["aps"] * 2.0 * 1.30 * max(0.2, 1.0 + (inc_as_base + _bv_ra_as) / 100.0))
+    # Per GGPK `act_int.lua:24490,24498` (`active_skill_attack_speed_+%_final_while_dual_wielding = 30`,
+    # `attack_speed_modifiers_apply_to_over_time_cost`), Attack Speed modifiers (DW 1.30x more + inc AS + Rapid Attacks)
+    # scale both Blade Vortex's extraction speed AND its channeled Mana/sec drain.
+    _bv_as_mult = 1.30 * max(0.2, 1.0 + (inc_as_base + _bv_ra_as) / 100.0)
+    _bv_extract_as = max(0.5, mh["aps"] * 2.0 * _bv_as_mult)
     _bv_extract_dt = 1.0 / _bv_extract_as
     # Exact GGPK mana multipliers: Chaos Attunement (`sup_int.lua:1707`: 1.20), Excision (`sup_dex.lua:6822`: 1.10);
     # Concentrated Area (`sup_int.lua:2039`) and Rapid Attacks II (`sup_dex.lua:4643`) have NO manaMultiplier (1.0x).
@@ -8395,7 +8399,8 @@ def eval_v7_build(
             more_cost_mult=0.60 if "Efficiency II" in _bv_sups_set else 1.0,
             cost_eff_pct=attack_eff_pct,
             life_conv_frac=life_conv_frac,
-        ),
+        )
+        * _bv_as_mult,
     )
     _bv_extract_mana = _bv_mana_per_s * _bv_extract_dt
     _bv_sup_more = (1.30 if "Concentrated Area" in _bv_sups_set else 1.0) * (
@@ -12534,12 +12539,14 @@ def eval_v7_build(
                         and _bv_impales_per_blade > 0
                         and len(bv_blades_dur) < 12
                     ):
-                        avail_imp = sum(
-                            e["impales"]
+                        # Per `Blade_Vortex.txt:19-26` & `Excision.txt:65-70`, each extraction hits ONE target/corpse;
+                        # floor-divide per individual enemy so 1 Impale on Target A + 1 on Target B NEVER forms a 2-Impale blade!
+                        max_from_imp = sum(
+                            e["impales"] // _bv_impales_per_blade
                             for e in enemies
-                            if e["impales"] > 0 and math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= r_bv_ext_m + 1e-9
+                            if e["impales"] >= _bv_impales_per_blade
+                            and math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= r_bv_ext_m + 1e-9
                         )
-                        max_from_imp = avail_imp // _bv_impales_per_blade
                         max_from_cap = min(50, 12) - len(bv_blades_dur)
                         max_chan = max(1, math.floor(0.35 / _bv_extract_dt + 1e-9))
                         n_chan = min(max_from_imp, max_from_cap, max_chan)
@@ -12547,17 +12554,17 @@ def eval_v7_build(
                             pulse_dt = float(n_chan) * _bv_extract_dt
                             pulse_cost = _bv_mana_per_s * pulse_dt
                             if _spend_m(t_cur, pulse_cost):
-                                rem_imp = n_chan * _bv_impales_per_blade
+                                rem_blades = n_chan
                                 for e in enemies:
-                                    if rem_imp <= 0:
+                                    if rem_blades <= 0:
                                         break
                                     if (
-                                        e["impales"] > 0
+                                        e["impales"] >= _bv_impales_per_blade
                                         and math.hypot(e["x"] - px_cur, e["y"] - py_cur) <= r_bv_ext_m + 1e-9
                                     ):
-                                        take = min(rem_imp, e["impales"])
-                                        e["impales"] -= take
-                                        rem_imp -= take
+                                        take_bl = min(rem_blades, e["impales"] // _bv_impales_per_blade)
+                                        e["impales"] -= take_bl * _bv_impales_per_blade
+                                        rem_blades -= take_bl
                                 for _ in range(n_chan):
                                     bv_blades_dur.append(_bv_max_hits_boss)
                                 bv_last_created_t = t_cur
@@ -14029,6 +14036,7 @@ def eval_v7_build(
         "wrath_boss_dps": round(ss_dmg_wrath / ss_dur, 1),
         "wb_boss_dps": round(ss_dmg_wb / ss_dur, 1),
         "bv_boss_dps": round(ss_dmg_bv / ss_dur, 1),
+        "bv_mana_per_s": round(float(_bv_mana_per_s), 3) if eff_use_blade_vortex else 0.0,
         "bv_clear_blades_created": int(bv_clear_blades_created),
         "bv_clear_share_pct": float(bv_clear_share_pct),
         "ek_se_boss_dps": round(ss_dmg_ek_se / ss_dur, 1),
@@ -17331,6 +17339,7 @@ def eval_campaign_stage_build(
     bv_hit_clear_c = 0.0
     bv_blades_per_s = 0.0
     bv_max_hits_boss = 6.0
+    bv_impales_per_blade = 1 + extra_impale_extract
     if has_bv:
         _bv_sups = _camp_skill_sups_map.get("Blade Vortex", set())
         _bv_lv = max(11, min(15, sa_lv))
@@ -17340,6 +17349,10 @@ def eval_campaign_stage_build(
             * (1.20 if "Elemental Armament II" in _bv_sups else 1.0)
         )
         _bv_eff_m = 0.60 if "Efficiency II" in _bv_sups else (0.70 if "Efficiency I" in _bv_sups else 1.0)
+        _bv_rap = 20.0 if "Rapid Attacks II" in _bv_sups else (15.0 if "Rapid Attacks I" in _bv_sups else 0.0)
+        # Per GGPK `act_int.lua:24490,24498` (`active_skill_attack_speed_+%_final_while_dual_wielding = 30`,
+        # `attack_speed_modifiers_apply_to_over_time_cost`), Attack Speed modifiers scale both extraction speed & Mana/sec.
+        _bv_as_mult_c = 1.30 * max(0.2, 1.0 + (as_inc_base_clear + _bv_rap) / 100.0)
         bv_cost_s_c = max(
             1.0,
             _pob2_staged_mana_cost(
@@ -17348,14 +17361,13 @@ def eval_campaign_stage_build(
                 inc_pct=agg["mana_cost_inc"],
                 more_cost_mult=_bv_eff_m,
                 cost_eff_pct=cost_eff_tot,
-            ),
+            )
+            * _bv_as_mult_c,
         )
-        _bv_rap = 20.0 if "Rapid Attacks II" in _bv_sups else (15.0 if "Rapid Attacks I" in _bv_sups else 0.0)
-        bv_blades_per_s = (
-            float(g_raw["weapon_aps"]) * 2.0 * 1.30 * max(0.2, 1.0 + (as_inc_base_clear + _bv_rap) / 100.0)
-        )
+        bv_blades_per_s = float(g_raw["weapon_aps"]) * 2.0 * _bv_as_mult_c
         bv_max_hits_boss = BLADE_VORTEX_MAX_HITS_TABLE[_bv_lv]
         _bv_extra_imp = (1 if "Excision" in _bv_sups else 0) + extra_impale_extract
+        bv_impales_per_blade = 1 + _bv_extra_imp
         _bv_imp_more = 1.0 + float(_bv_extra_imp)  # +100% more blade damage per extra Impale extracted!
         _bv_special_more = (1.50 if has_ek else 1.0) * (1.35 if has_electrified_impales else 1.0)
         _bv_ad = BLADE_VORTEX_AD_TABLE[_bv_lv] * _bv_imp_more * _bv_special_more
@@ -17726,6 +17738,7 @@ def eval_campaign_stage_build(
                 bv_max_hits_boss=float(bv_max_hits_boss),
                 bv_hit_boss_c=float(bv_hit_boss_c),
                 extra_impale_extract=int(extra_impale_extract),
+                bv_impales_per_blade=int(bv_impales_per_blade),
             )
             _cbres = _inv_accel.run_camp_boss_cpp(_cbinp)
             if _cbres is not None:
@@ -17792,16 +17805,19 @@ def eval_campaign_stage_build(
         eff_leech_chaos_frac = 0.04 if use_chayula_sap else 0.0
 
         def _extract_spec_impales(now_t: float, n_extract_slots: int) -> None:
-            nonlocal boss_spec_impales, b_dmg, je_shards, je_expire_t
-            if boss_spec_impales <= 0 or n_extract_slots <= 0:
+            nonlocal boss_spec_impales, boss_impales_cur, b_dmg, je_shards, je_expire_t
+            if n_extract_slots <= 0:
                 return
-            n_ext = min(boss_spec_impales, n_extract_slots)
-            boss_spec_impales -= n_ext
-            b_dmg += float(n_ext) * ek_spec_impale_extract_dmg_boss
-            if je_max_shards > 0:
-                cur_sh = je_shards if now_t <= je_expire_t + 1e-9 else 0
-                je_shards = min(je_max_shards, cur_sh + n_ext)
-                je_expire_t = now_t + 8.0
+            if boss_spec_impales > 0:
+                n_ext = min(boss_spec_impales, n_extract_slots)
+                boss_spec_impales -= n_ext
+                b_dmg += float(n_ext) * ek_spec_impale_extract_dmg_boss
+                if je_max_shards > 0:
+                    cur_sh = je_shards if now_t <= je_expire_t + 1e-9 else 0
+                    je_shards = min(je_max_shards, cur_sh + n_ext)
+                    je_expire_t = now_t + 8.0
+            if boss_impales_cur > 0:
+                boss_impales_cur = max(0, boss_impales_cur - n_extract_slots)
 
         def _spawn_sh(now_t: float, *, from_sa: bool) -> None:
             active_shades_b.append([shade_dur_sa_s if from_sa else shade_dur_shroud_s, now_t])
@@ -18022,7 +18038,7 @@ def eval_campaign_stage_build(
 
             # 4e) Blade Vortex brief channel pulse (extracts real Impales into orbiting blades; never creates free blades!)
             if has_bv and (not shroud_amb_pending) and t_b >= bv_ready_t - 1e-9 and len(bv_blades_active) < 12:
-                _imp_per_bl = 1 + extra_impale_extract
+                _imp_per_bl = bv_impales_per_blade
                 _max_from_imp = (boss_impales_cur // _imp_per_bl) if _imp_per_bl > 0 else 0
                 _max_from_cap = 50 - len(bv_blades_active)
                 _n_new_bl = min(10, int(bv_blades_per_s * 0.50), _max_from_imp, _max_from_cap)
@@ -18038,7 +18054,6 @@ def eval_campaign_stage_build(
                             if len(bv_blades_active) < 50:
                                 bv_blades_active.append([bv_max_hits_boss, t_b + 0.15 + 0.05 * _bi])
                         _extract_spec_impales(t_b, _n_new_bl * _imp_per_bl)
-                        boss_impales_cur = max(0, boss_impales_cur - _n_new_bl * _imp_per_bl)
                         crit_recently_until = max(crit_recently_until, t_b + 4.0)
                         _adv_time(min(_bv_pulse_dt, boss_T - t_b))
                         bv_ready_t = t_b + 3.5
@@ -19826,6 +19841,7 @@ def eval_campaign_stage_build(
         "shroud_cost": round(shroud_cost, 1),
         "whispers_cost": round(whisp_cost, 1),
         "eclipse_cost": round(ecl_cost, 1),
+        "bv_cost_s": round(float(bv_cost_s_c), 3) if has_bv else 0.0,
         "mana_rec_s": round(boss_rec_s, 1),
         "mana_spend_s": round(boss_spend_s, 1),
         "boss_leech_mps": round(boss_leech_tot / boss_T_durable, 2),

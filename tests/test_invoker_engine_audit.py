@@ -1265,15 +1265,19 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     early_opt["use_despair"] = False
     early_opt["use_solar_amulet"] = True
     early_opt["amulet_mode"] = "solar"
+    early_opt["extra_spirit_buff"] = "none"
+    early_opt["use_wind_dancer"] = False
+    early_opt["precision_tier"] = 0
     early_opt["gear_suffix_profile"] = "dual_leech_regen"
     early_opt["clarity_tier"] = 2
-    early_opt["amulet_anoint"] = "Locked On"
+    early_opt["amulet_anoint"] = "Ancient Aegis"
     early_opt["use_lavianga"] = False
-    early_opt["jewel_loadout"] = []
     early_opt["clear_skill_mode"] = "shadow_assault"
     early_opt["bon_supports"] = []
     early_opt["bon_quality"] = 0
     early_opt["utility_gem_lv_cap"] = 14
+    early_opt["supports_list"] = ["Efficiency II", "Heavy Swing", "Rapid Attacks II", "Crescendo II"]
+    early_opt["sa_supports_override"] = ["Efficiency II", "Heavy Swing", "Rapid Attacks II", "Crescendo II"]
 
     # Mutate Mid stage in tmp RES_JSON to an enumerated Grace+EE winner under base variant v8_ele_honed + Amber Amulet
     mid_opt = raw["v8_2_nested"]["mid"]

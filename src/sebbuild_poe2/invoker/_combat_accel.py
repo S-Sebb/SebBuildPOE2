@@ -824,6 +824,7 @@ class CampBossInput(ctypes.Structure):
         ("bv_max_hits_boss", ctypes.c_double),
         ("bv_hit_boss_c", ctypes.c_double),
         ("extra_impale_extract", ctypes.c_int32),
+        ("bv_impales_per_blade", ctypes.c_int32),
     ]
 
 

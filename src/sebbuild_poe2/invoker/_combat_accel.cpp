@@ -3523,6 +3523,7 @@ struct CampBossInput {
     double bv_max_hits_boss;
     double bv_hit_boss_c;
     int32_t extra_impale_extract;
+    int32_t bv_impales_per_blade;
 };
 
 struct CampBossOutput {
@@ -3596,14 +3597,19 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
     int32_t boss_impales_cur = 0;
 
     auto extract_spec_impales = [&](double now_t, int32_t n_extract_slots) {
-        if (boss_spec_impales <= 0 || n_extract_slots <= 0) return;
-        int32_t n_ext = std::min(boss_spec_impales, n_extract_slots);
-        boss_spec_impales -= n_ext;
-        b_dmg += static_cast<double>(n_ext) * in->ek_spec_impale_extract_dmg;
-        if (in->je_max_shards > 0) {
-            int32_t cur_sh = (now_t <= je_expire_t + 1e-9) ? je_shards : 0;
-            je_shards = std::min(in->je_max_shards, cur_sh + n_ext);
-            je_expire_t = now_t + 8.0;
+        if (n_extract_slots <= 0) return;
+        if (boss_spec_impales > 0) {
+            int32_t n_ext = std::min(boss_spec_impales, n_extract_slots);
+            boss_spec_impales -= n_ext;
+            b_dmg += static_cast<double>(n_ext) * in->ek_spec_impale_extract_dmg;
+            if (in->je_max_shards > 0) {
+                int32_t cur_sh = (now_t <= je_expire_t + 1e-9) ? je_shards : 0;
+                je_shards = std::min(in->je_max_shards, cur_sh + n_ext);
+                je_expire_t = now_t + 8.0;
+            }
+        }
+        if (boss_impales_cur > 0) {
+            boss_impales_cur = std::max(0, boss_impales_cur - n_extract_slots);
         }
     };
     int c_idx = 0;
@@ -3794,7 +3800,7 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
         }
 
         if (in->has_bv && !shroud_amb_pending && t_b >= bv_ready_t - 1e-9 && static_cast<int32_t>(bv_blades_active.size()) < 12) {
-            int32_t imp_per_bl = 1 + in->extra_impale_extract;
+            int32_t imp_per_bl = in->bv_impales_per_blade;
             int32_t max_from_imp = (imp_per_bl > 0) ? (boss_impales_cur / imp_per_bl) : 0;
             int32_t max_from_cap = 50 - static_cast<int32_t>(bv_blades_active.size());
             int32_t n_new_bl = std::min(10, std::min(static_cast<int32_t>(in->bv_blades_per_s * 0.50), std::min(max_from_imp, max_from_cap)));
@@ -3812,7 +3818,6 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
                         }
                     }
                     extract_spec_impales(t_b, n_new_bl * imp_per_bl);
-                    boss_impales_cur = std::max(0, boss_impales_cur - n_new_bl * imp_per_bl);
                     crit_recently_until = std::max(crit_recently_until, t_b + 4.0);
                     adv_time(std::min(bv_pulse_dt, boss_T - t_b));
                     bv_ready_t = t_b + 3.5;
@@ -5664,16 +5669,15 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 adv_shroud_cd(strike_dt);
                 dark_cur = std::min(in->max_dark, dark_cur + 3.0 * p_rc(t_cur) * strike_dt);
                 decay_and_trigger(strike_dt);
-                // Paid Blade Vortex channeling pulse: extracts real Impales from living enemies or corpses
+                // Paid Blade Vortex channeling pulse: extracts real Impales per individual enemy/corpse
                 // within `r_bv_ext_m` (6m * sqrt(AoE), `Blade_Vortex.txt:19,26`), paying real time & mana.
                 if (in->use_blade_vortex && in->bv_clear_hit_1 > 0.0 && in->bv_extract_dt > 0.0 && in->bv_impales_per_blade > 0 && static_cast<int32_t>(bv_blades_dur.size()) < 12) {
-                    int32_t avail_imp = 0;
+                    int32_t max_from_imp = 0;
                     for (int i = 0; i < n_tmpl; ++i) {
-                        if (enemies[i].impales > 0 && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_bv_ext_m + 1e-9) {
-                            avail_imp += enemies[i].impales;
+                        if (enemies[i].impales >= in->bv_impales_per_blade && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_bv_ext_m + 1e-9) {
+                            max_from_imp += enemies[i].impales / in->bv_impales_per_blade;
                         }
                     }
-                    int32_t max_from_imp = avail_imp / in->bv_impales_per_blade;
                     int32_t max_from_cap = std::min(50, 12) - static_cast<int32_t>(bv_blades_dur.size());
                     int32_t max_chan = std::max(1, static_cast<int32_t>(std::floor(0.35 / in->bv_extract_dt + 1e-9)));
                     int32_t n_chan = std::min(max_from_imp, std::min(max_from_cap, max_chan));
@@ -5681,12 +5685,12 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         double pulse_dt = static_cast<double>(n_chan) * in->bv_extract_dt;
                         double pulse_cost = in->bv_mana_per_s * pulse_dt;
                         if (spend_m(t_cur, pulse_cost)) {
-                            int32_t rem_imp = n_chan * in->bv_impales_per_blade;
-                            for (int i = 0; i < n_tmpl && rem_imp > 0; ++i) {
-                                if (enemies[i].impales > 0 && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_bv_ext_m + 1e-9) {
-                                    int32_t take = std::min(rem_imp, enemies[i].impales);
-                                    enemies[i].impales -= take;
-                                    rem_imp -= take;
+                            int32_t rem_blades = n_chan;
+                            for (int i = 0; i < n_tmpl && rem_blades > 0; ++i) {
+                                if (enemies[i].impales >= in->bv_impales_per_blade && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_bv_ext_m + 1e-9) {
+                                    int32_t take_bl = std::min(rem_blades, enemies[i].impales / in->bv_impales_per_blade);
+                                    enemies[i].impales -= take_bl * in->bv_impales_per_blade;
+                                    rem_blades -= take_bl;
                                 }
                             }
                             for (int32_t bi = 0; bi < n_chan; ++bi) bv_blades_dur.push_back(in->bv_max_hits);

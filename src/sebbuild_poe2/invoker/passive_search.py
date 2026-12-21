@@ -838,7 +838,7 @@ def _campaign_link_probe(job):
                 or r["clear_tough_pack_oom"]
                 or r["clear_packs_failed"]
                 or r["clear_tough_pack_failed"]
-            ) and optimizer.passes_campaign_flashy_herald_gate(r, require_herald=stage >= 3)
+            ) and optimizer.passes_campaign_kept_herald_gate(r)
         return (r["score"], () if boss else _pack_tiebreak(r)) if ok else None
     return None
 

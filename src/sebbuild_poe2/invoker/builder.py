@@ -2849,6 +2849,113 @@ def _travel_gear(tier: str, *, custom_jewels: bool, **kwargs) -> tuple[tuple, in
     return items, spirit, (int(g.get("str", 0)), int(g.get("dex", 0)), int(g.get("int", 0)))
 
 
+def _align_campaign_endgame_travel_maps(
+    stages_nodes: dict[int, list[str]],
+    camp_reqs: dict[int, tuple[int, int, int]],
+    camp_gear_attrs: dict[int, tuple[int, int, int]],
+    stage_meta: dict[int, tuple],
+    opt_by_stage: dict[int, dict],
+    items_by_stage: dict[int, list],
+    custom_jewels_by_stage: dict[int, list[je.Jewel]],
+    disc_nodes_by_stage: dict[int, list[str]],
+    *,
+    anoint_by_stage: dict[int, str | None] | None = None,
+    camp6_asc_nodes: Sequence[str] | None = None,
+) -> dict[int, dict[str, str]]:
+    """Plan 10-stage travel maps (Acts 1-6 + Early/Mid/Late/Chase) with backward zero-flip alignment."""
+    travel_map_camp = _plan_campaign_travel(stages_nodes, camp_reqs, camp_gear_attrs)
+    endgame_maps = _plan_endgame_travel_maps(
+        travel_map_camp,
+        stages_nodes,
+        stage_meta,
+        opt_by_stage,
+        items_by_stage,
+        custom_jewels_by_stage,
+        disc_nodes_by_stage,
+        anoint_by_stage=anoint_by_stage,
+        camp6_asc_nodes=camp6_asc_nodes,
+    )
+
+    def _camp_map_legal(cand_camp: dict[str, str]) -> bool:
+        for s_i in range(1, 7):
+            ns = stages_nodes[s_i]
+            rs, rd, ri = camp_reqs[s_i]
+            gs, gd, gi = camp_gear_attrs[s_i]
+            s_tot = v10.BASE_STR + gs + sum(int(v10.NODE_STATS[n].get("str", 0)) for n in ns)
+            d_tot = v10.BASE_DEX + gd + sum(int(v10.NODE_STATS[n].get("dex", 0)) for n in ns)
+            i_tot = v10.BASE_INT + gi + sum(int(v10.NODE_STATS[n].get("int", 0)) for n in ns)
+            for n in ns:
+                a = cand_camp.get(n)
+                if a == "str":
+                    s_tot += 5
+                elif a == "dex":
+                    d_tot += 5
+                elif a == "int":
+                    i_tot += 5
+            if s_tot < rs or d_tot < rd or i_tot < ri:
+                return False
+        return True
+
+    def _early_mid_flips(c_map: dict[str, str], e_maps: dict[int, dict[str, str]]) -> int:
+        f67 = sum(1 for n in (c_map.keys() & e_maps[7].keys()) if c_map[n] != e_maps[7][n])
+        f78 = sum(1 for n in (e_maps[7].keys() & e_maps[8].keys()) if e_maps[7][n] != e_maps[8][n])
+        return f67 + f78
+
+    cur_flips = _early_mid_flips(travel_map_camp, endgame_maps)
+    if cur_flips > 0:
+        shared_67 = sorted(travel_map_camp.keys() & endgame_maps[7].keys(), key=int)
+        for _ in range(cur_flips):
+            flips_67 = [n for n in shared_67 if travel_map_camp[n] != endgame_maps[7][n]]
+            if not flips_67:
+                break
+            improved = False
+            for flip_n in flips_67:
+                want_attr = endgame_maps[7][flip_n]
+                cand_nodes = (
+                    [flip_n]
+                    + [
+                        n
+                        for n in reversed(shared_67)
+                        if n != flip_n and travel_map_camp[n] == "int" and travel_map_camp[n] != want_attr
+                    ]
+                    + [n for n in reversed(shared_67) if n != flip_n and travel_map_camp[n] not in ("int", want_attr)]
+                )
+                for cn in cand_nodes:
+                    cand_camp = dict(travel_map_camp)
+                    cand_camp[cn] = want_attr
+                    if not _camp_map_legal(cand_camp):
+                        continue
+                    try:
+                        cand_end = _plan_endgame_travel_maps(
+                            cand_camp,
+                            stages_nodes,
+                            stage_meta,
+                            opt_by_stage,
+                            items_by_stage,
+                            custom_jewels_by_stage,
+                            disc_nodes_by_stage,
+                            anoint_by_stage=anoint_by_stage,
+                            camp6_asc_nodes=camp6_asc_nodes,
+                        )
+                    except AssertionError:
+                        continue
+                    new_flips = _early_mid_flips(cand_camp, cand_end)
+                    if new_flips < cur_flips:
+                        travel_map_camp = cand_camp
+                        endgame_maps = cand_end
+                        cur_flips = new_flips
+                        improved = True
+                        break
+                if improved:
+                    break
+            if not improved or cur_flips == 0:
+                break
+
+    travel_maps: dict[int, dict[str, str]] = {s: travel_map_camp for s in range(1, 7)}
+    travel_maps.update(endgame_maps)
+    return travel_maps
+
+
 def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, str]]:
     """Compute the exact 10-stage travel maps (Acts 1–6 + Early/Mid/Late/Chase) for a ``v8_2_nested`` payload.
 
@@ -2916,23 +3023,19 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
         stage_meta[st_i] = tuple(t_row)
 
     camp_reqs, camp_gear_attrs = compute_campaign_stage_reqs_and_gear(camp_stage_meta)
-    travel_map_camp = _plan_campaign_travel(stages_nodes, camp_reqs, camp_gear_attrs)
-    travel_maps: dict[int, dict[str, str]] = {s: travel_map_camp for s in range(1, 7)}
     camp6_asc_for_plan = (camp_stage_meta.get("6") or {}).get("asc_nodes")
-    travel_maps.update(
-        _plan_endgame_travel_maps(
-            travel_map_camp,
-            stages_nodes,
-            stage_meta,
-            opt_by_stage,
-            items_by_stage,
-            custom_jewels_by_stage,
-            disc_nodes_by_stage,
-            anoint_by_stage=anoint_by_stage,
-            camp6_asc_nodes=camp6_asc_for_plan,
-        )
+    return _align_campaign_endgame_travel_maps(
+        stages_nodes,
+        camp_reqs,
+        camp_gear_attrs,
+        stage_meta,
+        opt_by_stage,
+        items_by_stage,
+        custom_jewels_by_stage,
+        disc_nodes_by_stage,
+        anoint_by_stage=anoint_by_stage,
+        camp6_asc_nodes=camp6_asc_for_plan,
     )
-    return travel_maps
 
 
 @lru_cache(maxsize=2048)
@@ -3360,24 +3463,20 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             assert disc_report.valid, f"Stage {s} illegal disconnected allocations: {disc_report.errors}"
 
     camp_reqs, camp_gear_attrs = compute_campaign_stage_reqs_and_gear(camp_stage_meta)
-    travel_map_camp = _plan_campaign_travel(stages_nodes, camp_reqs, camp_gear_attrs)
-
     opt_by_stage = {7: res_early_opt, 8: res_mid_opt, 9: res_late_opt, 10: res_chase_opt}
     items_by_stage = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}
-    travel_maps: dict[int, dict[str, str]] = {s: travel_map_camp for s in range(1, 7)}
     camp6_asc_for_plan = (camp_stage_meta.get("6") or {}).get("asc_nodes")
-    travel_maps.update(
-        _plan_endgame_travel_maps(
-            travel_map_camp,
-            stages_nodes,
-            stage_meta,
-            opt_by_stage,
-            items_by_stage,
-            custom_jewels_by_stage,
-            disc_nodes_by_stage,
-            anoint_by_stage=anoint_by_stage,
-            camp6_asc_nodes=camp6_asc_for_plan,
-        )
+    travel_maps = _align_campaign_endgame_travel_maps(
+        stages_nodes,
+        camp_reqs,
+        camp_gear_attrs,
+        stage_meta,
+        opt_by_stage,
+        items_by_stage,
+        custom_jewels_by_stage,
+        disc_nodes_by_stage,
+        anoint_by_stage=anoint_by_stage,
+        camp6_asc_nodes=camp6_asc_for_plan,
     )
 
     for stage in range(1, 7):
