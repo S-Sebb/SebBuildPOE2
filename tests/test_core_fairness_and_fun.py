@@ -1399,8 +1399,10 @@ def test_oisin_zerphi_uruk_breachlord_lineage_gem_meta_and_legality() -> None:
     )
     assert any("Lineage support" in e and "Uruk's Smelting" in e for e in errs_uruk_dup)
 
-    # 5. Breachlord's Rift: legal per GGPK unrestricted type rules, conflicts with ArmourBreak family, Limit: 1
-    for sk in ("Shadow Assault", "Blade of Night", "Worldcutter"):
+    # 5. Breachlord's Rift: requires Hit (accepted on Hit skills, rejected on non-Hit skills),
+    # conflicts with ArmourBreak family, Limit: 1
+    assert breach.support_require_skill_types == ("Hit",)
+    for sk in ("Shadow Assault", "Blade of Night", "Worldcutter", "Comet", "Cyclone"):
         assert (
             gm.validate_skill_bar_legality(
                 [gm.SkillBarEntry(sk, ("Breachlord's Rift",), level=20)],
@@ -1408,6 +1410,23 @@ def test_oisin_zerphi_uruk_breachlord_lineage_gem_meta_and_legality() -> None:
                 attrs=(200, 180, 180),
             )
             == []
+        )
+    for nonhit_sk, sp_budget in (
+        ("Ghost Dance", 30),
+        ("Elemental Conflux", 60),
+        ("Elemental Weakness", 0),
+        ("Attrition", 30),
+        ("Blood Rage", 0),
+        ("Withering Presence", 30),
+    ):
+        errs_breach_nonhit = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry(nonhit_sk, ("Breachlord's Rift",), level=20)],
+            char_lv=95,
+            attrs=(200, 180, 180),
+            total_spirit=sp_budget,
+        )
+        assert any("Breachlord's Rift" in e and "not compatible" in e for e in errs_breach_nonhit), (
+            f"Expected Breachlord's Rift rejection on non-Hit skill {nonhit_sk}, got {errs_breach_nonhit}"
         )
     for partner in ("Brittle Armour", "Styrn's Ferocity"):
         errs_breach_fam = v.validate_gem_and_support_legality(
@@ -1423,3 +1442,17 @@ def test_oisin_zerphi_uruk_breachlord_lineage_gem_meta_and_legality() -> None:
         attrs=(200, 180, 180),
     )
     assert any("Lineage support" in e and "Breachlord's Rift" in e for e in errs_breach_dup)
+
+    # 6. Supplemental active skills lacking PoE2DB reverse supported_by (Attrition, Blood Rage, Withering Presence)
+    # still enforce GGPK skill type rules for Oisin's Oath and Zerphi's Infamy!
+    for sup_name in ("Oisin's Oath", "Zerphi's Infamy"):
+        for supp_sk, sp_budget in (("Attrition", 30), ("Blood Rage", 0), ("Withering Presence", 30)):
+            errs_supp = gm.validate_skill_bar_legality(
+                [gm.SkillBarEntry(supp_sk, (sup_name,), level=20)],
+                char_lv=95,
+                attrs=(200, 180, 180),
+                total_spirit=sp_budget,
+            )
+            assert any(sup_name in e and "not compatible per GGPK skill type rules" in e for e in errs_supp), (
+                f"Expected GGPK type-rule rejection for {sup_name} on {supp_sk}, got {errs_supp}"
+            )
