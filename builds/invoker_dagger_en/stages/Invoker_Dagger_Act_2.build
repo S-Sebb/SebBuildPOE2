@@ -2,7 +2,7 @@
   "name": "Act 2 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<rgb(255, 220, 110)>{Quest / Asc:} Kabala Clan Relic / 2 ascendancy points\n<green>{Clear:} Shroud -> Shadow Assault\n<orange>{Boss:} Elemental Weakness -> Shroud -> Ethereal Knives -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Ethereal Knives, Shroud, Elemental Weakness, Jagged Edge\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Ethereal Knives, Shroud, Elemental Weakness, Jagged Edge",
+  "description": "<rgb(255, 220, 110)>{Quest / Asc:} Kabala Clan Relic / 2 ascendancy points\n<green>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Elemental Weakness -> Shroud -> Ethereal Knives -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Blade of Night, Shadow Assault, Ethereal Knives, Shroud, Elemental Weakness, Jagged Edge\n<rgb(110, 195, 255)>{Set II:} Blade of Night, Shadow Assault, Ethereal Knives, Shroud, Elemental Weakness, Jagged Edge",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -33,7 +33,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity41",
@@ -41,7 +41,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed46",
@@ -56,7 +56,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -64,7 +64,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence4",
@@ -72,7 +72,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "shadow_stealth5",
@@ -87,14 +87,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "attack_speed30",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack42",
@@ -118,6 +111,13 @@
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "attack_damage3",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack45",
@@ -154,10 +154,17 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed27",
       "level_interval": [
         1,
         100
@@ -190,14 +197,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack_speed5",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "shadow_impale19",
@@ -226,7 +226,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence3",
@@ -234,7 +234,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity6",
@@ -290,12 +290,43 @@
   ],
   "skills": [
     {
+      "id": "Metadata/Items/Gems/SkillGemBladeOfNight",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{AREA CLEAR (Act 2):} Magnified Area I + Elemental Armament II + Cold Attunement \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
       "id": "Metadata/Items/Gem/SkillGemShadowAssault",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Act 2):} Cold Attunement + Rapid Attacks I + Elemental Armament II.",
+      "additional_text": "<orange>{BOSS SKILL (Act 2):} Cold Attunement + Concentrated Area + Elemental Armament II \u2014 dedicated single-target boss & Shade Dash skill.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
@@ -305,7 +336,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100

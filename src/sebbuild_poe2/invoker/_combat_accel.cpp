@@ -4375,11 +4375,16 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
             }
             if (!in_stealth_p && dist_to_tgt > 1.25 && in->camp_move_mps > 1e-6) {
                 double step_dt = std::max(0.02, (dist_to_tgt - 0.90) / in->camp_move_mps);
+                double step_frac = (dist_to_tgt - 0.90) / dist_to_tgt;
+                px_p = px_p + (enemies[ti].x - px_p) * step_frac;
+                py_p = py_p + (enemies[ti].y - py_p) * step_frac;
                 adv_p(step_dt, &enemies);
                 if (enemies[ti].hp <= 1e-9) {
                     int ti2 = find_max_hp(true, px_p, py_p);
                     if (ti2 < 0) break;
                     ti = ti2;
+                    dist_to_tgt = std::hypot(enemies[ti].x - px_p, enemies[ti].y - py_p);
+                } else {
                     dist_to_tgt = std::hypot(enemies[ti].x - px_p, enemies[ti].y - py_p);
                 }
                 for (int i = 0; i < n_tmpl; ++i) was_living[i] = (enemies[i].hp > 1e-9) ? 1 : 0;

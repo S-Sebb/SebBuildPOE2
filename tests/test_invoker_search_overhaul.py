@@ -1776,7 +1776,7 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         ],
     }
     best_cfg, best_res, reopt_ev = opt._reoptimize_finalist_sa_supports_and_suffixes(
-        "mid", nodes, subopt_cfg, jewel_loadout=jws, disconnected_nodes=disc
+        "mid", nodes, subopt_cfg, jewel_loadout=jws, disconnected_nodes=disc, allow_concentrated_area=False
     )
     assert best_res is not None and opt.passes_hard_acceptance(best_res, "mid")
     assert reopt_ev["candidates_screened"] >= 20

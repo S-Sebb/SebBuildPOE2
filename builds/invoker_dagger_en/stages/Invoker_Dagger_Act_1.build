@@ -26,7 +26,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -34,7 +34,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence4",
@@ -42,17 +42,17 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "attack_speed30",
+      "id": "attack42",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack42",
+      "id": "attack_damage3",
       "level_interval": [
         1,
         100
@@ -87,14 +87,14 @@
       ]
     },
     {
-      "id": "shadow_monk_notable1",
+      "id": "attack_speed27",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_speed5",
+      "id": "shadow_monk_notable1",
       "level_interval": [
         1,
         100
@@ -113,7 +113,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence3",
@@ -121,7 +121,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity6",
@@ -178,17 +178,17 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (Lv6+ unlock; Lv1-5 fallback: Dagger Stab):} Cold Attunement + Elemental Armament I \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
+      "additional_text": "<green>{AREA CLEAR (Lv6+ unlock; Lv1-5 fallback: Dagger Stab):} Magnified Area I + Cold Attunement \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100
@@ -202,7 +202,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL (Lv14+):} Cold Attunement + Rapid Attacks I \u2014 dedicated single-target boss & Shade Dash skill.",
+      "additional_text": "<orange>{BOSS SKILL (Lv14+):} Cold Attunement + Concentrated Area \u2014 dedicated single-target boss & Shade Dash skill.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
@@ -212,7 +212,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100

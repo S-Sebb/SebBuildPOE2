@@ -15135,6 +15135,7 @@ CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Crescendo I",
         "Efficiency I",
         "Magnified Area I",
+        "Concentrated Area",
     ),
     2: (
         "Cold Attunement",
@@ -15147,6 +15148,7 @@ CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Efficiency I",
         "Embitter",
         "Magnified Area I",
+        "Concentrated Area",
     ),
     3: (
         "Cold Attunement",
@@ -15164,6 +15166,7 @@ CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Embitter",
         "Supercritical",
         "Magnified Area II",
+        "Concentrated Area",
         "Efficiency I",
     ),
     4: (
@@ -15185,6 +15188,7 @@ CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Embitter",
         "Supercritical",
         "Magnified Area II",
+        "Concentrated Area",
         "Efficiency II",
     ),
     5: (
@@ -15209,6 +15213,7 @@ CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Embitter",
         "Supercritical",
         "Magnified Area II",
+        "Concentrated Area",
         "Efficiency II",
     ),
     6: (
@@ -15233,6 +15238,7 @@ CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT: dict[int, tuple[str, ...]] = {
         "Embitter",
         "Supercritical",
         "Magnified Area II",
+        "Concentrated Area",
         "Efficiency II",
     ),
 }
@@ -15246,9 +15252,13 @@ CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Cold Attunement", "Crescendo I"),
         ("Cold Attunement", "Elemental Armament I"),
         ("Cold Attunement", "Magnified Area I"),
+        ("Cold Attunement", "Concentrated Area"),
         ("Elemental Armament I", "Efficiency I"),
         ("Elemental Armament I", "Rapid Attacks I"),
         ("Elemental Armament I", "Crescendo I"),
+        ("Elemental Armament I", "Concentrated Area"),
+        ("Concentrated Area", "Rapid Attacks I"),
+        ("Concentrated Area", "Efficiency I"),
         ("Crescendo I", "Rapid Attacks I"),
         ("Crescendo I", "Efficiency I"),
     ),
@@ -15264,6 +15274,11 @@ CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Cold Attunement", "Crescendo I", "Rapid Attacks I"),
         ("Cold Attunement", "Crescendo I", "Magnified Area I"),
         ("Cold Attunement", "Embitter", "Elemental Armament II"),
+        ("Cold Attunement", "Concentrated Area", "Elemental Armament II"),
+        ("Cold Attunement", "Concentrated Area", "Rapid Attacks I"),
+        ("Cold Attunement", "Concentrated Area", "Efficiency I"),
+        ("Concentrated Area", "Rapid Attacks I", "Elemental Armament II"),
+        ("Concentrated Area", "Efficiency I", "Elemental Armament II"),
     ),
     3: (
         ("Ice Bite II", "Efficiency I", "Elemental Armament II"),
@@ -15282,6 +15297,12 @@ CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Close Combat I", "Supercritical", "Elemental Armament II"),
         ("Close Combat I", "Magnified Area II", "Elemental Armament II"),
         ("Elemental Focus", "Rapid Attacks I", "Elemental Armament II"),
+        ("Elemental Focus", "Concentrated Area", "Elemental Armament II"),
+        ("Elemental Focus", "Concentrated Area", "Rapid Attacks I"),
+        ("Elemental Focus", "Concentrated Area", "Close Combat I"),
+        ("Concentrated Area", "Rapid Attacks I", "Elemental Armament II"),
+        ("Concentrated Area", "Efficiency I", "Elemental Armament II"),
+        ("Concentrated Area", "Close Combat I", "Elemental Armament II"),
         ("Chaos Attunement", "Efficiency I", "Close Combat I"),
         ("Close Combat I", "Rapid Attacks I", "Efficiency I"),
     ),
@@ -15301,6 +15322,12 @@ CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Crescendo II", "Magnified Area II", "Close Combat I", "Elemental Armament II"),
         ("Crescendo II", "Supercritical", "Close Combat I", "Elemental Armament II"),
         ("Overabundance II", "Ice Bite II", "Close Combat I", "Elemental Armament II"),
+        ("Concentrated Area", "Elemental Focus", "Rapid Attacks II", "Elemental Armament II"),
+        ("Concentrated Area", "Elemental Focus", "Close Combat I", "Elemental Armament II"),
+        ("Concentrated Area", "Elemental Focus", "Efficiency II", "Elemental Armament II"),
+        ("Concentrated Area", "Overabundance II", "Elemental Focus", "Elemental Armament II"),
+        ("Concentrated Area", "Crescendo II", "Elemental Focus", "Elemental Armament II"),
+        ("Concentrated Area", "Efficiency II", "Rapid Attacks II", "Elemental Armament II"),
         ("Heavy Swing", "Efficiency II", "Close Combat I", "Overabundance II"),
         ("Chaos Attunement", "Efficiency II", "Close Combat I", "Overabundance II"),
     ),
@@ -15320,6 +15347,12 @@ CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Close Combat II", "Crescendo II", "Magnified Area II", "Elemental Armament II"),
         ("Close Combat II", "Crescendo II", "Supercritical", "Elemental Armament II"),
         ("Close Combat II", "Overabundance II", "Ice Bite II", "Elemental Armament II"),
+        ("Concentrated Area", "Elemental Focus", "Rapid Attacks II", "Elemental Armament II"),
+        ("Concentrated Area", "Elemental Focus", "Close Combat II", "Elemental Armament II"),
+        ("Concentrated Area", "Elemental Focus", "Crescendo II", "Elemental Armament II"),
+        ("Concentrated Area", "Elemental Focus", "Overabundance II", "Elemental Armament II"),
+        ("Concentrated Area", "Elemental Focus", "Efficiency II", "Elemental Armament II"),
+        ("Concentrated Area", "Crescendo II", "Rapid Attacks II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Heavy Swing", "Overabundance II"),
         ("Efficiency II", "Close Combat II", "Chaos Attunement", "Overabundance II"),
     ),
@@ -15339,6 +15372,12 @@ CAMPAIGN_SA_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Close Combat II", "Crescendo II", "Magnified Area II", "Elemental Armament II"),
         ("Close Combat II", "Crescendo II", "Supercritical", "Elemental Armament II"),
         ("Close Combat II", "Overabundance II", "Ice Bite II", "Elemental Armament II"),
+        ("Concentrated Area", "Elemental Focus", "Rapid Attacks II", "Elemental Armament II"),
+        ("Concentrated Area", "Elemental Focus", "Close Combat II", "Elemental Armament II"),
+        ("Concentrated Area", "Elemental Focus", "Crescendo II", "Elemental Armament II"),
+        ("Concentrated Area", "Elemental Focus", "Overabundance II", "Elemental Armament II"),
+        ("Concentrated Area", "Elemental Focus", "Efficiency II", "Elemental Armament II"),
+        ("Concentrated Area", "Crescendo II", "Rapid Attacks II", "Elemental Armament II"),
         ("Efficiency II", "Close Combat II", "Heavy Swing", "Overabundance II"),
         ("Efficiency II", "Close Combat II", "Chaos Attunement", "Overabundance II"),
     ),
@@ -15468,6 +15507,9 @@ CAMPAIGN_BON_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Magnified Area I", "Momentum", "Elemental Armament II"),
         ("Magnified Area I", "Momentum", "Cold Attunement"),
         ("Magnified Area I", "Momentum", "Embitter"),
+        ("Magnified Area I", "Elemental Armament II", "Cold Attunement"),
+        ("Magnified Area I", "Elemental Armament II", "Rapid Attacks I"),
+        ("Magnified Area I", "Cold Attunement", "Rapid Attacks I"),
         ("Magnified Area I", "Rapid Attacks I", "Efficiency I"),
         ("Magnified Area I", "Cold Attunement", "Efficiency I"),
         ("Magnified Area I", "Elemental Armament II", "Efficiency I"),
@@ -15488,6 +15530,12 @@ CAMPAIGN_BON_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Magnified Area II", "Momentum", "Chaos Attunement"),
         ("Magnified Area II", "Momentum", "Embitter"),
         ("Magnified Area II", "Momentum", "Ice Bite II"),
+        ("Magnified Area II", "Elemental Focus", "Elemental Armament II"),
+        ("Magnified Area II", "Elemental Focus", "Close Combat I"),
+        ("Magnified Area II", "Elemental Focus", "Rapid Attacks I"),
+        ("Magnified Area II", "Elemental Focus", "Efficiency I"),
+        ("Magnified Area II", "Elemental Armament II", "Close Combat I"),
+        ("Magnified Area II", "Elemental Armament II", "Rapid Attacks I"),
         ("Magnified Area II", "Close Combat I", "Efficiency I"),
         ("Magnified Area II", "Close Combat I", "Rapid Attacks I"),
         ("Magnified Area II", "Elemental Armament II", "Efficiency I"),
@@ -15510,6 +15558,11 @@ CAMPAIGN_BON_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Magnified Area II", "Momentum", "Embitter", "Efficiency II"),
         ("Magnified Area II", "Momentum", "Ice Bite II", "Rapid Attacks II"),
         ("Magnified Area II", "Momentum", "Execute II", "Rapid Attacks II"),
+        ("Magnified Area II", "Elemental Focus", "Elemental Armament II", "Close Combat I"),
+        ("Magnified Area II", "Elemental Focus", "Elemental Armament II", "Rapid Attacks II"),
+        ("Magnified Area II", "Elemental Focus", "Elemental Armament II", "Efficiency II"),
+        ("Magnified Area II", "Elemental Focus", "Close Combat I", "Rapid Attacks II"),
+        ("Magnified Area II", "Elemental Focus", "Rapid Attacks II", "Efficiency II"),
         ("Magnified Area II", "Close Combat I", "Rapid Attacks II", "Efficiency II"),
         ("Magnified Area II", "Elemental Armament II", "Close Combat I", "Efficiency II"),
         ("Magnified Area II", "Momentum", "Rapid Attacks II"),
@@ -15532,6 +15585,12 @@ CAMPAIGN_BON_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Magnified Area II", "Momentum", "Embitter", "Close Combat II"),
         ("Magnified Area II", "Momentum", "Ice Bite II", "Close Combat II"),
         ("Magnified Area II", "Momentum", "Execute II", "Close Combat II"),
+        ("Magnified Area II", "Elemental Focus", "Elemental Armament II", "Close Combat II"),
+        ("Magnified Area II", "Elemental Focus", "Elemental Armament II", "Rapid Attacks II"),
+        ("Magnified Area II", "Elemental Focus", "Elemental Armament II", "Efficiency II"),
+        ("Magnified Area II", "Elemental Focus", "Close Combat II", "Rapid Attacks II"),
+        ("Magnified Area II", "Elemental Focus", "Close Combat II", "Efficiency II"),
+        ("Magnified Area II", "Elemental Focus", "Rapid Attacks II", "Efficiency II"),
         ("Magnified Area II", "Close Combat II", "Rapid Attacks II", "Efficiency II"),
         ("Magnified Area II", "Elemental Armament II", "Close Combat II", "Efficiency II"),
         ("Magnified Area II", "Momentum", "Rapid Attacks II"),
@@ -15554,6 +15613,12 @@ CAMPAIGN_BON_SUPPORT_OPTIONS: dict[int, tuple[tuple[str, ...], ...]] = {
         ("Magnified Area II", "Momentum", "Embitter", "Close Combat II"),
         ("Magnified Area II", "Momentum", "Ice Bite II", "Close Combat II"),
         ("Magnified Area II", "Momentum", "Execute II", "Close Combat II"),
+        ("Magnified Area II", "Elemental Focus", "Elemental Armament II", "Close Combat II"),
+        ("Magnified Area II", "Elemental Focus", "Elemental Armament II", "Rapid Attacks II"),
+        ("Magnified Area II", "Elemental Focus", "Elemental Armament II", "Efficiency II"),
+        ("Magnified Area II", "Elemental Focus", "Close Combat II", "Rapid Attacks II"),
+        ("Magnified Area II", "Elemental Focus", "Close Combat II", "Efficiency II"),
+        ("Magnified Area II", "Elemental Focus", "Rapid Attacks II", "Efficiency II"),
         ("Magnified Area II", "Close Combat II", "Rapid Attacks II", "Efficiency II"),
         ("Magnified Area II", "Elemental Armament II", "Close Combat II", "Efficiency II"),
         ("Magnified Area II", "Momentum", "Rapid Attacks II"),
@@ -18761,20 +18826,36 @@ def eval_campaign_stage_build(
 
     cl_ee_hit = _compute_ee_hit(unb_on=False, hit_ch=hit_ch_clear, ce=ce_ee_clear, mon_res=mon_res_clear)
 
-    # Shared discrete enemy-by-enemy pack clear simulator (realistic spacing: ~2.06m std + 1.40x spread = 2.88m,
-    # 70/30 weighted matching endgame methodology, plus tough 7-mob packs reaching ~2.15m!)
+    # Shared discrete enemy-by-enemy pack clear simulator matching Endgame Fix 1 (PR #73) methodology:
+    # 8-enemy campaign packs (1 Magic 2.0x leader + 7 White 1.0x = 9.0x mon_life) across 3 geometries:
+    # 50% standard (~2.0m), 25% spread (1.40x, ~2.8m), and 25% wide_scattered (off-axis stragglers to ~3.1m),
+    # plus tough 7-mob Rare packs!
     _CAMP_STD_PACK_TEMPLATE: tuple[tuple[str, float, float, float, float], ...] = (
-        ("white", 1.0, 1.0, 0.00, 0.00),
-        ("white", 1.0, 1.0, -1.25, 0.75),
-        ("white", 1.0, 1.0, 1.25, 0.75),
-        ("white", 1.0, 1.0, -1.55, -1.35),
-        ("white", 1.0, 1.0, 1.55, -1.35),
+        ("magic", 2.0, 2.0, 0.00, 0.00),
+        ("white", 1.0, 1.0, -1.00, 0.55),
+        ("white", 1.0, 1.0, 1.00, 0.55),
+        ("white", 1.0, 1.0, 0.00, -1.05),
+        ("white", 1.0, 1.0, -1.20, -0.45),
+        ("white", 1.0, 1.0, 1.20, -0.45),
+        ("white", 1.0, 1.0, -1.65, 1.05),
+        ("white", 1.0, 1.0, 1.65, -1.15),
     )
     _CAMP_SPREAD_SCALE = 1.40
     _CAMP_SPREAD_PACK_TEMPLATE: tuple[tuple[str, float, float, float, float], ...] = tuple(
         (rar, hm, am, round(px * _CAMP_SPREAD_SCALE, 4), round(py * _CAMP_SPREAD_SCALE, 4))
         for rar, hm, am, px, py in _CAMP_STD_PACK_TEMPLATE
     )
+    _CAMP_SCATTERED_PACK_TEMPLATE: tuple[tuple[str, float, float, float, float], ...] = (
+        ("magic", 2.0, 2.0, 0.65, 0.50),
+        ("white", 1.0, 1.0, -1.85, 1.20),
+        ("white", 1.0, 1.0, 2.05, -0.85),
+        ("white", 1.0, 1.0, -1.05, -1.35),
+        ("white", 1.0, 1.0, 1.20, 2.05),
+        ("white", 1.0, 1.0, -2.65, -0.35),
+        ("white", 1.0, 1.0, 2.85, 1.00),
+        ("white", 1.0, 1.0, -2.05, -2.25),
+    )
+    pack_size = len(_CAMP_STD_PACK_TEMPLATE)
     _CAMP_TOUGH_PACK_TEMPLATE: tuple[tuple[str, float, float, float, float], ...] = (
         ("rare", 8.0, 4.0, 0.00, 0.00),
         ("magic", 2.5, 2.0, -0.95, 0.60),
@@ -19280,6 +19361,9 @@ def eval_campaign_stage_build(
                     in_stealth_p = True
                 if not in_stealth_p and dist_to_tgt_p > 1.25 and (4.0 * ms_mult) > 1e-6:
                     step_dt_p = max(0.02, (dist_to_tgt_p - 0.90) / (4.0 * ms_mult))
+                    _step_frac_p = (dist_to_tgt_p - 0.90) / dist_to_tgt_p
+                    px_p = px_p + (tgt["x"] - px_p) * _step_frac_p
+                    py_p = py_p + (tgt["y"] - py_p) * _step_frac_p
                     _adv_p(step_dt_p, enemies)
                     if tgt["hp"] <= 1e-9:
                         living = [e for e in enemies if e["hp"] > 1e-9]
@@ -19289,6 +19373,7 @@ def eval_campaign_stage_build(
                         dist_to_tgt_p = math.hypot(tgt["x"] - px_p, tgt["y"] - py_p)
                     else:
                         living = [e for e in enemies if e["hp"] > 1e-9]
+                        dist_to_tgt_p = math.hypot(tgt["x"] - px_p, tgt["y"] - py_p)
                 alive_before_sw = sum(1 for e in enemies if e["hp"] > 1e-9)
 
                 if eff_clear_mode == "blade_of_night":
@@ -19647,20 +19732,30 @@ def eval_campaign_stage_build(
             "herald_events": dict(herald_ev_p),
         }
 
-    cl_res = _run_camp_pack_sim(_CAMP_STD_PACK_TEMPLATE, n_packs, 25)
-    cl_spr_res = _run_camp_pack_sim(_CAMP_SPREAD_PACK_TEMPLATE, n_packs, 35)
+    cl_res = _run_camp_pack_sim(_CAMP_STD_PACK_TEMPLATE, n_packs, 35)
+    cl_spr_res = _run_camp_pack_sim(_CAMP_SPREAD_PACK_TEMPLATE, n_packs, 45)
+    cl_scat_res = _run_camp_pack_sim(_CAMP_SCATTERED_PACK_TEMPLATE, n_packs, 50)
     cl_std_dps = float(cl_res["dps"])
     cl_spread_dps = float(cl_spr_res["dps"])
-    cl_t = 0.70 * float(cl_res["time_s"]) + 0.30 * float(cl_spr_res["time_s"])
+    cl_scattered_dps = float(cl_scat_res["dps"])
+    cl_t = 0.50 * float(cl_res["time_s"]) + 0.25 * float(cl_spr_res["time_s"]) + 0.25 * float(cl_scat_res["time_s"])
     _camp_tot_hp_std = float(n_packs) * sum(hm for _, hm, _, _, _ in _CAMP_STD_PACK_TEMPLATE) * mon_life
     clear_dps = _camp_tot_hp_std / max(0.5, cl_t)
-    clear_min_mana_pct = min(float(cl_res["min_mana_pct"]), float(cl_spr_res["min_mana_pct"]))
-    cl_oom = int(cl_res["oom"]) + int(cl_spr_res["oom"])
-    cl_leech_tot = 0.70 * float(cl_res["leech_tot"]) + 0.30 * float(cl_spr_res["leech_tot"])
+    clear_min_mana_pct = min(
+        float(cl_res["min_mana_pct"]),
+        float(cl_spr_res["min_mana_pct"]),
+        float(cl_scat_res["min_mana_pct"]),
+    )
+    cl_oom = int(cl_res["oom"]) + int(cl_spr_res["oom"]) + int(cl_scat_res["oom"])
+    cl_leech_tot = (
+        0.50 * float(cl_res["leech_tot"])
+        + 0.25 * float(cl_spr_res["leech_tot"])
+        + 0.25 * float(cl_scat_res["leech_tot"])
+    )
     cl_paid = cl_res["paid"]
     cl_failed = cl_res["failed"]
     cl_earned_grasps = int(cl_res["earned_grasps"])
-    cl_packs_failed = int(cl_res["packs_failed"]) + int(cl_spr_res["packs_failed"])
+    cl_packs_failed = int(cl_res["packs_failed"]) + int(cl_spr_res["packs_failed"]) + int(cl_scat_res["packs_failed"])
 
     # Tougher campaign pack diagnostic (4 packs of 1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life, finite flasks!)
     tp_res = _run_camp_pack_sim(_CAMP_TOUGH_PACK_TEMPLATE, 4, 60)
@@ -19784,7 +19879,7 @@ def eval_campaign_stage_build(
             for _rr in (
                 cl_res
                 if abs(_edist - bon_entry_dist_m) < 1e-6
-                else _run_camp_pack_sim(_CAMP_STD_PACK_TEMPLATE, n_packs, 25, entry_dist_m=_edist),
+                else _run_camp_pack_sim(_CAMP_STD_PACK_TEMPLATE, n_packs, 35, entry_dist_m=_edist),
             )
         },
         "shroud_reset_sensitivity": {
@@ -19799,7 +19894,7 @@ def eval_campaign_stage_build(
             for _rr in (
                 cl_res
                 if _rm == shroud_reset_mode
-                else _run_camp_pack_sim(_CAMP_STD_PACK_TEMPLATE, n_packs, 25, reset_mode=_rm),
+                else _run_camp_pack_sim(_CAMP_STD_PACK_TEMPLATE, n_packs, 35, reset_mode=_rm),
             )
         },
         "clear_tough_pack_model": "4 packs x (1 Rare 8x + 2 Magic 2.5x + 4 Normal 1x = 17.0x mon_life), finite 7 flask uses, discrete enemies + earned Grasp + P1 Freeze Shatter",
@@ -19822,6 +19917,7 @@ def eval_campaign_stage_build(
         "clear_dps": int(mech.lua_round(clear_dps)),
         "clear_standard_dps": int(mech.lua_round(cl_std_dps)),
         "clear_spread_dps": int(mech.lua_round(cl_spread_dps)),
+        "clear_scattered_dps": int(mech.lua_round(cl_scattered_dps)),
         "clear_time_6packs_s": round(cl_t, 2),
         "clear_earned_grasps": cl_earned_grasps,
         "tough_packs_with_grasp_damage": tp_res["grasp_packs"],

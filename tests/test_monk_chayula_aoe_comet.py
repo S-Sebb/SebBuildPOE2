@@ -1121,3 +1121,80 @@ def test_r2_coherent_single_ascendancy_all_stages_zero_flips() -> None:
     audit = pack.get("_transition_respec_audit") or {}
     assert audit["act6_to_early"]["travel_flips"] == 0
     assert audit["early_to_mid"]["travel_flips"] == 0
+
+
+def test_pr76_mid_endgame_bon_at_least_3_links_within_budget_and_zero_oom() -> None:
+    """PR #76: Monk Mid Endgame ships >=3 (ideally 4+) supports on Blade of Night with 0 OOM inside Mid's 6.0D cap."""
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    mid = pack["mid"]
+    assert mid.get("clear_skill_mode") == "blade_of_night"
+    bon_sups = list(mid.get("bon_supports") or ())
+    assert len(bon_sups) >= 3, f"Mid Blade of Night must have >=3 supports (never downgraded to 2-link), got {bon_sups}"
+    assert "Magnified Area II" in bon_sups
+
+    r_mid = opt._eval_endgame_record_on_tmap(mid, "mid", travel_map=mid.get("travel_map"), detailed=True)
+    assert r_mid is not None
+    assert opt.passes_endgame_acceptance(r_mid, "mid")
+    assert int(r_mid["sustain"]["oom_events"]) == 0
+    assert float(r_mid["clearing"]["clear_dps"]) >= 100_000.0
+
+    aud = builder.audit_stage_budget_from_record("mid", mid, travel_map=mid.get("travel_map"), res_stage=r_mid)
+    assert aud["passes_whole_build_budget_gate"] is True
+    assert float(aud["provisional_whole_build_ceiling_div"]) <= 6.0
+
+    # Exported Mid .build skill bar must also carry >=3 Blade of Night supports (matching sim!)
+    sbar_mid = builder.stage_skill_bar(8, r_mid)
+    bon_bar = next(sups for sk, sups, _ in sbar_mid if sk == "Blade of Night")
+    assert len(bon_bar) >= 3
+    assert bon_bar == bon_sups
+
+
+def test_pr76_campaign_wide_scattered_clear_parity_and_consistent_bon() -> None:
+    """PR #76: Campaign Acts 1-6 apply honest wide-scattered pack geometry (0.50 std / 0.25 spread / 0.25 scattered)
+    with stepped non-Ambush strike positioning, bit-exact Python==C++ parity, and consistent wide Blade of Night clear.
+    """
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    lesson = pack["early"]["karui_lesson"]
+
+    for act in range(1, 7):
+        cm = pack["campaign_stage_meta"][str(act)]
+        nodes = pack["campaign_nodes"][str(act)]
+        tmap = cm["travel_map"]
+        assert cm.get("clear_skill_mode") == "blade_of_night", (
+            f"Act {act} flip-flopped off wide Blade of Night onto {cm.get('clear_skill_mode')!r}"
+        )
+        assert int(cm.get("oom_events", 0)) == 0
+        assert int(cm.get("clear_scattered_dps", 0)) > 0
+        bon_sups = list(cm.get("bon_supports") or ())
+        assert any(s in ("Magnified Area I", "Magnified Area II") for s in bon_sups), (
+            f"Act {act} Blade of Night missing Magnified Area support: {bon_sups}"
+        )
+
+    # Verify bit-exact Python == C++ parity on Act 4 & Act 6 for BOTH Blade of Night and non-Conc-Area Shadow Assault,
+    # and confirm wide Blade of Night beats narrow Shadow Assault on wide-scattered campaign clear!
+    assert ca._load_combat_accel() is not None
+    for act in (4, 6):
+        cm = dict(pack["campaign_stage_meta"][str(act)])
+        nodes = pack["campaign_nodes"][str(act)]
+        tmap = cm["travel_map"]
+        sa_wide = next(s for s in sim.CAMPAIGN_SA_SUPPORT_OPTIONS[act] if "Concentrated Area" not in s)
+        for lbl, rec_m in (
+            ("bon", cm),
+            ("sa", dict(cm, clear_skill_mode="shadow_assault", sa_supports=list(sa_wide))),
+        ):
+            sim._USE_CPP_CAMP_PACK = False
+            sim._USE_CPP_CAMP_BOSS = False
+            try:
+                r_py = opt.replay_campaign_clear(act, rec_m, nodes, tmap, lesson)
+            finally:
+                sim._USE_CPP_CAMP_PACK = True
+                sim._USE_CPP_CAMP_BOSS = True
+            r_cpp = opt.replay_campaign_clear(act, rec_m, nodes, tmap, lesson)
+            assert r_py is not None and r_cpp is not None
+            _assert_bit_exact(r_py, r_cpp, f"pr76_act{act}_{lbl}")
+            if lbl == "bon":
+                r_bon_act = r_cpp
+            else:
+                r_sa_act = r_cpp
+        assert r_bon_act["clear_dps"] > r_sa_act["clear_dps"]
+        assert r_bon_act["clear_scattered_dps"] > r_sa_act["clear_scattered_dps"]

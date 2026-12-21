@@ -793,15 +793,18 @@ def _campaign_groups(stage, row, key):
     host = "Shadow Assault" if boss else "Blade of Night"
     current = tuple(row[key])
     groups = {}
+    clear_mode = str(row.get("clear_skill_mode") or "blade_of_night")
     alternatives = (x for x in combinations(catalog[stage], len(current)) if set(x) != set(current))
     for links in chain((current,), alternatives):
+        if boss and clear_mode == "shadow_assault" and "Concentrated Area" in links:
+            continue
         # Discard illegal categories and tiers before choosing representatives.
         # Attribute checks are deferred to the full equipped bar.
         if not sim.resolve_campaign_skill_bar_config(
             stage,
             sa_supports=links if boss else row["sa_supports"],
             bon_supports=row["bon_supports"] if boss else links,
-            clear_skill_mode=str(row.get("clear_skill_mode") or "blade_of_night"),
+            clear_skill_mode=clear_mode,
             herald_mode="none",
             use_wind_dancer=False,
         ):
