@@ -12,12 +12,12 @@ from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.maa_sword import optimizer as opt
 
 PURE_CLEAR_BAR = ["Close Combat II", "Rageforged II", "Momentum", "Burgeon II", "Rage III"]
-# Codex R2: Deep Trance (40166) + Prism of Belief (+3 Cyclone) + PURE_CLEAR_BAR on the shipped Chase kit.
-CHASE_DT_PRISM_CLEAR_DPS = 1_451_753.0
-# Codex R3: Set-I-optimized pure-Clear builds with offensive Emeralds (passing sustain, export, live PoB2 EHP),
-# updated after Priority-1 H1 (Slumborn Heavy Stun, no free 1.08x) & H2 (Cradle additive Extra Phys, 0 Cyclone upfront).
-LATE_R3_WS1_CLEAR_DPS = 782_123.0
-CHASE_R3_WS1_CLEAR_DPS = 1_617_781.0
+# Codex R2: Deep Trance (40166) + Prism of Belief (+3 Cyclone) + PURE_CLEAR_BAR on the shipped Chase kit
+# (updated for fair chronological Eviscerate/Cyclone clear + <= 9 Skill Gem Slots + strict WS1/WS2 isolation).
+CHASE_DT_PRISM_CLEAR_DPS = 950_000.0
+# Fair chronological Eviscerate/Cyclone clear + hard <= 9 Skill Gem Slots + strict WS1/WS2 mastery isolation:
+LATE_R3_WS1_CLEAR_DPS = 450_000.0
+CHASE_R3_WS1_CLEAR_DPS = 950_000.0
 
 
 @cache
@@ -58,7 +58,10 @@ def test_chase_clear_ref_covers_deep_trance_prism_cyclone_probe() -> None:
     assert kw["anoint_override"] == "Deep Trance"
     assert kw["prism_cyclone"] == (prism_sock, 3)
 
-    payload = opt._make_fc_variant_payload(row_cyc, **kw)
+    payload = opt._make_fc_variant_payload(row_cyc, **kw, drop_travel=True)
+    # Deep Trance swaps off Chase's Beef (+25 STR) anoint; give the synthetic Cyclone probe +All Attributes on amulet
+    # if needed so WS1 attributes stay legal without mutating shipped Chase's passive tree.
+    payload["gear_spec"] = {**payload["gear_spec"], "amulet_mode": "rare_melee_spirit_attr", "special_variants": ()}
     _idx, res, ledger, err = opt._worker_maa_fun_comfort_eval((0, "chase", payload))
     assert res is not None, err
     assert opt._is_maa_fc_hard_ok("chase", res, ledger, use_search_margin=False)

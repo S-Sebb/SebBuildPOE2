@@ -552,7 +552,12 @@ def test_price_of_freedom_combo_finisher_sand_in_eyes_and_timed_notables(maa_sav
 def test_pob2_xml_export_strict_lowercase_weapon_sets(maa_saved, maa_blueprints):
     """PoB2 XML export delegates to `core.stage_export` and passes `core.validators.validate_pob_xml_export`."""
     its = I4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
-    sim_late = _sim("late", maa_saved, maa_blueprints, items_override=its)
+    bp_9sl = dataclasses.replace(
+        maa_blueprints[1],
+        use_bloodied_blade=False,
+        use_sandblast=False,
+    )
+    sim_late = _sim("late", maa_saved, maa_blueprints, bp=bp_9sl, items_override=its)
     _doc, pob_xml = B.export_endgame_stage_with_jewels(9, sim_late, its)
 
     V.validate_pob_xml_export(pob_xml)
@@ -1633,8 +1638,25 @@ def test_round2_p2_icry_gt20_mana_evasion_and_armour_to_ele(maa_saved, maa_bluep
     # P2-13: Anointing Knight of Tarcus (1861: +20% of Armour also applies to Elemental Damage) wires armour_to_ele
     # into compute_defense_summary (verified with rare armour chest where 20% of 6.3k Armour clears PoB2 1% floor)!
     its_ar = I4.build_maa_tier_items("late", use_cloak=False, use_soul_tether=False)
-    res_none = _sim("late", maa_saved, maa_blueprints, items_override=its_ar, amulet_anoint="")
-    res_tarcus = _sim("late", maa_saved, maa_blueprints, items_override=its_ar, amulet_anoint="Knight of Tarcus")
+    bp_ar_9 = dataclasses.replace(maa_blueprints[1], use_bloodied_blade=False, use_sandblast=False)
+    res_none = _sim(
+        "late",
+        maa_saved,
+        maa_blueprints,
+        bp=bp_ar_9,
+        items_override=its_ar,
+        amulet_anoint="",
+        travel_allocs_override=None,
+    )
+    res_tarcus = _sim(
+        "late",
+        maa_saved,
+        maa_blueprints,
+        bp=bp_ar_9,
+        items_override=its_ar,
+        amulet_anoint="Knight of Tarcus",
+        travel_allocs_override=None,
+    )
     assert res_tarcus["defenses"]["armour_applies_to_ele_pct"] == pytest.approx(
         res_none["defenses"]["armour_applies_to_ele_pct"] + 20.0
     )
@@ -1836,7 +1858,7 @@ def test_all_10_stages_zero_non_travel_attribute_nodes_and_gear_attributes():
     min_reqs = {
         "early": (126, 78, 37),
         "mid": (147, 78, 37),
-        "late": (157, 82, 37),
+        "late": (152, 82, 37),
         "chase": (157, 82, 37),
     }
     for tier in ("early", "mid", "late", "chase"):

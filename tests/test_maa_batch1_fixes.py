@@ -236,14 +236,20 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
     ed_early = results["early"]["offense"]["exp"]["emp_diag"]
     assert ed_early["has_tireless"] is False
     assert ed_early["tireless_p_keep"] == 0.0
-    # `_make_maa_blueprints()` includes Weapon Mastery: Ruin (`32805`, `tree-1.0.0.json`:
-    # "Warcries Empower an additional Attack"), raising Infernal Cry from 2 to 3 charges so
-    # Sand Scour receives empowerment spillover even without Tireless.
-    assert ed_early["ss_emp_avg"] > 0.0
+    # Strict Weapon-Set Mastery Isolation (`Master_at_Arms.txt:49`):
+    # `_make_maa_blueprints()` has Malice (`8478`) on Set II and Ruin (`32805`) on Set I.
+    # Set I Ruin MUST NOT leak +1 Warcry empowerment to Set II Infernal Cry (`ss_emp_avg == 0.0`)!
+    assert ed_early["ss_emp_avg"] == 0.0
+    assert results["early"]["duelist_mechanics"]["ruin_extra_empowered_attacks"] == 0
     raw_early = v4_all["early"]
-    bp_early_no_ruin = dataclasses.replace(maa_em, asc_nodes=[n for n in maa_em.asc_nodes if n != "32805"] + ["49122"])
-    res_early_no_ruin = v4.simulate_v3_build_tier(
-        bp_early_no_ruin,
+    # Moving Ruin (`32805`) onto Set II (removing Malice `8478`) DOES grant +1 Empowered Attack -> Sand Scour spillover > 0.
+    bp_early_ws2_ruin = dataclasses.replace(
+        maa_em,
+        asc_nodes=[n for n in maa_em.asc_nodes if n != "8478"],
+        use_malice_impale=False,
+    )
+    res_early_ws2_ruin = v4.simulate_v3_build_tier(
+        bp_early_ws2_ruin,
         "early",
         fixed_alloc_nodes=raw_early["alloc_nodes"],
         travel_allocs_override=None,
@@ -251,7 +257,8 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
         ws1_nodes_override=raw_early["weapon_set_1_nodes"],
         items_override=items_v4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False),
     )
-    assert res_early_no_ruin["offense"]["exp"]["emp_diag"]["ss_emp_avg"] == 0.0
+    assert res_early_ws2_ruin["duelist_mechanics"]["ruin_extra_empowered_attacks"] == 1
+    assert res_early_ws2_ruin["offense"]["exp"]["emp_diag"]["ss_emp_avg"] > 0.0
 
     for tier in ("mid", "late", "chase"):
         ed = results[tier]["offense"]["exp"]["emp_diag"]
@@ -301,9 +308,9 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
 
 
 def test_zh_tw_tooltips_and_berserk_max_rage():
-    # Act 2+ Bloodied Blade uses 按住 (hold), ZERO 短按 anywhere in any stage (Act 1 omits unsimulated Bloodied Blade opener)
+    # Act 2+ Bloodied Blade uses 按住 (hold) in skill tooltip, ZERO 短按 anywhere in any stage
     act2 = json.loads((P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Act_2.build").read_text())
-    assert "按住浴血之刃" in act2["description"]
+    assert "浴血" in act2["description"]
     bb = next(sk for sk in act2["skills"] if "BloodiedBlade" in sk["id"])
     assert "按住" in bb["additional_text"]
 

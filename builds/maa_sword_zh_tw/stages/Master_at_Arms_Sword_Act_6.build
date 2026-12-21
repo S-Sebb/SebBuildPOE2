@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 第 6 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋耗損＋戰鬥狂怒。\n<green>{清怪：}風切突刺（切套裝 I） → 按住旋風斬；旋風斬釘身回球，有狂怒球按住浴血之刃觸發血波；耐打怪補雷刃聚導。\n<orange>{打王：}雷刃聚導 → 煉獄戰吼 → 趁王空檔放滅世天切（無連擊等待）；滿榮耀放沙暴衝擊。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、旋風斬、浴血之刃、雷刃聚導、鮮血之捷、戰鬥狂怒、耗損\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、煉獄戰吼、沙暴衝擊、旋風斬、浴血之刃、雷刃聚導、鮮血之捷、戰鬥狂怒、耗損",
+  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋耗損＋戰鬥狂怒\n<rgb(255, 105, 105)>{套裝 I 清怪：}風切突刺 → 旋風斬（有球開血波）\n<rgb(105, 220, 135)>{套裝 II 打王：}雷刃→戰吼→滅世天切\n<rgb(170, 205, 235)>{提示：}章節滅世天切免疊連擊，空檔直放",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -26,13 +26,6 @@
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "slam_area5",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "marauder_brute_notable1",
@@ -87,13 +80,6 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "area_attacks7",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "jewel_slot1986",
       "level_interval": [
         1,
@@ -115,13 +101,6 @@
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "two_handed15",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "armour_break28",
@@ -218,6 +197,13 @@
       ]
     },
     {
+      "id": "attack_speed4",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "strength102",
       "level_interval": [
         1,
@@ -274,6 +260,13 @@
       ]
     },
     {
+      "id": "attack_speed33",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "strength19",
       "level_interval": [
         1,
@@ -287,7 +280,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "strength32",
@@ -295,7 +288,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "two_handed6",
@@ -312,6 +305,14 @@
       ]
     },
     {
+      "id": "strength79",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
       "id": "slow_attacks3",
       "level_interval": [
         1,
@@ -324,7 +325,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "warcries19_",
@@ -442,6 +443,13 @@
       ]
     },
     {
+      "id": "attack_speed13_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "two_handed5_",
       "level_interval": [
         1,
@@ -469,7 +477,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed20",
@@ -484,7 +492,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "strength61_",
@@ -502,12 +510,19 @@
       ]
     },
     {
+      "id": "criticals65",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "strength58",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "area_attacks24",
@@ -546,13 +561,6 @@
     },
     {
       "id": "criticals64",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "slam_area4",
       "level_interval": [
         1,
         100
@@ -618,6 +626,13 @@
       ]
     },
     {
+      "id": "attack_speed28",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "strength68",
       "level_interval": [
         1,
@@ -634,20 +649,6 @@
     },
     {
       "id": "melee19",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks29",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "slam_area1",
       "level_interval": [
         1,
         100
@@ -681,7 +682,7 @@
         100
       ],
       "weapon_set": 2,
-      "additional_text": "<orange>{武器專精套裝 II（王戰）：}選擇「武器專精：惡意」（賦能攻擊擊中附加穿刺）。"
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】武器專精：}選擇「武器專精：惡意」（賦能攻擊附加穿刺）。"
     },
     {
       "id": "AscendancyDuelist1Style1Choice1Notable3",
@@ -690,7 +691,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<green>{武器專精套裝 I（清怪）：}選擇「武器專精：精確」（移動使用技能移速懲罰減少 20%，冷卻回復速度提高 20%）。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】武器專精：}選擇「武器專精：精確」（移動施放懲罰 -20%，冷卻回復 +20%）。"
     },
     {
       "id": "AscendancyDuelist1Style1Choice1Small2",
@@ -720,7 +721,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{三昇選擇：}選擇「文化傳承」（卡魯神器／瓦爾神器／馬拉克斯神器）。"
+      "additional_text": "<rgb(255, 220, 110)>{三昇選擇：}文化傳承（卡魯／瓦爾／馬拉克斯神器）。"
     },
     {
       "id": "AscendancyDuelist1Style3Choice3Notable1",
@@ -738,7 +739,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{打王終結技：}煉獄戰吼後施放爆發。",
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王終結：}煉獄戰吼後施放爆發。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemRageThree",
@@ -776,7 +777,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{主要清怪技能：}刷圖按住旋轉清怪。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(170, 205, 235)>{主要清怪：}刷圖按住旋轉清怪。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMobility",
@@ -814,7 +815,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{【套裝 I】}<green>{位移：}用來趕路與穿過怪群，不必刻意搶尾刀。",
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】}<rgb(255, 105, 105)>{位移：}趕路與穿怪銜接，不必刻意搶尾刀。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -852,7 +853,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{打王賦能：}強化滅世天切並提供額外火焰傷害。",
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王賦能：}強化滅世天切並附加火焰傷害。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
@@ -890,7 +891,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{血腥姿態：}消耗狂怒球按住進入血腥姿態強化流血與旋風斬。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(170, 205, 235)>{血腥姿態：}消狂怒球按住進血腥姿態，強化旋風斬 6 秒血波。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
@@ -921,7 +922,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{感電地面：}腳下鋪設 4 秒感電地面，穩定增傷並賦予旋風斬額外閃電傷害。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(170, 205, 235)>{感電地面：}腳下鋪 4 秒感電地面，給旋風斬 +50% 額外閃電傷並感電。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
@@ -940,43 +941,12 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemSandblast",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{100 榮耀技能：}滿榮耀召喚環繞沙盤持續輸出。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemHeft",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
       "id": "Metadata/Items/Gem/SkillGemHeraldOfBlood",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會自我連鎖）。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{30 精魂：}引爆流血目標清怪（單次失血爆炸，不會連鎖）。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -1014,7 +984,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{30 精魂：}搭配旋風斬釘身輔助，清怪物理命中釘身後自動獲得狂怒球。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{30 精魂：}搭配旋風斬釘身輔助，清怪釘身自動獲狂怒球。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemProfusion",
@@ -1031,7 +1001,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{40 精魂：}對稀有與傳奇敵人隨存在時間累加更多擊中傷害，長戰觸發斬殺。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{40 精魂：}對稀有／傳奇隨時間累加擊中傷害，長戰斬殺。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPrecision",
@@ -1052,7 +1022,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{套裝 I（清怪風切突刺＋旋風斬）：}鎖定與套裝 II 同一把雙手劍，吃精確降移動懲罰與套裝 I 清怪天賦。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪（風切突刺＋旋風斬）：}與套裝 II 共用同一把雙手劍，吃「精確」降移動施放懲罰與套裝 I 清怪天賦。"
     },
     {
       "inventory_id": "Weapon2",
@@ -1062,7 +1032,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 6 章（通用建議）：}任一高物理秒傷雙手劍（不限基底）｜優先詞綴：百分比物理傷害、附加物理傷害、攻擊速度、暴擊率、近戰技能等級；插槽插鍛鐵符文（有高階換高階）。"
+      "additional_text": "<rgb(105, 220, 135)>{第 6 章雙手劍：}高物理秒傷（％物傷、附加物傷、攻速、暴擊率、近戰等級）；插鍛鐵符文。"
     },
     {
       "inventory_id": "Helm1",
@@ -1072,7 +1042,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{第 6 章（通用建議）：}任一頭盔（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／閃避 ＞ 最大魔力或生命回復。"
+      "additional_text": "<rgb(170, 205, 235)>{頭盔：}最大生命 ＞ 元素抗性 ＞ 護甲／閃避 ＞ 最大魔力或回血。"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1082,7 +1052,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{第 6 章（通用建議）：}任一胸甲（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／閃避；有插槽可插肉體符文或抗性符文。"
+      "additional_text": "<rgb(170, 205, 235)>{胸甲：}最大生命 ＞ 元素抗性 ＞ 護甲／閃避；插肉體或抗性符文。"
     },
     {
       "inventory_id": "Gloves1",
@@ -1092,7 +1062,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{第 6 章（通用建議）：}任一手套（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 攻擊附加物理傷害 ＞ 攻擊速度（有物理攻擊生命偷取更佳）。"
+      "additional_text": "<rgb(170, 205, 235)>{手套：}最大生命 ＞ 元素抗性 ＞ 附加物傷 ＞ 攻速（有物攻偷血更佳）。"
     },
     {
       "inventory_id": "Boots1",
@@ -1102,7 +1072,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{第 6 章（通用建議）：}任一鞋子（不限基底）｜優先順序：移動速度 ＞ 最大生命 ＞ 元素抗性 ＞ 護甲／閃避。"
+      "additional_text": "<rgb(170, 205, 235)>{鞋子：}移動速度 ＞ 最大生命 ＞ 元素抗性 ＞ 護甲／閃避。"
     },
     {
       "inventory_id": "Amulet1",
@@ -1112,7 +1082,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{第 6 章（通用建議）：}任一項鍊（不限基底）｜優先順序：補足技能與裝備所需力量／敏捷／智慧 ＞ 最大生命 ＞ 元素抗性 ＞ 魔力回復或最大魔力（有額外精魂或近戰技能等級更佳）。"
+      "additional_text": "<rgb(255, 220, 110)>{項鍊：}補力量／敏捷／智慧 ＞ 最大生命 ＞ 元素抗性 ＞ 回魔（有精魂／近戰等級佳）。"
     },
     {
       "inventory_id": "Ring1",
@@ -1122,7 +1092,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{第 6 章（通用建議）：}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 物理攻擊生命偷取 ＞ 攻擊附加物理傷害 ＞ 補缺屬性。"
+      "additional_text": "<rgb(170, 205, 235)>{戒指 1：}最大生命 ＞ 元素抗性 ＞ 物攻生命偷取 ＞ 附加物傷 ＞ 補屬性。"
     },
     {
       "inventory_id": "Ring2",
@@ -1132,7 +1102,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{第 6 章（通用建議）：}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 物理攻擊魔力偷取（維持旋風斬續航）＞ 攻擊附加物理傷害。"
+      "additional_text": "<rgb(170, 205, 235)>{戒指 2：}最大生命 ＞ 元素抗性 ＞ 物攻魔力偷取（保旋風斬續航）＞ 附加物傷。"
     },
     {
       "inventory_id": "Belt1",
@@ -1142,7 +1112,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{第 6 章（通用建議）：}任一腰帶（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／力量／暈眩門檻（有生命回復或藥劑詞綴更佳）。"
+      "additional_text": "<rgb(170, 205, 235)>{腰帶：}最大生命 ＞ 元素抗性 ＞ 護甲／力量／暈眩門檻。"
     },
     {
       "inventory_id": "Flask1",

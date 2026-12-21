@@ -389,6 +389,11 @@ def test_invoker_campaign_jewel_socket_legality():
 
 
 def test_maa_pack_schema_zh_clean_and_legality():
+    import unicodedata
+
+    from sebbuild_poe2.core import gem_meta as GM
+    from sebbuild_poe2.core import validators as val
+
     stages = [
         "Master_at_Arms_Sword_Act_1.build",
         "Master_at_Arms_Sword_Act_2.build",
@@ -403,6 +408,19 @@ def test_maa_pack_schema_zh_clean_and_legality():
     ]
     id_to_sup_name, id_to_skill_file = _load_poe2db_maps()
 
+    def _vis_cols(ln: str) -> int:
+        plain_ln = re.sub(r"<[^>]+>", "", ln).replace("{", "").replace("}", "")
+        return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F", "A") else 1 for ch in plain_ln)
+
+    def _wrapped_lines(txt: str, width: int = 50) -> int:
+        return sum(1 if _vis_cols(ln) == 0 else ((_vis_cols(ln) + width - 1) // width) for ln in txt.splitlines())
+
+    # Hard PoE2 1.0 <= 9 (+ Unset Ring) Skill Gem Slots gate across ALL 10 exported PoB2 SkillSets!
+    maa_xml_path = P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"
+    assert maa_xml_path.is_file(), f"Missing {maa_xml_path}"
+    xml_slot_errs = val.validate_pob_xml_export(maa_xml_path, max_skill_slots=GM.BASE_SKILL_GEM_SLOTS)
+    assert not xml_slot_errs, f"Duelist PoB2 XML failed <=9 Skill Gem Slots validation: {xml_slot_errs}"
+
     for fn in stages:
         fp = P.MAA_STAGES_DIR / fn
         assert fp.exists(), f"Missing {fp}"
@@ -412,23 +430,29 @@ def test_maa_pack_schema_zh_clean_and_legality():
         assert doc["description"].count("{") == doc["description"].count("}")
         assert "擴散" not in raw, f"False Ruin splash claim in {fn}"
         assert "沙盤與血池" not in raw, f"Inaccurate Slumborn Blood Pool claim in {fn}"
+        assert not re.search(r"核心天賦節點\s*#\d+", raw), f"Raw notable placeholder leaked in {fn}"
+        assert "獲得：；" not in raw, f"Double punctuation '獲得：；' in {fn}"
+        assert "符文：無" not in raw, f"Empty rune filler '符文：無' in {fn}"
+        for filler in ("通用建議", "不限基底", "優先順序", "數值不強求滿頂", "最佳化輔助組合", "依傳承唯一規則"):
+            assert filler not in raw, f"Repetitive filler/jargon {filler!r} leaked in {fn}"
 
-        desc_lines = [ln for ln in doc["description"].splitlines() if ln.strip()]
-        assert len(desc_lines) >= 2, f"Missing 2-line weapon set block in {fn}"
-        assert desc_lines[-2].startswith("<rgb(110, 195, 255)>{套裝 I：}"), (
-            f"Missing minimal Set I line at end of {fn}: {desc_lines[-2:]}"
+        desc = doc["description"]
+        desc_lines = [ln for ln in desc.splitlines() if ln.strip()]
+        assert 1 <= len(desc_lines) <= 6, f"{fn} description has {len(desc_lines)} lines (> 6): {desc_lines}"
+        assert _wrapped_lines(desc, 50) <= 6, (
+            f"{fn} description wraps to {_wrapped_lines(desc, 50)} visual lines at 50 cols (> 6):\n{desc}"
         )
-        assert desc_lines[-1].startswith("<rgb(110, 195, 255)>{套裝 II：}"), (
-            f"Missing minimal Set II line at end of {fn}: {desc_lines[-2:]}"
+        for ln in desc_lines:
+            assert _vis_cols(ln) <= 46, f"{fn} description line exceeds 46 Latin cols ({_vis_cols(ln)}): {ln!r}"
+        # Redundant legacy 2-line full-skill lists MUST be removed
+        assert "{套裝 I：}" not in desc and "{套裝 II：}" not in desc and "{兩套皆開：}" not in desc, (
+            f"Redundant legacy weapon-set skill list leaked in {fn}:\n{desc}"
         )
-        assert "{兩套皆開：}" not in doc["description"], f"Legacy 3rd weapon-set line leaked in {fn}"
-        # PoE2 cuts off long built-in guides, which hid the weapon set lines at the end.
-        assert len(doc["description"]) <= 400, f"{fn} description is {len(doc['description'])} chars (> 400)"
+        # Consistent PoE2 Weapon Set color palette: Red Set I / Green Set II
+        assert "<rgb(255, 105, 105)>" in desc, f"Missing Red Set I color tag in {fn} description"
+        assert "<rgb(105, 220, 135)>" in desc, f"Missing Green Set II color tag in {fn} description"
 
-        # Combo dies on a weapon swap. Campaign Acts 3-6 Worldcutter fires with no Combo wait; wherever
-        # Worldcutter links Combo Finisher II, the whole Mark -> Cyclone -> Worldcutter opener is on Set II.
-        set1_skills = desc_lines[-2].split("：}", 1)[1].split("、")
-        set2_skills = desc_lines[-1].split("：}", 1)[1].split("、")
+        skill_ids = {sk["id"] for sk in doc["skills"]}
         wc_sups = {
             sup["id"]
             for sk in doc["skills"]
@@ -438,10 +462,16 @@ def test_maa_pack_schema_zh_clean_and_legality():
         wc_has_cf2 = "Metadata/Items/Gems/SupportGemComboFinisherTwo" in wc_sups
         if fn.split("_")[-2] == "Act" and int(fn.split("_")[-1][0]) >= 3:
             assert not wc_has_cf2, f"Campaign Worldcutter links Combo Finisher II in {fn}"
+        if "Metadata/Items/Gems/SkillGemEviscerate" in skill_ids:
+            assert "風切突刺＋旋風斬" not in raw, f"Stale Cyclone Weapon1 hint when Eviscerate clears in {fn}"
+            wep1_txt = next(
+                (s["additional_text"] for s in doc["inventory_slots"] if s["inventory_id"] == "Weapon1"), ""
+            )
+            assert "旋風斬" not in wep1_txt, f"Stale Cyclone mention in Weapon1 when Eviscerate clears in {fn}"
         if wc_has_cf2:
-            assert "滅世天切" in set2_skills and "旋風斬" in set2_skills, f"Combo opener split across sets in {fn}"
-            assert "狙擊者印記" in set2_skills and "狙擊者印記" not in set1_skills, (
-                f"Sniper's Mark must swap to Set II before Cyclone builds Combo in {fn}"
+            sm_sk = next((sk for sk in doc["skills"] if sk["id"] == "Metadata/Items/Gems/SkillGemSnipersMark"), None)
+            assert sm_sk is not None and "【套裝 II】" in sm_sk["additional_text"], (
+                f"Sniper's Mark must bind Set II before Cyclone builds Combo in {fn}"
             )
 
         is_general_stage = fn not in ("Master_at_Arms_Sword_Late_Endgame.build", "Master_at_Arms_Sword_Chase.build")

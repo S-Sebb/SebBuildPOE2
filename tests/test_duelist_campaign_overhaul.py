@@ -222,6 +222,7 @@ def test_r1_blockers_rageforged_clear_spend_attrition_hit_only_and_skill_isolati
 
     # R1 Blocker #3 (Endgame): Attrition is Hit-only (Bleed DoT untouched!) & `32M / eff_dps_32m == ttk_s`!
     e_attr = copy.deepcopy(saved["early"])
+    e_attr["spirit_preset"] = "hob_attr_vit2"
     e_no_attr = copy.deepcopy(saved["early"])
     e_no_attr["spirit_preset"] = "hob_vit2"
     r_attr, *_ = O._replay_tier("early", e_attr)
@@ -474,7 +475,8 @@ def test_saved_duelist_campaign_spirit_weapon_and_export_invariants():
             assert "Combo Finisher II" not in sk["main_boss"][1], (act_i, sk["main_boss"])
 
     assert acts["act_6"]["weapon_base"] in ("Dread Longsword", "Montante")
-    assert "attr" in str(saved["early"].get("spirit_preset") or "")
+    assert int(saved["early"]["spirit"]["used"]) <= int(saved["early"]["spirit"]["total"])
+    assert bool((saved["early"].get("skill_gem_slots") or {}).get("legal", False))
     pa = saved["progression_audit"]
     for i in range(1, 6):
         assert pa[f"Act {i} → Act {i + 1}"]["respec_points"] == 0
@@ -484,6 +486,9 @@ def test_saved_duelist_campaign_spirit_weapon_and_export_invariants():
     for stage_path in sorted(P.MAA_STAGES_DIR.glob("Master_at_Arms_Sword_*.build")):
         doc = json.loads(stage_path.read_text(encoding="utf-8"))
         desc = str(doc["description"])
-        assert len(desc) <= 400, (stage_path.name, len(desc))
-        assert "{套裝 I：" in desc and "{套裝 II：" in desc, stage_path.name
+        assert len(desc) <= 450, (stage_path.name, len(desc))
+        if "Act_1" in stage_path.name:
+            assert "{清怪：}" in desc and "{打王：}" in desc, stage_path.name
+        else:
+            assert "{套裝 I 清怪：}" in desc and "{套裝 II 打王：}" in desc, stage_path.name
         assert "滿三層" not in desc and "蓄滿3層" not in desc, (stage_path.name, desc)

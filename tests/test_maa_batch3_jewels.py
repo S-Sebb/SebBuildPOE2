@@ -1016,18 +1016,23 @@ def test_authoritative_amulet_anoint_sim_and_export_alignment(maa_ctx):
     d_e = t_early["data"]
     e_socks = _tier_sockets(maa_ctx, "early")
     jewels_e = tuple(_rare_ruby(s) for s in e_socks)
+    # Explicitly test unanointed Early override (`amulet_anoint=""`) exports cleanly with zero Allocates / 塗油：
+    early_items_no_anoint = [
+        dataclasses.replace(it, anoint_name="") if it.slot == "Amulet1" else it for it in t_early["items"]
+    ]
     sim_e = v4.simulate_v3_build_tier(
         t_early["bp"],
         "early",
         fixed_alloc_nodes=d_e["alloc_nodes"],
         ws2_nodes_override=d_e["weapon_set_2_nodes"],
         ws1_nodes_override=d_e["weapon_set_1_nodes"],
-        items_override=t_early["items"],
+        items_override=early_items_no_anoint,
         jewel_loadout=jewels_e,
+        amulet_anoint="",
     )
     assert sim_e["anoint_name"] == ""
     assert sim_e["anoint_node"] is None
-    doc_e, xml_e = maa_builder.export_endgame_stage_with_jewels(7, sim_e, t_early["items"], jewel_loadout=jewels_e)
+    doc_e, xml_e = maa_builder.export_endgame_stage_with_jewels(7, sim_e, early_items_no_anoint, jewel_loadout=jewels_e)
     assert "Allocates " not in xml_e
     am_slot_e = next(s for s in doc_e["inventory_slots"] if s["inventory_id"] == "Amulet1")
     assert "塗油：" not in am_slot_e["additional_text"]
@@ -1042,7 +1047,9 @@ def test_less_spirit_flesh_crucible_spirit_reservation_export_alignment(maa_ctx)
     jewels = (fc_sp, _rare_ruby(ls1))
     # Use base 100-Spirit Late items (without +26 Spirit Blood Price SV) & HoB-only blueprint to test exact 90 -> 87/90 boundary!
     base_100_items = items_v4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
-    bp_hob = dataclasses.replace(t_late["bp"], heralds=["Herald of Blood"], spirit_preset=None)
+    bp_hob = dataclasses.replace(
+        t_late["bp"], heralds=["Herald of Blood"], spirit_preset=None, clear_skill_mode="cyclone"
+    )
     sim_sp = v4.simulate_v3_build_tier(
         bp_hob,
         "late",
@@ -1209,7 +1216,7 @@ def test_rare_jewel_roll_quality_tight_tolerance_blocks_cap_evasion(maa_ctx):
 def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, monkeypatch):
     """builder.main() forwards saved explicit amulet_anoint (including '' on Early and non-default anoints on Mid/Late/Chase)."""
     saved_results: dict[str, dict] = {}
-    anoint_by_tier = {"early": "", "mid": "Barbaric Strength", "late": "Combat Prowess", "chase": "Chakra of Life"}
+    anoint_by_tier = {"early": "", "mid": "Barbaric Strength", "late": "Combat Prowess", "chase": "Beef"}
     for tier in ("early", "mid", "late", "chase"):
         t = maa_ctx["tiers"][tier]
         d = t["data"]
@@ -1271,7 +1278,7 @@ def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, 
     expected_zh = {
         "Master_at_Arms_Sword_Mid_Endgame.build": "塗油：蠻荒之力",
         "Master_at_Arms_Sword_Late_Endgame.build": "塗油：精準果斷",
-        "Master_at_Arms_Sword_Chase.build": "塗油：生命脈輪",
+        "Master_at_Arms_Sword_Chase.build": "塗油：壯漢",
     }
     for fname, exp_tag in expected_zh.items():
         st_doc = json.loads((out_stages / fname).read_text(encoding="utf-8"))
@@ -1280,7 +1287,7 @@ def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, 
         assert "灼熱打擊" not in am_s["additional_text"], f"{fname} reverted to Burning Strikes!"
 
     pob_xml = (out_pob / "master_at_arms_sword_10stage.xml").read_text(encoding="utf-8")
-    assert pob_xml.count("Allocates Chakra of Life") == 1
+    assert pob_xml.count("Allocates Beef") == 1
     assert pob_xml.count("Allocates Barbaric Strength") == 1
     assert pob_xml.count("Allocates Combat Prowess") == 1
     assert "Allocates Burning Strikes" not in pob_xml
@@ -1309,7 +1316,9 @@ def test_use_vitality_wired_in_stage_skill_bar_and_export(maa_ctx):
         ),
     )
     jewels = (atd_sp, _rare_ruby(ls1))
-    bp_hob = dataclasses.replace(t_late["bp"], heralds=["Herald of Blood"], spirit_preset=None)
+    bp_hob = dataclasses.replace(
+        t_late["bp"], heralds=["Herald of Blood"], spirit_preset=None, clear_skill_mode="cyclone"
+    )
     sim_vit = v4.simulate_v3_build_tier(
         bp_hob,
         "late",
