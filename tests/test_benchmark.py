@@ -61,7 +61,7 @@ def test_local_comparisons_resolve_equipped_stage_weapons():
     ]:
         path = (
             paths.INVOKER_POB_DIR / "invoker.xml"
-            if skill in ("Shadow Assault", "Blade of Night")
+            if skill in ("Shadow Assault", "Blade of Night", "Whirling Blades")
             else paths.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"
         )
         root = _read(path)

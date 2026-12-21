@@ -152,6 +152,9 @@ def test_p0_3_herald_of_ash_penalizes_and_excludes_wrong_attunements() -> None:
     """Herald of Ash deals Fire overkill damage; Lightning/Cold Attunement give 50% less Fire damage."""
     nested = _load_nested()
     mid = dict(nested["mid"])
+    mid["ascendancy"] = "invoker"
+    mid["asc_nodes"] = ["9994", "23415", "8143"]
+    mid["asc_overrides"] = {"use_grace": True}
     mid["herald_mode"] = "ash"
     mid["use_her_decl"] = False
     mid["extra_spirit_buff"] = "none"
@@ -254,6 +257,13 @@ def test_p1_5_coc_and_coea_honest_energy_mana_clear_procs_and_parity() -> None:
     coc_rec_lav = fcs._apply_patch(
         late,
         {
+            "ascendancy": "invoker",
+            "asc_nodes": ["9994", "23415", "8143"],
+            "asc_overrides": {"use_grace": True},
+            "weapon_style": "triple_ele",
+            "itb_supports": [],
+            "archon_supports": [],
+            "use_withering_presence": False,
             "meta_trigger_mode": "coc_comet",
             "blasphemy_curse": None,
             "use_blasphemy_curse": False,
@@ -276,13 +286,20 @@ def test_p1_5_coc_and_coea_honest_energy_mana_clear_procs_and_parity() -> None:
 
     # 2. CoEA Comet: credits Shock + Ignite Energy even with ZERO mana-regen-while-shocked passives,
     #    fires honest clear procs (`meta_comet_clear_procs > 0`) on Freezing clear, and maintains Python == C++ parity!
-    chase = dict(nested["chase"])
+    chase_fx = json.loads(
+        (Path(__file__).resolve().parent / "fixtures" / "monk_chase_herald_ice_embitter.json").read_text()
+    )
+    chase_fx.pop("_source", None)
     coea_rec = fcs._apply_patch(
-        chase,
+        chase_fx,
         {
             "meta_trigger_mode": "coea_comet",
             "extra_spirit_buff": "none",
             "herald_mode": "none",
+            "use_blink": False,
+            "use_blasphemy_curse": False,
+            "blasphemy_curse": None,
+            "use_wind_dancer": False,
             "use_ghost_dance": False,
             "use_her_decl": False,
             "clarity_tier": 1,
@@ -333,8 +350,10 @@ def test_p1_6_shadow_extraction_blade_vortex_and_shroud_flags() -> None:
     nested = _load_nested()
     chase = dict(nested["chase"])
     chase["use_blade_vortex"] = True
+    chase["use_ghost_dance"] = False  # Free 1 active skill slot so adding uncast Blade Vortex stays within 9-slot cap
     chase["clear_skill_mode"] = "blade_of_night"
     chase["boss_skill_mode"] = "shadow_assault"
+    chase.pop("travel_map", None)
     nodes, kw = opt._canonical_endgame_eval_kwargs(chase, "chase", detailed=True)
     res = v7sim.eval_v7_build(nodes, **kw)
     assert res is not None
@@ -522,8 +541,9 @@ def test_r2_final_whirling_blades_clear_comet_parity_and_abc_docstring() -> None
     inv_ss = next(
         a["asc_nodes"]
         for a in v7sim.enumerate_invoker_ascendancies(include_meta_spell_branch=True)
-        if "63236" in set(a["asc_nodes"]) and "8143" in set(a["asc_nodes"])
+        if {"63236", "8143", "44357"} <= set(a["asc_nodes"])
     )
+    _wb_sa = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Concentrated Area", "Overabundance II"]
     wb_base = fcs._apply_patch(
         chase,
         {
@@ -535,6 +555,7 @@ def test_r2_final_whirling_blades_clear_comet_parity_and_abc_docstring() -> None
             "use_original_sin": False,
             "extra_spirit_buff": "none",
             "herald_mode": "none",
+            "use_wind_dancer": False,
             "use_ghost_dance": False,
             "use_her_decl": False,
             "clarity_tier": 1,
@@ -544,6 +565,8 @@ def test_r2_final_whirling_blades_clear_comet_parity_and_abc_docstring() -> None
             "use_lavianga": True,
             "weapon_style": "triple_ele",
             "utility_gem_lv_cap": 20,
+            "sa_supports_override": list(_wb_sa),
+            "supports_list": list(_wb_sa),
         },
     )
     wb_coc = fcs._apply_patch(wb_base, {"meta_trigger_mode": "coc_comet"})

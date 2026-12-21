@@ -99,6 +99,7 @@ _INVOKER_ACTIVE_SKILLS = (
     "Freezing Mark",
     "Sniper's Mark",
     "Jagged Edge",
+    "Withering Presence",
 )
 GEM_ATTR_PROFILE: dict[str, tuple[int, str, str, str]] = {
     name: gm.get_gem_meta(name, meta=_ALL_GEM_META).attr_profile for name in _INVOKER_ACTIVE_SKILLS
@@ -149,6 +150,7 @@ _ALLOW_EMPTY_SUPPORT_SKILLS: frozenset[str] = frozenset(
         "Hollow Focus",
         "Hollow Resonance",
         "Jagged Edge",
+        "Withering Presence",
         "Elemental Conflux",
         "Cloak of Darkness",
         "Despair",
@@ -331,6 +333,8 @@ def skill_level_cap(
         return 9
     if for_attr_req and sk_name == "Elemental Weakness":
         return 7
+    if for_attr_req and sk_name == "Withering Presence":
+        return 4
     if stage == 10 and sk_name in (
         "Shadow Assault",
         "Blade of Night",
@@ -341,7 +345,7 @@ def skill_level_cap(
         # Lv21 corrupted gem keeps Lv20 attribute requirements (`GEM_DUAL_ATTR[21] == 86`)
         return 20 if for_attr_req else 21
     base_cap = 20
-    if utility_gem_lv_cap is not None and sk_name not in ("Shadow Assault", "Elemental Expression", "Unbound Avatar"):
+    if utility_gem_lv_cap is not None and sk_name != "Shadow Assault" and sk_name not in _ASC_GRANTED_SKILLS:
         cap_v = int(utility_gem_lv_cap)
         g_meta = _ALL_GEM_META.get(sk_name)
         if g_meta is not None:
@@ -635,6 +639,7 @@ def _plan_endgame_travel_maps(
         hard_floors: tuple[int, int, int] | None = None,
         max_flips: int | None = None,
         keep_floors: tuple[int, int, int] | None = None,
+        allow_optional_flips: bool = True,
     ) -> dict[str, str]:
         s_attr = sorted([n for n in stages_nodes[s_idx] if n in v10.ATTR_NODES], key=int)
         t_s, t_d, t_i = target_floors
@@ -691,30 +696,32 @@ def _plan_endgame_travel_maps(
             cnt[need_k] += 1
 
         # Convert surplus str/dex travel nodes into int (for Mana/ES) within transition respec budget
-        kfl = {"str": 0, "dex": 0, "int": 0} if max_flips is None else {"str": k_s, "dex": k_d, "int": k_i}
-        for sur_k in ("str", "dex"):
-            while cnt[sur_k] > kfl[sur_k]:
-                if max_flips is not None and _flips_used() >= max_flips:
-                    break
-                cand_n = next((n for n in reversed(s_attr) if tm[n] == sur_k), None)
-                if cand_n is None:
-                    break
-                tm_try = dict(tm)
-                tm_try[cand_n] = "int"
-                ts2, td2, ti2 = calc_stage_attrs(
-                    stages_nodes[s_idx],
-                    tm_try,
-                    stage_meta[s_idx][6],
-                    asc_nodes=asc_by_stage[s_idx],
-                    custom_jewels=custom_jewels_by_stage.get(s_idx),
-                    disconnected_nodes=disc_nodes_by_stage.get(s_idx),
-                    amulet_anoint=an_map.get(s_idx, "Celestial Concoction"),
-                )
-                if ts2 < req_s or td2 < req_d or ti2 < req_i:
-                    break
-                tm[cand_n] = "int"
-                cnt[sur_k] -= 1
-                cnt["int"] += 1
+        # (skipped on low-respec Act 6->Early and Early->Mid transitions to preserve 0 unnecessary travel flips!)
+        if allow_optional_flips:
+            kfl = {"str": 0, "dex": 0, "int": 0} if max_flips is None else {"str": k_s, "dex": k_d, "int": k_i}
+            for sur_k in ("str", "dex"):
+                while cnt[sur_k] > kfl[sur_k]:
+                    if max_flips is not None and _flips_used() >= max_flips:
+                        break
+                    cand_n = next((n for n in reversed(s_attr) if tm[n] == sur_k), None)
+                    if cand_n is None:
+                        break
+                    tm_try = dict(tm)
+                    tm_try[cand_n] = "int"
+                    ts2, td2, ti2 = calc_stage_attrs(
+                        stages_nodes[s_idx],
+                        tm_try,
+                        stage_meta[s_idx][6],
+                        asc_nodes=asc_by_stage[s_idx],
+                        custom_jewels=custom_jewels_by_stage.get(s_idx),
+                        disconnected_nodes=disc_nodes_by_stage.get(s_idx),
+                        amulet_anoint=an_map.get(s_idx, "Celestial Concoction"),
+                    )
+                    if ts2 < req_s or td2 < req_d or ti2 < req_i:
+                        break
+                    tm[cand_n] = "int"
+                    cnt[sur_k] -= 1
+                    cnt["int"] += 1
         return tm
 
     def _all_n(s_i: int) -> set[str]:
@@ -738,6 +745,7 @@ def _plan_endgame_travel_maps(
         hard_floors=endgame_needs[7],
         max_flips=max(0, 10 - rem_6_7 - asc_rem_6_7),
         keep_floors=s7_look,
+        allow_optional_flips=False,
     )
     tm8 = _fill_and_balance(
         8,
@@ -745,6 +753,7 @@ def _plan_endgame_travel_maps(
         endgame_needs[8],
         hard_floors=endgame_needs[8],
         max_flips=max(0, 10 - rem_7_8 - asc_rem_7_8),
+        allow_optional_flips=False,
     )
     # Stages 9 & 10 (Mid -> Late, Late -> Chase): unlimited respec, optimize strictly on each stage's own nodes
     tm9 = _fill_and_balance(9, tm8, endgame_needs[9], hard_floors=endgame_needs[9], max_flips=None)
@@ -1217,6 +1226,10 @@ def stage_skill_bar(
         use_ethereal_knives=bool((res_stage or {}).get("use_ethereal_knives", False)),
         use_shadow_extraction=bool((res_stage or {}).get("use_shadow_extraction", False)),
         player_low_life=bool((res_stage or {}).get("belt_cowards_legacy", False)),
+        itb_supports=(res_stage or {}).get("itb_supports") if "50098" in res_asc else None,
+        archon_supports=(res_stage or {}).get("archon_supports") if "34567" in res_asc else None,
+        use_withering_presence=bool((res_stage or {}).get("use_withering_presence", False)),
+        withering_presence_prolonged=bool((res_stage or {}).get("withering_presence_prolonged", False)),
     )
 
     global_res_eff = float(res_spirit.get("global_inc_res_eff_pct", 0.0))
@@ -1401,6 +1414,7 @@ def stage_skill_bar(
         "Elemental Conflux": f"<orange>{{{_sp_cost(60, conflux_sups_bar)} SPIRIT (20% Quality, {', '.join(conflux_sups_bar) or 'no supports'}):}} +63-72% more damage with a randomly cycling Element (+21-24% expected Ele multiplier).",
         "Attrition": f"<orange>{{{_sp_cost(30, [])} SPIRIT (20% Quality):}} Ramping more Hit Damage against Rare/Unique bosses plus 5% Unique Culling Strike.",
         "Jagged Edge": f"<orange>{{{_sp_cost(30, [])} SPIRIT:}} Grants flat Physical damage to Melee Attacks per Impale shard extracted (requires Impale source).",
+        "Withering Presence": f"<rgb(180, 120, 255)>{{{_sp_cost(30, bar_cfg.get('wp_sups') or [])} SPIRIT (20% Quality):}}</rgb> Periodically Withers nearby enemies (+5% Chaos damage taken per stack up to 10; amplifies Chaos Hits with Withering Disintegration).",
         "Blink": (
             f"<rgb(110, 195, 255)>{{{_sp_cost(sp_blink_base, [])} SPIRIT "
             f"({'PORTENT AMULET Lv18 / 0% Quality, ' if am_low_bar == 'portent_blink' else ''}0 Mana, BOTH Weapon Sets):}}</rgb> "
@@ -1519,7 +1533,16 @@ def stage_description(
     if "Shadow Extraction" in names:
         boss_extras.append("Shadow Extraction")
     if "Blade Vortex" in names:
-        boss_extras.append("Blade Vortex")
+        _bv_used_on_boss = False
+        if stage <= 6 and campaign_meta is not None:
+            _bv_used_on_boss = int((campaign_meta.get("paid_casts") or {}).get("blade_vortex", 0) or 0) > 0
+        elif res_stage is not None:
+            _bv_diag_dps = float(
+                (res_stage.get("monk_open_diag") or {}).get("bv_boss_dps", res_stage.get("bv_boss_dps", 0.0)) or 0.0
+            )
+            _bv_used_on_boss = _bv_diag_dps > 0.0
+        if _bv_used_on_boss:
+            boss_extras.append("Blade Vortex")
     if "Unbound Avatar" in names:
         boss_extras.append("Unbound Avatar")
     boss_line = " -> ".join(boss)
@@ -1529,7 +1552,12 @@ def stage_description(
         mh, oh = _resolve_weapon_bases(res_stage)
         boss_line = f"Lock {_format_weapon_pair(mh, oh)} to II. {boss_line}"
 
-    def _assemble_guide(cl_txt: str, bs_txt: str) -> str:
+    def _assemble_guide(
+        cl_txt: str,
+        bs_txt: str,
+        *,
+        compact_quest: bool = False,
+    ) -> str:
         ls = [f"<green>{{Clear:}} {cl_txt}", f"<orange>{{Boss:}} {bs_txt}"]
         for number, label in ((1, "I"), (2, "II")):
             active = ", ".join(name for name, bindings in sets.items() if number in bindings)
@@ -1544,15 +1572,28 @@ def stage_description(
         if stage in (2, 3, 6):
             nodes = set(asc_nodes) if asc_nodes is not None else _resolve_stage_asc_set(stage, campaign_meta)
             points = sum(not v10.RAW_NODES[n].get("isAscendancyStart") for n in nodes)
-            quest = " / ".join(filter(None, (quest, f"{points} ascendancy points")))
+            asc_lbl = f"{points} asc" if compact_quest else f"{points} ascendancy points"
+            quest = " / ".join(filter(None, (quest, asc_lbl)))
         if quest:
-            ls.insert(0, f"<rgb(255, 220, 110)>{{Quest / Asc:}} {quest}")
+            q_hdr = "{Asc:}" if (compact_quest and stage == 6) else "{Quest / Asc:}"
+            ls.insert(0, f"<rgb(255, 220, 110)>{q_hdr} {quest}")
         return "\n".join(ls)
 
     guide = _assemble_guide(clear_line, boss_line)
     if len(guide) > 550:
-        # Compact travel suffix first if needed while preserving all active boss skills and Set I/II bindings
+        # Compact travel suffix first while preserving all active boss skills and verbatim Set I/II bindings
         guide = _assemble_guide(f"{opener} -> {clear}", boss_line)
+    if len(guide) > 550:
+        # Compact arrows/quest phrasing while keeping Set I/II bindings 100% verbatim
+        compact_boss = boss_line.replace(" when ready", "").replace(" -> ", ">").replace("Ethereal Knives", "EK")
+        guide = _assemble_guide(f"{opener}>{clear}", compact_boss, compact_quest=True)
+    if len(guide) > 550:
+        # Drop parenthetical (+extras) suffix on Boss line as last resort while keeping Set I/II verbatim
+        core_boss = ">".join(("EK" if b == "Ethereal Knives" else b.replace(" when ready", "")) for b in boss)
+        if sets.get("Shadow Assault") == {2}:
+            mh, oh = _resolve_weapon_bases(res_stage)
+            core_boss = f"Lock {_format_weapon_pair(mh, oh)} II. {core_boss}"
+        guide = _assemble_guide(f"{opener}>{clear}", core_boss, compact_quest=True)
     if len(guide) > 550:
         raise ValueError(f"Stage {stage} guide exceeds 550 characters ({len(guide)})")
     return guide
@@ -2779,6 +2820,10 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "lucid_flame": str(r_opt.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(r_opt.get("threads_of_chaos") or "none"),
         "archon_quality": 0,
+        "itb_supports": list(r_opt["itb_supports"]) if r_opt.get("itb_supports") else None,
+        "archon_supports": list(r_opt["archon_supports"]) if r_opt.get("archon_supports") else None,
+        "use_withering_presence": bool(r_opt.get("use_withering_presence", False)),
+        "withering_presence_prolonged": bool(r_opt.get("withering_presence_prolonged", False)),
         "boss_skill_mode": str(r_opt.get("boss_skill_mode") or "shadow_assault"),
         "use_wb_glory_battery": bool(r_opt.get("use_wb_glory_battery", False)),
         "use_blade_vortex": bool(r_opt.get("use_blade_vortex", False)),
@@ -2802,6 +2847,113 @@ def _travel_gear(tier: str, *, custom_jewels: bool, **kwargs) -> tuple[tuple, in
     g = a["global"]
     spirit = 100 + int(a["body_local_evasion"] // 20) + int(a["body_local_es"] // 8)
     return items, spirit, (int(g.get("str", 0)), int(g.get("dex", 0)), int(g.get("int", 0)))
+
+
+def _align_campaign_endgame_travel_maps(
+    stages_nodes: dict[int, list[str]],
+    camp_reqs: dict[int, tuple[int, int, int]],
+    camp_gear_attrs: dict[int, tuple[int, int, int]],
+    stage_meta: dict[int, tuple],
+    opt_by_stage: dict[int, dict],
+    items_by_stage: dict[int, list],
+    custom_jewels_by_stage: dict[int, list[je.Jewel]],
+    disc_nodes_by_stage: dict[int, list[str]],
+    *,
+    anoint_by_stage: dict[int, str | None] | None = None,
+    camp6_asc_nodes: Sequence[str] | None = None,
+) -> dict[int, dict[str, str]]:
+    """Plan 10-stage travel maps (Acts 1-6 + Early/Mid/Late/Chase) with backward zero-flip alignment."""
+    travel_map_camp = _plan_campaign_travel(stages_nodes, camp_reqs, camp_gear_attrs)
+    endgame_maps = _plan_endgame_travel_maps(
+        travel_map_camp,
+        stages_nodes,
+        stage_meta,
+        opt_by_stage,
+        items_by_stage,
+        custom_jewels_by_stage,
+        disc_nodes_by_stage,
+        anoint_by_stage=anoint_by_stage,
+        camp6_asc_nodes=camp6_asc_nodes,
+    )
+
+    def _camp_map_legal(cand_camp: dict[str, str]) -> bool:
+        for s_i in range(1, 7):
+            ns = stages_nodes[s_i]
+            rs, rd, ri = camp_reqs[s_i]
+            gs, gd, gi = camp_gear_attrs[s_i]
+            s_tot = v10.BASE_STR + gs + sum(int(v10.NODE_STATS[n].get("str", 0)) for n in ns)
+            d_tot = v10.BASE_DEX + gd + sum(int(v10.NODE_STATS[n].get("dex", 0)) for n in ns)
+            i_tot = v10.BASE_INT + gi + sum(int(v10.NODE_STATS[n].get("int", 0)) for n in ns)
+            for n in ns:
+                a = cand_camp.get(n)
+                if a == "str":
+                    s_tot += 5
+                elif a == "dex":
+                    d_tot += 5
+                elif a == "int":
+                    i_tot += 5
+            if s_tot < rs or d_tot < rd or i_tot < ri:
+                return False
+        return True
+
+    def _early_mid_flips(c_map: dict[str, str], e_maps: dict[int, dict[str, str]]) -> int:
+        f67 = sum(1 for n in (c_map.keys() & e_maps[7].keys()) if c_map[n] != e_maps[7][n])
+        f78 = sum(1 for n in (e_maps[7].keys() & e_maps[8].keys()) if e_maps[7][n] != e_maps[8][n])
+        return f67 + f78
+
+    cur_flips = _early_mid_flips(travel_map_camp, endgame_maps)
+    if cur_flips > 0:
+        shared_67 = sorted(travel_map_camp.keys() & endgame_maps[7].keys(), key=int)
+        for _ in range(cur_flips):
+            flips_67 = [n for n in shared_67 if travel_map_camp[n] != endgame_maps[7][n]]
+            if not flips_67:
+                break
+            improved = False
+            for flip_n in flips_67:
+                want_attr = endgame_maps[7][flip_n]
+                cand_nodes = (
+                    [flip_n]
+                    + [
+                        n
+                        for n in reversed(shared_67)
+                        if n != flip_n and travel_map_camp[n] == "int" and travel_map_camp[n] != want_attr
+                    ]
+                    + [n for n in reversed(shared_67) if n != flip_n and travel_map_camp[n] not in ("int", want_attr)]
+                )
+                for cn in cand_nodes:
+                    cand_camp = dict(travel_map_camp)
+                    cand_camp[cn] = want_attr
+                    if not _camp_map_legal(cand_camp):
+                        continue
+                    try:
+                        cand_end = _plan_endgame_travel_maps(
+                            cand_camp,
+                            stages_nodes,
+                            stage_meta,
+                            opt_by_stage,
+                            items_by_stage,
+                            custom_jewels_by_stage,
+                            disc_nodes_by_stage,
+                            anoint_by_stage=anoint_by_stage,
+                            camp6_asc_nodes=camp6_asc_nodes,
+                        )
+                    except AssertionError:
+                        continue
+                    new_flips = _early_mid_flips(cand_camp, cand_end)
+                    if new_flips < cur_flips:
+                        travel_map_camp = cand_camp
+                        endgame_maps = cand_end
+                        cur_flips = new_flips
+                        improved = True
+                        break
+                if improved:
+                    break
+            if not improved or cur_flips == 0:
+                break
+
+    travel_maps: dict[int, dict[str, str]] = {s: travel_map_camp for s in range(1, 7)}
+    travel_maps.update(endgame_maps)
+    return travel_maps
 
 
 def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, str]]:
@@ -2871,23 +3023,77 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
         stage_meta[st_i] = tuple(t_row)
 
     camp_reqs, camp_gear_attrs = compute_campaign_stage_reqs_and_gear(camp_stage_meta)
-    travel_map_camp = _plan_campaign_travel(stages_nodes, camp_reqs, camp_gear_attrs)
-    travel_maps: dict[int, dict[str, str]] = {s: travel_map_camp for s in range(1, 7)}
     camp6_asc_for_plan = (camp_stage_meta.get("6") or {}).get("asc_nodes")
-    travel_maps.update(
-        _plan_endgame_travel_maps(
-            travel_map_camp,
-            stages_nodes,
-            stage_meta,
-            opt_by_stage,
-            items_by_stage,
-            custom_jewels_by_stage,
-            disc_nodes_by_stage,
-            anoint_by_stage=anoint_by_stage,
-            camp6_asc_nodes=camp6_asc_for_plan,
+    return _align_campaign_endgame_travel_maps(
+        stages_nodes,
+        camp_reqs,
+        camp_gear_attrs,
+        stage_meta,
+        opt_by_stage,
+        items_by_stage,
+        custom_jewels_by_stage,
+        disc_nodes_by_stage,
+        anoint_by_stage=anoint_by_stage,
+        camp6_asc_nodes=camp6_asc_for_plan,
+    )
+
+
+@lru_cache(maxsize=2048)
+def _cached_v7_dagger_loadout_for_budget(
+    t: str,
+    body_mode: str,
+    helm_mode: str,
+    use_solar_amulet: bool,
+    amulet_mode: str | None,
+    boots_mode: str,
+    belt_mode: str,
+    use_belmunds_bane: bool,
+    weapon_base: str | None,
+    oh_weapon_base: str | None,
+    is_ci: bool,
+    ring_polcirkeln: bool,
+    ring_original_sin: bool,
+    weapon_style: str,
+    gear_suffix_profile: str,
+    rune_profile: str,
+    mageblood_preset: str,
+    special_variant: str | None,
+    special_variant_removed_affix_index: int | None,
+    belt_cowards_legacy: bool,
+    fists_preset: str | None,
+    use_rune_of_renown: bool | None,
+    runic_meridians: bool,
+    herald_mode: str,
+) -> tuple[im.LiteralItem, ...]:
+    """Read-only cached loadout builder for whole-build budget audits (eliminates redundant item regex/affix builds)."""
+    return tuple(
+        v7it.build_v7_dagger_loadout(
+            t,
+            body_mode=body_mode,
+            helm_mode=helm_mode,
+            use_solar_amulet=use_solar_amulet,
+            amulet_mode=amulet_mode,
+            boots_mode=boots_mode,
+            belt_mode=belt_mode,
+            use_belmunds_bane=use_belmunds_bane,
+            weapon_base=weapon_base,
+            oh_weapon_base=oh_weapon_base,
+            is_ci=is_ci,
+            ring_polcirkeln=ring_polcirkeln,
+            ring_original_sin=ring_original_sin,
+            weapon_style=weapon_style,
+            gear_suffix_profile=gear_suffix_profile,
+            rune_profile=rune_profile,
+            mageblood_preset=mageblood_preset,
+            special_variant=special_variant,
+            special_variant_removed_affix_index=special_variant_removed_affix_index,
+            belt_cowards_legacy=belt_cowards_legacy,
+            fists_preset=fists_preset,
+            use_rune_of_renown=use_rune_of_renown,
+            runic_meridians=runic_meridians,
+            herald_mode=herald_mode,
         )
     )
-    return travel_maps
 
 
 def audit_stage_budget_from_record(
@@ -2907,31 +3113,31 @@ def audit_stage_budget_from_record(
     kw = _extract_endgame_stage_kwargs(rec, t, vcfg)
     jws = [v7sim.deserialize_jewel(j) for j in (rec.get("jewel_loadout") or ())]
     anoint = rec.get("amulet_anoint")
-    items = v7it.build_v7_dagger_loadout(
+    items = _cached_v7_dagger_loadout_for_budget(
         t,
-        body_mode=kw.get("body_mode_override") or ("rare_garb" if t == "early" else vcfg["body_mode"]),
-        helm_mode=kw.get("helm_mode_override") or ("rare_tiara" if t == "early" else vcfg["helm_mode"]),
-        use_solar_amulet=kw["use_solar_amulet"],
-        amulet_mode=kw["amulet_mode"],
-        boots_mode=kw.get("boots_mode", "rare"),
-        belt_mode=kw.get("belt_mode", "default"),
-        use_belmunds_bane=bool(kw.get("use_belmunds_bane", False)),
-        weapon_base=kw["weapon_base"],
-        oh_weapon_base=kw.get("oh_weapon_base"),
-        is_ci=bool(kw.get("is_ci", False)),
-        ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
-        ring_original_sin=bool(kw.get("ring_original_sin", False)),
-        weapon_style=kw["weapon_style"],
-        gear_suffix_profile=kw["gear_suffix_profile"],
-        rune_profile=kw["rune_profile"],
-        mageblood_preset=kw["mageblood_preset"],
-        special_variant=kw["special_variant"],
-        special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
-        belt_cowards_legacy=bool(kw.get("belt_cowards_legacy", False)),
-        fists_preset=kw.get("fists_preset"),
-        use_rune_of_renown=kw.get("use_rune_of_renown"),
-        runic_meridians=bool(kw.get("runic_meridians", False)),
-        herald_mode=str(kw.get("herald_mode") or "ice"),
+        str(kw.get("body_mode_override") or ("rare_garb" if t == "early" else vcfg["body_mode"])),
+        str(kw.get("helm_mode_override") or ("rare_tiara" if t == "early" else vcfg["helm_mode"])),
+        bool(kw["use_solar_amulet"]),
+        kw["amulet_mode"],
+        str(kw.get("boots_mode", "rare")),
+        str(kw.get("belt_mode", "default")),
+        bool(kw.get("use_belmunds_bane", False)),
+        kw["weapon_base"],
+        kw.get("oh_weapon_base"),
+        bool(kw.get("is_ci", False)),
+        bool(kw.get("ring_polcirkeln", False)),
+        bool(kw.get("ring_original_sin", False)),
+        str(kw["weapon_style"]),
+        str(kw["gear_suffix_profile"]),
+        str(kw["rune_profile"]),
+        str(kw["mageblood_preset"]),
+        kw["special_variant"],
+        kw["special_variant_removed_affix_index"],
+        bool(kw.get("belt_cowards_legacy", False)),
+        kw.get("fists_preset"),
+        kw.get("use_rune_of_renown"),
+        bool(kw.get("runic_meridians", False)),
+        str(kw.get("herald_mode") or "ice"),
     )
     r_ev = res_stage
     if r_ev is None or "supports_list" not in r_ev or "spirit" not in r_ev:
@@ -3009,6 +3215,10 @@ def audit_stage_budget_from_record(
             lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
             threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
             archon_quality=0,
+            itb_supports=kw.get("itb_supports"),
+            archon_supports=kw.get("archon_supports"),
+            use_withering_presence=bool(kw.get("use_withering_presence", False)),
+            withering_presence_prolonged=bool(kw.get("withering_presence_prolonged", False)),
             boss_skill_mode=str(kw.get("boss_skill_mode") or "shadow_assault"),
             use_wb_glory_battery=bool(kw.get("use_wb_glory_battery", False)),
             use_blade_vortex=bool(kw.get("use_blade_vortex", False)),
@@ -3253,24 +3463,20 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             assert disc_report.valid, f"Stage {s} illegal disconnected allocations: {disc_report.errors}"
 
     camp_reqs, camp_gear_attrs = compute_campaign_stage_reqs_and_gear(camp_stage_meta)
-    travel_map_camp = _plan_campaign_travel(stages_nodes, camp_reqs, camp_gear_attrs)
-
     opt_by_stage = {7: res_early_opt, 8: res_mid_opt, 9: res_late_opt, 10: res_chase_opt}
     items_by_stage = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}
-    travel_maps: dict[int, dict[str, str]] = {s: travel_map_camp for s in range(1, 7)}
     camp6_asc_for_plan = (camp_stage_meta.get("6") or {}).get("asc_nodes")
-    travel_maps.update(
-        _plan_endgame_travel_maps(
-            travel_map_camp,
-            stages_nodes,
-            stage_meta,
-            opt_by_stage,
-            items_by_stage,
-            custom_jewels_by_stage,
-            disc_nodes_by_stage,
-            anoint_by_stage=anoint_by_stage,
-            camp6_asc_nodes=camp6_asc_for_plan,
-        )
+    travel_maps = _align_campaign_endgame_travel_maps(
+        stages_nodes,
+        camp_reqs,
+        camp_gear_attrs,
+        stage_meta,
+        opt_by_stage,
+        items_by_stage,
+        custom_jewels_by_stage,
+        disc_nodes_by_stage,
+        anoint_by_stage=anoint_by_stage,
+        camp6_asc_nodes=camp6_asc_for_plan,
     )
 
     for stage in range(1, 7):
@@ -3413,6 +3619,10 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
             threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
             archon_quality=0,
+            itb_supports=kw.get("itb_supports"),
+            archon_supports=kw.get("archon_supports"),
+            use_withering_presence=bool(kw.get("use_withering_presence", False)),
+            withering_presence_prolonged=bool(kw.get("withering_presence_prolonged", False)),
             boss_skill_mode=str(kw.get("boss_skill_mode") or "shadow_assault"),
             use_wb_glory_battery=bool(kw.get("use_wb_glory_battery", False)),
             use_blade_vortex=bool(kw.get("use_blade_vortex", False)),

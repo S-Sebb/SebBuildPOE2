@@ -190,10 +190,15 @@ def test_blink_spirit_level_cd_dist_budget_and_legality() -> None:
     # Drop extra buffs so 60 Spirit for Blink fits cleanly on Late Grace Invoker; plain Blink (no CDR/Uhtred support).
     base_rec = dict(
         late,
+        amulet_mode="solar",
+        use_solar_amulet=True,
         herald_mode="none",
         use_wind_dancer=False,
         use_her_decl=False,
         extra_spirit_buff="none",
+        clarity_tier=0,
+        precision_tier=0,
+        use_withering_presence=False,
         use_blink=False,
         use_blasphemy_curse=False,
         blink_support_mode="none",
@@ -258,10 +263,20 @@ def test_blasphemy_despair_and_elemental_weakness_and_buttons() -> None:
     late = _load_tier("late")
     base_rec = dict(
         late,
+        ascendancy="invoker",
+        asc_nodes=["9994", "23415", "8143"],
+        asc_overrides={"use_grace": True},
+        itb_supports=[],
+        archon_supports=[],
+        amulet_mode="amber",
+        use_solar_amulet=False,
         herald_mode="none",
         use_wind_dancer=False,
         use_her_decl=False,
         extra_spirit_buff="none",
+        clarity_tier=0,
+        precision_tier=0,
+        use_withering_presence=False,
         use_blink=False,
         use_blasphemy_curse=False,
         utility_gem_lv_cap=None,
@@ -480,12 +495,12 @@ def test_campaign_realistic_pack_spacing_and_sa_capsule_vs_bon_swathe_cpp_parity
     r_bon_no_aoe = sim.eval_campaign_stage_build(
         4,
         a4_nodes,
-        asc_nodes=a4_meta.get("asc_nodes"),
+        asc_nodes=[],
         sa_supports=a4_meta.get("sa_supports"),
         bon_supports=["Efficiency II", "Cold Attunement", "Freeze", "Ice Bite II"],
         clear_skill_mode="blade_of_night",
         travel_map=a4_meta.get("travel_map"),
-        herald_mode=a4_meta.get("herald_mode", "ash"),
+        herald_mode="none",
         dagger_base=a4_meta.get("dagger_base"),
         weapon_style=a4_meta.get("weapon_style"),
         accessory_profile=a4_meta.get("accessory_profile"),
@@ -493,12 +508,12 @@ def test_campaign_realistic_pack_spacing_and_sa_capsule_vs_bon_swathe_cpp_parity
     r_bon_aoe = sim.eval_campaign_stage_build(
         4,
         a4_nodes,
-        asc_nodes=a4_meta.get("asc_nodes"),
+        asc_nodes=[],
         sa_supports=a4_meta.get("sa_supports"),
         bon_supports=["Magnified Area II", "Elemental Armament II", "Cold Attunement", "Ice Bite II"],
         clear_skill_mode="blade_of_night",
         travel_map=a4_meta.get("travel_map"),
-        herald_mode=a4_meta.get("herald_mode", "ash"),
+        herald_mode="none",
         dagger_base=a4_meta.get("dagger_base"),
         weapon_style=a4_meta.get("weapon_style"),
         accessory_profile=a4_meta.get("accessory_profile"),
@@ -584,6 +599,11 @@ def test_soul_springs_coea_comet_export_and_budget_lv17_pricing() -> None:
     )
     coea_rec = dict(
         late,
+        ascendancy="invoker",
+        weapon_style="triple_ele",
+        itb_supports=[],
+        archon_supports=[],
+        use_withering_presence=False,
         asc_nodes=list(ss_asc["asc_nodes"]),
         asc_overrides=dict(ss_asc["asc_overrides"]),
         meta_trigger_mode="coea_comet",
@@ -605,7 +625,11 @@ def test_soul_springs_coea_comet_export_and_budget_lv17_pricing() -> None:
     assert diag["meta_comet_triggers_s"] > 0.0
     assert diag["meta_comet_boss_dps"] > 0.0
     assert diag["meta_comet_clear_procs"] == 0.0  # No manufactured clear procs when unsimulated in clear loop
-    assert "coea_comet" in r_coea["flashiness_sources"]
+    # Fix 2: Unscaled spell CoEA Comet on an attack dagger build (<5% boss DPS share, 0 clear procs)
+    # MUST NOT receive fake flashiness_sources credit!
+    assert diag["meta_comet_boss_share_pct"] < sim.META_COMET_MIN_BOSS_SHARE_PCT
+    assert diag["meta_comet_flashy_verified"] is False
+    assert "coea_comet" not in r_coea["flashiness_sources"]
     # GGPK act_int.lua:2541-2546: CoEA +2%/Q Res Eff is Gemling-ONLY altQualityStats!
     # Monk CoEA gets +50% Meta Res Eff from The Soul Springs Eternal ONLY -> lua_round(100 / 1.50) = 67 Spirit!
     r_no_coea = opt._eval_endgame_record_on_tmap(
@@ -731,17 +755,22 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
 
     # 1. Nightwalker: +2 Shade Limit -> 8 Shades (honestly reflects Lv5 Frayed Shoes ES trade-off vs rare boots)
     r_nw = sim.eval_v7_build(
-        late["nodes"],
+        list(dict.fromkeys([*late["nodes"], "5207", "19206"])),
         late["variant"],
         "late",
         late["supports"],
         detailed=True,
         enforce_pool_floor=False,
-        amulet_mode=late.get("amulet_mode"),
-        use_solar_amulet=bool(late.get("use_solar_amulet")),
-        gear_suffix_profile=late.get("gear_suffix_profile", "balanced"),
-        rune_profile=late.get("rune_profile", "default"),
+        amulet_mode="solar",
+        use_solar_amulet=True,
+        gear_suffix_profile="balanced",
+        rune_profile="default",
         boots_mode="nightwalker",
+        herald_mode="none",
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+        clarity_tier=0,
+        precision_tier=0,
         # Exercise the eight-Shade combination even when the elected Late links omit Overabundance.
         sa_supports_override=[
             "Efficiency II",
@@ -750,8 +779,8 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
             "Elemental Armament II",
             "Ice Bite II",
         ],
-        bon_supports_override=late["bon_supports"],
-        clear_skill_mode=late["clear_skill_mode"],
+        bon_supports_override=late["bon_supports"] or None,
+        clear_skill_mode="shadow_assault",
     )
     assert r_nw is not None
     assert r_nw["offense"]["shades_total"] == 8
@@ -1284,6 +1313,8 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
     # #13: Dominus' Grasp vs Nova Projectiles EE profiles produce distinct clear radius and clear hit
     ee_base = dict(
         late,
+        ascendancy="invoker",
+        weapon_style="triple_ele",
         asc_nodes=["9994", "25434", "23587", "44357", "63713", "57181", "52448", "23415", "8143"],
         asc_overrides={
             "use_blizzard": True,

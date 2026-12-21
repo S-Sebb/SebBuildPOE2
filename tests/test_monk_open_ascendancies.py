@@ -101,6 +101,16 @@ def test_unbound_avatar_unlocked_and_chase_asc_opts_non_empty() -> None:
 
     # Actually evaluate Unbound Avatar on saved Chase Invoker (comparing explicitly against EE baseline).
     base = _load_saved_tier("chase")
+    base["ascendancy"] = "invoker"
+    base["weapon_style"] = "triple_ele"
+    base["itb_supports"] = []
+    base["archon_supports"] = []
+    base["use_withering_presence"] = False
+    # Ensure Shadow Assault can inflict Elemental Ailments so Unbound Avatar actually charges Unbound Fury!
+    _sa_unb = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Concentrated Area", "Overabundance II"]
+    base["sa_supports_override"] = list(_sa_unb)
+    base["supports_list"] = list(_sa_unb)
+    base.pop("travel_map", None)
     base["asc_overrides"] = {
         "use_blizzard": False,
         "use_thunder": True,
@@ -126,10 +136,8 @@ def test_unbound_avatar_unlocked_and_chase_asc_opts_non_empty() -> None:
         "use_meditate": False,
     }
     unb.pop("asc_nodes", None)
-    r_base = opt._eval_endgame_record_on_tmap(
-        base, "chase", base.get("travel_map"), detailed=True, skip_diagnostics=True
-    )
-    r_unb = opt._eval_endgame_record_on_tmap(unb, "chase", base.get("travel_map"), detailed=True, skip_diagnostics=True)
+    r_base = opt._eval_endgame_record_on_tmap(base, "chase", None, detailed=True, skip_diagnostics=True)
+    r_unb = opt._eval_endgame_record_on_tmap(unb, "chase", None, detailed=True, skip_diagnostics=True)
     assert r_base is not None and r_unb is not None
     assert "64031" in r_unb["asc_nodes"]
     assert r_unb["offense"]["sustained_boss_dps"] > r_base["offense"]["sustained_boss_dps"]
@@ -137,6 +145,12 @@ def test_unbound_avatar_unlocked_and_chase_asc_opts_non_empty() -> None:
 
 def test_non_herald_build_not_hard_rejected_and_soft_flashiness_bounded() -> None:
     rec = _load_saved_tier("late")
+    rec["ascendancy"] = "invoker"
+    rec["asc_nodes"] = ["9994", "23415", "8143"]
+    rec["asc_overrides"] = {"use_grace": True}
+    rec["itb_supports"] = []
+    rec["archon_supports"] = []
+    rec["use_withering_presence"] = False
     rec["herald_mode"] = "none"
     r_no_her = opt._eval_endgame_record_on_tmap(
         rec, "late", rec.get("travel_map"), detailed=True, skip_diagnostics=True
@@ -524,7 +538,13 @@ def test_martial_artist_fists_runic_hollow_mountain_and_export() -> None:
 
 
 def test_sig_and_dedup_key_distinguish_all_new_fields() -> None:
-    base = _load_saved_tier("late")
+    base = {
+        **_load_saved_tier("late"),
+        "ascendancy": "invoker",
+        "use_despair": False,
+        "lucid_flame": "purple",
+        "threads_of_chaos": "none",
+    }
     base_sig = invoker_search._endgame_sig("late", base, None, "fast")
     base_dedup = opt._endgame_loadout_dedup_key(base, "late")
 
@@ -564,6 +584,8 @@ def test_builder_export_accepts_empty_supports_and_passes_archon_quality() -> No
     """Items #1 & #11: real builder validation accepts intentionally unsupported skills and passes archon_quality."""
     rec_0 = _chayula_base_rec("late", dominion=True, despair=True)
     rec_0["archon_quality"] = 0
+    rec_0["itb_supports"] = []
+    rec_0["archon_supports"] = []
     r_0 = opt._eval_endgame_record_on_tmap(rec_0, "late", None, detailed=True, skip_diagnostics=True)
     assert r_0 is not None
     assert r_0["archon_quality"] == 0
@@ -691,6 +713,19 @@ def test_campaign_unbound_connector_stays_fixed_and_no_disconnected_generated() 
 def test_apply_ascendancy_to_record_clears_stale_nodes() -> None:
     """Item #3: stale asc_nodes never win over changed asc_overrides."""
     base = _load_saved_tier("early")
+    ee_spec = next(
+        a for a in opt.ENUMERATED_ASCENDANCIES if "52448" in a["asc_nodes"] and a["asc_overrides"].get("use_grace")
+    )
+    base["ascendancy"] = "invoker"
+    base["ascendancy_key"] = ee_spec["key"]
+    base["asc_nodes"] = list(ee_spec["asc_nodes"])
+    base["asc_overrides"] = dict(ee_spec["asc_overrides"])
+    base["itb_supports"] = []
+    base["archon_supports"] = []
+    base["extra_spirit_buff"] = "none"
+    base["use_wind_dancer"] = False
+    base["use_ghost_dance"] = False
+    base["precision_tier"] = 0
     assert "52448" in set(base["asc_nodes"])  # Stale EE node
     r_ee = opt._eval_endgame_record_on_tmap(base, "early", base.get("travel_map"), detailed=True, skip_diagnostics=True)
     assert r_ee is not None
@@ -745,7 +780,13 @@ def test_open_search_pool_prescreen_and_new_options() -> None:
     assert classes == {"invoker", "acolyte_of_chayula", "martial_artist"}
 
     # All 6 new options appear when their prerequisite notables are allocated.
-    patches_inv = opt._iter_monk_open_option_patches(base)
+    inv_base = {
+        **base,
+        "ascendancy": "invoker",
+        "asc_nodes": ["9994", "23415", "8143"],
+        "asc_overrides": {"use_grace": True},
+    }
+    patches_inv = opt._iter_monk_open_option_patches(inv_base)
     keys_inv = {k for p in patches_inv for k in p}
     assert {"belt_cowards_legacy", "use_despair", "use_jagged_edge"} <= keys_inv
     assert "fists_preset" not in keys_inv and "lucid_flame" not in keys_inv and "threads_of_chaos" not in keys_inv
@@ -917,6 +958,9 @@ def test_campaign_herald_mode_chayula_preserved_and_zero_spirit() -> None:
         is None
     )
     inv_late = _load_saved_tier("late")
+    inv_late["ascendancy"] = "invoker"
+    inv_late["asc_nodes"] = ["9994", "23415", "8143"]
+    inv_late["asc_overrides"] = {"use_grace": True}
     inv_late["herald_mode"] = "chayula"
     assert opt._eval_endgame_record_on_tmap(inv_late, "late", None, detailed=False, skip_diagnostics=True) is None
 

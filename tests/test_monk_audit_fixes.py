@@ -133,6 +133,16 @@ def test_comet_choir_and_campaign_hoc_use_real_tree_crit_keys() -> None:
     )
 
     coc_patch = {
+        "ascendancy": "invoker",
+        "asc_nodes": ["9994", "23415", "8143"],
+        "asc_overrides": {"use_grace": True},
+        "itb_supports": [],
+        "archon_supports": [],
+        "use_withering_presence": False,
+        "use_blade_vortex": False,
+        "clear_skill_mode": "shadow_assault",
+        "amulet_mode": "amber",
+        "use_solar_amulet": False,
         "meta_trigger_mode": "coc_comet",
         "use_blink": False,
         "use_blasphemy_curse": False,
@@ -146,12 +156,12 @@ def test_comet_choir_and_campaign_hoc_use_real_tree_crit_keys() -> None:
         "clarity_tier": 2,
     }
     r_coc_a = inv_opt._eval_endgame_record_on_tmap(
-        {**rec, **coc_patch}, "late", tmap, detailed=True, skip_diagnostics=True
+        {**rec, **coc_patch}, "late", None, detailed=True, skip_diagnostics=True
     )
     r_coc_b = inv_opt._eval_endgame_record_on_tmap(
         {**rec, **coc_patch, "nodes": base_nodes + [extra_crit_nid], "jewel_base_nodes": base_nodes + [extra_crit_nid]},
         "late",
-        tmap,
+        None,
         detailed=True,
         skip_diagnostics=True,
     )
@@ -193,8 +203,18 @@ def test_comet_choir_and_campaign_hoc_use_real_tree_crit_keys() -> None:
 
 def test_coc_coea_energy_scales_by_gem_level() -> None:
     """Fix #6: CoC/CoEA energy_generated_+% scales by actual legal gem level (3*(lv-1)) rather than fixed 57%."""
-    rec, tmap = _load_stage_rec("late")
+    rec, _tmap = _load_stage_rec("late")
     common = {
+        "ascendancy": "invoker",
+        "asc_nodes": ["9994", "23415", "8143"],
+        "asc_overrides": {"use_grace": True},
+        "itb_supports": [],
+        "archon_supports": [],
+        "use_withering_presence": False,
+        "use_blade_vortex": False,
+        "clear_skill_mode": "shadow_assault",
+        "amulet_mode": "amber",
+        "use_solar_amulet": False,
         "meta_trigger_mode": "coc_comet",
         "use_blink": False,
         "use_blasphemy_curse": False,
@@ -210,10 +230,10 @@ def test_coc_coea_energy_scales_by_gem_level() -> None:
         "amulet_anoint": "Celestial Concoction",
     }
     r_lv14 = inv_opt._eval_endgame_record_on_tmap(
-        {**rec, **common, "utility_gem_lv_cap": 14}, "late", tmap, detailed=True, skip_diagnostics=True
+        {**rec, **common, "utility_gem_lv_cap": 14}, "late", None, detailed=True, skip_diagnostics=True
     )
     r_lv19 = inv_opt._eval_endgame_record_on_tmap(
-        {**rec, **common, "utility_gem_lv_cap": 19}, "late", tmap, detailed=True, skip_diagnostics=True
+        {**rec, **common, "utility_gem_lv_cap": 19}, "late", None, detailed=True, skip_diagnostics=True
     )
     assert r_lv14 is not None and r_lv19 is not None
     assert r_lv19["meta_comet_triggers_s"] > r_lv14["meta_comet_triggers_s"] > 0.0
@@ -361,10 +381,12 @@ def test_ee_rakiata_profile_applies_resistance_inversion(monkeypatch: pytest.Mon
 
 def test_herald_embitter_converts_extra_damage_to_cold() -> None:
     """Fix #10: Embitter on a Herald converts non-Cold extra damage to Cold in _compute_herald_attack_hit."""
-    rec, tmap = _load_stage_rec("late")
+    rec, _tmap = _load_stage_rec("late")
     nodes, kw = inv_opt._canonical_endgame_eval_kwargs(
         {
             **rec,
+            "amulet_mode": "solar",
+            "use_solar_amulet": True,
             "herald_mode": "ice",
             "meta_trigger_mode": "none",
             "use_blink": False,
@@ -373,9 +395,11 @@ def test_herald_embitter_converts_extra_damage_to_cold() -> None:
             "extra_spirit_buff": "elemental_conflux",
             "use_wind_dancer": False,
             "use_ghost_dance": False,
+            "clarity_tier": 0,
+            "precision_tier": 0,
         },
         "late",
-        travel_map=tmap,
+        travel_map=None,
         detailed=True,
         skip_diagnostics=True,
     )
@@ -475,7 +499,7 @@ def test_volatile_shades_spatial_at_pack_and_honest_clear_share_gate() -> None:
     r_chase_shroud = inv_opt._eval_endgame_record_on_tmap(
         {
             **chase_rec,
-            "clear_skill_mode": "shadow_assault",
+            "clear_skill_mode": "blade_of_night",
             "use_volatile_shades": True,
         },
         "chase",
