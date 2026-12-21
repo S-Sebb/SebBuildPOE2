@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 終局後期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<rgb(255, 220, 110)>{精魂 77/100：}鮮血之捷＋戰爭之旗。\n<green>{清怪：}風切突刺（切套裝 I）斬殺補球 → 剔骨瞬移連斬（近戰濺射）；餘球補風切居合。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 趁王硬直／安全空檔放滅世天切；後續循環補浴血之刃；滿榮耀放戰爭之旗／沙暴衝擊。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、剔骨、旋風斬、鮮血之捷、戰爭之旗、風切居合\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、浴血之刃、沙塵斬、煉獄戰吼、沙暴衝擊、狙擊者印記、旋風斬、鮮血之捷、戰爭之旗、風切居合",
+  "description": "<rgb(255, 220, 110)>{精魂 77/100：}鮮血之捷＋戰爭之旗。\n<green>{清怪：}風切突刺（切套裝 I）斬殺補球 → 剔骨瞬移連斬（近戰濺射）；餘球補迴響打擊。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 趁王硬直／安全空檔放滅世天切；後續循環補浴血之刃；滿榮耀放戰爭之旗／沙暴衝擊。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、剔骨、旋風斬、鮮血之捷、戰爭之旗、迴響打擊\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、浴血之刃、沙塵斬、煉獄戰吼、沙暴衝擊、狙擊者印記、旋風斬、鮮血之捷、戰爭之旗、迴響打擊",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -68,13 +68,6 @@
     },
     {
       "id": "area_attacks17",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "slam_area5",
       "level_interval": [
         1,
         100
@@ -458,6 +451,13 @@
       ]
     },
     {
+      "id": "stun_threshold14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "strength79",
       "level_interval": [
         1,
@@ -467,13 +467,6 @@
     },
     {
       "id": "area_attacks31",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "slam_area3",
       "level_interval": [
         1,
         100
@@ -513,7 +506,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "slow_mitigation3",
@@ -627,16 +620,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "slam_area2",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "strength54",
@@ -669,6 +653,13 @@
     },
     {
       "id": "area_attacks28",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "stun_threshold24_",
       "level_interval": [
         1,
         100
@@ -746,7 +737,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "area_attacks8",
@@ -768,7 +759,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "physical29",
@@ -783,7 +774,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "slow_mitigation8",
@@ -814,7 +805,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "duelist_mercenary_notable1",
@@ -896,6 +887,15 @@
         1,
         100
       ]
+    },
+    {
+      "id": "rage22",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<green>{武器套裝 I 天賦（風切突刺與旋風斬清怪）：}使用武器套裝 I 天賦點數配置。"
     },
     {
       "id": "strength107",
@@ -1408,7 +1408,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemRageThree",
+          "id": "Metadata/Items/Gems/SupportGemPerpetualCharge",
           "level_interval": [
             1,
             100
@@ -1417,36 +1417,15 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemSlicingWinds",
+      "id": "Metadata/Items/Gems/SkillGemEchoingStrikes",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{消耗狂怒球：}強化劍類武器附加物理傷害，攻擊時釋放 4 公尺錐形風波並附加風刃。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{消耗狂怒球（清怪）：}賦能下一次打擊並於額外位置產生殘影迴響（若滅世天切串連終結連擊等條件輔助則無法觸發迴響）。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemHeft",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
           "level_interval": [
             1,
             100

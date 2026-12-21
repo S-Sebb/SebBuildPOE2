@@ -15552,7 +15552,7 @@ def _expand_and_select_late_chase_fun_comfort(
         for sp_k in sp_set:
             _enqueue(
                 f"{a_lbl}|sp={sp_k}",
-                _make_variant_payload(a_row, sp_pre=sp_k, drop_travel=(sp_k != cur_sp)),
+                _make_variant_payload(a_row, sp_pre=sp_k, drop_travel=True),
                 tmpl_row,
             )
         if is_refined and str((a_row.get("gear_spec") or {}).get("weapon_runes") or "") != "iron_iron":
@@ -15562,7 +15562,7 @@ def _expand_and_select_late_chase_fun_comfort(
                     a_row,
                     sp_pre="wb_berserk_vit2",
                     gs_override={"weapon_runes": "iron_iron"},
-                    drop_travel=(cur_sp != "wb_berserk_vit2"),
+                    drop_travel=True,
                 ),
                 tmpl_row,
             )
@@ -15582,7 +15582,7 @@ def _expand_and_select_late_chase_fun_comfort(
                 ):
                     _enqueue(
                         f"{a_lbl}|rot={r_lbl}|sp={sp_k}",
-                        _make_variant_payload(a_row, sp_pre=sp_k, rot_override=r_kw, drop_travel=(sp_k != cur_sp)),
+                        _make_variant_payload(a_row, sp_pre=sp_k, rot_override=r_kw, drop_travel=True),
                         tmpl_row,
                     )
 
@@ -15670,6 +15670,14 @@ def _expand_and_select_late_chase_fun_comfort(
                 ("hs_cc2_rf2_sc_r3", ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Rage III"]),
                 ("hs_cc2_rf2_br2_r3", ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"]),
                 (
+                    "hs_cc2_rf2_br2_pc",
+                    ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Perpetual Charge"],
+                ),
+                (
+                    "hs_cc2_br2_pc_r3",
+                    ["Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Rage III"],
+                ),
+                (
                     "hs_cc2_sc_pc_r3",
                     ["Heavy Swing", "Close Combat II", "Supercritical", "Perpetual Charge", "Rage III"],
                 ),
@@ -15686,9 +15694,7 @@ def _expand_and_select_late_chase_fun_comfort(
                         ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Atalui's Bloodletting"],
                     ),
                 )
-            _ev_probe_bars = (
-                _ev_bars_5l if (is_refined and a_idx == 0) else (_ev_bars_5l[:2] if is_refined else _ev_bars_5l[:1])
-            )
+            _ev_probe_bars = _ev_bars_5l if (is_refined and a_idx == 0) else _ev_bars_5l[:3]
             for _ev_blbl, _ev_bsups in _ev_probe_bars:
                 # 1. FREE WS1 Weapon Mastery: Ruin (32805 Melee Splash) + anchor's verified boss rotation & map charge route
                 _enqueue(
@@ -17452,6 +17458,36 @@ def _expand_and_select_late_chase_fun_comfort(
                     f"{lbl_c}|cyc_polish={sw_lbl}",
                     _make_variant_payload(payload_by_label[lbl_c], ss_override={"Cyclone": sw_bar}),
                     tmpl_by_label[lbl_c],
+                )
+        # Also polish top Eviscerate candidates across all legal 5L Eviscerate bars (incl. Perpetual Charge / Brutality II)
+        # so Eviscerate clear_ref and fun winners are strictly locally optimal across 5L supports!
+        _ev_polish_bars: tuple[tuple[str, list[str]], ...] = (
+            ("hs_cc2_rf2_sc_r3", ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Rage III"]),
+            ("hs_cc2_rf2_br2_r3", ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"]),
+            (
+                "hs_cc2_rf2_br2_pc",
+                ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Perpetual Charge"],
+            ),
+            ("hs_cc2_br2_pc_r3", ["Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Rage III"]),
+            ("hs_cc2_sc_pc_r3", ["Heavy Swing", "Close Combat II", "Supercritical", "Perpetual Charge", "Rage III"]),
+            (
+                "hs_cc2_rf2_sc_pc",
+                ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Perpetual Charge"],
+            ),
+            ("hs_cc2_heft_br2_pc", ["Heavy Swing", "Close Combat II", "Heft", "Brutality II", "Perpetual Charge"]),
+        )
+        _ev_polish_seeds: list[tuple[float, str]] = []
+        for r_c, ok_c, lbl_c in fc_candidates_nomargin:
+            if not ok_c or str(r_c.get("clear_skill_mode") or "cyclone") != "eviscerate":
+                continue
+            _ev_polish_seeds.append((float((r_c.get("clearing") or {}).get("clear_dps", 0.0)), lbl_c))
+        _ev_polish_seeds.sort(key=lambda x: (-x[0], x[1]))
+        for _clr_ev, lbl_ev in _ev_polish_seeds[:3]:
+            for _ep_lbl, _ep_bar in _ev_polish_bars:
+                _enqueue(
+                    f"{lbl_ev}|ev_polish={_ep_lbl}",
+                    _make_variant_payload(payload_by_label[lbl_ev], ss_override={"Eviscerate": _ep_bar}),
+                    tmpl_by_label[lbl_ev],
                 )
     n_cyc_polish = len(tasks) - n_round1 - n_anoint_sweep
     if len(tasks) > n_round1:

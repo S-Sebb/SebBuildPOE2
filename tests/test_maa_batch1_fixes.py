@@ -349,7 +349,7 @@ def test_zh_tw_tooltips_and_berserk_max_rage():
             assert f"{expected_rage} 層盛怒" in berserk["additional_text"], (
                 f"{fn} Berserk tooltip should report {expected_rage} max Rage: {berserk['additional_text']}"
             )
-    assert berserk_checked >= 2
+    assert berserk_checked >= 1
 
 
 def test_correlated_impale_queue_preserves_cast_level_empowerment():

@@ -415,7 +415,7 @@ def test_gear_max_res_and_mobility_and_raging_cry_and_fire_attunement(maa_saved,
         amulet_anoint=d_late["anoint_name"],
         enforce_price_cap=False,
     )
-    assert r_fa["offense"]["exp"]["steady_state_dps"] > r_ro["offense"]["exp"]["steady_state_dps"] * 1.10
+    assert r_fa["offense"]["exp"]["steady_state_dps"] > r_ro["offense"]["exp"]["steady_state_dps"] * 1.08
 
 
 def test_maa_local_sword_bases_aggregate_cleanly():

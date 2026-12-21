@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 頂配",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<rgb(255, 220, 110)>{精魂 157/162：}鮮血之捷＋戰爭之旗＋狂戰。\n<green>{清怪：}套裝 III 交鋒／風切突刺補球 → 剔骨瞬移連斬（近戰濺射）；餘球補風切居合。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 趁王硬直／安全空檔放滅世天切；後續循環補浴血之刃；滿榮耀放戰爭之旗／沙暴衝擊。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、剔骨、旋風斬、鮮血之捷、戰爭之旗、沸騰之鐵、交鋒、風切居合、狂戰\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、浴血之刃、沙塵斬、煉獄戰吼、沙暴衝擊、狙擊者印記、旋風斬、鮮血之捷、戰爭之旗、沸騰之鐵、交鋒、風切居合、狂戰",
+  "description": "<rgb(255, 220, 110)>{精魂 120/162：}閃現＋鮮血之捷。\n<green>{清怪：}套裝 III 交鋒／風切突刺補球 → 剔骨瞬移連斬（近戰濺射）；餘球補風切居合。\n<orange>{打王：}狙擊者印記（切套裝 II） → 旋風斬疊 8 連擊 → 沙塵斬 → 煉獄戰吼 → 趁王硬直／安全空檔放滅世天切；後續循環補浴血之刃；滿榮耀放沙暴衝擊。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、剔骨、旋風斬、鮮血之捷、閃現、沸騰之鐵、交鋒、風切居合\n<rgb(110, 195, 255)>{套裝 II：}滅世天切、浴血之刃、沙塵斬、煉獄戰吼、沙暴衝擊、狙擊者印記、旋風斬、鮮血之捷、閃現、沸騰之鐵、交鋒、風切居合",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -37,7 +37,7 @@
         100
       ],
       "weapon_set": 2,
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "attributes72",
@@ -90,7 +90,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "armour5",
@@ -286,14 +286,14 @@
       ]
     },
     {
-      "id": "melee56",
+      "id": "stun_threshold7",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack23_",
+      "id": "melee56",
       "level_interval": [
         1,
         100
@@ -349,7 +349,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "warcries2",
@@ -364,7 +364,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "attack_speed42",
@@ -535,7 +535,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "area_attacks31",
@@ -571,7 +571,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "attributes44",
@@ -603,7 +603,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "attack_speed29",
@@ -731,14 +731,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "two_handed14",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "warcries4",
@@ -767,7 +760,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "attributes65",
@@ -775,7 +768,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "attributes30_",
@@ -783,7 +776,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "strength40_",
@@ -835,7 +828,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "strength83",
@@ -844,7 +837,7 @@
         100
       ],
       "weapon_set": 2,
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "strength24_",
@@ -867,7 +860,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "area_attacks22",
@@ -890,7 +883,7 @@
         100
       ],
       "weapon_set": 2,
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "duelist_mercenary_notable1",
@@ -995,6 +988,13 @@
     },
     {
       "id": "attack_speed28",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "stun_threshold11",
       "level_interval": [
         1,
         100
@@ -1465,7 +1465,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂：}引爆失血敵人，爆炸命中使周圍敵人癱瘓，降低移動速度與閃避值。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{30 精魂（20% 品質 19% 失血爆炸）：}清怪補刀並常駐提升流血幅度，不會自我連鎖。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -1498,22 +1498,15 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemWarBanner",
+      "id": "Metadata/Items/Gem/SkillGemBlink",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{27 精魂（20% 品質）：}滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
+      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{60 精魂（須兩套武器皆啟用）：}將翻滾替換為瞬移法術，大幅提升位移手感。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
           "level_interval": [
             1,
             100
@@ -1659,23 +1652,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gem/SkillGemBerserk",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{70 精魂（20% 品質 +10% 盛怒效果）：}46 層盛怒提供 +69% 盛怒效果。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemVitalityTwo",
           "level_interval": [
             1,
             100

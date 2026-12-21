@@ -1625,6 +1625,50 @@ def plan_per_stage_travel_maps(
             if not progressed_78:
                 break
 
+    # 3d. Eliminate unnecessary Late -> Chase (stage 9 -> 10) travel flips without perturbing Acts 1-8!
+    if 9 in maps_by_snum and 10 in maps_by_snum:
+        for _ in range(16):
+            t9, t10 = maps_by_snum[9], maps_by_snum[10]
+            flips_910 = [k for k in sorted(set(t9) & set(t10), key=int) if t9[k] != t10[k]]
+            if not flips_910:
+                break
+            progressed_910 = False
+            # Swap-pair cancellation (preserves exact STR/DEX/INT counts on Stage 9 or Stage 10!)
+            for idx_a, ka in enumerate(flips_910):
+                for kb in flips_910[idx_a + 1 :]:
+                    if t9[ka] == t10[kb] and t9[kb] == t10[ka]:
+                        for tgt_s, src_map in ((10, t9), (9, t10)):
+                            trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                            trial[tgt_s][ka] = src_map[ka]
+                            trial[tgt_s][kb] = src_map[kb]
+                            if _transitions_legal(trial) and _stage_sets_legal(tgt_s, trial[tgt_s]):
+                                maps_by_snum = trial
+                                progressed_910 = True
+                                break
+                    if progressed_910:
+                        break
+                if progressed_910:
+                    break
+            if progressed_910:
+                continue
+            for k in flips_910:
+                # Option A: align Chase to Late (0 change to Late).
+                trial_c = {s: dict(m) for s, m in maps_by_snum.items()}
+                trial_c[10][k] = t9[k]
+                if _transitions_legal(trial_c) and _stage_sets_legal(10, trial_c[10]):
+                    maps_by_snum = trial_c
+                    progressed_910 = True
+                    break
+                # Option B: align Late to Chase (0 change to Acts 1-8 or Chase).
+                trial_l = {s: dict(m) for s, m in maps_by_snum.items()}
+                trial_l[9][k] = t10[k]
+                if _transitions_legal(trial_l) and _stage_sets_legal(9, trial_l[9]):
+                    maps_by_snum = trial_l
+                    progressed_910 = True
+                    break
+            if not progressed_910:
+                break
+
     # Hard verification: EVERY stage satisfies Set I & Set II reqs AND EVERY transition obeys STAGE_RESPEC_LIMITS!
     for snum in snums:
         _, alloc_nodes, req_s, req_d, req_i, gs, gd, gi = input_by_snum[snum]

@@ -633,6 +633,14 @@ def _score_endgame_job(job):
     return None
 
 
+def _score_endgame_job_screen(job):
+    tier, payload = job
+    result = optimizer._eval_endgame_passive_candidate(payload, tier=tier, ehp_tie_weight=0.0, impale_max_states=24)
+    if result and result["legal"] and optimizer.meets_pob_ehp_threshold(tier, result["mapping_ehp_est"]):
+        return float(result["objective"])
+    return None
+
+
 def _score_campaign_job(job):
     stage, rec, ids, tmap, lesson = job
     result = campaign_opt.evaluate_campaign_act(
@@ -2122,18 +2130,36 @@ def refine_anoints(pack: dict, *, workers: int = 4) -> None:
         tier_slices[tier] = (start, len(all_jobs))
 
     with _make_executor(workers) if workers > 1 and all_jobs else nullcontext() as executor:
-        all_scores = (
-            list(executor.map(_score_endgame_job, all_jobs, chunksize=8))
+        screen_scores = (
+            list(executor.map(_score_endgame_job_screen, all_jobs, chunksize=8))
             if executor
-            else list(map(_score_endgame_job, all_jobs))
+            else list(map(_score_endgame_job_screen, all_jobs))
+        )
+        # Re-evaluate top 24 screened anoints per tier (+ baseline) with full exact impale states
+        # so screening never alters the exact final anoint ordering.
+        exact_jobs: list[tuple[str, dict]] = []
+        exact_meta: dict[str, tuple[list[str], int, int, int]] = {}
+        for tier, names in tier_names.items():
+            lo, hi = tier_slices[tier]
+            t_scores = screen_scores[lo:hi]
+            valid_idx = [i for i, sc in enumerate(t_scores) if sc is not None]
+            keep_idx = sorted({0, *sorted(valid_idx, key=lambda i: (-float(t_scores[i]), names[i]))[:24]})
+            e_lo = len(exact_jobs)
+            for i in keep_idx:
+                exact_jobs.append(all_jobs[lo + i])
+            exact_meta[tier] = ([names[i] for i in keep_idx], e_lo, len(exact_jobs), len(valid_idx))
+        exact_scores = (
+            list(executor.map(_score_endgame_job, exact_jobs, chunksize=2))
+            if executor and exact_jobs
+            else list(map(_score_endgame_job, exact_jobs))
         )
 
     for tier, names in tier_names.items():
         row = pack[tier]
-        lo, hi = tier_slices[tier]
-        scores = all_scores[lo:hi]
-        valid = [(score, name) for score, name in zip(scores, names, strict=True) if score is not None]
-        for score, name in sorted(valid, key=lambda pair: -pair[0]):
+        short_names, e_lo, e_hi, n_valid_screen = exact_meta[tier]
+        scores = exact_scores[e_lo:e_hi]
+        valid = [(score, name) for score, name in zip(scores, short_names, strict=True) if score is not None]
+        for score, name in sorted(valid, key=lambda pair: (-pair[0], pair[1])):
             if name == names[0]:
                 break
             trial = dict(row, anoint_name=name)
@@ -2150,7 +2176,7 @@ def refine_anoints(pack: dict, *, workers: int = 4) -> None:
                 break
         row["search_evidence"]["final_anoints"] = {
             "checked": len(names),
-            "passed_simulation": len(valid),
+            "passed_simulation": n_valid_screen,
             "selected": row["anoint_name"],
         }
 

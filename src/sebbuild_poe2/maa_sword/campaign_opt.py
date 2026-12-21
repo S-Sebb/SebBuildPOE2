@@ -4422,11 +4422,13 @@ def evaluate_campaign_act(
     if boss_sk == "Worldcutter":
         _bench_boss_melee_raw = float(spec["boss_incoming_dps"]) * 1.5
         _bench_taken = _bench_boss_melee_raw * (1.0 - M.enemy_armour_reduction(armour, _bench_boss_melee_raw))
-        _eff_stun_dmg = _bench_taken * 1.5  # Priority-1 melee physical 1.5x stun multiplier
-        if st.get("unwavering_stance", 0.0) > 0.5:
-            _wc_ls_p = 0.0
-        else:
-            _wc_ls_p = min(1.0, max(0.0, (_eff_stun_dmg / max(1.0, wc_stun_thresh) - 0.15) / 0.85))
+        _wc_ls_p = E.compute_monster_melee_light_stun_chance(
+            _bench_taken,
+            0.0,
+            wc_stun_thresh,
+            unwavering_stance=(st.get("unwavering_stance", 0.0) > 0.5),
+            es_above_hit=False,
+        )
         wc_light_stun_chance_pct = round(_wc_ls_p * 100.0, 2)
         _exp_hits_in_chan = (wc_channel_s / 1.5) * avoid_mult
         _wc_p_cancel = 1.0 - (1.0 - _wc_ls_p) ** max(0.0, _exp_hits_in_chan)

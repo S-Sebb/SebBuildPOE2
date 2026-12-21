@@ -503,6 +503,7 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
     r_tmp, _, it_tmp, _, _ = _replay(
         "chase",
         p_chase,
+        anoint_name="Ingenuity",
         spirit_preset="blink_berserk",
         heralds=[],
         gear_spec={**p_chase["gear_spec"], "body_mode": "temporalis", "helm_rune": "Quipolatl's Soul Core of Flow"},
@@ -542,7 +543,16 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
 
     # 5. Choir of the Storm, Trampletoe, Venopuncture, Atziri's Acuity (Vaal Pact + Royal Queen)
     p_choir_in = copy.deepcopy(p_chase)
-    p_choir_in.setdefault("manual_actions", {}).setdefault("rotation_flags", {})["use_slicing_winds"] = False
+    p_choir_in["weapon_set_1_nodes"] = []
+    p_choir_in["weapon_set_2_nodes"] = []
+    p_choir_in["searched_supports"] = {
+        **copy.deepcopy(p_chase["searched_supports"]),
+        "Sniper's Mark": ["Cooldown Recovery II", "Efficiency II"],
+        "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Mobility"],
+    }
+    p_choir_in.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
+        {"use_slicing_winds": False, "use_blink": False}
+    )
     r_choir, _, _, _, _ = _replay(
         "chase",
         p_choir_in,
@@ -550,8 +560,10 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
         clear_skill_mode="cyclone",
         spirit_preset="hob_berserk_vit2",
         use_slicing_winds=False,
+        use_blink=False,
         gear_spec={
             **p_chase["gear_spec"],
+            "helm_mode": "rare",
             "amulet_mode": "choir_of_the_storm",
             "boots_mode": "trampletoe",
             "boots_rune": "Perfect Glacial Rune",
@@ -751,16 +763,22 @@ def test_pr3_review_regressions_end_to_end(saved_maa_results: dict) -> None:
     ):
         p_am = copy.deepcopy(p_chase)
         p_am.pop("travel_allocs", None)
+        p_am["anoint_name"] = "Ingenuity"
         p_am["clear_skill_mode"] = "cyclone"
         p_am["spirit_preset"] = "hob_wb_berserk_vit2"
         p_am["gear_spec"] = {
             **p_am["gear_spec"],
+            "helm_mode": "rare",
             "amulet_mode": am_mode,
+            "belt_mode": "mageblood_crit_res",
             "ring2_mode": "rare",
             "special_variants": (),
         }
-        p_am.setdefault("manual_actions", {}).setdefault("rotation_flags", {})["use_slicing_winds"] = False
+        p_am.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
+            {"use_slicing_winds": False, "use_blink": False}
+        )
         p_am["use_slicing_winds"] = False
+        p_am["use_blink"] = False
         p_am["weapon_set_1_nodes"] = []
         p_am["weapon_set_2_nodes"] = []
         _, rout_am, _, err_am = opt._worker_maa_fun_comfort_eval((0, "chase", p_am))
@@ -939,16 +957,22 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
     # 2. Single-group XML `<Skill>` export for Meta skills (`Cast on Critical` + `Comet`, `Blasphemy` + `Vulnerability`)!
     p_coc = copy.deepcopy(p_chase)
     p_coc.pop("travel_allocs", None)
+    p_coc["anoint_name"] = "Ingenuity"
     p_coc["clear_skill_mode"] = "cyclone"
     p_coc["spirit_preset"] = "hob_wb_berserk_vit2"
     p_coc["gear_spec"] = {
         **p_coc["gear_spec"],
+        "helm_mode": "rare",
         "amulet_mode": "absent_coc",
+        "belt_mode": "mageblood_crit_res",
         "ring2_mode": "rare",
         "special_variants": (),
     }
-    p_coc.setdefault("manual_actions", {}).setdefault("rotation_flags", {})["use_slicing_winds"] = False
+    p_coc.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
+        {"use_slicing_winds": False, "use_blink": False}
+    )
     p_coc["use_slicing_winds"] = False
+    p_coc["use_blink"] = False
     p_coc["weapon_set_1_nodes"] = []
     p_coc["weapon_set_2_nodes"] = []
     _, rout_coc, _, err_coc = opt._worker_maa_fun_comfort_eval((0, "chase", p_coc))

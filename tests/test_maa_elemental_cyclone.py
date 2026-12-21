@@ -1176,6 +1176,9 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
             {"rd_kill"} if saved[t_nm].get("clear_skill_mode", "cyclone") == "cyclone" else {"rd_kill", "none"}
         )
         for key in ("chosen_mark_only_sensitivity", "chosen_without_eternal_mark", "chosen_with_eternal_mark"):
+            if key == "chosen_with_eternal_mark" and not routes[key].get("legal", True):
+                assert "attr shortfall" in str(routes[key].get("rejected_reason") or "")
+                continue
             assert routes[key]["map_charge_route"] in allowed_routes, f"{t_nm} {key}: {routes[key]['map_charge_route']}"
             assert "mark_only_pack" not in routes[key]
         multi = routes["chosen_mark_only_sensitivity"]["map_scenarios"]["multi_pack_chain"]
