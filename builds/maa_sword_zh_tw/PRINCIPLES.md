@@ -12,12 +12,12 @@ For shared PoE2 1.0 formulas (`BASE_SKILL_GEM_SLOTS = 9`, `fun_comfort`, `Light 
 
 All 10 stages stay coherently on **Master at Arms (`Duelist1`)** with **`0` travel-attribute flips across all 9 transitions**, **`0/10` respec** on both `Act 6 → Early` (`0` removals, `0` flips, `5` shared→WS2 reassignments) and `Early → Mid` (`0` removals, `0` flips, `4` WS reassignments; `Mid → Late` `59` removals / `0` flips; `Late → Chase` `37` removals / `0` flips), and **`0` Blink** (preserving PoE2's 0-CD Dodge Roll).
 
-- **Legal Skill Gem Slots Across All 10 Stages (`6/7/8/9/9/9/9/9/10/10`):** Acts 1–6 and Early/Mid equip **`0` Unset Rings** (`<= 9` base slots). Late and Chase equip **`1` honest `Unset Ring` (`潛能之戒`)** on Ring 2 (`10/10` slots) to fit `Blood Rage` cleanly with **`0` WS3 Greentusk swap**.
+- **Legal Skill Gem Slots Across All 10 Stages (`5/7/8/9/9/9/9/9/10/10`):** Acts 1–6 (`5/9` on Act 1 because `Sword Slash` is a free default weapon attack per `core/gem_meta.py:635,2237-2239`) and Early/Mid equip **`0` Unset Rings** (`<= 9` base slots). Late and Chase equip **`1` honest `Unset Ring` (`潛能之戒`)** on Ring 2 (`10/10` slots) to fit `Blood Rage` cleanly with **`0` WS3 Greentusk swap**.
 
 ### Campaign Acts 1–6 (`0` Respec, `0` Travel Flips, `0` Unset Rings, `0` Gear Spirit)
 | Stage | Level / Pts | Clear Skill | Boss Skill | Clear DPS | Boss DPS | Life | Spirit | Slots |
 |---|---|---|---|---:|---:|---:|---:|---:|
-| Act 1 | `Lv16` / `19p` | `Charged Slash` (`Lightning Att`, `Rage I`) | `Perforate` (`穿刺`: `Conc Area`, `Brutality I`) | `418` | `624` | `550` | `30/30` | `6/9` |
+| Act 1 | `Lv16` / `19p` | `Charged Slash` (`Lightning Att`, `Rage I`) | `Perforate` (`穿刺`: `Conc Area`, `Brutality I`) | `418` | `624` | `550` | `30/30` | `5/9` |
 | Act 2 | `Lv28` / `36p` | `Charged Slash` (`Light Att`, `Rage I`, `Ele Arm I`) | `Perforate` (`Conc Area`, `Execute I`, `Brutality II`) | `1,386` | `2,185` | `784` | `30/30` | `7/9` |
 | Act 3 | `Lv44` / `56p` | `Cyclone` (`旋風斬`: `Mobility`, `Momentum`, `Pin` + `Combat Frenzy`) | `Perforate` (`Conc Area`, `CC I`, `Brutality II`) | `3,658` | `4,941` | `1,510` | `60/60` | `8/9` |
 | Act 4 | `Lv54` / `70p` | `Cyclone` (`Mobility`, `Momentum`, `Burgeon II`, `Pin` + `Combat Frenzy`) | `Perforate` (`Conc Area`, `Heavy Swing`, `CC I`, `Brutality II`) | `10,038` | `15,889` | `2,045` | `60/60` | `9/9` |
@@ -48,9 +48,9 @@ Audited directly from `data/results/maa_sword_results.json` (`search_evidence.de
 |---|---|---:|---:|---:|---|---:|---|
 | **Late** | **`Eviscerate` (Winner, `10/10` Unset Ring)** | **`939,699` / `920,094`** (`85.8%`) | **`401,661`** (`78.5%`) | `3,119` / `12,774` *(live `12,686`)* | **`6/7`** | **`144.71`** | **PASS — Winner** (`0` WS3 swap) |
 | | `WS3 Greentusk Eviscerate` (9-slot alt) | `927,647` / `908,293` (`84.7%`) | `430,961` (`84.3%`) | `3,119` / `12,774` | `6/7` | `135.79` | PASS — Runner-up (`-8.92` fun, weapon-swap clutter) |
-| | `Cyclone` | `1,044,116` / `1,029,139` (`96.0%`) | `214,833` (`42.0%`) | `3,119` / `12,774` | `4/7` | `110.15` | Fails `75%` clear floor & `5/7` fun gate |
-| | `Infernal Step` | `512,773` / `504,924` (`47.1%`) | `36,067` (`7.1%`) | `3,372` / `13,335` | `4/7` | `112.80` | Fails boss/clear floors & `5/7` fun gate |
-| **Chase** | **`Eviscerate` (Shipped Winner, `10/10` Unset Ring)** | **`1,936,305` / `1,971,209`** (`100.0%` / `99.7%`) | **`861,433`** (`76.7%`) | `3,051` / `17,252` *(live `17,051`)* | **`6/7`** | **`147.72`** | **PASS — Winner** (`0` WS3 swap, peak boss DPS) |
+| | `Cyclone` | `1,044,116` / `1,029,139` (`95.6%`) | `214,833` (`42.0%`) | `3,119` / `12,774` | `4/7` | `110.15` | Fails `75%` clear floor & `5/7` fun gate |
+| | `Infernal Step` | `512,773` / `504,924` (`46.9%`) | `36,067` (`7.1%`) | `3,372` / `13,335` | `4/7` | `112.80` | Fails boss/clear floors & `5/7` fun gate |
+| **Chase** | **`Eviscerate` (Shipped Refined Winner, `10/10` Unset Ring)** | **`1,936,305` / `1,971,209`** (`99.7%`) | **`861,433`** (`76.7%`) | `3,051` / `17,252` *(live `17,051`)* | **`6/7`** | **`147.72`** | **PASS — Shipped Winner** *(pre-polish H2H row: `1,889,066 / 1,913,747`, fun `146.73`)* |
 | | `WS3 Greentusk Eviscerate` (9-slot alt) | `1,646,139` / `1,681,041` (`85.0%`) | `870,304` (`77.5%`) | `3,083` / `17,421` | `6/7` | `136.11` | PASS — Runner-up (`-11.61` fun, `-15%` boss) |
 | | `Cyclone` | `1,797,887` / `1,837,060` (`92.9%`) | `535,200` (`47.7%`) | `3,051` / `17,252` | `4/7` | `113.03` | Fails `75%` clear floor & `5/7` fun gate |
 | | `Infernal Step` | `1,438,079` / `1,473,598` (`74.3%`) | `129,303` (`11.5%`) | `3,098` / `15,852` | `6/7` | `142.91` | Fails `75%` boss & clear floors |
@@ -59,7 +59,7 @@ Audited directly from `data/results/maa_sword_results.json` (`search_evidence.de
 
 ## 3. Confirmed 1.0 Mechanics & Official `zh-TW` Standards
 
-1. **Strict Set I (`Ruin`) / Set II (`Malice`) Weapon Mastery Isolation (`Manifold Master` `50042`):** Shares a single 2H Greatsword across Set I and Set II with zero mid-boss weapon swaps (`boss_all_ws2 = True`). Set I binds clearing (`Eviscerate`, `Rending Dash`, `Blood Rage`) exclusively to `Weapon Mastery: Ruin` (`32805`: Melee Splash on `Eviscerate` Strikes + `+1 Glory on kill`); Set II binds bossing (`Worldcutter`, `Cyclone`, `Bloodied Blade`, `Sand Scour`, `Infernal Cry`, `Sniper's Mark`) exclusively to `Weapon Mastery: Malice` (`8478` Empowered Impale) with zero cross-set leakage. Per `Rending_Dash.txt:45-57`, `Rending Dash` (`風切突刺`) lacks the `Strike` tag and never receives `Ruin` Melee Splash.
+1. **Strict Set I (`Ruin`) / Set II (`Malice`) Weapon Mastery Isolation (`Manifold Master` `50042`):** Shares a single 2H Greatsword across Set I and Set II with zero mid-boss weapon swaps (`boss_all_ws2 = True`). Set I binds clearing (`Eviscerate`, `Rending Dash`, `Blood Rage`) exclusively to `Weapon Mastery: Ruin` (`32805`: Melee Splash on `Eviscerate` Strikes + `+1 Glory on kill`); Set II binds Late & Chase bossing (`Worldcutter`, `Cyclone`, `Sand Scour`, `Infernal Cry`, `Sniper's Mark`; `Bloodied Blade` is disabled in Late & Chase exports) exclusively to `Weapon Mastery: Malice` (`8478` Empowered Impale) with zero cross-set leakage. Per `Rending_Dash.txt:45-57`, `Rending Dash` (`風切突刺`) lacks the `Strike` tag and never receives `Ruin` Melee Splash.
 2. **Chronological 4-Scenario `Eviscerate` Clear Replay (`maa_sword/engine.py:14201-15115`):** Replaces static approximations with a cold-start (`0` Frenzy / `0` Rage) chronological replay across `dense_packs` (`631.2k` Late / `1.33M` Chase), `multi_pack_chain` (`450.2k` / `958.4k`), `sparse_packs` (`125.3k` / `221.3k` with real walking time), and `tough_rare` (`318.4k` / `796.2k`): strictly **`0.0` Frenzy gained during `Eviscerate`**, post-CD `Bait and Switch` (`4.0s` Recently ICD + real hit-taken exposure), consistent **`12.0m`** kill-expanded radius cap (`10.85m` Late / `10.14m` Chase average), and proportional boundary kill truncation.
 3. **Honest `The Taming`, Campaign `Sandblast` Glory Lockout, & `Uruk's Smelting` / `Zerphi's Infamy` Outcomes:**
    - **`The Taming` (`maa_sword/engine.py:13544-13589`):** Models exact expected distinct elemental ailments `sum(p_i) = 3 * p` (`1.35` at `45%`, `1.20` at `40%`) with **zero hidden Shock**; trails rare rings/Unset Ring (`444.9k` Late / `632.7k` Chase boss).
