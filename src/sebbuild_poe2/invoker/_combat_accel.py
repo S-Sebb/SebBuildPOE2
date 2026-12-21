@@ -642,6 +642,8 @@ _CAMP_BOSS_KEYS: tuple[str, ...] = (
     "despair",
     "freezing_mark",
     "snipers_mark",
+    "dreamers_wrath",
+    "blade_vortex",
 )
 _CAMP_DEBUFF_MAP: dict[str, int] = {
     "none": -1,
@@ -811,6 +813,17 @@ class CampBossInput(ctypes.Structure):
         ("debuff_cast_dt", ctypes.c_double),
         ("debuff_recast_s", ctypes.c_double),
         ("fm_frz_more", ctypes.c_double),
+        ("ho_chayula_active", ctypes.c_int32),
+        ("hoc_decay_per_hit", ctypes.c_double),
+        ("camp_hoc_dmg_per_decay_boss", ctypes.c_double),
+        ("wrath_dt_s", ctypes.c_double),
+        ("eff_leech_chaos_frac", ctypes.c_double),
+        ("has_bv", ctypes.c_int32),
+        ("bv_cost_s_c", ctypes.c_double),
+        ("bv_blades_per_s", ctypes.c_double),
+        ("bv_max_hits_boss", ctypes.c_double),
+        ("bv_hit_boss_c", ctypes.c_double),
+        ("extra_impale_extract", ctypes.c_int32),
     ]
 
 
@@ -822,8 +835,8 @@ class CampBossOutput(ctypes.Structure):
         ("min_mana_pct", ctypes.c_double),
         ("oom", ctypes.c_int32),
         ("oom_60s", ctypes.c_int32),
-        ("paid", ctypes.c_int32 * 11),
-        ("failed", ctypes.c_int32 * 11),
+        ("paid", ctypes.c_int32 * 13),
+        ("failed", ctypes.c_int32 * 13),
         ("spend_tot", ctypes.c_double),
         ("rec_tot", ctypes.c_double),
         ("leech_tot", ctypes.c_double),
@@ -1345,6 +1358,7 @@ class PackClearOutput(ctypes.Structure):
         ("ml_total_on_hit_effective", ctypes.c_double),
         ("ml_total_flask_effective", ctypes.c_double),
         ("meta_comet_clear_procs", ctypes.c_int32),
+        ("cap_meta_comet", ctypes.c_double),
     ]
 
 
@@ -1454,6 +1468,7 @@ def run_pack_clear_cpp(
         "volatile_shades_procs": int(out.volatile_shades_procs),
         "frozen_spite_procs": int(out.frozen_spite_procs),
         "meta_comet_clear_procs": int(out.meta_comet_clear_procs),
+        "cap_meta_comet": out.cap_meta_comet,
         "sustain_ok": m_sustain_ok,
         "oom_events": int(out.ml_oom_events),
         "clear_dps": layout_clear_dps,

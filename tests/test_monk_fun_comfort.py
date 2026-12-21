@@ -197,12 +197,7 @@ def test_saved_invoker_results_have_fun_comfort_evidence_and_no_megalomaniac() -
         assert bd["criteria_met_count"] == sum(bd["criteria"].values()) >= 5
         assert bd["verified_flashy_visual_sources"] == list(fc.resolve_visual_sources(metrics))
         assert bd["verified_auto_trigger_sources"] == list(fc.resolve_auto_trigger_sources(metrics))
-        saved_other_fun = [
-            s
-            for s in bd["verified_other_fun_sources"]
-            if not (s == "uhtred_3charge_blink" and metrics.has_blink and metrics.blink_cd_s > 4.0)
-        ]
-        assert saved_other_fun == list(fc.resolve_other_fun_sources(metrics))
+        assert bd["verified_other_fun_sources"] == list(fc.resolve_other_fun_sources(metrics))
         assert bd["passes_floor"] is True
         assert bd["boss_ratio"] >= 0.75
         assert bd["clear_ratio"] >= 0.75
@@ -373,6 +368,10 @@ def test_7criterion_canonical_tokens_and_breakdown_persistence() -> None:
         "monk_open_diag": {
             "meta_trigger_mode": "coea_comet",
             "meta_comet_triggers_s": 0.9,
+            "meta_comet_boss_dps": 800_000.0,
+            "meta_comet_boss_share_pct": 6.67,
+            "meta_comet_clear_procs": 6.0,
+            "meta_comet_clear_share_pct": 8.0,
             "batwing_brume_active": True,
             "batwing_brume_cd_s": 2.5,
             "temporalis_active": True,

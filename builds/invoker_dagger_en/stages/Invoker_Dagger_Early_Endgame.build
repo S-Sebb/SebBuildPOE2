@@ -1,19 +1,34 @@
 {
-  "name": "Early - Invoker Dagger",
-  "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
+  "name": "Early - Acolyte of Chayula Dagger",
+  "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<green>{Clear:} Shroud -> Shadow Assault\n<orange>{Boss:} Whispers -> Eclipse -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Elemental Expression, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Ghost Dance, Elemental Conflux\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Elemental Expression, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Ghost Dance, Elemental Conflux",
-  "ascendancy": "Monk2",
+  "description": "<green>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Whispers -> Eclipse -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Blade of Night, Into the Breach, Herald of Chayula, Archon of Chayula, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Attrition\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Blade of Night, Into the Breach, Herald of Chayula, Archon of Chayula, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Attrition",
+  "ascendancy": "Monk3",
   "passives": [
     {
-      "id": "elemental27",
+      "id": "area_attacks58",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "area_attacks58",
+      "id": "physical1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "intelligence18",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "witch_sorceress_notable2",
       "level_interval": [
         1,
         100
@@ -28,22 +43,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "criticals11",
+      "id": "energy_shield35",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "intelligence64",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "shadow_stealth4",
+      "id": "monkchakra1",
       "level_interval": [
         1,
         100
@@ -86,7 +93,15 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "evasion_and_energy_shield20",
+      "id": "intelligence9",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "energy_shield37",
       "level_interval": [
         1,
         100
@@ -108,6 +123,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "intelligence84",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "dexterity41",
       "level_interval": [
         1,
@@ -116,29 +139,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "elemental32",
+      "id": "energy_shield10_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "evasion_and_energy_shield18",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dexterity42",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "evasion_and_energy_shield27",
+      "id": "attack_speed46",
       "level_interval": [
         1,
         100
@@ -153,12 +161,42 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "intelligence66",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "intelligence7",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "monkchakra2_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "intelligence4",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "evasion_and_energy_shield16",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "melee38",
@@ -168,7 +206,7 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield36",
+      "id": "monkchakra3",
       "level_interval": [
         1,
         100
@@ -182,55 +220,11 @@
       ]
     },
     {
-      "id": "criticals14",
+      "id": "area_attacks51",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "attack_speed10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "elemental41_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "jewel_slot1996",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n15% increased Critical Damage Bonus"
-    },
-    {
-      "id": "criticals23",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attributes56",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity44",
@@ -239,14 +233,6 @@
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "intelligence62",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed30",
@@ -263,15 +249,14 @@
       ]
     },
     {
-      "id": "dexterity40",
+      "id": "attack42",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      ]
     },
     {
-      "id": "attack42",
+      "id": "monkchakra6",
       "level_interval": [
         1,
         100
@@ -285,13 +270,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield12_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "melee14_",
       "level_interval": [
         1,
@@ -299,15 +277,7 @@
       ]
     },
     {
-      "id": "dexterity7",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "shadow_stealth21",
+      "id": "physical5",
       "level_interval": [
         1,
         100
@@ -334,14 +304,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "attack_speed11",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "jewel_slot2003",
@@ -350,13 +313,6 @@
         100
       ],
       "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n15% increased Critical Damage Bonus"
-    },
-    {
-      "id": "cold39__",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "attributes75",
@@ -368,6 +324,13 @@
     },
     {
       "id": "criticals3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed37",
       "level_interval": [
         1,
         100
@@ -388,7 +351,14 @@
       ]
     },
     {
-      "id": "shadow_stealth19",
+      "id": "criticals10",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "physical2",
       "level_interval": [
         1,
         100
@@ -400,10 +370,24 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "melee15",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning41",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning42",
       "level_interval": [
         1,
         100
@@ -417,14 +401,22 @@
       ]
     },
     {
-      "id": "area_attacks48",
+      "id": "attack24",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack24",
+      "id": "jewel_slot2001",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n15% increased Critical Damage Bonus"
+    },
+    {
+      "id": "criticals17",
       "level_interval": [
         1,
         100
@@ -438,14 +430,15 @@
       ]
     },
     {
-      "id": "cold28",
+      "id": "intelligence17",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "attack_speed36",
+      "id": "physical32__",
       "level_interval": [
         1,
         100
@@ -457,15 +450,14 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "attributes68",
+      "id": "physical30",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
       "id": "dexterity43",
@@ -474,6 +466,21 @@
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "decay4",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attributes25",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack22",
@@ -490,40 +497,11 @@
       ]
     },
     {
-      "id": "attack_speed27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals15",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack18",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "attributes69",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "shadow_impale18",
@@ -533,14 +511,22 @@
       ]
     },
     {
-      "id": "area_attacks47",
+      "id": "intelligence85",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "energy_shield12",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "shadow_monk_notable2",
+      "id": "mana_flasks10",
       "level_interval": [
         1,
         100
@@ -584,6 +570,13 @@
       ]
     },
     {
+      "id": "chaos6",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "accuracy30",
       "level_interval": [
         1,
@@ -598,6 +591,21 @@
       ]
     },
     {
+      "id": "mana_flasks8",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "intelligence5",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
       "id": "criticals12",
       "level_interval": [
         1,
@@ -605,7 +613,15 @@
       ]
     },
     {
-      "id": "elemental22",
+      "id": "intelligence3",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "area_attacks52",
       "level_interval": [
         1,
         100
@@ -617,7 +633,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack27",
@@ -641,6 +657,13 @@
       ]
     },
     {
+      "id": "chaos8",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity9",
       "level_interval": [
         1,
@@ -657,28 +680,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "evasion_and_energy_shield30",
+      "id": "chaos35",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "evasion_and_energy_shield32",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "fire34",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "intelligence10",
+      "id": "intelligence19",
       "level_interval": [
         1,
         100
@@ -686,28 +695,22 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "elemental26",
+      "id": "intelligence10",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "energy_shield16",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "evasion_and_energy_shield35_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_stealth11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "elemental16",
+      "id": "mana_flasks4_",
       "level_interval": [
         1,
         100
@@ -721,63 +724,63 @@
       ]
     },
     {
-      "id": "AscendancyMonk2Start",
+      "id": "AscendancyMonk3Start",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Small4",
+      "id": "AscendancyMonk3Small5",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Notable4",
+      "id": "AscendancyMonk3Small6",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Small3",
+      "id": "AscendancyMonk3Small9",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Notable3",
+      "id": "AscendancyMonk3Notable10",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Small8",
+      "id": "AscendancyMonk3Notable9",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Notable6",
+      "id": "AscendancyMonk3Notable5",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Small7",
+      "id": "AscendancyMonk3Notable6_Choice",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Notable7_",
+      "id": "AscendancyMonk3Small10",
       "level_interval": [
         1,
         100
@@ -791,10 +794,48 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (4 Supports):} Triple-Ele Hexed Blades (17.5% base crit) + Efficiency II, Close Combat II, Elemental Armament II, Rapid Attacks II.",
+      "additional_text": "<orange>{BOSS SKILL (4 Supports):} Physical + Cold Honed Daggers (1.90 APS) + Close Combat II, Rapid Attacks II, Overabundance II, Concentrated Area. Use Blade of Night for packs.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemBladeOfNight",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{AREA CLEAR (4 Supports, 20% Quality):} Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); zero weapon or gem swaps.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
           "level_interval": [
             1,
             100
@@ -808,14 +849,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
           "level_interval": [
             1,
             100
@@ -824,22 +865,31 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemAscendancyElementalExpression",
+      "id": "Metadata/Items/Gem/SkillGemAscendancyIntoTheBreach",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{TRIGGERED ATTACK (Ascendancy Tree Grant \u2014 0% Quality, 0.25s base CD):} Triggers Fiery Explosion / Arcing Bolt / Icy Wave on Melee Critical Hits using full 5-type weapon + global flat damage.",
+      "additional_text": "<rgb(180, 120, 255)>{ASCENDANCY (0 SPIRIT):}</rgb> Spawns Flames of Chayula (Purple = Extra Chaos, stacks up to 10; Blue/Red leech).",
+      "support_skills": []
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemHeraldOfChayula",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(180, 120, 255)>{ASCENDANCY HERALD (0 SPIRIT):}</rgb> Non-Herald Attack Hits inflict Decay; killing blows / Dreamer's Wrath chain Chaos explosions.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
           "level_interval": [
             1,
             100
@@ -860,7 +910,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemChaosMastery",
           "level_interval": [
             1,
             100
@@ -869,12 +919,21 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gems/SkillGemArchonOfChayula",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(180, 120, 255)>{ASCENDANCY BURST (100 Glory):}</rgb> More Physical & Chaos damage, Wither on Hit, and triggers Chayula's Will tornadoes every 3s.",
+      "support_skills": []
+    },
+    {
       "id": "Metadata/Items/Gems/SkillGemEclipse",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BURST (100 Glory to cast, 5.4s window, ~30s recharge):} 3.0s grace + stepped 1s Darkness drain; ordinary 20Q grants 25% chance to retain 40% Glory (Rapid Casting II cuts cast time +20%).",
+      "additional_text": "<orange>{BOSS BURST (100 Glory to cast, 5.4s window, ~20s recharge):} 3.0s grace + stepped 1s Darkness drain; ordinary 20Q grants 25% chance to retain 40% Glory (Rapid Casting II cuts cast time +20%).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -948,13 +1007,6 @@
             1,
             100
           ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemDeatheater",
-          "level_interval": [
-            1,
-            100
-          ]
         }
       ]
     },
@@ -1002,56 +1054,25 @@
         1,
         100
       ],
-      "additional_text": "<orange>{60 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q).",
+      "additional_text": "<orange>{70 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q; Clarity I).",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemClarity",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemAttrition",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{30 SPIRIT (20% Quality):} Ramping more Hit Damage against Rare/Unique bosses plus 5% Unique Culling Strike.",
       "support_skills": []
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemGhostDance",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(110, 195, 255)>{33 SPIRIT (20% Quality):} Restores Energy Shield when hit (Cooldown Recovery II, Precision I).",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemPrecision",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gem/SkillGemElementalConflux",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{60 SPIRIT (20% Quality, Cold Mastery, Prolonged Duration II):} +63-72% more damage with a randomly cycling Element (+21-24% expected Ele multiplier).",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemColdMastery",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
     }
   ],
   "inventory_slots": [
@@ -1063,7 +1084,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} High-crit Elemental Dagger with added damage and attack speed."
+      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} High-crit Physical Dagger with added damage and attack speed."
     },
     {
       "inventory_id": "Weapon1",
@@ -1073,7 +1094,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} High-crit Elemental Dagger with added damage and attack speed."
+      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} High-crit Physical Dagger with added damage and attack speed."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1123,7 +1144,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Energy Shield, Spirit, Mana regeneration and attributes. Anoint: Direct Approach."
+      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Energy Shield, Spirit, Mana regeneration and attributes. Anoint: Locked On."
     },
     {
       "inventory_id": "Ring1",

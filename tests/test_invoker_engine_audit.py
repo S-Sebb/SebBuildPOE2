@@ -662,11 +662,17 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     ch_opt["use_blink"] = False
     ch_opt["use_blasphemy_curse"] = False
     ch_opt["blasphemy_curse"] = None
+    ch_opt["ascendancy"] = "invoker"
+    ch_opt["weapon_style"] = "triple_ele"
+    ch_opt["itb_supports"] = []
+    ch_opt["archon_supports"] = []
+    ch_opt["use_despair"] = False
     ch_opt["use_belmunds_bane"] = False  # Belmund's Bane locks Weapon Set II, which the Rigwald links below need
     ch_opt["use_shadow_extraction"] = False
     ch_opt["gear_suffix_profile"] = "dual_leech_regen"
     ch_opt["amulet_anoint"] = "Celestial Concoction"
     ch_opt["clarity_tier"] = 2
+    ch_opt["use_lavianga"] = True
     ch_opt["sa_supports_override"] = [
         "Efficiency II",
         "Close Combat II",
@@ -1227,15 +1233,76 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     """R3 Fix (Claude R3): builder.main forwards r_opt['asc_nodes'] and r_opt['use_solar_amulet'] to eval and items."""
     raw = json.loads(inv_builder.RES_JSON.read_text())
     tsgp = next(a for a in v7sim.enumerate_invoker_ascendancies() if a["key"] == "asc_blizzard_ee_grace_sunder")
+    non_grace = next(
+        a
+        for a in v7sim.enumerate_invoker_ascendancies()
+        if "23587" in a["asc_nodes"]
+        and "63713" in a["asc_nodes"]
+        and "8143" not in a["asc_nodes"]
+        and "52448" not in a["asc_nodes"]
+        and "64031" not in a["asc_nodes"]
+    )
+    # Keep Act 6 -> Early -> Mid coherent Invoker (<=10 total respec) with non-Grace Solar Early and Grace Amber Mid.
+    a6_meta = raw["v8_2_nested"]["campaign_stage_meta"]["6"]
+    a6_meta["asc_nodes"] = opt.build_campaign_asc_list(["blizzard", "sunder", "thunder"])
+    a6_meta["herald_mode"] = "none"
+    a6_meta["use_wind_dancer"] = False
+    a6_meta["use_ghost_dance"] = False
+    a6_meta["clarity_tier"] = 1
+    a6_meta["weapon_style"] = "ele"
+    a6_meta["accessory_profile"] = "flat_ele_dmg+double_leech"
+    a6_meta["clear_skill_mode"] = "blade_of_night"
+    a6_meta["bon_supports"] = ["Magnified Area II", "Cold Attunement", "Rapid Attacks II", "Efficiency II"]
+    a6_meta["sa_supports"] = ["Efficiency II", "Rapid Attacks II", "Crescendo II", "Elemental Armament II"]
+    early_opt = raw["v8_2_nested"]["early"]
+    early_opt["ascendancy"] = "invoker"
+    early_opt["ascendancy_key"] = non_grace["key"]
+    early_opt["asc_nodes"] = list(non_grace["asc_nodes"])
+    early_opt["asc_overrides"] = non_grace["asc_overrides"]
+    early_opt["weapon_style"] = "triple_ele"
+    early_opt["itb_supports"] = []
+    early_opt["archon_supports"] = []
+    early_opt["use_despair"] = False
+    early_opt["use_solar_amulet"] = True
+    early_opt["amulet_mode"] = "solar"
+    early_opt["gear_suffix_profile"] = "dual_leech_regen"
+    early_opt["clarity_tier"] = 2
+    early_opt["amulet_anoint"] = "Locked On"
+    early_opt["use_lavianga"] = False
+    early_opt["jewel_loadout"] = []
+    early_opt["clear_skill_mode"] = "shadow_assault"
+    early_opt["bon_supports"] = []
+    early_opt["bon_quality"] = 0
+    early_opt["utility_gem_lv_cap"] = 14
 
     # Mutate Mid stage in tmp RES_JSON to an enumerated Grace+EE winner under base variant v8_ele_honed + Amber Amulet
     mid_opt = raw["v8_2_nested"]["mid"]
     mid_opt["variant"] = "v8_ele_honed"
+    mid_opt["ascendancy"] = "invoker"
     mid_opt["ascendancy_key"] = tsgp["key"]
     mid_opt["asc_nodes"] = list(tsgp["asc_nodes"])
+    mid_opt["weapon_style"] = "triple_ele"
+    mid_opt["itb_supports"] = []
+    mid_opt["archon_supports"] = []
+    mid_opt["use_despair"] = False
     mid_opt["use_solar_amulet"] = False
     mid_opt["amulet_mode"] = "amber"
     mid_opt["gear_suffix_profile"] = "dual_leech_regen"
+    mid_opt["clarity_tier"] = 2
+    mid_opt["amulet_anoint"] = "Direct Approach"
+    mid_opt["use_lavianga"] = False
+    mid_opt["use_rune_of_renown"] = False
+    mid_opt["extra_spirit_buff"] = "none"
+    mid_opt["utility_supports"] = {}
+    mid_opt["jewel_loadout"] = []
+    mid_opt["clear_skill_mode"] = "shadow_assault"
+    mid_opt["bon_supports"] = []
+    mid_opt["bon_quality"] = 0
+    mid_opt["utility_gem_lv_cap"] = 14
+    mid_opt["rune_profile"] = "budget_ele"
+    mid_opt["ee_support_profile"] = "ee_ultra_lowcost_5link"
+    mid_opt["supports_list"] = ["Efficiency II", "Heavy Swing", "Rapid Attacks II", "Crescendo II"]
+    mid_opt["sa_supports_override"] = ["Efficiency II", "Heavy Swing", "Rapid Attacks II", "Crescendo II"]
     mid_opt["asc_overrides"] = tsgp["asc_overrides"]
 
     tmp_res = tmp_path / "res.json"
@@ -1547,8 +1614,8 @@ def test_deep_audit_p0_p1_p2_mechanics_and_search_space():
         rec_sh = v8[tk_sh]
         exp_sh = (
             3
-            + int("5207" in rec_sh["nodes"] or rec_sh.get("amulet_anoint") == "Deceptive Coin")
-            + int("19206" in rec_sh["nodes"] or rec_sh.get("amulet_anoint") == "Dissimulation")
+            + int("19206" in rec_sh["nodes"] or rec_sh.get("amulet_anoint") == "Deceptive Coin")
+            + int("5207" in rec_sh["nodes"] or rec_sh.get("amulet_anoint") == "Dissimulation")
             + int("Overabundance II" in rec_sh.get("supports_list", ()))
         )
         assert rec_sh["offense"]["shades_total"] == exp_sh
@@ -1785,8 +1852,17 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
         gear_suffix_profile=ch.get("gear_suffix_profile", "balanced"),
         amulet_anoint=ch.get("amulet_anoint"),
         karui_lesson=ch.get("karui_lesson", "kaom"),
+        ascendancy=ch.get("ascendancy"),
+        asc_nodes_override=ch.get("asc_nodes"),
         asc_overrides=ch.get("asc_overrides"),
-        use_solar_amulet=ch.get("use_solar_amulet"),
+        sa_supports_override=ch.get("supports_list"),
+        amulet_mode="solar",
+        use_solar_amulet=True,
+        herald_mode="none",
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+        clarity_tier=0,
+        precision_tier=0,
         enforce_pool_floor=False,
     )
     hotw_sock = next(n for n in cn if n in v10.JEWEL_NODES)
@@ -1812,8 +1888,17 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
         gear_suffix_profile=ch.get("gear_suffix_profile", "balanced"),
         amulet_anoint=ch.get("amulet_anoint"),
         karui_lesson=ch.get("karui_lesson", "kaom"),
+        ascendancy=ch.get("ascendancy"),
         asc_overrides=ch.get("asc_overrides"),
-        use_solar_amulet=ch.get("use_solar_amulet"),
+        asc_nodes_override=ch.get("asc_nodes"),
+        sa_supports_override=ch.get("supports_list"),
+        amulet_mode="solar",
+        use_solar_amulet=True,
+        herald_mode="none",
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+        clarity_tier=0,
+        precision_tier=0,
         enforce_pool_floor=False,
     )
     assert r_no_hotw is not None and r_with_hotw is not None
@@ -1851,7 +1936,12 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
         amulet_anoint=ch.get("amulet_anoint"),
         karui_lesson=ch.get("karui_lesson", "kaom"),
         asc_overrides=ch.get("asc_overrides"),
-        use_solar_amulet=ch.get("use_solar_amulet"),
+        amulet_mode="solar",
+        use_solar_amulet=True,
+        herald_mode="none",
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+        precision_tier=0,
         travel_map_override=ch.get("travel_map"),
         enforce_pool_floor=False,
     )
@@ -1867,7 +1957,12 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
         amulet_anoint=ch.get("amulet_anoint"),
         karui_lesson=ch.get("karui_lesson", "kaom"),
         asc_overrides=ch.get("asc_overrides"),
-        use_solar_amulet=ch.get("use_solar_amulet"),
+        amulet_mode="solar",
+        use_solar_amulet=True,
+        herald_mode="none",
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+        precision_tier=0,
         travel_map_override=ch.get("travel_map"),
         enforce_pool_floor=False,
         clarity_tier=0,
@@ -2045,6 +2140,14 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             use_shadow_extraction=bool(kw.get("use_shadow_extraction", False)),
             use_hollow_form=bool(kw.get("use_hollow_form", False)),
             use_rune_of_renown=kw.get("use_rune_of_renown"),
+            use_despair=bool(kw.get("use_despair", False)),
+            ring_original_sin=bool(kw.get("ring_original_sin", False)),
+            lucid_flame=str(kw.get("lucid_flame") or "purple"),
+            threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),
+            itb_supports=kw.get("itb_supports"),
+            archon_supports=kw.get("archon_supports"),
+            use_withering_presence=bool(kw.get("use_withering_presence", False)),
+            withering_presence_prolonged=bool(kw.get("withering_presence_prolonged", False)),
         )
         assert r_rep is not None
         for fld in ("score", "offense", "defenses", "sustain", "bossing", "clearing", "conditional_uptimes", "attrs"):

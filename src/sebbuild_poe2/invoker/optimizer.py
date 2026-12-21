@@ -468,15 +468,49 @@ def _iter_monk_open_option_patches(rec: Mapping[str, object], *, class_only: boo
         if cur_ren is not flag:
             patches.append({"use_rune_of_renown": flag})
     if not class_only or asc_cls == "acolyte_of_chayula":
-        for flag in (False, True):
-            if flag != bool(rec.get("use_despair", False)):
-                patches.append({"use_despair": flag})
+        if not bool(rec.get("ring_original_sin", False)):
+            for flag in (False, True):
+                if flag != bool(rec.get("use_despair", False)):
+                    patches.append({"use_despair": flag})
+        elif bool(rec.get("use_despair", False)):
+            patches.append({"use_despair": False})
     if asc_cls == "acolyte_of_chayula":
         for flag in (False, True):
             if flag != bool(rec.get("ring_original_sin", False)):
                 patches.append(
-                    {"ring_original_sin": flag, "ring_polcirkeln": False if flag else rec.get("ring_polcirkeln", False)}
+                    {
+                        "ring_original_sin": flag,
+                        "ring_polcirkeln": False if flag else rec.get("ring_polcirkeln", False),
+                        "use_despair": False if flag else rec.get("use_despair", False),
+                    }
                 )
+        if ("50098" in asc_nodes) if asc_nodes else bool(asc_ov.get("chayula_waking_dream")):
+            itb_best = ["Abundant Remnants II", "Harmonic Remnants II", "Remnant Resonance"]
+            if list(rec.get("itb_supports") or ()) != itb_best:
+                patches.append({"itb_supports": itb_best})
+        if has_archon:
+            arch_best = [
+                "Prolonged Duration II",
+                "Concentrated Area",
+                "Chaos Attunement",
+                "Close Combat II",
+                "Execute II",
+            ]
+            if list(rec.get("archon_supports") or ()) != arch_best:
+                patches.append({"archon_supports": arch_best})
+        if not class_only:
+            wp_cur = bool(rec.get("use_withering_presence", False))
+            patches.append({"use_withering_presence": not wp_cur, "withering_presence_prolonged": not wp_cur})
+            if has_archon:
+                arch_wt = [
+                    "Prolonged Duration II",
+                    "Concentrated Area",
+                    "Chaos Attunement",
+                    "Close Combat II",
+                    "Withering Touch",
+                ]
+                if list(rec.get("archon_supports") or ()) != arch_wt:
+                    patches.append({"archon_supports": arch_wt})
     if has_stonefist:
         cur_fp = v7it.resolve_effective_fists_preset(
             rec.get("fists_preset") if isinstance(rec.get("fists_preset"), str) else None,
@@ -3367,13 +3401,22 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
     phys_jws = _dynamic_baseline_jewels(tier, phys_nodes)
 
     ele_sups = [k for k, sp in v7sim.V7_SUPPORT_PROFILES.items() if tier in sp["tiers"] and not sp.get("cold_att")]
-    ee_list: list[str | None] = list(v7sim.EE_SUPPORT_PROFILES.keys()) if ao.get("use_ee") else [None]
+    ee_list: list[str | None] = (
+        [
+            k
+            for k in ("ee_focus_cc2_eff_5link", "ee_ultra_lowcost_5link", "ee_rakiata_5link")
+            if k in v7sim.EE_SUPPORT_PROFILES
+        ]
+        if ao.get("use_ee")
+        else [None]
+    )
     amulet_opts = ("amber", "solar") if tier == "early" else ("amber", "hinekora", "solar")
     rows: list[dict] = []
 
     # 1. Triple-Ele sweep (with independent Amulet & Spirit presets!)
+    _sp_lim = 4 if tier in ("early", "mid") else 6
     for am_mode in amulet_opts:
-        sp_presets = _default_spirit_presets_for(tier, bool(ao.get("use_grace", False)), am_mode)[:6]
+        sp_presets = _default_spirit_presets_for(tier, bool(ao.get("use_grace", False)), am_mode)[:_sp_lim]
         for sp_p in sp_presets:
             for spk in ele_sups:
                 for ee_pk in ee_list:
@@ -10347,6 +10390,24 @@ def _canonical_endgame_eval_kwargs(
         "lucid_flame": str(kw.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(kw.get("threads_of_chaos") or "none"),
         "archon_quality": 0,
+        "itb_supports": (
+            kw.get("itb_supports")
+            if (
+                "50098" in {str(x) for x in (rec.get("asc_nodes") or ())}
+                or (rec.get("asc_overrides") or {}).get("chayula_waking_dream")
+            )
+            else None
+        ),
+        "archon_supports": (
+            kw.get("archon_supports")
+            if (
+                "34567" in {str(x) for x in (rec.get("asc_nodes") or ())}
+                or (rec.get("asc_overrides") or {}).get("chayula_archon")
+            )
+            else None
+        ),
+        "use_withering_presence": bool(kw.get("use_withering_presence", False)),
+        "withering_presence_prolonged": bool(kw.get("withering_presence_prolonged", False)),
         "boss_skill_mode": str(kw.get("boss_skill_mode") or "shadow_assault"),
         "use_wb_glory_battery": bool(kw.get("use_wb_glory_battery", False)),
         "use_blade_vortex": bool(kw.get("use_blade_vortex", False)),
@@ -10429,6 +10490,10 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
         "lucid_flame": str(rec.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(rec.get("threads_of_chaos") or "none"),
         "archon_quality": 0,
+        "itb_supports": sorted(str(x) for x in (rec.get("itb_supports") or ())),
+        "archon_supports": sorted(str(x) for x in (rec.get("archon_supports") or ())),
+        "use_withering_presence": bool(rec.get("use_withering_presence", False)),
+        "withering_presence_prolonged": bool(rec.get("withering_presence_prolonged", False)),
         "boss_skill_mode": str(rec.get("boss_skill_mode") or "shadow_assault"),
         "use_wb_glory_battery": bool(rec.get("use_wb_glory_battery", False)),
         "use_blade_vortex": bool(rec.get("use_blade_vortex", False)),
@@ -12710,7 +12775,27 @@ def refine_pack_for_whole_build_budgets(
     mid_tasks: list[dict] = []
     early_nodes_init = list(out["early"].get("jewel_base_nodes", out["early"]["nodes"]))
     early_asc_init = list(out["early"].get("asc_nodes") or ())
-    for m_idx, m_cand in enumerate([out["mid"], *pools["mid"]]):
+    early_cls_init = v7sim.infer_ascendancy_from_nodes(early_asc_init, out["early"].get("asc_overrides"))
+    mid_cands_raw: list[dict] = [out["mid"], *pools["mid"]]
+    if (
+        v7sim.infer_ascendancy_from_nodes(out["mid"].get("asc_nodes"), out["mid"].get("asc_overrides"))
+        != early_cls_init
+    ):
+        _mid_same_cls = copy.deepcopy(out["mid"])
+        apply_ascendancy_to_record(
+            _mid_same_cls,
+            str(out["early"].get("ascendancy_key") or ""),
+            dict(out["early"].get("asc_overrides") or {}),
+            asc_nodes=list(early_asc_init),
+            ascendancy=early_cls_init,
+        )
+        _mid_same_cls["weapon_style"] = out["early"].get("weapon_style", _mid_same_cls.get("weapon_style"))
+        _mid_same_cls["amulet_mode"] = out["early"].get("amulet_mode", _mid_same_cls.get("amulet_mode"))
+        _mid_same_cls["use_solar_amulet"] = bool(out["early"].get("use_solar_amulet", False))
+        _mid_same_cls["extra_spirit_buff"] = out["early"].get("extra_spirit_buff", "none")
+        _mid_same_cls["herald_mode"] = out["early"].get("herald_mode", "none")
+        mid_cands_raw.append(_mid_same_cls)
+    for m_idx, m_cand in enumerate(mid_cands_raw):
         sig_m = _endgame_loadout_dedup_key(m_cand, "mid")
         if sig_m in seen_mid_sig:
             continue
@@ -12800,9 +12885,14 @@ def refine_pack_for_whole_build_budgets(
     for m_list_i, (_, m_ref, _m_prem) in enumerate(mid_refined_cands):
         m_base = set(m_ref.get("jewel_base_nodes", m_ref["nodes"]))
         m_asc = set(m_ref.get("asc_nodes") or ())
+        m_cls = v7sim.infer_ascendancy_from_nodes(m_asc, m_ref.get("asc_overrides"))
         for e_cand in dedup_early:
             e_base = set(e_cand.get("jewel_base_nodes", e_cand["nodes"]))
             e_asc = set(e_cand.get("asc_nodes") or ())
+            e_cls = v7sim.infer_ascendancy_from_nodes(e_asc, e_cand.get("asc_overrides"))
+            # Early -> Mid MUST stay on the same Monk ascendancy class (no ascendancy-class flip mid-progression).
+            if e_cls != m_cls:
+                continue
             if len(e_base - m_base) + len(e_asc - m_asc) > 10:
                 continue
             same_as_orig_e = (
@@ -14767,15 +14857,31 @@ def optimize_full_v10_pack(
             tmap_7=final_tmaps[7],
             tmap_8=final_tmaps[8],
         )
-        if int(em_audit["total"]) > 10:
-            # Try other passing Mid finalists first, then rebuild Mid with tighter reg/asc budget so reg + flips + asc <= 10!
+        early_cls_p = v7sim.infer_ascendancy_from_nodes(
+            new_nested["early"].get("asc_nodes"), new_nested["early"].get("asc_overrides")
+        )
+        mid_cls_p = v7sim.infer_ascendancy_from_nodes(
+            new_nested["mid"].get("asc_nodes"), new_nested["mid"].get("asc_overrides")
+        )
+        if int(em_audit["total"]) > 10 or early_cls_p != mid_cls_p:
+            # Try other passing Mid finalists on the same ascendancy class first, then rebuild Mid matching Early's ascendancy!
             mid_repaired = False
             mid_cands_repair = sorted(
-                (row for row in leaderboard["mid"] if "error" not in row and row is not winners["mid"]),
+                (
+                    row
+                    for row in leaderboard["mid"]
+                    if "error" not in row
+                    and row is not winners["mid"]
+                    and v7sim.infer_ascendancy_from_nodes(
+                        row.get("cfg", {}).get("asc_nodes") or row.get("res", {}).get("asc_nodes"),
+                        row.get("cfg", {}).get("asc_overrides"),
+                    )
+                    == early_cls_p
+                ),
                 key=lambda x: x["score"],
                 reverse=True,
             )
-            for match_asc_flag in (False, True):
+            for match_asc_flag in (True,) if early_cls_p != mid_cls_p else (False, True):
                 max_rb = max(
                     0, 10 - int(em_audit["travel_flips"]) - (0 if match_asc_flag else int(em_audit["asc_removed"]))
                 )
@@ -14802,7 +14908,15 @@ def optimize_full_v10_pack(
                     tmap_8=tmaps_try[8],
                 )
                 r_m_try = _eval_on_final_tmap(nested_try["mid"], "mid", tmaps_try[8])
-                if int(em_try["total"]) <= 10 and r_m_try is not None and passes_endgame_acceptance(r_m_try, "mid"):
+                cand_mid_cls = v7sim.infer_ascendancy_from_nodes(
+                    nested_try["mid"].get("asc_nodes"), nested_try["mid"].get("asc_overrides")
+                )
+                if (
+                    cand_mid_cls == early_cls_p
+                    and int(em_try["total"]) <= 10
+                    and r_m_try is not None
+                    and passes_endgame_acceptance(r_m_try, "mid")
+                ):
                     winners["mid"] = cand_m
                     camp_nodes, camp_jewels, new_nested, camp_evidence, final_tmaps = (
                         cn_try,

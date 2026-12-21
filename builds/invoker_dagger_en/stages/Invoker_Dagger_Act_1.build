@@ -1,30 +1,17 @@
 {
-  "name": "Act 1 - Invoker Dagger",
-  "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
+  "name": "Act 1 - Acolyte of Chayula Dagger",
+  "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
   "description": "<green>{Clear:} Dagger Stab until Lv6, then Shroud -> Blade of Night\n<orange>{Boss:} Shroud -> Ethereal Knives -> Shadow Assault at Lv14\n<rgb(110, 195, 255)>{Set I:} Dagger Stab, Blade of Night, Shadow Assault, Ethereal Knives, Shroud, Jagged Edge\n<rgb(110, 195, 255)>{Set II:} Dagger Stab, Blade of Night, Shadow Assault, Ethereal Knives, Shroud, Jagged Edge",
-  "ascendancy": "Monk2",
+  "ascendancy": "Monk3",
   "passives": [
     {
-      "id": "area_attacks58",
+      "id": "intelligence9",
       "level_interval": [
         1,
         100
-      ]
-    },
-    {
-      "id": "criticals11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks44",
-      "level_interval": [
-        1,
-        100
-      ]
+      ],
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack_speed25",
@@ -39,7 +26,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence7",
@@ -50,11 +37,12 @@
       "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "criticals14",
+      "id": "intelligence4",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack42",
@@ -64,14 +52,21 @@
       ]
     },
     {
-      "id": "criticals3",
+      "id": "mana_regeneration11",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "area_attacks48",
+      "id": "attack45",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack24",
       "level_interval": [
         1,
         100
@@ -85,21 +80,14 @@
       ]
     },
     {
+      "id": "attack22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals15",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks47",
       "level_interval": [
         1,
         100
@@ -120,11 +108,20 @@
       ]
     },
     {
-      "id": "criticals12",
+      "id": "intelligence5",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "intelligence3",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity6",
@@ -132,7 +129,14 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "attack27",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence10",
@@ -140,7 +144,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     }
   ],
   "skills": [
@@ -174,7 +178,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (Lv6+ unlock; Lv1-5 fallback: Dagger Stab):} Cold Attunement + Rapid Attacks I \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
+      "additional_text": "<green>{AREA CLEAR (Lv6+ unlock; Lv1-5 fallback: Dagger Stab):} Cold Attunement + Elemental Armament I \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
@@ -184,7 +188,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
           "level_interval": [
             1,
             100
@@ -198,7 +202,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL (Lv14+):} Cold Attunement + Efficiency I \u2014 dedicated single-target boss & Shade Dash skill.",
+      "additional_text": "<orange>{BOSS SKILL (Lv14+):} Cold Attunement + Elemental Armament I \u2014 dedicated single-target boss & Shade Dash skill.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
@@ -208,7 +212,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
           "level_interval": [
             1,
             100

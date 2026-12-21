@@ -156,8 +156,8 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
             auto_set.add("herald_of_chayula")
 
     for src in raw_sources:
-        if src == "volatile_shades":
-            # Gated below by measured on-pack proc count (`VOLATILE_SHADES_MIN_CLEAR_PROCS`).
+        if src in ("volatile_shades", "coea_comet", "coc_comet"):
+            # Gated below by measured damage/clear contribution floors.
             continue
         if src in NON_HERALD_FLASHY_SOURCES:
             if src in fc.ALLOWED_VISUAL_SOURCES:
@@ -206,7 +206,28 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
 
     meta_mode = str(res.get("meta_trigger_mode", diag.get("meta_trigger_mode", "none")) or "none").strip().lower()
     meta_trig_s = float(res.get("meta_comet_triggers_s", diag.get("meta_comet_triggers_s", 0.0)) or 0.0)
-    if meta_mode in ("coea_comet", "coc_comet") and meta_trig_s > 0.0:
+    meta_boss_dps = float(res.get("meta_comet_boss_dps", diag.get("meta_comet_boss_dps", 0.0)) or 0.0)
+    meta_boss_share_raw = res.get("meta_comet_boss_share_pct", diag.get("meta_comet_boss_share_pct"))
+    meta_boss_share_pct = (
+        float(meta_boss_share_raw)
+        if meta_boss_share_raw is not None
+        else ((100.0 * meta_boss_dps / boss_dps) if (meta_boss_dps > 0.0 and boss_dps > 0.0) else 0.0)
+    )
+    meta_clear_procs = float(res.get("meta_comet_clear_procs", diag.get("meta_comet_clear_procs", 0.0)) or 0.0)
+    meta_clear_share_pct = float(
+        res.get("meta_comet_clear_share_pct", diag.get("meta_comet_clear_share_pct", 0.0)) or 0.0
+    )
+    meta_comet_clear_ok = bool(
+        meta_mode in ("coea_comet", "coc_comet")
+        and meta_clear_procs >= v7sim.META_COMET_MIN_CLEAR_PROCS
+        and meta_clear_share_pct >= v7sim.META_COMET_MIN_CLEAR_SHARE_PCT
+    )
+    meta_comet_verified = bool(
+        meta_mode in ("coea_comet", "coc_comet")
+        and meta_trig_s > 0.0
+        and (meta_boss_share_pct >= v7sim.META_COMET_MIN_BOSS_SHARE_PCT or meta_comet_clear_ok)
+    )
+    if meta_comet_verified:
         visual_set.add(meta_mode)
         auto_set.add(meta_mode)
         other_fun_set.add(meta_mode)
@@ -245,8 +266,6 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
     has_blink = bool(res.get("use_blink", False))
     blink_cd_raw = res.get("blink_cd_s")
     blink_cd_s = float(blink_cd_raw) if blink_cd_raw is not None else 4.0
-    blink_dist_raw = res.get("blink_dist_m")
-    blink_dist_m = float(blink_dist_raw) if blink_dist_raw is not None else (5.0 if has_blink else 0.0)
     blink_sup_mode = (
         str(res.get("blink_support_mode", diag.get("blink_support_mode", "none")) or "none").strip().lower()
     )
@@ -350,6 +369,7 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
 
     has_screen_clear_chain = bool(
         herald_active_and_verified
+        or meta_comet_clear_ok
         or bool(
             set(verified_visuals)
             & {
@@ -358,15 +378,14 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
                 "legacy_of_trampletoe",
                 "volatile_shades",
                 "frozen_spite",
-                "coea_comet",
-                "coc_comet",
                 "elemental_expression",
             }
         )
     )
 
     batwing_cd_raw = res.get("batwing_brume_cd_s", diag.get("batwing_brume_cd_s"))
-    has_fast_travel_skill = bool(batwing_on or has_blink or dreamers_path_on)
+    # Strictly non-Blink travel skills so Blink is scored cleanly once via `has_blink` / `blink_cd_s`.
+    has_fast_travel_skill = bool(batwing_on or dreamers_path_on)
     if dreamers_path_on:
         # Shared Teachings (41076) Dreamer's Path: 1.0s instant Chaos teleport swap (`Skills/other.lua`).
         travel_skill_cd_s = 1.0
@@ -374,9 +393,6 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
     elif batwing_on and batwing_cd_raw is not None:
         travel_skill_cd_s = float(batwing_cd_raw)
         travel_skill_distance_m = 12.0
-    elif has_blink:
-        travel_skill_cd_s = blink_cd_s
-        travel_skill_distance_m = blink_dist_m
     else:
         travel_skill_cd_s = 99.0
         travel_skill_distance_m = 0.0
@@ -500,9 +516,19 @@ def _apply_patch(rec: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[str, 
         out["use_blink"] = False
         out["blink_support_mode"] = "none"
     if out.get("ring_original_sin"):
+        # Original Sin sets enemy Chaos Resistance in Presence to 0% -> Despair has ZERO effect and wastes mana/time!
         out["ring_polcirkeln"] = False
+        out["use_despair"] = False
+        if out.get("use_blasphemy_curse") and str(out.get("blasphemy_curse") or "").strip().lower() == "despair":
+            out["use_blasphemy_curse"] = False
+            out["blasphemy_curse"] = None
     elif out.get("ring_polcirkeln"):
         out["ring_original_sin"] = False
+    if _out_asc_nodes:
+        if "50098" not in _out_asc_nodes:
+            out.pop("itb_supports", None)
+        if "34567" not in _out_asc_nodes:
+            out.pop("archon_supports", None)
     if out.get("use_belmunds_bane"):
         # Belmund's Bane occupies WS2; replace Rigwald's Ferocity on SA if present so WS2 doesn't conflict!
         sa_s = list(out.get("sa_supports_override") or out.get("supports_list") or ())
@@ -625,29 +651,35 @@ def _compact_eval_worker(task: dict[str, Any]) -> dict[str, Any] | None:
             prov_init = aud.get("provisional_whole_build_ceiling_div")
             if prov_init is not None and 25.0 < float(prov_init) <= 31.0:
                 cur_rec = rec
-                cur_res = res
                 cur_aud = aud
+                trimmed_ok = False
                 for _ in range(5):
                     nxt_rec = _trim_late_budget_step(cur_rec)
                     if nxt_rec is None:
                         break
                     try:
+                        nxt_aud = _inv_b.audit_stage_budget_from_record("late", nxt_rec, res_stage=res)
+                    except (AssertionError, KeyError, RuntimeError, TypeError, ValueError):
+                        break
+                    cur_rec, cur_aud = nxt_rec, nxt_aud
+                    if cur_aud.get("passes_whole_build_budget_gate"):
+                        trimmed_ok = True
+                        break
+                if trimmed_ok:
+                    try:
                         nxt_res = opt._eval_endgame_record_on_tmap(
-                            nxt_rec, tier, travel_map=None, detailed=True, skip_diagnostics=True
+                            cur_rec, tier, travel_map=None, detailed=True, skip_diagnostics=True
                         )
                     except (AssertionError, KeyError, RuntimeError, TypeError, ValueError):
-                        break
-                    if nxt_res is None or not opt.passes_endgame_acceptance(nxt_res, tier):
-                        break
-                    try:
-                        nxt_aud = _inv_b.audit_stage_budget_from_record("late", nxt_rec, res_stage=nxt_res)
-                    except (AssertionError, KeyError, RuntimeError, TypeError, ValueError):
-                        break
-                    cur_rec, cur_res, cur_aud = nxt_rec, nxt_res, nxt_aud
-                    if cur_aud.get("passes_whole_build_budget_gate"):
-                        rec, res, aud = cur_rec, cur_res, cur_aud
-                        sig = opt._endgame_loadout_dedup_key(rec, tier)
-                        break
+                        nxt_res = None
+                    if nxt_res is not None and opt.passes_endgame_acceptance(nxt_res, tier):
+                        try:
+                            fin_aud = _inv_b.audit_stage_budget_from_record("late", cur_rec, res_stage=nxt_res)
+                        except (AssertionError, KeyError, RuntimeError, TypeError, ValueError):
+                            fin_aud = None
+                        if fin_aud is not None and fin_aud.get("passes_whole_build_budget_gate"):
+                            rec, res, aud = cur_rec, nxt_res, fin_aud
+                            sig = opt._endgame_loadout_dedup_key(rec, tier)
         if not aud.get("passes_whole_build_budget_gate"):
             return _rejected(res)
         prov = aud.get("provisional_whole_build_ceiling_div")
@@ -726,6 +758,30 @@ def _eval_batch(
         tree_audit = bool(rec.get(_TREE_AUDIT_KEY))
         if tree_audit:
             rec = {k: v for k, v in rec.items() if k != _TREE_AUDIT_KEY}
+        # Strip heavy diagnostic/output sub-dicts before pickling to forked workers (3x less IPC overhead).
+        rec = {
+            k: v
+            for k, v in rec.items()
+            if k
+            not in (
+                "clearing",
+                "offense",
+                "bossing",
+                "sustain",
+                "defenses",
+                "conditional_uptimes",
+                "rotation_summary",
+                "freeze_profile",
+                "freeze_stress",
+                "alternate_clear_2x",
+                "jewel_eval",
+                "monk_open_diag",
+                "notables",
+                "attrs",
+                "spirit",
+                "res",
+            )
+        }
         asc_cls = extract_ascendancy(rec)
         task_ascs.append(asc_cls)
         if class_stats is not None:
@@ -744,7 +800,7 @@ def _eval_batch(
         )
     if not tasks:
         return []
-    chunk = max(1, min(16, len(tasks) // 384))
+    chunk = max(1, min(32, len(tasks) // 192))
     if executor is not None and len(tasks) > 1:
         rows = list(executor.map(_compact_eval_worker, tasks, chunksize=chunk))
     else:
@@ -875,6 +931,191 @@ def _build_chayula_decay_tree(base_rec: Mapping[str, Any]) -> list[str] | None:
     return ordered
 
 
+def _build_chayula_chaos_tree(base_rec: Mapping[str, Any], *, hybrid_ele: bool = False) -> list[str] | None:
+    """Build a connected, bloat-free Chaos-Hit / Wither / Crit / ES tree for Acolyte of Chayula.
+
+    Routes cleanly to `Withering Disintegration` (`59451`: Withered grants +5% inc Chaos Hit Damage Taken per stack,
+    up to 1.50x at 10 stacks) and nearby Chaos Hit notables (`Lingering Horror 56063`, `Event Horizon 52191`,
+    `Distant Dreamer 52245`; plus `Spaghettification 34473`, `Spiral into Insanity 2138`, `Pure Chaos 55149`,
+    `Void 3492` for Pure-Chaos `Original Sin`), swapping out dead Elemental-only leaves while keeping ES, Crit,
+    Jewel sockets, connectivity, and zero Attribute bloat.
+    """
+    from sebbuild_poe2.invoker import optimizer as opt
+
+    v10 = opt.v10
+    base_nodes = {str(n) for n in (base_rec.get("jewel_base_nodes") or base_rec.get("nodes") or ())}
+    if not base_nodes:
+        return None
+    disc = {str(n) for n in (base_rec.get("disconnected_nodes") or ())}
+    working = set(base_nodes)
+    working_full = working | {v10.START_ID}
+    added: list[str] = []
+
+    chaos_targets = (
+        ("59451", "56063", "52191", "52245", "2138")
+        if hybrid_ele
+        else ("59451", "56063", "52191", "52245", "2138", "34473", "55149", "3492")
+    )
+    max_add = 18 if hybrid_ele else 26
+    for t_nid in chaos_targets:
+        if t_nid in working or t_nid in disc or t_nid not in v10.RAW_NODES:
+            continue
+        q: list[tuple[str, list[str]]] = [(n, [n]) for n in sorted(working_full, key=int)]
+        vis = set(working_full)
+        t_path: list[str] | None = None
+        head = 0
+        while head < len(q):
+            cur, path = q[head]
+            head += 1
+            if cur == t_nid:
+                t_path = path[1:]
+                break
+            if len(path) >= 14:
+                continue
+            for nb in v10.ADJ.get(cur, ()):
+                nb_s = str(nb)
+                if nb_s in vis or nb_s in disc:
+                    continue
+                nd = v10.RAW_NODES.get(nb_s) or {}
+                if nd.get("ascendancyName") or nd.get("isMastery"):
+                    continue
+                if nd.get("isKeystone") and nb_s != t_nid:
+                    continue
+                vis.add(nb_s)
+                q.append((nb_s, [*path, nb_s]))
+        if t_path and len(added) + len(t_path) <= max_add:
+            for n in t_path:
+                if n not in working:
+                    added.append(n)
+                    working.add(n)
+                    working_full.add(n)
+    # Add up to 3 adjacent ES nodes (>=10% ES or Body/Helm ES) so non-Grace Original Sin Chayula clears
+    # POOL_FLOORS cleanly on BOTH Late (>=6800) and Chase (>=7000) without over-pruning DPS/AoE nodes.
+    if not hybrid_ele:
+
+        def _es_val(nid_e: str) -> float:
+            st_e = v7sim.V7_NODE_STATS.get(nid_e, {})
+            return (
+                float(st_e.get("es_pct", 0.0))
+                + 0.4 * float(st_e.get("body_es_inc", 0.0))
+                + 0.4 * float(st_e.get("helm_es_inc", 0.0))
+            )
+
+        for _ in range(3):
+            adj_es_c = sorted(
+                {
+                    str(nb)
+                    for u in working_full
+                    for nb in v10.ADJ.get(u, ())
+                    if str(nb) not in working
+                    and str(nb) not in disc
+                    and str(nb) != v10.START_ID
+                    and not (v10.RAW_NODES.get(str(nb)) or {}).get("ascendancyName")
+                    and not (v10.RAW_NODES.get(str(nb)) or {}).get("isKeystone")
+                    and _es_val(str(nb)) >= 10.0
+                },
+                key=lambda x: (-_es_val(x), int(x)),
+            )
+            if not adj_es_c:
+                break
+            es_n = adj_es_c[0]
+            added.append(es_n)
+            working.add(es_n)
+            working_full.add(es_n)
+    if not added:
+        return None
+
+    protected = set(added) | set(v10.JEWEL_NODES) | {v10.START_ID}
+    for _ in range(len(added)):
+        leaves = [
+            n
+            for n in sorted(working, key=int)
+            if n not in protected and sum(1 for nb in v10.ADJ.get(n, ()) if str(nb) in working_full) <= 1
+        ]
+        if not leaves:
+            return None
+
+        def _prune_key(nid: str) -> tuple[int, int, int, int, int]:
+            st = v7sim.V7_NODE_STATS.get(nid, {})
+            is_core = (
+                1
+                if (
+                    st.get("shade_limit")
+                    or st.get("max_dark")
+                    or st.get("inc_chaos")
+                    or st.get("extra_chaos")
+                    or st.get("extra_phys_chaos")
+                    or st.get("spirit_res_eff")
+                    or nid in ("59451", "52971")
+                )
+                else 0
+            )
+            is_def = (
+                1
+                if (
+                    st.get("es_pct")
+                    or st.get("life_pct")
+                    or st.get("es_flat")
+                    or st.get("body_es_inc")
+                    or st.get("helm_es_inc")
+                    or st.get("spectral_ward")
+                    or st.get("subterfuge_mask")
+                )
+                else 0
+            )
+            is_high_off = (
+                1
+                if (
+                    st.get("crit_chance_inc")
+                    or st.get("crit_multi")
+                    or st.get("attack_speed")
+                    or st.get("skill_speed")
+                    or st.get("inc_dmg_crit_8s")
+                    or st.get("mana_regen_pct")
+                    or st.get("mana_pct")
+                    or st.get("cost_efficiency")
+                    or st.get("mana_cost_eff")
+                )
+                else 0
+            )
+            is_ele_only = (
+                1
+                if (
+                    st.get("inc_ele")
+                    or st.get("inc_cold")
+                    or st.get("inc_light")
+                    or st.get("inc_ele_chilled_rec")
+                    or st.get("inc_ele_shocked_rec")
+                    or st.get("pen_ele")
+                    or st.get("pen_cold")
+                    or st.get("pen_light")
+                    or st.get("freeze_buildup_inc")
+                    or st.get("chill_mag")
+                    or st.get("shock_chance_inc")
+                    or st.get("ailment_chance_inc")
+                )
+                and not is_def
+                and not is_high_off
+                and not is_core
+                else 0
+            )
+            is_not = 1 if (v10.RAW_NODES.get(nid) or {}).get("isNotable") else 0
+            return (is_core, is_def, -is_ele_only if not hybrid_ele else 0, is_high_off, is_not)
+
+        leaves.sort(key=_prune_key)
+        drop_n = leaves[0]
+        working.remove(drop_n)
+        working_full.remove(drop_n)
+
+    ordered = sorted(working, key=int)
+    if not _connected_from_root(working, v10.START_ID, v10.ADJ):
+        return None
+    dead, cyc, emp = opt.audit_attribute_node_bloat(ordered)
+    if dead or cyc or emp:
+        return None
+    return ordered
+
+
 def _generate_deep_skill_archetype_seeds(
     tier: str,
     base_rec: dict[str, Any],
@@ -895,24 +1136,91 @@ def _generate_deep_skill_archetype_seeds(
         tr.pop("travel_map", None)
         return tr
 
-    # 1. P0 #1 — Invoker Perma-Eclipse (Whirling Blades Glory battery + BoN / WB clear + optional Blade Vortex)
+    # 1. P0 #1 — Invoker native triple_ele + Elemental Conflux + Perma-Eclipse seeds
+    #    Always build native triple_ele Invoker bases even when `base_rec` is Phys/Chaos Chayula so
+    #    Invoker vs Acolyte of Chayula competition is 100% symmetric regardless of `primary_rec`!
+    _inv_ele_sa = [
+        "Efficiency II",
+        "Ice Bite II",
+        "Elemental Armament II",
+        "Overabundance II",
+        "Concentrated Area",
+    ]
+    _inv_ele_bon = [
+        "Magnified Area II",
+        "Efficiency II",
+        "Elemental Armament II",
+        "Close Combat II",
+        "Elemental Focus",
+    ]
+    inv_seed_bases: list[tuple[str, dict[str, Any]]] = []
+    if extract_ascendancy(base_rec) == "invoker":
+        inv_seed_bases.append(("base", base_rec))
+    for _inv_lbl, _inv_key in (
+        ("bliz_sun_th_unb", "asc_blizzard_sunder_thunder_unbound"),
+        ("grace_sun_th_unb", "asc_grace_sunder_thunder_unbound"),
+        ("ee_grace_sun_th", "asc_ee_grace_sunder_thunder"),
+    ):
+        _a_inv = asc_by_key.get(_inv_key)
+        if _a_inv is None:
+            continue
+        _inv_uses_grace = bool((_a_inv.get("asc_overrides") or {}).get("use_grace"))
+        _inv_tr = _apply_patch(
+            _with_asc(base_rec, _a_inv),
+            {
+                "weapon_style": "triple_ele",
+                "amulet_mode": "amber" if _inv_uses_grace else "solar",
+                "extra_spirit_buff": "elemental_conflux",
+                "herald_mode": "ash" if _inv_uses_grace else "none",
+                "use_despair": False,
+                "ring_original_sin": False,
+                "use_withering_presence": False,
+                "withering_presence_prolonged": False,
+                "itb_supports": [],
+                "archon_supports": [],
+                "use_blade_vortex": False,
+                "use_ethereal_knives": False,
+                "boss_skill_mode": "shadow_assault",
+                "clear_skill_mode": "blade_of_night",
+                "sa_supports_override": list(_inv_ele_sa),
+                "supports_list": list(_inv_ele_sa),
+                "supports": v7sim.canonical_sa_support_key(_inv_ele_sa, tier=tier),
+                "bon_supports_override": list(_inv_ele_bon),
+                "bon_supports": list(_inv_ele_bon),
+            },
+        )
+        inv_seed_bases.append((_inv_lbl, _inv_tr))
+        out.append((f"p0_invoker_native_{_inv_lbl}_bon", _inv_tr))
+        out.append(
+            (
+                f"p0_invoker_native_{_inv_lbl}_sa",
+                _apply_patch(_inv_tr, {"clear_skill_mode": "shadow_assault"}),
+            )
+        )
+        out.append(
+            (
+                f"p0_invoker_native_{_inv_lbl}_perma_bon",
+                _apply_patch(_inv_tr, {"use_wb_glory_battery": True, "clear_skill_mode": "blade_of_night"}),
+            )
+        )
+    inv_primary = inv_seed_bases[0][1] if inv_seed_bases else base_rec
     out.append(
         (
             "p0_invoker_perma_eclipse_bon",
-            _apply_patch(base_rec, {"use_wb_glory_battery": True, "clear_skill_mode": "blade_of_night"}),
+            _apply_patch(inv_primary, {"use_wb_glory_battery": True, "clear_skill_mode": "blade_of_night"}),
         )
     )
     out.append(
         (
             "p0_invoker_perma_eclipse_wb",
-            _apply_patch(base_rec, {"use_wb_glory_battery": True, "clear_skill_mode": "whirling_blades"}),
+            _apply_patch(inv_primary, {"use_wb_glory_battery": True, "clear_skill_mode": "whirling_blades"}),
         )
     )
     out.append(
         (
             "p0_invoker_perma_eclipse_bv",
             _apply_patch(
-                base_rec,
+                inv_primary,
                 {
                     "use_wb_glory_battery": True,
                     "use_blade_vortex": True,
@@ -922,9 +1230,35 @@ def _generate_deep_skill_archetype_seeds(
         )
     )
 
-    # 2. P0 #2 — Acolyte of Chayula (full hybrid Shadow Assault + Eclipse + Herald of Chayula / Original Sin
-    #    AND Sap of Nightmares / Lucid Dreaming / Waking Dream / Archon builds on BOTH Late and Chase!)
+    # 2. P0 #2 — Acolyte of Chayula (dedicated Pure-Chaos Original Sin + Withering Disintegration 59451,
+    #    Hybrid Ele+Chaos Rakiata's Flow + Withering Disintegration, and Phys/Ele+Despair Chayula with
+    #    Priority-1 GGPK supported Into the Breach, supported Archon of Chayula, and Withering Presence!)
     decay_tree = _build_chayula_decay_tree(base_rec)
+    chaos_tree = _build_chayula_chaos_tree(base_rec, hybrid_ele=False)
+    hybrid_wither_tree = _build_chayula_chaos_tree(base_rec, hybrid_ele=True)
+    _itb_res_sups = ["Abundant Remnants II", "Harmonic Remnants II", "Remnant Resonance"]
+    _itb_pot_sups = ["Abundant Remnants II", "Harmonic Remnants II", "Remnant Potency"]
+    _arch_chaos_sups = [
+        "Prolonged Duration II",
+        "Concentrated Area",
+        "Chaos Attunement",
+        "Close Combat II",
+        "Execute II",
+    ]
+    _arch_wither_sups = [
+        "Prolonged Duration II",
+        "Concentrated Area",
+        "Chaos Attunement",
+        "Close Combat II",
+        "Withering Touch",
+    ]
+    _arch_hyb_sups = [
+        "Prolonged Duration II",
+        "Concentrated Area",
+        "Chaos Attunement",
+        "Elemental Armament II",
+        "Withering Touch",
+    ]
     _cha_ele_sa = (
         ["Rakiata's Flow", "Efficiency II", "Concentrated Area", "Elemental Armament II", "Overabundance II"]
         if tier == "chase"
@@ -937,13 +1271,28 @@ def _generate_deep_skill_archetype_seeds(
         "Close Combat II",
         "Rapid Attacks II",
     ]
-    _cha_chaos_sa = ["Efficiency II", "Close Combat II", "Concentrated Area", "Overabundance II", "Chaos Attunement"]
+    _cha_chaos_sa = (
+        ["Rigwald's Ferocity", "Efficiency II", "Concentrated Area", "Overabundance II", "Chaos Attunement"]
+        if tier == "chase"
+        else ["Efficiency II", "Close Combat II", "Concentrated Area", "Overabundance II", "Chaos Attunement"]
+    )
+    _cha_chaos_sa_nodrain = (
+        ["Rigwald's Ferocity", "Concentrated Area", "Overabundance II", "Chaos Attunement", "Execute II"]
+        if tier == "chase"
+        else ["Close Combat II", "Concentrated Area", "Overabundance II", "Chaos Attunement", "Execute II"]
+    )
+    _cha_chaos_sa_wt = (
+        ["Rigwald's Ferocity", "Efficiency II", "Concentrated Area", "Chaos Attunement", "Withering Touch"]
+        if tier == "chase"
+        else ["Efficiency II", "Concentrated Area", "Overabundance II", "Chaos Attunement", "Withering Touch"]
+    )
     _cha_chaos_bon = ["Magnified Area II", "Efficiency II", "Close Combat II", "Rapid Attacks II", "Chaos Attunement"]
     cha_targets = [
         ("dreamer_breach_lucid_archon", {"34817", "50098", "52395", "34567"}),
         ("gift_breach_lucid_archon", {"59759", "50098", "52395", "34567"}),
-        ("sap_breach_lucid_archon", {"13109", "50098", "52395", "34567"}),
-        ("dreamer_sap_breach_lucid", {"34817", "13109", "50098", "52395"}),
+        ("dreamer_breach_lucid_threads", {"34817", "50098", "52395", "3781"}),
+        ("sap_breach_lucid_threads", {"25781", "50098", "52395", "3781"}),
+        ("dreamer_sap_breach_lucid", {"34817", "25781", "50098", "52395"}),
         ("decay_keeper_shared", {"34817", "59759", "18826", "41076"}),
     ]
 
@@ -1014,19 +1363,99 @@ def _generate_deep_skill_archetype_seeds(
         c_base["clarity_tier"] = 2
         c_base["gear_suffix_profile"] = "dual_leech_regen"
         tree_patch = {"nodes": decay_tree, "jewel_base_nodes": decay_tree} if decay_tree is not None else {}
-        # 2a. Hybrid Ele-Conflux Chayula: Shadow Assault + Eclipse bossing + SA/BoN clearing + Elemental Conflux (Solar)
-        for _csm_ch, _c_tag in (("blade_of_night", "hyb_ele_conflux"), ("shadow_assault", "sa_ele_conflux")):
+        chaos_tree_patch = {"nodes": chaos_tree, "jewel_base_nodes": chaos_tree} if chaos_tree is not None else {}
+        hyb_tree_patch = (
+            {"nodes": hybrid_wither_tree, "jewel_base_nodes": hybrid_wither_tree}
+            if hybrid_wither_tree is not None
+            else {}
+        )
+        _has_itb_c = "50098" in req_nots
+        _has_arch_c = "34567" in req_nots
+        _has_toc_c = "3781" in req_nots
+        _itb_p_res = {"itb_supports": list(_itb_res_sups)} if _has_itb_c else {}
+        _itb_p_pot = {"itb_supports": list(_itb_pot_sups)} if _has_itb_c else {}
+        _arch_p_ch = {"archon_supports": list(_arch_chaos_sups)} if _has_arch_c else {}
+        _arch_p_wt = {"archon_supports": list(_arch_wither_sups)} if _has_arch_c else {}
+        _arch_p_hyb = {"archon_supports": list(_arch_hyb_sups)} if _has_arch_c else {}
+        _toc_p = {"threads_of_chaos": "shock"} if _has_toc_c else {}
+        _anoint_chaos_c = "Dominion" if _has_arch_c else ("Celestial Concoction" if tier == "late" else "Pure Chaos")
+        # 2a0. Native Phys+Chaos Despair+Attrition Chayula (high raw Phys weapon -> +139.5% ITB Extra Chaos!)
+        _cha_phys_sa = [
+            "Efficiency II",
+            "Close Combat II",
+            "Overabundance II",
+            "Execute II",
+            "Concentrated Area",
+        ]
+        _cha_phys_bon = [
+            "Magnified Area II",
+            "Efficiency II",
+            "Close Combat II",
+            "Execute II",
+            "Momentum",
+        ]
+        for _csm_p, _p_tag in (
+            ("blade_of_night", "phys_bon_desp"),
+            ("whirling_blades", "phys_wb_desp"),
+        ):
+            out.append(
+                (
+                    f"p0_chayula_{c_lbl}_{_p_tag}",
+                    _apply_patch(
+                        c_base,
+                        {
+                            **_itb_p_res,
+                            **_arch_p_ch,
+                            **_toc_p,
+                            "weapon_style": "phys",
+                            "amulet_mode": "amber",
+                            "ring_original_sin": False,
+                            "ring_polcirkeln": False,
+                            "herald_mode": "none",
+                            "extra_spirit_buff": "attrition",
+                            "use_withering_presence": False,
+                            "withering_presence_prolonged": False,
+                            "use_ghost_dance": False,
+                            "use_wind_dancer": False,
+                            "use_her_decl": False,
+                            "boss_skill_mode": "shadow_assault",
+                            "clear_skill_mode": _csm_p,
+                            "use_wb_glory_battery": False,
+                            "use_blade_vortex": (_csm_p == "whirling_blades"),
+                            "use_despair": True,
+                            "use_belmunds_bane": False,
+                            "sa_supports_override": list(_cha_phys_sa),
+                            "supports_list": list(_cha_phys_sa),
+                            "supports": v7sim.canonical_sa_support_key(_cha_phys_sa, tier=tier),
+                            "bon_supports_override": list(_cha_phys_bon),
+                            "bon_supports": list(_cha_phys_bon),
+                        },
+                    ),
+                )
+            )
+        # 2a. Hybrid Ele+Chaos Chayula (Rakiata's Flow on Chase; Triple-Ele + Conflux + supported ITB/Archon + 59451!)
+        for _csm_ch, _c_tag, _use_desp_c, _use_wp_c, _tp_c in (
+            ("blade_of_night", "hyb_ele_conflux", False, False, hyb_tree_patch),
+            ("blade_of_night", "hyb_ele_wither", True, True, hyb_tree_patch),
+            ("shadow_assault", "sa_ele_conflux", False, False, {}),
+        ):
             out.append(
                 (
                     f"p0_chayula_{c_lbl}_{_c_tag}",
                     _apply_patch(
                         c_base,
                         {
+                            **_tp_c,
+                            **_itb_p_res,
+                            **_arch_p_hyb,
+                            **_toc_p,
                             "amulet_mode": "solar",
                             "ring_original_sin": False,
                             "ring_polcirkeln": False,
                             "herald_mode": "none",
-                            "extra_spirit_buff": "elemental_conflux",
+                            "extra_spirit_buff": "none" if _use_wp_c else "elemental_conflux",
+                            "use_withering_presence": _use_wp_c,
+                            "withering_presence_prolonged": _use_wp_c,
                             "use_ghost_dance": False,
                             "use_wind_dancer": False,
                             "use_her_decl": False,
@@ -1034,8 +1463,8 @@ def _generate_deep_skill_archetype_seeds(
                             "clear_skill_mode": _csm_ch,
                             "use_wb_glory_battery": False,
                             "use_blade_vortex": False,
-                            "use_despair": False,
-                            "use_belmunds_bane": (tier == "chase"),
+                            "use_despair": _use_desp_c,
+                            "use_belmunds_bane": False,
                             "sa_supports_override": list(_cha_ele_sa),
                             "supports_list": list(_cha_ele_sa),
                             "supports": v7sim.canonical_sa_support_key(_cha_ele_sa, tier=tier),
@@ -1045,31 +1474,46 @@ def _generate_deep_skill_archetype_seeds(
                     ),
                 )
             )
-        # 2b. Hybrid Original Sin + Despair Chayula: 100% Ele->Chaos + 0% Enemy Chaos Res + Chaos Attunement!
-        for am_c, buff_c, gd_c in (("solar", "elemental_conflux", False), ("solar", "attrition", True)):
+        # 2b. Pure-Chaos Original Sin Chayula (NEVER pair with Despair! Drops Ele-only nodes & Elemental Conflux,
+        #     runs Withering Disintegration 59451 + Withering Presence + supported Into the Breach + supported Archon!)
+        for _tag_o, _sa_o, _buff_o, _wp_o, _blink_o, _itb_o, _arch_o in (
+            ("osin_wp_attr", _cha_chaos_sa, "attrition", True, False, _itb_p_res, _arch_p_wt),
+            ("osin_wp_exec", _cha_chaos_sa_nodrain, "attrition", True, False, _itb_p_res, _arch_p_ch),
+            ("osin_wt_attr", _cha_chaos_sa_wt, "attrition", False, False, _itb_p_res, _arch_p_ch),
+            ("osin_blink_wp", _cha_chaos_sa, "none", True, True, _itb_p_pot, _arch_p_wt),
+        ):
             out.append(
                 (
-                    f"p0_chayula_{c_lbl}_hyb_osin_{buff_c[:4]}",
+                    f"p0_chayula_{c_lbl}_{_tag_o}",
                     _apply_patch(
                         c_base,
                         {
-                            "amulet_mode": am_c,
+                            **chaos_tree_patch,
+                            **_itb_o,
+                            **_arch_o,
+                            **_toc_p,
+                            "amulet_mode": "solar",
+                            "amulet_anoint": _anoint_chaos_c,
                             "ring_original_sin": True,
                             "ring_polcirkeln": False,
                             "herald_mode": "none",
-                            "extra_spirit_buff": buff_c,
-                            "use_ghost_dance": gd_c,
+                            "extra_spirit_buff": _buff_o,
+                            "use_withering_presence": _wp_o,
+                            "withering_presence_prolonged": _wp_o,
+                            "use_blink": _blink_o,
+                            "blink_support_mode": "cdr2" if _blink_o else "none",
+                            "use_ghost_dance": False,
                             "use_wind_dancer": False,
                             "use_her_decl": False,
                             "boss_skill_mode": "shadow_assault",
                             "clear_skill_mode": "blade_of_night",
                             "use_wb_glory_battery": False,
                             "use_blade_vortex": False,
-                            "use_despair": True,
-                            "use_belmunds_bane": (tier == "chase"),
-                            "sa_supports_override": list(_cha_chaos_sa),
-                            "supports_list": list(_cha_chaos_sa),
-                            "supports": v7sim.canonical_sa_support_key(_cha_chaos_sa, tier=tier),
+                            "use_despair": False,
+                            "use_belmunds_bane": False,
+                            "sa_supports_override": list(_sa_o),
+                            "supports_list": list(_sa_o),
+                            "supports": v7sim.canonical_sa_support_key(_sa_o, tier=tier),
                             "bon_supports_override": list(_cha_chaos_bon),
                             "bon_supports": list(_cha_chaos_bon),
                         },
@@ -1808,6 +2252,7 @@ _SA_SWAP_POOL: tuple[str, ...] = (
     "Vorana's Siege",
     "Supercritical",
     "Embitter",
+    "Execute II",
     "Execute III",
     "Rigwald's Ferocity",
     "Rakiata's Flow",
@@ -1816,6 +2261,7 @@ _SA_SWAP_POOL: tuple[str, ...] = (
     "Cold Attunement",
     "Heavy Swing",
     "Chaos Attunement",
+    "Withering Touch",
 )
 
 _COMFORT_SA_SWAP_ADDS: frozenset[str] = frozenset(
@@ -2376,10 +2822,110 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
                 },
             )
         )
+        # Never pair Original Sin with Despair (Original Sin overrides enemy Chaos Res to 0%).
         out.append(
-            ("chayula_osin", "osin_desp_on", {"ring_original_sin": True, "ring_polcirkeln": False, "use_despair": True})
+            (
+                "chayula_osin",
+                "osin_pure_chaos",
+                {
+                    "ring_original_sin": True,
+                    "ring_polcirkeln": False,
+                    "use_despair": False,
+                    "extra_spirit_buff": "attrition",
+                    "use_withering_presence": True,
+                    "withering_presence_prolonged": True,
+                },
+            )
         )
-        out.append(("chayula_osin", "osin_off", {"ring_original_sin": False}))
+        out.append(
+            (
+                "chayula_osin",
+                "osin_on_nodesp",
+                {"ring_original_sin": True, "ring_polcirkeln": False, "use_despair": False},
+            )
+        )
+        out.append(("chayula_osin", "osin_off_desp", {"ring_original_sin": False, "use_despair": True}))
+        out.append(("chayula_osin", "osin_off", {"ring_original_sin": False, "use_despair": False}))
+        # Withering Presence (30 Spirit) + optional Prolonged Duration II
+        out.append(
+            (
+                "chayula_wp",
+                "wp_prol",
+                {"use_withering_presence": True, "withering_presence_prolonged": True, "use_wind_dancer": False},
+            )
+        )
+        out.append(
+            (
+                "chayula_wp",
+                "wp_bare",
+                {"use_withering_presence": True, "withering_presence_prolonged": False, "use_wind_dancer": False},
+            )
+        )
+        out.append(("chayula_wp", "wp_off", {"use_withering_presence": False, "withering_presence_prolonged": False}))
+        # Into the Breach Remnant supports (`Abundant Remnants II`, `Harmonic Remnants II`, `Remnant Resonance`/`Potency`)
+        _rec_an_set = {str(n) for n in (rec.get("asc_nodes") or ())}
+        if "50098" in _rec_an_set or (rec.get("asc_overrides") or {}).get("chayula_waking_dream"):
+            out.append(
+                (
+                    "chayula_itb",
+                    "itb_res",
+                    {"itb_supports": ["Abundant Remnants II", "Harmonic Remnants II", "Remnant Resonance"]},
+                )
+            )
+            out.append(
+                (
+                    "chayula_itb",
+                    "itb_pot",
+                    {"itb_supports": ["Abundant Remnants II", "Harmonic Remnants II", "Remnant Potency"]},
+                )
+            )
+        # Supported Archon of Chayula (`Chayula's Will` tornado)
+        if "34567" in _rec_an_set or (rec.get("asc_overrides") or {}).get("chayula_archon"):
+            out.append(
+                (
+                    "chayula_arch",
+                    "arch_wt",
+                    {
+                        "archon_supports": [
+                            "Prolonged Duration II",
+                            "Concentrated Area",
+                            "Chaos Attunement",
+                            "Close Combat II",
+                            "Withering Touch",
+                        ]
+                    },
+                )
+            )
+            out.append(
+                (
+                    "chayula_arch",
+                    "arch_exec2",
+                    {
+                        "archon_supports": [
+                            "Prolonged Duration II",
+                            "Concentrated Area",
+                            "Chaos Attunement",
+                            "Close Combat II",
+                            "Execute II",
+                        ]
+                    },
+                )
+            )
+            out.append(
+                (
+                    "chayula_arch",
+                    "arch_hyb",
+                    {
+                        "archon_supports": [
+                            "Prolonged Duration II",
+                            "Concentrated Area",
+                            "Chaos Attunement",
+                            "Elemental Armament II",
+                            "Withering Touch",
+                        ]
+                    },
+                )
+            )
         # Allow Chayula coordinate ascent to switch between key 8-pt ascendancy notable combos
         # (Herald of the Dreamer 34817, Waking Dream 50098 + Lucid Dreaming 52395, Archon 34567,
         # Order of the Keepers 18826, Shared Teachings 41076, Chayula's Gift 59759).
@@ -2390,8 +2936,9 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
         for _c_lbl_m, _c_req_m in (
             ("dr_br_lu_ar", {"34817", "50098", "52395", "34567"}),
             ("gf_br_lu_ar", {"59759", "50098", "52395", "34567"}),
-            ("sp_br_lu_ar", {"13109", "50098", "52395", "34567"}),
-            ("dr_sp_br_lu", {"34817", "13109", "50098", "52395"}),
+            ("dr_br_lu_tc", {"34817", "50098", "52395", "3781"}),
+            ("sp_br_lu_tc", {"25781", "50098", "52395", "3781"}),
+            ("dr_sp_br_lu", {"34817", "25781", "50098", "52395"}),
         ):
             _am = next((a for a in _cha_all if _c_req_m <= set(a["asc_nodes"])), None)
             if _am is not None and _am["key"] != _cur_asc_k:
@@ -2547,12 +3094,16 @@ def _tree_pair_extension_moves(
             seen_rem.add(pair)
             rem_pairs.append(pair)
 
+    stub_pairs: list[tuple[str, str]] = []
     for leaf in leaves:
         nbs = [w for w in adj.get(leaf, ()) if w in base]
         if len(nbs) == 1:
             par = nbs[0]
             if par not in v10.JEWEL_NODES and par != root and deg.get(par, 0) == 2:
                 _add_rem_pair(leaf, par)
+                stub = (leaf, par) if int(leaf) < int(par) else (par, leaf)
+                if stub not in stub_pairs:
+                    stub_pairs.append(stub)
     weak_leaves = leaves[:5]
     for i in range(len(weak_leaves)):
         for j in range(i + 1, len(weak_leaves)):
@@ -2583,7 +3134,7 @@ def _tree_pair_extension_moves(
         key=lambda p: (opt._invoker_node_heuristic(p[0]) + opt._invoker_node_heuristic(p[1]), int(p[0]), int(p[1]))
     )
     selected_rem: list[tuple[str, str]] = []
-    for p in [*rem_pairs[:6], *bal_pairs[:6]]:
+    for p in [*stub_pairs, *rem_pairs[:6], *bal_pairs[:6]]:
         if p not in selected_rem:
             selected_rem.append(p)
     # On clear reference ascent, overkill pure-damage leaves (0 defense, 0 MS/AS/AoE/CDR/Falcon) can be dropped in
@@ -2609,6 +3160,41 @@ def _tree_pair_extension_moves(
                 a, b = pure_dmg_leaves[i], pure_dmg_leaves[j]
                 pair = (a, b) if int(a) < int(b) else (b, a)
                 clear_dmg_pairs.append(pair)
+
+        # Also include 2-node pure-damage leaf stubs (leaf -> deg-2 parent, e.g. Shock Effect pairs on Phys/Chaos
+        # builds) so removing a dead 2-node damage branch can fund a 2-node MS/AS extension like Shimmering!
+        def _is_pure_dmg_node(nid_c: str) -> bool:
+            st_c = v7sim.V7_NODE_STATS.get(nid_c, {})
+            return (
+                nid_c not in def_set
+                and float(st_c.get("es_pct", 0.0) or 0.0) <= 0.0
+                and float(st_c.get("evasion_pct", 0.0) or 0.0) <= 0.0
+                and float(st_c.get("spectral_ward", 0.0) or 0.0) <= 0.0
+                and float(st_c.get("flat_life", 0.0) or 0.0) <= 0.0
+                and float(st_c.get("spirit_res_eff", 0.0) or 0.0) <= 0.0
+                and float(st_c.get("move_speed", 0.0) or 0.0) <= 0.0
+                and float(st_c.get("attack_speed", 0.0) or 0.0) <= 0.0
+                and float(st_c.get("skill_speed", 0.0) or 0.0) <= 0.0
+                and float(st_c.get("as_not_low_mana", 0.0) or 0.0) <= 0.0
+                and float(st_c.get("inc_area", 0.0) or 0.0) <= 0.0
+                and float(st_c.get("inc_aoe", 0.0) or 0.0) <= 0.0
+                and float(st_c.get("falcon_technique", 0.0) or 0.0) <= 0.0
+                and float(st_c.get("cdr", 0.0) or 0.0) <= 0.0
+            )
+
+        for leaf in pure_dmg_leaves[:12]:
+            nbs_l = [w for w in adj.get(leaf, ()) if w in base]
+            if len(nbs_l) == 1:
+                par_l = nbs_l[0]
+                if (
+                    par_l not in v10.JEWEL_NODES
+                    and par_l != root
+                    and deg.get(par_l, 0) == 2
+                    and _is_pure_dmg_node(par_l)
+                ):
+                    stub = (leaf, par_l) if int(leaf) < int(par_l) else (par_l, leaf)
+                    if stub not in clear_dmg_pairs:
+                        clear_dmg_pairs.append(stub)
     if not selected_rem and not clear_dmg_pairs:
         return []
 
@@ -2660,7 +3246,7 @@ def _tree_pair_extension_moves(
                         ms_aoe_exts[key] = ms_sc
     if not ext_map:
         return []
-    top_exts = sorted(ext_map, key=lambda k: (-ext_map[k], int(k[1]), int(k[0])))[:8]
+    top_exts = sorted(ext_map, key=lambda k: (-ext_map[k], int(k[1]), int(k[0])))[:12]
     clear_speed_exts: list[tuple[str, str]] = []
     if objective in ("clear", "fun") and ms_aoe_exts:
         clear_speed_exts = sorted(ms_aoe_exts, key=lambda k: (-ms_aoe_exts[k], int(k[1]), int(k[0])))[:4]
@@ -2822,6 +3408,7 @@ def _joint_coordinate_ascent(
     repair_partners_per_group: int = 3,
     include_cycle_nodes: bool = False,
     include_pair_extensions: bool = False,
+    tree_swaps_start_round: int = 0,
 ) -> list[dict[str, Any]]:
     """Deterministic batched joint coordinate (beam) ascent from ``starts`` = ``[(row, objective), ...]``.
 
@@ -2852,10 +3439,15 @@ def _joint_coordinate_ascent(
         meta: dict[str, tuple[int, str, dict[str, Any]]] = {}
         front_moves: list[list[tuple[str, str, dict[str, Any]]]] = []
         for f_idx, (f_row, _obj) in enumerate(frontier):
+            do_tree = rnd >= tree_swaps_start_round
             moves = [
                 *_joint_damage_moves(tier, f_row["rec"]),
-                *_tree_swap_moves(f_row["rec"], include_cycle_nodes=include_cycle_nodes),
-                *(_tree_pair_extension_moves(f_row["rec"], objective=_obj) if include_pair_extensions else ()),
+                *(_tree_swap_moves(f_row["rec"], include_cycle_nodes=include_cycle_nodes) if do_tree else ()),
+                *(
+                    _tree_pair_extension_moves(f_row["rec"], objective=_obj)
+                    if (do_tree and include_pair_extensions)
+                    else ()
+                ),
             ]
             front_moves.append(moves)
             for grp, lbl, patch in moves:
@@ -3628,12 +4220,41 @@ def _generate_comfort_variants(tier: str, seed_rec: dict[str, Any], tag: str) ->
         )
     )
     out.append((f"{tag}:shadow_extraction", _apply_patch(seed_rec, {"use_shadow_extraction": True})))
-    # Chayula Original Sin (100% Ele->Chaos + 0 Enemy Chaos Res)
+    # Chayula Original Sin (100% Ele->Chaos + 0 Enemy Chaos Res — never paired with Despair!) & Withering Presence
     if seed_asc == "acolyte_of_chayula":
         out.append(
             (
                 f"{tag}:chayula_orig_sin",
-                _apply_patch(seed_rec, {"ring_original_sin": True, "ring_polcirkeln": False}),
+                _apply_patch(
+                    seed_rec,
+                    {
+                        "ring_original_sin": True,
+                        "ring_polcirkeln": False,
+                        "use_despair": False,
+                        "use_withering_presence": True,
+                        "withering_presence_prolonged": True,
+                    },
+                ),
+            )
+        )
+        out.append(
+            (
+                f"{tag}:chayula_orig_sin_blink",
+                _apply_patch(
+                    seed_rec,
+                    {
+                        "ring_original_sin": True,
+                        "ring_polcirkeln": False,
+                        "use_despair": False,
+                        "extra_spirit_buff": "none",
+                        "use_wind_dancer": False,
+                        "use_ghost_dance": False,
+                        "use_withering_presence": True,
+                        "withering_presence_prolonged": True,
+                        "use_blink": True,
+                        "blink_support_mode": "cdr2",
+                    },
+                ),
             )
         )
 
@@ -4711,6 +5332,14 @@ def select_tier_fun_comfort(
 
     from contextlib import nullcontext
 
+    # Pre-warm special-variant & market price caches in the parent BEFORE forking workers.
+    from sebbuild_poe2.core import special_variants as _sv_warm
+    from sebbuild_poe2.invoker import budget as _bud_warm
+
+    _sv_warm.get_all_special_variants()
+    _bud_warm._flat_verified_prices()
+    _bud_warm._lineage_support_prices()
+
     pool_cm = make_process_pool(n_pool_w) if n_pool_w > 1 else nullcontext(None)
     with pool_cm as shared_ex:
         from sebbuild_poe2.invoker import optimizer as opt
@@ -4877,12 +5506,33 @@ def select_tier_fun_comfort(
                 if (best_cls["sig"], obj_f) not in jd_seen:
                     jd_seen.add((best_cls["sig"], obj_f))
                     jd_starts.append((best_cls, obj_f))
+            # If Chayula's top boss start is Original Sin, also check its top non-Original-Sin (Rakiata/Hybrid) boss
+            # start on Chase (where Rakiata's Flow is affordable) only if competitive (>=70% of top Chayula boss).
+            if asc_cls_fair == "acolyte_of_chayula" and t == "chase":
+                top_cha_boss = max(cls_rows, key=lambda r: r["metrics"].boss_dps)
+                alt_osin = not bool(top_cha_boss["rec"].get("ring_original_sin", False))
+                alt_rows = [r for r in cls_rows if bool(r["rec"].get("ring_original_sin", False)) == alt_osin]
+                if alt_rows:
+                    best_alt = max(alt_rows, key=lambda r: (r["metrics"].boss_dps, r["metrics"].clear_dps))
+                    if (
+                        best_alt["metrics"].boss_dps >= 0.70 * top_cha_boss["metrics"].boss_dps
+                        and (best_alt["sig"], "boss") not in jd_seen
+                    ):
+                        jd_seen.add((best_alt["sig"], "boss"))
+                        jd_starts.append((best_alt, "boss"))
         _joint_coordinate_ascent(
-            t, jd_starts, tag="jd", rounds=3, eval_fn=_eval_into_pool, beam=2, max_frontier_per_objective=2
+            t,
+            jd_starts,
+            tag="jd",
+            rounds=2,
+            eval_fn=_eval_into_pool,
+            beam=1,
+            max_frontier_per_objective=1,
+            tree_swaps_start_round=1,
         )
 
         # Pass 2: Rich Comfort & Fun candidate sweep across top diverse seeds (all 3 ascendancies).
-        p2_seeds = _pick_diverse_seeds(all_legal, max_seeds=8)
+        p2_seeds = _pick_diverse_seeds(all_legal, max_seeds=6)
         p2_cands: list[tuple[str, dict[str, Any]]] = []
         for s_idx, s_row in enumerate(p2_seeds):
             p2_cands.extend(_generate_comfort_variants(t, s_row["rec"], f"p2s{s_idx}_{s_row['ascendancy'][:3]}"))
@@ -5155,13 +5805,11 @@ def select_tier_fun_comfort(
         def _ascent_verify_reference_champions(tag_prefix: str) -> bool:
             _, cur_boss_ch, cur_clear_ch = _build_ref(all_legal)
             ref_starts: list[tuple[dict[str, Any], str]] = []
-            for ch_row, ch_obj, ch_val in (
+            for ch_row, ch_obj, _ch_val in (
                 (cur_boss_ch, "boss", float(cur_boss_ch["metrics"].boss_dps)),
                 (cur_clear_ch, "clear", float(cur_clear_ch["metrics"].clear_dps)),
             ):
-                if (ch_row["sig"], ch_obj) not in verified_ref_sigs and ch_val > verified_ref_vals[ch_obj] * (
-                    1.0 + 1e-9
-                ):
+                if (ch_row["sig"], ch_obj) not in verified_ref_sigs:
                     ref_starts.append((ch_row, ch_obj))
             if not ref_starts:
                 return False
@@ -5171,7 +5819,7 @@ def select_tier_fun_comfort(
                 t,
                 ref_starts,
                 tag=tag_prefix,
-                rounds=3,
+                rounds=4,
                 eval_fn=_eval_into_pool,
                 beam=1,
                 max_frontier_per_objective=1,
@@ -5254,15 +5902,23 @@ def select_tier_fun_comfort(
             seen_fun_sigs.add(r["sig"])
             seen_fun_arch.add(key_f)
             fun_starts.append((r, "fun"))
-            if len(fun_starts) >= 5:
+            if len(fun_starts) >= 4:
                 break
-        for asc_cls_f in ("acolyte_of_chayula", "martial_artist"):
+        for asc_cls_f in ("acolyte_of_chayula", "martial_artist", "invoker"):
             cls_fun = [r for r in fun_rows if r["ascendancy"] == asc_cls_f and r["sig"] not in seen_fun_sigs]
-            if cls_fun and len(fun_starts) < 6:
+            if cls_fun and len(fun_starts) < 5:
                 seen_fun_sigs.add(cls_fun[0]["sig"])
                 fun_starts.append((cls_fun[0], "fun"))
         if fun_starts:
-            _joint_coordinate_ascent(t, fun_starts, tag="fd", rounds=3, eval_fn=_eval_into_pool, ref_fn=_live_ref)
+            _joint_coordinate_ascent(
+                t,
+                fun_starts,
+                tag="fd",
+                rounds=2,
+                eval_fn=_eval_into_pool,
+                ref_fn=_live_ref,
+                tree_swaps_start_round=1,
+            )
 
         # Pass 3b: Pareto-corner recovery when Pass 3 shifted DamageOptimumRef (e.g. a late-round clear/boss
         # breakthrough raised the 75% floor) or no >= 5/7 fun candidate clears both floors yet. Seeds the balanced
@@ -5575,13 +6231,20 @@ def select_late_and_chase_fun_comfort(
 
     if "fork" not in mp.get_all_start_methods():
         return select_tier_fun_comfort(**late_kwargs), select_tier_fun_comfort(**chase_kwargs)
+    # Split workers cleanly (~60% Late, ~40% Chase) so concurrent Late + Chase never oversubscribe the host CPU.
+    _late_kw = dict(late_kwargs)
+    _chase_kw = dict(chase_kwargs)
+    if int(_late_kw.get("workers") or 1) > 1 and int(_chase_kw.get("workers") or 1) > 1:
+        _w_cap = max(int(_late_kw["workers"]), int(_chase_kw["workers"]))
+        _late_kw["workers"] = max(2, min(36, _w_cap))
+        _chase_kw["workers"] = max(2, min(24, _w_cap))
     ctx = mp.get_context("fork")
     parent_conn, child_conn = ctx.Pipe(duplex=False)
-    proc = ctx.Process(target=_fun_comfort_child, args=(child_conn, chase_kwargs), daemon=False)
+    proc = ctx.Process(target=_fun_comfort_child, args=(child_conn, _chase_kw), daemon=False)
     proc.start()
     child_conn.close()
     try:
-        late_res = select_tier_fun_comfort(**late_kwargs)
+        late_res = select_tier_fun_comfort(**_late_kw)
         status, payload = parent_conn.recv()
     except BaseException:
         # The forked child inherited the pipe's read end, so it would block forever writing its (large) result once

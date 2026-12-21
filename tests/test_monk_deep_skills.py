@@ -226,6 +226,8 @@ def test_coming_calamity_lv14_normal_spirit_triherald_and_pob_xml_export() -> No
             "asc_nodes": list(cha_nodes),
             "asc_overrides": None,
             "body_mode_override": "coming_calamity",
+            "amulet_mode": "solar",
+            "use_solar_amulet": True,
             "gear_suffix_profile": "balanced",
             "herald_mode": "ice",
             "use_wind_dancer": False,

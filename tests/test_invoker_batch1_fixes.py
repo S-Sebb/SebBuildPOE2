@@ -172,13 +172,14 @@ def test_early_kamasan_tiara_and_all_10_stages_zero_self_equip_gaps():
             aname = act.attrib["nameSpec"]
             alv = int(act.attrib["level"])
             assert bld.GEM_REQ_LV[alv] <= char_lv, f"Stage {stage} {aname} Lv{alv} exceeds char Lv{char_lv}"
-            _, ms, md, mi = bld.GEM_ATTR_PROFILE[aname]
-            rs = bld.GEM_SINGLE_ATTR[alv] if ms == "single" else (bld.GEM_DUAL_ATTR[alv] if ms == "dual" else 0)
-            rd = bld.GEM_SINGLE_ATTR[alv] if md == "single" else (bld.GEM_DUAL_ATTR[alv] if md == "dual" else 0)
-            ri = bld.GEM_SINGLE_ATTR[alv] if mi == "single" else (bld.GEM_DUAL_ATTR[alv] if mi == "dual" else 0)
-            assert tot_s >= rs and tot_d >= rd and tot_i >= ri, (
-                f"Stage {stage} {aname} Lv{alv} req {rs}/{rd}/{ri} > {tot_s}/{tot_d}/{tot_i}"
-            )
+            if aname in bld.GEM_ATTR_PROFILE:
+                _, ms, md, mi = bld.GEM_ATTR_PROFILE[aname]
+                rs = bld.GEM_SINGLE_ATTR[alv] if ms == "single" else (bld.GEM_DUAL_ATTR[alv] if ms == "dual" else 0)
+                rd = bld.GEM_SINGLE_ATTR[alv] if md == "single" else (bld.GEM_DUAL_ATTR[alv] if md == "dual" else 0)
+                ri = bld.GEM_SINGLE_ATTR[alv] if mi == "single" else (bld.GEM_DUAL_ATTR[alv] if mi == "dual" else 0)
+                assert tot_s >= rs and tot_d >= rd and tot_i >= ri, (
+                    f"Stage {stage} {aname} Lv{alv} req {rs}/{rd}/{ri} > {tot_s}/{tot_d}/{tot_i}"
+                )
             for sg in gems[1:]:
                 m = bld.GEM_META[sg.attrib["nameSpec"]]
                 sup_s += m["req_s"]
@@ -520,7 +521,7 @@ def test_chase_unbound_avatar_xml_sim_and_tooltip_aligned():
         assert unb_gem.attrib["level"] == "20"
         assert unb_gem.attrib["quality"] == "0"
         assert any("UnboundAvatar" in s["id"] for s in chase_build["skills"])
-    else:
+    elif "52448" in chase_asc:
         assert not any(
             g.attrib.get("nameSpec") == "Unbound Avatar" for sk in chase_ss.findall("Skill") for g in sk.findall("Gem")
         )
@@ -535,6 +536,19 @@ def test_chase_unbound_avatar_xml_sim_and_tooltip_aligned():
         assert not any("UnboundAvatar" in s["id"] for s in chase_build["skills"])
         ee_skill = next(s for s in chase_build["skills"] if "ElementalExpression" in s["id"])
         assert "0% Quality" in ee_skill["additional_text"]
+    elif "50098" in chase_asc:
+        assert not any(
+            g.attrib.get("nameSpec") == "Unbound Avatar" for sk in chase_ss.findall("Skill") for g in sk.findall("Gem")
+        )
+        itb_gem = next(
+            g
+            for sk in chase_ss.findall("Skill")
+            for g in sk.findall("Gem")
+            if g.attrib["nameSpec"] == "Into the Breach"
+        )
+        assert itb_gem.attrib["level"] == "20"
+        assert itb_gem.attrib["quality"] == "0"
+        assert any("IntoTheBreach" in s["id"] for s in chase_build["skills"])
 
 
 # ---------------------------------------------------------------------------

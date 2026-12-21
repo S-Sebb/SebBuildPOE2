@@ -152,6 +152,9 @@ def test_p0_3_herald_of_ash_penalizes_and_excludes_wrong_attunements() -> None:
     """Herald of Ash deals Fire overkill damage; Lightning/Cold Attunement give 50% less Fire damage."""
     nested = _load_nested()
     mid = dict(nested["mid"])
+    mid["ascendancy"] = "invoker"
+    mid["asc_nodes"] = ["9994", "23415", "8143"]
+    mid["asc_overrides"] = {"use_grace": True}
     mid["herald_mode"] = "ash"
     mid["use_her_decl"] = False
     mid["extra_spirit_buff"] = "none"
@@ -254,6 +257,13 @@ def test_p1_5_coc_and_coea_honest_energy_mana_clear_procs_and_parity() -> None:
     coc_rec_lav = fcs._apply_patch(
         late,
         {
+            "ascendancy": "invoker",
+            "asc_nodes": ["9994", "23415", "8143"],
+            "asc_overrides": {"use_grace": True},
+            "weapon_style": "triple_ele",
+            "itb_supports": [],
+            "archon_supports": [],
+            "use_withering_presence": False,
             "meta_trigger_mode": "coc_comet",
             "blasphemy_curse": None,
             "use_blasphemy_curse": False,
@@ -276,13 +286,20 @@ def test_p1_5_coc_and_coea_honest_energy_mana_clear_procs_and_parity() -> None:
 
     # 2. CoEA Comet: credits Shock + Ignite Energy even with ZERO mana-regen-while-shocked passives,
     #    fires honest clear procs (`meta_comet_clear_procs > 0`) on Freezing clear, and maintains Python == C++ parity!
-    chase = dict(nested["chase"])
+    chase_fx = json.loads(
+        (Path(__file__).resolve().parent / "fixtures" / "monk_chase_herald_ice_embitter.json").read_text()
+    )
+    chase_fx.pop("_source", None)
     coea_rec = fcs._apply_patch(
-        chase,
+        chase_fx,
         {
             "meta_trigger_mode": "coea_comet",
             "extra_spirit_buff": "none",
             "herald_mode": "none",
+            "use_blink": False,
+            "use_blasphemy_curse": False,
+            "blasphemy_curse": None,
+            "use_wind_dancer": False,
             "use_ghost_dance": False,
             "use_her_decl": False,
             "clarity_tier": 1,

@@ -556,7 +556,11 @@ def test_volatile_shades_only_explodes_shades_of_the_supported_skill(monkeypatch
     r_ch_cpp = inv_opt._eval_endgame_record_on_tmap(chase_rec, "chase", None, detailed=True, skip_diagnostics=True)
     assert r_ch_py is not None and r_ch_cpp is not None
     _assert_bit_exact(r_ch_py, r_ch_cpp, "volatile_shades(chase_offpack)")
-    assert int(_first_key(r_ch_py, "volatile_shades_procs")) == 0
+    # With locked narrow-line SA Shade Dash on wide-scattered packs, any Shroud recast mid-pack stays
+    # strictly below the Volatile Shades clear-share floor and earns 0 fun-comfort credit (and on fast
+    # BoN packs, off-pack Shroud Shades produce 0 procs).
+    assert float(r_ch_py.get("volatile_shades_clear_share_pct", 0.0)) < v7sim.VOLATILE_SHADES_MIN_CLEAR_SHARE_PCT
+    assert "volatile_shades" not in (r_ch_py.get("flashiness_sources") or ())
 
     # Fun-comfort gate: fewer than `VOLATILE_SHADES_MIN_CLEAR_PROCS` measured on-pack explosions earns zero visual /
     # auto-trigger / other-fun credit, even if the raw tag is injected.

@@ -99,6 +99,7 @@ _INVOKER_ACTIVE_SKILLS = (
     "Freezing Mark",
     "Sniper's Mark",
     "Jagged Edge",
+    "Withering Presence",
 )
 GEM_ATTR_PROFILE: dict[str, tuple[int, str, str, str]] = {
     name: gm.get_gem_meta(name, meta=_ALL_GEM_META).attr_profile for name in _INVOKER_ACTIVE_SKILLS
@@ -149,6 +150,7 @@ _ALLOW_EMPTY_SUPPORT_SKILLS: frozenset[str] = frozenset(
         "Hollow Focus",
         "Hollow Resonance",
         "Jagged Edge",
+        "Withering Presence",
         "Elemental Conflux",
         "Cloak of Darkness",
         "Despair",
@@ -331,6 +333,8 @@ def skill_level_cap(
         return 9
     if for_attr_req and sk_name == "Elemental Weakness":
         return 7
+    if for_attr_req and sk_name == "Withering Presence":
+        return 4
     if stage == 10 and sk_name in (
         "Shadow Assault",
         "Blade of Night",
@@ -1217,6 +1221,10 @@ def stage_skill_bar(
         use_ethereal_knives=bool((res_stage or {}).get("use_ethereal_knives", False)),
         use_shadow_extraction=bool((res_stage or {}).get("use_shadow_extraction", False)),
         player_low_life=bool((res_stage or {}).get("belt_cowards_legacy", False)),
+        itb_supports=(res_stage or {}).get("itb_supports") if "50098" in res_asc else None,
+        archon_supports=(res_stage or {}).get("archon_supports") if "34567" in res_asc else None,
+        use_withering_presence=bool((res_stage or {}).get("use_withering_presence", False)),
+        withering_presence_prolonged=bool((res_stage or {}).get("withering_presence_prolonged", False)),
     )
 
     global_res_eff = float(res_spirit.get("global_inc_res_eff_pct", 0.0))
@@ -1401,6 +1409,7 @@ def stage_skill_bar(
         "Elemental Conflux": f"<orange>{{{_sp_cost(60, conflux_sups_bar)} SPIRIT (20% Quality, {', '.join(conflux_sups_bar) or 'no supports'}):}} +63-72% more damage with a randomly cycling Element (+21-24% expected Ele multiplier).",
         "Attrition": f"<orange>{{{_sp_cost(30, [])} SPIRIT (20% Quality):}} Ramping more Hit Damage against Rare/Unique bosses plus 5% Unique Culling Strike.",
         "Jagged Edge": f"<orange>{{{_sp_cost(30, [])} SPIRIT:}} Grants flat Physical damage to Melee Attacks per Impale shard extracted (requires Impale source).",
+        "Withering Presence": f"<rgb(180, 120, 255)>{{{_sp_cost(30, bar_cfg.get('wp_sups') or [])} SPIRIT (20% Quality):}}</rgb> Periodically Withers nearby enemies (+5% Chaos damage taken per stack up to 10; amplifies Chaos Hits with Withering Disintegration).",
         "Blink": (
             f"<rgb(110, 195, 255)>{{{_sp_cost(sp_blink_base, [])} SPIRIT "
             f"({'PORTENT AMULET Lv18 / 0% Quality, ' if am_low_bar == 'portent_blink' else ''}0 Mana, BOTH Weapon Sets):}}</rgb> "
@@ -1529,7 +1538,12 @@ def stage_description(
         mh, oh = _resolve_weapon_bases(res_stage)
         boss_line = f"Lock {_format_weapon_pair(mh, oh)} to II. {boss_line}"
 
-    def _assemble_guide(cl_txt: str, bs_txt: str) -> str:
+    def _assemble_guide(
+        cl_txt: str,
+        bs_txt: str,
+        *,
+        compact_quest: bool = False,
+    ) -> str:
         ls = [f"<green>{{Clear:}} {cl_txt}", f"<orange>{{Boss:}} {bs_txt}"]
         for number, label in ((1, "I"), (2, "II")):
             active = ", ".join(name for name, bindings in sets.items() if number in bindings)
@@ -1544,15 +1558,28 @@ def stage_description(
         if stage in (2, 3, 6):
             nodes = set(asc_nodes) if asc_nodes is not None else _resolve_stage_asc_set(stage, campaign_meta)
             points = sum(not v10.RAW_NODES[n].get("isAscendancyStart") for n in nodes)
-            quest = " / ".join(filter(None, (quest, f"{points} ascendancy points")))
+            asc_lbl = f"{points} asc" if compact_quest else f"{points} ascendancy points"
+            quest = " / ".join(filter(None, (quest, asc_lbl)))
         if quest:
-            ls.insert(0, f"<rgb(255, 220, 110)>{{Quest / Asc:}} {quest}")
+            q_hdr = "{Asc:}" if (compact_quest and stage == 6) else "{Quest / Asc:}"
+            ls.insert(0, f"<rgb(255, 220, 110)>{q_hdr} {quest}")
         return "\n".join(ls)
 
     guide = _assemble_guide(clear_line, boss_line)
     if len(guide) > 550:
-        # Compact travel suffix first if needed while preserving all active boss skills and Set I/II bindings
+        # Compact travel suffix first while preserving all active boss skills and verbatim Set I/II bindings
         guide = _assemble_guide(f"{opener} -> {clear}", boss_line)
+    if len(guide) > 550:
+        # Compact arrows/quest phrasing while keeping Set I/II bindings 100% verbatim
+        compact_boss = boss_line.replace(" when ready", "").replace(" -> ", ">").replace("Ethereal Knives", "EK")
+        guide = _assemble_guide(f"{opener}>{clear}", compact_boss, compact_quest=True)
+    if len(guide) > 550:
+        # Drop parenthetical (+extras) suffix on Boss line as last resort while keeping Set I/II verbatim
+        core_boss = ">".join(("EK" if b == "Ethereal Knives" else b.replace(" when ready", "")) for b in boss)
+        if sets.get("Shadow Assault") == {2}:
+            mh, oh = _resolve_weapon_bases(res_stage)
+            core_boss = f"Lock {_format_weapon_pair(mh, oh)} II. {core_boss}"
+        guide = _assemble_guide(f"{opener}>{clear}", core_boss, compact_quest=True)
     if len(guide) > 550:
         raise ValueError(f"Stage {stage} guide exceeds 550 characters ({len(guide)})")
     return guide
@@ -2779,6 +2806,10 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "lucid_flame": str(r_opt.get("lucid_flame") or "purple"),
         "threads_of_chaos": str(r_opt.get("threads_of_chaos") or "none"),
         "archon_quality": 0,
+        "itb_supports": list(r_opt["itb_supports"]) if r_opt.get("itb_supports") else None,
+        "archon_supports": list(r_opt["archon_supports"]) if r_opt.get("archon_supports") else None,
+        "use_withering_presence": bool(r_opt.get("use_withering_presence", False)),
+        "withering_presence_prolonged": bool(r_opt.get("withering_presence_prolonged", False)),
         "boss_skill_mode": str(r_opt.get("boss_skill_mode") or "shadow_assault"),
         "use_wb_glory_battery": bool(r_opt.get("use_wb_glory_battery", False)),
         "use_blade_vortex": bool(r_opt.get("use_blade_vortex", False)),
@@ -2890,6 +2921,64 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
     return travel_maps
 
 
+@lru_cache(maxsize=2048)
+def _cached_v7_dagger_loadout_for_budget(
+    t: str,
+    body_mode: str,
+    helm_mode: str,
+    use_solar_amulet: bool,
+    amulet_mode: str | None,
+    boots_mode: str,
+    belt_mode: str,
+    use_belmunds_bane: bool,
+    weapon_base: str | None,
+    oh_weapon_base: str | None,
+    is_ci: bool,
+    ring_polcirkeln: bool,
+    ring_original_sin: bool,
+    weapon_style: str,
+    gear_suffix_profile: str,
+    rune_profile: str,
+    mageblood_preset: str,
+    special_variant: str | None,
+    special_variant_removed_affix_index: int | None,
+    belt_cowards_legacy: bool,
+    fists_preset: str | None,
+    use_rune_of_renown: bool | None,
+    runic_meridians: bool,
+    herald_mode: str,
+) -> tuple[im.LiteralItem, ...]:
+    """Read-only cached loadout builder for whole-build budget audits (eliminates redundant item regex/affix builds)."""
+    return tuple(
+        v7it.build_v7_dagger_loadout(
+            t,
+            body_mode=body_mode,
+            helm_mode=helm_mode,
+            use_solar_amulet=use_solar_amulet,
+            amulet_mode=amulet_mode,
+            boots_mode=boots_mode,
+            belt_mode=belt_mode,
+            use_belmunds_bane=use_belmunds_bane,
+            weapon_base=weapon_base,
+            oh_weapon_base=oh_weapon_base,
+            is_ci=is_ci,
+            ring_polcirkeln=ring_polcirkeln,
+            ring_original_sin=ring_original_sin,
+            weapon_style=weapon_style,
+            gear_suffix_profile=gear_suffix_profile,
+            rune_profile=rune_profile,
+            mageblood_preset=mageblood_preset,
+            special_variant=special_variant,
+            special_variant_removed_affix_index=special_variant_removed_affix_index,
+            belt_cowards_legacy=belt_cowards_legacy,
+            fists_preset=fists_preset,
+            use_rune_of_renown=use_rune_of_renown,
+            runic_meridians=runic_meridians,
+            herald_mode=herald_mode,
+        )
+    )
+
+
 def audit_stage_budget_from_record(
     tier: str,
     rec: dict,
@@ -2907,31 +2996,31 @@ def audit_stage_budget_from_record(
     kw = _extract_endgame_stage_kwargs(rec, t, vcfg)
     jws = [v7sim.deserialize_jewel(j) for j in (rec.get("jewel_loadout") or ())]
     anoint = rec.get("amulet_anoint")
-    items = v7it.build_v7_dagger_loadout(
+    items = _cached_v7_dagger_loadout_for_budget(
         t,
-        body_mode=kw.get("body_mode_override") or ("rare_garb" if t == "early" else vcfg["body_mode"]),
-        helm_mode=kw.get("helm_mode_override") or ("rare_tiara" if t == "early" else vcfg["helm_mode"]),
-        use_solar_amulet=kw["use_solar_amulet"],
-        amulet_mode=kw["amulet_mode"],
-        boots_mode=kw.get("boots_mode", "rare"),
-        belt_mode=kw.get("belt_mode", "default"),
-        use_belmunds_bane=bool(kw.get("use_belmunds_bane", False)),
-        weapon_base=kw["weapon_base"],
-        oh_weapon_base=kw.get("oh_weapon_base"),
-        is_ci=bool(kw.get("is_ci", False)),
-        ring_polcirkeln=bool(kw.get("ring_polcirkeln", False)),
-        ring_original_sin=bool(kw.get("ring_original_sin", False)),
-        weapon_style=kw["weapon_style"],
-        gear_suffix_profile=kw["gear_suffix_profile"],
-        rune_profile=kw["rune_profile"],
-        mageblood_preset=kw["mageblood_preset"],
-        special_variant=kw["special_variant"],
-        special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
-        belt_cowards_legacy=bool(kw.get("belt_cowards_legacy", False)),
-        fists_preset=kw.get("fists_preset"),
-        use_rune_of_renown=kw.get("use_rune_of_renown"),
-        runic_meridians=bool(kw.get("runic_meridians", False)),
-        herald_mode=str(kw.get("herald_mode") or "ice"),
+        str(kw.get("body_mode_override") or ("rare_garb" if t == "early" else vcfg["body_mode"])),
+        str(kw.get("helm_mode_override") or ("rare_tiara" if t == "early" else vcfg["helm_mode"])),
+        bool(kw["use_solar_amulet"]),
+        kw["amulet_mode"],
+        str(kw.get("boots_mode", "rare")),
+        str(kw.get("belt_mode", "default")),
+        bool(kw.get("use_belmunds_bane", False)),
+        kw["weapon_base"],
+        kw.get("oh_weapon_base"),
+        bool(kw.get("is_ci", False)),
+        bool(kw.get("ring_polcirkeln", False)),
+        bool(kw.get("ring_original_sin", False)),
+        str(kw["weapon_style"]),
+        str(kw["gear_suffix_profile"]),
+        str(kw["rune_profile"]),
+        str(kw["mageblood_preset"]),
+        kw["special_variant"],
+        kw["special_variant_removed_affix_index"],
+        bool(kw.get("belt_cowards_legacy", False)),
+        kw.get("fists_preset"),
+        kw.get("use_rune_of_renown"),
+        bool(kw.get("runic_meridians", False)),
+        str(kw.get("herald_mode") or "ice"),
     )
     r_ev = res_stage
     if r_ev is None or "supports_list" not in r_ev or "spirit" not in r_ev:
@@ -3009,6 +3098,10 @@ def audit_stage_budget_from_record(
             lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
             threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
             archon_quality=0,
+            itb_supports=kw.get("itb_supports"),
+            archon_supports=kw.get("archon_supports"),
+            use_withering_presence=bool(kw.get("use_withering_presence", False)),
+            withering_presence_prolonged=bool(kw.get("withering_presence_prolonged", False)),
             boss_skill_mode=str(kw.get("boss_skill_mode") or "shadow_assault"),
             use_wb_glory_battery=bool(kw.get("use_wb_glory_battery", False)),
             use_blade_vortex=bool(kw.get("use_blade_vortex", False)),
@@ -3413,6 +3506,10 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             lucid_flame=str(kw.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
             threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
             archon_quality=0,
+            itb_supports=kw.get("itb_supports"),
+            archon_supports=kw.get("archon_supports"),
+            use_withering_presence=bool(kw.get("use_withering_presence", False)),
+            withering_presence_prolonged=bool(kw.get("withering_presence_prolonged", False)),
             boss_skill_mode=str(kw.get("boss_skill_mode") or "shadow_assault"),
             use_wb_glory_battery=bool(kw.get("use_wb_glory_battery", False)),
             use_blade_vortex=bool(kw.get("use_blade_vortex", False)),

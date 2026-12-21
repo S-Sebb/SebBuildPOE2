@@ -91,6 +91,12 @@ def _pool_ctx(workers: int):
     if existing is not None:
         yield existing
         return
+    from sebbuild_poe2.core import special_variants as _sv_warm
+    from sebbuild_poe2.invoker import budget as _bud_warm
+
+    _sv_warm.get_all_special_variants()
+    _bud_warm._flat_verified_prices()
+    _bud_warm._lineage_support_prices()
     with make_process_pool(workers) as executor:
         token = _ACTIVE_POOL.set(executor)
         try:
@@ -157,6 +163,38 @@ _HEAVY_REPLAY_KEYS: frozenset[str] = frozenset(
 def _slim_rec(row: dict) -> dict:
     """Drop large diagnostic/output sub-dicts before pickling a record to worker processes."""
     return {k: v for k, v in row.items() if k not in _HEAVY_REPLAY_KEYS}
+
+
+def _replay_boss_links_chunk(job):
+    """Evaluate a chunk of Shadow Assault support tuples on a single shared slim record (500x less pickle IPC)."""
+    stage, rec_slim, _nodes, tmap, links_chunk = job
+    tier = TIERS[stage - 7]
+    out: list[float | None] = []
+    for links in links_chunk:
+        trial = dict(
+            rec_slim,
+            supports_list=list(links),
+            sa_supports_override=list(links),
+            supports=sim.canonical_sa_support_key(links, tier=tier),
+        )
+        result = optimizer._eval_endgame_record_on_tmap(trial, tier, tmap, detailed=False, skip_diagnostics=True)
+        if not optimizer.passes_endgame_acceptance(result, tier):
+            out.append(None)
+        else:
+            out.append(float(result["score"]))
+    return out
+
+
+def _replay_fast(job):
+    stage, rec, nodes, tmap, lesson = job
+    if stage < 7:
+        result = optimizer.replay_campaign_clear(stage, rec, nodes, tmap, lesson)
+        return result["score"] if result else None
+    tier = TIERS[stage - 7]
+    result = optimizer._eval_endgame_record_on_tmap(rec, tier, tmap, detailed=False, skip_diagnostics=True)
+    if not optimizer.passes_endgame_acceptance(result, tier):
+        return None
+    return float(result["score"])
 
 
 def _replay(job):
@@ -763,7 +801,7 @@ def _campaign_groups(stage, row, key):
             stage,
             sa_supports=links if boss else row["sa_supports"],
             bon_supports=row["bon_supports"] if boss else links,
-            clear_skill_mode="blade_of_night",
+            clear_skill_mode=str(row.get("clear_skill_mode") or "blade_of_night"),
             herald_mode="none",
             use_wind_dancer=False,
         ):
@@ -1054,13 +1092,14 @@ def search_mana_links(pack: dict, *, workers: int = 4, stages: tuple[int, ...] =
                     continue
                 trial.update(supports_list=list(sa), sa_supports_override=list(sa), bon_supports_override=list(blade))
                 # Keep generated profiles separate from the simulator's support lookup.
-                # A cheaper trigger can free a damage socket on either attack.
+                # A cheaper trigger can free a damage socket on either attack (only when EE 52448 is allocated).
                 ee_options = [row.get("ee_support_profile")]
-                ee_options.extend(
-                    k
-                    for k, cfg in sim.EE_SUPPORT_PROFILES.items()
-                    if not cfg.get("mana_to_life") and not cfg.get("rakiata")
-                )
+                if "52448" in {str(n) for n in (row.get("asc_nodes") or ())}:
+                    ee_options.extend(
+                        k
+                        for k, cfg in sim.EE_SUPPORT_PROFILES.items()
+                        if not cfg.get("mana_to_life") and not cfg.get("rakiata")
+                    )
                 for style in dict.fromkeys((row["weapon_style"], "phys", "triple_ele")):
                     for ee in dict.fromkeys(ee_options):
                         candidate = dict(trial, weapon_style=style, ee_support_profile=ee)
@@ -1170,12 +1209,19 @@ def refine_boss_links(pack: dict, *, workers: int = 4) -> None:
     """Recheck every modeled Shadow Assault group after settling the gear and Blade links."""
     maps = builder.plan_10stage_travel_maps_for_results(pack)
     with _pool_ctx(workers) as executor:
-        tier_jobs: list[tuple[int, str, list]] = []
+        tier_specs: list[tuple[int, str, dict, list[str], dict, list[tuple[str, ...]]]] = []
+        chunk_jobs: list[tuple[int, dict, list[str], dict, list[tuple[str, ...]]]] = []
+        tier_chunk_ranges: list[tuple[int, int]] = []
         for stage, tier in enumerate(TIERS, 7):
             row = pack[tier]
-            current = row["supports_list"]
-            pool = [name for name, spec in sim.SA_SUPPORT_CATALOG.items() if tier in spec["tiers"]]
-            jobs = [(stage, row, row["jewel_base_nodes"], maps[stage], None)]
+            current = tuple(row["supports_list"])
+            has_wd_59451 = "59451" in {str(n) for n in (row.get("nodes") or ())}
+            pool = [
+                name
+                for name, spec in sim.SA_SUPPORT_CATALOG.items()
+                if tier in spec["tiers"] and (name != "Withering Touch" or has_wd_59451 or name in current)
+            ]
+            links_list: list[tuple[str, ...]] = [current]
             for links in combinations(pool, len(current)):
                 if set(links) == set(current):
                     continue
@@ -1183,32 +1229,81 @@ def refine_boss_links(pack: dict, *, workers: int = 4) -> None:
                     sim.build_sa_support_profile(links, tier=tier)
                 except ValueError:
                     continue
-                trial = dict(
-                    row,
-                    supports_list=list(links),
-                    sa_supports_override=list(links),
-                    supports=sim.canonical_sa_support_key(links, tier=tier),
-                )
-                jobs.append((stage, trial, row["jewel_base_nodes"], maps[stage], None))
-            tier_jobs.append((stage, tier, jobs))
-        # Batch all 4 tiers into one dispatch to eliminate cross-tier barrier stalls;
-        # each tier still validates and commits strictly in order against ``maps``.
-        flat_jobs = [job for _, _, jobs in tier_jobs for job in jobs]
-        flat_scores = (
-            list(executor.map(_replay, [(st, _slim_rec(r), n, tm, ls) for st, r, n, tm, ls in flat_jobs], chunksize=24))
+                links_list.append(tuple(links))
+            row_slim = _slim_rec(row)
+            nodes_t = row["jewel_base_nodes"]
+            tmap_t = maps[stage]
+            tier_specs.append((stage, tier, row, nodes_t, tmap_t, links_list))
+            c_start = len(chunk_jobs)
+            c_sz = 256
+            for ci in range(0, len(links_list), c_sz):
+                chunk_jobs.append((stage, row_slim, nodes_t, tmap_t, links_list[ci : ci + c_sz]))
+            tier_chunk_ranges.append((c_start, len(chunk_jobs)))
+        # Two-stage lossless screen: fast (detailed=False) in chunked IPC across all C(N,k) combos, then exact
+        # detailed=True replay on the starting baseline + top 80 fast finalists per tier.
+        chunk_outs = (
+            list(executor.map(_replay_boss_links_chunk, chunk_jobs, chunksize=1))
             if executor
-            else map(_replay, flat_jobs)
+            else list(map(_replay_boss_links_chunk, chunk_jobs))
         )
-        offset = 0
-        for stage, tier, jobs in tier_jobs:
-            scores = flat_scores[offset : offset + len(jobs)]
-            offset += len(jobs)
-            if scores[0] is None:
+        verify_jobs: list[tuple[int, dict, list[str], dict, None]] = []
+        tier_verify_meta: list[tuple[list[int], int]] = []
+        for t_i, (stage, tier, row, nodes_t, tmap_t, links_list) in enumerate(tier_specs):
+            c_start, c_end = tier_chunk_ranges[t_i]
+            f_slice = [sc for sub in chunk_outs[c_start:c_end] for sc in sub]
+            passing_count = sum(1 for sc in f_slice if sc is not None)
+            ranked_idx = (
+                [0]
+                + sorted(
+                    (i for i in range(1, len(links_list)) if f_slice[i] is not None),
+                    key=lambda i: (-float(f_slice[i]), i),  # type: ignore[arg-type]
+                )[:80]
+            )
+            tier_verify_meta.append((ranked_idx, passing_count))
+            row_slim = _slim_rec(row)
+            for idx in ranked_idx:
+                links = links_list[idx]
+                trial_s = (
+                    row_slim
+                    if idx == 0
+                    else dict(
+                        row_slim,
+                        supports_list=list(links),
+                        sa_supports_override=list(links),
+                        supports=sim.canonical_sa_support_key(links, tier=tier),
+                    )
+                )
+                verify_jobs.append((stage, trial_s, nodes_t, tmap_t, None))
+        verify_scores = (
+            list(executor.map(_replay, verify_jobs, chunksize=8)) if executor else list(map(_replay, verify_jobs))
+        )
+        v_off = 0
+        for t_i, (stage, tier, row, _nodes_t, _tmap_t, links_list) in enumerate(tier_specs):
+            ranked_idx, passing_count = tier_verify_meta[t_i]
+            v_slice = verify_scores[v_off : v_off + len(ranked_idx)]
+            v_off += len(ranked_idx)
+            base_det = v_slice[0]
+            if base_det is None:
                 raise ValueError(f"Invalid starting Shadow Assault configuration for {tier}")
-            passing = [(score, job[1]) for score, job in zip(scores, jobs, strict=True) if score is not None]
-            selected = scores[0]
+            passing = []
+            for idx, sc in zip(ranked_idx, v_slice, strict=True):
+                if sc is None:
+                    continue
+                links = links_list[idx]
+                trial = (
+                    row
+                    if idx == 0
+                    else dict(
+                        row,
+                        supports_list=list(links),
+                        sa_supports_override=list(links),
+                        supports=sim.canonical_sa_support_key(links, tier=tier),
+                    )
+                )
+                passing.append((float(sc), trial))
+            selected = float(base_det)
             for score, trial in sorted(passing, key=lambda x: -x[0]):
-                if score <= scores[0]:
+                if score <= float(base_det):
                     break
                 try:
                     if builder.plan_10stage_travel_maps_for_results({**pack, tier: trial}) != maps:
@@ -1225,9 +1320,9 @@ def refine_boss_links(pack: dict, *, workers: int = 4) -> None:
                     selected = score
                     break
             pack["search_evidence"].setdefault(tier, {})["settled_boss_links"] = {
-                "replayed": len(scores),
-                "passed_on_input_map": len(passing),
-                "before": scores[0],
+                "replayed": len(links_list),
+                "passed_on_input_map": passing_count,
+                "before": float(base_det),
                 "after": selected,
                 "supports": pack[tier]["supports_list"],
             }
@@ -1351,6 +1446,11 @@ def refine_ascendancies(pack: dict, *, workers: int = 1, search_profile: str = "
                 if planned != maps:
                     continue
                 if stage <= 8:
+                    # Keep Act 6 -> Early -> Mid strictly on the same Monk ascendancy class!
+                    cur_cls = sim.infer_ascendancy_from_nodes(row.get("asc_nodes"), row.get("asc_overrides"))
+                    try_cls = sim.infer_ascendancy_from_nodes(trial.get("asc_nodes"), trial.get("asc_overrides"))
+                    if try_cls != cur_cls:
+                        continue
                     transitions = [
                         dict(
                             pack["campaign_stage_meta"]["6"],
@@ -1887,6 +1987,53 @@ def refine_campaign_progression(pack: dict, *, workers: int = 4, search_profile:
             break
     evidence["campaign_route_rounds"] = rounds
     evidence["campaign_after_links"] = links
+
+    # Final single-support Shadow Assault swap polish on finalized Acts 1-6 trees & settled 0-flip travel maps
+    # so no legal same-travel single-support swap can beat any settled Act 1-6 winner after tree refinement.
+    final_maps = builder.plan_10stage_travel_maps_for_results(pack)
+    meta_fin = pack["campaign_stage_meta"]
+    nodes_fin = pack["campaign_nodes"]
+    lesson_fin = str(pack["early"].get("karui_lesson") or "kaom")
+    for act_i in range(1, 7):
+        sk = str(act_i)
+        sm = meta_fin[sk]
+        cur_sups = list(sm.get("sa_supports") or ())
+        if not cur_sups:
+            continue
+        cur_res = optimizer.replay_campaign_clear(act_i, sm, nodes_fin[sk], final_maps[act_i], lesson_fin)
+        if cur_res is None:
+            continue
+        best_sc = float(cur_res["score"])
+        best_sm: dict | None = None
+        best_res: dict | None = None
+        legal_pool = list(sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT.get(act_i, ()))
+        for idx_s in range(len(cur_sups)):
+            for cand_s in legal_pool:
+                if cand_s in cur_sups:
+                    continue
+                trial_sups = list(cur_sups)
+                trial_sups[idx_s] = cand_s
+                fams = [gem_meta.SUPPORT_GEM_FAMILIES.get(s, s) for s in trial_sups]
+                if len(fams) != len(set(fams)):
+                    continue
+                trial_sm = dict(sm, sa_supports=trial_sups)
+                trial_pack = {**pack, "campaign_stage_meta": {**meta_fin, sk: trial_sm}}
+                try:
+                    if builder.plan_10stage_travel_maps_for_results(trial_pack) != final_maps:
+                        continue
+                except (AssertionError, ValueError, RuntimeError):
+                    continue
+                r_tr = optimizer.replay_campaign_clear(act_i, trial_sm, nodes_fin[sk], final_maps[act_i], lesson_fin)
+                if (
+                    r_tr is not None
+                    and float(r_tr["score"]) > best_sc + 1e-6
+                    and (not cur_res.get("steady_no_flask_sustain_ok") or r_tr.get("steady_no_flask_sustain_ok"))
+                ):
+                    best_sc = float(r_tr["score"])
+                    best_sm = trial_sm
+                    best_res = r_tr
+        if best_sm is not None and best_res is not None:
+            meta_fin[sk] = {**best_sm, **best_res, "travel_map": dict(final_maps[act_i])}
 
 
 def _retune_campaign_links(pack: dict, *, workers: int, search_profile: str = "fast") -> list[dict]:
