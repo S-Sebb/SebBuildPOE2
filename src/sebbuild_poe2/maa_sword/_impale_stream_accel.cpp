@@ -1960,12 +1960,16 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
                     last_cap_f = in->cached_leech_f[idx_e];
                     in->ev_leech_phys[idx_e] = last_cap_f;
                     if (cold_leech) {
-                        double inv_hce_i = 1.0 / std::max(1e-6, ev_mult_v * hc_eff_);
                         double cold_ev_i = nonphys_ev * (p_e_ * cf_e + (1.0 - p_e_) * cf_u);
-                        double t_1_i = (phys_f + nonphys_ev) * inv_hce_i;
-                        double elig_1_i = (phys_f + cold_ev_i) * inv_hce_i;
-                        double c_life_i = (t_1_i <= in->leech_cap_v) ? elig_1_i : ((t_1_i > 1e-9) ? (in->leech_cap_v * elig_1_i / t_1_i) : 0.0);
-                        in->ev_leech_life[idx_e] = ev_mult_v * hc_eff_ * c_life_i * llm;
+                        if (cold_ev_i <= 1e-12) {
+                            in->ev_leech_life[idx_e] = last_cap_f * llm;
+                        } else {
+                            double inv_hce_i = 1.0 / std::max(1e-6, ev_mult_v * hc_eff_);
+                            double t_1_i = (phys_f + nonphys_ev) * inv_hce_i;
+                            double elig_1_i = (phys_f + cold_ev_i) * inv_hce_i;
+                            double c_life_i = (t_1_i <= in->leech_cap_v) ? elig_1_i : ((t_1_i > 1e-9) ? (in->leech_cap_v * elig_1_i / t_1_i) : 0.0);
+                            in->ev_leech_life[idx_e] = ev_mult_v * hc_eff_ * c_life_i * llm;
+                        }
                     } else if (in->has_mixed_dw_ll) {
                         in->ev_leech_life[idx_e] = last_cap_f * llm;
                     }
@@ -1991,12 +1995,16 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
                 if (track_leech_pass) {
                     in->ev_leech_phys[idx_e] = last_cap_f;
                     if (cold_leech) {
-                        double inv_hce_i = 1.0 / std::max(1e-6, ev_mult_v * hc_eff_);
                         double cold_ev_i = nonphys_ev * (p_e_ * cf_e + (1.0 - p_e_) * cf_u);
-                        double t_1_i = (phys_f + nonphys_ev) * inv_hce_i;
-                        double elig_1_i = (phys_f + cold_ev_i) * inv_hce_i;
-                        double c_life_i = (t_1_i <= in->leech_cap_v) ? elig_1_i : ((t_1_i > 1e-9) ? (in->leech_cap_v * elig_1_i / t_1_i) : 0.0);
-                        in->ev_leech_life[idx_e] = ev_mult_v * hc_eff_ * c_life_i * llm;
+                        if (cold_ev_i <= 1e-12) {
+                            in->ev_leech_life[idx_e] = last_cap_f * llm;
+                        } else {
+                            double inv_hce_i = 1.0 / std::max(1e-6, ev_mult_v * hc_eff_);
+                            double t_1_i = (phys_f + nonphys_ev) * inv_hce_i;
+                            double elig_1_i = (phys_f + cold_ev_i) * inv_hce_i;
+                            double c_life_i = (t_1_i <= in->leech_cap_v) ? elig_1_i : ((t_1_i > 1e-9) ? (in->leech_cap_v * elig_1_i / t_1_i) : 0.0);
+                            in->ev_leech_life[idx_e] = ev_mult_v * hc_eff_ * c_life_i * llm;
+                        }
                     } else if (in->has_mixed_dw_ll) {
                         in->ev_leech_life[idx_e] = last_cap_f * llm;
                     }

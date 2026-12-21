@@ -1150,7 +1150,9 @@ def test_fair_blink_scoring_no_forcing() -> None:
     assert crit_tmp["E"] is True
     assert crit_tmp["G"] is True
 
-    # 3. Stacking Blink on top of an existing fast travel skill (Rending Dash / Batwing Brume) uses diminishing returns.
+    # 3. Stacking Blink on top of an existing fast travel skill (Rending Dash / Batwing Brume):
+    # Ordinary Blink (> 1.80s CD, e.g. 2.56s Lv8 Blink or 5.5s Blink) gets strictly max(blink_pts, fast_travel_pts)
+    # with ZERO free stacking bonus for giving up 0-CD Dodge Roll; only snappy <= 1.80s Blink earns +0.25*min.
     rd_only = _base_metrics(
         900.0,
         900.0,
@@ -1158,21 +1160,38 @@ def test_fair_blink_scoring_no_forcing() -> None:
         travel_skill_cd_s=2.57,
         travel_skill_distance_m=9.0,
     )
-    blink_only = _base_metrics(900.0, 900.0, has_blink=True, blink_cd_s=5.5)
-    rd_plus_blink = _base_metrics(
+    pts_rd = fc.compute_fun_comfort_score(rd_only, ref)["mobility_blink"]
+
+    for ordinary_cd in (1.81, 2.56, 5.5):
+        blk_only = _base_metrics(900.0, 900.0, has_blink=True, blink_cd_s=ordinary_cd)
+        rd_plus_blk = _base_metrics(
+            900.0,
+            900.0,
+            has_blink=True,
+            blink_cd_s=ordinary_cd,
+            has_fast_travel_skill=True,
+            travel_skill_cd_s=2.57,
+            travel_skill_distance_m=9.0,
+        )
+        pts_blk = fc.compute_fun_comfort_score(blk_only, ref)["mobility_blink"]
+        pts_combo = fc.compute_fun_comfort_score(rd_plus_blk, ref)["mobility_blink"]
+        assert pts_combo == pytest.approx(max(pts_rd, pts_blk))
+
+    # Exact <= 1.80s snappy Blink boundary + fast travel skill earns max + 0.25 * min
+    snappy_180_only = _base_metrics(900.0, 900.0, has_blink=True, blink_cd_s=1.80)
+    rd_plus_snappy_180 = _base_metrics(
         900.0,
         900.0,
         has_blink=True,
-        blink_cd_s=5.5,
+        blink_cd_s=1.80,
         has_fast_travel_skill=True,
         travel_skill_cd_s=2.57,
         travel_skill_distance_m=9.0,
     )
-    pts_rd = fc.compute_fun_comfort_score(rd_only, ref)["mobility_blink"]
-    pts_blk = fc.compute_fun_comfort_score(blink_only, ref)["mobility_blink"]
-    pts_combo = fc.compute_fun_comfort_score(rd_plus_blink, ref)["mobility_blink"]
-    assert pts_combo == pytest.approx(max(pts_rd, pts_blk) + 0.25 * min(pts_rd, pts_blk))
-    assert pts_combo < pts_rd + pts_blk
+    pts_s180 = fc.compute_fun_comfort_score(snappy_180_only, ref)["mobility_blink"]
+    pts_s180_combo = fc.compute_fun_comfort_score(rd_plus_snappy_180, ref)["mobility_blink"]
+    assert pts_s180_combo == pytest.approx(max(pts_rd, pts_s180) + 0.25 * min(pts_rd, pts_s180))
+    assert pts_s180_combo < pts_rd + pts_s180
 
     # Also verify reverse dominance: fast 1.5s Blink + slower 3.8s/8.0m travel skill
     slow_dash = _base_metrics(
