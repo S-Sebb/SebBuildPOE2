@@ -4487,9 +4487,10 @@ def compute_falcon_as_pct(tot_dex: int, agg: Mapping[str, float]) -> float:
     return min(float(cap), float(rate) * float(max(0, tot_dex) // step))
 
 
-# Priority-1 `Despair.txt:21-22,60-204`: 1.5s application delay, per-level
-# `(mana_cost, duration_s, chaos_res_pen_frac, max_enemy_level)` where `max_enemy_level == 0` means uncapped.
+# Priority-1 `Despair.txt:21-22,60-204` & `Elemental_Weakness.txt:86`: 1.5s application delay, per-level
+# `(mana_cost, duration_s, res_pen_frac, max_enemy_level)` where `max_enemy_level == 0` means uncapped.
 DESPAIR_APPLY_DELAY_S: float = 1.5
+ELEMENTAL_WEAKNESS_APPLY_DELAY_S: float = 1.5
 DESPAIR_LEVEL_TABLE: dict[int, tuple[float, float, float, int]] = {
     9: (89.0, 8.4, 0.41, 47),
     10: (96.0, 8.4, 0.41, 52),
@@ -6153,6 +6154,23 @@ def eval_v7_build(
     # in `skill_bar_cfg["skill_entries"]` (matching `builder.stage_skill_bar` and PoB2 1-to-1!).
     gem_base_lv = 17 if is_early else (19 if tier == "mid" else 20)
     _gm_meta = gm.load_all_gem_meta()
+    # Count PoE2 1.0 Skill Gem Slots used (tagging item-granted skills as free; enforced in acceptance & export).
+    _coming_cal_flag = bool(g.get("coming_calamity", 0.0) > 0.0)
+    _eff_am_l = (eff_amulet or "").strip().lower()
+    _slot_items_eg: list[dict[str, object]] = []
+    for _sk_n, _ in skill_bar_cfg["skill_entries"]:
+        _is_item_grant = bool(
+            (_coming_cal_flag and _sk_n in ("Herald of Ice", "Herald of Thunder", "Herald of Ash"))
+            or (_eff_am_l == "portent_blink" and _sk_n == "Blink")
+            or (
+                _eff_am_l == "lament_herald"
+                and _sk_n in ("Herald of Ice", "Herald of Ash", "Herald of Thunder", "Herald of Blood")
+            )
+            or (_eff_am_l == "absent_coea" and _sk_n == "Cast on Elemental Ailment")
+            or (_eff_am_l == "absent_coc" and _sk_n == "Cast on Critical")
+        )
+        _slot_items_eg.append({"name": _sk_n, "enabled": True, "source": "Item" if _is_item_grant else ""})
+    _slot_used_eg, _, _ = gm.count_skill_gem_slots(_slot_items_eg, meta=_gm_meta)
     _all_sups: list[str] = []
     _seen_lineage: set[str] = set()
     for _sk_n, _sk_sups in skill_bar_cfg["skill_entries"]:
@@ -14107,7 +14125,7 @@ def eval_v7_build(
     clear_pack_oneshot_magic = bool(cl_oneshot_magic_prob >= 0.50)
     clear_pack_kill_ratio_magic = round(cl_ambush_dmg_sample / max(1.0, clear_magic_hp_ref), 2)
     clear_grasp_radius_m = round(r_grasp_m, 2) if eff_clear_mode == "blade_of_night" else 0.0
-    # Transparent Pack-TTK mapping score: uses the exact same 70% standard + 30% spread mixed pack TTK & completion!
+    # Transparent Pack-TTK mapping score: uses the exact same 45% standard + 25% spread + 30% scattered mixed pack TTK & completion!
     clear_mapping_pack_score = round(
         100.0 * mixed_packs_cleared_frac * (2.0 / max(0.25, mixed_eff_pack_t)),
         2,
@@ -14308,8 +14326,11 @@ def eval_v7_build(
         sum(float(pack["ice_events"].get("chayula_decay_consumed", 0.0)) for pack in (cl_std, cl_spread)), 1
     )
     chayula_packs = sum(int(pack["ice_events"].get("packs_with_chayula_damage", 0)) for pack in (cl_std, cl_spread))
-    avg_swings_per_pack = round(
-        _W_STD * float(cl_std["avg_swings_per_pack"]) + _W_SPR * float(cl_spread["avg_swings_per_pack"]), 2
+    # Canonical 3-layout (45% standard + 25% spread + 30% scattered) swings per pack shared across all metrics.
+    avg_swings_per_pack = cl_swings_per_pack
+    # Exact 1-shot wipe detector for the 8 standard+spread packs tested by `passes_flashy_herald_gate`.
+    clear_std_spread_oneshot = bool(
+        float(cl_std["avg_swings_per_pack"]) <= 1.05 and float(cl_spread["avg_swings_per_pack"]) <= 1.05
     )
     # Stress the freeze threshold independently. Increasing HP can mask a
     # failure by allowing another hit. Keep shock and boss stats unchanged.
@@ -14887,7 +14908,9 @@ def eval_v7_build(
             "blasphemy_quality": int(eff_blas_q_in),
             "clear_active_buttons": int(clear_active_buttons),
             "boss_active_buttons": int(boss_active_buttons),
+            "skill_gem_slots_used": int(_slot_used_eg),
             "clear_avg_swings_per_pack": avg_swings_per_pack,
+            "clear_std_spread_oneshot": clear_std_spread_oneshot,
             "freeze_profile": freeze_profile,
             "freeze_stress": freeze_stress,
             "clear_freeze_margin_packs": freeze_margin_packs,
@@ -15175,7 +15198,9 @@ def eval_v7_build(
         "extra_spirit_buff": extra_spirit_buff,
         "herald_mode": eff_herald_mode,
         "herald_of_chayula_active": bool(ho_chayula_active),
+        "skill_gem_slots_used": int(_slot_used_eg),
         "clear_avg_swings_per_pack": avg_swings_per_pack,
+        "clear_std_spread_oneshot": clear_std_spread_oneshot,
         "freeze_profile": freeze_profile,
         "freeze_stress": freeze_stress,
         "clear_freeze_margin_packs": freeze_margin_packs,
@@ -15462,7 +15487,7 @@ def eval_v7_build(
             "momentum_entry_sensitivity": momentum_entry_sensitivity,
             "bon_entry_dist_m": float(bon_entry_dist_m),
             "mapping_score_assumptions": {
-                "clear_dps_layout_weights": "0.70 * standard (1.00x) + 0.30 * spread (1.45x); dense (0.75x) diagnostic only",
+                "clear_dps_layout_weights": "0.45 * standard (1.00x) + 0.25 * spread (1.45x) + 0.30 * scattered (1.00x); dense (0.75x) diagnostic only",
                 "pack_composition": "1 Rare (12x) + 2 Magic (2.5x) + 7 White (1x) = 24.0x Lv82 monster life",
                 "pack_total_hp_ref": int(mech.lua_round(_PACK_TOTAL_HP)),
                 "white_hp_ref": int(mech.lua_round(cl_mon_life)),
@@ -15490,7 +15515,7 @@ def eval_v7_build(
                 "remnant_max_collect_per_pack": _REMNANT_MAX_COLLECT_PER_PACK,
                 "grasp_trigger_rule": "per_engulfed_enemy_on_death_or_freeze_explicit_1.8m_overlap",
                 "oneshot_gate": "discrete_2dw_prob >= 0.50",
-                "score_formula": "100 * mixed_packs_cleared_frac * (2.0 / (0.70 * standard_ttk_s + 0.30 * spread_ttk_s))",
+                "score_formula": "100 * mixed_packs_cleared_frac * (2.0 / (0.45 * standard_ttk_s + 0.25 * spread_ttk_s + 0.30 * scattered_ttk_s))",
             },
             "herald_mode": eff_herald_mode,
             "herald_supports": list(skill_bar_cfg.get("herald_sups") or ()),
@@ -16548,36 +16573,32 @@ def resolve_campaign_skill_bar_config(
                 "Dagger Stab",
                 ["Rapid Attacks I", "Cold Attunement"],
                 1,
-                "<orange>{LV1-5 FALLBACK & 0-MANA FILLER (Lv1+):} Use before Blade of Night unlocks at Lv6 (Tier 3 Uncut Gem), and hold on stragglers/bosses if saving Mana.",
+                "<rgb(110, 195, 255)>{LV1-5 FALLBACK (0 Mana):} Use before Blade of Night unlocks at Lv6, or as a 0-Mana filler.",
             )
         )
     is_chayula_bar = "34817" in asc_set or "74" in asc_set
     if eff_clear_mode == "blade_of_night":
         bon_mom_hint = (
-            " Finish Shroud >=2m of Blade of Night dash travel away so Momentum (+40% more) activates (Shroud travel does not count)."
+            " End Shroud at least 2m away so Blade of Night's dash triggers Momentum."
             if "Momentum" in resolved_bon_sups
             else ""
         )
-        bon_hdr = (
-            "AREA CLEAR (Lv6+ unlock; Lv1-5 fallback: Dagger Stab)"
-            if stage_num == 1
-            else f"AREA CLEAR (Act {stage_num})"
-        )
+        bon_hdr = "AREA CLEAR (Lv6+)" if stage_num == 1 else "AREA CLEAR"
         entries.append(
             (
                 "Blade of Night",
                 list(resolved_bon_sups),
                 bon_lv,
-                f"<green>{{{bon_hdr}:}} {' + '.join(resolved_bon_sups)} — wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).{bon_mom_hint}",
+                f"<rgb(110, 195, 255)>{{{bon_hdr}:}} Cast after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness Remnants).{bon_mom_hint}",
             )
         )
-        sa_hdr = "BOSS SKILL (Lv14+)" if stage_num == 1 else f"BOSS SKILL (Act {stage_num})"
+        sa_hdr = "BOSS SKILL (Lv14+)" if stage_num == 1 else "BOSS SKILL"
         entries.append(
             (
                 "Shadow Assault",
                 list(sups),
                 sa_lv,
-                f"<orange>{{{sa_hdr}:}} {' + '.join(sups)} — dedicated single-target boss & Shade Dash skill.",
+                f"<orange>{{{sa_hdr}:}} Single-target boss attack; Final Strikes command Shades to dash through the boss.",
             )
         )
     elif eff_clear_mode == "whirling_blades":
@@ -16594,7 +16615,7 @@ def resolve_campaign_skill_bar_config(
                 "Whirling Blades",
                 wb_sups[:max_act_sups],
                 max(7, sa_lv),
-                f"<green>{{AREA CLEAR & IMPALE ENGINE (Act {stage_num}):}} {' + '.join(wb_sups[:max_act_sups])} — 6m dash firing 27+ shotgunning spiral knives (200% more Impale Magnitude).",
+                "<rgb(110, 195, 255)>{AREA CLEAR:} 6m dash firing spiral knives with high Impale magnitude.",
             )
         )
         entries.append(
@@ -16602,7 +16623,7 @@ def resolve_campaign_skill_bar_config(
                 "Shadow Assault",
                 list(sups),
                 sa_lv,
-                f"<orange>{{BOSS SKILL (Act {stage_num}):}} {' + '.join(sups)} — dedicated single-target boss & Shade Dash skill.",
+                "<orange>{BOSS SKILL:} Single-target boss attack; Final Strikes command Shades to dash through the boss.",
             )
         )
     else:
@@ -16611,7 +16632,7 @@ def resolve_campaign_skill_bar_config(
                 "Shadow Assault",
                 list(sups),
                 sa_lv,
-                f"<orange>{{MAIN SKILL (Act {stage_num}):}} {' + '.join(sups)}.",
+                "<orange>{MAIN SKILL:} Primary boss and clear attack; Final Strikes command Shades to dash.",
             )
         )
     if eff_ek:
@@ -16625,7 +16646,7 @@ def resolve_campaign_skill_bar_config(
                 "Ethereal Knives",
                 ek_sups[:max_act_sups],
                 sa_lv,
-                "<orange>{STEALTH SPECTRAL IMPALE (Lv1+):} Cast inside Stealth without breaking Stealth; extracted Spectral Impales explode for 60% Chaos AoE.",
+                "<orange>{STEALTH OPENER:} Cast inside Shroud without breaking Stealth; extracted Spectral Impales explode for Chaos AoE.",
             )
         )
     if eff_bv:
@@ -16641,7 +16662,7 @@ def resolve_campaign_skill_bar_config(
                 "Blade Vortex",
                 bv_sups[:max_act_sups],
                 max(11, sa_lv),
-                f"<green>{{ORBITING IMPALE EXTRACTOR (Lv41+):}} {' + '.join(bv_sups[:max_act_sups])} — extracts Impales into orbiting blades (2.0x w/ Excision, 3.0x w/ Cinquedea).",
+                "<rgb(110, 195, 255)>{ORBITING BLADES:} Extracts Impales into orbiting blades that continuously hit nearby enemies.",
             )
         )
     if eff_se:
@@ -16657,7 +16678,7 @@ def resolve_campaign_skill_bar_config(
                 "Shadow Extraction",
                 se_sups[:max_act_sups],
                 max(7, sa_lv),
-                "<orange>{ENGULFED SHADE GENERATOR (Lv22+):} Consumes Engulfed in Darkness for Shade Backstabs + Darkness Remnants.",
+                "<orange>{SHADE GENERATOR:} Consumes Engulfed in Darkness for Shade backstabs and Darkness Remnants.",
             )
         )
     entries.append(
@@ -16665,7 +16686,7 @@ def resolve_campaign_skill_bar_config(
             "Shroud",
             list(shroud_sups),
             1,
-            "<rgb(110, 195, 255)>{KEEP AT LV1 (12 base Mana):} Dashes in, enters Stealth (+10 Darkness) & spawns a Shade (resets CD on kill when out of uses outside Stealth).",
+            "<rgb(110, 195, 255)>{KEEP AT LV1 (12 base Mana):} Enters Stealth (+10 Darkness) and spawns a Shade; resets CD on kill outside Stealth.",
         )
     )
     if eff_whispers:
@@ -16674,7 +16695,7 @@ def resolve_campaign_skill_bar_config(
                 "Whispers of the Damned",
                 list(whisp_sups),
                 sa_lv,
-                "<orange>{BOSS BUFF:} Cast inside Stealth before Shadow Assault for Extra Chaos damage on Empowered strikes.",
+                "<orange>{BOSS BUFF:} Cast inside Stealth before Shadow Assault for Extra Chaos damage on empowered strikes.",
             )
         )
     if eff_debuff != "none":
@@ -16682,22 +16703,22 @@ def resolve_campaign_skill_bar_config(
             "snipers_mark": (
                 "Sniper's Mark",
                 max(7, sa_lv),
-                "<orange>{BOSS MARK (Lv22+):} Next Crit consumes Mark for extra Crit Multi + Frenzy Charge.",
+                "<orange>{BOSS MARK:} Next Crit consumes the Mark for extra Crit damage and a Frenzy Charge.",
             ),
             "freezing_mark": (
                 "Freezing Mark",
                 max(7, sa_lv),
-                "<orange>{BOSS MARK (Lv22+):} More Freeze Buildup; Freezing grants +30% Extra Cold for 10s.",
+                "<orange>{BOSS MARK:} Boosts Freeze buildup; Freezing the target grants Extra Cold damage.",
             ),
             "elemental_weakness": (
                 "Elemental Weakness",
                 max(7, sa_lv),
-                "<orange>{BOSS CURSE (Lv22+):} Lowers Boss Elemental Resistances.",
+                "<orange>{BOSS CURSE:} Applies after 1.5s delay to lower Boss Elemental Resistances; refresh every ~8s.",
             ),
             "despair": (
                 "Despair",
                 max(9, sa_lv),
-                "<orange>{BOSS CURSE (Lv31+):} Lowers Boss Chaos Resistance for Chaos/Decay builds.",
+                "<orange>{BOSS CURSE:} Applies after 1.5s delay to lower Boss Chaos Resistance.",
             ),
         }
         _d_name, _d_lv, _d_note = _deb_map[eff_debuff]
@@ -16708,7 +16729,7 @@ def resolve_campaign_skill_bar_config(
                 "Eclipse",
                 list(ecl_sups),
                 max(13, sa_lv),
-                "<orange>{BOSS BURST (Lv52+):} Glorious Carnage + Efficiency II + Rapid Casting II + Mobility — faster cast & converts Glory into sustained Ambush strikes.",
+                "<orange>{BOSS BURST (100 Glory):} Converts Glory into sustained Ambush strikes with 3s grace then stepped Darkness drain.",
             )
         )
 
@@ -16759,14 +16780,14 @@ def resolve_campaign_skill_bar_config(
         # Match builder.skill_level_cap: Str/Dex Heralds kept at Lv4 (min level) during campaign
         h_lv = 4 if eff_herald in ("ash", "thunder", "blood") else min(sa_lv, 15)
         _h_cond = {
-            "ice": "Conditional Cold AoE on Frozen-enemy non-Herald Attack shatter (no gain if enemies die unfrozen)",
-            "thunder": "Conditional Lightning bolts after Shocked-enemy Attack kill (no gain if enemies die unshocked)",
-            "ash": "Conditional Fire Ignite on >=20% max-life Overkill by non-Herald Attack (no instant hit damage)",
-            "blood": "Conditional Physical AoE explosion on Bleeding-enemy kill (no gain if enemies die without Bleeding)",
-            "chayula": "Ascendancy Herald: Attack hits inflict Decay; Dreamer's Wrath & kills chain 14%-crit Chaos explosions",
+            "ice": "Shattering Frozen enemies triggers a Cold AoE explosion",
+            "thunder": "Killing Shocked enemies calls down Lightning bolts on subsequent attacks",
+            "ash": "Overkilling enemies spreads Fire Ignite to nearby targets (keep at Lv4)",
+            "blood": "Killing Bleeding enemies triggers a Physical AoE explosion (keep at Lv4)",
+            "chayula": "Attack hits inflict Decay; kills and Dreamer's Wrath chain Chaos explosions",
         }[eff_herald]
         _h_sp_lbl = "0 SPIRIT" if eff_herald == "chayula" else "30 SPIRIT"
-        entries.append((h_name, h_sups, h_lv, f"<green>{{{_h_sp_lbl}:}} {_h_cond}."))
+        entries.append((h_name, h_sups, h_lv, f"<rgb(255, 210, 100)>{{{_h_sp_lbl}:}} {_h_cond}."))
     elif "34817" in asc_set:
         # Herald of the Dreamer grants 0-Spirit Herald of Chayula even when pairing a 30-Spirit Herald or no other Herald
         hoc_sups: list[str] = [mag_sup]
@@ -16787,7 +16808,7 @@ def resolve_campaign_skill_bar_config(
                 "Herald of Chayula",
                 hoc_sups,
                 min(sa_lv, 15),
-                "<green>{0 SPIRIT:} Ascendancy Herald: Attack hits inflict Decay; Dreamer's Wrath & kills chain 14%-crit Chaos explosions.",
+                "<rgb(255, 210, 100)>{0 SPIRIT:} Attack hits inflict Decay; kills and Dreamer's Wrath chain Chaos explosions.",
             )
         )
     if eff_gb:
@@ -16799,7 +16820,7 @@ def resolve_campaign_skill_bar_config(
                 "Grim Bargain",
                 gb_sups,
                 max(8, min(sa_lv, 15)),
-                "<green>{60 SPIRIT (Lv26+):} Regenerates 3 Darkness/s on Crit Recently & boosts Darkness potency (fuels Eclipse Glory).",
+                "<rgb(255, 210, 100)>{60 SPIRIT:} Regenerates 3 Darkness/s on Crit to fuel Eclipse Glory and boost Ambush damage.",
             )
         )
     if eff_ec:
@@ -16811,7 +16832,7 @@ def resolve_campaign_skill_bar_config(
                 "Elemental Conflux",
                 ec_sups,
                 max(14, min(sa_lv, 15)),
-                "<green>{60 SPIRIT (Lv58+):} Cycling 53-54% more damage with the active Element.",
+                "<rgb(255, 210, 100)>{60 SPIRIT:} Cycles Fire, Cold, and Lightning for a large more Elemental damage boost.",
             )
         )
     if eff_cod:
@@ -16823,7 +16844,7 @@ def resolve_campaign_skill_bar_config(
                 "Cloak of Darkness",
                 cod_sups,
                 max(14, min(sa_lv, 15)),
-                "<green>{60 SPIRIT (Lv58+):} Converts consumed Darkness into 10-12 Guard per Darkness (4s duration).",
+                "<rgb(255, 210, 100)>{60 SPIRIT:} Converts consumed Darkness into a Guard shield.",
             )
         )
     if eff_je:
@@ -16835,7 +16856,7 @@ def resolve_campaign_skill_bar_config(
                 "Jagged Edge",
                 je_sups,
                 max(4, min(sa_lv, 15)),
-                "<green>{30 SPIRIT (Lv10+):} Extracting Impales grants flat Melee Physical shards.",
+                "<rgb(255, 210, 100)>{30 SPIRIT:} Extracting Impales grants flat Physical damage shards to Melee Attacks.",
             )
         )
     if eff_wd:
@@ -16850,7 +16871,12 @@ def resolve_campaign_skill_bar_config(
             wd_sups.append(cl_name)
             clarity_attached = True
         entries.append(
-            ("Wind Dancer", wd_sups, min(12, sa_lv), "<green>{30 SPIRIT:} Up to 30% more Evasion at 3 stages.")
+            (
+                "Wind Dancer",
+                wd_sups,
+                min(12, sa_lv),
+                "<rgb(255, 210, 100)>{30 SPIRIT:} Grants up to 30% more Evasion at 3 stages; triggers Gale Force when Hit.",
+            )
         )
     if eff_gd:
         gd_sups = []
@@ -16865,7 +16891,12 @@ def resolve_campaign_skill_bar_config(
         if gd_cdr_sup is not None and gd_cdr_sup not in gd_sups and len(gd_sups) < max_act_sups:
             gd_sups.append(gd_cdr_sup)
         entries.append(
-            ("Ghost Dance", gd_sups, min(12, sa_lv), "<green>{30 SPIRIT:} Recovers ES based on Evasion when Hit.")
+            (
+                "Ghost Dance",
+                gd_sups,
+                min(12, sa_lv),
+                "<rgb(255, 210, 100)>{30 SPIRIT:} Recovers Energy Shield based on Evasion when Hit.",
+            )
         )
 
     use_unbound = "64031" in asc_set
@@ -16924,8 +16955,9 @@ def resolve_campaign_skill_bar_config(
             )
         )
 
-    # Keep campaign skill bar concise enough for the in-game <= 550-char guide (`{Set I:}` / `{Set II:}` list every skill)
-    if sum(len(sk_name) + 2 for sk_name, *_ in entries) * 2 + 180 > 550:
+    # Enforce PoE2 1.0 base 9 Skill Gem Slots budget (`core.gem_meta.BASE_SKILL_GEM_SLOTS`).
+    _camp_slots_used, _, _ = gm.count_skill_gem_slots([(sk_n, sk_s) for sk_n, sk_s, *_ in entries], meta=meta)
+    if _camp_slots_used > gm.BASE_SKILL_GEM_SLOTS:
         return None
 
     # Compute exact gem & support attribute requirements across the entire exported bar
@@ -17515,6 +17547,8 @@ def eval_campaign_stage_build(
     mon_chaos_res_boss = 0.0
     mon_chaos_res_clear = 0.0
     ew_boss_res_pen = 0.0
+    ew_apply_delay_s = 0.0
+    ew_dur_s = 0.0
     despair_boss_res_pen = 0.0
     debuff_cast_cost = 0.0
     debuff_cast_dt = 0.0
@@ -17523,6 +17557,8 @@ def eval_campaign_stage_build(
         _ew_lv = max(7, min(15, sa_lv))
         _ew_m, _ew_dur, _ew_pen, _ = ELEMENTAL_WEAKNESS_LEVEL_TABLE[_ew_lv]
         ew_boss_res_pen = _ew_pen * CURSE_RARITY_MULT["unique"]
+        ew_apply_delay_s = ELEMENTAL_WEAKNESS_APPLY_DELAY_S
+        ew_dur_s = float(_ew_dur)
         debuff_cast_cost = max(
             1.0,
             _pob2_staged_mana_cost(
@@ -17580,8 +17616,10 @@ def eval_campaign_stage_build(
         debuff_cast_dt = 0.50 / max(0.2, 1.0 + (agg["cast_speed"] + agg["skill_speed"]) / 100.0)
         debuff_recast_s = 6.5
 
-    # Boss effective Ele Res (with Elemental Weakness) & Chaos Res (with Despair) & Armour (with Mail Breaker)
-    mon_res_boss_eff = mon_res_boss - ew_boss_res_pen
+    # Boss effective Ele Res (with Elemental Weakness active after 1.5s delay; uncursed mon_res_boss otherwise)
+    # & Chaos Res (with Despair) & Armour (with Mail Breaker)
+    mon_res_boss_cursed = mon_res_boss - ew_boss_res_pen
+    mon_res_boss_eff = mon_res_boss_cursed
     mon_chaos_res_boss_eff = mon_chaos_res_boss - despair_boss_res_pen
     mon_ar_boss_eff = max(0.0, mon_ar - ambush_ar_break)
     # Sniper's Mark: expected crit multi amortized across strikes during 6.5s CD
@@ -18123,6 +18161,7 @@ def eval_campaign_stage_build(
 
     bv_cost_s_c = 0.0
     bv_hit_boss_c = 0.0
+    bv_hit_boss_c_ew = 0.0
     bv_hit_clear_c = 0.0
     bv_blades_per_s = 0.0
     bv_max_hits_boss = 6.0
@@ -18163,11 +18202,25 @@ def eval_campaign_stage_build(
             _bv_sups,
             is_melee=False,
             is_boss=True,
-            mon_res=mon_res_boss_eff,
+            mon_res=mon_res_boss,
             target_ar=mon_ar_boss_eff,
             hit_ch=hit_ch_boss,
             ce=ce_ee_boss,
         )[0]
+        bv_hit_boss_c_ew = (
+            _compute_camp_skill_hit(
+                _bv_ad,
+                _bv_sups,
+                is_melee=False,
+                is_boss=True,
+                mon_res=mon_res_boss_cursed,
+                target_ar=mon_ar_boss_eff,
+                hit_ch=hit_ch_boss,
+                ce=ce_ee_boss,
+            )[0]
+            if eff_debuff == "elemental_weakness"
+            else bv_hit_boss_c
+        )
         bv_hit_clear_c = _compute_camp_skill_hit(
             _bv_ad,
             _bv_sups,
@@ -18229,7 +18282,13 @@ def eval_campaign_stage_build(
     shade_ext_per_hit = 1 + extra_impale_extract
     je_sa_dmg_per_shard_boss = 0.0
     je_sh_dmg_per_shard_boss = 0.0
+    je_sa_dmg_per_shard_boss_ew = 0.0
+    je_sh_dmg_per_shard_boss_ew = 0.0
     if has_je and je_avg_phys_per_shard > 0.0:
+        _je_tot_base = max(
+            1.0,
+            sum(0.5 * (base_min[k] + base_max[k]) for k in mech.DAMAGE_TYPES),
+        )
         _je_ref_sa_h = _compute_single_hit(
             ad_mult=sa_ad,
             is_ambush=False,
@@ -18239,14 +18298,10 @@ def eval_campaign_stage_build(
             dark_stacks=0,
             hit_ch=hit_ch_boss,
             ce=ce_boss,
-            mon_res=mon_res_boss_eff,
+            mon_res=mon_res_boss,
             target_ar=mon_ar_boss_eff,
             apply_exec_boss=True,
         )[0]
-        _je_tot_base = max(
-            1.0,
-            sum(0.5 * (base_min[k] + base_max[k]) for k in mech.DAMAGE_TYPES),
-        )
         # Marginal value of +je_avg_phys_per_shard flat base Phys scaled through SA's own hit multiplier
         je_sa_dmg_per_shard_boss = _je_ref_sa_h * (je_avg_phys_per_shard / _je_tot_base)
         _je_ref_sh_h = _compute_single_hit(
@@ -18258,16 +18313,50 @@ def eval_campaign_stage_build(
             dark_stacks=0,
             hit_ch=hit_ch_boss,
             ce=ce_boss,
-            mon_res=mon_res_boss_eff,
+            mon_res=mon_res_boss,
             target_ar=mon_ar_boss_eff,
             apply_cc=False,
             apply_exec_boss=True,
         )[0]
         je_sh_dmg_per_shard_boss = _je_ref_sh_h * (je_avg_phys_per_shard / _je_tot_base)
+        if eff_debuff == "elemental_weakness":
+            _je_ref_sa_h_ew = _compute_single_hit(
+                ad_mult=sa_ad,
+                is_ambush=False,
+                is_player=True,
+                unb_on=False,
+                whisp_on=False,
+                dark_stacks=0,
+                hit_ch=hit_ch_boss,
+                ce=ce_boss,
+                mon_res=mon_res_boss_cursed,
+                target_ar=mon_ar_boss_eff,
+                apply_exec_boss=True,
+            )[0]
+            je_sa_dmg_per_shard_boss_ew = _je_ref_sa_h_ew * (je_avg_phys_per_shard / _je_tot_base)
+            _je_ref_sh_h_ew = _compute_single_hit(
+                ad_mult=sh_ad,
+                is_ambush=False,
+                is_player=False,
+                unb_on=False,
+                whisp_on=False,
+                dark_stacks=0,
+                hit_ch=hit_ch_boss,
+                ce=ce_boss,
+                mon_res=mon_res_boss_cursed,
+                target_ar=mon_ar_boss_eff,
+                apply_cc=False,
+                apply_exec_boss=True,
+            )[0]
+            je_sh_dmg_per_shard_boss_ew = _je_ref_sh_h_ew * (je_avg_phys_per_shard / _je_tot_base)
+        else:
+            je_sa_dmg_per_shard_boss_ew = je_sa_dmg_per_shard_boss
+            je_sh_dmg_per_shard_boss_ew = je_sh_dmg_per_shard_boss
 
     se_cost_c = 0.0
     se_dt_boss_c = 0.85
     se_combo_dmg_boss = 0.0
+    se_combo_dmg_boss_ew = 0.0
     if has_se:
         _se_sups = _camp_skill_sups_map.get("Shadow Extraction", set())
         _se_lv = max(7, min(15, sa_lv))
@@ -18294,7 +18383,7 @@ def eval_campaign_stage_build(
             _se_sups,
             is_melee=True,
             is_boss=True,
-            mon_res=mon_res_boss_eff,
+            mon_res=mon_res_boss,
             target_ar=mon_ar_boss_eff,
             hit_ch=hit_ch_boss,
             ce=ce_ee_boss,
@@ -18305,13 +18394,39 @@ def eval_campaign_stage_build(
             _se_sups,
             is_melee=True,
             is_boss=True,
-            mon_res=mon_res_boss_eff,
+            mon_res=mon_res_boss,
             target_ar=mon_ar_boss_eff,
             hit_ch=hit_ch_boss,
             ce=ce_ee_boss,
             is_player=False,
         )[0]
         se_combo_dmg_boss = 3.0 * _se_p + _se_sh
+        if eff_debuff == "elemental_weakness":
+            _se_p_ew = _compute_camp_skill_hit(
+                SHADOW_EXTRACTION_AD_TABLE[_se_lv],
+                _se_sups,
+                is_melee=True,
+                is_boss=True,
+                mon_res=mon_res_boss_cursed,
+                target_ar=mon_ar_boss_eff,
+                hit_ch=hit_ch_boss,
+                ce=ce_ee_boss,
+                is_player=True,
+            )[0]
+            _se_sh_ew = _compute_camp_skill_hit(
+                SHADOW_EXTRACTION_BACKSTAB_AD_TABLE[_se_lv] * 1.30,
+                _se_sups,
+                is_melee=True,
+                is_boss=True,
+                mon_res=mon_res_boss_cursed,
+                target_ar=mon_ar_boss_eff,
+                hit_ch=hit_ch_boss,
+                ce=ce_ee_boss,
+                is_player=False,
+            )[0]
+            se_combo_dmg_boss_ew = 3.0 * _se_p_ew + _se_sh_ew
+        else:
+            se_combo_dmg_boss_ew = se_combo_dmg_boss
 
     _camp_boss_cpp_prep: tuple | None = None
 
@@ -18324,7 +18439,6 @@ def eval_campaign_stage_build(
         nonlocal _camp_boss_cpp_prep
         if _USE_CPP_CAMP_BOSS and (not _camp_needs_py_boss) and (_inv_accel._load_combat_accel() is not None):
             if _camp_boss_cpp_prep is None:
-                _ps = _inv_accel.CAMP_HIT_SLOT_ARRAY()
                 _conc_m = 1.30 if has_conc_area else 1.0
                 _cc_m_p = cc_more * _conc_m * exec2_boss_ttk_mult
                 _p_c = ce_boss.effective_crit_chance
@@ -18333,108 +18447,122 @@ def eval_campaign_stage_build(
                 _cr_m = 1.0 + cdb_sa + _sm_extra_cm / 100.0
                 _chaos_mit_b = 1.0 - mon_chaos_res_boss_eff
                 _hit_inc = inc_atk + agg["inc_hit_boss"]
-                _rm_nc_e = 1.0 - mech.effective_penetration_res(mon_res_boss_eff, agg.get("pen_ele", 0.0) / 100.0)
-                _rm_cr_e = 1.0 - mech.effective_penetration_res(
-                    0.0 if (use_sunder and mon_res_boss_eff > 0.0) else mon_res_boss_eff,
-                    agg.get("pen_ele", 0.0) / 100.0,
-                )
-                for _amb in (False, True):
-                    for _unb in (False, True) if use_unbound else (False,):
-                        for _wh in (False, True) if has_whispers else (False,):
-                            for _ib in (False, True) if (has_ib2 and not has_ele_focus) else (False,):
-                                _pk = (bool(_amb and has_lunaris), _wh, _ib, False)
-                                _pipe = _pipe_cache.get(_pk)
-                                if _pipe is None:
-                                    _compute_single_hit(
-                                        ad_mult=sa_ad,
-                                        is_ambush=_amb,
-                                        is_player=True,
-                                        unb_on=_unb,
-                                        whisp_on=_wh,
-                                        dark_stacks=0,
-                                        hit_ch=hit_ch_boss,
-                                        ce=ce_boss,
-                                        mon_res=mon_res_boss_eff,
-                                        target_ar=mon_ar_boss_eff,
-                                        ice_bite_on=_ib,
-                                        apply_exec_boss=True,
-                                    )
-                                    _pipe = _pipe_cache[_pk]
-                                _unb_m = 1.50 if _unb else 1.0
-                                _m = (8 if _amb else 0) | (4 if _unb else 0) | (2 if _wh else 0) | (1 if _ib else 0)
-                                _sl = _ps[_m]
-                                _sl.valid = 1
-                                _sl.hit_ch = hit_ch_boss
-                                _sl.nc_w = _nc_w
-                                _sl.cr_w = _cr_w
-                                _sl.cr_m = _cr_m
-                                _sl.ce_dmg_mult = _nc_w + _cr_w * _cr_m
-                                _sl.chaos_mit = _chaos_mit_b
-                                _sl.target_ar = mon_ar_boss_eff
-                                for _di, _dt_k in enumerate(mech.DAMAGE_TYPES):
-                                    _lo = _pipe.post_conversion_min[_dt_k] + _pipe.gained_min[_dt_k]
-                                    _hi = _pipe.post_conversion_max[_dt_k] + _pipe.gained_max[_dt_k]
-                                    if _lo <= 0.0 and _hi <= 0.0:
-                                        continue
-                                    if _dt_k == "chaos" and chaos_more_sa <= 0.0:
-                                        continue
-                                    if _dt_k in ("cold", "fire", "lightning") and ele_more_base <= 0.0:
-                                        continue
-                                    _sl.has_dt[_di] = 1
-                                    _avg_v = (
-                                        (_lo + (2.0 / 3.0) * (_hi - _lo))
-                                        if (_amb and has_lucky_amb)
-                                        else (0.5 * (_lo + _hi))
-                                    )
-                                    if _dt_k == "physical":
-                                        _inc_t = max(0.0, 1.0 + (_hit_inc + agg["inc_phys"]) / 100.0)
-                                        _sl.d_nc_pre_dark[0] = _avg_v * _inc_t * sa_ad * _cc_m_p * phys_more
-                                    elif _dt_k == "chaos":
-                                        _inc_t = max(0.0, 1.0 + (_hit_inc + agg["inc_chaos"]) / 100.0)
-                                        _sl.d_nc_pre_dark[4] = _avg_v * _inc_t * sa_ad * _cc_m_p * chaos_more_sa
-                                    else:
-                                        _ek = {"cold": "inc_cold", "fire": "inc_fire", "lightning": "inc_light"}[_dt_k]
-                                        _hb = {
-                                            "cold": camp_hoi_cold,
-                                            "fire": camp_hoa_fire,
-                                            "lightning": camp_hot_light,
-                                        }[_dt_k]
-                                        _inc_t = max(0.0, 1.0 + (_hit_inc + agg["inc_ele"] + agg[_ek] + _hb) / 100.0)
-                                        _cp = (0.50 if (has_cold_att and _dt_k in ("fire", "lightning")) else 1.0) * (
-                                            0.50 if (has_light_att and _dt_k in ("cold", "fire")) else 1.0
+
+                def _build_cpp_slots_for_res(_target_res: float) -> tuple:
+                    _ps_x = _inv_accel.CAMP_HIT_SLOT_ARRAY()
+                    _rm_nc_e = 1.0 - mech.effective_penetration_res(_target_res, agg.get("pen_ele", 0.0) / 100.0)
+                    _rm_cr_e = 1.0 - mech.effective_penetration_res(
+                        0.0 if (use_sunder and _target_res > 0.0) else _target_res,
+                        agg.get("pen_ele", 0.0) / 100.0,
+                    )
+                    for _amb in (False, True):
+                        for _unb in (False, True) if use_unbound else (False,):
+                            for _wh in (False, True) if has_whispers else (False,):
+                                for _ib in (False, True) if (has_ib2 and not has_ele_focus) else (False,):
+                                    _pk = (bool(_amb and has_lunaris), _wh, _ib, False)
+                                    _pipe = _pipe_cache.get(_pk)
+                                    if _pipe is None:
+                                        _compute_single_hit(
+                                            ad_mult=sa_ad,
+                                            is_ambush=_amb,
+                                            is_player=True,
+                                            unb_on=_unb,
+                                            whisp_on=_wh,
+                                            dark_stacks=0,
+                                            hit_ch=hit_ch_boss,
+                                            ce=ce_boss,
+                                            mon_res=_target_res,
+                                            target_ar=mon_ar_boss_eff,
+                                            ice_bite_on=_ib,
+                                            apply_exec_boss=True,
                                         )
-                                        _sl.d_nc_pre_dark[_di] = (
-                                            _avg_v * _inc_t * sa_ad * _cc_m_p * ele_more_base * _unb_m * _cp
+                                        _pipe = _pipe_cache[_pk]
+                                    _unb_m = 1.50 if _unb else 1.0
+                                    _m = (8 if _amb else 0) | (4 if _unb else 0) | (2 if _wh else 0) | (1 if _ib else 0)
+                                    _sl = _ps_x[_m]
+                                    _sl.valid = 1
+                                    _sl.hit_ch = hit_ch_boss
+                                    _sl.nc_w = _nc_w
+                                    _sl.cr_w = _cr_w
+                                    _sl.cr_m = _cr_m
+                                    _sl.ce_dmg_mult = _nc_w + _cr_w * _cr_m
+                                    _sl.chaos_mit = _chaos_mit_b
+                                    _sl.target_ar = mon_ar_boss_eff
+                                    for _di, _dt_k in enumerate(mech.DAMAGE_TYPES):
+                                        _lo = _pipe.post_conversion_min[_dt_k] + _pipe.gained_min[_dt_k]
+                                        _hi = _pipe.post_conversion_max[_dt_k] + _pipe.gained_max[_dt_k]
+                                        if _lo <= 0.0 and _hi <= 0.0:
+                                            continue
+                                        if _dt_k == "chaos" and chaos_more_sa <= 0.0:
+                                            continue
+                                        if _dt_k in ("cold", "fire", "lightning") and ele_more_base <= 0.0:
+                                            continue
+                                        _sl.has_dt[_di] = 1
+                                        _avg_v = (
+                                            (_lo + (2.0 / 3.0) * (_hi - _lo))
+                                            if (_amb and has_lucky_amb)
+                                            else (0.5 * (_lo + _hi))
                                         )
-                                        _sl.rm_nc[_di] = _rm_nc_e
-                                        _sl.rm_cr[_di] = _rm_cr_e
-                _sd = [0.0, 0.0, 0.0, 0.0]
-                for _unb in (False, True) if use_unbound else (False,):
-                    for _ib in (False, True) if (has_ib2 and not has_ele_focus) else (False,):
-                        _sd[(2 if _unb else 0) | (1 if _ib else 0)] = _compute_single_hit(
-                            ad_mult=sh_ad,
-                            is_ambush=False,
-                            is_player=False,
-                            unb_on=_unb,
-                            whisp_on=False,
-                            dark_stacks=0,
-                            hit_ch=hit_ch_boss,
-                            ce=ce_boss,
-                            mon_res=mon_res_boss_eff,
-                            target_ar=mon_ar_boss_eff,
-                            apply_cc=False,
-                            ice_bite_on=_ib,
-                            apply_exec_boss=True,
-                        )[0]
-                _ed = [0.0, 0.0]
-                if use_ee:
+                                        if _dt_k == "physical":
+                                            _inc_t = max(0.0, 1.0 + (_hit_inc + agg["inc_phys"]) / 100.0)
+                                            _sl.d_nc_pre_dark[0] = _avg_v * _inc_t * sa_ad * _cc_m_p * phys_more
+                                        elif _dt_k == "chaos":
+                                            _inc_t = max(0.0, 1.0 + (_hit_inc + agg["inc_chaos"]) / 100.0)
+                                            _sl.d_nc_pre_dark[4] = _avg_v * _inc_t * sa_ad * _cc_m_p * chaos_more_sa
+                                        else:
+                                            _ek = {"cold": "inc_cold", "fire": "inc_fire", "lightning": "inc_light"}[
+                                                _dt_k
+                                            ]
+                                            _hb = {
+                                                "cold": camp_hoi_cold,
+                                                "fire": camp_hoa_fire,
+                                                "lightning": camp_hot_light,
+                                            }[_dt_k]
+                                            _inc_t = max(
+                                                0.0, 1.0 + (_hit_inc + agg["inc_ele"] + agg[_ek] + _hb) / 100.0
+                                            )
+                                            _cp = (
+                                                0.50 if (has_cold_att and _dt_k in ("fire", "lightning")) else 1.0
+                                            ) * (0.50 if (has_light_att and _dt_k in ("cold", "fire")) else 1.0)
+                                            _sl.d_nc_pre_dark[_di] = (
+                                                _avg_v * _inc_t * sa_ad * _cc_m_p * ele_more_base * _unb_m * _cp
+                                            )
+                                            _sl.rm_nc[_di] = _rm_nc_e
+                                            _sl.rm_cr[_di] = _rm_cr_e
+                    _sd_x = [0.0, 0.0, 0.0, 0.0]
                     for _unb in (False, True) if use_unbound else (False,):
-                        _ed[1 if _unb else 0] = _compute_ee_hit(
-                            boss=True, unb_on=_unb, hit_ch=hit_ch_boss, ce=ce_ee_boss, mon_res=mon_res_boss_eff
-                        )
+                        for _ib in (False, True) if (has_ib2 and not has_ele_focus) else (False,):
+                            _sd_x[(2 if _unb else 0) | (1 if _ib else 0)] = _compute_single_hit(
+                                ad_mult=sh_ad,
+                                is_ambush=False,
+                                is_player=False,
+                                unb_on=_unb,
+                                whisp_on=False,
+                                dark_stacks=0,
+                                hit_ch=hit_ch_boss,
+                                ce=ce_boss,
+                                mon_res=_target_res,
+                                target_ar=mon_ar_boss_eff,
+                                apply_cc=False,
+                                ice_bite_on=_ib,
+                                apply_exec_boss=True,
+                            )[0]
+                    _ed_x = [0.0, 0.0]
+                    if use_ee:
+                        for _unb in (False, True) if use_unbound else (False,):
+                            _ed_x[1 if _unb else 0] = _compute_ee_hit(
+                                boss=True, unb_on=_unb, hit_ch=hit_ch_boss, ce=ce_ee_boss, mon_res=_target_res
+                            )
+                    return _ps_x, _sd_x, _ed_x
+
+                _ps, _sd, _ed = _build_cpp_slots_for_res(mon_res_boss)
+                if eff_debuff == "elemental_weakness":
+                    _ps_ew, _sd_ew, _ed_ew = _build_cpp_slots_for_res(mon_res_boss_cursed)
+                else:
+                    _ps_ew, _sd_ew, _ed_ew = _ps, _sd, _ed
                 _lrm = max(1.0 - mech.monster_leech_resistance(lv), 0.0)
-                _camp_boss_cpp_prep = (_ps, _sd, _ed, _lrm)
-            _ps, _sd, _ed, _lrm = _camp_boss_cpp_prep
+                _camp_boss_cpp_prep = (_ps, _sd, _ed, _ps_ew, _sd_ew, _ed_ew, _lrm)
+            _ps, _sd, _ed, _ps_ew, _sd_ew, _ed_ew, _lrm = _camp_boss_cpp_prep
             _cbinp = _inv_accel.CampBossInput(
                 ac=_inv_accel._DEFAULT_AIL_CONSTS,
                 leech_hit_cap=float(mech.LEECH_HIT_DAMAGE_CAP),
@@ -18526,6 +18654,15 @@ def eval_campaign_stage_build(
                 bv_hit_boss_c=float(bv_hit_boss_c),
                 extra_impale_extract=int(extra_impale_extract),
                 bv_impales_per_blade=int(bv_impales_per_blade),
+                has_ew_window=1 if eff_debuff == "elemental_weakness" else 0,
+                ew_apply_delay_s=float(ew_apply_delay_s),
+                ew_dur_s=float(ew_dur_s),
+                p_slots_ew=_ps_ew,
+                shade_dmg_ew=(ctypes.c_double * 4)(_sd_ew[0], _sd_ew[1], _sd_ew[2], _sd_ew[3]),
+                ee_dmg_ew=(ctypes.c_double * 2)(_ed_ew[0], _ed_ew[1]),
+                je_sa_dmg_per_shard_ew=float(je_sa_dmg_per_shard_boss_ew),
+                je_sh_dmg_per_shard_ew=float(je_sh_dmg_per_shard_boss_ew),
+                bv_hit_boss_c_ew=float(bv_hit_boss_c_ew),
             )
             _cbres = _inv_accel.run_camp_boss_cpp(_cbinp)
             if _cbres is not None:
@@ -18576,6 +18713,15 @@ def eval_campaign_stage_build(
         boss_decay_cur = 0.0
         wrath_ready_t = 2.8
         debuff_ready_t = 0.0
+        ew_active_end = -1.0
+        ew_pend_start = 1e18
+        ew_pend_end = -1.0
+
+        def _ew_is_active(now_t: float) -> bool:
+            if eff_debuff != "elemental_weakness":
+                return False
+            return (now_t < ew_active_end - 1e-9) or (now_t >= ew_pend_start - 1e-9 and now_t < ew_pend_end - 1e-9)
+
         bv_ready_t = 0.0
         bv_blades_active: list[list[float]] = []  # [rem_hits, next_tick_t]
         wb_boss_ready_t = 0.0
@@ -18664,7 +18810,7 @@ def eval_campaign_stage_build(
                 keep_bv: list[list[float]] = []
                 for bl in bv_blades_active:
                     while bl[0] > 0.0 and bl[1] <= end_t + 1e-9:
-                        b_dmg += bv_hit_boss_c
+                        b_dmg += bv_hit_boss_c_ew if _ew_is_active(bl[1]) else bv_hit_boss_c
                         if ho_chayula_active and hoc_decay_per_hit > 0.0:
                             boss_decay_cur += hoc_decay_per_hit
                         bl[0] -= 1.0
@@ -18730,6 +18876,11 @@ def eval_campaign_stage_build(
                     b_spend += debuff_cast_cost
                     b_paid[eff_debuff] += 1
                     _adv_time(min(debuff_cast_dt, boss_T - t_b))
+                    if eff_debuff == "elemental_weakness":
+                        if t_b >= ew_pend_start - 1e-9 and ew_pend_end > ew_active_end:
+                            ew_active_end = ew_pend_end
+                        ew_pend_start = t_b + ew_apply_delay_s
+                        ew_pend_end = ew_pend_start + ew_dur_s
                     debuff_ready_t = t_b + debuff_recast_s
                     if t_b >= boss_T - 1e-9:
                         break
@@ -18860,7 +19011,7 @@ def eval_campaign_stage_build(
                 b_spend += se_cost_c
                 b_paid["shadow_extraction"] += 1
                 boss_engulfed_rem -= 1
-                b_dmg += se_combo_dmg_boss
+                b_dmg += se_combo_dmg_boss_ew if _ew_is_active(t_b) else se_combo_dmg_boss
                 _extract_spec_impales(t_b, 4 * (1 + extra_impale_extract))
                 if ho_chayula_active and hoc_decay_per_hit > 0.0:
                     boss_decay_cur += 4.0 * hoc_decay_per_hit
@@ -18901,6 +19052,8 @@ def eval_campaign_stage_build(
                 if whisp_on:
                     whisp_emp = max(0.0, whisp_emp - 1.0)
                 ib_on_b = bool(has_ib2 and not has_ele_focus and t_b < ail_b.ice_bite_until_t - 1e-9)
+                ew_on_b = _ew_is_active(t_b)
+                cur_mon_res_b = mon_res_boss_cursed if ew_on_b else mon_res_boss
                 p1_dmg, p1_phys, p1_cold, p1_light = _compute_single_hit(
                     ad_mult=sa_ad,
                     is_ambush=ambush_now,
@@ -18910,7 +19063,7 @@ def eval_campaign_stage_build(
                     dark_stacks=exp_dark,
                     hit_ch=hit_ch_boss,
                     ce=ce_boss,
-                    mon_res=mon_res_boss_eff,
+                    mon_res=cur_mon_res_b,
                     target_ar=mon_ar_boss_eff,
                     ice_bite_on=ib_on_b,
                     apply_exec_boss=True,
@@ -18918,7 +19071,8 @@ def eval_campaign_stage_build(
                 b_dmg += n_hits * p1_dmg
                 if je_max_shards > 0 and je_shards > 0 and t_b <= je_expire_t + 1e-9:
                     _je_dm = (1.0 + 0.02 * min(max_dark, max(0, exp_dark)) * gb_dark_pot) if ambush_now else 1.0
-                    b_dmg += float(n_hits) * float(je_shards) * je_sa_dmg_per_shard_boss * _je_dm
+                    _je_sa_sh = je_sa_dmg_per_shard_boss_ew if ew_on_b else je_sa_dmg_per_shard_boss
+                    b_dmg += float(n_hits) * float(je_shards) * _je_sa_sh * _je_dm
                 _extract_spec_impales(t_b, n_hits * sa_ext_per_hit)
                 if ambush_now:
                     boss_engulfed_rem = 3
@@ -18977,7 +19131,7 @@ def eval_campaign_stage_build(
                             dark_stacks=0,
                             hit_ch=hit_ch_boss,
                             ce=ce_boss,
-                            mon_res=mon_res_boss_eff,
+                            mon_res=cur_mon_res_b,
                             target_ar=mon_ar_boss_eff,
                             apply_cc=False,
                             ice_bite_on=ib_on_b,
@@ -18985,7 +19139,8 @@ def eval_campaign_stage_build(
                         )
                         b_dmg += (2 * n_sh_act) * s1_dmg
                         if je_max_shards > 0 and je_shards > 0 and t_b <= je_expire_t + 1e-9:
-                            b_dmg += float(2 * n_sh_act) * float(je_shards) * je_sh_dmg_per_shard_boss
+                            _je_sh_sh = je_sh_dmg_per_shard_boss_ew if ew_on_b else je_sh_dmg_per_shard_boss
+                            b_dmg += float(2 * n_sh_act) * float(je_shards) * _je_sh_sh
                         _extract_spec_impales(t_b, (2 * n_sh_act) * shade_ext_per_hit)
                         if ho_chayula_active and hoc_decay_per_hit > 0.0:
                             boss_decay_cur += float(2 * n_sh_act) * hoc_decay_per_hit
@@ -19000,7 +19155,7 @@ def eval_campaign_stage_build(
                             b_spend += exp_ee_cost
                             b_paid["elemental_expression"] += 1
                             b_dmg += p_any_crit * _compute_ee_hit(
-                                boss=True, unb_on=unb_on, hit_ch=hit_ch_boss, ce=ce_ee_boss, mon_res=mon_res_boss_eff
+                                boss=True, unb_on=unb_on, hit_ch=hit_ch_boss, ce=ce_ee_boss, mon_res=cur_mon_res_b
                             )
                             ee_ready = t_b + ee_cd_s
                         else:

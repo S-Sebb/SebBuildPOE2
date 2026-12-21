@@ -2,18 +2,11 @@
   "name": "Late - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<green>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Whispers -> Eclipse -> Shadow Assault (+Unbound Avatar)\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Blade of Night, Unbound Avatar, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Elemental Conflux, Blasphemy\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Blade of Night, Unbound Avatar, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Elemental Conflux, Blasphemy",
+  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Crushing Verdict | 8 Asc pts\n<rgb(255, 210, 100)>{Spirit:} 227/234 (Grim, Wind, Conflux, Blasphemy)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
   "ascendancy": "Monk2",
   "passives": [
     {
       "id": "elemental27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "cold_penetration22",
       "level_interval": [
         1,
         100
@@ -86,19 +79,12 @@
       ]
     },
     {
-      "id": "cold_penetration8",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity4_",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "area_attacks44",
@@ -109,6 +95,13 @@
     },
     {
       "id": "shadow_stealth20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "unarmed2",
       "level_interval": [
         1,
         100
@@ -233,7 +226,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence66",
@@ -316,6 +309,13 @@
       ]
     },
     {
+      "id": "criticals14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed10",
       "level_interval": [
         1,
@@ -357,7 +357,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity44",
@@ -365,7 +365,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "unarmed5",
@@ -453,7 +453,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed11",
@@ -483,7 +483,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals3",
@@ -569,7 +569,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals37",
@@ -584,7 +584,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attributes25",
@@ -745,6 +745,13 @@
       ]
     },
     {
+      "id": "evasion_and_energy_shield15",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "mana_flasks8",
       "level_interval": [
         1,
@@ -788,13 +795,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack27",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "criticals49",
@@ -939,7 +939,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL (5 Supports):} Triple-Ele Hexed Blades (17.5% base crit); Efficiency maintains 0-OOM sustain on median 75% Lavianga alongside Chakra of Thought (+15% Attack Speed while not on Low Mana, 8% of damage taken from Mana before Life).",
+      "additional_text": "<orange>{BOSS SKILL:} Triple-Ele Hexed Blades (17.5% base crit); sustained by Mana regen gear + Clarity II + Act 3 Clarity + Chakra of Thought (keep backup Mana Flask).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -984,7 +984,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (5 Supports, 20% Quality):} Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); zero weapon or gem swaps.",
+      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR (20% Quality):} Cast after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness Remnants). No weapon swap needed.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -1029,7 +1029,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{ASCENDANCY BURST (0% Quality, 13.37s dur):} Pop once Unbound Fury is charged (ideally into Eclipse) for +50% more Ele Damage on ALL Shade Dashes!",
+      "additional_text": "<orange>{ASCENDANCY BURST (0% Quality):} Activate once Unbound Fury is full (ideally during Eclipse) for +50% more Elemental damage on all attacks and Shade Dashes.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
@@ -1053,7 +1053,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BURST (100 Glory to cast, 5.4s window, ~20s recharge):} 3.0s grace + stepped 1s Darkness drain; ordinary 20Q grants 25% chance to retain 40% Glory (Rapid Casting II cuts cast time +20%).",
+      "additional_text": "<orange>{BOSS BURST (100 Glory, ~5.4s window):} 3s grace then stepped 1s Darkness drain; 20% Quality gives 25% chance to retain 40% Glory (Rapid Casting II increases cast speed).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -1091,7 +1091,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv19 + 20Q = +20% Shade Life, 9s base CD):} +10 Darkness per Stealth (+15 Glory w/ Rune of Renown).",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv19 + 20Q):} +10 Darkness (+15 Glory w/ Rune of Renown) and spawns a Shade; resets CD on kill outside Stealth.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -1129,7 +1129,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{ECLIPSE OPENER:} Cast for Extra Chaos from all damage on empowered strikes (+1 Lv from Chaos Mastery).",
+      "additional_text": "<orange>{ECLIPSE OPENER:} Cast before Shadow Assault / Eclipse for Extra Chaos damage on empowered strikes (+1 Lv from Chaos Mastery).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
@@ -1167,7 +1167,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{95 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q; Clarity II, Precision I, Warm Blooded \u2014 unmodeled leftover-Spirit defensive tie-filler, not credited in sim EHP/score).",
+      "additional_text": "<rgb(255, 210, 100)>{95 SPIRIT (20% Quality):} Regenerates 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemClarityTwo",
@@ -1193,12 +1193,50 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gem/SkillGemWindDancer",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(255, 210, 100)>{27 SPIRIT \u2014 CAP AT LV12 (82 Dex):} Grants up to 30% more Evasion at 3 stages; triggers Gale Force when Hit.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemPin",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMaim",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemCullingStrikeTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
       "id": "Metadata/Items/Gem/SkillGemElementalConflux",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{55 SPIRIT (20% Quality, Cold Mastery, Prolonged Duration II):} +63-72% more damage with a randomly cycling Element (+21-24% expected Ele multiplier).",
+      "additional_text": "<rgb(255, 210, 100)>{55 SPIRIT (20% Quality):} Cycles Fire, Cold, and Lightning for a large more Elemental damage boost.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdMastery",
@@ -1222,7 +1260,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(180, 120, 255)>{50 SPIRIT (META AURA):}</rgb> Auto-applies socketed Curse as an aura (0 cast time, 0 Mana, reduced Curse magnitude).",
+      "additional_text": "<rgb(255, 210, 100)>{50 SPIRIT (META AURA):} Socketed with Elemental Weakness; auto-applies as an aura with 0 cast time and 0 Mana.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SkillGemElementalWeakness",
@@ -1243,7 +1281,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} Tempest Fang (Hexed Blade, Req Lv67): Augments: Saqawal's Rune of the Sky | Adds 80 to 124 Fire Damage | Adds 8 to 188 Lightning Damage | Adds 66 to 100 Cold Damage | +3 to Level of all Melee Skills | 24% increased Attack Speed | 60% increased Critical Hit Chance"
+      "additional_text": "<rgb(235, 90, 80)>{Main Hand:} Hexed Blade (Req Lv67) \u2014 Augments: Saqawal's Rune of the Sky | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
     },
     {
       "inventory_id": "Weapon1",
@@ -1253,7 +1291,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} Glacier Edge (Hexed Blade, Req Lv67): Augments: Fenumus' Rune of Agony | Adds 80 to 124 Fire Damage | Adds 8 to 188 Lightning Damage | Adds 66 to 100 Cold Damage | +3 to Level of all Melee Skills | 24% increased Attack Speed | 60% increased Critical Hit Chance"
+      "additional_text": "<rgb(235, 90, 80)>{Off-Hand:} Hexed Blade (Req Lv67) \u2014 Augments: Fenumus' Rune of Agony | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1263,7 +1301,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} Eclipse Garb (Assassin Garb, Req Lv73): Augments: Greater Iron Rune (EV/ES), Greater Iron Rune (EV/ES) | +150 to Evasion Rating | +45 to maximum Energy Shield | 98% increased Evasion and Energy Shield | +35 to Evasion Rating | +12 to maximum Energy Shield | 36% increased Evasion and Energy Shield | +40% to Fire Resistance | +40% to Cold Resistance | +23% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} Assassin Garb (Req Lv73) \u2014 Augments: Greater Iron Rune (EV/ES), Greater Iron Rune (EV/ES) | High EV/ES, Fire/Cold/Chaos Res"
     },
     {
       "inventory_id": "Helm1",
@@ -1273,7 +1311,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Shadow Crown (Ancestral Tiara, Req Lv80): Augments: Greater Iron Rune (EV/ES) | +60 to maximum Energy Shield | 90% increased Energy Shield | +156 to maximum Life | 33% increased Critical Hit Chance | +40% to Lightning Resistance | +23% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Ancestral Tiara (Req Lv80) \u2014 Augments: Greater Iron Rune (EV/ES) | High ES, Life, Lightning/Chaos Res"
     },
     {
       "inventory_id": "Gloves1",
@@ -1283,7 +1321,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Gloves:} Nightfall Wraps (Secured Wraps, Req Lv80): Augments: Rune of Renown | Adds 14 to 24 Physical Damage to Attacks | 90% increased Evasion and Energy Shield | +136 to maximum Life | +2 to Level of all Melee Skills | 13% increased Attack Speed | 29% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Gloves:} Secured Wraps (Req Lv80) \u2014 Augments: Rune of Renown | High EV/ES, Life, +Melee Skills, Flat Attack dmg"
     },
     {
       "inventory_id": "Boots1",
@@ -1293,7 +1331,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Boots:} Phantom Stride (Daggerfoot Shoes, Req Lv80): Augments: Farrul's Rune of the Chase | 30% increased Movement Speed | 90% increased Evasion and Energy Shield | +136 to maximum Life | +40% to Fire Resistance | +40% to Cold Resistance | +43% to Lightning Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Boots:} Daggerfoot Shoes (Req Lv80) \u2014 Augments: Farrul's Rune of the Chase | 30% Increased Movement Speed, High EV/ES, Life, Fire/Cold/Lightning Res"
     },
     {
       "inventory_id": "Amulet1",
@@ -1303,7 +1341,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Vesper Pendant (Amber Amulet, Req Lv8): +14 to Strength | Anoint: Crushing Verdict | +138 to maximum Life | +76 to maximum Energy Shield | 42% increased maximum Energy Shield | +3 to Level of all Melee Skills | 34% increased Critical Hit Chance | 34% increased Critical Damage Bonus"
+      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Amber Amulet (Req Lv8) \u2014 Anoint: Crushing Verdict | High ES, Life, +Melee Skills"
     },
     {
       "inventory_id": "Ring1",
@@ -1313,7 +1351,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Gale Loop (Prismatic Ring, Req Lv64): +9% to all Elemental Resistances | Adds 14 to 25 Physical Damage to Attacks | +116 to maximum Life | +158 to maximum Mana | 64% increased Mana Regeneration Rate | +30 to Intelligence | +30 to Dexterity"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Prismatic Ring (Req Lv64) \u2014 Life, Flat Attack dmg, Mana Regen, Dex/Int"
     },
     {
       "inventory_id": "Ring2",
@@ -1323,7 +1361,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Void Band (Amethyst Ring, Req Lv40): +11% to Chaos Resistance | Adds 14 to 25 Physical Damage to Attacks | +116 to maximum Life | +158 to maximum Mana | 64% increased Mana Regeneration Rate | +40% to Cold Resistance | +23% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Amethyst Ring (Req Lv40) \u2014 Life, Flat Attack dmg, Cold/Chaos Res, Mana Regen"
     },
     {
       "inventory_id": "Belt1",
@@ -1333,7 +1371,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Belt:} Shadow Sash (Heavy Belt, Req Lv50): 25% increased Stun Threshold | Has 1 Charm Slot | +170 to maximum Life | +33 to Strength | +40% to Fire Resistance | +40% to Lightning Resistance"
+      "additional_text": "<rgb(255, 210, 100)>{Belt:} Heavy Belt (Req Lv50) \u2014 Life, Fire/Lightning Res, Str"
     },
     {
       "inventory_id": "Flask1",
@@ -1343,7 +1381,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{LIFE FLASK:} Ultimate Life Flask (Instant Recovery on Low Life)."
+      "additional_text": "<rgb(255, 210, 100)>{LIFE FLASK:} Ultimate Life Flask (Instant Recovery on Low Life)."
     },
     {
       "inventory_id": "Flask1",
@@ -1353,7 +1391,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{BACKUP MANA FLASK:} Gargantuan Mana Flask for emergencies. Mana regeneration comes from Ring 1 + Ring 2 + Clarity II + Act 3 Clarity."
+      "additional_text": "<rgb(255, 210, 100)>{BACKUP MANA FLASK:} Gargantuan Mana Flask for emergencies; sustained by Ring 1 + Ring 2 + Clarity II + Act 3 Clarity."
     },
     {
       "inventory_id": "Charm1",
@@ -1363,7 +1401,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{CHARM:} Thawing Charm + Staunching/Grounding Charm (Act 2 Kabala Clan Relic +1 slot & +30% charges)."
+      "additional_text": "<rgb(255, 210, 100)>{CHARMS:} Thawing (Freeze) + Staunching/Grounding (Act 2 Kabala Clan Relic +1 slot & +30% charges)."
     }
   ]
 }

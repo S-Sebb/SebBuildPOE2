@@ -858,6 +858,15 @@ class CampBossInput(ctypes.Structure):
         ("bv_hit_boss_c", ctypes.c_double),
         ("extra_impale_extract", ctypes.c_int32),
         ("bv_impales_per_blade", ctypes.c_int32),
+        ("has_ew_window", ctypes.c_int32),
+        ("ew_apply_delay_s", ctypes.c_double),
+        ("ew_dur_s", ctypes.c_double),
+        ("p_slots_ew", ctypes.POINTER(CampHitSlot)),
+        ("shade_dmg_ew", ctypes.c_double * 4),
+        ("ee_dmg_ew", ctypes.c_double * 2),
+        ("je_sa_dmg_per_shard_ew", ctypes.c_double),
+        ("je_sh_dmg_per_shard_ew", ctypes.c_double),
+        ("bv_hit_boss_c_ew", ctypes.c_double),
     ]
 
 

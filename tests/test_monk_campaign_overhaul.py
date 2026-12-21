@@ -100,9 +100,9 @@ def test_campaign_chayula_decay_dreamers_wrath_wb_bv_ek_and_14pct_hoc_crit() -> 
     assert "Chaos Mastery" in hoc_sups
 
     desc = builder.stage_description(6, {6: 0}, campaign_meta=res, asc_nodes=cha_6)
-    assert len(desc) <= 550
+    assert len(desc.splitlines()) <= 6
     assert "Whirling Blades" in desc
-    assert "{Set I:}" in desc and "{Set II:}" in desc
+    assert "<rgb(235, 90, 80)>{Set I:}" in desc and "{Set II:}" not in desc
 
     xml = se.build_pob2_xml_with_weapon_sets(
         [

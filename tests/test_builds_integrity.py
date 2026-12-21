@@ -148,17 +148,58 @@ def test_invoker_pack_schema_topology_and_legality():
 
     def check_guide(doc: dict, filename: str, skill_set: ET.Element) -> None:
         guide = doc["description"]
-        assert len(guide) <= 550, f"{filename}: guide too long ({len(guide)})"
         lines = guide.splitlines()
-        assert len(lines) in (4, 5) and all(lines), filename
-        assert lines[-4].startswith("<green>{Clear:} ") and lines[-3].startswith("<orange>{Boss:} "), filename
-        for line, label, binding in zip(lines[-2:], ("I", "II"), ("set1", "set2"), strict=True):
-            active = [
-                skill.find("Gem").attrib["nameSpec"]
-                for skill in skill_set.findall("Skill")
-                if skill.get(binding) == "true" and skill.get("enabled") != "false"
-            ]
-            assert line == f"<rgb(110, 195, 255)>{{Set {label}:}} {', '.join(active)}", filename
+        assert 4 <= len(lines) <= 6 and all(lines), f"{filename}: expected 4..6 guide lines, got {len(lines)}"
+        strip_tag_re = re.compile(r"<[^<>]+>\{([^{}]*)\}")
+
+        def _vis(ln: str) -> str:
+            prev = ln
+            while True:
+                nxt = strip_tag_re.sub(r"\1", prev)
+                if nxt == prev:
+                    return nxt
+                prev = nxt
+
+        wrapped_lines = 0
+        for ln in lines:
+            vis = _vis(ln)
+            assert len(vis) <= 52, f"{filename}: guide line exceeds 52 visible chars ({len(vis)}): {vis!r}"
+            wrapped_lines += max(1, (len(vis) + 51) // 52)
+        assert wrapped_lines <= 6, f"{filename}: wrapped visual lines {wrapped_lines} > 6"
+        assert any(ln.startswith("<rgb(110, 195, 255)>{Clear:} ") for ln in lines), filename
+        assert any(ln.startswith("<orange>{Boss:} ") for ln in lines), filename
+        assert any(ln.startswith("<rgb(235, 90, 80)>{Set I:} ") for ln in lines), filename
+        has_set2_only = any(
+            skill.get("set2") == "true" and skill.get("set1") != "true" and skill.get("enabled") != "false"
+            for skill in skill_set.findall("Skill")
+        )
+        has_set2_line = any(ln.startswith("<rgb(120, 210, 110)>{Set II:} ") for ln in lines)
+        assert has_set2_line == has_set2_only, (
+            f"{filename}: Set II line mismatch (has_set2_line={has_set2_line}, has_set2_only={has_set2_only})"
+        )
+        all_texts = [
+            guide,
+            *(str(sk.get("additional_text") or "") for sk in doc.get("skills") or ()),
+            *(str(sl.get("additional_text") or "") for sl in doc.get("inventory_slots") or ()),
+        ]
+        blob = "\n".join(all_texts)
+        for bad_tag in ("</rgb>", "</green>", "</orange>"):
+            assert bad_tag not in blob, f"{filename}: stray closing tag {bad_tag!r}"
+        for jargon in (
+            "unmodeled",
+            "ordinary 20Q",
+            "median 75%",
+            "0-OOM",
+            "full 5-type weapon",
+            "expected Ele multiplier",
+            "earned Grasp",
+            "cuts cast time +20%",
+        ):
+            assert jargon.lower() not in blob.lower(), f"{filename}: forbidden simulator jargon {jargon!r}"
+
+    # Enforce PoE2 1.0 base 9 Skill Gem Slots on ALL 10 Monk PoB2 SkillSets!
+    slot_errs = val.validate_pob_xml_export(P.INVOKER_POB_DIR / "invoker.xml", max_skill_slots=9)
+    assert not slot_errs, f"Invoker invoker.xml failed <=9 Skill Gem Slots check: {slot_errs}"
 
     stage_canon = [
         "Act 1",
@@ -308,15 +349,16 @@ def test_invoker_pack_schema_topology_and_legality():
     summary = P.INVOKER_BUILD_ROOT / "Invoker_ShadowAssault_Eclipse_1.0.build"
     check_guide(json.loads(summary.read_text()), summary.name, skill_sets[8])
 
-    # Verify Chase Body Armour & Helmet include ALL resistance lines (no [:6] truncation!)
+    # Verify Chase Body Armour, Helmet & Boots emit concise, scannable summaries (full exact rolls live in PoB2 XML)
     chase = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Chase.build").read_text())
     body = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "BodyArmour1")
     helm = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Helm1")
     boots = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Boots1")
-    assert len(body.split(" | ")) - 1 > 6, "Body Armour affix lines were truncated"
-    assert "Fire Resistance" in body and "Chaos Resistance" in body
-    assert "Cold Resistance" in boots
-    assert "Chaos Resistance" in helm
+    charm = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Charm1")
+    assert len(body) <= 220 and "Res" in body
+    assert len(helm) <= 220 and "Res" in helm
+    assert len(boots) <= 220 and "Movement Speed" in boots
+    assert "3 Slots" in charm and "Mageblood" in charm and "Kabala" in charm
 
 
 def test_invoker_campaign_jewel_socket_legality():

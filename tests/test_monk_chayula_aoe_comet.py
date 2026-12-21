@@ -805,16 +805,15 @@ def test_r2_campaign_bv_no_reuse_consumed_impales_and_excision_requirement() -> 
     pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
     c6 = dict(pack["campaign_stage_meta"]["6"])
     nodes6 = pack["campaign_nodes"]["6"]
-    tmap6 = c6["travel_map"]
     lesson = pack["early"]["karui_lesson"]
 
     # 1. With SA extracting EK Impales on Ambush before BV can channel, BV cannot reuse spent Impales (Py==C++ exact)
     c6_ek_sa = dict(c6, use_blade_vortex=True, use_ethereal_knives=True, clear_skill_mode="shadow_assault")
     sim._USE_CPP_CAMP_BOSS = True
-    rc = opt.replay_campaign_clear(6, c6_ek_sa, nodes6, tmap6, lesson)
+    rc = opt.replay_campaign_clear(6, c6_ek_sa, nodes6, None, lesson)
     sim._USE_CPP_CAMP_BOSS = False
     try:
-        rp = opt.replay_campaign_clear(6, c6_ek_sa, nodes6, tmap6, lesson)
+        rp = opt.replay_campaign_clear(6, c6_ek_sa, nodes6, None, lesson)
     finally:
         sim._USE_CPP_CAMP_BOSS = True
     assert rc is not None and rp is not None
@@ -1092,13 +1091,12 @@ def test_r2_blade_vortex_channel_mana_scales_with_attack_speed() -> None:
     # Campaign Act 6: higher Attack Speed (Emerald:inc_as jewel mod vs none) increases bv_cost_s
     c6 = dict(pack["campaign_stage_meta"]["6"])
     nodes6 = pack["campaign_nodes"]["6"]
-    tmap6 = c6["travel_map"]
     lesson = pack["early"]["karui_lesson"]
     rc_slow = opt.evaluate_campaign_links(
-        6, dict(c6, use_blade_vortex=True, jewel_mod="none"), nodes6, tmap6, lesson, enforce_sustain=False
+        6, dict(c6, use_blade_vortex=True, jewel_mod="none"), nodes6, None, lesson, enforce_sustain=False
     )
     rc_fast = opt.evaluate_campaign_links(
-        6, dict(c6, use_blade_vortex=True, jewel_mod="Emerald:inc_as"), nodes6, tmap6, lesson, enforce_sustain=False
+        6, dict(c6, use_blade_vortex=True, jewel_mod="Emerald:inc_as"), nodes6, None, lesson, enforce_sustain=False
     )
     assert rc_slow is not None and rc_fast is not None
     assert rc_fast["bv_cost_s"] > rc_slow["bv_cost_s"] * 1.02

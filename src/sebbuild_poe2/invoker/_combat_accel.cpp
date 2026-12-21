@@ -3855,6 +3855,15 @@ struct CampBossInput {
     double bv_hit_boss_c;
     int32_t extra_impale_extract;
     int32_t bv_impales_per_blade;
+    int32_t has_ew_window;
+    double ew_apply_delay_s;
+    double ew_dur_s;
+    const CampHitSlot* p_slots_ew;
+    double shade_dmg_ew[4];
+    double ee_dmg_ew[2];
+    double je_sa_dmg_per_shard_ew;
+    double je_sh_dmg_per_shard_ew;
+    double bv_hit_boss_c_ew;
 };
 
 struct CampBossOutput {
@@ -3919,6 +3928,13 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
     int32_t je_shards = 0;
     double je_expire_t = -1.0;
     double debuff_ready_t = 0.0;
+    double ew_active_end = -1.0;
+    double ew_pend_start = 1e18;
+    double ew_pend_end = -1.0;
+    auto ew_is_active = [&](double now_t) -> bool {
+        if (!in->has_ew_window) return false;
+        return (now_t < ew_active_end - 1e-9) || (now_t >= ew_pend_start - 1e-9 && now_t < ew_pend_end - 1e-9);
+    };
     double crit_recently_until = -1.0;
     double whisp_emp = 0.0;
     double boss_decay_cur = 0.0;
@@ -4003,7 +4019,7 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
                 double rem_h = bv_blades_active[bi].t;
                 double nxt_t = bv_blades_active[bi].v;
                 while (rem_h > 0.0 && nxt_t <= end_t + 1e-9) {
-                    b_dmg += in->bv_hit_boss_c;
+                    b_dmg += ew_is_active(nxt_t) ? in->bv_hit_boss_c_ew : in->bv_hit_boss_c;
                     if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0) {
                         boss_decay_cur += in->hoc_decay_per_hit;
                     }
@@ -4075,6 +4091,13 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
                 b_spend += in->debuff_cast_cost;
                 ++out->paid[in->debuff_idx];
                 adv_time(std::min(in->debuff_cast_dt, boss_T - t_b));
+                if (in->has_ew_window && in->debuff_idx == 7) {
+                    if (t_b >= ew_pend_start - 1e-9 && ew_pend_end > ew_active_end) {
+                        ew_active_end = ew_pend_end;
+                    }
+                    ew_pend_start = t_b + in->ew_apply_delay_s;
+                    ew_pend_end = ew_pend_start + in->ew_dur_s;
+                }
                 debuff_ready_t = t_b + in->debuff_recast_s;
                 if (t_b >= boss_T - 1e-9) break;
             } else {
@@ -4180,13 +4203,16 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
             bool whisp_on = whisp_emp > 0.0;
             if (whisp_on) whisp_emp = std::max(0.0, whisp_emp - 1.0);
             bool ib_on_b = in->has_ib2 && !in->has_ele_focus && t_b < ail.ice_bite_until_t - 1e-9;
+            bool ew_on_b = ew_is_active(t_b);
+            const CampHitSlot* cur_p_slots = (ew_on_b && in->p_slots_ew) ? in->p_slots_ew : in->p_slots;
             int pmask = (ambush_now ? 8 : 0) | (unb_on ? 4 : 0) | (whisp_on ? 2 : 0) | (ib_on_b ? 1 : 0);
             double p1_dmg, p1_phys, p1_cold, p1_light;
-            eval_camp_hit_slot(in->p_slots[pmask], exp_dark, ambush_now, in->max_dark, in->gb_dark_pot, p1_dmg, p1_phys, p1_cold, p1_light);
+            eval_camp_hit_slot(cur_p_slots[pmask], exp_dark, ambush_now, in->max_dark, in->gb_dark_pot, p1_dmg, p1_phys, p1_cold, p1_light);
             b_dmg += static_cast<double>(n_hits) * p1_dmg;
             if (in->je_max_shards > 0 && je_shards > 0 && t_b <= je_expire_t + 1e-9) {
                 double je_dm = ambush_now ? (1.0 + 0.02 * static_cast<double>(std::min(in->max_dark, std::max(0, exp_dark))) * in->gb_dark_pot) : 1.0;
-                b_dmg += static_cast<double>(n_hits) * static_cast<double>(je_shards) * in->je_sa_dmg_per_shard * je_dm;
+                double je_sa_sh = ew_on_b ? in->je_sa_dmg_per_shard_ew : in->je_sa_dmg_per_shard;
+                b_dmg += static_cast<double>(n_hits) * static_cast<double>(je_shards) * je_sa_sh * je_dm;
             }
             extract_spec_impales(t_b, n_hits * in->sa_ext_per_hit);
             if (ambush_now && in->ambush_cb_frac > 0.0) {
@@ -4219,9 +4245,11 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
                 }
                 if (n_sh_act > 0) {
                     int smask = (unb_on ? 2 : 0) | (ib_on_b ? 1 : 0);
-                    b_dmg += static_cast<double>(2 * n_sh_act) * in->shade_dmg[smask];
+                    double sh_d = ew_on_b ? in->shade_dmg_ew[smask] : in->shade_dmg[smask];
+                    b_dmg += static_cast<double>(2 * n_sh_act) * sh_d;
                     if (in->je_max_shards > 0 && je_shards > 0 && t_b <= je_expire_t + 1e-9) {
-                        b_dmg += static_cast<double>(2 * n_sh_act) * static_cast<double>(je_shards) * in->je_sh_dmg_per_shard;
+                        double je_sh_sh = ew_on_b ? in->je_sh_dmg_per_shard_ew : in->je_sh_dmg_per_shard;
+                        b_dmg += static_cast<double>(2 * n_sh_act) * static_cast<double>(je_shards) * je_sh_sh;
                     }
                     extract_spec_impales(t_b, (2 * n_sh_act) * in->shade_ext_per_hit);
                     if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0) {
@@ -4238,7 +4266,8 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
                         if (m_cur < min_m) min_m = m_cur;
                         b_spend += exp_ee_cost;
                         ++out->paid[5];
-                        b_dmg += p_any_crit * in->ee_dmg[unb_on ? 1 : 0];
+                        double ee_d = ew_on_b ? in->ee_dmg_ew[unb_on ? 1 : 0] : in->ee_dmg[unb_on ? 1 : 0];
+                        b_dmg += p_any_crit * ee_d;
                         ee_ready = t_b + in->ee_cd_s;
                     } else {
                         ++b_oom;

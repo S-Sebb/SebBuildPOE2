@@ -1080,3 +1080,129 @@ def test_blackflame_overlapping_ignites_exact_coverage_and_wither_expiry_cpp_par
     _assert_bit_exact((py_dt_p, py_en_p), cpp_res_p, "blackflame_overlap_probabilistic")
     assert py_dt_p == pytest.approx(0.75 * 0.4 + 0.50 * 0.2, abs=1e-12)
     assert py_en_p == pytest.approx((0.5 * 200.0 + 0.25 * 100.0) * 0.4 + (0.5 * 100.0) * 0.2, abs=1e-12)
+
+
+def test_campaign_elemental_weakness_1_5s_delay_and_finite_window_cpp_parity() -> None:
+    """Campaign Elemental Weakness obeys 1.5s activation delay & finite duration with 0.0 Py vs C++17 delta."""
+    assert ca._load_combat_accel() is not None
+    v8 = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+
+    # 1. Bit-exact Python vs C++17 parity on Acts 3, 5 & 6 with Elemental Weakness active
+    for st in (3, 5, 6):
+        sm = v8["campaign_stage_meta"][str(st)]
+        nodes = v8["campaign_nodes"][str(st)]
+        kw = {
+            "sa_supports": sm["sa_supports"],
+            "bon_supports": sm["bon_supports"],
+            "clear_skill_mode": sm["clear_skill_mode"],
+            "herald_mode": sm["herald_mode"],
+            "use_wind_dancer": sm["use_wind_dancer"],
+            "use_ghost_dance": sm["use_ghost_dance"],
+            "clarity_tier": sm["clarity_tier"],
+            "use_whispers": sm["has_whispers"],
+            "use_eclipse": False,
+            "use_shroud_second_wind2": sm["use_shroud_second_wind2"],
+            "use_ethereal_knives": sm["use_ethereal_knives"],
+            "use_blade_vortex": False,
+            "use_shadow_extraction": False,
+            "use_grim_bargain": sm["use_grim_bargain"],
+            "use_elemental_conflux": sm["use_elemental_conflux"],
+            "use_cloak_of_darkness": sm["use_cloak_of_darkness"],
+            "use_jagged_edge": sm["use_jagged_edge"],
+            "boss_debuff_skill": "elemental_weakness",
+            "dagger_base": sm["dagger_base"],
+            "weapon_style": sm["weapon_style"],
+            "amulet_base": sm["amulet_base"],
+            "accessory_profile": sm["accessory_profile"],
+            "asc_nodes": sm["asc_nodes"],
+            "travel_map": sm.get("travel_map"),
+        }
+        v7sim._USE_CPP_CAMP_BOSS = True
+        r_cpp = v7sim.eval_campaign_stage_build(st, nodes, **kw)
+        v7sim._USE_CPP_CAMP_BOSS = False
+        try:
+            r_py = v7sim.eval_campaign_stage_build(st, nodes, **kw)
+        finally:
+            v7sim._USE_CPP_CAMP_BOSS = True
+        assert r_cpp is not None and r_py is not None
+        assert r_cpp["boss_dps"] == r_py["boss_dps"]
+        assert r_cpp["boss_dps_25s"] == r_py["boss_dps_25s"]
+        assert r_cpp["boss_dps_120s"] == r_py["boss_dps_120s"]
+        assert r_cpp["score"] == r_py["score"]
+        assert r_cpp["paid_casts"] == r_py["paid_casts"]
+        assert r_cpp["paid_casts"].get("elemental_weakness", 0) > 0
+
+    # 2. Behavioral proof of 1.5s activation delay & finite duration directly on C++ CampBossInput
+    slots_base = ca.CAMP_HIT_SLOT_ARRAY()
+    slots_ew = ca.CAMP_HIT_SLOT_ARRAY()
+    for i in range(16):
+        for arr, ele_mult in ((slots_base, 1.0), (slots_ew, 1.5)):
+            arr[i].valid = 1
+            arr[i].hit_ch = 1.0
+            arr[i].nc_w = 1.0
+            arr[i].cr_w = 0.0
+            arr[i].cr_m = 1.0
+            arr[i].ce_dmg_mult = 1.0
+            arr[i].chaos_mit = 1.0
+            arr[i].has_dt[2] = 1
+            arr[i].d_nc_pre_dark[2] = 100.0
+            arr[i].rm_nc[2] = ele_mult
+            arr[i].rm_cr[2] = ele_mult
+
+    def _run_ew(window_s: float, ew_delay: float, ew_dur: float, recast_s: float) -> dict:
+        inp = ca.CampBossInput(
+            ac=ca._DEFAULT_AIL_CONSTS,
+            leech_hit_cap=1e9,
+            leech_res_mod=1.0,
+            ail_thresh=1e9,
+            poise_thresh=1e9,
+            boss_poise_mult=1.0,
+            camp_frz_mult=1.0,
+            mana=10000.0,
+            mreg_full_s=1000.0,
+            mreg_low_s=1000.0,
+            flask_dur_s=4.0,
+            flask_mps=0.0,
+            flask_cap=0,
+            window_s=window_s,
+            burst_T=min(window_s, 25.0),
+            boss_T_bench=min(window_s, 60.0),
+            max_dark=30,
+            shades_lim=3,
+            shade_dur_sa_s=4.0,
+            shade_dur_shroud_s=4.0,
+            shroud_max_uses=0,
+            shroud_cd_s=9.0,
+            shroud_cost=10.0,
+            shroud_dt_boss=0.5,
+            sa_cost=10.0,
+            dt_boss_final=0.5,
+            dt_boss_nonfinal=0.5,
+            shade_dash_dt_boss=0.5,
+            hit_ch_boss=1.0,
+            p_slots=slots_base,
+            debuff_idx=7,
+            debuff_cast_cost=10.0,
+            debuff_cast_dt=0.5,
+            debuff_recast_s=recast_s,
+            fm_frz_more=1.0,
+            has_ew_window=1,
+            ew_apply_delay_s=ew_delay,
+            ew_dur_s=ew_dur,
+            p_slots_ew=slots_ew,
+        )
+        res = ca.run_camp_boss_cpp(inp)
+        assert res is not None
+        return res
+
+    # During [0, 0.5 + 1.5 = 2.0s), Elemental Weakness has NOT activated yet -> identical DPS to 0-duration curse!
+    r_short_delay = _run_ew(window_s=1.9, ew_delay=1.5, ew_dur=8.2, recast_s=20.0)
+    r_short_zero = _run_ew(window_s=1.9, ew_delay=1.5, ew_dur=0.0, recast_s=20.0)
+    assert r_short_delay["boss_dps"] == r_short_zero["boss_dps"]
+
+    # Over 20s with recast_s=30s (1 cast only): finite 8.2s duration yields strictly less DPS than permanent 60s dur
+    # and strictly more than 0s dur!
+    r_finite = _run_ew(window_s=20.0, ew_delay=1.5, ew_dur=8.2, recast_s=30.0)
+    r_perm = _run_ew(window_s=20.0, ew_delay=0.0, ew_dur=60.0, recast_s=30.0)
+    r_none = _run_ew(window_s=20.0, ew_delay=1.5, ew_dur=0.0, recast_s=30.0)
+    assert r_none["boss_dps"] < r_finite["boss_dps"] < r_perm["boss_dps"]

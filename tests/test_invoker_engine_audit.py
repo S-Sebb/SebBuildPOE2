@@ -1042,16 +1042,18 @@ def test_r2_builder_descriptions_and_pob_notes_match_selected_ascendancy():
         assert desc_unb.count("{") == desc_unb.count("}")
 
         # v10_ee_sunder (no 64031): MUST NOT prescribe Unbound Avatar anywhere in description or skill bar!
-        assert "Unbound Avatar" not in desc_ee, f"Stage {st} EE description leaked 'Unbound Avatar': {desc_ee}"
-        assert "Elemental Expression" in desc_ee
+        assert "Unbound" not in desc_ee and "+Unb" not in desc_ee, (
+            f"Stage {st} EE description leaked Unbound Avatar: {desc_ee}"
+        )
         assert "63713" in r_ee["asc_nodes"]
         sbar_ee = inv_builder.stage_skill_bar(st, res_stage=r_ee)
+        assert any(sk_name == "Elemental Expression" for sk_name, _, _ in sbar_ee)
         for sk_name, _sups, note in sbar_ee:
             assert sk_name != "Unbound Avatar"
             assert "Unbound Avatar" not in note, f"Stage {st} skill note for {sk_name} leaked 'Unbound Avatar'"
 
         # v8_ele_honed (with 64031): MUST include Unbound Avatar in description & skill bar!
-        assert "Unbound Avatar" in desc_unb
+        assert "Unb" in desc_unb
         sbar_unb = inv_builder.stage_skill_bar(st, res_stage=r_unb)
         assert any(sk_name == "Unbound Avatar" for sk_name, _, _ in sbar_unb)
 
