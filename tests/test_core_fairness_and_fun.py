@@ -1234,3 +1234,225 @@ def test_fair_blink_scoring_no_forcing() -> None:
     )
     assert fc.evaluate_fun_criteria(tp_no_blink)["G"] is True
     assert fc.evaluate_fun_criteria(tp_too_slow)["G"] is False
+
+
+def test_oisin_zerphi_uruk_breachlord_lineage_gem_meta_and_legality() -> None:
+    """Priority-1 GGPK verification for Oisin's Oath, Zerphi's Infamy, Uruk's Smelting, and Breachlord's Rift."""
+    from sebbuild_poe2.core import gem_meta as gm
+    from sebbuild_poe2.core import validators as v
+
+    # 1. Exact GGPK metadata, diacritic lookup, cost_multiplier_pct == 100, support_req_*, and Gems.lua IDs
+    oisin = gm.get_gem_meta("Oisin's Oath")
+    assert gm.get_gem_meta("Oisín's Oath") == oisin
+    assert oisin.is_support is True
+    assert oisin.is_lineage is True
+    assert oisin.req_level == 65
+    assert oisin.cost_multiplier_pct == 100
+    assert (oisin.support_req_str, oisin.support_req_dex, oisin.support_req_int) == (0, 0, 5)
+    assert oisin.support_colors == ("int",)
+    assert oisin.metadata_id == "Metadata/Items/Gems/SupportGemOisinsOath"
+    assert oisin.all_metadata_ids == (
+        "Metadata/Items/Gems/SupportGemOisinsOath",
+        "Metadata/Items/Gems/SkillGemOisinsOathSupport",
+    )
+    assert v.support_families("Oisin's Oath") == ("manaleech",)
+    assert v.support_families("Oisín's Oath") == ("manaleech",)
+
+    zerphi = gm.get_gem_meta("Zerphi's Infamy")
+    assert zerphi.is_support is True
+    assert zerphi.is_lineage is True
+    assert zerphi.req_level == 65
+    assert zerphi.cost_multiplier_pct == 100
+    assert (zerphi.support_req_str, zerphi.support_req_dex, zerphi.support_req_int) == (5, 0, 0)
+    assert zerphi.support_colors == ("str",)
+    assert zerphi.metadata_id == "Metadata/Items/Gem/SupportGemZerphisLegacy"
+    assert zerphi.all_metadata_ids == (
+        "Metadata/Items/Gem/SupportGemZerphisLegacy",
+        "Metadata/Items/Gems/SkillGemZerphisLegacySupport",
+    )
+    assert v.support_families("Zerphi's Infamy") == ("zerphi",)
+
+    uruk = gm.get_gem_meta("Uruk's Smelting")
+    assert uruk.is_support is True
+    assert uruk.is_lineage is True
+    assert uruk.req_level == 65
+    assert uruk.cost_multiplier_pct == 100
+    assert (uruk.support_req_str, uruk.support_req_dex, uruk.support_req_int) == (5, 0, 0)
+    assert uruk.support_colors == ("str",)
+    assert uruk.metadata_id == "Metadata/Items/Gems/SupportGemUruksSmelting"
+    assert uruk.all_metadata_ids == (
+        "Metadata/Items/Gems/SupportGemUruksSmelting",
+        "Metadata/Items/Gems/SkillGemUruksSmeltingSupport",
+    )
+    assert v.support_families("Uruk's Smelting") == ("armourdemolisher",)
+
+    breach = gm.get_gem_meta("Breachlord's Rift")
+    assert breach.is_support is True
+    assert breach.is_lineage is True
+    assert breach.req_level == 65
+    assert breach.cost_multiplier_pct == 100
+    assert (breach.support_req_str, breach.support_req_dex, breach.support_req_int) == (0, 0, 0)
+    assert breach.support_colors == ()
+    assert breach.metadata_id == "Metadata/Items/Gem/SupportGemBreachlordsRift"
+    assert breach.all_metadata_ids == (
+        "Metadata/Items/Gem/SupportGemBreachlordsRift",
+        "Metadata/Items/Gems/SkillGemBreachlordsRiftSupport",
+    )
+    assert v.support_families("Breachlord's Rift") == ("armourbreak",)
+
+    # 2. Oisin's Oath: legal on Hit skills (Shadow Assault, Blade of Night), conflicts with Mana Leech, Limit: 1
+    for hit_sk in ("Shadow Assault", "Blade of Night"):
+        assert (
+            gm.validate_skill_bar_legality(
+                [gm.SkillBarEntry(hit_sk, ("Oisin's Oath",), level=20)],
+                char_lv=95,
+                attrs=(100, 180, 180),
+            )
+            == []
+        )
+    errs_oisin_nonhit = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Ghost Dance", ("Oisin's Oath",), level=20)],
+        char_lv=95,
+        attrs=(100, 180, 180),
+        total_spirit=30,
+    )
+    assert any("Oisin's Oath" in e and "not compatible" in e for e in errs_oisin_nonhit)
+
+    errs_oisin_fam = v.validate_gem_and_support_legality(
+        [v.SkillHostSpec("Shadow Assault", supports=("Oisin's Oath", "Mana Leech"))]
+    )
+    assert any("manaleech" in e and "Oisin's Oath" in e and "Mana Leech" in e for e in errs_oisin_fam)
+    errs_oisin_fam_bar = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Shadow Assault", ("Oisin's Oath", "Mana Leech"), level=20)],
+        char_lv=95,
+        attrs=(100, 180, 180),
+    )
+    assert any("manaleech" in e for e in errs_oisin_fam_bar)
+
+    errs_oisin_dup = gm.validate_skill_bar_legality(
+        [
+            gm.SkillBarEntry("Shadow Assault", ("Oisin's Oath",), level=20),
+            gm.SkillBarEntry("Blade of Night", ("Oisín's Oath",), level=20),
+        ],
+        char_lv=95,
+        attrs=(100, 180, 180),
+    )
+    assert any("Lineage support" in e and "Oisin's Oath" in e for e in errs_oisin_dup)
+
+    # 3. Zerphi's Infamy: legal on self-used Attacks & Warcries, REJECTED on Persistent/Triggered, Limit: 1
+    for attack_or_warcry in ("Worldcutter", "Eviscerate", "Infernal Cry"):
+        assert (
+            gm.validate_skill_bar_legality(
+                [gm.SkillBarEntry(attack_or_warcry, ("Zerphi's Infamy",), level=20)],
+                char_lv=95,
+                attrs=(200, 180, 100),
+            )
+            == []
+        )
+    errs_zerphi_persistent = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Herald of Blood", ("Zerphi's Infamy",), level=20)],
+        char_lv=95,
+        attrs=(200, 180, 100),
+        total_spirit=30,
+    )
+    assert any("Zerphi's Infamy" in e and "not compatible" in e for e in errs_zerphi_persistent)
+
+    errs_zerphi_triggered = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Cast on Critical", ("Comet", "Zerphi's Infamy"), level=20)],
+        char_lv=95,
+        attrs=(200, 180, 200),
+        total_spirit=100,
+    )
+    assert any("Zerphi's Infamy" in e and "cannot support Triggered skills" in e for e in errs_zerphi_triggered)
+
+    errs_zerphi_dup = gm.validate_skill_bar_legality(
+        [
+            gm.SkillBarEntry("Worldcutter", ("Zerphi's Infamy",), level=20),
+            gm.SkillBarEntry("Infernal Cry", ("Zerphi's Infamy",), level=20),
+        ],
+        char_lv=95,
+        attrs=(200, 180, 100),
+    )
+    assert any("Lineage support" in e and "Zerphi's Infamy" in e for e in errs_zerphi_dup)
+
+    # 4. Uruk's Smelting: legal on active skills, conflicts with Armour Demolisher I/II, Limit: 1
+    assert (
+        gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Worldcutter", ("Uruk's Smelting",), level=20)],
+            char_lv=95,
+            attrs=(200, 180, 100),
+        )
+        == []
+    )
+    for partner in ("Armour Demolisher I", "Armour Demolisher II"):
+        errs_uruk_fam = v.validate_gem_and_support_legality(
+            [v.SkillHostSpec("Worldcutter", supports=("Uruk's Smelting", partner))]
+        )
+        assert any("armourdemolisher" in e and "Uruk's Smelting" in e and partner in e for e in errs_uruk_fam)
+    errs_uruk_dup = gm.validate_skill_bar_legality(
+        [
+            gm.SkillBarEntry("Worldcutter", ("Uruk's Smelting",), level=20),
+            gm.SkillBarEntry("Cyclone", ("Uruk's Smelting",), level=20),
+        ],
+        char_lv=95,
+        attrs=(200, 180, 100),
+    )
+    assert any("Lineage support" in e and "Uruk's Smelting" in e for e in errs_uruk_dup)
+
+    # 5. Breachlord's Rift: requires Hit (accepted on Hit skills, rejected on non-Hit skills),
+    # conflicts with ArmourBreak family, Limit: 1
+    assert breach.support_require_skill_types == ("Hit",)
+    for sk in ("Shadow Assault", "Blade of Night", "Worldcutter", "Comet", "Cyclone"):
+        assert (
+            gm.validate_skill_bar_legality(
+                [gm.SkillBarEntry(sk, ("Breachlord's Rift",), level=20)],
+                char_lv=95,
+                attrs=(200, 180, 180),
+            )
+            == []
+        )
+    for nonhit_sk, sp_budget in (
+        ("Ghost Dance", 30),
+        ("Elemental Conflux", 60),
+        ("Elemental Weakness", 0),
+        ("Attrition", 30),
+        ("Blood Rage", 0),
+        ("Withering Presence", 30),
+    ):
+        errs_breach_nonhit = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry(nonhit_sk, ("Breachlord's Rift",), level=20)],
+            char_lv=95,
+            attrs=(200, 180, 180),
+            total_spirit=sp_budget,
+        )
+        assert any("Breachlord's Rift" in e and "not compatible" in e for e in errs_breach_nonhit), (
+            f"Expected Breachlord's Rift rejection on non-Hit skill {nonhit_sk}, got {errs_breach_nonhit}"
+        )
+    for partner in ("Brittle Armour", "Styrn's Ferocity"):
+        errs_breach_fam = v.validate_gem_and_support_legality(
+            [v.SkillHostSpec("Shadow Assault", supports=("Breachlord's Rift", partner))]
+        )
+        assert any("armourbreak" in e and "Breachlord's Rift" in e and partner in e for e in errs_breach_fam)
+    errs_breach_dup = gm.validate_skill_bar_legality(
+        [
+            gm.SkillBarEntry("Shadow Assault", ("Breachlord's Rift",), level=20),
+            gm.SkillBarEntry("Blade of Night", ("Breachlord's Rift",), level=20),
+        ],
+        char_lv=95,
+        attrs=(200, 180, 180),
+    )
+    assert any("Lineage support" in e and "Breachlord's Rift" in e for e in errs_breach_dup)
+
+    # 6. Supplemental active skills lacking PoE2DB reverse supported_by (Attrition, Blood Rage, Withering Presence)
+    # still enforce GGPK skill type rules for Oisin's Oath and Zerphi's Infamy!
+    for sup_name in ("Oisin's Oath", "Zerphi's Infamy"):
+        for supp_sk, sp_budget in (("Attrition", 30), ("Blood Rage", 0), ("Withering Presence", 30)):
+            errs_supp = gm.validate_skill_bar_legality(
+                [gm.SkillBarEntry(supp_sk, (sup_name,), level=20)],
+                char_lv=95,
+                attrs=(200, 180, 180),
+                total_spirit=sp_budget,
+            )
+            assert any(sup_name in e and "not compatible per GGPK skill type rules" in e for e in errs_supp), (
+                f"Expected GGPK type-rule rejection for {sup_name} on {supp_sk}, got {errs_supp}"
+            )
