@@ -1283,6 +1283,51 @@ HONOURBOUND_BLADE_PCT: dict[int, float] = {
     20: 250.0,
 }
 
+# Priority-1 GGPK `act_str.lua:23023-23060` Blood Rage (`BloodRagePlayer`) Life cost by gem level
+# (base cooldown = `round(10.0 - 0.1 * lv, 1)`, e.g. Lv19 = 8.1s / 31 Life, Lv20 = 8.0s / 33 Life).
+BLOOD_RAGE_LIFE_BY_LV: dict[int, float] = {
+    1: 5.0,
+    2: 5.0,
+    3: 6.0,
+    4: 7.0,
+    5: 8.0,
+    6: 9.0,
+    7: 10.0,
+    8: 11.0,
+    9: 13.0,
+    10: 14.0,
+    11: 15.0,
+    12: 17.0,
+    13: 19.0,
+    14: 20.0,
+    15: 22.0,
+    16: 24.0,
+    17: 26.0,
+    18: 28.0,
+    19: 31.0,
+    20: 33.0,
+    21: 36.0,
+    22: 39.0,
+    23: 42.0,
+    24: 45.0,
+    25: 48.0,
+    26: 52.0,
+    27: 56.0,
+    28: 60.0,
+    29: 64.0,
+    30: 69.0,
+    31: 73.0,
+    32: 78.0,
+    33: 84.0,
+    34: 89.0,
+    35: 95.0,
+    36: 102.0,
+    37: 109.0,
+    38: 116.0,
+    39: 123.0,
+    40: 131.0,
+}
+
 # Priority-1 GGPK / PoE2DB 1.0 Rending Dash table (`data/poe2db_1.0/Rending_Dash.txt:236-535`, `act_str.lua`):
 # 90% base AS, 9.0m dash range, 1.2m width (+0.4m at normal 20Q; +30% CDR is Gemling alt-quality ONLY!),
 # Culling Strike, maintains Ready Stance, grants 1/2/3 Frenzy Charges per Normal&Magic / Rare / Unique enemy killed.
@@ -13139,8 +13184,6 @@ def simulate_v3_build_tier(
             + clear_stats.get("rage_on_melee_hit", 0.0)
             + gg.get("rage_on_melee_hit", 0.0)
         )
-        _ev_avg_rage = float(max_rage_clear) * 0.85 if _ev_rage_gain_per_icd > 0.0 else 0.0
-        _ev_rage_more = 1.0 + M.effective_rage(_ev_avg_rage, rage_eff) / 100.0
         _ev_has_rageforged = "Rageforged II" in _ev_sups
         for _sn in _ev_sups:
             _cm_v = _gm_all_ev[_sn].cost_multiplier_pct if _sn in _gm_all_ev else None
@@ -13167,11 +13210,8 @@ def simulate_v3_build_tier(
                 # `Heft.txt:59-64`: 30% more Maximum Physical Hit Damage (exact max-endpoint in `eval_damage_hit`)
                 _ev_has_heft = True
             elif _sn == "Rageforged II":
-                # `Rageforged_II.txt:61-71`: spend 10 Rage (30% skip -> 7.0 avg Rage/cast) -> 35% more Damage,
-                # strictly gated by Eviscerate's OWN Rage generation (ZERO Cyclone Rage III leakage!).
-                if _ev_avg_rage >= 10.0 and _ev_rage_gain_per_icd > 0.0:
-                    _ev_rf2_up = min(1.0, (_ev_rage_gain_per_icd * 2.5) / 7.0)
-                    _ev_more_dmg *= 1.0 + 0.35 * _ev_rf2_up
+                # Applied below from the unified Eviscerate map Rage budget (zero double-counting with Blood Rage!).
+                pass
             elif _sn == "Rigwald's Ferocity":
                 # `Rigwalds_Ferocity.txt:46-53`: WS1 +30% inc AS / -15% less Dmg; WS2 -10% red AS / +30% more Dmg
                 if use_ws1_clear:
@@ -13274,41 +13314,6 @@ def simulate_v3_build_tier(
         if gg.get("oro_frenzy_per_s", 0.0) > 0.0:
             _ev_frenzy_gen_s += 1.0
             _ev_frenzy_sources.append("oros_sacrifice")
-        # Priority-1 `Blood Rage` (`act_str.lua:23009-23100`): UsableWhileMoving, 0 Spirit, 0 weapon swap, 0 enemy
-        # proximity! Lv20: 8.0s base CD, 33 Life cost, 5% surpassing chance per Rage consumed -> Frenzy Charges;
-        # `sup_dex.lua:1009` Charge Profusion I: +30% chance for +1 additional Charge (120% cost mult);
-        # 20Q: +20% increased Damage if you've Consumed a Frenzy Charge Recently.
-        _ev_br_active = False
-        _ev_br_cd_s = 0.0
-        _ev_br_life_cost = 0.0
-        _ev_br_frenzy_s = 0.0
-        _ev_br_rage_ramp_m = 1.0
-        _ev_br_q_inc_dmg = 0.0
-        if bp.use_blood_rage and _ev_rage_gain_per_icd > 0.0:
-            _br_sups_ev = set(bp.blood_rage_supports or ())
-            _br_cdr_ev = (
-                40.0
-                if "Cooldown Recovery II" in _br_sups_ev
-                else (20.0 if "Cooldown Recovery I" in _br_sups_ev else 0.0)
-            ) + float(_ev_st_src.get("inc_cdr", 0.0) + asc_small["inc_cdr"] + gg.get("inc_cdr", 0.0))
-            _ev_br_cd_s = 8.0 / max(0.5, 1.0 + _br_cdr_ev / 100.0)
-            _br_has_cp1 = "Charge Profusion I" in _br_sups_ev
-            _br_cost_m = 1.20 if _br_has_cp1 else 1.0
-            _ev_br_life_cost = 33.0 * _br_cost_m
-            # Rage built over one Blood Rage cooldown (`_ev_br_cd_s / 0.5s` ICDs, capped at `max_rage_clear`)
-            _br_rage_spent = min(float(max_rage_clear), _ev_rage_gain_per_icd * max(1.0, _ev_br_cd_s / 0.50))
-            _br_exp_frenzy = (_br_rage_spent * 0.05) + (0.30 if _br_has_cp1 else 0.0)
-            _ev_br_frenzy_s = _br_exp_frenzy / max(1.0, _ev_br_cd_s)
-            _ev_frenzy_gen_s += _ev_br_frenzy_s
-            # UsableWhileMoving -> 0.0s movement stop overhead!
-            _ev_setup_presses_10s += 10.0 / max(1.0, _ev_br_cd_s)
-            _ev_frenzy_sources.append("blood_rage")
-            _ev_br_active = True
-            _ev_br_q_inc_dmg = 20.0
-            if not any("Blood Rage" in s for s in map_recurring_setups + map_optional_setups):
-                map_optional_setups.append(
-                    f"Blood Rage (UsableWhileMoving every ~{round(_ev_br_cd_s, 1)}s -> {_br_exp_frenzy:.1f} Frenzy)"
-                )
         if _ws3_greentusk_active:
             # Priority-1 `Engage.txt` (3 Frenzy) + `sup_dex.lua:1009` (`Charge Profusion I`: +30% chance for +1 Charge
             # -> 3.30 expected Frenzy per Engage cast, NOT 3 * 1.30 = 3.90!).
@@ -13321,6 +13326,104 @@ def simulate_v3_build_tier(
             _ev_frenzy_sources.append("ws3_greentusk_engage")
             if not any("Engage" in s for s in map_recurring_setups + map_optional_setups):
                 map_recurring_setups.append("Engage (Set III Dual Greentusk -> melee swap Frenzy)")
+
+        # Unified Eviscerate Map Rage & Blood Rage Economy (`Rage.txt:796-799`, `Rageforged_II.txt:61-71`,
+        # `act_str.lua:23023-23060` BloodRagePlayer exact level CD/Life cost):
+        # Strictly enforces `rageforged_rage_s + blood_rage_consumed_s <= ev_rage_gen_s` with ZERO double-counting!
+        _ev_frenzy_non_br_s = _ev_frenzy_gen_s
+        _ev_frenzy_cost_m = 0.75 if _ev_has_perpetual else 1.0
+        _ev_flicker_rate = min(20.0, float(agg["weapon_aps"]) * _ev_eff_as * 1.40 * 5.80)
+        _ev_br_lv = max(7, min(40, min(20, int(other_base_lv)) + int(all_plus)))
+        _ev_br_base_cd_s = round(10.0 - 0.1 * _ev_br_lv, 1)
+        _ev_br_base_life = float(BLOOD_RAGE_LIFE_BY_LV[_ev_br_lv])
+        _br_sups_ev = set(bp.blood_rage_supports or ())
+        _br_cdr_ev = (
+            40.0 if "Cooldown Recovery II" in _br_sups_ev else (20.0 if "Cooldown Recovery I" in _br_sups_ev else 0.0)
+        ) + float(_ev_st_src.get("inc_cdr", 0.0) + asc_small["inc_cdr"] + gg.get("inc_cdr", 0.0))
+        _ev_br_cd_s = _ev_br_base_cd_s / max(0.5, 1.0 + _br_cdr_ev / 100.0)
+        _br_has_cp1 = "Charge Profusion I" in _br_sups_ev
+        _ev_br_life_cost = _ev_br_base_life * (1.20 if _br_has_cp1 else 1.0)
+
+        _ev_br_frenzy_s = 0.0
+        _ev_br_rage_s = 0.0
+        _br_rage_spent = 0.0
+        _br_exp_frenzy = 0.0
+        _ev_rage_gen_s = 0.0
+        _ev_rf2_rage_s = 0.0
+        _ev_rf2_up = 0.0
+        _ev_rage_surplus_s = 0.0
+        _ev_frenzy_used = 1
+        _ev_tot_flickers = 7.0
+        _ev_cast_dur_s = 0.35
+        _ev_frenzy_cost_eff = 1.0
+        _ev_cycle_s = 2.0
+        for _ in range(3):
+            _cur_fgen_s = _ev_frenzy_non_br_s + _ev_br_frenzy_s
+            _ev_frenzy_used = max(1, min(_max_frenzy_ev, math.floor((_cur_fgen_s * 2.2) / _ev_frenzy_cost_m + 0.25)))
+            # Priority-1 `Eviscerate.txt:53-62`, `act_str.lua:EvisceratePlayer`:
+            # 3 base + 1 at 20Q = 4 flickers per Frenzy Charge consumed + 1/2/3 per Normal/Magic/Rare kill (NO 10 cap!)
+            _ev_tot_flickers = float(4 * _ev_frenzy_used) + (2.0 + 1.0 * float(_ev_frenzy_used))
+            _ev_cast_dur_s = max(0.25, _ev_tot_flickers / max(1.0, _ev_flicker_rate))
+            _ev_frenzy_cost_eff = float(_ev_frenzy_used) * _ev_frenzy_cost_m
+            _ev_cycle_s = max(
+                _ev_cast_dur_s + 0.30 + _ev_setup_overhead_s,
+                _ev_frenzy_cost_eff / max(0.10, _cur_fgen_s),
+            )
+            # Hit Rage respects 0.50s ICD (`Rage.txt:796-799`), bounded strictly by active hit time <= cycle_s
+            if _ev_rage_gain_per_icd > 0.0:
+                _hit_win_s = min(_ev_cycle_s, _ev_cast_dur_s + (0.50 if _ev_uses_rd_frenzy else 0.0))
+                _icds_per_cyc = min(_ev_cycle_s / 0.50, max(1.0, _hit_win_s / 0.50))
+                _ev_rage_gen_s = (_ev_rage_gain_per_icd * _icds_per_cyc) / max(0.25, _ev_cycle_s)
+            else:
+                _ev_rage_gen_s = 0.0
+            # 1. Allocate Rageforged II (`Rageforged_II.txt:61-71`: 10 Rage, 30% skip -> 7.0 expected Rage/cast) FIRST
+            _rf2_demand_s = (
+                (7.0 / max(0.25, _ev_cycle_s)) if (_ev_has_rageforged and float(max_rage_clear) >= 10.0) else 0.0
+            )
+            _ev_rf2_up = min(1.0, _ev_rage_gen_s / _rf2_demand_s) if _rf2_demand_s > 1e-9 else 0.0
+            _ev_rf2_rage_s = _rf2_demand_s * _ev_rf2_up
+            # 2. Allocate Blood Rage STRICTLY from remaining surplus Rage (`ev_rage_gen_s - rageforged_rage_s`)
+            _ev_rage_surplus_s = max(0.0, _ev_rage_gen_s - _ev_rf2_rage_s)
+            if bp.use_blood_rage and _ev_rage_surplus_s > 1e-9:
+                _br_rage_spent = min(float(max_rage_clear), _ev_rage_surplus_s * _ev_br_cd_s)
+                _ev_br_rage_s = _br_rage_spent / max(1.0, _ev_br_cd_s)
+                _br_exp_frenzy = (_br_rage_spent * 0.05) + (0.30 if (_br_has_cp1 and _br_rage_spent > 0.0) else 0.0)
+                _ev_br_frenzy_s = _br_exp_frenzy / max(1.0, _ev_br_cd_s)
+            else:
+                _br_rage_spent = 0.0
+                _ev_br_rage_s = 0.0
+                _br_exp_frenzy = 0.0
+                _ev_br_frenzy_s = 0.0
+
+        _ev_br_active = bool(bp.use_blood_rage and _br_rage_spent > 0.0 and _ev_br_frenzy_s > 0.0)
+        _ev_br_q_inc_dmg = 20.0 if _ev_br_active else 0.0
+        _ev_frenzy_gen_s = _ev_frenzy_non_br_s + _ev_br_frenzy_s
+        if _ev_br_active:
+            _ev_setup_presses_10s += 10.0 / max(1.0, _ev_br_cd_s)
+            _ev_frenzy_sources.append("blood_rage")
+            if not any("Blood Rage" in s for s in map_recurring_setups + map_optional_setups):
+                map_optional_setups.append(
+                    f"Blood Rage (UsableWhileMoving every ~{round(_ev_br_cd_s, 1)}s -> {_br_exp_frenzy:.1f} Frenzy)"
+                )
+
+        # Honest Eviscerate average Rage accounting for Blood Rage's periodic sawtooth dump (0 -> _br_rage_spent -> 0)
+        if _ev_rage_gen_s <= 0.0:
+            _ev_avg_rage = 0.0
+        elif _ev_br_active:
+            _br_t_cap = min(_ev_br_cd_s, _br_rage_spent / max(1e-9, _ev_rage_surplus_s))
+            _ev_avg_rage = (
+                0.5 * _br_rage_spent * _br_t_cap + _br_rage_spent * max(0.0, _ev_br_cd_s - _br_t_cap)
+            ) / max(1e-9, _ev_br_cd_s)
+        elif _ev_rage_surplus_s > 1e-9:
+            _ev_avg_rage = float(max_rage_clear) * 0.85
+        else:
+            _ev_avg_rage = float(max_rage_clear) * 0.50 * _ev_rf2_up
+        _ev_rage_more = 1.0 + M.effective_rage(_ev_avg_rage, rage_eff) / 100.0
+        if _ev_has_rageforged and _ev_rf2_up > 0.0:
+            _ev_more_dmg *= 1.0 + 0.35 * _ev_rf2_up
+        # Strictly isolate Eviscerate's Berserk Life drain from Cyclone's `clr_avg_rage` / Cyclone's `Rage III`!
+        _ev_berserk_drain_s = (0.001 * clear_life * _ev_avg_rage) if use_berserk else 0.0
+
         # Update mapping rotation metadata accurately for Eviscerate (keep rotation_flags in sync for replay!)
         manual_actions_out["mapping"]["core_inputs"] = ["Eviscerate"]
         manual_actions_out["mapping"]["map_charge_route"] = _ev_eff_cr
@@ -13333,28 +13436,6 @@ def simulate_v3_build_tier(
         _ev_frenzy_sustain_ok = bool(
             _ev_frenzy_gen_s >= 0.45 and (len(_ev_frenzy_sources) >= 2 or _ev_frenzy_gen_s >= 0.65)
         )
-        _ev_frenzy_cost_m = 0.75 if _ev_has_perpetual else 1.0
-        _ev_frenzy_used = max(1, min(_max_frenzy_ev, math.floor((_ev_frenzy_gen_s * 2.2) / _ev_frenzy_cost_m + 0.25)))
-        # Priority-1 `Eviscerate.txt:53-62`, `act_str.lua:EvisceratePlayer`:
-        # 3 base + 1 at 20Q = 4 flickers per Frenzy Charge consumed + 1/2/3 per Normal/Magic/Rare kill (NO 10 cap!)
-        _ev_base_flickers = 4 * _ev_frenzy_used
-        _ev_kill_flickers = 2.0 + 1.0 * float(_ev_frenzy_used)
-        _ev_tot_flickers = float(_ev_base_flickers) + _ev_kill_flickers
-        _ev_flicker_rate = min(20.0, float(agg["weapon_aps"]) * _ev_eff_as * 1.40 * 5.80)
-        _ev_cast_dur_s = max(0.25, _ev_tot_flickers / max(1.0, _ev_flicker_rate))
-        # Clean pack-to-pack cycle without double-counting movement dead time on top of Rending Dash/Engage setup!
-        _ev_frenzy_cost_eff = float(_ev_frenzy_used) * _ev_frenzy_cost_m
-        _ev_cycle_s = max(
-            _ev_cast_dur_s + 0.30 + _ev_setup_overhead_s,
-            _ev_frenzy_cost_eff / max(0.10, _ev_frenzy_gen_s),
-        )
-        if _ev_br_active:
-            # Honest Rage-consumption ramp discount: once every `_ev_br_cd_s`, Blood Rage consumes current Rage to 0,
-            # so that pack averages ~75% of full Rage bonus while rebuilding +5 Rage/flicker (`Rage III`).
-            _br_pack_frac = min(1.0, _ev_cycle_s / max(1.0, _ev_br_cd_s))
-            _ev_br_rage_ramp_m = 1.0 - _br_pack_frac * (
-                1.0 - (1.0 + 0.75 * (_ev_rage_more - 1.0)) / max(1.0, _ev_rage_more)
-            )
         _ev_frenzy_spent_s = _ev_frenzy_cost_eff / max(0.25, _ev_cycle_s)
         _ev_frenzy_surplus_s = max(0.0, _ev_frenzy_gen_s - _ev_frenzy_spent_s)
         _ev_avg_flicker_dmg_m = 1.0 + 0.05 * (_ev_tot_flickers - 1.0) / 2.0
@@ -13372,7 +13453,7 @@ def simulate_v3_build_tier(
         # Heft exact max-endpoint, Brutality II -50% Ele / Pure Brutality zeroing, Supercritical, Blood Price/Karui)!
         _ev_hit_post, _ev_hit_phys_post = eval_damage_hit(
             float(_ev_row["ad_pct"]),
-            _ev_more_dmg * _ev_avg_flicker_dmg_m * float(_ev_rage_more) * _ev_br_rage_ramp_m,
+            _ev_more_dmg * _ev_avg_flicker_dmg_m * float(_ev_rage_more),
             float(mon_clear_lv82.armour),
             0.0,
             False,
@@ -13446,7 +13527,7 @@ def simulate_v3_build_tier(
         _ev_cost_s = (
             (_ev_mana / max(0.4, _ev_cycle_s))
             + _ev_frenzy_gen_cost_s
-            + (clr_berserk_drain_s if has_blood_magic else 0.0)
+            + (_ev_berserk_drain_s if has_blood_magic else 0.0)
             + (clr_sevira_drain_s if has_blood_magic else 0.0)
         )
         _ev_phys_clear_dps = (
@@ -13527,7 +13608,16 @@ def simulate_v3_build_tier(
             "frenzy_spent_s": round(_ev_frenzy_spent_s, 3),
             "frenzy_surplus_s": round(_ev_frenzy_surplus_s, 3),
             "frenzy_gen_cost_s": round(_ev_frenzy_gen_cost_s, 1),
+            "ev_rage_gen_s": round(_ev_rage_gen_s, 4),
+            "rageforged_rage_s": round(_ev_rf2_rage_s, 4),
+            "blood_rage_consumed_s": round(_ev_br_rage_s, 4),
+            "ev_avg_rage": round(_ev_avg_rage, 2),
+            "ev_berserk_drain_s": round(_ev_berserk_drain_s, 2),
             "blood_rage_active": _ev_br_active,
+            "blood_rage_lv": int(_ev_br_lv) if _ev_br_active else 0,
+            "blood_rage_base_cd_s": _ev_br_base_cd_s if _ev_br_active else 0.0,
+            "blood_rage_cd_s": round(_ev_br_cd_s, 3) if _ev_br_active else 0.0,
+            "blood_rage_life_cost": round(_ev_br_life_cost, 1) if _ev_br_active else 0.0,
             "blood_rage_frenzy_s": round(_ev_br_frenzy_s, 3),
             "frenzy_sources": _ev_frenzy_sources,
             "frenzy_sustain_ok": _ev_frenzy_sustain_ok,

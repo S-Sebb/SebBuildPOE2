@@ -751,3 +751,113 @@ def test_chase_passes_75pct_exp_boss_floor_against_seething_honed_blade_benchmar
     r_bench, *_ = opt._replay_tier("chase", p_bench, impale_max_states=64)
     bench_exp = float(r_bench["bossing"]["exp_eff_dps_32m"])
     assert float(ch["bossing"]["exp_eff_dps_32m"]) >= 0.75 * max(float(ref["opt_boss_exp"]), bench_exp)
+
+
+# ---------------------------------------------------------------------------
+# PR #74 Round-3 Final Polish Regression Tests (Unified Rage Budget, Berserk Drain Isolation, Blood Rage Gem Level)
+# ---------------------------------------------------------------------------
+
+
+def test_eviscerate_unified_map_rage_budget_never_double_counts_rageforged_and_blood_rage(
+    saved_maa_results: dict,
+) -> None:
+    """Round-3 #1: rageforged_rage_s + blood_rage_consumed_s <= ev_rage_gen_s strictly on Late & Chase Eviscerate."""
+    for tier in ("late", "chase"):
+        row = copy.deepcopy(saved_maa_results[tier])
+        r, *_ = opt._replay_tier(tier, row, impale_max_states=32)
+        det = r["clear_skill_detail"]
+        if det.get("mode") == "eviscerate":
+            gen_s = float(det["ev_rage_gen_s"])
+            rf2_s = float(det["rageforged_rage_s"])
+            br_s = float(det["blood_rage_consumed_s"])
+            assert rf2_s + br_s <= gen_s + 1e-4, f"{tier}: Rage double-counted ({rf2_s} + {br_s} > {gen_s})"
+            # Also explicitly test Rageforged II + Blood Rage together on Eviscerate!
+            p_both = opt._make_fc_variant_payload(
+                row,
+                clear_skill_mode="eviscerate",
+                opt_override={"use_blood_rage": True},
+                ss_override={
+                    "Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"],
+                    "Blood Rage": [],
+                },
+                drop_travel=False,
+            )
+            r_both, *_ = opt._replay_tier(tier, p_both, impale_max_states=32)
+            det_b = r_both["clear_skill_detail"]
+            assert float(det_b["rageforged_rage_s"]) + float(det_b["blood_rage_consumed_s"]) <= (
+                float(det_b["ev_rage_gen_s"]) + 1e-4
+            )
+
+
+def test_eviscerate_clear_berserk_drain_is_isolated_from_cyclone_rage3(saved_maa_results: dict) -> None:
+    """Round-3 #2: Swapping Cyclone's Rage III -> Mobility produces 0.0 delta on Eviscerate clear Berserk drain & cost."""
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    ev_bar = ["Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Rage III"]
+    p_cyc_r3 = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        sp_pre="hob_attr_berserk_vit2",
+        opt_override={"use_blood_rage": True},
+        ss_override={
+            "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Blade Eruption"],
+            "Eviscerate": ev_bar,
+            "Blood Rage": [],
+        },
+        drop_travel=False,
+    )
+    p_cyc_mob = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        sp_pre="hob_attr_berserk_vit2",
+        opt_override={"use_blood_rage": True},
+        ss_override={
+            "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Mobility", "Blade Eruption"],
+            "Eviscerate": ev_bar,
+            "Blood Rage": [],
+        },
+        drop_travel=False,
+    )
+    r_r3, *_ = opt._replay_tier("chase", p_cyc_r3, impale_max_states=32)
+    r_mob, *_ = opt._replay_tier("chase", p_cyc_mob, impale_max_states=32)
+    assert float(r_r3["clear_skill_detail"]["ev_berserk_drain_s"]) > 0.0
+    assert r_mob["clear_skill_detail"]["ev_berserk_drain_s"] == r_r3["clear_skill_detail"]["ev_berserk_drain_s"]
+    assert r_mob["offense"]["sustain_detail"]["clear_cost_s"] == r_r3["offense"]["sustain_detail"]["clear_cost_s"]
+
+
+def test_blood_rage_uses_exact_exported_gem_level_cd_and_life_cost(saved_maa_results: dict) -> None:
+    """Round-3 #3: Late uses exact Lv19 (8.1s, 31 Life) and Chase uses Lv20 (8.0s, 33 Life) per act_str.lua:23023-23060."""
+    late = copy.deepcopy(saved_maa_results["late"])
+    p_late_br = opt._make_fc_variant_payload(
+        late,
+        clear_skill_mode="eviscerate",
+        opt_override={"use_blood_rage": True},
+        ss_override={
+            "Eviscerate": ["Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Rage III"],
+            "Blood Rage": [],
+        },
+        drop_travel=False,
+    )
+    r_late, *_ = opt._replay_tier("late", p_late_br, impale_max_states=32)
+    det_l = r_late["clear_skill_detail"]
+    assert det_l["blood_rage_active"] is True
+    assert det_l["blood_rage_lv"] == 19
+    assert det_l["blood_rage_base_cd_s"] == pytest.approx(8.1, abs=1e-6)
+    assert det_l["blood_rage_life_cost"] == pytest.approx(31.0, abs=1e-6)
+
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    p_chase_br = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        opt_override={"use_blood_rage": True},
+        ss_override={
+            "Eviscerate": ["Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Rage III"],
+            "Blood Rage": [],
+        },
+        drop_travel=False,
+    )
+    r_chase, *_ = opt._replay_tier("chase", p_chase_br, impale_max_states=32)
+    det_c = r_chase["clear_skill_detail"]
+    assert det_c["blood_rage_active"] is True
+    assert det_c["blood_rage_lv"] == 20
+    assert det_c["blood_rage_base_cd_s"] == pytest.approx(8.0, abs=1e-6)
+    assert det_c["blood_rage_life_cost"] == pytest.approx(33.0, abs=1e-6)
