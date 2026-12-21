@@ -650,6 +650,7 @@ MAA_POB_EHP_FLOORS: dict[str, float] = {
     "chase": 15000.0,
 }
 MAA_EST_EHP_SEARCH_FLOORS: dict[str, float] = {
+    "early": 9700.0,
     "late": 12150.0,
     "chase": 15200.0,
 }
@@ -1237,6 +1238,7 @@ def search_maa_supports(
         "Fire Attunement",
         "Supercritical",
         "Heft",
+        "Rapid Attacks II",
         "Heavy Swing",
         "Rageforged II",
         "Pure Brutality",
@@ -1253,30 +1255,43 @@ def search_maa_supports(
     wc_seed_triples: list[tuple[str, str, str]] = [
         ("Close Combat II", "Fire Attunement", "Supercritical"),
         ("Close Combat II", "Fire Attunement", "Heft"),
+        ("Close Combat II", "Fire Attunement", "Rapid Attacks II"),
         ("Close Combat II", "Fire Attunement", "Heavy Swing"),
         ("Close Combat II", "Fire Attunement", "Rageforged II"),
         ("Close Combat II", "Fire Attunement", "Stoicism II"),
         ("Close Combat II", "Supercritical", "Heavy Swing"),
         ("Close Combat II", "Supercritical", "Rageforged II"),
         ("Close Combat II", "Supercritical", "Heft"),
+        ("Close Combat II", "Supercritical", "Rapid Attacks II"),
         ("Close Combat II", "Supercritical", "Pure Brutality"),
         ("Close Combat II", "Supercritical", "Stoicism II"),
         ("Close Combat II", "Heavy Swing", "Heft"),
         ("Close Combat II", "Heavy Swing", "Rageforged II"),
         ("Close Combat II", "Rageforged II", "Heft"),
+        ("Close Combat II", "Rageforged II", "Rapid Attacks II"),
         ("Close Combat II", "Rageforged II", "Pure Brutality"),
         ("Close Combat II", "Rageforged II", "Stoicism II"),
+        ("Close Combat II", "Heft", "Rapid Attacks II"),
+        ("Close Combat II", "Heft", "Pure Brutality"),
+        ("Close Combat II", "Brutality II", "Heft"),
+        ("Close Combat II", "Brutality II", "Rapid Attacks II"),
         ("Close Combat II", "Heavy Swing", "Pure Brutality"),
         ("Close Combat II", "Heavy Swing", "Execute II"),
         ("Close Combat II", "Pure Brutality", "Stoicism II"),
         ("Close Combat II", "Brutality II", "Heavy Swing"),
         ("Close Combat II", "Efficiency II", "Heavy Swing"),
+        ("Close Combat II", "Efficiency II", "Heft"),
+        ("Close Combat II", "Efficiency II", "Rapid Attacks II"),
         ("Close Combat II", "Efficiency II", "Rageforged II"),
         ("Close Combat II", "Efficiency II", "Supercritical"),
         ("Fire Attunement", "Supercritical", "Rageforged II"),
+        ("Fire Attunement", "Supercritical", "Heft"),
+        ("Fire Attunement", "Supercritical", "Rapid Attacks II"),
         ("Fire Attunement", "Supercritical", "Stoicism II"),
         ("Fire Attunement", "Supercritical", "Heavy Swing"),
         ("Supercritical", "Heavy Swing", "Rageforged II"),
+        ("Supercritical", "Heft", "Rageforged II"),
+        ("Supercritical", "Rapid Attacks II", "Rageforged II"),
         ("Heavy Swing", "Rageforged II", "Heft"),
     ]
     if not has_bm:
@@ -2459,9 +2474,9 @@ def build_maa_whole_build_cost_ledger(
     an_nid = res.get("anoint_node")
     # A trial can override the anointment while carrying the incumbent ID.
     # Keep that ID only if it names the requested notable (including homonyms).
-    if an_eff and v4.RAW_NODES.get(str(an_nid), {}).get("name") != an_eff:
+    if an_eff and str(v4.RAW_NODES.get(str(an_nid), {}).get("name") or "").strip() != an_eff:
         try:
-            an_nid = je.get_default_geometry().resolve_anointable_notable_nid(an_eff)
+            an_nid = v4.resolve_anointable_notable_nid_safe(je.get_default_geometry(), an_eff)
         except (ValueError, KeyError):
             an_nid = None
     if an_eff:
@@ -3122,11 +3137,12 @@ def _generate_maa_socket_candidates(
                 anoint_pool.append((sc, nid, str(nobj["name"])))
         anoint_pool.sort(key=lambda x: (-x[0], int(x[1])))
         top_nids = [nid for _, nid, _ in anoint_pool[:12]]
-        meta_nids = {
-            geom.resolve_anointable_notable_nid(nm)
-            for nm in v4.MAA_META_NOTABLES
-            if nm in geom.anointable_notable_names and nm not in geom.ambiguous_anointable_notable_names
-        }
+        meta_nids = set()
+        for nm in v4.MAA_META_NOTABLES:
+            try:
+                meta_nids.add(v4.resolve_anointable_notable_nid_safe(geom, nm))
+            except (ValueError, KeyError):
+                continue
         good_only_nids = [nid for _, nid, _ in anoint_pool if nid not in meta_nids][:8]
         mega_pool = list(dict.fromkeys(top_nids[:4] + good_only_nids[:4] + top_nids[4:8] + good_only_nids[4:6]))
         for pair in itertools.combinations(mega_pool[:10], 2):
@@ -3402,12 +3418,16 @@ def optimize_maa_jewels(
         else 999.0
     )
     if amulet_anoint is not None:
-        eff_anoint_nid = geom.resolve_anointable_notable_nid(amulet_anoint) if str(amulet_anoint).strip() else None
+        eff_anoint_nid = (
+            v4.resolve_anointable_notable_nid_safe(geom, amulet_anoint) if str(amulet_anoint).strip() else None
+        )
     else:
         am_it = next((it for it in items if it.slot == "Amulet1"), None)
         lit_an = (am_it.anoint_name or "").strip() if am_it is not None else ""
         eff_anoint_nid = (
-            geom.resolve_anointable_notable_nid(lit_an) if lit_an else (bp.anoint_node if am_it is None else None)
+            v4.resolve_anointable_notable_nid_safe(geom, lit_an)
+            if lit_an
+            else (bp.anoint_node if am_it is None else None)
         )
 
     prior_disc_req: set[str] = {str(n) for n in (prior_disconnected_nodes or ())} - alloc_set
@@ -4503,10 +4523,11 @@ def _search_maa_anoint(
         else MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t_an, MAA_ANOINT_BUDGET_DIV.get(t_an))
     )
     for nm in list(_MAA_CURATED_ANOINTS) + [nm for _, nm in scored_top[:14]]:
-        if nm in seen:
+        nm_clean = str(nm).strip()
+        if not nm_clean or nm_clean in seen:
             continue
         try:
-            nid = geom.resolve_anointable_notable_nid(nm)
+            nid = v4.resolve_anointable_notable_nid_safe(geom, nm_clean)
         except (ValueError, KeyError):
             continue
         if nid in alloc_set:
@@ -4515,8 +4536,8 @@ def _search_maa_anoint(
             an_p, _ = _verified_anoint_price_div(nid)
             if an_p is None or an_p > anoint_cap_div + 1e-9:
                 continue
-        seen.add(nm)
-        cand_names.append(str(geom.anointable_notables[nid]["name"]))
+        seen.add(nm_clean)
+        cand_names.append(str(geom.anointable_notables[nid]["name"]).strip())
     if not cand_names:
         raise ValueError(f"No anointable notable fits cap {anoint_cap_div} for tier={tier!r}")
 
@@ -4868,6 +4889,16 @@ _MAA_ASC_PRESETS: dict[str, dict] = {
         "vaal_fire_leech": False,
         "karui_phys_pct": 15.0,
         "asc_flat_life": 200.0,
+        "defensive_style": "bait_and_switch",
+        "formative_years": "pit_fighter",
+    },
+    "malice_ruin_vaal_bs": {
+        "nodes": ("34463", "50042", "8478", "32805", "45394", "30726", "1276", "57008", "27144", "34566", "1718"),
+        "lucky_phys": False,
+        "use_malice_impale": True,
+        "vaal_fire_leech": True,
+        "karui_phys_pct": 0.0,
+        "asc_flat_life": 0.0,
         "defensive_style": "bait_and_switch",
         "formative_years": "pit_fighter",
     },
@@ -5679,6 +5710,38 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     sustain_mode="blood_magic",
                 ),
                 "hob_wb_berserk_prec1",
+            ),
+            (
+                "early_cloak_bp_evdefl_bm",
+                "cloak_bp_evdefl",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_crit",
+                    belt_mode="rare_heavy",
+                    boots_mode="evasion_deflect",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "early_cloak_rarehelm_evdefl_mana",
+                "cloak_mana_evdefl",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_crit",
+                    belt_mode="rare_heavy",
+                    boots_mode="evasion_deflect",
+                    sword_base="Greatsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="mana",
+                ),
+                "hob_wb_clarity1",
             ),
             (
                 "early_cloak_bp_hinekora",
@@ -9173,7 +9236,7 @@ def _optimize_tier_diverse_joint(
                 )
                 _pre_j_led = build_maa_whole_build_cost_ledger(t, _pre_j_rec, items_f, (), anoint_name=anoint_f)
                 eff_j_subcap_p3 = compute_maa_remaining_budget_div(
-                    t, float(_pre_j_led["verified_snapshot_div"]), reserve_margin_div=0.12
+                    t, float(_pre_j_led["verified_snapshot_div"]), reserve_margin_div=(0.55 if t == "late" else 0.12)
                 )
             try:
                 opt_j = optimize_maa_jewels(
@@ -9194,7 +9257,7 @@ def _optimize_tier_diverse_joint(
                     ),
                     respec_transition=("Early → Mid" if (t == "mid" and early_anchor is not None) else None),
                     amulet_anoint=anoint_f,
-                    allow_disconnected=(t != "early"),
+                    allow_disconnected=False,
                     max_evals=j_evals,
                     enforce_survivability_floors=True,
                     max_total_jewel_price_div=eff_j_subcap_p3,
@@ -11376,7 +11439,14 @@ def resolve_replay_heralds(payload: Mapping[str, object]) -> tuple[str, ...]:
 
 
 def _replay_tier(
-    tier: str, payload: dict, *, stress: bool = False, impale_max_states: int = 160, marginal_probe: bool = False
+    tier: str,
+    payload: dict,
+    *,
+    stress: bool = False,
+    impale_max_states: int = 160,
+    marginal_probe: bool = False,
+    ehp_only_probe: bool = False,
+    ws1_clear_probe: bool = False,
 ):
     from sebbuild_poe2.maa_sword import builder as B
 
@@ -11465,6 +11535,8 @@ def _replay_tier(
         use_echoing_strikes=bool(rot_f.get("use_echoing_strikes", False)),
         use_shock_and_awe=bool(rot_f.get("use_shock_and_awe", False)),
         use_slicing_winds=bool(rot_f.get("use_slicing_winds", False)),
+        use_blood_rage=bool(rot_f.get("use_blood_rage", False)),
+        blood_rage_supports=tuple(ss.get("Blood Rage") or payload.get("blood_rage_supports") or ()) or None,
         use_ancestral_cry=bool(rot_f.get("use_ancestral_cry", False)),
         use_seething_metal=bool(
             rot_f.get("use_seething_metal", False)
@@ -11538,6 +11610,8 @@ def _replay_tier(
         travel_allocs_override=payload.get("travel_allocs"),
         include_stress_replay=stress,
         _allow_disconnected_probe=marginal_probe,
+        _ehp_only_probe=ehp_only_probe,
+        _ws1_clear_probe=ws1_clear_probe,
     )
     return r_chk, bp_rep, items, jwls, disc
 
@@ -11710,8 +11784,14 @@ def refine_tier_simple_playstyle_and_aoe(
     if t == "mid" and early_anchor is not None:
         ws1_aoe = sorted({str(n) for n in early_anchor["weapon_set_1_nodes"]}, key=int)
         ws2_aoe = sorted({str(n) for n in early_anchor["weapon_set_2_nodes"]}, key=int)
-        # Ensure Mid's alloc0 contains ws2_aoe and is disjoint from ws1_aoe
-        if not (set(ws2_aoe) <= set(alloc0) and not (set(ws1_aoe) & set(alloc0))):
+        # Ensure Mid's alloc0 contains ws2_aoe, is disjoint from ws1_aoe, AND shared tree (alloc0 - ws2_aoe) stays connected!
+        _mid_sh_cand = set(alloc0) - set(ws2_aoe)
+        if not (
+            set(ws2_aoe) <= set(alloc0)
+            and not (set(ws1_aoe) & set(alloc0))
+            and tg.is_connected(_mid_sh_cand)
+            and tg.is_connected(_mid_sh_cand | set(ws1_aoe))
+        ):
             ws1_aoe, ws2_aoe = ws1_0, ws2_0
     else:
         best_ws_pair = (ws1_0, ws2_0)
@@ -11721,6 +11801,9 @@ def refine_tier_simple_playstyle_and_aoe(
             for n in bp_seed.asc_nodes
             if str(n) in v4.RAW_NODES
         )
+        if t == "early":
+            # Act 6 has 89 passives; cap Early's WS1/WS2 split so >= 89 shared nodes remain for 0-move Act 6 -> Early!
+            _ws_legal_cap = min(_ws_legal_cap, max(8, len(alloc0) - 89))
         _ws_k_cands = sorted(
             {
                 min(_ws_legal_cap, len(ws1_0)),
@@ -12323,7 +12406,7 @@ def refine_tier_simple_playstyle_and_aoe(
                 t, _ref_j_rec, best_prof_hit["items"], (), anoint_name=anoint0
             )
             eff_j_cap_ref = compute_maa_remaining_budget_div(
-                t, float(_ref_j_led["verified_snapshot_div"]), reserve_margin_div=0.12
+                t, float(_ref_j_led["verified_snapshot_div"]), reserve_margin_div=(0.55 if t == "late" else 0.12)
             )
         # Run focused 9-family jewel search under the budget-aware jewel sub-cap
         try:
@@ -12343,7 +12426,7 @@ def refine_tier_simple_playstyle_and_aoe(
                 ),
                 respec_transition=("Early → Mid" if (t == "mid" and early_anchor is not None) else None),
                 amulet_anoint=anoint0,
-                allow_disconnected=(t != "early"),
+                allow_disconnected=False,
                 max_evals=22 if is_budget_capped else 18,
                 enforce_survivability_floors=True,
                 max_total_jewel_price_div=eff_j_cap_ref,
@@ -12363,7 +12446,25 @@ def refine_tier_simple_playstyle_and_aoe(
             _j_s_led = build_maa_whole_build_cost_ledger(
                 t, _j_s_rec, best_prof_hit["items"], (), anoint_name=best_prof_hit["anoint"]
             )
-            if rk_j_s > best_prof_rk and _j_s_led["within_known_budget_gate"]:
+            _cur_j_led = build_maa_whole_build_cost_ledger(
+                t,
+                dict(
+                    best_prof_hit["res"],
+                    searched_supports=_support_map(best_prof_hit["bp"]),
+                    bc_supports=list(best_prof_hit["bp"].bc_supports or ()),
+                    smark_supports=list(best_prof_hit["bp"].smark_supports or ()),
+                    rd_supports=list(best_prof_hit["bp"].rd_supports or ()),
+                    spirit_preset=str(best_prof_hit["bp"].spirit_preset or ""),
+                    heralds=list(best_prof_hit["bp"].heralds),
+                    clear_cyclone_ws1=True,
+                ),
+                best_prof_hit["items"],
+                (),
+                anoint_name=best_prof_hit["anoint"],
+            )
+            if _j_s_led["within_known_budget_gate"] and (
+                (not _cur_j_led["within_known_budget_gate"]) or rk_j_s > best_prof_rk
+            ):
                 best_prof_rk = rk_j_s
                 best_prof_hit["res"] = opt_j_s.sim_result
                 best_prof_hit["jwls"] = opt_j_s.winning_jewels
@@ -12462,12 +12563,47 @@ def refine_tier_simple_playstyle_and_aoe(
                 anoint_name=win_anoint,
             )
             res_vals = [int(x) for x in str(r_belt_up["defenses"]["res"]).split("/")]
+            _ws1_belt_fix = False
+            if win_ws1:
+                from sebbuild_poe2.maa_sword import builder as _B_b
+
+                _ws1_full_b = sorted((set(win_alloc) - set(win_ws2)) | set(win_ws1), key=int)
+                _tm_b = dict(win_res.get("travel_allocs") or {})
+                for _tn_b in _ws1_full_b:
+                    _tm_b.setdefault(_tn_b, "str")
+                _agg_b0 = v4.v3items.aggregate_v3_loadout(
+                    [it for it in win_items if not it.slot.startswith("Jewel")],
+                    weapon_attr_red_pct=float(win_bp.weapon_attr_red_pct),
+                    giants_blood=bool(win_bp.giants_blood),
+                )
+                _gg_b0 = _agg_b0["global"]
+                _, _s1_b0, _d1_b0, _i1_b0 = _B_b.eval_stage_attrs(
+                    _ws1_full_b,
+                    _tm_b,
+                    _gg_b0.get("str", 0.0),
+                    _gg_b0.get("dex", 0.0),
+                    _gg_b0.get("int", 0.0),
+                    jewel_loadout=win_jwls or None,
+                    disconnected_nodes=list(win_disc) if win_disc else None,
+                    amulet_anoint=win_anoint,
+                )
+                _at_b0 = win_res.get("attributes") or {}
+                _ws1_belt_fix = bool(
+                    _s1_b0 < max(int(_at_b0.get("req_str", 0)), 157)
+                    or _d1_b0 < int(_at_b0.get("req_dex", 0))
+                    or _i1_b0 < int(_at_b0.get("req_int", 0))
+                )
             if (
                 rk_b1[0] == 1
-                and rk_b1 >= rk_b0
                 and led_b1["within_known_budget_gate"]
                 and all(rv >= 75 for rv in res_vals)
-                and float(r_belt_up["defenses"]["ehp_norm"]) > float(win_res["defenses"]["ehp_norm"])
+                and (
+                    _ws1_belt_fix
+                    or (
+                        rk_b1 >= rk_b0
+                        and float(r_belt_up["defenses"]["ehp_norm"]) > float(win_res["defenses"]["ehp_norm"])
+                    )
+                )
             ):
                 win_gs = gs_belt_up
                 win_items = list(it_belt_up)
@@ -12719,7 +12855,7 @@ def refine_tier_simple_playstyle_and_aoe(
                 ),
                 respec_transition=("Early → Mid" if (t == "mid" and early_anchor is not None) else None),
                 amulet_anoint=win_anoint,
-                allow_disconnected=(t != "early"),
+                allow_disconnected=False,
                 max_evals=16,
                 enforce_survivability_floors=True,
                 max_total_jewel_price_div=None,
@@ -12976,6 +13112,7 @@ def optimize_endgame_passive_tree_recursive(
     dp_frontier_cap: int = 18,
     workers: int = 4,
     ehp_tie_weight: float = 0.0,
+    impale_max_states: int = 160,
     root: str = "50986",
 ) -> tuple[dict, dict]:
     """Refine an endgame passive tree using `TOH.ranked_subtrees` DP and `TOH.branch_exchange_candidates`.
@@ -13001,7 +13138,9 @@ def optimize_endgame_passive_tree_recursive(
 
     from functools import partial
 
-    evaluate = partial(_eval_endgame_passive_candidate, tier=tier, ehp_tie_weight=ehp_tie_weight)
+    evaluate = partial(
+        _eval_endgame_passive_candidate, tier=tier, ehp_tie_weight=ehp_tie_weight, impale_max_states=impale_max_states
+    )
 
     dp_combinations_counted = 0
     dp_candidates_retained = 0
@@ -13563,7 +13702,7 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
     if sw_active:
         vis_set.add("slicing_winds")
         auto_set.add("slicing_winds")
-    if ac_active:
+    if bool(ac_info.get("volcanic_steps")):
         vis_set.add("ancestral_cry_volcanic")
         auto_set.add("ancestral_cry_volcanic")
         other_set.add("ancestral_cry_volcanic")
@@ -13572,8 +13711,9 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
         auto_set.add("honourbound_blade")
     if bool(ks.get("has_oathsworn")) and float(ks.get("honourbound_uptime", 0.0)) > 0.0:
         other_set.add("honourbound_shrines")
-    if bool(rot_f.get("use_bloodied_blade") and boss.get("boss_cyclone_enhanced")) or (
-        str(clr.get("map_stance_mode", "")) == "blood" and bool(clr.get("map_cyclone_enhanced"))
+    if clr_mode == "cyclone" and (
+        bool(rot_f.get("use_bloodied_blade") and boss.get("boss_cyclone_enhanced"))
+        or (str(clr.get("map_stance_mode", "")) == "blood" and bool(clr.get("map_cyclone_enhanced")))
     ):
         vis_set.add("blood_waves")
         auto_set.add("blood_waves")
@@ -13627,8 +13767,11 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
     has_teleport_attack = bool(eviscerate_active or infernal_step_active)
 
     # Separate Cyclone spin MS% (`attack_movement_speed_pct`) from walking/map MS% (`sustained_map_ms_pct`)!
+    # When `clr_mode == "cyclone"`, the player spends ~70%+ of map time spinning in Cyclone, NOT walking;
+    # teleporting skills (`eviscerate`, `infernal_step`) keep full walking `map_ms_pct`.
     atk_ms_pct = float(clr.get("clear_cyc_ms_pct", mob.get("clear_cyclone_ms_pct", mob.get("cyclone_ms_pct", 0.0))))
     map_ms_pct = float(mob.get("clear_walk_ms_pct", mob.get("walk_ms_pct", atk_ms_pct)))
+    sustained_map_ms = (0.70 * atk_ms_pct + 0.30 * map_ms_pct) if clr_mode == "cyclone" else map_ms_pct
     move_inputs = {str(x) for x in (ma_map.get("movement_inputs") or ())}  # type: ignore[union-attr]
     has_rd_move = bool("Rending Dash" in move_inputs or "Rending Dash" in (res.get("searched_supports") or {}))
     ts = res.get("travel_skill") or {}
@@ -13639,9 +13782,10 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
     atk_travel_m = (
         9.0 if has_rd_move else (6.5 if (eviscerate_active or infernal_step_active or atk_ms_pct >= 20.0) else 3.5)
     )
-    has_fast_travel = bool((has_rd_move and rd_cd_s <= 4.2 and rd_dist_m >= 8.0) or has_blink)
-    travel_cd = blink_cd_s if has_blink else (rd_cd_s if has_rd_move else 99.0)
-    travel_dist = float(blink_info.get("distance_m", 8.0)) if has_blink else (rd_dist_m if has_rd_move else 0.0)
+    # Non-Blink fast travel strictly from `Rending Dash` (NEVER double-count `Blink`, which is scored once via `has_blink`/`blink_cd_s`!).
+    has_fast_travel = bool(has_rd_move and rd_cd_s <= 4.2 and rd_dist_m >= 8.0)
+    travel_cd = rd_cd_s if has_rd_move else 99.0
+    travel_dist = rd_dist_m if has_rd_move else 0.0
 
     ehp_floor = float(MAA_POB_EHP_FLOORS.get(t, 12000.0))
     est_ehp = float(defs.get("pob_total_ehp_est", 0.0))
@@ -13701,7 +13845,7 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
         verified_other_fun_sources=other_tuple,
         attack_movement_speed_pct=atk_ms_pct,
         attack_travel_distance_m=atk_travel_m,
-        sustained_map_ms_pct=map_ms_pct,
+        sustained_map_ms_pct=sustained_map_ms,
         has_fast_travel_skill=has_fast_travel,
         travel_skill_cd_s=travel_cd,
         travel_skill_distance_m=travel_dist,
@@ -14567,12 +14711,12 @@ def _clear_probe_anoint_names(row: Mapping[str, object]) -> list[str]:
         excluded |= {str(n) for n in js.get("megalomaniac_granted") or ()}
     names: list[str] = []
     for nid, node in sorted(geom.anointable_notables.items(), key=lambda kv: int(kv[0])):
-        nm = str(node["name"])
+        nm = str(node["name"]).strip()
         try:
-            geom.resolve_anointable_notable_nid(nm)
-        except ValueError:
+            v4.resolve_anointable_notable_nid_safe(geom, nm)
+        except (ValueError, KeyError):
             continue
-        if nid in taken or nm in excluded or nm in names:
+        if nid in taken or nm in excluded or str(node["name"]) in excluded or nm in names:
             continue
         if _verified_anoint_price_div(nid)[0] is None:
             continue
@@ -14601,10 +14745,10 @@ _OFFENSIVE_EMERALD_TEMPLATES: tuple[tuple[str, tuple[tuple[str, str], ...]], ...
     ("em_atk_as_cd", (("inc_attack", "prefix"), ("inc_as", "suffix"), ("inc_crit_dmg", "suffix"))),
 )
 # Set I (WS1) clear ascent: Set I nodes never touch Set II Worldcutter bossing, so they are free clear DPS.
-_WS1_ASCENT_MAX_ROUNDS = 7
-_WS1_ASCENT_EXACT_PER_ROUND = 96
+_WS1_ASCENT_MAX_ROUNDS = 6
+_WS1_ASCENT_EXACT_PER_ROUND = 64
 _WS1_ASCENT_MAX_HOPS = 3
-_WS1_COMFORT_SEEDS = 6
+_WS1_COMFORT_SEEDS = 4
 _WS1_PROTECT_WEIGHT = 1e12
 
 
@@ -14711,12 +14855,14 @@ def _ws1_mirror_ehp_est(
         travel_allocs=tm,
     )
     try:
-        r = _replay_tier(tier, mirrored, impale_max_states=16, marginal_probe=True)[0]
+        r = _replay_tier(tier, mirrored, impale_max_states=16, marginal_probe=True, ehp_only_probe=True)[0]
     except AssertionError:
         if tm is None:
             return None
         try:
-            r = _replay_tier(tier, dict(mirrored, travel_allocs=None), impale_max_states=16, marginal_probe=True)[0]
+            r = _replay_tier(
+                tier, dict(mirrored, travel_allocs=None), impale_max_states=16, marginal_probe=True, ehp_only_probe=True
+            )[0]
         except (AssertionError, ValueError, KeyError, RuntimeError):
             return None
     except (ValueError, KeyError, RuntimeError):
@@ -14755,7 +14901,7 @@ def _worker_ws1_marginal_clear(args: tuple) -> tuple[str, float | None, bool]:
     """
     key, tier, payload = args
     try:
-        r = _replay_tier(tier, payload, impale_max_states=16, marginal_probe=True)[0]
+        r = _replay_tier(tier, payload, impale_max_states=16, marginal_probe=True, ws1_clear_probe=True)[0]
     except (AssertionError, ValueError, KeyError, RuntimeError):
         return key, None, False
     attrs = r.get("attributes") or {}
@@ -15174,6 +15320,10 @@ def _expand_and_select_late_chase_fun_comfort(
         "blink_hot",
         "hob_wb_berserk_vit2",
         "hob_wb_berserk_prec1",
+        "hob_attr_berserk_vit2",
+        "hob_attr_berserk_prec1",
+        "seething_hob_berserk_vit2",
+        "seething_hob_berserk",
         "hob_vit2",
         "wb_berserk_vit2",
         "berserk_vit2",
@@ -15366,6 +15516,9 @@ def _expand_and_select_late_chase_fun_comfort(
                 "wrunes": gs_d.get("weapon_runes"),
                 "bl_s": list(ss_d.get("Blink") or ()),
                 "cyc_s": list(ss_d.get("Cyclone") or ()),
+                "ev_s": list(ss_d.get("Eviscerate") or ()),
+                "is_s": list(ss_d.get("Infernal Step") or ()),
+                "wc_s": list(ss_d.get("Worldcutter") or ()),
                 "ch_s": list(ss_d.get("Liberator's Chariot") or ()),
                 "sm_s": list(ss_d.get("Seething Metal") or ()),
                 "fa_s": list(ss_d.get("Fangs of Agnar") or ()),
@@ -15402,7 +15555,7 @@ def _expand_and_select_late_chase_fun_comfort(
         for sp_k in sp_set:
             _enqueue(
                 f"{a_lbl}|sp={sp_k}",
-                _make_variant_payload(a_row, sp_pre=sp_k, drop_travel=(sp_k != cur_sp)),
+                _make_variant_payload(a_row, sp_pre=sp_k, drop_travel=True),
                 tmpl_row,
             )
         if is_refined and str((a_row.get("gear_spec") or {}).get("weapon_runes") or "") != "iron_iron":
@@ -15412,7 +15565,7 @@ def _expand_and_select_late_chase_fun_comfort(
                     a_row,
                     sp_pre="wb_berserk_vit2",
                     gs_override={"weapon_runes": "iron_iron"},
-                    drop_travel=(cur_sp != "wb_berserk_vit2"),
+                    drop_travel=True,
                 ),
                 tmpl_row,
             )
@@ -15432,7 +15585,7 @@ def _expand_and_select_late_chase_fun_comfort(
                 ):
                     _enqueue(
                         f"{a_lbl}|rot={r_lbl}|sp={sp_k}",
-                        _make_variant_payload(a_row, sp_pre=sp_k, rot_override=r_kw, drop_travel=(sp_k != cur_sp)),
+                        _make_variant_payload(a_row, sp_pre=sp_k, rot_override=r_kw, drop_travel=True),
                         tmpl_row,
                     )
 
@@ -15468,7 +15621,7 @@ def _expand_and_select_late_chase_fun_comfort(
                     "blink_hob_wb",
                     "blink_hot_wb",
                 ):
-                    for r_lbl, r_kw in (_rot_variants[1], _rot_variants[3]):
+                    for r_lbl, r_kw in (("orig", None), _rot_variants[1], _rot_variants[3]):
                         for _bl_lbl, _bl_sups in (
                             ("fast1c", ["Cooldown Recovery II"]),
                             ("uhtred3c", ["Uhtred's Constellation", "Cooldown Recovery II"]),
@@ -15509,43 +15662,306 @@ def _expand_and_select_late_chase_fun_comfort(
                         ),
                         tmpl_row,
                     )
-            # Open Late/Chase Clearing Skills: Eviscerate & WS1 Oro's Sacrifice Infernal Step competing head-to-head with Cyclone!
+            # Open Late/Chase Clearing Skills: Eviscerate & WS1 Oro's Sacrifice Infernal Step competing 100% fairly
+            # head-to-head with Cyclone on top of the refined tree, with FREE WS1 Weapon Mastery: Ruin (32805) or
+            # Tribal Fury (750) Melee Splash, self-contained Rage III + Rageforged II 5L bars, and 4L Cyclone boss
+            # combo-generator on Late (no wasted second Perfect Jeweller's Orb on Cyclone!).
+            _is_maa_anchor_clr = _maa_archetype_bucket(a_row).startswith("maa")
+            _cyc_4l_combo = ["Burgeon II", "Close Combat II", "Momentum", "Rage III"]
+            _cyc_clr_ov = {"Cyclone": _cyc_4l_combo} if t == "late" else {}
+            _ev_bars_5l: tuple[tuple[str, list[str]], ...] = (
+                ("hs_cc2_rf2_sc_r3", ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Rage III"]),
+                ("hs_cc2_rf2_br2_r3", ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"]),
+                (
+                    "hs_cc2_rf2_br2_pc",
+                    ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Perpetual Charge"],
+                ),
+                (
+                    "hs_cc2_br2_pc_r3",
+                    ["Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Rage III"],
+                ),
+                (
+                    "hs_cc2_sc_pc_r3",
+                    ["Heavy Swing", "Close Combat II", "Supercritical", "Perpetual Charge", "Rage III"],
+                ),
+                (
+                    "hs_cc2_rf2_sc_pc",
+                    ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Perpetual Charge"],
+                ),
+            )
+            if t == "chase":
+                _ev_bars_5l = (
+                    *_ev_bars_5l,
+                    (
+                        "hs_cc2_rf2_sc_ata",
+                        ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Atalui's Bloodletting"],
+                    ),
+                )
+            _ev_probe_bars = _ev_bars_5l if (is_refined and a_idx == 0) else _ev_bars_5l[:3]
+            for _ev_blbl, _ev_bsups in _ev_probe_bars:
+                # 1. FREE WS1 Weapon Mastery: Ruin (32805 Melee Splash) + fast comfortable Rending Dash (0 weapon swap!)
+                _enqueue(
+                    f"{a_lbl}|clr=eviscerate|ruin|{_ev_blbl}",
+                    _make_variant_payload(
+                        a_row,
+                        clear_skill_mode="eviscerate",
+                        asc_preset_override="malice_ruin_karui_bs" if _is_maa_anchor_clr else None,
+                        rot_override={"map_charge_route": "rd_kill"},
+                        gs_override={
+                            **({"belt_mode": "rare_heavy_armour_str"} if t == "late" else {}),
+                            "use_ws3_greentusk": False,
+                        },
+                        opt_override={"use_blood_rage": False},
+                        ss_override={**_cyc_clr_ov, "Eviscerate": _ev_bsups},
+                        drop_travel=True,
+                    ),
+                    tmpl_row,
+                )
+                # 1b. FREE WS1 Ruin (32805) + Blood Rage (`UsableWhileMoving`, 0 Spirit, 0 weapon swap, 0 melee stop!)
+                _enqueue(
+                    f"{a_lbl}|clr=eviscerate|ruin_br|{_ev_blbl}",
+                    _make_variant_payload(
+                        a_row,
+                        clear_skill_mode="eviscerate",
+                        asc_preset_override="malice_ruin_karui_bs" if _is_maa_anchor_clr else None,
+                        rot_override={"map_charge_route": "rd_kill"},
+                        gs_override={
+                            **({"belt_mode": "rare_heavy_armour_str"} if t == "late" else {}),
+                            "use_ws3_greentusk": False,
+                        },
+                        opt_override={"use_blood_rage": True},
+                        ss_override={
+                            **_cyc_clr_ov,
+                            "Eviscerate": _ev_bsups,
+                            "Blood Rage": [],
+                        },
+                        drop_travel=True,
+                    ),
+                    tmpl_row,
+                )
+                # 2. FREE WS1 Ruin (32805) + Set III Dual Greentusk + Engage (audited fairly on first bar only)
+                if _is_maa_anchor_clr and _ev_blbl == _ev_probe_bars[0][0]:
+                    _enqueue(
+                        f"{a_lbl}|clr=eviscerate|ruin_ws3gt|{_ev_blbl}",
+                        _make_variant_payload(
+                            a_row,
+                            clear_skill_mode="eviscerate",
+                            asc_preset_override="malice_ruin_karui_bs",
+                            rot_override={"map_charge_route": "rd_kill"},
+                            gs_override={"use_ws3_greentusk": True},
+                            opt_override={"use_blood_rage": False},
+                            ss_override={**_cyc_clr_ov, "Eviscerate": _ev_bsups},
+                            drop_travel=True,
+                        ),
+                        tmpl_row,
+                    )
+                    if t == "late":
+                        _enqueue(
+                            f"{a_lbl}|clr=eviscerate|ruin_ws3gt_rare|{_ev_blbl}",
+                            _make_variant_payload(
+                                a_row,
+                                clear_skill_mode="eviscerate",
+                                asc_preset_override="malice_ruin_karui_bs",
+                                gs_override={
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "ring2_mode": "rare",
+                                    "belt_mode": "rare_heavy_armour_str",
+                                    "gloves_rune": "Greater Body Rune",
+                                    "boots_rune": "Greater Body Rune",
+                                    "use_ws3_greentusk": True,
+                                },
+                                ss_override={**_cyc_clr_ov, "Eviscerate": _ev_bsups},
+                                drop_travel=True,
+                            ),
+                            tmpl_row,
+                        )
+            # 3. Tribal Fury (750) anoint option (keeps Pinpoint 49122 on WS1) + Blink variants on top bar
             _enqueue(
-                f"{a_lbl}|clr=eviscerate|smark",
+                f"{a_lbl}|clr=eviscerate|tribal_fury|hs_cc2_rf2_sc_r3",
                 _make_variant_payload(
                     a_row,
                     clear_skill_mode="eviscerate",
-                    rot_override=_rot_variants[1][1],
+                    anoint_override="Tribal Fury",
+                    ss_override={
+                        **_cyc_clr_ov,
+                        "Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Rage III"],
+                    },
                     drop_travel=True,
                 ),
                 tmpl_row,
             )
             _enqueue(
-                f"{a_lbl}|clr=eviscerate|blink_hob|uhtred",
+                f"{a_lbl}|clr=eviscerate|ruin_blink_hob|fast1c",
                 _make_variant_payload(
                     a_row,
                     clear_skill_mode="eviscerate",
+                    asc_preset_override="malice_ruin_karui_bs" if _is_maa_anchor_clr else None,
                     sp_pre="blink_hob",
-                    rot_override=_rot_variants[1][1],
-                    ss_override={"Blink": ["Uhtred's Constellation", "Cooldown Recovery II"]},
+                    ss_override={
+                        **_cyc_clr_ov,
+                        "Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Rage III"],
+                        "Blink": ["Cooldown Recovery II"],
+                    },
                     drop_travel=True,
                 ),
                 tmpl_row,
             )
-            _enqueue(
-                f"{a_lbl}|clr=infernal_step|ws1_oro_vaal",
-                _make_variant_payload(
-                    a_row,
-                    clear_skill_mode="infernal_step",
-                    asc_preset_override="malice_pinpoint_vaal_bs"
-                    if _maa_archetype_bucket(a_row).startswith("maa")
-                    else None,
-                    gs_override={"ws1_sword_base": "Oro's Sacrifice"},
-                    rot_override=_rot_variants[1][1],
-                    drop_travel=True,
+            if t == "chase" and _is_maa_anchor_clr:
+                # Honest Chase Boss-Ref benchmark probes: Seething Metal + HoB + Berserk + Vitality II + pure-DPS
+                # Cyclone 5L across top Boss anoints (`Honed Blade`, `Battle Trance`, `Deep Trance`) with ZERO WS3 swap!
+                if is_refined:
+                    for _bref_an in ("Honed Blade", "Battle Trance", "Deep Trance"):
+                        _enqueue(
+                            f"{a_lbl}|boss_ref_seething_cyc5l|an={_bref_an}",
+                            _make_variant_payload(
+                                a_row,
+                                clear_skill_mode="cyclone",
+                                sp_pre="seething_hob_berserk_vit2",
+                                anoint_override=_bref_an,
+                                gs_override={
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "use_ws3_greentusk": False,
+                                },
+                                opt_override={"use_blood_rage": False, "use_slicing_winds": False},
+                                ss_override={
+                                    "Cyclone": [
+                                        "Close Combat II",
+                                        "Rageforged II",
+                                        "Momentum",
+                                        "Burgeon II",
+                                        "Rage III",
+                                    ]
+                                },
+                                drop_travel=True,
+                            ),
+                            tmpl_row,
+                        )
+                for _ev_cb_lbl, _ev_cb_sups in (
+                    (
+                        "hs_cc2_rf2_br2_r3",
+                        ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"],
+                    ),
+                    (
+                        "hs_cc2_rf2_sc_r3",
+                        ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Rage III"],
+                    ),
+                    (
+                        "hs_cc2_rf2_br2_pc",
+                        ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Perpetual Charge"],
+                    ),
+                ):
+                    for _ev_bl_tag, _ev_bl_sups in (
+                        ("fast1c", ["Cooldown Recovery II"]),
+                        ("uhtred3c", ["Uhtred's Constellation", "Cooldown Recovery II"]),
+                    ):
+                        _enqueue(
+                            f"{a_lbl}|clr=eviscerate|ruin_br_blink_vit2_{_ev_bl_tag}|{_ev_cb_lbl}",
+                            _make_variant_payload(
+                                a_row,
+                                clear_skill_mode="eviscerate",
+                                asc_preset_override="malice_ruin_karui_bs",
+                                sp_pre="blink_hob_berserk_vit2",
+                                rot_override={"map_charge_route": "rd_kill"},
+                                gs_override={
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                    "use_ws3_greentusk": False,
+                                },
+                                opt_override={"use_blood_rage": True},
+                                ss_override={
+                                    "Eviscerate": _ev_cb_sups,
+                                    "Blink": _ev_bl_sups,
+                                    "Blood Rage": [],
+                                },
+                                drop_travel=True,
+                            ),
+                            tmpl_row,
+                        )
+                    # Non-Blink Chase Eviscerate head-to-head: full DPS Berserk + Seething Metal / War Banner /
+                    # Attrition Spirit presets with fast comfortable Rending Dash + Blood Rage (ZERO WS3 weapon swap,
+                    # ZERO -5.4% boss DPS penalty, ZERO forced 60-Spirit Blink!)
+                    for _nb_tag, _nb_sp, _nb_amu in (
+                        ("hinekora_hob_berserk_vit2", "hob_berserk_vit2", "hinekora"),
+                        ("hinekora_seething_hob_berserk", "seething_hob_berserk", "hinekora"),
+                        ("hinekora_hob_wb_berserk_prec1", "hob_wb_berserk_prec1", "hinekora"),
+                        ("hinekora_hob_attr_berserk_prec1", "hob_attr_berserk_prec1", "hinekora"),
+                        ("rare_seething_hob_berserk_vit2", "seething_hob_berserk_vit2", "rare_melee_spirit_attr"),
+                        ("rare_hob_wb_berserk_vit2", "hob_wb_berserk_vit2", "rare_melee_spirit_attr"),
+                        ("rare_hob_attr_berserk_vit2", "hob_attr_berserk_vit2", "rare_melee_spirit_attr"),
+                    ):
+                        _enqueue(
+                            f"{a_lbl}|clr=eviscerate|ruin_br_{_nb_tag}|{_ev_cb_lbl}",
+                            _make_variant_payload(
+                                a_row,
+                                clear_skill_mode="eviscerate",
+                                asc_preset_override="malice_ruin_karui_bs",
+                                sp_pre=_nb_sp,
+                                rot_override={"map_charge_route": "rd_kill"},
+                                gs_override={
+                                    "amulet_mode": _nb_amu,
+                                    "boots_rune": "Legacy of Trampletoe",
+                                    "use_cradle_of_blood": True,
+                                    "use_ws3_greentusk": False,
+                                },
+                                opt_override={"use_blood_rage": True},
+                                ss_override={
+                                    "Eviscerate": _ev_cb_sups,
+                                    "Blood Rage": [],
+                                },
+                                drop_travel=True,
+                            ),
+                            tmpl_row,
+                        )
+            # 4. WS1 Oro's Sacrifice Infernal Step with FREE WS1 Ruin (32805) + Vaal Fire Leech (1718) + 5L Fire/Attack search + Herald of Ash!
+            _is_bars_5l: tuple[tuple[str, list[str]], ...] = (
+                (
+                    "ea2_cc2_ve_rf2_r3",
+                    ["Elemental Armament II", "Close Combat II", "Volcanic Eruption", "Rageforged II", "Rage III"],
                 ),
-                tmpl_row,
+                (
+                    "fa_ea2_ve_rf2_ac2",
+                    [
+                        "Fire Attunement",
+                        "Elemental Armament II",
+                        "Volcanic Eruption",
+                        "Rageforged II",
+                        "Ancestral Call II",
+                    ],
+                ),
+                (
+                    "ea2_cc2_ve_sc_r3",
+                    ["Elemental Armament II", "Close Combat II", "Volcanic Eruption", "Supercritical", "Rage III"],
+                ),
             )
+            _is_probe_bars = _is_bars_5l if (is_refined and a_idx == 0) else (_is_bars_5l[:1] if is_refined else ())
+            for _is_blbl, _is_bsups in _is_probe_bars:
+                _enqueue(
+                    f"{a_lbl}|clr=infernal_step|ruin_vaal_hoa|{_is_blbl}",
+                    _make_variant_payload(
+                        a_row,
+                        clear_skill_mode="infernal_step",
+                        asc_preset_override="malice_ruin_vaal_bs" if _is_maa_anchor_clr else None,
+                        sp_pre="hoa_berserk_vit2",
+                        gs_override={"ws1_sword_base": "Oro's Sacrifice"},
+                        ss_override={**_cyc_clr_ov, "Infernal Step": _is_bsups},
+                        drop_travel=True,
+                    ),
+                    tmpl_row,
+                )
+                if _is_blbl in ("ea2_cc2_ve_rf2_r3", "fa_ea2_ve_rf2_ac2"):
+                    _enqueue(
+                        f"{a_lbl}|clr=infernal_step|ruin_vaal_hob|{_is_blbl}",
+                        _make_variant_payload(
+                            a_row,
+                            clear_skill_mode="infernal_step",
+                            asc_preset_override="malice_ruin_vaal_bs" if _is_maa_anchor_clr else None,
+                            gs_override={"ws1_sword_base": "Oro's Sacrifice"},
+                            ss_override={**_cyc_clr_ov, "Infernal Step": _is_bsups},
+                            drop_travel=True,
+                        ),
+                        tmpl_row,
+                    )
             # Honest pure-Clear DPS sweep (for fair `DamageOptimumRef.opt_clear`) + hybrid AoE/DPS Cyclone frontier!
             _hybrid_aoe_cyc_bars: tuple[tuple[str, list[str]], ...] = (
                 (
@@ -15749,7 +16165,34 @@ def _expand_and_select_late_chase_fun_comfort(
                             ),
                             tmpl_row,
                         )
-                    if t == "chase":
+                    if t == "chase" and is_refined:
+                        # Non-Blink Chase Cyclone head-to-head (full DPS Hinekora Amulet + Seething/WB/Attrition presets)
+                        for _nb_cy_tag, _nb_cy_sp, _nb_cy_amu in (
+                            ("nb_hinekora_hob_berserk_vit2", "hob_berserk_vit2", "hinekora"),
+                            (
+                                "nb_rare_seething_hob_berserk_vit2",
+                                "seething_hob_berserk_vit2",
+                                "rare_melee_spirit_attr",
+                            ),
+                            ("nb_rare_hob_wb_berserk_vit2", "hob_wb_berserk_vit2", "rare_melee_spirit_attr"),
+                            ("nb_rare_hob_attr_berserk_vit2", "hob_attr_berserk_vit2", "rare_melee_spirit_attr"),
+                        ):
+                            _enqueue(
+                                f"{a_lbl}|chase_{_nb_cy_tag}{_asc_tag}|{_hb_lbl}",
+                                _make_variant_payload(
+                                    a_row,
+                                    asc_preset_override=_asc_ov,
+                                    sp_pre=_nb_cy_sp,
+                                    gs_override={
+                                        "amulet_mode": _nb_cy_amu,
+                                        "boots_rune": "Legacy of Trampletoe",
+                                        "use_cradle_of_blood": True,
+                                    },
+                                    ss_override={"Cyclone": _hb_sups},
+                                    drop_travel=True,
+                                ),
+                                tmpl_row,
+                            )
                         for _bl_lbl, _bl_sups in (
                             ("fast1c", ["Cooldown Recovery II"]),
                             ("uhtred3c", ["Uhtred's Constellation", "Cooldown Recovery II"]),
@@ -16418,6 +16861,39 @@ def _expand_and_select_late_chase_fun_comfort(
                         tmpl_row,
                     )
 
+        # Open Late/Chase Eviscerate probe on non-refined MAA Phase-3 anchors (e.g. 2-socket budget Late anchors!)
+        if (not is_refined) and _maa_archetype_bucket(a_row).startswith("maa"):
+            _p3_cyc_ov = {"Cyclone": ["Burgeon II", "Close Combat II", "Momentum", "Rage III"]} if t == "late" else {}
+            for _p3_ev_lbl, _p3_ev_sups in (
+                ("hs_cc2_rf2_br2_r3", ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"]),
+                ("hs_cc2_rf2_sc_r3", ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Rage III"]),
+            ):
+                _enqueue(
+                    f"{a_lbl}|clr=eviscerate|ruin|{_p3_ev_lbl}",
+                    _make_variant_payload(
+                        a_row,
+                        clear_skill_mode="eviscerate",
+                        asc_preset_override="malice_ruin_karui_bs",
+                        rot_override=_rot_variants[3][1],
+                        ss_override={**_p3_cyc_ov, "Eviscerate": _p3_ev_sups},
+                        drop_travel=True,
+                    ),
+                    tmpl_row,
+                )
+                _enqueue(
+                    f"{a_lbl}|clr=eviscerate|ruin_sa|{_p3_ev_lbl}",
+                    _make_variant_payload(
+                        a_row,
+                        clear_skill_mode="eviscerate",
+                        asc_preset_override="malice_ruin_karui_bs",
+                        rot_override=_rot_variants[3][1],
+                        opt_override={"use_shock_and_awe": True},
+                        ss_override={**_p3_cyc_ov, "Eviscerate": _p3_ev_sups},
+                        drop_travel=True,
+                    ),
+                    tmpl_row,
+                )
+
         # Targeted pure-Boss / pure-Clear checks on Knight & GB anchors (including Maraketh Standard, Daresso's Passion
         # on Liberator's Chariot, and bespoke Life/EHP-repaired trees so Knight & ALL 3 Warbands compete on a level field!).
         if _maa_archetype_bucket(a_row).startswith("knight"):
@@ -16556,9 +17032,15 @@ def _expand_and_select_late_chase_fun_comfort(
         _k_alloc_rep, _k_disc_rep = _build_repaired_tree(
             _top_row, _base_pts - 1, ("53853", "35743", "44836", "62237", "47316", "7721")
         )
+        _k_alloc_pbm, _k_disc_pbm = _build_repaired_tree(
+            _top_row, _base_pts - 1, ("51749", "53853", "35743", "44836", "62237", "47316", "7721")
+        )
         _k_alloc_light, _k_disc_light = _build_repaired_tree(_top_row, _base_pts - 1, ("47316", "7721", "53853"))
         _wb_alloc_rep, _wb_disc_rep = _build_repaired_tree(
             _top_row, _base_pts, ("53853", "35743", "44836", "62237", "47316", "7721")
+        )
+        _wb_alloc_pbm, _wb_disc_pbm = _build_repaired_tree(
+            _top_row, _base_pts, ("51749", "53853", "35743", "44836", "62237", "47316", "7721")
         )
         _gbr_r = "Greater Body Rune" if t == "late" else "Perfect Body Rune"
         _gs_k_rare = {
@@ -16566,6 +17048,13 @@ def _expand_and_select_late_chase_fun_comfort(
             "gloves_rune": _gbr_r,
             "boots_rune": _gbr_r,
             "belt_mode": "rare_heavy_armour_str" if t == "late" else "mageblood_crit_jade_res",
+        }
+        _gs_k_rare_pbm = {
+            **_gs_k_rare,
+            "helm_mode": "rare_crit",
+            "sustain_mode": "passive_bm",
+            "boots_mode": "evasion_deflect",
+            "ring2_mode": "rare",
         }
         _gs_k_hin = {
             "gloves_rune": _gbr_r,
@@ -16575,6 +17064,26 @@ def _expand_and_select_late_chase_fun_comfort(
         _gs_k_rare_late = {**_gs_k_rare, **({"ring2_mode": "rare"} if t == "late" else {})}
         # Enqueue bespoke repaired Knight variants (all Standards + Honourbound + Daresso's Passion Chariot + Glory skills!)
         for _klbl, _kap, _ka, _kd, _kgs, _ksp, _kss, _kopt in (
+            (
+                "ez_daresso_rarehelm_pbm",
+                "knight_banner_chariot_crusade_squire_smark_ezomyte",
+                _k_alloc_pbm,
+                _k_disc_pbm,
+                _gs_k_rare_pbm,
+                "hob_berserk_vit2",
+                {"Liberator's Chariot": ["Daresso's Passion", "Brutality I"]},
+                None,
+            ),
+            (
+                "maraketh_daresso_rarehelm_pbm",
+                "knight_banner_chariot_crusade_squire_smark_maraketh",
+                _k_alloc_pbm,
+                _k_disc_pbm,
+                _gs_k_rare_pbm,
+                "hob_berserk_vit2",
+                {"Liberator's Chariot": ["Daresso's Passion", "Brutality I"]},
+                None,
+            ),
             (
                 "ez_daresso_rareamu",
                 "knight_banner_chariot_crusade_squire_smark_ezomyte",
@@ -16685,6 +17194,26 @@ def _expand_and_select_late_chase_fun_comfort(
                 {"Liberator's Chariot": ["Brutality I"] if t == "late" else ["Daresso's Passion", "Brutality I"]},
                 None,
             ),
+            (
+                "hb_oathsworn_rarehelm_pbm",
+                "knight_honourbound_oathsworn_chariot_squire_smark",
+                _k_alloc_pbm,
+                _k_disc_pbm,
+                _gs_k_rare_pbm,
+                "hob_berserk_vit2" if t == "late" else "hob_dfb_vit2",
+                {"Liberator's Chariot": ["Brutality I"] if t == "late" else ["Daresso's Passion", "Brutality I"]},
+                None,
+            ),
+            (
+                "hb_ezomyte_rarehelm_pbm",
+                "knight_honourbound_banner_chariot_squire_smark_ezomyte",
+                _k_alloc_pbm,
+                _k_disc_pbm,
+                _gs_k_rare_pbm,
+                "hob_berserk_vit2" if t == "late" else "hob_dfb_vit2",
+                {"Liberator's Chariot": ["Brutality I"] if t == "late" else ["Daresso's Passion", "Brutality I"]},
+                None,
+            ),
         ):
             _pk = _make_variant_payload(
                 _top_row,
@@ -16721,6 +17250,20 @@ def _expand_and_select_late_chase_fun_comfort(
             _pwb["weapon_set_1_nodes"] = []
             _pwb["weapon_set_2_nodes"] = []
             _enqueue(f"{_top_lbl}|bespoke_warband={_wblbl}", _pwb, _top_tmpl)
+            # Rare-Helm + passive Blood Magic Warband variant keeps Life >= 3200 & EHP comfortably above tier floor.
+            _pwb_pbm = _make_variant_payload(
+                _top_row,
+                asc_preset_override=_wbap,
+                sp_pre="hob_berserk_vit2",
+                gs_override={**_gs_k_rare_pbm, "ws3_warband_sword_base": "Greatsword"},
+                rot_override=_rot_variants[3][1],
+                drop_travel=True,
+            )
+            _pwb_pbm["alloc_nodes"] = list(_wb_alloc_pbm)
+            _pwb_pbm["disconnected_nodes"] = list(_wb_disc_pbm)
+            _pwb_pbm["weapon_set_1_nodes"] = []
+            _pwb_pbm["weapon_set_2_nodes"] = []
+            _enqueue(f"{_top_lbl}|bespoke_warband={_wblbl}_pbm", _pwb_pbm, _top_tmpl)
         # Also enqueue Late budget-friendly Seething Metal + Rain of Steel / Blade Plunge / Fangs of Agnar / Greentusk
         # on the repaired Rare-Amulet tree (saves Hinekora's + rune cost so every skill passes Late's 15d known cap!).
         _late_4sup_sm = ["Multishot II", "Brutality II", "Cooldown Recovery II", "Heft"]
@@ -16731,9 +17274,10 @@ def _expand_and_select_late_chase_fun_comfort(
             (
                 "seething_ros_budget",
                 {
+                    "clear_skill_mode": "cyclone",
                     "sp_pre": "seething_hob_berserk_vit2",
                     "gs_override": _gs_k_rare_late,
-                    "opt_override": {"use_rain_of_steel": True},
+                    "opt_override": {"use_rain_of_steel": True, "use_blood_rage": False, "use_slicing_winds": False},
                     "ss_override": {"Seething Metal": _late_4sup_sm, "Rain of Steel": _late_4sup_ros}
                     if t == "late"
                     else None,
@@ -16743,8 +17287,10 @@ def _expand_and_select_late_chase_fun_comfort(
             (
                 "seething_be_budget",
                 {
+                    "clear_skill_mode": "cyclone",
                     "sp_pre": "seething_hob_berserk_vit2",
                     "gs_override": _gs_k_rare_late,
+                    "opt_override": {"use_blood_rage": False, "use_slicing_winds": False},
                     "ss_override": {
                         "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Blade Eruption"],
                         **({"Seething Metal": _late_4sup_sm} if t == "late" else {}),
@@ -16796,8 +17342,23 @@ def _expand_and_select_late_chase_fun_comfort(
                 "infernal_step_budget",
                 {
                     "clear_skill_mode": "infernal_step",
-                    "asc_preset_override": "malice_pinpoint_vaal_bs",
+                    "asc_preset_override": "malice_ruin_vaal_bs",
+                    "sp_pre": "hoa_berserk_vit2",
                     "gs_override": {**_gs_k_rare_late, "ws1_sword_base": "Oro's Sacrifice"},
+                    "ss_override": {
+                        **(
+                            {"Cyclone": ["Burgeon II", "Close Combat II", "Momentum", "Rage III"]}
+                            if t == "late"
+                            else {}
+                        ),
+                        "Infernal Step": [
+                            "Elemental Armament II",
+                            "Close Combat II",
+                            "Volcanic Eruption",
+                            "Rageforged II",
+                            "Rage III",
+                        ],
+                    },
                     "drop_travel": True,
                 },
             ),
@@ -16809,8 +17370,22 @@ def _expand_and_select_late_chase_fun_comfort(
                 "ws3_greentusk_eviscerate_budget",
                 {
                     "clear_skill_mode": "eviscerate",
+                    "asc_preset_override": "malice_ruin_karui_bs",
                     "gs_override": {**_gs_k_rare_late, "use_ws3_greentusk": True},
-                    "rot_override": _rot_variants[1][1],
+                    "ss_override": {
+                        **(
+                            {"Cyclone": ["Burgeon II", "Close Combat II", "Momentum", "Rage III"]}
+                            if t == "late"
+                            else {}
+                        ),
+                        "Eviscerate": [
+                            "Heavy Swing",
+                            "Close Combat II",
+                            "Rageforged II",
+                            "Supercritical",
+                            "Rage III",
+                        ],
+                    },
                     "drop_travel": True,
                 },
             ),
@@ -16825,13 +17400,43 @@ def _expand_and_select_late_chase_fun_comfort(
             ),
         ):
             _psk = _make_variant_payload(_top_row, **_skkw)
-            _psk["alloc_nodes"] = list(_wb_alloc_rep)
-            _psk["disconnected_nodes"] = list(_wb_disc_rep)
-            _psk["weapon_set_1_nodes"] = []
-            _psk["weapon_set_2_nodes"] = []
+            # Preserve `_top_row`'s refined Late/Chase tree and WS1/WS2 split (NEVER wipe down to an unoptimized seed!)
             _enqueue(f"{_top_lbl}|bespoke_skill={_sklbl}", _psk, _top_tmpl)
+            if (t == "late" and _sklbl not in ("coming_calamity_budget", "wake_destruction_budget")) or (
+                t == "chase" and _sklbl in ("the_taming_budget", "wake_destruction_budget", "infernal_step_budget")
+            ):
+                _sk_gs_base = dict(_skkw.get("gs_override") or {})
+                _sk_pbm_kw = {
+                    **_skkw,
+                    **(
+                        {
+                            "clear_skill_mode": "cyclone",
+                            "anoint_override": "",
+                            "opt_override": {"use_slicing_winds": False},
+                        }
+                        if (t == "late" and _sklbl == "the_taming_budget")
+                        else {}
+                    ),
+                    "gs_override": {
+                        **_gs_k_rare_pbm,
+                        **_sk_gs_base,
+                        **({"weapon_runes": "iron_iron"} if t == "late" else {}),
+                        "helm_mode": "rare_crit",
+                        "sustain_mode": "passive_bm",
+                    },
+                }
+                _psk_pbm = _make_variant_payload(_top_row, **_sk_pbm_kw)
+                _psk_pbm["alloc_nodes"] = list(_wb_alloc_pbm)
+                _psk_pbm["disconnected_nodes"] = list(_wb_disc_pbm)
+                _psk_pbm["weapon_set_1_nodes"] = []
+                _psk_pbm["weapon_set_2_nodes"] = []
+                if t == "late" and _sklbl == "the_taming_budget":
+                    _js_tam = list(((_psk_pbm.get("jewel_summary") or {}).get("jewels")) or ())[:1]
+                    _psk_pbm["jewel_summary"] = {**(_psk_pbm.get("jewel_summary") or {}), "jewels": _js_tam}
+                    _psk_pbm["alloc_jewel_sockets"] = [str(j["socket_nid"]) for j in _js_tam if j.get("socket_nid")]
+                _enqueue(f"{_top_lbl}|bespoke_skill={_sklbl}_pbm", _psk_pbm, _top_tmpl)
 
-    eval_outs = list(pool.map(_worker_maa_fun_comfort_eval, tasks)) if tasks else []
+    eval_outs = list(pool.map(_worker_maa_fun_comfort_eval, tasks, chunksize=4)) if tasks else []
 
     all_records_for_ref: list[dict[str, object]] = list(pass1_ref_rows)
     fc_candidates: list[tuple[dict, bool, str]] = []
@@ -16902,6 +17507,22 @@ def _expand_and_select_late_chase_fun_comfort(
                 _make_variant_payload(pc_payload, anoint_override=an_nm),
                 tmpl_by_label[best_pc_lbl],
             )
+    # Also sweep top Boss anoints (`Honed Blade`, `Battle Trance`, `Deep Trance`) on top EXP-boss legal candidate
+    # so `opt_boss_std` and `opt_boss_exp` never miss a stronger legal anoint.
+    boss_ok = [
+        (float(((r_c.get("offense") or {}).get("exp") or {}).get("eff_dps_32m") or 0.0), lbl_c)
+        for r_c, ok_c, lbl_c in fc_candidates_nomargin
+        if ok_c
+    ]
+    if boss_ok:
+        _, best_b_lbl = max(boss_ok)
+        b_payload = payload_by_label[best_b_lbl]
+        for an_nm in ("Honed Blade", "Battle Trance", "Deep Trance"):
+            _enqueue(
+                f"{best_b_lbl}|boss_anoint_sweep={an_nm}",
+                _make_variant_payload(b_payload, anoint_override=an_nm),
+                tmpl_by_label[best_b_lbl],
+            )
     n_anoint_sweep = len(tasks) - n_round1
     if all_records_for_ref:
         _prov_ref, _prov_meta = build_maa_damage_optimum_ref(
@@ -16930,6 +17551,36 @@ def _expand_and_select_late_chase_fun_comfort(
                     f"{lbl_c}|cyc_polish={sw_lbl}",
                     _make_variant_payload(payload_by_label[lbl_c], ss_override={"Cyclone": sw_bar}),
                     tmpl_by_label[lbl_c],
+                )
+        # Also polish top Eviscerate candidates across all legal 5L Eviscerate bars (incl. Perpetual Charge / Brutality II)
+        # so Eviscerate clear_ref and fun winners are strictly locally optimal across 5L supports!
+        _ev_polish_bars: tuple[tuple[str, list[str]], ...] = (
+            ("hs_cc2_rf2_sc_r3", ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Rage III"]),
+            ("hs_cc2_rf2_br2_r3", ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"]),
+            (
+                "hs_cc2_rf2_br2_pc",
+                ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Perpetual Charge"],
+            ),
+            ("hs_cc2_br2_pc_r3", ["Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Rage III"]),
+            ("hs_cc2_sc_pc_r3", ["Heavy Swing", "Close Combat II", "Supercritical", "Perpetual Charge", "Rage III"]),
+            (
+                "hs_cc2_rf2_sc_pc",
+                ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Perpetual Charge"],
+            ),
+            ("hs_cc2_heft_br2_pc", ["Heavy Swing", "Close Combat II", "Heft", "Brutality II", "Perpetual Charge"]),
+        )
+        _ev_polish_seeds: list[tuple[float, str]] = []
+        for r_c, ok_c, lbl_c in fc_candidates_nomargin:
+            if not ok_c or str(r_c.get("clear_skill_mode") or "cyclone") != "eviscerate":
+                continue
+            _ev_polish_seeds.append((float((r_c.get("clearing") or {}).get("clear_dps", 0.0)), lbl_c))
+        _ev_polish_seeds.sort(key=lambda x: (-x[0], x[1]))
+        for _clr_ev, lbl_ev in _ev_polish_seeds[:3]:
+            for _ep_lbl, _ep_bar in _ev_polish_bars:
+                _enqueue(
+                    f"{lbl_ev}|ev_polish={_ep_lbl}",
+                    _make_variant_payload(payload_by_label[lbl_ev], ss_override={"Eviscerate": _ep_bar}),
+                    tmpl_by_label[lbl_ev],
                 )
     n_cyc_polish = len(tasks) - n_round1 - n_anoint_sweep
     if len(tasks) > n_round1:
@@ -16985,6 +17636,10 @@ def _expand_and_select_late_chase_fun_comfort(
     ):
         if _out_rf.get(_ok_flag) and not bool((_out_opt.get(_ok_name) or {}).get("active", False)):
             _dead_opt_flags[_ok_flag] = False
+    if _out_rf.get("use_blood_rage") and not bool(
+        (out.get("clear_skill_detail") or {}).get("blood_rage_active", False)
+    ):
+        _dead_opt_flags["use_blood_rage"] = False
     if _dead_opt_flags:
         _clean_p = copy.deepcopy(out)
         _clean_p.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(_dead_opt_flags)
@@ -17029,7 +17684,7 @@ def _expand_and_select_late_chase_fun_comfort(
         if (r_c.get("rain_of_steel") or {}).get("active") or str(r_c.get("clear_skill_mode") or "") == "rain_of_steel":
             cats.append("rain_of_steel")
         clr_m = str(r_c.get("clear_skill_mode") or "cyclone").lower()
-        if clr_m in ("blade_plunge", "fangs_of_agnar", "eviscerate", "infernal_step"):
+        if clr_m in ("cyclone", "blade_plunge", "fangs_of_agnar", "eviscerate", "infernal_step"):
             cats.append(clr_m)
         gs_c = r_c.get("gear_spec") or {}
         if gs_c.get("use_ws3_greentusk") or ((r_c.get("manual_actions") or {}).get("rotation_flags") or {}).get(
@@ -17081,6 +17736,9 @@ def _expand_and_select_late_chase_fun_comfort(
             "fun_score": round(float(bd_c.get("total", 0.0)), 2),
             "life": round(float(d_c.get("life", 0.0))),
             "pob_ehp_est": round(float(d_c.get("pob_total_ehp_est", 0.0))),
+            "wc_channel_s": round(float(b_c.get("wc_channel_s", 0.0)), 3),
+            "wc_light_stun_chance_pct": round(float(b_c.get("wc_light_stun_chance_pct", 0.0)), 2),
+            "wc_effective_landing_mult": round(float(b_c.get("wc_effective_landing_mult", 1.0)), 4),
             "verified_div": round(float(led_c.get("combined_known_subtotal_div", 0.0)), 2),
         }
         for cat_k in cats_c:
@@ -17390,8 +18048,8 @@ def main() -> None:
                 _snap_file.write_bytes(Path(_baseline_resolved).read_bytes())
                 _lane_snap_path = str(_snap_file)
             if max_workers >= 12:
-                _w_chase = max(lane_workers, round(max_workers * 0.52))
-                _w_late = max(1, round(max_workers * 0.31))
+                _w_chase = max(lane_workers, round(max_workers * 0.64))
+                _w_late = max(1, round(max_workers * 0.24))
                 _w_em = max(1, max_workers - _w_chase - _w_late)
                 lane_worker_map = {"early,mid": _w_em, "late": _w_late, "chase": _w_chase}
             else:
@@ -17519,7 +18177,14 @@ def main() -> None:
     # 1b. Reproducible exact tree DP (`ranked_subtrees`) + branch-exchange polish across Early/Mid/Late/Chase
     # Run sequentially on the full worker budget (avoid spawning forked ProcessPools concurrently from threads!).
     print(f"  [TIMING] endgame 3-lane done at {time.time() - t0:.1f}s", flush=True)
-    _rec_kw = {"modes": ("shared",), "max_iters": 2, "dp_limit": 12, "dp_frontier_cap": 12, "workers": max_workers}
+    _rec_kw = {
+        "modes": ("shared",),
+        "max_iters": 2,
+        "dp_limit": 12,
+        "dp_frontier_cap": 12,
+        "workers": max_workers,
+        "impale_max_states": 32,
+    }
     res_early, _ = apply_recursive_passive_search("early", res_early, tg, **_rec_kw)
     res_mid, _ = apply_recursive_passive_search(
         "mid", res_mid, tg, protected_shared=set(res_early["alloc_nodes"]), **_rec_kw
@@ -17909,17 +18574,28 @@ def main() -> None:
                     # Whenever incumbent Early/Mid ties or beats new Early/Mid, ALWAYS also test fresh
                     # area-aware campaign optimization anchored to incumbent Early so a stale pre-overhaul
                     # campaign pack never suppresses newer campaign skill/Spirit/support upgrades!
-                    _inc_fresh_camp = CO.optimize_campaign_acts_1_to_6(
-                        inc_e,
-                        tg=tg,
-                        prior_campaign_acts=prior_camp_acts,
-                        all_endgame_results={
-                            "early": inc_pack["early"],
-                            "mid": inc_pack["mid"],
-                            "late": synced["L"],
-                            "chase": synced["C"],
-                        },
-                        max_workers=max_workers,
+                    _same_early_anchor = (
+                        inc_e.get("alloc_nodes") == synced["E"].get("alloc_nodes")
+                        and inc_e.get("weapon_set_1_nodes") == synced["E"].get("weapon_set_1_nodes")
+                        and inc_e.get("weapon_set_2_nodes") == synced["E"].get("weapon_set_2_nodes")
+                        and inc_e.get("karui_lesson") == synced["E"].get("karui_lesson")
+                        and inc_m.get("alloc_nodes") == synced["M"].get("alloc_nodes")
+                    )
+                    _inc_fresh_camp = (
+                        camp_res
+                        if _same_early_anchor
+                        else CO.optimize_campaign_acts_1_to_6(
+                            inc_e,
+                            tg=tg,
+                            prior_campaign_acts=prior_camp_acts,
+                            all_endgame_results={
+                                "early": inc_pack["early"],
+                                "mid": inc_pack["mid"],
+                                "late": synced["L"],
+                                "chase": synced["C"],
+                            },
+                            max_workers=max_workers,
+                        )
                     )
 
                     def _camp_acts_sig(cs_d: dict | None) -> tuple:
@@ -18198,11 +18874,20 @@ def main() -> None:
     if max(len(comb_a6_e), len(comb_e_m)) > 10:
         raise ValueError("Sword progression exceeded the refund cap including weapon transfers")
 
-    # Reprice support alternatives and replay Mark-only mapping on the final trees.
+    # Reprice support alternatives and replay Mark-only mapping on the final trees using the full worker pool.
     finalists = (res_early, res_mid, res_late, res_chase)
-    with concurrent.futures.ProcessPoolExecutor(max_workers=min(4, max_workers)) as pool:
-        winners = pool.map(_refresh_after_passive_search, passive_search.TIERS, finalists)
-        refreshed = dict(zip(passive_search.TIERS, winners, strict=True))
+    refreshed: dict[str, dict] = {}
+    with (
+        make_process_pool(max_workers) as _ref_pool,
+        concurrent.futures.ThreadPoolExecutor(max_workers=len(finalists)) as _ref_tex,
+    ):
+        _ref_futs = [
+            (_rt, _rf, _ref_tex.submit(refresh_final_benchmarks, _rt, _rf, pool=_ref_pool))
+            for _rt, _rf in zip(passive_search.TIERS, finalists, strict=True)
+        ]
+        for _rt, _rf, _fut in _ref_futs:
+            _fut.result()
+            refreshed[_rt] = _rf
 
     # Re-verify Late/Chase final fun_comfort breakdown, separate >= 75% Std/Exp/Clear floors, AND strict >= 5/7 fun gate!
     for _fc_t in ("late", "chase"):

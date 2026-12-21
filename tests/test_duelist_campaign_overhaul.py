@@ -72,13 +72,14 @@ def test_campaign_support_multipliers_and_legality_gates():
     assert abs(m_conc["more_area_dmg"] - 1.30) < 1e-9
     assert abs(m_conc["cost_m"] - 1.0) < 1e-9
 
-    # Stoicism I/II (`sup_str.lua:7505-7568`): ramps 4%/5% per s up to 30%, reset on Dodge/Travel; clear discounted vs boss
+    # Stoicism I/II (`sup_str.lua:7505-7568`): ramps 4%/5% per s up to 30%, reset on Dodge/Travel;
+    # discounted honestly for campaign dodge-roll / Rending Dash cadence (clear discounted further vs boss).
     m_sto1_b = CO._support_multipliers(("Stoicism I",), is_boss=True)
     m_sto1_c = CO._support_multipliers(("Stoicism I",), is_boss=False)
     m_sto2_b = CO._support_multipliers(("Stoicism II",), is_boss=True)
     m_sto2_c = CO._support_multipliers(("Stoicism II",), is_boss=False)
-    assert abs(m_sto1_b["more_dmg"] - 1.16) < 1e-9 and m_sto1_c["more_dmg"] < m_sto1_b["more_dmg"]
-    assert abs(m_sto2_b["more_dmg"] - 1.20) < 1e-9 and m_sto2_c["more_dmg"] < m_sto2_b["more_dmg"]
+    assert abs(m_sto1_b["more_dmg"] - 1.06) < 1e-9 and m_sto1_c["more_dmg"] < m_sto1_b["more_dmg"]
+    assert abs(m_sto2_b["more_dmg"] - 1.075) < 1e-9 and m_sto2_c["more_dmg"] < m_sto2_b["more_dmg"]
     assert abs(m_sto1_b["cost_m"] - 1.0) < 1e-9 and abs(m_sto2_b["cost_m"] - 1.0) < 1e-9
 
     m_rf = CO._support_multipliers(("Rageforged II",), is_boss=True)

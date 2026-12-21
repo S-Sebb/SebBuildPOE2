@@ -1,0 +1,863 @@
+"""Focused regression tests for Duelist PR #73: Campaign & Endgame Worldcutter safety, Eviscerate, Infernal Step, and fair Blink/MS scoring."""
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from sebbuild_poe2.core import jewel_engine as JE
+from sebbuild_poe2.core import paths as P
+from sebbuild_poe2.maa_sword import builder as B
+from sebbuild_poe2.maa_sword import campaign_opt as CO
+from sebbuild_poe2.maa_sword import engine as eng
+from sebbuild_poe2.maa_sword import optimizer as opt
+
+
+@pytest.fixture(scope="module")
+def saved_maa_results() -> dict:
+    return json.loads(Path(P.MAA_RESULTS_JSON).read_text(encoding="utf-8"))
+
+
+# ---------------------------------------------------------------------------
+# Fix 1 — Campaign Acts 3-6 Worldcutter AoE proxy, Stoicism discount & Light Stun
+# ---------------------------------------------------------------------------
+
+
+def test_campaign_wc_moving_boss_aoe_and_stoicism_and_light_stun_safety(saved_maa_results: dict) -> None:
+    """Concentrated Area pays honest moving-boss miss penalty; Stoicism is discounted; Light Stun penalizes >2.0s channels."""
+    # Stoicism I/II discounted honestly for campaign dodge-roll / Rending Dash cadence (not full 4s 1.16x/1.20x).
+    m_sto1_b = CO._support_multipliers(("Stoicism I",), is_boss=True)
+    m_sto1_c = CO._support_multipliers(("Stoicism I",), is_boss=False)
+    m_sto2_b = CO._support_multipliers(("Stoicism II",), is_boss=True)
+    m_sto2_c = CO._support_multipliers(("Stoicism II",), is_boss=False)
+    assert 1.04 <= m_sto1_b["more_dmg"] <= 1.08 and m_sto1_c["more_dmg"] < m_sto1_b["more_dmg"]
+    assert 1.05 <= m_sto2_b["more_dmg"] <= 1.09 and m_sto2_c["more_dmg"] < m_sto2_b["more_dmg"]
+
+    acts = saved_maa_results["campaign_stages"]["acts"]
+    karui = str(saved_maa_results["early"].get("karui_lesson", "kaom"))
+
+    # Shipped Acts 3-6 must never slot Concentrated Area or Stoicism on Worldcutter.
+    for act_n in (3, 4, 5, 6):
+        act_row = acts[f"act_{act_n}"]
+        boss_sk, boss_sups = act_row["skill_setup"]["main_boss"]
+        if boss_sk == "Worldcutter":
+            assert "Concentrated Area" not in boss_sups, f"Act {act_n} Worldcutter must not use Concentrated Area"
+            assert "Stoicism I" not in boss_sups and "Stoicism II" not in boss_sups
+            assert "Heavy Swing" not in boss_sups, f"Act {act_n} Worldcutter must not use slow Heavy Swing"
+            m = act_row["metrics"]
+            assert float(m.get("wc_channel_s", 0.0)) < 2.05
+            assert float(m.get("wc_aoe_radius_mult", 0.0)) >= 1.0
+            assert 0.0 < float(m.get("wc_moving_boss_coverage_proxy", 0.0)) <= 1.0
+
+    # Direct comparison on Act 5: Concentrated Area + Heavy Swing suffers lower coverage & higher Light Stun risk than fast/wide WC.
+    act5 = acts["act_5"]
+    sk_fast = copy.deepcopy(act5["skill_setup"])
+    sk_fast["main_boss"] = ("Worldcutter", ("Rapid Attacks II", "Close Combat II", "Brutality II", "Burgeon II"))
+    sk_slow_conc = copy.deepcopy(act5["skill_setup"])
+    sk_slow_conc["main_boss"] = ("Worldcutter", ("Concentrated Area", "Heavy Swing", "Stoicism II", "Brutality II"))
+
+    ev_fast = CO.evaluate_campaign_act(
+        5,
+        act5["alloc_nodes"],
+        act5["weapon_base"],
+        act5["gear_profile"],
+        sk_fast,
+        act5["asc_nodes"],
+        travel_map_override=act5["travel_allocs"],
+        jewel_loadout=B.build_campaign_jewels(5, act5["alloc_nodes"]),
+        karui_lesson=karui,
+    )
+    ev_slow = CO.evaluate_campaign_act(
+        5,
+        act5["alloc_nodes"],
+        act5["weapon_base"],
+        act5["gear_profile"],
+        sk_slow_conc,
+        act5["asc_nodes"],
+        travel_map_override=act5["travel_allocs"],
+        jewel_loadout=B.build_campaign_jewels(5, act5["alloc_nodes"]),
+        karui_lesson=karui,
+    )
+    assert ev_fast["legal"] and ev_slow["legal"]
+    assert ev_slow["wc_aoe_radius_mult"] < 1.0 < ev_fast["wc_aoe_radius_mult"]
+    assert ev_slow["wc_moving_boss_coverage_proxy"] < ev_fast["wc_moving_boss_coverage_proxy"]
+    assert ev_slow["wc_channel_s"] > ev_fast["wc_channel_s"]
+    assert ev_slow["wc_effective_landing_mult"] < ev_fast["wc_effective_landing_mult"]
+    assert ev_fast["boss_dps"] > ev_slow["boss_dps"]
+
+
+# ---------------------------------------------------------------------------
+# Fix 2 — Endgame wc_stun_thresh_q Light Stun, Early hardening, trailing-space anoints
+# ---------------------------------------------------------------------------
+
+
+def test_endgame_wc_light_stun_diagnostics_and_unwavering_stance(saved_maa_results: dict) -> None:
+    """Priority-1 Light Stun calculation exposes wc_stun_thresh / wc_light_stun_chance_pct and respects Unwavering Stance."""
+    for tier in ("early", "mid", "late", "chase"):
+        boss = saved_maa_results[tier]["bossing"]
+        assert float(boss["wc_channel_s"]) > 0.0
+        assert float(boss["wc_stun_thresh"]) > 0.0
+        assert 0.0 <= float(boss["wc_light_stun_chance_pct"]) <= 100.0
+        assert 0.0 < float(boss["wc_effective_landing_mult"]) <= 1.0
+
+    # Allocating Unwavering Stance (14540) on Late (swapping 1 leaf to stay within point budget) must zero Light Stun chance.
+    late = copy.deepcopy(saved_maa_results["late"])
+    r_base, *_ = opt._replay_tier("late", late, impale_max_states=32)
+    late_us = copy.deepcopy(late)
+    if "14540" not in late_us["alloc_nodes"]:
+        ws2_set = set(late_us.get("weapon_set_2_nodes") or ())
+        drop_leaf = next(
+            n
+            for n in reversed(late_us["alloc_nodes"])
+            if n not in ws2_set and n not in set(late_us.get("alloc_jewel_sockets") or ())
+        )
+        late_us["alloc_nodes"] = [n for n in late_us["alloc_nodes"] if n != drop_leaf] + ["14540"]
+        late_us.pop("travel_allocs", None)
+    r_us, *_ = opt._replay_tier("late", late_us, impale_max_states=32, marginal_probe=True)
+    assert r_us["bossing"]["wc_light_stun_chance_pct"] == 0.0
+    assert r_us["bossing"]["wc_effective_landing_mult"] >= r_base["bossing"]["wc_effective_landing_mult"]
+
+
+def test_early_endgame_blood_enhanced_cyclone_and_hit_tanking(saved_maa_results: dict) -> None:
+    """Early Endgame gets real Blood-Enhanced Cyclone clear DPS and non-zero Evasion/Deflection during channels."""
+    early = saved_maa_results["early"]
+    assert early["clearing"]["map_cyclone_enhanced"] is True
+    assert float(early["clearing"]["clear_dps"]) >= 50_000.0
+    defs = early["defenses"]
+    assert float(defs.get("evade_chance_pct", 0.0)) > 0.0 or float(defs.get("deflect_chance_pct", 0.0)) > 0.0
+
+
+def test_trailing_space_anoint_notables_resolve_cleanly() -> None:
+    """Trailing spaces in tree-1.0.0.json notable names ('Shuriken ', 'Inherited Strength ') must resolve cleanly."""
+    geom = JE.get_default_geometry()
+    assert eng.resolve_anointable_notable_nid_safe(geom, "Shuriken") == "37742"
+    assert eng.resolve_anointable_notable_nid_safe(geom, "Shuriken ") == "37742"
+    assert eng.resolve_anointable_notable_nid_safe(geom, "Inherited Strength") == "46683"
+    assert eng.resolve_anointable_notable_nid_safe(geom, "Inherited Strength ") == "46683"
+
+
+# ---------------------------------------------------------------------------
+# Fix 3 — Eviscerate (all 5 handicaps) & Infernal Step (all 4 bugs)
+# ---------------------------------------------------------------------------
+
+
+def test_eviscerate_splash_gating_uncapped_flickers_and_ws1_isolation(saved_maa_results: dict) -> None:
+    """Eviscerate gets Melee Splash ONLY via WS1 Ruin (32805) or Tribal Fury (750), uncapped flickers, and Rage isolation."""
+    base_chase = copy.deepcopy(saved_maa_results["chase"])
+    ev_bars = ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Rage III"]
+
+    # 1. With FREE WS1 Weapon Mastery: Ruin (32805) -> splash=True (0.85x) & uncapped flickers (>10 with 3 Frenzy + kills!)
+    p_ruin = opt._make_fc_variant_payload(
+        base_chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": True},
+        ss_override={"Eviscerate": ev_bars},
+        drop_travel=True,
+    )
+    r_ruin, *_ = opt._replay_tier("chase", p_ruin, impale_max_states=32)
+    det_ruin = r_ruin["clear_skill_detail"]
+    assert det_ruin["mode"] == "eviscerate"
+    assert det_ruin["active"] is True
+    assert det_ruin["melee_splash"] is True
+    assert float(det_ruin["flickers_per_cast"]) > 10.0, "Bogus min(10.0, ...) flicker cap must be removed!"
+
+    # 2. Without Ruin (Pinpoint 49122 instead) and without Tribal Fury -> splash=False (0.38x), significantly lower Clear DPS
+    p_nosplash = opt._make_fc_variant_payload(
+        base_chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_pinpoint_karui_bs",
+        anoint_override="Honed Blade",
+        gs_override={"use_ws3_greentusk": True},
+        ss_override={"Eviscerate": ev_bars},
+        drop_travel=True,
+    )
+    r_nosplash, *_ = opt._replay_tier("chase", p_nosplash, impale_max_states=32)
+    det_no = r_nosplash["clear_skill_detail"]
+    assert det_no["melee_splash"] is False
+    assert r_ruin["clearing"]["clear_dps"] > r_nosplash["clearing"]["clear_dps"] * 1.8
+
+    # 3. Tribal Fury (750) anoint restores splash=True even with Pinpoint (49122)
+    p_tf = opt._make_fc_variant_payload(
+        base_chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_pinpoint_karui_bs",
+        anoint_override="Tribal Fury",
+        gs_override={"use_ws3_greentusk": True},
+        ss_override={"Eviscerate": ev_bars},
+        drop_travel=True,
+    )
+    r_tf, *_ = opt._replay_tier("chase", p_tf, impale_max_states=32)
+    assert r_tf["clear_skill_detail"]["melee_splash"] is True
+    assert r_tf["clearing"]["clear_dps"] > r_nosplash["clearing"]["clear_dps"] * 1.8
+
+    # 4. Rage isolation: removing Rage III from Eviscerate (while Cyclone still has Rage III) must lower Eviscerate Rageforged uptime/DPS
+    p_nor3 = opt._make_fc_variant_payload(
+        base_chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": True},
+        ss_override={
+            "Cyclone": ["Magnified Area II", "Close Combat II", "Rageforged II", "Burgeon II", "Rage III"],
+            "Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Perpetual Charge"],
+        },
+        drop_travel=True,
+    )
+    r_nor3, *_ = opt._replay_tier("chase", p_nor3, impale_max_states=32)
+    assert "Rage III" not in r_nor3["clear_skill_detail"]["supports"]
+    assert float(r_nor3["clearing"]["clear_dps"]) < float(r_ruin["clearing"]["clear_dps"])
+
+
+def test_infernal_step_ws1_fire_ignite_and_elemental_focus_gating(saved_maa_results: dict) -> None:
+    """Infernal Step uses WS1 stats, models Priority-1 Ignite DoT (zeroed by Elemental Focus), and allows WS1 Splash + HoA."""
+    base_chase = copy.deepcopy(saved_maa_results["chase"])
+    p_is = opt._make_fc_variant_payload(
+        base_chase,
+        clear_skill_mode="infernal_step",
+        asc_preset_override="malice_ruin_vaal_bs",
+        sp_pre="hoa_berserk_vit2",
+        gs_override={"ws1_sword_base": "Oro's Sacrifice"},
+        ss_override={
+            "Infernal Step": [
+                "Elemental Armament II",
+                "Close Combat II",
+                "Volcanic Eruption",
+                "Rageforged II",
+                "Rage III",
+            ]
+        },
+        drop_travel=True,
+    )
+    r_is, *_ = opt._replay_tier("chase", p_is, impale_max_states=32)
+    det_is = r_is["clear_skill_detail"]
+    assert det_is["mode"] == "infernal_step"
+    assert det_is["active"] is True
+    assert det_is["melee_splash"] is True
+    assert float(det_is["ignite_dps"]) > 0.0
+    assert float(r_is["clearing"]["clear_dps"]) > 100_000.0
+
+    # Elemental Focus prevents Ignite -> ignite_dps MUST be 0.0
+    p_ef = opt._make_fc_variant_payload(
+        base_chase,
+        clear_skill_mode="infernal_step",
+        asc_preset_override="malice_ruin_vaal_bs",
+        sp_pre="hoa_berserk_vit2",
+        gs_override={"ws1_sword_base": "Oro's Sacrifice"},
+        ss_override={
+            "Infernal Step": [
+                "Elemental Focus",
+                "Elemental Armament II",
+                "Close Combat II",
+                "Rageforged II",
+                "Rage III",
+            ]
+        },
+        drop_travel=True,
+    )
+    r_ef, *_ = opt._replay_tier("chase", p_ef, impale_max_states=32)
+    assert float(r_ef["clear_skill_detail"]["ignite_dps"]) == 0.0
+
+
+# ---------------------------------------------------------------------------
+# Fair Blink isolation & Cyclone spinning MS blend in extract_maa_fun_comfort_metrics
+# ---------------------------------------------------------------------------
+
+
+def test_fun_comfort_extract_isolates_blink_from_fast_travel_and_blends_cyclone_ms(saved_maa_results: dict) -> None:
+    """Blink never overwrites/double-counts Rending Dash fast travel; Cyclone sustained_map_ms_pct blends 70% spin + 30% walk."""
+    base_chase = copy.deepcopy(saved_maa_results["chase"])
+
+    # 1. With Blink AND Rending Dash on bar: has_fast_travel_skill / travel_skill_cd_s / travel_skill_distance_m stay Rending Dash!
+    r_blink = copy.deepcopy(base_chase)
+    r_blink["active_spirit_gems"] = list(set(r_blink.get("active_spirit_gems") or ()) | {"Blink"})
+    r_blink.setdefault("optional_skills", {})["Blink"] = {"active": True, "cooldown_s": 5.47, "distance_m": 4.3}
+    r_blink["travel_skill"] = {"rd_cd_s": 2.57, "rd_distance_m": 9.0}
+    r_blink.setdefault("manual_actions", {}).setdefault("mapping", {})["movement_inputs"] = ["Rending Dash"]
+    m_bl = opt.extract_maa_fun_comfort_metrics(r_blink, "chase")
+    assert m_bl.has_blink is True
+    assert abs(m_bl.blink_cd_s - 5.47) < 1e-6
+    assert m_bl.has_fast_travel_skill is True
+    assert abs(m_bl.travel_skill_cd_s - 2.57) < 1e-6
+    assert abs(m_bl.travel_skill_distance_m - 9.0) < 1e-6
+
+    # 2. With Blink ONLY (no Rending Dash): has_fast_travel_skill MUST be False (zero Blink double-counting!).
+    r_bl_only = copy.deepcopy(r_blink)
+    r_bl_only["manual_actions"]["mapping"]["movement_inputs"] = []
+    r_bl_only["searched_supports"] = {
+        k: v for k, v in (r_bl_only.get("searched_supports") or {}).items() if k != "Rending Dash"
+    }
+    m_bl_only = opt.extract_maa_fun_comfort_metrics(r_bl_only, "chase")
+    assert m_bl_only.has_blink is True
+    assert m_bl_only.has_fast_travel_skill is False
+    assert m_bl_only.travel_skill_distance_m == 0.0
+
+    # 3. Cyclone sustained_map_ms_pct blends 0.70 * spin_ms + 0.30 * walk_ms (exposes -10.6% spin speed!).
+    r_cyc = copy.deepcopy(base_chase)
+    r_cyc["clear_skill_mode"] = "cyclone"
+    r_cyc["clearing"] = {**r_cyc["clearing"], "clear_cyc_ms_pct": -10.6}
+    r_cyc["mobility"] = {**r_cyc.get("mobility", {}), "clear_walk_ms_pct": 31.0}
+    m_cyc = opt.extract_maa_fun_comfort_metrics(r_cyc, "late")
+    assert abs(float(m_cyc.sustained_map_ms_pct) - (0.70 * (-10.6) + 0.30 * 31.0)) < 1e-6
+
+    # 4. Teleporting clear skill (Eviscerate) keeps full walking map_ms_pct (not penalized by Cyclone spin speed!).
+    r_ev = copy.deepcopy(r_cyc)
+    r_ev["clear_skill_mode"] = "eviscerate"
+    r_ev["clear_skill_detail"] = {"mode": "eviscerate", "active": True, "effective_radius_m": 12.0}
+    m_ev = opt.extract_maa_fun_comfort_metrics(r_ev, "chase")
+    assert abs(float(m_ev.sustained_map_ms_pct) - 31.0) < 1e-6
+    assert m_ev.has_teleport_attack is True
+
+
+# ---------------------------------------------------------------------------
+# PR #74 Round-1 Dual-Review Regression Tests (Blockers #1-#5)
+# ---------------------------------------------------------------------------
+
+
+def test_cyclone_supports_never_leak_into_eviscerate_or_infernal_step(saved_maa_results: dict) -> None:
+    """Blocker #1: Cyclone's Haemocrystals / Fan The Flames II / Tear MUST NOT inflate Eviscerate or Infernal Step."""
+    base_chase = copy.deepcopy(saved_maa_results["chase"])
+    ev_bar = ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Rage III"]
+
+    p_ev_plain = opt._make_fc_variant_payload(
+        base_chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": True},
+        ss_override={
+            "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Mobility"],
+            "Eviscerate": ev_bar,
+        },
+        drop_travel=True,
+    )
+    p_ev_cyc_leak = opt._make_fc_variant_payload(
+        base_chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": True},
+        ss_override={
+            "Cyclone": ["Haemocrystals", "Fan The Flames II", "Tear", "Burgeon II", "Rage III"],
+            "Eviscerate": ev_bar,
+        },
+        drop_travel=True,
+    )
+    r_ev_plain, *_ = opt._replay_tier("chase", p_ev_plain, impale_max_states=32)
+    r_ev_leak, *_ = opt._replay_tier("chase", p_ev_cyc_leak, impale_max_states=32)
+    assert r_ev_leak["clearing"]["clear_dps"] == r_ev_plain["clearing"]["clear_dps"]
+    assert r_ev_leak["clearing"]["pack_clear_dps"] == r_ev_plain["clearing"]["pack_clear_dps"]
+
+    # Same strict isolation for Infernal Step (`Oro's Sacrifice`)
+    is_bar = ["Elemental Armament II", "Close Combat II", "Volcanic Eruption", "Rageforged II", "Rage III"]
+    p_is_plain = opt._make_fc_variant_payload(
+        base_chase,
+        clear_skill_mode="infernal_step",
+        asc_preset_override="malice_ruin_vaal_bs",
+        sp_pre="hoa_berserk_vit2",
+        gs_override={"ws1_sword_base": "Oro's Sacrifice"},
+        ss_override={
+            "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Mobility"],
+            "Infernal Step": is_bar,
+        },
+        drop_travel=True,
+    )
+    p_is_leak = opt._make_fc_variant_payload(
+        base_chase,
+        clear_skill_mode="infernal_step",
+        asc_preset_override="malice_ruin_vaal_bs",
+        sp_pre="hoa_berserk_vit2",
+        gs_override={"ws1_sword_base": "Oro's Sacrifice"},
+        ss_override={
+            "Cyclone": ["Haemocrystals", "Fan The Flames II", "Tear", "Burgeon II", "Rage III"],
+            "Infernal Step": is_bar,
+        },
+        drop_travel=True,
+    )
+    r_is_plain, *_ = opt._replay_tier("chase", p_is_plain, impale_max_states=32)
+    r_is_leak, *_ = opt._replay_tier("chase", p_is_leak, impale_max_states=32)
+    assert r_is_leak["clearing"]["clear_dps"] == r_is_plain["clearing"]["clear_dps"]
+
+
+def test_eviscerate_shared_frenzy_budget_generator_bm_cost_and_ws3_engage_level(saved_maa_results: dict) -> None:
+    """Blocker #2: Eviscerate consumes Frenzy before Slicing Winds, pays generator Life/s, and WS3 Engage drops main sword +melee."""
+    # 1. Late Eviscerate (Rending Dash only, no WS3 Greentusk) exhausts map Frenzy -> Slicing Winds gets 0% map uptime!
+    late = copy.deepcopy(saved_maa_results["late"])
+    p_late_sw = opt._make_fc_variant_payload(
+        late,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": False},
+        opt_override={"use_slicing_winds": True, "use_blood_rage": False},
+        drop_travel=True,
+    )
+    r_late_sw, *_ = opt._replay_tier("late", p_late_sw, impale_max_states=32)
+    det = r_late_sw["clear_skill_detail"]
+    assert float(det["frenzy_surplus_s"]) == 0.0
+    assert float(det["frenzy_gen_cost_s"]) > 0.0
+    assert float(r_late_sw["offense"]["sustain_detail"]["clear_cost_s"]) > float(det["mana_cost"]) / max(
+        0.4, float(det["cycle_s"])
+    )
+    sw_info = (r_late_sw.get("optional_skills") or {}).get("Slicing Winds") or {}
+    assert float(sw_info.get("map_uptime", 0.0)) == 0.0
+    assert sw_info.get("map_active") is False
+    assert "slicing_winds" not in (r_late_sw["flashiness"]["verified_visual_sources"] or ())
+
+    # 2. WS3 Dual Greentusk Engage must NOT inherit main 2H Greatsword's +5 melee skill levels!
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    p_gt = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": True},
+        drop_travel=True,
+    )
+    r_gt, _, items_gt, _, _ = opt._replay_tier("chase", p_gt, impale_max_states=32)
+    main_wep_melee = int(
+        sum(
+            it.computed_global.get("melee_gem_lv", 0.0)
+            for it in items_gt
+            if it.slot in ("Weapon1", "Weapon2", "Offhand1", "Offhand2")
+        )
+    )
+    non_wep_melee = int(
+        sum(
+            it.computed_global.get("melee_gem_lv", 0.0)
+            + it.computed_global.get("sword_gem_lv", 0.0)
+            + (it.computed_global.get("all_gem_lv", 0.0) or it.computed_global.get("all_skill_lv", 0.0))
+            for it in items_gt
+            if it.slot not in ("Weapon1", "Weapon2", "Offhand1", "Offhand2", "Weapon3", "Offhand3")
+        )
+    )
+    assert main_wep_melee >= 4, "Sanity check: main 2H Greatsword carries +melee gem levels"
+    assert r_gt["ws3_greentusk"]["engage_lv"] == 20 + non_wep_melee
+    assert float(r_gt["clear_skill_detail"]["frenzy_gen_cost_s"]) > 0.0
+
+
+def test_exact_priority1_light_stun_formula_and_cutoff() -> None:
+    """Blocker #3: Priority-1 Light Stun formula (`Misc.lua:48-49,400-401`, `Keywords.txt:660-685`, `CalcDefence.lua:2747-2810`)."""
+    # Cutoff: base chance strictly below 15% is treated as 0% (NOT linear (x - 0.15)/0.85!).
+    # phys_taken=50, non_phys=0 -> eff = 50 * 2.0 * 1.33 = 133; 133 / 1000 = 13.3% < 15% -> 0.0!
+    assert eng.compute_monster_melee_light_stun_chance(50.0, 0.0, 1000.0) == 0.0
+    # At/above 15% cutoff: phys_taken=100, non_phys=0 -> eff = 100 * 2.0 * 1.33 = 266; 266 / 1000 = 0.266!
+    assert eng.compute_monster_melee_light_stun_chance(100.0, 0.0, 1000.0) == pytest.approx(0.266, rel=1e-9)
+    # Mixed Phys + shifted Fire: Fire gets 1.33x melee only (NOT 2.0x physical!):
+    # (100 * 2.0 + 100 * 1.0) * 1.33 = 399; 399 / 1000 = 0.399!
+    assert eng.compute_monster_melee_light_stun_chance(100.0, 100.0, 1000.0) == pytest.approx(0.399, rel=1e-9)
+    # ES > total_taken_hit grants 50% avoid stun (`CalcDefence.lua:2747-2748`)
+    assert eng.compute_monster_melee_light_stun_chance(100.0, 0.0, 1000.0, es_above_hit=True) == pytest.approx(
+        0.133, rel=1e-9
+    )
+    # Unwavering Stance (14540) -> 0.0
+    assert eng.compute_monster_melee_light_stun_chance(500.0, 0.0, 1000.0, unwavering_stance=True) == 0.0
+
+
+def test_ataluis_bloodletting_on_eviscerate_uses_2pct_per_20_life_cap_40pct(saved_maa_results: dict) -> None:
+    """Blocker #4: Atalui's Bloodletting on Eviscerate is 2% Extra Phys per 20 Life cost, capped at 40% (`Ataluis_Bloodletting.txt:66-70`)."""
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    p_base = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": True},
+        ss_override={"Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Rage III"]},
+        drop_travel=True,
+    )
+    p_ata = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": True},
+        ss_override={
+            "Eviscerate": [
+                "Heavy Swing",
+                "Close Combat II",
+                "Rageforged II",
+                "Supercritical",
+                "Atalui's Bloodletting",
+            ]
+        },
+        drop_travel=True,
+    )
+    p_brut = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": True},
+        ss_override={
+            "Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Brutality II"]
+        },
+        drop_travel=True,
+    )
+    r_ata, *_ = opt._replay_tier("chase", p_ata, impale_max_states=32)
+    r_brut, *_ = opt._replay_tier("chase", p_brut, impale_max_states=32)
+    r_base, *_ = opt._replay_tier("chase", p_base, impale_max_states=32)
+    # At ~180 Life cost, Atalui gives 2% * (180/20) = ~18% Extra Phys (< Brutality II's +30% Extra Phys!),
+    # NOT the buggy 2% * (180/10) = 36%!
+    assert r_ata["clearing"]["clear_dps"] < r_brut["clearing"]["clear_dps"]
+    assert r_base["clearing"]["clear_dps"] > 0.0
+
+
+def test_zero_travel_flips_including_late_to_chase(saved_maa_results: dict) -> None:
+    """Blocker #5: Zero travel flips across all constrained transitions AND minimized/zero flips on Late -> Chase."""
+    pa = saved_maa_results["progression_audit"]
+    for trans_name, row in pa.items():
+        assert int(row.get("travel_flips", 0)) == 0, f"{trans_name} has travel flips: {row}"
+
+    t9 = saved_maa_results["late"].get("travel_allocs") or {}
+    t10 = saved_maa_results["chase"].get("travel_allocs") or {}
+    flips_910 = [k for k in sorted(set(t9) & set(t10), key=int) if t9[k] != t10[k]]
+    assert flips_910 == [], f"Late -> Chase still has travel flips: {flips_910}"
+
+
+# ---------------------------------------------------------------------------
+# PR #74 Round-2 Dual-Review Regression Tests (All 6 Fixes)
+# ---------------------------------------------------------------------------
+
+
+def test_echoing_strikes_gets_zero_frenzy_and_inactive_when_eviscerate_surplus_is_zero(saved_maa_results: dict) -> None:
+    """Round-2 #2: In Eviscerate mode, Echoing Strikes is funded strictly from remaining Eviscerate Frenzy surplus."""
+    late = copy.deepcopy(saved_maa_results["late"])
+    p_es = opt._make_fc_variant_payload(
+        late,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": False},
+        opt_override={"use_echoing_strikes": True, "use_blood_rage": False},
+        drop_travel=True,
+    )
+    r_es, *_ = opt._replay_tier("late", p_es, impale_max_states=32)
+    det = r_es["clear_skill_detail"]
+    assert float(det["frenzy_surplus_s"]) == 0.0
+    es_info = (r_es.get("optional_skills") or {}).get("Echoing Strikes") or {}
+    assert es_info.get("active") is False
+    assert int(es_info.get("frenzy_consumed", -1)) == 0
+    assert int(es_info.get("afterimages", -1)) == 0
+    assert "echoing_strikes" not in (r_es["flashiness"]["verified_visual_sources"] or ())
+    # And Eviscerate mapping never claims Cyclone-only blood_waves or boss-only sandblast in mapping visual sources!
+    vis = set(r_es["flashiness"]["verified_visual_sources"] or ())
+    assert "blood_waves" not in vis and "sandblast" not in vis
+
+
+def test_cyclone_sevira_drain_and_tear_do_not_leak_into_eviscerate_or_infernal_step(saved_maa_results: dict) -> None:
+    """Round-2 #4: Cyclone's Sevira's Devotion life drain & Tear on-kill mult MUST NOT leak to Eviscerate / Infernal Step."""
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    ev_bar = ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"]
+
+    p_ev0 = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": False},
+        opt_override={"use_blood_rage": True},
+        ss_override={
+            "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Mobility"],
+            "Eviscerate": ev_bar,
+            "Blood Rage": [],
+        },
+        drop_travel=False,
+    )
+    p_ev_sev = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": False},
+        opt_override={"use_blood_rage": True},
+        ss_override={
+            "Cyclone": ["Sevira's Devotion", "Tear", "Burgeon II", "Rage III", "Mobility"],
+            "Eviscerate": ev_bar,
+            "Blood Rage": [],
+        },
+        drop_travel=False,
+    )
+    r_ev0, *_ = opt._replay_tier("chase", p_ev0, impale_max_states=32)
+    r_ev_sev, *_ = opt._replay_tier("chase", p_ev_sev, impale_max_states=32)
+    assert r_ev_sev["offense"]["sustain_detail"]["clear_cost_s"] == r_ev0["offense"]["sustain_detail"]["clear_cost_s"]
+    assert r_ev_sev["clearing"]["pack_clear_dps"] == r_ev0["clearing"]["pack_clear_dps"]
+    assert "sevira_blood_nova" not in (r_ev_sev["flashiness"]["verified_visual_sources"] or ())
+    m_ev_sev = opt.extract_maa_fun_comfort_metrics(r_ev_sev, "chase")
+    assert "blood_waves" not in m_ev_sev.verified_flashy_visual_sources
+    assert "sevira_blood_nova" not in m_ev_sev.verified_flashy_visual_sources
+
+    # Same strict isolation for Infernal Step (`Oro's Sacrifice` + Legacy of Trampletoe!)
+    is_bar = ["Elemental Armament II", "Close Combat II", "Volcanic Eruption", "Rageforged II", "Rage III"]
+    p_is0 = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="infernal_step",
+        asc_preset_override="malice_ruin_vaal_bs",
+        sp_pre="hoa_berserk_vit2",
+        gs_override={"ws1_sword_base": "Oro's Sacrifice", "boots_rune": "Legacy of Trampletoe"},
+        ss_override={
+            "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Mobility"],
+            "Infernal Step": is_bar,
+        },
+        drop_travel=False,
+    )
+    p_is_sev = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="infernal_step",
+        asc_preset_override="malice_ruin_vaal_bs",
+        sp_pre="hoa_berserk_vit2",
+        gs_override={"ws1_sword_base": "Oro's Sacrifice", "boots_rune": "Legacy of Trampletoe"},
+        ss_override={
+            "Cyclone": ["Sevira's Devotion", "Tear", "Burgeon II", "Rage III", "Mobility"],
+            "Infernal Step": is_bar,
+        },
+        drop_travel=False,
+    )
+    r_is0, *_ = opt._replay_tier("chase", p_is0, impale_max_states=32)
+    r_is_sev, *_ = opt._replay_tier("chase", p_is_sev, impale_max_states=32)
+    assert r_is_sev["offense"]["sustain_detail"]["clear_cost_s"] == r_is0["offense"]["sustain_detail"]["clear_cost_s"]
+    assert r_is_sev["clearing"]["pack_clear_dps"] == r_is0["clearing"]["pack_clear_dps"]
+
+
+def test_ataluis_bloodletting_uses_integer_floor_step_on_eviscerate() -> None:
+    """Round-2 #5: Atalui's Bloodletting grants 2% Extra Phys per full 20 Life cost (integer floor, cap 40%)."""
+    import math
+
+    # Direct formula check matching `sup_str.lua:556-565` & `ModStore.lua:625`:
+    # 217 Life -> floor(217 / 20) = 10 -> 20.0% (NOT 21.7%!).
+    assert min(40.0, 2.0 * float(math.floor(217.0 / 20.0))) == 20.0
+    assert min(40.0, 2.0 * float(math.floor(450.0 / 20.0))) == 40.0
+    # Verify engine.py uses `math.floor(_ev_l_cost / 20.0)` directly!
+    src = Path(eng.__file__).read_text(encoding="utf-8")
+    assert "2.0 * float(math.floor(_ev_l_cost / 20.0))" in src
+
+
+def test_infernal_step_ignite_uses_fire_damage_only_not_extra_lightning_cold_chaos(saved_maa_results: dict) -> None:
+    """Round-2 #6: Priority-1 Ignite (`Keywords.txt:303-333`) scales strictly from Fire damage, ignoring extra Lightning/Cold/Chaos."""
+    import dataclasses
+
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    p_is = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="infernal_step",
+        asc_preset_override="malice_ruin_vaal_bs",
+        sp_pre="hoa_berserk_vit2",
+        gs_override={"ws1_sword_base": "Oro's Sacrifice"},
+        ss_override={
+            "Infernal Step": [
+                "Elemental Armament II",
+                "Close Combat II",
+                "Volcanic Eruption",
+                "Rageforged II",
+                "Rage III",
+            ]
+        },
+        drop_travel=True,
+    )
+    r_base, bp_is, items_is, jwls_is, disc_is = opt._replay_tier("chase", p_is, impale_max_states=32)
+    # Inject +50% Gain Damage as Extra Lightning onto Belt1 -> must raise hit clear_dps while leaving ignite_dps UNCHANGED!
+    items_lit = []
+    for it in items_is:
+        if it.slot == "Belt1":
+            cg = dict(it.computed_global)
+            cg["extra_light_all"] = cg.get("extra_light_all", 0.0) + 50.0
+            items_lit.append(dataclasses.replace(it, computed_global=cg))
+        else:
+            items_lit.append(it)
+    r_lit = eng.simulate_v3_build_tier(
+        bp_is,
+        "chase",
+        fixed_alloc_nodes=p_is["alloc_nodes"],
+        ws2_nodes_override=p_is.get("weapon_set_2_nodes"),
+        ws1_nodes_override=p_is.get("weapon_set_1_nodes"),
+        items_override=items_lit,
+        jewel_loadout=jwls_is,
+        disconnected_nodes=disc_is or None,
+        amulet_anoint=p_is["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=32,
+    )
+    assert float(r_lit["clear_skill_detail"]["ignite_dps"]) == pytest.approx(
+        float(r_base["clear_skill_detail"]["ignite_dps"]), rel=1e-6
+    )
+    assert float(r_lit["clearing"]["clear_dps"]) > float(r_base["clearing"]["clear_dps"])
+
+
+def test_honest_ws3_engage_frenzy_and_comfortable_blood_rage_frenzy_on_eviscerate(saved_maa_results: dict) -> None:
+    """Round-2 #3: Honest cycle-coupled ws3_greentusk Engage Frenzy/s (3.30 / period) & comfortable UsableWhileMoving Blood Rage."""
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    ev_bar = ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"]
+
+    # 1. Blood Rage (`act_str.lua:23009`, UsableWhileMoving, 0 Spirit, 0 weapon swap) boosts Eviscerate Frenzy cleanly!
+    p_no_br = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        sp_pre="seething_hob_berserk_vit2",
+        gs_override={"use_ws3_greentusk": False},
+        opt_override={"use_blood_rage": False},
+        ss_override={"Eviscerate": ev_bar},
+        drop_travel=True,
+    )
+    p_br = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        sp_pre="seething_hob_berserk_vit2",
+        gs_override={"use_ws3_greentusk": False},
+        opt_override={"use_blood_rage": True},
+        ss_override={"Eviscerate": ev_bar, "Blood Rage": []},
+        drop_travel=True,
+    )
+    r_no_br, *_ = opt._replay_tier("chase", p_no_br, impale_max_states=32)
+    r_br, *_ = opt._replay_tier("chase", p_br, impale_max_states=32)
+    assert r_br["clear_skill_detail"]["blood_rage_active"] is True
+    assert float(r_br["clear_skill_detail"]["blood_rage_frenzy_s"]) >= 0.15
+    assert float(r_br["clear_skill_detail"]["frenzy_gen_s"]) > float(r_no_br["clear_skill_detail"]["frenzy_gen_s"])
+    assert r_br["bossing"]["exp_eff_dps_32m"] == r_no_br["bossing"]["exp_eff_dps_32m"]
+
+    # 2. Honest ws3_greentusk Engage Frenzy/s is coupled to >= 2.8s melee-swap period (<= 3.30 / 2.8 = 1.18/s delta, NOT 1.80/s!)
+    p_gt = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        sp_pre="seething_hob_berserk_vit2",
+        gs_override={"use_ws3_greentusk": True},
+        opt_override={"use_blood_rage": False},
+        ss_override={"Eviscerate": ev_bar},
+        drop_travel=True,
+    )
+    r_gt, *_ = opt._replay_tier("chase", p_gt, impale_max_states=32)
+    delta_frenzy_s = float(r_gt["clear_skill_detail"]["frenzy_gen_s"]) - float(
+        r_no_br["clear_skill_detail"]["frenzy_gen_s"]
+    )
+    assert 0.80 <= delta_frenzy_s <= 1.20, f"WS3 Engage Frenzy/s must be 3.30/period (~1.05/s), got {delta_frenzy_s}"
+    # And shipped Chase must NOT rely on clunky WS3 Greentusk melee-swap Engage!
+    assert not bool((saved_maa_results["chase"].get("ws3_greentusk") or {}).get("active", False))
+
+
+def test_chase_passes_75pct_exp_boss_floor_against_seething_honed_blade_benchmark(saved_maa_results: dict) -> None:
+    """Round-2 #1: Shipped Chase strictly passes >=75.0% Std, Exp, and Clear against Honed Blade + Seething Metal + Berserk."""
+    ch = saved_maa_results["chase"]
+    se = ch["search_evidence"]
+    ref = se["damage_optimum_ref"]
+    fc = se["fun_comfort_breakdown"]
+    assert float(fc["std_ratio"]) >= 0.75
+    assert float(fc["exp_ratio"]) >= 0.75
+    assert float(fc["clear_ratio"]) >= 0.75
+    # Verify shipped Chase EXP boss DPS >= 75.0% of direct Honed Blade + seething_hob_berserk_vit2 + pure Cyclone 5L replay!
+    p_bench = opt._make_fc_variant_payload(
+        copy.deepcopy(ch),
+        clear_skill_mode="cyclone",
+        sp_pre="seething_hob_berserk_vit2",
+        anoint_override="Honed Blade",
+        gs_override={"amulet_mode": "rare_melee_spirit_attr", "use_ws3_greentusk": False},
+        opt_override={"use_blood_rage": False, "use_slicing_winds": False},
+        ss_override={"Cyclone": ["Close Combat II", "Rageforged II", "Momentum", "Burgeon II", "Rage III"]},
+        drop_travel=True,
+    )
+    r_bench, *_ = opt._replay_tier("chase", p_bench, impale_max_states=64)
+    bench_exp = float(r_bench["bossing"]["exp_eff_dps_32m"])
+    assert float(ch["bossing"]["exp_eff_dps_32m"]) >= 0.75 * max(float(ref["opt_boss_exp"]), bench_exp)
+
+
+# ---------------------------------------------------------------------------
+# PR #74 Round-3 Final Polish Regression Tests (Unified Rage Budget, Berserk Drain Isolation, Blood Rage Gem Level)
+# ---------------------------------------------------------------------------
+
+
+def test_eviscerate_unified_map_rage_budget_never_double_counts_rageforged_and_blood_rage(
+    saved_maa_results: dict,
+) -> None:
+    """Round-3 #1: rageforged_rage_s + blood_rage_consumed_s <= ev_rage_gen_s strictly on Late & Chase Eviscerate."""
+    for tier in ("late", "chase"):
+        row = copy.deepcopy(saved_maa_results[tier])
+        r, *_ = opt._replay_tier(tier, row, impale_max_states=32)
+        det = r["clear_skill_detail"]
+        if det.get("mode") == "eviscerate":
+            gen_s = float(det["ev_rage_gen_s"])
+            rf2_s = float(det["rageforged_rage_s"])
+            br_s = float(det["blood_rage_consumed_s"])
+            assert rf2_s + br_s <= gen_s + 1e-4, f"{tier}: Rage double-counted ({rf2_s} + {br_s} > {gen_s})"
+            # Also explicitly test Rageforged II + Blood Rage together on Eviscerate!
+            p_both = opt._make_fc_variant_payload(
+                row,
+                clear_skill_mode="eviscerate",
+                opt_override={"use_blood_rage": True},
+                ss_override={
+                    "Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"],
+                    "Blood Rage": [],
+                },
+                drop_travel=False,
+            )
+            r_both, *_ = opt._replay_tier(tier, p_both, impale_max_states=32)
+            det_b = r_both["clear_skill_detail"]
+            assert float(det_b["rageforged_rage_s"]) + float(det_b["blood_rage_consumed_s"]) <= (
+                float(det_b["ev_rage_gen_s"]) + 1e-4
+            )
+
+
+def test_eviscerate_clear_berserk_drain_is_isolated_from_cyclone_rage3(saved_maa_results: dict) -> None:
+    """Round-3 #2: Swapping Cyclone's Rage III -> Mobility produces 0.0 delta on Eviscerate clear Berserk drain & cost."""
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    ev_bar = ["Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Rage III"]
+    p_cyc_r3 = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        sp_pre="hob_attr_berserk_vit2",
+        opt_override={"use_blood_rage": True},
+        ss_override={
+            "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Blade Eruption"],
+            "Eviscerate": ev_bar,
+            "Blood Rage": [],
+        },
+        drop_travel=False,
+    )
+    p_cyc_mob = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        sp_pre="hob_attr_berserk_vit2",
+        opt_override={"use_blood_rage": True},
+        ss_override={
+            "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Mobility", "Blade Eruption"],
+            "Eviscerate": ev_bar,
+            "Blood Rage": [],
+        },
+        drop_travel=False,
+    )
+    r_r3, *_ = opt._replay_tier("chase", p_cyc_r3, impale_max_states=32)
+    r_mob, *_ = opt._replay_tier("chase", p_cyc_mob, impale_max_states=32)
+    assert float(r_r3["clear_skill_detail"]["ev_berserk_drain_s"]) > 0.0
+    assert r_mob["clear_skill_detail"]["ev_berserk_drain_s"] == r_r3["clear_skill_detail"]["ev_berserk_drain_s"]
+    assert r_mob["offense"]["sustain_detail"]["clear_cost_s"] == r_r3["offense"]["sustain_detail"]["clear_cost_s"]
+
+
+def test_blood_rage_uses_exact_exported_gem_level_cd_and_life_cost(saved_maa_results: dict) -> None:
+    """Round-3 #3: Late uses exact Lv19 (8.1s, 31 Life) and Chase uses Lv20 (8.0s, 33 Life) per act_str.lua:23023-23060."""
+    late = copy.deepcopy(saved_maa_results["late"])
+    p_late_br = opt._make_fc_variant_payload(
+        late,
+        clear_skill_mode="eviscerate",
+        opt_override={"use_blood_rage": True},
+        ss_override={
+            "Eviscerate": ["Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Rage III"],
+            "Blood Rage": [],
+        },
+        drop_travel=False,
+    )
+    r_late, *_ = opt._replay_tier("late", p_late_br, impale_max_states=32)
+    det_l = r_late["clear_skill_detail"]
+    assert det_l["blood_rage_active"] is True
+    assert det_l["blood_rage_lv"] == 19
+    assert det_l["blood_rage_base_cd_s"] == pytest.approx(8.1, abs=1e-6)
+    assert det_l["blood_rage_life_cost"] == pytest.approx(31.0, abs=1e-6)
+
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    p_chase_br = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        opt_override={"use_blood_rage": True},
+        ss_override={
+            "Eviscerate": ["Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Rage III"],
+            "Blood Rage": [],
+        },
+        drop_travel=False,
+    )
+    r_chase, *_ = opt._replay_tier("chase", p_chase_br, impale_max_states=32)
+    det_c = r_chase["clear_skill_detail"]
+    assert det_c["blood_rage_active"] is True
+    assert det_c["blood_rage_lv"] == 20
+    assert det_c["blood_rage_base_cd_s"] == pytest.approx(8.0, abs=1e-6)
+    assert det_c["blood_rage_life_cost"] == pytest.approx(33.0, abs=1e-6)

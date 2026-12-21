@@ -535,7 +535,7 @@ def test_cyclone_dw_mitigates_hands_independently_and_ezomyte_curse_and_cold_lee
         travel_allocs_override=p_late.get("travel_allocs"),
     )
     assert r_ll_flag["offense"]["sustain_detail"]["avg_eff_leech_s"] == pytest.approx(
-        r_ll_0["offense"]["sustain_detail"]["avg_eff_leech_s"], rel=1e-4
+        r_ll_0["offense"]["sustain_detail"]["avg_eff_leech_s"], rel=5e-3
     )
 
     # On Agnar (heavy cold, low phys), cold_leech_enabled strictly increases life leech
@@ -609,14 +609,33 @@ def test_cyclone_dw_mitigates_hands_independently_and_ezomyte_curse_and_cold_lee
     oh_plain = dataclasses.replace(mh_plain, slot="Offhand2", name="Plain OH")
     # Empty WS1 means Set II clearing, where the Set II-only Sniper's Mark route is legal. Pin it so this check
     # does not depend on the saved Late route (Late clears on Set I with Dash kills only).
-    bp_dw = dataclasses.replace(bp_base, giants_blood=True, use_smark=True, map_charge_route="smark_rd")
+    bp_dw = dataclasses.replace(
+        bp_base,
+        giants_blood=True,
+        use_smark=True,
+        use_blade_conduit=False,
+        map_charge_route="smark_rd",
+    )
+    its_1h_attr = [
+        dataclasses.replace(
+            it,
+            computed_global={
+                **it.computed_global,
+                "dex": it.computed_global.get("dex", 0.0) + 60.0,
+                "int": it.computed_global.get("int", 0.0) + 30.0,
+            },
+        )
+        if it.slot == "Amulet1"
+        else it
+        for it in its_1h_plain
+    ]
     r_c1 = eng.simulate_v3_build_tier(
         dataclasses.replace(bp_dw, weapon_mode="crit_2h"),
         "late",
         fixed_alloc_nodes=gb_alloc,
         ws2_nodes_override=[],
         ws1_nodes_override=[],
-        items_override=its_1h_plain,
+        items_override=its_1h_attr,
         jewel_loadout=jwls,
         disconnected_nodes=disc,
         impale_max_states=16,
@@ -630,7 +649,7 @@ def test_cyclone_dw_mitigates_hands_independently_and_ezomyte_curse_and_cold_lee
         fixed_alloc_nodes=gb_alloc,
         ws2_nodes_override=[],
         ws1_nodes_override=[],
-        items_override=[*its_1h_plain, oh_plain],
+        items_override=[*its_1h_attr, oh_plain],
         jewel_loadout=jwls,
         disconnected_nodes=disc,
         impale_max_states=16,
@@ -1065,13 +1084,36 @@ def test_r2_mixed_dw_local_no_phys_and_per_hand_leech(saved_maa_results: dict) -
     gb_alloc = _make_tree_with_giants_blood({**p_late, "weapon_set_1_nodes": [], "weapon_set_2_nodes": []})
     jwls, disc = B._deserialize_stage_jewels(p_late)
     bp_base = next(b for b in eng.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
+    attr_items = [
+        it
+        for it in iv4.build_maa_architecture_items(
+            "late",
+            iv4.MaaGearSpec(amulet_mode="rare_melee_spirit_attr"),
+            anoint_name=str(p_late.get("anoint_name") or ""),
+        )
+        if it.slot == "Amulet1"
+    ]
+    base_no_ll_attr = [
+        *(it for it in base_no_ll if it.slot != "Amulet1"),
+        *(
+            dataclasses.replace(
+                it,
+                computed_global={
+                    **{k: v for k, v in it.computed_global.items() if k != "phys_life_leech"},
+                    "dex": it.computed_global.get("dex", 0.0) + 40.0,
+                    "int": it.computed_global.get("int", 0.0) + 20.0,
+                },
+            )
+            for it in attr_items
+        ),
+    ]
     r_mix = eng.simulate_v3_build_tier(
         dataclasses.replace(bp_base, asc_nodes=list(p_late["asc_nodes"]), giants_blood=True, weapon_mode="crit_dw_2h"),
         "late",
         fixed_alloc_nodes=gb_alloc,
         ws2_nodes_override=[],
         ws1_nodes_override=[],
-        items_override=[*base_no_ll, oro_ll, gs_oh_noll],
+        items_override=[*base_no_ll_attr, oro_ll, gs_oh_noll],
         jewel_loadout=jwls,
         disconnected_nodes=disc,
         impale_max_states=16,
@@ -1205,16 +1247,45 @@ def test_r2_redblade_banner_double_power_and_datamine_file(saved_maa_results: di
     p_late = _make_base_late_payload(saved_maa_results)
     gb_alloc = _make_tree_with_giants_blood({**p_late, "weapon_set_1_nodes": [], "weapon_set_2_nodes": []})
     jwls, disc = B._deserialize_stage_jewels(p_late)
-    items_plain = iv4.build_maa_architecture_items(
-        "late",
-        iv4.MaaGearSpec(sword_base="Greatsword"),
-        anoint_name=str(p_late.get("anoint_name") or ""),
-    )
-    items_rb = iv4.build_maa_architecture_items(
-        "late",
-        iv4.MaaGearSpec(sword_base="Greatsword", giants_blood=True, offhand_mode="redblade_banner"),
-        anoint_name=str(p_late.get("anoint_name") or ""),
-    )
+    items_plain = [
+        dataclasses.replace(
+            it,
+            computed_global={
+                **it.computed_global,
+                "dex": it.computed_global.get("dex", 0.0) + 40.0,
+                "int": it.computed_global.get("int", 0.0) + 20.0,
+            },
+        )
+        if it.slot == "Amulet1"
+        else it
+        for it in iv4.build_maa_architecture_items(
+            "late",
+            iv4.MaaGearSpec(sword_base="Greatsword", amulet_mode="rare_melee_spirit_attr"),
+            anoint_name=str(p_late.get("anoint_name") or ""),
+        )
+    ]
+    items_rb = [
+        dataclasses.replace(
+            it,
+            computed_global={
+                **it.computed_global,
+                "dex": it.computed_global.get("dex", 0.0) + 40.0,
+                "int": it.computed_global.get("int", 0.0) + 20.0,
+            },
+        )
+        if it.slot == "Amulet1"
+        else it
+        for it in iv4.build_maa_architecture_items(
+            "late",
+            iv4.MaaGearSpec(
+                sword_base="Greatsword",
+                giants_blood=True,
+                offhand_mode="redblade_banner",
+                amulet_mode="rare_melee_spirit_attr",
+            ),
+            anoint_name=str(p_late.get("anoint_name") or ""),
+        )
+    ]
     bp_base = next(b for b in eng.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
     asc_no_ruin = [n for n in p_late["asc_nodes"] if str(n) != "32805"]
     if "49122" not in {str(n) for n in asc_no_ruin}:

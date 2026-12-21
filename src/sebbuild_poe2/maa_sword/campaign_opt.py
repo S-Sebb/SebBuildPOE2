@@ -1035,25 +1035,27 @@ def campaign_items_to_summary(items: Sequence[IB.LiteralItem]) -> list[dict]:
 # `Combo Finisher II` stays an endgame-only Worldcutter link.
 CAMPAIGN_NO_COMBO_FINISHER_ACTS: frozenset[int] = frozenset({3, 4, 5, 6})
 CAMPAIGN_WC_ZERO_WAIT_SUPPORTS: tuple[str, ...] = (
-    "Concentrated Area",
-    "Rageforged II",
-    "Rageforged I",
-    "Stoicism II",
-    "Stoicism I",
-    "Ancestral Call II",
-    "Ancestral Call I",
-    "Heavy Swing",
+    "Rapid Attacks II",
     "Close Combat II",
     "Close Combat I",
     "Brutality II",
     "Brutality I",
-    "Execute II",
-    "Execute I",
-    "Heft",
     "Burgeon II",
     "Burgeon I",
+    "Heft",
+    "Execute II",
+    "Execute I",
+    "Rapid Attacks I",
+    "Rageforged II",
+    "Rageforged I",
     "Efficiency I",
     "Fire Attunement",
+    "Ancestral Call II",
+    "Ancestral Call I",
+    "Heavy Swing",
+    "Stoicism II",
+    "Stoicism I",
+    "Concentrated Area",
 )
 
 # Priority-1 GGPK verified campaign skill constants (`act_str.lua`, `act_dex.lua`, `act_int.lua`)
@@ -1694,6 +1696,32 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 ],
             },
             {
+                "id": "a3_wc_fast_wide_bc_cyc_pin_cf_attr",
+                "main_boss": ("Worldcutter", ("Rapid Attacks I", "Brutality II", "Burgeon I")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency I", "Stomping Ground", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery I", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I", "Perpetual Charge")),
+                    ("Blade Conduit", ("Lightning Attunement", "Cooldown Recovery I", "Efficiency I")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("Attrition", ()),
+                ],
+            },
+            {
+                "id": "a3_perforate_conc_cresc_brut2_bc_cyc_pin_cf_attr",
+                "main_boss": ("Perforate", ("Concentrated Area", "Crescendo I", "Brutality II")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency I", "Stomping Ground", "Rapid Attacks I")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery I", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I", "Perpetual Charge")),
+                    ("Blade Conduit", ("Lightning Attunement", "Cooldown Recovery I", "Efficiency I")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("Attrition", ()),
+                ],
+            },
+            {
                 "id": "a3_perforate_conc_cresc_stoic_cyc_pin_cf_wb_br",
                 "main_boss": ("Perforate", ("Concentrated Area", "Crescendo I", "Stoicism I")),
                 "main_clear": ("Cyclone", ("Mobility", "Momentum", "Pin")),
@@ -1877,6 +1905,20 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 ],
             },
             {
+                "id": "a4_wc_fast_wide_bc_sb_cyc_pin_cf_attr",
+                "main_boss": ("Worldcutter", ("Rapid Attacks II", "Close Combat I", "Brutality II", "Burgeon II")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Efficiency II", "Perpetual Charge")),
+                    ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Sandblast", ("Concentrated Area", "Close Combat I", "Brutality II")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("Attrition", ()),
+                ],
+            },
+            {
                 "id": "a4_perforate_conc_cresc2_rf1_sb_cyc_pin_cf_wb",
                 "main_boss": ("Perforate", ("Concentrated Area", "Crescendo II", "Rageforged I", "Brutality II")),
                 "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
@@ -2012,6 +2054,21 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 "buffs": [
                     ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
                     ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
+                    ("Sandblast", ("Concentrated Area", "Close Combat II", "Heft")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("Attrition", ("Precision I",)),
+                ],
+            },
+            {
+                "id": f"a{act_num}_wc_fast_wide_bc_sb_cyc_pin_cf_hob_attr",
+                "main_boss": ("Worldcutter", ("Rapid Attacks II", "Close Combat II", "Brutality II", "Burgeon II")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
+                    ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
                     ("Sandblast", ("Concentrated Area", "Close Combat II", "Heft")),
                     ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
                     ("Combat Frenzy", ("Charge Profusion I",)),
@@ -2244,11 +2301,14 @@ def _support_multipliers(
             more_area_dmg *= 1.30
             more_aoe_m *= 0.50
         elif sn == "Stoicism I":
-            # Priority-1 `sup_str.lua:SupportStoicismPlayer`: +4%/s up to +30% MORE attack dmg, 0% cost mult.
-            more_dmg *= 1.16 if is_boss else 1.12
+            # Priority-1 `sup_str.lua:SupportStoicismPlayer`: +4%/s up to +30% MORE attack dmg, 0% cost mult,
+            # resets on Dodge Roll or Travel Skill (`Rending Dash`). Realistic campaign dodge cadence (~3s boss ->
+            # 1.5s avg stationary = +6.0%; ~1.6s clear -> 0.8s avg stationary = +3.2%).
+            more_dmg *= 1.06 if is_boss else 1.032
         elif sn == "Stoicism II":
-            # Priority-1 `Stoicism_II.txt`, `sup_str.lua:SupportStoicismPlayerTwo`: +5%/s up to +30% MORE, 0% cost.
-            more_dmg *= 1.20 if is_boss else 1.15
+            # Priority-1 `Stoicism_II.txt:45-46`, `sup_str.lua:SupportStoicismPlayerTwo`: +5%/s, 0% cost mult,
+            # resets on Dodge Roll or Travel Skill. Realistic campaign dodge cadence (1.5s boss -> +7.5%; 0.8s clear -> +4.0%).
+            more_dmg *= 1.075 if is_boss else 1.04
         elif sn == "Rageforged I":
             # Priority-1 `sup_str.lua:SupportRageforgedPlayer`: consumes 10 Rage for +35% MORE dmg, 0% cost.
             rageforged_tier = max(rageforged_tier, 1.0)
@@ -4326,6 +4386,61 @@ def evaluate_campaign_act(
         else (8.0 * c_m_off[0] / max(0.1, c_m_off[4]) if (need_cyc_combo and c_m_off is not None) else 0.0)
     )
     period_b = b_m_off[0] + cyc_combo_build_time_s
+
+    # Priority-1 Campaign Worldcutter moving-boss AoE coverage & Light Stun channel-interruption safety:
+    # - `compute_wc_moving_boss_coverage_proxy` + swing-time moving-boss line-miss factor (`Concentrated Area` = -50% AoE -> 0.707-0.748x radius)
+    # - `CalcDefence.lua:2727-2810`, `Data/Misc.lua:48-49`, `Worldcutter.txt:64` (0Q campaign Worldcutter -> wc_stun_thresh_q = 0)
+    wc_channel_s = round(float(b_m_off[0]), 3) if boss_sk == "Worldcutter" else 0.0
+    wc_aoe_radius_mult = (
+        round(
+            math.sqrt(
+                max(0.1, (1.0 + (st["inc_aoe"] + gg.get("inc_aoe", 0.0) + bm["inc_aoe"]) / 100.0) * bm["more_aoe_m"])
+            ),
+            3,
+        )
+        if boss_sk == "Worldcutter"
+        else 1.0
+    )
+    wc_cov_proxy = E.compute_wc_moving_boss_coverage_proxy(wc_aoe_radius_mult) if boss_sk == "Worldcutter" else 1.0
+    wc_stun_thresh = (
+        max_life
+        + st.get("flat_stun_threshold", 0.0)
+        + st.get("stun_threshold_per_str", 0.0) * tot_s
+        + st.get("stun_threshold_per_dex", 0.0) * tot_d
+        + gg.get("stun_threshold", 0.0)
+    ) * (
+        1.0
+        + (
+            st.get("inc_stun_threshold", 0.0)
+            + (st.get("inc_stun_threshold_channelling", 0.0) if boss_sk == "Worldcutter" else 0.0)
+            + st.get("inc_stun_threshold_per_rage", 0.0) * avg_rage_boss_25s
+        )
+        / 100.0
+    )
+    wc_light_stun_chance_pct = 0.0
+    wc_effective_landing_mult = 1.0
+    if boss_sk == "Worldcutter":
+        _bench_boss_melee_raw = float(spec["boss_incoming_dps"]) * 1.5
+        _bench_taken = _bench_boss_melee_raw * (1.0 - M.enemy_armour_reduction(armour, _bench_boss_melee_raw))
+        _wc_ls_p = E.compute_monster_melee_light_stun_chance(
+            _bench_taken,
+            0.0,
+            wc_stun_thresh,
+            unwavering_stance=(st.get("unwavering_stance", 0.0) > 0.5),
+            es_above_hit=False,
+        )
+        wc_light_stun_chance_pct = round(_wc_ls_p * 100.0, 2)
+        _exp_hits_in_chan = (wc_channel_s / 1.5) * avoid_mult
+        _wc_p_cancel = 1.0 - (1.0 - _wc_ls_p) ** max(0.0, _exp_hits_in_chan)
+        _wc_move_miss_mult = wc_cov_proxy * (
+            1.0
+            if wc_aoe_radius_mult >= 1.0
+            else max(0.60, 1.0 - 0.65 * (1.0 - wc_aoe_radius_mult) * (wc_channel_s / 1.75))
+        )
+        _wc_long_chan_mult = 1.0 / (1.0 + max(0.0, wc_channel_s - 1.95) * 0.55)
+        _wc_chan_safe_mult = max(0.50, 1.0 - 0.60 * _wc_p_cancel) * _wc_long_chan_mult
+        wc_effective_landing_mult = round(_wc_move_miss_mult * _wc_chan_safe_mult, 4)
+        boss_dps = boss_dps * wc_effective_landing_mult
     boss_tl = {
         "mana_ok": (snap_25s["failed_casts_b"] == 0),
         "life_ok": (snap_25s["min_life_b"] > 0.0),
@@ -4975,6 +5090,12 @@ def evaluate_campaign_act(
         "hoa_bonus_dps": round(hoa_bonus_dps, 1),
         "wb_uptime_b": round(wb_uptime_b, 4),
         "boss_period_s": round(period_b, 3),
+        "wc_channel_s": wc_channel_s,
+        "wc_aoe_radius_mult": wc_aoe_radius_mult,
+        "wc_moving_boss_coverage_proxy": wc_cov_proxy,
+        "wc_stun_thresh": round(wc_stun_thresh, 1),
+        "wc_light_stun_chance_pct": wc_light_stun_chance_pct,
+        "wc_effective_landing_mult": wc_effective_landing_mult,
         "cyc_combo_build_time_s": round(cyc_combo_build_time_s, 3),
         "life": round(max_life),
         "mana": round(max_mana),

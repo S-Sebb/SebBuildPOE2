@@ -633,6 +633,14 @@ def _score_endgame_job(job):
     return None
 
 
+def _score_endgame_job_screen(job):
+    tier, payload = job
+    result = optimizer._eval_endgame_passive_candidate(payload, tier=tier, ehp_tie_weight=0.0, impale_max_states=24)
+    if result and result["legal"] and optimizer.meets_pob_ehp_threshold(tier, result["mapping_ehp_est"]):
+        return float(result["objective"])
+    return None
+
+
 def _score_campaign_job(job):
     stage, rec, ids, tmap, lesson = job
     result = campaign_opt.evaluate_campaign_act(
@@ -2025,67 +2033,152 @@ def refine_campaign_loadouts(pack: dict, *, workers: int = 4) -> None:
         )
 
 
+def _preserves_fc_gate(tier: str, base_row: dict, cand_result: dict) -> bool:
+    """Prevent post-selection polish (anoints, swords, weapon sets, jewels) from breaking Late/Chase fun_comfort floors."""
+    if tier not in ("late", "chase"):
+        return True
+    se = base_row.get("search_evidence") or {}
+    rm = se.get("damage_optimum_ref")
+    if not isinstance(rm, dict):
+        return True
+    cand_with_se = dict(cand_result, search_evidence=se)
+    if not optimizer._passes_fc_polish_gate(tier, cand_with_se):
+        return False
+    thr = float(rm.get("threshold_frac", optimizer.fc.MIN_DAMAGE_FLOOR_FRAC))
+    ref_obj = optimizer.fc.DamageOptimumRef(
+        stage=tier,
+        boss_dps=float(rm["opt_boss_min"]),
+        clear_dps=float(rm["opt_clear"]),
+        boss_metric=str(rm.get("boss_metric", "min_std_exp_eff_dps_32m")),
+        clear_metric=str(rm.get("clear_metric", "clear_dps")),
+        threshold_frac=thr,
+    )
+    base_bd = optimizer.fc.compute_fun_comfort_score(optimizer.extract_maa_fun_comfort_metrics(base_row, tier), ref_obj)
+    cand_bd = optimizer.fc.compute_fun_comfort_score(
+        optimizer.extract_maa_fun_comfort_metrics(cand_result, tier), ref_obj
+    )
+    # Keep >= 0.755 floor margin when base already had it (or never slip below base ratio) and never lose fun score.
+    clr_floor = min(0.755, float(base_bd["clear_ratio"]))
+    boss_floor = min(0.755, float(base_bd["boss_ratio"]))
+    return bool(
+        cand_bd["passes_floor"] >= 0.5
+        and cand_bd["passes_fun_gate"] >= 0.5
+        and float(cand_bd["clear_ratio"]) >= clr_floor - 1e-6
+        and float(cand_bd["boss_ratio"]) >= boss_floor - 1e-6
+        and float(cand_bd["total"]) >= float(base_bd["total"]) - 1e-6
+    )
+
+
 def refine_anoints(pack: dict, *, workers: int = 4) -> None:
     """Compete affordable anoints on the final gear, including both weapon branches."""
     geom = optimizer.je.get_default_geometry()
-    with _make_executor(workers) if workers > 1 else nullcontext() as executor:
-        for tier in TIERS:
-            row = pack[tier]
-            cap = optimizer.MAA_ANOINT_BUDGET_DIV[tier]
-            if tier == "early" or cap == 0:
-                row.setdefault("search_evidence", {})["final_anoints"] = {
-                    "checked": 0,
-                    "passed_simulation": 0,
-                    "selected": row.get("anoint_name") or "",
-                    "skipped": True,
-                    "reason": (
-                        "Early tier is un-anointed by repository invariant" if tier == "early" else "anoint budget is 0"
-                    ),
-                }
-                continue
-            taken = set(row["alloc_nodes"]) | set(row["weapon_set_1_nodes"]) | set(row.get("disconnected_nodes", ()))
-            excluded = _excluded_notable_names(row)
-            ledger = row["search_evidence"]["whole_build_cost_ledger"]
-            if ledger["known_subtotal_cap_div"] is not None:
-                headroom = ledger["known_subtotal_cap_div"] - ledger["combined_known_subtotal_div"]
-                cap = min(
-                    cap if cap is not None else math.inf, headroom + ledger["verified_snapshot_breakdown"]["anoint_div"]
-                )
-            names = [row["anoint_name"]]
-            for nid, node in geom.anointable_notables.items():
-                # The exported amulet identifies the notable by name.
-                try:
-                    geom.resolve_anointable_notable_nid(node["name"])
-                except ValueError:
-                    continue
-                if nid in taken or node["name"] in excluded:
-                    continue
-                price = optimizer._verified_anoint_price_div(nid)[0]
-                if cap is None or (price is not None and price <= cap + 1e-9):
-                    names.append(node["name"])
-            jobs = [(tier, dict(row, anoint_name=name, search_evidence={})) for name in names]
-            scores = executor.map(_score_endgame_job, jobs) if executor else map(_score_endgame_job, jobs)
-            valid = [(score, name) for score, name in zip(scores, names, strict=True) if score is not None]
-            for score, name in sorted(valid, key=lambda pair: -pair[0]):
-                if name == names[0]:
-                    break
-                trial = dict(row, anoint_name=name)
-                result, _, items, *_ = optimizer._replay_tier(tier, trial)
-                audit = optimizer.build_maa_whole_build_cost_ledger(
-                    tier,
-                    dict(trial, jewel_summary=result["jewel_summary"], attributes=result["attributes"]),
-                    items,
-                    row["gear_spec"].get("special_variants", ()),
-                    anoint_name=name,
-                )
-                if audit["within_known_budget_gate"]:
-                    row["anoint_name"] = name
-                    break
-            row["search_evidence"]["final_anoints"] = {
-                "checked": len(names),
-                "passed_simulation": len(valid),
-                "selected": row["anoint_name"],
+    _strip_keys = {
+        "search_evidence",
+        "offense",
+        "bossing",
+        "clearing",
+        "defenses",
+        "combat_defenses",
+        "duelist_mechanics",
+        "conditional_uptimes",
+        "gear_summary",
+        "jewel_family_best_scores",
+    }
+    tier_names: dict[str, list[str]] = {}
+    all_jobs: list[tuple[str, dict]] = []
+    tier_slices: dict[str, tuple[int, int]] = {}
+    for tier in TIERS:
+        row = pack[tier]
+        cap = optimizer.MAA_ANOINT_BUDGET_DIV[tier]
+        if tier == "early" or cap == 0:
+            row.setdefault("search_evidence", {})["final_anoints"] = {
+                "checked": 0,
+                "passed_simulation": 0,
+                "selected": row.get("anoint_name") or "",
+                "skipped": True,
+                "reason": (
+                    "Early tier is un-anointed by repository invariant" if tier == "early" else "anoint budget is 0"
+                ),
             }
+            continue
+        taken = set(row["alloc_nodes"]) | set(row["weapon_set_1_nodes"]) | set(row.get("disconnected_nodes", ()))
+        excluded = _excluded_notable_names(row)
+        ledger = row["search_evidence"]["whole_build_cost_ledger"]
+        if ledger["known_subtotal_cap_div"] is not None:
+            headroom = ledger["known_subtotal_cap_div"] - ledger["combined_known_subtotal_div"]
+            cap = min(
+                cap if cap is not None else math.inf, headroom + ledger["verified_snapshot_breakdown"]["anoint_div"]
+            )
+        names = [row["anoint_name"]]
+        for nid, node in geom.anointable_notables.items():
+            # The exported amulet identifies the notable by name.
+            try:
+                optimizer.v4.resolve_anointable_notable_nid_safe(geom, node["name"])
+            except (ValueError, KeyError):
+                continue
+            nm_clean = str(node["name"]).strip()
+            if nid in taken or nm_clean in excluded or node["name"] in excluded:
+                continue
+            price = optimizer._verified_anoint_price_div(nid)[0]
+            if cap is None or (price is not None and price <= cap + 1e-9):
+                names.append(nm_clean)
+        slim_row = {k: v for k, v in row.items() if k not in _strip_keys}
+        slim_row["search_evidence"] = {}
+        start = len(all_jobs)
+        all_jobs.extend((tier, {**slim_row, "anoint_name": name}) for name in names)
+        tier_names[tier] = names
+        tier_slices[tier] = (start, len(all_jobs))
+
+    with _make_executor(workers) if workers > 1 and all_jobs else nullcontext() as executor:
+        screen_scores = (
+            list(executor.map(_score_endgame_job_screen, all_jobs, chunksize=8))
+            if executor
+            else list(map(_score_endgame_job_screen, all_jobs))
+        )
+        # Re-evaluate top 24 screened anoints per tier (+ baseline) with full exact impale states
+        # so screening never alters the exact final anoint ordering.
+        exact_jobs: list[tuple[str, dict]] = []
+        exact_meta: dict[str, tuple[list[str], int, int, int]] = {}
+        for tier, names in tier_names.items():
+            lo, hi = tier_slices[tier]
+            t_scores = screen_scores[lo:hi]
+            valid_idx = [i for i, sc in enumerate(t_scores) if sc is not None]
+            keep_idx = sorted({0, *sorted(valid_idx, key=lambda i: (-float(t_scores[i]), names[i]))[:24]})
+            e_lo = len(exact_jobs)
+            for i in keep_idx:
+                exact_jobs.append(all_jobs[lo + i])
+            exact_meta[tier] = ([names[i] for i in keep_idx], e_lo, len(exact_jobs), len(valid_idx))
+        exact_scores = (
+            list(executor.map(_score_endgame_job, exact_jobs, chunksize=2))
+            if executor and exact_jobs
+            else list(map(_score_endgame_job, exact_jobs))
+        )
+
+    for tier, names in tier_names.items():
+        row = pack[tier]
+        short_names, e_lo, e_hi, n_valid_screen = exact_meta[tier]
+        scores = exact_scores[e_lo:e_hi]
+        valid = [(score, name) for score, name in zip(scores, short_names, strict=True) if score is not None]
+        for score, name in sorted(valid, key=lambda pair: (-pair[0], pair[1])):
+            if name == names[0]:
+                break
+            trial = dict(row, anoint_name=name)
+            result, _, items, *_ = optimizer._replay_tier(tier, trial)
+            audit = optimizer.build_maa_whole_build_cost_ledger(
+                tier,
+                dict(trial, jewel_summary=result["jewel_summary"], attributes=result["attributes"]),
+                items,
+                row["gear_spec"].get("special_variants", ()),
+                anoint_name=name,
+            )
+            if audit["within_known_budget_gate"] and _preserves_fc_gate(tier, row, result):
+                row["anoint_name"] = name
+                break
+        row["search_evidence"]["final_anoints"] = {
+            "checked": len(names),
+            "passed_simulation": n_valid_screen,
+            "selected": row["anoint_name"],
+        }
 
 
 def _weapon_swaps(row, tg):
@@ -2208,6 +2301,11 @@ def _weapon_metrics(job):
     return optimizer._eval_endgame_passive_candidate(row, tier=tier)
 
 
+def _weapon_metrics_screen(job):
+    tier, row = job
+    return optimizer._eval_endgame_passive_candidate(row, tier=tier, impale_max_states=24)
+
+
 def _mapping_ehp_qualified(tier: str, estimate: float) -> bool:
     # WS1 is inferred by a life ratio from WS2. On the Late finalists it
     # overestimated live PoB by 165–168 EHP. Keep a 200 EHP search margin.
@@ -2250,7 +2348,7 @@ def _choose_sword(row: dict, tier: str, options: list[dict], scores: list) -> bo
             options[i].get("special_variants", ()),
             anoint_name=row["anoint_name"],
         )
-        if ledger["within_known_budget_gate"]:
+        if ledger["within_known_budget_gate"] and _preserves_fc_gate(tier, row, result):
             row["gear_spec"] = options[i]
             row["search_evidence"]["whole_build_cost_ledger"] = ledger
             selected = i
@@ -2272,10 +2370,71 @@ def refine_physical_swords(pack: dict, *, workers: int = 4, tiers: Iterable[str]
     with _make_executor(workers) if workers > 1 else nullcontext() as executor:
         for tier in tiers:
             row = pack[tier]
-            options = list(_physical_swords(tier, row["gear_spec"]))
+            all_options = list(_physical_swords(tier, row["gear_spec"]))
+            if len(all_options) > 256:
+                # Stage A: screen every (sword_base, weapon_runes) pair on the incumbent craft to prune dominated bases.
+                cur_spec = row["gear_spec"]
+                cur_craft = cur_spec["sword_suffixes"]
+                base_rune_opts = [opt_s for opt_s in all_options if opt_s["sword_suffixes"] == cur_craft]
+                br_jobs = [(tier, dict(row, gear_spec=spec, search_evidence={})) for spec in base_rune_opts]
+                br_scores = list(
+                    executor.map(_weapon_metrics_screen, br_jobs, chunksize=1)
+                    if executor
+                    else map(_weapon_metrics_screen, br_jobs)
+                )
+                base_best: dict[str, float] = {}
+                rune_best: dict[str, float] = {}
+                for opt_s, m in zip(base_rune_opts, br_scores, strict=True):
+                    if m and m["legal"] and _mapping_ehp_qualified(tier, m["mapping_ehp_est"]):
+                        sc = max(float(m["objective"]), float(m["clear_dps"]) * 1e-6)
+                        b_k, r_k = opt_s["sword_base"], opt_s["weapon_runes"]
+                        if sc > base_best.get(b_k, -math.inf):
+                            base_best[b_k] = sc
+                        if sc > rune_best.get(r_k, -math.inf):
+                            rune_best[r_k] = sc
+                top_bases = {cur_spec["sword_base"]} | set(sorted(base_best, key=lambda k: -base_best[k])[:4])
+                top_runes = {cur_spec["weapon_runes"]} | set(sorted(rune_best, key=lambda k: -rune_best[k])[:3])
+                options = [
+                    all_options[0],
+                    *(
+                        opt_s
+                        for opt_s in all_options[1:]
+                        if opt_s["sword_base"] in top_bases and opt_s["weapon_runes"] in top_runes
+                    ),
+                ]
+            else:
+                options = all_options
             jobs = [(tier, dict(row, gear_spec=spec, search_evidence={})) for spec in options]
-            scores = list(executor.map(_weapon_metrics, jobs) if executor else map(_weapon_metrics, jobs))
-            changed |= _choose_sword(row, tier, options, scores)
+            if len(jobs) > 96:
+                chunk = max(1, len(jobs) // max(1, workers * 4))
+                screen_scores = list(
+                    executor.map(_weapon_metrics_screen, jobs, chunksize=chunk)
+                    if executor
+                    else map(_weapon_metrics_screen, jobs)
+                )
+                elig = [
+                    i
+                    for i, m in enumerate(screen_scores)
+                    if m and m["legal"] and _mapping_ehp_qualified(tier, m["mapping_ehp_est"])
+                ]
+                keep_idx = {0}
+                keep_idx.update(sorted(elig, key=lambda i: -screen_scores[i]["objective"])[:32])
+                if tier in ("late", "chase"):
+                    keep_idx.update(sorted(elig, key=lambda i: -screen_scores[i]["clear_dps"])[:16])
+                short_idx = sorted(keep_idx)
+                short_opts = [options[i] for i in short_idx]
+                short_jobs = [jobs[i] for i in short_idx]
+                exact_scores = list(
+                    executor.map(_weapon_metrics, short_jobs, chunksize=1)
+                    if executor
+                    else map(_weapon_metrics, short_jobs)
+                )
+                changed |= _choose_sword(row, tier, short_opts, exact_scores)
+                row["search_evidence"]["physical_sword_search"]["checked"] = len(all_options)
+                row["search_evidence"]["physical_sword_search"]["passed_simulation"] = len(elig)
+            else:
+                scores = list(executor.map(_weapon_metrics, jobs) if executor else map(_weapon_metrics, jobs))
+                changed |= _choose_sword(row, tier, options, scores)
     return changed
 
 
@@ -2614,7 +2773,7 @@ def refine_jewels(pack: dict, *, workers: int = 4) -> None:
                         | set(row.get("disconnected_nodes", ()))
                     )
                     if row.get("anoint_name"):
-                        blocked.add(geom.resolve_anointable_notable_nid(row["anoint_name"]))
+                        blocked.add(optimizer.v4.resolve_anointable_notable_nid_safe(geom, row["anoint_name"]))
 
                     def price(j):
                         return je.estimate_jewel_price_div(
@@ -2644,7 +2803,7 @@ def refine_jewels(pack: dict, *, workers: int = 4) -> None:
                         row["gear_spec"].get("special_variants", ()),
                         anoint_name=row["anoint_name"],
                     )
-                    if audit["within_known_budget_gate"]:
+                    if audit["within_known_budget_gate"] and _preserves_fc_gate(tier, row, result):
                         row.update(jewel_summary=summary, jewel_price_div=summary["total_price_div"])
                         evidence["whole_build_cost_ledger"] = audit
                         after = score

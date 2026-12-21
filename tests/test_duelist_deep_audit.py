@@ -5,6 +5,7 @@ Sword skills, public meta tech, bespoke Knight (`Duelist2`), and all 3 MAA Warba
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import json
 import xml.etree.ElementTree as ET
@@ -84,8 +85,10 @@ def test_seething_metal_strict_buried_blade_and_ready_stance_gates() -> None:
     # Case 1: 30 Spirit reserved for Seething Metal, NO Buried Blade generator -> strictly inactive & 0 credit!
     p_no_bb = opt._make_fc_variant_payload(
         chase,
+        clear_skill_mode="cyclone",
         sp_pre="seething_hob_berserk_vit2",
-        gs_override={"amulet_mode": "rare_melee_spirit_attr"},
+        gs_override={"amulet_mode": "rare_melee_spirit_attr", "special_variants": ()},
+        ss_override={"Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Mobility"]},
         drop_travel=True,
     )
     res_no_bb, _, _, _, _ = opt._replay_tier("chase", p_no_bb)
@@ -104,7 +107,7 @@ def test_seething_metal_strict_buried_blade_and_ready_stance_gates() -> None:
         chase,
         clear_skill_mode="blade_plunge",
         sp_pre="seething_hob_berserk_vit2",
-        gs_override={"amulet_mode": "rare_melee_spirit_attr"},
+        gs_override={"amulet_mode": "rare_melee_spirit_attr", "special_variants": ()},
         rot_override={"use_bloodied_blade": False, "use_sand_scour": False, "map_stance_mode": "none"},
         opt_override={"use_rain_of_steel": True},
         drop_travel=True,
@@ -122,8 +125,10 @@ def test_seething_metal_strict_buried_blade_and_ready_stance_gates() -> None:
     # Case 3: 30 Spirit reserved + Rain of Steel Buried Blades + Ready Stance -> active + positive DPS + flashy credit!
     p_ros = opt._make_fc_variant_payload(
         chase,
+        clear_skill_mode="cyclone",
         sp_pre="seething_hob_berserk_vit2",
-        gs_override={"amulet_mode": "rare_melee_spirit_attr"},
+        gs_override={"amulet_mode": "rare_melee_spirit_attr", "special_variants": ()},
+        rot_override={"use_bloodied_blade": True, "map_stance_mode": "blood", "map_charge_route": "rd_kill"},
         opt_override={"use_rain_of_steel": True},
         drop_travel=True,
     )
@@ -141,7 +146,7 @@ def test_seething_metal_strict_buried_blade_and_ready_stance_gates() -> None:
 def test_rain_of_steel_honest_cast_time_sustain_and_manual_actions() -> None:
     """Supplemental Rain of Steel must apply 0.50x AS cast-time displacement, displaced Cyclone clear cost/leech, and setup_presses_per_10s."""
     d = _load_results()
-    chase = d["chase"]
+    chase = opt._make_fc_variant_payload(d["chase"], clear_skill_mode="cyclone")
     res_base, _, _, _, _ = opt._replay_tier("chase", chase)
     p_ros = opt._make_fc_variant_payload(chase, opt_override={"use_rain_of_steel": True}, drop_travel=True)
     res_ros, _, _, _, _ = opt._replay_tier("chase", p_ros)
@@ -160,7 +165,13 @@ def test_rain_of_steel_honest_cast_time_sustain_and_manual_actions() -> None:
         isinstance(a, dict) and a.get("skill") == "Rain of Steel"
         for a in res_ros["manual_actions"]["bossing"]["setup_actions"]
     )
-    assert any("Rain of Steel" in s for s in res_ros["manual_actions"]["mapping"]["optional_setup_inputs"])
+    assert any(
+        "Rain of Steel" in s
+        for s in (
+            list(res_ros["manual_actions"]["mapping"].get("optional_setup_inputs") or ())
+            + list(res_ros["manual_actions"]["mapping"].get("recurring_setup_inputs") or ())
+        )
+    )
 
 
 def test_ws3_greentusk_deterministic_swap_sensitivity_and_daresso_chariot() -> None:
@@ -268,7 +279,14 @@ def test_ws3_greentusk_deterministic_swap_sensitivity_and_daresso_chariot() -> N
 def test_all_three_warbands_require_ws3_weapon_and_export_cleanly() -> None:
     """Verify Redblade, Brinerot, and Mutewind require a dedicated Set III thrown sword (equipped, priced, exported)."""
     d = _load_results()
-    chase = d["chase"]
+    chase = copy.deepcopy(d["chase"])
+    chase["clear_skill_mode"] = "cyclone"
+    chase["gear_spec"] = {**chase["gear_spec"], "use_ws3_greentusk": False}
+    chase.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
+        {"use_slicing_winds": False, "map_stance_mode": "none", "map_charge_route": "none"}
+    )
+    chase["use_slicing_winds"] = False
+    chase.pop("travel_allocs", None)
     expected = {
         "maa_redblade_warband_malice": ("redblade", "Forge of the Molten One"),
         "maa_brinerot_warband_malice": ("brinerot", "Conduit of the Stormy Seas"),
@@ -296,7 +314,7 @@ def test_all_three_warbands_require_ws3_weapon_and_export_cleanly() -> None:
         p_wb = opt._make_fc_variant_payload(
             chase,
             asc_preset_override=preset,
-            gs_override={"ws3_warband_sword_base": "Greatsword"},
+            gs_override={"ws3_warband_sword_base": "Greatsword", "use_ws3_greentusk": False},
             drop_travel=True,
         )
         res_wb, _, it_wb, _, _ = opt._replay_tier("chase", p_wb)
