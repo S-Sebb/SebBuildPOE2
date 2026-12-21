@@ -2183,7 +2183,7 @@ def run_wc_resource_sim(
         p_e = ev_emp[ev_i]
         cr_ev = cyc_recs[ev_ci]
         ev_spend = float(event_cost_override[ev_i]) if use_cost_override else (ev_v * cost_scale)
-        if ev_k in ("cost_bb", "cost_icry", "cost_smark", "cost_wc", "cost_sb", "cost_bc"):
+        if ev_k in ("cost_bb", "cost_icry", "cost_smark", "cost_wc", "cost_sb", "cost_bc", "cost_cyc"):
             if ev_spend > 1e-12:
                 ledger.spend(ev_t, ev_spend)
                 if ledger.cur < best_min_pool:
@@ -6194,9 +6194,10 @@ def simulate_v3_build_tier(
             eff2_more=cyc_eff2_more,
             upfront=False,
         )
-        cyc_per_hit_mana = cyc_mana_s / 3.30
+        # Priority-1 `act_str.lua:23708-23727` (`ManaPerMinute`), `Cyclone.txt:31-36`: Cyclone has a per-second
+        # channeling cost (`cyc_cost_s`), NOT a per-hit cost; sustain and Glory both integrate `dt_chan * cyc_cost_s`.
+        cyc_cost_s = cyc_life_s if has_blood_magic else cyc_mana_s
         cyc_per_hit_life = cyc_life_s / 3.30
-        cyc_per_hit_cost = cyc_per_hit_life if has_blood_magic else cyc_per_hit_mana
         cyc_added_bp = cyc_per_hit_life * bp_karui_pct if cyc_per_hit_life > 0.0 else 0.0
 
         bc_mana_cost, bc_life_cost = (
@@ -7002,10 +7003,13 @@ def simulate_v3_build_tier(
                     _advance_state_to(t_cyc_start, ci)
                     cyc_channeling_now = True
                     cyc_chan_credited_t = t_cyc_start
+                    cyc_sustain_wt_credited = 0.0
                     while tk < wt_i - 1e-9 or (has_bw and tw < wt_i - 1e-9):
                         if tk <= tw and tk < wt_i - 1e-9:
                             t_hit = t_cyc_start + tk
-                            _push_ev(t_hit, "cyc_hit", cyc_per_hit_cost, True, ci)
+                            dt_cyc_cost = max(0.0, tk - cyc_sustain_wt_credited)
+                            cyc_sustain_wt_credited = tk
+                            _push_ev(t_hit, "cyc_hit", dt_cyc_cost * cyc_cost_s, True, ci)
                             _combo_record_hit(t_hit, cyc_ws_id)
                             _advance_state_to(t_hit, ci)
                             if has_bereks_grip or (t_hit <= bc_ground_until_t + 1e-9):
@@ -7067,7 +7071,9 @@ def simulate_v3_build_tier(
                                 while tk < _wt_target - 1e-9 or (has_bw and tw < _wt_target - 1e-9):
                                     if tk <= tw and tk < _wt_target - 1e-9:
                                         t_hit = t_cyc_start + tk
-                                        _push_ev(t_hit, "cyc_hit", cyc_per_hit_cost, True, ci)
+                                        dt_cyc_cost = max(0.0, tk - cyc_sustain_wt_credited)
+                                        cyc_sustain_wt_credited = tk
+                                        _push_ev(t_hit, "cyc_hit", dt_cyc_cost * cyc_cost_s, True, ci)
                                         _combo_record_hit(t_hit, cyc_ws_id)
                                         _advance_state_to(t_hit, ci)
                                         if has_bereks_grip or (t_hit <= bc_ground_until_t + 1e-9):
@@ -7091,6 +7097,15 @@ def simulate_v3_build_tier(
                                     break
                             extra_glory_wait_i = max(0.0, wt_i - base_wt_before_zerphi)
                         wc_zerphi_extra_waits.append(extra_glory_wait_i)
+                    if wt_i > cyc_sustain_wt_credited + 1e-12:
+                        _push_ev(
+                            t_cyc_start + wt_i,
+                            "cost_cyc",
+                            (wt_i - cyc_sustain_wt_credited) * cyc_cost_s,
+                            True,
+                            ci,
+                        )
+                        cyc_sustain_wt_credited = wt_i
                     _advance_state_to(t_cyc_start + wt_i, ci)
                     cyc_channeling_now = False
                 t_cur_s = t_cyc_start + wt_i
@@ -7225,12 +7240,12 @@ def simulate_v3_build_tier(
                     if wc_has_zerphi:
                         # Keywords.txt:4444 ("You cannot gain Glory for a Skill while any instance of that Skill is active"):
                         # Lock Worldcutter Glory during BOTH its channel (`t_cur_s .. t_rel`) AND its lingering
-                        # Sandstorm wind wall (`1.20s = 0.15 * WC_SAND_TICKS`, `Worldcutter.txt:80-81`) or
-                        # Blood Ground (`8.0s`, `Worldcutter.txt:70`)!
-                        if eff_use_ss and ps > 1e-9:
-                            wc_linger_lockout_s = 0.15 * WC_SAND_TICKS
-                        elif bp.stance_mode == "blood_wc_sand_cyc" and pb > 1e-9:
+                        # Blood Ground (`8.0s`, `Worldcutter.txt:70`) or Sandstorm wind wall
+                        # (`1.20s = 0.15 * WC_SAND_TICKS`, `Worldcutter.txt:80-81`)!
+                        if bp.stance_mode == "blood_wc_sand_cyc":
                             wc_linger_lockout_s = 8.0
+                        elif eff_use_ss and ps > 1e-9:
+                            wc_linger_lockout_s = 0.15 * WC_SAND_TICKS
                         else:
                             wc_linger_lockout_s = 0.0
                         wc_active_until_t = t_rel + wc_linger_lockout_s
@@ -10115,10 +10130,12 @@ def simulate_v3_build_tier(
                 drain_area += dt_tr[_di][1] * (t_b - t_a)
         avg_berserk_drain_s = (drain_area / max(0.01, tot_sched_t)) if use_berserk else 0.0
 
+        cyc_sustain_cost_tot = sum(ev_v for _, ev_k, ev_v, _, _ in all_events if ev_k in ("cyc_hit", "cost_cyc"))
         disc_evt_cost_tot = sum(
             ev_v
             for _, ev_k, ev_v, _, _ in all_events
-            if ev_k in ("cost_bb", "cyc_hit", "ss_hit", "cost_icry", "cost_smark", "cost_wc", "cost_sb", "cost_bc")
+            if ev_k
+            in ("cost_bb", "cyc_hit", "cost_cyc", "ss_hit", "cost_icry", "cost_smark", "cost_wc", "cost_sb", "cost_bc")
         )
         cost_per_s = disc_evt_cost_tot / max(0.01, tot_sched_t) + (avg_berserk_drain_s if has_blood_magic else 0.0)
         cons_by_kind = tr["cons_by_kind"]
@@ -10131,6 +10148,7 @@ def simulate_v3_build_tier(
 
         # Build exact per-event Life cost array for non-BM Price of Freedom Life-split OR Atalui's Bloodletting!
         if not has_blood_magic and (mana_to_life_split_frac > 1e-9 or uses_atalui or sb_uses_atalui):
+            _cyc_life_per_mana = (cyc_life_s / cyc_mana_s) if cyc_mana_s > 1e-12 else 0.0
             ev_life_costs: list[float] = []
             for _, ev_k, ev_v, _, ev_ci in all_events:
                 if ev_k == "cost_wc":
@@ -10147,8 +10165,8 @@ def simulate_v3_build_tier(
                     ev_life_costs.append(bb_life_cost * cycle_records[ev_ci]["p_blood"])
                 elif ev_k == "ss_hit":
                     ev_life_costs.append(ss_life_cost)
-                elif ev_k == "cyc_hit":
-                    ev_life_costs.append(cyc_per_hit_life)
+                elif ev_k in ("cyc_hit", "cost_cyc"):
+                    ev_life_costs.append(ev_v * _cyc_life_per_mana)
                 else:
                     ev_life_costs.append(0.0)
         else:
@@ -10212,7 +10230,10 @@ def simulate_v3_build_tier(
                     "exploit_weakness_consumes": 0,
                 },
             ),
-            "zerphi_infamy": tr.get("zerphi_diag", {}),
+            "zerphi_infamy": {
+                **tr.get("zerphi_diag", {}),
+                "cyc_sustain_cost_tot": round(cyc_sustain_cost_tot, 4),
+            },
             "_avg_berserk_drain_s": avg_berserk_drain_s,
             "_drain_trace": tr["drain_trace"],
             "_moving_uptime_frac": tr["moving_uptime_frac"],

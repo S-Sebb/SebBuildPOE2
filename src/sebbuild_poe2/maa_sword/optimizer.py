@@ -18789,7 +18789,8 @@ def main() -> None:
                         _hyb_comb_a6e <= 10
                         and _hyb_comb_em <= 10
                         and _hyb_em_obj >= new_em_obj - 1e-6
-                        and _hyb_c_sc >= max(new_c_sc, inc_c_sc) - 1e-6
+                        and _hyb_c_sc >= inc_c_sc - 1e-6
+                        and (_hyb_em_obj + _hyb_c_sc) >= (new_em_obj + new_c_sc) - 1e-6
                     ):
                         synced = _hyb_synced
                         camp_res = _hyb_camp

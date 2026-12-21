@@ -1399,13 +1399,14 @@ def test_zerphis_infamy_glory_cadence_other_life_and_pricing(saved_maa_results: 
     assert z_bm["wc_linger_lockout_s"] == pytest.approx(1.20, abs=1e-6)
     assert z_bm["wc_zerphi_lockout_blocked_life"] > 5000.0
     assert z_bm["cyc_zerphi_life_tot"] == pytest.approx(z_bm["cyc_zerphi_chan_s_tot"] * z_bm["cyc_life_s"], rel=1e-5)
+    assert z_bm["cyc_sustain_cost_tot"] == pytest.approx(z_bm["cyc_zerphi_life_tot"], abs=1e-3)
     assert r_bm_z["bossing"]["wc_aoe_radius_mult"] > base_late["bossing"]["wc_aoe_radius_mult"] + 0.10
     assert (
         r_bm_z["offense"]["std"]["worldcutter_release"]["first_expected_damage"]
         > base_late["offense"]["std"]["worldcutter_release"]["first_expected_damage"]
     )
 
-    # 3b. Time-integrated Cyclone Life spend MUST stay invariant to weapon APS (faster hits != higher Life/s!)
+    # 3b. Time-integrated Cyclone Life spend (BOTH Glory & Sustain ledger!) MUST stay invariant to weapon APS!
     items_fast_aps = [
         dataclasses.replace(
             it,
@@ -1421,12 +1422,21 @@ def test_zerphis_infamy_glory_cadence_other_life_and_pricing(saved_maa_results: 
     assert z_fast["cyc_zerphi_life_tot"] == pytest.approx(
         z_fast["cyc_zerphi_chan_s_tot"] * z_fast["cyc_life_s"], rel=1e-5
     )
+    assert z_fast["cyc_sustain_cost_tot"] == pytest.approx(z_fast["cyc_zerphi_life_tot"], abs=1e-3)
 
     # 3c. Disabling Sand Scour removes Worldcutter's 1.20s Sandstorm wind wall -> wc_linger_lockout_s == 0.0 & 0 blocked
     r_bm_z_noss = _sim_late(dataclasses.replace(bp_late, wc_supports=wc_z, use_sand_scour=False))
     z_noss = r_bm_z_noss["offense"]["std"]["zerphi_infamy"]
     assert z_noss["wc_linger_lockout_s"] == 0.0
     assert z_noss["wc_zerphi_lockout_blocked_life"] == 0.0
+
+    # 3c-ii. Blood-stance Worldcutter (`stance_mode="blood_wc_sand_cyc"`) creates 8.0s Blood Ground (`Worldcutter.txt:70`)
+    # -> MUST activate the 8.0s active-instance Glory lockout (`Keywords.txt:4444`) and block Glory during [t_rel, t_rel+8.0]!
+    r_bm_z_blood = _sim_late(dataclasses.replace(bp_late, wc_supports=wc_z, stance_mode="blood_wc_sand_cyc"))
+    z_blood = r_bm_z_blood["offense"]["std"]["zerphi_infamy"]
+    assert z_blood["wc_linger_lockout_s"] == pytest.approx(8.0, abs=1e-6)
+    assert z_blood["wc_zerphi_lockout_blocked_life"] > z_bm["wc_zerphi_lockout_blocked_life"]
+    assert z_blood["wc_zerphi_mean_extra_wait_s"] > z_bm["wc_zerphi_mean_extra_wait_s"] + 5.0
 
     # 3d. Cyclone + Zerphi's Infamy: self-channel lockout (`Keywords.txt:4444`) blocks Cyclone from gaining Glory
     # while channeling AND fails Cyclone clear sustain / cuts boss weaves when Cyclone cannot earn 50 Glory!
