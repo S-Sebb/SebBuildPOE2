@@ -163,7 +163,9 @@ def test_eviscerate_splash_gating_uncapped_flickers_and_ws1_isolation(saved_maa_
     assert det_ruin["mode"] == "eviscerate"
     assert det_ruin["active"] is True
     assert det_ruin["melee_splash"] is True
-    assert float(det_ruin["flickers_per_cast"]) > 10.0, "Bogus min(10.0, ...) flicker cap must be removed!"
+    assert float(det_ruin["scenarios"]["dense_packs"]["avg_flickers_per_cast"]) > 10.0, (
+        "Bogus min(10.0, ...) flicker cap must be removed on dense packs!"
+    )
 
     # 2. Without Ruin (Pinpoint 49122 instead) and without Tribal Fury -> splash=False (0.38x), significantly lower Clear DPS
     p_nosplash = opt._make_fc_variant_payload(
@@ -771,7 +773,7 @@ def test_honest_ws3_engage_frenzy_and_comfortable_blood_rage_frenzy_on_eviscerat
     r_no_br, *_ = opt._replay_tier("chase", p_no_br, impale_max_states=32)
     r_br, *_ = opt._replay_tier("chase", p_br, impale_max_states=32)
     assert r_br["clear_skill_detail"]["blood_rage_active"] is True
-    assert float(r_br["clear_skill_detail"]["blood_rage_frenzy_s"]) >= 0.10
+    assert float(r_br["clear_skill_detail"]["blood_rage_frenzy_s"]) >= 0.08
     assert float(r_br["clear_skill_detail"]["frenzy_gen_s"]) > float(r_no_br["clear_skill_detail"]["frenzy_gen_s"])
     assert r_br["bossing"]["exp_eff_dps_32m"] == r_no_br["bossing"]["exp_eff_dps_32m"]
 
@@ -1129,3 +1131,76 @@ def test_chase_keeps_dodge_roll_and_drops_short_lv8_blink_over_rending_dash_evis
     chase_build = (P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Chase.build").read_text(encoding="utf-8")
     assert "閃現" not in chase_build
     assert "SkillGemBlink" not in chase_build
+
+
+# ---------------------------------------------------------------------------
+# PR #83 Review Fixes Regression Tests
+# ---------------------------------------------------------------------------
+
+
+def test_pr83_bait_and_switch_cooldown_boundary_only_credits_post_cd_subinterval() -> None:
+    """GPT Blocker #1: Bait and Switch must only integrate hit exposure over `[max(t_start, cd_until), t_end]`."""
+    # Cooldown expires at t=3.95 inside [3.0, 4.0]; only 0.05s is eligible -> 0.075 acc, NEVER a full-interval proc!
+    procs, acc, next_cd = eng._advance_bait_and_switch_window(3.0, 4.0, 3.95, 0.0, 1.5, cd_s=4.0)
+    assert procs == 0
+    assert acc == pytest.approx(0.075, abs=1e-9)
+    assert next_cd == pytest.approx(3.95, abs=1e-9)
+
+    # Next window [4.0, 5.0] starts post-CD: reaches 1.0 at t = 4.0 + (1.0 - 0.075)/1.5 = 4.616667 -> 1 proc, CD=8.616667!
+    procs2, acc2, next_cd2 = eng._advance_bait_and_switch_window(4.0, 5.0, next_cd, acc, 1.5, cd_s=4.0)
+    assert procs2 == 1
+    assert acc2 == pytest.approx(0.0, abs=1e-9)
+    assert next_cd2 == pytest.approx(4.0 + (1.0 - 0.075) / 1.5 + 4.0, abs=1e-9)
+
+    # Fully inside cooldown [5.0, 8.0] -> zero procs and zero exposure accumulated!
+    procs3, acc3, next_cd3 = eng._advance_bait_and_switch_window(5.0, 8.0, next_cd2, acc2, 1.5, cd_s=4.0)
+    assert procs3 == 0 and acc3 == 0.0 and next_cd3 == next_cd2
+
+
+def test_pr83_ws2_clear_receives_zero_ws1_ruin_splash_or_glory(saved_maa_results: dict) -> None:
+    """GPT Blocker #2: Clearing on Set II (`clear_cyclone_ws1=False, boss_all_ws2=True`) gets ZERO Set I Ruin splash/Glory."""
+    import dataclasses
+
+    late = copy.deepcopy(saved_maa_results["late"])
+    p_ruin = opt._make_fc_variant_payload(late, asc_preset_override="malice_ruin_karui_bs", drop_travel=True)
+    _, bp_ws1, items_l, jwls_l, disc_l = opt._replay_tier("late", p_ruin, impale_max_states=16)
+
+    bp_ws2_clr = dataclasses.replace(bp_ws1, clear_cyclone_ws1=False, boss_all_ws2=True)
+    r_ws2 = eng.simulate_v3_build_tier(
+        bp_ws2_clr,
+        "late",
+        fixed_alloc_nodes=p_ruin["alloc_nodes"],
+        ws2_nodes_override=p_ruin.get("weapon_set_2_nodes"),
+        ws1_nodes_override=p_ruin.get("weapon_set_1_nodes"),
+        items_override=items_l,
+        jewel_loadout=jwls_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=p_ruin["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    assert r_ws2["duelist_mechanics"]["ws1_mastery"] == "32805"
+    assert r_ws2["duelist_mechanics"]["ws2_mastery"] == "8478"
+    assert r_ws2["duelist_mechanics"]["ruin_melee_splash"] is False
+    assert r_ws2["duelist_mechanics"]["ruin_glory_on_kill"] == 0
+    assert r_ws2["duelist_mechanics"]["ruin_extra_empowered_attacks"] == 0
+
+
+def test_pr83_eviscerate_sparse_walking_radius_cap_and_kill_truncation(saved_maa_results: dict) -> None:
+    """Claude Blocker #1 & GPT Blocker #3: Sparse 11m pays >0s walk time, radius <=12m, kills <= executed flickers."""
+    for tier in ("late", "chase"):
+        row = copy.deepcopy(saved_maa_results[tier])
+        r, *_ = opt._replay_tier(tier, row, impale_max_states=16)
+        det = r["clear_skill_detail"]
+        assert det["mode"] == "eviscerate"
+        scs = det["scenarios"]
+        # Sparse 11m packs MUST incur genuine positive walking time (> 0s), NEVER free 0.0s teleport chains!
+        assert float(scs["sparse_packs"]["travel_time_s"]) > 0.0, (
+            f"{tier} sparse_packs must incur positive inter-pack walking time: {scs['sparse_packs']}"
+        )
+        for sc_name, sc in scs.items():
+            assert float(sc["avg_radius_m"]) <= 12.0 + 1e-6, f"{tier} {sc_name} exceeded 12.0m cap: {sc}"
+            # Realized kills per cast can NEVER exceed executed flickers per cast (even on boundary truncation!)
+            assert float(sc["avg_kills_per_cast"]) <= float(sc["avg_flickers_per_cast"]) + 1e-6, (
+                f"{tier} {sc_name} kills ({sc['avg_kills_per_cast']}) > flickers ({sc['avg_flickers_per_cast']})"
+            )

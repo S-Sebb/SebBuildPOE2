@@ -2638,9 +2638,10 @@ def replay_progression(pack: dict) -> dict:
         if not result or not result["legal"]:
             raise ValueError(f"{tier} failed final Sword replay after travel planning")
         evidence = row["search_evidence"]
-        stats = evidence["recursive_tree_search"]
-        stats.setdefault("before_progression", stats["final_metrics"])
-        stats["final_metrics"] = result
+        stats = evidence.get("recursive_tree_search")
+        if isinstance(stats, dict):
+            stats.setdefault("before_progression", stats["final_metrics"])
+            stats["final_metrics"] = result
         if "low_button_playstyle_comparison" in evidence:
             evidence["low_button_playstyle_comparison"] = optimizer._final_playstyle_comparison(row, tier)
     return synced

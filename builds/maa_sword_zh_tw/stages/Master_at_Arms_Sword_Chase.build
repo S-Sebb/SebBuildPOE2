@@ -88,13 +88,6 @@
       ]
     },
     {
-      "id": "area_attacks20",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength16",
       "level_interval": [
         1,
@@ -191,6 +184,13 @@
         100
       ],
       "additional_text": "<green>{珠寶：}時光遺落綠寶石珠寶（時光遺落綠寶石）\n半徑內小型天賦效果提高 22%\n半徑內小型天賦額外賦予：穿刺效果強度提高 2%\n半徑內小型天賦額外賦予：攻擊傷害提高 2%\n半徑內核心天賦額外賦予：暴擊傷害加成提高 8%"
+    },
+    {
+      "id": "spell_suppression9",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "projectiles21_",
@@ -828,13 +828,6 @@
       ]
     },
     {
-      "id": "area_attacks21",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "armour_break38",
       "level_interval": [
         1,
@@ -949,6 +942,13 @@
     },
     {
       "id": "area_attacks14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks32",
       "level_interval": [
         1,
         100
@@ -1458,7 +1458,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
+          "id": "Metadata/Items/Gem/SupportGemHeft",
           "level_interval": [
             1,
             100
@@ -1472,7 +1472,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemRageThree",
+          "id": "Metadata/Items/Gems/SupportGemPerpetualCharge",
           "level_interval": [
             1,
             100
@@ -1517,7 +1517,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{頂配：}稀有雙手巨劍（宏偉巨劍）｜符文：費努姆斯的苦痛符文、完美鍛鐵符文\n基底詞綴：此武器近戰打擊範圍提高 25%\n物理傷害提高 166%；附加 47 至 79 點物理傷害；物理傷害提高 73%；+170 命中值；所有近戰技能等級 +5；攻擊速度提高 25%；暴擊率提高 54%"
+      "additional_text": "<rgb(105, 220, 135)>{頂配：}稀有雙手巨劍（宏偉巨劍）｜符文：薩卡瓦爾的天空符文、完美鍛鐵符文\n基底詞綴：此武器近戰打擊範圍提高 25%\n物理傷害提高 166%；附加 47 至 79 點物理傷害；物理傷害提高 73%；+170 命中值；所有近戰技能等級 +5；攻擊速度提高 25%；暴擊率提高 54%"
     },
     {
       "inventory_id": "Helm1",

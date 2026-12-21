@@ -13,11 +13,11 @@ from sebbuild_poe2.maa_sword import optimizer as opt
 
 PURE_CLEAR_BAR = ["Close Combat II", "Rageforged II", "Momentum", "Burgeon II", "Rage III"]
 # Codex R2: Deep Trance (40166) + Prism of Belief (+3 Cyclone) + PURE_CLEAR_BAR on the shipped Chase kit
-# (updated for fair chronological Eviscerate/Cyclone clear + <= 9 Skill Gem Slots + strict WS1/WS2 isolation).
-CHASE_DT_PRISM_CLEAR_DPS = 950_000.0
+# (updated for fair chronological Eviscerate/Cyclone clear + <= 9 Skill Gem Slots + honest sparse walking & no empty-air hits).
+CHASE_DT_PRISM_CLEAR_DPS = 800_000.0
 # Fair chronological Eviscerate/Cyclone clear + hard <= 9 Skill Gem Slots + strict WS1/WS2 mastery isolation:
-LATE_R3_WS1_CLEAR_DPS = 450_000.0
-CHASE_R3_WS1_CLEAR_DPS = 950_000.0
+LATE_R3_WS1_CLEAR_DPS = 400_000.0
+CHASE_R3_WS1_CLEAR_DPS = 850_000.0
 
 
 @cache

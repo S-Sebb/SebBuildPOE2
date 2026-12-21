@@ -3122,6 +3122,41 @@ def resolve_weapon_set_masteries(asc_nodes: Iterable[str], *, is_maa: bool) -> t
     return ws1_m, ws2_m
 
 
+def _advance_bait_and_switch_window(
+    t_start: float,
+    t_end: float,
+    next_cd_t: float,
+    hit_acc: float,
+    hit_rate: float,
+    *,
+    cd_s: float = 4.0,
+) -> tuple[int, float, float]:
+    """Advance Bait and Switch (`Master_at_Arms.txt:116-120`) strictly over `[max(t_start, next_cd_t), t_end]`.
+
+    Only the eligible sub-interval after cooldown expiry contributes hit exposure.
+    Returns `(procs, new_hit_acc, new_next_cd_t)`.
+    """
+    if hit_rate <= 1e-9 or t_end <= t_start + 1e-9:
+        return 0, hit_acc, next_cd_t
+    procs = 0
+    cur_t = max(t_start, next_cd_t)
+    acc = hit_acc
+    cd_until = next_cd_t
+    while cur_t < t_end - 1e-9:
+        elig_dt = t_end - cur_t
+        need_dt = max(0.0, (1.0 - acc) / hit_rate)
+        if need_dt <= elig_dt + 1e-9:
+            t_proc = cur_t + need_dt
+            acc = 0.0
+            procs += 1
+            cd_until = t_proc + cd_s
+            cur_t = cd_until
+        else:
+            acc += hit_rate * elig_dt
+            break
+    return procs, acc, cd_until
+
+
 def count_blueprint_skill_gem_slots(
     bp: V3Blueprint,
     items: Sequence[v2_mod.LiteralItem],
@@ -10514,11 +10549,9 @@ def simulate_v3_build_tier(
     clr_kr_st = tst_ws1 if ws1_nodes else tst
     clr_ms_st = tst_ws1 if use_ws1_clear else tst
     clr_walk_ms_inc = clr_ms_st["inc_ms"] + gg.get("inc_ms", 0.0)
-    clear_has_pinpoint = (
-        ws1_has_pinpoint if use_ws1_clear else (ws1_has_pinpoint if ws1_mastery is not None else ws2_has_pinpoint)
-    )
-    clear_has_ruin = ws1_has_ruin if (ws1_mastery is not None) else ws2_has_ruin
-    has_pinpoint_ws1 = use_ws1_clear and ws1_has_pinpoint
+    clear_has_pinpoint = ws1_has_pinpoint if use_ws1_clear else ws2_has_pinpoint
+    clear_has_ruin = ws1_has_ruin if use_ws1_clear else ws2_has_ruin
+    has_pinpoint_ws1 = clear_has_pinpoint
     # Weapon Mastery: Pinpoint (`49122`): `20% less Movement Speed Penalty from using Skills while moving`
     cyc_pen_clear = cyc_pen * (0.80 if has_pinpoint_ws1 else 1.0)
     clr_base_walk_ms = (body_ms_base * (1.0 + clr_walk_ms_inc / 100.0) * fc_ms_m - 1.0) * 100.0
@@ -12935,6 +12968,7 @@ def simulate_v3_build_tier(
                     **({"use_rain_of_steel": True} if bp.use_rain_of_steel else {}),
                     **({"use_gladiators_prowess": True} if bp.use_gladiators_prowess else {}),
                     **({"use_ws3_greentusk": True} if bp.use_ws3_greentusk else {}),
+                    **({"use_rending_dash": False} if not getattr(bp, "use_rending_dash", True) else {}),
                     **({"use_blood_rage": True} if bp.use_blood_rage else {}),
                 }
                 if (
@@ -14237,7 +14271,7 @@ def simulate_v3_build_tier(
             _ev_eng_life_c = _eng_l_ev
 
         # Melee Splash ONLY when actually allocated via active clear set `Weapon Mastery: Ruin` (`32805`) or `Tribal Fury` (`750`)!
-        _ev_ws1_set = {str(n) for n in ws1_nodes}
+        _ev_ws1_set = {str(n) for n in ws1_nodes} if use_ws1_clear else set()
         _ev_has_splash = bool(
             clear_has_ruin
             or ("750" in {str(n) for n in alloc_nodes})
@@ -14421,17 +14455,20 @@ def simulate_v3_build_tier(
                 next_rage_icd_t = t_tick
                 return 0.5 * (r0 + rage_m)
 
-            def _tick_non_ev_passives(dt_w: float, *, in_combat: bool) -> None:
+            def _tick_non_ev_passives(t_start_w: float, dt_w: float, *, in_combat: bool) -> None:
                 nonlocal frenzy, next_bs_t, bs_hit_acc, next_cf_t, oro_acc
                 nonlocal tot_frenzy_earned, tot_bs_procs, zerphi_glory
                 if dt_w <= 1e-9:
                     return
+                t_end_w = t_start_w + dt_w
                 if _ev_has_zerphi and glory_passive_s > 0.0:
                     zerphi_glory = min(50.0, zerphi_glory + glory_passive_s * dt_w)
                 # Passive Combat Frenzy (6.1s ICD) — ONLY outside Eviscerate!
-                if "Combat Frenzy" in active_spirit_gems and in_combat and t_s >= next_cf_t - 1e-9:
-                    _grant_frenzy(1.40)
-                    next_cf_t = t_s + 6.1
+                if "Combat Frenzy" in active_spirit_gems and in_combat:
+                    while next_cf_t <= t_end_w + 1e-9:
+                        t_cf_trig = max(t_start_w, next_cf_t)
+                        _grant_frenzy(1.40)
+                        next_cf_t = t_cf_trig + 6.1
                 # Oro's Sacrifice Frenzy (1/s at max flames) — ONLY outside Eviscerate!
                 if gg.get("oro_frenzy_per_s", 0.0) > 0.0:
                     oro_acc += dt_w
@@ -14439,14 +14476,20 @@ def simulate_v3_build_tier(
                         oro_acc -= 1.0
                         _grant_frenzy(1.0)
                 # Bait and Switch (`Master_at_Arms.txt:116-120`):
-                # Deflect a hit you TAKE (not evaded) if not Deflected in the last 4.0s — ONLY in combat & outside Eviscerate!
-                if eff_bait_and_switch and in_combat and t_s >= next_bs_t - 1e-9:
-                    bs_hit_acc += enemy_atk_rate_s * _ev_hit_taken_frac * dt_w
-                    if bs_hit_acc >= 1.0 - 1e-9:
-                        bs_hit_acc = 0.0
+                # Deflect a hit you TAKE (not evaded) if not Deflected in the last 4.0s — ONLY in combat & outside
+                # Eviscerate, and strictly over the post-cooldown sub-interval `[max(t_start_w, next_bs_t), t_end_w]`!
+                if eff_bait_and_switch and in_combat:
+                    n_bs, bs_hit_acc, next_bs_t = _advance_bait_and_switch_window(
+                        t_start_w,
+                        t_end_w,
+                        next_bs_t,
+                        bs_hit_acc,
+                        enemy_atk_rate_s * _ev_hit_taken_frac,
+                        cd_s=4.0,
+                    )
+                    for _ in range(n_bs):
                         _grant_frenzy(1.0)
                         tot_bs_procs += 1
-                        next_bs_t = t_s + 4.0
 
             def _try_blood_rage_outside_ev() -> None:
                 nonlocal rage_m, next_br_t, tot_br_spent, tot_br_frenzy, tot_br_casts
@@ -14478,21 +14521,86 @@ def simulate_v3_build_tier(
             step_guard = 0
             at_pack = True  # Start engaged with pack 1 (cold: 0 Frenzy, 0 Rage)
             pack_fresh = True
+            pack_rem_mobs = 1 if continuous_combat else max(1, n_mobs)
             while t_s < total_dur_s - 1e-6 and step_guard < 96:
                 step_guard += 1
                 rem_t = total_dur_s - t_s
 
-                # 0. Walk/travel to next pack when previous pack was cleared and next pack is outside zone
+                # 0. Travel to next pack when previous pack was cleared and next pack is outside reach:
+                #    - If Rending Dash (9.0m travel dash) is equipped & off CD, walk any excess > 9.0m and dash into pack!
+                #    - Otherwise (e.g., WS3 Greentusk without Rending Dash, or RD on CD), walk the full pack_spacing_m.
                 if not at_pack and not continuous_combat:
+                    _full_walk_t = pack_spacing_m / _ev_walk_mps
+                    _rd_cd_wait_t = max(0.0, next_rd_t - t_s)
+                    _rd_can_gap_close = bool(
+                        getattr(bp, "use_rending_dash", True)
+                        and _rd_cd_wait_t < _full_walk_t - 0.15
+                        and rem_t > _rd_cd_wait_t + clr_rd_atk_t + 1e-6
+                    )
+                    if _rd_can_gap_close:
+                        walk_before_dash_m = max(
+                            _rd_cd_wait_t * _ev_walk_mps,
+                            max(0.0, pack_spacing_m - 9.0),
+                        )
+                        if walk_before_dash_m > 1e-6:
+                            t_tr0 = t_s
+                            travel_t = min(rem_t, walk_before_dash_m / _ev_walk_mps)
+                            tot_rage_area += rage_m * travel_t
+                            t_s += travel_t
+                            tot_travel_s += travel_t
+                            tot_dist_m += travel_t * _ev_walk_mps
+                            _tick_non_ev_passives(t_tr0, travel_t, in_combat=False)
+                            _try_blood_rage_outside_ev()
+                            rem_t = total_dur_s - t_s
+                            if rem_t <= clr_rd_atk_t + 1e-6:
+                                at_pack = True
+                                pack_fresh = True
+                                pack_rem_mobs = max(1, n_mobs)
+                                continue
+                        # Dash remaining distance (up to 9.0m) straight into the fresh pack with Rending Dash!
+                        dash_dist_m = max(0.0, min(9.0, pack_spacing_m - walk_before_dash_m))
+                        t_rd0 = t_s
+                        avg_r_rd = _add_rage_window(t_s, clr_rd_atk_t, _ev_rage_gain_per_icd)
+                        tot_rage_area += avg_r_rd * clr_rd_atk_t
+                        rg_rd = 1.0 + M.effective_rage(avg_r_rd, rage_eff) / 100.0
+                        rd_dmg_dash = u_rd_tot * rg_rd
+                        tot_dmg += rd_dmg_dash
+                        tot_phys_dmg += rd_dmg_dash * 0.85
+                        tot_cost += _ev_rd_cost
+                        tot_gen_cost += _ev_rd_cost
+                        tot_other_life_spent += _rd_l_c
+                        if _ev_has_zerphi:
+                            zerphi_glory = min(50.0, zerphi_glory + 0.05 * _rd_l_c)
+                        t_s += clr_rd_atk_t
+                        tot_setup_s += clr_rd_atk_t
+                        tot_dist_m += dash_dist_m
+                        tot_rd_casts += 1
+                        next_rd_t = t_s + max(1.6, _rd_eff_cd_s)
+                        pack_rem_mobs = max(1, n_mobs)
+                        if _ev_uses_rd_frenzy and rarity != "rare" and n_mobs > 1:
+                            pack_ov_rd = 0.80 if n_mobs >= 6 else 0.70
+                            p_fr = min(1.0, max(0.0, (rd_dmg_dash / max(1.0, _MOB_LIFE) - 0.85) / 0.30))
+                            rd_p_dash = p_fr * pack_ov_rd
+                            if rd_p_dash > 0.0:
+                                rd_yield_d = rd_p_dash * (1.8 if n_mobs >= 6 else 1.5)
+                                _grant_frenzy(rd_yield_d)
+                                rd_kills_d = min(pack_rem_mobs, max(1 if rd_p_dash >= 0.5 else 0, round(rd_yield_d)))
+                                pack_rem_mobs = max(0, pack_rem_mobs - rd_kills_d)
+                        _tick_non_ev_passives(t_rd0, clr_rd_atk_t, in_combat=True)
+                        at_pack = pack_rem_mobs > 0
+                        pack_fresh = False
+                        continue
+                    t_tr0 = t_s
                     travel_t = min(rem_t, pack_spacing_m / _ev_walk_mps)
                     tot_rage_area += rage_m * travel_t
                     t_s += travel_t
                     tot_travel_s += travel_t
                     tot_dist_m += travel_t * _ev_walk_mps
-                    _tick_non_ev_passives(travel_t, in_combat=False)
+                    _tick_non_ev_passives(t_tr0, travel_t, in_combat=False)
                     _try_blood_rage_outside_ev()
                     at_pack = True
                     pack_fresh = True
+                    pack_rem_mobs = max(1, n_mobs)
                     continue
 
                 # 1. Blood Rage (`UsableWhileMoving`) outside Eviscerate when we need Frenzy
@@ -14517,38 +14625,49 @@ def simulate_v3_build_tier(
                     strikes_per_kill = max(1, math.ceil(mob_hp_sc / max(1.0, est_hit_now)))
                     # Compute actual killing blows sequentially within this pack (0 kills on lone tough rare!)
                     kills_this_cast = 0
+                    kills_chained_next = 0
                     avail_flickers = base_flickers
+                    active_pack_mobs = 1 if rarity == "rare" else max(1, pack_rem_mobs)
                     if rarity == "rare":
                         # Tough rare survives single cast unless base flickers deal >= mob_hp_sc
                         if est_hit_now * base_flickers >= mob_hp_sc:
                             kills_this_cast = 1
                             avail_flickers += kill_bonus_per_mob
                     else:
-                        # Normal pack: each kill grants +1 flicker and +10% zone radius (capped at +100% / n_mobs)
-                        rem_mobs_pack = n_mobs
+                        # Normal pack: each kill grants +1 flicker and +10% zone radius (capped consistently at 12.0m)
+                        rem_mobs_pack = active_pack_mobs
                         flickers_used_k = 0
                         while rem_mobs_pack > 0 and (avail_flickers - flickers_used_k) >= strikes_per_kill:
                             flickers_used_k += strikes_per_kill
                             rem_mobs_pack -= 1
                             kills_this_cast += 1
                             avail_flickers += kill_bonus_per_mob
-                        # On dense packs where expanded radius reaches the next pack, extra flickers can chain
-                        # into adjacent pack (bounded realistically by remaining flickers & 10-kill radius cap)
-                        cur_rad_chk = min(12.0, 6.0 * (1.0 + 0.10 * min(10, kills_this_cast))) * _ev_aoe_sqrt
+                        # On packs where the capped 12.0m kill-expanded radius reaches the adjacent pack, extra flickers
+                        # can chain into that next pack (capped consistently at 12.0m, NEVER 12.0 * _ev_aoe_sqrt!).
+                        cur_rad_chk = min(12.0, 6.0 * (1.0 + 0.10 * min(10, kills_this_cast)) * _ev_aoe_sqrt)
                         if not continuous_combat and cur_rad_chk >= pack_spacing_m and rem_mobs_pack == 0:
                             extra_mobs = min(n_mobs, max(0, (avail_flickers - flickers_used_k) // strikes_per_kill))
+                            kills_chained_next = extra_mobs
                             kills_this_cast += extra_mobs
                             avail_flickers += extra_mobs * kill_bonus_per_mob
 
-                    # Actual flickers performed (capped by available targets unless continuous tough rare)
-                    actual_flickers = float(avail_flickers)
+                    # Actual flickers performed: in non-continuous packs, Eviscerate stops once all reachable targets
+                    # are dead — NEVER credit phantom empty-air hits after a small pack is wiped!
                     if not continuous_combat:
-                        max_useful_flickers = max(base_flickers, kills_this_cast * strikes_per_kill)
-                        actual_flickers = float(min(avail_flickers, max_useful_flickers))
+                        if rem_mobs_pack == 0:
+                            actual_flickers = float(max(1, kills_this_cast * strikes_per_kill))
+                        else:
+                            actual_flickers = float(avail_flickers)
+                    else:
+                        actual_flickers = float(avail_flickers)
 
-                    cast_dur_s = min(rem_t, max(0.20, actual_flickers / max(1.0, _ev_flicker_rate)))
-                    frac_done = cast_dur_s / max(0.20, actual_flickers / max(1.0, _ev_flicker_rate))
+                    full_dur_s = max(0.20, actual_flickers / max(1.0, _ev_flicker_rate))
+                    cast_dur_s = min(rem_t, full_dur_s)
+                    frac_done = cast_dur_s / full_dur_s
                     eff_flickers = actual_flickers * frac_done
+                    # Scenario-boundary truncation: kills & kill-expanded radius strictly reflect executed strikes!
+                    executed_strikes = math.floor(eff_flickers + 1e-9)
+                    realized_kills = min(kills_this_cast, executed_strikes // max(1, strikes_per_kill))
                     avg_flicker_m = 1.0 + 0.05 * max(0.0, eff_flickers - 1.0) / 2.0
 
                     # Rage gained on Eviscerate hits (0.50s ICD) — ZERO Frenzy gained during Eviscerate!
@@ -14563,10 +14682,10 @@ def simulate_v3_build_tier(
                     rg_m_ev = 1.0 + M.effective_rage(avg_rage_ev, rage_eff) / 100.0
                     tot_rage_area += avg_rage_ev * cast_dur_s
 
-                    # Progressive average zone radius during this cast (6.0m base -> +10% per actual killing blow, max +100%)
-                    avg_kills_prog = 0.5 * min(10.0, float(kills_this_cast))
+                    # Progressive average zone radius during this cast (6.0m base -> +10% per realized killing blow, cap 12.0m)
+                    avg_kills_prog = 0.5 * min(10.0, float(realized_kills))
                     cast_radius_m = min(12.0, 6.0 * (1.0 + 0.10 * avg_kills_prog) * _ev_aoe_sqrt)
-                    end_radius_m = min(12.0, 6.0 * (1.0 + 0.10 * min(10.0, float(kills_this_cast))) * _ev_aoe_sqrt)
+                    end_radius_m = min(12.0, 6.0 * (1.0 + 0.10 * min(10.0, float(realized_kills))) * _ev_aoe_sqrt)
 
                     cast_dmg_tot = (
                         _ev_hit_scaled * rg_m_ev * rf2_m_cast * avg_flicker_m * eff_flickers * per_target_flicker_m
@@ -14579,22 +14698,34 @@ def simulate_v3_build_tier(
                     tot_cost += _ev_mana
                     t_s += cast_dur_s
                     tot_ev_time_s += cast_dur_s
-                    tot_dist_m += min(pack_spacing_m, end_radius_m) * 0.5
+                    chained_done = max(0, realized_kills - active_pack_mobs) if kills_chained_next > 0 else 0
+                    tot_dist_m += pack_spacing_m if chained_done > 0 else min(pack_spacing_m, end_radius_m) * 0.25
                     tot_ev_casts += 1
                     tot_ev_flickers += eff_flickers
-                    tot_ev_kills += float(kills_this_cast)
+                    tot_ev_kills += float(realized_kills)
                     tot_ev_radius_sum += cast_radius_m
                     # Strict Priority-1 invariant (`Eviscerate.txt:49`): ZERO Frenzy gained during Eviscerate!
                     tot_frenzy_during_ev += max(0.0, frenzy - (frenzy_before_ev - frenzy_spent_now))
                     pack_fresh = False
                     if not continuous_combat:
-                        # If expanded zone radius did NOT bridge into next pack, we must walk/dash to next pack!
-                        at_pack = bool(end_radius_m >= pack_spacing_m and kills_this_cast > n_mobs)
+                        if realized_kills < active_pack_mobs:
+                            # Survivors remain in the current pack
+                            pack_rem_mobs = active_pack_mobs - realized_kills
+                            at_pack = True
+                        elif chained_done > 0 and chained_done < n_mobs:
+                            # Advanced into the chained pack, leaving only its un-killed survivors
+                            pack_rem_mobs = n_mobs - chained_done
+                            at_pack = True
+                        else:
+                            # Current pack (and any chained pack) is completely cleared: MUST walk to the next un-engaged pack!
+                            pack_rem_mobs = 0
+                            at_pack = False
                     continue
 
                 # 3. Frenzy < 1 (or Zerphi Glory < 50): Earn Frenzy OUTSIDE Eviscerate!
                 #    Priority: WS3 Greentusk Engage -> Rending Dash kill/cull -> Sniper's Mark -> Fallback Cyclone
                 if _ws3_greentusk_active and t_s >= next_eng_t - 1e-9 and rem_t > _ev_eng_ovh_s:
+                    t_eng0 = t_s
                     tot_rage_area += rage_m * _ev_eng_ovh_s
                     t_s += _ev_eng_ovh_s
                     tot_setup_s += _ev_eng_ovh_s
@@ -14605,8 +14736,8 @@ def simulate_v3_build_tier(
                         zerphi_glory = min(50.0, zerphi_glory + 0.05 * _ev_eng_life_c)
                     _grant_frenzy(3.30)
                     tot_eng_casts += 1
-                    next_eng_t = t_s + max(2.0, _ev_eng_ovh_s + 1.5)
-                    _tick_non_ev_passives(_ev_eng_ovh_s, in_combat=True)
+                    next_eng_t = t_s + max(2.8, _ev_eng_ovh_s + 1.8)
+                    _tick_non_ev_passives(t_eng0, _ev_eng_ovh_s, in_combat=True)
                     continue
 
                 # Rending Dash pack kill/cull (0.0 on lone tough rare; cold-start requires own 1-shot or pre-damage!)
@@ -14614,7 +14745,7 @@ def simulate_v3_build_tier(
                 if _ev_uses_rd_frenzy and rarity != "rare" and n_mobs > 1 and t_s >= next_rd_t - 1e-9:
                     rg_rd_chk = 1.0 + M.effective_rage(rage_m, rage_eff) / 100.0
                     rd_dmg_chk = u_rd_tot * rg_rd_chk
-                    pack_ov_rd = 0.75 if n_mobs >= 6 else 0.45
+                    pack_ov_rd = 0.80 if n_mobs >= 6 else 0.70
                     if pack_fresh:
                         p_fr = min(1.0, max(0.0, (rd_dmg_chk / max(1.0, _MOB_LIFE) - 0.85) / 0.30))
                         rd_p_kill = p_fr * pack_ov_rd
@@ -14623,6 +14754,7 @@ def simulate_v3_build_tier(
                         rd_p_kill = min(1.0, rd_lethal / max(1.0, _MOB_LIFE)) * pack_ov_rd
 
                 if rd_p_kill > 0.20 and rem_t > clr_rd_atk_t:
+                    t_rd0 = t_s
                     avg_r_rd = _add_rage_window(t_s, clr_rd_atk_t, _ev_rage_gain_per_icd)
                     tot_rage_area += avg_r_rd * clr_rd_atk_t
                     rg_rd = 1.0 + M.effective_rage(avg_r_rd, rage_eff) / 100.0
@@ -14638,14 +14770,20 @@ def simulate_v3_build_tier(
                     tot_dist_m += clr_rd_atk_t * _ev_walk_mps
                     tot_rd_casts += 1
                     next_rd_t = t_s + max(1.6, _rd_eff_cd_s)
-                    # Conservative pack kill Frenzy: 1 per normal kill (avg ~1.5 on dense/standard, ~1.0 on sparse)
-                    rd_yield = rd_p_kill * (1.8 if n_mobs >= 6 else 1.1)
+                    # Conservative pack kill Frenzy: 1 per normal kill (~1.4 on dense/standard, ~1.05 on sparse)
+                    rd_yield = rd_p_kill * (1.8 if n_mobs >= 6 else 1.5)
                     _grant_frenzy(rd_yield)
-                    _tick_non_ev_passives(clr_rd_atk_t, in_combat=True)
+                    _tick_non_ev_passives(t_rd0, clr_rd_atk_t, in_combat=True)
                     pack_fresh = False
+                    if not continuous_combat:
+                        rd_kills = min(pack_rem_mobs, max(1 if rd_p_kill >= 0.5 else 0, round(rd_yield)))
+                        pack_rem_mobs = max(0, pack_rem_mobs - rd_kills)
+                        if pack_rem_mobs <= 0:
+                            at_pack = False
                     continue
 
                 if _ev_uses_map_smark and t_s >= next_smark_t - 1e-9 and rem_t > SMARK_CAST_T + 0.15:
+                    t_sm0 = t_s
                     tot_rage_area += rage_m * SMARK_CAST_T
                     t_s += SMARK_CAST_T
                     tot_setup_s += SMARK_CAST_T
@@ -14677,8 +14815,15 @@ def simulate_v3_build_tier(
                     tot_dist_m += dt_sm_fb * _ev_fb_spin_mps
                     sm_yield = 2.0 if rarity == "rare" else 1.0
                     _grant_frenzy(sm_yield * (1.0 - (1.0 - _ev_non_ev_crit_p) ** max(1.0, _ev_fb_hits_s * dt_sm_fb)))
-                    _tick_non_ev_passives(SMARK_CAST_T + dt_sm_fb, in_combat=True)
+                    _tick_non_ev_passives(t_sm0, SMARK_CAST_T + dt_sm_fb, in_combat=True)
                     pack_fresh = False
+                    if not continuous_combat:
+                        sm_fb_kills = min(
+                            pack_rem_mobs, int((_ev_fb_spin_dps_u * rg_fb * dt_sm_fb) / max(1.0, mob_hp_sc))
+                        )
+                        pack_rem_mobs = max(0, pack_rem_mobs - sm_fb_kills)
+                        if pack_rem_mobs <= 0:
+                            at_pack = False
                     continue
 
                 # Fallback Cyclone spinning while waiting for Frenzy / CDs (builds Rage for Blood Rage & damages pack!)
@@ -14695,6 +14840,7 @@ def simulate_v3_build_tier(
                     next_wake = min(next_wake, max(t_s + 0.50, next_cf_t))
                 if eff_bait_and_switch:
                     next_wake = min(next_wake, max(t_s + 0.50, next_bs_t))
+                t_fb0 = t_s
                 dt_fb = min(rem_t, max(0.35, min(1.0, next_wake - t_s)))
                 avg_r_fb2 = _add_rage_window(t_s, dt_fb, _ev_rage_gain_per_icd)
                 tot_rage_area += avg_r_fb2 * dt_fb
@@ -14709,12 +14855,19 @@ def simulate_v3_build_tier(
                 t_s += dt_fb
                 tot_fb_time_s += dt_fb
                 tot_dist_m += dt_fb * _ev_fb_spin_mps
-                _tick_non_ev_passives(dt_fb, in_combat=True)
+                _tick_non_ev_passives(t_fb0, dt_fb, in_combat=True)
                 _try_blood_rage_outside_ev()
                 pack_fresh = False
+                if not continuous_combat:
+                    fb_kills = min(pack_rem_mobs, int((_ev_fb_spin_dps_u * rg_fb2 * dt_fb) / max(1.0, mob_hp_sc)))
+                    pack_rem_mobs = max(0, pack_rem_mobs - fb_kills)
+                    if pack_rem_mobs <= 0:
+                        at_pack = False
 
             tot_el = max(0.01, t_s)
-            avg_rad_sc = (tot_ev_radius_sum / tot_ev_casts) if tot_ev_casts > 0 else round(6.0 * _ev_aoe_sqrt, 2)
+            avg_rad_sc = (
+                (tot_ev_radius_sum / tot_ev_casts) if tot_ev_casts > 0 else round(min(12.0, 6.0 * _ev_aoe_sqrt), 2)
+            )
             net_mps_sc = tot_dist_m / tot_el
             net_ms_pct_sc = (net_mps_sc / M.BASE_WALK_SPEED_MPS - 1.0) * 100.0
             presses_sc = tot_ev_casts + tot_rd_casts + tot_smark_casts + tot_br_casts + tot_eng_casts
@@ -15087,7 +15240,7 @@ def simulate_v3_build_tier(
         _is_cast_dur_s = _is_first_t + (_is_strikes - 1.0) / max(0.5, _is_rep_rate)
         _is_cycle_s = max(0.85, _is_cast_dur_s + 0.25)
         manual_actions_out["mapping"]["core_inputs"] = ["Infernal Step"]
-        _is_ws1_set = {str(n) for n in ws1_nodes}
+        _is_ws1_set = {str(n) for n in ws1_nodes} if use_ws1_clear else set()
         _is_has_splash = bool(
             clear_has_ruin
             or ("750" in {str(n) for n in alloc_nodes})

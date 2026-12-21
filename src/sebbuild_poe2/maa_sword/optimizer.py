@@ -14029,7 +14029,7 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
     map_ms_pct = float(mob.get("clear_walk_ms_pct", mob.get("walk_ms_pct", atk_ms_pct)))
     sustained_map_ms = (0.70 * atk_ms_pct + 0.30 * map_ms_pct) if clr_mode == "cyclone" else map_ms_pct
     move_inputs = {str(x) for x in (ma_map.get("movement_inputs") or ())}  # type: ignore[union-attr]
-    has_rd_move = bool("Rending Dash" in move_inputs or "Rending Dash" in (res.get("searched_supports") or {}))
+    has_rd_move = bool(rot_f.get("use_rending_dash", True) and ("Rending Dash" in move_inputs))
     ts = res.get("travel_skill") or {}
     rd_cd_s = float(ts.get("rd_cd_s", mob.get("rd_cd_s", 4.0)))
     rd_dist_m = float(ts.get("rd_distance_m", mob.get("rd_distance_m", 9.0)))
