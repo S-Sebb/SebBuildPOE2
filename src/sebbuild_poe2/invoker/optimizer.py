@@ -6313,7 +6313,10 @@ def optimize_campaign_stages(
                 for profile in recovery_profiles:
                     for style in ("phys", "ele"):
                         gc = dict(best_gcfg, accessory_profile=profile, weapon_style=style)
+                        is_sa_clear_rec = str(gc.get("clear_skill_mode") or "blade_of_night") == "shadow_assault"
                         for boss in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i]:
+                            if is_sa_clear_rec and "Concentrated Area" in boss:
+                                continue
                             if not any(x.startswith("Efficiency ") for x in boss):
                                 continue
                             for blade in v7sim.CAMPAIGN_BON_SUPPORT_OPTIONS[s_i]:
@@ -7136,7 +7139,7 @@ def _finalize_and_select_campaign_paths(
             for st_i in range(1, 7):
                 sk = str(st_i)
                 sm = c_meta_p[sk]
-                legal_pool = v7sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[st_i]
+                is_sa_clear_a = str(sm.get("clear_skill_mode") or "blade_of_night") == "shadow_assault"
                 # Step A: If this Act went OOM, failed 120s no-flask sustain, or failed attr reqs once Acts 1-6
                 # travel nodes were locked 0-flip, repair it directly on the settled travel map!
                 r_init_a = _eval_final_act(st_i, c_nodes_int[st_i], sm, tmap_camp)
@@ -7149,11 +7152,18 @@ def _finalize_and_select_campaign_paths(
                     )
                     eff_gem = "Efficiency I" if st_i <= 3 else "Efficiency II"
                     cur_sups_r = list(sm.get("sa_supports") or ())
-                    sup_cands_r: list[list[str]] = [cur_sups_r]
+                    sup_cands_r: list[list[str]] = (
+                        [] if (is_sa_clear_a and "Concentrated Area" in cur_sups_r) else [cur_sups_r]
+                    )
                     if eff_gem not in cur_sups_r:
                         for si in range(len(cur_sups_r)):
-                            sup_cands_r.append(cur_sups_r[:si] + [eff_gem] + cur_sups_r[si + 1 :])
+                            rep_s = cur_sups_r[:si] + [eff_gem] + cur_sups_r[si + 1 :]
+                            if is_sa_clear_a and "Concentrated Area" in rep_s:
+                                continue
+                            sup_cands_r.append(rep_s)
                     for sc_i in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[st_i]:
+                        if is_sa_clear_a and "Concentrated Area" in sc_i:
+                            continue
                         sl = list(sc_i)
                         if sl not in sup_cands_r:
                             sup_cands_r.append(sl)
@@ -7326,7 +7336,12 @@ def _finalize_and_select_campaign_paths(
                 for st_i in range(1, 7):
                     sk = str(st_i)
                     sm = c_meta_p[sk]
-                    legal_pool = v7sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[st_i]
+                    is_sa_clear_c = str(sm.get("clear_skill_mode") or "blade_of_night") == "shadow_assault"
+                    legal_pool = tuple(
+                        s
+                        for s in v7sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[st_i]
+                        if not (is_sa_clear_c and s == "Concentrated Area")
+                    )
                     improved_sup = True
                     rounds = 0
                     while improved_sup and rounds < 4:

@@ -1198,3 +1198,77 @@ def test_pr76_campaign_wide_scattered_clear_parity_and_consistent_bon() -> None:
                 r_sa_act = r_cpp
         assert r_bon_act["clear_dps"] > r_sa_act["clear_dps"]
         assert r_bon_act["clear_scattered_dps"] > r_sa_act["clear_scattered_dps"]
+
+
+def test_pr76_campaign_concentrated_area_rejected_for_sa_clear_allowed_for_bon_clear() -> None:
+    """PR #76 R1 guard: Campaign support search/repair rejects Concentrated Area whenever
+    clear_skill_mode == 'shadow_assault', and allows it when clear_skill_mode == 'blade_of_night'.
+    """
+    from sebbuild_poe2.invoker import passive_search
+
+    pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    a3_bon = dict(pack["campaign_stage_meta"]["3"])
+    assert a3_bon.get("clear_skill_mode") == "blade_of_night"
+    sa_wide_a3 = list(next(s for s in sim.CAMPAIGN_SA_SUPPORT_OPTIONS[3] if "Concentrated Area" not in s))
+    a3_sa = {**a3_bon, "clear_skill_mode": "shadow_assault", "sa_supports": sa_wide_a3, "bon_supports": []}
+
+    # 1. passive_search._campaign_groups & _mana_pairs
+    groups_sa = passive_search._campaign_groups(3, a3_sa, "sa_supports")
+    all_links_sa = [lnk for grp in groups_sa.values() for lnk in grp]
+    assert all_links_sa and all("Concentrated Area" not in lnk for lnk in all_links_sa)
+    mana_sa = [sa_l for sa_l, _ in passive_search._mana_pairs(3, a3_sa)]
+    assert mana_sa and all("Concentrated Area" not in lnk for lnk in mana_sa)
+
+    groups_bon = passive_search._campaign_groups(3, a3_bon, "sa_supports")
+    all_links_bon = [lnk for grp in groups_bon.values() for lnk in grp]
+    assert any("Concentrated Area" in lnk for lnk in all_links_bon)
+    mana_bon = [sa_l for sa_l, _ in passive_search._mana_pairs(3, a3_bon)]
+    assert any("Concentrated Area" in lnk for lnk in mana_bon)
+
+    # 2. optimizer._finalize_and_select_campaign_paths Step C single-support polish
+    # On clear_skill_mode == "shadow_assault", Step C must NOT swap in Concentrated Area even if it raises score;
+    # on clear_skill_mode == "blade_of_night", Step C DOES allow Concentrated Area.
+    base_nodes = copy.deepcopy(pack["campaign_nodes"])
+    base_jws = copy.deepcopy(pack["campaign_jewels"])
+    early_nodes = list(pack["early"].get("jewel_base_nodes", pack["early"]["nodes"]))
+    early_asc = list(pack["early"].get("asc_nodes") or ())
+    lesson = str(pack["early"].get("karui_lesson") or "kaom")
+    a3_sa_meta = copy.deepcopy(pack["campaign_stage_meta"])
+    a3_sa_meta["3"] = dict(a3_sa)
+    sa_cand = {
+        "campaign_nodes": copy.deepcopy(base_nodes),
+        "campaign_jewels": copy.deepcopy(base_jws),
+        "campaign_stage_meta": a3_sa_meta,
+        "campaign_evidence": {},
+    }
+    fin_sa = opt._finalize_and_select_campaign_paths(
+        [("sa_guard_probe", sa_cand)],
+        sa_cand,
+        early_set_only=set(early_nodes),
+        early_asc_set=set(early_asc),
+        karui_lesson=lesson,
+        endgame_nested=pack,
+        early_travel_map=pack["early"].get("travel_map"),
+        max_act6_to_early_respec=10,
+    )
+    assert "Concentrated Area" not in fin_sa["campaign_stage_meta"]["3"]["sa_supports"]
+
+    a3_bon_meta = copy.deepcopy(pack["campaign_stage_meta"])
+    a3_bon_meta["3"] = {**a3_bon, "sa_supports": list(sa_wide_a3)}
+    bon_cand = {
+        "campaign_nodes": copy.deepcopy(base_nodes),
+        "campaign_jewels": copy.deepcopy(base_jws),
+        "campaign_stage_meta": a3_bon_meta,
+        "campaign_evidence": {},
+    }
+    fin_bon = opt._finalize_and_select_campaign_paths(
+        [("bon_allow_probe", bon_cand)],
+        bon_cand,
+        early_set_only=set(early_nodes),
+        early_asc_set=set(early_asc),
+        karui_lesson=lesson,
+        endgame_nested=pack,
+        early_travel_map=pack["early"].get("travel_map"),
+        max_act6_to_early_respec=10,
+    )
+    assert "Concentrated Area" in fin_bon["campaign_stage_meta"]["3"]["sa_supports"]

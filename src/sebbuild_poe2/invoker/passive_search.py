@@ -1017,10 +1017,15 @@ def _mana_pairs(stage, row):
     blade = tuple(row["bon_supports"])
     if stage <= 6:
         sa = tuple(row["sa_supports"])
-        # Include every boss link combination, even when Efficiency is absent.
-        # The campaign replay validates support categories, gem levels and attributes.
-        yield sa, blade
-        for links in combinations(sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[stage], len(sa)):
+        is_sa_clear = str(row.get("clear_skill_mode") or "blade_of_night") == "shadow_assault"
+        # Include every legal boss link combination, even when Efficiency is absent.
+        # Respect the boss-only Concentrated Area coverage restriction when SA is the clear skill.
+        if not (is_sa_clear and "Concentrated Area" in sa):
+            yield sa, blade
+        sa_pool = tuple(
+            s for s in sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[stage] if not (is_sa_clear and s == "Concentrated Area")
+        )
+        for links in combinations(sa_pool, len(sa)):
             if set(links) != set(sa):
                 yield links, blade
         return
@@ -2009,7 +2014,12 @@ def refine_campaign_progression(pack: dict, *, workers: int = 4, search_profile:
         best_sc = float(cur_res["score"])
         best_sm: dict | None = None
         best_res: dict | None = None
-        legal_pool = list(sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT.get(act_i, ()))
+        is_sa_clear_fin = str(sm.get("clear_skill_mode") or "blade_of_night") == "shadow_assault"
+        legal_pool = [
+            s
+            for s in sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT.get(act_i, ())
+            if not (is_sa_clear_fin and s == "Concentrated Area")
+        ]
         for idx_s in range(len(cur_sups)):
             for cand_s in legal_pool:
                 if cand_s in cur_sups:
