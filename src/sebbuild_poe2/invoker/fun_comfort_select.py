@@ -130,9 +130,9 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
     defs = res.get("defenses") if isinstance(res.get("defenses"), Mapping) else {}
     sust = res.get("sustain") if isinstance(res.get("sustain"), Mapping) else {}
 
-    pack_swings = res.get("clear_avg_swings_per_pack")
+    pack_swings = cl.get("clear_swings_per_pack")
     if pack_swings is None:
-        pack_swings = cl.get("clear_swings_per_pack", 12.0)
+        pack_swings = res.get("clear_avg_swings_per_pack", 12.0)
     clear_coverage_score = 1.0 / max(0.67, float(pack_swings))
 
     hm = str(res.get("herald_mode") or "none").strip().lower()
@@ -723,7 +723,9 @@ def _compact_eval_worker(task: dict[str, Any]) -> dict[str, Any] | None:
         "move_speed_pct": float(off.get("move_speed_pct", cl.get("move_speed_pct", 0.0))),
         "shades_total": int(off.get("shades_total") or 3),
         "clear_avg_swings_per_pack": float(
-            res.get("clear_avg_swings_per_pack") or cl.get("clear_swings_per_pack", 12.0)
+            cl["clear_swings_per_pack"]
+            if cl.get("clear_swings_per_pack") is not None
+            else res.get("clear_avg_swings_per_pack", 12.0)
         ),
         "min_mana_pct": float(sust.get("min_mana_pct") or 0.0),
         "budget_prov_div": budget_prov,
@@ -6375,6 +6377,10 @@ def select_tier_fun_comfort(
         },
         "deep_skills_head_to_head": deep_skills_h2h,
         "_ranked_recs": [copy.deepcopy(r["rec"]) for r in all_qualifying[:20]],
+        "_ranked_recs_by_asc": {
+            asc: [copy.deepcopy(r["rec"]) for r in all_qualifying if r["ascendancy"] == asc][:10]
+            for asc in MONK_ASCENDANCIES
+        },
     }
 
     winner_out = copy.deepcopy(winner_row["rec"])

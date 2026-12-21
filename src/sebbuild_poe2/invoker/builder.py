@@ -1096,11 +1096,8 @@ def stage_skill_bar(
     res_off = (res_stage or {}).get("offense") or {}
     res_spirit = (res_stage or {}).get("spirit") or {}
     ecl_dur_v = float(res_off.get("ecl_dur_s", 5.4))
-    rech_v = float(res_off.get("recharge_s", 20.0))
     vaaled_tag = ", Lv21 / 20% Quality" if stage == 10 else ""
     char_lv_stage = int(STAGE_META[stage][2])
-    unb_lv_est = max_legal_gem_lv("Unbound Avatar", char_lv_stage, 999, 999, 999, cap_override=20)
-    unb_dur_stage = float(res_off.get("unb_dur_s") or ((8.0 + 0.1 * max(0, unb_lv_est - 1)) * 1.35))
     tier_name = {7: "early", 8: "mid", 9: "late", 10: "chase"}[stage]
     default_sup_key = {
         7: "v8_eff2_cc2_ea2_rapid2_ib2",
@@ -1238,41 +1235,57 @@ def stage_skill_bar(
     style_lbl = "Physical + Cold" if w_style_raw == "phys" else "Triple-Ele"
     wb_plural = _format_weapon_pair(wb_raw, oh_wb_raw, with_traits=True)
     clarity_lbl = "Clarity II" if clarity_tier_v == 2 else ("Clarity I" if clarity_tier_v == 1 else "")
-    n_sa_sups = len(sa_sups)
+    stage_uses_lavianga_bar = (
+        (stage >= 8)
+        if (res_stage is None or res_stage.get("use_lavianga") is None)
+        else bool(res_stage.get("use_lavianga"))
+    )
     pack_hint = " Use Blade of Night for packs." if bon_mode_v == "blade_of_night" else ""
     sa_role_lbl = "BOSS SKILL" if bon_mode_v == "blade_of_night" else "MAIN SKILL"
     if stage == 7:
-        sa_note = f"<orange>{{{sa_role_lbl} ({n_sa_sups} Supports):}} {style_lbl} {wb_plural} + {', '.join(sa_sups)}.{pack_hint}"
+        sa_note = (
+            f"<orange>{{{sa_role_lbl}:}} {style_lbl} {wb_plural}; main boss attack commanding Shade Dashes.{pack_hint}"
+        )
     elif stage == 8:
         mid_tags = [f"{style_lbl} {wb_plural}"]
         if inev_on:
-            mid_tags.append("Hinekora's Sight Inevitable Attack Crits")
+            mid_tags.append("Hinekora's Sight Inevitable Crits")
         if "63713" in res_asc:
             mid_tags.append("Sunder my Enemies")
         if "64031" in res_asc:
             mid_tags.append("Unbound Avatar")
         if "52448" in res_asc:
             mid_tags.append("Elemental Expression")
-        sa_note = f"<orange>{{{sa_role_lbl} ({n_sa_sups} Supports):}} {' + '.join(mid_tags)}.{pack_hint}"
+        sa_note = f"<orange>{{{sa_role_lbl}:}} {' + '.join(mid_tags)}.{pack_hint}"
     elif stage == 9:
-        if "Efficiency II" in sa_sups or "Efficiency I" in sa_sups:
-            sustain_pair = (
-                "alongside Chakra of Thought (+15% Attack Speed while not on Low Mana, 8% of damage taken from Mana before Life)"
-                if has_chakra
-                else f"alongside {anoint_stage_lbl} and Lavianga's Spirits"
-            )
-            sa_note = f"<orange>{{BOSS SKILL ({n_sa_sups} Supports):}} {style_lbl} {wb_plural}; Efficiency maintains 0-OOM sustain on median 75% Lavianga {sustain_pair}."
+        if stage_uses_lavianga_bar:
+            mana_parts = ["Lavianga's Spirits"]
+            if anoint_stage_lbl:
+                mana_parts.append(anoint_stage_lbl)
+            if clarity_lbl:
+                mana_parts.append(clarity_lbl)
+            sa_note = f"<orange>{{BOSS SKILL:}} {style_lbl} {wb_plural}; sustained by {' + '.join(mana_parts)}."
         else:
-            cl_str = f" + {clarity_lbl}" if clarity_lbl else ""
-            sa_note = f"<orange>{{BOSS SKILL ({n_sa_sups} Damage Supports):}} {style_lbl} {wb_plural}; Lavianga's Spirits + {anoint_stage_lbl}{cl_str} + Act 3/4 Mana bonuses sustain full {n_sa_sups}-damage Shadow Assault."
+            mana_parts = ["Mana regen gear"]
+            if clarity_lbl:
+                mana_parts.append(clarity_lbl)
+            mana_parts.append("Act 3 Clarity")
+            if has_chakra:
+                mana_parts.append("Chakra of Thought")
+            sa_note = f"<orange>{{BOSS SKILL:}} {style_lbl} {wb_plural}; sustained by {' + '.join(mana_parts)} (keep backup Mana Flask)."
     else:
         chase_tags = [f"{style_lbl} {wb_plural}"]
         if "63713" in res_asc:
             chase_tags.append("Sunder my Enemies")
         if "52448" in res_asc:
             chase_tags.append("Elemental Expression")
-        rig_txt = " Weapon-Lock Daggers onto Set II for Rigwald's Ferocity." if "Rigwald's Ferocity" in sa_sups else ""
-        sa_note = f"<orange>{{BOSS SKILL (Lv21 / 20% Quality):}} {' + '.join(chase_tags)}.{rig_txt}"
+        if stage_uses_lavianga_bar:
+            lav_parts = ["Lavianga's Spirits"]
+            if anoint_stage_lbl:
+                lav_parts.append(anoint_stage_lbl)
+            chase_tags.append(" + ".join(lav_parts))
+        rig_txt = " Lock Daggers onto Set II for Rigwald's Ferocity." if "Rigwald's Ferocity" in sa_sups else ""
+        sa_note = f"<orange>{{BOSS SKILL (Lv21 / 20% Quality):}} {' | '.join(chase_tags)}.{rig_txt}"
 
     def _sp_cost(base_r: int, sups_l: Sequence[str], *, inc_eff_add: float = 0.0) -> int:
         extra_r = sum(_ALL_GEM_META[sn].additional_reservation_spirit for sn in sups_l if sn in _ALL_GEM_META)
@@ -1327,129 +1340,108 @@ def stage_skill_bar(
     her_q_lbl = "LAMENT AMULET Lv18 / 0% Quality" if am_low_bar == "lament_herald" else "20% Quality"
     hoi_q_suf = ", LAMENT AMULET Lv18 / 0% Quality" if am_low_bar == "lament_herald" else ""
     hot_q_lbl = "LAMENT AMULET Lv18 / 0% Quality" if am_low_bar == "lament_herald" else "20% Quality = 5 bolts"
+    has_batwing_bar = any(sk == "Batwing Brume" for sk, _ in bar_cfg["skill_entries"])
+    bon_swap_hint = (
+        " Set I combat; swap Set II for Batwing Brume travel." if has_batwing_bar else " No weapon swap needed."
+    )
+    blas_curse_nm = (
+        "Despair"
+        if str((res_stage or {}).get("blasphemy_curse") or "").strip().lower() == "despair"
+        else "Elemental Weakness"
+    )
     note_by_skill: dict[str, str] = {
         "Shadow Assault": sa_note,
         "Blade of Night": (
-            f"<green>{{AREA CLEAR ({len(bar_cfg['bon_sups'])} Supports, {bon_q_show}% Quality):}} "
-            f"Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); "
-            f"zero weapon or gem swaps.{bon_mom_note}{freeze_note}"
+            f"<rgb(110, 195, 255)>{{AREA CLEAR ({bon_q_show}% Quality):}} "
+            f"Cast after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness Remnants)."
+            f"{bon_swap_hint}{bon_mom_note}{freeze_note}"
         ),
         "Whirling Blades": (
-            "<green>{360-DEGREE DASH & IMPALE ENGINE:}</green> 6.0m spin-dash firing knives (+200% more Impale Magnitude); "
-            "sweeps packs and rapidly fuels Perma-Eclipse Glory on Engulfed bosses."
+            "<rgb(110, 195, 255)>{AREA CLEAR & IMPALE:} 6m spin-dash firing knives with high Impale magnitude to sweep packs and build Glory."
         ),
         "Blade Vortex": (
-            "<rgb(180, 120, 255)>{ORBITING BLADE AURA (30s):}</rgb> Consumes Impales (Excision +100% dmg) into up to 50 "
-            "orbiting blades that continuously hit nearby enemies"
+            "<rgb(110, 195, 255)>{ORBITING BLADES:} Consumes Impales into up to 50 orbiting blades that continuously hit nearby enemies"
             + (
-                " & stack Herald of Chayula Decay."
+                " and stack Herald of Chayula Decay."
                 if any(sk == "Herald of Chayula" for sk, _ in bar_cfg["skill_entries"])
                 else "."
             )
         ),
         "Ethereal Knives": (
-            "<rgb(180, 120, 255)>{STEALTH SPECTRAL IMPALE:}</rgb> Fires Spectral Impales from Stealth without breaking Stealth "
-            "to pre-load Blade Vortex extraction and bonus Chaos damage."
+            "<orange>{STEALTH OPENER:} Cast inside Shroud without breaking Stealth to load Spectral Impales for bonus Chaos AoE."
         ),
         "Shadow Extraction": (
-            "<green>{ENGULFED SHADE GENERATOR:}</green> Consumes Engulfed in Darkness on hit to manifest a backstabbing Shade without spending Shroud CD."
+            "<orange>{SHADE GENERATOR:} Consumes Engulfed in Darkness on hit to manifest a backstabbing Shade without spending Shroud CD."
         ),
-        "Unbound Avatar": f"<orange>{{ASCENDANCY BURST (0% Quality, {unb_dur_stage:.2f}s dur):}} Pop once Unbound Fury is charged (ideally into Eclipse) for +50% more Ele Damage on ALL Shade Dashes!",
-        "Elemental Expression": f"<orange>{{TRIGGERED ATTACK (Ascendancy Tree Grant — {ee_q_show}% Quality, 0.25s base CD):}} Triggers Fiery Explosion / Arcing Bolt / Icy Wave on Melee Critical Hits using full 5-type weapon + global flat damage.",
-        "Eclipse": f"<orange>{{BOSS BURST (100 Glory to cast, {ecl_dur_v:.1f}s window, ~{rech_v:.0f}s recharge{vaaled_tag}):}} 3.0s grace + stepped 1s Darkness drain; ordinary 20Q grants 25% chance to retain 40% Glory"
-        + (" (Rapid Casting II cuts cast time +20%)." if bar_cfg.get("eclipse_rapid_cast") else "."),
+        "Unbound Avatar": "<orange>{ASCENDANCY BURST (0% Quality):} Activate once Unbound Fury is full (ideally during Eclipse) for +50% more Elemental damage on all attacks and Shade Dashes.",
+        "Elemental Expression": f"<orange>{{ASCENDANCY TRIGGER ({ee_q_show}% Quality, 0.25s CD):}} Triggers Fiery Explosion, Arcing Bolt, or Icy Wave on Melee Critical Hits.",
+        "Eclipse": f"<orange>{{BOSS BURST (100 Glory, ~{ecl_dur_v:.1f}s window{vaaled_tag}):}} 3s grace then stepped 1s Darkness drain; 20% Quality gives 25% chance to retain 40% Glory"
+        + (" (Rapid Casting II increases cast speed)." if bar_cfg.get("eclipse_rapid_cast") else "."),
         "Shroud": (
-            f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q = +20% Shade Life, 9s base CD):}} +10 Darkness{renown_txt}; exiting Stealth refreshes Her Declaration."
+            f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q):}} +10 Darkness{renown_txt} and spawns a Shade; exiting Stealth refreshes Her Declaration."
             if her_decl_on
-            else f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q = +20% Shade Life, 9s base CD):}} +10 Darkness per Stealth{renown_txt}."
+            else f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q):}} +10 Darkness{renown_txt} and spawns a Shade; resets CD on kill outside Stealth."
         ),
-        "Whispers of the Damned": f"<orange>{{{whisp_prefix}{vaaled_tag}:}} Cast for Extra Chaos from all damage on empowered strikes"
-        + (" (+1 Lv from Chaos Mastery)" if bar_cfg.get("whispers_chaos_mastery") else "")
-        + (" (Tireless: 25% chance not to consume empowerment)." if bar_cfg["whispers_tireless"] else "."),
+        "Whispers of the Damned": f"<orange>{{{whisp_prefix}{vaaled_tag}:}} Cast before Shadow Assault / Eclipse for Extra Chaos damage on empowered strikes"
+        + (" (+1 Lv from Chaos Mastery)." if bar_cfg.get("whispers_chaos_mastery") else "."),
         "Grim Bargain": (
-            f"<orange>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 25Q):}} 3 Darkness/s on Crit and extra counted Darkness"
-            + (f" ({', '.join(grim_sups_bar)})." if len(grim_sups_bar) > 1 else ".")
+            f"<rgb(255, 210, 100)>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 25Q):}} Regenerates 3 Darkness/s on Crit to recharge Eclipse Glory and boost Darkness."
             if has_dialla_grim
             else (
-                f"<orange>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (20% Quality + Uhtred's Exodus -> +3 Lv):}} 3 Darkness/s on Crit to recharge Eclipse Glory with +3 Gem Levels (+3% counted Darkness)."
+                f"<rgb(255, 210, 100)>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (20% Quality + Uhtred's Exodus -> +3 Lv):}} Regenerates 3 Darkness/s on Crit to recharge Eclipse Glory."
                 if "Uhtred's Exodus" in grim_sups_bar
-                else f"<orange>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (20% Quality):}} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q"
-                + (
-                    f"; {', '.join(grim_sups_bar)}"
-                    + (
-                        " — unmodeled leftover-Spirit defensive tie-filler, not credited in sim EHP/score"
-                        if any(
-                            s in ("Warm Blooded", "Vitality I", "Cool Headed", "Herbalism I", "Cannibalism I")
-                            for s in grim_sups_bar
-                        )
-                        else ""
-                    )
-                    + ")."
-                    if grim_sups_bar
-                    else ")."
-                )
+                else f"<rgb(255, 210, 100)>{{{_sp_cost(60, grim_sups_bar)} SPIRIT (20% Quality):}} Regenerates 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness)."
             )
         ),
         "Herald of Ice": (
-            f"<green>{{{_sp_cost(sp_herald_base, bar_cfg['herald_sups'])} SPIRIT ({len(bar_cfg['herald_sups'])} Supports{hoi_q_suf}):}} "
-            f"+45% Area Cold shatter bursts on Frozen-enemy non-Herald Attack kills ({', '.join(bar_cfg['herald_sups'])}; only helps if nearby enemies survive the shatter, Herald hits cannot self-freeze)."
+            f"<rgb(255, 210, 100)>{{{_sp_cost(sp_herald_base, bar_cfg['herald_sups'])} SPIRIT{hoi_q_suf}:}} "
+            "Shattering Frozen enemies triggers a Cold AoE burst."
         ),
-        "Herald of Thunder": f"<green>{{{_sp_cost(sp_herald_base, bar_cfg['herald_sups'])} SPIRIT ({len(bar_cfg['herald_sups'])} Supports, {hot_q_lbl}):}} Conditional Lightning bolts strike subsequent Attack targets after killing a Shocked enemy ({', '.join(bar_cfg['herald_sups'])}; no gain if enemies die unshocked).",
-        "Herald of Ash": f"<green>{{{_sp_cost(sp_herald_base, bar_cfg['herald_sups'])} SPIRIT ({her_q_lbl}):}} Conditional Fire Ignite on >=20% max-life Overkill by non-Herald Attack (no instant hit damage).",
-        "Herald of Blood": f"<green>{{{_sp_cost(sp_herald_base, bar_cfg['herald_sups'])} SPIRIT ({her_q_lbl}, {', '.join(bar_cfg['herald_sups']) or 'no supports'}):}} Bleeding enemies explode on death for base Physical Attack damage + 19% of accumulated Blood Loss (1.5m base radius; 20% increased Physical damage).",
+        "Herald of Thunder": f"<rgb(255, 210, 100)>{{{_sp_cost(sp_herald_base, bar_cfg['herald_sups'])} SPIRIT ({hot_q_lbl}):}} Killing a Shocked enemy calls down Lightning bolts on subsequent attacks.",
+        "Herald of Ash": f"<rgb(255, 210, 100)>{{{_sp_cost(sp_herald_base, bar_cfg['herald_sups'])} SPIRIT ({her_q_lbl}):}} Overkilling enemies spreads Fire Ignite to nearby targets.",
+        "Herald of Blood": f"<rgb(255, 210, 100)>{{{_sp_cost(sp_herald_base, bar_cfg['herald_sups'])} SPIRIT ({her_q_lbl}):}} Killing Bleeding enemies triggers a Physical AoE explosion.",
         "Ghost Dance": (
-            f"<rgb(110, 195, 255)>{{{_sp_cost(30, bar_cfg['gd_sups'], inc_eff_add=20.0)} SPIRIT (20% Quality):}} Restores Energy Shield when hit ({', '.join(bar_cfg['gd_sups'])}"
-            + (
-                "; defensive tie-filler unmodeled in sim EHP/score"
-                if any(
-                    s in ("Warm Blooded", "Vitality I", "Cool Headed", "Herbalism I", "Cannibalism I")
-                    for s in bar_cfg["gd_sups"]
-                )
-                else ""
-            )
-            + ")."
+            f"<rgb(255, 210, 100)>{{{_sp_cost(30, bar_cfg['gd_sups'], inc_eff_add=20.0)} SPIRIT (20% Quality):}} Restores Energy Shield based on Evasion when Hit."
         ),
-        "Wind Dancer": f"<green>{{{_sp_cost(30, bar_cfg['wd_sups'])} SPIRIT — {wd_cap_txt}:}} Full 30% more Evasion at 3 stages at all gem levels ({', '.join(bar_cfg['wd_sups'])}).",
-        "Cloak of Darkness": f"<rgb(110, 195, 255)>{{{_sp_cost(60, ['Prolonged Duration II'])} SPIRIT:}} Darkness Guard mitigation shield.",
-        "Elemental Conflux": f"<orange>{{{_sp_cost(60, conflux_sups_bar)} SPIRIT (20% Quality, {', '.join(conflux_sups_bar) or 'no supports'}):}} +63-72% more damage with a randomly cycling Element (+21-24% expected Ele multiplier).",
-        "Attrition": f"<orange>{{{_sp_cost(30, [])} SPIRIT (20% Quality):}} Ramping more Hit Damage against Rare/Unique bosses plus 5% Unique Culling Strike.",
-        "Jagged Edge": f"<orange>{{{_sp_cost(30, [])} SPIRIT:}} Grants flat Physical damage to Melee Attacks per Impale shard extracted (requires Impale source).",
-        "Withering Presence": f"<rgb(180, 120, 255)>{{{_sp_cost(30, bar_cfg.get('wp_sups') or [])} SPIRIT (20% Quality):}}</rgb> Periodically Withers nearby enemies (+5% Chaos damage taken per stack up to 10; amplifies Chaos Hits with Withering Disintegration).",
+        "Wind Dancer": f"<rgb(255, 210, 100)>{{{_sp_cost(30, bar_cfg['wd_sups'])} SPIRIT — {wd_cap_txt}:}} Grants up to 30% more Evasion at 3 stages; triggers Gale Force when Hit.",
+        "Cloak of Darkness": f"<rgb(255, 210, 100)>{{{_sp_cost(60, ['Prolonged Duration II'])} SPIRIT:}} Converts consumed Darkness into a Guard shield.",
+        "Elemental Conflux": f"<rgb(255, 210, 100)>{{{_sp_cost(60, conflux_sups_bar)} SPIRIT (20% Quality):}} Cycles Fire, Cold, and Lightning for a large more Elemental damage boost.",
+        "Attrition": f"<rgb(255, 210, 100)>{{{_sp_cost(30, [])} SPIRIT (20% Quality):}} Ramps more Hit damage on Rare/Unique bosses plus 5% Unique Culling Strike.",
+        "Jagged Edge": f"<rgb(255, 210, 100)>{{{_sp_cost(30, [])} SPIRIT:}} Grants flat Physical damage to Melee Attacks per Impale shard extracted.",
+        "Withering Presence": f"<rgb(255, 210, 100)>{{{_sp_cost(30, bar_cfg.get('wp_sups') or [])} SPIRIT (20% Quality):}} Periodically Withers nearby enemies (+5% Chaos damage taken per stack, up to 10).",
         "Blink": (
             f"<rgb(110, 195, 255)>{{{_sp_cost(sp_blink_base, [])} SPIRIT "
-            f"({'PORTENT AMULET Lv18 / 0% Quality, ' if am_low_bar == 'portent_blink' else ''}0 Mana, BOTH Weapon Sets):}}</rgb> "
+            f"({'PORTENT AMULET Lv18 / 0% Quality, ' if am_low_bar == 'portent_blink' else ''}0 Mana):}} "
             "Replaces dodge roll with a short-cooldown teleport."
         ),
-        "Blasphemy": f"<rgb(180, 120, 255)>{{{_sp_cost(60, [], inc_eff_add=float(int((max(0, min(30, int((res_stage or {}).get('blasphemy_quality', 20))))) * 0.5)) + ss_eff_bar)} SPIRIT (META AURA):}}</rgb> Auto-applies socketed Curse as an aura (0 cast time, 0 Mana, reduced Curse magnitude).",
+        "Blasphemy": f"<rgb(255, 210, 100)>{{{_sp_cost(60, [], inc_eff_add=float(int((max(0, min(30, int((res_stage or {}).get('blasphemy_quality', 20))))) * 0.5)) + ss_eff_bar)} SPIRIT (META AURA):}} Socketed with {blas_curse_nm}; auto-applies as an aura with 0 cast time and 0 Mana.",
         "Cast on Elemental Ailment": (
-            f"<rgb(110, 195, 255)>{{{_sp_cost(sp_coea_base, [], inc_eff_add=ss_eff_bar)} SPIRIT "
-            f"({'ABSENT AMULET Lv14 / 0% Quality, ' if am_low_bar == 'absent_coea' else ''}META TRIGGER — Comet):}}</rgb> "
-            "Auto-triggers socketed Comet on Freeze/Shock/Ignite Energy threshold (+15% Energy at 20Q"
-            + ("; +50% Meta Res Eff & +35% more Energy with The Soul Springs Eternal" if soul_springs_bar else "")
-            + ")."
+            f"<rgb(255, 210, 100)>{{{_sp_cost(sp_coea_base, [], inc_eff_add=ss_eff_bar)} SPIRIT "
+            f"({'ABSENT AMULET Lv14 / 0% Quality, ' if am_low_bar == 'absent_coea' else ''}META TRIGGER — Comet):}} "
+            "Auto-triggers socketed Comet when Ailment Energy fills"
+            + (" (+50% Meta Res Eff & +35% more Energy from Soul Springs Eternal)." if soul_springs_bar else ".")
         ),
         "Cast on Critical": (
-            f"<rgb(110, 195, 255)>{{{_sp_cost(sp_coc_base, [], inc_eff_add=(0.0 if am_low_bar == 'absent_coc' else 10.0) + ss_eff_bar)} SPIRIT "
-            f"({'ABSENT AMULET Lv14 / 0% Quality, ' if am_low_bar == 'absent_coc' else ''}META TRIGGER — Comet):}}</rgb> "
-            "Auto-triggers socketed Comet on Critical Hit Energy threshold (+10% Res Eff at 20Q"
-            + ("; +50% Meta Res Eff & +35% more Energy with The Soul Springs Eternal" if soul_springs_bar else "")
-            + ")."
+            f"<rgb(255, 210, 100)>{{{_sp_cost(sp_coc_base, [], inc_eff_add=(0.0 if am_low_bar == 'absent_coc' else 10.0) + ss_eff_bar)} SPIRIT "
+            f"({'ABSENT AMULET Lv14 / 0% Quality, ' if am_low_bar == 'absent_coc' else ''}META TRIGGER — Comet):}} "
+            "Auto-triggers socketed Comet when Critical Hit Energy fills"
+            + (" (+50% Meta Res Eff & +35% more Energy from Soul Springs Eternal)." if soul_springs_bar else ".")
         ),
-        "Batwing Brume": "<rgb(180, 120, 255)>{WS2 BELMUND'S BANE (Lv18 / 0% Quality, 0 SPIRIT):}</rgb> 12.0m Batwing Brume teleport + Bat Swarm on Weapon Set II Dagger.",
-        "Lightning Bolt": "<rgb(110, 195, 255)>{CHOIR OF THE STORM (Lv13 / 0% Quality, 0 SPIRIT, 0 MANA):}</rgb> Auto-triggers Level 13 Lightning Bolt on Critical Hit (0.5s CD).",
+        "Batwing Brume": "<rgb(120, 210, 110)>{SET II TRAVEL (Belmund's Bane, Lv18 / 0% Quality, 0 Spirit):} 12m teleport and Bat Swarm on Weapon Set II; auto-swaps back to Set I on attack.",
+        "Lightning Bolt": "<rgb(110, 195, 255)>{CHOIR OF THE STORM (Lv13 / 0% Quality, 0 Spirit, 0 Mana):} Auto-triggers Level 13 Lightning Bolt on Critical Hit (0.5s CD).",
         "Despair": (
-            "<rgb(180, 120, 255)>{BLASPHEMY CURSE:}</rgb> Socketed inside Blasphemy; auto-applies -Chaos Resistance aura with 0 cast time."
+            "<rgb(255, 210, 100)>{BLASPHEMY CURSE:} Socketed inside Blasphemy; auto-applies -Chaos Resistance aura with 0 cast time."
             if bool((res_stage or {}).get("use_blasphemy_curse", False))
             and str((res_stage or {}).get("blasphemy_curse") or "despair").lower() == "despair"
-            else "<rgb(180, 120, 255)>{CHAOS CURSE:}</rgb> Lowers enemy Chaos Resistance for Chaos-heavy setups."
+            else "<orange>{BOSS CURSE:} Applies after 1.5s delay to lower enemy Chaos Resistance."
         ),
-        "Elemental Weakness": "<rgb(110, 195, 255)>{BLASPHEMY CURSE:}</rgb> Socketed inside Blasphemy; auto-applies -Elemental Resistance aura with 0 cast time.",
-        "Into the Breach": "<rgb(180, 120, 255)>{ASCENDANCY (0 SPIRIT):}</rgb> Spawns Flames of Chayula (Purple = Extra Chaos, stacks up to 10; Blue/Red leech).",
-        "Herald of Chayula": "<rgb(180, 120, 255)>{ASCENDANCY HERALD (0 SPIRIT):}</rgb> Non-Herald Attack Hits inflict Decay; killing blows / Dreamer's Wrath chain Chaos explosions.",
-        "Archon of Chayula": "<rgb(180, 120, 255)>{ASCENDANCY BURST (100 Glory):}</rgb> More Physical & Chaos damage, Wither on Hit, and triggers Chayula's Will tornadoes every 3s.",
-        "Void Illusion": "<rgb(180, 120, 255)>{ASCENDANCY SHADE (0 SPIRIT):}</rgb> Dodge roll spawns a short-lived Shade that explodes when destroyed by an enemy hit.",
-        "Hollow Focus": "<orange>{ASCENDANCY (0 SPIRIT):}</orange> Periodically spawns ethereal bells that shatter into guaranteed-crit AoE shockwaves.",
-        "Hollow Resonance": "<orange>{ASCENDANCY (0 SPIRIT):}</orange> Critical hits trigger a back-bell AoE shockwave on a 0.50s cooldown.",
+        "Elemental Weakness": "<rgb(255, 210, 100)>{BLASPHEMY CURSE:} Socketed inside Blasphemy; auto-applies -Elemental Resistance aura with 0 cast time.",
+        "Into the Breach": "<rgb(255, 210, 100)>{ASCENDANCY (0 SPIRIT):} Spawns Flames of Chayula remnants (Purple = Extra Chaos, stacks up to 10).",
+        "Herald of Chayula": "<rgb(255, 210, 100)>{ASCENDANCY HERALD (0 SPIRIT):} Attack hits inflict Decay; kills and Dreamer's Wrath chain Chaos explosions.",
+        "Archon of Chayula": "<orange>{ASCENDANCY BURST (100 Glory):} More Physical & Chaos damage, Wither on Hit, and Chayula's Will tornadoes.",
+        "Void Illusion": "<rgb(110, 195, 255)>{ASCENDANCY SHADE (0 SPIRIT):} Dodge roll spawns a Shade that explodes when destroyed by an enemy hit.",
+        "Hollow Focus": "<orange>{ASCENDANCY (0 SPIRIT):} Periodically spawns ethereal bells that shatter into guaranteed-crit AoE shockwaves.",
+        "Hollow Resonance": "<orange>{ASCENDANCY (0 SPIRIT):} Critical hits trigger a back-bell AoE shockwave (0.50s CD).",
     }
     return [
         (sk_name, list(sk_sups), note_by_skill.get(sk_name, sk_name)) for sk_name, sk_sups in bar_cfg["skill_entries"]
@@ -1479,6 +1471,58 @@ def _skill_weapon_sets(
     return frozenset({1, 2})
 
 
+_POE2_COLOR_TAG_RE = re.compile(r"<[^<>]+>\{([^{}]*)\}")
+_GUIDE_C_SET1 = "<rgb(235, 90, 80)>"
+_GUIDE_C_SET2 = "<rgb(120, 210, 110)>"
+_GUIDE_C_GOLD = "<rgb(255, 210, 100)>"
+_GUIDE_C_CLEAR = "<rgb(110, 195, 255)>"
+_GUIDE_C_BOSS = "<orange>"
+
+
+def _strip_poe2_color_tags(text: str) -> str:
+    prev = text
+    while True:
+        nxt = _POE2_COLOR_TAG_RE.sub(r"\1", prev)
+        if nxt == prev:
+            return nxt
+        prev = nxt
+
+
+def _fit_guide_line(color: str, label: str, options: Sequence[str], *, max_vis: int = 50) -> str:
+    for body in options:
+        cand = f"{color}{{{label}}} {body}" if body else f"{color}{{{label}}}"
+        if len(_strip_poe2_color_tags(cand)) <= max_vis:
+            return cand
+    raw = options[-1] if options else ""
+    budget = max(4, max_vis - len(label) - 1)
+    trimmed = raw[:budget].rstrip(" ,->+|/")
+    return f"{color}{{{label}}} {trimmed}"
+
+
+def _format_aura_summary(names: set[str], *, compact: bool = False) -> str:
+    aura_specs = (
+        ("Grim Bargain", "Grim Bargain", "Grim"),
+        ("Ghost Dance", "Ghost Dance", "Ghost"),
+        ("Wind Dancer", "Wind Dancer", "Wind"),
+        ("Elemental Conflux", "Ele Conflux", "Conflux"),
+        ("Blasphemy", "Blasphemy", "Blasphemy"),
+        ("Herald of Ice", "Herald of Ice", "HoI"),
+        ("Herald of Ash", "Herald of Ash", "HoA"),
+        ("Herald of Thunder", "Herald of Thunder", "HoT"),
+        ("Herald of Blood", "Herald of Blood", "HoB"),
+        ("Herald of Chayula", "Herald of Chayula", "HoC"),
+        ("Attrition", "Attrition", "Attrition"),
+        ("Jagged Edge", "Jagged Edge", "Jagged"),
+        ("Cloak of Darkness", "Cloak", "Cloak"),
+        ("Withering Presence", "Withering", "Wither"),
+        ("Blink", "Blink", "Blink"),
+        ("Cast on Elemental Ailment", "CoEA", "CoEA"),
+        ("Cast on Critical", "CoC", "CoC"),
+    )
+    picked = [short if compact else full for sk, full, short in aura_specs if sk in names]
+    return ", ".join(picked) if picked else "None"
+
+
 def stage_description(
     stage: int,
     respec_counts: dict[int, int],
@@ -1490,113 +1534,289 @@ def stage_description(
     campaign_meta: dict | None = None,
     karui_lesson: str = "kaom",
 ) -> str:
-    """Keep the in-game guide short enough to show both weapon bindings."""
+    """Concise, color-coded top-left guide strictly within <=6 visual lines and <=50 visible chars/line."""
     if sbar is None:
         sbar = stage_skill_bar(stage, res_stage=res_stage, campaign_meta=campaign_meta)
     skills = {name: supports for name, supports, _ in sbar}
     names = set(skills)
     sets = {name: _skill_weapon_sets(stage, name, supports, names) for name, supports in skills.items()}
-    _clear_m_desc = str((campaign_meta or res_stage or {}).get("clear_skill_mode") or "").strip().lower()
+    src_meta = campaign_meta or res_stage or {}
+    _clear_m_desc = str(src_meta.get("clear_skill_mode") or "").strip().lower()
     if _clear_m_desc == "whirling_blades" and "Whirling Blades" in names:
         clear = "Whirling Blades"
     elif "Blade of Night" in names and _clear_m_desc in ("", "blade_of_night"):
         clear = "Blade of Night"
     else:
         clear = "Shadow Assault"
-    opener = "Shroud"
-    if "Momentum" in skills.get(clear, ()):
-        opener += " (leave 2m)"
+
+    # Spirit readout from actual stage reservation
+    sp_d = src_meta.get("spirit") if isinstance(src_meta.get("spirit"), Mapping) else {}
+    sp_used = sp_d.get("used")
+    sp_avail = sp_d.get("avail") or STAGE_META[stage][5]
+    sp_ratio = f"{int(sp_used)}/{int(sp_avail)}" if sp_used is not None else f"<= {int(sp_avail)}"
+    aura_full = _format_aura_summary(names, compact=False)
+    aura_short = _format_aura_summary(names, compact=True)
+
+    # Clear line (Light Blue — never Green, so Green uniquely means Weapon Set II)
+    has_mom = "Momentum" in skills.get(clear, ())
     if stage == 1:
-        opener = "Dagger Stab until Lv6, then Shroud"
-
-    clear_line = f"{opener} -> {clear}"
-    if "Batwing Brume" in names:
-        clear_line += " (Batwing Brume travel)"
+        clear_opts = [
+            "Dagger Stab Lv1-5, Blade of Night Lv6+",
+            "Stab Lv1-5, Blade of Night Lv6+",
+        ]
+    elif "Batwing Brume" in names:
+        cl_short = "Blade" if clear == "Blade of Night" else clear
+        clear_opts = [
+            f"Shroud -> {cl_short} (Set II Batwing travel)",
+            f"Shroud -> {cl_short} (Batwing travel)",
+        ]
     elif "Blink" in names:
-        clear_line += " (Blink travel)"
+        cl_short = "Blade" if clear == "Blade of Night" else clear
+        clear_opts = [
+            f"Shroud -> {clear} (Blink travel)",
+            f"Shroud -> {cl_short} (Blink travel)",
+        ]
+    elif has_mom:
+        clear_opts = [
+            f"Shroud (2m) -> {clear}",
+            f"Shroud 2m -> {clear}",
+        ]
+    else:
+        clear_opts = [f"Shroud -> {clear}"]
+    clear_line = _fit_guide_line(_GUIDE_C_CLEAR, "Clear:", clear_opts, max_vis=50)
 
-    boss: list[str] = []
-    # Mention socketed manual Marks / Curses (excluding Blasphemy auto-aura curses)
+    # Boss line (Orange)
     _blasphemy_on = "Blasphemy" in names
-    for _deb_nm in ("Freezing Mark", "Sniper's Mark", "Elemental Weakness", "Despair"):
+    deb_full: list[str] = []
+    deb_short: list[str] = []
+    for _deb_nm, _deb_sh in (
+        ("Freezing Mark", "Freeze Mark"),
+        ("Sniper's Mark", "Sniper Mark"),
+        ("Elemental Weakness", "Ele Weakness"),
+        ("Despair", "Despair"),
+    ):
         if _deb_nm in names and not (_blasphemy_on and _deb_nm in ("Elemental Weakness", "Despair")):
-            boss.append(_deb_nm)
-    boss.append("Whispers" if "Whispers of the Damned" in names else "Shroud")
-    if "Ethereal Knives" in names:
-        boss.append("Ethereal Knives")
-    if "Eclipse" in names:
-        boss.append("Eclipse when ready" if stage <= 6 else "Eclipse")
-    boss.append("Shadow Assault" if stage != 1 else "Shadow Assault at Lv14")
-    boss_extras: list[str] = []
-    if "Whirling Blades" in names and clear != "Whirling Blades":
-        boss_extras.append("Whirling Blades")
-    if "Shadow Extraction" in names:
-        boss_extras.append("Shadow Extraction")
-    if "Blade Vortex" in names:
-        _bv_used_on_boss = False
-        if stage <= 6 and campaign_meta is not None:
-            _bv_used_on_boss = int((campaign_meta.get("paid_casts") or {}).get("blade_vortex", 0) or 0) > 0
-        elif res_stage is not None:
-            _bv_diag_dps = float(
-                (res_stage.get("monk_open_diag") or {}).get("bv_boss_dps", res_stage.get("bv_boss_dps", 0.0)) or 0.0
+            deb_full.append(_deb_nm)
+            deb_short.append(_deb_sh)
+
+    if stage <= 6:
+        b_full = [*deb_full, "Whispers" if "Whispers of the Damned" in names else "Shroud"]
+        b_short = [*deb_short, "Whispers" if "Whispers of the Damned" in names else "Shroud"]
+        if "Ethereal Knives" in names:
+            b_full.append("EK")
+            b_short.append("EK")
+        if "Eclipse" in names:
+            b_full.append("Eclipse")
+            b_short.append("Eclipse")
+        b_full.append("Shadow Assault (Lv14+)" if stage == 1 else "Shadow Assault")
+        b_short.append("Assault (Lv14+)" if stage == 1 else "Assault")
+        boss_opts = [" -> ".join(b_full), " -> ".join(b_short), "->".join(b_short)]
+    else:
+        # Endgame: Shroud builds Glory -> Whispers -> Eclipse -> Shadow Assault (+Unbound if selected)
+        has_unb = "Unbound Avatar" in names
+        has_ee_bar = "Elemental Expression" in names
+        if has_unb:
+            boss_opts = [
+                "Shroud Glory -> Whispers -> Eclipse+Unb",
+                "Shroud Glory -> Whispers -> Eclipse (+Unb)",
+                "Glory -> Whispers -> Eclipse + Unbound",
+            ]
+        elif has_ee_bar:
+            boss_opts = [
+                "Shroud Glory -> Whispers -> Eclipse -> SA",
+                "Glory -> Whispers -> Eclipse -> Assault",
+            ]
+        else:
+            boss_opts = [
+                "Shroud Glory -> Whispers -> Eclipse -> SA",
+                "Glory -> Whispers -> Eclipse -> Assault",
+            ]
+        if deb_short:
+            boss_opts = [f"{deb_short[0]} -> " + o for o in boss_opts] + boss_opts
+    boss_line = _fit_guide_line(_GUIDE_C_BOSS, "Boss:", boss_opts, max_vis=50)
+
+    # Weapon Set lines (Red = Set I, Green = Set II; omit duplicate Set II on single-set stages!)
+    has_real_set2 = any(b == frozenset({2}) for b in sets.values())
+    weapon_lines: list[str] = []
+    if not has_real_set2:
+        weapon_lines.append(_fit_guide_line(_GUIDE_C_SET1, "Set I:", ["Dual daggers (all skills)"], max_vis=50))
+    elif "Batwing Brume" in names:
+        mh, oh = _resolve_weapon_bases(res_stage, default="Hexed Blade")
+        wep_pair = f"{mh}s" if mh == oh else f"{mh}/{oh}"
+        weapon_lines.append(
+            _fit_guide_line(
+                _GUIDE_C_SET1,
+                "Set I:",
+                [f"{wep_pair} (Assault, Blade of Night)", f"{wep_pair} (Assault, Blade)"],
+                max_vis=50,
             )
-            _bv_used_on_boss = _bv_diag_dps > 0.0
-        if _bv_used_on_boss:
-            boss_extras.append("Blade Vortex")
-    if "Unbound Avatar" in names:
-        boss_extras.append("Unbound Avatar")
-    boss_line = " -> ".join(boss)
-    if boss_extras:
-        boss_line += f" (+{', '.join(boss_extras)})"
-    if sets.get("Shadow Assault") == {2}:
-        mh, oh = _resolve_weapon_bases(res_stage)
-        boss_line = f"Lock {_format_weapon_pair(mh, oh)} to II. {boss_line}"
+        )
+        weapon_lines.append(
+            _fit_guide_line(
+                _GUIDE_C_SET2,
+                "Set II:",
+                ["Belmund's Bane (Batwing Brume travel)", "Belmund's Bane (Batwing travel)"],
+                max_vis=50,
+            )
+        )
+    else:
+        mh, oh = _resolve_weapon_bases(res_stage, default="Hexed Blade")
+        wep_pair = _format_weapon_pair(mh, oh)
+        weapon_lines.append(_fit_guide_line(_GUIDE_C_SET1, "Set I:", ["Dual daggers (Clear + Auras)"], max_vis=50))
+        weapon_lines.append(_fit_guide_line(_GUIDE_C_SET2, "Set II:", [f"{wep_pair} (SA)", wep_pair], max_vis=50))
 
-    def _assemble_guide(
-        cl_txt: str,
-        bs_txt: str,
-        *,
-        compact_quest: bool = False,
-    ) -> str:
-        ls = [f"<green>{{Clear:}} {cl_txt}", f"<orange>{{Boss:}} {bs_txt}"]
-        for number, label in ((1, "I"), (2, "II")):
-            active = ", ".join(name for name, bindings in sets.items() if number in bindings)
-            ls.append(f"<rgb(110, 195, 255)>{{Set {label}:}} {active or 'None'}")
+    # Gold header lines (Quest / Setup / Spirit / Auras)
+    gold_lines: list[str] = []
+    if stage <= 6:
+        nodes_set = set(asc_nodes) if asc_nodes is not None else _resolve_stage_asc_set(stage, campaign_meta)
+        asc_pts = sum(not v10.RAW_NODES[n].get("isAscendancyStart") for n in nodes_set if n in v10.RAW_NODES)
         lesson = "Rakiata's Lesson" if karui_lesson == "rakiata" else "Kaom's Lesson"
-        quest = {
-            2: "Kabala Clan Relic",
-            3: "Venom Draught of Clarity",
-            4: f"{lesson}, Karui Tattoos, Goddess of Justice",
-            5: "Mysterious Vial, Gemcrust Skull",
-        }.get(stage)
-        if stage in (2, 3, 6):
-            nodes = set(asc_nodes) if asc_nodes is not None else _resolve_stage_asc_set(stage, campaign_meta)
-            points = sum(not v10.RAW_NODES[n].get("isAscendancyStart") for n in nodes)
-            asc_lbl = f"{points} asc" if compact_quest else f"{points} ascendancy points"
-            quest = " / ".join(filter(None, (quest, asc_lbl)))
-        if quest:
-            q_hdr = "{Asc:}" if (compact_quest and stage == 6) else "{Quest / Asc:}"
-            ls.insert(0, f"<rgb(255, 220, 110)>{q_hdr} {quest}")
-        return "\n".join(ls)
+        q_opts_map = {
+            1: ["King in the Mists (+30 Spirit)"],
+            2: [f"Kabala Relic (+1 Charm) / {asc_pts} Asc pts", f"Kabala (+1 Charm) / {asc_pts} Asc"],
+            3: [f"Clarity Mana / +30 Sp / {asc_pts} Asc pts", f"Clarity / +30 Sp / {asc_pts} Asc"],
+            4: [f"{lesson}, Tattoos, Justice"],
+            5: ["Mysterious Vial + Skull (+40 Spirit)", "Vial + Gemcrust Skull (+40 Sp)"],
+            6: [f"{asc_pts} Asc pts (100 Quest Spirit)", f"{asc_pts} Asc pts (100 Sp)"],
+        }
+        gold_lines.append(_fit_guide_line(_GUIDE_C_GOLD, "Quest:", q_opts_map[stage], max_vis=50))
+        gold_lines.append(
+            _fit_guide_line(
+                _GUIDE_C_GOLD,
+                "Spirit:",
+                [f"{sp_ratio} ({aura_full})", f"{sp_ratio} ({aura_short})", f"{sp_ratio} Sp"],
+                max_vis=50,
+            )
+        )
+    else:
+        anoint = str((res_stage or {}).get("amulet_anoint") or "").strip()
+        nodes_set = set(asc_nodes) if asc_nodes is not None else _resolve_stage_asc_set(stage, res_stage)
+        asc_pts = sum(not v10.RAW_NODES[n].get("isAscendancyStart") for n in nodes_set if n in v10.RAW_NODES)
+        has_grace = "8143" in nodes_set or bool((res_stage or {}).get("use_grace"))
+        if has_real_set2:
+            # 6-line dual-set layout: Setup (Anoint + Spirit ratio), Auras, Clear, Boss, Set I, Set II
+            setup_opts = (
+                [f"Anoint {anoint} | {sp_ratio} Sp", f"{anoint} | {sp_ratio} Sp", f"{sp_ratio} Spirit"]
+                if anoint
+                else [f"{asc_pts} Asc pts | {sp_ratio} Spirit"]
+            )
+            gold_lines.append(_fit_guide_line(_GUIDE_C_GOLD, "Setup:", setup_opts, max_vis=50))
+            gold_lines.append(_fit_guide_line(_GUIDE_C_GOLD, "Auras:", [aura_full, aura_short], max_vis=50))
+        else:
+            # 5-line single-set layout: Setup, Spirit, Clear, Boss, Set I
+            if stage == 8 and not has_grace:
+                setup_opts = (
+                    [f"Spirit Amulet first | {anoint}", f"Spirit Amulet | {anoint}", "Spirit Amulet first"]
+                    if anoint
+                    else ["Spirit Amulet before dropping Grace"]
+                )
+            elif anoint:
+                setup_opts = [
+                    f"Anoint {anoint} | {asc_pts} Asc pts",
+                    f"Anoint {anoint}",
+                    anoint,
+                ]
+            else:
+                setup_opts = [f"{asc_pts} Ascendancy pts"]
+            gold_lines.append(_fit_guide_line(_GUIDE_C_GOLD, "Setup:", setup_opts, max_vis=50))
+            gold_lines.append(
+                _fit_guide_line(
+                    _GUIDE_C_GOLD,
+                    "Spirit:",
+                    [f"{sp_ratio} ({aura_full})", f"{sp_ratio} ({aura_short})", f"{sp_ratio} Sp"],
+                    max_vis=50,
+                )
+            )
 
-    guide = _assemble_guide(clear_line, boss_line)
-    if len(guide) > 550:
-        # Compact travel suffix first while preserving all active boss skills and verbatim Set I/II bindings
-        guide = _assemble_guide(f"{opener} -> {clear}", boss_line)
-    if len(guide) > 550:
-        # Compact arrows/quest phrasing while keeping Set I/II bindings 100% verbatim
-        compact_boss = boss_line.replace(" when ready", "").replace(" -> ", ">").replace("Ethereal Knives", "EK")
-        guide = _assemble_guide(f"{opener}>{clear}", compact_boss, compact_quest=True)
-    if len(guide) > 550:
-        # Drop parenthetical (+extras) suffix on Boss line as last resort while keeping Set I/II verbatim
-        core_boss = ">".join(("EK" if b == "Ethereal Knives" else b.replace(" when ready", "")) for b in boss)
-        if sets.get("Shadow Assault") == {2}:
-            mh, oh = _resolve_weapon_bases(res_stage)
-            core_boss = f"Lock {_format_weapon_pair(mh, oh)} II. {core_boss}"
-        guide = _assemble_guide(f"{opener}>{clear}", core_boss, compact_quest=True)
-    if len(guide) > 550:
-        raise ValueError(f"Stage {stage} guide exceeds 550 characters ({len(guide)})")
-    return guide
+    lines = [*gold_lines, clear_line, boss_line, *weapon_lines]
+    assert len(lines) <= 6, f"Stage {stage} guide exceeded 6 lines ({len(lines)}): {lines}"
+    for ln in lines:
+        vis_len = len(_strip_poe2_color_tags(ln))
+        assert vis_len <= 50, f"Stage {stage} guide line exceeded 50 visible chars ({vis_len}): {ln}"
+    return "\n".join(lines)
+
+
+def _summarize_endgame_item_stats(it) -> str:
+    """Return concise top 3-4 player-facing stat priorities derived from an item's actual mods (full rolls live in PoB XML)."""
+    expl = list(it.all_explicit_lines())
+    if it.rarity == "Unique":
+        # Keep the 3 most important unique lines (or Mageblood Legacies summary)
+        parts: list[str] = []
+        if it.name == "Mageblood" and (match := re.search(r"Mageblood \(([^;]+);", it.notes or "")):
+            parts.append(f"Legacies: {match[1]}")
+        if it.anoint_name:
+            parts.append(f"Anoint: {it.anoint_name}")
+        if it.augments:
+            parts.append(f"Augments: {', '.join(it.augments)}")
+        if not parts:
+            parts.extend(expl[:3])
+        elif it.name == "Belmund's Bane":
+            parts.append("Grants Lv18 Batwing Brume (Set II travel)")
+        elif it.name == "Mageblood":
+            parts.append("2 Charm Slots (+1 Kabala = 3)")
+        return " | ".join(parts)
+
+    parts_r: list[str] = []
+    if it.anoint_name:
+        parts_r.append(f"Anoint: {it.anoint_name}")
+    if it.augments:
+        parts_r.append(f"Augments: {', '.join(it.augments)}")
+
+    priorities: list[str] = []
+    text_blob = "\n".join(expl).lower()
+    if it.slot in ("Weapon1", "Offhand1", "Weapon2", "Offhand2"):
+        ele_hit = any(k in text_blob for k in ("cold damage", "fire damage", "lightning damage"))
+        phys_hit = "physical damage" in text_blob
+        if ele_hit and phys_hit:
+            priorities.append("Flat Ele + Phys dmg")
+        elif ele_hit:
+            priorities.append("Triple flat Ele dmg")
+        elif phys_hit:
+            priorities.append("High Physical dmg")
+        if "attack speed" in text_blob:
+            priorities.append("Attack Speed")
+        if "critical" in text_blob:
+            priorities.append("Crit Chance/Bonus")
+        if "level of all melee" in text_blob:
+            priorities.append("+Melee Skill Lv")
+    else:
+        if "movement speed" in text_blob:
+            m_ms = re.search(r"(\d+%\s+increased movement speed)", text_blob)
+            priorities.append(m_ms.group(1).title() if m_ms else "Move Speed")
+        if "spirit" in text_blob:
+            priorities.append("+Spirit")
+        if "evasion" in text_blob and "energy shield" in text_blob:
+            priorities.append("High EV/ES")
+        elif "energy shield" in text_blob:
+            priorities.append("High ES")
+        elif "evasion" in text_blob:
+            priorities.append("High Evasion")
+        if "maximum life" in text_blob:
+            priorities.append("Life")
+        if "level of all melee" in text_blob:
+            priorities.append("+Melee Skills")
+        if "damage to attacks" in text_blob:
+            priorities.append("Flat Attack dmg")
+        if "attack speed" in text_blob:
+            priorities.append("Attack Speed")
+        res_types = [r for r in ("Fire", "Cold", "Lightning", "Chaos") if f"{r.lower()} resistance" in text_blob]
+        if "all elemental resistances" in text_blob:
+            priorities.append("All Ele Res")
+        elif res_types:
+            priorities.append("/".join(res_types) + " Res")
+        if "mana regeneration" in text_blob:
+            priorities.append("Mana Regen")
+        if "leech" in text_blob and "mana" in text_blob:
+            priorities.append("Mana Leech")
+        attrs_p = [a for a in ("Strength", "Dexterity", "Intelligence") if a.lower() in text_blob]
+        if attrs_p and len(priorities) < 4:
+            priorities.append("/".join(a[:3] for a in attrs_p))
+
+    if priorities:
+        parts_r.append(", ".join(priorities[:4]))
+    elif expl:
+        parts_r.extend(expl[:3])
+    return " | ".join(parts_r)
 
 
 def stage_gear_slots(
@@ -1610,32 +1830,54 @@ def stage_gear_slots(
     campaign_meta: dict | None = None,
 ) -> list[dict]:
     if stage <= 6:
-        style = (campaign_meta or res_stage or {}).get("weapon_style")
+        meta_c = campaign_meta or res_stage or {}
+        style = meta_c.get("weapon_style")
         weapon = "Physical" if style == "phys" else "Elemental"
-        dagger = f"{weapon} Dagger with high damage, attack speed and crit."
+        dagger_base = str(meta_c.get("dagger_base") or CAMPAIGN_XML_DAGGERS[stage][1])
+        am_base = str(
+            meta_c.get("amulet_base")
+            or ("Azure Amulet" if stage == 1 else ("Jade Amulet" if stage == 2 else "Amber Amulet"))
+        )
+        if stage == 4 and style != "phys":
+            dagger = (
+                f"{dagger_base} — upgrade from Physical to Elemental daggers here "
+                "(flat Cold/Lightning/Fire damage, Attack Speed, Crit)."
+            )
+        else:
+            dagger = f"{weapon} {dagger_base} — high flat damage, Attack Speed, Crit."
         return [
-            se.make_inventory_slot("Weapon1", f"<orange>{{MAIN HAND:}} {dagger}", slot_x=0),
-            se.make_inventory_slot("Weapon1", f"<orange>{{OFF-HAND:}} {dagger}", slot_x=1),
+            se.make_inventory_slot("Weapon1", f"<rgb(235, 90, 80)>{{MAIN HAND:}} {dagger}", slot_x=0),
+            se.make_inventory_slot("Weapon1", f"<rgb(235, 90, 80)>{{OFF-HAND:}} {dagger}", slot_x=1),
             se.make_inventory_slot(
-                "BodyArmour1", "<green>{BODY ARMOUR:} Evasion, Energy Shield, Life and resistances."
-            ),
-            se.make_inventory_slot("Helm1", "<green>{HELMET:} Energy Shield, Life, resistances and attributes."),
-            se.make_inventory_slot(
-                "Gloves1", "<green>{GLOVES:} Added attack damage, attack speed, Life and resistances."
-            ),
-            se.make_inventory_slot("Boots1", "<green>{BOOTS:} Movement Speed first, then Life and resistances."),
-            se.make_inventory_slot("Amulet1", "<green>{AMULET:} Attributes for gems, Life and Mana regeneration."),
-            se.make_inventory_slot("Ring1", "<green>{RING 1:} Resistances, Life and added attack damage."),
-            se.make_inventory_slot("Ring2", "<green>{RING 2:} Fill resistance gaps and look for Mana on Kill."),
-            se.make_inventory_slot("Belt1", "<green>{BELT:} Life, resistances and charm slots."),
-            se.make_inventory_slot(
-                "Flask1", "<green>{LIFE FLASK:} Upgrade as you level. Aim for instant recovery.", slot_x=0
+                "BodyArmour1", "<rgb(110, 195, 255)>{BODY ARMOUR:} Evasion/Energy Shield, Life, resistances."
             ),
             se.make_inventory_slot(
-                "Flask1", "<green>{MANA FLASK:} Upgrade as you level. Prioritize recovery.", slot_x=1
+                "Helm1", "<rgb(110, 195, 255)>{HELMET:} Energy Shield, Life, resistances, attributes."
             ),
             se.make_inventory_slot(
-                "Charm1", "<green>{CHARMS:} Freeze protection first, then bleeding or shock protection."
+                "Gloves1", "<rgb(110, 195, 255)>{GLOVES:} Flat attack damage, Attack Speed, Life, resistances."
+            ),
+            se.make_inventory_slot(
+                "Boots1", "<rgb(110, 195, 255)>{BOOTS:} Movement Speed first, then Life and resistances."
+            ),
+            se.make_inventory_slot(
+                "Amulet1", f"<rgb(255, 210, 100)>{{AMULET:}} {am_base} — attributes for gems, Life, Mana regen."
+            ),
+            se.make_inventory_slot("Ring1", "<rgb(110, 195, 255)>{RING 1:} Resistances, Life, flat attack damage."),
+            se.make_inventory_slot(
+                "Ring2", "<rgb(110, 195, 255)>{RING 2:} Fill resistance gaps + Mana on Kill / Leech."
+            ),
+            se.make_inventory_slot("Belt1", "<rgb(255, 210, 100)>{BELT:} Life, resistances, charm slots."),
+            se.make_inventory_slot(
+                "Flask1",
+                "<rgb(255, 210, 100)>{LIFE FLASK:} Upgrade each Act; aim for Instant recovery on Low Life.",
+                slot_x=0,
+            ),
+            se.make_inventory_slot(
+                "Flask1", "<rgb(255, 210, 100)>{MANA FLASK:} Upgrade each Act; prioritize recovery rate.", slot_x=1
+            ),
+            se.make_inventory_slot(
+                "Charm1", "<rgb(255, 210, 100)>{CHARMS:} Freeze protection first, then Bleeding or Shock."
             ),
         ]
 
@@ -1656,29 +1898,36 @@ def stage_gear_slots(
         "Belt1": "Belt",
     }
     if stage in (7, 8):
-        weapon = "Physical" if (res_stage or {}).get("weapon_style") == "phys" else "Elemental"
-        dagger = f"High-crit {weapon} Dagger with added damage and attack speed."
-        ring = "Cap resistances, then add attack damage, Life and Mana regeneration."
+        weapon = "Physical" if (res_stage or {}).get("weapon_style") == "phys" else "Triple-Ele"
+        mh_b, oh_b = _resolve_weapon_bases(res_stage, default="Honed Dagger")
+        mh_hint = f"{weapon} {mh_b} — high flat damage, Attack Speed, Crit."
+        oh_hint = f"{weapon} {oh_b} — high flat damage, Attack Speed, Crit."
+        ring = "Cap resistances, then add flat attack damage, Life, and Mana regen."
         _has_grace_am = "8143" in {str(n) for n in ((res_stage or {}).get("asc_nodes") or ())} or bool(
             (res_stage or {}).get("use_grace")
         )
+        am_hint_78 = (
+            "Life, Energy Shield, Crit, +Melee skills, attributes."
+            if _has_grace_am
+            else (
+                "Requires +Spirit on Amulet BEFORE dropping Lead me through Grace; add ES, Mana regen, attributes."
+                if stage == 8
+                else "Energy Shield, +Spirit, Mana regen, attributes."
+            )
+        )
         hints = {
-            "Weapon1": dagger,
-            "Offhand1": dagger,
-            "Weapon2": dagger,
-            "Offhand2": dagger,
-            "BodyArmour1": "High Evasion and Energy Shield, Life and resistances.",
-            "Helm1": "Energy Shield, Life, resistances and attributes.",
-            "Gloves1": "Added attack damage, attack speed, Life and resistances.",
-            "Boots1": "Movement Speed first, then Energy Shield, Life and resistances.",
-            "Amulet1": (
-                "Life, Energy Shield, Crit, +Melee skills and attributes."
-                if _has_grace_am
-                else "Energy Shield, Spirit, Mana regeneration and attributes."
-            ),
+            "Weapon1": mh_hint,
+            "Offhand1": oh_hint,
+            "Weapon2": mh_hint,
+            "Offhand2": oh_hint,
+            "BodyArmour1": "High Evasion/Energy Shield, Life, resistances.",
+            "Helm1": "Energy Shield, Life, resistances, attributes.",
+            "Gloves1": "Flat attack damage, Attack Speed, Life, resistances.",
+            "Boots1": "Movement Speed first, then EV/ES, Life, resistances.",
+            "Amulet1": am_hint_78,
             "Ring1": ring,
             "Ring2": ring,
-            "Belt1": "Life, resistances and charm slots.",
+            "Belt1": "Life, resistances, charm slots.",
         }
     for it in items_src:
         if it.slot.startswith("Jewel"):
@@ -1687,30 +1936,28 @@ def stage_gear_slots(
         sx = int(it.slot.startswith("Offhand"))
         slot_lbl = slot_display.get(it.slot, it.slot)
         uname = it.name if it.rarity == "Unique" else None
+        if it.slot in ("Weapon1", "Offhand1"):
+            slot_color = _GUIDE_C_SET1
+        elif it.slot in ("Weapon2", "Offhand2"):
+            slot_color = _GUIDE_C_SET2
+        elif it.slot in ("Amulet1", "Belt1"):
+            slot_color = _GUIDE_C_GOLD
+        else:
+            slot_color = _GUIDE_C_CLEAR
         if stage in (7, 8):
             hint = uname or hints[it.slot]
             if it.anoint_name:
                 hint += f" Anoint: {it.anoint_name}."
-            txt = f"<rgb(110, 195, 255)>{{{slot_lbl}:}} {hint}"
+            txt = f"{slot_color}{{{slot_lbl}:}} {hint}"
         else:
-            lines: list[str] = []
-            if getattr(it, "implicit_lines_override", None) is not None:
-                lines.extend(it.implicit_lines_override)
-            else:
-                base_def = im.BASES.get(it.base_name)
-                if base_def and base_def.implicit_lines:
-                    lines.extend(base_def.implicit_lines)
-            if it.anoint_name:
-                lines.append(f"Anoint: {it.anoint_name}")
-            if it.augments:
-                lines.append(f"Augments: {', '.join(it.augments)}")
-            if it.name == "Mageblood" and (match := re.search(r"Mageblood \(([^;]+);", it.notes or "")):
-                lines.append(f"Four Legacies to buy: {match[1]}")
-            lines.extend(it.all_explicit_lines())
             req_lv_show = max(it.req_lv, 50) if it.base_name == "Heavy Belt" else it.req_lv
-            txt = f"<rgb(110, 195, 255)>{{{slot_lbl}:}} {it.name} ({it.base_name}, Req Lv{req_lv_show}): " + " | ".join(
-                lines
+            hdr = (
+                f"{it.name} ({it.base_name}, Req Lv{req_lv_show})"
+                if it.rarity == "Unique"
+                else f"{it.base_name} (Req Lv{req_lv_show})"
             )
+            summary = _summarize_endgame_item_stats(it)
+            txt = f"{slot_color}{{{slot_lbl}:}} {hdr} — {summary}"
         out.append(se.make_inventory_slot(inv_id, txt, slot_x=sx, unique_name=uname))
 
     if stage in (7, 8):
@@ -1718,18 +1965,26 @@ def stage_gear_slots(
         mana = "Lavianga's Spirits" if use_lavianga else "Keep a Mana Flask for emergencies."
         out.extend(
             [
-                se.make_inventory_slot("Flask1", "<green>{LIFE FLASK:} Instant recovery on low Life.", slot_x=0),
                 se.make_inventory_slot(
-                    "Flask1", f"<green>{{MANA FLASK:}} {mana}", slot_x=1, unique_name=mana if use_lavianga else None
+                    "Flask1", "<rgb(255, 210, 100)>{LIFE FLASK:} Instant recovery on Low Life.", slot_x=0
                 ),
-                se.make_inventory_slot("Charm1", "<green>{CHARMS:} Freeze, bleeding and shock protection."),
+                se.make_inventory_slot(
+                    "Flask1",
+                    f"<rgb(255, 210, 100)>{{MANA FLASK:}} {mana}",
+                    slot_x=1,
+                    unique_name=mana if use_lavianga else None,
+                ),
+                se.make_inventory_slot(
+                    "Charm1",
+                    "<rgb(255, 210, 100)>{CHARMS:} Thawing (Freeze) + Staunching/Grounding (Act 2 Kabala +1 slot).",
+                ),
             ]
         )
         return out
 
     out.append(
         se.make_inventory_slot(
-            "Flask1", "<green>{LIFE FLASK:} Ultimate Life Flask (Instant Recovery on Low Life).", slot_x=0
+            "Flask1", "<rgb(255, 210, 100)>{LIFE FLASK:} Ultimate Life Flask (Instant Recovery on Low Life).", slot_x=0
         )
     )
     res_spirit_g = (res_stage or {}).get("spirit") or {}
@@ -1758,7 +2013,7 @@ def stage_gear_slots(
         out.append(
             se.make_inventory_slot(
                 "Flask1",
-                f"<rgb(110, 195, 255)>{{BACKUP MANA FLASK:}} Gargantuan Mana Flask for emergencies. Mana regeneration comes from {regen_note}.",
+                f"<rgb(255, 210, 100)>{{BACKUP MANA FLASK:}} Gargantuan Mana Flask for emergencies; sustained by {regen_note}.",
                 slot_x=1,
             )
         )
@@ -1779,22 +2034,22 @@ def stage_gear_slots(
             scalers.append("Deep Trance")
         if cl_lbl_g:
             scalers.append(cl_lbl_g)
-        scalers.append("Act 4 Goddess of Justice (+30% Flask Mana Recovery)")
+        scalers.append("Act 4 Goddess of Justice")
         out.append(
             se.make_inventory_slot(
                 "Flask1",
-                f"<orange>{{AUTOMATIC MANA FLASK:}} Lavianga's Spirits (20% Quality) — constant passive Mana regeneration sustained with {', '.join(scalers)}.",
+                f"<orange>{{AUTOMATIC MANA FLASK:}} Lavianga's Spirits (20% Quality) — passive Mana sustain with {', '.join(scalers)}.",
                 slot_x=1,
                 unique_name="Lavianga's Spirits",
             )
         )
-    out.append(
-        se.make_inventory_slot(
-            "Charm1",
-            "<rgb(110, 195, 255)>{CHARM:} Thawing Charm + Staunching/Grounding Charm (Act 2 Kabala Clan Relic +1 slot & +30% charges).",
-            slot_x=0,
-        )
+    has_mageblood = any(it.name == "Mageblood" for it in items_src)
+    charm_txt = (
+        "<rgb(255, 210, 100)>{CHARMS (3 Slots):} Thawing (Freeze), Staunching (Bleed), and Grounding (Shock) — 2 from Mageblood + 1 from Act 2 Kabala Clan Relic."
+        if has_mageblood
+        else "<rgb(255, 210, 100)>{CHARMS:} Thawing (Freeze) + Staunching/Grounding (Act 2 Kabala Clan Relic +1 slot & +30% charges)."
     )
+    out.append(se.make_inventory_slot("Charm1", charm_txt, slot_x=0))
     return out
 
 
@@ -2153,6 +2408,7 @@ def assert_stage_legal(
         attrs=(tot_s, tot_d, tot_i),
         total_spirit=sp_cap,
         max_supports_per_host=max_sups_allowed,
+        max_skill_slots=gm.BASE_SKILL_GEM_SLOTS,
         check_poe2db_compatibility=False,
         meta=_ALL_GEM_META,
     )
@@ -2562,24 +2818,7 @@ def generate_pob2_xml(
         )
 
     ver = build_version or _get_build_version()
-    pool_chase = cd["pool"]
-    pool_summary = (
-        f"Pool {res_early['defenses']['pool']}->{pool_chase}" if res_early is not None else f"Chase Pool {pool_chase}"
-    )
     chase_asc_raw = res_chase.get("asc_nodes") or (stages_data[-1].get("asc_nodes") if stages_data else ())
-    chase_asc_set = {str(n) for n in chase_asc_raw}
-    chase_asc_str = " + ".join(_describe_selected_ascendancy(chase_asc_set))
-    _am_mode = str(res_chase.get("amulet_mode") or "").strip().lower()
-    if co.get("inev_crit", True):
-        amulet_note = "Hinekora's Sight Inevitable Crits"
-    elif _am_mode == "solar" or (not _am_mode and res_chase.get("use_solar_amulet")):
-        amulet_note = "Solar Amulet"
-    else:
-        _am_item = next((it for it in chase_items if it.slot == "Amulet1"), None) if chase_items else None
-        amulet_note = f"{_am_item.base_name}" if _am_item is not None else f"{_am_mode.title()} Amulet"
-    chase_wb_xml, chase_oh_xml = _resolve_weapon_bases(res_chase, default="Honed Dagger")
-    chase_wep_xml = _format_weapon_pair(chase_wb_xml, chase_oh_xml)
-    chase_style_xml = "Physical + Cold" if res_chase.get("weapon_style") == "phys" else "Triple-Ele"
     chase_asc_key = (
         v7sim.normalize_monk_ascendancy(res_chase.get("ascendancy"))
         if res_chase.get("ascendancy")
@@ -2587,12 +2826,63 @@ def generate_pob2_xml(
     )
     chase_asc_name = str(v7sim.MONK_ASCENDANCIES[chase_asc_key]["name"])
     chase_brand = _stage_asc_brand(chase_asc_key)
-    notes = (
-        f"PoE2 1.0 {chase_brand} v{ver} (Zero Expedition Boons, -45% net Ele Res, Early Lv75 / Mid Lv85 / "
-        f"Late Lv95 / Chase Lv98; {pool_summary}, median 75% Lavianga roll OOM=0; {chase_style_xml} {chase_wep_xml} "
-        f"+ {amulet_note}; Ascendancy: {chase_asc_str}). "
-        "All 10 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1."
-    )
+    karui_chase = str(res_chase.get("karui_lesson") or "kaom").lower()
+    lesson_lbl = "Rakiata's Lesson" if karui_chase == "rakiata" else "Kaom's Lesson (+30% Global Defences)"
+    note_lines: list[str] = [
+        f"PoE2 1.0 {chase_brand} v{ver}",
+        "All 10 PoB2 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1.",
+        "",
+        "=== Campaign Quest Rewards ===",
+        "- Act 1: King in the Mists (+30 Spirit)",
+        "- Act 2: Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges)",
+        "- Act 3: Venom Draught of Clarity (+25% Mana Regen) + Ignagduk (+30 Spirit)",
+        f"- Act 4: {lesson_lbl}, Karui Tattoos (+5% All Ele Res), Goddess of Justice (+30% Flask Mana)",
+        "- Act 5: Mysterious Vial + Gemcrust Skull (+40 Spirit -> 100 Quest Spirit)",
+        "",
+        "=== Per-Stage Guide ===",
+    ]
+    for sd in stages_data:
+        s_num = int(sd["stage"])
+        st_title = f"{sd['name']} (Lv{sd['char_lv']})"
+        st_asc_set = {str(n) for n in (sd.get("asc_nodes") or ())}
+        st_asc_txt = " + ".join(_describe_selected_ascendancy(st_asc_set)) if st_asc_set else "None (0 pts)"
+        sk_names_st = [sk for sk, _, _ in sd["sbar"]]
+        auras_st = _format_aura_summary(set(sk_names_st), compact=False)
+        if s_num <= 6:
+            c_items_n = sd.get("campaign_items") or ()
+            mh_c = next((it for it in c_items_n if it.slot == "Weapon1"), None)
+            dag_b = mh_c.base_name if mh_c is not None else CAMPAIGN_XML_DAGGERS[s_num][1]
+            c_style = (
+                "Physical"
+                if (
+                    mh_c is not None
+                    and any("physical damage" in ln.lower() for ln in mh_c.all_explicit_lines())
+                    and not any(
+                        k in ln.lower() for ln in mh_c.all_explicit_lines() for k in ("fire damage", "lightning damage")
+                    )
+                )
+                else ("Physical" if s_num <= 3 else "Elemental")
+            )
+            note_lines.append(f"- {st_title}: {c_style} {dag_b} | Asc: {st_asc_txt} | Spirit: {auras_st}")
+        else:
+            st_items = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}[s_num]
+            mh_it = next((it for it in st_items if it.slot == "Weapon1"), None)
+            oh_it = next((it for it in st_items if it.slot == "Offhand1"), None)
+            wep_desc = (
+                f"{mh_it.base_name}s"
+                if (mh_it and oh_it and mh_it.base_name == oh_it.base_name)
+                else (f"{mh_it.base_name}/{oh_it.base_name}" if (mh_it and oh_it) else "Dual Daggers")
+            )
+            if any(it.name == "Belmund's Bane" for it in st_items):
+                wep_desc += " + Set II Belmund's Bane"
+            s_uses_lav = bool(sd.get("use_lavianga", s_num >= 8))
+            mana_desc = "Lavianga's Spirits" if s_uses_lav else "Mana Regen + Backup Flask"
+            am_it = next((it for it in st_items if it.slot == "Amulet1"), None)
+            an_desc = f" | Anoint: {am_it.anoint_name}" if (am_it and am_it.anoint_name) else ""
+            note_lines.append(
+                f"- {st_title}: {wep_desc} | Asc: {st_asc_txt} | Mana: {mana_desc}{an_desc} | Spirit: {auras_st}"
+            )
+    notes = "\n".join(note_lines)
     xml_text = se.build_pob2_xml_with_weapon_sets(
         pob_stages,
         class_name="Monk",
@@ -2608,7 +2898,6 @@ def generate_pob2_xml(
     # (`Data/QuestRewards.lua`, `Modules/ConfigOptions.lua:68-107`). Non-choice quests (+100 Spirit, +20 Life,
     # +5% max Life, +5% max Mana, +10% Ele Res) are ALREADY enabled by default in PoB2 (`defaultState = true`)
     # so emitting them in `customMods` would double-count them!
-    karui_chase = str(res_chase.get("karui_lesson") or "kaom").lower()
     tribal_med_str = (
         "+15% of Armour also applies to Elemental Damage\n\tGain Deflection Rating equal to 12% of Evasion Rating\n\t12% faster start of Energy Shield Recharge"
         if karui_chase == "rakiata"
@@ -2656,7 +2945,7 @@ def generate_pob2_xml(
                 ET.SubElement(cfg_set, "Input", name=q_name, string=q_val)
     ET.indent(root_el, space="  ")
     xml_out = _restore_pob2_quest_multiline_entities(ET.tostring(root_el, encoding="unicode"))
-    xml_errs = val.validate_pob_xml_export(xml_out)
+    xml_errs = val.validate_pob_xml_export(xml_out, max_skill_slots=gm.BASE_SKILL_GEM_SLOTS)
     assert not xml_errs, f"PoB2 XML validation failed after native Quest config injection: {xml_errs}"
     return xml_out
 

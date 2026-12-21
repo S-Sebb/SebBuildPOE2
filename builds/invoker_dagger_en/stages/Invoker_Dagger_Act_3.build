@@ -2,7 +2,7 @@
   "name": "Act 3 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<rgb(255, 220, 110)>{Quest / Asc:} Venom Draught of Clarity / 4 ascendancy points\n<green>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud -> Ethereal Knives -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Blade of Night, Shadow Assault, Ethereal Knives, Shroud, Herald of Ash, Jagged Edge\n<rgb(110, 195, 255)>{Set II:} Blade of Night, Shadow Assault, Ethereal Knives, Shroud, Herald of Ash, Jagged Edge",
+  "description": "<rgb(255, 210, 100)>{Quest:} Clarity Mana / +30 Sp / 4 Asc pts\n<rgb(255, 210, 100)>{Spirit:} 60/60 (Herald of Ash, Jagged Edge)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Ele Weakness -> Shroud -> EK -> Assault\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -14,13 +14,6 @@
     },
     {
       "id": "shadow_stealth20",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals92",
       "level_interval": [
         1,
         100
@@ -58,6 +51,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "criticals43_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes27",
       "level_interval": [
         1,
@@ -86,7 +86,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -117,7 +117,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity44",
@@ -125,7 +125,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed30",
@@ -156,12 +156,19 @@
       ]
     },
     {
+      "id": "mana_regeneration8",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes22_",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "cold39__",
@@ -176,14 +183,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "attack_damage3",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed37",
@@ -240,7 +240,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity43",
@@ -248,17 +248,10 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed27",
       "level_interval": [
         1,
         100
@@ -313,7 +306,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed5",
@@ -323,7 +316,7 @@
       ]
     },
     {
-      "id": "shadow_impale19",
+      "id": "shadow_impale24",
       "level_interval": [
         1,
         100
@@ -363,7 +356,14 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "criticals12",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence3",
@@ -371,7 +371,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity6",
@@ -453,7 +453,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (Act 3):} Magnified Area II + Elemental Armament II + Elemental Focus \u2014 wide Ambush swathe + earned Grasp of Darkness explosions (+3 Darkness Remnants).",
+      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR:} Cast after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness Remnants).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -463,7 +463,38 @@
           ]
         },
         {
+          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
           "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemShadowAssault",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{BOSS SKILL:} Single-target boss attack; Final Strikes command Shades to dash through the boss.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100
@@ -479,43 +510,12 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemShadowAssault",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{BOSS SKILL (Act 3):} Chaos Attunement + Concentrated Area + Rapid Attacks I \u2014 dedicated single-target boss & Shade Dash skill.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
       "id": "Metadata/Items/Gems/SkillGemEtherealKnives",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{STEALTH SPECTRAL IMPALE (Lv1+):} Cast inside Stealth without breaking Stealth; extracted Spectral Impales explode for 60% Chaos AoE.",
+      "additional_text": "<orange>{STEALTH OPENER:} Cast inside Shroud without breaking Stealth; extracted Spectral Impales explode for Chaos AoE.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempo",
@@ -546,7 +546,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{KEEP AT LV1 (12 base Mana):} Dashes in, enters Stealth (+10 Darkness) & spawns a Shade (resets CD on kill when out of uses outside Stealth).",
+      "additional_text": "<rgb(110, 195, 255)>{KEEP AT LV1 (12 base Mana):} Enters Stealth (+10 Darkness) and spawns a Shade; resets CD on kill outside Stealth.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -572,12 +572,29 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gem/SkillGemElementalWeakness",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{BOSS CURSE:} Applies after 1.5s delay to lower Boss Elemental Resistances; refresh every ~8s.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
       "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{30 SPIRIT:} Conditional Fire Ignite on >=20% max-life Overkill by non-Herald Attack (no instant hit damage).",
+      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT:} Overkilling enemies spreads Fire Ignite to nearby targets (keep at Lv4).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -594,7 +611,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{30 SPIRIT (Lv10+):} Extracting Impales grants flat Melee Physical shards.",
+      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT:} Extracting Impales grants flat Physical damage shards to Melee Attacks.",
       "support_skills": []
     }
   ],
@@ -607,7 +624,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN HAND:} Physical Dagger with high damage, attack speed and crit."
+      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Physical Bloodletting Dagger \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "Weapon1",
@@ -617,7 +634,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{OFF-HAND:} Physical Dagger with high damage, attack speed and crit."
+      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Physical Bloodletting Dagger \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -627,7 +644,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{BODY ARMOUR:} Evasion, Energy Shield, Life and resistances."
+      "additional_text": "<rgb(110, 195, 255)>{BODY ARMOUR:} Evasion/Energy Shield, Life, resistances."
     },
     {
       "inventory_id": "Helm1",
@@ -637,7 +654,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{HELMET:} Energy Shield, Life, resistances and attributes."
+      "additional_text": "<rgb(110, 195, 255)>{HELMET:} Energy Shield, Life, resistances, attributes."
     },
     {
       "inventory_id": "Gloves1",
@@ -647,7 +664,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{GLOVES:} Added attack damage, attack speed, Life and resistances."
+      "additional_text": "<rgb(110, 195, 255)>{GLOVES:} Flat attack damage, Attack Speed, Life, resistances."
     },
     {
       "inventory_id": "Boots1",
@@ -657,7 +674,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{BOOTS:} Movement Speed first, then Life and resistances."
+      "additional_text": "<rgb(110, 195, 255)>{BOOTS:} Movement Speed first, then Life and resistances."
     },
     {
       "inventory_id": "Amulet1",
@@ -667,7 +684,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{AMULET:} Attributes for gems, Life and Mana regeneration."
+      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Amber Amulet \u2014 attributes for gems, Life, Mana regen."
     },
     {
       "inventory_id": "Ring1",
@@ -677,7 +694,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{RING 1:} Resistances, Life and added attack damage."
+      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Resistances, Life, flat attack damage."
     },
     {
       "inventory_id": "Ring2",
@@ -687,7 +704,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{RING 2:} Fill resistance gaps and look for Mana on Kill."
+      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Fill resistance gaps + Mana on Kill / Leech."
     },
     {
       "inventory_id": "Belt1",
@@ -697,7 +714,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{BELT:} Life, resistances and charm slots."
+      "additional_text": "<rgb(255, 210, 100)>{BELT:} Life, resistances, charm slots."
     },
     {
       "inventory_id": "Flask1",
@@ -707,7 +724,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{LIFE FLASK:} Upgrade as you level. Aim for instant recovery."
+      "additional_text": "<rgb(255, 210, 100)>{LIFE FLASK:} Upgrade each Act; aim for Instant recovery on Low Life."
     },
     {
       "inventory_id": "Flask1",
@@ -717,7 +734,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{MANA FLASK:} Upgrade as you level. Prioritize recovery."
+      "additional_text": "<rgb(255, 210, 100)>{MANA FLASK:} Upgrade each Act; prioritize recovery rate."
     },
     {
       "inventory_id": "Charm1",
@@ -727,7 +744,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{CHARMS:} Freeze protection first, then bleeding or shock protection."
+      "additional_text": "<rgb(255, 210, 100)>{CHARMS:} Freeze protection first, then Bleeding or Shock."
     }
   ]
 }

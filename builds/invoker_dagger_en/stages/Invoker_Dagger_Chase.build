@@ -2,7 +2,7 @@
   "name": "Chase - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<green>{Clear:} Shroud -> Blade of Night (Batwing Brume travel)\n<orange>{Boss:} Whispers -> Eclipse -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Blade of Night, Elemental Expression, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Ghost Dance, Elemental Conflux\n<rgb(110, 195, 255)>{Set II:} Elemental Expression, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Ghost Dance, Elemental Conflux, Batwing Brume",
+  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Celestial Concoction | 240/243 Sp\n<rgb(255, 210, 100)>{Auras:} Grim, Conflux, Blasphemy, HoA\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade (Set II Batwing travel)\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse -> SA\n<rgb(235, 90, 80)>{Set I:} Hexed Blades (Assault, Blade of Night)\n<rgb(120, 210, 110)>{Set II:} Belmund's Bane (Batwing Brume travel)",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -18,7 +18,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "area_attacks58",
@@ -61,7 +61,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "lightning40",
@@ -207,7 +207,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity15",
@@ -325,7 +325,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity14",
@@ -482,7 +482,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "elemental24",
@@ -590,7 +590,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack22",
@@ -960,7 +960,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL (Lv21 / 20% Quality):} Triple-Ele Hexed Blades (17.5% base crit) + Sunder my Enemies + Elemental Expression.",
+      "additional_text": "<orange>{BOSS SKILL (Lv21 / 20% Quality):} Triple-Ele Hexed Blades (17.5% base crit) | Sunder my Enemies | Elemental Expression | Lavianga's Spirits + Celestial Concoction.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -1005,7 +1005,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (5 Supports, 20% Quality):} Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); zero weapon or gem swaps.",
+      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR (20% Quality):} Cast after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness Remnants). Set I combat; swap Set II for Batwing Brume travel.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -1050,7 +1050,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{TRIGGERED ATTACK (Ascendancy Tree Grant \u2014 0% Quality, 0.25s base CD):} Triggers Fiery Explosion / Arcing Bolt / Icy Wave on Melee Critical Hits using full 5-type weapon + global flat damage.",
+      "additional_text": "<orange>{ASCENDANCY TRIGGER (0% Quality, 0.25s CD):} Triggers Fiery Explosion, Arcing Bolt, or Icy Wave on Melee Critical Hits.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
@@ -1095,7 +1095,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BURST (100 Glory to cast, 5.5s window, ~20s recharge, Lv21 / 20% Quality):} 3.0s grace + stepped 1s Darkness drain; ordinary 20Q grants 25% chance to retain 40% Glory (Rapid Casting II cuts cast time +20%).",
+      "additional_text": "<orange>{BOSS BURST (100 Glory, ~5.5s window, Lv21 / 20% Quality):} 3s grace then stepped 1s Darkness drain; 20% Quality gives 25% chance to retain 40% Glory (Rapid Casting II increases cast speed).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -1140,7 +1140,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv20 + 20Q = +20% Shade Life, 9s base CD):} +10 Darkness (+15 Glory w/ Rune of Renown); exiting Stealth refreshes Her Declaration.",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv20 + 20Q):} +10 Darkness and spawns a Shade; resets CD on kill outside Stealth.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -1185,7 +1185,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{ECLIPSE OPENER, Lv21 / 20% Quality:} Cast for Extra Chaos from all damage on empowered strikes (+1 Lv from Chaos Mastery) (Tireless: 25% chance not to consume empowerment).",
+      "additional_text": "<orange>{ECLIPSE OPENER, Lv21 / 20% Quality:} Cast before Shadow Assault / Eclipse for Extra Chaos damage on empowered strikes (+1 Lv from Chaos Mastery).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
@@ -1230,7 +1230,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{54 SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 25Q):} 3 Darkness/s on Crit and extra counted Darkness.",
+      "additional_text": "<rgb(255, 210, 100)>{95 SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 25Q):} Regenerates 3 Darkness/s on Crit to recharge Eclipse Glory and boost Darkness.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemDiallasDesire",
@@ -1238,17 +1238,7 @@
             1,
             100
           ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemGhostDance",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(110, 195, 255)>{88 SPIRIT (20% Quality):} Restores Energy Shield when hit (Clarity II, Cooldown Recovery II, Precision I, Her Declaration, Warm Blooded; defensive tie-filler unmodeled in sim EHP/score).",
-      "support_skills": [
+        },
         {
           "id": "Metadata/Items/Gems/SupportGemClarityTwo",
           "level_interval": [
@@ -1257,21 +1247,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemPrecision",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemHerDeclaration",
           "level_interval": [
             1,
             100
@@ -1287,12 +1263,29 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT (20% Quality):} Overkilling enemies spreads Fire Ignite to nearby targets.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
       "id": "Metadata/Items/Gem/SkillGemElementalConflux",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{60 SPIRIT (20% Quality, Cold Mastery, Uhtred's Omen):} +63-72% more damage with a randomly cycling Element (+21-24% expected Ele multiplier).",
+      "additional_text": "<rgb(255, 210, 100)>{60 SPIRIT (20% Quality):} Cycles Fire, Cold, and Lightning for a large more Elemental damage boost.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdMastery",
@@ -1311,12 +1304,29 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gems/SkillGemBlasphemy",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(255, 210, 100)>{55 SPIRIT (META AURA):} Socketed with Elemental Weakness; auto-applies as an aura with 0 cast time and 0 Mana.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gem/SkillGemElementalWeakness",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
       "id": "Metadata/Items/Gems/SkillGemBatwingBrume",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(180, 120, 255)>{WS2 BELMUND'S BANE (Lv18 / 0% Quality, 0 SPIRIT):}</rgb> 12.0m Batwing Brume teleport + Bat Swarm on Weapon Set II Dagger.",
+      "additional_text": "<rgb(120, 210, 110)>{SET II TRAVEL (Belmund's Bane, Lv18 / 0% Quality, 0 Spirit):} 12m teleport and Bat Swarm on Weapon Set II; auto-swaps back to Set I on attack.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
@@ -1337,7 +1347,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} Tempest Fang (Hexed Blade, Req Lv67): Augments: Saqawal's Rune of the Sky | Adds 84 to 128 Fire Damage | Adds 10 to 224 Lightning Damage | Adds 68 to 104 Cold Damage | +4 to Level of all Melee Skills | 25% increased Attack Speed | 55% increased Critical Hit Chance"
+      "additional_text": "<rgb(235, 90, 80)>{Main Hand:} Hexed Blade (Req Lv67) \u2014 Augments: Saqawal's Rune of the Sky | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
     },
     {
       "inventory_id": "Weapon1",
@@ -1347,7 +1357,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} Glacier Edge (Hexed Blade, Req Lv67): Augments: Fenumus' Rune of Agony | Adds 84 to 128 Fire Damage | Adds 10 to 224 Lightning Damage | Adds 68 to 104 Cold Damage | +4 to Level of all Melee Skills | 25% increased Attack Speed | 55% increased Critical Hit Chance"
+      "additional_text": "<rgb(235, 90, 80)>{Off-Hand:} Hexed Blade (Req Lv67) \u2014 Augments: Jiquani's Soul Core of Severing | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1357,7 +1367,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} Eclipse Garb (Assassin Garb, Req Lv73): Augments: Perfect Iron Rune (EV/ES), Perfect Iron Rune (EV/ES) | +156 to Evasion Rating | +47 to maximum Energy Shield | 107% increased Evasion and Energy Shield | +38 to Evasion Rating | +12 to maximum Energy Shield | 38% increased Evasion and Energy Shield | +40% to Fire Resistance | +40% to Cold Resistance | +23% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} Assassin Garb (Req Lv73) \u2014 Augments: Perfect Iron Rune (EV/ES), Perfect Iron Rune (EV/ES) | High EV/ES, Fire/Chaos Res, Int"
     },
     {
       "inventory_id": "Helm1",
@@ -1367,7 +1377,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Shadow Crown (Ancestral Tiara, Req Lv80): Augments: Perfect Iron Rune (EV/ES) | +58 to maximum Energy Shield | 98% increased Energy Shield | 37% increased Energy Shield | +40 to maximum Life | 33% increased Critical Hit Chance | +38 to Accuracy Rating | 10% increased Light Radius | +23% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Ancestral Tiara (Req Lv80) \u2014 Augments: Perfect Iron Rune (EV/ES) | High ES, Life, Lightning/Chaos Res"
     },
     {
       "inventory_id": "Gloves1",
@@ -1377,7 +1387,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Gloves:} Nightfall Wraps (Secured Wraps, Req Lv80): Augments: Rune of Renown | Adds 15 to 26 Physical Damage to Attacks | 90% increased Evasion and Energy Shield | +138 to maximum Life | +2 to Level of all Melee Skills | 16% increased Attack Speed | 29% increased Critical Hit Chance"
+      "additional_text": "<rgb(110, 195, 255)>{Gloves:} Secured Wraps (Req Lv80) \u2014 Augments: Idol of Sirrius | High EV/ES, Life, +Melee Skills, Flat Attack dmg"
     },
     {
       "inventory_id": "Boots1",
@@ -1387,7 +1397,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Boots:} Phantom Stride (Daggerfoot Shoes, Req Lv80): Augments: Legacy of Trampletoe | 35% increased Movement Speed | 90% increased Evasion and Energy Shield | +138 to maximum Life | +40% to Fire Resistance | +40% to Cold Resistance | +40% to Lightning Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Boots:} Daggerfoot Shoes (Req Lv80) \u2014 Augments: Legacy of Trampletoe | 35% Increased Movement Speed, High EV/ES, Life, Fire/Cold/Lightning Res"
     },
     {
       "inventory_id": "Amulet1",
@@ -1397,7 +1407,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Vesper Pendant (Amber Amulet, Req Lv8): +14 to Strength | Anoint: Celestial Concoction | +138 to maximum Life | +78 to maximum Energy Shield | 44% increased maximum Energy Shield | +3 to Level of all Melee Skills | 38% increased Critical Hit Chance | 34% increased Critical Damage Bonus"
+      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Amber Amulet (Req Lv8) \u2014 Anoint: Celestial Concoction | High ES, Life, +Melee Skills"
     },
     {
       "inventory_id": "Ring1",
@@ -1407,7 +1417,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Gale Loop (Prismatic Ring, Req Lv64): +9% to all Elemental Resistances | Adds 17 to 29 Physical Damage to Attacks | +118 to maximum Life | +162 to maximum Mana | 67% increased Mana Regeneration Rate | +30 to Strength | +40% to Lightning Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Prismatic Ring (Req Lv64) \u2014 Life, Flat Attack dmg, Mana Regen, Str/Int"
     },
     {
       "inventory_id": "Ring2",
@@ -1417,7 +1427,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Void Band (Amethyst Ring, Req Lv40): +11% to Chaos Resistance | Adds 17 to 29 Physical Damage to Attacks | +118 to maximum Life | +162 to maximum Mana | 67% increased Mana Regeneration Rate | +30 to Dexterity | +23% to Chaos Resistance"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Amethyst Ring (Req Lv40) \u2014 Life, Flat Attack dmg, Chaos Res, Mana Regen"
     },
     {
       "inventory_id": "Belt1",
@@ -1427,7 +1437,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Belt:} Mageblood (Utility Belt, Req Lv55): 20% of Flask Recovery applied Instantly | Four Legacies to buy: Diamond, Diamond, Quicksilver, Bismuth | Has 2 Charm Slots | All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have | Mageblood Legacy (Diamond): 105% increased Critical Hit Chance | Mageblood Legacy (Quicksilver): 42% increased Movement Speed | Mageblood Legacy (Bismuth): +63% to all Elemental Resistances",
+      "additional_text": "<rgb(255, 210, 100)>{Belt:} Mageblood (Utility Belt, Req Lv55) \u2014 Legacies: Diamond, Diamond, Quicksilver, Bismuth | 2 Charm Slots (+1 Kabala = 3)",
       "unique_name": "Mageblood"
     },
     {
@@ -1438,7 +1448,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Main Hand (Set II):} Belmund's Bane (Winged Dagger, Req Lv61): Projectile Attacks Chain an additional time | Grants Skill: Level 18 Batwing Brume | 260% increased Physical Damage | +6.51% to Critical Hit Chance | Hits with this Weapon Impale 5 times | Extracting Impales causes you to recover 1% of Extracted damage as Life over 4 seconds | Targets you have Extracted Impale from cannot ever recover Life",
+      "additional_text": "<rgb(120, 210, 110)>{Main Hand (Set II):} Belmund's Bane (Winged Dagger, Req Lv61) \u2014 Grants Skill: Level 18 Batwing Brume | 260% increased Physical Damage | +6.51% to Critical Hit Chance",
       "unique_name": "Belmund's Bane"
     },
     {
@@ -1449,7 +1459,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{LIFE FLASK:} Ultimate Life Flask (Instant Recovery on Low Life)."
+      "additional_text": "<rgb(255, 210, 100)>{LIFE FLASK:} Ultimate Life Flask (Instant Recovery on Low Life)."
     },
     {
       "inventory_id": "Flask1",
@@ -1459,7 +1469,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{AUTOMATIC MANA FLASK:} Lavianga's Spirits (20% Quality) \u2014 constant passive Mana regeneration sustained with Celestial Concoction, Clarity II, Act 4 Goddess of Justice (+30% Flask Mana Recovery).",
+      "additional_text": "<orange>{AUTOMATIC MANA FLASK:} Lavianga's Spirits (20% Quality) \u2014 passive Mana sustain with Celestial Concoction, Clarity II, Act 4 Goddess of Justice.",
       "unique_name": "Lavianga's Spirits"
     },
     {
@@ -1470,7 +1480,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{CHARM:} Thawing Charm + Staunching/Grounding Charm (Act 2 Kabala Clan Relic +1 slot & +30% charges)."
+      "additional_text": "<rgb(255, 210, 100)>{CHARMS (3 Slots):} Thawing (Freeze), Staunching (Bleed), and Grounding (Shock) \u2014 2 from Mageblood + 1 from Act 2 Kabala Clan Relic."
     }
   ]
 }

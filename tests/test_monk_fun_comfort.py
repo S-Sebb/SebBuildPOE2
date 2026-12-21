@@ -594,3 +594,48 @@ def test_lineage_oisin_breachlord_blackflame_rules_and_honest_pricing() -> None:
     assert g_bf["g"]["blackflame"] == 1.0
     assert g_bf["g"]["ignite_mag_inc"] == 90.0
     assert g_bf["g"]["reduced_ignite_dur"] == 68.0
+
+
+def test_canonical_3layout_swings_no_dead_campaign_skills_full_respec_audit_and_9slot_cap() -> None:
+    """Verify P0 #1 canonical 3-layout swings, P1 #1/#2 zero dead campaign skills, P1 #4 9-slot & full respec audit."""
+    from sebbuild_poe2.invoker import optimizer as inv_opt
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))
+    v8 = doc["v8_2_nested"]
+
+    # 1. Canonical 3-layout (45/25/30) swings_per_pack unified across top-level & clearing dict + no stale 70/30 text
+    for tk in ("late", "chase"):
+        r = inv_opt._eval_endgame_record_on_tmap(
+            v8[tk], tk, travel_map=v8["settled_endgame_travel_maps"][tk], detailed=True
+        )
+        assert r is not None
+        assert r["clear_avg_swings_per_pack"] == r["clearing"]["clear_swings_per_pack"]
+        assump = r["clearing"]["mapping_score_assumptions"]
+        assert "0.45 * standard" in assump["clear_dps_layout_weights"]
+        assert "0.25 * spread" in assump["clear_dps_layout_weights"]
+        assert "0.30 * scattered" in assump["clear_dps_layout_weights"]
+        assert "0.70" not in assump["clear_dps_layout_weights"]
+        assert "0.70" not in assump["score_formula"]
+        assert int(r["skill_gem_slots_used"]) <= 9
+        # Hard acceptance rejects >9 Skill Gem Slots!
+        fake_10 = dict(r, skill_gem_slots_used=10)
+        assert inv_opt.passes_hard_acceptance(fake_10, tk) is False
+
+    # 2. Zero dead campaign optional skills (no 0-cast Act 4 Blade Vortex or dead campaign Eclipse)
+    for act_i in range(1, 7):
+        sm = v8["campaign_stage_meta"][str(act_i)]
+        paid = sm.get("paid_casts") or {}
+        if sm.get("use_blade_vortex"):
+            assert int(paid.get("blade_vortex", 0)) + int(paid.get("blade_vortex_clear", 0)) > 0, (
+                f"Act {act_i} has dead 0-cast Blade Vortex"
+            )
+        if sm.get("has_eclipse"):
+            assert int(paid.get("eclipse", 0)) > 0 and sm.get("use_grim_bargain"), (
+                f"Act {act_i} has dead campaign Eclipse without Grim Bargain"
+            )
+
+    # 3. Full _transition_respec_audit records all 4 endgame transitions through Late & Chase
+    audit = v8.get("_transition_respec_audit") or {}
+    for key in ("act6_to_early", "early_to_mid", "mid_to_late", "late_to_chase"):
+        assert key in audit and isinstance(audit[key].get("total"), int), f"Missing transition audit key {key!r}"
+        assert int(audit[key]["reg_removed"]) >= 0 and int(audit[key]["travel_flips"]) >= 0

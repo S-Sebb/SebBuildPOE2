@@ -2,7 +2,7 @@
   "name": "Early - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<green>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Whispers -> Eclipse -> Shadow Assault (+Unbound Avatar)\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Blade of Night, Unbound Avatar, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Ghost Dance, Wind Dancer, Attrition\n<rgb(110, 195, 255)>{Set II:} Shadow Assault, Blade of Night, Unbound Avatar, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Ghost Dance, Wind Dancer, Attrition",
+  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Barbaric Strength | 8 Asc pts\n<rgb(255, 210, 100)>{Spirit:} 203/210 (Grim, Ghost, Wind, Attrition)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -39,14 +39,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "lightning40",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "shadow_stealth20",
@@ -136,7 +129,14 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "criticals43_",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attributes27",
@@ -189,7 +189,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -234,7 +234,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity44",
@@ -242,7 +242,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed30",
@@ -316,7 +316,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "jewel_slot2003",
@@ -339,7 +339,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals3",
@@ -433,7 +433,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity43",
@@ -441,7 +441,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack22",
@@ -535,7 +535,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed5",
@@ -550,7 +550,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "shadow_impale24",
@@ -600,7 +600,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals12",
@@ -615,7 +615,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "elemental22",
@@ -659,7 +659,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence77",
@@ -797,7 +797,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL (4 Supports):} Triple-Ele Hexed Blades (17.5% base crit) + Concentrated Area, Elemental Armament II, Overabundance II, Rapid Attacks II. Use Blade of Night for packs.",
+      "additional_text": "<orange>{BOSS SKILL:} Triple-Ele Hexed Blades (17.5% base crit); main boss attack commanding Shade Dashes. Use Blade of Night for packs.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
@@ -835,7 +835,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (5 Supports, 20% Quality):} Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); zero weapon or gem swaps.",
+      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR (20% Quality):} Cast after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness Remnants). No weapon swap needed.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -880,7 +880,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{ASCENDANCY BURST (0% Quality, 12.96s dur):} Pop once Unbound Fury is charged (ideally into Eclipse) for +50% more Ele Damage on ALL Shade Dashes!",
+      "additional_text": "<orange>{ASCENDANCY BURST (0% Quality):} Activate once Unbound Fury is full (ideally during Eclipse) for +50% more Elemental damage on all attacks and Shade Dashes.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
@@ -904,7 +904,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BURST (100 Glory to cast, 5.4s window, ~20s recharge):} 3.0s grace + stepped 1s Darkness drain; ordinary 20Q grants 25% chance to retain 40% Glory (Rapid Casting II cuts cast time +20%).",
+      "additional_text": "<orange>{BOSS BURST (100 Glory, ~5.4s window):} 3s grace then stepped 1s Darkness drain; 20% Quality gives 25% chance to retain 40% Glory (Rapid Casting II increases cast speed).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
@@ -942,7 +942,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv17 + 20Q = +20% Shade Life, 9s base CD):} +10 Darkness per Stealth.",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv17 + 20Q):} +10 Darkness and spawns a Shade; resets CD on kill outside Stealth.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -980,7 +980,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{ECLIPSE OPENER:} Cast for Extra Chaos from all damage on empowered strikes (+1 Lv from Chaos Mastery).",
+      "additional_text": "<orange>{ECLIPSE OPENER:} Cast before Shadow Assault / Eclipse for Extra Chaos damage on empowered strikes (+1 Lv from Chaos Mastery).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
@@ -1018,7 +1018,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{80 SPIRIT (20% Quality):} 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness from ordinary 20Q; Vitality I \u2014 unmodeled leftover-Spirit defensive tie-filler, not credited in sim EHP/score).",
+      "additional_text": "<rgb(255, 210, 100)>{80 SPIRIT (20% Quality):} Regenerates 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemVitality",
@@ -1035,7 +1035,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{63 SPIRIT (20% Quality):} Restores Energy Shield when hit (Clarity II, Cooldown Recovery II, Precision I, Warm Blooded; defensive tie-filler unmodeled in sim EHP/score).",
+      "additional_text": "<rgb(255, 210, 100)>{63 SPIRIT (20% Quality):} Restores Energy Shield based on Evasion when Hit.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemClarityTwo",
@@ -1073,7 +1073,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{30 SPIRIT \u2014 CAP AT LV12 (82 Dex):} Full 30% more Evasion at 3 stages at all gem levels (Pin, Maim, Culling Strike II, Magnified Area II).",
+      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT \u2014 CAP AT LV12 (82 Dex):} Grants up to 30% more Evasion at 3 stages; triggers Gale Force when Hit.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPin",
@@ -1111,7 +1111,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{30 SPIRIT (20% Quality):} Ramping more Hit Damage against Rare/Unique bosses plus 5% Unique Culling Strike.",
+      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT (20% Quality):} Ramps more Hit damage on Rare/Unique bosses plus 5% Unique Culling Strike.",
       "support_skills": []
     }
   ],
@@ -1124,7 +1124,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Main Hand:} High-crit Elemental Dagger with added damage and attack speed."
+      "additional_text": "<rgb(235, 90, 80)>{Main Hand:} Triple-Ele Hexed Blade \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "Weapon1",
@@ -1134,7 +1134,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Off-Hand:} High-crit Elemental Dagger with added damage and attack speed."
+      "additional_text": "<rgb(235, 90, 80)>{Off-Hand:} Triple-Ele Hexed Blade \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1144,7 +1144,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} High Evasion and Energy Shield, Life and resistances."
+      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} High Evasion/Energy Shield, Life, resistances."
     },
     {
       "inventory_id": "Helm1",
@@ -1154,7 +1154,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Energy Shield, Life, resistances and attributes."
+      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Energy Shield, Life, resistances, attributes."
     },
     {
       "inventory_id": "Gloves1",
@@ -1164,7 +1164,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Gloves:} Added attack damage, attack speed, Life and resistances."
+      "additional_text": "<rgb(110, 195, 255)>{Gloves:} Flat attack damage, Attack Speed, Life, resistances."
     },
     {
       "inventory_id": "Boots1",
@@ -1174,7 +1174,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Boots:} Movement Speed first, then Energy Shield, Life and resistances."
+      "additional_text": "<rgb(110, 195, 255)>{Boots:} Movement Speed first, then EV/ES, Life, resistances."
     },
     {
       "inventory_id": "Amulet1",
@@ -1184,7 +1184,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Amulet:} Life, Energy Shield, Crit, +Melee skills and attributes. Anoint: Direct Approach."
+      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Life, Energy Shield, Crit, +Melee skills, attributes. Anoint: Barbaric Strength."
     },
     {
       "inventory_id": "Ring1",
@@ -1194,7 +1194,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Cap resistances, then add attack damage, Life and Mana regeneration."
+      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Cap resistances, then add flat attack damage, Life, and Mana regen."
     },
     {
       "inventory_id": "Ring2",
@@ -1204,7 +1204,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Cap resistances, then add attack damage, Life and Mana regeneration."
+      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Cap resistances, then add flat attack damage, Life, and Mana regen."
     },
     {
       "inventory_id": "Belt1",
@@ -1214,7 +1214,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Belt:} Life, resistances and charm slots."
+      "additional_text": "<rgb(255, 210, 100)>{Belt:} Life, resistances, charm slots."
     },
     {
       "inventory_id": "Flask1",
@@ -1224,7 +1224,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{LIFE FLASK:} Instant recovery on low Life."
+      "additional_text": "<rgb(255, 210, 100)>{LIFE FLASK:} Instant recovery on Low Life."
     },
     {
       "inventory_id": "Flask1",
@@ -1234,7 +1234,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{MANA FLASK:} Keep a Mana Flask for emergencies."
+      "additional_text": "<rgb(255, 210, 100)>{MANA FLASK:} Keep a Mana Flask for emergencies."
     },
     {
       "inventory_id": "Charm1",
@@ -1244,7 +1244,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{CHARMS:} Freeze, bleeding and shock protection."
+      "additional_text": "<rgb(255, 210, 100)>{CHARMS:} Thawing (Freeze) + Staunching/Grounding (Act 2 Kabala +1 slot)."
     }
   ]
 }
