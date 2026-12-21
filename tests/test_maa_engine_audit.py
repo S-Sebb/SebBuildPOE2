@@ -300,12 +300,22 @@ def test_default_maa_preset_blood_price_chaos_res_clean(maa_saved):
     """Default `master_at_arms_blood_sand_sword` preset clears Blood Price >= 86% Chaos Res cleanly."""
     bp = next(b for b in E.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
     for tier in ("mid", "late", "chase"):
+        d_t = maa_saved[tier]
+        gs_d = dict(d_t.get("gear_spec") or {})
+        gs_d.pop("special_variants", None)
+        its_t = (
+            I4.build_maa_architecture_items(tier, I4.MaaGearSpec(**gs_d), anoint_name=d_t.get("anoint_name", ""))
+            if gs_d
+            else None
+        )
         res = E.simulate_v3_build_tier(
-            bp,
+            dataclasses.replace(bp, use_blade_conduit=False) if tier == "mid" else bp,
             tier,
-            fixed_alloc_nodes=maa_saved[tier]["alloc_nodes"],
-            ws2_nodes_override=maa_saved[tier]["weapon_set_2_nodes"],
-            ws1_nodes_override=maa_saved[tier]["weapon_set_1_nodes"],
+            fixed_alloc_nodes=d_t["alloc_nodes"],
+            ws2_nodes_override=d_t["weapon_set_2_nodes"],
+            ws1_nodes_override=d_t["weapon_set_1_nodes"],
+            items_override=its_t,
+            amulet_anoint=d_t.get("anoint_name", ""),
         )
         assert res["defenses"]["raw_res"]["chaos"] >= 86.0
 
@@ -532,7 +542,8 @@ def test_price_of_freedom_combo_finisher_sand_in_eyes_and_timed_notables(maa_sav
     assert sd0["laviangas_eff_s"] == 0.0
     assert math.isclose(sd1["laviangas_eff_s"], 27.8, abs_tol=0.1)
     assert sd1["min_mana_pct_exact"] > sd0["min_mana_pct_exact"]
-    assert math.isclose(sd0["price_of_freedom_life_split_frac"], 0.18, abs_tol=1e-6)
+    exp_split = SB.parse_passive_stats(early_with_pof, SB.RAW_NODES)[0]["mana_cost_converted_to_life"] / 100.0
+    assert math.isclose(sd0["price_of_freedom_life_split_frac"], exp_split, abs_tol=1e-6)
     assert sd0["life_split_cost_s"] > 0.0
     assert 0.0 < sd0["moving_uptime_frac"] < 1.0
 

@@ -239,6 +239,15 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "inc_spirit",
     "mom_pct",
     "life_recoup_pct",
+    "inc_stun_threshold",
+    "inc_stun_threshold_channelling",
+    "inc_stun_threshold_empowered",
+    "inc_stun_threshold_per_rage",
+    "flat_stun_threshold",
+    "stun_threshold_per_str",
+    "stun_threshold_per_dex",
+    "stun_threshold_pct_item_armour",
+    "unwavering_stance",
 )
 
 # Direct 1:1 mappings from core.tree_parser bucket keys -> MAA flat stat dict keys
@@ -358,6 +367,7 @@ _CORE_ATTR_MAP: dict[str, str] = {
 _NAMED_FLAGS: dict[str, str] = {
     "Subterfuge Mask": "subterfuge_mask",
     "Spectral Ward": "spectral_ward",
+    "Unwavering Stance": "unwavering_stance",
     "Spirit of Daresso": "spirit_of_daresso",
     "Champion of Theopolis": "champ_theopolis",
     "Champion of Sarn": "champ_sarn",
@@ -761,6 +771,47 @@ def _parse_maa_node_deltas_cached(
                 continue
             if m := _RE_INC_SPIRIT.fullmatch(s):
                 scaled["inc_spirit"] = scaled.get("inc_spirit", 0.0) + float(m.group(1))
+                continue
+            if sl == "cannot be light stunned":
+                flags.append("unwavering_stance")
+                continue
+            if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Stun Threshold", s, re.IGNORECASE):
+                scaled["inc_stun_threshold"] = scaled.get("inc_stun_threshold", 0.0) + float(m.group(1))
+                continue
+            if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Stun Threshold while Channelling", s, re.IGNORECASE):
+                scaled["inc_stun_threshold_channelling"] = scaled.get("inc_stun_threshold_channelling", 0.0) + float(
+                    m.group(1)
+                )
+                continue
+            if m := re.fullmatch(
+                r"(\d+(?:\.\d+)?)% increased Stun Threshold during Empowered Attacks", s, re.IGNORECASE
+            ):
+                scaled["inc_stun_threshold_empowered"] = scaled.get("inc_stun_threshold_empowered", 0.0) + float(
+                    m.group(1)
+                )
+                continue
+            if m := re.fullmatch(r"Every Rage also grants (\d+(?:\.\d+)?)% increased Stun Threshold", s, re.IGNORECASE):
+                scaled["inc_stun_threshold_per_rage"] = scaled.get("inc_stun_threshold_per_rage", 0.0) + float(
+                    m.group(1)
+                )
+                continue
+            if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Stun Threshold", s, re.IGNORECASE):
+                scaled["flat_stun_threshold"] = scaled.get("flat_stun_threshold", 0.0) + float(m.group(1))
+                continue
+            if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Stun Threshold per Strength", s, re.IGNORECASE):
+                scaled["stun_threshold_per_str"] = scaled.get("stun_threshold_per_str", 0.0) + float(m.group(1))
+                continue
+            if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Stun Threshold per Dexterity", s, re.IGNORECASE):
+                scaled["stun_threshold_per_dex"] = scaled.get("stun_threshold_per_dex", 0.0) + float(m.group(1))
+                continue
+            if m := re.fullmatch(
+                r"Gain additional Stun Threshold equal to (\d+(?:\.\d+)?)% of Item Armour on Equipped Armour Items",
+                s,
+                re.IGNORECASE,
+            ):
+                scaled["stun_threshold_pct_item_armour"] = scaled.get("stun_threshold_pct_item_armour", 0.0) + float(
+                    m.group(1)
+                )
                 continue
             if "reduced_movement_speed" not in pn.downsides and (m := _RE_RED_MS.fullmatch(s)):
                 scaled["inc_ms"] = scaled.get("inc_ms", 0.0) - float(m.group(1))

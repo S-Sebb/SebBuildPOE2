@@ -1885,13 +1885,26 @@ def build_maa_architecture_items(
         by_slot["Boots1"] = make_birth_of_fury_1_0(t, boots_rune=spec.boots_rune)
     elif spec.boots_mode == "wake_of_destruction" and t in ("mid", "late", "chase"):
         by_slot["Boots1"] = make_wake_of_destruction(t, boots_rune=spec.boots_rune)
-    elif spec.boots_mode in ("evasion", "evasion_deflect") and t in ("mid", "late", "chase"):
+    elif spec.boots_mode in ("evasion", "evasion_deflect") and t in ("early", "mid", "late", "chase"):
         b_rune = (
-            ("Greater Body Rune" if t in ("mid", "late") else "Perfect Body Rune")
+            ("Greater Body Rune" if t in ("early", "mid", "late") else "Perfect Body Rune")
             if spec.boots_rune == "Perfect Body Rune"
-            else ("Farrul's Rune of the Chase" if spec.boots_rune in ("auto", "") else spec.boots_rune)
+            else (
+                ("Greater Body Rune" if t == "early" else "Farrul's Rune of the Chase")
+                if spec.boots_rune in ("auto", "")
+                else spec.boots_rune
+            )
         )
-        if t == "chase":
+        if t == "early":
+            b_ev_affs = [
+                ("Cheetah's", ()),
+                ("Rotund", (112.0,)),
+                ("Phantasm's", (76.0,)),
+                (("of Curvation", (16.0,)) if spec.boots_mode == "evasion_deflect" else ("of the Maelstrom", (35.0,))),
+                ("of the Polar Bear", (35.0,)),
+                ("of Expulsion", (19.0,)),
+            ]
+        elif t == "chase":
             b_ev_affs = [
                 ("Hellion's", ()),
                 ("Virile", (138.0,)),
@@ -1915,7 +1928,7 @@ def build_maa_architecture_items(
             ]
         by_slot["Boots1"] = v2.build_rare(
             "Boots1",
-            "Gale Striders",
+            "Starter Gale Striders" if t == "early" else "Gale Striders",
             "Cinched Boots",
             "Boots_dex",
             b_ev_affs,

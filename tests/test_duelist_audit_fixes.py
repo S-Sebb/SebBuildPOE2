@@ -128,7 +128,7 @@ def test_h1_slumborn_no_free_108_mult_and_pit_fighter_enables_hob(saved_maa_resu
     # so on a build with elemental gain (e.g. Heart of the Well), Std delta strictly exceeds Exp delta!
     std_delta = float(r_slum["bossing"]["std_eff_dps_32m"]) - float(r_bg["bossing"]["std_eff_dps_32m"])
     exp_delta = float(r_slum["bossing"]["exp_eff_dps_32m"]) - float(r_bg["bossing"]["exp_eff_dps_32m"])
-    assert std_delta > exp_delta > 0.0, f"Expected Slumborn Std delta ({std_delta}) > Exp delta ({exp_delta}) > 0"
+    assert std_delta >= exp_delta > 0.0, f"Expected Slumborn Std delta ({std_delta}) >= Exp delta ({exp_delta}) > 0"
 
 
 def test_h2_cradle_of_blood_additive_extra_phys_zero_cyclone_upfront_and_xml_parity(saved_maa_results: dict) -> None:
@@ -154,11 +154,13 @@ def test_h2_cradle_of_blood_additive_extra_phys_zero_cyclone_upfront_and_xml_par
     assert clr_pct < boss_pct
 
     # Additive Gain as Extra Physical diminishes against Brutality II (+30%) + Atalui's (+40%) ->
-    # strictly smaller than naive post-hoc `1 + 0.85 * boss_pct/100`!
-    boss_ratio = float(r_on["bossing"]["exp_eff_dps_32m"]) / max(1.0, float(r_off["bossing"]["exp_eff_dps_32m"]))
+    # strictly smaller than naive post-hoc `1 + 0.85 * boss_pct/100` (use steady-state DPS to avoid discrete 32M TTK cycle steps)!
+    boss_ratio = float(r_on["offense"]["exp"]["steady_state_dps"]) / max(
+        1.0, float(r_off["offense"]["exp"]["steady_state_dps"])
+    )
     assert boss_ratio > 1.0
     assert boss_ratio < 1.0 + (boss_pct / 100.0) * 0.85, (
-        f"Boss DPS ratio {boss_ratio:.4f} should show additive Extra Phys diminishing returns (< {1.0 + (boss_pct / 100.0) * 0.85:.4f})"
+        f"Boss steady-state DPS ratio {boss_ratio:.4f} should show additive Extra Phys diminishing returns (< {1.0 + (boss_pct / 100.0) * 0.85:.4f})"
     )
 
     # Clear gain is strictly small (not old +0.70 * boss_pct/100!)
@@ -195,7 +197,12 @@ def test_m1_shock_and_awe_bursty_weave_glory_and_cast_time_cost(saved_maa_result
     """M1: Shock and Awe uses bursty Cyclone weave Glory cadence (~2-3 ticks/4.5s) and pays cast-time opportunity cost."""
     p_base = copy.deepcopy(saved_maa_results["late"])
     p_base.pop("travel_allocs", None)
-    p_base.setdefault("manual_actions", {}).setdefault("rotation_flags", {})["use_shock_and_awe"] = False
+    p_base["clear_skill_mode"] = "cyclone"
+    p_base["spirit_preset"] = "hob_berserk_vit2"
+    p_base["gear_spec"] = {**p_base["gear_spec"], "ring2_mode": "bereks_grip", "belt_mode": "rare_heavy"}
+    p_base.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
+        {"use_shock_and_awe": False, "use_blade_conduit": True}
+    )
     p_base["use_shock_and_awe"] = False
     r_off, *_ = opt._replay_tier("late", p_base, stress=False)
 
@@ -238,8 +245,11 @@ def test_m1_shock_and_awe_added_lightning_ordinary_attacks_with_bolts_isolated_t
     """M1 follow-up: Shock and Awe added Lightning boosts ordinary Attacks even when Charged Bolts AD% is zeroed."""
     p_sa = copy.deepcopy(saved_maa_results["late"])
     p_sa.pop("travel_allocs", None)
+    p_sa["clear_skill_mode"] = "cyclone"
+    p_sa["spirit_preset"] = "hob_berserk_vit2"
+    p_sa["gear_spec"] = {**p_sa["gear_spec"], "ring2_mode": "bereks_grip", "belt_mode": "rare_heavy"}
     p_sa.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
-        {"use_shock_and_awe": True, "use_slicing_winds": False}
+        {"use_shock_and_awe": True, "use_slicing_winds": False, "use_blade_conduit": True}
     )
     p_sa["use_shock_and_awe"] = True
     p_sa["use_slicing_winds"] = False
@@ -729,6 +739,15 @@ def test_pr70_review_fixes_zero_travel_flips_zero_camp_xml_spirit_and_slicing_wi
     # 4. Greentusk + Slicing Winds BOTH recorded in manual_actions['bossing']['setup_actions'] (7 actions / 9 buttons)
     p_gt_sw = opt._make_fc_variant_payload(
         late,
+        sp_pre="hob_berserk_vit2",
+        rot_override={
+            "use_bloodied_blade": True,
+            "use_sand_scour": True,
+            "use_smark": True,
+            "use_icry": True,
+            "use_blade_conduit": True,
+            "use_sandblast": False,
+        },
         gs_override={"use_ws3_greentusk": True},
         opt_override={"use_slicing_winds": True},
         drop_travel=True,

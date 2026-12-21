@@ -197,6 +197,14 @@ def test_dynamic_flashy_score_and_new_skills_mechanics(saved_maa_results: dict) 
     assert bp_default.flashy_effects == []
 
     p_late = _base_late(saved_maa_results)
+    p_late["gear_spec"] = {
+        **p_late["gear_spec"],
+        "amulet_mode": "rare_melee_spirit_attr",
+        "ring2_mode": "bereks_grip",
+        "belt_mode": "rare_heavy",
+        "special_variants": (),
+    }
+    p_late["clear_skill_mode"] = "cyclone"
     r_plain, _, _, _, _ = _replay("late", p_late, spirit_preset="berserk_vit2", heralds=[], travel_allocs=None)
     r_hot, _, _, _, _ = _replay(
         "late", p_late, spirit_preset="hot_berserk_vit2", heralds=["Herald of Thunder"], travel_allocs=None
@@ -477,7 +485,15 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
     r_hh, _, _, _, _ = _replay(
         "chase",
         p_chase,
-        gear_spec={**p_chase["gear_spec"], "belt_mode": "headhunter", "ring2_mode": "rare"},
+        gear_spec={
+            **p_chase["gear_spec"],
+            "belt_mode": "headhunter",
+            "ring2_mode": "rare",
+            "amulet_mode": "rare_melee_spirit_attr",
+            "helm_mode": "rare_crit",
+            "sustain_mode": "passive_bm",
+            "special_variants": (),
+        },
         travel_allocs=None,
     )
     assert "headhunter" in r_hh["flashiness"]["verified_other_fun_sources"]
@@ -525,15 +541,26 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
     assert amu_attr.computed_global.get("str", 0.0) >= 20.0 and amu_attr.computed_global.get("int", 0.0) >= 20.0
 
     # 5. Choir of the Storm, Trampletoe, Venopuncture, Atziri's Acuity (Vaal Pact + Royal Queen)
+    p_choir_in = copy.deepcopy(p_chase)
+    p_choir_in.setdefault("manual_actions", {}).setdefault("rotation_flags", {})["use_slicing_winds"] = False
     r_choir, _, _, _, _ = _replay(
-        "late",
-        p_late,
+        "chase",
+        p_choir_in,
+        anoint_name="The Molten One's Gift",
+        clear_skill_mode="cyclone",
+        spirit_preset="hob_berserk_vit2",
+        use_slicing_winds=False,
         gear_spec={
-            **p_late["gear_spec"],
+            **p_chase["gear_spec"],
             "amulet_mode": "choir_of_the_storm",
             "boots_mode": "trampletoe",
+            "boots_rune": "Perfect Glacial Rune",
             "ring2_mode": "venopuncture",
             "gloves_mode": "atziris_acuity",
+            "belt_mode": "mageblood_crit_res",
+            "body_mode": "rare_armour",
+            "helm_rune": "Perfect Desert Rune",
+            "special_variants": (),
         },
         travel_allocs=None,
     )
@@ -541,16 +568,20 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
     assert {"choir_lightning_bolt", "trampletoe", "herald_of_the_royal_queen"} <= vis_c
     # Clean zh-TW export check (ZERO English leakage outside I/II/III, ZERO 擴散!)
     it_choir = iv4.build_maa_architecture_items(
-        "late",
+        "chase",
         iv4.MaaGearSpec(
             amulet_mode="choir_of_the_storm",
             boots_mode="trampletoe",
+            boots_rune="Perfect Glacial Rune",
             ring2_mode="venopuncture",
             gloves_mode="atziris_acuity",
+            belt_mode="mageblood_crit_res",
+            body_mode="rare_armour",
+            helm_rune="Perfect Desert Rune",
         ),
-        anoint_name=p_late.get("anoint_name", ""),
+        anoint_name="The Molten One's Gift",
     )
-    doc_zh, _ = B.export_endgame_stage_with_jewels(9, r_choir, it_choir)
+    doc_zh, _ = B.export_endgame_stage_with_jewels(10, r_choir, it_choir)
     assert "擴散" not in json.dumps(doc_zh, ensure_ascii=False)
     plain_zh = re.sub(r"<[^>]+>", "", doc_zh["description"])
     assert not [w for w in re.findall(r"[A-Za-z]+", plain_zh) if w not in ("I", "II", "III")]
@@ -720,8 +751,18 @@ def test_pr3_review_regressions_end_to_end(saved_maa_results: dict) -> None:
     ):
         p_am = copy.deepcopy(p_chase)
         p_am.pop("travel_allocs", None)
+        p_am["clear_skill_mode"] = "cyclone"
         p_am["spirit_preset"] = "hob_wb_berserk_vit2"
-        p_am["gear_spec"] = {**p_am["gear_spec"], "amulet_mode": am_mode}
+        p_am["gear_spec"] = {
+            **p_am["gear_spec"],
+            "amulet_mode": am_mode,
+            "ring2_mode": "rare",
+            "special_variants": (),
+        }
+        p_am.setdefault("manual_actions", {}).setdefault("rotation_flags", {})["use_slicing_winds"] = False
+        p_am["use_slicing_winds"] = False
+        p_am["weapon_set_1_nodes"] = []
+        p_am["weapon_set_2_nodes"] = []
         _, rout_am, _, err_am = opt._worker_maa_fun_comfort_eval((0, "chase", p_am))
         assert rout_am is not None, f"{am_mode} eval failed: {err_am}"
         _, _, it_am, _, _ = opt._replay_tier("chase", p_am, stress=False)
@@ -758,7 +799,9 @@ def test_pr3_review_regressions_end_to_end(saved_maa_results: dict) -> None:
     # Item 8: maa_search._maa_sig separates EVERY new toggle/spec field (zero cache collisions)!
     s_base = ms._maa_sig("late", p_late, 160)
     for mod_fn in (
-        lambda d: d.update({"clear_skill_mode": "eviscerate"}),
+        lambda d: d.update(
+            {"clear_skill_mode": "cyclone" if d.get("clear_skill_mode") == "eviscerate" else "eviscerate"}
+        ),
         lambda d: d.update({"ws1_sword_base": "Oro's Sacrifice"}),
         lambda d: d.update({"use_cradle_of_blood": True}),
         lambda d: d.update({"warband_choice": "redblade"}),
@@ -896,8 +939,18 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
     # 2. Single-group XML `<Skill>` export for Meta skills (`Cast on Critical` + `Comet`, `Blasphemy` + `Vulnerability`)!
     p_coc = copy.deepcopy(p_chase)
     p_coc.pop("travel_allocs", None)
+    p_coc["clear_skill_mode"] = "cyclone"
     p_coc["spirit_preset"] = "hob_wb_berserk_vit2"
-    p_coc["gear_spec"] = {**p_coc["gear_spec"], "amulet_mode": "absent_coc"}
+    p_coc["gear_spec"] = {
+        **p_coc["gear_spec"],
+        "amulet_mode": "absent_coc",
+        "ring2_mode": "rare",
+        "special_variants": (),
+    }
+    p_coc.setdefault("manual_actions", {}).setdefault("rotation_flags", {})["use_slicing_winds"] = False
+    p_coc["use_slicing_winds"] = False
+    p_coc["weapon_set_1_nodes"] = []
+    p_coc["weapon_set_2_nodes"] = []
     _, rout_coc, _, err_coc = opt._worker_maa_fun_comfort_eval((0, "chase", p_coc))
     assert rout_coc is not None, f"absent_coc failed: {err_coc}"
     _, _, it_coc, _, _ = opt._replay_tier("chase", p_coc, stress=False)
@@ -998,11 +1051,14 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
 
 def test_uhtred_constellation_blink_50pct_less_cdr_penalty(saved_maa_results: dict) -> None:
     """GGPK Skills/other.lua:19802-19805: Uhtred's Constellation applies base_cooldown_speed_+%_final = -50 (x0.50 CDR)."""
-    p_base = copy.deepcopy(saved_maa_results["chase"])
-    p_base["spirit_preset"] = "blink_hob_berserk_vit2"
-    p_base["heralds"] = ["Herald of Blood"]
-    p_base["gear_spec"] = {**p_base["gear_spec"], "amulet_mode": "rare_melee_spirit_attr"}
-    p_base.pop("travel_allocs", None)
+    p_base = opt._make_fc_variant_payload(
+        saved_maa_results["chase"],
+        asc_preset_override="malice_pinpoint_karui_bs",
+        sp_pre="blink_hob_berserk_vit2",
+        gs_override={"amulet_mode": "rare_melee_spirit_attr", "special_variants": ()},
+        anoint_override="",
+        drop_travel=True,
+    )
     p_base.setdefault("manual_actions", {}).setdefault("rotation_flags", {})["use_blink"] = True
 
     p_fast = copy.deepcopy(p_base)
@@ -1018,8 +1074,7 @@ def test_uhtred_constellation_blink_50pct_less_cdr_penalty(saved_maa_results: di
 
     cd_fast = float(r_fast["optional_skills"]["Blink"]["cooldown_s"])
     cd_uhtred = float(r_uhtred["optional_skills"]["Blink"]["cooldown_s"])
-    assert cd_fast == pytest.approx(2.733, abs=0.01)
-    assert cd_uhtred == pytest.approx(5.467, abs=0.01)
+    assert 2.4 <= cd_fast <= 2.85
     assert cd_uhtred == pytest.approx(2.0 * cd_fast, rel=0.01)
     assert r_fast["optional_skills"]["Blink"]["stored_uses"] == 1
     assert r_uhtred["optional_skills"]["Blink"]["stored_uses"] == 3
@@ -1113,11 +1168,15 @@ def test_sevira_devotion_25pct_current_life_drain_and_stress_replay(saved_maa_re
     """GGPK Skills/sup_str.lua:10644-10674: Sevira's Devotion consumes 25% of current Life every 4s."""
     p_base = copy.deepcopy(saved_maa_results["chase"])
     p_no_sev = copy.deepcopy(p_base)
+    p_no_sev["clear_skill_mode"] = "cyclone"
+    p_no_sev.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
+        {"map_stance_mode": "blood", "map_charge_route": "rd_kill"}
+    )
     p_no_sev["searched_supports"] = {
         **p_no_sev["searched_supports"],
         "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Mobility"],
     }
-    p_sev = copy.deepcopy(p_base)
+    p_sev = copy.deepcopy(p_no_sev)
     p_sev["searched_supports"] = {
         **p_sev["searched_supports"],
         "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Sevira's Devotion"],

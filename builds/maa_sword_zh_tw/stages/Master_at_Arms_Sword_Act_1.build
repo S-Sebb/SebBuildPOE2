@@ -6,13 +6,6 @@
   "ascendancy": "Duelist1",
   "passives": [
     {
-      "id": "projectiles19",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength38",
       "level_interval": [
         1,
@@ -21,14 +14,29 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "projectiles7",
+      "id": "two_handed17",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "projectiles21_",
+      "id": "strength35",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "two_handed7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "two_handed18",
       "level_interval": [
         1,
         100
@@ -54,10 +62,18 @@
         1,
         100
       ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "strength32",
+      "level_interval": [
+        1,
+        100
+      ],
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "projectiles28_",
+      "id": "two_handed6",
       "level_interval": [
         1,
         100
@@ -72,35 +88,7 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "fire56",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "projectiles4__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "duelist_mercenary_notable2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "projectiles20",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "strength40_",
+      "id": "strength34",
       "level_interval": [
         1,
         100
@@ -108,7 +96,21 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "dexterity30_",
+      "id": "fire56",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "two_handed5_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength40_",
       "level_interval": [
         1,
         100
@@ -124,26 +126,26 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "projectiles6__",
+      "id": "two_handed20",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "projectiles18",
+      "id": "armour_and_evasion2",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "strength37",
+      "id": "strength33_",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     }
   ],
   "skills": [

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import math
 
@@ -269,12 +270,14 @@ def test_conditional_passives_ev_hit_rec_vile_wounds_falcon_chakra(maa_saved: di
     assert v4.compute_falcon_as_pct(240, {"falcon_technique": 1.0}) == 12.0
     assert v4.compute_falcon_as_pct(500, {"falcon_technique": 1.0}) == 12.0
     assert v4.compute_falcon_as_pct(500, {"falcon_technique": 0.0}) == 0.0
-    r_falc = v4.simulate_v3_build_tier(bp_l, "late", amulet_anoint="Falcon Technique", **base_kw)
+    bp_cyc = dataclasses.replace(bp_l, clear_skill_mode="cyclone")
+    r_base_cyc = v4.simulate_v3_build_tier(bp_cyc, "late", amulet_anoint="", **base_kw)
+    r_falc = v4.simulate_v3_build_tier(bp_cyc, "late", amulet_anoint="Falcon Technique", **base_kw)
     expected_falc = min(12.0, float(r_falc["attributes"]["dex"] // 20))
     assert r_falc["conditional_uptimes"]["falcon_technique_as_pct"] == expected_falc
     if expected_falc > 0:
         # Continuous clear DPS increases strictly with AS (boss TTK DPS can step on discrete Worldcutter release boundaries)
-        assert r_falc["clearing"]["clear_dps"] > r_base["clearing"]["clear_dps"]
+        assert r_falc["clearing"]["clear_dps"] > r_base_cyc["clearing"]["clear_dps"]
 
     # 4. Chakra of Thought (29306) on Blood Magic -> 0% AS, 0% MoM, no crash, bit-identical DPS
     r_chakra_bm = v4.simulate_v3_build_tier(bp_l, "late", amulet_anoint="Chakra of Thought", **base_kw)

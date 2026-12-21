@@ -1434,6 +1434,27 @@ def plan_per_stage_travel_maps(
                         maps_by_snum = trial
                         progressed = True
                         break
+                    # If flipping only `snum` violates transition respec/0-flip limits (e.g. Early -> Mid),
+                    # propagate the same attribute choice backwards onto earlier stages sharing `k` (0 flips!),
+                    # falling back to propagating onto (7, 8) only if Acts 1-6 cannot spare the attribute.
+                    trial_prop = {s: dict(m) for s, m in maps_by_snum.items()}
+                    for s_prev in snums:
+                        if s_prev <= snum and k in trial_prop[s_prev]:
+                            trial_prop[s_prev][k] = need_a
+                    if all(_stage_sets_legal(sp, trial_prop[sp]) for sp in snums if sp < snum) and _transitions_legal(
+                        trial_prop
+                    ):
+                        maps_by_snum = trial_prop
+                        progressed = True
+                        break
+                    if snum == 8 and 7 in maps_by_snum and k in maps_by_snum[7]:
+                        trial_78 = {s: dict(m) for s, m in maps_by_snum.items()}
+                        trial_78[7][k] = need_a
+                        trial_78[8][k] = need_a
+                        if _stage_sets_legal(7, trial_78[7]) and _transitions_legal(trial_78):
+                            maps_by_snum = trial_78
+                            progressed = True
+                            break
             else:
                 bad_ws2 = [n for n in sorted(w2, key=int) if cur_m.get(n) in ("dex", "int")]
                 if bad_ws2:
@@ -1554,6 +1575,54 @@ def plan_per_stage_travel_maps(
                     progressed_align = True
                     break
             if not progressed_align:
+                break
+
+    # 3c. Eliminate unnecessary Early -> Mid (stage 7 -> 8) travel flips while keeping Acts 1-6 -> Early 0-flip!
+    if 7 in maps_by_snum and 8 in maps_by_snum:
+        pre_mid_snums = [s for s in snums if s <= 7]
+        for _ in range(16):
+            t7, t8 = maps_by_snum[7], maps_by_snum[8]
+            flips_78 = [k for k in sorted(set(t7) & set(t8), key=int) if t7[k] != t8[k]]
+            if not flips_78:
+                break
+            progressed_78 = False
+            for idx_a, ka in enumerate(flips_78):
+                for kb in flips_78[idx_a + 1 :]:
+                    if t7[ka] == t8[kb] and t7[kb] == t8[ka]:
+                        trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                        for s_i in pre_mid_snums:
+                            if ka in trial[s_i]:
+                                trial[s_i][ka] = t8[ka]
+                            if kb in trial[s_i]:
+                                trial[s_i][kb] = t8[kb]
+                        if _transitions_legal(trial) and all(
+                            _stage_sets_legal(s_i, trial[s_i]) for s_i in pre_mid_snums
+                        ):
+                            maps_by_snum = trial
+                            progressed_78 = True
+                            break
+                if progressed_78:
+                    break
+            if progressed_78:
+                continue
+            for k in flips_78:
+                # Option A: align Mid to Early (zero change to Acts 1-7).
+                trial_m = {s: dict(m) for s, m in maps_by_snum.items()}
+                trial_m[8][k] = t7[k]
+                if _transitions_legal(trial_m) and _stage_sets_legal(8, trial_m[8]):
+                    maps_by_snum = trial_m
+                    progressed_78 = True
+                    break
+                # Option B: propagate Mid's requirement backward uniformly across Acts 1-7 (0 flips everywhere!).
+                trial_p = {s: dict(m) for s, m in maps_by_snum.items()}
+                for s_i in pre_mid_snums:
+                    if k in trial_p[s_i]:
+                        trial_p[s_i][k] = t8[k]
+                if _transitions_legal(trial_p) and all(_stage_sets_legal(s_i, trial_p[s_i]) for s_i in pre_mid_snums):
+                    maps_by_snum = trial_p
+                    progressed_78 = True
+                    break
+            if not progressed_78:
                 break
 
     # Hard verification: EVERY stage satisfies Set I & Set II reqs AND EVERY transition obeys STAGE_RESPEC_LIMITS!
@@ -2725,7 +2794,9 @@ def _append_extra_spirit_and_knight_skills(
                 "<green>{雙持雙劍專用（消耗 1 狂怒球）：}單次施放同時進入鮮血與沙塵雙姿態。",
             )
         )
-    if rot_f_ex.get("use_ws3_greentusk") and "Engage" not in existing:
+    if (rot_f_ex.get("use_ws3_greentusk") or ((end_result.get("gear_spec") or {}).get("use_ws3_greentusk"))) and (
+        "Engage" not in existing
+    ):
         bar.append(
             (
                 "Engage",
@@ -4723,7 +4794,7 @@ def _make_pob_stage_spec(
                 sk_name, clv, ts, td, ti, allow_corrupt_21=(snum == 10), cap_override=caps.get(sk_name)
             )
             gq = _stage_gem_quality(snum, sk_name, item_granted_skills=_granted_skill_lvs.keys())
-        is_en = not (snum == 3 and sk_name == "Perforate")
+        is_en = not (snum == 3 and sk_name == "Perforate" and "Worldcutter" in sbar_sk_set)
         ws_sets = (
             _resolve_skill_ws_binding(sk_name, end_result, snum=snum, sbar_skills=sbar_sk_set)[2]
             if snum >= 2
@@ -4750,7 +4821,7 @@ def _make_pob_stage_spec(
                 enabled=is_en,
                 label=(
                     "Perforate (Lv28-40 bossing; swap to Worldcutter at Lv41)"
-                    if (snum == 3 and sk_name == "Perforate")
+                    if (snum == 3 and sk_name == "Perforate" and "Worldcutter" in sbar_sk_set)
                     else sk_name
                 ),
                 weapon_sets=ws_sets,
@@ -5228,34 +5299,45 @@ def _build_stage_guide_zh(
             ]
             clr_txt = "＋".join(clr_parts)
     else:
-        clr_steps = ["風切突刺（切套裝 I）"] if "Rending Dash" in exported else []
-        if "Cyclone" in exported:
-            clr_steps.append("按住旋風斬")
-        elif "Charged Slash" in exported:
-            clr_steps.append(
-                "按住浴血之刃準備 → 充能斬" if (ready_stance_chain and "Bloodied Blade" in exported) else "充能斬"
-            )
-        clr_txt = " → ".join(clr_steps)
-        # Endgame only tells the player to enter stance while mapping when the clear sim actually does.
-        map_sc = (((end_r or {}).get("clearing") or {}).get("map_scenarios") or {}) if snum >= 7 else {}
-        map_stance_used = snum <= 6 or any(
-            isinstance(sc, dict) and int(sc.get("stance_entries") or 0) > 0 for sc in map_sc.values()
+        _clr_mode_g = (
+            str((end_r or {}).get("clear_skill_mode") or "cyclone").strip().lower() if snum >= 7 else "cyclone"
         )
-        if "Cyclone" in exported and {"Bloodied Blade", "Sand Scour"} & exported and map_stance_used:
-            stance = "按住浴血之刃觸發血波" if "Bloodied Blade" in exported else "按住沙塵斬召喚沙盤"
-            # Campaign Mark/Combat Frenzy generates Frenzy on packs; endgame Mark is the Set II boss opener.
-            if snum <= 6 and "Combat Frenzy" in exported:
-                if "Pin" in sup_by_sk.get("Cyclone", ()):
-                    mark_txt = "旋風斬釘身回球，"
-                elif "Pin" in sup_by_sk.get("Rending Dash", ()):
-                    mark_txt = "風切突刺釘身回球，"
+        _ws3_gt_g = bool(((end_r or {}).get("ws3_greentusk") or {}).get("active")) if snum >= 7 else False
+        if _clr_mode_g == "eviscerate" and "Eviscerate" in exported:
+            _ev_src = "套裝 III 交鋒／風切突刺補球" if _ws3_gt_g else "風切突刺（切套裝 I）斬殺補球"
+            _ev_sp = "（近戰濺射）" if bool(((end_r or {}).get("clear_skill_detail") or {}).get("melee_splash")) else ""
+            clr_txt = f"{_ev_src} → 剔骨瞬移連斬{_ev_sp}"
+        elif _clr_mode_g == "infernal_step" and "Infernal Step" in exported:
+            clr_txt = "套裝 I 歐羅的貢品施放煉獄步伐瞬移連斬點燃"
+        else:
+            clr_steps = ["風切突刺（切套裝 I）"] if "Rending Dash" in exported else []
+            if "Cyclone" in exported:
+                clr_steps.append("按住旋風斬")
+            elif "Charged Slash" in exported:
+                clr_steps.append(
+                    "按住浴血之刃準備 → 充能斬" if (ready_stance_chain and "Bloodied Blade" in exported) else "充能斬"
+                )
+            clr_txt = " → ".join(clr_steps)
+            # Endgame only tells the player to enter stance while mapping when the clear sim actually does.
+            map_sc = (((end_r or {}).get("clearing") or {}).get("map_scenarios") or {}) if snum >= 7 else {}
+            map_stance_used = snum <= 6 or any(
+                isinstance(sc, dict) and int(sc.get("stance_entries") or 0) > 0 for sc in map_sc.values()
+            )
+            if "Cyclone" in exported and {"Bloodied Blade", "Sand Scour"} & exported and map_stance_used:
+                stance = "按住浴血之刃觸發血波" if "Bloodied Blade" in exported else "按住沙塵斬召喚沙盤"
+                # Campaign Mark/Combat Frenzy generates Frenzy on packs; endgame Mark is the Set II boss opener.
+                if snum <= 6 and "Combat Frenzy" in exported:
+                    if "Pin" in sup_by_sk.get("Cyclone", ()):
+                        mark_txt = "旋風斬釘身回球，"
+                    elif "Pin" in sup_by_sk.get("Rending Dash", ()):
+                        mark_txt = "風切突刺釘身回球，"
+                    else:
+                        mark_txt = ""
+                elif snum <= 6 and "Sniper's Mark" in exported:
+                    mark_txt = "沒球對耐打怪放狙擊者印記，"
                 else:
                     mark_txt = ""
-            elif snum <= 6 and "Sniper's Mark" in exported:
-                mark_txt = "沒球對耐打怪放狙擊者印記，"
-            else:
-                mark_txt = ""
-            clr_txt += f"；{mark_txt}有狂怒球{stance}"
+                clr_txt += f"；{mark_txt}有狂怒球{stance}"
         _sw_opt_g = ((end_r or {}).get("optional_skills") or {}).get("Slicing Winds") or {}
         _sw_map_g = snum <= 6 or bool(_sw_opt_g.get("map_active", False))
         if "Slicing Winds" in exported and _sw_map_g:
@@ -5299,7 +5381,7 @@ def _build_stage_guide_zh(
         if "Infernal Cry" in exported:
             boss_steps.append("煉獄戰吼")
         if "Worldcutter" in exported:
-            boss_steps.append("滅世天切" if wc_has_cf2 else "滅世天切（無連擊等待）")
+            boss_steps.append("趁王硬直／安全空檔放滅世天切" if wc_has_cf2 else "趁王空檔放滅世天切（無連擊等待）")
         elif "Perforate" in exported:
             boss_steps.append("裂地刺穿")
         elif "Cyclone" in exported:
@@ -6249,10 +6331,17 @@ def sync_endgame_with_monotonic_travel(
             "defensive_style",
             "formative_years",
             "cyc_supports",
+            "eviscerate_supports",
+            "infernal_step_supports",
             "icry_supports",
             "bc_supports",
             "smark_supports",
             "rd_supports",
+            "clear_cyclone_ws1",
+            "clear_skill_mode",
+            "ws1_sword_base",
+            "use_cradle_of_blood",
+            "warband_choice",
             "map_stance_mode",
             "map_charge_route",
             "search_evidence",
@@ -6768,7 +6857,7 @@ def main() -> None:
             L["alloc_nodes"],
             L,
             L["gear_summary"],
-            "<green>{清怪：}武器組 I 按住旋風斬＋風切突刺（單鍵清圖）。\n<orange>{打王：}旋風斬疊 8 連擊 → 煉獄戰吼 → 戰爭之旗 → 滅世天切蓄滿釋放。",
+            "<green>{清怪：}武器組 I 按住旋風斬＋風切突刺（單鍵清圖）。\n<orange>{打王：}旋風斬疊 8 連擊 → 煉獄戰吼 → 戰爭之旗 → 趁王硬直／安全空檔施放滅世天切。",
         ),
         (
             10,

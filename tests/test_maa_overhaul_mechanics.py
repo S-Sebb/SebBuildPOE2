@@ -173,7 +173,11 @@ def test_passive_blood_magic_requires_an_actual_source(maa_saved):
     """Changing a preset name cannot pay the mana bill on an unchanged tree."""
     chase = maa_saved["chase"]
     no_keystone = [n for n in chase["alloc_nodes"] if n != "51749"]
-    trial = dict(chase, alloc_nodes=no_keystone, gear_spec=dict(chase["gear_spec"], sustain_mode="passive_bm"))
+    trial = dict(
+        chase,
+        alloc_nodes=no_keystone,
+        gear_spec=dict(chase["gear_spec"], sustain_mode="passive_bm", helm_mode="rare"),
+    )
     result = OPT._replay_tier("chase", trial)[0]
     assert "Blood Magic" not in result["jewel_summary"]["active_keystones"]
     assert not result["bossing"]["sustain_ok"]
@@ -1009,18 +1013,21 @@ def test_core_special_variants_integration_audit_adapted_search_and_replay(maa_s
         belt_mode="mageblood_crit_jade_res",
         boots_mode="evasion_deflect",
         boots_rune="Perfect Body Rune",
-        gloves_rune="Idol of Sirrius",
+        gloves_rune="Perfect Body Rune",
         sustain_mode="blood_magic",
     )
-    items_c = I4.build_maa_architecture_items("chase", spec_c, anoint_name=d_c["anoint_name"])
+    anoint_c = "Honed Blade"
+    items_c = I4.build_maa_architecture_items("chase", spec_c, anoint_name=anoint_c)
     j_c, d_disc_c = B._deserialize_stage_jewels(d_c)
     bp_base = next(b for b in E.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
     bp_c = dataclasses.replace(
         bp_base,
         armor_mode="armour_bp",
         karui_lesson=d_c.get("karui_lesson", "rakiata"),
-        spirit_preset="hob_wb_berserk_prec1",
+        spirit_preset="hob_wb_berserk_vit2",
         heralds=("Herald of Blood",),
+        use_blade_conduit=False,
+        cyc_supports=("Magnified Area II", "Momentum", "Efficiency II", "Burgeon II", "Rage III"),
     )
     base_c = E.simulate_v3_build_tier(
         bp_c,
@@ -1031,7 +1038,7 @@ def test_core_special_variants_integration_audit_adapted_search_and_replay(maa_s
         items_override=items_c,
         jewel_loadout=j_c,
         disconnected_nodes=d_disc_c or None,
-        amulet_anoint=d_c["anoint_name"],
+        amulet_anoint=anoint_c,
         enforce_price_cap=False,
     )
     _sv_its, sv_bp, sv_res, adopted, rep = opt._evaluate_special_variants_hook(
@@ -1043,7 +1050,7 @@ def test_core_special_variants_integration_audit_adapted_search_and_replay(maa_s
         items_c,
         j_c or (),
         d_disc_c or (),
-        d_c["anoint_name"],
+        anoint_c,
         base_c,
         stage_budget_div=500.0,
     )
@@ -1095,9 +1102,7 @@ def test_core_special_variants_integration_audit_adapted_search_and_replay(maa_s
 
     # 1-to-1 builder replay + zero zh-TW English leakage!
     spec_adopted = dataclasses.replace(spec_c, special_variants=tuple(adopted))
-    rebuilt_its = B._rebuild_tier_items_from_raw(
-        "chase", {"gear_spec": spec_adopted.to_dict()}, anoint_name=d_c["anoint_name"]
-    )
+    rebuilt_its = B._rebuild_tier_items_from_raw("chase", {"gear_spec": spec_adopted.to_dict()}, anoint_name=anoint_c)
     re_res = E.simulate_v3_build_tier(
         sv_bp,
         "chase",
@@ -1107,7 +1112,7 @@ def test_core_special_variants_integration_audit_adapted_search_and_replay(maa_s
         items_override=rebuilt_its,
         jewel_loadout=j_c,
         disconnected_nodes=d_disc_c or None,
-        amulet_anoint=d_c["anoint_name"],
+        amulet_anoint=anoint_c,
         enforce_price_cap=False,
     )
     assert re_res["offense"]["exp"]["steady_state_dps"] == sv_res["offense"]["exp"]["steady_state_dps"]
@@ -1274,7 +1279,7 @@ def test_rageforged_ii_discrete_gate_and_hourglass_cooldown_and_combo_exclusion(
         ws2_nodes_override=d_l.get("weapon_set_2_nodes", []),
         ws1_nodes_override=d_l.get("weapon_set_1_nodes", []),
         items_override=items_l,
-        amulet_anoint=d_l.get("anoint_name", ""),
+        amulet_anoint="",
         enforce_price_cap=False,
     )
     r_rf2 = E.simulate_v3_build_tier(
@@ -1284,7 +1289,7 @@ def test_rageforged_ii_discrete_gate_and_hourglass_cooldown_and_combo_exclusion(
         ws2_nodes_override=d_l.get("weapon_set_2_nodes", []),
         ws1_nodes_override=d_l.get("weapon_set_1_nodes", []),
         items_override=items_l,
-        amulet_anoint=d_l.get("anoint_name", ""),
+        amulet_anoint="",
         enforce_price_cap=False,
     )
     r_rf2_noskip = E.simulate_v3_build_tier(
@@ -1294,10 +1299,10 @@ def test_rageforged_ii_discrete_gate_and_hourglass_cooldown_and_combo_exclusion(
         ws2_nodes_override=d_l.get("weapon_set_2_nodes", []),
         ws1_nodes_override=d_l.get("weapon_set_1_nodes", []),
         items_override=items_l,
-        amulet_anoint=d_l.get("anoint_name", ""),
+        amulet_anoint="",
         enforce_price_cap=False,
         rageforged_no_skip=True,
-        hourglass_post_expiry_cd=True,
+        hourglass_post_expiry_cd=False,
     )
     d_rf2 = r_rf2["offense"]["rageforged_hourglass_diag"]
     d_ns = r_rf2_noskip["offense"]["rageforged_hourglass_diag"]
@@ -1457,7 +1462,7 @@ def test_defense_stress_diagnostics_and_cinched_mageblood_jade_legality(maa_save
     spec_base = I4.MaaGearSpec(
         helm_mode="blood_price",
         body_mode="cloak_of_flame",
-        amulet_mode="hinekora",
+        amulet_mode="rare_melee_spirit_attr",
         belt_mode="mageblood_crit_res",
         sword_base="Greatsword",
         sword_suffixes="ruin_ferocity",
@@ -2032,7 +2037,7 @@ def test_campaign_link_search_sanitizes_combo_finisher_seed(maa_saved, act):
 
     row = maa_saved["campaign_stages"]["acts"][f"act_{act}"]
     sk, sups = row["skill_setup"]["main_boss"]
-    assert sk in ("Worldcutter", "Cyclone")
+    assert sk in ("Worldcutter", "Cyclone", "Perforate")
     wc_sups = [
         "Combo Finisher II",
         *(sups[1:] if sk == "Worldcutter" else ("Concentrated Area", "Burgeon I" if act == 3 else "Burgeon II")),
