@@ -2,7 +2,7 @@
   "name": "Chase - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/2f4b3",
-  "description": "<green>{Clear:} Shroud (leave 2m) -> Blade of Night (Batwing Brume travel)\n<orange>{Boss:} Whispers -> Eclipse -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Blade of Night, Elemental Expression, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Ghost Dance, Elemental Conflux\n<rgb(110, 195, 255)>{Set II:} Elemental Expression, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Ghost Dance, Elemental Conflux, Batwing Brume",
+  "description": "<green>{Clear:} Shroud -> Blade of Night (Batwing Brume travel)\n<orange>{Boss:} Whispers -> Eclipse -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault, Blade of Night, Elemental Expression, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Ghost Dance, Elemental Conflux\n<rgb(110, 195, 255)>{Set II:} Elemental Expression, Eclipse, Shroud, Whispers of the Damned, Grim Bargain, Ghost Dance, Elemental Conflux, Batwing Brume",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -18,7 +18,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "area_attacks58",
@@ -207,7 +207,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity15",
@@ -341,7 +341,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "lightning2",
@@ -590,7 +590,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack22",
@@ -1005,7 +1005,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{AREA CLEAR (5 Supports, 0% Quality):} Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); zero weapon or gem swaps. Finish Shroud at least 2m of Blade of Night dash travel from the pack (Shroud distance does not count for Momentum).",
+      "additional_text": "<green>{AREA CLEAR (5 Supports, 20% Quality):} Use after Shroud for wide-swathe Ambush clear + Grasp of Darkness explosions (+3 Darkness Remnants); zero weapon or gem swaps.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -1015,14 +1015,21 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
@@ -1030,13 +1037,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMomentum",
           "level_interval": [
             1,
             100

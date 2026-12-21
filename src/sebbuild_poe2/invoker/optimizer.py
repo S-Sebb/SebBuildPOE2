@@ -5965,7 +5965,16 @@ def optimize_campaign_stages(
             # (Ethereal Knives, Blade Vortex, Shadow Extraction), Spirit gems (Grim Bargain, Elemental Conflux,
             # Cloak of Darkness, Jagged Edge), and Boss Debuffs (Elemental Weakness, Despair, Marks) in parallel!
             if best_eval is not None:
-                _meta_extra_cands: list[dict] = []
+                _meta_extra_cands: list[tuple[dict, Sequence[str]]] = []
+                # Coverage-preserving SA support fallback when cur_sups includes Concentrated Area (boss-only)
+                _sa_wide_sups: Sequence[str] = (
+                    next(
+                        (s for s in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i] if "Concentrated Area" not in s),
+                        cur_sups,
+                    )
+                    if "Concentrated Area" in cur_sups
+                    else cur_sups
+                )
                 if s_i >= 2 and c_pass == 1:
                     _hm_sa_list = (
                         ["chayula", "ice", "ash", "thunder", "none"]
@@ -5974,107 +5983,128 @@ def optimize_campaign_stages(
                     )
                     for hm_sa in _hm_sa_list:
                         _meta_extra_cands.append(
-                            {**best_gcfg, "clear_skill_mode": "shadow_assault", "herald_mode": hm_sa}
+                            ({**best_gcfg, "clear_skill_mode": "shadow_assault", "herald_mode": hm_sa}, _sa_wide_sups)
                         )
                         if hm_sa == "none":
                             # Utilize freed 30+ Spirit cleanly instead of leaving Act 2/6 at 0/30 or 60/100 Spirit!
                             _meta_extra_cands.append(
-                                {
-                                    **best_gcfg,
-                                    "clear_skill_mode": "shadow_assault",
-                                    "herald_mode": "none",
-                                    "use_wind_dancer": True,
-                                }
+                                (
+                                    {
+                                        **best_gcfg,
+                                        "clear_skill_mode": "shadow_assault",
+                                        "herald_mode": "none",
+                                        "use_wind_dancer": True,
+                                    },
+                                    _sa_wide_sups,
+                                )
                             )
                             _meta_extra_cands.append(
-                                {
-                                    **best_gcfg,
-                                    "clear_skill_mode": "shadow_assault",
-                                    "herald_mode": "none",
-                                    "use_ghost_dance": True,
-                                }
+                                (
+                                    {
+                                        **best_gcfg,
+                                        "clear_skill_mode": "shadow_assault",
+                                        "herald_mode": "none",
+                                        "use_ghost_dance": True,
+                                    },
+                                    _sa_wide_sups,
+                                )
                             )
                             _meta_extra_cands.append(
-                                {
-                                    **best_gcfg,
-                                    "clear_skill_mode": "shadow_assault",
-                                    "herald_mode": "none",
-                                    "use_ethereal_knives": True,
-                                    "use_jagged_edge": True,
-                                    "use_wind_dancer": False,
-                                    "use_ghost_dance": False,
-                                }
+                                (
+                                    {
+                                        **best_gcfg,
+                                        "clear_skill_mode": "shadow_assault",
+                                        "herald_mode": "none",
+                                        "use_ethereal_knives": True,
+                                        "use_jagged_edge": True,
+                                        "use_wind_dancer": False,
+                                        "use_ghost_dance": False,
+                                    },
+                                    _sa_wide_sups,
+                                )
                             )
                     for hm_wb in (
                         ("chayula", "ice", "none") if camp_asc_class == "acolyte_of_chayula" else ("ice", "none")
                     ):
                         _meta_extra_cands.append(
-                            {**best_gcfg, "clear_skill_mode": "whirling_blades", "herald_mode": hm_wb}
+                            ({**best_gcfg, "clear_skill_mode": "whirling_blades", "herald_mode": hm_wb}, cur_sups)
                         )
                 # Ethereal Knives (Act 1+) & Jagged Edge (30 Sp, Act 1+ when Impale source active)
-                _meta_extra_cands.append({**best_gcfg, "use_ethereal_knives": True})
+                _meta_extra_cands.append(({**best_gcfg, "use_ethereal_knives": True}, cur_sups))
                 if s_i >= 1:
                     _meta_extra_cands.append(
-                        {
-                            **best_gcfg,
-                            "use_ethereal_knives": True,
-                            "use_jagged_edge": True,
-                            "herald_mode": "none",
-                            "use_wind_dancer": False,
-                            "use_ghost_dance": False,
-                        }
+                        (
+                            {
+                                **best_gcfg,
+                                "use_ethereal_knives": True,
+                                "use_jagged_edge": True,
+                                "herald_mode": "none",
+                                "use_wind_dancer": False,
+                                "use_ghost_dance": False,
+                            },
+                            cur_sups,
+                        )
                     )
                     _meta_extra_cands.append(
-                        {
-                            **best_gcfg,
-                            "use_ethereal_knives": True,
-                            "use_jagged_edge": True,
-                            "use_wind_dancer": False,
-                            "use_ghost_dance": False,
-                        }
+                        (
+                            {
+                                **best_gcfg,
+                                "use_ethereal_knives": True,
+                                "use_jagged_edge": True,
+                                "use_wind_dancer": False,
+                                "use_ghost_dance": False,
+                            },
+                            cur_sups,
+                        )
                     )
                 if s_i >= 3 and best_gcfg.get("dagger_base") == "Obsidian Dagger":
-                    _meta_extra_cands.append({**best_gcfg, "herald_mode": "blood"})
+                    _meta_extra_cands.append(({**best_gcfg, "herald_mode": "blood"}, cur_sups))
                 # Shadow Extraction, Debuffs, Blade Vortex & Grim Bargain (run full probe on pass 0; keep on pass 1)
                 _cur_has_ef = "Elemental Focus" in cur_sups
                 _cur_has_ee = "52448" in set(cur_asc)
                 if c_pass == 0:
                     if s_i >= 2:
-                        _meta_extra_cands.append({**best_gcfg, "use_shadow_extraction": True})
+                        _meta_extra_cands.append(({**best_gcfg, "use_shadow_extraction": True}, cur_sups))
                         for _deb in ("elemental_weakness", "freezing_mark", "snipers_mark"):
                             # Priority-1 `Elemental_Focus.txt:59-60`: never pair Freezing Mark with Elemental Focus
                             # when no other active boss skill can Freeze!
                             if _deb == "freezing_mark" and _cur_has_ef and not _cur_has_ee:
                                 continue
-                            _meta_extra_cands.append({**best_gcfg, "boss_debuff_skill": _deb})
+                            _meta_extra_cands.append(({**best_gcfg, "boss_debuff_skill": _deb}, cur_sups))
                     if s_i >= 3:
-                        _meta_extra_cands.append({**best_gcfg, "use_blade_vortex": True})
+                        _meta_extra_cands.append(({**best_gcfg, "use_blade_vortex": True}, cur_sups))
                         _meta_extra_cands.append(
-                            {**best_gcfg, "use_blade_vortex": True, "clear_skill_mode": "whirling_blades"}
+                            ({**best_gcfg, "use_blade_vortex": True, "clear_skill_mode": "whirling_blades"}, cur_sups)
                         )
                         if camp_asc_class == "acolyte_of_chayula":
-                            _meta_extra_cands.append({**best_gcfg, "boss_debuff_skill": "despair"})
+                            _meta_extra_cands.append(({**best_gcfg, "boss_debuff_skill": "despair"}, cur_sups))
                         _meta_extra_cands.append(
-                            {
-                                **best_gcfg,
-                                "use_grim_bargain": True,
-                                "use_wind_dancer": False,
-                                "use_ghost_dance": False,
-                                "herald_mode": "chayula" if camp_asc_class == "acolyte_of_chayula" else "none",
-                            }
-                        )
-                        if s_i >= 4:
-                            _meta_extra_cands.append(
+                            (
                                 {
                                     **best_gcfg,
                                     "use_grim_bargain": True,
-                                    "use_eclipse": True,
                                     "use_wind_dancer": False,
                                     "use_ghost_dance": False,
-                                    "herald_mode": "chayula"
-                                    if camp_asc_class == "acolyte_of_chayula"
-                                    else best_gcfg["herald_mode"],
-                                }
+                                    "herald_mode": "chayula" if camp_asc_class == "acolyte_of_chayula" else "none",
+                                },
+                                cur_sups,
+                            )
+                        )
+                        if s_i >= 4:
+                            _meta_extra_cands.append(
+                                (
+                                    {
+                                        **best_gcfg,
+                                        "use_grim_bargain": True,
+                                        "use_eclipse": True,
+                                        "use_wind_dancer": False,
+                                        "use_ghost_dance": False,
+                                        "herald_mode": "chayula"
+                                        if camp_asc_class == "acolyte_of_chayula"
+                                        else best_gcfg["herald_mode"],
+                                    },
+                                    cur_sups,
+                                )
                             )
                 # Elemental Conflux, Cloak of Darkness, & Grim Bargain + Wind Dancer/Ghost Dance (Act 5+, 100 Quest Spirit!)
                 if s_i >= 5:
@@ -6086,22 +6116,28 @@ def optimize_campaign_stages(
                         (False, False, True, False, True),
                     ):
                         _meta_extra_cands.append(
-                            {
-                                **best_gcfg,
-                                "use_elemental_conflux": _ec_f,
-                                "use_cloak_of_darkness": _cod_f,
-                                "use_grim_bargain": _gb_f,
-                                "use_wind_dancer": _wd_56,
-                                "use_ghost_dance": _gd_56,
-                                "herald_mode": "chayula" if camp_asc_class == "acolyte_of_chayula" else "none",
-                                "clarity_tier": min(1, int(best_gcfg.get("clarity_tier", 0))),
-                            }
+                            (
+                                {
+                                    **best_gcfg,
+                                    "use_elemental_conflux": _ec_f,
+                                    "use_cloak_of_darkness": _cod_f,
+                                    "use_grim_bargain": _gb_f,
+                                    "use_wind_dancer": _wd_56,
+                                    "use_ghost_dance": _gd_56,
+                                    "herald_mode": "chayula" if camp_asc_class == "acolyte_of_chayula" else "none",
+                                    "clarity_tier": min(1, int(best_gcfg.get("clarity_tier", 0))),
+                                },
+                                cur_sups,
+                            )
                         )
                 _prefetch_camp_batch(
-                    [(gc_x, cur_sups, best_jmod, settled_nodes, cur_asc, cur_bon_sups) for gc_x in _meta_extra_cands]
+                    [
+                        (gc_x, sups_x, best_jmod, settled_nodes, cur_asc, cur_bon_sups)
+                        for gc_x, sups_x in _meta_extra_cands
+                    ]
                 )
-                for gc_x in _meta_extra_cands:
-                    r_x = _eval_camp(gc_x, cur_sups, best_jmod, settled_nodes, cur_asc, cur_bon_sups)
+                for gc_x, sups_x in _meta_extra_cands:
+                    r_x = _eval_camp(gc_x, sups_x, best_jmod, settled_nodes, cur_asc, cur_bon_sups)
                     if r_x is None or r_x.get("_zero_flip_fail") or not r_x["sustain_ok"]:
                         continue
                     rk_x = (
@@ -6127,12 +6163,17 @@ def optimize_campaign_stages(
                     if rk_x > rk_cur:
                         best_eval = r_x
                         best_gcfg = gc_x
+                        cur_sups = sups_x
 
             # 5c. Stage-legal SA supports x 1-mod campaign jewels
             _base_5c = dict(best_gcfg)
             _has_ee_5c = "52448" in set(cur_asc)
             _5c_tasks: list[tuple] = []
+            _is_sa_clear_5c = str(_base_5c.get("clear_skill_mode") or "blade_of_night") == "shadow_assault"
             for cand_sups in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i]:
+                # Coverage policy parity with Endgame: never use 50% less Area Concentrated Area as sole clear skill!
+                if _is_sa_clear_5c and "Concentrated Area" in cand_sups:
+                    continue
                 _gc_5c = _base_5c
                 if (
                     "Elemental Focus" in cand_sups
@@ -6219,7 +6260,8 @@ def optimize_campaign_stages(
                         best_gcfg = _gc_f
 
             # 5c-ii. Stage-legal Blade of Night clear supports (independent from SA boss supports!)
-            _base_5cii = dict(best_gcfg)
+            # Always compete with clear_skill_mode="blade_of_night" even if Phase 5b-ii tentatively tried SA clear!
+            _base_5cii = {**best_gcfg, "clear_skill_mode": "blade_of_night"}
             _prefetch_camp_batch(
                 [
                     (_base_5cii, cur_sups, best_jmod, settled_nodes, cur_asc, cand_bon)
@@ -6227,7 +6269,7 @@ def optimize_campaign_stages(
                 ]
             )
             for cand_bon in v7sim.CAMPAIGN_BON_SUPPORT_OPTIONS[s_i]:
-                r_b = _eval_camp(best_gcfg, cur_sups, best_jmod, settled_nodes, cur_asc, bon_sups_c=cand_bon)
+                r_b = _eval_camp(_base_5cii, cur_sups, best_jmod, settled_nodes, cur_asc, bon_sups_c=cand_bon)
                 if c_pass == 1:
                     total_eval += 1
                 if r_b is None:
@@ -6259,6 +6301,7 @@ def optimize_campaign_stages(
                     )
                 ):
                     best_eval = r_b
+                    best_gcfg = dict(_base_5cii)
                     cur_bon_sups = cand_bon
 
             # A starting setup can fail both boss and clear. Changing one slot
@@ -6270,7 +6313,10 @@ def optimize_campaign_stages(
                 for profile in recovery_profiles:
                     for style in ("phys", "ele"):
                         gc = dict(best_gcfg, accessory_profile=profile, weapon_style=style)
+                        is_sa_clear_rec = str(gc.get("clear_skill_mode") or "blade_of_night") == "shadow_assault"
                         for boss in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[s_i]:
+                            if is_sa_clear_rec and "Concentrated Area" in boss:
+                                continue
                             if not any(x.startswith("Efficiency ") for x in boss):
                                 continue
                             for blade in v7sim.CAMPAIGN_BON_SUPPORT_OPTIONS[s_i]:
@@ -7093,7 +7139,7 @@ def _finalize_and_select_campaign_paths(
             for st_i in range(1, 7):
                 sk = str(st_i)
                 sm = c_meta_p[sk]
-                legal_pool = v7sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[st_i]
+                is_sa_clear_a = str(sm.get("clear_skill_mode") or "blade_of_night") == "shadow_assault"
                 # Step A: If this Act went OOM, failed 120s no-flask sustain, or failed attr reqs once Acts 1-6
                 # travel nodes were locked 0-flip, repair it directly on the settled travel map!
                 r_init_a = _eval_final_act(st_i, c_nodes_int[st_i], sm, tmap_camp)
@@ -7106,11 +7152,18 @@ def _finalize_and_select_campaign_paths(
                     )
                     eff_gem = "Efficiency I" if st_i <= 3 else "Efficiency II"
                     cur_sups_r = list(sm.get("sa_supports") or ())
-                    sup_cands_r: list[list[str]] = [cur_sups_r]
+                    sup_cands_r: list[list[str]] = (
+                        [] if (is_sa_clear_a and "Concentrated Area" in cur_sups_r) else [cur_sups_r]
+                    )
                     if eff_gem not in cur_sups_r:
                         for si in range(len(cur_sups_r)):
-                            sup_cands_r.append(cur_sups_r[:si] + [eff_gem] + cur_sups_r[si + 1 :])
+                            rep_s = cur_sups_r[:si] + [eff_gem] + cur_sups_r[si + 1 :]
+                            if is_sa_clear_a and "Concentrated Area" in rep_s:
+                                continue
+                            sup_cands_r.append(rep_s)
                     for sc_i in v7sim.CAMPAIGN_SA_SUPPORT_OPTIONS[st_i]:
+                        if is_sa_clear_a and "Concentrated Area" in sc_i:
+                            continue
                         sl = list(sc_i)
                         if sl not in sup_cands_r:
                             sup_cands_r.append(sl)
@@ -7283,7 +7336,12 @@ def _finalize_and_select_campaign_paths(
                 for st_i in range(1, 7):
                     sk = str(st_i)
                     sm = c_meta_p[sk]
-                    legal_pool = v7sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[st_i]
+                    is_sa_clear_c = str(sm.get("clear_skill_mode") or "blade_of_night") == "shadow_assault"
+                    legal_pool = tuple(
+                        s
+                        for s in v7sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[st_i]
+                        if not (is_sa_clear_c and s == "Concentrated Area")
+                    )
                     improved_sup = True
                     rounds = 0
                     while improved_sup and rounds < 4:
@@ -9437,12 +9495,20 @@ def _apply_clear_candidate(rec: dict, tier: str, row: dict) -> dict:
 
 def _require_clear_setup(rec: dict, tier: str, travel_map: dict[str, str]) -> dict:
     """Ensure a legal clear setup (Blade of Night or Shadow Assault) before spending on utility links."""
-    if rec.get("clear_skill_mode") == "blade_of_night" and rec.get("bon_supports"):
+    cur_bon = list(rec.get("bon_supports") or ())
+    if (
+        rec.get("clear_skill_mode") == "blade_of_night"
+        and cur_bon
+        and (tier not in ("early", "mid") or len(cur_bon) >= 3)
+    ):
         return rec
     trial = copy.deepcopy(rec)
-    # As in Late, spend the fifth Shroud socket budget on the clearing skill first.
+    # As in Late, spend fifth-socket Perfect Jeweller's Orb budget (Shroud 5L / Whispers Tireless 5L)
+    # on the clearing skill first so Mid never starves Blade of Night down to a 2-link.
     if tier in ("early", "mid"):
-        trial.setdefault("utility_supports", {})["shroud_resilient"] = False
+        us_t = trial.setdefault("utility_supports", {})
+        us_t["shroud_resilient"] = False
+        us_t["whispers_tireless"] = False
     comparison = evaluate_stage_clear_architecture_comparison(tier, trial, travel_map=travel_map)
     row = comparison["best_eligible_overall"]
     if row is None:
@@ -9459,6 +9525,9 @@ _CLEAR_ARCH_BON_SETS: tuple[tuple[str, ...], ...] = (
     ("Magnified Area II", "Close Combat II", "Efficiency II", "Momentum", "Embitter"),
     ("Magnified Area II", "Elemental Armament II", "Close Combat II", "Efficiency II", "Momentum"),
     ("Magnified Area II", "Elemental Armament II", "Close Combat II", "Elemental Focus", "Efficiency II"),
+    ("Magnified Area II", "Elemental Armament II", "Rapid Attacks II", "Elemental Focus", "Efficiency II"),
+    ("Magnified Area II", "Rapid Attacks II", "Elemental Focus", "Execute II", "Efficiency II"),
+    ("Magnified Area II", "Rapid Attacks II", "Elemental Focus", "Embitter", "Efficiency II"),
     ("Magnified Area II", "Close Combat II", "Rapid Attacks II", "Momentum", "Elemental Armament II"),
     ("Magnified Area II", "Close Combat II", "Rapid Attacks II", "Momentum", "Execute II"),
     ("Magnified Area II", "Close Combat II"),
@@ -9468,10 +9537,15 @@ _CLEAR_ARCH_BON_SETS: tuple[tuple[str, ...], ...] = (
     ("Magnified Area II", "Close Combat II", "Efficiency II"),
     ("Magnified Area II", "Elemental Focus", "Efficiency II"),
     ("Magnified Area II", "Elemental Armament II", "Efficiency II"),
+    ("Magnified Area II", "Rapid Attacks II", "Efficiency II"),
     ("Magnified Area II", "Close Combat II", "Rapid Attacks II"),
     ("Magnified Area II", "Close Combat II", "Momentum"),
     ("Magnified Area II", "Close Combat II", "Elemental Focus"),
     ("Magnified Area II", "Elemental Armament II", "Elemental Focus"),
+    ("Magnified Area II", "Rapid Attacks II", "Elemental Focus", "Efficiency II"),
+    ("Magnified Area II", "Elemental Focus", "Execute II", "Efficiency II"),
+    ("Magnified Area II", "Rapid Attacks II", "Embitter", "Efficiency II"),
+    ("Magnified Area II", "Elemental Focus", "Embitter", "Efficiency II"),
     ("Magnified Area II", "Close Combat II", "Elemental Focus", "Efficiency II"),
     ("Magnified Area II", "Elemental Armament II", "Elemental Focus", "Efficiency II"),
     ("Magnified Area II", "Close Combat II", "Momentum", "Efficiency II"),
@@ -10877,6 +10951,12 @@ def _refine_mid_for_whole_build_budget(
     pre_aud = _inv_b.audit_stage_budget_from_record("mid", pre_rec, res_stage=pre_res) if pre_res is not None else None
 
     cand_base = copy.deepcopy(mid_rec)
+    # Free fifth-socket Perfect Jeweller's Orb budget (Shroud 5L / Whispers Tireless 5L) on Mid's 6D cap
+    # so Mid prioritizes a real 4-link Blade of Night clear setup instead of starving it down to a 2-link.
+    us_mid_base = dict(cand_base.get("utility_supports") or {})
+    us_mid_base["shroud_resilient"] = False
+    us_mid_base["whispers_tireless"] = False
+    cand_base["utility_supports"] = us_mid_base
     base_nodes = sorted(cand_base.get("jewel_base_nodes", cand_base["nodes"]), key=int)
     vk = str(cand_base.get("variant") or "v8_ele_honed")
     vcfg = v7sim.V7_VARIANTS.get(vk, v7sim.V7_VARIANTS["v8_ele_honed"])

@@ -1977,9 +1977,10 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
     assert r_cl_no_eff["clearing"]["clear_dps"] <= r_cl_ok["clearing"]["clear_dps"]
 
     # 8. Legal `helm_crit` / `helm_ruin` suffix swap beats `balanced` on Mid/Late without losing ES or Res caps
-    mid = v8["mid"]
+    suf_tier = "mid" if v8["mid"].get("gear_suffix_profile", "balanced") != "balanced" else "late"
+    mid = v8[suf_tier]
     mid_vcfg = v7sim.V7_VARIANTS.get(mid["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
-    mid_ext = inv_b._extract_endgame_stage_kwargs(mid, "mid", mid_vcfg)
+    mid_ext = inv_b._extract_endgame_stage_kwargs(mid, suf_tier, mid_vcfg)
     mid_jws = [v7sim.deserialize_jewel(j) for j in mid.get("jewel_loadout", ())]
     mid_kw = {
         "weapon_base": mid_ext["weapon_base"],
@@ -2009,19 +2010,19 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
         "enforce_pool_floor": False,
     }
     r_mid_bal = v7sim.eval_v7_build(
-        mid["nodes"], mid["variant"], "mid", mid["supports"], detailed=True, gear_suffix_profile="balanced", **mid_kw
+        mid["nodes"], mid["variant"], suf_tier, mid["supports"], detailed=True, gear_suffix_profile="balanced", **mid_kw
     )
     r_mid_hc = v7sim.eval_v7_build(
         mid["nodes"],
         mid["variant"],
-        "mid",
+        suf_tier,
         mid["supports"],
         detailed=True,
         gear_suffix_profile=mid_ext["gear_suffix_profile"],
         **mid_kw,
     )
     assert r_mid_bal is not None and r_mid_hc is not None
-    assert r_mid_hc["defenses"]["pool"] >= v7sim.POOL_FLOORS["mid"]
+    assert r_mid_hc["defenses"]["pool"] >= v7sim.POOL_FLOORS[suf_tier]
     assert r_mid_hc["score"] > r_mid_bal["score"]
     assert r_mid_hc["offense"]["sustained_boss_dps"] > r_mid_bal["offense"]["sustained_boss_dps"] * 1.05
 
