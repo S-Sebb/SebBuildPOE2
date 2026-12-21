@@ -9,7 +9,7 @@ SebBuildPOE2 `v0.1.0` · Path of Exile 2 `1.0`
 | Build | Core Gameplay Identity | What to Verify |
 | --- | --- | --- |
 | [Invoker Dagger](../builds/invoker_dagger_en/PRINCIPLES.md) | Coherent Invoker (`Monk2`) daggers across all 10 stages: wide `Blade of Night` + `Grasp of Darkness` clearing and `Shadow Assault` + `Eclipse` bossing with real `Shroud` stealth. | Show `Shroud → Blade of Night` clear geometry across 3 pack layouts and `Whispers → Eclipse → Shadow Assault` boss cadence. |
-| [Master at Arms Sword](../builds/maa_sword_zh_tw/PRINCIPLES.md) | Coherent Master at Arms (`Duelist1`) 2H sword across all 10 stages: `Perforate` → stun-safe `Worldcutter` bossing; `Cyclone` (Acts 3–Mid) → teleporting `Eviscerate` (`12.0m` WS1 `Ruin` Melee Splash, Late & Chase) clearing. | Verify `Worldcutter` channel timing/Light Stun safety, `Cyclone` weighted combat MS, and `Eviscerate` Frenzy/Rage sustain without weapon-swap clutter. |
+| [Master at Arms Sword](../builds/maa_sword_zh_tw/PRINCIPLES.md) | Coherent Master at Arms (`Duelist1`) 2H sword across all 10 stages: `Perforate` → stun-safe `Worldcutter` bossing; `Cyclone` (Acts 3–Mid) → teleporting `Eviscerate` (`12.0m` modeled clear-zone cap, WS1 `Ruin` Melee Splash, Late & Chase) clearing. | Verify `Worldcutter` channel timing/Light Stun safety, `Cyclone` weighted combat MS, and `Eviscerate` Frenzy/Rage sustain without weapon-swap clutter. |
 
 Use legal leveling substitutes until required skills and ascendancy nodes unlock. Keep one coherent ascendancy across Acts 2–Chase rather than forcing mid-pack Trial redos unless a build brief explicitly asks for an ascendancy swap.
 
@@ -22,7 +22,7 @@ Use legal leveling substitutes until required skills and ascendancy nodes unlock
 2. **Keep Frenzy and resource generation fast and comfortable:** Avoid frequent close-range weapon-swap loops during ordinary map clearing. When pack Frenzy generation relies on killing/culling (`Rending Dash`), pair it with a zero-swap, non-kill backup (`Blood Rage` usable while moving + `Bait and Switch`) for high-DR or heavily delirious maps.
 3. **Protect primary clear AoE and boss channel safety:** Never socket `Concentrated Area` on your primary clearing skill (`Blade of Night`, `Cyclone`, `Eviscerate`). On long channeled boss finishers (`Worldcutter` ~`1.86–2.02s`), verify moving-boss AoE coverage and `Light Stun` interrupt probability rather than chasing paper DPS with `Concentrated Area` or fragile Stun Threshold.
 4. **Gate flashy/meta trigger credit on real measured impact:** Meta triggers (`CoC`/`CoEA Comet`, `Volatile Shades`, etc.) earn **zero** visual, trigger, or fun credit unless they pass strict measured impact thresholds (`>= 5%` boss DPS share OR `>= 4` clear procs with `>= 5%` clear share for Comet; `>= 4` procs across standard+spread and `>= 8%` clear share for Volatile Shades)—zero unscaled spell gimmicks.
-5. **Verify gameplay feel across all 20 stages:** Never ship 2-link clear downgrades, mid-pack ascendancy Trial redos, or needless travel-attribute flips (`0` flips across all 9 MAA transitions; `0` flips `Act 1 → Mid` on Invoker).
+5. **Verify gameplay feel across all 10 stages (per build pack):** Never ship 2-link clear downgrades, mid-pack ascendancy Trial redos, or needless travel-attribute flips (`0` flips across all 9 MAA transitions; `0` flips `Act 1 → Mid` on Invoker).
 
 ## 3. Qualify Survival and Sustain
 
