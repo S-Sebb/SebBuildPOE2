@@ -1024,7 +1024,7 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
     p_ev_none["map_stance_mode"] = "none"
     p_ev_none["map_charge_route"] = "none"
     p_ev_none["manual_actions"]["rotation_flags"].update(
-        {"map_stance_mode": "none", "map_charge_route": "none", "use_smark": True}
+        {"map_stance_mode": "none", "map_charge_route": "none", "use_smark": True, "use_blood_rage": False}
     )
     r_ev_none, *_ = opt._replay_tier("late", p_ev_none, stress=False)
     assert r_ev_none["clear_skill_detail"]["uses_rd_frenzy"] is False

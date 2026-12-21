@@ -1172,8 +1172,11 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
     #    route (zero Mark casts) instead of crediting a Set II Mark cast that would swap weapon sets mid-clear.
     for t_nm in ("early", "mid", "late", "chase"):
         routes = saved[t_nm]["search_evidence"]["enhancement_route_comparison"]
+        has_ws_split = bool(saved[t_nm].get("weapon_set_1_nodes") or saved[t_nm].get("weapon_set_2_nodes"))
         allowed_routes = (
-            {"rd_kill"} if saved[t_nm].get("clear_skill_mode", "cyclone") == "cyclone" else {"rd_kill", "none"}
+            {"rd_kill"}
+            if saved[t_nm].get("clear_skill_mode", "cyclone") == "cyclone"
+            else ({"rd_kill", "none"} if has_ws_split else {"rd_kill", "none", "smark"})
         )
         for key in ("chosen_mark_only_sensitivity", "chosen_without_eternal_mark", "chosen_with_eternal_mark"):
             if key == "chosen_with_eternal_mark" and not routes[key].get("legal", True):

@@ -317,7 +317,8 @@ def test_default_maa_preset_blood_price_chaos_res_clean(maa_saved):
             items_override=its_t,
             amulet_anoint=d_t.get("anoint_name", ""),
         )
-        assert res["defenses"]["raw_res"]["chaos"] >= 86.0
+        has_bp = bool(its_t and any(it.name == "Blood Price" for it in its_t))
+        assert res["defenses"]["raw_res"]["chaos"] >= (86.0 if has_bp else 75.0)
 
 
 # ---------------------------------------------------------------------------

@@ -11535,6 +11535,8 @@ def _replay_tier(
         use_echoing_strikes=bool(rot_f.get("use_echoing_strikes", False)),
         use_shock_and_awe=bool(rot_f.get("use_shock_and_awe", False)),
         use_slicing_winds=bool(rot_f.get("use_slicing_winds", False)),
+        use_blood_rage=bool(rot_f.get("use_blood_rage", False)),
+        blood_rage_supports=tuple(ss.get("Blood Rage") or payload.get("blood_rage_supports") or ()) or None,
         use_ancestral_cry=bool(rot_f.get("use_ancestral_cry", False)),
         use_seething_metal=bool(
             rot_f.get("use_seething_metal", False)
@@ -13709,8 +13711,9 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
         auto_set.add("honourbound_blade")
     if bool(ks.get("has_oathsworn")) and float(ks.get("honourbound_uptime", 0.0)) > 0.0:
         other_set.add("honourbound_shrines")
-    if bool(rot_f.get("use_bloodied_blade") and boss.get("boss_cyclone_enhanced")) or (
-        str(clr.get("map_stance_mode", "")) == "blood" and bool(clr.get("map_cyclone_enhanced"))
+    if clr_mode == "cyclone" and (
+        bool(rot_f.get("use_bloodied_blade") and boss.get("boss_cyclone_enhanced"))
+        or (str(clr.get("map_stance_mode", "")) == "blood" and bool(clr.get("map_cyclone_enhanced")))
     ):
         vis_set.add("blood_waves")
         auto_set.add("blood_waves")
@@ -15696,28 +15699,57 @@ def _expand_and_select_late_chase_fun_comfort(
                 )
             _ev_probe_bars = _ev_bars_5l if (is_refined and a_idx == 0) else _ev_bars_5l[:3]
             for _ev_blbl, _ev_bsups in _ev_probe_bars:
-                # 1. FREE WS1 Weapon Mastery: Ruin (32805 Melee Splash) + anchor's verified boss rotation & map charge route
+                # 1. FREE WS1 Weapon Mastery: Ruin (32805 Melee Splash) + fast comfortable Rending Dash (0 weapon swap!)
                 _enqueue(
                     f"{a_lbl}|clr=eviscerate|ruin|{_ev_blbl}",
                     _make_variant_payload(
                         a_row,
                         clear_skill_mode="eviscerate",
                         asc_preset_override="malice_ruin_karui_bs" if _is_maa_anchor_clr else None,
-                        gs_override={"belt_mode": "rare_heavy_armour_str"} if t == "late" else None,
+                        rot_override={"map_charge_route": "rd_kill"},
+                        gs_override={
+                            **({"belt_mode": "rare_heavy_armour_str"} if t == "late" else {}),
+                            "use_ws3_greentusk": False,
+                        },
+                        opt_override={"use_blood_rage": False},
                         ss_override={**_cyc_clr_ov, "Eviscerate": _ev_bsups},
                         drop_travel=True,
                     ),
                     tmpl_row,
                 )
-                # 2. FREE WS1 Ruin (32805) + Set III Dual Greentusk + Engage (3+ instant Frenzy per pack!)
-                if _is_maa_anchor_clr:
+                # 1b. FREE WS1 Ruin (32805) + Blood Rage (`UsableWhileMoving`, 0 Spirit, 0 weapon swap, 0 melee stop!)
+                _enqueue(
+                    f"{a_lbl}|clr=eviscerate|ruin_br|{_ev_blbl}",
+                    _make_variant_payload(
+                        a_row,
+                        clear_skill_mode="eviscerate",
+                        asc_preset_override="malice_ruin_karui_bs" if _is_maa_anchor_clr else None,
+                        rot_override={"map_charge_route": "rd_kill"},
+                        gs_override={
+                            **({"belt_mode": "rare_heavy_armour_str"} if t == "late" else {}),
+                            "use_ws3_greentusk": False,
+                        },
+                        opt_override={"use_blood_rage": True},
+                        ss_override={
+                            **_cyc_clr_ov,
+                            "Eviscerate": _ev_bsups,
+                            "Blood Rage": [],
+                        },
+                        drop_travel=True,
+                    ),
+                    tmpl_row,
+                )
+                # 2. FREE WS1 Ruin (32805) + Set III Dual Greentusk + Engage (audited fairly on first bar only)
+                if _is_maa_anchor_clr and _ev_blbl == _ev_probe_bars[0][0]:
                     _enqueue(
                         f"{a_lbl}|clr=eviscerate|ruin_ws3gt|{_ev_blbl}",
                         _make_variant_payload(
                             a_row,
                             clear_skill_mode="eviscerate",
                             asc_preset_override="malice_ruin_karui_bs",
+                            rot_override={"map_charge_route": "rd_kill"},
                             gs_override={"use_ws3_greentusk": True},
+                            opt_override={"use_blood_rage": False},
                             ss_override={**_cyc_clr_ov, "Eviscerate": _ev_bsups},
                             drop_travel=True,
                         ),
@@ -15775,14 +15807,47 @@ def _expand_and_select_late_chase_fun_comfort(
                 tmpl_row,
             )
             if t == "chase" and _is_maa_anchor_clr:
+                # Honest Chase Boss-Ref benchmark probes: Seething Metal + HoB + Berserk + Vitality II + pure-DPS
+                # Cyclone 5L across top Boss anoints (`Honed Blade`, `Battle Trance`, `Deep Trance`) with ZERO WS3 swap!
+                if is_refined:
+                    for _bref_an in ("Honed Blade", "Battle Trance", "Deep Trance"):
+                        _enqueue(
+                            f"{a_lbl}|boss_ref_seething_cyc5l|an={_bref_an}",
+                            _make_variant_payload(
+                                a_row,
+                                clear_skill_mode="cyclone",
+                                sp_pre="seething_hob_berserk_vit2",
+                                anoint_override=_bref_an,
+                                gs_override={
+                                    "amulet_mode": "rare_melee_spirit_attr",
+                                    "use_ws3_greentusk": False,
+                                },
+                                opt_override={"use_blood_rage": False, "use_slicing_winds": False},
+                                ss_override={
+                                    "Cyclone": [
+                                        "Close Combat II",
+                                        "Rageforged II",
+                                        "Momentum",
+                                        "Burgeon II",
+                                        "Rage III",
+                                    ]
+                                },
+                                drop_travel=True,
+                            ),
+                            tmpl_row,
+                        )
                 for _ev_cb_lbl, _ev_cb_sups in (
+                    (
+                        "hs_cc2_rf2_br2_r3",
+                        ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"],
+                    ),
                     (
                         "hs_cc2_rf2_sc_r3",
                         ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Rage III"],
                     ),
                     (
-                        "hs_cc2_rf2_sc_pc",
-                        ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Perpetual Charge"],
+                        "hs_cc2_rf2_br2_pc",
+                        ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Perpetual Charge"],
                     ),
                 ):
                     for _ev_bl_tag, _ev_bl_sups in (
@@ -15790,28 +15855,32 @@ def _expand_and_select_late_chase_fun_comfort(
                         ("uhtred3c", ["Uhtred's Constellation", "Cooldown Recovery II"]),
                     ):
                         _enqueue(
-                            f"{a_lbl}|clr=eviscerate|ruin_ws3gt_blink_vit2_{_ev_bl_tag}|{_ev_cb_lbl}",
+                            f"{a_lbl}|clr=eviscerate|ruin_br_blink_vit2_{_ev_bl_tag}|{_ev_cb_lbl}",
                             _make_variant_payload(
                                 a_row,
                                 clear_skill_mode="eviscerate",
                                 asc_preset_override="malice_ruin_karui_bs",
                                 sp_pre="blink_hob_berserk_vit2",
+                                rot_override={"map_charge_route": "rd_kill"},
                                 gs_override={
                                     "amulet_mode": "rare_melee_spirit_attr",
                                     "boots_rune": "Legacy of Trampletoe",
                                     "use_cradle_of_blood": True,
-                                    "use_ws3_greentusk": True,
+                                    "use_ws3_greentusk": False,
                                 },
+                                opt_override={"use_blood_rage": True},
                                 ss_override={
                                     "Eviscerate": _ev_cb_sups,
                                     "Blink": _ev_bl_sups,
+                                    "Blood Rage": [],
                                 },
                                 drop_travel=True,
                             ),
                             tmpl_row,
                         )
-                    # Non-Blink Chase Eviscerate head-to-head: full DPS Hinekora Amulet (0 Spirit) +
-                    # Seething Metal / War Banner / Attrition Spirit presets (no forced 60-Spirit Blink!)
+                    # Non-Blink Chase Eviscerate head-to-head: full DPS Berserk + Seething Metal / War Banner /
+                    # Attrition Spirit presets with fast comfortable Rending Dash + Blood Rage (ZERO WS3 weapon swap,
+                    # ZERO -5.4% boss DPS penalty, ZERO forced 60-Spirit Blink!)
                     for _nb_tag, _nb_sp, _nb_amu in (
                         ("hinekora_hob_berserk_vit2", "hob_berserk_vit2", "hinekora"),
                         ("hinekora_seething_hob_berserk", "seething_hob_berserk", "hinekora"),
@@ -15822,19 +15891,24 @@ def _expand_and_select_late_chase_fun_comfort(
                         ("rare_hob_attr_berserk_vit2", "hob_attr_berserk_vit2", "rare_melee_spirit_attr"),
                     ):
                         _enqueue(
-                            f"{a_lbl}|clr=eviscerate|ruin_ws3gt_{_nb_tag}|{_ev_cb_lbl}",
+                            f"{a_lbl}|clr=eviscerate|ruin_br_{_nb_tag}|{_ev_cb_lbl}",
                             _make_variant_payload(
                                 a_row,
                                 clear_skill_mode="eviscerate",
                                 asc_preset_override="malice_ruin_karui_bs",
                                 sp_pre=_nb_sp,
+                                rot_override={"map_charge_route": "rd_kill"},
                                 gs_override={
                                     "amulet_mode": _nb_amu,
                                     "boots_rune": "Legacy of Trampletoe",
                                     "use_cradle_of_blood": True,
-                                    "use_ws3_greentusk": True,
+                                    "use_ws3_greentusk": False,
                                 },
-                                ss_override={"Eviscerate": _ev_cb_sups},
+                                opt_override={"use_blood_rage": True},
+                                ss_override={
+                                    "Eviscerate": _ev_cb_sups,
+                                    "Blood Rage": [],
+                                },
                                 drop_travel=True,
                             ),
                             tmpl_row,
@@ -17200,9 +17274,10 @@ def _expand_and_select_late_chase_fun_comfort(
             (
                 "seething_ros_budget",
                 {
+                    "clear_skill_mode": "cyclone",
                     "sp_pre": "seething_hob_berserk_vit2",
                     "gs_override": _gs_k_rare_late,
-                    "opt_override": {"use_rain_of_steel": True},
+                    "opt_override": {"use_rain_of_steel": True, "use_blood_rage": False, "use_slicing_winds": False},
                     "ss_override": {"Seething Metal": _late_4sup_sm, "Rain of Steel": _late_4sup_ros}
                     if t == "late"
                     else None,
@@ -17212,8 +17287,10 @@ def _expand_and_select_late_chase_fun_comfort(
             (
                 "seething_be_budget",
                 {
+                    "clear_skill_mode": "cyclone",
                     "sp_pre": "seething_hob_berserk_vit2",
                     "gs_override": _gs_k_rare_late,
+                    "opt_override": {"use_blood_rage": False, "use_slicing_winds": False},
                     "ss_override": {
                         "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Blade Eruption"],
                         **({"Seething Metal": _late_4sup_sm} if t == "late" else {}),
@@ -17430,6 +17507,22 @@ def _expand_and_select_late_chase_fun_comfort(
                 _make_variant_payload(pc_payload, anoint_override=an_nm),
                 tmpl_by_label[best_pc_lbl],
             )
+    # Also sweep top Boss anoints (`Honed Blade`, `Battle Trance`, `Deep Trance`) on top EXP-boss legal candidate
+    # so `opt_boss_std` and `opt_boss_exp` never miss a stronger legal anoint.
+    boss_ok = [
+        (float(((r_c.get("offense") or {}).get("exp") or {}).get("eff_dps_32m") or 0.0), lbl_c)
+        for r_c, ok_c, lbl_c in fc_candidates_nomargin
+        if ok_c
+    ]
+    if boss_ok:
+        _, best_b_lbl = max(boss_ok)
+        b_payload = payload_by_label[best_b_lbl]
+        for an_nm in ("Honed Blade", "Battle Trance", "Deep Trance"):
+            _enqueue(
+                f"{best_b_lbl}|boss_anoint_sweep={an_nm}",
+                _make_variant_payload(b_payload, anoint_override=an_nm),
+                tmpl_by_label[best_b_lbl],
+            )
     n_anoint_sweep = len(tasks) - n_round1
     if all_records_for_ref:
         _prov_ref, _prov_meta = build_maa_damage_optimum_ref(
@@ -17543,6 +17636,10 @@ def _expand_and_select_late_chase_fun_comfort(
     ):
         if _out_rf.get(_ok_flag) and not bool((_out_opt.get(_ok_name) or {}).get("active", False)):
             _dead_opt_flags[_ok_flag] = False
+    if _out_rf.get("use_blood_rage") and not bool(
+        (out.get("clear_skill_detail") or {}).get("blood_rage_active", False)
+    ):
+        _dead_opt_flags["use_blood_rage"] = False
     if _dead_opt_flags:
         _clean_p = copy.deepcopy(out)
         _clean_p.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(_dead_opt_flags)

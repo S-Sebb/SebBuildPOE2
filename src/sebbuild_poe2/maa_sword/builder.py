@@ -2867,12 +2867,25 @@ def _append_extra_spirit_and_knight_skills(
                     "<orange>{戰團昇華技能（套裝 III 投擲武器）：}投擲武器觸發戰團共鳴與連鎖特效。",
                 )
             )
-    if rot_f_ex.get("use_echoing_strikes") and "Echoing Strikes" not in existing:
+    _es_opt_b = (end_result.get("optional_skills") or {}).get("Echoing Strikes") or {}
+    if (
+        rot_f_ex.get("use_echoing_strikes")
+        and bool(_es_opt_b.get("active", True))
+        and "Echoing Strikes" not in existing
+    ):
         bar.append(
             (
                 "Echoing Strikes",
                 list(ss_map.get("Echoing Strikes") or ("Cooldown Recovery II",)),
                 "<green>{消耗狂怒球（清怪）：}賦能下一次打擊並於額外位置產生殘影迴響（若滅世天切串連終結連擊等條件輔助則無法觸發迴響）。",
+            )
+        )
+    if rot_f_ex.get("use_blood_rage") and "Blood Rage" not in existing:
+        bar.append(
+            (
+                "Blood Rage",
+                list(ss_map.get("Blood Rage") or ()),
+                "<green>{移動中補球（0 精魂、免切武器）：}跑圖期間不中斷移動即可消耗盛怒轉化狂怒球，流暢銜接剔骨連斬。",
             )
         )
     if rot_f_ex.get("use_shock_and_awe") and "Shock and Awe" not in existing:
@@ -3794,6 +3807,26 @@ def translate_mod_zh(line: str) -> str:
         (r"^\+(\d+(?:\.\d+)?)% to Critical Damage Bonus$", r"暴擊傷害加成 +\1%"),
         (r"^\+(\d+) to Strength and Dexterity$", r"力量與敏捷 +\1"),
         (r"^\+(\d+) to Stun Threshold$", r"暈眩門檻 +\1"),
+        (
+            r"^(\d+(?:\.\d+)?)% increased Damage for each type of Elemental Ailment on Enemy$",
+            r"敵人每有一種元素異常狀態，傷害提高 \1%",
+        ),
+        (
+            r"^Wind Skills which can be boosted by Elemental Ground Surfaces have:$",
+            r"可受元素地面強化之風類技能獲得：",
+        ),
+        (
+            r"^(\d+(?:\.\d+)?)% chance to count as being boosted by Ignited Ground$",
+            r"\1% 機率視為受到點燃地面強化",
+        ),
+        (
+            r"^(\d+(?:\.\d+)?)% chance to count as being boosted by Shocked Ground$",
+            r"\1% 機率視為受到感電地面強化",
+        ),
+        (
+            r"^(\d+(?:\.\d+)?)% chance to count as being boosted by Chilled Ground$",
+            r"\1% 機率視為受到冰緩地面強化",
+        ),
     ]
     for pat, rep in pats:
         if re.match(pat, s):
@@ -4497,6 +4530,8 @@ def _build_endgame_blueprint_from_raw(
         use_echoing_strikes=bool(rot_f.get("use_echoing_strikes", False)),
         use_shock_and_awe=bool(rot_f.get("use_shock_and_awe", False)),
         use_slicing_winds=bool(rot_f.get("use_slicing_winds", False)),
+        use_blood_rage=bool(rot_f.get("use_blood_rage", False)),
+        blood_rage_supports=tuple(ss.get("Blood Rage") or raw_t.get("blood_rage_supports") or ()) or None,
         use_ancestral_cry=bool(rot_f.get("use_ancestral_cry", False)),
         use_seething_metal=bool(
             rot_f.get("use_seething_metal", False)
@@ -4699,6 +4734,8 @@ def _resolve_skill_ws_binding(
     """
     base = _MAA_SKILL_WS_BINDING[sk_name]
     both_b = ("BOTH", "<rgb(110, 195, 255)>{【兩套皆開】}", frozenset({1, 2}))
+    if snum is not None and snum >= 7 and sk_name == "Blood Rage":
+        return ("I", "<green>{【套裝 I】}", frozenset({1}))
     # Campaign Acts 2-6: when mapping uses Cyclone or Charged Slash + stance/mark, bind clear & stance/mark
     # to BOTH sets so WS1 Dash/clear never swaps off WS1! Campaign Worldcutter never links Combo Finisher II.
     if (
@@ -5303,6 +5340,7 @@ def _build_stage_guide_zh(
         "Herald of Thunder": "閃電之捷",
         "Herald of Ice": "冰霜之捷",
         "Herald of Ash": "灰燼之捷",
+        "Seething Metal": "沸騰之鐵",
         "Attrition": "耗損",
         "Combat Frenzy": "戰鬥狂怒",
         "Wind Dancer": "風之舞者",
@@ -5348,7 +5386,12 @@ def _build_stage_guide_zh(
         )
         _ws3_gt_g = bool(((end_r or {}).get("ws3_greentusk") or {}).get("active")) if snum >= 7 else False
         if _clr_mode_g == "eviscerate" and "Eviscerate" in exported:
-            _ev_src = "套裝 III 交鋒／風切突刺補球" if _ws3_gt_g else "風切突刺（切套裝 I）斬殺補球"
+            if _ws3_gt_g:
+                _ev_src = "套裝 III 交鋒／風切突刺補球"
+            elif "Blood Rage" in exported:
+                _ev_src = "風切突刺（切套裝 I）斬殺＋跑圖開鮮血狂怒補球"
+            else:
+                _ev_src = "風切突刺（切套裝 I）斬殺補球"
             _ev_sp = "（近戰濺射）" if bool(((end_r or {}).get("clear_skill_detail") or {}).get("melee_splash")) else ""
             clr_txt = f"{_ev_src} → 剔骨瞬移連斬{_ev_sp}"
         elif _clr_mode_g == "infernal_step" and "Infernal Step" in exported:
@@ -5386,7 +5429,8 @@ def _build_stage_guide_zh(
         _sw_map_g = snum <= 6 or bool(_sw_opt_g.get("map_active", False))
         if "Slicing Winds" in exported and _sw_map_g:
             clr_txt += "；餘球補風切居合"
-        if "Echoing Strikes" in exported:
+        _es_opt_g = ((end_r or {}).get("optional_skills") or {}).get("Echoing Strikes") or {}
+        if "Echoing Strikes" in exported and (snum <= 6 or bool(_es_opt_g.get("active", False))):
             clr_txt += "；餘球補迴響打擊"
         if "Blade Conduit" in exported and (snum >= 7 or snum >= 3):
             clr_txt += "；耐打怪補雷刃聚導"
