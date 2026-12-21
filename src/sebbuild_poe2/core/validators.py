@@ -680,6 +680,7 @@ class SkillHostSpec:
     quality: int = 0
     supports: tuple[SupportGemSpec | str, ...] = ()
     is_ascendancy_granted: bool = False
+    source: str = ""
     enabled: bool = True
     uses_gemling_alt_quality: bool = False
     claimed_quality_stats: frozenset[str] = frozenset()
@@ -1304,12 +1305,18 @@ def validate_pob_xml_export(
     declared_skill_bindings: Mapping[str, Iterable[int]] | Mapping[str, Mapping[str, Iterable[int]]] | None = None,
     expected_project_version: str | None = None,
     num_weapon_sets: int = 2,
+    max_skill_slots: int | Mapping[str, int] | None = None,
 ) -> list[str]:
     """Verify PoB2 XML `<Skill>` weapon-set flags, `.pob2.txt` byte-identical decoding, and project `VERSION`.
 
     `declared_skill_bindings` accepts either:
       * Flat `{skill_name: {1} | {2} | {1, 2}}` checked against matching `<Skill>` groups across the XML, or
       * Per-SkillSet `{skillset_id_or_title: {skill_name: {1} | {2} | {1, 2}}}`.
+
+    When `max_skill_slots` is supplied (an `int` applied to every `<SkillSet>`, or a mapping of
+    `{skillset_id_or_title: cap}` with optional `"default"` fallback), enforces PoE2 1.0's Skill Gem
+    slot budget per `<SkillSet>` (9 base + Unset Rings / Gemling; Ascendancy, weapon/item-granted,
+    and Meta-socketed child gems like a Curse inside `Blasphemy` do not consume extra slots).
     """
     errors: list[str] = []
 
@@ -1406,6 +1413,76 @@ def validate_pob_xml_export(
                 for sk_key, (orig_sk, _) in flat_bindings.items():
                     if sk_key not in found_any:
                         errors.append(f"Declared skill {orig_sk!r} not found in PoB2 XML")
+
+    # 2b. Optional per-SkillSet PoE2 1.0 Skill Gem slot budget verification (`CalcSetup.lua:1026`, `SkillsTab.lua:1899-1941`)
+    if max_skill_slots is not None:
+        from sebbuild_poe2.core import gem_meta as _GM
+
+        skills_node = root.find("Skills")
+        if skills_node is None:
+            errors.append("PoB2 XML missing <Skills> section")
+        else:
+            skillsets = skills_node.findall("SkillSet") or [skills_node]
+            if isinstance(max_skill_slots, Mapping):
+                slot_map: dict[str, int] | None = {str(k): v for k, v in max_skill_slots.items()}
+                matched_slot_keys: set[str] = set()
+            else:
+                slot_map = None
+                matched_slot_keys = set()
+
+            for ss in skillsets:
+                ss_id = (ss.attrib.get("id") or "").strip()
+                ss_title = (ss.attrib.get("title") or "").strip()
+                ss_lbl = ss_title or ss_id or "default"
+                if slot_map is not None:
+                    if ss_id in slot_map:
+                        cap: int = slot_map[ss_id]
+                        matched_slot_keys.add(ss_id)
+                    elif ss_title in slot_map:
+                        cap = slot_map[ss_title]
+                        matched_slot_keys.add(ss_title)
+                    elif "default" in slot_map:
+                        cap = slot_map["default"]
+                        matched_slot_keys.add("default")
+                    else:
+                        continue
+                else:
+                    cap = max_skill_slots
+
+                slot_entries: list[dict[str, object]] = []
+                for sk_elem in ss.findall("Skill"):
+                    if (sk_elem.attrib.get("enabled") or "true").strip().lower() == "false":
+                        continue
+                    source = (sk_elem.attrib.get("source") or "").strip()
+                    gems = sk_elem.findall("Gem")
+                    active_name = ""
+                    if gems:
+                        # Match PoB2 `SkillsTab.lua:1905-1915`: find first enabled non-support `<Gem>` in the group.
+                        for g_elem in gems:
+                            if (g_elem.attrib.get("enabled") or "true").strip().lower() == "false":
+                                continue
+                            ns = (g_elem.attrib.get("nameSpec") or "").strip()
+                            if not ns:
+                                continue
+                            gm_obj = _GM._try_get_gem_meta(ns)
+                            if gm_obj is not None and gm_obj.is_support:
+                                continue
+                            active_name = ns
+                            break
+                        if not active_name:
+                            continue
+                    else:
+                        active_name = (sk_elem.attrib.get("label") or "").strip()
+                        if not active_name:
+                            continue
+                    slot_entries.append({"name": active_name, "enabled": True, "source": source})
+
+                for err in _GM.validate_skill_gem_slot_budget(slot_entries, max_skill_slots=cap):
+                    errors.append(f"SkillSet {ss_lbl!r}: {err}")
+
+            if slot_map is not None:
+                for missing_key in sorted(set(slot_map) - matched_slot_keys - {"default"}):
+                    errors.append(f"max_skill_slots SkillSet {missing_key!r} not found in PoB2 XML")
 
     # 3. Verify `.pob2.txt` share code decodes byte-identically to XML
     if pob2_code_path_or_text is not None:

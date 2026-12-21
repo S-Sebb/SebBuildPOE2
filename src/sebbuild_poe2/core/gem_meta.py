@@ -414,6 +414,241 @@ def is_triggerable_spell_gem(gm: GemMeta) -> bool:
     return "spell" in norm_tags and not (norm_tags & _NON_TRIGGERABLE_SPELL_TAGS)
 
 
+# ---------------------------------------------------------------------------
+# PoE2 1.0 Skill Gem Slot budget (CalcSetup.lua:1026, CalcPerform.lua:3946, SkillsTab.lua:1899-1941)
+# ---------------------------------------------------------------------------
+
+#: PoE2 1.0 base character Skill Gem slot limit (`CalcSetup.lua:1026`: `modDB:NewMod("SkillSlots", "BASE", 9, "Base")`,
+#: enforced in `CalcPerform.lua:3946` and counted per enabled non-granted socket group in `SkillsTab.lua:1899-1941`).
+#: Verified Priority-1 bonus sources: `Unset Ring` (`Data/Bases/ring.lua:97`: `+1`), Gemling Legionnaire
+#: `Augmented Flesh` (`TreeData/1_0/tree.lua:58488`: `+2`).
+BASE_SKILL_GEM_SLOTS: int = 9
+
+# Priority-1 Ascendancy / passive-tree granted skills (`TreeData/1_0/tree.lua` `Grants Skill:` +
+# `SkillGemAscendancyCommandSquire*` sub-skills in `data/poe2db_1.0/`). All are `Tier = 0` in GGPK
+# `Data/Gems.lua` (zero overlap with droppable `Tier >= 1` Skill/Spirit Gems) and do NOT consume a Skill Gem slot.
+ASCENDANCY_GRANTED_FREE_SKILLS: frozenset[str] = frozenset(
+    {
+        "abyssal apparition",
+        "acidic concoction",
+        "align fate",
+        "ancestral spirits",
+        "apocalypse",
+        "archon of chayula",
+        "assassin's mark",
+        "blades of the blackguard",
+        "bleeding concoction",
+        "blood boil",
+        "blood of the arena",
+        "blood reservoir",
+        "bloodstalker",
+        "bolstered bulwark",
+        "cadigan's masterwork",
+        "called shots",
+        "conductive runes",
+        "conduit of the stormy seas",
+        "covenant of beidat",
+        "covenant of ghorr",
+        "covenant of k'tash",
+        "dart traps",
+        "demon form",
+        "demon magus",
+        "dominate",
+        "dreamer's path",
+        "elemental expression",
+        "elemental storm",
+        "elemental surge",
+        "encase in jade",
+        "explosive concoction",
+        "exsanguinate",
+        "ezomyte standard",
+        "fervent cry",
+        "fire spell on hit",
+        "forge of the molten one",
+        "fragments of the past",
+        "fulminating concoction",
+        "herald of chayula",
+        "hollow focus",
+        "hollow form",
+        "hollow resonance",
+        "honourbound blade",
+        "inevitable agony",
+        "into the breach",
+        "into the shadows",
+        "izaro's prototype",
+        "kalguuran standard",
+        "karui standard",
+        "keeper of the flame",
+        "kelari's deception",
+        "kelari's judgement",
+        "kelari's malediction",
+        "kelari, the tainted sands",
+        "leylines",
+        "liberator's chariot",
+        "life remnants",
+        "manifest weapon",
+        "maraketh standard",
+        "meditate",
+        "mirage deadeye",
+        "moment of vulnerability",
+        "navira's fracturing",
+        "navira's oasis",
+        "navira's well",
+        "navira, the last mirage",
+        "primal bounty",
+        "pyromantic pact",
+        "queen's procession",
+        "rapid reposition",
+        "remnants of kalguur",
+        "ritual sacrifice",
+        "ruzhan's fury",
+        "ruzhan's gambit",
+        "ruzhan's reckoning",
+        "ruzhan, the blazing sword",
+        "sand of the dunes",
+        "scapegoat",
+        "shattering concoction",
+        "sorcery ward",
+        "summon infernal hound",
+        "summon squire",
+        "supporting fire",
+        "temper weapon",
+        "tempest of the snowy peaks",
+        "temporal rift",
+        "time freeze",
+        "time snap",
+        "unbound avatar",
+        "vaal standard",
+        "virtuous barrier",
+        "vivid stampede",
+        "void illusion",
+        "wild protector",
+    }
+)
+
+# Priority-1 item/weapon-only granted skills & `SkillGemPlayerDefault*` weapon default attacks (`Data/Gems.lua` `Tier = 0`,
+# `Data/Skills/*.lua` `fromItem = true`, `Data/Bases/*.lua`, and `data/poe2db_1.0/`). Excludes dual-source droppable
+# gems (`Ember Fusillade`, `Skeletal Sniper`, `Spark`) and support names (`Unleash`) — those require explicit
+# `source="Item:..."` when granted by equipment.
+ITEM_GRANTED_FREE_SKILLS: frozenset[str] = frozenset(
+    {
+        "abyssal pact",
+        "azmerian swarms",
+        "azmerian wolf",
+        "basic bolt",
+        "batwing brume",
+        "black powder blitz",
+        "bloodbarrier",
+        "bone blast",
+        "bow shot",
+        "burning effigy",
+        "bursting fen toad",
+        "cast on block",
+        "cast on charm use",
+        "cast on melee kill",
+        "cast on melee stun",
+        "chaos bolt",
+        "chaotic surge",
+        "coiling bolts",
+        "compose requiem",
+        "conduit",
+        "consecrate",
+        "crackling palm",
+        "crossbow shot",
+        "crushing earth",
+        "crushing fear",
+        "curse on block",
+        "curtain call",
+        "dagger stab",
+        "dark pact",
+        "decompose",
+        "discipline",
+        "embrace the fall",
+        "enervating nova",
+        "fangs of agnar",
+        "feast of flesh",
+        "firebolt",
+        "flamewalker",
+        "freezing shards",
+        "fulmination",
+        "future-past",
+        "galvanic field",
+        "gelid palm",
+        "gemini surge",
+        "grenade",
+        "grisly pyre",
+        "harbinger of madness",
+        "heart of ice",
+        "herald of the royal queen",
+        "his foul emergence",
+        "his scattering calamity",
+        "his vile intrusion",
+        "his winnowing flame",
+        "ice fragments",
+        "icestorm",
+        "idle hands",
+        "impurity",
+        "infernal step",
+        "lightning bolt",
+        "mace strike",
+        "malice",
+        "mana drain",
+        "maul",
+        "midnight zenith",
+        "mirror of refraction",
+        "mist raven",
+        "molten crash",
+        "molten shower",
+        "parry",
+        "phantasmal arrow",
+        "pinnacle of power",
+        "power siphon",
+        "purity of fire",
+        "purity of ice",
+        "purity of lightning",
+        "quarterstaff strike",
+        "raise shield",
+        "reap",
+        "release toxins",
+        "requiem",
+        "righteous descent",
+        "rite of restoration",
+        "runic tempering",
+        "sanguine revelry",
+        "shard of winter",
+        "shattering spite",
+        "shrapnel trap",
+        "shred",
+        "sigil of power",
+        "skeletal warrior minion",
+        "smash to smithereens",
+        "soaring midnight",
+        "solar orb",
+        "soulrend",
+        "spear stab",
+        "spear throw",
+        "spellslinger",
+        "spiralling conspiracy",
+        "spirit vessel",
+        "starborn onslaught",
+        "starfall",
+        "sword slash",
+        "the stars answer",
+        "thundergod's wrath",
+        "transience",
+        "valako's charge",
+        "volatile dead",
+        "wildwood's gifts",
+        "wither",
+    }
+)
+
+_GRANTED_SOURCE_PREFIXES: tuple[str, ...] = ("item:", "tree:", "ascendancy:")
+_GRANTED_SOURCE_EXACT: frozenset[str] = frozenset({"item", "tree", "ascendancy"})
+# Removed/legacy dumps in `data/poe2db_1.0/` that lack a `Tier:` line but are NOT granted free skills.
+_EXCLUDED_TIERLESS_NON_GRANTED: frozenset[str] = frozenset({"flammability"})
+
+
 @dataclass(frozen=True)
 class SkillBarEntry:
     """Structured skill-bar entry consumed by ``validate_skill_bar_legality``."""
@@ -424,6 +659,7 @@ class SkillBarEntry:
     quality: int = 0
     enabled: bool = True
     is_ascendancy_granted: bool = False
+    source: str = ""
     uses_gemling_alt_quality: bool = False
     claimed_quality_stats: frozenset[str] = frozenset()
     weapon_sets: frozenset[int] = frozenset({1, 2})
@@ -1781,6 +2017,185 @@ def calc_per_skill_support_reqs(
 
 
 # ---------------------------------------------------------------------------
+# Skill Gem Slot Budget (PoE2 1.0: 9 base slots + Unset Rings / Gemling)
+# ---------------------------------------------------------------------------
+
+
+def _try_get_gem_meta(
+    name: str,
+    *,
+    meta: Mapping[str, GemMeta] | None = None,
+    poe2db_dir: Path = _P.POE2DB_DIR,
+) -> GemMeta | None:
+    try:
+        return get_gem_meta(name, meta=meta, poe2db_dir=poe2db_dir)
+    except KeyError:
+        return None
+
+
+def is_granted_free_skill(
+    skill_name: str,
+    *,
+    source: str = "",
+    is_ascendancy_granted: bool = False,
+    meta: Mapping[str, GemMeta] | None = None,
+    poe2db_dir: Path = _P.POE2DB_DIR,
+) -> bool:
+    """Return True iff ``skill_name`` is granted free (Ascendancy, equipped item/weapon, or default attack).
+
+    Matches PoE2 1.0 & PoB2 ``Classes/SkillsTab.lua:1911-1913`` (``fromItem`` / ``fromTree``):
+    granted skills do NOT consume one of the character's 9 base Skill Gem slots (``CalcSetup.lua:1026``).
+    Ordinary Uncut Skill/Spirit/Meta Gems return ``False`` unless explicitly tagged via
+    ``source="Item:..."`` / ``source="Tree:..."`` / ``is_ascendancy_granted=True``.
+    """
+    if is_ascendancy_granted:
+        return True
+    src = str(source or "").strip().lower()
+    if src and (src in _GRANTED_SOURCE_EXACT or src.startswith(_GRANTED_SOURCE_PREFIXES)):
+        return True
+
+    nk = _norm_key(skill_name)
+    if not nk:
+        return False
+    if nk in ASCENDANCY_GRANTED_FREE_SKILLS or nk in ITEM_GRANTED_FREE_SKILLS:
+        return True
+
+    gm = _try_get_gem_meta(skill_name, meta=meta, poe2db_dir=poe2db_dir)
+    if gm is not None:
+        if gm.is_support:
+            return False
+        return gm.tier is None and nk not in _EXCLUDED_TIERLESS_NON_GRANTED
+    return False
+
+
+def _unpack_slot_entry(
+    item: SkillBarEntry
+    | _V.SkillHostSpec
+    | str
+    | tuple[str, Sequence[str]]
+    | tuple[str, Sequence[str], str]
+    | Mapping[str, object],
+) -> tuple[str, bool, str, bool]:
+    """Extract ``(name, enabled, source, is_ascendancy_granted)`` from a skill-bar entry."""
+    if isinstance(item, SkillBarEntry):
+        return (item.name, bool(item.enabled), item.source, bool(item.is_ascendancy_granted))
+    if isinstance(item, _V.SkillHostSpec):
+        return (item.name, bool(item.enabled), item.source, bool(item.is_ascendancy_granted))
+    if isinstance(item, str):
+        return (item, True, "", False)
+    if isinstance(item, Mapping):
+        raw_name = item.get("name") or item.get("skill") or ""
+        return (
+            str(raw_name),
+            bool(item.get("enabled", True)),
+            str(item.get("source", "") or ""),
+            bool(item.get("is_ascendancy_granted", False)),
+        )
+    if isinstance(item, tuple) and len(item) in (2, 3):
+        return (str(item[0]), True, "", False)
+    raise TypeError(f"Unsupported skill slot entry: {item!r}")
+
+
+def count_skill_gem_slots(
+    skills: Sequence[
+        SkillBarEntry
+        | _V.SkillHostSpec
+        | str
+        | tuple[str, Sequence[str]]
+        | tuple[str, Sequence[str], str]
+        | Mapping[str, object]
+    ],
+    *,
+    meta: Mapping[str, GemMeta] | None = None,
+    poe2db_dir: Path = _P.POE2DB_DIR,
+    include_disabled: bool = False,
+) -> tuple[int, list[str], list[str]]:
+    """Count PoE2 1.0 socketed Skill Gem slots used by ``skills``.
+
+    Returns ``(used_slots, socketed_gem_skills, granted_free_skills)`` where:
+    - Each enabled non-granted active/spirit/meta socket group consumes 1 Skill Gem slot (matching PoB2
+      ``Classes/SkillsTab.lua:1899-1941``; socketed child gems inside a Meta host such as a Curse inside
+      ``Blasphemy`` or a Spell inside ``Cast on Critical`` share the host's single Skill Gem slot).
+    - Ascendancy-granted, item/weapon-granted, default weapon attack, and ``source="Item:..."`` /
+      ``source="Tree:..."`` skills are placed in ``granted_free_skills`` and consume 0 slots.
+    - Skill Gem slots are character-global across Weapon Set 1 and Weapon Set 2 (never per weapon set).
+    """
+    if isinstance(skills, (str, bytes)):
+        raise TypeError("skills must be a sequence of skill entries, not a bare str/bytes")
+
+    socketed: list[str] = []
+    granted_free: list[str] = []
+    for item in skills:
+        name, enabled, source, is_asc = _unpack_slot_entry(item)
+        if not include_disabled and not enabled:
+            continue
+        if is_granted_free_skill(
+            name,
+            source=source,
+            is_ascendancy_granted=is_asc,
+            meta=meta,
+            poe2db_dir=poe2db_dir,
+        ):
+            granted_free.append(name)
+        else:
+            socketed.append(name)
+    return (len(socketed), socketed, granted_free)
+
+
+#: Convenience alias matching ``validate_skill_gem_slot_budget``.
+count_socketed_skill_gem_slots = count_skill_gem_slots
+
+
+def validate_skill_gem_slot_budget(
+    skills: Sequence[
+        SkillBarEntry
+        | _V.SkillHostSpec
+        | str
+        | tuple[str, Sequence[str]]
+        | tuple[str, Sequence[str], str]
+        | Mapping[str, object]
+    ],
+    *,
+    max_skill_slots: int | None = None,
+    extra_skill_slots: int = 0,
+    meta: Mapping[str, GemMeta] | None = None,
+    poe2db_dir: Path = _P.POE2DB_DIR,
+) -> list[str]:
+    """Validate that ``skills`` stays within PoE2 1.0's Skill Gem slot budget.
+
+    Default budget is ``BASE_SKILL_GEM_SLOTS + extra_skill_slots`` (``9`` base per ``CalcSetup.lua:1026``,
+    ``+1`` per equipped Unset Ring, ``+2`` for Gemling Legionnaire ``Augmented Flesh``). Pass explicit
+    ``max_skill_slots`` to override the total cap directly (mutually exclusive with non-zero
+    ``extra_skill_slots``).
+    """
+    if isinstance(extra_skill_slots, bool) or not isinstance(extra_skill_slots, int) or extra_skill_slots < 0:
+        raise ValueError(f"extra_skill_slots must be a non-negative int (got {extra_skill_slots!r})")
+    if max_skill_slots is not None:
+        if isinstance(max_skill_slots, bool) or not isinstance(max_skill_slots, int) or max_skill_slots < 0:
+            raise ValueError(f"max_skill_slots must be a non-negative int (got {max_skill_slots!r})")
+        if extra_skill_slots != 0:
+            raise ValueError("Specify either max_skill_slots or extra_skill_slots, not both")
+        allowed_slots = max_skill_slots
+    else:
+        allowed_slots = BASE_SKILL_GEM_SLOTS + extra_skill_slots
+
+    used_slots, socketed, granted_free = count_skill_gem_slots(skills, meta=meta, poe2db_dir=poe2db_dir)
+    if used_slots > allowed_slots:
+        budget_desc = (
+            f"allowed={allowed_slots}"
+            if max_skill_slots is not None
+            else f"allowed={allowed_slots} (base {BASE_SKILL_GEM_SLOTS} + {extra_skill_slots} extra)"
+        )
+        free_note = f"; granted_free={len(granted_free)} ({', '.join(granted_free)})" if granted_free else ""
+        msg = (
+            f"Skill Gem slot budget exceeded: used={used_slots} > {budget_desc} "
+            f"(socketed: {', '.join(socketed)}{free_note})"
+        )
+        return [msg]
+    return []
+
+
+# ---------------------------------------------------------------------------
 # Unified Skill-Bar Legality Validator
 # ---------------------------------------------------------------------------
 
@@ -1798,6 +2213,7 @@ def validate_skill_bar_legality(
     is_gemling: bool = False,
     max_supports_per_host: int = _V.MAX_SUPPORT_SOCKETS_PER_HOST,
     max_lineage_count: int = 1,
+    max_skill_slots: int | None = None,
     check_poe2db_compatibility: bool = True,
     meta: Mapping[str, GemMeta] | None = None,
     poe2db_dir: Path = _P.POE2DB_DIR,
@@ -1810,9 +2226,20 @@ def validate_skill_bar_legality(
       3. PoE2DB ``Supported By`` skill-support compatibility (when present in the skill's datamine dump).
       4. Active gem character-level & intrinsic Str/Dex/Int reqs + cumulative ``+5``/support colour reqs.
       5. Spirit reservation budget (base skill Spirit + support ``Additional Reservation``).
+      6. Optional Skill Gem slot budget (``max_skill_slots``, e.g. ``BASE_SKILL_GEM_SLOTS + extra_skill_slots``).
     """
     entries = _iter_skill_bar(skill_bar)
     errors: list[str] = []
+
+    if max_skill_slots is not None:
+        errors.extend(
+            validate_skill_gem_slot_budget(
+                entries,
+                max_skill_slots=max_skill_slots,
+                meta=meta,
+                poe2db_dir=poe2db_dir,
+            )
+        )
 
     host_specs: list[_V.SkillHostSpec] = []
     active_reqs: list[_V.ActiveGemRequirement] = []
