@@ -1451,31 +1451,37 @@ def validate_pob_xml_export(
 
                 slot_entries: list[dict[str, object]] = []
                 for sk_elem in ss.findall("Skill"):
-                    if (sk_elem.attrib.get("enabled") or "true").strip().lower() == "false":
+                    if _GM._parse_bool_flag(sk_elem.attrib.get("removed"), default=False):
+                        continue
+                    raw_en = sk_elem.attrib.get("enabled")
+                    if raw_en is None:
+                        raw_en = sk_elem.attrib.get("active")
+                    if not _GM._parse_bool_flag(raw_en, default=True):
                         continue
                     source = (sk_elem.attrib.get("source") or "").strip()
-                    gems = sk_elem.findall("Gem")
-                    active_name = ""
-                    if gems:
-                        # Match PoB2 `SkillsTab.lua:1905-1915`: find first enabled non-support `<Gem>` in the group.
-                        for g_elem in gems:
-                            if (g_elem.attrib.get("enabled") or "true").strip().lower() == "false":
-                                continue
-                            ns = (g_elem.attrib.get("nameSpec") or "").strip()
-                            if not ns:
-                                continue
-                            gm_obj = _GM._try_get_gem_meta(ns)
-                            if gm_obj is not None and gm_obj.is_support:
-                                continue
-                            active_name = ns
+                    # Match PoB2 `Classes/SkillsTab.lua:1899-1941`:
+                    # - Empty / label-only `<Skill>` groups and support-only groups consume 0 slots.
+                    # - Only enabled non-support `<Gem>` entries (by `nameSpec`, `gemId`, or `skillId`) count.
+                    # - A socket group consumes 1 slot iff at least one enabled non-support `<Gem>` is not granted-free.
+                    chosen_name: str | None = None
+                    for g_elem in sk_elem.findall("Gem"):
+                        if not _GM._parse_bool_flag(g_elem.attrib.get("enabled"), default=True):
+                            continue
+                        resolved_name, is_sup = _GM.resolve_xml_gem_for_slot_count(
+                            name_spec=g_elem.attrib.get("nameSpec") or "",
+                            gem_id=g_elem.attrib.get("gemId") or "",
+                            skill_id=g_elem.attrib.get("skillId") or "",
+                        )
+                        if not resolved_name or is_sup:
+                            continue
+                        if chosen_name is None:
+                            chosen_name = resolved_name
+                        if not _GM.is_granted_free_skill(resolved_name, source=source):
+                            chosen_name = resolved_name
                             break
-                        if not active_name:
-                            continue
-                    else:
-                        active_name = (sk_elem.attrib.get("label") or "").strip()
-                        if not active_name:
-                            continue
-                    slot_entries.append({"name": active_name, "enabled": True, "source": source})
+                    if chosen_name is None:
+                        continue
+                    slot_entries.append({"name": chosen_name, "enabled": True, "source": source})
 
                 for err in _GM.validate_skill_gem_slot_budget(slot_entries, max_skill_slots=cap):
                     errors.append(f"SkillSet {ss_lbl!r}: {err}")

@@ -2021,6 +2021,24 @@ def calc_per_skill_support_reqs(
 # ---------------------------------------------------------------------------
 
 
+@functools.lru_cache(maxsize=4)
+def _meta_id_index_cached(poe2db_dir: Path) -> dict[str, str]:
+    idx: dict[str, str] = {}
+    for name, gm in _load_all_gem_meta_cached(poe2db_dir).items():
+        for mid in (gm.metadata_id, *gm.all_metadata_ids):
+            if mid:
+                idx[mid.lower()] = name
+                tail = mid.rsplit("/", 1)[-1].lower()
+                if tail:
+                    idx.setdefault(tail, name)
+    return idx
+
+
+@functools.lru_cache(maxsize=8)
+def _meta_id_index(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, str]:
+    return _meta_id_index_cached(poe2db_dir.resolve())
+
+
 def _try_get_gem_meta(
     name: str,
     *,
@@ -2031,6 +2049,106 @@ def _try_get_gem_meta(
         return get_gem_meta(name, meta=meta, poe2db_dir=poe2db_dir)
     except KeyError:
         return None
+
+
+_SUPPORT_GEM_ID_RE = re.compile(r"(?:/SupportGem|Support(?:One|Two|Three|Four|Five)?$)")
+_SUPPORT_SKILL_ID_RE = re.compile(r"(?:^Support[A-Z]|Support(?:Player)?(?:One|Two|Three|Four|Five)?$)")
+_SKILL_ID_SUFFIX_RE = re.compile(r"Player(?:One|Two|Three|Four|Five)?$")
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+
+def _name_from_skill_or_gem_id(raw_id: str) -> str:
+    """Derive a readable fallback name from a PoB2 ``skillId`` or ``gemId`` (e.g. ``SparkPlayer`` -> ``Spark``)."""
+    token = raw_id.strip().rsplit("/", 1)[-1]
+    for prefix in ("SkillGemAscendancy", "SkillGemPlayerDefault", "SkillGem", "SupportGem"):
+        if token.startswith(prefix) and len(token) > len(prefix):
+            token = token[len(prefix) :]
+            break
+    token = _SKILL_ID_SUFFIX_RE.sub("", token)
+    return _CAMEL_BOUNDARY_RE.sub(" ", token).strip()
+
+
+def resolve_xml_gem_for_slot_count(
+    *,
+    name_spec: str = "",
+    gem_id: str = "",
+    skill_id: str = "",
+    meta: Mapping[str, GemMeta] | None = None,
+    poe2db_dir: Path = _P.POE2DB_DIR,
+) -> tuple[str | None, bool]:
+    """Resolve a PoB2 XML ``<Gem>`` element to ``(resolved_name, is_support)`` for Skill Gem slot counting.
+
+    Returns ``(None, False)`` when all identifiers are empty, ``(name, True)`` for any Support Gem
+    (matching ``GemMeta.is_support``, ``SUPPORT_GEM_FAMILIES``, or GGPK Support ID conventions), and
+    ``(name, False)`` for any active/spirit/meta gem including ID-only ``<Gem skillId=.../>`` entries.
+    """
+    ns = name_spec.strip()
+    gid = gem_id.strip()
+    sid = skill_id.strip()
+    if not ns and not gid and not sid:
+        return (None, False)
+
+    gm_obj: GemMeta | None = _try_get_gem_meta(ns, meta=meta, poe2db_dir=poe2db_dir) if ns else None
+    if gm_obj is None and gid:
+        all_meta = load_all_gem_meta(poe2db_dir) if meta is None else meta
+        if meta is None:
+            id_idx = _meta_id_index(poe2db_dir)
+            canon = id_idx.get(gid.lower()) or id_idx.get(gid.rsplit("/", 1)[-1].lower())
+            if canon is not None:
+                gm_obj = all_meta.get(canon)
+        else:
+            gid_low = gid.lower()
+            gid_tail = gid_low.rsplit("/", 1)[-1]
+            for cand in all_meta.values():
+                ids = (cand.metadata_id, *cand.all_metadata_ids)
+                if any(m.lower() == gid_low or m.rsplit("/", 1)[-1].lower() == gid_tail for m in ids):
+                    gm_obj = cand
+                    break
+    if gm_obj is None and sid:
+        derived_sid = _name_from_skill_or_gem_id(sid)
+        if derived_sid:
+            gm_obj = _try_get_gem_meta(derived_sid, meta=meta, poe2db_dir=poe2db_dir)
+
+    if gm_obj is not None:
+        return (gm_obj.name, gm_obj.is_support)
+
+    if ns:
+        if _norm_key(ns) in SUPPORT_GEM_FAMILIES:
+            return (ns, True)
+        if gid and _SUPPORT_GEM_ID_RE.search(gid):
+            return (ns, True)
+        if sid and _SUPPORT_SKILL_ID_RE.search(sid):
+            return (ns, True)
+        return (ns, False)
+
+    # ID-only <Gem> (no nameSpec): detect support IDs, otherwise derive/preserve non-empty active skill name.
+    if gid and _SUPPORT_GEM_ID_RE.search(gid):
+        return (_name_from_skill_or_gem_id(gid) or gid, True)
+    if sid and _SUPPORT_SKILL_ID_RE.search(sid):
+        return (_name_from_skill_or_gem_id(sid) or sid, True)
+
+    derived = _name_from_skill_or_gem_id(sid or gid)
+    if derived and _norm_key(derived) in SUPPORT_GEM_FAMILIES:
+        return (derived, True)
+    return (derived or sid or gid, False)
+
+
+def _parse_bool_flag(val: object, *, default: bool) -> bool:
+    """Parse bool or string flag (``"false"``/``"0"``/``"no"`` -> ``False``, ``"true"``/``"1"``/``"yes"`` -> ``True``)."""
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, str):
+        low = val.strip().lower()
+        if not low:
+            return default
+        if low in ("false", "0", "no", "off", "n"):
+            return False
+        if low in ("true", "1", "yes", "on", "y"):
+            return True
+        raise ValueError(f"Invalid boolean flag string: {val!r}")
+    return bool(val)
 
 
 def is_granted_free_skill(
@@ -2087,9 +2205,9 @@ def _unpack_slot_entry(
         raw_name = item.get("name") or item.get("skill") or ""
         return (
             str(raw_name),
-            bool(item.get("enabled", True)),
+            _parse_bool_flag(item.get("enabled", True), default=True),
             str(item.get("source", "") or ""),
-            bool(item.get("is_ascendancy_granted", False)),
+            _parse_bool_flag(item.get("is_ascendancy_granted", False), default=False),
         )
     if isinstance(item, tuple) and len(item) in (2, 3):
         return (str(item[0]), True, "", False)

@@ -1648,3 +1648,50 @@ def test_poe2_9_skill_gem_slot_budget_and_granted_free_skills() -> None:
     assert any("SkillSet 'Late'" in e and "used=10" in e and "allowed=9" in e for e in errs_xml)
     assert v.validate_pob_xml_export(xml_over, max_skill_slots={"Late": 10}) == []
     assert v.validate_pob_xml_export(xml_over) == []  # opt-in when omitted
+
+    # 8. Review regression checks: empty/label-only, removed, support-only, ID-only <Gem>, and dict bool strings
+    # 8a. Empty label-only <Skill>, removed <Skill>, and support-only <Skill> (disabled Spark + enabled support) -> 0 slots
+    xml_zero_slot_groups = xml_ok.replace(
+        "</SkillSet>",
+        """
+        <Skill enabled="true" label="Notes" />
+        <Skill enabled="true" removed="true"><Gem nameSpec="Attrition" enabled="true" /></Skill>
+        <Skill enabled="true">
+            <Gem nameSpec="Spark" enabled="false" />
+            <Gem nameSpec="Heightened Accuracy I" enabled="true" />
+        </Skill>
+        <Skill enabled="true">
+            <Gem skillId="SupportHeightenedAccuracyPlayer" enabled="true" />
+        </Skill>
+        </SkillSet>""",
+    )
+    assert v.validate_pob_xml_export(xml_zero_slot_groups, max_skill_slots=gm.BASE_SKILL_GEM_SLOTS) == []
+
+    # 8b. ID-only enabled non-support <Gem skillId="SparkPlayer"/> consumes 1 slot (pushes 9 -> 10 -> rejected!)
+    xml_id_only_over = xml_ok.replace(
+        "</SkillSet>",
+        """<Skill enabled="true"><Gem skillId="SparkPlayer" enabled="true" /></Skill></SkillSet>""",
+    )
+    errs_id_only = v.validate_pob_xml_export(xml_id_only_over, max_skill_slots=gm.BASE_SKILL_GEM_SLOTS)
+    assert any("SkillSet 'Late'" in e and "used=10" in e and "allowed=9" in e for e in errs_id_only)
+
+    # ID-only granted-free skill (UnboundAvatarPlayer) still consumes 0 slots
+    xml_id_only_free = xml_ok.replace(
+        "</SkillSet>",
+        """<Skill enabled="true"><Gem skillId="UnboundAvatarPlayer" enabled="true" /></Skill></SkillSet>""",
+    )
+    assert v.validate_pob_xml_export(xml_id_only_free, max_skill_slots=gm.BASE_SKILL_GEM_SLOTS) == []
+
+    # 8c. Dict string boolean parsing in _unpack_slot_entry ("false"/"0"/"no" -> False, never bool("false") == True)
+    dict_with_str_false = [
+        *regular_9,
+        {"name": "Attrition", "enabled": "false"},
+        {"name": "Combat Frenzy", "enabled": "0"},
+        {"name": "War Banner", "enabled": "no"},
+    ]
+    assert gm.count_skill_gem_slots(dict_with_str_false)[0] == 9
+    assert gm.validate_skill_gem_slot_budget(dict_with_str_false) == []
+
+    dict_asc_str_false = [*regular_9, {"name": "Attrition", "enabled": "true", "is_ascendancy_granted": "false"}]
+    assert gm.count_skill_gem_slots(dict_asc_str_false)[0] == 10
+    assert gm.validate_skill_gem_slot_budget(dict_asc_str_false) != []
