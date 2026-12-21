@@ -452,3 +452,145 @@ def test_ranked_recs_filters_out_sub5_candidates_and_everlasting_gaze_gets_zero_
         assert ru["passes_fun_gate"] is True
         assert ru["criteria_met_count"] >= fc.MIN_FUN_CRITERIA_MET
     assert len(ev["_ranked_recs"]) <= ref_d["qualifying_candidates_count"]
+
+
+def test_lineage_oisin_breachlord_blackflame_rules_and_honest_pricing() -> None:
+    """Lineage Limit: 1, support family exclusivity, Blackflame/Withering Disintegration exclusion, and never-0D Late pricing."""
+    import copy
+
+    from sebbuild_poe2.invoker import budget as inv_bud
+    from sebbuild_poe2.invoker import items as inv_items
+    from sebbuild_poe2.invoker import optimizer as inv_opt
+    from sebbuild_poe2.invoker import sim as v7sim
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    base_chase = copy.deepcopy(doc["chase"])
+
+    # 1. Honest market pricing:
+    # - Breachlord's Rift IS in economy_snapshot_2026_12_18.json (3.82 Div) -> legal on Late & Chase, NEVER 0D.
+    # - Blackflame IS in special_variant_market_2026-12-16.json (~0.1132 Div) -> legal on Late & Chase, NEVER 0D.
+    # - Oisin's Oath is ABSENT from economy_snapshot_2026_12_18.json -> Chase-only, NEVER 0D on Late!
+    lineage_prices = inv_bud._lineage_support_prices()
+    assert "Breachlord's Rift" in lineage_prices
+    assert lineage_prices["Breachlord's Rift"][0] > 1.0
+    assert "Oisin's Oath" not in lineage_prices
+    assert "Blackflame" in inv_bud._flat_verified_prices()
+    assert inv_bud._flat_verified_prices()["Blackflame"][0] > 0.05
+
+    # Oisin's Oath MUST be rejected on Late by build_sa_support_profile & build_bon_support_profile.
+    with pytest.raises(ValueError, match="not legal in tier 'late'"):
+        v7sim.build_sa_support_profile(
+            ("Oisin's Oath", "Elemental Armament II", "Close Combat II", "Concentrated Area", "Overabundance II"),
+            tier="late",
+        )
+    with pytest.raises(ValueError, match="not legal in tier 'late'"):
+        v7sim.build_bon_support_profile(
+            ("Magnified Area II", "Elemental Armament II", "Oisin's Oath", "Close Combat II", "Rapid Attacks II"),
+            tier="late",
+        )
+
+    # Even if forced directly into budget.audit_stage_whole_build_budget on Late, an un-snapshotted Lineage support
+    # MUST be marked unpriced (fails Late <= 25D gate) and NEVER priced at 0.0D or 0.001D!
+    late_items_base = inv_items.build_v7_dagger_loadout("late")
+    sa_oisin_late = [
+        "Oisin's Oath",
+        "Elemental Armament II",
+        "Close Combat II",
+        "Concentrated Area",
+        "Overabundance II",
+    ]
+    aud_oisin = inv_bud.audit_stage_whole_build_budget(
+        "late",
+        items=late_items_base,
+        jewels=(),
+        sbar=[("Shadow Assault", sa_oisin_late, "")],
+        skill_levels={"Shadow Assault": 20},
+        skill_qualities={"Shadow Assault": 20},
+        amulet_anoint=None,
+        use_lavianga=False,
+    )
+    assert aud_oisin["passes_whole_build_budget_gate"] is False
+    assert any(
+        u["category"] == "gem_lineage_support" and "Oisin's Oath" in u["name"] and u["shopping_ceiling_div"] is None
+        for u in aud_oisin["unknown_items"]
+    )
+    assert not any("Oisin's Oath" in v["name"] for v in aud_oisin["verified_items"])
+
+    # Breachlord's Rift and Blackflame on Late ARE priced at their verified snapshot prices (never 0D).
+    late_items_bf = inv_items.build_v7_dagger_loadout("late", ring_blackflame=True)
+    sa_br_late = ["Efficiency II", "Breachlord's Rift", "Ice Bite II", "Concentrated Area", "Overabundance II"]
+    aud_br_bf = inv_bud.audit_stage_whole_build_budget(
+        "late",
+        items=late_items_bf,
+        jewels=(),
+        sbar=[("Shadow Assault", sa_br_late, "")],
+        skill_levels={"Shadow Assault": 20},
+        skill_qualities={"Shadow Assault": 20},
+        amulet_anoint=None,
+        use_lavianga=False,
+    )
+    br_rows = [v for v in aud_br_bf["verified_items"] if "Breachlord's Rift" in v["name"]]
+    assert len(br_rows) == 1
+    assert br_rows[0]["total_div"] == pytest.approx(lineage_prices["Breachlord's Rift"][0])
+    bf_rows = [v for v in aud_br_bf["verified_items"] if "Blackflame" in v["name"]]
+    assert len(bf_rows) == 1
+    assert bf_rows[0]["total_div"] == pytest.approx(inv_bud._flat_verified_prices()["Blackflame"][0])
+
+    # 2. Cross-skill Lineage Limit: 1 enforcement:
+    # Socketing Oisin's Oath (or Breachlord's Rift) on BOTH Shadow Assault and Blade of Night MUST return None!
+    sa_dup_o = ["Oisin's Oath", "Elemental Armament II", "Close Combat II", "Concentrated Area", "Overabundance II"]
+    bon_dup_o = ["Magnified Area II", "Elemental Armament II", "Oisin's Oath", "Close Combat II", "Rapid Attacks II"]
+    dup_oisin = {
+        **base_chase,
+        "clear_skill_mode": "blade_of_night",
+        "supports_list": list(sa_dup_o),
+        "sa_supports_override": list(sa_dup_o),
+        "bon_supports": list(bon_dup_o),
+        "bon_supports_override": list(bon_dup_o),
+    }
+    assert inv_opt._eval_endgame_record_on_tmap(dup_oisin, "chase", None, detailed=True, skip_diagnostics=True) is None
+
+    sa_dup_br = ["Efficiency II", "Breachlord's Rift", "Ice Bite II", "Concentrated Area", "Overabundance II"]
+    bon_dup_br = [
+        "Magnified Area II",
+        "Breachlord's Rift",
+        "Elemental Armament II",
+        "Close Combat II",
+        "Rapid Attacks II",
+    ]
+    dup_br = {
+        **base_chase,
+        "clear_skill_mode": "blade_of_night",
+        "supports_list": list(sa_dup_br),
+        "sa_supports_override": list(sa_dup_br),
+        "bon_supports": list(bon_dup_br),
+        "bon_supports_override": list(bon_dup_br),
+    }
+    assert inv_opt._eval_endgame_record_on_tmap(dup_br, "chase", None, detailed=True, skip_diagnostics=True) is None
+
+    # 3. Strict mutual exclusion: Blackflame + Withering Disintegration (59451) MUST return None!
+    wd_nodes = list(dict.fromkeys([*base_chase["nodes"], "59451"]))
+    bf_with_wd = {
+        **base_chase,
+        "nodes": wd_nodes,
+        "jewel_base_nodes": list(wd_nodes),
+        "ring_blackflame": True,
+        "ring_original_sin": False,
+        "ring_polcirkeln": False,
+    }
+    assert inv_opt._eval_endgame_record_on_tmap(bf_with_wd, "chase", None, detailed=True, skip_diagnostics=True) is None
+
+    # 4. Ring2 mutual exclusion & real Ring2 opportunity cost in sim._get_v7_gear:
+    with pytest.raises(ValueError, match="Cannot equip multiple unique Ring2"):
+        inv_items.build_v7_dagger_loadout("chase", ring_blackflame=True, ring_original_sin=True)
+    with pytest.raises(ValueError, match="Cannot equip multiple unique Ring2"):
+        inv_items.build_v7_dagger_loadout("chase", ring_blackflame=True, ring_polcirkeln=True)
+    g_rare = v7sim._get_v7_gear("late", "sorrowshroud", "rare_tiara", "triple_ele", include_jewels=False)
+    g_bf = v7sim._get_v7_gear(
+        "late", "sorrowshroud", "rare_tiara", "triple_ele", include_jewels=False, ring_blackflame=True
+    )
+    assert g_bf["g"]["flat_life"] < g_rare["g"]["flat_life"]
+    assert g_bf["g"]["flat_mana"] < g_rare["g"]["flat_mana"]
+    assert g_bf["g"]["blackflame"] == 1.0
+    assert g_bf["g"]["ignite_mag_inc"] == 90.0
+    assert g_bf["g"]["reduced_ignite_dur"] == 68.0

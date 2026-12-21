@@ -326,6 +326,21 @@ class BossLoopInput(ctypes.Structure):
         ("meta_coc_crit_ratio_norm", ctypes.c_double),
         ("meta_coc_crit_ratio_amb", ctypes.c_double),
         ("meta_sa_can_ail", ctypes.c_int32),
+        # Oisin's Oath, Breachlord's Rift, Weaving Fire + Blackflame
+        ("sa_oisins_oath", ctypes.c_int32),
+        ("sa_breachlords_rift", ctypes.c_int32),
+        ("fully_broken_dur_s", ctypes.c_double),
+        ("fully_broken_taken_inc", ctypes.c_double),
+        ("ring_blackflame", ctypes.c_int32),
+        ("ignite_dot_on", ctypes.c_int32),
+        ("eff_ignite_dur_s", ctypes.c_double),
+        ("ignite_mag_mult", ctypes.c_double),
+        ("ignite_res_mult", ctypes.c_double),
+        ("rm_ch_boss_dot", ctypes.c_double),
+        ("hoc_rm_boss", ctypes.c_double),
+        ("wp_freq_s", ctypes.c_double),
+        ("wp_dur_s", ctypes.c_double),
+        ("wither_rate_s", ctypes.c_double),
     ]
 
 
@@ -406,6 +421,13 @@ class BossLoopOutput(ctypes.Structure):
         ("paid_meta_comet", ctypes.c_int32),
         ("failed_meta_comet", ctypes.c_int32),
         ("spend_meta_comet", ctypes.c_double),
+        # Breachlord's Rift & Weaving Fire + Blackflame boss outputs
+        ("ss_dmg_ignite", ctypes.c_double),
+        ("ss_fb_time", ctypes.c_double),
+        ("ss_ab_procs", ctypes.c_int32),
+        ("ss_fb_procs", ctypes.c_int32),
+        ("ss_wither_stacks_w", ctypes.c_double),
+        ("ss_ignite_time_w", ctypes.c_double),
     ]
 
 
@@ -1282,6 +1304,18 @@ class PackClearInput(ctypes.Structure):
         ("r_bv_ext_m", ctypes.c_double),
         ("bv_impales_per_blade", ctypes.c_int32),
         ("wb_impales_per_hit", ctypes.c_int32),
+        # Oisin's Oath & Breachlord's Rift clear fields
+        ("sa_oisins_oath", ctypes.c_int32),
+        ("bon_oisins_oath", ctypes.c_int32),
+        ("sa_breachlords_rift", ctypes.c_int32),
+        ("bon_breachlords_rift", ctypes.c_int32),
+        ("fully_broken_taken_inc", ctypes.c_double),
+        ("clear_ele_amb", ctypes.c_double),
+        ("clear_ele_norm", ctypes.c_double),
+        ("bon_amb_ele_base", ctypes.c_double),
+        ("bon_amb_ele_ib_base", ctypes.c_double),
+        ("bon_norm_ele", ctypes.c_double),
+        ("bon_norm_ele_ib", ctypes.c_double),
     ]
 
 

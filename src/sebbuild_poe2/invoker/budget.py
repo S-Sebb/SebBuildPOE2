@@ -508,6 +508,13 @@ def audit_stage_whole_build_budget(
             if sn in lineage_prices:
                 lh = lineage_prices[sn]
                 _add_ver("gem_lineage_support", f"{sn} (on {sk_name})", lh[0], lh[1])
+            elif (sn_meta := _all_gm_meta.get(sn)) is not None and sn_meta.is_lineage:
+                _add_unk(
+                    "gem_lineage_support",
+                    "UnpricedLineageSupport",
+                    f"{sn} (on {sk_name})",
+                    "Lineage support missing from committed market snapshot (never 0D on Late; Chase-only)",
+                )
             else:
                 reg_sup_count += 1
 

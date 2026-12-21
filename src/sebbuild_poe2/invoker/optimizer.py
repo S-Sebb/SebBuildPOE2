@@ -480,6 +480,7 @@ def _iter_monk_open_option_patches(rec: Mapping[str, object], *, class_only: boo
                 patches.append(
                     {
                         "ring_original_sin": flag,
+                        "ring_blackflame": False if flag else rec.get("ring_blackflame", False),
                         "ring_polcirkeln": False if flag else rec.get("ring_polcirkeln", False),
                         "use_despair": False if flag else rec.get("use_despair", False),
                     }
@@ -10456,6 +10457,7 @@ def _canonical_endgame_eval_kwargs(
         "boots_mode": str(kw.get("boots_mode") or "rare"),
         "belt_mode": str(kw.get("belt_mode") or "default"),
         "ring_original_sin": bool(kw.get("ring_original_sin", False)),
+        "ring_blackflame": bool(kw.get("ring_blackflame", False)),
         "use_belmunds_bane": bool(kw.get("use_belmunds_bane", False)),
         "meta_trigger_mode": str(kw.get("meta_trigger_mode") or "none"),
         "meta_comet_supports": kw.get("meta_comet_supports"),
@@ -10554,6 +10556,7 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
         "boots_mode": str(rec.get("boots_mode") or "rare"),
         "belt_mode": str(rec.get("belt_mode") or "default"),
         "ring_original_sin": bool(rec.get("ring_original_sin", False)),
+        "ring_blackflame": bool(rec.get("ring_blackflame", False)),
         "use_belmunds_bane": bool(rec.get("use_belmunds_bane", False)),
         "meta_trigger_mode": str(rec.get("meta_trigger_mode") or "none"),
         "meta_comet_supports": (
@@ -10794,6 +10797,7 @@ def _sync_endgame_record_metrics(rec: dict, r: dict, tier: str, *, travel_map: d
             "boots_mode",
             "belt_mode",
             "ring_original_sin",
+            "ring_blackflame",
             "use_belmunds_bane",
             "meta_trigger_mode",
             "meta_comet_supports",
