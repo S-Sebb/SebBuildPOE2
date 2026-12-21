@@ -1625,27 +1625,99 @@ def plan_per_stage_travel_maps(
             if not progressed_78:
                 break
 
-    # 3d. Eliminate unnecessary Late -> Chase (stage 9 -> 10) travel flips without perturbing Acts 1-8!
+    # 3c2. Eliminate unnecessary Mid -> Late (stage 8 -> 9) travel flips without perturbing Acts 1-8!
+    # Uses general count-preserving donor swaps on Stage 9 (resolving 2-cycles, 3-cycles, and Late-only donors)
+    # so Late keeps its exact Str/Dex/Int totals while achieving 0 Mid -> Late travel flips.
+    if 8 in maps_by_snum and 9 in maps_by_snum:
+        w2_9 = ws2_by_snum.get(9, set())
+        w1_9 = ws1_by_snum.get(9, set())
+        for _ in range(32):
+            t8, t9 = maps_by_snum[8], maps_by_snum[9]
+            flips_89 = [k for k in sorted(set(t8) & set(t9), key=int) if t8[k] != t9[k]]
+            if not flips_89:
+                break
+            progressed_89 = False
+            for k in flips_89:
+                want, have = t8[k], t9[k]
+                if want in ("dex", "int") and k in w2_9:
+                    continue
+                donors = [
+                    d
+                    for d in sorted(t9, key=int)
+                    if d != k
+                    and t9[d] == want
+                    and not (have in ("dex", "int") and d in w2_9)
+                    and (d not in t8 or t8[d] != t9[d])
+                ]
+                donors.sort(
+                    key=lambda d: (
+                        0 if (d in t8 and t8[d] == have) else (1 if d not in t8 else 2),
+                        1 if (d in w1_9 or d in w2_9) else 0,
+                        int(d),
+                    )
+                )
+                for d in donors:
+                    trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                    trial[9][k] = want
+                    trial[9][d] = have
+                    if _transitions_legal(trial) and _stage_sets_legal(9, trial[9]):
+                        maps_by_snum = trial
+                        progressed_89 = True
+                        break
+                if progressed_89:
+                    break
+            if progressed_89:
+                continue
+            for k in flips_89:
+                if t8[k] in ("dex", "int") and k in w2_9:
+                    continue
+                trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                trial[9][k] = t8[k]
+                if _transitions_legal(trial) and _stage_sets_legal(9, trial[9]):
+                    maps_by_snum = trial
+                    progressed_89 = True
+                    break
+            if not progressed_89:
+                break
+
+    # 3d. Eliminate unnecessary Late -> Chase (stage 9 -> 10) travel flips without perturbing Acts 1-9!
     if 9 in maps_by_snum and 10 in maps_by_snum:
-        for _ in range(16):
+        w2_10 = ws2_by_snum.get(10, set())
+        w1_10 = ws1_by_snum.get(10, set())
+        t8_pin = maps_by_snum.get(8, {})
+        for _ in range(32):
             t9, t10 = maps_by_snum[9], maps_by_snum[10]
             flips_910 = [k for k in sorted(set(t9) & set(t10), key=int) if t9[k] != t10[k]]
             if not flips_910:
                 break
             progressed_910 = False
-            # Swap-pair cancellation (preserves exact STR/DEX/INT counts on Stage 9 or Stage 10!)
-            for idx_a, ka in enumerate(flips_910):
-                for kb in flips_910[idx_a + 1 :]:
-                    if t9[ka] == t10[kb] and t9[kb] == t10[ka]:
-                        for tgt_s, src_map in ((10, t9), (9, t10)):
-                            trial = {s: dict(m) for s, m in maps_by_snum.items()}
-                            trial[tgt_s][ka] = src_map[ka]
-                            trial[tgt_s][kb] = src_map[kb]
-                            if _transitions_legal(trial) and _stage_sets_legal(tgt_s, trial[tgt_s]):
-                                maps_by_snum = trial
-                                progressed_910 = True
-                                break
-                    if progressed_910:
+            # Count-preserving donor swap on Stage 10 (resolves 2-cycles, 3-cycles, and Chase-only donors; 0 change to Late!)
+            for k in flips_910:
+                want, have = t9[k], t10[k]
+                if want in ("dex", "int") and k in w2_10:
+                    continue
+                donors = [
+                    d
+                    for d in sorted(t10, key=int)
+                    if d != k
+                    and t10[d] == want
+                    and not (have in ("dex", "int") and d in w2_10)
+                    and (d not in t9 or t9[d] != t10[d])
+                ]
+                donors.sort(
+                    key=lambda d: (
+                        0 if (d in t9 and t9[d] == have) else (1 if d not in t9 else 2),
+                        1 if (d in w1_10 or d in w2_10) else 0,
+                        int(d),
+                    )
+                )
+                for d in donors:
+                    trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                    trial[10][k] = want
+                    trial[10][d] = have
+                    if _transitions_legal(trial) and _stage_sets_legal(10, trial[10]):
+                        maps_by_snum = trial
+                        progressed_910 = True
                         break
                 if progressed_910:
                     break
@@ -1659,7 +1731,9 @@ def plan_per_stage_travel_maps(
                     maps_by_snum = trial_c
                     progressed_910 = True
                     break
-                # Option B: align Late to Chase (0 change to Acts 1-8 or Chase).
+                # Option B: align Late to Chase ONLY if `k` is not pinned by Mid (never re-introduce Mid -> Late flips!).
+                if k in t8_pin and t8_pin[k] == t9[k]:
+                    continue
                 trial_l = {s: dict(m) for s, m in maps_by_snum.items()}
                 trial_l[9][k] = t10[k]
                 if _transitions_legal(trial_l) and _stage_sets_legal(9, trial_l[9]):
@@ -2573,13 +2647,14 @@ def stage_skill_bar(
             )
         )
     if use_sb:
-        bar_out.append(
-            (
-                "Sandblast",
-                sb_sups,
-                "<orange>{100 榮耀技能（20% 品質 13 秒）：}滿 100 榮耀召喚環繞沙盤持續輸出並抽取穿刺。",
-            )
+        sb_has_zerphi_bar = "Zerphi's Infamy" in sb_sups
+        sb_note = (
+            "<orange>{150 榮耀技能（沙暴衝擊 100＋澤菲的惡名 50；20% 品質 13 秒）：}"
+            "攻擊命中與其他技能祭血耗血同步累積榮耀，滿 150 榮耀召喚環繞沙盤大幅增傷並抽取穿刺。"
+            if sb_has_zerphi_bar
+            else "<orange>{100 榮耀技能（20% 品質 13 秒）：}滿 100 榮耀召喚環繞沙盤持續輸出並抽取穿刺。"
         )
+        bar_out.append(("Sandblast", sb_sups, sb_note))
     if use_sm:
         sm_note_end = (
             "<rgb(110, 195, 255)>{印記回球（停在 12 等）：}打王第一鍵，施放即切套裝 II 再疊連擊；暴擊獲高額暴傷並回球（普通 1／稀有 2／傳奇 3 顆）"
@@ -4276,7 +4351,7 @@ def assert_stage_legal(
             for c in inf["cats"]:
                 assert c not in seen_cats, f"Stage {stage_num} duplicate category '{c}' on {sk}: {sups}"
                 seen_cats.add(c)
-            if sn in exp3.LINEAGE_SUPPORTS:
+            if sn in exp3.LINEAGE_SUPPORTS or GM.get_gem_meta(sn).is_lineage:
                 assert sn not in seen_lineage, f"Stage {stage_num} duplicate Lineage Support {sn}!"
                 seen_lineage.add(sn)
     assert sp_used <= sp_cap, f"Stage {stage_num} Spirit {sp_used} > {sp_cap}"

@@ -1206,6 +1206,8 @@ def search_maa_supports(
                     ("Vorana's Siege", "Momentum", "Burgeon II", "Mobility", "Rage III"),
                     ("Vorana's Siege", "Momentum", "Burgeon II", "Close Combat II", "Rage III"),
                     ("Vorana's Siege", "Momentum", "Burgeon II", "Close Combat II", "Mobility"),
+                    ("Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Uruk's Smelting"),
+                    ("Burgeon II", "Close Combat II", "Momentum", "Rage III", "Uruk's Smelting"),
                 ]
             )
             if has_ele_cyc:
@@ -1359,6 +1361,26 @@ def search_maa_supports(
                 ("Supercritical", "Vorana's Siege", "Rigwald's Ferocity"),
                 ("Fire Attunement", "Vorana's Siege", "Rigwald's Ferocity"),
                 ("Fire Attunement", "Rageforged II", "Atalui's Bloodletting"),
+                # Zerphi's Infamy (`sup_str.lua:8916-8959`: 50% more Dmg, +50% inc AoE, 50 Glory = 1,000 Life on OTHER skills!)
+                ("Rakiata's Flow", "Close Combat II", "Zerphi's Infamy"),
+                ("Rakiata's Flow", "Fire Attunement", "Zerphi's Infamy"),
+                ("Rakiata's Flow", "Rageforged II", "Zerphi's Infamy"),
+                ("Rakiata's Flow", "Supercritical", "Zerphi's Infamy"),
+                ("Rakiata's Flow", "Heavy Swing", "Zerphi's Infamy"),
+                ("Rakiata's Flow", "Rigwald's Ferocity", "Zerphi's Infamy"),
+                ("Close Combat II", "Heavy Swing", "Zerphi's Infamy"),
+                ("Close Combat II", "Rageforged II", "Zerphi's Infamy"),
+                ("Close Combat II", "Supercritical", "Zerphi's Infamy"),
+                ("Close Combat II", "Atalui's Bloodletting", "Zerphi's Infamy"),
+                ("Close Combat II", "Rigwald's Ferocity", "Zerphi's Infamy"),
+                ("Close Combat II", "Vorana's Siege", "Zerphi's Infamy"),
+                ("Heavy Swing", "Rageforged II", "Zerphi's Infamy"),
+                ("Supercritical", "Rageforged II", "Zerphi's Infamy"),
+                ("Fire Attunement", "Rageforged II", "Zerphi's Infamy"),
+                # Uruk's Smelting (`sup_str.lua:8418-8454`) + Exploit Weakness honest Endgame competition
+                ("Close Combat II", "Rageforged II", "Uruk's Smelting"),
+                ("Close Combat II", "Heavy Swing", "Uruk's Smelting"),
+                ("Close Combat II", "Rageforged II", "Exploit Weakness"),
             ]
         )
         if wants_impale_sup:
@@ -1460,6 +1482,9 @@ def search_maa_supports(
                 ("Close Combat II", "Supercritical", "Heavy Swing", "Vorana's Siege"),
                 ("Close Combat II", "Fire Attunement", "Stoicism II", "Vorana's Siege"),
                 ("Close Combat II", "Pure Brutality", "Heavy Swing", "Atalui's Bloodletting"),
+                ("Close Combat II", "Hourglass", "Rageforged II", "Zerphi's Infamy"),
+                ("Close Combat II", "Supercritical", "Heavy Swing", "Zerphi's Infamy"),
+                ("Close Combat II", "Hourglass", "Rageforged II", "Uruk's Smelting"),
             ]
         )
 
@@ -1782,8 +1807,17 @@ def search_maa_supports(
                 best_sc, best_res, best_sb = sc, r, sb_s
         sb_ranked.sort(key=lambda kv: -kv[0])
         top_sb = [s for _, s in sb_ranked[:4]] or [best_sb]
+        # Ensure Lineage-swap Sandblast candidates (`Zerphi's Infamy`, `Uruk's Smelting`) always reach joint WC x SB
+        # even when `best_wc` already held that Lineage gem during step 5 (enforcing `Limit: 1` fairly across both!).
+        if allow_lineage_gen:
+            for _sb_swap in (
+                ("Close Combat II", "Hourglass", "Rageforged II", "Zerphi's Infamy"),
+                ("Close Combat II", "Hourglass", "Rageforged II", "Uruk's Smelting"),
+            ):
+                if _sb_swap in sb_cands_base and _sb_swap not in top_sb:
+                    top_sb.append(_sb_swap)
 
-        # 6. Joint top-WC x top-SB cross-check (catches Lineage swap between WC & SB, e.g. Atalui/Rigwald/Vorana!)
+        # 6. Joint top-WC x top-SB cross-check (catches Lineage swap between WC & SB, e.g. Atalui/Rigwald/Vorana/Zerphi!)
         joint_batch = [
             (wc_s, sb_s, best_bb, best_ss, best_wb, best_cyc, best_icry, best_bc, best_smark, best_rd)
             for wc_s in top_wc
@@ -2588,9 +2622,24 @@ def build_maa_whole_build_cost_ledger(
                 except KeyError:
                     _is_lin = False
             if _is_lin:
-                lp = float((lin_map.get(sn) or {}).get("price_div", 0.0))
-                sk_lin_cost += lp
-                lineage_supports_used.append({"name": sn, "skill": sk_name, "price_div": round(lp, 5)})
+                lp_entry = lin_map.get(sn)
+                if lp_entry is not None and lp_entry.get("price_div") is not None:
+                    lp = float(lp_entry["price_div"])
+                    sk_lin_cost += lp
+                    lineage_supports_used.append({"name": sn, "skill": sk_name, "price_div": round(lp, 5)})
+                else:
+                    # NEVER silently price an un-snapshotted Lineage support at 0.0 Div!
+                    lineage_supports_used.append({"name": sn, "skill": sk_name, "price_div": None})
+                    unknown_entries.append(
+                        {
+                            "category": "lineage_support_unpriced",
+                            "slot": sk_name,
+                            "name": sn,
+                            "price_div": None,
+                            "price_source": "unknown_unpriced",
+                            "reason": f"Lineage support absent from committed {econ_date} exchange snapshot",
+                        }
+                    )
             elif sn == "Comet" or sn in v4.LEGAL_BLASPHEMY_CURSES:
                 _act_lv = min(
                     20,
@@ -15522,6 +15571,7 @@ def _expand_and_select_late_chase_fun_comfort(
                 "ev_s": list(ss_d.get("Eviscerate") or ()),
                 "is_s": list(ss_d.get("Infernal Step") or ()),
                 "wc_s": list(ss_d.get("Worldcutter") or ()),
+                "sb_s": list(ss_d.get("Sandblast") or ()),
                 "ch_s": list(ss_d.get("Liberator's Chariot") or ()),
                 "sm_s": list(ss_d.get("Seething Metal") or ()),
                 "fa_s": list(ss_d.get("Fangs of Agnar") or ()),
@@ -17585,6 +17635,60 @@ def _expand_and_select_late_chase_fun_comfort(
                     _make_variant_payload(payload_by_label[lbl_ev], ss_override={"Eviscerate": _ep_bar}),
                     tmpl_by_label[lbl_ev],
                 )
+        # Also polish Worldcutter & Sandblast supports with Priority-1 Lineage candidates
+        # (Zerphi's Infamy & Uruk's Smelting) on top fun_comfort and boss-DPS seeds so
+        # refined_incumbent and top Eviscerate/Cyclone finalists compete honestly with the
+        # full Lineage pool (respecting Limit: 1 Lineage uniqueness & Late budget caps!).
+        _lin_fc_seeds: list[tuple[int, int, float, str]] = []
+        _lin_boss_seeds: list[tuple[float, str]] = []
+        for r_c, ok_c, lbl_c in fc_candidates_nomargin:
+            if not ok_c:
+                continue
+            off_c = r_c.get("offense") or {}
+            bd_c = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(r_c, t), _prov_ref)
+            _lin_fc_seeds.append(
+                (
+                    1 if bd_c["passes_floor"] >= 0.5 else 0,
+                    1 if bd_c["passes_fun_gate"] >= 0.5 else 0,
+                    float(bd_c["total"]),
+                    lbl_c,
+                )
+            )
+            _lin_boss_seeds.append((float(off_c["std"]["eff_dps_32m"]) + float(off_c["exp"]["eff_dps_32m"]), lbl_c))
+        _lin_fc_seeds.sort(key=lambda x: (-x[0], -x[1], -x[2], x[3]))
+        _lin_boss_seeds.sort(key=lambda x: (-x[0], x[1]))
+        _lin_seed_labels: list[str] = []
+        for _lbl_cand in [x[3] for x in _lin_fc_seeds[:6]] + [x[1] for x in _lin_boss_seeds[:2]]:
+            if _lbl_cand not in _lin_seed_labels:
+                _lin_seed_labels.append(_lbl_cand)
+        for lbl_lin in _lin_seed_labels:
+            p_lin = payload_by_label[lbl_lin]
+            ss_lin = p_lin.get("searched_supports") or {}
+            used_lin_by_skill = {sk: set(sups) for sk, sups in ss_lin.items() if isinstance(sups, list)}
+            rf_lin = (p_lin.get("manual_actions") or {}).get("rotation_flags") or {}
+            use_sb_lin = bool(rf_lin.get("use_sandblast", True))
+            has_ab_src = float(p_lin.get("armour_break_phys_pct", 0.0)) > 0.0
+            lin_cands = (("Zerphi's Infamy", "zerphi"),) + ((("Uruk's Smelting", "uruk"),) if has_ab_src else ())
+            for lin_gem, lin_tag in lin_cands:
+                # Respect Limit: 1 Lineage across the whole build — skip if already socketed on another skill.
+                owners = [sk for sk, sups in used_lin_by_skill.items() if lin_gem in sups]
+                target_skills = ["Worldcutter"] + (["Sandblast"] if use_sb_lin else [])
+                for sk_lin in target_skills:
+                    if owners and owners != [sk_lin]:
+                        continue
+                    cur_bar = list(ss_lin.get(sk_lin) or ())
+                    if not cur_bar or lin_gem in cur_bar:
+                        continue
+                    for idx_slot in range(len(cur_bar)):
+                        # Keep Worldcutter core combo/channel identity slots intact when swapping?
+                        # No — test every slot fairly so local optimality is guaranteed!
+                        new_bar = list(cur_bar)
+                        new_bar[idx_slot] = lin_gem
+                        _enqueue(
+                            f"{lbl_lin}|lin_{lin_tag}_{sk_lin[:2].lower()}{idx_slot}",
+                            _make_variant_payload(p_lin, ss_override={sk_lin: new_bar}),
+                            tmpl_by_label[lbl_lin],
+                        )
     n_cyc_polish = len(tasks) - n_round1 - n_anoint_sweep
     if len(tasks) > n_round1:
         _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[n_round1:])))
@@ -18685,7 +18789,8 @@ def main() -> None:
                         _hyb_comb_a6e <= 10
                         and _hyb_comb_em <= 10
                         and _hyb_em_obj >= new_em_obj - 1e-6
-                        and _hyb_c_sc >= max(new_c_sc, inc_c_sc) - 1e-6
+                        and _hyb_c_sc >= inc_c_sc - 1e-6
+                        and (_hyb_em_obj + _hyb_c_sc) >= (new_em_obj + new_c_sc) - 1e-6
                     ):
                         synced = _hyb_synced
                         camp_res = _hyb_camp

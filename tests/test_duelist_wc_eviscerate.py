@@ -499,15 +499,82 @@ def test_ataluis_bloodletting_on_eviscerate_uses_2pct_per_20_life_cap_40pct(save
 
 
 def test_zero_travel_flips_including_late_to_chase(saved_maa_results: dict) -> None:
-    """Blocker #5: Zero travel flips across all constrained transitions AND minimized/zero flips on Late -> Chase."""
+    """Blocker #5: Strictly 0 travel flips across ALL 9 transitions (Act 1->2->3->4->5->6->Early->Mid->Late->Chase)
+    in `maa_sword_results.json`, exported `master_at_arms_sword_10stage.xml`, and all 10 `.build` files."""
+    import itertools
+    import json
+    import xml.etree.ElementTree as ET
+    from pathlib import Path
+
     pa = saved_maa_results["progression_audit"]
     for trans_name, row in pa.items():
         assert int(row.get("travel_flips", 0)) == 0, f"{trans_name} has travel flips: {row}"
 
-    t9 = saved_maa_results["late"].get("travel_allocs") or {}
-    t10 = saved_maa_results["chase"].get("travel_allocs") or {}
-    flips_910 = [k for k in sorted(set(t9) & set(t10), key=int) if t9[k] != t10[k]]
-    assert flips_910 == [], f"Late -> Chase still has travel flips: {flips_910}"
+    # 1. Check ALL 9 transitions directly from `maa_sword_results.json`
+    acts = saved_maa_results["campaign_stages"]["acts"]
+    json_stages: list[tuple[str, dict[str, str]]] = [
+        (f"Act {i}", dict(acts[f"act_{i}"].get("travel_allocs") or {})) for i in range(1, 7)
+    ] + [
+        ("Early", dict(saved_maa_results["early"].get("travel_allocs") or {})),
+        ("Mid", dict(saved_maa_results["mid"].get("travel_allocs") or {})),
+        ("Late", dict(saved_maa_results["late"].get("travel_allocs") or {})),
+        ("Chase", dict(saved_maa_results["chase"].get("travel_allocs") or {})),
+    ]
+    for (lbl_a, ta), (lbl_b, tb) in itertools.pairwise(json_stages):
+        flips = [(k, ta[k], tb[k]) for k in sorted(set(ta) & set(tb), key=int) if ta[k] != tb[k]]
+        assert flips == [], f"JSON {lbl_a} -> {lbl_b} has travel flips: {flips}"
+
+    # 2. Check ALL 9 transitions directly from exported PoB2 XML (`AttributeOverride` str/dex/int nodes)
+    repo_root = Path(__file__).resolve().parents[1]
+    xml_path = repo_root / "builds" / "maa_sword_zh_tw" / "pob2" / "master_at_arms_sword_10stage.xml"
+    root = ET.parse(xml_path).getroot()
+    xml_specs = root.findall("./Tree/Spec")
+    assert len(xml_specs) == 10, f"Expected 10 PoB2 XML specs, got {len(xml_specs)}"
+    xml_maps: list[tuple[str, dict[str, str]]] = []
+    for spec in xml_specs:
+        ao = spec.find("./Overrides/AttributeOverride")
+        assert ao is not None, f"Missing AttributeOverride on {spec.attrib.get('title')}"
+        tmap: dict[str, str] = {}
+        for attr_key, attr_val in (("strNodes", "str"), ("dexNodes", "dex"), ("intNodes", "int")):
+            for nid in (ao.attrib.get(attr_key) or "").split(","):
+                nid = nid.strip()
+                if nid:
+                    tmap[nid] = attr_val
+        xml_maps.append((str(spec.attrib.get("title") or ""), tmap))
+    for (lbl_a, ta), (lbl_b, tb) in itertools.pairwise(xml_maps):
+        flips = [(k, ta[k], tb[k]) for k in sorted(set(ta) & set(tb), key=int) if ta[k] != tb[k]]
+        assert flips == [], f"PoB2 XML {lbl_a} -> {lbl_b} has travel flips: {flips}"
+
+    # 3. Check ALL 9 transitions directly from all 10 exported `.build` files
+    stages_dir = repo_root / "builds" / "maa_sword_zh_tw" / "stages"
+    build_names = [
+        "Master_at_Arms_Sword_Act_1.build",
+        "Master_at_Arms_Sword_Act_2.build",
+        "Master_at_Arms_Sword_Act_3.build",
+        "Master_at_Arms_Sword_Act_4.build",
+        "Master_at_Arms_Sword_Act_5.build",
+        "Master_at_Arms_Sword_Act_6.build",
+        "Master_at_Arms_Sword_Early_Endgame.build",
+        "Master_at_Arms_Sword_Mid_Endgame.build",
+        "Master_at_Arms_Sword_Late_Endgame.build",
+        "Master_at_Arms_Sword_Chase.build",
+    ]
+    build_maps: list[tuple[str, dict[str, str]]] = []
+    for bname in build_names:
+        bdata = json.loads((stages_dir / bname).read_text(encoding="utf-8"))
+        bmap: dict[str, str] = {}
+        for entry in bdata.get("passives") or ():
+            txt = str(entry.get("additional_text") or "")
+            if "力量" in txt:
+                bmap[str(entry["id"])] = "str"
+            elif "敏捷" in txt:
+                bmap[str(entry["id"])] = "dex"
+            elif "智慧" in txt:
+                bmap[str(entry["id"])] = "int"
+        build_maps.append((bname, bmap))
+    for (lbl_a, ta), (lbl_b, tb) in itertools.pairwise(build_maps):
+        flips = [(k, ta[k], tb[k]) for k in sorted(set(ta) & set(tb)) if ta[k] != tb[k]]
+        assert flips == [], f".build {lbl_a} -> {lbl_b} has travel flips: {flips}"
 
 
 # ---------------------------------------------------------------------------
