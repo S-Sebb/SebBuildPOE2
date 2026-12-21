@@ -374,6 +374,18 @@ TRIGGERED_EXCLUDED_SUPPORTS: frozenset[str] = frozenset(
     }
 )
 
+# GGPK PoE2 1.0 Support Gems with empty `requireSkillTypes` AND empty `excludeSkillTypes`
+# that PoE2DB omits from per-skill reverse `Supported By` tables (`CalcTools.lua:132`):
+# - `Uruk's Smelting` (`Data/Skills/sup_str.lua:8418-8454`)
+# - `Breachlord's Rift` (`Data/Skills/other.lua:2998-3040`)
+# (`Dialla's Desire` is handled separately because it requires leveled skills.)
+_GGPK_UNRESTRICTED_SUPPORTS: frozenset[str] = frozenset(
+    {
+        "uruk's smelting",
+        "breachlord's rift",
+    }
+)
+
 
 def is_triggerable_spell_gem(gm: GemMeta) -> bool:
     """Return True iff ``gm`` is a socketable, non-innate PoE2 1.0 Spell gem with GGPK ``Triggerable`` type."""
@@ -1423,6 +1435,90 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         support_req_dex=0,
         support_req_int=5,
     ),
+    GemMeta(
+        name="Oisin's Oath",
+        metadata_id="Metadata/Items/Gems/SupportGemOisinsOath",
+        all_metadata_ids=(
+            "Metadata/Items/Gems/SupportGemOisinsOath",
+            "Metadata/Items/Gems/SkillGemOisinsOathSupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:637-653,sup_int.lua:7442-7471",
+        tier=None,
+        min_level=1,
+        req_level=65,
+        cost_multiplier_pct=100,
+        categories=("Mana Leech",),
+        tags=("Support", "Lineage"),
+        is_lineage=True,
+        support_req_str=0,
+        support_req_dex=0,
+        support_req_int=5,
+    ),
+    GemMeta(
+        name="Zerphi's Infamy",
+        metadata_id="Metadata/Items/Gem/SupportGemZerphisLegacy",
+        all_metadata_ids=(
+            "Metadata/Items/Gem/SupportGemZerphisLegacy",
+            "Metadata/Items/Gems/SkillGemZerphisLegacySupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:12137-12155,sup_str.lua:8916-8959",
+        tier=None,
+        min_level=1,
+        req_level=65,
+        cost_multiplier_pct=100,
+        categories=("Zerphi's Legacy",),
+        tags=("Support", "Lineage", "Warcry"),
+        is_lineage=True,
+        support_req_str=5,
+        support_req_dex=0,
+        support_req_int=0,
+    ),
+    GemMeta(
+        name="Uruk's Smelting",
+        metadata_id="Metadata/Items/Gems/SupportGemUruksSmelting",
+        all_metadata_ids=(
+            "Metadata/Items/Gems/SupportGemUruksSmelting",
+            "Metadata/Items/Gems/SkillGemUruksSmeltingSupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:9473-9489,sup_str.lua:8418-8454",
+        tier=None,
+        min_level=1,
+        req_level=65,
+        cost_multiplier_pct=100,
+        categories=("Armour Demolisher",),
+        tags=("Support", "Lineage", "Physical"),
+        is_lineage=True,
+        support_req_str=5,
+        support_req_dex=0,
+        support_req_int=0,
+    ),
+    GemMeta(
+        name="Breachlord's Rift",
+        metadata_id="Metadata/Items/Gem/SupportGemBreachlordsRift",
+        all_metadata_ids=(
+            "Metadata/Items/Gem/SupportGemBreachlordsRift",
+            "Metadata/Items/Gems/SkillGemBreachlordsRiftSupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:21498-21516,other.lua:2998-3040",
+        tier=None,
+        min_level=1,
+        req_level=65,
+        cost_multiplier_pct=100,
+        categories=("Armour Break",),
+        tags=("Support", "Lineage", "Lightning", "Cold"),
+        is_lineage=True,
+        support_req_str=0,
+        support_req_dex=0,
+        support_req_int=0,
+    ),
 )
 
 
@@ -1450,10 +1546,23 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
                 and prev.support_req_int == 0
                 and (extra.support_req_str > 0 or extra.support_req_dex > 0 or extra.support_req_int > 0)
             )
-            if prev.tier is None or prev.cost_multiplier_pct is None or missing_reqs:
+            missing_ids = any(mid not in prev.all_metadata_ids for mid in extra.all_metadata_ids)
+            if (
+                prev.tier is None
+                or prev.req_level is None
+                or prev.cost_multiplier_pct is None
+                or missing_reqs
+                or missing_ids
+            ):
                 out[extra.name] = replace(
                     prev,
+                    all_metadata_ids=(
+                        tuple(dict.fromkeys((*prev.all_metadata_ids, *extra.all_metadata_ids)))
+                        if missing_ids
+                        else prev.all_metadata_ids
+                    ),
                     tier=prev.tier if prev.tier is not None else extra.tier,
+                    req_level=prev.req_level if prev.req_level is not None else extra.req_level,
                     cost_multiplier_pct=(
                         prev.cost_multiplier_pct if prev.cost_multiplier_pct is not None else extra.cost_multiplier_pct
                     ),
@@ -1825,12 +1934,17 @@ def validate_skill_bar_legality(
                     f"Skill {gm.name!r}: support {sm.name!r} requires Lv{sm.req_level} > character Lv{char_lv}"
                 )
 
-            # Grim_Bargain.txt:166 omits Dialla's Desire from its reverse list.
-            # Diallas_Desire.txt:12 and GGPK sup_int.lua:3014-3020 allow any
-            # skill with levels. Require evidence of scaling on the host.
-            supports_leveled_skill = sm.name == "Dialla's Desire" and len(gm.level_table) > 1
+            # PoE2DB omits GGPK supports with empty requireSkillTypes & excludeSkillTypes from reverse
+            # Supported By lists (`Dialla's Desire` sup_int.lua:3018-3020, `Uruk's Smelting` sup_str.lua:8423-8425,
+            # `Breachlord's Rift` other.lua:3003-3005).
+            # - Dialla's Desire requires a skill with levels (`Diallas_Desire.txt:12`).
+            # - Uruk's Smelting & Breachlord's Rift have unrestricted GGPK type rules (`CalcTools.lua:132`).
             norm_sm = _norm_key(sm.name)
-            supports_meta_host = bool(supports_leveled_skill or (gm.supported_by and norm_sm in gm.supported_by))
+            supports_leveled_skill = sm.name == "Dialla's Desire" and len(gm.level_table) > 1
+            supports_unrestricted_ggpk = norm_sm in _GGPK_UNRESTRICTED_SUPPORTS
+            supports_meta_host = bool(
+                supports_leveled_skill or supports_unrestricted_ggpk or (gm.supported_by and norm_sm in gm.supported_by)
+            )
             if gm.name in TRIGGER_SPELL_META_HOSTS and not supports_meta_host:
                 if norm_sm in TRIGGERED_EXCLUDED_SUPPORTS:
                     errors.append(
