@@ -1755,6 +1755,36 @@ def plan_per_stage_travel_maps(
             if progressed_910:
                 continue
             for k in flips_910:
+                # Option 0: when Late holds a non-STR node on a shared Late∩Chase node that Chase wants as STR,
+                # try a count-preserving donor swap on Late (moving Late's dex/int onto a Late-only STR node with
+                # the same WS membership) so neither Late's totals nor Chase's STR/Life are harmed!
+                if t9[k] in ("dex", "int") and t10[k] == "str" and not (k in t8_pin and t8_pin[k] == t9[k]):
+                    w2_9 = ws2_by_snum.get(9, set())
+                    w1_9 = ws1_by_snum.get(9, set())
+                    k_in_w2 = k in w2_9
+                    k_in_w1 = k in w1_9
+                    late_donors = [
+                        d
+                        for d in sorted(t9, key=int)
+                        if d != k
+                        and d not in t10
+                        and t9[d] == "str"
+                        and (d in w2_9) == k_in_w2
+                        and (d in w1_9) == k_in_w1
+                        and not (d in t8_pin and t8_pin[d] == "str")
+                    ]
+                    swapped_l = False
+                    for d in late_donors:
+                        trial_l9 = {s: dict(m) for s, m in maps_by_snum.items()}
+                        trial_l9[9][k] = "str"
+                        trial_l9[9][d] = t9[k]
+                        if _transitions_legal(trial_l9) and _stage_sets_legal(9, trial_l9[9]):
+                            maps_by_snum = trial_l9
+                            progressed_910 = True
+                            swapped_l = True
+                            break
+                    if swapped_l:
+                        break
                 # Option A: align Chase to Late (0 change to Late).
                 trial_c = {s: dict(m) for s, m in maps_by_snum.items()}
                 trial_c[10][k] = t9[k]

@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 頂配",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋狂戰\n<rgb(255, 220, 110)>{塗油：}壯漢｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{套裝 I 清怪：}風切突刺＋鮮血狂怒補球→剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}印記→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{狂戰注意：}盛怒每秒扣血，請保持偷取",
+  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋狂戰\n<rgb(255, 220, 110)>{塗油：}風格轉換｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{套裝 I 清怪：}風切突刺＋鮮血狂怒補球→剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}印記→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{狂戰注意：}盛怒每秒扣血，請保持偷取",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -13,11 +13,13 @@
       ]
     },
     {
-      "id": "spell_suppression14",
+      "id": "accuracy6",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2,
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
       "id": "area_attacks12",
@@ -150,13 +152,6 @@
       ]
     },
     {
-      "id": "spell_suppression8",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "area_attacks9",
       "level_interval": [
         1,
@@ -187,15 +182,6 @@
     },
     {
       "id": "projectiles21_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2,
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
-    },
-    {
-      "id": "area_of_effect23",
       "level_interval": [
         1,
         100
@@ -258,7 +244,7 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "area_attacks27",
+      "id": "criticals70",
       "level_interval": [
         1,
         100
@@ -272,15 +258,6 @@
       ],
       "weapon_set": 1,
       "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
-    },
-    {
-      "id": "area_of_effect1",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2,
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
       "id": "criticals25_",
@@ -393,6 +370,15 @@
       ]
     },
     {
+      "id": "accuracy17",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2,
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
+    },
+    {
       "id": "attack_speed4",
       "level_interval": [
         1,
@@ -429,7 +415,21 @@
       ]
     },
     {
+      "id": "criticals69",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed33",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals73",
       "level_interval": [
         1,
         100
@@ -525,6 +525,15 @@
         1,
         100
       ]
+    },
+    {
+      "id": "accuracy14",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2,
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
       "id": "strength79",
@@ -764,15 +773,6 @@
       ],
       "weapon_set": 2,
       "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "projectiles20",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2,
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
       "id": "attributes65",
@@ -1578,7 +1578,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 220, 110)>{頂配：}悉妮蔻拉之眼（恆星項鍊）\n基底詞綴：+6 點全部能力值\n+900 命中值；+900 閃避值；不會被致盲；絕對暴擊；偷取 3% 物理攻擊傷害作為生命；已汙染\n塗油：壯漢",
+      "additional_text": "<rgb(255, 220, 110)>{頂配：}悉妮蔻拉之眼（恆星項鍊）\n基底詞綴：+6 點全部能力值\n+900 命中值；+900 閃避值；不會被致盲；絕對暴擊；偷取 3% 物理攻擊傷害作為生命；已汙染\n塗油：風格轉換",
       "unique_name": "Hinekora's Sight"
     },
     {

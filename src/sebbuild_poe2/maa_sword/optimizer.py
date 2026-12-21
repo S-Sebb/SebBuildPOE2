@@ -13534,6 +13534,7 @@ def optimize_endgame_passive_tree_recursive(
                     and not effective_nodes.get(i, {}).get("isMastery")
                     and effective_nodes.get(i, {}).get("name") != anoint_name
                 }
+                path_allowed = set(extra)
                 if recovering:
                     extra = {i for i in extra if _is_life_or_defense_node(i, tg.eff_nodes)}
                 else:
@@ -13542,6 +13543,7 @@ def optimize_endgame_passive_tree_recursive(
                         for i in extra
                         if float(_score_maa_passive_node(i, tg.eff_nodes, has_blood_magic=has_bm)) > 0.0
                     }
+                    path_allowed = set(extra)
                 if not extra:
                     continue
 
@@ -13622,7 +13624,7 @@ def optimize_endgame_passive_tree_recursive(
                     extra,
                     vals,
                     protected=prot,
-                    avoid=frontier - extra,
+                    avoid=frontier - path_allowed - cur,
                     max_hops=max_hops,
                     width=eff_width,
                 ):
@@ -17025,12 +17027,13 @@ def _expand_and_select_late_chase_fun_comfort(
                             {
                                 "clear_skill_mode": "eviscerate",
                                 "asc_preset_override": "malice_ruin_karui_bs",
-                                "gs_override": {"use_ws3_greentusk": True},
+                                "gs_override": {"use_ws3_greentusk": True, "ring2_mode": "rare"},
                                 "rot_override": {
                                     "use_icry": False,
                                     "use_rending_dash": True,
                                     "map_charge_route": "rd_kill",
                                 },
+                                "opt_override": {"use_blood_rage": False},
                                 "ss_override": {
                                     "Eviscerate": [
                                         "Heavy Swing",
@@ -17043,6 +17046,68 @@ def _expand_and_select_late_chase_fun_comfort(
                                 "clear_benchmark": True,
                                 "drop_travel": True,
                             },
+                        ),
+                        *(
+                            [
+                                (
+                                    "ws3_greentusk_unset_ring_eviscerate_clear_ref",
+                                    {
+                                        "clear_skill_mode": "eviscerate",
+                                        "asc_preset_override": "malice_ruin_karui_bs",
+                                        "gs_override": {
+                                            "ring2_mode": "unset_ring",
+                                            "use_ws3_greentusk": True,
+                                            "gloves_rune": "Perfect Body Rune",
+                                        },
+                                        "rot_override": {
+                                            "use_icry": False,
+                                            "use_rending_dash": True,
+                                            "map_charge_route": "rd_kill",
+                                        },
+                                        "opt_override": {"use_blood_rage": True},
+                                        "ss_override": {
+                                            "Eviscerate": [
+                                                "Heavy Swing",
+                                                "Close Combat II",
+                                                "Rageforged II",
+                                                "Brutality II",
+                                                "Rage III",
+                                            ],
+                                            "Blood Rage": [],
+                                        },
+                                        "anoint_override": "Stylebender",
+                                        "clear_benchmark": True,
+                                        "drop_travel": True,
+                                    },
+                                ),
+                                (
+                                    "unset_ring_ev_br_pc_stylebender",
+                                    {
+                                        "clear_skill_mode": "eviscerate",
+                                        "asc_preset_override": "malice_ruin_karui_bs",
+                                        "gs_override": {
+                                            "ring2_mode": "unset_ring",
+                                            "use_ws3_greentusk": False,
+                                            "gloves_rune": "Perfect Body Rune",
+                                        },
+                                        "opt_override": {"use_blood_rage": True},
+                                        "ss_override": {
+                                            "Eviscerate": [
+                                                "Heavy Swing",
+                                                "Close Combat II",
+                                                "Brutality II",
+                                                "Perpetual Charge",
+                                                "Rage III",
+                                            ],
+                                            "Blood Rage": [],
+                                        },
+                                        "anoint_override": "Stylebender",
+                                        "drop_travel": True,
+                                    },
+                                ),
+                            ]
+                            if t == "chase"
+                            else []
                         ),
                         (
                             "unset_ring_ev_br_pc",
@@ -18302,6 +18367,20 @@ def _expand_and_select_late_chase_fun_comfort(
                     f"{lbl_ev}|ev_polish={_ep_lbl}",
                     _make_variant_payload(payload_by_label[lbl_ev], ss_override={"Eviscerate": _ep_bar}),
                     tmpl_by_label[lbl_ev],
+                )
+        for _, lbl_ev_fc in _ev_comfort_seeds[:3]:
+            for an_nm in (
+                "Stylebender",
+                "Deep Trance",
+                "Honed Blade",
+                "Battle Trance",
+                "Concussive Attack",
+                "Temporal Mastery",
+            ):
+                _enqueue(
+                    f"{lbl_ev_fc}|ev_anoint_polish={an_nm}",
+                    _make_variant_payload(payload_by_label[lbl_ev_fc], anoint_override=an_nm),
+                    tmpl_by_label[lbl_ev_fc],
                 )
         # Also polish Worldcutter & Sandblast supports with Priority-1 Lineage candidates
         # (Zerphi's Infamy & Uruk's Smelting) on top fun_comfort and boss-DPS seeds so

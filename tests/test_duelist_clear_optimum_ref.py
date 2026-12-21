@@ -232,3 +232,39 @@ def test_clear_ref_covers_9slot_ws3_greentusk_no_icry_eviscerate_challenger(tier
     assert float(row["clearing"]["clear_dps"]) >= 0.75 * max(float(ref["opt_clear"]), chal_clr), (
         f"{tier} winner clear ({row['clearing']['clear_dps']:,.0f}) < 75% of 9-slot challenger ({chal_clr:,.0f})"
     )
+
+
+def test_chase_clear_ref_covers_10slot_unset_ring_ws3_greentusk_stylebender_challenger() -> None:
+    """PR #83 R3: Chase Clear ref must include 10-slot Unset Ring + Blood Rage + ws3_greentusk + Stylebender + RF2."""
+    row = _row("chase")
+    ev_rfbr_bar = ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"]
+    p_chal = opt._make_fc_variant_payload(
+        row,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"ring2_mode": "unset_ring", "use_ws3_greentusk": True, "gloves_rune": "Perfect Body Rune"},
+        rot_override={"use_icry": False, "use_rending_dash": True, "map_charge_route": "rd_kill"},
+        opt_override={"use_blood_rage": True},
+        ss_override={"Eviscerate": ev_rfbr_bar, "Blood Rage": []},
+        anoint_override="Stylebender",
+        clear_benchmark=True,
+        fit_skill_slots=True,
+        drop_travel=True,
+    )
+    _idx, res, ledger, err = opt._worker_maa_fun_comfort_eval((0, "chase", p_chal))
+    assert res is not None, err
+    assert opt._is_maa_fc_hard_ok("chase", res, ledger, use_search_margin=False), (
+        "chase 10-slot Unset Ring + ws3_greentusk + Stylebender Clear challenger failed hard_ok"
+    )
+    assert res["skill_gem_slots"]["used"] == 10 and res["skill_gem_slots"]["max"] == 10
+    assert res["skill_gem_slots"]["legal"] is True
+    assert "Rending Dash" in res["skill_gem_slots"]["socketed"]
+    assert "Blood Rage" in res["skill_gem_slots"]["socketed"]
+    chal_clr = float(res["clearing"]["clear_dps"])
+    ref = row["search_evidence"]["damage_optimum_ref"]
+    assert float(ref["opt_clear"]) >= chal_clr - 1.0, (
+        f"chase opt_clear ({ref['opt_clear']:,.0f}) missed 10-slot Unset Ring + Stylebender challenger ({chal_clr:,.0f})"
+    )
+    assert float(row["clearing"]["clear_dps"]) >= 0.75 * max(float(ref["opt_clear"]), chal_clr), (
+        f"chase winner clear ({row['clearing']['clear_dps']:,.0f}) < 75% of 10-slot challenger ({chal_clr:,.0f})"
+    )
