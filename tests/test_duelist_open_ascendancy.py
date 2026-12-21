@@ -538,9 +538,22 @@ def test_cyclone_dw_mitigates_hands_independently_and_ezomyte_curse_and_cold_lee
         r_ll_0["offense"]["sustain_detail"]["avg_eff_leech_s"], rel=5e-3
     )
 
-    # On Agnar (heavy cold, low phys), cold_leech_enabled strictly increases life leech
+    # On Agnar (heavy cold, low phys), cold_leech_enabled strictly increases life leech when below the 10% cap
     gs_ag = dataclasses.replace(iv4.MaaGearSpec.from_dict(p_late["gear_spec"]), sword_base="Agnar")
-    its_ag = iv4.build_maa_architecture_items("late", gs_ag, anoint_name=str(p_late.get("anoint_name") or ""))
+    its_ag = [
+        dataclasses.replace(
+            it,
+            computed_global={
+                **it.computed_global,
+                **(
+                    {"phys_life_leech": float(it.computed_global["phys_life_leech"]) * 0.2}
+                    if "phys_life_leech" in it.computed_global
+                    else {}
+                ),
+            },
+        )
+        for it in iv4.build_maa_architecture_items("late", gs_ag, anoint_name=str(p_late.get("anoint_name") or ""))
+    ]
     its_ag_nocl = [
         dataclasses.replace(
             it,
@@ -1157,11 +1170,14 @@ def test_r2_knight_search_budget_and_refinement_blueprint(saved_maa_results: dic
 def test_r2_exporter_parity_spirit_knight_flasks_defensive_style(saved_maa_results: dict) -> None:
     """Exporter includes Dread Banner/Wind Dancer/HoI/HoT, Knight root 39383 + Squire + Vulnerability, Lavianga's, and 57008 text."""
     p_late = _make_base_late_payload(saved_maa_results)
-    # 1. Dread Banner + War Banner + Berserk (84/100 Spirit, empty Berserk supports) must pass legality
-    r_db, _, _, _, _ = _replay_quick("late", p_late, spirit_preset="db_wb_berserk", heralds=[])
+    # 1. Dread Banner + War Banner + Berserk (84/100 Spirit, empty Berserk supports) must pass legality (<= 9 slots)
+    r_db, _, _, _, _ = _replay_quick(
+        "late", p_late, spirit_preset="db_wb_berserk", heralds=[], clear_skill_mode="cyclone"
+    )
     sbar_db = B.stage_skill_bar(9, r_db)
     assert "Dread Banner" in {sk for sk, _, _ in sbar_db}
-    sp_used, _ = B.assert_stage_legal(9, sbar_db, 95, 400, 300, 200, 99, 100)
+    unset_db = sum(1 for it in (r_db.get("gear_summary") or ()) if str(it.get("base") or "") == "Unset Ring")
+    sp_used, _ = B.assert_stage_legal(9, sbar_db, 95, 400, 300, 200, 99, 100, extra_skill_slots=unset_db)
     assert sp_used <= 100
 
     # Wind Dancer, Herald of Ice, Herald of Thunder are emitted when active
@@ -1177,7 +1193,16 @@ def test_r2_exporter_parity_spirit_knight_flasks_defensive_style(saved_maa_resul
     k_alloc = _prune_leaves({str(n) for n in p_late["alloc_nodes"]}, 1, root, tg_k, keep_k)
     r_k, _, k_items, k_jwls, k_disc = _replay_quick(
         "late",
-        p_late,
+        {
+            **p_late,
+            "manual_actions": {
+                **(p_late.get("manual_actions") or {}),
+                "rotation_flags": {
+                    **((p_late.get("manual_actions") or {}).get("rotation_flags") or {}),
+                    "use_sand_scour": False,
+                },
+            },
+        },
         asc_id="Duelist2",
         asc_name="Knight",
         asc_nodes=[n for n in kp["nodes"] if str(n) != "39383"],
@@ -1186,6 +1211,7 @@ def test_r2_exporter_parity_spirit_knight_flasks_defensive_style(saved_maa_resul
         defensive_style="none",
         spirit_preset="db_wb_berserk",
         heralds=[],
+        clear_skill_mode="cyclone",
         alloc_nodes=k_alloc,
         weapon_set_1_nodes=[],
         weapon_set_2_nodes=[],
@@ -1308,6 +1334,11 @@ def test_r2_redblade_banner_double_power_and_datamine_file(saved_maa_results: di
             travel_allocs_override=None,
         )
 
+    # Strict Weapon-Set Mastery Isolation (`Master_at_Arms.txt:49`):
+    # - `asc_ruin` keeps Malice (`8478`) on Set II and Ruin (`32805`) on Set I -> ZERO Ruin leak into Set II bossing (4 charges)!
+    # - Replacing Set II Malice (`8478`) with Ruin (`32805`) puts Ruin on Set II -> 5 empowered attacks!
+    asc_ws2_ruin = [n for n in asc_ruin if str(n) != "8478"]
     assert _run(items_plain, asc_no_ruin, False)["duelist_mechanics"]["icry_max_emp_charges"] == 2
     assert _run(items_rb, asc_no_ruin, True)["duelist_mechanics"]["icry_max_emp_charges"] == 4
-    assert _run(items_rb, asc_ruin, True)["duelist_mechanics"]["icry_max_emp_charges"] == 5
+    assert _run(items_rb, asc_ruin, True)["duelist_mechanics"]["icry_max_emp_charges"] == 4
+    assert _run(items_rb, asc_ws2_ruin, True)["duelist_mechanics"]["icry_max_emp_charges"] == 5

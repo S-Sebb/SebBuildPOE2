@@ -2090,15 +2090,17 @@ def refine_anoints(pack: dict, *, workers: int = 4) -> None:
     for tier in TIERS:
         row = pack[tier]
         cap = optimizer.MAA_ANOINT_BUDGET_DIV[tier]
-        if tier == "early" or cap == 0:
+        if cap == 0 or (
+            tier == "early"
+            and not row.get("alloc_nodes")
+            and "whole_build_cost_ledger" not in (row.get("search_evidence") or {})
+        ):
             row.setdefault("search_evidence", {})["final_anoints"] = {
                 "checked": 0,
                 "passed_simulation": 0,
                 "selected": row.get("anoint_name") or "",
                 "skipped": True,
-                "reason": (
-                    "Early tier is un-anointed by repository invariant" if tier == "early" else "anoint budget is 0"
-                ),
+                "reason": "anoint budget is 0",
             }
             continue
         taken = set(row["alloc_nodes"]) | set(row["weapon_set_1_nodes"]) | set(row.get("disconnected_nodes", ()))
@@ -2158,12 +2160,51 @@ def refine_anoints(pack: dict, *, workers: int = 4) -> None:
         row = pack[tier]
         short_names, e_lo, e_hi, n_valid_screen = exact_meta[tier]
         scores = exact_scores[e_lo:e_hi]
+        base_legal = bool(scores and short_names and short_names[0] == names[0] and scores[0] is not None)
         valid = [(score, name) for score, name in zip(scores, short_names, strict=True) if score is not None]
         for score, name in sorted(valid, key=lambda pair: (-pair[0], pair[1])):
-            if name == names[0]:
+            if base_legal and name == names[0]:
                 break
             trial = dict(row, anoint_name=name)
-            result, _, items, *_ = optimizer._replay_tier(tier, trial)
+            result, _, items, jwls, disc = optimizer._replay_tier(tier, trial)
+            ws1_ok = True
+            if row.get("weapon_set_1_nodes"):
+                asc_l = row.get("asc_nodes") or ()
+                _aid_a, _, _ = builder._resolve_duelist_asc_meta(asc_l, row)
+                w_red_a = 0.0 if _aid_a == "Duelist2" else (50.0 if ("1718" in asc_l) else 20.0)
+                agg_a = builder.v3items.aggregate_v3_loadout(
+                    [it for it in items if not it.slot.startswith("Jewel")] if jwls is not None else items,
+                    weapon_attr_red_pct=w_red_a,
+                    giants_blood=bool(row.get("giants_blood", False)),
+                )
+                gg_a = agg_a["global"]
+                ws1_full_a = sorted(
+                    (set(row["alloc_nodes"]) - set(row["weapon_set_2_nodes"])) | set(row["weapon_set_1_nodes"]),
+                    key=int,
+                )
+                tmap_a = builder.complete_stage_travel_map(
+                    set(row["alloc_nodes"]) | set(row["weapon_set_1_nodes"]),
+                    dict(result.get("travel_allocs") or {}),
+                    ws1_nodes=set(row["weapon_set_1_nodes"]),
+                )
+                _, s1_a, d1_a, i1_a = builder.eval_stage_attrs(
+                    ws1_full_a,
+                    tmap_a,
+                    float(gg_a.get("str", 0.0)),
+                    float(gg_a.get("dex", 0.0)),
+                    float(gg_a.get("int", 0.0)),
+                    jewel_loadout=jwls,
+                    disconnected_nodes=disc or None,
+                    amulet_anoint=name,
+                )
+                at_a = result["attributes"]
+                ws1_ok = (
+                    s1_a >= max(int(agg_a["req_str"]), int(at_a["req_str"]))
+                    and d1_a >= max(int(agg_a["req_dex"]), int(at_a["req_dex"]))
+                    and i1_a >= max(int(agg_a["req_int"]), int(at_a["req_int"]))
+                )
+            if not ws1_ok:
+                continue
             audit = optimizer.build_maa_whole_build_cost_ledger(
                 tier,
                 dict(trial, jewel_summary=result["jewel_summary"], attributes=result["attributes"]),
@@ -2171,7 +2212,14 @@ def refine_anoints(pack: dict, *, workers: int = 4) -> None:
                 row["gear_spec"].get("special_variants", ()),
                 anoint_name=name,
             )
-            if audit["within_known_budget_gate"] and _preserves_fc_gate(tier, row, result):
+            fc_ok = (
+                _preserves_fc_gate(tier, row, result)
+                if base_legal
+                else optimizer._passes_fc_polish_gate(
+                    tier, dict(result, search_evidence=row.get("search_evidence") or {})
+                )
+            )
+            if audit["within_known_budget_gate"] and fc_ok:
                 row["anoint_name"] = name
                 break
         row["search_evidence"]["final_anoints"] = {
@@ -2331,7 +2379,17 @@ def _physical_swords(tier: str, spec: dict):
 def _choose_sword(row: dict, tier: str, options: list[dict], scores: list) -> bool:
     ref = scores[0]
     if not ref or not ref["legal"]:
-        raise ValueError(f"{tier} failed physical sword baseline replay")
+        try:
+            _dbg_res = optimizer._replay_tier(tier, dict(row, gear_spec=options[0]))[0]
+            _dbg_msg = (
+                f"gates={optimizer._tier_gate_failure_reason(_dbg_res, tier)} "
+                f"sustain=({_dbg_res['bossing']['sustain_ok']},{_dbg_res['clearing']['clear_sustain_ok']}) "
+                f"attrs={_dbg_res.get('attributes')} spirit={_dbg_res.get('spirit')} "
+                f"slots={_dbg_res.get('skill_gem_slots')}"
+            )
+        except (AssertionError, ValueError, KeyError, RuntimeError) as _dbg_exc:
+            _dbg_msg = f"replay_exc={_dbg_exc!r}"
+        raise ValueError(f"{tier} failed physical sword baseline replay (ref={ref}, {_dbg_msg})")
     eligible = [
         i for i, m in enumerate(scores) if m and m["legal"] and _mapping_ehp_qualified(tier, m["mapping_ehp_est"])
     ]
@@ -2580,9 +2638,10 @@ def replay_progression(pack: dict) -> dict:
         if not result or not result["legal"]:
             raise ValueError(f"{tier} failed final Sword replay after travel planning")
         evidence = row["search_evidence"]
-        stats = evidence["recursive_tree_search"]
-        stats.setdefault("before_progression", stats["final_metrics"])
-        stats["final_metrics"] = result
+        stats = evidence.get("recursive_tree_search")
+        if isinstance(stats, dict):
+            stats.setdefault("before_progression", stats["final_metrics"])
+            stats["final_metrics"] = result
         if "low_button_playstyle_comparison" in evidence:
             evidence["low_button_playstyle_comparison"] = optimizer._final_playstyle_comparison(row, tier)
     return synced

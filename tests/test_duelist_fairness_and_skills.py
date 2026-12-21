@@ -507,7 +507,13 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
         anoint_name="Ingenuity",
         spirit_preset="blink_berserk",
         heralds=[],
-        gear_spec={**p_chase["gear_spec"], "body_mode": "temporalis", "helm_rune": "Quipolatl's Soul Core of Flow"},
+        gear_spec={
+            **p_chase["gear_spec"],
+            "body_mode": "temporalis",
+            "amulet_mode": "rare_melee_spirit_attr",
+            "helm_rune": "Quipolatl's Soul Core of Flow",
+            "special_variants": (),
+        },
         searched_supports={
             **p_chase.get("searched_supports", {}),
             "Blink": ["Uhtred's Constellation", "Cooldown Recovery II"],
@@ -643,37 +649,36 @@ def test_smoke_legal_late_and_chase_pass_75pct_floor_and_5_of_7_criteria(saved_m
         if tier == "late":
             cand.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
                 {
-                    "use_bloodied_blade": True,
+                    "use_bloodied_blade": False,
                     "use_sand_scour": True,
                     "use_smark": True,
-                    "use_slicing_winds": True,
+                    "use_slicing_winds": False,
                     "use_shock_and_awe": False,
-                    "map_stance_mode": "blood",
-                    "map_charge_route": "smark_rd",
+                    "map_stance_mode": "none",
+                    "map_charge_route": "rd_kill",
                 }
             )
-            cand["use_slicing_winds"] = True
+            cand["use_slicing_winds"] = False
             cand["use_shock_and_awe"] = False
-            cand["map_stance_mode"] = "blood"
-            cand["map_charge_route"] = "smark_rd"
+            cand["map_stance_mode"] = "none"
+            cand["map_charge_route"] = "rd_kill"
         else:
             cand["use_cradle_of_blood"] = True
             cand.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
                 {
-                    "use_bloodied_blade": True,
+                    "use_bloodied_blade": False,
                     "use_sand_scour": True,
                     "use_smark": True,
-                    "use_shock_and_awe": True,
-                    "map_stance_mode": "blood",
-                    "map_charge_route": "smark_rd",
+                    "use_shock_and_awe": False,
+                    "map_stance_mode": "none",
+                    "map_charge_route": "rd_kill",
                 }
             )
-            cand["map_stance_mode"] = "blood"
-            cand["map_charge_route"] = "smark_rd"
+            cand["map_stance_mode"] = "none"
+            cand["map_charge_route"] = "rd_kill"
             cand["gear_spec"] = {
                 **cand["gear_spec"],
                 "use_cradle_of_blood": True,
-                "boots_rune": "Legacy of Trampletoe",
             }
             if "Blink" in cand.get("searched_supports", {}):
                 cand["searched_supports"] = {
@@ -776,10 +781,11 @@ def test_pr3_review_regressions_end_to_end(saved_maa_results: dict) -> None:
             "special_variants": (),
         }
         p_am.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
-            {"use_slicing_winds": False, "use_blink": False}
+            {"use_slicing_winds": False, "use_blink": False, "use_blood_rage": False}
         )
         p_am["use_slicing_winds"] = False
         p_am["use_blink"] = False
+        p_am["use_blood_rage"] = False
         p_am["weapon_set_1_nodes"] = []
         p_am["weapon_set_2_nodes"] = []
         _, rout_am, _, err_am = opt._worker_maa_fun_comfort_eval((0, "chase", p_am))
@@ -970,10 +976,11 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
         "special_variants": (),
     }
     p_coc.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
-        {"use_slicing_winds": False, "use_blink": False}
+        {"use_slicing_winds": False, "use_blink": False, "use_blood_rage": False}
     )
     p_coc["use_slicing_winds"] = False
     p_coc["use_blink"] = False
+    p_coc["use_blood_rage"] = False
     p_coc["weapon_set_1_nodes"] = []
     p_coc["weapon_set_2_nodes"] = []
     _, rout_coc, _, err_coc = opt._worker_maa_fun_comfort_eval((0, "chase", p_coc))
@@ -1030,7 +1037,8 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
     r_ev_none, *_ = opt._replay_tier("late", p_ev_none, stress=False)
     assert r_ev_none["clear_skill_detail"]["uses_rd_frenzy"] is False
     assert "rending_dash" not in r_ev_none["clear_skill_detail"]["frenzy_sources"]
-    assert r_ev_none["clear_skill_detail"]["frenzy_gen_s"] == 0.25  # Bait & Switch only; < 0.45 -> inactive!
+    # Realistic Bait & Switch deflection exposure outside Eviscerate (< 0.25/s, strictly < 0.35 -> inactive!)
+    assert 0.0 < float(r_ev_none["clear_skill_detail"]["frenzy_gen_s"]) < 0.25
     assert r_ev_none["clear_skill_detail"]["active"] is False
     assert r_ev_none["manual_actions"]["mapping"]["core_inputs"] == ["Eviscerate"]
     assert r_ev_none["manual_actions"]["mapping"]["map_charge_route"] == "none"
@@ -1221,7 +1229,9 @@ def test_sevira_devotion_25pct_current_life_drain_and_stress_replay(saved_maa_re
     # Secondary attack hits (Bloodied Blade, Sand Scour, Rending Dash) MUST NOT bypass Sevira's 25% Life cost!
     for sec_sk in ("Bloodied Blade", "Rending Dash"):
         p_sec = copy.deepcopy(p_no_sev)
-        cur_sec = list(p_sec["searched_supports"].get(sec_sk) or [])
+        if sec_sk == "Bloodied Blade":
+            p_sec.setdefault("manual_actions", {}).setdefault("rotation_flags", {})["use_bloodied_blade"] = True
+        cur_sec = list(p_sec["searched_supports"].get(sec_sk) or ["Rapid Attacks II", "Efficiency II"])
         p_sec["searched_supports"] = {
             **p_sec["searched_supports"],
             sec_sk: [*cur_sec[: max(0, len(cur_sec) - 1)], "Sevira's Devotion"],

@@ -194,6 +194,7 @@ def test_cyclone_aoe_not_double_counted(maa_saved: dict) -> None:
     assert w_reach > 0.0
     late = maa_saved["late"]
     bp_l, base_kw = _replay_base_late(maa_saved)
+    bp_l = dataclasses.replace(bp_l, clear_skill_mode="cyclone")
     forbid = set(late["weapon_set_1_nodes"]) | set(late["weapon_set_2_nodes"])
     alloc_trim = _drop_safe_nodes(list(late["alloc_nodes"]), 1, forbid)
     # Find a pure inc_aoe passive node (no damage, speed, cost, or attribute deltas) not already allocated

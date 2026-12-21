@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 第 2 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/2f465",
-  "description": "<rgb(255, 220, 110)>{任務：}卡巴拉部落聖物。\n<rgb(255, 220, 110)>{精魂 30/30：}戰爭之旗。\n<green>{清怪：}風切突刺（切套裝 I） → 按住浴血之刃準備 → 充能斬。\n<orange>{打王：}鮮血狂怒換球 → 浴血之刃 → 煉獄戰吼 → 裂地刺穿；滿榮耀放戰爭之旗。\n<rgb(110, 195, 255)>{套裝 I：}風切突刺、充能斬、浴血之刃、鮮血狂怒、戰爭之旗\n<rgb(110, 195, 255)>{套裝 II：}裂地刺穿、煉獄戰吼、充能斬、浴血之刃、鮮血狂怒、戰爭之旗",
+  "description": "<rgb(255, 220, 110)>{任務：}卡巴拉部落聖物\n<rgb(255, 220, 110)>{精魂 30/30：}戰爭之旗\n<rgb(255, 105, 105)>{套裝 I 清怪：}風切突刺 → 浴血準備 → 充能斬\n<rgb(105, 220, 135)>{套裝 II 打王：}血怒→浴血→戰吼→裂地刺穿\n<rgb(170, 205, 235)>{榮耀：}滿 100 榮耀放戰旗",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -136,7 +136,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "strength32",
@@ -144,17 +144,10 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "two_handed6",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "two_handed1",
       "level_interval": [
         1,
         100
@@ -166,7 +159,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "strength39_",
@@ -213,6 +206,13 @@
       ]
     },
     {
+      "id": "two_handed14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "two_handed5_",
       "level_interval": [
         1,
@@ -233,7 +233,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed20",
@@ -248,7 +248,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "armour_and_evasion2",
@@ -300,7 +300,7 @@
         100
       ],
       "weapon_set": 2,
-      "additional_text": "<orange>{武器專精套裝 II（王戰）：}選擇「武器專精：惡意」（賦能攻擊擊中附加穿刺）。"
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】武器專精：}選擇「武器專精：惡意」（賦能攻擊附加穿刺）。"
     },
     {
       "id": "AscendancyDuelist1Style1Choice1Notable3",
@@ -309,7 +309,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<green>{武器專精套裝 I（清怪）：}選擇「武器專精：精確」（移動使用技能移速懲罰減少 20%，冷卻回復速度提高 20%）。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】武器專精：}選擇「武器專精：精確」（移動施放懲罰 -20%，冷卻回復 +20%）。"
     }
   ],
   "skills": [
@@ -319,7 +319,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{打王主要技能：}搭配煉獄戰吼打出流血鑽擊爆發。",
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王主力：}接在煉獄戰吼後打出流血鑽擊爆發。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
@@ -350,7 +350,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<green>{清怪技能：}按住浴血之刃進準備姿態後施放，旋轉揮砍並射出 5 道連鎖投射物清圖。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 105, 105)>{清怪主力：}按住浴血之刃進準備姿態後施放，射出 5 道連鎖投射物。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
@@ -367,7 +367,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
           "level_interval": [
             1,
             100
@@ -381,7 +381,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{【套裝 I】}<green>{位移：}用來趕路與穿過怪群，不必刻意搶尾刀。",
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】}<rgb(255, 105, 105)>{位移：}趕路與穿怪銜接，不必刻意搶尾刀。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspiration",
@@ -412,7 +412,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{【套裝 II】}<orange>{打王賦能：}強化裂地刺穿並提供額外火焰傷害。",
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王賦能：}強化裂地刺穿並附加火焰傷害。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemRagingCry",
@@ -443,7 +443,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{準備姿態：}清怪前按住進入準備姿態銜接充能斬連鎖投射物。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(170, 205, 235)>{準備姿態：}按住進準備姿態銜接充能斬連鎖投射物。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempo",
@@ -474,7 +474,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<orange>{0 精魂回球：}消耗盛怒立即換取狂怒球，打王穩定啟動姿態。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{0 精魂回球：}消耗盛怒立即換狂怒球，穩定啟動姿態。",
       "support_skills": []
     },
     {
@@ -483,7 +483,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{【兩套皆開】}<rgb(110, 195, 255)>{30 精魂：}滿榮耀插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{30 精魂：}滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度、+50% 命中。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPersistence",
@@ -511,7 +511,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{套裝 I（清怪風切突刺＋充能斬）：}鎖定與套裝 II 同一把雙手劍，吃精確降移動懲罰與套裝 I 清怪天賦。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪（風切突刺＋充能斬）：}與套裝 II 共用同一把雙手劍，吃「精確」降移動施放懲罰與套裝 I 清怪天賦。"
     },
     {
       "inventory_id": "Weapon2",
@@ -521,7 +521,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{第 2 章（通用建議）：}任一高物理秒傷雙手劍（不限基底）｜優先詞綴：百分比物理傷害、附加物理傷害、攻擊速度、暴擊率、近戰技能等級；插槽插鍛鐵符文（有高階換高階）。"
+      "additional_text": "<rgb(105, 220, 135)>{第 2 章雙手劍：}高物理秒傷（％物傷、附加物傷、攻速、暴擊率、近戰等級）；插鍛鐵符文。"
     },
     {
       "inventory_id": "Helm1",
@@ -531,7 +531,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{第 2 章（通用建議）：}任一頭盔（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／閃避 ＞ 最大魔力或生命回復。"
+      "additional_text": "<rgb(170, 205, 235)>{頭盔：}最大生命 ＞ 元素抗性 ＞ 護甲／閃避 ＞ 最大魔力或回血。"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -541,7 +541,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{第 2 章（通用建議）：}任一胸甲（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／閃避；有插槽可插肉體符文或抗性符文。"
+      "additional_text": "<rgb(170, 205, 235)>{胸甲：}最大生命 ＞ 元素抗性 ＞ 護甲／閃避；插肉體或抗性符文。"
     },
     {
       "inventory_id": "Gloves1",
@@ -551,7 +551,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{第 2 章（通用建議）：}任一手套（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 攻擊附加物理傷害 ＞ 攻擊速度（有物理攻擊生命偷取更佳）。"
+      "additional_text": "<rgb(170, 205, 235)>{手套：}最大生命 ＞ 元素抗性 ＞ 附加物傷 ＞ 攻速（有物攻偷血更佳）。"
     },
     {
       "inventory_id": "Boots1",
@@ -561,7 +561,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{第 2 章（通用建議）：}任一鞋子（不限基底）｜優先順序：移動速度 ＞ 最大生命 ＞ 元素抗性 ＞ 護甲／閃避。"
+      "additional_text": "<rgb(170, 205, 235)>{鞋子：}移動速度 ＞ 最大生命 ＞ 元素抗性 ＞ 護甲／閃避。"
     },
     {
       "inventory_id": "Amulet1",
@@ -571,7 +571,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{第 2 章（通用建議）：}任一項鍊（不限基底）｜優先順序：補足技能與裝備所需力量／敏捷／智慧 ＞ 最大生命 ＞ 元素抗性 ＞ 魔力回復或最大魔力（有額外精魂或近戰技能等級更佳）。"
+      "additional_text": "<rgb(255, 220, 110)>{項鍊：}補力量／敏捷／智慧 ＞ 最大生命 ＞ 元素抗性 ＞ 回魔（有精魂／近戰等級佳）。"
     },
     {
       "inventory_id": "Ring1",
@@ -581,7 +581,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{第 2 章（通用建議）：}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 物理攻擊生命偷取 ＞ 攻擊附加物理傷害 ＞ 補缺屬性。"
+      "additional_text": "<rgb(170, 205, 235)>{戒指 1：}最大生命 ＞ 元素抗性 ＞ 物攻生命偷取 ＞ 附加物傷 ＞ 補屬性。"
     },
     {
       "inventory_id": "Ring2",
@@ -591,7 +591,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{第 2 章（通用建議）：}任一戒指（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 物理攻擊魔力偷取（維持清怪續航）＞ 攻擊附加物理傷害。"
+      "additional_text": "<rgb(170, 205, 235)>{戒指 2：}最大生命 ＞ 元素抗性 ＞ 物攻魔力偷取（保清怪續航）＞ 附加物傷。"
     },
     {
       "inventory_id": "Belt1",
@@ -601,7 +601,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{第 2 章（通用建議）：}任一腰帶（不限基底）｜優先順序：最大生命 ＞ 元素抗性 ＞ 護甲／力量／暈眩門檻（有生命回復或藥劑詞綴更佳）。"
+      "additional_text": "<rgb(170, 205, 235)>{腰帶：}最大生命 ＞ 元素抗性 ＞ 護甲／力量／暈眩門檻。"
     },
     {
       "inventory_id": "Flask1",

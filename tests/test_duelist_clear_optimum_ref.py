@@ -12,12 +12,12 @@ from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.maa_sword import optimizer as opt
 
 PURE_CLEAR_BAR = ["Close Combat II", "Rageforged II", "Momentum", "Burgeon II", "Rage III"]
-# Codex R2: Deep Trance (40166) + Prism of Belief (+3 Cyclone) + PURE_CLEAR_BAR on the shipped Chase kit.
-CHASE_DT_PRISM_CLEAR_DPS = 1_451_753.0
-# Codex R3: Set-I-optimized pure-Clear builds with offensive Emeralds (passing sustain, export, live PoB2 EHP),
-# updated after Priority-1 H1 (Slumborn Heavy Stun, no free 1.08x) & H2 (Cradle additive Extra Phys, 0 Cyclone upfront).
-LATE_R3_WS1_CLEAR_DPS = 782_123.0
-CHASE_R3_WS1_CLEAR_DPS = 1_617_781.0
+# Codex R2: Deep Trance (40166) + Prism of Belief (+3 Cyclone) + PURE_CLEAR_BAR on the shipped Chase kit
+# (updated for fair chronological Eviscerate/Cyclone clear + <= 9 Skill Gem Slots + honest sparse walking & no empty-air hits).
+CHASE_DT_PRISM_CLEAR_DPS = 800_000.0
+# Fair chronological Eviscerate/Cyclone clear + hard <= 9 Skill Gem Slots + strict WS1/WS2 mastery isolation:
+LATE_R3_WS1_CLEAR_DPS = 400_000.0
+CHASE_R3_WS1_CLEAR_DPS = 850_000.0
 
 
 @cache
@@ -58,7 +58,10 @@ def test_chase_clear_ref_covers_deep_trance_prism_cyclone_probe() -> None:
     assert kw["anoint_override"] == "Deep Trance"
     assert kw["prism_cyclone"] == (prism_sock, 3)
 
-    payload = opt._make_fc_variant_payload(row_cyc, **kw)
+    payload = opt._make_fc_variant_payload(row_cyc, **kw, drop_travel=True)
+    # Deep Trance swaps off Chase's Beef (+25 STR) anoint; give the synthetic Cyclone probe +All Attributes on amulet
+    # if needed so WS1 attributes stay legal without mutating shipped Chase's passive tree.
+    payload["gear_spec"] = {**payload["gear_spec"], "amulet_mode": "rare_melee_spirit_attr", "special_variants": ()}
     _idx, res, ledger, err = opt._worker_maa_fun_comfort_eval((0, "chase", payload))
     assert res is not None, err
     assert opt._is_maa_fc_hard_ok("chase", res, ledger, use_search_margin=False)
@@ -190,3 +193,78 @@ def test_clear_gear_variants_and_drop_travel_ws1_ehp_estimate() -> None:
     assert opt.meets_pob_ehp_threshold("late", ws1_ref)
     assert opt.meets_pob_ehp_threshold("late", ws1_sel)
     assert opt._is_maa_fc_hard_ok("late", res, ledger, use_search_margin=False)
+
+
+@pytest.mark.parametrize("tier", ["late", "chase"])
+def test_clear_ref_covers_9slot_ws3_greentusk_no_icry_eviscerate_challenger(tier: str) -> None:
+    """PR #83 R2: Clear ref must include 9-slot ws3_greentusk + use_icry=False (keeping Rending Dash!) + EV 5L + em_as_cd."""
+    row = _row(tier)
+    ev_pc_bar = ["Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Rage III"]
+    jewel_ov = None
+    if tier == "late":
+        em_vars = dict(opt._clear_gear_variants("late", row))
+        jewel_ov = em_vars.get("em_as_cd", {}).get("jewel_override")
+    p_chal = opt._make_fc_variant_payload(
+        row,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": True, "ring2_mode": "rare"},
+        rot_override={"use_icry": False, "use_rending_dash": True, "map_charge_route": "rd_kill"},
+        opt_override={"use_blood_rage": False},
+        ss_override={"Eviscerate": ev_pc_bar},
+        jewel_override=jewel_ov,
+        clear_benchmark=True,
+        fit_skill_slots=True,
+        drop_travel=True,
+    )
+    _idx, res, ledger, err = opt._worker_maa_fun_comfort_eval((0, tier, p_chal))
+    assert res is not None, err
+    assert opt._is_maa_fc_hard_ok(tier, res, ledger, use_search_margin=False), (
+        f"{tier} 9-slot ws3_greentusk+no_icry Clear challenger failed hard_ok"
+    )
+    assert res["skill_gem_slots"]["used"] <= 9 and res["skill_gem_slots"]["legal"] is True
+    assert "Rending Dash" in res["skill_gem_slots"]["socketed"]
+    chal_clr = float(res["clearing"]["clear_dps"])
+    ref = row["search_evidence"]["damage_optimum_ref"]
+    assert float(ref["opt_clear"]) >= chal_clr - 1.0, (
+        f"{tier} opt_clear ({ref['opt_clear']:,.0f}) missed 9-slot ws3_gt+no_icry challenger ({chal_clr:,.0f})"
+    )
+    assert float(row["clearing"]["clear_dps"]) >= 0.75 * max(float(ref["opt_clear"]), chal_clr), (
+        f"{tier} winner clear ({row['clearing']['clear_dps']:,.0f}) < 75% of 9-slot challenger ({chal_clr:,.0f})"
+    )
+
+
+def test_chase_clear_ref_covers_10slot_unset_ring_ws3_greentusk_stylebender_challenger() -> None:
+    """PR #83 R3: Chase Clear ref must include 10-slot Unset Ring + Blood Rage + ws3_greentusk + Stylebender + RF2."""
+    row = _row("chase")
+    ev_rfbr_bar = ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"]
+    p_chal = opt._make_fc_variant_payload(
+        row,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"ring2_mode": "unset_ring", "use_ws3_greentusk": True, "gloves_rune": "Perfect Body Rune"},
+        rot_override={"use_icry": False, "use_rending_dash": True, "map_charge_route": "rd_kill"},
+        opt_override={"use_blood_rage": True},
+        ss_override={"Eviscerate": ev_rfbr_bar, "Blood Rage": []},
+        anoint_override="Stylebender",
+        clear_benchmark=True,
+        fit_skill_slots=True,
+        drop_travel=True,
+    )
+    _idx, res, ledger, err = opt._worker_maa_fun_comfort_eval((0, "chase", p_chal))
+    assert res is not None, err
+    assert opt._is_maa_fc_hard_ok("chase", res, ledger, use_search_margin=False), (
+        "chase 10-slot Unset Ring + ws3_greentusk + Stylebender Clear challenger failed hard_ok"
+    )
+    assert res["skill_gem_slots"]["used"] == 10 and res["skill_gem_slots"]["max"] == 10
+    assert res["skill_gem_slots"]["legal"] is True
+    assert "Rending Dash" in res["skill_gem_slots"]["socketed"]
+    assert "Blood Rage" in res["skill_gem_slots"]["socketed"]
+    chal_clr = float(res["clearing"]["clear_dps"])
+    ref = row["search_evidence"]["damage_optimum_ref"]
+    assert float(ref["opt_clear"]) >= chal_clr - 1.0, (
+        f"chase opt_clear ({ref['opt_clear']:,.0f}) missed 10-slot Unset Ring + Stylebender challenger ({chal_clr:,.0f})"
+    )
+    assert float(row["clearing"]["clear_dps"]) >= 0.75 * max(float(ref["opt_clear"]), chal_clr), (
+        f"chase winner clear ({row['clearing']['clear_dps']:,.0f}) < 75% of 10-slot challenger ({chal_clr:,.0f})"
+    )

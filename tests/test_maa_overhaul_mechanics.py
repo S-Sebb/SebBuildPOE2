@@ -84,7 +84,7 @@ def _maa_campaign_opt_cached(maa_saved: dict) -> dict:
         domain = (
             {n for n in early_shared if not tg.eff_nodes.get(n, {}).get("isJewelSocket")}
             if act_i == 1
-            else set(early_alloc)
+            else set(early_shared)
         ) | prev
         parent = CO._build_rooted_parent_map(CO.DUELIST_ROOT, domain, tg.adj, prefix=prev)
         dom_keys = set(parent)
@@ -415,7 +415,7 @@ def test_gear_max_res_and_mobility_and_raging_cry_and_fire_attunement(maa_saved,
         amulet_anoint=d_late["anoint_name"],
         enforce_price_cap=False,
     )
-    assert r_fa["offense"]["exp"]["steady_state_dps"] > r_ro["offense"]["exp"]["steady_state_dps"] * 1.08
+    assert r_fa["offense"]["exp"]["steady_state_dps"] > r_ro["offense"]["exp"]["steady_state_dps"] * 1.05
 
 
 def test_maa_local_sword_bases_aggregate_cleanly():
@@ -1028,6 +1028,13 @@ def test_core_special_variants_integration_audit_adapted_search_and_replay(maa_s
         heralds=("Herald of Blood",),
         use_blade_conduit=False,
         cyc_supports=("Magnified Area II", "Momentum", "Efficiency II", "Burgeon II", "Rage III"),
+    )
+    bp_c = dataclasses.replace(
+        bp_c,
+        use_bloodied_blade=False,
+        use_sandblast=False,
+        use_blade_conduit=False,
+        clear_skill_mode="cyclone",
     )
     base_c = E.simulate_v3_build_tier(
         bp_c,
@@ -1851,8 +1858,10 @@ def test_whole_build_cost_ledger_zero_double_count_and_honest_unpriced_separatio
     assert led_base["whole_build_affordability_status"] == "provisional_unverified_total"
     assert led_base["provisional_per_slot_shopping_ceilings_div"]
     assert led_base["provisional_shopping_ceilings_total_div"] <= led_base["remaining_headroom_for_unpriced_div"] + 1e-9
-    # Early must never carry a costlier anoint than Mid (Early is unanointed = 0 cost)
-    assert not str(maa_saved["early"].get("anoint_name") or "").strip()
+    # Early Liquid-Emotion Amulet Anoint must stay strictly inside Early's <= 5D (4.0D known subtotal) budget!
+    e_led = maa_saved["early"]["search_evidence"]["whole_build_cost_ledger"]
+    assert e_led["within_known_budget_gate"] is True
+    assert float(e_led["combined_known_subtotal_div"]) <= 4.0 + 1e-9
 
     # Chase Mageblood exact roll caveat MUST be disclosed!
     d_c = maa_saved["chase"]

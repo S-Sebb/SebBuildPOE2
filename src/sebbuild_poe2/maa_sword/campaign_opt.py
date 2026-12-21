@@ -2154,6 +2154,92 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                     ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
                 ],
             },
+            # Clean legal <=9-slot Act 5/6 bars competing fairly under PoE2 1.0's 9 Skill Gem Slots cap
+            # (never put Concentrated Area on Worldcutter; always keep a Stance + Combat Frenzy/Sniper's Mark!)
+            {
+                "id": f"a{act_num}_9sl_wc_cc2_rf2_ac2_bc_cyc_pin_cf_hob_attr",
+                "main_boss": ("Worldcutter", ("Close Combat II", "Rageforged II", "Ancestral Call II", "Burgeon II")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
+                    ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("Attrition", ("Precision I",)),
+                ],
+            },
+            {
+                "id": f"a{act_num}_9sl_wc_fast_wide_bc_cyc_pin_cf_hob_attr",
+                "main_boss": ("Worldcutter", ("Rapid Attacks II", "Close Combat II", "Brutality II", "Burgeon II")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
+                    ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("Attrition", ("Precision I",)),
+                ],
+            },
+            {
+                "id": f"a{act_num}_9sl_wc_cc2_rf2_ac2_bc_cyc_rdpin_cf_hob_attr",
+                "main_boss": ("Worldcutter", ("Close Combat II", "Rageforged II", "Ancestral Call II", "Burgeon II")),
+                "main_clear": ("Cyclone", ("Mobility", "Rageforged II", "Momentum", "Burgeon II")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground", "Pin")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
+                    ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("Attrition", ("Precision I",)),
+                ],
+            },
+            {
+                "id": f"a{act_num}_9sl_wc_cc2_rf2_ac2_sb_cyc_pin_cf_hob_wb",
+                "main_boss": ("Worldcutter", ("Close Combat II", "Rageforged II", "Ancestral Call II", "Burgeon II")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
+                    ("Sandblast", ("Concentrated Area", "Close Combat II", "Heft")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
+                ],
+            },
+            {
+                "id": f"a{act_num}_9sl_wc_cc2_rf2_ac2_bc_cyc_pin_cf_hob_wb",
+                "main_boss": ("Worldcutter", ("Close Combat II", "Rageforged II", "Ancestral Call II", "Burgeon II")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
+                    ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
+                ],
+            },
+            {
+                "id": f"a{act_num}_9sl_wc_cc2_rf2_ac2_sb_cyc_pin_cf_hob_bsk",
+                "main_boss": ("Worldcutter", ("Close Combat II", "Rageforged II", "Ancestral Call II", "Burgeon II")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Perpetual Charge", "Efficiency II")),
+                    ("Sandblast", ("Concentrated Area", "Close Combat II", "Heft")),
+                    ("Herald of Blood", ("Magnified Area II", "Brutality II", "Heft")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("Berserk", ("Precision I",)),
+                ],
+            },
         ]
 
     # Also compare mapping stances on the simpler boss rotations.
@@ -2206,7 +2292,12 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 break
         if not ok:
             continue
-        if not GM.validate_skill_bar_legality(bar, char_lv=char_lv, max_lineage_count=1):
+        if not GM.validate_skill_bar_legality(
+            bar,
+            char_lv=char_lv,
+            max_lineage_count=1,
+            max_skill_slots=GM.BASE_SKILL_GEM_SLOTS,
+        ):
             legal.append(c)
     assert legal, f"No legal campaign skill candidate for Act {act_num}"
     return legal
@@ -4185,7 +4276,8 @@ def evaluate_campaign_act(
                 if has_wb and glory_icd_rem <= 1e-9:
                     glory = min(100.0, glory + 10.0 * hc_boss_no_wb)
                     glory_icd_rem = 0.50
-                if has_sandblast and sb_glory_icd <= 1e-9:
+                # Priority-1 `Keywords.txt:4444`: cannot gain Glory for a non-Banner skill while an instance is active!
+                if has_sandblast and sb_disk_rem <= 1e-9 and sb_glory_icd <= 1e-9:
                     sb_glory = min(100.0, sb_glory + 10.0 * hc_boss_no_wb)
                     sb_glory_icd = 0.50
                 state = "idle"
@@ -4331,7 +4423,8 @@ def evaluate_campaign_act(
                 if has_wb and glory_icd_rem <= 1e-9:
                     glory = min(100.0, glory + 10.0 * landed_p)
                     glory_icd_rem = 0.50
-                if has_sandblast and sb_glory_icd <= 1e-9:
+                # Priority-1 `Keywords.txt:4444`: cannot gain Glory for a non-Banner skill while an instance is active!
+                if has_sandblast and sb_disk_rem <= 1e-9 and sb_glory_icd <= 1e-9:
                     sb_glory = min(100.0, sb_glory + 10.0 * landed_p)
                     sb_glory_icd = 0.50
                 if cur_atk_stance_enh:
@@ -5348,6 +5441,8 @@ def _optimize_act_skill_links(
     base_cand = _strip_campaign_combo_finisher(act_num, base_cand, max_tier)
 
     def _is_legal_cand(cand: dict) -> bool:
+        if act_num >= 3 and cand["main_boss"][0] == "Worldcutter" and "Concentrated Area" in cand["main_boss"][1]:
+            return False
         bar = _skill_cand_to_bar(cand)
         for _, slist in bar:
             if len(set(slist)) != len(slist):
@@ -5356,7 +5451,14 @@ def _optimize_act_skill_links(
                 gm = GM.get_gem_meta(sn)
                 if gm.is_lineage or gm.tier > max_tier:
                     return False
-        return len(GM.validate_skill_bar_legality(bar, char_lv=char_lv, max_lineage_count=1)) == 0
+        return (
+            len(
+                GM.validate_skill_bar_legality(
+                    bar, char_lv=char_lv, max_lineage_count=1, max_skill_slots=GM.BASE_SKILL_GEM_SLOTS
+                )
+            )
+            == 0
+        )
 
     best_cand = {
         "id": str(base_cand["id"]),
