@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import random
 import re
@@ -1236,3 +1237,185 @@ def test_sevira_devotion_25pct_current_life_drain_and_stress_replay(saved_maa_re
         r_sev["defenses"]["stress_diagnostics"]["active_combat_ledger_replay"]["dt_1.0s"]["min_life_after_hits"]
     )
     assert st_sev < st_no - 50.0
+
+
+def test_uruks_smelting_dynamic_armour_break_ramp_and_exclusions(saved_maa_results: dict) -> None:
+    """Priority-1 `Uruk's Smelting` (`Uruks_Smelting.txt`, `sup_str.lua:8418-8454`, `Keywords.txt:1759-1771`):
+    - 0 Armour Break source -> 0 Full Armour Breaks, 0 permanent Phys damage taken stacks, 0 fake DPS!
+    - Real Armour Break (`armour_break_phys_pct > 0`) respects 15s Fully Broken Armour duration (`Data/Misc.lua:199`)
+      and ramps dynamically (`0% -> 5% -> 10% -> 15% -> 20%`, never instant +20%).
+    - `Exploit Weakness` consumes Fully Broken Armour for 40% more damage and unlocks faster Uruk re-breaks.
+    - Enforces `"Armour Demolisher"` category conflict (`Armour Demolisher I/II`) and `Limit: 1` Lineage.
+    """
+    r_late = saved_maa_results["late"]
+    maa_v6 = next(b for b in eng.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
+    bp0 = B._build_endgame_blueprint_from_raw(
+        r_late, maa_v6=maa_v6, is_v7=True, eff_karui=r_late.get("karui_lesson", "kaom")
+    )
+    items0 = B._rebuild_tier_items_from_raw("late", r_late)
+    jw0, disc0 = B._deserialize_stage_jewels(r_late)
+    an0 = B._saved_stage_anoint(r_late, jw0)
+
+    def _sim(bp_try: eng.V3Blueprint) -> dict:
+        return eng.simulate_v3_build_tier(
+            bp_try,
+            "late",
+            fixed_alloc_nodes=r_late["alloc_nodes"],
+            travel_allocs_override=r_late.get("travel_allocs"),
+            ws2_nodes_override=r_late.get("weapon_set_2_nodes"),
+            ws1_nodes_override=r_late.get("weapon_set_1_nodes"),
+            items_override=items0,
+            jewel_loadout=jw0,
+            disconnected_nodes=disc0,
+            amulet_anoint=an0,
+            enforce_price_cap=False,
+        )
+
+    base = _sim(bp0)
+    cyc_u = (*bp0.cyc_supports[:4], "Uruk's Smelting")
+
+    # 1. Zero Armour Break source -> 0 stacks, 0% permanent Phys taken, 0 DPS gain
+    r_u0 = _sim(dataclasses.replace(bp0, cyc_supports=cyc_u, armour_break_phys_pct=0.0))
+    u0 = r_u0["offense"]["std"]["uruk_smelting"]
+    assert u0["any_uruk_socketed"] is True
+    assert u0["dynamic_ab_active"] is False
+    assert u0["uruk_stacks_at_ttk"] == 0
+    assert u0["avg_uruk_phys_taken_pct_to_ttk"] == 0.0
+    assert u0["full_breaks_to_ttk"] == 0
+    assert r_u0["offense"]["std"]["eff_dps_32m"] <= base["offense"]["std"]["eff_dps_32m"]
+
+    # 2. Real Armour Break WITHOUT Exploit Weakness -> respects 15s Fully Broken Armour lock (never instant +20%!)
+    r_u10 = _sim(dataclasses.replace(bp0, cyc_supports=cyc_u, armour_break_phys_pct=10.0))
+    u10 = r_u10["offense"]["std"]["uruk_smelting"]
+    assert u10["dynamic_ab_active"] is True
+    assert u10["fba_duration_s"] == pytest.approx(15.0, abs=0.05)
+    assert 1 <= u10["uruk_stacks_at_ttk"] <= 2
+    assert 0.0 < u10["avg_uruk_phys_taken_pct_to_ttk"] < 10.0
+    assert u10["exploit_weakness_consumes"] == 0
+    assert r_u10["offense"]["std"]["eff_dps_32m"] > r_u0["offense"]["std"]["eff_dps_32m"]
+
+    # 3. Real Armour Break WITH Exploit Weakness on Worldcutter -> consumes FBA, ramps Uruk faster up to 4 stacks!
+    wc_ew = (*bp0.wc_supports[:4], "Exploit Weakness")
+    r_u10_ew = _sim(dataclasses.replace(bp0, cyc_supports=cyc_u, wc_supports=wc_ew, armour_break_phys_pct=10.0))
+    u10_ew = r_u10_ew["offense"]["std"]["uruk_smelting"]
+    assert u10_ew["exploit_weakness_consumes"] > 0
+    assert u10_ew["uruk_stacks_at_ttk"] > u10["uruk_stacks_at_ttk"]
+    assert u10_ew["uruk_stacks_final"] == 4
+    assert u10["avg_uruk_phys_taken_pct_to_ttk"] < u10_ew["avg_uruk_phys_taken_pct_to_ttk"] < 20.0
+
+    # 4. "Armour Demolisher" family/category exclusion with Armour Demolisher I/II on the same skill
+    from sebbuild_poe2.core import support_families as SF
+
+    assert SF.SUPPORT_GEM_FAMILIES["uruk's smelting"] == ("ArmourDemolisher",)
+    assert SF.SUPPORT_GEM_FAMILIES["armour demolisher i"] == ("ArmourDemolisher",)
+    assert SF.SUPPORT_GEM_FAMILIES["armour demolisher ii"] == ("ArmourDemolisher",)
+    assert GM.get_gem_meta("Uruk's Smelting").categories == ("Armour Demolisher",)
+    assert GM.get_gem_meta("Uruk's Smelting").is_lineage is True
+
+    # 5. Limit: 1 Lineage enforcement across skills
+    errs = GM.validate_skill_bar_legality(
+        [("Cyclone", ["Momentum", "Uruk's Smelting"]), ("Worldcutter", ["Burgeon II", "Uruk's Smelting"])],
+        char_lv=95,
+        max_lineage_count=1,
+    )
+    assert any("lineage" in e.lower() or "uruk" in e.lower() for e in errs), f"Expected Limit:1 error, got {errs}"
+
+
+def test_zerphis_infamy_glory_cadence_other_life_and_pricing(saved_maa_results: dict) -> None:
+    """Priority-1 `Zerphi's Infamy` (`sup_str.lua:8916-8959`, live `poe2db.tw/us/Zerphis_Infamy`):
+    - 0 other-skill Life spend (non-BM) -> cannot fire (0 WC casts, 0 WC DPS).
+    - Worldcutter's own Life cost (via Atalui's Bloodletting without BM) NEVER builds its own Glory -> 0 casts.
+    - Blood Magic with <1,000 other-skill Life per base cycle adds exact `extra_glory_wait_s` and sustain cost.
+    - Grants +50% more Damage & +50% increased AoE (raising `wc_aoe_radius_mult`).
+    - Honestly gates Eviscerate clear, Infernal Cry, Cyclone clear, and Sandblast (`100 + 50 = 150` Glory req).
+    - Enforces `Limit: 1` Lineage and non-zero verified pricing on Late (never `0.0D`!).
+    """
+    r_late = saved_maa_results["late"]
+    r_chase = saved_maa_results["chase"]
+    maa_v6 = next(b for b in eng.get_v3_blueprints() if b.key == "master_at_arms_blood_sand_sword")
+    bp_late = B._build_endgame_blueprint_from_raw(
+        r_late, maa_v6=maa_v6, is_v7=True, eff_karui=r_late.get("karui_lesson", "kaom")
+    )
+    items_late = B._rebuild_tier_items_from_raw("late", r_late)
+    jw_late, disc_late = B._deserialize_stage_jewels(r_late)
+    an_late = B._saved_stage_anoint(r_late, jw_late)
+
+    def _sim_late(bp_try: eng.V3Blueprint, *, nodes=None, items=None) -> dict:
+        return eng.simulate_v3_build_tier(
+            bp_try,
+            "late",
+            fixed_alloc_nodes=nodes if nodes is not None else r_late["alloc_nodes"],
+            travel_allocs_override=r_late.get("travel_allocs"),
+            ws2_nodes_override=r_late.get("weapon_set_2_nodes"),
+            ws1_nodes_override=r_late.get("weapon_set_1_nodes"),
+            items_override=items if items is not None else items_late,
+            jewel_loadout=jw_late,
+            disconnected_nodes=disc_late,
+            amulet_anoint=an_late,
+            enforce_price_cap=False,
+        )
+
+    base_late = _sim_late(bp_late)
+    wc_z = (*bp_late.wc_supports[:4], "Zerphi's Infamy")
+
+    # 1. 0 other-skill Life spend (strip Blood Magic from helm & tree while keeping resistances intact) -> WC CANNOT fire!
+    items_nobm = [
+        dataclasses.replace(it, computed_global={k: v for k, v in it.computed_global.items() if k != "blood_magic"})
+        for it in items_late
+    ]
+    nodes_nobm = [n for n in r_late["alloc_nodes"] if str(n) != "51749"]
+    r_nobm = _sim_late(dataclasses.replace(bp_late, wc_supports=wc_z), nodes=nodes_nobm, items=items_nobm)
+    z_nobm = r_nobm["offense"]["std"]["zerphi_infamy"]
+    assert z_nobm["wc_zerphi_casts"] == 0
+    assert z_nobm["wc_zerphi_blocked_cycles"] == 48
+    assert r_nobm["offense"]["std"]["wc_dps"] == 0
+
+    # 2. Worldcutter's OWN Life cost (Atalui's Bloodletting without BM) excluded from its own Glory -> STILL 0 casts!
+    wc_z_at = ("Combo Finisher II", "Burgeon II", "Close Combat II", "Atalui's Bloodletting", "Zerphi's Infamy")
+    r_own_life = _sim_late(dataclasses.replace(bp_late, wc_supports=wc_z_at), nodes=nodes_nobm, items=items_nobm)
+    assert r_own_life["offense"]["std"]["zerphi_infamy"]["wc_zerphi_casts"] == 0
+    assert r_own_life["offense"]["std"]["wc_dps"] == 0
+
+    # 3. Late Blood Magic (<1,000 other-skill Life in base weave) -> positive opener & cycle Glory wait + bigger AoE
+    r_bm_z = _sim_late(dataclasses.replace(bp_late, wc_supports=wc_z))
+    z_bm = r_bm_z["offense"]["std"]["zerphi_infamy"]
+    assert z_bm["wc_zerphi_casts"] == 48
+    assert z_bm["wc_zerphi_opener_extra_wait_s"] > 0.5
+    assert z_bm["wc_zerphi_mean_extra_wait_s"] > 0.5
+    assert z_bm["wc_zerphi_mean_other_life_per_cycle"] >= 1000.0
+    assert r_bm_z["bossing"]["wc_aoe_radius_mult"] > base_late["bossing"]["wc_aoe_radius_mult"] + 0.10
+    assert (
+        r_bm_z["offense"]["std"]["worldcutter_release"]["first_expected_damage"]
+        > base_late["offense"]["std"]["worldcutter_release"]["first_expected_damage"]
+    )
+
+    # 4. Eviscerate clear + Zerphi's Infamy: extended cycle_s waiting on 1,000 other-skill Life -> brutal clear drop
+    ev_z = ("Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Zerphi's Infamy")
+    r_ev_z = _sim_late(dataclasses.replace(bp_late, eviscerate_supports=ev_z))
+    assert r_ev_z["clear_skill_detail"]["cycle_s"] > base_late["clear_skill_detail"]["cycle_s"] * 2.0
+    assert r_ev_z["clearing"]["pack_clear_dps"] < base_late["clearing"]["pack_clear_dps"] * 0.60
+
+    # 5. Infernal Cry + Zerphi's Infamy: 0% bonus to exerted attacks + Glory gate lowers boss DPS
+    ic_z = ("Cooldown Recovery II", "Tireless", "Zerphi's Infamy")
+    r_ic_z = _sim_late(dataclasses.replace(bp_late, icry_supports=ic_z))
+    assert r_ic_z["offense"]["std"]["zerphi_infamy"]["icry_zerphi_blocked_cycles"] >= 1
+    assert r_ic_z["offense"]["std"]["eff_dps_32m"] < base_late["offense"]["std"]["eff_dps_32m"]
+
+    # 6. Sandblast + Zerphi's Infamy: stacks +50 Glory onto Sandblast's 100 -> 150 Glory req
+    sb_z = ("Close Combat II", "Hourglass", "Rageforged II", "Zerphi's Infamy")
+    r_sb_z = _sim_late(dataclasses.replace(bp_late, sb_supports=sb_z))
+    assert r_sb_z["offense"]["std"]["zerphi_infamy"]["sb_glory_req"] == 150.0
+
+    # 7. Limit: 1 Lineage enforcement across skills
+    errs = GM.validate_skill_bar_legality(
+        [("Worldcutter", ["Burgeon II", "Zerphi's Infamy"]), ("Sandblast", ["Hourglass", "Zerphi's Infamy"])],
+        char_lv=95,
+        max_lineage_count=1,
+    )
+    assert any("lineage" in e.lower() or "zerphi" in e.lower() for e in errs), f"Expected Limit:1 error, got {errs}"
+
+    # 8. Pricing honesty: verified snapshot prices > 0.0D for both Uruk's Smelting and Zerphi's Infamy (never 0.0D!)
+    lin_prices = (opt._load_maa_economy_snapshot().get("categories") or {}).get("LineageSupportGems") or {}
+    assert float(lin_prices["Uruk's Smelting"]["price_div"]) > 0.0
+    assert float(lin_prices["Zerphi's Infamy"]["price_div"]) > 5.0
+    assert r_chase["offense"]["std"]["eff_dps_32m"] > 0

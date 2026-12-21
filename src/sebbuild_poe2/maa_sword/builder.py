@@ -2573,13 +2573,14 @@ def stage_skill_bar(
             )
         )
     if use_sb:
-        bar_out.append(
-            (
-                "Sandblast",
-                sb_sups,
-                "<orange>{100 榮耀技能（20% 品質 13 秒）：}滿 100 榮耀召喚環繞沙盤持續輸出並抽取穿刺。",
-            )
+        sb_has_zerphi_bar = "Zerphi's Infamy" in sb_sups
+        sb_note = (
+            "<orange>{150 榮耀技能（沙暴衝擊 100＋澤菲的惡名 50；20% 品質 13 秒）：}"
+            "攻擊命中與其他技能祭血耗血同步累積榮耀，滿 150 榮耀召喚環繞沙盤大幅增傷並抽取穿刺。"
+            if sb_has_zerphi_bar
+            else "<orange>{100 榮耀技能（20% 品質 13 秒）：}滿 100 榮耀召喚環繞沙盤持續輸出並抽取穿刺。"
         )
+        bar_out.append(("Sandblast", sb_sups, sb_note))
     if use_sm:
         sm_note_end = (
             "<rgb(110, 195, 255)>{印記回球（停在 12 等）：}打王第一鍵，施放即切套裝 II 再疊連擊；暴擊獲高額暴傷並回球（普通 1／稀有 2／傳奇 3 顆）"
@@ -4276,7 +4277,7 @@ def assert_stage_legal(
             for c in inf["cats"]:
                 assert c not in seen_cats, f"Stage {stage_num} duplicate category '{c}' on {sk}: {sups}"
                 seen_cats.add(c)
-            if sn in exp3.LINEAGE_SUPPORTS:
+            if sn in exp3.LINEAGE_SUPPORTS or GM.get_gem_meta(sn).is_lineage:
                 assert sn not in seen_lineage, f"Stage {stage_num} duplicate Lineage Support {sn}!"
                 seen_lineage.add(sn)
     assert sp_used <= sp_cap, f"Stage {stage_num} Spirit {sp_used} > {sp_cap}"
