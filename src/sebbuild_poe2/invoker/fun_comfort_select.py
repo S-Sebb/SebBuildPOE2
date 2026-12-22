@@ -1272,7 +1272,14 @@ def _generate_deep_skill_archetype_seeds(
                     ),
                 )
             )
-    _pe_slot_free = {"use_blink": False, "use_wind_dancer": False, "use_ghost_dance": False}
+    _pe_slot_free = {
+        "use_blink": False,
+        "use_wind_dancer": False,
+        "use_ghost_dance": False,
+        "use_blasphemy_curse": False,
+        "blasphemy_curse": None,
+        "shroud_gem_lv_cap": 1,
+    }
     out.append(
         (
             "p0_invoker_perma_eclipse_bon",
@@ -3357,15 +3364,28 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
         )
     )
     us_noeff_sh = {**us_cur_vol, "shroud_eff": "none", "shroud_cdr": True}
-    out.append(("vol", "shroud_cap14", {"shroud_gem_lv_cap": 14}))
-    out.append(("vol", "shroud_cap10", {"shroud_gem_lv_cap": 10}))
-    out.append(("vol", "shroud_cap7", {"shroud_gem_lv_cap": 7}))
-    out.append(("vol", "shroud_cap4", {"shroud_gem_lv_cap": 4}))
-    out.append(("vol", "shroud_cap1", {"shroud_gem_lv_cap": 1}))
-    out.append(("vol", "shroud_cap14_noeff", {"shroud_gem_lv_cap": 14, "utility_supports": us_noeff_sh}))
-    out.append(("vol", "shroud_cap4_noeff", {"shroud_gem_lv_cap": 4, "utility_supports": us_noeff_sh}))
-    out.append(("vol", "shroud_cap1_noeff", {"shroud_gem_lv_cap": 1, "utility_supports": us_noeff_sh}))
-    out.append(("vol", "shroud_cap_none", {"shroud_gem_lv_cap": None}))
+    for _shc_m in (1, 4, 7, 9, 10, 12, 14, 16, 18, 20, None):
+        out.append(("vol", f"shroud_cap_{_shc_m}", {"shroud_gem_lv_cap": _shc_m}))
+    for _shc_ne in (1, 4, 9, 14, 16, 20, None):
+        out.append(
+            ("vol", f"shroud_cap_{_shc_ne}_noeff", {"shroud_gem_lv_cap": _shc_ne, "utility_supports": us_noeff_sh})
+        )
+    _cur_bon_ef = list(rec.get("bon_supports") or ())
+    if str(rec.get("clear_skill_mode") or "") == "blade_of_night" and "Elemental Focus" in _cur_bon_ef:
+        # Dropping Elemental Focus from BoN unlocks ailments/Mana Remnants during clear so higher Shroud caps stay 0-OOM!
+        _bon_no_ef = [s for s in _cur_bon_ef if s != "Elemental Focus"]
+        for _shc_ef in (None, 20, 18, 16, 14):
+            out.append(
+                (
+                    "vol",
+                    f"bon_drop_ef_shcap_{_shc_ef}",
+                    {
+                        "bon_supports": list(_bon_no_ef),
+                        "bon_supports_override": list(_bon_no_ef),
+                        "shroud_gem_lv_cap": _shc_ef,
+                    },
+                )
+            )
     out.append(("vol", "shroud_eff2", {"utility_supports": {**us_cur_vol, "shroud_eff": "eff2"}}))
     if tier == "late":
         out.append(("flask", "lavianga_on", {"use_lavianga": True}))
@@ -6283,6 +6303,27 @@ def select_tier_fun_comfort(
                 include_cycle_nodes=True,
                 include_pair_extensions=True,
             )
+            # Exact dense sweep over all legal `shroud_gem_lv_cap` levels (1..20 + None, both with and without
+            # BoN Elemental Focus) on the boss reference champion so the Boss DamageOptimumRef is never undercut
+            # by skipped intermediate Shroud levels or BoN Elemental Focus suppressing Mana Remnants.
+            _, _bc_pre_sh, _ = _build_ref(all_legal)
+            _bc_rec_sh = _bc_pre_sh["rec"]
+            _bc_bon_sh = list(_bc_rec_sh.get("bon_supports") or ())
+            _bc_bon_opts: list[tuple[str, list[str] | None]] = [("cur", None)]
+            if str(_bc_rec_sh.get("clear_skill_mode") or "") == "blade_of_night" and "Elemental Focus" in _bc_bon_sh:
+                _bc_bon_opts.append(("noef", [s for s in _bc_bon_sh if s != "Elemental Focus"]))
+            _sh_ref_cands: list[tuple[str, dict[str, Any]]] = []
+            for _blbl_sh, _bval_sh in _bc_bon_opts:
+                for _shc_ref in (*range(1, 21), None):
+                    _p_sh_ref: dict[str, Any] = {"shroud_gem_lv_cap": _shc_ref}
+                    if _bval_sh is not None:
+                        _p_sh_ref["bon_supports"] = list(_bval_sh)
+                        _p_sh_ref["bon_supports_override"] = list(_bval_sh)
+                    _sh_ref_cands.append(
+                        (f"{tag_prefix}_shcap_{_blbl_sh}_{_shc_ref}", _apply_patch(_bc_rec_sh, _p_sh_ref))
+                    )
+            if _sh_ref_cands:
+                _eval_into_pool(_sh_ref_cands)
             _, new_boss_ch, new_clear_ch = _build_ref(all_legal)
             verified_ref_sigs.add((new_boss_ch["sig"], "boss"))
             verified_ref_sigs.add((new_clear_ch["sig"], "clear"))
@@ -6875,6 +6916,129 @@ def select_tier_fun_comfort(
                                     )
         if _fin_margin_cands:
             _eval_into_pool(_fin_margin_cands)
+
+        # Final joint support-swap + passive-tree convergence pass on the post-margin finalist(s)
+        # (including top coherent Invoker finalist on Late and top overall finalist on Chase) so no single legal
+        # support swap or single legal passive swap beats the shipped winner under the PR's own fun-comfort score!
+        _ascent_verify_reference_champions("ref_post_margin")
+        _ref_conv = _live_ref()
+        # Promote any high-Fun near-floor candidate (e.g. a 155-fun build at 74.988% boss ratio after exact
+        # boss-ref Shroud cap polish) by sweeping all legal `shroud_gem_lv_cap` 1..20 + None before convergence!
+        _near_floor_hi_fun = sorted(
+            (
+                r
+                for r in all_legal
+                if not fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_conv)
+                and r["metrics"].boss_dps >= 0.72 * _ref_conv.boss_dps
+                and r["metrics"].clear_dps >= 0.72 * _ref_conv.clear_dps
+                and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
+            ),
+            key=lambda r: (
+                -fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["total"],
+                -min(r["metrics"].boss_dps / _ref_conv.boss_dps, r["metrics"].clear_dps / _ref_conv.clear_dps),
+                r["sig"],
+            ),
+        )[:3]
+        if _near_floor_hi_fun:
+            _nf_cands: list[tuple[str, dict[str, Any]]] = []
+            for _nfi, _nfr in enumerate(_near_floor_hi_fun):
+                _nf_rec = _nfr["rec"]
+                _nf_us = {**dict(_nf_rec.get("utility_supports") or {}), "shroud_eff": "none", "shroud_cdr": True}
+                for _shc_nf in (*range(1, 21), None):
+                    _nf_cands.append(
+                        (
+                            f"nf_sh_{_nfi}_{_shc_nf}",
+                            _apply_patch(_nf_rec, {"shroud_gem_lv_cap": _shc_nf, "utility_supports": _nf_us}),
+                        )
+                    )
+            _eval_into_pool(_nf_cands)
+            _ref_conv = _live_ref()
+        _conv_qual = sorted(
+            (
+                r
+                for r in all_legal
+                if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_conv)
+                and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
+            ),
+            key=lambda r: (
+                fc.rank_fun_comfort_key(True, r["metrics"], _ref_conv),
+                round(float(r.get("clear_min_mana_pct", 0.0)), 1),
+            ),
+            reverse=True,
+        )
+        _conv_starts: list[tuple[dict[str, Any], str]] = []
+        _conv_seen: set[str] = set()
+        for _cr in _conv_qual[:2]:
+            if _cr["sig"] not in _conv_seen:
+                _conv_seen.add(_cr["sig"])
+                _conv_starts.append((_cr, "fun"))
+        _inv_conv = [r for r in _conv_qual if r["ascendancy"] == "invoker"]
+        if _inv_conv and _inv_conv[0]["sig"] not in _conv_seen:
+            _conv_seen.add(_inv_conv[0]["sig"])
+            _conv_starts.append((_inv_conv[0], "fun"))
+        for _nfr in _near_floor_hi_fun[:1]:
+            if _nfr["sig"] not in _conv_seen and (
+                not _conv_qual
+                or fc.compute_fun_comfort_score(_nfr["metrics"], _ref_conv)["total"]
+                > fc.compute_fun_comfort_score(_conv_qual[0]["metrics"], _ref_conv)["total"]
+            ):
+                _conv_seen.add(_nfr["sig"])
+                _conv_starts.append((_nfr, "fun"))
+        if _conv_starts:
+            _joint_coordinate_ascent(
+                t,
+                _conv_starts,
+                tag="fd_conv",
+                rounds=3,
+                beam=2,
+                eval_fn=_eval_into_pool,
+                ref_fn=_live_ref,
+                tree_swaps_start_round=0,
+                include_cycle_nodes=True,
+                include_pair_extensions=False,
+            )
+            # Re-verify DamageOptimumRef if convergence uncovered a new Boss/Clear peak, then sweep exact
+            # `shroud_gem_lv_cap` 1..20 + None (with `shroud_eff="none"`) on top converged finalists.
+            _ascent_verify_reference_champions("ref_post_conv")
+            _ref_post_conv = _live_ref()
+            _conv_top_post = sorted(
+                (
+                    r
+                    for r in all_legal
+                    if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_post_conv)
+                    and fc.compute_fun_comfort_score(r["metrics"], _ref_post_conv)["passes_fun_gate"] >= 0.5
+                ),
+                key=lambda r: fc.rank_fun_comfort_key(True, r["metrics"], _ref_post_conv),
+                reverse=True,
+            )[:3]
+            _inv_top_post = [
+                r
+                for r in sorted(
+                    (
+                        x
+                        for x in all_legal
+                        if x["ascendancy"] == "invoker"
+                        and fc.passes_damage_floor(x["metrics"].boss_dps, x["metrics"].clear_dps, _ref_post_conv)
+                        and fc.compute_fun_comfort_score(x["metrics"], _ref_post_conv)["passes_fun_gate"] >= 0.5
+                    ),
+                    key=lambda x: fc.rank_fun_comfort_key(True, x["metrics"], _ref_post_conv),
+                    reverse=True,
+                )[:2]
+                if r not in _conv_top_post
+            ]
+            _post_conv_sh: list[tuple[str, dict[str, Any]]] = []
+            for _pi, _pr in enumerate([*_conv_top_post, *_inv_top_post]):
+                _prec = _pr["rec"]
+                _pus = {**dict(_prec.get("utility_supports") or {}), "shroud_eff": "none", "shroud_cdr": True}
+                for _shc_p in (*range(1, 21), None):
+                    _post_conv_sh.append(
+                        (
+                            f"post_conv_sh_{_pi}_{_shc_p}",
+                            _apply_patch(_prec, {"shroud_gem_lv_cap": _shc_p, "utility_supports": _pus}),
+                        )
+                    )
+            if _post_conv_sh:
+                _eval_into_pool(_post_conv_sh)
 
     # Final DamageOptimumRef across ALL legal candidates evaluated (Pass 1 + 1b + Pass 2 + polish + Pass 3).
     # Guarantees opt_boss_dps and opt_clear_dps are strictly the true observed legal maxima.

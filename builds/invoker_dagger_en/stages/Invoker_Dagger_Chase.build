@@ -2,7 +2,7 @@
   "name": "Chase - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/30e2c",
-  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Stormbreaker | 162/162 Sp\n<rgb(255, 210, 100)>{Auras:} Grim Bargain, Ele Conflux, Mana Remnants\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade (Set II Batwing travel)\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Hexed Blades (Assault, Blade of Night)\n<rgb(120, 210, 110)>{Set II:} Belmund's Bane (Batwing Brume travel)",
+  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Stormbreaker | 240/243 Sp\n<rgb(255, 210, 100)>{Auras:} Grim, Conflux, Blasphemy, Remnants\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade (Set II Batwing travel)\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Hexed Blades (Assault, Blade of Night)\n<rgb(120, 210, 110)>{Set II:} Belmund's Bane (Batwing Brume travel)",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -271,6 +271,13 @@
       ]
     },
     {
+      "id": "attack_speed7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "lightning8",
       "level_interval": [
         1,
@@ -279,6 +286,13 @@
     },
     {
       "id": "shadow_stealth5",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals14",
       "level_interval": [
         1,
         100
@@ -331,13 +345,6 @@
     },
     {
       "id": "lightning2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed30",
       "level_interval": [
         1,
         100
@@ -459,7 +466,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased Critical Damage Bonus\n11% increased Damage with Daggers\n16% increased maximum Energy Shield"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n11% increased Attack Damage\n16% increased Damage with Hits against Rare and Unique Enemies\n16% increased Critical Damage Bonus"
     },
     {
       "id": "cold39__",
@@ -553,7 +560,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased Critical Damage Bonus\n11% increased Damage with Daggers\n16% increased maximum Energy Shield"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n11% increased Attack Damage\n16% increased Damage with Hits against Rare and Unique Enemies\n16% increased Critical Damage Bonus"
     },
     {
       "id": "criticals17",
@@ -679,13 +686,6 @@
     },
     {
       "id": "shadow_monk_notable1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed5",
       "level_interval": [
         1,
         100
@@ -897,6 +897,13 @@
       ]
     },
     {
+      "id": "AscendancyMonk2Notable1_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "AscendancyMonk2Start",
       "level_interval": [
         1,
@@ -911,21 +918,7 @@
       ]
     },
     {
-      "id": "AscendancyMonk2Notable4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyMonk2Small4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyMonk2Small6",
+      "id": "AscendancyMonk2Small1",
       "level_interval": [
         1,
         100
@@ -933,6 +926,13 @@
     },
     {
       "id": "AscendancyMonk2Small8",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "AscendancyMonk2Small5",
       "level_interval": [
         1,
         100
@@ -984,14 +984,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100
@@ -1112,7 +1112,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (KEEP AT LV1 + 20Q \u2014 STOP LEVELING FOR MANA):} +10 Darkness (+15 Glory w/ Rune of Renown) and spawns a Shade; resets CD on kill outside Stealth. Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit.",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (KEEP AT LV10 + 20Q \u2014 STOP LEVELING FOR MANA):} +10 Darkness (+15 Glory w/ Rune of Renown) and spawns a Shade; resets CD on kill outside Stealth. Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -1195,7 +1195,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{72 SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 25Q):} Regenerates 3 Darkness/s on Crit to recharge Eclipse Glory and boost Darkness.",
+      "additional_text": "<rgb(255, 210, 100)>{95 SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 25Q):} Regenerates 3 Darkness/s on Crit to recharge Eclipse Glory and boost Darkness.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemDiallasDesire",
@@ -1205,7 +1205,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemClarity",
+          "id": "Metadata/Items/Gems/SupportGemClarityTwo",
           "level_interval": [
             1,
             100
@@ -1213,6 +1213,13 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemPrecision",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemWarmBlooded",
           "level_interval": [
             1,
             100
@@ -1275,6 +1282,23 @@
         },
         {
           "id": "Metadata/Items/Gem/SupportGemDissipateTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemBlasphemy",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(255, 210, 100)>{55 SPIRIT (META AURA):} Socketed with Elemental Weakness; auto-applies as an aura with 0 cast time and 0 Mana.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gem/SkillGemElementalWeakness",
           "level_interval": [
             1,
             100
@@ -1369,7 +1393,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Solar Amulet (Req Lv30) \u2014 Anoint: Stormbreaker | +Spirit, High ES, +Melee Skills"
+      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Amber Amulet (Req Lv8) \u2014 Anoint: Stormbreaker | High ES, Life, +Melee Skills"
     },
     {
       "inventory_id": "Ring1",
@@ -1431,7 +1455,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{AUTOMATIC MANA FLASK:} Lavianga's Spirits (20% Quality) \u2014 passive Mana sustain with Clarity I, Act 4 Goddess of Justice.",
+      "additional_text": "<orange>{AUTOMATIC MANA FLASK:} Lavianga's Spirits (20% Quality) \u2014 passive Mana sustain with Clarity II, Act 4 Goddess of Justice.",
       "unique_name": "Lavianga's Spirits"
     },
     {

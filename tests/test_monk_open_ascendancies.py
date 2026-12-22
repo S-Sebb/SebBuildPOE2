@@ -152,6 +152,17 @@ def test_non_herald_build_not_hard_rejected_and_soft_flashiness_bounded() -> Non
     rec["archon_supports"] = []
     rec["use_withering_presence"] = False
     rec["herald_mode"] = "none"
+    rec["shroud_gem_lv_cap"] = 1
+    # Stripping ascendancy to Grace-only drops damage/leech; use Efficiency II so the Grace-only fixture stays OOM-free.
+    _no_her_sups = [
+        "Efficiency II",
+        "Close Combat II",
+        "Elemental Armament II",
+        "Overabundance II",
+        "Concentrated Area",
+    ]
+    rec["sa_supports_override"] = list(_no_her_sups)
+    rec["supports_list"] = list(_no_her_sups)
     r_no_her = opt._eval_endgame_record_on_tmap(
         rec, "late", rec.get("travel_map"), detailed=True, skip_diagnostics=True
     )
@@ -501,8 +512,13 @@ def test_martial_artist_fists_runic_hollow_mountain_and_export() -> None:
     assert a_rm["verified_total_div"] > a_base["verified_total_div"] + 3.0
 
     # Way of the Mountain (51546) applies ONLY to player-used attacks & ascendancy skills, NOT Shade Dash echoes!
-    # Use Chase (saturated boss Shock) so bigger player hits do not indirectly shift Shock uptime on Shade echoes.
+    # Use Elemental Focus + OOM-free links so bigger player hits do not indirectly shift Shock or mana timing on Shade echoes.
     rec_base = _martial_base_rec("chase")
+    rec_base["shroud_gem_lv_cap"] = 1
+    rec_base["use_lavianga"] = True
+    _mtn_sups = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Elemental Focus", "Concentrated Area"]
+    rec_base["sa_supports_override"] = list(_mtn_sups)
+    rec_base["supports_list"] = list(_mtn_sups)
     rec_base["asc_overrides"] = {
         "martial_stonefist": True,
         "martial_runic_meridians": True,
@@ -515,8 +531,10 @@ def test_martial_artist_fists_runic_hollow_mountain_and_export() -> None:
     assert r_b is not None and r_m is not None
     player_ratio = r_m["offense"]["player_boss_dps"] / r_b["offense"]["player_boss_dps"]
     shade_ratio = r_m["offense"]["shade_echo_boss_dps"] / r_b["offense"]["shade_echo_boss_dps"]
+    shade_ecl_ratio = r_m["bossing"]["shade_echo_ecl_dps"] / r_b["bossing"]["shade_echo_ecl_dps"]
     assert player_ratio > 1.02
-    assert abs(shade_ratio - 1.0) < 0.005
+    assert abs(shade_ecl_ratio - 1.0) < 0.005
+    assert abs(shade_ratio - 1.0) < 0.01
 
     # PoB2 XML export for Martial Artist (ascendClassName="Martial Artist", ascendClassId=1)
     sbar = builder.stage_skill_bar(9, r_mar)

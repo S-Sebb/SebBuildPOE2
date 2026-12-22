@@ -544,6 +544,11 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             elif (
                 "herald of" not in low
                 and "on you" not in low
+                and "on beasts" not in low
+                and "against cursed" not in low
+                and "against enemies with exposure" not in low
+                and "while " not in low
+                and "if " not in low
                 and (
                     "ailment duration" in low
                     or "duration of elemental ailments" in low

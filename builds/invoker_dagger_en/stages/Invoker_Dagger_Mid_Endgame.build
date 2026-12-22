@@ -167,13 +167,6 @@
       ]
     },
     {
-      "id": "mana_regeneration21",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "energy_shield10_",
       "level_interval": [
         1,
@@ -262,6 +255,13 @@
       ]
     },
     {
+      "id": "criticals14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack16",
       "level_interval": [
         1,
@@ -291,7 +291,7 @@
       ]
     },
     {
-      "id": "lightning45",
+      "id": "dexterity106",
       "level_interval": [
         1,
         100
@@ -430,11 +430,12 @@
       ]
     },
     {
-      "id": "lightning48",
+      "id": "dexterity59",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "lightning41",
@@ -540,19 +541,19 @@
       ]
     },
     {
-      "id": "attack_speed27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity10",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "criticals15",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack18",
@@ -663,13 +664,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield15",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "mana_flasks8",
       "level_interval": [
         1,
@@ -752,6 +746,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "dexterity102",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "fire34",
       "level_interval": [
         1,
@@ -795,13 +796,6 @@
       ]
     },
     {
-      "id": "AscendancyMonk2Notable3",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "AscendancyMonk2Start",
       "level_interval": [
         1,
@@ -809,7 +803,21 @@
       ]
     },
     {
-      "id": "AscendancyMonk2Small3",
+      "id": "AscendancyMonk2Notable4",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "AscendancyMonk2Small4",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "AscendancyMonk2Small6",
       "level_interval": [
         1,
         100
@@ -824,13 +832,6 @@
     },
     {
       "id": "AscendancyMonk2Notable7_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyMonk2Small5",
       "level_interval": [
         1,
         100
@@ -927,7 +928,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
           "level_interval": [
             1,
             100
@@ -975,13 +976,6 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
@@ -989,7 +983,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemSupercritical",
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemNovaProjectiles",
           "level_interval": [
             1,
             100
@@ -1041,7 +1042,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (KEEP AT LV1 + 20Q \u2014 STOP LEVELING FOR MANA):} +10 Darkness (+15 Glory w/ Rune of Renown) and spawns a Shade; resets CD on kill outside Stealth. Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit.",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (KEEP AT LV4 + 20Q \u2014 STOP LEVELING FOR MANA):} +10 Darkness (+15 Glory w/ Rune of Renown) and spawns a Shade; resets CD on kill outside Stealth. Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",

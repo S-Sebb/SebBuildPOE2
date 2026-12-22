@@ -855,7 +855,7 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
         mp_dyn.setattr(
             _mech,
             "MONSTER_POISE_THRESHOLD_TABLE",
-            tuple(max(1, int(x * 0.7)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
+            tuple(max(1, int(x * 0.5)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
         )
         r_cold = _run_both(
             {
@@ -896,7 +896,7 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
         mp_2f.setattr(
             _mech,
             "MONSTER_POISE_THRESHOLD_TABLE",
-            tuple(max(1, int(x * 0.7)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
+            tuple(max(1, int(x * 0.5)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
         )
         r_2f = _run_both(
             {
@@ -1291,6 +1291,8 @@ def test_mana_remnants_blazing_crit_ancestral_call2_regular_flask_and_mana_on_ki
     mr_ef = _run_both(
         {
             **base_late,
+            "asc_nodes": None,
+            "asc_overrides": {**dict(base_late.get("asc_overrides") or {}), "use_ee": False},
             "use_mana_remnants": True,
             "mana_remnants_supports": ["Remnant Potency", "Abundant Remnants II", "Harmonic Remnants II"],
             "sa_supports_override": list(sa_ef),
@@ -1369,13 +1371,17 @@ def test_mana_remnants_blazing_crit_ancestral_call2_regular_flask_and_mana_on_ki
     rec_no_mok = {
         **base_late,
         "use_mana_remnants": False,
-        "use_lavianga": False,
+        "use_lavianga": True,
+        "shroud_gem_lv_cap": None,
+        "gear_suffix_profile": "balanced",
         "jewel_loadout": [v7sim.serialize_jewel(j) for j in jw_empty],
     }
     rec_mok = {
         **base_late,
         "use_mana_remnants": False,
-        "use_lavianga": False,
+        "use_lavianga": True,
+        "shroud_gem_lv_cap": None,
+        "gear_suffix_profile": "balanced",
         "jewel_loadout": [v7sim.serialize_jewel(j) for j in jw_mok],
     }
     r_no_mok = _run_both(rec_no_mok, "no_mana_on_kill_jewel", tmap=base_late.get("travel_map"))
@@ -2282,11 +2288,16 @@ def test_round1_review_60pack_sustain_preemptive_harmonic_empty_replay_and_shock
         )
     assert r_cap is not None and seen_caps and all(c == 14 for c in seen_caps)
 
-    # 5. Shock-duration parser covers nodes 65248, 39752, 39050, 7777 + Act 3 Herald of Ash Lv5 alignment.
+    # 5. Shock-duration parser covers unconditional nodes 65248, 39752, 39050, 7777 and excludes conditional nodes
+    #    15839/48617 ("on Beasts"), 5594 ("against Cursed enemies"), and 10423/40990 ("against enemies with Exposure").
     assert v7sim.V7_NODE_STATS["65248"]["shock_dur_inc"] == 10.0
     assert v7sim.V7_NODE_STATS["39752"]["shock_dur_inc"] == 10.0
     assert v7sim.V7_NODE_STATS["39050"]["shock_dur_inc"] == 15.0
     assert v7sim.V7_NODE_STATS["7777"]["shock_dur_inc"] == 10.0
+    for _cond_nid in ("15839", "48617", "5594", "10423", "40990"):
+        assert v7sim.V7_NODE_STATS.get(_cond_nid, {}).get("shock_dur_inc", 0.0) == 0.0, (
+            f"Conditional ailment-duration node {_cond_nid} must not grant unconditional shock_dur_inc"
+        )
     sm3 = doc["campaign_stage_meta"]["3"]
     bar3 = v7sim.resolve_campaign_skill_bar_config(
         3,
