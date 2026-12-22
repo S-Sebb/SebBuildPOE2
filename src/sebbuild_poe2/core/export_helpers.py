@@ -560,7 +560,7 @@ def build_pob2_xml(L: dict, C: dict, short_title: str) -> str:
                 "MAGIC",
                 "Seething Ultimate Life Flask",
                 "Ultimate Life Flask",
-                ["Quality: 20", "Item Level: 78", "Implicits: 0", "Instant Recovery on Low Life"],
+                ["Quality: 20", "Item Level: 78", "Implicits: 0", "50% reduced Amount Recovered", "Instant Recovery"],
             ),
             (
                 "NORMAL",
@@ -889,7 +889,7 @@ def build_solved_exile_json(L: dict, C: dict, short_title: str, poeninja_url: st
             "slot_x": 0,
             "slot_y": 0,
             "level_interval": [1, 100],
-            "additional_text": "<green>{LIFE FLASK:} Seething Ultimate Life Flask (Instant Recovery on Low Life, 20Q).",
+            "additional_text": "<green>{LIFE FLASK:} Seething Ultimate Life Flask (50% reduced Amount Recovered, Instant Recovery, 20Q).",
         }
     )
     inv_slots.append(

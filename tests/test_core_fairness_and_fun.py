@@ -2079,3 +2079,108 @@ def test_public_tech_gem_meta_and_ggpk_skill_type_legality() -> None:
         )
         == []
     )
+
+
+def test_seething_life_flask_export_uses_exact_ggpk_lines() -> None:
+    """Seething prefix (`Data/ModFlask.lua:66`) grants unconditional `50% reduced Amount Recovered` + `Instant Recovery`."""
+    from sebbuild_poe2.core import export_helpers as eh
+
+    stage = {
+        "class_name": "Duelist",
+        "asc_name": "Master at Arms",
+        "asc_id": "Duelist1",
+        "archetype": "worldcutter",
+        "armor_mode": "armour_bp",
+        "char_lv": 95,
+        "points_spent": 100,
+        "point_budget": 100,
+        "gear_summary": [],
+        "alloc_jewel_sockets": [],
+        "alloc_nodes": [],
+        "asc_nodes": [],
+        "travel_allocs": {},
+        "weapon_set_2_nodes": [],
+        "active_spirit_gems": ["Herald of Blood"],
+        "heralds": ["Herald of Blood"],
+        "flashy_score": 8,
+        "flashy_effects": ["Blood Waves"],
+        "boss_lockdown": "Heavy Stun",
+        "spirit": {"used": 30, "total": 100},
+        "mobility": {"walk_ms_pct": 30.0, "cyclone_ms_pct": 25.0},
+        "defenses": {
+            "life": 3500,
+            "es": 0,
+            "armour": 15000,
+            "evasion": 5000,
+            "static_phys_mh": 12000,
+            "static_ele_mh": 18000,
+            "ehp_norm": 45000,
+            "res": "75/75/75/75",
+        },
+        "offense": {
+            "std": {"eff_dps_32m": 5_000_000.0},
+            "exp": {"eff_dps_32m": 3_000_000.0, "ttk_s": 10.0},
+            "clear_dps": 1_500_000.0,
+            "cyc_radius_m": 4.2,
+            "cyc_inc_aoe": 80.0,
+            "sustain_type": "Blood Magic",
+            "cost_per_s": 50.0,
+            "recovery_s": 300.0,
+        },
+    }
+
+    xml = eh.build_pob2_xml(stage, stage, "Seething Flask Regression")
+    assert "Instant Recovery on Low Life" not in xml
+    assert "Seething Ultimate Life Flask" in xml
+    assert "50% reduced Amount Recovered\nInstant Recovery" in xml
+
+    guide = eh.build_solved_exile_json(stage, stage, "Seething Flask Regression", "https://poe.ninja/example")
+    flask_texts = [s["additional_text"] for s in guide["inventory_slots"] if s["inventory_id"] == "Flask1"]
+    assert flask_texts
+    assert all("Instant Recovery on Low Life" not in t for t in flask_texts)
+    assert any(
+        "Seething Ultimate Life Flask" in t and "50% reduced Amount Recovered" in t and "Instant Recovery" in t
+        for t in flask_texts
+    )
+
+
+def test_lineage_supports_bhatair_and_zarokh_limit_one() -> None:
+    """All GGPK `isLineage = true` supports present in `gem_meta` (including Bhatair's Vengeance & Zarokh's Revolt) set `is_lineage=True` and enforce Limit: 1."""
+    from sebbuild_poe2.core import gem_meta as gm
+
+    bv = gm.get_gem_meta("Bhatair's Vengeance")
+    zr = gm.get_gem_meta("Zarokh's Revolt")
+    assert bv.is_support is True and bv.is_lineage is True
+    assert zr.is_support is True and zr.is_lineage is True
+
+    # Every GGPK isLineage=true support present in gem_meta must report is_lineage=True
+    all_meta_by_norm = {gm._norm_key(k): v for k, v in gm.load_all_gem_meta().items()}
+    present_ggpk_lineage = [all_meta_by_norm[nk] for nk in gm._GGPK_LINEAGE_SUPPORTS if nk in all_meta_by_norm]
+    assert len(present_ggpk_lineage) >= 58
+    assert all(entry.is_lineage is True for entry in present_ggpk_lineage)
+
+    # Limit: 1 enforcement for Bhatair's Vengeance across two skills
+    errs_bv = gm.validate_skill_bar_legality(
+        [
+            gm.SkillBarEntry("Cyclone", ("Bhatair's Vengeance",), level=20),
+            gm.SkillBarEntry("Worldcutter", ("Bhatair's Vengeance",), level=20),
+        ],
+        char_lv=95,
+        attrs=(200, 180, 120),
+    )
+    assert any("Lineage support" in e and "Bhatair's Vengeance" in e for e in errs_bv), (
+        f"Expected Limit: 1 Lineage error for Bhatair's Vengeance, got {errs_bv}"
+    )
+
+    # Limit: 1 enforcement for Zarokh's Revolt across two skills
+    errs_zr = gm.validate_skill_bar_legality(
+        [
+            gm.SkillBarEntry("Comet", ("Zarokh's Revolt",), level=20),
+            gm.SkillBarEntry("Lightning Bolt", ("Zarokh's Revolt",), level=20),
+        ],
+        char_lv=95,
+        attrs=(80, 80, 200),
+    )
+    assert any("Lineage support" in e and "Zarokh's Revolt" in e for e in errs_zr), (
+        f"Expected Limit: 1 Lineage error for Zarokh's Revolt, got {errs_zr}"
+    )
