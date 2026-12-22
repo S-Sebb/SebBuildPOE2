@@ -1695,3 +1695,387 @@ def test_poe2_9_skill_gem_slot_budget_and_granted_free_skills() -> None:
     dict_asc_str_false = [*regular_9, {"name": "Attrition", "enabled": "true", "is_ascendancy_granted": "false"}]
     assert gm.count_skill_gem_slots(dict_asc_str_false)[0] == 10
     assert gm.validate_skill_gem_slot_budget(dict_asc_str_false) != []
+
+
+def test_public_tech_gem_meta_and_ggpk_skill_type_legality() -> None:
+    """Priority-1 GGPK metadata, postfix skill-type rules, and legality for public-build PoE2 1.0 gems."""
+    from sebbuild_poe2.core import gem_meta as gm
+
+    # 1. Exact Priority-1 GGPK metadata & IDs for newly added and enriched gems
+    mr = gm.get_gem_meta("Mana Remnants")
+    assert mr.is_support is False
+    assert mr.tier == 4 and mr.min_level == 4 and mr.req_level == 10 and mr.reservation_spirit == 30
+    assert mr.metadata_id == "Metadata/Items/Gem/SkillGemManaRemnants"
+    assert "Metadata/Items/Gems/SkillGemManaRemnants" in mr.all_metadata_ids
+    assert {"Buff", "HasReservation", "OngoingSkill", "Persistent", "GeneratesRemnants"} <= set(mr.skill_types)
+    assert mr.req_at_level(4) == gm.GemLevelReq(4, 10, 0, 0, 21)
+    assert mr.req_at_level(20) == gm.GemLevelReq(20, 90, 0, 0, 157)
+    # Mana Remnants is a regular Spirit Gem (consumes 1 of the 9 skill gem slots, never granted free)
+    assert gm.is_granted_free_skill("Mana Remnants") is False
+    assert gm.count_skill_gem_slots(["Mana Remnants"])[0] == 1
+    assert gm.resolve_xml_gem_for_slot_count(gem_id="Metadata/Items/Gem/SkillGemManaRemnants") == (
+        "Mana Remnants",
+        False,
+    )
+    errs_mr_slots = gm.validate_skill_bar_legality(
+        [
+            *(
+                gm.SkillBarEntry(sk, level=20)
+                for sk in (
+                    "Shadow Assault",
+                    "Blade of Night",
+                    "Eclipse",
+                    "Shroud",
+                    "Whispers of the Damned",
+                    "Grim Bargain",
+                    "Ghost Dance",
+                    "Wind Dancer",
+                    "Elemental Conflux",
+                )
+            ),
+            gm.SkillBarEntry("Mana Remnants", level=20),
+        ],
+        char_lv=95,
+        attrs=(120, 180, 180),
+        total_spirit=200,
+        max_skill_slots=gm.BASE_SKILL_GEM_SLOTS,
+    )
+    assert any("used=10" in e and "allowed=9" in e for e in errs_mr_slots)
+
+    mag = gm.get_gem_meta("Magnetic Remnants")
+    assert mag.is_support is True and mag.is_lineage is False and mag.cost_multiplier_pct == 110
+    assert (mag.support_req_str, mag.support_req_dex, mag.support_req_int) == (0, 0, 5)
+    assert mag.metadata_id == "Metadata/Items/Gem/SupportGemMagnetism"
+    assert mag.support_require_skill_types == ("GeneratesRemnants",)
+    assert v.support_families("Magnetic Remnants") == ("magnetism",)
+    assert gm.resolve_xml_gem_for_slot_count(gem_id="Metadata/Items/Gem/SupportGemMagnetism") == (
+        "Magnetic Remnants",
+        True,
+    )
+
+    bc = gm.get_gem_meta("Blazing Critical")
+    assert bc.is_support is True and bc.tier == 4 and bc.cost_multiplier_pct == 100
+    assert (bc.support_req_str, bc.support_req_dex, bc.support_req_int) == (0, 0, 5)
+    assert bc.metadata_id == "Metadata/Items/Gems/SupportGemBlazingCritical"
+    assert bc.support_require_skill_types == ("Hit",)
+    assert bc.support_exclude_skill_types == ("UsedByProxy", "Triggered", "Persistent")
+    assert v.support_families("Blazing Critical") == ("blazingcritical",)
+
+    vamp = gm.get_gem_meta("Vampirism")
+    assert vamp.is_support is True and vamp.tier == 1 and vamp.cost_multiplier_pct == 120
+    assert (vamp.support_req_str, vamp.support_req_dex, vamp.support_req_int) == (0, 5, 0)
+    assert vamp.metadata_id == "Metadata/Items/Gems/SupportGemVampirism"
+    assert vamp.support_require_skill_types == ("Strike",)
+    assert vamp.support_exclude_skill_types == ("UsedByProxy", "Triggered", "Persistent")
+    assert v.support_families("Vampirism") == ("boostedstrike",)
+
+    aa = gm.get_gem_meta("Ancestral Advantage")
+    assert aa.is_support is True and aa.tier == 3 and aa.cost_multiplier_pct == 100
+    assert (aa.support_req_str, aa.support_req_dex, aa.support_req_int) == (5, 0, 0)
+    assert aa.metadata_id == "Metadata/Items/Gems/SupportGemAncestralAdvantage"
+    assert aa.support_require_skill_types == ("SkillConsumesParried",)
+    assert v.support_families("Ancestral Advantage") == ("ancestraladvantage",)
+
+    ec = gm.get_gem_meta("Echoing Cry")
+    assert ec.is_support is True and ec.tier == 4 and ec.cost_multiplier_pct == 150
+    assert (ec.support_req_str, ec.support_req_dex, ec.support_req_int) == (5, 0, 0)
+    assert ec.metadata_id == "Metadata/Items/Gems/SupportGemEchoingCry"
+    assert ec.support_require_skill_types == ("Warcry",)
+    assert "HasUsageCondition" in ec.support_exclude_skill_types
+    assert v.support_families("Echoing Cry") == ("echoingcry",)
+
+    mp = gm.get_gem_meta("Meginord's Pride")
+    assert mp.is_support is True and mp.is_lineage is True and mp.req_level == 65 and mp.cost_multiplier_pct == 100
+    assert mp.support_require_skill_types == ("Melee", "Attack", "AND")
+    assert "CanGainGlory" in mp.support_exclude_skill_types
+    assert v.support_families("Meginord's Pride") == ("meginordspride",)
+
+    hc = gm.get_gem_meta("Heightened Charges")
+    assert hc.is_support is True and hc.tier == 2 and hc.cost_multiplier_pct == 115
+    assert hc.support_require_skill_types == ("ConsumesCharges",)
+    assert v.support_families("Heightened Charges") == ("twofold",)
+
+    ac2 = gm.get_gem_meta("Ancestral Call II")
+    assert ac2.is_support is True and ac2.tier == 5 and ac2.cost_multiplier_pct == 120
+    assert ac2.support_require_skill_types == ("Strike", "SpecialAncestralBoost")
+    assert "HasUsageCondition" in ac2.support_exclude_skill_types
+    assert v.support_families("Ancestral Call II") == ("boostedstrike",)
+
+    # Cyclone.txt parses genuine GGPK skill_types (not the prose line)
+    cyc = gm.get_gem_meta("Cyclone")
+    assert {"Attack", "Hit", "Melee", "Strike", "Channel"} <= set(cyc.skill_types)
+
+    # 2. Mana Remnants + Remnant supports accepted; non-Remnant skills rejected by Remnant supports
+    assert (
+        gm.validate_skill_bar_legality(
+            [
+                gm.SkillBarEntry(
+                    "Mana Remnants",
+                    ("Remnant Potency", "Abundant Remnants II", "Harmonic Remnants II", "Magnetic Remnants"),
+                    level=20,
+                )
+            ],
+            char_lv=95,
+            attrs=(60, 60, 180),
+            total_spirit=30,
+        )
+        == []
+    )
+    # Spirit budget enforced (30 Spirit required)
+    errs_mr_sp = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Mana Remnants", ("Magnetic Remnants",), level=20)],
+        char_lv=95,
+        attrs=(60, 60, 180),
+        total_spirit=20,
+    )
+    assert any("Spirit" in e for e in errs_mr_sp)
+    # Non-Remnant skills (both PoE2DB-dumped and supplemental) rejected by Remnant supports
+    for rem_sup in ("Remnant Potency", "Abundant Remnants II", "Harmonic Remnants II", "Magnetic Remnants"):
+        for non_rem_sk, sp_budget in (("Ghost Dance", 30), ("Shroud", 0), ("Attrition", 30)):
+            errs_rem = gm.validate_skill_bar_legality(
+                [gm.SkillBarEntry(non_rem_sk, (rem_sup,), level=20)],
+                char_lv=95,
+                attrs=(120, 120, 180),
+                total_spirit=sp_budget,
+            )
+            assert any(rem_sup in e and "not compatible" in e for e in errs_rem), (
+                f"Expected {rem_sup} rejection on {non_rem_sk}, got {errs_rem}"
+            )
+
+    # 3. Blazing Critical: accepted on self-used Hit skills; rejected on Triggered & Persistent skills
+    for hit_sk in ("Shroud", "Blade of Night", "Shadow Assault", "Rending Dash", "Bloodied Blade", "Sand Scour"):
+        assert (
+            gm.validate_skill_bar_legality(
+                [gm.SkillBarEntry(hit_sk, ("Blazing Critical",), level=20)],
+                char_lv=95,
+                attrs=(180, 180, 180),
+            )
+            == []
+        )
+    for bad_bc_sk, sp_budget in (("Elemental Expression", 0), ("Mana Remnants", 30), ("Ghost Dance", 30)):
+        errs_bc = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry(bad_bc_sk, ("Blazing Critical",), level=20)],
+            char_lv=95,
+            attrs=(180, 180, 180),
+            total_spirit=sp_budget,
+        )
+        assert any("Blazing Critical" in e and "not compatible" in e for e in errs_bc), (
+            f"Expected Blazing Critical rejection on {bad_bc_sk}, got {errs_bc}"
+        )
+    errs_bc_coc = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Cast on Critical", ("Comet", "Blazing Critical"), level=20)],
+        char_lv=95,
+        attrs=(180, 180, 200),
+        total_spirit=100,
+    )
+    assert any("Blazing Critical" in e and "cannot support Triggered skills" in e for e in errs_bc_coc)
+
+    # 4. Meginord's Pride: Melee AND Attack; excludes CanGainGlory, Triggered, Persistent; Lineage Limit: 1
+    # Note: Per Priority-1 GGPK (act_str.lua:28240 & Meginords_Pride.txt), Worldcutter is Staged/Channelling
+    # (NOT CanGainGlory) so it accepts Meginord's Pride, whereas Sandblast, Eclipse, and Ancestral Cry have CanGainGlory.
+    for ok_mp_sk in ("Rending Dash", "Bloodied Blade", "Worldcutter"):
+        assert (
+            gm.validate_skill_bar_legality(
+                [gm.SkillBarEntry(ok_mp_sk, ("Meginord's Pride",), level=20)],
+                char_lv=95,
+                attrs=(200, 180, 120),
+            )
+            == []
+        )
+    assert gm._support_matches_host_skill_types(gm.get_gem_meta("Rending Dash"), mp) is True
+    assert gm._support_matches_host_skill_types(gm.get_gem_meta("Bloodied Blade"), mp) is True
+    for bad_mp_sk, sp_budget in (
+        ("Sandblast", 0),
+        ("Eclipse", 0),
+        ("Ancestral Cry", 0),
+        ("Elemental Expression", 0),
+        ("Ghost Dance", 30),
+        ("Mana Remnants", 30),
+    ):
+        assert gm._support_matches_host_skill_types(gm.get_gem_meta(bad_mp_sk), mp) is False
+        errs_mp = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry(bad_mp_sk, ("Meginord's Pride",), level=20)],
+            char_lv=95,
+            attrs=(200, 180, 180),
+            total_spirit=sp_budget,
+        )
+        assert any("Meginord's Pride" in e and "not compatible" in e for e in errs_mp), (
+            f"Expected Meginord's Pride rejection on {bad_mp_sk}, got {errs_mp}"
+        )
+    errs_mp_dup = gm.validate_skill_bar_legality(
+        [
+            gm.SkillBarEntry("Rending Dash", ("Meginord's Pride",), level=20),
+            gm.SkillBarEntry("Bloodied Blade", ("Meginord's Pride",), level=20),
+        ],
+        char_lv=95,
+        attrs=(200, 180, 120),
+    )
+    assert any("Lineage support" in e and "Meginord's Pride" in e for e in errs_mp_dup)
+    errs_mp_coc = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Cast on Critical", ("Comet", "Meginord's Pride"), level=20)],
+        char_lv=95,
+        attrs=(200, 180, 200),
+        total_spirit=100,
+    )
+    assert any("Meginord's Pride" in e and "cannot support Triggered skills" in e for e in errs_mp_coc)
+
+    # 5. Heightened Charges: requires ConsumesCharges
+    for ok_hc_sk in ("Eviscerate", "Slicing Winds"):
+        assert gm._support_matches_host_skill_types(gm.get_gem_meta(ok_hc_sk), hc) is True
+        assert (
+            gm.validate_skill_bar_legality(
+                [gm.SkillBarEntry(ok_hc_sk, ("Heightened Charges",), level=20)],
+                char_lv=95,
+                attrs=(200, 180, 120),
+            )
+            == []
+        )
+    for bad_hc_sk in ("Cyclone", "Shadow Assault"):
+        assert gm._support_matches_host_skill_types(gm.get_gem_meta(bad_hc_sk), hc) is False
+        errs_hc = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry(bad_hc_sk, ("Heightened Charges",), level=20)],
+            char_lv=95,
+            attrs=(200, 180, 180),
+        )
+        assert any("Heightened Charges" in e and "not compatible" in e for e in errs_hc)
+
+    # 6. Vampirism & Ancestral Call II: Strike / BoostedStrike family exclusivity / HasUsageCondition
+    for ok_vamp_sk in ("Eviscerate", "Worldcutter"):
+        assert gm._support_matches_host_skill_types(gm.get_gem_meta(ok_vamp_sk), vamp) is True
+        assert (
+            gm.validate_skill_bar_legality(
+                [gm.SkillBarEntry(ok_vamp_sk, ("Vampirism",), level=20)],
+                char_lv=95,
+                attrs=(200, 180, 120),
+            )
+            == []
+        )
+    # Ancestral Call II accepted on Blade of Night & Shadow Assault, rejected on Eviscerate (HasUsageCondition)
+    for ok_ac2_sk in ("Blade of Night", "Shadow Assault"):
+        assert gm._support_matches_host_skill_types(gm.get_gem_meta(ok_ac2_sk), ac2) is True
+        assert (
+            gm.validate_skill_bar_legality(
+                [gm.SkillBarEntry(ok_ac2_sk, ("Ancestral Call II",), level=20)],
+                char_lv=95,
+                attrs=(200, 180, 180),
+            )
+            == []
+        )
+    assert gm._support_matches_host_skill_types(gm.get_gem_meta("Eviscerate"), ac2) is False
+    errs_ac2_evisc = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Eviscerate", ("Ancestral Call II",), level=20)],
+        char_lv=95,
+        attrs=(200, 180, 120),
+    )
+    assert any("Ancestral Call II" in e and "not compatible" in e for e in errs_ac2_evisc)
+    # Vampirism + Ancestral Call II share BoostedStrike family -> rejected on the same skill!
+    errs_boosted_conflict = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Blade of Night", ("Vampirism", "Ancestral Call II"), level=20)],
+        char_lv=95,
+        attrs=(200, 180, 180),
+    )
+    assert any("boostedstrike" in e and "Vampirism" in e and "Ancestral Call II" in e for e in errs_boosted_conflict)
+
+    # 7. Ancestral Advantage (SkillConsumesParried) & Echoing Cry (Warcry, !HasUsageCondition)
+    assert gm._support_matches_host_skill_types(gm.get_gem_meta("Engage"), aa) is True
+    assert (
+        gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Engage", ("Ancestral Advantage",), level=20)],
+            char_lv=95,
+            attrs=(200, 180, 120),
+        )
+        == []
+    )
+    for bad_aa_sk in ("Eviscerate", "Worldcutter", "Shroud"):
+        assert gm._support_matches_host_skill_types(gm.get_gem_meta(bad_aa_sk), aa) is False
+        errs_aa = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry(bad_aa_sk, ("Ancestral Advantage",), level=20)],
+            char_lv=95,
+            attrs=(200, 180, 180),
+        )
+        assert any("Ancestral Advantage" in e and "not compatible" in e for e in errs_aa)
+
+    assert gm._support_matches_host_skill_types(gm.get_gem_meta("Infernal Cry"), ec) is True
+    assert (
+        gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Infernal Cry", ("Echoing Cry",), level=20)],
+            char_lv=95,
+            attrs=(200, 180, 120),
+        )
+        == []
+    )
+    for bad_ec_sk in ("Engage", "Worldcutter", "Ancestral Cry"):
+        assert gm._support_matches_host_skill_types(gm.get_gem_meta(bad_ec_sk), ec) is False
+        errs_ec = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry(bad_ec_sk, ("Echoing Cry",), level=20)],
+            char_lv=95,
+            attrs=(200, 180, 120),
+        )
+        assert any("Echoing Cry" in e and "not compatible" in e for e in errs_ec)
+
+    # 8. Round-1 review regressions:
+    # 8a. Mana Remnants has exact GGPK supported_by: 100% of entries resolve cleanly via get_gem_meta,
+    # carry exact GGPK skill-type rules, and pass validate_skill_bar_legality, while incompatible supports are rejected.
+    assert len(mr.supported_by) == 42
+    _uhtred_no_req = frozenset({"uhtred's augury", "uhtred's exodus", "uhtred's omen"})
+    for sup_key in sorted(mr.supported_by):
+        sup_meta = gm.get_gem_meta(sup_key)
+        assert sup_meta.is_support is True, f"Expected Support Gem for Mana Remnants supported_by {sup_key!r}"
+        if sup_key in _uhtred_no_req:
+            assert sup_meta.support_exclude_skill_types == ("SingleLevelSkill",)
+        else:
+            assert sup_meta.support_require_skill_types, (
+                f"Expected non-empty GGPK support_require_skill_types on {sup_meta.name!r}"
+            )
+        assert gm._support_matches_host_skill_types(mr, sup_meta) is True, (
+            f"Expected GGPK skill-type match for Mana Remnants + {sup_meta.name!r}"
+        )
+        errs_mr_ok = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Mana Remnants", (sup_meta.name,), level=20)],
+            char_lv=95,
+            attrs=(120, 120, 180),
+            total_spirit=30 + sup_meta.additional_reservation_spirit,
+        )
+        assert errs_mr_ok == [], f"Expected Mana Remnants + {sup_meta.name!r} legal, got {errs_mr_ok}"
+    assert gm.get_gem_meta("Atziri's Communion").support_require_skill_types == ("Persistent",)
+    assert gm.get_gem_meta("Atziri's Communion").support_exclude_skill_types == ("CreatesMinion",)
+    assert gm.get_gem_meta("Arbiter's Reach").support_add_skill_types == ("Duration",)
+    for p_buff_sup in ("Clarity I", "Vitality II", "Cannibalism I", "Herbalism II", "Precision I", "Her Declaration"):
+        assert gm.get_gem_meta(p_buff_sup).support_require_skill_types == ("Persistent", "Buff", "AND")
+    for bad_mr_sup in ("Rapid Attacks II", "Close Combat II", "Blazing Critical", "Breachlord's Rift"):
+        errs_mr_bad = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Mana Remnants", (bad_mr_sup,), level=20)],
+            char_lv=95,
+            attrs=(120, 120, 180),
+            total_spirit=30,
+        )
+        assert any(bad_mr_sup in e and "not compatible" in e for e in errs_mr_bad), (
+            f"Expected Mana Remnants to reject {bad_mr_sup}, got {errs_mr_bad}"
+        )
+
+    # 8b. Support-added skill_types propagation (CalcActiveSkill.lua:198-229):
+    # Zerphi's Infamy adds CanGainGlory -> subsequent Meginord's Pride on Worldcutter is REJECTED!
+    assert gm.get_gem_meta("Zerphi's Infamy").support_add_skill_types == ("CanGainGlory",)
+    assert mp.support_add_skill_types == ("CanGainGlory", "SupportedByMeginordLineage")
+    assert bc.support_add_skill_types == ("Duration",)
+    assert ec.support_add_skill_types == ("HasUsageCondition", "SupportedByEchoingCry")
+    errs_zerphi_meginord = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Worldcutter", ("Zerphi's Infamy", "Meginord's Pride"), level=20)],
+        char_lv=95,
+        attrs=(200, 180, 120),
+    )
+    assert any("Meginord's Pride" in e and "not compatible" in e for e in errs_zerphi_meginord), (
+        f"Expected Worldcutter + [Zerphi's Infamy, Meginord's Pride] rejection, got {errs_zerphi_meginord}"
+    )
+
+    # 8c. Primary Supported By section selected on multi-variant dumps (Lightning Bolt primary self-cast accepts Blazing Critical)
+    lb = gm.get_gem_meta("Lightning Bolt")
+    assert "blazing critical" in lb.supported_by
+    assert (
+        gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Lightning Bolt", ("Blazing Critical",), level=20)],
+            char_lv=95,
+            attrs=(60, 60, 180),
+        )
+        == []
+    )
