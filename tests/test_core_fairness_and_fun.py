@@ -2012,3 +2012,53 @@ def test_public_tech_gem_meta_and_ggpk_skill_type_legality() -> None:
             attrs=(200, 180, 120),
         )
         assert any("Echoing Cry" in e and "not compatible" in e for e in errs_ec)
+
+    # 8. Round-1 review regressions:
+    # 8a. Mana Remnants has exact GGPK supported_by: accepts Remnant/Persistent/Buff supports, rejects Rapid Attacks II / Close Combat II
+    assert len(mr.supported_by) == 42
+    assert (
+        gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Mana Remnants", ("Clarity I", "Vitality I", "Magnetic Remnants"), level=20)],
+            char_lv=95,
+            attrs=(60, 60, 180),
+            total_spirit=60,
+        )
+        == []
+    )
+    for bad_mr_sup in ("Rapid Attacks II", "Close Combat II", "Blazing Critical", "Breachlord's Rift"):
+        errs_mr_bad = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Mana Remnants", (bad_mr_sup,), level=20)],
+            char_lv=95,
+            attrs=(120, 120, 180),
+            total_spirit=30,
+        )
+        assert any(bad_mr_sup in e and "not compatible" in e for e in errs_mr_bad), (
+            f"Expected Mana Remnants to reject {bad_mr_sup}, got {errs_mr_bad}"
+        )
+
+    # 8b. Support-added skill_types propagation (CalcActiveSkill.lua:198-229):
+    # Zerphi's Infamy adds CanGainGlory -> subsequent Meginord's Pride on Worldcutter is REJECTED!
+    assert gm.get_gem_meta("Zerphi's Infamy").support_add_skill_types == ("CanGainGlory",)
+    assert mp.support_add_skill_types == ("CanGainGlory", "SupportedByMeginordLineage")
+    assert bc.support_add_skill_types == ("Duration",)
+    assert ec.support_add_skill_types == ("HasUsageCondition", "SupportedByEchoingCry")
+    errs_zerphi_meginord = gm.validate_skill_bar_legality(
+        [gm.SkillBarEntry("Worldcutter", ("Zerphi's Infamy", "Meginord's Pride"), level=20)],
+        char_lv=95,
+        attrs=(200, 180, 120),
+    )
+    assert any("Meginord's Pride" in e and "not compatible" in e for e in errs_zerphi_meginord), (
+        f"Expected Worldcutter + [Zerphi's Infamy, Meginord's Pride] rejection, got {errs_zerphi_meginord}"
+    )
+
+    # 8c. Primary Supported By section selected on multi-variant dumps (Lightning Bolt primary self-cast accepts Blazing Critical)
+    lb = gm.get_gem_meta("Lightning Bolt")
+    assert "blazing critical" in lb.supported_by
+    assert (
+        gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Lightning Bolt", ("Blazing Critical",), level=20)],
+            char_lv=95,
+            attrs=(60, 60, 180),
+        )
+        == []
+    )

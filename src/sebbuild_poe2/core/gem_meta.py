@@ -161,6 +161,7 @@ class GemMeta:
     support_req_int: int = 0
     support_require_skill_types: tuple[str, ...] = ()
     support_exclude_skill_types: tuple[str, ...] = ()
+    support_add_skill_types: tuple[str, ...] = ()
     level_table: Mapping[int, GemLevelReq] = None  # type: ignore[assignment]
     quality_effects: tuple[str, ...] = ()
     supported_by: frozenset[str] = frozenset()
@@ -417,16 +418,21 @@ def _eval_skill_type_expr(expr: Sequence[str], host_types: set[str] | frozenset[
     return any(stack)
 
 
-def _support_matches_host_skill_types(host: GemMeta, sup: GemMeta) -> bool | None:
+def _support_matches_host_skill_types(
+    host: GemMeta,
+    sup: GemMeta,
+    *,
+    host_types: set[str] | frozenset[str] | None = None,
+) -> bool | None:
     """Evaluate explicit GGPK ``support_require_skill_types`` / ``support_exclude_skill_types`` against ``host``."""
     if not sup.support_require_skill_types and not sup.support_exclude_skill_types:
         return None
-    if not host.skill_types:
+    eff_types = host_types if host_types is not None else {t.strip().lower() for t in host.skill_types}
+    if not eff_types:
         return None
-    host_types = {t.strip().lower() for t in host.skill_types}
-    if sup.support_exclude_skill_types and _eval_skill_type_expr(sup.support_exclude_skill_types, host_types):
+    if sup.support_exclude_skill_types and _eval_skill_type_expr(sup.support_exclude_skill_types, eff_types):
         return False
-    return not sup.support_require_skill_types or _eval_skill_type_expr(sup.support_require_skill_types, host_types)
+    return not sup.support_require_skill_types or _eval_skill_type_expr(sup.support_require_skill_types, eff_types)
 
 
 def is_triggerable_spell_gem(gm: GemMeta) -> bool:
@@ -1050,19 +1056,32 @@ def _parse_header_tags(head: str, name: str) -> tuple[str, ...]:
 
 
 def _parse_supported_by(txt: str) -> frozenset[str]:
-    """Extract normalized lowercase support gem names listed under PoE2DB ``Supported By /N``."""
-    idx = txt.rfind("Supported By /")
+    """Extract normalized lowercase support gem names listed under the primary variant's PoE2DB ``Supported By /N``."""
+    m_bt = _BASETYPE_RE.search(txt)
+    idx = txt.find("Supported By /", m_bt.end()) if m_bt else -1
+    if idx == -1:
+        idx = txt.rfind("Supported By /")
     if idx == -1:
         return frozenset()
     sec = txt[idx:]
     stop_positions = []
-    for marker in ("\nCommunity Wiki", "\nEdit\n", "\nWikis Content", "\nPrivacy Policy"):
-        pos = sec.find(marker)
+    for marker in (
+        "\nCommunity Wiki",
+        "\nEdit\n",
+        "\nWikis Content",
+        "\nPrivacy Policy",
+        "\nShow hidden stats",
+        "\nLevel Effect /",
+        "\nBaseType\n",
+        "\nSupported By /",
+    ):
+        pos = sec.find(marker, 1)
         if pos != -1:
             stop_positions.append(pos)
-    m_monster = re.search(r"\n[^\n]+Monster\s*/\d+", sec)
-    if m_monster:
-        stop_positions.append(m_monster.start())
+    for pat in (r"\n[^\n]+Monster\s*/\d+", r"\nLevel:\s*\(?\d+"):
+        m_stop = re.search(pat, sec[1:])
+        if m_stop:
+            stop_positions.append(m_stop.start() + 1)
     if stop_positions:
         sec = sec[: min(stop_positions)]
 
@@ -1674,6 +1693,52 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
             for lv in range(4, 22)
         },
         quality_effects=("+(0 — 40) to Mana gained per Remnant (+2 per 1% Quality)",),
+        supported_by=frozenset(
+            {
+                "abundant remnants i",
+                "abundant remnants ii",
+                "arbiter's reach",
+                "atmospheric mana",
+                "atziri's communion",
+                "cannibalism i",
+                "cannibalism ii",
+                "clarity i",
+                "clarity ii",
+                "cool headed",
+                "direstrike i",
+                "direstrike ii",
+                "harmonic remnants i",
+                "harmonic remnants ii",
+                "healing runes",
+                "her declaration",
+                "herbalism i",
+                "herbalism ii",
+                "khatal's rejuvenation",
+                "magnetic remnants",
+                "mysticism i",
+                "mysticism ii",
+                "precision i",
+                "precision ii",
+                "puppet master i",
+                "puppet master ii",
+                "remnant potency",
+                "remnant potency iii",
+                "remnant resonance",
+                "selfless remnants",
+                "seraph's heart",
+                "strong hearted",
+                "thornskin i",
+                "thornskin ii",
+                "uhtred's augury",
+                "uhtred's exodus",
+                "uhtred's omen",
+                "upwelling i",
+                "upwelling ii",
+                "vitality i",
+                "vitality ii",
+                "warm blooded",
+            }
+        ),
     ),
     GemMeta(
         name="Magnetic Remnants",
@@ -1719,6 +1784,7 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         support_req_int=5,
         support_require_skill_types=("Hit",),
         support_exclude_skill_types=("UsedByProxy", "Triggered", "Persistent"),
+        support_add_skill_types=("Duration",),
     ),
     GemMeta(
         name="Vampirism",
@@ -1793,6 +1859,7 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
             "AND",
             "CannotHaveUsageCondition",
         ),
+        support_add_skill_types=("HasUsageCondition", "SupportedByEchoingCry"),
     ),
     GemMeta(
         name="Meginord's Pride",
@@ -1824,6 +1891,7 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
             "NOT",
             "AND",
         ),
+        support_add_skill_types=("CanGainGlory", "SupportedByMeginordLineage"),
     ),
     GemMeta(
         name="Heightened Charges",
@@ -2036,6 +2104,7 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         support_req_int=0,
         support_require_skill_types=("Attack", "Warcry"),
         support_exclude_skill_types=("UsedByProxy", "Triggered", "Persistent"),
+        support_add_skill_types=("CanGainGlory",),
     ),
     GemMeta(
         name="Uruk's Smelting",
@@ -2108,8 +2177,10 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
                 and (extra.support_req_str > 0 or extra.support_req_dex > 0 or extra.support_req_int > 0)
             )
             missing_ids = any(mid not in prev.all_metadata_ids for mid in extra.all_metadata_ids)
-            missing_type_rules = (not prev.support_require_skill_types and bool(extra.support_require_skill_types)) or (
-                not prev.support_exclude_skill_types and bool(extra.support_exclude_skill_types)
+            missing_type_rules = (
+                (not prev.support_require_skill_types and bool(extra.support_require_skill_types))
+                or (not prev.support_exclude_skill_types and bool(extra.support_exclude_skill_types))
+                or (not prev.support_add_skill_types and bool(extra.support_add_skill_types))
             )
             if (
                 prev.tier is None
@@ -2136,6 +2207,7 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
                     support_req_int=prev.support_req_int if not missing_reqs else extra.support_req_int,
                     support_require_skill_types=prev.support_require_skill_types or extra.support_require_skill_types,
                     support_exclude_skill_types=prev.support_exclude_skill_types or extra.support_exclude_skill_types,
+                    support_add_skill_types=prev.support_add_skill_types or extra.support_add_skill_types,
                     categories=prev.categories or extra.categories,
                     tags=prev.tags or extra.tags,
                 )
@@ -2736,6 +2808,9 @@ def validate_skill_bar_legality(
                 if not cand_sm.is_support and is_triggerable_spell_gem(cand_sm):
                     meta_socketed_spells.append(cand_sm)
 
+        base_host_types: frozenset[str] = frozenset(t.strip().lower() for t in gm.skill_types)
+        effective_host_types: set[str] = set(base_host_types)
+
         for sn in entry.supports:
             try:
                 sm = get_gem_meta(sn, meta=meta, poe2db_dir=poe2db_dir)
@@ -2819,7 +2894,10 @@ def validate_skill_bar_legality(
             norm_sm = _norm_key(sm.name)
             supports_leveled_skill = sm.name == "Dialla's Desire" and len(gm.level_table) > 1
             supports_unrestricted_ggpk = norm_sm in _GGPK_UNRESTRICTED_SUPPORTS
-            type_rule_ok = _support_matches_host_skill_types(gm, sm)
+            base_type_rule_ok = _support_matches_host_skill_types(gm, sm, host_types=base_host_types)
+            type_rule_ok = _support_matches_host_skill_types(gm, sm, host_types=effective_host_types)
+            has_added_types = len(effective_host_types) > len(base_host_types)
+            supports_via_added_type = bool(has_added_types and base_type_rule_ok is False and type_rule_ok is True)
             supports_breachlords_rift = norm_sm == "breachlord's rift" and (
                 type_rule_ok is True or (gm.supported_by and "brittle armour" in gm.supported_by)
             )
@@ -2831,10 +2909,13 @@ def validate_skill_bar_legality(
                 or supports_unrestricted_ggpk
                 or supports_breachlords_rift
                 or supports_magnetic_remnants
+                or supports_via_added_type
                 or (gm.supported_by and norm_sm in gm.supported_by)
             )
+            support_compat = True
             if gm.name in TRIGGER_SPELL_META_HOSTS and not supports_meta_host:
                 if norm_sm in TRIGGERED_EXCLUDED_SUPPORTS:
+                    support_compat = False
                     errors.append(
                         f"Skill {gm.name!r}: support {sm.name!r} cannot support Triggered skills "
                         "(GGPK excludes SkillType.Triggered)"
@@ -2854,16 +2935,24 @@ def validate_skill_bar_legality(
                         )
                     )
                     if check_poe2db_compatibility and gm.supported_by and not compat_with_meta_spell:
+                        support_compat = False
                         errors.append(
                             f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table"
                         )
             elif check_poe2db_compatibility:
-                if gm.supported_by and not supports_meta_host:
+                if type_rule_ok is False and (
+                    not gm.supported_by or (has_added_types and base_type_rule_ok is not False)
+                ):
+                    support_compat = False
+                    errors.append(f"Skill {gm.name!r}: support {sm.name!r} is not compatible per GGPK skill type rules")
+                elif gm.supported_by and not supports_meta_host:
+                    support_compat = False
                     errors.append(
                         f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table"
                     )
-                elif not gm.supported_by and type_rule_ok is False:
-                    errors.append(f"Skill {gm.name!r}: support {sm.name!r} is not compatible per GGPK skill type rules")
+
+            if support_compat and sm.support_add_skill_types:
+                effective_host_types.update(t.strip().lower() for t in sm.support_add_skill_types)
 
             sup_specs.append(_V.SupportGemSpec(sm.name, is_lineage=sm.is_lineage))
             extra_spirit += sm.additional_reservation_spirit
