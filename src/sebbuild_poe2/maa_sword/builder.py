@@ -2117,9 +2117,13 @@ def stage_skill_bar(
         if "Infernal Cry" in _c_by_sk:
             _c_wc_parts.append("煉獄戰吼")
         _c_wc_note = (
-            f"{_CLR_WS2}{{打王終結：}}{' → '.join(_c_wc_parts)}後施放爆發。"
+            (
+                f"{_CLR_WS2}{{打王終結（章節免連擊）：}}王停手空檔{' → '.join(_c_wc_parts)}後蓄滿三段釋放，危險先翻滾取消。"
+                if (stage_num in (5, 6) and not _c_wc_cf2)
+                else f"{_CLR_WS2}{{打王終結：}}{' → '.join(_c_wc_parts)}後施放爆發。"
+            )
             if _c_wc_parts
-            else f"{_CLR_WS2}{{打王終結：}}免疊連擊，趁空檔直放爆發。"
+            else f"{_CLR_WS2}{{打王終結：}}免疊連擊，趁空檔蓄滿三段釋放，危險先翻滾取消。"
         )
         _c_cyc_note = (
             f"{_CLR_SHARED}{{清怪／疊連擊：}}刷圖按住清怪，王戰疊 8 連擊並拔穿刺。"
@@ -2149,19 +2153,27 @@ def stage_skill_bar(
             "Blade Plunge": f"{_CLR_WS2}{{埋劍爆發：}}插入地面生成裂縫並引爆充能埋劍。",
             "Cyclone": _c_cyc_note,
             "Charged Slash": (
-                f"{_CLR_WS1}{{清怪主力：}}按住浴血之刃進準備姿態後施放，射出 5 道連鎖投射物。"
+                f"{_CLR_WS1}{{清怪主力：}}小怪群可直接放充能斬；大群按住浴血之刃進準備姿態再放，射出 5 道連鎖投射物。"
                 if _c_ready_cs
                 else f"{_CLR_WS1}{{清怪主力：}}直接向前揮砍清怪，無需進準備姿態。"
             ),
-            "Sword Slash": f"{_CLR_WS2}{{0 魔力普攻：}}空檔或低魔時補刀。",
+            "Sword Slash": f"{_CLR_SHARED}{{0 魔力普攻：}}缺魔或空檔時按住普攻補刀。",
             "Rending Dash": (
-                f"{_CLR_WS1}{{位移＋釘身回球：}}冷卻好即穿怪觸發釘身與戰鬥狂怒回球。"
-                if (
-                    "Combat Frenzy" in _c_by_sk
-                    and "Pin" in _c_by_sk.get("Rending Dash", ())
-                    and "Pin" not in _c_by_sk.get("Cyclone", ())
+                f"{_CLR_WS1}{{14 等解鎖位移：}}14 等起裝備風切突刺趕路與穿怪銜接，不必刻意搶尾刀。"
+                if stage_num == 1
+                else (
+                    f"{_CLR_WS1}{{位移＋釘身回球：}}冷卻好即穿怪觸發釘身與戰鬥狂怒回球。"
+                    if (
+                        "Combat Frenzy" in _c_by_sk
+                        and "Pin" in _c_by_sk.get("Rending Dash", ())
+                        and "Pin" not in _c_by_sk.get("Cyclone", ())
+                    )
+                    else (
+                        f"{_CLR_WS1}{{位移趕路：}}突刺趕路，冷卻時接浴血之刃→充能斬。"
+                        if (stage_num == 2 and "Charged Slash" in _c_by_sk)
+                        else f"{_CLR_WS1}{{位移：}}趕路與穿怪銜接，不必刻意搶尾刀。"
+                    )
                 )
-                else f"{_CLR_WS1}{{位移：}}趕路與穿怪銜接，不必刻意搶尾刀。"
             ),
             "Bloodied Blade": (
                 f"{_CLR_SHARED}{{血腥姿態：}}消狂怒球按住進血腥姿態，強化旋風斬 6 秒血波。"
@@ -2490,17 +2502,17 @@ def stage_skill_bar(
             else ""
         )
         _e_cyc_role_zh = (
-            "疊滿 8 連擊並拔出穿刺"
+            "看連擊數滿 8 再放滅世天切並拔出穿刺"
             if _e_wc_has_cf2
             else ("攻擊集滿 30 榮耀並拔出穿刺" if _e_wc_has_meg else "持續輸出並拔出穿刺")
         )
         _e_cyc_note = (
-            f"{_CLR_WS2}{{王戰輸出／拔穿刺：}}轉 1 秒{_e_cyc_role_zh}（清怪缺球時可補轉集盛怒）。"
+            f"{_CLR_WS2}{{王戰專屬（鎖套裝 II）：}}{_e_cyc_role_zh}（疊連擊切勿切武）。"
             if _e_clr_mode != "cyclone"
             else (
                 f"{_CLR_SHARED}{{清怪／王戰銜接：}}刷圖按住旋轉吃套裝 I「{_e_ws1_m_zh}」；王戰鎖套裝 II {_e_cyc_role_zh}。"
                 if e_clr_ws1
-                else f"{_CLR_SHARED}{{清怪／王戰銜接：}}王戰鎖套裝 II 轉 1 秒{_e_cyc_role_zh}。"
+                else f"{_CLR_SHARED}{{清怪／王戰銜接：}}王戰鎖套裝 II {_e_cyc_role_zh}。"
             )
         )
         _e_wc_rot_zh = (
@@ -2562,7 +2574,7 @@ def stage_skill_bar(
                 (
                     "Infernal Cry",
                     e_icry,
-                    f"{_CLR_WS2}{{打王賦能：}}冷卻好即施放，賦能滅世天切並附額外火焰傷。",
+                    f"{_CLR_WS2}{{打王賦能：}}滅世天切前戰吼，冷卻好即放，賦能滅世天切並附額外火焰傷。",
                 )
             )
         if use_bc_e:
@@ -2788,12 +2800,16 @@ def stage_skill_bar(
     _wc_has_cf2_end = "Combo Finisher II" in wc_sups
     _wc_has_meg_end = "Meginord's Pride" in wc_sups
     _cyc_boss_role_zh = (
-        "疊滿 8 連擊並拔出穿刺"
+        "看連擊數滿 8 再放滅世天切並拔出穿刺"
         if _wc_has_cf2_end
         else ("攻擊集滿 30 榮耀並拔出穿刺" if _wc_has_meg_end else "持續輸出並拔出穿刺")
     )
     _cyc_end_note = (
-        f"{_CLR_WS2}{{王戰輸出／拔穿刺：}}鎖套裝 II 轉 1 秒{_cyc_boss_role_zh}（清怪缺球時可補轉集盛怒）。"
+        (
+            f"{_CLR_WS2}{{王戰專屬（僅套裝 II）：}}III 交鋒命中後切套裝 II 旋風，{_cyc_boss_role_zh}（疊連擊勿切武）。"
+            if bool(rot_flags.get("use_ws3_greentusk"))
+            else f"{_CLR_WS2}{{王戰專屬（僅套裝 II）：}}鎖套裝 II {_cyc_boss_role_zh}（疊連擊勿切武）。"
+        )
         if _end_clr_mode != "cyclone"
         else (
             f"{_CLR_SHARED}{{清怪／王戰銜接：}}刷圖按住旋轉吃套裝 I「{_end_ws1_m_zh}」與清怪天賦；王戰鎖套裝 II {_cyc_boss_role_zh}。"
@@ -2835,6 +2851,8 @@ def stage_skill_bar(
             ss_parts.append("滅世天切前施放")
         if "Perpetual Charge" in ss_sups:
             ss_parts.append("串永續充能 25% 不耗球")
+        if "Meginord's Pride" in ss_sups:
+            ss_parts.append("串梅吉諾德需滿 30 榮耀方可施放")
         if use_sb:
             ss_parts.append("延長沙暴衝擊")
         bar_out.append(
@@ -2849,9 +2867,13 @@ def stage_skill_bar(
             (
                 "Rending Dash",
                 rd_sups,
-                f"{_CLR_WS1}{{位移清怪＋回球：}}穿怪銜接，斬殺獲狂怒球（普／魔 1、稀有 2）維持循環。"
-                if (end_map_stance in ("blood", "sand") or _end_clr_mode == "eviscerate")
-                else f"{_CLR_WS1}{{位移清怪：}}快速銜接怪群並切回套裝 I。",
+                f"{_CLR_WS1}{{位移趕路＋日常補球：}}普通怪群優先用突刺斬殺補球接剔骨；精英與頭目再切套裝 III 雙綠牙交鋒命中補球。"
+                if (_end_clr_mode == "eviscerate" and bool(rot_flags.get("use_ws3_greentusk")))
+                else (
+                    f"{_CLR_WS1}{{位移清怪＋回球：}}穿怪銜接，斬殺獲狂怒球（普／魔 1、稀有 2）維持循環。"
+                    if (end_map_stance in ("blood", "sand") or _end_clr_mode == "eviscerate")
+                    else f"{_CLR_WS1}{{位移清怪：}}快速銜接怪群並切回套裝 I。"
+                ),
             )
         )
     if use_ic:
@@ -2859,7 +2881,7 @@ def stage_skill_bar(
             (
                 "Infernal Cry",
                 icry_sups,
-                f"{_CLR_WS2}{{打王賦能：}}冷卻好即施放，賦能滅世天切並附額外火焰傷"
+                f"{_CLR_WS2}{{打王賦能：}}滅世天切前戰吼，冷卻好即放，賦能滅世天切並附額外火焰傷"
                 + ("，串狂怒戰吼補盛怒。" if "Raging Cry" in icry_sups else "。"),
             )
         )
@@ -2874,9 +2896,8 @@ def stage_skill_bar(
     if use_sb:
         sb_has_zerphi_bar = "Zerphi's Infamy" in sb_sups
         sb_note = (
-            f"{_CLR_WS2}{{150 榮耀（沙暴 100＋澤佛伊的惡名 50，20% 品質 13 秒）：}}"
-            f"攻擊與其他技能耗血同步累積榮耀，滿額召環繞沙盤爆發並拔穿刺（運作期間不累積榮耀）。"
-            f"{_CLR_WARN}{{注意：}}澤佛伊的惡名 50 榮耀僅計其他技能耗血（不含自身與狂戰）。"
+            f"{_CLR_WS2}{{150 榮耀（沙暴 100＋澤佛伊 50）：}}"
+            f"攻擊與他技耗血同步集滿榮耀，召環繞沙盤爆發並拔穿刺（運作中不集榮耀；澤佛伊不計自身與狂戰）。"
             if sb_has_zerphi_bar
             else f"{_CLR_WS2}{{100 榮耀（20% 品質 13 秒）：}}滿榮耀召環繞沙盤輸出並拔穿刺（運作期間不累積榮耀）。"
         )
@@ -3184,7 +3205,7 @@ def _append_extra_spirit_and_knight_skills(
             (
                 "Engage",
                 list(ss_map.get("Engage") or ("Rapid Attacks II",)),
-                "<green>{套裝 III 雙持綠牙（器藝大師第 3 套武器）：}施放交鋒立即附加招架（+50% 更多攻擊受傷，雙持持續 4 秒）並瞬間獲得 3 顆狂怒球。",
+                f"{_CLR_GOLD}{{套裝 III 雙持綠牙（器藝大師第 3 套武器）：}}必須命中敵人，命中即附加招架（+50% 更多攻擊受傷，雙持持續 4 秒）並瞬間獲得 3 顆狂怒球（空揮不觸發）。",
             )
         )
     if rot_f_ex.get("use_ancestral_cry") and "Ancestral Cry" not in existing:
@@ -4231,7 +4252,7 @@ def translate_mod_zh(line: str) -> str:
 # Any other unique falls back to the neutral default line in `_general_stage_gear_text`.
 _GENERAL_UNIQUE_ROLE_ZH: dict[str, str] = {
     # Blood_Price.txt:57-77 and 1.0.0 history (:290-295): Armour, Life, added phys from Life Cost, Presence reservation, Blood Magic.
-    "Blood Price": "提供祭血術免耗魔，並依技能耗血附加物理傷與敵人生命保留；插槽補混沌抗或生命符文。",
+    "Blood Price": "提供祭血術免耗魔（裝備前務必備好物理生命偷取），並依技能耗血附加物理傷與敵人生命保留；插槽補混沌抗或生命符文。",
     # Cloak_of_Flame.txt:61-77 and 0.4.0 history (:319-320): +30-50% Fire Res, 50% of Physical Damage taken as Fire.
     "Cloak of Flame": "承受的 50% 物理傷轉火焰傷並補火抗，大幅拉高物理生存；插槽插肉體符文撐血。",
     # Hinekoras_Sight.txt:12-31 and 1.0.0 history (:303-308): attributes, 500-1000 Accuracy/Evasion, Cannot be Blinded,
@@ -4301,7 +4322,9 @@ def _general_stage_gear_text(
         return rare_camp[skey]
 
     # Early (Stage 7) & Mid Endgame (Stage 8) general rare pointers
-    bm_helm_warn = f"\n{_CLR_WARN}{{注意：}}換下血之代價前務必先點出天賦「祭血術」。" if has_passive_bm else ""
+    bm_helm_warn = (
+        f"\n{_CLR_WARN}{{注意：}}換下血之代價前務必先備好物理生命偷取並點出天賦「祭血術」。" if has_passive_bm else ""
+    )
     rare_em = {
         "Helm1": f"{_CLR_SHARED}{{頭盔：}}最大生命 ＞ 元素／混沌抗性 ＞ 護甲／閃避 ＞ 暴擊率；插肉體或抗性符文。{bm_helm_warn}",
         "BodyArmour1": f"{_CLR_SHARED}{{胸甲：}}最大生命 ＞ 元素／混沌抗性 ＞ 護甲／閃避；插肉體或抗性符文。",
@@ -4436,7 +4459,7 @@ def stage_gear_notes(
                 else "吃「精確」降移動施放懲罰與套裝 I 清怪天賦"
             )
             _ws3_gt_note = (
-                "（套裝 III 另裝雙持綠牙施放「交鋒」，勿與此雙手劍混用）"
+                f"\n{_CLR_GOLD}{{【套裝 III 雙持綠牙】}}器藝大師第 3 套武器主副手各裝備 1 把「綠牙（庇護長劍）」，施放「交鋒」必須命中敵人才能觸發招架與 3 顆狂怒球。"
                 if (equipped_skills is not None and "Engage" in equipped_skills)
                 else ""
             )
@@ -4482,12 +4505,19 @@ def stage_gear_notes(
                             mods_zh = mods_zh.replace(translated, translated.replace("魔遺（", f"魔遺（{label}", 1))
 
             bm_helm_extra = (
-                f"\n{_CLR_WARN}{{注意：}}換下血之代價前務必先點出天賦「祭血術」。"
+                f"\n{_CLR_WARN}{{注意：}}換下血之代價前務必先備好物理生命偷取並點出天賦「祭血術」。"
                 if (skey == "Helm1" and has_passive_bm and it["name"] != "Blood Price")
                 else ""
             )
+            ws3_w2_extra = (
+                f"\n{_CLR_GOLD}{{【套裝 III 雙持綠牙】}}第 3 套武器主副手各裝 1 把「綠牙（庇護長劍）」專放「交鋒」（必須命中才給招架與 3 球）。"
+                if (
+                    skey == "Weapon2" and stage_num >= 9 and equipped_skills is not None and "Engage" in equipped_skills
+                )
+                else ""
+            )
             hdr_clr = _CLR_WS1 if skey == "Weapon1" else (_CLR_WS2 if skey in ("Weapon2", "Offhand2") else _CLR_GOLD)
-            txt = f"{hdr_clr}{{{tier_tag}：}}{name_zh}（{base_zh}）{augs_part}\n{impl_prefix}{mods_zh}{anoint}{bm_helm_extra}"
+            txt = f"{hdr_clr}{{{tier_tag}：}}{name_zh}（{base_zh}）{augs_part}\n{impl_prefix}{mods_zh}{anoint}{bm_helm_extra}{ws3_w2_extra}"
         if skey == "Offhand2":
             export_slot = "Weapon1" if stage_num == 1 else "Weapon2"
             slot_x_val = 1
@@ -4528,7 +4558,7 @@ def stage_gear_notes(
             slots.append(
                 SE.make_inventory_slot(
                     "Flask1",
-                    "<orange>{血源藥劑：}鮮血搖籃（貧血藥劑，20% 品質；祭血術施放前扣生命累積充能，飲用消耗全部充能獲得鮮血之井額外物理傷害 10 秒）。",
+                    "<orange>{手動爆發血瓶：}鮮血搖籃（貧血藥劑，20% 品質；祭血術施放前扣生命集充能，滅世天切爆發前手動飲用，消耗全部充能獲得鮮血之井額外物理傷害 10 秒）。",
                     slot_x=1,
                     unique_name="Cradle of Blood",
                 )
@@ -5194,6 +5224,15 @@ def _resolve_skill_ws_binding(
     if _has_ws3_stage and sk_name in _MAA_PERSISTENT_WS3_SKILLS:
         return ("ALL", f"{_CLR_SHARED}{{【全套】}}", frozenset({1, 2, 3}))
     both_b = ("BOTH", f"{_CLR_SHARED}{{【兩套】}}", frozenset({1, 2}))
+    if (
+        sk_name == "Cyclone"
+        and isinstance(end_result, dict)
+        and str(end_result.get("clear_skill_mode") or "cyclone").strip().lower() != "cyclone"
+    ):
+        # Deterministic Set II Cyclone in Eviscerate/Infernal Step endgame (Late & Chase):
+        # Leaving WS3 Engage into Cyclone MUST land on Set II so building 8 Combo for Set II Worldcutter
+        # never swaps weapons and wipes Combo (`Keywords.txt:2594`)! Set I clear uses Rending Dash -> Eviscerate.
+        return ("II", f"{_CLR_WS2}{{【套裝 II】}}", frozenset({2}))
     if snum is not None and snum >= 7 and sk_name == "Blood Rage":
         return ("I", f"{_CLR_WS1}{{【套裝 I】}}", frozenset({1}))
     # Campaign Acts 2-6: when mapping uses Cyclone or Charged Slash + stance/mark, bind clear & stance/mark
@@ -5925,7 +5964,7 @@ def _build_stage_guide_zh(
     # 2. Weapon Set I Clear line (Red)
     if snum == 1:
         if ready_stance_chain and "Bloodied Blade" in exported and "Charged Slash" in exported:
-            clr_body = "浴血之刃準備 → 充能斬連鎖"
+            clr_body = "小怪直放充能斬；大群按住浴血→充能斬"
         else:
             clr_body = "充能斬清圖"
         lines.append(f"{_CLR_WS1}{{清怪：}}{clr_body}")
@@ -5938,7 +5977,7 @@ def _build_stage_guide_zh(
                 lines.append(
                     _fit_line(
                         f"{_CLR_WS1}{{清怪：}}",
-                        "套裝 III 綠牙交鋒＋血怒→套裝 I 剔骨",
+                        "III 綠牙交鋒命中＋血怒→I 剔骨",
                         "III 綠牙交鋒＋血怒→I 剔骨",
                     )
                 )
@@ -5946,8 +5985,8 @@ def _build_stage_guide_zh(
                 lines.append(
                     _fit_line(
                         f"{_CLR_WS1}{{清怪：}}",
-                        "III 綠牙交鋒／I 突刺補球→I 剔骨",
-                        "III 綠牙交鋒／突刺→I 剔骨",
+                        "有球剔骨／突刺補球；精英III 綠牙交鋒",
+                        "有球剔骨／突刺；精英III 綠牙交鋒",
                     )
                 )
             elif "Engage" in exported:
@@ -5955,9 +5994,7 @@ def _build_stage_guide_zh(
                 lines.append(
                     _fit_line(
                         f"{_CLR_WS1}{{清怪：}}",
-                        f"套裝 III 綠牙交鋒補球→套裝 I 剔骨{_ev_sw_tag}"
-                        if not _ev_sw_tag
-                        else f"III 綠牙交鋒補球→I 剔骨{_ev_sw_tag}",
+                        f"III 綠牙交鋒命中補球→I 剔骨{_ev_sw_tag}",
                         f"III 綠牙交鋒→I 剔骨{_ev_sw_tag}",
                     )
                 )
@@ -5978,7 +6015,10 @@ def _build_stage_guide_zh(
                 isinstance(sc, dict) and int(sc.get("stance_entries") or 0) > 0 for sc in map_sc.values()
             )
             if "Cyclone" in exported:
-                if map_stance_used and "Bloodied Blade" in exported:
+                if snum == 3 and map_stance_used and "Bloodied Blade" in exported:
+                    clr_full = "突刺→旋風(有球血波，沒球先旋風)"
+                    clr_short = "突刺→旋風(沒球先旋風)"
+                elif map_stance_used and "Bloodied Blade" in exported:
                     clr_full = "風切突刺 → 旋風斬（有球開血波）"
                     clr_short = "突刺 → 旋風斬（有球開血波）"
                 elif map_stance_used and "Sand Scour" in exported:
@@ -5989,7 +6029,7 @@ def _build_stage_guide_zh(
                     clr_short = "突刺 → 按住旋風斬清圖"
             else:
                 clr_full = (
-                    "風切突刺 → 浴血準備 → 充能斬"
+                    "突刺趕路，冷卻時浴血→充能斬"
                     if (ready_stance_chain and "Bloodied Blade" in exported)
                     else "風切突刺 → 充能斬"
                 )
@@ -5997,6 +6037,9 @@ def _build_stage_guide_zh(
             lines.append(_fit_line(f"{_CLR_WS1}{{套裝 I 清怪：}}", clr_full, clr_short))
 
     # 3. Weapon Set II Boss line(s) (Green)
+    _use_cradle_g = bool(
+        (end_r or {}).get("use_cradle_of_blood") or ((end_r or {}).get("cradle_of_blood") or {}).get("active")
+    )
     boss_steps: list[str] = []
     if snum == 1:
         if "Infernal Cry" in exported:
@@ -6014,11 +6057,11 @@ def _build_stage_guide_zh(
         # Actual simulated boss opener order (`engine.py:7487` before `7531`): when Worldcutter uses Combo Finisher II,
         # WS3 Dual Greentusk Engage runs BEFORE Sniper's Mark & Cyclone so weapon swap never drops Combo!
         if snum >= 7 and "Engage" in exported and wc_has_cf2:
-            boss_steps.append("III綠牙交鋒")
+            boss_steps.append("III交鋒命中")
         if "Sniper's Mark" in exported and (snum >= 7 or not mark_mapping_only):
             boss_steps.append("印記")
         if "Worldcutter" in exported and "Cyclone" in exported and wc_has_cf2:
-            boss_steps.append("旋風8連")
+            boss_steps.append("切II旋風滿8連" if (snum >= 7 and "Engage" in exported) else "旋風滿8連")
         elif "Worldcutter" in exported and "Cyclone" in exported and _wc_has_meg_g:
             boss_steps.append("旋風30榮")
         elif (
@@ -6029,7 +6072,7 @@ def _build_stage_guide_zh(
         ):
             boss_steps.append("浴血")
         if snum >= 7 and "Engage" in exported and not wc_has_cf2:
-            boss_steps.append("III綠牙交鋒")
+            boss_steps.append("III交鋒命中")
         _end_bb_casts = sum(
             int(a.get("casts_48cyc", 0))
             for a in (((end_r or {}).get("manual_actions") or {}).get("bossing") or {}).get("setup_actions", ())
@@ -6041,6 +6084,8 @@ def _build_stage_guide_zh(
             boss_steps.append("浴血")
         if "Infernal Cry" in exported:
             boss_steps.append("戰吼")
+        if snum >= 7 and _use_cradle_g:
+            boss_steps.append("喝血搖籃")
         if "Worldcutter" in exported:
             boss_steps.append("滅世天切")
         elif "Perforate" in exported:
@@ -6054,9 +6099,26 @@ def _build_stage_guide_zh(
         if _visual_cols(f"{_CLR_WS2}{{套裝 II 打王：}}{boss_joined}") <= 46:
             lines.append(f"{_CLR_WS2}{{套裝 II 打王：}}{boss_joined}")
         else:
-            mid_i = max(2, len(boss_steps) - 2)
-            lines.append(f"{_CLR_WS2}{{套裝 II 打王：}}{'→'.join(boss_steps[:mid_i])}")
-            lines.append(f"{_CLR_WS2}{{王戰爆發：}}{'→'.join(boss_steps[mid_i:])}")
+            pref_mid = max(2, len(boss_steps) - (3 if (snum >= 7 and _use_cradle_g) else 2))
+            _b_steps_fit = list(boss_steps)
+            mid_i = pref_mid
+            if _visual_cols(f"{_CLR_WS2}{{套裝 II 打王：}}{'→'.join(_b_steps_fit[:mid_i])}") > 46:
+                _b_steps_fit = [
+                    "旋風8連" if st == "切II旋風滿8連" else ("III交鋒" if st == "III交鋒命中" else st)
+                    for st in _b_steps_fit
+                ]
+            while mid_i > 1 and _visual_cols(f"{_CLR_WS2}{{套裝 II 打王：}}{'→'.join(_b_steps_fit[:mid_i])}") > 46:
+                mid_i -= 1
+            lines.append(f"{_CLR_WS2}{{套裝 II 打王：}}{'→'.join(_b_steps_fit[:mid_i])}")
+            _burst_tail = "→".join(_b_steps_fit[mid_i:])
+            if snum >= 9 and wc_has_cf2:
+                _burst_cand = f"{_burst_tail}(勿切武)"
+                lines.append(_fit_line(f"{_CLR_WS2}{{王戰爆發：}}", _burst_cand, _burst_tail))
+            elif snum in (7, 8) and wc_has_cf2:
+                _burst_cand = f"{_burst_tail}(看滿8連)"
+                lines.append(_fit_line(f"{_CLR_WS2}{{王戰爆發：}}", _burst_cand, _burst_tail))
+            else:
+                lines.append(f"{_CLR_WS2}{{王戰爆發：}}{_burst_tail}")
 
     # 4. Priority Warning / Setup Tip (Orange / Light Blue), strictly <= 6 lines total
     warn_lines: list[str] = []
@@ -6081,9 +6143,12 @@ def _build_stage_guide_zh(
         _g_vals = {g for g, _ in glory_items_zh}
         if len(_g_vals) == 1:
             _g_only = next(iter(_g_vals))
-            glory_desc_zh = f"滿{_g_only}榮耀放{'／'.join(zh for _, zh in glory_items_zh)}"
+            if len(glory_items_zh) >= 2:
+                glory_desc_zh = f"{'、'.join(zh for _, zh in glory_items_zh)}各自集{_g_only}榮耀，滿再放別乾等"
+            else:
+                glory_desc_zh = f"滿{_g_only}榮耀放{glory_items_zh[0][1]}"
         else:
-            glory_desc_zh = "／".join(f"{g}榮耀放{zh}" for g, zh in glory_items_zh)
+            glory_desc_zh = "／".join(f"{zh}{g}" for g, zh in glory_items_zh) + "各自集榮耀"
     else:
         glory_desc_zh = ""
     _has_zerphi_any = any("Zerphi's Infamy" in sups for sups in sup_by_sk.values())
@@ -6097,7 +6162,15 @@ def _build_stage_guide_zh(
         "Cyclone": "旋風",
     }.get(_meg_sk, "天切")
     if _has_zerphi_sb and _meg_sk:
-        warn_lines.append(f"{_CLR_WARN}{{榮耀：}}{_meg_short_zh}30／沙暴150榮耀(他技耗血集澤佛伊)")
+        _all_glory_parts = [f"{_meg_short_zh}30"] + [f"{zh}{g}" for g, zh in glory_items_zh]
+        _all_glory_parts[-1] = f"{_all_glory_parts[-1]}榮耀"
+        warn_lines.append(
+            _fit_line(
+                f"{_CLR_WARN}{{榮耀：}}",
+                f"{'／'.join(_all_glory_parts)}各自集",
+                f"{_meg_short_zh}30／沙暴150榮耀各自集",
+            )
+        )
     elif _has_zerphi_sb:
         warn_lines.append(f"{_CLR_WARN}{{澤佛伊：}}他技耗血集榮耀，滿150榮耀放沙暴")
     elif _has_zerphi_any:
@@ -6111,24 +6184,32 @@ def _build_stage_guide_zh(
         if _ab_pct_g > 1e-6:
             warn_lines.append(f"{_CLR_WARN}{{梅吉諾德：}}滿 30 榮耀施放，對破甲施加破碎護甲")
         elif glory_desc_zh:
-            warn_lines.append(f"{_CLR_WARN}{{榮耀：}}30榮耀放{_meg_short_zh}／{glory_desc_zh}")
+            warn_lines.append(f"{_CLR_WARN}{{榮耀：}}{_meg_short_zh}30／{glory_desc_zh}")
         else:
             warn_lines.append(f"{_CLR_WARN}{{梅吉諾德：}}攻擊疊滿 30 榮耀方可施放滅世天切")
+    elif snum == 8:
+        warn_lines.append(f"{_CLR_WARN}{{轉後期：}}備吸血、雙綠牙、無鑲孔戒與滿抗再洗點")
     elif "Berserk" in exported and glory_desc_zh and len(lines) >= 5:
         warn_lines.append(f"{_CLR_WARN}{{榮耀：}}{glory_desc_zh}；狂戰未流失扣血")
     elif "Berserk" in exported:
-        warn_lines.append(f"{_CLR_WARN}{{狂戰注意：}}未流失盛怒每秒扣血，請保持偷取")
+        warn_lines.append(f"{_CLR_WARN}{{狂戰注意：}}未流失盛怒扣血保持吸血；天切前戰吼")
 
-    if glory_desc_zh and not any("榮耀" in wl for wl in warn_lines) and len(lines) + len(warn_lines) < 6:
+    if snum in (5, 6) and "Worldcutter" in exported and not wc_has_cf2:
+        warn_lines.insert(0, f"{_CLR_SHARED}{{天切：}}章節免連擊；停手戰吼蓄滿放，危險先閃")
+        if glory_desc_zh:
+            warn_lines = [wl for wl in warn_lines if "榮耀" not in wl]
+            warn_lines.append(f"{_CLR_SHARED}{{準備：}}{glory_desc_zh}；戰前補藥備吸魔戒")
+    elif glory_desc_zh and not any("榮耀" in wl for wl in warn_lines) and len(lines) + len(warn_lines) < 6:
         warn_lines.append(f"{_CLR_SHARED}{{榮耀：}}{glory_desc_zh}")
-    elif snum in (5, 6) and "Worldcutter" in exported and not wc_has_cf2 and len(lines) + len(warn_lines) < 6:
-        warn_lines.append(f"{_CLR_SHARED}{{提示：}}章節滅世天切免疊連擊，空檔直放")
     # Ensure Acts 1, 3, and 6 meet the 5–6 line guide standard (`<= 46` display cols, zero English leakage).
     if snum == 1:
+        if "Rending Dash" in exported:
+            warn_lines.append(f"{_CLR_SHARED}{{位移：}}14等風切突刺趕路，缺魔按普攻補刀")
+        else:
+            warn_lines.append(f"{_CLR_SHARED}{{節奏：}}缺魔按普攻補刀，頭目先戰吼再刺穿")
         warn_lines.append(f"{_CLR_SHARED}{{武器：}}雙手劍優先高物理秒傷與攻速")
-        warn_lines.append(f"{_CLR_SHARED}{{節奏：}}充能斬清圖，頭目先戰吼再刺穿")
     elif snum == 3:
-        warn_lines.append(f"{_CLR_SHARED}{{昇華：}}二昇競技場之血，轉型旋風斬清圖")
+        warn_lines.append(f"{_CLR_SHARED}{{昇華：}}二昇競技場之血，轉旋風前備物理吸魔戒")
     elif snum == 6:
         warn_lines.append(f"{_CLR_SHARED}{{過渡：}}補齊三抗與物傷，零洗點進終局")
 
@@ -7298,7 +7379,7 @@ def verify_exported_pob_ehp(
     from sebbuild_poe2.core import pob_ehp as _pob_ehp
 
     def _ws1_cyclone_xml_variant(xml_str: str) -> str | None:
-        """Return XML with mainSocketGroup switched to WS1 Cyclone if xml_str is a full 10-stage XML with Cyclone."""
+        """Return XML with mainSocketGroup switched to the active WS1 clear skill (Eviscerate/Dash/Cyclone)."""
         try:
             root_ws1 = ET.fromstring(xml_str)
         except ET.ParseError:
@@ -7306,32 +7387,37 @@ def verify_exported_pob_ehp(
         skill_sets_ws1 = root_ws1.findall("./Skills/SkillSet")
         if len(skill_sets_ws1) < 10:
             return None
-        cyc_groups: list[int] = []
-        for st_idx_ws1 in (9, 10):
-            sks_st = skill_sets_ws1[st_idx_ws1 - 1].findall("Skill")
-            c_idx = next(
-                (
-                    i + 1
-                    for i, sk in enumerate(sks_st)
-                    if any(g.attrib.get("nameSpec") == "Cyclone" for g in sk.findall("Gem"))
-                ),
-                None,
-            )
-            if c_idx is None:
-                raise ValueError(f"Could not locate Cyclone Skill group in stage {st_idx_ws1} XML for WS1 EHP gate")
-            cyc_groups.append(c_idx)
-        if cyc_groups[0] != cyc_groups[1]:
-            raise ValueError(f"Late/Chase Cyclone mainSocketGroup mismatch: {cyc_groups}")
+        chosen_group: int | None = None
+        for cand_sk in ("Eviscerate", "Infernal Step", "Rending Dash", "Cyclone"):
+            cand_groups: list[int] = []
+            for st_idx_ws1 in (9, 10):
+                sks_st = skill_sets_ws1[st_idx_ws1 - 1].findall("Skill")
+                c_idx = next(
+                    (
+                        i + 1
+                        for i, sk in enumerate(sks_st)
+                        if sk.attrib.get("set1") == "true"
+                        and any(g.attrib.get("nameSpec") == cand_sk for g in sk.findall("Gem"))
+                    ),
+                    None,
+                )
+                if c_idx is not None:
+                    cand_groups.append(c_idx)
+            if len(cand_groups) == 2 and cand_groups[0] == cand_groups[1]:
+                chosen_group = cand_groups[0]
+                break
+        if chosen_group is None:
+            raise ValueError("Could not locate a shared Set I clear Skill group in stages 9-10 XML for WS1 EHP gate")
         ws1_txt, n_sub = re.subn(
             r'(<Build\b[^>]*\bmainSocketGroup=")[^"]+(")',
-            rf"\g<1>{cyc_groups[0]}\g<2>",
+            rf"\g<1>{chosen_group}\g<2>",
             xml_str,
             count=1,
         )
         if n_sub != 1:
-            raise ValueError("Failed to rewrite mainSocketGroup for WS1 Cyclone PoB2 EHP measurement")
+            raise ValueError("Failed to rewrite mainSocketGroup for WS1 PoB2 EHP measurement")
         # Also switch PoB2 active weapon set from WS2 to WS1 (`useSecondWeaponSet="false"`) so PoB2 evaluates
-        # the actual WS1 Cyclone tree & weapon set instead of keeping WS2 active!
+        # the actual WS1 tree & weapon set instead of keeping WS2 active!
         ws1_txt = re.sub(r'\buseSecondWeaponSet="true"', 'useSecondWeaponSet="false"', ws1_txt)
         return ws1_txt
 
@@ -7356,7 +7442,7 @@ def verify_exported_pob_ehp(
             verified_rec["late_ws1_cyclone"] = late_ws1_v
             verified_rec["chase_ws1_cyclone"] = chase_ws1_v
             verified_rec["config"] = (
-                "default Average luck (EHPUnluckyWorstOf=1), Pinnacle Boss (both WS2 Worldcutter & WS1 Cyclone gated)"
+                "default Average luck (EHPUnluckyWorstOf=1), Pinnacle Boss (both WS2 Worldcutter & WS1 Clear gated)"
             )
             ret_map["late_ws1_cyclone"] = late_ws1_v
             ret_map["chase_ws1_cyclone"] = chase_ws1_v
@@ -7397,11 +7483,9 @@ def verify_exported_pob_ehp(
             late_ws1_v = float(rec["late_ws1_cyclone"])
             chase_ws1_v = float(rec["chase_ws1_cyclone"])
             if not _pob_ehp.meets_ehp_floor("late", late_ws1_v):
-                raise ValueError(f"Offline verified PoB2 WS1 Cyclone TotalEHP failed: Late {late_ws1_v:.6f} < 12000.0")
+                raise ValueError(f"Offline verified PoB2 WS1 Clear TotalEHP failed: Late {late_ws1_v:.6f} < 12000.0")
             if not _pob_ehp.meets_ehp_floor("chase", chase_ws1_v):
-                raise ValueError(
-                    f"Offline verified PoB2 WS1 Cyclone TotalEHP failed: Chase {chase_ws1_v:.6f} <= 15000.0"
-                )
+                raise ValueError(f"Offline verified PoB2 WS1 Clear TotalEHP failed: Chase {chase_ws1_v:.6f} <= 15000.0")
             return {"late": late_v, "chase": chase_v, "late_ws1_cyclone": late_ws1_v, "chase_ws1_cyclone": chase_ws1_v}
         if is_production_results and ws1_xml_txt is not None:
             raise ValueError(

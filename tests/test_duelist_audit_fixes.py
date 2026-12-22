@@ -563,8 +563,12 @@ def test_p1_5_slicing_winds_honest_mapping_frenzy_and_full_links(saved_maa_resul
     # Never falls back to 1-link Brutality I!
     assert len(sw_opt["supports"]) >= 4 and sw_opt["supports"] != ["Brutality I"]
     assert r_sw["searched_supports"]["Slicing Winds"] == sw_opt["supports"]
-    # Mapping Frenzy surplus is tracked explicitly; if < 1.0 charge in 24s, map_active MUST be False and 0 visual credit!
-    if float(sw_opt["map_frenzy_surplus_24s"]) < 1.0:
+    # Mapping Frenzy surplus is tracked explicitly; Priority-1 `Slicing_Winds.txt:48` consumes ALL Frenzy Charges,
+    # so on Eviscerate builds it requires a full `max_frenzy` overflow stack (`>= 3.0` in 24s) to avoid starving Eviscerate.
+    min_surplus = (
+        float(max(1, int(sw_opt.get("frenzy_consumed") or 3))) if r_sw.get("clear_skill_mode") == "eviscerate" else 1.0
+    )
+    if float(sw_opt["map_frenzy_surplus_24s"]) < min_surplus:
         assert sw_opt["map_active"] is False
         assert sw_opt["map_uptime"] == 0.0
         assert "slicing_winds" not in r_sw["flashiness"]["verified_visual_sources"]
@@ -769,3 +773,69 @@ def test_pr70_review_fixes_zero_travel_flips_zero_camp_xml_spirit_and_slicing_wi
     assert len(boss_ma["setup_actions"]) == 7, setup_names
     assert boss_ma["setup_button_count"] == 7
     assert boss_ma["total_combat_buttons"] == 9
+
+
+def test_10stage_playfeel_and_ergonomics_fixes(saved_maa_results: dict) -> None:
+    """10-Stage Playfeel Audit Fixes (P0.1, P0.2, P1.1, P1.2, P1.3/P2):
+    - P0.1: Late ships Rending Dash (NO Slicing Winds) and Rending Dash beats Slicing Winds on honest fun/ergonomics.
+    - P0.2: Cyclone is bound exclusively to Weapon Set II (`set1="false" set2="true"`) in Late & Chase XML.
+    - P1.1: Act 1 ships Rending Dash (<= 9 slots); Act 5 & Act 6 Cyclone ship BOTH Mobility & Rage III.
+    - P1.2-P2: Engage tooltip clarifies 必須命中, Cradle of Blood clarifies manual burst before Worldcutter,
+      no fake 轉 1 秒, and Dash-first mapping in Late & Chase guides.
+    """
+    import xml.etree.ElementTree as ET
+
+    # P0.1: Late ships Rending Dash, NOT Slicing Winds, and Dash-first clear reserves WS3 Engage for tough rares!
+    late_sock = saved_maa_results["late"]["skill_gem_slots"]["socketed"]
+    assert "Rending Dash" in late_sock
+    assert "Slicing Winds" not in late_sock
+    assert len(late_sock) <= 10
+    assert saved_maa_results["late"]["manual_actions"]["mapping"]["ordinary_clear_button_count"] <= 2
+    for t_ev in ("late", "chase"):
+        scs = saved_maa_results[t_ev]["clearing"]["map_scenarios"]
+        for trash_k in ("dense_packs", "multi_pack_chain", "sparse_packs"):
+            assert int(scs[trash_k]["eng_casts"]) == 0, (
+                f"{t_ev} {trash_k} should map Dash-first without WS3 Engage swaps: {scs[trash_k]}"
+            )
+        assert int(scs["tough_rare"]["eng_casts"]) > 0, f"{t_ev} tough_rare should use WS3 Engage!"
+
+    # P0.2: Cyclone Set II-only in Late (stage 9) & Chase (stage 10) XML to prevent Combo wipes (`Keywords.txt:2594`)
+    xml_path = REPO_ROOT / "builds" / "maa_sword_zh_tw" / "pob2" / "master_at_arms_sword_10stage.xml"
+    root = ET.parse(xml_path).getroot()
+    skill_sets = root.findall("./Skills/SkillSet")
+    for st_idx in (9, 10):
+        cyc_sks = [
+            sk
+            for sk in skill_sets[st_idx - 1].findall("Skill")
+            if any(g.attrib.get("nameSpec") == "Cyclone" for g in sk.findall("Gem"))
+        ]
+        assert len(cyc_sks) == 1
+        assert cyc_sks[0].attrib.get("set1") == "false"
+        assert cyc_sks[0].attrib.get("set2") == "true"
+        assert cyc_sks[0].attrib.get("set3", "false") == "false"
+
+    # P1.1: Act 1 ships Rending Dash; Act 5 & Act 6 Cyclone ship Mobility + Rage III with smooth MS & full clear Rage
+    acts = saved_maa_results["campaign_stages"]["acts"]
+    a1_sk = acts["act_1"]["skill_setup"]
+    assert a1_sk["dash"][0] == "Rending Dash"
+    assert len([a1_sk["main_boss"], a1_sk["main_clear"], a1_sk["dash"], *a1_sk["buffs"]]) <= 9
+    for act_k in ("act_5", "act_6"):
+        cyc_s = set(acts[act_k]["skill_setup"]["main_clear"][1])
+        assert {"Mobility", "Rage III"} <= cyc_s, f"{act_k} Cyclone missing Mobility or Rage III: {cyc_s}"
+        assert float(acts[act_k]["metrics"]["eff_ms_pct"]) >= -20.0
+        assert float(acts[act_k]["metrics"]["avg_rage_clear"]) >= 20.0
+
+    # P1.2-P2: Guide & tooltip quality checks across exported .build files
+    stage_dir = REPO_ROOT / "builds" / "maa_sword_zh_tw" / "stages"
+    for fn in ("Master_at_Arms_Sword_Late_Endgame.build", "Master_at_Arms_Sword_Chase.build"):
+        raw = (stage_dir / fn).read_text(encoding="utf-8")
+        assert "轉 1 秒" not in raw, f"Fake '轉 1 秒' leaked in {fn}"
+        assert "必須命中敵人" in raw, f"Engage hit requirement missing in {fn}"
+        assert "套裝 III 雙持綠牙" in raw, f"Set III Dual Greentusk clarity missing in {fn}"
+        doc = json.loads(raw)
+        assert "有球剔骨／突刺" in doc["description"], f"Dash-first mapping missing in {fn}"
+        assert "勿切武" in doc["description"], f"No-weapon-swap Combo warning missing in {fn}"
+
+    chase_raw = (stage_dir / "Master_at_Arms_Sword_Chase.build").read_text(encoding="utf-8")
+    assert "滅世天切爆發前手動飲用" in chase_raw
+    assert "0 utility presses" not in str(saved_maa_results["chase"]["manual_actions"]["bossing"]["flask_burden"])

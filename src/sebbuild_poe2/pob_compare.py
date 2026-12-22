@@ -129,8 +129,14 @@ def _prepare(root: ET.Element, skill: str, config: ET.Element, stage: int | None
     build.set("characterLevelAutoMode", "false")
     items = root.find("Items/ItemSet")
     weapon = int(items.get("weaponSet", "2" if items.get("useSecondWeaponSet") == "true" else "1"))
-    if stage and skill == "Cyclone":
-        weapon = 1  # Mapping uses set I even when the export opens on Worldcutter.
+    if stage and skill in ("Cyclone", "Eviscerate", "Infernal Step", "Rending Dash"):
+        # Resolve dynamically from the skill's exported XML weapon-set flags:
+        # Early/Mid Cyclone is BOTH (prefer Set I mapping); Late/Chase Cyclone is Set II only (prevents Combo wipes);
+        # Eviscerate / Infernal Step / Rending Dash are Set I only.
+        if group.get("set1") == "true":
+            weapon = 1
+        elif group.get("set2") == "true":
+            weapon = 2
     ids = {entry.get("id") for entry in root.findall("Items/Item")} - {None, "0"}
     suffix = {1: "", 2: " Swap", 3: " Set 3"}
 
@@ -199,13 +205,15 @@ def compare(skill: str, tier: str, public: list[Path]) -> dict:
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         local, *others = pool.map(measure, [(own, {"late": 9, "chase": 10}[tier]), *((path, None) for path in public)])
-    if skill in ("Cyclone", "Worldcutter"):
+    if skill in ("Cyclone", "Worldcutter", "Eviscerate"):
         stage_record = json.loads(paths.MAA_RESULTS_JSON.read_text())[tier]
-        if skill == "Cyclone":
+        if skill in ("Cyclone", "Eviscerate"):
             local["simulatedMapping"] = {
                 k: stage_record["clearing"][k]
                 for k in ("clear_cyc_ms_pct", "sustained_cyc_radius_mult", "clear_cyc_inc_aoe_sustained", "clear_dps")
+                if k in stage_record["clearing"]
             }
+            local["simulatedMapping"]["clear_skill_mode"] = stage_record.get("clear_skill_mode", "cyclone")
         else:
             local["simulatedRelease"] = {k: stage_record["offense"][k]["worldcutter_release"] for k in ("std", "exp")}
     return {

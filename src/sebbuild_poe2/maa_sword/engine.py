@@ -5366,8 +5366,14 @@ def simulate_v3_build_tier(
             if is_boss
             else clear_killed_dmg_add
         )
+        inc_clear_ws1 = inc_common_ws1 - tst_ws1["boss_only_dmg"]
+        inc_clear_ws2 = inc_common - tst["boss_only_dmg"]
         base_inc_src = (
-            ((inc_common_ws1 if use_ws1_eff else inc_common) if is_boss else inc_clear_common)
+            (
+                (inc_common_ws1 if use_ws1_eff else inc_common)
+                if is_boss
+                else (inc_clear_ws1 if use_ws1_eff else inc_clear_ws2)
+            )
             + (st_ref["inc_channel_dmg"] if is_channelling else 0.0)
             + emp_add
             + cond_add
@@ -14091,11 +14097,7 @@ def simulate_v3_build_tier(
     manual_actions_out = {
         "mapping": {
             "core_inputs": ["Cyclone"],
-            "movement_inputs": (
-                ["Rending Dash"]
-                if getattr(bp, "use_rending_dash", True)
-                else (["Engage"] if bp.use_ws3_greentusk else ["Dodge Roll"])
-            ),
+            "movement_inputs": (["Rending Dash"] if getattr(bp, "use_rending_dash", True) else ["Dodge Roll"]),
             "recurring_setup_inputs": map_recurring_setups,
             "optional_setup_inputs": map_optional_setups,
             "passive_spirit_auras": list(active_spirit_gems),
@@ -14115,9 +14117,17 @@ def simulate_v3_build_tier(
             "wc_casts_48cyc": int(mc_exp.get("wc_casts", 0)),
             "cyc_weaves_48cyc": int(mc_exp.get("cyc_weaves", 48)),
             "flask_burden": (
-                "Mageblood auto-utility (0 utility presses; emergency Life Flask only)"
+                (
+                    "Mageblood auto-utility + manual Cradle of Blood before Worldcutter (emergency Life Flask only)"
+                    if (bp.use_cradle_of_blood and (has_blood_magic or mana_to_life_split_frac > 0.0))
+                    else "Mageblood auto-utility (0 utility presses; emergency Life Flask only)"
+                )
                 if any(it.name == "Mageblood" for it in items)
-                else "Zero-flask verified Mana/Life sustain (emergency Life Flask only)"
+                else (
+                    "Manual Cradle of Blood before Worldcutter (emergency Life Flask only)"
+                    if (bp.use_cradle_of_blood and (has_blood_magic or mana_to_life_split_frac > 0.0))
+                    else "Zero-flask verified Mana/Life sustain (emergency Life Flask only)"
+                )
             ),
         },
         "rotation_flags": {
@@ -15412,7 +15422,15 @@ def simulate_v3_build_tier(
         if _ws3_greentusk_active:
             _ev_frenzy_sources.append("ws3_greentusk_engage")
             if not any("Engage" in s for s in map_recurring_setups + map_optional_setups):
-                map_recurring_setups.append("Engage (Set III Dual Greentusk -> melee swap Frenzy)")
+                # When Rending Dash is equipped, ordinary packs map Dash-first (`Rending Dash -> Eviscerate`, 2 buttons)
+                # and WS3 Dual Greentusk Engage serves as elite/rare/empty-charge fallback (matching `smark_rd`!).
+                # Without Rending Dash, the player must weapon-swap into melee Engage on ordinary packs.
+                if _ev_uses_rd_frenzy:
+                    map_optional_setups.append(
+                        "Engage (Set III Dual Greentusk -> elite/rare/empty-charge Frenzy fallback)"
+                    )
+                else:
+                    map_recurring_setups.append("Engage (Set III Dual Greentusk -> melee swap Frenzy)")
 
         _ev_flicker_rate = min(20.0, float(agg["weapon_aps"]) * _ev_eff_as * 1.40 * 5.80)
         _ev_flicker_rate_below_max = min(20.0, float(agg["weapon_aps"]) * _ev_eff_as_below_max * 1.40 * 5.80)
@@ -15520,9 +15538,15 @@ def simulate_v3_build_tier(
         _ev_hit_scaled = _ev_hit_base_post * _clear_mult_extra * _ev_only_clear_mult
         _ev_phys_scaled = _ev_hit_base_phys * _clear_mult_extra * _ev_only_clear_mult
 
-        # Fallback WS1 Cyclone spin DPS/cost when Eviscerate has 0 Frenzy Charges:
+        # Fallback Set II Cyclone spin DPS/cost when Eviscerate has 0 Frenzy Charges:
+        # On Eviscerate-clear stages, Cyclone is bound exclusively to Weapon Set II (`set1="false" set2="true"`) to
+        # prevent Combo wipes (`Keywords.txt:2594`), so fallback Cyclone uses its actual Set II stats (`use_ws1=False`,
+        # Set II increased damage, and Set II on-kill bonuses — zero Set I leak!) and tracks `active_ws` so 0.25s
+        # swap overhead is charged only on actual weapon-set transitions!
         # Strictly isolated from Cyclone's boss/clear support gems (never leaks Sevira's Devotion / Haemocrystals /
         # Fan The Flames / Tear / Rapid Attacks II into Eviscerate clear DPS or Life cost!).
+        _ws2_killed_dmg_add = tst["killed_recently_dmg"] * killed_recently_clear_uptime
+        _ws2_killed_as_add = tst["killed_recently_as"] * killed_recently_clear_uptime
         _ev_fb_hit_post, _ev_fb_hit_phys = eval_damage_hit(
             float(CYC_FULL[cyc_lv]["cyc_pct"]),
             1.0,
@@ -15531,19 +15555,20 @@ def simulate_v3_build_tier(
             False,
             False,
             is_boss=False,
-            use_ws1=use_ws1_clear,
+            use_ws1=False,
             return_split=True,
-            clear_killed_dmg_add=clr_killed_dmg_add,
-            hit_chance_override=hit_chance_clear,
+            clear_killed_dmg_add=_ws2_killed_dmg_add,
+            hit_chance_override=hit_chance,
         )
-        _ev_fb_eff_as = max(0.5, 1.0 + (clr_cyc_as_src + clr_cyc_chan_spd + clr_killed_as_add) / 100.0)
+        _ev_fb_eff_as = max(0.5, 1.0 + (tot_inc_as_clear + tst["inc_channel_skill_speed"] + _ws2_killed_as_add) / 100.0)
         # Cyclone.txt:78-84: "While Dual Wielding, 35% less attack speed and both weapons Hit separately"
         _ev_fb_hits_s = agg["weapon_aps"] * 3.30 * cyc_dw_as_mult * _ev_fb_eff_as
         _ev_fb_spin_dps_u = _ev_fb_hits_s * cyc_dw_hit_mult * _ev_fb_hit_post
         _ev_fb_spin_phys_u = _ev_fb_hits_s * cyc_dw_hit_mult * _ev_fb_hit_phys
-        # Fallback Cyclone uses Cyclone's own Rage generation (`Rage_I.txt:65`=3, `Rage_II.txt:65`=5, `Rage_III.txt:46`=5)
-        # + tree/gear/jewel melee Rage on hit, strictly isolated from Eviscerate's support gems!
+        # Fallback Set II Cyclone uses Cyclone's own Rage generation (`Rage_I.txt:65`=3, `Rage_II.txt:65`=5, `Rage_III.txt:46`=5)
+        # + Set II tree/gear/jewel melee Rage on hit, strictly isolated from Eviscerate's support gems!
         _cyc_sups_ev_fb = set(bp.cyc_supports or ())
+        _cyc_fb_has_rageforged2 = "Rageforged II" in _cyc_sups_ev_fb
         _cyc_fb_rage_sup = (
             5.0
             if ("Rage III" in _cyc_sups_ev_fb or "Rage II" in _cyc_sups_ev_fb)
@@ -15551,31 +15576,30 @@ def simulate_v3_build_tier(
         )
         _ev_fb_cyc_rage_gain_per_icd = max(
             0.0,
-            float(_ev_st_src.get("rage_on_melee_hit", 0.0) + gg.get("rage_on_melee_hit", 0.0) + _cyc_fb_rage_sup),
+            float(tst.get("rage_on_melee_hit", 0.0) + gg.get("rage_on_melee_hit", 0.0) + _cyc_fb_rage_sup),
         )
-        # Rending Dash uses Rending Dash's own Rage support (`rd_s`) + tree/gear/jewel melee Rage on hit!
+        # Rending Dash uses Rending Dash's own Rage support (`rd_s`) + Set I tree/gear/jewel melee Rage on hit!
         _rd_rage_sup = 5.0 if ("Rage III" in rd_s or "Rage II" in rd_s) else (3.0 if "Rage I" in rd_s else 0.0)
         _ev_rd_rage_gain_per_icd = max(
             0.0,
             float(_ev_st_src.get("rage_on_melee_hit", 0.0) + gg.get("rage_on_melee_hit", 0.0) + _rd_rage_sup),
         )
         # Priority-1 `act_str.lua:23708-23727` (`ManaPerMinute`), matching main bossing `engine.py:6426`:
-        # Cyclone pays its actual support-multiplied per-second Mana/Life cost (NEVER scaled by APS!).
+        # Set II Cyclone pays its actual support-multiplied per-second Mana/Life cost (NEVER scaled by APS!).
         _ev_fb_m_s, _ev_fb_l_s = _calc_split_skill_cost(
             float(CYC_FULL[cyc_lv]["mana"]),
             clr_cyc_sup_cost_m,
             is_attack=True,
-            use_ws1_cost=use_ws1_clear,
+            use_ws1_cost=False,
             eff2_more=clr_cyc_eff2_m,
             upfront=False,
         )
         _ev_fb_cyc_cost_s = _ev_fb_l_s if has_blood_magic else _ev_fb_m_s
         _ev_fb_cyc_life_s = _ev_fb_l_s
+        _ev_fb_swap_s = 0.25 if use_ws1_clear else 0.0
         _ev_fb_spin_mps = max(
             0.5,
-            M.BASE_WALK_SPEED_MPS
-            * (1.0 + clear_walk_ms / 100.0)
-            * (1.0 - (0.32 * (0.80 if clear_has_pinpoint else 1.0))),
+            M.BASE_WALK_SPEED_MPS * (1.0 + walk_ms / 100.0) * (1.0 - (0.32 * (0.80 if ws2_has_pinpoint else 1.0))),
         )
         _ev_walk_mps = max(0.5, walk_mps_clr)
         _ev_rd_cost = _rd_l_c if has_blood_magic else _rd_m_c
@@ -15757,13 +15781,59 @@ def simulate_v3_build_tier(
                 tot_dist_m += dt_br * _ev_walk_mps
                 _tick_non_ev_passives(t_br0, dt_br, in_combat=at_pack)
                 next_br_t = t_s + max(1.0, _ev_br_cd_s)
+                _break_fb_cyc()
                 return True
 
             step_guard = 0
+            active_ws = (
+                1  # Track active weapon set: 1=Set I (Eviscerate/Dash), 2=Set II (Cyclone/Mark), 3=Set III (Engage)
+            )
+            fb_cyc_channeling = False
+            fb_cyc_rf2_mult = 1.0
             at_pack = True  # Start engaged with pack 1 (cold: 0 Frenzy, 0 Rage)
             pack_fresh = True
             pack_rem_mobs = 1 if continuous_combat else max(1, n_mobs)
             rare_rem_hp = mob_hp_sc if (rarity == "rare" and n_mobs == 1 and not continuous_combat) else 1e18
+
+            def _break_fb_cyc() -> None:
+                nonlocal fb_cyc_channeling, fb_cyc_rf2_mult
+                fb_cyc_channeling = False
+                fb_cyc_rf2_mult = 1.0
+
+            def _start_or_continue_fb_cyc() -> float:
+                nonlocal fb_cyc_channeling, fb_cyc_rf2_mult, rage_m, tot_rf2_spent
+                if not fb_cyc_channeling:
+                    fb_cyc_rf2_mult = 1.0
+                    # Priority-1 `Rageforged_II.txt:46-55`: spend 10 Rage (30% skip -> 7.0 expected) once at
+                    # fresh fallback Cyclone channel start when Rage >= 10 for 35% more damage across that
+                    # continuous channel until broken by another skill, swap, or walking.
+                    if _cyc_fb_has_rageforged2 and rage_m >= 10.0 - 1e-9:
+                        _fb_rf2_spend = 7.0
+                        rage_m = max(0.0, rage_m - _fb_rf2_spend)
+                        tot_rf2_spent += _fb_rf2_spend
+                        fb_cyc_rf2_mult = 1.35
+                    fb_cyc_channeling = True
+                return fb_cyc_rf2_mult
+
+            def _ensure_ws(target_ws: int, *, in_combat_sw: bool = True) -> None:
+                nonlocal active_ws, t_s, tot_rage_area, tot_setup_s, tot_dist_m
+                if active_ws == target_ws:
+                    return
+                _break_fb_cyc()
+                # WS3 Engage pre-pays both entry and exit swaps (`2 * _ws3_swap_s` in `_ev_eng_ovh_s`),
+                # so transitioning out of `active_ws == 3` does not pay a third swap.
+                if _ev_fb_swap_s > 0.0 and active_ws != 3:
+                    rem_sw = total_dur_s - t_s
+                    dt_sw = min(rem_sw, _ev_fb_swap_s)
+                    if dt_sw > 1e-9:
+                        t_sw0 = t_s
+                        tot_rage_area += rage_m * dt_sw
+                        t_s += dt_sw
+                        tot_setup_s += dt_sw
+                        tot_dist_m += dt_sw * _ev_walk_mps
+                        _tick_non_ev_passives(t_sw0, dt_sw, in_combat=in_combat_sw)
+                active_ws = target_ws
+
             while t_s < total_dur_s - 1e-6 and step_guard < 96:
                 step_guard += 1
                 rem_t = total_dur_s - t_s
@@ -15775,6 +15845,7 @@ def simulate_v3_build_tier(
                 #      walk any excess > 9.0m and dash into pack!
                 #    - Otherwise (e.g., WS3 Greentusk without Rending Dash, or RD on CD/Glory-locked), walk pack_spacing_m.
                 if not at_pack and not continuous_combat:
+                    _break_fb_cyc()
                     _full_walk_t = pack_spacing_m / _ev_walk_mps
                     _rd_cd_wait_t = max(0.0, next_rd_t - t_s)
                     _rd_meg_ready_gap = (not rd_has_meginord) or (rd_meg_glory_clr >= 30.0 - 1e-9)
@@ -15809,7 +15880,11 @@ def simulate_v3_build_tier(
                                 pack_fresh = True
                                 pack_rem_mobs = max(1, n_mobs)
                                 continue
-                        # Dash remaining distance (up to 9.0m) straight into the fresh pack with Rending Dash!
+                        # Dash remaining distance (up to 9.0m) straight into the fresh pack with Rending Dash (Set I)!
+                        _ensure_ws(1, in_combat_sw=False)
+                        rem_t = total_dur_s - t_s
+                        if rem_t <= 1e-6:
+                            break
                         _rd_atk_t_now = (
                             clr_rd_atk_t_below_max
                             if (rd_has_rage3 and rage_m < float(max_rage_clear) - 1e-6)
@@ -15870,6 +15945,11 @@ def simulate_v3_build_tier(
                 zerphi_ready = (not _ev_has_zerphi) or (zerphi_glory >= 50.0 - 1e-9)
                 meg_ready_ev = (not _ev_has_meginord) or (ev_meg_glory >= 30.0 - 1e-9)
                 if frenzy >= 1.0 - 1e-9 and zerphi_ready and meg_ready_ev:
+                    _break_fb_cyc()
+                    _ensure_ws(1, in_combat_sw=True)
+                    rem_t = total_dur_s - t_s
+                    if rem_t <= 1e-6:
+                        break
                     consumed_n = max(1, min(_max_frenzy_ev, math.floor(frenzy + 1e-9)))
                     # Rageforged II consumes 10 Rage (7.0 expected with 30% skip) on cast start
                     rf2_m_cast = 1.0
@@ -16063,10 +16143,14 @@ def simulate_v3_build_tier(
                     continue
 
                 # 3. Frenzy < 1 (or Zerphi Glory < 50): Earn Frenzy OUTSIDE Eviscerate!
-                #    Priority: WS3 Greentusk Engage -> Rending Dash kill/cull -> Sniper's Mark -> Fallback Cyclone
+                #    Dash-first mapping (`use_rending_dash=True`): ordinary trash packs use Rending Dash only
+                #    (reserving WS3 Dual Greentusk Engage for tough rares & bosses, matching the 2-button guide!).
+                #    Without Rending Dash, WS3 Engage runs on ordinary packs too (matching recurring_setup_inputs).
+                _eng_allowed_sc = bool(_ws3_greentusk_active and (rarity == "rare" or not _ev_uses_rd_frenzy))
                 _eng_below_max_now = bool(_eng_has_rage3 and rage_m < ws3_max_rage_clear - 1e-6)
                 _eng_ovh_now = _ev_eng_ovh_s_below_max if _eng_below_max_now else _ev_eng_ovh_s
-                if _ws3_greentusk_active and t_s >= next_eng_t - 1e-9 and rem_t > _eng_ovh_now:
+                if _eng_allowed_sc and t_s >= next_eng_t - 1e-9 and rem_t > _eng_ovh_now:
+                    _break_fb_cyc()
                     t_eng0 = t_s
                     # Leaving WS1 2H Sword to WS3 Dual Greentusk clamps Rage to `ws3_max_rage_clear`!
                     if rage_m > ws3_max_rage_clear + 1e-9:
@@ -16101,6 +16185,7 @@ def simulate_v3_build_tier(
                         aa_clr_cd_until = t_eng0 + 2.0
                         aa_clr_buff_exp = t_eng0 + 8.0
                     tot_eng_casts += 1
+                    active_ws = 3
                     next_eng_t = t_s + max(2.8, _eng_ovh_now + 1.8)
                     _tick_non_ev_passives(t_eng0, _eng_ovh_now, in_combat=True)
                     continue
@@ -16129,6 +16214,11 @@ def simulate_v3_build_tier(
                     clr_rd_atk_t_below_max if (rd_has_rage3 and rage_m < float(max_rage_clear) - 1e-6) else clr_rd_atk_t
                 )
                 if rd_p_kill > 0.20 and rem_t > _rd_atk_t_combat:
+                    _break_fb_cyc()
+                    _ensure_ws(1, in_combat_sw=True)
+                    rem_t = total_dur_s - t_s
+                    if rem_t <= _rd_atk_t_combat:
+                        continue
                     t_rd0 = t_s
                     avg_r_rd = _add_rage_window(t_s, _rd_atk_t_combat, _ev_rd_rage_gain_per_icd)
                     tot_rage_area += avg_r_rd * _rd_atk_t_combat
@@ -16160,6 +16250,11 @@ def simulate_v3_build_tier(
                     continue
 
                 if _ev_uses_map_smark and t_s >= next_smark_t - 1e-9 and rem_t > SMARK_CAST_T + 0.15:
+                    _break_fb_cyc()
+                    _ensure_ws(2, in_combat_sw=True)
+                    rem_t = total_dur_s - t_s
+                    if rem_t <= SMARK_CAST_T + 0.15:
+                        continue
                     t_sm0 = t_s
                     tot_rage_area += rage_m * SMARK_CAST_T
                     t_s += SMARK_CAST_T
@@ -16177,13 +16272,15 @@ def simulate_v3_build_tier(
                         total_dur_s - t_s,
                         max(0.20, 1.0 / max(1.0, _ev_fb_hits_s * cyc_dw_hit_mult * max(0.10, _ev_non_ev_crit_p))),
                     )
+                    _sm_rf2_m = _start_or_continue_fb_cyc()
                     avg_r_fb = _add_rage_window(t_s, dt_sm_fb, _ev_fb_cyc_rage_gain_per_icd)
                     tot_rage_area += avg_r_fb * dt_sm_fb
                     rg_fb = 1.0 + M.effective_rage(avg_r_fb, rage_eff) / 100.0
-                    tot_dmg += _ev_fb_spin_dps_u * rg_fb * dt_sm_fb
-                    tot_phys_dmg += _ev_fb_spin_phys_u * rg_fb * dt_sm_fb
+                    _sm_fb_dmg = _ev_fb_spin_dps_u * rg_fb * _sm_rf2_m * dt_sm_fb
+                    tot_dmg += _sm_fb_dmg
+                    tot_phys_dmg += _ev_fb_spin_phys_u * rg_fb * _sm_rf2_m * dt_sm_fb
                     if rarity == "rare" and n_mobs == 1 and not continuous_combat:
-                        rare_rem_hp = max(0.0, rare_rem_hp - _ev_fb_spin_dps_u * rg_fb * dt_sm_fb)
+                        rare_rem_hp = max(0.0, rare_rem_hp - _sm_fb_dmg)
                     tot_cost += _ev_fb_cyc_cost_s * dt_sm_fb
                     tot_gen_cost += _ev_fb_cyc_cost_s * dt_sm_fb
                     tot_other_life_spent += _ev_fb_cyc_life_s * dt_sm_fb
@@ -16200,15 +16297,14 @@ def simulate_v3_build_tier(
                     _tick_non_ev_passives(t_sm0, SMARK_CAST_T + dt_sm_fb, in_combat=True)
                     pack_fresh = False
                     if not continuous_combat:
-                        sm_fb_kills = min(
-                            pack_rem_mobs, int((_ev_fb_spin_dps_u * rg_fb * dt_sm_fb) / max(1.0, mob_hp_sc))
-                        )
+                        sm_fb_kills = min(pack_rem_mobs, int(_sm_fb_dmg / max(1.0, mob_hp_sc)))
                         pack_rem_mobs = max(0, pack_rem_mobs - sm_fb_kills)
                         if pack_rem_mobs <= 0:
                             at_pack = False
                     continue
 
-                # Fallback Cyclone spinning while waiting for Frenzy / CDs (builds Rage for Blood Rage & damages pack!)
+                # Fallback Set II Cyclone spinning while waiting for Frenzy / CDs (builds Rage & damages pack!)
+                # Charges 0.25s WS1<->WS2 swap overhead ONLY on actual weapon-set transitions (`active_ws != 2`).
                 next_wake = total_dur_s
                 if _ev_uses_rd_frenzy and rarity != "rare" and n_mobs > 1:
                     next_wake = min(next_wake, max(t_s + 0.40, next_rd_t))
@@ -16216,32 +16312,34 @@ def simulate_v3_build_tier(
                     next_wake = min(next_wake, max(t_s + 0.40, next_smark_t))
                 if bp.use_blood_rage:
                     next_wake = min(next_wake, max(t_s + 0.50, next_br_t))
-                if _ws3_greentusk_active:
+                if _eng_allowed_sc:
                     next_wake = min(next_wake, max(t_s + 0.40, next_eng_t))
                 if "Combat Frenzy" in active_spirit_gems:
                     next_wake = min(next_wake, max(t_s + 0.50, next_cf_t))
                 if eff_bait_and_switch:
                     next_wake = min(next_wake, max(t_s + 0.50, next_bs_t))
+                _ensure_ws(2, in_combat_sw=True)
+                rem_t = total_dur_s - t_s
+                if rem_t <= 1e-6:
+                    break
                 t_fb0 = t_s
                 dt_fb = min(rem_t, max(0.35, min(1.0, next_wake - t_s)))
+                _fb_rf2_m = _start_or_continue_fb_cyc()
                 avg_r_fb2 = _add_rage_window(t_s, dt_fb, _ev_fb_cyc_rage_gain_per_icd)
                 tot_rage_area += avg_r_fb2 * dt_fb
                 rg_fb2 = 1.0 + M.effective_rage(avg_r_fb2, rage_eff) / 100.0
-                tot_dmg += _ev_fb_spin_dps_u * rg_fb2 * dt_fb
-                tot_phys_dmg += _ev_fb_spin_phys_u * rg_fb2 * dt_fb
+                _fb2_dmg = _ev_fb_spin_dps_u * rg_fb2 * _fb_rf2_m * dt_fb
+                tot_dmg += _fb2_dmg
+                tot_phys_dmg += _ev_fb_spin_phys_u * rg_fb2 * _fb_rf2_m * dt_fb
                 if rarity == "rare" and n_mobs == 1 and not continuous_combat:
-                    rare_rem_hp = max(0.0, rare_rem_hp - _ev_fb_spin_dps_u * rg_fb2 * dt_fb)
+                    rare_rem_hp = max(0.0, rare_rem_hp - _fb2_dmg)
                 tot_cost += _ev_fb_cyc_cost_s * dt_fb
                 tot_gen_cost += _ev_fb_cyc_cost_s * dt_fb
                 tot_other_life_spent += _ev_fb_cyc_life_s * dt_fb
                 if _ev_has_zerphi:
                     zerphi_glory = min(50.0, zerphi_glory + 0.05 * _ev_fb_cyc_life_s * dt_fb)
                 _live_fb_mobs = 1 if rarity == "rare" else max(0, pack_rem_mobs)
-                _fb_kills_est = (
-                    0
-                    if continuous_combat
-                    else min(_live_fb_mobs, int((_ev_fb_spin_dps_u * rg_fb2 * dt_fb) / max(1.0, mob_hp_sc)))
-                )
+                _fb_kills_est = 0 if continuous_combat else min(_live_fb_mobs, int(_fb2_dmg / max(1.0, mob_hp_sc)))
                 _avg_live_fb = 1.0 if rarity == "rare" else max(0.0, float(_live_fb_mobs) - 0.5 * float(_fb_kills_est))
                 if _ev_has_meginord and _avg_live_fb > 0.0:
                     _mp_fb = 2.5 if rarity == "rare" else 0.5 * _avg_live_fb
@@ -16256,7 +16354,7 @@ def simulate_v3_build_tier(
                 _try_blood_rage_outside_ev()
                 pack_fresh = False
                 if not continuous_combat:
-                    fb_kills = min(pack_rem_mobs, int((_ev_fb_spin_dps_u * rg_fb2 * dt_fb) / max(1.0, mob_hp_sc)))
+                    fb_kills = min(pack_rem_mobs, int(_fb2_dmg / max(1.0, mob_hp_sc)))
                     pack_rem_mobs = max(0, pack_rem_mobs - fb_kills)
                     if pack_rem_mobs <= 0:
                         at_pack = False
@@ -18241,8 +18339,12 @@ def simulate_v3_build_tier(
             _sw_wave_dps = 0.0
 
         # 2. Mapping Slicing Winds uptime strictly from MAPPING Frenzy surplus AFTER Eviscerate or Bloodied Blade / Sand Scour!
+        # Priority-1 `Slicing_Winds.txt:48`: Slicing Winds consumes ALL Frenzy Charges on use (not 1 surplus charge!).
+        # When mapping with charge-gated Eviscerate (which also consumes ALL Frenzy Charges), Slicing Winds directly
+        # conflicts with Eviscerate unless mapping overflows a full `_max_frenzy_opt` stack over the 24s map window.
         _sw_map_elapsed = max(1.0, float(sc_multi["elapsed_s"]))
-        if _clear_skill_mode == "eviscerate" and _eviscerate_active:
+        _sw_ev_conflict = bool(_clear_skill_mode == "eviscerate" and _eviscerate_active)
+        if _sw_ev_conflict:
             _map_frenzy_rem_s = float(_ev_frenzy_surplus_s)
             _map_frenzy_surplus_24s = _map_frenzy_rem_s * _sw_map_elapsed
         elif eff_map_stance in ("blood", "sand") and float(sc_multi["enhanced_spin_uptime_frac"]) > 0.0:
@@ -18252,8 +18354,13 @@ def simulate_v3_build_tier(
             _map_frenzy_surplus_24s = float(sc_multi["charges_earned"]) + float(bs_frenzy_per_s) * _sw_map_elapsed
             _map_frenzy_rem_s = _map_frenzy_surplus_24s / _sw_map_elapsed
 
-        if _map_frenzy_surplus_24s >= 1.0 - 1e-9 and _map_frenzy_rem_s > 1e-6:
-            _sw_map_charges = max(1, min(_max_frenzy_opt, math.floor(_map_frenzy_surplus_24s + 1e-9)))
+        _sw_map_min_surplus = float(max(1, _max_frenzy_opt)) if _sw_ev_conflict else 1.0
+        if _map_frenzy_surplus_24s >= _sw_map_min_surplus - 1e-9 and _map_frenzy_rem_s > 1e-6:
+            _sw_map_charges = (
+                max(1, _max_frenzy_opt)
+                if _sw_ev_conflict
+                else max(1, min(_max_frenzy_opt, math.floor(_map_frenzy_surplus_24s + 1e-9)))
+            )
             _sw_map_dur_s = 6.0 * _sw_map_charges * _sw_hc_m * 1.20 * _sw_dur_m
             _sw_map_eff_ch = float(_sw_map_charges) * _sw_perp_m
             _sw_map_ramp_s = _sw_map_eff_ch / _map_frenzy_rem_s

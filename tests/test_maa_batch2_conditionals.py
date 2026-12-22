@@ -272,7 +272,7 @@ def test_adrenaline_rush_applies_on_set1_clear_and_is_strictly_zero_on_set2_boss
         assert res_ar["mobility"]["cyclone_ms_pct"] == base_late["mobility"]["cyclone_ms_pct"]
 
         # Set I Clear: strictly higher Clear DPS and Clear Walk MS when Adrenaline Rush is added!
-        if ADRENALINE_RUSH_NID not in set(base_late["weapon_set_1_nodes"]):
+        if ADRENALINE_RUSH_NID not in (set(base_late["alloc_nodes"]) | set(base_late["weapon_set_1_nodes"])):
             assert res_ar["offense"]["clear_dps"] > base_late["offense"]["clear_dps"]
             assert res_ar["mobility"]["clear_walk_ms_pct"] > base_late["mobility"]["clear_walk_ms_pct"]
         else:
