@@ -20,14 +20,6 @@
       ]
     },
     {
-      "id": "dexterity4_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
       "id": "shadow_stealth20",
       "level_interval": [
         1,
@@ -87,14 +79,6 @@
       ]
     },
     {
-      "id": "dexterity3",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
       "id": "criticals43_",
       "level_interval": [
         1,
@@ -107,7 +91,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity42",
@@ -115,7 +99,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed46",
@@ -138,7 +122,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -164,6 +148,13 @@
       ]
     },
     {
+      "id": "criticals23",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity5",
       "level_interval": [
         1,
@@ -177,7 +168,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed30",
@@ -262,6 +253,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "attack_damage3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed37",
       "level_interval": [
         1,
@@ -341,6 +339,13 @@
       ]
     },
     {
+      "id": "attack_speed27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack18",
       "level_interval": [
         1,
@@ -363,13 +368,6 @@
     },
     {
       "id": "shadow_impale18",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_monk_notable2",
       "level_interval": [
         1,
         100
@@ -446,7 +444,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "criticals12",
@@ -469,7 +467,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack27",
@@ -491,7 +489,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental26",
@@ -567,14 +565,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemIceBiteTwo",
           "level_interval": [
             1,
             100
@@ -806,7 +804,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Lunar Amulet \u2014 attributes for gems, Life, Mana regen."
+      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Jade Amulet \u2014 attributes for gems, Life, Mana regen."
     },
     {
       "inventory_id": "Ring1",

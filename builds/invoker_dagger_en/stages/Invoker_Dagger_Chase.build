@@ -2,7 +2,7 @@
   "name": "Chase - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/30e2c",
-  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Celestial Concoction | 240/243 Sp\n<rgb(255, 210, 100)>{Auras:} Grim, Conflux, Blasphemy, HoA\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade (Set II Batwing travel)\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse -> SA\n<rgb(235, 90, 80)>{Set I:} Hexed Blades (Assault, Blade of Night)\n<rgb(120, 210, 110)>{Set II:} Belmund's Bane (Batwing Brume travel)",
+  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Deep Trance | 240/243 Sp\n<rgb(255, 210, 100)>{Auras:} Grim, Conflux, Blasphemy, Remnants\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade (Set II Batwing travel)\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse -> SA\n<rgb(235, 90, 80)>{Set I:} Hexed Blades (Assault, Blade of Night)\n<rgb(120, 210, 110)>{Set II:} Belmund's Bane (Batwing Brume travel)",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -35,7 +35,7 @@
       ]
     },
     {
-      "id": "lightning44",
+      "id": "dagger4",
       "level_interval": [
         1,
         100
@@ -61,7 +61,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "lightning40",
@@ -94,13 +94,6 @@
     },
     {
       "id": "shadow_stealth20",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning28",
       "level_interval": [
         1,
         100
@@ -146,13 +139,6 @@
     },
     {
       "id": "elemental32",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning43",
       "level_interval": [
         1,
         100
@@ -207,7 +193,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity15",
@@ -277,6 +263,13 @@
       ]
     },
     {
+      "id": "criticals14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack16",
       "level_interval": [
         1,
@@ -300,13 +293,6 @@
     },
     {
       "id": "elemental41_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning45",
       "level_interval": [
         1,
         100
@@ -409,6 +395,13 @@
     },
     {
       "id": "exploiting_elemental_ailments10",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dagger11",
       "level_interval": [
         1,
         100
@@ -535,13 +528,6 @@
       ]
     },
     {
-      "id": "lightning48",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack45",
       "level_interval": [
         1,
@@ -623,6 +609,13 @@
     },
     {
       "id": "criticals15",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals16",
       "level_interval": [
         1,
         100
@@ -770,7 +763,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals90",
@@ -824,6 +817,13 @@
       ]
     },
     {
+      "id": "criticals88_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "lightning5",
       "level_interval": [
         1,
@@ -851,7 +851,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals28",
@@ -960,10 +960,10 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL (Lv21 / 20% Quality):} Triple-Ele Hexed Blades (17.5% base crit) | Sunder my Enemies | Elemental Expression | Lavianga's Spirits + Celestial Concoction.",
+      "additional_text": "<orange>{BOSS SKILL (Lv21 / 20% Quality):} Triple-Ele Hexed Blades (17.5% base crit) | Sunder my Enemies | Elemental Expression | Mana Remnants | Lavianga's Spirits + Deep Trance.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
@@ -1015,6 +1015,13 @@
           ]
         },
         {
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
             1,
@@ -1023,13 +1030,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemElementalFocus",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
@@ -1074,7 +1074,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemPietysMercy",
+          "id": "Metadata/Items/Gems/SupportGemNovaProjectiles",
           "level_interval": [
             1,
             100
@@ -1097,13 +1097,6 @@
       ],
       "additional_text": "<orange>{BOSS BURST (100 Glory, ~5.5s window, Lv21 / 20% Quality):} 3s grace then stepped 1s Darkness drain; 20% Quality gives 25% chance to retain 40% Glory (Rapid Casting II increases cast speed).",
       "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
         {
           "id": "Metadata/Items/Gems/SupportGemGloriousCarnage",
           "level_interval": [
@@ -1140,7 +1133,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv20 + 20Q):} +10 Darkness and spawns a Shade; resets CD on kill outside Stealth.",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv20 + 20Q):} +10 Darkness and spawns a Shade; resets CD on kill outside Stealth. Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -1150,7 +1143,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemBlazingCritical",
           "level_interval": [
             1,
             100
@@ -1189,13 +1182,6 @@
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
           "level_interval": [
             1,
             100
@@ -1263,23 +1249,6 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT (20% Quality):} Overkilling enemies spreads Fire Ignite to nearby targets.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
       "id": "Metadata/Items/Gem/SkillGemElementalConflux",
       "level_interval": [
         1,
@@ -1295,7 +1264,45 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemUhtredsOmen",
+          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemUhtredsAugury",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemManaRemnants",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT (20% Quality):} Spawns Mana Remnants on Crit vs Elementally Ailmented enemies (2s CD) & 25% on ailmented kills; overflows up to 1.5x max Mana.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gem/SupportGemInterlude",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemAdditionalRemnantTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemDissipateTwo",
           "level_interval": [
             1,
             100
@@ -1367,7 +1374,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} Assassin Garb (Req Lv73) \u2014 Augments: Perfect Iron Rune (EV/ES), Perfect Iron Rune (EV/ES) | High EV/ES, Fire/Chaos Res, Int"
+      "additional_text": "<rgb(110, 195, 255)>{Body Armour:} Assassin Garb (Req Lv73) \u2014 Augments: Perfect Iron Rune (EV/ES), Perfect Iron Rune (EV/ES) | High EV/ES, Fire/Cold/Chaos Res"
     },
     {
       "inventory_id": "Helm1",
@@ -1407,7 +1414,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Amber Amulet (Req Lv8) \u2014 Anoint: Celestial Concoction | High ES, Life, +Melee Skills"
+      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Amber Amulet (Req Lv8) \u2014 Anoint: Deep Trance | High ES, Life, +Melee Skills"
     },
     {
       "inventory_id": "Ring1",
@@ -1469,7 +1476,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{AUTOMATIC MANA FLASK:} Lavianga's Spirits (20% Quality) \u2014 passive Mana sustain with Celestial Concoction, Clarity II, Act 4 Goddess of Justice.",
+      "additional_text": "<orange>{AUTOMATIC MANA FLASK:} Lavianga's Spirits (20% Quality) \u2014 passive Mana sustain with Deep Trance, Clarity II, Act 4 Goddess of Justice.",
       "unique_name": "Lavianga's Spirits"
     },
     {

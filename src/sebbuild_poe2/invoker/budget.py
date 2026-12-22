@@ -402,7 +402,10 @@ def audit_stage_whole_build_budget(
             _add_unk("flask", "ManaFlask", "Lavianga's Spirits", "missing from unique snapshot")
     else:
         _add_unk(
-            "flask", "ManaFlask", "Gargantuan Mana Flask (Magic)", "magic flask not priced in exchange/unique snapshots"
+            "flask",
+            "ManaFlask",
+            "Ultimate Mana Flask (Magic, Substantial of the Sylvan)",
+            "magic flask not priced in exchange/unique snapshots",
         )
     _add_unk(
         "charm",

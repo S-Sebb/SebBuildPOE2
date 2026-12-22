@@ -454,34 +454,34 @@ def test_campaign_realistic_pack_spacing_and_sa_capsule_vs_bon_swathe_cpp_parity
 
     # 1. Exact Python <-> C++ parity on campaign pack sim (both Blade of Night AND Shadow Assault capsule!)
     for mode in ("blade_of_night", "shadow_assault"):
+        _a4_kw = {
+            "asc_nodes": a4_meta.get("asc_nodes"),
+            "sa_supports": a4_meta.get("sa_supports"),
+            "bon_supports": a4_meta.get("bon_supports") or None,  # SA-cleared acts store [] -> Act default BoN links
+            "clear_skill_mode": mode,
+            "travel_map": a4_meta.get("travel_map"),
+            "herald_mode": a4_meta.get("herald_mode", "ash"),
+            "use_wind_dancer": bool(a4_meta.get("use_wind_dancer", False)),
+            "use_ghost_dance": bool(a4_meta.get("use_ghost_dance", False)),
+            "use_jagged_edge": bool(a4_meta.get("use_jagged_edge", False)),
+            "use_whispers": bool(a4_meta.get("has_whispers", False)),
+            "use_eclipse": bool(a4_meta.get("has_eclipse", False)),
+            "use_shroud_second_wind2": bool(a4_meta.get("use_shroud_second_wind2", False)),
+            "use_ethereal_knives": bool(a4_meta.get("use_ethereal_knives", False)),
+            "use_grim_bargain": bool(a4_meta.get("use_grim_bargain", False)),
+            "use_elemental_conflux": bool(a4_meta.get("use_elemental_conflux", False)),
+            "use_cloak_of_darkness": bool(a4_meta.get("use_cloak_of_darkness", False)),
+            "boss_debuff_skill": str(a4_meta.get("boss_debuff_skill") or "none"),
+            "clarity_tier": int(a4_meta.get("clarity_tier", 0)),
+            "amulet_base": a4_meta.get("amulet_base"),
+            "dagger_base": a4_meta.get("dagger_base"),
+            "weapon_style": a4_meta.get("weapon_style"),
+            "accessory_profile": a4_meta.get("accessory_profile"),
+        }
         monkeypatch.setattr(sim, "_USE_CPP_CAMP_PACK", False)
-        r_py = sim.eval_campaign_stage_build(
-            4,
-            a4_nodes,
-            asc_nodes=a4_meta.get("asc_nodes"),
-            sa_supports=a4_meta.get("sa_supports"),
-            bon_supports=a4_meta.get("bon_supports") or None,  # SA-cleared acts store [] -> Act default BoN links
-            clear_skill_mode=mode,
-            travel_map=a4_meta.get("travel_map"),
-            herald_mode=a4_meta.get("herald_mode", "ash"),
-            dagger_base=a4_meta.get("dagger_base"),
-            weapon_style=a4_meta.get("weapon_style"),
-            accessory_profile=a4_meta.get("accessory_profile"),
-        )
+        r_py = sim.eval_campaign_stage_build(4, a4_nodes, **_a4_kw)
         monkeypatch.setattr(sim, "_USE_CPP_CAMP_PACK", True)
-        r_cpp = sim.eval_campaign_stage_build(
-            4,
-            a4_nodes,
-            asc_nodes=a4_meta.get("asc_nodes"),
-            sa_supports=a4_meta.get("sa_supports"),
-            bon_supports=a4_meta.get("bon_supports") or None,  # SA-cleared acts store [] -> Act default BoN links
-            clear_skill_mode=mode,
-            travel_map=a4_meta.get("travel_map"),
-            herald_mode=a4_meta.get("herald_mode", "ash"),
-            dagger_base=a4_meta.get("dagger_base"),
-            weapon_style=a4_meta.get("weapon_style"),
-            accessory_profile=a4_meta.get("accessory_profile"),
-        )
+        r_cpp = sim.eval_campaign_stage_build(4, a4_nodes, **_a4_kw)
         assert r_py is not None and r_cpp is not None
         assert r_py["score"] == pytest.approx(r_cpp["score"], abs=1e-9)
         assert r_py["clear_dps"] == pytest.approx(r_cpp["clear_dps"], abs=1e-9)
@@ -492,44 +492,50 @@ def test_campaign_realistic_pack_spacing_and_sa_capsule_vs_bon_swathe_cpp_parity
 
     # 2. Campaign 70/30 std/spread weighting: spread packs honestly reduce clear DPS vs standard packs,
     #    and adding Magnified Area II to Blade of Night boosts spread clear DPS cleanly!
+    _a4_base_kw = {
+        "sa_supports": a4_meta.get("sa_supports"),
+        "travel_map": a4_meta.get("travel_map"),
+        "use_wind_dancer": False,
+        "use_ghost_dance": False,
+        "use_jagged_edge": False,
+        "use_whispers": False,
+        "use_eclipse": False,
+        "use_grim_bargain": False,
+        "use_elemental_conflux": False,
+        "use_cloak_of_darkness": False,
+        "boss_debuff_skill": "none",
+        "clarity_tier": 0,
+        "amulet_base": a4_meta.get("amulet_base"),
+        "dagger_base": a4_meta.get("dagger_base"),
+        "weapon_style": a4_meta.get("weapon_style"),
+        "accessory_profile": a4_meta.get("accessory_profile"),
+    }
     r_bon_no_aoe = sim.eval_campaign_stage_build(
         4,
         a4_nodes,
         asc_nodes=[],
-        sa_supports=a4_meta.get("sa_supports"),
         bon_supports=["Efficiency II", "Cold Attunement", "Freeze", "Ice Bite II"],
         clear_skill_mode="blade_of_night",
-        travel_map=a4_meta.get("travel_map"),
         herald_mode="none",
-        dagger_base=a4_meta.get("dagger_base"),
-        weapon_style=a4_meta.get("weapon_style"),
-        accessory_profile=a4_meta.get("accessory_profile"),
+        **_a4_base_kw,
     )
     r_bon_aoe = sim.eval_campaign_stage_build(
         4,
         a4_nodes,
         asc_nodes=[],
-        sa_supports=a4_meta.get("sa_supports"),
         bon_supports=["Magnified Area II", "Elemental Armament II", "Cold Attunement", "Ice Bite II"],
         clear_skill_mode="blade_of_night",
-        travel_map=a4_meta.get("travel_map"),
         herald_mode="none",
-        dagger_base=a4_meta.get("dagger_base"),
-        weapon_style=a4_meta.get("weapon_style"),
-        accessory_profile=a4_meta.get("accessory_profile"),
+        **_a4_base_kw,
     )
     r_sa = sim.eval_campaign_stage_build(
         4,
         a4_nodes,
         asc_nodes=a4_meta.get("asc_nodes"),
-        sa_supports=a4_meta.get("sa_supports"),
         bon_supports=a4_meta.get("bon_supports") or None,  # SA-cleared acts store [] -> Act default BoN links
         clear_skill_mode="shadow_assault",
-        travel_map=a4_meta.get("travel_map"),
         herald_mode=a4_meta.get("herald_mode", "ash"),
-        dagger_base=a4_meta.get("dagger_base"),
-        weapon_style=a4_meta.get("weapon_style"),
-        accessory_profile=a4_meta.get("accessory_profile"),
+        **_a4_base_kw,
     )
     assert r_bon_no_aoe is not None and r_bon_aoe is not None and r_sa is not None
     assert r_bon_no_aoe["clear_standard_dps"] > r_bon_no_aoe["clear_spread_dps"] > 0

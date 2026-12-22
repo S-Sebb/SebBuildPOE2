@@ -335,6 +335,8 @@ def skill_level_cap(
         return 7
     if for_attr_req and sk_name == "Withering Presence":
         return 4
+    if for_attr_req and sk_name == "Mana Remnants":
+        return 4
     if stage == 10 and sk_name in (
         "Shadow Assault",
         "Blade of Night",
@@ -1227,6 +1229,8 @@ def stage_skill_bar(
         archon_supports=(res_stage or {}).get("archon_supports") if "34567" in res_asc else None,
         use_withering_presence=bool((res_stage or {}).get("use_withering_presence", False)),
         withering_presence_prolonged=bool((res_stage or {}).get("withering_presence_prolonged", False)),
+        use_mana_remnants=bool((res_stage or {}).get("use_mana_remnants", False)),
+        mana_remnants_supports=((res_stage or {}).get("mana_remnants_supports") or None),
     )
 
     global_res_eff = float(res_spirit.get("global_inc_res_eff_pct", 0.0))
@@ -1260,25 +1264,32 @@ def stage_skill_bar(
     elif stage == 9:
         if stage_uses_lavianga_bar:
             mana_parts = ["Lavianga's Spirits"]
+            if bar_cfg.get("use_mana_remnants"):
+                mana_parts.append("Mana Remnants")
             if anoint_stage_lbl:
                 mana_parts.append(anoint_stage_lbl)
             if clarity_lbl:
                 mana_parts.append(clarity_lbl)
             sa_note = f"<orange>{{BOSS SKILL:}} {style_lbl} {wb_plural}; sustained by {' + '.join(mana_parts)}."
         else:
-            mana_parts = ["Mana regen gear"]
+            mana_parts = []
+            if bar_cfg.get("use_mana_remnants"):
+                mana_parts.append("Mana Remnants")
+            mana_parts.append("Mana regen gear")
             if clarity_lbl:
                 mana_parts.append(clarity_lbl)
             mana_parts.append("Act 3 Clarity")
             if has_chakra:
                 mana_parts.append("Chakra of Thought")
-            sa_note = f"<orange>{{BOSS SKILL:}} {style_lbl} {wb_plural}; sustained by {' + '.join(mana_parts)} (keep backup Mana Flask)."
+            sa_note = f"<orange>{{BOSS SKILL:}} {style_lbl} {wb_plural}; sustained by {' + '.join(mana_parts)} + Ultimate Mana Flask of the Sylvan."
     else:
         chase_tags = [f"{style_lbl} {wb_plural}"]
         if "63713" in res_asc:
             chase_tags.append("Sunder my Enemies")
         if "52448" in res_asc:
             chase_tags.append("Elemental Expression")
+        if bar_cfg.get("use_mana_remnants"):
+            chase_tags.append("Mana Remnants")
         if stage_uses_lavianga_bar:
             lav_parts = ["Lavianga's Spirits"]
             if anoint_stage_lbl:
@@ -1309,9 +1320,16 @@ def stage_skill_bar(
 
     bon_q_show = int((res_stage or {}).get("bon_quality", (res_stage or {}).get("clearing", {}).get("bon_quality", 20)))
     bon_has_mom = "Momentum" in bar_cfg["bon_sups"]
+    bon_has_ac2 = "Ancestral Call II" in bar_cfg["bon_sups"]
+    bon_ac2_note = " Ancestral Call II summons 2 spirit echoes every 3s for wider pack clear." if bon_has_ac2 else ""
     bon_mom_note = (
         " Finish Shroud at least 2m of Blade of Night dash travel from the pack (Shroud distance does not count for Momentum)."
         if bon_has_mom
+        else ""
+    )
+    shroud_blz_note = (
+        " Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit."
+        if bar_cfg.get("shroud_blazing_crit")
         else ""
     )
     freeze_note = ""
@@ -1354,7 +1372,7 @@ def stage_skill_bar(
         "Blade of Night": (
             f"<rgb(110, 195, 255)>{{AREA CLEAR ({bon_q_show}% Quality):}} "
             f"Cast after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness Remnants)."
-            f"{bon_swap_hint}{bon_mom_note}{freeze_note}"
+            f"{bon_swap_hint}{bon_ac2_note}{bon_mom_note}{freeze_note}"
         ),
         "Whirling Blades": (
             "<rgb(110, 195, 255)>{AREA CLEAR & IMPALE:} 6m spin-dash firing knives with high Impale magnitude to sweep packs and build Glory."
@@ -1378,9 +1396,9 @@ def stage_skill_bar(
         "Eclipse": f"<orange>{{BOSS BURST (100 Glory, ~{ecl_dur_v:.1f}s window{vaaled_tag}):}} 3s grace then stepped 1s Darkness drain; 20% Quality gives 25% chance to retain 40% Glory"
         + (" (Rapid Casting II increases cast speed)." if bar_cfg.get("eclipse_rapid_cast") else "."),
         "Shroud": (
-            f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q):}} +10 Darkness{renown_txt} and spawns a Shade; exiting Stealth refreshes Her Declaration."
+            f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q):}} +10 Darkness{renown_txt} and spawns a Shade; exiting Stealth refreshes Her Declaration.{shroud_blz_note}"
             if her_decl_on
-            else f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q):}} +10 Darkness{renown_txt} and spawns a Shade; resets CD on kill outside Stealth."
+            else f"<rgb(110, 195, 255)>{{STEALTH & GLORY (Lv{shroud_lv} + 20Q):}} +10 Darkness{renown_txt} and spawns a Shade; resets CD on kill outside Stealth.{shroud_blz_note}"
         ),
         "Whispers of the Damned": f"<orange>{{{whisp_prefix}{vaaled_tag}:}} Cast before Shadow Assault / Eclipse for Extra Chaos damage on empowered strikes"
         + (" (+1 Lv from Chaos Mastery)." if bar_cfg.get("whispers_chaos_mastery") else "."),
@@ -1409,6 +1427,7 @@ def stage_skill_bar(
         "Attrition": f"<rgb(255, 210, 100)>{{{_sp_cost(30, [])} SPIRIT (20% Quality):}} Ramps more Hit damage on Rare/Unique bosses plus 5% Unique Culling Strike.",
         "Jagged Edge": f"<rgb(255, 210, 100)>{{{_sp_cost(30, [])} SPIRIT:}} Grants flat Physical damage to Melee Attacks per Impale shard extracted.",
         "Withering Presence": f"<rgb(255, 210, 100)>{{{_sp_cost(30, bar_cfg.get('wp_sups') or [])} SPIRIT (20% Quality):}} Periodically Withers nearby enemies (+5% Chaos damage taken per stack, up to 10).",
+        "Mana Remnants": f"<rgb(255, 210, 100)>{{{_sp_cost(30, bar_cfg.get('mr_sups') or [])} SPIRIT (20% Quality):}} Spawns Mana Remnants on Crit vs Elementally Ailmented enemies (2s CD) & 25% on ailmented kills; overflows up to 1.5x max Mana.",
         "Blink": (
             f"<rgb(110, 195, 255)>{{{_sp_cost(sp_blink_base, [])} SPIRIT "
             f"({'PORTENT AMULET Lv18 / 0% Quality, ' if am_low_bar == 'portent_blink' else ''}0 Mana):}} "
@@ -1515,6 +1534,7 @@ def _format_aura_summary(names: set[str], *, compact: bool = False) -> str:
         ("Jagged Edge", "Jagged Edge", "Jagged"),
         ("Cloak of Darkness", "Cloak", "Cloak"),
         ("Withering Presence", "Withering", "Wither"),
+        ("Mana Remnants", "Mana Remnants", "Remnants"),
         ("Blink", "Blink", "Blink"),
         ("Cast on Elemental Ailment", "CoEA", "CoEA"),
         ("Cast on Critical", "CoC", "CoC"),
@@ -1962,7 +1982,11 @@ def stage_gear_slots(
 
     if stage in (7, 8):
         use_lavianga = (res_stage or {}).get("use_lavianga", stage == 8)
-        mana = "Lavianga's Spirits" if use_lavianga else "Keep a Mana Flask for emergencies."
+        mana = (
+            "Lavianga's Spirits"
+            if use_lavianga
+            else "Substantial Ultimate Mana Flask of the Sylvan (20% Q, +60% Amount Recovered, +0.25 Charges/s)."
+        )
         out.extend(
             [
                 se.make_inventory_slot(
@@ -2009,11 +2033,13 @@ def stage_gear_slots(
         if cl_lbl_g:
             regen_sources.append(cl_lbl_g)
         regen_sources.append("Act 3 Clarity")
+        if bool((res_stage or {}).get("use_mana_remnants", False)):
+            regen_sources.insert(0, "Mana Remnants")
         regen_note = " + ".join(regen_sources)
         out.append(
             se.make_inventory_slot(
                 "Flask1",
-                f"<rgb(255, 210, 100)>{{BACKUP MANA FLASK:}} Gargantuan Mana Flask for emergencies; sustained by {regen_note}.",
+                f"<rgb(255, 210, 100)>{{MANA FLASK:}} Substantial Ultimate Mana Flask of the Sylvan (20% Q, +60% Amount, +0.25 Charges/s); sustained by {regen_note}.",
                 slot_x=1,
             )
         )
@@ -2735,9 +2761,15 @@ def generate_pob2_xml(
                 ),
                 (
                     "MAGIC",
-                    "Starter Gargantuan Mana Flask",
-                    "Gargantuan Mana Flask",
-                    ["Quality: 20", "Item Level: 75", "Implicits: 0"],
+                    "Substantial Ultimate Mana Flask of the Sylvan",
+                    "Ultimate Mana Flask",
+                    [
+                        "Quality: 20",
+                        "Item Level: 75",
+                        "Implicits: 0",
+                        "60% increased Amount Recovered",
+                        "Gains 0.25 Charges per Second",
+                    ],
                 ),
             ]
         else:
@@ -3114,6 +3146,10 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "archon_supports": list(r_opt["archon_supports"]) if r_opt.get("archon_supports") else None,
         "use_withering_presence": bool(r_opt.get("use_withering_presence", False)),
         "withering_presence_prolonged": bool(r_opt.get("withering_presence_prolonged", False)),
+        "use_mana_remnants": bool(r_opt.get("use_mana_remnants", sp_dict.get("use_mana_remnants", False))),
+        "mana_remnants_supports": (
+            list(r_opt["mana_remnants_supports"]) if r_opt.get("mana_remnants_supports") else None
+        ),
         "boss_skill_mode": str(r_opt.get("boss_skill_mode") or "shadow_assault"),
         "use_wb_glory_battery": bool(r_opt.get("use_wb_glory_battery", False)),
         "use_blade_vortex": bool(r_opt.get("use_blade_vortex", False)),
@@ -3514,6 +3550,8 @@ def audit_stage_budget_from_record(
             archon_supports=kw.get("archon_supports"),
             use_withering_presence=bool(kw.get("use_withering_presence", False)),
             withering_presence_prolonged=bool(kw.get("withering_presence_prolonged", False)),
+            use_mana_remnants=bool(kw.get("use_mana_remnants", False)),
+            mana_remnants_supports=kw.get("mana_remnants_supports"),
             boss_skill_mode=str(kw.get("boss_skill_mode") or "shadow_assault"),
             use_wb_glory_battery=bool(kw.get("use_wb_glory_battery", False)),
             use_blade_vortex=bool(kw.get("use_blade_vortex", False)),
@@ -3920,6 +3958,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             archon_supports=kw.get("archon_supports"),
             use_withering_presence=bool(kw.get("use_withering_presence", False)),
             withering_presence_prolonged=bool(kw.get("withering_presence_prolonged", False)),
+            use_mana_remnants=bool(kw.get("use_mana_remnants", False)),
+            mana_remnants_supports=kw.get("mana_remnants_supports"),
             boss_skill_mode=str(kw.get("boss_skill_mode") or "shadow_assault"),
             use_wb_glory_battery=bool(kw.get("use_wb_glory_battery", False)),
             use_blade_vortex=bool(kw.get("use_blade_vortex", False)),

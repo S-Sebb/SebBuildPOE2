@@ -13,13 +13,6 @@
       ]
     },
     {
-      "id": "energy_shield11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals91",
       "level_interval": [
         1,
@@ -32,7 +25,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "shadow_stealth20",
@@ -72,7 +65,7 @@
       ]
     },
     {
-      "id": "energy_shield37",
+      "id": "elemental42",
       "level_interval": [
         1,
         100
@@ -87,14 +80,6 @@
     },
     {
       "id": "attributes28",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "intelligence84",
       "level_interval": [
         1,
         100
@@ -122,10 +107,17 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals43_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental43",
       "level_interval": [
         1,
         100
@@ -137,7 +129,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity42",
@@ -145,7 +137,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed46",
@@ -163,13 +155,6 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "evasion_and_energy_shield27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "elemental46",
       "level_interval": [
         1,
@@ -182,7 +167,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -201,13 +186,6 @@
       "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "evasion_and_energy_shield16",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "shadow_stealth5",
       "level_interval": [
         1,
@@ -216,6 +194,13 @@
     },
     {
       "id": "elemental41_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals23",
       "level_interval": [
         1,
         100
@@ -235,7 +220,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed30",
@@ -279,7 +264,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n10% increased Attack Damage"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n15% increased Damage with Hits against Rare and Unique Enemies"
     },
     {
       "id": "mana_regeneration8",
@@ -310,7 +295,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n10% increased Attack Damage"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n15% increased Damage with Hits against Rare and Unique Enemies"
     },
     {
       "id": "cold39__",
@@ -328,6 +313,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "attack_damage3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed37",
       "level_interval": [
         1,
@@ -336,6 +328,13 @@
     },
     {
       "id": "mana_regeneration17",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental45",
       "level_interval": [
         1,
         100
@@ -375,7 +374,14 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n10% increased Attack Damage"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n15% increased Damage with Hits against Rare and Unique Enemies"
+    },
+    {
+      "id": "elemental44",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack41__",
@@ -383,14 +389,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "intelligence17",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals46",
@@ -408,6 +406,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "criticals37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity43",
       "level_interval": [
         1,
@@ -417,6 +422,13 @@
     },
     {
       "id": "attack22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed27",
       "level_interval": [
         1,
         100
@@ -449,14 +461,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "intelligence85",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "shadow_monk_notable2",
@@ -550,7 +554,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "criticals12",
@@ -580,7 +584,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack27",
@@ -617,17 +621,10 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield35_",
       "level_interval": [
         1,
         100
@@ -946,7 +943,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Lunar Amulet \u2014 attributes for gems, Life, Mana regen."
+      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Stellar Amulet \u2014 attributes for gems, Life, Mana regen."
     },
     {
       "inventory_id": "Ring1",

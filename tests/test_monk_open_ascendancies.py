@@ -208,6 +208,8 @@ def test_eight_second_flask_passives_gate_on_lavianga() -> None:
         "clear_skill_mode": base["clear_skill_mode"],
         "bon_supports_override": base.get("bon_supports"),
         "asc_nodes_override": base.get("asc_nodes"),
+        "use_mana_remnants": bool(base.get("use_mana_remnants", False)),
+        "mana_remnants_supports": base.get("mana_remnants_supports") or None,
     }
     # Priority-1 `Laviangas_Spirits.txt:59` ("This Flask cannot be Used"): Lavianga's Spirits is passively active
     # and MUST NOT satisfy "if you've used a (Mana) Flask in the past 8 seconds" passives (38895, 7163, 50912, 29875).

@@ -1921,10 +1921,15 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
     assert v8["early"]["offense"]["move_speed_pct"] == pytest.approx(exp_early_ms, abs=0.2)
 
     # 6. Exact Str/Dex requirements (incl. Wind Dancer Lv12=82 Dex & Elemental Conflux Prolonged Duration II +5 Str)
-    for tk in ("early", "mid", "late"):
+    for tk, st_n in (("early", 7), ("mid", 8), ("late", 9)):
         if v8[tk].get("extra_spirit_buff") == "elemental_conflux":
-            min_str_conflux = 45 if v8[tk].get("herald_mode", "ice") != "none" else 35
-            assert v8[tk]["attrs"]["req_s"] >= min_str_conflux
+            sbar_tk = inv_b.stage_skill_bar(st_n, v8[tk])
+            all_meta = gm.load_all_gem_meta()
+            expected_red_str = sum(
+                int(all_meta[s].support_req_str) for _sk, sups, _ in sbar_tk for s in sups if s in all_meta
+            )
+            assert any(sk == "Elemental Conflux" and "Prolonged Duration II" in sups for sk, sups, _ in sbar_tk)
+            assert v8[tk]["attrs"]["req_s"] >= expected_red_str
         if v8[tk].get("use_wind_dancer", True):
             assert v8[tk]["attrs"]["req_d"] >= 82
 
@@ -2007,6 +2012,8 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
         "ee_support_profile": mid.get("ee_support_profile"),
         "ee_quality": mid.get("ee_quality"),
         "use_lavianga": mid_ext["use_lavianga"],
+        "use_mana_remnants": bool(mid_ext.get("use_mana_remnants", False)),
+        "mana_remnants_supports": mid_ext.get("mana_remnants_supports"),
         "travel_map_override": mid.get("travel_map"),
         "jewel_loadout": mid_jws,
         "enforce_pool_floor": False,
@@ -2155,6 +2162,8 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             archon_supports=kw.get("archon_supports"),
             use_withering_presence=bool(kw.get("use_withering_presence", False)),
             withering_presence_prolonged=bool(kw.get("withering_presence_prolonged", False)),
+            use_mana_remnants=bool(kw.get("use_mana_remnants", False)),
+            mana_remnants_supports=kw.get("mana_remnants_supports"),
         )
         assert r_rep is not None
         for fld in ("score", "offense", "defenses", "sustain", "bossing", "clearing", "conditional_uptimes", "attrs"):

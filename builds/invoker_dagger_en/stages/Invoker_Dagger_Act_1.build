@@ -45,14 +45,14 @@
       "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "attack_speed30",
+      "id": "attack42",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack42",
+      "id": "attack_damage3",
       "level_interval": [
         1,
         100
@@ -87,14 +87,14 @@
       ]
     },
     {
-      "id": "shadow_monk_notable1",
+      "id": "attack_speed27",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_speed5",
+      "id": "shadow_monk_notable1",
       "level_interval": [
         1,
         100
@@ -113,7 +113,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "intelligence3",
@@ -129,7 +129,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack27",
@@ -144,7 +144,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     }
   ],
   "skills": [

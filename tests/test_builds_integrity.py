@@ -298,6 +298,21 @@ def test_invoker_pack_schema_topology_and_legality():
             sid = sk["id"]
             if not sk["support_skills"] and sid == "Metadata/Items/Gem/SkillGemAttrition":
                 continue
+            if sid == "Metadata/Items/Gem/SkillGemManaRemnants":
+                from sebbuild_poe2.core import gem_meta as _gm
+                from sebbuild_poe2.invoker import sim as _v7sim
+
+                _meta_by_id = {
+                    mid: gm_entry.name
+                    for gm_entry in _gm.load_all_gem_meta().values()
+                    for mid in gm_entry.all_metadata_ids
+                }
+                for sup in sk["support_skills"]:
+                    sup_nm = _meta_by_id.get(sup["id"], id_to_sup_name.get(sup["id"], ""))
+                    assert sup_nm in _v7sim.MANA_REMNANTS_ALLOWED_SUPPORTS, (
+                        f"Illegal support {sup['id']} ({sup_nm}) on {sid} in {fn}"
+                    )
+                continue
             sfile = (
                 P.POE2DB_DIR / "Dagger_Stab.txt"
                 if sid == "Metadata/Items/Gem/SkillGemPlayerDefaultDaggerDagger"
@@ -328,7 +343,14 @@ def test_invoker_pack_schema_topology_and_legality():
                     spell_txt = id_to_skill_file[uid].read_text(errors="ignore")
                     assert "Spell" in spell_txt, f"Meta trigger {sid} socketed non-Spell gem {uid} in {fn}"
                     continue
-                sup_nm = id_to_sup_name[uid].replace("'", "")
+                from sebbuild_poe2.core import gem_meta as _gm
+
+                _meta_by_id = {
+                    mid: gm_entry.name
+                    for gm_entry in _gm.load_all_gem_meta().values()
+                    for mid in gm_entry.all_metadata_ids
+                }
+                sup_nm = _meta_by_id.get(uid, id_to_sup_name[uid]).replace("'", "")
                 valid_in_host = sup_nm in stxt.replace("'", "")
                 valid_in_triggered = any(sup_nm in mt.replace("'", "") for mt in meta_socketed_txts)
                 assert valid_in_host or valid_in_triggered, f"Illegal support {uid} on {sid} in {fn}"

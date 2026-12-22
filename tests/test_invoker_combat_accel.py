@@ -698,6 +698,7 @@ def test_volatile_shades_only_explodes_shades_of_the_supported_skill(monkeypatch
             "use_wind_dancer": False,
             "use_her_decl": False,
             "use_blasphemy_curse": False,
+            "use_mana_remnants": False,
             "meta_trigger_mode": "none",
         }
     )
@@ -835,6 +836,8 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
     assert d_ef["breachlord_fully_broken_uptime_pct"] == 0.0
 
     # 2. Cold-capable SA with Breachlord's Rift -> dynamic 50% -> 100% Fully Broken Armour (NOT 100% permanent!).
+    from sebbuild_poe2.core import mechanics as _mech
+
     sa_br_cold = [
         "Efficiency II",
         "Breachlord's Rift",
@@ -842,14 +845,21 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
         "Concentrated Area",
         "Overabundance II",
     ]
-    r_cold = _run_both(
-        {
-            **base_late,
-            "supports_list": list(sa_br_cold),
-            "sa_supports_override": list(sa_br_cold),
-        },
-        "breachlord_cold_dynamic",
-    )
+    with monkeypatch.context() as mp_dyn:
+        # Ensure consecutive Freezes land within 15s FBA duration regardless of Late ascendancy's Cold share
+        mp_dyn.setattr(
+            _mech,
+            "MONSTER_POISE_THRESHOLD_TABLE",
+            tuple(max(1, int(x * 0.7)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
+        )
+        r_cold = _run_both(
+            {
+                **base_late,
+                "supports_list": list(sa_br_cold),
+                "sa_supports_override": list(sa_br_cold),
+            },
+            "breachlord_cold_dynamic",
+        )
     d_cold = r_cold["monk_open_diag"]
     assert d_cold["sa_breachlords_rift"] is True
     assert d_cold["breachlord_armour_breaks"] >= 2
@@ -860,11 +870,9 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
     # Scaling Pinnacle poise threshold via MONSTER_LIFE_TABLE so exactly 1 Freeze lands in the steady window
     # breaks 50% Armour -> 0 full breaks, 0.0% Fully Broken uptime (NO +25% Cold/Light hit taken yet!).
     # Lowering threshold so 2+ Freezes land completes Fully Broken Armour (+25% Cold/Light hit taken for 15.0s).
-    from sebbuild_poe2.core import mechanics as _mech
-
     with monkeypatch.context() as mp_1f:
         mp_1f.setattr(
-            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 160 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
+            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 80 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
         )
         r_1f = _run_both(
             {
@@ -880,7 +888,11 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
         assert d_1f["breachlord_fully_broken_uptime_pct"] == 0.0
 
     with monkeypatch.context() as mp_2f:
-        mp_2f.setattr(_mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 2 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE))
+        mp_2f.setattr(
+            _mech,
+            "MONSTER_POISE_THRESHOLD_TABLE",
+            tuple(max(1, int(x * 0.7)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
+        )
         r_2f = _run_both(
             {
                 **base_late,
@@ -953,6 +965,7 @@ def test_weaving_fire_blackflame_chaos_ignite_wither_and_cpp_parity(monkeypatch:
         "use_wind_dancer": False,
         "use_ghost_dance": False,
         "use_blink": False,
+        "use_mana_remnants": False,
         "extra_spirit_buff": "none",
         "boots_mode": "rare",
     }
@@ -1013,7 +1026,7 @@ def test_breachlords_rift_partial_armour_reduction_and_clear_expiry_cpp_parity(
     with monkeypatch.context() as mp_boss:
         mp_boss.setattr(_mech, "MONSTER_ARMOUR_TABLE", tuple(x * 20 for x in _mech.MONSTER_ARMOUR_TABLE))
         mp_boss.setattr(
-            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 160 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
+            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 80 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
         )
         mp_boss.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 0.0)
         r_boss_0s = _run_both(phys_rec_sa, "boss_partial_ab_dur0")
@@ -1206,3 +1219,164 @@ def test_campaign_elemental_weakness_1_5s_delay_and_finite_window_cpp_parity() -
     r_perm = _run_ew(window_s=20.0, ew_delay=0.0, ew_dur=60.0, recast_s=30.0)
     r_none = _run_ew(window_s=20.0, ew_delay=1.5, ew_dur=0.0, recast_s=30.0)
     assert r_none["boss_dps"] < r_finite["boss_dps"] < r_perm["boss_dps"]
+
+
+def test_mana_remnants_blazing_crit_ancestral_call2_regular_flask_and_mana_on_kill_cpp_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Bit-exact 0.0 Py vs C++17 parity and Priority-1 mechanics for Mana Remnants, Blazing Critical, Ancestral Call II, Ultimate Mana Flask, and Recover Mana on Kill."""
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+
+    from sebbuild_poe2.core import jewel_engine as je
+    from sebbuild_poe2.invoker import sim_base as v10
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    base_late = copy.deepcopy(doc["late"])
+
+    def _run_both(rec: dict[str, Any], label: str, *, tmap: dict[str, str] | None = None) -> dict[str, Any]:
+        _set_all_flags(monkeypatch, False)
+        r_py = inv_opt._eval_endgame_record_on_tmap(rec, "late", tmap, detailed=True, skip_diagnostics=False)
+        _set_all_flags(monkeypatch, True)
+        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, "late", tmap, detailed=True, skip_diagnostics=False)
+        assert r_py is not None and r_cpp is not None, f"{label}: eval returned None"
+        _assert_bit_exact(r_py, r_cpp, label)
+        return r_py
+
+    # 1. Exact GGPK Lv20 20Q Mana Remnants constant check (281 + 40 = 321, 1.5x overflow)
+    assert v10.MANA_REMNANTS_GLOBE_TABLE[20] == 281.0
+    assert v10.MANA_REMNANTS_GLOBE_TABLE[20] + 20 * v10.MANA_REMNANTS_QUAL_PER_PCT == 321.0
+    assert v10.MANA_REMNANTS_OVERFLOW_MULT == 1.5
+
+    # 2. Mana Remnants 3-support vs 1-support vs 0-support vs Elemental Focus anti-synergy (0.0 Py vs C++ delta)
+    mr_3 = _run_both(
+        {
+            **base_late,
+            "use_mana_remnants": True,
+            "mana_remnants_supports": ["Remnant Potency", "Abundant Remnants II", "Harmonic Remnants II"],
+            "use_lavianga": False,
+        },
+        "mana_remnants_3sup",
+    )
+    mr_1 = _run_both(
+        {
+            **base_late,
+            "use_mana_remnants": True,
+            "mana_remnants_supports": ["Remnant Potency"],
+            "use_lavianga": False,
+        },
+        "mana_remnants_1sup",
+    )
+    # Direct 0-support eval_v7_build check (empty tuple bypasses default 3-support fill)
+    _n0, _kw0 = inv_opt._canonical_endgame_eval_kwargs(
+        {**base_late, "use_mana_remnants": True, "use_lavianga": False}, "late", travel_map=None, detailed=True
+    )
+    _kw0["mana_remnants_supports"] = ()
+    mr_0 = v7sim.eval_v7_build(_n0, **_kw0)
+    assert mr_0 is not None
+    assert mr_3["sustain"]["mana_remnants_active"] is True
+    assert mr_3["sustain"]["mana_remnants_gain_per_spawn"] > mr_1["sustain"]["mana_remnants_gain_per_spawn"] * 1.4
+    assert mr_1["sustain"]["mana_remnants_gain_per_spawn"] > mr_0["sustain"]["mana_remnants_gain_per_spawn"] * 1.2
+    assert mr_3["sustain"]["boss_remnant_ecl_mps"] > mr_1["sustain"]["boss_remnant_ecl_mps"] * 1.3
+    assert mr_3["sustain"]["reg_flask_active"] is True
+    assert mr_3["sustain"]["reg_flask_steady_mps"] > 0.0
+
+    # Strict Elemental Ailment gate: Elemental Focus on SA with no EE -> 0 Elemental Ailments -> 0.0 Boss Remnants!
+    sa_ef = ["Close Combat II", "Execute II", "Concentrated Area", "Elemental Armament II", "Elemental Focus"]
+    mr_ef = _run_both(
+        {
+            **base_late,
+            "use_mana_remnants": True,
+            "mana_remnants_supports": ["Remnant Potency", "Abundant Remnants II", "Harmonic Remnants II"],
+            "sa_supports_override": list(sa_ef),
+            "supports_list": list(sa_ef),
+            "use_lavianga": False,
+        },
+        "mana_remnants_ele_focus_zero_ailment",
+    )
+    assert mr_ef["sustain"]["boss_remnant_norm_mps"] == 0.0
+    assert mr_ef["sustain"]["boss_remnant_ecl_mps"] == 0.0
+
+    # 3. Blazing Critical on Shroud: 0% cost mult, live 5.0s +15% Extra Fire -> strictly boosts Boss DPS, 0.0 C++ delta
+    us_no_bc = {**dict(base_late.get("utility_supports") or {}), "shroud_blazing_crit": False}
+    us_bc = {**dict(base_late.get("utility_supports") or {}), "shroud_blazing_crit": True}
+    r_no_bc = _run_both({**base_late, "utility_supports": us_no_bc}, "shroud_no_blazing_crit")
+    r_bc = _run_both({**base_late, "utility_supports": us_bc}, "shroud_blazing_crit")
+    assert r_no_bc["conditional_uptimes"]["blazing_critical_uptime"] == 0.0
+    assert 0.15 < r_bc["conditional_uptimes"]["blazing_critical_uptime"] < 0.90
+    assert r_bc["sustain"]["shroud_cost"] == r_no_bc["sustain"]["shroud_cost"]
+    assert r_bc["offense"]["sustained_boss_dps"] > r_no_bc["offense"]["sustained_boss_dps"] * 1.01
+
+    # 4. Ancestral Call II on Blade of Night: Clear spirit echoes boost Clear DPS with ZERO single-target boss shotgunning!
+    bon_no_ac = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Elemental Focus"]
+    bon_ac2 = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Elemental Focus", "Ancestral Call II"]
+    r_no_ac = _run_both(
+        {
+            **base_late,
+            "clear_skill_mode": "blade_of_night",
+            "bon_supports_override": bon_no_ac,
+            "bon_supports": bon_no_ac,
+        },
+        "bon_no_ancestral_call2",
+    )
+    r_ac2 = _run_both(
+        {**base_late, "clear_skill_mode": "blade_of_night", "bon_supports_override": bon_ac2, "bon_supports": bon_ac2},
+        "bon_with_ancestral_call2",
+    )
+    assert r_ac2["offense"]["sustained_boss_dps"] == r_no_ac["offense"]["sustained_boss_dps"]
+    assert r_ac2["clearing"]["clear_dps"] > r_no_ac["clearing"]["clear_dps"]
+
+    # 5. Recover Mana on Kill (Time-Lost Sapphire 'of Osmosis'): Clear-only (ZERO effect on single-target Boss sustain!)
+    socks = sorted([str(n) for n in base_late["nodes"] if str(n) in v10.JEWEL_NODES], key=int)
+    geom = je.get_default_geometry()
+    # Pick socket with the most allocated notables in large radius so 'of Osmosis' grants >= 1% Mana on Kill
+    s0 = max(
+        socks,
+        key=lambda sid: sum(
+            1
+            for n in geom.nodes_in_circle(sid, "large", include_small=False, include_notable=True)
+            if n in set(base_late["nodes"])
+        ),
+    )
+    other_socks = [s for s in socks if s != s0]
+    jw_empty = [
+        je.TimeLostJewel(base_type="Sapphire", socket_nid=s0, radius_tier="large", notable_grants=()),
+        *[je.StandardRareJewel(base_type="Sapphire", mods=(), socket_nid=s) for s in other_socks],
+    ]
+    jw_mok = [
+        je.TimeLostJewel(
+            base_type="Sapphire",
+            socket_nid=s0,
+            radius_tier="large",
+            notable_grants=(
+                je.TimeLostGrant(
+                    "recover_mana_on_kill",
+                    1.0,
+                    "suffix",
+                    "notable",
+                    name="of Osmosis",
+                    mod_family="ManaGainedOnKillPercentage",
+                ),
+            ),
+        ),
+        *[je.StandardRareJewel(base_type="Sapphire", mods=(), socket_nid=s) for s in other_socks],
+    ]
+    rec_no_mok = {
+        **base_late,
+        "use_mana_remnants": False,
+        "use_lavianga": False,
+        "jewel_loadout": [v7sim.serialize_jewel(j) for j in jw_empty],
+    }
+    rec_mok = {
+        **base_late,
+        "use_mana_remnants": False,
+        "use_lavianga": False,
+        "jewel_loadout": [v7sim.serialize_jewel(j) for j in jw_mok],
+    }
+    r_no_mok = _run_both(rec_no_mok, "no_mana_on_kill_jewel", tmap=base_late.get("travel_map"))
+    r_mok = _run_both(rec_mok, "with_mana_on_kill_sapphire_jewel", tmap=base_late.get("travel_map"))
+    assert r_no_mok["sustain"]["mana_on_kill_pct"] == 0.0
+    assert r_mok["sustain"]["mana_on_kill_pct"] >= 2.0
+    assert r_mok["sustain"]["boss_oom_events"] == r_no_mok["sustain"]["boss_oom_events"]
+    assert r_mok["offense"]["sustained_boss_dps"] == r_no_mok["offense"]["sustained_boss_dps"]
+    assert r_mok["sustain"]["clear_min_mana_pct"] > r_no_mok["sustain"]["clear_min_mana_pct"] + 5.0

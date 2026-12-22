@@ -249,6 +249,7 @@ def search_campaign_links(pack: dict, *, workers: int = 4) -> None:
         results = list(map(_replay, jobs))
     for stage in range(1, 7):
         candidates = [(sc, job[1]) for sc, job in zip(results, jobs) if job[0] == stage and sc is not None]
+        picked_stage = False
         for score, row in sorted(candidates, key=lambda pair: pair[0], reverse=True):
             trial = dict(pack, campaign_stage_meta={**meta, str(stage): row})
             try:
@@ -272,8 +273,55 @@ def search_campaign_links(pack: dict, *, workers: int = 4) -> None:
                 "herald": row["herald_mode"],
                 "supports": row["bon_supports"],
             }
+            picked_stage = True
             break
-        else:
+        if not picked_stage:
+            # Fallback when settled 10-stage travel map trimmed INT/Mana slightly on an early Act
+            # (causing `steady_no_flask_sustain_ok=False` on SA): also allow legal SA support swaps
+            # while strictly preserving the exact settled 10-stage travel map!
+            base_row = meta[str(stage)]
+            sa_opts = sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[stage]
+            sa_len = len(base_row["sa_supports"])
+            fb_jobs = []
+            for sa_links in combinations(sa_opts, sa_len):
+                if set(sa_links) == set(base_row["sa_supports"]):
+                    continue
+                for mode in ("none", "ice", "ash", "thunder") if stage <= 2 else ("ice", "ash", "thunder"):
+                    rec = dict(base_row, sa_supports=list(sa_links), herald_mode=mode)
+                    fb_jobs.append((stage, rec, pack["campaign_nodes"][str(stage)], maps[stage], lesson))
+            if workers > 1 and fb_jobs:
+                with _pool_ctx(workers) as executor:
+                    fb_results = list(executor.map(_replay, fb_jobs, chunksize=8))
+            else:
+                fb_results = list(map(_replay, fb_jobs))
+            fb_cands = [(sc, job[1]) for sc, job in zip(fb_results, fb_jobs) if sc is not None]
+            for score, row in sorted(fb_cands, key=lambda pair: pair[0], reverse=True):
+                trial = dict(pack, campaign_stage_meta={**meta, str(stage): row})
+                try:
+                    if builder.plan_10stage_travel_maps_for_results(trial) != maps:
+                        continue
+                except (AssertionError, ValueError, RuntimeError):
+                    continue
+                selected = optimizer.replay_campaign_clear(
+                    stage, row, pack["campaign_nodes"][str(stage)], maps[stage], lesson
+                )
+                if not selected or selected["score"] != score:
+                    raise ValueError(f"Campaign link fallback winner failed replay in Act {stage}")
+                meta[str(stage)] = {**row, **selected}
+                pack["search_evidence"].setdefault(f"act_{stage}", {})["clear_link_search"] = {
+                    "replayed": sum(job[0] == stage for job in jobs) + len(fb_jobs),
+                    "passed_on_input_map": len(fb_cands),
+                    "qualified_ice": sum(r["herald_mode"] == "ice" for _, r in fb_cands),
+                    "weapon": row["dagger_base"],
+                    "style": row["weapon_style"],
+                    "score": score,
+                    "herald": row["herald_mode"],
+                    "supports": row["bon_supports"],
+                    "sa_supports_recovered": row["sa_supports"],
+                }
+                picked_stage = True
+                break
+        if not picked_stage:
             raise ValueError(f"No reliable clear configuration for Act {stage} on the settled route")
 
 

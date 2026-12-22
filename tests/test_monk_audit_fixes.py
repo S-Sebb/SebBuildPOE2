@@ -108,6 +108,7 @@ def test_archon_of_chayula_forced_zero_quality_in_sim_and_builder() -> None:
         "meta_trigger_mode": "none",
         "use_wind_dancer": False,
         "use_ghost_dance": False,
+        "use_mana_remnants": False,
     }
     r0 = inv_opt._eval_endgame_record_on_tmap(
         {**base, "archon_quality": 0}, "late", tmap, detailed=True, skip_diagnostics=True
@@ -181,6 +182,7 @@ def test_comet_choir_and_campaign_hoc_use_real_tree_crit_keys() -> None:
         "meta_trigger_mode": "none",
         "use_wind_dancer": False,
         "use_ghost_dance": False,
+        "use_mana_remnants": False,
     }
     r_ch_a = inv_opt._eval_endgame_record_on_tmap(
         {**rec, **choir_patch}, "late", tmap, detailed=True, skip_diagnostics=True
@@ -305,6 +307,7 @@ def test_cooldowns_routed_through_effective_skill_cd() -> None:
         "belt_mode": "default",
         "amulet_mode": "amber",
         "use_belmunds_bane": False,
+        "use_mana_remnants": False,
         "clarity_tier": 1,
         "precision_tier": 0,
     }
@@ -346,6 +349,7 @@ def test_ee_rakiata_profile_applies_resistance_inversion(monkeypatch: pytest.Mon
         "herald_mode": "none",
         "use_wind_dancer": False,
         "use_ghost_dance": False,
+        "use_mana_remnants": False,
     }
     nodes, kw_base = inv_opt._canonical_endgame_eval_kwargs(
         base_kw_rec,

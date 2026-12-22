@@ -195,6 +195,63 @@ SHROUD_MANA: dict[int, int] = {
     33: 202,
 }
 
+# Verbatim Priority-1 GGPK `Data/Skills/act_int.lua:ManaRemnantsPlayer` (`mana_remnants_mana_gain_per_globe`).
+# Spirit reservation = 30; normal quality = +2 per 1% Q (`altQualityStats` mana regen is Gemling-only!);
+# crit vs elemental ailment CD = 2000ms (2.0s); kill elementally-ailmented enemy spawn chance = 25%.
+# `Keywords.txt:2896-2897`: Overflow caps recovery at 1.5x maximum Mana.
+MANA_REMNANTS_GLOBE_TABLE: dict[int, float] = {
+    1: 28.0,
+    2: 32.0,
+    3: 39.0,
+    4: 47.0,
+    5: 55.0,
+    6: 68.0,
+    7: 80.0,
+    8: 92.0,
+    9: 105.0,
+    10: 120.0,
+    11: 135.0,
+    12: 151.0,
+    13: 169.0,
+    14: 186.0,
+    15: 205.0,
+    16: 224.0,
+    17: 231.0,
+    18: 251.0,
+    19: 271.0,
+    20: 281.0,
+    21: 302.0,
+    22: 325.0,
+    23: 348.0,
+    24: 371.0,
+    25: 394.0,
+    26: 417.0,
+    27: 440.0,
+    28: 463.0,
+    29: 486.0,
+    30: 509.0,
+    31: 532.0,
+    32: 555.0,
+    33: 578.0,
+    34: 601.0,
+    35: 624.0,
+}
+MANA_REMNANTS_QUAL_PER_PCT: float = 2.0
+MANA_REMNANTS_CRIT_CD_S: float = 2.0
+MANA_REMNANTS_KILL_CHANCE: float = 0.25
+MANA_REMNANTS_OVERFLOW_MULT: float = 1.5
+
+# Priority-1 GGPK `Data/Bases/flask.lua:FourFlaskMana9` (Ultimate Mana Flask, Req Lv60) + realistic Magic affixes:
+# Prefix `Abundant`/`Substantial` (`Data/ModFlask.lua:38-39`: 60% increased Amount Recovered, conservative mid-roll)
+# Suffix `of the Sylvan` (`Data/ModFlask.lua:28`: Gains 0.25 Charges per Second = 15 charges/min, Req Lv45).
+ULTIMATE_MANA_FLASK_BASE_MANA: float = 310.0
+ULTIMATE_MANA_FLASK_DUR_S: float = 3.0
+ULTIMATE_MANA_FLASK_CHARGES_MAX: float = 75.0
+ULTIMATE_MANA_FLASK_CHARGES_USED: float = 10.0
+ULTIMATE_MANA_FLASK_QUAL_PCT: float = 20.0
+ULTIMATE_MANA_FLASK_LOCAL_INC_PCT: float = 60.0
+ULTIMATE_MANA_FLASK_PASSIVE_CPS: float = 0.25
+
 # Verbatim PoE2 1.0 Elemental Expression (Fiery Explosion [Str], Icy Wave [Int], Arcing Bolt [Dex])
 # Verified from `data/poe2db_1.0/Elemental_Expression.txt` & PoB2 GGPK `Data/Skills/other.lua`
 EE_AD: dict[int, tuple[float, float, float]] = {
@@ -453,6 +510,14 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                     d["freeze_dur_inc"] += val
             elif "gain 1 glory every 2 seconds" in low:
                 d["glorious_anticipation"] = 1.0
+            if m := re.search(r"recover (\d+(?:\.\d+)?)% of (?:maximum )?mana on kill", low):
+                d["mana_on_kill_pct"] += float(m.group(1))
+            if (
+                "flask_charges_gained" not in pn.flat_stats
+                and "mana flask" not in low
+                and (m := re.search(r"(\d+(?:\.\d+)?)% increased flask charges gained", low))
+            ) or (m := re.search(r"(\d+(?:\.\d+)?)% increased mana flask charges gained", low)):
+                d["flask_charges_gained_inc"] += float(m.group(1))
 
             # Strict Priority-1 PoE2 1.0 downside & conditional isolation (prevent false global credit!)
             if m := re.search(r"(\d+(?:\.\d+)?)% reduced armour, evasion and energy shield", low):

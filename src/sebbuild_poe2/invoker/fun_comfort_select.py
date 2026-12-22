@@ -1263,16 +1263,39 @@ def _generate_deep_skill_archetype_seeds(
                     ),
                 )
             )
+    _pe_slot_free = {"use_blink": False, "use_wind_dancer": False, "use_ghost_dance": False}
     out.append(
         (
             "p0_invoker_perma_eclipse_bon",
-            _apply_patch(inv_primary, {"use_wb_glory_battery": True, "clear_skill_mode": "blade_of_night"}),
+            _apply_patch(
+                inv_primary,
+                {**_pe_slot_free, "use_wb_glory_battery": True, "clear_skill_mode": "blade_of_night"},
+            ),
         )
     )
     out.append(
         (
             "p0_invoker_perma_eclipse_wb",
-            _apply_patch(inv_primary, {"use_wb_glory_battery": True, "clear_skill_mode": "whirling_blades"}),
+            _apply_patch(
+                inv_primary,
+                {**_pe_slot_free, "use_wb_glory_battery": True, "clear_skill_mode": "whirling_blades"},
+            ),
+        )
+    )
+    out.append(
+        (
+            "p0_invoker_perma_eclipse_wb_nomr",
+            _apply_patch(
+                inv_primary,
+                {
+                    **_pe_slot_free,
+                    "use_mana_remnants": False,
+                    "use_blasphemy_curse": False,
+                    "blasphemy_curse": None,
+                    "use_wb_glory_battery": True,
+                    "clear_skill_mode": "whirling_blades",
+                },
+            ),
         )
     )
     out.append(
@@ -1281,6 +1304,7 @@ def _generate_deep_skill_archetype_seeds(
             _apply_patch(
                 inv_primary,
                 {
+                    **_pe_slot_free,
                     "use_wb_glory_battery": True,
                     "use_blade_vortex": True,
                     "clear_skill_mode": "blade_of_night",
@@ -2933,6 +2957,146 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
         spirit.append((f"conf_hd_{drop_lbl}", {**conflux_hd, **drop}))
         spirit.append((f"conf_{drop_lbl}", {"extra_spirit_buff": "elemental_conflux", **drop}))
     out.extend(("spirit", lbl, p) for lbl, p in spirit)
+    # Priority-1 Mana Remnants (30 Spirit, 1 of 9 Skill Slots) + Blazing Critical + Efficiency II elimination moves
+    _us_cur_m = dict(rec.get("utility_supports") or {})
+    _us_noeff_blz = {
+        **_us_cur_m,
+        "shroud_eff": "none",
+        "shroud_blazing_crit": True,
+        "eclipse_eff": "none",
+        "whispers_eff": "none",
+    }
+    out.append(("util_tech", "shroud_blazing_noeff", {"utility_supports": _us_noeff_blz}))
+    out.append(
+        (
+            "util_tech",
+            "shroud_blazing_sw3",
+            {"utility_supports": {**_us_noeff_blz, "shroud_second_wind3": True}},
+        )
+    )
+    out.append(("mana_remnants", "mr_on", {"use_mana_remnants": True, "mana_remnants_supports": None}))
+    out.append(("mana_remnants", "mr_off", {"use_mana_remnants": False, "mana_remnants_supports": None}))
+    for _mr_lbl, _mr_free in (
+        ("mr_nowd", {"use_mana_remnants": True, "mana_remnants_supports": None, "use_wind_dancer": False}),
+        ("mr_nogd", {"use_mana_remnants": True, "mana_remnants_supports": None, "use_ghost_dance": False}),
+        (
+            "mr_nocl",
+            {"use_mana_remnants": True, "mana_remnants_supports": None, "clarity_tier": 0, "precision_tier": 0},
+        ),
+        ("mr_noh", {"use_mana_remnants": True, "mana_remnants_supports": None, "herald_mode": "none"}),
+        (
+            "mr_noblas",
+            {
+                "use_mana_remnants": True,
+                "mana_remnants_supports": None,
+                "use_blasphemy_curse": False,
+                "blasphemy_curse": None,
+            },
+        ),
+        (
+            "mr_nowd_nocl",
+            {"use_mana_remnants": True, "mana_remnants_supports": None, "use_wind_dancer": False, "clarity_tier": 0},
+        ),
+        (
+            "mr_nogd_nocl",
+            {"use_mana_remnants": True, "mana_remnants_supports": None, "use_ghost_dance": False, "clarity_tier": 0},
+        ),
+    ):
+        out.append(("mana_remnants", _mr_lbl, _mr_free))
+    _cur_sa_m = _current_sa_supports(rec, tier)
+    _cur_bon_m = _current_bon_supports(rec, tier)
+    _sa_eff_i = next((i for i, s in enumerate(_cur_sa_m) if s in ("Efficiency II", "Efficiency I")), None)
+    _bon_eff_i = next((i for i, s in enumerate(_cur_bon_m) if s in ("Efficiency II", "Efficiency I")), None)
+    _bon_noeff_cands: list[tuple[str, list[str]]] = []
+    if str(rec.get("clear_skill_mode") or "shadow_assault") == "blade_of_night" and _bon_eff_i is not None:
+        for _cand_b in (
+            "Ancestral Call II",
+            "Blazing Critical",
+            "Close Combat II",
+            "Elemental Armament II",
+            "Rapid Attacks II",
+            "Ice Bite II",
+        ):
+            if _cand_b not in _cur_bon_m:
+                _tb = [*_cur_bon_m[:_bon_eff_i], _cand_b, *_cur_bon_m[_bon_eff_i + 1 :]]
+                if _legal_bon(_tb, tier):
+                    _bon_noeff_cands.append((_cand_b.lower().replace(" ", "")[:6], _tb))
+                    if len(_bon_noeff_cands) >= 2:
+                        break
+    if _sa_eff_i is not None or _bon_eff_i is not None:
+        _sa_reps: list[tuple[str, list[str]]] = []
+        if _sa_eff_i is not None:
+            for _cand_s in (
+                "Close Combat II",
+                "Elemental Armament II",
+                "Overabundance II",
+                "Crescendo II",
+                "Embitter",
+                "Ice Bite II",
+                "Concentrated Area",
+                "Elemental Focus",
+                "Vorana's Siege",
+                "Rigwald's Ferocity",
+                "Rapid Attacks II",
+                "Execute II",
+            ):
+                if _cand_s not in _cur_sa_m:
+                    _ts = [*_cur_sa_m[:_sa_eff_i], _cand_s, *_cur_sa_m[_sa_eff_i + 1 :]]
+                    if _legal_sa(_ts, tier):
+                        _sa_reps.append((_cand_s.lower().replace(" ", "").replace("'", "")[:8], _ts))
+                        if len(_sa_reps) >= 6:
+                            break
+        if not _sa_reps:
+            _sa_reps = [("keep", list(_cur_sa_m))]
+        _sustain_unlocks: list[tuple[str, dict[str, Any]]] = [
+            ("mr_direct", {"use_mana_remnants": True, "mana_remnants_supports": None}),
+            ("mr_nowd", {"use_mana_remnants": True, "mana_remnants_supports": None, "use_wind_dancer": False}),
+            ("mr_nogd", {"use_mana_remnants": True, "mana_remnants_supports": None, "use_ghost_dance": False}),
+            (
+                "mr_nowd_nocl",
+                {
+                    "use_mana_remnants": True,
+                    "mana_remnants_supports": None,
+                    "use_wind_dancer": False,
+                    "clarity_tier": 0,
+                },
+            ),
+            ("mr_noh", {"use_mana_remnants": True, "mana_remnants_supports": None, "herald_mode": "none"}),
+            (
+                "mr_noblas",
+                {
+                    "use_mana_remnants": True,
+                    "mana_remnants_supports": None,
+                    "use_blasphemy_curse": False,
+                    "blasphemy_curse": None,
+                },
+            ),
+        ]
+        if tier in ("late", "chase"):
+            _sustain_unlocks.append(("lav_direct", {"use_lavianga": True}))
+            _sustain_unlocks.append(
+                (
+                    "lav_mr_nowd",
+                    {
+                        "use_lavianga": True,
+                        "use_mana_remnants": True,
+                        "mana_remnants_supports": None,
+                        "use_wind_dancer": False,
+                    },
+                )
+            )
+        for _u_lbl, _u_sp in _sustain_unlocks:
+            for _sr_lbl, _sr_sups in _sa_reps:
+                _p_m: dict[str, Any] = {
+                    **_u_sp,
+                    "utility_supports": _us_noeff_blz,
+                }
+                if _sa_eff_i is not None:
+                    _p_m.update(_sa_patch(_sr_sups, tier))
+                out.append(("mana_tech", f"{_u_lbl}_{_sr_lbl}", _p_m))
+                for _b_lbl, _b_sups in _bon_noeff_cands:
+                    _p_mb = {**_p_m, "bon_supports_override": list(_b_sups), "bon_supports": list(_b_sups)}
+                    out.append(("mana_tech", f"{_u_lbl}_{_sr_lbl}_{_b_lbl}", _p_mb))
     out.append(("bonq", "bonq_20", {"bon_quality": 20}))
     _rec_asc = extract_ascendancy(rec)
     _csm_opts = (
@@ -3723,7 +3887,7 @@ def _joint_coordinate_ascent(
                 cur_sa: set[str] = cur_sa_f,
                 cur_bon: set[str] = cur_bon_f,
             ) -> bool:
-                if grp_p in ("gear", "rune"):
+                if grp_p in ("gear", "rune", "mana_remnants", "flask", "mana_tech"):
                     return True
                 if grp_p == "sa":
                     return any(e in patch_p["sa_supports_override"] and e not in cur_sa for e in _MANA_SUPPORTS)
